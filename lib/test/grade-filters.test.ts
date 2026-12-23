@@ -109,3 +109,9 @@ test("the address: written, read back, and anything unknown ignored", () => {
   const { filters, grades: g } = applyFilters(grades, { ...NO_FILTERS, students: ["someone-else"] });
   assert.deepEqual([filterCount(filters), g.groups.length], [0, 2], "a student who isn't in this view");
 });
+
+test("excused work is only that, whatever its kept score", () => {
+  const c = cell({ status: "excused", keptPct: 62, unshared: true, toGrade: true, lateDeduction: 10, latePct: 62 });
+  assert.equal(hasStatus(c, "excused"), true);
+  for (const s of ["late", "missing", "to_grade", "graded", "not_shared"] as const) assert.equal(hasStatus(c, s), false, s);
+});

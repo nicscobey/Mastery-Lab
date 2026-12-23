@@ -309,10 +309,11 @@ function WorkRow({ item, href, student }: { item: StudentWorkItem; href: string;
               <span className="rounded bg-red-50 px-1.5 py-0.5 font-semibold text-red-800">Missing</span>
             )}
             {item.late && lateTag}
-            {(item.missing || item.late) && item.started && " · "}
+            {item.excused && "Excused"}
+            {(item.missing || item.late || item.excused) && item.started && " · "}
             {item.started
               ? `${item.skillsProficient} of ${item.skillsTotal} ${item.skillsTotal === 1 ? "skill" : "skills"} proficient${item.missing || item.late ? " after the deadline" : ""}`
-              : !item.missing && !item.late && "Not started"}
+              : !item.missing && !item.late && !item.excused && "Not started"}
             {item.dueAt && (
               <>
                 {" · due "}

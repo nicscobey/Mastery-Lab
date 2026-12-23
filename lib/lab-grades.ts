@@ -11,7 +11,8 @@
  * scored by the deadline, and a hand-in after it isn't scored yet; once
  * scored it's Late. late: handed in only after the deadline (grade 0 until
  * the teacher accepts it). complete: a completion lab handed in by the
- * deadline (docs/lab-mvp-plan.md).
+ * deadline (docs/lab-mvp-plan.md). excused: the teacher excused it, so it
+ * doesn't count, whatever was scored.
  */
 export type LabCellStatus =
   | "not_started"
@@ -22,7 +23,8 @@ export type LabCellStatus =
   | "complete"
   | "graded"
   | "late"
-  | "missing";
+  | "missing"
+  | "excused";
 
 /** A my_lab_assignments status. */
 export type MyLabStatus = "not_started" | "in_progress" | "done" | "score_pending" | "late_score_pending" | "late" | "missing";
@@ -41,6 +43,8 @@ export const scorePending = (status: string) => status === "score_pending" || st
 /** The teacher's words for one student's lab status (a period's results). */
 export function labStatusText(status: LabCellStatus): string {
   switch (status) {
+    case "excused":
+      return "Excused";
     case "missing":
       return "Missing";
     case "late":
@@ -70,9 +74,11 @@ export type LabPeriodCounts = { students: number; done: number; inProgress: numb
 /**
  * A period's summary strip: done x of N, in progress, not started, and the
  * average best score of those who handed something in (a score that's
- * pending leaves that student out until it's stored).
+ * pending leaves that student out until it's stored). Excused students are
+ * out of all of it.
  */
-export function labPeriodCounts(rows: { status: LabCellStatus; inProgress: boolean; bestPct: number | null }[]): LabPeriodCounts {
+export function labPeriodCounts(all: { status: LabCellStatus; inProgress: boolean; bestPct: number | null }[]): LabPeriodCounts {
+  const rows = all.filter((r) => r.status !== "excused");
   const done = rows.filter((r) => labDone(r.status));
   const scores = rows
     .filter((r) => !scorePending(r.status))

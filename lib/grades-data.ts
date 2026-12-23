@@ -142,7 +142,7 @@ type LabViewRow = {
   student_id: string;
   graded: boolean;
   opens_at: string;
-  status: "not_started" | "in_progress" | "handed_in" | "score_pending" | "late_score_pending" | "complete" | "graded" | "late" | "missing";
+  status: "not_started" | "in_progress" | "handed_in" | "score_pending" | "late_score_pending" | "complete" | "graded" | "late" | "missing" | "excused";
   completion: boolean;
   grade_pct: number | string | null;
   best_pct: number | string | null;
@@ -159,7 +159,7 @@ type TestViewRow = {
   student_id: string;
   graded: boolean;
   opens_at: string;
-  status: "submitted" | "missing" | "in_progress" | "not_started";
+  status: "submitted" | "missing" | "in_progress" | "not_started" | "excused";
   grade_pct: number | string | null;
   score_percent: number | string | null;
   points_earned: number | string | null;
@@ -175,7 +175,7 @@ type HandInViewRow = {
   activity_id: string;
   student_id: string;
   opens_at: string;
-  status: "not_started" | "score_pending" | "late_score_pending" | "graded" | "late" | "missing";
+  status: "not_started" | "score_pending" | "late_score_pending" | "graded" | "late" | "missing" | "excused";
   grade_pct: number | string | null;
   score_pct: number | string | null;
   late_pct: number | string | null;
@@ -221,6 +221,8 @@ type ViewRow = {
   late_pct: number | string | null;
   skills_proficient: number;
   skills_total: number;
+  started: boolean;
+  adjusted_pct: number | string | null;
 };
 
 const num = (v: number | string | null) => (v === null ? null : Number(v));
@@ -369,7 +371,7 @@ export async function getClassGrades(teacherId: string, courseId: string, query:
       supabase
         .from("gradebook_cells")
         .select(
-          "assignment_id, class_id, review_id, activity_id, student_id, mode, opens_at, status, grade_pct, current_pct, late_pct, skills_proficient, skills_total, late_deduction, policy_on",
+          "assignment_id, class_id, review_id, activity_id, student_id, mode, opens_at, status, grade_pct, current_pct, late_pct, skills_proficient, skills_total, started, adjusted_pct, late_deduction, policy_on",
         )
         .eq("course_id", courseId)
         .order("assignment_id")
@@ -482,6 +484,7 @@ export async function getClassGrades(teacherId: string, courseId: string, query:
       skillsTotal: r.skills_total,
       opensAt: r.opens_at,
       lateDeduction: Number(r.late_deduction ?? 0),
+      keptPct: num(r.adjusted_pct) ?? (r.started ? Number(r.current_pct) : null),
       policyOn: r.policy_on === true,
     });
     byKey.set(key, list);
@@ -505,6 +508,7 @@ export async function getClassGrades(teacherId: string, courseId: string, query:
       opensAt: r.opens_at,
       completion: r.completion,
       lateDeduction: Number(r.late_deduction ?? 0),
+      keptPct: r.completion ? null : num(r.best_pct),
       policyOn: r.policy_on === true,
     });
     byKey.set(key, list);
@@ -534,6 +538,7 @@ export async function getClassGrades(teacherId: string, courseId: string, query:
       testAttemptId: r.counted_attempt_id ?? r.attempt_id,
       overridden: r.overridden === true,
       lateDeduction: Number(r.late_deduction ?? 0),
+      keptPct: num(r.score_percent),
       policyOn: r.policy_on === true,
     });
     byKey.set(key, list);
@@ -561,6 +566,7 @@ export async function getClassGrades(teacherId: string, courseId: string, query:
       points: earned !== null && possible !== null && possible > 0 ? { earned, possible } : null,
       finished: r.finished_at !== null,
       lateDeduction: Number(r.late_deduction ?? 0),
+      keptPct: r.finished_at === null ? null : num(r.score_pct),
       policyOn: r.policy_on === true,
     });
     byKey.set(key, list);
@@ -588,6 +594,7 @@ export async function getClassGrades(teacherId: string, courseId: string, query:
       points: earned !== null && possible !== null && possible > 0 ? { earned, possible } : null,
       toGrade: r.to_grade === true,
       lateDeduction: Number(r.late_deduction ?? 0),
+      keptPct: num(r.score_pct),
       policyOn: r.policy_on === true,
     });
     byKey.set(key, list);
@@ -671,7 +678,8 @@ export async function getClassGrades(teacherId: string, courseId: string, query:
   const averageRow = (label: string, rows: GradesRow[]): GradesAverageRow => ({
     label,
     columns: columns.map((_, i) => {
-      const cells = rows.map((r) => r.cells[i]).filter((c): c is GradeCell => c !== null);
+      // Excused work is out of the averages and the counts.
+      const cells = rows.map((r) => r.cells[i]).filter((c): c is GradeCell => c !== null && c.status !== "excused");
       return {
         average: mean(cells.map(cellGrade)),
         proficient: cells.filter(allSkillsProficient).length,

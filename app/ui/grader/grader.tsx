@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState, useTransition } from "react";
 import type { PDFDocumentProxy } from "pdfjs-dist";
+import { ExcuseButton } from "@/app/ui/excuse-work";
 import { inputClass, primaryButtonClass, secondaryButtonClass } from "@/app/ui/form-styles";
 import { GraderPage } from "@/app/ui/grader/grader-page";
 import { useSaver, type SaveState } from "@/app/ui/grader/use-saver";
@@ -59,6 +60,7 @@ type Undo = { before: Mark | null; after: Mark | null };
 
 export function Grader({
   courseId,
+  activityId,
   resultsHref,
   setup,
   first,
@@ -66,6 +68,7 @@ export function Grader({
   hideNamesDefault,
 }: {
   courseId: string;
+  activityId: string;
   resultsHref: string;
   setup: GraderSetup;
   first: GraderStudent | null;
@@ -454,7 +457,7 @@ export function Grader({
             {roster.map((s) => (
               <option key={s.studentId} value={s.studentId} disabled={!s.versionId}>
                 {name(s.studentId)}
-                {!s.versionId ? " (not handed in)" : s.graded ? " ✓" : ""}
+                {s.excused ? " (excused)" : !s.versionId ? " (not handed in)" : s.graded ? " ✓" : ""}
               </option>
             ))}
           </select>
@@ -618,8 +621,10 @@ export function Grader({
             graded={graded}
             courseId={courseId}
             assignmentId={assignmentId}
+            excuse={{ activityId, title: handIn.title, name: name(work.studentId) }}
             save={sendScore}
-            reload={() => {
+            reload={(excused) => {
+              if (excused !== undefined) setRoster((r) => r.map((s) => (s.studentId === work.studentId ? { ...s, excused } : s)));
               cache.current.delete(work.studentId);
               void show(work.studentId, work.version.id === work.versions[0].id ? undefined : work.version.id);
             }}
@@ -879,7 +884,7 @@ function LateLine({
 }) {
   const [pending, start] = useTransition();
   const [error, setError] = useState<string | null>(null);
-  if (!work.version.late) return null;
+  if (!work.version.late || work.excused) return null;
   return (
     <div className="space-y-1 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900" data-testid="grader-late">
       <p>
@@ -932,6 +937,7 @@ function ScorePanel({
   graded,
   courseId,
   assignmentId,
+  excuse,
   save,
   reload,
 }: {
@@ -941,8 +947,10 @@ function ScorePanel({
   graded: boolean;
   courseId: string;
   assignmentId: string;
+  excuse: { activityId: string; title: string; name: string };
   save: ScoreSave;
-  reload: () => void;
+  /** Loads the student again; excused: when that's what changed. */
+  reload: (excused?: boolean) => void;
 }) {
   const [points, setPoints] = useState<(number | null)[]>(() => savedRows(work, rubric));
   const [totalText, setTotalText] = useState(() => (work.grade?.total == null ? "" : num(work.grade.total)));
@@ -1090,7 +1098,11 @@ function ScorePanel({
           {error}
         </p>
       )}
-      <LateLine work={work} courseId={courseId} assignmentId={assignmentId} onChange={reload} />
+      <LateLine work={work} courseId={courseId} assignmentId={assignmentId} onChange={() => reload()} />
+      <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-slate-700" data-testid="grader-excuse">
+        <span>{work.excused ? "Excused: this doesn't count toward their grade, whatever you score it." : ""}</span>
+        <ExcuseButton courseId={courseId} {...excuse} studentId={work.studentId} excused={work.excused} onDone={reload} />
+      </div>
       <div>
         <label htmlFor="grader-note" className="text-sm font-medium text-slate-800">
           Note to the student

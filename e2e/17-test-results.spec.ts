@@ -62,7 +62,7 @@ test.describe("teacher", () => {
       .getByTestId("grades-column")
       .evaluateAll((ths, title) => ths.findIndex((th) => th.textContent?.includes(title)), QUIZ);
     const row = main.getByTestId("grades-row").filter({ hasText: students.avery.name });
-    await expect(row.getByTestId("grades-cell").nth(index)).toHaveText(/^\d+(\.\d+)? \/ \d+(\.\d+)?$/);
+    await expect(row.getByTestId("grades-cell-text").nth(index)).toHaveText(/^\d+(\.\d+)? \/ \d+(\.\d+)?$/);
 
     await page.goto(cls);
     await closeTour(page);

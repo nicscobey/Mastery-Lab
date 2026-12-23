@@ -67,6 +67,8 @@ export type HomeTest = {
   className: string;
   color: string;
   status: "upcoming" | "open" | "in_progress" | "submitted" | "closed";
+  /** Their teacher excused them from it: nothing to take. */
+  excused?: boolean;
   opensAt: string;
   /** Null: open until the teacher closes it. */
   closesAt: string | null;
@@ -85,7 +87,7 @@ export type HomeTest = {
 export function upcomingTests<T extends HomeTest>(tests: T[], now: Date, schoolDays = 3): { soon: T[]; after: T | null } {
   const until = addDays(schoolDayAfter(now, schoolDays), 1).getTime();
   const todo = tests
-    .filter((t) => t.status === "upcoming" || t.status === "open" || t.status === "in_progress")
+    .filter((t) => !t.excused && (t.status === "upcoming" || t.status === "open" || t.status === "in_progress"))
     .sort((a, b) => a.opensAt.localeCompare(b.opensAt) || a.title.localeCompare(b.title));
   const soon = todo.filter((t) => Date.parse(t.opensAt) < until);
   const after = todo.find((t) => Date.parse(t.opensAt) >= until) ?? null;

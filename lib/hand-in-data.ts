@@ -55,7 +55,7 @@ export type HandInStudentRow = {
   /** Their own later due time, if the teacher gave one. */
   ownDueAt: string | null;
   effectiveDueAt: string | null;
-  status: "handed_in" | "late" | "missing" | "not_yet";
+  status: "handed_in" | "late" | "missing" | "not_yet" | "excused";
   version: number | null;
   pageCount: number | null;
   handedInAt: string | null;

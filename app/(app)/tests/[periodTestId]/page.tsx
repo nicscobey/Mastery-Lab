@@ -5,6 +5,7 @@ import { LinkedResourceLine } from "@/app/ui/linked-resources";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { primaryButtonClass, secondaryButtonClass } from "@/app/ui/form-styles";
+import { ExcusedNote } from "@/app/ui/excused-note";
 import { LocalTime } from "@/app/ui/local-time";
 import { AnswerList, TestRules, TestTaker } from "@/app/ui/test-sitting";
 import { ItemSteps, UnitBackLink } from "@/app/ui/student-item-steps";
@@ -67,6 +68,23 @@ async function StudentTest({ periodTestId, wants, back }: { back: React.ReactNod
   const practice = test.status === "submitted" && wants === "practice" && next?.kind === "practice";
   if (test.status === "submitted" && !(wants === "next" && next?.kind === "start") && !practice) {
     return <Result test={test} kindWord={kindWord} now={now} back={back} />;
+  }
+
+  if (test.excused && !practice) {
+    return (
+      <div data-testid="test-excused">
+        <PageTop>
+          {back}
+          <h1 className="mt-1 page-title">{test.title}</h1>
+        </PageTop>
+        <div className="panel p-6">
+          <ExcusedNote what={kindWord} still="There's nothing to take." />
+          <Link href="/" className={`${secondaryButtonClass} mt-5`}>
+            Back to Home
+          </Link>
+        </div>
+      </div>
+    );
   }
 
   if (test.status === "upcoming" || test.status === "closed") {
@@ -192,6 +210,7 @@ async function Result({ test, kindWord, now, back }: { back: React.ReactNode; te
           </p>
         )}
       </PageTop>
+      {test.excused && <ExcusedNote what={kindWord} />}
       <div className="panel p-6">
         {result?.released ? (
           <p className="text-lg font-semibold text-slate-900" data-testid="test-score">

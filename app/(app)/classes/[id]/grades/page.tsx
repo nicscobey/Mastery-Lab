@@ -11,6 +11,7 @@ import { GradesFilters } from "@/app/ui/grades-filters";
 import { GradesTable } from "@/app/ui/grades-table";
 import { PeriodChips } from "@/app/ui/period-chips";
 import { StudentClassGone, StudentClassHeader } from "@/app/ui/student-class";
+import { ToastProvider } from "@/app/ui/toast";
 import { UncategorizedItems } from "@/app/ui/uncategorized-items";
 import { requireUser } from "@/lib/auth";
 import { getMyClassGrade } from "@/lib/class-grade-data";
@@ -153,10 +154,12 @@ async function Grades({ courseId, query }: { courseId: string; query: GradesQuer
                   </Link>
                 </Empty>
               ) : (
-                <GradesTable grades={grades} courseId={courseId} />
+                <ToastProvider>
+                  <GradesTable grades={grades} courseId={courseId} />
+                </ToastProvider>
               )}
               <p className="text-xs text-slate-500">
-                Click a cell to open that student&rsquo;s work. &ldquo;—&rdquo; means not assigned or not in the period
+                Click a cell to open that student&rsquo;s work. To excuse work, point at its cell and press Excuse, or move to the cell with Tab and type EX: it stops counting, and any score is kept. &ldquo;—&rdquo; means not assigned or not in the period
                 then. Columns follow the order of the unit. Filters hide rows and columns; they never change a grade or an average. Only this school year is shown.
               </p>
             </>

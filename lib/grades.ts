@@ -13,7 +13,7 @@ import type { GradeView } from "@/lib/grade-view";
  * submitted: a test handed in (its score counts once the window closes).
  * late: work handed in (practice: answered) only after the deadline; its
  * grade is 0 until the teacher adjusts it (practice) or accepts it (labs).
- * excused: the teacher excused it (videos): no grade, not Missing, not in averages.
+ * excused: the teacher excused it: no grade, not Missing or Late, not in averages. Its score is kept (keptPct).
  */
 export type CellStatus =
   | "not_started"
@@ -66,6 +66,8 @@ export type GradeCell = {
   toGrade?: boolean;
   /** The class has a late and missing policy applied: late work counts (reduced) and Missing has its grade. */
   policyOn?: boolean;
+  /** Excused, and scored: what it would count as. Null with no score. */
+  keptPct?: number | null;
   /** Scored, and the student can't see it yet: not in their averages until it's shared. */
   unshared?: boolean;
 };
@@ -91,7 +93,7 @@ export const scoreText = (pct: number, show?: ShownAs) =>
  */
 export function cellText(cell: GradeCell | null, show?: ShownAs): { main: string; late: string | null } {
   if (!cell) return { main: "—", late: null };
-  if (cell.status === "excused") return { main: "Excused", late: null };
+  if (cell.status === "excused") return { main: cell.keptPct == null ? "Excused" : `Excused (scored ${scoreText(cell.keptPct, show)})`, late: null };
   if (cell.policyOn) return policyCellText(cell, show);
   const late = cell.latePct === null ? null : `Late: ${scoreText(cell.latePct, show)}`;
   switch (cell.status) {
@@ -235,7 +237,7 @@ export type CsvInput = {
  * What's on screen as CSV: Student, Period, one column per practice, lab or test
  * (the grade once past due, Missing as 0, else the current share of skills
  * proficient or the best lab score so far; empty for "—" and for a lab
- * whose score is pending), the unit average
+ * whose score is pending; EX when it's excused), the unit average
  * (graded and shared work), and counts of Missing and Late.
  */
 export function gradesCsv({ columns, rows, averageLabel, withClassGrade = false, extraColumns = [] }: CsvInput): string {
@@ -254,9 +256,9 @@ export function gradesCsv({ columns, rows, averageLabel, withClassGrade = false,
     // A lab whose score is pending has no number yet.
     // A completion lab handed in by the deadline is 100, before the deadline too.
     // A test counts as its percent once submitted (Missing: 0); empty before.
-    // An excused video is empty.
+    // Excused work is EX, as in Canvas.
     const values = r.cells.map((c) =>
-      !c || c.status === "excused" || c.status === "score_pending" || c.status === "late_score_pending" || (c.kind === "test" && c.status !== "submitted" && c.status !== "missing")
+      c?.status === "excused" ? "EX" : !c || c.status === "score_pending" || c.status === "late_score_pending" || (c.kind === "test" && c.status !== "submitted" && c.status !== "missing")
         ? ""
         : number(c.status === "complete" ? 100 : (countedGrade(c) ?? c.currentPct)),
     );

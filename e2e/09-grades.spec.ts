@@ -15,7 +15,7 @@ const gradesUrl = `${cls}/grades`;
 /** A gradebook row, found by the student's name. */
 const row = (page: Page, name: string) =>
   page.getByTestId("grades-row").filter({ has: page.getByRole("rowheader", { name, exact: true }) });
-const cells = (page: Page, name: string) => row(page, name).getByTestId("grades-cell");
+const cells = (page: Page, name: string) => row(page, name).getByTestId("grades-cell-text");
 const chips = (page: Page) => page.getByRole("group", { name: "Show period" });
 
 test.describe("teacher", () => {
@@ -123,7 +123,7 @@ test.describe("teacher", () => {
 
   test("a cell opens that student's work on the practice", async ({ page }) => {
     await page.goto(`${gradesUrl}?period=${e1.id}`);
-    await cells(page, mo.name).first().getByRole("link").click();
+    await cells(page, mo.name).first().click();
     await expect(page).toHaveURL(`${cls}/practice/${earth.practice.rocksPractice}/periods/${e1.id}/students/${mo.id}`);
   });
 

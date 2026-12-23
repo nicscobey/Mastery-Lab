@@ -75,3 +75,12 @@ test("an assigned lab opens in guided mode with its assignment", () => {
   assert.equal(labRunHref("titration", "guided", { assignment: "x" }), "/labs/titration/lab?mode=guided&assignment=x");
   assert.equal(labRunHref("titration", "free_play", { assignment: "x" }), "/labs/titration/lab?mode=free");
 });
+
+test("excused students are out of a period's counts and average", () => {
+  assert.equal(labStatusText("excused"), "Excused");
+  const rows = [
+    { status: "graded" as const, inProgress: false, bestPct: 80 },
+    { status: "excused" as const, inProgress: true, bestPct: 20 },
+  ];
+  assert.deepEqual(labPeriodCounts(rows), labPeriodCounts(rows.slice(0, 1)));
+});

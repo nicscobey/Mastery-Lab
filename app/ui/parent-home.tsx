@@ -148,8 +148,14 @@ export function DueList({ items }: { items: FamilyDueItem[] }) {
             </span>
           </span>
           <span className="shrink-0 text-slate-600">
-            {d.kind === "quiz" || d.kind === "test" ? "opens " : "due "}
-            <LocalTime value={d.at} weekday />
+            {d.excused ? (
+              "Excused"
+            ) : (
+              <>
+                {d.kind === "quiz" || d.kind === "test" ? "opens " : "due "}
+                <LocalTime value={d.at} weekday />
+              </>
+            )}
           </span>
         </li>
       ))}

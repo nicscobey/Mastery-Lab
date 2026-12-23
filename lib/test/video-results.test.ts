@@ -160,7 +160,7 @@ test('"Not applied yet" words and the Apply button', () => {
   assert.equal(applyLabel(0), "Apply");
 });
 
-test("an excused video: \"Excused\" in the gradebook, out of averages, empty in the CSV", () => {
+test("an excused video: \"Excused\" in the gradebook, out of averages, EX in the CSV", () => {
   const cell: GradeCell = {
     kind: "video",
     assignmentId: "va",
@@ -180,5 +180,5 @@ test("an excused video: \"Excused\" in the gradebook, out of averages, empty in 
   assert.deepEqual(cellText(cell), { main: "Excused", late: null });
   assert.equal(countedGrade(cell), null);
   const csv = gradesCsv({ columns: [{ title: "Video" }], rows: [{ name: "Ada", period: "P1", cells: [cell] }], averageLabel: "Average" });
-  assert.equal(csv.split("\r\n")[1], "Ada,P1,,,0,0");
+  assert.equal(csv.split("\r\n")[1], "Ada,P1,EX,,0,0");
 });

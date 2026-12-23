@@ -114,6 +114,53 @@ test("the teacher: the column (shared scores only), the breakdown, and a categor
   await expect(row.getByTestId("class-grade")).toContainText("55%");
 });
 
+test("excusing work: the button or EX, the score kept but not counted, what the student sees, and stopping it", async ({ page, browser }) => {
+  await signIn(page, made.teacher);
+  await page.goto(`/classes/${made.courseId}/grades?unit=all`);
+  await closeTour(page);
+  const row = page.getByTestId("grades-row").filter({ hasText: "Ana Ortiz" });
+  const grade = row.getByTestId("class-grade");
+  await expect(grade).toContainText("55%");
+
+  // Missing work, with the button: 100×.4 + 75×.6 = 85.
+  const excuse = row.getByRole("button", { name: "Excuse Ana Ortiz from Extra practice" });
+  await excuse.focus();
+  await excuse.press("Enter");
+  await expect(page.getByTestId("toast")).toContainText("Ana Ortiz is excused from Extra practice.");
+  await expect(row.getByRole("button", { name: "Stop excusing Ana Ortiz from Extra practice" })).toBeVisible();
+  await expect(grade).toContainText("85%");
+
+  // Scored work, typing EX in its cell: only the practice is left.
+  const quiz = row.getByTestId("grades-cell").filter({ hasText: "3 / 4" });
+  await quiz.getByRole("link").focus();
+  await page.keyboard.type("ex");
+  await expect(row.getByTestId("grades-cell").filter({ hasText: "Excused (scored 3 / 4)" })).toHaveCount(1);
+  await expect(grade).toContainText("100%");
+
+  const theirs = await browser.newContext();
+  const student = await theirs.newPage();
+  await signIn(student, made.student);
+  await student.goto(`/classes/${made.courseId}/grades`);
+  await settled(student);
+  await expect(student.getByTestId("class-grade-number")).toHaveText("100%");
+  await expect(student.getByTestId("missing-items")).toHaveCount(0);
+  await expect(items(student, "Extra practice")).toContainText("Excused");
+  await expect(items(student, "Shared quiz")).toContainText("Excused");
+  await items(student, "Shared quiz").getByRole("link").click();
+  await expect(student.getByTestId("excused-note")).toContainText("Your teacher excused you from this quiz: it won’t count toward your grade.");
+  await student.goto(`/classes/${made.courseId}/grades`);
+  await items(student, "Extra practice").getByRole("link").click();
+  await expect(student.getByTestId("excused-note")).toContainText("You can still practice.");
+  await theirs.close();
+
+  // Stopping brings back the score, and Missing.
+  for (const title of ["Shared quiz", "Extra practice"]) {
+    await row.getByRole("button", { name: `Stop excusing Ana Ortiz from ${title}` }).click();
+    await expect(row.getByRole("button", { name: `Excuse Ana Ortiz from ${title}` })).toBeAttached();
+  }
+  await expect(grade).toContainText("55%");
+});
+
 test("a hand-in and a lab need a category before they're assigned; picking one there is enough", async ({ page }) => {
   await signIn(page, made.teacher);
   await page.goto(`/classes/${made.courseId}/hand-ins/${made.handInId}?tab=periods`);
