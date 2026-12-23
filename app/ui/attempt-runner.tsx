@@ -38,6 +38,7 @@ import {
   type Card,
 } from "@/lib/practice-actions";
 import { EMPTY_ANSWER, NumberAnswerInput, readAnswer, type TypedAnswer } from "@/app/ui/number-answer-input";
+import { PickedFeedback } from "@/app/ui/picked-feedback";
 import { hintFor, shownAnswerText, showNumber, type Reading } from "@/lib/number-answer";
 import { CHOICE_LETTERS } from "@/lib/choice-letters";
 import { BlanksText } from "@/app/ui/blanks-text";
@@ -536,7 +537,9 @@ export function AttemptRunner({ attempt, showTour = false }: { attempt: AttemptV
           typedUnit: reading?.unit ?? null,
           offPart: f.offPart,
           numberAnswer: f.numberAnswer,
+          choiceFeedback: f.choiceFeedback ?? null,
           explanation: f.explanation,
+          explanationHtml: f.explanationHtml ?? null,
           responseMs: f.responseMs,
           pictures: { ...card.pictures, ...f.explanationPictures },
           passage: card.passage,
@@ -1013,7 +1016,7 @@ export function AttemptRunner({ attempt, showTour = false }: { attempt: AttemptV
                   quest && f && isSelected ? (isCorrect ? " motion-safe:animate-[quest-pop_400ms_ease-out]" : " motion-safe:animate-[quest-shake_400ms_ease-in-out]") : "";
                 const tone = f ? (isCorrect ? "answer-right" : isSelected ? "answer-wrong" : "answer-other") : isSelected ? "answer-on" : "";
                 return (
-                  <label key={c.id} className={`answer ${tone}${motion}`}>
+                  <label key={c.id} className={`answer ${tone}${motion}${isSelected && f?.choiceFeedback?.[c.id] ? " flex-wrap" : ""}`}>
                     {multi ? (
                       <input
                         type="checkbox"
@@ -1043,6 +1046,7 @@ export function AttemptRunner({ attempt, showTour = false }: { attempt: AttemptV
                     </span>
                     {f && isCorrect && <span className="text-sm font-bold text-accent-700">Correct answer</span>}
                     {f && isSelected && !isCorrect && <span className="text-sm font-bold text-red-700">Your answer</span>}
+                    {f && isSelected && <PickedFeedback said={f.choiceFeedback?.[c.id]} />}
                   </label>
                 );
               })}
@@ -1160,6 +1164,7 @@ function Feedback({
           {speed}
         </p>
       )}
+      {f.choiceFeedback && <p className="sr-only">{choices.flatMap((c) => f.choiceFeedback?.[c.id] ?? []).join(" ")}</p>}
       {f.explanation && (
         <div className="rounded-lg bg-slate-50 px-4 py-3 text-base">
           <QuestionText text={f.explanation} html={f.explanationHtml} pictures={f.explanationPictures} className="whitespace-pre-wrap text-slate-700" label="Picture in the explanation" />
@@ -1273,6 +1278,7 @@ function AnswerReview({ items, titleFor, strict }: { items: AttemptItem[]; title
                           <span>{LETTERS[i]}.</span>
                           <QuestionText as="span" text={c.body} html={c.body_html} pictures={it.pictures} className="" label="Picture in the choice" />
                         </span>
+                        {it.choiceFeedback?.[c.id] && <PickedFeedback said={it.choiceFeedback[c.id]} small />}
                       </li>
                     ))}
                   </ul>

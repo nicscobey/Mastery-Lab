@@ -9,6 +9,7 @@ import { GameModeSettings } from "@/app/ui/game-mode-settings";
 import { GradeViewSetting } from "@/app/ui/grade-view-controls";
 import { LetterSetting } from "@/app/ui/letter-setting";
 import { UnitViewSetting } from "@/app/ui/unit-view-setting";
+import { QuestionDefaults } from "@/app/ui/question-defaults";
 import { HandInDefaults } from "@/app/ui/hand-in/hand-in-defaults";
 import type { FileType, Sharpness } from "@/lib/hand-in/settings";
 import { LatePolicyCard } from "@/app/ui/late-policy-card";
@@ -72,6 +73,7 @@ export function ClassSettings({
   letters,
   photoCheck,
   fileTypes,
+  answerFeedback,
 }: {
   courseId: string;
   settings: GradebookSettings;
@@ -95,6 +97,8 @@ export function ClassSettings({
   photoCheck: Sharpness;
   /** What new hand-ins take. */
   fileTypes: FileType[];
+  /** New questions start with feedback for each answer on. */
+  answerFeedback: boolean;
 }) {
   // The saved categories, for the defaults' category menus.
   const [saved, setSaved] = useState<SavedCategory[]>(() => settings.categories.map(({ id, name, weight, weightDraft }) => ({ id, name, weight, draft: weightDraft })));
@@ -127,6 +131,7 @@ export function ClassSettings({
             <Defaults courseId={courseId} defaults={settings.defaults} drafts={settings.drafts} categories={saved} sheets={sheets} />
             <UnitViewSetting courseId={courseId} initial={unitView} initialSwitch={unitViewSwitch} />
             <GameModeSettings courseId={courseId} initial={game} />
+            <QuestionDefaults courseId={courseId} initial={answerFeedback} />
             <HandInDefaults courseId={courseId} initial={photoCheck} initialTypes={fileTypes} />
           </fieldset>
           <Card title="More settings for this class">

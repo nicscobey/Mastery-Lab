@@ -44,11 +44,12 @@ async function NewQuestion({ courseId, skillId, passageId, type, back, after }: 
 }) {
   const user = await requireTeacher();
   const supabase = await createClient();
-  const [place, objective, passages, backName] = await Promise.all([
+  const [place, objective, passages, backName, course] = await Promise.all([
     skillPlace(user.id, courseId, skillId),
     getObjective(user.id, skillId),
     skillPassages(supabase, user.id, skillId).catch(() => []),
     back ? questionBackName(back) : null,
+    supabase.from("courses").select("answer_feedback").eq("id", courseId).maybeSingle(),
   ]);
   if (!place || !objective || objective.archived) notFound();
   if (place !== "here") redirect(newQuestionPath(place.home, skillId, { passage: passageId, type: readKind(type) }));
@@ -77,6 +78,7 @@ async function NewQuestion({ courseId, skillId, passageId, type, back, after }: 
       <Card className="mt-6 p-6">
         <QuestionEditor key={`${passageId ?? "none"} ${after}`} kind={readKind(type) ?? undefined} choose={type === "choose"} back={from} questionId={null} courseId={courseId} objectiveId={objective.id} objectives={[]}
           status={null}
+          feedbackDefault={course.data?.answer_feedback === true}
           teacherId={user.id}
           passages={passages.filter((p) => !p.earlier).map((p) => ({ id: p.id, title: p.title }))}
           passageId={passageId}

@@ -48,7 +48,7 @@ async function Settings({ courseId }: { courseId: string }) {
     getMyStorage(supabase),
     supabase.from("courses").select("student_unit_view, student_unit_view_switch, grade_view").eq("id", courseId).maybeSingle(),
     getStarExtraCredit(courseId),
-    supabase.from("courses").select("photo_sharpness, hand_in_file_types").eq("id", courseId).maybeSingle(),
+    supabase.from("courses").select("photo_sharpness, hand_in_file_types, answer_feedback").eq("id", courseId).maybeSingle(),
     getMyFileCleanups(supabase),
     getCourseGrading(courseId),
     getPublishedPractice(courseId),
@@ -81,6 +81,7 @@ async function Settings({ courseId }: { courseId: string }) {
         gradeView={toCourseGradeView(unitViewRow.data?.grade_view)}
         unitView={unitView(unitViewRow.data?.student_unit_view)}
         unitViewSwitch={unitViewRow.data?.student_unit_view_switch === true}
+        answerFeedback={photo.data?.answer_feedback === true}
         fileTypes={cleanFileTypes(photo.data?.hand_in_file_types) ?? FIRST_FILE_TYPES}
         photoCheck={((photo.data?.photo_sharpness as Sharpness | undefined) ?? "normal") as Sharpness}
       />

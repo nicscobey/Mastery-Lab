@@ -42,6 +42,7 @@ import {
   releaseConfirmText,
   totalPoints,
 } from "@/lib/test-rules";
+import { createClient } from "@/lib/supabase/server";
 import { getCompletedTutorials } from "@/lib/tutorials";
 import { instructionsHasContent } from "@/lib/instructions";
 
@@ -95,6 +96,7 @@ async function AssessmentBuilder({ courseId, testId, tab: tabParam, isNew }: { c
   const n = questionCount(items);
   const whenItOpens = whenOpen(page.rows, now);
   const work = await getOpenWork("test", test.id);
+  const { data: course } = await (await createClient()).from("courses").select("answer_feedback").eq("id", courseId).maybeSingle();
 
   const categoryName = page.categories.find((c) => c.id === settings.categoryId)?.name ?? null;
   const assignedCount = builder.periods.length;
@@ -257,6 +259,7 @@ async function AssessmentBuilder({ courseId, testId, tab: tabParam, isNew }: { c
               heldHere={builder.heldHere}
               locked={started || test.archived}
               word={kindLabel(test.kind).toLowerCase()}
+              feedbackDefault={course?.answer_feedback === true}
             />
           ),
           settings: (

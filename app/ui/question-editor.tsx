@@ -10,6 +10,7 @@ import { saveQuestion } from "@/lib/question-bank-actions";
 import { inputClass, primaryButtonClass, secondaryButtonClass } from "@/app/ui/form-styles";
 import { NumberAnswerFields } from "@/app/ui/number-answer-fields";
 import { BlankFields } from "@/app/ui/blank-fields";
+import { FeedbackField, FeedbackSwitch } from "@/app/ui/choice-feedback";
 import { BLANKS_PARTS, CHOICES_PARTS, PartialPoints } from "@/app/ui/partial-points";
 import { blankFromWord, newBlank, type BlankSpec } from "@/lib/blanks-answer";
 import { DraftAsStudent, draftQuestion } from "@/app/ui/draft-as-student";
@@ -22,6 +23,7 @@ import { usePictureUploads } from "@/app/ui/use-picture-uploads";
 import type { NumberSpec } from "@/lib/number-answer";
 import { pictureIds, pictureMarker, textParts, type EditorPicture } from "@/lib/question-pictures";
 import { choicePlainFromRich, richFromPlain } from "@/lib/question-rich";
+import type { ChoiceFeedback } from "@/lib/choice-feedback";
 import { CHOICE_LETTERS, LONG_CHOICE_LIST, MAX_CHOICES } from "@/lib/choice-letters";
 import { NO_FORM } from "@/lib/choices-answer";
 import { isGraded, type GradedSpec } from "@/lib/graded-answers";
@@ -33,16 +35,16 @@ const MIN_CHOICES = 2;
 const letters = CHOICE_LETTERS;
 
 /** A choice's words, and its picture (shown above the words) if it has one. */
-type Choice = { key: number; body: string; picture: string | null; /** The words as rich text (Short level), without the picture. */ html: string };
+type Choice = { key: number; body: string; picture: string | null; /** The words as rich text (Short level), without the picture. */ html: string; /** Feedback for a student who picks it. */ said: string };
 
 /** A saved choice as the editor holds it: "[[picture:…]]\nwords" → its picture and its words. */
-function choiceOf(key: number, saved: string, savedHtml: string | null = null): Choice {
+function choiceOf(key: number, saved: string, savedHtml: string | null = null, said = ""): Choice {
   const parts = textParts(saved);
   const picture = parts.find((p) => p.kind === "picture");
   const words = parts.flatMap((p) => (p.kind === "text" ? [p.text] : [])).join("\n");
   const body = picture ? words : saved;
   const html = savedHtml ? savedHtml.replace(/<div data-picture="[^"]*"><\/div>/g, "") : richFromPlain(body, "short");
-  return { key, body, picture: picture?.kind === "picture" ? picture.id : null, html };
+  return { key, body, picture: picture?.kind === "picture" ? picture.id : null, html, said };
 }
 
 const choiceText = (c: Choice) => (c.picture ? [pictureMarker(c.picture), c.body.trim()].filter(Boolean).join("\n") : c.body);
@@ -94,9 +96,12 @@ type EditorProps = {
     /** Fill in the blanks: each blank, in order. */
     blanks?: BlankSpec[];
     partPoints?: boolean;
+    feedback?: ChoiceFeedback | null;
     /** A question the teacher grades, or one with things to place: its settings. */
     spec?: GradedSpec | PlacedSpec | null;
   };
+  /** The class starts new questions with feedback for each answer on. */
+  feedbackDefault?: boolean;
   status: "draft" | "active" | "archived" | null;
   /** The teacher's own folder for new pictures. */
   teacherId: string;
@@ -120,6 +125,7 @@ function EditorFields({
   objectiveId,
   objectives,
   initial,
+  feedbackDefault = false,
   status,
   teacherId,
   initialPictures = [],
@@ -168,7 +174,7 @@ function EditorFields({
     setPassage(passageId);
   }
   const [choices, setChoices] = useState<Choice[]>(() =>
-    (initial?.choices.length ? initial.choices : ["", "", "", ""]).map((body, key) => choiceOf(key, body, initial?.choicesHtml?.[key] ?? null)),
+    (initial?.choices.length ? initial.choices : ["", "", "", ""]).map((body, key) => choiceOf(key, body, initial?.choicesHtml?.[key] ?? null, initial?.feedback?.said[key])),
   );
   const [shuffle, setShuffle] = useState(initial?.shuffleChoices ?? true);
   const [kind, setKind] = useState<QuestionKind>(() =>
@@ -179,6 +185,10 @@ function EditorFields({
   const [clickPicture, setClickPicture] = useState<string | null>(() => askedPicture(initial?.spec));
   const answerType: AnswerType = kind === "truefalse" ? "choice" : kind;
   const [rightTrueFalse, setRightTrueFalse] = useState<number | null>(kind === "truefalse" && initial?.correctIndex ? initial.correctIndex - 1 : null);
+
+  // Feedback for each answer: a question that has some opens as it was saved; a new one as the class starts them.
+  const [feedback, setFeedback] = useState(initial ? initial.feedback?.on === true : feedbackDefault);
+  const [saidTrueFalse, setSaidTrueFalse] = useState<string[]>(() => TRUE_FALSE.map((_, i) => (kind === "truefalse" ? (initial?.feedback?.said[i] ?? "") : "")));
 
   async function chooseType(next: QuestionKind) {
     if (next === kind) return;
@@ -212,6 +222,8 @@ function EditorFields({
   function updateChoice(index: number, html: string) {
     setChoices((all) => all.map((c, i) => (i === index ? { ...c, html, body: choicePlainFromRich(html) } : c)));
   }
+
+  const setSaid = (index: number, said: string) => setChoices((all) => all.map((c, i) => (i === index ? { ...c, said } : c)));
 
   function setChoicePicture(index: number, picture: string | null) {
     const old = choices[index]?.picture;
@@ -388,7 +400,8 @@ function EditorFields({
           <legend className="text-sm font-medium text-slate-700">Select the correct answer</legend>
           <div className="mt-3 space-y-2">
             {TRUE_FALSE.map((word, i) => (
-              <label key={word} className="flex min-h-11 items-center gap-3 text-slate-900">
+              <div key={word} className="space-y-2">
+              <label className="flex min-h-11 items-center gap-3 text-slate-900">
                 <input type="hidden" name="choice" value={word} />
                 <input type="hidden" name="choice_html" value={`<p>${word}</p>`} />
                 <input
@@ -401,7 +414,12 @@ function EditorFields({
                 />
                 {word}
               </label>
+              <FeedbackField choice={word} value={saidTrueFalse[i]} on={feedback} onChange={(said) => setSaidTrueFalse((all) => all.map((x, n) => (n === i ? said : x)))} />
+              </div>
             ))}
+          </div>
+          <div className="mt-4">
+            <FeedbackSwitch on={feedback} onChange={setFeedback} written={saidTrueFalse.some((x) => x.trim())} />
           </div>
         </fieldset>
       ) : (
@@ -413,7 +431,7 @@ function EditorFields({
             ? "Students see the choices in a random order."
             : "Students see the choices in this order."}
         </p>
-        <ol className="mt-3 space-y-2">
+        <ol className={`mt-3 ${feedback ? "space-y-4" : "space-y-2"}`}>
           {choices.map((choice, index) => (
             <li key={choice.key} className="space-y-2">
               <div className="flex items-center gap-3">
@@ -507,6 +525,7 @@ function EditorFields({
                   />
                 </div>
               )}
+              <FeedbackField choice={letters[index]} value={choice.said} on={feedback} onChange={(said) => setSaid(index, said)} />
             </li>
           ))}
         </ol>
@@ -542,7 +561,7 @@ function EditorFields({
             type="button"
             onClick={() => {
               const key = nextKey.current++;
-              setChoices((all) => [...all, { key, body: "", picture: null, html: "" }]);
+              setChoices((all) => [...all, { key, body: "", picture: null, html: "", said: "" }]);
             }}
             className={`${secondaryButtonClass} mt-3`}
           >
@@ -554,6 +573,9 @@ function EditorFields({
             Long lists are harder to read; most questions use 4 or 5.
           </p>
         )}
+        <div className="mt-4">
+          <FeedbackSwitch on={feedback} onChange={setFeedback} written={choices.some((c) => c.said.trim())} />
+        </div>
         <label className="mt-4 flex items-start gap-3 text-sm text-slate-700">
           <input
             type="checkbox"
@@ -576,7 +598,7 @@ function EditorFields({
       </fieldset>
       )}
 
-      {/* Quizzes and tests don't show it, and practice never asks a question you grade. What's written is kept. */}
+      {/* Students never see it on a question you grade. What's written is kept. */}
       <div hidden={isGraded(kind)}>
         <QuestionRichField
           name="explanation"
@@ -588,7 +610,7 @@ function EditorFields({
           where="explanation"
           testId="question-explanation"
         />
-        <p className="mt-0.5 text-sm text-slate-500">Shown to students after they answer.</p>
+        <p className="mt-0.5 text-sm text-slate-500">In practice, students see it right after they answer. In a quiz or test, once you show the answers.</p>
       </div>
 
       {state?.error && (

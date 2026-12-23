@@ -59,6 +59,7 @@ export function TestQuestions({
   heldHere,
   locked,
   word,
+  feedbackDefault,
 }: {
   courseId: string;
   /** The teacher's own folder for new pictures. */
@@ -74,6 +75,8 @@ export function TestQuestions({
   locked: boolean;
   /** "quiz", "test"… */
   word: string;
+  /** The class starts new questions with feedback for each answer on. */
+  feedbackDefault: boolean;
 }) {
   const questionFor = new Map<string, BuilderQuestion>();
   for (const q of questions) questionFor.set(q.id, q);
@@ -190,6 +193,7 @@ export function TestQuestions({
               objectiveId={ownSkillId}
               objectives={[]}
               status={null}
+              feedbackDefault={feedbackDefault}
               teacherId={teacherId}
               test={{ testId, word, skills, units, held: Boolean(work?.holding), onMade, onCancel: () => setAdding(null) }}
             />

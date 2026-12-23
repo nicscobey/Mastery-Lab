@@ -143,6 +143,7 @@ async function EditQuestion({
             correctSet: question.choices.flatMap((c, i) => (question.correctChoiceIds.includes(c.id) ? [i + 1] : [])),
             blanks: question.blanks.map(specFromKey),
             partPoints: question.partPoints,
+            feedback: question.feedback,
             spec: question.spec,
           }}
         />

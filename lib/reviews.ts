@@ -480,6 +480,8 @@ export type PreviewQuestion = {
   /** Fill in the blanks: each blank's key (null for other questions). */
   blanks: BlankSpec[] | null;
   explanation: string | null;
+  /** Feedback for each answer: what each choice says, by choice; null when none is shown. */
+  feedback: Record<string, string> | null;
   /** Its pictures (the teacher's own question), by picture id. */
   pictures: PictureMap;
 };
@@ -532,6 +534,7 @@ export async function getReviewPreview(teacherId: string, reviewId: string): Pro
           blanks: q.answerType === "blanks" ? q.blanks.map(specFromKey) : null,
           placed: isPlaced(q.answerType) ? { type: q.answerType, spec: q.spec as PlacedSpec } : null,
           explanation: q.explanation,
+          feedback: q.feedback?.on ? Object.fromEntries(q.choices.map((c) => [c.id, q.feedback?.said[c.position - 1] ?? ""]).filter(([, said]) => said)) : null,
           pictures: q.pictures,
         })),
     })),

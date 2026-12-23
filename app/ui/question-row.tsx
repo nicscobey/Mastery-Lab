@@ -170,6 +170,11 @@ export function QuestionRow({
                   <span className="w-4 shrink-0 font-medium text-slate-500">{LETTERS[c.position - 1]}</span>
                   <span className="min-w-0 flex-1">
                     <QuestionText as="span" text={c.body} html={c.body_html} pictures={q.pictures} className="whitespace-pre-wrap" label="Picture in the choice" />
+                    {q.feedback?.said[c.position - 1] && (
+                      <span className="mt-0.5 block whitespace-pre-wrap text-slate-600" data-testid="choice-feedback">
+                        {q.feedback.on ? "If they choose this" : "Feedback, off"}: {q.feedback.said[c.position - 1]}
+                      </span>
+                    )}
                   </span>
                   {isCorrect && <span className="shrink-0 font-medium text-accent-700">Correct</span>}
                   {topWrong && <span className="shrink-0 font-medium text-amber-800">{wrongShare}% chose this</span>}

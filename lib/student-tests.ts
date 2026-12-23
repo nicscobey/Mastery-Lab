@@ -215,6 +215,10 @@ export type MyResult = {
         /** Matching, order, sort, click the picture: each part right or wrong, and the right answers. */
         placed?: PlacedMarks | null;
         comment?: string | null;
+        /** What the choices they picked say, by choice, and the explanation (shown with the answers). */
+        choiceFeedback?: Record<string, string> | null;
+        explanation?: string | null;
+        explanationHtml?: string | null;
         /** No points for it (a practice retake). */
         ungraded?: boolean;
         /** Fill in the blanks: the boxes, what was written, each blank right or wrong, the right answers. */
@@ -285,6 +289,9 @@ export function toResult(r: Row): MyResult {
           choiceId: (a.choice_id as string | null) ?? null,
           correctChoiceId: (a.correct_choice_id as string | null) ?? null,
           correct: Boolean(a.correct),
+          choiceFeedback: (a.choice_feedback as Record<string, string> | null | undefined) ?? null,
+          explanation: (a.explanation as string | null | undefined) ?? null,
+          explanationHtml: (a.explanation_html as string | null | undefined) ?? null,
           answerType: toAnswerType(a.answer_type),
           ...(isGraded(a.answer_type as string) ? { ask: a.ask, given: a.given, comment: (a.comment as string | null) ?? null, ungraded: a.ungraded === true } : {}),
           ...(isPlaced(a.answer_type as string) ? { ask: a.ask, given: a.given, placed: (a.placed as PlacedMarks | null) ?? null } : {}),

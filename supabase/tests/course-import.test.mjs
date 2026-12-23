@@ -485,6 +485,24 @@ test('All that apply (K2): banks and quizzes make All that apply questions with 
   assert.equal(points, 4);
 });
 
+test('feedback for each answer comes over switched on, in banks and quizzes', async () => {
+  const course = await newCourse();
+  const said = ['Yes.', 'Not this.', ''];
+  const items = [
+    unit('m1', 'Unit 1'),
+    bank('m', 3, { content: { questions: [question('m-1', { feedback: said }), question('m-2', { correctSet: [1, 2], feedback: said }), question('m-3')] } }),
+    quiz('t', 'assessment', [{ kind: 'question', question: question('in-t', { feedback: said }) }, { kind: 'question', question: question('in-u', { correctSet: [1, 2], feedback: said }) }]),
+  ];
+  const made = await run(await staged(course, items));
+  assert.ok(Object.values(made).every((r) => r.status === 'imported'), JSON.stringify(Object.values(made).map((r) => [r.status, r.notes])));
+  const rows = await s.owner(
+    `select q.prompt, k.choice_feedback as said, k.feedback_on as on from public.questions q join public.question_answer_keys k on k.question_id = q.id
+      where q.objective_id = $1 or q.id in (select question_id from public.assessment_items where assessment_id = $2) order by q.prompt`, [made.m.result_id, made.t.result_id]);
+  assert.deepEqual(rows.map((r) => [r.prompt, r.said, r.on]), [
+    ['Question in-t', said, true], ['Question in-u', said, true], ['Question m-1', said, true], ['Question m-2', said, true], ['Question m-3', null, false],
+  ]);
+});
+
 test('Fill in the blanks (K4): banks and quizzes make Fill in the blanks questions with each blank\'s key; blanks that don\'t match fail their item', async () => {
   const course = await newCourse();
   const blanks = [

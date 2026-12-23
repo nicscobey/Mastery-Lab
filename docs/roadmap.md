@@ -173,8 +173,7 @@ Leave the year out of dates in the current school year.
   nothing is typed twice ("Leaving Canvas", 2026-12-18).
 - [ ] **Canvas import:** old quizzes and essays, matching, ordering, sorting, hot
   spot and file upload questions are built (`docs/review/question-types.md`, part
-  8). Left: feedback for each answer choice, text between questions, and formula
-  questions. Canvas rubrics come over with full
+  8). Left: text between questions, and formula questions. Canvas rubrics come over with full
   rubrics (2026-12-23, item 2).
 - [ ] **Grading:** essays and typed or file hand-ins (2026-12-18, items 1 and 2),
   full rubrics (2026-12-23, item 2), part credit for units and sig figs
@@ -882,8 +881,7 @@ well as New Quizzes do.
   teacher who still uses old quizzes. Compare every question with Canvas:
   type, wording, pictures, points, right answers and "pick N from a bank".
 - Done (2026-12-23): compared with a real older course, and the one-quiz import
-  gives the steps for both kinds. Left: feedback for each answer choice, and
-  formula questions.
+  gives the steps for both kinds. Left: formula questions.
 - Anything an old quiz has that STEMwise can't hold is listed in the import
   report, never dropped silently.
 

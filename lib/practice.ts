@@ -114,6 +114,8 @@ export type AttemptItem = {
   /** All that apply, answered: the boxes ticked and the right ones. */
   selectedChoiceIds?: string[] | null;
   correctChoiceIds?: string[] | null;
+  /** Answered: what the choices they picked say, by choice. */
+  choiceFeedback?: Record<string, string> | null;
   explanation?: string | null;
   explanationHtml?: string | null;
   responseMs?: number | null;
@@ -354,6 +356,7 @@ type PayloadItem = {
   selected_choice_id?: string;
   is_correct?: boolean;
   correct_choice_id?: string;
+  choice_feedback?: Record<string, string> | null;
   explanation?: string | null;
   explanation_html?: string | null;
   prompt_html?: string | null;
@@ -396,6 +399,7 @@ export function toAttemptItem(i: PayloadItem): AttemptItem {
     correctChoiceId: i.correct_choice_id,
     selectedChoiceIds: i.selected_choice_ids ?? null,
     correctChoiceIds: i.correct_choice_ids ?? null,
+    choiceFeedback: i.choice_feedback ?? null,
     explanation: i.explanation,
     explanationHtml: i.explanation_html ?? null,
     responseMs: i.response_ms ?? null,

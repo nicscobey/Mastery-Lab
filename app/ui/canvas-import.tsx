@@ -195,6 +195,7 @@ function CanvasImportSteps({
         explanation: q.explanation,
         ...(q.number ? { number: q.number } : {}),
         ...(q.correctSet ? { correctSet: q.correctSet } : {}),
+        ...(q.feedback ? { feedback: q.feedback } : {}),
         ...(q.blanks ? { blanks: q.blanks } : {}),
         ...(q.spec ? { spec: q.spec } : {}),
         ...(q.partPoints === false ? { partPoints: false as const } : {}),
@@ -442,7 +443,14 @@ function CanvasImportSteps({
                               }`}
                             >
                               <span className="font-semibold">{CHOICE_LETTERS[i]}.</span>
-                              <PreviewText text={c} pictures={q.pictures} className="min-w-0 flex-1" />
+                              <div className="min-w-0 flex-1">
+                                <PreviewText text={c} pictures={q.pictures} className="" />
+                                {q.feedback?.[i] && (
+                                  <p className="mt-0.5 text-slate-600" data-testid="import-preview-choice-feedback">
+                                    If they choose this: {q.feedback[i]}
+                                  </p>
+                                )}
+                              </div>
                               {correct && <span className="shrink-0 text-xs font-semibold text-accent-700">Correct</span>}
                             </li>
                           );

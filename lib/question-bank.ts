@@ -1,3 +1,4 @@
+import type { ChoiceFeedback } from "@/lib/choice-feedback";
 import { BLANK_KEY_COLUMNS, type BlankKey } from "@/lib/blanks-answer";
 import { isGraded, type GradedSpec } from "@/lib/graded-answers";
 import { isPlaced, type PlacedSpec } from "@/lib/placed-answers";
@@ -57,6 +58,8 @@ export type BankQuestion = {
   explanation: string | null;
   /** False: on a test it's right or worth 0 (All that apply and Fill in the blanks). */
   partPoints: boolean;
+  /** Feedback for each answer, when any is written. */
+  feedback: ChoiceFeedback | null;
   /** Answers the teacher accepted after a test; blank is 0 for a number question. */
   accepted: { blank: number; text: string }[];
   /** Its pictures, every place (the teacher's own question), by picture id. */
@@ -196,7 +199,7 @@ async function loadQuestions(
       supabase.from("question_choices").select("id, question_id, body, body_html, position").in("question_id", some).order("position").order("id"),
     ),
     rowsFor(ids, (some) =>
-      supabase.from("question_answer_keys").select("question_id, correct_choice_id, explanation, explanation_html, part_points").in("question_id", some).order("question_id"),
+      supabase.from("question_answer_keys").select("question_id, correct_choice_id, explanation, explanation_html, part_points, choice_feedback, feedback_on").in("question_id", some).order("question_id"),
     ),
     rowsFor(ids, (some) =>
       supabase.from("questions").select("revised_from_id").eq("teacher_id", teacherId).in("revised_from_id", some).order("id"),
@@ -255,6 +258,7 @@ async function loadQuestions(
     correctChoiceIds: (choiceKeys.data ?? []).filter((k) => k.question_id === q.id).map((k) => k.choice_id as string),
     explanation: keyFor.get(q.id)?.explanation ?? null,
     partPoints: keyFor.get(q.id)?.part_points !== false,
+    feedback: keyFor.get(q.id)?.choice_feedback ? { on: keyFor.get(q.id)?.feedback_on === true, said: keyFor.get(q.id)?.choice_feedback as string[] } : null,
     accepted: (accepted.data ?? [])
       .filter((a) => a.question_id === q.id)
       .map((a) => ({ blank: a.position as number, text: a.unit ? `${a.answer} ${a.unit}` : (a.answer as string) })),

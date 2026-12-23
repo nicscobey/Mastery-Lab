@@ -4,6 +4,7 @@ import { PageTop } from "@/app/ui/page-top";
 import { PassageView } from "@/app/ui/passage-view";
 import { createEmbedFocus } from "@/lib/embed-focus";
 import { passageBreaks } from "@/lib/passages";
+import { PickedFeedback } from "@/app/ui/picked-feedback";
 import { QuestionText } from "@/app/ui/question-text";
 import Link from "next/link";
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
@@ -1391,7 +1392,7 @@ export function AnswerList({ answers }: { answers: NonNullable<MyResult["answers
               return (
                 <li
                   key={c.id}
-                  className={`flex gap-2 rounded-md border-[1.5px] px-3 py-1.5 text-sm ${right ? "border-accent-500 bg-accent-50 text-accent-800" : mine ? "border-red-400 bg-red-50 text-red-900" : "border-transparent text-slate-700"}`}
+                  className={`flex gap-2 rounded-md border-[1.5px] px-3 py-1.5 text-sm ${mine && a.choiceFeedback?.[c.id] ? "flex-wrap" : ""} ${right ? "border-accent-500 bg-accent-50 text-accent-800" : mine ? "border-red-400 bg-red-50 text-red-900" : "border-transparent text-slate-700"}`}
                 >
                   <span className="w-4 shrink-0 font-medium text-slate-500">{LETTERS[i]}</span>
                   <span className="min-w-0 flex-1">
@@ -1399,6 +1400,7 @@ export function AnswerList({ answers }: { answers: NonNullable<MyResult["answers
                   </span>
                   {right && <span className="shrink-0 font-medium">{multi && mine ? "Correct answer · ticked" : "Correct answer"}</span>}
                   {mine && !right && <span className="shrink-0 font-medium">{multi ? "Ticked · not right" : "Your answer"}</span>}
+                  {mine && <PickedFeedback said={a.choiceFeedback?.[c.id]} small />}
                 </li>
               );
             })}
@@ -1408,6 +1410,11 @@ export function AnswerList({ answers }: { answers: NonNullable<MyResult["answers
           )}
           {!a.choiceId && !(a.choiceIds?.length) && <p className="mt-2 text-xs text-slate-500">Not answered</p>}
           </>
+          )}
+          {a.explanation && (
+            <div className="mt-3 rounded-lg bg-slate-50 px-4 py-3 text-sm" data-testid="result-explanation">
+              <QuestionText text={a.explanation} html={a.explanationHtml} pictures={a.pictures} className="whitespace-pre-wrap text-slate-700" label="Picture in the explanation" />
+            </div>
           )}
         </li>
         </Fragment>

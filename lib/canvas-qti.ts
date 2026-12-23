@@ -35,6 +35,8 @@ export type ImportQuestion = {
   number?: NumberSpec;
   /** All that apply (Canvas "Multiple answers", K2): every right choice, 1-based; `correctIndex` is the first. */
   correctSet?: number[];
+  /** Feedback for each answer: one entry per choice, in order. */
+  feedback?: string[];
   /** Fill in the blanks (K4): each blank's key, in the order its "[blank n]" appears in the prompt. No choices; `correctIndex` is 0. */
   blanks?: BlankPayload[];
   /** Matching, order, sort, click the picture, typed, and paper or file: its settings. No choices; `correctIndex` is 0. */
@@ -195,6 +197,7 @@ export function parseCanvasExport(zip: Uint8Array): ParseResult {
           warnings: read.warnings,
           ...(read.number ? { number: read.number } : {}),
           ...(read.correctSet ? { correctSet: read.correctSet } : {}),
+          ...(read.feedback ? { feedback: read.feedback } : {}),
           ...(read.blanks ? { blanks: read.blanks } : {}),
           ...(read.spec ? { spec: read.spec } : {}),
           ...(read.partPoints === false ? { partPoints: false as const } : {}),

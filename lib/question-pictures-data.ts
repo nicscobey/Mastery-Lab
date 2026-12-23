@@ -159,9 +159,9 @@ export async function withPaperPictures<T extends { question_id: string; prompt:
 export async function resultPictures(
   supabase: Supabase,
   attemptId: string,
-  answers: { position: number; prompt: string; choices: { body: string }[]; ask?: unknown }[],
+  answers: { position: number; prompt: string; choices: { body: string }[]; ask?: unknown; explanation?: string | null }[],
 ): Promise<Record<number, PictureMap>> {
-  const pictured = answers.filter((a) => hasPictures(a.prompt) || askedPicture(a.ask) || a.choices.some((c) => hasPictures(c.body)));
+  const pictured = answers.filter((a) => hasPictures(a.prompt) || hasPictures(a.explanation) || askedPicture(a.ask) || a.choices.some((c) => hasPictures(c.body)));
   if (pictured.length === 0) return {};
   const { data, error } = await supabase
     .from("assessment_attempt_items")
@@ -169,6 +169,6 @@ export async function resultPictures(
     .eq("attempt_id", attemptId)
     .in("position", pictured.map((a) => a.position));
   if (error || !data) return {};
-  const byQuestion = await picturesFor(supabase, data.map((r) => r.question_id as string));
+  const byQuestion = await picturesFor(supabase, data.map((r) => r.question_id as string), { explanations: true });
   return Object.fromEntries(data.map((r) => [r.position as number, byQuestion[r.question_id as string] ?? {}]));
 }

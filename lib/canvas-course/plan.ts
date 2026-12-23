@@ -106,6 +106,8 @@ function questionNotes(questions: CourseQuestion[]): Note[] {
   add("you-grade", youGrade);
   add("click-any", (q) => q.spec?.type === "click" && "areas" in q.spec.settings && q.spec.settings.areas.length > 1);
   add("explanation-left-out", (q) => q.warnings.some((w) => /the explanation was left out$/.test(w)));
+  add("feedback-each", (q) => q.feedback !== undefined);
+  add("feedback-left-out", (q) => q.warnings.some((w) => /feedback was left out$/.test(w)));
   return notes;
 }
 

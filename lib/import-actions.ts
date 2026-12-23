@@ -6,6 +6,7 @@ import { MAX_BLANK_NEVER, MAX_BLANKS } from "@/lib/blanks-answer";
 import type { BlankPayload } from "@/lib/canvas-blanks";
 import { isUuid } from "@/lib/classes";
 import { RELOAD } from "@/lib/db-errors";
+import { feedbackArgs, MAX_CHOICE_FEEDBACK } from "@/lib/choice-feedback";
 import { IMPORT_BATCH_SIZE, LIMITS } from "@/lib/import-limits";
 import { type GradedSpec, type GradedType, isGraded, readGradedSpec } from "@/lib/graded-answers";
 import { decOf, decText, type NumberAnswer, type NumberSpec } from "@/lib/number-answer";
@@ -33,6 +34,8 @@ export type ImportItem = {
   number?: NumberSpec;
   /** All that apply: every right choice, 1-based (correctIndex is the first). */
   correctSet?: number[];
+  /** Feedback for each answer: one entry per choice, in order. */
+  feedback?: string[];
   /** Fill in the blanks (K4): each blank's key, as create_blanks_question takes it. No choices; correctIndex is 0. */
   blanks?: BlankPayload[];
   /** Matching, order, sort, click the picture, typed, and paper or file, as create_spec_question takes them. No choices; correctIndex is 0. */
@@ -191,7 +194,9 @@ function validItem(item: unknown, teacherId: string): item is ImportItem {
     (q.correctIndex as number) >= 1 &&
     (q.correctIndex as number) <= q.choices.length &&
     isText(q.explanation, LIMITS.explanation, true) &&
-    (q.correctSet === undefined || validSet(q.correctSet, q.choices.length))
+    (q.correctSet === undefined || validSet(q.correctSet, q.choices.length)) &&
+    (q.feedback === undefined ||
+      (Array.isArray(q.feedback) && q.feedback.length === q.choices.length && q.feedback.every((f) => isText(f, MAX_CHOICE_FEEDBACK, true))))
   );
 }
 
@@ -431,6 +436,8 @@ export async function importQuestionBatch(
 
     // As in Canvas: points only when every part is right. Partial points start on, so a miss here is a setting to change, not a lost question.
     if (item.partPoints === false) await supabase.rpc("set_question_part_points", { p_question_id: id, p_on: false });
+
+    if (item.feedback) await supabase.rpc("set_question_feedback", feedbackArgs(id, { on: true, said: item.feedback }));
 
     // Its pictures, while it's still a draft. If they can't be attached, the
     // question isn't kept: it would show picture lines with nothing in them.

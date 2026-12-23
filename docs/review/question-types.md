@@ -256,7 +256,7 @@ click), and print the quiz with its key.
 - Still left behind, each with its reason: formula questions, questions with
   pictures inside matching, ordering or sorting items, and questions about a
   passage that only works inside Canvas.
-- Feedback for each answer choice isn't part of this.
+- Feedback for each answer choice is part 10.
 
 Migration `20270523120000_mastery_lab_canvas_question_types.sql`, database first.
 Checks: `course-import.test.mjs`, `course-import.test.ts`, `canvas-qti.test.ts`,
@@ -288,3 +288,32 @@ No migration. Checks: `course-import.test.ts`, `embeds.test.ts`, specs
 By hand: import the course, assign a practice whose passage has a PhET activity,
 and use the activity as a student in Chrome and Safari. Then open a passage
 with a PBS link.
+
+# Part 10: feedback for each answer (Dec 23, 2026)
+
+- **On a question with choices** (one answer, true or false, all that apply):
+  a "Feedback for each answer" switch. On, each choice gets an "If they choose
+  this" box. Any of them can stay empty. Off, there are no boxes.
+- **The class sets how it starts** on new questions: Class settings, Questions.
+  It starts off. A question that has feedback opens as it was saved.
+- **Turning it off keeps the words.** Students just don't see them.
+- **Students see only what their own picks say**, in the choice they picked,
+  with the explanation below. In practice, right after they check. In a quiz or
+  test, once you show the answers. Never before.
+- **New in quizzes and tests:** the explanation also shows there with the
+  answers, for every kind of question that shows one. Not on questions you
+  grade.
+- **From Canvas:** it comes over switched on. What Canvas says after a right
+  answer goes to the right choice. Words only: feedback with a picture, video
+  or formula is left out, and the review says so.
+- As with the rest of a question, it can't change once students have seen the
+  question. Duplicate it to revise.
+- Questions inside videos keep their own feedback and don't use this.
+
+Migration `20270524120000_mastery_lab_answer_feedback.sql`, database first.
+Checks: `answer-feedback.test.mjs`, `course-import.test.mjs`,
+`course-import.test.ts`, specs 82-answer-feedback and
+74-canvas-question-types-import.
+
+By hand: write a question with feedback, answer it wrong as a student in
+practice, then in a quiz that shows answers.

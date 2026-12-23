@@ -200,6 +200,10 @@ export function noteText(note: Note): { text: string; attention: boolean } | nul
       return look(`${countOf(n, "click the picture question")} ${n === 1 ? "has" : "have"} more than one right area. A click in any of them is right. If students should click every one, choose that on the question.`);
     case "explanation-left-out":
       return look(`${countOf(n, "question")} came without ${n === 1 ? "its" : "their"} explanation, because it has a video or formula or is too long.`);
+    case "feedback-each":
+      return quiet(`${countOf(n, "question")} ${n === 1 ? "has" : "have"} feedback for each answer. Students see it for the answers they pick.`);
+    case "feedback-left-out":
+      return look(`${countOf(n, "question")} came without some of ${n === 1 ? "its" : "their"} feedback: it has a picture, video or formula, is too long, or is for one part of a question that has no choices.`);
     case "lockdown":
       return quiet("It opened in LockDown Browser in Canvas. Here it runs in full screen and tells you when a student leaves.");
     case "answers-hidden":

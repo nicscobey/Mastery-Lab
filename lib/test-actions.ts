@@ -11,6 +11,7 @@ import { readRichQuestion } from "@/lib/question-rich";
 import { itemsPayload, pointsProblem, readItems } from "@/lib/test-rules";
 import { isGraded, readGradedSpec } from "@/lib/graded-answers";
 import { isPlaced, readPlacedSpec } from "@/lib/placed-answers";
+import { feedbackArgs, feedbackProblem, readChoiceFeedback } from "@/lib/choice-feedback";
 import { MAX_CHOICES, MIN_CHOICES } from "@/lib/choice-letters";
 
 // Tests in a class (docs/redesign-phase-8-plan.md, 8a): their questions
@@ -69,6 +70,7 @@ export async function writeTestQuestion(courseId: string, testId: string, held: 
   const saveTo = String(formData.get("saveTo") ?? "test");
   const isNumber = formData.get("answerType") === "number";
   const isMulti = formData.get("answerType") === "choices";
+  const feedback = readChoiceFeedback(formData);
   // Fill in the blanks (K3): the blanks come as JSON in "blanks", in order.
   const isBlanks = formData.get("answerType") === "blanks";
   const blanks = isBlanks ? readBlanks(formData) : null;
@@ -111,6 +113,8 @@ export async function writeTestQuestion(courseId: string, testId: string, held: 
       if (!correctSet.length) return { error: "Tick at least one right answer." };
       if (correctSet.some((n) => n > choices.length)) return invalid;
     } else if (!Number.isInteger(correct) || correct < 1 || correct > choices.length) return { error: "Mark the correct answer." };
+    const tooLong = feedbackProblem(feedback);
+    if (tooLong) return { error: tooLong };
   }
   if (explanation.length > 5000) return { error: "Keep the explanation to 5,000 characters or fewer." };
   if (rich?.problem) return { error: rich.problem };
@@ -186,6 +190,13 @@ export async function writeTestQuestion(courseId: string, testId: string, held: 
     if (saved.error) {
       refresh(courseId);
       return { question, error: `The question was added, but partial points are still on: ${saved.error} Open the question in the bank and save it again.` };
+    }
+  }
+  if (feedback && typeof questionId === "string") {
+    const saved = await rpc("set_question_feedback", feedbackArgs(questionId, feedback));
+    if (saved.error) {
+      refresh(courseId);
+      return { question, error: `The question was added, but not its feedback for each answer: ${saved.error} Edit the question to add it again.` };
     }
   }
   if (rich && typeof questionId === "string") {

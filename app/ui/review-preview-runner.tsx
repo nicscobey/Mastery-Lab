@@ -1,6 +1,7 @@
 "use client";
 
 import { PageTop } from "@/app/ui/page-top";
+import { PickedFeedback } from "@/app/ui/picked-feedback";
 import { QuestionText } from "@/app/ui/question-text";
 import Link from "next/link";
 import { useMemo, useRef, useState } from "react";
@@ -290,7 +291,7 @@ export function ReviewPreviewRunner({
                 return (
                   <label
                     key={c.id}
-                    className={`answer ${tone}`}
+                    className={`answer ${tone}${checked && isSelected && card.question.feedback?.[c.id] ? " flex-wrap" : ""}`}
                   >
                     {multi ? (
                       <input
@@ -323,6 +324,7 @@ export function ReviewPreviewRunner({
                     {checked && isSelected && !isCorrect && (
                       <span className="text-sm font-bold text-red-700">Your answer</span>
                     )}
+                    {checked && isSelected && <PickedFeedback said={card.question.feedback?.[c.id]} />}
                   </label>
                 );
               })}

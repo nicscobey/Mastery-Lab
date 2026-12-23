@@ -105,6 +105,25 @@ test("a multiple-choice question comes over as plain text with its answer and ex
   assert.deepEqual([q.prompt, q.choices, q.correct, q.explanation, q.points, q.shuffle], ["What is H₂O & why?", ["Water", "Fire"], 2, "It isn't dry.", 3, true]);
 });
 
+test("feedback for each answer comes with its choice; what can't come is said", () => {
+  const read = (source: string) => {
+    const q = one(source);
+    assert.ok(!isSkipped(q));
+    return q;
+  };
+  const q = read(item("<p>Which floats?</p>", { choices: ["Ice", "Iron", "Lead"], said: ["<p>Yes, <b>less</b> dense.</p>", "Too dense."], why: "Density." }));
+  assert.deepEqual([q.feedback, q.explanation, q.warnings], [["Yes, less dense.", "Too dense.", ""], "Density.", []]);
+  // What Canvas says after a right answer belongs to the right choice.
+  assert.deepEqual(read(item("<p>Which?</p>", { choices: ["No", "Yes"], right: 1, well: "Well done." })).feedback, ["", "Well done."]);
+  // No feedback: nothing extra is saved.
+  assert.equal("feedback" in read(item("<p>Which?</p>")), false);
+  // A picture in it, or feedback on a question with no choices to hold it: left out, and said.
+  const pictured = read(item("<p>Which?</p>", { said: ['See <img src="$IMS-CC-FILEBASE$/a.png">', "Not this."] }));
+  assert.deepEqual([pictured.feedback, pictured.warnings], [["", "Not this.", "", ""], ["Some of its feedback was left out"]]);
+  const number = read(item("<p>How many?</p>", { type: "numerical_question", rules: [numberRule.exact("4")], well: "Right." }));
+  assert.deepEqual(number.warnings, ["Some of its feedback was left out"]);
+});
+
 test("choices that point at each other keep their order, and so does true/false", () => {
   for (const last of ["All of the above", "None of these", "Both A and B", "A and C"]) {
     const q = one(item("<p>Which?</p>", { choices: ["x", "y", last] }));
@@ -371,7 +390,7 @@ test("what's left to do is grouped, each thing once in its group", async () => {
 });
 
 test("every note reads as a sentence, and none says a word STEMwise doesn't use", () => {
-  const codes = ["empty-module", "existing-unit", "nothing-to-bring", "unused-bank", "quiz-empty", "bank-missing", "bank-left-out", "passages", "passages-come", "passage-partial", "passage-links", "passage-pictures", "passage-site", "text-blocks", "access-code", "you-grade", "click-any", "explanation-left-out", "lockdown", "answers-hidden", "results-hidden", "section-dates", "posted-by-hand", "opened-on", "blank-page", "instructions-changed", "instructions-too-long", "no-time-limit", "fewer-questions", "skills-short", "own-skill", "added-as-drafts", "already-here", "quiz-already-here", "nothing-came", "combined-missing", "failed"];
+  const codes = ["empty-module", "existing-unit", "nothing-to-bring", "unused-bank", "quiz-empty", "bank-missing", "bank-left-out", "passages", "passages-come", "passage-partial", "passage-links", "passage-pictures", "passage-site", "text-blocks", "access-code", "you-grade", "click-any", "explanation-left-out", "feedback-each", "feedback-left-out", "lockdown", "answers-hidden", "results-hidden", "section-dates", "posted-by-hand", "opened-on", "blank-page", "instructions-changed", "instructions-too-long", "no-time-limit", "fewer-questions", "skills-short", "own-skill", "added-as-drafts", "already-here", "quiz-already-here", "nothing-came", "combined-missing", "failed"];
   for (const code of codes) {
     for (const count of [1, 2]) {
       const said = noteText({ code, count });

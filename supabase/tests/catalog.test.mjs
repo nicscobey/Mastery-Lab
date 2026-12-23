@@ -86,7 +86,7 @@ const RPCS = [
   'answer_video_number_question',
   // Rich text in questions (R1b).
   'set_question_rich_text', 'set_video_question_rich_text',
-  'set_question_part_points', 'accept_test_answer', 'test_wrong_answers',
+  'set_question_feedback', 'save_answer_feedback', 'set_question_part_points', 'accept_test_answer', 'test_wrong_answers',
   // Files and pictures stored in STEMwise (R2).
   'forget_content_file', 'my_storage', 'register_content_file',
   // Resources in units (R3).

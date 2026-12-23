@@ -48,7 +48,7 @@ const quizFile = {
           hotSpot("<p>Click the oven.</p>", "$IMS-CC-FILEBASE$/Uploaded Media/7f3a", [{ rarea: "Rectangle", at: "0.1,0.2,0.4,0.6" }]),
           openAnswer("essay_question", "<p>Why does bread rise?</p>", { why: "<p>Yeast makes gas.</p>" }),
           openAnswer("file_upload_question", "<p>Add a photo of your loaf.</p>"),
-          item("<p>Which is a tool?</p>", { choices: ["Whisk", "Flour"] }),
+          item("<p>Which is a tool?</p>", { choices: ["Whisk", "Flour"], said: ["", "Flour goes in the bowl."] }),
           item("<p>Which pair is alike?</p>", { choices: [`${pic("red")} and ${pic("blue")}`, "Neither"] }),
         ].join("")}</section></assessment></questestinterop>`,
       },
@@ -70,6 +70,7 @@ test("one quiz: each type comes over with its answer and picture, and again make
   };
   await pick();
   await page.getByText("Preview the 7 questions to import").click();
+  await expect(page.getByTestId("import-preview-choice-feedback")).toHaveText(["If they choose this: Flour goes in the bowl."]);
   await expect(page.getByTestId("import-preview-spec")).toHaveText([
     "Matching. Whisk = Beats eggs; Oven = Bakes bread",
     /^Put in order\. 1\. Mix\s+2\. Rise\s+3\. Bake$/,

@@ -22,6 +22,8 @@ export type AnswerFeedback = {
   isCorrect: boolean;
   /** Null for a number question. */
   correctChoiceId: string | null;
+  /** What the choices they picked say, by choice. */
+  choiceFeedback?: Record<string, string> | null;
   explanation: string | null;
   explanationHtml?: string | null;
   /** The explanation's pictures, by picture id; absent when it has none. */
@@ -239,6 +241,7 @@ async function feedbackFrom(
     blank_results?: boolean[] | null;
     blanks_shown?: string[] | null;
     placed?: PlacedMarks | null;
+    choice_feedback?: Record<string, string> | null;
     explanation: string | null;
     explanation_html?: string | null;
     objective: {
@@ -270,6 +273,7 @@ async function feedbackFrom(
     value: {
       isCorrect: r.is_correct,
       correctChoiceId: r.correct_choice_id ?? null,
+      choiceFeedback: r.choice_feedback ?? null,
       explanation: r.explanation,
       explanationHtml: r.explanation_html ?? null,
       ...(pictures[itemId] ? { explanationPictures: pictures[itemId] } : {}),

@@ -9,6 +9,7 @@ import { backParam, readBack } from "@/lib/question-types";
 import { QUESTION_PICTURES_BUCKET } from "@/lib/question-pictures-data";
 import { readRichQuestion, type RichQuestion } from "@/lib/question-rich";
 import { createClient } from "@/lib/supabase/server";
+import { feedbackArgs, feedbackProblem, readChoiceFeedback } from "@/lib/choice-feedback";
 import { MAX_CHOICES, MIN_CHOICES } from "@/lib/choice-letters";
 import { isGraded, readGradedSpec, type GradedType } from "@/lib/graded-answers";
 import { isPlaced, readPlacedSpec, type PlacedType } from "@/lib/placed-answers";
@@ -139,6 +140,14 @@ async function savePartPoints(supabase: Awaited<ReturnType<typeof createClient>>
   return error ? `Saved, but partial points are still on: ${explain(error)} Save again to turn them off.` : null;
 }
 
+/** Feedback for each answer, right after the question is saved (a save starts it over); a plain message if that fails. */
+async function saveFeedback(supabase: Awaited<ReturnType<typeof createClient>>, id: string, formData: FormData): Promise<string | null> {
+  const feedback = readChoiceFeedback(formData);
+  if (!feedback) return null;
+  const { error } = await supabase.rpc("set_question_feedback", feedbackArgs(id, feedback));
+  return error ? `Saved, but not the feedback for each answer: ${explain(error)} Save again to add it.` : null;
+}
+
 /** Before an edit: takes the question out of a passage it's leaving, so it can also move to another skill. */
 async function leavePassage(supabase: Awaited<ReturnType<typeof createClient>>, id: string, wanted: string | null | undefined): Promise<string | null> {
   if (wanted === undefined) return null;
@@ -226,6 +235,8 @@ export async function saveQuestion(
   } else if (!Number.isInteger(correct) || correct < 1 || correct > choices.length) {
     return { error: "Mark the correct answer." };
   }
+  const tooLong = feedbackProblem(readChoiceFeedback(formData));
+  if (tooLong) return { error: tooLong };
 
   const supabase = await createClient();
   let id = questionId;
@@ -289,7 +300,7 @@ export async function saveQuestion(
     }
   }
 
-  const richProblem = (await saveRichQuestion(supabase, id, rich, !isNumber)) ?? (await savePartPoints(supabase, id, formData)) ?? (await joinPassage(supabase, id, passage));
+  const richProblem = (await saveRichQuestion(supabase, id, rich, !isNumber)) ?? (await savePartPoints(supabase, id, formData)) ?? (await saveFeedback(supabase, id, formData)) ?? (await joinPassage(supabase, id, passage));
   if (richProblem) {
     refresh();
     return { error: richProblem };

@@ -88,11 +88,14 @@ type Made = {
   rules?: string[];
   /** Choice questions: what goes inside each full-marks <conditionvar>, given the question's id (its choices are `${id}c0`, `${id}c1`…). */
   answerRules?: (id: string) => string[];
+  /** Feedback for each choice, in order ("" for none), and for a right answer. */
+  said?: string[];
+  well?: string;
 };
 let made = 0;
 
 /** One Canvas question, as HTML. Multiple choice unless `type` says otherwise; the first choice is right. */
-export function item(prompt: string, { type = "multiple_choice_question", choices = ["Right", "Wrong A", "Wrong B", "Wrong C"], right = 0, why = "", points = 1, passage = false, rules, answerRules }: Made = {}) {
+export function item(prompt: string, { type = "multiple_choice_question", choices = ["Right", "Wrong A", "Wrong B", "Wrong C"], right = 0, why = "", points = 1, passage = false, rules, answerRules, said = [], well = "" }: Made = {}) {
   made += 1;
   const id = `q${made}`;
   return `<item ident="${id}" title="Question"><itemmetadata><qtimetadata>${field("question_type", type)}${field("points_possible", String(points))}${field("assessment_question_identifierref", `a${id}`)}${
@@ -105,7 +108,9 @@ export function item(prompt: string, { type = "multiple_choice_question", choice
     rules ?? answerRules?.(id) ?? [right].flat().map((r) => `<varequal respident="response1">${id}c${r}</varequal>`)
   )
     .map((r) => `<respcondition continue="No"><conditionvar>${r}</conditionvar><setvar action="Set" varname="SCORE">100</setvar></respcondition>`)
-    .join("")}</resprocessing>${why ? `<itemfeedback ident="general_fb"><flow_mat>${html(why)}</flow_mat></itemfeedback>` : ""}</item>`;
+    .join("")}</resprocessing>${why ? `<itemfeedback ident="general_fb"><flow_mat>${html(why)}</flow_mat></itemfeedback>` : ""}${[...said.map((x, i) => [`${id}c${i}_fb`, x]), ["correct_fb", well]]
+    .map(([ident, x]) => (x ? `<itemfeedback ident="${ident}"><flow_mat>${html(x)}</flow_mat></itemfeedback>` : ""))
+    .join("")}</item>`;
 }
 /**
  * A Canvas Numerical answer rule, as Canvas writes each form (made up, in the

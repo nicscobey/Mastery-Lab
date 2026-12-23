@@ -5,6 +5,7 @@
 import { BLANK_TYPES, canvasBlanks, type BlankPayload, type CanvasBlankResponse } from "@/lib/canvas-blanks";
 import { canvasRightSet, rightPositions } from "@/lib/canvas-choices";
 import { canvasNumberSpec, type Cond } from "@/lib/canvas-number";
+import { MAX_CHOICE_FEEDBACK } from "@/lib/choice-feedback";
 import { LIMITS } from "@/lib/import-limits";
 import type { NumberSpec } from "@/lib/number-answer";
 import { FILE_TYPES } from "@/lib/hand-in/settings";
@@ -42,6 +43,8 @@ export type CourseQuestion = {
    * `correct` is 0.
    */
   spec?: { type: PlacedType | GradedType; settings: PlacedSpec | GradedSpec };
+  /** Feedback for each answer: one entry per choice, in order, "" where there are none. */
+  feedback?: string[];
   /** False when Canvas gives points only for a wholly right answer. */
   partPoints?: false;
   /**
@@ -374,7 +377,8 @@ function readOne(item: XmlNode): CourseQuestion | SkippedQuestion {
   const correct = correctSet ? correctSet[0] - 1 : choices.findIndex((c) => right.has(c.ident));
   if (!correctSet && (right.size !== 1 || correct < 0)) return skip("answer");
 
-  const explanation = explanationOf(item, warnings, pictures, sink);
+  const feedback = feedbackOf(item, choices.map((c) => c.ident), correctSet ? null : correct, warnings);
+  const explanation = explanationOf(item, warnings, pictures, sink, feedback.read);
   const pictureProblem = picturesProblem(pictures);
   if (pictureProblem) return skip(pictureProblem);
 
@@ -390,6 +394,7 @@ function readOne(item: XmlNode): CourseQuestion | SkippedQuestion {
     shuffle: type !== "true_false_question" && !texts.some((t) => ORDERED.test(t)),
     warnings: [...warnings],
     ...(correctSet ? { correctSet } : {}),
+    ...(feedback.said.some(Boolean) ? { feedback: feedback.said } : {}),
     ...(pictures.length ? { pictures } : {}),
   };
 }
@@ -542,6 +547,30 @@ function rightValues(item: XmlNode): { respident: string; value: string }[] {
   return out;
 }
 
+const FEEDBACK_LEFT = "Some of its feedback was left out";
+
+/**
+ * Feedback for each answer: Canvas keeps it as "<the choice's ident>_fb", and
+ * what it says after a right answer as "correct_fb", which belongs to the one
+ * right choice (`right`). `read`: the pieces it took.
+ */
+function feedbackOf(item: XmlNode, idents: string[], right: number | null, warnings: Set<string>): { said: string[]; read: Set<string> } {
+  const read = new Set<string>();
+  const words = (ident: string) => {
+    const node = childrenNamed(item, "itemfeedback").find((f) => f.attrs.ident === ident);
+    if (!node) return "";
+    read.add(ident);
+    const t = toText(node);
+    // Words only: one with a picture, video or formula would lose its point.
+    if (!t.media && !t.formula && t.text.length <= MAX_CHOICE_FEEDBACK) return t.text;
+    warnings.add(FEEDBACK_LEFT);
+    return "";
+  };
+  const said = idents.map((ident) => words(`${ident}_fb`));
+  if (right !== null) said[right] = [said[right], words("correct_fb")].filter(Boolean).join("\n\n").slice(0, MAX_CHOICE_FEEDBACK);
+  return { said, read };
+}
+
 /**
  * STEMwise shows one explanation after any answer: the general feedback,
  * then the feedback for a wrong answer. Its pictures come too (P2). An
@@ -553,10 +582,19 @@ function explanationOf(
   warnings: Set<string>,
   pictures: CoursePicture[],
   sink: (into: CoursePicture[]) => PictureSink,
+  /** Feedback already read for its answers; any other is said to be left out. */
+  read: Set<string> = new Set(),
 ): string {
+  const general = ["general_fb", "general_incorrect_fb"];
+  for (const f of childrenNamed(item, "itemfeedback")) {
+    const ident = f.attrs.ident ?? "";
+    if (general.includes(ident) || read.has(ident)) continue;
+    const t = toText(f);
+    if (t.text || t.media || t.formula) warnings.add(FEEDBACK_LEFT);
+  }
   const feedback: string[] = [];
   const found: CoursePicture[] = [];
-  for (const ident of ["general_fb", "general_incorrect_fb"]) {
+  for (const ident of general) {
     const node = childrenNamed(item, "itemfeedback").find((f) => f.attrs.ident === ident);
     const mine: CoursePicture[] = [];
     const t = toText(node, sink(mine));
