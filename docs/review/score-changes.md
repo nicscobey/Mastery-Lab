@@ -36,7 +36,7 @@ Nic has seen how they work.
 - Unit tests: pass. ESLint: clean.
 - **Not run yet:** typecheck, the database tests
   (`supabase/tests/score-changes.test.mjs`), and the browser tests
-  (`e2e/09-grades-scores.both.spec.ts`). Hide scores has no browser test yet.
+  (`e2e/09-grades-scores.both.spec.ts`).
 
 ## Hand test
 

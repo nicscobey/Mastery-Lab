@@ -1,8 +1,9 @@
+import { execFileSync } from "node:child_process";
 import { expect, test, type Page } from "@playwright/test";
-import { settled } from "./helpers";
+import { acceptConfirm, closeTour, settled } from "./helpers";
 import { authFile, seed } from "./seed-data";
 
-// Fill in empty scores and Curve scores, in an item's menu on Grades
+// Fill in empty scores, Curve scores and Hide scores, in an item's menu on Grades
 // (docs/grade-changes-design.md). Each test takes back what it changed.
 const { earth } = seed;
 const { ada, gia, lee, mo } = earth.students;
@@ -71,5 +72,87 @@ test.describe("teacher", () => {
     await choose(page, /^Undo curve/);
     await expect(score(page, ada.name)).toHaveText("85%");
     await expect(score(page, ada.name)).not.toContainText("Curved");
+  });
+});
+
+// Hide scores, on its own class (e2e/grade-fixture.mjs): Ana has practice 100%
+// (40% of the grade) and a shared quiz, 75% (60%), so 85% with it.
+test.describe("hide scores", () => {
+  test.describe.configure({ mode: "serial" });
+  type Made = { teacher: string; student: string; courseId: string };
+  let made: Made;
+  test.beforeAll(() => {
+    test.setTimeout(90_000);
+    made = JSON.parse(execFileSync("node", ["e2e/grade-fixture.mjs", seed.password], { encoding: "utf8" }));
+  });
+
+  async function signIn(page: Page, email: string) {
+    await page.goto("/login");
+    await page.getByLabel("Email").fill(email);
+    await page.getByLabel("Password").fill(seed.password);
+    await page.locator('form button[type="submit"]').click();
+    await page.waitForURL((u) => !u.pathname.startsWith("/login"));
+    await closeTour(page);
+  }
+
+  test("the teacher hides a shared score: the student loses it until it's undone or shared again", async ({ page: teacher, browser }) => {
+    test.setTimeout(120_000);
+    const student = await (await browser.newContext()).newPage();
+    await Promise.all([signIn(teacher, made.teacher), signIn(student, made.student)]);
+    const grade = student.getByTestId("class-grade-number");
+    const quiz = student.getByTestId("grade-item").filter({ hasText: "Shared quiz" });
+    /** What Ana's own Grades page says now. */
+    const anaSees = async (total: string, item: string) => {
+      await student.goto(`/classes/${made.courseId}/grades`);
+      await settled(student);
+      await expect(grade).toHaveText(total);
+      await expect(quiz).toContainText(item);
+    };
+    const open = async (title: string) => {
+      const options = teacher.getByRole("button", { name: `Options for ${title}` });
+      await expect(options).toBeEnabled();
+      await settled(teacher);
+      await options.click();
+    };
+    const hideRow = menu(teacher).getByRole("menuitem", { name: "Hide scores from students…" });
+    const hide = async () => {
+      await open("Shared quiz");
+      await hideRow.click();
+      const ask = teacher.getByTestId("hide-scores");
+      await expect(ask).toContainText("Hide Period 1’s scores? 1 student can see theirs now.");
+      await ask.getByRole("button", { name: "Hide scores" }).click();
+      await expect(ask).toHaveCount(0);
+    };
+    await anaSees("85%", "75% · 3 / 4");
+
+    await teacher.goto(`/classes/${made.courseId}/grades?unit=all`);
+    // Nothing to hide where nothing is shared.
+    await open("Hidden quiz");
+    await expect(menu(teacher).getByRole("menuitem", { name: /^Share scores/ })).toBeVisible();
+    await expect(hideRow).toHaveCount(0);
+    await teacher.keyboard.press("Escape");
+
+    await hide();
+    await anaSees("100%", "Your teacher hasn’t shared this score yet");
+    await expect(quiz).not.toContainText("%");
+    // The teacher still sees the score, and it can be undone.
+    await expect(teacher.getByTestId("grades-row").filter({ hasText: "Ana Ortiz" })).toContainText("75%");
+    await teacher.getByTestId("toast").getByRole("button", { name: "Undo" }).click();
+    await open("Shared quiz");
+    await expect(hideRow).toBeVisible();
+    await teacher.keyboard.press("Escape");
+    await anaSees("85%", "75% · 3 / 4");
+
+    // Hidden again, then shared again from the quiz's results.
+    await hide();
+    await open("Shared quiz");
+    await menu(teacher).getByRole("menuitem", { name: /^Share scores/ }).click();
+    await expect(teacher.getByText("(hidden from students now)")).toBeVisible();
+    await anaSees("100%", "Your teacher hasn’t shared this score yet");
+    await teacher.getByRole("button", { name: "Release results" }).click();
+    await acceptConfirm(teacher, /^Release results in Period 1/);
+    await expect(teacher.getByText("(hidden from students now)")).toHaveCount(0);
+    await anaSees("85%", "75% · 3 / 4");
+    await student.context().close();
   });
 });
