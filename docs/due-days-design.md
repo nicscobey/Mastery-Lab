@@ -640,7 +640,7 @@ opens within the next 3 days (Q3), soonest first. Each one shows:
 - **When and how long:**
   - "Thu, in class · 20 min" when it opens at the start of class;
   - otherwise the exact opening time.
-  - With extra time, the length reads "20 min (+10 extra)".
+  - With extra time, the length is the student's own total: "30 min".
 - **How many of its skills the student is proficient in.**
   - The test's skills are the skills of its questions. The hidden
     "Only on this test" skill is left out.
@@ -816,7 +816,7 @@ calendar_feeds
   - With class-time closing, that means extra time runs **past the bell**.
     That matches how accommodations work in class, and the panel says so:
     "Avery has extra time: until 9:15 AM".
-  - The test card on student Home shows "(+10 extra)".
+  - The test card on student Home shows the total, extra time included.
 - **Late and Missing:** unchanged rules against the student's effective due
   time. Past due on student Home is a student-side view of the same thing,
   but it is not the grade label. A practice that is past due but had

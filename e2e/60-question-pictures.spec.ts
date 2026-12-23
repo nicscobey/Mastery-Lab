@@ -163,7 +163,8 @@ test("2. a student sees the question's and the choice's pictures, opens one larg
   await expect(dialog).toBeHidden();
   await expect(page.getByTestId("check-answer")).toBeDisabled();
 
-  await page.locator("label", { hasText: "Flask A" }).click();
+  // The words, not the picture: a click on that opens it larger.
+  await page.locator("label").getByText("Flask A", { exact: true }).click();
   await page.getByTestId("check-answer").click();
   await expect(page.getByTestId("answer-result")).toHaveText("Correct!");
   await expect(page.getByText("Flask A's level is highest.")).toBeVisible();

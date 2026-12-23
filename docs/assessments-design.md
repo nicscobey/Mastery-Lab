@@ -104,8 +104,12 @@ A start page states the rules before the clock starts: time limit (with the
 student's extra time if any), number of questions, allowed reference sheets,
 "the page opens full screen; leaving it is reported to your teacher", and
 when they'll see their score. **Start** enters full screen, then calls
-`start_assessment_attempt`. The clock starts on the server at that call, not
-on page load.
+`start_assessment_attempt`. The clock starts on the server at that call, and
+the first question shows at once (December 23, 2026; there used to be a second
+"Enter full screen" step with the clock already running). If the browser
+refuses full screen, nothing starts and the page says so. Coming back to a
+started attempt still asks for full screen first, and says the clock is
+running.
 
 At start the server fixes, per student:
 

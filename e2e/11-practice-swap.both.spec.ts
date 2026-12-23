@@ -67,7 +67,7 @@ test.describe("teacher", () => {
     const card = page.getByTestId("full-screen");
     await expect(card.getByRole("radio", { name: "Not required" })).toBeChecked();
     await card.getByRole("radio", { name: /^Required/ }).check();
-    await expect(card).toContainText("Students can’t do this practice on an iPhone.");
+    await expect(page.getByText("Students can't do this practice on an iPhone.")).toBeVisible();
     await expect(page.getByTestId("save-status")).toHaveAttribute("data-state", "saved");
     await page.reload();
     await expect(card.getByRole("radio", { name: /^Required/ })).toBeChecked();
@@ -76,6 +76,7 @@ test.describe("teacher", () => {
 
     await page.goto(`/classes/${chem.id}/settings`);
     await closeTour(page);
+    await page.getByTestId("course-defaults").getByRole("tab", { name: "Practice" }).click();
     await expect(page.getByTestId("full-screen-default").getByRole("radio", { name: "Not required" })).toBeChecked();
   });
 });

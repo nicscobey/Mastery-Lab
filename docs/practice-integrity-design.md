@@ -13,6 +13,18 @@ Status: **implemented** in migration `20261202120000_mastery_lab_practice_loop_i
 - **Legacy timing:** response times are null for cards in sessions that
   *started* before the migration.
 
+**Changed December 23, 2026: full screen is the teacher's choice** (migration
+`20270401130000_mastery_lab_practice_full_screen.sql`). Each practice has a
+"Full screen" setting, and the class has a default for new practice. Both start
+at **Not required**, for practice that already existed too.
+
+- **Not required:** no full screen. Leaving a card (another tab, another
+  window) still voids it, and a new question takes its place: "The last one
+  doesn't count for or against you." It isn't on the watch list and sends no
+  alert. iPhones can practice.
+- **Required:** everything below, as before. An iPhone is told before starting,
+  on every list that shows the practice, and there is no Start button.
+
 ## 1. What this adds
 
 1. **A flashcard loop instead of fixed-length sessions.** Practice is a deck
@@ -21,7 +33,7 @@ Status: **implemented** in migration `20261202120000_mastery_lab_practice_loop_i
    and interleaving rules (§4.1). A **session** is simply one sitting. It ends
    when the student clicks **End session**, or after 30 minutes without
    activity. The teacher's "questions per attempt" setting goes away.
-2. **Departure detection.** Practice requires full screen. Leaving full
+2. **Departure detection.** Where full screen is required, leaving full
    screen, switching tabs, or clicking into another window while a card is on
    screen **voids that card instantly**. A voided card never counts (not
    right, not wrong) and the question comes back later in the loop. Every
@@ -40,8 +52,8 @@ Status: **implemented** in migration `20261202120000_mastery_lab_practice_loop_i
 7. **Students on watch.** A dashboard list of students with departures, blocked
    copy attempts, possible extension activity, or a consistent history of very
    fast answers, with **Details** and **Dismiss**.
-8. **Device rule.** Practice is blocked on devices that can't go full screen
-   (iPhones). Laptops, Chromebooks and iPads are fine.
+8. **Device rule.** Practice that requires full screen is blocked on devices
+   that can't do it (iPhones). Laptops, Chromebooks and iPads are fine.
 
 ### Decisions this design implements
 
@@ -51,12 +63,12 @@ Status: **implemented** in migration `20261202120000_mastery_lab_practice_loop_i
 | Spacing | A question can't return until at least 5 other cards have been dealt in between |
 | Objective mix | Interleave unmastered objectives one card each in turn; every 4th card comes from a mastered objective; all rotate once everything is mastered |
 | Session end | **End session**, or automatically after 30 minutes without activity (applied when the student next returns) |
-| Leaving during a card | Log it, warn the student, void the card; full screen required |
+| Leaving during a card | Log it, warn the student, void the card; full screen where the teacher requires it (2026-12-23) |
 | Voided answers | Don't count |
 | Time limit | None |
 | Speed | Shown to students after each answer, compared with their previous time on a repeat; **Fluent** status for steady or improving repeats |
 | Fluent rule | Mastered, plus 3 correct repeat answers each no more than 10% slower than the previous correct time on that question. A slower repeat doesn't count but doesn't reset progress; the 3 can be on different questions and needn't be consecutive. |
-| Phones | Practice not available without full screen |
+| Phones | Fine, unless the teacher requires full screen (2026-12-23) |
 | Voiding | Instant (no grace period) |
 | Watch triggers | Any departure during a card; blocked copy attempts; possible extension activity; a **consistent** history of very fast answers across reviews (≥ 20 answers over ≥ 2 assignments, median ≤ 0.33 × classmates' median, questions with ≥ 5 classmates' answers) |
 | Dismiss | Clears the student's current flags for that assignment; new events flag again |
@@ -297,10 +309,13 @@ Then a new card is dealt.
 
 ### 4.6 Full screen and devices
 
+Only for practice whose teacher requires full screen:
+
 - A card is only requested (`next_card`) while the page is in full screen. If
   it isn't, an "Enter full screen to continue" button replaces the card area.
-- Devices without the Fullscreen API (e.g. iPhone) can't practice: "Practice
-  needs full screen. Use a laptop, Chromebook or iPad." This is logged once as
+- Devices without the Fullscreen API (e.g. iPhone) can't start it: "Your teacher
+  requires full screen for this practice, and iPhones can't do that. Use a
+  laptop, Chromebook or iPad." This is logged once as
   `fullscreen_unavailable`.
 
 ### 4.7 Copy protection (browser)

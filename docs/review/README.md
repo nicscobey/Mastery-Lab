@@ -25,6 +25,15 @@ Each has a recommended answer in the place named.
 9. ~~Cleaning up unused picture files~~ **Answered Dec 20: clean up.**
    Built on `picture-cleanup` (below).
 
+# Practice and assigning, ready for students (Dec 23, 2026)
+
+Branch `claude/student-ready`, with the dates and weights branch in it. Review
+and hand test: `docs/review/student-ready.md`. Four migrations, database first.
+
+- Practice earns part credit, and full screen is the teacher's choice.
+- Assigning says what it will do, asks before opening now, and can be undone.
+- A new class asks about late work; a quiz's clock starts with its first question.
+
 # Dates and weights wait for a click (Dec 23, 2026)
 
 Branch `confirm-dates-and-weights`, on top of the navy unit bars. Review and

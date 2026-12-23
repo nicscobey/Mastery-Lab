@@ -51,8 +51,9 @@ test.describe("a teacher with classes", () => {
     await page.getByLabel("Class name").fill("Late choice check");
     await page.getByLabel("Subject").selectOption("chemistry");
     await page.getByRole("button", { name: "Create class" }).click();
-    await expect(page).toHaveURL(/\/classes\/[0-9a-f-]{36}/);
-    const id = /classes\/([0-9a-f-]{36})/.exec(page.url())![1];
+    await expect(page).toHaveURL("/classes");
+    const href = await page.getByRole("link", { name: "Late choice check", exact: true }).getAttribute("href");
+    const id = /classes\/([0-9a-f-]{36})/.exec(href!)![1];
     await page.goto(`/classes/${id}/settings`);
     await closeTour(page);
     await expect(page.getByTestId("late-choice").getByRole("radio", { name: "Take points off late work" })).toBeChecked();
