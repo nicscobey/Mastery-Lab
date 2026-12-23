@@ -19,7 +19,8 @@ after student-ready's migrations.
 1. **Work graded on paper or in class becomes a hand-in too**, so it has a place in
    Grades. One checkbox in the review turns that off.
 2. **A class that already has categories or late rules keeps them.**
-3. **Groups worth 0% make no category.**
+3. **Groups worth 0% make no category.** Changed on `claude/canvas-ungraded-groups`:
+   see `canvas-ungraded-groups.md`.
 4. **Due dates already past are left blank**, not guessed.
 5. **An assessment's points stay the total of its questions.** The report lists
    those that were worth something else in Canvas.

@@ -42,6 +42,12 @@ Branch `claude/practice-quiz-finish`, on `d74bb8f`. Review and hand test:
 - A started quiz has no links to other work.
 - A practice's score so far is the same number everywhere a teacher looks.
 
+# Canvas import: ungraded groups (Dec 23, 2026)
+
+Branch `claude/canvas-ungraded-groups`, on top of 0439591. Review report:
+`docs/review/canvas-ungraded-groups.md`. One migration, database first. Not
+deployed.
+
 # Canvas import: grade setup and hand-ins (Dec 23, 2026): live
 
 Branch `claude/canvas-grade-setup`, on top of `claude/student-ready`. Review

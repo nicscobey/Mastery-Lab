@@ -282,6 +282,7 @@ const gradedWork = (due: string): ZipFile[] => [
   { name: "as2/assignment_settings.xml", data: head + assignmentXml("as2", "Crust check", { group: "grp1", points: 8, types: "on_paper" }) },
   { name: "as3/assignment_settings.xml", data: head + assignmentXml("as3", "Watch the oven", { group: "grp1", points: 5, types: "external_tool" }) },
   { name: "as4/assignment_settings.xml", data: head + assignmentXml("as4", "Say hello", { points: 0, types: "not_graded", grading: "not_graded" }) },
+  { name: "as5/assignment_settings.xml", data: head + assignmentXml("as5", "Wash up", { group: "grp3", points: 4, types: "on_paper" }) },
 ];
 
 /**
@@ -339,7 +340,8 @@ export function passageFiles(): ZipFile[] {
  * With `grades` (I1): weighted assignment groups (Labs 40%, dropping the
  * lowest score; Tests 60%; Old stuff 0%), a late policy, and assignments: Bake
  * a loaf (online, Labs, 25 points, due `due`), Crust check (on paper, Labs, 8),
- * Watch the oven (an outside tool, Labs), Say hello (not graded). The Week 1
+ * Watch the oven (an outside tool, Labs), Say hello (not graded), Wash up (on
+ * paper, Old stuff, 4, in Week 2). The Week 1
  * test is in Tests, 50 points, due `due`.
  */
 export function madeUpCourse({ title = "Kitchen Science", tag = "", extra = [], pages = false, grades = false, due = "2027-01-15T07:59:59Z" }: { title?: string; tag?: string; extra?: ZipFile[]; pages?: boolean; grades?: boolean; due?: string } = {}): ZipFile[] {
@@ -374,6 +376,7 @@ export function madeUpCourse({ title = "Kitchen Science", tag = "", extra = [], 
         ["Quizzes::Quiz", t("quiz4"), "Egg practice"],
         ["Quizzes::Quiz", t("quiz5"), "Essay day"],
         ["Quizzes::Quiz", t("quiz6"), "Lost quiz"],
+        ...(grades ? ([["Assignment", "as5", "Wash up"]] as [string, string, string][]) : []),
         ...(pages ? ([["WikiPage", t("pg3"), "Mixing"]] as [string, string, string][]) : []),
       ])}${moduleXml(t("mod1"), 1, "Week 1: Bread & butter", [
         ["ContextModuleSubHeader", "", "Read first"],

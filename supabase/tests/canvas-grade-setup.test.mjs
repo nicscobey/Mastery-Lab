@@ -161,6 +161,23 @@ test('a class with its own setup keeps it: same names join, new ones start at 0%
   assert.equal((await placed(course)).a1[0], 'homework');
 });
 
+test('a group worth 0% comes over as a 0% category, except into a class whose own categories aren’t weighted', async () => {
+  const zero = { grades: setup({ categories: [cat('g-tests', 'Tests', 60), cat('g-home', 'Homework', 40), cat('g-zero', 'Ungraded', 0)] }) };
+  const fresh = await newCourse();
+  await run(await staged(fresh, zero));
+  assert.deepEqual((await categories(fresh)).map((c) => [c.name, c.weight]), [['Tests', 60], ['Homework', 40], ['Ungraded', 0]]);
+  assert.equal((await placed(fresh)).a3[0], 'Ungraded');
+
+  const included = async (weighted, name) => {
+    const course = await newCourse();
+    await s.as(teacher, 'select public.save_gradebook_categories($1, $2, $3)', [course, weighted, JSON.stringify([{ id: null, name, weight: 100 }])]);
+    return (await setupOf(await staged(course, zero))).categories.map((c) => c.include);
+  };
+  assert.deepEqual(await included(true, 'Mine'), [true, true, true]);
+  assert.deepEqual(await included(false, 'Mine'), [true, true, false]);
+  assert.deepEqual(await included(false, 'ungraded'), [true, true, true]);
+});
+
 test('the review’s choices are what happens: names, weights, one category for two groups, no points, no dates, no late policy', async () => {
   const course = await newCourse();
   const id = await staged(course, { grades: setup({ weighted: false }) });
