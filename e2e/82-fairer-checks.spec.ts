@@ -114,7 +114,7 @@ test("3. a selected word becomes a blank; a word bank; partial points off, and a
   await chooseKind(page, "blanks");
   await page.getByLabel("Question", { exact: true }).click();
   await page.keyboard.type("Table salt is ionic");
-  await page.keyboard.press("ControlOrMeta+Shift+ArrowLeft");
+  await page.keyboard.press(process.platform === "darwin" ? "Alt+Shift+ArrowLeft" : "Control+Shift+ArrowLeft"); // One word back.
   await page.getByTestId("add-blank").click();
   await expect(page.getByTestId("blank-answer-1-1")).toHaveValue("ionic");
   await page.getByTestId("blank-kind-1").selectOption("bank");
