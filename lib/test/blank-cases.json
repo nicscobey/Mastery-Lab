@@ -1,0 +1,33 @@
+{
+  "_about": "Fill in the blanks: one table of cases for lib/blanks-answer.ts (lib/test/blanks-answer.test.ts) and the database's check (supabase/tests/blank-number-checks.test.mjs). numbers: what's typed and the value it's read as (null: not a number). check: a blank, what's typed, right or wrong.",
+  "numbers": [
+    [" 4 ", "4"], [".5", "0.5"], ["4.", "4."], ["+3", "3"], ["-0.50", "-0.50"], ["−2", "-2"], ["1,200", "1200"], ["1,20", null], ["1200", "1200"], ["0012", "12"],
+    ["1e3", "1e3"], ["6.02E23", "6.02e23"], ["6.02 x 10^23", "6.02e23"], ["6.02 × 10²³", "6.02e23"], ["6.02*10^23", "6.02e23"], ["1.5 × 10⁻³", "1.5e-3"], ["10^-3", "1e-3"], ["10⁻³", "1e-3"], ["-10^2", "-1e2"],
+    ["10^", null], ["4e", null], ["4x", null], ["4 mol", null], ["four", null], ["--4", null], ["1e999", null], ["1.2.3", null], ["", null], ["2^3", null], [".", null], ["1,2000", null], ["12,345,678.9", "12345678.9"], ["1e+05", "1e5"]
+  ],
+  "check": [
+    { "blank": { "answers": ["sulfate"], "rule": "typo", "never": ["sulfite", "sulfide"] }, "cases": [["sulfate", true], ["sulfat", true], ["Sulfaet", false], ["sulfite", false], ["Sulfite", false], ["sulfide", false], ["sulphate", false]] },
+    { "blank": { "answers": ["Co"], "rule": "typo" }, "cases": [["co", true], ["Cu", false], ["C", false], ["Coo", false]] },
+    { "blank": { "answers": ["ions"], "rule": "typo" }, "cases": [["ions", true], ["iron", false], ["ion", false]] },
+    { "blank": { "answers": ["ionic"], "rule": "typo" }, "cases": [["ionc", true], ["iconic", true], ["ionics", true]] },
+    { "blank": { "answers": ["iron(II)"], "rule": "typo" }, "cases": [["iron(II)", true], ["iron (II)", true], ["irn(II)", true], ["iron(III)", false], ["iron(I)", false]] },
+    { "blank": { "answers": ["carbon-14"], "rule": "typo" }, "cases": [["carbon14", true], ["carbn-14", true], ["carbon-12", false], ["carbon-1", false]] },
+    { "blank": { "answers": ["polar"], "rule": "contains" }, "cases": [["polar", true], ["It is polar.", true], ["polar, not ionic", true], ["nonpolar", false], ["non-polar", false], ["non polar", true], ["bipolar", false]] },
+    { "blank": { "answers": ["ionic"], "rule": "contains", "never": ["not ionic"] }, "cases": [["it's ionic", true], ["not ionic", false], ["It is not  ionic!", false], ["cannot ionic", true]] },
+    { "blank": { "answers": ["electron"], "rule": "contains" }, "cases": [["two electrons", true], ["\"electron\"", true], ["electronic", false], ["(electron)", true]] },
+    { "blank": { "answers": ["gas"], "rule": "contains" }, "cases": [["gases", true], ["gasoline", false]] },
+    { "blank": { "answers": ["3.5 g"], "rule": "contains" }, "cases": [["about 3.5 g.", true], ["13.5 g", false], ["3.5 grams", false]] },
+    { "blank": { "answers": ["iron(II)"], "rule": "contains" }, "cases": [["iron(II) oxide", true], ["iron(III) oxide", false]] },
+    { "blank": { "answers": ["+"], "rule": "contains" }, "cases": [["+", true], ["a + b", true], ["-", false]] },
+    { "blank": { "answers": ["="], "rule": "contains" }, "cases": [["=", true], ["a = b", false]] },
+    { "blank": { "answers": ["H₂O"], "rule": "exact", "match_case": true }, "cases": [["H2O", true], ["H₂O", true], ["h2o", false], ["HO", false]] },
+    { "blank": { "answers": ["SO4^2-"], "rule": "exact", "match_case": true }, "cases": [["SO₄²⁻", true], ["SO42-", true], ["SO4^2−", true], ["SO4", false]] },
+    { "blank": { "answers": ["10^3 m"], "rule": "exact" }, "cases": [["10³ m", true], ["103 m", false]] },
+    { "blank": { "answers": ["Avogadro's number"], "rule": "exact" }, "cases": [["avogadro’s number", true], ["avogadros number", false]] },
+    { "blank": { "answers": ["Co"], "rule": "exact", "match_case": true, "never": ["CO"] }, "cases": [["Co", true], ["CO", false]] },
+    { "blank": { "answers": ["1200"] }, "cases": [["1,200", true], ["1200.0", true], ["1.2 × 10³", true], ["1.2e3", true], ["1201", false], ["1200 g", false]] },
+    { "blank": { "answers": ["2.66"], "tolerance_kind": "percent", "tolerance": "1" }, "cases": [["2.6334", true], ["2.6866", true], ["2.6333", false], ["2.7", false]] },
+    { "blank": { "answers": ["-5", "5"], "tolerance_kind": "absolute", "tolerance": "0.1" }, "cases": [["-5.1", true], ["4.9", true], ["5.11", false], ["0", false], ["five", false]] },
+    { "blank": { "answers": ["6.02e23"], "tolerance_kind": "percent", "tolerance": "0.5" }, "cases": [["6.022 × 10^23", true], ["6.02 × 10^22", false], ["6.02", false]] }
+  ]
+}

@@ -1,5 +1,5 @@
 import { io } from "next/cache";
-import { blankKeyLine, blankText, checkBlanks, layoutOf, shownAnswer, specFromKey, type BlankKey, type BlankLayout } from "@/lib/blanks-answer";
+import { BLANK_KEY_COLUMNS, blankKeyLine, blankText, checkBlanks, layoutOf, shownAnswer, specFromKey, type BlankKey, type BlankLayout } from "@/lib/blanks-answer";
 import { hasPictures, type PictureMap } from "@/lib/question-pictures";
 import { picturesFor } from "@/lib/question-pictures-data";
 import { passagesFor, type ShownPassage } from "@/lib/passages";
@@ -437,7 +437,7 @@ export async function getTestPaper(content: ClassContent, testId: string, attemp
     supabase.from("question_choice_keys").select("question_id, choice_id").in("question_id", questionIds),
     supabase
       .from("question_blank_keys")
-      .select("question_id, position, kind, answers, correct_option, rule, match_case, shuffle")
+      .select(BLANK_KEY_COLUMNS)
       .in("question_id", questionIds)
       .order("position"),
   ]);
@@ -560,7 +560,7 @@ async function blankWrongs(
   if (!questionIds.length || !attemptIds.length) return out;
   const keys = await supabase
     .from("question_blank_keys")
-    .select("question_id, position, kind, answers, correct_option, rule, match_case, shuffle")
+    .select(BLANK_KEY_COLUMNS)
     .in("question_id", questionIds)
     .order("position");
   if (keys.error) throw new Error("Could not load the results.");

@@ -1,8 +1,9 @@
 # Slimmer sizes on every page (Nic, Dec 23)
 
-Branch `claude/slimmer-sizes`, on top of `save-changes` (`1f3adb5`). Nic picked
-"A: Slimmer" from the before and after page on Dec 23. No migrations. The sizes
-are in `docs/ux-principles.md` §11.
+Branch `claude/slimmer-sizes`, on top of `save-changes` (`1f3adb5`), with
+`claude/question-types` (`f0a507b`) merged in. Nic picked
+"A: Slimmer" from the before and after page on Dec 23. The sizes add no migrations; the merged
+branch has one (`20270412120000`, database first). The sizes are in `docs/ux-principles.md` §11.
 
 | With a mouse | Before | Now |
 | --- | --- | --- |

@@ -33,6 +33,11 @@ Branch `claude/slimmer-sizes`, on top of `save-changes`. Review and hand test:
 - Headings, tabs, buttons and spacing are smaller on every page; normal text stays 14 px.
 - Touch screens keep full-size buttons.
 
+# Fairer checking of fill in the blanks and number answers (Dec 23, 2026)
+
+Branch `claude/question-types`, on top of `save-changes`. Review and hand test:
+`docs/review/question-types.md`. One migration, database first.
+
 # Save changes on work students can open (Dec 23, 2026)
 
 Branch `save-changes`, on top of `d74bb8f`. Review and hand test:

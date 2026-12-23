@@ -2,7 +2,7 @@ import { passagesFor } from "@/lib/passages";
 import { withPaperPictures } from "@/lib/question-pictures-data";
 import { drawExactly, drawGroups } from "@/lib/passage-draw";
 import { io } from "next/cache";
-import { layoutOf, specFromKey, type BlankKey, type BlankSpec } from "@/lib/blanks-answer";
+import { BLANK_KEY_COLUMNS, layoutOf, specFromKey, type BlankKey, type BlankSpec } from "@/lib/blanks-answer";
 import { isUuid } from "@/lib/classes";
 import type { ClassContent, ClassTest } from "@/lib/class-content";
 import { toAttemptCounts, type AttemptCounts } from "@/lib/gradebook";
@@ -312,7 +312,7 @@ export async function getTestPreview(builder: TestBuilder): Promise<{
     supabase.from("question_choice_keys").select("question_id, choice_id").in("question_id", ids),
     supabase
       .from("question_blank_keys")
-      .select("question_id, position, kind, answers, correct_option, rule, match_case, shuffle")
+      .select(BLANK_KEY_COLUMNS)
       .in("question_id", ids)
       .order("position"),
   ]);

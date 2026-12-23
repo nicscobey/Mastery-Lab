@@ -47,6 +47,7 @@ test("New Quizzes' three rules: exact minds capitals unless told not to; close e
     answers: ["sulfate"],
     rule: "typo",
     match_case: false,
+    never: ["sulfite", "sulfide"],
   });
   assert.deepEqual(blank({ id: "c1", kind: "typed", answers: ["mole"], scoring: "TextContainsAnswer" }), { kind: "typed", answers: ["mole"], rule: "contains", match_case: false });
   // Several accepted answers; spaces tidied.

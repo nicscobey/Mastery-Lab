@@ -7,6 +7,8 @@
 // (BigInt), never floating point. Safe in the browser and on the server.
 // lib/test/number-answer-cases.json holds the cases both sides are tested on.
 
+import { unitParts, type UnitParts } from "@/lib/units";
+
 export type OffPart = "number" | "sig_figs" | "units";
 export type ToleranceKind = "exact" | "absolute" | "percent" | "range";
 
@@ -22,6 +24,8 @@ export type NumberSpec = {
   sig_figs: number | null;
   unit: string | null;
   unit_aliases: string[];
+  /** Accept the same amount in other units (250. mL for 0.250 L). Missing is off. */
+  convert_units?: boolean;
 };
 
 /** What a student sees after answering: the first answer and the unit. */
@@ -96,23 +100,27 @@ export type Reading = { plain: string; unit: string | null };
  * Reads a typed number (and an optional "× 10^" box) into the plain form,
  * splitting off a unit typed after it. Null when it can't be read: never a
  * guess. Accepts 6.02e23, 6.02E23, 6.02x10^23, 6.02*10^23, 6.02 × 10²³,
- * .5, a minus (− too), and commas only as thousands groups (1,250).
+ * 10^-3, .5, a minus (− too), and commas only as thousands groups (1,250).
  */
 export function readNumber(text: string, exponentBox = ""): Reading | null {
   const s = text
+    // 10³ is 10^3, never 103.
+    .replace(/(10)\s*(?=[⁰¹²³⁴⁵⁶⁷⁸⁹⁻⁺])/g, "$1^")
     .normalize("NFKC")
     .replace(/[⁰¹²³⁴⁵⁶⁷⁸⁹⁻⁺]/g, (c) => SUPERSCRIPT[c] ?? c)
     .replace(/[−–]/g, "-")
     .trim();
   if (!s || s.length > 100) return null;
-  const m = /^([+-]?)\s*((?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d*)?|\.\d+)(?:\s*[eE]\s*([+-]?\d+)|\s*[x×*·]\s*10\s*\^?\s*([+-]?\d+))?(.*)$/.exec(s);
+  // A power of ten on its own: 10^-3 is 1 × 10^-3.
+  const typed = s.replace(/^([+-]?)\s*10\s*\^(?=\s*[+-]?\d)/, "$11 x 10^");
+  const m = /^([+-]?)\s*((?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d*)?|\.\d+)(?:\s*[eE]\s*([+-]?\d+)|\s*[x×*·]\s*10\s*\^?\s*([+-]?\d+))?(.*)$/.exec(typed);
   if (!m) return null;
   const sign = m[1];
   let mantissa = m[2];
   const expTyped = m[3] ?? m[4];
   const rest = m[5].trim();
   // A unit is letters (and / ^ ° µ digits after a letter); anything else after the number isn't readable.
-  if (rest && !/^[A-Za-zµμΩ°%][A-Za-z0-9µμΩ°/^·.*\- ]*$/.test(rest)) return null;
+  if (rest && !/^[A-Za-zµμΩÅ°%][A-Za-z0-9µμΩÅ°/^·.*\- ]*$/.test(rest)) return null;
   if (mantissa.includes(",")) {
     // Commas only as thousands groups ("1,250"; never "1,25").
     mantissa = mantissa.replace(/,/g, "");
@@ -130,6 +138,16 @@ export function readNumber(text: string, exponentBox = ""): Reading | null {
   if (plain.length > 100 || !decOf(plain)) return null;
   return { plain, unit: rest ? rest.replace(/\s+/g, " ") : null };
 }
+
+/** The ± key: changes the sign of the power when the text ends in one ("6 × 10^2"), or else of the number. */
+export function flipSign(text: string): string {
+  const power = /^(.*(?:\^|\d\s*[eE]))\s*([-−+]?)(\d*)\s*$/.exec(text);
+  const [before, sign, after] = power ? [power[1], power[2], power[3]] : ["", ...(/^\s*([-−+]?)(.*)$/.exec(text) ?? ["", "", ""]).slice(1)];
+  return `${before}${sign === "-" || sign === "−" ? "" : "-"}${after}`;
+}
+
+/** The × 10ⁿ key in a box with no box of its own for the power. */
+export const addPower = (text: string) => (/\^|[eE]/.test(text) ? text : `${text.trim()}${text.trim() && !/^[-−+]$/.test(text.trim()) ? " × " : ""}10^`);
 
 /** The plain form shown to people: "6.02 × 10²³", "0.250", "-1200." */
 export function showNumber(plain: string): string {
@@ -173,12 +191,35 @@ export function sigFigs(plain: string): number | null {
 
 const squash = (s: string) => s.trim().replace(/\s+/g, " ");
 
-/** Case matters ("mL" isn't "ML") except for spellings that are lowercase words of 3+ letters. */
+const decimal = (t: string): Dec => decOf(t)!;
+
+/** What to multiply a typed amount and the key by to compare them, or null when the units aren't of one kind. */
+function unitScale(typed: UnitParts | null, unit: UnitParts | null): { typed: Dec; key: Dec } | null {
+  if (!typed || !unit || typed.kind !== unit.kind) return null;
+  return { typed: mul(decimal(typed.top), decimal(unit.bottom)), key: mul(decimal(unit.top), decimal(typed.bottom)) };
+}
+
+/** Two spellings of the same unit: L and liters, mol/L and M, cm³ and mL. */
+function sameUnit(a: string, b: string): boolean {
+  const scale = unitScale(unitParts(a), unitParts(b));
+  return !!scale && cmp(scale.typed, scale.key) === 0;
+}
+
+/** STEMwise can convert this unit to others. */
+export function canConvert(unit: string): boolean {
+  const u = unitParts(unit);
+  return !!u && !["celsius", "kelvin", "fahrenheit"].includes(u.kind);
+}
+
+/**
+ * The teacher's unit, one of its other spellings, or a spelling STEMwise
+ * knows for either. Case matters ("mL" isn't "ML") except in words.
+ */
 export function unitMatches(typed: string | null, unit: string, aliases: string[]): boolean {
   const t = squash(typed ?? "");
   return [unit, ...aliases].some((a) => {
     const s = squash(a);
-    return t === s || (/^[a-z]{3,}( [a-z]+)*$/.test(a.trim()) && t.toLowerCase() === a.trim());
+    return t === s || sameUnit(t, s) || (/^[a-z]{3,}( [a-z]+)*$/.test(a.trim()) && t.toLowerCase() === a.trim());
   });
 }
 
@@ -187,19 +228,26 @@ export function unitMatches(typed: string | null, unit: string, aliases: string[
 
 export type CheckResult = { isCorrect: boolean; offPart: OffPart | null };
 
-function inWindow(v: Dec, a: NumberAnswer): boolean {
+const ONE: Dec = { m: BigInt(1), e: 0 };
+
+/** A value inside an accepted answer's window. `scale` multiplies the key (to compare amounts in two units exactly). */
+export function inWindow(v: Dec, a: NumberAnswer, scale: Dec = ONE): boolean {
+  const scaled = (t: string) => {
+    const d = decOf(t);
+    return d && mul(d, scale);
+  };
   if (a.kind === "range") {
-    const lo = decOf(a.low);
-    const hi = decOf(a.high);
+    const lo = scaled(a.low);
+    const hi = scaled(a.high);
     return !!lo && !!hi && cmp(v, lo) >= 0 && cmp(v, hi) <= 0;
   }
-  const key = decOf(a.written);
+  const key = scaled(a.written);
   if (!key) return false;
   if (a.kind === "exact") return cmp(v, key) === 0;
   const tol = decOf(a.tolerance);
   if (!tol) return false;
   const diff = abs(sub(v, key));
-  if (a.kind === "absolute") return cmp(diff, tol) <= 0;
+  if (a.kind === "absolute") return cmp(diff, mul(tol, scale)) <= 0;
   // |v − key| × 100 ≤ |key| × tolerance
   return cmp(mul(diff, { m: BigInt(100), e: 0 }), mul(abs(key), tol)) <= 0;
 }
@@ -208,9 +256,12 @@ function inWindow(v: Dec, a: NumberAnswer): boolean {
 export function checkNumber(spec: NumberSpec, plain: string, unit: string | null): CheckResult {
   const v = decOf(plain);
   if (!v || plain.length > 100) throw new Error("unreadable");
-  if (!spec.answers.some((a) => inWindow(v, a))) return { isCorrect: false, offPart: "number" };
+  // The same amount in another unit counts as the number and the unit both right.
+  const scale = spec.convert_units && spec.unit !== null && unit ? unitScale(unitParts(unit), unitParts(spec.unit)) : null;
+  const converted = !!scale && spec.answers.some((a) => inWindow(mul(v, scale.typed), a, scale.key));
+  if (!converted && !spec.answers.some((a) => inWindow(v, a))) return { isCorrect: false, offPart: "number" };
   if (spec.sig_figs !== null && sigFigs(plain) !== spec.sig_figs) return { isCorrect: false, offPart: "sig_figs" };
-  if (spec.unit !== null && !unitMatches(unit, spec.unit, spec.unit_aliases)) return { isCorrect: false, offPart: "units" };
+  if (spec.unit !== null && !converted && !unitMatches(unit, spec.unit, spec.unit_aliases)) return { isCorrect: false, offPart: "units" };
   return { isCorrect: true, offPart: null };
 }
 
@@ -282,7 +333,7 @@ export function numberKeySummary(spec: NumberSpec): string {
   });
   const parts = [`Answer: ${answers.join(" or ")}`];
   if (spec.sig_figs !== null) parts.push(`${spec.sig_figs} significant ${spec.sig_figs === 1 ? "figure" : "figures"}`);
-  if (spec.unit) parts.push(`units: ${[spec.unit, ...spec.unit_aliases].join(" or ")}`);
+  if (spec.unit) parts.push(`units: ${[spec.unit, ...spec.unit_aliases].join(" or ")}${spec.convert_units ? ", or the same amount in other units" : ""}`);
   return parts.join(" · ");
 }
 

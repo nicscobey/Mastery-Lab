@@ -1,4 +1,4 @@
-import type { BlankKey } from "@/lib/blanks-answer";
+import { BLANK_KEY_COLUMNS, type BlankKey } from "@/lib/blanks-answer";
 import { hasPictures, type PictureMap } from "@/lib/question-pictures";
 import { picturesFor } from "@/lib/question-pictures-data";
 import { io } from "next/cache";
@@ -199,7 +199,7 @@ async function loadQuestions(
     rowsFor(blankIds, (some) =>
       supabase
         .from("question_blank_keys")
-        .select("question_id, position, kind, answers, correct_option, rule, match_case, shuffle")
+        .select(BLANK_KEY_COLUMNS)
         .in("question_id", some)
         .order("question_id")
         .order("position"),
@@ -259,7 +259,7 @@ export async function loadNumberSpecs(supabase: Supabase, ids: string[]): Promis
         .order("position"),
     ),
     rowsFor(ids, (some) =>
-      supabase.from("question_number_rules").select("question_id, sig_figs, unit, unit_aliases").in("question_id", some).order("question_id"),
+      supabase.from("question_number_rules").select("question_id, sig_figs, unit, unit_aliases, convert_units").in("question_id", some).order("question_id"),
     ),
   ]);
   if (numberKeys.error || numberRules.error) return null;
@@ -270,6 +270,7 @@ export async function loadNumberSpecs(supabase: Supabase, ids: string[]): Promis
       sig_figs: (rules.sig_figs as number | null) ?? null,
       unit: (rules.unit as string | null) ?? null,
       unit_aliases: (rules.unit_aliases as string[] | null) ?? [],
+      convert_units: rules.convert_units === true,
     });
   }
   return out;

@@ -1,0 +1,76 @@
+# Fairer checking of fill in the blanks and number answers (Dec 23, 2026)
+
+Branch `claude/question-types`, on top of `save-changes` (`1f3adb5`). Part 1 of
+the question types Nic approved from the drawings on Dec 23. It stands on its
+own, so it can go live before the rest.
+
+**Fill in the blanks**
+
+- **Never accept:** a list of answers that are always wrong. With "Allow one
+  typo", STEMwise suggests look-alikes that mean something else (sulfite and
+  sulfide for sulfate; alkene and alkyne for alkane). Canvas quizzes that allow
+  a typo get the same list when they're imported.
+- **Allow one typo** needs an answer of 5 letters or more, so Cu isn't taken for
+  Co. A typo can't change a number or a charge: iron(III) isn't iron(II).
+- **Answer contains the word** finds whole words (and their plural): polar isn't
+  in nonpolar or non-polar.
+- **Small numbers:** H₂O and H2O are the same, and so are SO₄²⁻, SO4^2- and SO42-.
+- **Number blanks** have "How close" (exactly, within a %, within ± an amount),
+  and read 1,200, 1.2e3 and 1.2 × 10³.
+
+**Number answers**
+
+- Usual spellings of common units count without listing them: L, l, liter, liters.
+- A teacher can tick **Accept the same amount in other units**: 250. mL for 0.250 L.
+- 10^-3 on its own is read as a number.
+- On a phone or tablet, **±** and **× 10ⁿ** sit under the number box, because
+  some phones' number keyboards have no minus sign.
+
+## Migration
+
+`20270412120000_mastery_lab_blank_number_checks.sql`: four new columns that start
+as today, and new versions of the checking functions.
+
+**The database can go live before the code, and must.** The new checking starts
+with the database: it applies to blanks already written. Answers already scored
+keep their score. Spot check (true):
+
+```sql
+select private.blank_fold('H₂O') = 'H2O' and private.unit_matches('liters', 'L', '{}');
+```
+
+## Decisions to look at
+
+1. **The fairer rules apply to questions already written,** not just new ones.
+   Only never accept, how close, and other units wait for the teacher.
+2. **"ml" now counts for mL,** and "l" for L. Other capitals still matter: M
+   isn't m, and ML isn't mL.
+3. **cm³ and mL are the same unit,** and so are M and mol/L, even without other
+   units ticked.
+4. **Temperatures never convert.** 25 °C can't be answered in K.
+5. **Significant figures count as typed:** 250 mL has 2 and 250. mL has 3.
+6. **The phone drawing also had J and kJ keys.** Left out: they would tell
+   students which units to choose from.
+
+## Checks
+
+Run in the cloud: typecheck, lint, 946 unit tests, 747 database tests (new:
+`blank-number-checks.test.mjs`, which checks that the page and the database agree
+on one table of cases and on every unit). Browser, Chromium only: the new spec 82
+and the specs these changes touch (57, 58, 59, 62, 71, 74). Not run: WebKit, the
+full GitHub checks, the Mac-only specs, and a real iPhone.
+`safe-fetch.test.ts` can't run in that container (no network).
+
+## Hand test
+
+1. In a skill, add a **Fill in the blanks** question. Type "The ion is", add a
+   blank, and make the answer sulfate.
+2. Set Checking to **Allow one typo**. "Never accept" fills in sulfite, sulfide.
+3. Under Try it, sulfat is right and sulfite is wrong.
+4. Add another blank with the answer 2.66, and set How close to **Within a %**.
+   It says which numbers it accepts.
+5. Add a **Number** question with the answer 0.250, and units L.
+6. Under Try it, "0.250 liters" is right and "250. mL" is wrong.
+7. Tick **Accept the same amount in other units**. Now "250. mL" is right.
+8. On your phone, open a practice with a number question as a student. Tap ±
+   and × 10ⁿ, and check that "You entered" follows.

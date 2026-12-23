@@ -3,7 +3,9 @@
 import "katex/dist/katex.min.css";
 import { useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { NumberKeys } from "@/app/ui/number-keys";
 import { renderMath } from "@/lib/katex-math";
+import { addPower, flipSign } from "@/lib/number-answer";
 import type { PictureMap } from "@/lib/question-pictures";
 import { renderRich } from "@/lib/rich-render";
 import type { BlankLayout } from "@/lib/blanks-answer";
@@ -13,7 +15,8 @@ import { richFromPlain } from "@/lib/question-rich";
 // the sentence with a small box (typed and number blanks) or menu
 // (dropdowns) in each blank's place. Each one is named for screen readers
 // ("Blank 2 of 3"); Tab moves between them; Enter checks. A number blank
-// brings up the number keyboard on a phone. After checking: a green tick on
+// brings up the number keyboard on a phone, with ± and × 10ⁿ under the
+// sentence, which that keyboard can be missing. After checking: a green tick on
 // a right blank, a red outline on a wrong one, and the right answer beside it.
 
 const slot = (n: number) => `<span class="blank-slot" data-blank-slot="${n}"></span>`;
@@ -61,6 +64,15 @@ export function BlanksText({
   }, [out]);
 
   const total = layout.length;
+  // The number keys type into the number blank used last (the first one until then).
+  const inputs = useRef<(HTMLInputElement | null)[]>([]);
+  const lastNumber = useRef<number | null>(null);
+  const hasNumber = !disabled && !!onChange && layout.some((b) => b.kind === "number");
+  const press = (change: (text: string) => string) => {
+    const i = lastNumber.current ?? layout.findIndex((b) => b.kind === "number");
+    onChange?.(i, change(values[i] ?? ""));
+    inputs.current[i]?.focus();
+  };
   return (
     <>
       <div ref={box} className={`rich-text leading-9 text-slate-900 ${className}`} data-testid={testId} dangerouslySetInnerHTML={{ __html: out }} />
@@ -90,6 +102,12 @@ export function BlanksText({
             </select>
           ) : (
             <input
+              ref={(node) => {
+                inputs.current[i] = node;
+              }}
+              onFocus={() => {
+                if (b.kind === "number") lastNumber.current = i;
+              }}
               type="text"
               value={value}
               disabled={disabled}
@@ -131,6 +149,7 @@ export function BlanksText({
           `blank-${i}`,
         );
       })}
+      {hasNumber && <NumberKeys onSign={() => press(flipSign)} onPower={() => press(addPower)} />}
     </>
   );
 }

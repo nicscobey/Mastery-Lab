@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import {
   BLANKS_LEFT,
@@ -13,6 +14,7 @@ import {
   blanksPayload,
   blanksPoints,
   blankWidth,
+  blankWindow,
   capitalsMatter,
   checkBlanks,
   isNumberBlank,
@@ -20,6 +22,7 @@ import {
   specFromKey,
   type BlankSpec,
 } from "@/lib/blanks-answer";
+import { lookAlikes } from "@/lib/look-alike-words";
 import { richToPlain, sanitizeRich } from "@/lib/rich-text-levels";
 import { renderRich } from "@/lib/rich-render";
 
@@ -43,11 +46,55 @@ test("the same check as the database: exact, one typo, contains, capitals, numbe
   assert.equal(r.isCorrect, false);
 });
 
+type Case = { blank: { answers: string[]; rule?: BlankSpec["rule"]; match_case?: boolean; never?: string[]; tolerance_kind?: BlankSpec["close"]; tolerance?: string }; cases: [string, boolean][] };
+const shared = JSON.parse(readFileSync(new URL("./blank-cases.json", import.meta.url), "utf8")) as { numbers: [string, string | null][]; check: Case[] };
+
+test("the shared cases: what's a number, and what's right", () => {
+  for (const [text, plain] of shared.numbers) assert.equal(blankNumber(text), plain, JSON.stringify(text));
+  for (const { blank, cases } of shared.check) {
+    const spec: BlankSpec = {
+      ...typed(blank.answers, blank.rule, blank.match_case),
+      never: blank.never ?? [],
+      close: blank.tolerance_kind ?? "exact",
+      tolerance: blank.tolerance ?? "",
+    };
+    assert.equal(blankProblem(spec, 1), null, JSON.stringify(blank));
+    for (const [given, right] of cases) assert.equal(blankRight(spec, given), right, `${JSON.stringify(blank)} ${given}`);
+  }
+});
+
+test("how close and never accept: their problems, payload and the teacher's line", () => {
+  const near = { ...typed(["2.66"]), close: "percent" as const, tolerance: "1" };
+  assert.equal(blankWindow(near), "accepts 2.6334 to 2.6866");
+  assert.equal(blankProblem({ ...near, tolerance: "" }, 1), "Type how close counts for blank 1 as a number of 0 or more.");
+  assert.equal(blankProblem({ ...near, tolerance: "101" }, 1), "Blank 1 can be within 100% at most.");
+  assert.deepEqual(blanksPayload([{ ...near, never: ["left over"] }]), [
+    { kind: "typed", answers: ["2.66"], rule: "exact", match_case: false, never: [], tolerance_kind: "percent", tolerance: "1" },
+  ]);
+  const word = { ...typed(["sulfate"], "typo"), never: ["Sulfite", " "], close: "percent" as const, tolerance: "1" };
+  assert.deepEqual(blanksPayload([word]), [
+    { kind: "typed", answers: ["sulfate"], rule: "typo", match_case: false, never: ["Sulfite"], tolerance_kind: "exact", tolerance: null },
+  ]);
+  assert.equal(blankProblem({ ...word, never: ["Sulfate"] }, 2), "Blank 2 both accepts and never accepts “sulfate”. Take it out of one of them.");
+  const key = { position: 1, correct_option: null, rule: "typo" as const, match_case: false, shuffle: true };
+  assert.equal(
+    blankKeyLine({ ...key, kind: "typed", answers: ["sulfate"], never: ["sulfite"], tolerance_kind: "exact", tolerance: null }),
+    "Blank 1: sulfate · Allow one typo · Never accepts sulfite",
+  );
+  assert.equal(
+    blankKeyLine({ ...key, kind: "number", answers: ["2.66"], never: [], tolerance_kind: "percent", tolerance: 1 }),
+    "Blank 1: 2.66 · Checked as a number (accepts 2.6334 to 2.6866)",
+  );
+});
+
+test("look-alike words suggested for Never accept", () => {
+  assert.deepEqual(lookAlikes(["Sodium sulfate"]), ["Sodium sulfite", "Sodium sulfide"]);
+  assert.deepEqual(lookAlikes(["chloride"]), ["chlorate", "chlorite", "chlorine"]);
+  assert.deepEqual(lookAlikes(["alkane", "alkene"]), ["alkyne"]);
+  assert.deepEqual(lookAlikes(["water"]), []);
+});
+
 test("numbers, capitals and widths", () => {
-  assert.equal(blankNumber(" 4 "), 4);
-  assert.equal(blankNumber(".5"), 0.5);
-  assert.equal(blankNumber("4."), 4);
-  assert.equal(blankNumber("1e3"), null);
   assert.equal(isNumberBlank(typed(["2", ""])), true);
   assert.equal(isNumberBlank(typed(["2", "two"])), false);
   assert.equal(capitalsMatter("NaCl"), true);
@@ -68,10 +115,10 @@ test("words, points, problems and the payload", () => {
   assert.equal(blankProblem(dropdown(["a", ""], 0), 1), "Fill in every option of blank 1, or remove the empty ones.");
   assert.equal(blankProblem(dropdown(["a", "b"], 1), 1), null);
   assert.deepEqual(blanksPayload([typed([" x ", ""], "typo"), dropdown(["a", "b"], 1)]), [
-    { kind: "typed", answers: ["x"], rule: "typo", match_case: false },
+    { kind: "typed", answers: ["x"], rule: "typo", match_case: false, never: [], tolerance_kind: "exact", tolerance: null },
     { kind: "dropdown", options: ["a", "b"], correct: 2, shuffle: true },
   ]);
-  assert.deepEqual(specFromKey({ position: 1, kind: "dropdown", answers: ["a", "b"], correct_option: 2, rule: "exact", match_case: true, shuffle: false }).correct, 1);
+  assert.deepEqual(specFromKey({ position: 1, kind: "dropdown", answers: ["a", "b"], correct_option: 2, rule: "exact", match_case: true, shuffle: false, never: [], tolerance_kind: "exact", tolerance: null }).correct, 1);
 });
 
 test("rich text: a blank is kept in question text only, numbered in order; plain text says [blank n]", () => {
@@ -88,7 +135,7 @@ test("rich text: a blank is kept in question text only, numbered in order; plain
 });
 
 test("the key in words, paper, and what a form posted", () => {
-  const typed = { position: 1, kind: "typed" as const, answers: ["H2O", "water"], correct_option: null, rule: "typo" as const, match_case: true, shuffle: true };
+  const typed = { position: 1, kind: "typed" as const, answers: ["H2O", "water"], correct_option: null, rule: "typo" as const, match_case: true, shuffle: true, never: [], tolerance_kind: "exact" as const, tolerance: null };
   assert.equal(blankKeyLine(typed), "Blank 1: H2O (or water) · Allow one typo · Capitals must match");
   assert.equal(blankKeyLine({ ...typed, position: 2, kind: "number", answers: ["4"] }), "Blank 2: 4 · Checked as a number");
   assert.equal(

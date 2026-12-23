@@ -8,8 +8,8 @@ import { seed } from "./seed-data";
 // two underscores, a typed blank and a dropdown, capitals on by themselves,
 // Try it) and sees its tag and key in the list; a student practices (Check
 // answer once every blank is filled, "Not quite. 1 of 2 blanks are right."
-// with the right answer beside the wrong blank, then right, one typo
-// allowed); on a quiz, the blanks save and come back after a reload, part
+// with the right answer beside the wrong blank, then right, whatever the
+// capitals); on a quiz, the blanks save and come back after a reload, part
 // points per blank, and the teacher's paper and the student's review show
 // each blank. Chromium (practice and quizzes run full screen).
 
@@ -99,7 +99,7 @@ async function openPractice(page: Page) {
   await expect(page.getByTestId("prompt")).toBeVisible();
 }
 
-test("2. practice: Check answer once every blank is filled; how many are right and the answer beside the wrong one; one typo allowed", async ({ page }) => {
+test("2. practice: Check answer once every blank is filled; how many are right and the answer beside the wrong one; capitals and small numbers don't matter", async ({ page }) => {
   await openPractice(page);
   const prompt = page.getByTestId("prompt");
   const check = page.getByTestId("check-answer");
@@ -117,8 +117,8 @@ test("2. practice: Check answer once every blank is filled; how many are right a
   await page.getByRole("button", { name: "Next card" }).click();
 
   await expect(check).toBeDisabled();
-  // One typo (0 for O), and capitals don't matter here.
-  await prompt.getByTestId("blank-1").fill("h20");
+  // Capitals don't matter here, and a small ₂ is a 2.
+  await prompt.getByTestId("blank-1").fill("h₂o");
   await prompt.getByTestId("blank-2").selectOption("ionic");
   await prompt.getByTestId("blank-1").press("Enter");
   await expect(page.getByTestId("answer-result")).toHaveText("Correct!");
