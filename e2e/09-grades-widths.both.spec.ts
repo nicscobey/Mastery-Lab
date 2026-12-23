@@ -37,14 +37,17 @@ test.describe("teacher", () => {
     const reset = page.getByRole("button", { name: "Reset column widths" });
     await expect(reset).toHaveCount(0);
 
-    // Student, Class grade, Rocks, Minerals, Unit average. Only the dragged one changes.
+    // Only the dragged one changes. (Other files add columns after these: this one runs in WebKit after them.)
+    const titles = await heads.allTextContents();
+    const at = (title: string) => titles.findIndex((t) => t.includes(title));
+    const [rocks, minerals] = [at("Rocks practice"), at("Minerals practice")];
     const start = await widths();
-    expect(start).toHaveLength(5);
+    expect([titles[0], rocks, minerals]).toEqual(["Student", 2, 3]);
     await drag("Rocks practice", 90);
-    const wider = start.map((w, i) => (i === 2 ? w + 90 : w));
+    const wider = start.map((w, i) => (i === rocks ? w + 90 : w));
     near(await widths(), wider);
     // Scores line up with their heading.
-    const box = (await heads.nth(2).boundingBox())!;
+    const box = (await heads.nth(rocks).boundingBox())!;
     const cell = (await cells(page, ada.name).first().boundingBox())!;
     expect(Math.abs(cell.x - box.x)).toBeLessThan(2);
     expect(Math.abs(cell.width - box.width)).toBeLessThan(2);
@@ -61,10 +64,10 @@ test.describe("teacher", () => {
     // By keyboard, down to the narrowest, where every word still fits.
     await edge("Minerals practice").focus();
     await page.keyboard.press("ArrowLeft");
-    wider[3] -= 16;
+    wider[minerals] -= 16;
     near(await widths(), wider);
     for (let i = 0; i < 40; i++) await page.keyboard.press("ArrowLeft");
-    wider[3] = 104;
+    wider[minerals] = 104;
     near(await widths(), wider);
     await expect(edge("Minerals practice")).toHaveAttribute("aria-valuenow", "104");
     expect(
