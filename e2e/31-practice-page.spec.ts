@@ -96,7 +96,7 @@ test("2. Skills: a short skill is flagged and blocks assigning; remove with Undo
 test("3. Settings: instructions, calculator and sheets save on their own", async ({ page }) => {
   await page.goto(`${practiceUrl}?tab=settings`);
   const panel = page.getByTestId("practice-settings");
-  await expect(panel.getByTestId("grading-rule")).toContainText("The grade is the best skill level each student reaches by Due.");
+  await expect(panel.getByTestId("grading-rule")).toContainText("The grade is the best score each student reaches by Due: the average of the skills");
   await expect(panel.getByTestId("how-practice-works")).toContainText("Unlimited rounds");
   const box = panel.getByTestId("instructions-editor").locator("[contenteditable]");
   // Typing only works once the page is awake.

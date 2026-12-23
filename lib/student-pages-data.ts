@@ -10,7 +10,6 @@ import {
   bySoonestDue,
   closest,
   improving,
-  skillsProficient,
   unitOrder,
   type Marks,
   type SkillState,
@@ -286,7 +285,7 @@ export const getStudentCourses = cache(async (studentId: string): Promise<Studen
     supabase.from("student_skill_status").select("course_id, objective_id, status").eq("student_id", studentId).in("course_id", courseIds),
     supabase
       .from("student_objective_progress")
-      .select("assignment_id, objective_id, distinct_answered")
+      .select("assignment_id, objective_id, distinct_answered, is_mastered")
       .eq("student_id", studentId),
     allRows(() =>
       supabase
@@ -352,6 +351,7 @@ export const getStudentCourses = cache(async (studentId: string): Promise<Studen
   const distinctOf = new Map(
     (progress.data ?? []).map((p) => [`${p.assignment_id}:${p.objective_id}`, num(p.distinct_answered)]),
   );
+  const proficientIn = new Set((progress.data ?? []).filter((p) => p.is_mastered).map((p) => `${p.assignment_id}:${p.objective_id}`));
   const marksOf = new Map<string, { recency: number; right: boolean }[]>();
   for (const r of recent.data ?? []) {
     const key = `${r.assignment_id}:${r.objective_id}`;
@@ -377,7 +377,7 @@ export const getStudentCourses = cache(async (studentId: string): Promise<Studen
       dueAt: (row.due_at as string | null) ?? null,
       finalized: Boolean(row.finalized),
       skillsTotal,
-      skillsProficient: skillsProficient(currentPct, skillsTotal),
+      skillsProficient: (skillsOf.get(id) ?? []).filter((o) => proficientIn.has(`${id}:${o}`)).length,
       title: row.review_title as string,
     };
     return {

@@ -138,7 +138,7 @@ export function AssignmentRow({ a, showClass = true }: { a: StudentAssignment; s
   if (a.kind === "handin") return <HandInRow a={a} action={action} showClass={showClass} />;
   if (a.kind === "lab") return <LabRow a={a} action={action} showClass={showClass} />;
   if (a.kind === "test") return <TestRow a={a} action={action} showClass={showClass} />;
-  const pct = a.skillsTotal > 0 ? (100 * a.skillsProficient) / a.skillsTotal : 0;
+  const pct = Math.round(a.currentPct);
   return (
     <li className="relative flex flex-wrap items-center gap-x-4 gap-y-2 px-5 py-3.5 hover:bg-slate-50" data-testid="student-assignment">
       <KindLabel />
@@ -157,8 +157,9 @@ export function AssignmentRow({ a, showClass = true }: { a: StudentAssignment; s
       </div>
       <div className="flex w-44 items-center gap-2">
         <div className="flex-1">
-          <ProgressBar value={pct} label={`${a.title}: ${skillsLine(a)}`} />
+          <ProgressBar value={pct} label={`${a.title}: ${pct}%, ${skillsLine(a)}`} />
         </div>
+        {pct > 0 && <span className="text-xs text-slate-600 tabular-nums" data-testid="practice-pct">{pct}%</span>}
       </div>
       <span className="w-36 text-sm text-slate-600 tabular-nums" data-testid="practice-progress">
         {a.state === "open" && statusWord(a) === "Not started" ? "Not started" : skillsLine(a)}

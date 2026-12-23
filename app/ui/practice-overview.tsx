@@ -9,7 +9,7 @@ import { ProgressBar } from "@/app/ui/progress-bar";
 import { ModeBadge } from "@/app/ui/review-status";
 import { RichContent } from "@/app/ui/rich-content";
 import { StatusBadge } from "@/app/ui/student-class-list";
-import { MASTERY_RULE } from "@/lib/mastery-rule";
+import { MASTERY_RULE, SCORE_SENTENCE, skillCredit } from "@/lib/mastery-rule";
 import type { ObjectiveProgress, PracticeOverview as Overview } from "@/lib/practice";
 import { lockedNote } from "@/lib/practice-page";
 
@@ -42,7 +42,14 @@ function ObjectiveRow({ o }: { o: ObjectiveProgress }) {
     <li className="px-5 py-4" data-testid="objective-progress">
       <div className="flex items-start justify-between gap-3">
         <p className="font-medium text-slate-900">{o.code ? `${o.code} · ${o.title}` : o.title}</p>
-        {status}
+        <span className="flex shrink-0 items-center gap-2">
+          {o.distinctAnswered > 0 && (
+            <span className="text-sm font-semibold text-slate-900 tabular-nums" data-testid="skill-score">
+              {Math.round(skillCredit(o.mastered, o.windowCorrect))}%
+            </span>
+          )}
+          {status}
+        </span>
       </div>
       <div className="mt-2 grid grid-cols-3 gap-3">
         <Meter
@@ -125,13 +132,15 @@ export function PracticeOverview({ overview: a, back }: { overview: Overview; ba
                   Your progress came with you from {a.carriedFrom}.
                 </p>
               )}
+              <p className="mt-1 text-sm text-slate-600" data-testid="score-rule">
+                {SCORE_SENTENCE}
+              </p>
               <div className="mt-2">
-                <ProgressBar value={a.currentPct} label={`Overall proficiency ${Math.round(a.currentPct)}%`} />
+                <ProgressBar value={a.currentPct} label={`Practice score ${Math.round(a.currentPct)}%`} />
               </div>
               {!a.excused && a.mode === "graded" && a.bestPctBeforeDue !== null && !a.finalized && (
                 <p className="mt-2 text-sm text-slate-500">
-                  Best before the deadline so far: {Math.round(a.bestPctBeforeDue)}%. Your grade is your best proficiency
-                  reached by the deadline.
+                  Your best score so far is {Math.round(a.bestPctBeforeDue)}%. Your grade is your best score by the due time.
                 </p>
               )}
               {!a.excused && a.grade && (

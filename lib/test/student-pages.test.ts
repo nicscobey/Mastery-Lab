@@ -1,3 +1,4 @@
+import { practiceScore, skillCredit } from "@/lib/mastery-rule";
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
@@ -12,7 +13,6 @@ import {
   moreRightNeeded,
   openUnitId,
   rightOfText,
-  skillsProficient,
   unitOrder,
 } from "../student-pages";
 
@@ -116,9 +116,11 @@ test("soonest due first, no due date last, then title", () => {
   assert.deepEqual(list.map((x) => x.title), ["D", "B", "A", "C"]);
 });
 
-test("skills proficient from the share", () => {
-  assert.equal(skillsProficient(66.67, 3), 2);
-  assert.equal(skillsProficient(0, 0), 0);
+test("part credit: 10% for each right answer in the last 10, up to 90%; Proficient is 100%", () => {
+  assert.deepEqual([0, 3, 8, 9, 10].map((n) => skillCredit(false, n)), [0, 30, 80, 90, 90]);
+  assert.equal(skillCredit(true, 9), 100);
+  assert.equal(practiceScore([100, 80, 0]), 60);
+  assert.equal(practiceScore([]), 0);
 });
 
 test("units: current first, then newest first", () => {

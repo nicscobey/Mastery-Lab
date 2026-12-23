@@ -56,7 +56,7 @@ function Categories({ categories, weighted }: { categories: CategoryGrade[]; wei
 function HowItWorks({ g }: { g: StudentClassGrade }) {
   const { weighted, categories, letters } = g.setup;
   const lines = [
-    "Work counts as soon as it’s graded and your teacher has shared the score. Practice counts once it’s due, or sooner if you’re proficient in every skill.",
+    "Work counts as soon as it’s graded and your teacher has shared the score. Practice counts once it’s due, or sooner if you’re proficient in every skill. You earn part credit on the way to Proficient.",
     categories.length === 0
       ? "Your grade is the points you’ve earned out of the points possible, so bigger items count more."
       : weighted

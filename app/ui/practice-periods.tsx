@@ -452,7 +452,7 @@ function AssignPlanner({
       )}
       <p className="text-xs text-slate-500" data-testid="graded-note">
         {graded
-          ? "Graded: Due is required. The grade is the best skill level each student reaches by Due."
+          ? "Graded: Due is required. The grade is the best score each student reaches by Due."
           : "Not graded: Due is optional, a guide for students."}
       </p>
 

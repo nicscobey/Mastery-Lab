@@ -127,7 +127,7 @@ test('the grade with only carried work (nothing answered in the new period)', as
   await sleep(4200);
   const fin = await finalize(t, a2);
   assert.deepEqual([fin.finalized, fin.mismatches], [1, 0]);
-  assert.deepEqual(await cell(t, a2, student), { status: 'graded', grade: 0, deduction: 0, locked: false });
+  assert.deepEqual(await cell(t, a2, student), { status: 'graded', grade: 30, deduction: 0, locked: false }, '3 right: 30% on the way to Proficient');
 });
 
 test('work done after the new period\'s Due counts as late; with the class policy it loses points; a result already saved is not changed', async () => {
@@ -205,7 +205,7 @@ test('already started in both: answers are in the order they were really given, 
   assert.ok(after.answered >= 10 && after.answered <= 15, 'a question answered in both counts once');
   assert.deepEqual([after.correct, after.proficient], [5, false], 'the 5 newest are wrong');
   const p = await progress(a2, student);
-  assert.deepEqual([p.now, p.best, p.carried], [0, 100, false], 'the best score before Due is kept');
+  assert.deepEqual([p.now, p.best, p.carried], [50, 100, false], 'the best score before Due is kept');
 });
 
 test('a student who had earlier work from before this existed: no false alarms when the grade is saved', async () => {
@@ -293,8 +293,10 @@ test('who can see it: the student and the class\'s teacher; nobody writes, chang
   await move(t, student, p1, p2);
   for (const table of ['carried_progress', 'carried_progress_steps']) {
     const count = async (who) => (await s.as(who, `select count(*)::int as n from public.${table} where assignment_id = $1`, [a2]))[0].n;
-    assert.equal(await count(student), 1, table);
-    assert.equal(await count(t), 1, table);
+    // One link; a step for each answer, as each one raised the score.
+    const rows = table === 'carried_progress' ? 1 : 3;
+    assert.equal(await count(student), rows, table);
+    assert.equal(await count(t), rows, table);
     assert.equal(await count(classmate), 0, table);
     assert.equal(await count(otherTeacher), 0, table);
     await assert.rejects(s.owner(`delete from public.${table} where assignment_id = $1`, [a2]));

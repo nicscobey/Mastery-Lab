@@ -29,9 +29,9 @@ export function StudentProgressTable({
         <thead>
           <tr>
             <th scope="col" className="px-5 py-2.5">Student</th>
-            <th scope="col" className="px-3 py-2.5 text-right">Proficiency</th>
+            <th scope="col" className="px-3 py-2.5 text-right">Score now</th>
             {graded && (
-              <th scope="col" className="px-3 py-2.5 text-right">Best by deadline</th>
+              <th scope="col" className="px-3 py-2.5 text-right">Best score by Due</th>
             )}
             <th scope="col" className="px-3 py-2.5 text-right">Proficient</th>
             <th scope="col" className="px-3 py-2.5 text-right">Fluent</th>

@@ -9,7 +9,7 @@ import { EMPTY_ANSWER, NumberAnswerInput, readAnswer, type TypedAnswer } from "@
 import { primaryButtonClass, secondaryButtonClass } from "@/app/ui/form-styles";
 import { ProgressBar } from "@/app/ui/progress-bar";
 import { StudentTools } from "@/app/ui/student-tools/student-tools";
-import { MASTERY_RULE } from "@/lib/mastery-rule";
+import { MASTERY_RULE, practiceScore, skillCredit } from "@/lib/mastery-rule";
 import { checkNumber, hintFor, shownAnswerText, shownOf, type OffPart } from "@/lib/number-answer";
 import type { SheetId } from "@/lib/reference-sheets/registry";
 import type { PreviewQuestion, ReviewPreview } from "@/lib/reviews";
@@ -45,6 +45,9 @@ function isMastered(answers: Answer[]) {
     right(MASTERY_RULE.recent) >= MASTERY_RULE.recentRequired
   );
 }
+
+/** Right answers in the last 10. */
+const rightNow = (answers: Answer[]) => answers.slice(-MASTERY_RULE.window).filter((a) => a.correct).length;
 
 function shuffle<T>(items: T[]): T[] {
   const copy = [...items];
@@ -87,7 +90,7 @@ export function ReviewPreviewRunner({
 
   const mastered = (id: string) => isMastered(answers[id] ?? []);
   const masteredCount = objectives.filter((o) => mastered(o.id)).length;
-  const overallPct = objectives.length ? (100 * masteredCount) / objectives.length : 0;
+  const overallPct = practiceScore(objectives.map((o) => skillCredit(mastered(o.id), rightNow(answers[o.id] ?? []))));
 
   function deal() {
     const open = objectives.filter((o) => !mastered(o.id));
@@ -357,10 +360,10 @@ export function ReviewPreviewRunner({
               )}
               <div className="max-w-sm">
                 <p className="text-sm text-slate-600">
-                  Overall proficiency: <strong className="text-slate-900">{Math.round(overallPct)}%</strong>
+                  Practice score: <strong className="text-slate-900">{Math.round(overallPct)}%</strong>
                 </p>
                 <div className="mt-1.5">
-                  <ProgressBar value={overallPct} label={`Overall proficiency ${Math.round(overallPct)}%`} />
+                  <ProgressBar value={overallPct} label={`Practice score ${Math.round(overallPct)}%`} />
                 </div>
               </div>
               <button type="button" onClick={deal} className={primaryButtonClass}>

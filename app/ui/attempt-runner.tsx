@@ -670,10 +670,10 @@ export function AttemptRunner({ attempt, showTour = false }: { attempt: AttemptV
           {overallPct !== null && (
             <div className="mt-4 max-w-sm">
               <p className="text-sm text-slate-600">
-                Overall proficiency: <strong className="text-slate-900">{Math.round(overallPct)}%</strong>
+                Practice score: <strong className="text-slate-900">{Math.round(overallPct)}%</strong>
               </p>
               <div className="mt-1.5">
-                <ProgressBar value={overallPct} label={`Overall proficiency ${Math.round(overallPct)}%`} />
+                <ProgressBar value={overallPct} label={`Practice score ${Math.round(overallPct)}%`} />
               </div>
             </div>
           )}
@@ -1065,7 +1065,7 @@ function Feedback({
               answered · {o.windowCorrect} of your last 10 correct (need {MASTERY_RULE.windowRequired})
             </>
           )}
-          {overallPct !== null && <>{reached ? "" : " · "}Overall proficiency {Math.round(overallPct)}%</>}
+          {overallPct !== null && <>{reached ? "" : " · "}Practice score {Math.round(overallPct)}%</>}
         </p>
       )}
     </div>

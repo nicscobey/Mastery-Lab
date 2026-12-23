@@ -137,19 +137,20 @@ test('finalization records corrupted ordering instead of failing for the class',
   );
   assert.deepEqual(await kinds(students.valid), []);
 
-  // Gap: 4 eligible responses, last seq 5, flagged with response_order rows.
+  // Gap: 4 eligible responses, last seq 5, flagged with response_order rows,
+  // and with the scores the missing right answer changed.
   assert.deepEqual(
     { count: results[students.gap].count, last: results[students.gap].last_seq, mismatch: results[students.gap].mismatch },
     { count: 4, last: 5, mismatch: true },
   );
-  assert.deepEqual(await kinds(students.gap), ['response_order:4', 'response_order:5']);
+  assert.deepEqual(await kinds(students.gap), ['response_order:4', 'response_order:5', 'snapshot_overall:4', 'snapshot_overall:5', 'best_score:-', 'progress_best:-']);
 
   // Disorder: response 2 is after the deadline; 1,3,4,5 are eligible.
   assert.deepEqual(
     { count: results[students.disorder].count, last: results[students.disorder].last_seq, mismatch: results[students.disorder].mismatch },
     { count: 4, last: 5, mismatch: true },
   );
-  assert.deepEqual(await kinds(students.disorder), ['response_order:3', 'response_order:4', 'response_order:5']);
+  assert.deepEqual(await kinds(students.disorder), ['response_order:3', 'response_order:4', 'response_order:5', 'snapshot_overall:3', 'snapshot_overall:4', 'snapshot_overall:5', 'best_score:-', 'progress_best:-']);
 
   // Regrade: ordering intact (count = last), flagged for the regrade only.
   assert.deepEqual(

@@ -122,11 +122,6 @@ export function bySoonestDue<T extends { dueAt: string | null; title: string }>(
   return a.title.localeCompare(b.title);
 }
 
-/** Skills proficient out of the assignment's skills, from its share proficient. */
-export function skillsProficient(currentPct: number, skillsTotal: number) {
-  return Math.round((currentPct * skillsTotal) / 100);
-}
-
 // Units ------------------------------------------------------------------------
 
 /** The current unit first, then the rest newest (highest position) first. */

@@ -78,7 +78,7 @@ export function practiceSettingsSummary(category: string | null, hasCategories: 
 }
 
 export const GRADING_RULE =
-  "The grade is the best skill level each student reaches by Due. Late and missing work follows your class's late policy.";
+  "The grade is the best score each student reaches by Due: the average of the skills, where each right answer in a skill's last 10 earns 10%, up to 90%, and Proficient is 100%. Late and missing work follows your class's late policy.";
 
 // Dates (§5.1, §12.3) ---------------------------------------------------------------------
 
