@@ -476,6 +476,12 @@
 }
 .page-top :is(a, summary):not(.btn, .page-tab, .menu-item):hover {
   text-decoration: underline;
+}
+
+/* Every link's underline is the same: one solid line, just below the letters. Without this, browsers leave a gap
+   around the tail of a "g" in some rows and not in others, depending on where the row lands on the screen. */
+:is(a, button, summary, .underline) {
+  text-decoration-skip-ink: none;
   text-underline-offset: 4px;
 }
 
@@ -1834,7 +1840,6 @@ fieldset:disabled .answer:not(.answer-right, .answer-wrong, .answer-on):hover {
 .grades-link:hover {
   background: var(--color-weekgray);
   text-decoration: underline;
-  text-underline-offset: 3px;
 }
 .grades-label {
   display: inline-block;
