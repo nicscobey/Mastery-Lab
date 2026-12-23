@@ -19,6 +19,7 @@ export const STUDENT_TEXT: readonly StudentText[] = [
   { table: "course_syllabi", column: "body_html", rich: "full", where: "Syllabus page: the syllabus itself" },
   { table: "unit_notes", column: "body_html", rich: "short", where: "Units list: a Text entry (a short note in the list)" },
   { table: "units", column: "overview_html", rich: "full", where: "Units list: the unit's overview, under its title" },
+  { table: "teacher_contacts", column: "note_html", rich: "short", where: "Class Overview: the short note under the teacher's contact details" },
   { table: "questions", column: "prompt_html", rich: "question", where: "Question bank and test builder: Question" },
   { table: "question_passages", column: "body_html", rich: "question", where: "Skill page: a shared passage" },
   { table: "question_choices", column: "body_html", rich: "short", where: "Question bank and test builder: each choice" },
@@ -45,5 +46,12 @@ export const STUDENT_TEXT: readonly StudentText[] = [
     rich: null,
     where: "Unit video: the note under the video",
     why: "A one-line note shown as plain text; moves to the editor with resources (R2) if teachers want more.",
+  },
+  {
+    table: "course_dates",
+    column: "note",
+    rich: null,
+    where: "Class Overview: an added date's note",
+    why: "A few words on the date's own line (\"Wear closed-toe shoes\"), beside its title.",
   },
 ];

@@ -148,7 +148,7 @@ Small entries that no stage names come after stage 5.
   explained when the student earns one.
 - [ ] **Remove "Reports"** from the menu until it opens something.
 - [ ] **Live view:** the help about notifications moves into the test's setup.
-- [ ] **Small fixes:** skill bars vanish on phones on the class Overview; the
+- [ ] **Small fixes:** skill bars vanish on phones on the class Dashboard; the
   orange "Open" label is hard to read; the "×" that clears a date is too small to
   tap; a few buttons need better names for screen readers; Salty's resting face
   looks a little stiff; and the hand test list (2026-12-21).
@@ -219,7 +219,7 @@ rearrange it (stage 6).
 - **Teachers, in this order:** tests happening now; today, period by period;
   needs grading; needs attention; coming up. It covers every kind of work, not
   only practice, with one row per item instead of one per period.
-- **Needs attention** is one list with one name, on Home and the class Overview.
+- **Needs attention** is one list with one name, on Home and the class Dashboard.
   Struggling students and possible cheating are clearly separate reasons.
 - **Students, in this order:** open quizzes and tests; past due and due next; new
   scores and feedback; class news; continue practice. Start and Continue are real
@@ -1444,6 +1444,8 @@ teacher" for students. Design notes: `docs/review/message-students.md`.
   an automatic table of contents; prints cleanly; reads well on a phone.
 - **Class-wide resources** (supply list, lab safety contract) are pinned
   at the top of the class home page.
+- **Class home page for students and parents** (Nic, 2026-12-23): built, not live yet
+  (`docs/review/class-overview.md`). Class news goes at its top once that's built.
 - **Later:** draft/publish and "show starting Monday" per period, an
   optional "Mark as read" for students and "22 of 30 opened" for the
   teacher (never graded).
