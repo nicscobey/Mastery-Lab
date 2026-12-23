@@ -188,7 +188,7 @@ export function GradesTable({ grades, courseId, policy }: { grades: ClassGrades;
                     <GradeBox key={c.activityId} row={rowKey(r)} column={c.activityId} />
                   ))}
                   {extraCredit.map((x, i) => (
-                    <td key={x.id} data-testid="grades-notice">
+                    <td key={x.id} data-testid="grades-extra">
                       {extraCreditText(r.extra[i] ?? 0, x.possible)}
                     </td>
                   ))}

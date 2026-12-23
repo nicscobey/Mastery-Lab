@@ -27,7 +27,7 @@ Each has a recommended answer in the place named.
 
 # Type grades in the gradebook (Dec 23, 2026): not live
 
-Branch `gradebook-typing`, from `main`. Review and hand test:
+Branch `gradebook-typing`, on top of `claude/project-thread-gg6uio`. Review and hand test:
 [`gradebook-typing.md`](gradebook-typing.md). One migration, database first.
 
 - Click a cell on Grades and type a score, or EX, MI or LA. Whole cells are colored

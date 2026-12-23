@@ -415,7 +415,7 @@ export function GradeBox({ row, column }: { row: string; column: string }) {
       data-status={look.status ?? undefined}
       tabIndex={mode ? 0 : -1}
       aria-selected={mode === "here" || mode === "typing"}
-      aria-label={mode === "typing" ? undefined : `${who.name}, ${col.title}: ${[label, ...notes].join(", ")}${look.entered ? ", entered by you" : ""}`}
+      aria-label={`${who.name}, ${col.title}: ${[label, ...notes].join(", ")}${look.entered ? ", entered by you" : ""}`}
       title={cell ? undefined : "Not assigned, or not in the period then"}
       className="grade-cell"
     >

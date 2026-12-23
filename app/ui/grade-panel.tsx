@@ -92,7 +92,7 @@ export function GradePanel({ at, onClose }: { at: At; onClose: () => void }) {
         ) : (
           <div className="space-y-2 text-sm">
             <p className="text-base font-bold">{lookText(cellLook(cell, show))}</p>
-            <p className="text-slate-600">{row.isTest ? "This is your Test student. It counts nowhere, so there's no grade to change." : "This isn't graded, so there's no grade to change."}</p>
+            <p className="text-slate-600">{row.isTest ? "This is your Test student. It counts nowhere, so there’s no grade to change." : "This isn’t graded, so there’s no grade to change."}</p>
           </div>
         )}
         {cell?.unshared && cell.status !== "excused" && <p className="text-sm text-slate-600">{first} can&rsquo;t see this score yet. It counts in their class grade once you share it.</p>}
@@ -128,6 +128,7 @@ function Entering({ at, cell, show, first }: { at: At; cell: GradeCell; show: Sh
   const { policy } = grid.data;
   const inPoints = show.as === "points" && show.worth > 0;
   const noPolicyLate = look.status === "late" && !cell.policyOn && cell.status === "late";
+  const acceptable = noPolicyLate && cell.kind === "lab" && !mark && now === 0;
   const counting = look.status === "late" && whole !== null && now !== null;
   const off = latePointsFor(cell, policy);
   const taken = counting ? Math.max(0, whole - now) : 0;
@@ -149,16 +150,16 @@ function Entering({ at, cell, show, first }: { at: At; cell: GradeCell; show: Sh
   const why =
     look.status === "missing"
       ? noScore(cell.status) && look.pct !== null
-        ? `Counts as ${scoreText(look.pct, show)} until there's a score.`
+        ? `Counts as ${scoreText(look.pct, show)} until there’s a score.`
         : look.pct !== null
           ? `The ${scoreText(look.pct, show)} still counts. Type 0 to give no credit.`
           : null
       : excused
         ? cell.keptPct == null
           ? "Left out of the class grade."
-          : `Left out of the class grade. ${first}'s ${scoreText(cell.keptPct, show)} is kept, and comes back if you change this.`
+          : `Left out of the class grade. ${first}’s ${scoreText(cell.keptPct, show)} is kept, and comes back if you change this.`
         : look.status === "late" && now === null
-          ? "Shows Late. It doesn't count until there's a score."
+          ? "Shows Late. It doesn’t count until there’s a score."
           : noPolicyLate && !mark && now === 0
             ? "Late work counts as 0 in this class: it has no late policy."
             : null;
@@ -209,7 +210,7 @@ function Entering({ at, cell, show, first }: { at: At; cell: GradeCell; show: Sh
           ) : look.entered || cell.change?.curve ? (
             <p>
               {look.entered ? "Entered by you." : "Curved."}
-              {!excused && ` ${first}'s own: ${lookText(own)}.`}{" "}
+              {!excused && ` ${first}’s own: ${lookText(own)}.`}{" "}
               <button type="button" className="font-semibold text-brand-700 underline underline-offset-2" onClick={() => grid.pick(at, { is: "own" })}>
                 Go back to it
               </button>
@@ -230,10 +231,11 @@ function Entering({ at, cell, show, first }: { at: At; cell: GradeCell; show: Sh
           ))}
         </div>
         {why && <p className="mt-2 text-sm text-slate-600">{why}</p>}
-        {noPolicyLate && cell.kind === "lab" && !mark && look.pct !== null && now === 0 && (
+        {/* A lab's own way to count it, which also takes it off Needs attention. */}
+        {acceptable && (
           <AcceptLateWork courseId={grid.data.courseId} labAssignmentId={cell.assignmentId} studentId={grid.row(at.row).studentId} name={grid.row(at.row).name} />
         )}
-        {noPolicyLate && (mark || now === 0) && whole !== null && (
+        {noPolicyLate && !acceptable && (mark || now === 0) && whole !== null && (
           <label className="mt-2 flex items-start gap-2 text-sm">
             <input type="checkbox" className="mt-0.5 size-4.5" checked={now !== 0} onChange={(e) => grid.pick(at, e.target.checked ? { is: "late", off: false } : { is: "own" })} />
             Count this late work ({scoreText(whole, show)})

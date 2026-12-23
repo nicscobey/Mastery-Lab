@@ -1,6 +1,7 @@
 # Type grades and statuses in the gradebook (Nic, Dec 23)
 
-Branch `gradebook-typing`, from `main` (`84bf3a4`). **Not live.** The design is in
+Branch `gradebook-typing`, on top of the navy unit bars and striped tables (`claude/project-thread-gg6uio`), so that
+one goes live first or with it. **Not live.** The design is in
 `docs/gradebook-typing-design.md`. Nic saw it as a working mockup and chose the colored
 cells, "Excused" with no score, and blue for Late everywhere.
 
@@ -51,7 +52,14 @@ select (select relrowsecurity from pg_class where oid = 'public.grade_marks'::re
 
 ## Checks
 
-(filled in when they've run)
+- Typecheck and lint: clean.
+- Unit tests: 923 passed. `safe-fetch.test.ts` cancels one test in the cloud container, as it
+  does on `main`.
+- Database tests: all 704 passed (Postgres in the cloud container).
+- Browser tests in Chromium for the changed pages: all pass, after fixing what they found
+  (Accept late work was missing from the details of a lab graded on completion, and the
+  status word was under the 13px minimum).
+- Still to run: the full suite on GitHub, WebKit, and `--mac-only` on the Mac.
 
 ## Hand test
 
