@@ -2,7 +2,7 @@ import { PageTabs, PagePicker } from "@/app/ui/page-tabs";
 import { PageTop, backLinkClass, PageSkeleton } from "@/app/ui/page-top";
 import Link from "next/link";
 import { StatusBadge } from "@/app/ui/student-class-list";
-import type { ClassContent } from "@/lib/class-content";
+import type { ClassFrame } from "@/lib/class-content";
 import { periodsSentence } from "@/lib/class-units";
 import { classGradesPath, classPath, classSettingsPath, classStudentsPath, classSyllabusPath, classUnitsPath } from "@/lib/paths";
 import { formatSchoolYear, subjectLabel } from "@/lib/school-year";
@@ -13,7 +13,7 @@ export function ClassHeader({
   tab,
   aside,
 }: {
-  content: ClassContent;
+  content: ClassFrame;
   tab: "overview" | "units" | "students" | "grades" | "syllabus" | "settings";
   aside?: React.ReactNode;
 }) {

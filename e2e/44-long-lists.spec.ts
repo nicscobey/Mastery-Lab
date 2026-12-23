@@ -81,6 +81,19 @@ test("the Units page fills its long menus only when they're used, and they still
   await expect(third.locator("option", { hasText: "Unit 2: Empty" })).toHaveCount(1);
 });
 
+// Each tab reads only what it shows, so check the short lists against the class.
+test("Overview, Students and Settings count the current unit's live skills and the published practice", async ({ page }) => {
+  await page.goto(`/classes/${big.courseId}`);
+  const skills = page.locator('main a[href*="/skills/"]');
+  await expect(skills).toHaveCount(241);
+  await expect(skills.first()).toHaveText("Skill 001");
+  await expect(skills.last()).toHaveText("Shared from the other class");
+  await page.goto(`/classes/${big.courseId}/students`);
+  await expect(page.getByText("0 of 241 proficient").first()).toBeVisible();
+  await page.goto(`/classes/${big.courseId}/settings`);
+  await expect(page.locator('optgroup[label="One practice"] option')).toHaveText(Array.from({ length: 8 }, (_, i) => `Practice ${i + 1}`));
+});
+
 // Dec 22: with no current unit, an imported class opened every unit at once.
 test("with no current unit, only the first unit opens; the rest open when asked", async ({ page }) => {
   await page.goto(`/classes/${big.courseId}/units`);

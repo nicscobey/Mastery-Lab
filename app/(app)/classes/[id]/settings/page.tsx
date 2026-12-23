@@ -6,7 +6,7 @@ import { ClassHeader, ClassSkeleton } from "@/app/ui/class-header";
 import { ClassSettings } from "@/app/ui/class-settings";
 import { StarExtraCredit } from "@/app/ui/star-extra-credit";
 import { requireTeacher } from "@/lib/auth";
-import { getClassContent } from "@/lib/class-content";
+import { getClassFrame, getPublishedPractice } from "@/lib/class-content";
 import { toCourseGradeView } from "@/lib/grade-view";
 import { getGameSettings } from "@/lib/game-data";
 import { getStarExtraCredit } from "@/lib/star-extra-credit-data";
@@ -35,10 +35,10 @@ export default function ClassSettingsPage({ params }: PageProps<"/classes/[id]/s
 
 async function Settings({ courseId }: { courseId: string }) {
   const user = await requireTeacher();
-  const content = await getClassContent(user.id, courseId);
+  const content = await getClassFrame(user.id, courseId);
   if (!content) notFound();
   const supabase = await createClient();
-  const [settings, latePolicy, game, tutorials, storage, unitViewRow, extraCredit, photo, cleanups] = await Promise.all([
+  const [settings, latePolicy, game, tutorials, storage, unitViewRow, extraCredit, photo, cleanups, practices] = await Promise.all([
     getGradebookSettings(courseId),
     getLatePolicy(courseId),
     getGameSettings(courseId),
@@ -48,6 +48,7 @@ async function Settings({ courseId }: { courseId: string }) {
     getStarExtraCredit(courseId),
     supabase.from("courses").select("photo_sharpness").eq("id", courseId).maybeSingle(),
     getMyFileCleanups(supabase),
+    getPublishedPractice(courseId),
   ]);
   if (photo.error || unitViewRow.error) throw new Error("Could not load this class's settings.");
   return (
@@ -69,9 +70,7 @@ async function Settings({ courseId }: { courseId: string }) {
         courseId={courseId}
         initial={extraCredit}
         units={content.units.map((u) => ({ id: u.id, title: u.title }))}
-        practices={content.activities
-          .filter((a) => a.status === "published" && !a.archived)
-          .map((a) => ({ id: a.reviewId, title: a.title }))}
+        practices={practices}
         categories={settings.categories.map((c) => ({ id: c.id, title: c.name, name: c.name }))}
       />
       <StorageMeter storage={storage} cleanups={cleanups} />
