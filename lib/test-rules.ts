@@ -99,24 +99,6 @@ export function publishProblem(items: BuilderItem[], pools: Map<string, DrawPool
   return null;
 }
 
-/**
- * The items grouped by skill, in the order each skill first appears. `skillOf`
- * gives a picked question's skill. Groups keep the items' indexes in the
- * whole list (moving and removing work on those).
- */
-export function groupBySkill<T extends BuilderItem>(
-  items: T[],
-  skillOf: (questionId: string) => string,
-): { skillId: string; entries: { item: T; index: number }[] }[] {
-  const groups = new Map<string, { item: T; index: number }[]>();
-  items.forEach((item, index) => {
-    const skill = item.kind === "random" ? item.objectiveId : skillOf(item.questionId);
-    if (!groups.has(skill)) groups.set(skill, []);
-    groups.get(skill)!.push({ item, index });
-  });
-  return [...groups].map(([skillId, entries]) => ({ skillId, entries }));
-}
-
 /** Swaps an item with its neighbor (up or down); the same list when at the edge. */
 export function moveItem<T>(items: T[], index: number, direction: "up" | "down"): T[] {
   const other = direction === "up" ? index - 1 : index + 1;

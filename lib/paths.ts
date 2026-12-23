@@ -96,9 +96,14 @@ export const skillPath = (courseId: string, skillId: string) => `/classes/${cour
 export const skillEditPath = (courseId: string, skillId: string) => `${skillPath(courseId, skillId)}/edit`;
 export const newSkillPath = (courseId: string, unitId?: string | null) =>
   withQuery(`/classes/${courseId}/skills/new`, { unit: unitId });
-export const newQuestionPath = (courseId: string, skillId: string) => `${skillPath(courseId, skillId)}/questions/new`;
-export const questionEditPath = (courseId: string, skillId: string, questionId: string) =>
-  `${skillPath(courseId, skillId)}/questions/${questionId}/edit`;
+/** `type` starts it as that kind; `back` returns to the practice it was opened from (lib/question-types.ts). */
+export const newQuestionPath = (courseId: string, skillId: string, query: { type?: string | null; back?: string | null; passage?: string | null; after?: string | null } = {}) =>
+  withQuery(`${skillPath(courseId, skillId)}/questions/new`, query);
+export const questionEditPath = (courseId: string, skillId: string, questionId: string, back?: string | null) =>
+  withQuery(`${skillPath(courseId, skillId)}/questions/${questionId}/edit`, { back });
+/** Back to the practice or assessment a question was opened from; `added` names a question just made there. */
+export const questionBackPath = (courseId: string, back: { kind: "practice" | "test"; id: string }, added?: string | null) =>
+  withQuery(back.kind === "practice" ? practicePath(courseId, back.id) : `/classes/${courseId}/tests/${back.id}`, { tab: back.kind === "practice" ? "skills" : "questions", added });
 /** Shared passages (K5): a new one in this skill, or one to edit. */
 export const newPassagePath = (courseId: string, skillId: string) => `${skillPath(courseId, skillId)}/passages/new`;
 export const passageEditPath = (courseId: string, skillId: string, passageId: string) =>

@@ -4,7 +4,8 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { isUuid } from "@/lib/classes";
 import { RELOAD, TRY_AGAIN, explain } from "@/lib/db-errors";
-import { questionEditPath, skillPath } from "@/lib/paths";
+import { newQuestionPath, questionBackPath, questionEditPath, skillPath } from "@/lib/paths";
+import { backParam, readBack } from "@/lib/question-types";
 import { QUESTION_PICTURES_BUCKET } from "@/lib/question-pictures-data";
 import { readRichQuestion, type RichQuestion } from "@/lib/question-rich";
 import { createClient } from "@/lib/supabase/server";
@@ -169,6 +170,18 @@ async function saveRichQuestion(
   return error ? `Saved, but not its formatting (math, tables, bold…): ${explain(error)} Save again to add it.` : null;
 }
 
+/**
+ * Where a saved question goes next: its skill, or the practice or assessment
+ * it was opened from ("Add and write another" starts the next one).
+ */
+function afterSave(formData: FormData, v: { courseId: string; objectiveId: string }, id: string, isNew: boolean): string {
+  const back = readBack(formData.get("back"));
+  if (!back) return `${skillPath(v.courseId, v.objectiveId)}#q-${id}`;
+  // `after` makes it a new address, so the page starts over with an empty question.
+  if (formData.get("intent") === "again") return newQuestionPath(v.courseId, v.objectiveId, { type: "choose", back: backParam(back), after: id });
+  return questionBackPath(v.courseId, back, isNew ? id : null);
+}
+
 export async function saveQuestion(
   questionId: string | null,
   _previous: FormState,
@@ -183,7 +196,7 @@ export async function saveQuestion(
   const choices = rich?.choices ?? formData.getAll("choice").map((c) => String(c).trim());
   const correct = Number(formData.get("correct"));
   const explanation = rich ? rich.explanation : String(formData.get("explanation") ?? "").trim();
-  const activate = formData.get("intent") === "activate";
+  const activate = formData.get("intent") === "activate" || formData.get("intent") === "again";
   const shuffle = formData.get("shuffle") === "on";
   const isNumber = formData.get("answerType") === "number";
   const isMulti = formData.get("answerType") === "choices";
@@ -290,7 +303,7 @@ export async function saveQuestion(
   }
 
   refresh();
-  redirect(`${skillPath(courseId, objectiveId)}#q-${id}`);
+  redirect(afterSave(formData, { courseId, objectiveId }, id, questionId === null));
 }
 
 /** All that apply: the right choices' positions (1-based), posted as "1,3,4"; anything unreadable is dropped. */
@@ -358,7 +371,7 @@ async function saveBlanksQuestion(
     }
   }
   refresh();
-  redirect(`${skillPath(v.courseId, v.objectiveId)}#q-${id}`);
+  redirect(afterSave(formData, v, id, questionId === null));
 }
 
 /** The Number half of saveQuestion: the key comes as JSON in "number" (empty until the editor's fields are complete). */
@@ -424,7 +437,7 @@ async function saveNumberQuestion(
     }
   }
   refresh();
-  redirect(`${skillPath(v.courseId, v.objectiveId)}#q-${id}`);
+  redirect(afterSave(formData, v, id, questionId === null));
 }
 
 /**

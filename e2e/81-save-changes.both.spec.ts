@@ -1,7 +1,7 @@
 import { execFileSync } from "node:child_process";
 import path from "node:path";
 import { expect, test, type Page } from "@playwright/test";
-import { closeTour } from "./helpers";
+import { closeTour, writeNew } from "./helpers";
 import { authFile, seed } from "./seed-data";
 
 // Save changes (docs/ux-principles.md §5): once students can open the work, a
@@ -99,12 +99,12 @@ test.describe("teacher", () => {
     const items = page.getByTestId("panel-questions").getByRole("listitem").filter({ hasText: /Question \d|How many grams/ });
     await expect(items).toHaveCount(2);
     const write = page.getByTestId("write-question");
-    await page.getByRole("tab", { name: "Write new" }).click();
+    await writeNew(page);
     const ask = async (prompt: string) => {
       await write.getByLabel("Question", { exact: true }).fill(prompt);
       for (const letter of ["A", "B", "C", "D"]) await write.getByLabel(`Choice ${letter}`, { exact: true }).fill(`${letter} grams`);
       await write.getByLabel("Choice B is correct").check();
-      await write.getByRole("button", { name: "Save and add to test" }).click();
+      await write.getByRole("button", { name: /^Add to (quiz|test)$/ }).click();
     };
     await ask("How many grams is that?");
     const added = page.getByRole("listitem").filter({ hasText: "How many grams is that?" }).first();
@@ -116,7 +116,7 @@ test.describe("teacher", () => {
     await expect(bar(page)).toHaveCount(0);
     await expect(items).toHaveCount(2);
 
-    await page.getByRole("tab", { name: "Write new" }).click();
+    await writeNew(page);
     await ask("How many grams is this?");
     await expect(count(page)).toHaveText("1 unsaved change");
     await bar(page).getByTestId("save-changes").click();

@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { closeTour } from "./helpers";
+import { closeTour, chooseKind } from "./helpers";
 import { closeBlanksQuiz, seedBlanksClass, type BlanksClass } from "./blanks-seed";
 import { seed } from "./seed-data";
 
@@ -36,8 +36,7 @@ test("1. the teacher writes a Fill in the blanks question: Add a blank, two unde
   const skill = `/classes/${c.courseId}/skills/${c.otherSkillId}`;
   await page.goto(`${skill}/questions/new`);
   await closeTour(page);
-  await expect(page.getByTestId("answer-type").getByRole("radio")).toHaveText(["One answer", "All that apply", "Number", "Fill in the blanks"]);
-  await page.getByTestId("answer-type-blanks").click();
+  await chooseKind(page, "blanks");
   await expect(page.getByTestId("no-blanks")).toBeVisible();
 
   const prompt = page.getByLabel("Question", { exact: true });
@@ -82,7 +81,7 @@ test("1. the teacher writes a Fill in the blanks question: Add a blank, two unde
   await row.getByRole("link", { name: "Edit" }).click();
   await expect(page).toHaveURL(/\/edit$/);
   const shown = (id: string) => page.getByTestId(id).filter({ visible: true });
-  await expect(shown("answer-type-blanks")).toHaveAttribute("aria-checked", "true");
+  await expect(shown("answer-type")).toHaveAttribute("data-kind", "blanks");
   await expect(shown("blank-answer-1-1")).toHaveValue("H2O");
   await expect(shown("blank-kind-2")).toHaveValue("dropdown");
   await expect(shown("blank-option-2-2")).toHaveValue("covalent");

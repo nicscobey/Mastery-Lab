@@ -15,7 +15,6 @@ import {
   percentLabel,
   scoreLabel,
   testStatusText,
-  groupBySkill,
   heldNote,
   itemsPayload,
   moveItem,
@@ -73,18 +72,6 @@ test("publish: needs a question, no drafts, and random blocks that fit their poo
   assert.match(publishProblem([q("a")], pools, new Set(["a"]))!, /draft question/);
   assert.match(publishProblem([r("s", 5)], pools, new Set())!, /more questions than its skill has/);
   assert.equal(publishProblem([q("a"), r("s", 4)], pools, new Set()), null);
-});
-
-test("grouped by skill in first-seen order, keeping each item's place in the list", () => {
-  const skillOf = (id: string) => ({ a: "s1", b: "s2", c: "s1" })[id]!;
-  const groups = groupBySkill([q("a"), q("b"), r("s2", 2), q("c")], skillOf);
-  assert.deepEqual(
-    groups.map((g) => [g.skillId, g.entries.map((e) => e.index)]),
-    [
-      ["s1", [0, 3]],
-      ["s2", [1, 2]],
-    ],
-  );
 });
 
 test("moving an item swaps it with its neighbor; nothing at the edges", () => {

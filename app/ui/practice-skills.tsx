@@ -1,14 +1,17 @@
 "use client";
 
 import Link from "next/link";
-import { useId, useState } from "react";
+import { useRouter } from "next/navigation";
+import { useEffect, useId, useState } from "react";
+import { AddQuestionButton } from "@/app/ui/question-types";
+import { questionAction } from "@/lib/question-bank-actions";
 import { useSetTabStatus } from "@/app/ui/builder-shell";
 import { inputClass } from "@/app/ui/form-styles";
 import { ChangeTag, useHold } from "@/app/ui/open-work";
 import { listChanges } from "@/lib/open-work";
 import { SavedCheck, useAutosave } from "@/app/ui/save-status";
 import { useToast } from "@/app/ui/toast";
-import { newQuestionPath, newSkillPath, skillPath } from "@/lib/paths";
+import { newSkillPath, practicePath, skillPath } from "@/lib/paths";
 import { addQuestionsLabel, questionsNeeded, readinessText, skillsStatus, type SkillReadiness } from "@/lib/practice-page";
 import { savePracticeSkills } from "@/lib/practice-page-actions";
 
@@ -34,6 +37,7 @@ export function PracticeSkills({
   skills,
   assigned,
   editable,
+  added = null,
 }: {
   courseId: string;
   reviewId: string;
@@ -46,6 +50,8 @@ export function PracticeSkills({
   /** Periods it's assigned to: then only ready skills can be added. */
   assigned: number;
   editable: boolean;
+  /** A question just written for one of these skills. */
+  added?: { questionId: string; skillId: string; draft: boolean } | null;
 }) {
   const id = useId();
   const toast = useToast();
@@ -82,6 +88,26 @@ export function PracticeSkills({
     next.splice(index + by, 0, item);
     change(next);
   };
+  // Back from writing a question: say so once, with Undo, and take it out of the address.
+  const router = useRouter();
+  const [fresh, setFresh] = useState(added);
+  if (added && added.questionId !== fresh?.questionId) setFresh(added);
+  const freshId = added?.questionId ?? null;
+  useEffect(() => {
+    if (!added) return;
+    const skill = byId.get(added.skillId);
+    toast({
+      message: added.draft ? `Draft saved in ${skill?.title ?? "the skill"}.` : `Added to ${skill?.title ?? "the skill"}.`,
+      undo: async () => {
+        const gone = await questionAction("delete", added.questionId, added.skillId, courseId);
+        // Already given to a student: it leaves practice instead.
+        return gone?.error ? questionAction("archive", added.questionId, added.skillId, courseId) : gone;
+      },
+    });
+    router.replace(`${practicePath(courseId, reviewId)}?tab=skills`, { scroll: false });
+    // Once for each question.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [freshId]);
   const remove = (skill: SkillChoice) => {
     const before = ids;
     change(ids.filter((x) => x !== skill.id));
@@ -119,7 +145,7 @@ export function PracticeSkills({
               const short = readinessText(s);
               const need = questionsNeeded(s);
               return (
-                <li key={s.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-5 py-3" data-testid="chosen-skill">
+                <li key={s.id} className={`flex flex-wrap items-center gap-x-3 gap-y-1 px-5 py-3 ${fresh?.skillId === s.id ? "bg-accent-50" : ""}`} data-testid="chosen-skill">
                   <span className="w-5 shrink-0 text-sm text-slate-400">{index + 1}</span>
                   <span className="min-w-0 flex-1">
                     <span className="flex items-center gap-2">
@@ -133,15 +159,14 @@ export function PracticeSkills({
                     ) : (
                       <span className="text-xs text-slate-500">{s.activeQuestions} questions</span>
                     )}
+                    {fresh?.skillId === s.id && <span className="ml-2 text-xs font-semibold text-accent-800">Just added</span>}
                   </span>
-                  {need > 0 && !s.archived && (
-                    <Link href={newQuestionPath(courseId, s.id)} className="text-sm font-medium text-amber-800 underline hover:text-amber-900">
-                      {addQuestionsLabel(need)}
-                    </Link>
-                  )}
                   <Link href={skillPath(courseId, s.id)} className="text-sm font-medium text-brand-700 hover:text-brand-800">
-                    Questions
+                    See questions
                   </Link>
+                  {!s.archived && (
+                    <AddQuestionButton courseId={courseId} skill={s} back={{ kind: "practice", id: reviewId }} label={need > 0 ? addQuestionsLabel(need) : undefined} />
+                  )}
                   {editable && (
                     <span className="flex shrink-0 gap-1">
                       <button

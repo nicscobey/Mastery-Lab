@@ -159,7 +159,7 @@ export async function writeTestQuestion(courseId: string, testId: string, held: 
     return { error: saveTo === "new" ? `The new skill was made, but the question wasn't saved: ${error}` : error };
   }
   // Made, whatever comes next: a held one still has to be put with the waiting changes.
-  const question = held === true && typeof questionId === "string" ? { id: questionId, prompt, points } : undefined;
+  const question = typeof questionId === "string" ? { id: questionId, prompt, points } : undefined;
   // Its pictures first: the formatted text points at them.
   if (pictures && typeof questionId === "string") {
     const placed = await rpc("set_question_pictures", { p_question_id: questionId, p_pictures: pictures });

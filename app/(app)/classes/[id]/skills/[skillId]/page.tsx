@@ -12,6 +12,7 @@ import { PlusIcon } from "@/app/ui/icons";
 import { QuestionRow, type QuestionStats } from "@/app/ui/question-row";
 import { SkillClassForm } from "@/app/ui/skill-sharing";
 import { StatusBadge } from "@/app/ui/student-class-list";
+import { AddQuestionButton } from "@/app/ui/question-types";
 import { requireTeacher } from "@/lib/auth";
 import { getClassContent, getClassSkill, type ClassContent, type ClassSkillDetail } from "@/lib/class-content";
 import { proficientLabel, readiness, sharedEditNote, sharedWithLabel, shortPeriod } from "@/lib/class-units";
@@ -214,10 +215,7 @@ async function Skill({ courseId, skillId, status, undescribed }: { courseId: str
                 <PlusIcon className="size-4" />
                 New passage
               </Link>
-              <Link href={newQuestionPath(courseId, skillId)} className={primaryButtonClass}>
-                <PlusIcon className="size-4" />
-                New question
-              </Link>
+              <AddQuestionButton courseId={courseId} skill={{ id: skillId, title: skill.title }} label="+ New question" className={primaryButtonClass} />
             </div>
           )}
         </div>

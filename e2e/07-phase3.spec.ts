@@ -233,8 +233,9 @@ test.describe("teacher pages", () => {
   test("new question in a class; editing it offers only this class's skills", async ({ page }) => {
     const gas = `${cls}/skills/${chem.skills.gasLaws}`;
     await page.goto(gas);
-    await page.getByRole("link", { name: "New question" }).click();
-    await expect(page).toHaveURL(`${gas}/questions/new`);
+    await page.getByRole("button", { name: "+ New question" }).click();
+    await page.getByTestId("answer-type-choice").click();
+    await expect(page).toHaveURL(`${gas}/questions/new?type=choice`);
     await page.getByLabel("Question", { exact: true }).fill("Which law relates pressure and volume?");
     for (const [letter, text] of [
       ["A", "Boyle's law"],

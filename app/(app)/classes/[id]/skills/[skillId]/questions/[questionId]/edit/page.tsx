@@ -10,7 +10,9 @@ import { QuestionEditor } from "@/app/ui/question-editor";
 import { SharedSkillNote } from "@/app/ui/shared-skill-note";
 import { requireTeacher } from "@/lib/auth";
 import { getClassContent, homeClassOfSkill } from "@/lib/class-content";
-import { questionEditPath, skillPath } from "@/lib/paths";
+import { questionBackPath, questionEditPath, skillPath } from "@/lib/paths";
+import { isOwnSkill, questionBackName } from "@/lib/question-back";
+import { readBack, type QuestionBack } from "@/lib/question-types";
 import { getQuestion } from "@/lib/question-bank";
 import { questionAction } from "@/lib/question-bank-actions";
 import { skillPassages } from "@/lib/passages";
@@ -26,7 +28,7 @@ export default function EditQuestionPage({ params, searchParams }: PageProps<"/c
     <main className="mx-auto max-w-4xl px-4 pb-8 sm:px-6 lg:px-10 lg:pb-10">
       <Suspense fallback={<PageSkeleton />}>
         {Promise.all([params, searchParams]).then(([{ id, skillId, questionId }, search]) => (
-          <EditQuestion courseId={id} skillId={skillId} questionId={questionId} picturesFailed={search.pictures === "failed"} />
+          <EditQuestion courseId={id} skillId={skillId} questionId={questionId} picturesFailed={search.pictures === "failed"} back={readBack(search.back)} />
         ))}
       </Suspense>
     </main>
@@ -38,23 +40,30 @@ async function EditQuestion({
   skillId,
   questionId,
   picturesFailed,
+  back: asked,
 }: {
   courseId: string;
   skillId: string;
   questionId: string;
   picturesFailed: boolean;
+  back: QuestionBack | null;
 }) {
   const user = await requireTeacher();
   const supabase = await createClient();
-  const [question, content, pictures, passages] = await Promise.all([
+  const [question, content, pictures, passages, backName] = await Promise.all([
     getQuestion(user.id, questionId),
     getClassContent(user.id, courseId),
     editorPictures(supabase, questionId),
     skillPassages(supabase, user.id, skillId).catch(() => []),
+    asked ? questionBackName(asked) : null,
   ]);
+  const from = backName ? asked : null;
   if (!question || !content || question.objectiveId !== skillId) notFound();
   // The skill is in this class (its home, or shared here); otherwise its home class.
-  const skill = content.skills.find((s) => s.id === skillId);
+  // A question kept only in an assessment has a skill of its own, not on the class's list: edited from there.
+  const test = from?.kind === "test" ? content.tests.find((t) => t.testId === from.id) : undefined;
+  const own = test ? await isOwnSkill(supabase, test.testId, skillId) : false;
+  const skill = own ? { title: test!.title, archived: false } : content.skills.find((s) => s.id === skillId);
   if (!skill) {
     const home = await homeClassOfSkill(user.id, skillId);
     if (!home) notFound();
@@ -62,8 +71,8 @@ async function EditQuestion({
   }
 
   const back = (
-    <Link href={skillPath(courseId, skillId)} className="text-sm font-medium text-slate-600 hover:text-slate-900">
-      &larr; {skill.title}
+    <Link href={from ? questionBackPath(courseId, from) : skillPath(courseId, skillId)} className="text-sm font-medium text-slate-600 hover:text-slate-900">
+      &larr; {backName ?? skill.title}
     </Link>
   );
 
@@ -95,7 +104,7 @@ async function EditQuestion({
 
   const correctIndex = question.choices.findIndex((c) => c.id === question.correctChoiceId);
   // A question moves only to another skill in this class (phase 3 plan, decision 4).
-  const skills = content.skills
+  const skills = own ? [] : content.skills
     .filter((s) => !s.archived)
     .sort((a, b) => a.title.localeCompare(b.title))
     .map((s) => ({ id: s.id, label: s.code ? `${s.code} · ${s.title}` : s.title }));
@@ -106,10 +115,11 @@ async function EditQuestion({
         {back}
         <h1 className="mt-1 page-title">Edit question</h1>
       </PageTop>
-      <SharedSkillNote teacherId={user.id} skillId={skillId} courseId={courseId} />
+      {!own && <SharedSkillNote teacherId={user.id} skillId={skillId} courseId={courseId} />}
       <Card className="mt-6 p-6">
         <QuestionEditor
           questionId={question.id}
+          back={from}
           courseId={courseId}
           objectiveId={skillId}
           objectives={skills}

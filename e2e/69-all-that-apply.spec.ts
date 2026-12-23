@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { closeTour } from "./helpers";
+import { closeTour, chooseKind } from "./helpers";
 import { closeChoicesQuiz, seedChoicesClass, type ChoicesClass } from "./choices-seed";
 import { seed } from "./seed-data";
 
@@ -35,14 +35,13 @@ test("1. the teacher writes an All that apply question; the list tags it and mar
   const skill = `/classes/${c.courseId}/skills/${c.otherSkillId}`;
   await page.goto(`${skill}/questions/new`);
   await closeTour(page);
-  await expect(page.getByTestId("answer-type").getByRole("radio")).toHaveText(["One answer", "All that apply", "Number", "Fill in the blanks"]);
   await page.getByLabel("Question", { exact: true }).fill("Which of these are noble gases?");
   for (const [letter, text] of [["A", "Neon"], ["B", "Oxygen"], ["C", "Argon"], ["D", "Nitrogen"]]) {
     await page.getByLabel(`Choice ${letter}`, { exact: true }).fill(text);
   }
   // A starts marked right; switching keeps it as the first ticked box.
-  await page.getByTestId("answer-type-choices").click();
-  await expect(page.getByTestId("answer-type-choices")).toHaveAttribute("aria-checked", "true");
+  await chooseKind(page, "choices");
+  await expect(page.getByTestId("answer-type")).toHaveAttribute("data-kind", "choices");
   await expect(page.getByTestId("right-A")).toBeChecked();
   await page.getByTestId("right-A").uncheck();
   await page.getByRole("button", { name: "Save as draft" }).click();
@@ -62,7 +61,7 @@ test("1. the teacher writes an All that apply question; the list tags it and mar
   await expect(page).toHaveURL(/\/edit$/);
   // The new-question page stays mounted but hidden: look at what's on screen.
   const shown = (id: string) => page.getByTestId(id).filter({ visible: true });
-  await expect(shown("answer-type-choices")).toHaveAttribute("aria-checked", "true");
+  await expect(shown("answer-type")).toHaveAttribute("data-kind", "choices");
   await expect(shown("right-A")).toBeChecked();
   await expect(shown("right-B")).not.toBeChecked();
   await expect(shown("right-C")).toBeChecked();

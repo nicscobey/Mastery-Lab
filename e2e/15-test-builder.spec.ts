@@ -1,6 +1,6 @@
 import path from "node:path";
 import { expect, test, type Page } from "@playwright/test";
-import { acceptConfirm, closeTour, unit } from "./helpers";
+import { acceptConfirm, closeTour, unit, writeNew } from "./helpers";
 import { authFile, screenshotDir, seed } from "./seed-data";
 
 // The assessment page (docs/one-page-builder-design.md §3–§5; phase 8a's
@@ -24,17 +24,16 @@ async function noMasterWord(page: Page) {
   await expect(page.locator("body")).not.toContainText(/master/i);
 }
 
-async function writeQuestion(page: Page, prompt: string, saveTo: "Only on this assessment" | "Add to an existing skill", skill?: string) {
+async function writeQuestion(page: Page, prompt: string, skill?: string) {
   const form = page.getByTestId("write-question");
-  await page.getByRole("tab", { name: "Write new" }).click();
+  await writeNew(page);
   await form.getByLabel("Question", { exact: true }).fill(prompt);
   for (const [i, letter] of ["A", "B", "C", "D"].entries()) {
     await form.getByLabel(`Choice ${letter}`, { exact: true }).fill(`${prompt} choice ${i + 1}`);
   }
   await form.getByLabel("Choice B is correct").check();
-  await form.getByLabel(saveTo).check();
-  if (skill) await form.getByLabel("Skill", { exact: true }).selectOption({ label: skill });
-  await form.getByRole("button", { name: "Save and add to test" }).click();
+  if (skill) await form.getByLabel("Keep it in").selectOption({ label: skill });
+  await form.getByRole("button", { name: /^Add to (quiz|test)$/ }).click();
   await expect(items(page).filter({ hasText: prompt })).toBeVisible();
 }
 
@@ -114,26 +113,29 @@ test.describe("teacher", () => {
     await expect(page.getByRole("heading", { level: 1, name: QUIZ })).toBeVisible();
 
     // Only on this assessment.
-    await writeQuestion(page, "Which unit is the mole?", "Only on this assessment");
-    await expect(page.getByRole("heading", { level: 3, name: "Only on this assessment" })).toBeVisible();
+    await writeQuestion(page, "Which unit is the mole?");
+    await expect(items(page).first()).toContainText("One answer · Only on this assessment");
+    await expect(items(page).first()).toContainText("Just added");
     await expect(totals(page)).toContainText("1 question · 1 point");
 
     // Pick two from a skill, with how the class does on them in practice.
-    await page.getByRole("tab", { name: "Pick" }).click();
+    await page.getByTestId("add-question").click();
+    await page.getByRole("button", { name: "Pick from a skill" }).click();
     await page.getByLabel("Skill", { exact: true }).selectOption({ label: "Mole conversions" });
     await expect(page.getByText(/Correct in practice/).first()).toBeVisible();
-    const boxes = page.getByRole("region", { name: "Add questions" }).getByRole("checkbox");
+    const boxes = page.getByTestId("pick-questions").getByRole("checkbox");
     await boxes.nth(0).check();
     await boxes.nth(1).check();
     await page.getByRole("button", { name: "Add 2 questions" }).click();
     await expect(totals(page)).toContainText("3 questions · 3 points");
-    await expect(page.getByRole("heading", { level: 3, name: "Mole conversions" })).toBeVisible();
+    await expect(items(page).last()).toContainText("Mole conversions");
 
     // A random block can't ask for more than the skill has.
-    await page.getByRole("tab", { name: "Random" }).click();
+    await page.getByTestId("add-question").click();
+    await page.getByRole("button", { name: "Random from a skill" }).click();
     await page.getByLabel("Skill", { exact: true }).selectOption({ label: "Molar mass" });
     await page.getByLabel("How many").fill("11");
-    await expect(page.getByRole("main").getByRole("alert")).toContainText("This skill has only 10 questions to draw from.");
+    await expect(page.getByTestId("random-questions").getByRole("alert")).toContainText("This skill has only 10 questions to draw from.");
     await page.getByLabel("How many").fill("3");
     await page.getByLabel("Points each").fill("2");
     await page.getByRole("button", { name: "Add random block" }).click();
@@ -141,7 +143,7 @@ test.describe("teacher", () => {
     await expect(totals(page)).toContainText("6 questions · 9 points");
 
     // Saved to a real skill: held out of practice until the test closes.
-    await writeQuestion(page, "How many grams in a mole of carbon?", "Add to an existing skill", "Molar mass");
+    await writeQuestion(page, "How many grams in a mole of carbon?", "Molar mass");
     await expect(items(page).filter({ hasText: "How many grams in a mole of carbon?" })).toContainText(
       "Held out of practice until this assessment closes",
     );

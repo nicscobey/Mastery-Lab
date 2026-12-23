@@ -1946,6 +1946,23 @@ fieldset:disabled .answer:not(.answer-right, .answer-wrong, .answer-on):hover {
 }
 
 /* ---- Boxes: 16px words so iPhones don't zoom in, and red when one needs fixing ---- */
+/* One kind of question to choose (app/ui/question-types.tsx). */
+.kind-card {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  min-height: 44px;
+  padding: 0.75rem;
+  border: 1px solid var(--color-box);
+  border-radius: 8px;
+  background-color: #fff;
+  color: var(--color-brand-700);
+  text-align: left;
+}
+.kind-card:hover {
+  background-color: var(--color-slate-50);
+  border-color: var(--color-brand-700);
+}
 .box-input {
   min-height: 44px;
   border: 1px solid var(--color-box);

@@ -1,5 +1,5 @@
 import { devices, expect, test, type Page } from "@playwright/test";
-import { closeTour } from "./helpers";
+import { closeTour, chooseKind } from "./helpers";
 import { seedNumberClass, type NumberClass } from "./number-seed";
 import { seed } from "./seed-data";
 
@@ -34,7 +34,7 @@ async function newQuestion(page: Page) {
 
 test("1. blanks: suggested words are never accepted, and a number blank says how close counts", async ({ page }) => {
   await newQuestion(page);
-  await page.getByTestId("answer-type-blanks").click();
+  await chooseKind(page, "blanks");
   await page.getByLabel("Question", { exact: true }).click();
   await page.keyboard.type("The ion is __");
   await page.keyboard.type(" and the density is __");
@@ -85,7 +85,7 @@ test("1. blanks: suggested words are never accepted, and a number blank says how
 test("2. number answers: usual spellings count, and the same amount in other units when the teacher says so", async ({ page }) => {
   await newQuestion(page);
   await page.getByLabel("Question", { exact: true }).fill("What volume is needed?");
-  await page.getByTestId("answer-type-number").click();
+  await chooseKind(page, "number");
   await page.getByTestId("number-right").fill("0.250");
   await page.getByTestId("number-unit-on").selectOption("on");
   await page.getByTestId("number-unit").fill("beakers");
@@ -111,7 +111,7 @@ test("2. number answers: usual spellings count, and the same amount in other uni
 
 test("3. a selected word becomes a blank; a word bank; partial points off, and a share for wrong units", async ({ page }) => {
   await newQuestion(page);
-  await page.getByTestId("answer-type-blanks").click();
+  await chooseKind(page, "blanks");
   await page.getByLabel("Question", { exact: true }).click();
   await page.keyboard.type("Table salt is ionic");
   await page.keyboard.press("ControlOrMeta+Shift+ArrowLeft");
@@ -147,7 +147,7 @@ test("3. a selected word becomes a blank; a word bank; partial points off, and a
 
   await page.goto(`/classes/${c.courseId}/skills/${c.otherSkillId}/questions/new`);
   await page.getByLabel("Question", { exact: true }).fill("How much is left?");
-  await page.getByTestId("answer-type-number").click();
+  await chooseKind(page, "number");
   await page.getByTestId("number-right").fill("2.0");
   await expect(page.getByTestId("number-share")).toHaveCount(0);
   await page.getByTestId("number-unit-on").selectOption("on");

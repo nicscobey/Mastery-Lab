@@ -85,7 +85,7 @@ full GitHub checks, the Mac-only specs, and a real iPhone.
   question. Extra wrong words can be added. Students tap a word or use the menu.
 - **Make a blank:** select a word in the question first and it becomes the answer.
 
-Migration `20270413120000_mastery_lab_partial_points.sql`, database first. Every
+Migration `20270501120000_mastery_lab_partial_points.sql`, database first. Every
 new setting starts as today. Checks: `partial-points.test.mjs`, spec 82.
 
 Decisions: every word bank blank in one question shares one list, and a word can
@@ -107,7 +107,7 @@ shuffled for students.
   except a number accepted only for its significant figures.
 - Menus and word banks can't be accepted: there, a wrong word is a wrong choice.
 
-Migration `20270414120000_mastery_lab_accept_answers.sql`, database first.
+Migration `20270502120000_mastery_lab_accept_answers.sql`, database first.
 Stored test scores can now change, only inside `private.rescore_item`; every
 other change is still refused. Checks: `accept-answers.test.mjs`, spec 71.
 
@@ -120,3 +120,23 @@ Two fixes from the first part's review:
 - Looking back at practice shows each blank's mark as it was given. It was
   worked out again with the newest rules, so it could disagree with the score.
   Quizzes and tests already kept their marks.
+
+# Part 4: the new way to add a question (Dec 23, 2026)
+
+- **In a quiz or test:** "+ Add question" under the list asks for a kind (or
+  "Pick from a skill" / "Random from a skill"), then the editor fills the tab.
+  "Add to quiz" goes back to the list with the question highlighted and Undo;
+  "Add and write another" starts the next one. Points and "Keep it in" (only
+  this quiz, a skill, or a new skill) are under the question.
+- **In a practice:** each skill has "+ Add question". Same steps, on the
+  question's own page, and back to the practice afterward. Undo removes it.
+- The list is one numbered list in the order students get it, with the kind,
+  Edit, and "Set all points…". It was grouped by skill.
+- **True or false** is ready made: the two choices, always in that order.
+- One editor for the skill page, practices and assessments: assessments now
+  also get pictures in choices.
+- "Answer type" is a button that opens the same choices, with "Changing it
+  keeps your question."
+- Edit from an assessment goes back to it, also for a question kept only there.
+
+No migration. Checks: spec 83-add-question, and 15, 31, 57, 58, 60, 69, 71, 81, 82.

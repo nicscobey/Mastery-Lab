@@ -76,3 +76,15 @@ export async function moveTo(page: Page, menu: string, unitTitle: string) {
   await select.focus();
   await select.selectOption({ label: unitTitle });
 }
+
+/** The question editor: opens "Answer type" and picks a kind ("number", "blanks"…). */
+export async function chooseKind(page: Page, kind: string) {
+  await page.getByTestId("answer-type").filter({ visible: true }).click();
+  await page.getByTestId(`answer-type-${kind}`).filter({ visible: true }).click();
+}
+
+/** An assessment's Questions tab: "+ Add question", then a kind to write. */
+export async function writeNew(page: Page, kind = "choice") {
+  await page.getByTestId("add-question").click();
+  await page.getByTestId(`answer-type-${kind}`).click();
+}

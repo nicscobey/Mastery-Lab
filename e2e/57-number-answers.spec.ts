@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { closeTour } from "./helpers";
+import { closeTour, chooseKind } from "./helpers";
 import { seedNumberClass, type NumberClass } from "./number-seed";
 import { seed } from "./seed-data";
 
@@ -34,8 +34,8 @@ test("1. the teacher writes a number question: the window, Try it, sig figs and 
   await page.goto(`/classes/${c.courseId}/skills/${c.otherSkillId}/questions/new`);
   await closeTour(page);
   await page.getByLabel("Question", { exact: true }).fill("How many atoms are in one mole?");
-  await page.getByTestId("answer-type-number").click();
-  await expect(page.getByTestId("answer-type-number")).toHaveAttribute("aria-checked", "true");
+  await chooseKind(page, "number");
+  await expect(page.getByTestId("answer-type")).toHaveAttribute("data-kind", "number");
 
   await page.getByTestId("number-right").fill("6.02 × 10^23");
   await expect(page.getByTestId("number-window")).toHaveText("✓ reads as 6.02 × 10²³ (3 significant figures) · accepts 5.9598 × 10²³ to 6.0802 × 10²³");

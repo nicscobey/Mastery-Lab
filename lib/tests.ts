@@ -3,6 +3,7 @@ import { withPaperPictures } from "@/lib/question-pictures-data";
 import { drawExactly, drawGroups } from "@/lib/passage-draw";
 import { io } from "next/cache";
 import { BLANK_KEY_COLUMNS, shuffledLayout, specFromKey, type BlankKey, type BlankSpec } from "@/lib/blanks-answer";
+import { toAnswerType, type AnswerType } from "@/lib/question-types";
 import { isUuid } from "@/lib/classes";
 import type { ClassContent, ClassTest } from "@/lib/class-content";
 import { toAttemptCounts, type AttemptCounts } from "@/lib/gradebook";
@@ -22,6 +23,7 @@ export type BuilderQuestion = {
   id: string;
   objectiveId: string;
   prompt: string;
+  answerType: AnswerType;
   status: "draft" | "active" | "archived";
   /** Its shared passage's title (K5): students see the passage with it. */
   passage?: string | null;
@@ -127,14 +129,14 @@ export async function getTestBuilder(content: ClassContent, testId: string): Pro
     rowsFor(skillIds, (ids) =>
       supabase
         .from("questions")
-        .select("id, objective_id, prompt, status, passage_id, created_at")
+        .select("id, objective_id, prompt, answer_type, status, passage_id, created_at")
         .in("objective_id", ids)
         .eq("status", "active")
         .order("created_at")
         .order("id"),
     ),
-    allRows(() => supabase.from("questions").select("id, objective_id, prompt, status, passage_id").eq("objective_id", ownSkillId).order("id")),
-    rowsFor(pickedIds, (ids) => supabase.from("questions").select("id, objective_id, prompt, status, passage_id").in("id", ids).order("id")),
+    allRows(() => supabase.from("questions").select("id, objective_id, prompt, answer_type, status, passage_id").eq("objective_id", ownSkillId).order("id")),
+    rowsFor(pickedIds, (ids) => supabase.from("questions").select("id, objective_id, prompt, answer_type, status, passage_id").in("id", ids).order("id")),
     allRows(() =>
       supabase
         .from("skill_question_stats")
@@ -186,10 +188,11 @@ export async function getTestBuilder(content: ClassContent, testId: string): Pro
   ] as string[];
   const passageRows = await rowsFor(passageIds, (ids) => supabase.from("question_passages").select("id, title").in("id", ids).order("id"));
   const passageTitle = new Map((passageRows.data ?? []).map((p) => [p.id as string, p.title as string]));
-  const toQuestion = (q: { id: string; objective_id: string; prompt: string; status: string; passage_id?: string | null }): BuilderQuestion => ({
+  const toQuestion = (q: { id: string; objective_id: string; prompt: string; answer_type: string; status: string; passage_id?: string | null }): BuilderQuestion => ({
     id: q.id,
     objectiveId: q.objective_id,
     prompt: q.prompt,
+    answerType: toAnswerType(q.answer_type),
     status: q.status as BuilderQuestion["status"],
     passage: q.passage_id ? (passageTitle.get(q.passage_id) ?? null) : null,
     passageId: q.passage_id ?? null,

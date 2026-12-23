@@ -1,24 +1,20 @@
 "use client";
 
-import { askConfirm } from "@/app/ui/confirm";
-import { pictureIds, plainText } from "@/lib/question-pictures";
+import { plainText } from "@/lib/question-pictures";
 import Link from "next/link";
-import { useActionState, useCallback, useId, useRef, useState, useTransition } from "react";
-import { inputClass, primaryButtonClass } from "@/app/ui/form-styles";
-import { NumberAnswerFields } from "@/app/ui/number-answer-fields";
-import { BlankFields } from "@/app/ui/blank-fields";
-import { blankFromWord, type BlankSpec } from "@/lib/blanks-answer";
-import { BLANKS_PARTS, CHOICES_PARTS, PartialPoints } from "@/app/ui/partial-points";
-import { FullEditor } from "@/app/ui/editor/full-editor";
+import { useEffect, useId, useRef, useState, useTransition } from "react";
+import { inputClass, primaryButtonClass, secondaryButtonClass } from "@/app/ui/form-styles";
+import { PopUp } from "@/app/ui/pop-up";
+import { QuestionEditor } from "@/app/ui/question-editor";
+import { KindChooser } from "@/app/ui/question-types";
+import { useToast } from "@/app/ui/toast";
 import { ChangeTag, useHold, useOpenWork } from "@/app/ui/open-work";
-import { QuestionRichField } from "@/app/ui/question-rich-field";
-import { usePictureUploads } from "@/app/ui/use-picture-uploads";
 import { correctLabel } from "@/lib/class-units";
 import { listChanges, type ListEntry } from "@/lib/open-work";
-import { skillPath } from "@/lib/paths";
-import { saveTestItems, writeTestQuestion, type TestFormState } from "@/lib/test-actions";
+import { questionEditPath, skillPath } from "@/lib/paths";
+import { KIND_LABEL, type QuestionKind } from "@/lib/question-types";
+import { saveTestItems } from "@/lib/test-actions";
 import {
-  groupBySkill,
   MAX_DRAW,
   moveItem,
   pointsLabel,
@@ -31,13 +27,12 @@ import {
 } from "@/lib/test-rules";
 import type { BuilderQuestion, BuilderSkill } from "@/lib/tests";
 import { canDraw, drawGroups, poolSize } from "@/lib/passage-draw";
-import { CHOICE_LETTERS, LONG_CHOICE_LIST, MAX_CHOICES } from "@/lib/choice-letters";
-import { NO_FORM } from "@/lib/choices-answer";
 
-// The test builder (docs/redesign-phase-8-plan.md, 8a): settings on top, the
-// test's questions grouped by skill on the left, and Add questions on the
-// right (pick from the class's skills, a random block, or write one here).
-// Every change to the questions saves the whole list in one RPC.
+// The assessment's Questions tab: its questions in order, and "+ Add
+// question" under them (docs/review/question-types.md, part 4). That asks
+// for a kind, then shows the question editor across the whole tab; or picks
+// questions from the class's skills, or a random block. Every change to the
+// list saves the whole list in one RPC.
 
 const OWN = "Only on this assessment";
 
@@ -62,9 +57,10 @@ export function TestQuestions({
   units,
   heldHere,
   locked,
+  word,
 }: {
   courseId: string;
-  /** The teacher's own folder for new pictures ("Write new"). */
+  /** The teacher's own folder for new pictures. */
   teacherId: string;
   testId: string;
   ownSkillId: string;
@@ -75,6 +71,8 @@ export function TestQuestions({
   heldHere: string[];
   /** A student has started, or the test is archived. */
   locked: boolean;
+  /** "quiz", "test"… */
+  word: string;
 }) {
   const questionFor = new Map<string, BuilderQuestion>();
   for (const q of questions) questionFor.set(q.id, q);
@@ -83,6 +81,7 @@ export function TestQuestions({
   skillTitle.set(ownSkillId, OWN);
   // Once students can open it, the list waits for Save changes. `written`: a question made just now, not on this page's list yet.
   const written = useRef<{ id: string; prompt: string } | null>(null);
+  const [justWritten, setJustWritten] = useState<{ id: string; prompt: string } | null>(null);
   const work = useOpenWork();
   const hold = useHold<BuilderItem[]>({
     key: "items",
@@ -135,20 +134,89 @@ export function TestQuestions({
     drawGroups(skills.find((s) => s.id === skillId)?.questions.filter((q) => !q.held && !picked.has(q.id)) ?? [], (q) => q.passageId ?? null).map(
       (g) => g.length,
     );
-  const groups = groupBySkill(items, (questionId) => questionFor.get(questionId)?.objectiveId ?? "");
+  const toast = useToast();
+  // The questions just added: highlighted until the next change.
+  const [fresh, setFresh] = useState<string[]>([]);
+  const [adding, setAdding] = useState<null | "kind" | "pick" | "random" | "points" | { write: QuestionKind; n: number }>(null);
+  const place = useRef<HTMLDivElement>(null);
+  const writing = typeof adding === "object" && adding !== null;
+  useEffect(() => {
+    if (writing) place.current?.scrollIntoView({ block: "start" });
+  }, [writing]);
+
+  const add = (more: BuilderItem[]) => {
+    save([...items, ...more]);
+    setAdding(null);
+    setFresh(more.map(itemKey));
+  };
+  // Undo for a question just written: off the list, whatever the list is by then.
+  const latest = useRef(items);
+  useEffect(() => {
+    latest.current = items;
+  });
+  const onMade = (question: { id: string; prompt: string; points: number }, again: boolean, problem?: string) => {
+    written.current = question;
+    setJustWritten(question);
+    const next = items.some((i) => itemKey(i) === question.id) ? items : [...items, { kind: "question" as const, questionId: question.id, points: question.points }];
+    if (work?.holding) save(next);
+    else setItems(next);
+    setFresh([question.id]);
+    setError(problem ?? null);
+    setAdding(again ? "kind" : null);
+    if (!problem) {
+      toast({
+        message: `Question ${next.length} added.`,
+        undo: () => save(latest.current.filter((i) => itemKey(i) !== question.id)),
+      });
+    }
+  };
+
+  if (writing) {
+    return (
+      <div ref={place} className="scroll-mt-40">
+        <section aria-labelledby="new-question" className="panel mx-auto max-w-4xl">
+          <div className="bar px-5 py-4">
+            <h2 id="new-question" className="text-xl font-bold">
+              New question
+            </h2>
+          </div>
+          <div className="px-5 py-5">
+            <QuestionEditor
+              key={adding.n}
+              kind={adding.write}
+              questionId={null}
+              courseId={courseId}
+              objectiveId={ownSkillId}
+              objectives={[]}
+              status={null}
+              teacherId={teacherId}
+              test={{ testId, word, skills, units, held: Boolean(work?.holding), onMade, onCancel: () => setAdding(null) }}
+            />
+          </div>
+        </section>
+      </div>
+    );
+  }
 
   return (
-    <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,24rem)]" aria-busy={pending}>
+    <div aria-busy={pending}>
       <section aria-labelledby="test-questions" className="min-w-0 panel">
-        <div className="flex flex-wrap items-baseline justify-between gap-2 bar px-5 py-4">
+        <div className="flex flex-wrap items-center justify-between gap-2 bar px-5 py-4">
           <h2 id="test-questions" className="text-xl font-bold">
             Questions
           </h2>
-          <span className="text-sm text-slate-600" data-testid="test-totals">
-            {questionsLabel(questionCount(items))} · {pointsLabel(totalPoints(items))}
-            <span role="status" className="ml-2 text-slate-500">
-              {pending ? "Saving…" : ""}
+          <span className="flex flex-wrap items-center gap-3">
+            <span className="text-sm text-slate-600" data-testid="test-totals">
+              {questionsLabel(questionCount(items))} · {pointsLabel(totalPoints(items))}
+              <span role="status" className="ml-2 text-slate-500">
+                {pending ? "Saving…" : ""}
+              </span>
             </span>
+            {!locked && items.length > 1 && (
+              <button type="button" className="btn btn-small btn-plain" onClick={() => setAdding("points")}>
+                Set all points…
+              </button>
+            )}
           </span>
         </div>
         {error && (
@@ -157,74 +225,140 @@ export function TestQuestions({
           </div>
         )}
         {items.length === 0 ? (
-          <p className="px-5 py-6 text-sm text-slate-500">No questions yet. Add some with Add questions.</p>
+          <p className="px-5 py-6 text-sm text-slate-600">No questions yet.</p>
         ) : (
-          <div className="divide-y divide-slate-100">
-            {groups.map((group) => (
-              <div key={group.skillId || "unknown"} className="px-5 py-4">
-                <h3 className="text-sm font-semibold text-slate-700">{skillTitle.get(group.skillId) ?? "Another skill"}</h3>
-                <ol className="mt-2 space-y-2">
-                  {group.entries.map(({ item, index }) => (
-                    <ItemRow
-                      key={item.kind === "question" ? item.questionId : `random:${item.objectiveId}`}
-                      item={item}
-                      question={item.kind === "question" ? questionFor.get(item.questionId) : undefined}
-                      skillTitle={skillTitle.get(item.kind === "random" ? item.objectiveId : "") ?? ""}
-                      pool={item.kind === "random" ? pool(item.objectiveId) : []}
-                      held={item.kind === "question" && held.has(item.questionId)}
-                      locked={locked}
-                      first={index === 0}
-                      last={index === items.length - 1}
-                      onMove={(direction) => save(moveItem(items, index, direction))}
-                      onRemove={() => save(items.filter((_, i) => i !== index))}
-                      onChange={(next) => save(items.map((x, i) => (i === index ? next : x)))}
-                      tag={<ChangeTag edit={hold.edit} id={item.kind === "question" ? item.questionId : `random:${item.objectiveId}`} />}
-                    />
-                  ))}
-                </ol>
-              </div>
-            ))}
+          <ol className="divide-y divide-slate-100">
+            {items.map((item, index) => {
+              const question = item.kind === "question" ? questionFor.get(item.questionId) : undefined;
+              const skillId = item.kind === "random" ? item.objectiveId : (question?.objectiveId ?? "");
+              return (
+                <ItemRow
+                  key={itemKey(item)}
+                  no={questionNumber(items, index)}
+                  item={item}
+                  prompt={question?.prompt ?? (item.kind === "question" && justWritten?.id === item.questionId ? justWritten.prompt : "A question")}
+                  question={question}
+                  skillTitle={skillTitle.get(skillId) ?? ""}
+                  editHref={question ? questionEditPath(courseId, question.objectiveId, question.id, `test.${testId}`) : null}
+                  pool={item.kind === "random" ? pool(item.objectiveId) : []}
+                  held={item.kind === "question" && held.has(item.questionId)}
+                  locked={locked}
+                  fresh={fresh.includes(itemKey(item))}
+                  first={index === 0}
+                  last={index === items.length - 1}
+                  onMove={(direction) => save(moveItem(items, index, direction))}
+                  onRemove={() => save(items.filter((_, i) => i !== index))}
+                  onChange={(next) => save(items.map((x, i) => (i === index ? next : x)))}
+                  tag={<ChangeTag edit={hold.edit} id={itemKey(item)} />}
+                />
+              );
+            })}
+          </ol>
+        )}
+        {locked ? (
+          <p className="border-t border-slate-100 px-5 py-4 text-sm text-slate-600">
+            The questions are locked: students have started this {word}, and each student&rsquo;s paper is fixed when they start.
+          </p>
+        ) : (
+          <div className="border-t border-slate-100 px-5 py-4">
+            <button type="button" className={items.length === 0 ? primaryButtonClass : secondaryButtonClass} aria-haspopup="dialog" onClick={() => setAdding("kind")} data-testid="add-question">
+              + Add question
+            </button>
           </div>
         )}
       </section>
 
-      {locked ? (
-        <p className="rounded-xl border border-slate-200 bg-slate-50 px-5 py-4 text-sm text-slate-600">
-          The questions are locked: students have started this assessment, and each student&rsquo;s paper is fixed when they
-          start.
-        </p>
-      ) : (
-        <AddQuestions
-          courseId={courseId}
-          teacherId={teacherId}
-          testId={testId}
-          skills={skills}
-          units={units}
-          picked={picked}
-          blocks={blocks}
-          pool={pool}
-          onAdd={(added) => save([...items, ...added])}
-          onWritten={
-            work?.holding
-              ? (question) => {
-                  written.current = question;
-                  save([...items, { kind: "question", questionId: question.id, points: question.points }]);
-                }
-              : null
-          }
+      {adding === "kind" && (
+        <KindChooser title="Add a question" onClose={() => setAdding(null)} onPick={(kind) => setAdding({ write: kind, n: items.length })}>
+          <section aria-labelledby="have-questions" className="border-t border-slate-200 pt-4">
+            <h3 id="have-questions" className="font-semibold text-slate-900">
+              Or use questions you already have
+            </h3>
+            <div className="mt-2 flex flex-wrap gap-3">
+              <button type="button" className={secondaryButtonClass} onClick={() => setAdding("pick")}>
+                Pick from a skill
+              </button>
+              <button type="button" className={secondaryButtonClass} onClick={() => setAdding("random")}>
+                Random from a skill
+              </button>
+            </div>
+          </section>
+        </KindChooser>
+      )}
+      {adding === "pick" && (
+        <PopUp title="Pick from a skill" onClose={() => setAdding(null)} testId="pick-questions">
+          <PickQuestions courseId={courseId} skills={skills} picked={picked} onAdd={add} />
+        </PopUp>
+      )}
+      {adding === "random" && (
+        <PopUp title="Random from a skill" onClose={() => setAdding(null)} testId="random-questions">
+          <RandomBlock skills={skills} blocks={blocks} pool={pool} onAdd={add} />
+        </PopUp>
+      )}
+      {adding === "points" && (
+        <AllPoints
+          onClose={() => setAdding(null)}
+          onSet={(points) => {
+            save(items.map((i) => ({ ...i, points })));
+            setAdding(null);
+          }}
         />
       )}
     </div>
   );
 }
 
+const itemKey = (i: BuilderItem) => (i.kind === "question" ? i.questionId : `random:${i.objectiveId}`);
+
+/** "4", or "4 to 6" for a random block: as students' papers number them. */
+function questionNumber(items: BuilderItem[], index: number): string {
+  const before = questionCount(items.slice(0, index));
+  const item = items[index];
+  const n = item.kind === "random" ? item.count : 1;
+  return n > 1 ? `${before + 1} to ${before + n}` : String(before + 1);
+}
+
+/** "Set all points…": the same points for every question. */
+function AllPoints({ onSet, onClose }: { onSet: (points: number) => void; onClose: () => void }) {
+  const id = useId();
+  const [value, setValue] = useState("1");
+  const problem = pointsProblem(Number(value));
+  return (
+    <PopUp
+      title="Set all points"
+      size="question"
+      onClose={onClose}
+      strip={
+        <>
+          <button type="button" className={secondaryButtonClass} onClick={onClose}>
+            Cancel
+          </button>
+          <button type="button" className={primaryButtonClass} disabled={problem !== null} onClick={() => onSet(Number(value))}>
+            Set points
+          </button>
+        </>
+      }
+    >
+      <label htmlFor={id} className="block text-sm font-medium text-slate-700">
+        Points for each question
+      </label>
+      <input id={id} type="number" min={0.01} max={100} step="any" value={value} onChange={(e) => setValue(e.target.value)} className={`${inputClass} w-24`} />
+      {problem && value !== "" && <Alert>{problem}</Alert>}
+    </PopUp>
+  );
+}
+
 function ItemRow({
+  no,
   item,
+  prompt,
   question,
+  editHref,
   skillTitle,
   pool,
   held,
   locked,
+  fresh,
   first,
   last,
   onMove,
@@ -232,13 +366,18 @@ function ItemRow({
   onChange,
   tag,
 }: {
+  no: string;
   item: BuilderItem;
+  prompt: string;
+  /** Its editor; null while it can't be edited from here. */
+  editHref: string | null;
   question?: BuilderQuestion;
   skillTitle: string;
   /** For a random block: the skill's questions it can draw from, as each passage group's size. */
   pool: number[];
   held: boolean;
   locked: boolean;
+  fresh: boolean;
   first: boolean;
   last: boolean;
   onMove: (direction: "up" | "down") => void;
@@ -248,12 +387,20 @@ function ItemRow({
   tag: React.ReactNode;
 }) {
   const label =
-    item.kind === "random" ? `${item.count} random from ${skillTitle}` : (question?.prompt ?? "A question");
+    item.kind === "random" ? `${item.count} random from ${skillTitle}` : plainText(prompt);
   return (
-    <li className="flex flex-wrap items-start gap-3 rounded-lg border border-slate-100 px-3 py-2 text-sm" data-testid="test-item">
+    <li className={`flex flex-wrap items-center gap-x-4 gap-y-2 px-5 py-3 text-sm ${fresh ? "bg-accent-50" : ""}`} data-testid="test-item">
+      <span className="min-w-6 shrink-0 font-semibold text-slate-600 tabular-nums">{no}</span>
       <span className="min-w-0 flex-1">
         <span className="line-clamp-2 text-slate-900">{label}</span>
         {tag}
+        {fresh && <span className="text-sm font-semibold text-accent-800"> Just added</span>}
+        {question && (
+          <span className="block text-xs text-slate-600">
+            {KIND_LABEL[question.answerType]}
+            {skillTitle && ` · ${skillTitle}`}
+          </span>
+        )}
         <span className="block text-xs text-slate-500">
           {item.kind === "random"
             ? `Each student gets ${questionsLabel(item.count)} drawn from ${questionsLabel(poolSize(pool))}.`
@@ -272,9 +419,14 @@ function ItemRow({
           </span>
         )}
       </span>
-      <PointsInput item={item} disabled={locked} onChange={onChange} />
+      <PointsInput key={item.points} item={item} disabled={locked} onChange={onChange} />
       {!locked && (
         <span className="flex items-center gap-1">
+          {editHref && (
+            <Link href={editHref} aria-label={`Edit ${label}`} className="rounded px-2 py-0.5 text-sm font-medium text-brand-700 hover:bg-slate-100">
+              Edit
+            </Link>
+          )}
           <button
             type="button"
             onClick={() => onMove("up")}
@@ -339,71 +491,6 @@ function PointsInput({ item, disabled, onChange }: { item: BuilderItem; disabled
   );
 }
 
-/** On an open assessment: puts a question just written with the changes that wait (null: it goes on by itself). */
-type OnWritten = ((question: { id: string; prompt: string; points: number }) => void) | null;
-
-type AddTab = "pick" | "random" | "write";
-
-function AddQuestions({
-  courseId,
-  teacherId,
-  testId,
-  skills,
-  units,
-  picked,
-  blocks,
-  pool,
-  onAdd,
-  onWritten,
-}: {
-  courseId: string;
-  teacherId: string;
-  testId: string;
-  skills: BuilderSkill[];
-  units: Units;
-  picked: Set<string>;
-  blocks: Set<string>;
-  pool: (skillId: string) => number[];
-  onAdd: (items: BuilderItem[]) => void;
-  onWritten: OnWritten;
-}) {
-  const [tab, setTab] = useState<AddTab>("pick");
-  return (
-    <section aria-labelledby="add-questions" className="panel">
-      <div className="bar px-5 pt-4">
-        <h2 id="add-questions" className="text-xl font-bold">
-          Add questions
-        </h2>
-        <div role="tablist" aria-label="Add questions" className="page-tabs small-tabs -mb-px mt-3">
-          {(
-            [
-              ["pick", "Pick"],
-              ["random", "Random"],
-              ["write", "Write new"],
-            ] as const
-          ).map(([t, label]) => (
-            <button
-              key={t}
-              type="button"
-              role="tab"
-              aria-selected={tab === t}
-              onClick={() => setTab(t)}
-              className="page-tab"
-            >
-              {label}
-            </button>
-          ))}
-        </div>
-      </div>
-      <div className="px-5 py-4">
-        {tab === "pick" && <PickQuestions courseId={courseId} skills={skills} picked={picked} onAdd={onAdd} />}
-        {tab === "random" && <RandomBlock skills={skills} blocks={blocks} pool={pool} onAdd={onAdd} />}
-        {tab === "write" && <WriteQuestion courseId={courseId} teacherId={teacherId} testId={testId} skills={skills} units={units} onWritten={onWritten} />}
-      </div>
-    </section>
-  );
-}
-
 function SkillSelect({
   skills,
   value,
@@ -452,7 +539,7 @@ function PickQuestions({
   const [ticked, setTicked] = useState<string[]>([]);
   const skill = skills.find((s) => s.id === skillId);
   if (skills.length === 0) {
-    return <p className="text-sm text-slate-500">This class has no skills yet. Write questions with Write new.</p>;
+    return <p className="text-sm text-slate-500">This class has no skills yet.</p>;
   }
   return (
     <div className="space-y-3">
@@ -605,318 +692,6 @@ function RandomBlock({
       >
         Add random block
       </button>
-    </div>
-  );
-}
-
-const letters = CHOICE_LETTERS;
-
-function WriteQuestion({
-  courseId,
-  teacherId,
-  testId,
-  skills,
-  units,
-  onWritten,
-}: {
-  courseId: string;
-  teacherId: string;
-  testId: string;
-  skills: BuilderSkill[];
-  units: Units;
-  onWritten: OnWritten;
-}) {
-  // A new form after each save.
-  const [generation, setGeneration] = useState(0);
-  return <WriteFields key={generation} courseId={courseId} teacherId={teacherId} testId={testId} skills={skills} units={units} onWritten={onWritten} onSaved={() => setGeneration((g) => g + 1)} />;
-}
-
-function WriteFields({
-  courseId,
-  teacherId,
-  testId,
-  skills,
-  units,
-  onWritten,
-  onSaved,
-}: {
-  courseId: string;
-  teacherId: string;
-  testId: string;
-  skills: BuilderSkill[];
-  units: Units;
-  onWritten: OnWritten;
-  onSaved: () => void;
-}) {
-  const id = useId();
-  const [state, action, pending] = useActionState(async (previous: TestFormState, formData: FormData) => {
-    const result = await writeTestQuestion(courseId, testId, onWritten !== null, previous, formData);
-    if (result?.question) onWritten?.(result.question);
-    if (result?.saved) onSaved();
-    return result;
-  }, undefined);
-  const nextKey = useRef(MAX_CHOICES);
-  const [choices, setChoices] = useState(() => [0, 1, 2, 3].map((key) => ({ key, body: "" })));
-  const [correct, setCorrect] = useState<number | null>(null);
-  const [saveTo, setSaveTo] = useState<"test" | "existing" | "new">("test");
-  const [answerType, setAnswerType] = useState<"choice" | "choices" | "number" | "blanks">("choice");
-  // Fill in the blanks (K3): the blanks in the question, in order, and each one's answer.
-  const [prompt, setPrompt] = useState({ plain: "", html: "" });
-  const [blankKeys, setBlankKeys] = useState<string[]>([]);
-  const [blankSpecs, setBlankSpecs] = useState<Record<string, BlankSpec>>({});
-  const onBlankKeys = useCallback((keys: string[]) => setBlankKeys((old) => (old.join() === keys.join() ? old : keys)), []);
-  // All that apply: the right choices, by key.
-  const [rightKeys, setRightKeys] = useState<number[]>([]);
-  const multi = answerType === "choices";
-  // Pictures in the question and the explanation (as in the bank's editor);
-  // the form posts those in use, and waits while one is uploading.
-  const pictures = usePictureUploads([], teacherId);
-  const [explanation, setExplanation] = useState("");
-  const inUse = [...pictureIds(prompt.plain), ...pictureIds(explanation)];
-  const uploading = pictures.busy(inUse);
-  const pictureFailed = pictures.failed(inUse);
-
-  async function chooseType(next: "choice" | "choices" | "number" | "blanks") {
-    if (next === answerType) return;
-    const filled = choices.filter((c) => c.body.trim()).length;
-    if (next === "blanks" && filled > 0 && answerType !== "number" && !(await askConfirm({ message: `Switch to fill in the blanks? Saving removes the ${filled} ${filled === 1 ? "choice" : "choices"}.`, action: "Switch" }))) return;
-    if (next === "number" && answerType !== "blanks" && filled > 0 && !(await askConfirm({ message: `Switch to a number answer? Saving removes the ${filled} ${filled === 1 ? "choice" : "choices"}.`, action: "Switch" }))) return;
-    // One answer <-> All that apply keeps what is marked right.
-    if (next === "choices" && answerType === "choice" && correct !== null && rightKeys.length === 0 && choices[correct]) setRightKeys([choices[correct].key]);
-    if (next === "choice" && answerType === "choices") {
-      const first = choices.findIndex((c) => rightKeys.includes(c.key));
-      setCorrect(first < 0 ? null : first);
-    }
-    setAnswerType(next);
-  }
-
-  return (
-    <form action={action} className="space-y-4" data-testid="write-question">
-      {inUse.length > 0 && <input type="hidden" name="pictures" value={JSON.stringify(pictures.saved(inUse))} />}
-      <input type="hidden" name="correct" value={correct === null ? "" : correct + 1} />
-      <input type="hidden" name="answerType" value={answerType} />
-      <input type="hidden" name="correctSet" value={choices.flatMap((c, i) => (rightKeys.includes(c.key) ? [i + 1] : [])).join(",")} />
-      <QuestionRichField
-        name="prompt"
-        label="Question"
-        initialText=""
-        where="question"
-        testId="write-prompt"
-        onChange={(plain, html) => setPrompt({ plain, html })}
-        pictures={pictures}
-        blanks={{ onKeys: onBlankKeys, onWord: (key, word) => setBlankSpecs((all) => ({ ...all, [key]: blankFromWord(word) })), canAdd: answerType === "blanks", count: blankKeys.length }}
-      />
-      <div role="radiogroup" aria-label="Answer type" className="segments max-w-full flex-wrap" data-testid="answer-type">
-        {(["choice", "choices", "number", "blanks"] as const).map((t) => (
-          <button
-            key={t}
-            type="button"
-            role="radio"
-            aria-checked={answerType === t}
-            onClick={() => chooseType(t)}
-            className="segment"
-            data-testid={`answer-type-${t}`}
-          >
-            {t === "choice" ? "One answer" : t === "choices" ? "All that apply" : t === "number" ? "Number" : "Fill in the blanks"}
-          </button>
-        ))}
-      </div>
-      {answerType === "blanks" ? (
-        <>
-        <BlankFields
-          keys={blankKeys}
-          specs={blankSpecs}
-          onSpec={(key, spec) => setBlankSpecs((all) => ({ ...all, [key]: spec }))}
-          promptHtml={prompt.html}
-          promptText={prompt.plain}
-        />
-        <PartialPoints initial {...BLANKS_PARTS} />
-        </>
-      ) : answerType === "number" ? (
-        <NumberAnswerFields initial={null} />
-      ) : (
-      <fieldset>
-        <legend className="block text-sm font-medium text-slate-700">
-          {multi ? "Answer choices (tick every right one; students see \u201cSelect all that apply.\u201d)" : "Answer choices (mark the correct one)"}
-        </legend>
-        <ol className="mt-1 space-y-2">
-          {choices.map((c, i) => (
-            <li key={c.key} className="flex items-center gap-2">
-              {multi ? (
-                <input
-                  type="checkbox"
-                  // Out of the form's reset (see NO_FORM): "correctSet" posts the ticks.
-                  form={NO_FORM}
-                  checked={rightKeys.includes(c.key)}
-                  onChange={(e) => {
-                    const on = e.target.checked;
-                    setRightKeys((all) => (on ? [...all, c.key] : all.filter((k) => k !== c.key)));
-                  }}
-                  aria-label={`Choice ${letters[i]} is right`}
-                  data-testid={`write-right-${letters[i]}`}
-                />
-              ) : (
-              <input
-                type="radio"
-                name={`${id}-correct`}
-                form={NO_FORM}
-                checked={correct === i}
-                onChange={() => setCorrect(i)}
-                aria-label={`Choice ${letters[i]} is correct`}
-              />
-              )}
-              <span className="w-4 text-sm font-semibold text-slate-500">{letters[i]}</span>
-              <input type="hidden" name="choice_html" value={c.body} />
-              <div className="min-w-0 flex-1">
-                <FullEditor
-                  label={`Choice ${letters[i]}`}
-                  hideLabel
-                  level="short"
-                  singleLine
-                  compact
-                  maxLength={5000}
-                  value=""
-                  onChange={(html) => setChoices((all) => all.map((x) => (x.key === c.key ? { ...x, body: html } : x)))}
-                  testId={`write-choice-${letters[i]}`}
-                />
-              </div>
-              {choices.length > 2 && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setChoices((all) => all.filter((x) => x.key !== c.key));
-                    setRightKeys((all) => all.filter((k) => k !== c.key));
-                    setCorrect((k) => (k === null || k === i ? null : k > i ? k - 1 : k));
-                  }}
-                  aria-label={`Remove choice ${letters[i]}`}
-                  className="rounded px-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
-                >
-                  ×
-                </button>
-              )}
-            </li>
-          ))}
-        </ol>
-        {choices.length < MAX_CHOICES && (
-          <button
-            type="button"
-            onClick={() => setChoices((all) => [...all, { key: nextKey.current++, body: "" }])}
-            className="mt-2 text-sm font-medium text-brand-700 hover:underline"
-          >
-            + Add a choice
-          </button>
-        )}
-        {multi && (
-          <div className="mt-3">
-            <PartialPoints initial {...CHOICES_PARTS} />
-          </div>
-        )}
-        {choices.length > LONG_CHOICE_LIST && (
-          <p className="mt-2 text-xs text-slate-500" data-testid="long-choice-list">
-            Long lists are harder to read; most questions use 4 or 5.
-          </p>
-        )}
-      </fieldset>
-      )}
-      <QuestionRichField
-        name="explanation"
-        label="Explanation (optional, shown with answers)"
-        initialText=""
-        where="explanation"
-        testId="write-explanation"
-        onChange={(plain) => setExplanation(plain)}
-        pictures={pictures}
-      />
-      <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
-        <label className="flex items-center gap-2 text-sm text-slate-700">
-          Points
-          <input
-            name="points"
-            type="number"
-            min={0.01}
-            max={100}
-            step="any"
-            defaultValue={1}
-            className="w-20 rounded-md border border-slate-300 px-2 py-1 text-sm"
-          />
-        </label>
-        <label className="flex items-center gap-2 text-sm text-slate-700">
-          <input type="checkbox" name="shuffle" value="off" />
-          Keep the choices in this order
-        </label>
-      </div>
-      <fieldset>
-        <legend className="block text-sm font-medium text-slate-700">Save to a skill?</legend>
-        <div className="mt-1 space-y-1.5 text-sm text-slate-700">
-          <label className="flex items-center gap-2">
-            <input type="radio" name="saveTo" value="test" checked={saveTo === "test"} onChange={() => setSaveTo("test")} />
-            {OWN}
-          </label>
-          <label className="flex items-center gap-2">
-            <input
-              type="radio"
-              name="saveTo"
-              value="existing"
-              checked={saveTo === "existing"}
-              onChange={() => setSaveTo("existing")}
-              disabled={skills.length === 0}
-            />
-            Add to an existing skill
-          </label>
-          <label className="flex items-center gap-2">
-            <input type="radio" name="saveTo" value="new" checked={saveTo === "new"} onChange={() => setSaveTo("new")} />
-            Add to a new skill
-          </label>
-        </div>
-        {saveTo === "existing" && <ExistingSkill skills={skills} />}
-        {saveTo === "new" && (
-          <div className="mt-2 grid gap-3 sm:grid-cols-2">
-            <div>
-              <label htmlFor={`${id}-skill-name`} className="block text-sm font-medium text-slate-700">
-                Skill name
-              </label>
-              <input id={`${id}-skill-name`} name="skillName" required maxLength={200} className={inputClass} />
-            </div>
-            <div>
-              <label htmlFor={`${id}-skill-unit`} className="block text-sm font-medium text-slate-700">
-                Unit
-              </label>
-              <select id={`${id}-skill-unit`} name="skillUnit" defaultValue="" className={inputClass}>
-                <option value="">No unit</option>
-                {units.map((u) => (
-                  <option key={u.id} value={u.id}>
-                    {u.title}
-                  </option>
-                ))}
-              </select>
-            </div>
-          </div>
-        )}
-        {saveTo !== "test" && (
-          <p className="mt-2 text-xs text-slate-500">
-            It stays out of practice until this assessment has closed in every period (you can release it sooner from the
-            skill&rsquo;s page).
-          </p>
-        )}
-      </fieldset>
-      {state?.error && <Alert>{state.error}</Alert>}
-      {(uploading || pictureFailed) && (
-        <p className="text-sm text-slate-600" data-testid="picture-save-state" aria-live="polite">
-          {uploading ? "Not saved yet: a picture is still uploading…" : "Not saved yet: a picture didn't upload. Retry it or remove it."}
-        </p>
-      )}
-      <button type="submit" disabled={pending || uploading || pictureFailed} aria-busy={pending} className={primaryButtonClass}>
-        {pending ? "Saving…" : "Save and add to test"}
-      </button>
-    </form>
-  );
-}
-
-function ExistingSkill({ skills }: { skills: BuilderSkill[] }) {
-  const [skillId, setSkillId] = useState("");
-  return (
-    <div className="mt-2">
-      <SkillSelect skills={skills} value={skillId} onChange={setSkillId} name="skillId" />
     </div>
   );
 }

@@ -105,11 +105,11 @@ test("3. only the Test student has started it: the quiz is locked until Reset th
   await closeTour(page);
   const notice = page.getByTestId("only-test-student");
   await expect(notice).toContainText("Only the Test student has started this");
-  await expect(page.getByTestId("write-question")).toHaveCount(0);
+  await expect(page.getByTestId("add-question")).toHaveCount(0);
   await notice.getByRole("button", { name: "Reset the Test student and edit" }).click();
   await acceptConfirm(page, /^Reset the Test student in Period 2\? Everything it has done there is cleared/);
   await expect(notice).toHaveCount(0);
-  await expect(page.getByRole("tab", { name: "Write new" })).toBeVisible();
+  await expect(page.getByTestId("add-question")).toBeVisible();
   await page.goto(`/classes/${c.courseId}/grades`);
   await expect(page.getByTestId("grades-row")).toHaveCount(1);
 });

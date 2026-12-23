@@ -75,17 +75,18 @@ test("1. the builder: a number that can't be made from whole passages says so an
   await signIn(page, c.teacherEmail);
   await page.goto(`/classes/${c.courseId}/tests/${draftId}`);
   await closeTour(page);
-  await page.getByRole("tab", { name: "Random" }).click();
+  await page.getByTestId("add-question").click();
+  await page.getByRole("button", { name: "Random from a skill" }).click();
   await page.getByLabel("Skill", { exact: true }).selectOption({ label: "Rates" });
   await expect(page.getByText("6 questions to draw from. A passage’s questions come together and count toward the number.")).toBeVisible();
   await page.getByLabel("How many").fill("4");
-  await expect(page.getByRole("main").getByRole("alert").filter({ hasText: "drawn together" })).toHaveText(
+  await expect(page.getByTestId("random-questions").getByRole("alert").filter({ hasText: "drawn together" })).toHaveText(
     "A passage's questions are drawn together, so 4 can't be made exactly from this skill. Draw 3 or 6 instead, or add questions that don't use a passage.",
   );
   await expect(page.getByRole("button", { name: "Add random block" })).toBeDisabled();
 
   await page.getByLabel("How many").fill("3");
-  await expect(page.getByRole("main").getByRole("alert").filter({ hasText: "drawn together" })).toHaveCount(0);
+  await expect(page.getByTestId("random-questions").getByRole("alert").filter({ hasText: "drawn together" })).toHaveCount(0);
   await page.getByRole("button", { name: "Add random block" }).click();
   const row = page.getByTestId("test-item").filter({ hasText: "3 random from Rates" });
   await expect(row).toContainText("Each student gets 3 questions drawn from 6 questions. A passage’s questions come together.");

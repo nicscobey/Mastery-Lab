@@ -13,6 +13,8 @@ import { PracticeShell } from "@/app/ui/practice-shell";
 import { PracticeSkills, type SkillChoice } from "@/app/ui/practice-skills";
 import { PracticeUnitMenu } from "@/app/ui/practice-unit";
 import { ReviewClasses } from "@/app/ui/review-classes";
+import { isUuid } from "@/lib/classes";
+import { questionPlace } from "@/lib/question-back";
 import { requireTeacher } from "@/lib/auth";
 import { seenBy, whenOpen } from "@/lib/open-work";
 import { getOpenWork } from "@/lib/open-work-data";
@@ -42,14 +44,14 @@ export default function PracticePage({ params, searchParams }: PageProps<"/class
     <main className="mx-auto max-w-7xl px-4 pb-8 sm:px-6 lg:px-10 lg:pb-10">
       <Suspense fallback={<ClassSkeleton />}>
         {Promise.all([params, searchParams]).then(([{ id, reviewId }, query]) => (
-          <Practice courseId={id} reviewId={reviewId} tab={query.tab} isNew={query.new === "1"} />
+          <Practice courseId={id} reviewId={reviewId} tab={query.tab} isNew={query.new === "1"} added={isUuid(String(query.added)) ? String(query.added) : null} />
         ))}
       </Suspense>
     </main>
   );
 }
 
-async function Practice({ courseId, reviewId, tab: tabParam, isNew }: { courseId: string; reviewId: string; tab: unknown; isNew: boolean }) {
+async function Practice({ courseId, reviewId, tab: tabParam, isNew, added }: { courseId: string; reviewId: string; tab: unknown; isNew: boolean; added: string | null }) {
   const user = await requireTeacher();
   const [content, tutorials] = await Promise.all([getClassContent(user.id, courseId), getCompletedTutorials()]);
   if (!content) notFound();
@@ -79,6 +81,8 @@ async function Practice({ courseId, reviewId, tab: tabParam, isNew }: { courseId
     unitId: skillFacts.get(o.id)?.unitId ?? null,
   });
   const selected = review.objectives.map(toChoice);
+  // Back from writing a question for one of its skills.
+  const addedTo = added ? await questionPlace(added) : null;
   const blockers = skillBlockers(selected);
   const categoryName = page.categories.find((c) => c.id === settings.categoryId)?.name ?? null;
   const statuses: Record<PracticeTab, TabStatus> = {
@@ -176,6 +180,7 @@ async function Practice({ courseId, reviewId, tab: tabParam, isNew }: { courseId
               skills={[...selected, ...review.available.map(toChoice)]}
               assigned={assignedCount}
               editable={!review.archived}
+              added={addedTo}
             />
           ),
           settings: (

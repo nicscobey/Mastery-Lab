@@ -3,8 +3,9 @@
 import { askConfirm, tell } from "@/app/ui/confirm";
 import Link from "next/link";
 import { useActionState, useCallback, useId, useRef, useState } from "react";
+import { KindField } from "@/app/ui/question-types";
 import { useFreshAfterSubmit } from "@/app/ui/use-fresh-after-submit";
-import { skillPath } from "@/lib/paths";
+import { questionBackPath, skillPath } from "@/lib/paths";
 import { saveQuestion } from "@/lib/question-bank-actions";
 import { inputClass, primaryButtonClass, secondaryButtonClass } from "@/app/ui/form-styles";
 import { NumberAnswerFields } from "@/app/ui/number-answer-fields";
@@ -20,10 +21,10 @@ import { pictureIds, pictureMarker, textParts, type EditorPicture } from "@/lib/
 import { choicePlainFromRich, richFromPlain } from "@/lib/question-rich";
 import { CHOICE_LETTERS, LONG_CHOICE_LIST, MAX_CHOICES } from "@/lib/choice-letters";
 import { NO_FORM } from "@/lib/choices-answer";
+import { backParam, isTrueFalse, KIND_LABEL, TRUE_FALSE, type AnswerType, type QuestionBack, type QuestionKind } from "@/lib/question-types";
+import { writeTestQuestion } from "@/lib/test-actions";
 
 const MIN_CHOICES = 2;
-type AnswerType = "choice" | "choices" | "number" | "blanks";
-const TYPE_LABEL: Record<AnswerType, string> = { choice: "One answer", choices: "All that apply", number: "Number", blanks: "Fill in the blanks" };
 const letters = CHOICE_LETTERS;
 
 /** A choice's words, and its picture (shown above the words) if it has one. */
@@ -43,7 +44,28 @@ const choiceText = (c: Choice) => (c.picture ? [pictureMarker(c.picture), c.body
 /** The rich choice as saved: its picture (by id) first, then its words. */
 const choiceHtml = (c: Choice) => (c.picture ? `<div data-picture="${c.picture}"></div>` : "") + c.html;
 
+/** Writing for an assessment: the question goes on its list, and stays in it or in a skill. */
+export type EditorTest = {
+  testId: string;
+  /** "quiz", "test"… */
+  word: string;
+  skills: { id: string; title: string }[];
+  units: { id: string; title: string }[];
+  /** Students can open the assessment: the question waits with the other changes. */
+  held: boolean;
+  /** Made: on the list (or, held, ready to go there). `problem`: made, but something with it wasn't saved. */
+  onMade: (question: { id: string; prompt: string; points: number }, again: boolean, problem?: string) => void;
+  onCancel: () => void;
+};
+
 type EditorProps = {
+  /** Starts as this kind. */
+  kind?: QuestionKind;
+  /** Asks for the kind first ("Add and write another"). */
+  choose?: boolean;
+  /** Opened from a practice or an assessment: where Save and Cancel go. */
+  back?: QuestionBack | null;
+  test?: EditorTest;
   questionId: string | null;
   /** The class the teacher is working in: saving and Cancel return to the skill there. */
   courseId: string;
@@ -97,6 +119,10 @@ function EditorFields({
   picturesFailed = false,
   passages = [],
   passageId = null,
+  kind: firstKind,
+  choose = false,
+  back = null,
+  test,
   onSubmit,
 }: EditorProps & { onSubmit: () => void }) {
   const id = useId();
@@ -104,7 +130,12 @@ function EditorFields({
   const choicePictureInput = useRef<HTMLInputElement>(null);
   const choiceForPicture = useRef<number | null>(null);
   const [state, action, pending] = useActionState(
-    saveQuestion.bind(null, questionId),
+    async (previous: { error?: string } | undefined, formData: FormData): Promise<{ error?: string } | undefined> => {
+      if (!test) return saveQuestion(questionId, previous, formData);
+      const result = await writeTestQuestion(courseId, test.testId, test.held, undefined, formData);
+      if (result?.question) test.onMade(result.question, formData.get("intent") === "again", result.error);
+      return result;
+    },
     undefined,
   );
   // Stable keys for the choice inputs; new choices get keys from MAX_CHOICES up.
@@ -133,30 +164,36 @@ function EditorFields({
     (initial?.choices.length ? initial.choices : ["", "", "", ""]).map((body, key) => choiceOf(key, body, initial?.choicesHtml?.[key] ?? null)),
   );
   const [shuffle, setShuffle] = useState(initial?.shuffleChoices ?? true);
-  const [answerType, setAnswerType] = useState<AnswerType>(initial?.answerType ?? "choice");
+  const [kind, setKind] = useState<QuestionKind>(() =>
+    initial?.answerType === "choice" && !initial.shuffleChoices && isTrueFalse(initial.choices) ? "truefalse" : (initial?.answerType ?? firstKind ?? "choice"),
+  );
+  // How it's saved: True or false is One answer with its two choices ready made.
+  const answerType: AnswerType = kind === "truefalse" ? "choice" : kind;
+  const [rightTrueFalse, setRightTrueFalse] = useState<number | null>(kind === "truefalse" && initial?.correctIndex ? initial.correctIndex - 1 : null);
 
-  async function chooseType(next: AnswerType) {
-    if (next === answerType) return;
+  async function chooseType(next: QuestionKind) {
+    if (next === kind) return;
     const filled = choices.filter((c) => c.body.trim()).length;
     // Choices aren't thrown away until saving; still, say so first.
-    if ((next === "number" || next === "blanks") && answerType !== "number" && answerType !== "blanks" && filled > 0
-        && !(await askConfirm({ message: `Switch to ${next === "number" ? "a number answer" : "fill in the blanks"}? Saving removes the ${filled} ${filled === 1 ? "choice" : "choices"}.`, action: "Switch" }))) return;
+    const keeps = (k: QuestionKind) => k === "choice" || k === "choices";
+    if (keeps(kind) && !keeps(next) && filled > 0
+        && !(await askConfirm({ message: `Switch to ${KIND_LABEL[next]}? Saving removes the ${filled} ${filled === 1 ? "choice" : "choices"}.`, action: "Switch" }))) return;
     // One answer <-> All that apply keeps what is marked right: the one right
     // choice becomes the first ticked box, and the first ticked box becomes the one.
-    if (next === "choices" && answerType === "choice" && correct !== null && rightKeys.size === 0) {
+    if (next === "choices" && kind === "choice" && correct !== null && rightKeys.size === 0) {
       const key = choices[correct]?.key;
       if (key !== undefined) setRightKeys(new Set([key]));
     }
-    if (next === "choice" && answerType === "choices") {
+    if (next === "choice" && kind === "choices") {
       const first = choices.findIndex((c) => rightKeys.has(c.key));
       setCorrect(first < 0 ? null : first);
     }
-    setAnswerType(next);
+    setKind(next);
   }
   // Index into `choices`. A new question starts with A marked correct: choices
   // are shuffled for students by default, so A is as good a place as any.
   const [correct, setCorrect] = useState<number | null>(
-    initial ? (initial.correctIndex != null ? initial.correctIndex - 1 : null) : 0,
+    initial ? (initial.correctIndex != null ? initial.correctIndex - 1 : null) : test ? null : 0,
   );
   // All that apply: the right choices, by key (so removing a choice keeps the others).
   const [rightKeys, setRightKeys] = useState<Set<number>>(() => new Set((initial?.correctSet ?? []).map((p) => p - 1)));
@@ -191,14 +228,23 @@ function EditorFields({
   // The pictures in use, wherever they are; the form posts them with the question.
   const inUse = [
     ...pictureIds(prompt),
-    ...(answerType === "choice" || answerType === "choices" ? choices.flatMap((c) => (c.picture ? [c.picture] : [])) : []),
+    ...(kind === "choice" || kind === "choices" ? choices.flatMap((c) => (c.picture ? [c.picture] : [])) : []),
     ...pictureIds(explanation),
   ];
   const uploading = pictures.busy(inUse);
   const pictureFailed = pictures.failed(inUse);
+  const waiting = pending || uploading || pictureFailed;
+
+  /** Cancel, asking first when there's something written. */
+  async function leave() {
+    const started = prompt.trim() !== "" || choices.some((c) => c.body.trim());
+    if (started && !(await askConfirm({ message: "Leave without adding this question? What you wrote is lost.", action: "Leave", stay: "Keep writing" }))) return;
+    test?.onCancel();
+  }
 
   return (
-    <form action={action} onSubmit={onSubmit} className="space-y-6">
+    <form action={action} onSubmit={onSubmit} className="space-y-6" data-testid={test ? "write-question" : undefined}>
+      <input type="hidden" name="back" value={backParam(back) ?? ""} />
       <input type="hidden" name="pictures" value={JSON.stringify(pictures.saved(inUse))} />
       {picturesFailed && (
         <p role="alert" className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900">
@@ -207,8 +253,12 @@ function EditorFields({
       )}
       <input type="hidden" name="objectiveId" value={targetObjective} />
       <input type="hidden" name="course" value={courseId} />
-      <input type="hidden" name="correct" value={correct === null ? "" : correct + 1} />
+      <input type="hidden" name="correct" value={(() => {
+        const right = kind === "truefalse" ? rightTrueFalse : correct;
+        return right === null ? "" : right + 1;
+      })()} />
       <input type="hidden" name="answerType" value={answerType} />
+      <input type="hidden" name="shuffle" value={shuffle && kind !== "truefalse" ? "on" : "off"} />
       <input type="hidden" name="correctSet" value={rightPositions.join(",")} />
 
       {questionId && objectives.length > 1 && (
@@ -231,7 +281,7 @@ function EditorFields({
         </div>
       )}
 
-      {passages.length > 0 &&
+      {!test && passages.length > 0 &&
         (targetObjective === objectiveId ? (
           <div>
             <label htmlFor={`${id}-passage`} className="block text-sm font-medium text-slate-700">
@@ -264,6 +314,8 @@ function EditorFields({
           </>
         ))}
 
+      <KindField kind={kind} onChange={chooseType} startOpen={choose} />
+
       <div>
         <QuestionRichField
           name="prompt"
@@ -281,22 +333,6 @@ function EditorFields({
         />
       </div>
 
-      <div role="radiogroup" aria-label="Answer type" className="segments max-w-full flex-wrap" data-testid="answer-type">
-        {(["choice", "choices", "number", "blanks"] as const).map((t) => (
-          <button
-            key={t}
-            type="button"
-            role="radio"
-            aria-checked={answerType === t}
-            onClick={() => chooseType(t)}
-            className="segment"
-            data-testid={`answer-type-${t}`}
-          >
-            {TYPE_LABEL[t]}
-          </button>
-        ))}
-      </div>
-
       {answerType === "blanks" ? (
         <>
         <BlankFields
@@ -310,6 +346,27 @@ function EditorFields({
         </>
       ) : answerType === "number" ? (
         <NumberAnswerFields initial={initial?.number ?? null} />
+      ) : kind === "truefalse" ? (
+        <fieldset data-testid="true-false">
+          <legend className="text-sm font-medium text-slate-700">Select the correct answer</legend>
+          <div className="mt-3 space-y-2">
+            {TRUE_FALSE.map((word, i) => (
+              <label key={word} className="flex min-h-11 items-center gap-3 text-slate-900">
+                <input type="hidden" name="choice" value={word} />
+                <input type="hidden" name="choice_html" value={`<p>${word}</p>`} />
+                <input
+                  type="radio"
+                  name={`${id}-right`}
+                  form={NO_FORM}
+                  checked={rightTrueFalse === i}
+                  onChange={() => setRightTrueFalse(i)}
+                  className="size-4 shrink-0 [--check:var(--color-accent-600)]"
+                />
+                {word}
+              </label>
+            ))}
+          </div>
+        </fieldset>
       ) : (
       <fieldset>
         <legend className="text-sm font-medium text-slate-700">Answer choices</legend>
@@ -349,7 +406,7 @@ function EditorFields({
               ) : (
                 <input
                   type="radio"
-                  name="correct-choice"
+                  name={`${id}-correct`}
                   form={NO_FORM}
                   aria-label={`Choice ${letters[index]} is correct`}
                   checked={correct === index}
@@ -463,7 +520,6 @@ function EditorFields({
         <label className="mt-4 flex items-start gap-3 text-sm text-slate-700">
           <input
             type="checkbox"
-            name="shuffle"
             checked={shuffle}
             onChange={(e) => setShuffle(e.target.checked)}
             className="mt-0.5 size-4 shrink-0 accent-brand-600"
@@ -508,25 +564,118 @@ function EditorFields({
         </p>
       )}
 
+      {test && <TestPlace test={test} />}
+
       <div className="flex flex-wrap items-center gap-3">
-        {status === null || status === "draft" ? (
+        {test || (back?.kind === "practice" && questionId === null) ? (
           <>
-            <button type="submit" name="intent" value="activate" disabled={pending || uploading || pictureFailed} aria-busy={pending} className={primaryButtonClass}>
+            <button type="submit" name="intent" value="activate" disabled={waiting} aria-busy={pending} className={primaryButtonClass}>
+              {pending ? "Saving…" : `Add to ${test ? test.word : "practice"}`}
+            </button>
+            <button type="submit" name="intent" value="again" disabled={waiting} aria-busy={pending} className={secondaryButtonClass}>
+              Add and write another
+            </button>
+            {!test && (
+              <button type="submit" name="intent" value="draft" disabled={waiting} aria-busy={pending} className={secondaryButtonClass}>
+                Save as draft
+              </button>
+            )}
+          </>
+        ) : status === null || status === "draft" ? (
+          <>
+            <button type="submit" name="intent" value="activate" disabled={waiting} aria-busy={pending} className={primaryButtonClass}>
               {pending ? "Saving…" : "Save and activate"}
             </button>
-            <button type="submit" name="intent" value="draft" disabled={pending || uploading || pictureFailed} aria-busy={pending} className={secondaryButtonClass}>
+            <button type="submit" name="intent" value="draft" disabled={waiting} aria-busy={pending} className={secondaryButtonClass}>
               Save as draft
             </button>
           </>
         ) : (
-          <button type="submit" name="intent" value="draft" disabled={pending || uploading || pictureFailed} aria-busy={pending} className={primaryButtonClass}>
+          <button type="submit" name="intent" value="draft" disabled={waiting} aria-busy={pending} className={primaryButtonClass}>
             {pending ? "Saving…" : "Save changes"}
           </button>
         )}
-        <Link href={skillPath(courseId, objectiveId)} className="btn btn-plain">
-          Cancel
-        </Link>
+        {test ? (
+          <button type="button" onClick={leave} className="btn btn-plain">
+            Cancel
+          </button>
+        ) : (
+          <Link href={back ? questionBackPath(courseId, back) : skillPath(courseId, objectiveId)} className="btn btn-plain">
+            Cancel
+          </Link>
+        )}
       </div>
     </form>
+  );
+}
+
+/** Under a question written for an assessment: its points there, and whether it's also kept in a skill. */
+function TestPlace({ test }: { test: EditorTest }) {
+  const id = useId();
+  const [place, setPlace] = useState("test");
+  // Kept here, and the menus out of the form (NO_FORM): a save that fails resets the form's own fields.
+  const [points, setPoints] = useState("1");
+  const [skill, setSkill] = useState({ name: "", unit: "" });
+  const saveTo = place === "test" || place === "new" ? place : "existing";
+  return (
+    <div className="space-y-3 border-t border-slate-200 pt-5">
+      <input type="hidden" name="saveTo" value={saveTo} />
+      {saveTo === "existing" && <input type="hidden" name="skillId" value={place} />}
+      <div className="flex flex-wrap items-end gap-4">
+        <div>
+          <label htmlFor={`${id}-points`} className="block text-sm font-medium text-slate-700">
+            Points
+          </label>
+          <input id={`${id}-points`} name="points" type="number" min={0.01} max={100} step="any" value={points} onChange={(e) => setPoints(e.target.value)} className={`${inputClass} w-24`} />
+        </div>
+        <div className="min-w-0">
+          <label htmlFor={`${id}-place`} className="block text-sm font-medium text-slate-700">
+            Keep it in
+          </label>
+          <select id={`${id}-place`} form={NO_FORM} value={place} onChange={(e) => setPlace(e.target.value)} className={inputClass}>
+            <option value="test">Only this {test.word}</option>
+            {test.skills.length > 0 && (
+              <optgroup label="A skill">
+                {test.skills.map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {s.title}
+                  </option>
+                ))}
+              </optgroup>
+            )}
+            <option value="new">A new skill…</option>
+          </select>
+        </div>
+      </div>
+      {saveTo === "new" && (
+        <div className="grid gap-3 sm:grid-cols-2">
+          <div>
+            <label htmlFor={`${id}-skill-name`} className="block text-sm font-medium text-slate-700">
+              Skill name
+            </label>
+            <input id={`${id}-skill-name`} name="skillName" value={skill.name} onChange={(e) => setSkill({ ...skill, name: e.target.value })} required maxLength={200} className={inputClass} />
+          </div>
+          <div>
+            <label htmlFor={`${id}-skill-unit`} className="block text-sm font-medium text-slate-700">
+              Unit
+            </label>
+            <input type="hidden" name="skillUnit" value={skill.unit} />
+            <select id={`${id}-skill-unit`} form={NO_FORM} value={skill.unit} onChange={(e) => setSkill({ ...skill, unit: e.target.value })} className={inputClass}>
+              <option value="">No unit</option>
+              {test.units.map((u) => (
+                <option key={u.id} value={u.id}>
+                  {u.title}
+                </option>
+              ))}
+            </select>
+          </div>
+        </div>
+      )}
+      {saveTo !== "test" && (
+        <p className="text-sm text-slate-600">
+          It stays out of practice until this {test.word} has closed in every period. You can release it sooner from the skill&rsquo;s page.
+        </p>
+      )}
+    </div>
   );
 }

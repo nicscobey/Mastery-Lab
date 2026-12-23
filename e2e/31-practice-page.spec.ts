@@ -62,7 +62,7 @@ test("2. Skills: a short skill is flagged and blocks assigning; remove with Undo
   const chosen = skills.getByTestId("chosen-skill");
   await expect(chosen).toHaveCount(1);
   await expect(chosen.first().getByTestId("skill-short")).toHaveText("6 of 10 questions needed");
-  await expect(chosen.first().getByRole("link", { name: "+ Add 4 questions" })).toHaveAttribute("href", new RegExp(`/skills/${chem.skills.gasLaws}/questions/new$`));
+  await expect(chosen.first().getByRole("button", { name: "Add 4 questions to Gas laws" })).toBeVisible();
   await expect(page.getByTestId("tab-skills-status")).toHaveText(/1 skill · 1 needs questions/);
   await expect(page.getByTestId("save-status")).toHaveAttribute("data-state", "saved");
 

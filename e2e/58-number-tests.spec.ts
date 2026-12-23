@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { closeTour } from "./helpers";
+import { closeTour, chooseKind, writeNew } from "./helpers";
 import { closeNumberQuiz, seedNumberClass, type NumberClass } from "./number-seed";
 import { seed } from "./seed-data";
 
@@ -35,15 +35,15 @@ test("1. the test builder writes a number question", async ({ page }) => {
   await page.goto(`/classes/${c.courseId}/tests/${c.draftQuizId}`);
   await closeTour(page);
   const form = page.getByTestId("write-question");
-  await page.getByRole("tab", { name: "Write new" }).click();
+  await writeNew(page);
   await form.getByLabel("Question", { exact: true }).fill("What volume holds 1.00 mol at 0.250 M?");
-  await form.getByTestId("answer-type-number").click();
-  await expect(form.getByTestId("answer-type-number")).toHaveAttribute("aria-checked", "true");
+  await chooseKind(page, "number");
+  await expect(page.getByTestId("answer-type")).toHaveAttribute("data-kind", "number");
   await form.getByTestId("number-right").fill("4.00");
   await expect(form.getByTestId("number-window")).toContainText("accepts 3.96 to 4.04");
   await form.getByTestId("number-unit-on").selectOption("on");
   await form.getByTestId("number-unit").fill("L");
-  await form.getByRole("button", { name: "Save and add to test" }).click();
+  await form.getByRole("button", { name: /^Add to (quiz|test)$/ }).click();
   await expect(page.getByTestId("test-item").filter({ hasText: "What volume holds 1.00 mol" })).toBeVisible();
 });
 

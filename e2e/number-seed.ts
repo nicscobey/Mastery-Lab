@@ -15,6 +15,7 @@ export type NumberClass = {
   /** A second skill, not in the practice: questions written in a test go here. */
   otherSkillId: string;
   assignmentId: string;
+  reviewId: string;
   /** With { quiz: true } (N2): the period, a published quiz assigned to it, and a draft quiz. */
   periodId?: string;
   quizId?: string;
@@ -74,7 +75,7 @@ export async function seedNumberClass(label: string, options: { quiz?: boolean; 
     const student = await loginUser("number-student");
     await s.owner("update public.profiles set display_name = $2 where id = $1", [student.id, "Nia Student"]);
     await s.as(student.id, "select public.join_class($1)", [period.code]);
-    const out: NumberClass = { teacherEmail: teacher.email, studentEmail: student.email, courseId: course.courseId, skillId: objectiveId, otherSkillId, assignmentId };
+    const out: NumberClass = { teacherEmail: teacher.email, studentEmail: student.email, courseId: course.courseId, skillId: objectiveId, otherSkillId, assignmentId, reviewId };
     if (options.quiz) {
       // "Molarity quiz": a choice question (1 point) and a number question (2 points), scores and answers on submit.
       const [{ id: quizId }] = await s.as(teacher.id, "select public.create_test($1, null, 'Molarity quiz', 'quiz') as id", [course.courseId]);

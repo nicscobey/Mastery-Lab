@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { closeTour } from "./helpers";
+import { closeTour, writeNew } from "./helpers";
 import { png } from "./test-files";
 import { localSupabase } from "./local-supabase.mjs";
 import { seedNumberClass, type NumberClass } from "./number-seed";
@@ -223,7 +223,7 @@ test("4. Write new on an assessment: a picture in the question, described, saved
   await signIn(page, c.teacherEmail);
   await page.goto(`/classes/${c.courseId}/tests/${testId}`);
   await closeTour(page);
-  await page.getByRole("tab", { name: "Write new" }).click();
+  await writeNew(page);
   const form = page.getByTestId("write-question");
   await form.getByLabel("Question", { exact: true }).fill("Which beaker is fullest?");
   await choose(page, () => form.getByTestId("add-picture-prompt").click(), file("beakers.png", 600, 300, [90, 90, 200]));
@@ -236,7 +236,7 @@ test("4. Write new on an assessment: a picture in the question, described, saved
   await form.getByLabel("Choice B is correct").check();
   await expect(form.getByTestId("picture-uploading")).toHaveCount(0, { timeout: 20_000 });
   await expect(form.getByTestId("picture-save-state")).toHaveCount(0);
-  await form.getByRole("button", { name: "Save and add to test" }).click();
+  await form.getByRole("button", { name: /^Add to (quiz|test)$/ }).click();
   await expect(page.getByTestId("test-item").filter({ hasText: "Which beaker is fullest?" })).toBeVisible();
   // A fresh form, and the question kept its picture and description.
   await expect(form.getByRole("group", { name: "Picture 1 in the question" })).toHaveCount(0);

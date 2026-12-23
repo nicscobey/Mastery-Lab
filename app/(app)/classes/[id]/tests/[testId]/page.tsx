@@ -32,6 +32,7 @@ import { classPath, classUnitsPath, testPreviewPath } from "@/lib/paths";
 import { SHEETS } from "@/lib/reference-sheets/registry";
 import { closeTestPeriodNow, releaseTestResults, removeTest, setTestArchived, setTestPeriodArchived } from "@/lib/test-actions";
 import {
+  kindLabel,
   canCloseNow,
   closeNowConfirmText,
   periodCountsText,
@@ -255,6 +256,7 @@ async function AssessmentBuilder({ courseId, testId, tab: tabParam, isNew }: { c
               units={content.units.map((u) => ({ id: u.id, title: u.title }))}
               heldHere={builder.heldHere}
               locked={started || test.archived}
+              word={kindLabel(test.kind).toLowerCase()}
             />
           ),
           settings: (
