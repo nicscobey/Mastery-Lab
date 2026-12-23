@@ -201,8 +201,9 @@ its own design doc before any code. Build in this order:
 
 ### 2. Student Grades tab with "What do I need?" (replaces Canvas What-if)
 
-- **Built, not live** (branch `class-grade`): a Grades tab for students on
-  each class. The letter joins it with letter grades.
+- **Done, live Dec 22, 2026** (`docs/class-grade-design.md`): a Grades tab for
+  students on each class, with the letter. The three points below aren't built.
+- More for this page, and a parent's version: see 2026-12-23, item 1.
 - "What do I need?": student picks a goal (A, B, 85%) and sees what it
   takes on the work still to come, or the best possible grade.
 - Fastest wins first: "2 more skills to Proficient in Moles practice:
@@ -294,6 +295,49 @@ turns skill levels into the report-card grade. Never "mastery" on screen.
 
 Skipped on purpose: Canvas Inbox, Attendance, Conferences, Collaborations,
 separate Pages/Files/Outcomes areas, Blueprint courses, analytics charts.
+
+## New ideas (2026-12-23)
+
+### 1. A better grades view for students and parents
+
+Nic's goal: far better than Canvas's student Grades page. Three parts: a better
+page for students and parents, "What if", and a class box plot on graded work.
+
+**Students already have:** the class grade and letter, each category's weight,
+average and points, semesters and quarters, Missing work first, graded work
+newest first with points, and "How your grade is worked out". Only graded work
+counts in the grade.
+
+**New for students**
+
+- **"What if":** already agreed as "What do I need?" and "Try a score" (Canvas
+  course features, item 2). Build that here, not a second tool.
+- **Class box plot:** open a graded item to see a box-and-whisker plot of the
+  class's scores (lowest, middle half, median, highest) with "You" marked.
+  - Always with a sentence, for screen readers and anyone new to box plots:
+    "You got 82%. Half the class scored between 70% and 88%."
+  - Only once scores are shared with students. Other students' scores are never
+    sent to the page, only the plot's five numbers.
+  - Suggested: hide it when only a few students have scores, because the lowest
+    and highest are real students' scores. The smallest number is still to
+    decide.
+  - Suggested: a class setting to turn it off (Canvas has one).
+- **Sort and filter:** by due date, category or score, or one category only.
+- **When it was handed in,** next to when it was due, with Late as a word.
+- **A dot on new scores** since the last visit (suggested).
+- **Print or save as a PDF,** for a conference or a parent.
+
+**New for parents**
+
+- Today a parent sees what's due and skill levels, and **no grades or scores**.
+  `docs/roles-design.md` §3 already plans the class grade and each score, read
+  only, never earlier than the student sees them. That comes first.
+- Suggested: the same page as the student's, so both look at the same thing.
+- **To decide (Nic):** whether parents also get the box plot and "What if".
+
+**Avoid from Canvas:** the side column covering the table, an Apply button just
+to sort, category totals only at the bottom of a long list, and icons with no
+words.
 
 ## New ideas (2026-12-22): more from Canvas, settings and admin
 
@@ -414,7 +458,7 @@ From Canvas's course settings page:
   parents at a glance.
 - **Student groups:** let students make their own (extends "Student groups"
   under Canvas course features).
-- **Hide from students:** score graphs, if STEMwise ever shows them, and which
+- **Hide from students:** the class box plot (2026-12-23, item 1), and which
   period classmates are in.
 - **Hide totals** isn't planned: Nic decided students always see the class
   grade once their first score is released.

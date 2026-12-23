@@ -25,7 +25,7 @@ Each has a recommended answer in the place named.
 9. ~~Cleaning up unused picture files~~ **Answered Dec 20: clean up.**
    Built on `picture-cleanup` (below).
 
-# Navy unit bars and striped tables (Dec 23, 2026)
+# Navy unit bars and striped tables (Dec 23, 2026): live
 
 Branch `claude/project-thread-gg6uio`, on top of the second release (`99bc214`).
 Review and hand test: `docs/review/unit-bars-and-tables.md`. No migrations of
