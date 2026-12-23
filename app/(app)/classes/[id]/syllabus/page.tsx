@@ -6,20 +6,16 @@ import { notFound, redirect } from "next/navigation";
 import { Suspense } from "react";
 import { ClassHeader, ClassSkeleton } from "@/app/ui/class-header";
 import { SaveChanges } from "@/app/ui/save-changes";
-import { PrintNow } from "@/app/ui/print-now";
-import { RichContent } from "@/app/ui/rich-content";
 import { StudentClassGone, StudentClassHeader } from "@/app/ui/student-class";
-import { SyllabusBlocks } from "@/app/ui/syllabus-blocks";
 import { SyllabusEditor } from "@/app/ui/syllabus-editor";
+import { SyllabusRead } from "@/app/ui/syllabus-read";
 import { ReadingUpdated } from "@/app/ui/work-updated";
 import { requireUser } from "@/lib/auth";
 import { getOpenWork } from "@/lib/open-work-data";
 import { findTeacherClass, getClassFrame } from "@/lib/class-content";
 import { classSettingsPath, classSyllabusPath } from "@/lib/paths";
 import { getReadingVersion } from "@/lib/reading-version";
-import type { FileMap } from "@/lib/rich-render";
 import { getStudentCourses, resolveStudentClass } from "@/lib/student-pages-data";
-import type { Syllabus } from "@/lib/syllabus";
 import { getSyllabus } from "@/lib/syllabus-data";
 
 export const metadata: Metadata = {
@@ -107,24 +103,5 @@ async function SyllabusTab({ id, preview }: { id: string; preview: boolean }) {
         </p>
       )}
     </div>
-  );
-}
-
-/** The syllabus to read: the teacher's text, then the filled-in blocks. Prints on its own. */
-function SyllabusRead({ name, syllabus, files }: { name: string; syllabus: Syllabus; files: FileMap }) {
-  return (
-    <article className="mx-auto max-w-3xl space-y-6" data-testid="syllabus-read">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <h1 className="page-title">
-          {name}: Syllabus
-        </h1>
-        <div className="print:hidden">
-          <PrintNow label="Print or save as PDF" />
-        </div>
-      </div>
-      <RichContent html={syllabus.html} files={files} className="print:hidden" testId="syllabus-text" />
-      <RichContent html={syllabus.html} files={files} print className="hidden print:block" />
-      <SyllabusBlocks s={syllabus} />
-    </article>
   );
 }

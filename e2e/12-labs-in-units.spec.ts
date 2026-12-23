@@ -259,7 +259,7 @@ test.describe("student", () => {
     await noMasterWord(page);
     await shot(page, "24-student-home-with-a-lab");
 
-    await page.goto(`/classes/${chem.id}`);
+    await page.goto(`/classes/${chem.id}/work`);
     await closeTour(page);
     const moles = page.getByTestId("student-unit").filter({ hasText: "Unit 2: Moles" });
     await expect(moles.getByRole("link", { name: LAB, exact: true })).toBeVisible();

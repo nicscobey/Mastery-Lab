@@ -16,6 +16,7 @@ import { AttemptStatus, scoreText } from "@/app/ui/labs/attempt-status";
 import { LabStartPanel, type InProgress } from "@/app/ui/labs/lab-start-panel";
 import { ItemSteps } from "@/app/ui/student-item-steps";
 import { requireUser } from "@/lib/auth";
+import { classWorkPath } from "@/lib/paths";
 import { isUuid } from "@/lib/classes";
 import { formatScore } from "@/lib/lab-grades";
 import { createClient } from "@/lib/supabase/server";
@@ -147,7 +148,7 @@ async function LabDetail({ labId, assignmentParam }: { labId: string; assignment
     <>
       <PageTop>
         {assignment ? (
-          <Link href={`/classes/${assignment.courseId}`} className="text-sm font-medium text-slate-600 hover:text-slate-900">
+          <Link href={classWorkPath(assignment.courseId)} className="text-sm font-medium text-slate-600 hover:text-slate-900">
             &larr; {assignment.className}
           </Link>
         ) : (

@@ -166,7 +166,7 @@ test("4. the unit's eye: hidden, the student sees none of it; shown, they see wh
   await expect(page.getByTestId("toast")).toContainText("Unit hidden from students");
 
   const { student, context } = await asStudent(page);
-  await student.goto(`/classes/${chem.id}`);
+  await student.goto(`/classes/${chem.id}/work`);
   await expect(student.getByText("Moles practice").first()).toBeVisible();
   await expect(student.getByText(unitName(browserName))).toHaveCount(0);
   await expect(student.getByText(notesName(browserName))).toHaveCount(0);

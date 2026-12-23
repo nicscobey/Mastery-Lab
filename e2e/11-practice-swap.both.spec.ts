@@ -52,7 +52,7 @@ test.describe("student", () => {
       "Your teacher requires full screen for this practice, and iPhones can’t do that. Use a laptop, Chromebook or iPad.",
     );
     await expect(page.getByRole("button", { name: /(Start|Continue) practice/ })).toHaveCount(0);
-    await page.goto(`/classes/${alg.period.id}`);
+    await page.goto(`/classes/${alg.period.id}/work`);
     await closeTour(page);
     await expect(page.getByTestId("needs-full-screen").first()).toBeVisible();
   });

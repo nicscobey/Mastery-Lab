@@ -41,13 +41,13 @@ export async function getFamilyStudent(studentId: string): Promise<FamilyStudent
   if (!data) return null;
   const v = data as {
     name: string;
-    classes: { course_id: string; course: string; period: string | null; teacher: string }[];
+    classes: { course_id: string; course: string; period: string | null; teacher: string; missing?: number }[];
     due: RawEvent[];
     skills: { course_id: string; skill: string; status: "proficient" | "developing" }[];
   };
   return {
     name: v.name,
-    classes: v.classes.map((c) => ({ courseId: c.course_id, course: c.course, period: c.period ?? "", teacher: c.teacher })),
+    classes: v.classes.map((c) => ({ courseId: c.course_id, course: c.course, period: c.period ?? "", teacher: c.teacher, missing: c.missing ?? 0 })),
     due: v.due.map((e) => ({
       kind: e.kind,
       id: e.id,

@@ -72,7 +72,7 @@ test("1. a new hand-in starts hidden; its eye shows it to every period; the Hand
 
 test("2. the student finds it in its unit and gets back to the unit from it", async ({ page, browserName }) => {
   const { student, context } = await asStudent(page);
-  await student.goto(`/classes/${chem.id}`);
+  await student.goto(`/classes/${chem.id}/work`);
   await closeTour(student);
   // Its unit, opened (it may open on its own: it has open work).
   const group = student.locator("details").filter({ has: student.locator("summary", { hasText: unitName(browserName) }) });
@@ -96,7 +96,7 @@ test("3. the unit's eye hides the hand-in from the student; shown again, it's ba
   await expect(page.getByTestId("toast")).toContainText("Unit hidden from students");
 
   const { student, context } = await asStudent(page);
-  await student.goto(`/classes/${chem.id}`);
+  await student.goto(`/classes/${chem.id}/work`);
   await expect(student.getByText(unitName(browserName))).toHaveCount(0);
   await expect(student.getByText(title(browserName))).toHaveCount(0);
   await student.goto(studentUrl);

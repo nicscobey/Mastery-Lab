@@ -18,7 +18,7 @@ export type FamilyDueItem = {
   excused?: boolean;
 };
 
-export type FamilyClass = { courseId: string; course: string; period: string; teacher: string };
+export type FamilyClass = { courseId: string; course: string; period: string; teacher: string; /** Past due and not finished. */ missing: number };
 export type FamilySkill = { courseId: string; skill: string; status: "proficient" | "developing" };
 
 export type FamilyStudentView = {

@@ -38,7 +38,7 @@ const teacherPages: [string, string][] = [
 const studentPages: [string, string][] = [
   ["student-home", "/"],
   ["student-class", c],
-  ["student-week", `/classes/${alg.id}`],
+  ["student-week", `/classes/${alg.id}/work`],
   ["student-skills", `/classes/${alg.id}/skills`],
   ["student-grades", `${c}/grades`],
   ["student-practice", `/assignments/${chem.assignments.molesP2}`],
@@ -368,9 +368,9 @@ test("units laid out in weeks, for a teacher and a student: gray headings edge t
   await check(page, "weeks-by-week");
 
   await signIn(page, w.studentEmail);
-  await page.goto(`/classes/${w.courseId}`);
+  await page.goto(`/classes/${w.courseId}/work`);
   await closeTour(page);
-  await check(page, "weeks-student", `/classes/${w.courseId}`);
+  await check(page, "weeks-student", `/classes/${w.courseId}/work`);
   right(await page.locator('[data-testid="student-unit"][open] .unit-list').first().evaluate(rows));
 });
 

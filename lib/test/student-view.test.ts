@@ -36,7 +36,7 @@ test("browser cookies are read whole, with = in the value", () => {
 });
 
 test("each teacher page has its student page", () => {
-  assert.deepEqual(viewTarget(`/classes/${C}/units`, ""), { courseId: C, periodId: null, page: "class", itemId: null });
+  assert.deepEqual(viewTarget(`/classes/${C}/units`, ""), { courseId: C, periodId: null, page: "work", itemId: null });
   assert.deepEqual(viewTarget(`/classes/${C}/grades`, `?period=${P}`), { courseId: C, periodId: P, page: "grades", itemId: null });
   assert.deepEqual(viewTarget(`/classes/${C}/tests/${I}/periods/${P}`, ""), { courseId: C, periodId: P, page: "tests", itemId: I });
   assert.deepEqual(viewTarget(`/classes/${C}/practice/new`, ""), { courseId: C, periodId: null, page: "class", itemId: null });

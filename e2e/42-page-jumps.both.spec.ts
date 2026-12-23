@@ -14,8 +14,9 @@ const PAGES = {
   teacher: [
     ["Home", "/"],
     ["Profile", "/profile"],
-    ["Overview", `/classes/${chem.id}`],
-    ["Overview with missing work", `/classes/${earth.id}`],
+    ["Dashboard", `/classes/${chem.id}`],
+    ["Dashboard with missing work", `/classes/${earth.id}`],
+    ["Overview", `/classes/${chem.id}/overview`],
     ["a lab's page", `/classes/${chem.id}/labs/${chem.labs.gasLab}`],
     ["a practice's periods", `/classes/${chem.id}/practice/${chem.practice.molesPractice}?tab=periods`],
     ["Class settings", `/classes/${chem.id}/settings`],
@@ -25,6 +26,7 @@ const PAGES = {
   student: [
     ["Home", "/"],
     ["a class", `/classes/${chem.id}`],
+    ["Unit work", `/classes/${chem.id}/work`],
   ],
 } as const;
 
@@ -69,8 +71,8 @@ for (const who of ["teacher", "student"] as const)
 // Dates come in late too, and lines wrap most on a phone: a blank of the date's width holds their place (app/ui/local-time.tsx).
 test.describe("phone width", () => {
   for (const [who, name, url] of [
-    ["teacher", "Overview", `/classes/${chem.id}`],
-    ["teacher", "Overview with missing work", `/classes/${earth.id}`],
+    ["teacher", "Dashboard", `/classes/${chem.id}`],
+    ["teacher", "Dashboard with missing work", `/classes/${earth.id}`],
     ["student", "Home", "/"],
   ] as const)
     test.describe(who, () => {

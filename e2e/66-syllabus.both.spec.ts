@@ -9,7 +9,7 @@ import { authFile, seed } from "./seed-data";
 // 2. "Show to students": the student has the tab and reads the text and the
 //    blocks, with Print.
 // 3. A resource pinned and shown: at the top of the student's class page and
-//    the teacher's Overview.
+//    the teacher's Dashboard.
 // Lane b, after 65.
 const { chem } = seed;
 const syllabusUrl = `/classes/${chem.id}/syllabus`;

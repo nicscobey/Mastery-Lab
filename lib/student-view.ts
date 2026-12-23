@@ -87,7 +87,7 @@ export const periodName = (view: StudentView) => view.periods.find((p) => p.id =
 export type ViewTarget = {
   courseId: string;
   periodId: string | null;
-  page: "class" | "grades" | "syllabus" | "practice" | "tests" | "labs" | "videos" | "hand-ins" | "resources";
+  page: "class" | "work" | "grades" | "syllabus" | "practice" | "tests" | "labs" | "videos" | "hand-ins" | "resources";
   itemId: string | null;
 };
 const ITEM_PAGES = ["practice", "tests", "labs", "videos", "hand-ins", "resources"] as const;
@@ -101,6 +101,7 @@ export function viewTarget(pathname: string, search: string): ViewTarget | null 
   const periodId = inPath ?? (query && UUID.test(query) ? query : null);
   const item = ITEM_PAGES.find((x) => x === page);
   if (item && itemId && UUID.test(itemId)) return { courseId, periodId, page: item, itemId };
+  if (page === "units") return { courseId, periodId, page: "work", itemId: null };
   if (page === "grades" || page === "syllabus") return { courseId, periodId, page, itemId: null };
   return { courseId, periodId, page: "class", itemId: null };
 }

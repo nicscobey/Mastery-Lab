@@ -133,7 +133,7 @@ test("2. the student is stopped at each question, rewatches after a wrong answer
   await serveClip(ctx);
   const page = await ctx.newPage();
 
-  await page.goto(`/classes/${p2.id}`);
+  await page.goto(`/classes/${p2.id}/work`);
   await closeTour(page);
   const row = page.locator('[data-kind="video"]').filter({ hasText: title });
   await expect(row).toContainText("3 questions · 3 points");
@@ -204,7 +204,7 @@ test("2. the student is stopped at each question, rewatches after a wrong answer
   await expect(page.getByTestId("video-score")).toContainText("2.5 of 3 points");
 
   // The class page says so too.
-  await page.goto(`/classes/${p2.id}`);
+  await page.goto(`/classes/${p2.id}/work`);
   await expect(page.locator('[data-kind="video"]').filter({ hasText: title })).toContainText("Finished · 2.5 of 3 points");
   await ctx.close();
 });

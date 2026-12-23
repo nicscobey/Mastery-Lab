@@ -6,12 +6,13 @@ import { ActionButton } from "@/app/ui/action-button";
 import { AttentionNote } from "@/app/ui/attention-notes";
 import { Card } from "@/app/ui/card";
 import { ClassHeader, ClassSkeleton } from "@/app/ui/class-header";
+import { StudentOverview } from "@/app/ui/class-overview";
 import { LocalTime } from "@/app/ui/local-time";
 import { NeedsGrading } from "@/app/ui/needs-grading";
 import { PeriodChips } from "@/app/ui/period-chips";
 import { PeriodRace } from "@/app/ui/period-race";
 import { ProgressBar } from "@/app/ui/progress-bar";
-import { StudentClassGone, StudentClassHeader, UnitWork } from "@/app/ui/student-class";
+import { StudentClassGone, StudentClassHeader } from "@/app/ui/student-class";
 import { flagText, getAttentionFlags, targetOf } from "@/lib/attention";
 import { requireUser } from "@/lib/auth";
 import { findTeacherClass, getClassProficiency, getClassWork, getPinnedResources, getUnitSkills } from "@/lib/class-content";
@@ -19,12 +20,12 @@ import { periodsLabel, proficientLabel, shortPeriod } from "@/lib/class-units";
 import { getLab } from "@/lib/labs/registry";
 import { KindTag } from "@/app/ui/kind-tag";
 import { getWatchList } from "@/lib/dashboard";
+import { getMyOverview } from "@/lib/class-overview-data";
 import { getCoursePeriodRace } from "@/lib/game-data";
-import { getMyStarExtraCredit } from "@/lib/star-extra-credit-data";
 import { NO_FILTERS } from "@/lib/grade-filters";
 import { getWorkToGrade } from "@/lib/needs-grading-data";
 import { leftText } from "@/lib/semester-close";
-import { getClosedUnits, getSemesterState } from "@/lib/semester-close-data";
+import { getSemesterState } from "@/lib/semester-close-data";
 import { termName } from "@/lib/semesters";
 import {
   classGradesPath,
@@ -32,6 +33,7 @@ import {
   classStudentsPath,
   resourcePath,
   classUnitsPath,
+  classWorkPath,
   graderPath,
   handInPath,
   labActivityPath,
@@ -45,7 +47,7 @@ import {
   videoPath,
 } from "@/lib/paths";
 import { getStudentCourses, resolveStudentClass } from "@/lib/student-pages-data";
-import { studentUnitView, type UnitView } from "@/lib/unit-weeks";
+import type { UnitView } from "@/lib/unit-weeks";
 import { dismissFlag, dismissWatch } from "@/lib/watch-actions";
 
 export const metadata: Metadata = {
@@ -54,9 +56,9 @@ export const metadata: Metadata = {
 
 const COMING_UP_DAYS = 14;
 
-// Teachers: a class's Overview (docs/navigation-redesign-tech.md §3.1). An old
+// Teachers: a class's Dashboard (docs/navigation-redesign-tech.md §3.1). An old
 // link to one of their periods (/classes/[periodId]) goes to the period's new
-// address. Students: Unit work (phase 6).
+// address. Students: Overview.
 export default function ClassPage({ params, searchParams }: PageProps<"/classes/[id]">) {
   return (
     <main className="mx-auto max-w-7xl px-4 pb-8 sm:px-6 lg:px-10 lg:pb-10">
@@ -79,13 +81,13 @@ async function ClassOrPeriod({ id, period, unit, view }: { id: string; period: s
   if (user.isTeacher) {
     const found = await findTeacherClass(user.id, id);
     if (found?.kind === "period") redirect(classStudentsPath(found.courseId, id));
-    if (found?.kind === "course") return <Overview teacherId={user.id} courseId={id} periodId={period} />;
+    if (found?.kind === "course") return <Dashboard teacherId={user.id} courseId={id} periodId={period} />;
   }
   // A teacher can also be enrolled as a student in someone else's class.
-  return <StudentClassDetail userId={user.id} id={id} unit={unit} view={view} />;
+  return <StudentClass userId={user.id} id={id} unit={unit} view={view} />;
 }
 
-async function Overview({ teacherId, courseId, periodId }: { teacherId: string; courseId: string; periodId: string | null }) {
+async function Dashboard({ teacherId, courseId, periodId }: { teacherId: string; courseId: string; periodId: string | null }) {
   const content = await getClassWork(teacherId, courseId);
   if (!content) notFound();
   const openPeriods = content.periods.filter((p) => !p.archived);
@@ -226,7 +228,7 @@ async function Overview({ teacherId, courseId, periodId }: { teacherId: string; 
 
   return (
     <div className="space-y-6">
-      <ClassHeader content={content} tab="overview" aside={periodFilter} />
+      <ClassHeader content={content} tab="dashboard" aside={periodFilter} />
 
       {pinned.length > 0 && (
         <section aria-labelledby="pinned-title" className="rounded-xl border border-violet-200 bg-violet-50/60 px-5 py-4" data-testid="pinned-resources">
@@ -386,20 +388,22 @@ async function Overview({ teacherId, courseId, periodId }: { teacherId: string; 
   );
 }
 
-// A student's class page, tab Unit work (docs/redesign-phase-6-plan.md §2). An
-// old link with one of their periods' ids goes to the class.
-async function StudentClassDetail({ userId, id, unit, view }: { userId: string; id: string; unit: string | null; view: UnitView | null }) {
+// A student's Overview of the class (docs/class-overview-design.md). An old
+// link with one of their periods' ids goes to the class, and one that opened a
+// unit here goes to Unit work.
+async function StudentClass({ userId, id, unit, view }: { userId: string; id: string; unit: string | null; view: UnitView | null }) {
   const found = await resolveStudentClass(userId, id);
   if (!found) notFound();
-  if (found.kind === "period") redirect(`/classes/${found.courseId}`);
+  if (found.kind === "period") redirect(classPath(found.courseId));
   if (found.status !== "active") return <StudentClassGone name={found.name} archived={found.status === "archived"} />;
-  const [courses, extraCredit, closedUnits] = await Promise.all([getStudentCourses(userId), getMyStarExtraCredit(id), getClosedUnits(id)]);
+  if (unit || view) redirect(classWorkPath(id, { unit, view }));
+  const [courses, overview] = await Promise.all([getStudentCourses(userId), getMyOverview(id)]);
   const course = courses.find((c) => c.id === id);
-  if (!course) notFound();
+  if (!course || !overview) notFound();
   return (
     <>
-      <StudentClassHeader course={course} tab="work" />
-      <UnitWork course={course} openUnit={unit} view={studentUnitView(course.unitView ?? "list", course.canSwitchUnitView === true, view)} extraCredit={extraCredit} closedUnits={closedUnits} />
+      <StudentClassHeader course={course} tab="overview" />
+      <StudentOverview course={course} overview={overview} />
     </>
   );
 }

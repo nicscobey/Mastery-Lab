@@ -173,6 +173,9 @@ const RPCS = [
   'admin_semester_rules', 'save_semester_rules', 'apply_semester_rules', 'undo_semester_rules', 'save_quarter_dates', 'late_work_closed',
   // Save changes: edits to open work wait on the page, then go out together.
   'keep_unsaved_edits', 'open_work_version', 'create_held_question', 'save_open_work', 'reading_version',
+  // The class's Overview for students and parents: contact details, added dates, and its readers.
+  'class_overview_setup', 'delete_course_date', 'family_class_overview', 'family_reading', 'family_syllabus', 'my_class_overview',
+  'save_course_date', 'save_teacher_contact',
 ].sort();
 // The daily calendar sync has no session: anon, and each refuses without the sync key.
 // The hand-in phone (H2) has no session either: each refuses without a live code.
@@ -267,10 +270,10 @@ after(async () => {
   await s.close();
 });
 
-test('134 tables, all with RLS enabled', async () => {
+test('137 tables, all with RLS enabled', async () => {
   const rows = await s.query(`select c.relname, c.relrowsecurity from pg_class c
     join pg_namespace n on n.oid = c.relnamespace where n.nspname = 'public' and c.relkind = 'r'`);
-  assert.equal(rows.length, 134);
+  assert.equal(rows.length, 137);
   assert.deepEqual(rows.filter((r) => !r.relrowsecurity).map((r) => r.relname), []);
 });
 
@@ -285,10 +288,10 @@ test('RLS policies are SELECT-only and cover every table except the two wrong-co
   assert.deepEqual(uncovered.map((r) => r.relname), ['enrollment_code_attempts', 'hand_in_code_guesses']);
 });
 
-test('authenticated: SELECT on 127 tables (not calendar_feeds or parent_family_codes) + teacher_invitations without code_hash; no other table privilege', async () => {
+test('authenticated: SELECT on 130 tables (not calendar_feeds or parent_family_codes) + teacher_invitations without code_hash; no other table privilege', async () => {
   const full = await s.query(`select c.relname from pg_class c join pg_namespace n on n.oid = c.relnamespace
     where n.nspname = 'public' and c.relkind = 'r' and has_table_privilege('authenticated', c.oid, 'SELECT')`);
-  assert.equal(full.length, 127);
+  assert.equal(full.length, 130);
   assert.ok(!full.some((r) => ['calendar_feeds', 'enrollment_code_attempts', 'parent_family_codes', 'teacher_invitations'].includes(r.relname)));
   const cols = await s.query(`select column_name from information_schema.column_privileges
     where grantee = 'authenticated' and table_schema = 'public' and table_name = 'teacher_invitations'
@@ -325,7 +328,7 @@ test('anon and service_role: no table, column, sequence or private-schema access
   }
 });
 
-test('authenticated can execute exactly the 353 RPCs, 55 RLS helpers and 18 view helpers; no function is executable by PUBLIC', async () => {
+test('authenticated can execute exactly the 361 RPCs, 55 RLS helpers and 18 view helpers; no function is executable by PUBLIC', async () => {
   const rows = await s.query(`select n.nspname, p.proname from pg_proc p join pg_namespace n on n.oid = p.pronamespace
     where n.nspname in ('public', 'private') and has_function_privilege('authenticated', p.oid, 'EXECUTE')
     order by 1, 2`);
@@ -369,6 +372,8 @@ test('function security configuration', async () => {
     'private.handle_new_user',
     // Writes a grade's history, which nobody else may.
     'private.log_grade_change',
+    // Asked only inside can_see_content_item: what a linked parent may open.
+    'private.family_can_read',
     ...DEFERRED_TRIGGER_FUNCTIONS.map((n) => `private.${n}`),
   ].sort();
   assert.deepEqual(definers, expected);

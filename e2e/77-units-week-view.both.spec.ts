@@ -165,7 +165,7 @@ test("2. Students see units as Week by week: the student gets it, sees only what
   const student = await context.newPage();
   try {
     // No switch, and asking for List in the address changes nothing.
-    await student.goto(`/classes/${chem.id}?view=list`);
+    await student.goto(`/classes/${chem.id}/work?view=list`);
     await closeTour(student);
     const switcher = student.getByTestId("unit-view-switch");
     const group = student.getByTestId("student-unit").filter({ hasText: unitName(browserName) });
@@ -197,7 +197,7 @@ test("2. Students see units as Week by week: the student gets it, sees only what
       await page.reload();
       await expect(allow).toBeChecked({ timeout: 2_000 });
     }).toPass();
-    await student.goto(`/classes/${chem.id}`);
+    await student.goto(`/classes/${chem.id}/work`);
     await expect(switcher.getByRole("link", { name: "Week by week" })).toHaveAttribute("aria-current", "page");
     await switcher.getByRole("link", { name: "List" }).click();
     await expect(student).toHaveURL(/view=list/);
@@ -219,7 +219,7 @@ test("2. Students see units as Week by week: the student gets it, sees only what
       await expect(page.getByTestId("unit-view-setting").getByRole("radio", { name: "List" })).toBeChecked({ timeout: 2_000 });
       await expect(allow).not.toBeChecked({ timeout: 2_000 });
     }).toPass();
-    await student.goto(`/classes/${chem.id}?view=week`);
+    await student.goto(`/classes/${chem.id}/work?view=week`);
     await expect(student.getByTestId("student-unit").filter({ visible: true }).filter({ hasText: unitName(browserName) })).toHaveCount(1);
     await expect(student.getByTestId("unit-view-switch")).toHaveCount(0);
     await expect(student.getByTestId("student-week")).toHaveCount(0);

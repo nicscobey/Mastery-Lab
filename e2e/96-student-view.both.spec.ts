@@ -36,7 +36,7 @@ async function enter(page: Page, from: string) {
 test("1. opens the class as the Test student; the bar stays from page to page; Switch period; Leave goes back", async ({ page }) => {
   await signIn(page);
   await enter(page, `/classes/${c.courseId}/units`);
-  await expect(page).toHaveURL(new RegExp(`/classes/${c.courseId}$`));
+  await expect(page).toHaveURL(new RegExp(`/classes/${c.courseId}/work$`));
   await expect(page.getByTestId("student-view-said")).toContainText("Student view is on. You're the Test student in Period 1.");
   await expect(bar(page)).toContainText("Student view: you’re the Test student in Period 1");
   // The practice is Period 2's only.
@@ -51,7 +51,7 @@ test("1. opens the class as the Test student; the bar stays from page to page; S
   await closeTour(page);
   await expect(bar(page)).toBeVisible();
 
-  await page.goto(`/classes/${c.courseId}`);
+  await page.goto(`/classes/${c.courseId}/work`);
   await bar(page).locator("summary", { hasText: "Switch period" }).click();
   await expect(bar(page).getByRole("button", { name: "Period 1", exact: true })).toHaveAttribute("aria-current", "true");
   await bar(page).getByRole("button", { name: "Period 2", exact: true }).click();

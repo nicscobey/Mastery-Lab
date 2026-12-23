@@ -32,7 +32,7 @@ const inDays = (n: number) => new Intl.DateTimeFormat("en-CA", { timeZone: "Amer
 const ana = (page: Page) => page.getByTestId("grades-row").filter({ hasText: "Ana Ortiz" });
 const closingRow = (page: Page) => page.getByTestId("closing-1").getByTestId("closing-class").filter({ hasText: courseName });
 
-test("the semester ends: the class's Overview says what's left, and the teacher says their grades are ready", async ({ page, browser }) => {
+test("the semester ends: the class's Dashboard says what's left, and the teacher says their grades are ready", async ({ page, browser }) => {
   await signIn(page, made.teacher);
   await page.goto(`/classes/${made.courseId}`);
   courseName = (await page.getByRole("heading", { level: 1 }).innerText()).trim();

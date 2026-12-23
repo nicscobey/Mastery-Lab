@@ -83,7 +83,7 @@ test("2. the student answers wrong then right, and writes an answer while offlin
   const ctx = await browser.newContext({ storageState: authFile("student") });
   await serveClip(ctx);
   const page = await ctx.newPage();
-  await page.goto(`/classes/${p2.id}`);
+  await page.goto(`/classes/${p2.id}/work`);
   await closeTour(page);
   await page.locator('[data-kind="video"]').filter({ hasText: title }).getByRole("link").first().click();
   await expect(page.getByTestId("video-skeleton")).toHaveCount(0, { timeout: 30_000 });
@@ -207,7 +207,7 @@ test("5. a link that stops working: the student's player reports it; Excuse it; 
   const lenaCtx = await browser.newContext({ storageState: authFile("lena") });
   await lenaCtx.route("https://media.example.org/**", (route) => route.fulfill({ status: 404, body: "gone" }));
   const lena = await lenaCtx.newPage();
-  await lena.goto(`/classes/${p3.id}`);
+  await lena.goto(`/classes/${p3.id}/work`);
   await closeTour(lena);
   await lena.locator('[data-kind="video"]').filter({ hasText: title }).getByRole("link").first().click();
   await expect(lena.getByText("This video isn't available. Your teacher has been told.")).toBeVisible({ timeout: 30_000 });
@@ -238,7 +238,7 @@ test("5. a link that stops working: the student's player reports it; Excuse it; 
   // Lena: excused, and it isn't due for her any more.
   await lena.reload();
   await expect(lena.getByTestId("video-excused-note")).toContainText("Your teacher excused this video");
-  await lena.goto(`/classes/${p3.id}`);
+  await lena.goto(`/classes/${p3.id}/work`);
   await expect(lena.locator('[data-kind="video"]').filter({ hasText: title })).toContainText("Excused");
   await lenaCtx.close();
   await ctx.close();
