@@ -38,12 +38,17 @@ const px = (v: string) => Number.parseFloat(v) || 0;
 /** One laid-out section as a picture that can be drawn part by part. */
 async function pictureOf(section: HTMLElement, width: number, height: number): Promise<HTMLImageElement> {
   const { toSvg } = await import("html-to-image");
-  const url = await toSvg(section, { width, height, skipFonts: true, backgroundColor: "#fff", style: { margin: "0", boxShadow: "none" } });
-  // Its own size is the size it's drawn at, so it stays sharp.
-  const comma = url.indexOf(",") + 1;
-  const svg = decodeURIComponent(url.slice(comma)).replace(/^<svg([^>]*?) width="[^"]*" height="[^"]*"/, `<svg$1 width="${width * SCALE}" height="${height * SCALE}"`);
+  // Drawn at its final size, so it stays sharp. Scaled with a transform, not the picture's viewBox:
+  // Safari leaves positioned parts of the page out of a viewBox's scale, and they come out small and moved.
+  const url = await toSvg(section, {
+    width: width * SCALE,
+    height: height * SCALE,
+    skipFonts: true,
+    backgroundColor: "#fff",
+    style: { margin: "0", boxShadow: "none", width: `${width}px`, height: `${height}px`, transform: `scale(${SCALE})`, transformOrigin: "0 0" },
+  });
   const img = new Image();
-  img.src = url.slice(0, comma) + encodeURIComponent(svg);
+  img.src = url;
   await img.decode();
   return img;
 }
