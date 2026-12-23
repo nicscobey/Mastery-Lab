@@ -26,15 +26,18 @@ after student-ready's migrations.
 
 ## Checks
 
-Run on this branch, in the cloud:
+First full run on GitHub (0a7a104): typecheck, lint, build, unit tests and the
+database suite passed. No problem in the app was found. Two problems in the test
+setup, fixed since:
 
-- Types and lint: clean. Database suite: 734 pass.
-- Unit tests: 932 pass. One more, `lib/test/safe-fetch.test.ts` ("too big, not
-  found, and no answer"), is cancelled here. This branch doesn't touch that
-  file or what it tests; check it on GitHub.
-- Browser tests, Chromium, the 16 spec files for the pages this touches: 123 pass.
-- **Not run:** WebKit, the full browser suite, the Mac-only specs. Those come
-  before any deploy.
+- The import specs shared one test teacher, who hit the app's limit of 30
+  imports a day. Specs 67 and 99 now have their own (`importTeacher`).
+- Lane a ran past its 30 minutes. The browser tests are now five lanes, evened
+  out by measured times (`e2e/lanes.mjs`). No test was dropped and no limit raised.
+
+With both fixes, every spec the cloud runs passes in Chromium in the new lanes:
+526 passed, 0 failed. The next full run on GitHub adds WebKit. Mac-only passed on 0a7a104
+(63 of 63); only test setup and notes changed after it.
 
 ## Hand test
 

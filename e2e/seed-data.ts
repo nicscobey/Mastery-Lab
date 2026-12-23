@@ -12,6 +12,8 @@ export type Seed = {
   newTeacher: { email: string };
   /** A teacher with exactly one class. */
   oneTeacher: { email: string };
+  /** Some of the Canvas import specs (a teacher can start 30 imports a day). */
+  importTeacher: { email: string };
   bio: { id: string; name: string };
   /** The signed-in student (in Period 2, has answered Moles practice). */
   studentId: string;
@@ -77,7 +79,7 @@ export type Seed = {
 // e2e/run.mjs gives each lane of tests its own seed and sign-ins (E2E_SEED_FILE, E2E_AUTH_DIR).
 export const seed: Seed = JSON.parse(readFileSync(process.env.E2E_SEED_FILE ?? path.join(__dirname, ".seed.json"), "utf8"));
 
-export type Account = "teacher" | "student" | "lena" | "newTeacher" | "oneTeacher";
+export type Account = "teacher" | "student" | "lena" | "newTeacher" | "oneTeacher" | "importTeacher";
 
 export const authFile = (who: Account) => path.join(process.env.E2E_AUTH_DIR ?? path.join(__dirname, ".auth"), `${who}.json`);
 

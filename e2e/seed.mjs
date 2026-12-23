@@ -170,6 +170,9 @@ try {
   };
   const newTeacher = await makeTeacher('newteacher');
   const oneTeacher = await makeTeacher('oneclass');
+  // For some of the Canvas import specs: a teacher can start 30 imports a day,
+  // and one teacher for all of them, in both browsers, ran into that.
+  const importTeacher = await makeTeacher('imports');
   const bio = await createCourse(s, oneTeacher.id, `Biology ${tag}`, ['Period 4']);
 
   // Phase 5 (Grades): Earth Science, Period 1 and Period 4. Rocks practice is
@@ -327,6 +330,7 @@ try {
     lena: { email: lena.email },
     newTeacher: { email: newTeacher.email },
     oneTeacher: { email: oneTeacher.email },
+    importTeacher: { email: importTeacher.email },
     bio: { id: bio.courseId, name: `Biology ${tag}` },
     chem: {
       id: chem.courseId,

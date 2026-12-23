@@ -9,10 +9,10 @@ import { authFile, seed } from "./seed-data";
 // import the pages are draft resources whose pictures, files and links work,
 // with nothing of Canvas's left in them.
 
-test.use({ storageState: authFile("oneTeacher") });
+test.use({ storageState: authFile("importTeacher") });
 
 const newClass = (name: string) =>
-  execFileSync("node", ["e2e/course-fixture.mjs", seed.oneTeacher.email, name], { encoding: "utf8" }).trim();
+  execFileSync("node", ["e2e/course-fixture.mjs", seed.importTeacher.email, name], { encoding: "utf8" }).trim();
 const fileOf = () => ({ name: "kitchen-science-export.imscc", mimeType: "application/octet-stream", buffer: Buffer.from(zip(madeUpCourse({ pages: true }))) });
 const filesReady = (page: Page) => page.getByTestId("import-files-ready");
 const total = (page: Page, name: string) => page.getByTestId("import-report").locator("dl > div").filter({ has: page.getByText(name, { exact: true }) }).locator("dd");

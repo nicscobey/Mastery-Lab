@@ -7,10 +7,10 @@ import { authFile, seed } from "./seed-data";
 // late rules, points and due dates come over with the course, and graded
 // assignments become hand-ins.
 
-test.use({ storageState: authFile("oneTeacher") });
+test.use({ storageState: authFile("importTeacher") });
 
 const newClass = (name: string) =>
-  execFileSync("node", ["e2e/course-fixture.mjs", seed.oneTeacher.email, name], { encoding: "utf8" }).trim();
+  execFileSync("node", ["e2e/course-fixture.mjs", seed.importTeacher.email, name], { encoding: "utf8" }).trim();
 /** Three weeks from now, so it's still to come whenever this runs. */
 const due = new Date(Math.floor(Date.now() / 60_000) * 60_000 + 21 * 86_400_000).toISOString().replace(".000Z", "Z");
 const fileOf = () => ({ name: "kitchen-science-export.imscc", mimeType: "application/octet-stream", buffer: Buffer.from(zip(madeUpCourse({ grades: true, due }))) });

@@ -8,10 +8,11 @@
 //   - 23 writes the school calendar that 26 and 31 use (31 checks it's there).
 // Every spec file falls in exactly one lane (run.mjs checks, and stops if a
 // new file fits none: add its prefix to a lane). The lanes are balanced by how
-// long each file took in a full run (Dec 18, 2026), and the 3D lab specs are
-// spread out because they are the heaviest on the processor.
+// long each file took in a full run (Dec 23, 2026), counting .both specs twice
+// (Chromium and WebKit). A cloud computer stops a lane at 30 minutes, so keep
+// them even: before adding a long spec, pick the shortest lane.
 //
-// Four lanes. The 3D lab specs share one lane ("labs"): each draws the lab
+// Five lanes. The 3D lab specs share one lane ("labs"): each draws the lab
 // in software (no graphics card in the test browser), which takes several
 // processor cores, so two at once slowed everything (load over 100 on this
 // 8-core Mac). The other lanes are pages and forms, which are light. Each
@@ -19,9 +20,10 @@
 // docs/review/faster-checks.md.
 const range = (from, to) => Array.from({ length: to - from + 1 }, (_, i) => String(from + i).padStart(2, '0'));
 export const LANES = [
-  { name: 'a', prefixes: [...range(0, 14), '32', '83', '87', '88', '89', '90', '91', '92', '93', '95'] },
-  { name: 'b', prefixes: [...range(15, 22), '52', '53', '54', '56', '65', '66', '70', '72', '73', '75', '77', '80', '85', '86', '94', '96', '97', '98'] },
-  { name: 'c', prefixes: [...range(23, 29), '31', '44', '45', '46', '47', '48', '49', '50', '51', '57', '58', '59', '60', '61', '62', '63', '64', '67', '68', '69', '71', '74', '76', '78', '79', '84', '99'] },
+  { name: 'a', prefixes: [...range(0, 14), '32', '62', '67', '74', '78', '79', '84', '96', '97', '98', '99'] },
+  { name: 'b', prefixes: [...range(15, 22), '52', '53', '54', '56', '65', '66', '70', '72', '73', '75', '77', '80', '85', '86', '94'] },
+  { name: 'c', prefixes: [...range(23, 29), '31', '44', '45', '46', '47', '48', '49', '50', '51', '57', '58', '59', '60', '61', '63', '64', '68', '69', '71', '76'] },
+  { name: 'd', prefixes: ['83', '87', '88', '89', '90', '91', '92', '93', '95'] },
   { name: 'labs', prefixes: ['30', '33', '34', '35', '36', '37', '38', '39', '40'] },
 ];
 
