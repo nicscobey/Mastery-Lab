@@ -86,6 +86,7 @@ const problems = (page: Page) =>
 /** Checks the page at four sizes. Without an address: the page as it stands, with whatever is open. */
 export async function check(page: Page, name: string, url?: string) {
   const cdp = url ? null : await page.context().newCDPSession(page);
+  const own = cdp && (await page.evaluate(() => [innerWidth, innerHeight]));
   for (const [size, [width, height]] of Object.entries(SIZES)) {
     if (url) {
       await page.setViewportSize({ width, height });
@@ -124,4 +125,9 @@ export async function check(page: Page, name: string, url?: string) {
     expect.soft(wrong, `${name}, ${size}`).toEqual([]);
   }
   await cdp?.detach();
+  if (own) {
+    // Back at its own size before the test goes on: a click while the page is still moving lands on the wrong thing.
+    await expect.poll(() => page.evaluate(() => [innerWidth, innerHeight])).toEqual(own);
+    await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => r(null)))));
+  }
 }
