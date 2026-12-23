@@ -34,7 +34,7 @@ Review and hand test: `docs/review/white-top-and-tabs.md`. No migrations.
 - Editors and the Canvas import show steps with circles.
 - A parent's page for each student has three tabs.
 
-# Navy unit bars and striped tables (Dec 23, 2026)
+# Navy unit bars and striped tables (Dec 23, 2026): live
 
 Branch `claude/project-thread-gg6uio`, on top of the second release (`99bc214`).
 Review and hand test: `docs/review/unit-bars-and-tables.md`. No migrations of

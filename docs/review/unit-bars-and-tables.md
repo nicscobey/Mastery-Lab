@@ -1,4 +1,4 @@
-# Navy unit bars and striped tables (Dec 23, 2026)
+# Navy unit bars and striped tables (Dec 23, 2026): live
 
 Branch `claude/project-thread-gg6uio`, on top of the second release (`99bc214`).
 **No migrations of its own.** Appearance only. Nic picked 41A for Units and 43
@@ -42,7 +42,8 @@ for tables.
 
 ## Checks
 
-To be filled in when the tests have run. New tests are in
+On `e30cb6e`: GitHub run 51294379029, 628 passed, 0 failed; on the Mac, 63
+passed, 0 failed. The hosted database needed nothing. New tests are in
 `e2e/88-look.spec.ts`: bar colors open, closed and printed; rows edge to edge;
 the gradebook's rows after each period; the Students list after a search; and
 the student's units.
