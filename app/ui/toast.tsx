@@ -46,7 +46,7 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
           <div
             key={toast.id}
             data-testid="toast"
-            className="pointer-events-auto flex max-w-md items-center gap-4 rounded-[10px] border-[1.5px] border-white bg-ink py-2 pr-2 pl-4 text-sm text-white shadow-[0_10px_28px_rgb(0_24_48/0.45)]"
+            className="pointer-events-auto flex max-w-md items-center gap-4 rounded-[10px] border-[1.5px] border-white bg-ink py-2 pr-2 pl-4 text-sm text-white shadow-[0_10px_28px_rgb(20_26_34/0.35)]"
             onMouseEnter={() => setHeld(true)}
             onMouseLeave={() => setHeld(false)}
             onFocus={() => setHeld(true)}

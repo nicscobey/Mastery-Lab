@@ -435,7 +435,7 @@ function DayCell({
               href={i.href}
               tabIndex={-1}
               onClick={(e) => e.stopPropagation()}
-              className={`block truncate rounded border-l-4 bg-paleblue px-1 py-0.5 text-xs leading-tight text-slate-900 hover:bg-brand-50 ${
+              className={`block truncate rounded border-l-4 bg-gray px-1 py-0.5 text-xs leading-tight text-slate-900 hover:bg-brand-50 ${
                 i.bold ? "font-bold" : ""
               }`}
               style={{ borderLeftColor: classColorHex(i.color) }}

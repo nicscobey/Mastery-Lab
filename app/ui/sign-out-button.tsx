@@ -26,7 +26,7 @@ export function SignOutButton({ className = "" }: { className?: string }) {
           window.location.href = "/login";
         })
       }
-      className={`rounded-lg text-sm font-medium text-white hover:bg-white/14 ${className}`}
+      className={`text-sm font-medium ${className}`}
     >
       {pending ? "Signing out…" : "Sign out"}
     </button>

@@ -52,7 +52,7 @@ test.describe("teacher", () => {
     });
 
   // Sizes and grays on paper stay as they were before the look, so they aren't measured here.
-  test("printing a page: black words on white, no menu and no blue bar", async ({ page }) => {
+  test("printing a page: black words on white, no menu and no navy bar", async ({ page }) => {
     await page.goto(`/classes/${earth.id}/grades`);
     await settled(page);
     await page.emulateMedia({ media: "print" });
@@ -125,10 +125,52 @@ test("menus, a pop-up, practice and an assessment, while they're open: easy to s
   await check(page, "assessment-settings", `${cls}/tests/${k.quizId}?tab=settings`);
   await check(page, "assessment-results", `${cls}/tests/${k.quizId}?tab=results`);
   await check(page, "class-grades", `${cls}/grades?unit=all`);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(`${cls}/grades?unit=all`);
+  await settled(page);
+  await page.getByRole("button", { name: /^Options for / }).first().click();
+  await expect(page.getByTestId("column-menu")).toBeVisible();
+  await check(page, "grades-menu");
   await page.goto(`${cls}/units`);
   await settled(page);
   await page.locator("summary", { hasText: "+ New" }).click();
   await check(page, "new-menu");
+  // The two lists beside the slim menu; only computers have them.
+  for (const [name, tour, list] of [["class-list", "nav-my-classes", "class-list"], ["person-menu", "nav-profile", "person-menu"]]) {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto(`${cls}/units`);
+    await settled(page);
+    await page.locator(`aside [data-tour="${tour}"]`).click();
+    await expect(page.getByTestId(list).filter({ visible: true })).toBeInViewport({ ratio: 1 });
+    await check(page, name);
+  }
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(`${cls}/units`);
+  await settled(page);
+  await page.locator('[data-tour="menu-button"]').click();
+  await expect(page.locator('[data-tour="nav-profile"]').filter({ visible: true })).toBeVisible();
+  await check(page, "phone-menu");
+  await page.keyboard.press("Escape");
+  await page.setViewportSize({ width: 1440, height: 900 });
+
+  // Student view: its bar stays below the page, the slim menu and the menu's lists.
+  await page.goto(`${cls}/units`);
+  await settled(page);
+  await page.getByTestId("see-as-student").click();
+  const bar = page.getByTestId("student-view-bar");
+  await expect(bar).toBeVisible({ timeout: 30_000 });
+  await closeTour(page);
+  await check(page, "student-view");
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.locator('aside [data-tour="nav-profile"]').click();
+  const person = page.getByTestId("person-menu").filter({ visible: true });
+  await expect(person).toBeInViewport({ ratio: 1 });
+  const [list, strip] = [(await person.boundingBox())!, (await bar.boundingBox())!];
+  expect(list.y + list.height).toBeLessThanOrEqual(strip.y);
+  await check(page, "student-view-menu");
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await bar.getByRole("button", { name: "Leave student view" }).click();
+  await expect(bar).toBeHidden({ timeout: 30_000 });
 
   await signIn(page, k.studentEmail);
   await page.goto(`/assignments/${k.assignmentId}`);

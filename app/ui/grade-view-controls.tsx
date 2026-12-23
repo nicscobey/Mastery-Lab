@@ -24,7 +24,7 @@ export function GroupByPeriod({ courseId, initial }: { courseId: string; initial
             setOn(!on);
             save.saveNow(!on);
           }}
-          className="size-4 rounded border-slate-300 text-brand-600 focus:ring-brand-500"
+          role="switch"
         />
         Group by period
       </label>

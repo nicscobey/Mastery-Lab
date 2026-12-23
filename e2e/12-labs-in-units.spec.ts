@@ -298,7 +298,7 @@ test.describe("student", () => {
   test("no lab without an assignment: not in the menu, not on Home, not by typing an address", async ({ page }) => {
     await page.goto("/");
     const nav = page.getByRole("navigation", { name: "Main" });
-    await expect(nav.getByRole("link", { name: "Classes", exact: true })).toBeVisible();
+    await expect(nav.getByRole("button", { name: "Classes", exact: true })).toBeVisible();
     await expect(page.getByRole("link", { name: "Labs", exact: true })).toHaveCount(0);
     await expect(page.getByText("Practice on your own")).toHaveCount(0);
     await page.goto("/labs");

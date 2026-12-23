@@ -49,7 +49,7 @@ export function SaltySays({
         {line && (
           <p
             key={line}
-            className={`rounded-2xl border-[1.5px] border-navy bg-white px-4 py-3 text-base leading-snug text-slate-800 motion-safe:animate-[bubble-in_320ms_ease-out_80ms_both] ${column ? "rounded-t-md" : "rounded-l-md"}`}
+            className={`rounded-2xl border border-itemline bg-white px-4 py-3 text-base leading-snug text-slate-800 motion-safe:animate-[bubble-in_320ms_ease-out_80ms_both] ${column ? "rounded-t-md" : "rounded-l-md"}`}
             data-testid={`${testId}-line`}
           >
             <span className="sr-only">Salty: </span>
@@ -69,7 +69,7 @@ export function MissionHeader({ skill, marks }: { skill: string; marks: boolean[
   return (
     <div data-testid="mission-header">
       <p className="text-xs font-semibold text-slate-500">Mission</p>
-      <p className="text-base font-bold text-slate-900" data-testid="mission-title">
+      <p className="text-base font-bold text-navy" data-testid="mission-title">
         {missionTitle(skill, proficient)}
       </p>
       {marks && (
@@ -130,7 +130,7 @@ export function QuestStart({
       <SaltySays line={startLine(skills)} mood={startMood(skills)} />
       {stars}
       {skills.length > 0 && (
-        <div className="rounded-[10px] border-[1.5px] border-itemline bg-white px-4 py-3">
+        <div className="rounded-[10px] border border-itemline bg-white px-4 py-3">
           <h3 className="text-sm font-bold text-slate-900">Your skills in this practice</h3>
           <ul className="mt-2 space-y-1.5" data-testid="quest-skills">
             {skills.map((s) => (
@@ -197,11 +197,11 @@ export function QuestResults({
         </div>
       ))}
       <dl className="grid grid-cols-2 gap-3" data-testid="attempt-score">
-        <div className="rounded-[10px] border-[1.5px] border-itemline bg-white px-4 py-3">
+        <div className="rounded-[10px] border border-itemline bg-white px-4 py-3">
           <dt className="text-xs text-slate-600">Answered</dt>
           <dd className="text-2xl font-extrabold text-slate-900">{answered}</dd>
         </div>
-        <div className="rounded-[10px] border-[1.5px] border-itemline bg-white px-4 py-3">
+        <div className="rounded-[10px] border border-itemline bg-white px-4 py-3">
           <dt className="text-xs text-slate-600">Right</dt>
           <dd className="text-2xl font-extrabold text-slate-900">{correct}</dd>
         </div>

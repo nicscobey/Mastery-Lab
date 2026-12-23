@@ -1,6 +1,6 @@
 import { CLOSABLE, termName, type Term } from "@/lib/semesters";
 import { PageTabs, PagePicker } from "@/app/ui/page-tabs";
-import { PageTop, backLinkClass } from "@/app/ui/page-top";
+import { PageTop } from "@/app/ui/page-top";
 import Link from "next/link";
 import { KindTag } from "@/app/ui/kind-tag";
 import { classGradesPath, classSyllabusPath, studentResourcePath } from "@/lib/paths";
@@ -34,12 +34,9 @@ export function StudentClassHeader({ course, tab }: { course: StudentCourse; tab
   ];
   return (
     <PageTop tabs>
-      <Link href="/classes" className={`${backLinkClass} sideways:hidden`}>
-        &larr; Classes
-      </Link>
-      <div className="sideways:flex sideways:min-h-11 sideways:items-center sideways:justify-between sideways:gap-4 sideways:pb-1">
+      <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1 sideways:min-h-11 sideways:flex-nowrap sideways:items-center sideways:justify-between sideways:pb-1">
         <h1 className="page-title sideways:truncate">{course.name}</h1>
-        <p className="mt-1 text-sm text-slate-600 sideways:hidden">
+        <p className="text-sm text-slate-600 sideways:hidden">
           {[course.periodLabel, current && `Now: ${current.title}`].filter(Boolean).join(" · ")}
         </p>
         <PagePicker tabs={tabs} current={tab} label="Class" />
@@ -161,8 +158,8 @@ export function UnitWork({
         <summary className="unit-summary flex cursor-pointer flex-wrap items-center justify-between gap-x-4 gap-y-1 px-5 py-3">
           <span className="flex items-center gap-2">
             <DetailsCaret />
-            <span className="text-lg leading-tight font-semibold">{g.title}</span>
-            {isCurrent && <span className="unit-current rounded-md px-2 py-0.5 text-sm font-bold">Current</span>}
+            <span className="text-lg leading-tight font-bold text-navy group-open:text-xl">{g.title}</span>
+            {isCurrent && <span className="unit-current px-2 py-0.5 text-sm font-bold">Current</span>}
           </span>
           <span className="text-sm">
             {g.skills.length > 0 && `Proficient in ${proficient} of ${g.skills.length} ${skillsWord(g.skills.length)} · `}
@@ -209,7 +206,7 @@ export function UnitWork({
               </p>
             ))}
           {g.skills.length > 0 && (
-            <div className="border-t border-headline bg-lightblue px-5 py-4" data-testid="my-skills-here">
+            <div className="border-t border-slate-200 px-5 py-4" data-testid="my-skills-here">
               <h3 className="text-base font-semibold text-slate-900">My skills here</h3>
               <p className="mt-1 text-sm text-slate-700">
                 You&rsquo;re proficient in{" "}
@@ -266,8 +263,8 @@ export function UnitWork({
         return (
           closed.length > 0 && (
             <details key={t} open={closed.some((g) => g.id === openId)} className="group/closed panel" data-testid="closed-semester">
-              <summary className="cursor-pointer px-5 py-4 hover:bg-lightblue">
-                <span className="text-lg font-semibold text-slate-900">{termName(t)} · Closed</span>{" "}
+              <summary className="cursor-pointer px-5 py-4 hover:bg-gray">
+                <span className="text-lg font-bold text-navy">{termName(t)} · Closed</span>{" "}
                 <span className="text-sm text-slate-700">{closed.length === 1 ? "1 unit" : `${closed.length} units`} to review and practice. Your grade for it doesn&rsquo;t change.</span>
               </summary>
               <div className="space-y-4 px-3 pb-3">{closed.map(unit)}</div>
@@ -385,7 +382,7 @@ function StudentWeek({ g }: { g: UnitGroup }) {
 
 /** One thing in a day's column: its title (one tap opens it) and one short line. */
 function WeekCell({ t }: { t: WeekThing }) {
-  const box = "relative rounded-lg border-[1.5px] border-itemline bg-white px-2.5 py-2 hover:bg-paleblue";
+  const box = "relative rounded-lg border border-itemline bg-white px-2.5 py-2 hover:bg-gray";
   if (t.kind === "note" && t.n.kind === "text") {
     return (
       <li data-testid="student-week-item">
@@ -425,7 +422,7 @@ function WeekCell({ t }: { t: WeekThing }) {
   }
   if (t.kind === "upcoming") {
     return (
-      <li className="rounded-lg border-[1.5px] border-dashed border-box bg-white px-2.5 py-2 text-slate-500" data-testid="student-week-item">
+      <li className="rounded-lg border border-dashed border-box bg-white px-2.5 py-2 text-slate-500" data-testid="student-week-item">
         <span className="block truncate font-medium">{t.u.title}</span>
         <span className="block text-xs">
           Opens <LocalTime value={t.u.opensAt} weekday />

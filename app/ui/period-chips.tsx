@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { shortPeriod } from "@/lib/class-units";
 
-/** "All periods, P2, P3 …" as links; the selected one is marked as the current page. They sit in the blue top. */
+/** "All periods, P2, P3 …" as links; the selected one is marked as the current page. They sit in the navy top. */
 export function PeriodChips({
   periods,
   selectedId,

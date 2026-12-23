@@ -92,7 +92,7 @@ export function KindTag({
 }: {
   kind: BoardActivity["kind"];
   testKind?: "quiz" | "test";
-  /** In a list of work: the icon on a light blue square. */
+  /** In a list of work: the icon in navy. */
   tile?: boolean;
   width?: string;
   /** Another word for the kind (students see "Quiz" or "Test", not "Assessment"). */
@@ -106,7 +106,7 @@ export function KindTag({
     <span className={`inline-flex ${tile ? "sm:w-30" : width} shrink-0 items-center gap-2 text-xs font-medium text-slate-600`}
       title={word} data-kind-tag={kind}>
       {tile ? (
-        <span className="flex size-9 shrink-0 items-center justify-center rounded-md bg-lightblue text-navy">
+        <span className="flex size-9 shrink-0 items-center justify-center rounded-md text-navy">
           <KindIcon kind={kind} />
         </span>
       ) : (

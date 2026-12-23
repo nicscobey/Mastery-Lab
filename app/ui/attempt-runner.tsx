@@ -732,7 +732,7 @@ export function AttemptRunner({ attempt, showTour = false }: { attempt: AttemptV
             type="button"
             onClick={endSession}
             disabled={pending} aria-busy={pending}
-            className={secondaryButtonClass}
+            className={primaryButtonClass}
             data-tour="end-session"
           >
             End session
@@ -835,11 +835,11 @@ export function AttemptRunner({ attempt, showTour = false }: { attempt: AttemptV
           data-testid="question-card"
         >
         <Panel>
-          <div className="border-b-[1.5px] border-navy bg-paleblue px-5 py-3 sideways:px-4 sideways:py-2">
+          <div className="border-b-2 border-greenline bg-gray px-5 py-3 sideways:px-4 sideways:py-2">
           {quest ? (
             <MissionHeader skill={titleFor.get(shown.objectiveId) ?? "this skill"} marks={marks[shown.objectiveId] ?? null} />
           ) : (
-            <p className="text-base font-bold text-slate-900">{titleFor.get(shown.objectiveId)}</p>
+            <p className="text-base font-bold text-navy">{titleFor.get(shown.objectiveId)}</p>
           )}
           <NextGoal marks={marks[shown.objectiveId] ?? null} />
           </div>

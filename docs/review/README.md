@@ -33,6 +33,15 @@ Branch `claude/project-thread-i9mjx3`. Review and hand test:
 - Overview, Students, Grades, Syllabus and Settings no longer load the whole
   class. Nothing on them should look different.
 
+# Look 38: navy frame, white pages (Dec 22, 2026): live
+
+Branch `claude/project-thread-gg6uio`. Review: `docs/review/look-38.md`.
+No migrations.
+
+- White and gray pages with thin green lines; navy only for the menu and the
+  top.
+- A slim menu; My Classes opens the class list beside it.
+
 # Student view (Dec 22, 2026): live
 
 Branch `claude/project-thread-9q9hmy`. Review and hand test:
