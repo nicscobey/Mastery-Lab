@@ -48,7 +48,7 @@ async function seePeriodTwo(page: Page) {
   const bar = page.getByTestId("student-view-bar");
   await expect(bar).toContainText("Test student in");
   if (!(await bar.innerText()).includes("Test student in Period 2")) {
-    await bar.getByText("Switch period").click();
+    await bar.locator("summary", { hasText: "Switch period" }).click();
     await bar.getByRole("button", { name: "Period 2", exact: true }).click();
   }
   await expect(bar).toContainText("Test student in Period 2");

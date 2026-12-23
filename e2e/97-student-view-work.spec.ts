@@ -41,7 +41,7 @@ test("1. takes a quiz in full screen: the bar is still there, on top", async ({ 
   await page.getByTestId("see-as-student").click();
   await expect(page).toHaveURL(new RegExp(`/tests/${c.periodQuizId}$`));
   // The bar is the first place Tab goes. One period: nothing to switch to.
-  await expect(bar(page).getByText("Switch period")).toHaveCount(0);
+  await expect(bar(page).locator("summary", { hasText: "Switch period" })).toHaveCount(0);
   await page.keyboard.press("Tab");
   await expect(bar(page).getByRole("button", { name: "Reset" })).toBeFocused();
 
@@ -56,6 +56,9 @@ test("1. takes a quiz in full screen: the bar is still there, on top", async ({ 
       return Boolean(at?.closest('[data-testid="student-view-bar"]'));
     });
   await expect.poll(onTop).toBe(true);
+  // And it works there.
+  await bar(page).getByRole("button", { name: "Reset" }).click();
+  await page.getByTestId("student-reset").getByRole("button", { name: "Cancel" }).click();
 
   const choice = main.getByTestId("test-question").filter({ hasText: "Which unit" });
   await choice.locator("label", { hasText: "mol/L" }).getByRole("radio").check();

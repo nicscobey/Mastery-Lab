@@ -79,7 +79,8 @@ export function StudentViewHost({ view }: { view: StudentView | null }) {
 
   return (
     <>
-      <p role="status" className="sr-only" data-testid="student-view-said">
+      {/* Read out, but not a "status": pages look for their own. */}
+      <p aria-live="polite" className="sr-only" data-testid="student-view-said">
         {said}
       </p>
       {mine && <Bar view={mine} said={said} />}
@@ -97,21 +98,37 @@ function Bar({ view, said }: { view: StudentView; said: string }) {
   const period = periodName(view);
 
   // In the browser's top layer, so it also shows over a full-screen page.
-  // Going full screen puts that page on top: the bar is shown again, above it.
+  // Going full screen puts that page on top, and Chrome then ignores clicks on
+  // everything outside it: the bar moves inside it, and back when it ends.
   useEffect(() => {
     const el = frame.current;
     if (!el || typeof el.showPopover !== "function") return;
+    const home = el.parentElement!;
+    const next = el.nextSibling;
+    const place = (full: Element | null) => {
+      // A video or another site's frame can't hold it: there it only shows on top.
+      const inside = full && full !== document.documentElement && !full.matches("iframe, video, canvas, img") ? full : null;
+      if (inside) {
+        if (el.parentElement !== inside) inside.prepend(el);
+      } else if (el.parentElement !== home) {
+        home.insertBefore(el, next?.parentNode === home ? next : null);
+      }
+    };
     const show = () => {
-      if (!el.isConnected) return;
-      // Hiding it would drop the keyboard's place in it.
+      // Moving or hiding it would drop the keyboard's place in it.
       const from = el.contains(document.activeElement) ? (document.activeElement as HTMLElement) : null;
-      if (el.matches(":popover-open")) el.hidePopover();
+      if (el.isConnected && el.matches(":popover-open")) el.hidePopover();
+      place(document.fullscreenElement);
+      if (!el.isConnected) return;
       el.showPopover();
       from?.focus();
     };
     show();
     document.addEventListener("fullscreenchange", show);
-    return () => document.removeEventListener("fullscreenchange", show);
+    return () => {
+      document.removeEventListener("fullscreenchange", show);
+      place(null);
+    };
   }, []);
 
   const closeMenus = () => frame.current?.querySelectorAll("details[open]").forEach((d) => d.removeAttribute("open"));

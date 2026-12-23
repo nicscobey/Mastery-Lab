@@ -52,7 +52,7 @@ test("1. opens the class as the Test student; the bar stays from page to page; S
   await expect(bar(page)).toBeVisible();
 
   await page.goto(`/classes/${c.courseId}`);
-  await bar(page).getByText("Switch period").click();
+  await bar(page).locator("summary", { hasText: "Switch period" }).click();
   await expect(bar(page).getByRole("button", { name: "Period 1", exact: true })).toHaveAttribute("aria-current", "true");
   await bar(page).getByRole("button", { name: "Period 2", exact: true }).click();
   await expect(bar(page)).toContainText("Test student in Period 2");
