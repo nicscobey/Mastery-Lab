@@ -50,8 +50,7 @@ export function findPage(rgba: Uint8ClampedArray | Uint8Array, w: number, h: num
   }
   const radius = Math.max(2, Math.round(Math.max(w, h) / 80));
   const closed = rank(rank(luma, w, h, radius, true), w, h, radius, false);
-  // Blue ink isn't a colored page.
-  for (let j = 0; j < n; j += 1) if (closed[j] - luma[j] > 24) colored[j] = 0;
+  inkIsNotColor(colored, luma, closed, w, h, 2 * radius);
 
   let best: { quad: Point[]; area: number; score: number } | null = null;
   const label = new Int32Array(n);
@@ -105,6 +104,23 @@ export function findPage(rgba: Uint8ClampedArray | Uint8Array, w: number, h: num
   if (!best || best.area < n * MIN_SEEN_AREA) return { state: "none" };
   const quad = inOrder(best.quad).map((p) => ({ x: p.x / w, y: p.y / h })) as Quad;
   return { state: best.area < n * MIN_AREA ? "far" : "page", quad };
+}
+
+/** Blue ink isn't a colored page: a dark colored mark is let off where less than half of what's around it is colored. (White print on a blue poster isn't.) */
+function inkIsNotColor(colored: Uint8Array, luma: Uint8Array, closed: Uint8Array, w: number, h: number, r: number) {
+  // Sums from the top left corner, so any square is quick to count.
+  const sum = new Uint32Array((w + 1) * (h + 1));
+  for (let y = 0; y < h; y += 1) for (let x = 0, row = 0; x < w; x += 1) {
+    row += colored[y * w + x];
+    sum[(y + 1) * (w + 1) + x + 1] = sum[y * (w + 1) + x + 1] + row;
+  }
+  for (let y = 0; y < h; y += 1) for (let x = 0; x < w; x += 1) {
+    const j = y * w + x;
+    if (!colored[j] || closed[j] - luma[j] <= 24) continue;
+    const [x0, x1, y0, y1] = [Math.max(0, x - r), Math.min(w, x + r + 1), Math.max(0, y - r), Math.min(h, y + r + 1)];
+    const count = sum[y1 * (w + 1) + x1] - sum[y0 * (w + 1) + x1] - sum[y1 * (w + 1) + x0] + sum[y0 * (w + 1) + x0];
+    if (count < 0.5 * (x1 - x0) * (y1 - y0)) colored[j] = 0;
+  }
 }
 
 /** A cropped photo's page must be at least this part of the photo. */

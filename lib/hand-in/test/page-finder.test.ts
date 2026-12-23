@@ -246,6 +246,14 @@ test("a classroom's white wall with no page: nothing is found, with a door, tile
   }
 });
 
+test("a blue poster with white print isn't a page", () => {
+  for (const wall of [[138, 131, 120], [220, 219, 214]] as Rgb[]) for (const print of [0.5, 0.9]) {
+    const p = new Picture(PW, PH, wall).poly(corners(0.03, 0.08, 0.23, 0.08, 0.23, 0.54, 0.03, 0.54), [58, 90, 122]);
+    for (let y = 0.11; y < 0.52; y += 0.044) for (let x = 0.045; x < 0.215; x += 0.0125) p.poly(corners(x, y, x + 0.007, y, x + 0.007, y + 0.025, x, y + 0.025), [255, 255, 255], print);
+    assert.equal(findPage(p.person([232, 232, 232]).shoot({ noise: 1, soft: 0 }), PW, PH).state, "none", `${wall[0]}, ${print}`);
+  }
+});
+
 const [CW, CH] = [240, 320];
 const photo = (bg: Rgb | ((x: number, y: number) => Rgb)) => new Picture(CW, CH, bg);
 const wood = (x: number, y: number): Rgb => { const v = Math.sin(y * 60 + Math.sin(x * 5)) * 14; return [122 + v, 92 + v, 66 + v]; };
