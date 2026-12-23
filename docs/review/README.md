@@ -50,7 +50,7 @@ No migrations.
   darker.
 - The tabs stay in view while an assessment is edited.
 
-# Hand-in photos, round two (Dec 22, 2026)
+# Hand-in photos, round two (Dec 22, 2026): live
 
 Branch `hand-in-scan-2`, from `main`. Fixes from Nic's hand test. No
 migration. Review: [`hand-in-scan-2.md`](hand-in-scan-2.md).
