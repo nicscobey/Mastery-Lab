@@ -58,14 +58,14 @@ test("the Units page fills its long menus only when they're used, and they still
   await expect(empty).toBeVisible();
   await page.reload();
   await expect(rowMenu).toBeEnabled();
-  // 248 rows and 2 units: before, over 500 options; now only each menu's own first line.
+  // 251 rows and 2 units: before, over 500 options; now only each menu's own first line.
   const filled = page.locator("main option:not([disabled])").filter({ hasText: /Skill \d{3}|Practice \d|Unit \d/ });
   await expect(filled).toHaveCount(0);
 
   // The unit's menu lists everything once it's open, moves one, and empties again.
   await empty.locator("summary", { hasText: "+ Add to unit" }).click();
   const elsewhere = empty.getByLabel("Move here from elsewhere");
-  await expect(elsewhere.locator("option:not([disabled])")).toHaveCount(248);
+  await expect(elsewhere.locator("option:not([disabled])")).toHaveCount(251);
   await elsewhere.selectOption({ label: "Skill · Skill 002 (Unit 1: Everything)" });
   await expect(page.getByLabel("Move Skill 002 to another unit")).toHaveCount(0);
   await expect(empty).toContainText("1 skill");
@@ -100,11 +100,16 @@ test("with no current unit, only the first unit opens; the rest open when asked"
   const toggle = (title: string) => page.getByRole("region", { name: title, exact: true }).getByRole("button", { name: title, exact: true });
   await unitMenu(page, "Unit 1: Everything", "Stop marking as current");
   await expect(page.getByText("Current", { exact: true })).toHaveCount(0);
+  await page.locator("summary", { hasText: "+ New" }).click();
+  await page.getByRole("menuitem", { name: "Unit", exact: true }).click();
+  await page.getByLabel("New unit").fill("Another unit");
+  await page.getByRole("button", { name: "Add unit", exact: true }).click();
+  await expect(toggle("Another unit")).toBeVisible();
   await page.reload();
   await expect(toggle("Unit 1: Everything")).toHaveAttribute("aria-expanded", "true");
-  await expect(toggle("Unit 2: Empty")).toHaveAttribute("aria-expanded", "false");
-  await toggle("Unit 2: Empty").click();
-  await expect(toggle("Unit 2: Empty")).toHaveAttribute("aria-expanded", "true");
+  await expect(toggle("Another unit")).toHaveAttribute("aria-expanded", "false");
+  await toggle("Another unit").click();
+  await expect(toggle("Another unit")).toHaveAttribute("aria-expanded", "true");
 });
 
 test("the class's other pages open too", async ({ page }) => {

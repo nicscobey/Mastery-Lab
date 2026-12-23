@@ -1,3 +1,4 @@
+import { SeeAsStudent } from "@/app/ui/see-as-student";
 import { PageTop } from "@/app/ui/page-top";
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -140,9 +141,12 @@ async function Skill({ courseId, skillId, status, undescribed }: { courseId: str
             <h1 className="mt-1 page-title">{skill.title}</h1>
             {skill.description && <p className="mt-2 max-w-2xl whitespace-pre-wrap text-slate-600">{skill.description}</p>}
           </div>
-          <Link href={skillEditPath(courseId, skillId)} className={`${secondaryButtonClass} shrink-0`}>
-            Edit
-          </Link>
+          <div className="flex shrink-0 flex-wrap items-center gap-2">
+            <SeeAsStudent />
+            <Link href={skillEditPath(courseId, skillId)} className={secondaryButtonClass}>
+              Edit
+            </Link>
+          </div>
         </header>
       </PageTop>
 

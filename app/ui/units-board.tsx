@@ -21,7 +21,7 @@ import { headingDates } from "@/lib/unit-notes";
 import { addHandIn } from "@/lib/hand-in-actions";
 import { applyMove, besideRow, dropSide, matchesSearch, startOpen, startsExpanded, stepAmong, type BoardMove, type DropSide, type UnitState as Standing } from "@/lib/class-units";
 import type { LabInfo } from "@/lib/labs/registry";
-import { classPreviewPath, courseImportPath } from "@/lib/paths";
+import { courseImportPath } from "@/lib/paths";
 import { eyeLabel, type ItemVisibility, type UnitVisibility } from "@/lib/visibility";
 import { hideItems, setUnitVisibility, showItems, showUnitAndEverything, type ShowInput, type VisibilityResult } from "@/lib/visibility-actions";
 import {
@@ -472,9 +472,6 @@ export function UnitsBoard({
           >
             Select
           </button>
-          <Link href={classPreviewPath(courseId)} className={secondaryButtonClass}>
-            See as a student
-          </Link>
         <NewMenu
           practiceHref={newPracticeHref}
           courseId={courseId}

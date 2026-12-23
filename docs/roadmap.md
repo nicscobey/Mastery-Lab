@@ -206,14 +206,9 @@ its own design doc before any code. Build in this order:
 
 ### 3. Test student and Student view (one feature)
 
-- Every class has one Test student, made automatically. "See as a
-  student" switches the teacher into it, with a bar on every page:
-  "You're seeing Period 3 as Test student · Switch period · Reset · Exit".
-- Everything works and saves for real (Home, units, practice, tests,
-  labs, videos, Grades). Replaces today's read-only Units preview.
-- The Test student never counts: not in averages, Needs attention,
-  roster, period races, class goals, CSV or grade export.
-- Reset asks first and says what it clears. Later: "Pretend it's…" a date.
+- **Done, live Dec 22, 2026** (see
+  `docs/student-view-design.md`, `docs/review/student-view.md`).
+- Later: "Pretend it's…" a date; Reset for a single item.
 
 ### 4. Change any grade from the Grades tab, and Grades view options
 

@@ -53,6 +53,7 @@ export function HandInBuilder({
   categories,
   categoryId: savedCategoryId,
   initialTab,
+  notice,
   isNew,
   showTip,
   more,
@@ -73,6 +74,8 @@ export function HandInBuilder({
   initialTab: HandInTab;
   isNew: boolean;
   showTip: boolean;
+  /** Only the Test student has started it (OnlyTestStudent). */
+  notice?: React.ReactNode;
   more: React.ReactNode;
   /** Archive / Restore for each assigned period (server-rendered buttons). */
   rowActions: Record<string, React.ReactNode>;
@@ -96,6 +99,7 @@ export function HandInBuilder({
   };
   return (
     <BuilderShell
+      notice={notice}
       kind="handin"
       breadcrumb={breadcrumb}
       title={handIn.title}

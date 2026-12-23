@@ -16,6 +16,8 @@ export type CurrentUser = {
   isAdmin: boolean;
   /** Linked to at least one student with a family code (docs/roles-design.md §3). */
   isParent: boolean;
+  /** A period's Test student: the teacher, in student view. */
+  isTestStudent: boolean;
 };
 
 /**
@@ -59,6 +61,7 @@ export const getCurrentUser = cache(async (): Promise<CurrentUser | null> => {
     isTeacher: roleList.includes("teacher"),
     isAdmin: roleList.includes("admin"),
     isParent: roleList.includes("parent"),
+    isTestStudent: claims.app_metadata?.test_student === true,
   };
 });
 

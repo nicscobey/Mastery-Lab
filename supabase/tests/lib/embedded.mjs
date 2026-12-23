@@ -72,6 +72,7 @@ export async function startEmbedded({ until, skip = [] } = {}) {
     console.log(`Embedded PostgreSQL 17 on port ${port}: applied ${files.length} migration(s).`);
     return { url: `postgresql://postgres:postgres@127.0.0.1:${port}/${DB}`, stop };
   } catch (error) {
+    console.error(error.message); // before stopping: that ends the open connections, which can hide it
     await stop();
     throw error;
   }

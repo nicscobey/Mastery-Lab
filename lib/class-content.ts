@@ -485,8 +485,10 @@ async function load(teacherId: string, courseId: string, everything: boolean): P
   }
   const labAssignmentIds = (labAssignments.data ?? []).map((a) => a.id as string);
   const noteIds = (activities.data ?? []).filter((a) => everything && isNoteKind(a.kind as string)).map((a) => a.note_id as string);
+  // The Test student's work locks an item too, until it's reset.
+  const everyone = await createClient({ showTestStudent: true });
   const [labAttempts, notes] = await Promise.all([
-    rowsFor(labAssignmentIds, (ids) => supabase.from("lab_attempts").select("assignment_id").in("assignment_id", ids).order("id")),
+    rowsFor(labAssignmentIds, (ids) => everyone.from("lab_attempts").select("assignment_id").in("assignment_id", ids).order("id")),
     rowsFor(noteIds, (ids) =>
       supabase.from("unit_notes").select("id, kind, title, body_html, body_text, starts_on, ends_on, visible, url, file_id").in("id", ids).order("id"),
     ),

@@ -33,6 +33,15 @@ Branch `claude/project-thread-i9mjx3`. Review and hand test:
 - Overview, Students, Grades, Syllabus and Settings no longer load the whole
   class. Nothing on them should look different.
 
+# Student view (Dec 22, 2026): live
+
+Branch `claude/project-thread-9q9hmy`. Review and hand test:
+`docs/review/student-view.md`. One migration, database first, after the grading
+steps.
+
+- **See as a student** opens the student's own pages as a Test student that
+  saves real work and counts nowhere. Reset clears it.
+
 # Gradebook column widths and item menus (Dec 22, 2026)
 
 Branch `claude/project-thread-g6ai23` (on `main`). Drag a heading's edge on

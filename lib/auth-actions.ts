@@ -4,7 +4,9 @@ import { revalidatePath } from "next/cache";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { TRY_AGAIN } from "@/lib/db-errors";
-import { createClient } from "@/lib/supabase/server";
+import { isTestEmail } from "@/lib/student-view";
+import { endStudentView } from "@/lib/student-view-server";
+import { createClient, createTeacherClient } from "@/lib/supabase/server";
 
 export type AuthFormState =
   | { error?: string; message?: string; email?: string }
@@ -43,6 +45,8 @@ export async function login(
   if (!email || !password) {
     return { error: "Enter your email and password.", email };
   }
+  // A Test student is only ever opened from its class.
+  if (isTestEmail(email)) return { error: "Incorrect email or password.", email };
 
   const supabase = await createClient();
   const { error } = await supabase.auth.signInWithPassword({ email, password });
@@ -96,7 +100,9 @@ export async function signup(
 // The caller then does a full page load of /login (see SignOutButton), so no
 // page from the signed-out session stays mounted in the browser.
 export async function signOut() {
-  const supabase = await createClient();
+  // In student view, Sign out ends that and the teacher's own sign-in too.
+  await endStudentView();
+  const supabase = await createTeacherClient();
   await supabase.auth.signOut();
 }
 

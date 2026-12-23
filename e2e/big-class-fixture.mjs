@@ -94,6 +94,8 @@ try {
   const { id: gone } = await T('select public.create_objective($1, $2, null, $3, null) as id', [courseId, unit, 'Archived skill']);
   await T('select public.archive_objective($1)', [gone]);
   await T('select public.create_review($1, $2, $3, null) as id', [courseId, unit, 'Draft practice']);
+  // Extra credit is offered once the class has a gradebook category.
+  await T("select public.save_gradebook_categories($1, false, $2::jsonb, '{}'::jsonb)", [courseId, JSON.stringify([{ id: null, name: 'Practice', weight: 100 }])]);
   process.stdout.write(JSON.stringify({ email, courseId, unit, firstSkill: skills[0], lastSkill: skills[239] }));
 } finally {
   await s.close();
