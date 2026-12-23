@@ -1,13 +1,515 @@
 # STEMwise roadmap
 
-Ideas for future work. Nothing here is approved for building yet; each item
-gets its own design doc (like the others in `docs/`) before any code.
+Ideas for future work. Nothing here is approved for building yet, except the
+pieces marked **Live** in the build order; each item gets its own design doc (like the others in `docs/`) before any code.
 
 ## High priority
 
+- **Accounts and sign-in: required before real students** (Nic, 2026-12-23).
+  Going live waits for this. The plan is single sign-on through the school, so
+  nobody needs a STEMwise password. It can't be built until the school is
+  involved, so no separate "Forgot password" is being built now. To settle:
+  - [ ] **Which sign-in:** the school's email accounts, or a school system such
+    as Blackbaud. Needs a talk with the school.
+  - [ ] **Parents:** how they sign in, since they may not have school accounts.
+    If they keep a password, they need a way to reset it.
+  - [ ] **Existing accounts:** what happens to today's passwords and accounts, and
+    how a person's work stays with them when they switch to school sign-in.
+  - [ ] **Help getting in:** who a student, parent or teacher asks when they can't
+    sign in, and what that person can do about it in STEMwise.
 - **The Mac app for locked tests** (Nic, 2026-12-23): see "Secure test mode"
   under New ideas (added 2026-12-07), with its to-do list. The first steps
-  (Apple account, Apple's form, questions for IT) can start now.
+  (Apple account, Apple's form, questions for IT) can start now. They don't
+  wait for the build order below.
+
+## Decided from the full review (Nic, 2026-12-23)
+
+A review of the whole app and this roadmap, for teachers, students, parents and
+admins. Nic answered its four questions and agreed with its other
+recommendations, which are all in the build order below. Except for the pieces
+marked **Live**, each still needs its own design and Nic's OK before any
+code.
+
+1. **Practice earns part credit** on the way to Proficient ("yes, definitely").
+   This replaces the rule of 2026-12-06, where a practice grade was only the
+   share of skills at Proficient. Details: "Designed as one" › 5.
+2. **Full screen for practice is the teacher's choice,** for each practice, with
+   a course default. Details: "Full screen for practice" below.
+3. **Late work:** setting up a class asks the teacher to choose a late policy.
+   Full credit, marked Late, is already selected. Today late work gets 0 until
+   the teacher sets a policy.
+4. **Class comparison:** one sentence and a simple bar come first. The box plot
+   is one tap away. Details: "Designed as one" › 5.
+
+### Full screen for practice
+
+Today practice always needs full screen, so it can't be done on an iPhone, and
+students only find out after they press Continue practice.
+
+- **The setting:** "Full screen: Not required / Required", on each practice and
+  in Class settings › Course defaults. As with other defaults, changing it only
+  affects new practice.
+- **Starting value (suggested): Not required.** Practice is homework, and some
+  students only have a phone. There are no real students yet, so existing
+  practice can start there too.
+- **Next to "Required",** the teacher reads: "Students can't do this practice on
+  an iPhone."
+- **When it's required,** an iPhone says so before the student starts, wherever
+  the practice is listed and on its page: "Your teacher requires full screen for
+  this practice, and iPhones can't do that. Use a laptop, Chromebook or iPad."
+  There is no Start button that leads nowhere.
+- **When it isn't required** (suggested), switching tabs swaps in a new question,
+  with no penalty and no alert to the teacher. The other checks in
+  `docs/practice-integrity-design.md` stay.
+- **Quizzes and tests don't change:** they stay strict.
+- Replaces design rule 8 in `docs/practice-integrity-design.md` (practice blocked
+  without full screen). Update that doc when this is designed.
+
+## Build order (agreed 2026-12-23)
+
+Finish each stage before starting the next one. Fixes to things that are broken
+can go first at any time. Dates in brackets point to the entries further down.
+Small entries that no stage names come after stage 5.
+
+### Stage 0. Already under way
+
+- **Live (Dec 23, 2026):** typing grades in the gradebook, and tabs with white page tops.
+- **Saving,** one rule in every editor: drafts save by themselves; work students
+  can already open has **Save changes** and **Cancel changes**. Dates and
+  category weights ask first. Also settle these with it:
+  - "Changes reach students right away" and "Students see nothing until you
+    Assign" can both show on assigned work, and they contradict each other;
+  - Extra time and Profile have their own Save buttons, while other pages say
+    there isn't one.
+
+### Stage 1. Safe to open the doors
+
+- [ ] **Accounts and sign-in** (High priority, above). Waiting on the school.
+- [ ] **Email sender** with STEMwise's or the school's own address. Class news,
+  notifications and parent invitations wait for it too.
+- [x] **Live (Dec 23, 2026): full screen for practice** as a setting (above;
+  `docs/review/student-ready.md`).
+- [ ] **Practice shows progress and earns part credit** ("Designed as one" › 5). Part
+  credit is **live (Dec 23, 2026**; `docs/part-credit-design.md`).
+- [x] **Live (Dec 23, 2026): late policy** chosen when setting up a class (above).
+- [x] **Live (Dec 23, 2026;** `docs/safer-assign-design.md`**): a safety step on Assign:** no period is ticked in advance, the button
+  says what will happen ("Open to Periods 3 and 5 now"), a missing due date is
+  pointed out, and Undo works until a student starts.
+- [ ] **Quiz clock** (the clock and one total time are **live, Dec 23, 2026**): it starts with the first question, not before the "Enter
+  full screen" step. Show one total time everywhere (45 min, not "30 min (+15
+  extra)" in one place and 45 in another). Take the "Previous" link off that
+  screen.
+- [ ] **After a score:** the skills that cost points, and "Practice what you
+  missed" when it's on ("Designed as one" › 4).
+- [ ] **Try it for real:** practice and a quiz on a real iPhone, a screen reader,
+  and 20 minutes each with about three students, two teachers and two parents.
+
+### Stage 2. Families and grades
+
+- [ ] **A parent's own way in:** a parent choice when signing up, and an
+  invitation from the teacher or school, so it doesn't depend on the student
+  passing on a code.
+- [ ] **A parent's own first screen,** not a student's Home: how my child is
+  doing, what's missing and what's coming up.
+- [ ] **The grades view** for students, then parents ("Designed as one" › 5).
+- [ ] **Languages:** decide how other languages will work before the parent pages
+  grow.
+
+### Stage 3. One good Home for each person
+
+- [ ] **Home** for teachers, students and admins ("Designed as one" › 1).
+- [ ] **Notifications and class news** ("Designed as one" › 2).
+- [ ] **Admin: people first.** Search at the top, with the sign-in help decided
+  under High priority (2026-12-22, item 8).
+
+### Stage 4. Less clutter
+
+- [ ] **Grades page:** the class grade explanation, letter cutoffs, filters and
+  typing tips fold into one slim row, so students start near the top. Today only
+  two students of 150 show on a laptop. "See as a student" shouldn't push the
+  header onto a second line.
+- [ ] **Units rows:** show the drag handle and menu; the arrows, "Move to" and the
+  eye appear when a row is selected or reached by keyboard. "No unit" shouldn't
+  look like a current unit. The "+ New" menu shouldn't cover the left menu.
+- [ ] **One list of periods** on each practice and assessment page, with dates,
+  settings and progress together, and one way to assign more periods.
+- [ ] **One "See as a student" button,** in place of three with different names.
+- [ ] **Settings:** a list of sections, no "Coming later" switches, and the
+  missing course default for one question at a time (2026-12-22, item 9).
+- [ ] **Students tab:** join codes fold away once students have joined; a large
+  "Show code to class" view for the first day. The note on a student's page that
+  tests will show "once they're added" is out of date.
+- [ ] **New teachers:** "Bring in a Canvas course" is offered first, before
+  writing ten questions.
+- [ ] **Starting practice:** the first question comes before the tour; stars are
+  explained when the student earns one.
+- [ ] **Remove "Reports"** from the menu until it opens something.
+- [ ] **Live view:** the help about notifications moves into the test's setup.
+- [ ] **Small fixes:** skill bars vanish on phones on the class Overview; the
+  orange "Open" label is hard to read; the "×" that clears a date is too small to
+  tap; a few buttons need better names for screen readers; Salty's resting face
+  looks a little stiff; and the hand test list (2026-12-21).
+- [ ] **One set of words** across the app:
+
+| Use | In place of |
+| --- | --- |
+| Due | Deadline ("Closes" only for when work stops being accepted) |
+| Quiz or Test | Assessment, wherever people see one item |
+| Start, then Continue | Resume, Keep going, Continue practice, Start run |
+| Needs attention | Students on watch, watch list |
+| Not graded | "Practice" as a label for ungraded work |
+
+Leave the year out of dates in the current school year.
+
+### Stage 5. Run a real school year
+
+- [ ] **The Mac app for locked tests** (2026-12-07): **high priority**. Its first
+  steps start now. It also needs a short practice test before the first real one.
+- [ ] **Support profile** for each student ("Designed as one" › 6).
+- [ ] **Rosters** from the school's system, and **grades sent back** to it, so
+  nothing is typed twice ("Leaving Canvas", 2026-12-18).
+- [ ] **Canvas import:** old quizzes (2026-12-22, item 1), then essays, matching,
+  dropdowns, ordering and hot spot questions.
+- [ ] **Grading:** essays and typed or file hand-ins (2026-12-18, items 1 and 2),
+  rubrics, part credit for units and sig figs (item 5), and what's left of
+  changing grades (Canvas course features, item 4; 2026-12-09, item 1).
+- [ ] **Give work to only some students,** and student groups ("Designed as one" ›
+  4).
+- [ ] **Co-teachers and private notes** (Canvas course features, item 6).
+- [ ] **Help** ("Designed as one" › 7).
+- [ ] The rest of the admin pages and class settings (2026-12-22, items 7 and 8).
+- [ ] Private school calendars, timed events, and copying dates (2026-12-10,
+  items 2 and 3; 2026-12-08, item 2).
+- [ ] Video hosting (2026-12-17, item 2).
+
+### Stage 6. Delight and depth
+
+- [ ] **Class conversation** ("Designed as one" › 3).
+- [ ] **Next steps** by score, and Finish in order ("Designed as one" › 4).
+- [ ] **Arrange your own Home** ("Designed as one" › 1).
+- [ ] Skills grading ("Designed as one" › 5).
+- [ ] The rest of game mode: power-ups, choosing a path and cards (2026-12-15).
+- [ ] Hints, with Salty giving them (2026-12-05).
+- [ ] Labs: density, molecule building and the builder tools (2026-12-18 and
+  Earlier ideas).
+- [ ] Questions with changing numbers (2026-12-18, item 6, and 2026-12-03,
+  item 1), and balancing equations (2026-12-10).
+- [ ] Peer review, comments shared across a department, comparing school years,
+  the message picker, and portfolios.
+
+## Designed as one (merged 2026-12-23)
+
+Several ideas landed on the same page or did nearly the same job. Each group gets
+**one design**, covering all of its parts, even when the parts are built at
+different times. Nothing was dropped: each part keeps the date Nic asked for it.
+
+### 1. Home
+
+Needs grading, class news, questions, the calendar and arranging blocks all want
+the same page. Get the standard Home right first (stage 3), then let people
+rearrange it (stage 6).
+
+- **Teachers, in this order:** tests happening now; today, period by period;
+  needs grading; needs attention; coming up. It covers every kind of work, not
+  only practice, with one row per item instead of one per period.
+- **Needs attention** is one list with one name, on Home and the class Overview.
+  Struggling students and possible cheating are clearly separate reasons.
+- **Students, in this order:** open quizzes and tests; past due and due next; new
+  scores and feedback; class news; continue practice. Start and Continue are real
+  buttons on phones.
+- **Parents:** see stage 2. **Admins** land on the school page, not a student's
+  Home.
+- What student Home does today: 2026-12-09, item 2.
+
+**Arrange your own Home** (Nic, 2026-12-22, was item 10)
+
+Teachers and students choose what their Home shows and in what order, by
+treating each part of the page as a block (a widget) that can be moved.
+
+- **Teacher blocks today:** tests happening now, needs grading (once live),
+  practice in progress, labs in progress and class progress. **Student
+  blocks:** upcoming quizzes and tests, my work, new results and my classes.
+  New ideas can be new blocks: class news, calendar, stars, quick links.
+- An **Arrange Home** button turns on arranging: drag a block, or use Move up
+  and Move down (keyboard and phone), hide it, or add it back from a list.
+  Done saves it; **Back to the standard layout** undoes everything.
+- The standard layout stays good enough that nobody has to arrange anything.
+  Saved to the person's account, so it's the same on every device. On a phone
+  the blocks stack in one column, in the same order.
+- Suggested: tests happening now (teachers), and quizzes, tests and past-due
+  work (students), can be moved but not hidden, so nobody misses them.
+- Later (suggested): two block widths side by side on a computer, and teachers
+  arranging a class's own page for their students.
+
+### 2. Notifications and class news
+
+One notification list and one page of choices for everything that can tell
+someone something: class news, new scores, feedback, discussions, needs
+attention, and Help replies. No feature adds its own badge or its own email
+switch.
+
+- **Parents start with little** (suggested): one weekly summary, plus missing
+  work. They can turn on more.
+- Class news is one feature: it shows on Home, and email is one more way to send
+  the same post.
+
+**Choices in Profile** (Nic, 2026-12-22, was part of item 2; "item 6" there is
+Class news by email, below)
+
+- **Notifications:** what to be told about (new work, scores released, class
+  news, work to grade), and how: in STEMwise, by email, or not at all. Email
+  choices wait for a real email sender (item 6).
+
+**Class news** (agreed with Nic 2026-12-21, was Canvas course features, item 5)
+
+- Post to class from Overview, in the one editor (Full level); periods
+  (all by default), when it appears, and when it stops (default 7 days).
+- Students see the newest unread post as a card on Home and the class
+  page, with Got it; older ones under "Class news (N)".
+- Teacher sees "24 of 30 have seen it" and can message the rest.
+- No comments on posts. Copied to next year as unscheduled drafts. Email
+  option later, once email sending exists: see 2026-12-22, item 6.
+
+**Class news by email** (Nic, 2026-12-22, was item 6)
+
+Extends Class news (Canvas course features, item 5), which already says
+"Email option later".
+
+- An **Also send by email** checkbox on each post, to students and,
+  if ticked, linked parents.
+- Each person can turn these emails off in their notifications (item 2).
+- **Needs first:** a real email sender with the school's or STEMwise's own
+  address. It isn't set up yet.
+- Until then (suggested): "Open in Gmail" with the class in Bcc, as Message
+  students does now.
+- From Canvas's course settings: how many recent posts show on the class page.
+  Posts keep having no comments, as agreed Dec 21.
+
+### 3. Class conversation
+
+"Ask about this", Class question and discussion boards are one tool that grows in
+that order, with one set of rules for hiding, reporting and who can post. Class
+news has no comments: to hear back, the teacher adds a Class question.
+Messaging one person stays in Gmail (2026-12-09, item 6).
+
+**"Ask about this", then Class question** (agreed with Nic 2026-12-21, was Canvas
+course features, item 7)
+
+- "Ask about this" on a practice question, video, resource or test
+  review: the question is pinned to that spot, lands in Needs attention,
+  and the teacher can Show answer to everyone.
+- Class question, a new kind of unit item: post before seeing others',
+  pictures and equations (Question level), graded on completion by
+  default, Star good answers, Show on board (names hidden). Period-only,
+  teacher can hide posts, students can report, no student-to-student
+  messages. Grows into discussion boards, below.
+
+**Discussion boards** (Nic, 2026-12-22, was item 4)
+
+Nic asked for full boards on Dec 22, so this goes further than the Class
+question above. Build that first and grow it into boards, not two separate
+tools.
+
+- A board per class or per period, with topics, replies and pictures, in the
+  one editor (Question level).
+- Class settings, from Canvas's list: students can start topics; students can
+  edit or delete their own replies; students can attach files.
+- Graded or not. Teachers can hide posts, close a topic and pin one; students
+  can report a post. Still no private student-to-student messages.
+- The Canvas import can then bring over discussion topics (today they're only
+  listed in the report).
+
+### 4. Who gets this, and when
+
+One panel on Assign, with one set of rules for who sees an item and when it
+opens. Built separately, these could contradict each other.
+
+- **If two rules disagree** (suggested): the teacher's choice for one student
+  comes first, then Next steps, then Finish in order.
+- Work a student wasn't given never counts as Missing, whichever rule left them
+  out. Parents and the gradebook follow the same rule.
+- "Practice what you missed" comes first (stage 1), because the page after a score
+  needs it. The rest is stages 5 and 6.
+
+**Only some students, practice what you missed, and groups** (agreed with Nic
+2026-12-21; groups students make, Nic 2026-12-22)
+
+- Give work to only some students (make-up tests, other versions):
+  "Who gets it: Everyone in the period / Only these students".
+- "Practice what you missed" after a test: automatic practice on the
+  skills each student got wrong, off by default, never changes the test
+  grade.
+- Student groups (lab tables), with one hand-in or lab per group.
+- **Student groups:** let students make their own (extends "Student groups"
+  under Canvas course features).
+
+**Next steps: different next work depending on the score** (Nic, 2026-12-22, was
+item 5; Canvas calls it "Mastery Paths")
+
+After a quiz, test or practice, each student gets the next work that fits how
+they did: for example, below 60% the review set, 60–85% more practice, above
+85% a challenge.
+
+- The teacher sets the score ranges and picks the work for each; a range can
+  also offer the student a choice.
+- It can go by skill level instead of score: "not yet Proficient in Moles"
+  gets Moles practice.
+- **On-screen name:** never Canvas's name (see CLAUDE.md, wording). Suggested:
+  **Next steps**. Not "paths" either, which is game mode's Choose your path.
+- Builds on "Give work to only some students" and "Practice what you missed"
+  (Canvas course features, "Also agreed"), and goes with "Finish in order"
+  locks (2026-12-19). Work a student wasn't given must never count as Missing.
+
+**Finish in order** (Nic, 2026-12-19)
+
+Canvas-style module prerequisites and requirements: a unit setting so
+students must finish its items in order. Decided later (Nic, 2026-12-19).
+
+### 5. Grades people can follow
+
+Part credit, letter grades, By skill, extra credit for stars, hints and Hard cards
+all change a grade or a skill level. They share one page and one explanation,
+"How your grade is worked out", short enough for a parent to follow in a minute.
+A new rule isn't ready until it fits there in a sentence.
+
+**Part credit in practice** (Nic, 2026-12-23)
+
+- Reaching Proficient stays the only way to get 100% for a skill.
+- Suggested rule, to check with worked examples in the design: until Proficient, a
+  skill earns the number right in the last 10, out of 10, up to 90%. Someone with
+  8 of the last 10 right has 80%, not 0%. The practice grade is the average of its
+  skills.
+- The best result by the due date still counts, so more practice never lowers a
+  grade.
+- The progress bar and every "so far" number show the same thing.
+- One rule together with hints (2026-12-05, item 1), and Easy and Hard cards
+  (2026-12-15). Extra credit for stars stays off by default, and stars always look
+  separate from the grade.
+
+**The page, in this order** (agreed 2026-12-23)
+
+1. The grade, the letter and the recent change.
+2. What to do next: missing work, then the fastest wins, each with a button.
+3. "What do I need?" and "Try a score".
+4. Every score, split into Missing, Waiting for a score, and Scored, with all the
+   feedback one tap away.
+5. How it's worked out, folded.
+
+**Class comparison** (decided 2026-12-23): the sentence and a simple bar first,
+then "See the box plot". Suggested limits: at least 10 students with scores, a
+switch for the teacher, a way for the student to hide it, and never on the overall
+class grade.
+
+**Parents** see the same page, read only, without "What do I need?" or pretend
+scores.
+
+**A better grades view for students and parents** (Nic, 2026-12-23, was item 1)
+
+Nic's goal: far better than Canvas's student Grades page. Three parts: a better
+page for students and parents, "What if", and a class box plot on graded work.
+
+**Students already have:** the class grade and letter, each category's weight,
+average and points, semesters and quarters, Missing work first, graded work
+newest first with points, and "How your grade is worked out". Only graded work
+counts in the grade.
+
+**New for students**
+
+- **"What if":** this is "What do I need?" and "Try a score", below. One tool.
+- **Class box plot:** open a graded item to see a box-and-whisker plot of the
+  class's scores (lowest, middle half, median, highest) with "You" marked.
+  - Always with a sentence, for screen readers and anyone new to box plots:
+    "You got 82%. Half the class scored between 70% and 88%."
+  - Only once scores are shared with students. Other students' scores are never
+    sent to the page, only the plot's five numbers.
+  - Hide it when only a few students have scores, because the lowest and highest
+    are real students' scores (suggested: fewer than 10).
+  - A class setting to turn it off (Canvas has one).
+- **Sort and filter:** by due date, category or score, or one category only.
+- **When it was handed in,** next to when it was due, with Late as a word.
+- **A dot on new scores** since the last visit (suggested).
+- **Print or save as a PDF,** for a conference or a parent.
+
+**New for parents**
+
+- Today a parent sees what's due and skill levels, and **no grades or scores**.
+  `docs/roles-design.md` §3 already plans the class grade and each score, read
+  only, never earlier than the student sees them. That comes first.
+- The same page as the student's, so both look at the same thing, but without
+  "What if" (agreed 2026-12-23).
+
+**Avoid from Canvas:** the side column covering the table, an Apply button just
+to sort, category totals only at the bottom of a long list, and icons with no
+words.
+
+**"What do I need?"** (agreed with Nic 2026-12-21, was Canvas course features,
+item 2)
+
+- **Done, live Dec 22, 2026** (`docs/class-grade-design.md`): a Grades tab for
+  students on each class, with the letter. The three points below aren't built.
+- "What do I need?": student picks a goal (A, B, 85%) and sees what it
+  takes on the work still to come, or the best possible grade.
+- Fastest wins first: "2 more skills to Proficient in Moles practice:
+  +3% overall", with a Practice button.
+- Try a score: pretend scores on any item, live overall grade, "Pretend
+  scores, not saved" bar, Reset. Never stored; unreleased scores stay out.
+
+**Skills grading** (Nic, 2026-12-21, was Canvas course features, item 8)
+
+Nic: needed (Dec 21). Class setting "How are grades worked out?": Points
+and percents (default) or By skill. Each skill gets a level from all its
+evidence (practice, tagged test questions, lab objectives), newest
+counting most. Grades gets an Items | Skills switch; a pre-filled table
+turns skill levels into the report-card grade. Never "mastery" on screen.
+
+### 6. Support profile
+
+One place per student for everything that helps them work. It applies to practice,
+quizzes, labs, videos and the Mac app for locked tests, without setting it twice.
+
+- **The teacher sets** accommodations. **The student sets** reading and display,
+  in Profile. A student's own settings never remove an accommodation.
+- The locked Mac app must allow what the profile allows (2026-12-07, item 1).
+
+**Accommodations** (agreed with Nic 2026-12-21, was in Canvas course features,
+item 6)
+
+- Accommodations per student, class-wide: extra time (today per test),
+  calculator always on, reference sheet always on, read-aloud. New tests
+  pick them up; the roster shows an "Accommodations" tag.
+
+**Reading, display and calm mode** (Nic, 2026-12-22, was in item 2)
+
+- **Reading and display** (from Canvas's feature options): captions on by
+  default, a dyslexia-friendly font, higher contrast, underlined links,
+  read aloud (Canvas has Microsoft Immersive Reader), and keep messages on
+  screen until they're closed.
+- **Calm mode:** turn off celebration animations, whatever the device's own
+  reduce-motion setting says.
+
+### 7. Help
+
+One **Help** button for getting help, reporting a problem and sending an idea.
+The word **Reports** is kept for information about classes and grades, so these
+are called "problems and ideas" on screen. An admin sees them with the other admin
+pages.
+
+**Something's broken, something's confusing, I have an idea** (Nic, 2026-12-22,
+was item 3; first agreed 2026-12-21)
+
+Extends the planned feedback button (`docs/ux-principles.md`, "How we keep
+checking").
+
+- One **Help** button on every page: "Something's broken", "Something's
+  confusing" or "I have an idea".
+- The page, browser and time are filled in; a picture of the screen is
+  optional. A student's report never includes other students' names or grades.
+- Reports land in one list for Nic, with New, Planned, Fixed and Won't do.
+  The person sees when theirs changes.
+- Later: teachers can see ideas others sent and vote for them.
+- The planned feedback button, built with the student Grades tab (bugs and
+  feature requests: see 2026-12-22, item 3).
+- **Reports** sent through Help (item 3).
 
 ### Save changes on work students can open (approved by Nic 2026-12-23)
 
@@ -15,7 +517,7 @@ Drafts save by themselves. Once students can open something, edits wait for
 **Save changes**. The rule, for every feature, is the table in
 `docs/ux-principles.md` §5.
 
-- **Built, not deployed:** dates and category weights wait for a click
+- **Live (Dec 23, 2026):** dates and category weights wait for a click
   (`docs/review/confirm-dates-and-weights.md`).
 - **Next, once Nic OKs the pictures:** the bar along the bottom, what changed,
   cancel, asking on leaving, and what a student sees partway through.
@@ -170,8 +672,8 @@ free; repeats cost points. Update the "Scoring rubric" section of
 
 Found in Nic's hand test of `density-balance`. Parked: Nic wants to get back
 to the course side first. Density stays Coming soon until these are done.
-**Items 1 and 2 built 2026-12-21** on branch `density-fixes`, not live
-(`docs/review/density-fixes.md`); item 3 still needs Nic's list.
+**Items 1 and 2 done** (built 2026-12-21,
+`docs/review/density-fixes.md`); item 3 still needs Nic's list.
 
 ### 1. The cylinder glows too early
 
@@ -199,7 +701,7 @@ its own design doc before any code. Build in this order:
 
 ### 1. Overall grade, letter grades and quarters (first: the rest needs it)
 
-- **Built, not live** (branch `class-grade`, `docs/class-grade-design.md`):
+- **Live** (`docs/class-grade-design.md`):
   the overall grade per student, on Grades and on the student's Grades page.
 - **Done, live Dec 22, 2026** (`docs/letter-grades-semesters-design.md`, which replaces the three points
   below): excused work, letter grades, drop the lowest, semester dates, closing
@@ -212,15 +714,7 @@ its own design doc before any code. Build in this order:
 
 ### 2. Student Grades tab with "What do I need?" (replaces Canvas What-if)
 
-- **Done, live Dec 22, 2026** (`docs/class-grade-design.md`): a Grades tab for
-  students on each class, with the letter. The three points below aren't built.
-- More for this page, and a parent's version: see 2026-12-23, item 1.
-- "What do I need?": student picks a goal (A, B, 85%) and sees what it
-  takes on the work still to come, or the best possible grade.
-- Fastest wins first: "2 more skills to Proficient in Moles practice:
-  +3% overall", with a Practice button.
-- Try a score: pretend scores on any item, live overall grade, "Pretend
-  scores, not saved" bar, Reset. Never stored; unreleased scores stay out.
+**Merged 2026-12-23** into "Designed as one" › 5. Grades people can follow.
 
 ### 3. Test student and Student view (one feature)
 
@@ -239,7 +733,7 @@ its own design doc before any code. Build in this order:
 - **Live** (Dec 23, 2026; `docs/review/score-changes.md`), in each
   item's menu on Grades: Fill in empty scores, Curve scores (both with a
   preview and Undo) and Hide scores from students.
-- **Built, not live** (Dec 23, 2026; `docs/gradebook-typing-design.md`): type grades
+- **Live** (Dec 23, 2026; `docs/gradebook-typing-design.md`): type grades
   and statuses in the cells, with a note to the student and each grade's history.
 - Download everyone's hand-ins for one item at once.
 - **Live** (branch `claude/project-thread-g6ai23`,
@@ -258,53 +752,28 @@ its own design doc before any code. Build in this order:
 
 ### 5. Class news (announcements done better)
 
-- Post to class from Overview, in the one editor (Full level); periods
-  (all by default), when it appears, and when it stops (default 7 days).
-- Students see the newest unread post as a card on Home and the class
-  page, with Got it; older ones under "Class news (N)".
-- Teacher sees "24 of 30 have seen it" and can message the rest.
-- No comments on posts. Copied to next year as unscheduled drafts. Email
-  option later, once email sending exists: see 2026-12-22, item 6.
+**Merged 2026-12-23** into "Designed as one" › 2. Notifications and class news.
 
 ### 6. Accommodations once per student, co-teachers, private notes
 
-- Accommodations per student, class-wide: extra time (today per test),
-  calculator always on, reference sheet always on, read-aloud. New tests
-  pick them up; the roster shows an "Accommodations" tag.
+- Accommodations: see "Designed as one" › 6. Support profile.
 - Class settings › Teachers: invite a Co-teacher (everything) or a Helper
   (see and grade, can't change settings or delete).
 - A private note per student on their page, teachers only.
 
 ### 7. "Ask about this", then a Class question item (discussions done better)
 
-- "Ask about this" on a practice question, video, resource or test
-  review: the question is pinned to that spot, lands in Needs attention,
-  and the teacher can Show answer to everyone.
-- Class question, a new kind of unit item: post before seeing others',
-  pictures and equations (Question level), graded on completion by
-  default, Star good answers, Show on board (names hidden). Period-only,
-  teacher can hide posts, students can report, no student-to-student
-  messages. Grows into discussion boards: see 2026-12-22, item 4.
+**Merged 2026-12-23** into "Designed as one" › 3. Class conversation.
 
 ### 8. Skills grading (a class option)
 
-Nic: needed (Dec 21). Class setting "How are grades worked out?": Points
-and percents (default) or By skill. Each skill gets a level from all its
-evidence (practice, tagged test questions, lab objectives), newest
-counting most. Grades gets an Items | Skills switch; a pre-filled table
-turns skill levels into the report-card grade. Never "mastery" on screen.
+**Merged 2026-12-23** into "Designed as one" › 5. Grades people can follow.
 
 ### Also agreed (smaller)
 
-- Give work to only some students (make-up tests, other versions):
-  "Who gets it: Everyone in the period / Only these students".
-- "Practice what you missed" after a test: automatic practice on the
-  skills each student got wrong, off by default, never changes the test
-  grade.
-- Student groups (lab tables), with one hand-in or lab per group.
+- Moved to "Designed as one" (2026-12-23): give work to only some students,
+  "Practice what you missed" and student groups (4); the feedback button (7).
 - Accessibility check in the one editor ("2 things to fix").
-- The planned feedback button, built with the student Grades tab (bugs and
-  feature requests: see 2026-12-22, item 3).
 
 Skipped on purpose: Canvas Inbox, Attendance, Conferences, Collaborations,
 separate Pages/Files/Outcomes areas, Blueprint courses, analytics charts.
@@ -313,44 +782,7 @@ separate Pages/Files/Outcomes areas, Blueprint courses, analytics charts.
 
 ### 1. A better grades view for students and parents
 
-Nic's goal: far better than Canvas's student Grades page. Three parts: a better
-page for students and parents, "What if", and a class box plot on graded work.
-
-**Students already have:** the class grade and letter, each category's weight,
-average and points, semesters and quarters, Missing work first, graded work
-newest first with points, and "How your grade is worked out". Only graded work
-counts in the grade.
-
-**New for students**
-
-- **"What if":** already agreed as "What do I need?" and "Try a score" (Canvas
-  course features, item 2). Build that here, not a second tool.
-- **Class box plot:** open a graded item to see a box-and-whisker plot of the
-  class's scores (lowest, middle half, median, highest) with "You" marked.
-  - Always with a sentence, for screen readers and anyone new to box plots:
-    "You got 82%. Half the class scored between 70% and 88%."
-  - Only once scores are shared with students. Other students' scores are never
-    sent to the page, only the plot's five numbers.
-  - Suggested: hide it when only a few students have scores, because the lowest
-    and highest are real students' scores. The smallest number is still to
-    decide.
-  - Suggested: a class setting to turn it off (Canvas has one).
-- **Sort and filter:** by due date, category or score, or one category only.
-- **When it was handed in,** next to when it was due, with Late as a word.
-- **A dot on new scores** since the last visit (suggested).
-- **Print or save as a PDF,** for a conference or a parent.
-
-**New for parents**
-
-- Today a parent sees what's due and skill levels, and **no grades or scores**.
-  `docs/roles-design.md` §3 already plans the class grade and each score, read
-  only, never earlier than the student sees them. That comes first.
-- Suggested: the same page as the student's, so both look at the same thing.
-- **To decide (Nic):** whether parents also get the box plot and "What if".
-
-**Avoid from Canvas:** the side column covering the table, an Apply button just
-to sort, category totals only at the bottom of a long list, and icons with no
-words.
+**Merged 2026-12-23** into "Designed as one" › 5. Grades people can follow.
 
 ## New ideas (2026-12-22): more from Canvas, settings and admin
 
@@ -380,16 +812,9 @@ well as New Quizzes do.
 The Profile page today has the name, account, school calendar, test alerts,
 family access and tutorials. Add, for teachers and students:
 
-- **Notifications:** what to be told about (new work, scores released, class
-  news, work to grade), and how: in STEMwise, by email, or not at all. Email
-  choices wait for a real email sender (item 6).
+- **Notifications:** see "Designed as one" › 2.
 - **Profile:** a picture and pronouns, both optional (suggested).
-- **Reading and display** (from Canvas's feature options): captions on by
-  default, a dyslexia-friendly font, higher contrast, underlined links,
-  read aloud (Canvas has Microsoft Immersive Reader), and keep messages on
-  screen until they're closed.
-- **Calm mode:** turn off celebration animations, whatever the device's own
-  reduce-motion setting says.
+- **Reading and display,** and **calm mode:** see "Designed as one" › 6.
 - **Keyboard shortcuts** on or off.
 - **My files:** everything the person has uploaded, with the space it uses
   (suggested).
@@ -402,62 +827,19 @@ tab. Links the school adds to the menu are in item 7.
 
 ### 3. Report a bug, ask for a feature
 
-Extends the planned feedback button (`docs/ux-principles.md`, "How we keep
-checking").
-
-- One **Help** button on every page: "Something's broken", "Something's
-  confusing" or "I have an idea".
-- The page, browser and time are filled in; a picture of the screen is
-  optional. A student's report never includes other students' names or grades.
-- Reports land in one list for Nic, with New, Planned, Fixed and Won't do.
-  The person sees when theirs changes.
-- Later: teachers can see ideas others sent and vote for them.
+**Merged 2026-12-23** into "Designed as one" › 7. Help.
 
 ### 4. Discussion boards
 
-Nic asked for full boards on Dec 22, so this goes further than the "Class
-question" agreed on Dec 21 (Canvas course features, item 7). Build that item
-first and grow it into boards, not two separate tools.
-
-- A board per class or per period, with topics, replies and pictures, in the
-  one editor (Question level).
-- Class settings, from Canvas's list: students can start topics; students can
-  edit or delete their own replies; students can attach files.
-- Graded or not. Teachers can hide posts, close a topic and pin one; students
-  can report a post. Still no private student-to-student messages.
-- The Canvas import can then bring over discussion topics (today they're only
-  listed in the report).
+**Merged 2026-12-23** into "Designed as one" › 3. Class conversation.
 
 ### 5. Different next work depending on the score (Canvas "Mastery Paths")
 
-After a quiz, test or practice, each student gets the next work that fits how
-they did: for example, below 60% the review set, 60–85% more practice, above
-85% a challenge.
-
-- The teacher sets the score ranges and picks the work for each; a range can
-  also offer the student a choice.
-- It can go by skill level instead of score: "not yet Proficient in Moles"
-  gets Moles practice.
-- **On-screen name:** never Canvas's name (see CLAUDE.md, wording). Suggested:
-  **Next steps**. Not "paths" either, which is game mode's Choose your path.
-- Builds on "Give work to only some students" and "Practice what you missed"
-  (Canvas course features, "Also agreed"), and goes with "Finish in order"
-  locks (2026-12-19). Work a student wasn't given must never count as Missing.
+**Merged 2026-12-23** into "Designed as one" › 4. Who gets this, and when.
 
 ### 6. Class news by email
 
-Extends Class news (Canvas course features, item 5), which already says
-"Email option later".
-
-- An **Also send by email** checkbox on each post, to students and,
-  if ticked, linked parents.
-- Each person can turn these emails off in their notifications (item 2).
-- **Needs first:** a real email sender with the school's or STEMwise's own
-  address. It isn't set up yet.
-- Until then (suggested): "Open in Gmail" with the class in Bcc, as Message
-  students does now.
-- From Canvas's course settings: how many recent posts show on the class page.
-  Posts keep having no comments, as agreed Dec 21.
+**Merged 2026-12-23** into "Designed as one" › 2. Notifications and class news.
 
 ### 7. More class settings
 
@@ -469,8 +851,6 @@ From Canvas's course settings page:
   to another teacher.
 - **People in this class:** counts of students, teachers, helpers and linked
   parents at a glance.
-- **Student groups:** let students make their own (extends "Student groups"
-  under Canvas course features).
 - **Hide from students:** the class box plot (2026-12-23, item 1), and which
   period classmates are in.
 - **Hide totals** isn't planned: Nic decided students always see the class
@@ -482,7 +862,8 @@ The Admin page today has teachers and invitations, family links, grading
 settings, semesters and closing a semester. Nic asked for more without a list,
 so these are all suggested:
 
-- **People:** search everyone in the school; fix a name, reset a sign-in,
+- **People:** search everyone in the school; fix a name, reset a sign-in
+  (depends on how accounts work, see High priority),
   deactivate an account, make someone an admin.
 - **Classes:** every class with its teacher and size; move a class to another
   teacher when one leaves; archive a school year.
@@ -492,7 +873,7 @@ so these are all suggested:
   menu.
 - **Storage and usage:** space used by teacher, and how many people are active.
 - **Activity log:** who changed what in admin settings.
-- **Reports** sent through Help (item 3).
+- Problems and ideas sent through Help: see "Designed as one" › 7.
 
 Admins still don't see students' work in other teachers' classes
 (`docs/roles-design.md`).
@@ -510,23 +891,7 @@ Admins still don't see students' work in other teachers' classes
 
 ### 10. Arrange your own Home
 
-Teachers and students choose what their Home shows and in what order, by
-treating each part of the page as a block (a widget) that can be moved.
-
-- **Teacher blocks today:** tests happening now, needs grading (once live),
-  practice in progress, labs in progress and class progress. **Student
-  blocks:** upcoming quizzes and tests, my work, new results and my classes.
-  New ideas can be new blocks: class news, calendar, stars, quick links.
-- An **Arrange Home** button turns on arranging: drag a block, or use Move up
-  and Move down (keyboard and phone), hide it, or add it back from a list.
-  Done saves it; **Back to the standard layout** undoes everything.
-- The standard layout stays good enough that nobody has to arrange anything.
-  Saved to the person's account, so it's the same on every device. On a phone
-  the blocks stack in one column, in the same order.
-- Suggested: tests happening now (teachers), and quizzes, tests and past-due
-  work (students), can be moved but not hidden, so nobody misses them.
-- Later (suggested): two block widths side by side on a computer, and teachers
-  arranging a class's own page for their students.
+**Merged 2026-12-23** into "Designed as one" › 1. Home.
 
 ## New ideas (2026-12-22): more contrast on Grades and Units
 
@@ -554,6 +919,7 @@ None of these stops anyone; found while testing the live site.
   saved".
 - **Hand-in, just assigned:** the name is selected, so typing renames it.
 - **Assigned items** still show "Students see nothing until you Assign".
+  (Belongs with the saving work: build order, stage 0.)
 - **Periods & dates:** the "Last time to hand in" box sits a little higher
   than the others.
 - **Picture panel** stays open after a picture is added.
@@ -563,7 +929,7 @@ None of these stops anyone; found while testing the live site.
 
 ## New ideas (2026-12-21)
 
-### Hand-in instructions in the one editor — built (branch `hand-in-editor`, Dec 21; see `docs/review/hand-in-editor.md`)
+### Hand-in instructions in the one editor — live (built Dec 21; see `docs/review/hand-in-editor.md`)
 
 A hand-in's instructions are still a plain text box. Students read them,
 so they should use the one rich-text editor like every other instruction
@@ -583,8 +949,7 @@ that goes with a shared passage brings the whole passage group with it.
 
 ### "Finish in order" locks
 
-Canvas-style module prerequisites and requirements: a unit setting so
-students must finish its items in order. Decided later (Nic, 2026-12-19).
+**Merged 2026-12-23** into "Designed as one" › 4. Who gets this, and when.
 
 ## New ideas (2026-12-19): pictures in questions
 
@@ -593,23 +958,23 @@ Left for later when pictures in questions were built
 
 - **A bank filter "Pictures without a description"**, so a teacher can
   find the pictures students using screen readers can't hear. **Built
-  2026-12-20, not live yet:** `docs/review/pictures-no-description.md`.
+  2026-12-20, live:** `docs/review/pictures-no-description.md`.
 - **Clean up abandoned pictures** (**built 2026-12-21:**
   `docs/review/picture-cleanup.md`): a picture uploaded in the editor and
   never saved stays in storage and counts toward the teacher's 1 GB.
   Remove such files after a day or so.
 - **Pictures in the test builder's quick "Write new" form** (today they're
-  added in the question bank editor). **Built 2026-12-20, not live yet:**
+  added in the question bank editor). **Built 2026-12-20, live:**
   `docs/review/pictures-no-description.md`.
 - **Pictures in the single-quiz Canvas import** (Skills › Import from
   Canvas). The course import brings them (P2); the single-quiz import still
-  leaves questions with pictures behind. **Built 2026-12-20, not live
-  yet:** `docs/review/quiz-import-pictures.md`.
+  leaves questions with pictures behind. **Built 2026-12-20,
+  live:** `docs/review/quiz-import-pictures.md`.
 - **Pictures in unit-video questions.** Video questions have no pictures
   yet, so a bank question with pictures can't be added to a video
   (`docs/review/video-number-answers.md`, decision 7). Add the question
   editor's picture tools to the video's question editor, and let students
-  of the period see them. **Built 2026-12-20, not live yet:**
+  of the period see them. **Built 2026-12-20, live:**
   `docs/review/video-question-pictures.md`.
 - **Clean up pictures from canceled Canvas imports** (**built 2026-12-21**,
   same batch) (same clean-up as
@@ -621,8 +986,9 @@ Left for later when pictures in questions were built
 
 A lab for covalent compounds: students build molecules, see the electrons
 in each bond, see the molecular geometry, and rotate the molecule in 3D.
-Meets the titration lab bar (3D room, Salty, shared lab shell). Related:
-Lewis structure builder and 3D molecular shape builder under Earlier ideas.
+Meets the titration lab bar (3D room, Salty, shared lab shell). This one lab
+also covers the Lewis structure builder and the 3D molecular shape builder
+under Earlier ideas (merged 2026-12-23).
 
 ### Rich text everywhere
 
@@ -641,12 +1007,12 @@ What a teacher still needs from Canvas once STEMwise replaces it:
 - Typed essays, graded in the grader.
 - Hot spot, matching, dropdowns, ordering and categorizing questions.
 - Rubrics (and outcomes seeding skills).
-- Discussions and announcements: decided, see Class news and 2026-12-22,
-  items 4 and 6.
+- Discussions and announcements: decided, see "Designed as one" › 2 and 3.
 - LTI apps, as links only.
-- Locking modules in order.
+- Locking modules in order: see "Finish in order" in "Designed as one" › 4.
 - **Blockers:** grades to the school's SIS, and video hosting; rosters and
-  school sign-in; parent access, email reminders and messaging.
+  school sign-in (see High priority); parent access, email reminders and
+  messaging.
 
 ### 1. Grader for other item kinds (labs, typed answers)
 
@@ -676,7 +1042,8 @@ units earns part of the credit (today it's simply wrong, with a hint). See
 ### 6. Formula questions with changing numbers
 
 Number questions whose numbers change for each student (Canvas "formula"
-questions), with the answer worked out from a formula.
+questions), with the answer worked out from a formula. Build together with
+2026-12-03, item 1 (numbers from the periodic table).
 
 ### 7. Hot spot questions (needs pictures first)
 
@@ -703,7 +1070,7 @@ video hosting decision.
 
 ### 1. Importing from Canvas: what's next
 
-Phase 1 is built (branch `canvas-course-import`, not live yet). Later phases,
+Phase 1 is live. Later phases,
 and which question types would bring the most over, are in
 `docs/canvas-course-import-plan.md` §7. Number answers (284 questions in the
 real course) and pictures (181) come first. Old quizzes (Classic Quizzes):
@@ -923,7 +1290,7 @@ sees the work.
 
 ### 5. Click a value on a reference sheet to insert it
 
-- **Built, not live yet** (2026-12-12, branch `sheet-insert`; see
+- **Live** (built 2026-12-12; see
   `docs/review/sheet-insert.md`). Values go into the calculator only, and
   only when the calculator is on (no separate teacher setting yet). Still
   to come: the answer box, once typed answers exist; the separate teacher
@@ -947,7 +1314,7 @@ sees the work.
 
 ### 6. Message a student or teacher (opens Gmail)
 
-*Started 2026-12-17 (branch `message-students`, not live yet):* teachers see
+*Started 2026-12-17, this part is live:* teachers see
 their active students' sign-in emails on the Students tab, and a video's
 "Needs attention" has **Message N students** (Gmail, Bcc) and "Use my email
 app instead". Still to build: the sidebar's Message picker, and "Message my
@@ -1196,12 +1563,12 @@ at a time. Ideas for a better flow:
   them, so they don't have to prove it again. How to do it without
   rewriting practice history is still to be designed.
   (`docs/navigation-redesign-tech.md`, decision 9.)
-- **Done 2026-12-17** (branch `carry-progress`, waiting to go live):
+- **Done 2026-12-17:**
   `docs/carry-progress-design.md`.
 
 ### 3. Guess the subject from the class name
 
-**Built 2026-12-20, not live yet:** `docs/review/subject-guess.md`.
+**Built 2026-12-20, live:** `docs/review/subject-guess.md`.
 
 - When making a new class, the **Subject** dropdown doesn't default to
   Chemistry. It starts empty and waits for the class name.
@@ -1221,6 +1588,8 @@ at a time. Ideas for a better flow:
   question has a hint.
 - Questions get a new **optional hint field** that the teacher fills in
   when writing or editing the question.
+- Part of "Designed as one" › 5: hints, Easy and Hard cards and part credit are
+  one rule.
 - Using a hint **counts in the proficiency calculation**: a question answered
   correctly after a hint counts for less than one answered without it.
   How much less is still to be decided.
@@ -1238,6 +1607,9 @@ at a time. Ideas for a better flow:
 ### 1. Auto-generated numeric questions from periodic table data
 
 - Load periodic table data (atomic masses, etc.) into the app.
+- **Build with** "Formula questions with changing numbers" (2026-12-18, item 6)
+  as one question type. The periodic table is one place its numbers can come
+  from.
 - Questions are generated on the fly: random numbers are plugged into a
   question template, so every student (and every attempt) gets different
   values.
@@ -1249,6 +1621,9 @@ at a time. Ideas for a better flow:
   can tell the teacher *which* mistake the student made.
 
 ### 2. Formal assessments (quizzes and tests) with a live teacher dashboard
+
+**Done, live** (`docs/assessments-design.md`): quizzes and tests, with the live
+view and leave alerts.
 
 - A new assessment mode for quizzes and tests, separate from the current
   LQ-style proficiency practice.
@@ -1302,6 +1677,8 @@ predictions locked before results; grade the steps, not just the result.
 - Crafting/collecting: compound crafting (combine ions into formulas/names), element trading cards earned by reaching proficiency
 - Challenges/sandboxes: open-ended goals graded by result (e.g. make 250 mL of 0.15 M NaCl), lab-budget stoichiometry challenges
 - Competition/teamwork: class boss battles, period-vs-period leaderboards (Salty as announcer), personal-best speedruns
+  (**changed 2026-12-23:** game mode, 2026-12-15, never rewards speed or ranks
+  students, so make these personal bests for accuracy, and compare periods only)
 - Visible progress: skill tree map, XP/levels/streaks kept separate from the gradebook
 - Suggested top picks: unknown-substance case files, sandbox challenges, skill tree map
 

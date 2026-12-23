@@ -1,6 +1,6 @@
 # Type grades and statuses in the gradebook
 
-Status: **built Dec 23, 2026, being checked; not live.** Nic asked for the
+Status: **live since Dec 23, 2026.** Nic asked for the
 gradebook to work like Canvas's, better, with the rarely used Excuse button out of
 the cells. Nic decided (Dec 23): whole cells are colored like Canvas's, so a Late or
 Missing cell still shows its score; an excused cell shows only "Excused"; Late is

@@ -49,8 +49,10 @@ select (select count(*) from public.gradebook_categories where weight_draft is n
 Typecheck, lint, unit tests (the button's words, `lib/test/confirm-dates.test.ts`)
 and the full database suite (new: `weight-drafts.test.mjs`: nothing moves until
 the click, who may, bad input). Browser, Chromium: new spec 95, and 15, 24, 26,
-31, 44 and 52 now click the button. WebKit and the full suite: still to run on
-GitHub and the Mac.
+31, 44 and 52 now click the button.
+
+**Live Dec 23, 2026**, as one release (`7aad94e`): [GitHub, all jobs](https://github.com/nicscobey/Mastery-Lab/actions/runs/51354014374) passed
+(browser 672 passed, 0 failed; database 734; unit 938), and Mac-only 66 passed, 0 failed.
 
 ## Hand test
 

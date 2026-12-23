@@ -1,7 +1,7 @@
 # Type grades and statuses in the gradebook (Nic, Dec 23)
 
 Branch `gradebook-typing`, on top of the navy unit bars and striped tables (`claude/project-thread-gg6uio`), so that
-one goes live first or with it. **Not live.** The design is in
+one goes live first or with it. **Live Dec 23, 2026.** The design is in
 `docs/gradebook-typing-design.md`. Nic saw it as a working mockup and chose the colored
 cells, "Excused" with no score, and blue for Late everywhere.
 
@@ -59,7 +59,12 @@ select (select relrowsecurity from pg_class where oid = 'public.grade_marks'::re
 - Browser tests in Chromium for the changed pages: all pass, after fixing what they found
   (Accept late work was missing from the details of a lab graded on completion, and the
   status word was under the 13px minimum).
-- Still to run: the full suite on GitHub, WebKit, and `--mac-only` on the Mac.
+
+On `ee79285`: [GitHub, all jobs](https://github.com/nicscobey/Mastery-Lab/actions/runs/51309004017) passed (browser 641 passed, 0 failed),
+and Mac-only 63 passed, 0 failed.
+
+**Live Dec 23, 2026**, as one release (`7aad94e`): [GitHub, all jobs](https://github.com/nicscobey/Mastery-Lab/actions/runs/51354014374) passed
+(browser 672 passed, 0 failed; database 734; unit 938), and Mac-only 66 passed, 0 failed.
 
 ## Hand test
 

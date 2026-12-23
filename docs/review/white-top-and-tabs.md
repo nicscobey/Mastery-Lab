@@ -43,7 +43,11 @@ just show tabs."
 
 ## Checks
 
-To be filled in when the tests have run.
+On `ee79285`: [GitHub, all jobs](https://github.com/nicscobey/Mastery-Lab/actions/runs/51309004017) passed (browser 641 passed, 0 failed),
+and Mac-only 63 passed, 0 failed.
+
+**Live Dec 23, 2026**, as one release (`7aad94e`): [GitHub, all jobs](https://github.com/nicscobey/Mastery-Lab/actions/runs/51354014374) passed
+(browser 672 passed, 0 failed; database 734; unit 938), and Mac-only 66 passed, 0 failed.
 
 ## Hand test
 
