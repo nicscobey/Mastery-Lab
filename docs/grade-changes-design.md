@@ -25,8 +25,8 @@ because they change the same grade views.
 - Type a score, in points or percent. It starts at 0.
 - **Who:** students who are missing it (chosen to start), or everyone with no
   score. Work waiting to be graded, or that a student has open, isn't empty.
-- **If a student hands it in later, their real score takes over**, with any late
-  policy. (Canvas leaves the filled-in score until the teacher changes it.)
+- **If a student hands it in later, their real score takes over** once it's
+  graded, with any late policy (decided by Nic, Dec 22).
 
 ## Curve scores…
 
