@@ -106,7 +106,8 @@ export function BlanksText({
                   onEnter?.();
                 }
               }}
-              style={{ width: `min(100%, ${(b.width ?? 10) + 1}ch)` }}
+              // A percentage in the width itself would leave a gap after the box.
+              style={{ width: `${(b.width ?? 10) + 1}ch`, maxWidth: "100%" }}
               className={`mx-0.5 inline-block rounded-md border px-1.5 py-0.5 align-baseline text-base ${tone}`}
               data-testid={`blank-${i + 1}`}
             />

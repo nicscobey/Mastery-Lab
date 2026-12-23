@@ -135,6 +135,9 @@ test("3. a quiz: the blanks save and come back; part points per blank; the resul
   await q.getByTestId("blank-2").fill("Cl");
   await q.getByTestId("blank-3").fill("ne");
   await expect(main.getByTestId("save-status")).toHaveText("Saved · 1 of 1 answered");
+  // The sentence goes on right after each box, with no gap.
+  const gap = await q.getByTestId("blank-1").evaluate((el) => el.closest("[data-blank-slot]")!.getBoundingClientRect().right - el.getBoundingClientRect().right);
+  expect(gap).toBeLessThan(8);
   // Kept after a reload.
   await page.reload();
   await main.getByTestId("enter-fullscreen").click();
