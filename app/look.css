@@ -12,6 +12,7 @@
   --color-itemline: #9aa4af;
   --color-tableline: #dde1e6;
   --color-gray: #eef0f2;
+  --color-weekgray: #e2e4e7;
   --color-greenline: #009041;
   --color-danger: #b42318;
   --color-late: #ffd25e;
@@ -191,7 +192,11 @@
 
 /* Words on navy: the menu, the top of a page. */
 .page-top,
-.on-dark {
+.on-dark,
+:is(.unit-bar, details[open] > .unit-summary),
+.grades-bar,
+.key-row,
+.site-table:not(:has(.key-row)) > thead {
   --text-color-slate-300: #ffffff;
   --text-color-slate-400: #ffffff;
   --text-color-slate-500: #ffffff;
@@ -315,7 +320,11 @@
   :root,
   .page-top,
   .bar,
-  .on-dark {
+  .on-dark,
+  :is(.unit-bar, details[open] > .unit-summary),
+  .grades-bar,
+  .key-row,
+  .site-table:not(:has(.key-row)) > thead {
     --color-slate-50: #f8fafc;
     --color-slate-100: #f1f5f9;
     --color-slate-200: #e2e8f0;
@@ -893,27 +902,16 @@ dialog.pop-up::backdrop {
 }
 
 /* ---- Units (app/ui/units-board.tsx, student-class.tsx) ---- */
-/* An open unit: each heading starts a box of its own, gray with a green line, and its rows are plain, with thin
-   lines between. The rows are one list, so the boxes are drawn from each row's own edges. */
-.unit-list {
-  padding: 0.75rem;
-}
+/* An open unit: a navy bar, then its weeks from edge to edge. Each heading is a gray band with a green line; the
+   rows under it are plain, with thin lines between. */
 .unit-list > li:not(.unit-plain, .h-0) {
-  border: solid var(--color-itemline);
-  border-width: 0 1px 1px;
-  border-bottom-color: var(--color-tableline);
+  border: solid var(--color-tableline);
+  border-width: 0 0 1px;
   background: #fff;
 }
-.unit-list > li:not(.unit-plain, .h-0):first-child {
-  border-top-width: 1px;
-  border-radius: 8px 8px 0 0;
-}
-.unit-list > li:not(.unit-plain, .h-0):is(:last-child, :has(+ .h-0:last-child, + .unit-heading, + .h-0 + .unit-heading)) {
+/* The line above a heading is the bottom edge of the row before it. */
+.unit-list > li:not(.unit-plain, .unit-heading, .h-0):is(:has(+ .unit-heading), :has(+ .h-0 + .unit-heading)) {
   border-bottom-color: var(--color-itemline);
-  border-radius: 0 0 8px 8px;
-}
-.unit-list > li:not(.unit-plain, .h-0):first-child:is(:last-child, :has(+ .h-0:last-child, + .unit-heading, + .h-0 + .unit-heading)) {
-  border-radius: 8px;
 }
 .unit-list > li.border-dashed {
   border-style: solid !important; /* one dashed line, the one inside */
@@ -924,18 +922,16 @@ dialog.pop-up::backdrop {
   background: var(--color-gray);
 }
 .unit-list > .unit-heading:not(.unit-plain, .h-0) {
-  margin-top: 0.75rem;
-  border-width: 1px 1px 2px;
-  border-bottom-color: var(--color-greenline);
-  border-radius: 8px 8px 0 0;
-  background: var(--color-gray);
+  border-bottom: 2px solid var(--color-greenline);
+  background: var(--color-weekgray);
   color: var(--color-ink);
 }
-.unit-list > .unit-heading:not(.unit-plain, .h-0):is(:last-child, :has(+ .h-0:last-child, + .unit-heading, + .h-0 + .unit-heading)) {
-  border-radius: 8px;
+/* Nothing below the list: its last row meets the unit's own rounded edge. */
+.unit-list:last-child > li:not(.unit-plain, .h-0):is(:last-child, :has(+ .h-0:last-child)) {
+  border-radius: 0 0 9px 9px;
 }
-.unit-list > .unit-heading:first-child {
-  margin-top: 0;
+.unit-list:last-child > li:not(.unit-plain, .unit-heading, .h-0):is(:last-child, :has(+ .h-0:last-child)) {
+  border-bottom-width: 0;
 }
 .unit-heading :is(h3, .unit-heading-name) {
   color: var(--color-navy);
@@ -978,8 +974,44 @@ dialog.pop-up::backdrop {
   background: #fff;
   color: var(--color-navy);
 }
-details[open] > .unit-summary {
-  border-bottom: 1px solid var(--color-itemline);
+.unit-name {
+  color: var(--color-navy);
+}
+/* Open: the whole bar is navy, and so is the unit's edge. Teachers' bars are .unit-bar, students' a summary. */
+:is(.unit-open, details[open]:has(> .unit-summary)) {
+  border-color: var(--color-navy);
+}
+:is(.unit-bar, details[open] > .unit-summary) {
+  background: var(--color-navy);
+  color: #fff;
+}
+details[open] > .unit-summary:hover {
+  background: #00264a;
+}
+:is(.unit-bar, details[open] > .unit-summary) .unit-name {
+  color: #fff;
+}
+:is(.unit-bar, details[open] > .unit-summary) .unit-current {
+  border-color: #fff;
+}
+.unit-bar .btn-plain:not(.paper *) {
+  border-color: #fff;
+  background: transparent;
+  color: #fff;
+}
+.unit-bar .btn-plain:not(.paper *):hover {
+  background: rgb(255 255 255 / 0.14);
+}
+@media print {
+  :is(.unit-bar, details[open] > .unit-summary),
+  :is(.unit-bar, details[open] > .unit-summary) :is(.unit-name, .unit-current),
+  .unit-list > .unit-heading:not(.unit-plain, .h-0) {
+    background: none;
+    color: #000;
+  }
+  :is(.unit-bar, details[open] > .unit-summary) {
+    border-bottom: 1px solid #000;
+  }
 }
 .week-heads {
   border-bottom: 1px solid var(--color-itemline);
@@ -1161,6 +1193,65 @@ fieldset:disabled .answer:not(.answer-right, .answer-wrong, .answer-on):hover {
   }
 }
 
+/* ---- Tables ----
+   Rows go white, gray, white. A .key-row (it names or totals the rows by it) is navy; without one, the column
+   headings are. A .row-more opens under a row and isn't counted. */
+.table-box {
+  position: relative;
+  overflow-x: auto;
+  border: 1px solid var(--color-itemline);
+  border-radius: 8px;
+}
+.site-table :is(th, td) {
+  text-align: left;
+}
+.site-table :is(th, td):first-child {
+  padding-left: 0.75rem;
+}
+.site-table :is(th, td):last-child {
+  padding-right: 0.75rem;
+}
+.site-table > thead th {
+  background: var(--color-navy);
+  color: #fff;
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+  font-weight: 700;
+  vertical-align: bottom;
+}
+.site-table:has(.key-row) > thead th {
+  border-bottom: 3px solid var(--color-greenline);
+  background: #fff;
+  color: var(--color-ink);
+}
+.site-table > tbody {
+  --color-slate-100: var(--color-weekgray); /* small labels and hovers still show on a gray row */
+  --color-brand-50: var(--color-weekgray);
+}
+.site-table > tbody > tr {
+  background: #fff;
+}
+.site-table > tbody > tr + tr {
+  border-top: 1px solid var(--color-tableline);
+}
+.site-table > tbody > tr:nth-child(even of :not(.key-row, .row-more)) {
+  background: var(--color-gray);
+}
+.site-table > tbody > .key-row {
+  background: var(--color-navy);
+  color: #fff;
+  font-weight: 700;
+}
+@media print {
+  .site-table > :is(thead, tbody) :is(tr, th) {
+    background: none !important;
+    color: #000 !important;
+  }
+  .site-table > thead th {
+    border-bottom: 1px solid #000;
+  }
+}
+
 /* ---- The gradebook (app/ui/grades-table.tsx) ---- */
 @media print {
   .grades-scroll {
@@ -1183,7 +1274,7 @@ fieldset:disabled .answer:not(.answer-right, .answer-wrong, .answer-on):hover {
 }
 .grades-table :is(th, td) {
   border-bottom: 1px solid var(--color-tableline);
-  background: #fff;
+  background: var(--row, #fff); /* solid, so scores don't show through the names that stay in view */
   padding: 0.5rem 0.75rem;
   text-align: left;
   font-weight: 400;
@@ -1200,18 +1291,23 @@ fieldset:disabled .answer:not(.answer-right, .answer-wrong, .answer-on):hover {
   border-bottom: 3px solid var(--color-greenline);
   vertical-align: bottom;
 }
+.grades-table tbody > tr:nth-child(even of :not(.grades-bar)) {
+  --row: var(--color-gray);
+}
 .grades-table .grades-bar > * {
   position: sticky;
   top: var(--grades-head, 0);
   z-index: 10;
-  border-bottom-color: var(--color-itemline);
-  background: var(--color-gray);
+  border-color: var(--color-navy);
+  background: var(--color-navy);
+  color: #fff;
   vertical-align: top;
-  box-shadow: 0 -1px 0 var(--color-itemline);
 }
 .grades-table .grades-bar > .grades-name {
   font-weight: 700;
-  color: var(--color-navy);
+}
+.grades-table .grades-bar .grades-note {
+  color: #fff;
 }
 .grades-table tfoot .grades-bar > * {
   top: auto;
@@ -1305,7 +1401,7 @@ fieldset:disabled .answer:not(.answer-right, .answer-wrong, .answer-on):hover {
   color: var(--color-ink);
 }
 .grades-link:hover {
-  background: var(--color-gray);
+  background: var(--color-weekgray);
   text-decoration: underline;
   text-underline-offset: 3px;
 }

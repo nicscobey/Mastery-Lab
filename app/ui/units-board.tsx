@@ -1002,7 +1002,7 @@ function UnitSection(props: SectionProps) {
       }}
       onDrop={onDropSection}
       data-hidden={unitHidden ? "" : undefined}
-      className={`panel ${unitHidden ? "border-dashed" : ""} ${dropOutline ? "ring-4 ring-gold" : ""} ${dropLine(over, here)} ${
+      className={`panel ${open ? "unit-open" : ""} ${unitHidden ? "border-dashed" : ""} ${dropOutline ? "ring-4 ring-gold" : ""} ${dropLine(over, here)} ${
         dragged?.kind === "unit" && dragged.id === section.id ? "opacity-50" : ""
       }`}
     >
@@ -1014,7 +1014,7 @@ function UnitSection(props: SectionProps) {
           setDragged({ kind: "unit", id: section.id! });
         }}
         onDragEnd={() => setDragged(null)}
-        className={`flex flex-wrap items-center justify-between gap-x-3 gap-y-1 px-4 py-2.5 bg-white ${open ? "rounded-t-[9px] border-b border-itemline" : "rounded-[9px]"} ${
+        className={`flex flex-wrap items-center justify-between gap-x-3 gap-y-1 px-4 py-2.5 ${open ? "unit-bar on-dark rounded-t-[9px]" : "rounded-[9px] bg-white"} ${
           isNoUnit ? "" : "cursor-grab active:cursor-grabbing"
         }`}
       >
@@ -1031,7 +1031,7 @@ function UnitSection(props: SectionProps) {
             </span>
             <h2
               id={headingId}
-              className={`font-bold text-navy ${open && !isNoUnit ? "text-xl leading-tight" : "text-lg leading-tight"}`}
+              className={`unit-name min-w-0 leading-tight font-bold [overflow-wrap:anywhere] ${open && !isNoUnit ? "text-xl sm:text-2xl" : "text-lg"}`}
             >
               {section.title}
             </h2>

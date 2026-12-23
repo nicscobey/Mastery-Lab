@@ -64,8 +64,8 @@ export function StudentsRoster({
         <p className="border-t border-slate-100 px-5 py-6 text-sm text-slate-500">{emptyText}</p>
       ) : (
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[54rem] text-left text-sm">
-            <thead className="bg-gray text-sm font-bold text-slate-900">
+          <table className="site-table w-full min-w-[54rem] text-sm">
+            <thead>
               <tr>
                 <th scope="col" className="px-5 py-2.5">Student</th>
                 <th scope="col" className="px-3 py-2.5">Period</th>
@@ -85,7 +85,7 @@ export function StudentsRoster({
               {shown.map((r) => {
                 const flagged = r.attention.length > 0;
                 return (
-                  <tr key={`${r.studentId}:${r.periodId}`} className={`border-t border-slate-100 ${flagged ? "bg-amber-50/60" : ""}`}>
+                  <tr key={`${r.studentId}:${r.periodId}`}>
                     {/* Named by the student alone (their email is below it, for reading and search). */}
                     <th scope="row" aria-label={r.name} className="min-w-56 px-5 py-3 font-semibold">
                       <Link href={studentHref[r.studentId]} className="text-slate-900 hover:text-brand-700">
@@ -123,9 +123,7 @@ export function StudentsRoster({
                     </td>
                     <td className="px-5 py-3">
                       {flagged ? (
-                        <span className="font-medium text-amber-900">
-                          <AttentionNotes notes={r.attention} />
-                        </span>
+                        <AttentionNotes notes={r.attention} />
                       ) : (
                         <span className="text-slate-400">—</span>
                       )}
@@ -134,7 +132,7 @@ export function StudentsRoster({
                 );
               })}
               {shown.length === 0 && (
-                <tr className="border-t border-slate-100">
+                <tr>
                   <td colSpan={8} className="px-5 py-4 text-slate-500">
                     No students match &ldquo;{query.trim()}&rdquo;.
                   </td>

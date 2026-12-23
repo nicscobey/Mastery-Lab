@@ -20,26 +20,28 @@ export function SyllabusBlocks({ s }: { s: Syllabus }) {
             </p>
           ))}
           {weightsShown && (
-            <table className="mt-3 w-full max-w-md text-left text-sm">
-              <thead>
-                <tr className="border-b border-slate-200 text-slate-600">
-                  <th scope="col" className="py-1.5 font-medium">
-                    Part
-                  </th>
-                  <th scope="col" className="py-1.5 text-right font-medium">
-                    Weight
-                  </th>
-                </tr>
-              </thead>
-              <tbody>
-                {s.categories.map((c) => (
-                  <tr key={c.name} className="border-b border-slate-100">
-                    <td className="py-1.5 text-slate-900">{c.name}</td>
-                    <td className="py-1.5 text-right text-slate-900 tabular-nums">{Number.isInteger(c.weight) ? c.weight : c.weight.toFixed(1)}%</td>
+            <div className="table-box mt-3 max-w-md">
+              <table className="site-table w-full text-sm">
+                <thead>
+                  <tr>
+                    <th scope="col" className="py-2">
+                      Part
+                    </th>
+                    <th scope="col" className="py-2 text-right">
+                      Weight
+                    </th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
+                </thead>
+                <tbody>
+                  {s.categories.map((c) => (
+                    <tr key={c.name}>
+                      <td className="py-1.5 text-slate-900">{c.name}</td>
+                      <td className="py-1.5 text-right text-slate-900 tabular-nums">{Number.isInteger(c.weight) ? c.weight : c.weight.toFixed(1)}%</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           )}
           {dropLines(s.categories).map((line) => (
             <p key={line} className="mt-2 text-slate-700">

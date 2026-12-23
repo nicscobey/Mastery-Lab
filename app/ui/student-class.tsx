@@ -155,13 +155,16 @@ export function UnitWork({
         className="group panel overflow-hidden"
         data-testid="student-unit"
       >
-        <summary className="unit-summary flex cursor-pointer flex-wrap items-center justify-between gap-x-4 gap-y-1 px-5 py-3">
-          <span className="flex items-center gap-2">
+        <summary className="unit-summary flex cursor-pointer flex-wrap items-center gap-x-3.5 gap-y-1 px-4 py-3 group-open:py-3.5">
+          <span className="flex min-w-0 items-center gap-2">
             <DetailsCaret />
-            <span className="text-lg leading-tight font-bold text-navy group-open:text-xl">{g.title}</span>
-            {isCurrent && <span className="unit-current px-2 py-0.5 text-sm font-bold">Current</span>}
+            <span className="flex min-w-0 flex-wrap items-center gap-x-3.5 gap-y-1">
+              <span className="unit-name min-w-0 text-lg leading-tight font-bold [overflow-wrap:anywhere] group-open:text-xl sm:group-open:text-2xl">{g.title}</span>
+              {isCurrent && <span className="unit-current px-2 py-0.5 text-sm font-bold">Current</span>}
+            </span>
           </span>
-          <span className="text-sm">
+          {/* On a phone an open unit's details go on a line of their own, under its name. */}
+          <span className="text-sm max-sm:group-open:basis-full max-sm:group-open:pl-[1.375rem]">
             {g.skills.length > 0 && `Proficient in ${proficient} of ${g.skills.length} ${skillsWord(g.skills.length)} · `}
             {g.assignments.length > 0
               ? done === g.assignments.length
@@ -174,7 +177,7 @@ export function UnitWork({
         </summary>
         <div>
           {g.overviewHtml && (
-            <RichContent html={g.overviewHtml} level="full" className="px-5 py-4 text-sm text-slate-700" testId="unit-overview" />
+            <RichContent html={g.overviewHtml} level="full" className="border-b border-slate-100 px-[1.125rem] py-3.5 text-sm text-slate-700" testId="unit-overview" />
           )}
           {view === "week" ? (
             <StudentWeek g={g} />
@@ -497,7 +500,12 @@ function NoteRow({ n }: { n: StudentNoteItem }) {
       <li className="unit-heading px-4 py-2" data-testid="student-heading">
         <h3 className="text-base font-semibold">
           {n.title}
-          {dates && <span className="font-normal"> · {dates}</span>}
+          {dates && (
+            <>
+              <span className="sr-only"> · </span>
+              <span className="ml-3.5 inline-block text-sm font-normal text-ink">{dates}</span>
+            </>
+          )}
         </h3>
       </li>
     );

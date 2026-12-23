@@ -25,9 +25,9 @@ export function StarWeeks({
           This couldn&rsquo;t be loaded. Reload the page to try again.
         </p>
       ) : (
-        <table className="w-full border-t border-slate-100 text-left text-sm">
+        <table className="site-table w-full text-sm">
           <caption className="sr-only">{name}&rsquo;s practice days and stars, each of the last 4 weeks</caption>
-          <thead className="bg-slate-50 text-xs font-semibold text-slate-500">
+          <thead>
             <tr>
               <th scope="col" className="px-5 py-2">Week of</th>
               <th scope="col" className="px-3 py-2">Practice days</th>
@@ -36,7 +36,7 @@ export function StarWeeks({
           </thead>
           <tbody>
             {weeks.map((w, i) => (
-              <tr key={w.weekStart} className="border-t border-slate-100" data-testid="star-week">
+              <tr key={w.weekStart} data-testid="star-week">
                 <th scope="row" className="px-5 py-2 font-medium text-slate-800">
                   {i === weeks.length - 1 ? "This week" : short.format(new Date(`${w.weekStart}T00:00:00Z`))}
                 </th>

@@ -98,9 +98,9 @@ export function GradesTable({ grades, courseId }: { grades: ClassGrades; courseI
             )}
           </tr>
         </thead>
-        <tbody>
+        {/* A body for each period: white and gray rows start again under its name. */}
           {groups.map((g, gi) => (
-            <Fragment key={g.period?.id ?? "all"}>
+            <tbody key={g.period?.id ?? "all"}>
               {averages[gi] ? (
                 <AverageRow
                   average={averages[gi]}
@@ -186,9 +186,8 @@ export function GradesTable({ grades, courseId }: { grades: ClassGrades; courseI
                   )}
                 </tr>
               ))}
-            </Fragment>
+            </tbody>
           ))}
-        </tbody>
         {averages.length > groups.length && (
           <tfoot>
             <AverageRow average={averages[averages.length - 1]} period={null} columns={columns} extra={extraCredit.length} unitAverage={unitAverage} />
@@ -258,7 +257,7 @@ function cellHref(courseId: string, column: ClassGrades["columns"][number], cell
   return null;
 }
 
-/** A gray bar with averages: a period's (at the top of its group), or All periods (at the bottom, or the top of one list). */
+/** A navy row with averages: a period's (at the top of its group), or All periods (at the bottom, or the top of one list). */
 function AverageRow({
   average: a,
   period,

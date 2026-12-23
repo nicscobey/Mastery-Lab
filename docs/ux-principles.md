@@ -150,10 +150,17 @@ defaults, and never leave anyone wondering whether something worked.**
 The look since Dec 2026 ("look 38"). Colors and shared shapes live in
 `app/look.css`; use the pieces below, never one-off colors.
 
-- **Navy is only the frame:** the slim menu at the left and the top of every
+- **Navy is the frame:** the slim menu at the left and the top of every
   page (`PageTop`), with the page's name, its main button and its tabs.
-  Everything inside the frame is white and gray. The main button is navy
-  too. No light or medium blues.
+  Inside the frame, navy marks only the main button, an open unit's bar, and
+  a table's key rows. The rest is white and gray. No light or medium blues.
+- **Units:** an open unit has a navy bar and navy edge; a closed one is white.
+  Its weeks run edge to edge: a darker gray heading with a green line, then
+  plain rows. No boxes inside the unit.
+- **Tables** use `site-table`: rows go white, gray, white. A row that names or
+  totals others is a `key-row` (navy, white words); with none, the column
+  headings are navy. A row that opens under another is a `row-more`. A table
+  with nothing around it goes in a `table-box`.
 - **Green is for lines and switches,** never behind words or as small text:
   the open tab, the current menu item, under table headings, week headings
   and pop-up titles, and a switch that's on.

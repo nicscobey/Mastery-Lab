@@ -459,19 +459,19 @@ function PeriodsPanel({
             Assigned
           </h2>
           <div className="mt-2 overflow-x-auto panel">
-            <table className="min-w-full text-sm">
-              <thead className="bg-slate-50 text-left text-xs text-slate-600">
+            <table className="site-table min-w-full text-sm">
+              <thead>
                 <tr>
-                  <th scope="col" className="px-3 py-2 font-medium">
+                  <th scope="col" className="px-3 py-2">
                     Period
                   </th>
-                  <th scope="col" className="px-3 py-2 font-medium">
+                  <th scope="col" className="px-3 py-2">
                     Opens
                   </th>
-                  <th scope="col" className="px-3 py-2 font-medium">
+                  <th scope="col" className="px-3 py-2">
                     Due
                   </th>
-                  <th scope="col" className="px-3 py-2 font-medium">
+                  <th scope="col" className="px-3 py-2">
                     Last time to hand in
                   </th>
                   <th scope="col" className="px-3 py-2">
@@ -479,7 +479,7 @@ function PeriodsPanel({
                   </th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100">
+              <tbody>
                 {periods.map((p) => (
                   <AssignedRow key={`${p.id}:${p.opensAt}:${p.dueAt}:${p.closesAt}`} courseId={courseId} row={p} disabled={handIn.archived} actions={rowActions[p.id]} />
                 ))}
@@ -799,41 +799,41 @@ function ResultsPanel({
         </div>
       )}
       <div className="overflow-x-auto rounded-lg border border-slate-200">
-        <table className="min-w-full text-sm">
-          <thead className="bg-slate-50 text-left text-xs text-slate-600">
+        <table className="site-table min-w-full text-sm">
+          <thead>
             <tr>
-              <th scope="col" className="px-3 py-2 font-medium">
+              <th scope="col" className="px-3 py-2">
                 Student
               </th>
               {periods.length > 1 && (
-                <th scope="col" className="px-3 py-2 font-medium">
+                <th scope="col" className="px-3 py-2">
                   Period
                 </th>
               )}
-              <th scope="col" className="px-3 py-2 font-medium">
+              <th scope="col" className="px-3 py-2">
                 Status
               </th>
-              <th scope="col" className="px-3 py-2 font-medium">
+              <th scope="col" className="px-3 py-2">
                 Handed in
               </th>
-              <th scope="col" className="px-3 py-2 font-medium">
+              <th scope="col" className="px-3 py-2">
                 Pages
               </th>
-              <th scope="col" className="px-3 py-2 font-medium">
+              <th scope="col" className="px-3 py-2">
                 Version
               </th>
-              <th scope="col" className="px-3 py-2 font-medium">
+              <th scope="col" className="px-3 py-2">
                 Due
               </th>
-              <th scope="col" className="px-3 py-2 font-medium">
+              <th scope="col" className="px-3 py-2">
                 Score
               </th>
-              <th scope="col" className="px-3 py-2 font-medium">
+              <th scope="col" className="px-3 py-2">
                 Work
               </th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-slate-100">
+          <tbody>
             {shown.map((s) => (
               <tr key={`${s.assignmentId}:${s.studentId}`} data-testid="hand-in-result-row" data-status={s.status}>
                 <th scope="row" className="px-3 py-2 text-left font-medium whitespace-nowrap text-slate-900">

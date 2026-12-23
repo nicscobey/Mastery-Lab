@@ -25,21 +25,21 @@ export function StudentProgressTable({
   }
   return (
     <div className="overflow-x-auto">
-      <table className="w-full text-sm">
+      <table className="site-table w-full text-sm">
         <thead>
-          <tr className="border-b border-slate-100 text-left text-xs font-medium text-slate-500">
-            <th scope="col" className="px-5 py-2.5 font-medium">Student</th>
-            <th scope="col" className="px-3 py-2.5 text-right font-medium">Proficiency</th>
+          <tr>
+            <th scope="col" className="px-5 py-2.5">Student</th>
+            <th scope="col" className="px-3 py-2.5 text-right">Proficiency</th>
             {graded && (
-              <th scope="col" className="px-3 py-2.5 text-right font-medium">Best by deadline</th>
+              <th scope="col" className="px-3 py-2.5 text-right">Best by deadline</th>
             )}
-            <th scope="col" className="px-3 py-2.5 text-right font-medium">Proficient</th>
-            <th scope="col" className="px-3 py-2.5 text-right font-medium">Fluent</th>
-            <th scope="col" className="px-3 py-2.5 text-right font-medium">Sessions</th>
-            <th scope="col" className="px-5 py-2.5 font-medium">Last active</th>
+            <th scope="col" className="px-3 py-2.5 text-right">Proficient</th>
+            <th scope="col" className="px-3 py-2.5 text-right">Fluent</th>
+            <th scope="col" className="px-3 py-2.5 text-right">Sessions</th>
+            <th scope="col" className="px-5 py-2.5">Last active</th>
           </tr>
         </thead>
-        <tbody className="divide-y divide-slate-100">
+        <tbody>
           {rows.map((r) => (
             <tr key={r.studentId} data-testid="student-progress-row">
               <td className="px-5 py-3">

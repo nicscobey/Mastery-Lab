@@ -262,7 +262,7 @@ export function UnitOverview({
 }) {
   const save = useAutosave((h: string) => saveUnitOverview(courseId, unitId, h), { delay: 1000 });
   if (!editing) {
-    return html ? <RichContent html={html} level="full" className="border-b border-slate-100 px-5 py-3 text-sm text-slate-700" testId="unit-overview" /> : null;
+    return html ? <RichContent html={html} level="full" className="border-b border-slate-100 px-[1.125rem] py-3.5 text-sm text-slate-700" testId="unit-overview" /> : null;
   }
   return (
     <div className="space-y-2 border-b border-slate-100 px-5 py-3" data-testid="unit-overview-editor">

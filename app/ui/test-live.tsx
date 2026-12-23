@@ -522,20 +522,20 @@ export function LiveView({
           </dl>
 
           <div className="overflow-x-auto panel">
-            <table className="w-full text-left text-sm" data-testid="live-students">
-              <thead className="bg-slate-50 text-xs text-slate-500">
+            <table className="site-table w-full text-sm" data-testid="live-students">
+              <thead>
                 <tr>
-                  <th className="px-4 py-2 font-medium">Student</th>
-                  <th className="px-3 py-2 font-medium">Status</th>
-                  <th className="px-3 py-2 font-medium">Time left</th>
-                  <th className="px-3 py-2 font-medium">Answered</th>
-                  <th className="px-3 py-2 font-medium">Left the {kindWord}</th>
-                  <th className="px-4 py-2 font-medium">
+                  <th className="px-4 py-2">Student</th>
+                  <th className="px-3 py-2">Status</th>
+                  <th className="px-3 py-2">Time left</th>
+                  <th className="px-3 py-2">Answered</th>
+                  <th className="px-3 py-2">Left the {kindWord}</th>
+                  <th className="px-4 py-2">
                     <span className="sr-only">Actions</span>
                   </th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100">
+              <tbody>
                 {ordered.map((s) => (
                   <Row
                     key={s.studentId}
