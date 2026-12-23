@@ -118,6 +118,8 @@ export async function seedGraderClass({ students: count, pages, label }: { stude
       await s.as(st.id, "select public.finish_hand_in_stitch($1, true, $2, 100)", [r.version_id, file]);
       people.push({ id: st.id, name, email: st.email });
     }
+    // Home's first-visit tour would cover the page.
+    await s.as(teacher.id, "select public.complete_tutorial('teacher_home')");
     return {
       teacherEmail: teacher.email,
       teacherId: teacher.id,

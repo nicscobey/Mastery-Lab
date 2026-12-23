@@ -31,6 +31,25 @@ Branch `claude/project-thread-g6ai23`. Review and hand test:
 `docs/review/score-changes.md`. Two migrations, database first. Nic sees how
 these work before they go live.
 
+# Big classes and class sign-ins (Dec 22, 2026)
+
+Branch `faster-big-grades`, from `main`. Review and hand test:
+[`faster-big-grades.md`](faster-big-grades.md). One migration; the database can
+go first. The full checks must pass again on the final copy before a deploy.
+
+- Grades, Students and Home open for a class of 150 students with 30 assessments.
+- A whole class can sign in at once: a busy sign-in waits and tries again.
+- Nobody is signed out because Supabase is busy.
+
+# Needs grading (Dec 22, 2026)
+
+Branch `needs-grading`. Review and hand test:
+`docs/review/needs-grading.md`. One migration, database first, after student
+view's.
+
+- Home and each class list handed-in work with no score yet, with a button for
+  each period; counts on the Grades tab, in the menu and in Units.
+
 # Look 38: navy frame, white pages (Dec 22, 2026): live
 
 Branch `claude/project-thread-gg6uio`. Review: `docs/review/look-38.md`.

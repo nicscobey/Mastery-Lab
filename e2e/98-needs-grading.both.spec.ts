@@ -1,0 +1,88 @@
+import { expect, test, type Page } from "@playwright/test";
+import { gradeInDb, seedGraderClass, type GraderClass } from "./grader-seed";
+import { seed } from "./seed-data";
+
+// "Needs grading" (docs/review/needs-grading.md): on Home and a class's
+// Overview, with counts on the Grades tab, the class in the menu and the row
+// in Units; its button opens the first student still to grade; the counts go
+// down, in the menu too, and then it says there's nothing to grade.
+
+test.describe.configure({ mode: "serial" });
+
+let g: GraderClass;
+test.beforeAll(async ({ browserName }) => {
+  test.setTimeout(120_000);
+  g = await seedGraderClass({ students: 3, pages: 1, label: `g98-${browserName}` });
+});
+
+async function signIn(page: Page) {
+  await page.goto("/login");
+  await page.getByLabel("Email").fill(g.teacherEmail);
+  await page.getByLabel("Password").fill(seed.password);
+  await page.locator('form button[type="submit"]').click();
+  await expect(page).not.toHaveURL(/\/login/);
+}
+
+const list = (page: Page) => page.getByTestId("needs-grading");
+/** The count beside the class, in the list My Classes opens. */
+async function menuCount(page: Page, count: number) {
+  await page.locator("aside").getByRole("button", { name: "My Classes" }).click();
+  const item = page.getByTestId("class-list").getByRole("list", { name: "This year's classes" }).getByRole("link");
+  await expect(item).toHaveAccessibleName(new RegExp(` \\(${count} to grade\\)$`));
+  await page.keyboard.press("Escape");
+  await expect(item).toBeHidden();
+}
+const gradesTab = (page: Page) => page.getByRole("navigation", { name: "Class", exact: true }).getByRole("link", { name: /^Grades/ });
+const grade = (student: number) =>
+  gradeInDb(g, g.students[student].id, { rubric: [4, 6], total: 10, note: "", marks: [] });
+
+test("1. Home lists it, and the button opens the first student still to grade", async ({ page }) => {
+  await signIn(page);
+  await expect(list(page).getByRole("heading", { name: "Needs grading" })).toBeVisible();
+  const item = list(page).getByTestId("to-grade-item");
+  await expect(item).toHaveCount(1);
+  await expect(item).toContainText("Cell diagram");
+  await expect(item).toContainText("Biology");
+  await expect(item).toContainText("(today)");
+  await menuCount(page, 3);
+  await item.getByRole("link", { name: "Grade Period 4 (3 to grade)" }).click();
+  await expect(page.getByTestId("grader-count")).toHaveText("1 of 3 · 3 left to grade");
+});
+
+test("2. the class page, the Grades tab, the menu and Units count down as work is graded", async ({ page }) => {
+  await signIn(page);
+  await page.goto(`/classes/${g.courseId}`);
+  await expect(list(page).getByRole("link", { name: "Grade Period 4 (3 to grade)" })).toBeVisible();
+  await expect(gradesTab(page)).toHaveAccessibleName("Grades (3 to grade)");
+
+  await grade(0);
+  // Without loading the whole page again: the menu keeps up too.
+  await page.getByRole("navigation", { name: "Class", exact: true }).getByRole("link", { name: "Units", exact: true }).click();
+  await expect(page.getByTestId("row-to-grade")).toHaveText("2 to grade");
+  await expect(gradesTab(page)).toHaveAccessibleName("Grades (2 to grade)");
+  await menuCount(page, 2);
+  await page.getByTestId("row-to-grade").click();
+  await expect(page.getByTestId("hand-in-results-count")).toHaveText("3 of 3 handed in · 2 to grade");
+
+  await page.goto(`/classes/${g.courseId}`);
+  await list(page).getByRole("link", { name: "See them in Grades" }).click();
+  await expect(page).toHaveURL(/status=to_grade/);
+  await expect(page.getByText("To grade", { exact: true })).toHaveCount(2);
+});
+
+test("3. on a phone nothing runs off the side; once all is graded it says so and the counts go", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await signIn(page);
+  for (const path of ["/", `/classes/${g.courseId}`]) {
+    await page.goto(path);
+    await expect(list(page).getByRole("link", { name: "Grade Period 4 (2 to grade)" })).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth), path).toBeLessThanOrEqual(0);
+  }
+  await grade(1);
+  await grade(2);
+  for (const path of ["/", `/classes/${g.courseId}`]) {
+    await page.goto(path);
+    await expect(list(page)).toContainText("Nothing to grade right now.");
+  }
+  await expect(gradesTab(page)).toHaveAccessibleName("Grades");
+});

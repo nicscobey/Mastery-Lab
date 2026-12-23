@@ -1,6 +1,7 @@
 import { createServerClient } from "@supabase/ssr";
 import { cookies } from "next/headers";
 import { authCookieFor, SHOW_TEST_STUDENT, TEST_AUTH_COOKIE } from "@/lib/student-view";
+import { supabaseFetch } from "@/lib/supabase/busy";
 import { getSupabaseEnv } from "@/lib/supabase/env";
 
 /**
@@ -34,8 +35,8 @@ async function clientFor(who: { name: string; value: string }[] | "test", showTe
   const cookieStore = await cookies();
 
   return createServerClient(url, publishableKey, {
+    global: { fetch: supabaseFetch, ...(showTestStudent && { headers: SHOW_TEST_STUDENT }) },
     cookieOptions: who === "test" ? { name: TEST_AUTH_COOKIE } : authCookieFor(who),
-    ...(showTestStudent && { global: { headers: SHOW_TEST_STUDENT } }),
     cookies: {
       getAll() {
         return cookieStore.getAll();

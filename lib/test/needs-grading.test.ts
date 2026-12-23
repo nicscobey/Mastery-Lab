@@ -1,0 +1,28 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { toGradeItems, waitingBy, waitingIn, type ToGradeRow } from "../needs-grading";
+
+const row = (over: Partial<ToGradeRow>): ToGradeRow => ({
+  courseId: "c1", courseName: "Chemistry", periodId: "p1", period: "Period 1", handInId: "h1", activityId: "a1",
+  title: "Worksheet", waiting: 1, late: 0, again: 0, oldestAt: "2027-01-10T10:00:00Z", ...over,
+});
+
+test("one entry per hand-in, the longest waiting first; periods in number order", () => {
+  const rows = [
+    row({ handInId: "h2", activityId: "a2", title: "Poster", waiting: 4, oldestAt: "2027-01-09T10:00:00Z" }),
+    row({ periodId: "p10", period: "Period 10", waiting: 3, late: 1, oldestAt: "2027-01-10T10:00:00Z" }),
+    row({ periodId: "p2", period: "Period 2", waiting: 2, late: 1, again: 1, oldestAt: "2027-01-08T10:00:00+00:00" }),
+  ];
+  const [first, second] = toGradeItems(rows);
+  assert.deepEqual([first.title, first.late, first.again, first.oldestAt], ["Worksheet", 2, 1, "2027-01-08T10:00:00+00:00"]);
+  assert.deepEqual(first.periods.map((p) => [p.label, p.waiting]), [["Period 2", 2], ["Period 10", 3]]);
+  assert.equal(second.title, "Poster");
+});
+
+test("counts: in all, by class and by item; none is empty", () => {
+  const rows = [row({ waiting: 2 }), row({ periodId: "p2", waiting: 3 }), row({ courseId: "c2", handInId: "h2", activityId: "a2", waiting: 4 })];
+  assert.equal(waitingIn(rows), 9);
+  assert.deepEqual(waitingBy(rows, "courseId"), { c1: 5, c2: 4 });
+  assert.deepEqual(waitingBy(rows, "activityId"), { a1: 5, a2: 4 });
+  assert.deepEqual([toGradeItems([]), waitingIn([]), waitingBy([], "courseId")], [[], 0, {}]);
+});

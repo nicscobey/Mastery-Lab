@@ -3,12 +3,15 @@ import { SeeAsStudent } from "@/app/ui/see-as-student";
 import { PageTop, PageSkeleton } from "@/app/ui/page-top";
 import { StatusBadge } from "@/app/ui/student-class-list";
 import type { ClassContent } from "@/lib/class-content";
+import { ShareToGrade } from "@/app/ui/to-grade-count";
+import { waitingBy } from "@/lib/needs-grading";
+import { getWorkToGrade } from "@/lib/needs-grading-data";
 import { periodsSentence } from "@/lib/class-units";
 import { classGradesPath, classPath, classSettingsPath, classStudentsPath, classSyllabusPath, classUnitsPath } from "@/lib/paths";
 import { formatSchoolYear, subjectLabel } from "@/lib/school-year";
 
 /** The top of a class's pages: name, periods and students, the current unit, and the tabs. */
-export function ClassHeader({
+export async function ClassHeader({
   content,
   tab,
   aside,
@@ -18,6 +21,8 @@ export function ClassHeader({
   aside?: React.ReactNode;
 }) {
   const { course, periods, units } = content;
+  const toGrade = await getWorkToGrade();
+  const byClass = toGrade && waitingBy(toGrade, "courseId");
   const open = periods.filter((p) => !p.archived);
   const students = open.reduce((n, p) => n + p.activeStudents, 0);
   const current = units.find((u) => u.id === course.currentUnitId);
@@ -31,13 +36,14 @@ export function ClassHeader({
     { id: "overview", label: "Overview", href: classPath(course.id) },
     { id: "units", label: "Units", href: classUnitsPath(course.id) },
     { id: "students", label: "Students", href: classStudentsPath(course.id) },
-    { id: "grades", label: "Grades", href: classGradesPath(course.id) },
+    { id: "grades", label: "Grades", href: classGradesPath(course.id), toGrade: byClass?.[course.id] },
     { id: "syllabus", label: "Syllabus", href: classSyllabusPath(course.id) },
     { id: "settings", label: "Settings", href: classSettingsPath(course.id) },
   ];
 
   return (
     <PageTop tabs>
+      {byClass && <ShareToGrade byClass={byClass} />}
       <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-3 sideways:min-h-11 sideways:flex-nowrap sideways:items-center sideways:pb-1">
         <div className="flex min-w-0 flex-wrap items-baseline gap-x-4 gap-y-1 sideways:flex-1">
           <div className="flex min-w-0 flex-wrap items-center gap-3 sideways:flex-nowrap">

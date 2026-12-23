@@ -244,7 +244,7 @@ its own design doc before any code. Build in this order:
   page, with Got it; older ones under "Class news (N)".
 - Teacher sees "24 of 30 have seen it" and can message the rest.
 - No comments on posts. Copied to next year as unscheduled drafts. Email
-  option later, once email sending exists.
+  option later, once email sending exists: see 2026-12-22, item 6.
 
 ### 6. Accommodations once per student, co-teachers, private notes
 
@@ -264,7 +264,7 @@ its own design doc before any code. Build in this order:
   pictures and equations (Question level), graded on completion by
   default, Star good answers, Show on board (names hidden). Period-only,
   teacher can hide posts, students can report, no student-to-student
-  messages.
+  messages. Grows into discussion boards: see 2026-12-22, item 4.
 
 ### 8. Skills grading (a class option)
 
@@ -283,10 +283,156 @@ turns skill levels into the report-card grade. Never "mastery" on screen.
   grade.
 - Student groups (lab tables), with one hand-in or lab per group.
 - Accessibility check in the one editor ("2 things to fix").
-- The planned feedback button, built with the student Grades tab.
+- The planned feedback button, built with the student Grades tab (bugs and
+  feature requests: see 2026-12-22, item 3).
 
 Skipped on purpose: Canvas Inbox, Attendance, Conferences, Collaborations,
 separate Pages/Files/Outcomes areas, Blueprint courses, analytics charts.
+
+## New ideas (2026-12-22): more from Canvas, settings and admin
+
+Nic's list, with screenshots of Canvas's account menu, feature options and
+course settings. Not in build order. Items marked "suggested" are proposals
+for Nic to keep or drop when each design doc is written.
+
+### 1. Canvas import: old quizzes too, not just New Quizzes
+
+**Required.** Both imports (the whole course, and one quiz on its own) must
+bring over Canvas's old quizzes (Classic Quizzes) and their question banks as
+well as New Quizzes do.
+
+- Today the reader is written for both kinds, but old quizzes were only
+  tested with made-up files: Nic's own course has only New Quizzes
+  (`docs/review/canvas-course-import.md`, "Not tested").
+- **Needs first:** a real course export, and a single-quiz export, from a
+  teacher who still uses old quizzes. Compare every question with Canvas:
+  type, wording, pictures, points, right answers and "pick N from a bank".
+- The one-quiz import's error message only gives the steps for New Quizzes.
+  Give the steps for both.
+- Anything an old quiz has that STEMwise can't hold is listed in the import
+  report, never dropped silently.
+
+### 2. Profile and personal settings
+
+The Profile page today has the name, account, school calendar, test alerts,
+family access and tutorials. Add, for teachers and students:
+
+- **Notifications:** what to be told about (new work, scores released, class
+  news, work to grade), and how: in STEMwise, by email, or not at all. Email
+  choices wait for a real email sender (item 6).
+- **Profile:** a picture and pronouns, both optional (suggested).
+- **Reading and display** (from Canvas's feature options): captions on by
+  default, a dyslexia-friendly font, higher contrast, underlined links,
+  read aloud (Canvas has Microsoft Immersive Reader), and keep messages on
+  screen until they're closed.
+- **Calm mode:** turn off celebration animations, whatever the device's own
+  reduce-motion setting says.
+- **Keyboard shortcuts** on or off.
+- **My files:** everything the person has uploaded, with the space it uses
+  (suggested).
+- **Sign in on my phone:** a QR code that signs the person in on their phone.
+  Needs a security review: one use, expires in minutes.
+- **Portfolio:** a student collects their best work across classes. Later.
+
+Skip (suggested): spreadsheet separator options, and opening to-dos in a new
+tab. Links the school adds to the menu are in item 7.
+
+### 3. Report a bug, ask for a feature
+
+Extends the planned feedback button (`docs/ux-principles.md`, "How we keep
+checking").
+
+- One **Help** button on every page: "Something's broken", "Something's
+  confusing" or "I have an idea".
+- The page, browser and time are filled in; a picture of the screen is
+  optional. A student's report never includes other students' names or grades.
+- Reports land in one list for Nic, with New, Planned, Fixed and Won't do.
+  The person sees when theirs changes.
+- Later: teachers can see ideas others sent and vote for them.
+
+### 4. Discussion boards
+
+Nic asked for full boards on Dec 22, so this goes further than the "Class
+question" agreed on Dec 21 (Canvas course features, item 7). Build that item
+first and grow it into boards, not two separate tools.
+
+- A board per class or per period, with topics, replies and pictures, in the
+  one editor (Question level).
+- Class settings, from Canvas's list: students can start topics; students can
+  edit or delete their own replies; students can attach files.
+- Graded or not. Teachers can hide posts, close a topic and pin one; students
+  can report a post. Still no private student-to-student messages.
+- The Canvas import can then bring over discussion topics (today they're only
+  listed in the report).
+
+### 5. Different next work depending on the score (Canvas "Mastery Paths")
+
+After a quiz, test or practice, each student gets the next work that fits how
+they did: for example, below 60% the review set, 60–85% more practice, above
+85% a challenge.
+
+- The teacher sets the score ranges and picks the work for each; a range can
+  also offer the student a choice.
+- It can go by skill level instead of score: "not yet Proficient in Moles"
+  gets Moles practice.
+- **On-screen name:** never Canvas's name (see CLAUDE.md, wording). Suggested:
+  **Next steps**. Not "paths" either, which is game mode's Choose your path.
+- Builds on "Give work to only some students" and "Practice what you missed"
+  (Canvas course features, "Also agreed"), and goes with "Finish in order"
+  locks (2026-12-19). Work a student wasn't given must never count as Missing.
+
+### 6. Class news by email
+
+Extends Class news (Canvas course features, item 5), which already says
+"Email option later".
+
+- An **Also send by email** checkbox on each post, to students and,
+  if ticked, linked parents.
+- Each person can turn these emails off in their notifications (item 2).
+- **Needs first:** a real email sender with the school's or STEMwise's own
+  address. It isn't set up yet.
+- Until then (suggested): "Open in Gmail" with the class in Bcc, as Message
+  students does now.
+- From Canvas's course settings: how many recent posts show on the class page.
+  Posts keep having no comments, as agreed Dec 21.
+
+### 7. More class settings
+
+From Canvas's course settings page:
+
+- **Check links:** find broken links in the class's resources, instructions
+  and syllabus, with a link to fix each one.
+- **Export a class:** download its content as a file, as a backup or to give
+  to another teacher.
+- **People in this class:** counts of students, teachers, helpers and linked
+  parents at a glance.
+- **Student groups:** let students make their own (extends "Student groups"
+  under Canvas course features).
+- **Hide from students:** score graphs, if STEMwise ever shows them, and which
+  period classmates are in.
+- **Hide totals** isn't planned: Nic decided students always see the class
+  grade once their first score is released.
+
+### 8. More admin pages
+
+The Admin page today has teachers and invitations, family links, grading
+settings, semesters and closing a semester. Nic asked for more without a list,
+so these are all suggested:
+
+- **People:** search everyone in the school; fix a name, reset a sign-in,
+  deactivate an account, make someone an admin.
+- **Classes:** every class with its teacher and size; move a class to another
+  teacher when one leaves; archive a school year.
+- **School news:** one post to every class or every teacher (Canvas "Global
+  Announcements").
+- **School defaults:** which features are on, and links the school adds to the
+  menu.
+- **Storage and usage:** space used by teacher, and how many people are active.
+- **Activity log:** who changed what in admin settings.
+- **Reports** sent through Help (item 3).
+
+Admins still don't see students' work in other teachers' classes
+(`docs/roles-design.md`).
 
 ## New ideas (2026-12-22): more contrast on Grades and Units
 
@@ -401,7 +547,8 @@ What a teacher still needs from Canvas once STEMwise replaces it:
 - Typed essays, graded in the grader.
 - Hot spot, matching, dropdowns, ordering and categorizing questions.
 - Rubrics (and outcomes seeding skills).
-- Discussions and announcements (to decide).
+- Discussions and announcements: decided, see Class news and 2026-12-22,
+  items 4 and 6.
 - LTI apps, as links only.
 - Locking modules in order.
 - **Blockers:** grades to the school's SIS, and video hosting; rosters and
@@ -465,7 +612,8 @@ video hosting decision.
 Phase 1 is built (branch `canvas-course-import`, not live yet). Later phases,
 and which question types would bring the most over, are in
 `docs/canvas-course-import-plan.md` §7. Number answers (284 questions in the
-real course) and pictures (181) come first.
+real course) and pictures (181) come first. Old quizzes (Classic Quizzes):
+see 2026-12-22, item 1.
 
 ## New ideas (added 2026-12-16)
 

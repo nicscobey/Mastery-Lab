@@ -293,6 +293,8 @@ test.describe("teacher pages", () => {
     // Drag by the handle: the whole row is the drag source.
     await rows.nth(1).getByText("⋮⋮").dragTo(rows.nth(0));
     await expect(skillsIn(page, "Unit 2: Moles")).toHaveText([before[1], before[0], ...before.slice(2)]);
+    // It shows at once and saves after: reloading before that could stop the save.
+    await expect(page.getByText("Saving…", { exact: true })).toHaveCount(0);
     await page.reload();
     await expect(skillsIn(page, "Unit 2: Moles")).toHaveText([before[1], before[0], ...before.slice(2)]);
   });

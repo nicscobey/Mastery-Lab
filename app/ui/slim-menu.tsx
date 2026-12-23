@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useId, useRef, useState } from "react";
+import { ToGradeCount, useToGrade } from "@/app/ui/to-grade-count";
 
 // The lists that open beside the slim menu on computers (docs/ux-principles.md
 // §11): a teacher's or student's classes, and the person's own menu. They open
@@ -106,13 +107,14 @@ export function ClassesButton({
   /** Over the list. */
   title: string;
   listLabel: string;
-  classes: { id: string; name: string }[];
+  classes: { id: string; name: string; toGrade?: number }[];
   active: boolean;
   className: string;
   /** The button's icon and word. */
   children: React.ReactNode;
 }) {
   const pathname = usePathname();
+  const toGrade = useToGrade(Object.fromEntries(classes.map((c) => [c.id, c.toGrade ?? 0])));
   return (
     <SideList
       from="top"
@@ -131,7 +133,8 @@ export function ClassesButton({
                 aria-current={here ? "page" : undefined}
                 className={`${rowClass} ${here ? "border-greenline bg-gray font-bold text-navy" : "border-transparent text-ink"}`}
               >
-                <span className="min-w-0 break-words">{c.name}</span>
+                <span className="min-w-0 flex-1 pr-2 break-words">{c.name}</span>
+                <ToGradeCount count={toGrade[c.id]} />
               </Link>
             </li>
           );

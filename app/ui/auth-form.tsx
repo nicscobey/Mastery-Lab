@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useId } from "react";
+import { useActionState, useEffect, useId, useState } from "react";
 import { useFreshAfterSubmit } from "@/app/ui/use-fresh-after-submit";
 import { login, signup } from "@/lib/auth-actions";
 
@@ -86,6 +86,21 @@ function AuthFormFields({
             ? "Sign in"
             : "Create account"}
       </button>
+      {isLogin && pending && <LongWait />}
     </form>
+  );
+}
+
+/** Said only when signing in is slow, as when a whole class signs in at once. */
+function LongWait() {
+  const [long, setLong] = useState(false);
+  useEffect(() => {
+    const timer = setTimeout(() => setLong(true), 4000);
+    return () => clearTimeout(timer);
+  }, []);
+  return (
+    <p role="status" className="text-center text-sm text-slate-600">
+      {long && "Lots of people are signing in. Keep this page open and you’ll be in soon."}
+    </p>
   );
 }

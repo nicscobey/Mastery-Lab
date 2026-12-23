@@ -138,3 +138,25 @@ test("5. it couldn't open: the page says so and stays as it was", async ({ page 
   await page.getByTestId("see-as-student").click();
   await expect(bar(page)).toBeVisible();
 });
+
+test("6. switching just after the page opens, with a slow next page: it still says so", async ({ page }) => {
+  await signIn(page);
+  await enter(page, `/classes/${c.courseId}/units`);
+  await expect(page.getByTestId("student-view-said")).toContainText("Student view is on.");
+  // This page's 300 ms wait ends while the next page is still on its way.
+  await page.addInitScript(() => {
+    const real = window.setTimeout;
+    const first = !sessionStorage.getItem("later");
+    sessionStorage.setItem("later", "1");
+    window.setTimeout = ((f: TimerHandler, ms?: number, ...a: unknown[]) => real(f, ms === 300 && first ? 3000 : ms, ...a)) as typeof window.setTimeout;
+  });
+  await page.goto(`/classes/${c.courseId}`);
+  await page.route("**/classes/**", async (r) => {
+    if (r.request().isNavigationRequest()) await new Promise((d) => setTimeout(d, 5000));
+    await r.continue();
+  });
+  await bar(page).locator("summary", { hasText: "Switch period" }).click();
+  await bar(page).getByRole("button", { name: "Period 2", exact: true }).click();
+  await expect(bar(page)).toContainText("Test student in Period 2", { timeout: 20000 });
+  await expect(page.getByTestId("student-view-said")).toContainText("Switched to Period 2.");
+});

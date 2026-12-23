@@ -154,6 +154,8 @@ const RPCS = [
   'set_course_letters', 'course_grading_view',
   // Drop the lowest: a class's own categories.
   'save_drop_draft', 'apply_drops', 'undo_drops',
+  // Needs grading: a teacher's handed-in work with no score yet.
+  'work_to_grade',
   // Semesters: the admin's dates, what a class runs, and where an item counts.
   'admin_terms', 'save_term_dates', 'clear_term_dates', 'set_course_runs', 'set_item_term', 'item_term_view',
   // Closing a semester.

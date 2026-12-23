@@ -7,6 +7,7 @@ import { AttentionNote } from "@/app/ui/attention-notes";
 import { Card } from "@/app/ui/card";
 import { ClassHeader, ClassSkeleton } from "@/app/ui/class-header";
 import { LocalTime } from "@/app/ui/local-time";
+import { NeedsGrading } from "@/app/ui/needs-grading";
 import { PeriodChips } from "@/app/ui/period-chips";
 import { PeriodRace } from "@/app/ui/period-race";
 import { ProgressBar } from "@/app/ui/progress-bar";
@@ -20,6 +21,8 @@ import { KindTag } from "@/app/ui/kind-tag";
 import { getWatchList } from "@/lib/dashboard";
 import { getCoursePeriodRace } from "@/lib/game-data";
 import { getMyStarExtraCredit } from "@/lib/star-extra-credit-data";
+import { NO_FILTERS } from "@/lib/grade-filters";
+import { getWorkToGrade } from "@/lib/needs-grading-data";
 import { leftText } from "@/lib/semester-close";
 import { getClosedUnits, getSemesterState } from "@/lib/semester-close-data";
 import { termName } from "@/lib/semesters";
@@ -91,12 +94,13 @@ async function Overview({ teacherId, courseId, periodId }: { teacherId: string; 
   const current = content.units.find((u) => u.id === content.course.currentUnitId) ?? null;
   const currentSkills = current ? content.skills.filter((s) => s.unitId === current.id && !s.archived) : [];
 
-  const [watch, flags, proficiency, race, semesters] = await Promise.all([
+  const [watch, flags, proficiency, race, semesters, toGrade] = await Promise.all([
     getWatchList(teacherId),
     getAttentionFlags(teacherId, courseId),
     getClassProficiency(courseId, currentSkills.map((s) => s.id)),
     getCoursePeriodRace(courseId),
     getSemesterState(courseId),
+    getWorkToGrade(),
   ]);
   const ended = (semesters?.terms ?? []).filter((t) => t.ended && !t.readyAt);
   // Watch flags first (the most recent first), then missing work and inactive students.
@@ -242,6 +246,12 @@ async function Overview({ teacherId, courseId, periodId }: { teacherId: string; 
           </ul>
         </section>
       )}
+
+      <NeedsGrading
+        rows={toGrade && toGrade.filter((r) => r.courseId === courseId && inView.has(r.periodId))}
+        inClass
+        gradesHref={classGradesPath(courseId, { unit: "all", period: selected?.id, filters: { ...NO_FILTERS, status: ["to_grade"] } })}
+      />
 
       <div className="grid items-start gap-6 md:grid-cols-2">
         <div id="needs-attention" className="scroll-mt-4">

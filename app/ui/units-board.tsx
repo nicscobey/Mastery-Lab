@@ -53,6 +53,8 @@ export type BoardActivity = {
   badge: string | null;
   /** "3 skills" (practice), "From STEMwise · 40 min" (lab) or "30 min" (test). */
   detail: string;
+  /** A hand-in with work waiting for a score, and where to grade it. */
+  toGrade?: { count: number; href: string };
   /** Shown to students, to which periods, from when (U1: the eye). */
   visibility: ItemVisibility;
   /** The live periods it's shown to (Undo after hiding gives them back). */
@@ -1276,6 +1278,14 @@ function ActivityRow(
                   {x}
                 </span>
               ))}
+            {a.toGrade && (
+              <>
+                {a.detail && " · "}
+                <Link href={a.toGrade.href} draggable={false} className="font-semibold whitespace-nowrap text-brand-700 underline underline-offset-2" data-testid="row-to-grade">
+                  {a.toGrade.count} to grade
+                </Link>
+              </>
+            )}
           </span>
         </span>
         {/* Placed on the first line, last column: "order-last" put it after a

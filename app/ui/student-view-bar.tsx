@@ -42,6 +42,8 @@ export function StudentViewHost({ view }: { view: StudentView | null }) {
   useEffect(() => {
     // A moment later, so a screen reader hears the change.
     const timer = setTimeout(() => {
+      // Already on the way to another page: the words waiting are that page's.
+      if (isLeaving()) return;
       const words = takeWords();
       if (words) setSaid(mine ? `${words} You're the Test student in ${periodName(mine)}.` : words);
     }, 300);
