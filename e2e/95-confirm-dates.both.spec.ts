@@ -88,6 +88,8 @@ test.describe("dates", () => {
     await units.click();
     await page.getByTestId("confirm-yes").click();
     await expect(page).not.toHaveURL(/\/tests\//);
+    // The page itself, not only its address: WebKit stops a goto that comes while it's still arriving.
+    await expect(page.getByRole("navigation", { name: "Class" })).toBeVisible();
     await page.goto(`/classes/${chem.id}/tests/${made.test}?tab=periods`);
     await expect(due).toHaveValue(was[1]);
 
@@ -173,6 +175,7 @@ test("category weights: grades keep the old ones until the click, for the teache
   await page.getByRole("navigation", { name: "Class" }).getByRole("link", { name: "Units" }).click();
   await page.getByTestId("confirm-yes").click();
   await expect(page).toHaveURL(/\/units/);
+  await expect(page.getByPlaceholder("Search this class")).toBeVisible();
   await page.goto(settings);
   await expect(page.getByLabel("Practice weight, percent")).toHaveValue("40");
   await expect(waiting).toHaveCount(0);

@@ -69,6 +69,8 @@ test("grade setup comes over: categories, late rules, hand-ins with points, and 
   await report.getByText("2 hand-ins", { exact: true }).click();
   await report.getByRole("link", { name: "Bake a loaf" }).click();
   await page.waitForURL(/\/hand-ins\//);
+  // The page itself, not only its address: WebKit stops a goto that comes while it's still arriving.
+  await expect(page.getByTestId("hand-in-instructions-field")).toBeVisible();
   const loaf = page.url().split("?")[0];
   await page.goto(`${loaf}?tab=periods`);
   await expect(page.getByTestId("canvas-due")).toContainText("Due is filled in from Canvas");
