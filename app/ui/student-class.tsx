@@ -156,12 +156,12 @@ export function UnitWork({
         className="group panel overflow-hidden"
         data-testid="student-unit"
       >
-        <summary className="unit-summary flex cursor-pointer flex-wrap items-center gap-x-3.5 gap-y-1 px-4 py-3 group-open:py-3.5">
+        <summary className="unit-summary flex cursor-pointer flex-wrap items-center gap-x-3.5 gap-y-1 px-4 py-3 lg:pointer-fine:py-1.5">
           <span className="flex min-w-0 items-center gap-2">
             <DetailsCaret />
             <span className="flex min-w-0 flex-wrap items-center gap-x-3.5 gap-y-1">
-              <span className="unit-name min-w-0 text-lg leading-tight font-bold [overflow-wrap:anywhere] group-open:text-xl sm:group-open:text-2xl">{g.title}</span>
-              {isCurrent && <span className="unit-current px-2 py-0.5 text-sm font-bold">Current</span>}
+              <span className="unit-name min-w-0 text-base leading-tight font-semibold [overflow-wrap:anywhere] group-open:text-lg">{g.title}</span>
+              {isCurrent && <span className="unit-current px-2 text-xs font-semibold">Current</span>}
             </span>
           </span>
           {/* On a phone an open unit's details go on a line of their own, under its name. */}

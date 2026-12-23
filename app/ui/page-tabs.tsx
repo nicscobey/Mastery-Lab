@@ -18,7 +18,7 @@ export function PageTabs({ tabs, current, label, shared = false }: { tabs: PageT
     if (nav && open) nav.scrollLeft = open.offsetLeft - (nav.clientWidth - open.offsetWidth) / 2;
   }, [current]);
   return (
-    <nav ref={ref} aria-label={label} className={`page-tabs relative mt-3 sideways:hidden print:hidden ${shared ? "page-tabs-shared" : ""}`}>
+    <nav ref={ref} aria-label={label} className={`page-tabs relative mt-2 sideways:hidden print:hidden ${shared ? "page-tabs-shared" : ""}`}>
       {tabs.map((t) => (
         <Link key={t.id} href={t.href} aria-current={t.id === current ? "page" : undefined} className="page-tab">
           {t.label}

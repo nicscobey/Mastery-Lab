@@ -468,7 +468,8 @@ export function UnitsBoard({
             {pending ? "Saving…" : ""}
           </span>
         </div>
-        <div className="flex flex-wrap items-center gap-2">
+        {/* At the right, also on a line of its own: + New's menu opens to the left, and would slide under the side menu. */}
+        <div className="ml-auto flex flex-wrap items-center gap-2">
           <button
             type="button"
             aria-pressed={selecting}
@@ -1017,7 +1018,7 @@ function UnitSection(props: SectionProps) {
           setDragged({ kind: "unit", id: section.id! });
         }}
         onDragEnd={() => setDragged(null)}
-        className={`flex flex-wrap items-center justify-between gap-x-3 gap-y-1 px-4 py-2.5 ${open ? "unit-bar on-dark rounded-t-[9px]" : "rounded-[9px] bg-white"} ${
+        className={`flex flex-wrap items-center justify-between gap-x-3 gap-y-1 px-4 py-1.5 ${open ? "unit-bar on-dark rounded-t-[9px]" : "rounded-[9px] bg-white"} ${
           isNoUnit ? "" : "cursor-grab active:cursor-grabbing"
         }`}
       >
@@ -1027,14 +1028,14 @@ function UnitSection(props: SectionProps) {
             type="button"
             onClick={props.onToggle}
             aria-expanded={open}
-            className="flex min-h-11 min-w-0 items-center gap-2 text-left"
+            className="flex min-h-11 min-w-0 items-center gap-2 text-left lg:pointer-fine:min-h-8"
           >
             <span aria-hidden className="w-4 shrink-0">
               {open ? "▾" : "▸"}
             </span>
             <h2
               id={headingId}
-              className={`unit-name min-w-0 leading-tight font-bold [overflow-wrap:anywhere] ${open && !isNoUnit ? "text-xl sm:text-2xl" : "text-lg"}`}
+              className={`unit-name min-w-0 leading-tight font-semibold [overflow-wrap:anywhere] ${open ? "text-lg" : "text-base"}`}
             >
               {section.title}
             </h2>
@@ -1046,7 +1047,7 @@ function UnitSection(props: SectionProps) {
             </span>
           )}
           {section.state === "current" && (
-            <span className="unit-current px-2 py-0.5 text-sm font-bold">Current</span>
+            <span className="unit-current px-2 text-xs font-semibold">Current</span>
           )}
           {!open && <span className="text-sm text-slate-500">{section.summary}</span>}
         </div>
@@ -1123,7 +1124,7 @@ function UnitSection(props: SectionProps) {
             <AddForm courseId={props.courseId} unitId={section.id} position={null} kind={adding.kind} onDone={() => setAdding(null)} />
           )}
           {shown.skills.length > 0 && (
-            <div className="rounded-b-[8px] border-t border-slate-200 bg-slate-50 px-5 py-3">
+            <div className="rounded-b-[8px] border-t border-slate-200 bg-slate-50 px-4 py-2">
               <div className="flex items-center justify-between text-sm">
                 <h3 className="font-semibold text-slate-900">
                   {isNoUnit ? "Skills not in a unit" : "Skills in this unit"} ({section.skills.length})
@@ -1215,7 +1216,7 @@ function ActivityRow(
           setDragged({ kind: "activity", id: a.activityId });
         }}
         onDragEnd={() => setDragged(null)}
-        className={`${a.kind === "heading" ? "unit-heading" : "unit-item"} grid cursor-grab grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 px-4 py-2.5 text-sm active:cursor-grabbing ${a.kind === "heading" ? "sm:grid-cols-[auto_minmax(0,1fr)_10.5rem_auto_auto]" : "sm:grid-cols-[auto_minmax(0,1fr)_9rem_auto_auto]"} lg:max-xl:grid-cols-[auto_minmax(0,1fr)_7rem_auto_auto] lg:max-xl:gap-x-2 ${
+        className={`${a.kind === "heading" ? "unit-heading" : "unit-item"} grid cursor-grab grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 px-4 py-2 text-sm active:cursor-grabbing ${a.kind === "heading" ? "sm:grid-cols-[auto_minmax(0,1fr)_10.5rem_auto_auto]" : "sm:grid-cols-[auto_minmax(0,1fr)_9rem_auto_auto]"} lg:max-xl:grid-cols-[auto_minmax(0,1fr)_7rem_auto_auto] lg:max-xl:gap-x-2 ${
           dropLine(over, `row:${a.activityId}`)
         } ${dragged?.id === a.activityId ? "opacity-50" : ""} ${ticked ? "unit-ticked" : ""} ${v.hidden ? "border-dashed" : ""}`}
       >
@@ -1249,7 +1250,7 @@ function ActivityRow(
               draggable={false}
               target="_blank"
               rel="noopener noreferrer"
-              className={`text-[17px] leading-snug font-semibold hover:text-brand-700 text-slate-900`}
+              className={`text-[15px] leading-snug font-semibold hover:text-brand-700 text-slate-900`}
               data-testid="link-item"
             >
               {a.title}
@@ -1259,7 +1260,7 @@ function ActivityRow(
               <span className="sr-only"> (opens in a new tab)</span>
             </a>
           ) : (
-            <Link href={a.href} draggable={false} className={`text-[17px] leading-snug font-semibold hover:text-brand-700 text-slate-900`}>
+            <Link href={a.href} draggable={false} className={`text-[15px] leading-snug font-semibold hover:text-brand-700 text-slate-900`}>
               {a.title}
             </Link>
           )}

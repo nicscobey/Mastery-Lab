@@ -44,7 +44,7 @@ export async function ClassHeader({
   return (
     <PageTop tabs>
       {byClass && <ShareToGrade byClass={byClass} />}
-      <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-3 sideways:min-h-11 sideways:flex-nowrap sideways:items-center sideways:pb-1">
+      <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 sideways:min-h-11 sideways:flex-nowrap sideways:items-center sideways:pb-1">
         <div className="flex min-w-0 flex-wrap items-baseline gap-x-4 gap-y-1 sideways:flex-1">
           <div className="flex min-w-0 flex-wrap items-center gap-3 sideways:flex-nowrap">
             <h1 className="page-title sideways:truncate">{course.name}</h1>

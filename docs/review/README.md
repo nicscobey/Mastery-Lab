@@ -25,6 +25,14 @@ Each has a recommended answer in the place named.
 9. ~~Cleaning up unused picture files~~ **Answered Dec 20: clean up.**
    Built on `picture-cleanup` (below).
 
+# Slimmer sizes everywhere (Dec 23, 2026)
+
+Branch `claude/slimmer-sizes`, on top of `save-changes`. Review and hand test:
+`docs/review/slimmer-sizes.md`. No migrations.
+
+- Headings, tabs, buttons and spacing are smaller on every page; normal text stays 14 px.
+- Touch screens keep full-size buttons.
+
 # Save changes on work students can open (Dec 23, 2026)
 
 Branch `save-changes`, on top of `d74bb8f`. Review and hand test:

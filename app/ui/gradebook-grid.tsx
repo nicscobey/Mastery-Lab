@@ -427,6 +427,8 @@ export function GradeBox({ row, column }: { row: string; column: string }) {
             <span className={look.pct !== null || look.status ? "font-semibold" : "text-slate-600"}>{look.main}</span>
             {look.word && <span className="grade-word">{look.word}</span>}
           </span>
+          {/* The space keeps a line's words apart from the one above, as in the cell's label. */}
+          {notes.length > 0 && " "}
           {notes.map((n) => (
             <span key={n} className={`block text-xs ${n === "New version to grade" ? "font-semibold text-brand-700" : "font-normal text-slate-600"}`}>
               {n}
