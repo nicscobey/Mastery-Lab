@@ -25,9 +25,11 @@ select (select count(*) from public.test_students) as test_students,
        (select relrowsecurity from pg_class where oid = 'public.test_students'::regclass) as protected;
 ```
 
-**Check in Supabase before going live:** student view signs the Test student in
-each time it opens or switches period. The hosted sign-in limit has to leave
-room for that beside a class signing in from one school network.
+**Supabase's sign-in limit needs no change for student view.** Opening it or
+switching period is one sign-in. Password sign-ins count under **token
+refreshes** (150 every 5 minutes by default), not under sign-ups. Hitting the
+limit says "Student view was opened too many times. Wait a few minutes, then try
+again."
 
 ## Decisions to look at
 

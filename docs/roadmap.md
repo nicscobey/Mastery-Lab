@@ -184,8 +184,7 @@ its own design doc before any code. Build in this order:
 
 - **Built, not live** (branch `class-grade`, `docs/class-grade-design.md`):
   the overall grade per student, on Grades and on the student's Grades page.
-- **Built, not live** (branch `claude/project-thread-1px87w`,
-  `docs/letter-grades-semesters-design.md`, which replaces the three points
+- **Done, live Dec 22, 2026** (`docs/letter-grades-semesters-design.md`, which replaces the three points
   below): excused work, letter grades, drop the lowest, semester dates, closing
   a semester, and quarters with the other choices.
 - Letter grades: a scale in Class settings, default 90/80/70/60 with no
@@ -219,8 +218,9 @@ its own design doc before any code. Build in this order:
 - Type scores down a column like a spreadsheet (paper work); arrow keys
   move, Enter opens the panel.
 - Overall grade override per student, with a reason.
-- Small extras: curve a test (Not applied yet / Apply to N grades / Undo),
-  set a default grade for a column.
+- **Next** (Nic, Dec 22), in each item's menu on Grades: Fill in empty scores,
+  Curve scores (both with a preview and Undo) and Hide scores from students.
+- Download everyone's hand-ins for one item at once.
 - **Built, not live** (branch `claude/project-thread-g6ai23`,
   `docs/review/gradebook-feedback.md`): filters (Missing, Late and more),
   points or percent, and names and period labels that stay put.
@@ -228,8 +228,9 @@ its own design doc before any code. Build in this order:
   grade), show (everything / only Missing and Late / below a grade),
   columns by (unit order, category, due date), scores as (percent, points,
   words), compact rows, names and header stay put while scrolling.
-- Column header: Message students who are missing it or scored under X%
-  (the Gmail flow).
+- **Built, not live** (`docs/review/gradebook-column-widths.md`): column widths,
+  and a menu on each item's heading: due dates by period, sort, message students
+  who are missing it or scored under X%, grade, share.
 - The grader says "Scores hidden from students · 22 of 28 graded ·
   Release 22 scores". Labs and videos keep showing scores right away (no
   new setting).

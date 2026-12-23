@@ -3,7 +3,6 @@ import test from "node:test";
 import {
   allSkillsProficient,
   cellText,
-  columnDue,
   countedGrade,
   csvField,
   csvFileName,
@@ -83,25 +82,6 @@ test("a moved student's cell comes from their current period, else the latest op
   assert.equal(pickCell([old, now, newer], "p2"), now);
   assert.equal(pickCell([old, newer], "p2"), newer);
   assert.equal(pickCell([], "p2"), null);
-});
-
-test("column due line", () => {
-  assert.deepEqual(columnDue([{ mode: "formative", dueAt: null }]), { kind: "none" });
-  assert.deepEqual(
-    columnDue([
-      { mode: "graded", dueAt: "2026-12-12T00:00:00Z" },
-      { mode: "graded", dueAt: "2026-12-12T00:00:00Z" },
-      { mode: "formative", dueAt: null },
-    ]),
-    { kind: "date", dueAt: "2026-12-12T00:00:00Z" },
-  );
-  assert.deepEqual(
-    columnDue([
-      { mode: "graded", dueAt: "2026-12-12T00:00:00Z" },
-      { mode: "graded", dueAt: "2026-12-13T00:00:00Z" },
-    ]),
-    { kind: "vary" },
-  );
 });
 
 test("CSV: numbers, Missing as 0, empty for —, the average given, counts", () => {

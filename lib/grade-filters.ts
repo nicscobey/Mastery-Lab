@@ -1,5 +1,6 @@
 import type { ClassGrades } from "@/lib/grades-data";
 import type { GradeCell } from "@/lib/grades";
+import { cellGrade } from "@/lib/class-grade";
 
 // The Grades page's filters (docs/class-grade-design.md, "Filters"). They
 // live in the address, so the page, a reload and Export CSV agree. Students
@@ -28,6 +29,24 @@ export const KIND_FILTERS: { id: KindFilter; label: string }[] = [
   { id: "handin", label: "Hand-ins" },
 ];
 
+/** An item's column can sort the students, from its menu. By name otherwise. */
+export type SortBy = "low" | "high" | "missing" | "late" | "excused" | "not_shared";
+export type GradeSort = { item: string; by: SortBy };
+export const SORTS: { id: SortBy; label: string }[] = [
+  { id: "low", label: "Score, low to high" },
+  { id: "high", label: "Score, high to low" },
+  { id: "missing", label: "Missing first" },
+  { id: "late", label: "Late first" },
+  { id: "excused", label: "Excused first" },
+  { id: "not_shared", label: "Not shared first" },
+];
+export const sortQuery = (s: GradeSort) => `${s.item}.${s.by}`;
+function readSort(text: string): GradeSort | null {
+  const dot = text.lastIndexOf(".");
+  const by = SORTS.find((s) => s.id === text.slice(dot + 1));
+  return dot > 0 && by ? { item: text.slice(0, dot), by: by.id } : null;
+}
+
 export type GradeFilters = {
   students: string[];
   items: string[];
@@ -37,8 +56,10 @@ export type GradeFilters = {
   /** Instants: the first day's start and the last day's end, where the teacher is. */
   dueFrom: string | null;
   dueTo: string | null;
+  /** Not a filter, but it lives in the address with them. */
+  sort: GradeSort | null;
 };
-export const NO_FILTERS: GradeFilters = { students: [], items: [], status: [], kind: [], category: [], dueFrom: null, dueTo: null };
+export const NO_FILTERS: GradeFilters = { students: [], items: [], status: [], kind: [], category: [], dueFrom: null, dueTo: null, sort: null };
 
 type Query = Record<string, string | string[] | undefined>;
 const LIST_KEYS = ["students", "items", "status", "kind", "category"] as const;
@@ -58,6 +79,7 @@ export function readGradeFilters(query: Query): GradeFilters {
     category: list("category"),
     dueFrom: date("dueFrom"),
     dueTo: date("dueTo"),
+    sort: readSort(text("sort")),
   };
 }
 
@@ -67,6 +89,7 @@ export function filtersQuery(f: GradeFilters): Record<string, string | null> {
     ...Object.fromEntries(LIST_KEYS.map((k) => [k, f[k].length > 0 ? f[k].join(",") : null])),
     dueFrom: f.dueFrom,
     dueTo: f.dueTo,
+    sort: f.sort && sortQuery(f.sort),
   };
 }
 
@@ -102,6 +125,30 @@ export function oneList<T extends Pick<ClassGrades, "groups" | "averages">>(grad
   if (grades.groups.length === 0) return grades;
   const rows = grades.groups.flatMap((g) => g.rows).sort((a, b) => Number(a.isTest ?? false) - Number(b.isTest ?? false) || a.name.localeCompare(b.name) || a.periodLabel.localeCompare(b.periodLabel));
   return { ...grades, groups: [{ period: null, rows }], averages: grades.averages.slice(-1) };
+}
+
+/**
+ * Sorts the students in each group by one item: its score, with no score
+ * last, or the ones with a status first. Ties stay by name, and the Test
+ * student stays last. An item that isn't shown sorts nothing.
+ */
+export function sortRows<T extends Pick<ClassGrades, "columns" | "groups">>(grades: T, sort: GradeSort | null): T {
+  const i = sort ? grades.columns.findIndex((c) => c.activityId === sort.item) : -1;
+  if (!sort || i < 0) return grades;
+  const { by } = sort;
+  const place = (r: ClassGrades["groups"][number]["rows"][number]) => {
+    if (by !== "low" && by !== "high") return hasStatus(r.cells[i], by) ? 0 : 1;
+    const score = cellGrade(r.cells[i]);
+    return score === null ? Infinity : by === "low" ? score : -score;
+  };
+  const compare = (a: number, b: number) => (a === b ? 0 : a < b ? -1 : 1);
+  return {
+    ...grades,
+    groups: grades.groups.map((g) => ({
+      ...g,
+      rows: g.rows.map((r) => ({ r, at: place(r) })).sort((a, b) => compare(Number(a.r.isTest ?? false), Number(b.r.isTest ?? false)) || compare(a.at, b.at)).map((x) => x.r),
+    })),
+  };
 }
 
 type Shown = Pick<ClassGrades, "columns" | "extraCredit" | "groups" | "averages">;

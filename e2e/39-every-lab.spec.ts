@@ -1,7 +1,7 @@
 import { execFileSync } from "node:child_process";
 import path from "node:path";
 import { expect, test, type Page } from "@playwright/test";
-import { authFile } from "./seed-data";
+import { authFile, seed } from "./seed-data";
 
 // One browser test for every lab (docs/labs/unified-lab-ux.md, "Every future
 // lab must pass these"): the start card, look-around, the radio, Salty, one
@@ -27,6 +27,11 @@ type LabUnderTest = {
   gated?: boolean;
 };
 
+/** Assigns the lab to the student's period (e2e/assign-lab.mjs): the address of their run. */
+const assignedRun = (slug: string) => {
+  const id = execFileSync("node", [path.join(__dirname, "assign-lab.mjs"), slug, seed.chem.periods[0].id]).toString().trim();
+  return `/labs/${slug}/lab?mode=guided&assignment=${id}`;
+};
 const labGate = (state: "open" | "close") => execFileSync("node", [path.join(__dirname, "lab-gate.mjs"), state]);
 
 const LABS: LabUnderTest[] = [
@@ -203,8 +208,9 @@ for (const lab of LABS) {
 
         test("saved as it goes, and back where it was after a reload", async ({ page }) => {
           test.setTimeout(300_000);
-          await page.goto(`/labs/${lab.slug}/lab?mode=free&new=1`);
-          await enter(page, "free");
+          const run = assignedRun(lab.slug);
+          await page.goto(run);
+          await enter(page, "guided");
           await expect(page.getByTestId("save-status")).toContainText("All changes saved");
           await use(page, /^Put on the safety goggles/);
           await expect(page.getByTestId("goggles-on")).toBeVisible({ timeout: 15_000 });
@@ -213,8 +219,8 @@ for (const lab of LABS) {
           await page.waitForTimeout(11_000);
           await expect(page.getByTestId("save-status")).toContainText("All changes saved");
 
-          await page.goto(`/labs/${lab.slug}/lab?mode=free`);
-          await page.getByTestId("enter-free-play").click();
+          await page.goto(run);
+          await page.getByTestId("enter-lab").click();
           await expect(page.getByText("Welcome back")).toBeVisible({ timeout: 120_000 });
           await expect(page.getByTestId("lab-start")).toBeEnabled({ timeout: 120_000 });
           await page.getByTestId("lab-start").click();

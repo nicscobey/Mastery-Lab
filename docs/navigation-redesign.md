@@ -112,8 +112,8 @@ before this change still say "Test" until the one-page builder (§16 step
 - Students: **Home · Classes**.
   - **Student class page**: the current unit with the student's skills
     (proficient / developing / not started, shown with words and icons),
-    its activities with status and due date, past units collapsed, and
-    "Practice on your own" (skills and labs in free play, ungraded). Tabs:
+    its activities with status and due date, and past units collapsed.
+    Labs only when a teacher assigns them (Dec 22, 2026). Tabs:
     **Unit work · My skills**.
   - **My skills** (student): "Proficient in 14 of 18 skills" with a bar; a
     plain-language definition of proficient; **Practice next** (developing skills,

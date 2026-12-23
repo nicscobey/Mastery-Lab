@@ -91,13 +91,40 @@ submissions, start and end dates, and search by student or assignment).
 
 ## Points or percent (Nic, Dec 22)
 
-Each graded item's column has a **Percent | Points** switch, saved for that
-item. Class settings › **Grades page** has the class's default: points for
+Each graded item is shown as **percent** or **points**, from its menu, saved for
+that item. Class settings › **Grades page** has the class's default: points for
 assessments and percent for the rest (as before), Percent, or Points. An item
 with its own choice keeps it when the default changes; choosing what the class
 already does clears it. It only changes how a score is written: no score,
 average or export changes, and students don't see it. Class grade and Unit
 average are always percents. A new class starts with the first choice.
+
+## An item's menu (Nic, Dec 22)
+
+Headings have no due date: on a block schedule it differs by period. Each
+item's heading has its kind, name, points and a button that opens its menu, as
+in Canvas (`app/ui/grades-column-menu.tsx`):
+
+- **Its due date in each period** (assessments: when it closes).
+- **Sort by:** student name, score (low to high, high to low), or missing,
+  late, excused or not shared first. Within each period when they're grouped;
+  no score goes last; ties are by name. It's in the address with the filters,
+  so a reload and Export CSV match, and a "Sorted by" tag above the table goes
+  back to names. Changing unit clears it.
+- **Show scores as** percent or points.
+- **Grade this work** or **See results:** the period with work waiting, else
+  the first one shown.
+- **Message students who…** are missing it, haven't started, or scored below
+  or above a percent. It opens an email with them in Bcc, as elsewhere;
+  STEMwise sends nothing, and no score is in the subject.
+- **Share scores** (assessments and hand-ins): how many aren't shared, and the
+  page that shares them, period by period. That page already warns when
+  students are still working, so the menu doesn't share by itself.
+- **When students see scores:** the item's setting.
+
+Next, each shown to Nic before it's live: **Fill in empty scores**, **Curve
+scores** (both change grades: preview and Undo) and **Hide scores from
+students**.
 
 ## Group by period (Nic, Dec 22)
 
@@ -126,6 +153,9 @@ a second student version could drift. `student_class_grade` and
   student's page.
 - Loading is the class pages' skeleton. If grades can't be read, the app's
   error page shows; no number is ever guessed.
+- An item's menu: "Couldn't load the students…" if their emails and scores
+  can't be read, "No students to message." when nobody fits, and "All shared"
+  or "No scores yet" in place of a share link.
 - The category picker says "Saving…", then a toast, or a red message
   beside the item.
 

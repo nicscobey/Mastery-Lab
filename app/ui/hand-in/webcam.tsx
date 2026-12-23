@@ -57,7 +57,7 @@ export function Webcam({
 }: {
   level: SharpnessLevel;
   /** A JPEG of the page alone, or of the whole picture when no page was found. */
-  onCapture: (photo: Blob) => void;
+  onCapture: (photo: Blob, cropped: boolean) => void;
   onClose: () => void;
   /** Pages still allowed. */
   room: number;
@@ -138,7 +138,7 @@ export function Webcam({
       c.getContext("2d")?.drawImage(v, 0, 0);
     }
     // The hand-in page checks every picture again: don't take one by itself that it would refuse.
-    if (byItself && pageProblem(metricsOf(c, c.width, c.height), level) !== null) return;
+    if (byItself && pageProblem(metricsOf(c, c.width, c.height, true), level) !== null) return;
     saving.current = true;
     c.toBlob(
       (b) => {
@@ -148,7 +148,7 @@ export function Webcam({
         setTaken((n) => n + 1);
         setFlash(true);
         setTimeout(() => setFlash(false), 250);
-        onCapture(b);
+        onCapture(b, quad !== null);
       },
       "image/jpeg",
       0.92,

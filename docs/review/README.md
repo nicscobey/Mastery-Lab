@@ -34,7 +34,42 @@ steps.
 - **See as a student** opens the student's own pages as a Test student that
   saves real work and counts nowhere. Reset clears it.
 
-# Quarters and the other semester choices (Dec 22, 2026)
+# Gradebook column widths and item menus (Dec 22, 2026)
+
+Branch `claude/project-thread-g6ai23` (on `main`). Drag a heading's edge on
+Grades to change its column's width, and open the menu on it for due dates,
+sorting, messaging and more. No migration. See
+`gradebook-column-widths.md`.
+
+# Dragging in Units, and labs only when assigned (Dec 22, 2026)
+
+Branch `claude/project-thread-i9mjx3`. Review and hand test:
+`docs/review/units-drag-labs.md`. One migration; the database can go first.
+
+- Units: one item lifts, by its name too, and lands on the gold line.
+- Students do only the labs their teacher assigns: no Labs page or free play.
+- A big class with no current unit opens only its first unit, so Units loads faster.
+
+# Sizes, gray text and scrolling (Dec 22, 2026)
+
+Branch `claude/project-thread-gg6uio`. Review: `docs/review/look-sizes.md`.
+No migrations.
+
+- Text, buttons and boxes are back to about their old sizes; gray text is
+  darker.
+- The tabs stay in view while an assessment is edited.
+
+# Hand-in photos, round two (Dec 22, 2026)
+
+Branch `hand-in-scan-2`, from `main`. Fixes from Nic's hand test. No
+migration. Review: [`hand-in-scan-2.md`](hand-in-scan-2.md).
+
+- The computer's camera finds a page held up in front of a white wall.
+- The blur check looks at the writing alone, so a sharp desk or a full page
+  can't hide a blurry photo.
+- Phone photos are cropped to the page (a checkbox turns it off).
+
+# Quarters and the other semester choices (Dec 22, 2026): live
 
 Branch `claude/project-thread-1px87w`. Review and hand test:
 `docs/review/quarters.md`; step 6, the last. One migration, database first.
@@ -42,7 +77,7 @@ Branch `claude/project-thread-1px87w`. Review and hand test:
 - An admin can choose quarters, grades that carry on, exam shares, a year grade
   and no late work after closing. Nothing changes until one is applied.
 
-# Closing a semester (Dec 22, 2026)
+# Closing a semester (Dec 22, 2026): live
 
 Branch `claude/project-thread-1px87w`. Review and hand test:
 `docs/review/close-semesters.md`; step 5 of 6. One migration, database first.
@@ -50,7 +85,7 @@ Branch `claude/project-thread-1px87w`. Review and hand test:
 - Teachers say their grades are ready, an admin closes the semester, and the
   grades saved then stay unless an admin approves a change.
 
-# Semester dates (Dec 22, 2026)
+# Semester dates (Dec 22, 2026): live
 
 Branch `claude/project-thread-1px87w`. Review and hand test:
 `docs/review/semesters.md`; step 4 of 6. One migration, database first.
@@ -58,14 +93,14 @@ Branch `claude/project-thread-1px87w`. Review and hand test:
 - Each semester gets its own class grade once an admin presses Use these
   dates. Until then, nothing changes.
 
-# Drop the lowest (Dec 22, 2026)
+# Drop the lowest (Dec 22, 2026): live
 
 Branch `claude/project-thread-1px87w`. Review and hand test:
 `docs/review/drop-lowest.md`; step 3 of 6. One migration, database first.
 
 - A number for each gradebook category; nothing changes until you press Apply.
 
-# Letter grades (Dec 22, 2026)
+# Letter grades (Dec 22, 2026): live
 
 Branch `claude/project-thread-1px87w`. Review and hand test:
 `docs/review/letter-grades.md`; step 2 of 6. One migration, database first.
@@ -73,7 +108,7 @@ Branch `claude/project-thread-1px87w`. Review and hand test:
 - A letter beside every class grade, a switch for each class, and the scale
   and rounding on the Admin page.
 
-# Excused work (Dec 22, 2026)
+# Excused work (Dec 22, 2026): live
 
 Branch `claude/project-thread-1px87w` (from `main`). Review and hand test:
 `docs/review/excused-work.md`; design: `docs/letter-grades-semesters-design.md`,

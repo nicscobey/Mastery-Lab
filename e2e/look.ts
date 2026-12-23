@@ -114,7 +114,14 @@ export async function check(page: Page, name: string, url?: string) {
       if (cdp) writeFileSync(file, Buffer.from((await cdp.send("Page.captureScreenshot")).data, "base64"));
       else await page.screenshot({ path: file, fullPage: size !== "sideways" });
     }
-    expect.soft(await problems(page), `${name}, ${size}`).toEqual([]);
+    // The page moves things for its new size a moment after it changes (Salty beside or under the question),
+    // later on a busy computer: a problem counts when it's still there after a few seconds.
+    let wrong = await problems(page);
+    for (let i = 0; i < 10 && wrong.length > 0; i++) {
+      await page.waitForTimeout(500);
+      wrong = await problems(page);
+    }
+    expect.soft(wrong, `${name}, ${size}`).toEqual([]);
   }
   await cdp?.detach();
 }

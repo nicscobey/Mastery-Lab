@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { Suspense } from "react";
 import { usePathname } from "next/navigation";
-import { ClassesIcon, DashboardIcon, FamilyIcon, LabsIcon, ReportsIcon } from "@/app/ui/icons";
+import { ClassesIcon, DashboardIcon, FamilyIcon, ReportsIcon } from "@/app/ui/icons";
 
 type NavItem = {
   label: string;
@@ -11,18 +11,16 @@ type NavItem = {
   href?: string;
   icon: React.ComponentType<{ className?: string }>;
   teacherOnly?: boolean;
-  studentOnly?: boolean;
   /** What students see instead of `label`. */
   studentLabel?: string;
 };
 
 // Practice and skills live inside each class now (docs/redesign-phase-3-plan.md §4).
-// Labs moved into units (phase 7): teachers add them from a class; students
-// keep Labs for free play.
+// Labs too (phase 7): teachers add them from a class, and students do the ones
+// they're assigned, from Home and their class.
 const navItems: NavItem[] = [
   { label: "Home", href: "/", icon: DashboardIcon },
   { label: "My Classes", studentLabel: "Classes", href: "/classes", icon: ClassesIcon },
-  { label: "Labs", href: "/labs", icon: LabsIcon, studentOnly: true },
   { label: "Reports", icon: ReportsIcon, teacherOnly: true },
 ];
 
@@ -126,7 +124,7 @@ function NavItems({
   admin?: boolean;
 }) {
   const items = [
-    ...(parentOnly ? [navItems[0]] : navItems.filter((item) => (teacher ? !item.studentOnly : !item.teacherOnly))),
+    ...(parentOnly ? [navItems[0]] : navItems.filter((item) => teacher || !item.teacherOnly)),
     ...(family && !parentOnly ? [familyItem] : []),
     ...(admin ? [adminItem] : []),
   ];
@@ -152,26 +150,17 @@ function CurrentNavItems(props: ItemsProps) {
 
 /**
  * What the navigation shows while the role is still loading: only what
- * everyone has (Home), then grey bars where the role's own links will go,
- * so nothing appears and then disappears (a student-only link like Labs
- * used to flash on teacher pages). Teachers and students both have two
- * more links, so the bars keep the same height.
+ * everyone has (Home), then a grey bar where the classes link will go,
+ * so nothing appears and then disappears.
  */
 export function NavPlaceholder() {
   return (
     <>
       <NavLink item={navItems[0]} pathname={null} teacher={false} />
-      {[0, 1].map((i) => (
-        <span
-          key={i}
-          aria-hidden="true"
-          data-testid="nav-placeholder"
-          className="flex min-h-11 items-center gap-3 px-3"
-        >
-          <span className="size-5 shrink-0 rounded bg-white/20" />
-          <span className="h-3 w-24 rounded bg-white/20" />
-        </span>
-      ))}
+      <span aria-hidden="true" data-testid="nav-placeholder" className="flex min-h-11 items-center gap-3 px-3">
+        <span className="size-5 shrink-0 rounded bg-white/20" />
+        <span className="h-3 w-24 rounded bg-white/20" />
+      </span>
     </>
   );
 }

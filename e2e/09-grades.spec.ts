@@ -35,14 +35,13 @@ test.describe("teacher", () => {
     await expect(page.getByRole("link", { name: "Export CSV" })).toBeVisible();
     await expect(page.getByText("Send to Canvas")).toHaveCount(0);
 
-    // Graded practice only, in the unit's order; due dates differ by period.
+    // Graded practice only, in the unit's order. Due dates differ by period, so they're in each item's menu.
     await settled(page);
     const columns = page.getByTestId("grades-column");
     await expect(columns).toHaveCount(2);
     await expect(columns.nth(0)).toContainText("Rocks practice");
-    await expect(columns.nth(0)).toContainText("due dates vary");
     await expect(columns.nth(1)).toContainText("Minerals practice");
-    await expect(columns.nth(1)).toContainText(/due [A-Z][a-z]{2} \d+/);
+    for (const i of [0, 1]) await expect(columns.nth(i)).not.toContainText(/due/i);
     await expect(page.getByRole("columnheader", { name: /Unit average/ })).toContainText("Scores you’ve shared, due or not.");
 
     // Grouped by period, by name within each.
@@ -195,9 +194,24 @@ test.describe("teacher", () => {
 
   test("points or percent for one item, and the class's default in Settings", async ({ page }) => {
     await page.goto(`${gradesUrl}?period=${e1.id}`);
-    const rocks = page.getByRole("group", { name: "Show Rocks practice scores as" });
-    await expect(rocks.getByRole("button", { name: "Percent" })).toHaveAttribute("aria-pressed", "true");
-    await rocks.getByRole("button", { name: "Points" }).click();
+    // The choice is in the item's menu.
+    const shown = async (title: string) => {
+      await page.getByRole("button", { name: `Options for ${title}` }).click();
+      await page.getByRole("menuitem", { name: /^Show scores as/ }).click();
+      const on = await page.getByRole("menuitemradio", { checked: true }).textContent();
+      await page.keyboard.press("Escape");
+      await page.keyboard.press("Escape");
+      await expect(page.getByTestId("column-menu")).toHaveCount(0);
+      return on!.replace("✓", "");
+    };
+    const show = async (title: string, as: string) => {
+      await page.getByRole("button", { name: `Options for ${title}` }).click();
+      await page.getByRole("menuitem", { name: /^Show scores as/ }).click();
+      await page.getByRole("menuitemradio", { name: as }).click();
+      await expect(page.getByTestId("column-menu")).toHaveCount(0);
+    };
+    expect(await shown("Rocks practice")).toBe("Percent");
+    await show("Rocks practice", "Points");
     await expect(cells(page, ada.name).first()).toHaveText("8.5 / 10");
     await expect(row(page, ada.name).getByTestId("grades-average")).toHaveText("85%");
 
@@ -209,13 +223,12 @@ test.describe("teacher", () => {
       await expect(setting.getByText("Saved")).toBeVisible();
       await page.goto(`${gradesUrl}?period=${e1.id}`);
     };
-    const minerals = page.getByRole("group", { name: "Show Minerals practice scores as" });
     await setView("Points");
-    await expect(minerals.getByRole("button", { name: "Points" })).toHaveAttribute("aria-pressed", "true");
+    expect(await shown("Minerals practice")).toBe("Points");
     await setView("Points for assessments, percent for the rest");
-    await expect(minerals.getByRole("button", { name: "Percent" })).toHaveAttribute("aria-pressed", "true");
-    await expect(rocks.getByRole("button", { name: "Points" })).toHaveAttribute("aria-pressed", "true");
-    await rocks.getByRole("button", { name: "Percent" }).click();
+    expect(await shown("Minerals practice")).toBe("Percent");
+    expect(await shown("Rocks practice")).toBe("Points");
+    await show("Rocks practice", "Percent");
     await expect(cells(page, ada.name).first()).toHaveText("85%");
   });
 

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { applyFilters, filterCount, filtersQuery, hasStatus, NO_FILTERS, oneList, readGradeFilters, type GradeFilters } from "../grade-filters";
+import { applyFilters, filterCount, filtersQuery, hasStatus, NO_FILTERS, oneList, readGradeFilters, sortRows, type GradeFilters } from "../grade-filters";
 import type { GradeCell } from "../grades";
 import type { ClassGrades, GradesColumn, GradesRow } from "../grades-data";
 
@@ -9,8 +9,8 @@ const cell = (over: Partial<GradeCell>): GradeCell => ({
   gradePct: null, currentPct: 0, latePct: null, skillsProficient: 0, skillsTotal: 1, opensAt: "2026-12-01T00:00:00Z", ...over,
 });
 const column = (id: string, over: Partial<GradesColumn>): GradesColumn => ({
-  activityId: id, kind: "practice", reviewId: id, labId: null, title: id, due: { kind: "none" }, dueDates: [], graded: true, categoryId: null,
-  view: "percent", worth: 10, ...over,
+  activityId: id, kind: "practice", reviewId: id, labId: null, title: id, dates: [], dueDates: [], graded: true, categoryId: null,
+  view: "percent", worth: 10, toGradeIn: null, notShared: 0, notSharedIn: null, anyScores: false, firstPeriod: "p1", ...over,
 });
 const student = (id: string, periodId: string, cells: (GradeCell | null)[]): GradesRow => ({
   studentId: id, name: id, periodId, periodLabel: periodId, cells, average: 50, classGrade: 50, letter: "F", notShared: 0, beside: null, extra: [1],
@@ -110,6 +110,37 @@ test("the address: written, read back, and anything unknown ignored", () => {
   assert.deepEqual([filterCount(filters), g.groups.length], [0, 2], "a student who isn't in this view");
 });
 
+test("sorting by an item: in each group, no score last, ties by name; no number changes", () => {
+  const row = (id: string, c: GradeCell | null) => student(id, "p1", [c]);
+  const scored = (gradePct: number, over: Partial<GradeCell> = {}) => cell({ status: "graded", gradePct, ...over });
+  const one = {
+    columns: [column("prac", {})],
+    groups: [
+      { period: period("p1"), rows: [row("ana", scored(70)), row("ben", null), row("cy", scored(90, { unshared: true })), row("dee", missing), row("eli", scored(70, { latePct: 80 }))] },
+      { period: period("p2"), rows: [row("fay", scored(50)), row("gus", scored(40))] },
+    ],
+  };
+  const order = (by: "low" | "high" | "missing" | "late" | "excused" | "not_shared") =>
+    sortRows(one, { item: "prac", by }).groups.map((g) => g.rows.map((r) => r.name).join(" "));
+  assert.deepEqual(order("low"), ["dee ana eli cy ben", "gus fay"]);
+  assert.deepEqual(order("high"), ["cy ana eli dee ben", "fay gus"]);
+  assert.deepEqual(order("missing"), ["dee ana ben cy eli", "fay gus"]);
+  assert.deepEqual(order("late"), ["eli ana ben cy dee", "fay gus"]);
+  assert.deepEqual(order("excused"), ["ana ben cy dee eli", "fay gus"]);
+  assert.deepEqual(order("not_shared"), ["cy ana ben dee eli", "fay gus"]);
+  assert.equal(sortRows(one, { item: "gone", by: "low" }), one);
+  assert.equal(sortRows(one, null), one);
+});
+
+test("the sort lives in the address too, and isn't a filter", () => {
+  const f: GradeFilters = { ...NO_FILTERS, sort: { item: "prac", by: "not_shared" } };
+  assert.equal(filtersQuery(f).sort, "prac.not_shared");
+  assert.deepEqual(readGradeFilters({ sort: "prac.not_shared" }), f);
+  assert.equal(filterCount(f), 0);
+  assert.equal(readGradeFilters({ sort: "prac.nope" }).sort, null);
+  assert.equal(readGradeFilters({ sort: "low" }).sort, null);
+});
+
 test("excused work is only that, whatever its kept score", () => {
   const c = cell({ status: "excused", keptPct: 62, unshared: true, toGrade: true, lateDeduction: 10, latePct: 62 });
   assert.equal(hasStatus(c, "excused"), true);
@@ -122,4 +153,14 @@ test("the Test student stays after everyone in the one list", () => {
     { period: period("p2"), rows: [student("ben", "p2", [])] },
   ] as ClassGrades["groups"];
   assert.deepEqual(oneList({ groups, averages: [] }).groups[0].rows.map((r) => r.studentId), ["ben", "zed", "aa test"]);
+});
+
+test("sorting by an item keeps the Test student last", () => {
+  const rows = [
+    student("ana", "p1", [cell({ status: "graded", gradePct: 90 })]),
+    { ...student("test", "p1", [cell({ status: "graded", gradePct: 10 })]), isTest: true },
+    student("ben", "p1", [cell({ status: "graded", gradePct: 40 })]),
+  ];
+  const sorted = sortRows({ columns: [column("prac", {})], groups: [{ period: period("p1"), rows }] as ClassGrades["groups"] }, { item: "prac", by: "low" });
+  assert.deepEqual(sorted.groups[0].rows.map((r) => r.studentId), ["ben", "ana", "test"]);
 });

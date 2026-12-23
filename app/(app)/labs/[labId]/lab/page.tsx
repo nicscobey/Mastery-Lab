@@ -1,11 +1,12 @@
 import { PageTop } from "@/app/ui/page-top";
 import type { Metadata } from "next";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { Suspense } from "react";
 import { DensityLoader } from "@/app/ui/labs/density/density-loader";
 import { TitrationLoader } from "@/app/ui/labs/titration/titration-loader";
 import { labAccess } from "@/lib/labs/access";
-import { getLab } from "@/lib/labs/registry";
+import { isAssigned } from "@/lib/labs/assigned";
+import { getLab, labPageHref } from "@/lib/labs/registry";
 
 export const metadata: Metadata = {
   title: "Lab",
@@ -21,8 +22,13 @@ export default function LabRunPage({ params, searchParams }: PageProps<"/labs/[l
   return (
     <main className="flex h-dvh flex-col px-4 pb-4 sm:px-6 lg:px-10">
       <Suspense fallback={<div className="min-h-0 flex-1 rounded-xl border border-slate-200 bg-slate-900" aria-busy="true" />}>
-        {Promise.all([params, labAccess(searchParams)]).then(([{ labId }, access]) => {
+        {Promise.all([params, searchParams, labAccess(searchParams)]).then(async ([{ labId }, query, access]) => {
           const lab = getLab(labId);
+          // A student needs an assignment open to them, whatever address they typed.
+          if (access.saves && lab?.status === "available") {
+            const id = typeof query.assignment === "string" ? query.assignment : null;
+            if (query.mode !== "guided" || !id || !(await isAssigned(labId, id))) redirect(labPageHref(labId, id));
+          }
           if (labId === "density" && lab && (lab.status === "available" || access.devTools)) {
             return (
               <>

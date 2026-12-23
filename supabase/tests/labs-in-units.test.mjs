@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import { Session, sleep } from './lib/db.mjs';
 import {
-  createAdmin, createAssignment, createCourse, createObjective, createPublishedReview, createTeacher, enrollStudent, newId,
+  createAdmin, createAssignment, createCourse, createObjective, createPublishedReview, createTeacher, enrollStudent, newId, oldFreeAttempt,
 } from './lib/fixtures.mjs';
 
 let s;
@@ -42,7 +42,7 @@ const save = (uid, attemptId) =>
   s.as(uid, `select public.save_lab_progress($1, 0, $2, '[]'::jsonb, null, null, null)`, [attemptId, newId()]);
 // Hands in a fresh guided attempt and stores its score. Returns the attempt id.
 async function handInScored(uid, assignmentId, total) {
-  const { attempt_id: id } = await start(uid, assignmentId, 'guided', true);
+  const id = assignmentId ? (await start(uid, assignmentId, 'guided', true)).attempt_id : await oldFreeAttempt(s, uid, 'guided');
   await s.as(uid, `select public.hand_in_lab_attempt($1, 0, $2, '[]'::jsonb, null, null)`, [id, newId()]);
   const text = JSON.stringify({ total, areas: [] });
   const sig = crypto.createHmac('sha256', KEY).update(`${id}:1.0.0:${text}`, 'utf8').digest('hex');
@@ -205,7 +205,7 @@ test('start: an assignment for a different lab is refused', async () => {
   }
 });
 
-test('start: an assigned attempt never cancels free play or another period\'s attempt', async () => {
+test('start: an assigned attempt never cancels old free play or another period\'s attempt', async () => {
   const a = await setup();
   const b = await setup();
   const laA = await assignLab(a.t, a.activityId, a.p1.id);
@@ -213,14 +213,13 @@ test('start: an assigned attempt never cancels free play or another period\'s at
   const student = await enrollStudent(s, a.p1.code);
   await s.as(student, 'select public.join_class($1)', [b.p1.code]);
 
-  const freeGuided = await start(student);
-  const freePlay = await start(student, null, 'free_play');
+  const freeGuided = { attempt_id: await oldFreeAttempt(s, student, 'guided') };
+  const freePlay = { attempt_id: await oldFreeAttempt(s, student) };
   const inA = await start(student, laA);
   const inB = await start(student, laB);
   const ids = [freeGuided, freePlay, inA, inB].map((r) => r.attempt_id);
   assert.equal(new Set(ids).size, 4);
   assert.equal((await start(student, laA)).attempt_id, inA.attempt_id, 'resumes the assigned attempt');
-  assert.equal((await start(student)).attempt_id, freeGuided.attempt_id, 'free guided is still there');
 
   const fresh = await start(student, laA, 'guided', true);
   const rows = await s.owner('select id, status from public.lab_attempts where student_id = $1', [student]);
@@ -295,7 +294,7 @@ test('lab_gradebook_cells: statuses before the deadline; best score; the report 
   const low = await handInScored(done, la, 60);
   const high = await handInScored(done, la, 90);
   await handInScored(done, la, 75);
-  // Free play and unassigned guided attempts never count.
+  // Old free play and unassigned guided attempts never count.
   await handInScored(none, null, 100);
 
   const by = await byStudent(t, la);
@@ -413,8 +412,8 @@ test('inactive: an open lab counts as open work, and saving lab work counts as a
   const working = await enrollStudent(s, p1.code);
   const { attempt_id: id } = await start(working, la);
   await save(working, id);
-  // Free play doesn't count as work in the class.
-  const { attempt_id: free } = await start(quiet, null, 'free_play');
+  // Old free play doesn't count as work in the class.
+  const free = await oldFreeAttempt(s, quiet);
   await save(quiet, free);
 
   const sql = `select student_id, last_lab_saved_at from public.student_inactive where course_id = '${c.courseId}'`;

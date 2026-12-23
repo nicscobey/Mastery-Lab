@@ -5,7 +5,7 @@ import { KindIcon, KindTag } from "@/app/ui/kind-tag";
 import { MenuLine, MenuWords } from "@/app/ui/menu";
 import { DetailsCaret } from "@/app/ui/caret";
 import Link from "next/link";
-import { useActionState, useId, useRef, useState, useTransition } from "react";
+import { useActionState, useId, useOptimistic, useRef, useState, useTransition } from "react";
 import { inputClass, primaryButtonClass, secondaryButtonClass } from "@/app/ui/form-styles";
 import { AddVideoPanel } from "@/app/ui/add-video";
 import { LabPicker } from "@/app/ui/lab-picker";
@@ -19,7 +19,7 @@ import { removeUnitNote } from "@/lib/unit-note-actions";
 import { leadRowLabel, WEEK_COLUMNS, weekRows, type UnitView } from "@/lib/unit-weeks";
 import { headingDates } from "@/lib/unit-notes";
 import { addHandIn } from "@/lib/hand-in-actions";
-import { matchesSearch, startsExpanded, stepAmong, type UnitState as Standing } from "@/lib/class-units";
+import { applyMove, besideRow, dropSide, matchesSearch, startOpen, startsExpanded, stepAmong, type BoardMove, type DropSide, type UnitState as Standing } from "@/lib/class-units";
 import type { LabInfo } from "@/lib/labs/registry";
 import { courseImportPath } from "@/lib/paths";
 import { eyeLabel, type ItemVisibility, type UnitVisibility } from "@/lib/visibility";
@@ -117,7 +117,7 @@ const keyOf = (id: string | null) => id ?? NO_UNIT;
 
 export function UnitsBoard({
   courseId,
-  sections,
+  sections: saved,
   newPracticeHref,
   newSkillHref,
   initialFilter = "all",
@@ -145,6 +145,7 @@ export function UnitsBoard({
   /** For a graded lab's category in the picker's Assign now. */
   gradeCategories: { categories: { id: string; name: string }[]; labDefault: string | null };
 }) {
+  const [sections, showMove] = useOptimistic(saved, applyMove<BoardSection>);
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<Filter>(initialFilter);
   // List or Week by week (U5). Kept in the address, so a reload keeps it.
@@ -160,9 +161,10 @@ export function UnitsBoard({
   };
   // Archived practice and skills are hidden until asked for (phase 3 plan, decision 5).
   const [showArchived, setShowArchived] = useState(false);
-  // Units the teacher opened or closed; the rest follow the rule (current and
-  // No unit open; all open when no unit is current). Marking another unit
-  // current starts over, so the new current unit opens and past ones close.
+  // Units the teacher opened or closed; the rest follow the rule (startOpen,
+  // decided once as the page opens, so moving things never opens or closes a
+  // unit). Marking another unit current starts over, so the new current unit
+  // opens and past ones close.
   const currentId = sections.find((s) => s.state === "current")?.id ?? null;
   const [expanded, setExpanded] = useState<Record<string, boolean>>({});
   const [expandedFor, setExpandedFor] = useState(currentId);
@@ -170,11 +172,13 @@ export function UnitsBoard({
     setExpandedFor(currentId);
     setExpanded({});
   }
-  const isOpen = (s: BoardSection) => expanded[keyOf(s.id)] ?? (s.id === null || startsExpanded(s.state));
+  const [start] = useState(() => startOpen(saved));
+  const isOpen = (s: BoardSection) =>
+    expanded[keyOf(s.id)] ?? (s.id === null ? start.noUnit : s.state === "open" ? start.all || s.id === start.first : startsExpanded(s.state));
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
   const [dragged, setDraggedState] = useState<Dragged | null>(null);
-  // Where a drop would land, for the line or outline: "row:<id>", "unit:<key>".
+  // Where a drop would land, for the line or outline: "row:<id>:<side>", "unit:<key>:<side>", "unit:<key>" (at the end of it).
   const [over, setOver] = useState<string | null>(null);
   const setDragged = (d: Dragged | null) => {
     setDraggedState(d);
@@ -197,22 +201,27 @@ export function UnitsBoard({
   const noUnit = sections.find((s) => s.id === null)!;
   const searching = query.trim() !== "";
 
-  const run = (action: () => Promise<UnitState>) =>
+  // A move shows at once; the saved order takes over when the server answers (the old order again if it couldn't).
+  const run = (action: () => Promise<UnitState>, move?: BoardMove) =>
     startTransition(async () => {
+      if (move) showMove(move);
       const result = await action();
       setError(result?.error ?? null);
     });
 
   const moveTo = (kind: "activity" | "skill", id: string, unitId: string | null, position: number | null) =>
-    run(() =>
-      kind === "activity" ? moveActivity(courseId, id, unitId, position) : moveSkill(courseId, id, unitId, position),
-    );
+    run(() => (kind === "activity" ? moveActivity(courseId, id, unitId, position) : moveSkill(courseId, id, unitId, position)), {
+      kind,
+      id,
+      unitId,
+      position,
+    });
 
   const moveUnit = (unitId: string, beforeUnitId: string | null) => {
     const order = units.map((u) => u.id!).filter((id) => id !== unitId);
     const at = beforeUnitId ? order.indexOf(beforeUnitId) : order.length;
     order.splice(at < 0 ? order.length : at, 0, unitId);
-    run(() => reorderUnits(courseId, order));
+    run(() => reorderUnits(courseId, order), { kind: "units", order });
   };
 
   const listed = <T extends { archived: boolean; title: string; searchText?: string }>(items: T[]) =>
@@ -619,8 +628,8 @@ export function UnitsBoard({
           })}
 
           <p className="text-sm text-slate-500">
-            Drag a unit, practice, lab, assessment, video or skill by its <span aria-hidden>⋮⋮</span> handle: drop it on a row to take that
-            row&rsquo;s place, or on a unit to add it at the end. Or use the arrows and &ldquo;Move to&rdquo;.
+            Drag anything by its <span aria-hidden>⋮⋮</span> handle or its name. The gold line shows where it will go. Drop it on a
+            unit&rsquo;s name to add it at the end of that unit. Or use the arrows and &ldquo;Move to&rdquo;.
           </p>
         </>
       )}
@@ -934,23 +943,48 @@ function UnitSection(props: SectionProps) {
         ? `Unit shows ${inBrowser && section.showsAt ? whenText(section.showsAt) : "on a date"}. Click to hide.`
         : "Unit shown to students. Click to hide.";
 
-  // Dropping on the section (not on a row) puts the item at the end.
+  // An item dropped on the unit but not in its list (its name, say) goes at the end.
   const acceptsItem = dragged && dragged.kind !== "unit";
-  const overHere = over === `unit:${keyOf(section.id)}`;
-  // A unit dropped here goes before this one (No unit stays last); an item
-  // dropped here (not on a row) goes to the end of this unit.
-  const dropLine = overHere && dragged?.kind === "unit" && dragged.id !== section.id;
-  const dropOutline = overHere && acceptsItem;
+  const here = `unit:${keyOf(section.id)}`;
+  const dropOutline = over === here && acceptsItem;
+  // A unit takes the place of the one it's dropped on: before it going up,
+  // after it going down. On No unit (always last) it goes last.
+  const unitIds = props.destinations.flatMap((d) => (d.id === null ? [] : [d.id]));
+  const unitSide = (): DropSide | null => {
+    if (dragged?.kind !== "unit") return null;
+    if (section.id === null) return unitIds.at(-1) === dragged.id ? null : "before";
+    return dropSide(unitIds, dragged.id, section.id, false);
+  };
   const onDropSection = (e: React.DragEvent) => {
     if (!dragged) return;
     e.preventDefault();
     if (dragged.kind === "unit") {
-      if (section.id) props.onMoveUnit(dragged.id, section.id);
+      const side = unitSide();
+      if (side === "before") props.onMoveUnit(dragged.id, section.id);
+      if (side === "after") props.onMoveUnit(dragged.id, unitIds[unitIds.indexOf(section.id!) + 1] ?? null);
     } else {
       onMove(dragged.kind, dragged.id, section.id, null);
     }
     setDragged(null);
   };
+  const listDrop = (kind: "activity" | "skill", all: string[]) => ({
+    onDragOver: (e: React.DragEvent<HTMLElement>) => {
+      if (dragged?.kind !== kind) return;
+      e.preventDefault();
+      e.stopPropagation();
+      const spot = spotIn(e.currentTarget, e.clientY, dragged.id);
+      setOver(spot && `row:${spot.id}:${spot.side}`);
+    },
+    onDrop: (e: React.DragEvent<HTMLElement>) => {
+      if (dragged?.kind !== kind) return;
+      e.preventDefault();
+      e.stopPropagation();
+      const spot = spotIn(e.currentTarget, e.clientY, dragged.id);
+      const position = spot && besideRow(all, dragged.id, spot.id, spot.side);
+      if (position !== null) onMove(kind, dragged.id, section.id, position);
+      setDragged(null);
+    },
+  });
 
   return (
     <section
@@ -958,21 +992,23 @@ function UnitSection(props: SectionProps) {
       onDragOver={(e) => {
         if (!dragged) return;
         e.preventDefault();
-        setOver(`unit:${keyOf(section.id)}`);
+        const side = unitSide();
+        setOver(dragged.kind !== "unit" ? here : side && `${here}:${side}`);
       }}
       onDragLeave={(e) => {
-        if (!e.currentTarget.contains(e.relatedTarget as Node | null) && overHere) setOver(null);
+        if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setOver(null);
       }}
       onDrop={onDropSection}
       data-hidden={unitHidden ? "" : undefined}
-      className={`panel ${unitHidden ? "border-dashed" : ""} ${dropOutline ? "ring-4 ring-gold" : ""} ${dropLine ? "shadow-[0_-5px_0_0_var(--color-gold)]" : ""}`}
+      className={`panel ${unitHidden ? "border-dashed" : ""} ${dropOutline ? "ring-4 ring-gold" : ""} ${dropLine(over, here)} ${
+        dragged?.kind === "unit" && dragged.id === section.id ? "opacity-50" : ""
+      }`}
     >
       <div
         draggable={!isNoUnit}
         onDragStart={(e) => {
           if (isNoUnit) return;
-          e.dataTransfer.effectAllowed = "move";
-          e.dataTransfer.setData("text/plain", section.title);
+          startDrag(e, section.title);
           setDragged({ kind: "unit", id: section.id! });
         }}
         onDragEnd={() => setDragged(null)}
@@ -1056,7 +1092,7 @@ function UnitSection(props: SectionProps) {
             <WeekTable {...props} onAddDay={() => setAdding({ kind: "heading", position: null })} />
           )}
           {props.view === "list" && shown.activities.length > 0 && (
-            <ol className="unit-list">
+            <ol className="unit-list" {...listDrop("activity", section.activities.map((x) => x.activityId))}>
               {shown.activities.map((a) => {
                 const at = section.activities.findIndex((x) => x.activityId === a.activityId) + 2;
                 return (
@@ -1091,7 +1127,7 @@ function UnitSection(props: SectionProps) {
                   + New skill
                 </Link>
               </div>
-              <ol className="mt-2 space-y-1.5">
+              <ol className="mt-2 space-y-1.5" {...listDrop("skill", section.skills.map((x) => x.id))}>
                 {shown.skills.map((k) => (
                   <SkillRow key={k.id} skill={k} shownList={shown.skills} {...props} />
                 ))}
@@ -1114,7 +1150,7 @@ function ActivityRow(
     insertForm: React.ReactNode;
   },
 ) {
-  const { activity: a, shownList, section, destinations, dragged, setDragged, over, setOver, onMove, kit, onInsert, insertForm } = props;
+  const { activity: a, shownList, section, destinations, dragged, setDragged, over, onMove, kit, onInsert, insertForm } = props;
   const note = isNote(a) ? a.note : undefined;
   // A link or file (U3): its own Edit, and Remove.
   const item = isLinkOrFile(a) ? a.note : undefined;
@@ -1154,6 +1190,7 @@ function ActivityRow(
         draggable={!typing && !editingText && !editingLink}
         tabIndex={0}
         data-testid="unit-row"
+        data-row-id={a.activityId}
         data-kind={a.kind}
         data-hidden={v.hidden ? "" : undefined}
         aria-busy={removing}
@@ -1169,27 +1206,13 @@ function ActivityRow(
           }
         }}
         onDragStart={(e) => {
-          e.dataTransfer.effectAllowed = "move";
-          e.dataTransfer.setData("text/plain", a.title);
+          startDrag(e, a.title);
           setDragged({ kind: "activity", id: a.activityId });
         }}
         onDragEnd={() => setDragged(null)}
-        onDragOver={(e) => {
-          if (dragged?.kind !== "activity") return;
-          e.preventDefault();
-          e.stopPropagation();
-          setOver(dragged.id === a.activityId ? null : `row:${a.activityId}`);
-        }}
-        onDrop={(e) => {
-          if (dragged?.kind !== "activity") return;
-          e.preventDefault();
-          e.stopPropagation();
-          if (dragged.id !== a.activityId) onMove("activity", dragged.id, section.id, all.indexOf(a.activityId) + 1);
-          setDragged(null);
-        }}
         className={`${a.kind === "heading" ? "unit-heading" : "unit-item"} grid cursor-grab grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 px-4 py-2.5 text-sm active:cursor-grabbing sm:grid-cols-[auto_minmax(0,1fr)_9rem_auto_auto] lg:max-xl:grid-cols-[auto_minmax(0,1fr)_7rem_auto_auto] lg:max-xl:gap-x-2 ${
-          over === `row:${a.activityId}` ? "shadow-[0_-4px_0_0_var(--color-gold)]" : ""
-        } ${ticked ? "unit-ticked" : ""} ${v.hidden ? "border-dashed" : ""}`}
+          dropLine(over, `row:${a.activityId}`)
+        } ${dragged?.id === a.activityId ? "opacity-50" : ""} ${ticked ? "unit-ticked" : ""} ${v.hidden ? "border-dashed" : ""}`}
       >
         <span className="flex items-center gap-2">
           {kit.selecting && (
@@ -1217,6 +1240,7 @@ function ActivityRow(
           ) : a.kind === "link" ? (
             <a
               href={a.href}
+              draggable={false}
               target="_blank"
               rel="noopener noreferrer"
               className={`text-[17px] leading-snug font-semibold hover:text-brand-700 text-slate-900`}
@@ -1229,7 +1253,7 @@ function ActivityRow(
               <span className="sr-only"> (opens in a new tab)</span>
             </a>
           ) : (
-            <Link href={a.href} className={`text-[17px] leading-snug font-semibold hover:text-brand-700 text-slate-900`}>
+            <Link href={a.href} draggable={false} className={`text-[17px] leading-snug font-semibold hover:text-brand-700 text-slate-900`}>
               {a.title}
             </Link>
           )}
@@ -1380,6 +1404,7 @@ function WeekTable(props: SectionProps & { onAddDay: () => void }) {
                 setOver(target);
               }}
               onDrop={(e) => {
+                if (dragged?.kind !== "activity") return;
                 e.preventDefault();
                 e.stopPropagation();
                 dropOnDay(i);
@@ -1472,7 +1497,7 @@ function WeekDay(props: SectionProps & { heading: BoardActivity }) {
 
 /** One item in a day's column: its kind, its title (opens it), when it's due, its eye and ⋯. Drag it to another day. */
 function WeekItem(props: SectionProps & { activity: BoardActivity }) {
-  const { activity: a, kit, setDragged } = props;
+  const { activity: a, kit, dragged, setDragged } = props;
   const inBrowser = useInBrowser();
   const v = a.visibility;
   const state = v.hidden ? "hidden" : v.showsAt ? "scheduled" : "shown";
@@ -1481,12 +1506,12 @@ function WeekItem(props: SectionProps & { activity: BoardActivity }) {
     a.kind === "text" ? (
       <span className={`line-clamp-3 text-slate-800`}>{a.title}</span>
     ) : a.kind === "link" ? (
-      <a href={a.href} target="_blank" rel="noopener noreferrer" className={`font-medium hover:text-brand-700 text-slate-900`}>
+      <a href={a.href} draggable={false} target="_blank" rel="noopener noreferrer" className={`font-medium hover:text-brand-700 text-slate-900`}>
         {a.title}
         <span className="sr-only"> (opens in a new tab)</span>
       </a>
     ) : (
-      <Link href={a.href} className={`font-medium hover:text-brand-700 text-slate-900`}>
+      <Link href={a.href} draggable={false} className={`font-medium hover:text-brand-700 text-slate-900`}>
         {a.title}
       </Link>
     );
@@ -1497,12 +1522,11 @@ function WeekItem(props: SectionProps & { activity: BoardActivity }) {
       data-kind={a.kind}
       data-hidden={v.hidden ? "" : undefined}
       onDragStart={(e) => {
-        e.dataTransfer.effectAllowed = "move";
-        e.dataTransfer.setData("text/plain", a.title);
+        startDrag(e, a.title);
         setDragged({ kind: "activity", id: a.activityId });
       }}
       onDragEnd={() => setDragged(null)}
-      className={`cursor-grab rounded-lg border-[1.5px] px-2.5 py-2 active:cursor-grabbing ${v.hidden ? "border-dashed border-box" : "border-itemline"} ${ticked ? "bg-paleblue" : "bg-white"}`}
+      className={`cursor-grab rounded-lg border-[1.5px] px-2.5 py-2 active:cursor-grabbing ${v.hidden ? "border-dashed border-box" : "border-itemline"} ${ticked ? "bg-paleblue" : "bg-white"} ${dragged?.id === a.activityId ? "opacity-50" : ""}`}
     >
       <div className="flex items-start gap-1.5">
         {kit.selecting && (
@@ -1630,7 +1654,6 @@ function SkillRow({
   dragged,
   setDragged,
   over,
-  setOver,
   onMove,
 }: SectionProps & { skill: BoardSkill; shownList: BoardSkill[] }) {
   const all = section.skills.map((x) => x.id);
@@ -1642,33 +1665,20 @@ function SkillRow({
   return (
     <li
       draggable
+      data-row-id={k.id}
       onDragStart={(e) => {
-        e.dataTransfer.effectAllowed = "move";
-        e.dataTransfer.setData("text/plain", k.title);
+        startDrag(e, k.title);
         setDragged({ kind: "skill", id: k.id });
       }}
       onDragEnd={() => setDragged(null)}
-      onDragOver={(e) => {
-        if (dragged?.kind !== "skill") return;
-        e.preventDefault();
-        e.stopPropagation();
-        setOver(dragged.id === k.id ? null : `row:${k.id}`);
-      }}
-      onDrop={(e) => {
-        if (dragged?.kind !== "skill") return;
-        e.preventDefault();
-        e.stopPropagation();
-        if (dragged.id !== k.id) onMove("skill", dragged.id, section.id, all.indexOf(k.id) + 1);
-        setDragged(null);
-      }}
       className={`flex cursor-grab flex-wrap items-center justify-between gap-2 rounded-lg border-[1.5px] bg-white px-3 py-1.5 text-sm active:cursor-grabbing ${
         k.needed > 0 && !k.archived ? "border-amber-300" : "border-itemline"
-      } ${over === `row:${k.id}` ? "shadow-[0_-3px_0_0_var(--color-brand-500)]" : ""}`}
+      } ${dropLine(over, `row:${k.id}`)} ${dragged?.id === k.id ? "opacity-50" : ""}`}
     >
       <span className="flex min-w-0 items-center gap-2">
         <DragHandle />
         <span className="min-w-0">
-        <Link href={k.href} className="font-medium text-slate-900 hover:text-brand-700">
+        <Link href={k.href} draggable={false} className="font-medium text-slate-900 hover:text-brand-700">
           {k.title}
         </Link>
         {k.archived ? (
@@ -1698,6 +1708,41 @@ function SkillRow({
  * kind column says: docs/one-page-builder-design.md §17), the same width so
  * titles line up.
  */
+/**
+ * What follows the pointer: the item's name on a small card. Left to itself the
+ * browser takes a picture of the row and its closed menu, which reaches over
+ * the rows below, so several rows seemed to lift together.
+ */
+function startDrag(e: React.DragEvent, title: string) {
+  e.dataTransfer.effectAllowed = "move";
+  e.dataTransfer.setData("text/plain", title);
+  const card = document.createElement("div");
+  card.className = "drag-card";
+  card.textContent = title;
+  document.body.append(card);
+  e.dataTransfer.setDragImage(card, 14, 20);
+  // The browser has its picture once this event is over.
+  setTimeout(() => card.remove(), 0);
+}
+
+/** The row the pointer is on (or nearest, between rows), and which side of it a drop goes; null on the dragged row itself. */
+function spotIn(list: HTMLElement, y: number, draggedId: string): { id: string; side: DropSide } | null {
+  const rows = [...list.children].filter((el): el is HTMLElement => el instanceof HTMLElement && el.dataset.rowId !== undefined);
+  let nearest: { id: string; distance: number; upperHalf: boolean } | null = null;
+  for (const row of rows) {
+    const { top, bottom } = row.getBoundingClientRect();
+    const distance = Math.max(top - y, y - bottom, 0);
+    if (!nearest || distance < nearest.distance) nearest = { id: row.dataset.rowId!, distance, upperHalf: y <= (top + bottom) / 2 };
+  }
+  if (!nearest) return null;
+  const side = dropSide(rows.map((row) => row.dataset.rowId!), draggedId, nearest.id, !nearest.upperHalf);
+  return side && { id: nearest.id, side };
+}
+
+/** The gold line on the side of a row or unit where a drop would go. */
+const dropLine = (over: string | null, target: string) =>
+  over === `${target}:before` ? "shadow-[0_-5px_0_0_var(--color-gold)]" : over === `${target}:after` ? "shadow-[0_5px_0_0_var(--color-gold)]" : "";
+
 /** Shows that the row or unit can be dragged (the whole row is the drag source). */
 function DragHandle() {
   return (

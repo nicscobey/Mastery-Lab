@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import { Session } from './lib/db.mjs';
 import {
-  createAdmin, createAssignment, createCourse, createObjective, createPublishedReview, createTeacher, createUser, enrollStudent, newId, practice,
+  createAdmin, createAssignment, createCourse, createObjective, createPublishedReview, createTeacher, createUser, enrollStudent, newId, practice, assignLabTo,
 } from './lib/fixtures.mjs';
 
 let s;
@@ -160,11 +160,12 @@ test('an excused student can\'t start the assessment or the lab, or hand anythin
   await assert.rejects(s.as(x.a, "insert into storage.objects (bucket_id, name) values ('hand-ins', $1)", [
     `${x.a}/${x.handInId}/draft/${crypto.randomUUID()}.jpg`]));
   await rejects(s.as(x.a, 'select public.hand_in_work($1)', [x.handInId]), '55000', /excused you from this/);
-  // Everyone else still can, and so can the student on their own lab.
+  // Everyone else still can, and so can the student on another class's lab.
   await startQuiz(x, x.b);
   await startLab(x, x.b);
   await handIn(x.b, x.handInId);
-  await one(x.a, "select public.start_lab_attempt('titration', '1.0.0', 'guided'::public.lab_mode, true, null) as r");
+  const elsewhere = await assignLabTo(s, admin, x.a);
+  await one(x.a, "select public.start_lab_attempt('titration', '1.0.0', 'guided'::public.lab_mode, true, $1) as r", [elsewhere]);
   for (const k of ['lab', 'quiz', 'handIn']) await excuse(x.t, x.acts[k], x.a, false);
   await startQuiz(x, x.a);
   await startLab(x, x.a);

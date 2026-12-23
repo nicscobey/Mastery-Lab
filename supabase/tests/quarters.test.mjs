@@ -204,7 +204,7 @@ test('no more hand-ins once the semester closes, when the school says so', async
   await lock(old);
 });
 
-test('an assessment, a graded lab and a hand-in can\'t be started, or finished, in it; a lab on their own can', async () => {
+test('an assessment, a graded lab and a hand-in can\'t be started, or finished, in it; a lab nobody assigned never can', async () => {
   const x = await setup();
   await dates();
   const labAct = (await one(x.t, "select public.add_lab_activity($1, null, 'titration') as id", [x.courseId])).id;
@@ -237,7 +237,7 @@ test('an assessment, a graded lab and a hand-in can\'t be started, or finished, 
     }
   };
   await rejects(finish(), '55000', /closed, so it can't be handed in/);
-  await startLab(x.a, null);
+  await rejects(startLab(x.a, null), '42501', /only when a teacher assigns it/);
   await use({ late_work: true });
   await finish();
   await startLab(x.a, lab);
