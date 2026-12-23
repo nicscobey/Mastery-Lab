@@ -10,7 +10,7 @@ import { AddPeriodForm, RenamePeriodForm } from "@/app/ui/course-forms";
 import { StatusBadge } from "@/app/ui/student-class-list";
 import { requireTeacher } from "@/lib/auth";
 import { archivePeriod, reopenPeriod } from "@/lib/class-actions";
-import { getClassContent, type ClassPeriod } from "@/lib/class-content";
+import { getClassFrame, type ClassPeriod } from "@/lib/class-content";
 import { classPath, classStudentsPath } from "@/lib/paths";
 
 export const metadata: Metadata = {
@@ -29,7 +29,7 @@ export default function ManagePeriodsPage({ params }: PageProps<"/classes/[id]/p
 
 async function ManagePeriods({ courseId }: { courseId: string }) {
   const user = await requireTeacher();
-  const content = await getClassContent(user.id, courseId);
+  const content = await getClassFrame(user.id, courseId);
   if (!content) notFound();
   const open = content.periods.filter((p) => !p.archived);
   const archived = content.periods.filter((p) => p.archived);

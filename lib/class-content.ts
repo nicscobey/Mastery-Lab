@@ -188,6 +188,12 @@ export type ClassContent = {
   otherClasses: OtherClass[];
 };
 
+/** The top of a class's pages, and which class it is: no items or skills. */
+export type ClassFrame = Pick<ClassContent, "course" | "periods" | "units">;
+
+/** The class's frame and what can be assigned: no skills, resources, headings or text. */
+export type ClassWork = Omit<ClassContent, "skills" | "resources" | "notes" | "otherClasses">;
+
 /** Which of the teacher's things an id names: one of their classes, or one of their periods (with its class). */
 export async function findTeacherClass(
   teacherId: string,
@@ -206,13 +212,11 @@ export async function findTeacherClass(
   return null;
 }
 
-/** Everything the Units tab and Overview need, or null if it isn't the teacher's class. */
-export async function getClassContent(teacherId: string, courseId: string): Promise<ClassContent | null> {
-  if (!isUuid(courseId)) return null;
-  await io();
-  const supabase = await createClient();
+type Db = Awaited<ReturnType<typeof createClient>>;
 
-  const [courses, periods, units, activities, homeSkills, sharedIn] = await Promise.all([
+/** The frame's three queries: the teacher's classes, this one's periods, and its units. */
+const frameQueries = (supabase: Db, teacherId: string, courseId: string) =>
+  [
     supabase.from("courses").select("id, name, subject, school_year, archived_at, current_unit_id").eq("teacher_id", teacherId),
     supabase
       .from("class_progress_summary")
@@ -220,6 +224,133 @@ export async function getClassContent(teacherId: string, courseId: string): Prom
       .eq("course_id", courseId)
       .eq("teacher_id", teacherId),
     supabase.from("units").select("id, title, position, hidden, shows_at, overview_html").eq("course_id", courseId).order("position"),
+  ] as const;
+
+type FrameRows = {
+  course: { id: string; name: string; subject: string; school_year: string; archived_at: string | null; current_unit_id: string | null };
+  periods: { class_id: string; name: string; section: string | null; archived: boolean; active_students: number | string }[];
+  units: { id: string; title: string; position: number; hidden: boolean; shows_at: string | null; overview_html: string | null }[];
+};
+
+const toFrame = ({ course, periods, units }: FrameRows): ClassFrame => ({
+  course: {
+    id: course.id,
+    name: course.name,
+    subject: course.subject,
+    schoolYear: course.school_year,
+    archived: course.archived_at !== null,
+    currentUnitId: course.current_unit_id,
+  },
+  periods: periods
+    .map((p) => ({
+      id: p.class_id,
+      label: p.section?.trim() || p.name,
+      archived: p.archived,
+      activeStudents: Number(p.active_students),
+    }))
+    .sort((x, y) => Number(x.archived) - Number(y.archived) || x.label.localeCompare(y.label, undefined, { numeric: true })),
+  units: units.map((u) => ({
+    id: u.id,
+    title: u.title,
+    position: u.position,
+    hidden: Boolean(u.hidden),
+    showsAt: u.shows_at ?? null,
+    overviewHtml: String(u.overview_html ?? ""),
+  })),
+});
+
+/** Only the class, its periods and its units (Students, Syllabus, Settings), or null if it isn't the teacher's class. */
+export async function getClassFrame(teacherId: string, courseId: string): Promise<ClassFrame | null> {
+  if (!isUuid(courseId)) return null;
+  await io();
+  const [courses, periods, units] = await Promise.all(frameQueries(await createClient(), teacherId, courseId));
+  if (courses.error || periods.error || units.error) throw new Error("Could not load this class.");
+  const course = (courses.data ?? []).find((c) => c.id === courseId);
+  return course ? toFrame({ course, periods: periods.data ?? [], units: units.data ?? [] }) : null;
+}
+
+/** The unarchived skills in one unit of a class, its own and shared in, in the Units tab's order. */
+export async function getUnitSkills(teacherId: string, courseId: string, unitId: string): Promise<{ id: string; title: string }[]> {
+  await io();
+  const supabase = await createClient();
+  const [home, places] = await Promise.all([
+    allRows(() =>
+      supabase
+        .from("learning_objectives")
+        .select("id, title, position")
+        .eq("course_id", courseId)
+        .eq("teacher_id", teacherId)
+        .eq("unit_id", unitId)
+        .is("archived_at", null)
+        .order("id"),
+    ),
+    allRows(() =>
+      supabase.from("course_shared_skills").select("objective_id, position").eq("course_id", courseId).eq("unit_id", unitId).order("objective_id"),
+    ),
+  ]);
+  if (home.error || places.error) throw new Error("Could not load this class.");
+  const positionOf = new Map((places.data ?? []).map((p) => [p.objective_id as string, p.position as number]));
+  const shared = await rowsFor(positionOf.keys(), (ids) =>
+    supabase.from("learning_objectives").select("id, title").in("id", ids).is("archived_at", null).order("id"),
+  );
+  if (shared.error) throw new Error("Could not load this class.");
+  return [
+    ...(home.data ?? []).map((s) => ({ id: s.id as string, title: s.title as string, position: s.position as number })),
+    ...(shared.data ?? []).map((s) => ({ id: s.id as string, title: s.title as string, position: positionOf.get(s.id as string)! })),
+  ]
+    .sort((a, b) => a.position - b.position || a.title.localeCompare(b.title))
+    .map(({ id, title }) => ({ id, title }));
+}
+
+/** The class's published, unarchived practice, by name, in the Units tab's order (Settings). */
+export async function getPublishedPractice(courseId: string): Promise<{ id: string; title: string }[]> {
+  await io();
+  const supabase = await createClient();
+  const placed = await allRows(() =>
+    supabase.from("activities").select("id, review_id").eq("course_id", courseId).eq("kind", "practice").order("position").order("id"),
+  );
+  if (placed.error) throw new Error("Could not load this class.");
+  const ids = (placed.data ?? []).map((a) => a.review_id as string);
+  const reviews = await rowsFor(ids, (some) =>
+    supabase.from("reviews").select("id, title").in("id", some).eq("status", "published").is("archived_at", null).order("id"),
+  );
+  if (reviews.error) throw new Error("Could not load this class.");
+  const titleOf = new Map((reviews.data ?? []).map((r) => [r.id as string, r.title as string]));
+  return ids.filter((id) => titleOf.has(id)).map((id) => ({ id, title: titleOf.get(id)! }));
+}
+
+/** The class's pinned resources, first pinned first (Overview). */
+export async function getPinnedResources(courseId: string): Promise<{ id: string; title: string; visible: boolean }[]> {
+  await io();
+  const supabase = await createClient();
+  const placed = await allRows(() =>
+    supabase.from("activities").select("id, resource_id").eq("course_id", courseId).eq("kind", "resource").order("id"),
+  );
+  if (placed.error) throw new Error("Could not load this class.");
+  const pinned = await rowsFor((placed.data ?? []).map((a) => a.resource_id as string), (ids) =>
+    supabase.from("resources").select("id, title, visible, pinned_at").in("id", ids).not("pinned_at", "is", null).order("id"),
+  );
+  if (pinned.error) throw new Error("Could not load this class.");
+  return (pinned.data ?? [])
+    .sort((x, y) => String(x.pinned_at).localeCompare(String(y.pinned_at)))
+    .map((r) => ({ id: r.id as string, title: r.title as string, visible: Boolean(r.visible) }));
+}
+
+/** Everything the Units tab needs, or null if it isn't the teacher's class. */
+export const getClassContent = (teacherId: string, courseId: string): Promise<ClassContent | null> => load(teacherId, courseId, true);
+
+/** What can be assigned, without skills, resources or text (Grades, Overview): far less to read in a big class. */
+export const getClassWork = (teacherId: string, courseId: string): Promise<ClassWork | null> => load(teacherId, courseId, false);
+
+const none = Promise.resolve({ data: [], error: null });
+
+async function load(teacherId: string, courseId: string, everything: boolean): Promise<ClassContent | null> {
+  if (!isUuid(courseId)) return null;
+  await io();
+  const supabase = await createClient();
+
+  const [courses, periods, units, activities, homeSkills, sharedIn] = await Promise.all([
+    ...frameQueries(supabase, teacherId, courseId),
     allRows(() =>
       supabase
         .from("activities")
@@ -228,17 +359,21 @@ export async function getClassContent(teacherId: string, courseId: string): Prom
         .order("position")
         .order("id"),
     ),
-    allRows(() =>
-      supabase
-        .from("learning_objectives")
-        .select("id, title, code, description, archived_at, unit_id, position, course_id")
-        .eq("course_id", courseId)
-        .eq("teacher_id", teacherId)
-        .order("id"),
-    ),
-    allRows(() =>
-      supabase.from("course_shared_skills").select("objective_id, unit_id, position").eq("course_id", courseId).order("objective_id"),
-    ),
+    everything
+      ? allRows(() =>
+          supabase
+            .from("learning_objectives")
+            .select("id, title, code, description, archived_at, unit_id, position, course_id")
+            .eq("course_id", courseId)
+            .eq("teacher_id", teacherId)
+            .order("id"),
+        )
+      : none,
+    everything
+      ? allRows(() =>
+          supabase.from("course_shared_skills").select("objective_id, unit_id, position").eq("course_id", courseId).order("objective_id"),
+        )
+      : none,
   ]);
   if (courses.error || periods.error || units.error || activities.error || homeSkills.error || sharedIn.error) {
     throw new Error("Could not load this class.");
@@ -251,7 +386,7 @@ export async function getClassContent(teacherId: string, courseId: string): Prom
   const labActivityIds = (activities.data ?? []).filter((a) => a.kind === "lab").map((a) => a.id as string);
   const testIds = (activities.data ?? []).filter((a) => a.kind === "test").map((a) => a.assessment_id as string);
   const videoIds = (activities.data ?? []).filter((a) => a.kind === "video").map((a) => a.video_id as string);
-  const resourceIds = (activities.data ?? []).filter((a) => a.kind === "resource").map((a) => a.resource_id as string);
+  const resourceIds = (activities.data ?? []).filter((a) => everything && a.kind === "resource").map((a) => a.resource_id as string);
   const handInIds = (activities.data ?? []).filter((a) => a.kind === "handin").map((a) => a.hand_in_id as string);
   const sharedIds = (sharedIn.data ?? []).map((s) => s.objective_id);
   const homeIds = (homeSkills.data ?? []).map((s) => s.id);
@@ -349,7 +484,7 @@ export async function getClassContent(teacherId: string, courseId: string): Prom
     throw new Error("Could not load this class.");
   }
   const labAssignmentIds = (labAssignments.data ?? []).map((a) => a.id as string);
-  const noteIds = (activities.data ?? []).filter((a) => isNoteKind(a.kind as string)).map((a) => a.note_id as string);
+  const noteIds = (activities.data ?? []).filter((a) => everything && isNoteKind(a.kind as string)).map((a) => a.note_id as string);
   // The Test student's work locks an item too, until it's reset.
   const everyone = await createClient({ showTestStudent: true });
   const [labAttempts, notes] = await Promise.all([
@@ -426,33 +561,7 @@ export async function getClassContent(teacherId: string, courseId: string): Prom
   skills.sort((a, b) => a.position - b.position || a.title.localeCompare(b.title));
 
   return {
-    course: {
-      id: course.id,
-      name: course.name,
-      subject: course.subject,
-      schoolYear: course.school_year,
-      archived: course.archived_at !== null,
-      currentUnitId: course.current_unit_id,
-    },
-    periods: (periods.data ?? [])
-      .map((p) => ({
-        id: p.class_id,
-        label: p.section?.trim() || p.name,
-        archived: p.archived,
-        activeStudents: Number(p.active_students),
-      }))
-      .sort(
-        (x, y) =>
-          Number(x.archived) - Number(y.archived) || x.label.localeCompare(y.label, undefined, { numeric: true }),
-      ),
-    units: (units.data ?? []).map((u) => ({
-      id: u.id,
-      title: u.title,
-      position: u.position,
-      hidden: Boolean(u.hidden),
-      showsAt: (u.shows_at as string | null) ?? null,
-      overviewHtml: String(u.overview_html ?? ""),
-    })),
+    ...toFrame({ course, periods: periods.data ?? [], units: units.data ?? [] }),
     notes: (activities.data ?? [])
       .filter((a) => isNoteKind(a.kind as string) && noteFor.has(a.note_id as string))
       .map((a) => {

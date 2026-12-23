@@ -50,6 +50,14 @@ view's.
 - Home and each class list handed-in work with no score yet, with a button for
   each period; counts on the Grades tab, in the menu and in Units.
 
+# Class tabs load only what they show (Dec 22, 2026)
+
+Branch `claude/project-thread-i9mjx3`. Review and hand test:
+`docs/review/class-tabs-load-less.md`. No migrations.
+
+- Overview, Students, Grades, Syllabus and Settings no longer load the whole
+  class. Nothing on them should look different.
+
 # Look 38: navy frame, white pages (Dec 22, 2026): live
 
 Branch `claude/project-thread-gg6uio`. Review: `docs/review/look-38.md`.

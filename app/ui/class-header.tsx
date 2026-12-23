@@ -2,7 +2,7 @@ import { PageTabs, PagePicker } from "@/app/ui/page-tabs";
 import { SeeAsStudent } from "@/app/ui/see-as-student";
 import { PageTop, PageSkeleton } from "@/app/ui/page-top";
 import { StatusBadge } from "@/app/ui/student-class-list";
-import type { ClassContent } from "@/lib/class-content";
+import type { ClassFrame } from "@/lib/class-content";
 import { ShareToGrade } from "@/app/ui/to-grade-count";
 import { waitingBy } from "@/lib/needs-grading";
 import { getWorkToGrade } from "@/lib/needs-grading-data";
@@ -16,7 +16,7 @@ export async function ClassHeader({
   tab,
   aside,
 }: {
-  content: ClassContent;
+  content: ClassFrame;
   tab: "overview" | "units" | "students" | "grades" | "syllabus" | "settings";
   aside?: React.ReactNode;
 }) {

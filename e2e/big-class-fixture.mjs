@@ -85,6 +85,17 @@ try {
       );
     }
   }
+  // What the tabs' own short lists have to get right: a skill shared in from
+  // another class counts in the current unit, an archived one doesn't, and a
+  // draft practice isn't offered for extra credit.
+  const other = await createCourse(s, teacher, `Other class ${tag}`, ['Period 1']);
+  const { id: shared } = await T('select public.create_objective($1, null, null, $2, null) as id', [other.courseId, 'Shared from the other class']);
+  await T('select public.share_skill($1, $2, $3)', [shared, courseId, unit]);
+  const { id: gone } = await T('select public.create_objective($1, $2, null, $3, null) as id', [courseId, unit, 'Archived skill']);
+  await T('select public.archive_objective($1)', [gone]);
+  await T('select public.create_review($1, $2, $3, null) as id', [courseId, unit, 'Draft practice']);
+  // Extra credit is offered once the class has a gradebook category.
+  await T("select public.save_gradebook_categories($1, false, $2::jsonb, '{}'::jsonb)", [courseId, JSON.stringify([{ id: null, name: 'Practice', weight: 100 }])]);
   process.stdout.write(JSON.stringify({ email, courseId, unit, firstSkill: skills[0], lastSkill: skills[239] }));
 } finally {
   await s.close();

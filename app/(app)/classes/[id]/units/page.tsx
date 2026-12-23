@@ -46,9 +46,13 @@ export default function UnitsPage({ params, searchParams }: PageProps<"/classes/
 
 async function Units({ courseId, show, view }: { courseId: string; show: BoardFilter; view: UnitView }) {
   const user = await requireTeacher();
+  // Read alongside the class. If it isn't the teacher's class this can fail,
+  // and "not found" should win, so the failure only counts when awaited.
+  const categories = getLabPickerCategories(courseId);
+  categories.catch(() => {});
   const content = await getClassContent(user.id, courseId);
   if (!content) notFound();
-  const [gradeCategories, toGrade] = await Promise.all([getLabPickerCategories(courseId), getWorkToGrade()]);
+  const [gradeCategories, toGrade] = await Promise.all([categories, getWorkToGrade()]);
   return (
     <div className="space-y-6">
       <ClassHeader content={content} tab="units" />
