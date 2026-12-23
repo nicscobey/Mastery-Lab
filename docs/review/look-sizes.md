@@ -43,7 +43,9 @@ live by itself.
 
 New test in `e2e/88`: every tab is whole and uncovered at each step of a
 scroll, on a computer and a phone. Specs 26, 65 and 88 pass on the Mac (72
-passed). The full run on GitHub and the Mac-only tests must be green on the
+passed). The first full run on GitHub found the More menu
+opening under the tabs, a fault of the scrolling fix; it now opens over them,
+with a test. The full run on GitHub and the Mac-only tests must be green on the
 final commit before it goes live.
 
 ## Hand test

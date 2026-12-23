@@ -1420,6 +1420,10 @@ p[class*="rounded"]:is([class*="bg-amber-50"], [class*="bg-red-50"]):not(.messag
     z-index: 26;
   }
 }
+/* A menu opened from the name's row goes over the tabs. */
+.editor-top > header {
+  z-index: 27;
+}
 
 /* What a link or the keyboard jumps to stops below what stays in view. */
 html:has(.editor-top) {

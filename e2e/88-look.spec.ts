@@ -322,6 +322,23 @@ test("editing an assessment: the tabs stay in view while the page scrolls, and a
       );
       expect(hidden, `${size}, ${y}px down`).toEqual([]);
     }
+    // The More menu opens over the tabs, not under them.
+    await page.evaluate(() => window.scrollTo(0, 0));
+    await page.getByTestId("more-menu").locator("summary").click();
+    await expect(page.getByTestId("more-menu").getByRole("button").first()).toBeVisible();
+    const covered = await page
+      .getByTestId("more-menu")
+      .getByRole("button")
+      .evaluateAll((items) =>
+        items
+          .filter((b) => {
+            const r = b.getBoundingClientRect();
+            return !b.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2));
+          })
+          .map((b) => b.textContent),
+      );
+    expect(covered, `${size}, More menu`).toEqual([]);
+    await page.getByTestId("more-menu").evaluate((menu) => menu.removeAttribute("open"));
     await page.getByTestId("tab-questions").click();
     await expect(page.getByTestId("panel-questions")).toBeVisible();
     await expect.poll(() => page.evaluate(() => window.scrollY)).toBeLessThan(20);
