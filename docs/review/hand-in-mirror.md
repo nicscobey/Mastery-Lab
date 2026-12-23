@@ -21,7 +21,9 @@ turned over, so the writing reads the right way.
 ## Checks
 
 The full checks are running on GitHub; results go here when they finish.
-Spec 53 checks that the screen is a mirror and that the kept picture isn't.
+The first run had one failure, in a Grades test this branch doesn't touch
+(spec 09, points or percent): it left Settings before the save was done. The
+test now waits for the save. Spec 53 checks that the screen is a mirror and that the kept picture isn't.
 
 ## Hand test
 
