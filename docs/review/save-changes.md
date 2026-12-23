@@ -67,6 +67,11 @@ Older specs changed only where they expected open work to save by itself (06, 07
 11, 15, 32, 44, 45, 52, 63, 64, 87, 91, 93). Fixed along the way: the "Open" label
 on a student's Home was too pale to read easily.
 
+**Known, small:** in Safari, typing another address or using a bookmark in the moment
+after Save changes, while the page is still fetching itself again, can bring the teacher
+back to the page they left. The changes are saved, and trying again works. Links, the left
+menu and Reload are fine, and Chrome doesn't do it (tested with that fetch slowed down).
+
 ## Hand test
 
 1. Open a quiz that's a draft and change its name. "Saved automatically", no bar.
