@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { requireTeacher } from "@/lib/auth";
 import { isUuid } from "@/lib/classes";
 import { RELOAD, saveError } from "@/lib/db-errors";
+import { countGradeChanges } from "@/lib/drop-data";
 import { DEFAULTS_KINDS, MAX_CATEGORIES, type DefaultsKind } from "@/lib/gradebook";
 import { classSettingsPath } from "@/lib/paths";
 import { createClient } from "@/lib/supabase/server";
@@ -16,28 +17,41 @@ import { createClient } from "@/lib/supabase/server";
 /** `retry: false`: the value didn't pass a check, so saving it again won't help. */
 export type GradebookResult = { error?: string; retry?: boolean; ok?: boolean; message?: string };
 
-export type SavedCategory = { id: string; name: string; weight: number };
+/** `weight`: the one grades use. `draft`: a new one waiting to be used. */
+export type SavedCategory = { id: string; name: string; weight: number; draft: number | null };
 
-/** The whole list, in order. `moves` says where a removed category's items go (null = Not graded). */
+/**
+ * The whole list as typed, in order. Names and order are used at once; new
+ * weights, and weighting turned on or off, wait for applyWeights. A new
+ * category may `start` at a weight (the starting set; Undo after removing one).
+ * `moves` says where a removed category's items go (null = Not graded).
+ * Returns how many students' grades the waiting weights would change.
+ */
 export async function saveCategories(
   courseId: string,
   weighted: boolean,
-  categories: { id: string | null; name: string; weight: number }[],
+  categories: { id: string | null; name: string; weight: number; start?: number }[],
   moves: Record<string, string | null> = {},
-): Promise<GradebookResult & { categories?: SavedCategory[] }> {
-  await requireTeacher();
+): Promise<GradebookResult & { categories?: SavedCategory[]; changes?: number }> {
+  const user = await requireTeacher();
   if (
     !isUuid(courseId) ||
     typeof weighted !== "boolean" ||
     !Array.isArray(categories) ||
     categories.length > MAX_CATEGORIES ||
-    categories.some((c) => (c.id !== null && !isUuid(c.id)) || typeof c.name !== "string" || typeof c.weight !== "number") ||
+    categories.some(
+      (c) =>
+        (c.id !== null && !isUuid(c.id)) ||
+        typeof c.name !== "string" ||
+        typeof c.weight !== "number" ||
+        (c.start !== undefined && typeof c.start !== "number"),
+    ) ||
     Object.entries(moves).some(([from, to]) => !isUuid(from) || (to !== null && !isUuid(to)))
   ) {
     return { error: RELOAD, retry: false };
   }
   const supabase = await createClient();
-  const { data, error } = await supabase.rpc("save_gradebook_categories", {
+  const { data, error } = await supabase.rpc("save_categories", {
     p_course_id: courseId,
     p_weighted: weighted,
     p_categories: categories,
@@ -45,10 +59,43 @@ export async function saveCategories(
   });
   if (error) return saveError(error);
   if (Object.keys(moves).length > 0) revalidatePath(classSettingsPath(courseId));
-  return {
-    ok: true,
-    categories: (data as { id: string; name: string; weight: number }[]).map((c) => ({ id: c.id, name: c.name, weight: Number(c.weight) })),
-  };
+  const saved = (data as { id: string; name: string; weight: number; draft: number | null }[]).map((c) => ({
+    id: c.id,
+    name: c.name,
+    weight: Number(c.weight),
+    draft: c.draft === null ? null : Number(c.draft),
+  }));
+  const weights = Object.fromEntries(saved.flatMap((c) => (c.draft === null ? [] : [[c.id, c.draft]])));
+  return { ok: true, categories: saved, changes: await weightChanges(supabase, user.id, courseId, weights, weighted) };
+}
+
+/** The list is saved by now: a count that can't be made says 0 rather than "Not saved". */
+async function weightChanges(supabase: Awaited<ReturnType<typeof createClient>>, teacherId: string, courseId: string, weights: Record<string, number>, weighted: boolean) {
+  const { data } = await supabase.from("course_weight_drafts").select("weighted").eq("course_id", courseId).maybeSingle();
+  if (!data && Object.keys(weights).length === 0) return 0;
+  try {
+    return await countGradeChanges(teacherId, courseId, { weights, weighted });
+  } catch {
+    return 0;
+  }
+}
+
+/** "Use these weights", and Cancel. */
+export async function applyWeights(courseId: string): Promise<GradebookResult> {
+  return settleWeights("apply_weights", courseId);
+}
+export async function undoWeights(courseId: string): Promise<GradebookResult> {
+  return settleWeights("undo_weights", courseId);
+}
+
+async function settleWeights(name: "apply_weights" | "undo_weights", courseId: string): Promise<GradebookResult> {
+  await requireTeacher();
+  if (!isUuid(courseId)) return { error: RELOAD, retry: false };
+  const supabase = await createClient();
+  const { error } = await supabase.rpc(name, { p_course_id: courseId });
+  if (error) return saveError(error);
+  revalidatePath("/classes", "layout");
+  return { ok: true };
 }
 
 /** One or more of a kind's course defaults. */

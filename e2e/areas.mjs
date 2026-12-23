@@ -73,6 +73,7 @@ export const SPEC_PAGES = {
   '44-long-lists': ['classes/*/grades/**', 'classes/*/units/**', 'classes/*', 'login'],
   '45-course-import.both': ['classes/*/import/**', 'classes/*/units/**', 'api/course-imports/**'],
   '89-letter-grades.both': ['login', 'admin', 'classes/*/grades/**', 'classes/*/settings/**', 'classes/*/students/*/**'],
+  '95-confirm-dates.both': ['login', 'classes/*/tests/**', 'classes/*/grades/**', 'classes/*/settings/**'],
   '90-drop-lowest.both': ['login', 'classes/*/grades/**', 'classes/*/settings/**', 'classes/*/students/*/**'],
   '91-semesters.both': ['login', 'admin', 'classes', 'classes/*/grades/**', 'classes/*/students/*/**', 'classes/*/practice/**'],
   '92-close-semester.both': ['login', 'admin', 'classes/*', 'classes/*/grades/**'],

@@ -142,6 +142,12 @@ Left to right:
 Follows `docs/ux-principles.md` §5:
 
 - Every edit saves on its own (text fields after a short pause in typing).
+  **Dates on an assigned period are different** (Dec 23, 2026): a change
+  waits in a yellow box under the period, which says what is still true and
+  has **Cancel** and a button that says what it does ("Move Period 2 to
+  Mon, Jan 11"). "+1 day" fills the dates in and waits too. The header pill
+  says "New changes not saved yet", and leaving the page asks first. One
+  period's other settings still save at once, with its saved dates.
 - **Header pill**: green "✓ Saved automatically · Only you can see this
   draft"; after assigning, "· Changes reach students right away". While
   saving: "Saving…". If a save fails: red "Not saved, retrying…", and the
@@ -151,7 +157,8 @@ Follows `docs/ux-principles.md` §5:
   works.
 - **One-time tip** the first time a teacher opens a builder: "There's no
   Save button: STEMwise saves every change as you make it. Students see
-  nothing until you Assign." (Got it; stored per teacher.)
+  nothing until you Assign. After that, new dates wait for their own
+  button." (Got it; stored per teacher.)
 - **Toasts only for bigger actions**, with Undo when possible: "Assigned to
   4 periods", "Skill removed · Undo".
 - Screen readers hear the header status (polite live region), not every
@@ -161,6 +168,10 @@ Follows `docs/ux-principles.md` §5:
 
 ### 3.4 Editing after students start
 
+- **Planned (Nic, Dec 23, 2026; pictures first):** once students can open
+  something, edits to it wait for **Save changes**, in a bar along the
+  bottom with a list of what changed and **Cancel 3 changes**. See the table in
+  `docs/ux-principles.md` §5. Until that's built, the rules below stand.
 - Before anyone starts: everything can change.
 - After a student has started an assessment: questions, points, time limit
   and shuffles are locked (as in 8a). The Questions tab shows them read-only
@@ -474,6 +485,11 @@ Periods and the School calendar.
   ("Total 100% ✓", or what's missing). With it off, weights are hidden and
   the grade is total points (docs/class-grade-design.md; practice and labs
   have a Points setting for it).
+- **New weights wait** (Dec 23, 2026), and so does the switch: "Grades still
+  use the old weights. The new ones would change 12 students' grades", with
+  **Cancel** and **Use these weights**. Names, order, adding and removing
+  save as they're made. A new category counts 0% until its weight is used;
+  the starting set is used at once.
 - **+ Add category**. Removing a category that has items asks which
   category they move to.
 - The order is used in Grades and reports. Names should match the

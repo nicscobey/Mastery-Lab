@@ -268,11 +268,15 @@ test.describe("teacher", () => {
     await expect(row3.getByTestId("row-results")).toHaveText("Results: when you release them · answers not shown · sheets: Periodic table");
     await expect(row2.getByLabel(`Due, ${p2.label}`, { exact: true })).toHaveValue(inThreeDays(16));
 
-    // A row's dates save as they change: +1 day. It has opened, so Due can only move later.
+    // A row's dates wait for a click: +1 day. It has opened, so Due can only move later.
     await row3.getByTestId("plus-one-day").click();
     await expect(row3.getByLabel(`Due, ${p3.label}`, { exact: true })).toHaveValue(inFourDays());
+    await expect(row3.getByTestId("dates-waiting")).toContainText("It’s open, so you can’t set an earlier date once you do this.");
+    await row3.getByTestId("confirm-dates").click();
     await expect(row3.getByTestId("saved-check")).toHaveAttribute("data-visible", "true");
+    await expect(row3.getByTestId("dates-waiting")).toHaveCount(0);
     await row3.getByLabel(`Due, ${p3.label}`, { exact: true }).fill(inThreeDays());
+    await row3.getByTestId("confirm-dates").click();
     await expect(row3).toContainText("Not saved: The assessment has opened, so Due and Grade locks can only move later.");
     await page.reload();
     await expect(rows.filter({ hasText: p3.label }).getByLabel(`Due, ${p3.label}`, { exact: true })).toHaveValue(inFourDays());

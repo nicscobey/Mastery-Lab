@@ -79,6 +79,24 @@ test("1. the teacher makes a hand-in in a unit and assigns it", async ({ browser
   await page.getByTestId("hand-in-assign-submit").click();
   await expect(page.getByTestId(`hand-in-period-${p2.label}`)).toBeVisible();
 
+  // Moving the due date waits for a click (docs/ux-principles.md §5): Cancel, then Move.
+  const dueField = page.getByTestId(`hand-in-due-${p2.label}`);
+  const was = await dueField.inputValue();
+  const later = was.replace("T15:00", "T16:00");
+  const waiting = page.getByTestId("dates-waiting");
+  await dueField.fill(later);
+  await expect(waiting).toContainText(`Not changed yet: ${p2.label} is still due`);
+  await expect(page.getByTestId("save-status")).toHaveText("New changes not saved yet");
+  await waiting.getByRole("button", { name: "Cancel" }).click();
+  await expect(waiting).toHaveCount(0);
+  await expect(dueField).toHaveValue(was);
+  await dueField.fill(later);
+  await waiting.getByRole("button", { name: `Make ${p2.label} due at 4:00 PM` }).click();
+  await expect(waiting).toHaveCount(0);
+  await expect(page.getByTestId("save-status")).toHaveAttribute("data-state", "saved");
+  await page.reload();
+  await expect(dueField).toHaveValue(later);
+
   // On the Units tab: a Hand-in in Unit 2.
   await page.goto(`/classes/${chem.id}/units`);
   const row = unit(page, "Unit 2: Moles").getByRole("link", { name: title });

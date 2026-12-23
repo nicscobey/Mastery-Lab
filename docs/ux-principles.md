@@ -81,10 +81,31 @@ defaults, and never leave anyone wondering whether something worked.**
   undone.
 - Screen readers hear the header status, not every field's checkmark, so
   saves aren't announced over and over.
-- The **only** exception: changes that rewrite grades students already
-  have (for example the late policy). Those show "Not applied yet",
-  say how many grades will change, and have **Undo changes** and
-  **Apply to N grades** buttons.
+- **Saving never shows anything to students** (Nic, Dec 23, 2026). Work is
+  always saved, and the teacher decides when students get it:
+
+  | What changes | When students get it |
+  |---|---|
+  | A draft, or assigned work that hasn't opened | It isn't open yet, so edits just save |
+  | Work students can open (questions, instructions, points, readings), typos included | On **Save changes**, a normal Save button in a bar along the bottom. *Planned: until it's built, these edits still reach students right away.* |
+  | **Dates** on assigned work | On a click that says what will happen: "Move Period 2 to Mon, Jan 11" |
+  | Anything that rewrites grades (category weights, drop the lowest, the late policy, letter grades) | On a click, with how many grades will change |
+  | Extra time, excuse, show or hide, show scores | At once: that click is the decision |
+  | Announcements, discussions, class questions | On Post. An email goes out only from its own checkbox, and an edit never sends it again |
+
+  - A change that waits is yellow, says what is still true ("Period 2 is
+    still due Fri, Jan 8"), and has a way back (Cancel, or Undo changes)
+    next to the button that uses it. It never says "Apply" when it can say
+    what happens. Reuse `app/ui/confirm-dates.tsx` for dates.
+  - Nothing is left waiting where nobody sees it (Nic, Dec 23): leaving with
+    unsaved changes asks. Only if the browser closed first are they kept, and
+    the page offers them back when it's opened again. No list elsewhere.
+  - Say **Save changes** and **Cancel 3 changes**, and afterwards "Saved.
+    Periods 2 and 3 see this now." Not "share", "update students" or "publish".
+  - A student in the middle of something is never moved: a test they
+    started stays the version they started, and work they've done is kept.
+  - Every new feature that students see says in its design which row of the
+    table it is.
 - Don't use orange dots or "changed" labels for anything except unsaved
   or not-yet-applied changes. A setting that differs from the course
   default gets a neutral "not the default" tag.

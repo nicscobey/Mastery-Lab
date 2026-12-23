@@ -16,6 +16,8 @@ type Ask = {
   action: string;
   /** Red, only when something is deleted or removed. Worked out from the action's word if left out. */
   danger?: boolean;
+  /** The other button, when "Cancel" could be read two ways: "Keep editing". */
+  stay?: string;
   /** Only something to know: one button, no Cancel. */
   notice?: boolean;
 };
@@ -86,7 +88,7 @@ function ConfirmPopUp({ ask, onAnswer }: { ask: Open; onAnswer: (yes: boolean) =
         <>
           {!ask.notice && (
             <button ref={cancel} type="button" className="btn btn-plain" onClick={() => onAnswer(false)} data-testid="confirm-cancel">
-              Cancel
+              {ask.stay ?? "Cancel"}
             </button>
           )}
           <button ref={yes} type="button" className={`btn ${danger ? "btn-danger" : "btn-main"}`} onClick={() => onAnswer(true)} data-testid="confirm-yes">

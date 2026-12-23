@@ -9,6 +9,17 @@ gets its own design doc (like the others in `docs/`) before any code.
   under New ideas (added 2026-12-07), with its to-do list. The first steps
   (Apple account, Apple's form, questions for IT) can start now.
 
+### Save changes on work students can open (approved by Nic 2026-12-23)
+
+Drafts save by themselves. Once students can open something, edits wait for
+**Save changes**. The rule, for every feature, is the table in
+`docs/ux-principles.md` §5.
+
+- **Built, not deployed:** dates and category weights wait for a click
+  (`docs/review/confirm-dates-and-weights.md`).
+- **Next, once Nic OKs the pictures:** the bar along the bottom, what changed,
+  cancel, asking on leaving, and what a student sees partway through.
+
 ## Live recently (updated 2026-12-12)
 
 - **School calendar** (live 2026-12-10): a Google Calendar or a school

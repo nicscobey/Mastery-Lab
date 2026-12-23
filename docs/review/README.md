@@ -25,6 +25,15 @@ Each has a recommended answer in the place named.
 9. ~~Cleaning up unused picture files~~ **Answered Dec 20: clean up.**
    Built on `picture-cleanup` (below).
 
+# Dates and weights wait for a click (Dec 23, 2026)
+
+Branch `confirm-dates-and-weights`, on top of the navy unit bars. Review and
+hand test: `docs/review/confirm-dates-and-weights.md`. One migration,
+database first.
+
+- Changing a date on assigned work waits for a button that says what it does.
+- New category weights wait, and say how many grades they'd change.
+
 # White page tops, tabs and steps (Dec 23, 2026)
 
 Branch `claude/white-top-and-tabs`, on top of the navy unit bars and tables.

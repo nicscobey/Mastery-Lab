@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { requireTeacher } from "@/lib/auth";
 import { isUuid } from "@/lib/classes";
 import { RELOAD, saveError } from "@/lib/db-errors";
-import { countDropChanges } from "@/lib/drop-data";
+import { countGradeChanges } from "@/lib/drop-data";
 import { MAX_DROPS } from "@/lib/drop-lowest";
 import { createClient } from "@/lib/supabase/server";
 
@@ -27,7 +27,7 @@ export async function saveDrops(courseId: string, drops: Record<string, number>)
   const supabase = await createClient();
   const { error } = await supabase.rpc("save_drop_draft", { p_course_id: courseId, p_drops: drops });
   if (error) return saveError(error);
-  return { changes: await countDropChanges(user.id, courseId, drops) };
+  return { changes: await countGradeChanges(user.id, courseId, { drops }) };
 }
 
 export async function applyDrops(courseId: string): Promise<Result> {

@@ -17,7 +17,9 @@ export const KIND_SINGULAR: Record<DefaultsKind, [string, string]> = {
 export type GradebookCategory = {
   id: string;
   name: string;
+  /** The weight grades use, and a new one waiting to be used. */
   weight: number;
+  weightDraft: number | null;
   items: number;
   /** Scores it drops, and a change to that waiting to be applied. */
   drop: number;

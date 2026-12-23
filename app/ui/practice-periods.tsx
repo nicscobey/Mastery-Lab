@@ -8,7 +8,8 @@ import { GoToTab } from "@/app/ui/builder-shell";
 import { inputClass, primaryButtonClass, secondaryButtonClass } from "@/app/ui/form-styles";
 import { useInBrowser } from "@/app/ui/local-time";
 import { usePracticeCategory } from "@/app/ui/practice-shell";
-import { SavedCheck, useAutosave } from "@/app/ui/save-status";
+import { ConfirmDates, useWorkDates } from "@/app/ui/confirm-dates";
+import { SavedCheck } from "@/app/ui/save-status";
 import { useToast } from "@/app/ui/toast";
 import { meetingFor, type Meeting } from "@/lib/assessment-actions";
 import type { SchoolDays } from "@/lib/assessment-data";
@@ -182,38 +183,35 @@ function ProgressTable({ courseId, reviewId, rows, now, archived }: { courseId: 
   );
 }
 
-/** A period's Grade locks and what happens after it, saved as it changes. */
+/** A period's Grade locks and what happens after it; a change waits for a click. */
 function LockEditor({ courseId, row }: { courseId: string; row: PracticeRow }) {
   const id = useId();
-  const [locksAt, setLocksAt] = useState(row.locksAt);
-  const [after, setAfter] = useState<AfterLock>(row.afterLock);
-  const [problem, setProblem] = useState<string | null>(null);
-  const save = useAutosave((v: { locksAt: string | null; after: AfterLock }) => savePracticeLock(courseId, row.id, v.locksAt, v.after));
-  const change = (nextLock: string | null, nextAfter: AfterLock) => {
-    setLocksAt(nextLock);
-    setAfter(nextAfter);
-    const p = nextLock && row.dueAt && Date.parse(nextLock) < Date.parse(row.dueAt) ? "The grade can't lock before it's due." : null;
-    setProblem(p);
-    if (!p) save.saveNow({ locksAt: nextLock, after: nextAfter });
-  };
+  const work = useWorkDates({ locksAt: row.locksAt, afterLock: row.afterLock }, (d: { locksAt: string | null; afterLock: AfterLock }) =>
+    savePracticeLock(courseId, row.id, d.locksAt, d.afterLock),
+  );
+  const { locksAt, afterLock } = work.dates;
+  const problem = locksAt && row.dueAt && Date.parse(locksAt) < Date.parse(row.dueAt) ? "The grade can't lock before it's due." : null;
   return (
-    <div className="mt-2 flex flex-wrap items-center gap-2 text-xs text-slate-700" data-testid="lock-editor">
-      <span className="font-medium">Grade locks</span>
-      <DateTimeInput label={`Grade locks, ${row.label}`} value={locksAt} onChange={(v) => change(v, after)} placeholder="Never" />
-      <label htmlFor={`${id}-after`} className="sr-only">
-        After the grade locks, {row.label}
-      </label>
-      <select
-        id={`${id}-after`}
-        value={after}
-        disabled={!locksAt}
-        onChange={(e) => change(locksAt, e.target.value === "closed" ? "closed" : "practice")}
-        className={`${inputClass} mt-0 w-auto py-1 text-xs`}
-      >
-        <option value="practice">Then they can keep practicing</option>
-        <option value="closed">Then it closes</option>
-      </select>
-      {problem ? <span className="font-medium text-red-700">{problem}</span> : <SavedCheck state={save.state} error={save.error} />}
+    <div className="mt-2 space-y-2" data-testid="lock-editor">
+      <div className="flex flex-wrap items-center gap-2 text-xs text-slate-700">
+        <span className="font-medium">Grade locks</span>
+        <DateTimeInput label={`Grade locks, ${row.label}`} value={locksAt} onChange={(v) => work.change({ locksAt: v, afterLock })} placeholder="Never" />
+        <label htmlFor={`${id}-after`} className="sr-only">
+          After the grade locks, {row.label}
+        </label>
+        <select
+          id={`${id}-after`}
+          value={afterLock}
+          disabled={!locksAt}
+          onChange={(e) => work.change({ locksAt, afterLock: e.target.value === "closed" ? "closed" : "practice" })}
+          className={`${inputClass} mt-0 w-auto py-1 text-xs`}
+        >
+          <option value="practice">Then they can keep practicing</option>
+          <option value="closed">Then it closes</option>
+        </select>
+        <SavedCheck state={work.state === "failed" ? "idle" : work.state} />
+      </div>
+      <ConfirmDates label={row.label} work={work} problem={problem} />
     </div>
   );
 }

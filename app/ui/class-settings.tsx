@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useId, useRef, useState } from "react";
+import { useCallback, useId, useRef, useState } from "react";
 import { Card } from "@/app/ui/card";
 import { DropInput, DropsWaiting, useDrops } from "@/app/ui/drop-lowest";
 import { CodeLockControl } from "@/app/ui/code-lock-control";
@@ -13,9 +13,10 @@ import { PhotoCheckSettings } from "@/app/ui/photo-check-settings";
 import type { Sharpness } from "@/lib/hand-in/settings";
 import { LatePolicyCard } from "@/app/ui/late-policy-card";
 import { inputClass, primaryButtonClass, secondaryButtonClass } from "@/app/ui/form-styles";
+import { Message } from "@/app/ui/message";
 import { OneTimeTip } from "@/app/ui/one-time-tip";
 import { useInBrowser } from "@/app/ui/local-time";
-import { SavedCheck, SaveStatusPill, SaveStatusProvider, useAutosave, WaitingTooLong } from "@/app/ui/save-status";
+import { SavedCheck, SaveStatusPill, SaveStatusProvider, useAutosave, useReportSaving, WaitingTooLong } from "@/app/ui/save-status";
 import { ToastProvider, useToast } from "@/app/ui/toast";
 import {
   categoryProblem,
@@ -36,7 +37,7 @@ import {
   type DefaultsKind,
 } from "@/lib/gradebook";
 import { CALCULATOR_CHOICES } from "@/lib/assessment-page";
-import { applyDefaultsToDrafts, saveCategories, saveCourseDefaults, type SavedCategory } from "@/lib/gradebook-actions";
+import { applyDefaultsToDrafts, applyWeights, saveCategories, saveCourseDefaults, undoWeights, type SavedCategory } from "@/lib/gradebook-actions";
 import type { GameSettings } from "@/lib/game-settings";
 import type { GradebookSettings } from "@/lib/gradebook-data";
 import type { LatePolicyState } from "@/lib/late-policy";
@@ -48,7 +49,8 @@ import { CREDIT_LABELS, TRIES_CHOICES, triesFromValue, triesValue } from "@/lib/
 import { SPEEDS } from "@/lib/videos";
 
 // Class settings › Gradebook & defaults (docs/one-page-builder-design.md §9).
-// Everything saves as the teacher edits: the pill at the top says whether it
+// Everything saves as the teacher edits (new weights and drops wait to be used,
+// since they rewrite grades): the pill at the top says whether it
 // worked, each field shows "✓ Saved" for a moment, and a check that fails says
 // what to fix next to the field.
 
@@ -58,6 +60,7 @@ export function ClassSettings({
   courseId,
   settings,
   dropChanges,
+  weightChanges,
   sheets,
   showTip,
   latePolicy,
@@ -72,6 +75,8 @@ export function ClassSettings({
   settings: GradebookSettings;
   /** Students' grades a waiting "drop the lowest" would change. */
   dropChanges: number;
+  /** Students' grades the waiting weights would change. */
+  weightChanges: number;
   sheets: Sheet[];
   showTip: boolean;
   latePolicy: LatePolicyState;
@@ -88,7 +93,7 @@ export function ClassSettings({
   photoCheck: Sharpness;
 }) {
   // The saved categories, for the defaults' category menus.
-  const [saved, setSaved] = useState<SavedCategory[]>(() => settings.categories.map(({ id, name, weight }) => ({ id, name, weight })));
+  const [saved, setSaved] = useState<SavedCategory[]>(() => settings.categories.map(({ id, name, weight, weightDraft }) => ({ id, name, weight, draft: weightDraft })));
   // Until the page can save, its controls wait, and look it: a click then
   // would do nothing (docs/review/settings-early-clicks.md).
   const ready = useInBrowser();
@@ -108,9 +113,10 @@ export function ClassSettings({
             className={`min-w-0 space-y-6 ${ready ? "" : "cursor-progress opacity-60"}`}
           >
             <OneTimeTip tipKey="autosave_tip" show={showTip}>
-              There&rsquo;s no Save button: STEMwise saves every change as you make it.
+              There&rsquo;s no Save button: STEMwise saves every change as you make it. Category weights and dropping the
+              lowest wait for their own button.
             </OneTimeTip>
-            <Categories courseId={courseId} settings={settings} dropChanges={dropChanges} onSaved={setSaved} />
+            <Categories courseId={courseId} settings={settings} dropChanges={dropChanges} weightChanges={weightChanges} onSaved={setSaved} />
             <LetterSetting courseId={courseId} initial={letters} />
             <GradeViewSetting courseId={courseId} initial={gradeView} />
             <LatePolicyCard courseId={courseId} initial={latePolicy} />
@@ -149,43 +155,75 @@ export function ClassSettings({
 
 // Gradebook categories (§9.1) ----------------------------------------------------
 
-type Row = { key: number; id: string | null; name: string; weight: string; items: number };
+/** `weight`: as typed. `used`: the one grades use; a row not saved yet starts at it. */
+type Row = { key: number; id: string | null; name: string; weight: string; used: number; items: number };
+
+const toSave = (rows: Row[]) =>
+  rows.map((r) => ({ id: r.id, name: r.name.trim().replace(/\s+/g, " "), weight: parseWeight(r.weight) ?? 0, ...(r.id === null ? { start: r.used } : {}) }));
 
 function Categories({
   courseId,
   settings,
   dropChanges,
+  weightChanges,
   onSaved,
 }: {
   courseId: string;
   settings: GradebookSettings;
   dropChanges: number;
+  weightChanges: number;
   onSaved: (categories: SavedCategory[]) => void;
 }) {
   const toast = useToast();
   const nextKey = useRef(settings.categories.length + 1);
   const [rows, setRows] = useState<Row[]>(() =>
-    settings.categories.map((c, i) => ({ key: i + 1, id: c.id, name: c.name, weight: String(c.weight), items: c.items })),
+    settings.categories.map((c, i) => ({ key: i + 1, id: c.id, name: c.name, weight: String(c.weightDraft ?? c.weight), used: c.weight, items: c.items })),
   );
-  const [weighted, setWeighted] = useState(settings.weighted);
+  // The switch as shown, and as grades use it.
+  const [weighted, setWeighted] = useState(settings.weightedDraft ?? settings.weighted);
+  const [usedWeighted, setUsedWeighted] = useState(settings.weighted);
+  const [changes, setChanges] = useState(weightChanges);
+  const [settling, setSettling] = useState<"apply" | "undo" | null>(null);
+  const [settleError, setSettleError] = useState<string | null>(null);
   const [removing, setRemoving] = useState<Row | null>(null);
   const [focusKey, setFocusKey] = useState<number | null>(null);
 
   const autosave = useAutosave(async ({ rows: sent, weighted: w }: { rows: Row[]; weighted: boolean }) => {
-    const result = await saveCategories(
-      courseId,
-      w,
-      sent.map((r) => ({ id: r.id, name: r.name.trim().replace(/\s+/g, " "), weight: parseWeight(r.weight) ?? 0 })),
-    );
+    const result = await saveCategories(courseId, w, toSave(sent));
     if (result.error || !result.categories) return { error: result.error ?? "Couldn't save.", retry: result.retry };
     // New rows get their ids, by position in what was sent.
     const ids = new Map(sent.map((r, i) => [r.key, result.categories![i]?.id]));
     setRows((cur) => cur.map((r) => (r.id === null && ids.get(r.key) ? { ...r, id: ids.get(r.key)! } : r)));
+    // With no categories the switch is used at once: there's nothing to wait for.
+    if (sent.length === 0) setUsedWeighted(w);
+    setChanges(result.changes ?? 0);
     onSaved(result.categories);
   });
 
   const drops = useDrops(courseId, settings.categories, dropChanges, rows.flatMap((r) => (r.id ? [r.id] : [])));
   const problem = categoryProblem(rows);
+  const newWeight = (r: Row) => parseWeight(r.weight) !== null && parseWeight(r.weight) !== r.used;
+  const waiting = rows.length > 0 && (weighted !== usedWeighted || rows.some(newWeight));
+  // Leaving without using them lets them go; if the browser closes first, they're here next time.
+  const letGo = useCallback(() => void undoWeights(courseId).catch(() => {}), [courseId]);
+  useReportSaving(waiting ? "waiting" : "idle", waiting ? letGo : undefined);
+  /** "Use these weights", or Cancel. Every change is saved by then, so this is only about which weights grades use. */
+  const settle = async (which: "apply" | "undo") => {
+    setSettling(which);
+    setSettleError(null);
+    const r = await (which === "apply" ? applyWeights(courseId) : undoWeights(courseId)).catch(() => ({ error: "Couldn't reach STEMwise. Check your connection, then try again." }));
+    setSettling(null);
+    if (r.error) return setSettleError(r.error);
+    if (which === "apply") {
+      setRows((cur) => cur.map((x) => ({ ...x, used: parseWeight(x.weight) ?? x.used })));
+      setUsedWeighted(weighted);
+      toast({ message: changes ? `Grades use the new weights. ${changes} ${changes === 1 ? "grade" : "grades"} changed.` : "Grades use the new weights." });
+    } else {
+      setRows((cur) => cur.map((x) => ({ ...x, weight: String(x.used) })));
+      setWeighted(usedWeighted);
+    }
+    setChanges(0);
+  };
   /** Save the list as it is now (typing waits for a pause). */
   const commit = (next: Row[], w = weighted, now = false) => {
     setRows(next);
@@ -194,11 +232,11 @@ function Categories({
     else autosave.schedule({ rows: next, weighted: w });
   };
   const update = (key: number, change: Partial<Row>) => commit(rows.map((r) => (r.key === key ? { ...r, ...change } : r)));
-  const add = (name = "", weight = "0") => {
+  const add = () => {
     const key = nextKey.current++;
     setFocusKey(key);
     // A blank name doesn't save yet; it saves once it has one.
-    commit([...rows, { key, id: null, name, weight, items: 0 }], weighted, name !== "");
+    commit([...rows, { key, id: null, name: "", weight: "0", used: 0, items: 0 }]);
   };
   const move = (index: number, by: -1 | 1) => {
     const next = [...rows];
@@ -238,6 +276,7 @@ function Categories({
             type="button"
             role="switch"
             aria-checked={weighted}
+            disabled={settling !== null}
             onClick={() => {
               setWeighted(!weighted);
               commit(rows, !weighted, true);
@@ -269,7 +308,7 @@ function Categories({
                 type="button"
                 className={`${primaryButtonClass} max-w-full whitespace-normal`}
                 onClick={() => {
-                  const next = STARTING_CATEGORIES.map((c) => ({ key: nextKey.current++, id: null, name: c.name, weight: String(c.weight), items: 0 }));
+                  const next = STARTING_CATEGORIES.map((c) => ({ key: nextKey.current++, id: null, name: c.name, weight: String(c.weight), used: c.weight, items: 0 }));
                   commit(next, weighted, true);
                 }}
               >
@@ -341,11 +380,17 @@ function Categories({
                               inputMode="decimal"
                               className={`${inputClass} mt-0 w-20 text-right`}
                               value={r.weight}
+                              disabled={settling !== null}
                               onChange={(e) => update(r.key, { weight: e.target.value })}
                               onBlur={() => !problem && autosave.saveNow()}
                             />
                             <span className="text-slate-500">%</span>
                           </span>
+                          {usedWeighted && newWeight(r) && (
+                            <span className="mt-1 block text-xs text-slate-600" data-testid="weight-now">
+                              Now {r.used}%
+                            </span>
+                          )}
                         </td>
                       )}
                       <td className="py-2 pr-3">
@@ -385,6 +430,34 @@ function Categories({
                 )}
               </div>
             </div>
+            {waiting && !problem && (
+              <Message kind="warn" testId="weights-waiting" className="text-sm">
+                <div className="flex flex-wrap items-center gap-3">
+                  <div className="min-w-0 flex-1 basis-60 text-slate-900" role="status">
+                    <p className="font-semibold">
+                      {weighted === usedWeighted ? "Grades still use the old weights" : usedWeighted ? "Grades still use the weights" : "Grades don’t use the weights yet"}
+                    </p>
+                    <p>
+                      {autosave.state === "saving"
+                        ? "Checking grades…"
+                        : `${weighted === usedWeighted ? "The new ones" : usedWeighted ? "Turning them off" : "Turning them on"} would change ${changes === 0 ? "no grades" : `${changes} ${changes === 1 ? "student’s grade" : "students’ grades"}`}.`}
+                    </p>
+                    {settleError && <p className="font-medium text-red-700">{settleError}</p>}
+                  </div>
+                  <button type="button" className={secondaryButtonClass} disabled={settling !== null || (autosave.state !== "saved" && autosave.state !== "idle")} onClick={() => void settle("undo")}>
+                    {settling === "undo" ? "Canceling…" : "Cancel"}
+                  </button>
+                  <button
+                    type="button"
+                    className={primaryButtonClass}
+                    disabled={settling !== null || (autosave.state !== "saved" && autosave.state !== "idle")}
+                    onClick={() => void settle("apply")}
+                  >
+                    {settling === "apply" ? "Saving…" : weighted ? "Use these weights" : "Stop using weights"}
+                  </button>
+                </div>
+              </Message>
+            )}
             <DropsWaiting drops={drops} />
           </>
         )}
@@ -398,7 +471,7 @@ function Categories({
               const result = await saveCategories(
                 courseId,
                 weighted,
-                keep.map((r) => ({ id: r.id, name: r.name.trim(), weight: parseWeight(r.weight) ?? 0 })),
+                toSave(keep),
                 { [removing.id!]: target },
               );
               if (result.error || !result.categories) return result.error ?? "Couldn't remove it.";
@@ -410,6 +483,7 @@ function Categories({
                   items: r.key === moved?.key ? r.items + removing.items : r.items,
                 })),
               );
+              setChanges(result.changes ?? 0);
               onSaved(result.categories);
               setRemoving(null);
               toast({
