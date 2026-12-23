@@ -24,6 +24,23 @@ const NOT_CLEARED = "Nothing was cleared. Try again.";
 /** Storage removes this many files a request. */
 const FILES_AT_ONCE = 100;
 
+/** Where each kind of item is given to a period. */
+const GIVEN = {
+  practice: ["assignments", "review_id"],
+  tests: ["assessment_assignments", "assessment_id"],
+  labs: ["lab_assignments", "activity_id"],
+  videos: ["video_assignments", "video_id"],
+  "hand-ins": ["hand_in_assignments", "hand_in_id"],
+} as const;
+
+/** The periods an item is in, so an item only Period 3 has opens there. Empty: any period will do. */
+async function periodsWith(teacher: Awaited<ReturnType<typeof createTeacherClient>>, target: ViewTarget): Promise<Set<string>> {
+  if (!target.itemId || !(target.page in GIVEN)) return new Set();
+  const [table, item] = GIVEN[target.page as keyof typeof GIVEN];
+  const { data } = await teacher.from(table).select("class_id").eq(item, target.itemId).is("archived_at", null);
+  return new Set((data ?? []).map((r) => r.class_id as string));
+}
+
 type TestClient = Awaited<ReturnType<typeof createTestStudentClient>>;
 
 /** The student's page for what the teacher was looking at; its class when students can't open that (a draft, or not in this period). */
@@ -80,7 +97,8 @@ export async function openStudentView(target: ViewTarget, back: string): Promise
     .map((p) => ({ id: p.id as string, label: ((p.section as string | null) ?? "").trim() || (p.name as string) }))
     .sort((a, b) => a.label.localeCompare(b.label, undefined, { numeric: true }));
   if (periods.length === 0) return { error: "Add a period first." };
-  const period = periods.find((p) => p.id === target.periodId) ?? periods[0];
+  const given = target.periodId ? new Set<string>() : await periodsWith(teacher, target);
+  const period = periods.find((p) => p.id === target.periodId) ?? periods.find((p) => given.has(p.id)) ?? periods[0];
 
   // Another tab opening it at the same moment sets a newer password: once more.
   const student = await createTestStudentClient();
