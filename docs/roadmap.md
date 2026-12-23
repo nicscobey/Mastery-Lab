@@ -3,6 +3,12 @@
 Ideas for future work. Nothing here is approved for building yet; each item
 gets its own design doc (like the others in `docs/`) before any code.
 
+## High priority
+
+- **The Mac app for locked tests** (Nic, 2026-12-23): see "Secure test mode"
+  under New ideas (added 2026-12-07), with its to-do list. The first steps
+  (Apple account, Apple's form, questions for IT) can start now.
+
 ## Live recently (updated 2026-12-12)
 
 - **School calendar** (live 2026-12-10): a Google Calendar or a school
@@ -218,18 +224,18 @@ its own design doc before any code. Build in this order:
 - Type scores down a column like a spreadsheet (paper work); arrow keys
   move, Enter opens the panel.
 - Overall grade override per student, with a reason.
-- **Built, not live** (Nic, Dec 22; `docs/review/score-changes.md`), in each
+- **Live** (Dec 23, 2026; `docs/review/score-changes.md`), in each
   item's menu on Grades: Fill in empty scores, Curve scores (both with a
   preview and Undo) and Hide scores from students.
 - Download everyone's hand-ins for one item at once.
-- **Built, not live** (branch `claude/project-thread-g6ai23`,
+- **Live** (branch `claude/project-thread-g6ai23`,
   `docs/review/gradebook-feedback.md`): filters (Missing, Late and more),
   points or percent, and names and period labels that stay put.
 - One View menu, remembered per teacher: sort (last name, first name,
   grade), show (everything / only Missing and Late / below a grade),
   columns by (unit order, category, due date), scores as (percent, points,
   words), compact rows, names and header stay put while scrolling.
-- **Built, not live** (`docs/review/gradebook-column-widths.md`): column widths,
+- **Live** (Dec 22, 2026; `docs/review/gradebook-column-widths.md`): column widths,
   and a menu on each item's heading: due dates by period, sort, message students
   who are missing it or scored under X%, grade, share.
 - The grader says "Scores hidden from students · 22 of 28 graded ·
@@ -433,6 +439,37 @@ so these are all suggested:
 
 Admins still don't see students' work in other teachers' classes
 (`docs/roles-design.md`).
+
+### 9. One question at a time: the course default
+
+- **Already live** for each assessment: Settings › During the assessment ›
+  "Show one question at a time", with "Students can go back to earlier
+  questions" (`docs/one-page-builder-design.md` §9–10).
+- **Missing:** the same two switches in Class settings › Course defaults ›
+  Assessments, so new assessments start that way. The database already stores
+  both defaults (off, and going back allowed); only the page doesn't show them.
+- As with the other defaults, changing it affects new assessments only, and
+  each assessment can still be set differently. Small batch.
+
+### 10. Arrange your own Home
+
+Teachers and students choose what their Home shows and in what order, by
+treating each part of the page as a block (a widget) that can be moved.
+
+- **Teacher blocks today:** tests happening now, needs grading (once live),
+  practice in progress, labs in progress and class progress. **Student
+  blocks:** upcoming quizzes and tests, my work, new results and my classes.
+  New ideas can be new blocks: class news, calendar, stars, quick links.
+- An **Arrange Home** button turns on arranging: drag a block, or use Move up
+  and Move down (keyboard and phone), hide it, or add it back from a list.
+  Done saves it; **Back to the standard layout** undoes everything.
+- The standard layout stays good enough that nobody has to arrange anything.
+  Saved to the person's account, so it's the same on every device. On a phone
+  the blocks stack in one column, in the same order.
+- Suggested: tests happening now (teachers), and quizzes, tests and past-due
+  work (students), can be moved but not hidden, so nobody misses them.
+- Later (suggested): two block widths side by side on a computer, and teachers
+  arranging a class's own page for their students.
 
 ## New ideas (2026-12-22): more contrast on Grades and Units
 
@@ -958,16 +995,14 @@ teacher" for students. Design notes: `docs/review/message-students.md`.
 
 ### 1. Secure test mode: additions to assessments (item 2 of 2026-12-03)
 
-**Decided 2026-12-07:** STEMwise stays a **web app**. A custom desktop app was
-considered for lockdown and rejected: real device lockdown needs deep system
-permissions on two operating systems, installs on students' own laptops,
-code signing, and constant upkeep, and determined students would still get
-around it. The school's Respondus LockDown Browser is slow/glitchy, students
-get around it (likely with keyboard shortcuts), and it only works with Canvas
-quizzes anyway.
+**Changed 2026-12-23 (Nic):** locked tests get a **STEMwise Mac app** that uses
+Apple's own exam lock (below). This replaces the 2026-12-07 decision against a
+desktop app: Apple's lock does the hard part, so STEMwise doesn't have to
+build its own, and it only has to work on Macs the school provides. Everything
+else stays a **web app**, and teachers stay in their browser.
 
-The approach: **make cheating useless and visible**, with lockdown as an
-optional extra. Departure detection, copy blocking, the activity timeline and
+The approach: **make cheating useless and visible**, with the Mac app's
+lock as an option for each test. Departure detection, copy blocking, the activity timeline and
 flags (not automatic penalties) already exist in
 `docs/practice-integrity-design.md` §4.5–4.7. New for tests:
 
@@ -985,17 +1020,66 @@ flags (not automatic penalties) already exist in
   practice results, multi-step answers arriving too fast, or two students
   sharing the same unusual wrong answers (the mistake-mapped distractors in
   item 1 of 2026-12-03 make this possible).
-- **Optional Safe Exam Browser (SEB)** for high-stakes tests, as a per-test
-  switch (currently out of scope in the practice design, §2). SEB is free
-  and lighter than Respondus; STEMwise would check SEB's Config Key so only
-  SEB with the teacher's settings can open the test. Check district rules on
-  required installs on personal laptops first.
 - **Known limits:** a phone or second device, overlay/dictation tools that
   don't take focus, and someone else at the keyboard. Those are covered by
   in-room supervision and per-student randomized values.
-- **Before building:** confirm the exact keyboard trick students use on
-  Respondus (ask a student or watch a practice quiz). If it doesn't leave the
-  window, focus tracking won't catch it and the plan needs adjusting.
+
+#### The Mac app for locked tests (added 2026-12-23): high priority
+
+One app that shows the existing STEMwise site, for Macs the school provides.
+Students can use the web for everything else; a locked test opens only in the
+app.
+
+- **The lock:** opening a locked test turns on Apple's exam lock (Automatic
+  Assessment Configuration); submitting turns it off. While it's on, other
+  apps, the Dock, notifications, screenshots, screen recording, Siri and
+  dictation are blocked, and only the STEMwise app can use the network.
+- **Teacher setting:** "Require locked mode" on each assessment, off by
+  default, with a course default. The teacher picks the allowed tools: the
+  built-in calculator and reference sheets.
+- **In a regular browser** the student sees "This test opens in the STEMwise
+  app" and an **Open in the STEMwise app** button.
+- **Live view:** each student shows as locked in, not started or dropped out.
+  Restarting the Mac ends the lock, so that student is paused until the teacher
+  lets them back in. Answers so far are kept.
+- **Accommodations** keep working: Apple lets the app allow the accessibility
+  features a student needs.
+- **Needs careful design:** how the server knows a student is really in the
+  locked app, so a regular browser can't pretend to be. It must fail closed: no
+  proof, no questions. Gets its own security review.
+- **Web filters and VPNs** can block the app's connection during the lock
+  (Apple warns about this).
+- **Which macOS:** on macOS 27, Apple's lock can itself refuse to start unless
+  the Mac is managed by the school and the student isn't an administrator. The
+  version the Macs run decides the oldest one to support.
+
+**To do, in this order** (nothing done yet):
+
+- [ ] 1. Ask the school whether it already has an Apple developer account. If
+  not, get one (normally $99 a year).
+- [ ] 2. Send Apple's exam lock request form:
+  https://developer.apple.com/contact/request/automatic-assessment-configuration/.
+  Claude can draft the answers for Nic. The app can't use the lock without
+  Apple's yes.
+- [ ] 3. Ask IT: which macOS version do the Macs run? Are they managed, with no
+  administrator rights for students? Is a web filter or VPN used?
+- [ ] 4. Create a separate, private GitHub project for the app. The STEMwise
+  side stays in this one. (Suggested; Nic hasn't confirmed it.)
+- [ ] 5. Build the app and the STEMwise side, from a design doc.
+- [ ] 6. Get Apple's safety scan (notarization), needed to install the app
+  outside the App Store.
+- [ ] 7. Try it on a few school Macs with IT before a real test.
+
+**What it can't stop:** phones, paper notes, a second device or people nearby.
+Those still need a teacher in the room.
+
+Safe Exam Browser, the earlier idea here, is dropped unless the Mac app falls
+through (for example, if Apple says no).
+
+Apple's documentation:
+https://developer.apple.com/documentation/automaticassessmentconfiguration
+and "What's new in assessment on macOS"
+(https://developer.apple.com/videos/play/wwdc2026/230).
 
 ## New ideas (added 2026-12-08)
 

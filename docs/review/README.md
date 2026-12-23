@@ -34,22 +34,22 @@ its own.
 - An open unit has a navy bar, and its weeks run edge to edge.
 - Every table has white and gray rows; period rows are navy.
 
-# Fill in, curve and hide scores (Dec 22, 2026)
+# Fill in, curve and hide scores (Dec 22, 2026): live
 
 Branch `claude/project-thread-g6ai23`. Review and hand test:
 `docs/review/score-changes.md`. Two migrations, database first.
 
-# Big classes and class sign-ins (Dec 22, 2026)
+# Big classes and class sign-ins (Dec 22, 2026): live
 
 Branch `faster-big-grades`, from `main`. Review and hand test:
 [`faster-big-grades.md`](faster-big-grades.md). One migration; the database can
-go first. The full checks must pass again on the final copy before a deploy.
+go first.
 
 - Grades, Students and Home open for a class of 150 students with 30 assessments.
 - A whole class can sign in at once: a busy sign-in waits and tries again.
 - Nobody is signed out because Supabase is busy.
 
-# Needs grading (Dec 22, 2026)
+# Needs grading (Dec 22, 2026): live
 
 Branch `needs-grading`. Review and hand test:
 `docs/review/needs-grading.md`. One migration, database first, after student
@@ -58,7 +58,7 @@ view's.
 - Home and each class list handed-in work with no score yet, with a button for
   each period; counts on the Grades tab, in the menu and in Units.
 
-# Class tabs load only what they show (Dec 22, 2026)
+# Class tabs load only what they show (Dec 22, 2026): live
 
 Branch `claude/project-thread-i9mjx3`. Review and hand test:
 `docs/review/class-tabs-load-less.md`. No migrations.
@@ -75,7 +75,7 @@ No migrations.
   top.
 - A slim menu; My Classes opens the class list beside it.
 
-# The computer camera is a mirror (Dec 22, 2026)
+# The computer camera is a mirror (Dec 22, 2026): live
 
 Branch `hand-in-mirror`, from `main`. No migration. Review:
 [`hand-in-mirror.md`](hand-in-mirror.md).
