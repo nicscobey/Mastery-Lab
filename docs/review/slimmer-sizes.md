@@ -36,7 +36,25 @@ branch has one (`20270412120000`, database first). The sizes are in `docs/ux-pri
 2. **Tabs inside a page** (Settings, adding questions) went up from 40 to 44 px on a
    touch screen, like every other tab.
 
-CHECKS
+## Checks
+
+Run in the cloud, Chromium only.
+
+- **Accessibility** (axe, WCAG 2.2 AA) on 8 pages, each at computer size, 200% and
+  400% zoom, and on a phone: no problems, nothing scrolls sideways, nothing is cut
+  off with wider text spacing, and no text is under 13 px.
+- **Every browser test the cloud can run,** on the sizes alone: 532 pass, 1 failed.
+  Class settings moved up 16 px as it loaded on a slow computer. Fixed.
+- **With `claude/question-types` merged in:** typecheck, lint, 951 unit tests (one
+  more needs the internet), and 132 browser tests: that fix, number answers, fill
+  in the blanks, Grades, the look, student view and dragging.
+- `94-units-drag`: the test pressed on a unit, then scrolled the page, so the drag
+  never started. It now scrolls first, and still checks the same order.
+- `88-look`: tabs are checked at 38 px instead of 46, and there are new checks for the
+  sizes, touch screens, the keyboard outline and the **+ New** menu.
+
+**Not run yet:** WebKit, the database tests on the merged version, the full GitHub
+checks, and the Mac-only specs.
 
 ## Hand test
 

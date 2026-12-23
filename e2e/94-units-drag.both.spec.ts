@@ -146,11 +146,17 @@ test("units: dragged down past the next one, and back up", async ({ page, browse
   };
   await expect.poll(mine).toEqual([A, B]);
   const heading = (t: string) => unit(page, t).getByRole("heading", { name: t, exact: true });
-  await heading(A).dragTo(heading(B));
+  // Both on screen first: a page that scrolls after the press never starts the drag.
+  const drag = async () => {
+    await page.locator("main").evaluate((e) => e.scrollIntoView({ block: "end" }));
+    await hold(page, await middle(heading(A)), await middle(heading(B)));
+    await page.mouse.up();
+  };
+  await drag();
   await expect.poll(mine).toEqual([B, A]);
   await saved(page);
   await page.reload();
   await expect.poll(mine).toEqual([B, A]);
-  await heading(A).dragTo(heading(B));
+  await drag();
   await expect.poll(mine).toEqual([A, B]);
 });
