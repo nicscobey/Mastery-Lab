@@ -1,5 +1,6 @@
 "use client";
 
+import { SeeAsStudent } from "@/app/ui/see-as-student";
 import Link from "next/link";
 import { createContext, useContext, useEffect, useId, useRef, useState } from "react";
 import { primaryButtonClass, secondaryButtonClass } from "@/app/ui/form-styles";
@@ -174,6 +175,7 @@ export function BuilderShell({
                   ) : (
                     <span className="text-xs text-slate-500">{preview.missing}</span>
                   )}
+                  {!archived && <SeeAsStudent />}
                   {!archived && assigned === 0 && (
                     <button type="button" className={primaryButtonClass} onClick={() => go("periods")} data-testid="header-assign">
                       Assign…

@@ -1,3 +1,4 @@
+import { SeeAsStudent } from "@/app/ui/see-as-student";
 import { PageTop } from "@/app/ui/page-top";
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -89,6 +90,7 @@ async function ClassLab({ courseId, activityId, periodId }: { courseId: string; 
                 Preview
               </a>
             )}
+            {!lab.archived && <SeeAsStudent />}
             {lab.archived ? null : lab.started ? (
               <ActionButton
                 action={setLabActivityArchived.bind(null, courseId, lab.activityId, true)}

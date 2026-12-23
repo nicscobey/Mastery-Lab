@@ -1,3 +1,4 @@
+import { SeeAsStudent } from "@/app/ui/see-as-student";
 import { PageTop, PageSkeleton } from "@/app/ui/page-top";
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -125,9 +126,12 @@ async function ClassReview({ courseId, reviewId, classId }: { courseId: string; 
               </>
             )}
           </p>
-          <Link href={practicePreviewPath(courseId, a.reviewId, a.id)} className={secondaryButtonClass}>
-            Preview as a student
-          </Link>
+          <div className="flex flex-wrap items-center gap-2">
+            <Link href={practicePreviewPath(courseId, a.reviewId, a.id)} className={secondaryButtonClass}>
+              Preview as a student
+            </Link>
+            <SeeAsStudent />
+          </div>
         </div>
       </PageTop>
 

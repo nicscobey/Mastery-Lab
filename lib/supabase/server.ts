@@ -1,5 +1,6 @@
 import { createServerClient } from "@supabase/ssr";
 import { cookies } from "next/headers";
+import { authCookieFor, SHOW_TEST_STUDENT, TEST_AUTH_COOKIE } from "@/lib/student-view";
 import { getSupabaseEnv } from "@/lib/supabase/env";
 
 /**
@@ -8,12 +9,33 @@ import { getSupabaseEnv } from "@/lib/supabase/env";
  * Create a new client for every request — don't store it in a module-level
  * variable. Session refresh happens in proxy.ts; Server Components can't
  * write cookies, so writes from here are ignored in that context.
+ *
+ * In student view this is the Test student (docs/student-view-design.md).
+ * `showTestStudent`: a teacher's page that shows the Test student's work asks
+ * for it here, and keeps it out of its own counts; everywhere else the
+ * database leaves it out.
  */
-export async function createClient() {
+export async function createClient(options: { showTestStudent?: boolean } = {}) {
+  return clientFor((await cookies()).getAll(), options.showTestStudent);
+}
+
+/** The teacher's own sign-in, also while student view is on: only for opening, resetting and leaving it. */
+export async function createTeacherClient() {
+  return clientFor([]);
+}
+
+/** The Test student's sign-in, before student view is on: only for opening it. */
+export async function createTestStudentClient() {
+  return clientFor("test");
+}
+
+async function clientFor(who: { name: string; value: string }[] | "test", showTestStudent = false) {
   const { url, publishableKey } = getSupabaseEnv();
   const cookieStore = await cookies();
 
   return createServerClient(url, publishableKey, {
+    cookieOptions: who === "test" ? { name: TEST_AUTH_COOKIE } : authCookieFor(who),
+    ...(showTestStudent && { global: { headers: SHOW_TEST_STUDENT } }),
     cookies: {
       getAll() {
         return cookieStore.getAll();

@@ -39,7 +39,7 @@ export default function ClassesPage({ searchParams }: PageProps<"/classes">) {
 
 async function Classes({ choose }: { choose: string | null }) {
   const user = await requireUser();
-  return user.isTeacher ? <TeacherClasses userId={user.id} choose={choose} /> : <StudentClasses userId={user.id} />;
+  return user.isTeacher ? <TeacherClasses userId={user.id} choose={choose} /> : <StudentClasses userId={user.id} testStudent={user.isTestStudent} />;
 }
 
 async function TeacherClasses({ userId, choose }: { userId: string; choose: string | null }) {
@@ -164,7 +164,7 @@ function CourseCard({ course: c, all }: { course: TeacherCourse; all: TeacherCou
   );
 }
 
-async function StudentClasses({ userId }: { userId: string }) {
+async function StudentClasses({ userId, testStudent }: { userId: string; testStudent: boolean }) {
   const classes = await getStudentClasses(userId);
 
   return (
@@ -176,13 +176,15 @@ async function StudentClasses({ userId }: { userId: string }) {
         <Card title="Your classes">
           <StudentClassList classes={classes} />
         </Card>
-        <Card className="self-start p-5">
-          <h2 className="text-base font-semibold text-slate-900">Join a class</h2>
-          <p className="mt-1 mb-4 text-sm text-slate-600">
-            Enter the 8-character code from your teacher.
-          </p>
-          <JoinClassForm />
-        </Card>
+        {!testStudent && (
+          <Card className="self-start p-5">
+            <h2 className="text-base font-semibold text-slate-900">Join a class</h2>
+            <p className="mt-1 mb-4 text-sm text-slate-600">
+              Enter the 8-character code from your teacher.
+            </p>
+            <JoinClassForm />
+          </Card>
+        )}
       </div>
     </>
   );

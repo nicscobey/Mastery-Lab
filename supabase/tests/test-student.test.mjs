@@ -1,12 +1,12 @@
 // Student view's Test student (docs/student-view-design.md; migration
-// 20270221130000): who can open it, what it can't do, that it never counts,
+// 20270228120000): who can open it, what it can't do, that it never counts,
 // and Reset. Everything runs as the real roles.
 import test, { after, before } from 'node:test';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import { Session } from './lib/db.mjs';
 import {
-  createAdmin, createAssignment, createCourse, createObjective, createPublishedReview, createTeacher, createUser, enrollStudent, practice,
+  createAdmin, createAssignment, createCourse, createObjective, createPublishedReview, createTeacher, enrollStudent, practice,
 } from './lib/fixtures.mjs';
 
 // Every function that reads the class list for itself, each looked at: it
@@ -273,7 +273,7 @@ test('every table with a student_id leaves the Test student out', async () => {
   const covered = new Set((await s.owner(
     "select tablename from pg_policies where schemaname = 'public' and policyname = 'leave_out_test_student' and permissive = 'RESTRICTIVE'")).map((r) => r.tablename));
   const missing = (await studentTables()).filter((t) => t.name.startsWith('public.') && t.relname !== 'test_students' && !covered.has(t.relname));
-  assert.deepEqual(missing.map((t) => t.relname), [], 'give the new table the leave_out_test_student rule (20270221130000, part 2)');
+  assert.deepEqual(missing.map((t) => t.relname), [], 'give the new table the leave_out_test_student rule (20270228120000, part 2)');
 });
 
 test('a new function that reads the class list for itself must leave the Test student out', async () => {

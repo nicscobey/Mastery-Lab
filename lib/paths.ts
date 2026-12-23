@@ -19,8 +19,6 @@ export const classPath = (courseId: string) => `/classes/${courseId}`;
 /** The Units tab; `show` opens it on one filter (the old Reviews and Question Bank lists land here). */
 export const classUnitsPath = (courseId: string, show?: "practice" | "labs" | "tests" | "videos" | "handins" | "resources" | "skills") =>
   withQuery(`/classes/${courseId}/units`, { show });
-/** "See as a student" (U1): the class page as a period's students see it, read-only. */
-export const classPreviewPath = (courseId: string, periodId?: string) => withQuery(`/classes/${courseId}/preview`, { period: periodId });
 /** The old period page; it redirects to the Students tab with that period selected (phase 4). */
 export const periodPath = (courseId: string, periodId: string) => `/classes/${courseId}/periods/${periodId}`;
 /** The Students tab; `period` selects one period. */

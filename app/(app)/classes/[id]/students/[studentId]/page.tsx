@@ -1,3 +1,4 @@
+import { SeeAsStudent } from "@/app/ui/see-as-student";
 import { PageTop } from "@/app/ui/page-top";
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -128,7 +129,8 @@ async function Student({
               )}
             </p>
           </div>
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
+            <SeeAsStudent />
             {previous ? (
               <Link href={href(previous.studentId)} className={secondaryButtonClass}>
                 &larr; Previous

@@ -1,3 +1,4 @@
+import { SeeAsStudent } from "@/app/ui/see-as-student";
 import { PageTop } from "@/app/ui/page-top";
 import type { Metadata } from "next";
 import { plainText } from "@/lib/question-pictures";
@@ -105,21 +106,24 @@ async function Results({ courseId, testId, periodId }: { courseId: string; testI
                 ` · With more than one attempt, ${results.attemptCounts === "latest" ? "the latest counts" : results.attemptCounts === "average" ? "the average counts" : "the highest counts"}`}
             </p>
           </div>
-          {!results.releasedAt && results.release !== "on_submit" && (
-            <ActionButton
-              action={releaseTestResults.bind(null, courseId, results.periodTestId)}
-              label="Release results"
-              pendingLabel="Releasing…"
-              tone="primary"
-              confirmMessage={releaseConfirmText(
-                results.periodLabel,
-                name,
-                // Answers come with a release by hand ("Release results"); "After it closes" keeps them until everyone is done.
-                results.showAnswers && results.release === "manual",
-                stillTakingCount(rows),
-              )}
-            />
-          )}
+          <div className="flex shrink-0 flex-wrap items-center gap-2">
+            <SeeAsStudent />
+            {!results.releasedAt && results.release !== "on_submit" && (
+              <ActionButton
+                action={releaseTestResults.bind(null, courseId, results.periodTestId)}
+                label="Release results"
+                pendingLabel="Releasing…"
+                tone="primary"
+                confirmMessage={releaseConfirmText(
+                  results.periodLabel,
+                  name,
+                  // Answers come with a release by hand ("Release results"); "After it closes" keeps them until everyone is done.
+                  results.showAnswers && results.release === "manual",
+                  stillTakingCount(rows),
+                )}
+              />
+            )}
+          </div>
         </div>
       </PageTop>
 
