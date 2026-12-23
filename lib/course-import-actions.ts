@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { requireTeacher } from "@/lib/auth";
 import { uploadPath } from "@/lib/canvas-course/job";
 import type { ImportFile, ImportPicture } from "@/lib/canvas-course/report";
+import type { GradeSetup } from "@/lib/canvas-course/grade-setup";
 import { isUuid } from "@/lib/classes";
 import { createClient } from "@/lib/supabase/server";
 
@@ -62,7 +63,7 @@ export const cancelCourseImport = async (courseId: string, importId: string) => 
 
 export type ImportChoice = {
   ids: string[];
-  set: Partial<{ include: boolean; title: string; target: "practice" | "assessment"; merge_into: string | null; existing_id: string | null; unit_source_id: string | null }>;
+  set: Partial<{ include: boolean; title: string; target: "practice" | "assessment" | "hand_in" | "resource"; merge_into: string | null; existing_id: string | null; unit_source_id: string | null }>;
 };
 // unit_source_id: R5's "Put in unit" for pages.
 const KEYS = new Set(["include", "title", "target", "merge_into", "existing_id", "unit_source_id"]);
@@ -126,6 +127,30 @@ export async function saveImportOptions(importId: string, options: { keepPublish
   const supabase = await createClient();
   const { error } = await supabase.rpc("save_course_import_options", {
     p_import_id: importId, p_keep_published: keep ?? null, p_date_shift_days: shift ?? null,
+  });
+  if (error) return explainImport(error);
+  return { ok: true };
+}
+
+/** The grade setup's choices: each Canvas group's category, and what else comes. */
+export async function saveImportGrades(importId: string, setup: GradeSetup): Promise<Failure | { ok: true }> {
+  const flags = [setup?.use_late, setup?.use_points, setup?.use_due];
+  const valid =
+    isUuid(importId) && flags.every((f) => typeof f === "boolean") && Array.isArray(setup.categories) && setup.categories.length <= 200 &&
+    setup.categories.every(
+      (c) =>
+        typeof c?.source_id === "string" && typeof c.include === "boolean" && typeof c.name === "string" && c.name.trim() !== "" && c.name.length <= 60 &&
+        typeof c.weight === "number" && c.weight >= 0 && c.weight <= 100 && (c.existing_id === null || isUuid(c.existing_id)),
+    );
+  if (!valid) return invalid;
+  await requireTeacher();
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("save_course_import_grades", {
+    p_import_id: importId,
+    p_set: {
+      use_late: setup.use_late, use_points: setup.use_points, use_due: setup.use_due,
+      categories: setup.categories.map(({ source_id, include, name, weight, existing_id }) => ({ source_id, include, name, weight, existing_id })),
+    },
   });
   if (error) return explainImport(error);
   return { ok: true };

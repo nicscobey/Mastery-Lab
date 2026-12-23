@@ -4,11 +4,13 @@ import { StaysInCanvas } from "@/app/ui/course-import-left";
 import { primaryButtonClass } from "@/app/ui/form-styles";
 import { attentionGroups, countOf, noteText, type CourseContents, type ImportItem } from "@/lib/canvas-course/report";
 import { isTableUnit } from "@/lib/canvas-course/table-choice";
-import { classSyllabusPath, classUnitsPath, practicePath, resourcePath, skillPath, testPath } from "@/lib/paths";
+import type { CourseImport } from "@/lib/course-import-data";
+import { lateWords } from "@/lib/canvas-course/grade-setup";
+import { classSettingsPath, classSyllabusPath, handInPath, classUnitsPath, practicePath, resourcePath, skillPath, testPath } from "@/lib/paths";
 
 // The report: what came over, what needs the teacher, what stays in Canvas.
 
-const KIND = { unit: "Unit", skill: "Skill", practice: "Practice", assessment: "Assessment", resource: "Resource", syllabus: "Syllabus" } as const;
+const KIND = { unit: "Unit", skill: "Skill", practice: "Practice", assessment: "Assessment", hand_in: "Hand-in", resource: "Resource", syllabus: "Syllabus" } as const;
 
 function hrefOf(courseId: string, item: ImportItem): string | null {
   if (!item.resultId) return null;
@@ -17,6 +19,8 @@ function hrefOf(courseId: string, item: ImportItem): string | null {
       return practicePath(courseId, item.resultId);
     case "assessment":
       return testPath(courseId, item.resultId);
+    case "hand_in":
+      return handInPath(courseId, item.resultId);
     case "skill":
       return skillPath(courseId, item.resultId);
     case "unit":
@@ -31,12 +35,24 @@ function hrefOf(courseId: string, item: ImportItem): string | null {
   }
 }
 
+/** What the import did with Canvas's grade setup. */
+function gradeLines({ made, late }: NonNullable<CourseImport["gradeSetup"]>): string[] {
+  if (!made) return [];
+  return [
+    made.new > 0 && `${countOf(made.new, "new grade category", "new grade categories")}${made.joined > 0 ? `, and ${made.joined} you already had` : ""}.`,
+    made.items > 0 && `${countOf(made.items, "item")} went into ${made.items === 1 ? "its category" : "their categories"}.`,
+    made.late && `Late rules from Canvas: ${lateWords(late)}`,
+    made.due > 0 && `${countOf(made.due, "Canvas due date")} kept. Any still to come is filled in when you assign the item.`,
+  ].filter((l): l is string => Boolean(l));
+}
+
 export function CourseImportReport({
   courseId,
   courseTitle,
   items,
   contents,
   keepPublished = false,
+  gradeSetup = null,
 }: {
   courseId: string;
   courseTitle: string;
@@ -44,10 +60,11 @@ export function CourseImportReport({
   contents: CourseContents | null;
   /** U6: what Canvas showed was kept shown. */
   keepPublished?: boolean;
+  gradeSetup?: CourseImport["gradeSetup"];
 }) {
   const made = items.filter((i) => i.status === "imported");
   const withPages = items.some((i) => i.kind === "page");
-  const kinds = (["unit", "skill", "practice", "assessment", ...(withPages ? (["resource", "syllabus"] as const) : [])] as const).map((kind) => ({
+  const kinds = (["unit", "skill", "practice", "assessment", ...(items.some((i) => i.resultKind === "hand_in") ? (["hand_in"] as const) : []), ...(withPages ? (["resource", "syllabus"] as const) : [])] as const).map((kind) => ({
     kind,
     // Banks combined into one skill are one skill.
     items: made.filter((i) => i.resultKind === kind && !i.mergeInto),
@@ -71,7 +88,7 @@ export function CourseImportReport({
               {nothingNew
                 ? "Everything in this file was already here, so nothing was copied twice."
                 : keepPublished
-                  ? "What students could see in Canvas is shown. Practice and assessments are hidden until you show them."
+                  ? "What students could see in Canvas is shown. Practice, assessments and hand-ins are hidden until you show them."
                   : withPages
                   ? "Everything is a draft. Students see nothing until you assign it or make it visible."
                   : "Every practice and assessment is a draft. Students see nothing until you assign it."}
@@ -81,7 +98,7 @@ export function CourseImportReport({
             Go to Units
           </Link>
         </div>
-        <dl className={`grid grid-cols-2 gap-px border-t border-slate-100 bg-slate-100 ${withPages ? "sm:grid-cols-3 lg:grid-cols-6" : "sm:grid-cols-5"}`}>
+        <dl className={`grid grid-cols-2 gap-px border-t border-slate-100 bg-slate-100 ${withPages ? "sm:grid-cols-3 lg:grid-cols-7" : "sm:grid-cols-5"}`}>
           {[...kinds.filter((k) => k.kind !== "syllabus").map((k) => [KIND[k.kind] + (k.kind === "practice" ? "" : "s"), k.items.length + (k.kind === "skill" ? ownSkills.length : 0)] as const), ["New questions", questions] as const].map(([name, n]) => (
             <div key={name} className="bg-white px-5 py-3">
               <dt className="text-xs text-slate-500">{name}</dt>
@@ -118,6 +135,21 @@ export function CourseImportReport({
               </details>
             ))}
           </div>
+        </Card>
+      )}
+
+      {gradeSetup?.made && gradeLines(gradeSetup).length > 0 && (
+        <Card title="Grade setup">
+          <ul className="list-disc space-y-1 py-4 pl-10 pr-5 text-sm text-slate-700" data-testid="import-grades-made">
+            {gradeLines(gradeSetup).map((l) => (
+              <li key={l}>{l}</li>
+            ))}
+          </ul>
+          <p className="px-5 pb-4 text-sm">
+            <Link href={classSettingsPath(courseId)} className="font-medium text-brand-700 hover:text-brand-800">
+              Change it in Class settings
+            </Link>
+          </p>
         </Card>
       )}
 
@@ -182,7 +214,7 @@ export function CourseImportReport({
       </Card>
 
       <Card title="What stays in Canvas">
-        <StaysInCanvas items={items} contents={contents} />
+        <StaysInCanvas items={items} contents={contents} withGrades={Boolean(gradeSetup)} />
       </Card>
     </div>
   );

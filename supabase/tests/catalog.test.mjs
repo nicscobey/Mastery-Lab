@@ -108,6 +108,8 @@ const RPCS = [
   'set_student_unit_view_switch',
   // U6: the Canvas import's headings, links and home-page tables, and its two choices.
   'import_course_note', 'save_course_import_options',
+  // The Canvas import's grade setup.
+  'save_course_import_grades',
   // All that apply (K2).
   'create_choices_question', 'update_choices_question', 'create_test_choices_question',
   'submit_choices_response', 'save_assessment_choices_answer',

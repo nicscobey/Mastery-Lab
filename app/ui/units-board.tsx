@@ -64,6 +64,8 @@ export type BoardActivity = {
   /** Why it can't be shown yet, each with a link to the fix. */
   blocked: Blocked[];
   due: { dueAt: string; varies: boolean; past: boolean } | null;
+  /** When it was due in Canvas, if that's still to come: fills in Due when it's shown. */
+  canvasDue?: string | null;
   /** Tests close rather than fall due. */
   closes?: boolean;
   /** More words "Search this class" looks in (a resource's text). */
@@ -333,6 +335,7 @@ export function UnitsBoard({
         note={panel.note}
         practice={items.some((a) => a.kind === "practice")}
         startOn={panel.startOn}
+        canvasDue={one?.canvasDue}
         busy={pending}
         onCancel={() => setPanel(null)}
         onShow={(input) => show(ready.map((a) => a.activityId), input, false)}

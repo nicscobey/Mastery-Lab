@@ -31,7 +31,7 @@ test("pages in a module come into its unit, ticked; the rest start unticked", as
   assert.deepEqual([alone.include, alone.unit_source_id], [false, null]);
 });
 
-test("the front page is pinned for the class; the syllabus fills its tab; an assignment that took hand-ins says so", async () => {
+test("the front page is pinned for the class; the syllabus fills its tab; an assignment that took hand-ins becomes one", async () => {
   const items = await plan();
   const front = page(items, "Start here");
   assert.deepEqual([front.content.role, front.include, front.unit_source_id], ["front", true, null]);
@@ -40,7 +40,7 @@ test("the front page is pinned for the class; the syllabus fills its tab; an ass
   assert.match(syllabus.content.html!, /Bring an apron/);
   const loaf = page(items, "Bake a loaf");
   assert.equal(loaf.content.role, "assignment");
-  assert.ok(loaf.notes.some((n) => n.code === "needs-hand-in"));
+  assert.deepEqual([loaf.target, loaf.grade!.handsIn, loaf.notes], ["hand_in", "online", []]);
 });
 
 test("a front page that's only links to the modules starts unticked", () => {

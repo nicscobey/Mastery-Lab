@@ -36,7 +36,7 @@ export const HIGHLIGHTS = ["yellow", "green", "blue", "pink"] as const;
 export const BOX_KINDS = ["note", "tip", "warning", "safety"] as const;
 export const ALIGNS = ["center", "right", "justify"] as const;
 /** STEMwise items a link can point at (followed by id, so renames and moves don't break it). */
-export const ITEM_KINDS = ["unit", "practice", "assessment", "lab", "video", "resource"] as const;
+export const ITEM_KINDS = ["unit", "practice", "assessment", "lab", "video", "resource", "handin"] as const;
 
 type Level = RichLevel;
 const allows = {

@@ -23,6 +23,7 @@ import { drawGroups } from "@/lib/passage-draw";
 import { assignBlocker, headerPrimary, parseTab, periodStage, settingsSummary, statusTag, type AssessmentTab, type TabStatus } from "@/lib/assessment-page";
 import { getAttentionFlags } from "@/lib/attention";
 import { requireTeacher } from "@/lib/auth";
+import { getCanvasDue } from "@/lib/canvas-due";
 import { getClassContent } from "@/lib/class-content";
 import { classPath, classUnitsPath, testPreviewPath } from "@/lib/paths";
 import { SHEETS } from "@/lib/reference-sheets/registry";
@@ -63,7 +64,7 @@ async function AssessmentBuilder({ courseId, testId, tab: tabParam, isNew }: { c
   const user = await requireTeacher();
   const [content, tutorials, flags] = await Promise.all([getClassContent(user.id, courseId), getCompletedTutorials(), getAttentionFlags(user.id, courseId)]);
   if (!content) notFound();
-  const page = await getAssessmentPage(content, testId);
+  const [page, canvasDue] = await Promise.all([getAssessmentPage(content, testId), getCanvasDue(content.course.id, "assessment", testId)]);
   if (!page) notFound();
   const { builder, settings } = page;
   const { test, placed, items } = builder;
@@ -295,6 +296,7 @@ async function AssessmentBuilder({ courseId, testId, tab: tabParam, isNew }: { c
               assigned={assigned}
               schoolDays={page.schoolDays}
               hasCalendar={page.periods.some((p) => p.linked)}
+              canvasDue={canvasDue}
               archived={test.archived}
             />
             {assignedCount > 0 && !test.archived && (

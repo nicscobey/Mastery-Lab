@@ -1,5 +1,6 @@
 "use client";
 
+import { CanvasDueNote } from "@/app/ui/canvas-due-note";
 import { AssignButton, MissingDue, useAssignedToast } from "@/app/ui/assign-button";
 import { askConfirm } from "@/app/ui/confirm";
 import { GradeCategoryRow, PICK_CATEGORY, SemesterRow, type CategoryChoice } from "@/app/ui/item-grading";
@@ -49,6 +50,7 @@ export function HandInBuilder({
   handIn,
   periods,
   unassigned,
+  canvasDue,
   students,
   activityId,
   semester,
@@ -67,6 +69,8 @@ export function HandInBuilder({
   periods: HandInPeriodRow[];
   /** The class's live periods it isn't assigned to yet. */
   unassigned: { id: string; label: string }[];
+  /** When it was due in Canvas, if that's still to come. */
+  canvasDue: string | null;
   students: HandInStudentRow[];
   activityId: string;
   semester: ItemSemester | null;
@@ -135,7 +139,7 @@ export function HandInBuilder({
           />
         ),
         periods: (
-          <PeriodsPanel courseId={courseId} handIn={handIn} periods={periods} unassigned={unassigned} rowActions={rowActions} category={category} />
+          <PeriodsPanel courseId={courseId} handIn={handIn} periods={periods} unassigned={unassigned} canvasDue={canvasDue} rowActions={rowActions} category={category} />
         ),
         results: <ResultsPanel courseId={courseId} activityId={activityId} handIn={handIn} periods={periods} students={students} />,
       }}
@@ -443,6 +447,7 @@ function PeriodsPanel({
   handIn,
   periods,
   unassigned,
+  canvasDue,
   rowActions,
   category,
 }: {
@@ -451,6 +456,7 @@ function PeriodsPanel({
   handIn: TeacherHandIn;
   periods: HandInPeriodRow[];
   unassigned: { id: string; label: string }[];
+  canvasDue: string | null;
   rowActions: Record<string, React.ReactNode>;
 }) {
   return (
@@ -493,7 +499,7 @@ function PeriodsPanel({
           </p>
         </section>
       )}
-      {!handIn.archived && unassigned.length > 0 && <AssignPlanner courseId={courseId} handInId={handIn.id} unassigned={unassigned} first={periods.length === 0} category={category} />}
+      {!handIn.archived && unassigned.length > 0 && <AssignPlanner courseId={courseId} handInId={handIn.id} unassigned={unassigned} canvasDue={canvasDue} first={periods.length === 0} category={category} />}
       {!handIn.archived && unassigned.length === 0 && periods.length > 0 && <p className="text-sm text-slate-600">Assigned to every period of this class.</p>}
       {!handIn.archived && unassigned.length === 0 && periods.length === 0 && (
         <p className="text-sm text-slate-600">This class has no periods yet. Add one on the Students tab, then come back to assign the hand-in.</p>
@@ -567,12 +573,14 @@ function AssignPlanner({
   courseId,
   handInId,
   unassigned,
+  canvasDue,
   first,
   category,
 }: {
   courseId: string;
   handInId: string;
   unassigned: { id: string; label: string }[];
+  canvasDue: string | null;
   first: boolean;
   category: Category;
 }) {
@@ -585,7 +593,7 @@ function AssignPlanner({
   // Nothing ticked in advance: the teacher picks who gets it.
   const [chosen, setChosen] = useState<Set<string>>(() => new Set());
   const [opensAt, setOpensAt] = useState<string | null>(null);
-  const [dueAt, setDueAt] = useState<string | null>(null);
+  const [dueAt, setDueAt] = useState<string | null>(canvasDue);
   const [closesAt, setClosesAt] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
@@ -655,6 +663,7 @@ function AssignPlanner({
           <DateTimeInput label="Last time to hand in" value={closesAt} onChange={setClosesAt} placeholder="Any time" testId="hand-in-assign-closes" />
         </div>
       </div>
+      {canvasDue && dueAt === canvasDue && <CanvasDueNote dueAt={canvasDue} />}
       {askCategory && <GradeCategoryRow {...category} />}
       {error && (
         <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">

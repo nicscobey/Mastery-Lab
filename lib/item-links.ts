@@ -7,9 +7,11 @@
 import "server-only";
 import {
   classUnitsPath,
+  handInPath,
   labActivityPath,
   practicePath,
   resourcePath,
+  studentHandInPath,
   studentResourcePath,
   studentTestPath,
   studentVideoPath,
@@ -38,7 +40,7 @@ export async function itemLinkTarget(userId: string, kind: string, id: string): 
   }
   const { data: act } = await supabase
     .from("activities")
-    .select("id, teacher_id, course_id, kind, review_id, assessment_id, video_id, lab_id, resource_id, archived_at")
+    .select("id, teacher_id, course_id, kind, review_id, assessment_id, video_id, lab_id, resource_id, hand_in_id, archived_at")
     .eq("id", id)
     .maybeSingle();
   if (!act) return null;
@@ -51,6 +53,7 @@ export async function itemLinkTarget(userId: string, kind: string, id: string): 
     if (kind === "video" && act.video_id) return videoPath(act.course_id, act.video_id);
     if (kind === "lab") return labActivityPath(act.course_id, act.id);
     if (kind === "resource" && act.resource_id) return resourcePath(act.course_id, act.resource_id);
+    if (kind === "handin" && act.hand_in_id) return handInPath(act.course_id, act.hand_in_id);
     return null;
   }
   if (act.archived_at) return null;
@@ -70,6 +73,10 @@ export async function itemLinkTarget(userId: string, kind: string, id: string): 
   if (kind === "video") {
     const { data } = await supabase.from("my_video_assignments").select("video_assignment_id").eq("activity_id", id).limit(1);
     return data?.[0] ? studentVideoPath(data[0].video_assignment_id) : null;
+  }
+  if (kind === "handin") {
+    const { data } = await supabase.from("my_hand_ins").select("hand_in_assignment_id").eq("activity_id", id).limit(1);
+    return data?.[0] ? studentHandInPath(data[0].hand_in_assignment_id) : null;
   }
   if (kind === "lab") {
     const { data } = await supabase.from("my_lab_assignments").select("lab_assignment_id, lab_id").eq("activity_id", id).limit(1);

@@ -257,6 +257,33 @@ const moduleXml = (id: string, position: number, title: string, items: [type: st
 
 const numbered = (n: number, what: string) => Array.from({ length: n }, (_, i) => item(`<p>${what}, question ${i + 1}</p>`, { why: i === 0 ? "<p>Because bread.</p>" : "" }));
 
+type Assigned = { group?: string; points?: number; due?: string; types: string; grading?: string };
+/** An <assignment>, as Canvas writes it (in its own file, or inside a quiz's). */
+export const assignmentXml = (id: string, title: string, { group, points, due, types, grading = "points" }: Assigned) =>
+  `<assignment identifier="${id}"><title>${xml(title)}</title>${due ? `<due_at>${due.replace(/Z$/, "")}</due_at>` : "<due_at/>"}${
+    group ? `<assignment_group_identifierref>${group}</assignment_group_identifierref>` : ""
+  }<workflow_state>published</workflow_state>${points === undefined ? "" : `<points_possible>${points.toFixed(1)}</points_possible>`}<grading_type>${grading}</grading_type><submission_types>${types}</submission_types><omit_from_final_grade>false</omit_from_final_grade></assignment>`;
+
+const groupXml = (id: string, title: string, position: number, weight: number, rules = "") =>
+  `<assignmentGroup identifier="${id}"><title>${xml(title)}</title><position>${position}</position><group_weight>${weight.toFixed(1)}</group_weight>${rules}</assignmentGroup>`;
+
+/** The grade setup's files (see madeUpCourse's `grades`). */
+const gradedWork = (due: string): ZipFile[] => [
+  {
+    name: "course_settings/assignment_groups.xml",
+    data: `${head}<assignmentGroups>${groupXml("grp2", "Tests", 2, 60)}${groupXml("grp1", "Labs", 1, 40, "<rules><rule><drop_type>drop_lowest</drop_type><drop_count>1</drop_count></rule></rules>")}${groupXml("grp3", "Old stuff", 3, 0)}</assignmentGroups>`,
+  },
+  {
+    name: "course_settings/late_policy.xml",
+    data: `${head}<late_policy identifier="lp1"><missing_submission_deduction_enabled>true</missing_submission_deduction_enabled><missing_submission_deduction>100.0</missing_submission_deduction><late_submission_deduction_enabled>true</late_submission_deduction_enabled><late_submission_deduction>10.0</late_submission_deduction><late_submission_interval>day</late_submission_interval><late_submission_minimum_percent_enabled>true</late_submission_minimum_percent_enabled><late_submission_minimum_percent>50.0</late_submission_minimum_percent></late_policy>`,
+  },
+  { name: "as1/assignment_settings.xml", data: head + assignmentXml("as1", "Bake a loaf", { group: "grp1", points: 25, due, types: "online_upload" }) },
+  { name: "as1/bake-a-loaf.html", data: "<html><body><p>Bake it, then send a photo of the crust.</p></body></html>" },
+  { name: "as2/assignment_settings.xml", data: head + assignmentXml("as2", "Crust check", { group: "grp1", points: 8, types: "on_paper" }) },
+  { name: "as3/assignment_settings.xml", data: head + assignmentXml("as3", "Watch the oven", { group: "grp1", points: 5, types: "external_tool" }) },
+  { name: "as4/assignment_settings.xml", data: head + assignmentXml("as4", "Say hello", { points: 0, types: "not_graded", grading: "not_graded" }) },
+];
+
 /**
  * Passages (K6), to add to the course with `extra`:
  *   bank "Reading the label": a stimulus with a Canvas link, an equation
@@ -308,8 +335,14 @@ export function passageFiles(): ZipFile[] {
  * With `pages` (R5): a front page, a page with a picture, a PDF and links, a
  * handout attached to the Handouts module, a file nothing uses and a
  * syllabus.
+ *
+ * With `grades` (I1): weighted assignment groups (Labs 40%, dropping the
+ * lowest score; Tests 60%; Old stuff 0%), a late policy, and assignments: Bake
+ * a loaf (online, Labs, 25 points, due `due`), Crust check (on paper, Labs, 8),
+ * Watch the oven (an outside tool, Labs), Say hello (not graded). The Week 1
+ * test is in Tests, 50 points, due `due`.
  */
-export function madeUpCourse({ title = "Kitchen Science", tag = "", extra = [], pages = false }: { title?: string; tag?: string; extra?: ZipFile[]; pages?: boolean } = {}): ZipFile[] {
+export function madeUpCourse({ title = "Kitchen Science", tag = "", extra = [], pages = false, grades = false, due = "2027-01-15T07:59:59Z" }: { title?: string; tag?: string; extra?: ZipFile[]; pages?: boolean; grades?: boolean; due?: string } = {}): ZipFile[] {
   made = 0;
   const t = (id: string) => `${id}${tag}`;
   const res = (id: string, href: string) => `<resource identifier="${id}" type="webcontent" href="${href}"><file href="${href}"/></resource>`;
@@ -333,7 +366,7 @@ export function madeUpCourse({ title = "Kitchen Science", tag = "", extra = [], 
           : []),
       ].join("")}</resources></manifest>`,
     },
-    { name: "course_settings/course_settings.xml", data: `${head}<course identifier="${t("course1")}"><title>${xml(title)}</title></course>` },
+    { name: "course_settings/course_settings.xml", data: `${head}<course identifier="${t("course1")}"><title>${xml(title)}</title>${grades ? "<group_weighting_scheme>percent</group_weighting_scheme>" : ""}</course>` },
     { name: "course_settings/context.xml", data: `${head}<context_info><course_id>42</course_id><canvas_domain>school.example.com</canvas_domain></context_info>` },
     {
       name: "course_settings/module_meta.xml",
@@ -378,13 +411,14 @@ export function madeUpCourse({ title = "Kitchen Science", tag = "", extra = [], 
         minutes: 30,
         code: "sesame",
         description: '<p>Work <strong>alone</strong>.</p><script>alert("no")</script><img src="x" onerror="alert(1)"><p onclick="alert(2)">Good luck.</p>',
-        extra: "<one_question_at_a_time>true</one_question_at_a_time><cant_go_back>true</cant_go_back>",
+        extra: `<one_question_at_a_time>true</one_question_at_a_time><cant_go_back>true</cant_go_back>${grades ? assignmentXml("as9", "Week 1 test", { group: "grp2", points: 50, due, types: "online_quiz" }) : ""}`,
       },
     ),
     ...quiz(t("quiz4"), "Egg practice", [item("<p>Egg question 1</p>"), trueFalse("<p>Eggs are round.</p>", false)], { attempts: -1 }),
     ...quiz(t("quiz5"), "Essay day", [item("<p>Explain eggs.</p>", { type: "essay_question", choices: [] })], { minutes: 20 }),
     ...quiz(t("quiz6"), "Lost quiz", [], { minutes: 20 }),
-    { name: "as1/assignment_settings.xml", data: `${head}<assignment identifier="as1"><title>Bake a loaf</title><submission_types>online_upload</submission_types></assignment>` },
+    ...(grades ? gradedWork(due) : []),
+    ...(grades ? [] : [{ name: "as1/assignment_settings.xml", data: `${head}<assignment identifier="as1"><title>Bake a loaf</title><submission_types>online_upload</submission_types></assignment>` }]),
     { name: "wiki_content/bread-notes.html", data: "<html><body>Notes about bread</body></html>" },
     { name: "wiki_content/a-page-on-its-own.html", data: "<html><body>Alone</body></html>" },
     { name: "web_resources/oven.png", data: new Uint8Array(50_000).fill(7) },

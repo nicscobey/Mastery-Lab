@@ -1,7 +1,7 @@
 // Plain words for what an import will do and what it did. Pure, so the review
 // page and the report say the same things.
 
-import type { Note, PageFile, PageRole } from "./plan";
+import type { ItemTarget, Note, PageFile, PageRole, PlannedGrade } from "./plan";
 import { MAX_CHOICES, MIN_CHOICES } from "@/lib/choice-letters";
 import type { SkipReason } from "./question";
 import type { TablePlan } from "./table-choice";
@@ -15,7 +15,7 @@ export type ImportItem = {
   canvasTitle: string;
   unitSourceId: string | null;
   include: boolean;
-  target: "practice" | "assessment" | null;
+  target: ItemTarget | null;
   mergeInto: string | null;
   existingId: string | null;
   questions: number;
@@ -32,13 +32,15 @@ export type ImportItem = {
   files: PageFile[];
   status: "waiting" | "imported" | "skipped" | "failed";
   resultId: string | null;
-  resultKind: "unit" | "skill" | "practice" | "assessment" | "resource" | "syllabus" | "note" | null;
+  resultKind: "unit" | "skill" | "practice" | "assessment" | "resource" | "syllabus" | "note" | "hand_in" | null;
   imported: number;
   /** U6: a heading, text or link, and a link's address (before the import). */
   note: "heading" | "text" | "link" | null;
   url: string | null;
   /** U6: the front page's tables, when they can become units (before the import). */
   table: TablePlan | null;
+  /** Its place in Canvas's gradebook: quizzes and what were assignments. */
+  grade: PlannedGrade | null;
 };
 /** The rest of the course: listed in the report, not imported. */
 export type CourseContents = {
@@ -214,6 +216,18 @@ export function noteText(note: Note): { text: string; attention: boolean } | nul
       return look("The skill it was combined with couldn't be made, so this one wasn't either.");
     case "needs-hand-in":
       return look("In Canvas, students hand something in for this. It came over as a resource to read, so set up the hand-in in STEMwise if you still want one.");
+    case "hand-in-not-a-file":
+      return look("In Canvas, students typed, linked or recorded this. Here they hand in photos or a PDF, so check the instructions.");
+    case "graded-by-points":
+      return quiet("Canvas graded it complete or incomplete, or by letter. Here it's scored in points.");
+    case "score-left-out":
+      return look(`It was worth ${pointsText(n)} in Canvas. A resource has no score, so it isn't in Grades.`);
+    case "no-points":
+      return look("It has no points in Canvas. A hand-in needs some, so it got 10. Check them before you assign.");
+    case "points-differ":
+      return look(`Worth ${pointsText(note.total ?? 0)} in Canvas, and ${pointsText(n)} here: an assessment is worth what its questions add up to.`);
+    case "also-a-resource":
+      return look("An earlier import made a resource of this. That's still here too, so remove it if you don't need it.");
     case "front-only-links":
       return quiet("It's only links to the modules, which are your units here, so it starts unticked.");
     case "files-missing":
@@ -260,6 +274,9 @@ export function noteText(note: Note): { text: string; attention: boolean } | nul
   }
 }
 
+/** "1 point", "12.5 points". */
+export const pointsText = (n: number) => `${n.toLocaleString("en-US", { maximumFractionDigits: 2 })} ${n === 1 ? "point" : "points"}`;
+
 /** What's left to do after the import, grouped by what it is: most to do first, and one line for each thing to open. */
 export function attentionGroups(items: ImportItem[]) {
   const groups = new Map<string, { title: (n: number) => string; help: string; rows: { item: ImportItem; detail: string | null }[] }>();
@@ -295,6 +312,13 @@ export function attentionGroups(items: ImportItem[]) {
       } else if (note.code === "needs-hand-in") {
         add("hand-in", (c) => `${countOf(c, "assignment")} had students hand something in`,
           "They came over as resources to read. Set up the hand-in in STEMwise where you still want one.", item, null);
+      } else if (note.code === "points-differ") {
+        // Missing questions already say why.
+        if (!item.notes.some((x) => ["fewer-questions", "bank-left-out", "bank-missing"].includes(x.code))) {
+          add("points", (c) => `${countOf(c, "assessment")} worth different points than in Canvas`,
+            "An assessment is worth what its questions add up to. Change a question's points if you want Canvas's total.",
+            item, `${pointsText(note.total ?? 0)} in Canvas, ${pointsText(n)} here`);
+        }
       } else if (["fewer-questions", "bank-left-out", "bank-missing"].includes(note.code)) {
         add("fewer", (c) => `${countOf(c, "quiz", "quizzes")} came over with some questions missing`,
           "Some kinds of questions can't come over yet. Add your own to fill the gap, or leave it shorter.", item, said.text);
@@ -303,7 +327,7 @@ export function attentionGroups(items: ImportItem[]) {
       }
     }
   }
-  const order = ["short", "fewer", "time", "drafts", "published", "sharing", "hand-in", "other"];
+  const order = ["short", "fewer", "time", "drafts", "published", "sharing", "hand-in", "points", "other"];
   return [...groups].sort((a, b) => order.indexOf(a[0]) - order.indexOf(b[0])).map(([key, g]) => ({ key, title: g.title(g.rows.length), help: g.help, rows: g.rows }));
 }
 
@@ -352,23 +376,26 @@ export function quizSkills(quiz: ImportItem, items: ImportItem[], sizes = skillS
 /** What Import will make, for the button and the summary. */
 export function importCounts(items: ImportItem[]) {
   const on = items.filter((i) => i.include);
+  const handIns = on.filter((i) => i.target === "hand_in").length;
   return {
     units: on.filter((i) => i.kind === "unit").length,
     skills: on.filter((i) => (i.kind === "skill" && !i.mergeInto && !i.existingId) || (i.target === "practice" && i.own > 0)).length,
     practice: on.filter((i) => i.target === "practice").length,
     assessments: on.filter((i) => i.target === "assessment").length,
-    resources: on.filter((i) => i.kind === "page" && i.role !== "syllabus").length,
+    resources: on.filter((i) => i.kind === "page" && i.role !== "syllabus").length - handIns,
+    handIns,
     syllabus: on.some((i) => i.kind === "page" && i.role === "syllabus"),
   };
 }
 
 /** "38 units, 237 skills, 58 practices and 23 assessments". */
-export function countsSentence(c: { units: number; skills: number; practice: number; assessments: number; resources?: number; syllabus?: boolean }): string {
+export function countsSentence(c: { units: number; skills: number; practice: number; assessments: number; handIns?: number; resources?: number; syllabus?: boolean }): string {
   const parts = [
     c.units && countOf(c.units, "unit"),
     c.skills && countOf(c.skills, "skill"),
     c.practice && countOf(c.practice, "practice", "practices"),
     c.assessments && countOf(c.assessments, "assessment"),
+    c.handIns && countOf(c.handIns, "hand-in"),
     c.resources && countOf(c.resources, "resource"),
     c.syllabus && "the syllabus",
   ].filter(Boolean) as string[];

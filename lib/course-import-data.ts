@@ -1,5 +1,7 @@
 import { io } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
+import { toLatePolicyState, type LatePolicy } from "@/lib/late-policy";
+import type { GradeSetup } from "@/lib/canvas-course/grade-setup";
 import type { CourseContents, ImportFile, ImportItem, ImportPicture, ImportStatus } from "@/lib/canvas-course/report";
 
 // Reads for the Canvas course import page. Row security returns only the
@@ -21,9 +23,12 @@ export type CourseImport = {
   /** U6: "Keep what was published in Canvas", and the days a table's dates move by. */
   keepPublished: boolean;
   dateShift: number;
+  /** Canvas's grade setup and the teacher's choices; `made`: what the import did with it. Null: the file has none. */
+  gradeSetup: (GradeSetup & { made?: GradeSetupMade }) | null;
 };
+export type GradeSetupMade = { new: number; joined: number; items: number; due: number; late: boolean };
 
-const COLUMNS = "id, status, file_name, source_title, error, created_at, finished_at, contents, pictures, files, keep_published, date_shift_days";
+const COLUMNS = "id, status, file_name, source_title, error, created_at, finished_at, contents, pictures, files, keep_published, date_shift_days, grade_setup";
 type Row = {
   id: string; status: ImportStatus; file_name: string; source_title: string | null; error: string | null;
   created_at: string; finished_at: string | null; contents: CourseContents | Record<string, never>;
@@ -31,6 +36,7 @@ type Row = {
   files: Record<string, ImportFile> | null;
   keep_published: boolean | null;
   date_shift_days: number | null;
+  grade_setup: CourseImport["gradeSetup"];
 };
 const toImport = (r: Row): CourseImport => ({
   id: r.id, status: r.status, fileName: r.file_name, courseTitle: r.source_title, error: r.error,
@@ -39,6 +45,7 @@ const toImport = (r: Row): CourseImport => ({
   files: r.files ?? {},
   keepPublished: r.keep_published ?? false,
   dateShift: r.date_shift_days ?? 0,
+  gradeSetup: r.grade_setup ?? null,
 });
 
 /** The class's imports worth showing, newest first. */
@@ -59,7 +66,7 @@ export async function getCourseImportItems(importId: string): Promise<ImportItem
   for (let from = 0; ; from += 1000) {
     const { data, error } = await supabase
       .from("course_import_items")
-      .select("id, kind, source_id, title, source_title, unit_source_id, include, target, merge_into, existing_id, questions, notes, skipped, status, result_id, result_kind, imported, blocks:content->blocks, pictures:content->pictures, role:content->>role, files:content->files, note:content->>note, url:content->>url, table:content->table")
+      .select("id, kind, source_id, title, source_title, unit_source_id, include, target, merge_into, existing_id, questions, notes, skipped, status, result_id, result_kind, imported, blocks:content->blocks, pictures:content->pictures, role:content->>role, files:content->files, note:content->>note, url:content->>url, table:content->table, grade")
       .eq("import_id", importId).order("position").range(from, from + 999);
     if (error) throw new Error("course import items");
     for (const r of data) {
@@ -76,8 +83,26 @@ export async function getCourseImportItems(importId: string): Promise<ImportItem
         note: (r.note as ImportItem["note"]) ?? null,
         url: typeof r.url === "string" ? r.url : null,
         table: r.table && typeof r.table === "object" ? (r.table as ImportItem["table"]) : null,
+        grade: (r.grade as ImportItem["grade"]) ?? null,
       });
     }
     if (data.length < 1000) return items;
   }
+}
+
+/** The class's own grade setup, which the review fits Canvas's into. */
+export type ClassGrades = { weighted: boolean; categories: { id: string; name: string; weight: number }[]; late: LatePolicy | null };
+export async function getClassGrades(courseId: string): Promise<ClassGrades> {
+  const supabase = await createClient();
+  const [course, categories, late] = await Promise.all([
+    supabase.from("courses").select("weighted_categories").eq("id", courseId).single(),
+    supabase.from("gradebook_categories").select("id, name, weight").eq("course_id", courseId).order("position"),
+    supabase.rpc("late_policy_of", { p_course_id: courseId }),
+  ]);
+  if (course.error || categories.error || late.error) throw new Error("class grades");
+  return {
+    weighted: Boolean(course.data.weighted_categories),
+    categories: categories.data.map((c) => ({ id: c.id as string, name: c.name as string, weight: Number(c.weight) })),
+    late: toLatePolicyState(late.data).applied,
+  };
 }

@@ -13,7 +13,8 @@ import { getSupabaseEnv } from "@/lib/supabase/env";
 import { openCourseExport } from "./archive";
 import { CourseImportError } from "./limits";
 import { convertCanvasPage, type ImportedFile } from "./page-html";
-import { planCourse, suggestedShift, type PlannedItem } from "./plan";
+import type { GradeSetup } from "./grade-setup";
+import { planCourse, planGrades, suggestedShift, type PlannedItem } from "./plan";
 import { readCourse, type CourseExport } from "./read-course";
 
 const BUCKET = "course-imports";
@@ -52,7 +53,7 @@ async function readStep(db: SupabaseClient, teacherId: string, importId: string,
     if (items.length === 0) {
       throw new CourseImportError("That export has no modules, pages, question banks or quizzes. In Canvas, export the whole course (Course), not only part of it.");
     }
-    await stage(db, importId, token, items, course, shift);
+    await stage(db, importId, token, items, course, shift, planGrades(course, items));
   } catch (error) {
     if (error instanceof CourseImportError) message = error.message;
     else {
@@ -82,7 +83,7 @@ export function cleanInstructions(item: PlannedItem): PlannedItem {
   return { ...item, notes, content: { ...item.content, settings: { ...settings, instructions: html } } };
 }
 
-async function stage(db: SupabaseClient, importId: string, token: string, items: PlannedItem[], course: CourseExport, shift: number) {
+async function stage(db: SupabaseClient, importId: string, token: string, items: PlannedItem[], course: CourseExport, shift: number, grades: GradeSetup | null) {
   const batches: PlannedItem[][] = [[]];
   let size = 0;
   for (const item of items) {
@@ -105,7 +106,7 @@ async function stage(db: SupabaseClient, importId: string, token: string, items:
     const last = i === batches.length - 1;
     const { error } = await db.rpc("stage_course_import", {
       p_import_id: importId, p_token: token, p_items: batch, p_first: i === 0, p_last: last,
-      p_course: last ? { id: course.id, title: course.title, contents, date_shift_days: shift } : null,
+      p_course: last ? { id: course.id, title: course.title, contents, date_shift_days: shift, grade_setup: grades } : null,
     });
     if (error?.code === "54000") throw new CourseImportError("That course has too many question banks and quizzes to import at once.");
     if (error) throw new Error(`stage ${error.code ?? "network"}`);
@@ -254,31 +255,36 @@ async function uploadedFiles(db: SupabaseClient, saved: Record<string, { id?: st
 
 /**
  * Where a Canvas page, assignment or quiz went in this class, by every import
- * so far: "resource:<canvas id>" or "quiz:<canvas id>" -> [link kind, activity].
+ * so far: "resource:<canvas id>" (a hand-in too) or "quiz:<canvas id>" -> [link kind, activity].
  */
 async function itemAddresses(db: SupabaseClient, courseId: string): Promise<Map<string, [string, string]> | null> {
   const { data: links, error } = await db
     .from("canvas_links")
     .select("kind, source_id, target_id")
     .eq("course_id", courseId)
-    .in("kind", ["resource", "practice", "assessment"]);
+    .in("kind", ["resource", "practice", "assessment", "hand_in"]);
   if (error) return null;
   const { data: acts, error: actsError } = await db
     .from("activities")
-    .select("id, review_id, assessment_id, resource_id")
+    .select("id, review_id, assessment_id, resource_id, hand_in_id")
     .eq("course_id", courseId)
     .is("archived_at", null);
   if (actsError) return null;
   const activity = new Map<string, string>();
-  for (const a of acts as { id: string; review_id: string | null; assessment_id: string | null; resource_id: string | null }[]) {
+  for (const a of acts as { id: string; review_id: string | null; assessment_id: string | null; resource_id: string | null; hand_in_id: string | null }[]) {
     if (a.review_id) activity.set(`practice:${a.review_id}`, a.id);
     if (a.assessment_id) activity.set(`assessment:${a.assessment_id}`, a.id);
     if (a.resource_id) activity.set(`resource:${a.resource_id}`, a.id);
+    if (a.hand_in_id) activity.set(`hand_in:${a.hand_in_id}`, a.id);
   }
   const out = new Map<string, [string, string]>();
   for (const l of links as { kind: string; source_id: string; target_id: string }[]) {
     const act = activity.get(`${l.kind}:${l.target_id}`);
-    if (act) out.set(`${l.kind === "resource" ? "resource" : "quiz"}:${l.source_id}`, [l.kind, act]);
+    if (!act) continue;
+    if (l.kind === "practice" || l.kind === "assessment") out.set(`quiz:${l.source_id}`, [l.kind, act]);
+    // One that's here both ways (an older import made a resource): the hand-in.
+    else if (l.kind === "hand_in") out.set(`resource:${l.source_id}`, ["handin", act]);
+    else if (out.get(`resource:${l.source_id}`)?.[0] !== "handin") out.set(`resource:${l.source_id}`, ["resource", act]);
   }
   return out;
 }

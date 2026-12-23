@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useMemo, useRef, useState } from "react";
 import { Card } from "@/app/ui/card";
 import { StaysInCanvas } from "@/app/ui/course-import-left";
+import { GradeSetupCard } from "@/app/ui/course-import-grades";
 import { useImportFiles } from "@/app/ui/course-import-files";
 import { useImportPictures } from "@/app/ui/course-import-pictures";
 import { TableChoice } from "@/app/ui/course-import-table";
@@ -20,6 +21,7 @@ import {
   neededPictures,
   sizeText,
   noteText,
+  pointsText,
   PRACTICE_MINIMUM,
   quizSkills,
   skillSizes,
@@ -29,8 +31,10 @@ import {
   type ImportFile,
   type ImportPicture,
 } from "@/lib/canvas-course/report";
+import { setupProblem, type GradeSetup } from "@/lib/canvas-course/grade-setup";
 import { isTableUnit, rowOfNote } from "@/lib/canvas-course/table-choice";
-import { beginCourseImport, cancelCourseImport, saveImportChoices, saveImportOptions, type ImportChoice } from "@/lib/course-import-actions";
+import { beginCourseImport, cancelCourseImport, saveImportChoices, saveImportGrades, saveImportOptions, type ImportChoice } from "@/lib/course-import-actions";
+import type { ClassGrades } from "@/lib/course-import-data";
 
 // Step 2: what the import will make, unit by unit. The defaults are meant to
 // be right for most classes, so a teacher can read the top and click Import.
@@ -53,6 +57,9 @@ type Props = {
   /** U6: "Keep what was published in Canvas", and the days a home-page table's dates move by. */
   keepPublished: boolean;
   dateShift: number;
+  /** Canvas's grade setup (null: none in the file), and the class's own. */
+  gradeSetup: GradeSetup | null;
+  classGrades: ClassGrades;
 };
 
 const NO_UNIT = "";
@@ -97,7 +104,7 @@ function applied(items: ImportItem[], { ids, set }: ImportChoice): ImportItem[] 
   });
 }
 
-function Review({ courseId, importId, courseTitle, initial, contents, units, skills, teacherId, pictures: savedPictures, files: savedFiles, keepPublished, dateShift }: Props) {
+function Review({ courseId, importId, courseTitle, initial, contents, units, skills, teacherId, pictures: savedPictures, files: savedFiles, keepPublished, dateShift, gradeSetup, classGrades }: Props) {
   const router = useRouter();
   const toast = useToast();
   const ready = useInBrowser();
@@ -125,6 +132,15 @@ function Review({ courseId, importId, courseTitle, initial, contents, units, ski
   const [shift, setShift] = useState(dateShift);
   const options = useAutosave<{ keepPublished?: boolean; dateShift?: number }>(async (v) => {
     const result = await saveImportOptions(importId, v);
+    if ("error" in result) return result;
+  });
+  const moveDates = (days: number) => {
+    setShift(days);
+    options.saveNow({ keepPublished: keep, dateShift: days });
+  };
+  const [setup, setSetup] = useState(gradeSetup);
+  const grades = useAutosave<GradeSetup>(async (v) => {
+    const result = await saveImportGrades(importId, v);
     if ("error" in result) return result;
   });
   const change = (choices: ImportChoice[], typing = false) => {
@@ -191,8 +207,9 @@ function Review({ courseId, importId, courseTitle, initial, contents, units, ski
   const neededForPages = useMemo(() => neededFiles(items), [items]);
   const files = useImportFiles({ importId, needed: neededForPages.paths, bytes: neededForPages.bytes, saved: savedFiles });
 
-  const unsaved = [save.state, options.state].some((state) => state === "saving" || state === "error" || state === "failed");
+  const unsaved = [save.state, options.state, grades.state].some((state) => state === "saving" || state === "error" || state === "failed");
   const nothing = !items.some((i) => i.include);
+  const gradesProblem = setup ? setupProblem(setup, classGrades.categories) : null;
   const blank = items.some((i) => i.title.trim() === "");
 
   return (
@@ -213,7 +230,7 @@ function Review({ courseId, importId, courseTitle, initial, contents, units, ski
             <button
               type="button"
               className={primaryButtonClass}
-              disabled={unsaved || nothing || blank || !pictures.done || !files.done}
+              disabled={unsaved || nothing || blank || gradesProblem !== null || !pictures.done || !files.done}
               onClick={async () => {
                 setBusy("import");
                 setError(null);
@@ -237,13 +254,15 @@ function Review({ courseId, importId, courseTitle, initial, contents, units, ski
           </p>
         )}
         {save.state === "failed" && <SavedCheck state={save.state} error={save.error} className="mt-2 block" />}
+        {grades.state === "failed" && <SavedCheck state={grades.state} error={grades.error} className="mt-2 block" />}
+        {gradesProblem && <p className="mt-2 text-sm font-medium text-red-700">{gradesProblem}</p>}
         {options.state === "failed" && <SavedCheck state={options.state} error={options.error} className="mt-2 block" />}
       </div>
 
       <p className="text-sm text-slate-600">
         This is what STEMwise suggests. Change anything, or just click Import.{" "}
         {keep
-          ? "What students could see in Canvas is shown. Practice and assessments arrive hidden until you show them."
+          ? "What students could see in Canvas is shown. Practice, assessments and hand-ins arrive hidden until you show them."
           : "Everything arrives hidden, so students see nothing until you show it."}
       </p>
 
@@ -255,7 +274,7 @@ function Review({ courseId, importId, courseTitle, initial, contents, units, ski
             {
               value: true,
               label: "Keep what was published in Canvas",
-              help: "Units, headings, links and pages students could see in Canvas are shown. Practice and assessments still arrive hidden: you pick periods and a due date when you show them.",
+              help: "Units, headings, links and pages students could see in Canvas are shown. Practice, assessments and hand-ins still arrive hidden: you pick periods and a due date when you show them.",
             },
           ].map((o) => (
             <label key={String(o.value)} className="flex items-start gap-3">
@@ -278,6 +297,25 @@ function Review({ courseId, importId, courseTitle, initial, contents, units, ski
         </fieldset>
       </Card>
 
+      {setup && (
+        <GradeSetupCard
+          setup={setup}
+          items={items}
+          has={classGrades}
+          dateShift={shift}
+          suggestedShift={contents?.dateShift ?? 0}
+          tableShift={Boolean(front?.table?.rows.some((r) => r.startsOn)) && unitItems.some((u) => u.include && isTableUnit(u.sourceId))}
+          onChange={(next, typing = false) => {
+            setSetup(next);
+            if (setupProblem(next, classGrades.categories)) return;
+            if (typing) grades.schedule(next);
+            else grades.saveNow(next);
+          }}
+          onDateShift={moveDates}
+          change={change}
+        />
+      )}
+
       {front?.table && (
         <TableChoice
           items={items}
@@ -286,10 +324,7 @@ function Review({ courseId, importId, courseTitle, initial, contents, units, ski
           dateShift={shift}
           suggestedShift={contents?.dateShift ?? 0}
           schoolYear={front.table.schoolYear}
-          onDateShift={(days) => {
-            setShift(days);
-            options.saveNow({ keepPublished: keep, dateShift: days });
-          }}
+          onDateShift={moveDates}
         />
       )}
 
@@ -458,7 +493,7 @@ function Review({ courseId, importId, courseTitle, initial, contents, units, ski
       </div>
 
       <Card title="What stays in Canvas" description="STEMwise can't bring these over yet. You'll have this list in the report too.">
-        <StaysInCanvas items={items} contents={contents} />
+        <StaysInCanvas items={items} contents={contents} withGrades={setup !== null} />
       </Card>
 
       <div className="text-sm text-slate-600">
@@ -493,10 +528,11 @@ function Review({ courseId, importId, courseTitle, initial, contents, units, ski
   );
 }
 
-const pick = ({ skills, practice, assessments, resources }: { skills: number; practice: number; assessments: number; resources: number }) => ({
+const pick = ({ skills, practice, assessments, handIns, resources }: { skills: number; practice: number; assessments: number; handIns: number; resources: number }) => ({
   skills,
   practice,
   assessments,
+  handIns,
   resources,
 });
 
@@ -514,6 +550,9 @@ const ROLE_NAMES: Record<string, string> = {
 function PageRow({ page, change, units = [] }: { page: ImportItem; change: Change; units?: ImportItem[] }) {
   const role = page.role ?? "page";
   const movable = (role === "page" || role === "assignment") && units.length > 0;
+  // A Canvas assignment: a hand-in, or instructions to read.
+  const choice = page.target !== null;
+  const g = page.grade;
   return (
     <li className="px-3 py-3" data-testid="import-page">
       <div className="flex items-start gap-3">
@@ -528,8 +567,21 @@ function PageRow({ page, change, units = [] }: { page: ImportItem; change: Chang
           {role === "syllabus" ? (
             <p className="text-sm font-medium text-slate-900">Syllabus</p>
           ) : (
-            <div className={movable ? "grid gap-3 sm:grid-cols-[1fr_14rem]" : undefined}>
+            <div className={choice && movable ? "grid gap-3 sm:grid-cols-[1fr_10rem_14rem]" : movable ? "grid gap-3 sm:grid-cols-[1fr_14rem]" : choice ? "grid gap-3 sm:grid-cols-[1fr_10rem]" : undefined}>
               <NameBox item={page} label={`${ROLE_NAMES[role]} name`} max={200} onChange={(title) => change([{ ids: [page.id], set: { title } }], true)} />
+              {choice && (
+                <label className="text-sm text-slate-700">
+                  Becomes
+                  <select
+                    className={inputClass}
+                    value={page.target ?? "resource"}
+                    onChange={(e) => change([{ ids: [page.id], set: { target: e.target.value as "hand_in" | "resource" } }])}
+                  >
+                    <option value="hand_in">Hand-in</option>
+                    <option value="resource">Resource</option>
+                  </select>
+                </label>
+              )}
               {movable && (
                 <label className="text-sm text-slate-700">
                   Put in unit
@@ -555,6 +607,10 @@ function PageRow({ page, change, units = [] }: { page: ImportItem; change: Chang
                 ? "Goes in the class's Syllabus tab, as a draft."
                 : role === "files"
                   ? `A resource listing ${countOf(page.files.length, "file")} (${sizeText(page.files.reduce((n, f) => n + f.bytes, 0))}).`
+                  : page.target === "hand_in"
+                    ? `A hand-in${(g?.points ?? 0) > 0 ? ` worth ${pointsText(g!.points!)}` : ""}${page.files.length ? `, with ${countOf(page.files.length, "file")}` : ""}.${
+                        g?.handsIn === "paper" ? " On paper or in class in Canvas: type its scores in Grades, or let students send a photo." : ""
+                      }`
                   : `Becomes a draft resource${page.files.length ? `, with ${countOf(page.files.length, "file")}` : ""}.`}
             </p>
           </Notes>

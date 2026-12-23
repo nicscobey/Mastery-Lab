@@ -5,6 +5,7 @@
 
 import { isSkipped, type CourseQuestion, type SkippedQuestion } from "./question";
 import { needsSharing, onDay, readFrontTables, readLink, schoolYearOf, weeksBetween, type MonthDay } from "./front-table";
+import { planGradeSetup, type GradeSetup, type ItemGrade } from "./grade-setup";
 import { filesUsedBy } from "./page-html";
 import type { CourseDoc, CourseExport, CourseQuiz } from "./read-course";
 import { itemKey, rowNoteId, startsOf, tableChanges, tableUnitId, type TablePlan, type TableRowPlan } from "./table-choice";
@@ -31,6 +32,10 @@ export type PageFile = { path: string; bytes: number };
 export type Note = { code: string; count?: number; text?: string; total?: number };
 /** U6: a heading, text or link in a unit (from a module, or a home-page table's row). */
 export type NoteKind = "heading" | "text" | "link";
+/** What a quiz or a Canvas assignment becomes. */
+export type ItemTarget = "practice" | "assessment" | "hand_in" | "resource";
+/** An item's grade in Canvas, and how students hand it in (assignments): online, on paper or in class, or neither. */
+export type PlannedGrade = ItemGrade & { handsIn: "online" | "paper" | null };
 export type PlannedItem = {
   kind: "unit" | "skill" | "quiz" | "page" | "note";
   source_id: string;
@@ -38,7 +43,7 @@ export type PlannedItem = {
   /** The Canvas module (a unit item's source_id) it goes in. */
   unit_source_id: string | null;
   include: boolean;
-  target: "practice" | "assessment" | null;
+  target: ItemTarget | null;
   questions: number;
   /** `pictures`: the export files its own questions show (P2), fetched by the browser during review. */
   content: {
@@ -67,6 +72,8 @@ export type PlannedItem = {
   table_place?: number | null;
   /** U6: published in Canvas (for "Keep what was published in Canvas"). */
   published?: boolean;
+  /** Its place in Canvas's gradebook (quizzes and assignments). */
+  grade?: PlannedGrade | null;
 };
 
 /**
@@ -225,6 +232,7 @@ export function planCourse(course: CourseExport, { today = new Date() }: { today
       notes, skipped,
       place: placeOf.get(q.id) ?? null,
       published: publishedOf.get(q.id) ?? false,
+      grade: q.grade && { ...q.grade, handsIn: null },
     });
   }
   items.push(...planPages(course, items, placeOf));
@@ -462,6 +470,29 @@ export function onlyModuleLinks(html: string): boolean {
 
 /** Students hand in something of their own (not a quiz, not on paper). */
 const handIn = (submission: string | undefined) => /online_upload|online_text_entry|online_url|media_recording/.test(submission ?? "");
+/** Only typed, linked or recorded: a STEMwise hand-in takes photos and PDFs. */
+const notAFile = (submission: string | undefined) => handIn(submission) && !/online_upload/.test(submission ?? "");
+/** Handed in on paper, or done in class. */
+const onPaper = (submission: string | undefined) => /^(|none|on_paper)$/.test(submission ?? "");
+
+/**
+ * How a Canvas assignment comes over: one that students hand in, or that has a
+ * score, becomes a hand-in, the one kind of item that keeps both (a paper
+ * one's score is typed in Grades). Outside tools and things that aren't graded
+ * stay resources to read.
+ */
+function assignmentPlan(d: CourseDoc): { target: ItemTarget; handsIn: PlannedGrade["handsIn"]; notes: Note[] } {
+  const points = d.grade?.points ?? 0;
+  const handsIn = handIn(d.submission) ? "online" : onPaper(d.submission) && points > 0 && d.grade!.counts ? "paper" : null;
+  const notes: Note[] = [];
+  if (notAFile(d.submission)) notes.push({ code: "hand-in-not-a-file" });
+  if (handsIn && d.grade && /^(pass_fail|letter_grade|gpa_scale)$/.test(d.grade.type)) notes.push({ code: "graded-by-points" });
+  return { target: handsIn ? "hand_in" : "resource", handsIn, notes };
+}
+
+/** The course's grade setup, as the review page first shows it; null when the export has none. */
+export const planGrades = (course: CourseExport, items: PlannedItem[]): GradeSetup | null =>
+  planGradeSetup(course.grades, items.filter((i) => i.include && i.grade?.counts && i.target !== "resource").map((i) => i.grade!.group));
 
 /**
  * R5 (docs/resources-design.md §6): pages in a module become resources in its
@@ -476,19 +507,24 @@ function planPages(course: CourseExport, others: PlannedItem[], placeOf: Map<str
   const withSize = (paths: string[]): PageFile[] => paths.map((path) => ({ path, bytes: sizeOf.get(path) ?? 0 }));
   const used = new Set(others.flatMap((i) => i.content.pictures ?? []).map((p) => (p.startsWith("web_resources/") ? p : `web_resources/${p}`)));
   const pages: PlannedItem[] = [];
+  // Canvas shows a published assignment on its own list, in a module or not.
+  const worth = new Map(course.grades.groups.map((g) => [g.id, course.grades.weighted ? g.weight : 1]));
+  const graded = (d: CourseDoc) => d.role === "assignment" && d.published && Boolean(d.grade?.counts && (d.grade.points ?? 0) > 0 && worth.get(d.grade.group ?? ""));
   const include = (d: CourseDoc) =>
-    d.role === "syllabus" || (d.role === "front" ? !onlyModuleLinks(d.html) : d.moduleId !== null);
+    d.role === "syllabus" || (d.role === "front" ? !onlyModuleLinks(d.html) : d.moduleId !== null || graded(d));
   for (const d of course.docs) {
     const paths = filesUsedBy(d.html);
     for (const p of paths) used.add(p);
     const notes: Note[] = [];
-    if (d.role === "assignment" && handIn(d.submission)) notes.push({ code: "needs-hand-in" });
+    const assignment = d.role === "assignment" ? assignmentPlan(d) : null;
+    if (assignment) notes.push(...assignment.notes);
     if (d.role === "front" && onlyModuleLinks(d.html)) notes.push({ code: "front-only-links" });
     pages.push({
       kind: "page", source_id: d.id, title: d.title, unit_source_id: d.role === "front" || d.role === "syllabus" ? null : d.moduleId,
-      include: include(d), target: null, questions: 0,
+      include: include(d), target: assignment?.target ?? null, questions: 0,
       content: { role: d.role, html: d.html, files: withSize(paths.filter((p) => sizeOf.has(p))), ...(d.slug ? { slug: d.slug } : {}) },
       notes, skipped: [], place: placeOf.get(d.id) ?? null, published: d.published,
+      ...(assignment && d.grade ? { grade: { ...d.grade, handsIn: assignment.handsIn } } : {}),
     });
   }
   // Files nothing above uses (and that aren't Canvas's own course picture).

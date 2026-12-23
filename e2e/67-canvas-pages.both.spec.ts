@@ -44,7 +44,7 @@ test("pages, the front page, the syllabus and files come over as drafts, their f
   const loose = page.getByRole("region", { name: "Not in a module" });
   await expect(loose.getByRole("checkbox", { name: "Import A page on its own" })).not.toBeChecked();
   await expect(loose.getByRole("checkbox", { name: "Import Bake a loaf" })).not.toBeChecked();
-  await expect(loose).toContainText("In Canvas, students hand something in for this.");
+  await expect(loose).toContainText("A hand-in.");
   // One goes into a unit after all, so Mixing's link to it will work.
   const alone = loose.getByTestId("import-page").filter({ has: page.getByRole("checkbox", { name: "Import A page on its own" }) });
   await alone.getByRole("checkbox").check();

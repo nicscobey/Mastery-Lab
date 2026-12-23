@@ -11,7 +11,7 @@ import { LocalTime } from "@/app/ui/local-time";
 import { StepFace } from "@/app/ui/step-tabs";
 import { requireTeacher } from "@/lib/auth";
 import { getClassContent } from "@/lib/class-content";
-import { getCourseImportItems, getCourseImports } from "@/lib/course-import-data";
+import { getClassGrades, getCourseImportItems, getCourseImports } from "@/lib/course-import-data";
 import { classUnitsPath, courseImportPath, skillImportPath } from "@/lib/paths";
 
 export const metadata: Metadata = {
@@ -75,6 +75,8 @@ async function CourseImport({ courseId, report }: { courseId: string; report: st
   const step = !current || current.status === "uploading" || current.status === "failed" ? 0 : current.status === "done" || current.status === "importing" ? 2 : 1;
   const items = current && (current.status === "review" || current.status === "done") ? await getCourseImportItems(current.id) : [];
 
+  const classGrades = current?.status === "review" ? await getClassGrades(courseId) : null;
+
   return (
     <>
       <PageTop tabs={!asked}>
@@ -103,7 +105,7 @@ async function CourseImport({ courseId, report }: { courseId: string; report: st
         {current && (current.status === "reading" || current.status === "importing") && (
           <CourseImportProgress key={current.status} courseId={courseId} importId={current.id} status={current.status} />
         )}
-        {current?.status === "review" && (
+        {current?.status === "review" && classGrades && (
           <CourseImportReview
             key={current.id}
             courseId={courseId}
@@ -116,6 +118,8 @@ async function CourseImport({ courseId, report }: { courseId: string; report: st
             files={current.files}
             keepPublished={current.keepPublished}
             dateShift={current.dateShift}
+            gradeSetup={current.gradeSetup}
+            classGrades={classGrades}
             units={content.units.map((u) => ({ id: u.id, title: u.title }))}
             skills={content.skills
               .filter((s) => !s.archived)
@@ -130,6 +134,7 @@ async function CourseImport({ courseId, report }: { courseId: string; report: st
             items={items}
             contents={current.contents}
             keepPublished={current.keepPublished}
+            gradeSetup={current.gradeSetup}
           />
         )}
       </div>

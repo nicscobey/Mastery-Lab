@@ -4,7 +4,7 @@ import { countOf, skippedGroups, assignmentKind, type CourseContents, type Impor
 
 const SHOWN = 100;
 
-export function StaysInCanvas({ items, contents }: { items: ImportItem[]; contents: CourseContents | null }) {
+export function StaysInCanvas({ items, contents, withGrades = false }: { items: ImportItem[]; contents: CourseContents | null; withGrades?: boolean }) {
   const groups = skippedGroups(items);
   const total = groups.reduce((n, g) => n + g.questions.length, 0);
   const c = contents?.counts;
@@ -22,7 +22,7 @@ export function StaysInCanvas({ items, contents }: { items: ImportItem[]; conten
         !withNotes && c.headings > 0 && `${countOf(c.headings, "heading")} inside modules`,
         c.rubrics > 0 && countOf(c.rubrics, "rubric"),
         c.outcomes > 0 && countOf(c.outcomes, "outcome"),
-        c.assignmentGroups > 0 && `${countOf(c.assignmentGroups, "assignment group")} and their weights`,
+        !withGrades && c.assignmentGroups > 0 && `${countOf(c.assignmentGroups, "assignment group")} and their weights`,
         !withPages && contents.hasSyllabus && "The syllabus",
       ].filter(Boolean)
     : [];
@@ -102,7 +102,7 @@ export function StaysInCanvas({ items, contents }: { items: ImportItem[]; conten
         </div>
       )}
       <p className="px-5 py-4 text-slate-600">
-        Due dates and access codes aren&rsquo;t copied: you set those when you assign. Grades and student work are never in a Canvas export.
+        {withGrades ? "Access codes aren’t copied: set new ones if you want them." : "Due dates and access codes aren’t copied: you set those when you assign."} Grades and student work are never in a Canvas export.
         {contents?.url && (
           <>
             {" "}

@@ -12,6 +12,7 @@ import { VideoBuilderSkeleton } from "@/app/ui/video/video-builder-skeleton";
 import { requireTeacher } from "@/lib/auth";
 import { getItemGrading } from "@/lib/class-grade-data";
 import { getItemSemester } from "@/lib/semester-data";
+import { getCanvasDue } from "@/lib/canvas-due";
 import { getClassContent } from "@/lib/class-content";
 import { removeHandIn, setHandInArchived, setHandInPeriodArchived } from "@/lib/hand-in-actions";
 import { getHandInPage } from "@/lib/hand-in-data";
@@ -42,7 +43,7 @@ async function HandIn({ courseId, handInId, tab, isNew }: { courseId: string; ha
   const user = await requireTeacher();
   const [content, tutorials] = await Promise.all([getClassContent(user.id, courseId), getCompletedTutorials()]);
   if (!content) notFound();
-  const page = await getHandInPage(content, handInId);
+  const [page, canvasDue] = await Promise.all([getHandInPage(content, handInId), getCanvasDue(courseId, "hand_in", handInId)]);
   if (!page) notFound();
   const { handIn, periods, students, started } = page;
   const grading = await getItemGrading(courseId, page.activityId);
@@ -115,6 +116,7 @@ async function HandIn({ courseId, handInId, tab, isNew }: { courseId: string; ha
         notice={started && !handIn.archived ? await OnlyTestStudent({ kind: "handin", itemId: handIn.id, periods: content.periods }) : null}
         periods={periods}
         unassigned={unassigned}
+        canvasDue={canvasDue}
         students={students}
         activityId={page.activityId}
         semester={semester}

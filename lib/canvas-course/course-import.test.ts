@@ -326,7 +326,7 @@ const asItems = (items: PlannedItem[]): ImportItem[] =>
   items.map((p, i) => ({
     id: `i${i}`, kind: p.kind, sourceId: p.source_id, title: p.title, canvasTitle: p.title, unitSourceId: p.unit_source_id, include: p.include, target: p.target,
     mergeInto: null, existingId: null, questions: p.questions, notes: p.notes, skipped: p.skipped, status: "waiting", own: (p.content.blocks ?? []).filter((b) => b.kind === "question").length, resultId: null, resultKind: null, imported: 0, role: p.content.role ?? null, files: p.content.files ?? [],
-    note: p.content.note ?? null, url: p.content.url ?? null, table: p.content.table ?? null,
+    grade: p.grade ?? null, note: p.content.note ?? null, url: p.content.url ?? null, table: p.content.table ?? null,
     banks: [...new Set((p.content.blocks ?? []).flatMap((b) => (b.kind === "random" ? [b.bankId] : [])))],
     pictures: p.content.pictures ?? [],
   })) as ImportItem[];
@@ -335,7 +335,7 @@ test("the review counts what will be made and which practices are short of quest
   const items = asItems(await planned());
   // Yeast, Flour, Sugar, and the egg practice's own questions.
   // And Bread notes, the one page in a module (R5).
-  assert.deepEqual(importCounts(items), { units: 2, skills: 4, practice: 3, assessments: 1, resources: 1, syllabus: false });
+  assert.deepEqual(importCounts(items), { units: 2, skills: 4, practice: 3, assessments: 1, handIns: 0, resources: 1, syllabus: false });
   const sizes = skillSizes(items);
   const yeast = quizSkills(items.find((i) => i.title === "Yeast practice")!, items, sizes);
   assert.equal(yeast.ids.length, 2);

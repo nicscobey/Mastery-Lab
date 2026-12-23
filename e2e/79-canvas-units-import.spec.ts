@@ -116,7 +116,7 @@ test("2. with modules: Keep it as a page; headings and links in Canvas's order; 
   await page.getByTestId("import-table").getByRole("radio", { name: "Keep it as a page" }).check();
   await expect(page.getByTestId("import-table").getByTestId("import-move-dates")).toHaveCount(0);
   await page.getByTestId("import-visibility").getByRole("radio", { name: "Keep what was published in Canvas" }).check();
-  await expect(page.getByText("What students could see in Canvas is shown. Practice and assessments arrive hidden until you show them.")).toBeVisible();
+  await expect(page.getByText("What students could see in Canvas is shown. Practice, assessments and hand-ins arrive hidden until you show them.")).toBeVisible();
   // Bread unit's headings and links, flagged where they need checking.
   await page.getByRole("button", { name: /^Bread unit/ }).click();
   const notes = page.getByRole("region", { name: "Bread unit" }).getByTestId("import-note");

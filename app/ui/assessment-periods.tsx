@@ -1,5 +1,6 @@
 "use client";
 
+import { CanvasDueNote } from "@/app/ui/canvas-due-note";
 import { Caret } from "@/app/ui/caret";
 import Link from "next/link";
 import { useId, useMemo, useState } from "react";
@@ -102,6 +103,7 @@ export function AssessmentPeriodsTab({
   assigned,
   schoolDays,
   hasCalendar,
+  canvasDue,
   archived,
 }: {
   courseId: string;
@@ -118,6 +120,8 @@ export function AssessmentPeriodsTab({
   schoolDays: SchoolDays | null;
   /** At least one of the class's periods is linked to a school period. */
   hasCalendar: boolean;
+  /** When it was due in Canvas, if that's still to come. */
+  canvasDue: string | null;
   archived: boolean;
 }) {
   const inBrowser = useInBrowser();
@@ -173,6 +177,7 @@ export function AssessmentPeriodsTab({
           schoolDays={schoolDays}
           hasCalendar={hasCalendar}
           blocked={blockers.length > 0}
+          canvasDue={canvasDue}
           more={assigned.length > 0}
         />
       )}
@@ -194,6 +199,7 @@ function AssignPlanner({
   schoolDays,
   hasCalendar,
   blocked,
+  canvasDue,
   more,
 }: {
   courseId: string;
@@ -207,6 +213,7 @@ function AssignPlanner({
   schoolDays: SchoolDays | null;
   hasCalendar: boolean;
   blocked: boolean;
+  canvasDue: string | null;
   more: boolean;
 }) {
   const id = useId();
@@ -215,7 +222,7 @@ function AssignPlanner({
   const [chosen, setChosen] = useState<string[]>([]);
   const [same, setSame] = useState(true);
   const [plans, setPlans] = useState<Record<string, Plan>>(() =>
-    Object.fromEntries(periods.map((p) => [p.id, { opensAt: null, dueAt: null, locksAt: null, dueDay: null, rule: null, meeting: null, note: null, settings: null }])),
+    Object.fromEntries(periods.map((p) => [p.id, { opensAt: null, dueAt: canvasDue, locksAt: null, dueDay: null, rule: null, meeting: null, note: null, settings: null }])),
   );
   const [afterLock, setAfterLock] = useState<AfterLock>("closed");
   const [fill, setFill] = useState<QuickFill | null>(null);
@@ -415,6 +422,7 @@ function AssignPlanner({
         </p>
       )}
 
+      {rows.length > 0 && canvasDue && rows.some((p) => plans[p.id].dueAt === canvasDue) && <CanvasDueNote dueAt={canvasDue} />}
       {rows.length > 0 && (
         <div className="table-box">
           <table className="site-table w-full min-w-[40rem] text-sm" data-testid="dates-table">

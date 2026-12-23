@@ -3,7 +3,8 @@
 import Link from "next/link";
 import { useId, useState } from "react";
 import { inputClass, primaryButtonClass, smallSecondaryButtonClass } from "@/app/ui/form-styles";
-import { localInputToIso } from "@/app/ui/local-time";
+import { CanvasDueNote } from "@/app/ui/canvas-due-note";
+import { isoToLocalInput, localInputToIso } from "@/app/ui/local-time";
 import { showButtonLabel } from "@/lib/visibility";
 import type { ShowInput } from "@/lib/visibility-actions";
 
@@ -23,6 +24,7 @@ export function ShowPanel({
   note,
   practice = false,
   startOn = "now",
+  canvasDue = null,
   busy,
   onShow,
   onCancel,
@@ -42,6 +44,8 @@ export function ShowPanel({
   /** Practice: a blank Due means practice that isn't graded. */
   practice?: boolean;
   startOn?: "now" | "date";
+  /** One item from Canvas: when it was due there, if that's still to come. */
+  canvasDue?: string | null;
   busy: boolean;
   onShow: (input: ShowInput) => void;
   onCancel: () => void;
@@ -52,7 +56,7 @@ export function ShowPanel({
   const [picked, setPicked] = useState<string[]>([]);
   const [when, setWhen] = useState<"now" | "date">(startOn);
   const [date, setDate] = useState("");
-  const [due, setDue] = useState("");
+  const [due, setDue] = useState(() => isoToLocalInput(canvasDue));
   const [problem, setProblem] = useState<string | null>(null);
 
   const chosen = who === "all" ? open.map((p) => p.id) : picked;
@@ -168,6 +172,7 @@ export function ShowPanel({
               <input type="datetime-local" value={due} onChange={(e) => setDue(e.target.value)} className={inputClass} />
             </label>
           </div>
+          {canvasDue && due === isoToLocalInput(canvasDue) && <CanvasDueNote dueAt={canvasDue} />}
           {practice && !due && <p className="text-xs text-slate-500">With no Due, practice isn&rsquo;t graded.</p>}
           <p className="text-xs text-slate-500">Periods that had it before get it back with their old dates.</p>
           {problem && (

@@ -9,6 +9,7 @@
 //   non_cc_assessments/<bank>.xml.qti     a question bank (classic or New Quizzes)
 //   <assignment>/assignment_settings.xml  an assignment
 
+import { readCanvasGrades, readItemGrade, type CanvasGrades, type ItemGrade } from "./grade-setup";
 import { COURSE_LIMITS, CourseImportError } from "./limits";
 import { readPassage, type CoursePassage } from "./passage";
 import { isSkipped, metadata, readQuestion, type CourseQuestion, type SkippedQuestion } from "./question";
@@ -44,6 +45,8 @@ export type CourseQuiz = {
   calculator: "off" | "basic" | "scientific" | null;
   scoreToKeep: "highest" | "latest" | "average";
   parts: QuizPart[];
+  /** Its place in Canvas's gradebook; null: a practice quiz or survey, which has none. */
+  grade: ItemGrade | null;
 };
 /**
  * A page of text from the course (R5): a page, the front page, an
@@ -60,6 +63,8 @@ export type CourseDoc = {
   moduleId: string | null;
   /** Assignments: how students hand it in, as Canvas says ("online_upload,online_text_entry"). */
   submission?: string;
+  /** Assignments: group, points and due date. */
+  grade?: ItemGrade | null;
   /** A page's address name in Canvas (links between pages use it). */
   slug?: string;
   /** Published in Canvas (U6): its module item's state, else its own. */
@@ -86,6 +91,8 @@ export type CourseExport = {
   docs: CourseDoc[];
   /** Every file in the export, by path (R5). */
   files: CourseFile[];
+  /** Assignment groups, their weights, and the late policy. */
+  grades: CanvasGrades;
 };
 
 /** The longest page kept, as Canvas wrote it. */
@@ -244,6 +251,9 @@ export function readCourse(files: Map<string, Uint8Array>): CourseExport {
     const calculator = textOf(meta, "calculator_type");
     const keep = textOf(meta, "scoring_policy");
     const flag = (key: string) => (child(meta, key) && textOf(meta, key) ? yes(textOf(meta, key)) : null);
+    // A quiz's own <assignment> has its group; the quiz itself always has its points and due date.
+    const inGradebook = readItemGrade(child(meta, "assignment"));
+    const own = readItemGrade(meta);
     quizzes.push({
       id: clip(id, 100),
       title,
@@ -258,6 +268,7 @@ export function readCourse(files: Map<string, Uint8Array>): CourseExport {
       calculator: calculator === "none" ? "off" : calculator === "basic" || calculator === "scientific" ? calculator : null,
       scoreToKeep: keep === "keep_latest" ? "latest" : keep === "keep_average" ? "average" : "highest",
       parts,
+      grade: inGradebook && { ...inGradebook, points: inGradebook.points ?? own!.points, dueAt: inGradebook.dueAt ?? own!.dueAt },
     });
     if (quizzes.length > COURSE_LIMITS.quizzes) throw new CourseImportError("That course has too many quizzes to import at once.");
   }
@@ -401,6 +412,7 @@ export function readCourse(files: Map<string, Uint8Array>): CourseExport {
       html: bodyOf(raw).slice(0, DOC_MAX),
       moduleId: moduleOf.get(id) ?? null,
       submission: clip(kind, 200),
+      grade: readItemGrade(a),
       published: shown.get(id) ?? textOf(a, "workflow_state") === "published",
     });
   }
@@ -441,5 +453,6 @@ export function readCourse(files: Map<string, Uint8Array>): CourseExport {
     id: clip(canvasId || settings.attrs.identifier || "", 100),
     title: clip(textOf(settings, "title") || textOf(context, "course_name"), 200) || "Canvas course",
     url, modules, banks, quizzes, pages, assignments, counts, hasSyllabus, schoolYear, docs, files: fileList,
+    grades: readCanvasGrades(open("course_settings/assignment_groups.xml"), open("course_settings/late_policy.xml"), settings),
   };
 }

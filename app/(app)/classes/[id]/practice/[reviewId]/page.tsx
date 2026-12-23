@@ -14,6 +14,7 @@ import { PracticeUnitMenu } from "@/app/ui/practice-unit";
 import { ReviewClasses } from "@/app/ui/review-classes";
 import { requireTeacher } from "@/lib/auth";
 import { getItemSemester } from "@/lib/semester-data";
+import { getCanvasDue } from "@/lib/canvas-due";
 import { getClassContent } from "@/lib/class-content";
 import { classPath, classUnitsPath, practicePath, practicePeriodPath, practicePreviewPath } from "@/lib/paths";
 import { practiceSettingsSummary, parsePracticeTab, practiceStatusTag, skillBlockers, skillsStatus, type PracticeTab } from "@/lib/practice-page";
@@ -49,7 +50,7 @@ async function Practice({ courseId, reviewId, tab: tabParam, isNew }: { courseId
   const user = await requireTeacher();
   const [content, tutorials] = await Promise.all([getClassContent(user.id, courseId), getCompletedTutorials()]);
   if (!content) notFound();
-  const page = await getPracticePage(user.id, content, reviewId);
+  const [page, canvasDue] = await Promise.all([getPracticePage(user.id, content, reviewId), getCanvasDue(content.course.id, "practice", reviewId)]);
   if (!page) {
     // A link with the wrong class (copied by hand, say) goes to the right one.
     const home = await practiceClassOf(user.id, reviewId);
@@ -189,6 +190,7 @@ async function Practice({ courseId, reviewId, tab: tabParam, isNew }: { courseId
             schoolDays={page.schoolDays}
             hasCalendar={page.periods.some((p) => p.linked)}
             defaultAfterLock={page.defaults.afterLock}
+            canvasDue={canvasDue}
             archived={review.archived}
             datesEditor={classRows.length > 0 ? <ReviewClasses courseId={courseId} reviewId={review.id} rows={classRows} plan={classRows.map(toPlanClass)} /> : null}
           />
