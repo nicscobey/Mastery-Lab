@@ -13,7 +13,7 @@ import { ProgressBar } from "@/app/ui/progress-bar";
 import { StudentClassGone, StudentClassHeader, UnitWork } from "@/app/ui/student-class";
 import { flagText, getAttentionFlags, targetOf } from "@/lib/attention";
 import { requireUser } from "@/lib/auth";
-import { findTeacherClass, getClassContent, getClassProficiency } from "@/lib/class-content";
+import { findTeacherClass, getClassProficiency, getClassWork, getPinnedResources, getUnitSkills } from "@/lib/class-content";
 import { periodsLabel, proficientLabel, shortPeriod } from "@/lib/class-units";
 import { getLab } from "@/lib/labs/registry";
 import { KindTag } from "@/app/ui/kind-tag";
@@ -83,20 +83,22 @@ async function ClassOrPeriod({ id, period, unit, view }: { id: string; period: s
 }
 
 async function Overview({ teacherId, courseId, periodId }: { teacherId: string; courseId: string; periodId: string | null }) {
-  const content = await getClassContent(teacherId, courseId);
+  const content = await getClassWork(teacherId, courseId);
   if (!content) notFound();
   const openPeriods = content.periods.filter((p) => !p.archived);
   const selected = openPeriods.find((p) => p.id === periodId) ?? null;
   const inView = new Set(selected ? [selected.id] : openPeriods.map((p) => p.id));
   const current = content.units.find((u) => u.id === content.course.currentUnitId) ?? null;
-  const currentSkills = current ? content.skills.filter((s) => s.unitId === current.id && !s.archived) : [];
+  const skillsRead = current ? getUnitSkills(teacherId, courseId, current.id) : Promise.resolve([]);
 
-  const [watch, flags, proficiency, race, semesters] = await Promise.all([
+  const [currentSkills, watch, flags, proficiency, race, semesters, pinned] = await Promise.all([
+    skillsRead,
     getWatchList(teacherId),
     getAttentionFlags(teacherId, courseId),
-    getClassProficiency(courseId, currentSkills.map((s) => s.id)),
+    skillsRead.then((skills) => getClassProficiency(courseId, skills.map((s) => s.id))),
     getCoursePeriodRace(courseId),
     getSemesterState(courseId),
+    getPinnedResources(courseId),
   ]);
   const ended = (semesters?.terms ?? []).filter((t) => t.ended && !t.readyAt);
   // Watch flags first (the most recent first), then missing work and inactive students.
@@ -222,23 +224,20 @@ async function Overview({ teacherId, courseId, periodId }: { teacherId: string; 
     <div className="space-y-6">
       <ClassHeader content={content} tab="overview" aside={periodFilter} />
 
-      {content.resources.some((r) => r.pinnedAt) && (
+      {pinned.length > 0 && (
         <section aria-labelledby="pinned-title" className="rounded-xl border border-violet-200 bg-violet-50/60 px-5 py-4" data-testid="pinned-resources">
           <h2 id="pinned-title" className="text-sm font-semibold text-slate-900">
             Pinned for the class
           </h2>
           <ul className="mt-2 flex flex-wrap gap-x-6 gap-y-2">
-            {content.resources
-              .filter((r) => r.pinnedAt)
-              .sort((x, y) => x.pinnedAt!.localeCompare(y.pinnedAt!))
-              .map((r) => (
-                <li key={r.resourceId} className="flex items-center gap-2">
-                  <Link href={resourcePath(content.course.id, r.resourceId)} className="font-medium text-brand-700 underline-offset-2 hover:underline">
-                    {r.title}
-                  </Link>
-                  {!r.visible && <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs text-slate-700">Draft</span>}
-                </li>
-              ))}
+            {pinned.map((r) => (
+              <li key={r.id} className="flex items-center gap-2">
+                <Link href={resourcePath(content.course.id, r.id)} className="font-medium text-brand-700 underline-offset-2 hover:underline">
+                  {r.title}
+                </Link>
+                {!r.visible && <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs text-slate-700">Draft</span>}
+              </li>
+            ))}
           </ul>
         </section>
       )}

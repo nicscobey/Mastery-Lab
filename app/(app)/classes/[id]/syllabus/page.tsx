@@ -11,7 +11,7 @@ import { StudentClassGone, StudentClassHeader } from "@/app/ui/student-class";
 import { SyllabusBlocks } from "@/app/ui/syllabus-blocks";
 import { SyllabusEditor } from "@/app/ui/syllabus-editor";
 import { requireUser } from "@/lib/auth";
-import { findTeacherClass, getClassContent } from "@/lib/class-content";
+import { findTeacherClass, getClassFrame } from "@/lib/class-content";
 import { classSettingsPath, classSyllabusPath } from "@/lib/paths";
 import type { FileMap } from "@/lib/rich-render";
 import { getStudentCourses, resolveStudentClass } from "@/lib/student-pages-data";
@@ -42,7 +42,7 @@ async function SyllabusTab({ id, preview }: { id: string; preview: boolean }) {
   if (user.isTeacher) {
     const found = await findTeacherClass(user.id, id);
     if (found?.kind === "period") redirect(classSyllabusPath(found.courseId));
-    const content = found?.kind === "course" ? await getClassContent(user.id, id) : null;
+    const content = found?.kind === "course" ? await getClassFrame(user.id, id) : null;
     if (!content) notFound();
     const data = await getSyllabus(id);
     if (!data) notFound();

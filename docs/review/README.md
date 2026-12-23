@@ -25,6 +25,14 @@ Each has a recommended answer in the place named.
 9. ~~Cleaning up unused picture files~~ **Answered Dec 20: clean up.**
    Built on `picture-cleanup` (below).
 
+# Class tabs load only what they show (Dec 22, 2026)
+
+Branch `claude/project-thread-i9mjx3`. Review and hand test:
+`docs/review/class-tabs-load-less.md`. No migrations.
+
+- Overview, Students, Grades, Syllabus and Settings no longer load the whole
+  class. Nothing on them should look different.
+
 # Gradebook column widths and item menus (Dec 22, 2026)
 
 Branch `claude/project-thread-g6ai23` (on `main`). Drag a heading's edge on

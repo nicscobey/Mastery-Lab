@@ -1,5 +1,5 @@
 import { io } from "next/cache";
-import { getClassContent, type ClassContent, type ClassPeriod } from "@/lib/class-content";
+import { getClassWork, type ClassPeriod, type ClassWork } from "@/lib/class-content";
 import {
   allSkillsProficient,
   handInHandedIn,
@@ -116,7 +116,7 @@ export type GradesAverageRow = {
 };
 
 export type ClassGrades = {
-  content: ClassContent;
+  content: ClassWork;
   /** Open periods (the chips). */
   periods: ClassPeriod[];
   selected: ClassPeriod | null;
@@ -257,7 +257,7 @@ const num = (v: number | string | null) => (v === null ? null : Number(v));
 
 /** The Grades tab for one class, or null if it isn't the teacher's class. */
 export async function getClassGrades(teacherId: string, courseId: string, query: GradesQuery): Promise<ClassGrades | null> {
-  const content = await getClassContent(teacherId, courseId);
+  const content = await getClassWork(teacherId, courseId);
   if (!content) return null;
   await io();
 

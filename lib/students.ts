@@ -1,7 +1,7 @@
 import { io } from "next/cache";
 import { flagText, getAttentionFlags, targetOf, type AttentionFlag, type AttentionTarget } from "@/lib/attention";
 import { carryCounts, type CarryCount } from "@/lib/carry-progress";
-import { getClassContent, type ClassContent, type ClassSkill } from "@/lib/class-content";
+import { getClassContent, getClassFrame, getUnitSkills, type ClassContent, type ClassFrame } from "@/lib/class-content";
 import { isUuid } from "@/lib/classes";
 import { getWatchList, type WatchItem } from "@/lib/dashboard";
 import type { LabCellStatus } from "@/lib/lab-grades";
@@ -49,7 +49,7 @@ export type RosterRow = {
 };
 
 export type ClassStudents = {
-  content: ClassContent;
+  content: ClassFrame;
   periods: PeriodCard[];
   currentUnit: { id: string; title: string } | null;
   /** Active students in roster order (needs attention first, then by name). */
@@ -71,12 +71,13 @@ type StatusRow = {
 
 /** The Students tab: period cards with class codes, and the roster. Null if it isn't the teacher's class. */
 export async function getClassStudents(teacherId: string, courseId: string): Promise<ClassStudents | null> {
-  const content = await getClassContent(teacherId, courseId);
+  const content = await getClassFrame(teacherId, courseId);
   if (!content) return null;
+  const current = content.units.find((u) => u.id === content.course.currentUnitId) ?? null;
   await io();
   const supabase = await createClient();
   const periodIds = content.periods.map((p) => p.id);
-  const [codes, enrollments, extra, statuses, attempts, watch, flags, starWeek] = await Promise.all([
+  const [codes, enrollments, extra, statuses, attempts, watch, flags, starWeek, unitSkills] = await Promise.all([
     periodIds.length ? supabase.from("class_join_codes").select("class_id, code, enabled, expires_at").in("class_id", periodIds) : empty(),
     periodIds.length
       ? supabase.from("class_enrollments").select("class_id, student_id, status, joined_at, removed_at").in("class_id", periodIds)
@@ -97,6 +98,7 @@ export async function getClassStudents(teacherId: string, courseId: string): Pro
     getAttentionFlags(teacherId, courseId),
     // Optional: if it can't be read, the two columns show a dash.
     supabase.rpc("class_star_activity", { p_course_id: courseId }),
+    current ? getUnitSkills(teacherId, courseId, current.id) : [],
   ]);
   const weekFor = starWeek.error
     ? null
@@ -124,8 +126,7 @@ export async function getClassStudents(teacherId: string, courseId: string): Pro
   ]);
   const extraFor = new Map((extra.data ?? []).map((r) => [r.student_id, Number(r.time_multiplier)]));
   const lastActive = latestActivity((statuses.data ?? []) as StatusRow[], [...(attempts.data ?? []), ...labSaves]);
-  const current = content.units.find((u) => u.id === content.course.currentUnitId) ?? null;
-  const unitSkillIds = current ? skillsOfUnit(content.skills, current.id).map((s) => s.id) : [];
+  const unitSkillIds = unitSkills.map((s) => s.id);
   const proficientIn = new Map<string, Set<string>>();
   for (const r of (statuses.data ?? []) as StatusRow[]) {
     if (r.status !== "proficient") continue;
@@ -435,11 +436,6 @@ export async function getClassStudent(teacherId: string, courseId: string, stude
 }
 
 // ---------------------------------------------------------------------------
-
-/** Skills placed in a unit of this class (own and shared), not archived, in their order. */
-export function skillsOfUnit(skills: ClassSkill[], unitId: string | null): ClassSkill[] {
-  return skills.filter((s) => s.unitId === unitId && !s.archived);
-}
 
 const active = (rows: Enrollment[]) => rows.some((r) => r.status === "active");
 
