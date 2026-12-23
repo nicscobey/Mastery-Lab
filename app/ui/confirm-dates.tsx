@@ -1,0 +1,133 @@
+"use client";
+
+import { useState } from "react";
+import { primaryButtonClass, secondaryButtonClass } from "@/app/ui/form-styles";
+import { Message } from "@/app/ui/message";
+import { useReportSaving, type SaveResult, type SaveState } from "@/app/ui/save-status";
+import { changedDates, confirmWords, type WorkDates } from "@/lib/confirm-dates";
+
+// Dates on assigned work (docs/ux-principles.md §5): changing one doesn't
+// save it. The period keeps its dates until the teacher clicks a button that
+// says what will happen ("Move Period 2 to Mon, Jan 11"), or Cancel.
+
+/** `fromServer`: the dates as saved. `save` sends the new ones. */
+export function useWorkDates<T extends WorkDates>(fromServer: T, save: (dates: T) => Promise<SaveResult>) {
+  const [saved, setSaved] = useState(fromServer);
+  const [draft, setDraft] = useState<{ dates: T; at: number } | null>(null);
+  const [saving, setSaving] = useState<SaveState>("idle");
+  const [error, setError] = useState<string | null>(null);
+  // Changed somewhere else (Shift all dates, Close now): those are the dates
+  // now, and a change typed over the old ones is let go.
+  const key = JSON.stringify(fromServer);
+  const [seen, setSeen] = useState(key);
+  if (seen !== key) {
+    setSeen(key);
+    if (changedDates(saved, fromServer).length > 0) setDraft(null);
+    setSaved(fromServer);
+  }
+  const dates = draft?.dates ?? saved;
+  const waiting = draft !== null && changedDates(saved, draft.dates).length > 0;
+  const state: SaveState = saving === "saving" ? "saving" : waiting ? (error ? "failed" : "waiting") : saving;
+  useReportSaving(state);
+  return {
+    /** As typed, for the fields. */
+    dates,
+    /** What students have. */
+    saved,
+    waiting,
+    busy: saving === "saving",
+    state,
+    error,
+    at: draft?.at ?? 0,
+    change: (next: T) => {
+      setError(null);
+      setDraft({ dates: next, at: Date.now() });
+    },
+    cancel: () => {
+      setError(null);
+      setDraft(null);
+    },
+    confirm: async () => {
+      if (!draft) return;
+      setSaving("saving");
+      setError(null);
+      let problem: string | null = null;
+      try {
+        problem = (await save(draft.dates))?.error ?? null;
+      } catch {
+        problem = "Couldn't reach STEMwise. Check your connection, then try again.";
+      }
+      if (problem) {
+        setSaving("idle");
+        setError(problem);
+        return;
+      }
+      setSaved(draft.dates);
+      // Typed again while it saved: that change waits for its own click.
+      setDraft((cur) => (cur === draft ? null : cur));
+      setSaving("saved");
+    },
+  };
+}
+
+/** The yellow box under a period's dates while a change waits. `problem`: why these dates can't be used. */
+export function ConfirmDates<T extends WorkDates>({
+  label,
+  work,
+  problem = null,
+  oneWay = false,
+  disabled = false,
+  onCancel,
+}: {
+  label: string;
+  work: ReturnType<typeof useWorkDates<T>>;
+  problem?: string | null;
+  /** Once it opens, its dates can only move later. */
+  oneWay?: boolean;
+  disabled?: boolean;
+  onCancel?: () => void;
+}) {
+  if (!work.waiting) return null;
+  const words = confirmWords(label, work.saved, work.dates, { now: work.at, oneWay });
+  return (
+    <Message kind="warn" testId="dates-waiting" className="text-left text-sm">
+      <div className="flex flex-wrap items-center gap-3">
+        <div className="min-w-0 flex-1 basis-60 text-slate-900" role="status">
+          <p>
+            <span className="font-semibold">Not changed yet:</span> {words.still}
+          </p>
+          {problem ? <p className="font-medium text-red-700">{problem}</p> : words.warning && <p>{words.warning}</p>}
+          {work.error && <p className="font-medium text-red-700">Not saved: {work.error}</p>}
+        </div>
+        <button
+          type="button"
+          className={secondaryButtonClass}
+          disabled={work.busy}
+          onClick={() => {
+            work.cancel();
+            onCancel?.();
+          }}
+        >
+          Cancel
+        </button>
+        <button type="button" className={`${primaryButtonClass} max-w-full whitespace-normal`} disabled={work.busy || disabled || problem !== null} aria-busy={work.busy} onClick={() => void work.confirm()} data-testid="confirm-dates">
+          {work.busy ? "Saving…" : words.button}
+        </button>
+      </div>
+    </Message>
+  );
+}
+
+/** The same box as a table row of its own, under the period's. It stays in view when a phone scrolls the table sideways. */
+export function ConfirmDatesRow<T extends WorkDates>({ columns, ...props }: { columns: number } & Parameters<typeof ConfirmDates<T>>[0]) {
+  if (!props.work.waiting) return null;
+  return (
+    <tr className="row-more">
+      <td colSpan={columns} className="px-3 py-2">
+        <div className="sticky left-3 max-w-[min(100%,calc(100vw-4.5rem))]">
+          <ConfirmDates {...props} />
+        </div>
+      </td>
+    </tr>
+  );
+}

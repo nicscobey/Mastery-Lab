@@ -19,6 +19,10 @@ const names = async (page: Page) => rows(page).locator('input[aria-label$="name"
 const savedNow = async (page: Page) => {
   await expect(pill(page)).toHaveAttribute("data-state", "saved");
 };
+/** Everything typed is kept, and new weights need their own click. */
+const waitingNow = async (page: Page) => {
+  await expect(pill(page)).toHaveAttribute("data-state", "waiting");
+};
 
 test("a new class has no categories: the tip, the empty state, and the starting set", async ({ page }) => {
   await page.goto(`/classes/${seed.bio.id}`);
@@ -31,6 +35,8 @@ test("a new class has no categories: the tip, the empty state, and the starting 
 
   await page.getByRole("button", { name: /Use Tests 40/ }).click();
   await savedNow(page);
+  // No grades yet, and one click picked them: nothing waits.
+  await expect(page.getByTestId("weights-waiting")).toHaveCount(0);
   expect(await names(page)).toEqual(["Tests", "Quizzes", "Labs", "Practice"]);
   await expect(page.getByTestId("weight-total")).toHaveText("Total 100% ✓");
 
@@ -42,11 +48,13 @@ test("a new class has no categories: the tip, the empty state, and the starting 
   await expect(page.getByTestId("one-time-tip")).toHaveCount(0);
 });
 
-test("weights, names and order save as they change; a check that fails says so", async ({ page }) => {
+test("names and order save as they change, and new weights wait; a check that fails says so", async ({ page }) => {
+  // Reloading with new weights waiting: the browser asks first.
+  page.on("dialog", (d) => void d.accept());
   await page.goto(url);
   await page.getByLabel("Tests weight, percent").fill("35");
   await expect(page.getByTestId("weight-total")).toHaveText("Total 95%: 5% to go");
-  await savedNow(page);
+  await waitingNow(page);
   await expect(page.getByTestId("categories").getByTestId("saved-check")).toHaveAttribute("data-visible", "true");
 
   // Two with the same name: not saved, and it says why.
@@ -58,18 +66,42 @@ test("weights, names and order save as they change; a check that fails says so",
   await expect(page.getByTestId("weight-total")).toHaveText("Total 100% ✓");
 
   await page.getByRole("button", { name: "Move Labs up" }).click();
-  await savedNow(page);
+  await waitingNow(page);
   await page.reload();
   expect(await names(page)).toEqual(["Tests", "Labs", "Quizzes and checks", "Practice"]);
   await expect(page.getByLabel("Tests weight, percent")).toHaveValue("35");
 
-  // Without weights, the weights and the total are hidden.
+  // The new weights are kept, and wait: Cancel brings back the old ones, and only them.
+  const waiting = page.getByTestId("weights-waiting");
+  await expect(waiting).toContainText("Grades still use the old weights");
+  await expect(waiting).toContainText("The new ones would change no grades.");
+  await expect(rows(page).first().getByTestId("weight-now")).toHaveText("Now 40%");
+  await waiting.getByRole("button", { name: "Cancel" }).click();
+  await expect(waiting).toHaveCount(0);
+  await expect(page.getByLabel("Tests weight, percent")).toHaveValue("40");
+  expect(await names(page)).toEqual(["Tests", "Labs", "Quizzes and checks", "Practice"]);
+  await page.getByLabel("Tests weight, percent").fill("35");
+  await page.getByLabel("Quizzes and checks weight, percent").fill("30");
+  await waiting.getByRole("button", { name: "Use these weights" }).click();
+  await expect(page.getByTestId("toast")).toContainText("Grades use the new weights.");
+  await expect(waiting).toHaveCount(0);
+  await page.reload();
+  await expect(page.getByLabel("Tests weight, percent")).toHaveValue("35");
+  await expect(waiting).toHaveCount(0);
+
+  // Without weights, the weights and the total are hidden. The switch waits too.
   await page.getByRole("switch", { name: /Weight the categories/ }).click();
-  await savedNow(page);
+  await waitingNow(page);
   await expect(page.getByTestId("weight-total")).toHaveCount(0);
   await page.reload();
   await expect(page.getByRole("switch", { name: /Weight the categories/ })).toHaveAttribute("aria-checked", "false");
+  await expect(waiting).toContainText("Grades still use the weights");
+  await waiting.getByRole("button", { name: "Stop using weights" }).click();
+  await expect(waiting).toHaveCount(0);
   await page.getByRole("switch", { name: /Weight the categories/ }).click();
+  await expect(waiting).toContainText("Grades don’t use the weights yet");
+  await waiting.getByRole("button", { name: "Use these weights" }).click();
+  await expect(waiting).toHaveCount(0);
   await savedNow(page);
 });
 

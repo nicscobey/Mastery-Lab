@@ -249,7 +249,8 @@ export function BuilderShell({
             <WaitingTooLong ready={ready} className="mt-4" />
             <div className="mt-4">
               <OneTimeTip tipKey="autosave_tip" show={showTip}>
-                There&rsquo;s no Save button: STEMwise saves every change as you make it. Students see nothing until you Assign.
+                There&rsquo;s no Save button: STEMwise saves every change as you make it. Students see nothing until you Assign. After
+                that, new dates wait for their own button.
               </OneTimeTip>
             </div>
             {notice}

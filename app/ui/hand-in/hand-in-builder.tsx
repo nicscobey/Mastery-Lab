@@ -9,6 +9,7 @@ import { ChoiceField, NotDefault, Row } from "@/app/ui/assessment-settings";
 import { BuilderShell } from "@/app/ui/builder-shell";
 import { inputClass, primaryButtonClass, secondaryButtonClass } from "@/app/ui/form-styles";
 import { LocalTime } from "@/app/ui/local-time";
+import { ConfirmDatesRow, useWorkDates } from "@/app/ui/confirm-dates";
 import { SavedCheck, useAutosave } from "@/app/ui/save-status";
 import type { ItemSemester } from "@/lib/semester-data";
 import { FullEditor } from "@/app/ui/editor/full-editor";
@@ -509,59 +510,55 @@ function datesProblem(d: { opensAt: string; dueAt: string | null; closesAt: stri
 }
 
 function AssignedRow({ courseId, row, disabled, actions }: { courseId: string; row: HandInPeriodRow; disabled: boolean; actions: React.ReactNode }) {
-  const [dates, setDates] = useState({ opensAt: row.opensAt, dueAt: row.dueAt, closesAt: row.closesAt });
-  const [problem, setProblem] = useState<string | null>(null);
-  const save = useAutosave((v: { opensAt: string; dueAt: string | null; closesAt: string | null }) => saveHandInPeriod(courseId, row.id, v));
+  const [noOpens, setNoOpens] = useState(false);
+  const work = useWorkDates({ opensAt: row.opensAt, dueAt: row.dueAt, closesAt: row.closesAt }, (d) => saveHandInPeriod(courseId, row.id, d));
+  const dates = work.dates;
   const change = (next: { opensAt: string | null; dueAt: string | null; closesAt: string | null }) => {
-    if (!next.opensAt) {
-      setProblem("Choose when it opens.");
-      return;
-    }
-    const d = { opensAt: next.opensAt, dueAt: next.dueAt, closesAt: next.closesAt };
-    setDates(d);
-    const p = datesProblem(d);
-    setProblem(p);
-    if (!p) save.saveNow(d);
+    setNoOpens(!next.opensAt);
+    if (next.opensAt) work.change({ ...next, opensAt: next.opensAt });
   };
   const off = disabled || row.archived;
   return (
-    <tr data-testid={`hand-in-period-${row.label}`}>
-      <th scope="row" className="px-3 py-2 text-left font-medium whitespace-nowrap text-slate-900">
-        {row.label}
-        {row.archived && <span className="ml-2 rounded bg-slate-100 px-1.5 py-0.5 text-xs font-normal text-slate-600">Archived</span>}
-      </th>
-      <td className="px-3 py-2">
-        <DateTimeInput label={`Opens for ${row.label}`} value={dates.opensAt} disabled={off} onChange={(v) => change({ ...dates, opensAt: v })} />
-      </td>
-      <td className="px-3 py-2">
-        <DateTimeInput
-          label={`Due for ${row.label}`}
-          value={dates.dueAt}
-          disabled={off}
-          placeholder="No due date"
-          onChange={(v) => change({ ...dates, dueAt: v })}
-          testId={`hand-in-due-${row.label}`}
-        />
-      </td>
-      <td className="px-3 py-2">
-        <DateTimeInput
-          label={`Last time to hand in for ${row.label}`}
-          value={dates.closesAt}
-          disabled={off}
-          placeholder="Any time"
-          onChange={(v) => change({ ...dates, closesAt: v })}
-          testId={`hand-in-closes-${row.label}`}
-        />
-        {problem ? (
-          <p role="alert" className="mt-1 text-xs text-red-700">
-            {problem}
-          </p>
-        ) : (
-          <SavedCheck state={save.state} error={save.error} />
-        )}
-      </td>
-      <td className="px-3 py-2 text-right">{actions}</td>
-    </tr>
+    <>
+      <tr data-testid={`hand-in-period-${row.label}`}>
+        <th scope="row" className="px-3 py-2 text-left font-medium whitespace-nowrap text-slate-900">
+          {row.label}
+          {row.archived && <span className="ml-2 rounded bg-slate-100 px-1.5 py-0.5 text-xs font-normal text-slate-600">Archived</span>}
+        </th>
+        <td className="px-3 py-2">
+          <DateTimeInput label={`Opens for ${row.label}`} value={dates.opensAt} disabled={off} onChange={(v) => change({ ...dates, opensAt: v })} />
+        </td>
+        <td className="px-3 py-2">
+          <DateTimeInput
+            label={`Due for ${row.label}`}
+            value={dates.dueAt}
+            disabled={off}
+            placeholder="No due date"
+            onChange={(v) => change({ ...dates, dueAt: v })}
+            testId={`hand-in-due-${row.label}`}
+          />
+        </td>
+        <td className="px-3 py-2">
+          <DateTimeInput
+            label={`Last time to hand in for ${row.label}`}
+            value={dates.closesAt}
+            disabled={off}
+            placeholder="Any time"
+            onChange={(v) => change({ ...dates, closesAt: v })}
+            testId={`hand-in-closes-${row.label}`}
+          />
+          {noOpens ? (
+            <p role="alert" className="mt-1 text-xs text-red-700">
+              Choose when it opens.
+            </p>
+          ) : (
+            <SavedCheck state={work.state === "failed" ? "idle" : work.state} />
+          )}
+        </td>
+        <td className="px-3 py-2 text-right">{actions}</td>
+      </tr>
+      {!off && <ConfirmDatesRow columns={5} label={row.label} work={work} problem={noOpens ? "Choose when it opens." : datesProblem(dates)} onCancel={() => setNoOpens(false)} />}
+    </>
   );
 }
 

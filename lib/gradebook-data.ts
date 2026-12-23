@@ -9,6 +9,8 @@ import { createClient } from "@/lib/supabase/server";
 
 export type GradebookSettings = {
   weighted: boolean;
+  /** The switch, as changed and waiting to be used; null = nothing waits. */
+  weightedDraft: boolean | null;
   categories: GradebookCategory[];
   defaults: CourseDefaults;
   drafts: Record<DefaultsKind, number>;
@@ -17,24 +19,27 @@ export type GradebookSettings = {
 export async function getGradebookSettings(courseId: string): Promise<GradebookSettings> {
   await io();
   const supabase = await createClient();
-  const [course, categories, items, defaults, drafts] = await Promise.all([
+  const [course, categories, items, defaults, drafts, weightedDraft] = await Promise.all([
     supabase.from("courses").select("weighted_categories").eq("id", courseId).single(),
-    supabase.from("gradebook_categories").select("id, name, weight, position, drop_lowest, drop_draft").eq("course_id", courseId).order("position"),
+    supabase.from("gradebook_categories").select("id, name, weight, weight_draft, position, drop_lowest, drop_draft").eq("course_id", courseId).order("position"),
     supabase.from("activities").select("category_id").eq("course_id", courseId).not("category_id", "is", null).limit(5000),
     supabase.rpc("course_defaults_of", { p_course_id: courseId }),
     supabase.rpc("course_draft_counts", { p_course_id: courseId }),
+    supabase.from("course_weight_drafts").select("weighted").eq("course_id", courseId).maybeSingle(),
   ]);
-  if (course.error || categories.error || items.error || defaults.error || drafts.error) {
+  if (course.error || categories.error || items.error || defaults.error || drafts.error || weightedDraft.error) {
     throw new Error("Could not load the gradebook settings.");
   }
   const counts = new Map<string, number>();
   for (const row of items.data ?? []) counts.set(row.category_id as string, (counts.get(row.category_id as string) ?? 0) + 1);
   return {
     weighted: Boolean(course.data.weighted_categories),
+    weightedDraft: weightedDraft.data ? Boolean(weightedDraft.data.weighted) : null,
     categories: (categories.data ?? []).map((c) => ({
       id: c.id as string,
       name: c.name as string,
       weight: Number(c.weight),
+      weightDraft: c.weight_draft === null ? null : Number(c.weight_draft),
       items: counts.get(c.id as string) ?? 0,
       drop: Number(c.drop_lowest),
       dropDraft: c.drop_draft === null ? null : Number(c.drop_draft),

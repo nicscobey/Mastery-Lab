@@ -152,6 +152,24 @@ test("4. Periods & dates: quick fill (or typed), Grade locks, Assign; then Perio
   await expect(row.getByTestId("due-status")).toContainText("Grade locks");
   await expect(row.getByTestId("progress-text")).toContainText("not started");
   await expect(page.getByTestId("header-progress")).toBeVisible();
+  // Grade locks waits for a click, and so does what happens after it.
+  const lockAt = row.getByLabel("Grade locks, Period 2", { exact: true });
+  await lockAt.fill(local(46, 15));
+  await expect(row.getByTestId("dates-waiting")).toContainText("Period 2’s grade still locks");
+  await row.getByTestId("dates-waiting").getByRole("button", { name: "Cancel" }).click();
+  await expect(lockAt).toHaveValue(local(45, 15));
+  await lockAt.fill(local(46, 15));
+  await row.getByRole("button", { name: /^Lock Period 2’s grade / }).click();
+  await expect(row.getByTestId("dates-waiting")).toHaveCount(0);
+  await row.getByLabel("After the grade locks, Period 2").selectOption("closed");
+  await row.getByRole("button", { name: "Close Period 2 when the grade locks" }).click();
+  await expect(row.getByTestId("dates-waiting")).toHaveCount(0);
+  await row.getByLabel("After the grade locks, Period 2").selectOption("practice");
+  await row.getByRole("button", { name: "Let Period 2 keep practicing" }).click();
+  await expect(row.getByTestId("dates-waiting")).toHaveCount(0);
+  await page.reload();
+  await expect(lockAt).toHaveValue(local(46, 15));
+  await expect(row.getByLabel("After the grade locks, Period 2")).toHaveValue("practice");
   // Period 3 and Period 5 are still there to assign.
   await expect(page.getByTestId("assign-planner")).toContainText("Assign to more periods");
   // The skills can still change; only ready skills can be added now.

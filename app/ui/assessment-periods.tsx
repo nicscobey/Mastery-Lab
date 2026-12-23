@@ -6,7 +6,8 @@ import { useId, useMemo, useState } from "react";
 import { GoToTab, useLiveSettings } from "@/app/ui/assessment-shell";
 import { inputClass, primaryButtonClass, secondaryButtonClass } from "@/app/ui/form-styles";
 import { isoToLocalInput, localInputToIso, useInBrowser } from "@/app/ui/local-time";
-import { SavedCheck, useAutosave } from "@/app/ui/save-status";
+import { ConfirmDates, useWorkDates } from "@/app/ui/confirm-dates";
+import { bothSaves, SavedCheck, useAutosave } from "@/app/ui/save-status";
 import { useToast } from "@/app/ui/toast";
 import {
   assignAssessment,
@@ -43,7 +44,7 @@ import { dateLabel, todayIn, yearMonths } from "@/lib/school-calendar";
 // The Periods & dates tab for assessments (docs/one-page-builder-design.md
 // §5; docs/due-days-design.md §2.4–§2.5, §4.2–§4.4). Top to bottom: what
 // stops assigning (with a button to fix it), the periods already assigned
-// (each row edited in place, saved as it changes), then for the others:
+// (each row edited in place; its dates wait for a click), then for the others:
 // "Assign to" chips, "Same dates for every period", quick fill from each
 // period's own school calendar and bell times, the dates table (Opens, Due,
 // Grade locks; one row, or one per period), after the grade locks, and the
@@ -829,6 +830,8 @@ function PeriodSettingsPopover({
 
 // An assigned period, edited in place (§5.3) -------------------------------------------
 
+type RowDates = Pick<PeriodRowInput, "opensAt" | "dueAt" | "locksAt" | "afterLock" | "dueDay" | "rule">;
+
 function AssignedRow({
   courseId,
   row,
@@ -846,49 +849,28 @@ function AssignedRow({
   now: number;
   testArchived: boolean;
 }) {
-  const [value, setValue] = useState({
-    opensAt: row.opensAt as string | null,
-    dueAt: row.dueAt,
-    locksAt: row.locksAt,
-    afterLock: row.afterLock,
-    dueDay: row.dueDay,
-    rule: row.rule,
-    settings: row.settings,
-  });
+  const [settings, setSettings] = useState(row.settings);
   const [note, setNote] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const save = useAutosave((v: typeof value) =>
+  const send = (d: RowDates, s: PeriodSettings) =>
     saveAssessmentPeriod(courseId, row.id, {
-      opensAt: v.opensAt,
-      dueAt: v.dueAt,
-      locksAt: v.locksAt,
-      afterLock: v.afterLock,
-      dueDay: v.dueDay,
-      rule: v.rule,
-      settings: { reference_sheet_ids: v.settings.sheets, calculator: v.settings.calculator, results_release: v.settings.release, show_answers: v.settings.showAnswers },
-    }),
+      ...d,
+      settings: { reference_sheet_ids: s.sheets, calculator: s.calculator, results_release: s.release, show_answers: s.showAnswers },
+    });
+  // Dates wait for a click; the Settings pop-up saves as it changes, with the dates students have.
+  const work = useWorkDates<RowDates>(
+    { opensAt: row.opensAt, dueAt: row.dueAt, locksAt: row.locksAt, afterLock: row.afterLock, dueDay: row.dueDay, rule: row.rule },
+    (d) => send(d, settings),
   );
-  // Dates saved elsewhere (Shift all dates): shown here, unless this row has
-  // a change of its own still saving.
-  const savedDates = `${row.opensAt}|${row.dueAt}|${row.locksAt}|${row.dueDay}|${row.rule}`;
-  const [seenDates, setSeenDates] = useState(savedDates);
-  if (seenDates !== savedDates) {
-    setSeenDates(savedDates);
-    if (save.state !== "saving") {
-      setValue((v) => ({ ...v, opensAt: row.opensAt, dueAt: row.dueAt, locksAt: row.locksAt, dueDay: row.dueDay, rule: row.rule }));
-    }
-  }
-  const problem = datesProblem(value, now, { assigned: true });
+  const save = useAutosave((s: PeriodSettings) => send(work.saved, s));
+  const value = work.dates;
+  const problem = work.waiting ? datesProblem(value, now, { assigned: true }) : null;
   const readOnly = row.archived || testArchived;
-  const change = (next: typeof value, at: "now" | "later" = "later") => {
-    setValue(next);
-    const p = datesProblem(next, now, { assigned: true });
-    if (p) return;
-    if (at === "now") save.saveNow(next);
-    else save.schedule(next);
-  };
-  const typed = (field: "opensAt" | "dueAt" | "locksAt", v: string | null) =>
+  const change = (next: RowDates) => work.change(next);
+  const typed = (field: "opensAt" | "dueAt" | "locksAt", v: string | null) => {
+    setNote(null);
     change({ ...value, [field]: v, ...(field === "locksAt" ? {} : { rule: value.rule ? ("exact" as const) : null, dueDay: null }) });
+  };
 
   async function plusOneDay() {
     if (value.rule && value.rule !== "exact" && value.dueDay && row.linked) {
@@ -901,11 +883,11 @@ function AssignedRow({
       const to = value.rule === "end_of_class" ? m.endsAt : m.startsAt;
       const locksAt = value.locksAt && value.dueAt ? new Date(Date.parse(value.locksAt) + Date.parse(to) - Date.parse(value.dueAt)).toISOString() : null;
       setNote(`${m.dayTitle ? `${m.dayTitle} · ` : ""}${dateLabel(m.meetsOn)}`);
-      change({ ...value, opensAt: value.rule === "end_of_class" && !row.opened ? m.startsAt : value.opensAt, dueAt: to, dueDay: m.meetsOn, locksAt }, "now");
+      change({ ...value, opensAt: value.rule === "end_of_class" && !row.opened ? m.startsAt : value.opensAt, dueAt: to, dueDay: m.meetsOn, locksAt });
       return;
     }
     const day = (iso: string | null) => (iso ? new Date(Date.parse(iso) + 86_400_000).toISOString() : null);
-    change({ ...value, opensAt: row.opened ? value.opensAt : day(value.opensAt), dueAt: day(value.dueAt), locksAt: day(value.locksAt) }, "now");
+    change({ ...value, opensAt: row.opened ? value.opensAt : day(value.opensAt), dueAt: day(value.dueAt), locksAt: day(value.locksAt) });
   }
 
   return (
@@ -930,7 +912,7 @@ function AssignedRow({
                 ? "Set by hand"
                 : null}
         </span>
-        <SavedCheck state={save.state} error={save.error} />
+        <SavedCheck {...bothSaves(save, { state: work.state, error: null })} />
       </div>
       {!readOnly && (
         <div className="flex flex-wrap items-end gap-3">
@@ -960,11 +942,14 @@ function AssignedRow({
           <PeriodSettingsPopover
             label={row.label}
             item={item}
-            value={value.settings}
+            value={settings}
             sheets={sheets}
             sheetTitle={sheetTitle}
             disabled={row.opened}
-            onChange={(s) => change({ ...value, settings: s }, "now")}
+            onChange={(s) => {
+              setSettings(s);
+              save.saveNow(s);
+            }}
           />
         </div>
       )}
@@ -978,20 +963,20 @@ function AssignedRow({
             ] as const
           ).map(([v, l]) => (
             <label key={v} className="flex items-center gap-1.5">
-              <input type="radio" name={`after-${row.id}`} checked={value.afterLock === v} onChange={() => change({ ...value, afterLock: v }, "now")} className="accent-brand-600" />
+              <input type="radio" name={`after-${row.id}`} checked={value.afterLock === v} onChange={() => change({ ...value, afterLock: v })} className="accent-brand-600" />
               {l}
             </label>
           ))}
         </div>
       )}
       <p className="text-xs text-slate-500" data-testid="row-results">
-        Results: {value.settings.release === "after_close" ? "after it closes" : (RESULTS_RELEASE_LABELS.find(([v]) => v === value.settings.release)?.[1] ?? "").toLowerCase()}
-        {row.released && " (released)"} · {value.settings.showAnswers ? "answers shown" : "answers not shown"}
-        {value.settings.sheets.length > 0 && ` · sheets: ${value.settings.sheets.map(sheetTitle).join(", ")}`}
+        Results: {settings.release === "after_close" ? "after it closes" : (RESULTS_RELEASE_LABELS.find(([v]) => v === settings.release)?.[1] ?? "").toLowerCase()}
+        {row.released && " (released)"} · {settings.showAnswers ? "answers shown" : "answers not shown"}
+        {settings.sheets.length > 0 && ` · sheets: ${settings.sheets.map(sheetTitle).join(", ")}`}
       </p>
       {row.opened && !readOnly && <p className="text-xs text-slate-500">It has opened: Opens, sheets and the calculator are fixed; Due and the grade lock can only move later. Each change is recorded.</p>}
-      {problem && <p className="text-xs font-medium text-red-700">Not saved: {problem}</p>}
       {note && <p className="text-xs text-slate-600">{note}</p>}
+      {!readOnly && <ConfirmDates label={row.label} work={work} problem={problem} oneWay disabled={save.state === "saving"} onCancel={() => setNote(null)} />}
       <div className="flex flex-wrap items-center gap-1">{row.actions}</div>
     </li>
   );

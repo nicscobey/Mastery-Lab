@@ -159,8 +159,8 @@ export type ClassGrades = {
   toSave: SavedGrade[];
   /** How the class grade is worked out: the categories, and whether they're weighted. */
   setup: GradeSetup;
-  /** How many students' class grades would read differently if each category dropped this many (by its id). */
-  changedBy: (drops: Record<string, number>) => number;
+  /** How many students' class grades would read differently with these drops or weights (by category id), or weighting on or off. */
+  changedBy: (change: GradeChange) => number;
   /** Graded items in no category, in a class that has them: they don't count in the class grade. */
   uncategorized: { activityId: string; title: string }[];
   /** The filters that are on, and what there is to pick from (before them). */
@@ -170,6 +170,9 @@ export type ClassGrades = {
     items: { id: string; label: string }[];
   };
 };
+
+/** A change to how the class grade is worked out that waits to be used. */
+export type GradeChange = { drops?: Record<string, number>; weights?: Record<string, number>; weighted?: boolean };
 
 type LabViewRow = {
   late_deduction?: number | string | null;
@@ -861,8 +864,8 @@ export async function getClassGrades(teacherId: string, courseId: string, query:
   // Once each, for a student in two periods.
   const nowGrades = state && closeTerm ? [...new Map(everyone.map((r) => [r.studentId, r])).values()].map((r) => ({ name: r.name, grade: toSave(r.studentId, r.periodId) })) : [];
   const closing = closingOf(state, closeTerm, nowGrades);
-  const changedBy = (drops: Record<string, number>) => {
-    const other = { ...setup, categories: setup.categories.map((c) => ({ ...c, drop: drops[c.id] ?? c.drop })) };
+  const changedBy = ({ drops = {}, weights = {}, weighted = setup.weighted }: GradeChange) => {
+    const other = { ...setup, weighted, categories: setup.categories.map((c) => ({ ...c, drop: drops[c.id] ?? c.drop, weight: weights[c.id] ?? c.weight })) };
     const reads = (n: number | null) => (n === null ? "" : gradeText(n));
     return new Set(
       everyone

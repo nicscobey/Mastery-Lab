@@ -7,6 +7,7 @@ import { DateTimeInput } from "@/app/ui/assessment-periods";
 import { ChoiceField, NotDefault, Row, SwitchField } from "@/app/ui/assessment-settings";
 import { BuilderShell } from "@/app/ui/builder-shell";
 import { inputClass, primaryButtonClass, secondaryButtonClass } from "@/app/ui/form-styles";
+import { ConfirmDatesRow, useWorkDates } from "@/app/ui/confirm-dates";
 import { SavedCheck, useAutosave } from "@/app/ui/save-status";
 import type { ItemSemester } from "@/lib/semester-data";
 import { useToast } from "@/app/ui/toast";
@@ -727,53 +728,46 @@ function PeriodsPanel({
 }
 
 function AssignedRow({ courseId, row, disabled, actions }: { courseId: string; row: VideoPeriodRow; disabled: boolean; actions: React.ReactNode }) {
-  const [opensAt, setOpensAt] = useState(row.opensAt);
-  const [dueAt, setDueAt] = useState<string | null>(row.dueAt);
-  const [problem, setProblem] = useState<string | null>(null);
-  const save = useAutosave((v: { opensAt: string; dueAt: string | null }) => saveVideoPeriod(courseId, row.id, v));
+  const [noOpens, setNoOpens] = useState(false);
+  const work = useWorkDates({ opensAt: row.opensAt, dueAt: row.dueAt }, (d) => saveVideoPeriod(courseId, row.id, d));
+  const { opensAt, dueAt } = work.dates;
+  const problem = dueAt && Date.parse(dueAt) <= Date.parse(opensAt) ? "The due time has to be after it opens." : null;
   const change = (next: { opensAt: string | null; dueAt: string | null }) => {
-    if (!next.opensAt) {
-      setProblem("Choose when it opens.");
-      return;
-    }
-    setOpensAt(next.opensAt);
-    setDueAt(next.dueAt);
-    if (next.dueAt && Date.parse(next.dueAt) <= Date.parse(next.opensAt)) {
-      setProblem("The due time has to be after it opens.");
-      return;
-    }
-    setProblem(null);
-    save.saveNow({ opensAt: next.opensAt, dueAt: next.dueAt });
+    setNoOpens(!next.opensAt);
+    if (next.opensAt) work.change({ opensAt: next.opensAt, dueAt: next.dueAt });
   };
   const off = disabled || row.archived;
   return (
-    <tr data-testid={`video-period-${row.label}`}>
-      <th scope="row" className="px-3 py-2 text-left font-medium whitespace-nowrap text-slate-900">
-        {row.label}
-        {row.archived && <span className="ml-2 rounded bg-slate-100 px-1.5 py-0.5 text-xs font-normal text-slate-600">Archived</span>}
-      </th>
-      <td className="px-3 py-2">
-        <DateTimeInput label={`Opens for ${row.label}`} value={opensAt} disabled={off} onChange={(v) => change({ opensAt: v, dueAt })} />
-      </td>
-      <td className="px-3 py-2">
-        <DateTimeInput
-          label={`Due for ${row.label}`}
-          value={dueAt}
-          disabled={off}
-          placeholder="No due date"
-          onChange={(v) => change({ opensAt, dueAt: v })}
-          testId={`video-due-${row.label}`}
-        />
-        {problem ? (
-          <p role="alert" className="mt-1 text-xs text-red-700">
-            {problem}
-          </p>
-        ) : (
-          <SavedCheck state={save.state} error={save.error} />
-        )}
-      </td>
-      <td className="px-3 py-2 text-right">{actions}</td>
-    </tr>
+    <>
+      <tr data-testid={`video-period-${row.label}`}>
+        <th scope="row" className="px-3 py-2 text-left font-medium whitespace-nowrap text-slate-900">
+          {row.label}
+          {row.archived && <span className="ml-2 rounded bg-slate-100 px-1.5 py-0.5 text-xs font-normal text-slate-600">Archived</span>}
+        </th>
+        <td className="px-3 py-2">
+          <DateTimeInput label={`Opens for ${row.label}`} value={opensAt} disabled={off} onChange={(v) => change({ opensAt: v, dueAt })} />
+        </td>
+        <td className="px-3 py-2">
+          <DateTimeInput
+            label={`Due for ${row.label}`}
+            value={dueAt}
+            disabled={off}
+            placeholder="No due date"
+            onChange={(v) => change({ opensAt, dueAt: v })}
+            testId={`video-due-${row.label}`}
+          />
+          {noOpens ? (
+            <p role="alert" className="mt-1 text-xs text-red-700">
+              Choose when it opens.
+            </p>
+          ) : (
+            <SavedCheck state={work.state === "failed" ? "idle" : work.state} />
+          )}
+        </td>
+        <td className="px-3 py-2 text-right">{actions}</td>
+      </tr>
+      {!off && <ConfirmDatesRow columns={4} label={row.label} work={work} problem={noOpens ? "Choose when it opens." : problem} onCancel={() => setNoOpens(false)} />}
+    </>
   );
 }
 

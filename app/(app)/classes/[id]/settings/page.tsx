@@ -11,7 +11,7 @@ import { toCourseGradeView } from "@/lib/grade-view";
 import { getGameSettings } from "@/lib/game-data";
 import { getStarExtraCredit } from "@/lib/star-extra-credit-data";
 import { getGradebookSettings, getLatePolicy } from "@/lib/gradebook-data";
-import { countDropChanges } from "@/lib/drop-data";
+import { countGradeChanges } from "@/lib/drop-data";
 import { getCourseGrading } from "@/lib/letters-data";
 import { SHEETS } from "@/lib/reference-sheets/registry";
 import { createClient } from "@/lib/supabase/server";
@@ -55,7 +55,16 @@ async function Settings({ courseId }: { courseId: string }) {
   ]);
   if (photo.error || unitViewRow.error) throw new Error("Could not load this class's settings.");
   const waiting = settings.categories.filter((c) => c.dropDraft !== null);
-  const dropChanges = waiting.length === 0 ? 0 : await countDropChanges(user.id, courseId, Object.fromEntries(waiting.map((c) => [c.id, c.dropDraft!])));
+  const newWeights = settings.categories.filter((c) => c.weightDraft !== null);
+  const [dropChanges, weightChanges] = await Promise.all([
+    waiting.length === 0 ? 0 : countGradeChanges(user.id, courseId, { drops: Object.fromEntries(waiting.map((c) => [c.id, c.dropDraft!])) }),
+    newWeights.length === 0 && settings.weightedDraft === null
+      ? 0
+      : countGradeChanges(user.id, courseId, {
+          weights: Object.fromEntries(newWeights.map((c) => [c.id, c.weightDraft!])),
+          weighted: settings.weightedDraft ?? settings.weighted,
+        }),
+  ]);
   return (
     <div className="space-y-6">
       <ClassHeader content={content} tab="settings" />
@@ -63,6 +72,7 @@ async function Settings({ courseId }: { courseId: string }) {
         courseId={courseId}
         settings={settings}
         dropChanges={dropChanges}
+        weightChanges={weightChanges}
         sheets={SHEETS.map((s) => ({ id: s.id, title: s.title }))}
         showTip={!tutorials.has("autosave_tip")}
         latePolicy={latePolicy}

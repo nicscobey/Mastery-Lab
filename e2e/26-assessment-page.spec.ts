@@ -563,6 +563,7 @@ test.describe("A/B days with weekday bell times (Pacifica Christian, 2026-27)", 
     await expect(assigned.getByLabel("Due, Period 4", { exact: true })).toHaveValue(`${fri.date}T10:40`);
     await expect(assigned.getByLabel("Opens, Period 4", { exact: true })).toHaveValue(`${fri.date}T09:25`);
     await expect(assigned).toContainText(`Day B · ${fri.text}`);
+    await assigned.getByRole("button", { name: `Move Period 4 to ${fri.text}` }).click();
     await expect(assigned.getByTestId("saved-check")).toHaveAttribute("data-visible", "true");
     await page.reload();
     await expect(page.getByTestId("test-period-row").filter({ hasText: "Period 4" }).getByLabel("Due, Period 4", { exact: true })).toHaveValue(`${fri.date}T10:40`);

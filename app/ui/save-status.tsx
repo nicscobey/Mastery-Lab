@@ -1,6 +1,8 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import { createContext, useCallback, useContext, useEffect, useId, useMemo, useRef, useState } from "react";
+import { askConfirm } from "@/app/ui/confirm";
 
 // Saving without a Save button (docs/ux-principles.md §5,
 // docs/one-page-builder-design.md §3.3):
@@ -12,14 +14,20 @@ import { createContext, useCallback, useContext, useEffect, useId, useMemo, useR
 //   - <SavedCheck>: the small "✓ Saved" next to a field for about 1.5
 //     seconds, or its error until the save works.
 
-/** error: retrying on its own (the connection); failed: needs the teacher (a check the value didn't pass). */
-export type SaveState = "idle" | "saving" | "saved" | "error" | "failed";
+/**
+ * error: retrying on its own (the connection); failed: needs the teacher (a
+ * check the value didn't pass); waiting: new dates or weights that need their
+ * own click (app/ui/confirm-dates.tsx).
+ */
+export type SaveState = "idle" | "saving" | "saved" | "error" | "failed" | "waiting";
 /** `retry: false` for an error trying again won't fix ("Two categories have the same name"). */
 export type SaveResult = { error?: string; retry?: boolean } | void;
 
 type Registry = {
   report: (id: string, state: SaveState) => void;
   remove: (id: string) => void;
+  /** What letting go of a waiting change takes, if the teacher leaves without it. */
+  letGo: (id: string, run: (() => void) | null) => void;
 };
 
 const SaveContext = createContext<{ registry: Registry; overall: SaveState } | null>(null);
@@ -27,8 +35,10 @@ const SaveContext = createContext<{ registry: Registry; overall: SaveState } | n
 /** Wrap a page whose fields save themselves; the pill shows them all. */
 export function SaveStatusProvider({ children }: { children: React.ReactNode }) {
   const [states, setStates] = useState<Record<string, SaveState>>({});
+  const lettingGo = useRef(new Map<string, () => void>());
   const registry = useMemo<Registry>(
     () => ({
+      letGo: (id, run) => void (run ? lettingGo.current.set(id, run) : lettingGo.current.delete(id)),
       report: (id, state) => setStates((prev) => (prev[id] === state ? prev : { ...prev, [id]: state })),
       remove: (id) =>
         setStates((prev) => {
@@ -46,20 +56,70 @@ export function SaveStatusProvider({ children }: { children: React.ReactNode }) 
     : values.includes("error")
       ? "error"
       : values.includes("saving")
-      ? "saving"
-      : values.includes("saved")
-        ? "saved"
-        : "idle";
+        ? "saving"
+        : values.includes("waiting")
+          ? "waiting"
+          : values.includes("saved")
+            ? "saved"
+            : "idle";
   const value = useMemo(() => ({ registry, overall }), [registry, overall]);
-  // Leaving while a change hasn't saved: the browser asks first.
-  const unsaved = overall === "saving" || overall === "error";
+  // Leaving while a change hasn't saved, or waits for a click: the browser asks first.
+  const unsaved = values.some((v) => v === "saving" || v === "error" || v === "waiting");
   useEffect(() => {
     if (!unsaved) return;
     const warn = (e: BeforeUnloadEvent) => e.preventDefault();
     window.addEventListener("beforeunload", warn);
     return () => window.removeEventListener("beforeunload", warn);
   }, [unsaved]);
+  // The browser asks only when the whole page goes; a link inside the app asks here.
+  const waiting = values.includes("waiting");
+  const router = useRouter();
+  useEffect(() => {
+    if (!waiting) return;
+    const ask = (e: MouseEvent) => {
+      const link = e.target instanceof Element ? e.target.closest("a[href]") : null;
+      if (!(link instanceof HTMLAnchorElement) || e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+      const to = new URL(link.href);
+      if ((link.target && link.target !== "_self") || link.hasAttribute("download") || to.origin !== location.origin || to.pathname === location.pathname) return;
+      e.preventDefault();
+      e.stopPropagation();
+      void askConfirm({ message: "Leave without saving? What you changed here goes back to how it was.", action: "Leave", stay: "Keep editing" }).then((leave) => {
+        if (!leave) return;
+        for (const run of lettingGo.current.values()) run();
+        router.push(to.pathname + to.search + to.hash);
+      });
+    };
+    document.addEventListener("click", ask, true);
+    return () => document.removeEventListener("click", ask, true);
+  }, [waiting, router]);
   return <SaveContext.Provider value={value}>{children}</SaveContext.Provider>;
+}
+
+/** Tells the page's pill how a save that isn't an autosave is going. `letGo`: for a waiting change kept outside the page. */
+export function useReportSaving(state: SaveState, letGo?: () => void) {
+  const id = useId();
+  const ctx = useContext(SaveContext);
+  const report = ctx?.registry.report;
+  useEffect(() => {
+    report?.(id, state);
+  }, [report, id, state]);
+  const remove = ctx?.registry.remove;
+  useEffect(() => () => remove?.(id), [remove, id]);
+  const register = ctx?.registry.letGo;
+  useEffect(() => {
+    if (!letGo) return;
+    register?.(id, letGo);
+    return () => register?.(id, null);
+  }, [register, id, letGo]);
+}
+
+/** Two saves that share one "✓ Saved": whichever needs saying most. */
+export function bothSaves(a: { state: SaveState; error: string | null }, b: { state: SaveState; error: string | null }) {
+  for (const s of ["failed", "error", "saving", "saved"] as const) {
+    if (a.state === s) return a;
+    if (b.state === s) return b;
+  }
+  return a;
 }
 
 const RETRY_MS = [2_000, 5_000, 10_000, 20_000];
@@ -72,8 +132,6 @@ const RETRY_MS = [2_000, 5_000, 10_000, 20_000];
  * `saveNow(value)` saves at once (switches, menus, leaving a text box).
  */
 export function useAutosave<T>(save: (value: T) => Promise<SaveResult>, { delay = 800 }: { delay?: number } = {}) {
-  const id = useId();
-  const ctx = useContext(SaveContext);
   const [state, setState] = useState<SaveState>("idle");
   const [error, setError] = useState<string | null>(null);
   const saveRef = useRef(save);
@@ -88,12 +146,7 @@ export function useAutosave<T>(save: (value: T) => Promise<SaveResult>, { delay 
     saveRef.current = save;
   }, [save]);
 
-  const report = ctx?.registry.report;
-  useEffect(() => {
-    report?.(id, state);
-  }, [report, id, state]);
-  const remove = ctx?.registry.remove;
-  useEffect(() => () => remove?.(id), [remove, id]);
+  useReportSaving(state);
 
   useEffect(() => {
     run.current = async () => {
@@ -205,11 +258,13 @@ export function SaveStatusPill({ audience, ready = true }: { audience?: string; 
         ? "Not saved, retrying…"
         : overall === "failed"
           ? "Not saved: see the message below"
-          : "✓ Saved automatically";
+          : overall === "waiting"
+            ? "New changes not saved yet"
+            : "✓ Saved automatically";
   const tone =
     overall === "failed"
       ? "border-red-200 bg-red-50 text-red-800"
-      : overall === "error"
+      : overall === "error" || overall === "waiting"
         ? "border-amber-300 bg-amber-50 text-amber-900"
         : overall === "saving" || !ready
         ? "border-slate-300 bg-white text-slate-700"
@@ -224,7 +279,7 @@ export function SaveStatusPill({ audience, ready = true }: { audience?: string; 
     >
       {/* As wide as its usual text in every state, so the header doesn't move when it changes. */}
       <span className="after:invisible after:block after:h-0 after:overflow-hidden after:content-['✓_Saved_automatically']">{text}</span>
-      {audience && overall !== "error" && overall !== "failed" && <span className="font-normal">· {audience}</span>}
+      {audience && overall !== "error" && overall !== "failed" && overall !== "waiting" && <span className="font-normal">· {audience}</span>}
     </p>
   );
 }
