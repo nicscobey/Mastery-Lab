@@ -27,14 +27,14 @@ Each has a recommended answer in the place named.
 
 # Needs grading (Dec 22, 2026)
 
-Branch `needs-grading`, after student view. Review and hand test:
+Branch `needs-grading`. Review and hand test:
 `docs/review/needs-grading.md`. One migration, database first, after student
 view's.
 
 - Home and each class list handed-in work with no score yet, with a button for
   each period; counts on the Grades tab, in the menu and in Units.
 
-# Look 38: navy frame, white pages (Dec 22, 2026)
+# Look 38: navy frame, white pages (Dec 22, 2026): live
 
 Branch `claude/project-thread-gg6uio`. Review: `docs/review/look-38.md`.
 No migrations.

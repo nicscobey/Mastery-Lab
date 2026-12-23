@@ -1,6 +1,7 @@
 # Needs grading
 
-Branch `needs-grading`, on top of student view and look 38. Nic picked the layout from
+Branch `needs-grading`, on top of student view and look 38. Nic picked the
+layout from
 mockups on Dec 22 ("A: list at the top").
 
 - **Home** has a **Needs grading** list at the top, across all classes: each
