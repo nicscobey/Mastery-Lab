@@ -32,7 +32,7 @@ Run on this branch, in the cloud:
 - Unit tests: 932 pass. One more, `lib/test/safe-fetch.test.ts` ("too big, not
   found, and no answer"), is cancelled here. This branch doesn't touch that
   file or what it tests; check it on GitHub.
-- Browser tests, Chromium, the 14 spec files for the pages this touches: 114 pass.
+- Browser tests, Chromium, the 16 spec files for the pages this touches: 123 pass.
 - **Not run:** WebKit, the full browser suite, the Mac-only specs. Those come
   before any deploy.
 
