@@ -3,6 +3,7 @@ import { Suspense } from "react";
 import { Logo } from "@/app/ui/logo";
 import { PhoneMenu } from "@/app/ui/phone-menu";
 import { NavLinks, NavPlaceholder } from "@/app/ui/nav-link";
+import { PersonButton } from "@/app/ui/slim-menu";
 import { getCurrentUser } from "@/lib/auth";
 import { waitingBy } from "@/lib/needs-grading";
 import { getWorkToGrade } from "@/lib/needs-grading-data";
@@ -19,9 +20,18 @@ function roleLabel(user: { isAdmin: boolean; isTeacher: boolean; isParent: boole
 }
 
 // Reads the session, so it always renders inside <Suspense>.
-async function UserCard() {
+async function UserCard({ slim }: { slim: boolean }) {
   const user = await getCurrentUser();
   if (!user) return null;
+  if (slim) {
+    return (
+      <div className="mx-2 border-t border-white py-2">
+        <PersonButton name={user.displayName} role={roleLabel(user)}>
+          <SignOutButton className="min-h-11 w-full px-4.5 text-left text-ink hover:bg-gray" />
+        </PersonButton>
+      </div>
+    );
+  }
   const words = user.displayName.trim().split(/\s+/);
   const initials = (
     words.length > 1 ? `${words[0][0]}${words[words.length - 1][0]}` : user.displayName.slice(0, 2)
@@ -42,25 +52,26 @@ async function UserCard() {
           <p className="truncate text-sm font-semibold text-white">
             {user.displayName}
           </p>
-          <p className="truncate text-xs text-onnavy">{roleLabel(user)}</p>
+          <p className="truncate text-xs text-white">{roleLabel(user)}</p>
         </div>
       </Link>
-      <SignOutButton className="mt-1 min-h-11 w-full px-3 text-left" />
+      <SignOutButton className="mt-1 min-h-11 w-full rounded-lg px-3 text-left text-white hover:bg-white/14" />
     </div>
   );
 }
 
 // The role comes from the session, so the role-specific links stream in; the
 // shell shows only Home and grey bars (NavPlaceholder), never a role's links. Teachers also get this school year's
-// open classes under My Classes, students their current classes under Classes.
-async function RoleNav() {
+// open classes under My Classes, students their current classes under Classes
+// (on computers, in a list that opens beside the menu).
+async function RoleNav({ slim }: { slim: boolean }) {
   const user = await getCurrentUser();
-  if (!user) return <NavLinks />;
+  if (!user) return <NavLinks slim={slim} />;
   if (!user.isTeacher) {
     const courses = await getStudentCourses(user.id);
     // A parent in no class of their own: Home is their Family page; a student who is also a parent gets Family.
-    if (user.isParent && courses.length === 0 && !user.isAdmin) return <NavLinks parentOnly />;
-    return <NavLinks classes={courses.map((c) => ({ id: c.id, name: c.name }))} family={user.isParent} admin={user.isAdmin} />;
+    if (user.isParent && courses.length === 0 && !user.isAdmin) return <NavLinks slim={slim} parentOnly />;
+    return <NavLinks slim={slim} classes={courses.map((c) => ({ id: c.id, name: c.name }))} family={user.isParent} admin={user.isAdmin} />;
   }
   const [open, toGrade] = await Promise.all([getClassChoices(user.id), getWorkToGrade()]);
   const waiting = waitingBy(toGrade ?? [], "courseId");
@@ -69,7 +80,7 @@ async function RoleNav() {
     .filter((c) => c.schoolYear === thisYear)
     .sort((a, b) => a.name.localeCompare(b.name))
     .map((c) => ({ id: c.id, name: c.name, toGrade: waiting[c.id] }));
-  return <NavLinks teacher classes={classes} admin={user.isAdmin} family={user.isParent} />;
+  return <NavLinks slim={slim} teacher classes={classes} admin={user.isAdmin} family={user.isParent} />;
 }
 
 function UserCardSkeleton() {
@@ -83,23 +94,24 @@ function UserCardSkeleton() {
   );
 }
 
-function Menu() {
+/** `slim`: the narrow menu on computers, an icon above each word. */
+function Menu({ slim = false }: { slim?: boolean }) {
   return (
     <>
-      <nav aria-label="Main" className="flex flex-1 flex-col gap-1 overflow-y-auto px-3 py-3">
-        <Suspense fallback={<NavPlaceholder />}>
-          <RoleNav />
+      <nav aria-label="Main" className={`flex flex-1 flex-col overflow-y-auto ${slim ? "gap-2 px-2 py-1" : "gap-1 px-3 py-3"}`}>
+        <Suspense fallback={<NavPlaceholder slim={slim} />}>
+          <RoleNav slim={slim} />
         </Suspense>
       </nav>
-      <Suspense fallback={<UserCardSkeleton />}>
-        <UserCard />
+      <Suspense fallback={slim ? null : <UserCardSkeleton />}>
+        <UserCard slim={slim} />
       </Suspense>
     </>
   );
 }
 
 /**
- * App navigation (docs/ux-principles.md §11): a navy menu at the left on
+ * App navigation (docs/ux-principles.md §11): a slim navy menu at the left on
  * computers; on smaller screens a navy bar whose menu button opens the same
  * menu. Hidden in practice and assessments (data-focus-page).
  */
@@ -107,7 +119,7 @@ export function Sidebar() {
   return (
     <>
       {/* Small screens: the bar */}
-      <header className="app-nav bg-navy lg:hidden sideways:h-0 print:hidden">
+      <header className="app-nav border-b border-white/35 bg-navy lg:hidden sideways:h-0 sideways:border-0 print:hidden">
         <div className="flex h-14 items-center gap-1 px-2 sm:px-4">
           <PhoneMenu>
             <Menu />
@@ -119,11 +131,11 @@ export function Sidebar() {
       </header>
 
       {/* Computers: always there */}
-      <aside className="app-nav hidden bg-navy lg:fixed lg:inset-y-0 lg:z-30 lg:flex lg:w-58 lg:flex-col print:hidden">
-        <div className="flex h-16 items-center px-6">
-          <Logo onDark />
+      <aside className="app-nav hidden bg-navy lg:fixed lg:inset-y-0 lg:z-30 lg:flex lg:w-[92px] lg:flex-col print:hidden">
+        <div className="flex justify-center py-5">
+          <Logo onDark mark />
         </div>
-        <Menu />
+        <Menu slim />
       </aside>
     </>
   );

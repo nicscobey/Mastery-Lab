@@ -94,10 +94,13 @@ test.describe("teacher pages", () => {
     await expect(nav.getByRole("link", { name: "Reviews" })).toHaveCount(0);
     await expect(nav.getByRole("link", { name: "Question Bank" })).toHaveCount(0);
     const classes = nav.getByRole("list", { name: "This year's classes" });
+    await nav.getByRole("button", { name: "My Classes", exact: true }).click();
     await expect(classes.getByRole("link", { name: chem.name })).toHaveAttribute("href", cls);
     await expect(classes.getByRole("link", { name: phys.name })).toBeVisible();
     await classes.getByRole("link", { name: chem.name }).click();
     await expect(page).toHaveURL(cls);
+    await expect(classes).toBeHidden();
+    await nav.getByRole("button", { name: "My Classes", exact: true }).click();
     await expect(classes.getByRole("link", { name: chem.name })).toHaveAttribute("aria-current", "page");
   });
 

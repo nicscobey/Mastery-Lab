@@ -195,7 +195,7 @@ export function AddNote({
     });
   };
   return (
-    <div className="space-y-2 bg-paleblue px-5 py-3" data-testid={`add-${kind}`}>
+    <div className="space-y-2 bg-gray px-5 py-3" data-testid={`add-${kind}`}>
       {kind === "heading" ? (
         <>
           <label htmlFor={`${id}-title`} className="block text-sm font-medium text-slate-700">

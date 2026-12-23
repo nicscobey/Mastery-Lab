@@ -35,7 +35,7 @@ export function NeedsGrading({
         description={items.length > 0 ? "Handed-in work waiting for a score, oldest first." : undefined}
         action={
           gradesHref && items.length > 0 ? (
-            <Link href={gradesHref} className="text-sm font-semibold text-white underline underline-offset-4">
+            <Link href={gradesHref} className="text-sm font-semibold text-navy underline underline-offset-4">
               See them in Grades
             </Link>
           ) : undefined

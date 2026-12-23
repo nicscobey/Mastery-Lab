@@ -24,7 +24,14 @@ async function signIn(page: Page) {
 }
 
 const list = (page: Page) => page.getByTestId("needs-grading");
-const menuClass = (page: Page) => page.locator("aside").getByRole("list", { name: "This year's classes" }).getByRole("link");
+/** The count beside the class, in the list My Classes opens. */
+async function menuCount(page: Page, count: number) {
+  await page.locator("aside").getByRole("button", { name: "My Classes" }).click();
+  const item = page.getByTestId("class-list").getByRole("list", { name: "This year's classes" }).getByRole("link");
+  await expect(item).toHaveAccessibleName(new RegExp(` \\(${count} to grade\\)$`));
+  await page.keyboard.press("Escape");
+  await expect(item).toBeHidden();
+}
 const gradesTab = (page: Page) => page.getByRole("navigation", { name: "Class", exact: true }).getByRole("link", { name: /^Grades/ });
 const grade = (student: number) =>
   gradeInDb(g, g.students[student].id, { rubric: [4, 6], total: 10, note: "", marks: [] });
@@ -37,7 +44,7 @@ test("1. Home lists it, and the button opens the first student still to grade", 
   await expect(item).toContainText("Cell diagram");
   await expect(item).toContainText("Biology");
   await expect(item).toContainText("(today)");
-  await expect(menuClass(page)).toHaveAccessibleName(/ \(3 to grade\)$/);
+  await menuCount(page, 3);
   await item.getByRole("link", { name: "Grade Period 4 (3 to grade)" }).click();
   await expect(page.getByTestId("grader-count")).toHaveText("1 of 3 · 3 left to grade");
 });
@@ -53,7 +60,7 @@ test("2. the class page, the Grades tab, the menu and Units count down as work i
   await page.getByRole("navigation", { name: "Class", exact: true }).getByRole("link", { name: "Units", exact: true }).click();
   await expect(page.getByTestId("row-to-grade")).toHaveText("2 to grade");
   await expect(gradesTab(page)).toHaveAccessibleName("Grades (2 to grade)");
-  await expect(menuClass(page)).toHaveAccessibleName(/ \(2 to grade\)$/);
+  await menuCount(page, 2);
   await page.getByTestId("row-to-grade").click();
   await expect(page.getByTestId("hand-in-results-count")).toHaveText("3 of 3 handed in · 2 to grade");
 

@@ -34,6 +34,15 @@ view's.
 - Home and each class list handed-in work with no score yet, with a button for
   each period; counts on the Grades tab, in the menu and in Units.
 
+# Look 38: navy frame, white pages (Dec 22, 2026)
+
+Branch `claude/project-thread-gg6uio`. Review: `docs/review/look-38.md`.
+No migrations.
+
+- White and gray pages with thin green lines; navy only for the menu and the
+  top.
+- A slim menu; My Classes opens the class list beside it.
+
 # Student view (Dec 22, 2026): live
 
 Branch `claude/project-thread-9q9hmy`. Review and hand test:

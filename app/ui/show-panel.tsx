@@ -189,7 +189,7 @@ function Shell({ title, onCancel, children }: { title: string; onCancel: () => v
   return (
     <section
       aria-labelledby={id}
-      className="space-y-3 rounded-b-[8px] border-t-[1.5px] border-navy bg-paleblue px-5 py-4"
+      className="space-y-3 rounded-b-[8px] border-t border-itemline bg-gray px-5 py-4"
       data-testid="show-panel"
       onKeyDown={(e) => {
         if (e.key === "Escape") onCancel();

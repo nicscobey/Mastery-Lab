@@ -1,6 +1,6 @@
 # Needs grading
 
-Branch `needs-grading`, on top of student view. Nic picked the layout from
+Branch `needs-grading`, on top of student view and look 38. Nic picked the layout from
 mockups on Dec 22 ("A: list at the top").
 
 - **Home** has a **Needs grading** list at the top, across all classes: each
@@ -10,7 +10,7 @@ mockups on Dec 22 ("A: list at the top").
 - **A class's Overview** has the same list for that class, and it follows the
   period buttons at the top. "See them in Grades" opens Grades on its Needs
   grading filter.
-- **Counts** on the Grades tab, beside each class in the menu, and "21 to grade"
+- **Counts** on the Grades tab, beside each class in the My Classes list, and "21 to grade"
   on the row in Units.
 
 ## Migration
@@ -41,12 +41,11 @@ select has_function_privilege('authenticated', 'public.work_to_grade()', 'execut
 6. If the counts can't be read, the pages still open: the list says to refresh,
    and the counts are left out.
 
-## For the new look (38)
+## In the new look (38)
 
-The small round count is white on dark places (`.bar`, the menu, tabs that
-aren't open) and navy on white ones: `.to-grade-count` in `app/look.css`. Look
-38 makes `.bar` light, so take `.bar` out of that rule then. The class list that
-opens from My Classes needs the count beside each name too.
+The counts beside each class are in the list My Classes opens, and in the menu
+on phones. The round count is white on the navy top and the phone menu, and navy
+on white and gray: `.to-grade-count` in `app/look.css`.
 
 ## Checks
 
@@ -66,7 +65,7 @@ waits for "Saving…" to finish before it reloads the page.
 1. As a student in a test class, hand in a photo for a hand-in.
 2. As the teacher, open Home. **Needs grading** is the first list, with that work
    in it and a button for its period.
-3. Look at the class in the menu: it has the same count.
+3. Press My Classes: the class has the same count beside it.
 4. Press the period's button. The grader opens on that student.
 5. Give a score, then go to the class. The count on the Grades tab went down by
    one, and so did the menu's.

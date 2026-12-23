@@ -521,7 +521,7 @@ function ToolWindow({
       aria-labelledby={titleId}
       tabIndex={-1}
       style={style}
-      className={`flex flex-col overflow-hidden paper rounded-[10px] border-[1.5px] border-navy bg-white shadow-xl ${
+      className={`flex flex-col overflow-hidden paper rounded-[10px] border border-itemline bg-white shadow-xl ${
         floating ? "" : minimized ? "shrink-0" : "min-h-0 flex-1"
       }`}
       data-tool-window={id}

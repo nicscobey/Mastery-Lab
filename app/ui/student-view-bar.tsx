@@ -180,7 +180,7 @@ function Bar({ view, said }: { view: StudentView; said: string }) {
   return (
     <>
       <div ref={frame} popover="manual" className="student-frame" data-testid="student-view">
-        <section aria-label="Student view" className="bar student-bar" data-testid="student-view-bar">
+        <section aria-label="Student view" className="on-dark student-bar" data-testid="student-view-bar">
           <p className="student-bar-words">
             <span className="max-sm:hidden">
               Student view: you&rsquo;re the Test student in <strong>{period}</strong>
@@ -219,7 +219,7 @@ function Bar({ view, said }: { view: StudentView; said: string }) {
                 <>
                   <p className="px-3 pt-1 text-sm font-semibold text-slate-600">Switch period</p>
                   {periods}
-                  <div role="separator" className="my-1.5 border-t-[1.5px] border-slate-200" />
+                  <div role="separator" className="my-1.5 border-t border-slate-200" />
                 </>
               )}
               <button type="button" className="menu-item" disabled={busy !== null} onClick={ask}>

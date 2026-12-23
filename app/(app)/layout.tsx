@@ -15,7 +15,7 @@ export default function AppLayout({ children }: LayoutProps<"/">) {
         </Suspense>
       </div>
       <Sidebar />
-      <div className="app-content lg:pl-58 print:pl-0">{children}</div>
+      <div className="app-content lg:pl-[92px] print:pl-0">{children}</div>
     </>
   );
 }
