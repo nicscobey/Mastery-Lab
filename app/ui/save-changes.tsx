@@ -80,9 +80,14 @@ export function SaveChanges({
     setFromServer(work.version);
     setSince({});
   }
+  /** The newest one this page knows of: what it loaded, or what its own save made. */
+  const newest = useRef<string | null>(work.version);
+  useEffect(() => {
+    newest.current = work.version;
+  }, [work.version]);
   useEffect(() => {
     // While changes wait, what they were made on stays, so another window's change is noticed.
-    if (!dirty) version.current = work.version;
+    if (!dirty) version.current = newest.current;
   }, [work.version, dirty]);
   const currentVersion = useCallback(async () => {
     version.current ??= await openWorkVersion(kind, itemId);
@@ -181,6 +186,7 @@ export function SaveChanges({
       return setProblem({ text: result.error, key: at?.key ?? null, label: at?.lines[0]?.label ?? null });
     }
     version.current = result.version;
+    newest.current = result.version;
     onServer.current = [];
     setSince((cur) => ({ ...cur, ...Object.fromEntries(sent.map((e) => [e.key, e.value])) }));
     // Typed again while it saved: that one still waits.
@@ -204,10 +210,12 @@ export function SaveChanges({
   }, []);
   const savedSince = useCallback((key: string, value: unknown) => {
     version.current = null;
+    newest.current = null;
     setSince((cur) => ({ ...cur, [key]: value }));
   }, []);
   const touched = useCallback(() => {
     version.current = null;
+    newest.current = null;
   }, []);
   const startOver = useCallback(() => setRound((n) => n + 1), []);
   const remember = useCallback((key: string, next: (was: unknown) => unknown) => setRemembered((cur) => ({ ...cur, [key]: next(cur[key]) })), []);

@@ -79,6 +79,11 @@ test.describe("teacher", () => {
 
     await bar(page).getByTestId("save-changes").click();
     await expect(page.getByTestId("saved-bar")).toContainText(`${p2.label} sees this now.`);
+    // Straight on to the next change: this page's own save isn't another window's.
+    await page.getByLabel("Shuffle answer choices").uncheck();
+    await expect(count(page)).toHaveText("1 unsaved change");
+    await bar(page).getByTestId("save-changes").click();
+    await expect(page.getByTestId("saved-bar")).toBeVisible();
     await look.reload();
     await expect(look.getByRole("heading", { level: 1 })).toHaveText(`${title} renamed`);
     await student.close();
