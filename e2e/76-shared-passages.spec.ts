@@ -31,7 +31,7 @@ test.beforeAll(async () => {
     const [{ id: teacherId }] = await s.owner("select id from auth.users where email = $1", [c.teacherEmail]);
     const [{ p }] = await s.as(teacherId, "select public.create_passage($1, 'Dissolving lab', $2, $3) as p", [
       c.skillId,
-      `<p>${LONG}</p><div data-embed="pbs" data-id="made-up-activity:EN" data-title="Dissolving activity" data-aspect="4:3"></div>`,
+      `<p>${LONG}</p><div data-embed="phet" data-id="build-a-molecule" data-title="Dissolving activity" data-aspect="4:3"></div>`,
       LONG,
     ]);
     const questions = await s.owner("select id from public.questions where objective_id = $1", [c.skillId]);
@@ -55,7 +55,7 @@ test.beforeAll(async () => {
 
 /** The activity's website, made up: a page with one button. */
 const activitySite = (page: Page) =>
-  page.route("https://www.pbslearningmedia.org/**", (r) => r.fulfill({ contentType: "text/html", body: `<button onclick="this.textContent='Added'">Add heat</button>` }));
+  page.route("https://phet.colorado.edu/**", (r) => r.fulfill({ contentType: "text/html", body: `<button onclick="this.textContent='Added'">Add heat</button>` }));
 /** Clicks in the activity: the window loses focus to it, as a real browser says. */
 async function useActivity(page: Page) {
   await page.evaluate(() => window.addEventListener("blur", () => document.body.setAttribute("data-blurred", "")));

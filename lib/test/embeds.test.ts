@@ -150,11 +150,8 @@ test("text that isn't an address is refused the same way in every browser", () =
   assert.equal(readEmbed("example.com/page").kind, "link");
 });
 
-test("a PBS LearningMedia interactive shows on the page; its other pages stay links", () => {
-  const read = readEmbed('<iframe src="https://www.pbslearningmedia.org/asset/made-up-int-bonding/EN/"></iframe>');
-  assert.ok(read.kind === "embed");
-  assert.equal(read.embed.id, "made-up-int-bonding:EN");
-  assert.equal(embedSrc(read.embed), "https://www.pbslearningmedia.org/asset/made-up-int-bonding/EN/");
-  assert.equal(readEmbed("https://www.pbslearningmedia.org/resource/abc/bonding/").kind, "link");
-  assert.equal(readEmbed("https://www.pbslearningmedia.org/asset/a%2F..%2Fevil/EN/").kind, "none");
+test("PBS LearningMedia doesn't let other websites show its pages, so they stay links", () => {
+  for (const at of ["asset/made-up-int-bonding/EN/", "resource/abc/bonding/"]) {
+    assert.equal(readEmbed(`<iframe src="https://www.pbslearningmedia.org/${at}"></iframe>`).kind, "link", at);
+  }
 });

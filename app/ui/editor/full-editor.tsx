@@ -1138,7 +1138,7 @@ function PanelFor({
       !QUESTION_EMBEDS.includes(read.embed.provider)
     ) {
       return setError(
-        "Only videos and activities (PhET, PBS, Desmos, GeoGebra) can go in a question. Use a link for this one.",
+        "Only videos and activities (PhET, Desmos, GeoGebra) can go in a question. Use a link for this one.",
       );
     }
     editor

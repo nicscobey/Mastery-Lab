@@ -639,8 +639,11 @@ test("a picture named with no ending is known by its first bytes", () => {
 });
 
 test("a passage that is only a video or activity keeps it; another website becomes a link; one that only works in Canvas is left out", () => {
-  const pbs = cleanPassageHtml('<iframe class="x" src="https://www.pbslearningmedia.org/asset/made-up-activity/EN/" width="100%"></iframe>', "Bonding");
-  assert.deepEqual(pbs, { html: '<div data-embed="pbs" data-id="made-up-activity:EN" data-title="Bonding" data-aspect="4:3"></div>', notes: [] });
+  const activity = cleanPassageHtml('<iframe class="x" src="https://phet.colorado.edu/sims/html/build-a-molecule/latest/build-a-molecule_en.html" width="100%"></iframe>', "Bonding");
+  assert.deepEqual(activity, { html: '<div data-embed="phet" data-id="build-a-molecule" data-title="Bonding" data-aspect="4:3"></div>', notes: [] });
+  // PBS doesn't let other websites show its pages.
+  const pbs = cleanPassageHtml('<iframe src="https://www.pbslearningmedia.org/asset/made-up-activity/EN/"></iframe>', "Bonding");
+  assert.deepEqual([pbs.html.includes("data-embed"), pbs.html.includes('href="https://www.pbslearningmedia.org/asset/made-up-activity/EN/"'), pbs.notes], [false, true, ["site"]]);
   const video = cleanPassageHtml('<p>Watch</p><iframe src="https://www.youtube.com/embed/dQw4w9WgXcQ?start=30" title="A clip"></iframe>');
   assert.match(video.html, /data-embed="youtube" data-id="dQw4w9WgXcQ" data-title="A clip".*data-start="30"/);
   const site = cleanPassageHtml('<iframe src="https://example.com/tool?a=1&amp;b=2"></iframe>', "A tool");

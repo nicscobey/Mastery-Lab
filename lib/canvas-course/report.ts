@@ -191,7 +191,7 @@ export function noteText(note: Note): { text: string; attention: boolean } | nul
     case "passage-pictures":
       return quiet(`${countOf(n, "passage")} had pictures or videos: pictures show their description in words for now, and videos are left out.`);
     case "passage-site":
-      return look(`${countOf(n, "passage")} showed another website inside Canvas. Here it's a link that opens in a new tab, which counts as leaving during full-screen work.`);
+      return look(`${countOf(n, "passage")} showed another website inside Canvas. Here it's a link that opens in a new tab, which counts as leaving in a quiz, a test or full-screen practice.`);
     case "text-blocks":
       return quiet(`Text without a question isn't brought over yet (${countOf(n, "block")} of text).`);
     case "you-grade":

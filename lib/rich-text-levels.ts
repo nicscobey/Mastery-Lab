@@ -8,7 +8,7 @@
 //            breaks, bulleted lists (answer choices, descriptions, reasons)
 //   question everything except columns, collapsible sections, file cards
 //            and embeds that leave the page (question text, explanations,
-//            feedback); videos and activities (PhET, PBS…) stay
+//            feedback); videos and activities (PhET, Desmos…) stay
 //   full     everything (resources, the syllabus, instructions)
 //
 // How it works: the input is read into a small tree (forgiving, like a

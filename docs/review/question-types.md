@@ -267,9 +267,13 @@ picture and an essay question against Canvas.
 
 # Part 9: the last questions left behind (Dec 23, 2026)
 
-- **Activities and videos in a passage:** PBS LearningMedia, PhET, Desmos and
-  GeoGebra activities, and videos, now show in the passage, on import and when
-  you write one yourself. Any other website becomes a link.
+- **Activities and videos in a passage:** PhET, Desmos and GeoGebra
+  activities, and videos, now show in the passage, on import and when you write
+  one yourself.
+- **Any other website becomes a link** that opens in a new tab. That includes
+  PBS LearningMedia, which doesn't let other websites show its pages. Opening
+  the link counts as leaving in a quiz, a test or full-screen practice, and the
+  import's review says so.
 - **Using one isn't leaving.** Before, clicking a video or activity counted as
   leaving a quiz or test, or practice in full screen. Switching tabs or apps still
   counts, also from inside an activity.
@@ -281,5 +285,6 @@ picture and an essay question against Canvas.
 No migration. Checks: `course-import.test.ts`, `embeds.test.ts`, specs
 74-canvas-question-types-import and 76-shared-passages.
 
-By hand: import the course, assign a practice whose passage is a PBS activity,
-and use the activity as a student in Chrome and Safari.
+By hand: import the course, assign a practice whose passage has a PhET activity,
+and use the activity as a student in Chrome and Safari. Then open a passage
+with a PBS link.
