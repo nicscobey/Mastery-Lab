@@ -1,7 +1,7 @@
 # Letter grades, semesters and drop the lowest
 
-Status: approved Dec 22, 2026. **All six steps are built, none is live yet**
-(branch `claude/project-thread-1px87w`). Reviews: `docs/review/excused-work.md`,
+Status: approved Dec 22, 2026. **All six steps are live** (Dec 22,
+`2b143b4`). Reviews: `docs/review/excused-work.md`,
 `letter-grades.md`, `drop-lowest.md`, `semesters.md`, `close-semesters.md` and
 `quarters.md`.
 

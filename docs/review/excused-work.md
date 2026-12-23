@@ -1,5 +1,7 @@
 # Excused work (Nic, Dec 22)
 
+**Live since Dec 22, 2026** (`2b143b4`), with the other five steps.
+
 Branch `claude/project-thread-1px87w`, from `main` (`40966c4`). Design:
 `docs/letter-grades-semesters-design.md`, step 1 of its build order.
 
@@ -52,10 +54,18 @@ select count(*) from public.test_gradebook_cells where excused;
 
 ## Checks
 
-Cloud run [51187645997](https://github.com/nicscobey/Mastery-Lab/actions/runs/51187645997)
-(with the Units view, before the new look): every job green. "Full suite (cloud,
-without the Mac-only tests): 507 passed, 0 failed". To be repeated with the new
-look merged in, with the Mac-only tests, before it goes live.
+For all six steps together, with the new look (`2b143b4`):
+
+- Cloud runs [51206291501](https://github.com/nicscobey/Mastery-Lab/actions/runs/51206291501)
+  and [51211952889](https://github.com/nicscobey/Mastery-Lab/actions/runs/51211952889):
+  every job green. The first: "572 passed, 0 failed".
+- Mac-only tests: 62 passed, 1 failed. The failure was the density lab's speed
+  (28.6 frames a second, needs 30). Run again alone, the speed test failed for
+  both labs while the Mac was overloaded, then passed on a quiet Mac: 47 frames
+  a second in both. Nothing was changed between the runs.
+- After the database went live, the spot checks of all six steps came back as
+  written, except the count of excused cells, which the read-only login can't
+  run. Nobody was excused, so it is 0.
 
 ## Hand test
 

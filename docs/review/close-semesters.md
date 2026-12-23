@@ -1,5 +1,7 @@
 # Closing a semester (Nic, Dec 22)
 
+**Live since Dec 22, 2026** (`2b143b4`), with the other five steps.
+
 Branch `claude/project-thread-1px87w`, after semester dates. Design:
 `docs/letter-grades-semesters-design.md`, step 5 of its build order.
 

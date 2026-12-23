@@ -1,5 +1,7 @@
 # Quarters and the other semester choices (Nic, Dec 22)
 
+**Live since Dec 22, 2026** (`2b143b4`), with the other five steps.
+
 Branch `claude/project-thread-1px87w`, after closing a semester. Design:
 `docs/letter-grades-semesters-design.md`, step 6, the last of its build order.
 Your school doesn't need any of these, and nothing changes until an admin

@@ -184,8 +184,7 @@ its own design doc before any code. Build in this order:
 
 - **Built, not live** (branch `class-grade`, `docs/class-grade-design.md`):
   the overall grade per student, on Grades and on the student's Grades page.
-- **Built, not live** (branch `claude/project-thread-1px87w`,
-  `docs/letter-grades-semesters-design.md`, which replaces the three points
+- **Done, live Dec 22, 2026** (`docs/letter-grades-semesters-design.md`, which replaces the three points
   below): excused work, letter grades, drop the lowest, semester dates, closing
   a semester, and quarters with the other choices.
 - Letter grades: a scale in Class settings, default 90/80/70/60 with no
