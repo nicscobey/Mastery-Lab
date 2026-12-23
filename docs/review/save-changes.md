@@ -1,7 +1,7 @@
 # Save changes on work students can open (Nic, Dec 23)
 
 Branch `save-changes`, on top of `d74bb8f` (with the stricter test waits,
-`0439591`). Pictures approved by Nic on Dec 23. The rule: `docs/ux-principles.md` §5.
+`0439591`), with `claude/practice-quiz-finish` and `claude/canvas-ungraded-groups` merged in. Pictures approved by Nic on Dec 23. The rule: `docs/ux-principles.md` §5.
 
 - **Drafts, and assigned work that hasn't opened,** save by themselves, as before.
 - **Work students can open** (assessments, practice, hand-ins, videos, shown
@@ -51,7 +51,19 @@ select (select count(*) from public.unsaved_edits)
 
 ## Checks
 
-CHECKS
+Run in the cloud on the combined version (with `claude/practice-quiz-finish` and
+`claude/canvas-ungraded-groups`): typecheck, lint, 946 unit tests (new:
+`lib/test/open-work.test.ts`), 743 database tests (new: `save-changes.test.mjs`).
+Browser, Chromium only: every spec the cloud can run went once on this branch
+before the merges; what that turned up was fixed, and those specs, the ones the
+merges touched and the new spec 81 pass on the combined version. One test in
+`safe-fetch.test.ts` can't run in that container (no network).
+
+**Not run yet:** WebKit, the full GitHub checks, and the Mac-only specs.
+
+Older specs changed only where they expected open work to save by itself (06, 07,
+11, 15, 32, 44, 45, 52, 63, 64, 87, 91, 93). Fixed along the way: the "Open" label
+on a student's Home was too pale to read easily.
 
 ## Hand test
 

@@ -166,7 +166,7 @@ test.describe("teacher", () => {
     const back = await context.newPage();
     await back.goto(testUrl(open.test));
     await expect(count(back)).toHaveText("1 unsaved change from earlier today");
-    await expect(bar(back)).toContainText("Your browser closed before you saved, so we kept them.");
+    await expect(bar(back)).toContainText("Your browser closed before you saved, so we kept it.");
     await expect(name(back)).toHaveValue(`${title} kept`);
 
     // Another computer (its own waiting changes are the same teacher's, so it cancels these first there).

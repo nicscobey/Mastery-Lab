@@ -268,7 +268,7 @@ export function SaveChanges({
               </p>
             ) : (
               <p className="save-bar-more">
-                {keptAt ? "Your browser closed before you saved, so we kept them. Students see the old version." : "Students see the old version until you save."}
+                {keptAt ? `Your browser closed before you saved, so we kept ${count === 1 ? "it" : "them"}. Students see the old version.` : "Students see the old version until you save."}
               </p>
             )}
           </div>
