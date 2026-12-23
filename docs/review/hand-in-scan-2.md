@@ -1,6 +1,6 @@
 # hand-in-scan-2: white walls, the blur check, and cropped phone photos
 
-Branch `hand-in-scan-2`, from `main` at `80db254` (the new look). Fixes what
+Branch `hand-in-scan-2`, from `main` at `2b143b4` (the grading steps). Fixes what
 Nic's hand test found on Dec 22, 2026. **No migration.** Not deployed.
 
 ## 1. The computer's camera missed a page in front of white walls

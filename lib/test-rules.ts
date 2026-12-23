@@ -243,7 +243,7 @@ export function stillTakingCount(
   rows: { removed: boolean; status: TestStudentStatus; pastClose: boolean; attemptsUsed: number; attemptsAllowed: number | null }[],
 ): number {
   return rows.filter(
-    (r) => !r.removed && (r.status === "in_progress" || (!r.pastClose && (r.attemptsAllowed === null || r.attemptsUsed < r.attemptsAllowed))),
+    (r) => !r.removed && r.status !== "excused" && (r.status === "in_progress" || (!r.pastClose && (r.attemptsAllowed === null || r.attemptsUsed < r.attemptsAllowed))),
   ).length;
 }
 
@@ -274,11 +274,12 @@ export const canCloseNow = (opensAt: string, closesAt: string | null, archived: 
 /** "Left the test" count: "Never", "Once", "3 times". */
 export const departuresLabel = (n: number) => (n === 0 ? "Never" : n === 1 ? "Once" : `${n} times`);
 
-export type TestStudentStatus = "submitted" | "missing" | "in_progress" | "not_started";
+export type TestStudentStatus = "submitted" | "missing" | "in_progress" | "not_started" | "excused";
 
 /** The status words on results and in Grades. */
 export function testStatusText(status: TestStudentStatus, byTimer = false, extra: { byTeacher?: boolean; paused?: boolean } = {}): string {
   if (status === "submitted") return byTimer ? "Submitted (time ran out)" : extra.byTeacher ? "Submitted by you" : "Submitted";
+  if (status === "excused") return "Excused";
   if (status === "missing") return "Missing";
   if (status === "in_progress") return extra.paused ? "Paused" : "In progress";
   return "Not started";

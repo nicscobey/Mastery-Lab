@@ -11,6 +11,8 @@ import { toCourseGradeView } from "@/lib/grade-view";
 import { getGameSettings } from "@/lib/game-data";
 import { getStarExtraCredit } from "@/lib/star-extra-credit-data";
 import { getGradebookSettings, getLatePolicy } from "@/lib/gradebook-data";
+import { countDropChanges } from "@/lib/drop-data";
+import { getCourseGrading } from "@/lib/letters-data";
 import { SHEETS } from "@/lib/reference-sheets/registry";
 import { createClient } from "@/lib/supabase/server";
 import { getCompletedTutorials } from "@/lib/tutorials";
@@ -38,7 +40,7 @@ async function Settings({ courseId }: { courseId: string }) {
   const content = await getClassContent(user.id, courseId);
   if (!content) notFound();
   const supabase = await createClient();
-  const [settings, latePolicy, game, tutorials, storage, unitViewRow, extraCredit, photo, cleanups] = await Promise.all([
+  const [settings, latePolicy, game, tutorials, storage, unitViewRow, extraCredit, photo, cleanups, letters] = await Promise.all([
     getGradebookSettings(courseId),
     getLatePolicy(courseId),
     getGameSettings(courseId),
@@ -48,18 +50,23 @@ async function Settings({ courseId }: { courseId: string }) {
     getStarExtraCredit(courseId),
     supabase.from("courses").select("photo_sharpness").eq("id", courseId).maybeSingle(),
     getMyFileCleanups(supabase),
+    getCourseGrading(courseId),
   ]);
   if (photo.error || unitViewRow.error) throw new Error("Could not load this class's settings.");
+  const waiting = settings.categories.filter((c) => c.dropDraft !== null);
+  const dropChanges = waiting.length === 0 ? 0 : await countDropChanges(user.id, courseId, Object.fromEntries(waiting.map((c) => [c.id, c.dropDraft!])));
   return (
     <div className="space-y-6">
       <ClassHeader content={content} tab="settings" />
       <ClassSettings
         courseId={courseId}
         settings={settings}
+        dropChanges={dropChanges}
         sheets={SHEETS.map((s) => ({ id: s.id, title: s.title }))}
         showTip={!tutorials.has("autosave_tip")}
         latePolicy={latePolicy}
         game={game}
+        letters={letters}
         gradeView={toCourseGradeView(unitViewRow.data?.grade_view)}
         unitView={unitView(unitViewRow.data?.student_unit_view)}
         unitViewSwitch={unitViewRow.data?.student_unit_view_switch === true}

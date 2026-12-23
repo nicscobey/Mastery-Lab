@@ -35,6 +35,54 @@ migration. Review: [`hand-in-scan-2.md`](hand-in-scan-2.md).
   can't hide a blurry photo.
 - Phone photos are cropped to the page (a checkbox turns it off).
 
+# Quarters and the other semester choices (Dec 22, 2026)
+
+Branch `claude/project-thread-1px87w`. Review and hand test:
+`docs/review/quarters.md`; step 6, the last. One migration, database first.
+
+- An admin can choose quarters, grades that carry on, exam shares, a year grade
+  and no late work after closing. Nothing changes until one is applied.
+
+# Closing a semester (Dec 22, 2026)
+
+Branch `claude/project-thread-1px87w`. Review and hand test:
+`docs/review/close-semesters.md`; step 5 of 6. One migration, database first.
+
+- Teachers say their grades are ready, an admin closes the semester, and the
+  grades saved then stay unless an admin approves a change.
+
+# Semester dates (Dec 22, 2026)
+
+Branch `claude/project-thread-1px87w`. Review and hand test:
+`docs/review/semesters.md`; step 4 of 6. One migration, database first.
+
+- Each semester gets its own class grade once an admin presses Use these
+  dates. Until then, nothing changes.
+
+# Drop the lowest (Dec 22, 2026)
+
+Branch `claude/project-thread-1px87w`. Review and hand test:
+`docs/review/drop-lowest.md`; step 3 of 6. One migration, database first.
+
+- A number for each gradebook category; nothing changes until you press Apply.
+
+# Letter grades (Dec 22, 2026)
+
+Branch `claude/project-thread-1px87w`. Review and hand test:
+`docs/review/letter-grades.md`; step 2 of 6. One migration, database first.
+
+- A letter beside every class grade, a switch for each class, and the scale
+  and rounding on the Admin page.
+
+# Excused work (Dec 22, 2026)
+
+Branch `claude/project-thread-1px87w` (from `main`). Review and hand test:
+`docs/review/excused-work.md`; design: `docs/letter-grades-semesters-design.md`,
+step 1 of 6. One migration, database first.
+
+- Excuse a student from any graded work, in Grades (or type EX) and on the
+  item's results. It doesn't count, even with a score, and the score is kept.
+- Students and families see "Excused". There's nothing to hand in or take.
 # The new look (Dec 22, 2026)
 
 Branch `claude/project-thread-gg6uio` (on the gradebook and the Units view).

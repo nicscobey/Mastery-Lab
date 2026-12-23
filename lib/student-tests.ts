@@ -65,10 +65,12 @@ export type MyTest = {
   countedAttemptId: string | null;
   /** Points the class's late policy took off the counted attempt (once released; step 6). */
   lateDeduction: number;
+  /** Their teacher excused them: nothing to take, and it doesn't count. */
+  excused: boolean;
 };
 
 const COLUMNS =
-  "assessment_assignment_id, assessment_id, course_id, unit_id, activity_position, title, kind, time_limit_minutes, my_time_limit_minutes, graded, opens_at, my_close_at, reference_sheet_ids, results_release, status, attempt_id, submitted_at, released, score_percent, points_earned, points_possible, question_count, attempts_used, attempts_allowed, another_attempt, attempt_counts, counted_attempt_id, late_deduction, next_attempt_at, practice_retake, practice";
+  "assessment_assignment_id, assessment_id, course_id, unit_id, activity_position, title, kind, time_limit_minutes, my_time_limit_minutes, graded, opens_at, my_close_at, reference_sheet_ids, results_release, status, attempt_id, submitted_at, released, score_percent, points_earned, points_possible, question_count, attempts_used, attempts_allowed, another_attempt, attempt_counts, counted_attempt_id, late_deduction, next_attempt_at, practice_retake, practice, excused";
 
 type Row = Record<string, unknown>;
 
@@ -106,6 +108,7 @@ function toMyTest(r: Row): MyTest {
     attemptCounts: toAttemptCounts(r.attempt_counts),
     countedAttemptId: (r.counted_attempt_id as string | null) ?? null,
     lateDeduction: Number(r.late_deduction ?? 0),
+    excused: r.excused === true,
   };
 }
 

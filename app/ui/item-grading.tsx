@@ -5,6 +5,9 @@ import { Row } from "@/app/ui/assessment-settings";
 import { inputClass } from "@/app/ui/form-styles";
 import { SavedCheck, useAutosave } from "@/app/ui/save-status";
 import { saveItemCategory, saveItemPoints } from "@/lib/class-grade-actions";
+import { saveItemTerm } from "@/lib/semester-actions";
+import type { ItemSemester } from "@/lib/semester-data";
+import { termName, toPlace, type Place } from "@/lib/semesters";
 
 // An item's place in the class grade (docs/class-grade-design.md): its
 // gradebook category and, for practice and labs, how many points it's worth.
@@ -125,6 +128,46 @@ export function PointsRow({ courseId, activityId, value, disabled = false }: { c
           {problem}
         </p>
       )}
+    </Row>
+  );
+}
+
+/** "Counts in": by its date unless the teacher picks a semester. Nothing when the class has no semesters. */
+export function SemesterRow({ courseId, activityId, semester, disabled = false }: { courseId: string; activityId: string; semester: ItemSemester | null; disabled?: boolean }) {
+  const id = useId();
+  const [picked, setPicked] = useState<Place | null>(semester?.countsIn ?? null);
+  const saved = useRef(picked);
+  const save = useAutosave(async (term: Place | null) => {
+    const r = await saveItemTerm(courseId, activityId, term);
+    if (!r.error) saved.current = term;
+    else if (r.retry === false) setPicked(saved.current);
+    return r;
+  });
+  if (!semester) return null;
+  const from = semester.hasDue ? "from its due date" : "from the day it opens";
+  const byDate =
+    semester.byDate.length === 0 ? (semester.choices.length > 2 ? "The quarter it’s due in" : "The semester it’s due in") : semester.byDate.length === 1 ? `${termName(semester.byDate[0])} (${from})` : `Each period’s own (${from})`;
+  return (
+    <Row label="Counts in" htmlFor={id} hint={semester.closed ? `${termName(semester.closed)} is closed, so this can’t change.` : "Extra days for one student don’t move it."} saved={<SavedCheck state={save.state} error={save.error} />}>
+      <select
+        id={id}
+        value={semester.closed ?? picked ?? ""}
+        disabled={disabled || semester.closed !== null}
+        onChange={(e) => {
+          const term = toPlace(e.target.value);
+          setPicked(term);
+          save.saveNow(term);
+        }}
+        className={`${inputClass} mt-0 w-auto max-w-full`}
+        data-testid="counts-in"
+      >
+        <option value="">{byDate}</option>
+        {semester.choices.map((t) => (
+          <option key={t} value={t}>
+            {termName(t)}
+          </option>
+        ))}
+      </select>
     </Row>
   );
 }

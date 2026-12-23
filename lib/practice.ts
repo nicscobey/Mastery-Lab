@@ -39,6 +39,8 @@ export type MyAssignment = {
   gradeLocksAt: string | null;
   afterLock: "practice" | "closed";
   gradeLocked: boolean;
+  /** Their teacher excused them: they can still practice, and nothing counts. */
+  excused: boolean;
   inProgressAttemptId: string | null;
 };
 
@@ -162,6 +164,7 @@ type MyAssignmentRow = {
   grade_locks_at?: string | null;
   after_lock?: string | null;
   grade_locked?: boolean | null;
+  excused?: boolean | null;
 };
 
 function toMyAssignment(row: MyAssignmentRow, inProgress: Map<string, string>): MyAssignment {
@@ -183,6 +186,7 @@ function toMyAssignment(row: MyAssignmentRow, inProgress: Map<string, string>): 
     gradeLocksAt: row.grade_locks_at ?? null,
     afterLock: row.after_lock === "closed" ? "closed" : "practice",
     gradeLocked: Boolean(row.grade_locked),
+    excused: row.excused === true,
     inProgressAttemptId: inProgress.get(row.assignment_id) ?? null,
   };
 }

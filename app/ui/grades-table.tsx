@@ -1,3 +1,5 @@
+import { savedText } from "@/lib/semester-close";
+import { termName } from "@/lib/semesters";
 import Link from "next/link";
 import { Fragment } from "react";
 import { LocalTime } from "@/app/ui/local-time";
@@ -12,6 +14,7 @@ import { ItemGradeView } from "@/app/ui/grade-view-controls";
 import { GradesScroll } from "@/app/ui/grades-scroll";
 import { KindTag } from "@/app/ui/kind-tag";
 import { AcceptLateWork } from "@/app/ui/lab-assignment-forms";
+import { ExcusableCell } from "@/app/ui/excuse-work";
 
 /**
  * The gradebook (docs/redesign-phase-5-plan.md §1): one row per student, one
@@ -34,7 +37,7 @@ export function GradesTable({ grades, courseId }: { grades: ClassGrades; courseI
               Student
             </th>
             <th scope="col" className="grades-total" data-testid="class-grade-column">
-              <span className="block font-semibold">Class grade</span>
+              <span className="block font-semibold">{grades.semester ? `${termName(grades.semester)} grade` : "Class grade"}</span>
               <span className="grades-note">All units, scores you&rsquo;ve shared.</span>
             </th>
             {columns.map((c) => (
@@ -116,11 +119,17 @@ export function GradesTable({ grades, courseId }: { grades: ClassGrades; courseI
                   </th>
                   <td className="grades-total" data-testid="class-grade">
                     <Link
-                      href={`${studentPath(courseId, r.studentId, { period: selected?.id })}#class-grade`}
-                      aria-label={`${r.name}: class grade ${r.classGrade === null ? "not yet" : gradeText(r.classGrade)}, how it's worked out`}
+                      href={`${studentPath(courseId, r.studentId, { period: selected?.id, semester: grades.semester })}#class-grade`}
+                      aria-label={`${r.name}: class grade ${r.classGrade === null ? "not yet" : `${gradeText(r.classGrade)}${r.letter ? `, ${r.letter}` : ""}`}, how it's worked out`}
                       className="grades-link text-base font-bold"
                     >
                       {r.classGrade === null ? <span className="font-normal text-slate-500">None yet</span> : gradeText(r.classGrade)}
+                      {r.letter && <span className="ml-2" data-testid="letter">{r.letter}</span>}
+                      {r.beside && (
+                        <span className="block text-xs font-normal text-slate-600" data-testid="beside">
+                          {termName(r.beside.term)}: {savedText(r.beside)}
+                        </span>
+                      )}
                       {r.notShared > 0 && (
                         <span className="block text-xs font-normal text-slate-500">
                           {r.notShared === 1 ? "1 score not shared" : `${r.notShared} scores not shared`}
@@ -134,6 +143,7 @@ export function GradesTable({ grades, courseId }: { grades: ClassGrades; courseI
                       cell={cell}
                       show={shownAs(columns[i], cell)}
                       href={cellHref(courseId, columns[i], cell, r.studentId)}
+                      excuse={cell?.mode === "graded" ? { courseId, activityId: columns[i].activityId, studentId: r.studentId, name: r.name, title: columns[i].title } : null}
                       accept={cell?.kind === "lab" && cell.status === "late" ? { courseId, studentId: r.studentId, name: r.name } : null}
                     />
                   ))}
@@ -258,11 +268,14 @@ function Cell({
   cell,
   show,
   href,
+  excuse,
   accept,
 }: {
   cell: GradeCell | null;
   show: ShownAs;
   href: string | null;
+  /** Work that counts for a grade: Excuse, or Stop excusing. */
+  excuse: { courseId: string; activityId: string; studentId: string; name: string; title: string } | null;
   /** A Late lab: "Accept late work" under it. */
   accept: { courseId: string; studentId: string; name: string } | null;
 }) {
@@ -270,7 +283,7 @@ function Cell({
   if (!cell || !href) {
     return (
       <td title="Not assigned, or not in the period then" data-testid="grades-cell">
-        —
+        <span data-testid="grades-cell-text">—</span>
       </td>
     );
   }
@@ -285,16 +298,27 @@ function Cell({
           : cell.status === "graded" || cell.status === "late" || cell.status === "complete" || cell.status === "submitted"
             ? "font-semibold"
             : "text-slate-600";
+  const link = (
+    <Link href={href} className="grades-link" data-testid="grades-cell-text">
+      <span className={label}>{main}</span>
+      {late && <span className="mt-1 block text-xs"><span className="grades-label grades-late">{late}</span></span>}
+      {cell.unshared && cell.status !== "excused" && <span className="block text-xs font-normal text-slate-500">Not shared yet</span>}
+      {cell.toGrade && (cell.status === "graded" || cell.status === "late") && (
+        <span className="block text-xs font-semibold text-brand-700">New version to grade</span>
+      )}
+      {cell.otherSemester && <span className="block text-xs font-normal text-slate-600">Counts in {termName(cell.otherSemester)}</span>}
+      {cell.dropped && <span className="block text-xs font-normal text-slate-600">Dropped</span>}
+    </Link>
+  );
   return (
     <td data-testid="grades-cell">
-      <Link href={href} className="grades-link">
-        <span className={label}>{main}</span>
-        {late && <span className="mt-1 block text-xs"><span className="grades-label grades-late">{late}</span></span>}
-        {cell.unshared && <span className="block text-xs font-normal text-slate-500">Not shared yet</span>}
-        {cell.toGrade && (cell.status === "graded" || cell.status === "late") && (
-          <span className="block text-xs font-semibold text-brand-700">New version to grade</span>
-        )}
-      </Link>
+      {excuse ? (
+        <ExcusableCell {...excuse} excused={cell.status === "excused"}>
+          {link}
+        </ExcusableCell>
+      ) : (
+        link
+      )}
       {accept && cell.kind === "lab" && (
         <div>
           <AcceptLateWork courseId={accept.courseId} labAssignmentId={cell.assignmentId} studentId={accept.studentId} name={accept.name} />

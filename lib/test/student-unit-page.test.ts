@@ -57,3 +57,7 @@ test("Next and Previous follow the teacher's order and cross units; no-unit work
   assert.equal(neighbors(stops, "loose")!.next, null);
   assert.equal(neighbors(stops, "nowhere"), null);
 });
+
+test("excused work says so, not Done or Missing", () => {
+  assert.equal(statusWord({ state: "done", answered: false, excused: true }), "Excused");
+});

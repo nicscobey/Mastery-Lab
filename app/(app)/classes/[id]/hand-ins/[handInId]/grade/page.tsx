@@ -65,6 +65,7 @@ async function Grade({ courseId, handInId, period, student, version }: { courseI
     <Grader
       key={`${setup.assignmentId}`}
       courseId={courseId}
+      activityId={placed.activityId}
       resultsHref={handInPath(courseId, handInId, "results")}
       setup={setup}
       first={first}

@@ -61,6 +61,8 @@ export type MyHandIn = {
   /** The last time to hand in (null: any time). */
   closeAt: string | null;
   status: "not_started" | "draft" | "handed_in";
+  /** Their teacher excused them: nothing to hand in, and it doesn't count. */
+  excused: boolean;
   draft: DraftPage[];
   /** Newest first. */
   versions: HandedInVersion[];
@@ -83,7 +85,7 @@ export async function getMyHandIn(assignmentId: string): Promise<MyHandIn | null
   const supabase = await createClient();
   const { data: row, error } = await supabase
     .from("my_hand_ins")
-    .select("hand_in_assignment_id, course_id, title, instructions, instructions_html, points, rubric, photo_sharpness, opens_at, effective_due_at, close_at, status")
+    .select("hand_in_assignment_id, course_id, title, instructions, instructions_html, points, rubric, photo_sharpness, opens_at, effective_due_at, close_at, status, excused")
     .eq("hand_in_assignment_id", assignmentId)
     .maybeSingle();
   if (error) throw new Error("Could not load this hand-in.");
@@ -133,6 +135,7 @@ export async function getMyHandIn(assignmentId: string): Promise<MyHandIn | null
     dueAt: (row.effective_due_at as string | null) ?? null,
     closeAt: (row.close_at as string | null) ?? null,
     status: row.status as MyHandIn["status"],
+    excused: row.excused === true,
     feedbackFailed: !!feedback.error,
     draft: draftRows.map((p) => ({
       id: p.id as string,

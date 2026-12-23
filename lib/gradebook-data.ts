@@ -19,7 +19,7 @@ export async function getGradebookSettings(courseId: string): Promise<GradebookS
   const supabase = await createClient();
   const [course, categories, items, defaults, drafts] = await Promise.all([
     supabase.from("courses").select("weighted_categories").eq("id", courseId).single(),
-    supabase.from("gradebook_categories").select("id, name, weight, position").eq("course_id", courseId).order("position"),
+    supabase.from("gradebook_categories").select("id, name, weight, position, drop_lowest, drop_draft").eq("course_id", courseId).order("position"),
     supabase.from("activities").select("category_id").eq("course_id", courseId).not("category_id", "is", null).limit(5000),
     supabase.rpc("course_defaults_of", { p_course_id: courseId }),
     supabase.rpc("course_draft_counts", { p_course_id: courseId }),
@@ -36,6 +36,8 @@ export async function getGradebookSettings(courseId: string): Promise<GradebookS
       name: c.name as string,
       weight: Number(c.weight),
       items: counts.get(c.id as string) ?? 0,
+      drop: Number(c.drop_lowest),
+      dropDraft: c.drop_draft === null ? null : Number(c.drop_draft),
     })),
     defaults: defaults.data as CourseDefaults,
     drafts: drafts.data as Record<DefaultsKind, number>,
