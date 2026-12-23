@@ -147,14 +147,14 @@ A teacher can excuse any student from any graded item, and it then counts for no
 
 **What matches Canvas**
 
-- **How to do it:** in Grades, select the student’s cell and type EX, or open the cell and press **Excuse**. Canvas has [the same two ways](https://support.canvas.fsu.edu/kb/article/892-how-can-i-exempt-a-students-grades/).
+- **How to do it:** in Grades, select the student’s cell and type EX, or open the cell’s details and choose **Excused**. Canvas has [the same two ways](https://support.canvas.fsu.edu/kb/article/892-how-can-i-exempt-a-students-grades/).
 - **The grade:** excused work is left out of the points earned and the points possible, so it neither helps nor hurts.
 - **What the student sees:** “Excused” on the item’s page and on their Grades tab, [as in Canvas](https://www.collegeofthedesert.edu/_web-items/documents/pdf-files/canvas/quick-tips/how-do-i-excuse-an-assignment-for-a-student.pdf). Families see the same.
 - **Handing in:** a student can’t hand in an excused hand-in or lab, or start an excused assessment.
 
 **STEMwise’s own rules**
 
-- **A recorded score is kept, but doesn’t count.** The teacher sees “Excused (scored 62%)”. **Stop excusing** brings back the score, or Missing or Late if that’s what it was.
+- **A recorded score is kept, but doesn’t count.** In the gradebook the teacher sees only “Excused” (Nic, Dec 23), and the cell’s details say the score. **Stop excusing** brings back the score, or Missing or Late if that’s what it was.
 - **Practice and videos stay open,** because they help students learn the skill. Nothing they do there counts toward the grade.
 - **Excused work is never Missing or Late,** is left out of class averages, and can’t use up a “drop the lowest”.
 - **Partway through an assessment:** STEMwise asks the teacher first, then hands in what the student has done so far.

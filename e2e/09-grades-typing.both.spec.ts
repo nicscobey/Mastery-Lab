@@ -31,7 +31,8 @@ async function openGrades(page: Page) {
   await settled(page);
 }
 const row = (page: Page, name = "Ana Ortiz") => page.getByTestId("grades-row").filter({ hasText: name });
-const cell = (page: Page, title: string, name = "Ana Ortiz") => row(page, name).getByRole("gridcell", { name: `${name}, ${title}` });
+/** "Ben" is Ben-1a2b on the page. */
+const cell = (page: Page, title: string, name = "Ana Ortiz") => row(page, name).getByRole("gridcell", { name: new RegExp(`^${name}[^,]*, ${title}:`) });
 const text = (page: Page, title: string, name?: string) => cell(page, title, name).getByTestId("grades-cell-text");
 const grade = (page: Page) => row(page).getByTestId("class-grade");
 const saved = (page: Page) => expect(page.getByTestId("grades-saved")).toHaveText("✓ Saved");

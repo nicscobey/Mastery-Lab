@@ -243,8 +243,8 @@ test.describe("teacher", () => {
     await settled(page);
     const label = page.getByRole("rowheader", { name: e1.label }).locator("span").first();
     const before = (await label.boundingBox())!.x;
-    await page.getByRole("table").evaluate((t) => t.parentElement!.scrollTo({ left: 300 }));
-    expect(await page.getByRole("table").evaluate((t) => t.parentElement!.scrollLeft)).toBeGreaterThan(100);
+    await page.getByRole("grid").evaluate((t) => t.parentElement!.scrollTo({ left: 300 }));
+    expect(await page.getByRole("grid").evaluate((t) => t.parentElement!.scrollLeft)).toBeGreaterThan(100);
     expect(Math.abs((await label.boundingBox())!.x - before)).toBeLessThan(2);
     // The dropdown arrow has room beside it.
     const unitPicker = page.getByRole("combobox", { name: "Unit" });
@@ -325,7 +325,7 @@ test.describe("teacher", () => {
     );
     await expect(page.getByRole("region", { name: "Work" })).not.toContainText(/Rocks practice\s*Not started/);
     await page.goto(`${gradesUrl}?period=${e1.id}`);
-    await expect(cells(page, mo.name).first()).toHaveText("Missing");
+    await expect(cells(page, mo.name).first()).toHaveText("0%Missing");
 
     await page.goto(cls);
     const attention = card(page, "Needs your attention");

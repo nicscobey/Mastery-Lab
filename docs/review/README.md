@@ -25,6 +25,15 @@ Each has a recommended answer in the place named.
 9. ~~Cleaning up unused picture files~~ **Answered Dec 20: clean up.**
    Built on `picture-cleanup` (below).
 
+# Type grades in the gradebook (Dec 23, 2026): not live
+
+Branch `gradebook-typing`, from `main`. Review and hand test:
+[`gradebook-typing.md`](gradebook-typing.md). One migration, database first.
+
+- Click a cell on Grades and type a score, or EX, MI or LA. Whole cells are colored
+  for Late, Missing and Excused, and the score still shows.
+- Details beside the table: status, late points, a note to the student, history.
+
 # Fill in, curve and hide scores (Dec 22, 2026): live
 
 Branch `claude/project-thread-g6ai23`. Review and hand test:

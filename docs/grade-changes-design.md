@@ -17,8 +17,9 @@ because they change the same grade views.
 - **A closed semester doesn't change by itself.** The teacher uses "Ask to
   update", as with late work.
 - Excused work is never touched. Unshared scores stay unshared.
-- In Grades, a changed score says "Filled in" or "Curved" under it, and what it
-  was. The student sees the new score, with the same word.
+- In Grades, a curved score says "Curved" under it, and what it was. A filled-in one has
+  the small corner that marks what the teacher entered (`docs/gradebook-typing-design.md`).
+  The student sees the new score, with the word.
 
 ## Fill in empty scores…
 
