@@ -38,7 +38,7 @@ Branch `claude/slimmer-sizes`, on top of `save-changes`. Review and hand test:
 Branch `claude/question-types`, on top of `save-changes`. Review and hand test:
 `docs/review/question-types.md`. One migration, database first.
 
-# Save changes on work students can open (Dec 23, 2026)
+# Save changes on work students can open (Dec 23, 2026): live
 
 Branch `save-changes`, on top of `d74bb8f`. Review and hand test:
 `docs/review/save-changes.md`. One migration, database first.
@@ -47,7 +47,7 @@ Branch `save-changes`, on top of `d74bb8f`. Review and hand test:
 - Leaving asks, and a closed browser loses nothing.
 - A student reading or handing in is told when the teacher changed it.
 
-# Practice and quizzes, the last bits (Dec 23, 2026)
+# Practice and quizzes, the last bits (Dec 23, 2026): live
 
 Branch `claude/practice-quiz-finish`, on `d74bb8f`. Review and hand test:
 `docs/review/practice-quiz-finish.md`. No migrations.
@@ -55,7 +55,7 @@ Branch `claude/practice-quiz-finish`, on `d74bb8f`. Review and hand test:
 - A started quiz has no links to other work.
 - A practice's score so far is the same number everywhere a teacher looks.
 
-# Canvas import: ungraded groups (Dec 23, 2026)
+# Canvas import: ungraded groups (Dec 23, 2026): live
 
 Branch `claude/canvas-ungraded-groups`, on top of 0439591. Review report:
 `docs/review/canvas-ungraded-groups.md`. One migration, database first. Not
