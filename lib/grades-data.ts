@@ -23,6 +23,7 @@ import { schoolYearFor } from "@/lib/school-year";
 import { allRows, rowsFor } from "@/lib/supabase/rows";
 import { getStarExtraCredit, getStarExtraCreditGrades } from "@/lib/star-extra-credit-data";
 import { createClient } from "@/lib/supabase/server";
+import { testLast, testStudentIds } from "@/lib/test-students-data";
 
 // The Grades tab and its CSV (docs/redesign-phase-5-plan.md §1–2; labs:
 // docs/redesign-phase-7-plan.md §3; tests: docs/redesign-phase-8-plan.md).
@@ -86,6 +87,8 @@ export type GradesColumn = {
 
 export type GradesRow = {
   studentId: string;
+  /** Student view's Test student: after everyone, in no average or count. */
+  isTest?: boolean;
   name: string;
   periodId: string;
   periodLabel: string;
@@ -255,8 +258,15 @@ type ViewRow = {
 
 const num = (v: number | string | null) => (v === null ? null : Number(v));
 
-/** The Grades tab for one class, or null if it isn't the teacher's class. */
-export async function getClassGrades(teacherId: string, courseId: string, query: GradesQuery): Promise<ClassGrades | null> {
+/** Something was done in it, or decided about it (not only: it's there to do). */
+const hasWork = (c: GradeCell) => (c.status !== "not_started" && c.status !== "missing") || (c.keptPct ?? null) !== null;
+
+/**
+ * The Grades tab for one class, or null if it isn't the teacher's class.
+ * `testStudents`: the page also lists each period's Test student once it has
+ * done something; the export, saved semester grades and drops never do.
+ */
+export async function getClassGrades(teacherId: string, courseId: string, query: GradesQuery, { testStudents = false } = {}): Promise<ClassGrades | null> {
   const content = await getClassContent(teacherId, courseId);
   if (!content) return null;
   await io();
@@ -394,8 +404,9 @@ export async function getClassGrades(teacherId: string, courseId: string, query:
   };
   if (pastYear || shown.length === 0) return { ...base, byPeriod: true, semester: null, semesters: [], closing: null, toSave: [], columns: [], extraCredit: [], groups: [], averages: [], setup: { weighted: false, categories: [] }, changedBy: () => 0, uncategorized: [], filters: query.filters, options: { students: [], items: [] } };
 
-  const supabase = await createClient();
-  const [cellsRes, labCellsRes, testCellsRes, videoCellsRes, handInCellsRes, enrollmentsRes, modesRes, setup, state, courseView, itemViews] = await Promise.all([
+  const supabase = await createClient({ showTestStudent: testStudents });
+  const [testIds, cellsRes, labCellsRes, testCellsRes, videoCellsRes, handInCellsRes, enrollmentsRes, modesRes, setup, state, courseView, itemViews] = await Promise.all([
+    testStudents ? testStudentIds(supabase) : new Set<string>(),
     allRows(() =>
       supabase
         .from("gradebook_cells")
@@ -725,7 +736,7 @@ export async function getClassGrades(teacherId: string, courseId: string, query:
     return { classGrade: overall, letter, notShared, beside: whole && beside ? { term: whole, overall: beside.overall, letter: beside.letter } : null };
   };
   const hasGrades = new Set(
-    [...byKey].filter(([, cells]) => cells.some((c) => c.mode === "graded")).map(([key]) => key.split(":")[1]),
+    [...byKey].filter(([key, cells]) => !testIds.has(key.split(":")[0]) && cells.some((c) => c.mode === "graded")).map(([key]) => key.split(":")[1]),
   );
   const uncategorized =
     setup.categories.length === 0
@@ -734,7 +745,12 @@ export async function getClassGrades(teacherId: string, courseId: string, query:
           .filter((a) => hasGrades.has(a.activityId) && !setup.categoryOf.has(a.activityId))
           .map((a) => ({ activityId: a.activityId, title: a.title }));
 
-  const enrolled = (enrollmentsRes.data ?? []) as { class_id: string; student_id: string }[];
+  const testStarted = new Set(
+    [...byKey].filter(([key, cells]) => testIds.has(key.split(":")[0]) && cells.some(hasWork)).map(([key]) => key.split(":")[0]),
+  );
+  const enrolled = ((enrollmentsRes.data ?? []) as { class_id: string; student_id: string }[]).filter(
+    (e) => !testIds.has(e.student_id) || testStarted.has(e.student_id),
+  );
   const names = await displayNames(supabase, [...new Set(enrolled.map((e) => e.student_id))]);
   const groups = shown
     .map((period) => ({
@@ -745,6 +761,7 @@ export async function getClassGrades(teacherId: string, courseId: string, query:
           const cells = columns.map((c) => pickCell(byKey.get(`${e.student_id}:${c.activityId}`) ?? [], period.id));
           return {
             studentId: e.student_id,
+            ...(testIds.has(e.student_id) && { isTest: true }),
             name: names.get(e.student_id) ?? "Unknown student",
             periodId: period.id,
             periodLabel: period.label,
@@ -754,12 +771,13 @@ export async function getClassGrades(teacherId: string, courseId: string, query:
             extra: extraCredit.map((x) => extraPoints.get(x.id)?.get(e.student_id)?.points ?? 0),
           };
         })
-        .sort((a, b) => a.name.localeCompare(b.name)),
+        .sort((a, b) => testLast(a, b) || a.name.localeCompare(b.name)),
     }))
     .filter((g) => g.rows.length > 0 || selected);
 
+  const real = (rows: GradesRow[]) => rows.filter((r) => !r.isTest);
   columns.forEach((c, i) => {
-    const cells = groups.flatMap((g) => g.rows.map((r) => r.cells[i])).filter((x): x is GradeCell => x !== null);
+    const cells = groups.flatMap((g) => real(g.rows).map((r) => r.cells[i])).filter((x): x is GradeCell => x !== null);
     const hidden = cells.filter((x) => x.unshared && cellGrade(x) !== null);
     c.toGradeIn = cells.find((x) => hasStatus(x, "to_grade"))?.periodId ?? null;
     c.notShared = hidden.length;
@@ -767,7 +785,7 @@ export async function getClassGrades(teacherId: string, courseId: string, query:
     c.anyScores = cells.some((x) => x.status !== "missing" && cellGrade(x) !== null);
   });
 
-  const averageRow = (label: string, rows: GradesRow[]): GradesAverageRow => ({
+  const averageOf = (label: string, rows: GradesRow[]): GradesAverageRow => ({
     label,
     columns: columns.map((_, i) => {
       // Excused work is out of the averages and the counts.
@@ -784,15 +802,16 @@ export async function getClassGrades(teacherId: string, courseId: string, query:
     average: mean(rows.map((r) => r.average)),
     classGrade: mean(rows.map((r) => r.classGrade)),
   });
+  const averageRow = (label: string, rows: GradesRow[]) => averageOf(label, real(rows));
   const averages = groups.map((g) => averageRow(g.period.label, g.rows));
   if (!selected && groups.length > 1) averages.push(averageRow("All periods", groups.flatMap((g) => g.rows)));
 
-  const students = new Map(groups.flatMap((g) => g.rows.map((r) => [r.studentId, r.name] as const)));
+  const students = new Map(groups.flatMap((g) => real(g.rows).map((r) => [r.studentId, r.name] as const)));
   const options = {
     students: [...students].map(([id, label]) => ({ id, label })).sort((a, b) => a.label.localeCompare(b.label)),
     items: columns.map((c) => ({ id: c.activityId, label: c.title })),
   };
-  const everyone = groups.flatMap((g) => g.rows);
+  const everyone = groups.flatMap((g) => real(g.rows));
   // Once each, for a student in two periods.
   const nowGrades = state && closeTerm ? [...new Map(everyone.map((r) => [r.studentId, r])).values()].map((r) => ({ name: r.name, grade: toSave(r.studentId, r.periodId) })) : [];
   const closing = closingOf(state, closeTerm, nowGrades);

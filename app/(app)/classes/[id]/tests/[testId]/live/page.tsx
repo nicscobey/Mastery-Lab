@@ -1,3 +1,4 @@
+import { SeeAsStudent } from "@/app/ui/see-as-student";
 import { PageTop } from "@/app/ui/page-top";
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -52,7 +53,10 @@ async function Live({ courseId, testId, period }: { courseId: string; testId: st
           <span aria-hidden>/</span>
           <span className="text-slate-900">Live view</span>
         </nav>
-        <h1 className="mt-1 page-title">Live: {builder.test.title}</h1>
+        <div className="mt-1 flex flex-wrap items-center justify-between gap-3">
+          <h1 className="page-title">Live: {builder.test.title}</h1>
+          <SeeAsStudent />
+        </div>
         {accessCode && (
           <p className="mt-2 text-slate-700" data-testid="live-access-code">
             Access code: <span className="rounded-md bg-slate-100 px-2 py-0.5 font-mono text-xl font-semibold tracking-widest text-slate-900">{accessCode}</span>

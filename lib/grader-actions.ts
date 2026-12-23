@@ -97,7 +97,7 @@ export async function loadGraderStudentAction(
   versionId?: string | null,
 ): Promise<GraderStudent | null> {
   if (!isUuid(assignmentId) || !isUuid(studentId) || (versionId && !isUuid(versionId))) return null;
-  const supabase = await createClient();
+  const supabase = await createClient({ showTestStudent: true });
   return loadGraderStudent(supabase, assignmentId, studentId, versionId);
 }
 
@@ -105,7 +105,7 @@ export async function loadGraderStudentAction(
 export async function teacherCopyDataAction(versionId: string): Promise<CopyData | null> {
   if (!isUuid(versionId)) return null;
   try {
-    return await teacherCopyData(await createClient(), versionId);
+    return await teacherCopyData(await createClient({ showTestStudent: true }), versionId);
   } catch {
     return null;
   }

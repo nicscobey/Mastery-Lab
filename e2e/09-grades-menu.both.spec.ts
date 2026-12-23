@@ -101,9 +101,12 @@ test.describe("teacher", () => {
     await button(page).click();
     await page.getByRole("heading", { level: 1 }).click();
     await expect(menu(page)).toHaveCount(0);
+    // A window shorter than the page, so there's something to scroll.
+    await page.setViewportSize({ width: 1280, height: 600 });
+    expect(await page.evaluate(() => document.documentElement.scrollHeight)).toBeGreaterThan(650);
     await button(page).click();
     await expect(menu(page)).toBeVisible();
-    await page.mouse.move(700, 700);
+    await page.mouse.move(140, 500);
     await page.mouse.wheel(0, 200);
     await expect(menu(page)).toHaveCount(0);
   });

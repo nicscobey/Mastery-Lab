@@ -261,3 +261,26 @@ test('a unit folds up once all its work counts in a closed semester', async () =
   await reopen(x.courseId);
   assert.deepEqual(await units(x.a), {});
 });
+
+test("student view's Test student has no saved grade, and its work never holds the semester up", async () => {
+  const x = await setup();
+  await dates();
+  const me = (await one(x.t, 'select public.open_test_student($1) as r', [x.p.id])).r.student_id;
+  await s.begin(null);
+  for (const [table, column] of [['class_enrollments', 'joined_at'], ['class_enrollment_events', 'occurred_at']]) {
+    await s.query(`alter table public.${table} disable trigger user`);
+    await s.query(`update public.${table} set ${column} = now() - interval '20 days' where student_id = $1`, [me]);
+    await s.query(`alter table public.${table} enable trigger user`);
+  }
+  await s.commit();
+  await handIn(x, -5);
+  await handIn({ ...x, a: me }, -5);
+  // Two write-ups wait to be graded; only Ana's counts.
+  assert.equal((await state(x.t, x.courseId)).terms[0].to_grade, 1);
+  await rejects(ready(x.t, x.courseId, [grade(x.a, 90), grade(me, 90)]), '42501');
+  await ready(x.t, x.courseId, [grade(x.a, 90), grade(x.b, null)]);
+  await close(x.courseId);
+  await rejects(ask(x.t, x.courseId, grade(me, 95)), '42501');
+  const row = (await one(admin, 'select public.admin_grading() as r')).r.classes.find((k) => k.id === x.courseId);
+  assert.equal(row.students, 2);
+});

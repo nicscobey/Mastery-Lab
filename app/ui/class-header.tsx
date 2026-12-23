@@ -1,4 +1,5 @@
 import { PageTabs, PagePicker } from "@/app/ui/page-tabs";
+import { SeeAsStudent } from "@/app/ui/see-as-student";
 import { PageTop, PageSkeleton } from "@/app/ui/page-top";
 import { StatusBadge } from "@/app/ui/student-class-list";
 import type { ClassContent } from "@/lib/class-content";
@@ -50,6 +51,7 @@ export function ClassHeader({
         </div>
         <PagePicker tabs={tabs} current={tab} label="Class" />
         {aside}
+        {!course.archived && <SeeAsStudent off={open.length === 0 ? "Add a period first" : undefined} />}
       </div>
       <PageTabs tabs={tabs} current={tab} label="Class" />
     </PageTop>

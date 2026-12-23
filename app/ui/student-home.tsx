@@ -16,7 +16,7 @@ import { getCompletedTutorials } from "@/lib/tutorials";
 // Home for students ("Student — Home", docs/redesign-phase-6-plan.md §1,
 // reworked as "what's due next", docs/due-days-design.md §5). Rendered inside
 // the dashboard's <Suspense> boundary.
-export async function StudentHome({ userId, displayName, note }: { userId: string; displayName: string; note?: React.ReactNode }) {
+export async function StudentHome({ userId, displayName, note, testStudent = false }: { testStudent?: boolean; userId: string; displayName: string; note?: React.ReactNode }) {
   const [courses, resume, tutorials] = await Promise.all([
     getStudentCourses(userId),
     getContinue(userId),
@@ -69,13 +69,13 @@ export async function StudentHome({ userId, displayName, note }: { userId: strin
             {courses.map((c) => (
               <ClassCard key={c.id} course={c} />
             ))}
-            <div data-tour="join-class" className="empty-state p-5 text-left">
+            {!testStudent && <div data-tour="join-class" className="empty-state p-5 text-left">
               <h3 className="font-semibold text-slate-900">Join a class</h3>
               <p className="mt-1 mb-3 text-sm text-slate-600">Enter the 8-character code from your teacher.</p>
               <JoinClassForm />
-            </div>
+            </div>}
           </div>
-          <p className="mt-4 text-sm text-slate-500">
+          {!testStudent && <p className="mt-4 text-sm text-slate-500">
             Are you a teacher?{" "}
             <Link href="/invite" className="font-medium text-brand-700 hover:text-brand-800">
               Redeem a teacher invitation
@@ -89,7 +89,7 @@ export async function StudentHome({ userId, displayName, note }: { userId: strin
                 </Link>
               </>
             )}
-          </p>
+          </p>}
         </section>
       </div>
     </>

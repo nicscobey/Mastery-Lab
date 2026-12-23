@@ -34,6 +34,7 @@ export function PracticeShell({
   progressHref,
   categoryId,
   initialTab,
+  notice,
   isNew,
   showTip,
   statuses,
@@ -46,6 +47,8 @@ export function PracticeShell({
   title: string;
   assigned: number;
   archived: boolean;
+  /** Only the Test student has started it (OnlyTestStudent). */
+  notice?: React.ReactNode;
   previewHref: string | null;
   /** Once assigned: the class's progress page for this practice (null: none to show). */
   progressHref: string | null;
@@ -64,6 +67,7 @@ export function PracticeShell({
   return (
     <CategoryContext.Provider value={{ categoryId: current, setCategoryId: (value) => setCategory({ from: categoryId, value }) }}>
       <BuilderShell
+        notice={notice}
         kind="practice"
         breadcrumb={breadcrumb}
         title={title}

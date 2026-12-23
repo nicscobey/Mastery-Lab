@@ -26,7 +26,7 @@ Subject-neutral; never "master/mastery" on screen.
 | Text header | **Heading** item, with optional dates (§2) |
 | Indent levels | Dropped. Headings group things; indents are hard on phones and screen readers |
 | Page / File / External URL items | Resource / File / Link items (§2) |
-| Student View | **See as a student** button (top of Units) |
+| Student View | **See as a student** button (every class page, `docs/student-view-design.md`) |
 | Next / Previous buttons at the bottom of every item | Same, on every student item page (§4) |
 | Home-page table instead of modules | **Week by week** view built from dated headings, plus import that turns the table into units (§3, §5) |
 | Module requirements and prerequisites (locks) | Not now (see decision 5) |

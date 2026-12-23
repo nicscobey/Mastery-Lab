@@ -21,7 +21,7 @@ import { headingDates } from "@/lib/unit-notes";
 import { addHandIn } from "@/lib/hand-in-actions";
 import { applyMove, besideRow, dropSide, matchesSearch, startOpen, startsExpanded, stepAmong, type BoardMove, type DropSide, type UnitState as Standing } from "@/lib/class-units";
 import type { LabInfo } from "@/lib/labs/registry";
-import { classPreviewPath, courseImportPath } from "@/lib/paths";
+import { courseImportPath } from "@/lib/paths";
 import { eyeLabel, type ItemVisibility, type UnitVisibility } from "@/lib/visibility";
 import { hideItems, setUnitVisibility, showItems, showUnitAndEverything, type ShowInput, type VisibilityResult } from "@/lib/visibility-actions";
 import {
@@ -472,9 +472,6 @@ export function UnitsBoard({
           >
             Select
           </button>
-          <Link href={classPreviewPath(courseId)} className={secondaryButtonClass}>
-            See as a student
-          </Link>
         <NewMenu
           practiceHref={newPracticeHref}
           courseId={courseId}
@@ -1731,6 +1728,15 @@ function startDrag(e: React.DragEvent, title: string) {
 /** The row the pointer is on (or nearest, between rows), and which side of it a drop goes; null on the dragged row itself. */
 function spotIn(list: HTMLElement, y: number, draggedId: string): { id: string; side: DropSide } | null {
   const rows = [...list.children].filter((el): el is HTMLElement => el instanceof HTMLElement && el.dataset.rowId !== undefined);
+  const ids = rows.map((row) => row.dataset.rowId!);
+  // Where two rows meet is between them. The rows touch, so a few pixels of each count as the gap.
+  const from = ids.indexOf(draggedId);
+  const above = rows.findIndex((row, i) => i < rows.length - 1 && y >= row.getBoundingClientRect().bottom - 6 && y <= rows[i + 1].getBoundingClientRect().top + 6);
+  if (from >= 0 && above >= 0) {
+    const id = ids[from > above ? above + 1 : above];
+    const side = dropSide(ids, draggedId, id, false);
+    return side && { id, side };
+  }
   let nearest: { id: string; distance: number; upperHalf: boolean } | null = null;
   for (const row of rows) {
     const { top, bottom } = row.getBoundingClientRect();
@@ -1738,13 +1744,13 @@ function spotIn(list: HTMLElement, y: number, draggedId: string): { id: string; 
     if (!nearest || distance < nearest.distance) nearest = { id: row.dataset.rowId!, distance, upperHalf: y <= (top + bottom) / 2 };
   }
   if (!nearest) return null;
-  const side = dropSide(rows.map((row) => row.dataset.rowId!), draggedId, nearest.id, !nearest.upperHalf);
+  const side = dropSide(ids, draggedId, nearest.id, !nearest.upperHalf);
   return side && { id: nearest.id, side };
 }
 
-/** The gold line on the side of a row or unit where a drop would go. */
+/** The gold line on the side of a row or unit where a drop would go, over the row it touches. */
 const dropLine = (over: string | null, target: string) =>
-  over === `${target}:before` ? "shadow-[0_-5px_0_0_var(--color-gold)]" : over === `${target}:after` ? "shadow-[0_5px_0_0_var(--color-gold)]" : "";
+  over === `${target}:before` ? "relative z-1 shadow-[0_-5px_0_0_var(--color-gold)]" : over === `${target}:after` ? "relative z-1 shadow-[0_5px_0_0_var(--color-gold)]" : "";
 
 /** Shows that the row or unit can be dragged (the whole row is the drag source). */
 function DragHandle() {

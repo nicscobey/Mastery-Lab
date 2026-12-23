@@ -45,6 +45,8 @@ export async function getReviewClasses(
   if (assignments.length === 0) return [];
   await io();
   const supabase = await createClient();
+  // The Test student's work locks an item too, until it's reset.
+  const everyone = await createClient({ showTestStudent: true });
   const ids = assignments.map((a) => a.id);
   const classIds = [...new Set(assignments.map((a) => a.classId))];
   const [settings, objectives, progress, enrollments, summary, deadlines, changes, results, watch, struggling, titles, ...attempts] =
@@ -70,7 +72,7 @@ export async function getReviewClasses(
       // Titles for class objectives that have since left the review (or been archived).
       allRows(() => supabase.from("learning_objectives").select("id, code, title").order("id")),
       ...ids.map((id) =>
-        supabase.from("practice_attempts").select("id", { count: "exact", head: true }).eq("assignment_id", id),
+        everyone.from("practice_attempts").select("id", { count: "exact", head: true }).eq("assignment_id", id),
       ),
     ]);
   for (const r of [settings, objectives, progress, enrollments, summary, deadlines, changes, results, watch, struggling, titles, ...attempts]) {

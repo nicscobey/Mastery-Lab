@@ -78,7 +78,7 @@ function SideList({
         id={id}
         hidden={!open}
         className="class-list"
-        style={from === "top" ? { top, maxHeight: `calc(100dvh - ${top}px - 0.5rem)` } : { bottom: "0.5rem" }}
+        style={from === "top" ? { top, maxHeight: `calc(100dvh - ${top}px - 0.5rem - var(--student-bar, 0px))` } : { bottom: "calc(0.5rem + var(--student-bar, 0px))", maxHeight: "calc(100dvh - 1rem - var(--student-bar, 0px))" }}
         data-side-list
         data-testid={testId}
         // Choosing a link closes the list.

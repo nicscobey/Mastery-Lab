@@ -27,11 +27,22 @@ Branch `claude/project-thread-gg6uio`, on top of the size fixes
    class names wrap instead of being cut off.
 5. "Group by period" is now a switch.
 6. Printing and the 3D labs' own colors are unchanged.
+7. Rows in a unit touch now. A drop within a few pixels of where two rows meet
+   goes between them, and the gold line shows over the row below.
+8. Student view keeps its magenta bar and frame; the slim menu and its lists
+   stop above the bar.
 
 ## Not in the mockups, so look at these first
 
 Week by week, the builders, admin, parent and sign-in pages, messages, a
 phone held sideways, the open phone menu, and the menu behind your name.
+
+## Checks
+
+Merged with `main` as of student view. No migrations, so there is no database
+step. The full suite runs on GitHub and the Mac-only tests on the Mac, both on
+the branch's last commit. New tests: the menu's lists, the gradebook heading
+menu, student view with a list open, and the gold line over the next row.
 
 ## Hand test
 

@@ -220,7 +220,8 @@ test.describe("teacher", () => {
       await page.goto(`${cls}/settings`);
       const setting = page.getByTestId("grade-view-setting");
       await setting.getByRole("radio", { name: label, exact: true }).check();
-      await expect(setting.getByText("Saved")).toBeVisible();
+      // "Saved" is on the page all along, see-through until the save is done: wait for that, or leaving stops the save.
+      await expect(setting.getByTestId("saved-check")).toHaveAttribute("data-visible", "true");
       await page.goto(`${gradesUrl}?period=${e1.id}`);
     };
     await setView("Points");
