@@ -15,6 +15,7 @@ import {
   sharedEditNote,
   sharedWithLabel,
   shortPeriod,
+  startOpen,
   startsExpanded,
   stepAmong,
   unitStates,
@@ -170,4 +171,13 @@ test("a move shows at once as it will be saved", () => {
   assert.equal(show(applyMove(before, { kind: "activity", id: "gone", unitId: "u1", position: 1 })), show(before));
   assert.equal(show(applyMove(before, { kind: "activity", id: "a", unitId: "gone", position: 1 })), show(before));
   assert.equal(show(before), "u1:ab/s u2:c/ null:/", "the saved list isn't changed");
+});
+
+test("a big class with no current unit opens only its first unit; a small one opens them all", () => {
+  const section = (id: string | null, rows: number) => ({ id, activities: Array.from({ length: rows }, (_, i) => ({ activityId: `${id}${i}` })), skills: [] });
+  assert.deepEqual(startOpen([section("a", 20), section("b", 40), section(null, 3)]), { all: true, first: "a", noUnit: true });
+  assert.deepEqual(startOpen([section("empty", 0), section("a", 20), section("b", 41), section(null, 3)]), { all: false, first: "a", noUnit: true });
+  // No unit holding a lot starts closed, unless it's all there is.
+  assert.deepEqual(startOpen([section("a", 1), section(null, 61)]), { all: true, first: "a", noUnit: false });
+  assert.deepEqual(startOpen([section(null, 300)]), { all: true, first: null, noUnit: true });
 });

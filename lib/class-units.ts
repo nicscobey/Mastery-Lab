@@ -21,8 +21,26 @@ export function unitStates(unitIdsInOrder: string[], currentUnitId: string | nul
   );
 }
 
-/** Only the current unit (and No unit) start expanded; with no current unit, all do. */
+/** Only the current unit starts expanded; with no current unit, all do, unless the class is big (startOpen). */
 export const startsExpanded = (state: UnitState) => state === "current" || state === "open";
+
+/** More rows than this are slow to draw at once on a slow computer (an imported class has hundreds). */
+const MANY_ROWS = 60;
+
+/**
+ * What starts open when the page opens, besides the current unit. With no
+ * current unit: every unit, or in a big class only the first with something in
+ * it. No unit starts open too, unless it holds a lot and there are units.
+ */
+export function startOpen(sections: Section[]): { all: boolean; first: string | null; noUnit: boolean } {
+  const rows = (s: Section | undefined) => (s ? s.activities.length + s.skills.length : 0);
+  const units = sections.filter((s) => s.id !== null);
+  return {
+    all: units.reduce((n, s) => n + rows(s), 0) <= MANY_ROWS,
+    first: (units.find((s) => rows(s) > 0) ?? units[0])?.id ?? null,
+    noUnit: units.length === 0 || rows(sections.find((s) => s.id === null)) <= MANY_ROWS,
+  };
+}
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 

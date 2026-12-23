@@ -17,6 +17,15 @@ Branch `claude/project-thread-i9mjx3`, from `main` with the new look live.
 - Units: the same rule, and a unit can now be dragged to last place.
 - Week by week: the same card, and names work there too.
 
+**A big class with no current unit**
+
+- Units used to open every unit at once: 3.6 to 5.3 s in a class the size of
+  a Canvas import on a computer slowed 4 times, against 0.6 to 1.3 s with a
+  current unit marked. Now a class with more than 60 rows opens only its first
+  unit. Smaller classes, and classes with a current unit, open as before.
+- "No unit" also starts closed when it holds more than 60 rows.
+- Still to do, as a separate change: load only what each class tab needs.
+
 **Labs**
 
 - Students have no Labs in the menu, and no "Practice on your own" on their
@@ -57,6 +66,9 @@ select tgname, tgenabled from pg_trigger where tgname = 'lab_attempts_assigned';
 3. **A drop takes the place of the row it's on**: above it when dragging up,
    below it when dragging down. From another unit, the half of the row decides.
    Dropping on a unit's name still adds it at the end.
+4. **In a big class with no current unit, only the first unit with something
+   in it opens.** "Big" is more than 60 rows. Units you open stay open until
+   you leave the page.
 
 ## Checks
 
@@ -71,12 +83,14 @@ select tgname, tgenabled from pg_trigger where tgname = 'lab_attempts_assigned';
 
 ## Hand test
 
-1. In **Units**, drag an item down two places by its name. Only a card with
+1. Open **Units** in your big imported class. If no unit is marked Current,
+   only the first is open, and the page comes up faster.
+2. In **Units**, drag an item down two places by its name. Only a card with
    its name moves, and the gold line shows where it will go.
-2. Drop it. It lands on the line at once.
-3. Drag it back up by its ⋮⋮ handle, and drop it in the gap between two items.
-4. Drag it onto another unit's name. It goes to the end of that unit.
-5. Drag a unit below the next one.
-6. Switch to **Week by week** and drag an item to another day.
-7. Sign in as a student. There's no **Labs** in the menu or on the class page.
-8. As that student, open an assigned lab from Home. It opens and saves as before.
+3. Drop it. It lands on the line at once.
+4. Drag it back up by its ⋮⋮ handle, and drop it in the gap between two items.
+5. Drag it onto another unit's name. It goes to the end of that unit.
+6. Drag a unit below the next one.
+7. Switch to **Week by week** and drag an item to another day.
+8. Sign in as a student. There's no **Labs** in the menu or on the class page.
+9. As that student, open an assigned lab from Home. It opens and saves as before.

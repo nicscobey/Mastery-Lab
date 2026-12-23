@@ -32,6 +32,7 @@ Branch `claude/project-thread-i9mjx3`. Review and hand test:
 
 - Units: one item lifts, by its name too, and lands on the gold line.
 - Students do only the labs their teacher assigns: no Labs page or free play.
+- A big class with no current unit opens only its first unit, so Units loads faster.
 
 # The new look (Dec 22, 2026)
 

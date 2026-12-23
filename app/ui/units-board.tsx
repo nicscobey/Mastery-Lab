@@ -19,7 +19,7 @@ import { removeUnitNote } from "@/lib/unit-note-actions";
 import { leadRowLabel, WEEK_COLUMNS, weekRows, type UnitView } from "@/lib/unit-weeks";
 import { headingDates } from "@/lib/unit-notes";
 import { addHandIn } from "@/lib/hand-in-actions";
-import { applyMove, besideRow, dropSide, matchesSearch, startsExpanded, stepAmong, type BoardMove, type DropSide, type UnitState as Standing } from "@/lib/class-units";
+import { applyMove, besideRow, dropSide, matchesSearch, startOpen, startsExpanded, stepAmong, type BoardMove, type DropSide, type UnitState as Standing } from "@/lib/class-units";
 import type { LabInfo } from "@/lib/labs/registry";
 import { classPreviewPath, courseImportPath } from "@/lib/paths";
 import { eyeLabel, type ItemVisibility, type UnitVisibility } from "@/lib/visibility";
@@ -161,9 +161,10 @@ export function UnitsBoard({
   };
   // Archived practice and skills are hidden until asked for (phase 3 plan, decision 5).
   const [showArchived, setShowArchived] = useState(false);
-  // Units the teacher opened or closed; the rest follow the rule (current and
-  // No unit open; all open when no unit is current). Marking another unit
-  // current starts over, so the new current unit opens and past ones close.
+  // Units the teacher opened or closed; the rest follow the rule (startOpen,
+  // decided once as the page opens, so moving things never opens or closes a
+  // unit). Marking another unit current starts over, so the new current unit
+  // opens and past ones close.
   const currentId = sections.find((s) => s.state === "current")?.id ?? null;
   const [expanded, setExpanded] = useState<Record<string, boolean>>({});
   const [expandedFor, setExpandedFor] = useState(currentId);
@@ -171,7 +172,9 @@ export function UnitsBoard({
     setExpandedFor(currentId);
     setExpanded({});
   }
-  const isOpen = (s: BoardSection) => expanded[keyOf(s.id)] ?? (s.id === null || startsExpanded(s.state));
+  const [start] = useState(() => startOpen(saved));
+  const isOpen = (s: BoardSection) =>
+    expanded[keyOf(s.id)] ?? (s.id === null ? start.noUnit : s.state === "open" ? start.all || s.id === start.first : startsExpanded(s.state));
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
   const [dragged, setDraggedState] = useState<Dragged | null>(null);
