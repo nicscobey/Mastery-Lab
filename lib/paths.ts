@@ -116,6 +116,9 @@ export const studentTestPath = (periodTestId: string) => `/tests/${periodTestId}
 export const testPreviewPath = (courseId: string, testId: string) => `/classes/${courseId}/tests/${testId}/preview`;
 export const testResultsPath = (courseId: string, testId: string, periodId: string) =>
   `/classes/${courseId}/tests/${testId}/periods/${periodId}`;
+/** The typed answers marked wrong on one question, to accept some of them. */
+export const testWrongAnswersPath = (courseId: string, testId: string, periodId: string, questionId: string) =>
+  `${testResultsPath(courseId, testId, periodId)}/questions/${questionId}`;
 export const testPaperPath = (courseId: string, testId: string, attemptId: string) =>
   `/classes/${courseId}/tests/${testId}/attempts/${attemptId}`;
 export const testLivePath = (courseId: string, testId: string, periodId?: string | null) =>

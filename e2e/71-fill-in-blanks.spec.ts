@@ -154,6 +154,23 @@ test("3. a quiz: the blanks save and come back; part points per blank; the resul
   await closeTour(page);
   // By question: each blank's most common wrong answer.
   await expect(page.getByTestId("blank-top-wrong")).toHaveText("Blank 3, most common wrong answer: “ne” (1)");
+
+  // Accept an answer after the test: the score goes up, and Undo puts it back.
+  await page.getByTestId("wrong-answers-link").click();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Question 1: answers marked wrong");
+  const given = page.getByTestId("wrong-answer");
+  await expect(given).toContainText("Blank 3 · 1 student");
+  await given.getByRole("button", { name: "Accept this: ne" }).click();
+  await expect(page.getByTestId("accept-said")).toHaveText("1 score went up by 1 point.");
+  await expect(given).toContainText("✓ Accepted");
+  await page.goto(`/classes/${c.courseId}/tests/${c.quizId}/periods/${c.periodId}`);
+  await expect(page.getByTestId("test-result-row")).toContainText("100%");
+  await expect(page.getByTestId("blank-top-wrong")).toHaveCount(0);
+  await page.goBack();
+  await given.getByRole("button", { name: "Undo accepting ne" }).click();
+  await expect(page.getByTestId("accept-said")).toHaveText("1 score went back down by 1 point.");
+  await page.goto(`/classes/${c.courseId}/tests/${c.quizId}/periods/${c.periodId}`);
+
   await page.getByTestId("test-result-row").getByRole("link", { name: "View paper" }).click();
   await expect(page.getByTestId("paper-part-points")).toHaveText("Partly right: 2 of 3 points");
   await expect(page.getByTestId("paper-blanks-right")).toHaveText("2 of 3 blanks right");

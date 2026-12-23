@@ -121,6 +121,11 @@ export function QuestionRow({
               ))}
             </ol>
           )}
+          {q.accepted.length > 0 && (
+            <p className="text-sm text-slate-700" data-testid="also-accepted">
+              Accepted after a test: {q.accepted.map((a) => (q.blanks.length > 1 ? `${a.text} (blank ${a.blank})` : a.text)).join(", ")}
+            </p>
+          )}
           {!q.partPoints && (q.answerType === "blanks" || q.answerType === "choices") && (
             <p className="text-sm text-slate-600" data-testid="no-partial-points">
               No partial points on tests

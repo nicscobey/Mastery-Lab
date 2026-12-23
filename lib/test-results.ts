@@ -1,5 +1,5 @@
 import { io } from "next/cache";
-import { BLANK_KEY_COLUMNS, blankKeyLine, blankText, checkBlanks, layoutOf, shownAnswer, specFromKey, type BlankKey, type BlankLayout } from "@/lib/blanks-answer";
+import { BLANK_KEY_COLUMNS, blankKeyLine, blankText, checkBlanks, foldText, layoutOf, shownAnswer, specFromKey, type BlankKey, type BlankLayout } from "@/lib/blanks-answer";
 import { hasPictures, type PictureMap } from "@/lib/question-pictures";
 import { picturesFor } from "@/lib/question-pictures-data";
 import { passagesFor, type ShownPassage } from "@/lib/passages";
@@ -74,6 +74,7 @@ export type ResultRow = {
 export type ItemRow = {
   questionId: string;
   prompt: string;
+  answerType: string;
   skill: string;
   onPaper: number;
   answered: number;
@@ -179,7 +180,7 @@ export async function getTestResults(content: ClassContent, testId: string, peri
     studentIds.length ? all.from("profiles").select("id, display_name").in("id", studentIds) : empty,
     attemptIds.length ? all.from("assessment_attempts").select("id, time_multiplier").in("id", attemptIds) : empty,
     departuresFor(all, attemptIds),
-    questionIds.length ? supabase.from("questions").select("id, prompt").in("id", questionIds) : empty,
+    questionIds.length ? supabase.from("questions").select("id, prompt, answer_type").in("id", questionIds) : empty,
     wrongIds.length ? supabase.from("question_choices").select("id, body").in("id", wrongIds) : empty,
     objectiveIds.length ? supabase.from("learning_objectives").select("id, title").in("id", objectiveIds) : empty,
   ]);
@@ -190,6 +191,7 @@ export async function getTestResults(content: ClassContent, testId: string, peri
   const nameFor = byId(names.data, "display_name");
   const multiplierFor = byId(attempts.data, "time_multiplier");
   const promptFor = byId(prompts.data, "prompt");
+  const typeFor = byId(prompts.data, "answer_type");
   const wrongFor = byId(wrong.data, "body");
   const ownSkill = own.data?.test_only_objective_id as string | undefined;
   const settingFor = new Map((settings.data ?? []).map((x) => [x.student_id as string, x]));
@@ -258,6 +260,7 @@ export async function getTestResults(content: ClassContent, testId: string, peri
     .map((i) => ({
       questionId: i.question_id as string,
       prompt: (promptFor.get(i.question_id as string) as string) ?? "",
+      answerType: (typeFor.get(i.question_id as string) as string) ?? "choice",
       skill: skillName(i.objective_id as string),
       onPaper: i.on_paper as number,
       answered: i.answered as number,
@@ -297,6 +300,66 @@ export async function getTestResults(content: ClassContent, testId: string, peri
     rows,
     items,
     skills,
+  };
+}
+
+export type WrongAnswer = { position: number; answer: string; unit: string | null; students: number; accepted: boolean };
+
+export type WrongAnswersView = {
+  test: ClassTest;
+  periodLabel: string;
+  /** Its place in the assessment, when it's a picked question. */
+  number: number | null;
+  prompt: string;
+  promptHtml: string | null;
+  pictures: PictureMap;
+  answerType: "blanks" | "number";
+  /** The right answers in words, one line for each blank. */
+  key: string[];
+  /** More than one blank: each answer says which blank it was in. */
+  manyBlanks: boolean;
+  answers: WrongAnswer[];
+};
+
+/** A blanks or number question's answers marked wrong in this assessment, every period together. */
+export async function getWrongAnswers(content: ClassContent, testId: string, periodId: string, questionId: string): Promise<WrongAnswersView | null> {
+  if (!isUuid(testId) || !isUuid(periodId) || !isUuid(questionId)) return null;
+  const test = content.tests.find((t) => t.testId === testId);
+  const placed = test?.assignments.find((a) => a.periodId === periodId);
+  const period = content.periods.find((p) => p.id === periodId);
+  if (!test || !placed || !period) return null;
+  await io();
+  const supabase = await createClient();
+  const [question, given, blanks, items] = await Promise.all([
+    supabase.from("questions").select("id, prompt, prompt_html, answer_type").eq("id", questionId).maybeSingle(),
+    supabase.rpc("test_wrong_answers", { p_assessment_id: testId, p_question_id: questionId }),
+    supabase.from("question_blank_keys").select(BLANK_KEY_COLUMNS).eq("question_id", questionId).order("position"),
+    supabase.from("assessment_items").select("question_id, position").eq("assessment_id", testId).order("position"),
+  ]);
+  const q = question.data;
+  if (!q || (q.answer_type !== "blanks" && q.answer_type !== "number")) return null;
+  if (given.error || blanks.error || items.error) throw new Error("Could not load the answers.");
+  const [numbers, pictures] = await Promise.all([
+    q.answer_type === "number" ? loadNumberSpecs(supabase, [questionId]) : Promise.resolve(new Map<string, NumberSpec>()),
+    hasPictures(q.prompt as string) ? picturesFor(supabase, [questionId]) : Promise.resolve({} as Record<string, PictureMap>),
+  ]);
+  if (!numbers) throw new Error("Could not load the answers.");
+  const keys = (blanks.data ?? []) as BlankKey[];
+  const spec = numbers.get(questionId);
+  const place = (items.data ?? []).findIndex((i) => i.question_id === questionId);
+  // A random block before it can hold several questions, so its number would be a guess.
+  const fixed = place >= 0 && (items.data ?? []).slice(0, place).every((i) => i.question_id);
+  return {
+    test,
+    periodLabel: period.label,
+    number: fixed ? place + 1 : null,
+    prompt: q.prompt as string,
+    promptHtml: (q.prompt_html as string | null) ?? null,
+    pictures: pictures[questionId] ?? {},
+    answerType: q.answer_type,
+    key: q.answer_type === "number" ? (spec ? [numberKeySummary(spec)] : []) : keys.map(blankKeyLine),
+    manyBlanks: keys.length > 1,
+    answers: (given.data ?? []) as WrongAnswer[],
   };
 }
 
@@ -573,7 +636,9 @@ async function blankWrongs(
     .in("attempt_id", attemptIds)
     .in("question_id", blankQs)
     .not("blank_answers", "is", null);
-  if (answers.error) throw new Error("Could not load the results.");
+  const accepted = await supabase.from("question_accepted_answers").select("question_id, position, match_key").in("question_id", blankQs);
+  if (answers.error || accepted.error) throw new Error("Could not load the results.");
+  const isAccepted = new Set((accepted.data ?? []).map((a) => `${a.question_id} ${a.position} ${a.match_key}`));
   for (const q of blankQs) {
     const specs = rows.filter((k) => k.question_id === q).map(specFromKey);
     const tally = specs.map(() => new Map<string, { answer: string; count: number }>());
@@ -584,7 +649,10 @@ async function blankWrongs(
       specs.forEach((b, i) => {
         const text = blankText(written[i]);
         if (results[i] || !text) return;
-        const group = b.matchCase ? text : text.toLowerCase();
+        const folded = foldText(text);
+        const group = b.matchCase ? folded : folded.toLowerCase();
+        // Accepted after the test: it counts as right now.
+        if (isAccepted.has(`${q} ${i + 1} ${group}`)) return;
         const seen = tally[i].get(group);
         tally[i].set(group, { answer: seen?.answer ?? text, count: (seen?.count ?? 0) + 1 });
       });

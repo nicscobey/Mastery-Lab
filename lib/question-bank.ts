@@ -52,6 +52,8 @@ export type BankQuestion = {
   explanation: string | null;
   /** False: on a test it's right or worth 0 (All that apply and Fill in the blanks). */
   partPoints: boolean;
+  /** Answers the teacher accepted after a test; blank is 0 for a number question. */
+  accepted: { blank: number; text: string }[];
   /** Its pictures, every place (the teacher's own question), by picture id. */
   pictures: PictureMap;
 };
@@ -184,7 +186,7 @@ async function loadQuestions(
   const numberIds = rows.filter((q) => q.answer_type === "number").map((q) => q.id);
   const multiIds = rows.filter((q) => q.answer_type === "choices").map((q) => q.id);
   const blankIds = rows.filter((q) => q.answer_type === "blanks").map((q) => q.id);
-  const [choices, keys, revisions, numbers, choiceKeys, blankKeys] = await Promise.all([
+  const [choices, keys, revisions, numbers, choiceKeys, blankKeys, accepted] = await Promise.all([
     rowsFor(ids, (some) =>
       supabase.from("question_choices").select("id, question_id, body, body_html, position").in("question_id", some).order("position").order("id"),
     ),
@@ -206,8 +208,11 @@ async function loadQuestions(
         .order("question_id")
         .order("position"),
     ),
+    rowsFor([...numberIds, ...blankIds], (some) =>
+      supabase.from("question_accepted_answers").select("question_id, position, answer, unit").in("question_id", some).order("question_id").order("id"),
+    ),
   ]);
-  if (choices.error || keys.error || revisions.error || !numbers || choiceKeys.error || blankKeys.error) throw new Error("Could not load questions.");
+  if (choices.error || keys.error || revisions.error || !numbers || choiceKeys.error || blankKeys.error || accepted.error) throw new Error("Could not load questions.");
   const numberFor = (id: string): NumberSpec | null => numbers.get(id) ?? null;
   // Pictures only for the questions whose text points at one.
   const pictured = new Set([
@@ -241,6 +246,9 @@ async function loadQuestions(
     correctChoiceIds: (choiceKeys.data ?? []).filter((k) => k.question_id === q.id).map((k) => k.choice_id as string),
     explanation: keyFor.get(q.id)?.explanation ?? null,
     partPoints: keyFor.get(q.id)?.part_points !== false,
+    accepted: (accepted.data ?? [])
+      .filter((a) => a.question_id === q.id)
+      .map((a) => ({ blank: a.position as number, text: a.unit ? `${a.answer} ${a.unit}` : (a.answer as string) })),
     pictures: pictures[q.id] ?? {},
   }));
 }

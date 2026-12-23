@@ -15,7 +15,7 @@ import { ExcuseButton } from "@/app/ui/excuse-work";
 import { WaiveLate } from "@/app/ui/waive-late";
 import { requireTeacher } from "@/lib/auth";
 import { getClassContent } from "@/lib/class-content";
-import { classPath, studentPath, testPaperPath, testPath } from "@/lib/paths";
+import { classPath, studentPath, testPaperPath, testPath, testWrongAnswersPath } from "@/lib/paths";
 import { deductionLabel } from "@/lib/late-policy";
 import { releaseTestResults } from "@/lib/test-actions";
 import { getTestResults, type ResultRow } from "@/lib/test-results";
@@ -189,6 +189,15 @@ async function Results({ courseId, testId, periodId }: { courseId: string; testI
                         Blank {w.n}, most common wrong answer: &ldquo;{w.answer}&rdquo; ({w.count})
                       </p>
                     ))}
+                    {(i.answerType === "blanks" || i.answerType === "number") && i.shareRight < 1 && (
+                      <Link
+                        href={testWrongAnswersPath(courseId, testId, periodId, i.questionId)}
+                        className="mt-1 inline-flex min-h-8 items-center text-sm font-medium text-brand-700 hover:text-brand-800 max-sm:min-h-11"
+                        data-testid="wrong-answers-link"
+                      >
+                        See answers marked wrong
+                      </Link>
+                    )}
                   </div>
                 </li>
               ))}

@@ -208,8 +208,13 @@ function hasWords(text: string, answer: string): boolean {
   return ["", "s", "es"].some((end) => x.includes(` ${a}${end} `));
 }
 
-/** What a typo can never change: the digits, and a charge in parentheses (iron(II) isn't iron(III)). */
-const fixedParts = (t: string) => `${t.replace(/[^0-9]/g, "")}|${(t.toLowerCase().match(/\([ivx]+\)/g) ?? []).join("")}`;
+/**
+ * What a typo can never change: the digits, a charge in parentheses (iron(II)
+ * isn't iron(III)), and a charge's sign (SO42- isn't SO42+). A hyphen inside a
+ * word stays forgiving: a minus counts only at the end of a word or between digits.
+ */
+const fixedParts = (t: string) =>
+  [t.replace(/[^0-9]/g, ""), ...[/\([ivx]+\)/g, /\+|-(?![\p{L}\p{N}])|(?<=[0-9])-(?=[0-9])/gu].map((r) => (t.toLowerCase().match(r) ?? []).join(""))].join("|");
 
 /** Text as this blank compares it: capitals count only when they must match. */
 const foldFor = (b: BlankSpec) => (t: string) => (b.matchCase ? foldText(t) : foldText(t).toLowerCase());

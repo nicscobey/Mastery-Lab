@@ -91,3 +91,32 @@ new setting starts as today. Checks: `partial-points.test.mjs`, spec 82.
 Decisions: every word bank blank in one question shares one list, and a word can
 be used twice; the list is in alphabetical order in previews and on paper, and
 shuffled for students.
+
+# Part 3: accept an answer after a test (Dec 23, 2026)
+
+- On a test's results, a fill in the blanks or number question has **See answers
+  marked wrong**: each wrong answer and how many students gave it, all periods
+  together, most common first.
+- **Accept this** counts it as right everywhere: every submitted test with that
+  answer is scored again at once, tests being taken now count it, and so does
+  practice from then on. It says "9 scores went up by 1 point." **Undo** puts the
+  same scores back.
+- Only that question's points change. Scores set by hand stay. Practice already
+  answered doesn't change.
+- A copy of the question gets the accepted answers as ordinary right answers,
+  except a number accepted only for its significant figures.
+- Menus and word banks can't be accepted: there, a wrong word is a wrong choice.
+
+Migration `20270414120000_mastery_lab_accept_answers.sql`, database first.
+Stored test scores can now change, only inside `private.rescore_item`; every
+other change is still refused. Checks: `accept-answers.test.mjs`, spec 71.
+
+By hand: hand in a quiz with a wrong word, accept it, look at Grades and the
+student's result, then Undo.
+
+Two fixes from the first part's review:
+- "Allow one typo" no longer forgives a charge's sign: SO42+ isn't SO42-. A
+  hyphen inside a word (non-polar) stays forgiving.
+- Looking back at practice shows each blank's mark as it was given. It was
+  worked out again with the newest rules, so it could disagree with the score.
+  Quizzes and tests already kept their marks.

@@ -302,6 +302,27 @@ export async function allowAnotherAttempt(
   return { saved: true };
 }
 
+/** Counts a typed answer as right after a test (or takes that back), and scores every test with it again. */
+export async function acceptTestAnswer(
+  courseId: string,
+  questionId: string,
+  given: { position: number; answer: string; unit: string | null },
+  on: boolean,
+): Promise<{ error: string } | { error?: undefined; students: number; points: number | null; byHand: number }> {
+  if (!isUuid(courseId) || !isUuid(questionId) || !Number.isInteger(given?.position) || typeof given.answer !== "string") return { error: RELOAD };
+  const { data, error } = await rpc("accept_test_answer", {
+    p_question_id: questionId,
+    p_position: given.position,
+    p_answer: given.answer,
+    p_unit: typeof given.unit === "string" ? given.unit : null,
+    p_on: on === true,
+  });
+  if (error) return { error };
+  refresh(courseId);
+  const r = data as { students: number; points: number | null; by_hand: number };
+  return { students: r.students, points: r.points === null ? null : Number(r.points), byHand: r.by_hand };
+}
+
 /** The teacher's score for one attempt, with a note; "computed" puts the graded score back. */
 export async function overrideTestScore(courseId: string, attemptId: string, _previous: TestFormState, formData: FormData): Promise<TestFormState> {
   if (!isUuid(courseId) || !isUuid(attemptId)) return invalid;
