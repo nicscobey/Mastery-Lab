@@ -57,7 +57,7 @@ export function HeadingTitle({ courseId, noteId, title }: { courseId: string; no
         maxLength={200}
         aria-label="Heading"
         data-testid="heading-title"
-        className={`min-w-0 flex-1 rounded-md border border-transparent bg-transparent px-1 py-0.5 text-lg font-semibold text-slate-900 hover:border-slate-500 focus:border-slate-500 focus:bg-white`}
+        className={`min-w-0 flex-1 rounded-md border border-transparent bg-transparent px-1 py-0.5 text-lg font-semibold text-navy hover:border-slate-500 focus:border-slate-500 focus:bg-white`}
       />
       {problem ? (
         <span role="alert" className="text-xs font-medium text-red-700">

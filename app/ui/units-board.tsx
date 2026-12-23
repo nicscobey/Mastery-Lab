@@ -1212,7 +1212,7 @@ function ActivityRow(
           setDragged({ kind: "activity", id: a.activityId });
         }}
         onDragEnd={() => setDragged(null)}
-        className={`${a.kind === "heading" ? "unit-heading" : "unit-item"} grid cursor-grab grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 px-4 py-2.5 text-sm active:cursor-grabbing sm:grid-cols-[auto_minmax(0,1fr)_9rem_auto_auto] lg:max-xl:grid-cols-[auto_minmax(0,1fr)_7rem_auto_auto] lg:max-xl:gap-x-2 ${
+        className={`${a.kind === "heading" ? "unit-heading" : "unit-item"} grid cursor-grab grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 px-4 py-2.5 text-sm active:cursor-grabbing ${a.kind === "heading" ? "sm:grid-cols-[auto_minmax(0,1fr)_10.5rem_auto_auto]" : "sm:grid-cols-[auto_minmax(0,1fr)_9rem_auto_auto]"} lg:max-xl:grid-cols-[auto_minmax(0,1fr)_7rem_auto_auto] lg:max-xl:gap-x-2 ${
           dropLine(over, `row:${a.activityId}`)
         } ${dragged?.id === a.activityId ? "opacity-50" : ""} ${ticked ? "unit-ticked" : ""} ${v.hidden ? "border-dashed" : ""}`}
       >
@@ -2049,7 +2049,7 @@ function SelectBar({
           value=""
           disabled={none || busy}
           onChange={(e) => onMoveTo(e.target.value === NO_UNIT ? null : e.target.value)}
-          className="box-input px-2"
+          className="box-input max-w-full px-2 sm:max-w-72"
         >
           <option value="" disabled>
             Move to…

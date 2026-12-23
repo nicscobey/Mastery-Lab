@@ -918,7 +918,7 @@ dialog.pop-up::backdrop {
   outline: 1px dashed var(--color-box);
   outline-offset: -3px;
 }
-.unit-list > .unit-ticked {
+.unit-list > .unit-ticked:not(.unit-plain, .unit-heading, .h-0) {
   background: var(--color-gray);
 }
 .unit-list > .unit-heading:not(.unit-plain, .h-0) {
@@ -930,7 +930,8 @@ dialog.pop-up::backdrop {
 .unit-list:last-child > li:not(.unit-plain, .h-0):is(:last-child, :has(+ .h-0:last-child)) {
   border-radius: 0 0 9px 9px;
 }
-.unit-list:last-child > li:not(.unit-plain, .unit-heading, .h-0):is(:last-child, :has(+ .h-0:last-child)) {
+/* What follows a list has its own line above it. */
+.unit-list > li:not(.unit-plain, .unit-heading, .h-0):is(:last-child, :has(+ .h-0:last-child)) {
   border-bottom-width: 0;
 }
 .unit-heading :is(h3, .unit-heading-name) {
@@ -1058,7 +1059,7 @@ details[open] > .unit-summary:hover {
   border-radius: 999px;
   background: #fff;
 }
-:is(.segment, .chip):hover:not(:disabled) {
+:is(.segment, .chip):hover:not(:disabled, [aria-pressed="true"], [aria-current="page"], [aria-selected="true"], [aria-checked="true"]) {
   background: var(--color-gray);
 }
 :is(.segment, .chip):is([aria-pressed="true"], [aria-current="page"], [aria-selected="true"], [aria-checked="true"]) {
@@ -1330,6 +1331,7 @@ fieldset:disabled .answer:not(.answer-right, .answer-wrong, .answer-on):hover {
   border-right: 1px solid var(--color-itemline);
 }
 .grades-table .grades-bar > :is(.grades-name, .grades-total) {
+  border-color: var(--color-navy);
   z-index: 15;
 }
 .grades-table thead :is(.grades-name, .grades-total) {

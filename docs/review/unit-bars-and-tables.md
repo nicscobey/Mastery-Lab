@@ -31,6 +31,14 @@ for tables.
 6. Left alone: printed pages, lab notebooks and reports, tables typed into a
    page, and the small month calendars.
 
+## Fixed along the way
+
+- Pointing at the chosen List or Week by week made its words vanish (white on
+  pale gray). They stay white on navy.
+- Ticked rows show gray again while you're selecting.
+- A very long unit name no longer stretches "Move to…" off a phone's screen.
+- A week's dates fit on one line on a computer.
+
 ## Checks
 
 To be filled in when the tests have run. New tests are in

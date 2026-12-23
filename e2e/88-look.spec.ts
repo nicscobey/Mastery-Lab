@@ -6,6 +6,7 @@ import { seedGraderClass } from "./grader-seed";
 import { cancelConfirm, closeTour, settled, unit, unitMenu } from "./helpers";
 import { check } from "./look";
 import { authFile, screenshotDir, seed } from "./seed-data";
+import { seedWeeksClass } from "./weeks-seed";
 
 // The look (docs/ux-principles.md §11), measured on real pages at four sizes:
 // words stand out from what's behind them (4.5 to 1; 3 to 1 for large ones),
@@ -311,6 +312,55 @@ test("a parent's pages and a class with hand-ins: easy to see at every size", as
   await check(page, "big-students", `/classes/${g.courseId}/students`);
   await check(page, "hand-in", `/classes/${g.courseId}/hand-ins/${g.handInId}`);
   await check(page, "hand-in-results", `/classes/${g.courseId}/hand-ins/${g.handInId}?tab=results`);
+});
+
+test("units laid out in weeks, for a teacher and a student: gray headings edge to edge, no box around a week", async ({ page, browserName }) => {
+  test.setTimeout(180_000);
+  const w = await seedWeeksClass(`k88w-${browserName}`);
+  /** Each row's fill, side borders and top corners. */
+  const rows = (list: Element) =>
+    [...list.children]
+      .filter((e) => (e as HTMLElement).offsetHeight > 0)
+      .map((e) => {
+        const css = getComputedStyle(e);
+        return { heading: e.classList.contains("unit-heading"), fill: css.backgroundColor, sides: `${css.borderLeftWidth} ${css.borderRightWidth}`, corner: css.borderTopLeftRadius, line: css.borderBottomColor, gap: css.marginTop };
+      });
+  const right = (all: ReturnType<typeof rows>) => {
+    expect(all.filter((r) => r.heading)).toHaveLength(3);
+    for (const r of all) {
+      expect(r).toMatchObject({ sides: "0px 0px", corner: "0px", gap: "0px", fill: r.heading ? "rgb(226, 228, 231)" : white });
+      if (r.heading) expect(r.line).toBe("rgb(0, 144, 65)");
+    }
+  };
+  await signIn(page, w.teacherEmail);
+  await page.goto("/");
+  await closeTour(page);
+  await check(page, "weeks-teacher", `/classes/${w.courseId}/units`);
+  right(await unit(page, "Unit 2: Moles").locator(".unit-list").evaluate(rows));
+  // Every unit open, with the long name, and rows being selected.
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const closed = page.locator('main button[aria-expanded="false"]:has(.unit-name)');
+  for (let left = await closed.count(); left > 0; left--) {
+    await closed.first().click();
+    await expect(closed).toHaveCount(left - 1);
+  }
+  await page.getByRole("button", { name: "Select", exact: true }).click();
+  await page.getByLabel("Select What is a mole?").click();
+  await expect(page.getByTestId("unit-row").filter({ hasText: "What is a mole?" })).toHaveCSS("background-color", gray);
+  const mover = (await page.getByLabel("Move selected items to").boundingBox())!;
+  await check(page, "weeks-open");
+  expect(mover.width).toBeLessThan(300);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(`/classes/${w.courseId}/units`);
+  await settled(page);
+  await page.getByRole("button", { name: "Week by week" }).click();
+  await check(page, "weeks-by-week");
+
+  await signIn(page, w.studentEmail);
+  await page.goto(`/classes/${w.courseId}`);
+  await closeTour(page);
+  await check(page, "weeks-student", `/classes/${w.courseId}`);
+  right(await page.locator('[data-testid="student-unit"][open] .unit-list').first().evaluate(rows));
 });
 
 test("editing an assessment: the tabs stay in view while the page scrolls, and a tab opens at its start", async ({ page, browserName }) => {
