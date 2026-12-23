@@ -2,7 +2,7 @@
 
 Branch `claude/project-thread-g6ai23`, from `main` (`9898dee`, student view).
 Three more choices in an item's menu on **Grades**. The design is in
-`docs/grade-changes-design.md`. **Not run yet:** see Checks. Not to go live until
+`docs/grade-changes-design.md`. Not to go live until
 Nic has seen how they work.
 
 ## Migrations (database first)
@@ -34,10 +34,8 @@ Nic has seen how they work.
 
 ## Checks
 
-- Unit tests: pass. ESLint: clean.
-- **Not run yet:** typecheck, the database tests
-  (`supabase/tests/score-changes.test.mjs`), and the browser tests
-  (`e2e/09-grades-scores.both.spec.ts`).
+- GitHub, on `cabaa16`: every job green (run 51241054648).
+- **Not run yet:** the Mac-only tests on the final commit, needed before a deploy.
 
 ## Hand test
 
