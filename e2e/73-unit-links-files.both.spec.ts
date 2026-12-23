@@ -121,7 +121,7 @@ test("2. shown with their eyes, the student opens the link and the file; hidden 
 
   const context = await page.context().browser()!.newContext({ storageState: authFile("student") });
   const student = await context.newPage();
-  await student.goto(`/classes/${chem.id}`);
+  await student.goto(`/classes/${chem.id}/work`);
   await closeTour(student);
   const group = student.getByTestId("student-unit").filter({ hasText: unitName(browserName) });
   await expect(group).toBeVisible();
@@ -158,7 +158,7 @@ test("2. shown with their eyes, the student opens the link and the file; hidden 
   await page.getByRole("menuitem", { name: "Remove link" }).click();
   await acceptConfirm(page, `Remove the link “PhET gas properties (${browserName})”? Students won't see it any more.`);
   await expect(rows(page, browserName)).toHaveCount(1);
-  await student.goto(`/classes/${chem.id}`);
+  await student.goto(`/classes/${chem.id}/work`);
   const again = student.getByTestId("student-unit").filter({ hasText: unitName(browserName) });
   // Only the hidden file is left, so the unit has nothing for the student.
   await expect(again).toHaveCount(0);

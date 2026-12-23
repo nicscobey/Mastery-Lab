@@ -46,7 +46,7 @@ test("the class opens with 240 skills, each with its real number of questions", 
 
 // Each tab reads only what it shows, so check the short lists against the class
 // (before the tests below move skills out of the unit).
-test("Overview, Students and Settings count the current unit's live skills and the published practice", async ({ page }) => {
+test("Dashboard, Students and Settings count the current unit's live skills and the published practice", async ({ page }) => {
   await page.goto(`/classes/${big.courseId}`);
   const skills = page.locator('main a[href*="/skills/"]');
   await expect(skills).toHaveCount(241);

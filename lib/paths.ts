@@ -15,7 +15,13 @@ const withQuery = (path: string, query: Record<string, string | null | undefined
 };
 
 // A class and its tabs.
+/** Its first tab: a teacher's Dashboard, a student's Overview. */
 export const classPath = (courseId: string) => `/classes/${courseId}`;
+/** The teacher's Overview tab: what their students and parents see first. */
+export const classOverviewPath = (courseId: string) => `/classes/${courseId}/overview`;
+/** A student's Unit work; `unit` opens one unit, `view` one way of listing it. */
+export const classWorkPath = (courseId: string, options: { unit?: string | null; view?: "list" | "week" | null } = {}) =>
+  withQuery(`/classes/${courseId}/work`, { unit: options.unit, view: options.view }) + (options.unit ? `#unit-${options.unit}` : "");
 /** The Units tab; `show` opens it on one filter (the old Reviews and Question Bank lists land here). */
 export const classUnitsPath = (courseId: string, show?: "practice" | "labs" | "tests" | "videos" | "handins" | "resources" | "skills") =>
   withQuery(`/classes/${courseId}/units`, { show });
@@ -131,3 +137,10 @@ export const testPaperPath = (courseId: string, testId: string, attemptId: strin
   `/classes/${courseId}/tests/${testId}/attempts/${attemptId}`;
 export const testLivePath = (courseId: string, testId: string, periodId?: string | null) =>
   withQuery(`/classes/${courseId}/tests/${testId}/live`, { period: periodId });
+
+// A parent's pages for one student (docs/class-overview-design.md §4).
+export const familyStudentPath = (studentId: string) => `/family/${studentId}`;
+export const familyClassPath = (studentId: string, courseId: string) => `/family/${studentId}/classes/${courseId}`;
+export const familySyllabusPath = (studentId: string, courseId: string) => `${familyClassPath(studentId, courseId)}/syllabus`;
+export const familyReadPath = (studentId: string, courseId: string, kind: "resource" | "file", itemId: string) =>
+  `${familyClassPath(studentId, courseId)}/read/${kind}/${itemId}`;

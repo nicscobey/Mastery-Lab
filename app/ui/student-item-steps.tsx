@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { assignmentAction } from "@/app/ui/student-work";
 import { requireUser } from "@/lib/auth";
-import { studentResourcePath } from "@/lib/paths";
+import { classWorkPath, studentResourcePath } from "@/lib/paths";
 import { getStudentCourses, type StudentCourse } from "@/lib/student-pages-data";
 import { unitFilePath } from "@/lib/unit-links";
 import { classStops, neighbors, type Stop } from "@/lib/student-unit-page";
@@ -60,7 +60,7 @@ async function placeOf(here: ItemKey) {
 export async function UnitBackLink({ here }: { here: ItemKey }) {
   const place = await placeOf(here);
   if (!place) return null;
-  const href = place.unit ? `/classes/${place.course.id}?unit=${place.unit.id}#unit-${place.unit.id}` : `/classes/${place.course.id}`;
+  const href = classWorkPath(place.course.id, { unit: place.unit?.id });
   return (
     <Link href={href} className="text-sm font-medium text-slate-600 hover:text-slate-900 print:hidden" data-testid="item-unit-link">
       &larr; {place.unit?.title ?? place.course.name}

@@ -1,0 +1,62 @@
+import "katex/dist/katex.min.css";
+import type { Metadata } from "next";
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { Suspense } from "react";
+import { FileView } from "@/app/ui/file-view";
+import { PageTop, PageSkeleton, backLinkClass } from "@/app/ui/page-top";
+import { PrintNow } from "@/app/ui/print-now";
+import { RichContent } from "@/app/ui/rich-content";
+import { requireUser } from "@/lib/auth";
+import { getFamilyOverview, getFamilyReading } from "@/lib/class-overview-data";
+import { familyClassPath } from "@/lib/paths";
+
+export const metadata: Metadata = {
+  title: "Reading",
+};
+
+/** A resource or file from the class, for a parent: what their student can open, to read. */
+export default function FamilyReadingPage({ params }: PageProps<"/family/[studentId]/classes/[courseId]/read/[kind]/[itemId]">) {
+  return (
+    <main className="mx-auto max-w-5xl px-4 pb-8 sm:px-6 lg:px-10 lg:pb-10 print:max-w-none print:p-0">
+      <Suspense fallback={<PageSkeleton />}>
+        {params.then((p) => (
+          <Reading {...p} />
+        ))}
+      </Suspense>
+    </main>
+  );
+}
+
+async function Reading({ studentId, courseId, kind, itemId }: { studentId: string; courseId: string; kind: string; itemId: string }) {
+  await requireUser();
+  const [overview, r] = await Promise.all([getFamilyOverview(studentId, courseId), getFamilyReading(studentId, courseId, kind, itemId)]);
+  if (!overview || !r) notFound();
+  return (
+    <article className="space-y-5" data-testid="family-reading">
+      <PageTop>
+        <Link href={familyClassPath(studentId, courseId)} className={`${backLinkClass} print:hidden`}>
+          ← {overview.name}
+        </Link>
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <h1 className="page-title">{r.title}</h1>
+          {kind === "resource" && (
+            <div className="print:hidden">
+              <PrintNow label="Print" />
+            </div>
+          )}
+        </div>
+      </PageTop>
+      {kind === "file" ? (
+        <FileView title={r.title} file={r.file ?? { mime: "", url: null, downloadUrl: null }} />
+      ) : r.html.trim() ? (
+        <>
+          <RichContent html={r.html} files={r.files} className="resource-text max-w-3xl print:hidden" testId="resource-text" />
+          <RichContent html={r.html} files={r.files} print className="hidden print:block" />
+        </>
+      ) : (
+        <p className="text-slate-600">Nothing here yet.</p>
+      )}
+    </article>
+  );
+}

@@ -104,7 +104,7 @@ test("2. the student types a number, gets the sig figs hint, and is right on try
   const ctx = await browser.newContext({ storageState: authFile("student") });
   await serveClip(ctx);
   const page = await ctx.newPage();
-  await page.goto(`/classes/${p2.id}`);
+  await page.goto(`/classes/${p2.id}/work`);
   await closeTour(page);
   const row = page.locator('[data-kind="video"]').filter({ hasText: title });
   await expect(row).toContainText("1 question · 2 points");
@@ -285,7 +285,7 @@ test("5. the student in the period sees the pictures while watching, and the fee
   const ctx = await browser.newContext({ storageState: authFile("student") });
   await serveClip(ctx);
   const page = await ctx.newPage();
-  await page.goto(`/classes/${p2.id}`);
+  await page.goto(`/classes/${p2.id}/work`);
   await closeTour(page);
   const row = page.locator('[data-kind="video"]').filter({ hasText: pictureTitle });
   await row.getByRole("link").first().click();

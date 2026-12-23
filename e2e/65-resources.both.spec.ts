@@ -118,7 +118,7 @@ test("2. shown to students: in the unit, beside Moles practice, and read with a 
 
   // The class page lists it to read. It was made from + New with no unit,
   // so it's in the "Other assignments" group, folded until opened.
-  await student.goto(`/classes/${chem.id}`);
+  await student.goto(`/classes/${chem.id}/work`);
   const row = student.getByTestId("student-resource").filter({ hasText: name });
   await expect(row).toHaveCount(1);
   const group = student.getByTestId("student-unit").filter({ has: row });

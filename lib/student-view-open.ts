@@ -5,6 +5,7 @@ import {
   classGradesPath,
   classPath,
   classSyllabusPath,
+  classWorkPath,
   studentHandInPath,
   studentResourcePath,
   studentTestPath,
@@ -43,11 +44,12 @@ async function periodsWith(teacher: Awaited<ReturnType<typeof createTeacherClien
 
 type TestClient = Awaited<ReturnType<typeof createTestStudentClient>>;
 
-/** The student's page for what the teacher was looking at; its class when students can't open that (a draft, or not in this period). */
+/** The student's page for what the teacher was looking at; its Unit work when students can't open that (a draft, or not in this period). */
 async function studentPage(supabase: TestClient, target: ViewTarget, periodId: string): Promise<string> {
   const { courseId, page, itemId } = target;
   if (page === "grades") return classGradesPath(courseId);
   if (page === "syllabus") return classSyllabusPath(courseId);
+  if (page === "work") return classWorkPath(courseId);
   if (page === "class" || !itemId) return classPath(courseId);
   const inPeriod = async (table: string, id: string, item: string, extra = "") => {
     const { data } = await supabase.from(table).select(`id:${id}${extra}`).eq(item, itemId).eq("class_id", periodId).limit(1).maybeSingle();
@@ -56,27 +58,27 @@ async function studentPage(supabase: TestClient, target: ViewTarget, periodId: s
   switch (page) {
     case "practice": {
       const row = await inPeriod("assignments", "id", "review_id");
-      return row ? `/assignments/${row.id}` : classPath(courseId);
+      return row ? `/assignments/${row.id}` : classWorkPath(courseId);
     }
     case "tests": {
       const row = await inPeriod("my_tests", "assessment_assignment_id", "assessment_id");
-      return row ? studentTestPath(row.id) : classPath(courseId);
+      return row ? studentTestPath(row.id) : classWorkPath(courseId);
     }
     case "labs": {
       const row = await inPeriod("my_lab_assignments", "lab_assignment_id", "activity_id", ", lab_id");
-      return row?.lab_id ? labPageHref(row.lab_id, row.id) : classPath(courseId);
+      return row?.lab_id ? labPageHref(row.lab_id, row.id) : classWorkPath(courseId);
     }
     case "videos": {
       const row = await inPeriod("my_video_assignments", "video_assignment_id", "video_id");
-      return row ? studentVideoPath(row.id) : classPath(courseId);
+      return row ? studentVideoPath(row.id) : classWorkPath(courseId);
     }
     case "hand-ins": {
       const row = await inPeriod("my_hand_ins", "hand_in_assignment_id", "hand_in_id");
-      return row ? studentHandInPath(row.id) : classPath(courseId);
+      return row ? studentHandInPath(row.id) : classWorkPath(courseId);
     }
     case "resources": {
       const { data } = await supabase.from("resources").select("id").eq("id", itemId).maybeSingle();
-      return data ? studentResourcePath(itemId) : classPath(courseId);
+      return data ? studentResourcePath(itemId) : classWorkPath(courseId);
     }
   }
 }

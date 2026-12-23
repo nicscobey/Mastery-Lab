@@ -34,7 +34,7 @@ const unitA = (page: Page, browserName: string) => page.getByTestId("student-uni
 test("1. Up next shows what's due tomorrow at a glance; the unit lists its items in order, later work as Opens …", async ({ page, browserName }) => {
   const { courseId } = classFor(browserName);
   const started = Date.now();
-  await page.goto(`/classes/${courseId}`);
+  await page.goto(`/classes/${courseId}/work`);
   const upNext = page.getByTestId("up-next");
   await expect(upNext.getByTestId("up-next-item").first()).toContainText(name(browserName, "tomorrow"));
   const seconds = (Date.now() - started) / 1000;
@@ -78,7 +78,7 @@ test("1. Up next shows what's due tomorrow at a glance; the unit lists its items
 
 test("2. Next and Previous walk the class in order, across units; ← Unit goes back; an opened resource says so", async ({ page, browserName }) => {
   const { courseId, unitA: unitAId } = classFor(browserName);
-  await page.goto(`/classes/${courseId}`);
+  await page.goto(`/classes/${courseId}/work`);
   await closeTour(page);
   await unitA(page, browserName).getByRole("link", { name: name(browserName, "tomorrow") }).click();
   await expect(page).toHaveURL(/\/assignments\//);
@@ -106,7 +106,7 @@ test("2. Next and Previous walk the class in order, across units; ← Unit goes 
   await steps(page).getByTestId("item-previous").click();
   await expect(page.getByTestId("resource-read-title").filter({ visible: true })).toHaveText(name(browserName, "notes"));
   await unitLink(page).click();
-  await expect(page).toHaveURL(new RegExp(`/classes/${courseId}\\?unit=${unitAId}`));
+  await expect(page).toHaveURL(new RegExp(`/classes/${courseId}/work\\?unit=${unitAId}`));
   const resource = unitA(page, browserName).getByTestId("student-resource");
   await expect(resource.getByTestId("resource-opened")).toHaveText("✓ Opened");
   await expect(resource.getByRole("link", { name: "Read again →" })).toBeVisible();
@@ -115,7 +115,7 @@ test("2. Next and Previous walk the class in order, across units; ← Unit goes 
 test("3. at phone width Up next leads and nothing runs off the side", async ({ page, browserName }) => {
   const { courseId } = classFor(browserName);
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto(`/classes/${courseId}`);
+  await page.goto(`/classes/${courseId}/work`);
   await closeTour(page);
   const upNext = page.getByTestId("up-next");
   await expect(upNext.getByTestId("up-next-item").first()).toBeVisible();

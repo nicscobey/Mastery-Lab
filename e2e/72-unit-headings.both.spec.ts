@@ -144,7 +144,7 @@ test("2. shown with their eyes, the student sees the heading, its dates, the tex
 
   const context = await page.context().browser()!.newContext({ storageState: authFile("student") });
   const student = await context.newPage();
-  await student.goto(`/classes/${chem.id}`);
+  await student.goto(`/classes/${chem.id}/work`);
   await closeTour(student);
   const group = student.getByTestId("student-unit").filter({ hasText: unitName(browserName) });
   await expect(group).toBeVisible();

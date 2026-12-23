@@ -30,7 +30,7 @@ test("the teacher adds extra credit for a unit; Grades and the export show it; s
   await signIn(page, made.teacher);
   const student = await (await browser.newContext()).newPage();
   await signIn(student, made.student);
-  await student.goto(`/classes/${made.courseId}`);
+  await student.goto(`/classes/${made.courseId}/work`);
   await expect(student.getByTestId("student-unit").first()).toBeVisible();
   await expect(student.getByTestId("student-extra-credit")).toHaveCount(0);
 

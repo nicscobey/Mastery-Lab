@@ -57,6 +57,10 @@ pages.
 - **Class content:** the units and items the student can see (titles,
   instructions, dates, resources), opening read-only.
 
+**Built Dec 23, 2026** (`docs/class-overview-design.md` §4): each class's Overview,
+with the student's word statuses, its syllabus, readings and files. Still to come:
+grades and feedback.
+
 **A parent never sees:** answer keys or the questions of an assessment
 (only the score, as Canvas's quiz summaries), other students, anything
 hidden or unpublished, the live view, unreleased scores, or the teacher's

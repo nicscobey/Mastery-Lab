@@ -25,6 +25,14 @@ Each has a recommended answer in the place named.
 9. ~~Cleaning up unused picture files~~ **Answered Dec 20: clean up.**
    Built on `picture-cleanup` (below).
 
+# An Overview for students and parents (Dec 23, 2026)
+
+Branch `claude/class-overview`, on `claude/question-types` (`609b800`). Review and hand test:
+`docs/review/class-overview.md`. One migration, database first.
+
+- A class opens on Overview for students and parents: unit, dates, work, skills, you.
+- Your own first tab is now Dashboard; the new Overview tab is where you fill it in.
+
 # Slimmer sizes everywhere (Dec 23, 2026)
 
 Branch `claude/slimmer-sizes`, on top of `save-changes`. Review and hand test:

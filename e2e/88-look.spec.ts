@@ -17,7 +17,8 @@ const c = `/classes/${chem.id}`;
 const teacherPages: [string, string][] = [
   ["home", "/"],
   ["classes", "/classes"],
-  ["overview", c],
+  ["dashboard", c],
+  ["overview", `${c}/overview`],
   ["units", `${c}/units`],
   ["grades", `/classes/${earth.id}/grades`],
   ["students", `${c}/students`],
@@ -38,7 +39,8 @@ const teacherPages: [string, string][] = [
 const studentPages: [string, string][] = [
   ["student-home", "/"],
   ["student-class", c],
-  ["student-week", `/classes/${alg.id}`],
+  ["student-work", `${c}/work`],
+  ["student-week", `/classes/${alg.id}/work`],
   ["student-skills", `/classes/${alg.id}/skills`],
   ["student-grades", `${c}/grades`],
   ["student-practice", `/assignments/${chem.assignments.molesP2}`],
@@ -168,7 +170,7 @@ test.describe("levels and rows", () => {
 test.describe("student's unit", () => {
   test.use({ storageState: authFile("student") });
   test("open is navy with white words; closed is white", async ({ page }) => {
-    await page.goto(c);
+    await page.goto(`${c}/work`);
     await closeTour(page);
     await settled(page);
     const open = page.locator('[data-testid="student-unit"][open] > summary').first();
@@ -368,9 +370,9 @@ test("units laid out in weeks, for a teacher and a student: gray headings edge t
   await check(page, "weeks-by-week");
 
   await signIn(page, w.studentEmail);
-  await page.goto(`/classes/${w.courseId}`);
+  await page.goto(`/classes/${w.courseId}/work`);
   await closeTour(page);
-  await check(page, "weeks-student", `/classes/${w.courseId}`);
+  await check(page, "weeks-student", `/classes/${w.courseId}/work`);
   right(await page.locator('[data-testid="student-unit"][open] .unit-list').first().evaluate(rows));
 });
 
@@ -385,7 +387,7 @@ test("the top is white; every tab has an outline, and the open one joins the pag
   await expect(page.getByTestId("page-top")).toHaveCSS("background-color", white);
   await expect(page.getByRole("heading", { level: 1 })).toHaveCSS("color", navy);
   const tab = page.locator(".page-tabs .page-tab");
-  await expect(tab).toHaveCount(6);
+  await expect(tab).toHaveCount(7);
   const looks = await tab.evaluateAll((all) =>
     all.map((e) => {
       const s = getComputedStyle(e);

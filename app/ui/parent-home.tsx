@@ -3,6 +3,7 @@ import Link from "next/link";
 import { Card } from "@/app/ui/card";
 import { LinkStudentForm } from "@/app/ui/link-student-form";
 import { LocalTime } from "@/app/ui/local-time";
+import { familyClassPath } from "@/lib/paths";
 import {
   familyKindWord,
   getFamilyStudent,
@@ -83,9 +84,9 @@ function StudentSummary({ id, view }: { id: string; view: FamilyStudentView }) {
               <ul className="mt-2 space-y-2 text-sm">
                 {view.classes.map((c) => (
                   <li key={`${c.courseId}:${c.period}`}>
-                    <span className="font-medium text-slate-900">
+                    <Link href={familyClassPath(id, c.courseId)} className="font-medium text-brand-700 underline underline-offset-2">
                       {c.course}
-                    </span>
+                    </Link>
                     <span className="text-slate-500">
                       {" "}
                       · {[c.period, c.teacher].filter(Boolean).join(" · ")}

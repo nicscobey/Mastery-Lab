@@ -530,6 +530,11 @@
     padding: 0 5px;
     font-size: 0.9375rem;
   }
+  /* A student's class has five. */
+  .page-tabs-shared:has(> :nth-child(5)) .page-tab {
+    padding: 0 2px;
+    font-size: 0.875rem;
+  }
 }
 /* Tabs inside a page: the same, smaller. */
 .small-tabs {

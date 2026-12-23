@@ -104,7 +104,7 @@ test.describe("teacher pages", () => {
     await expect(classes.getByRole("link", { name: chem.name })).toHaveAttribute("aria-current", "page");
   });
 
-  test("Home links to practice in a period and to the class Overview", async ({ page }) => {
+  test("Home links to practice in a period and to the class Dashboard", async ({ page }) => {
     await page.goto("/");
     await expect(page.getByRole("heading", { level: 1 })).toContainText("Welcome back");
     await expect(page.getByText(/assignments? (is|are) live/)).toHaveCount(0);

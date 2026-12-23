@@ -74,7 +74,7 @@ test.describe("student", () => {
   });
 
   test("Unit work: the current unit open with skill chips, other units closed", async ({ page }) => {
-    await page.goto(cls);
+    await page.goto(`${cls}/work`);
     await expect(page.getByRole("heading", { level: 1 })).toHaveText(alg.name);
     await expect(page.getByText("Period 4 · Now: Unit 2: Functions")).toBeVisible();
     const tabs = page.getByRole("navigation", { name: "Class" });
@@ -109,6 +109,11 @@ test.describe("student", () => {
   test("an old period link goes to the class", async ({ page }) => {
     await page.goto(`/classes/${alg.period.id}`);
     await expect(page).toHaveURL(cls);
+    await page.goto(`/classes/${alg.period.id}/work`);
+    await expect(page).toHaveURL(`${cls}/work`);
+    // One to Unit work, from before the class had an Overview.
+    await page.goto(`${cls}?view=list`);
+    await expect(page).toHaveURL(`${cls}/work?view=list`);
     await page.goto(`/classes/${alg.period.id}/skills`);
     await expect(page).toHaveURL(`${cls}/skills`);
   });

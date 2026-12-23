@@ -125,7 +125,7 @@ test("2. the student finds it, watches, comes back to the same second, and finis
   await expect(onHome).toContainText("Video");
 
   // The class page: in Unit 2, and it opens the video.
-  await page.goto(`/classes/${p2.id}`);
+  await page.goto(`/classes/${p2.id}/work`);
   const row = page.locator('[data-kind="video"]').filter({ hasText: title });
   await expect(row).toBeVisible();
   await row.getByRole("link").first().click();

@@ -4,7 +4,7 @@ import { PageTop } from "@/app/ui/page-top";
 import Link from "next/link";
 import { FullScreenNote, StartIfAble } from "@/app/ui/full-screen-need";
 import { KindTag } from "@/app/ui/kind-tag";
-import { classGradesPath, classSyllabusPath, studentResourcePath } from "@/lib/paths";
+import { classGradesPath, classPath, classSyllabusPath, classWorkPath, studentResourcePath } from "@/lib/paths";
 import { extraCreditText } from "@/lib/star-extra-credit";
 import type { MyExtraCredit } from "@/lib/star-extra-credit-data";
 import { Card } from "@/app/ui/card";
@@ -25,10 +25,11 @@ import { leadRowLabel, WEEK_COLUMNS, weekRows, type UnitView } from "@/lib/unit-
 // A student's class page and its tabs ("Student — Class page" and "Student —
 // My skills", docs/redesign-phase-6-plan.md §2, §3).
 
-export function StudentClassHeader({ course, tab }: { course: StudentCourse; tab: "work" | "skills" | "grades" | "syllabus" }) {
+export function StudentClassHeader({ course, tab }: { course: StudentCourse; tab: "overview" | "work" | "skills" | "grades" | "syllabus" }) {
   const current = course.units.find((u) => u.id === course.currentUnitId);
   const tabs = [
-    { id: "work", label: "Unit work", href: `/classes/${course.id}` },
+    { id: "overview", label: "Overview", href: classPath(course.id) },
+    { id: "work", label: "Unit work", href: classWorkPath(course.id) },
     { id: "skills", label: "My skills", href: studentSkillsPath(course.id) },
     { id: "grades", label: "Grades", href: classGradesPath(course.id) },
     ...(course.hasSyllabus || tab === "syllabus" ? [{ id: "syllabus", label: "Syllabus", href: classSyllabusPath(course.id) }] : []),
@@ -297,7 +298,7 @@ function ViewSwitch({ courseId, view }: { courseId: string; view: UnitView }) {
         {options.map((o) => (
           <Link
             key={o.id}
-            href={`/classes/${courseId}?view=${o.id}`}
+            href={classWorkPath(courseId, { view: o.id })}
             replace
             scroll={false}
             aria-current={view === o.id ? "page" : undefined}

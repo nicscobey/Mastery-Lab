@@ -7,7 +7,7 @@ import { ShareToGrade } from "@/app/ui/to-grade-count";
 import { waitingBy } from "@/lib/needs-grading";
 import { getWorkToGrade } from "@/lib/needs-grading-data";
 import { periodsSentence } from "@/lib/class-units";
-import { classGradesPath, classPath, classSettingsPath, classStudentsPath, classSyllabusPath, classUnitsPath } from "@/lib/paths";
+import { classGradesPath, classOverviewPath, classPath, classSettingsPath, classStudentsPath, classSyllabusPath, classUnitsPath } from "@/lib/paths";
 import { formatSchoolYear, subjectLabel } from "@/lib/school-year";
 
 /** The top of a class's pages: name, periods and students, the current unit, and the tabs. */
@@ -17,7 +17,7 @@ export async function ClassHeader({
   aside,
 }: {
   content: ClassFrame;
-  tab: "overview" | "units" | "students" | "grades" | "syllabus" | "settings";
+  tab: "dashboard" | "overview" | "units" | "students" | "grades" | "syllabus" | "settings";
   aside?: React.ReactNode;
 }) {
   const { course, periods, units } = content;
@@ -33,7 +33,8 @@ export async function ClassHeader({
   ].filter(Boolean);
 
   const tabs = [
-    { id: "overview", label: "Overview", href: classPath(course.id) },
+    { id: "dashboard", label: "Dashboard", href: classPath(course.id) },
+    { id: "overview", label: "Overview", href: classOverviewPath(course.id) },
     { id: "units", label: "Units", href: classUnitsPath(course.id) },
     { id: "students", label: "Students", href: classStudentsPath(course.id) },
     { id: "grades", label: "Grades", href: classGradesPath(course.id), toGrade: byClass?.[course.id] },

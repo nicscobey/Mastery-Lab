@@ -66,9 +66,12 @@ test("2. a new account enters the code, and Home becomes their Family page", asy
   await kim.getByRole("link", { name: /See everything for Kim Park/ }).click();
   const detail = page.getByTestId("family-student-page");
   await expect(detail.getByRole("heading", { name: "Kim Park" })).toBeVisible();
-  // Three tabs: what's due, last week, and skills. The open one is in the address, so a reload keeps it.
+  // Four tabs: classes, what's due, last week, and skills. The open one is in the address, so a reload keeps it.
   const tabs = detail.getByRole("navigation", { name: "Kim Park" });
-  await expect(tabs.getByRole("link")).toHaveText(["Coming up", "Last week", "Skills"]);
+  await expect(tabs.getByRole("link")).toHaveText(["Classes", "Coming up", "Last week", "Skills"]);
+  await expect(tabs.getByRole("link", { name: "Classes" })).toHaveAttribute("aria-current", "page");
+  await expect(detail.getByTestId("family-classes")).toContainText(f.courseName);
+  await tabs.getByRole("link", { name: "Coming up" }).click();
   await expect(tabs.getByRole("link", { name: "Coming up" })).toHaveAttribute("aria-current", "page");
   await expect(detail.getByRole("heading", { name: "Coming up" })).toBeVisible();
   await tabs.getByRole("link", { name: "Last week" }).click();

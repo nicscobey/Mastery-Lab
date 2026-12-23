@@ -125,7 +125,7 @@ function CourseCard({ course: c, all }: { course: TeacherCourse; all: TeacherCou
           </p>
           <p className="mt-1.5 flex gap-4 text-sm font-medium">
             <Link href={classPath(c.id)} className="text-brand-700 hover:text-brand-800">
-              Overview
+              Dashboard
             </Link>
             <Link href={classUnitsPath(c.id)} className="text-brand-700 hover:text-brand-800">
               Units

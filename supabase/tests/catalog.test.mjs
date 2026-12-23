@@ -177,6 +177,9 @@ const RPCS = [
   'admin_semester_rules', 'save_semester_rules', 'apply_semester_rules', 'undo_semester_rules', 'save_quarter_dates', 'late_work_closed',
   // Save changes: edits to open work wait on the page, then go out together.
   'keep_unsaved_edits', 'open_work_version', 'create_held_question', 'save_open_work', 'reading_version',
+  // The class's Overview for students and parents: contact details, added dates, and its readers.
+  'class_overview_setup', 'delete_course_date', 'family_class_overview', 'family_reading', 'family_syllabus', 'my_class_overview',
+  'save_course_date', 'save_teacher_contact',
 ].sort();
 // The daily calendar sync has no session: anon, and each refuses without the sync key.
 // The hand-in phone (H2) has no session either: each refuses without a live code.
@@ -373,6 +376,8 @@ test('function security configuration', async () => {
     'private.handle_new_user',
     // Writes a grade's history, which nobody else may.
     'private.log_grade_change',
+    // Asked only inside can_see_content_item: what a linked parent may open.
+    'private.family_can_read',
     ...DEFERRED_TRIGGER_FUNCTIONS.map((n) => `private.${n}`),
   ].sort();
   assert.deepEqual(definers, expected);
