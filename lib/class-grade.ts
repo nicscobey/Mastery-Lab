@@ -1,4 +1,5 @@
 import { toDrop } from "@/lib/drop-lowest";
+import { noScore, withChange, type ScoreChange } from "@/lib/score-changes";
 import { letterFor, oneDecimal, type Letters } from "@/lib/letters";
 import { partsOf, termName, type Place, type Term, type Terms } from "@/lib/semesters";
 import { countedGrade, mean, pickCell, type CellStatus, type GradeCell } from "@/lib/grades";
@@ -162,6 +163,9 @@ export type ClassGradeItem = {
   earned: number | null;
   possible: number | null;
   lateDeduction: number;
+  /** The teacher filled in or curved it (lib/score-changes.ts). */
+  change?: ScoreChange | null;
+  policyOn?: boolean;
   /** The student can see its score. */
   released: boolean;
   /** The semester it counts in, and its quarter or exam; null when the class has none. */
@@ -174,8 +178,14 @@ export type ClassGradeItem = {
  * already has its score counts without waiting for its due date: an assessment, lab or video that's handed
  * in, and practice that's proficient in every skill. Practice under way waits.
  */
-export function itemGrade(i: Pick<ClassGradeItem, "graded" | "status" | "gradePct" | "scorePct">): number | null {
+export function itemGrade(i: Pick<ClassGradeItem, "graded" | "status" | "gradePct" | "scorePct" | "change" | "policyOn">): number | null {
   if (!i.graded || i.status === "score_hidden") return null;
+  return withChange(ownGrade(i), i.status, i.change, i.policyOn ? null : i.scorePct);
+}
+
+/** Without what the teacher filled in or curved. */
+function ownGrade(i: Pick<ClassGradeItem, "status" | "gradePct" | "scorePct">): number | null {
+  if (i.status === "score_hidden") return null;
   const due = countedGrade({ status: i.status, gradePct: i.gradePct });
   if (due !== null) return due;
   if (i.status === "submitted" || i.status === "handed_in") return i.scorePct;
@@ -185,7 +195,19 @@ export function itemGrade(i: Pick<ClassGradeItem, "graded" | "status" | "gradePc
 
 /** The same for a Grades table cell, whether or not the score is shared. */
 export const cellGrade = (cell: GradeCell | null): number | null =>
-  cell && itemGrade({ graded: cell.mode === "graded", status: cell.status, gradePct: cell.gradePct, scorePct: cell.currentPct });
+  cell && itemGrade({ graded: cell.mode === "graded", status: cell.status, gradePct: cell.gradePct, scorePct: cell.currentPct, change: cell.change, policyOn: cell.policyOn });
+
+/** A cell's real score, before any curve; null without one. */
+export const realScore = (cell: GradeCell | null): number | null =>
+  !cell || noScore(cell.status) ? null : cellGrade({ ...cell, change: cell.change ? { ...cell.change, curve: null } : null });
+
+/** What the teacher's change makes of a cell, for the table and the export; null when it changes nothing. */
+export function cellChanged(cell: GradeCell): GradeCell["changed"] {
+  const pct = cell.change ? cellGrade(cell) : null;
+  if (pct === null || !cell.change || cell.status === "excused") return null;
+  if (noScore(cell.status)) return cell.change.filled === null ? null : { word: "Filled in", pct };
+  return cell.change.curve ? { word: "Curved", pct } : null;
+}
 
 /** The Unit average: what's handed in, graded and shared (and Missing), every item the same. */
 export const unitAverage = (cells: (GradeCell | null)[]): number | null => mean(cells.map((c) => (c?.unshared ? null : cellGrade(c))));
@@ -225,6 +247,15 @@ export function itemWords(i: ClassGradeItem, inCategory = true, droppedFrom: str
 
 function countedWords(i: ClassGradeItem): ItemWords {
   const grade = itemGrade(i);
+  if (i.change && grade !== null) {
+    if (noScore(i.status) && i.change.filled !== null) {
+      return { main: gradeText(grade), note: i.status === "missing" ? "Filled in by your teacher. Missing." : "Filled in by your teacher", tone: i.status === "missing" ? "missing" : "grade" };
+    }
+    if (i.change.curve && !noScore(i.status)) {
+      const was = countedWords({ ...i, change: { ...i.change, curve: null } });
+      return { ...was, main: gradeText(grade), note: `Curved by your teacher (it was ${was.main})${was.note ? `. ${was.note}` : ""}` };
+    }
+  }
   if (i.status === "missing") {
     return { main: "Missing", note: `Counts as ${gradeText(grade ?? 0)}`, tone: "missing" };
   }

@@ -7,6 +7,7 @@ import { NO_FILTERS } from "@/lib/grade-filters";
 import { getClassGrades } from "@/lib/grades-data";
 import type { ItemStudent } from "@/lib/message-who";
 import { getStudentEmails } from "@/lib/student-emails";
+import { noScore } from "@/lib/score-changes";
 import { toTerm, type Term } from "@/lib/semesters";
 import { createClient } from "@/lib/supabase/server";
 
@@ -31,7 +32,7 @@ export async function itemStudents(
       .map((r) => {
         const cell = r.cells[i]!;
         const missing = cell.status === "missing";
-        return { name: r.name, email: emails.get(r.studentId) ?? null, missing, notStarted: cell.status === "not_started", score: missing ? null : cellGrade(cell) };
+        return { name: r.name, email: emails.get(r.studentId) ?? null, missing, notStarted: cell.status === "not_started", score: noScore(cell.status) ? null : cellGrade(cell) };
       })
       .sort((a, b) => a.name.localeCompare(b.name)),
   };

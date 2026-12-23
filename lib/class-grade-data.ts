@@ -10,6 +10,7 @@ import {
   type CountedExtra,
   type GradeSetup,
 } from "@/lib/class-grade";
+import type { ScoreChange } from "@/lib/score-changes";
 import { toLetters } from "@/lib/letters";
 import { countsIn, semesterOf, shownTerm, toPlace, toTerm, toTerms, type Place, type Term, type Terms } from "@/lib/semesters";
 import { fromSaved } from "@/lib/semester-close";
@@ -64,6 +65,10 @@ type RawItem = {
   earned: number | null;
   possible: number | null;
   late_deduction: number | null;
+  policy_on?: boolean | null;
+  filled?: number | null;
+  curve?: number | null;
+  curve_over?: boolean;
   released: boolean;
   term: number | null;
   part: number | null;
@@ -79,6 +84,11 @@ type Raw = {
   extra: { id: string; category_id: string; title: string; points: number; possible: number; term: number | null; part: number | null }[];
 };
 
+/** Null when the teacher changed nothing. */
+export function toChange(filled: number | null | undefined, curve: number | null | undefined, over: boolean | undefined): ScoreChange | null {
+  if (filled == null && curve == null) return null;
+  return { filled: filled == null ? null : Number(filled), curve: curve == null ? null : { add: Number(curve), over: over === true } };
+}
 const num = (n: number | null) => (n === null ? null : Number(n));
 const toSetup = (r: Pick<Raw, "weighted" | "letters" | "categories">): GradeSetup => ({
   weighted: r.weighted,
@@ -114,6 +124,8 @@ function toStudentClassGrade(raw: Raw, asked: Term | null, closed: Closed[]): St
         earned: num(r.earned),
         possible: num(r.possible),
         lateDeduction: Number(r.late_deduction ?? 0),
+        policyOn: r.policy_on === true,
+        change: toChange(r.filled, r.curve, r.curve_over),
         released: r.released,
         term: toPlace(r.term),
         part: toPlace(r.part),

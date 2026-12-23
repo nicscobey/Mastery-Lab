@@ -7,7 +7,10 @@ import { createPortal } from "react-dom";
 import { Caret } from "@/app/ui/caret";
 import { LocalTime, useInBrowser } from "@/app/ui/local-time";
 import { MenuLine, onDarkPage } from "@/app/ui/menu";
+import { ChangeScores } from "@/app/ui/change-scores";
 import { MessageWho } from "@/app/ui/message-who";
+import { useToast } from "@/app/ui/toast";
+import { removeChanges, restoreChanges, type ScorePlace } from "@/lib/score-change-actions";
 import { SORTS, sortQuery, type SortBy } from "@/lib/grade-filters";
 import type { GradeView } from "@/lib/grade-view";
 import { setItemGradeView } from "@/lib/grade-view-actions";
@@ -39,6 +42,8 @@ export function ColumnMenu({
   dateWord,
   sort,
   view,
+  worth,
+  scores,
   work,
   share,
 }: {
@@ -55,6 +60,9 @@ export function ColumnMenu({
   sort: SortBy | null;
   /** Null: nothing to write as points. */
   view: GradeView | null;
+  worth: number;
+  /** How many are filled in, curved, and left out of the curve; null for work with no grade. */
+  scores: { filled: number; curved: number; notCurved: number } | null;
   /** The page for grading it, or its results. */
   work: { label: string; href: string };
   /** Assessments and hand-ins: the rest show their scores right away. */
@@ -71,6 +79,9 @@ export function ColumnMenu({
   const [pending, start] = useTransition();
   const [error, setError] = useState<string | null>(null);
   const [messaging, setMessaging] = useState(false);
+  const [changing, setChanging] = useState<"fill" | "curve" | null>(null);
+  const toast = useToast();
+  const where: ScorePlace = { courseId, activityId, periodId: period?.id ?? null, semester };
   const open = place !== null;
 
   const close = (refocus = true) => {
@@ -153,6 +164,15 @@ export function ColumnMenu({
       else close();
     });
   };
+
+  const undoChange = (kind: "fill" | "curve") =>
+    start(async () => {
+      setError(null);
+      const r = await removeChanges(where, kind).catch(() => ({ error: "Couldn't save. Check your connection and try again." }));
+      if ("error" in r) return setError(r.error);
+      close();
+      toast({ message: kind === "fill" ? `Took back the filled-in scores on ${title}.` : `Took back the curve on ${title}.`, undo: () => restoreChanges(where, kind, r.before) });
+    });
 
   const onKeyDown = (e: React.KeyboardEvent) => {
     const rows = [...(e.target as HTMLElement).closest("[data-rows]")!.querySelectorAll<HTMLElement>("[role^=menuitem]")].filter(
@@ -282,6 +302,20 @@ export function ColumnMenu({
                 >
                   Message students who…
                 </button>
+                {scores && (
+                  <>
+                    <MenuLine />
+                    <ScoreRowButton label="Fill in empty scores…" pick={() => (close(), setChanging("fill"))} />
+                    {scores.filled > 0 && <ScoreRowButton label="Undo filled-in scores" note={String(scores.filled)} off={pending} pick={() => undoChange("fill")} />}
+                    <ScoreRowButton
+                      label="Curve scores…"
+                      note={scores.notCurved > 0 ? `${scores.notCurved} ${scores.notCurved === 1 ? "isn’t" : "aren’t"} curved` : undefined}
+                      pick={() => (close(), setChanging("curve"))}
+                    />
+                    {scores.curved > 0 && <ScoreRowButton label="Undo curve" note={String(scores.curved)} off={pending} pick={() => undoChange("curve")} />}
+                    {!sub && alert}
+                  </>
+                )}
                 {share && (
                   <>
                     <MenuLine />
@@ -319,6 +353,11 @@ export function ColumnMenu({
           </div>,
           document.body,
         )}
+      {changing &&
+        createPortal(
+          <ChangeScores kind={changing} place={where} title={title} period={period?.label ?? null} show={{ as: view ?? "percent", worth }} onClose={() => setChanging(null)} />,
+          document.body,
+        )}
       {messaging &&
         createPortal(
           <MessageWho courseId={courseId} activityId={activityId} title={title} period={period} semester={semester} onClose={() => setMessaging(false)} />,
@@ -343,6 +382,15 @@ function Opener({ which, label, now, open, onOpen }: { which: Sub; label: string
       <span className="flex-1">{label}</span>
       {now && <span className="text-xs text-slate-600">{now}</span>}
       <Caret className="-rotate-90" />
+    </button>
+  );
+}
+
+function ScoreRowButton({ label, note, off = false, pick }: { label: string; note?: string; off?: boolean; pick: () => void }) {
+  return (
+    <button type="button" role="menuitem" disabled={off} onClick={pick} className="menu-item grades-menu-row">
+      <span className="flex-1">{label}</span>
+      {note && <span className="text-xs text-slate-600">{note}</span>}
     </button>
   );
 }

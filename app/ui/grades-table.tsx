@@ -70,6 +70,8 @@ export function GradesTable({ grades, courseId }: { grades: ClassGrades; courseI
                     dateWord={c.kind === "test" ? "Closes" : "Due"}
                     sort={sort?.item === c.activityId ? sort.by : null}
                     view={(c.graded || c.kind === "test") && c.worth > 0 ? c.view : null}
+                    worth={c.worth}
+                    scores={c.graded ? { filled: c.filled, curved: c.curved, notCurved: c.notCurved } : null}
                     work={workOf(courseId, c)}
                     share={shareOf(courseId, c)}
                   />
@@ -318,7 +320,7 @@ function Cell({
   /** A Late lab: "Accept late work" under it. */
   accept: { courseId: string; studentId: string; name: string } | null;
 }) {
-  const { main, late } = cellText(cell, show);
+  const { main, late, note } = cellText(cell, show);
   if (!cell || !href) {
     return (
       <td title="Not assigned, or not in the period then" data-testid="grades-cell">
@@ -328,7 +330,9 @@ function Cell({
   }
   // A status is a label with a word in it; a score is a number.
   const label =
-    cell.status === "missing"
+    cell.changed
+      ? "font-semibold"
+      : cell.status === "missing"
       ? "grades-label grades-missing"
       : main.startsWith("Late")
         ? "grades-label grades-late"
@@ -341,6 +345,7 @@ function Cell({
     <Link href={href} className="grades-link" data-testid="grades-cell-text">
       <span className={label}>{main}</span>
       {late && <span className="mt-1 block text-xs"><span className="grades-label grades-late">{late}</span></span>}
+      {note && <span className="block text-xs font-normal text-slate-600">{note}</span>}
       {cell.unshared && cell.status !== "excused" && <span className="block text-xs font-normal text-slate-500">Not shared yet</span>}
       {cell.toGrade && (cell.status === "graded" || cell.status === "late") && (
         <span className="block text-xs font-semibold text-brand-700">New version to grade</span>

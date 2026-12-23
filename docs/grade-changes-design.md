@@ -1,6 +1,6 @@
 # Fill in empty scores, curve scores, hide scores
 
-Status: **proposed Dec 22, 2026, not built.** Nic said "looks good" to the menu
+Status: **Fill in and Curve are being built (Dec 22, 2026); Hide isn't yet.** Nic said "looks good" to the menu
 these sit in (`docs/class-grade-design.md`, "An item's menu") and sees how each
 works before it goes live. Built after letter grades and semesters are live,
 because they change the same grade views.
@@ -51,9 +51,14 @@ because they change the same grade views.
 
 ## For the build
 
-- One table for changes to a score, one row per student and item, read by the
-  gradebook views, so every page, export, letter and closed semester agrees.
-  Only the class's teacher can write it; a student reads only their own.
+- One table for changes to a score (`score_changes`), beside the score. The class
+  grade is worked out in one place (`lib/class-grade.ts`), which applies them, so
+  Grades, the export, letters, the student's and family's grades and a semester
+  being closed all agree. An item's own page still shows the score as graded.
+- Late work in a class with no late policy normally counts as 0. Where a score
+  was filled in, the late work's own score takes over instead.
+- Only the item's teacher can write a change. A student is told of theirs with
+  their class grade, and never for a score that isn't shared yet.
 - Test as the student: a hidden score, comment or answer reaches no page or
   function, including a paper that was already open.
 - Test with: late policies, drop the lowest, extra attempts, a student who moves

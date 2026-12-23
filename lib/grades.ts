@@ -1,10 +1,11 @@
-import type { Place } from "@/lib/semesters";
 // The Grades tab's rules in one place (docs/redesign-phase-5-plan.md; labs:
 // docs/redesign-phase-7-plan.md): what a cell says, what counts in an
 // average, and the CSV. Pure functions, safe in client components; the data
 // comes from the gradebook_cells and lab_gradebook_cells views.
 
 import type { GradeView } from "@/lib/grade-view";
+import type { ScoreChange } from "@/lib/score-changes";
+import type { Place } from "@/lib/semesters";
 
 /**
  * handed_in: a lab with a score before its deadline (or one that isn't graded).
@@ -71,6 +72,9 @@ export type GradeCell = {
   keptPct?: number | null;
   /** Scored, and the student can't see it yet: not in their averages until it's shared. */
   unshared?: boolean;
+  /** The teacher filled in or curved it (lib/score-changes.ts), and what it counts as then. */
+  change?: ScoreChange | null;
+  changed?: { word: "Filled in" | "Curved"; pct: number } | null;
   /** Left out of the class grade by "drop the lowest". */
   dropped?: boolean;
   /** Counts in this semester, not the one shown. */
@@ -96,8 +100,12 @@ export const scoreText = (pct: number, show?: ShownAs) =>
  * Null means the student had no row: "—". `show` writes scores as points or as
  * a percent; without it, a test is points and the rest percent.
  */
-export function cellText(cell: GradeCell | null, show?: ShownAs): { main: string; late: string | null } {
+export function cellText(cell: GradeCell | null, show?: ShownAs): { main: string; late: string | null; note?: string } {
   if (!cell) return { main: "—", late: null };
+  if (cell.changed) {
+    const was = cellText({ ...cell, changed: null }, show);
+    return { main: scoreText(cell.changed.pct, show), late: cell.changed.word === "Curved" ? was.late : null, note: `${cell.changed.word} · was ${was.main}` };
+  }
   if (cell.status === "excused") return { main: cell.keptPct == null ? "Excused" : `Excused (scored ${scoreText(cell.keptPct, show)})`, late: null };
   if (cell.policyOn) return policyCellText(cell, show);
   const late = cell.latePct === null ? null : `Late: ${scoreText(cell.latePct, show)}`;
@@ -253,7 +261,7 @@ export function gradesCsv({ columns, rows, averageLabel, withClassGrade = false,
     // A test counts as its percent once submitted (Missing: 0); empty before.
     // Excused work is EX, as in Canvas.
     const values = r.cells.map((c) =>
-      c?.status === "excused" ? "EX" : !c || c.status === "score_pending" || c.status === "late_score_pending" || (c.kind === "test" && c.status !== "submitted" && c.status !== "missing")
+      c?.status === "excused" ? "EX" : c?.changed ? number(c.changed.pct) : !c || c.status === "score_pending" || c.status === "late_score_pending" || (c.kind === "test" && c.status !== "submitted" && c.status !== "missing")
         ? ""
         : number(c.status === "complete" ? 100 : (countedGrade(c) ?? c.currentPct)),
     );

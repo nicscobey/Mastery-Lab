@@ -14,7 +14,8 @@ import {
 import { closingOf, toSaved, type Closing, type SavedGrade } from "@/lib/semester-close";
 import { getSemesterState } from "@/lib/semester-close-data";
 import { countsIn, semesterOf, shownTerm, termsOf, toTerm, type Place, type Term } from "@/lib/semesters";
-import { cellGrade, classGrade, gradeText, termGrade, unitAverage, type ClassGrade, type GradeSetup } from "@/lib/class-grade";
+import type { ScoreChange } from "@/lib/score-changes";
+import { cellChanged, cellGrade, classGrade, gradeText, realScore, termGrade, unitAverage, type ClassGrade, type GradeSetup } from "@/lib/class-grade";
 import { applyFilters, hasStatus, oneList, readGradeFilters, sortRows, type GradeFilters } from "@/lib/grade-filters";
 import { itemGradeView, toCourseGradeView, toItemGradeView, type GradeView } from "@/lib/grade-view";
 import { getClassGradeSetup } from "@/lib/class-grade-data";
@@ -80,6 +81,10 @@ export type GradesColumn = {
   notShared: number;
   notSharedIn: string | null;
   anyScores: boolean;
+  /** Scores filled in, curved, and (once some are) not curved. */
+  filled: number;
+  curved: number;
+  notCurved: number;
   /** The first period shown that has it. */
   firstPeriod: string;
 };
@@ -395,7 +400,7 @@ export async function getClassGrades(teacherId: string, courseId: string, query:
   if (pastYear || shown.length === 0) return { ...base, byPeriod: true, semester: null, semesters: [], closing: null, toSave: [], columns: [], extraCredit: [], groups: [], averages: [], setup: { weighted: false, categories: [] }, changedBy: () => 0, uncategorized: [], filters: query.filters, options: { students: [], items: [] } };
 
   const supabase = await createClient();
-  const [cellsRes, labCellsRes, testCellsRes, videoCellsRes, handInCellsRes, enrollmentsRes, modesRes, setup, state, courseView, itemViews] = await Promise.all([
+  const [cellsRes, labCellsRes, testCellsRes, videoCellsRes, handInCellsRes, enrollmentsRes, modesRes, setup, state, courseView, itemViews, changesRes] = await Promise.all([
     allRows(() =>
       supabase
         .from("gradebook_cells")
@@ -463,8 +468,17 @@ export async function getClassGrades(teacherId: string, courseId: string, query:
     getSemesterState(courseId),
     supabase.from("courses").select("grade_view, grades_by_period").eq("id", courseId).single(),
     allRows(() => supabase.from("activities").select("id, grade_view").eq("course_id", courseId).not("grade_view", "is", null).order("id")),
+    allRows(() =>
+      supabase
+        .from("score_changes")
+        .select("activity_id, student_id, kind, percent, allow_over, activities!inner(course_id)")
+        .eq("activities.course_id", courseId)
+        .order("activity_id")
+        .order("student_id")
+        .order("kind"),
+    ),
   ]);
-  if (cellsRes.error || labCellsRes.error || testCellsRes.error || videoCellsRes.error || handInCellsRes.error || enrollmentsRes.error || modesRes.error || courseView.error || itemViews.error) {
+  if (cellsRes.error || labCellsRes.error || testCellsRes.error || videoCellsRes.error || handInCellsRes.error || enrollmentsRes.error || modesRes.error || courseView.error || itemViews.error || changesRes.error) {
     throw new Error("Could not load this class's grades.");
   }
 
@@ -501,6 +515,9 @@ export async function getClassGrades(teacherId: string, courseId: string, query:
         notShared: 0,
         notSharedIn: null,
         anyScores: false,
+        filled: 0,
+        curved: 0,
+        notCurved: 0,
         firstPeriod: shown.find((p) => a.assigned.some((x) => x.periodId === p.id))!.id,
       };
     })
@@ -647,9 +664,19 @@ export async function getClassGrades(teacherId: string, courseId: string, query:
     });
     byKey.set(key, list);
   }
+  const changeOf = new Map<string, ScoreChange>();
+  for (const r of (changesRes.data ?? []) as unknown as { activity_id: string; student_id: string; kind: "fill" | "curve"; percent: number; allow_over: boolean }[]) {
+    const key = `${r.student_id}:${r.activity_id}`;
+    const change = changeOf.get(key) ?? { filled: null, curve: null };
+    if (r.kind === "fill") change.filled = Number(r.percent);
+    else change.curve = { add: Number(r.percent), over: r.allow_over };
+    changeOf.set(key, change);
+  }
   for (const [key, cells] of byKey) {
     const [studentId, activityId] = key.split(":");
     for (const c of cells) {
+      c.change = changeOf.get(key) ?? null;
+      c.changed = cellChanged(c);
       c.unshared = setup.hidden.has(`${c.periodId}:${activityId}:${studentId}`);
       if (!inSemester(c.assignmentId)) {
         const place = setup.termOf.get(c.assignmentId)!;
@@ -764,7 +791,10 @@ export async function getClassGrades(teacherId: string, courseId: string, query:
     c.toGradeIn = cells.find((x) => hasStatus(x, "to_grade"))?.periodId ?? null;
     c.notShared = hidden.length;
     c.notSharedIn = hidden[0]?.periodId ?? null;
-    c.anyScores = cells.some((x) => x.status !== "missing" && cellGrade(x) !== null);
+    c.anyScores = cells.some((x) => realScore(x) !== null);
+    c.filled = cells.filter((x) => x.changed?.word === "Filled in").length;
+    c.curved = cells.filter((x) => x.changed?.word === "Curved").length;
+    c.notCurved = c.curved > 0 ? cells.filter((x) => realScore(x) !== null && !x.change?.curve).length : 0;
   });
 
   const averageRow = (label: string, rows: GradesRow[]): GradesAverageRow => ({

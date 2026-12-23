@@ -10,7 +10,7 @@ const cell = (over: Partial<GradeCell>): GradeCell => ({
 });
 const column = (id: string, over: Partial<GradesColumn>): GradesColumn => ({
   activityId: id, kind: "practice", reviewId: id, labId: null, title: id, dates: [], dueDates: [], graded: true, categoryId: null,
-  view: "percent", worth: 10, toGradeIn: null, notShared: 0, notSharedIn: null, anyScores: false, firstPeriod: "p1", ...over,
+  view: "percent", worth: 10, toGradeIn: null, notShared: 0, notSharedIn: null, anyScores: false, filled: 0, curved: 0, notCurved: 0, firstPeriod: "p1", ...over,
 });
 const student = (id: string, periodId: string, cells: (GradeCell | null)[]): GradesRow => ({
   studentId: id, name: id, periodId, periodLabel: periodId, cells, average: 50, classGrade: 50, letter: "F", notShared: 0, beside: null, extra: [1],
