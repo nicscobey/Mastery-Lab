@@ -6,11 +6,11 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import zlib from "node:zlib";
-import { AutoShot, findPage, flatten, moved, pageSize, withMargin, type Point, type Quad } from "../page-finder";
+import { AutoShot, findPage, flatten, moved, pageInPhoto, pageSize, withMargin, type Point, type Quad } from "../page-finder";
+import { corners, Picture, type Rgb } from "./scenes";
 
 const W = 240;
 const H = 180;
-type Rgb = [number, number, number];
 
 /** A small picture to draw on, with some camera noise. */
 class Scene {
@@ -190,4 +190,67 @@ test("the picture is taken by itself once per page, only after a steady second",
   assert.equal(run(5000, () => q), 0, "lost for a moment: still the same page");
   run(1000, () => null);
   assert.equal(run(5000, () => q), 1, "taken away and a page held up: the next picture");
+});
+
+// ---- White walls, and phone photos (scenes.ts: softer, noisier, at the size the app looks at) ----
+
+const [PW, PH] = [320, 180];
+const classroom = (b: number) => (x: number, y: number): Rgb => [b - y * 12 + x * 10, b - 1 - y * 12 + x * 10, b - 5 - y * 12 + x * 10];
+const close = (r: { quad: Quad }, q: Point[], within = 0.03) => r.quad.every((p, i) => Math.hypot(p.x - q[i].x, (p.y - q[i].y) * (PH / PW)) < within);
+const HELD = {
+  up: corners(0.34, 0.12, 0.66, 0.12, 0.66, 0.88, 0.34, 0.88),
+  tilted: corners(0.36, 0.1, 0.68, 0.16, 0.64, 0.92, 0.32, 0.86),
+  sideways: corners(0.2, 0.2, 0.8, 0.2, 0.8, 0.92, 0.2, 0.92),
+};
+
+test("a page held up in front of a white wall is found, whether it's a little darker than the wall, much darker or lighter", () => {
+  for (const [name, q] of Object.entries(HELD)) for (const by of [15, -15, -30, -50]) for (const shirt of [[70, 90, 130], [225, 225, 225]] as Rgb[]) {
+    if (by === 15 && shirt[0] === 225) continue; // the page, the wall and the shirt all but the same white: not always found
+    const p = 215 + by;
+    const r = findPage(new Picture(PW, PH, classroom(215)).person(shirt).page(q, [p, p - 2, p - 7]).fingers(q).shoot({ seed: 11 + by * by }), PW, PH);
+    assert.ok(r.state === "page" && close(r, q), `${name}, ${by}, shirt ${shirt[0]}: ${r.state}`);
+  }
+});
+
+test("a grainy camera, and blinds behind: still found", () => {
+  const blinds = (x: number, y: number): Rgb => { const v = x < 0.4 ? (Math.floor(y * 40) % 2 ? 235 : 200) : 205; return [v, v, v - 3]; };
+  const held = (bg: (x: number, y: number) => Rgb, noise: number) => findPage(new Picture(PW, PH, bg).person().page(HELD.up, [190, 188, 183]).fingers(HELD.up).shoot({ noise, soft: 2 }), PW, PH);
+  for (const r of [held(classroom(225), 10), held(blinds, 5)]) assert.ok(r.state === "page" && close(r, HELD.up), r.state);
+});
+
+test("a classroom's white wall with no page: nothing is found, with a door, tiles or a board behind", () => {
+  const skins: Rgb[] = [[240, 205, 185], [150, 100, 75], [85, 58, 45]];
+  const backs: Record<string, (p: Picture) => Picture> = {
+    wall: (p) => p,
+    door: (p) => p.poly(corners(0.62, 0.05, 0.9, 0.05, 0.9, 1.1, 0.62, 1.1), [240, 240, 238]).poly(corners(0.64, 0.08, 0.88, 0.08, 0.88, 1.1, 0.64, 1.1), [214, 212, 206]),
+    tiles: (p) => p.paint((x, y) => (x * 8) % 1 < 0.03 || (y * 5) % 1 < 0.03, [190, 190, 188]),
+    board: (p) => p.poly(corners(0.68, 0.08, 0.95, 0.08, 0.95, 0.6, 0.68, 0.6), [250, 250, 252]).paint((x, y) => x > 0.68 && x < 0.95 && y > 0.08 && y < 0.6 && (x < 0.69 || x > 0.94), [120, 120, 125]),
+  };
+  for (const [name, add] of Object.entries(backs)) for (const skin of skins) for (const shirt of [[70, 90, 130], [232, 232, 232]] as Rgb[]) {
+    const r = findPage(add(new Picture(PW, PH, classroom(225))).person(shirt, skin).shoot({ seed: skin[0] }), PW, PH);
+    // A blank white board on a wall is a sheet of something white: only one with writing could ever be taken.
+    if (name !== "board") assert.equal(r.state, "none", `${name} ${skin[0]} ${shirt[0]}`);
+  }
+});
+
+const [CW, CH] = [240, 320];
+const photo = (bg: Rgb | ((x: number, y: number) => Rgb)) => new Picture(CW, CH, bg);
+const wood = (x: number, y: number): Rgb => { const v = Math.sin(y * 60 + Math.sin(x * 5)) * 14; return [122 + v, 92 + v, 66 + v]; };
+const SHEET = corners(0.12, 0.13, 0.87, 0.11, 0.89, 0.87, 0.11, 0.88);
+
+test("a phone's photo is cut to the page, on a brown desk and on a white one", () => {
+  for (const [name, desk] of Object.entries({ wood, white: [200, 200, 197] as Rgb })) {
+    const q = pageInPhoto(photo(desk).page(SHEET, [238, 236, 228]).shoot(), CW, CH);
+    assert.ok(q && close({ quad: q }, SHEET), name);
+  }
+});
+
+test("a phone's photo stays whole when cutting it could lose work: the page runs off it, a box is drawn on the page, or a second page is beside it", () => {
+  const over = corners(-0.05, -0.05, 1.05, -0.05, 1.05, 1.05, -0.05, 1.05);
+  assert.equal(pageInPhoto(photo(wood).page(over, [238, 236, 228]).shoot(), CW, CH), null, "runs off");
+  // A page that fills the photo, with a shaded box of work in the middle and writing above and below it.
+  const boxed = photo([240, 238, 230]).page(over, [240, 238, 230]).page(corners(0.15, 0.25, 0.85, 0.25, 0.85, 0.75, 0.15, 0.75), [205, 204, 200]).shoot();
+  assert.equal(pageInPhoto(boxed, CW, CH), null, "a box on the page");
+  const two = photo(wood).page(corners(0.05, 0.04, 0.95, 0.04, 0.95, 0.6, 0.05, 0.6), [238, 236, 228]).page(corners(0.05, 0.66, 0.95, 0.66, 0.95, 1.2, 0.05, 1.2), [238, 236, 228]).shoot();
+  assert.equal(pageInPhoto(two, CW, CH), null, "two pages");
 });

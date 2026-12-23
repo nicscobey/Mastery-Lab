@@ -14,6 +14,10 @@
 //   3. wrap it (convex hull) and reduce the wrap to four corners;
 //   4. keep it only if it fills those four corners, has a page's shape, sits
 //      wholly inside the picture and stands out from its surroundings.
+// White paper in front of a white wall doesn't stand out like that, so when
+// nothing is found, page-edges.ts looks for the page's four faint edges.
+
+import { findByEdges } from "@/lib/hand-in/page-edges";
 
 export type Point = { x: number; y: number };
 /** Corners in order: top left, top right, bottom right, bottom left, as fractions of the picture (0 to 1). */
@@ -21,7 +25,7 @@ export type Quad = [Point, Point, Point, Point];
 export type Found = { state: "none" } | { state: "far"; quad: Quad } | { state: "page"; quad: Quad };
 
 /** The long side of the copy to look at. */
-export const FIND_LONG_SIDE = 240;
+export const FIND_LONG_SIDE = 320;
 /** A page smaller than this part of the picture is too far away to read. */
 export const MIN_AREA = 0.15;
 const MIN_SEEN_AREA = 0.04;
@@ -50,6 +54,9 @@ export function findPage(rgba: Uint8ClampedArray | Uint8Array, w: number, h: num
   let best: { quad: Point[]; area: number; score: number } | null = null;
   const label = new Int32Array(n);
   const stack = new Int32Array(n);
+  // One connected area's row ends (all the hull needs), used again for each area.
+  const left = new Int32Array(h);
+  const right = new Int32Array(h);
   let next = 0;
   for (const cut of cutoffs(closed)) {
     label.fill(0);
@@ -57,9 +64,9 @@ export function findPage(rgba: Uint8ClampedArray | Uint8Array, w: number, h: num
     for (let s = 0; s < n; s += 1) {
       if (label[s] || closed[s] < cut || colored[s]) continue;
       next += 1;
-      // One connected area: its size and each row's ends (all the hull needs).
-      const left = new Int32Array(h).fill(-1);
-      const right = new Int32Array(h).fill(-1);
+      let y0 = (s / w) | 0;
+      let y1 = y0;
+      left[y0] = -1;
       let size = 0;
       let top = 0;
       stack[top++] = s;
@@ -69,41 +76,99 @@ export function findPage(rgba: Uint8ClampedArray | Uint8Array, w: number, h: num
         const y = (p / w) | 0;
         const x = p - y * w;
         size += 1;
-        if (left[y] === -1 || x < left[y]) left[y] = x;
-        if (x > right[y]) right[y] = x;
-        const push = (q: number) => {
-          if (!label[q] && closed[q] >= cut && !colored[q]) {
-            label[q] = next;
-            stack[top++] = q;
-          }
-        };
-        if (x > 0) push(p - 1);
-        if (x < w - 1) push(p + 1);
-        if (y > 0) push(p - w);
-        if (y < h - 1) push(p + w);
+        while (y < y0) left[--y0] = -1;
+        while (y > y1) left[++y1] = -1;
+        if (left[y] === -1) left[y] = right[y] = x;
+        else if (x < left[y]) left[y] = x;
+        else if (x > right[y]) right[y] = x;
+        for (let k = 0; k < 4; k += 1) {
+          if (k === 0 ? x === 0 : k === 1 ? x === w - 1 : k === 2 ? y === 0 : y === h - 1) continue;
+          const q = k === 0 ? p - 1 : k === 1 ? p + 1 : k === 2 ? p - w : p + w;
+          if (label[q] || closed[q] < cut || colored[q]) continue;
+          label[q] = next;
+          stack[top++] = q;
+        }
       }
       if (size < n * MIN_SEEN_AREA * 0.7) continue;
+      left.fill(-1, 0, y0);
+      left.fill(-1, y1 + 1);
       const got = asPage(left, right, size, closed, w, h);
       if (got && (!best || got.score > best.score)) best = got;
     }
+  }
+  if (!best || best.area < n * MIN_AREA) {
+    const edges = findByEdges(w, h, luma, colored, n * MIN_AREA);
+    if (edges) best = { ...edges, score: 0 };
   }
   if (!best || best.area < n * MIN_SEEN_AREA) return { state: "none" };
   const quad = inOrder(best.quad).map((p) => ({ x: p.x / w, y: p.y / h })) as Quad;
   return { state: best.area < n * MIN_AREA ? "far" : "page", quad };
 }
 
-/** Max (or min) over a square window, one direction at a time. */
-function rank(src: Uint8Array, w: number, h: number, r: number, max: boolean): Uint8Array {
-  const pass = (from: Uint8Array, along: number, across: number, step: number, jump: number) => {
-    const to = new Uint8Array(from.length);
+/** A cropped photo's page must be at least this part of the photo. */
+const MIN_PHOTO_AREA = 0.2;
+
+/**
+ * The page to cut out of a phone's photo, or null to keep the whole photo.
+ * More careful than the live camera, since nobody may look again: if there's
+ * writing on something pale outside the four corners, what was found is a box
+ * or a table on the page, or one of two pages, and nothing is cut off.
+ */
+export function pageInPhoto(rgba: Uint8ClampedArray | Uint8Array, w: number, h: number): Quad | null {
+  const found = findPage(rgba, w, h);
+  if (found.state !== "page") return null;
+  const px = found.quad.map((p) => ({ x: p.x * w, y: p.y * h }));
+  if (area(px) < w * h * MIN_PHOTO_AREA) return null;
+  const n = w * h;
+  const luma = new Uint8Array(n);
+  const colored = new Uint8Array(n);
+  for (let i = 0, j = 0; j < n; i += 4, j += 1) {
+    const [r, g, b] = [rgba[i], rgba[i + 1], rgba[i + 2]];
+    luma[j] = (r * 77 + g * 150 + b * 29) >> 8;
+    const max = Math.max(r, g, b);
+    if (max > 0 && (max - Math.min(r, g, b)) / max > MAX_SATURATION) colored[j] = 1;
+  }
+  const radius = Math.max(2, Math.round(Math.max(w, h) / 80));
+  const closed = rank(rank(luma, w, h, radius, true), w, h, radius, false);
+  const outer = withMargin(found.quad, 0.03).map((p) => ({ x: p.x * w, y: p.y * h }));
+  const inside = (x: number, y: number) => outer.every((p, i) => cross(p, outer[(i + 1) % 4], { x, y }) >= 0);
+  const shades: number[] = [];
+  for (let j = 0; j < n; j += 7) if (inside(j % w, (j / w) | 0)) shades.push(closed[j]);
+  const paper = shades.sort((a, b) => a - b)[shades.length >> 1] ?? 255;
+  let written = 0;
+  for (let j = 0; j < n; j += 1) {
+    if (colored[j] || closed[j] < paper * 0.8 || closed[j] - luma[j] < 24) continue;
+    if (!inside(j % w, (j / w) | 0)) written += 1;
+  }
+  return written > n * 0.004 ? null : found.quad;
+}
+
+/** Max (or min) over a square window, one direction at a time; the same work however wide the window (van Herk). */
+export function rank<T extends Uint8Array | Float32Array>(src: T, w: number, h: number, r: number, max: boolean): T {
+  const size = 2 * r + 1;
+  const none = max ? -1 : 1e9;
+  const pass = (from: T, along: number, across: number, step: number, jump: number) => {
+    const to = from.slice() as T;
+    const n = along + 2 * r;
+    const line = new Float32Array(n).fill(none);
+    const ahead = new Float32Array(n);
+    const back = new Float32Array(n);
     for (let a = 0; a < across; a += 1) {
+      for (let i = 0; i < along; i += 1) line[i + r] = from[a * jump + i * step];
+      for (let i = 0; i < n; i += 1) {
+        const v = line[i];
+        const p = i % size === 0 ? none : ahead[i - 1];
+        ahead[i] = (max ? v > p : v < p) ? v : p;
+      }
+      for (let i = n - 1; i >= 0; i -= 1) {
+        const v = line[i];
+        const p = i === n - 1 || i % size === size - 1 ? none : back[i + 1];
+        back[i] = (max ? v > p : v < p) ? v : p;
+      }
       for (let i = 0; i < along; i += 1) {
-        let v = max ? 0 : 255;
-        for (let k = Math.max(0, i - r); k <= Math.min(along - 1, i + r); k += 1) {
-          const c = from[a * jump + k * step];
-          if (max ? c > v : c < v) v = c;
-        }
-        to[a * jump + i * step] = v;
+        const p = back[i];
+        const q = ahead[i + 2 * r];
+        to[a * jump + i * step] = (max ? p > q : p < q) ? p : q;
       }
     }
     return to;

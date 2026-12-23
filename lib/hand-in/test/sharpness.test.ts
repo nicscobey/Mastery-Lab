@@ -1,22 +1,19 @@
 // The sharpness check (lib/hand-in/sharpness.ts) against the fixture photos
-// of handwriting (lib/hand-in/test/make-fixtures.mjs): each fixture's
-// grayscale copy, made the way the app makes it, must land on the right side
-// of the Normal and Relaxed bars.
+// of handwriting (lib/hand-in/test/make-fixtures.mjs): the middle of each, at
+// the size the app measures (make-parts.mjs), must land on the right side of
+// the Normal and Relaxed bars.
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import zlib from "node:zlib";
-import { analysisSize, measure, meterValue, pageProblem, problemText, toGray } from "../sharpness";
+import { analysisSize, measure, meterValue, pageProblem, PHOTO_BRIGHTNESS, problemText, toGray } from "../sharpness";
 
 const dir = path.join(import.meta.dirname, "fixtures");
 
 function fixture(name: string) {
-  const buf = zlib.gunzipSync(fs.readFileSync(path.join(dir, `${name}.pgm.gz`)));
-  const head = buf.subarray(0, 20).toString("latin1").match(/^P5\n(\d+) (\d+)\n255\n/);
-  assert.ok(head, name);
-  const [w, h] = [Number(head[1]), Number(head[2])];
-  return measure(new Uint8Array(buf.subarray(head[0].length)), w, h);
+  const m = measure(new Uint8Array(zlib.gunzipSync(fs.readFileSync(path.join(dir, `${name}.part.gz`)))), 480, 480, 0);
+  return { ...m, brightness: m.brightness * PHOTO_BRIGHTNESS };
 }
 
 // What each should be: null = fine; "blurry" or "dark" = refused at that level.
@@ -31,6 +28,9 @@ const EXPECTED: Record<string, { normal: string | null; relaxed: string | null }
   "shaky-1": { normal: "blurry", relaxed: null },
   "blurry-2": { normal: "blurry", relaxed: "blurry" },
   "dark-2": { normal: "dark", relaxed: null },
+  // A page of close writing on a keyboard that's in focus: the page is what counts.
+  "sharp-desk": { normal: null, relaxed: null },
+  "blurry-desk": { normal: "blurry", relaxed: null },
   "dark-1": { normal: "dark", relaxed: "dark" },
 };
 
@@ -43,12 +43,37 @@ test("every fixture lands on the right side of the Normal and Relaxed bars; Off 
   }
 });
 
-test("the measure: flat images have no edges; edges score; brightness is the mean", () => {
+/** Upright strokes, 3 px wide and `gap` apart, blurred `blur` times (each pass a 1 2 1 blur, across only when `shake`). */
+function strokes({ gap = 16, ink = 60, blur = 0, shake = false, size = 240 }) {
+  let g = new Float32Array(size * size).fill(230);
+  for (let y = 0; y < size; y += 1) for (let x = 0; x < size; x += 1) if (x % gap < 3 || y % (gap * 2) < 3) g[y * size + x] = ink;
+  for (let pass = 0; pass < blur; pass += 1) for (const o of shake ? [1] : [1, size]) {
+    const to = g.slice();
+    for (let i = size; i < g.length - size; i += 1) to[i] = (g[i - o] + 2 * g[i] + g[i + o]) / 4;
+    g = to;
+  }
+  return measure(g, size, size).sharpness;
+}
+
+test("only blur lowers it: not faint ink, or how much is written", () => {
+  const sharp = strokes({});
+  assert.ok(sharp > 200, `sharp ${sharp}`);
+  for (const [name, s] of Object.entries({ faint: strokes({ ink: 160 }), crowded: strokes({ gap: 10 }), sparse: strokes({ gap: 40 }) }))
+    assert.ok(s > sharp * 0.7 && s < sharp * 1.4, `${name} ${s} vs ${sharp}`);
+  for (const [name, s] of Object.entries({ blurry: strokes({ blur: 14 }), crowded: strokes({ blur: 14, gap: 10 }), dark: strokes({ blur: 14, ink: 5 }) }))
+    assert.ok(s < 100, `${name} ${s}`);
+});
+
+test("a photo shaken one way is blurry, though its strokes the other way are sharp", () => {
+  assert.ok(strokes({ blur: 24, shake: true }) < 100);
+});
+
+test("the measure: a blank page has nothing sharp; brightness is the mean; the edge can be left out", () => {
   const flat = new Uint8Array(100).fill(200);
   assert.deepEqual(measure(flat, 10, 10), { sharpness: 0, brightness: 200 });
-  const stripes = new Uint8Array(100).map((_, i) => (i % 2 ? 255 : 0));
-  assert.ok(measure(stripes, 10, 10).sharpness > 10_000);
   assert.equal(measure(new Uint8Array(4), 2, 2).sharpness, 0);
+  const ring = new Uint8Array(100).map((_, i) => (i % 10 < 2 || i % 10 > 7 || i < 20 || i >= 80 ? 0 : 200));
+  assert.equal(measure(ring, 10, 10, 0.2).brightness, 200);
   const gray = toGray(new Uint8Array([255, 255, 255, 255, 0, 0, 0, 255]), 2, 1);
   assert.deepEqual([...gray].map((g) => Math.round(g)), [255, 0]);
 });
@@ -59,6 +84,6 @@ test("words, the meter and the analysis size", () => {
   assert.equal(meterValue({ sharpness: 50, brightness: 150 }, "normal"), 0.25);
   assert.equal(meterValue({ sharpness: 500, brightness: 150 }, "normal"), 1);
   assert.equal(meterValue({ sharpness: 0, brightness: 0 }, "off"), 1);
-  assert.deepEqual(analysisSize(3024, 4032), { width: 480, height: 640 });
+  assert.deepEqual(analysisSize(3024, 4032), { width: 960, height: 1280 });
   assert.deepEqual(analysisSize(300, 200), { width: 300, height: 200 });
 });
