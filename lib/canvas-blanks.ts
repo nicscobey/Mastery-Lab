@@ -23,6 +23,7 @@
 // <varequal respident="response_…">label ident (or, for short answer, the text)</varequal>.
 
 import { blankNumber, blankText, MAX_BLANK_ANSWERS, MAX_BLANK_OPTIONS, MAX_BLANKS, type BlankRule } from "@/lib/blanks-answer";
+import { lookAlikes } from "@/lib/look-alike-words";
 
 export type CanvasBlankLabel = {
   ident: string;
@@ -53,7 +54,7 @@ export type CanvasBlankInput = {
 
 /** What create_blanks_question takes for one blank. */
 export type BlankPayload =
-  | { kind: "typed"; answers: string[]; rule: BlankRule; match_case: boolean }
+  | { kind: "typed"; answers: string[]; rule: BlankRule; match_case: boolean; never?: string[] }
   | { kind: "dropdown"; options: string[]; correct: number; shuffle: boolean };
 
 export type CanvasBlanks = { prompt: string; blanks: BlankPayload[]; warnings: string[] };
@@ -147,5 +148,8 @@ function blankOf(input: CanvasBlankInput, r: CanvasBlankResponse, warnings: Set<
   // quizzes, "close enough" and "contains" never did.
   const matchCase = newQuizzes && rule === "exact" && !named.some((l) => l.ignoreCase === true);
   const numbers = unique.every((a) => blankNumber(a) !== null);
-  return { kind: "typed", answers: unique, rule: numbers ? "exact" : rule, match_case: numbers ? false : matchCase };
+  if (numbers) return { kind: "typed", answers: unique, rule: "exact", match_case: false };
+  // Canvas takes "sulfite" as a typo of "sulfate"; STEMwise never does.
+  const never = rule === "typo" ? lookAlikes(unique) : [];
+  return { kind: "typed", answers: unique, rule, match_case: matchCase, ...(never.length ? { never } : {}) };
 }

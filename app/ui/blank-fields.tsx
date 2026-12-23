@@ -6,6 +6,8 @@ import { inputClass, secondaryButtonClass } from "@/app/ui/form-styles";
 import {
   blankProblem,
   blanksPayload,
+  blankText,
+  blankWindow,
   capitalsMatter,
   checkBlanks,
   isNumberBlank,
@@ -15,23 +17,34 @@ import {
   newBlank,
   RULE_LABEL,
   shownAnswer,
+  TYPO_MIN_LENGTH,
+  type BlankClose,
   type BlankRule,
   type BlankSpec,
 } from "@/lib/blanks-answer";
 import { NO_FORM } from "@/lib/choices-answer";
+import { lookAlikes } from "@/lib/look-alike-words";
 
 // The rows under a Fill in the blanks question (K3, design step 2, "Teacher:
 // writing one"): one per blank in the text, in order. A typed blank has its
 // right answer, "+ Also accept", the checking rule and "Capitals must match"
 // (turned on by itself when the answer has a capital after its first letter,
-// until the teacher changes it); one whose answers are all plain numbers says
-// "Checked as a number". A dropdown has 2 to 20 options, one marked right.
+// until the teacher changes it), and, unless spelling must be exact, the
+// answers it never accepts (look-alikes such as sulfite for sulfate are
+// suggested). One whose answers are all plain numbers says "Checked as a
+// number" and has "How close" instead. A dropdown has 2 to 20 options, one marked right.
 // "Try it" shows the question as a student sees it and runs the same check.
 //
 // The form gets one field, "blanks": what the database takes, in order.
 
 const SUB: Record<string, string> = { "0": "₀", "1": "₁", "2": "₂", "3": "₃", "4": "₄", "5": "₅", "6": "₆", "7": "₇", "8": "₈", "9": "₉", "+": "₊", "-": "₋" };
 const SUP: Record<string, string> = { "0": "⁰", "1": "¹", "2": "²", "3": "³", "4": "⁴", "5": "⁵", "6": "⁶", "7": "⁷", "8": "⁸", "9": "⁹", "+": "⁺", "-": "⁻" };
+
+const CLOSE_LABEL: Record<BlankClose, string> = { exact: "Exactly", percent: "Within a %", absolute: "Within ± an amount" };
+
+/** The words STEMwise suggests a blank never accepts. */
+const suggestedNever = (b: BlankSpec) => (b.rule === "typo" && !isNumberBlank(b) ? lookAlikes(b.answers) : []);
+const sameList = (a: string[], b: string[]) => a.length === b.length && a.every((x, i) => x === b[i]);
 
 export function BlankFields({
   keys,
@@ -65,7 +78,14 @@ export function BlankFields({
           {keys.map((key, i) => {
             const b = list[i];
             const n = i + 1;
-            const set = (patch: Partial<BlankSpec>) => onSpec(key, { ...b, ...patch });
+            const set = (patch: Partial<BlankSpec>) => {
+              const next = { ...b, ...patch };
+              // The suggestions follow the answers until the teacher changes the list.
+              if (!patch.never && sameList(b.never, suggestedNever(b))) next.never = suggestedNever(next);
+              onSpec(key, next);
+            };
+            const window = isNumberBlank(b) && b.close !== "exact" ? blankWindow(b) : null;
+            const answerLength = [...blankText(b.answers[0])].length;
             const problem = blankProblem(b, n);
             return (
               <li key={key} className="rounded-lg border border-slate-200 p-3" data-testid={`blank-row-${n}`}>
@@ -160,6 +180,55 @@ export function BlankFields({
                         </label>
                       </div>
                     )}
+                    {!isNumberBlank(b) && b.rule === "typo" && answerLength > 0 && answerLength < TYPO_MIN_LENGTH && (
+                      <p className="text-sm text-slate-600" data-testid={`blank-short-${n}`}>
+                        Answers of 4 letters or fewer must be spelled exactly.
+                      </p>
+                    )}
+                    {!isNumberBlank(b) && (b.rule !== "exact" || b.never.length > 0) && (
+                      <NeverField id={`${key}-never`} n={n} never={b.never} suggested={suggestedNever(b)} onChange={(never) => set({ never })} />
+                    )}
+                    {isNumberBlank(b) && (
+                      <div className="flex flex-wrap items-center gap-x-4 gap-y-2 pt-1">
+                        <label className="flex items-center gap-2 text-sm text-slate-700">
+                          How close
+                          <select
+                            form={NO_FORM}
+                            value={b.close}
+                            onChange={(e) => {
+                              const close = e.target.value as BlankClose;
+                              set({ close, tolerance: close === "percent" && !b.tolerance ? "1" : b.tolerance });
+                            }}
+                            className={`${inputClass} mt-0 w-auto`}
+                            data-testid={`blank-close-${n}`}
+                          >
+                            {(Object.keys(CLOSE_LABEL) as BlankClose[]).map((c) => (
+                              <option key={c} value={c}>
+                                {CLOSE_LABEL[c]}
+                              </option>
+                            ))}
+                          </select>
+                        </label>
+                        {b.close !== "exact" && (
+                          <label className="flex items-center gap-2 text-sm text-slate-700">
+                            {b.close === "percent" ? "Percent" : "± amount"}
+                            <input
+                              form={NO_FORM}
+                              value={b.tolerance}
+                              maxLength={30}
+                              onChange={(e) => set({ tolerance: e.target.value })}
+                              className={`${inputClass} mt-0 w-24`}
+                              data-testid={`blank-tolerance-${n}`}
+                            />
+                          </label>
+                        )}
+                        {window && (
+                          <span className="text-sm text-slate-600" data-testid={`blank-window-${n}`}>
+                            {window.charAt(0).toUpperCase() + window.slice(1)}
+                          </span>
+                        )}
+                      </div>
+                    )}
                   </div>
                 ) : (
                   <div className="mt-3 space-y-2">
@@ -249,6 +318,46 @@ export function BlankFields({
       )}
       {keys.length > 0 && <TryIt specs={list} html={promptHtml} text={promptText} />}
     </fieldset>
+  );
+}
+
+/** "sulfite, sulfide" as a list. A comma inside an answer (1,2-dichloroethane) has no space after it and stays. */
+const splitNever = (text: string) =>
+  text
+    .split(/,(?:\s+|$)/)
+    .map(blankText)
+    .filter(Boolean);
+
+/** The answers a blank never accepts, typed with commas between. */
+function NeverField({ id, n, never, suggested, onChange }: { id: string; n: number; never: string[]; suggested: string[]; onChange: (never: string[]) => void }) {
+  const [text, setText] = useState(never.join(", "));
+  // What's typed, until the list changes some other way (a new suggestion).
+  const shown = sameList(splitNever(text), never) ? text : never.join(", ");
+  return (
+    <div>
+      <div className="flex items-center gap-2">
+        <label className="w-28 shrink-0 text-sm text-slate-700" htmlFor={id}>
+          Never accept
+        </label>
+        <input
+          id={id}
+          form={NO_FORM}
+          value={shown}
+          onChange={(e) => {
+            setText(e.target.value);
+            onChange(splitNever(e.target.value));
+          }}
+          aria-describedby={`${id}-help`}
+          className={`${inputClass} mt-0`}
+          data-testid={`blank-never-${n}`}
+        />
+      </div>
+      <p id={`${id}-help`} className="mt-1 text-sm text-slate-500">
+        {suggested.length > 0 && sameList(never, suggested)
+          ? "STEMwise suggested these: they look like the answer but mean something else. Put a comma and a space between words."
+          : "Put a comma and a space between words."}
+      </p>
+    </div>
   );
 }
 

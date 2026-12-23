@@ -398,7 +398,7 @@ function CanvasImportSteps({
                                 <span className="font-semibold">Blank {i + 1}:</span>{" "}
                                 {b.kind === "dropdown"
                                   ? `${b.options[b.correct - 1]} (a menu of ${b.options.length})`
-                                  : `${b.answers.join(" or ")}${b.rule === "typo" ? " (one typo allowed)" : b.rule === "contains" ? " (contains the word)" : ""}`}
+                                  : `${b.answers.join(" or ")}${b.rule === "typo" ? " (one typo allowed)" : b.rule === "contains" ? " (contains the word)" : ""}${b.never?.length ? `, never ${b.never.join(" or ")}` : ""}`}
                               </li>
                             ))}
                           </ul>

@@ -5,7 +5,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { checkNumber, readNumber, sigFigs, showNumber, windowText, type NumberSpec } from "../number-answer";
+import { addPower, checkNumber, flipSign, numberKeySummary, readNumber, sigFigs, showNumber, windowText, type NumberSpec } from "../number-answer";
 
 type ReadCase = { text: string; exponent?: string; plain: string | null; unit?: string | null };
 type CheckGroup = { spec: NumberSpec; cases: [string, string | null, boolean, string | null][] };
@@ -38,4 +38,14 @@ test("checks an answer against the key: right, or the first part that's off", ()
 test("shows numbers and windows in plain words", () => {
   assert.equal(showNumber("6.02e-23"), "6.02 × 10⁻²³");
   assert.match(windowText({ kind: "percent", written: "0.250", tolerance: "1" }) ?? "", /0\.2475 to 0\.2525/);
+});
+
+test("the phone keys: the sign of the number or its power, and × 10^", () => {
+  assert.deepEqual(["", "890", "-890", "−890", "+5", "6 × 10^", "6 × 10^-2", "6e3", "-6 × 10^3"].map(flipSign), ["-", "-890", "890", "890", "-5", "6 × 10^-", "6 × 10^2", "6e-3", "-6 × 10^-3"]);
+  assert.deepEqual(["6.02", "", "-", "6 × 10^2"].map(addPower), ["6.02 × 10^", "10^", "-10^", "6 × 10^2"]);
+});
+
+test("the key in one line says when other units count", () => {
+  const spec: NumberSpec = { answers: [{ kind: "exact", written: "2" }], sig_figs: null, unit: "L", unit_aliases: [], convert_units: true };
+  assert.equal(numberKeySummary(spec), "Answer: 2 exactly · units: L, or the same amount in other units");
 });

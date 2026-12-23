@@ -4,6 +4,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import { inputClass, secondaryButtonClass } from "@/app/ui/form-styles";
 import {
   CANT_READ,
+  canConvert,
   checkNumber,
   hintFor,
   readNumber,
@@ -83,6 +84,7 @@ export function NumberAnswerFields({
   const [unitOn, setUnitOn] = useState(initial?.unit != null);
   const [unit, setUnit] = useState(initial?.unit ?? "");
   const [aliases, setAliases] = useState((initial?.unit_aliases ?? []).join(", "));
+  const [convert, setConvert] = useState(initial?.convert_units ?? false);
   const [tryText, setTryText] = useState("");
 
   const results = rows.map((r, i) => answerOf(r, i));
@@ -106,6 +108,7 @@ export function NumberAnswerFields({
           sig_figs: sigOn ? sigN : null,
           unit: unitOn ? unit.trim() : null,
           unit_aliases: [...new Set(aliasList)],
+          convert_units: unitOn && convert && canConvert(unit),
         }
       : null;
 
@@ -151,7 +154,6 @@ export function NumberAnswerFields({
                     <span className="block text-sm text-slate-700">{i === 0 ? "Right answer" : "Also accept"}</span>
                     <input
                       type="text"
-                      inputMode="decimal"
                       autoComplete="off"
                       value={r.written}
                       onChange={(e) => set(i, { written: e.target.value })}
@@ -163,11 +165,11 @@ export function NumberAnswerFields({
                   <div className="flex min-w-40 flex-1 items-end gap-2">
                     <label className="block flex-1">
                       <span className="block text-sm text-slate-700">{i === 0 ? "From" : "Also accept, from"}</span>
-                      <input type="text" inputMode="decimal" value={r.low} onChange={(e) => set(i, { low: e.target.value })} className={`${inputClass} mt-1`} data-testid="number-low" />
+                      <input type="text" value={r.low} onChange={(e) => set(i, { low: e.target.value })} className={`${inputClass} mt-1`} data-testid="number-low" />
                     </label>
                     <label className="block flex-1">
                       <span className="block text-sm text-slate-700">to</span>
-                      <input type="text" inputMode="decimal" value={r.high} onChange={(e) => set(i, { high: e.target.value })} className={`${inputClass} mt-1`} data-testid="number-high" />
+                      <input type="text" value={r.high} onChange={(e) => set(i, { high: e.target.value })} className={`${inputClass} mt-1`} data-testid="number-high" />
                     </label>
                   </div>
                 )}
@@ -186,7 +188,6 @@ export function NumberAnswerFields({
                     <span className="block text-sm text-slate-700">{r.kind === "percent" ? "Percent" : "± amount"}</span>
                     <input
                       type="text"
-                      inputMode="decimal"
                       value={r.tolerance}
                       onChange={(e) => set(i, { tolerance: e.target.value })}
                       className={`${inputClass} mt-1`}
@@ -274,7 +275,17 @@ export function NumberAnswerFields({
           </>
         )}
       </div>
-      {unitOn && <p className="text-sm text-slate-500">Capital letters matter (mL isn&rsquo;t ML), except in spelled-out words like &ldquo;grams&rdquo;.</p>}
+      {unitOn && canConvert(unit) && (
+        <label className="flex items-center gap-2 text-sm text-slate-700">
+          <input type="checkbox" checked={convert} onChange={(e) => setConvert(e.target.checked)} className="size-4 accent-brand-600" data-testid="number-convert" />
+          Accept the same amount in other units
+        </label>
+      )}
+      {unitOn && (
+        <p className="text-sm text-slate-500">
+          Usual spellings count, like L, liter and liters. Capital letters matter (mL isn&rsquo;t ML), except in spelled-out words.
+        </p>
+      )}
 
       <div className="rounded-lg bg-slate-50 p-3">
         <label htmlFor={`${id}-try`} className="block text-sm font-medium text-slate-700">

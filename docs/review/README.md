@@ -25,6 +25,11 @@ Each has a recommended answer in the place named.
 9. ~~Cleaning up unused picture files~~ **Answered Dec 20: clean up.**
    Built on `picture-cleanup` (below).
 
+# Fairer checking of fill in the blanks and number answers (Dec 23, 2026)
+
+Branch `claude/question-types`, on top of `save-changes`. Review and hand test:
+`docs/review/question-types.md`. One migration, database first.
+
 # Save changes on work students can open (Dec 23, 2026)
 
 Branch `save-changes`, on top of `d74bb8f`. Review and hand test:

@@ -10,7 +10,7 @@ import { createClient } from "@/lib/supabase/server";
 import { numberKeySummary, shownAnswerText, shownOf } from "@/lib/number-answer";
 import { printOptionsOf, type PrintedQuestion, type PrintMode, type PrintOptions } from "@/lib/print";
 import { loadNumberSpecs } from "@/lib/question-bank";
-import { blankKeyLine, shownAnswer, specFromKey, type BlankKey } from "@/lib/blanks-answer";
+import { BLANK_KEY_COLUMNS, blankKeyLine, shownAnswer, specFromKey, type BlankKey } from "@/lib/blanks-answer";
 
 // Reads for printing assessments (docs/one-page-builder-design.md §11): the
 // saved print sets of an assessment, and one set with every version's
@@ -88,7 +88,7 @@ export async function getPrintSet(testId: string, setId: string): Promise<PrintS
     rowsFor(ids, (some) =>
       supabase
         .from("question_blank_keys")
-        .select("question_id, position, kind, answers, correct_option, rule, match_case, shuffle")
+        .select(BLANK_KEY_COLUMNS)
         .in("question_id", some)
         .order("question_id")
         .order("position"),

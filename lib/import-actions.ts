@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { requireTeacher } from "@/lib/auth";
-import { MAX_BLANKS } from "@/lib/blanks-answer";
+import { MAX_BLANK_NEVER, MAX_BLANKS } from "@/lib/blanks-answer";
 import type { BlankPayload } from "@/lib/canvas-blanks";
 import { isUuid } from "@/lib/classes";
 import { RELOAD } from "@/lib/db-errors";
@@ -91,7 +91,8 @@ function validBlanks(b: unknown): b is BlankPayload[] {
       if (k.kind === "dropdown") {
         return Array.isArray(k.options) && k.options.length >= 2 && k.options.length <= 20 && k.options.every(short) && Number.isInteger(k.correct);
       }
-      return k.kind === "typed" && Array.isArray(k.answers) && k.answers.length >= 1 && k.answers.length <= 10 && k.answers.every(short);
+      return k.kind === "typed" && Array.isArray(k.answers) && k.answers.length >= 1 && k.answers.length <= 10 && k.answers.every(short) &&
+        (k.never === undefined || (Array.isArray(k.never) && k.never.length <= MAX_BLANK_NEVER && k.never.every(short)));
     })
   );
 }

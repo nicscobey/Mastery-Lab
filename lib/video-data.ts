@@ -392,5 +392,6 @@ function numberSpecOf(raw: unknown): NumberSpec | null {
     sig_figs: typeof r.sig_figs === "number" ? r.sig_figs : null,
     unit: typeof r.unit === "string" ? r.unit : null,
     unit_aliases: Array.isArray(r.unit_aliases) ? r.unit_aliases.filter((x): x is string => typeof x === "string") : [],
+    convert_units: r.convert_units === true,
   };
 }
