@@ -39,6 +39,9 @@ With both fixes, every spec the cloud runs passes in Chromium in the new lanes:
 526 passed, 0 failed. The next full run on GitHub adds WebKit. Mac-only passed on 0a7a104
 (63 of 63); only test setup and notes changed after it.
 
+**Live Dec 23, 2026**, as one release (`7aad94e`): [GitHub, all jobs](https://github.com/nicscobey/Mastery-Lab/actions/runs/51354014374) passed
+(browser 672 passed, 0 failed; database 734; unit 938), and Mac-only 66 passed, 0 failed.
+
 ## Hand test
 
 1. In an empty class, open Import from Canvas and choose a course file.

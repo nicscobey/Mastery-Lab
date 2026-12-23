@@ -58,7 +58,11 @@ Typecheck, lint, unit tests and the full database suite (new:
 - `lib/test/safe-fetch.test.ts`, "too big, not found, and no answer", is
   cancelled on the cloud computer used here, also without this branch. It passes
   on GitHub.
-- Still to run: WebKit, the full suite on GitHub, and Mac-only.
+
+**Live Dec 23, 2026**, as one release (`7aad94e`): [GitHub, all jobs](https://github.com/nicscobey/Mastery-Lab/actions/runs/51354014374) passed
+(browser 672 passed, 0 failed; database 734; unit 938), and Mac-only 66 passed, 0 failed.
+
+Of 173 stored practice scores, part credit raised 161, left 12 the same and lowered none.
 
 ## Hand test
 

@@ -25,13 +25,12 @@ Each has a recommended answer in the place named.
 9. ~~Cleaning up unused picture files~~ **Answered Dec 20: clean up.**
    Built on `picture-cleanup` (below).
 
-# Canvas import: grade setup and hand-ins (Dec 23, 2026)
+# Canvas import: grade setup and hand-ins (Dec 23, 2026): live
 
 Branch `claude/canvas-grade-setup`, on top of `claude/student-ready`. Review
-report: `docs/review/canvas-grade-setup.md`. One migration, database first. Not
-deployed.
+report: `docs/review/canvas-grade-setup.md`. One migration.
 
-# Practice and assigning, ready for students (Dec 23, 2026)
+# Practice and assigning, ready for students (Dec 23, 2026): live
 
 Branch `claude/student-ready`, with the dates and weights branch in it. Review
 and hand test: `docs/review/student-ready.md`. Four migrations, database first.
@@ -40,7 +39,7 @@ and hand test: `docs/review/student-ready.md`. Four migrations, database first.
 - Assigning says what it will do, asks before opening now, and can be undone.
 - A new class asks about late work; a quiz's clock starts with its first question.
 
-# Dates and weights wait for a click (Dec 23, 2026)
+# Dates and weights wait for a click (Dec 23, 2026): live
 
 Branch `confirm-dates-and-weights`, on top of the white page tops and typed grades. Review and
 hand test: `docs/review/confirm-dates-and-weights.md`. One migration,
@@ -49,7 +48,7 @@ database first.
 - Changing a date on assigned work waits for a button that says what it does.
 - New category weights wait, and say how many grades they'd change.
 
-# White page tops, tabs and steps (Dec 23, 2026)
+# White page tops, tabs and steps (Dec 23, 2026): live
 
 Branch `claude/white-top-and-tabs`, on top of the navy unit bars and tables.
 Review and hand test: `docs/review/white-top-and-tabs.md`. No migrations.
@@ -58,7 +57,7 @@ Review and hand test: `docs/review/white-top-and-tabs.md`. No migrations.
 - Editors and the Canvas import show steps with circles.
 - A parent's page for each student has three tabs.
 
-# Type grades in the gradebook (Dec 23, 2026): not live
+# Type grades in the gradebook (Dec 23, 2026): live
 
 Branch `gradebook-typing`, on top of `claude/project-thread-gg6uio`. Review and hand test:
 [`gradebook-typing.md`](gradebook-typing.md). One migration, database first.
