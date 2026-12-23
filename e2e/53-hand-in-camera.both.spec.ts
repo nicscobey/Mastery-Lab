@@ -1,7 +1,7 @@
 import path from "node:path";
 import { expect, test, type Page } from "@playwright/test";
 import { authFile, seed } from "./seed-data";
-import { closeTour, settled, unit } from "./helpers";
+import { acceptConfirm, closeTour, settled, unit } from "./helpers";
 
 // Webcam and phone handoff, H2 (docs/hand-in-grader-calendar-design.md,
 // Part 1; docs/review/hand-in-camera.md): the student takes pages with the
@@ -94,14 +94,12 @@ test("1. the teacher assigns a hand-in to Period 2", async ({ browser, browserNa
 
   await page.getByRole("tab", { name: "Periods & dates" }).click();
   const planner = page.getByTestId("hand-in-assign");
-  for (const box of await planner.getByRole("checkbox").all()) {
-    const label = (await box.locator("xpath=..").textContent()) ?? "";
-    if (label.trim() !== p2.label) await box.uncheck();
-  }
+  await planner.getByRole("checkbox", { name: p2.label, exact: true }).check();
   const due = new Date(Date.now() + 3 * 24 * 3600_000);
   const pad = (n: number) => String(n).padStart(2, "0");
   await page.getByTestId("hand-in-assign-due").fill(`${due.getFullYear()}-${pad(due.getMonth() + 1)}-${pad(due.getDate())}T15:00`);
   await page.getByTestId("hand-in-assign-submit").click();
+  await acceptConfirm(page, `Open to ${p2.label} now? Students can start right away.`);
   await expect(page.getByTestId(`hand-in-period-${p2.label}`)).toBeVisible();
   await ctx.close();
 });
