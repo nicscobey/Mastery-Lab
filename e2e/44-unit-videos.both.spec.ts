@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { authFile, seed } from "./seed-data";
-import { closeTour, settled, unit } from "./helpers";
+import { acceptConfirm, closeTour, settled, unit } from "./helpers";
 import { seconds, serveClip } from "./video-clip";
 
 // Unit videos, V1 (docs/unit-videos-design.md; docs/review/unit-videos.md):
@@ -74,15 +74,17 @@ test("1. the teacher adds a video from a link, sets it up and assigns it", async
   const planner = page.getByTestId("video-assign");
   for (const box of await planner.getByRole("checkbox").all()) {
     const label = (await box.locator("xpath=..").textContent()) ?? "";
-    if (label.trim() !== p2.label) await box.uncheck();
+    if (label.trim() === p2.label) await box.check();
+    else await expect(box).not.toBeChecked();
   }
   const due = new Date(Date.now() + 3 * 24 * 3600_000);
   const pad = (n: number) => String(n).padStart(2, "0");
   await page
     .getByTestId("video-assign-due")
     .fill(`${due.getFullYear()}-${pad(due.getMonth() + 1)}-${pad(due.getDate())}T15:00`);
-  await expect(page.getByTestId("video-assign-submit")).toHaveText("Assign to 1 period");
+  await expect(page.getByTestId("video-assign-submit")).toHaveText(`Open to ${p2.label} now`);
   await page.getByTestId("video-assign-submit").click();
+  await acceptConfirm(page, `Open to ${p2.label} now? Students can start right away.`);
   await expect(page.getByTestId(`video-period-${p2.label}`)).toBeVisible();
 
   // Moving the due date waits for a click (docs/ux-principles.md §5): Cancel, then Move.

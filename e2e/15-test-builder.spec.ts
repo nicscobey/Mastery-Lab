@@ -228,7 +228,7 @@ test.describe("teacher", () => {
     }
     // Same dates for every period (on by default): one row for both.
     await expect(planner.getByTestId("plan-row")).toHaveCount(1);
-    await expect(page.getByTestId("assign-button")).toHaveText("Assign to 2 periods");
+    await expect(page.getByTestId("assign-button")).toHaveText(`Open to ${p2.label} and ${p3.label.replace("Period ", "")} now`.replace("Period", "Periods"));
     // Due is optional: without one it stays open until Close now.
     await expect(page.getByTestId("assign-summary")).toHaveText("No due time: open until you close it, for all 2 periods.");
     await expect(page.getByTestId("assign-button")).toBeEnabled();
@@ -255,6 +255,7 @@ test.describe("teacher", () => {
     await expect(p2Plan.getByTestId("custom-settings")).toBeVisible();
     await expect(page.getByTestId("assign-summary")).toHaveText(/^Due on \w{3}, \w{3} \d{1,2} for all 2 periods\.$/);
     await page.getByTestId("assign-button").click();
+    await acceptConfirm(page, /now\? Students can start right away\.$/);
 
     const rows = page.getByTestId("test-period-row");
     await expect(rows).toHaveCount(2);

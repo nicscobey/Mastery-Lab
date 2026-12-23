@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { closeTour } from "./helpers";
 import { authFile, seed } from "./seed-data";
 
 // Browser test list items 26-28: creating outside a class page. Since phase 3
@@ -32,6 +33,29 @@ test.describe("a teacher with classes", () => {
     await name.fill("AP Calculus");
     await expect(subject).toHaveValue("physics");
     await expect(page.getByTestId("subject-guessed")).toHaveCount(0);
+  });
+
+  test("a new class asks about late work, with full credit marked Late already picked", async ({ page }) => {
+    await page.goto("/classes/new");
+    const late = page.getByTestId("late-choice");
+    await expect(late.getByRole("radio")).toHaveCount(3);
+    await expect(late.getByRole("radio", { name: "Full credit, marked Late" })).toBeChecked();
+    // A percent only where points come off.
+    const percent = page.getByLabel("Percent off for each day late");
+    await expect(percent).toHaveCount(0);
+    await late.getByRole("radio", { name: "Take points off late work" }).check();
+    await expect(percent).toBeVisible();
+    await percent.fill("20");
+
+    // The class starts with it, already in effect.
+    await page.getByLabel("Class name").fill("Late choice check");
+    await page.getByLabel("Subject").selectOption("chemistry");
+    await page.getByRole("button", { name: "Create class" }).click();
+    await expect(page).toHaveURL(/\/classes\/[0-9a-f-]{36}/);
+    const id = /classes\/([0-9a-f-]{36})/.exec(page.url())![1];
+    await page.goto(`/classes/${id}/settings`);
+    await closeTour(page);
+    await expect(page.getByTestId("late-choice").getByRole("radio", { name: "Take points off late work" })).toBeChecked();
   });
 
   test("26. the old New practice address asks to choose a class first", async ({ page }) => {

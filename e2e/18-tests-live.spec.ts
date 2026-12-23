@@ -135,7 +135,6 @@ test("a student leaves: row, toast, log and count within seconds; her own deskto
     const main = sp.getByRole("main");
     await expect(main.getByTestId("test-size")).toContainText("questions · 45 minutes");
     await main.getByTestId("start-test").click();
-    await main.getByTestId("enter-fullscreen").click();
     await expect.poll(() => fullscreenId(sp)).toBe("test-area");
     await expect(row).toContainText("Working", { timeout: 10_000 });
     await expect(page.getByTestId("live-log")).toContainText("started the quiz");

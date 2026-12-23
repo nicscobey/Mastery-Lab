@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { authFile, seed } from "./seed-data";
-import { closeTour, unit } from "./helpers";
+import { acceptConfirm, closeTour, unit } from "./helpers";
 import { serveClip } from "./video-clip";
 
 // Unit videos, V3 (docs/unit-videos-design.md; docs/review/unit-video-results.md):
@@ -72,8 +72,9 @@ test("1. the teacher makes a video with a question and a written answer, and ass
   const due = new Date(Date.now() + 24 * 3600_000);
   const pad = (n: number) => String(n).padStart(2, "0");
   await page.getByTestId("video-assign-due").fill(`${due.getFullYear()}-${pad(due.getMonth() + 1)}-${pad(due.getDate())}T${pad(due.getHours())}:00`);
-  await expect(page.getByTestId("video-assign-submit")).toHaveText("Assign to 2 periods");
+  await expect(page.getByTestId("video-assign-submit")).toHaveText(/^Open to Periods .+ now$/);
   await page.getByTestId("video-assign-submit").click();
+  await acceptConfirm(page);
   await expect(page.getByTestId(`video-period-${p3.label}`)).toBeVisible();
   await ctx.close();
 });

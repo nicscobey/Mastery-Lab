@@ -99,7 +99,6 @@ test("2. a student's quiz: exactly 4 questions, the passage once with its three 
   await page.goto(`/tests/${quizPeriodId}`);
   const main = page.getByRole("main");
   await main.getByTestId("start-test").click();
-  await main.getByTestId("enter-fullscreen").click();
   await expect(main.getByTestId("test-question")).toHaveCount(4);
   const passage = main.getByTestId("passage");
   await expect(passage).toHaveCount(1);

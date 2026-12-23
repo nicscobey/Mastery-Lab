@@ -107,7 +107,6 @@ test("3. a quiz: ticked boxes save; part points; the teacher's paper and the stu
   await page.goto(`/tests/${c.periodQuizId}`);
   const main = page.getByRole("main");
   await main.getByTestId("start-test").click();
-  await main.getByTestId("enter-fullscreen").click();
   const q = main.getByTestId("test-question").filter({ hasText: "Which of these conduct electricity?" });
   await expect(q.getByTestId("select-all")).toHaveText("Select all that apply.");
   await expect(q.getByRole("radio")).toHaveCount(0);

@@ -91,17 +91,16 @@ test.describe("teacher", () => {
     await expect(page.getByRole("button", { name: "Remove from class" })).toBeVisible();
 
     const form = page.getByTestId("lab-assign-form");
-    // Every period starts checked (earlier tests may add periods); this one is for Period 2 only.
-    await expect(form.getByRole("checkbox", { name: p2.label, exact: true })).toBeChecked();
-    for (const box of await form.getByRole("checkbox").all()) {
-      if ((await box.getAttribute("value")) !== p2.id) await box.uncheck();
-    }
+    // No period starts checked; this one is for Period 2 only.
+    for (const box of await form.getByRole("checkbox").all()) await expect(box).not.toBeChecked();
+    await form.getByRole("checkbox", { name: p2.label, exact: true }).check();
     // Score, Completion or Not graded (lab MVP): Score by default.
     const grading = form.getByTestId("lab-grading");
     await expect(grading.getByRole("radio")).toHaveCount(3);
     await expect(grading.getByRole("radio", { name: /^Score/ })).toBeChecked();
     await form.getByLabel("Due", { exact: true }).fill(inThreeDays());
-    await form.getByRole("button", { name: "Assign to 1 period" }).click();
+    await form.getByRole("button", { name: `Open to ${p2.label} now` }).click();
+    await acceptConfirm(page, `Open to ${p2.label} now? Students can start right away.`);
 
     const row = page.getByTestId("lab-period-row").filter({ hasText: p2.label });
     await expect(row).toContainText("Graded on the score");
@@ -166,12 +165,18 @@ test.describe("teacher", () => {
     await expect(add).toHaveText("Add to Unit 1: Atoms");
     await picker.getByTestId("assign-now-toggle").check();
     const assign = picker.getByTestId("assign-now");
-    for (const box of await assign.getByRole("checkbox", { name: /^Period/ }).all()) await expect(box).toBeChecked();
+    await expect(add).toHaveText("Choose periods");
+    await expect(add).toBeDisabled();
     await expect(assign.getByRole("radio", { name: /^Score/ })).toBeChecked();
     // Not Period 2: the student tests below expect one lab there.
+    for (const box of await assign.getByRole("checkbox", { name: /^Period/ }).all()) {
+      await expect(box).not.toBeChecked();
+      await box.check();
+    }
     await assign.getByRole("checkbox", { name: p2.label, exact: true }).uncheck();
+    await expect(assign.getByTestId("missing-due")).toHaveText("No due date is set.");
     await assign.getByLabel("Due", { exact: true }).fill(inThreeDays());
-    await expect(add).toHaveText(/^Add and assign to \d+ periods$/);
+    await expect(add).toHaveText(/^Add, then open to .+ now$/);
     await settled(page);
     await noMasterWord(page);
     await shot(page, "27-lab-picker-assign-now");
@@ -182,6 +187,7 @@ test.describe("teacher", () => {
     await periods.close();
 
     await add.click();
+    await acceptConfirm(page);
     const result = picker.getByTestId("lab-picker-error");
     await expect(result).toContainText(`${LAB} was added.`);
     await expect(result).toContainText(`Not assigned: ${extra}:`);
@@ -196,14 +202,15 @@ test.describe("teacher", () => {
     await expect(page.getByRole("button", { name: /Publish/ })).toHaveCount(0);
     const form = page.getByTestId("assign-planner");
     const [e1, e4] = earth.periods;
-    await expect(form.getByRole("checkbox", { name: e1.label, exact: true })).toBeChecked();
-    await form.getByRole("checkbox", { name: e4.label, exact: true }).uncheck();
+    await form.getByRole("checkbox", { name: e1.label, exact: true }).check();
+    await expect(form.getByRole("checkbox", { name: e4.label, exact: true })).not.toBeChecked();
     await expect(form.getByTestId("graded-note")).toContainText("Graded: Due is required");
     await form.getByLabel(`Due, ${e1.label}`).fill(inThreeDays());
     await settled(page);
     await noMasterWord(page);
     await shot(page, "28-publish-and-assign");
     await form.getByTestId("assign-button").click();
+    await acceptConfirm(page);
 
     await expect(page.getByTestId("practice-status")).toHaveText("Assigned · 1 period");
     const rows = page.getByTestId("progress-row");

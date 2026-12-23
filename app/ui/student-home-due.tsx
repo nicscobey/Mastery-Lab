@@ -341,7 +341,7 @@ function TestRow({ t, now }: { t: HomeTestItem; now: Date }) {
                 ? `opens ${time}`
                 : dayTimeText(t.opensAt, now)}
           {" · "}
-          {lengthText(t.minutes, t.extraMinutes)}
+          {lengthText(t.minutes)}
         </p>
         {skills && <p className="mt-0.5 text-sm text-slate-700" data-testid="home-test-skills">{skills}</p>}
       </div>

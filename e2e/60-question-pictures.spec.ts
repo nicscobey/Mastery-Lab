@@ -254,7 +254,6 @@ test("4. Write new on an assessment: a picture in the question, described, saved
   // "This picture didn't load" in a sliver of a box).
   await page.goto(`/classes/${c.courseId}/tests/${testId}/preview`);
   await page.getByRole("button", { name: "Start preview" }).click();
-  await page.getByRole("button", { name: "Enter full screen" }).click();
   await expectDrawn(page.getByTestId("question-picture").first());
   await expect(page.getByTestId("question-picture-failed")).toHaveCount(0);
   await expect(page.getByTestId("question-picture").first().locator("img")).toHaveAttribute("alt", "Three beakers, the middle one fullest");

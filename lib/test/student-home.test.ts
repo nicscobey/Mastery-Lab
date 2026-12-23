@@ -53,7 +53,6 @@ const quiz = (o: Partial<HomeTest>): HomeTest => ({
   opensAt: iso(11),
   closesAt: null,
   minutes: 20,
-  extraMinutes: 0,
   skillsTotal: 2,
   skillsProficient: 1,
   ...o,
@@ -81,8 +80,9 @@ test("the tests card: open now or opening by the end of the 3rd school day; the 
 });
 
 test("length, skills and the study button", () => {
-  assert.equal(lengthText(20, 0), "20 min");
-  assert.equal(lengthText(30, 10), "20 min (+10 extra)");
+  // One total: 30 minutes with 15 extra reads 45, the same as the clock.
+  assert.equal(lengthText(20), "20 min");
+  assert.equal(lengthText(45), "45 min");
   assert.equal(testSkillsText(1, 2), "proficient in 1 of 2 skills");
   assert.equal(testSkillsText(1, 1), "proficient in 1 of 1 skill");
   assert.equal(testSkillsText(0, 0), null);

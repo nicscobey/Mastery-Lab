@@ -2,7 +2,7 @@ import path from "node:path";
 import { expect, test, type Page } from "@playwright/test";
 import { PDFDocument, StandardFonts } from "pdf-lib";
 import { authFile, seed } from "./seed-data";
-import { closeTour, settled, unit } from "./helpers";
+import { acceptConfirm, closeTour, settled, unit } from "./helpers";
 
 // Photo hand-in, H1 (docs/hand-in-grader-calendar-design.md, Part 1;
 // docs/review/photo-hand-in.md): the teacher makes a hand-in from the Units
@@ -70,13 +70,15 @@ test("1. the teacher makes a hand-in in a unit and assigns it", async ({ browser
   const planner = page.getByTestId("hand-in-assign");
   for (const box of await planner.getByRole("checkbox").all()) {
     const label = (await box.locator("xpath=..").textContent()) ?? "";
-    if (label.trim() !== p2.label) await box.uncheck();
+    if (label.trim() === p2.label) await box.check();
+    else await expect(box).not.toBeChecked();
   }
   const due = new Date(Date.now() + 3 * 24 * 3600_000);
   const pad = (n: number) => String(n).padStart(2, "0");
   await page.getByTestId("hand-in-assign-due").fill(`${due.getFullYear()}-${pad(due.getMonth() + 1)}-${pad(due.getDate())}T15:00`);
-  await expect(page.getByTestId("hand-in-assign-submit")).toHaveText("Assign to 1 period");
+  await expect(page.getByTestId("hand-in-assign-submit")).toHaveText(`Open to ${p2.label} now`);
   await page.getByTestId("hand-in-assign-submit").click();
+  await acceptConfirm(page, `Open to ${p2.label} now? Students can start right away.`);
   await expect(page.getByTestId(`hand-in-period-${p2.label}`)).toBeVisible();
 
   // Moving the due date waits for a click (docs/ux-principles.md §5): Cancel, then Move.

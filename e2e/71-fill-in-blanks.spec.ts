@@ -130,7 +130,6 @@ test("3. a quiz: the blanks save and come back; part points per blank; the resul
   await page.goto(`/tests/${c.periodQuizId}`);
   const main = page.getByRole("main");
   await main.getByTestId("start-test").click();
-  await main.getByTestId("enter-fullscreen").click();
   const q = main.getByTestId("test-question").filter({ hasText: "Sodium is" });
   await q.getByTestId("blank-1").fill("Na");
   await q.getByTestId("blank-2").fill("Cl");

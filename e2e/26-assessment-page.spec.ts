@@ -106,7 +106,7 @@ async function choose(page: Page, labels: string[]) {
       if (labels.includes(label)) await box.check();
       else await box.uncheck();
     }
-    await expect(page.getByTestId("assign-button")).toHaveText(labels.length === 1 ? "Assign to 1 period" : `Assign to ${labels.length} periods`, { timeout: 1_000 });
+    await expect(page.getByTestId("assign-button")).toHaveText(labels.length === 1 ? `Open to ${labels[0]} now` : /^Open to Periods .+ now$/, { timeout: 1_000 });
   }).toPass();
 }
 
@@ -182,8 +182,9 @@ test.describe("settings and the student's side", () => {
     await page.goto(`${cls}/tests/${accessTest.test}?tab=periods`);
     await choose(page, [p2.label]);
     await page.getByTestId("assign-planner").getByLabel(`Due, ${p2.label}`, { exact: true }).fill(local(3, 15));
-    await expect(page.getByTestId("assign-button")).toHaveText("Assign to 1 period");
+    await expect(page.getByTestId("missing-due")).toHaveCount(0);
     await page.getByTestId("assign-button").click();
+    await acceptConfirm(page, `Open to ${p2.label} now? Students can start right away.`);
     const row = page.getByTestId("test-period-row").filter({ hasText: p2.label });
     await expect(row).toBeVisible();
     periodTestId = (await row.getAttribute("data-period-test-id")) ?? "";
@@ -224,7 +225,6 @@ test.describe("student", () => {
     await page.waitForTimeout(2100);
     await code.fill("Lab42x");
     await main.getByTestId("start-test").click();
-    await main.getByTestId("enter-fullscreen").click();
 
     await expect(main.getByTestId("question-position")).toHaveText("Question 1 of 2");
     await expect(main.getByTestId("test-question")).toHaveCount(1);
@@ -369,7 +369,7 @@ test.describe("lock after wrong codes, student again", () => {
     const main = page.getByRole("main");
     await main.getByTestId("student-access-code").fill("Mole42");
     await main.getByTestId("start-test").click();
-    await expect(main.getByTestId("enter-fullscreen")).toBeVisible();
+    await expect(main.getByTestId("test-question").first()).toBeVisible();
   });
 });
 
@@ -445,7 +445,9 @@ test.describe("no due time", () => {
     await closeTour(page);
     await choose(page, [p3.label]);
     await expect(page.getByTestId("assign-summary")).toHaveText(`No due time: open until you close it, for ${p3.label}.`);
+    await expect(page.getByTestId("missing-due")).toHaveText("No due date is set.");
     await page.getByTestId("assign-button").click();
+    await acceptConfirm(page, `Open to ${p3.label} now? Students can start right away. No due date is set.`);
     const row = page.getByTestId("test-period-row").filter({ hasText: p3.label });
     await expect(row.getByLabel(`Due, ${p3.label}`, { exact: true })).toHaveValue("");
     await expect(row).toContainText("Open until you close it");
@@ -553,6 +555,8 @@ test.describe("A/B days with weekday bell times (Pacifica Christian, 2026-27)", 
     await expect(row.getByLabel("Due, Period 4", { exact: true })).toHaveValue(`${thu.date}T14:25`);
     await expect(page.getByTestId("assign-summary")).toHaveText(`In class on ${thu.text} for Period 4.`);
 
+    // It opens later, so there's nothing to ask.
+    await expect(page.getByTestId("assign-button")).toHaveText(`Open to Period 4 on ${thu.text}`);
     await page.getByTestId("assign-button").click();
     const assigned = page.getByTestId("test-period-row").filter({ hasText: "Period 4" });
     await expect(assigned.getByTestId("row-rule")).toHaveText("In class · follows the school calendar");

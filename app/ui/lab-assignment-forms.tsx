@@ -181,11 +181,9 @@ function LabAssignFields({
       <button type="submit" disabled={pending || rows.length === 0 || (graded && needsCategory)} aria-busy={pending} className={primaryButtonClass}>
         {pending
           ? "Assigning…"
-          : rows.length === 0
-            ? "Choose periods"
-            : graded && needsCategory
-              ? PICK_CATEGORY
-              : assignWords(rows, now).button}
+          : graded && needsCategory
+            ? PICK_CATEGORY
+            : assignWords(rows, now).button}
       </button>
     </form>
   );

@@ -52,7 +52,6 @@ test("2. the student sits it: the boxes, You entered, Saved; unreadable counts a
   await page.goto(`/tests/${c.periodQuizId}`);
   const main = page.getByRole("main");
   await main.getByTestId("start-test").click();
-  await main.getByTestId("enter-fullscreen").click();
   await expect.poll(() => fullscreenId(page)).toBe("test-area");
 
   const number = main.getByTestId("test-question").filter({ hasText: "What is the molarity?" });

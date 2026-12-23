@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { closeTour, settled, unit } from "./helpers";
+import { acceptConfirm, closeTour, settled, unit } from "./helpers";
 import { authFile, seed } from "./seed-data";
 
 // The practice page (docs/one-page-builder-design.md §12, step 9 of §16):
@@ -124,10 +124,8 @@ test("4. Periods & dates: quick fill (or typed), Grade locks, Assign; then Perio
   await expect(page.getByTestId("blockers")).toHaveCount(0);
   // Only Period 2 (earlier specs may have added other periods to this class).
   await expect(planner.getByRole("checkbox", { name: "Period 5", exact: true })).toBeVisible();
-  for (const box of await planner.getByTestId("assign-period").all()) {
-    if ((await box.evaluate((el) => el.parentElement?.textContent?.trim())) !== "Period 2") await box.uncheck();
-  }
-  await expect(planner.getByRole("checkbox", { name: "Period 2", exact: true })).toBeChecked();
+  await expect(planner.getByTestId("assign-period").and(page.locator(":checked"))).toHaveCount(0);
+  await planner.getByRole("checkbox", { name: "Period 2", exact: true }).check();
   await expect(planner.getByTestId("assign-period").and(page.locator(":checked"))).toHaveCount(1);
   // Chemistry has a school calendar by now (23 runs first, in the same lane:
   // e2e/lanes.mjs), so quick fill must be offered. It used to fall back to
@@ -143,6 +141,7 @@ test("4. Periods & dates: quick fill (or typed), Grade locks, Assign; then Perio
   await expect(planner.getByRole("radio", { name: "Students can keep practicing (grade stays the same)" })).toBeChecked();
   await settled(page);
   await planner.getByTestId("assign-button").click();
+  await acceptConfirm(page, "Open to Period 2 now? Students can start right away.");
   await expect(page.getByText("Assigned to 1 period")).toBeVisible();
 
   await expect(page.getByTestId("practice-status")).toHaveText("Assigned · 1 period");

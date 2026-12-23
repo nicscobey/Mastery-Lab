@@ -289,7 +289,6 @@ test("menus, a pop-up, practice and an assessment, while they're open: easy to s
   await expect(main.getByTestId("start-test")).toBeEnabled();
   await check(page, "sitting-start");
   await main.getByTestId("start-test").click();
-  await main.getByTestId("enter-fullscreen").click();
   await expect(main.getByTestId("test-question").first()).toBeVisible();
   await check(page, "sitting");
   await main.getByRole("button", { name: "Submit", exact: true }).click();

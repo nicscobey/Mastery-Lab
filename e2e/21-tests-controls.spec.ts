@@ -69,7 +69,6 @@ test("Pause, Add time, Resume and Submit for student reach the student's page at
     await expect(main.getByTestId("test-attempt-note")).toContainText("Attempt 2 of 2. New questions or a new order.");
     await expect(main.getByTestId("test-attempt-note")).toContainText("Your highest score counts.");
     await main.getByTestId("start-test").click();
-    await main.getByTestId("enter-fullscreen").click();
     const timer = main.getByTestId("test-timer");
     await expect(timer).toBeVisible();
 
@@ -210,7 +209,6 @@ test("a reload isn't leaving (\"reloaded\", not counted, no alert); a quick tab 
     // Her result offers the attempt the teacher allowed.
     await main.getByTestId("start-next-attempt").click();
     await main.getByTestId("start-test").click();
-    await main.getByTestId("enter-fullscreen").click();
     await expect.poll(() => sp.evaluate(() => document.fullscreenElement?.getAttribute("data-testid") ?? null)).toBe("test-area");
     await expect(row).toContainText("Working", { timeout: 10_000 });
     await expect(row.getByTestId("live-departures")).toHaveText("0");
@@ -265,6 +263,7 @@ test("Assign to more periods: Period 5 by date and time; Close now on its row cl
     .getByLabel(`Due, ${chem.periods[2].label}`, { exact: true })
     .fill(`${due.getFullYear()}-${pad(due.getMonth() + 1)}-${pad(due.getDate())}T15:00`);
   await page.getByTestId("assign-button").click();
+  await acceptConfirm(page, `Open to ${chem.periods[2].label} now? Students can start right away.`);
 
   const row = page.getByTestId("test-period-row").filter({ hasText: chem.periods[2].label });
   await expect(row.getByRole("button", { name: "Close now" })).toBeVisible();

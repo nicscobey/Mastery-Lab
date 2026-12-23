@@ -97,6 +97,8 @@ try {
     )[0].id;
 
   const molesPractice = await practice(chem.courseId, moles, 'Moles practice', [moleConv, molarMass]);
+  // This one requires full screen (specs 47 and 48); the others are at the default, not required.
+  await T(`select public.save_practice_settings($1, '{"full_screen": true}')`, [molesPractice]);
   const molesP2 = await assign(molesPractice, p2.id, 3);
   const molesP3 = await assign(molesPractice, p3.id, 6);
   const atomsReview = await practice(chem.courseId, atoms, 'Atoms review', [atomic]);
@@ -302,6 +304,8 @@ try {
   const domainPractice = await algPractice(functions, 'Domain and range practice', [domain], 'graded', 6);
   const functionsQuiz = await algPractice(functions, 'Graphing functions practice', [graphing], 'graded', 9);
   const inversePractice = await algPractice(functions, 'Inverse functions practice', [inverse], 'formative', null);
+  // Spec 11 checks the full-screen page on this one.
+  await A(`select public.save_practice_settings($1, '{"full_screen": true}')`, [inversePractice.reviewId]);
   await join(student.id, alg.periods[0].code);
   await answerSome(student.id, linearReview.assignmentId, 20, () => true);
   await answerSome(student.id, linearReview.assignmentId, 20, () => true);

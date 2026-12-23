@@ -185,10 +185,14 @@ test.describe("teacher pages", () => {
     const planner = page.getByTestId("assign-planner");
     await expect(planner.getByRole("checkbox", { name: "Period 3", exact: true })).toBeVisible();
     await expect(planner).not.toContainText(phys.name);
-    for (const box of await planner.getByRole("checkbox").all()) await box.uncheck();
+    // Nothing is ticked in advance: the teacher picks who gets it.
+    await expect(planner.locator(":checked").and(planner.getByTestId("assign-period"))).toHaveCount(0);
+    await expect(planner.getByTestId("assign-button")).toBeDisabled();
     await planner.getByRole("checkbox", { name: "Period 3", exact: true }).check();
     if (await planner.getByTestId("due-input").count()) await planner.getByTestId("due-input").first().fill(localTime(3, 9));
+    await expect(planner.getByTestId("assign-button")).toHaveText("Open to Period 3 now");
     await planner.getByTestId("assign-button").click();
+    await acceptConfirm(page, "Open to Period 3 now? Students can start right away.");
     await expect(page.getByText("Assigned to 1 period")).toBeVisible();
     await expect(page.getByTestId("progress-row").filter({ hasText: "Period 3" })).toBeVisible();
   });

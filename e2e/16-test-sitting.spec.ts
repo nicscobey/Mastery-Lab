@@ -38,7 +38,6 @@ test.describe("teacher", () => {
     await expect(main.getByTestId("preview-banner")).toBeVisible();
     await expect(main.getByTestId("test-minutes")).toContainText("You’ll have 45 minutes.");
     await main.getByTestId("start-test").click();
-    await main.getByTestId("enter-fullscreen").click();
     await expect.poll(() => fullscreenId(page)).toBe("test-area");
     const questions = main.getByTestId("test-question");
     expect(await questions.count()).toBeGreaterThan(3);
@@ -62,7 +61,6 @@ test.describe("teacher", () => {
     await page.getByRole("link", { name: "Preview as student" }).click();
     const main = page.getByRole("main");
     await main.getByTestId("start-test").click();
-    await main.getByTestId("enter-fullscreen").click();
     await expect.poll(() => fullscreenId(page)).toBe("test-area");
 
     // Scroll to the bottom of the paper.
@@ -105,7 +103,6 @@ test.describe("teacher", () => {
     await page.getByRole("link", { name: "Preview as student" }).click();
     const main = page.getByRole("main");
     await main.getByTestId("start-test").click();
-    await main.getByTestId("enter-fullscreen").click();
     await expect(main.getByTestId("test-timer")).toHaveText(/^4[45]:\d\d$/);
     await page.clock.fastForward("40:30");
     await expect(main.getByText("5 minutes left.")).toBeVisible();
@@ -124,16 +121,33 @@ test.describe("student", () => {
     await expect(rules.getByTestId("test-minutes")).toContainText("You’ll have 68 minutes (your extra time is included).");
     await expect(rules.getByTestId("test-size")).toHaveText(/^\d+ questions · 68 minutes$/);
     await expect(rules).toContainText("Reference sheets you can open: Periodic table.");
-    await expect(rules).toContainText("runs in full screen");
+    await expect(rules).toContainText("Start opens the quiz in full screen");
     await expect(rules).toContainText("You'll see your score when your teacher releases it.");
     await expect(rules).not.toContainText(/master/i);
+  });
+
+  test("a browser that refuses full screen costs no time: the clock hasn't started", async ({ page }) => {
+    await page.addInitScript(() => {
+      Element.prototype.requestFullscreen = () => Promise.reject(new TypeError("refused"));
+    });
+    await page.goto(`/tests/${periodTestId}`);
+    const main = page.getByRole("main");
+    await main.getByTestId("start-test").click();
+    await expect(main.getByRole("alert")).toContainText("the clock hasn't started");
+    // Still the start page after a reload: there's no attempt.
+    await page.reload();
+    await expect(main.getByTestId("test-rules")).toBeVisible();
+    await expect(main.getByTestId("start-test")).toHaveText("Start");
   });
 
   test("sitting: full screen, saves, flag, resume after a reload, departure, submit", async ({ page }) => {
     await page.goto(`/tests/${periodTestId}`);
     const main = page.getByRole("main");
+    await expect(main.getByTestId("test-minutes")).toContainText("The clock starts when the first question shows");
     await main.getByTestId("start-test").click();
-    await main.getByTestId("enter-fullscreen").click();
+    // Straight to the first question: no step in between with the clock running.
+    await expect(main.getByTestId("test-question").first()).toBeVisible();
+    await expect(main.getByTestId("enter-fullscreen")).toHaveCount(0);
     await expect.poll(() => fullscreenId(page)).toBe("test-area");
     await expect(main.getByTestId("test-timer")).toHaveText(/^(1:0[78]|6[78]):\d\d$/);
 
@@ -145,6 +159,7 @@ test.describe("student", () => {
 
     // A reload resumes the same attempt with its answers.
     await page.reload();
+    await expect(main).toContainText("You’ve already started, so the clock is running.");
     await main.getByTestId("enter-fullscreen").click();
     await expect.poll(() => fullscreenId(page)).toBe("test-area");
     await expect(questions.nth(0).getByRole("radio").nth(1)).toBeChecked();

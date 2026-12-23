@@ -172,7 +172,7 @@ export async function getStudentHome(studentId: string, courses: StudentCourse[]
       const id = r.assessment_assignment_id as string;
       const course = byCourse.get(r.course_id as string)!;
       const ids = skillsOf.get(id) ?? [];
-      const minutes = Number(r.my_time_limit_minutes);
+      const minutes = Number(r.my_time_limit_minutes); // with their extra time
       return {
         id,
         title: r.title as string,
@@ -186,7 +186,6 @@ export async function getStudentHome(studentId: string, courses: StudentCourse[]
         opensAt: r.opens_at as string,
         closesAt: (r.my_close_at as string | null) ?? null,
         minutes,
-        extraMinutes: Math.max(0, minutes - Number(r.time_limit_minutes)),
         skillsTotal: ids.length,
         skillsProficient: ids.filter((o) => proficient.has(`${course.id}:${o}`)).length,
         href: studentTestPath(id),

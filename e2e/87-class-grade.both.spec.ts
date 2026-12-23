@@ -1,6 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { expect, test, type Page } from "@playwright/test";
-import { closeTour, settled, unit } from "./helpers";
+import { acceptConfirm, closeTour, settled, unit } from "./helpers";
 import { seed } from "./seed-data";
 
 // The class grade (docs/class-grade-design.md), on its own class
@@ -169,7 +169,10 @@ test("a hand-in and a lab need a category before they're assigned; picking one t
   await expect(plan.getByTestId("hand-in-assign-submit")).toHaveText("Pick a grade category first");
   await expect(plan.getByTestId("hand-in-assign-submit")).toBeDisabled();
   await plan.getByLabel("Grade category").selectOption({ label: "Tests" });
-  await plan.getByRole("button", { name: "Assign to 1 period" }).click();
+  await expect(plan.getByTestId("hand-in-assign-submit")).toHaveText("Choose periods");
+  await plan.getByRole("checkbox").check();
+  await plan.getByTestId("hand-in-assign-submit").click();
+  await acceptConfirm(page, /now\? Students can start right away\. No due date is set\.$/);
   await expect(page.getByText("Assigned to every period of this class.")).toBeVisible();
 
   await page.goto(`/classes/${made.courseId}/labs/${made.labId}`);
@@ -177,7 +180,8 @@ test("a hand-in and a lab need a category before they're assigned; picking one t
   await expect(form.getByTestId("category-first")).toContainText("Graded work needs a category");
   await expect(form.getByRole("button", { name: "Pick a grade category first" })).toBeDisabled();
   await page.getByTestId("lab-item-grading").getByLabel("Grade category").selectOption({ label: "Practice" });
-  await expect(form.getByRole("button", { name: "Assign to 1 period" })).toBeEnabled();
+  await form.getByRole("checkbox").check();
+  await expect(form.getByRole("button", { name: /^Open to .+ now$/ })).toBeEnabled();
   await expect(form.getByTestId("category-first")).toHaveCount(0);
 });
 
@@ -197,7 +201,9 @@ test("adding a lab with Assign now asks for its category too", async ({ page }) 
   await picker.getByRole("radio", { name: /^Score/ }).check();
   await category.selectOption({ label: "Practice" });
   await picker.getByLabel("Due", { exact: true }).fill("2099-01-05T15:00");
+  await picker.getByTestId("assign-now").getByRole("checkbox", { name: /^Period/ }).check();
   await picker.getByTestId("lab-picker-add").first().click();
+  await acceptConfirm(page);
   await expect(picker).toBeHidden();
   // The unit already has a lab, not assigned: open the new one, once it's listed.
   await unit(page, "Moles").locator(`a[href*="/labs/"]:not([href*="${made.labId}"])`).click();

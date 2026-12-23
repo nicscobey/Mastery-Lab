@@ -72,10 +72,8 @@ export type HomeTest = {
   opensAt: string;
   /** Null: open until the teacher closes it. */
   closesAt: string | null;
-  /** With their extra time. */
+  /** The whole time they have, with any extra time in it. */
   minutes: number;
-  /** Their extra minutes (0 without extra time). */
-  extraMinutes: number;
   skillsTotal: number;
   skillsProficient: number;
 };
@@ -94,10 +92,8 @@ export function upcomingTests<T extends HomeTest>(tests: T[], now: Date, schoolD
   return { soon, after };
 }
 
-/** "20 min" or "20 min (+10 extra)". */
-export function lengthText(minutes: number, extraMinutes: number): string {
-  return extraMinutes > 0 ? `${minutes - extraMinutes} min (+${extraMinutes} extra)` : `${minutes} min`;
-}
+/** "45 min": one total, extra time included, the same number the start page and the clock show. */
+export const lengthText = (minutes: number): string => `${minutes} min`;
 
 /** "proficient in 1 of 2 skills", or null when the test has none to count. */
 export function testSkillsText(proficient: number, total: number): string | null {

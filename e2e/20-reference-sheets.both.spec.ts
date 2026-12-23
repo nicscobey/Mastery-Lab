@@ -31,7 +31,6 @@ const noFullscreen = (page: Page) =>
 async function start(page: Page, fullscreen: boolean) {
   const main = page.getByRole("main");
   await main.getByTestId("start-test").click();
-  await main.getByTestId("enter-fullscreen").click();
   if (fullscreen) await expect.poll(() => page.evaluate(() => document.fullscreenElement?.getAttribute("data-testid") ?? null)).toBe("test-area");
   await expect(main.getByTestId("test-question").first()).toBeVisible();
 }

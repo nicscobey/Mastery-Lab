@@ -50,7 +50,6 @@ test("1. takes a quiz in full screen: the bar is still there, on top", async ({ 
 
   const main = page.getByRole("main");
   await main.getByTestId("start-test").click();
-  await main.getByTestId("enter-fullscreen").click();
   await expect.poll(() => page.evaluate(() => document.fullscreenElement?.getAttribute("data-testid") ?? null)).toBe("test-area");
   const onTop = () =>
     page.evaluate(() => {

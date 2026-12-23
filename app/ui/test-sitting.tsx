@@ -119,7 +119,11 @@ export function TestTaker({
   const [byTimer, setByTimer] = useState(false);
   const [answers, setAnswers] = useState<Record<string, Answer>>(() => answersOf(initial));
 
+  // What goes full screen: around the rules and the paper, so Start can open
+  // it before the clock starts, and it stays open when the paper arrives.
   const areaRef = useRef<HTMLDivElement>(null);
+  /** This browser has no full screen (an iPhone): the teacher is told, and it opens without. */
+  const [noFullscreen, setNoFullscreen] = useState(false);
   const live = preview === null;
   const attemptId = state?.attempt_id ?? "";
 
@@ -131,11 +135,29 @@ export function TestTaker({
       setPhase("done");
       return;
     }
-    setPhase("gate");
+    // Straight to the first question. If they left full screen while it was
+    // loading, the paper waits behind the "full screen" step.
+    const without = !document.fullscreenEnabled;
+    setNoFullscreen(without);
+    if (without && live) void sendEvent(next.attempt_id, "fullscreen_unavailable", { userAgent: navigator.userAgent.slice(0, 200) });
+    setPhase(without || document.fullscreenElement ? "paper" : "gate");
   }
 
-  function start() {
+  /** Full screen first, then the clock: a browser that refuses costs no time. */
+  async function openFullscreen(): Promise<boolean> {
+    if (!document.fullscreenEnabled || document.fullscreenElement) return true;
+    try {
+      await areaRef.current!.requestFullscreen();
+      return true;
+    } catch {
+      setError("Your browser didn't allow full screen, so the clock hasn't started. Press Start again, or use a different browser.");
+      return false;
+    }
+  }
+
+  async function start() {
     setError(null);
+    if (!(await openFullscreen())) return;
     if (!live) {
       const now = new Date().toISOString();
       begin({
@@ -149,6 +171,8 @@ export function TestTaker({
     startTransition(async () => {
       const r = await startTestAttempt(periodTestId, needsCode ? code : null);
       if (!r.ok) {
+        // Not started: back out of full screen to read why.
+        if (document.fullscreenElement) await document.exitFullscreen().catch(() => {});
         setError(r.error);
         // A wrong code (or a lockout): an empty box, ready for the next try.
         // Too soon after a wrong code: the code wasn't checked, so it stays.
@@ -160,9 +184,10 @@ export function TestTaker({
     });
   }
 
+  let content: React.ReactNode;
   if (phase === "rules") {
-    return (
-      <div className="space-y-6">
+    content = (
+      <div className="mx-auto space-y-6 in-[:fullscreen]:max-w-4xl in-[:fullscreen]:pt-6">
         {rules}
         {error && (
           <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">
@@ -172,7 +197,7 @@ export function TestTaker({
         <form
           onSubmit={(e) => {
             e.preventDefault();
-            start();
+            void start();
           }}
           className="flex flex-wrap items-end gap-3"
         >
@@ -207,12 +232,11 @@ export function TestTaker({
         </form>
       </div>
     );
-  }
-
-  return (
+  } else content = (
     <Sitting
       key={attemptId}
       areaRef={areaRef}
+      noFullscreen={noFullscreen}
       state={state!}
       offset={offset}
       phase={phase}
@@ -229,6 +253,15 @@ export function TestTaker({
       exitHref={exitHref}
       back={back}
     />
+  );
+  return (
+    <div
+      ref={areaRef}
+      className="[&:fullscreen]:overflow-x-hidden [&:fullscreen]:overflow-y-auto [&:fullscreen]:bg-white [&:fullscreen]:px-4 [&:fullscreen]:pb-6 sm:[&:fullscreen]:px-10"
+      data-testid="test-area"
+    >
+      {content}
+    </div>
   );
 }
 
@@ -250,6 +283,7 @@ function answersOf(state: AttemptState | null): Record<string, Answer> {
 
 function Sitting({
   areaRef,
+  noFullscreen,
   state,
   offset,
   phase,
@@ -267,6 +301,8 @@ function Sitting({
   back,
 }: {
   areaRef: React.RefObject<HTMLDivElement | null>;
+  /** Started without full screen, because this browser has none. */
+  noFullscreen: boolean;
   state: AttemptState;
   offset: number;
   phase: Phase;
@@ -307,7 +343,7 @@ function Sitting({
   const [failingSince, setFailingSince] = useState<number | null>(null);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
-  const [unsupported, setUnsupported] = useState(false);
+  const [unsupported, setUnsupported] = useState(noFullscreen);
   const [confirming, setConfirming] = useState(false);
 
   const panelOpenRef = useRef(false);
@@ -322,7 +358,7 @@ function Sitting({
   );
   const flushing = useRef<Promise<void> | null>(null);
   const submittedRef = useRef(false);
-  const unsupportedRef = useRef(false);
+  const unsupportedRef = useRef(noFullscreen);
   // Events go out one at a time, in order: the database decides whether a
   // "left" is excused from the order of reference_opened, reference_closed,
   // left and returned.
@@ -701,14 +737,12 @@ function Sitting({
 
   return (
     <div
-      ref={areaRef}
-      className="select-none [&:fullscreen]:overflow-x-hidden [&:fullscreen]:overflow-y-auto [&:fullscreen]:bg-white [&:fullscreen]:px-4 [&:fullscreen]:pb-6 sm:[&:fullscreen]:px-10"
+      className="select-none"
       data-focus-page={phase === "done" ? undefined : ""}
       onCopy={blocked}
       onCut={blocked}
       onContextMenu={blocked}
       onDragStart={blocked}
-      data-testid="test-area"
     >
       <div className="mx-auto max-w-4xl space-y-5">
         {phase === "done" ? (
@@ -732,7 +766,6 @@ function Sitting({
             <div className="sticky top-0 z-20 space-y-2" data-testid="test-top">
             <header className="page-top focus-bar flex flex-wrap items-center justify-between gap-x-3 gap-y-2 py-2 sideways:py-1">
               <div className="min-w-0 flex-1 basis-48">
-                {phase === "gate" && back}
                 <p className="truncate font-semibold text-slate-900">
                   {state.title}
                   {!live && <span className="ml-2 text-xs font-medium">Preview · nothing is saved</span>}
@@ -816,8 +849,8 @@ function Sitting({
               <div className="panel p-6 text-center">
                 <h2 className="text-lg font-semibold text-slate-900">The {kindWord} opens in full screen</h2>
                 <p className="mx-auto mt-2 max-w-md text-sm text-slate-600">
-                  The clock is running. Stay on this screen until you submit: leaving full screen, switching tabs or
-                  opening another window is reported to your teacher.
+                  You&rsquo;ve already started, so the clock is running. Stay on this screen until you submit: leaving full
+                  screen, switching tabs or opening another window is reported to your teacher.
                 </p>
                 <button type="button" onClick={() => void enterFullscreen()} className={`${primaryButtonClass} mt-5`} data-testid="enter-fullscreen">
                   Enter full screen
@@ -1489,8 +1522,8 @@ export function TestRules({
       <ul className="list-disc space-y-1.5 pl-5 text-slate-700">
         <li data-testid="test-minutes">
           You&rsquo;ll have {minutes} {minutes === 1 ? "minute" : "minutes"}
-          {extraTime && " (your extra time is included)"}. The clock starts when you press Start and keeps
-          running if you leave.
+          {extraTime && " (your extra time is included)"}. The clock starts when the first question shows,
+          and keeps running if you leave.
         </li>
         {late && (
           <li className="font-medium text-amber-800" data-testid="late-start">
@@ -1503,7 +1536,7 @@ export function TestRules({
             : "No reference sheets are allowed."}
         </li>
         <li>
-          The {kindWord} runs in full screen. Leaving full screen, switching tabs or opening another window is reported to
+          Start opens the {kindWord} in full screen. Leaving full screen, switching tabs or opening another window is reported to
           your teacher.
         </li>
         {oneAtATime && (

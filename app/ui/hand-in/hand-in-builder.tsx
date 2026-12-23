@@ -662,7 +662,7 @@ function AssignPlanner({
         </p>
       )}
       <MissingDue rows={rows} now={now} />
-      {n > 0 && needsCategory ? (
+      {needsCategory ? (
         <button type="button" className={primaryButtonClass} disabled data-testid="hand-in-assign-submit">
           {PICK_CATEGORY}
         </button>
