@@ -145,7 +145,8 @@ test.describe("teacher", () => {
       "Student,Period,Class grade,Letter grade,Rocks practice,Minerals practice,Unit average,Missing,Late",
       `${ada.name},Period 1,85,B,85,0,85,0,0`,
       `${gia.name},Period 1,100,A,100,100,100,0,0`,
-      `${lee.name},Period 1,0,F,0,0,0,0,1`,
+      // Part credit so far: 3 right in one of Minerals' two skills (30% and 0%).
+      `${lee.name},Period 1,0,F,0,15,0,0,1`,
       `${mo.name},Period 1,0,F,0,0,0,1,0`,
     ]);
   });

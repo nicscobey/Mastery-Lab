@@ -1,6 +1,7 @@
 # Practice and assigning, ready for students (Nic, Dec 23)
 
-Branch `claude/student-ready`, with `confirm-dates-and-weights` merged in. From
+Branch `claude/student-ready`, on top of the third release (`ee79285`), with
+`confirm-dates-and-weights` (`051c664`) merged in: the whole fourth release. From
 the user experience review. Password reset is left out on purpose: sign-in will
 come through the school.
 
@@ -50,7 +51,14 @@ assigned too.
 
 ## Checks
 
-CHECKS_GO_HERE
+Typecheck, lint, unit tests and the full database suite (new:
+`part-credit.test.mjs`, `unassign.test.mjs`). Browser, Chromium: new specs
+`11-practice-swap` and `29-safer-assign`, and every spec for a page this changed.
+
+- `lib/test/safe-fetch.test.ts`, "too big, not found, and no answer", is
+  cancelled on the cloud computer used here, also without this branch. It passes
+  on GitHub.
+- Still to run: WebKit, the full suite on GitHub, and Mac-only.
 
 ## Hand test
 
