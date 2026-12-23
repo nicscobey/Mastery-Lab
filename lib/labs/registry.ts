@@ -129,23 +129,6 @@ export function getLab(id: string): LabInfo | undefined {
   return LABS.find((lab) => lab.id === id);
 }
 
-/** The labs this user sees: students only available ones; teachers all, coming soon included. */
-export function visibleLabs(isTeacher: boolean, labs: LabInfo[] = LABS): LabInfo[] {
-  return isTeacher ? labs : labs.filter((lab) => lab.status === "available");
-}
-
-/** The unit filter chips, in catalog order, from the labs that exist. */
-export function unitsOf(labs: LabInfo[]): string[] {
-  return [...new Set(labs.map((lab) => lab.unit))];
-}
-
-/** Search: every word must appear in the lab's name, unit, summary, keywords or standards. */
-export function matchesSearch(lab: LabInfo, query: string): boolean {
-  const words = query.toLowerCase().split(/\s+/).filter(Boolean);
-  const text = [lab.name, lab.unit, lab.summary, ...lab.keywords, ...lab.standards].join(" ").toLowerCase();
-  return words.every((w) => text.includes(w));
-}
-
 /**
  * The lab picker's list for a class (phase 7, decision 9): labs of the
  * class's subject, or every lab with "Show all labs". Available labs first,

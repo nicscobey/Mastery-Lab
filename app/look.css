@@ -876,6 +876,23 @@ dialog.pop-up::backdrop {
   margin-bottom: 0.5rem;
   list-style: none;
 }
+/* The card that follows the pointer while an item is dragged (off screen: the browser takes its picture). */
+.drag-card {
+  position: fixed;
+  top: -200px;
+  left: 0;
+  max-width: 22rem;
+  overflow: hidden;
+  padding: 0.5rem 0.875rem;
+  border: 2px solid var(--color-navy);
+  border-radius: 8px;
+  background: #fff;
+  color: var(--color-navy);
+  font-size: 1rem;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .unit-summary {
   list-style: none;
   background: var(--color-paleblue);

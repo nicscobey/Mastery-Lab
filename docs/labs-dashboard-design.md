@@ -1,5 +1,9 @@
 # Labs dashboard: design
 
+**Retired (Dec 22, 2026):** there is no Labs page. Teachers add labs from a
+class, and students do only the labs they're assigned, with no free play
+(`docs/review/units-drag-labs.md`). What follows is the earlier design.
+
 Status: **phase 1 and the parts of phase 2 that saved attempts allow are
 built** (2026-12-05; see "Built (2026-12-05)" at the end). Phases 3–4 aren't.
 Mockups: https://claude.ai/artifact/BtExPR4E9EKNMqrKKNqPZF (4 screens).

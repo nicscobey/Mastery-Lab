@@ -3,7 +3,7 @@ import test, { after, before } from 'node:test';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import { Session } from './lib/db.mjs';
-import { createAdmin, createClass, createTeacher, createUser, enrollStudent, newId } from './lib/fixtures.mjs';
+import { assignLabTo, createAdmin, createClass, createTeacher, createUser, enrollStudent, newId, oldFreeAttempt } from './lib/fixtures.mjs';
 
 let s;
 let admin;
@@ -18,8 +18,12 @@ after(async () => {
   await s.close();
 });
 
-const start = async (uid, mode = 'guided', startNew = false) =>
-  (await s.as(uid, `select public.start_lab_attempt('titration', '1.0.0', $1::public.lab_mode, $2) as r`, [mode, startNew]))[0].r;
+// Each student has the lab assigned, in a class of its own.
+const assigned = new Map();
+const start = async (uid, mode = 'guided', startNew = false) => {
+  if (!assigned.has(uid)) assigned.set(uid, await assignLabTo(s, admin, uid, 'titration'));
+  return (await s.as(uid, `select public.start_lab_attempt('titration', '1.0.0', $1::public.lab_mode, $2, $3) as r`, [mode, startNew, assigned.get(uid)]))[0].r;
+};
 const save = async (uid, attemptId, revision, tab, events, extra = {}) =>
   (await s.as(
     uid,
@@ -55,16 +59,37 @@ test('start: a new attempt has an unknown in range; starting again resumes it', 
   assert.equal(Number(again.sim.c), c);
 });
 
-test('start: one in progress per mode; "start a new attempt" abandons the old one', async () => {
+test('start: "start a new attempt" abandons the one in progress, and only that one', async () => {
   const student = await createUser(s, 'student');
+  await oldFreeAttempt(s, student);
   const guided = await start(student, 'guided');
-  const free = await start(student, 'free_play');
-  assert.notEqual(free.attempt_id, guided.attempt_id, 'free play does not touch the guided attempt');
   const fresh = await start(student, 'guided', true);
   assert.notEqual(fresh.attempt_id, guided.attempt_id);
   const rows = await s.owner('select id, status, ended_at from public.lab_attempts where student_id = $1 order by started_at', [student]);
-  assert.deepEqual(rows.map((r) => r.status), ['abandoned', 'in_progress', 'in_progress']);
-  assert.ok(rows[0].ended_at);
+  assert.deepEqual(rows.map((r) => r.status), ['in_progress', 'abandoned', 'in_progress']);
+  assert.ok(rows[1].ended_at);
+});
+
+test('start: refused without an assignment, in every mode, and nothing is stored', async () => {
+  const { student } = await classWithStudent();
+  for (const mode of ['guided', 'free_play']) {
+    for (const startNew of [false, true]) {
+      await rejects(s.as(student, `select public.start_lab_attempt('titration', '1.0.0', $1::public.lab_mode, $2)`, [mode, startNew]), '42501');
+    }
+  }
+  // The table itself refuses it, whoever asks.
+  await rejects(s.owner(`insert into public.lab_attempts (student_id, lab_id, lab_version, mode) values ($1, 'titration', '1.0.0', 'guided')`, [student]), '42501');
+  assert.deepEqual(await s.owner('select id from public.lab_attempts where student_id = $1', [student]), []);
+});
+
+test('free play from before the rule: still the student\'s to save, hand in and read', async () => {
+  const student = await createUser(s, 'student');
+  const id = await oldFreeAttempt(s, student);
+  const tab = newId();
+  assert.deepEqual(await save(student, id, 0, tab, [ev(1)]), { revision: 1, last_event_seq: 1 });
+  assert.equal((await handIn(student, id, 1, tab)).status, 'handed_in');
+  const [{ r }] = await s.as(student, 'select public.get_lab_attempt($1) as r', [id]);
+  assert.ok(r.unknown);
 });
 
 test('start: titration only; an unknown assignment is refused (assigned labs: labs-in-units.test.mjs)', async () => {
@@ -165,7 +190,7 @@ test('score retry: handed in without a score, it is stored when the student or t
 
 test('score: free play is never scored', async () => {
   const student = await createUser(s, 'student');
-  const { attempt_id: id } = await start(student, 'free_play');
+  const id = await oldFreeAttempt(s, student);
   await handIn(student, id, 0, newId());
   const text = JSON.stringify({ total: 50, areas: [] });
   await rejects(s.as(student, 'select public.record_lab_score($1, $2, $3, $4, $5)', [id, '1.0.0', text, KEY_ID, sign(id, '1.0.0', text)]), '55000');

@@ -6,7 +6,7 @@
 import test, { after, before } from 'node:test';
 import assert from 'node:assert/strict';
 import { Session } from './lib/db.mjs';
-import { createAdmin, createClass, createTeacher, createUser, enrollStudent } from './lib/fixtures.mjs';
+import { assignLabTo, createAdmin, createClass, createTeacher, createUser, enrollStudent } from './lib/fixtures.mjs';
 
 let s;
 let admin;
@@ -18,8 +18,8 @@ after(async () => {
   await s.close();
 });
 
-const start = (uid, lab, mode = 'guided', startNew = false) =>
-  s.as(uid, 'select public.start_lab_attempt($1, $2, $3::public.lab_mode, $4) as r', [lab, '1.1.0', mode, startNew]);
+const start = (uid, lab, mode = 'guided', startNew = false, assignment = null) =>
+  s.as(uid, 'select public.start_lab_attempt($1, $2, $3::public.lab_mode, $4, $5) as r', [lab, '1.1.0', mode, startNew, assignment]);
 const refused = (promise, message) => assert.rejects(promise, (e) => e.code === '22023' && message.test(e.message));
 const counts = async () =>
   (await s.owner("select (select count(*)::int from public.lab_attempts where lab_id = 'density') as attempts, (select count(*)::int from private.density_secrets) as secrets"))[0];
@@ -34,8 +34,8 @@ test('a student calling start_lab_attempt directly is refused, in every mode, an
     for (const mode of ['guided', 'free_play'])
       for (const startNew of [false, true]) await refused(start(uid, 'density', mode, startNew), /unknown lab/);
   assert.deepEqual(await counts(), was);
-  // The same student can start the lab that is available.
-  assert.equal((await start(enrolled, 'titration'))[0].r.lab_id, 'titration');
+  // The same student can start the lab that is available, once it's assigned.
+  assert.equal((await start(enrolled, 'titration', 'guided', false, await assignLabTo(s, admin, enrolled)))[0].r.lab_id, 'titration');
 });
 
 test('a teacher is refused too: their Preview never needs an attempt', async () => {

@@ -67,7 +67,7 @@ export const SPEC_PAGES = {
   '39-every-lab': ['labs/*/lab/**'],
   '40-lab-screens': ['labs/*/lab/**'],
   '41-lab-speed': ['labs/*/lab/**'],
-  '42-page-jumps.both': ['', 'profile', 'classes/*', 'classes/*/labs/*/**', 'classes/*/practice/**', 'classes/*/settings/**', 'labs'],
+  '42-page-jumps.both': ['', 'profile', 'classes/*', 'classes/*/labs/*/**', 'classes/*/practice/**', 'classes/*/settings/**'],
   '43-early-clicks.both': ['', 'classes/*/tests/**', 'classes/*/practice/**'],
   '44-long-lists': ['classes/*/grades/**', 'classes/*/units/**', 'classes/*', 'login'],
   '45-course-import.both': ['classes/*/import/**', 'classes/*/units/**', 'api/course-imports/**'],
@@ -77,7 +77,8 @@ export const SPEC_PAGES = {
   '92-close-semester.both': ['login', 'admin', 'classes/*', 'classes/*/grades/**'],
   '93-quarters.both': ['login', 'admin', 'classes/*/grades/**', 'classes/*/settings/**', 'classes/*/practice/**'],
   '87-class-grade.both': ['login', 'classes/*', 'classes/*/grades/**', 'classes/*/students/*/**'],
-  '88-look': ['', 'login', 'signup', 'classes', 'classes/*/**', 'assignments/*', 'labs', 'profile/**'],
+  '88-look': ['', 'login', 'signup', 'classes', 'classes/*/**', 'assignments/*', 'labs/**', 'profile/**'],
+  '94-units-drag.both': ['classes/*/units/**'],
   '46-change-period.both': ['assignments/*/**', 'classes/*/grades/**', 'classes/*/students/**', 'login'],
 };
 

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
-import { LABS, getLab, labRunHref, matchesSearch, unitsOf, visibleLabs } from "../../registry";
+import { LABS, getLab, labRunHref } from "../../registry";
 import { LAB_ID } from "../constants";
 
 test("registry: ids are unique and valid lab_attempts.lab_id values", () => {
@@ -12,13 +12,9 @@ test("registry: ids are unique and valid lab_attempts.lab_id values", () => {
   assert.equal(getLab(LAB_ID)?.status, "available", "the titration lab is listed under its engine's id");
 });
 
-test("registry: students see available labs only; teachers see coming soon too", () => {
-  assert.ok(visibleLabs(false).every((l) => l.status === "available"));
-  assert.equal(visibleLabs(true).length, LABS.length);
-  // The density lab: Coming soon, with a teacher's Preview.
+test("registry: the density lab is Coming soon, with a teacher's Preview", () => {
   assert.equal(getLab("density")?.status, "coming_soon");
   assert.equal(getLab("density")?.preview, true);
-  assert.ok(!visibleLabs(false).some((l) => l.id === "density"));
 });
 
 test("registry: the database opens exactly the labs that are available here", () => {
@@ -38,15 +34,6 @@ test("registry: an available lab has what its page needs", () => {
   for (const lab of LABS.filter((l) => l.status === "available")) {
     assert.ok(lab.story && lab.steps.length >= 3 && lab.modes.length > 0, lab.id);
   }
-});
-
-test("registry: search matches every word in name, unit, keywords or standards", () => {
-  const lab = getLab("titration")!;
-  assert.ok(matchesSearch(lab, "acid burette"));
-  assert.ok(matchesSearch(lab, "HS-PS1-7"));
-  assert.ok(matchesSearch(lab, ""));
-  assert.ok(!matchesSearch(lab, "acid syringe"));
-  assert.deepEqual(unitsOf(LABS), ["Acids & bases", "Matter & measurement", "Gases", "Energy"]);
 });
 
 test("registry: the lab's own route, in a mode", () => {

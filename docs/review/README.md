@@ -32,7 +32,15 @@ Grades to change its column's width, and open the menu on it for due dates,
 sorting, messaging and more. No migration. See
 `gradebook-column-widths.md`.
 
-# Quarters and the other semester choices (Dec 22, 2026)
+# Dragging in Units, and labs only when assigned (Dec 22, 2026)
+
+Branch `claude/project-thread-i9mjx3`. Review and hand test:
+`docs/review/units-drag-labs.md`. One migration; the database can go first.
+
+- Units: one item lifts, by its name too, and lands on the gold line.
+- Students do only the labs their teacher assigns: no Labs page or free play.
+- A big class with no current unit opens only its first unit, so Units loads faster.
+
 # Sizes, gray text and scrolling (Dec 22, 2026)
 
 Branch `claude/project-thread-gg6uio`. Review: `docs/review/look-sizes.md`.
