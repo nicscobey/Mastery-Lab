@@ -5,6 +5,7 @@
 
 import { isSkipped, type CourseQuestion, type SkippedQuestion } from "./question";
 import { needsSharing, onDay, readFrontTables, readLink, schoolYearOf, weeksBetween, type MonthDay } from "./front-table";
+import { FILE_TYPES, type FileType } from "@/lib/hand-in/settings";
 import { planGradeSetup, type GradeSetup, type ItemGrade } from "./grade-setup";
 import { filesUsedBy } from "./page-html";
 import type { CourseDoc, CourseExport, CourseQuiz } from "./read-course";
@@ -35,7 +36,11 @@ export type NoteKind = "heading" | "text" | "link";
 /** What a quiz or a Canvas assignment becomes. */
 export type ItemTarget = "practice" | "assessment" | "hand_in" | "resource";
 /** An item's grade in Canvas, and how students hand it in (assignments): online, on paper or in class, or neither. */
-export type PlannedGrade = ItemGrade & { handsIn: "online" | "paper" | null };
+export type PlannedGrade = ItemGrade & {
+  handsIn: "online" | "paper" | null;
+  /** What a hand-in takes, when Canvas said; otherwise the class's default. */
+  fileTypes?: FileType[];
+};
 export type PlannedItem = {
   kind: "unit" | "skill" | "quiz" | "page" | "note";
   source_id: string;
@@ -470,10 +475,21 @@ export function onlyModuleLinks(html: string): boolean {
 
 /** Students hand in something of their own (not a quiz, not on paper). */
 const handIn = (submission: string | undefined) => /online_upload|online_text_entry|online_url|media_recording/.test(submission ?? "");
-/** Only typed, linked or recorded: a STEMwise hand-in takes photos and PDFs. */
+/** Only typed, linked or recorded: a STEMwise hand-in takes files. */
 const notAFile = (submission: string | undefined) => handIn(submission) && !/online_upload/.test(submission ?? "");
 /** Handed in on paper, or done in class. */
 const onPaper = (submission: string | undefined) => /^(|none|on_paper)$/.test(submission ?? "");
+
+const EXTENSIONS: Record<FileType, RegExp> = { photo: /^(jpe?g|png|hei[cf]|gif|bmp|tiff?|webp)$/, pdf: /^pdf$/, word: /^docx?$/ };
+
+/** The files an upload took in Canvas, as a hand-in's types; `left`: kinds a hand-in can't take. No list in Canvas: any file. */
+export function canvasFileTypes(submission: string | undefined, extensions: string | undefined): { types: FileType[] | null; left: string[] } {
+  if (!/online_upload/.test(submission ?? "")) return { types: null, left: [] };
+  const list = [...new Set((extensions ?? "").toLowerCase().split(/[\s,;]+/).map((e) => e.replace(/^\./, "")).filter(Boolean))];
+  if (list.length === 0) return { types: [...FILE_TYPES], left: [] };
+  const types = FILE_TYPES.filter((t) => list.some((e) => EXTENSIONS[t].test(e)));
+  return { types: types.length ? types : null, left: list.filter((e) => !FILE_TYPES.some((t) => EXTENSIONS[t].test(e))) };
+}
 
 /**
  * How a Canvas assignment comes over: one that students hand in, or that has a
@@ -481,13 +497,15 @@ const onPaper = (submission: string | undefined) => /^(|none|on_paper)$/.test(su
  * one's score is typed in Grades). Outside tools and things that aren't graded
  * stay resources to read.
  */
-function assignmentPlan(d: CourseDoc): { target: ItemTarget; handsIn: PlannedGrade["handsIn"]; notes: Note[] } {
+function assignmentPlan(d: CourseDoc): { target: ItemTarget; handsIn: PlannedGrade["handsIn"]; fileTypes: FileType[] | null; notes: Note[] } {
   const points = d.grade?.points ?? 0;
   const handsIn = handIn(d.submission) ? "online" : onPaper(d.submission) && points > 0 && d.grade!.counts ? "paper" : null;
   const notes: Note[] = [];
   if (notAFile(d.submission)) notes.push({ code: "hand-in-not-a-file" });
   if (handsIn && d.grade && /^(pass_fail|letter_grade|gpa_scale)$/.test(d.grade.type)) notes.push({ code: "graded-by-points" });
-  return { target: handsIn ? "hand_in" : "resource", handsIn, notes };
+  const { types, left } = canvasFileTypes(d.submission, d.extensions);
+  if (left.length) notes.push({ code: "file-types-left", text: left.slice(0, 12).map((e) => `.${e.slice(0, 12)}`).join(", ") });
+  return { target: handsIn ? "hand_in" : "resource", handsIn, fileTypes: types, notes };
 }
 
 /** The course's grade setup, as the review page first shows it; null when the export has none. */
@@ -524,7 +542,7 @@ function planPages(course: CourseExport, others: PlannedItem[], placeOf: Map<str
       include: include(d), target: assignment?.target ?? null, questions: 0,
       content: { role: d.role, html: d.html, files: withSize(paths.filter((p) => sizeOf.has(p))), ...(d.slug ? { slug: d.slug } : {}) },
       notes, skipped: [], place: placeOf.get(d.id) ?? null, published: d.published,
-      ...(assignment && d.grade ? { grade: { ...d.grade, handsIn: assignment.handsIn } } : {}),
+      ...(assignment && d.grade ? { grade: { ...d.grade, handsIn: assignment.handsIn, ...(assignment.fileTypes ? { fileTypes: assignment.fileTypes } : {}) } } : {}),
     });
   }
   // Files nothing above uses (and that aren't Canvas's own course picture).

@@ -25,12 +25,29 @@ Each has a recommended answer in the place named.
 9. ~~Cleaning up unused picture files~~ **Answered Dec 20: clean up.**
    Built on `picture-cleanup` (below).
 
+# Slimmer sizes everywhere (Dec 23, 2026)
+
+Branch `claude/slimmer-sizes`, on top of `save-changes`. Review and hand test:
+`docs/review/slimmer-sizes.md`. No migrations.
+
+- Headings, tabs, buttons and spacing are smaller on every page; normal text stays 14 px.
+- Touch screens keep full-size buttons.
+
 # Fairer checking of fill in the blanks and number answers (Dec 23, 2026)
 
 Branch `claude/question-types`, on top of `save-changes`. Review and hand test:
 `docs/review/question-types.md`. One migration, database first.
 
-# Save changes on work students can open (Dec 23, 2026)
+# Choose what students can hand in (Dec 23, 2026)
+
+Branch `hand-in-file-types`, on `claude/slimmer-sizes` (`e083112`). Review and hand test:
+`docs/review/hand-in-file-types.md`. One migration, database first.
+
+- Photos, PDF files, Word files: ticked on each hand-in, with a class default.
+- A Word file becomes pages to mark; the file itself can be downloaded.
+- The Canvas import keeps the types each assignment took.
+
+# Save changes on work students can open (Dec 23, 2026): live
 
 Branch `save-changes`, on top of `d74bb8f`. Review and hand test:
 `docs/review/save-changes.md`. One migration, database first.
@@ -39,7 +56,7 @@ Branch `save-changes`, on top of `d74bb8f`. Review and hand test:
 - Leaving asks, and a closed browser loses nothing.
 - A student reading or handing in is told when the teacher changed it.
 
-# Practice and quizzes, the last bits (Dec 23, 2026)
+# Practice and quizzes, the last bits (Dec 23, 2026): live
 
 Branch `claude/practice-quiz-finish`, on `d74bb8f`. Review and hand test:
 `docs/review/practice-quiz-finish.md`. No migrations.
@@ -47,7 +64,7 @@ Branch `claude/practice-quiz-finish`, on `d74bb8f`. Review and hand test:
 - A started quiz has no links to other work.
 - A practice's score so far is the same number everywhere a teacher looks.
 
-# Canvas import: ungraded groups (Dec 23, 2026)
+# Canvas import: ungraded groups (Dec 23, 2026): live
 
 Branch `claude/canvas-ungraded-groups`, on top of 0439591. Review report:
 `docs/review/canvas-ungraded-groups.md`. One migration, database first. Not

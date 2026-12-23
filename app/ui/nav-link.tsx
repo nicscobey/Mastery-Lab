@@ -44,7 +44,7 @@ function isActive(href: string | undefined, pathname: string | null) {
 function itemClass(slim: boolean, active: boolean) {
   return `${
     slim
-      ? "flex min-h-15 w-full flex-col items-center justify-center gap-1 rounded-lg border-l-4 py-1.5 pr-1 text-center text-[13px] leading-tight"
+      ? "flex min-h-13 w-full flex-col items-center justify-center gap-1 rounded-lg border-l-4 py-1.5 pr-1 text-center text-[13px] leading-tight"
       : "flex min-h-11 items-center gap-3 rounded-lg border-l-4 pr-3 pl-2 text-base"
   } transition-colors ${active ? "border-greenline bg-white font-bold text-navy" : "border-transparent font-medium text-white hover:bg-white/14"}`;
 }
@@ -192,7 +192,7 @@ export function NavPlaceholder({ slim = false }: { slim?: boolean }) {
       <span
         aria-hidden="true"
         data-testid="nav-placeholder"
-        className={slim ? "flex min-h-15 flex-col items-center justify-center gap-2" : "flex min-h-11 items-center gap-3 px-3"}
+        className={slim ? "flex min-h-13 flex-col items-center justify-center gap-2" : "flex min-h-11 items-center gap-3 px-3"}
       >
         <span className="size-5 shrink-0 rounded bg-white/20" />
         <span className={`h-3 ${slim ? "w-12" : "w-24"} rounded bg-white/20`} />

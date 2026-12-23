@@ -217,7 +217,9 @@ export function noteText(note: Note): { text: string; attention: boolean } | nul
     case "needs-hand-in":
       return look("In Canvas, students hand something in for this. It came over as a resource to read, so set up the hand-in in STEMwise if you still want one.");
     case "hand-in-not-a-file":
-      return look("In Canvas, students typed, linked or recorded this. Here they hand in photos or a PDF, so check the instructions.");
+      return look("In Canvas, students typed, linked or recorded this. Here they hand in photos or files, so check the instructions.");
+    case "file-types-left":
+      return look(`Canvas also took ${note.text ?? "other kinds of files"}. Students can't hand those in here, so check the instructions.`);
     case "graded-by-points":
       return quiet("Canvas graded it complete or incomplete, or by letter. Here it's scored in points.");
     case "score-left-out":

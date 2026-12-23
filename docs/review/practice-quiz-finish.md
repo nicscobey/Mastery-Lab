@@ -36,7 +36,10 @@ Typecheck, lint of the changed files and unit tests. Browser, Chromium: 01, 08,
   was ticked instead. This branch doesn't touch that page.
 - `lib/test/safe-fetch.test.ts`, "too big, not found, and no answer", is
   cancelled on the cloud computer used here, as before.
-- Still to run: WebKit, the full suite on GitHub, and Mac-only.
+
+**Live Dec 23, 2026** (`1f3adb5`): [GitHub, all jobs](https://github.com/nicscobey/Mastery-Lab/actions/runs/51407252510) passed
+(browser, Chromium and WebKit: 684 passed, 0 failed; database 743; unit 947), and Mac-only
+66 passed, 0 failed.
 
 ## Hand test
 

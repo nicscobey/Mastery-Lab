@@ -6,7 +6,7 @@ import { requireTeacher } from "@/lib/auth";
 import { isUuid } from "@/lib/classes";
 import { cleanHandInSettings } from "@/lib/clean-settings";
 import { plainError, type HandInResult } from "@/lib/hand-in/errors";
-import type { RubricRow } from "@/lib/hand-in/settings";
+import { cleanFileTypes, type FileType, type RubricRow } from "@/lib/hand-in/settings";
 import { classUnitsPath, handInPath } from "@/lib/paths";
 import { createClient } from "@/lib/supabase/server";
 
@@ -47,6 +47,7 @@ export type HandInSettings = {
   points?: number;
   rubric?: RubricRow[];
   photo_sharpness?: "class" | "normal" | "relaxed" | "off";
+  file_types?: FileType[];
 };
 
 /** Any of the hand-in's settings, checked here first, then by the database. Returns the points as saved (a rubric sets them). */
@@ -70,6 +71,18 @@ export async function savePhotoSharpness(courseId: string, value: string): Promi
   if (!isUuid(courseId) || (value !== "normal" && value !== "relaxed" && value !== "off")) return invalid;
   const supabase = await createClient();
   const { error } = await supabase.rpc("save_photo_sharpness", { p_course_id: courseId, p_value: value });
+  if (error) return plainError(error);
+  refresh(courseId);
+  return { ok: true };
+}
+
+/** Class settings: what new hand-ins take (each hand-in then has its own). */
+export async function saveHandInFileTypes(courseId: string, value: FileType[]): Promise<HandInResult> {
+  await requireTeacher();
+  const types = cleanFileTypes(value);
+  if (!isUuid(courseId) || !types) return invalid;
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("save_hand_in_file_types", { p_course_id: courseId, p_types: types });
   if (error) return plainError(error);
   refresh(courseId);
   return { ok: true };

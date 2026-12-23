@@ -59,7 +59,9 @@ before the merges; what that turned up was fixed, and those specs, the ones the
 merges touched and the new spec 81 pass on the combined version. One test in
 `safe-fetch.test.ts` can't run in that container (no network).
 
-**Not run yet:** WebKit, the full GitHub checks, and the Mac-only specs.
+**Live Dec 23, 2026** (`1f3adb5`): [GitHub, all jobs](https://github.com/nicscobey/Mastery-Lab/actions/runs/51407252510) passed
+(browser, Chromium and WebKit: 684 passed, 0 failed; database 743; unit 947), and Mac-only
+66 passed, 0 failed.
 
 Older specs changed only where they expected open work to save by itself (06, 07,
 11, 15, 32, 44, 45, 52, 63, 64, 87, 91, 93). Fixed along the way: the "Open" label

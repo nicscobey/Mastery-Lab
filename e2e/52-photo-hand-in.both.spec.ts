@@ -121,7 +121,7 @@ test("2. the student adds pages; blurry and dark ones keep Hand in off until rem
   studentUrl = new URL(page.url()).pathname;
   await expect(page.getByTestId("hand-in-instructions")).toContainText("Do problems 1 to 6.");
   await expect(page.getByTestId("hand-in-instructions").getByRole("listitem")).toHaveText("Hand in a photo of each page.");
-  await expect(page.getByText("Take a photo of each page of your work.")).toBeVisible();
+  await expect(page.getByText("Take a photo of each page of your work, or choose a PDF.")).toBeVisible();
   await expect(page.getByTestId("hand-in-submit")).toBeDisabled();
 
   // Three photos, then a two-page PDF.

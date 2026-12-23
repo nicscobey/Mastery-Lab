@@ -389,7 +389,7 @@ test("the top is white; every tab has an outline, and the open one joins the pag
   const looks = await tab.evaluateAll((all) =>
     all.map((e) => {
       const s = getComputedStyle(e);
-      return { open: e.getAttribute("aria-current") === "page", fill: s.backgroundColor, side: s.borderLeftColor, top: s.borderTopColor, bottom: s.borderBottomColor, tall: e.getBoundingClientRect().height >= 46 };
+      return { open: e.getAttribute("aria-current") === "page", fill: s.backgroundColor, side: s.borderLeftColor, top: s.borderTopColor, bottom: s.borderBottomColor, tall: e.getBoundingClientRect().height >= 38 };
     }),
   );
   const line = "rgb(154, 164, 175)";
@@ -400,6 +400,12 @@ test("the top is white; every tab has an outline, and the open one joins the pag
         : { open: false, fill: gray, side: line, top: line, bottom: line, tall: true },
     );
   expect(looks.filter((t) => t.open)).toHaveLength(1);
+  // The row of tabs cuts off what's outside it, so the keyboard's gold ring goes inside the tab.
+  await tab.nth(1).focus();
+  await page.keyboard.press("Tab");
+  await expect(tab.nth(2)).toBeFocused();
+  await expect(tab.nth(2)).toHaveCSS("outline", /rgb\(242, 161, 0\)/);
+  await expect(tab.nth(2)).toHaveCSS("outline-offset", "-3px");
 
   // An editor's steps say how far each one is: a circle, and words for a screen reader.
   await page.goto(`/classes/${k.courseId}/tests/${k.quizId}?tab=questions`);
@@ -468,4 +474,33 @@ test("editing an assessment: the tabs stay in view while the page scrolls, and a
     await expect(page.getByTestId("panel-questions")).toBeVisible();
     await expect.poll(() => page.evaluate(() => window.scrollY)).toBeLessThan(20);
   }
+});
+
+test("sizes: slim with a mouse, easy to tap on a touch screen", async ({ page, browser }) => {
+  const k = await seedChoicesClass(`k88s-${test.info().project.name}`);
+  await signIn(page, k.teacherEmail);
+  await page.goto("/");
+  await closeTour(page);
+  const state = await page.context().storageState();
+  const tall = (p: Page, css: string) => p.locator(css).filter({ visible: true }).first().evaluate((e) => Math.round(e.getBoundingClientRect().height));
+  const units = `/classes/${k.courseId}/units`;
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto(units);
+  await settled(page);
+  expect(await tall(page, ".page-tab")).toBe(38);
+  expect(await tall(page, "main .btn-main")).toBe(34);
+  expect(await tall(page, ".chip")).toBe(30);
+  // + New opens in full, not under the menu at the left, also when the filters fill the first line.
+  await page.locator("main summary, main button").filter({ hasText: "+ New", visible: true }).first().click();
+  const item = page.getByText("A timed quiz or test").filter({ visible: true });
+  await expect(item).toBeVisible();
+  const menu = await page.locator("nav").first().evaluate((e) => e.getBoundingClientRect().right);
+  expect((await item.boundingBox())!.x).toBeGreaterThan(menu);
+  // A tablet as wide as a computer, but touched: everything keeps its full height.
+  const tablet = await browser.newContext({ storageState: state, viewport: { width: 1180, height: 820 }, hasTouch: true, isMobile: true });
+  const touch = await tablet.newPage();
+  await touch.goto(units);
+  await settled(touch);
+  for (const css of [".page-tab", "main .btn-main"]) expect(await tall(touch, css), css).toBeGreaterThanOrEqual(44);
+  await tablet.close();
 });

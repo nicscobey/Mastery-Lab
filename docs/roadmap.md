@@ -90,15 +90,15 @@ Small entries that no stage names come after stage 5.
 - [x] **Live (Dec 23, 2026): full screen for practice** as a setting (above;
   `docs/review/student-ready.md`).
 - [x] **Practice shows progress and earns part credit** ("Designed as one" › 5). Part
-  credit is **live (Dec 23, 2026**; `docs/part-credit-design.md`). Built, not live
-  yet: every "so far" number is that same score (`docs/review/practice-quiz-finish.md`).
+  credit is **live (Dec 23, 2026**; `docs/part-credit-design.md`), and
+  so is every "so far" number showing that same score (`docs/review/practice-quiz-finish.md`).
   Hints join the rule when they're built (2026-12-05, item 1).
 - [x] **Live (Dec 23, 2026): late policy** chosen when setting up a class (above).
 - [x] **Live (Dec 23, 2026;** `docs/safer-assign-design.md`**): a safety step on Assign:** no period is ticked in advance, the button
   says what will happen ("Open to Periods 3 and 5 now"), a missing due date is
   pointed out, and Undo works until a student starts.
-- [x] **Quiz clock** (the clock and one total time are **live, Dec 23, 2026**; the
-  "Previous" link is built, not live yet: `docs/review/practice-quiz-finish.md`): it starts with the first question, not before the "Enter
+- [x] **Quiz clock** (all **live, Dec 23, 2026**; the "Previous" link:
+  `docs/review/practice-quiz-finish.md`): it starts with the first question, not before the "Enter
   full screen" step. Show one total time everywhere (45 min, not "30 min (+15
   extra)" in one place and 45 in another). Take the "Previous" link off that
   screen.
@@ -172,10 +172,12 @@ Leave the year out of dates in the current school year.
 - [ ] **Rosters** from the school's system, and **grades sent back** to it, so
   nothing is typed twice ("Leaving Canvas", 2026-12-18).
 - [ ] **Canvas import:** old quizzes (2026-12-22, item 1), then essays, matching,
-  dropdowns, ordering and hot spot questions.
+  dropdowns, ordering and hot spot questions. Canvas rubrics come over with full
+  rubrics (2026-12-23, item 2).
 - [ ] **Grading:** essays and typed or file hand-ins (2026-12-18, items 1 and 2),
-  rubrics, part credit for units and sig figs (item 5), and what's left of
-  changing grades (Canvas course features, item 4; 2026-12-09, item 1).
+  full rubrics (2026-12-23, item 2), part credit for units and sig figs
+  (2026-12-18, item 5), and what's left of changing grades (Canvas course
+  features, item 4; 2026-12-09, item 1).
 - [ ] **Give work to only some students,** and student groups ("Designed as one" ›
   4).
 - [ ] **Co-teachers and private notes** (Canvas course features, item 6).
@@ -199,6 +201,8 @@ Leave the year out of dates in the current school year.
   item 1), and balancing equations (2026-12-10).
 - [ ] Peer review, comments shared across a department, comparing school years,
   the message picker, and portfolios.
+- [ ] Standards tags on skills, with Canvas outcomes (2026-12-23, item 3). Low
+  priority.
 
 ## Designed as one (merged 2026-12-23)
 
@@ -522,7 +526,7 @@ Drafts save by themselves. Once students can open something, edits wait for
 
 - **Live (Dec 23, 2026):** dates and category weights wait for a click
   (`docs/review/confirm-dates-and-weights.md`).
-- **Built, not live yet:** the bar along the bottom, what changed, cancel,
+- **Live (Dec 23, 2026):** the bar along the bottom, what changed, cancel,
   asking on leaving, and what a student sees partway through
   (`docs/review/save-changes.md`).
 
@@ -788,6 +792,75 @@ separate Pages/Files/Outcomes areas, Blueprint courses, analytics charts.
 
 **Merged 2026-12-23** into "Designed as one" › 5. Grades people can follow.
 
+### 2. Full rubrics
+
+Nic asked for rubrics on Dec 23. A simple kind is already live, so this makes
+it complete instead of starting over.
+
+**Live today, on hand-ins only:** up to 20 rows, each with a name and points,
+that add up to the hand-in's points. Students can open "How it's scored" on the
+hand-in's page. The grader has point buttons for each row, and students see
+their points per row once scores are shown.
+
+**New**
+
+- **Levels in each row:** for example Complete 4, Partly 2, Missing 0, each with
+  a short description of what that work looks like. Click a level to score the
+  row, or type any points in between. A row can still be points only.
+- **A comment on a row,** next to its score.
+- **Save and reuse:** a teacher's own list of rubrics. Using one makes a copy, so
+  changing it later never changes work already set up. Sharing across a
+  department goes with shared comments (2026-12-18, item 4).
+- **On more kinds of work:** written answers on quizzes and tests, and typed or
+  file hand-ins, as each is built. Labs keep their own scoring.
+- **For students:** the whole rubric before they start, and the level they
+  reached, its description and the comment once scores are shared. A parent sees
+  what the student sees. On a phone, each row stacks instead of scrolling
+  sideways.
+- **For the teacher:** how the class did on each row, so it's clear what to
+  reteach (suggested).
+- **Link a row to a skill,** so it counts as evidence in skills grading
+  (suggested; "Designed as one" › 5).
+- **Changing a rubric after grading started** never changes scores already given.
+  STEMwise says how many students were graded with the old one.
+
+**Rubrics from a Canvas course**
+
+- Today the import only counts a course's rubrics and lists them as left behind.
+- Bring over each rubric with its rows, levels, descriptions and points, attach
+  it to the work it belongs to, and put the rest in the teacher's list.
+- Anything that doesn't fit, such as a level that covers a range of points or a
+  rubric whose total differs from the work's points, is shown in the review step,
+  never changed silently.
+- **Needs first:** a real Canvas export that has rubrics. The course tested so
+  far has none.
+
+**Order:** levels, comments and reuse on hand-ins first, then the Canvas import,
+then the other kinds of work.
+
+### 3. Standards on skills, and Canvas outcomes (later, low priority)
+
+Nic asked on Dec 23 whether Canvas outcomes need a match in STEMwise. A Canvas
+outcome is a learning goal, such as "Can balance chemical equations". Teachers
+attach outcomes to questions or rubric rows, and Canvas shows how each student
+is doing on each one, apart from the grade.
+
+- **Skills already do most of this:** every bank question belongs to a skill, and
+  each student has a level in it. So no second system, and no separate Outcomes
+  area.
+- **What's missing is official standards,** such as NGSS, where one standard
+  often covers several skills. A teacher or admin could tag a skill with one or
+  more standards. Optional, and out of the way for anyone who doesn't use it.
+- **Later still:** progress by standard, for a class or the whole school, worked
+  out from the skill levels.
+- **Canvas import:** a course's outcomes come over as these tags, matched to
+  skills in the review step. Rubric rows tied to an outcome keep the link (item
+  2). Today the import only counts outcomes and lists them as left behind.
+
+**Before building:** find out whether the school reports on standards (Nic
+thinks not, but isn't sure), and get a Canvas export that has outcomes. The
+course tested so far has none.
+
 ## New ideas (2026-12-22): more from Canvas, settings and admin
 
 Nic's list, with screenshots of Canvas's account menu, feature options and
@@ -1010,7 +1083,7 @@ What a teacher still needs from Canvas once STEMwise replaces it:
 - Assignment groups and weights: gradebook categories.
 - Typed essays, graded in the grader.
 - Hot spot, matching, dropdowns, ordering and categorizing questions.
-- Rubrics (and outcomes seeding skills).
+- Rubrics: see 2026-12-23, item 2. Outcomes: see 2026-12-23, item 3.
 - Discussions and announcements: decided, see "Designed as one" › 2 and 3.
 - LTI apps, as links only.
 - Locking modules in order: see "Finish in order" in "Designed as one" › 4.
@@ -1027,6 +1100,9 @@ for other kinds of items too: labs and typed answers.
 
 Hand-ins that are typed or a file (a Google Doc, slides) instead of photos
 of paper.
+
+Word files and the choice of file types per hand-in are built, not live yet
+(`docs/review/hand-in-file-types.md`). Left: typed, Google Docs, slides.
 
 ### 3. Peer review of hand-ins
 

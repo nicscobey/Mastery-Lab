@@ -200,19 +200,22 @@ The look since Dec 2026 ("look 38"). Colors and shared shapes live in
   or `panel` and `bar`) with navy words. No shadows, except on what floats:
   menus and pop-ups. That pale line is only for panels: a button or box
   needs the darker one (`border-box`).
-- **The menu** on computers is 92 px wide, an icon above each word. My
+- **The menu** on computers is 80 px wide, an icon above each word. My
   Classes opens the classes beside it, and the person's name opens Your
   profile and Sign out: on a press, never on hover, over the page. On phones
   the classes are listed in the menu itself.
-- **Sizes:** normal text 14 px, never under 13; page names 22;
-  panel titles 16. With a mouse, buttons and boxes are 38 px high and
-  small ones 32. On a touch screen both are 44, and text in boxes is 16 (or
-  iPhones zoom in).
+- **Sizes:** normal text 14 px, never under 13; page names 20; panel titles 15;
+  an open unit's name 18. Space between panels, and inside their edges, is 16.
+  With a mouse, tabs are 38 px high, buttons and boxes 34, small buttons, filters
+  and icon buttons 30. On a touch screen all of them are 44, and text in boxes is
+  16 (or iPhones zoom in). Practice and assessments keep their bigger text and
+  answers. New pages use the shared pieces and never set their own sizes.
 - **Pages you edit** keep the name and the tabs in view together while they
   scroll; on a small screen, only the tabs. Nothing slides under the top.
 - **Contrast:** words at least 4.5 to 1, borders and icons that carry meaning
   at least 3 to 1. Color is never the only sign: add a word or an icon.
-- **Focus** shows a gold ring with a dark edge, everywhere.
+- **Focus** shows a gold ring with a dark edge, everywhere. In a row that scrolls or
+  clips (tabs, List / Week by week), the ring goes inside the button.
 - **Pop-ups** use `PopUp`; "Are you sure?" uses `askConfirm`, never the
   browser's own box. The button says what it does ("Delete unit").
 - **Messages** use `Message`: an icon, a heading and what to do next.

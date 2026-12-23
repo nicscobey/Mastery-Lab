@@ -168,7 +168,7 @@ export function GradesTable({ grades, courseId, policy }: { grades: ClassGrades;
                   <td className="grades-total" data-testid="class-grade">
                     <ClassGradeBox
                       href={r.isTest ? null : `${studentPath(courseId, r.studentId, { period: selected?.id, semester: grades.semester })}#class-grade`}
-                      label={`${r.name}: class grade ${r.classGrade === null ? "not yet" : `${gradeText(r.classGrade)}${r.letter ? `, ${r.letter}` : ""}`}, how it's worked out`}
+                      label={`${r.name}: class grade ${r.classGrade === null ? "None yet" : `${gradeText(r.classGrade)}${r.letter ? `, ${r.letter}` : ""}`}, how it's worked out`}
                     >
                       {r.classGrade === null ? <span className="font-normal text-slate-500">None yet</span> : gradeText(r.classGrade)}
                       {r.letter && <span className="ml-2" data-testid="letter">{r.letter}</span>}

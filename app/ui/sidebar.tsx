@@ -25,7 +25,7 @@ async function UserCard({ slim }: { slim: boolean }) {
   if (!user) return null;
   if (slim) {
     return (
-      <div className="mx-2 border-t border-white py-2">
+      <div className="mx-1.5 border-t border-white py-2">
         <PersonButton name={user.displayName} role={roleLabel(user)}>
           <SignOutButton className="min-h-11 w-full px-4.5 text-left text-ink hover:bg-gray" />
         </PersonButton>
@@ -98,7 +98,7 @@ function UserCardSkeleton() {
 function Menu({ slim = false }: { slim?: boolean }) {
   return (
     <>
-      <nav aria-label="Main" className={`flex flex-1 flex-col overflow-y-auto ${slim ? "gap-2 px-2 py-1" : "gap-1 px-3 py-3"}`}>
+      <nav aria-label="Main" className={`flex flex-1 flex-col overflow-y-auto ${slim ? "gap-2 px-1.5 py-1" : "gap-1 px-3 py-3"}`}>
         <Suspense fallback={<NavPlaceholder slim={slim} />}>
           <RoleNav slim={slim} />
         </Suspense>
@@ -131,8 +131,8 @@ export function Sidebar() {
       </header>
 
       {/* Computers: always there */}
-      <aside className="app-nav hidden bg-navy lg:fixed lg:inset-y-0 lg:z-30 lg:flex lg:w-[92px] lg:flex-col print:hidden">
-        <div className="flex justify-center py-5">
+      <aside className="app-nav hidden bg-navy lg:fixed lg:inset-y-0 lg:z-30 lg:flex lg:w-20 lg:flex-col print:hidden">
+        <div className="flex justify-center py-3.5">
           <Logo onDark mark />
         </div>
         <Menu slim />

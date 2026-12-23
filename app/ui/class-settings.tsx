@@ -9,8 +9,8 @@ import { GameModeSettings } from "@/app/ui/game-mode-settings";
 import { GradeViewSetting } from "@/app/ui/grade-view-controls";
 import { LetterSetting } from "@/app/ui/letter-setting";
 import { UnitViewSetting } from "@/app/ui/unit-view-setting";
-import { PhotoCheckSettings } from "@/app/ui/photo-check-settings";
-import type { Sharpness } from "@/lib/hand-in/settings";
+import { HandInDefaults } from "@/app/ui/hand-in/hand-in-defaults";
+import type { FileType, Sharpness } from "@/lib/hand-in/settings";
 import { LatePolicyCard } from "@/app/ui/late-policy-card";
 import { inputClass, primaryButtonClass, secondaryButtonClass } from "@/app/ui/form-styles";
 import { Message } from "@/app/ui/message";
@@ -71,6 +71,7 @@ export function ClassSettings({
   gradeView,
   letters,
   photoCheck,
+  fileTypes,
 }: {
   courseId: string;
   settings: GradebookSettings;
@@ -92,6 +93,8 @@ export function ClassSettings({
   letters: CourseGrading;
   /** The class's photo check for hand-ins. */
   photoCheck: Sharpness;
+  /** What new hand-ins take. */
+  fileTypes: FileType[];
 }) {
   // The saved categories, for the defaults' category menus.
   const [saved, setSaved] = useState<SavedCategory[]>(() => settings.categories.map(({ id, name, weight, weightDraft }) => ({ id, name, weight, draft: weightDraft })));
@@ -124,7 +127,7 @@ export function ClassSettings({
             <Defaults courseId={courseId} defaults={settings.defaults} drafts={settings.drafts} categories={saved} sheets={sheets} />
             <UnitViewSetting courseId={courseId} initial={unitView} initialSwitch={unitViewSwitch} />
             <GameModeSettings courseId={courseId} initial={game} />
-            <PhotoCheckSettings courseId={courseId} initial={photoCheck} />
+            <HandInDefaults courseId={courseId} initial={photoCheck} initialTypes={fileTypes} />
           </fieldset>
           <Card title="More settings for this class">
             <ul className="divide-y divide-slate-100 text-sm">

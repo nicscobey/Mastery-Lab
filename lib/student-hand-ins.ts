@@ -1,7 +1,7 @@
 import { io } from "next/cache";
 import { isUuid } from "@/lib/classes";
 import { feedbackByVersion, type Feedback } from "@/lib/hand-in/feedback";
-import type { RubricRow, Sharpness } from "@/lib/hand-in/settings";
+import { cleanFileTypes, FIRST_FILE_TYPES, type FileType, type RubricRow, type Sharpness } from "@/lib/hand-in/settings";
 import { BUCKET } from "@/lib/hand-in/stitch-run";
 import { filesFor } from "@/lib/content-files-data";
 import type { FileMap } from "@/lib/rich-render";
@@ -26,6 +26,8 @@ export type DraftPage = {
   height: number | null;
   sharpness: number | null;
   brightness: number | null;
+  /** The Word file it was made from. */
+  originalName: string | null;
   /** A signed link to its thumbnail (or the photo). */
   thumbUrl: string | null;
 };
@@ -56,6 +58,8 @@ export type MyHandIn = {
   points: number;
   rubric: RubricRow[];
   sharpness: Sharpness;
+  /** What the teacher takes. */
+  fileTypes: FileType[];
   opensAt: string;
   dueAt: string | null;
   /** The last time to hand in (null: any time). */
@@ -85,7 +89,7 @@ export async function getMyHandIn(assignmentId: string): Promise<MyHandIn | null
   const supabase = await createClient();
   const { data: row, error } = await supabase
     .from("my_hand_ins")
-    .select("hand_in_assignment_id, course_id, title, instructions, instructions_html, points, rubric, photo_sharpness, opens_at, effective_due_at, close_at, status, excused")
+    .select("hand_in_assignment_id, course_id, title, instructions, instructions_html, points, rubric, photo_sharpness, opens_at, effective_due_at, close_at, status, excused, file_types")
     .eq("hand_in_assignment_id", assignmentId)
     .maybeSingle();
   if (error) throw new Error("Could not load this hand-in.");
@@ -96,7 +100,7 @@ export async function getMyHandIn(assignmentId: string): Promise<MyHandIn | null
     supabase.from("courses").select("name").eq("id", row.course_id).maybeSingle(),
     supabase
       .from("hand_in_pages")
-      .select("id, version_id, position, rotation, kind, source, path, thumb_path, width, height, sharpness, brightness")
+      .select("id, version_id, position, rotation, kind, source, path, thumb_path, width, height, sharpness, brightness, original_name")
       .eq("assignment_id", assignmentId)
       .eq("student_id", me)
       .order("position"),
@@ -131,6 +135,7 @@ export async function getMyHandIn(assignmentId: string): Promise<MyHandIn | null
     points: Number(row.points),
     rubric: (row.rubric as RubricRow[]) ?? [],
     sharpness: row.photo_sharpness as Sharpness,
+    fileTypes: cleanFileTypes(row.file_types) ?? FIRST_FILE_TYPES,
     opensAt: row.opens_at as string,
     dueAt: (row.effective_due_at as string | null) ?? null,
     closeAt: (row.close_at as string | null) ?? null,
@@ -147,6 +152,7 @@ export async function getMyHandIn(assignmentId: string): Promise<MyHandIn | null
       height: (p.height as number | null) ?? null,
       sharpness: (p.sharpness as number | null) ?? null,
       brightness: (p.brightness as number | null) ?? null,
+      originalName: (p.original_name as string | null) ?? null,
       thumbUrl: urls.get((p.thumb_path ?? p.path) as string) ?? null,
     })),
     versions: (versions.data ?? []).map((v) => ({

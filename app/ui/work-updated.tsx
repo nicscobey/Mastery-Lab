@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { useInBrowser } from "@/app/ui/local-time";
 import { PopUp } from "@/app/ui/pop-up";
+import { FIRST_FILE_TYPES, fileTypesText, type FileType } from "@/lib/hand-in/settings";
 import { changeLine, textChange, type ChangeLine } from "@/lib/open-work";
 import { createClient } from "@/lib/supabase/client";
 
@@ -54,7 +55,7 @@ export function ReadingUpdated({ kind, id, version }: { kind: "resource" | "syll
   );
 }
 
-type HandInParts = { html: string; points: number; rubric: { title: string; points: number }[] };
+type HandInParts = { html: string; points: number; rubric: { title: string; points: number }[]; /** Missing in what was seen before file types could be chosen. */ fileTypes?: FileType[] };
 
 /**
  * A hand-in the student is partway through: the page takes the new
@@ -138,10 +139,12 @@ function partsChanged(wasJson: string, nowJson: string): ChangeLine[] {
   try {
     const was = JSON.parse(wasJson) as HandInParts;
     const now = JSON.parse(nowJson) as HandInParts;
+    const types = (p: HandInParts) => fileTypesText(p.fileTypes ?? FIRST_FILE_TYPES);
     const rows = (p: HandInParts) => p.rubric.map((r) => `${r.title}, ${r.points}`).join("; ");
     return [
       ...textChange("Instructions", was.html, now.html),
       ...(was.points !== now.points ? [changeLine("Points", String(was.points), String(now.points))] : []),
+      ...(types(was) !== types(now) ? [changeLine("File types", types(was), types(now))] : []),
       ...(rows(was) !== rows(now) ? [changeLine("Scoring", rows(was), rows(now))] : []),
     ];
   } catch {

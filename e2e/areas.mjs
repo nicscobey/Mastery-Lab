@@ -77,6 +77,7 @@ export const SPEC_PAGES = {
   '89-letter-grades.both': ['login', 'admin', 'classes/*/grades/**', 'classes/*/settings/**', 'classes/*/students/*/**'],
   '95-confirm-dates.both': ['login', 'classes/*/tests/**', 'classes/*/grades/**', 'classes/*/settings/**'],
   '81-save-changes.both': ['login', 'classes/*', 'classes/*/tests/**', 'classes/*/resources/*/**', 'hand-ins/*/**', 'resources/*/**'],
+  '56-hand-in-file-types.both': ['login', 'classes/*/hand-ins/**', 'classes/*/settings/**', 'hand-ins/*/**'],
   '90-drop-lowest.both': ['login', 'classes/*/grades/**', 'classes/*/settings/**', 'classes/*/students/*/**'],
   '91-semesters.both': ['login', 'admin', 'classes', 'classes/*/grades/**', 'classes/*/students/*/**', 'classes/*/practice/**'],
   '92-close-semester.both': ['login', 'admin', 'classes/*', 'classes/*/grades/**'],
