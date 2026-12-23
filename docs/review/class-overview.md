@@ -46,8 +46,10 @@ expected the old tabs, were updated and pass. On `5a1a790`, also the resources, 
 and hand-in database tests. Older specs changed only for the new address of Unit work,
 the tab names, and where a pinned resource is.
 
-**Left:** Safari (`88-class-overview` also runs in WebKit), the full GitHub checks,
-Mac-only.
+**Live Dec 23, 2026** (`fb08a50`): [GitHub, all jobs](https://github.com/nicscobey/Mastery-Lab/actions/runs/51450959740) passed (browser 712, 0 failed; database 779; unit 965), and Mac-only 72 passed, 0 failed.
+Both needed one more run. On GitHub, spec 88 clicked while the page was still changing back
+to its full size (the test now waits; that fix goes with the next release). On the Mac,
+density drew 24 frames a second while the Mac was busy, then 32 once it was calm.
 
 ## Hand test
 

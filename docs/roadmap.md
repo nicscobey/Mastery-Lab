@@ -1101,7 +1101,7 @@ for other kinds of items too: labs and typed answers.
 Hand-ins that are typed or a file (a Google Doc, slides) instead of photos
 of paper.
 
-Word files and the choice of file types per hand-in are built, not live yet
+Word files and the choice of file types per hand-in are live (Dec 23, 2026)
 (`docs/review/hand-in-file-types.md`). Left: typed, Google Docs, slides.
 
 ### 3. Peer review of hand-ins
@@ -1444,7 +1444,7 @@ teacher" for students. Design notes: `docs/review/message-students.md`.
   an automatic table of contents; prints cleanly; reads well on a phone.
 - **Class-wide resources** (supply list, lab safety contract) are pinned
   at the top of the class home page.
-- **Class home page for students and parents** (Nic, 2026-12-23): built, not live yet
+- **Class home page for students and parents** (Nic, 2026-12-23): live Dec 23, 2026
   (`docs/review/class-overview.md`). Class news goes at its top once that's built.
 - **Later:** draft/publish and "show starting Monday" per period, an
   optional "Mark as read" for students and "22 of 30 opened" for the

@@ -78,6 +78,8 @@ The spot check was done by comparing: all 22 functions on the live database matc
 8. On your phone, open a practice with a number question as a student. Tap ±
    and × 10ⁿ, and check that "You entered" follows.
 
+Parts 2 to 4 below: **Live Dec 23, 2026** (`fb08a50`): [GitHub, all jobs](https://github.com/nicscobey/Mastery-Lab/actions/runs/51450959740) passed (browser 712, 0 failed; database 779; unit 965), and Mac-only 72 passed, 0 failed.
+
 # Part 2: partial points and word banks (Dec 23, 2026)
 
 - **Partial points on tests** can be turned off for one fill in the blanks or
