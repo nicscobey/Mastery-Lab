@@ -25,6 +25,15 @@ Each has a recommended answer in the place named.
 9. ~~Cleaning up unused picture files~~ **Answered Dec 20: clean up.**
    Built on `picture-cleanup` (below).
 
+# Sizes, gray text and scrolling (Dec 22, 2026)
+
+Branch `claude/project-thread-gg6uio`. Review: `docs/review/look-sizes.md`.
+No migrations.
+
+- Text, buttons and boxes are back to about their old sizes; gray text is
+  darker.
+- The tabs stay in view while an assessment is edited.
+
 # The new look (Dec 22, 2026)
 
 Branch `claude/project-thread-gg6uio` (on the gradebook and the Units view).

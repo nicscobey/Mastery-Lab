@@ -12,7 +12,7 @@
   --color-paleblue: #e3ecf6;
   --color-stripe: #dfe9f4;
   --color-ink: #0b1b2e;
-  --color-muted: #40546b;
+  --color-muted: #2e4157;
   --color-box: #4a6078;
   --color-itemline: #8497ab;
   --color-tableline: #aebdce;
@@ -37,11 +37,11 @@
   --color-brand-50: #e3ecf6;
   --color-brand-100: #d6e2ef;
   --color-brand-200: #b5cce4;
-  --text-color-slate-300: #40546b;
-  --text-color-slate-400: #40546b;
-  --text-color-slate-500: #40546b;
-  --text-color-slate-600: #33475d;
-  --text-color-slate-700: #22354b;
+  --text-color-slate-300: #2e4157;
+  --text-color-slate-400: #2e4157;
+  --text-color-slate-500: #2e4157;
+  --text-color-slate-600: #26384d;
+  --text-color-slate-700: #1c2e43;
   --text-color-slate-800: #14263b;
   --text-color-slate-900: #0b1b2e;
   --text-color-brand-600: #003260;
@@ -100,8 +100,8 @@
   --background-color-sky-50: #e3ecf6;
   --background-color-sky-100: #d6e2ef;
   --background-color-violet-50: #e3ecf6;
-  --text-sm: 0.9375rem;
-  --text-sm--line-height: calc(1.375 / 0.9375);
+  --text-sm: 0.875rem;
+  --text-sm--line-height: calc(1.25 / 0.875);
   --text-xs: 0.8125rem;
   --text-xs--line-height: calc(1.125 / 0.8125);
   --radius-xl: 0.625rem;
@@ -125,11 +125,11 @@
   --color-brand-50: #e3ecf6;
   --color-brand-100: #d6e2ef;
   --color-brand-200: #b5cce4;
-  --text-color-slate-300: #40546b;
-  --text-color-slate-400: #40546b;
-  --text-color-slate-500: #40546b;
-  --text-color-slate-600: #33475d;
-  --text-color-slate-700: #22354b;
+  --text-color-slate-300: #2e4157;
+  --text-color-slate-400: #2e4157;
+  --text-color-slate-500: #2e4157;
+  --text-color-slate-600: #26384d;
+  --text-color-slate-700: #1c2e43;
   --text-color-slate-800: #14263b;
   --text-color-slate-900: #0b1b2e;
   --text-color-brand-600: #003260;
@@ -188,8 +188,8 @@
   --background-color-sky-50: #e3ecf6;
   --background-color-sky-100: #d6e2ef;
   --background-color-violet-50: #e3ecf6;
-  --text-sm: 0.9375rem;
-  --text-sm--line-height: calc(1.375 / 0.9375);
+  --text-sm: 0.875rem;
+  --text-sm--line-height: calc(1.25 / 0.875);
   --text-xs: 0.8125rem;
   --text-xs--line-height: calc(1.125 / 0.8125);
   --radius-xl: 0.625rem;
@@ -454,7 +454,7 @@
 }
 @media (min-width: 640px) {
   .page-title {
-    font-size: 1.875rem;
+    font-size: 1.625rem;
   }
 }
 @media (orientation: landscape) and (max-height: 500px) and (max-width: 1023px) {
@@ -484,7 +484,7 @@
   min-height: 44px;
   padding: 0 1rem;
   border-radius: 8px 8px 0 0;
-  font-size: 0.9375rem;
+  font-size: 0.875rem;
   font-weight: 500;
   white-space: nowrap;
   color: #fff;
@@ -544,10 +544,10 @@
 .panel-title {
   margin: -1.25rem -1.25rem 1rem !important; /* over the panel's own space-y */
   border-radius: 8.5px 8.5px 0 0;
-  padding: 0.75rem 1.25rem;
+  padding: 0.625rem 1.25rem;
   background: var(--color-navy);
-  font-size: 1.25rem;
-  line-height: 1.75rem;
+  font-size: 1rem;
+  line-height: 1.5rem;
   font-weight: 700;
   color: #fff;
 }
@@ -577,7 +577,7 @@
   border: 1.5px solid var(--color-navy);
   border-radius: 8px;
   padding: 0.5rem 1rem;
-  font-size: 0.9375rem;
+  font-size: 0.875rem;
   line-height: 1.25rem;
   font-weight: 600;
   white-space: nowrap;
@@ -933,7 +933,7 @@ details[open] > .unit-summary .unit-current {
   justify-content: center;
   gap: 0.375rem;
   padding: 0 0.875rem;
-  font-size: 0.9375rem;
+  font-size: 0.875rem;
   font-weight: 600;
   white-space: nowrap;
   color: var(--color-ink);
@@ -1007,7 +1007,7 @@ details[open] > .unit-summary .unit-current {
   justify-content: center;
   border: 1.5px solid var(--color-navy);
   background: #fff;
-  font-size: 0.9375rem;
+  font-size: 0.875rem;
   font-weight: 700;
   color: var(--color-navy);
 }
@@ -1093,8 +1093,8 @@ fieldset:disabled .answer:not(.answer-right, .answer-wrong, .answer-on):hover {
   min-width: 100%;
   border-collapse: separate;
   border-spacing: 0;
-  font-size: 0.9375rem;
-  line-height: 1.375rem;
+  font-size: 0.875rem;
+  line-height: 1.25rem;
   font-variant-numeric: tabular-nums;
 }
 .grades-table :is(th, td) {
@@ -1258,8 +1258,8 @@ fieldset:disabled .answer:not(.answer-right, .answer-wrong, .answer-on):hover {
   border: 1.5px solid;
   border-radius: 10px;
   padding: 0.75rem 1rem;
-  font-size: 0.9375rem;
-  line-height: 1.375rem;
+  font-size: 0.875rem;
+  line-height: 1.25rem;
   color: var(--color-ink);
 }
 .message-good {
@@ -1328,6 +1328,107 @@ p[class*="rounded"]:is([class*="bg-amber-50"], [class*="bg-red-50"]):not(.messag
   mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round'%3E%3Ccircle cx='10' cy='10' r='8'/%3E%3Cpath d='M10 5.8v4.8M10 13.9v.1'/%3E%3C/svg%3E") center / contain no-repeat;
 }
 
+/* With a mouse: rows, buttons and boxes as close together as they were before the new look.
+   On a touch screen they stay 44px high, to be easy to tap. */
+@media (min-width: 1024px) and (pointer: fine) {
+  .btn,
+  .box-input,
+  .page-top .title-input {
+    min-height: 38px;
+  }
+  .btn {
+    padding-block: 0.375rem;
+  }
+  .btn-small,
+  .page-top .btn-small:not(.menu *) {
+    min-height: 32px;
+    font-size: 0.8125rem;
+  }
+  .box-input {
+    font-size: 0.875rem;
+    line-height: 1.25rem;
+  }
+  .page-tab {
+    min-height: 40px;
+  }
+  .menu-item {
+    min-height: 36px;
+    font-size: 0.875rem;
+  }
+  .segment,
+  .chip {
+    min-height: 32px;
+    padding-inline: 0.75rem;
+  }
+  .icon-button {
+    width: 32px;
+    height: 32px;
+  }
+}
+
+}
+
+/* A panel's title is one size, wherever the panel is. */
+.bar:is(h2, h3),
+.bar :is(h2, h3):not(.sr-only) {
+  font-size: 1rem;
+  line-height: 1.5rem;
+}
+
+/* A choice of views and a tick box on blue: white edges, and what's chosen is white. */
+:is(.page-top, .bar) .segments:not(.paper *) {
+  border-color: #fff;
+  background: transparent;
+}
+:is(.page-top, .bar) .segment:not(.paper *) {
+  color: #fff;
+}
+:is(.page-top, .bar) .segment:not(.paper *):hover {
+  background: rgb(255 255 255 / 0.16);
+}
+:is(.page-top, .bar) .segment:is([aria-current="page"], [aria-pressed="true"], [aria-checked="true"]):not(.paper *) {
+  background: #fff;
+  color: var(--color-navy);
+}
+:is(.page-top, .bar, .on-dark) input[type="checkbox"]:not(.paper *, .sr-only) {
+  border-color: #fff;
+}
+:is(.page-top, .bar, .on-dark) input[type="checkbox"]:checked:not(.paper *, .sr-only) {
+  background-color: #fff;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' fill='none' stroke='%23003260' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2.5 6.2 5 8.5l4.5-5'/%3E%3C/svg%3E");
+}
+
+/* The top of a page you edit stays in view: with room, the name, its buttons and the tabs (the way back
+   scrolls off first); on a small screen only the tabs, since the rest would fill half of it. */
+.editor-top {
+  position: sticky;
+  top: 0;
+  z-index: 26;
+}
+@media (min-width: 1024px) and (min-height: 501px) {
+  .editor-top:has(.editor-back) {
+    top: -2rem;
+  }
+}
+@media (max-width: 1023px) {
+  .editor-top {
+    display: contents;
+  }
+  .editor-top > [role="tablist"] {
+    position: sticky;
+    top: 0;
+    z-index: 26;
+  }
+}
+
+/* What a link or the keyboard jumps to stops below what stays in view. */
+html:has(.editor-top) {
+  scroll-padding-top: 4rem;
+}
+@media (min-width: 1024px) and (min-height: 501px) {
+  html:has(.editor-top) {
+    scroll-padding-top: 10rem;
+  }
 }
 
 /* Chips on blue: white edges; the chosen one is white. */

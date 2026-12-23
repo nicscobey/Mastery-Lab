@@ -156,9 +156,12 @@ The look since Dec 2026 ("look 15"). Colors and shared shapes live in
   panel, what's chosen, every other table row.
 - **Panels** are white with a navy line and a navy title bar (`Card`, or
   `panel` and `bar`). No shadows, except on what floats: menus and pop-ups.
-- **Sizes:** normal text 15 px, never under 13; page names 30 (24 on a
-  phone); text in boxes 16. Buttons 44 px high; 28 to 36 in dense places on a
-  computer.
+- **Sizes:** normal text 14 px, never under 13; page names 26 (24 on a
+  phone); panel titles 16. With a mouse, buttons and boxes are 38 px high and
+  small ones 32. On a touch screen both are 44, and text in boxes is 16 (or
+  iPhones zoom in).
+- **Pages you edit** keep the name and the tabs in view together while they
+  scroll; on a small screen, only the tabs. Nothing slides under the top.
 - **Contrast:** words at least 4.5 to 1, borders and icons that carry meaning
   at least 3 to 1. Color is never the only sign: add a word or an icon.
 - **Focus** shows a gold ring with a dark edge, everywhere.
