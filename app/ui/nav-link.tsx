@@ -86,7 +86,6 @@ function NavLink({
   if (slim && item.href === "/classes" && classes.length > 0) {
     return (
       <ClassesButton
-        label={label}
         title={teacher ? "My classes" : "Your classes"}
         listLabel={classesLabel(teacher)}
         classes={classes}
@@ -94,6 +93,7 @@ function NavLink({
         className={itemClass(slim, active)}
       >
         <Icon className="size-5 shrink-0" />
+        {label}
       </ClassesButton>
     );
   }

@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { settled } from "./helpers";
 import { authFile, seed } from "./seed-data";
 
 // The sidebar while the role loads (2026-12-09): it used to show the
@@ -89,6 +90,8 @@ test.describe("the lists beside the slim menu", () => {
     await expect(button).toHaveAttribute("aria-expanded", "false");
     await button.hover();
     await expect(list).toHaveCount(0);
+    await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+    await settled(page);
     const before = await page.getByRole("main").boundingBox();
     await expect(async () => {
       if ((await button.getAttribute("aria-expanded")) === "false") await button.click();
