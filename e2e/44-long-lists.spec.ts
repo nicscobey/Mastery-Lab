@@ -44,6 +44,20 @@ test("the class opens with 240 skills, each with its real number of questions", 
   await expect(counts.filter({ hasText: "10 questions" }).filter({ hasNotText: "needed" })).toHaveCount(1);
 });
 
+// Each tab reads only what it shows, so check the short lists against the class
+// (before the tests below move skills out of the unit).
+test("Overview, Students and Settings count the current unit's live skills and the published practice", async ({ page }) => {
+  await page.goto(`/classes/${big.courseId}`);
+  const skills = page.locator('main a[href*="/skills/"]');
+  await expect(skills).toHaveCount(241);
+  await expect(skills.first()).toHaveText("Skill 001");
+  await expect(skills.last()).toHaveText("Shared from the other class");
+  await page.goto(`/classes/${big.courseId}/students`);
+  await expect(page.getByText("0 of 241 proficient").first()).toBeVisible();
+  await page.goto(`/classes/${big.courseId}/settings`);
+  await expect(page.locator('optgroup[label="One practice"] option')).toHaveText(Array.from({ length: 8 }, (_, i) => `Practice ${i + 1}`));
+});
+
 // Dec 21 hand test: an imported class with 37 units froze its Units page for
 // 12 seconds. Every unit's menu listed every item in the class, open or not.
 test("the Units page fills its long menus only when they're used, and they still move things", async ({ page }) => {
@@ -79,19 +93,6 @@ test("the Units page fills its long menus only when they're used, and they still
   const third = page.getByLabel("Move Skill 003 to another unit");
   await third.hover();
   await expect(third.locator("option", { hasText: "Unit 2: Empty" })).toHaveCount(1);
-});
-
-// Each tab reads only what it shows, so check the short lists against the class.
-test("Overview, Students and Settings count the current unit's live skills and the published practice", async ({ page }) => {
-  await page.goto(`/classes/${big.courseId}`);
-  const skills = page.locator('main a[href*="/skills/"]');
-  await expect(skills).toHaveCount(241);
-  await expect(skills.first()).toHaveText("Skill 001");
-  await expect(skills.last()).toHaveText("Shared from the other class");
-  await page.goto(`/classes/${big.courseId}/students`);
-  await expect(page.getByText("0 of 241 proficient").first()).toBeVisible();
-  await page.goto(`/classes/${big.courseId}/settings`);
-  await expect(page.locator('optgroup[label="One practice"] option')).toHaveText(Array.from({ length: 8 }, (_, i) => `Practice ${i + 1}`));
 });
 
 // Dec 22: with no current unit, an imported class opened every unit at once.

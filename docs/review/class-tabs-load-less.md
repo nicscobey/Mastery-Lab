@@ -26,6 +26,8 @@ None. The other pages that use the full loader are unchanged.
 
 - `e2e/44-long-lists.spec.ts`: the short lists match the class, with a skill
   shared in from another class, an archived skill and a draft practice.
+- Specs 85, 86 and 94 moved from browser lane a to lane b: lane a was close to
+  GitHub's 30-minute limit, and one run was cut off there.
 - Times before and after: not measured yet.
 
 ## Hand test
