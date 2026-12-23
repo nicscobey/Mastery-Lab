@@ -56,8 +56,11 @@ Run in the cloud, Chromium only.
 - **The labs' start cards** (spec 40) are photographed again: the slimmer menu makes the
   page 12 px wider and 14 px taller. The bench and notebook pictures still match.
 
-**Not run yet:** WebKit, the database tests on the merged version, the full GitHub
-checks, and the Mac-only specs.
+**Live Dec 23, 2026** (`e757020`): [GitHub, all jobs](https://github.com/nicscobey/Mastery-Lab/actions/runs/51429232380) passed
+(browser, Chromium and WebKit: 688 passed, 0 failed; database 747; unit 952), and Mac-only
+66 passed, 0 failed. Lane b was rerun once: a slow
+download of system packages had used up its 30 minutes before any test started. After Save
+changes, the browser tests now wait for the page to fetch itself again (`e2e/helpers.ts`).
 
 ## Hand test
 

@@ -25,7 +25,7 @@ Each has a recommended answer in the place named.
 9. ~~Cleaning up unused picture files~~ **Answered Dec 20: clean up.**
    Built on `picture-cleanup` (below).
 
-# Slimmer sizes everywhere (Dec 23, 2026)
+# Slimmer sizes everywhere (Dec 23, 2026): live
 
 Branch `claude/slimmer-sizes`, on top of `save-changes`. Review and hand test:
 `docs/review/slimmer-sizes.md`. No migrations.
@@ -33,7 +33,7 @@ Branch `claude/slimmer-sizes`, on top of `save-changes`. Review and hand test:
 - Headings, tabs, buttons and spacing are smaller on every page; normal text stays 14 px.
 - Touch screens keep full-size buttons.
 
-# Fairer checking of fill in the blanks and number answers (Dec 23, 2026)
+# Fairer checking of fill in the blanks and number answers (Dec 23, 2026): live
 
 Branch `claude/question-types`, on top of `save-changes`. Review and hand test:
 `docs/review/question-types.md`. One migration, database first.
