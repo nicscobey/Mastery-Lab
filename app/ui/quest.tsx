@@ -69,7 +69,7 @@ export function MissionHeader({ skill, marks }: { skill: string; marks: boolean[
   return (
     <div data-testid="mission-header">
       <p className="text-xs font-semibold text-slate-500">Mission</p>
-      <p className="text-base font-bold text-slate-900" data-testid="mission-title">
+      <p className="text-base font-bold text-navy" data-testid="mission-title">
         {missionTitle(skill, proficient)}
       </p>
       {marks && (

@@ -881,11 +881,11 @@ dialog.pop-up::backdrop {
   border-top-width: 1px;
   border-radius: 8px 8px 0 0;
 }
-.unit-list > li:not(.unit-plain, .h-0):is(:last-child, :has(+ .unit-heading, + .h-0 + .unit-heading)) {
+.unit-list > li:not(.unit-plain, .h-0):is(:last-child, :has(+ .h-0:last-child, + .unit-heading, + .h-0 + .unit-heading)) {
   border-bottom-color: var(--color-itemline);
   border-radius: 0 0 8px 8px;
 }
-.unit-list > li:not(.unit-plain, .h-0):first-child:is(:last-child, :has(+ .unit-heading, + .h-0 + .unit-heading)) {
+.unit-list > li:not(.unit-plain, .h-0):first-child:is(:last-child, :has(+ .h-0:last-child, + .unit-heading, + .h-0 + .unit-heading)) {
   border-radius: 8px;
 }
 .unit-list > li.border-dashed {
@@ -903,7 +903,7 @@ dialog.pop-up::backdrop {
   background: var(--color-gray);
   color: var(--color-ink);
 }
-.unit-list > .unit-heading:not(.unit-plain, .h-0):is(:last-child, :has(+ .unit-heading, + .h-0 + .unit-heading)) {
+.unit-list > .unit-heading:not(.unit-plain, .h-0):is(:last-child, :has(+ .h-0:last-child, + .unit-heading, + .h-0 + .unit-heading)) {
   border-radius: 8px;
 }
 .unit-list > .unit-heading:first-child {

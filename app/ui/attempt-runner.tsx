@@ -839,7 +839,7 @@ export function AttemptRunner({ attempt, showTour = false }: { attempt: AttemptV
           {quest ? (
             <MissionHeader skill={titleFor.get(shown.objectiveId) ?? "this skill"} marks={marks[shown.objectiveId] ?? null} />
           ) : (
-            <p className="text-base font-bold text-slate-900">{titleFor.get(shown.objectiveId)}</p>
+            <p className="text-base font-bold text-navy">{titleFor.get(shown.objectiveId)}</p>
           )}
           <NextGoal marks={marks[shown.objectiveId] ?? null} />
           </div>
