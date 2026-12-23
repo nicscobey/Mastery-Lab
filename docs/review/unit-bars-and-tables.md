@@ -37,7 +37,8 @@ for tables.
   pale gray). They stay white on navy.
 - Ticked rows show gray again while you're selecting.
 - A very long unit name no longer stretches "Move to…" off a phone's screen.
-- A week's dates fit on one line on a computer.
+- A week's dates fit on one line on a computer. On a phone or tablet they sit above the
+  week's name, which has the whole width (names were cut off).
 
 ## Checks
 

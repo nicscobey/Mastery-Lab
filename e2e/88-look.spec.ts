@@ -337,6 +337,12 @@ test("units laid out in weeks, for a teacher and a student: gray headings edge t
   await closeTour(page);
   await check(page, "weeks-teacher", `/classes/${w.courseId}/units`);
   right(await unit(page, "Unit 2: Moles").locator(".unit-list").evaluate(rows));
+  // A week's whole name shows, on a phone too.
+  for (const width of [1440, 1024, 768, 640, 390]) {
+    await page.setViewportSize({ width, height: 900 });
+    const cut = await page.getByTestId("heading-title").evaluateAll((all) => all.filter((e) => e.scrollWidth > e.clientWidth).map((e) => (e as HTMLInputElement).value));
+    expect(cut, `cut off at ${width}`).toEqual([]);
+  }
   // Every unit open, with the long name, and rows being selected.
   await page.setViewportSize({ width: 1440, height: 900 });
   const closed = page.locator('main button[aria-expanded="false"]:has(.unit-name)');

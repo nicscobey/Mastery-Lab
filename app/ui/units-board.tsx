@@ -1232,7 +1232,8 @@ function ActivityRow(
             <KindTag kind={a.kind} testKind={a.testKind} tile={a.kind !== "heading"} />
           </span>
         </span>
-        <span className="min-w-0">
+        {/* On a phone or a tablet a heading's dates go on the first line and its name below, with the whole width. */}
+        <span className={`min-w-0 ${a.kind === "heading" ? "max-lg:col-span-full max-lg:row-start-2" : ""}`}>
           {note && a.kind === "heading" ? (
             <HeadingTitle courseId={props.courseId} noteId={note.noteId} title={a.title} />
           ) : note ? (
@@ -1290,7 +1291,7 @@ function ActivityRow(
         </span>
         {/* Placed on the first line, last column: "order-last" put it after a
             text row's Edit link, on a line of its own. */}
-        <span className="flex items-center justify-end gap-0.5 sm:col-start-5 sm:row-start-1">
+        <span className={`flex items-center justify-end gap-0.5 sm:col-start-5 sm:row-start-1 ${a.kind === "heading" ? "max-sm:col-start-3 max-sm:row-start-1" : ""}`}>
           {!a.archived && (
             <EyeButton
               state={state}
@@ -1319,7 +1320,7 @@ function ActivityRow(
             }
           />
         </span>
-        <span className="col-span-full text-slate-600 sm:col-span-1 sm:text-right">
+        <span className={`text-slate-600 ${a.kind === "heading" ? "max-lg:col-start-2 max-lg:row-start-1 sm:max-lg:col-span-2 lg:text-right" : "col-span-full sm:col-span-1 sm:text-right"}`}>
           {note && a.kind === "heading" ? (
             <span data-testid="heading-dates-text">{headingDates(note.startsOn, note.endsOn)}</span>
           ) : a.due ? (
@@ -1337,6 +1338,7 @@ function ActivityRow(
           onStep={step}
           destinations={destinations.filter((d) => d.id !== section.id)}
           onMoveTo={(unitId) => onMove("activity", a.activityId, unitId, null)}
+          className={a.kind === "heading" ? "sm:max-lg:col-start-4 sm:max-lg:row-start-1" : ""}
         />
         {item && editingLink && (
           <EditLinkItem
@@ -1783,6 +1785,7 @@ function MoveControls({
   onStep,
   destinations,
   onMoveTo,
+  className = "",
 }: {
   label: string;
   index: number;
@@ -1790,13 +1793,14 @@ function MoveControls({
   onStep: (direction: "up" | "down") => void;
   destinations: { id: string | null; title: string }[];
   onMoveTo: (unitId: string | null) => void;
+  className?: string;
 }) {
   // Until the page is ready a click or a pick would do nothing: say so by being off.
   const ready = useInBrowser();
   const [filled, setFilled] = useState(false);
   const fill = () => setFilled(true);
   return (
-    <span className="col-span-full flex items-center justify-end gap-1 sm:col-span-1">
+    <span className={`col-span-full flex items-center justify-end gap-1 sm:col-span-1 ${className}`}>
       <button
         type="button"
         onClick={() => onStep("up")}
