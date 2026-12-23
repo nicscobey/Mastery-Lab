@@ -87,7 +87,7 @@ test("2. shown to students: the tab, the text and the blocks, ready to print", a
   const read = student.getByTestId("syllabus-read");
   await expect(read.getByTestId("syllabus-text")).toContainText("Bring a calculator every day.");
   await expect(read.getByTestId("syllabus-grading")).toBeVisible();
-  await expect(read.getByTestId("syllabus-late")).toContainText("isn't marked down");
+  await expect(read.getByTestId("syllabus-late")).toContainText("Late work gets no credit until your teacher changes the grade");
   await expect(read.getByTestId("syllabus-units")).toContainText("Moles");
   await expect(read.getByTestId("print-now")).toBeVisible();
   await context.close();

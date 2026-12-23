@@ -1,5 +1,6 @@
 "use client";
 
+import { SWAP_RULE, swappedText } from "@/lib/practice-page";
 import { useState } from "react";
 import { primaryButtonClass } from "@/app/ui/form-styles";
 import { SaltyFace } from "@/app/ui/salty-face";
@@ -110,6 +111,7 @@ export function MissionHeader({ skill, marks }: { skill: string; marks: boolean[
 export function QuestStart({
   title,
   skills,
+  fullScreen,
   onStart,
   pending,
   error,
@@ -117,6 +119,8 @@ export function QuestStart({
 }: {
   title: string;
   skills: QuestSkill[];
+  /** The teacher requires full screen. */
+  fullScreen: boolean;
   onStart: () => void;
   pending: boolean;
   error: React.ReactNode;
@@ -143,8 +147,9 @@ export function QuestStart({
         </div>
       )}
       <p className="text-sm text-slate-600">
-        The run is in full screen. If you switch tabs, open another window or leave full screen while a question is
-        showing, that question won&rsquo;t count, and your teacher will be notified.
+        {fullScreen
+          ? "The run is in full screen. If you switch tabs, open another window or leave full screen while a question is showing, that question won’t count, and your teacher will be notified."
+          : SWAP_RULE}
       </p>
       <p className="text-sm text-slate-600">
         Want a question bigger? Pinch on the trackpad, or use the A&minus; and A+ buttons at the top.
@@ -166,6 +171,7 @@ export function QuestResults({
   answered,
   correct,
   voided,
+  fullScreen,
   reached,
   line,
   mood,
@@ -176,6 +182,8 @@ export function QuestResults({
   answered: number;
   correct: number;
   voided: number;
+  /** The teacher requires full screen: those didn't count. If not, they were swapped. */
+  fullScreen: boolean;
   reached: string[];
   line: string;
   mood: SaltyMood;
@@ -208,8 +216,8 @@ export function QuestResults({
       </dl>
       {stars}
       {voided > 0 && (
-        <p className="text-sm text-amber-800">
-          {voided} {voided === 1 ? "question" : "questions"} didn&rsquo;t count because you left the run.
+        <p className={`text-sm ${fullScreen ? "text-amber-800" : "text-slate-600"}`}>
+          {fullScreen ? <>{voided} {voided === 1 ? "question" : "questions"} didn&rsquo;t count because you left the run.</> : swappedText(voided)}
         </p>
       )}
       <SaltySays line={line} mood={mood} />

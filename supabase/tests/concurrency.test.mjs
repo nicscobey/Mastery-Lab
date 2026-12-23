@@ -87,7 +87,7 @@ test('1a. answer and void racing on the same card: the answer wins, the void is 
 });
 
 test('1d. void and answer racing on the same card: the void wins, the answer is rejected', async () => {
-  const course = await buildCourse(fx, admin, { questionsPerObjective: 10 });
+  const course = await buildCourse(fx, admin, { questionsPerObjective: 10, fullScreen: true });
   const student = await enrollStudent(fx, course.code);
   const attempt = await startAttempt(fx, student, course.assignmentId);
   const card = await dealCard(fx, student, attempt.attempt_id);

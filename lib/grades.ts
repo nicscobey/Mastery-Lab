@@ -159,7 +159,7 @@ function policyCellText(cell: GradeCell, show?: ShownAs): { main: string; late: 
       return { main: scoreText(cell.gradePct ?? 0, show), late: lateWord };
     case "submitted": {
       const base = cellText({ ...cell, policyOn: false }, show);
-      return { main: base.main, late: off };
+      return { main: base.main, late: lateWord };
     }
     default:
       return cellText({ ...cell, policyOn: false }, show);

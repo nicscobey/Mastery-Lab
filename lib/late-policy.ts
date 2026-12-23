@@ -37,6 +37,24 @@ export const DEFAULT_LATE_POLICY: LatePolicy = {
   lowest_percent: 0,
 };
 
+/** The three things a class can do with late work (class setup and Class settings). */
+export type LateChoice = "full" | "off" | "none";
+export const LATE_CHOICES: [LateChoice, string, string][] = [
+  ["full", "Full credit, marked Late", "The score stays as it is, and the work says Late."],
+  ["off", "Take points off late work", "A percent for each day or hour it's late."],
+  ["none", "No credit until you change it", "Late and missing work get 0 until you change the grade."],
+];
+
+/** What a policy does with late work. A missing grade alone leaves late work at full credit. */
+export const lateChoiceOf = (p: LatePolicy): LateChoice => (p.late_on ? (p.late_percent > 0 ? "off" : "full") : p.missing_on ? "full" : "none");
+
+/** The policy with this choice for late work. `percent` is what "Take points off" starts at. */
+export function withLateChoice(p: LatePolicy, choice: LateChoice, percent = 10): LatePolicy {
+  if (choice === "none") return { ...p, late_on: false, missing_on: false };
+  if (choice === "full") return { ...p, late_on: true, late_percent: 0 };
+  return { ...p, late_on: true, late_percent: p.late_percent > 0 ? p.late_percent : percent };
+}
+
 const num = (v: unknown, fallback: number) => (typeof v === "number" ? v : typeof v === "string" && v.trim() !== "" && Number.isFinite(Number(v)) ? Number(v) : fallback);
 
 export function toLatePolicy(raw: unknown): LatePolicy {
@@ -115,7 +133,8 @@ const pct = (n: number) => `${Number.isInteger(n) ? n : n.toFixed(2).replace(/0$
 export function policyExamples(p: LatePolicy): string[] {
   const lines: string[] = [];
   if (p.missing_on) lines.push(`Nothing handed in by Due: ${pct(p.missing_percent)} until they hand it in.`);
-  if (p.late_on) {
+  if (lateChoiceOf(p) === "full") lines.push("An assessment at 90% handed in two days late: 90%, marked Late.");
+  if (p.late_on && p.late_percent > 0) {
     const unit = p.late_interval === "hour" ? "hour" : "day";
     const two = lateScore(p, 90, latePoints(p, 2 * (p.late_interval === "hour" ? 3_600_000 : 86_400_000)));
     lines.push(`An assessment at 90% handed in two ${unit}s late: ${pct(two)}.`);

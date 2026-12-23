@@ -7,7 +7,8 @@ import { SavedCheck, useAutosave } from "@/app/ui/save-status";
 import { useInBrowser } from "@/app/ui/local-time";
 import { useToast } from "@/app/ui/toast";
 import { applyLatePolicy, discardLatePolicyDraft, saveLatePolicyDraft } from "@/lib/late-policy-actions";
-import { applyLabel, parsePercent, policyExamples, policyIsOn, type LatePolicy, type LatePolicyState } from "@/lib/late-policy";
+import { LateChoiceField } from "@/app/ui/late-choice";
+import { applyLabel, lateChoiceOf, parsePercent, policyExamples, policyIsOn, withLateChoice, type LateChoice, type LatePolicy, type LatePolicyState } from "@/lib/late-policy";
 
 // Class settings › Late and missing work (docs/one-page-builder-design.md §8.1,
 // §9.2). The form saves as it's typed, as a draft: no grade changes until
@@ -38,7 +39,8 @@ export function LatePolicyCard({ courseId, initial }: { courseId: string; initia
   });
 
   const missingOk = parsePercent(texts.missing_percent) !== null;
-  const lateOk = parsePercent(texts.late_percent, { aboveMin: true }) !== null;
+  const choice = lateChoiceOf(form);
+  const lateOk = choice !== "off" || parsePercent(texts.late_percent, { aboveMin: true }) !== null;
   const lowestOk = parsePercent(texts.lowest_percent) !== null;
 
   const change = (next: Partial<LatePolicy>, nextTexts?: Partial<Texts>, now = false) => {
@@ -48,7 +50,7 @@ export function LatePolicyCard({ courseId, initial }: { courseId: string; initia
     setForm(p);
     const ok =
       parsePercent(t.missing_percent) !== null &&
-      parsePercent(t.late_percent, { aboveMin: true }) !== null &&
+      (lateChoiceOf(p) !== "off" || parsePercent(t.late_percent, { aboveMin: true }) !== null) &&
       parsePercent(t.lowest_percent) !== null;
     if (!ok) return;
     if (now) save.saveNow(p);
@@ -59,7 +61,12 @@ export function LatePolicyCard({ courseId, initial }: { courseId: string; initia
     change(n === null ? {} : { [key]: n }, { [key]: text });
   };
 
-  const ids = { missing: useId(), missingPct: useId(), late: useId(), latePct: useId(), interval: useId(), lowest: useId() };
+  const choose = (to: LateChoice) => {
+    const p = withLateChoice(form, to);
+    change(p, { late_percent: String(p.late_percent) }, true);
+  };
+
+  const ids = { missing: useId(), missingPct: useId(), latePct: useId(), interval: useId(), lowest: useId() };
   const examples = policyExamples(form);
   const saving = save.state === "saving";
   // Until the page is ready a tick or a typed number would be lost: say so by being off.
@@ -73,56 +80,9 @@ export function LatePolicyCard({ courseId, initial }: { courseId: string; initia
           aren&rsquo;t late.
         </p>
 
-        <fieldset className="space-y-3" disabled={!ready}>
-          <div className="flex flex-wrap items-center gap-3">
-            <input
-              id={ids.missing}
-              type="checkbox"
-              role="switch"
-              className="size-4 accent-brand-600"
-              checked={form.missing_on}
-              onChange={(e) => change({ missing_on: e.target.checked }, undefined, true)}
-              data-testid="missing-on"
-            />
-            <label htmlFor={ids.missing} className="text-sm font-medium text-slate-800">
-              Give a grade for missing work
-            </label>
-          </div>
-          {form.missing_on && (
-            <div className="ml-7 flex flex-wrap items-center gap-2 text-sm text-slate-700">
-              <label htmlFor={ids.missingPct}>Grade once Due passes with nothing handed in</label>
-              <input
-                id={ids.missingPct}
-                inputMode="decimal"
-                className={`${inputClass} mt-0 w-20 text-right`}
-                value={texts.missing_percent}
-                aria-invalid={!missingOk || undefined}
-                onChange={(e) => percent("missing_percent", e.target.value)}
-                onBlur={() => missingOk && save.saveNow()}
-                data-testid="missing-percent"
-              />
-              %{!missingOk && <span className="text-xs font-medium text-red-700">Not saved: 0 to 100.</span>}
-            </div>
-          )}
-        </fieldset>
-
-        <fieldset className="space-y-3" disabled={!ready}>
-          <div className="flex flex-wrap items-center gap-3">
-            <input
-              id={ids.late}
-              type="checkbox"
-              role="switch"
-              className="size-4 accent-brand-600"
-              checked={form.late_on}
-              onChange={(e) => change({ late_on: e.target.checked }, undefined, true)}
-              data-testid="late-on"
-            />
-            <label htmlFor={ids.late} className="text-sm font-medium text-slate-800">
-              Take points off late work
-            </label>
-          </div>
-          {form.late_on && (
-            <div className="ml-7 space-y-2 text-sm text-slate-700">
+        <LateChoiceField value={choice} disabled={!ready} onChange={choose}>
+          {choice === "off" && (
+            <div className="space-y-2 text-sm text-slate-700">
               <div className="flex flex-wrap items-center gap-2">
                 <label htmlFor={ids.latePct} className="sr-only">
                   Percent off
@@ -168,6 +128,41 @@ export function LatePolicyCard({ courseId, initial }: { courseId: string; initia
                 />
                 %{!lowestOk && <span className="text-xs font-medium text-red-700">Not saved: 0 to 100.</span>}
               </div>
+            </div>
+          )}
+        </LateChoiceField>
+
+        <fieldset className="space-y-3" disabled={!ready}>
+          <div className="flex flex-wrap items-center gap-3">
+            <input
+              id={ids.missing}
+              type="checkbox"
+              role="switch"
+              className="size-4 accent-brand-600"
+              checked={form.missing_on}
+              // A grade for missing work goes with full credit or points off, never with "No credit":
+              // the choice above moves to full credit, and stays there when this is turned off again.
+              onChange={(e) => change({ ...withLateChoice(form, choice === "none" ? "full" : choice), missing_on: e.target.checked }, undefined, true)}
+              data-testid="missing-on"
+            />
+            <label htmlFor={ids.missing} className="text-sm font-medium text-slate-800">
+              Give a grade for missing work
+            </label>
+          </div>
+          {form.missing_on && (
+            <div className="ml-7 flex flex-wrap items-center gap-2 text-sm text-slate-700">
+              <label htmlFor={ids.missingPct}>Grade once Due passes with nothing handed in</label>
+              <input
+                id={ids.missingPct}
+                inputMode="decimal"
+                className={`${inputClass} mt-0 w-20 text-right`}
+                value={texts.missing_percent}
+                aria-invalid={!missingOk || undefined}
+                onChange={(e) => percent("missing_percent", e.target.value)}
+                onBlur={() => missingOk && save.saveNow()}
+                data-testid="missing-percent"
+              />
+              %{!missingOk && <span className="text-xs font-medium text-red-700">Not saved: 0 to 100.</span>}
             </div>
           )}
         </fieldset>

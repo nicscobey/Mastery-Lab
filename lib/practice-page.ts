@@ -77,6 +77,25 @@ export function practiceSettingsSummary(category: string | null, hasCategories: 
   return calculator === "off" ? `${grading} · No calculator` : `${grading} · Calculator: ${calculatorLabel(calculator)}`;
 }
 
+/** Whether practice needs full screen (docs/practice-integrity-design.md, rule 8). */
+export type FullScreenChoice = "not_required" | "required";
+export const FULL_SCREEN_CHOICES: [FullScreenChoice, string][] = [
+  ["not_required", "Not required"],
+  ["required", "Required"],
+];
+/** What the choice means for students, said beside it. */
+export const FULL_SCREEN_HINT: Record<FullScreenChoice, string> = {
+  not_required: "Works on any device. Switching tabs swaps in a new question, and nothing is marked wrong.",
+  required: "Students can't do this practice on an iPhone. Leaving full screen drops the question and tells you.",
+};
+/** For a student whose device can't go full screen, before they start. */
+export const NEEDS_FULL_SCREEN = "Your teacher requires full screen for this practice, and iPhones can’t do that. Use a laptop, Chromebook or iPad.";
+
+/** Full screen not required: what switching away does. */
+export const SWAP_RULE = "If you switch tabs while a question is showing, you’ll get a new question. It won’t count against you.";
+export const swappedText = (n: number) =>
+  `${n} ${n === 1 ? "question was" : "questions were"} swapped because you switched away. ${n === 1 ? "It doesn’t" : "They don’t"} count for or against you.`;
+
 export const GRADING_RULE =
   "The grade is the best score each student reaches by Due: the average of the skills, where each right answer in a skill's last 10 earns 10%, up to 90%, and Proficient is 100%. Late and missing work follows your class's late policy.";
 

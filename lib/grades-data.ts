@@ -192,6 +192,7 @@ type LabViewRow = {
 };
 
 type TestViewRow = {
+  late_policy_status?: string | null;
   late_deduction?: number | string | null;
   policy_on?: boolean | null;
   assessment_assignment_id: string;
@@ -446,7 +447,7 @@ export async function getClassGrades(teacherId: string, courseId: string, query:
       supabase
         .from("test_gradebook_cells")
         .select(
-          "assessment_assignment_id, class_id, activity_id, student_id, graded, opens_at, status, grade_pct, score_percent, points_earned, points_possible, attempt_id, counted_attempt_id, overridden, late_deduction, policy_on",
+          "assessment_assignment_id, class_id, activity_id, student_id, graded, opens_at, status, grade_pct, score_percent, points_earned, points_possible, attempt_id, counted_attempt_id, overridden, late_deduction, late_policy_status, policy_on",
         )
         .eq("course_id", courseId)
         .in("class_id", ids)
@@ -619,7 +620,8 @@ export async function getClassGrades(teacherId: string, courseId: string, query:
       status: r.status,
       gradePct: num(r.grade_pct),
       currentPct: num(r.score_percent) ?? 0,
-      latePct: null,
+      // Marked Late even when the class's policy takes nothing off.
+      latePct: r.policy_on === true && r.late_policy_status === "late" ? num(r.grade_pct) : null,
       skillsProficient: 0,
       skillsTotal: 0,
       opensAt: r.opens_at,

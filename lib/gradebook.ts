@@ -85,6 +85,8 @@ export type PracticeDefaults = {
   /** Student calculator, and what happens after the grade locks (builder step 9). */
   calculator?: "off" | "basic" | "scientific";
   after_lock?: "practice" | "closed";
+  /** New practice needs full screen (off: it works on a phone). */
+  full_screen?: boolean;
 };
 export type LabDefaults = { category_id: string | null; lab_grading: "score" | "completion" };
 /** Videos (docs/unit-videos-design.md): new videos start with these; tries 1–3 or null (unlimited). */

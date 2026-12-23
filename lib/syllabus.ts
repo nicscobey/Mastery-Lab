@@ -1,5 +1,5 @@
 import { toLetters, type Letters } from "@/lib/letters";
-import { lateScore, latePoints, toLatePolicy, type LatePolicy } from "@/lib/late-policy";
+import { lateChoiceOf, lateScore, latePoints, toLatePolicy, type LatePolicy } from "@/lib/late-policy";
 
 // The Syllabus tab (docs/resources-design.md §4, R4): the teacher's own text,
 // then blocks STEMwise fills in from the class's settings, read live so
@@ -58,12 +58,13 @@ export function gradingLines(s: Pick<Syllabus, "weighted" | "categories">): stri
 
 /** The late and missing work policy, in plain words. */
 export function latePolicyLines(p: LatePolicy | null): string[] {
-  if (!p || (!p.late_on && !p.missing_on)) return ["Late work isn't marked down. Hand everything in by its due date so your grade is up to date."];
+  if (!p || (!p.late_on && !p.missing_on)) return ["Late work gets no credit until your teacher changes the grade. Hand everything in by its due date."];
   const lines: string[] = [];
   if (p.missing_on) {
     lines.push(`Work not handed in by its due date counts as ${pct(p.missing_percent)} until you hand it in.`);
   }
-  if (p.late_on) {
+  if (lateChoiceOf(p) === "full") lines.push("Late work gets full credit, and it's marked Late.");
+  if (p.late_on && p.late_percent > 0) {
     const unit = p.late_interval === "hour" ? "hour" : "day";
     lines.push(`Late work loses ${pct(p.late_percent)} for each ${unit} (or part of ${unit === "hour" ? "an" : "a"} ${unit}) it's late.`);
     if (p.lowest_percent > 0) lines.push(`Late work never goes below ${pct(p.lowest_percent)}.`);

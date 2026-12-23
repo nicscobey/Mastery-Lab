@@ -113,6 +113,8 @@ export type StudentAssignment = {
   finalized: boolean;
   gradePct: number | null;
   inProgressAttemptId: string | null;
+  /** Practice only: their teacher requires full screen. */
+  fullScreen?: boolean;
   /** Any answer yet (Start or Practice). */
   answered: boolean;
   state: "open" | "done" | "past_due";
@@ -393,6 +395,7 @@ export const getStudentCourses = cache(async (studentId: string): Promise<Studen
       // With a class late policy, the grade it gives once past Due (step 6).
       gradePct: row.policy_grade_pct != null ? num(row.policy_grade_pct) : row.effective_pct === null ? null : num(row.effective_pct),
       inProgressAttemptId: attemptOf.get(id) ?? null,
+      fullScreen: row.full_screen === true,
       answered: (skillsOf.get(id) ?? []).some((o) => (distinctOf.get(`${id}:${o}`) ?? 0) > 0),
       state: row.excused === true ? "done" : assignmentState(base, now),
       excused: row.excused === true,

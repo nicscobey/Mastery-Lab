@@ -101,7 +101,7 @@ export async function createAssignment(s, teacherId, { reviewId, classId, mode =
 // Teacher, class, one review with `objectives` objectives of
 // `questionsPerObjective` active questions each, and one assignment.
 export async function buildCourse(s, adminId, options = {}) {
-  const { objectives = 1, questionsPerObjective = 10, ...assignment } = options;
+  const { objectives = 1, questionsPerObjective = 10, fullScreen = false, ...assignment } = options;
   const teacherId = await createTeacher(s, adminId);
   const { classId, code } = await createClass(s, teacherId);
   const objectiveList = [];
@@ -109,6 +109,7 @@ export async function buildCourse(s, adminId, options = {}) {
     objectiveList.push(await createObjective(s, teacherId, questionsPerObjective, `Objective ${i + 1}`));
   }
   const reviewId = await createPublishedReview(s, teacherId, objectiveList.map((o) => o.objectiveId));
+  if (fullScreen) await s.as(teacherId, `select public.save_practice_settings($1, '{"full_screen": true}')`, [reviewId]);
   const assignmentId = await createAssignment(s, teacherId, { reviewId, classId, ...assignment });
   return { teacherId, classId, code, objectives: objectiveList, reviewId, assignmentId };
 }

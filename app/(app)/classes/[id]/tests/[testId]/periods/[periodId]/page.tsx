@@ -278,9 +278,9 @@ function StudentRow({
               ? percentLabel(r.gradePct ?? 0)
               : "—"}
         {r.status === "submitted" && r.overridden && <span className="ml-1.5 text-xs font-normal text-slate-500">set by you</span>}
-        {r.lateDeduction > 0 && (
+        {(r.lateDeduction > 0 || r.late) && (
           <span className="block text-xs font-medium text-amber-800" data-testid="late-deduction">
-            {deductionLabel(r.lateDeduction)}
+            {deductionLabel(r.lateDeduction) ?? "Late"}
           </span>
         )}
         {r.lateWaived && r.status !== "excused" && (

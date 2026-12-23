@@ -4,6 +4,7 @@ import { confirmSubmit } from "@/app/ui/confirm";
 import Link from "next/link";
 import { useActionState, useId, useState } from "react";
 import { inputClass, primaryButtonClass, secondaryButtonClass } from "@/app/ui/form-styles";
+import { LateChoiceField } from "@/app/ui/late-choice";
 import { useFreshAfterSubmit } from "@/app/ui/use-fresh-after-submit";
 import {
   addPeriod,
@@ -16,6 +17,7 @@ import {
 import { courseFormDefaults, RUNS, type CourseValues, type Runs } from "@/lib/course-form";
 import { managePeriodsPath } from "@/lib/paths";
 import { formatSchoolYear, SUBJECTS } from "@/lib/school-year";
+import type { LateChoice } from "@/lib/late-policy";
 import { guessSubject } from "@/lib/subject-guess";
 import { CLASS_COLORS } from "@/lib/student-home";
 
@@ -166,6 +168,8 @@ function CreateCourseFields({ defaultYear, onSubmit }: { defaultYear: string; on
     (state?.values?.periods.length ? state.values.periods : ["Period 1"]).map((value, key) => ({ key, value })),
   );
   const [nextKey, setNextKey] = useState(periods.length);
+  const [late, setLate] = useState<LateChoice>(state?.values?.late ?? "full");
+  const [latePercent, setLatePercent] = useState(state?.values?.latePercent ?? "10");
 
   return (
     <form action={action} onSubmit={onSubmit} className="space-y-5">
@@ -220,6 +224,24 @@ function CreateCourseFields({ defaultYear, onSubmit }: { defaultYear: string; on
           </button>
         )}
       </fieldset>
+      <LateChoiceField value={late} onChange={setLate} name="late" hint="You can change this, and set a grade for missing work, in Class settings.">
+        {late === "off" && (
+          <div className="flex flex-wrap items-center gap-2 text-sm text-slate-700">
+            <label htmlFor={`${id}-late-percent`} className="sr-only">
+              Percent off for each day late
+            </label>
+            <input
+              id={`${id}-late-percent`}
+              name="latePercent"
+              inputMode="decimal"
+              value={latePercent}
+              onChange={(e) => setLatePercent(e.target.value)}
+              className={`${inputClass} mt-0 w-20 text-right`}
+            />
+            % off for each day late
+          </div>
+        )}
+      </LateChoiceField>
       <Message state={state} />
       <div className="flex items-center gap-4">
         <button type="submit" disabled={pending} aria-busy={pending} className={primaryButtonClass}>

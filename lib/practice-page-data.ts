@@ -26,13 +26,15 @@ export type PracticeSettings = {
   instructionsFiles: FileMap;
   calculator: Calculator;
   sheets: string[];
+  /** Students need full screen to do it (docs/practice-integrity-design.md, rule 8). */
+  fullScreen: boolean;
   categoryId: string | null;
   /** Its place in the class, and what it's worth in the class grade. */
   activityId: string;
   points: number;
 };
 
-export type PracticeDefaults = { calculator: Calculator; sheets: string[]; categoryId: string | null; afterLock: AfterLock };
+export type PracticeDefaults = { calculator: Calculator; sheets: string[]; fullScreen: boolean; categoryId: string | null; afterLock: AfterLock };
 
 /** An assigned period, with its dates and where its students are. */
 export type PracticeRow = {
@@ -68,7 +70,7 @@ export async function getPracticePage(teacherId: string, content: ClassContent, 
   const periodIds = content.periods.map((p) => p.id);
   const assignmentIds = review.assignments.map((a) => a.id);
   const [r, activity, categories, defaults, rows, progress, enrollments, classes] = await Promise.all([
-    supabase.from("reviews").select("instructions_html, description, calculator, reference_sheet_ids").eq("id", reviewId).single(),
+    supabase.from("reviews").select("instructions_html, description, calculator, reference_sheet_ids, full_screen").eq("id", reviewId).single(),
     supabase.from("activities").select("id, category_id, points").eq("review_id", reviewId).single(),
     supabase.from("gradebook_categories").select("id, name, weight").eq("course_id", content.course.id).order("position"),
     supabase.rpc("course_defaults_of", { p_course_id: content.course.id }),
@@ -145,6 +147,7 @@ export async function getPracticePage(teacherId: string, content: ClassContent, 
       instructionsFiles: await filesFor(supabase, r.data.instructions_html as string | null),
       calculator: isCalculator(r.data.calculator) ? r.data.calculator : "off",
       sheets: allowedSheets(r.data.reference_sheet_ids),
+      fullScreen: r.data.full_screen === true,
       categoryId: (activity.data.category_id as string | null) ?? null,
       activityId: activity.data.id as string,
       points: Number(activity.data.points),
@@ -152,6 +155,7 @@ export async function getPracticePage(teacherId: string, content: ClassContent, 
     defaults: {
       calculator: isCalculator(d.calculator) ? d.calculator : "off",
       sheets: allowedSheets(d.reference_sheet_ids),
+      fullScreen: d.full_screen === true,
       categoryId: (d.category_id as string | null) ?? null,
       afterLock: d.after_lock === "closed" ? "closed" : "practice",
     },

@@ -6,6 +6,7 @@ import {
   applyLabel,
   DEFAULT_LATE_POLICY,
   deductionLabel,
+  lateChoiceOf,
   latePoints,
   lateScore,
   parsePercent,
@@ -13,6 +14,7 @@ import {
   policyIsOn,
   practiceGrade,
   toLatePolicyState,
+  withLateChoice,
   type LatePolicy,
 } from "../late-policy";
 
@@ -83,4 +85,18 @@ test("policyExamples, labels and the state from late_policy_of", () => {
     last_apply: null,
   });
   assert.deepEqual(state, { applied: null, appliedAt: null, form: P, pending: true, changes: 3, lastApply: null });
+});
+
+test("the three choices for late work: what each means for the policy, and back again", () => {
+  const none = { ...P, missing_on: false, late_on: false };
+  assert.equal(lateChoiceOf(none), "none");
+  const full = withLateChoice(none, "full");
+  assert.deepEqual([full.late_on, full.late_percent, lateChoiceOf(full)], [true, 0, "full"]);
+  assert.equal(lateScore(full, 90, latePoints(full, 5 * DAY)), 90);
+  assert.equal(practiceGrade(full, 80, [[100, 2 * DAY]]), 100);
+  assert.deepEqual(policyExamples(full), ["An assessment at 90% handed in two days late: 90%, marked Late."]);
+  assert.equal(withLateChoice(full, "off").late_percent, 10, "back to a real percent");
+  assert.equal(withLateChoice({ ...P, late_percent: 25 }, "off").late_percent, 25);
+  assert.deepEqual([withLateChoice(P, "none").late_on, withLateChoice(P, "none").missing_on], [false, false]);
+  assert.equal(lateChoiceOf({ ...P, late_on: false }), "full", "a missing grade alone leaves late work at full credit");
 });

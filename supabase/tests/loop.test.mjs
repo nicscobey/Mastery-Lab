@@ -83,7 +83,7 @@ test('every 4th card comes from a mastered objective while others are unmastered
 });
 
 test('voiding: the current card is voided, never counts, and the payload hides its content', async () => {
-  const course = await buildCourse(s, admin, { questionsPerObjective: 10 });
+  const course = await buildCourse(s, admin, { questionsPerObjective: 10, fullScreen: true });
   const student = await enrollStudent(s, course.code);
   const attempt = await startAttempt(s, student, course.assignmentId);
   const card = await dealCard(s, student, attempt.attempt_id);
@@ -123,6 +123,38 @@ test('voiding: the current card is voided, never counts, and the payload hides i
   await assert.rejects(event(student, attempt.attempt_id, 'card_dealt'), /unknown event kind/);
   const other = await enrollStudent(s, course.code);
   await assert.rejects(event(other, attempt.attempt_id, 'left'), /not found or not permitted/);
+});
+
+test('full screen not required: leaving the tab swaps the question, counts neither way and never reaches the watch list', async () => {
+  const course = await buildCourse(s, admin, { questionsPerObjective: 10 });
+  const student = await enrollStudent(s, course.code);
+  const seen = async () => (await s.as(student, 'select full_screen from public.my_assignments where assignment_id = $1', [course.assignmentId]))[0].full_screen;
+  const watched = () => s.as(course.teacherId, 'select voided_cards from public.student_watch_list where student_id = $1', [student]);
+  assert.equal(await seen(), false);
+  const attempt = await startAttempt(s, student, course.assignmentId);
+  const card = await dealCard(s, student, attempt.attempt_id);
+
+  // Another window, or leaving full screen by choice: nothing happens.
+  for (const reason of ['window_blur', 'fullscreen_exit']) {
+    assert.equal((await event(student, attempt.attempt_id, 'left', card.item_id, { reason })).voided, false);
+  }
+  assert.equal((await dealCard(s, student, attempt.attempt_id)).item_id, card.item_id);
+
+  // Another tab: a different question, and nothing counted.
+  assert.equal((await event(student, attempt.attempt_id, 'left', card.item_id, { reason: 'tab_hidden' })).voided, true);
+  const next = await dealCard(s, student, attempt.attempt_id);
+  assert.notEqual(next.prompt, card.prompt);
+  const [{ n }] = await s.owner('select count(*)::int as n from public.question_responses where attempt_id = $1', [attempt.attempt_id]);
+  assert.equal(n, 0);
+  assert.deepEqual(await watched(), []);
+  const [logged] = await s.owner("select detail from public.practice_events where attempt_id = $1 and kind = 'card_voided'", [attempt.attempt_id]);
+  assert.deepEqual(logged.detail, { reason: 'tab_hidden', swapped: true });
+
+  // The teacher requires full screen: from then on it counts as leaving.
+  await s.as(course.teacherId, `select public.save_practice_settings($1, '{"full_screen": true}')`, [course.reviewId]);
+  assert.equal(await seen(), true);
+  assert.equal((await event(student, attempt.attempt_id, 'left', next.item_id, { reason: 'window_blur' })).voided, true);
+  assert.deepEqual(await watched(), [{ voided_cards: 1 }], 'the earlier swap still isn\'t counted');
 });
 
 test('timing: response_ms is measured on the server and repeats report the previous time', async () => {
@@ -195,7 +227,7 @@ test('client event cap: 500 per session', async () => {
 });
 
 test('RLS: events and voids are visible to the student and their teacher only', async () => {
-  const course = await buildCourse(s, admin, { questionsPerObjective: 10 });
+  const course = await buildCourse(s, admin, { questionsPerObjective: 10, fullScreen: true });
   const student = await enrollStudent(s, course.code);
   const classmate = await enrollStudent(s, course.code);
   const attempt = await startAttempt(s, student, course.assignmentId);
@@ -233,7 +265,7 @@ test('fluent: mastered plus 3 repeats no more than 10% slower; slower repeats do
 });
 
 test('watch list: departures, copy attempts and page modifications; dismiss clears until the next event', async () => {
-  const course = await buildCourse(s, admin, { questionsPerObjective: 10 });
+  const course = await buildCourse(s, admin, { questionsPerObjective: 10, fullScreen: true });
   const student = await enrollStudent(s, course.code);
   const attempt = await startAttempt(s, student, course.assignmentId);
   const card = await dealCard(s, student, attempt.attempt_id);

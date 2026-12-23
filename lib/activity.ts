@@ -88,6 +88,13 @@ export async function getActivityLog(assignmentId: string, studentId: string): P
   const promptFor = new Map((questions ?? []).map((q) => [q.id, plainText(q.prompt).split("\n")[0].slice(0, 160)]));
   const questionFor = new Map((items.data ?? []).map((i) => [i.id, promptFor.get(i.question_id) ?? null]));
 
+  // Practice that doesn't need full screen: leaving only swapped the question.
+  const swapped = new Set(
+    (events.data ?? [])
+      .filter((e) => e.kind === "card_voided" && (e.detail as { swapped?: boolean } | null)?.swapped)
+      .map((e) => e.attempt_item_id),
+  );
+
   const now = Date.now();
   return (attempts.data ?? []).map((a) => {
     const entries: ActivityEntry[] = (events.data ?? [])
@@ -119,11 +126,12 @@ export async function getActivityLog(assignmentId: string, studentId: string): P
               break;
             }
             text = `Left the review: ${LEFT_REASON[String(d.reason)] ?? "left the page"}${d.during_card ? ", while a question was showing" : ""}`;
-            tone = d.during_card ? "warn" : "normal";
+            // A card_voided entry beside it says whether leaving mattered.
+            tone = d.during_card && !swapped.has(e.attempt_item_id) ? "warn" : "normal";
             break;
           case "card_voided":
-            text = "Question voided (won't count)";
-            tone = "warn";
+            text = d.swapped ? "Switched away, so got a new question" : "Question voided (won't count)";
+            tone = d.swapped ? "normal" : "warn";
             break;
           case "returned":
             text = "Came back to the review";

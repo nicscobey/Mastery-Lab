@@ -110,9 +110,9 @@ export function Gradebook({
                         )}
                       </span>
                     )}
-                    {!r.excused && r.lateDeduction > 0 && (
+                    {!r.excused && (r.lateDeduction > 0 || r.late) && (
                       <span className="block text-xs font-medium text-amber-800" data-testid="late-deduction">
-                        {deductionLabel(r.lateDeduction)}
+                        {deductionLabel(r.lateDeduction) ?? "Late"}
                       </span>
                     )}
                     {!r.excused && r.lateWaived && <span className="block text-xs text-slate-500">Late deduction waived</span>}

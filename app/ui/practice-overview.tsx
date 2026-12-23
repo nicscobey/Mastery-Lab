@@ -2,6 +2,7 @@ import { PageTop } from "@/app/ui/page-top";
 import Link from "next/link";
 import { LinkedResourceLine } from "@/app/ui/linked-resources";
 import { Card } from "@/app/ui/card";
+import { FullScreenNote, StartIfAble } from "@/app/ui/full-screen-need";
 import { ExcusedNote } from "@/app/ui/excused-note";
 import { LocalTime } from "@/app/ui/local-time";
 import { PracticeButton } from "@/app/ui/practice-button";
@@ -179,7 +180,12 @@ export function PracticeOverview({ overview: a, back }: { overview: Overview; ba
                 This practice has closed.
               </p>
             ) : (
-              <PracticeButton assignmentId={a.id} resume={a.inProgressAttemptId !== null} />
+              <>
+                <FullScreenNote required={a.fullScreen} className="font-medium" />
+                <StartIfAble required={a.fullScreen}>
+                  <PracticeButton assignmentId={a.id} resume={a.inProgressAttemptId !== null} />
+                </StartIfAble>
+              </>
             )}
           </Card>
           {a.attempts.length > 0 && (

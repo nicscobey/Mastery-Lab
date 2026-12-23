@@ -1,6 +1,8 @@
 // The guided tours' text. Each step points at an element with a matching
 // data-tour attribute; if it isn't on screen, the popup is centered instead.
 
+import { SWAP_RULE } from "@/lib/practice-page";
+
 export type TourStep = { target: string; title: string; body: string };
 
 export const STUDENT_HOME_TOUR: TourStep[] = [
@@ -52,6 +54,16 @@ export const STUDENT_PRACTICE_TOUR: TourStep[] = [
     title: "End session",
     body: "Click End session when you're done. Every answer is saved as you go, so you can stop any time.",
   },
+];
+
+/** The same tour where full screen isn't required. */
+export const STUDENT_PRACTICE_TOUR_OPEN: TourStep[] = [
+  {
+    target: "enter-fullscreen",
+    title: "Start practicing",
+    body: SWAP_RULE,
+  },
+  ...STUDENT_PRACTICE_TOUR.slice(1),
 ];
 
 export const TEACHER_HOME_TOUR: TourStep[] = [

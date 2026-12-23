@@ -94,6 +94,31 @@ test('a new practice takes the class defaults for its calculator and sheets; dup
   assert.deepEqual(d, { instructions_html: '<p>Hi</p>', calculator: 'scientific', reference_sheet_ids: ['periodic-table'] });
 });
 
+test('full screen: not required to start with; the class default reaches new practice and drafts, never practice already assigned; copies keep it', async () => {
+  const { t, reviewId } = await setup();
+  const strict = async (id) => (await s.owner('select full_screen from public.reviews where id = $1', [id]))[0].full_screen;
+  assert.equal(await strict(reviewId), false);
+  const [{ course }] = await s.owner('select course_id as course from public.activities where review_id = $1', [reviewId]);
+  const { id: draft } = await one(t, "select public.create_review($1, null, 'Draft', null) as id", [course]);
+  assert.equal(await strict(draft), false);
+  const { id: ready } = await one(t, "select public.create_review($1, null, 'Another draft', null) as id", [course]);
+
+  await s.as(t, 'select public.save_course_defaults($1, $2, $3::jsonb)', [course, 'practice', JSON.stringify({ full_screen: true })]);
+  assert.deepEqual([await strict(reviewId), await strict(draft)], [false, false], 'the default alone changes nothing made before it');
+  const { id: made } = await one(t, "select public.create_review($1, null, 'Made after', null) as id", [course]);
+  assert.equal(await strict(made), true);
+  await s.as(t, "select public.apply_course_defaults_to_drafts($1, 'practice')", [course]);
+  assert.deepEqual([await strict(draft), await strict(ready), await strict(reviewId)], [true, true, false]);
+
+  await settings(t, made, { full_screen: false });
+  const { id: copy } = await one(t, 'select public.duplicate_review($1) as id', [made]);
+  assert.equal(await strict(copy), false, 'a copy keeps its source, not the class default');
+  await rejects(settings(t, made, { full_screen: 'yes' }), '22023', /on or off/);
+  await rejects(s.as(t, 'select public.save_course_defaults($1, $2, $3::jsonb)', [course, 'practice', JSON.stringify({ full_screen: 1 })]), '22023');
+  const other = await createTeacher(s, admin);
+  await rejects(settings(other, made, { full_screen: true }), '42501');
+});
+
 test('save_practice_lock: on or after Due and after it opens; clearing it; only the owner', async () => {
   const { t, a1 } = await setup();
   const [{ due }] = await s.owner('select due_at as due from public.assignments where id = $1', [a1]);

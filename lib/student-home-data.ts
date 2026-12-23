@@ -28,6 +28,8 @@ export type HomeItem = HomeHomework & {
   late: boolean;
   /** Their teacher excused them from it. */
   excused: boolean;
+  /** Practice whose teacher requires full screen. */
+  fullScreen?: boolean;
 };
 
 export type HomeTestItem = HomeTest & { period: string | null; href: string; studyHref: string; resources?: LinkedResource[] };
@@ -88,6 +90,7 @@ export async function getStudentHome(studentId: string, courses: StudentCourse[]
           progress,
           action: { label: action.label, href: action.href },
           page: action.page,
+          fullScreen: a.fullScreen,
           graded: a.mode === "graded",
           result: resultText(a),
           resources: a.resources ?? [],

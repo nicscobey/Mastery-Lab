@@ -64,6 +64,8 @@ export type ResultRow = {
   gradePct: number | null;
   /** Points the class's late policy took off the counted attempt (step 6). */
   lateDeduction: number;
+  /** Handed in after Due, under a class policy. */
+  late: boolean;
   lateWaived: boolean;
   /** The class has a late and missing policy applied. */
   policyOn: boolean;
@@ -143,7 +145,7 @@ export async function getTestResults(content: ClassContent, testId: string, peri
     all
       .from("test_gradebook_cells")
       .select(
-        "student_id, enrollment_status, status, attempt_id, attempt_status, started_at, submitted_at, points_earned, points_possible, score_percent, attempts_used, attempts_allowed, counted_attempt_id, overridden, paused_at, effective_close_at, past_close, grade_pct, late_deduction, late_waived, policy_on",
+        "student_id, enrollment_status, status, attempt_id, attempt_status, started_at, submitted_at, points_earned, points_possible, score_percent, attempts_used, attempts_allowed, counted_attempt_id, overridden, paused_at, effective_close_at, past_close, grade_pct, late_deduction, late_waived, late_policy_status, policy_on",
       )
       .eq("assessment_assignment_id", placed.id),
     supabase
@@ -243,6 +245,7 @@ export async function getTestResults(content: ClassContent, testId: string, peri
         answersSeen: sawAnswers.has(c.student_id as string),
         gradePct: num(c.grade_pct),
         lateDeduction: Number(c.late_deduction ?? 0),
+        late: c.policy_on === true && c.late_policy_status === "late",
         lateWaived: Boolean(c.late_waived),
         policyOn: Boolean(c.policy_on),
       };

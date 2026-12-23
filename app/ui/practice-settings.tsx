@@ -19,7 +19,7 @@ import { PointsRow, SemesterRow } from "@/app/ui/item-grading";
 import { savePracticeCategory, savePracticeSettings } from "@/lib/practice-page-actions";
 import type { ItemSemester } from "@/lib/semester-data";
 import type { PracticeDefaults, PracticeSettings } from "@/lib/practice-page-data";
-import { GRADING_RULE, practiceSettingsSummary } from "@/lib/practice-page";
+import { FULL_SCREEN_CHOICES, FULL_SCREEN_HINT, GRADING_RULE, practiceSettingsSummary } from "@/lib/practice-page";
 
 // The practice's Settings tab (docs/one-page-builder-design.md §12.2): the
 // course-defaults bar, Before they start (instructions), Grading (the
@@ -28,7 +28,7 @@ import { GRADING_RULE, practiceSettingsSummary } from "@/lib/practice-page";
 // own; reference sheets and the calculator reach every period.
 
 type Sheet = { id: string; title: string };
-type Values = { calculator: Calculator; sheets: string[]; categoryId: string | null };
+type Values = { calculator: Calculator; sheets: string[]; fullScreen: boolean; categoryId: string | null };
 
 const sameSheets = (a: string[], b: string[]) => [...a].sort().join() === [...b].sort().join();
 
@@ -54,12 +54,13 @@ export function PracticeSettingsTab({
   assigned: number;
   archived: boolean;
 }) {
-  const [values, setValues] = useState<Values>({ calculator: initial.calculator, sheets: initial.sheets, categoryId: initial.categoryId });
+  const [values, setValues] = useState<Values>({ calculator: initial.calculator, sheets: initial.sheets, fullScreen: initial.fullScreen, categoryId: initial.categoryId });
   const setStatus = useSetTabStatus();
   const { setCategoryId } = usePracticeCategory();
   const different = {
     calculator: values.calculator !== defaults.calculator,
     sheets: !sameSheets(values.sheets, defaults.sheets),
+    fullScreen: values.fullScreen !== defaults.fullScreen,
     categoryId: values.categoryId !== defaults.categoryId,
   };
   const apply = (next: Values) => {
@@ -79,7 +80,7 @@ export function PracticeSettingsTab({
         defaults={defaults}
         different={Object.values(different).filter(Boolean).length}
         disabled={archived}
-        onReset={() => apply({ calculator: defaults.calculator, sheets: defaults.sheets, categoryId: defaults.categoryId })}
+        onReset={() => apply({ calculator: defaults.calculator, sheets: defaults.sheets, fullScreen: defaults.fullScreen, categoryId: defaults.categoryId })}
       />
 
       <Card title="Before they start">
@@ -129,6 +130,22 @@ export function PracticeSettingsTab({
             onChange={(v) => set("sheets", v)}
             disabled={archived}
             tag={tag("sheets")}
+          />
+        </div>
+      </Card>
+
+      <Card title="While they practice">
+        <div className="px-5">
+          <ChoiceField
+            legend="Full screen"
+            hint={FULL_SCREEN_HINT[values.fullScreen ? "required" : "not_required"]}
+            value={values.fullScreen ? "required" : "not_required"}
+            choices={FULL_SCREEN_CHOICES}
+            save={(v) => savePracticeSettings(courseId, reviewId, { full_screen: v === "required" })}
+            onChange={(v) => set("fullScreen", v === "required")}
+            disabled={archived}
+            tag={tag("fullScreen")}
+            testId="full-screen"
           />
         </div>
       </Card>
@@ -183,7 +200,11 @@ function DefaultsBar({
             disabled={pending} aria-busy={pending}
             onClick={async () => {
               setPending(true);
-              const a = await savePracticeSettings(courseId, reviewId, { calculator: defaults.calculator, reference_sheet_ids: defaults.sheets });
+              const a = await savePracticeSettings(courseId, reviewId, {
+                calculator: defaults.calculator,
+                reference_sheet_ids: defaults.sheets,
+                full_screen: defaults.fullScreen,
+              });
               const b = a.error ? a : await savePracticeCategory(courseId, reviewId, defaults.categoryId);
               setPending(false);
               if (b.error) return setError(b.error);

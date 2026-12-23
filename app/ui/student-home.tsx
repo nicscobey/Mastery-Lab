@@ -1,5 +1,6 @@
 import { PageTop } from "@/app/ui/page-top";
 import Link from "next/link";
+import { FullScreenNote, StartIfAble } from "@/app/ui/full-screen-need";
 import { GuidedTour } from "@/app/ui/guided-tour";
 import { JoinClassForm } from "@/app/ui/join-class-form";
 import { LocalTime } from "@/app/ui/local-time";
@@ -54,10 +55,13 @@ export async function StudentHome({ userId, displayName, note, testStudent = fal
                   </>
                 )}
               </p>
+              <FullScreenNote required={resume.fullScreen} className="mt-0.5" />
             </div>
-            <Link href={assignmentAction(resume).href} className={primaryButtonClass}>
-              Resume
-            </Link>
+            <StartIfAble required={resume.fullScreen}>
+              <Link href={assignmentAction(resume).href} className={primaryButtonClass}>
+                Resume
+              </Link>
+            </StartIfAble>
           </section>
         ) : null}
       </StudentHomeDue>

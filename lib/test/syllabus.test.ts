@@ -19,9 +19,9 @@ test("the late policy in plain words, with the same example the grades use", () 
   ]);
 });
 
-test("no policy (or nothing switched on): late work isn't marked down", () => {
-  assert.match(latePolicyLines(null)[0], /isn't marked down/);
-  assert.match(latePolicyLines({ ...POLICY, missing_on: false, late_on: false })[0], /isn't marked down/);
+test("no policy (or nothing switched on): late work gets no credit until the grade is changed", () => {
+  assert.match(latePolicyLines(null)[0], /gets no credit until/);
+  assert.match(latePolicyLines({ ...POLICY, missing_on: false, late_on: false })[0], /gets no credit until/);
 });
 
 test("how grades work: weights, groups without weights, or all the points together", () => {

@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { FullScreenNote, StartIfAble } from "@/app/ui/full-screen-need";
 import { KindTag } from "@/app/ui/kind-tag";
 import { LinkedResourceLine } from "@/app/ui/linked-resources";
 import { LocalTime } from "@/app/ui/local-time";
@@ -154,6 +155,7 @@ export function AssignmentRow({ a, showClass = true }: { a: StudentAssignment; s
             </>
           )}
         </p>
+        {a.state === "open" && <FullScreenNote required={a.fullScreen} className="mt-0.5" />}
       </div>
       <div className="flex w-44 items-center gap-2">
         <div className="flex-1">
@@ -173,9 +175,11 @@ export function AssignmentRow({ a, showClass = true }: { a: StudentAssignment; s
           {statusWord(a)}
         </span>
       ) : (
-        <Link href={action.href} className="relative z-10 w-24 text-right text-sm font-semibold text-brand-700 underline underline-offset-2">
-          {action.label} &rarr;
-        </Link>
+        <StartIfAble required={a.fullScreen}>
+          <Link href={action.href} className="relative z-10 w-24 text-right text-sm font-semibold text-brand-700 underline underline-offset-2">
+            {action.label} &rarr;
+          </Link>
+        </StartIfAble>
       )}
       <LinkedResources a={a} />
     </li>

@@ -24,6 +24,8 @@ export type GradebookRow = {
   gradePct: number | null;
   /** Points the class's late policy took off (step 6). */
   lateDeduction: number;
+  /** Late work raised the grade, under a class policy. */
+  late: boolean;
   lateWaived: boolean;
   /** The class has a late and missing policy applied. */
   policyOn: boolean;
@@ -135,6 +137,7 @@ export async function getGradebook(assignmentId: string, classId: string): Promi
         adjustedPct: num(g.adjusted_pct),
         gradePct: g.policy_grade_pct !== null && g.policy_grade_pct !== undefined ? num(g.policy_grade_pct) : num(g.effective_pct),
         lateDeduction: Number(g.late_deduction ?? 0),
+        late: (num(g.policy_grade_pct) ?? 0) > (num(g.best_pct_before_due) ?? 0) && g.adjusted_pct === null && g.excused !== true,
         lateWaived: g.late_waived === true,
         policyOn: g.policy_grade_pct !== null && g.policy_grade_pct !== undefined,
         hasAdjustment: g.adjusted_pct !== null,

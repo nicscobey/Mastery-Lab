@@ -16,10 +16,11 @@ import { GuidedTour } from "@/app/ui/guided-tour";
 import { PeriodRace } from "@/app/ui/period-race";
 import { HowStars, MissionHeader, PlainLookSwitch, QuestResults, QuestStart, SaltySays, StarAwardLine, StarChip, StarsSummary } from "@/app/ui/quest";
 import { StudentTools } from "@/app/ui/student-tools/student-tools";
-import { STUDENT_PRACTICE_TOUR } from "@/app/ui/tutorial-steps";
+import { STUDENT_PRACTICE_TOUR, STUDENT_PRACTICE_TOUR_OPEN } from "@/app/ui/tutorial-steps";
 import { createFullscreenGrace } from "@/lib/fullscreen-grace";
 import { MASTERY_RULE } from "@/lib/mastery-rule";
 import type { AttemptItem, AttemptView } from "@/lib/practice";
+import { NEEDS_FULL_SCREEN, SWAP_RULE, swappedText } from "@/lib/practice-page";
 import { afterAward, goalLine, reactionLine, reactionMood, resultsLine, resultsMood, type StarsInfo } from "@/lib/quest";
 import { goalText, meetsRule, moreRightNeeded } from "@/lib/student-pages";
 import {
@@ -42,17 +43,19 @@ import { blanksLine } from "@/lib/blanks-answer";
 import { answersLine, notQuiteLine, rightLetters, SELECT_ALL, tickCounts } from "@/lib/choices-answer";
 
 // One practice session: a continuous loop of cards dealt by the server.
-// Integrity rules (docs/practice-integrity-design.md §4.5–4.8): full screen
-// is required; leaving while a card is on screen voids it; copying is blocked;
-// injected page elements are reported. Everything here is a deterrent: the
+// Integrity rules (docs/practice-integrity-design.md §4.5–4.8): where the
+// teacher requires full screen, leaving while a card is on screen voids it and
+// tells them. Where they don't (the default), it runs on any device, and
+// switching away only swaps the question for another. Either way copying is
+// blocked and injected page elements are reported. Everything here is a deterrent: the
 // server decides what counts.
 
 const LETTERS = CHOICE_LETTERS;
 
 type Phase =
   | "loading"
-  | "device" // can't go full screen
-  | "gate" // must enter full screen before the next card
+  | "device" // needs full screen, and can't
+  | "gate" // before the first card, or (full screen required) back into full screen
   | "card" // card on screen, unanswered
   | "feedback" // answered; feedback on screen
   | "voided" // left while a card was on screen
@@ -181,11 +184,18 @@ export function AttemptRunner({ attempt, showTour = false }: { attempt: AttemptV
   const cardRef = useRef<HTMLDivElement>(null);
   // Salty's column beside the question; 0 when there's no room for one.
   const [saltyWidth, setSaltyWidth] = useState(0);
+  // The teacher requires full screen. If not, leaving only swaps the question.
+  const strict = attempt.fullScreen;
+  // Back after switching away: the question on screen is a new one.
+  const [swapped, setSwapped] = useState(false);
+  const swapSent = useRef<Promise<unknown> | null>(null);
+  // An answer on its way counts, so leaving now swaps nothing.
+  const answering = useRef(false);
   const fullscreenTarget = () => areaRef.current ?? document.documentElement;
 
   // Until the first action, the screen depends on the device (browser only).
   const phase: Phase =
-    storedPhase === "loading" && inBrowser ? (document.fullscreenEnabled ? "gate" : "device") : storedPhase;
+    storedPhase === "loading" && inBrowser ? (!strict || document.fullscreenEnabled ? "gate" : "device") : storedPhase;
 
   // Live values for event listeners.
   const phaseRef = useRef(phase);
@@ -227,9 +237,9 @@ export function AttemptRunner({ attempt, showTour = false }: { attempt: AttemptV
       setFills([]);
       setTyped(EMPTY_ANSWER);
       setShown(r.value);
-      setPhase(fullscreen() ? "card" : "gate");
+      setPhase(!strict || fullscreen() ? "card" : "gate");
     });
-  }, [attempt.attemptId]);
+  }, [attempt.attemptId, strict]);
 
   // Leaving: void the card on screen, or just log it.
   const depart = useCallback(
@@ -237,6 +247,7 @@ export function AttemptRunner({ attempt, showTour = false }: { attempt: AttemptV
       if (awayRef.current && reason !== "page_left") return;
       awayRef.current = true;
       const current = shownRef.current;
+      if (!strict && answering.current) return;
       if (phaseRef.current === "card" && current) {
         // Hide the card at once; the server records the void.
         setHistory((h) => [
@@ -257,19 +268,25 @@ export function AttemptRunner({ attempt, showTour = false }: { attempt: AttemptV
         setShown(null);
         phaseRef.current = "voided";
         setPhase("voided");
-        void sendEvent(attempt.attemptId, "left", current.itemId, { reason }, keepalive);
+        swapSent.current = sendEvent(attempt.attemptId, "left", current.itemId, { reason }, keepalive);
       } else if (phaseRef.current !== "summary" && phaseRef.current !== "closed") {
         void sendEvent(attempt.attemptId, "left", null, { reason }, keepalive);
       }
     },
-    [attempt.attemptId],
+    [attempt.attemptId, strict],
   );
 
   const comeBack = useCallback(() => {
     if (!awayRef.current) return;
     awayRef.current = false;
     if (phaseRef.current !== "summary") void sendEvent(attempt.attemptId, "returned", null);
-  }, [attempt.attemptId]);
+    // Full screen not required: straight on to a new question, once the
+    // server knows the last one is gone.
+    if (!strict && phaseRef.current === "voided") {
+      setSwapped(true);
+      void Promise.resolve(swapSent.current).then(deal);
+    }
+  }, [attempt.attemptId, strict, deal]);
 
   // Departure detection.
   const watching = phase === "gate" || phase === "card" || phase === "feedback" || phase === "voided";
@@ -288,6 +305,23 @@ export function AttemptRunner({ attempt, showTour = false }: { attempt: AttemptV
   }, [watching]);
   useEffect(() => {
     if (!watching) return;
+    if (!strict) {
+      // Only a hidden tab (or a locked phone) and a closed page swap the question.
+      const onVisibility = () => (document.hidden ? depart("tab_hidden") : comeBack());
+      const onPageHide = () => depart("page_left", true);
+      // Back from the browser's page cache: visible again without a change event.
+      const onPageShow = () => {
+        if (!document.hidden) comeBack();
+      };
+      document.addEventListener("visibilitychange", onVisibility);
+      window.addEventListener("pagehide", onPageHide);
+      window.addEventListener("pageshow", onPageShow);
+      return () => {
+        document.removeEventListener("visibilitychange", onVisibility);
+        window.removeEventListener("pagehide", onPageHide);
+        window.removeEventListener("pageshow", onPageShow);
+      };
+    }
     // The one exception to voiding on leaving full screen: the reference panel
     // was open and the student is back within 5 seconds with nothing else in
     // between. Logged, not voided. Anything else voids as usual.
@@ -334,7 +368,7 @@ export function AttemptRunner({ attempt, showTour = false }: { attempt: AttemptV
       fullscreenGrace.dispose();
       setGrace(false);
     };
-  }, [watching, depart, comeBack, attempt.attemptId]);
+  }, [watching, depart, comeBack, strict, attempt.attemptId]);
 
   // Possible extension activity: elements the app didn't render.
   useEffect(() => {
@@ -382,9 +416,10 @@ export function AttemptRunner({ attempt, showTour = false }: { attempt: AttemptV
 
   async function enterFullscreen() {
     setError(null);
+    setSwapped(false);
     // Already full screen (e.g. on a Mac the window stayed full screen while
     // the student switched desktops): asking again fails, so just continue.
-    if (!document.fullscreenElement) {
+    if (strict && !document.fullscreenElement) {
       try {
         await fullscreenTarget().requestFullscreen();
       } catch {
@@ -418,6 +453,7 @@ export function AttemptRunner({ attempt, showTour = false }: { attempt: AttemptV
       return;
     }
     setError(null);
+    answering.current = true;
     startTransition(async () => {
       const result = blanks
         ? await submitBlanksAnswer(attempt.assignmentId, card.itemId, blanks)
@@ -426,6 +462,7 @@ export function AttemptRunner({ attempt, showTour = false }: { attempt: AttemptV
         : boxes
           ? await submitChoicesAnswer(attempt.assignmentId, card.itemId, boxes)
           : await submitAnswer(attempt.assignmentId, card.itemId, choice!);
+      answering.current = false;
       if (!result.ok) {
         setError(result.error);
         return;
@@ -487,7 +524,8 @@ export function AttemptRunner({ attempt, showTour = false }: { attempt: AttemptV
 
   function next() {
     setShown(null);
-    if (!fullscreen()) {
+    setSwapped(false);
+    if (strict && !fullscreen()) {
       setPhase("gate");
       return;
     }
@@ -529,6 +567,8 @@ export function AttemptRunner({ attempt, showTour = false }: { attempt: AttemptV
   function handleBlocked(e: React.SyntheticEvent) {
     e.preventDefault();
     const action = BLOCKED[e.type] ?? e.type;
+    // A long press on a phone opens this menu by accident: blocked, not reported.
+    if (!strict && action === "context_menu") return;
     const itemId = shownRef.current?.itemId ?? null;
     const key = `${itemId ?? "none"}:${action}`;
     if (copyLogged.current.has(key)) return;
@@ -559,9 +599,7 @@ export function AttemptRunner({ attempt, showTour = false }: { attempt: AttemptV
           <h1 className="mt-1 page-title">Practice needs full screen</h1>
         </PageTop>
         <Panel className="p-6">
-          <p className="text-slate-600">
-            This device can&rsquo;t show practice in full screen. Use a laptop, Chromebook or iPad.
-          </p>
+          <p className="text-slate-600">{NEEDS_FULL_SCREEN}</p>
         </Panel>
       </div>
     );
@@ -574,7 +612,7 @@ export function AttemptRunner({ attempt, showTour = false }: { attempt: AttemptV
         <Panel className="p-6">
           <p className="text-slate-700">This assignment isn&rsquo;t open for practice right now.</p>
         </Panel>
-        <AnswerReview items={history} titleFor={titleFor} />
+        <AnswerReview items={history} titleFor={titleFor} strict={strict} />
       </div>
     );
   }
@@ -627,6 +665,7 @@ export function AttemptRunner({ attempt, showTour = false }: { attempt: AttemptV
           answered={counts.answered}
           correct={counts.correct}
           voided={counts.voided}
+          fullScreen={strict}
           reached={reachedRun}
           line={resultsLine({ answered: counts.answered, correct: counts.correct, reached: reachedRun })}
           mood={resultsMood({ answered: counts.answered, correct: counts.correct, reached: reachedRun })}
@@ -644,7 +683,7 @@ export function AttemptRunner({ attempt, showTour = false }: { attempt: AttemptV
         >
           {againButtons}
         </QuestResults>
-        <AnswerReview items={history} titleFor={titleFor} />
+        <AnswerReview items={history} titleFor={titleFor} strict={strict} />
       </div>
     );
   }
@@ -664,7 +703,9 @@ export function AttemptRunner({ attempt, showTour = false }: { attempt: AttemptV
             You got <strong>{counts.correct}</strong> of <strong>{counts.answered}</strong>{" "}
             {counts.answered === 1 ? "answer" : "answers"} right
             {counts.voided > 0
-              ? `. ${counts.voided} ${counts.voided === 1 ? "question" : "questions"} didn't count because you left the review.`
+              ? strict
+                ? `. ${counts.voided} ${counts.voided === 1 ? "question" : "questions"} didn't count because you left the review.`
+                : `. ${swappedText(counts.voided)}`
               : "."}
           </p>
           {overallPct !== null && (
@@ -687,7 +728,7 @@ export function AttemptRunner({ attempt, showTour = false }: { attempt: AttemptV
           </div>
           {errorBox && <div className="mt-4">{errorBox}</div>}
         </Panel>
-        <AnswerReview items={history} titleFor={titleFor} />
+        <AnswerReview items={history} titleFor={titleFor} strict={strict} />
       </div>
     );
   }
@@ -710,7 +751,7 @@ export function AttemptRunner({ attempt, showTour = false }: { attempt: AttemptV
           {back}
           <p className="truncate text-sm text-slate-600" data-testid="session-tally" data-tour="session-tally">
             This session: {counts.answered} answered, {counts.correct} right
-            {counts.voided > 0 && <>, {counts.voided} didn&rsquo;t count</>}
+            {counts.voided > 0 && (strict ? <>, {counts.voided} didn&rsquo;t count</> : <>, {counts.voided} swapped</>)}
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -762,12 +803,13 @@ export function AttemptRunner({ attempt, showTour = false }: { attempt: AttemptV
 
       {/* The practice tour runs on the gate, before any question is showing. */}
       {phase === "gate" && (
-        <GuidedTour tourKey="student_practice" steps={STUDENT_PRACTICE_TOUR} show={showTour} />
+        <GuidedTour tourKey="student_practice" steps={strict ? STUDENT_PRACTICE_TOUR : STUDENT_PRACTICE_TOUR_OPEN} show={showTour} />
       )}
       {phase === "gate" && quest && !started && (
         <QuestStart
           title={attempt.reviewTitle}
           skills={attempt.quest?.skills ?? []}
+          fullScreen={strict}
           onStart={enterFullscreen}
           pending={pending}
           error={errorBox}
@@ -786,10 +828,16 @@ export function AttemptRunner({ attempt, showTour = false }: { attempt: AttemptV
       )}
       {phase === "gate" && !(quest && !started) && (
         <Panel className="p-6 text-center">
-          <h2 className="text-lg font-semibold text-slate-900">Practice in full screen</h2>
+          <h2 className="text-lg font-semibold text-slate-900">{strict ? "Practice in full screen" : "Ready to practice?"}</h2>
           <p className="mx-auto mt-2 max-w-md text-sm text-slate-600">
-            Stay on this screen while a question is showing. If you switch tabs, open another window or leave full
-            screen, that question won&rsquo;t count, and your teacher will be notified.
+            {strict ? (
+              <>
+                Stay on this screen while a question is showing. If you switch tabs, open another window or leave full
+                screen, that question won&rsquo;t count, and your teacher will be notified.
+              </>
+            ) : (
+              SWAP_RULE
+            )}
           </p>
           <button
             type="button"
@@ -798,13 +846,29 @@ export function AttemptRunner({ attempt, showTour = false }: { attempt: AttemptV
             className={`${primaryButtonClass} mt-5`}
             data-tour="enter-fullscreen"
           >
-            {pending ? "Loading…" : "Enter full screen"}
+            {pending ? "Loading…" : strict ? "Enter full screen" : "Start"}
           </button>
           {errorBox && <div className="mt-4">{errorBox}</div>}
         </Panel>
       )}
 
-      {phase === "voided" && (
+      {phase === "voided" && !strict && (
+        <Panel className="p-6">
+          <p className="text-sm text-slate-700" role="status">
+            {errorBox ? null : "Getting you a new question…"}
+          </p>
+          {errorBox && (
+            <div className="space-y-4">
+              {errorBox}
+              <button type="button" onClick={deal} disabled={pending} aria-busy={pending} className={primaryButtonClass}>
+                Try again
+              </button>
+            </div>
+          )}
+        </Panel>
+      )}
+
+      {phase === "voided" && strict && (
         <Panel className="p-6">
           <div data-testid="voided-notice">
             <h2 className="text-lg font-semibold text-amber-800">That question won&rsquo;t count</h2>
@@ -818,6 +882,12 @@ export function AttemptRunner({ attempt, showTour = false }: { attempt: AttemptV
           </button>
           {errorBox && <div className="mt-4">{errorBox}</div>}
         </Panel>
+      )}
+
+      {swapped && phase === "card" && (
+        <p role="status" className="rounded-lg bg-slate-100 px-4 py-2.5 text-sm text-slate-800" data-testid="swapped-notice">
+          You switched away, so here&rsquo;s a new question. The last one doesn&rsquo;t count for or against you.
+        </p>
       )}
 
       <div className={saltyBeside ? "flex items-start gap-6" : ""}>
@@ -1082,7 +1152,7 @@ export function PracticeSkeleton() {
   );
 }
 
-function AnswerReview({ items, titleFor }: { items: AttemptItem[]; titleFor: Map<string, string> }) {
+function AnswerReview({ items, titleFor, strict }: { items: AttemptItem[]; titleFor: Map<string, string>; strict: boolean }) {
   if (items.length === 0) return null;
   return (
     <Panel title="This session">
@@ -1090,8 +1160,10 @@ function AnswerReview({ items, titleFor }: { items: AttemptItem[]; titleFor: Map
         {items.map((it, index) => (
           <li key={`${it.itemId}-${index}`} className="px-5 py-4">
             {it.voided ? (
-              <p className="text-sm text-amber-800">
-                A question was shown, but you left the review, so it didn&rsquo;t count.
+              <p className={`text-sm ${strict ? "text-amber-800" : "text-slate-600"}`}>
+                {strict
+                  ? "A question was shown, but you left the review, so it didn’t count."
+                  : "You switched away, so this question was swapped for another."}
               </p>
             ) : (
               <div className="flex items-start gap-3">

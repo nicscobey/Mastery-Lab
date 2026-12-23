@@ -64,6 +64,21 @@ test("a draft changes no grade; Undo changes puts the form back", async ({ page 
   await expect(page.getByTestId("late-policy-applied")).toContainText("No policy yet");
 });
 
+test("full credit, marked Late: the score stays and the work says Late; a missing grade goes with it", async ({ page }) => {
+  await page.goto(settings);
+  await closeTour(page);
+  await expect(page.getByRole("radio", { name: "No credit until you change it" })).toBeChecked();
+  await page.getByRole("radio", { name: "Full credit, marked Late" }).check();
+  await expect(page.getByTestId("late-policy-examples")).toContainText("90%, marked Late");
+  await expect(page.getByText("✓ Saved automatically")).toBeVisible();
+  await page.getByTestId("late-policy-apply").click();
+  await expect(page.getByTestId("late-policy-applied")).toContainText("✓ Applied");
+
+  await page.goto(`/classes/${chem.id}/tests/${made.test}/periods/${p2.id}`);
+  await expect(page.getByTestId("late-deduction")).toHaveText("Late");
+  await expect(page.getByTestId("test-result-row").filter({ has: page.getByTestId("late-deduction") }).getByTestId("result-score")).toContainText("100%");
+});
+
 test("Apply to N grades; the results show the deduction, Waive takes it back; missing work gets its grade", async ({ page }) => {
   await page.goto(settings);
   await closeTour(page);
@@ -100,7 +115,7 @@ test("turning the policy off and applying goes back to today's rules (Missing wa
   await page.goto(settings);
   await closeTour(page);
   await page.getByLabel("Give a grade for missing work").uncheck();
-  await page.getByLabel("Take points off late work").uncheck();
+  await page.getByRole("radio", { name: "No credit until you change it" }).check();
   await expect(page.getByTestId("late-policy-pending")).toContainText("Not applied yet.");
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
   expect(overflow).toBeLessThanOrEqual(1);

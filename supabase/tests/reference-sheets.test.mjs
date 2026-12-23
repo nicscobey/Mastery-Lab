@@ -77,7 +77,7 @@ test('changeable after students start practicing; not once the assignment is arc
 // back within 5 seconds is decided in the browser, which then logs a 'left'
 // that names no card. The database must log it and void nothing.
 test('an excused full-screen exit is logged and voids nothing; a normal one voids the card', async () => {
-  const course = await buildCourse(s, admin, { mode: 'formative' });
+  const course = await buildCourse(s, admin, { mode: 'formative', fullScreen: true });
   const student = await enrollStudent(s, course.code);
   const attempt = await startAttempt(s, student, course.assignmentId);
   const card = await dealCard(s, student, attempt.attempt_id);

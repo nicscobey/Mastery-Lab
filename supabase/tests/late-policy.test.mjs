@@ -181,10 +181,39 @@ test('policy: a draft changes nothing; it counts the grades an Apply would chang
   assert.equal((await testCell(t, aaId, b)).status, 'not_started');
 });
 
+test('a new class can start with a policy: full credit, marked Late; without one nothing changes', async () => {
+  const t = await createTeacher(s, admin);
+  const FULL = { missing_on: false, missing_percent: 0, late_on: true, late_percent: 0, late_interval: 'day', lowest_percent: 0 };
+  const make = (name, policy) =>
+    one(t, "select public.create_course($1, 'chemistry', '2026-27', '{P1}', $2::jsonb) as id", [name, policy && JSON.stringify(policy)]).then((r) => r.id);
+  const full = await make('Full credit', FULL);
+  const p = await policyOf(t, full);
+  assert.deepEqual([p.applied, p.pending, p.last_apply.grades_changed], [FULL, false, 0]);
+
+  const none = await make('No policy', null);
+  assert.equal((await policyOf(t, none)).applied, null);
+  const { id: old } = await one(t, "select public.create_course('Old call', 'chemistry', '2026-27', '{P1}') as id");
+  assert.equal((await policyOf(t, old)).applied, null);
+
+  await rejects(make('Bad', { ...FULL, late_percent: 101 }), '22023');
+  const [{ n }] = await s.owner("select count(*)::int as n from public.courses where teacher_id = $1 and name = 'Bad'", [t]);
+  assert.equal(n, 0, 'a refused policy makes no class');
+});
+
+test('full credit, marked Late: late work keeps its score and still says Late', async () => {
+  const { t, c, p1, a, aaId } = await testSetup();
+  await sit(a, aaId, 2);
+  await backdateJoins(p1.id);
+  await dueAgo(aaId, '26 hours');
+  await usePolicy(t, c.courseId, { ...POLICY, missing_on: false, late_percent: 0 });
+  const cell = await testCell(t, aaId, a);
+  assert.deepEqual([cell.grade, cell.deduction, cell.late_policy_status], [100, 0, 'late']);
+});
+
 test('policy: bad values are refused; another teacher and students are refused', async () => {
   const { t, c, a } = await testSetup();
   for (const bad of [
-    { ...POLICY, late_percent: 0 },
+    { ...POLICY, late_percent: -1 },
     { ...POLICY, missing_percent: 101 },
     { ...POLICY, late_interval: 'week' },
     { ...POLICY, lowest_percent: -1 },

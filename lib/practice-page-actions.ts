@@ -70,6 +70,9 @@ export async function savePracticeSettings(courseId: string, reviewId: string, s
     } else if (key === "calculator") {
       if (!isCalculator(value)) return invalid;
       clean[key] = value;
+    } else if (key === "full_screen") {
+      if (typeof value !== "boolean") return invalid;
+      clean[key] = value;
     } else if (key === "reference_sheet_ids") {
       if (!Array.isArray(value) || !value.every((v) => typeof v === "string" && isSheetId(v))) return invalid;
       clean[key] = value;
@@ -81,7 +84,7 @@ export async function savePracticeSettings(courseId: string, reviewId: string, s
   const { error } = await supabase.rpc("save_practice_settings", { p_review_id: reviewId, p_set: clean });
   if (error) return saveError(error);
   // The name shows on the unit board and in the breadcrumb; sheets in the students' practice.
-  if ("title" in clean || "reference_sheet_ids" in clean || "calculator" in clean) refresh(courseId);
+  if ("title" in clean || "reference_sheet_ids" in clean || "calculator" in clean || "full_screen" in clean) refresh(courseId);
   return { ok: true };
 }
 

@@ -67,7 +67,7 @@ test('a new class starts with no categories, weighted on, and the built-in defau
     attempts_allowed: 1,
     attempt_wait: 'none',
   });
-  assert.deepEqual(d.practice, { category_id: null, reference_sheet_ids: [], calculator: 'off', after_lock: 'practice' });
+  assert.deepEqual(d.practice, { category_id: null, reference_sheet_ids: [], calculator: 'off', after_lock: 'practice', full_screen: false });
   assert.deepEqual(d.lab, { category_id: null, lab_grading: 'score' });
   // A new item with no defaults set: Not graded, today's test settings.
   const { testId, activity } = await newTest(t, c.courseId);

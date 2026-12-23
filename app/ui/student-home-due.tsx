@@ -1,5 +1,6 @@
 "use client";
 
+import { FullScreenNote, StartIfAble } from "@/app/ui/full-screen-need";
 import { KindTag } from "@/app/ui/kind-tag";
 import { LinkedResourceLine } from "@/app/ui/linked-resources";
 import Link from "next/link";
@@ -429,13 +430,16 @@ function HomeworkRow({
             {due ? `${past ? "Was due" : "Due"} ${due}${period}` : "No due date"}
           </span>
         </p>
+        {!done && <FullScreenNote required={h.fullScreen} className="mt-0.5" />}
       </div>
       <span className="text-sm text-slate-600 tabular-nums sm:w-44">{done ? h.result : h.progress}</span>
       <span className="flex items-center gap-1">
         {!done && (
-          <Link href={h.action.href} className="text-sm font-semibold text-brand-700 hover:text-brand-800">
-            {past ? "Finish it" : h.action.label} &rarr;
-          </Link>
+          <StartIfAble required={h.fullScreen}>
+            <Link href={h.action.href} className="text-sm font-semibold text-brand-700 hover:text-brand-800">
+              {past ? "Finish it" : h.action.label} &rarr;
+            </Link>
+          </StartIfAble>
         )}
         {children}
       </span>

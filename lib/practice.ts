@@ -41,6 +41,8 @@ export type MyAssignment = {
   gradeLocked: boolean;
   /** Their teacher excused them: they can still practice, and nothing counts. */
   excused: boolean;
+  /** Their teacher requires full screen (docs/practice-integrity-design.md, rule 8). */
+  fullScreen: boolean;
   inProgressAttemptId: string | null;
 };
 
@@ -139,6 +141,8 @@ export type AttemptView = {
   referenceSheets: SheetId[];
   /** The practice's calculator (docs/one-page-builder-design.md §10.1). */
   calculator: "off" | "basic" | "scientific";
+  /** The teacher requires full screen. If not, leaving the tab only swaps the question. */
+  fullScreen: boolean;
   /** The Quest look (docs/game-mode-design.md, GQ1); null if it couldn't be read, and the page is plain. */
   quest: QuestInfo | null;
 };
@@ -165,6 +169,7 @@ type MyAssignmentRow = {
   after_lock?: string | null;
   grade_locked?: boolean | null;
   excused?: boolean | null;
+  full_screen?: boolean | null;
 };
 
 function toMyAssignment(row: MyAssignmentRow, inProgress: Map<string, string>): MyAssignment {
@@ -187,6 +192,7 @@ function toMyAssignment(row: MyAssignmentRow, inProgress: Map<string, string>): 
     afterLock: row.after_lock === "closed" ? "closed" : "practice",
     gradeLocked: Boolean(row.grade_locked),
     excused: row.excused === true,
+    fullScreen: row.full_screen === true,
     inProgressAttemptId: inProgress.get(row.assignment_id) ?? null,
   };
 }
@@ -403,7 +409,7 @@ export async function getAttempt(attemptId: string): Promise<AttemptView | null>
   const [links, history, sheets, recent] = await Promise.all([
     supabase.from("assignment_objectives").select("objective_id, position").eq("assignment_id", p.assignment_id).order("position"),
     supabase.from("my_attempt_history").select("review_title").eq("attempt_id", attemptId).maybeSingle(),
-    supabase.from("assignments").select("reference_sheet_ids, reviews(calculator)").eq("id", p.assignment_id).maybeSingle(),
+    supabase.from("assignments").select("reference_sheet_ids, reviews(calculator, full_screen)").eq("id", p.assignment_id).maybeSingle(),
     supabase
       .from("my_recent_answers")
       .select("objective_id, is_correct")
@@ -442,6 +448,7 @@ export async function getAttempt(attemptId: string): Promise<AttemptView | null>
     marks: recent.error ? null : marks,
     referenceSheets: allowedSheets(sheets.data?.reference_sheet_ids),
     calculator: calculatorOf((sheets.data?.reviews as { calculator?: unknown } | null)?.calculator),
+    fullScreen: (sheets.data?.reviews as { full_screen?: unknown } | null)?.full_screen === true,
     quest: await questFor(supabase, p.assignment_id, p.attempt_id, ids.map((id) => ({ id, title: titleFor.get(id) ?? "Objective" })), recent.error ? null : marks),
   };
 }

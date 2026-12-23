@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 import { isUuid } from "@/lib/classes";
 import { RELOAD, TRY_AGAIN, explain } from "@/lib/db-errors";
 import { toRuns, type Runs } from "@/lib/course-form";
+import { DEFAULT_LATE_POLICY, LATE_CHOICES, parsePercent, withLateChoice, type LateChoice } from "@/lib/late-policy";
 import { isSubject, normalizeSchoolYear } from "@/lib/school-year";
 import { createClient } from "@/lib/supabase/server";
 
@@ -19,7 +20,7 @@ export type JoinClassState = { error?: string; joined?: string } | undefined;
 // screen a `courses` row is a "class" and a `classes` row is a "period".
 
 export type CourseFormState =
-  | { error?: string; saved?: boolean; values?: { name: string; subject: string; schoolYear: string; runs: Runs; periods: string[] } }
+  | { error?: string; saved?: boolean; values?: { name: string; subject: string; schoolYear: string; runs: Runs; periods: string[]; late?: LateChoice; latePercent?: string } }
   | undefined;
 export type SimpleState = { error?: string; saved?: boolean } | undefined;
 /** Edit class: the values the form should show next (saved, or typed after an error). */
@@ -52,7 +53,10 @@ function refreshClasses(...periodIds: string[]) {
 }
 
 export async function createCourse(_previous: CourseFormState, formData: FormData): Promise<CourseFormState> {
-  const values = readCourseFields(formData);
+  const late = LATE_CHOICES.find(([v]) => v === formData.get("late"))?.[0] ?? "full";
+  const latePercent = String(formData.get("latePercent") ?? "10").trim();
+  const percent = parsePercent(latePercent, { aboveMin: true });
+  const values = { ...readCourseFields(formData), late, latePercent };
   const periods = values.periods.filter(Boolean);
   const problem =
     checkCourseFields(values) ??
@@ -64,7 +68,9 @@ export async function createCourse(_previous: CourseFormState, formData: FormDat
           ? "Keep each period name to 60 characters or fewer."
           : new Set(periods.map((p) => p.toLowerCase())).size !== periods.length
             ? "Each period needs a different name."
-            : null);
+            : late === "off" && percent === null
+              ? "Late work loses more than 0 and up to 100% for each day."
+              : null);
   if (problem) return { error: problem, values };
 
   const supabase = await createClient();
@@ -73,6 +79,7 @@ export async function createCourse(_previous: CourseFormState, formData: FormDat
     p_subject: values.subject,
     p_school_year: values.schoolYear,
     p_period_labels: periods,
+    p_late_policy: late === "none" ? null : withLateChoice({ ...DEFAULT_LATE_POLICY, late_percent: percent ?? 10 }, late),
   });
   if (error || typeof data !== "string") {
     return { error: error ? explain(error) : "The class couldn't be created. Please try again.", values };

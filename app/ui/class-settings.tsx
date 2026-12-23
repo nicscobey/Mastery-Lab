@@ -17,6 +17,7 @@ import { Message } from "@/app/ui/message";
 import { OneTimeTip } from "@/app/ui/one-time-tip";
 import { useInBrowser } from "@/app/ui/local-time";
 import { SavedCheck, SaveStatusPill, SaveStatusProvider, useAutosave, useReportSaving, WaitingTooLong } from "@/app/ui/save-status";
+import { FULL_SCREEN_CHOICES, FULL_SCREEN_HINT, type FullScreenChoice } from "@/lib/practice-page";
 import { ToastProvider, useToast } from "@/app/ui/toast";
 import {
   categoryProblem,
@@ -653,6 +654,7 @@ function Defaults({
                 choices={CALCULATOR_CHOICES}
               />
             )}
+            {k === "practice" && <FullScreenField courseId={courseId} initial={defaults.practice.full_screen === true} />}
             {k === "practice" && (
               <ChoiceField
                 courseId={courseId}
@@ -1014,6 +1016,41 @@ function ChoiceField<T extends string>({
           </label>
         ))}
         <SavedCheck state={save.state} error={save.error} />
+      </div>
+    </div>
+  );
+}
+
+/** Whether new practice needs full screen (docs/practice-integrity-design.md, rule 8). */
+function FullScreenField({ courseId, initial }: { courseId: string; initial: boolean }) {
+  const id = useId();
+  const [value, setValue] = useState<FullScreenChoice>(initial ? "required" : "not_required");
+  const save = useDefaultSave<boolean>(courseId, "practice", "full_screen");
+  return (
+    <div className="grid gap-2 py-4 sm:grid-cols-[14rem_1fr] sm:items-start" data-testid="full-screen-default">
+      <span id={`${id}-legend`} className="text-sm font-medium text-slate-700">
+        Full screen
+      </span>
+      <div>
+        <div role="radiogroup" aria-labelledby={`${id}-legend`} className="flex flex-wrap items-center gap-x-5 gap-y-2 text-sm text-slate-800">
+          {FULL_SCREEN_CHOICES.map(([v, label]) => (
+            <label key={v} className="flex items-center gap-2">
+              <input
+                type="radio"
+                name={`${id}-choice`}
+                checked={value === v}
+                onChange={() => {
+                  setValue(v);
+                  save.saveNow(v === "required");
+                }}
+                className="accent-brand-600"
+              />
+              {label}
+            </label>
+          ))}
+          <SavedCheck state={save.state} error={save.error} />
+        </div>
+        <p className="mt-1.5 text-xs text-slate-500">{FULL_SCREEN_HINT[value]}</p>
       </div>
     </div>
   );

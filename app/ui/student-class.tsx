@@ -2,6 +2,7 @@ import { CLOSABLE, termName, type Term } from "@/lib/semesters";
 import { PageTabs, PagePicker } from "@/app/ui/page-tabs";
 import { PageTop } from "@/app/ui/page-top";
 import Link from "next/link";
+import { FullScreenNote, StartIfAble } from "@/app/ui/full-screen-need";
 import { KindTag } from "@/app/ui/kind-tag";
 import { classGradesPath, classSyllabusPath, studentResourcePath } from "@/lib/paths";
 import { extraCreditText } from "@/lib/star-extra-credit";
@@ -579,10 +580,13 @@ function UpNextRow({ a }: { a: StudentAssignment }) {
             {word ?? workLine(a)}
           </span>
         </p>
+        <FullScreenNote required={a.fullScreen} className="mt-0.5" />
       </div>
-      <Link href={action.href} className={`relative z-10 ${primaryButtonClass}`}>
-        {action.label === "Practice" || action.label === "Resume" ? "Keep going" : action.label}
-      </Link>
+      <StartIfAble required={a.fullScreen}>
+        <Link href={action.href} className={`relative z-10 ${primaryButtonClass}`}>
+          {action.label === "Practice" || action.label === "Resume" ? "Keep going" : action.label}
+        </Link>
+      </StartIfAble>
     </li>
   );
 }
