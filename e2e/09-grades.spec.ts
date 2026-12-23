@@ -59,8 +59,9 @@ test.describe("teacher", () => {
 
     await expect(cells(page, ada.name)).toHaveText(["85%", "Not started"]);
     await expect(cells(page, gia.name)).toHaveText(["100%", "Proficient"]);
-    await expect(cells(page, lee.name)).toHaveText(["0%Late: 100%", "0 of 2 skills"]);
-    await expect(cells(page, mo.name)).toHaveText(["Missing", "Not started"]);
+    await expect(cells(page, lee.name)).toHaveText(["0%", "0 of 2 skills"]);
+    await expect(row(page, lee.name).getByTestId("grades-cell").first()).toContainText("Late: 100%");
+    await expect(cells(page, mo.name)).toHaveText(["0%Missing", "Not started"]);
     await expect(row(page, quinn.name)).toHaveCount(0);
 
     // Minerals isn't due yet: it counts only for Gia, who is proficient in all of it.
@@ -73,13 +74,13 @@ test.describe("teacher", () => {
     const average = page.getByTestId("grades-period-average");
     await expect(average).toHaveCount(1);
     await expect(average.getByRole("rowheader")).toHaveText("P1 average");
-    await expect(average.getByRole("cell")).toHaveText([
+    await expect(average.getByRole("gridcell")).toHaveText([
       "46.3%",
       "46%2 of 4 proficient",
       "100%1 of 4 proficient",
       "46%",
     ]);
-    await expect(page.getByText("Click a cell to open that student’s work.")).toBeVisible();
+    await expect(page.getByText("Click a cell and type a score")).toBeVisible();
   });
 
   test("All periods: a row per period, then All periods; P4 isn't due yet", async ({ page }) => {
@@ -94,8 +95,8 @@ test.describe("teacher", () => {
       .locator("tbody tr, tfoot tr")
       .evaluateAll((rows) => rows.map((r) => r.querySelector("th")?.textContent?.trim() ?? ""));
     expect(order).toEqual([`${e1.label}Average`, ada.name, gia.name, lee.name, mo.name, `${e4.label}Average`, quinn.name, "All periods"]);
-    await expect(averages.nth(1).getByRole("cell").nth(1)).toHaveText("None yet0 of 1 proficient");
-    await expect(averages.nth(2).getByRole("cell").nth(1)).toHaveText("46%2 of 5 proficient");
+    await expect(averages.nth(1).getByRole("gridcell").nth(1)).toHaveText("None yet0 of 1 proficient");
+    await expect(averages.nth(2).getByRole("gridcell").nth(1)).toHaveText("46%2 of 5 proficient");
   });
 
   test("Only what counts off shows formative practice as No grade; the unit picker changes the columns", async ({ page }) => {
@@ -120,9 +121,12 @@ test.describe("teacher", () => {
     await expect(page.getByRole("link", { name: "Export CSV" })).toHaveCount(0);
   });
 
-  test("a cell opens that student's work on the practice", async ({ page }) => {
+  test("a cell's details open that student's work on the practice", async ({ page }) => {
     await page.goto(`${gradesUrl}?period=${e1.id}`);
+    await settled(page);
     await cells(page, mo.name).first().click();
+    await page.keyboard.press("Space");
+    await page.getByTestId("grade-panel").getByRole("link", { name: /^Open .* work$/ }).click();
     await expect(page).toHaveURL(`${cls}/practice/${earth.practice.rocksPractice}/periods/${e1.id}/students/${mo.id}`);
   });
 
@@ -167,7 +171,7 @@ test.describe("teacher", () => {
     await expect(rows).toHaveText([lee.name]);
     await expect(bar.getByRole("status")).toHaveText("Showing 1 of 5 students · 1 of 2 items");
     // Whole-period numbers, and no student's name in the address.
-    await expect(page.getByTestId("grades-period-average").first().getByRole("cell").first()).toHaveText("46.3%");
+    await expect(page.getByTestId("grades-period-average").first().getByRole("gridcell").first()).toHaveText("46.3%");
     expect(decodeURIComponent(page.url())).not.toContain(lee.name);
     await page.reload();
     await expect(rows).toHaveText([lee.name]);

@@ -696,7 +696,7 @@ function Receipt({ handIn, version, closed, earlier }: { handIn: MyHandIn; versi
         </h2>
         <p className="text-sm text-emerald-900" data-testid="receipt-line">
           Handed in <LocalTime value={version.handedInAt} /> · {version.pageCount} {version.pageCount === 1 ? "page" : "pages"} ·{" "}
-          {version.late ? <span className="font-semibold text-amber-800">Late</span> : "On time"}
+          {version.late ? <span className="tag-late">Late</span> : "On time"}
           {version.version > 1 && ` · version ${version.version}`}
         </p>
         {version.feedback ? (

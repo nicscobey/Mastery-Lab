@@ -10,7 +10,7 @@ import {
   type CountedExtra,
   type GradeSetup,
 } from "@/lib/class-grade";
-import type { ScoreChange } from "@/lib/score-changes";
+import type { GradeMark, ScoreChange } from "@/lib/score-changes";
 import { toLetters } from "@/lib/letters";
 import { countsIn, semesterOf, shownTerm, toPlace, toTerm, toTerms, type Place, type Term, type Terms } from "@/lib/semesters";
 import { fromSaved } from "@/lib/semester-close";
@@ -69,6 +69,11 @@ type RawItem = {
   filled?: number | null;
   curve?: number | null;
   curve_over?: boolean;
+  set?: number | null;
+  mark?: GradeMark["is"] | null;
+  mark_percent?: number | null;
+  mark_over?: boolean | null;
+  note?: string | null;
   released: boolean;
   term: number | null;
   part: number | null;
@@ -85,9 +90,14 @@ type Raw = {
 };
 
 /** Null when the teacher changed nothing. */
-export function toChange(filled: number | null | undefined, curve: number | null | undefined, over: boolean | undefined): ScoreChange | null {
-  if (filled == null && curve == null) return null;
-  return { filled: filled == null ? null : Number(filled), curve: curve == null ? null : { add: Number(curve), over: over === true } };
+export function toChange(r: Pick<RawItem, "filled" | "curve" | "curve_over" | "set" | "mark" | "mark_percent" | "mark_over">): ScoreChange | null {
+  if (r.filled == null && r.curve == null && r.set == null && r.mark == null) return null;
+  return {
+    filled: num(r.filled ?? null),
+    curve: r.curve == null ? null : { add: Number(r.curve), over: r.curve_over === true },
+    set: num(r.set ?? null),
+    mark: r.mark == null ? null : { is: r.mark, percent: Number(r.mark_percent ?? 0), over: r.mark_over === true },
+  };
 }
 const num = (n: number | null) => (n === null ? null : Number(n));
 const toSetup = (r: Pick<Raw, "weighted" | "letters" | "categories">): GradeSetup => ({
@@ -125,7 +135,8 @@ function toStudentClassGrade(raw: Raw, asked: Term | null, closed: Closed[]): St
         possible: num(r.possible),
         lateDeduction: Number(r.late_deduction ?? 0),
         policyOn: r.policy_on === true,
-        change: toChange(r.filled, r.curve, r.curve_over),
+        change: toChange(r),
+        note: r.note ?? null,
         released: r.released,
         term: toPlace(r.term),
         part: toPlace(r.part),

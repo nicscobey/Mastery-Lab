@@ -1,5 +1,5 @@
 import { toDrop } from "@/lib/drop-lowest";
-import { noScore, withChange, type ScoreChange } from "@/lib/score-changes";
+import { markOf, noScore, typedScore, withChange, type ScoreChange } from "@/lib/score-changes";
 import { letterFor, oneDecimal, type Letters } from "@/lib/letters";
 import { partsOf, termName, type Place, type Term, type Terms } from "@/lib/semesters";
 import { countedGrade, mean, pickCell, type CellStatus, type GradeCell } from "@/lib/grades";
@@ -163,8 +163,10 @@ export type ClassGradeItem = {
   earned: number | null;
   possible: number | null;
   lateDeduction: number;
-  /** The teacher filled in or curved it (lib/score-changes.ts). */
+  /** What the teacher entered: a score, a status or a curve (lib/score-changes.ts). */
   change?: ScoreChange | null;
+  /** The teacher's note to the student (rich text, Short level). */
+  note?: string | null;
   policyOn?: boolean;
   /** The student can see its score. */
   released: boolean;
@@ -178,12 +180,13 @@ export type ClassGradeItem = {
  * already has its score counts without waiting for its due date: an assessment, lab or video that's handed
  * in, and practice that's proficient in every skill. Practice under way waits.
  */
-export function itemGrade(i: Pick<ClassGradeItem, "graded" | "status" | "gradePct" | "scorePct" | "change" | "policyOn">): number | null {
+export function itemGrade(i: Pick<ClassGradeItem, "graded" | "status" | "gradePct" | "scorePct" | "change" | "policyOn"> & { lateDeduction?: number }): number | null {
   if (!i.graded || i.status === "score_hidden") return null;
-  return withChange(ownGrade(i), i.status, i.change, i.policyOn ? null : i.scorePct);
+  const late = i.status === "late" || (i.lateDeduction ?? 0) > 0;
+  return withChange(ownGrade(i), i.status, i.change, i.policyOn ? null : i.scorePct, late ? i.scorePct : null);
 }
 
-/** Without what the teacher filled in or curved. */
+/** Without what the teacher entered. */
 function ownGrade(i: Pick<ClassGradeItem, "status" | "gradePct" | "scorePct">): number | null {
   if (i.status === "score_hidden") return null;
   const due = countedGrade({ status: i.status, gradePct: i.gradePct });
@@ -195,18 +198,24 @@ function ownGrade(i: Pick<ClassGradeItem, "status" | "gradePct" | "scorePct">): 
 
 /** The same for a Grades table cell, whether or not the score is shared. */
 export const cellGrade = (cell: GradeCell | null): number | null =>
-  cell && itemGrade({ graded: cell.mode === "graded", status: cell.status, gradePct: cell.gradePct, scorePct: cell.currentPct, change: cell.change, policyOn: cell.policyOn });
+  cell && itemGrade({ graded: cell.mode === "graded", status: cell.status, gradePct: cell.gradePct, scorePct: cell.currentPct, change: cell.change, policyOn: cell.policyOn, lateDeduction: cell.lateDeduction });
 
-/** A cell's real score, before any curve; null without one. */
+/** A cell's score before any curve, typed over or not; null without a real one. */
 export const realScore = (cell: GradeCell | null): number | null =>
   !cell || noScore(cell.status) ? null : cellGrade({ ...cell, change: cell.change ? { ...cell.change, curve: null } : null });
 
-/** What the teacher's change makes of a cell, for the table and the export; null when it changes nothing. */
+/** What the teacher's change makes of a cell, for the table and the export; null when it changes nothing. A null `pct`: it no longer counts. */
 export function cellChanged(cell: GradeCell): GradeCell["changed"] {
-  const pct = cell.change ? cellGrade(cell) : null;
-  if (pct === null || !cell.change || cell.status === "excused") return null;
-  if (noScore(cell.status)) return cell.change.filled === null ? null : { word: "Filled in", pct };
-  return cell.change.curve ? { word: "Curved", pct } : null;
+  const { change, status } = cell;
+  if (!change || status === "excused" || cell.mode !== "graded") return null;
+  const pct = cellGrade(cell);
+  if (noScore(status)) {
+    if (typedScore(status, change) !== null) return { word: "Filled in", pct };
+    return markOf(status, change) ? { word: "Entered", pct } : null;
+  }
+  if (pct === null) return markOf(status, change) ? { word: "Entered", pct } : null;
+  if (change.curve) return { word: "Curved", pct };
+  return typedScore(status, change) !== null || markOf(status, change) ? { word: "Entered", pct } : null;
 }
 
 /** The Unit average: what's handed in, graded and shared (and Missing), every item the same. */
@@ -245,12 +254,33 @@ export function itemWords(i: ClassGradeItem, inCategory = true, droppedFrom: str
   return !inCategory && counts ? { ...words, note: "Doesn’t count toward your class grade" } : words;
 }
 
+const HIDDEN: ItemWords = { main: "Handed in", note: "Your teacher hasn’t shared this score yet", tone: "waiting" };
+
+/** A score or a status the teacher entered. */
+function enteredWords(i: ClassGradeItem, grade: number | null, typed: number | null): ItemWords {
+  const mark = markOf(i.status, i.change);
+  const missing = mark ? mark.is === "missing" : i.status === "missing";
+  const late = mark ? mark.is === "late" : i.status === "late" || i.status === "late_score_pending" || i.lateDeduction > 0;
+  const off = mark?.is === "late" && mark.percent > 0 ? `Late: ${gradeText(mark.percent).replace("%", "")} points off` : late ? "Late" : null;
+  if (grade === null) {
+    if (late) return { main: "Late", note: "Doesn’t count until there’s a score", tone: "late" };
+    return { main: missing ? "Missing" : i.status === "missing" ? "No score yet" : countedWords({ ...i, change: null }).main, note: "Doesn’t count for or against you", tone: missing ? "missing" : "waiting" };
+  }
+  if (missing && typed === null && noScore(i.status)) return { main: "Missing", note: `Counts as ${gradeText(grade)}`, tone: "missing" };
+  const by = typed === null ? null : noScore(i.status) ? "Filled in by your teacher" : "Entered by your teacher";
+  const why = missing ? (by ? "Missing." : "Marked missing by your teacher") : off;
+  return { main: gradeText(grade), note: by && why ? `${by}. ${why}` : (by ?? why), tone: missing ? "missing" : late ? "late" : "grade" };
+}
+
 function countedWords(i: ClassGradeItem): ItemWords {
   const grade = itemGrade(i);
+  if (i.status === "score_hidden") return HIDDEN;
+  if (i.change) {
+    const typed = typedScore(i.status, i.change);
+    const mark = markOf(i.status, i.change);
+    if (!i.change.curve && (typed !== null || mark)) return enteredWords(i, grade, typed);
+  }
   if (i.change && grade !== null) {
-    if (noScore(i.status) && i.change.filled !== null) {
-      return { main: gradeText(grade), note: i.status === "missing" ? "Filled in by your teacher. Missing." : "Filled in by your teacher", tone: i.status === "missing" ? "missing" : "grade" };
-    }
     if (i.change.curve && !noScore(i.status)) {
       const was = countedWords({ ...i, change: { ...i.change, curve: null } });
       return { ...was, main: gradeText(grade), note: `Curved by your teacher (it was ${was.main})${was.note ? `. ${was.note}` : ""}` };
@@ -267,8 +297,6 @@ function countedWords(i: ClassGradeItem): ItemWords {
   switch (i.status) {
     case "excused":
       return { main: "Excused", note: "Doesn’t count for or against you", tone: "waiting" };
-    case "score_hidden":
-      return { main: "Handed in", note: "Your teacher hasn’t shared this score yet", tone: "waiting" };
     case "score_pending":
       return { main: "Handed in", note: "Not graded yet", tone: "waiting" };
     case "late_score_pending":

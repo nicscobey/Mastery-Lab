@@ -254,7 +254,7 @@ function workHref(courseId: string, item: StudentWorkItem, studentId: string): s
 
 type RowStudent = { courseId: string; studentId: string; name: string };
 
-const lateTag = <span className="rounded bg-amber-50 px-1.5 py-0.5 font-semibold text-amber-800">Late</span>;
+const lateTag = <span className="tag-late">Late</span>;
 
 function LabWorkRow({ item, href, student }: { item: StudentWorkItem; href: string; student: RowStudent }) {
   const lab = item.lab!;

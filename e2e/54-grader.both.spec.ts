@@ -147,7 +147,10 @@ test("2. J goes to the next student, with a saved comment; Hide names; the score
   await expect(row(g.students[0].name).getByTestId("grades-cell").first()).toContainText("90%");
   await expect(row(g.students[1].name).getByTestId("grades-cell").first()).toContainText("75%");
   await expect(row(g.students[2].name).getByTestId("grades-cell").first()).toContainText("To grade");
-  // The cell opens the grader at that student.
-  await row(g.students[2].name).getByTestId("grades-cell").first().getByRole("link").click();
+  // Its details open the grader at that student.
+  await settled(page);
+  await row(g.students[2].name).getByTestId("grades-cell").first().click();
+  await page.keyboard.press("Space");
+  await page.getByTestId("grade-panel").getByRole("link", { name: /^Open .* work$/ }).click();
   await expect(page.getByTestId("grader-count")).toHaveText("3 of 3 · 1 left to grade");
 });

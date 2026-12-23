@@ -29,7 +29,7 @@ const READS_ENROLLMENTS = [
   'public.my_semester_grades', 'public.my_star_extra_credit', 'public.my_stars', 'public.my_test_skills',
   'public.my_upcoming_work', 'public.open_test_student', 'public.parent_student_view', 'public.period_race',
   'public.record_paper_score', 'public.remove_student', 'public.reset_test_students', 'public.restore_student',
-  'public.save_video_progress', 'public.semester_state', 'public.set_extra_time', 'public.set_hand_in_student_due',
+  'public.save_video_progress', 'public.semester_state', 'public.set_extra_time', 'public.set_grade_entries', 'public.set_hand_in_student_due',
   'public.set_lab_student_deadline', 'public.set_late_waiver', 'public.set_score_changes', 'public.set_video_student_due',
   'public.set_video_student_excused', 'public.set_video_student_extra_tries', 'public.set_work_excused',
   'public.start_assessment_attempt', 'public.start_attempt', 'public.start_lab_attempt', 'public.student_class_grade',

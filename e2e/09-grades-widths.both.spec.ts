@@ -25,7 +25,7 @@ test.describe("teacher", () => {
     await page.setViewportSize({ width: 1280, height: 900 });
     await page.goto(gradesUrl);
     await ready(page);
-    const heads = page.getByRole("table").locator("thead th");
+    const heads = page.getByRole("grid").locator("thead th");
     const widths = () => heads.evaluateAll((ths) => ths.map((th) => Math.round(th.getBoundingClientRect().width)));
     const edge = (title: string) => page.getByRole("separator", { name: `Width of ${title}` });
     const drag = async (title: string, by: number) => {
@@ -61,7 +61,7 @@ test.describe("teacher", () => {
     await drag("Student", 60);
     wider[0] += 60;
     near(await widths(), wider);
-    await page.getByRole("table").evaluate((t) => t.parentElement!.scrollTo({ left: 200 }));
+    await page.getByRole("grid").evaluate((t) => t.parentElement!.scrollTo({ left: 200 }));
     const name = (await row(page, ada.name).getByRole("rowheader").boundingBox())!;
     const total = (await row(page, ada.name).getByTestId("class-grade").boundingBox())!;
     expect(Math.abs(name.x + name.width - total.x)).toBeLessThan(2);
@@ -76,7 +76,7 @@ test.describe("teacher", () => {
     near(await widths(), wider);
     await expect(edge("Minerals practice")).toHaveAttribute("aria-valuenow", "104");
     expect(
-      await page.getByRole("table").evaluate((t) =>
+      await page.getByRole("grid").evaluate((t) =>
         [...t.querySelectorAll<HTMLElement>("th, td")].filter((c) => c.scrollWidth > c.clientWidth + 1).map((c) => c.textContent),
       ),
     ).toEqual([]);

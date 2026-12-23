@@ -203,12 +203,10 @@ test("with a class late policy: late work shows its reduced grade, Missing its g
   assert.equal(countedGrade(cell({ status: "missing", mode: "graded", gradePct: 0 })), 0);
 });
 
-test("excused work: the kept score in words, EX in the export, in no average", () => {
+test("excused work: only the word, never the kept score; EX in the export, in no average", () => {
   const scored = cell({ kind: "test", status: "excused", keptPct: 62, currentPct: 62 });
-  assert.deepEqual(cellText(scored), { main: "Excused (scored 62%)", late: null });
-  assert.equal(cellText(scored, { as: "points", worth: 10 }).main, "Excused (scored 6.2 / 10)");
+  assert.deepEqual(cellText(scored), { main: "Excused", late: null });
   assert.equal(cellText(cell({ status: "excused" })).main, "Excused");
-  assert.equal(cellText(cell({ status: "excused", keptPct: 0 })).main, "Excused (scored 0%)");
   assert.deepEqual([countedGrade(scored), cellGrade(scored)], [null, null]);
   assert.equal(unitAverage([scored, cell({ status: "graded", gradePct: 90 })]), 90);
   const csv = gradesCsv({ averageLabel: "Average", columns: [{ title: "Quiz" }, { title: "Moles" }], rows: [{ name: "Lena", period: "P3", average: null, cells: [scored, cell({ status: "excused" })] }] });

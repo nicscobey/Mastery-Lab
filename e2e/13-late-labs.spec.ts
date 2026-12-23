@@ -42,7 +42,10 @@ test("Grades: Complete and Late; Needs attention: Late: review grade; Home count
   await expect(gradesRow(page, cy.name).getByTestId("grades-cell-text").first()).toHaveText("Complete");
   const laneCell = gradesRow(page, lane.name).getByTestId("grades-cell").first();
   await expect(laneCell).toContainText("Late");
-  await expect(laneCell.getByTestId("accept-late-button")).toBeVisible();
+  await settled(page);
+  await laneCell.click();
+  await page.keyboard.press("Space");
+  await expect(page.getByTestId("grade-panel").getByTestId("accept-late-button")).toBeVisible();
   await settled(page);
   await shot(page, "30-grades-late-lab");
 
@@ -77,11 +80,15 @@ test("the student's page: Late, with Accept late work; the grading choice is loc
 test("Accept late work: confirm, then Complete; the flag is gone", async ({ page }) => {
   await page.goto(`${cls}/grades?period=${zoo.period.id}&unit=all`);
   const laneCell = gradesRow(page, lane.name).getByTestId("grades-cell").first();
-  await laneCell.getByTestId("accept-late-button").click();
-  await expect(laneCell.getByRole("group", { name: "Accept late work" })).toContainText(`Count ${lane.name}’s late hand-in as on time?`);
+  await settled(page);
+  await laneCell.click();
+  await page.keyboard.press("Space");
+  const panel = page.getByTestId("grade-panel");
+  await panel.getByTestId("accept-late-button").click();
+  await expect(panel.getByRole("group", { name: "Accept late work" })).toContainText(`Count ${lane.name}’s late hand-in as on time?`);
   await settled(page);
   await shot(page, "31-accept-late-work");
-  await laneCell.getByTestId("accept-late-yes").click();
+  await panel.getByTestId("accept-late-yes").click();
   await expect(laneCell.getByTestId("grades-cell-text")).toHaveText("Complete");
 
   await page.goto(cls);
