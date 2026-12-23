@@ -33,7 +33,8 @@ const skillId = (courseId: string, title: string) =>
     { encoding: "utf8" },
   ).trim();
 
-const quizFile = () => ({
+// Made once: each made-up question gets the next id, and the same file has to keep its ids.
+const quizFile = {
   name: "kitchen-kinds.zip",
   mimeType: "application/zip",
   buffer: Buffer.from(
@@ -52,7 +53,7 @@ const quizFile = () => ({
       { name: "web_resources/Uploaded Media/7f3a", data: png(80, 60) },
     ]),
   ),
-});
+};
 
 test("one quiz: each type comes over with its answer and picture, and again makes no copies", async ({ page }) => {
   test.setTimeout(90_000);
@@ -60,7 +61,7 @@ test("one quiz: each type comes over with its answer and picture, and again make
   const pick = async () => {
     await page.goto(`/classes/${id}/skills/import`);
     await expect(page.locator('input[type="file"]')).toBeEnabled();
-    await page.locator('input[type="file"]').setInputFiles(quizFile());
+    await page.locator('input[type="file"]').setInputFiles(quizFile);
     await expect(page.getByTestId("import-counts")).toContainText("Found 6 questions");
   };
   await pick();
@@ -118,5 +119,7 @@ test("a whole course: the review says what you grade and what stayed in Canvas; 
   for (const text of ["Match each tool.", "Put the steps in order.", "Click the oven.", "Why does bread rise?"]) {
     await expect(page.getByText(text).first()).toBeVisible();
   }
+  await expect(page.getByText("6 more needed for practice")).toBeVisible();
+  await expect(page.getByText("Practice leaves out the 1 you grade.")).toBeVisible();
   await page.screenshot({ path: "test-results/shots/import-types-skill.png", fullPage: true });
 });

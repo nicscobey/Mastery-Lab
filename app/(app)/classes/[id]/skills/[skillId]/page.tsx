@@ -28,6 +28,7 @@ import {
   skillPath,
 } from "@/lib/paths";
 import { skillPassages, type BankPassage } from "@/lib/passages";
+import { isGraded } from "@/lib/graded-answers";
 import { MIN_ACTIVE_QUESTIONS, getObjective, type ObjectiveDetail, type QuestionStatus } from "@/lib/question-bank";
 import { undescribedCount } from "@/lib/question-pictures";
 import { setObjectiveArchived } from "@/lib/question-bank-actions";
@@ -284,7 +285,10 @@ function Stats({ content, detail, objective }: { content: ClassContent; detail: 
   // Held questions (phase 8) are active but practice can't use them yet.
   const held = detail.held.length;
   const active = objective.counts.active - held;
-  const { ready, needed } = readiness(active);
+  // Practice can't ask the ones the teacher grades, so they don't count toward its 10.
+  const heldIds = new Set(detail.held.map((h) => h.questionId));
+  const youGrade = objective.questions.filter((q) => q.status === "active" && !heldIds.has(q.id) && isGraded(q.answerType)).length;
+  const { ready, needed } = readiness(active - youGrade);
   const whole = detail.proficiency.find((p) => p.periodId === null);
   const labelFor = new Map(content.periods.map((p) => [p.id, p.label]));
   const perPeriod = detail.proficiency
@@ -309,6 +313,7 @@ function Stats({ content, detail, objective }: { content: ClassContent; detail: 
             ? `Ready for practice (${MIN_ACTIVE_QUESTIONS} needed)`
             : `${needed} more needed for practice (${MIN_ACTIVE_QUESTIONS} needed)`}
         </p>
+        {youGrade > 0 && <p className="mt-1 text-sm text-slate-600">{`Practice leaves out the ${youGrade} you grade.`}</p>}
       </Card>
       <Card className="p-5">
         <h2 className="text-sm font-medium text-slate-600">Proficient this year</h2>
