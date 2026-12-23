@@ -478,12 +478,6 @@
   text-decoration: underline;
 }
 
-/* Every link's underline is the same: one solid line, just below the letters. Without this, browsers leave a gap
-   around the tail of a "g" in some rows and not in others, depending on where the row lands on the screen. */
-:is(a, button, summary, .underline) {
-  text-decoration-skip-ink: none;
-  text-underline-offset: 4px;
-}
 
 /* Tabs: each has an outline; the open one is white with a green top, and joins the page below. Their line is
    the last pixel of what holds them (.page-top or .small-tabs), and the open tab covers it. */
@@ -2332,4 +2326,12 @@ body:has([data-focus-page]) .app-nav {
     background: none !important;
     color: #000 !important;
   }
+}
+
+/* Every link's underline is the same: one solid line, just below the letters. Without this, browsers leave a gap
+   around the tail of a "g" in some rows and not in others, depending on where the row lands on the screen. It's outside the layers so it wins over
+   the underline-offset-* classes. */
+:is(a, button, summary, .underline) {
+  text-decoration-skip-ink: none;
+  text-underline-offset: 4px;
 }
