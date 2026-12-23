@@ -148,7 +148,8 @@ test("units: dragged down past the next one, and back up", async ({ page, browse
   const heading = (t: string) => unit(page, t).getByRole("heading", { name: t, exact: true });
   // Both on screen first: a page that scrolls after the press never starts the drag.
   const drag = async () => {
-    await page.locator("main").evaluate((e) => e.scrollIntoView({ block: "end" }));
+    await heading(B).evaluate((e) => e.scrollIntoView({ block: "center" }));
+    for (const t of [A, B]) await expect(heading(t)).toBeInViewport({ ratio: 1 });
     await hold(page, await middle(heading(A)), await middle(heading(B)));
     await page.mouse.up();
   };
