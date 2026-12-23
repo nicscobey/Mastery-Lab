@@ -11,7 +11,9 @@ import { LocalTime } from "@/app/ui/local-time";
 import { ScoreOverrideForm } from "@/app/ui/test-student-controls";
 import { requireTeacher } from "@/lib/auth";
 import { getClassContent } from "@/lib/class-content";
-import { classPath, testPaperPath, testPath } from "@/lib/paths";
+import { isGraded } from "@/lib/graded-answers";
+import { GivenAnswer } from "@/app/ui/written-answer";
+import { classPath, testGradePath, testPaperPath, testPath } from "@/lib/paths";
 import { showNumber } from "@/lib/number-answer";
 import { getTestPaper } from "@/lib/test-results";
 import { durationLabel, eventText, percentLabel, scoreLabel } from "@/lib/test-rules";
@@ -50,6 +52,8 @@ async function Paper({ courseId, testId, attemptId }: { courseId: string; testId
   if (!paper) notFound();
   const test = content.tests.find((t) => t.testId === testId)!;
   const submitted = paper.status !== "in_progress";
+  const periodId = test.assignments.find((a) => a.id === paper.assignmentId)?.periodId;
+  const byHand = submitted && paper.questions.some((q) => isGraded(q.answerType));
 
   return (
     <>
@@ -75,6 +79,8 @@ async function Paper({ courseId, testId, attemptId }: { courseId: string; testId
             ? `Scored on paper${paper.paperVersion !== null ? `, version ${paper.paperVersion}` : ""}: ${percentLabel(paper.scorePercent ?? 0)}`
             : submitted && paper.override?.percent !== null && paper.override?.percent !== undefined
             ? `${percentLabel(paper.override.percent)} (set by you; graded ${percentLabel(paper.computedPercent ?? 0)})`
+            : submitted && paper.toGrade > 0
+              ? `${paper.toGrade} ${paper.toGrade === 1 ? "answer" : "answers"} to grade`
             : submitted && paper.pointsEarned !== null && paper.pointsPossible !== null
               ? `${scoreLabel(paper.pointsEarned, paper.pointsPossible)} points · ${percentLabel(paper.scorePercent ?? 0)}`
               : paper.pausedAt
@@ -87,6 +93,11 @@ async function Paper({ courseId, testId, attemptId }: { courseId: string; testId
           {paper.status === "submitted_by_teacher" && !paper.paper && " · submitted by you"}
           {paper.extraTime && ` · ${paper.extraTime}× time`}
         </p>
+        {byHand && periodId && (
+          <Link href={testGradePath(courseId, testId, periodId, paper.studentId)} className={`btn ${paper.toGrade > 0 ? "btn-primary" : "btn-plain"} mt-3`} data-testid="grade-paper">
+            {paper.toGrade > 0 ? "Grade answers" : "Change points or comments"}
+          </Link>
+        )}
       </PageTop>
 
       <div className="mt-8 grid gap-6 lg:grid-cols-[minmax(0,1fr)_18rem]">
@@ -101,7 +112,8 @@ async function Paper({ courseId, testId, attemptId }: { courseId: string; testId
             const multi = q.answerType === "choices";
             const blanks = q.answerType === "blanks";
             const rightBlanks = (q.blankResults ?? []).filter(Boolean).length;
-            const answered = blanks ? (q.blankAnswers ?? []).some((b) => b.trim() !== "") : number ? q.typedAnswer !== null : multi ? (q.choiceIds?.length ?? 0) > 0 : q.choiceId !== null;
+            const graded = isGraded(q.answerType);
+            const answered = graded ? Boolean(q.given) : blanks ? (q.blankAnswers ?? []).some((b) => b.trim() !== "") : number ? q.typedAnswer !== null : multi ? (q.choiceIds?.length ?? 0) > 0 : q.choiceId !== null;
             const right = blanks
               ? q.correct === true
               : number
@@ -131,7 +143,11 @@ async function Paper({ courseId, testId, attemptId }: { courseId: string; testId
               <li className="panel p-5">
                 <p className="text-sm font-semibold text-slate-500">
                   Question {q.position} · {q.points} {q.points === 1 ? "point" : "points"} ·{" "}
-                  {!answered ? (
+                  {graded ? (
+                    <span className={q.waiting ? "text-amber-800" : "text-slate-800"} data-testid="paper-graded">
+                      {q.waiting ? "To grade" : q.earned === null ? (answered ? "Answered" : "Not answered yet") : `${q.earned} of ${q.points}`}
+                    </span>
+                  ) : !answered ? (
                     <span className="text-slate-600">Not answered</span>
                   ) : right ? (
                     <span className="text-accent-700">Right</span>
@@ -174,7 +190,16 @@ async function Paper({ courseId, testId, attemptId }: { courseId: string; testId
                   <QuestionText text={q.prompt} html={q.promptHtml} pictures={q.pictures} />
                 </div>
                 )}
-                {blanks ? null : number ? (
+                {graded && q.ask ? (
+                  <div className="mt-3 space-y-2">
+                    <GivenAnswer ask={q.ask} given={q.given} />
+                    {q.comment && (
+                      <p className="whitespace-pre-wrap text-slate-800">
+                        <span className="font-semibold">Your comment:</span> {q.comment}
+                      </p>
+                    )}
+                  </div>
+                ) : blanks ? null : number ? (
                   <div className="mt-3 space-y-1 text-sm" data-testid="paper-number-answer">
                     <p className={right ? "text-accent-800" : answered ? "text-red-800" : "text-slate-600"}>
                       Their answer: {q.typedAnswer ? `${showNumber(q.typedAnswer)}${q.typedUnit ? ` ${q.typedUnit}` : ""}` : "none"}

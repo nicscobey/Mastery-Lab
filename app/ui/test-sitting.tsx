@@ -22,6 +22,7 @@ import {
   lateStartNote,
   paperCounts,
   releaseSentence,
+  BEING_GRADED,
   savesFailing,
   sittingLeftMs,
   submitConfirmText,
@@ -29,9 +30,11 @@ import {
   type AttemptState,
   type PaperQuestion,
 } from "@/lib/test-sitting";
+import { GivenAnswer, OnPaperInput, WrittenAnswerInput } from "@/app/ui/written-answer";
+import { countWords, isGraded, paperAsk, shortAnswers, writtenAsk, type Given } from "@/lib/graded-answers";
 import { BlanksText } from "@/app/ui/blanks-text";
 import { blanksPoints, checkBlanks, type BlankSpec } from "@/lib/blanks-answer";
-import { reachQuestion, saveTestAnswer, saveTestBlanksAnswer, saveTestChoicesAnswer, saveTestNumberAnswer, startTestAttempt, submitTestAttempt, testHeartbeat } from "@/lib/test-sitting-actions";
+import { reachQuestion, saveTestAnswer, saveTestBlanksAnswer, saveTestChoicesAnswer, saveTestGivenAnswer, saveTestNumberAnswer, startTestAttempt, submitTestAttempt, testHeartbeat } from "@/lib/test-sitting-actions";
 import { EMPTY_ANSWER, NumberAnswerInput, readAnswer, type TypedAnswer } from "@/app/ui/number-answer-input";
 import { checkNumber, hintFor, readNumber, showNumber, shownAnswerText, type NumberSpec } from "@/lib/number-answer";
 import { CHOICE_LETTERS } from "@/lib/choice-letters";
@@ -51,14 +54,14 @@ type Phase = "rules" | "gate" | "paper" | "done";
 /** A choice, or (a number question) what's in the boxes; never both. */
 /** `ticks`: All that apply's ticked boxes (null for other questions). */
 /** fills: Fill in the blanks, what's in each blank (all empty: no answer). */
-type Answer = { choice: string | null; typed: TypedAnswer | null; flagged: boolean; ticks?: string[] | null; fills?: string[] | null };
+type Answer = { choice: string | null; typed: TypedAnswer | null; flagged: boolean; ticks?: string[] | null; fills?: string[] | null; /** A question the teacher grades. */ given?: Given | null };
 type PreviewKey = string | string[] | NumberSpec | BlankSpec[];
 type Preview = { keys: Record<string, PreviewKey>; minutes: number };
 
 /** The boxes as saved: the plain form, or null (empty, or it can't be read). */
 const typedPlain = (a: Answer | undefined) => (a?.typed && a.typed.number.trim() ? (readNumber(a.typed.number, a.typed.exponent)?.plain ?? null) : null);
 const filledIn = (a: Answer | undefined) => (a?.fills ?? []).some((b) => b.trim() !== "");
-const isAnswered = (a: Answer | undefined) => Boolean(a && (a.choice !== null || typedPlain(a) !== null || (a.ticks?.length ?? 0) > 0 || filledIn(a)));
+const isAnswered = (a: Answer | undefined) => Boolean(a && (a.choice !== null || typedPlain(a) !== null || (a.ticks?.length ?? 0) > 0 || filledIn(a) || a.given));
 
 type EventKind =
   | "left"
@@ -274,6 +277,7 @@ function answersOf(state: AttemptState | null): Record<string, Answer> {
         typed: q.answer_type === "number" ? (q.typed_answer ? { number: q.typed_answer, exponent: "", unit: q.typed_unit ?? "" } : EMPTY_ANSWER) : null,
         ticks: q.answer_type === "choices" ? (q.choice_ids ?? []) : null,
         fills: q.answer_type === "blanks" ? (q.blanks ?? []).map((_, i) => q.blank_answers?.[i] ?? "") : null,
+        ...(isGraded(q.answer_type) ? { given: q.given ?? null } : {}),
         flagged: q.flagged,
       },
     ]),
@@ -389,8 +393,15 @@ function Sitting({
       typed_answer: typedPlain(answers[q.question_id]),
       choice_ids: answers[q.question_id]?.ticks ?? null,
       blank_answers: answers[q.question_id]?.fills ?? null,
+      given: answers[q.question_id]?.given ?? null,
       flagged: answers[q.question_id]?.flagged ?? false,
     })),
+  );
+  const short = shortAnswers(
+    paper.flatMap((q, i) => {
+      const given = answers[q.question_id]?.given;
+      return q.answer_type === "written" && given && "text" in given ? [{ number: i + 1, words: countWords(given.text), min: writtenAsk(q.ask).min }] : [];
+    }),
   );
   const event = useCallback(
     (kind: EventKind, detail: Record<string, unknown> = {}, keepalive = false) => {
@@ -477,7 +488,9 @@ function Sitting({
         const [questionId, value] = queue.current.entries().next().value as [string, Answer];
         const asked = numberQuestions.get(questionId);
         const reading = value.typed ? readAnswer(value.typed, asked ?? false) : null;
-        const r = value.fills
+        const r = value.given !== undefined
+          ? await saveTestGivenAnswer(attemptId, questionId, value.given, value.flagged, new Date().toISOString())
+          : value.fills
           ? await saveTestBlanksAnswer(attemptId, questionId, value.fills, value.flagged, new Date().toISOString())
           : value.ticks
           ? await saveTestChoicesAnswer(attemptId, questionId, value.ticks, value.flagged, new Date().toISOString())
@@ -528,6 +541,7 @@ function Sitting({
     // a choice or a flag saves at once.
     const typing =
       (next.typed && before?.typed && next.typed !== before.typed) ||
+      (next.given !== before?.given && !(next.given && "done" in next.given) && !(before?.given && "done" in before.given)) ||
       // A typed blank: a dropdown saves at once.
       (next.fills && before?.fills && next.fills !== before.fills && typedChange(questionId, before.fills, next.fills));
     if (typing && next.flagged === before?.flagged) {
@@ -726,6 +740,8 @@ function Sitting({
   // Copying is blocked (logged once per action).
   function blocked(e: React.SyntheticEvent) {
     if (phase !== "paper") return;
+    // Their own typed answer is theirs to move around (and a right click has the spelling suggestions).
+    if (e.type !== "dragstart" && e.target instanceof Element && e.target.closest("[data-own-words]")) return;
     e.preventDefault();
     const action = ({ copy: "copy", cut: "cut", contextmenu: "context_menu", dragstart: "drag" } as Record<string, string>)[e.type] ?? e.type;
     if (copyLogged.current.has(action)) return;
@@ -872,6 +888,7 @@ function Sitting({
                           answer={answers[q.question_id] ?? { choice: null, typed: null, flagged: false }}
                           onChange={(next) => change(q.question_id, next)}
                           disabled={submitting || paused}
+                          saved={!saving}
                         />
                       ))}
                     </ol>
@@ -923,6 +940,7 @@ function Sitting({
                         answer={answers[q.question_id] ?? { choice: null, typed: null, flagged: false }}
                         onChange={(next) => change(q.question_id, next)}
                         disabled={submitting || paused}
+                        saved={!saving}
                         passageAnchor={q.passage ? `passage-at-${passageStart(breaks, i) + 1}` : undefined}
                       />
                     </Fragment>
@@ -983,7 +1001,7 @@ function Sitting({
 
       {confirming && phase === "paper" && !paused && !away && !grace && (
         <SubmitConfirm
-          text={submitConfirmText(counts.unanswered, counts.flagged)}
+          text={submitConfirmText(counts.unanswered, counts.flagged, short)}
           submitting={submitting}
           onCancel={() => setConfirming(false)}
           onSubmit={() => {
@@ -1129,6 +1147,7 @@ function QuestionCard({
   answer,
   onChange,
   disabled,
+  saved,
   passageAnchor,
 }: {
   number: number;
@@ -1136,6 +1155,8 @@ function QuestionCard({
   answer: Answer;
   onChange: (a: Answer) => void;
   disabled: boolean;
+  /** Nothing waiting to be saved. */
+  saved: boolean;
   /** Shared passages (K5): where this question's passage is on the page, for "Back to the passage". */
   passageAnchor?: string;
 }) {
@@ -1193,7 +1214,17 @@ function QuestionCard({
         <QuestionText text={q.prompt} html={q.prompt_html} pictures={q.pictures} />
       </div>
       )}
-      {q.answer_type === "blanks" ? null : q.answer_type === "number" ? (
+      {q.answer_type === "blanks" ? null : q.answer_type === "written" ? (
+        <WrittenAnswerInput
+          ask={writtenAsk(q.ask)}
+          value={answer.given && "text" in answer.given ? answer.given : null}
+          onChange={(given) => onChange({ ...answer, given })}
+          disabled={disabled}
+          saved={saved}
+        />
+      ) : q.answer_type === "paper" ? (
+        <OnPaperInput number={number} done={Boolean(answer.given)} onChange={(done) => onChange({ ...answer, given: done ? { done: true } : null })} disabled={disabled} />
+      ) : q.answer_type === "number" ? (
         <div className="mt-3">
           <NumberAnswerInput
             value={answer.typed ?? EMPTY_ANSWER}
@@ -1330,11 +1361,12 @@ function Done({
     headingRef.current?.focus({ preventScroll: true });
   }, []);
   // The preview grades itself with the keys the teacher's page passed in.
+  const byHand = preview ? paper.filter((q) => isGraded(q.answer_type)).reduce((n, q) => n + Number(q.points), 0) : 0;
   const previewScore =
     preview &&
     paper.reduce(
       (acc, q) => {
-        const pts = Number(q.points);
+        const pts = isGraded(q.answer_type) ? 0 : Number(q.points);
         return {
           earned: acc.earned + previewPoints(q, answers[q.question_id], preview.keys[q.question_id]),
           possible: acc.possible + pts,
@@ -1354,11 +1386,13 @@ function Done({
       <div className="panel p-6">
         {!live && previewScore && (
           <p className="text-lg text-slate-900" data-testid="preview-score">
-            Preview score: {previewScore.earned} / {previewScore.possible}. Nothing was saved.
+            Preview score: {previewScore.earned} / {previewScore.possible}.{byHand > 0 && ` Another ${byHand} ${byHand === 1 ? "point is" : "points are"} for you to grade.`} Nothing was saved.
           </p>
         )}
         {live && !result && <p className="text-sm text-slate-500">Loading your result…</p>}
-        {live && result && !result.released && <p className="text-slate-700">{releaseSentence(release === "on_submit" ? "manual" : release)}</p>}
+        {live && result && !result.released && (
+          <p className="text-slate-700">{result.beingGraded ? BEING_GRADED : releaseSentence(release === "on_submit" ? "manual" : release)}</p>
+        )}
         {live && result?.released && (
           <p className="text-lg font-semibold text-slate-900" data-testid="test-score">
             {result.pointsEarned} / {result.pointsPossible} points · {Math.round(result.scorePercent ?? 0)}%
@@ -1386,7 +1420,11 @@ export function AnswerList({ answers }: { answers: NonNullable<MyResult["answers
         <li className="panel p-5">
           <p className="text-sm font-semibold text-slate-500">
             Question {a.position} ·{" "}
-            {a.correct ? (
+            {isGraded(a.answerType) ? (
+              <span className="text-slate-800" data-testid="graded-points">
+                {a.ungraded ? "Not graded" : `${a.earned ?? 0} of ${a.points} ${a.points === 1 ? "point" : "points"}`}
+              </span>
+            ) : a.correct ? (
               <span className="text-accent-700">Right</span>
             ) : a.answerType !== "choice" && (a.earned ?? 0) > 0 ? (
               <span className="text-amber-800" data-testid="part-points">
@@ -1416,7 +1454,16 @@ export function AnswerList({ answers }: { answers: NonNullable<MyResult["answers
             <QuestionText text={a.prompt} html={a.promptHtml} pictures={a.pictures} />
           </div>
           )}
-          {a.answerType === "blanks" ? null : a.answerType === "number" ? (
+          {a.answerType === "blanks" ? null : isGraded(a.answerType) ? (
+            <div className="mt-3 space-y-2">
+              <GivenAnswer ask={a.answerType === "written" ? writtenAsk(a.ask) : paperAsk(a.ask)} given={a.given} own />
+              {a.comment && (
+                <p className="rounded-md bg-brand-50 px-3 py-2 whitespace-pre-wrap text-slate-900" data-testid="teacher-comment">
+                  <span className="font-semibold">Your teacher:</span> {a.comment}
+                </p>
+              )}
+            </div>
+          ) : a.answerType === "number" ? (
             <div className="mt-3 space-y-1 text-sm" data-testid="test-answer-number">
               <p className={a.correct ? "text-accent-800" : "text-slate-800"}>
                 Your answer: {a.typedAnswer ? `${showNumber(a.typedAnswer)}${a.typedUnit ? ` ${a.typedUnit}` : ""}` : "Not answered"}

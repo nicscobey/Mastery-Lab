@@ -1,3 +1,4 @@
+import { GRADED_TYPES } from "@/lib/graded-answers";
 import { io } from "next/cache";
 import { isUuid } from "@/lib/classes";
 import { labPeriodCounts, type LabCellStatus, type LabPeriodCounts } from "@/lib/lab-grades";
@@ -76,7 +77,7 @@ export async function getTeacherDashboard(teacherId: string): Promise<TeacherDas
         .eq("live", true)
         .order("assignment_id"),
     ),
-    allRows(() => supabase.from("questions").select("objective_id").eq("teacher_id", teacherId).eq("status", "active").order("id")),
+    allRows(() => supabase.from("questions").select("objective_id").eq("teacher_id", teacherId).eq("status", "active").not("answer_type", "in", GRADED_TYPES).order("id")),
     supabase.from("reviews").select("id", { count: "exact", head: true }).eq("teacher_id", teacherId).eq("status", "published"),
     supabase.from("assignments").select("id", { count: "exact", head: true }).eq("teacher_id", teacherId),
   ]);

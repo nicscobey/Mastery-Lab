@@ -10,6 +10,7 @@ import { QUESTION_PICTURES_BUCKET } from "@/lib/question-pictures-data";
 import { readRichQuestion, type RichQuestion } from "@/lib/question-rich";
 import { createClient } from "@/lib/supabase/server";
 import { MAX_CHOICES, MIN_CHOICES } from "@/lib/choice-letters";
+import { isGraded, readGradedSpec, type GradedType } from "@/lib/graded-answers";
 import { BLANKS_LEFT, blankNumbers, blanksProblem, readBlanks } from "@/lib/blanks-answer";
 
 // Every write goes through a database RPC, which checks ownership, question
@@ -212,6 +213,8 @@ export async function saveQuestion(
   if (rich?.problem) return { error: rich.problem };
   if (formData.get("answerType") === "blanks") return saveBlanksQuestion(questionId, { objectiveId, courseId, prompt, explanation, activate, rich }, formData);
   if (blankNumbers(prompt).length) return { error: BLANKS_LEFT };
+  const type = formData.get("answerType");
+  if (typeof type === "string" && isGraded(type)) return saveGradedQuestion(type, questionId, { objectiveId, courseId, prompt, explanation, activate, rich }, formData);
   if (isNumber) return saveNumberQuestion(questionId, { objectiveId, courseId, prompt, explanation, activate, rich }, formData);
   if (choices.length < MIN_CHOICES || choices.length > MAX_CHOICES) return { error: `A question needs ${MIN_CHOICES} to ${MAX_CHOICES} answer choices.` };
   if (choices.some((c) => !c)) return { error: "Fill in every answer choice, or remove the empty ones." };
@@ -412,6 +415,69 @@ async function saveNumberQuestion(
       p_objective_id: v.objectiveId,
       p_prompt: v.prompt,
       p_number: spec,
+      p_explanation: v.explanation,
+    });
+    if (error) return { error: explain(error) };
+    const problem = await savePictures(supabase, id, formData);
+    if (problem) {
+      refresh();
+      return { error: `Saved, but not its pictures: ${problem}` };
+    }
+  }
+  const richProblem = (await saveRichQuestion(supabase, id, v.rich, false)) ?? (await joinPassage(supabase, id, readPassage(formData)));
+  if (richProblem) {
+    refresh();
+    return { error: richProblem };
+  }
+  if (v.activate) {
+    const { data: current } = await supabase.from("questions").select("status").eq("id", id).maybeSingle();
+    if (current?.status === "draft") {
+      const { error } = await supabase.rpc("activate_question", { p_question_id: id });
+      if (error) {
+        refresh();
+        return { error: `Saved as a draft, but it couldn't be activated: ${explain(error)}` };
+      }
+    }
+  }
+  refresh();
+  redirect(afterSave(formData, v, id, questionId === null));
+}
+
+/** A question the teacher grades: its settings come as JSON in "spec". */
+async function saveGradedQuestion(
+  type: GradedType,
+  questionId: string | null,
+  v: { objectiveId: string; courseId: string; prompt: string; explanation: string; activate: boolean; rich: RichQuestion | null },
+  formData: FormData,
+): Promise<FormState> {
+  const spec = readGradedSpec(type, formData.get("spec"));
+  if (typeof spec === "string") return { error: spec };
+  const supabase = await createClient();
+  let id = questionId;
+  if (id === null) {
+    const { data, error } = await supabase.rpc("create_spec_question", {
+      p_objective_id: v.objectiveId,
+      p_type: type,
+      p_prompt: v.prompt,
+      p_spec: spec,
+      p_explanation: v.explanation,
+    });
+    if (error || typeof data !== "string") return { error: error ? explain(error) : TRY_AGAIN };
+    id = data;
+    await picturesOrEdit(supabase, id, v, formData);
+  } else {
+    const { data: before } = await supabase.from("questions").select("objective_id").eq("id", id).maybeSingle();
+    if (before && before.objective_id !== v.objectiveId && !(await skillInClass(supabase, v.courseId, v.objectiveId))) {
+      return { error: "A question can only move to another skill in this class." };
+    }
+    const leaving = await leavePassage(supabase, id, readPassage(formData));
+    if (leaving) return { error: leaving };
+    const { error } = await supabase.rpc("update_spec_question", {
+      p_question_id: id,
+      p_objective_id: v.objectiveId,
+      p_type: type,
+      p_prompt: v.prompt,
+      p_spec: spec,
       p_explanation: v.explanation,
     });
     if (error) return { error: explain(error) };

@@ -1952,7 +1952,13 @@ fieldset:disabled .answer:not(.answer-right, .answer-wrong, .answer-on):hover {
   color: var(--color-brand-700);
   text-align: left;
 }
-.kind-card:hover {
+.kind-card:disabled {
+  color: var(--color-slate-600);
+  background-color: var(--color-slate-50);
+  border-style: dashed;
+  cursor: not-allowed;
+}
+.kind-card:hover:not(:disabled) {
   background-color: var(--color-slate-50);
   border-color: var(--color-brand-700);
 }

@@ -124,6 +124,9 @@ export const testResultsPath = (courseId: string, testId: string, periodId: stri
 /** The typed answers marked wrong on one question, to accept some of them. */
 export const testWrongAnswersPath = (courseId: string, testId: string, periodId: string, questionId: string) =>
   `${testResultsPath(courseId, testId, periodId)}/questions/${questionId}`;
+/** "Grade answers": the typed and paper answers in one period; `student` opens one student's. */
+export const testGradePath = (courseId: string, testId: string, periodId: string, student?: string | null) =>
+  withQuery(`${testResultsPath(courseId, testId, periodId)}/grade`, { student });
 export const testPaperPath = (courseId: string, testId: string, attemptId: string) =>
   `/classes/${courseId}/tests/${testId}/attempts/${attemptId}`;
 export const testLivePath = (courseId: string, testId: string, periodId?: string | null) =>

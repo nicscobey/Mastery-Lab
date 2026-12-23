@@ -341,7 +341,7 @@ export async function getVideoPage(content: ClassContent, videoId: string): Prom
         id: sk.id,
         title: sk.title,
         // All that apply can't go in a video yet (K2), so it isn't offered.
-        questions: (bank.data ?? []).filter((q) => q.objective_id === sk.id && q.answer_type !== "choices" && q.answer_type !== "blanks").map((q) => ({ id: q.id as string, prompt: plainText(q.prompt as string), number: q.answer_type === "number" })),
+        questions: (bank.data ?? []).filter((q) => q.objective_id === sk.id && (q.answer_type === "choice" || q.answer_type === "number")).map((q) => ({ id: q.id as string, prompt: plainText(q.prompt as string), number: q.answer_type === "number" })),
       })),
     categories: (categories.data ?? []).map((c) => ({ id: c.id as string, name: c.name as string })),
     defaultCategoryId: ((defaults.data as Record<string, Record<string, unknown>> | null)?.video?.category_id as string | null | undefined) ?? null,

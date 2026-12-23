@@ -173,7 +173,18 @@ function Question({ q, n, points, workSpace }: { q: PrintedQuestion; n: number; 
           <span className="font-semibold">Word bank:</span> {q.blanks.bank.join(", ")}
         </p>
       )}
-      {q.blanks ? null : q.number ? (
+      {q.graded ? (
+        q.graded.type === "written" ? (
+          // Lines to write on: about 10 words each, at least 5.
+          <div className="mt-3 pl-6" aria-hidden data-testid="print-writing-lines">
+            {Array.from({ length: Math.min(25, Math.max(5, Math.ceil((q.graded.minWords ?? 0) / 10) + 2)) }, (_, i) => (
+              <div key={i} className="h-8 border-b border-slate-500" />
+            ))}
+          </div>
+        ) : (
+          <div className="mt-3 ml-6 h-48 rounded border border-slate-500" aria-hidden data-testid="print-drawing-space" />
+        )
+      ) : q.blanks ? null : q.number ? (
         <p className="mt-3 pl-6 text-sm" data-testid="print-number-line">
           Answer: <span className="inline-block w-40 border-b border-slate-500" aria-hidden />
           {q.number.asksUnit && (
@@ -200,7 +211,7 @@ function Question({ q, n, points, workSpace }: { q: PrintedQuestion; n: number; 
       </ol>
       </>
       )}
-      {workSpace && <div className="mt-2 h-24 rounded border border-dashed border-slate-400" aria-hidden />}
+      {workSpace && !q.graded && <div className="mt-2 h-24 rounded border border-dashed border-slate-400" aria-hidden />}
     </li>
   );
 }
@@ -230,8 +241,9 @@ function Key({ set, version }: { set: PrintSet; version: number }) {
                         {line}
                       </span>
                     ))}
+                    {q.graded?.looking && <span className="block text-xs whitespace-pre-wrap text-slate-700">Looking for: {q.graded.looking}</span>}
                     {q.rightSet && <span> (all that apply)</span>}
-                    {!q.number && !q.blanks && !q.rightSet && q.correct !== null && <span>: {q.choices[q.correct].body}</span>}
+                    {!q.graded && !q.number && !q.blanks && !q.rightSet && q.correct !== null && <span>: {q.choices[q.correct].body}</span>}
                     <span className="text-slate-600"> ({pointsLabel(q.points)})</span>
                     <p className="text-xs text-slate-600">{shortText(plainText(q.prompt), 120)}</p>
                     {q.explanation && <p className="text-xs text-slate-600">Why: {shortText(plainText(q.explanation), 240)}</p>}

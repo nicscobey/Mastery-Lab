@@ -1,3 +1,4 @@
+import { hasStatus } from "@/lib/grade-filters";
 import { savedText } from "@/lib/semester-close";
 import { termName } from "@/lib/semesters";
 import Link from "next/link";
@@ -8,7 +9,7 @@ import { percent, scoreText, type GradeCell, type ShownAs } from "@/lib/grades";
 import { extraCreditText } from "@/lib/star-extra-credit";
 import type { ClassGrades } from "@/lib/grades-data";
 import { reportHref } from "@/lib/labs/registry";
-import { graderPath, handInPath, labActivityPath, practicePath, practicePeriodPath, practiceStudentPath, studentPath, testPaperPath, testPath, testResultsPath, videoPath } from "@/lib/paths";
+import { graderPath, handInPath, labActivityPath, practicePath, practicePeriodPath, practiceStudentPath, studentPath, testGradePath, testPaperPath, testPath, testResultsPath, videoPath } from "@/lib/paths";
 import { ColumnMenu } from "@/app/ui/grades-column-menu";
 import { ColumnEdge, GradesScroll } from "@/app/ui/grades-scroll";
 import { KindTag } from "@/app/ui/kind-tag";
@@ -226,7 +227,8 @@ function ClassGradeBox({ href, label, children }: { href: string | null; label: 
 function workOf(courseId: string, c: ClassGrades["columns"][number]): { label: string; href: string } {
   const period = c.toGradeIn ?? c.firstPeriod;
   if (c.kind === "handin") return { label: "Grade this work", href: graderPath(courseId, c.handInId!, period) };
-  if (c.kind === "test") return { label: c.toGradeIn ? "Grade this work" : "See results", href: testResultsPath(courseId, c.testId!, period) };
+  if (c.kind === "test" && c.toGradeIn) return { label: "Grade this work", href: testGradePath(courseId, c.testId!, period) };
+  if (c.kind === "test") return { label: "See results", href: testResultsPath(courseId, c.testId!, period) };
   if (c.kind === "lab") return { label: "See results", href: labActivityPath(courseId, c.activityId, period) };
   if (c.kind === "video") return { label: "See results", href: videoPath(courseId, c.videoId!, "results") };
   return { label: "See results", href: practicePeriodPath(courseId, c.reviewId!, period) };
@@ -269,6 +271,7 @@ function cellHref(courseId: string, column: ClassGrades["columns"][number], cell
   if (cell.kind === "video" && column.videoId) return videoPath(courseId, column.videoId, "results");
   if (cell.kind === "handin" && column.handInId) return graderPath(courseId, column.handInId, cell.periodId, studentId);
   if (cell.kind === "test" && column.testId) {
+    if (hasStatus(cell, "to_grade")) return testGradePath(courseId, column.testId, cell.periodId, studentId);
     return cell.testAttemptId ? testPaperPath(courseId, column.testId, cell.testAttemptId) : testResultsPath(courseId, column.testId, cell.periodId);
   }
   return null;

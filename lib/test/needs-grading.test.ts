@@ -3,7 +3,7 @@ import test from "node:test";
 import { toGradeItems, waitingBy, waitingIn, type ToGradeRow } from "../needs-grading";
 
 const row = (over: Partial<ToGradeRow>): ToGradeRow => ({
-  courseId: "c1", courseName: "Chemistry", periodId: "p1", period: "Period 1", handInId: "h1", activityId: "a1",
+  courseId: "c1", courseName: "Chemistry", periodId: "p1", period: "Period 1", handInId: "h1", assessmentId: null, activityId: "a1",
   title: "Worksheet", waiting: 1, late: 0, again: 0, oldestAt: "2027-01-10T10:00:00Z", ...over,
 });
 
@@ -17,6 +17,11 @@ test("one entry per hand-in, the longest waiting first; periods in number order"
   assert.deepEqual([first.title, first.late, first.again, first.oldestAt], ["Worksheet", 2, 1, "2027-01-08T10:00:00+00:00"]);
   assert.deepEqual(first.periods.map((p) => [p.label, p.waiting]), [["Period 2", 2], ["Period 10", 3]]);
   assert.equal(second.title, "Poster");
+});
+
+test("an assessment with answers to grade is its own entry", () => {
+  const [a, b] = toGradeItems([row({}), row({ handInId: null, assessmentId: "t1", activityId: "a9", title: "Unit 1 quiz", oldestAt: "2027-01-11T10:00:00Z" })]);
+  assert.deepEqual([a.handInId, a.assessmentId, b.handInId, b.assessmentId], ["h1", null, null, "t1"]);
 });
 
 test("counts: in all, by class and by item; none is empty", () => {

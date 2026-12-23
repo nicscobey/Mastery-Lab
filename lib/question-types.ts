@@ -3,14 +3,14 @@
 // is a One answer question with two ready-made choices; the rest are stored
 // as `questions.answer_type`.
 
-export const ANSWER_TYPES = ["choice", "choices", "number", "blanks"] as const;
+export const ANSWER_TYPES = ["choice", "choices", "number", "blanks", "written", "paper"] as const;
 /** `questions.answer_type`. */
 export type AnswerType = (typeof ANSWER_TYPES)[number];
 export type QuestionKind = AnswerType | "truefalse";
 
 type KindInfo = { kind: QuestionKind; label: string; hint: string };
 
-export const KIND_GROUPS: { title: string; kinds: KindInfo[] }[] = [
+export const KIND_GROUPS: { title: string; graded?: boolean; kinds: KindInfo[] }[] = [
   {
     title: "Students choose",
     kinds: [
@@ -24,6 +24,14 @@ export const KIND_GROUPS: { title: string; kinds: KindInfo[] }[] = [
     kinds: [
       { kind: "number", label: "Number", hint: "With units if you like" },
       { kind: "blanks", label: "Fill in the blanks", hint: "Typed, a menu, or a word bank" },
+    ],
+  },
+  {
+    title: "You grade it",
+    graded: true,
+    kinds: [
+      { kind: "written", label: "Typed answer", hint: "A few words up to an essay" },
+      { kind: "paper", label: "Paper or file", hint: "Drawings, worked problems, a PDF" },
     ],
   },
 ];

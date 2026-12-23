@@ -9,6 +9,7 @@ import { rowsFor } from "@/lib/supabase/rows";
 import { createClient } from "@/lib/supabase/server";
 import { numberKeySummary, shownAnswerText, shownOf } from "@/lib/number-answer";
 import { printOptionsOf, type PrintedQuestion, type PrintMode, type PrintOptions } from "@/lib/print";
+import { isGraded, writtenAsk } from "@/lib/graded-answers";
 import { loadNumberSpecs } from "@/lib/question-bank";
 import { BLANK_KEY_COLUMNS, blankKeyLine, shownAnswer, specFromKey, wordBank, type BlankKey } from "@/lib/blanks-answer";
 
@@ -78,7 +79,7 @@ export async function getPrintSet(testId: string, setId: string): Promise<PrintS
 
   const papers = (versions.data ?? []).map((v) => ({ number: v.number, paper: (v.paper ?? []) as PaperEntry[] }));
   const ids = [...new Set(papers.flatMap((p) => p.paper.map((e) => e.question_id)))];
-  const [questions, choices, keys, choiceKeys, blankKeys] = await Promise.all([
+  const [questions, choices, keys, choiceKeys, blankKeys, specs] = await Promise.all([
     rowsFor(ids, (some) => supabase.from("questions").select("id, prompt, prompt_html, answer_type").in("id", some).order("id")),
     rowsFor(ids, (some) => supabase.from("question_choices").select("id, question_id, body, body_html").in("question_id", some).order("id")),
     rowsFor(ids, (some) =>
@@ -93,8 +94,9 @@ export async function getPrintSet(testId: string, setId: string): Promise<PrintS
         .order("question_id")
         .order("position"),
     ),
+    rowsFor(ids, (some) => supabase.from("question_specs").select("question_id, spec").in("question_id", some).order("question_id")),
   ]);
-  if (questions.error || choices.error || keys.error || choiceKeys.error || blankKeys.error) throw new Error("Could not load this print set's questions.");
+  if (questions.error || choices.error || keys.error || choiceKeys.error || blankKeys.error || specs.error) throw new Error("Could not load this print set's questions.");
   const numbers = await loadNumberSpecs(
     supabase,
     (questions.data ?? []).filter((q) => q.answer_type === "number").map((q) => q.id as string),
@@ -119,6 +121,12 @@ export async function getPrintSet(testId: string, setId: string): Promise<PrintS
       answers: specs.map(shownAnswer),
       key: rows.map(blankKeyLine),
     };
+  };
+  const gradedOf = (id: string) => {
+    const type = question.get(id)?.answer_type;
+    if (!isGraded(type)) return null;
+    const spec = (specs.data ?? []).find((x) => x.question_id === id)?.spec as Record<string, unknown> | undefined;
+    return { type, minWords: writtenAsk(spec).min, looking: typeof spec?.looking === "string" ? spec.looking : null };
   };
   const rightIds = (id: string) => (choiceKeys.data ?? []).filter((k) => k.question_id === id).map((k) => k.choice_id as string);
   const choice = new Map((choices.data ?? []).map((c) => [c.id, c]));
@@ -162,6 +170,7 @@ export async function getPrintSet(testId: string, setId: string): Promise<PrintS
               : null,
           explanation: why.get(e.question_id) ?? null,
           explanationHtml: whyHtml.get(e.question_id) ?? null,
+          graded: gradedOf(e.question_id),
           number: numberOf(e.question_id),
           blanks: blanksOf(e.question_id),
           pictures: pictures[e.question_id] ?? {},

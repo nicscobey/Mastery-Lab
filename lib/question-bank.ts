@@ -1,4 +1,6 @@
 import { BLANK_KEY_COLUMNS, type BlankKey } from "@/lib/blanks-answer";
+import { isGraded, type GradedSpec } from "@/lib/graded-answers";
+import { toAnswerType, type AnswerType } from "@/lib/question-types";
 import { hasPictures, type PictureMap } from "@/lib/question-pictures";
 import { picturesFor } from "@/lib/question-pictures-data";
 import { io } from "next/cache";
@@ -41,8 +43,10 @@ export type BankQuestion = {
   /** False: students see the choices in the authored order. */
   shuffleChoices: boolean;
   /** "number": the student types a number; `number` holds its key. "choices": All that apply. */
-  answerType: "choice" | "choices" | "number" | "blanks";
+  answerType: AnswerType;
   number: NumberSpec | null;
+  /** A question the teacher grades: its settings. */
+  spec: GradedSpec | null;
   /** Fill in the blanks (K3): each blank's key, in order (empty for other questions). */
   blanks: BlankKey[];
   choices: { id: string; body: string; body_html?: string | null; position: number }[];
@@ -186,7 +190,7 @@ async function loadQuestions(
   const numberIds = rows.filter((q) => q.answer_type === "number").map((q) => q.id);
   const multiIds = rows.filter((q) => q.answer_type === "choices").map((q) => q.id);
   const blankIds = rows.filter((q) => q.answer_type === "blanks").map((q) => q.id);
-  const [choices, keys, revisions, numbers, choiceKeys, blankKeys, accepted] = await Promise.all([
+  const [choices, keys, revisions, numbers, choiceKeys, blankKeys, accepted, specs] = await Promise.all([
     rowsFor(ids, (some) =>
       supabase.from("question_choices").select("id, question_id, body, body_html, position").in("question_id", some).order("position").order("id"),
     ),
@@ -211,8 +215,11 @@ async function loadQuestions(
     rowsFor([...numberIds, ...blankIds], (some) =>
       supabase.from("question_accepted_answers").select("question_id, position, answer, unit").in("question_id", some).order("question_id").order("id"),
     ),
+    rowsFor(rows.filter((q) => isGraded(q.answer_type)).map((q) => q.id), (some) =>
+      supabase.from("question_specs").select("question_id, spec").in("question_id", some).order("question_id"),
+    ),
   ]);
-  if (choices.error || keys.error || revisions.error || !numbers || choiceKeys.error || blankKeys.error || accepted.error) throw new Error("Could not load questions.");
+  if (choices.error || keys.error || revisions.error || !numbers || choiceKeys.error || blankKeys.error || accepted.error || specs.error) throw new Error("Could not load questions.");
   const numberFor = (id: string): NumberSpec | null => numbers.get(id) ?? null;
   // Pictures only for the questions whose text points at one.
   const pictured = new Set([
@@ -236,8 +243,9 @@ async function loadQuestions(
     revisedFromId: q.revised_from_id,
     passageId: q.passage_id ?? null,
     shuffleChoices: q.shuffle_choices,
-    answerType: q.answer_type === "number" ? "number" : q.answer_type === "choices" ? "choices" : q.answer_type === "blanks" ? "blanks" : "choice",
+    answerType: toAnswerType(q.answer_type),
     number: q.answer_type === "number" ? numberFor(q.id) : null,
+    spec: (specs.data ?? []).find((k) => k.question_id === q.id)?.spec ?? null,
     blanks: (blankKeys.data ?? []).filter((k) => k.question_id === q.id) as BlankKey[],
     choices: (choices.data ?? [])
       .filter((c) => c.question_id === q.id)

@@ -13,6 +13,7 @@ import { BlankFields } from "@/app/ui/blank-fields";
 import { BLANKS_PARTS, CHOICES_PARTS, PartialPoints } from "@/app/ui/partial-points";
 import { blankFromWord, type BlankSpec } from "@/lib/blanks-answer";
 import { FullEditor } from "@/app/ui/editor/full-editor";
+import { GradedAnswerFields } from "@/app/ui/graded-answer-fields";
 import { PictureCard } from "@/app/ui/picture-text-field";
 import { QuestionRichField } from "@/app/ui/question-rich-field";
 import { usePictureUploads } from "@/app/ui/use-picture-uploads";
@@ -21,6 +22,7 @@ import { pictureIds, pictureMarker, textParts, type EditorPicture } from "@/lib/
 import { choicePlainFromRich, richFromPlain } from "@/lib/question-rich";
 import { CHOICE_LETTERS, LONG_CHOICE_LIST, MAX_CHOICES } from "@/lib/choice-letters";
 import { NO_FORM } from "@/lib/choices-answer";
+import { isGraded, type GradedSpec } from "@/lib/graded-answers";
 import { backParam, isTrueFalse, KIND_LABEL, TRUE_FALSE, type AnswerType, type QuestionBack, type QuestionKind } from "@/lib/question-types";
 import { writeTestQuestion } from "@/lib/test-actions";
 
@@ -89,6 +91,8 @@ type EditorProps = {
     /** Fill in the blanks: each blank, in order. */
     blanks?: BlankSpec[];
     partPoints?: boolean;
+    /** A question the teacher grades: its settings. */
+    spec?: GradedSpec | null;
   };
   status: "draft" | "active" | "archived" | null;
   /** The teacher's own folder for new pictures. */
@@ -314,7 +318,7 @@ function EditorFields({
           </>
         ))}
 
-      <KindField kind={kind} onChange={chooseType} startOpen={choose} />
+      <KindField kind={kind} onChange={chooseType} startOpen={choose} practice={back?.kind === "practice"} />
 
       <div>
         <QuestionRichField
@@ -346,6 +350,8 @@ function EditorFields({
         </>
       ) : answerType === "number" ? (
         <NumberAnswerFields initial={initial?.number ?? null} />
+      ) : isGraded(kind) ? (
+        <GradedAnswerFields key={kind} type={kind} initial={initial?.spec ?? null} />
       ) : kind === "truefalse" ? (
         <fieldset data-testid="true-false">
           <legend className="text-sm font-medium text-slate-700">Select the correct answer</legend>
@@ -539,7 +545,8 @@ function EditorFields({
       </fieldset>
       )}
 
-      <div>
+      {/* Quizzes and tests don't show it, and practice never asks a question you grade. What's written is kept. */}
+      <div hidden={isGraded(kind)}>
         <QuestionRichField
           name="explanation"
           label="Explanation (optional)"

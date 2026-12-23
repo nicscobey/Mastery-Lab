@@ -15,7 +15,8 @@ import { ExcuseButton } from "@/app/ui/excuse-work";
 import { WaiveLate } from "@/app/ui/waive-late";
 import { requireTeacher } from "@/lib/auth";
 import { getClassContent } from "@/lib/class-content";
-import { classPath, studentPath, testPaperPath, testPath, testWrongAnswersPath } from "@/lib/paths";
+import { ToGradeCount } from "@/app/ui/to-grade-count";
+import { classPath, studentPath, testGradePath, testPaperPath, testPath, testWrongAnswersPath } from "@/lib/paths";
 import { deductionLabel } from "@/lib/late-policy";
 import { releaseTestResults } from "@/lib/test-actions";
 import { getTestResults, type ResultRow } from "@/lib/test-results";
@@ -111,6 +112,12 @@ async function Results({ courseId, testId, periodId }: { courseId: string; testI
           </div>
           <div className="flex shrink-0 flex-wrap items-center gap-2">
             <SeeAsStudent />
+            {results.toGrade > 0 && (
+              <Link href={testGradePath(courseId, testId, periodId)} className="btn btn-primary" data-testid="grade-answers-link">
+                Grade answers
+                <ToGradeCount count={results.toGrade} />
+              </Link>
+            )}
             {!results.releasedAt && (results.hidden || results.release !== "on_submit") && (
               <ActionButton
                 action={releaseTestResults.bind(null, courseId, results.periodTestId)}
@@ -158,7 +165,7 @@ async function Results({ courseId, testId, periodId }: { courseId: string; testI
                 </thead>
                 <tbody className="text-slate-800">
                   {everyone.map((r) => (
-                    <StudentRow key={r.studentId} courseId={courseId} testId={testId} periodTestId={results.periodTestId} kindWord={name} row={r} excuse={graded ? { activityId: test.activityId, title: test.title } : null} />
+                    <StudentRow key={r.studentId} courseId={courseId} testId={testId} periodId={periodId} periodTestId={results.periodTestId} kindWord={name} row={r} excuse={graded ? { activityId: test.activityId, title: test.title } : null} />
                   ))}
                 </tbody>
               </table>
@@ -238,6 +245,7 @@ function Stat({ label, value }: { label: string; value: string }) {
 function StudentRow({
   courseId,
   testId,
+  periodId,
   periodTestId,
   kindWord,
   row: r,
@@ -245,6 +253,7 @@ function StudentRow({
 }: {
   courseId: string;
   testId: string;
+  periodId: string;
   periodTestId: string;
   kindWord: string;
   row: ResultRow;
@@ -277,7 +286,13 @@ function StudentRow({
         )}
       </td>
       <td className="px-3 py-2.5 tabular-nums" data-testid="result-score">
-        {r.status === "submitted" && r.overridden
+        {r.status === "submitted" && r.scorePercent === null
+          ? (
+              <Link href={testGradePath(courseId, testId, periodId, r.studentId)} className="font-medium text-brand-700 hover:underline" data-testid="result-to-grade">
+                To grade
+              </Link>
+            )
+          : r.status === "submitted" && r.overridden
           ? `${percentLabel(r.scorePercent ?? 0)}`
           : r.status === "submitted" && r.pointsEarned !== null && r.pointsPossible !== null
             ? `${scoreLabel(r.pointsEarned, r.pointsPossible)} · ${percentLabel(r.scorePercent ?? 0)}`

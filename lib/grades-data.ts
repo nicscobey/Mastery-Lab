@@ -626,7 +626,8 @@ export async function getClassGrades(teacherId: string, courseId: string, query:
       reviewId: null,
       reportAttemptId: null,
       mode: r.graded ? "graded" : "formative",
-      status: r.status,
+      // Submitted with no score: it has answers to grade.
+      status: r.status === "submitted" && num(r.score_percent) === null ? (r.policy_on === true && r.late_policy_status === "late" ? "late_score_pending" : "score_pending") : r.status,
       gradePct: num(r.grade_pct),
       currentPct: num(r.score_percent) ?? 0,
       // Marked Late even when the class's policy takes nothing off.

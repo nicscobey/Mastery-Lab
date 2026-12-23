@@ -37,6 +37,8 @@ const ICON: Record<QuestionKind, React.ReactNode> = {
       <path d="M1.500 5h4M10.500 5h4M1.500 11h13"/><path d="M6 3h4v4H6z"/>
     </>
   ),
+  written: <path d="M2 3.500h12M2 7h12M2 10.500h7" />,
+  paper: <path d="M4 2h6l3 3v9H4zM6.500 8h4M6.500 11h4" />,
 };
 
 export function KindIcon({ kind }: { kind: QuestionKind }) {
@@ -51,9 +53,12 @@ export function KindChooser({
   title,
   onPick,
   onClose,
+  practice = false,
   children,
 }: {
   title: string;
+  /** For a practice: the kinds a teacher grades can't be picked. */
+  practice?: boolean;
   onPick: (kind: QuestionKind) => void;
   onClose: () => void;
   /** Under the kinds: other ways to add a question. */
@@ -65,9 +70,10 @@ export function KindChooser({
         {KIND_GROUPS.map((group) => (
           <section key={group.title} aria-label={group.title}>
             <h3 className="font-semibold text-slate-900">{group.title}</h3>
+            {practice && group.graded && <p className="text-sm text-slate-600">Only in quizzes and tests, because practice checks itself.</p>}
             <div className="mt-2 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
               {group.kinds.map((k) => (
-                <button key={k.kind} type="button" onClick={() => onPick(k.kind)} className="kind-card" data-testid={`answer-type-${k.kind}`}>
+                <button key={k.kind} type="button" disabled={practice && group.graded} onClick={() => onPick(k.kind)} className="kind-card" data-testid={`answer-type-${k.kind}`}>
                   <KindIcon kind={k.kind} />
                   <span className="min-w-0">
                     <span className="block font-semibold text-slate-900">{k.label}</span>
@@ -85,7 +91,7 @@ export function KindChooser({
 }
 
 /** In the editor: the kind it is, and a way to change it. */
-export function KindField({ kind, onChange, startOpen = false }: { kind: QuestionKind; onChange: (kind: QuestionKind) => void; startOpen?: boolean }) {
+export function KindField({ kind, onChange, startOpen = false, practice = false }: { kind: QuestionKind; onChange: (kind: QuestionKind) => void; startOpen?: boolean; practice?: boolean }) {
   const [open, setOpen] = useState(startOpen);
   return (
     <div>
@@ -103,6 +109,7 @@ export function KindField({ kind, onChange, startOpen = false }: { kind: Questio
       {open && (
         <KindChooser
           title={startOpen ? "Choose a question type" : "Change the answer type"}
+          practice={practice}
           onClose={() => setOpen(false)}
           onPick={(k) => {
             setOpen(false);
@@ -138,6 +145,7 @@ export function AddQuestionButton({
       {open && (
         <KindChooser
           title={`Add a question to ${skill.title}`}
+          practice={back?.kind === "practice"}
           onClose={() => setOpen(false)}
           onPick={(kind) => {
             setOpen(false);

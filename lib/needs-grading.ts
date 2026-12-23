@@ -2,13 +2,15 @@
 // Units rows (docs/review/needs-grading.md). Pure functions; the rows come from
 // lib/needs-grading-data.ts.
 
-/** One hand-in in one period, with work waiting for a score. */
+/** One hand-in or assessment in one period, with work waiting for a score. */
 export type ToGradeRow = {
   courseId: string;
   courseName: string;
   periodId: string;
   period: string;
-  handInId: string;
+  /** One of the two: a hand-in, or an assessment with answers to grade. */
+  handInId: string | null;
+  assessmentId: string | null;
   activityId: string;
   title: string;
   waiting: number;
@@ -22,7 +24,8 @@ export type ToGradeItem = {
   key: string;
   courseId: string;
   courseName: string;
-  handInId: string;
+  handInId: string | null;
+  assessmentId: string | null;
   title: string;
   late: number;
   again: number;
@@ -30,15 +33,16 @@ export type ToGradeItem = {
   periods: { id: string; label: string; waiting: number }[];
 };
 
-/** One entry per hand-in, the one waiting longest first; its periods in order. */
+/** One entry per item, the one waiting longest first; its periods in order. */
 export function toGradeItems(rows: ToGradeRow[]): ToGradeItem[] {
   const items = new Map<string, ToGradeItem>();
   for (const r of rows) {
-    const item = items.get(r.handInId) ?? {
-      key: r.handInId,
+    const item = items.get(r.activityId) ?? {
+      key: r.activityId,
       courseId: r.courseId,
       courseName: r.courseName,
       handInId: r.handInId,
+      assessmentId: r.assessmentId,
       title: r.title,
       late: 0,
       again: 0,
@@ -49,7 +53,7 @@ export function toGradeItems(rows: ToGradeRow[]): ToGradeItem[] {
     item.again += r.again;
     if (Date.parse(r.oldestAt) < Date.parse(item.oldestAt)) item.oldestAt = r.oldestAt;
     item.periods.push({ id: r.periodId, label: r.period, waiting: r.waiting });
-    items.set(r.handInId, item);
+    items.set(r.activityId, item);
   }
   return [...items.values()]
     .map((i) => ({ ...i, periods: i.periods.sort((a, b) => a.label.localeCompare(b.label, undefined, { numeric: true })) }))

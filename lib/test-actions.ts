@@ -9,6 +9,7 @@ import { classUnitsPath } from "@/lib/paths";
 import { createClient } from "@/lib/supabase/server";
 import { readRichQuestion } from "@/lib/question-rich";
 import { itemsPayload, pointsProblem, readItems } from "@/lib/test-rules";
+import { isGraded, readGradedSpec } from "@/lib/graded-answers";
 import { MAX_CHOICES, MIN_CHOICES } from "@/lib/choice-letters";
 
 // Tests in a class (docs/redesign-phase-8-plan.md, 8a): their questions
@@ -70,6 +71,8 @@ export async function writeTestQuestion(courseId: string, testId: string, held: 
   // Fill in the blanks (K3): the blanks come as JSON in "blanks", in order.
   const isBlanks = formData.get("answerType") === "blanks";
   const blanks = isBlanks ? readBlanks(formData) : null;
+  const answerType = String(formData.get("answerType") ?? "");
+  const graded = isGraded(answerType) ? { type: answerType, spec: readGradedSpec(answerType, formData.get("spec")) } : null;
   const correctSet = [...new Set(String(formData.get("correctSet") ?? "").split(",").map((x) => Number(x.trim())))]
     .filter((n) => Number.isInteger(n) && n >= 1 && n <= MAX_CHOICES)
     .sort((a, b) => a - b);
@@ -90,6 +93,8 @@ export async function writeTestQuestion(courseId: string, testId: string, held: 
     if (problem) return { error: problem };
   } else if (blankNumbers(prompt).length) {
     return { error: BLANKS_LEFT };
+  } else if (graded) {
+    if (typeof graded.spec === "string") return { error: graded.spec };
   } else if (isNumber) {
     if (!spec || typeof spec !== "object") return { error: "Finish the number answer: the line under it says what's missing." };
   } else {
@@ -145,6 +150,8 @@ export async function writeTestQuestion(courseId: string, testId: string, held: 
   const shuffle = formData.get("shuffle") !== "off";
   const [type, fn, args]: [string, string, Record<string, unknown>] = isBlanks
     ? ["blanks", "create_test_blanks_question", { ...common, p_blanks: blanks }]
+    : graded
+      ? [graded.type, "create_test_spec_question", { ...common, p_type: graded.type, p_spec: graded.spec }]
     : isNumber
       ? ["number", "create_test_number_question", { ...common, p_number: spec }]
       : isMulti
@@ -180,7 +187,7 @@ export async function writeTestQuestion(courseId: string, testId: string, held: 
       p_question_id: questionId,
       p_prompt_html: rich.promptHtml,
       p_explanation_html: rich.explanationHtml,
-      p_choices_html: isNumber || isBlanks ? null : rich.choicesHtml,
+      p_choices_html: isNumber || isBlanks || graded ? null : rich.choicesHtml,
     });
     if (saved.error) {
       refresh(courseId);
@@ -338,4 +345,20 @@ export async function overrideTestScore(courseId: string, attemptId: string, _pr
   if (error) return { error };
   refresh(courseId);
   return { saved: true };
+}
+
+// ---------------------------------------------------------------------------
+// Grading typed and paper answers
+
+export type GradeReply = { error?: string; toGrade?: number };
+
+/** One answer's points and comment (points null: back to "to grade"). */
+export async function gradeTestAnswer(attemptId: string, questionId: string, points: number | null, comment: string): Promise<GradeReply> {
+  if (!isUuid(attemptId) || !isUuid(questionId) || typeof comment !== "string" || (points !== null && (typeof points !== "number" || !Number.isFinite(points)))) {
+    return invalid;
+  }
+  // Nothing is refreshed: the page keeps its own points, and every other page reads them when it opens.
+  const { data, error } = await rpc("grade_test_answer", { p_attempt_id: attemptId, p_question_id: questionId, p_points: points, p_comment: comment });
+  if (error) return { error };
+  return { toGrade: Number((data as { to_grade?: number } | null)?.to_grade ?? 0) };
 }

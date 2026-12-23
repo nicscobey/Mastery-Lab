@@ -11,6 +11,8 @@ import { heldNote } from "@/lib/test-rules";
 import { numberKeySummary, showNumber } from "@/lib/number-answer";
 import { blankKeyLine } from "@/lib/blanks-answer";
 import { plainText } from "@/lib/question-pictures";
+import { gradedSummary, isGraded } from "@/lib/graded-answers";
+import { KIND_LABEL } from "@/lib/question-types";
 import { CHOICE_LETTERS } from "@/lib/choice-letters";
 
 /** This class's answers to one question: all periods together, and each period. */
@@ -85,6 +87,11 @@ export function QuestionRow({
                 Fill in the blanks
               </span>
             )}
+            {isGraded(q.answerType) && (
+              <span className="ml-2 rounded bg-slate-100 px-1.5 py-0.5 text-xs font-medium text-slate-800" data-testid="graded-tag">
+                {KIND_LABEL[q.answerType]}
+              </span>
+            )}
             {held && (
               <span className="mt-0.5 block text-xs font-medium text-amber-800" data-testid="held-note">
                 {heldNote(held.testTitle, held.assigned)}
@@ -120,6 +127,16 @@ export function QuestionRow({
                 <li key={b.position}>{blankKeyLine(b)}</li>
               ))}
             </ol>
+          )}
+          {isGraded(q.answerType) && (
+            <div className="space-y-1 text-sm text-slate-700" data-testid="graded-settings">
+              <p>{gradedSummary(q.answerType, q.spec)}. You grade this one, so it&rsquo;s only asked in quizzes and tests.</p>
+              {q.spec?.looking && (
+                <p className="whitespace-pre-wrap">
+                  <span className="font-medium">What you&rsquo;re looking for:</span> {q.spec.looking}
+                </p>
+              )}
+            </div>
           )}
           {q.accepted.length > 0 && (
             <p className="text-sm text-slate-700" data-testid="also-accepted">

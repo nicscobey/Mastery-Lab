@@ -1,5 +1,5 @@
 import { cellChanged, cellGrade } from "@/lib/class-grade";
-import { cellText, isLate, isMissing, scoreText, type GradeCell, type ShownAs } from "@/lib/grades";
+import { byHand, cellText, isLate, isMissing, scoreText, type GradeCell, type ShownAs } from "@/lib/grades";
 import { lateScore, type LatePolicy } from "@/lib/late-policy";
 import { markOf, noScore, typedScore, type GradeMark, type ScoreChange } from "@/lib/score-changes";
 
@@ -71,7 +71,7 @@ function ownLook(cell: GradeCell, show?: ShownAs): { main: string; pct: number |
       // No late policy: it counts as 0 until the teacher says otherwise.
       return cell.latePct === null ? { main: "Late", pct: null, notes: ["Counts as 0"] } : score(cell.latePct, cell.latePct > 0 && !cell.gradePct ? ["Counts as 0"] : []);
     case "late_score_pending":
-      return { main: cell.kind === "handin" ? "To grade" : "Score pending", pct: null, notes: [] };
+      return { main: byHand(cell) ? "To grade" : "Score pending", pct: null, notes: [] };
     case "graded":
       return score(cell.gradePct ?? 0, lateNote);
     case "submitted":

@@ -1,0 +1,307 @@
+"use client";
+
+import { useEffect, useMemo, useRef, useState } from "react";
+import { inputClass, primaryButtonClass, secondaryButtonClass } from "@/app/ui/form-styles";
+import { PassageView } from "@/app/ui/passage-view";
+import { QuestionText } from "@/app/ui/question-text";
+import { SavedCheck, type SaveState } from "@/app/ui/save-status";
+import { GivenAnswer } from "@/app/ui/written-answer";
+import { KIND_LABEL } from "@/lib/question-types";
+import { num, parseScore, pointChoices } from "@/lib/grader";
+import { plainText } from "@/lib/question-pictures";
+import { gradeKey, gradingCards, isEmpty, leftOverall, leftText, questionName, type Grade, type Grades, type GradingCard, type GradingPaper, type GradingQuestion } from "@/lib/test-grading";
+import { gradeTestAnswer } from "@/lib/test-actions";
+
+// "Grade answers" (docs/review/question-types.md, part 5): every answer to one
+// question, or everything by one student; points save as they're clicked.
+
+type By = "question" | "student";
+
+export function GradeAnswers({ questions, papers, student = null }: { questions: GradingQuestion[]; papers: GradingPaper[]; /** Opens on this student. */ student?: string | null }) {
+  const [grades, setGrades] = useState<Grades>(() =>
+    Object.fromEntries(papers.flatMap((p) => p.answers.map((a) => [gradeKey(p.attemptId, a.questionId), { points: a.points, comment: a.comment }]))),
+  );
+  const startStudent = papers.findIndex((p) => p.studentId === student);
+  const [by, setBy] = useState<By>(startStudent >= 0 ? "student" : "question");
+  const [hide, setHide] = useState(false);
+  const cards = useMemo(() => gradingCards(questions, papers, grades), [questions, papers, grades]);
+  // Opens on the first question (and student) with something to grade.
+  const [at, setAt] = useState<Record<By, number>>(() => {
+    const first = gradingCards(questions, papers, grades).find((c) => c.waiting);
+    return {
+      question: Math.max(0, questions.findIndex((q) => q.id === first?.question.id)),
+      student: startStudent >= 0 ? startStudent : Math.max(0, papers.findIndex((p) => p.attemptId === first?.paper.attemptId)),
+    };
+  });
+  const heading = useRef<HTMLHeadingElement>(null);
+  const moved = useRef(false);
+  const now = at[by];
+  useEffect(() => {
+    if (!moved.current) return;
+    moved.current = false;
+    heading.current?.focus();
+  }, [by, now]);
+
+  const nameOf = (p: GradingPaper) => [hide ? `Student ${papers.findIndex((x) => x.studentId === p.studentId) + 1}` : p.name, p.attempt].filter(Boolean).join(", ");
+  const titleOf = (q: GradingQuestion) => questionName(q, plainText(q.prompt));
+  const left = (list: GradingCard[]) => list.filter((c) => c.waiting).length;
+  const rows =
+    by === "question"
+      ? questions.map((q) => ({ key: q.id, label: titleOf(q), sub: q.type === "paper" ? ("how" in q.ask && q.ask.how === "file" ? "File" : "On paper") : KIND_LABEL.written, left: left(cards.filter((c) => c.question.id === q.id)) }))
+      : papers.map((p) => ({ key: p.attemptId, label: nameOf(p), sub: p.settled ? "You set this score" : "", left: left(cards.filter((c) => c.paper.attemptId === p.attemptId)) }));
+  const last = now >= rows.length - 1;
+  const question = by === "question" ? questions[now] : null;
+  const paper = by === "student" ? papers[now] : null;
+  const shown = cards.filter((c) => (question ? c.question.id === question.id : c.paper.attemptId === paper?.attemptId));
+  const go = (n: number) => {
+    moved.current = true;
+    setAt((a) => ({ ...a, [by]: n }));
+  };
+
+  return (
+    <div className="mt-6 space-y-4" data-testid="grade-answers">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="segments" role="group" aria-label="Grade by">
+          {(["question", "student"] as const).map((b) => (
+            <button key={b} type="button" className="segment" aria-pressed={by === b} onClick={() => setBy(b)}>
+              One {b} at a time
+            </button>
+          ))}
+        </div>
+        <div className="flex items-center gap-4">
+          <p className="text-sm font-semibold text-slate-900" role="status" data-testid="left-to-grade">
+            {leftOverall(left(cards))}
+          </p>
+          <button type="button" className={secondaryButtonClass} onClick={() => setHide(!hide)}>
+            {hide ? "Show names" : "Hide names"}
+          </button>
+        </div>
+      </div>
+
+      <div className="grid items-start gap-4 lg:grid-cols-[16rem_minmax(0,1fr)]">
+        <nav aria-label={by === "question" ? "Questions" : "Students"} className="panel overflow-hidden lg:sticky lg:top-4">
+          <ul className="max-h-60 divide-y divide-slate-200 overflow-y-auto lg:max-h-[75vh]">
+            {rows.map((r, i) => (
+              <li key={r.key}>
+                <button
+                  type="button"
+                  aria-current={i === now ? "true" : undefined}
+                  onClick={() => go(i)}
+                  className={`flex min-h-12 w-full items-center justify-between gap-2 border-l-4 px-3 py-2 text-left text-sm ${i === now ? "border-accent-600 bg-slate-100" : "border-transparent hover:bg-slate-50"}`}
+                  data-testid="grading-row"
+                >
+                  <span className="min-w-0">
+                    <span className="block truncate font-semibold text-slate-900">{r.label}</span>
+                    {r.sub && <span className="block text-xs text-slate-600">{r.sub}</span>}
+                  </span>
+                  <LeftTag left={r.left} />
+                </button>
+              </li>
+            ))}
+          </ul>
+        </nav>
+
+        <section className="panel min-w-0" aria-labelledby="grading-title">
+          <div className="space-y-2 border-b border-slate-200 bg-slate-50 px-5 py-4">
+            <h2 id="grading-title" ref={heading} tabIndex={-1} className="text-lg font-semibold text-slate-900 outline-none">
+              {question ? titleOf(question) : paper ? nameOf(paper) : ""}
+            </h2>
+            {question && <Asked question={question} />}
+            {paper?.settled && <p className="text-sm text-slate-700">You set a score for this whole paper, so it doesn&rsquo;t wait for these points.</p>}
+          </div>
+          <ul className="divide-y divide-slate-200">
+            {shown.map((c) => (
+              <Card
+                key={gradeKey(c.paper.attemptId, c.question.id)}
+                card={c}
+                head={question ? nameOf(c.paper) : titleOf(c.question)}
+                asked={!question}
+                grade={grades[gradeKey(c.paper.attemptId, c.question.id)]}
+                onGrade={(g) => setGrades((all) => ({ ...all, [gradeKey(c.paper.attemptId, c.question.id)]: g }))}
+              />
+            ))}
+          </ul>
+          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 px-5 py-3">
+            <span className="text-sm text-slate-600">Points save as you click.</span>
+            {rows.length > 1 && (
+              <button type="button" className={primaryButtonClass} onClick={() => go(last ? 0 : now + 1)} data-testid="grade-next">
+                {last ? "Back to the start" : `Next: ${rows[now + 1].label.replace(/^Question/, "question")}`}
+              </button>
+            )}
+          </div>
+        </section>
+      </div>
+    </div>
+  );
+}
+
+function LeftTag({ left }: { left: number }) {
+  return (
+    <span className={`shrink-0 rounded-md px-2 py-0.5 text-xs font-semibold ${left > 0 ? "bg-late text-lateink" : "bg-accent-50 text-accent-900"}`}>
+      {left === 0 && <span aria-hidden="true">✓ </span>}
+      {leftText(left)}
+    </span>
+  );
+}
+
+function Asked({ question: q }: { question: GradingQuestion }) {
+  return (
+    <>
+      {q.passage && <PassageView html={q.passage.html} fold />}
+      <QuestionText text={q.prompt} html={q.promptHtml} pictures={q.pictures} />
+      {q.looking && (
+        <p className="text-sm whitespace-pre-wrap text-slate-700" data-testid="looking-for">
+          <span className="font-semibold">What you&rsquo;re looking for:</span> {q.looking}
+        </p>
+      )}
+    </>
+  );
+}
+
+function Card({
+  card: { paper, question, answer, waiting },
+  head,
+  asked,
+  grade,
+  onGrade,
+}: {
+  card: GradingCard;
+  head: string;
+  /** Show the question too (one student at a time). */
+  asked: boolean;
+  grade: Grade;
+  onGrade: (g: Grade) => void;
+}) {
+  const choices = pointChoices(answer.max);
+  const [typed, setTyped] = useState(grade.points === null ? "" : num(grade.points));
+  const [open, setOpen] = useState(grade.comment !== "");
+  const [comment, setComment] = useState(grade.comment);
+  const [state, setState] = useState<SaveState>("idle");
+  const [error, setError] = useState<string | null>(null);
+  // Saves go one at a time, the newest last; `kept` is what the database has.
+  const kept = useRef<Grade>(grade);
+  const next = useRef<Grade | null>(null);
+  const busy = useRef(false);
+
+  async function save(g: Grade) {
+    onGrade(g);
+    next.current = g;
+    if (busy.current) return;
+    busy.current = true;
+    setState("saving");
+    setError(null);
+    while (next.current) {
+      const now: Grade = next.current;
+      next.current = null;
+      let problem: string | undefined;
+      try {
+        problem = (await gradeTestAnswer(paper.attemptId, question.id, now.points, now.comment)).error;
+      } catch {
+        problem = "Couldn't save. Check your connection and try again.";
+      }
+      if (!problem) kept.current = now;
+      else if (!next.current) {
+        // Back to what's saved, so the page never shows points that aren't.
+        onGrade({ ...kept.current });
+        setTyped(kept.current.points === null ? "" : num(kept.current.points));
+        setError(problem);
+        setState("failed");
+        busy.current = false;
+        return;
+      }
+    }
+    busy.current = false;
+    setState("saved");
+  }
+  const give = (points: number | null) => {
+    setTyped(points === null ? "" : num(points));
+    void save({ points, comment: comment.trim() });
+  };
+  function leaveBox() {
+    const p = parseScore(typed, answer.max);
+    if (!p.ok) {
+      setError(p.message);
+      setState("failed");
+      return;
+    }
+    if (p.value !== grade.points) give(p.value);
+    else if (state === "failed") {
+      setError(null);
+      setState("idle");
+    }
+  }
+  const onPaper = "how" in question.ask && question.ask.how === "paper";
+  return (
+    <li className="grid gap-x-6 gap-y-3 px-5 py-4 lg:grid-cols-[minmax(0,1fr)_20rem]" data-testid="grading-card">
+      <div className="min-w-0 space-y-2">
+        <h3 className="font-semibold text-slate-900">{head}</h3>
+        {asked && <Asked question={question} />}
+        {onPaper ? (
+          <p className="text-slate-700">
+            On paper{answer.position !== question.number && ` (Question ${answer.position} on their paper)`}. Read the page, then give points.
+            {!answer.given && " They didn’t tick “I did this one”."}
+          </p>
+        ) : (
+          <GivenAnswer ask={question.ask} given={answer.given} />
+        )}
+      </div>
+      <div className="space-y-3">
+        <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label={`Points for ${head}`}>
+          {choices?.map((n) => (
+            <button
+              key={n}
+              type="button"
+              aria-pressed={grade.points === n}
+              aria-label={`${num(n)} of ${num(answer.max)} points for ${head}`}
+              onClick={() => give(grade.points === n ? null : n)}
+              className={`min-h-11 min-w-11 rounded-lg border px-2 font-semibold tabular-nums ${grade.points === n ? "border-navy bg-navy text-white" : "border-box bg-white text-slate-900 hover:bg-slate-100"}`}
+            >
+              {num(n)}
+            </button>
+          ))}
+          <label className="flex items-center gap-2 text-sm whitespace-nowrap text-slate-600">
+            <input
+              type="text"
+              inputMode="decimal"
+              value={typed}
+              onChange={(e) => setTyped(e.target.value)}
+              onBlur={leaveBox}
+              onKeyDown={(e) => e.key === "Enter" && leaveBox()}
+              aria-label={`Type points for ${head}, out of ${num(answer.max)}`}
+              className={`${inputClass} mt-0 w-16 text-right`}
+            />
+            of {num(answer.max)}
+          </label>
+        </div>
+        <p className="flex min-h-5 flex-wrap items-center gap-x-3 text-sm">
+          {waiting ? <span className="text-slate-600">To grade</span> : grade.points === null && isEmpty(question, answer.given) && <span className="text-slate-600">Counts as 0</span>}
+          <SavedCheck state={state} error={error} />
+        </p>
+        {open ? (
+          <div>
+            <label className="block text-sm font-medium text-slate-700">
+              Comment for the student
+              <textarea
+                rows={3}
+                maxLength={5000}
+                value={comment}
+                autoFocus={comment === ""}
+                onChange={(e) => setComment(e.target.value)}
+                onBlur={() => {
+                  if (comment.trim() !== grade.comment) void save({ points: grade.points, comment: comment.trim() });
+                }}
+                className={inputClass}
+                data-testid="answer-comment"
+              />
+            </label>
+            <p className="mt-0.5 text-sm text-slate-500">They see it with their score.</p>
+          </div>
+        ) : (
+          <button type="button" className={secondaryButtonClass} onClick={() => setOpen(true)}>
+            Add a comment
+          </button>
+        )}
+      </div>
+    </li>
+  );
+}

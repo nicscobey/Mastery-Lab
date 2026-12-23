@@ -1,3 +1,4 @@
+import { GRADED_TYPES } from "@/lib/graded-answers";
 import { io } from "next/cache";
 import { specFromKey, type BlankSpec } from "@/lib/blanks-answer";
 import type { PictureMap } from "@/lib/question-pictures";
@@ -120,7 +121,7 @@ export async function getReview(teacherId: string, reviewId: string): Promise<Re
         .order("title")
         .order("id"),
     ),
-    allRows(() => supabase.from("questions").select("id, objective_id").eq("teacher_id", teacherId).eq("status", "active").order("id")),
+    allRows(() => supabase.from("questions").select("id, objective_id").eq("teacher_id", teacherId).eq("status", "active").not("answer_type", "in", GRADED_TYPES).order("id")),
     loadAssignments(supabase, teacherId, { reviewId }),
     supabase.from("classes").select("id, name, section, archived_at, course_id").eq("teacher_id", teacherId).order("name"),
     // The practice's class: only its skills (own or shared in) and its periods can be used.
@@ -340,7 +341,7 @@ export async function getAssignment(teacherId: string, assignmentId: string): Pr
     allRows(() =>
       supabase.from("learning_objectives").select("id, code, title, archived_at, course_id").eq("teacher_id", teacherId).order("id"),
     ),
-    allRows(() => supabase.from("questions").select("objective_id").eq("teacher_id", teacherId).eq("status", "active").order("id")),
+    allRows(() => supabase.from("questions").select("objective_id").eq("teacher_id", teacherId).eq("status", "active").not("answer_type", "in", GRADED_TYPES).order("id")),
     supabase.from("classes").select("course_id").eq("id", summary.data.class_id).maybeSingle(),
     allRows(() => supabase.from("course_shared_skills").select("course_id, objective_id").order("course_id").order("objective_id")),
   ]);

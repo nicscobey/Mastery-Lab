@@ -4,6 +4,8 @@
 
 /** The paper and attempt as start_assessment_attempt returns them. */
 import type { ShownPassage } from "@/lib/passages";
+import type { Given, PaperAsk, WrittenAsk } from "@/lib/graded-answers";
+import type { AnswerType } from "@/lib/question-types";
 import type { PictureMap } from "@/lib/question-pictures";
 import type { BlankLayout } from "@/lib/blanks-answer";
 
@@ -18,7 +20,10 @@ export type PaperQuestion = {
   choice_id: string | null;
   flagged: boolean;
   /** "number": the student types a number (no choices); asks_unit: and its unit. */
-  answer_type?: "choice" | "choices" | "number" | "blanks";
+  answer_type?: AnswerType;
+  /** A question the teacher grades: what it asks for (word limits, on paper), and the answer as saved. */
+  ask?: WrittenAsk | PaperAsk | null;
+  given?: Given | null;
   /** Fill in the blanks: the boxes (kind, width, dropdown options), and what was written in them as saved. */
   blanks?: BlankLayout[] | null;
   blank_answers?: string[] | null;
@@ -138,8 +143,9 @@ export function timeWarning(ms: number): "five" | "one" | null {
 }
 
 /** The confirmation before submitting ("3 unanswered, 2 flagged. Submit anyway?"), or a plain one. */
-export function submitConfirmText(unanswered: number, flagged: number): string {
+export function submitConfirmText(unanswered: number, flagged: number, short: string | null = null): string {
   const parts = [unanswered > 0 && `${unanswered} unanswered`, flagged > 0 && `${flagged} flagged`].filter(Boolean);
+  if (short) return `${parts.length ? `${parts.join(", ")}. ` : ""}${short} Submit anyway?`;
   return parts.length ? `${parts.join(", ")}. Submit anyway?` : "Submit your answers? You can't change them after.";
 }
 
@@ -164,6 +170,9 @@ export function lateStartNote(
   return `The ${kindWord} closes at ${closeLabel}, so you'll have ${left} ${left === 1 ? "minute" : "minutes"}.`;
 }
 
+/** Before every answer the teacher grades has its points. */
+export const BEING_GRADED = "Your teacher still has some of your answers to grade. You'll see your score after that.";
+
 /** When the student will see their score, for the start page. */
 export function releaseSentence(rule: "after_close" | "on_submit" | "manual"): string {
   if (rule === "on_submit") return "You'll see your score right after you submit.";
@@ -173,10 +182,10 @@ export function releaseSentence(rule: "after_close" | "on_submit" | "manual"): s
 
 /** Answered and flagged counts for the navigator and the submit check. */
 export function paperCounts(
-  paper: { choice_id: string | null; typed_answer?: string | null; choice_ids?: string[] | null; blank_answers?: string[] | null; flagged: boolean }[],
+  paper: { choice_id: string | null; typed_answer?: string | null; choice_ids?: string[] | null; blank_answers?: string[] | null; given?: Given | null; flagged: boolean }[],
 ) {
-  const answered = (q: { choice_id: string | null; typed_answer?: string | null; choice_ids?: string[] | null; blank_answers?: string[] | null }) =>
-    q.choice_id !== null || (q.typed_answer ?? null) !== null || (q.choice_ids?.length ?? 0) > 0 || (q.blank_answers ?? []).some((b) => b.trim() !== "");
+  const answered = (q: { choice_id: string | null; typed_answer?: string | null; choice_ids?: string[] | null; blank_answers?: string[] | null; given?: Given | null }) =>
+    q.choice_id !== null || (q.typed_answer ?? null) !== null || (q.choice_ids?.length ?? 0) > 0 || (q.blank_answers ?? []).some((b) => b.trim() !== "") || Boolean(q.given);
   return {
     answered: paper.filter(answered).length,
     unanswered: paper.filter((q) => !answered(q)).length,

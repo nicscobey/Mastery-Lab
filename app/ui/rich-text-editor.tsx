@@ -82,6 +82,9 @@ export function RichTextEditor({
   placeholder,
   describedBy,
   testId,
+  answer = false,
+  spellCheck,
+  disabled = false,
 }: {
   /** The visible label above the box. */
   label: string;
@@ -92,6 +95,10 @@ export function RichTextEditor({
   placeholder?: string;
   describedBy?: string;
   testId?: string;
+  /** A student's own answer: no links or pictures. */
+  answer?: boolean;
+  spellCheck?: boolean;
+  disabled?: boolean;
 }) {
   const id = useId();
   const box = useRef<HTMLDivElement>(null);
@@ -270,6 +277,7 @@ export function RichTextEditor({
               title={b.shortcut ? `${b.label} (${shortcutText(b.shortcut, mac)})` : b.label}
               aria-keyshortcuts={b.shortcut ? ariaShortcut(b.shortcut) : undefined}
               aria-pressed={active.has(b.command)}
+              disabled={disabled}
               // Keep the selection in the box.
               onMouseDown={(e) => e.preventDefault()}
               onClick={() => run(b.command)}
@@ -278,6 +286,8 @@ export function RichTextEditor({
               {b.text}
             </button>
           ))}
+          {!answer && (
+          <>
           <button
             type="button"
             title={`Link (${shortcutText(LINK_SHORTCUT, mac)})`}
@@ -296,6 +306,8 @@ export function RichTextEditor({
           >
             Image
           </button>
+          </>
+          )}
         </div>
         {panel && (
           <InsertPanel
@@ -333,9 +345,11 @@ export function RichTextEditor({
             aria-labelledby={labelId}
             aria-describedby={describedBy}
             aria-invalid={tooLong || undefined}
-            contentEditable={inBrowser}
+            contentEditable={inBrowser && !disabled}
+            spellCheck={spellCheck}
+            aria-disabled={disabled || undefined}
             aria-busy={!inBrowser || undefined}
-            aria-readonly={!inBrowser || undefined}
+            aria-readonly={!inBrowser || disabled || undefined}
             suppressContentEditableWarning
             data-testid={testId ? `${testId}-box` : undefined}
             className={`min-h-28 px-3 py-2 outline-none ${inBrowser ? "" : "cursor-progress"} ${richTextClass}`}
@@ -363,6 +377,7 @@ export function RichTextEditor({
               const action = shortcutFor(e);
               if (!action) return;
               e.preventDefault();
+              if (action === "link" && answer) return;
               if (action === "link") setPanel({ kind: "link", range: saveRange() });
               else run(action);
             }}

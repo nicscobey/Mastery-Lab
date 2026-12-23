@@ -1,3 +1,4 @@
+import { GRADED_TYPES } from "@/lib/graded-answers";
 import { io } from "next/cache";
 import { isUuid } from "@/lib/classes";
 import { allRows, rowsFor } from "@/lib/supabase/rows";
@@ -412,7 +413,7 @@ async function load(teacherId: string, courseId: string, everything: boolean): P
         .order("course_id"),
     ),
     rowsFor(skillIds, (ids) =>
-      supabase.from("questions").select("id, objective_id").in("objective_id", ids).eq("status", "active").order("id"),
+      supabase.from("questions").select("id, objective_id").in("objective_id", ids).eq("status", "active").not("answer_type", "in", GRADED_TYPES).order("id"),
     ),
     rowsFor(labActivityIds, (ids) =>
       supabase

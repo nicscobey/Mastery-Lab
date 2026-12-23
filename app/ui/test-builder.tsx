@@ -12,6 +12,7 @@ import { ChangeTag, useHold, useOpenWork } from "@/app/ui/open-work";
 import { correctLabel } from "@/lib/class-units";
 import { listChanges, type ListEntry } from "@/lib/open-work";
 import { questionEditPath, skillPath } from "@/lib/paths";
+import { isGraded } from "@/lib/graded-answers";
 import { KIND_LABEL, type QuestionKind } from "@/lib/question-types";
 import { saveTestItems } from "@/lib/test-actions";
 import {
@@ -581,7 +582,7 @@ function PickQuestions({
                           {already
                             ? "On this assessment"
                             : [
-                                `Correct in practice: ${correct.text}`,
+                                isGraded(q.answerType) ? `${KIND_LABEL[q.answerType]}: you grade it` : `Correct in practice: ${correct.text}`,
                                 q.topWrong && `most picked wrong: “${q.topWrong}”`,
                                 q.held && "held for another test",
                                 q.passage && `with its passage: ${q.passage}`,

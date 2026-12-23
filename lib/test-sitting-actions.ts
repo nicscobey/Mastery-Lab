@@ -2,6 +2,7 @@
 
 import { withPaperPassages } from "@/lib/passages";
 import { withPaperPictures } from "@/lib/question-pictures-data";
+import { readGiven } from "@/lib/graded-answers";
 import { isUuid } from "@/lib/classes";
 import { RELOAD, TRY_AGAIN, explain } from "@/lib/db-errors";
 import { toResult, withResultPictures, type MyResult } from "@/lib/student-tests";
@@ -137,6 +138,22 @@ export async function saveTestBlanksAnswer(
     p_attempt_id: attemptId,
     p_question_id: questionId,
     p_blanks: blanks,
+    p_flagged: flagged,
+    p_client_at: at,
+  });
+  if (error || !data) return { ok: false, error: error ? explain(error) : TRY_AGAIN };
+  return { ok: true, value: data as SaveReply };
+}
+
+/** A question the teacher grades: what was typed, or "done on paper" (null clears it), and flag. */
+export async function saveTestGivenAnswer(attemptId: string, questionId: string, given: unknown, flagged: boolean, clientAt: string): Promise<Result<SaveReply>> {
+  if (!isUuid(attemptId) || !isUuid(questionId) || typeof flagged !== "boolean") return { ok: false, error: RELOAD };
+  const at = Number.isNaN(Date.parse(clientAt)) ? null : clientAt;
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("save_assessment_given_answer", {
+    p_attempt_id: attemptId,
+    p_question_id: questionId,
+    p_given: readGiven(given),
     p_flagged: flagged,
     p_client_at: at,
   });

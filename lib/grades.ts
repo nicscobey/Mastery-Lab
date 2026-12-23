@@ -84,6 +84,9 @@ export type GradeCell = {
 /** How a cell's score is written: percent, or points out of what the item is worth. */
 export type ShownAs = { as: GradeView; worth: number };
 
+/** The teacher gives these their points: "To grade", not "score pending". */
+export const byHand = (cell: Pick<GradeCell, "kind">) => cell.kind === "handin" || cell.kind === "test";
+
 const num2 = (n: number) => String(Math.round(n * 100) / 100);
 
 /** A whole number with a percent sign: "67%". */
@@ -125,9 +128,9 @@ export function cellText(cell: GradeCell | null, show?: ShownAs): { main: string
     case "handed_in":
       return { main: scoreText(cell.currentPct, show), late: null };
     case "score_pending":
-      return { main: cell.kind === "handin" ? "To grade" : "Handed in · score pending", late: null };
+      return { main: byHand(cell) ? "To grade" : "Handed in · score pending", late: null };
     case "late_score_pending":
-      return { main: cell.kind === "handin" ? "To grade · late" : "Handed in late · score pending", late: null };
+      return { main: byHand(cell) ? "To grade · late" : "Handed in late · score pending", late: null };
     case "in_progress":
       if (cell.kind !== "practice") return { main: "In progress", late: null };
       // The score so far, as the student sees it and the export writes it.
@@ -216,7 +219,8 @@ export const videoFinished = (cell: GradeCell | null) =>
   !!cell && cell.kind === "video" && !!cell.finished;
 
 /** A test handed in (for "12 of 29 submitted"). */
-export const testSubmitted = (cell: GradeCell | null) => !!cell && cell.kind === "test" && cell.status === "submitted";
+export const testSubmitted = (cell: GradeCell | null) => 
+  !!cell && cell.kind === "test" && (cell.status === "submitted" || cell.status === "score_pending" || cell.status === "late_score_pending");
 
 /**
  * Which row to show for a student and a practice. A student moved between

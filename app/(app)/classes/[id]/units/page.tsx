@@ -167,6 +167,7 @@ function boardSections(content: ClassContent, now: Date, toGrade: Record<string,
       ),
       canvasDue: dues.get(`assessment:${t.testId}`) ?? null,
       closes: true,
+      toGrade: toGrade[t.activityId] ? { count: toGrade[t.activityId], href: testPath(course.id, t.testId) } : undefined,
     };
   };
 

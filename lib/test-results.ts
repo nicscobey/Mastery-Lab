@@ -12,6 +12,8 @@ import { testLast, testStudentIds } from "@/lib/test-students-data";
 import { checkNumber, numberKeySummary, showNumber, type NumberSpec, type OffPart } from "@/lib/number-answer";
 import { loadNumberSpecs } from "@/lib/question-bank";
 import { hiddenByReload } from "@/lib/test-live";
+import { isGraded, paperAsk, writtenAsk, type Given, type PaperAsk, type WrittenAsk } from "@/lib/graded-answers";
+import { toAnswerType, type AnswerType } from "@/lib/question-types";
 import type { ReleaseRule, TestStudentStatus } from "@/lib/test-rules";
 
 // A test's results in one period (docs/redesign-phase-8-plan.md, 8a): each
@@ -102,6 +104,8 @@ export type TestResults = {
   closesAt: string | null;
   attemptCounts: AttemptCounts;
   showAnswers: boolean;
+  /** Students whose answers wait for a grade (the Test student left out). */
+  toGrade: number;
   rows: ResultRow[];
   items: ItemRow[];
   skills: SkillRow[];
@@ -254,6 +258,7 @@ export async function getTestResults(content: ClassContent, testId: string, peri
     })
     .sort((a, b) => testLast(a, b) || Number(a.removed) - Number(b.removed) || a.name.localeCompare(b.name));
 
+  const toGrade = rows.filter((r) => !r.isTest && r.status === "submitted" && r.scorePercent === null).length;
   const submitted = (cells.data ?? []).flatMap((c) => (!testIds.has(c.student_id as string) && c.attempt_id && c.attempt_status && c.attempt_status !== "in_progress" ? [c.attempt_id as string] : []));
   const blankWrong = await blankWrongs(supabase, questionIds, submitted);
   const items: ItemRow[] = (itemStats.data ?? [])
@@ -297,6 +302,7 @@ export async function getTestResults(content: ClassContent, testId: string, peri
     closesAt: (aa.data.closes_at as string | null) ?? null,
     attemptCounts: toAttemptCounts(aa.data.attempt_counts),
     showAnswers: Boolean(aa.data.show_answers),
+    toGrade,
     rows,
     items,
     skills,
@@ -378,6 +384,10 @@ export type PaperView = {
   scorePercent: number | null;
   /** The graded score, when the teacher set another. */
   computedPercent: number | null;
+  /** Answers still to grade: no score until they have their points. */
+  toGrade: number;
+  studentId: string;
+  assignmentId: string;
   /** The teacher's newest score for it (null percent: back to the computed one). */
   override: { percent: number | null; note: string; at: string } | null;
   /** Scored on a printed copy (no answers online); its version, if typed. */
@@ -399,7 +409,12 @@ export type PaperView = {
     correctChoiceId: string | null;
     flagged: boolean;
     /** A number question: what was typed, the grade's verdict and the part that was off (once graded), and its key. */
-    answerType: "choice" | "choices" | "number" | "blanks";
+    answerType: AnswerType;
+    /** A question the teacher grades: what it asked, what they gave, whether it waits, and the comment. */
+    ask?: WrittenAsk | PaperAsk;
+    given?: Given | null;
+    waiting?: boolean;
+    comment?: string | null;
     /**
      * Fill in the blanks: the boxes, what was written, each blank right or
      * wrong (the grade's once submitted, else checked on what's saved), the
@@ -448,8 +463,8 @@ export async function getTestPaper(content: ClassContent, testId: string, attemp
   if (!at || !test.assignments.some((a) => a.id === at.assignment_id)) return null;
   const [items, answers, score, events, name, overrides, siblings, cell, period] = await Promise.all([
     supabase.from("assessment_attempt_items").select("position, question_id, choice_order, points").eq("attempt_id", attemptId).order("position"),
-    supabase.from("assessment_answers").select("question_id, choice_id, choice_ids, typed_answer, typed_unit, blank_answers, flagged").eq("attempt_id", attemptId),
-    supabase.from("assessment_attempt_scores").select("points_earned, points_possible, score_percent, item_results").eq("attempt_id", attemptId).maybeSingle(),
+    supabase.from("assessment_answers").select("question_id, choice_id, choice_ids, typed_answer, typed_unit, blank_answers, given, flagged").eq("attempt_id", attemptId),
+    supabase.from("assessment_attempt_scores").select("points_earned, points_possible, score_percent, item_results, to_grade").eq("attempt_id", attemptId).maybeSingle(),
     supabase.from("assessment_events").select("id, kind, occurred_at, detail, excuses_event_id").eq("attempt_id", attemptId).order("id"),
     supabase.from("profiles").select("display_name").eq("id", at.student_id).maybeSingle(),
     supabase
@@ -476,7 +491,7 @@ export async function getTestPaper(content: ClassContent, testId: string, attemp
   }
   const siblingIds = (siblings.data ?? []).map((x) => x.id as string);
   const siblingScores = siblingIds.length
-    ? await supabase.from("assessment_attempt_scores").select("attempt_id, score_percent").in("attempt_id", siblingIds)
+    ? await supabase.from("assessment_attempt_scores").select("attempt_id, score_percent, to_grade").in("attempt_id", siblingIds)
     : { data: [] as Record<string, unknown>[], error: null };
   if (siblingScores.error) throw new Error("Could not load this paper.");
   // The newest override per attempt (null percent: the computed score again).
@@ -486,14 +501,14 @@ export async function getTestPaper(content: ClassContent, testId: string, attemp
     const o = newest.get(attempt);
     return o && o.score_percent !== null ? Number(o.score_percent) : computed;
   };
-  const computedFor = new Map((siblingScores.data ?? []).map((x) => [x.attempt_id as string, num(x.score_percent)]));
+  const computedFor = new Map((siblingScores.data ?? []).map((x) => [x.attempt_id as string, Number(x.to_grade ?? 0) > 0 ? null : num(x.score_percent)]));
   const mine = newest.get(attemptId);
   const rule = toAttemptCounts(period.data?.attempt_counts);
   const countedId = (cell.data?.counted_attempt_id as string | null) ?? null;
   const all = (siblings.data ?? []).map(toCountedAttempt);
   const counting = countingIds(rule, all, countedId);
   const questionIds = (items.data ?? []).map((i) => i.question_id as string);
-  const [prompts, choices, keys, choiceKeys, blankKeys] = await Promise.all([
+  const [prompts, choices, keys, choiceKeys, blankKeys, specs, notes] = await Promise.all([
     supabase.from("questions").select("id, prompt, prompt_html, answer_type").in("id", questionIds),
     supabase.from("question_choices").select("id, question_id, body, body_html").in("question_id", questionIds),
     supabase.from("question_answer_keys").select("question_id, correct_choice_id").in("question_id", questionIds),
@@ -503,8 +518,13 @@ export async function getTestPaper(content: ClassContent, testId: string, attemp
       .select(BLANK_KEY_COLUMNS)
       .in("question_id", questionIds)
       .order("position"),
+    supabase.from("question_specs").select("question_id, spec").in("question_id", questionIds),
+    supabase.from("assessment_answer_grades").select("question_id, comment").eq("attempt_id", attemptId),
   ]);
-  if (prompts.error || choices.error || keys.error || choiceKeys.error || blankKeys.error) throw new Error("Could not load this paper.");
+  if (prompts.error || choices.error || keys.error || choiceKeys.error || blankKeys.error || specs.error || notes.error) throw new Error("Could not load this paper.");
+  const typeOf = new Map((prompts.data ?? []).map((q) => [q.id as string, toAnswerType(q.answer_type)]));
+  const specOf = new Map((specs.data ?? []).map((x) => [x.question_id as string, x.spec]));
+  const noteOf = new Map((notes.data ?? []).map((x) => [x.question_id as string, x.comment as string | null]));
   const blankRows = (blankKeys.data ?? []) as (BlankKey & { question_id: string })[];
   const blanksOf = new Map<string, BlankKey[]>();
   for (const q of prompts.data ?? []) if (q.answer_type === "blanks") blanksOf.set(q.id as string, blankRows.filter((k) => k.question_id === q.id));
@@ -542,7 +562,10 @@ export async function getTestPaper(content: ClassContent, testId: string, attemp
     extraTime: multiplier > 1 ? multiplier : null,
     pointsEarned: num(score.data?.points_earned),
     pointsPossible: num(score.data?.points_possible),
-    scorePercent: effective(attemptId, num(score.data?.score_percent)),
+    toGrade: Number(score.data?.to_grade ?? 0),
+    studentId: at.student_id as string,
+    assignmentId: at.assignment_id as string,
+    scorePercent: effective(attemptId, Number(score.data?.to_grade ?? 0) > 0 ? null : num(score.data?.score_percent)),
     computedPercent: num(score.data?.score_percent),
     override: mine ? { percent: num(mine.score_percent), note: mine.note as string, at: mine.created_at as string } : null,
     paper: Boolean(at.paper),
@@ -568,13 +591,15 @@ export async function getTestPaper(content: ClassContent, testId: string, attemp
         choiceId: (a?.choice_id as string | null | undefined) ?? null,
         correctChoiceId: key.get(i.question_id as string) ?? null,
         flagged: Boolean(a?.flagged),
-        answerType: blanksOf.has(i.question_id as string)
-          ? ("blanks" as const)
-          : numberIds.has(i.question_id as string)
-          ? ("number" as const)
-          : multiIds.has(i.question_id as string)
-            ? ("choices" as const)
-            : ("choice" as const),
+        answerType: typeOf.get(i.question_id as string) ?? "choice",
+        ...(isGraded(typeOf.get(i.question_id as string))
+          ? {
+              ask: (typeOf.get(i.question_id as string) === "written" ? writtenAsk : paperAsk)(specOf.get(i.question_id as string)),
+              given: (a?.given as Given | null | undefined) ?? null,
+              waiting: graded.get(i.question_id as string)?.waiting === true,
+              comment: noteOf.get(i.question_id as string) ?? null,
+            }
+          : {}),
         choiceIds: (a?.choice_ids as string[] | null | undefined) ?? null,
         correctChoiceIds: multiIds.has(i.question_id as string) ? rightSet(i.question_id as string) : null,
         earned: (() => {

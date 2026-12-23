@@ -5,7 +5,7 @@ import { LocalTime } from "@/app/ui/local-time";
 import { RelativeDay } from "@/app/ui/relative-day";
 import { ToGradeCount } from "@/app/ui/to-grade-count";
 import { toGradeItems, waitingIn, type ToGradeItem, type ToGradeRow } from "@/lib/needs-grading";
-import { graderPath, handInPath } from "@/lib/paths";
+import { graderPath, handInPath, testGradePath, testPath } from "@/lib/paths";
 
 const SHOWN = 6;
 
@@ -44,7 +44,7 @@ export function NeedsGrading({
         {rows === null ? (
           <p className="px-5 py-4 text-sm text-slate-700">Couldn&rsquo;t check for work to grade. Refresh the page to try again.</p>
         ) : items.length === 0 ? (
-          <p className="px-5 py-4 text-sm text-slate-500">Nothing to grade right now. Work that students hand in shows here.</p>
+          <p className="px-5 py-4 text-sm text-slate-500">Nothing to grade right now. Hand-ins, and typed or paper answers on quizzes and tests, show here.</p>
         ) : (
           <>
             <Items items={items.slice(0, SHOWN)} inClass={inClass} />
@@ -70,10 +70,10 @@ function Items({ items, inClass }: { items: ToGradeItem[]; inClass: boolean }) {
         <li key={i.key} className="flex flex-wrap items-center gap-x-4 gap-y-2.5 px-5 py-3 text-sm" data-testid="to-grade-item">
           <div className="flex min-w-0 flex-1 basis-64 gap-3">
             <span className="pt-0.5 text-navy">
-              <KindIcon kind="handin" />
+              <KindIcon kind={i.assessmentId ? "test" : "handin"} />
             </span>
             <div className="min-w-0">
-              <Link href={handInPath(i.courseId, i.handInId, "results")} className="font-semibold text-slate-900 underline underline-offset-4 hover:text-brand-700">
+              <Link href={i.assessmentId ? testPath(i.courseId, i.assessmentId) : handInPath(i.courseId, i.handInId!, "results")} className="font-semibold text-slate-900 underline underline-offset-4 hover:text-brand-700">
                 {i.title}
               </Link>
               <p className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-slate-600">
@@ -93,7 +93,7 @@ function Items({ items, inClass }: { items: ToGradeItem[]; inClass: boolean }) {
           </div>
           <div className="flex flex-wrap gap-2">
             {i.periods.map((p) => (
-              <Link key={p.id} href={graderPath(i.courseId, i.handInId, p.id)} className="btn btn-plain btn-small">
+              <Link key={p.id} href={i.assessmentId ? testGradePath(i.courseId, i.assessmentId, p.id) : graderPath(i.courseId, i.handInId!, p.id)} className="btn btn-plain btn-small">
                 Grade {p.label}
                 <ToGradeCount count={p.waiting} />
               </Link>

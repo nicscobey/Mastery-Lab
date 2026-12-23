@@ -1,3 +1,5 @@
+import { isGraded } from "@/lib/graded-answers";
+import { toAnswerType, type AnswerType } from "@/lib/question-types";
 import { resultPassages, withPaperPassages, type ShownPassage } from "@/lib/passages";
 import { io } from "next/cache";
 import type { BlankLayout } from "@/lib/blanks-answer";
@@ -187,6 +189,8 @@ export type MyResult = {
   status: "in_progress" | "submitted" | "submitted_by_timer" | "submitted_by_teacher";
   submittedAt: string | null;
   released: boolean;
+  /** Submitted, and the teacher still has answers to grade. */
+  beingGraded: boolean;
   pointsEarned: number | null;
   pointsPossible: number | null;
   scorePercent: number | null;
@@ -203,7 +207,13 @@ export type MyResult = {
         /** Null for a number question. */
         correctChoiceId: string | null;
         correct: boolean;
-        answerType: "choice" | "choices" | "number" | "blanks";
+        answerType: AnswerType;
+        /** A question the teacher grades: what it asked for, what they gave, and the comment. */
+        ask?: unknown;
+        given?: unknown;
+        comment?: string | null;
+        /** No points for it (a practice retake). */
+        ungraded?: boolean;
         /** Fill in the blanks: the boxes, what was written, each blank right or wrong, the right answers. */
         blanks?: BlankLayout[];
         blankAnswers?: string[] | null;
@@ -257,6 +267,7 @@ export function toResult(r: Row): MyResult {
     status: r.status as MyResult["status"],
     submittedAt: (r.submitted_at as string | null) ?? null,
     released: Boolean(r.released),
+    beingGraded: r.being_graded === true,
     pointsEarned: num(r.points_earned),
     pointsPossible: num(r.points_possible),
     scorePercent: num(r.score_percent),
@@ -271,7 +282,8 @@ export function toResult(r: Row): MyResult {
           choiceId: (a.choice_id as string | null) ?? null,
           correctChoiceId: (a.correct_choice_id as string | null) ?? null,
           correct: Boolean(a.correct),
-          answerType: a.answer_type === "number" ? "number" : a.answer_type === "choices" ? "choices" : "choice",
+          answerType: toAnswerType(a.answer_type),
+          ...(isGraded(a.answer_type as string) ? { ask: a.ask, given: a.given, comment: (a.comment as string | null) ?? null, ungraded: a.ungraded === true } : {}),
           choiceIds: (a.choice_ids as string[] | null | undefined) ?? null,
           correctChoiceIds: (a.correct_choice_ids as string[] | null | undefined) ?? null,
           earned: num(a.earned),

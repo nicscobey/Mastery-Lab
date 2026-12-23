@@ -1,3 +1,4 @@
+import { paperAsk, writtenAsk } from "@/lib/graded-answers";
 import { passagesFor } from "@/lib/passages";
 import { withPaperPictures } from "@/lib/question-pictures-data";
 import { drawExactly, drawGroups } from "@/lib/passage-draw";
@@ -308,7 +309,7 @@ export async function getTestPreview(builder: TestBuilder): Promise<{
   const passages = await passagesFor(supabase, picked.map((p) => p.questionId));
   const order = builder.test.shuffleQuestions ? shuffleInGroups(picked, (p) => passages.get(p.questionId)?.id ?? null) : picked;
   const ids = order.map((p) => p.questionId);
-  const [questions, choices, keys, choiceKeys, blankKeys] = await Promise.all([
+  const [questions, choices, keys, choiceKeys, blankKeys, specs] = await Promise.all([
     supabase.from("questions").select("id, prompt, prompt_html, answer_type").in("id", ids),
     supabase.from("question_choices").select("id, question_id, body, body_html, position").in("question_id", ids).order("position"),
     supabase.from("question_answer_keys").select("question_id, correct_choice_id, part_points").in("question_id", ids),
@@ -318,14 +319,17 @@ export async function getTestPreview(builder: TestBuilder): Promise<{
       .select(BLANK_KEY_COLUMNS)
       .in("question_id", ids)
       .order("position"),
+    supabase.from("question_specs").select("question_id, spec").in("question_id", ids),
   ]);
-  if (questions.error || choices.error || keys.error || choiceKeys.error || blankKeys.error) throw new Error("Could not build the preview.");
+  if (questions.error || choices.error || keys.error || choiceKeys.error || blankKeys.error || specs.error) throw new Error("Could not build the preview.");
   const numberIds = (questions.data ?? []).filter((q) => q.answer_type === "number").map((q) => q.id as string);
   const numbers = await loadNumberSpecs(supabase, numberIds);
   if (!numbers) throw new Error("Could not build the preview.");
   const prompt = new Map((questions.data ?? []).map((q) => [q.id as string, q.prompt as string]));
   const promptHtml = new Map((questions.data ?? []).map((q) => [q.id as string, (q.prompt_html as string | null) ?? null]));
-  const multi = new Set((questions.data ?? []).filter((q) => q.answer_type === "choices").map((q) => q.id as string));
+  const typeOf = new Map((questions.data ?? []).map((q) => [q.id as string, toAnswerType(q.answer_type)]));
+  // A question the teacher grades: what the student is told (not what the teacher looks for).
+  const asks = new Map((specs.data ?? []).map((s) => [s.question_id as string, typeOf.get(s.question_id as string) === "paper" ? paperAsk(s.spec) : writtenAsk(s.spec)]));
   const allOrNothing = new Set((keys.data ?? []).filter((k) => k.part_points === false).map((k) => k.question_id as string));
   // Fill in the blanks: each question's blanks, as the teacher wrote them.
   const blanksOf = new Map<string, BlankSpec[]>();
@@ -344,13 +348,9 @@ export async function getTestPreview(builder: TestBuilder): Promise<{
       choices: builder.test.shuffleChoices ? shuffle(own) : own,
       choice_id: null,
       flagged: false,
-      answer_type: blanksOf.has(p.questionId)
-        ? ("blanks" as const)
-        : numbers.has(p.questionId)
-          ? ("number" as const)
-          : multi.has(p.questionId)
-            ? ("choices" as const)
-            : ("choice" as const),
+      answer_type: typeOf.get(p.questionId) ?? "choice",
+      ask: asks.get(p.questionId) ?? null,
+      given: null,
       blanks: blanksOf.has(p.questionId)
         ? shuffledLayout(blanksOf.get(p.questionId)!, shuffle)
         : null,
