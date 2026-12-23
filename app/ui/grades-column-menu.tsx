@@ -8,6 +8,7 @@ import { Caret } from "@/app/ui/caret";
 import { LocalTime, useInBrowser } from "@/app/ui/local-time";
 import { MenuLine, onDarkPage } from "@/app/ui/menu";
 import { ChangeScores } from "@/app/ui/change-scores";
+import { HideScores } from "@/app/ui/hide-scores";
 import { MessageWho } from "@/app/ui/message-who";
 import { useToast } from "@/app/ui/toast";
 import { removeChanges, restoreChanges, type ScorePlace } from "@/lib/score-change-actions";
@@ -66,7 +67,7 @@ export function ColumnMenu({
   /** The page for grading it, or its results. */
   work: { label: string; href: string };
   /** Assessments and hand-ins: the rest show their scores right away. */
-  share: { count: number; any: boolean; href: string; settingsHref: string } | null;
+  share: { count: number; any: boolean; sharedIn: { id: string; label: string; count: number }[]; href: string; settingsHref: string } | null;
 }) {
   const ready = useInBrowser();
   const router = useRouter();
@@ -79,6 +80,7 @@ export function ColumnMenu({
   const [pending, start] = useTransition();
   const [error, setError] = useState<string | null>(null);
   const [messaging, setMessaging] = useState(false);
+  const [hiding, setHiding] = useState(false);
   const [changing, setChanging] = useState<"fill" | "curve" | null>(null);
   const toast = useToast();
   const where: ScorePlace = { courseId, activityId, periodId: period?.id ?? null, semester };
@@ -330,6 +332,7 @@ export function ColumnMenu({
                         <span className="text-xs">{share.any ? "All shared" : "No scores yet"}</span>
                       </button>
                     )}
+                    {share.sharedIn.length > 0 && <ScoreRowButton label="Hide scores from students…" pick={() => (close(), setHiding(true))} />}
                     <Link role="menuitem" href={share.settingsHref} className="menu-item grades-menu-row">
                       When students see scores
                     </Link>
@@ -353,6 +356,9 @@ export function ColumnMenu({
           </div>,
           document.body,
         )}
+      {hiding &&
+        share &&
+        createPortal(<HideScores courseId={courseId} activityId={activityId} title={title} periods={share.sharedIn} onClose={() => setHiding(false)} />, document.body)}
       {changing &&
         createPortal(
           <ChangeScores kind={changing} place={where} title={title} period={period?.label ?? null} show={{ as: view ?? "percent", worth }} onClose={() => setChanging(null)} />,

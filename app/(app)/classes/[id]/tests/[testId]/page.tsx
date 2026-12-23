@@ -137,7 +137,8 @@ async function AssessmentBuilder({ courseId, testId, tab: tabParam, isNew }: { c
     closesAt: r.closesAt,
     dueAt: r.dueAt,
     archived: r.archived,
-    release: r.release,
+    // Hidden scores wait for the teacher, whatever the setting.
+    release: r.hidden ? "manual" : r.release,
     released: r.releasedAt !== null,
     stillTaking: r.stillTaking,
     counts: r.counts,
@@ -321,7 +322,7 @@ function RowActions({
 }) {
   // "Release scores" is the period's next step once it has closed (manual); before that it can be released early here.
   const canRelease =
-    !p.archived && !p.releasedAt && p.release !== "on_submit" && periodStage({ ...p, released: false }, now).next !== "release";
+    !p.archived && !p.releasedAt && (p.hidden || p.release !== "on_submit") && periodStage({ ...p, release: p.hidden ? "manual" : p.release, released: false }, now).next !== "release";
   return (
     <>
       {!testArchived && canCloseNow(p.opensAt, p.closesAt, p.archived, now) && (

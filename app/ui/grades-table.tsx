@@ -205,7 +205,7 @@ function workOf(courseId: string, c: ClassGrades["columns"][number]): { label: s
 
 /** Assessments and hand-ins can hold scores back until you share them. The page it opens asks first, period by period. */
 function shareOf(courseId: string, c: ClassGrades["columns"][number]) {
-  const at = { count: c.notShared, any: c.anyScores };
+  const at = { count: c.notShared, any: c.anyScores, sharedIn: c.sharedIn };
   if (c.kind === "test") {
     return { ...at, href: testResultsPath(courseId, c.testId!, c.notSharedIn ?? c.firstPeriod), settingsHref: testPath(courseId, c.testId!, "settings") };
   }

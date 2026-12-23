@@ -90,6 +90,8 @@ export type TestResults = {
   periodLabel: string;
   release: ReleaseRule;
   releasedAt: string | null;
+  /** The teacher hid the scores: nobody sees one until they're shared again. */
+  hidden: boolean;
   /** null: no close time (open until "Close now"). */
   closesAt: string | null;
   attemptCounts: AttemptCounts;
@@ -132,7 +134,7 @@ export async function getTestResults(content: ClassContent, testId: string, peri
   await io();
   const supabase = await createClient();
   const [aa, cells, itemStats, skillStats, own, settings, locks, seen, everyAttempt] = await Promise.all([
-    supabase.from("assessment_assignments").select("results_release, results_released_at, closes_at, attempt_counts, show_answers").eq("id", placed.id).maybeSingle(),
+    supabase.from("assessment_assignments").select("results_release, results_released_at, results_hidden_at, closes_at, attempt_counts, show_answers").eq("id", placed.id).maybeSingle(),
     supabase
       .from("test_gradebook_cells")
       .select(
@@ -276,7 +278,8 @@ export async function getTestResults(content: ClassContent, testId: string, peri
     periodTestId: placed.id,
     periodLabel: period.label,
     release: aa.data.results_release as ReleaseRule,
-    releasedAt: (aa.data.results_released_at as string | null) ?? null,
+    releasedAt: aa.data.results_hidden_at ? null : ((aa.data.results_released_at as string | null) ?? null),
+    hidden: aa.data.results_hidden_at !== null,
     closesAt: (aa.data.closes_at as string | null) ?? null,
     attemptCounts: toAttemptCounts(aa.data.attempt_counts),
     showAnswers: Boolean(aa.data.show_answers),

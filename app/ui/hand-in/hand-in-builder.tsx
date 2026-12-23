@@ -781,8 +781,9 @@ function ResultsPanel({
           {gradable.map((p) => (
             <DownloadAll key={`z-${p.periodId}`} handIn={handIn} period={p} many={periods.length > 1} />
           ))}
-          {manual &&
-            gradable.map((p) =>
+          {gradable
+            .filter((p) => manual || p.resultsHidden)
+            .map((p) =>
               p.resultsReleasedAt ? (
                 <span key={`r-${p.periodId}`} className="text-sm text-emerald-700" data-testid="hand-in-released">
                   ✓ Scores shown{periods.length > 1 ? ` in ${p.label}` : ""} since <LocalTime value={p.resultsReleasedAt} />

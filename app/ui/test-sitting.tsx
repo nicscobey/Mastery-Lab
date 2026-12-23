@@ -1324,7 +1324,7 @@ function Done({
           </p>
         )}
         {live && !result && <p className="text-sm text-slate-500">Loading your result…</p>}
-        {live && result && !result.released && <p className="text-slate-700">{releaseSentence(release)}</p>}
+        {live && result && !result.released && <p className="text-slate-700">{releaseSentence(release === "on_submit" ? "manual" : release)}</p>}
         {live && result?.released && (
           <p className="text-lg font-semibold text-slate-900" data-testid="test-score">
             {result.pointsEarned} / {result.pointsPossible} points · {Math.round(result.scorePercent ?? 0)}%

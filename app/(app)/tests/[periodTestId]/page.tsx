@@ -237,7 +237,7 @@ async function Result({ test, kindWord, now, back }: { back: React.ReactNode; te
               : `${result.pointsEarned} / ${result.pointsPossible} points · ${Math.round(result.scorePercent ?? 0)}%`}
           </p>
         ) : (
-          <p className="text-slate-700">{releaseSentence(test.release)}</p>
+          <p className="text-slate-700">{releaseSentence(test.release === "on_submit" ? "manual" : test.release)}</p>
         )}
         {result?.released && test.lateDeduction > 0 && shownAttempt === test.countedAttemptId && (
           <p className="mt-1 text-sm font-medium text-amber-800" data-testid="test-late">

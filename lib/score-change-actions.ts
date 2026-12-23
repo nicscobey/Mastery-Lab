@@ -96,3 +96,14 @@ export async function restoreChanges(place: ScorePlace, kind: "fill" | "curve", 
   const r = await save(place, kind, before);
   return "error" in r ? r : {};
 }
+
+/** Hides one period's scores on an assessment or hand-in, or (Undo) puts them back as they were. */
+export async function setScoresHidden(courseId: string, activityId: string, periodId: string, hidden: boolean): Promise<{ error?: string }> {
+  await requireTeacher();
+  if (!isUuid(courseId) || !isUuid(activityId) || !isUuid(periodId) || typeof hidden !== "boolean") return { error: RELOAD };
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("set_scores_hidden", { p_activity_id: activityId, p_class_id: periodId, p_hidden: hidden });
+  if (error) return { error: saveError(error).error };
+  revalidatePath(classPath(courseId), "layout");
+  return {};
+}

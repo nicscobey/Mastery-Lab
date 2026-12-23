@@ -81,6 +81,8 @@ export type GradesColumn = {
   notShared: number;
   notSharedIn: string | null;
   anyScores: boolean;
+  /** Periods whose students can see scores, and how many can: what "Hide scores" can hide. */
+  sharedIn: { id: string; label: string; count: number }[];
   /** Scores filled in, curved, and (once some are) not curved. */
   filled: number;
   curved: number;
@@ -515,6 +517,7 @@ export async function getClassGrades(teacherId: string, courseId: string, query:
         notShared: 0,
         notSharedIn: null,
         anyScores: false,
+        sharedIn: [],
         filled: 0,
         curved: 0,
         notCurved: 0,
@@ -792,6 +795,11 @@ export async function getClassGrades(teacherId: string, courseId: string, query:
     c.notShared = hidden.length;
     c.notSharedIn = hidden[0]?.periodId ?? null;
     c.anyScores = cells.some((x) => realScore(x) !== null);
+    if (c.kind === "test" || c.kind === "handin") {
+      c.sharedIn = shown
+        .map((p) => ({ id: p.id, label: p.label, count: cells.filter((x) => x.periodId === p.id && x.status !== "excused" && !x.unshared && realScore(x) !== null).length }))
+        .filter((p) => p.count > 0);
+    }
     c.filled = cells.filter((x) => x.changed?.word === "Filled in").length;
     c.curved = cells.filter((x) => x.changed?.word === "Curved").length;
     c.notCurved = c.curved > 0 ? cells.filter((x) => realScore(x) !== null && !x.change?.curve).length : 0;

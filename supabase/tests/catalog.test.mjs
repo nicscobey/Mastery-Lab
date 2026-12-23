@@ -145,6 +145,8 @@ const RPCS = [
   'set_work_excused',
   // Fill in empty scores, and curve scores.
   'set_score_changes',
+  // Hide an assessment's or hand-in's scores from students.
+  'set_scores_hidden',
   // Letter grades: the admin's settings, the class's switch, and what a class uses.
   'admin_grading', 'save_grading_draft', 'apply_grading', 'undo_grading_draft', 'clear_course_grading',
   'set_course_letters', 'course_grading_view',

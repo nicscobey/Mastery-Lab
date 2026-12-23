@@ -55,6 +55,8 @@ export type TestPeriod = {
   release: ReleaseRule;
   showAnswers: boolean;
   releasedAt: string | null;
+  /** The teacher hid the scores (Grades, "Hide scores"): nobody sees one until they're shared again. */
+  hidden: boolean;
   archived: boolean;
   counts: { notStarted: number; inProgress: number; submitted: number; missing: number };
   /** Students who can still take it (working, or before their own close with an attempt left). */
@@ -145,7 +147,7 @@ export async function getTestBuilder(content: ClassContent, testId: string): Pro
       : empty(),
     supabase
       .from("assessment_assignments")
-      .select("id, class_id, opens_at, closes_at, graded, reference_sheet_ids, results_release, show_answers, results_released_at, archived_at")
+      .select("id, class_id, opens_at, closes_at, graded, reference_sheet_ids, results_release, show_answers, results_released_at, results_hidden_at, archived_at")
       .eq("assessment_id", testId),
     rowsFor(assignmentIds, (ids) =>
       supabase
@@ -245,7 +247,8 @@ export async function getTestBuilder(content: ClassContent, testId: string): Pro
         sheets: allowedSheets(p.reference_sheet_ids),
         release: p.results_release as ReleaseRule,
         showAnswers: Boolean(p.show_answers),
-        releasedAt: p.results_released_at as string | null,
+        releasedAt: p.results_hidden_at ? null : (p.results_released_at as string | null),
+        hidden: p.results_hidden_at !== null,
         archived: p.archived_at !== null,
         counts: { notStarted: n("not_started"), inProgress: n("in_progress"), submitted: n("submitted"), missing: n("missing") },
         stillTaking: stillTakingCount(

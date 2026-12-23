@@ -84,3 +84,47 @@ test('students can\'t read the table, and a score not shared yet says nothing of
   assert.deepEqual([hidden.released, hidden.status, hidden.filled, hidden.curve, hidden.curve_over], [false, 'score_hidden', null, null, false]);
   assert.equal(item(await theirs(x.t, x.c.courseId, x.a), x.quizId).curve, 5, 'the teacher sees it');
 });
+
+test('hidden scores: the student loses the score and answers they could see, until it is shared again or undone', async () => {
+  const x = await setup();
+  const id = (await one(x.a, 'select public.start_assessment_attempt($1) as r', [x.quizId])).r.attempt_id;
+  await s.as(x.a, 'select public.submit_assessment_attempt($1)', [id]);
+  const result = async () => (await one(x.a, 'select public.get_assessment_result($1) as r', [id])).r;
+  const listed = async () => (await one(x.a, 'select released, score_percent, counted_attempt_id from public.my_tests where assessment_assignment_id = $1', [x.quizId]));
+  const scores = async () => (await s.as(x.a, 'select * from public.assessment_attempt_scores where attempt_id = $1', [id])).length;
+  const hide = (uid, hidden, act = x.quizAct, period = x.p1.id) => s.as(uid, 'select public.set_scores_hidden($1, $2, $3)', [act, period, hidden]);
+  await s.as(x.t, 'select public.release_test_results($1)', [x.quizId]);
+  assert.equal((await result()).released, true);
+  assert.equal((await listed()).released, true);
+  assert.equal(await scores(), 1);
+
+  await hide(x.t, true);
+  assert.equal((await result()).released, false);
+  assert.deepEqual(await listed(), { released: false, score_percent: null, counted_attempt_id: null });
+  assert.equal(await scores(), 0);
+  const i = item(await mine(x.a, x.c.courseId), x.quizId);
+  assert.deepEqual([i.released, i.status, i.grade_pct, i.score_pct, i.earned], [false, 'score_hidden', null, null, null]);
+  assert.notEqual(item(await theirs(x.t, x.c.courseId, x.a), x.quizId).score_pct, null, 'the teacher still sees it');
+
+  await hide(x.t, false);
+  assert.equal((await result()).released, true, 'Undo: as it was');
+  await hide(x.t, true);
+  await s.as(x.t, 'select public.release_test_results($1)', [x.quizId]);
+  assert.equal((await result()).released, true, 'shared again');
+});
+
+test('hiding holds against the setting, and only the item\'s teacher can hide', async () => {
+  const x = await setup();
+  const other = await setup();
+  await s.owner("update public.assessment_assignments set results_release = 'on_submit' where id = $1", [x.quizId]);
+  const hide = (uid, act, period, hidden = true) => s.as(uid, 'select public.set_scores_hidden($1, $2, $3)', [act, period, hidden]);
+  await rejects(hide(other.t, x.quizAct, x.p1.id), '42501');
+  await rejects(hide(x.a, x.quizAct, x.p1.id), '42501');
+  await rejects(hide(x.t, x.lab, x.p1.id), '42501');
+  await rejects(hide(x.t, x.quizAct, other.p1.id), '42501');
+  await rejects(hide(x.t, x.quizAct, x.p1.id, null), '22023');
+  await hide(x.t, x.quizAct, x.p1.id);
+  const id = (await one(x.b, 'select public.start_assessment_attempt($1) as r', [x.quizId])).r.attempt_id;
+  await s.as(x.b, 'select public.submit_assessment_attempt($1)', [id]);
+  assert.equal((await one(x.b, 'select public.get_assessment_result($1) as r', [id])).r.released, false, 'handed in while hidden');
+});

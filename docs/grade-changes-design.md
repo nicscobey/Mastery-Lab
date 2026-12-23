@@ -1,6 +1,6 @@
 # Fill in empty scores, curve scores, hide scores
 
-Status: **Fill in and Curve are being built (Dec 22, 2026); Hide isn't yet.** Nic said "looks good" to the menu
+Status: **built Dec 22, 2026, being checked; not live.** Nic said "looks good" to the menu
 these sit in (`docs/class-grade-design.md`, "An item's menu") and sees how each
 works before it goes live. Built after letter grades and semesters are live,
 because they change the same grade views.
@@ -44,8 +44,8 @@ because they change the same grade views.
   show scores as students work, so there's nothing to hide.
 - Asks first: "Hide Period 2's scores? 28 students have been able to see theirs.
   Their class grade leaves this out until you share it again."
-- Hides the score, the comments and the answers, on the student's and the
-  family's pages. **Share scores** brings them back.
+- Hides the score, the comments and the answers from the student. (The family
+  page shows no scores.) **Share scores** brings them back.
 - It holds even when the item's setting would show scores by itself, until the
   teacher shares them.
 
@@ -53,8 +53,8 @@ because they change the same grade views.
 
 - One table for changes to a score (`score_changes`), beside the score. The class
   grade is worked out in one place (`lib/class-grade.ts`), which applies them, so
-  Grades, the export, letters, the student's and family's grades and a semester
-  being closed all agree. An item's own page still shows the score as graded.
+  Grades, the export, letters, the student's own grades and a semester being
+  closed all agree. An item's own page still shows the score as graded.
 - Late work in a class with no late policy normally counts as 0. Where a score
   was filled in, the late work's own score takes over instead.
 - Only the item's teacher can write a change. A student is told of theirs with

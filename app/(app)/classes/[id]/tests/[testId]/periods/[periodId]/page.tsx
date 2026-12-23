@@ -101,11 +101,12 @@ async function Results({ courseId, testId, periodId }: { courseId: string; testI
               )}{" "}
               · Results: {releaseLabel(results.release)}
               {results.releasedAt && " (released)"}
+              {results.hidden && " (hidden from students now)"}
               {rows.some((r) => r.attemptsUsed > 1) &&
                 ` · With more than one attempt, ${results.attemptCounts === "latest" ? "the latest counts" : results.attemptCounts === "average" ? "the average counts" : "the highest counts"}`}
             </p>
           </div>
-          {!results.releasedAt && results.release !== "on_submit" && (
+          {!results.releasedAt && (results.hidden || results.release !== "on_submit") && (
             <ActionButton
               action={releaseTestResults.bind(null, courseId, results.periodTestId)}
               label="Release results"

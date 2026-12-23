@@ -45,6 +45,8 @@ export type HandInPeriodRow = {
   archived: boolean;
   /** "Show scores now" was used for this period. */
   resultsReleasedAt: string | null;
+  /** The teacher hid the scores: nobody sees one until they're shared again. */
+  resultsHidden: boolean;
 };
 
 export type HandInStudentRow = {
@@ -112,7 +114,7 @@ export async function getHandInPage(content: ClassContent, handInId: string): Pr
           .limit(20000)
       : Promise.resolve({ data: [], error: null }),
     assignmentIds.length
-      ? supabase.from("hand_in_assignments").select("id, results_released_at").in("id", assignmentIds)
+      ? supabase.from("hand_in_assignments").select("id, results_released_at, results_hidden_at").in("id", assignmentIds)
       : Promise.resolve({ data: [], error: null }),
     supabase.rpc("course_defaults_of", { p_course_id: content.course.id }),
   ]);
@@ -125,6 +127,7 @@ export async function getHandInPage(content: ClassContent, handInId: string): Pr
       { score: r.points_earned === null ? null : Number(r.points_earned), toGrade: r.to_grade === true },
     ]),
   );
+  const hiddenIn = new Set((released.data ?? []).filter((r) => r.results_hidden_at !== null).map((r) => r.id as string));
   const releasedAt = new Map((released.data ?? []).map((r) => [r.id as string, (r.results_released_at as string | null) ?? null]));
   const testRelease = ((defaults.data as { assessment?: { results_release?: string } } | null)?.assessment?.results_release ?? "on_submit") as string;
   const classRelease: HandInRelease = testRelease === "after_close" ? "after_close" : testRelease === "manual" ? "manual" : "on_grade";
@@ -208,7 +211,8 @@ export async function getHandInPage(content: ClassContent, handInId: string): Pr
         dueAt: a.dueAt,
         closesAt: a.closesAt,
         archived: a.archived,
-        resultsReleasedAt: releasedAt.get(a.id) ?? null,
+        resultsReleasedAt: hiddenIn.has(a.id) ? null : (releasedAt.get(a.id) ?? null),
+        resultsHidden: hiddenIn.has(a.id),
       }))
       .sort((a, b) => a.label.localeCompare(b.label, undefined, { numeric: true })),
     students,
