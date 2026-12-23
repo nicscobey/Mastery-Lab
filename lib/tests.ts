@@ -100,6 +100,8 @@ export async function getTestBuilder(content: ClassContent, testId: string): Pro
   if (!placed) return null;
   await io();
   const supabase = await createClient();
+  // The Test student's work locks an item too, until it's reset.
+  const everyone = await createClient({ showTestStudent: true });
 
   const skills = content.skills.filter((s) => !s.archived);
   const [test, items] = await Promise.all([
@@ -143,7 +145,7 @@ export async function getTestBuilder(content: ClassContent, testId: string): Pro
     ),
     allRows(() => supabase.from("held_questions").select("question_id, assessment_id").order("question_id").order("assessment_id")),
     assignmentIds.length
-      ? supabase.from("assessment_attempts").select("id").in("assignment_id", assignmentIds).limit(1)
+      ? everyone.from("assessment_attempts").select("id").in("assignment_id", assignmentIds).limit(1)
       : empty(),
     supabase
       .from("assessment_assignments")

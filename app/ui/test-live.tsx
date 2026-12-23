@@ -186,6 +186,8 @@ export function LiveView({
       alerted.current.add(key);
       const s = stateRef.current;
       const student = s.students.find((x) => x.studentId === studentId);
+      // That's the teacher, in student view.
+      if (student?.isTest) return;
       const text = alertText(student?.name ?? "A student", kindWordOf(s), kind, reason);
       const id = ++toastId.current;
       setToasts((t) => [...t.slice(-3), { id, text }]);
@@ -406,7 +408,7 @@ export function LiveView({
   const shown = period ? state.students.filter((s) => s.periodId === period) : state.students;
   const ordered = liveOrder(shown, serverNow);
   const counts = liveCounts(shown, serverNow);
-  const look = ordered.filter((s) => lookOf(s, serverNow) !== null);
+  const look = ordered.filter((s) => !s.isTest && lookOf(s, serverNow) !== null);
   const multiplePeriods = live.length > 1;
   const events = period ? state.events.filter((e) => shown.some((s) => s.studentId === e.studentId)) : state.events;
 
@@ -470,7 +472,7 @@ export function LiveView({
         kindWord={state.test.kind}
         periods={live.filter((p) => canCloseNow(p.opensAt, p.closesAt, false, serverNow) && (period === null || p.periodId === period))}
         periodLabels={periodLabels}
-        inProgress={(id) => state.students.filter((x) => x.periodTestId === id && x.status === "in_progress").length}
+        inProgress={(id) => state.students.filter((x) => x.periodTestId === id && x.status === "in_progress" && !x.isTest).length}
         onClosed={() => void refresh()}
       />
 
@@ -626,7 +628,7 @@ function Row({
   kindWord: string;
   onClock: (studentId: string, c: AttemptClock) => void;
 }) {
-  const look = lookOf(s, serverNow);
+  const look = s.isTest ? null : lookOf(s, serverNow);
   const left = timeLeftMs(s, serverNow);
   const extra = extraTimeText(s.extraMinutes);
   return (
@@ -640,6 +642,7 @@ function Row({
     >
       <td className="px-4 py-2.5">
         <span className="font-medium text-slate-900">{s.name}</span>
+        {s.isTest && <span className="block text-xs text-slate-600">Doesn&rsquo;t count</span>}
         {periodLabel && <span className="block text-xs text-slate-500">{periodLabel}</span>}
       </td>
       <td className={`px-3 py-2.5 ${look ? "font-semibold text-red-800" : "text-slate-700"}`}>{liveStatusText(s, serverNow)}</td>

@@ -123,14 +123,14 @@ export function hasStatus(cell: GradeCell | null, status: StatusFilter): boolean
  */
 export function oneList<T extends Pick<ClassGrades, "groups" | "averages">>(grades: T): T {
   if (grades.groups.length === 0) return grades;
-  const rows = grades.groups.flatMap((g) => g.rows).sort((a, b) => a.name.localeCompare(b.name) || a.periodLabel.localeCompare(b.periodLabel));
+  const rows = grades.groups.flatMap((g) => g.rows).sort((a, b) => Number(a.isTest ?? false) - Number(b.isTest ?? false) || a.name.localeCompare(b.name) || a.periodLabel.localeCompare(b.periodLabel));
   return { ...grades, groups: [{ period: null, rows }], averages: grades.averages.slice(-1) };
 }
 
 /**
  * Sorts the students in each group by one item: its score, with no score
- * last, or the ones with a status first. Ties stay by name. An item that
- * isn't shown sorts nothing.
+ * last, or the ones with a status first. Ties stay by name, and the Test
+ * student stays last. An item that isn't shown sorts nothing.
  */
 export function sortRows<T extends Pick<ClassGrades, "columns" | "groups">>(grades: T, sort: GradeSort | null): T {
   const i = sort ? grades.columns.findIndex((c) => c.activityId === sort.item) : -1;
@@ -146,7 +146,7 @@ export function sortRows<T extends Pick<ClassGrades, "columns" | "groups">>(grad
     ...grades,
     groups: grades.groups.map((g) => ({
       ...g,
-      rows: g.rows.map((r) => ({ r, at: place(r) })).sort((a, b) => compare(a.at, b.at)).map((x) => x.r),
+      rows: g.rows.map((r) => ({ r, at: place(r) })).sort((a, b) => compare(Number(a.r.isTest ?? false), Number(b.r.isTest ?? false)) || compare(a.at, b.at)).map((x) => x.r),
     })),
   };
 }

@@ -42,6 +42,24 @@ async function asStudent(page: Page) {
   return { student: await context.newPage(), context };
 }
 
+/** "See as a student", moved to Period 2 (the seed student's). */
+async function seePeriodTwo(page: Page) {
+  await page.getByTestId("see-as-student").click();
+  const bar = page.getByTestId("student-view-bar");
+  await expect(bar).toContainText("Test student in");
+  if (!(await bar.innerText()).includes("Test student in Period 2")) {
+    await bar.locator("summary", { hasText: "Switch period" }).click();
+    await bar.getByRole("button", { name: "Period 2", exact: true }).click();
+  }
+  await expect(bar).toContainText("Test student in Period 2");
+}
+
+async function leaveStudentView(page: Page) {
+  await page.getByTestId("student-view-bar").getByRole("button", { name: "Leave student view" }).click();
+  await expect(page.getByTestId("student-view")).toHaveCount(0);
+  await expect(page).toHaveURL(new RegExp(`${units}(\\?.*)?$`));
+}
+
 test("1. new items start hidden; a resource's eye shows it at once, with Undo", async ({ page, browserName }) => {
   await page.goto(units);
   await closeTour(page);
@@ -154,12 +172,10 @@ test("4. the unit's eye: hidden, the student sees none of it; shown, they see wh
   await expect(student.getByText(notesName(browserName))).toHaveCount(0);
 
   // See as a student, Period 2: the same.
-  await page.getByRole("link", { name: "See as a student" }).click();
-  await expect(page.getByText("Student view of Period 2.")).toBeVisible();
-  const preview = page.getByTestId("student-preview");
-  await expect(preview.getByText("Moles practice").first()).toBeVisible();
-  await expect(preview.getByText(unitName(browserName))).toHaveCount(0);
-  await page.getByRole("link", { name: "Back to Units" }).click();
+  await seePeriodTwo(page);
+  await expect(page.getByText("Moles practice").first()).toBeVisible();
+  await expect(page.getByText(unitName(browserName))).toHaveCount(0);
+  await leaveStudentView(page);
 
   // Shown again, from the panel: now.
   await unit(page, unitName(browserName)).getByRole("button", { name: "Unit hidden from students. Click to show." }).click();
@@ -174,8 +190,9 @@ test("4. the unit's eye: hidden, the student sees none of it; shown, they see wh
   await expect(student.getByRole("link", { name: notesName(browserName) })).toBeVisible();
   await context.close();
 
-  await page.getByRole("link", { name: "See as a student" }).click();
-  await expect(page.getByTestId("student-preview").getByText(unitName(browserName))).toBeVisible();
+  await seePeriodTwo(page);
+  await expect(page.getByText(unitName(browserName))).toBeVisible();
+  await leaveStudentView(page);
 });
 
 test("5. Select: Space on a row, shift-click a range, Hide them; the unit ⋯ shows everything again", async ({ page, browserName }) => {

@@ -1,6 +1,6 @@
 # Fill in empty scores, curve scores, hide scores (Nic, Dec 22)
 
-Branch `claude/project-thread-g6ai23`, from `main` (`8d314a4`).
+Branch `claude/project-thread-g6ai23`, from `main` (`9898dee`, student view).
 Three more choices in an item's menu on **Grades**. The design is in
 `docs/grade-changes-design.md`. **Not run yet:** see Checks. Not to go live until
 Nic has seen how they work.
@@ -28,7 +28,8 @@ Nic has seen how they work.
    in the export, and on the student's Grades page, with "Curved" or "Filled in".
 7. **Hiding also covers scores from work handed in while it's hidden**, whatever
    the item's setting says, until the scores are shared again.
-8. Missing work with a filled-in score still says Missing in filters and in
+8. **The Test student is never filled in or curved**, since it counts nowhere.
+9. Missing work with a filled-in score still says Missing in filters and in
    "Message students who…", because it still isn't handed in.
 
 ## Checks

@@ -30,19 +30,23 @@ export default function ProfilePage() {
 
 async function Profile() {
   const user = await requireUser();
-  const roles = [user.isTeacher && "Teacher", user.isAdmin && "Admin", user.isParent && "Parent", "Student"].filter(Boolean).join(", ");
+  const roles = [user.isTeacher && "Teacher", user.isAdmin && "Admin", user.isParent && "Parent", user.isTestStudent ? "Test student" : "Student"].filter(Boolean).join(", ");
   // Teachers' accounts are student accounts too, but family codes are for students.
-  const family = user.isTeacher ? null : await getMyFamily();
+  const family = user.isTeacher || user.isTestStudent ? null : await getMyFamily();
   return (
     <div className="mt-6 space-y-6">
       <Card className="p-6">
-        <ProfileForm displayName={user.displayName} isTeacher={user.isTeacher} />
+        {user.isTestStudent ? (
+          <p className="text-slate-700">You&rsquo;re the Test student. Its name can&rsquo;t be changed, and it has no email or family code.</p>
+        ) : (
+          <ProfileForm displayName={user.displayName} isTeacher={user.isTeacher} />
+        )}
       </Card>
       <Card title="Account">
         <dl className="divide-y divide-slate-100 px-5 py-1 text-sm">
           <div className="flex gap-4 py-3">
             <dt className="w-24 shrink-0 text-slate-500">Email</dt>
-            <dd className="text-slate-900">{user.email ?? "—"}</dd>
+            <dd className="text-slate-900">{user.isTestStudent ? "None" : (user.email ?? "—")}</dd>
           </div>
           <div className="flex gap-4 py-3">
             <dt className="w-24 shrink-0 text-slate-500">Roles</dt>

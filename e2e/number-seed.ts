@@ -22,7 +22,7 @@ export type NumberClass = {
   draftQuizId?: string;
 };
 
-export async function seedNumberClass(label: string, options: { quiz?: boolean } = {}): Promise<NumberClass> {
+export async function seedNumberClass(label: string, options: { quiz?: boolean; morePeriods?: string[] } = {}): Promise<NumberClass> {
   const local = localSupabase();
   process.env.DATABASE_URL = local.dbUrl;
   const { Session } = await import("../supabase/tests/lib/db.mjs");
@@ -55,8 +55,8 @@ export async function seedNumberClass(label: string, options: { quiz?: boolean }
     const [{ code: invite }] = await s.as(admin, "select public.create_teacher_invite($1) as code", [teacher.email]);
     await s.as(teacher.id, "select public.redeem_teacher_invite($1)", [invite]);
     await s.owner("update public.profiles set display_name = $2 where id = $1", [teacher.id, "Ms. Ruiz"]);
-    const course = await createCourse(s, teacher.id, `Chemistry ${tag}`, ["Period 2"]);
-    const period = course.periods[0];
+    const course = await createCourse(s, teacher.id, `Chemistry ${tag}`, ["Period 2", ...(options.morePeriods ?? [])]);
+    const period = course.periods.find((p: { label: string }) => p.label === "Period 2")!;
     const { objectiveId } = await createObjective(s, teacher.id, 0, "Molarity", course.courseId);
     const spec = { answers: [{ kind: "percent", written: "0.250", tolerance: "1" }], sig_figs: 3, unit: "M", unit_aliases: ["mol/L"] };
     for (let i = 1; i <= 10; i += 1) {

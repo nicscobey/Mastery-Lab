@@ -37,6 +37,9 @@ alter table public.score_changes enable row level security;
 create policy score_changes_select on public.score_changes
   for select to authenticated
   using (teacher_id = (select auth.uid()));
+-- Like every table with a student (20270228120000).
+create policy leave_out_test_student on public.score_changes as restrictive for select to authenticated
+  using (student_id is null or student_id <> all ((select private.left_out_students())::uuid[]));
 revoke all on public.score_changes from public, anon, authenticated, service_role;
 grant select on public.score_changes to authenticated;
 
@@ -77,7 +80,8 @@ begin
   end if;
   if exists (select 1 from jsonb_array_elements(p_rows) r
               where not exists (select 1 from public.class_enrollments e join public.classes c on c.id = e.class_id
-                                 where c.course_id = v_course and e.student_id = (r ->> 'student_id')::uuid)) then
+                                 where c.course_id = v_course and e.student_id = (r ->> 'student_id')::uuid
+                                   and not private.is_test_student(e.student_id))) then
     perform private.deny();
   end if;
 

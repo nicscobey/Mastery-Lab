@@ -68,6 +68,10 @@ test('only the item\'s teacher, for students of the class, with a real score', a
     await rejects(set(x.t, x.lab, 'fill', rows), '22023');
   }
   await rejects(set(x.t, x.lab, 'bell', [row(x.a, 1)]), '22023');
+  // The period's Test student counts nowhere, so there's nothing to change.
+  await one(x.t, 'select public.open_test_student($1) as r', [x.p1.id]);
+  const [{ student_id: testStudent }] = await s.owner('select student_id from public.test_students where class_id = $1', [x.p1.id]);
+  await rejects(set(x.t, x.lab, 'fill', [row(testStudent, 0)]), '42501');
   await rejects(s.as(x.a, "insert into public.score_changes (activity_id, student_id, kind, percent, teacher_id) values ($1, $2, 'fill', 100, $3)", [x.lab, x.a, x.t]), '42501');
   assert.equal((await s.owner('select count(*)::int as n from public.score_changes where activity_id = $1', [x.lab]))[0].n, 0);
 });

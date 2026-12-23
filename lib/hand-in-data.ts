@@ -88,6 +88,8 @@ export async function getHandInPage(content: ClassContent, handInId: string): Pr
   if (!placed) return null;
   await io();
   const supabase = await createClient();
+  // The Test student's work locks an item too, until it's reset.
+  const everyone = await createClient({ showTestStudent: true });
   const periodIds = placed.assignments.map((a) => a.periodId);
   const assignmentIds = placed.assignments.map((a) => a.id);
   const [item, course, cells, own, anyPage, scores, released, defaults] = await Promise.all([
@@ -104,7 +106,7 @@ export async function getHandInPage(content: ClassContent, handInId: string): Pr
       ? supabase.from("hand_in_student_settings").select("assignment_id, student_id, due_at").in("assignment_id", assignmentIds)
       : Promise.resolve({ data: [], error: null }),
     assignmentIds.length
-      ? supabase.from("hand_in_pages").select("id").in("assignment_id", assignmentIds).limit(1)
+      ? everyone.from("hand_in_pages").select("id").in("assignment_id", assignmentIds).limit(1)
       : Promise.resolve({ data: [], error: null }),
     assignmentIds.length
       ? supabase

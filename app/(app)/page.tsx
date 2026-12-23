@@ -44,7 +44,7 @@ async function Dashboard() {
       {user.isTeacher ? (
         <TeacherDashboard userId={user.id} displayName={user.displayName} note={nameBanner} />
       ) : (
-        <StudentHome userId={user.id} displayName={user.displayName} note={nameBanner} />
+        <StudentHome userId={user.id} displayName={user.displayName} note={nameBanner} testStudent={user.isTestStudent} />
       )}
     </>
   );

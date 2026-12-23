@@ -24,6 +24,7 @@ export function AssessmentShell({
   locked,
   previewHref,
   initialTab,
+  notice,
   isNew,
   showTip,
   statuses,
@@ -40,6 +41,8 @@ export function AssessmentShell({
   archived: boolean;
   /** A student has started: the questions and how the paper is built are fixed. */
   locked: boolean;
+  /** Only the Test student has started it (OnlyTestStudent). */
+  notice?: React.ReactNode;
   previewHref: string | null;
   initialTab: AssessmentTab;
   isNew: boolean;
@@ -55,6 +58,7 @@ export function AssessmentShell({
   const slot = primary ?? null;
   return (
     <BuilderShell
+      notice={notice}
       kind="assessment"
       breadcrumb={breadcrumb}
       title={title}
@@ -63,7 +67,7 @@ export function AssessmentShell({
       statusText={statusTag(assigned)}
       archived={archived}
       note={
-        locked && (
+        locked && !notice && (
           <p className="mt-4 rounded-lg border border-slate-200 bg-slate-50 px-4 py-2 text-sm text-slate-700" data-testid="locked-note">
             Locked: students have started. The questions, time limit and shuffles can&rsquo;t change; dates and score
             release still can.

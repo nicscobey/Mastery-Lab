@@ -69,7 +69,7 @@ async function AttemptReport({ labId, attemptId }: { labId: string; attemptId: s
   }
 
   // A teacher sees whose attempt it is.
-  const supabase = await createClient();
+  const supabase = await createClient({ showTestStudent: true });
   let studentName: string | null = null;
   if (attempt.studentId && attempt.studentId !== user.id) {
     const { data } = await supabase.from("profiles").select("display_name").eq("id", attempt.studentId).maybeSingle();

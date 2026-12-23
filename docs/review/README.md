@@ -31,6 +31,15 @@ Branch `claude/project-thread-g6ai23`. Review and hand test:
 `docs/review/score-changes.md`. Two migrations, database first. Nic sees how
 these work before they go live.
 
+# Student view (Dec 22, 2026): live
+
+Branch `claude/project-thread-9q9hmy`. Review and hand test:
+`docs/review/student-view.md`. One migration, database first, after the grading
+steps.
+
+- **See as a student** opens the student's own pages as a Test student that
+  saves real work and counts nowhere. Reset clears it.
+
 # Gradebook column widths and item menus (Dec 22, 2026): live
 
 Branch `claude/project-thread-g6ai23` (on `main`). Drag a heading's edge on

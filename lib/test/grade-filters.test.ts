@@ -146,3 +146,21 @@ test("excused work is only that, whatever its kept score", () => {
   assert.equal(hasStatus(c, "excused"), true);
   for (const s of ["late", "missing", "to_grade", "graded", "not_shared"] as const) assert.equal(hasStatus(c, s), false, s);
 });
+
+test("the Test student stays after everyone in the one list", () => {
+  const groups = [
+    { period: period("p1"), rows: [student("zed", "p1", []), { ...student("aa test", "p1", []), isTest: true }] },
+    { period: period("p2"), rows: [student("ben", "p2", [])] },
+  ] as ClassGrades["groups"];
+  assert.deepEqual(oneList({ groups, averages: [] }).groups[0].rows.map((r) => r.studentId), ["ben", "zed", "aa test"]);
+});
+
+test("sorting by an item keeps the Test student last", () => {
+  const rows = [
+    student("ana", "p1", [cell({ status: "graded", gradePct: 90 })]),
+    { ...student("test", "p1", [cell({ status: "graded", gradePct: 10 })]), isTest: true },
+    student("ben", "p1", [cell({ status: "graded", gradePct: 40 })]),
+  ];
+  const sorted = sortRows({ columns: [column("prac", {})], groups: [{ period: period("p1"), rows }] as ClassGrades["groups"] }, { item: "prac", by: "low" });
+  assert.deepEqual(sorted.groups[0].rows.map((r) => r.studentId), ["ben", "ana", "test"]);
+});

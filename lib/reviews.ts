@@ -285,6 +285,8 @@ export async function getAssignment(teacherId: string, assignmentId: string): Pr
   if (!isUuid(assignmentId)) return null;
   await io();
   const supabase = await createClient();
+  // The Test student's work locks an item too, until it's reset.
+  const everyone = await createClient({ showTestStudent: true });
   const count = (table: string) =>
     supabase.from(table).select("assignment_id", { count: "exact", head: true }).eq("assignment_id", assignmentId);
   const [summary, settings, objectives, attempts, changes, progress, results, studentDeadlines, allChanges] = await Promise.all([
@@ -306,7 +308,7 @@ export async function getAssignment(teacherId: string, assignmentId: string): Pr
       .select("objective_id, position, added_at")
       .eq("assignment_id", assignmentId)
       .order("position"),
-    supabase.from("practice_attempts").select("id", { count: "exact", head: true }).eq("assignment_id", assignmentId),
+    everyone.from("practice_attempts").select("id", { count: "exact", head: true }).eq("assignment_id", assignmentId),
     supabase
       .from("assignment_deadline_changes")
       .select("previous_due_at, new_due_at, reason, changed_at")

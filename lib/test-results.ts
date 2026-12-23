@@ -8,6 +8,7 @@ import type { ClassContent, ClassTest } from "@/lib/class-content";
 import { attemptLabel, countedNote, countingIds, type CountedAttempt } from "@/lib/attempt-counting";
 import { toAttemptCounts, type AttemptCounts } from "@/lib/gradebook";
 import { createClient } from "@/lib/supabase/server";
+import { testLast, testStudentIds } from "@/lib/test-students-data";
 import { checkNumber, numberKeySummary, showNumber, type NumberSpec, type OffPart } from "@/lib/number-answer";
 import { loadNumberSpecs } from "@/lib/question-bank";
 import { hiddenByReload } from "@/lib/test-live";
@@ -20,6 +21,8 @@ import type { ReleaseRule, TestStudentStatus } from "@/lib/test-rules";
 // getClassContent(), inside a <Suspense> boundary.
 
 export type ResultRow = {
+  /** Student view's Test student: last, in no count. */
+  isTest: boolean;
   studentId: string;
   name: string;
   removed: boolean;
@@ -132,10 +135,12 @@ export async function getTestResults(content: ClassContent, testId: string, peri
   const period = content.periods.find((p) => p.id === periodId);
   if (!test || !placed || !period) return null;
   await io();
-  const supabase = await createClient();
-  const [aa, cells, itemStats, skillStats, own, settings, locks, seen, everyAttempt] = await Promise.all([
+  // `supabase` leaves the Test student out (the statistics); `all` also lists it, last.
+  const [supabase, all] = await Promise.all([createClient(), createClient({ showTestStudent: true })]);
+  const [testIds, aa, allCells, itemStats, skillStats, own, settings, locks, seen, everyAttempt] = await Promise.all([
+    testStudentIds(supabase),
     supabase.from("assessment_assignments").select("results_release, results_released_at, results_hidden_at, closes_at, attempt_counts, show_answers").eq("id", placed.id).maybeSingle(),
-    supabase
+    all
       .from("test_gradebook_cells")
       .select(
         "student_id, enrollment_status, status, attempt_id, attempt_status, started_at, submitted_at, points_earned, points_possible, score_percent, attempts_used, attempts_allowed, counted_attempt_id, overridden, paused_at, effective_close_at, past_close, grade_pct, late_deduction, late_waived, policy_on",
@@ -147,19 +152,21 @@ export async function getTestResults(content: ClassContent, testId: string, peri
       .eq("assessment_assignment_id", placed.id),
     supabase.from("assessment_skill_stats").select("objective_id, on_paper, right_count, share_right").eq("assessment_assignment_id", placed.id),
     supabase.from("assessments").select("test_only_objective_id").eq("id", testId).maybeSingle(),
-    supabase.from("assessment_student_settings").select("student_id, time_multiplier, attempts_allowed, opens_at, closes_at").eq("assignment_id", placed.id),
+    all.from("assessment_student_settings").select("student_id, time_multiplier, attempts_allowed, opens_at, closes_at").eq("assignment_id", placed.id),
     supabase.rpc("assessment_code_locks", { p_assessment_id: testId }),
     supabase.rpc("test_answers_seen", { p_assignment_id: placed.id }),
-    supabase
+    all
       .from("assessment_attempts")
       .select("id, student_id, attempt_number, status, practice, paper, paper_version")
       .eq("assignment_id", placed.id)
       .order("attempt_number"),
   ]);
-  if (aa.error || !aa.data || cells.error || itemStats.error || skillStats.error || own.error || settings.error || locks.error || seen.error || everyAttempt.error) {
+  if (aa.error || !aa.data || allCells.error || itemStats.error || skillStats.error || own.error || settings.error || locks.error || seen.error || everyAttempt.error) {
     throw new Error("Could not load the results.");
   }
 
+  // The Test student only once it has started, or been excused.
+  const cells = { data: (allCells.data ?? []).filter((c) => !testIds.has(c.student_id as string) || c.attempt_id || c.status === "excused") };
   const studentIds = (cells.data ?? []).map((c) => c.student_id as string);
   const attemptIds = (cells.data ?? []).flatMap((c) => (c.attempt_id ? [c.attempt_id as string] : []));
   const questionIds = (itemStats.data ?? []).map((i) => i.question_id as string);
@@ -167,9 +174,9 @@ export async function getTestResults(content: ClassContent, testId: string, peri
   const objectiveIds = [...new Set([...(itemStats.data ?? []), ...(skillStats.data ?? [])].map((r) => r.objective_id as string))];
   const empty = Promise.resolve({ data: [] as Record<string, unknown>[], error: null });
   const [names, attempts, departures, prompts, wrong, objectives] = await Promise.all([
-    studentIds.length ? supabase.from("profiles").select("id, display_name").in("id", studentIds) : empty,
-    attemptIds.length ? supabase.from("assessment_attempts").select("id, time_multiplier").in("id", attemptIds) : empty,
-    departuresFor(supabase, attemptIds),
+    studentIds.length ? all.from("profiles").select("id, display_name").in("id", studentIds) : empty,
+    attemptIds.length ? all.from("assessment_attempts").select("id, time_multiplier").in("id", attemptIds) : empty,
+    departuresFor(all, attemptIds),
     questionIds.length ? supabase.from("questions").select("id, prompt").in("id", questionIds) : empty,
     wrongIds.length ? supabase.from("question_choices").select("id, body").in("id", wrongIds) : empty,
     objectiveIds.length ? supabase.from("learning_objectives").select("id, title").in("id", objectiveIds) : empty,
@@ -202,6 +209,7 @@ export async function getTestResults(content: ClassContent, testId: string, peri
       const st = settingFor.get(c.student_id as string);
       return {
         studentId: c.student_id as string,
+        isTest: testIds.has(c.student_id as string),
         name: (nameFor.get(c.student_id as string) as string) ?? "Unknown student",
         removed: c.enrollment_status !== "active",
         status: c.status as TestStudentStatus,
@@ -239,9 +247,9 @@ export async function getTestResults(content: ClassContent, testId: string, peri
         policyOn: Boolean(c.policy_on),
       };
     })
-    .sort((a, b) => Number(a.removed) - Number(b.removed) || a.name.localeCompare(b.name));
+    .sort((a, b) => testLast(a, b) || Number(a.removed) - Number(b.removed) || a.name.localeCompare(b.name));
 
-  const submitted = (cells.data ?? []).flatMap((c) => (c.attempt_id && c.attempt_status && c.attempt_status !== "in_progress" ? [c.attempt_id as string] : []));
+  const submitted = (cells.data ?? []).flatMap((c) => (!testIds.has(c.student_id as string) && c.attempt_id && c.attempt_status && c.attempt_status !== "in_progress" ? [c.attempt_id as string] : []));
   const blankWrong = await blankWrongs(supabase, questionIds, submitted);
   const items: ItemRow[] = (itemStats.data ?? [])
     .map((i) => ({
@@ -364,7 +372,7 @@ export async function getTestPaper(content: ClassContent, testId: string, attemp
   const test = content.tests.find((t) => t.testId === testId);
   if (!test) return null;
   await io();
-  const supabase = await createClient();
+  const supabase = await createClient({ showTestStudent: true });
   const { data: at, error } = await supabase
     .from("assessment_attempts")
     .select("id, assignment_id, student_id, status, started_at, deadline_at, submitted_at, time_multiplier, paused_at, attempt_number, paper, paper_version")
