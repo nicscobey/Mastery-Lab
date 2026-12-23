@@ -42,9 +42,9 @@ async function Dashboard() {
   return (
     <>
       {user.isTeacher ? (
-        <TeacherDashboard userId={user.id} displayName={user.displayName} note={nameBanner} testStudent={user.isTestStudent} />
+        <TeacherDashboard userId={user.id} displayName={user.displayName} note={nameBanner} />
       ) : (
-        <StudentHome userId={user.id} displayName={user.displayName} note={nameBanner} />
+        <StudentHome userId={user.id} displayName={user.displayName} note={nameBanner} testStudent={user.isTestStudent} />
       )}
     </>
   );
