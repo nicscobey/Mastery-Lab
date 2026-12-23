@@ -50,7 +50,7 @@ export default function GradesPage({ params, searchParams }: PageProps<"/classes
 async function Grades({ courseId, query }: { courseId: string; query: GradesQuery }) {
   const user = await requireUser();
   if (!user.isTeacher) return <StudentGrades studentId={user.id} id={courseId} semester={query.semester ?? null} />;
-  const grades = await getClassGrades(user.id, courseId, query);
+  const grades = await getClassGrades(user.id, courseId, query, { testStudents: true });
   if (!grades) notFound();
   const { content, periods, selected, unit, onlyGraded } = grades;
 
@@ -63,7 +63,7 @@ async function Grades({ courseId, query }: { courseId: string; query: GradesQuer
     [...content.units.map((u) => u.id), "none", "all"].map((id) => [id, href({ unit: id, filters: { ...filters, items: [] } })]),
   );
   const rowCount = grades.groups.reduce((n, g) => n + g.rows.length, 0);
-  const shownStudents = new Set(grades.groups.flatMap((g) => g.rows.map((r) => r.studentId))).size;
+  const shownStudents = new Set(grades.groups.flatMap((g) => g.rows.filter((r) => !r.isTest).map((r) => r.studentId))).size;
   // Before the filters: whether there's a table at all.
   const anyItems = options.items.length > 0;
   const anyStudents = options.students.length > 0;

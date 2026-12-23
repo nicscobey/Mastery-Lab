@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { OnlyTestStudent } from "@/app/ui/only-test-student";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { ActionButton } from "@/app/ui/action-button";
@@ -105,6 +106,7 @@ async function Video({ courseId, videoId, tab, isNew }: { courseId: string; vide
         </nav>
       }
       video={video}
+      notice={started && !video.archived ? await OnlyTestStudent({ kind: "video", itemId: video.id, periods: content.periods }) : null}
       periods={periods}
       unassigned={unassigned}
       students={students}

@@ -295,9 +295,11 @@ async function planClasses(supabase: Supabase, reviewId: string): Promise<(PlanC
   if (error) return null;
   const ids = (data ?? []).map((r) => r.assignment_id);
   if (ids.length === 0) return [];
+  // The Test student's work locks an item too, until it's reset.
+  const everyone = await createClient({ showTestStudent: true });
   const [settings, ...attempts] = await Promise.all([
     supabase.from("assignments").select("id, reference_sheet_ids, questions_per_attempt").in("id", ids),
-    ...ids.map((id) => supabase.from("practice_attempts").select("id", { count: "exact", head: true }).eq("assignment_id", id)),
+    ...ids.map((id) => everyone.from("practice_attempts").select("id", { count: "exact", head: true }).eq("assignment_id", id)),
   ]);
   if (settings.error || attempts.some((a) => a.error)) return null;
   const settingsFor = new Map((settings.data ?? []).map((s) => [s.id, s]));

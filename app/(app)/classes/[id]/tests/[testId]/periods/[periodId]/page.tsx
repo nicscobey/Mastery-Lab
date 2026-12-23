@@ -60,7 +60,9 @@ async function Results({ courseId, testId, periodId }: { courseId: string; testI
   if (!content) notFound();
   const results = await getTestResults(content, testId, periodId);
   if (!results) notFound();
-  const { test, rows, items, skills } = results;
+  const { test, rows: everyone, items, skills } = results;
+  // The Test student is listed, and in no count.
+  const rows = everyone.filter((r) => !r.isTest);
   const scores = rows.filter((r) => r.status === "submitted" && r.scorePercent !== null && !r.removed).map((r) => r.scorePercent!);
   const avg = average(scores);
   const mid = median(scores);
@@ -136,7 +138,7 @@ async function Results({ courseId, testId, periodId }: { courseId: string; testI
 
       <div className="mt-8 space-y-6">
         <Card title="Students">
-          {rows.length === 0 ? (
+          {everyone.length === 0 ? (
             <p className="px-5 py-4 text-sm text-slate-500">No students in {results.periodLabel} yet.</p>
           ) : (
             <div className="overflow-x-auto">
@@ -154,7 +156,7 @@ async function Results({ courseId, testId, periodId }: { courseId: string; testI
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 text-slate-800">
-                  {rows.map((r) => (
+                  {everyone.map((r) => (
                     <StudentRow key={r.studentId} courseId={courseId} testId={testId} periodTestId={results.periodTestId} kindWord={name} row={r} excuse={graded ? { activityId: test.activityId, title: test.title } : null} />
                   ))}
                 </tbody>
@@ -242,9 +244,16 @@ function StudentRow({
   return (
     <tr data-testid="test-result-row" className="align-top">
       <td className="px-5 py-2.5 font-medium">
-        <Link href={studentPath(courseId, r.studentId)} className="text-slate-900 hover:text-brand-700">
-          {r.name}
-        </Link>
+        {r.isTest ? (
+          <>
+            {r.name}
+            <span className="font-normal text-slate-600"> · doesn&rsquo;t count</span>
+          </>
+        ) : (
+          <Link href={studentPath(courseId, r.studentId)} className="text-slate-900 hover:text-brand-700">
+            {r.name}
+          </Link>
+        )}
         {r.removed && <span className="ml-2 text-xs font-normal text-slate-500">Removed</span>}
         {r.extraTime && <span className="ml-2 text-xs font-normal text-slate-500">{r.extraTime}× time</span>}
       </td>

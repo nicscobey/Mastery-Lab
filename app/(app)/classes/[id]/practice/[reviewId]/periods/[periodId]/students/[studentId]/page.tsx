@@ -65,7 +65,7 @@ async function Activity({
   if (!home || !assignmentId || !assignment || !isUuid(studentId)) notFound();
   if (home !== courseId) redirect(practiceStudentPath(home, reviewId, classId, studentId));
   const className = assignment.classSection ? `${assignment.className} · ${assignment.classSection}` : assignment.className;
-  const supabase = await createClient();
+  const supabase = await createClient({ showTestStudent: true });
   const { data: student } = await supabase.from("profiles").select("display_name").eq("id", studentId).maybeSingle();
   if (!student) notFound();
   const sessions = await getActivityLog(assignmentId, studentId);

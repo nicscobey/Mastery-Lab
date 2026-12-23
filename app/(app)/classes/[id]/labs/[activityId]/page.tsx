@@ -1,3 +1,4 @@
+import { OnlyTestStudent } from "@/app/ui/only-test-student";
 import { SeeAsStudent } from "@/app/ui/see-as-student";
 import { PageTop } from "@/app/ui/page-top";
 import type { Metadata } from "next";
@@ -111,6 +112,7 @@ async function ClassLab({ courseId, activityId, periodId }: { courseId: string; 
           </div>
         </div>
       </PageTop>
+      {lab.started && !lab.archived && <OnlyTestStudent kind="lab" itemId={lab.activityId} periods={content.periods} />}
 
       {lab.archived && (
         <div className="mt-6 flex flex-wrap items-center gap-3 rounded-lg border border-slate-200 bg-slate-100 px-4 py-3 text-sm text-slate-700">

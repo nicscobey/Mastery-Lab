@@ -115,3 +115,11 @@ test("excused work is only that, whatever its kept score", () => {
   assert.equal(hasStatus(c, "excused"), true);
   for (const s of ["late", "missing", "to_grade", "graded", "not_shared"] as const) assert.equal(hasStatus(c, s), false, s);
 });
+
+test("the Test student stays after everyone in the one list", () => {
+  const groups = [
+    { period: period("p1"), rows: [student("zed", "p1", []), { ...student("aa test", "p1", []), isTest: true }] },
+    { period: period("p2"), rows: [student("ben", "p2", [])] },
+  ] as ClassGrades["groups"];
+  assert.deepEqual(oneList({ groups, averages: [] }).groups[0].rows.map((r) => r.studentId), ["ben", "zed", "aa test"]);
+});

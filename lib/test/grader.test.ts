@@ -99,3 +99,13 @@ test("excused students are never left to grade, and never where the grader opens
   assert.equal(rosterLine(excused, "c"), "2 of 3 · 1 left to grade");
   assert.equal(firstToGrade(excused)?.studentId, "d");
 });
+
+test("the Test student is last, in no count, and never where the grader opens", () => {
+  const withTest = [...roster, { ...roster[0], studentId: "t", name: "Test student", versionId: "vt", graded: false, excused: false, isTest: true }];
+  assert.equal(rosterLine(withTest, "c"), "2 of 3 · 2 left to grade");
+  assert.equal(rosterLine(withTest, "t"), "Test student · doesn't count");
+  assert.equal(firstToGrade(withTest)?.studentId, "c");
+  assert.equal(firstToGrade(withTest.map((s) => ({ ...s, graded: !s.isTest })))?.studentId, "a");
+  assert.equal(stepStudent(withTest, "d", 1)?.studentId, "t");
+  assert.equal(shownName(withTest, "t", true), "Test student");
+});

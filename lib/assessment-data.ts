@@ -54,6 +54,8 @@ export async function getAssessmentPage(content: ClassContent, testId: string): 
   if (!builder) return null;
   await io();
   const supabase = await createClient();
+  // The Test student's work locks an item too, until it's reset.
+  const everyone = await createClient({ showTestStudent: true });
   const periodIds = content.periods.map((p) => p.id);
   const [test, code, activity, categories, defaults, rows, attempts, classes] = await Promise.all([
     supabase
@@ -70,7 +72,7 @@ export async function getAssessmentPage(content: ClassContent, testId: string): 
       .select("id, due_at, grade_locks_at, after_lock, due_day, due_rule, calculator")
       .eq("assessment_id", testId),
     builder.periods.length
-      ? supabase.from("assessment_attempts").select("assignment_id").in("assignment_id", builder.periods.map((p) => p.id)).limit(5000)
+      ? everyone.from("assessment_attempts").select("assignment_id").in("assignment_id", builder.periods.map((p) => p.id)).limit(5000)
       : Promise.resolve({ data: [] as { assignment_id: string }[], error: null }),
     periodIds.length
       ? supabase.from("classes").select("id, school_period_id, school_periods(school_calendar_id, school_calendars(time_zone))").in("id", periodIds)

@@ -100,7 +100,7 @@ export function hasStatus(cell: GradeCell | null, status: StatusFilter): boolean
  */
 export function oneList<T extends Pick<ClassGrades, "groups" | "averages">>(grades: T): T {
   if (grades.groups.length === 0) return grades;
-  const rows = grades.groups.flatMap((g) => g.rows).sort((a, b) => a.name.localeCompare(b.name) || a.periodLabel.localeCompare(b.periodLabel));
+  const rows = grades.groups.flatMap((g) => g.rows).sort((a, b) => Number(a.isTest ?? false) - Number(b.isTest ?? false) || a.name.localeCompare(b.name) || a.periodLabel.localeCompare(b.periodLabel));
   return { ...grades, groups: [{ period: null, rows }], averages: grades.averages.slice(-1) };
 }
 

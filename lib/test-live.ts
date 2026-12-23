@@ -38,6 +38,8 @@ export type LiveStudent = {
   attemptsAllowed: number;
   /** Locked out by wrong access codes until the teacher lets them try again. */
   codeLocked: boolean;
+  /** Student view's Test student: listed last, in no count, never alerted. */
+  isTest?: boolean;
   /**
    * The newest event whose effect on "away" and "lost" this row already
    * shows: a live message about an older event is stale and must not undo it
@@ -133,6 +135,7 @@ export function toLiveState(raw: Raw): LiveState {
         attemptNumber: s.attempt_number === null || s.attempt_number === undefined ? null : Number(s.attempt_number),
         attemptsAllowed: Number(s.attempts_allowed ?? 1),
         codeLocked: Boolean(s.code_locked),
+        isTest: s.is_test === true,
         awayAsOf: newest.get(String(s.student_id)) ?? 0,
       };
     }),
@@ -272,9 +275,10 @@ function lookSince(s: LiveStudent): string {
   return s.away?.since ?? s.lostAt ?? s.lastSeenAt ?? s.startedAt ?? "";
 }
 
-/** "Needs a look" first (longest first), then everyone else by name. */
+/** "Needs a look" first (longest first), then everyone else by name; the Test student last. */
 export function liveOrder(students: LiveStudent[], serverNow: number): LiveStudent[] {
   return [...students].sort((a, b) => {
+    if (Boolean(a.isTest) !== Boolean(b.isTest)) return a.isTest ? 1 : -1;
     const la = lookOf(a, serverNow) ? 0 : 1;
     const lb = lookOf(b, serverNow) ? 0 : 1;
     if (la !== lb) return la - lb;
@@ -284,7 +288,7 @@ export function liveOrder(students: LiveStudent[], serverNow: number): LiveStude
 }
 
 export const needsLookCount = (students: LiveStudent[], serverNow: number) =>
-  students.filter((s) => lookOf(s, serverNow) !== null).length;
+  students.filter((s) => !s.isTest && lookOf(s, serverNow) !== null).length;
 
 /** "2 need a look", "1 needs a look", "Nobody needs a look". */
 export function needsLookText(n: number): string {
@@ -293,7 +297,8 @@ export function needsLookText(n: number): string {
 }
 
 /** Counts for the summary cards. */
-export function liveCounts(students: LiveStudent[], serverNow: number) {
+export function liveCounts(all: LiveStudent[], serverNow: number) {
+  const students = all.filter((s) => !s.isTest);
   return {
     notStarted: students.filter((s) => s.status === "not_started").length,
     inProgress: students.filter((s) => s.status === "in_progress").length,

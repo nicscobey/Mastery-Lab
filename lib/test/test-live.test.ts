@@ -320,3 +320,12 @@ test("a refresh read before her return doesn't undo it: messages since it starte
   // An empty snapshot (no students yet) takes messages without failing.
   assert.deepEqual(withMessagesSince(liveState(), [msg("returned", 5)]).students, []);
 });
+
+test("the Test student is last in the live view and in none of its counts", () => {
+  const away = { away: { since: ago(60), reason: null } };
+  const real = student("Zed");
+  const testStudent = student("Test student", { ...away, isTest: true });
+  assert.deepEqual(liveOrder([testStudent, real], NOW).map((s) => s.name), ["Zed", "Test student"]);
+  assert.equal(needsLookCount([testStudent], NOW), 0);
+  assert.deepEqual(liveCounts([testStudent, real], NOW), liveCounts([real], NOW));
+});

@@ -807,6 +807,8 @@ begin
      where p_kind = 'lab' and a.activity_id = p_item_id and a.teacher_id = v_uid
     union select a.class_id, x.student_id from public.hand_in_versions x join public.hand_in_assignments a on a.id = x.assignment_id
      where p_kind = 'handin' and a.hand_in_id = p_item_id and a.teacher_id = v_uid
+    union select a.class_id, x.student_id from public.hand_in_pages x join public.hand_in_assignments a on a.id = x.assignment_id
+     where p_kind = 'handin' and a.hand_in_id = p_item_id and a.teacher_id = v_uid
   )
   select case when bool_and(private.is_test_student(s.student_id)) then array_agg(distinct s.class_id) end into v_out from started s;
   return coalesce(v_out, '{}');

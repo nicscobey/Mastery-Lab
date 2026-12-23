@@ -1,3 +1,4 @@
+import { OnlyTestStudent } from "@/app/ui/only-test-student";
 import { SeeAsStudent } from "@/app/ui/see-as-student";
 import { PageTop, PageSkeleton } from "@/app/ui/page-top";
 import type { Metadata } from "next";
@@ -134,6 +135,7 @@ async function ClassReview({ courseId, reviewId, classId }: { courseId: string; 
           </div>
         </div>
       </PageTop>
+      {a.hasAttempts && a.live && <OnlyTestStudent kind="practice" itemId={reviewId} periods={content.periods} />}
 
       {a.reviewObjectivesNotAssigned.length > 0 && (
         <div className="mt-6 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900" data-testid="objectives-drift">
