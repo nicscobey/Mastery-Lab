@@ -65,7 +65,7 @@ test("the admin gives one class quarters, their dates, and a semester grade that
   await expect(rules.getByRole("alert")).toHaveText("Not saved. The quarters and the exam have to add up to 100.");
   await rules.getByLabel("Semester grade").selectOption({ label: "Average of the quarters" });
   await rules.getByLabel("Year grade").selectOption({ label: "Average of the semesters" });
-  await expect(rules.getByText("Saved").first()).toBeVisible();
+  await expect(rules.getByTestId("saved-check")).toHaveAttribute("data-visible", "true");
   await rules.getByRole("button", { name: "Apply" }).click();
   await expect(rules.getByTestId("rules-pending")).toHaveCount(0);
 
@@ -96,7 +96,8 @@ test("the teacher: Grades opens on this quarter with the semester beside it; wor
   const counts = page.getByTestId("counts-in");
   await expect(counts.locator("option")).toHaveText(["Quarter 2 (from its due date)", "Quarter 1", "Quarter 2", "Quarter 3", "Quarter 4"]);
   await counts.selectOption({ label: "Quarter 1" });
-  await expect(page.getByText("Saved").first()).toBeVisible();
+  // The check beside it: see-through until the save is done.
+  await expect(counts.locator("..").getByTestId("saved-check")).toHaveAttribute("data-visible", "true");
 
   // Quarter 1 is 100%, Quarter 2 is 75%: half each, whatever the categories weigh.
   await page.goto(`/classes/${made.courseId}/grades?unit=all`);

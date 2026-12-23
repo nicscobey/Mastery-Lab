@@ -105,7 +105,8 @@ test("the teacher: the column (shared scores only), the breakdown, and a categor
   const points = page.getByTestId("item-points");
   await points.fill("30");
   await points.press("Enter");
-  await expect(page.getByTestId("practice-settings").getByText("Saved").first()).toBeVisible();
+  // The check beside it: see-through until the save is done.
+  await expect(points.locator("..").getByTestId("saved-check")).toHaveAttribute("data-visible", "true");
   // It's graded in a period, so it can't lose its category: the choice goes back.
   await page.getByTestId("category").selectOption({ label: "Not graded" });
   await expect(page.getByText(/graded in a period, so it needs a category/)).toBeVisible();

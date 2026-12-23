@@ -106,9 +106,9 @@ test("3. Settings: instructions, calculator and sheets save on their own", async
   await page.keyboard.type("Use the periodic table for molar masses.");
   await expect(box).toHaveText("Use the periodic table for molar masses.");
   await panel.getByTestId("calculator").getByRole("radio", { name: "Scientific" }).check();
-  await expect(panel.getByTestId("calculator")).toContainText("Saved");
+  await expect(panel.getByTestId("calculator").getByTestId("saved-check")).toHaveAttribute("data-visible", "true");
   await panel.getByTestId("sheets").getByRole("checkbox", { name: "Periodic table" }).check();
-  await expect(panel.getByTestId("sheets")).toContainText("Saved");
+  await expect(panel.getByTestId("sheets").getByTestId("saved-check")).toHaveAttribute("data-visible", "true");
   await expect(page.getByTestId("tab-settings-status")).toContainText("Calculator: Scientific");
   await expect(page.getByTestId("save-status")).toHaveAttribute("data-state", "saved");
   await page.reload();

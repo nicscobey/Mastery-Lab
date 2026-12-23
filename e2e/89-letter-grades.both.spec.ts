@@ -62,14 +62,15 @@ test("the teacher sees it, and can turn it off and on for the class, but not cha
   const letters = box.getByRole("switch", { name: "Show letter grades" });
   await expect(letters).toBeChecked();
   await letters.click();
-  await expect(box.getByText("Saved")).toBeVisible();
+  // "✓ Saved" is on the page all along, see-through until the save is done: wait for that, or leaving stops the save.
+  await expect(box.getByTestId("saved-check")).toHaveAttribute("data-visible", "true");
   await page.goto(`/classes/${made.courseId}/grades?unit=all`);
   await expect(row.getByTestId("class-grade")).toContainText("85%");
   await expect(row.getByTestId("letter")).toHaveCount(0);
   await page.goto(`/classes/${made.courseId}/settings`);
   await expect(letters).not.toBeChecked();
   await letters.click();
-  await expect(box.getByText("Saved")).toBeVisible();
+  await expect(box.getByTestId("saved-check")).toHaveAttribute("data-visible", "true");
 });
 
 test("an admin: a change waits for Apply; one class can differ and go back", async ({ page }) => {
@@ -84,7 +85,7 @@ test("an admin: a change waits for Apply; one class can differ and go back", asy
   // The school's: drafted, still there after a reload, undone.
   await school.getByRole("radio", { name: "Plain A to F" }).click();
   await expect(school.getByTestId("grading-pending")).toContainText("Not applied yet.");
-  await expect(school.getByText("Saved")).toBeVisible();
+  await expect(school.getByTestId("saved-check")).toHaveAttribute("data-visible", "true");
   await page.reload();
   await expect(school.getByRole("radio", { name: "Plain A to F" })).toBeChecked();
   await school.getByRole("button", { name: "Undo changes" }).click();
@@ -106,7 +107,7 @@ test("an admin: a change waits for Apply; one class can differ and go back", asy
   await own.getByRole("radio", { name: "Make your own" }).click();
   await from.fill("85");
   await expect(own.getByTestId("grading-pending")).toContainText("Applying uses this for 2 students.");
-  await expect(own.getByText("Saved")).toBeVisible();
+  await expect(own.getByTestId("saved-check")).toHaveAttribute("data-visible", "true");
   await own.getByRole("button", { name: "Apply" }).click();
   await expect(own.getByTestId("grading-pending")).toHaveCount(0);
 
