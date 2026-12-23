@@ -55,6 +55,32 @@ async function answerAll(page: Page) {
   await page.getByTestId("notebook-close").click();
 }
 
+/** Weighs a sample in the tared boat and records it. Returns the reading. */
+async function weigh(page: Page, n: number): Promise<string> {
+  await act(page, { type: "boat", on: true });
+  await expect.poll(async () => (await state(page)).balance.steady).toBe(true);
+  await act(page, { type: "tare" });
+  await act(page, { type: "to_balance", sample: n });
+  await expect.poll(async () => (await state(page)).balance.steady).toBe(true);
+  const g = (await state(page)).balance.showing.toFixed(2);
+  await record(page, "balance", g);
+  await expect(page.getByTestId("reading-box")).toHaveCount(0);
+  return g;
+}
+
+/** Lowers the weighed sample into the cylinder, with the water read before and after. */
+async function sink(page: Page, n: number) {
+  await act(page, { type: "lift" });
+  if (n > 0) {
+    await act(page, { type: "empty" });
+    await act(page, { type: "dry", sample: n - 1 });
+    await act(page, { type: "pour", mL: 45 });
+  }
+  await record(page, "cylinder", (await state(page)).level.toFixed(1));
+  await act(page, { type: "slide", sample: n, tilted: true });
+  await record(page, "cylinder", (await state(page)).level.toFixed(1));
+}
+
 async function openLab(page: Page, mode: "guided" | "free") {
   await page.goto(`/labs/density/lab?mode=${mode}&preview=1&dev=1&seed=75`);
   await page.getByTestId(mode === "guided" ? "enter-lab" : "enter-free-play").click();
@@ -250,9 +276,6 @@ test.describe("a student's saved attempt", () => {
   test.use({ storageState: authFile("student") });
 
   test("Coming soon: students don't see the lab, and its page isn't there", async ({ page }) => {
-    await page.goto("/labs");
-    await expect(page.getByTestId("lab-card-titration")).toBeVisible();
-    await expect(page.getByTestId("lab-card-density")).toHaveCount(0);
     await page.goto("/labs/density");
     await expect(page.getByText("This page could not be found")).toBeVisible();
     await expect(page.getByText("Density of an unknown metal")).toHaveCount(0);
@@ -278,8 +301,10 @@ test.describe("a student's saved attempt, with the lab opened", () => {
 
   test("saved as it goes, back after a reload, and the metal only at the end", async ({ page }) => {
     test.setTimeout(240_000);
-    await page.goto("/labs/density/lab?mode=free&new=1&dev=1");
-    await page.getByTestId("enter-free-play").click();
+    const id = execFileSync("node", [path.join(__dirname, "assign-lab.mjs"), "density", seed.chem.periods[0].id]).toString().trim();
+    const run = `/labs/density/lab?mode=guided&assignment=${id}&dev=1`;
+    await page.goto(run);
+    await page.getByTestId("enter-lab").click();
     const start = page.getByTestId("lab-start");
     await expect(start).toBeEnabled({ timeout: 90_000 });
     await start.click();
@@ -287,10 +312,7 @@ test.describe("a student's saved attempt, with the lab opened", () => {
     await expect(page.getByTestId("save-note")).toHaveCount(0);
 
     await act(page, { type: "goggles" });
-    await act(page, { type: "to_balance", sample: 0 });
-    await expect.poll(async () => (await state(page)).balance.steady).toBe(true);
-    const g = (await state(page)).balance.showing.toFixed(2);
-    await record(page, "balance", g);
+    const g = await weigh(page, 0);
     // Saved within 10 seconds: "Saving…", then saved (the first save also builds its route in the dev server).
     await expect(page.getByTestId("save-status")).toContainText("All changes saved", { timeout: 60_000 });
     await page.waitForTimeout(11_000);
@@ -301,8 +323,8 @@ test.describe("a student's saved attempt, with the lab opened", () => {
     for (const metal of ["aluminum", "zinc", "iron", "copper", "lead", "metal"]) expect(held).not.toContain(`"${metal}"`);
 
     // Back after a reload: the same attempt, the sample still on the balance, the mass in the notebook.
-    await page.goto("/labs/density/lab?mode=free&dev=1");
-    await page.getByTestId("enter-free-play").click();
+    await page.goto(run);
+    await page.getByTestId("enter-lab").click();
     await expect(page.getByTestId("lab-start")).toBeEnabled({ timeout: 90_000 });
     await expect(page.getByText("Welcome back")).toBeVisible();
     await page.getByTestId("lab-start").click();
@@ -311,16 +333,21 @@ test.describe("a student's saved attempt, with the lab opened", () => {
     await expect(page.getByTestId("cell-massG-1")).toHaveText(g);
 
     await page.getByTestId("notebook-close").click();
-    // Finish: the server says what the metal was.
-    await page.getByTestId("menu").click();
-    await page.getByTestId("finish-free-play").click();
-    await page.getByTestId("finish-yes").click();
+    // The rest of the bench, then hand in: the server says what the metal was.
+    await sink(page, 0);
+    for (const n of [1, 2]) {
+      await weigh(page, n);
+      await sink(page, n);
+    }
+    await answerAll(page);
+    await page.getByTestId("hand-in-open").click();
+    await page.getByTestId("hand-in-yes").click();
     const report = page.getByTestId("lab-report");
     await expect(report).toContainText("The metal was");
-    await expect(report).not.toContainText("Your score");
+    await expect(report).toContainText("Your score:");
     // As titration: the note still says it all saved (the report is the end).
     await expect(page.getByTestId("save-status")).toContainText("All changes saved");
     await page.getByTestId("back-to-lab-page").click();
-    await expect(page).toHaveURL(/\/labs\/density$/);
+    await expect(page).toHaveURL(new RegExp(`/labs/density\\?assignment=${id}$`));
   });
 });

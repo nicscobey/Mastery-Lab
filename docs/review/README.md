@@ -25,6 +25,14 @@ Each has a recommended answer in the place named.
 9. ~~Cleaning up unused picture files~~ **Answered Dec 20: clean up.**
    Built on `picture-cleanup` (below).
 
+# Dragging in Units, and labs only when assigned (Dec 22, 2026)
+
+Branch `claude/project-thread-i9mjx3`. Review and hand test:
+`docs/review/units-drag-labs.md`. One migration; the database can go first.
+
+- Units: one item lifts, by its name too, and lands on the gold line.
+- Students do only the labs their teacher assigns: no Labs page or free play.
+
 # The new look (Dec 22, 2026)
 
 Branch `claude/project-thread-gg6uio` (on the gradebook and the Units view).

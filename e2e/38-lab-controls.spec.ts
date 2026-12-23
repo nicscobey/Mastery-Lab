@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import type { AttemptRecord } from "@/lib/labs/titration/attempt";
 import { SALTY_SCRIPT } from "@/lib/labs/titration/salty-script";
-import { authFile } from "./seed-data";
+import { authFile, seed } from "./seed-data";
 
 // The unified lab controls (docs/labs/unified-lab-ux.md), in titration: the
 // reading box beside the burette, live-only bottom controls, automatic
@@ -130,8 +130,8 @@ test.describe("student", () => {
 
   test("saving shows: All changes saved; Hand in isn't offered before the work is done", async ({ page }) => {
     test.setTimeout(240_000);
-    await page.goto("/labs/titration/lab?mode=free");
-    await page.getByTestId("enter-free-play").click();
+    await page.goto(`/labs/titration/lab?mode=guided&assignment=${seed.chem.labs.gasLabP3}`);
+    await page.getByTestId("enter-lab").click();
     const start = page.getByTestId("lab-start");
     await expect(start).toBeEnabled({ timeout: 90_000 });
     await start.click();

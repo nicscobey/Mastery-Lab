@@ -154,7 +154,7 @@ const studentPages: [string, string][] = [
   ["student-skills", `/classes/${alg.id}/skills`],
   ["student-grades", `${c}/grades`],
   ["student-practice", `/assignments/${chem.assignments.molesP2}`],
-  ["student-labs", "/labs"],
+  ["student-lab-not-assigned", "/labs/titration"],
 ];
 
 test.describe("teacher", () => {

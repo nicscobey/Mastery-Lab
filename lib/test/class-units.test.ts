@@ -2,7 +2,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
+  applyMove,
+  besideRow,
   correctLabel,
+  dropSide,
   dueSummary,
   matchesSearch,
   periodsLabel,
@@ -115,4 +118,56 @@ test("periods in a sentence", () => {
   assert.equal(periodsSentence(["Period 5", "Period 2", "Period 3"]), "Periods 2, 3, 5");
   assert.equal(periodsSentence(["Period 1"]), "Period 1");
   assert.equal(periodsSentence(["Block B", "Period 1"]), "Block B, Period 1");
+});
+
+// Dragging on the Units page -------------------------------------------------
+
+/** The list after dropping `id` on `target`, as the page and the database do it. */
+function dropped(all: string[], id: string, target: string, lowerHalf = false): string {
+  const side = dropSide(all, id, target, lowerHalf);
+  const position = side && besideRow(all, id, target, side);
+  if (position === null) return "no move";
+  const others = all.filter((x) => x !== id);
+  others.splice(position - 1, 0, id);
+  return others.join("");
+}
+
+test("a drop in its own list takes that row's place: above it going up, below it going down", () => {
+  const all = ["a", "b", "c", "d"];
+  assert.equal(dropped(all, "c", "a"), "cabd");
+  assert.equal(dropped(all, "a", "b"), "bacd", "one down moves one down");
+  assert.equal(dropped(all, "a", "d"), "bcda", "the last row's place is the end");
+  assert.equal(dropped(all, "b", "b"), "no move");
+  // The half of the row doesn't matter there.
+  assert.equal(dropped(all, "c", "a", true), "cabd");
+});
+
+test("a drop from another list goes above or below, by the half of the row", () => {
+  assert.equal(dropped(["a", "b"], "x", "b"), "axb");
+  assert.equal(dropped(["a", "b"], "x", "b", true), "abx");
+});
+
+test("rows a filter hides keep their places; a row that isn't there moves nothing", () => {
+  // "h" is hidden: dragging a onto b puts it after b, wherever h is.
+  assert.equal(dropped(["a", "h", "b"], "a", "b"), "hba");
+  assert.equal(besideRow(["a", "b"], "a", "gone", "before"), null);
+  assert.equal(besideRow(["a", "b"], "a", "b", "before"), null, "already there");
+});
+
+test("a move shows at once as it will be saved", () => {
+  const section = (id: string | null, activities: string[], skills: string[] = []) => ({
+    id,
+    activities: activities.map((activityId) => ({ activityId })),
+    skills: skills.map((x) => ({ id: x })),
+  });
+  const before = [section("u1", ["a", "b"], ["s"]), section("u2", ["c"]), section(null, [])];
+  const show = (sections: typeof before) => sections.map((x) => `${x.id}:${x.activities.map((a) => a.activityId).join("")}/${x.skills.map((k) => k.id).join("")}`).join(" ");
+  assert.equal(show(applyMove(before, { kind: "activity", id: "a", unitId: "u1", position: 2 })), "u1:ba/s u2:c/ null:/");
+  assert.equal(show(applyMove(before, { kind: "activity", id: "a", unitId: "u2", position: 1 })), "u1:b/s u2:ac/ null:/");
+  assert.equal(show(applyMove(before, { kind: "activity", id: "a", unitId: null, position: null })), "u1:b/s u2:c/ null:a/");
+  assert.equal(show(applyMove(before, { kind: "skill", id: "s", unitId: "u2", position: null })), "u1:ab/ u2:c/s null:/");
+  assert.equal(show(applyMove(before, { kind: "units", order: ["u2", "u1"] })), "u2:c/ u1:ab/s null:/", "No unit stays last");
+  assert.equal(show(applyMove(before, { kind: "activity", id: "gone", unitId: "u1", position: 1 })), show(before));
+  assert.equal(show(applyMove(before, { kind: "activity", id: "a", unitId: "gone", position: 1 })), show(before));
+  assert.equal(show(before), "u1:ab/s u2:c/ null:/", "the saved list isn't changed");
 });

@@ -9,15 +9,15 @@ import { Card } from "@/app/ui/card";
 import { secondaryButtonClass } from "@/app/ui/form-styles";
 import { LocalTime } from "@/app/ui/local-time";
 import { StatusBadge } from "@/app/ui/student-class-list";
-import { LabPicture } from "@/app/ui/labs/lab-catalog";
-import { AttemptStatus, scoreText } from "@/app/ui/labs/labs-home";
+import { LabPicture } from "@/app/ui/labs/lab-picture";
+import { AttemptStatus, scoreText } from "@/app/ui/labs/attempt-status";
 import { LabStartPanel, type InProgress } from "@/app/ui/labs/lab-start-panel";
 import { ItemSteps } from "@/app/ui/student-item-steps";
 import { requireUser } from "@/lib/auth";
 import { isUuid } from "@/lib/classes";
 import { formatScore } from "@/lib/lab-grades";
 import { createClient } from "@/lib/supabase/server";
-import { getMyLabAttempts } from "@/lib/labs/attempts";
+import { getMyLabAttempts, type LabAttemptRow } from "@/lib/labs/attempts";
 import { getLab, labRunHref, MODE_NAMES, reportHref } from "@/lib/labs/registry";
 
 export const metadata: Metadata = {
@@ -25,9 +25,9 @@ export const metadata: Metadata = {
 };
 
 // A lab's page (docs/labs-dashboard-design.md): about the lab, the start
-// panel, and the student's own attempts. The lab opens full screen from here,
-// never from a single click on a catalog card. With ?assignment= (phase 7)
-// it's the student's assigned lab: guided only, its own attempts.
+// panel, and the student's own attempts. The lab opens full screen from here.
+// Students need ?assignment= (phase 7), a lab assignment open to them: guided
+// only, its own attempts. A teacher previews from here.
 export default function LabPage({ params, searchParams }: PageProps<"/labs/[labId]">) {
   return (
     <main className="mx-auto max-w-6xl px-4 pb-8 sm:px-6 lg:px-10 lg:pb-10">
@@ -119,8 +119,12 @@ async function LabDetail({ labId, assignmentParam }: { labId: string; assignment
     user.isTeacher || lab.status !== "available" ? [] : getMyLabAttempts(user.id),
   ]);
   const ofLab = allAttempts.filter((a) => a.labId === lab.id);
-  // The assigned lab lists that assignment's attempts; the plain page lists
-  // them all, but resumes only free work (attempts in progress are per assignment).
+  // Students do only the labs their teacher assigns: without an open
+  // assignment there's no lab here, just the reports of work already handed in.
+  if (!user.isTeacher && !user.isAdmin && !assignment) {
+    return <NotAssigned name={lab.name} labId={lab.id} closed={wanted !== null} attempts={ofLab.filter((a) => a.status === "handed_in")} />;
+  }
+  // The assigned lab lists that assignment's attempts.
   const attempts = assignment ? ofLab.filter((a) => a.assignmentId === assignment.id) : ofLab;
   const resumable = assignment ? attempts : attempts.filter((a) => a.assignmentId === null);
   const inProgress: InProgress = {};
@@ -138,8 +142,8 @@ async function LabDetail({ labId, assignmentParam }: { labId: string; assignment
             &larr; {assignment.className}
           </Link>
         ) : (
-          <Link href="/labs" className="text-sm font-medium text-slate-600 hover:text-slate-900">
-            &larr; Labs
+          <Link href="/classes" className="text-sm font-medium text-slate-600 hover:text-slate-900">
+            &larr; {user.isTeacher ? "My Classes" : "Classes"}
           </Link>
         )}
         <p className="mt-2 flex items-center gap-2 text-xs font-medium text-brand-700">
@@ -163,11 +167,6 @@ async function LabDetail({ labId, assignmentParam }: { labId: string; assignment
           <p className="mt-1">{bannerText(assignment)}</p>
           <LinkedResourceLine kind="lab" resources={assignment.resources} className="mt-1" />
         </div>
-      )}
-      {wanted && !assignment && (
-        <p className="mt-4 rounded-lg bg-amber-50 px-4 py-3 text-sm text-amber-900 ring-1 ring-amber-200" data-testid="lab-assignment-closed">
-          That assignment isn&apos;t open to you anymore. You can still do this lab on your own below.
-        </p>
       )}
       <div className="mt-6 grid gap-8 lg:grid-cols-[1fr_24rem]">
         <div>
@@ -223,40 +222,66 @@ async function LabDetail({ labId, assignmentParam }: { labId: string; assignment
         </aside>
       </div>
 
-      {!user.isTeacher && lab.status === "available" && (
-        <Card title="Your attempts" className="mt-10">
-          {attempts.length === 0 ? (
-            <p className="px-5 py-4 text-sm text-slate-600">You haven&apos;t started this lab yet.</p>
-          ) : (
-            <ul className="divide-y divide-slate-100" data-testid="your-attempts">
-              {[...attempts]
-                .sort((a, b) => b.startedAt.localeCompare(a.startedAt))
-                .map((a) => (
-                  <li key={a.id} className="flex flex-wrap items-center justify-between gap-3 px-5 py-3 text-sm">
-                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-                      <span className="font-semibold text-slate-900">Attempt {a.number}</span>
-                      <span className="text-slate-600">{MODE_NAMES[a.mode]}</span>
-                      <span className="text-slate-600">
-                        <LocalTime value={a.startedAt} dateOnly />
-                      </span>
-                      <AttemptStatus attempt={a} />
-                      {!assignment && a.assignmentId && <span className="text-xs font-medium text-brand-700">Assigned</span>}
-                    </div>
-                    <div className="flex items-center gap-4">
-                      {a.status === "handed_in" && <span className="font-semibold text-slate-900">{scoreText(a)}</span>}
-                      {a.status === "handed_in" && (
-                        <Link href={reportHref(lab.id, a.id)} className="font-medium text-brand-700 hover:text-brand-900">
-                          View report
-                        </Link>
-                      )}
-                    </div>
-                  </li>
-                ))}
-            </ul>
-          )}
-        </Card>
-      )}
+      {!user.isTeacher && lab.status === "available" && <YourAttempts labId={lab.id} attempts={attempts} showAssigned={!assignment} />}
       {assignment && <ItemSteps here={{ kind: "lab", id: assignment.id }} />}
     </>
+  );
+}
+
+/** A student at a lab their teacher hasn't assigned them, or not any more. */
+function NotAssigned({ name, labId, closed, attempts }: { name: string; labId: string; closed: boolean; attempts: LabAttemptRow[] }) {
+  return (
+    <>
+      <PageTop>
+        <Link href="/classes" className="text-sm font-medium text-slate-600 hover:text-slate-900">
+          &larr; Classes
+        </Link>
+        <h1 className="mt-1 page-title">{name}</h1>
+      </PageTop>
+      <Card className="mt-6 p-5">
+        <p className="text-slate-700" data-testid="lab-not-assigned">
+          {closed
+            ? "This lab isn’t open to you right now. If you still need to do it, ask your teacher."
+            : "Your teacher hasn’t opened this lab for you. Labs your teacher assigns are on Home and in your class."}
+        </p>
+      </Card>
+      {attempts.length > 0 && <YourAttempts labId={labId} attempts={attempts} showAssigned />}
+    </>
+  );
+}
+
+function YourAttempts({ labId, attempts, showAssigned }: { labId: string; attempts: LabAttemptRow[]; showAssigned: boolean }) {
+  return (
+    <Card title="Your attempts" className="mt-10">
+      {attempts.length === 0 ? (
+        <p className="px-5 py-4 text-sm text-slate-600">You haven&apos;t started this lab yet.</p>
+      ) : (
+        <ul className="divide-y divide-slate-100" data-testid="your-attempts">
+          {[...attempts]
+            .sort((a, b) => b.startedAt.localeCompare(a.startedAt))
+            .map((a) => (
+              <li key={a.id} className="flex flex-wrap items-center justify-between gap-3 px-5 py-3 text-sm">
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                  <span className="font-semibold text-slate-900">Attempt {a.number}</span>
+                  <span className="text-slate-600">{MODE_NAMES[a.mode]}</span>
+                  <span className="text-slate-600">
+                    <LocalTime value={a.startedAt} dateOnly />
+                  </span>
+                  <AttemptStatus attempt={a} />
+                  {showAssigned && a.assignmentId && <span className="text-xs font-medium text-brand-700">Assigned</span>}
+                </div>
+                <div className="flex items-center gap-4">
+                  {a.status === "handed_in" && <span className="font-semibold text-slate-900">{scoreText(a)}</span>}
+                  {a.status === "handed_in" && (
+                    <Link href={reportHref(labId, a.id)} className="font-medium text-brand-700 hover:text-brand-900">
+                      View report
+                    </Link>
+                  )}
+                </div>
+              </li>
+            ))}
+        </ul>
+      )}
+    </Card>
   );
 }

@@ -233,3 +233,48 @@ export async function masteryMismatches(s, assignmentId, studentId) {
     )
   ).map((r) => r.problem);
 }
+
+// A class with this lab assigned, joined by the student. Labs are done only
+// when a teacher assigns them. Returns the lab assignment's id.
+export async function assignLabTo(s, adminId, studentId, labId = 'titration') {
+  const teacher = await createTeacher(s, adminId);
+  const { classId, code } = await createClass(s, teacher, 'Lab class');
+  await s.as(studentId, 'select public.join_class($1)', [code]);
+  const [{ course_id: courseId }] = await s.owner('select course_id from public.classes where id = $1', [classId]);
+  const [{ id: activityId }] = await s.as(teacher, 'select public.add_lab_activity($1, null, $2) as id', [courseId, labId]);
+  const [{ id }] = await s.as(
+    teacher,
+    "select public.create_lab_assignment($1, $2, now() - interval '1 hour', now() + interval '1 day', true) as id",
+    [activityId, classId],
+  );
+  return id;
+}
+
+// An attempt from before labs had to be assigned (free play, or guided with no
+// assignment). Nobody can start one now, but the old ones are kept. The rule is
+// off only inside this transaction, so no other session sees it off.
+export async function oldFreeAttempt(s, studentId, mode = 'free_play', labId = 'titration') {
+  await s.begin();
+  try {
+    await s.query('alter table public.lab_attempts disable trigger lab_attempts_assigned');
+    const [{ id }] = await s.query(
+      "insert into public.lab_attempts (student_id, lab_id, lab_version, mode) values ($1, $2, '1.0.0', $3::public.lab_mode) returning id",
+      [studentId, labId, mode],
+    );
+    if (labId === 'density') {
+      await s.query(
+        `insert into private.density_secrets (attempt_id, student_id, metal, samples, start_water_ml)
+         select $1, $2, d ->> 'metal', d -> 'samples', (d ->> 'start_water_ml')::numeric from private.density_draw() d`,
+        [id, studentId],
+      );
+    } else {
+      await s.query('insert into public.lab_attempt_secrets (attempt_id, student_id, concentration_m, seed) values ($1, $2, 0.1, 1)', [id, studentId]);
+    }
+    await s.query('alter table public.lab_attempts enable trigger lab_attempts_assigned');
+    await s.commit();
+    return id;
+  } catch (error) {
+    await s.rollback().catch(() => {});
+    throw error;
+  }
+}

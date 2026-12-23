@@ -100,7 +100,9 @@ test.describe("student", () => {
     await expect(assignmentRow(page, "Linear equations review")).toContainText("Done");
     await expect(page.getByText("Unit 3: Quadratics")).toHaveCount(0);
 
-    await expect(page.getByRole("link", { name: "Labs", exact: true }).last()).toHaveAttribute("href", "/labs");
+    // Labs only when a teacher assigns one.
+    await expect(page.getByRole("link", { name: "Labs", exact: true })).toHaveCount(0);
+    await expect(page.getByText("Practice on your own")).toHaveCount(0);
     await noMasterWord(page);
   });
 

@@ -25,7 +25,6 @@ const PAGES = {
   student: [
     ["Home", "/"],
     ["a class", `/classes/${chem.id}`],
-    ["Labs", "/labs"],
   ],
 } as const;
 
