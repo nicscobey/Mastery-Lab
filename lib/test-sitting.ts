@@ -23,6 +23,8 @@ export type PaperQuestion = {
   blanks?: BlankLayout[] | null;
   blank_answers?: string[] | null;
   asks_unit?: boolean;
+  /** The teacher's preview only: false when the question gives no partial points. */
+  part_points?: boolean;
   /** All that apply: the boxes ticked as saved (null when none). */
   choice_ids?: string[] | null;
   /** A number answer as saved: the plain form and the unit. */

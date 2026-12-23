@@ -2,7 +2,7 @@ import { passagesFor } from "@/lib/passages";
 import { withPaperPictures } from "@/lib/question-pictures-data";
 import { drawExactly, drawGroups } from "@/lib/passage-draw";
 import { io } from "next/cache";
-import { BLANK_KEY_COLUMNS, layoutOf, specFromKey, type BlankKey, type BlankSpec } from "@/lib/blanks-answer";
+import { BLANK_KEY_COLUMNS, shuffledLayout, specFromKey, type BlankKey, type BlankSpec } from "@/lib/blanks-answer";
 import { isUuid } from "@/lib/classes";
 import type { ClassContent, ClassTest } from "@/lib/class-content";
 import { toAttemptCounts, type AttemptCounts } from "@/lib/gradebook";
@@ -308,7 +308,7 @@ export async function getTestPreview(builder: TestBuilder): Promise<{
   const [questions, choices, keys, choiceKeys, blankKeys] = await Promise.all([
     supabase.from("questions").select("id, prompt, prompt_html, answer_type").in("id", ids),
     supabase.from("question_choices").select("id, question_id, body, body_html, position").in("question_id", ids).order("position"),
-    supabase.from("question_answer_keys").select("question_id, correct_choice_id").in("question_id", ids),
+    supabase.from("question_answer_keys").select("question_id, correct_choice_id, part_points").in("question_id", ids),
     supabase.from("question_choice_keys").select("question_id, choice_id").in("question_id", ids),
     supabase
       .from("question_blank_keys")
@@ -323,6 +323,7 @@ export async function getTestPreview(builder: TestBuilder): Promise<{
   const prompt = new Map((questions.data ?? []).map((q) => [q.id as string, q.prompt as string]));
   const promptHtml = new Map((questions.data ?? []).map((q) => [q.id as string, (q.prompt_html as string | null) ?? null]));
   const multi = new Set((questions.data ?? []).filter((q) => q.answer_type === "choices").map((q) => q.id as string));
+  const allOrNothing = new Set((keys.data ?? []).filter((k) => k.part_points === false).map((k) => k.question_id as string));
   // Fill in the blanks: each question's blanks, as the teacher wrote them.
   const blanksOf = new Map<string, BlankSpec[]>();
   for (const q of questions.data ?? []) {
@@ -348,13 +349,14 @@ export async function getTestPreview(builder: TestBuilder): Promise<{
             ? ("choices" as const)
             : ("choice" as const),
       blanks: blanksOf.has(p.questionId)
-        ? layoutOf(blanksOf.get(p.questionId)!).map((l, j) => (l.options && blanksOf.get(p.questionId)![j].shuffle ? { ...l, options: shuffle(l.options) } : l))
+        ? shuffledLayout(blanksOf.get(p.questionId)!, shuffle)
         : null,
       blank_answers: null,
       choice_ids: null,
       asks_unit: Boolean(numbers.get(p.questionId)?.unit),
       typed_answer: null,
       typed_unit: null,
+      part_points: !allOrNothing.has(p.questionId),
       ...(passages.has(p.questionId) ? { passage: passages.get(p.questionId) } : {}),
     };
   });

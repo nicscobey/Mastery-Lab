@@ -168,6 +168,13 @@ export async function writeTestQuestion(courseId: string, testId: string, held: 
       return { question, error: `The question was added, but not its pictures: ${placed.error} Edit the question to add them again.` };
     }
   }
+  if (formData.get("partPoints") === "off" && typeof questionId === "string") {
+    const saved = await rpc("set_question_part_points", { p_question_id: questionId, p_on: false });
+    if (saved.error) {
+      refresh(courseId);
+      return { question, error: `The question was added, but partial points are still on: ${saved.error} Open the question in the bank and save it again.` };
+    }
+  }
   if (rich && typeof questionId === "string") {
     const saved = await rpc("set_question_rich_text", {
       p_question_id: questionId,

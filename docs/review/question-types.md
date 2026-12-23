@@ -74,3 +74,20 @@ full GitHub checks, the Mac-only specs, and a real iPhone.
 7. Tick **Accept the same amount in other units**. Now "250. mL" is right.
 8. On your phone, open a practice with a number question as a student. Tap ±
    and × 10ⁿ, and check that "You entered" follows.
+
+# Part 2: partial points and word banks (Dec 23, 2026)
+
+- **Partial points on tests** can be turned off for one fill in the blanks or
+  all that apply question. It's then all or nothing. Starts on, as today.
+- **Right number, wrong units or significant figures:** no points (as today),
+  half, or another share. Tests only.
+- **Word bank:** a blank can take its answer from a list of words under the
+  question. Extra wrong words can be added. Students tap a word or use the menu.
+- **Make a blank:** select a word in the question first and it becomes the answer.
+
+Migration `20270413120000_mastery_lab_partial_points.sql`, database first. Every
+new setting starts as today. Checks: `partial-points.test.mjs`, spec 82.
+
+Decisions: every word bank blank in one question shares one list, and a word can
+be used twice; the list is in alphabetical order in previews and on paper, and
+shuffled for students.

@@ -109,7 +109,58 @@ test("2. number answers: usual spellings count, and the same amount in other uni
   await expect(page.getByTestId("number-convert").filter({ visible: true })).toBeChecked();
 });
 
-test("3. on a phone: ± and × 10ⁿ under the box, for the number and its power", async ({ browser }) => {
+test("3. a selected word becomes a blank; a word bank; partial points off, and a share for wrong units", async ({ page }) => {
+  await newQuestion(page);
+  await page.getByTestId("answer-type-blanks").click();
+  await page.getByLabel("Question", { exact: true }).click();
+  await page.keyboard.type("Table salt is ionic");
+  await page.keyboard.press("ControlOrMeta+Shift+ArrowLeft");
+  await page.getByTestId("add-blank").click();
+  await expect(page.getByTestId("blank-answer-1-1")).toHaveValue("ionic");
+  await page.getByTestId("blank-kind-1").selectOption("bank");
+  await expect(page.getByTestId("blank-bank-1")).toHaveValue("ionic");
+  await expect(page.getByTestId("bank-problem")).toHaveText("The word bank needs at least 2 different words. Add an extra wrong word.");
+  await page.getByTestId("blank-extra-1").fill("covalent, metallic");
+  await expect(page.getByTestId("bank-problem")).toHaveCount(0);
+
+  // Tapping a word fills the empty blank; the menu says the same.
+  const tryIt = page.getByTestId("blanks-try");
+  const bank = tryIt.getByTestId("word-bank");
+  await expect(bank.getByRole("button")).toHaveText(["covalent", "ionic", "metallic"]);
+  await bank.getByRole("button", { name: "ionic" }).click();
+  await expect(tryIt.getByTestId("blank-1")).toHaveValue("ionic");
+  await tryIt.getByTestId("blanks-try-check").click();
+  await expect(tryIt.getByTestId("blanks-try-result")).toHaveText("✓ Right");
+
+  await expect(page.getByTestId("partial-points")).toContainText("Partial points on tests: on");
+  await page.getByTestId("partial-points-switch").uncheck();
+  await expect(page.getByTestId("partial-points")).toContainText("Every blank must be right to earn the points.");
+  await page.getByRole("button", { name: "Save and activate" }).click();
+  await expect(page).toHaveURL(/#q-[0-9a-f-]{36}$/);
+  const row = page.locator("li", { hasText: "Table salt is" }).first();
+  await row.locator("summary").click();
+  await expect(row.getByTestId("blanks-key")).toContainText("Blank 1: ionic (from the word bank; extra words: covalent, metallic)");
+  await expect(row.getByTestId("no-partial-points")).toBeVisible();
+  await row.getByRole("link", { name: "Edit" }).click();
+  await expect(page.getByTestId("partial-points-switch").filter({ visible: true })).not.toBeChecked();
+  await expect(page.getByTestId("blank-extra-1").filter({ visible: true })).toHaveValue("covalent, metallic");
+
+  await page.goto(`/classes/${c.courseId}/skills/${c.otherSkillId}/questions/new`);
+  await page.getByLabel("Question", { exact: true }).fill("How much is left?");
+  await page.getByTestId("answer-type-number").click();
+  await page.getByTestId("number-right").fill("2.0");
+  await expect(page.getByTestId("number-share")).toHaveCount(0);
+  await page.getByTestId("number-unit-on").selectOption("on");
+  await page.getByTestId("number-unit").fill("g");
+  await page.getByTestId("number-share").selectOption("50");
+  await page.getByRole("button", { name: "Save and activate" }).click();
+  await expect(page).toHaveURL(/#q-[0-9a-f-]{36}$/);
+  const numberRow = page.locator("li", { hasText: "How much is left?" }).first();
+  await numberRow.locator("summary").click();
+  await expect(numberRow.getByTestId("number-key")).toContainText("the right number with the units off earns 50% on tests");
+});
+
+test("4. on a phone: ± and × 10ⁿ under the box, for the number and its power", async ({ browser }) => {
   const phone = await browser.newContext({ ...devices["Pixel 7"], storageState: { cookies: [], origins: [] } });
   const page = await phone.newPage();
   await signIn(page, c.studentEmail);

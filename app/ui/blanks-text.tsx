@@ -3,6 +3,7 @@
 import "katex/dist/katex.min.css";
 import { useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { smallSecondaryButtonClass } from "@/app/ui/form-styles";
 import { NumberKeys } from "@/app/ui/number-keys";
 import { renderMath } from "@/lib/katex-math";
 import { addPower, flipSign } from "@/lib/number-answer";
@@ -16,7 +17,9 @@ import { richFromPlain } from "@/lib/question-rich";
 // (dropdowns) in each blank's place. Each one is named for screen readers
 // ("Blank 2 of 3"); Tab moves between them; Enter checks. A number blank
 // brings up the number keyboard on a phone, with ± and × 10ⁿ under the
-// sentence, which that keyboard can be missing. After checking: a green tick on
+// sentence, which that keyboard can be missing. Word bank blanks share a
+// list of words under the sentence: tap one to put it in the blank being
+// filled (the next empty one), or choose it from the blank's menu. After checking: a green tick on
 // a right blank, a red outline on a wrong one, and the right answer beside it.
 
 const slot = (n: number) => `<span class="blank-slot" data-blank-slot="${n}"></span>`;
@@ -67,6 +70,16 @@ export function BlanksText({
   // The number keys type into the number blank used last (the first one until then).
   const inputs = useRef<(HTMLInputElement | null)[]>([]);
   const lastNumber = useRef<number | null>(null);
+  // The word bank: a tapped word goes in the bank blank used last, or the next empty one.
+  const bank = layout.find((b) => b.kind === "bank")?.options ?? [];
+  const lastBank = useRef<number | null>(null);
+  const placeWord = (word: string) => {
+    const empty = layout.findIndex((b, i) => b.kind === "bank" && !values[i]);
+    const i = lastBank.current ?? empty;
+    if (i < 0) return;
+    onChange?.(i, word);
+    lastBank.current = null;
+  };
   const hasNumber = !disabled && !!onChange && layout.some((b) => b.kind === "number");
   const press = (change: (text: string) => string) => {
     const i = lastNumber.current ?? layout.findIndex((b) => b.kind === "number");
@@ -84,12 +97,18 @@ export function BlanksText({
         const tone = right === true ? "border-accent-600 bg-accent-50" : right === false ? "border-red-600 bg-red-50 ring-1 ring-red-600" : "border-slate-400 bg-white";
         const label = `Blank ${i + 1} of ${total}`;
         const control =
-          b.kind === "dropdown" ? (
+          b.kind === "dropdown" || b.kind === "bank" ? (
             <select
+              onFocus={() => {
+                if (b.kind === "bank") lastBank.current = i;
+              }}
               value={value}
               disabled={disabled}
               aria-label={label}
-              onChange={(e) => onChange?.(i, e.target.value)}
+              onChange={(e) => {
+                lastBank.current = null;
+                onChange?.(i, e.target.value);
+              }}
               className={`mx-0.5 inline-block max-w-full rounded-md border px-1.5 py-0.5 align-baseline text-base ${tone}`}
               data-testid={`blank-${i + 1}`}
             >
@@ -149,6 +168,26 @@ export function BlanksText({
           `blank-${i}`,
         );
       })}
+      {bank.length > 0 && !results && (
+        <div className="mt-3 flex flex-wrap items-center gap-2" role="group" aria-label="Word bank" data-testid="word-bank">
+          <span className="text-sm font-medium text-slate-700">Word bank</span>
+          {bank.map((word) => {
+            const used = values.some((v, i) => layout[i]?.kind === "bank" && v === word);
+            return (
+              <button
+                key={word}
+                type="button"
+                disabled={disabled || !onChange}
+                onClick={() => placeWord(word)}
+                className={`${smallSecondaryButtonClass} ${used ? "opacity-60" : ""}`}
+                aria-label={used ? `${word}, used` : word}
+              >
+                {word}
+              </button>
+            );
+          })}
+        </div>
+      )}
       {hasNumber && <NumberKeys onSign={() => press(flipSign)} onPower={() => press(addPower)} />}
     </>
   );

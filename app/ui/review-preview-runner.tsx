@@ -15,7 +15,7 @@ import type { SheetId } from "@/lib/reference-sheets/registry";
 import type { PreviewQuestion, ReviewPreview } from "@/lib/reviews";
 import { CHOICE_LETTERS } from "@/lib/choice-letters";
 import { BlanksText } from "@/app/ui/blanks-text";
-import { blanksLine, checkBlanks, layoutOf, shownAnswer, type BlankLayout } from "@/lib/blanks-answer";
+import { blanksLine, checkBlanks, shownAnswer, shuffledLayout, type BlankLayout } from "@/lib/blanks-answer";
 import { answersLine, notQuiteLine, rightLetters, SELECT_ALL, tickCounts } from "@/lib/choices-answer";
 
 // The teacher's "Try it" preview: the practice screen students see, run
@@ -106,7 +106,7 @@ export function ReviewPreviewRunner({
       question,
       choices: question.shuffleChoices ? shuffle(question.choices) : question.choices,
       layout: question.blanks
-        ? layoutOf(question.blanks).map((l, i) => (l.options && question.blanks?.[i].shuffle ? { ...l, options: shuffle(l.options) } : l))
+        ? shuffledLayout(question.blanks, shuffle)
         : null,
     });
     setFills([]);

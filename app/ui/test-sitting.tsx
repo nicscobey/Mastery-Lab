@@ -517,7 +517,7 @@ function Sitting({
   /** A typed blank changed (a dropdown alone saves at once). */
   function typedChange(questionId: string, before: string[], next: string[]) {
     const layout = paper.find((q) => q.question_id === questionId)?.blanks ?? [];
-    return next.some((v, i) => v !== before[i] && layout[i]?.kind !== "dropdown");
+    return next.some((v, i) => v !== before[i] && layout[i]?.kind !== "dropdown" && layout[i]?.kind !== "bank");
   }
 
   function change(questionId: string, next: Answer) {
@@ -1282,18 +1282,19 @@ function previewPoints(q: PaperQuestion, a: Answer | undefined, key: PreviewKey 
   if (q.answer_type === "blanks") {
     if (!Array.isArray(key) || !filledIn(a)) return 0;
     const c = checkBlanks(key as BlankSpec[], a?.fills ?? []);
-    return blanksPoints(pts, c.right, c.total);
+    return q.part_points === false && !c.isCorrect ? 0 : blanksPoints(pts, c.right, c.total);
   }
   // All that apply: part points, as the database gives them.
-  if (Array.isArray(key)) return a?.ticks?.length ? partPoints(pts, tickCounts(a.ticks, key as string[]), q.choices.length) : 0;
-  return previewRight(q, a, key) ? pts : 0;
-}
-
-function previewRight(q: PaperQuestion, a: Answer | undefined, key: string | NumberSpec | undefined): boolean {
-  if (!a || key === undefined) return false;
-  if (typeof key === "string") return a.choice === key;
-  const reading = a.typed ? readAnswer(a.typed, Boolean(q.asks_unit)) : null;
-  return reading ? checkNumber(key, reading.plain, reading.unit).isCorrect : false;
+  if (Array.isArray(key)) {
+    const earned = a?.ticks?.length ? partPoints(pts, tickCounts(a.ticks, key as string[]), q.choices.length) : 0;
+    return q.part_points === false && earned < pts ? 0 : earned;
+  }
+  if (typeof key === "string") return a?.choice === key ? pts : 0;
+  const reading = key && a?.typed ? readAnswer(a.typed, Boolean(q.asks_unit)) : null;
+  if (!key || !reading) return 0;
+  const c = checkNumber(key, reading.plain, reading.unit);
+  // The right number with its units or significant figures off earns the share the teacher set.
+  return c.isCorrect ? pts : c.offPart === "number" ? 0 : Math.round(pts * (key.part_percent ?? 0)) / 100;
 }
 
 function Done({
@@ -1387,7 +1388,7 @@ export function AnswerList({ answers }: { answers: NonNullable<MyResult["answers
             Question {a.position} ·{" "}
             {a.correct ? (
               <span className="text-accent-700">Right</span>
-            ) : (a.answerType === "choices" || a.answerType === "blanks") && (a.earned ?? 0) > 0 ? (
+            ) : a.answerType !== "choice" && (a.earned ?? 0) > 0 ? (
               <span className="text-amber-800" data-testid="part-points">
                 Partly right: {a.earned} of {a.points} {a.points === 1 ? "point" : "points"}
               </span>

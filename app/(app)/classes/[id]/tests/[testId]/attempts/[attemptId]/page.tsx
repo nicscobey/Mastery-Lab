@@ -117,7 +117,10 @@ async function Paper({ courseId, testId, attemptId }: { courseId: string; testId
                 : null
               : multi && answered && !right
                 ? (q.earned ?? partPoints(q.points, tickCounts(q.choiceIds ?? [], q.correctChoiceIds ?? []), q.choices.length))
-                : null;
+                : // A number with its units or significant figures off: the share the teacher set.
+                  number && !right
+                  ? q.earned
+                  : null;
             return (
               <Fragment key={q.position}>
               {q.passage && q.passage.id !== paper.questions[qi - 1]?.passage?.id && (

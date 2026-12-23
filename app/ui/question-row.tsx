@@ -121,6 +121,11 @@ export function QuestionRow({
               ))}
             </ol>
           )}
+          {!q.partPoints && (q.answerType === "blanks" || q.answerType === "choices") && (
+            <p className="text-sm text-slate-600" data-testid="no-partial-points">
+              No partial points on tests
+            </p>
+          )}
           {q.answerType === "number" && all?.topWrongValue && all.answers > 0 && (
             <p className="text-sm text-slate-700" data-testid="number-top-wrong">
               Most common wrong answer: {showNumber(all.topWrongValue)} ({all.topWrongValuePicks} of {all.answers})

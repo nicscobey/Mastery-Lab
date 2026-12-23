@@ -9,7 +9,8 @@ import { saveQuestion } from "@/lib/question-bank-actions";
 import { inputClass, primaryButtonClass, secondaryButtonClass } from "@/app/ui/form-styles";
 import { NumberAnswerFields } from "@/app/ui/number-answer-fields";
 import { BlankFields } from "@/app/ui/blank-fields";
-import type { BlankSpec } from "@/lib/blanks-answer";
+import { BLANKS_PARTS, CHOICES_PARTS, PartialPoints } from "@/app/ui/partial-points";
+import { blankFromWord, type BlankSpec } from "@/lib/blanks-answer";
 import { FullEditor } from "@/app/ui/editor/full-editor";
 import { PictureCard } from "@/app/ui/picture-text-field";
 import { QuestionRichField } from "@/app/ui/question-rich-field";
@@ -65,6 +66,7 @@ type EditorProps = {
     correctSet?: number[];
     /** Fill in the blanks: each blank, in order. */
     blanks?: BlankSpec[];
+    partPoints?: boolean;
   };
   status: "draft" | "active" | "archived" | null;
   /** The teacher's own folder for new pictures. */
@@ -275,7 +277,7 @@ function EditorFields({
           pictures={pictures}
           where="question"
           testId="question-prompt"
-          blanks={{ onKeys: onBlankKeys, canAdd: answerType === "blanks", count: blankKeys.length }}
+          blanks={{ onKeys: onBlankKeys, onWord: (key, word) => setBlankSpecs((all) => ({ ...all, [key]: blankFromWord(word) })), canAdd: answerType === "blanks", count: blankKeys.length }}
         />
       </div>
 
@@ -296,6 +298,7 @@ function EditorFields({
       </div>
 
       {answerType === "blanks" ? (
+        <>
         <BlankFields
           keys={blankKeys}
           specs={blankSpecs}
@@ -303,6 +306,8 @@ function EditorFields({
           promptHtml={promptHtml}
           promptText={prompt}
         />
+        <PartialPoints initial={initial?.partPoints ?? true} {...BLANKS_PARTS} />
+        </>
       ) : answerType === "number" ? (
         <NumberAnswerFields initial={initial?.number ?? null} />
       ) : (
@@ -470,6 +475,11 @@ function EditorFields({
             </span>
           </span>
         </label>
+        {multi && (
+          <div className="mt-3">
+            <PartialPoints initial={initial?.partPoints ?? true} {...CHOICES_PARTS} />
+          </div>
+        )}
       </fieldset>
       )}
 

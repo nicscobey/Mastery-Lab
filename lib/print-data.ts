@@ -10,7 +10,7 @@ import { createClient } from "@/lib/supabase/server";
 import { numberKeySummary, shownAnswerText, shownOf } from "@/lib/number-answer";
 import { printOptionsOf, type PrintedQuestion, type PrintMode, type PrintOptions } from "@/lib/print";
 import { loadNumberSpecs } from "@/lib/question-bank";
-import { BLANK_KEY_COLUMNS, blankKeyLine, shownAnswer, specFromKey, type BlankKey } from "@/lib/blanks-answer";
+import { BLANK_KEY_COLUMNS, blankKeyLine, shownAnswer, specFromKey, wordBank, type BlankKey } from "@/lib/blanks-answer";
 
 // Reads for printing assessments (docs/one-page-builder-design.md §11): the
 // saved print sets of an assessment, and one set with every version's
@@ -115,6 +115,7 @@ export async function getPrintSet(testId: string, setId: string): Promise<PrintS
     const specs = rows.map(specFromKey);
     return {
       options: specs.map((b) => (b.kind === "dropdown" ? b.options : null)),
+      bank: wordBank(specs),
       answers: specs.map(shownAnswer),
       key: rows.map(blankKeyLine),
     };

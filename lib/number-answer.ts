@@ -26,6 +26,8 @@ export type NumberSpec = {
   unit_aliases: string[];
   /** Accept the same amount in other units (250. mL for 0.250 L). Missing is off. */
   convert_units?: boolean;
+  /** On a test: the share (0 to 100) the right number earns when its units or sig figs are off. Missing is 0. */
+  part_percent?: number;
 };
 
 /** What a student sees after answering: the first answer and the unit. */
@@ -334,6 +336,7 @@ export function numberKeySummary(spec: NumberSpec): string {
   const parts = [`Answer: ${answers.join(" or ")}`];
   if (spec.sig_figs !== null) parts.push(`${spec.sig_figs} significant ${spec.sig_figs === 1 ? "figure" : "figures"}`);
   if (spec.unit) parts.push(`units: ${[spec.unit, ...spec.unit_aliases].join(" or ")}${spec.convert_units ? ", or the same amount in other units" : ""}`);
+  if (spec.part_percent) parts.push(`the right number with ${spec.unit ? (spec.sig_figs !== null ? "the units or significant figures" : "the units") : "the significant figures"} off earns ${spec.part_percent}% on tests`);
   return parts.join(" · ");
 }
 

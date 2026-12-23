@@ -85,6 +85,8 @@ export function NumberAnswerFields({
   const [unit, setUnit] = useState(initial?.unit ?? "");
   const [aliases, setAliases] = useState((initial?.unit_aliases ?? []).join(", "));
   const [convert, setConvert] = useState(initial?.convert_units ?? false);
+  const [share, setShare] = useState(initial?.part_percent ? String(initial.part_percent) : "0");
+  const [ownShare, setOwnShare] = useState(![0, 50].includes(initial?.part_percent ?? 0));
   const [tryText, setTryText] = useState("");
 
   const results = rows.map((r, i) => answerOf(r, i));
@@ -101,6 +103,10 @@ export function NumberAnswerFields({
     : [];
   if (aliasList.length > 10 || aliasList.some((a) => a.length > 30)) problems.push("Up to 10 other spellings, each 30 characters or fewer.");
 
+  const partial = sigOn || unitOn;
+  const shareN = share.trim() ? Number(share) : NaN;
+  if (partial && !(shareN >= 0 && shareN <= 100)) problems.push("What the right number earns must be 0 to 100%.");
+
   const spec: NumberSpec | null =
     problems.length === 0
       ? {
@@ -109,6 +115,7 @@ export function NumberAnswerFields({
           unit: unitOn ? unit.trim() : null,
           unit_aliases: [...new Set(aliasList)],
           convert_units: unitOn && convert && canConvert(unit),
+          part_percent: partial ? shareN : 0,
         }
       : null;
 
@@ -285,6 +292,38 @@ export function NumberAnswerFields({
         <p className="text-sm text-slate-500">
           Usual spellings count, like L, liter and liters. Capital letters matter (mL isn&rsquo;t ML), except in spelled-out words.
         </p>
+      )}
+
+      {partial && !onChange && (
+        <div>
+          <div className="flex flex-wrap items-end gap-3">
+            <label className="block">
+              <span className="block text-sm text-slate-700">
+                Right number, wrong {sigOn && unitOn ? "significant figures or units" : unitOn ? "units" : "significant figures"}: on tests, earns
+              </span>
+              <select
+                value={ownShare ? "own" : share}
+                onChange={(e) => {
+                  setOwnShare(e.target.value === "own");
+                  setShare(e.target.value === "own" ? "25" : e.target.value);
+                }}
+                className={`${inputClass} mt-1`}
+                data-testid="number-share"
+              >
+                <option value="0">No points</option>
+                <option value="50">Half the points</option>
+                <option value="own">Another share…</option>
+              </select>
+            </label>
+            {ownShare && (
+              <label className="block w-28">
+                <span className="block text-sm text-slate-700">Percent</span>
+                <input type="text" value={share} onChange={(e) => setShare(e.target.value)} className={`${inputClass} mt-1`} data-testid="number-share-percent" />
+              </label>
+            )}
+          </div>
+          <p className="mt-1 text-sm text-slate-500">Students are told which part to fix. In practice, it must all be right.</p>
+        </div>
       )}
 
       <div className="rounded-lg bg-slate-50 p-3">

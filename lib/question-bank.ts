@@ -50,6 +50,8 @@ export type BankQuestion = {
   /** All that apply: every right choice's id (empty for other questions). */
   correctChoiceIds: string[];
   explanation: string | null;
+  /** False: on a test it's right or worth 0 (All that apply and Fill in the blanks). */
+  partPoints: boolean;
   /** Its pictures, every place (the teacher's own question), by picture id. */
   pictures: PictureMap;
 };
@@ -187,7 +189,7 @@ async function loadQuestions(
       supabase.from("question_choices").select("id, question_id, body, body_html, position").in("question_id", some).order("position").order("id"),
     ),
     rowsFor(ids, (some) =>
-      supabase.from("question_answer_keys").select("question_id, correct_choice_id, explanation, explanation_html").in("question_id", some).order("question_id"),
+      supabase.from("question_answer_keys").select("question_id, correct_choice_id, explanation, explanation_html, part_points").in("question_id", some).order("question_id"),
     ),
     rowsFor(ids, (some) =>
       supabase.from("questions").select("revised_from_id").eq("teacher_id", teacherId).in("revised_from_id", some).order("id"),
@@ -238,6 +240,7 @@ async function loadQuestions(
     correctChoiceId: keyFor.get(q.id)?.correct_choice_id ?? null,
     correctChoiceIds: (choiceKeys.data ?? []).filter((k) => k.question_id === q.id).map((k) => k.choice_id as string),
     explanation: keyFor.get(q.id)?.explanation ?? null,
+    partPoints: keyFor.get(q.id)?.part_points !== false,
     pictures: pictures[q.id] ?? {},
   }));
 }
@@ -259,7 +262,7 @@ export async function loadNumberSpecs(supabase: Supabase, ids: string[]): Promis
         .order("position"),
     ),
     rowsFor(ids, (some) =>
-      supabase.from("question_number_rules").select("question_id, sig_figs, unit, unit_aliases, convert_units").in("question_id", some).order("question_id"),
+      supabase.from("question_number_rules").select("question_id, sig_figs, unit, unit_aliases, convert_units, part_percent").in("question_id", some).order("question_id"),
     ),
   ]);
   if (numberKeys.error || numberRules.error) return null;
@@ -271,6 +274,7 @@ export async function loadNumberSpecs(supabase: Supabase, ids: string[]): Promis
       unit: (rules.unit as string | null) ?? null,
       unit_aliases: (rules.unit_aliases as string[] | null) ?? [],
       convert_units: rules.convert_units === true,
+      part_percent: Number(rules.part_percent ?? 0),
     });
   }
   return out;

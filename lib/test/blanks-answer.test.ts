@@ -3,6 +3,10 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import {
   BLANKS_LEFT,
+  bankProblem,
+  blankFromWord,
+  layoutOf,
+  wordBank,
   blankKeyLine,
   blanksProblem,
   printedBlanks,
@@ -157,4 +161,20 @@ test("the key in words, paper, and what a form posted", () => {
   assert.match(blanksProblem("[blank 1] and [blank 2]", [{}])!, /Reload/);
   assert.match(blanksProblem("[blank 1]", null)!, /Reload/);
   assert.match(BLANKS_LEFT, /Choose Fill in the blanks/);
+});
+
+test("word bank: one list for the question, checked like a menu", () => {
+  const bank = (word: string, extra: string[] = []): BlankSpec => ({ ...newBlank(), kind: "bank", answers: [word], extra });
+  const specs = [bank("ionic", ["metallic", " "]), bank("covalent"), typed(["salt"])];
+  assert.deepEqual(wordBank(specs), ["covalent", "ionic", "metallic"]);
+  assert.deepEqual(layoutOf(specs).map((l) => [l.kind, l.options]), [["bank", wordBank(specs)], ["bank", wordBank(specs)], ["typed", null]]);
+  assert.deepEqual(checkBlanks(specs, ["ionic", "ionic", "salt"]).results, [true, false, true]);
+  assert.deepEqual(blanksPayload([specs[0]]), [{ kind: "bank", options: ["ionic", "metallic"], correct: 1 }]);
+  assert.equal(bankProblem([bank("ionic")]), "The word bank needs at least 2 different words. Add an extra wrong word.");
+  assert.equal(bankProblem([typed(["ionic"])]), null);
+  assert.equal(blankProblem(bank(" ", ["x"]), 1), "Blank 1 needs a right answer.");
+  assert.equal(blankProblem(bank("a", ["a"]), 1), "Blank 1 has the same word twice.");
+  const key = { position: 1, kind: "bank" as const, answers: ["ionic", "metallic"], correct_option: 1, rule: "exact" as const, match_case: true, shuffle: true, never: [], tolerance_kind: "exact" as const, tolerance: null };
+  assert.deepEqual([specFromKey(key).answers, specFromKey(key).extra], [["ionic"], ["metallic"]]);
+  assert.deepEqual([blankFromWord(" NaCl ").answers, blankFromWord("NaCl").matchCase], [["NaCl"], true]);
 });

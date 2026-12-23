@@ -22,7 +22,7 @@ export type BlankClose = "exact" | "percent" | "absolute";
 
 /** One blank in the editor. A typed blank whose answers are all plain numbers is checked as a number. */
 export type BlankSpec = {
-  kind: "typed" | "dropdown";
+  kind: "typed" | "dropdown" | "bank";
   /** Typed: the right answer first, then any others accepted. */
   answers: string[];
   rule: BlankRule;
@@ -32,6 +32,8 @@ export type BlankSpec = {
   /** Number blanks: how close counts, and the percent or amount. */
   close: BlankClose;
   tolerance: string;
+  /** Word bank: the extra wrong words (the right one is the first answer). */
+  extra: string[];
   /** Dropdown: the options, and which one is right (0-based). */
   options: string[];
   correct: number | null;
@@ -41,7 +43,7 @@ export type BlankSpec = {
 /** A blank as stored (question_blank_keys), as the teacher reads it. */
 export type BlankKey = {
   position: number;
-  kind: "typed" | "number" | "dropdown";
+  kind: "typed" | "number" | "dropdown" | "bank";
   answers: string[];
   correct_option: number | null;
   rule: BlankRule;
@@ -56,7 +58,7 @@ export type BlankKey = {
 export const BLANK_KEY_COLUMNS = "question_id, position, kind, answers, correct_option, rule, match_case, shuffle, never, tolerance_kind, tolerance";
 
 /** What a student's page gets to draw a blank: never its answers. */
-export type BlankLayout = { n: number; kind: "typed" | "number" | "dropdown"; width: number | null; options: string[] | null };
+export type BlankLayout = { n: number; kind: "typed" | "number" | "dropdown" | "bank"; width: number | null; options: string[] | null };
 
 export const RULE_LABEL: Record<BlankRule, string> = {
   exact: "Spelling must be exact",
@@ -64,10 +66,14 @@ export const RULE_LABEL: Record<BlankRule, string> = {
   contains: "Answer contains the word",
 };
 
-export const newBlank = (): BlankSpec => ({ kind: "typed", answers: [""], rule: "exact", matchCase: false, never: [], close: "exact", tolerance: "", options: ["", ""], correct: 0, shuffle: true });
+export const newBlank = (): BlankSpec => ({ kind: "typed", answers: [""], rule: "exact", matchCase: false, never: [], close: "exact", tolerance: "", extra: [], options: ["", ""], correct: 0, shuffle: true });
+
+/** A blank made from a word selected in the question: that word is its right answer. */
+export const blankFromWord = (word: string): BlankSpec => ({ ...newBlank(), answers: [blankText(word)], matchCase: capitalsMatter(word) });
 
 /** The editor's blank from the stored key. */
 export function specFromKey(k: BlankKey): BlankSpec {
+  if (k.kind === "bank") return { ...newBlank(), kind: "bank", answers: k.answers.slice(0, 1), extra: k.answers.slice(1) };
   if (k.kind === "dropdown") {
     return { ...newBlank(), kind: "dropdown", options: k.answers, correct: (k.correct_option ?? 1) - 1, shuffle: k.shuffle };
   }
@@ -82,11 +88,24 @@ export function specFromKey(k: BlankKey): BlankSpec {
   };
 }
 
+/** A word bank blank's right word (first, even when it's empty), then its extra wrong words. */
+const bankWords = (b: BlankSpec) => [blankText(b.answers[0]), ...b.extra.map(blankText).filter(Boolean)];
+
+/** The question's word bank: every bank blank's words, once each, in alphabetical order. */
+export const wordBank = (specs: BlankSpec[]): string[] =>
+  [...new Set(specs.filter((b) => b.kind === "bank").flatMap(bankWords))].filter(Boolean).sort((a, b) => a.localeCompare(b));
+
+/** What's wrong with the word bank as a whole, or null. */
+export const bankProblem = (specs: BlankSpec[]): string | null =>
+  specs.some((b) => b.kind === "bank") && wordBank(specs).length < 2 ? "The word bank needs at least 2 different words. Add an extra wrong word." : null;
+
 /** What the database takes (create_blanks_question's p_blanks). */
 export function blanksPayload(specs: BlankSpec[]) {
   return specs.map((b) =>
     b.kind === "dropdown"
       ? { kind: "dropdown", options: b.options.map(blankText), correct: b.correct === null ? null : b.correct + 1, shuffle: b.shuffle }
+      : b.kind === "bank"
+      ? { kind: "bank", options: bankWords(b), correct: 1 }
       : {
           kind: "typed",
           answers: b.answers.map(blankText).filter(Boolean),
@@ -199,6 +218,7 @@ const foldFor = (b: BlankSpec) => (t: string) => (b.matchCase ? foldText(t) : fo
 export function blankRight(b: BlankSpec, given: string): boolean {
   const g = blankText(given);
   if (!g) return false;
+  if (b.kind === "bank") return g === blankText(b.answers[0]);
   if (b.kind === "dropdown") return b.correct !== null && g === blankText(b.options[b.correct]);
   const answers = b.answers.map(blankText).filter(Boolean);
   if (isNumberBlank(b)) {
@@ -234,7 +254,7 @@ export const shownAnswer = (b: BlankSpec) => (b.kind === "dropdown" ? (b.correct
 
 /** Rounded widths, so a box doesn't give the answer's length away (the database's blank_layout). */
 export function blankWidth(b: BlankSpec): number | null {
-  if (b.kind === "dropdown") return null;
+  if (b.kind === "dropdown" || b.kind === "bank") return null;
   const longest = Math.max(0, ...b.answers.map((a) => [...blankText(a)].length));
   return [6, 10, 16, 24, 36].find((w) => w >= longest + 2) ?? null;
 }
@@ -243,9 +263,9 @@ export function blankWidth(b: BlankSpec): number | null {
 export const layoutOf = (specs: BlankSpec[]): BlankLayout[] =>
   specs.map((b, i) => ({
     n: i + 1,
-    kind: b.kind === "dropdown" ? "dropdown" : isNumberBlank(b) ? "number" : "typed",
+    kind: b.kind === "dropdown" || b.kind === "bank" ? b.kind : isNumberBlank(b) ? "number" : "typed",
     width: blankWidth(b),
-    options: b.kind === "dropdown" ? b.options.map(blankText) : null,
+    options: b.kind === "dropdown" ? b.options.map(blankText) : b.kind === "bank" ? wordBank(specs) : null,
   }));
 
 /** "Not quite. 2 of 3 blanks are right." */
@@ -256,6 +276,10 @@ export function blanksLine(right: number, total: number): string {
 /** A test's part points: right blanks / blanks of the points, to 2 places (the database's grading counts). */
 export const blanksPoints = (points: number, right: number, total: number) => (total > 0 ? Math.round((points * right * 100) / total) / 100 : 0);
 
+/** The layout with each menu's options shuffled when the teacher asked (a word bank stays in alphabetical order). */
+export const shuffledLayout = (specs: BlankSpec[], shuffle: (list: string[]) => string[]): BlankLayout[] =>
+  layoutOf(specs).map((l, i) => (l.kind === "dropdown" && l.options && specs[i].shuffle ? { ...l, options: shuffle(l.options) } : l));
+
 /** What's missing before a blank can be saved, in words; null when it's ready. */
 export function blankProblem(b: BlankSpec, n: number): string | null {
   if (b.kind === "dropdown") {
@@ -264,6 +288,13 @@ export function blankProblem(b: BlankSpec, n: number): string | null {
     if (opts.some((o) => !o)) return `Fill in every option of blank ${n}, or remove the empty ones.`;
     if (new Set(opts).size !== opts.length) return `Blank ${n} has the same option twice.`;
     if (b.correct === null || b.correct >= opts.length) return `Mark the right option for blank ${n}.`;
+    return null;
+  }
+  if (b.kind === "bank") {
+    const words = bankWords(b);
+    if (!words[0]) return `Blank ${n} needs a right answer.`;
+    if (words.length > MAX_BLANK_OPTIONS) return `Blank ${n} can have up to 19 extra words.`;
+    if (new Set(words).size !== words.length) return `Blank ${n} has the same word twice.`;
     return null;
   }
   if (!b.answers.some((a) => blankText(a))) return `Blank ${n} needs a right answer.`;
@@ -293,6 +324,7 @@ export const BLANK_LINE = "__________";
 export function blankKeyLine(k: BlankKey): string {
   if (k.kind === "dropdown") return `Blank ${k.position}: ${k.answers[(k.correct_option ?? 1) - 1]} (from ${k.answers.join(" / ")})`;
   const [first, ...rest] = k.answers;
+  if (k.kind === "bank") return `Blank ${k.position}: ${first} (from the word bank${rest.length ? `; extra words: ${rest.join(", ")}` : ""})`;
   const also = rest.length ? ` (or ${rest.join(", ")})` : "";
   if (isNumberBlank(specFromKey(k))) {
     const window = k.tolerance_kind === "exact" ? null : blankWindow(specFromKey(k));
@@ -319,7 +351,7 @@ export function readBlanks(formData: FormData): unknown[] | null {
 export function blanksProblem(prompt: string, blanks: unknown[] | null): string | null {
   if (!blanks) return RELOAD;
   const numbers = blankNumbers(prompt);
-  if (numbers.length === 0) return "Add a blank to the question: put the cursor where the student fills something in and choose Add a blank.";
+  if (numbers.length === 0) return "Add a blank to the question: put the cursor where the student fills something in and choose Make a blank.";
   if (numbers.length !== blanks.length) return RELOAD;
   return null;
 }

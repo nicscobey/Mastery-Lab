@@ -7,7 +7,8 @@ import { useActionState, useCallback, useId, useRef, useState, useTransition } f
 import { inputClass, primaryButtonClass } from "@/app/ui/form-styles";
 import { NumberAnswerFields } from "@/app/ui/number-answer-fields";
 import { BlankFields } from "@/app/ui/blank-fields";
-import type { BlankSpec } from "@/lib/blanks-answer";
+import { blankFromWord, type BlankSpec } from "@/lib/blanks-answer";
+import { BLANKS_PARTS, CHOICES_PARTS, PartialPoints } from "@/app/ui/partial-points";
 import { FullEditor } from "@/app/ui/editor/full-editor";
 import { ChangeTag, useHold, useOpenWork } from "@/app/ui/open-work";
 import { QuestionRichField } from "@/app/ui/question-rich-field";
@@ -703,7 +704,7 @@ function WriteFields({
         testId="write-prompt"
         onChange={(plain, html) => setPrompt({ plain, html })}
         pictures={pictures}
-        blanks={{ onKeys: onBlankKeys, canAdd: answerType === "blanks", count: blankKeys.length }}
+        blanks={{ onKeys: onBlankKeys, onWord: (key, word) => setBlankSpecs((all) => ({ ...all, [key]: blankFromWord(word) })), canAdd: answerType === "blanks", count: blankKeys.length }}
       />
       <div role="radiogroup" aria-label="Answer type" className="segments max-w-full flex-wrap" data-testid="answer-type">
         {(["choice", "choices", "number", "blanks"] as const).map((t) => (
@@ -721,6 +722,7 @@ function WriteFields({
         ))}
       </div>
       {answerType === "blanks" ? (
+        <>
         <BlankFields
           keys={blankKeys}
           specs={blankSpecs}
@@ -728,6 +730,8 @@ function WriteFields({
           promptHtml={prompt.html}
           promptText={prompt.plain}
         />
+        <PartialPoints initial {...BLANKS_PARTS} />
+        </>
       ) : answerType === "number" ? (
         <NumberAnswerFields initial={null} />
       ) : (
@@ -801,6 +805,11 @@ function WriteFields({
           >
             + Add a choice
           </button>
+        )}
+        {multi && (
+          <div className="mt-3">
+            <PartialPoints initial {...CHOICES_PARTS} />
+          </div>
         )}
         {choices.length > LONG_CHOICE_LIST && (
           <p className="mt-2 text-xs text-slate-500" data-testid="long-choice-list">

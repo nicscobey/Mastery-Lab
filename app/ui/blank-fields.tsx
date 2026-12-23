@@ -4,6 +4,7 @@ import { useRef, useState } from "react";
 import { BlanksText } from "@/app/ui/blanks-text";
 import { inputClass, secondaryButtonClass } from "@/app/ui/form-styles";
 import {
+  bankProblem,
   blankProblem,
   blanksPayload,
   blankText,
@@ -71,7 +72,7 @@ export function BlankFields({
       <input type="hidden" name="blanks" value={JSON.stringify(blanksPayload(list))} />
       {keys.length === 0 ? (
         <p className="text-sm text-slate-600" data-testid="no-blanks">
-          Put the cursor where the student fills something in, then choose <span className="font-medium">Add a blank</span> (or type two underscores).
+          Put the cursor where the student fills something in, then choose <span className="font-medium">Make a blank</span> (or type two underscores).
         </p>
       ) : (
         <ol className="space-y-3">
@@ -101,6 +102,7 @@ export function BlankFields({
                   >
                     <option value="typed">Typed</option>
                     <option value="dropdown">Dropdown</option>
+                    <option value="bank">Word bank</option>
                   </select>
                   {b.kind === "typed" && isNumberBlank(b) && (
                     <span className="text-xs font-medium text-slate-600" data-testid={`blank-number-${n}`}>
@@ -108,7 +110,32 @@ export function BlankFields({
                     </span>
                   )}
                 </div>
-                {b.kind === "typed" ? (
+                {b.kind === "bank" ? (
+                  <div className="mt-3 space-y-2">
+                    <div className="flex items-center gap-2">
+                      <label className="w-28 shrink-0 text-sm text-slate-700" htmlFor={`${key}-bank`}>
+                        Right answer
+                      </label>
+                      <input
+                        id={`${key}-bank`}
+                        form={NO_FORM}
+                        value={b.answers[0] ?? ""}
+                        maxLength={200}
+                        onChange={(e) => set({ answers: [e.target.value, ...b.answers.slice(1)] })}
+                        className={`${inputClass} mt-0`}
+                        data-testid={`blank-bank-${n}`}
+                      />
+                    </div>
+                    <WordsField
+                      id={`${key}-extra`}
+                      label="Extra words"
+                      help="Wrong words to add to the word bank. Put a comma and a space between them. Every word bank blank in the question shares one list."
+                      words={b.extra}
+                      onChange={(extra) => set({ extra })}
+                      testId={`blank-extra-${n}`}
+                    />
+                  </div>
+                ) : b.kind === "typed" ? (
                   <div className="mt-3 space-y-2">
                     {b.answers.map((a, j) => (
                       <div key={j} className="flex items-center gap-2">
@@ -186,7 +213,18 @@ export function BlankFields({
                       </p>
                     )}
                     {!isNumberBlank(b) && (b.rule !== "exact" || b.never.length > 0) && (
-                      <NeverField id={`${key}-never`} n={n} never={b.never} suggested={suggestedNever(b)} onChange={(never) => set({ never })} />
+                      <WordsField
+                        id={`${key}-never`}
+                        label="Never accept"
+                        help={
+                          suggestedNever(b).length > 0 && sameList(b.never, suggestedNever(b))
+                            ? "STEMwise suggested these: they look like the answer but mean something else. Put a comma and a space between words."
+                            : "Put a comma and a space between words."
+                        }
+                        words={b.never}
+                        onChange={(never) => set({ never })}
+                        testId={`blank-never-${n}`}
+                      />
                     )}
                     {isNumberBlank(b) && (
                       <div className="flex flex-wrap items-center gap-x-4 gap-y-2 pt-1">
@@ -316,28 +354,47 @@ export function BlankFields({
           })}
         </ol>
       )}
+      {bankProblem(list) && list.every((b, i) => !blankProblem(b, i + 1)) && (
+        <p className="text-sm text-amber-800" data-testid="bank-problem">
+          {bankProblem(list)}
+        </p>
+      )}
       {keys.length > 0 && <TryIt specs={list} html={promptHtml} text={promptText} />}
     </fieldset>
   );
 }
 
 /** "sulfite, sulfide" as a list. A comma inside an answer (1,2-dichloroethane) has no space after it and stays. */
-const splitNever = (text: string) =>
+const splitWords = (text: string) =>
   text
     .split(/,(?:\s+|$)/)
     .map(blankText)
     .filter(Boolean);
 
-/** The answers a blank never accepts, typed with commas between. */
-function NeverField({ id, n, never, suggested, onChange }: { id: string; n: number; never: string[]; suggested: string[]; onChange: (never: string[]) => void }) {
-  const [text, setText] = useState(never.join(", "));
+/** A list of words, typed with commas between. */
+function WordsField({
+  id,
+  label,
+  help,
+  words,
+  onChange,
+  testId,
+}: {
+  id: string;
+  label: string;
+  help: string;
+  words: string[];
+  onChange: (words: string[]) => void;
+  testId: string;
+}) {
+  const [text, setText] = useState(words.join(", "));
   // What's typed, until the list changes some other way (a new suggestion).
-  const shown = sameList(splitNever(text), never) ? text : never.join(", ");
+  const shown = sameList(splitWords(text), words) ? text : words.join(", ");
   return (
     <div>
       <div className="flex items-center gap-2">
         <label className="w-28 shrink-0 text-sm text-slate-700" htmlFor={id}>
-          Never accept
+          {label}
         </label>
         <input
           id={id}
@@ -345,17 +402,15 @@ function NeverField({ id, n, never, suggested, onChange }: { id: string; n: numb
           value={shown}
           onChange={(e) => {
             setText(e.target.value);
-            onChange(splitNever(e.target.value));
+            onChange(splitWords(e.target.value));
           }}
           aria-describedby={`${id}-help`}
           className={`${inputClass} mt-0`}
-          data-testid={`blank-never-${n}`}
+          data-testid={testId}
         />
       </div>
       <p id={`${id}-help`} className="mt-1 text-sm text-slate-500">
-        {suggested.length > 0 && sameList(never, suggested)
-          ? "STEMwise suggested these: they look like the answer but mean something else. Put a comma and a space between words."
-          : "Put a comma and a space between words."}
+        {help}
       </p>
     </div>
   );

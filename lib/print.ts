@@ -112,8 +112,8 @@ export type PrintedQuestion = {
    * answer, its window, sig figs and units).
    */
   number?: { asksUnit: boolean; short: string; full: string } | null;
-  /** Fill in the blanks: each blank's menu options (null for a typed blank), the answers, and the key in words. */
-  blanks?: { options: (string[] | null)[]; answers: string[]; key: string[] } | null;
+  /** Fill in the blanks: each blank's menu options (null for a typed blank), the word bank, the answers, and the key in words. */
+  blanks?: { options: (string[] | null)[]; bank: string[]; answers: string[]; key: string[] } | null;
   /** Its pictures (the teacher's own question), by picture id. */
   pictures?: PictureMap;
   /** Its shared passage (K5), printed once before its run of questions. */

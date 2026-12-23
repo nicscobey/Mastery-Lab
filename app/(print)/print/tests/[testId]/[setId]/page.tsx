@@ -168,6 +168,11 @@ function Question({ q, n, points, workSpace }: { q: PrintedQuestion; n: number; 
         </div>
       </div>
       )}
+      {q.blanks && q.blanks.bank.length > 0 && (
+        <p className="mt-2" data-testid="print-word-bank">
+          <span className="font-semibold">Word bank:</span> {q.blanks.bank.join(", ")}
+        </p>
+      )}
       {q.blanks ? null : q.number ? (
         <p className="mt-3 pl-6 text-sm" data-testid="print-number-line">
           Answer: <span className="inline-block w-40 border-b border-slate-500" aria-hidden />

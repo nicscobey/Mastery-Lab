@@ -44,8 +44,8 @@ export function QuestionRichField({
   /** The plain version (with picture lines) and the rich one, as they change. */
   onChange?: (plain: string, html: string) => void;
   testId?: string;
-  /** Question text that holds blanks (K3): their keys as they change, and whether "Add a blank" shows. */
-  blanks?: { onKeys: (keys: string[]) => void; canAdd: boolean; count: number };
+  /** Question text that holds blanks (K3): their keys as they change, and whether "Make a blank" shows. `onWord`: one was made from a selected word. */
+  blanks?: { onKeys: (keys: string[]) => void; onWord: (key: string, word: string) => void; canAdd: boolean; count: number };
 }) {
   const [start] = useState(() => initialHtml || richFromPlain(initialText, level));
   const [html, setHtml] = useState(start);
@@ -133,13 +133,22 @@ export function QuestionRichField({
             // focus in the question, so typing right after the click (even
             // on a busy computer) lands in the text, not on this button.
             onMouseDown={(e) => e.preventDefault()}
-            onClick={() => editor.current?.chain().focus().insertContent({ type: "blank", attrs: { key: newBlankKey() } }).run()}
+            onClick={() => {
+              const e = editor.current;
+              if (!e) return;
+              const key = newBlankKey();
+              const { from, to } = e.state.selection;
+              // A selected word becomes the blank's right answer.
+              const word = e.state.doc.textBetween(from, to, " ").trim();
+              if (word && word.length <= 200) blanks.onWord(key, word);
+              e.chain().focus().insertContent({ type: "blank", attrs: { key } }).run();
+            }}
             data-testid="add-blank"
           >
-            Add a blank
+            Make a blank
           </button>
           <span className="text-xs text-slate-500">
-            {blanks.count >= MAX_BLANKS ? "A question can have up to 20 blanks." : "Or type two underscores ( __ ) where the student fills it in."}
+            {blanks.count >= MAX_BLANKS ? "A question can have up to 20 blanks." : "Select a word first, and it becomes the right answer. Or type two underscores ( __ )."}
           </span>
         </div>
       )}

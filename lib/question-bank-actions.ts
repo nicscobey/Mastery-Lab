@@ -129,6 +129,13 @@ function readPassage(formData: FormData): string | null | undefined {
   return isUuid(String(v)) ? String(v) : null;
 }
 
+/** Partial points off for this question, right after it's saved (a save turns them on); a plain message if that fails. */
+async function savePartPoints(supabase: Awaited<ReturnType<typeof createClient>>, id: string, formData: FormData): Promise<string | null> {
+  if (formData.get("partPoints") !== "off") return null;
+  const { error } = await supabase.rpc("set_question_part_points", { p_question_id: id, p_on: false });
+  return error ? `Saved, but partial points are still on: ${explain(error)} Save again to turn them off.` : null;
+}
+
 /** Before an edit: takes the question out of a passage it's leaving, so it can also move to another skill. */
 async function leavePassage(supabase: Awaited<ReturnType<typeof createClient>>, id: string, wanted: string | null | undefined): Promise<string | null> {
   if (wanted === undefined) return null;
@@ -265,7 +272,7 @@ export async function saveQuestion(
     }
   }
 
-  const richProblem = (await saveRichQuestion(supabase, id, rich, !isNumber)) ?? (await joinPassage(supabase, id, passage));
+  const richProblem = (await saveRichQuestion(supabase, id, rich, !isNumber)) ?? (await savePartPoints(supabase, id, formData)) ?? (await joinPassage(supabase, id, passage));
   if (richProblem) {
     refresh();
     return { error: richProblem };
@@ -335,7 +342,7 @@ async function saveBlanksQuestion(
       return { error: `Saved, but not its pictures: ${pictureProblem}` };
     }
   }
-  const richProblem = (await saveRichQuestion(supabase, id, v.rich, false)) ?? (await joinPassage(supabase, id, readPassage(formData)));
+  const richProblem = (await saveRichQuestion(supabase, id, v.rich, false)) ?? (await savePartPoints(supabase, id, formData)) ?? (await joinPassage(supabase, id, readPassage(formData)));
   if (richProblem) {
     refresh();
     return { error: richProblem };
