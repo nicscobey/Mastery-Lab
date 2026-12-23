@@ -45,7 +45,7 @@ export type GradeCell = {
   status: CellStatus;
   /** The grade once past the student's deadline (Missing: 0); null before it. */
   gradePct: number | null;
-  /** Practice: share of skills proficient now. Labs: the best score so far (0 if none). */
+  /** Practice: the score now, with part credit. Labs: the best score so far (0 if none). */
   currentPct: number;
   /** Set when work after the deadline raised the share. */
   latePct: number | null;
@@ -94,7 +94,7 @@ export const scoreText = (pct: number, show?: ShownAs) =>
   show?.as === "points" && show.worth > 0 ? `${num2((pct * show.worth) / 100)} / ${num2(show.worth)}` : percent(pct);
 
 /**
- * A cell in words (decisions 1, 3, 4): "Proficient", "2 of 3 skills",
+ * A cell in words (decisions 1, 3, 4): "Proficient", "15% so far" (practice, part credit),
  * "Not started" before the deadline or for formative practice; the grade
  * ("67%") or "Missing" after it; "Late: 100%" when late work raised the share.
  * Only the student's own work: cellLook (lib/grade-entry.ts) adds what the teacher
@@ -130,10 +130,8 @@ export function cellText(cell: GradeCell | null, show?: ShownAs): { main: string
       return { main: cell.kind === "handin" ? "To grade · late" : "Handed in late · score pending", late: null };
     case "in_progress":
       if (cell.kind !== "practice") return { main: "In progress", late: null };
-      return {
-        main: `${cell.skillsProficient} of ${cell.skillsTotal} ${cell.skillsTotal === 1 ? "skill" : "skills"}`,
-        late: null,
-      };
+      // The score so far, as the student sees it and the export writes it.
+      return { main: `${scoreText(cell.currentPct, show)} so far`, late: null };
     default:
       return { main: "Not started", late: null };
   }
@@ -248,8 +246,8 @@ export type CsvInput = {
 
 /**
  * What's on screen as CSV: Student, Period, one column per practice, lab or test
- * (the grade once past due, Missing as 0, else the current share of skills
- * proficient or the best lab score so far; empty for "—" and for a lab
+ * (the grade once past due, Missing as 0, else the practice score or the
+ * best lab score so far; empty for "—" and for a lab
  * whose score is pending; EX when it's excused), the unit average
  * (graded and shared work), and counts of Missing and Late.
  */

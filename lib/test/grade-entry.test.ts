@@ -207,3 +207,12 @@ test("the student's words", () => {
   assert.deepEqual(words({ ...none, status: "not_started", gradePct: null }, { mark: mark("missing", 50, false) }), ["Missing", "Counts as 50%", "missing"]);
   assert.deepEqual(words({ status: "score_hidden" }, { set: 90 })[0], "Handed in");
 });
+
+test("practice under way: the score so far, its skills under it, and no score to type over yet", () => {
+  const practice = cell({ kind: "practice", status: "in_progress", currentPct: 15, skillsTotal: 2 });
+  const look = cellLook(practice, { as: "percent", worth: 10 });
+  assert.deepEqual([look.main, look.notes, look.pct], ["15% so far", ["0 of 2 skills"], null]);
+  assert.equal(editText(practice, { as: "percent", worth: 10 }), "");
+  // Other work under way has no score so far.
+  assert.deepEqual([cellLook(cell({ kind: "lab", status: "in_progress" })).main, cellLook(cell({ kind: "lab", status: "in_progress" })).notes], ["In progress", []]);
+});

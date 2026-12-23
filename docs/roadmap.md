@@ -89,13 +89,16 @@ Small entries that no stage names come after stage 5.
   notifications and parent invitations wait for it too.
 - [x] **Live (Dec 23, 2026): full screen for practice** as a setting (above;
   `docs/review/student-ready.md`).
-- [ ] **Practice shows progress and earns part credit** ("Designed as one" › 5). Part
-  credit is **live (Dec 23, 2026**; `docs/part-credit-design.md`).
+- [x] **Practice shows progress and earns part credit** ("Designed as one" › 5). Part
+  credit is **live (Dec 23, 2026**; `docs/part-credit-design.md`). Built, not live
+  yet: every "so far" number is that same score (`docs/review/practice-quiz-finish.md`).
+  Hints join the rule when they're built (2026-12-05, item 1).
 - [x] **Live (Dec 23, 2026): late policy** chosen when setting up a class (above).
 - [x] **Live (Dec 23, 2026;** `docs/safer-assign-design.md`**): a safety step on Assign:** no period is ticked in advance, the button
   says what will happen ("Open to Periods 3 and 5 now"), a missing due date is
   pointed out, and Undo works until a student starts.
-- [ ] **Quiz clock** (the clock and one total time are **live, Dec 23, 2026**): it starts with the first question, not before the "Enter
+- [x] **Quiz clock** (the clock and one total time are **live, Dec 23, 2026**; the
+  "Previous" link is built, not live yet: `docs/review/practice-quiz-finish.md`): it starts with the first question, not before the "Enter
   full screen" step. Show one total time everywhere (45 min, not "30 min (+15
   extra)" in one place and 45 in another). Take the "Previous" link off that
   screen.

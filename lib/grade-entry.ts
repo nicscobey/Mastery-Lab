@@ -81,6 +81,13 @@ function ownLook(cell: GradeCell, show?: ShownAs): { main: string; pct: number |
     case "complete":
     case "proficient":
       return { main: cellText(cell, show).main, pct: 100, notes: [] };
+    case "in_progress":
+      // No score until it counts; the skills are the small line under it.
+      return {
+        main: cellText(cell, show).main,
+        pct: null,
+        notes: cell.kind === "practice" ? [`${cell.skillsProficient} of ${cell.skillsTotal} ${cell.skillsTotal === 1 ? "skill" : "skills"}`] : [],
+      };
     default:
       return { main: cellText(cell, show).main, pct: null, notes: [] };
   }

@@ -304,7 +304,7 @@ function LabWorkRow({ item, href, student }: { item: StudentWorkItem; href: stri
 
 function WorkRow({ item, href, student }: { item: StudentWorkItem; href: string; student: RowStudent }) {
   if (item.lab) return <LabWorkRow item={item} href={href} student={student} />;
-  const pct = item.skillsTotal ? Math.round((item.skillsProficient / item.skillsTotal) * 100) : 0;
+  const pct = Math.round(item.currentPct);
   return (
     <li className="border-t border-slate-100">
       <Link

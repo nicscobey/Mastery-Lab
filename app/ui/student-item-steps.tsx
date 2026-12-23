@@ -68,12 +68,12 @@ export async function UnitBackLink({ here }: { here: ItemKey }) {
   );
 }
 
-/** Previous and Next at the bottom of the page. */
+/** Previous and Next at the bottom of the page. Hidden while a quiz or test is under way (look.css, data-focus-page). */
 export async function ItemSteps({ here }: { here: ItemKey }) {
   const place = await placeOf(here);
   if (!place || (!place.previous && !place.next)) return null;
   return (
-    <nav aria-label="Previous and next in this class" className="mt-10 grid grid-cols-2 gap-3 border-t border-slate-200 pt-5 print:hidden" data-testid="item-steps">
+    <nav aria-label="Previous and next in this class" className="item-steps mt-10 grid grid-cols-2 gap-3 border-t border-slate-200 pt-5 print:hidden" data-testid="item-steps">
       <div>
         {place.previous && (
           <Link href={place.previous.href} className="block rounded-lg px-3 py-2 hover:bg-slate-50" data-testid="item-previous" rel="prev">

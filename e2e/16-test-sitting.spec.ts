@@ -144,6 +144,7 @@ test.describe("student", () => {
     await page.goto(`/tests/${periodTestId}`);
     const main = page.getByRole("main");
     await expect(main.getByTestId("test-minutes")).toContainText("The clock starts when the first question shows");
+    await expect(main.getByTestId("item-steps").filter({ visible: true })).toHaveCount(1); // nothing is running yet
     await main.getByTestId("start-test").click();
     // Straight to the first question: no step in between with the clock running.
     await expect(main.getByTestId("test-question").first()).toBeVisible();
@@ -160,6 +161,8 @@ test.describe("student", () => {
     // A reload resumes the same attempt with its answers.
     await page.reload();
     await expect(main).toContainText("You’ve already started, so the clock is running.");
+    // Nothing here leads away from a running clock.
+    await expect(main.getByTestId("item-steps").filter({ visible: true })).toHaveCount(0);
     await main.getByTestId("enter-fullscreen").click();
     await expect.poll(() => fullscreenId(page)).toBe("test-area");
     await expect(questions.nth(0).getByRole("radio").nth(1)).toBeChecked();
