@@ -156,6 +156,10 @@ test("4. the student's first page in the class, with only their own period's dat
   await expect(teacher.getByRole("link", { name: /Book a time/ })).toHaveAttribute("href", "https://example.com/book");
   await expect(page.locator("body")).not.toContainText(/master/i);
   await fits(page);
+  // All five tabs show on a small phone, with none cut off.
+  await page.setViewportSize({ width: 360, height: 740 });
+  await expect.poll(() => tabs.evaluate((nav) => nav.scrollWidth - nav.clientWidth)).toBeLessThanOrEqual(0);
+  await page.setViewportSize({ width: 1280, height: 900 });
 
   await page.getByRole("link", { name: "Unit 4 study guide", exact: true }).click();
   await expect(page.getByTestId("resource-text")).toContainText("Know your molar masses.");

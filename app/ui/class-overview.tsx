@@ -259,7 +259,7 @@ function KeyDates({ dates, inUnit, children }: { dates: KeyDate[]; inUnit: boole
         <ul className="divide-y divide-slate-200" data-testid="key-dates">
           {dates.map((d) => (
             <DateRow key={`${d.kind}:${d.id}`} tile={<DateTile at={d.at} on={d.on} strong={d.kind === "quiz" || d.kind === "test"} />} title={d.title} kind={d.kind} word={DATE_WORD[d.kind]}>
-              {d.excused ? "Excused" : <DateDetail d={d} />}
+              {d.excused ? "Excused" : d.kind === "added" ? d.note : <DateDetail d={d} />}
             </DateRow>
           ))}
         </ul>
@@ -270,7 +270,6 @@ function KeyDates({ dates, inUnit, children }: { dates: KeyDate[]; inUnit: boole
 }
 
 function DateDetail({ d }: { d: KeyDate }) {
-  if (d.kind === "added") return d.note || null;
   if (d.kind === "lab") {
     return (
       <>
@@ -321,15 +320,14 @@ export function DateRow({
             title
           )}
         </p>
-        <p className="mt-0.5 flex flex-wrap items-center gap-x-1.5 text-slate-600">
-          {kind !== "added" && <KindIcon kind={kind === "quiz" ? "test" : kind} className="size-4" />}
-          <span>{word}</span>
-          {children && (
-            <>
-              <span aria-hidden="true">·</span>
-              <span className="min-w-0">{children}</span>
-            </>
+        <p className="mt-0.5 text-slate-600">
+          {kind !== "added" && (
+            <span className="mr-1.5 inline-block align-[-3px]">
+              <KindIcon kind={kind === "quiz" ? "test" : kind} className="size-4" />
+            </span>
           )}
+          {word}
+          {children && <> · {children}</>}
         </p>
         {state && (
           <p className={`mt-0.5 ${behind ? "font-semibold text-amber-800" : "text-slate-700"}`} data-testid="row-state">
