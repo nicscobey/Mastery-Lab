@@ -36,6 +36,8 @@ export type TeacherVideo = {
   rewatchWithAnswers: boolean;
   /** Its gradebook category (null: none). */
   categoryId: string | null;
+  /** It was a Canvas Studio video: whether it had questions there, and what it was worth. */
+  fromCanvas: { quiz: boolean; points: number | null } | null;
   /** V3: when a student's player first couldn't play it (null: no problem reported). */
   problemAt: string | null;
   /** V3: "what a later try earns", changed but not applied yet. */
@@ -123,7 +125,7 @@ export async function getVideoPage(content: ClassContent, videoId: string): Prom
     supabase
       .from("videos")
       .select(
-        "id, title, source, url, provider_id, thumbnail_url, duration_seconds, start_seconds, end_seconds, note, skip_mode, max_speed, captions_on, archived_at, tries_per_question, later_try_credit, show_answer_after, rewatch_with_answers, problem_at, pending_settings",
+        "id, title, source, url, provider_id, thumbnail_url, duration_seconds, start_seconds, end_seconds, note, skip_mode, max_speed, captions_on, archived_at, tries_per_question, later_try_credit, show_answer_after, rewatch_with_answers, from_canvas, problem_at, pending_settings",
       )
       .eq("id", videoId)
       .maybeSingle(),
@@ -310,7 +312,7 @@ export async function getVideoPage(content: ClassContent, videoId: string): Prom
       id: v.id as string,
       title: v.title as string,
       source: v.source as VideoSource,
-      url: v.url as string,
+      url: (v.url as string | null) ?? "",
       providerId: (v.provider_id as string | null) ?? null,
       thumbnailUrl: (v.thumbnail_url as string | null) ?? null,
       durationSeconds: (v.duration_seconds as number | null) ?? null,
@@ -326,6 +328,7 @@ export async function getVideoPage(content: ClassContent, videoId: string): Prom
       showAnswerAfter: Boolean(v.show_answer_after),
       rewatchWithAnswers: Boolean(v.rewatch_with_answers),
       categoryId: (activity.data?.category_id as string | null) ?? null,
+      fromCanvas: v.from_canvas ? { quiz: Boolean((v.from_canvas as { quiz?: boolean }).quiz), points: (v.from_canvas as { points?: number }).points ?? null } : null,
       problemAt: (v.problem_at as string | null) ?? null,
       pendingCredit: ((v.pending_settings as Record<string, unknown> | null)?.later_try_credit as LaterTryCredit | undefined) ?? null,
     },

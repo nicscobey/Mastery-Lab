@@ -32,8 +32,10 @@ export type ImportItem = {
   files: PageFile[];
   status: "waiting" | "imported" | "skipped" | "failed";
   resultId: string | null;
-  resultKind: "unit" | "skill" | "practice" | "assessment" | "resource" | "syllabus" | "note" | "hand_in" | null;
+  resultKind: "unit" | "skill" | "practice" | "assessment" | "resource" | "syllabus" | "note" | "hand_in" | "video" | null;
   imported: number;
+  /** A Canvas Studio video: it can become a video lesson. */
+  studio: boolean;
   /** U6: a heading, text or link, and a link's address (before the import). */
   note: "heading" | "text" | "link" | null;
   url: string | null;
@@ -274,6 +276,16 @@ export function noteText(note: Note): { text: string; attention: boolean } | nul
       return quiet(`${countOf(n, "embedded page")} from another site became ${n === 1 ? "a link" : "links"}.`);
     case "video-needed":
       return look(`${countOf(n, "video")} played in Canvas's own player, which STEMwise can't show. Add ${n === 1 ? "it" : "them"} where the page says “Video needed”.`);
+    case "video-file-needed":
+      return look("Canvas Studio keeps the video, so it isn't in this file. In Studio, download it, put it on YouTube or Vimeo, then paste its link in the lesson.");
+    case "video-questions-needed":
+      return look(`Its questions stay in Studio too, so add them to the video.${n ? ` It was worth ${pointsText(n)} in Canvas.` : ""}`);
+    case "video-beside":
+      return quiet(`Its ${n === 1 ? "video is a lesson" : "videos are lessons"} of ${n === 1 ? "its" : "their"} own, just before it.`);
+    case "video-note-plain":
+      return look("Its instructions had a picture, file, table or embedded page. The lesson's note to students holds only words, so add what's missing another way.");
+    case "outside-tool":
+      return look(`In Canvas it opened ${note.text ? `another site (${note.text})` : "another site"}. Only its instructions come over, so add a link if students still need it.`);
     case "page-already-here":
       return quiet("It was already here from an earlier import, so it was left as it is.");
     case "syllabus-already-written":
@@ -347,6 +359,12 @@ export function attentionGroups(items: ImportItem[]) {
       } else if (note.code === "answers-hidden" || note.code === "results-hidden") {
         add("hidden", (c) => `${countOf(c, "quiz", "quizzes")} hid answers or results from students`,
           "You choose what students see when you assign it.", item, note.code === "answers-hidden" ? "Right answers hidden" : "Results hidden");
+      } else if (note.code === "video-file-needed") {
+        add("videos", (c) => `${countOf(c, "video lesson")} still ${c === 1 ? "needs its" : "need their"} video`,
+          "Canvas Studio keeps its videos and their questions, so they aren't in the file. In Studio, download each video, put it on YouTube or Vimeo, then open the lesson and paste its link.",
+          item, item.notes.some((x) => x.code === "video-questions-needed") ? null : "Only the video");
+      } else if (note.code === "video-questions-needed") {
+        add("videos", () => "", "", item, `The video and its questions${n ? ` (${pointsText(n)} in Canvas)` : ""}`);
       } else if (note.code === "needs-sharing") {
         add("sharing", (c) => `${countOf(c, "link")} to Google Docs or similar sites`,
           "Students open these from STEMwise, not Canvas. Check each one is shared so they can open it.", item, null);
@@ -371,7 +389,7 @@ export function attentionGroups(items: ImportItem[]) {
       }
     }
   }
-  const order = ["short", "fewer", "time", "dates", "hidden", "drafts", "published", "sharing", "hand-in", "points", "other"];
+  const order = ["videos", "short", "fewer", "time", "dates", "hidden", "drafts", "published", "sharing", "hand-in", "points", "other"];
   return [...groups].sort((a, b) => order.indexOf(a[0]) - order.indexOf(b[0])).map(([key, g]) => ({ key, title: g.title(g.rows.length), help: g.help, rows: g.rows }));
 }
 
@@ -425,25 +443,28 @@ export function quizSkills(quiz: ImportItem, items: ImportItem[], sizes = skillS
 export function importCounts(items: ImportItem[]) {
   const on = items.filter((i) => i.include);
   const handIns = on.filter((i) => i.target === "hand_in").length;
+  const videos = on.filter((i) => i.target === "video").length;
   return {
     units: on.filter((i) => i.kind === "unit").length,
     skills: on.filter((i) => (i.kind === "skill" && !i.mergeInto && !i.existingId) || (i.target === "practice" && i.own > 0)).length,
     practice: on.filter((i) => i.target === "practice").length,
     assessments: on.filter((i) => i.target === "assessment").length,
-    resources: on.filter((i) => i.kind === "page" && i.role !== "syllabus").length - handIns,
+    resources: on.filter((i) => i.kind === "page" && i.role !== "syllabus").length - handIns - videos,
     handIns,
+    videos,
     syllabus: on.some((i) => i.kind === "page" && i.role === "syllabus"),
   };
 }
 
 /** "38 units, 237 skills, 58 practices and 23 assessments". */
-export function countsSentence(c: { units: number; skills: number; practice: number; assessments: number; handIns?: number; resources?: number; syllabus?: boolean }): string {
+export function countsSentence(c: { units: number; skills: number; practice: number; assessments: number; handIns?: number; videos?: number; resources?: number; syllabus?: boolean }): string {
   const parts = [
     c.units && countOf(c.units, "unit"),
     c.skills && countOf(c.skills, "skill"),
     c.practice && countOf(c.practice, "practice", "practices"),
     c.assessments && countOf(c.assessments, "assessment"),
     c.handIns && countOf(c.handIns, "hand-in"),
+    c.videos && countOf(c.videos, "video lesson"),
     c.resources && countOf(c.resources, "resource"),
     c.syllabus && "the syllabus",
   ].filter(Boolean) as string[];

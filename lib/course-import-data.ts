@@ -66,7 +66,7 @@ export async function getCourseImportItems(importId: string): Promise<ImportItem
   for (let from = 0; ; from += 1000) {
     const { data, error } = await supabase
       .from("course_import_items")
-      .select("id, kind, source_id, title, source_title, unit_source_id, include, target, merge_into, existing_id, questions, notes, skipped, status, result_id, result_kind, imported, blocks:content->blocks, pictures:content->pictures, role:content->>role, files:content->files, note:content->>note, url:content->>url, table:content->table, grade")
+      .select("id, kind, source_id, title, source_title, unit_source_id, include, target, merge_into, existing_id, questions, notes, skipped, status, result_id, result_kind, imported, blocks:content->blocks, pictures:content->pictures, role:content->>role, files:content->files, studio:content->video, note:content->>note, url:content->>url, table:content->table, grade")
       .eq("import_id", importId).order("position").range(from, from + 999);
     if (error) throw new Error("course import items");
     for (const r of data) {
@@ -80,6 +80,7 @@ export async function getCourseImportItems(importId: string): Promise<ImportItem
         pictures: Array.isArray(r.pictures) ? (r.pictures as string[]) : [],
         role: (r.role as ImportItem["role"]) ?? null,
         files: Array.isArray(r.files) ? (r.files as ImportItem["files"]) : [],
+        studio: Boolean(r.studio),
         note: (r.note as ImportItem["note"]) ?? null,
         url: typeof r.url === "string" ? r.url : null,
         table: r.table && typeof r.table === "object" ? (r.table as ImportItem["table"]) : null,

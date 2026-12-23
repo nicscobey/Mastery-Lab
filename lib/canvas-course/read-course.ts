@@ -76,6 +76,8 @@ export type CourseDoc = {
   moduleId: string | null;
   /** Assignments: how students hand it in, as Canvas says ("online_upload,online_text_entry"). */
   submission?: string;
+  /** Assignments that opened an outside tool: its address. */
+  tool?: string;
   /** The file endings an upload took ("doc,docx,pdf"); empty: any file. */
   extensions?: string;
   /** Assignments: group, points and due date. */
@@ -451,6 +453,7 @@ export function readCourse(files: Map<string, Uint8Array>): CourseExport {
       html: bodyOf(raw).slice(0, DOC_MAX),
       moduleId: moduleOf.get(id) ?? null,
       submission: clip(kind, 200),
+      ...(/external_tool/.test(kind) ? { tool: clip(textOf(a, "external_tool_url"), 2000) } : {}),
       extensions: clip(textOf(a, "allowed_extensions"), 500),
       grade: readItemGrade(a),
       sectionDates: datesLeftOut(a, readItemGrade(a)?.dueAt),

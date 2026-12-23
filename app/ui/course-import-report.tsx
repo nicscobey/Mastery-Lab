@@ -6,11 +6,11 @@ import { attentionGroups, countOf, noteText, type CourseContents, type ImportIte
 import { isTableUnit } from "@/lib/canvas-course/table-choice";
 import type { CourseImport } from "@/lib/course-import-data";
 import { lateWords } from "@/lib/canvas-course/grade-setup";
-import { classSettingsPath, classSyllabusPath, handInPath, classUnitsPath, practicePath, resourcePath, skillPath, testPath } from "@/lib/paths";
+import { classSettingsPath, classSyllabusPath, handInPath, classUnitsPath, practicePath, resourcePath, skillPath, testPath, videoPath } from "@/lib/paths";
 
 // The report: what came over, what needs the teacher, what stays in Canvas.
 
-const KIND = { unit: "Unit", skill: "Skill", practice: "Practice", assessment: "Assessment", hand_in: "Hand-in", resource: "Resource", syllabus: "Syllabus" } as const;
+const KIND = { unit: "Unit", skill: "Skill", practice: "Practice", assessment: "Assessment", hand_in: "Hand-in", video: "Video lesson", resource: "Resource", syllabus: "Syllabus" } as const;
 
 function hrefOf(courseId: string, item: ImportItem): string | null {
   if (!item.resultId) return null;
@@ -21,6 +21,8 @@ function hrefOf(courseId: string, item: ImportItem): string | null {
       return testPath(courseId, item.resultId);
     case "hand_in":
       return handInPath(courseId, item.resultId);
+    case "video":
+      return videoPath(courseId, item.resultId);
     case "skill":
       return skillPath(courseId, item.resultId);
     case "unit":
@@ -64,7 +66,7 @@ export function CourseImportReport({
 }) {
   const made = items.filter((i) => i.status === "imported");
   const withPages = items.some((i) => i.kind === "page");
-  const kinds = (["unit", "skill", "practice", "assessment", ...(items.some((i) => i.resultKind === "hand_in") ? (["hand_in"] as const) : []), ...(withPages ? (["resource", "syllabus"] as const) : [])] as const).map((kind) => ({
+  const kinds = (["unit", "skill", "practice", "assessment", ...(items.some((i) => i.resultKind === "hand_in") ? (["hand_in"] as const) : []), ...(items.some((i) => i.resultKind === "video") ? (["video"] as const) : []), ...(withPages ? (["resource", "syllabus"] as const) : [])] as const).map((kind) => ({
     kind,
     // Banks combined into one skill are one skill.
     items: made.filter((i) => i.resultKind === kind && !i.mergeInto),

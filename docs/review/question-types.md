@@ -317,3 +317,35 @@ Checks: `answer-feedback.test.mjs`, `course-import.test.mjs`,
 
 By hand: write a question with feedback, answer it wrong as a student in
 practice, then in a quiz that shows answers.
+
+# Part 11: video lessons from Canvas Studio (Dec 23, 2026)
+
+A Canvas export has only the address of a Studio video. The video, its captions
+and the questions inside it aren't in the file.
+
+- **Each Studio video becomes a video lesson** with its title, unit, category,
+  points and due date from Canvas. Its instructions become the note to students,
+  with links written out.
+- **It says what it still needs:** the video, then its questions, with what it
+  was worth in Canvas. The steps for getting the video out of Studio are on the
+  lesson. The import's review and report list these lessons first.
+- **It can't be assigned until it has its video,** so students never open an
+  empty lesson. You can write its questions first, each with its time.
+- **A video inside a page, hand-in or quiz's instructions** becomes a lesson just
+  before that item. The same video in two places is one lesson. A page or
+  hand-in links to the lesson. A quiz's instructions can't, so the review says
+  where the video went.
+- **Links to Studio are taken out,** because students don't use Canvas.
+- **Google Drive** videos play but can't have questions. If this one had
+  questions, STEMwise says so before you use a Drive link.
+- **Other outside tools:** the review now says when an assignment opened another
+  site in Canvas. Before, nothing did.
+
+The points show on the lesson as a reminder. A video is worth what its questions
+add up to, so nothing is filled in for you.
+
+Migration `20270525120000_mastery_lab_studio_videos.sql`, database first.
+Checks: `studio.test.ts`, `studio-videos.test.mjs`, spec 83-studio-videos.
+
+By hand: import the course, open a Studio lesson, add a YouTube link and a
+question, assign it, and watch it as a student.

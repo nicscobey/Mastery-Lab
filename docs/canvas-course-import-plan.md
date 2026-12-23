@@ -145,6 +145,11 @@ Every proposed skill shows its question count and whether it reaches the
 
 ## 6. Video quizzes (Canvas Studio) — phase 4
 
+**Built 2026-12-23:** each Studio video becomes a video lesson that needs its
+video (`docs/review/question-types.md`, part 11). Still open: its questions and
+their times. The lesson already takes timed questions (`add_video_question`), so
+what's missing is a way to get them out of Studio.
+
 - Studio media sits outside the course export (embedded as LTI links), so
   the importer finds the embeds and lists them.
 - Videos the teacher uploaded can be downloaded from Studio (with

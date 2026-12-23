@@ -1,5 +1,6 @@
 "use client";
 
+import { TextWithLinks } from "@/app/ui/text-with-links";
 import { PageTop } from "@/app/ui/page-top";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useTransition } from "react";
@@ -195,7 +196,7 @@ export function StudentVideo({ video, questions, now, back }: { video: MyVideo; 
       {video.note && (
         <div className="rounded-lg border border-slate-200 bg-white px-4 py-3 text-sm whitespace-pre-wrap text-slate-800">
           <p className="mb-1 text-xs font-semibold text-slate-500">From your teacher</p>
-          {video.note}
+          <TextWithLinks text={video.note} />
         </div>
       )}
 

@@ -6,6 +6,7 @@
 //   $WIKI_REFERENCE$ / $CANVAS_OBJECT_REFERENCE$ links → the item made from it
 //   anything else pointing into Canvas → its words only, never a link
 //   iframes → an allowlisted embed, else a link; Canvas video → "Video needed"
+//   Canvas Studio's videos → a link to the video lesson made for each
 //   equation pictures and MathML → math
 //
 // The result always goes through the editor's own sanitizer, so nothing
@@ -15,6 +16,7 @@ import { readEmbed } from "@/lib/embeds";
 import { sanitizeRich } from "@/lib/rich-text-levels";
 import { attribute, decodeEntities, equationOf } from "./html-text";
 import type { Note } from "./plan";
+import { isStudioHost, studioVideo, studioVideosIn } from "./studio";
 
 /** A file uploaded during review, as saved on the import. */
 export type ImportedFile = { id: string; name: string; bytes: number; mime: string; width: number | null; height: number | null };
@@ -24,6 +26,8 @@ export type PageContext = {
   file(path: string): ImportedFile | null;
   /** A STEMwise item made from a Canvas page (by its address name), assignment or quiz (by id), as [kind, id], or null. */
   item(kind: "page" | "assignment" | "quiz", ref: string): [string, string] | null;
+  /** The video lesson made for a Studio video, as [kind, id], or null. */
+  lesson?(key: string): [string, string] | null;
   /** The course's Canvas address host ("school.instructure.com"), to strip links to it. */
   canvasHost: string | null;
 };
@@ -58,7 +62,7 @@ export function filesUsedBy(html: string): string[] {
   return [...out];
 }
 
-const isCanvasHost = (host: string, ctx: PageContext) => /(^|\.)instructure\.com$/i.test(host) || (ctx.canvasHost !== null && host.toLowerCase() === ctx.canvasHost);
+const isCanvasHost = (host: string, ctx: PageContext) => /(^|\.)instructure\.com$/i.test(host) || isStudioHost(host) || (ctx.canvasHost !== null && host.toLowerCase() === ctx.canvasHost);
 
 function hostOf(url: string): string | null {
   try {
@@ -101,11 +105,21 @@ export function convertCanvasPage(raw: string, ctx: PageContext): ConvertedPage 
     return esc(decodeEntities(m.replace(/<[^>]+>/g, " ")).replace(/\s+/g, " ").trim());
   });
 
+  // Studio videos: a link to the lesson made for each.
+  const lessonOf = (address: string) => {
+    const v = studioVideo(address);
+    return v ? (ctx.lesson?.(v.key) ?? null) : null;
+  };
+  const studio = studioVideosIn(html);
+  const only = studio.length === 1 ? (ctx.lesson?.(studio[0].key) ?? null) : null;
+
   // Iframes: an allowlisted site's embed; Canvas's own players need the video added; anything else, a link.
   html = html.replace(/<iframe\b([^>]*)>(?:[\s\S]*?<\/iframe\s*>)?/gi, (_m, attrs: string) => {
     const src = (attribute(attrs, "src") ?? "").trim();
     const title = (attribute(attrs, "title") ?? "").trim();
     const host = hostOf(src);
+    const lesson = lessonOf(src);
+    if (lesson) return block(`<p>Video: <a data-item="${lesson[0]}:${lesson[1]}" href="/go/${lesson[0]}/${lesson[1]}">${esc(title || "Watch the video")}</a></p>`);
     if (!src || src.startsWith("/") || src.startsWith("$") || (host && isCanvasHost(host, ctx)) || /media_objects|external_tools|lti/i.test(src)) {
       return videoNeeded(title);
     }
@@ -213,6 +227,9 @@ export function convertCanvasPage(raw: string, ctx: PageContext): ConvertedPage 
       bump("links-to-missing");
       return inner;
     }
+    // A Studio video's own address, or "or click here" beside its player.
+    const lesson = lessonOf(href) ?? (studioVideo(href) ? only : null);
+    if (lesson) return `<a data-item="${lesson[0]}:${lesson[1]}" href="/go/${lesson[0]}/${lesson[1]}">${inner}</a>`;
     if (href.startsWith("$") || href.startsWith("/")) {
       bump("canvas-links-removed");
       return inner;
@@ -226,7 +243,7 @@ export function convertCanvasPage(raw: string, ctx: PageContext): ConvertedPage 
   });
 
   // Anything still pointing into Canvas (a stray src or href): its words only.
-  html = html.replace(/\s(?:href|src)\s*=\s*["'](?:\$[A-Z_-]+\$|https?:\/\/[^"']*instructure\.com)[^"']*["']/gi, "");
+  html = html.replace(/\s(?:href|src)\s*=\s*["'](?:\$[A-Z_-]+\$|https?:\/\/[^"']*instructure(?:media)?\.com)[^"']*["']/gi, "");
 
   // Clean to the Full level, then put each block (picture, file, embed, box)
   // after the paragraph it sat in, and clean again.

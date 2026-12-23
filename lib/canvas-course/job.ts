@@ -16,6 +16,7 @@ import { convertCanvasPage, type ImportedFile } from "./page-html";
 import type { GradeSetup } from "./grade-setup";
 import { planCourse, planGrades, suggestedShift, type PlannedItem } from "./plan";
 import { readCourse, type CourseExport } from "./read-course";
+import { noteWords, studioSource } from "./studio";
 
 const BUCKET = "course-imports";
 /** Stop before the server's own limit (300 s), so a step is never cut in half. */
@@ -113,9 +114,9 @@ async function stage(db: SupabaseClient, importId: string, token: string, items:
   }
 }
 
-type Waiting = { id: string; kind: "unit" | "skill" | "quiz" | "page" | "note"; merge_into: string | null };
-/** Units, then skills, then the ones combined into them, then what uses them, then pages (which link to all of it) and headings and links. */
-const turn = (i: Waiting) => (i.kind === "unit" ? 0 : i.kind === "skill" ? (i.merge_into ? 2 : 1) : i.kind === "quiz" ? 3 : 4);
+type Waiting = { id: string; kind: "unit" | "skill" | "quiz" | "page" | "note"; merge_into: string | null; role: string | null };
+/** Units, then skills, then the ones combined into them, then Studio videos (each sits just before what it was in), then quizzes, then pages (which link to all of it) and headings and links. */
+const turn = (i: Waiting) => (i.kind === "unit" ? 0 : i.kind === "skill" ? (i.merge_into ? 2 : 1) : i.role === "video" ? 3 : i.kind === "quiz" ? 4 : 5);
 const step = (kind: Waiting["kind"]) => (kind === "page" ? "import_course_page" : kind === "note" ? "import_course_note" : "import_course_item");
 
 async function importStep(db: SupabaseClient, importId: string, token: string, stopAt: number) {
@@ -123,7 +124,7 @@ async function importStep(db: SupabaseClient, importId: string, token: string, s
   for (let from = 0; ; from += 1000) {
     const { data, error } = await db
       .from("course_import_items")
-      .select("id, kind, merge_into")
+      .select("id, kind, merge_into, role:content->>role")
       .eq("import_id", importId)
       .eq("status", "waiting")
       .order("position")
@@ -158,7 +159,7 @@ async function importStep(db: SupabaseClient, importId: string, token: string, s
   await db.rpc("finish_course_import", { p_import_id: importId, p_token: token });
 }
 
-type PageRow = { id: string; source_id: string; html: string | null; slug: string | null };
+type PageRow = { id: string; source_id: string; result_kind: string | null; html: string | null; slug: string | null };
 
 /**
  * Pages' text (R5), once every page, quiz and unit has its STEMwise address:
@@ -170,7 +171,7 @@ async function fillStep(db: SupabaseClient, importId: string, token: string, sto
   for (let from = 0; ; from += 200) {
     const { data, error } = await db
       .from("course_import_items")
-      .select("id, source_id, html:content->>html, slug:content->>slug")
+      .select("id, source_id, result_kind, html:content->>html, slug:content->>slug")
       .eq("import_id", importId)
       .eq("kind", "page")
       .in("status", ["imported", "skipped"])
@@ -208,8 +209,12 @@ async function fillStep(db: SupabaseClient, importId: string, token: string, sto
         if (!source) return null;
         return items.get(`${kind === "quiz" ? "quiz" : "resource"}:${source}`) ?? null;
       },
+      lesson: (key) => items.get(`resource:${studioSource(key)}`) ?? null,
     });
-    const text = converted.html
+    // A video lesson's note to students is plain words, with any link written out.
+    const video = page.result_kind === "video";
+    if (video && /data-file|data-embed|<table/.test(converted.html)) converted.notes.push({ code: "video-note-plain" });
+    const text = video ? noteWords(converted.html) : converted.html
       .replace(/<[^>]+>/g, " ")
       .replace(/&nbsp;/g, " ")
       .replace(/&amp;/g, "&")
@@ -255,27 +260,28 @@ async function uploadedFiles(db: SupabaseClient, saved: Record<string, { id?: st
 
 /**
  * Where a Canvas page, assignment or quiz went in this class, by every import
- * so far: "resource:<canvas id>" (a hand-in too) or "quiz:<canvas id>" -> [link kind, activity].
+ * so far: "resource:<canvas id>" (a hand-in or video lesson too) or "quiz:<canvas id>" -> [link kind, activity].
  */
 async function itemAddresses(db: SupabaseClient, courseId: string): Promise<Map<string, [string, string]> | null> {
   const { data: links, error } = await db
     .from("canvas_links")
     .select("kind, source_id, target_id")
     .eq("course_id", courseId)
-    .in("kind", ["resource", "practice", "assessment", "hand_in"]);
+    .in("kind", ["resource", "practice", "assessment", "hand_in", "video"]);
   if (error) return null;
   const { data: acts, error: actsError } = await db
     .from("activities")
-    .select("id, review_id, assessment_id, resource_id, hand_in_id")
+    .select("id, review_id, assessment_id, resource_id, hand_in_id, video_id")
     .eq("course_id", courseId)
     .is("archived_at", null);
   if (actsError) return null;
   const activity = new Map<string, string>();
-  for (const a of acts as { id: string; review_id: string | null; assessment_id: string | null; resource_id: string | null; hand_in_id: string | null }[]) {
+  for (const a of acts as { id: string; review_id: string | null; assessment_id: string | null; resource_id: string | null; hand_in_id: string | null; video_id: string | null }[]) {
     if (a.review_id) activity.set(`practice:${a.review_id}`, a.id);
     if (a.assessment_id) activity.set(`assessment:${a.assessment_id}`, a.id);
     if (a.resource_id) activity.set(`resource:${a.resource_id}`, a.id);
     if (a.hand_in_id) activity.set(`hand_in:${a.hand_in_id}`, a.id);
+    if (a.video_id) activity.set(`video:${a.video_id}`, a.id);
   }
   const out = new Map<string, [string, string]>();
   for (const l of links as { kind: string; source_id: string; target_id: string }[]) {
@@ -284,7 +290,8 @@ async function itemAddresses(db: SupabaseClient, courseId: string): Promise<Map<
     if (l.kind === "practice" || l.kind === "assessment") out.set(`quiz:${l.source_id}`, [l.kind, act]);
     // One that's here both ways (an older import made a resource): the hand-in.
     else if (l.kind === "hand_in") out.set(`resource:${l.source_id}`, ["handin", act]);
-    else if (out.get(`resource:${l.source_id}`)?.[0] !== "handin") out.set(`resource:${l.source_id}`, ["resource", act]);
+    else if (l.kind === "video") out.set(`resource:${l.source_id}`, ["video", act]);
+    else if (!["handin", "video"].includes(out.get(`resource:${l.source_id}`)?.[0] ?? "")) out.set(`resource:${l.source_id}`, ["resource", act]);
   }
   return out;
 }

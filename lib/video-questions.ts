@@ -193,6 +193,7 @@ export function questionsLabel(total: number, possible: number): string | null {
 /** The Settings tab's "counts toward the grade" sentence. */
 export function gradedText(graded: number, total: number, source: string): string {
   if (source === "drive") return "Not graded: Google Drive videos can't have questions.";
+  if (source === "needed" && total === 0) return "Not graded yet: add its video, then its questions.";
   if (total === 0) return "Not graded: it has no questions yet. Watching alone earns nothing.";
   if (graded === 0) return "Not graded: none of its questions are graded. Watching alone earns nothing.";
   return `Counts toward the grade: points from ${graded} graded ${graded === 1 ? "question" : "questions"}. Watching alone earns nothing.`;

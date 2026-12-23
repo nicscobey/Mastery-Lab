@@ -113,7 +113,7 @@ export type ClassVideo = {
   activityId: string;
   videoId: string;
   title: string;
-  source: "youtube" | "vimeo" | "file" | "drive";
+  source: "youtube" | "vimeo" | "file" | "drive" | "needed";
   durationSeconds: number | null;
   archived: boolean;
   unitId: string | null;

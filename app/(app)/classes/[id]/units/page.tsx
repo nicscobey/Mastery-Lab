@@ -185,7 +185,8 @@ function boardSections(content: ClassContent, now: Date, toGrade: Record<string,
       ...seen(v.assignments),
       // A video with no questions shows at once, to every period (design §1).
       immediate: v.questions === 0,
-      blocked: [],
+      canvasDue: dues.get(`video:${v.videoId}`) ?? null,
+      blocked: v.source === "needed" ? [{ text: "It needs its video first.", href: videoPath(course.id, v.videoId), fix: "Add the video" }] : [],
       due: dueSummary(
         live.map((x) => x.dueAt),
         now,

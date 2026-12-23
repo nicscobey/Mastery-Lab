@@ -10,6 +10,7 @@ import { planGradeSetup, type GradeSetup, type ItemGrade } from "./grade-setup";
 import { filesUsedBy } from "./page-html";
 import type { CourseDoc, CourseExport, CourseQuiz } from "./read-course";
 import { itemKey, rowNoteId, startsOf, tableChanges, tableUnitId, type TablePlan, type TableRowPlan } from "./table-choice";
+import { studioSource, studioTitle, studioVideo, studioVideosIn } from "./studio";
 
 export type QuizBlock =
   | { kind: "question"; question: CourseQuestion }
@@ -26,7 +27,7 @@ export type QuizSettings = {
   attempt_counts: "highest" | "latest" | "average";
 };
 /** A page's role (R5): what it becomes. */
-export type PageRole = "page" | "front" | "assignment" | "syllabus" | "files";
+export type PageRole = "page" | "front" | "assignment" | "syllabus" | "files" | "video";
 /** An export file a page uses, with its size (for "1.4 GB to upload"). */
 export type PageFile = { path: string; bytes: number };
 /** Something about an item the teacher should know; `code` is worded in report.ts. */
@@ -34,7 +35,7 @@ export type Note = { code: string; count?: number; text?: string; total?: number
 /** U6: a heading, text or link in a unit (from a module, or a home-page table's row). */
 export type NoteKind = "heading" | "text" | "link";
 /** What a quiz or a Canvas assignment becomes. */
-export type ItemTarget = "practice" | "assessment" | "hand_in" | "resource";
+export type ItemTarget = "practice" | "assessment" | "hand_in" | "resource" | "video";
 /** An item's grade in Canvas, and how students hand it in (assignments): online, on paper or in class, or neither. */
 export type PlannedGrade = ItemGrade & {
   handsIn: "online" | "paper" | null;
@@ -61,6 +62,8 @@ export type PlannedItem = {
     html?: string;
     files?: PageFile[];
     slug?: string;
+    /** A Canvas Studio video: becomes a video lesson that needs its video. `quiz`: it had questions; `points`: worth in Canvas. */
+    video?: { quiz: boolean; points?: number };
     /** U6 notes: what it is; a link's address; text's words (Short level HTML and plain); a heading's days. */
     note?: NoteKind;
     url?: string;
@@ -354,6 +357,9 @@ function planFrontTable(course: CourseExport, items: PlannedItem[], today: Date)
   // Course items by what a link names: pages by address name, assignments and quizzes by id.
   const bySlug = new Map(items.filter((i) => i.kind === "page" && i.content.slug).map((i) => [i.content.slug!.toLowerCase(), i]));
   const byId = new Map(items.filter((i) => i.kind === "page" || i.kind === "quiz").map((i) => [i.source_id, i]));
+  // A page's Studio videos go where it goes, just before it.
+  const lessons = new Map(items.filter((i) => i.content.role === "video").map((i) => [i.source_id, i]));
+  const lessonsOf = (i: PlannedItem) => studioVideosIn(i.content.html ?? i.content.settings?.instructions ?? "").flatMap((v) => lessons.get(studioSource(v.key)) ?? []);
   const target = (kind: string, ref: string) => (kind === "page" ? bySlug.get(ref.toLowerCase()) : byId.get(ref)) ?? null;
   const moduleTitle = new Map(course.modules.map((m) => [m.id, m.title]));
 
@@ -430,13 +436,15 @@ function planFrontTable(course: CourseExport, items: PlannedItem[], today: Date)
             plan.missing += 1;
             continue;
           }
-          const key = itemKey(t.kind, t.source_id);
-          if (claimed.has(key) || r.items.length >= 50) continue;
-          claimed.add(key);
-          r.items.push(key);
-          plan.homes[key] = { unit: t.unit_source_id, include: t.include };
-          t.table_place = place(2 + r.items.length);
-          modules ??= t.unit_source_id;
+          for (const i of [...lessonsOf(t), t]) {
+            const key = itemKey(i.kind, i.source_id);
+            if (claimed.has(key) || r.items.length >= 50) continue;
+            claimed.add(key);
+            r.items.push(key);
+            plan.homes[key] = { unit: i.unit_source_id, include: i.include };
+            i.table_place = place(2 + r.items.length);
+            modules ??= i.unit_source_id;
+          }
         }
       }
       // Where a unit starts, and its name.
@@ -536,6 +544,28 @@ function assignmentPlan(d: CourseDoc): { target: ItemTarget; handsIn: PlannedGra
   return { target: handsIn ? "hand_in" : "resource", handsIn, fileTypes: types, notes };
 }
 
+/** An assignment that is a Studio video, not one with a video in its instructions. Scored ones had questions, whatever way they were opened. */
+function studioAssignment(d: CourseDoc): { quiz: boolean; points?: number } | null {
+  const video = d.tool ? studioVideo(d.tool) : null;
+  if (!video) return null;
+  const points = d.grade?.counts ? (d.grade.points ?? 0) : 0;
+  return { quiz: video.quiz || points > 0, ...(points > 0 ? { points } : {}) };
+}
+
+/** What a video lesson still needs once it's here. */
+const videoNotes = (video: { quiz: boolean; points?: number }): Note[] => [
+  { code: "video-file-needed" },
+  ...(video.quiz ? [{ code: "video-questions-needed", ...(video.points ? { count: video.points } : {}) }] : []),
+];
+
+const siteOf = (address: string): string => {
+  try {
+    return new URL(address).hostname.replace(/^www\./, "").slice(0, 100);
+  } catch {
+    return "";
+  }
+};
+
 /** The course's grade setup, as the review page first shows it; null when the export has none. */
 export const planGrades = (course: CourseExport, items: PlannedItem[]): GradeSetup | null =>
   planGradeSetup(course.grades, items.filter((i) => i.include && i.grade?.counts && i.target !== "resource").map((i) => i.grade!.group));
@@ -561,20 +591,50 @@ function planPages(course: CourseExport, others: PlannedItem[], placeOf: Map<str
     (d.role === "page" || d.role === "front") && !/<(img|iframe|video|audio|object|embed)\b/i.test(d.html) && d.html.replace(/<[^>]*>|&nbsp;|&#160;|\u00a0|\s/g, "") === "";
   const include = (d: CourseDoc) =>
     !isBlank(d) && (d.role === "syllabus" || (d.role === "front" ? !onlyModuleLinks(d.html) : d.moduleId !== null || graded(d)));
+  // Studio videos in an item's text: a video lesson each, just before it. The same video in two places is one lesson.
+  const lessons = new Map<string, PlannedItem>();
+  const lessonsIn = (html: string, item: Pick<PlannedItem, "title" | "unit_source_id" | "include" | "place" | "published">) => {
+    const here = studioVideosIn(html);
+    for (const [at, v] of here.entries()) {
+      const { title, ...where } = item;
+      const already = lessons.get(v.key);
+      if (already) {
+        // Its first place may stay behind while this one comes.
+        if (where.include && !already.include) Object.assign(already, where);
+        continue;
+      }
+      const lesson: PlannedItem = {
+        ...where, kind: "page", source_id: studioSource(v.key), title: studioTitle(v, title, at, here.length), target: "video", questions: 0,
+        content: { role: "video", video: { quiz: v.quiz } }, notes: videoNotes({ quiz: v.quiz }), skipped: [],
+      };
+      lessons.set(v.key, lesson);
+      pages.push(lesson);
+    }
+    return here.length;
+  };
+  for (const q of others) {
+    const count = q.kind === "quiz" ? lessonsIn(q.content.settings?.instructions ?? "", q) : 0;
+    // A quiz's instructions can't hold the link, so say where its video went.
+    if (count) q.notes.push({ code: "video-beside", count });
+  }
   for (const d of course.docs) {
+    const unit = d.role === "front" || d.role === "syllabus" ? null : d.moduleId;
+    lessonsIn(d.html, { title: d.title, unit_source_id: unit, include: include(d), place: placeOf.get(d.id) ?? null, published: d.published });
     const paths = filesUsedBy(d.html);
     for (const p of paths) used.add(p);
     const notes: Note[] = [];
-    const assignment = d.role === "assignment" ? assignmentPlan(d) : null;
+    const video = d.role === "assignment" ? studioAssignment(d) : null;
+    const assignment = video ? { target: "video" as const, handsIn: null, fileTypes: null, notes: videoNotes(video) } : d.role === "assignment" ? assignmentPlan(d) : null;
     if (assignment) notes.push(...assignment.notes);
+    if (d.tool && !video) notes.push({ code: "outside-tool", text: siteOf(d.tool) });
     if (d.sectionDates) notes.push({ code: "section-dates" });
     if (d.postsByHand && assignment?.target === "hand_in") notes.push({ code: "posted-by-hand" });
     if (isBlank(d)) notes.push({ code: "blank-page" });
     if (d.role === "front" && onlyModuleLinks(d.html)) notes.push({ code: "front-only-links" });
     pages.push({
-      kind: "page", source_id: d.id, title: d.title, unit_source_id: d.role === "front" || d.role === "syllabus" ? null : d.moduleId,
+      kind: "page", source_id: d.id, title: d.title, unit_source_id: unit,
       include: include(d), target: assignment?.target ?? null, questions: 0,
-      content: { role: d.role, html: d.html, files: withSize(paths.filter((p) => sizeOf.has(p))), ...(d.slug ? { slug: d.slug } : {}) },
+      content: { role: d.role, html: d.html, files: withSize(paths.filter((p) => sizeOf.has(p))), ...(d.slug ? { slug: d.slug } : {}), ...(video ? { video } : {}) },
       notes, skipped: [], place: placeOf.get(d.id) ?? null, published: d.published,
       ...(assignment && d.grade ? { grade: { ...d.grade, handsIn: assignment.handsIn, ...(assignment.fileTypes ? { fileTypes: assignment.fileTypes } : {}) } } : {}),
     });

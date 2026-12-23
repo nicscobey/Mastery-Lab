@@ -173,8 +173,9 @@ Leave the year out of dates in the current school year.
   nothing is typed twice ("Leaving Canvas", 2026-12-18).
 - [ ] **Canvas import:** old quizzes and essays, matching, ordering, sorting, hot
   spot and file upload questions are built (`docs/review/question-types.md`, part
-  8), and feedback for each answer (part 10). Left: Canvas Studio videos as video
-  lessons, text between questions, and formula questions. Later: rubrics, with
+  8), and feedback for each answer (part 10), and Canvas Studio videos as video lessons
+  (part 11). Left: the questions inside Studio videos, which the export doesn't
+  have, text between questions, and formula questions. Later: rubrics, with
   full rubrics (2026-12-23, item 2), and announcements, with class news
   ("Designed as one" › 2).
 - [ ] **Grading:** essays and typed or file hand-ins (2026-12-18, items 1 and 2),

@@ -1,5 +1,6 @@
 "use client";
 
+import { CanvasDueNote } from "@/app/ui/canvas-due-note";
 import { AssignButton, MissingDue, useAssignedToast } from "@/app/ui/assign-button";
 import { GradeCategoryRow, PICK_CATEGORY, SemesterRow, type CategoryChoice } from "@/app/ui/item-grading";
 import { useRouter } from "next/navigation";
@@ -13,10 +14,11 @@ import { ConfirmDatesRow, useWorkDates } from "@/app/ui/confirm-dates";
 import { SavedCheck, useAutosave } from "@/app/ui/save-status";
 import type { ItemSemester } from "@/lib/semester-data";
 import { PickFromBank, QuestionEditor, QuestionList, QuestionTimeline } from "@/app/ui/video/video-questions";
-import { LinkProblem, PendingChanges, ReplaceVideo } from "@/app/ui/video/video-attention";
+import { LinkProblem, PendingChanges, ReplaceVideo, VideoNeeded } from "@/app/ui/video/video-attention";
 import { ResultsPanel } from "@/app/ui/video/video-results";
 import { VideoPlayer, type PlayerHandle } from "@/app/ui/video/video-player";
 import type { TabStatus } from "@/lib/assessment-page";
+import { pointsText } from "@/lib/canvas-course/report";
 import { changeLine } from "@/lib/open-work";
 import { assignVideo, saveVideoLength, saveVideoPeriod, saveVideoSettings } from "@/lib/video-actions";
 import type { TeacherVideo, VideoPeriodRow, VideoSkill, VideoStudentRow } from "@/lib/video-data";
@@ -77,6 +79,7 @@ export function VideoBuilder({
   now,
   teacherEmail,
   teacherId,
+  canvasDue,
 }: {
   courseId: string;
   breadcrumb: React.ReactNode;
@@ -97,6 +100,8 @@ export function VideoBuilder({
   teacherEmail: string | null;
   /** The teacher's own folder for new question pictures. */
   teacherId: string;
+  /** When it was due in Canvas, if that's still to come. */
+  canvasDue: string | null;
   periods: VideoPeriodRow[];
   /** The class's live periods it isn't assigned to yet. */
   unassigned: { id: string; label: string }[];
@@ -120,7 +125,7 @@ export function VideoBuilder({
   const category = graded > 0 ? { courseId, activityId, categories, value: categoryId, onSaved: setCategoryId } : null;
   const statuses: Record<VideoTab, TabStatus> = {
     video: {
-      tone: "done",
+      tone: video.source === "needed" ? "warn" : "done",
       text: [
         SOURCE_LABELS[video.source],
         video.durationSeconds ? formatTime(video.durationSeconds) : null,
@@ -183,7 +188,7 @@ export function VideoBuilder({
             onCategorySaved={setCategoryId}
           />
         ),
-        periods: <PeriodsPanel courseId={courseId} video={video} periods={periods} unassigned={unassigned} rowActions={rowActions} category={category} />,
+        periods: <PeriodsPanel courseId={courseId} video={video} periods={periods} unassigned={unassigned} rowActions={rowActions} category={category} canvasDue={canvasDue} />,
         results: (
           <ResultsPanel
             courseId={courseId}
@@ -232,10 +237,16 @@ function VideoTabPanel({
   };
   const reported = useRef(false);
   const disabled = video.archived;
+  const needed = video.source === "needed";
+  const wasWorth = video.fromCanvas?.quiz ? video.fromCanvas.points : null;
 
   return (
     <div className="grid gap-6 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
       <div className="space-y-3">
+        {needed ? (
+          <VideoNeeded courseId={courseId} videoId={video.id} quiz={video.fromCanvas?.quiz ?? false} points={wasWorth} questions={questions.length} />
+        ) : (
+        <>
         <VideoPlayer
           ref={player}
           key={video.url}
@@ -259,7 +270,9 @@ function VideoTabPanel({
             Open the original
           </a>
         </p>
-        <section aria-labelledby="video-questions" className="space-y-3">
+        </>
+        )}
+        <section aria-labelledby="video-questions" className={`space-y-3 ${needed ? "pt-3" : ""}`}>
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 id="video-questions" className="text-xl font-bold text-slate-900">
               Questions{questions.length ? ` (${questions.length})` : ""}
@@ -275,7 +288,7 @@ function VideoTabPanel({
                   }}
                   data-testid="add-question"
                 >
-                  + Add question at {formatTime(Math.round(Math.max(now, range.start)))}
+                  {needed ? "+ Add question" : `+ Add question at ${formatTime(Math.round(Math.max(now, range.start)))}`}
                 </button>
                 <button
                   type="button"
@@ -307,11 +320,15 @@ function VideoTabPanel({
             <p className="empty-state p-4 text-sm" data-testid="video-no-questions">
               {video.source === "drive"
                 ? "Google Drive videos can't have questions: Drive's player can't be paused for them. Students can watch it, and it isn't graded."
+                : needed
+                ? "You can write its questions now, each with the time it pauses the video, or wait until the video is here."
+                : video.fromCanvas?.quiz
+                ? `In Canvas this video had questions${wasWorth ? `, worth ${pointsText(wasWorth)}` : ""}. Canvas Studio leaves them out of the file, so add them here. Pause where you want one, then + Add question.`
                 : "Students can watch this video, but it won't count toward the grade until you add a question. Pause where you want one, then + Add question."}
             </p>
           )}
         </section>
-        {!disabled && (
+        {!disabled && !needed && (
           <div className="rounded-lg border border-slate-200 bg-white p-4">
             <ReplaceVideo courseId={courseId} videoId={video.id} />
           </div>
@@ -355,7 +372,7 @@ function VideoTabPanel({
         )}
         {!panel && (
           <>
-            {video.source !== "drive" && <TrimFields courseId={courseId} video={video} disabled={disabled} />}
+            {video.source !== "drive" && !needed && <TrimFields courseId={courseId} video={video} disabled={disabled} />}
             <NoteField courseId={courseId} video={video} disabled={disabled} />
           </>
         )}
@@ -713,8 +730,10 @@ function PeriodsPanel({
   unassigned,
   rowActions,
   category,
+  canvasDue,
 }: {
   category: Category | null;
+  canvasDue: string | null;
   courseId: string;
   video: TeacherVideo;
   periods: VideoPeriodRow[];
@@ -756,7 +775,12 @@ function PeriodsPanel({
           <p className="mt-2 text-xs text-slate-600">Not graded, so there&rsquo;s no late penalty. Due times show on students&rsquo; Home.</p>
         </section>
       )}
-      {!video.archived && unassigned.length > 0 && <AssignPlanner courseId={courseId} videoId={video.id} unassigned={unassigned} first={periods.length === 0} category={category} />}
+      {video.source === "needed" && (
+        <p className="empty-state p-4 text-sm" data-testid="video-needed-first">
+          Add its video on the Video &amp; questions tab first. Then you can assign it.
+        </p>
+      )}
+      {!video.archived && video.source !== "needed" && unassigned.length > 0 && <AssignPlanner courseId={courseId} videoId={video.id} unassigned={unassigned} first={periods.length === 0} category={category} canvasDue={canvasDue} />}
       {!video.archived && unassigned.length === 0 && periods.length > 0 && (
         <p className="text-sm text-slate-600">Assigned to every period of this class.</p>
       )}
@@ -827,7 +851,9 @@ function AssignPlanner({
   unassigned,
   first,
   category,
+  canvasDue,
 }: {
+  canvasDue: string | null;
   courseId: string;
   videoId: string;
   unassigned: { id: string; label: string }[];
@@ -844,7 +870,7 @@ function AssignPlanner({
   // Nothing ticked in advance: the teacher picks who gets it.
   const [chosen, setChosen] = useState<Set<string>>(() => new Set());
   const [opensAt, setOpensAt] = useState<string | null>(null);
-  const [dueAt, setDueAt] = useState<string | null>(null);
+  const [dueAt, setDueAt] = useState<string | null>(canvasDue);
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
   const n = chosen.size;
@@ -908,6 +934,7 @@ function AssignPlanner({
           <DateTimeInput label="Due" value={dueAt} onChange={setDueAt} placeholder="No due date" testId="video-assign-due" />
         </div>
       </div>
+      {canvasDue && dueAt === canvasDue && <CanvasDueNote dueAt={canvasDue} />}
       {asked && category && <GradeCategoryRow {...category} />}
       {error && (
         <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">

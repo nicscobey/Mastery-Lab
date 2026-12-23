@@ -63,7 +63,7 @@ export const cancelCourseImport = async (courseId: string, importId: string) => 
 
 export type ImportChoice = {
   ids: string[];
-  set: Partial<{ include: boolean; title: string; target: "practice" | "assessment" | "hand_in" | "resource"; merge_into: string | null; existing_id: string | null; unit_source_id: string | null }>;
+  set: Partial<{ include: boolean; title: string; target: "practice" | "assessment" | "hand_in" | "resource" | "video"; merge_into: string | null; existing_id: string | null; unit_source_id: string | null }>;
 };
 // unit_source_id: R5's "Put in unit" for pages.
 const KEYS = new Set(["include", "title", "target", "merge_into", "existing_id", "unit_source_id"]);

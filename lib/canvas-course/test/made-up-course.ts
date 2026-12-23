@@ -394,6 +394,33 @@ export function kindsFiles(): ZipFile[] {
   ];
 }
 
+const STUDIO = "https://school.instructuremedia.com";
+/** A Studio video in a page, as Canvas writes it: its own launch address around Studio's. */
+export const studioFrame = (media: string, title?: string) =>
+  `<iframe class="lti-embed"${title === undefined ? "" : ` title="${xml(title)}"`} src="$CANVAS_COURSE_REFERENCE$/external_tools/retrieve?display=borderless&amp;url=${encodeURIComponent(
+    `${STUDIO}/lti/launch?custom_arc_launch_type=thumbnail_embed&custom_arc_media_id=${media}&custom_arc_start_at=0`,
+  )}" width="480" height="278"></iframe>`;
+export const STUDIO_MEDIA = "0a1b2c3d-1111-4222-8333-444455556666-77";
+/** What madeUpCourse's `studio` adds. */
+const studioFiles = (due: string): ZipFile[] => [
+  {
+    name: "as6/assignment_settings.xml",
+    data: `${head}${assignmentXml("as6", "Watch: Whisking", { group: "grp1", points: 11, due, types: "external_tool" }).replace(
+      "</assignment>",
+      `<external_tool_url>${xml(`${STUDIO}/lti/launch?custom_arc_embedding_id=12-AbCdEfGh&custom_arc_launch_type=quiz_embed`)}</external_tool_url></assignment>`,
+    )}`,
+  },
+  {
+    name: "as6/watch-whisking.html",
+    data: '<html><body><p>Watch the video and answer its questions.</p><ul><li><a href="https://docs.google.com/document/d/made-up/edit?a=1&amp;b=2">Blank notes</a></li></ul></body></html>',
+  },
+  { name: "as7/assignment_settings.xml", data: head + assignmentXml("as7", "Notes: Folding", { group: "grp1", points: 5, types: "online_upload" }) },
+  {
+    name: "as7/notes-folding.html",
+    data: `<html><body><p>Watch the video below (or <a href="${STUDIO}/embed/99998888-1111-4222-8333-444455556666">click here</a>) and send your notes.</p><p>${studioFrame(STUDIO_MEDIA, "Folding batter.mp4")}</p></body></html>`,
+  },
+];
+
 /**
  * The course. Banks: Yeast (12 that can come over), Flour (4 that can, 5 that
  * can't), Sugar (3, used by no quiz), Pictures only (none can). Quizzes:
@@ -414,8 +441,12 @@ export function kindsFiles(): ZipFile[] {
  * Watch the oven (an outside tool, Labs), Say hello (not graded), Wash up (on
  * paper, Old stuff, 4, in Week 2). The Week 1
  * test is in Tests, 50 points, due `due`.
+ *
+ * With `studio` (and `grades`): two Canvas Studio videos in Week 2. Watch:
+ * Whisking is one, a quiz worth 11 points, due `due`; Notes: Folding is a
+ * hand-in with one in its instructions.
  */
-export function madeUpCourse({ title = "Kitchen Science", tag = "", extra = [], pages = false, grades = false, due = "2027-01-15T07:59:59Z" }: { title?: string; tag?: string; extra?: ZipFile[]; pages?: boolean; grades?: boolean; due?: string } = {}): ZipFile[] {
+export function madeUpCourse({ title = "Kitchen Science", tag = "", extra = [], pages = false, grades = false, studio = false, due = "2027-01-15T07:59:59Z" }: { title?: string; tag?: string; extra?: ZipFile[]; pages?: boolean; grades?: boolean; studio?: boolean; due?: string } = {}): ZipFile[] {
   made = 0;
   const t = (id: string) => `${id}${tag}`;
   const res = (id: string, href: string) => `<resource identifier="${id}" type="webcontent" href="${href}"><file href="${href}"/></resource>`;
@@ -448,6 +479,7 @@ export function madeUpCourse({ title = "Kitchen Science", tag = "", extra = [], 
         ["Quizzes::Quiz", t("quiz5"), "Essay day"],
         ["Quizzes::Quiz", t("quiz6"), "Lost quiz"],
         ...(grades ? ([["Assignment", "as5", "Wash up"]] as [string, string, string][]) : []),
+        ...(studio ? ([["Assignment", "as6", "Watch: Whisking"], ["Assignment", "as7", "Notes: Folding"]] as [string, string, string][]) : []),
         ...(pages ? ([["WikiPage", t("pg3"), "Mixing"]] as [string, string, string][]) : []),
       ])}${moduleXml(t("mod1"), 1, "Week 1: Bread & butter", [
         ["ContextModuleSubHeader", "", "Read first"],
@@ -492,6 +524,7 @@ export function madeUpCourse({ title = "Kitchen Science", tag = "", extra = [], 
     ...quiz(t("quiz5"), "Essay day", [item("<p>Explain eggs.</p>", { type: "formula_question", choices: [] })], { minutes: 20 }),
     ...quiz(t("quiz6"), "Lost quiz", [], { minutes: 20 }),
     ...(grades ? gradedWork(due) : []),
+    ...(studio ? studioFiles(due) : []),
     ...(grades ? [] : [{ name: "as1/assignment_settings.xml", data: `${head}<assignment identifier="as1"><title>Bake a loaf</title><submission_types>online_upload</submission_types></assignment>` }]),
     { name: "wiki_content/bread-notes.html", data: "<html><body>Notes about bread</body></html>" },
     { name: "wiki_content/a-page-on-its-own.html", data: "<html><body>Alone</body></html>" },

@@ -8,6 +8,7 @@ import { ActionButton } from "@/app/ui/action-button";
 import { UnassignButton } from "@/app/ui/assign-button";
 import { ToastProvider } from "@/app/ui/toast";
 import { MoreMenu } from "@/app/ui/assessment-after";
+import { getCanvasDue } from "@/lib/canvas-due";
 import { VideoBuilder } from "@/app/ui/video/video-builder";
 import { VideoBuilderSkeleton } from "@/app/ui/video/video-builder-skeleton";
 import { requireTeacher } from "@/lib/auth";
@@ -113,6 +114,7 @@ async function Video({ courseId, videoId, tab, isNew }: { courseId: string; vide
         <VideoBuilder
           key={periods.map((p) => `${p.id}:${p.archived}`).join()}
           courseId={courseId}
+          canvasDue={await getCanvasDue(courseId, "video", video.id)}
           breadcrumb={
             <nav aria-label="Breadcrumb" className="flex flex-wrap items-center gap-1.5 text-sm text-slate-600">
               <Link href={classPath(courseId)} className="font-medium hover:text-slate-900">

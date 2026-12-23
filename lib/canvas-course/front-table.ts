@@ -8,6 +8,7 @@
 // week-level rows, merged cells (colspan and rowspan), several tables on one
 // page, and bold or full-width rows that name a unit.
 
+import { isStudioHost } from "./studio";
 import { decodeEntities } from "./html-text";
 
 /** A day as a table writes it: the year only when the table says it. */
@@ -215,7 +216,7 @@ function rawTables(html: string): { start: number; end: number; rows: RawCell[][
 }
 
 const isCanvasHost = (host: string, canvasHost: string | null) =>
-  /(^|\.)instructure\.com$/i.test(host) || /(^|\.)canvaslms\.com$/i.test(host) || (canvasHost !== null && host === canvasHost);
+  /(^|\.)instructure\.com$/i.test(host) || /(^|\.)canvaslms\.com$/i.test(host) || isStudioHost(host) || (canvasHost !== null && host === canvasHost);
 
 /** A link, by where it goes. Canvas's own addresses are never kept. */
 export function readLink(href: string, text: string, canvasHost: string | null): RowLink | null {

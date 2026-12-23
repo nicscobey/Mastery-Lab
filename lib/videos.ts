@@ -2,7 +2,8 @@
 // builder, the student's player and the tests. No server or browser APIs, so
 // it's safe to import anywhere (unit tests: lib/test/videos.test.ts).
 
-export type VideoSource = "youtube" | "vimeo" | "file" | "drive";
+/** "needed": a lesson whose video is still to come (from a Canvas Studio import). It has no link and can't be assigned. */
+export type VideoSource = "youtube" | "vimeo" | "file" | "drive" | "needed";
 
 /** A link STEMwise can play, rebuilt in one standard form. */
 export type VideoLink = { source: VideoSource; url: string; providerId: string | null };
@@ -86,6 +87,7 @@ export const SOURCE_LABELS: Record<VideoSource, string> = {
   vimeo: "Vimeo",
   file: "Video file",
   drive: "Google Drive",
+  needed: "Needs its video",
 };
 
 /** A file's name without its extension, as a starting title: "Graphing motion". */

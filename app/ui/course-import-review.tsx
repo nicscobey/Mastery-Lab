@@ -529,11 +529,12 @@ function Review({ courseId, importId, courseTitle, initial, contents, units, ski
   );
 }
 
-const pick = ({ skills, practice, assessments, handIns, resources }: { skills: number; practice: number; assessments: number; handIns: number; resources: number }) => ({
+const pick = ({ skills, practice, assessments, handIns, videos, resources }: { skills: number; practice: number; assessments: number; handIns: number; videos: number; resources: number }) => ({
   skills,
   practice,
   assessments,
   handIns,
+  videos,
   resources,
 });
 
@@ -546,13 +547,14 @@ const ROLE_NAMES: Record<string, string> = {
   assignment: "Assignment",
   syllabus: "Syllabus",
   files: "Files",
+  video: "Video",
 };
 
 function PageRow({ page, change, units = [] }: { page: ImportItem; change: Change; units?: ImportItem[] }) {
   const role = page.role ?? "page";
-  const movable = (role === "page" || role === "assignment") && units.length > 0;
-  // A Canvas assignment: a hand-in, or instructions to read.
-  const choice = page.target !== null;
+  const movable = (role === "page" || role === "assignment" || role === "video") && units.length > 0;
+  // A Canvas assignment: a hand-in, or instructions to read. One that was a Studio video: a video lesson, or instructions.
+  const choice = page.target !== null && role !== "video";
   const g = page.grade;
   return (
     <li className="px-3 py-3" data-testid="import-page">
@@ -576,9 +578,9 @@ function PageRow({ page, change, units = [] }: { page: ImportItem; change: Chang
                   <select
                     className={inputClass}
                     value={page.target ?? "resource"}
-                    onChange={(e) => change([{ ids: [page.id], set: { target: e.target.value as "hand_in" | "resource" } }])}
+                    onChange={(e) => change([{ ids: [page.id], set: { target: e.target.value as "hand_in" | "resource" | "video" } }])}
                   >
-                    <option value="hand_in">Hand-in</option>
+                    {page.studio ? <option value="video">Video lesson</option> : <option value="hand_in">Hand-in</option>}
                     <option value="resource">Resource</option>
                   </select>
                 </label>
@@ -608,6 +610,8 @@ function PageRow({ page, change, units = [] }: { page: ImportItem; change: Chang
                 ? "Goes in the class's Syllabus tab, as a draft."
                 : role === "files"
                   ? `A resource listing ${countOf(page.files.length, "file")} (${sizeText(page.files.reduce((n, f) => n + f.bytes, 0))}).`
+                  : page.target === "video"
+                    ? "A video lesson that needs its video. You can't assign it until you add one."
                   : page.target === "hand_in"
                     ? `A hand-in${(g?.points ?? 0) > 0 ? ` worth ${pointsText(g!.points!)}` : ""}${page.files.length ? `, with ${countOf(page.files.length, "file")}` : ""}.${
                         g?.handsIn === "paper" ? " On paper or in class in Canvas: type its scores in Grades, or let students send a photo." : ""
