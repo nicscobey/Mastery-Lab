@@ -3,7 +3,7 @@
 import { useState, useTransition, type FormEvent } from "react";
 import { AssignNow } from "@/app/ui/assign-now";
 import { primaryButtonClass, secondaryButtonClass } from "@/app/ui/form-styles";
-import { LabPicture } from "@/app/ui/labs/lab-catalog";
+import { LabPicture } from "@/app/ui/labs/lab-picture";
 import { StatusBadge } from "@/app/ui/student-class-list";
 import { addLabToUnit } from "@/lib/lab-actions";
 import { labRunHref, labsForPicker, labSourceLine, type LabInfo } from "@/lib/labs/registry";

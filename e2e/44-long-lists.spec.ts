@@ -1,6 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { expect, test, type Page } from "@playwright/test";
-import { closeTour } from "./helpers";
+import { closeTour, unitMenu } from "./helpers";
 import { seed } from "./seed-data";
 
 // A full-size class (docs/review/long-lists.md): 150 students, 1,200 grade
@@ -79,6 +79,19 @@ test("the Units page fills its long menus only when they're used, and they still
   const third = page.getByLabel("Move Skill 003 to another unit");
   await third.hover();
   await expect(third.locator("option", { hasText: "Unit 2: Empty" })).toHaveCount(1);
+});
+
+// Dec 22: with no current unit, an imported class opened every unit at once.
+test("with no current unit, only the first unit opens; the rest open when asked", async ({ page }) => {
+  await page.goto(`/classes/${big.courseId}/units`);
+  const toggle = (title: string) => page.getByRole("region", { name: title, exact: true }).getByRole("button", { name: title, exact: true });
+  await unitMenu(page, "Unit 1: Everything", "Stop marking as current");
+  await expect(page.getByText("Current", { exact: true })).toHaveCount(0);
+  await page.reload();
+  await expect(toggle("Unit 1: Everything")).toHaveAttribute("aria-expanded", "true");
+  await expect(toggle("Unit 2: Empty")).toHaveAttribute("aria-expanded", "false");
+  await toggle("Unit 2: Empty").click();
+  await expect(toggle("Unit 2: Empty")).toHaveAttribute("aria-expanded", "true");
 });
 
 test("the class's other pages open too", async ({ page }) => {

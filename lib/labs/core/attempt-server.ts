@@ -53,9 +53,10 @@ const failure = (error: DbError): AttemptError => {
 
 /**
  * Resumes the student's attempt at this lab in this mode, or starts one
- * (`startNew`: abandons the one in progress first). With `assignmentId`,
- * the attempt is for that lab assignment (guided only): it never touches
- * free play or another class's attempt.
+ * (`startNew`: abandons the one in progress first). Always for a lab
+ * assignment open to the student, and guided: labs are done only when a
+ * teacher assigns them. The database checks the same
+ * (20270227120000_mastery_lab_labs_when_assigned.sql).
  */
 export async function startAttempt<Saved extends { attemptId: string; status: string }, Score>(
   lab: AttemptLab<Saved, Score>,
@@ -64,7 +65,7 @@ export async function startAttempt<Saved extends { attemptId: string; status: st
   assignmentId: unknown,
 ): Promise<AttemptResult<Saved, Score>> {
   if (mode !== "guided" && mode !== "free_play") return { error: "unavailable" };
-  if (assignmentId !== null && (typeof assignmentId !== "string" || !isUuid(assignmentId) || mode !== "guided")) {
+  if (typeof assignmentId !== "string" || !isUuid(assignmentId) || mode !== "guided") {
     return { error: "unavailable" };
   }
   const supabase = await createClient();
@@ -76,7 +77,7 @@ export async function startAttempt<Saved extends { attemptId: string; status: st
     p_assignment_id: assignmentId,
   });
   // An assignment that's closed or archived isn't "not a student": say it can't be saved.
-  if (error) return assignmentId && error.code === "42501" ? { error: "unavailable" } : failure(error);
+  if (error) return error.code === "42501" ? { error: "unavailable" } : failure(error);
   try {
     const attempt = lab.parse(data);
     if (lab.usable && !lab.usable(attempt)) return { error: "unavailable" };

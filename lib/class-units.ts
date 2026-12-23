@@ -21,8 +21,26 @@ export function unitStates(unitIdsInOrder: string[], currentUnitId: string | nul
   );
 }
 
-/** Only the current unit (and No unit) start expanded; with no current unit, all do. */
+/** Only the current unit starts expanded; with no current unit, all do, unless the class is big (startOpen). */
 export const startsExpanded = (state: UnitState) => state === "current" || state === "open";
+
+/** More rows than this are slow to draw at once on a slow computer (an imported class has hundreds). */
+const MANY_ROWS = 60;
+
+/**
+ * What starts open when the page opens, besides the current unit. With no
+ * current unit: every unit, or in a big class only the first with something in
+ * it. No unit starts open too, unless it holds a lot and there are units.
+ */
+export function startOpen(sections: Section[]): { all: boolean; first: string | null; noUnit: boolean } {
+  const rows = (s: Section | undefined) => (s ? s.activities.length + s.skills.length : 0);
+  const units = sections.filter((s) => s.id !== null);
+  return {
+    all: units.reduce((n, s) => n + rows(s), 0) <= MANY_ROWS,
+    first: (units.find((s) => rows(s) > 0) ?? units[0])?.id ?? null,
+    noUnit: units.length === 0 || rows(sections.find((s) => s.id === null)) <= MANY_ROWS,
+  };
+}
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
@@ -129,6 +147,62 @@ export function stepAmong(all: string[], shown: string[], id: string, direction:
   const i = shown.indexOf(id);
   const neighbor = i < 0 ? undefined : shown[direction === "up" ? i - 1 : i + 1];
   return neighbor === undefined ? null : all.indexOf(neighbor) + 1;
+}
+
+export type DropSide = "before" | "after";
+
+/**
+ * Which side of `target` a dragged item goes. Within its own list it takes the
+ * target's place: before it going up, after it going down, wherever on the row
+ * it's dropped. From another list, the half of the row decides. Null on itself.
+ */
+export function dropSide(ids: string[], dragged: string, target: string, lowerHalf: boolean): DropSide | null {
+  if (dragged === target) return null;
+  const from = ids.indexOf(dragged);
+  if (from < 0) return lowerHalf ? "after" : "before";
+  return ids.indexOf(target) < from ? "before" : "after";
+}
+
+/** The place (1-based, counted without the dragged item, as the database does) beside `target`; null if nothing would move. */
+export function besideRow(all: string[], dragged: string, target: string, side: DropSide): number | null {
+  const others = all.filter((id) => id !== dragged);
+  const at = others.indexOf(target);
+  if (at < 0) return null;
+  const position = at + (side === "before" ? 1 : 2);
+  return all.indexOf(dragged) === position - 1 ? null : position;
+}
+
+/** A move on the Units page: an item to a place in a unit (null: the end), or the units in a new order. */
+export type BoardMove =
+  | { kind: "activity" | "skill"; id: string; unitId: string | null; position: number | null }
+  | { kind: "units"; order: string[] };
+
+type Section = { id: string | null; activities: { activityId: string }[]; skills: { id: string }[] };
+
+function moved<T>(lists: T[][], idOf: (x: T) => string, id: string, to: number, position: number | null): T[][] {
+  const item = lists.flat().find((x) => idOf(x) === id);
+  if (!item || to < 0) return lists;
+  return lists.map((list, i) => {
+    if (i !== to && !list.includes(item)) return list;
+    const others = list.filter((x) => x !== item);
+    if (i === to) others.splice(position === null ? others.length : position - 1, 0, item);
+    return others;
+  });
+}
+
+/** The sections as they'll be once the move is saved, to show it at once. */
+export function applyMove<S extends Section>(sections: S[], move: BoardMove): S[] {
+  if (move.kind === "units") {
+    const place = (s: S) => (s.id === null ? move.order.length : move.order.indexOf(s.id));
+    return [...sections].sort((a, b) => place(a) - place(b));
+  }
+  const to = sections.findIndex((s) => s.id === move.unitId);
+  if (move.kind === "activity") {
+    const lists = moved(sections.map((s) => s.activities), (a) => a.activityId, move.id, to, move.position);
+    return sections.map((s, i) => (lists[i] === s.activities ? s : { ...s, activities: lists[i] }));
+  }
+  const lists = moved(sections.map((s) => s.skills), (k) => k.id, move.id, to, move.position);
+  return sections.map((s, i) => (lists[i] === s.skills ? s : { ...s, skills: lists[i] }));
 }
 
 /** "Periods 2, 3, 5" when every label is "Period N"; otherwise the labels: "Block A, Block B". */

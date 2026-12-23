@@ -120,8 +120,10 @@ export function BuilderShell({
     url.searchParams.set("tab", next);
     url.searchParams.delete("new");
     window.history.replaceState(window.history.state, "", url);
-    if (focus) tabRefs.current[tabs.indexOf(next)]?.focus();
-    else top.current?.scrollIntoView({ block: "start", behavior: "smooth" });
+    if (!focus) return top.current?.scrollIntoView({ block: "start", behavior: "smooth" });
+    tabRefs.current[tabs.indexOf(next)]?.focus({ preventScroll: true });
+    // Chosen from the tabs partway down a page: the new tab starts at its own beginning.
+    if (top.current && top.current.getBoundingClientRect().top < 0) top.current.scrollIntoView({ block: "start" });
   };
 
   // The address keeps the open tab and drops a new draft's ?new=1 (its name
@@ -151,8 +153,10 @@ export function BuilderShell({
           {/* Until the page can save, everything on it waits, and the pill says so: a click then would do nothing. Links still work. */}
           <fieldset disabled={!ready} aria-busy={!ready} data-testid="builder-controls" className={`min-w-0 ${ready ? "" : "cursor-progress"}`}>
             <legend className="sr-only">{{ assessment: "This assessment", practice: "This practice", video: "This video", handin: "This hand-in" }[kind]}</legend>
-            <header className="page-top sticky top-0 z-[26] pt-3 pb-3 sideways:relative" data-testid={`${kind}-header`}>
-              {breadcrumb}
+            {/* The name and the tabs stay in view together (app/look.css): the tabs never slide under the top. */}
+            <div className="editor-top">
+            <header className="page-top pt-3 pb-3" data-testid={`${kind}-header`}>
+              <div className="editor-back">{breadcrumb}</div>
               <div className="mt-2 flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
                 <div className="flex min-w-0 flex-1 flex-wrap items-center gap-3">
                   <NameField kind={kind} save={saveTitle} initial={title} autoSelect={isNew && ready} disabled={archived} />
@@ -233,6 +237,8 @@ export function BuilderShell({
                   </button>
                 );
               })}
+            </div>
+
             </div>
 
             <WaitingTooLong ready={ready} className="mt-4" />

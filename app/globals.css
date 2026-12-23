@@ -65,14 +65,14 @@ body {
     -webkit-appearance: none;
     appearance: none;
     flex-shrink: 0;
-    width: 1.375rem;
-    height: 1.375rem;
+    width: 1.125rem;
+    height: 1.125rem;
     margin: 0;
     border: 2px solid var(--color-navy);
     background-color: #fff;
     background-position: center;
     background-repeat: no-repeat;
-    background-size: 0.9375rem;
+    background-size: 0.75rem;
     cursor: pointer;
     vertical-align: middle;
     transition: background-color 120ms, border-color 120ms, box-shadow 120ms;
