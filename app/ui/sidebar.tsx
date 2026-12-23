@@ -4,6 +4,8 @@ import { Logo } from "@/app/ui/logo";
 import { PhoneMenu } from "@/app/ui/phone-menu";
 import { NavLinks, NavPlaceholder } from "@/app/ui/nav-link";
 import { getCurrentUser } from "@/lib/auth";
+import { waitingBy } from "@/lib/needs-grading";
+import { getWorkToGrade } from "@/lib/needs-grading-data";
 import { getClassChoices } from "@/lib/class-content";
 import { getStudentCourses } from "@/lib/student-pages-data";
 import { schoolYearFor } from "@/lib/school-year";
@@ -60,12 +62,13 @@ async function RoleNav() {
     if (user.isParent && courses.length === 0 && !user.isAdmin) return <NavLinks parentOnly />;
     return <NavLinks classes={courses.map((c) => ({ id: c.id, name: c.name }))} family={user.isParent} admin={user.isAdmin} />;
   }
-  const open = await getClassChoices(user.id);
+  const [open, toGrade] = await Promise.all([getClassChoices(user.id), getWorkToGrade()]);
+  const waiting = waitingBy(toGrade ?? [], "courseId");
   const thisYear = schoolYearFor(new Date());
   const classes = open
     .filter((c) => c.schoolYear === thisYear)
     .sort((a, b) => a.name.localeCompare(b.name))
-    .map((c) => ({ id: c.id, name: c.name }));
+    .map((c) => ({ id: c.id, name: c.name, toGrade: waiting[c.id] }));
   return <NavLinks teacher classes={classes} admin={user.isAdmin} family={user.isParent} />;
 }
 

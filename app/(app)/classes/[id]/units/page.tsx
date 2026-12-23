@@ -6,6 +6,8 @@ import { UndescribedPictures } from "@/app/ui/undescribed-pictures";
 import { UnitsBoard, type BoardFilter, type BoardSection } from "@/app/ui/units-board";
 import { requireTeacher } from "@/lib/auth";
 import { getLabPickerCategories } from "@/lib/class-grade-data";
+import { waitingBy } from "@/lib/needs-grading";
+import { getWorkToGrade } from "@/lib/needs-grading-data";
 import { getClassContent, type ClassActivity, type ClassContent, type ClassHandIn, type ClassLab, type ClassNote, type ClassResource, type ClassTest, type ClassVideo } from "@/lib/class-content";
 import { dueSummary, periodsLabel, readiness, sharedWithLabel, unitStates, unitSummary } from "@/lib/class-units";
 import { getLab, LABS, labSourceLine } from "@/lib/labs/registry";
@@ -46,14 +48,14 @@ async function Units({ courseId, show, view }: { courseId: string; show: BoardFi
   const user = await requireTeacher();
   const content = await getClassContent(user.id, courseId);
   if (!content) notFound();
-  const gradeCategories = await getLabPickerCategories(courseId);
+  const [gradeCategories, toGrade] = await Promise.all([getLabPickerCategories(courseId), getWorkToGrade()]);
   return (
     <div className="space-y-6">
       <ClassHeader content={content} tab="units" />
       <UndescribedPictures courseId={courseId} skills={content.skills} />
       <UnitsBoard
         courseId={courseId}
-        sections={boardSections(content, new Date())}
+        sections={boardSections(content, new Date(), waitingBy(toGrade ?? [], "activityId"))}
         newPracticeHref={newPracticePath(courseId)}
         newSkillHref={newSkillPath(courseId)}
         initialFilter={show}
@@ -67,7 +69,7 @@ async function Units({ courseId, show, view }: { courseId: string; show: BoardFi
   );
 }
 
-function boardSections(content: ClassContent, now: Date): BoardSection[] {
+function boardSections(content: ClassContent, now: Date, toGrade: Record<string, number>): BoardSection[] {
   const { course, units, activities, skills } = content;
   const states = unitStates(
     units.map((u) => u.id),
@@ -235,6 +237,7 @@ function boardSections(content: ClassContent, now: Date): BoardSection[] {
       archived: h.archived,
       badge: h.archived ? "Archived" : null,
       detail: `${h.points} ${h.points === 1 ? "point" : "points"}`,
+      toGrade: toGrade[h.activityId] ? { count: toGrade[h.activityId], href: handInPath(course.id, h.handInId, "results") } : undefined,
       ...seen(h.assignments),
       immediate: false,
       blocked: [],

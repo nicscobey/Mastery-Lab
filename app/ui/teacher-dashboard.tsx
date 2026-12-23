@@ -15,6 +15,10 @@ import { WatchList } from "@/app/ui/watch-list";
 import { SchoolCalendarAttention } from "@/app/ui/school-calendar-attention";
 import { GuidedTour } from "@/app/ui/guided-tour";
 import { TEACHER_HOME_TOUR } from "@/app/ui/tutorial-steps";
+import { NeedsGrading } from "@/app/ui/needs-grading";
+import { ShareToGrade } from "@/app/ui/to-grade-count";
+import { waitingBy } from "@/lib/needs-grading";
+import { getWorkToGrade } from "@/lib/needs-grading-data";
 import { getCompletedTutorials } from "@/lib/tutorials";
 import {
   getTeacherDashboard,
@@ -32,11 +36,12 @@ const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one :
 
 // Rendered inside Home's <Suspense> boundary.
 export async function TeacherDashboard({ userId, displayName, note }: { userId: string; displayName: string; note?: React.ReactNode }) {
-  const [data, labs, tutorials, live] = await Promise.all([
+  const [data, labs, tutorials, live, toGrade] = await Promise.all([
     getTeacherDashboard(userId),
     getTeacherLabs(userId),
     getCompletedTutorials(),
     getLiveTests(userId),
+    getWorkToGrade(),
   ]);
   const { totals } = data;
   const showTour = !tutorials.has("teacher_home");
@@ -73,6 +78,8 @@ export async function TeacherDashboard({ userId, displayName, note }: { userId: 
       {note}
       {live.length > 0 && <LiveNow tests={live} />}
       <GettingStarted setup={data.setup} onlyClass={onlyClass} />
+      {toGrade && <ShareToGrade byClass={waitingBy(toGrade, "courseId")} />}
+      {data.setup.hasClass && <NeedsGrading rows={toGrade} className="mt-8" />}
       <SchoolCalendarAttention teacherId={userId} />
       <WatchList teacherId={userId} />
 

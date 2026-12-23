@@ -2,8 +2,9 @@
 
 import Link from "next/link";
 import { useEffect, useRef } from "react";
+import { ToGradeCount } from "@/app/ui/to-grade-count";
 
-export type PageTab = { id: string; label: string; href: string };
+export type PageTab = { id: string; label: string; href: string; toGrade?: number };
 
 /** A class's pages as tabs in the blue top; the open one is white and joins the page. On phones they scroll sideways, starting at the open one. */
 export function PageTabs({ tabs, current, label }: { tabs: PageTab[]; current: string; label: string }) {
@@ -18,6 +19,7 @@ export function PageTabs({ tabs, current, label }: { tabs: PageTab[]; current: s
       {tabs.map((t) => (
         <Link key={t.id} href={t.href} aria-current={t.id === current ? "page" : undefined} className="page-tab">
           {t.label}
+          <ToGradeCount count={t.toGrade} />
         </Link>
       ))}
     </nav>
@@ -51,6 +53,7 @@ export function PagePicker({ tabs, current, label }: { tabs: PageTab[]; current:
         {tabs.map((t) => (
           <Link key={t.id} href={t.href} onClick={close} aria-current={t.id === current ? "page" : undefined} className={`menu-item ${t.id === current ? "font-bold" : ""}`}>
             {t.label}
+            <ToGradeCount count={t.toGrade} />
           </Link>
         ))}
       </div>

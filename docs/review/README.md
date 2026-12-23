@@ -25,6 +25,15 @@ Each has a recommended answer in the place named.
 9. ~~Cleaning up unused picture files~~ **Answered Dec 20: clean up.**
    Built on `picture-cleanup` (below).
 
+# Needs grading (Dec 22, 2026)
+
+Branch `needs-grading`, after student view. Review and hand test:
+`docs/review/needs-grading.md`. One migration, database first, after student
+view's.
+
+- Home and each class list handed-in work with no score yet, with a button for
+  each period; counts on the Grades tab, in the menu and in Units.
+
 # Student view (Dec 22, 2026): live
 
 Branch `claude/project-thread-9q9hmy`. Review and hand test:

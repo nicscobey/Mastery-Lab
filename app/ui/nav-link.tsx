@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { Suspense } from "react";
 import { usePathname } from "next/navigation";
+import { ToGradeCount, useToGrade } from "@/app/ui/to-grade-count";
 import { ClassesIcon, DashboardIcon, FamilyIcon, ReportsIcon } from "@/app/ui/icons";
 
 type NavItem = {
@@ -31,7 +32,7 @@ const familyItem: NavItem = { label: "Family", href: "/family", icon: FamilyIcon
 const adminItem: NavItem = { label: "Admin", href: "/admin", icon: ReportsIcon };
 
 /** Listed under My Classes: a teacher's open classes this school year, or a student's current classes. */
-export type NavClass = { id: string; name: string };
+export type NavClass = { id: string; name: string; toGrade?: number };
 
 function isActive(href: string | undefined, pathname: string | null) {
   if (!href || !pathname) return false;
@@ -85,6 +86,7 @@ function NavLink({
 }
 
 function ClassLinks({ classes, pathname, label }: { classes: NavClass[]; pathname: string | null; label: string }) {
+  const toGrade = useToGrade(Object.fromEntries(classes.map((c) => [c.id, c.toGrade ?? 0])));
   return (
     <ul aria-label={label} className="mt-1 mb-2 ml-3 space-y-0.5">
       {classes.map((c) => {
@@ -99,7 +101,8 @@ function ClassLinks({ classes, pathname, label }: { classes: NavClass[]; pathnam
                 active ? "border-white font-bold text-white" : "border-transparent text-onnavy hover:bg-white/14 hover:text-white"
               }`}
             >
-              <span className="truncate">{c.name}</span>
+              <span className="min-w-0 flex-1 truncate">{c.name}</span>
+              <ToGradeCount count={toGrade[c.id]} />
             </Link>
           </li>
         );
