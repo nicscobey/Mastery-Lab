@@ -172,7 +172,7 @@ test.describe("teacher", () => {
     });
 
   // Sizes and grays on paper stay as they were before the look, so they aren't measured here.
-  test("printing a page: black words on white, no menu and no blue bar", async ({ page }) => {
+  test("printing a page: black words on white, no menu and no navy bar", async ({ page }) => {
     await page.goto(`/classes/${earth.id}/grades`);
     await settled(page);
     await page.emulateMedia({ media: "print" });
@@ -249,6 +249,23 @@ test("menus, a pop-up, practice and an assessment, while they're open: easy to s
   await settled(page);
   await page.locator("summary", { hasText: "+ New" }).click();
   await check(page, "new-menu");
+  // The two lists beside the slim menu; only computers have them.
+  for (const [name, tour, list] of [["class-list", "nav-my-classes", "class-list"], ["person-menu", "nav-profile", "person-menu"]]) {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto(`${cls}/units`);
+    await settled(page);
+    await page.locator(`aside [data-tour="${tour}"]`).click();
+    await expect(page.getByTestId(list).filter({ visible: true })).toBeInViewport({ ratio: 1 });
+    await check(page, name);
+  }
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(`${cls}/units`);
+  await settled(page);
+  await page.locator('[data-tour="menu-button"]').click();
+  await expect(page.locator('[data-tour="nav-profile"]').filter({ visible: true })).toBeVisible();
+  await check(page, "phone-menu");
+  await page.keyboard.press("Escape");
+  await page.setViewportSize({ width: 1440, height: 900 });
 
   await signIn(page, k.studentEmail);
   await page.goto(`/assignments/${k.assignmentId}`);

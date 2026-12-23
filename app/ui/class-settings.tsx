@@ -230,7 +230,7 @@ function Categories({
               commit(rows, !weighted, true);
             }}
             className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600 ${
-              weighted ? "bg-navy" : "bg-slate-500"
+              weighted ? "bg-greenline" : "bg-slate-500"
             }`}
           >
             <span className={`inline-block size-5 rounded-full bg-white shadow transition-transform ${weighted ? "translate-x-5" : "translate-x-0.5"}`} />
@@ -493,7 +493,7 @@ function Defaults({
         <div
           role="tablist"
           aria-label="Course defaults for"
-          className="flex gap-6 border-b-[1.5px] border-navy"
+          className="flex gap-6 border-b border-itemline"
           onKeyDown={(e) => {
             if (e.key !== "ArrowRight" && e.key !== "ArrowLeft" && e.key !== "Home" && e.key !== "End") return;
             e.preventDefault();
@@ -518,7 +518,7 @@ function Defaults({
               tabIndex={tab === k ? 0 : -1}
               onClick={() => setTab(k)}
               className={`-mb-px border-b-4 px-0.5 py-2 text-base font-semibold ${
-                tab === k ? "border-navy text-navy" : "border-transparent text-slate-600 hover:text-slate-900"
+                tab === k ? "border-greenline text-navy" : "border-transparent text-slate-600 hover:text-slate-900"
               }`}
             >
               {KIND_LABELS[k]}

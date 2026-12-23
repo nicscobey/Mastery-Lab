@@ -129,7 +129,7 @@ export function LabPicker({
             return (
               <li
                 key={lab.id}
-                className={`flex overflow-hidden rounded-lg border-[1.5px] border-itemline`}
+                className={`flex overflow-hidden rounded-lg border border-itemline`}
                 data-testid="lab-picker-card"
                 data-available={ready}
               >

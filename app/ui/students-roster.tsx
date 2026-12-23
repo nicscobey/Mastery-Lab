@@ -65,7 +65,7 @@ export function StudentsRoster({
       ) : (
         <div className="overflow-x-auto">
           <table className="w-full min-w-[54rem] text-left text-sm">
-            <thead className="bg-headblue text-sm font-bold text-slate-900">
+            <thead className="bg-gray text-sm font-bold text-slate-900">
               <tr>
                 <th scope="col" className="px-5 py-2.5">Student</th>
                 <th scope="col" className="px-3 py-2.5">Period</th>

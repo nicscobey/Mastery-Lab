@@ -104,7 +104,7 @@ function ClassCard({ course }: { course: StudentCourse }) {
   return (
     <Link
       href={`/classes/${course.id}`}
-      className="block panel p-5 hover:bg-paleblue"
+      className="block panel p-5 hover:bg-gray"
       data-testid="student-class-card"
     >
       <p className="flex items-center gap-2 font-semibold text-slate-900">

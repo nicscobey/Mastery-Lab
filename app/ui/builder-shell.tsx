@@ -218,10 +218,10 @@ export function BuilderShell({
                     onClick={() => go(t, true)}
                     data-testid={`tab-${t}`}
                     className={`min-h-14 min-w-0 rounded-t-lg px-3 py-2 text-left sideways:min-h-11 sideways:py-1 ${
-                      tab === t ? "bg-white" : "hover:bg-white/14"
+                      tab === t ? "border-t-4 border-greenline bg-white pt-1" : "hover:bg-white/14"
                     }`}
                   >
-                    <span className={`block truncate text-sm ${tab === t ? "font-bold text-slate-900" : "font-semibold text-slate-700"}`}>
+                    <span className={`block truncate text-sm ${tab === t ? "font-bold text-navy" : "font-semibold text-slate-700"}`}>
                       {assigned === 0 && <span className="mr-1">{i + 1}.</span>}
                       {labels[t]}
                     </span>

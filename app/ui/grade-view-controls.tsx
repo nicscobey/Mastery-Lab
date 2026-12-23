@@ -20,7 +20,7 @@ export function ItemGradeView({ courseId, activityId, title, view }: { courseId:
     });
   return (
     <>
-      <span role="group" aria-label={`Show ${title} scores as`} className="mt-1.5 inline-flex overflow-hidden rounded-md border-[1.5px] border-navy text-xs">
+      <span role="group" aria-label={`Show ${title} scores as`} className="mt-1.5 inline-flex overflow-hidden rounded-md border border-box text-xs">
         {(["percent", "points"] as const).map((v) => (
           <button
             key={v}
@@ -29,7 +29,7 @@ export function ItemGradeView({ courseId, activityId, title, view }: { courseId:
             disabled={!ready || pending}
             onClick={() => view !== v && pick(v)}
             className={`min-h-7 px-2 font-semibold focus-visible:-outline-offset-3 max-sm:min-h-8 ${
-              view === v ? "bg-navy text-white" : "bg-white text-ink hover:bg-lightblue"
+              view === v ? "bg-navy text-white" : "bg-white text-ink hover:bg-gray"
             }`}
           >
             {v === "percent" ? "Percent" : "Points"}
@@ -61,7 +61,7 @@ export function GroupByPeriod({ courseId, initial }: { courseId: string; initial
             setOn(!on);
             save.saveNow(!on);
           }}
-          className="size-4 rounded border-slate-300 text-brand-600 focus:ring-brand-500"
+          role="switch"
         />
         Group by period
       </label>

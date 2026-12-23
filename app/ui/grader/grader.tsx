@@ -473,7 +473,7 @@ export function Grader({
       </div>
 
       {/* Tools */}
-      <div className="flex flex-wrap items-center gap-2 border-b-[1.5px] border-navy bg-lightblue px-4 py-1.5" role="toolbar" aria-label="Markup tools">
+      <div className="flex flex-wrap items-center gap-2 border-b border-itemline bg-gray px-4 py-1.5" role="toolbar" aria-label="Markup tools">
         {TOOLS.map((t) => (
           <button
             key={t}

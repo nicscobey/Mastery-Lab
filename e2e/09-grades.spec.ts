@@ -240,7 +240,7 @@ test.describe("teacher", () => {
     await settled(page);
     const names = page.getByTestId("grades-row").getByRole("rowheader");
     const averages = page.getByTestId("grades-period-average").getByRole("rowheader");
-    const group = page.getByRole("checkbox", { name: "Group by period" });
+    const group = page.getByRole("switch", { name: "Group by period" });
     await group.uncheck();
     await expect(page.getByRole("rowheader", { name: e1.label })).toHaveCount(0);
     await expect(names).toHaveText([`${ada.name}P1`, `${gia.name}P1`, `${lee.name}P1`, `${mo.name}P1`, `${quinn.name}P4`]);

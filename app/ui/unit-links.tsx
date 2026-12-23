@@ -12,7 +12,7 @@ import { newUnitFile, newUnitLink, saveUnitLink } from "@/lib/unit-note-actions"
 // A link opens in a new tab; a file is one uploaded file (R2's storage and
 // checks), opened in the browser's viewer.
 
-const formClass = "space-y-3 bg-paleblue px-5 py-3";
+const formClass = "space-y-3 bg-gray px-5 py-3";
 
 function Problem({ text }: { text: string | null }) {
   return text ? (

@@ -198,7 +198,7 @@ function Review({ courseId, importId, courseTitle, initial, contents, units, ski
   return (
     <fieldset disabled={!ready || busy !== null} className="min-w-0 space-y-6" aria-busy={!ready || busy !== null}>
       <legend className="sr-only">What to import</legend>
-      <div className="sticky top-0 z-10 panel bg-paleblue px-4 py-3">
+      <div className="sticky top-0 z-10 panel bg-gray px-4 py-3">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="min-w-0 text-sm">
             <p className="font-semibold text-slate-900">{courseTitle}</p>

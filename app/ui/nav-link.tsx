@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { Suspense } from "react";
 import { usePathname } from "next/navigation";
+import { ClassesButton } from "@/app/ui/slim-menu";
 import { ClassesIcon, DashboardIcon, FamilyIcon, LabsIcon, ReportsIcon } from "@/app/ui/icons";
 
 type NavItem = {
@@ -40,20 +41,33 @@ function isActive(href: string | undefined, pathname: string | null) {
   return href === pathname || (href !== "/" && pathname.startsWith(`${href}/`));
 }
 
+/** The current item is a white block with a green line at its left; the others are white words on navy. */
+function itemClass(slim: boolean, active: boolean) {
+  return `${
+    slim
+      ? "flex min-h-15 w-full flex-col items-center justify-center gap-1 rounded-lg border-l-4 py-1.5 pr-1 text-center text-[13px] leading-tight"
+      : "flex min-h-11 items-center gap-3 rounded-lg border-l-4 pr-3 pl-2 text-base"
+  } transition-colors ${active ? "border-greenline bg-white font-bold text-navy" : "border-transparent font-medium text-white hover:bg-white/14"}`;
+}
+
 function NavLink({
   item,
   pathname,
   teacher,
+  slim,
+  classes = [],
 }: {
   item: NavItem;
   pathname: string | null;
   teacher: boolean;
+  slim: boolean;
+  /** Slim: My Classes opens these beside the menu. */
+  classes?: NavClass[];
 }) {
   const Icon = item.icon;
   const active = isActive(item.href, pathname);
   const tour = `nav-${item.label.toLowerCase().replace(/\s+/g, "-")}`;
   const label = teacher ? item.label : (item.studentLabel ?? item.label);
-  const base = "flex min-h-11 items-center gap-3 rounded-lg px-3 text-base transition-colors";
 
   if (!item.href) {
     return (
@@ -61,11 +75,26 @@ function NavLink({
         aria-disabled="true"
         title="Coming soon"
         data-tour={tour}
-        className={`${base} cursor-default text-onnavy`}
+        className={`${itemClass(slim, false)} cursor-default`}
       >
         <Icon className="size-5 shrink-0" />
         {label}
       </span>
+    );
+  }
+
+  if (slim && item.href === "/classes" && classes.length > 0) {
+    return (
+      <ClassesButton
+        label={label}
+        title={teacher ? "My classes" : "Your classes"}
+        listLabel={classesLabel(teacher)}
+        classes={classes}
+        active={active}
+        className={itemClass(slim, active)}
+      >
+        <Icon className="size-5 shrink-0" />
+      </ClassesButton>
     );
   }
 
@@ -74,17 +103,15 @@ function NavLink({
       href={item.href}
       aria-current={active ? "page" : undefined}
       data-tour={tour}
-      className={`${base} ${
-        active
-          ? "bg-white font-bold text-navy"
-          : "font-medium text-white hover:bg-white/14"
-      }`}
+      className={itemClass(slim, active)}
     >
       <Icon className="size-5 shrink-0" />
       {label}
     </Link>
   );
 }
+
+const classesLabel = (teacher: boolean) => (teacher ? "This year's classes" : "Your classes");
 
 function ClassLinks({ classes, pathname, label }: { classes: NavClass[]; pathname: string | null; label: string }) {
   return (
@@ -98,7 +125,7 @@ function ClassLinks({ classes, pathname, label }: { classes: NavClass[]; pathnam
               href={href}
               aria-current={active ? "page" : undefined}
               className={`flex min-h-10 items-center border-l-4 pr-2 pl-4 text-sm ${
-                active ? "border-white font-bold text-white" : "border-transparent text-onnavy hover:bg-white/14 hover:text-white"
+                active ? "border-greenline font-bold text-white" : "border-transparent text-white hover:bg-white/14 hover:text-white"
               }`}
             >
               <span className="truncate">{c.name}</span>
@@ -112,6 +139,7 @@ function ClassLinks({ classes, pathname, label }: { classes: NavClass[]; pathnam
 
 function NavItems({
   pathname,
+  slim,
   teacher,
   classes,
   family = false,
@@ -119,6 +147,7 @@ function NavItems({
   admin = false,
 }: {
   pathname: string | null;
+  slim: boolean;
   teacher: boolean;
   classes: NavClass[];
   family?: boolean;
@@ -134,9 +163,9 @@ function NavItems({
     <>
       {items.map((item) => (
         <div key={item.label}>
-          <NavLink item={item} pathname={pathname} teacher={teacher} />
-          {item.href === "/classes" && classes.length > 0 && (
-            <ClassLinks classes={classes} pathname={pathname} label={teacher ? "This year's classes" : "Your classes"} />
+          <NavLink item={item} pathname={pathname} teacher={teacher} slim={slim} classes={classes} />
+          {!slim && item.href === "/classes" && classes.length > 0 && (
+            <ClassLinks classes={classes} pathname={pathname} label={classesLabel(teacher)} />
           )}
         </div>
       ))}
@@ -144,7 +173,7 @@ function NavItems({
   );
 }
 
-type ItemsProps = { teacher: boolean; classes: NavClass[]; family: boolean; parentOnly: boolean; admin: boolean };
+type ItemsProps = { slim: boolean; teacher: boolean; classes: NavClass[]; family: boolean; parentOnly: boolean; admin: boolean };
 
 function CurrentNavItems(props: ItemsProps) {
   return <NavItems {...props} pathname={usePathname()} />;
@@ -157,19 +186,19 @@ function CurrentNavItems(props: ItemsProps) {
  * used to flash on teacher pages). Teachers and students both have two
  * more links, so the bars keep the same height.
  */
-export function NavPlaceholder() {
+export function NavPlaceholder({ slim = false }: { slim?: boolean }) {
   return (
     <>
-      <NavLink item={navItems[0]} pathname={null} teacher={false} />
+      <NavLink item={navItems[0]} pathname={null} teacher={false} slim={slim} />
       {[0, 1].map((i) => (
         <span
           key={i}
           aria-hidden="true"
           data-testid="nav-placeholder"
-          className="flex min-h-11 items-center gap-3 px-3"
+          className={slim ? "flex min-h-15 flex-col items-center justify-center gap-2" : "flex min-h-11 items-center gap-3 px-3"}
         >
           <span className="size-5 shrink-0 rounded bg-white/20" />
-          <span className="h-3 w-24 rounded bg-white/20" />
+          <span className={`h-3 ${slim ? "w-12" : "w-24"} rounded bg-white/20`} />
         </span>
       ))}
     </>
@@ -183,12 +212,15 @@ export function NavPlaceholder() {
  * prerendered shell shows the links without an active item.
  */
 export function NavLinks({
+  slim = false,
   teacher = false,
   classes = [],
   family = false,
   parentOnly = false,
   admin = false,
 }: {
+  /** The narrow menu on computers. */
+  slim?: boolean;
   teacher?: boolean;
   classes?: NavClass[];
   /** Adds Admin. */
@@ -198,7 +230,7 @@ export function NavLinks({
   /** Only Home (a parent in no class of their own). */
   parentOnly?: boolean;
 }) {
-  const props = { teacher, classes, family, parentOnly, admin };
+  const props = { slim, teacher, classes, family, parentOnly, admin };
   return (
     <Suspense fallback={<NavItems {...props} pathname={null} />}>
       <CurrentNavItems {...props} />

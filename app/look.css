@@ -1,53 +1,47 @@
 /*
-  Look 15 (docs/ux-principles.md §11): the site's colors, sizes and shared
+  Look 38 (docs/ux-principles.md §11): the site's colors, sizes and shared
   pieces. Tailwind reads text, border and background shades separately, so
   the classes the app already uses (text-slate-500, border-slate-300) get
   their high-contrast shade here, in one place.
 */
 @theme {
   --color-navy: #003260;
-  --color-topblue: #1f5587;
-  --color-headblue: #b5cce4;
-  --color-lightblue: #d6e2ef;
-  --color-paleblue: #e3ecf6;
-  --color-stripe: #dfe9f4;
-  --color-ink: #0b1b2e;
-  --color-muted: #2e4157;
-  --color-box: #4a6078;
-  --color-itemline: #8497ab;
-  --color-tableline: #aebdce;
-  --color-headline: #86a6c6;
-  --color-navyline: #33597f;
-  --color-onnavy: #d3e1ef;
+  --color-ink: #1a1f26;
+  --color-muted: #3a424c;
+  --color-box: #7c8794;
+  --color-itemline: #9aa4af;
+  --color-tableline: #dde1e6;
+  --color-gray: #eef0f2;
+  --color-greenline: #009041;
   --color-danger: #b42318;
   --color-late: #ffd25e;
   --color-lateink: #3d2800;
   --color-gold: #f2a100;
   --color-busy: #56697e;
-  --color-slate-50: #f1f5fa;
-  --color-slate-100: #e3ecf6;
-  --color-slate-200: #d6e2ef;
-  --color-slate-300: #b5cce4;
-  --color-slate-400: #8497ab;
-  --color-slate-500: #56697e;
-  --color-slate-600: #40546b;
-  --color-slate-700: #22354b;
-  --color-slate-800: #14263b;
-  --color-slate-900: #0b1b2e;
-  --color-brand-50: #e3ecf6;
-  --color-brand-100: #d6e2ef;
-  --color-brand-200: #b5cce4;
-  --text-color-slate-300: #2e4157;
-  --text-color-slate-400: #2e4157;
-  --text-color-slate-500: #2e4157;
-  --text-color-slate-600: #26384d;
-  --text-color-slate-700: #1c2e43;
-  --text-color-slate-800: #14263b;
-  --text-color-slate-900: #0b1b2e;
+  --color-slate-50: #f6f7f8;
+  --color-slate-100: #eef0f2;
+  --color-slate-200: #eef0f2;
+  --color-slate-300: #c9cfd6;
+  --color-slate-400: #9aa4af;
+  --color-slate-500: #5b6470;
+  --color-slate-600: #4a535e;
+  --color-slate-700: #2b323b;
+  --color-slate-800: #20262e;
+  --color-slate-900: #1a1f26;
+  --color-brand-50: #eef0f2;
+  --color-brand-100: #eef0f2;
+  --color-brand-200: #c9cfd6;
+  --text-color-slate-300: #3a424c;
+  --text-color-slate-400: #3a424c;
+  --text-color-slate-500: #3a424c;
+  --text-color-slate-600: #333b45;
+  --text-color-slate-700: #262d36;
+  --text-color-slate-800: #1f252d;
+  --text-color-slate-900: #1a1f26;
   --text-color-brand-600: #003260;
-  --text-color-brand-700: #003e78;
+  --text-color-brand-700: #003260;
   --text-color-brand-800: #003260;
-  --text-color-brand-900: #00264a;
+  --text-color-brand-900: #003260;
   --text-color-accent-600: #00572a;
   --text-color-accent-700: #00572a;
   --text-color-accent-800: #004a22;
@@ -66,17 +60,17 @@
   --text-color-orange-700: #6b4700;
   --text-color-sky-700: #003260;
   --text-color-sky-800: #003260;
-  --text-color-sky-900: #00264a;
-  --text-color-violet-800: #00264a;
-  --text-color-violet-900: #00264a;
-  --border-color-slate-100: #aebdce;
-  --border-color-slate-200: #aebdce;
-  --border-color-slate-300: #4a6078;
-  --border-color-slate-400: #4a6078;
+  --text-color-sky-900: #003260;
+  --text-color-violet-800: #003260;
+  --text-color-violet-900: #003260;
+  --border-color-slate-100: #dde1e6;
+  --border-color-slate-200: #c9cfd6;
+  --border-color-slate-300: #7c8794;
+  --border-color-slate-400: #7c8794;
   --border-color-slate-500: #003260;
-  --border-color-brand-100: #8497ab;
-  --border-color-brand-200: #003260;
-  --border-color-brand-300: #1f5587;
+  --border-color-brand-100: #9aa4af;
+  --border-color-brand-200: #7c8794;
+  --border-color-brand-300: #7c8794;
   --border-color-red-100: #d98c83;
   --border-color-red-200: #b42318;
   --border-color-red-300: #b42318;
@@ -86,8 +80,8 @@
   --border-color-emerald-200: #00682f;
   --border-color-accent-200: #00682f;
   --border-color-accent-500: #00682f;
-  --border-color-sky-200: #003260;
-  --border-color-violet-200: #003260;
+  --border-color-sky-200: #7c8794;
+  --border-color-violet-200: #7c8794;
   --background-color-red-50: #fde7e4;
   --background-color-red-700: #b42318;
   --background-color-red-800: #8f1a10;
@@ -97,9 +91,9 @@
   --background-color-emerald-50: #e0f4e7;
   --background-color-accent-50: #e0f4e7;
   --background-color-accent-100: #d3eedd;
-  --background-color-sky-50: #e3ecf6;
-  --background-color-sky-100: #d6e2ef;
-  --background-color-violet-50: #e3ecf6;
+  --background-color-sky-50: #eef0f2;
+  --background-color-sky-100: #eef0f2;
+  --background-color-violet-50: #eef0f2;
   --text-sm: 0.875rem;
   --text-sm--line-height: calc(1.25 / 0.875);
   --text-xs: 0.8125rem;
@@ -110,32 +104,31 @@
 
 /* On white again, inside something dark or inside a lab (menus, pop-ups, buttons, badges). */
 .paper,
-.page-top :is([class^="bg-"], [class*=" bg-"], dialog, input, select, textarea),
-.bar :is([class^="bg-"], [class*=" bg-"], dialog, input, select, textarea) {
-  --color-slate-50: #f1f5fa;
-  --color-slate-100: #e3ecf6;
-  --color-slate-200: #d6e2ef;
-  --color-slate-300: #b5cce4;
-  --color-slate-400: #8497ab;
-  --color-slate-500: #56697e;
-  --color-slate-600: #40546b;
-  --color-slate-700: #22354b;
-  --color-slate-800: #14263b;
-  --color-slate-900: #0b1b2e;
-  --color-brand-50: #e3ecf6;
-  --color-brand-100: #d6e2ef;
-  --color-brand-200: #b5cce4;
-  --text-color-slate-300: #2e4157;
-  --text-color-slate-400: #2e4157;
-  --text-color-slate-500: #2e4157;
-  --text-color-slate-600: #26384d;
-  --text-color-slate-700: #1c2e43;
-  --text-color-slate-800: #14263b;
-  --text-color-slate-900: #0b1b2e;
+.page-top :is([class^="bg-"], [class*=" bg-"], dialog, input, select, textarea) {
+  --color-slate-50: #f6f7f8;
+  --color-slate-100: #eef0f2;
+  --color-slate-200: #eef0f2;
+  --color-slate-300: #c9cfd6;
+  --color-slate-400: #9aa4af;
+  --color-slate-500: #5b6470;
+  --color-slate-600: #4a535e;
+  --color-slate-700: #2b323b;
+  --color-slate-800: #20262e;
+  --color-slate-900: #1a1f26;
+  --color-brand-50: #eef0f2;
+  --color-brand-100: #eef0f2;
+  --color-brand-200: #c9cfd6;
+  --text-color-slate-300: #3a424c;
+  --text-color-slate-400: #3a424c;
+  --text-color-slate-500: #3a424c;
+  --text-color-slate-600: #333b45;
+  --text-color-slate-700: #262d36;
+  --text-color-slate-800: #1f252d;
+  --text-color-slate-900: #1a1f26;
   --text-color-brand-600: #003260;
-  --text-color-brand-700: #003e78;
+  --text-color-brand-700: #003260;
   --text-color-brand-800: #003260;
-  --text-color-brand-900: #00264a;
+  --text-color-brand-900: #003260;
   --text-color-accent-600: #00572a;
   --text-color-accent-700: #00572a;
   --text-color-accent-800: #004a22;
@@ -154,17 +147,17 @@
   --text-color-orange-700: #6b4700;
   --text-color-sky-700: #003260;
   --text-color-sky-800: #003260;
-  --text-color-sky-900: #00264a;
-  --text-color-violet-800: #00264a;
-  --text-color-violet-900: #00264a;
-  --border-color-slate-100: #aebdce;
-  --border-color-slate-200: #aebdce;
-  --border-color-slate-300: #4a6078;
-  --border-color-slate-400: #4a6078;
+  --text-color-sky-900: #003260;
+  --text-color-violet-800: #003260;
+  --text-color-violet-900: #003260;
+  --border-color-slate-100: #dde1e6;
+  --border-color-slate-200: #c9cfd6;
+  --border-color-slate-300: #7c8794;
+  --border-color-slate-400: #7c8794;
   --border-color-slate-500: #003260;
-  --border-color-brand-100: #8497ab;
-  --border-color-brand-200: #003260;
-  --border-color-brand-300: #1f5587;
+  --border-color-brand-100: #9aa4af;
+  --border-color-brand-200: #7c8794;
+  --border-color-brand-300: #7c8794;
   --border-color-red-100: #d98c83;
   --border-color-red-200: #b42318;
   --border-color-red-300: #b42318;
@@ -174,8 +167,8 @@
   --border-color-emerald-200: #00682f;
   --border-color-accent-200: #00682f;
   --border-color-accent-500: #00682f;
-  --border-color-sky-200: #003260;
-  --border-color-violet-200: #003260;
+  --border-color-sky-200: #7c8794;
+  --border-color-violet-200: #7c8794;
   --background-color-red-50: #fde7e4;
   --background-color-red-700: #b42318;
   --background-color-red-800: #8f1a10;
@@ -185,9 +178,9 @@
   --background-color-emerald-50: #e0f4e7;
   --background-color-accent-50: #e0f4e7;
   --background-color-accent-100: #d3eedd;
-  --background-color-sky-50: #e3ecf6;
-  --background-color-sky-100: #d6e2ef;
-  --background-color-violet-50: #e3ecf6;
+  --background-color-sky-50: #eef0f2;
+  --background-color-sky-100: #eef0f2;
+  --background-color-violet-50: #eef0f2;
   --text-sm: 0.875rem;
   --text-sm--line-height: calc(1.25 / 0.875);
   --text-xs: 0.8125rem;
@@ -196,14 +189,13 @@
   --radius-2xl: 0.75rem;
 }
 
-/* Words on medium blue (the top of a page) and on navy (title bars). */
+/* Words on navy: the menu, the top of a page. */
 .page-top,
-.bar,
 .on-dark {
-  --text-color-slate-300: #e3ecf6;
-  --text-color-slate-400: #e3ecf6;
-  --text-color-slate-500: #e3ecf6;
-  --text-color-slate-600: #e3ecf6;
+  --text-color-slate-300: #ffffff;
+  --text-color-slate-400: #ffffff;
+  --text-color-slate-500: #ffffff;
+  --text-color-slate-600: #ffffff;
   --text-color-slate-700: #ffffff;
   --text-color-slate-800: #ffffff;
   --text-color-slate-900: #ffffff;
@@ -418,11 +410,11 @@
   z-index: 25;
   color: #fff;
 }
-/* The blue runs from the menu to the right edge, however narrow the page's own column is (.app-content clips it).
+/* The navy runs from the menu to the right edge, however narrow the page's own column is (.app-content clips it).
    A border image paints outside its box without adding anything to scroll to. */
 .page-top {
-  background: var(--color-topblue);
-  border-image: linear-gradient(var(--color-topblue), var(--color-topblue)) fill 0 / 0 / 0 100vw;
+  background: var(--color-navy);
+  border-image: linear-gradient(var(--color-navy), var(--color-navy)) fill 0 / 0 / 0 100vw;
 }
 .app-content {
   overflow-x: clip;
@@ -446,7 +438,7 @@
 }
 
 .page-title {
-  font-size: 1.5rem;
+  font-size: 1.375rem;
   line-height: 1.25;
   font-weight: 700;
   letter-spacing: -0.015em;
@@ -454,7 +446,7 @@
 }
 @media (min-width: 640px) {
   .page-title {
-    font-size: 1.625rem;
+    font-size: 1.375rem;
   }
 }
 @media (orientation: landscape) and (max-height: 500px) and (max-width: 1023px) {
@@ -493,8 +485,10 @@
   background: rgb(255 255 255 / 0.14);
 }
 .page-tab:is([aria-current="page"], [aria-selected="true"]) {
+  border-top: 4px solid var(--color-greenline);
+  padding-bottom: 4px;
   background: #fff;
-  color: var(--color-ink);
+  color: var(--color-navy);
   font-weight: 700;
 }
 .page-tabs :focus-visible {
@@ -530,26 +524,31 @@
   color: var(--color-ink);
 }
 
-/* ---- Panels and their navy title bars (app/ui/card.tsx) ---- */
+/* ---- Panels and their gray title bars (app/ui/card.tsx) ---- */
 .panel {
-  border: 1.5px solid var(--color-navy);
+  border: 1px solid var(--color-itemline);
   border-radius: 10px;
   background: #fff;
 }
 .bar {
-  background: var(--color-navy);
-  color: #fff;
+  border-bottom: 1px solid var(--color-itemline);
+  background: var(--color-gray);
+  color: var(--color-navy);
+}
+.bar :is(h1, h2, h3) {
+  color: var(--color-navy);
 }
 /* A title at the top of a panel that has its own space around it (p-5, or p-4 and p-6). */
 .panel-title {
   margin: -1.25rem -1.25rem 1rem !important; /* over the panel's own space-y */
-  border-radius: 8.5px 8.5px 0 0;
+  border-radius: 9px 9px 0 0;
+  border-bottom: 1px solid var(--color-itemline);
   padding: 0.625rem 1.25rem;
-  background: var(--color-navy);
+  background: var(--color-gray);
   font-size: 1rem;
   line-height: 1.5rem;
   font-weight: 700;
-  color: #fff;
+  color: var(--color-navy);
 }
 @media print {
   .panel-title {
@@ -558,7 +557,7 @@
   }
 }
 .panel > .bar:first-child {
-  border-radius: 8.5px 8.5px 0 0;
+  border-radius: 9px 9px 0 0;
 }
 @media print {
   .bar {
@@ -574,7 +573,7 @@
   align-items: center;
   justify-content: center;
   gap: 0.5rem;
-  border: 1.5px solid var(--color-navy);
+  border: 1px solid var(--color-box);
   border-radius: 8px;
   padding: 0.5rem 1rem;
   font-size: 0.875rem;
@@ -595,6 +594,7 @@
   }
 }
 .btn-main {
+  border-color: var(--color-navy);
   background: var(--color-navy);
   color: #fff;
 }
@@ -606,7 +606,7 @@
   color: var(--color-ink);
 }
 .btn-plain:hover {
-  background: var(--color-lightblue);
+  background: var(--color-gray);
 }
 .btn-danger {
   border-color: var(--color-danger);
@@ -627,29 +627,29 @@
 .page-top .btn-small:not(.menu *) {
   min-height: 44px;
 }
-/* On blue or navy the main button is white with navy words; the others are outlined in white. */
-:is(.page-top, .bar) .btn-main:not(.paper *) {
+/* On navy the main button is white with navy words; the others are outlined in white. */
+.page-top .btn-main:not(.paper *) {
   border-color: #fff;
   background: #fff;
   color: var(--color-navy);
 }
-:is(.page-top, .bar) .btn-main:not(.paper *):hover {
-  background: var(--color-lightblue);
+.page-top .btn-main:not(.paper *):hover {
+  background: var(--color-gray);
 }
-:is(.page-top, .bar) :is(.btn-plain, .btn-remove):not(.paper *) {
+.page-top :is(.btn-plain, .btn-remove):not(.paper *) {
   border-color: #fff;
   background: transparent;
   color: #fff;
 }
-:is(.page-top, .bar) :is(.btn-plain, .btn-remove):not(.paper *):hover {
+.page-top :is(.btn-plain, .btn-remove):not(.paper *):hover {
   background: rgb(255 255 255 / 0.14);
 }
 /* Not ready: pale with muted words. Busy: the button says what it's doing. */
 .btn:disabled,
-:is(.page-top, .bar) .btn:not(.paper *):disabled {
+.page-top .btn:not(.paper *):disabled {
   cursor: not-allowed;
   border-color: var(--color-itemline);
-  background: #eef2f7;
+  background: var(--color-gray);
   color: var(--color-muted);
 }
 .btn:is(.btn-main, .btn-danger)[aria-busy="true"]:disabled {
@@ -667,17 +667,17 @@
   margin: auto;
   padding: 0;
   overflow: hidden;
-  border: 1.5px solid var(--color-navy);
+  border: 1px solid var(--color-itemline);
   border-radius: 12px;
   background: #fff;
   color: var(--color-ink);
-  box-shadow: 0 16px 48px rgb(0 24 48 / 0.45);
+  box-shadow: 0 16px 48px rgb(20 26 34 / 0.35);
 }
 dialog.pop-up:not([open]) {
   display: none;
 }
 dialog.pop-up::backdrop {
-  background: rgb(0 24 48 / 0.62);
+  background: rgb(20 26 34 / 0.45);
 }
 .pop-up-title {
   display: flex;
@@ -685,6 +685,7 @@ dialog.pop-up::backdrop {
   align-items: center;
   justify-content: space-between;
   gap: 1rem;
+  border-bottom: 2px solid var(--color-greenline);
   padding: 0.5rem 0.5rem 0.5rem 1.25rem;
 }
 .pop-up-body {
@@ -700,8 +701,8 @@ dialog.pop-up::backdrop {
   align-items: center;
   justify-content: flex-end;
   gap: 0.625rem;
-  border-top: 1.5px solid var(--color-navy);
-  background: var(--color-paleblue);
+  border-top: 1px solid var(--color-itemline);
+  background: var(--color-gray);
   padding: 0.75rem 1.25rem;
 }
 .pop-up-close {
@@ -712,9 +713,15 @@ dialog.pop-up::backdrop {
   align-items: center;
   justify-content: center;
   border-radius: 8px;
-  color: #fff;
+  color: var(--color-navy);
 }
 .pop-up-close:hover {
+  background: rgb(0 50 96 / 0.12);
+}
+.side-menu .pop-up-close {
+  color: #fff;
+}
+.side-menu .pop-up-close:hover {
   background: rgb(255 255 255 / 0.16);
 }
 /* Phones upright: up from the bottom, the full width. */
@@ -757,17 +764,32 @@ dialog.pop-up::backdrop {
   color: #fff;
 }
 .side-menu::backdrop {
-  background: rgb(0 24 48 / 0.62);
+  background: rgb(20 26 34 / 0.45);
+}
+
+/* The class list beside the slim menu (app/ui/nav-link.tsx). */
+.class-list {
+  position: fixed;
+  left: 92px;
+  z-index: 40;
+  width: 260px;
+  max-height: calc(100dvh - 1rem);
+  overflow-y: auto;
+  border: 1px solid var(--color-itemline);
+  border-left: 0;
+  border-radius: 0 10px 10px 0;
+  background: #fff;
+  box-shadow: 0 10px 28px rgb(20 26 34 / 0.25);
 }
 
 /* ---- Menus ---- */
 .menu {
-  border: 1.5px solid var(--color-navy);
+  border: 1px solid var(--color-itemline);
   border-radius: 10px;
   background: #fff;
   color: var(--color-ink);
   padding: 0.375rem;
-  box-shadow: 0 10px 28px rgb(0 24 48 / 0.3);
+  box-shadow: 0 10px 28px rgb(20 26 34 / 0.25);
 }
 .menu-item {
   display: flex;
@@ -782,7 +804,7 @@ dialog.pop-up::backdrop {
   color: var(--color-ink);
 }
 .menu-item:hover:not(:disabled) {
-  background: var(--color-lightblue);
+  background: var(--color-gray);
 }
 @media (max-width: 639px) {
   .menu-item {
@@ -810,7 +832,7 @@ dialog.pop-up::backdrop {
   color: var(--color-ink);
 }
 .menu .btn:hover {
-  background: var(--color-lightblue);
+  background: var(--color-gray);
 }
 .menu .btn-remove {
   color: #9b1c10;
@@ -832,7 +854,7 @@ dialog.pop-up::backdrop {
     border-width: 1.5px 0 0;
     border-radius: 12px 12px 0 0;
     padding-bottom: max(0.75rem, env(safe-area-inset-bottom));
-    box-shadow: 0 0 0 100vmax rgb(0 24 48 / 0.62);
+    box-shadow: 0 0 0 100vmax rgb(20 26 34 / 0.45);
   }
   /* The dark page is part of the menu, so a tap on it closes the menu and nothing else (app/ui/menu.tsx). */
   .menu-sheet::before {
@@ -844,75 +866,91 @@ dialog.pop-up::backdrop {
 }
 
 /* ---- Units (app/ui/units-board.tsx, student-class.tsx) ---- */
+/* An open unit: each heading starts a box of its own, gray with a green line, and its rows are plain, with thin
+   lines between. The rows are one list, so the boxes are drawn from each row's own edges. */
 .unit-list {
-  background: var(--color-lightblue);
-  padding: 0.625rem 0.625rem 0.125rem;
+  padding: 0.75rem;
 }
-.unit-list > li:not(.unit-heading, .unit-plain, .h-0) {
-  margin-bottom: 0.5rem;
-  border: 1.5px solid var(--color-itemline);
-  border-radius: 8px;
+.unit-list > li:not(.unit-plain, .h-0) {
+  border: solid var(--color-itemline);
+  border-width: 0 1px 1px;
+  border-bottom-color: var(--color-tableline);
   background: #fff;
 }
+.unit-list > li:not(.unit-plain, .h-0):first-child {
+  border-top-width: 1px;
+  border-radius: 8px 8px 0 0;
+}
+.unit-list > li:not(.unit-plain, .h-0):is(:last-child, :has(+ .unit-heading, + .h-0 + .unit-heading)) {
+  border-bottom-color: var(--color-itemline);
+  border-radius: 0 0 8px 8px;
+}
+.unit-list > li:not(.unit-plain, .h-0):first-child:is(:last-child, :has(+ .unit-heading, + .h-0 + .unit-heading)) {
+  border-radius: 8px;
+}
 .unit-list > li.border-dashed {
-  border-style: dashed;
-  border-color: var(--color-box);
+  outline: 1px dashed var(--color-box);
+  outline-offset: -3px;
 }
 .unit-list > .unit-ticked {
-  border-color: var(--color-navy);
-  background: var(--color-paleblue);
+  background: var(--color-gray);
 }
-.unit-list > .unit-heading {
-  margin: 0.25rem -0.625rem 0.625rem;
-  border-block: 1px solid var(--color-headline);
-  background: var(--color-headblue);
-  color: #00264a;
+.unit-list > .unit-heading:not(.unit-plain, .h-0) {
+  margin-top: 0.75rem;
+  border-width: 1px 1px 2px;
+  border-bottom-color: var(--color-greenline);
+  border-radius: 8px 8px 0 0;
+  background: var(--color-gray);
+  color: var(--color-ink);
+}
+.unit-list > .unit-heading:not(.unit-plain, .h-0):is(:last-child, :has(+ .unit-heading, + .h-0 + .unit-heading)) {
+  border-radius: 8px;
 }
 .unit-list > .unit-heading:first-child {
-  margin-top: -0.625rem;
-  border-top: 0;
+  margin-top: 0;
+}
+.unit-heading :is(h3, .unit-heading-name) {
+  color: var(--color-navy);
 }
 .unit-list > .unit-plain {
-  margin-bottom: 0.5rem;
+  margin-block: 0.5rem;
   list-style: none;
 }
 .unit-summary {
   list-style: none;
-  background: var(--color-paleblue);
+  background: #fff;
   color: var(--color-ink);
 }
 .unit-summary::-webkit-details-marker {
   display: none;
 }
 .unit-summary:hover {
-  background: var(--color-lightblue);
+  background: var(--color-gray);
 }
 .unit-current {
-  background: var(--color-navy);
-  color: #fff;
-}
-details[open] > .unit-summary {
-  background: var(--color-navy);
-  color: #fff;
-}
-details[open] > .unit-summary .unit-current {
+  border: 1px solid var(--color-greenline);
+  border-radius: 6px;
   background: #fff;
   color: var(--color-navy);
 }
+details[open] > .unit-summary {
+  border-bottom: 1px solid var(--color-itemline);
+}
 .week-heads {
-  background: var(--color-headblue);
+  border-bottom: 1px solid var(--color-itemline);
+  background: var(--color-gray);
   font-size: 0.875rem;
   font-weight: 600;
-  color: #00264a;
+  color: var(--color-ink);
 }
 .week-row {
-  border-top: 1px solid var(--color-headline);
-  background: var(--color-lightblue);
+  border-top: 1px solid var(--color-tableline);
+  background: #fff;
 }
 @media (max-width: 639px) {
   .week-day {
     margin: -0.75rem -1.25rem 0;
-    background: var(--color-headblue);
+    background: var(--color-gray);
     padding: 0.5rem 1.25rem;
   }
 }
@@ -921,7 +959,7 @@ details[open] > .unit-summary .unit-current {
 .segments {
   display: inline-flex;
   overflow: hidden;
-  border: 1.5px solid var(--color-navy);
+  border: 1px solid var(--color-box);
   border-radius: 8px;
   background: #fff;
 }
@@ -939,14 +977,15 @@ details[open] > .unit-summary .unit-current {
   color: var(--color-ink);
 }
 .chip {
-  border: 1.5px solid var(--color-navy);
+  border: 1px solid var(--color-box);
   border-radius: 999px;
   background: #fff;
 }
 :is(.segment, .chip):hover:not(:disabled) {
-  background: var(--color-lightblue);
+  background: var(--color-gray);
 }
 :is(.segment, .chip):is([aria-pressed="true"], [aria-current="page"], [aria-selected="true"], [aria-checked="true"]) {
+  border-color: var(--color-navy);
   background: var(--color-navy);
   color: #fff;
 }
@@ -963,9 +1002,9 @@ details[open] > .unit-summary .unit-current {
   border-radius: 6px;
 }
 .icon-button:hover:not(:disabled) {
-  background: var(--color-lightblue);
+  background: var(--color-gray);
 }
-:is(.page-top, .bar, .on-dark) .icon-button:not(.paper *):hover:not(:disabled) {
+:is(.page-top, .on-dark) .icon-button:not(.paper *):hover:not(:disabled) {
   background: rgb(255 255 255 / 0.16);
 }
 .icon-button:disabled {
@@ -989,14 +1028,14 @@ details[open] > .unit-summary .unit-current {
   cursor: pointer;
   align-items: center;
   gap: 0.75rem;
-  border: 1.5px solid var(--color-box);
+  border: 1px solid var(--color-box);
   border-radius: 8px;
   background: #fff;
   padding: 0.625rem 1rem;
   color: var(--color-ink);
 }
 .answer:hover:not(.answer-right, .answer-wrong) {
-  background: var(--color-paleblue);
+  background: #f6f7f8;
 }
 .answer-letter {
   display: inline-flex;
@@ -1005,15 +1044,15 @@ details[open] > .unit-summary .unit-current {
   flex-shrink: 0;
   align-items: center;
   justify-content: center;
-  border: 1.5px solid var(--color-navy);
-  background: #fff;
+  border: 1.5px solid transparent;
+  background: var(--color-gray);
   font-size: 0.875rem;
   font-weight: 700;
   color: var(--color-navy);
 }
 .answer-on {
   border-color: var(--color-navy);
-  background: var(--color-paleblue);
+  background: var(--color-gray);
   box-shadow: inset 0 0 0 1.5px var(--color-navy);
 }
 .answer-on .answer-letter {
@@ -1098,7 +1137,6 @@ fieldset:disabled .answer:not(.answer-right, .answer-wrong, .answer-on):hover {
   font-variant-numeric: tabular-nums;
 }
 .grades-table :is(th, td) {
-  border-right: 1px solid var(--color-tableline);
   border-bottom: 1px solid var(--color-tableline);
   background: #fff;
   padding: 0.5rem 0.75rem;
@@ -1108,29 +1146,26 @@ fieldset:disabled .answer:not(.answer-right, .answer-wrong, .answer-on):hover {
 .grades-table :is(th, td).font-semibold {
   font-weight: 600;
 }
-.grades-table tr > :last-child {
-  border-right: 0;
-}
-.grades-table .grades-stripe > * {
-  background: var(--color-stripe);
-}
 .grades-table thead th {
   position: sticky;
   top: 0;
   z-index: 20;
-  border-color: var(--color-headline);
-  background: var(--color-headblue);
+  border-right: 0;
+  border-bottom: 3px solid var(--color-greenline);
   vertical-align: bottom;
-  color: #00264a;
 }
 .grades-table .grades-bar > * {
   position: sticky;
   top: var(--grades-head, 0);
   z-index: 10;
-  border-color: var(--color-navyline);
-  background: var(--color-navy);
+  border-bottom-color: var(--color-itemline);
+  background: var(--color-gray);
   vertical-align: top;
-  color: #fff;
+  box-shadow: 0 -1px 0 var(--color-itemline);
+}
+.grades-table .grades-bar > .grades-name {
+  font-weight: 700;
+  color: var(--color-navy);
 }
 .grades-table tfoot .grades-bar > * {
   top: auto;
@@ -1150,7 +1185,7 @@ fieldset:disabled .answer:not(.answer-right, .answer-wrong, .answer-on):hover {
   left: 11rem;
   z-index: 5;
   min-width: 8rem;
-  border-right: 1.5px solid var(--color-navy);
+  border-right: 1px solid var(--color-itemline);
 }
 .grades-table .grades-bar > :is(.grades-name, .grades-total) {
   z-index: 15;
@@ -1168,8 +1203,8 @@ fieldset:disabled .answer:not(.answer-right, .answer-wrong, .answer-on):hover {
   line-height: 1.125rem;
   font-weight: 400;
 }
-.grades-bar .grades-note {
-  color: var(--color-onnavy);
+.grades-note {
+  color: var(--color-muted);
 }
 .grades-link {
   display: block;
@@ -1179,27 +1214,29 @@ fieldset:disabled .answer:not(.answer-right, .answer-wrong, .answer-on):hover {
   color: var(--color-ink);
 }
 .grades-link:hover {
-  background: var(--color-lightblue);
+  background: var(--color-gray);
   text-decoration: underline;
   text-underline-offset: 3px;
 }
 .grades-label {
   display: inline-block;
-  border: 1.5px solid transparent;
+  border: 1px solid transparent;
   border-radius: 6px;
   padding: 0 0.4375rem;
   font-weight: 600;
 }
 .grades-missing {
-  background: var(--color-danger);
-  color: #fff;
+  border-color: #d9776b;
+  background: #fdeeec;
+  color: #9b1c10;
 }
 .grades-late {
-  background: var(--color-late);
-  color: var(--color-lateink);
+  border-color: #d0a02b;
+  background: #fff4d1;
+  color: #573a00;
 }
 .grades-waiting {
-  border-color: var(--color-navy);
+  border-color: var(--color-box);
   background: #fff;
   color: var(--color-ink);
 }
@@ -1255,7 +1292,7 @@ fieldset:disabled .answer:not(.answer-right, .answer-wrong, .answer-on):hover {
 .message {
   display: flex;
   gap: 0.75rem;
-  border: 1.5px solid;
+  border: 1px solid;
   border-radius: 10px;
   padding: 0.75rem 1rem;
   font-size: 0.875rem;
@@ -1267,8 +1304,8 @@ fieldset:disabled .answer:not(.answer-right, .answer-wrong, .answer-on):hover {
   background: #e0f4e7;
 }
 .message-info {
-  border-color: var(--color-navy);
-  background: var(--color-paleblue);
+  border-color: var(--color-box);
+  background: var(--color-gray);
 }
 .message-warn {
   border-color: #7a5200;
@@ -1279,16 +1316,16 @@ fieldset:disabled .answer:not(.answer-right, .answer-wrong, .answer-on):hover {
   background: #fde7e4;
 }
 .empty-state {
-  border: 1.5px dashed var(--color-box);
+  border: 1px dashed var(--color-box);
   border-radius: 10px;
-  background: var(--color-paleblue);
+  background: #fff;
   color: var(--color-ink);
 }
 
 /* ---- Boxes: 16px words so iPhones don't zoom in, and red when one needs fixing ---- */
 .box-input {
   min-height: 44px;
-  border: 1.5px solid var(--color-box);
+  border: 1px solid var(--color-box);
   border-radius: 8px;
   background-color: #fff;
   font-size: 1rem;
@@ -1303,15 +1340,15 @@ fieldset:disabled .answer:not(.answer-right, .answer-wrong, .answer-on):hover {
 }
 .box-input:disabled {
   border-color: var(--color-itemline);
-  background-color: #eef2f7;
+  background-color: var(--color-gray);
   color: var(--color-muted);
 }
 
 /* A message written as one line of words: the same border and icon, wherever it is. */
 :is(p, div):is([class^="rounded"], [class*=" rounded"]):is([class^="bg-red-50"], [class*=" bg-red-50"], [class^="bg-amber-50"], [class*=" bg-amber-50"], [class^="bg-emerald-50"], [class*=" bg-emerald-50"], [class^="bg-accent-50"], [class*=" bg-accent-50"], [class^="bg-brand-50"], [class*=" bg-brand-50"]):is(p, [role="alert"], [role="status"]) {
-  border-width: 1.5px;
+  border-width: 1px;
   border-style: solid;
-  border-color: var(--color-navy);
+  border-color: var(--color-box);
 }
 p[class*="bg-red-50"][class*="rounded"] { border-color: var(--color-danger); }
 p[class*="bg-amber-50"][class*="rounded"] { border-color: #7a5200; }
@@ -1368,6 +1405,26 @@ p[class*="rounded"]:is([class*="bg-amber-50"], [class*="bg-red-50"]):not(.messag
 
 }
 
+/* A switch: green when it's on (its words say so too). */
+  input[type="checkbox"][role="switch"] {
+    width: 2.25rem;
+    height: 1.25rem;
+    border: 1px solid #5b6470;
+    border-radius: 999px;
+    background: #5b6470 radial-gradient(circle at center, #fff 0 0.4375rem, transparent 0.5rem) no-repeat -0.5rem 50% / 100% 100%;
+  }
+  input[type="checkbox"][role="switch"]:checked {
+    border-color: var(--color-greenline);
+    background: var(--color-greenline) radial-gradient(circle at center, #fff 0 0.4375rem, transparent 0.5rem) no-repeat 0.5rem 50% / 100% 100%;
+  }
+  input[type="checkbox"][role="switch"]:disabled {
+    opacity: 0.6;
+  }
+
+:is(.page-top, .on-dark) input[role="switch"] {
+  border-color: #fff;
+}
+
 /* A panel's title is one size, wherever the panel is. */
 .bar:is(h2, h3),
 .bar :is(h2, h3):not(.sr-only) {
@@ -1375,25 +1432,25 @@ p[class*="rounded"]:is([class*="bg-amber-50"], [class*="bg-red-50"]):not(.messag
   line-height: 1.5rem;
 }
 
-/* A choice of views and a tick box on blue: white edges, and what's chosen is white. */
-:is(.page-top, .bar) .segments:not(.paper *) {
+/* A choice of views and a tick box on navy: white edges, and what's chosen is white. */
+.page-top .segments:not(.paper *) {
   border-color: #fff;
   background: transparent;
 }
-:is(.page-top, .bar) .segment:not(.paper *) {
+.page-top .segment:not(.paper *) {
   color: #fff;
 }
-:is(.page-top, .bar) .segment:not(.paper *):hover {
+.page-top .segment:not(.paper *):hover {
   background: rgb(255 255 255 / 0.16);
 }
-:is(.page-top, .bar) .segment:is([aria-current="page"], [aria-pressed="true"], [aria-checked="true"]):not(.paper *) {
+.page-top .segment:is([aria-current="page"], [aria-pressed="true"], [aria-checked="true"]):not(.paper *) {
   background: #fff;
   color: var(--color-navy);
 }
-:is(.page-top, .bar, .on-dark) input[type="checkbox"]:not(.paper *, .sr-only) {
+:is(.page-top, .on-dark) input[type="checkbox"]:not(.paper *, .sr-only, [role="switch"]) {
   border-color: #fff;
 }
-:is(.page-top, .bar, .on-dark) input[type="checkbox"]:checked:not(.paper *, .sr-only) {
+:is(.page-top, .on-dark) input[type="checkbox"]:checked:not(.paper *, .sr-only, [role="switch"]) {
   background-color: #fff;
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' fill='none' stroke='%23003260' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2.5 6.2 5 8.5l4.5-5'/%3E%3C/svg%3E");
 }
@@ -1435,16 +1492,16 @@ html:has(.editor-top) {
   }
 }
 
-/* Chips on blue: white edges; the chosen one is white. */
-:is(.page-top, .bar) .chip:not(.paper *) {
+/* Chips on navy: white edges; the chosen one is white. */
+.page-top .chip:not(.paper *) {
   border-color: #fff;
   background: transparent;
   color: #fff;
 }
-:is(.page-top, .bar) .chip:not(.paper *):hover {
+.page-top .chip:not(.paper *):hover {
   background: rgb(255 255 255 / 0.16);
 }
-:is(.page-top, .bar) .chip:is([aria-current="page"], [aria-pressed="true"]):not(.paper *) {
+.page-top .chip:is([aria-current="page"], [aria-pressed="true"]):not(.paper *) {
   background: #fff;
   color: var(--color-navy);
 }
@@ -1504,7 +1561,7 @@ body:has([data-focus-page]) .app-nav {
     font-weight: 700;
     color: #000 !important;
   }
-  :is(.page-top, .bar, .on-dark) :is(.chip, .page-tab, .btn, a, summary),
+  :is(.page-top, .on-dark) :is(.chip, .page-tab, .btn, a, summary),
   :is(.segment, .chip, .btn-main, .btn-danger, .answer-letter, .grades-missing, .text-white):not(.lab-scene *) {
     border-color: #000 !important;
     background: none !important;

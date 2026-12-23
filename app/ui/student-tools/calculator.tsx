@@ -127,12 +127,12 @@ export function Calculator({
   };
 
   const keyClass = (k: CalcKey) => {
-    const base = "h-10 rounded-lg border-[1.5px] border-navy text-[0.9375rem] font-semibold";
+    const base = "h-10 rounded-lg border border-box text-[0.9375rem] font-semibold";
     const span = k.wide ? " col-span-2" : "";
     if (k.action === "equals") return `${base}${span} bg-navy text-white hover:bg-brand-800`;
     if (k.action === "second" && second) return `${base}${span} bg-navy text-white`;
-    if (/^[0-9.]$/.test(k.label)) return `${base}${span} bg-white text-slate-900 hover:bg-paleblue`;
-    return `${base}${span} bg-lightblue text-slate-900 hover:bg-headblue`;
+    if (/^[0-9.]$/.test(k.label)) return `${base}${span} bg-white text-slate-900 hover:bg-gray`;
+    return `${base}${span} bg-gray text-slate-900 hover:bg-slate-300`;
   };
 
   return (

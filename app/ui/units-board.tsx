@@ -979,7 +979,7 @@ function UnitSection(props: SectionProps) {
           setDragged({ kind: "unit", id: section.id! });
         }}
         onDragEnd={() => setDragged(null)}
-        className={`flex flex-wrap items-center justify-between gap-x-3 gap-y-1 px-4 py-2.5 ${open ? "bar rounded-t-[8px]" : "rounded-[8px] bg-paleblue"} ${
+        className={`flex flex-wrap items-center justify-between gap-x-3 gap-y-1 px-4 py-2.5 bg-white ${open ? "rounded-t-[9px] border-b border-itemline" : "rounded-[9px]"} ${
           isNoUnit ? "" : "cursor-grab active:cursor-grabbing"
         }`}
       >
@@ -996,7 +996,7 @@ function UnitSection(props: SectionProps) {
             </span>
             <h2
               id={headingId}
-              className={`font-semibold text-slate-900 ${open && !isNoUnit ? "text-xl leading-tight" : "text-lg leading-tight"}`}
+              className={`font-bold text-navy ${open && !isNoUnit ? "text-xl leading-tight" : "text-lg leading-tight"}`}
             >
               {section.title}
             </h2>
@@ -1008,7 +1008,7 @@ function UnitSection(props: SectionProps) {
             </span>
           )}
           {section.state === "current" && (
-            <span className={`rounded-md px-2 py-0.5 text-sm font-bold ${open ? "bg-white text-navy" : "bg-navy text-white"}`}>Current</span>
+            <span className="unit-current px-2 py-0.5 text-sm font-bold">Current</span>
           )}
           {!open && <span className="text-sm text-slate-500">{section.summary}</span>}
         </div>
@@ -1505,7 +1505,7 @@ function WeekItem(props: SectionProps & { activity: BoardActivity }) {
         setDragged({ kind: "activity", id: a.activityId });
       }}
       onDragEnd={() => setDragged(null)}
-      className={`cursor-grab rounded-lg border-[1.5px] px-2.5 py-2 active:cursor-grabbing ${v.hidden ? "border-dashed border-box" : "border-itemline"} ${ticked ? "bg-paleblue" : "bg-white"}`}
+      className={`cursor-grab rounded-lg border px-2.5 py-2 active:cursor-grabbing ${v.hidden ? "border-dashed border-box" : "border-itemline"} ${ticked ? "bg-gray" : "bg-white"}`}
     >
       <div className="flex items-start gap-1.5">
         {kit.selecting && (
@@ -1556,7 +1556,7 @@ function InsertHere({ label, onInsert }: { label: string; onInsert: (kind: "head
       <details ref={ref} className="absolute -top-3 left-1/2 z-[5] -translate-x-1/2">
         <summary
           aria-label={`Add a heading or text after ${label}`}
-          className="flex size-6 cursor-pointer list-none items-center justify-center rounded-full border-[1.5px] border-navy bg-white text-sm font-bold text-navy opacity-0 group-hover:opacity-100 hover:bg-lightblue focus-visible:opacity-100 [[open]>&]:opacity-100"
+          className="flex size-6 cursor-pointer list-none items-center justify-center rounded-full border border-box bg-white text-sm font-bold text-navy opacity-0 group-hover:opacity-100 hover:bg-gray focus-visible:opacity-100 [[open]>&]:opacity-100"
         >
           +
         </summary>
@@ -1664,7 +1664,7 @@ function SkillRow({
         if (dragged.id !== k.id) onMove("skill", dragged.id, section.id, all.indexOf(k.id) + 1);
         setDragged(null);
       }}
-      className={`flex cursor-grab flex-wrap items-center justify-between gap-2 rounded-lg border-[1.5px] bg-white px-3 py-1.5 text-sm active:cursor-grabbing ${
+      className={`flex cursor-grab flex-wrap items-center justify-between gap-2 rounded-lg border bg-white px-3 py-1.5 text-sm active:cursor-grabbing ${
         k.needed > 0 && !k.archived ? "border-amber-300" : "border-itemline"
       } ${over === `row:${k.id}` ? "shadow-[0_-3px_0_0_var(--color-brand-500)]" : ""}`}
     >
@@ -2037,7 +2037,7 @@ function UnitShowPanel({
       onKeyDown={(e) => {
         if (e.key === "Escape") onCancel();
       }}
-      className="flex flex-wrap items-end gap-4 border-b-[1.5px] border-navy bg-paleblue px-5 py-4"
+      className="flex flex-wrap items-end gap-4 border-b border-itemline bg-gray px-5 py-4"
       data-testid="unit-show-panel"
     >
       <fieldset>

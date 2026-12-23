@@ -16,7 +16,7 @@ import { AcceptLateWork } from "@/app/ui/lab-assignment-forms";
 /**
  * The gradebook (docs/redesign-phase-5-plan.md §1): one row per student, one
  * column per practice or lab (phase 7) in unit order, and the unit average.
- * Each period starts with a navy bar holding its averages; the headings, the
+ * Each period starts with a gray bar holding its averages; the headings, the
  * bar and the names stay in view while the rest scrolls. Every cell is words or a number, so nothing is told by color alone.
  */
 export function GradesTable({ grades, courseId }: { grades: ClassGrades; courseId: string }) {
@@ -103,8 +103,8 @@ export function GradesTable({ grades, courseId }: { grades: ClassGrades; courseI
                   </td>
                 </tr>
               )}
-              {g.rows.map((r, ri) => (
-                <tr key={`${r.periodId}:${r.studentId}`} className={ri % 2 === 1 ? "grades-stripe" : undefined} data-testid="grades-row">
+              {g.rows.map((r) => (
+                <tr key={`${r.periodId}:${r.studentId}`} data-testid="grades-row">
                   <th scope="row" className="grades-name">
                     <Link
                       href={studentPath(courseId, r.studentId, { period: selected?.id })}
@@ -191,7 +191,7 @@ function cellHref(courseId: string, column: ClassGrades["columns"][number], cell
   return null;
 }
 
-/** A navy bar with averages: a period's (at the top of its group), or All periods (at the bottom, or the top of one list). */
+/** A gray bar with averages: a period's (at the top of its group), or All periods (at the bottom, or the top of one list). */
 function AverageRow({
   average: a,
   period,

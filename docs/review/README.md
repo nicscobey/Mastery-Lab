@@ -25,6 +25,15 @@ Each has a recommended answer in the place named.
 9. ~~Cleaning up unused picture files~~ **Answered Dec 20: clean up.**
    Built on `picture-cleanup` (below).
 
+# Look 38: navy frame, white pages (Dec 22, 2026)
+
+Branch `claude/project-thread-gg6uio`. Review: `docs/review/look-38.md`.
+No migrations.
+
+- White and gray pages with thin green lines; navy only for the menu and the
+  top.
+- A slim menu; My Classes opens the class list beside it.
+
 # Sizes, gray text and scrolling (Dec 22, 2026)
 
 Branch `claude/project-thread-gg6uio`. Review: `docs/review/look-sizes.md`.

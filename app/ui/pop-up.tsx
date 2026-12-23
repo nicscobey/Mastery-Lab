@@ -2,7 +2,7 @@
 
 import { useEffect, useId, useRef } from "react";
 
-// One pop-up for the whole site: a navy title bar with a close button, a
+// One pop-up for the whole site: a gray title bar with a close button, a
 // body that scrolls, and a pale strip at the bottom for its buttons. It's the
 // browser's own <dialog>, so the page behind can't be used, Escape closes it,
 // focus goes back where it was, and it also shows over a full-screen page.

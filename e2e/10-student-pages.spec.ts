@@ -66,7 +66,7 @@ test.describe("student", () => {
     await page.goto("/");
     await closeTour(page);
     const nav = page.locator("aside").getByRole("navigation", { name: "Main" });
-    await expect(nav.getByRole("link", { name: "Classes", exact: true })).toBeVisible();
+    await nav.getByRole("button", { name: "Classes", exact: true }).click();
     await expect(nav.getByRole("link", { name: "My Classes" })).toHaveCount(0);
     const classes = nav.getByRole("list", { name: "Your classes" });
     await expect(classes.getByRole("link", { name: alg.name })).toHaveAttribute("href", cls);
