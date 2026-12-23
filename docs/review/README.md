@@ -25,6 +25,16 @@ Each has a recommended answer in the place named.
 9. ~~Cleaning up unused picture files~~ **Answered Dec 20: clean up.**
    Built on `picture-cleanup` (below).
 
+# Hand-in photos, round two (Dec 22, 2026)
+
+Branch `hand-in-scan-2`, from `main`. Fixes from Nic's hand test. No
+migration. Review: [`hand-in-scan-2.md`](hand-in-scan-2.md).
+
+- The computer's camera finds a page held up in front of a white wall.
+- The blur check looks at the writing alone, so a sharp desk or a full page
+  can't hide a blurry photo.
+- Phone photos are cropped to the page (a checkbox turns it off).
+
 # The new look (Dec 22, 2026)
 
 Branch `claude/project-thread-gg6uio` (on the gradebook and the Units view).
