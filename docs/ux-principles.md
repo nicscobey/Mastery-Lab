@@ -147,17 +147,26 @@ defaults, and never leave anyone wondering whether something worked.**
 
 ## 11. One look, easy to see
 
-The look since Dec 2026 ("look 15"). Colors and shared shapes live in
+The look since Dec 2026 ("look 38"). Colors and shared shapes live in
 `app/look.css`; use the pieces below, never one-off colors.
 
-- **Three blues, three jobs.** Navy: the menu, a panel's title bar, the main
-  button. Medium blue: the top of every page (`PageTop`), with the way back,
-  the page's name, its main button and its tabs. Pale blue: strips inside a
-  panel, what's chosen, every other table row.
-- **Panels** are white with a navy line and a navy title bar (`Card`, or
-  `panel` and `bar`). No shadows, except on what floats: menus and pop-ups.
-- **Sizes:** normal text 14 px, never under 13; page names 26 (24 on a
-  phone); panel titles 16. With a mouse, buttons and boxes are 38 px high and
+- **Navy is only the frame:** the slim menu at the left and the top of every
+  page (`PageTop`), with the page's name, its main button and its tabs.
+  Everything inside the frame is white and gray. The main button is navy
+  too. No light or medium blues.
+- **Green is for lines and switches,** never behind words or as small text:
+  the open tab, the current menu item, under table headings, week headings
+  and pop-up titles, and a switch that's on.
+- **Panels** are white with a thin gray line and a gray title bar (`Card`,
+  or `panel` and `bar`) with navy words. No shadows, except on what floats:
+  menus and pop-ups. That pale line is only for panels: a button or box
+  needs the darker one (`border-box`).
+- **The menu** on computers is 92 px wide, an icon above each word. My
+  Classes opens the classes beside it, and the person's name opens Your
+  profile and Sign out: on a press, never on hover, over the page. On phones
+  the classes are listed in the menu itself.
+- **Sizes:** normal text 14 px, never under 13; page names 22;
+  panel titles 16. With a mouse, buttons and boxes are 38 px high and
   small ones 32. On a touch screen both are 44, and text in boxes is 16 (or
   iPhones zoom in).
 - **Pages you edit** keep the name and the tabs in view together while they
@@ -168,7 +177,7 @@ The look since Dec 2026 ("look 15"). Colors and shared shapes live in
 - **Pop-ups** use `PopUp`; "Are you sure?" uses `askConfirm`, never the
   browser's own box. The button says what it does ("Delete unit").
 - **Messages** use `Message`: an icon, a heading and what to do next.
-- **Practice and assessments** have no menu at the side: one blue bar, one
+- **Practice and assessments** have no menu at the side: one navy bar, one
   panel, big answers.
 - **A phone held sideways** gets one slim bar, and the page's list behind a
   button. Nothing locks the way a phone is held.

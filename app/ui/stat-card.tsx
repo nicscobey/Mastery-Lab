@@ -16,7 +16,7 @@ export function StatCard({
     <div className="panel p-5">
       <div className="flex items-center justify-between">
         <p className="text-base font-bold text-slate-900">{label}</p>
-        <span className="flex size-8 items-center justify-center rounded-lg bg-lightblue text-navy">
+        <span className="flex size-8 items-center justify-center rounded-lg text-navy">
           <Icon className="size-[18px]" />
         </span>
       </div>

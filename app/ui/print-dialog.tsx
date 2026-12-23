@@ -158,13 +158,13 @@ function PrintPanel({
   };
 
   return (
-    <div className="fixed inset-0 z-[120] flex items-start justify-center overflow-y-auto bg-[rgb(0_24_48/0.62)] p-4 sm:p-8" onClick={(e) => e.target === e.currentTarget && onClose()}>
+    <div className="fixed inset-0 z-[120] flex items-start justify-center overflow-y-auto bg-[rgb(20_26_34/0.45)] p-4 sm:p-8" onClick={(e) => e.target === e.currentTarget && onClose()}>
       <div
         ref={ref}
         role="dialog"
         aria-modal="true"
         aria-labelledby={`${id}-title`}
-        className="paper w-full max-w-4xl overflow-hidden rounded-xl border-[1.5px] border-navy bg-white shadow-2xl"
+        className="paper w-full max-w-4xl overflow-hidden rounded-xl border border-itemline bg-white shadow-2xl"
         data-testid="print-dialog"
         onKeyDown={(e) => {
           if (e.key === "Escape") {

@@ -127,7 +127,7 @@ export function QuestionPicture({ picture, label, inline = false }: { picture: S
       </button>
       <dialog
         ref={dialog}
-        className="m-auto max-h-[95vh] max-w-[95vw] paper rounded-xl border-[1.5px] border-navy bg-white p-2 shadow-xl backdrop:bg-[rgb(0_24_48/0.62)]"
+        className="m-auto max-h-[95vh] max-w-[95vw] paper rounded-xl border border-itemline bg-white p-2 shadow-xl backdrop:bg-[rgb(20_26_34/0.45)]"
         onClick={(e) => {
           if (e.target === e.currentTarget) dialog.current?.close();
         }}
@@ -212,7 +212,7 @@ function RichQuestionText({
       {big ? (
         <dialog
           ref={dialog}
-          className="m-auto max-h-[95vh] max-w-[95vw] paper rounded-xl border-[1.5px] border-navy bg-white p-2 shadow-xl backdrop:bg-[rgb(0_24_48/0.62)]"
+          className="m-auto max-h-[95vh] max-w-[95vw] paper rounded-xl border border-itemline bg-white p-2 shadow-xl backdrop:bg-[rgb(20_26_34/0.45)]"
           onClick={(e) => {
             if (e.target === e.currentTarget) dialog.current?.close();
           }}

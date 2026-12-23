@@ -1,6 +1,6 @@
 # Fill in empty scores, curve scores, hide scores (Nic, Dec 22)
 
-Branch `claude/project-thread-g6ai23`, from `main` (`9898dee`, student view).
+Branch `claude/project-thread-g6ai23`, from `main` (`25c521c`, look 38).
 Three more choices in an item's menu on **Grades**. The design is in
 `docs/grade-changes-design.md`. Not to go live until
 Nic has seen how they work.

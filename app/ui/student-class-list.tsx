@@ -57,9 +57,9 @@ export function StatusBadge({
   children: React.ReactNode;
 }) {
   const tones = {
-    accent: "bg-[#d3eedd] text-[#004a22] ring-[#00682f]",
+    accent: "bg-[#eaf6ee] text-[#00572a] ring-[#8cc3a0]",
     slate: "bg-white text-slate-900 ring-box",
-    amber: "bg-late text-lateink ring-lateink",
+    amber: "bg-[#fff4d1] text-[#573a00] ring-[#d0a02b]",
   };
   return (
     <span

@@ -35,8 +35,8 @@ export function Nudge({ from }: { from: "above" | "below" }) {
 /** A small dialog over the lab (the Controls list, Leave lab's confirmation). */
 export function LabDialog({ title, onClose, closeLabel = "Close", testId, children }: { title: string; onClose: () => void; closeLabel?: string; testId: string; children: React.ReactNode }) {
   return (
-    <div className="absolute inset-0 z-50 flex items-center justify-center bg-[rgb(0_24_48/0.62)] p-4" onPointerDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div role="dialog" aria-modal="true" aria-label={title} className="paper max-h-full w-full max-w-lg overflow-auto rounded-xl border-[1.5px] border-navy bg-white shadow-2xl" data-testid={testId}>
+    <div className="absolute inset-0 z-50 flex items-center justify-center bg-[rgb(20_26_34/0.45)] p-4" onPointerDown={(e) => e.target === e.currentTarget && onClose()}>
+      <div role="dialog" aria-modal="true" aria-label={title} className="paper max-h-full w-full max-w-lg overflow-auto rounded-xl border border-itemline bg-white shadow-2xl" data-testid={testId}>
         <div className="bar flex items-center justify-between gap-4 py-2 pr-2 pl-5">
           <h2 className="text-xl font-bold sideways:text-base">{title}</h2>
           <button type="button" onClick={onClose} autoFocus className={secondaryButtonClass} data-testid={`${testId}-close`}>

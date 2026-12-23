@@ -220,7 +220,8 @@ test.describe("teacher", () => {
       await page.goto(`${cls}/settings`);
       const setting = page.getByTestId("grade-view-setting");
       await setting.getByRole("radio", { name: label, exact: true }).check();
-      await expect(setting.getByText("Saved")).toBeVisible();
+      // "Saved" is on the page all along, see-through until the save is done: wait for that, or leaving stops the save.
+      await expect(setting.getByTestId("saved-check")).toHaveAttribute("data-visible", "true");
       await page.goto(`${gradesUrl}?period=${e1.id}`);
     };
     await setView("Points");
@@ -253,7 +254,7 @@ test.describe("teacher", () => {
     await settled(page);
     const names = page.getByTestId("grades-row").getByRole("rowheader");
     const averages = page.getByTestId("grades-period-average").getByRole("rowheader");
-    const group = page.getByRole("checkbox", { name: "Group by period" });
+    const group = page.getByRole("switch", { name: "Group by period" });
     await group.uncheck();
     await expect(page.getByRole("rowheader", { name: e1.label })).toHaveCount(0);
     await expect(names).toHaveText([`${ada.name}P1`, `${gia.name}P1`, `${lee.name}P1`, `${mo.name}P1`, `${quinn.name}P4`]);

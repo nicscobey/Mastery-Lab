@@ -24,7 +24,7 @@ export function PeriodRace({ race, who }: { race: RaceInfo; who: "student" | "te
               {p.mine && <span className="sr-only"> (your period)</span>}
             </span>
             <span className="h-3 overflow-hidden rounded-full border border-box bg-white" aria-hidden="true">
-              <span className={`block h-full rounded-full ${p.mine ? "bg-navy" : "bg-[#6f9cc7]"}`} style={{ width: `${p.pct}%` }} />
+              <span className={`block h-full rounded-full ${p.mine ? "bg-navy" : "bg-itemline"}`} style={{ width: `${p.pct}%` }} />
             </span>
             <span className="text-right tabular-nums text-slate-800">{p.pct}%</span>
           </li>

@@ -114,13 +114,13 @@ export function useQuestionSize({
 /** A−, the size now (click for the normal size), A+. */
 export function QuestionSizeButtons({ size, onChange }: { size: number; onChange: (size: number) => void }) {
   const button =
-    "flex h-11 min-w-11 items-center justify-center px-2 font-semibold hover:bg-white/14 focus-visible:-outline-offset-3 disabled:cursor-not-allowed disabled:text-slate-500 sideways:h-10";
+    "flex h-11 min-w-11 items-center justify-center px-2 font-semibold text-ink hover:bg-gray focus-visible:-outline-offset-3 disabled:cursor-not-allowed disabled:text-slate-500 sideways:h-10";
   return (
     <div
       role="group"
       aria-label="Question size"
       title="Or pinch on the trackpad, or hold Ctrl and scroll. Kept on this computer."
-      className="inline-flex items-center divide-x divide-white/60 overflow-hidden rounded-lg border-[1.5px] border-white"
+      className="inline-flex items-center divide-x divide-slate-300 overflow-hidden rounded-lg border border-white bg-white"
       data-testid="question-size"
     >
       <button type="button" className={`${button} text-xs`} aria-label="Smaller question" disabled={size <= SMALLEST} onClick={() => onChange(stepSize(size, -1))}>

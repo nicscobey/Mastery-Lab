@@ -5,7 +5,7 @@ import { useEffect, useRef } from "react";
 
 export type PageTab = { id: string; label: string; href: string };
 
-/** A class's pages as tabs in the blue top; the open one is white and joins the page. On phones they scroll sideways, starting at the open one. */
+/** A class's pages as tabs in the navy top; the open one is white and joins the page. On phones they scroll sideways, starting at the open one. */
 export function PageTabs({ tabs, current, label }: { tabs: PageTab[]; current: string; label: string }) {
   const ref = useRef<HTMLElement>(null);
   useEffect(() => {
@@ -14,7 +14,7 @@ export function PageTabs({ tabs, current, label }: { tabs: PageTab[]; current: s
     if (nav && open) nav.scrollLeft = open.offsetLeft - (nav.clientWidth - open.offsetWidth) / 2;
   }, [current]);
   return (
-    <nav ref={ref} aria-label={label} className="page-tabs relative mt-3 sideways:hidden print:hidden">
+    <nav ref={ref} aria-label={label} className="page-tabs relative mt-2 sideways:hidden print:hidden">
       {tabs.map((t) => (
         <Link key={t.id} href={t.href} aria-current={t.id === current ? "page" : undefined} className="page-tab">
           {t.label}

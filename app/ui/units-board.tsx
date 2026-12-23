@@ -1012,7 +1012,7 @@ function UnitSection(props: SectionProps) {
           setDragged({ kind: "unit", id: section.id! });
         }}
         onDragEnd={() => setDragged(null)}
-        className={`flex flex-wrap items-center justify-between gap-x-3 gap-y-1 px-4 py-2.5 ${open ? "bar rounded-t-[8px]" : "rounded-[8px] bg-paleblue"} ${
+        className={`flex flex-wrap items-center justify-between gap-x-3 gap-y-1 px-4 py-2.5 bg-white ${open ? "rounded-t-[9px] border-b border-itemline" : "rounded-[9px]"} ${
           isNoUnit ? "" : "cursor-grab active:cursor-grabbing"
         }`}
       >
@@ -1029,7 +1029,7 @@ function UnitSection(props: SectionProps) {
             </span>
             <h2
               id={headingId}
-              className={`font-semibold text-slate-900 ${open && !isNoUnit ? "text-xl leading-tight" : "text-lg leading-tight"}`}
+              className={`font-bold text-navy ${open && !isNoUnit ? "text-xl leading-tight" : "text-lg leading-tight"}`}
             >
               {section.title}
             </h2>
@@ -1041,7 +1041,7 @@ function UnitSection(props: SectionProps) {
             </span>
           )}
           {section.state === "current" && (
-            <span className={`rounded-md px-2 py-0.5 text-sm font-bold ${open ? "bg-white text-navy" : "bg-navy text-white"}`}>Current</span>
+            <span className="unit-current px-2 py-0.5 text-sm font-bold">Current</span>
           )}
           {!open && <span className="text-sm text-slate-500">{section.summary}</span>}
         </div>
@@ -1526,7 +1526,7 @@ function WeekItem(props: SectionProps & { activity: BoardActivity }) {
         setDragged({ kind: "activity", id: a.activityId });
       }}
       onDragEnd={() => setDragged(null)}
-      className={`cursor-grab rounded-lg border-[1.5px] px-2.5 py-2 active:cursor-grabbing ${v.hidden ? "border-dashed border-box" : "border-itemline"} ${ticked ? "bg-paleblue" : "bg-white"} ${dragged?.id === a.activityId ? "opacity-50" : ""}`}
+      className={`cursor-grab rounded-lg border px-2.5 py-2 active:cursor-grabbing ${v.hidden ? "border-dashed border-box" : "border-itemline"} ${ticked ? "bg-gray" : "bg-white"} ${dragged?.id === a.activityId ? "opacity-50" : ""}`}
     >
       <div className="flex items-start gap-1.5">
         {kit.selecting && (
@@ -1577,7 +1577,7 @@ function InsertHere({ label, onInsert }: { label: string; onInsert: (kind: "head
       <details ref={ref} className="absolute -top-3 left-1/2 z-[5] -translate-x-1/2">
         <summary
           aria-label={`Add a heading or text after ${label}`}
-          className="flex size-6 cursor-pointer list-none items-center justify-center rounded-full border-[1.5px] border-navy bg-white text-sm font-bold text-navy opacity-0 group-hover:opacity-100 hover:bg-lightblue focus-visible:opacity-100 [[open]>&]:opacity-100"
+          className="flex size-6 cursor-pointer list-none items-center justify-center rounded-full border border-box bg-white text-sm font-bold text-navy opacity-0 group-hover:opacity-100 hover:bg-gray focus-visible:opacity-100 [[open]>&]:opacity-100"
         >
           +
         </summary>
@@ -1671,7 +1671,7 @@ function SkillRow({
         setDragged({ kind: "skill", id: k.id });
       }}
       onDragEnd={() => setDragged(null)}
-      className={`flex cursor-grab flex-wrap items-center justify-between gap-2 rounded-lg border-[1.5px] bg-white px-3 py-1.5 text-sm active:cursor-grabbing ${
+      className={`flex cursor-grab flex-wrap items-center justify-between gap-2 rounded-lg border bg-white px-3 py-1.5 text-sm active:cursor-grabbing ${
         k.needed > 0 && !k.archived ? "border-amber-300" : "border-itemline"
       } ${dropLine(over, `row:${k.id}`)} ${dragged?.id === k.id ? "opacity-50" : ""}`}
     >
@@ -1728,6 +1728,15 @@ function startDrag(e: React.DragEvent, title: string) {
 /** The row the pointer is on (or nearest, between rows), and which side of it a drop goes; null on the dragged row itself. */
 function spotIn(list: HTMLElement, y: number, draggedId: string): { id: string; side: DropSide } | null {
   const rows = [...list.children].filter((el): el is HTMLElement => el instanceof HTMLElement && el.dataset.rowId !== undefined);
+  const ids = rows.map((row) => row.dataset.rowId!);
+  // Where two rows meet is between them. The rows touch, so a few pixels of each count as the gap.
+  const from = ids.indexOf(draggedId);
+  const above = rows.findIndex((row, i) => i < rows.length - 1 && y >= row.getBoundingClientRect().bottom - 6 && y <= rows[i + 1].getBoundingClientRect().top + 6);
+  if (from >= 0 && above >= 0) {
+    const id = ids[from > above ? above + 1 : above];
+    const side = dropSide(ids, draggedId, id, false);
+    return side && { id, side };
+  }
   let nearest: { id: string; distance: number; upperHalf: boolean } | null = null;
   for (const row of rows) {
     const { top, bottom } = row.getBoundingClientRect();
@@ -1735,13 +1744,13 @@ function spotIn(list: HTMLElement, y: number, draggedId: string): { id: string; 
     if (!nearest || distance < nearest.distance) nearest = { id: row.dataset.rowId!, distance, upperHalf: y <= (top + bottom) / 2 };
   }
   if (!nearest) return null;
-  const side = dropSide(rows.map((row) => row.dataset.rowId!), draggedId, nearest.id, !nearest.upperHalf);
+  const side = dropSide(ids, draggedId, nearest.id, !nearest.upperHalf);
   return side && { id: nearest.id, side };
 }
 
-/** The gold line on the side of a row or unit where a drop would go. */
+/** The gold line on the side of a row or unit where a drop would go, over the row it touches. */
 const dropLine = (over: string | null, target: string) =>
-  over === `${target}:before` ? "shadow-[0_-5px_0_0_var(--color-gold)]" : over === `${target}:after` ? "shadow-[0_5px_0_0_var(--color-gold)]" : "";
+  over === `${target}:before` ? "relative z-1 shadow-[0_-5px_0_0_var(--color-gold)]" : over === `${target}:after` ? "relative z-1 shadow-[0_5px_0_0_var(--color-gold)]" : "";
 
 /** Shows that the row or unit can be dragged (the whole row is the drag source). */
 function DragHandle() {
@@ -2079,7 +2088,7 @@ function UnitShowPanel({
       onKeyDown={(e) => {
         if (e.key === "Escape") onCancel();
       }}
-      className="flex flex-wrap items-end gap-4 border-b-[1.5px] border-navy bg-paleblue px-5 py-4"
+      className="flex flex-wrap items-end gap-4 border-b border-itemline bg-gray px-5 py-4"
       data-testid="unit-show-panel"
     >
       <fieldset>

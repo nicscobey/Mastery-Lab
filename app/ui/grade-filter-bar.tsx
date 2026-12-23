@@ -107,7 +107,7 @@ export function GradeFilterBar({
 
 function Chip({ name, remove = `Remove filter: ${name}`, onRemove, children }: { name: string; remove?: string; onRemove: () => void; children: React.ReactNode }) {
   return (
-    <span className="inline-flex items-center gap-1 rounded-full border-[1.5px] border-navy bg-lightblue py-0.5 pr-1 pl-3 text-slate-900" data-testid="filter-chip">
+    <span className="inline-flex items-center gap-1 rounded-full border border-transparent bg-gray py-0.5 pr-1 pl-3 text-slate-900" data-testid="filter-chip">
       <span>{children}</span>
       <button
         type="button"
@@ -156,7 +156,7 @@ function Popup({ label, count, disabled, children }: { label: string; count: num
         aria-expanded={open}
         aria-controls={open ? id : undefined}
         onClick={() => setOpen(!open)}
-        className={`${smallSecondaryButtonClass} gap-2 ${count > 0 ? "bg-lightblue" : ""}`}
+        className={`${smallSecondaryButtonClass} gap-2 ${count > 0 ? "bg-gray" : ""}`}
       >
         {count > 0 ? `${label} (${count})` : label}
         <Caret open={open} />

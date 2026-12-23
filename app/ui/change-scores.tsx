@@ -152,10 +152,10 @@ export function ChangeScores({
               )}
             </div>
             {next.length > 0 && (
-              <div className="max-h-64 overflow-y-auto rounded-lg border border-slate-300" tabIndex={0} role="group" aria-label="Scores before and after">
+              <div className="max-h-64 overflow-y-auto rounded-lg border border-itemline" tabIndex={0} role="group" aria-label="Scores before and after">
                 <table className="w-full text-sm" data-testid="score-preview">
                   <thead>
-                    <tr className="text-left">
+                    <tr className="bg-gray text-left">
                       <th scope="col" className="px-3 py-2">Student</th>
                       <th scope="col" className="px-3 py-2">Now</th>
                       <th scope="col" className="px-3 py-2">After</th>
@@ -163,7 +163,7 @@ export function ChangeScores({
                   </thead>
                   <tbody>
                     {next.map((s) => (
-                      <tr key={s.id} className="border-t border-slate-200">
+                      <tr key={s.id} className="border-t border-tableline">
                         <th scope="row" className="px-3 py-2 text-left font-medium">{s.name}</th>
                         <td className="px-3 py-2">{s.from === null ? "None" : scoreText(s.from, shownAs)}</td>
                         <td className="px-3 py-2 font-semibold">{scoreText(s.to, shownAs)}</td>

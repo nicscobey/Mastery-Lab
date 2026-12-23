@@ -1,7 +1,6 @@
 import { PageTabs, PagePicker } from "@/app/ui/page-tabs";
 import { SeeAsStudent } from "@/app/ui/see-as-student";
-import { PageTop, backLinkClass, PageSkeleton } from "@/app/ui/page-top";
-import Link from "next/link";
+import { PageTop, PageSkeleton } from "@/app/ui/page-top";
 import { StatusBadge } from "@/app/ui/student-class-list";
 import type { ClassContent } from "@/lib/class-content";
 import { periodsSentence } from "@/lib/class-units";
@@ -39,17 +38,14 @@ export function ClassHeader({
 
   return (
     <PageTop tabs>
-      <Link href="/classes" className={`${backLinkClass} sideways:hidden`}>
-        &larr; My Classes
-      </Link>
       <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-3 sideways:min-h-11 sideways:flex-nowrap sideways:items-center sideways:pb-1">
-        <div className="min-w-0 sideways:flex-1">
-          <div className="flex flex-wrap items-center gap-3 sideways:flex-nowrap">
+        <div className="flex min-w-0 flex-wrap items-baseline gap-x-4 gap-y-1 sideways:flex-1">
+          <div className="flex min-w-0 flex-wrap items-center gap-3 sideways:flex-nowrap">
             <h1 className="page-title sideways:truncate">{course.name}</h1>
             {course.archived && <StatusBadge tone="slate">Archived</StatusBadge>}
           </div>
-          <p className="mt-1 text-sm text-slate-600 sideways:hidden">{meta.join(" · ")}</p>
-          <p className="mt-0.5 text-xs text-slate-500 sideways:hidden">
+          <p className="text-sm text-slate-600 sideways:hidden">{meta.join(" · ")}</p>
+          <p className="text-xs text-slate-500 sideways:hidden">
             {subjectLabel(course.subject)} · {formatSchoolYear(course.schoolYear)}
           </p>
         </div>

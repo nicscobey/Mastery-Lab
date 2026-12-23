@@ -233,7 +233,7 @@ export function ColumnMenu({
         aria-controls={open ? id : undefined}
         aria-busy={pending}
         onClick={() => (open ? close() : show())}
-        className={`grades-menu-button ${open ? "bg-navy text-white" : sort ? "bg-lightblue text-navy" : "bg-white text-navy hover:bg-lightblue"}`}
+        className={`grades-menu-button ${open ? "bg-navy text-white" : sort ? "bg-gray text-navy" : "bg-white text-navy hover:bg-gray"}`}
       >
         <Caret open={open} />
       </button>
@@ -383,7 +383,7 @@ function Opener({ which, label, now, open, onOpen }: { which: Sub; label: string
       aria-expanded={open}
       data-opens={which}
       onClick={() => onOpen(open ? null : which)}
-      className={`menu-item grades-menu-row ${open ? "bg-lightblue" : ""}`}
+      className={`menu-item grades-menu-row ${open ? "bg-gray" : ""}`}
     >
       <span className="flex-1">{label}</span>
       {now && <span className="text-xs text-slate-600">{now}</span>}

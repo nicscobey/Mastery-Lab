@@ -91,6 +91,9 @@ test("items: one lifts, the gold line is where it lands, and it shows at once", 
   const three = link(page, A, "Three");
   await hold(page, await middle(link(page, A, "One").getByTestId("link-item")), await middle(three));
   await expect(three).toHaveClass(/shadow-\[0_5px_/);
+  // The row below doesn't cover the line.
+  await expect(three).toHaveCSS("z-index", "1");
+  if (process.env.LOOK_SHOTS) await page.screenshot({ path: "e2e/screenshots/look/drag.png" });
   await expect(link(page, A, "One")).toHaveClass(/opacity-50/);
   // The answer from the server is held back: the new order shows without it.
   let answer = () => {};

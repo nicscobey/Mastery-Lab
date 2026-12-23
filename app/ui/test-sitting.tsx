@@ -1049,7 +1049,7 @@ function SubmitConfirm({
     }
   }
   return (
-    <div className="fixed inset-0 z-[100] flex items-center justify-center bg-[rgb(0_24_48/0.62)]" onMouseDown={(e) => e.target === e.currentTarget && e.preventDefault()}>
+    <div className="fixed inset-0 z-[100] flex items-center justify-center bg-[rgb(20_26_34/0.45)]" onMouseDown={(e) => e.target === e.currentTarget && e.preventDefault()}>
       <div
         ref={boxRef}
         role="alertdialog"
