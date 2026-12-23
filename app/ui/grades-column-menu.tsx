@@ -23,7 +23,7 @@ const VIEWS: { id: GradeView; label: string }[] = [
   { id: "points", label: "Points" },
 ];
 type Sub = "sort" | "view";
-type Place = { top: number; left: number; maxHeight: number; compact: boolean; subLeft: boolean };
+type Place = { top: number; left: number; compact: boolean; subLeft: boolean };
 
 const WIDTH = 288;
 const SUB_WIDTH = 224;
@@ -82,18 +82,26 @@ export function ColumnMenu({
     setPlace({
       top: r.bottom + 4,
       left,
-      maxHeight: innerHeight - r.bottom - 12,
       // No room for a second box beside it: its choices take the menu's place.
-      compact: innerWidth < 640 || innerHeight - r.bottom < 420,
+      compact: innerWidth < 640 || innerHeight < 560,
       subLeft: left + WIDTH + SUB_WIDTH > innerWidth - 8,
     });
   };
 
   // The keyboard starts on the first row, and on the first choice of a list inside.
   useLayoutEffect(() => {
-    if (!open) return;
-    menu.current?.querySelector<HTMLElement>(sub ? `[data-sub="${sub}"] [role^=menuitem]` : "[role^=menuitem]")?.focus({ preventScroll: true });
-  }, [open, sub]);
+    if (!place) return;
+    // Low on the screen: it moves up until all of it shows, and so does the list beside it.
+    const el = menu.current;
+    if (el && innerWidth >= 640) {
+      const top = Math.max(8, Math.min(place.top, innerHeight - 8 - el.offsetHeight));
+      el.style.top = `${top}px`;
+      const beside = place.compact ? null : el.querySelector<HTMLElement>("[data-sub]");
+      const row = el.querySelector<HTMLElement>(`[data-opens="${sub}"]`);
+      if (beside && row) beside.style.top = `${Math.max(8 - top, Math.min(row.offsetTop - 8, innerHeight - 8 - beside.offsetHeight - top))}px`;
+    }
+    el?.querySelector<HTMLElement>(sub ? `[data-sub="${sub}"] [role^=menuitem]` : "[role^=menuitem]")?.focus({ preventScroll: true });
+  }, [place, sub]);
 
   useEffect(() => {
     if (!open) return;
@@ -214,7 +222,7 @@ export function ColumnMenu({
               if (onDarkPage(e, e.currentTarget)) close();
             }}
             className="menu menu-sheet paper fixed z-60 text-left"
-            style={{ top: place.top, left: place.left, width: WIDTH, ...(place.compact ? { maxHeight: Math.max(place.maxHeight, 200), overflowY: "auto" } : {}) }}
+            style={{ top: place.top, left: place.left, width: WIDTH, ...(place.compact ? { maxHeight: "calc(100dvh - 16px)", overflowY: "auto" } : {}) }}
             data-testid="column-menu"
           >
             {sub && place.compact ? (
@@ -294,7 +302,7 @@ export function ColumnMenu({
                     data-sub={sub}
                     data-rows=""
                     className="menu absolute"
-                    style={{ width: SUB_WIDTH, top: 64, ...(place.subLeft ? { right: "calc(100% - 4px)" } : { left: "calc(100% - 4px)" }) }}
+                    style={{ width: SUB_WIDTH, ...(place.subLeft ? { right: "calc(100% - 4px)" } : { left: "calc(100% - 4px)" }) }}
                   >
                     {choices}
                     {alert}

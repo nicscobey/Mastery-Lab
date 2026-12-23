@@ -49,7 +49,7 @@ export function GradesTable({ grades, courseId }: { grades: ClassGrades; courseI
                 className="min-w-36 sideways:min-w-32" data-column={c.activityId}
                 data-testid="grades-column"
               >
-                <KindTag kind={c.kind} testKind={c.testKind} />
+                <KindTag kind={c.kind} testKind={c.testKind} width="max-w-full flex-wrap" />
                 <Link href={itemHref(courseId, c)} className="mt-1 block font-semibold underline underline-offset-2 hover:decoration-2">
                   {c.title}
                 </Link>

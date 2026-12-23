@@ -13,6 +13,12 @@ const names = (page: Page) => page.getByTestId("grades-row").getByRole("rowheade
 const button = (page: Page) => page.getByRole("button", { name: "Options for Rocks practice" });
 const menu = (page: Page) => page.getByTestId("column-menu");
 
+/** The table is there and its buttons work (it comes in after the page). */
+async function ready(page: Page) {
+  await expect(button(page)).toBeEnabled();
+  await settled(page);
+}
+
 /** All of it is on the screen, and nothing covers it. */
 async function onScreen(page: Page, testId: string) {
   const box = (await page.getByTestId(testId).boundingBox())!;
@@ -29,7 +35,7 @@ test.describe("teacher", () => {
   test("due dates by period; sorting by an item, remembered in the address and the export", async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 1000 });
     await page.goto(gradesUrl);
-    await settled(page);
+    await ready(page);
     await button(page).click();
     await onScreen(page, "column-menu");
     const dates = menu(page).getByTestId("column-menu-dates").getByRole("listitem");
@@ -41,7 +47,7 @@ test.describe("teacher", () => {
 
     // One period, so one list to sort.
     await page.goto(`${gradesUrl}?period=${e1.id}`);
-    await settled(page);
+    await ready(page);
     await expect(names(page)).toHaveText([ada.name, gia.name, lee.name, mo.name]);
     const sortBy = async (label: string) => {
       await button(page).click();
@@ -59,7 +65,7 @@ test.describe("teacher", () => {
     await sortBy("Late first");
     await expect(names(page)).toHaveText([lee.name, ada.name, gia.name, mo.name]);
     await page.reload();
-    await settled(page);
+    await ready(page);
     await expect(names(page)).toHaveText([lee.name, ada.name, gia.name, mo.name]);
     const csv = await (await page.request.get((await page.getByRole("link", { name: "Export CSV" }).getAttribute("href"))!)).text();
     expect(csv.trim().split("\r\n").slice(1).map((l) => l.split(",")[0])).toEqual([lee.name, ada.name, gia.name, mo.name]);
@@ -73,7 +79,7 @@ test.describe("teacher", () => {
   test("by keyboard; it closes on Escape, a click outside and scrolling", async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 1000 });
     await page.goto(gradesUrl);
-    await settled(page);
+    await ready(page);
     await button(page).focus();
     await page.keyboard.press("Enter");
     const row = (name: string | RegExp) => menu(page).getByRole("menuitem", { name });
@@ -102,10 +108,26 @@ test.describe("teacher", () => {
     await expect(menu(page)).toHaveCount(0);
   });
 
+  test("a short window: all of the menu and its list show, whatever is below the button", async ({ page }) => {
+    for (const height of [720, 600, 480]) {
+      await page.setViewportSize({ width: 1280, height });
+      await page.goto(gradesUrl);
+      await ready(page);
+      await button(page).click();
+      await onScreen(page, "column-menu");
+      await expect(menu(page).getByTestId("column-menu-dates")).toBeInViewport();
+      await menu(page).getByRole("menuitem", { name: /^Sort by/ }).click();
+      await onScreen(page, "column-menu");
+      const last = menu(page).getByRole("menuitemradio", { name: "Not shared first" });
+      await last.scrollIntoViewIfNeeded();
+      await expect(last).toBeInViewport({ ratio: 1 });
+    }
+  });
+
   test("on a phone it comes up from the bottom, one list at a time", async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 800 });
     await page.goto(gradesUrl);
-    await settled(page);
+    await ready(page);
     await page.getByRole("table").evaluate((t) => t.parentElement!.scrollTo({ left: 110 }));
     await button(page).click();
     await onScreen(page, "column-menu");
@@ -124,7 +146,7 @@ test.describe("teacher", () => {
 
   test("message students who are missing it, haven't started, or scored below a percent", async ({ page }) => {
     await page.goto(`${gradesUrl}?period=${e1.id}`);
-    await settled(page);
+    await ready(page);
     await button(page).click();
     await menu(page).getByRole("menuitem", { name: "Message students who…" }).click();
     const box = page.getByTestId("message-who");
@@ -148,7 +170,7 @@ test.describe("teacher", () => {
 
   test("its results open for the period shown", async ({ page }) => {
     await page.goto(`${gradesUrl}?period=${e4.id}`);
-    await settled(page);
+    await ready(page);
     await button(page).click();
     await menu(page).getByRole("menuitem", { name: "See results" }).click();
     await expect(page).toHaveURL(new RegExp(`/practice/${earth.practice.rocksPractice}/periods/${e4.id}$`));

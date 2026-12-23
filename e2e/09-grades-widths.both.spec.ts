@@ -11,6 +11,11 @@ const gradesUrl = `/classes/${earth.id}/grades`;
 const row = (page: Page, name: string) =>
   page.getByTestId("grades-row").filter({ has: page.getByRole("rowheader", { name, exact: true }) });
 const cells = (page: Page, name: string) => row(page, name).getByTestId("grades-cell");
+/** The table is there and its edges work (it comes in after the page). */
+async function ready(page: Page) {
+  await expect(page.getByRole("button", { name: "Options for Rocks practice" })).toBeEnabled();
+  await settled(page);
+}
 const chips = (page: Page) => page.getByRole("group", { name: "Show period" });
 
 test.describe("teacher", () => {
@@ -19,7 +24,7 @@ test.describe("teacher", () => {
   test("column widths: drag or arrow keys, kept on this computer, reset; a phone keeps its own", async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 900 });
     await page.goto(gradesUrl);
-    await settled(page);
+    await ready(page);
     const heads = page.getByRole("table").locator("thead th");
     const widths = () => heads.evaluateAll((ths) => ths.map((th) => Math.round(th.getBoundingClientRect().width)));
     const edge = (title: string) => page.getByRole("separator", { name: `Width of ${title}` });
@@ -78,7 +83,7 @@ test.describe("teacher", () => {
 
     // Kept, and another period of the class uses them too.
     await page.reload();
-    await settled(page);
+    await ready(page);
     await expect(reset).toBeVisible();
     near(await widths(), wider);
     await chips(page).getByRole("link", { name: "P1", exact: true }).click();
@@ -92,12 +97,12 @@ test.describe("teacher", () => {
     await page.setViewportSize({ width: 1280, height: 900 });
 
     await page.goto(gradesUrl);
-    await settled(page);
+    await ready(page);
     await reset.click();
     await expect(reset).toHaveCount(0);
     near(await widths(), start);
     await page.reload();
-    await settled(page);
+    await ready(page);
     near(await widths(), start);
   });
 });
