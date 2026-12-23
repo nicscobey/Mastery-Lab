@@ -25,7 +25,7 @@ Each has a recommended answer in the place named.
 9. ~~Cleaning up unused picture files~~ **Answered Dec 20: clean up.**
    Built on `picture-cleanup` (below).
 
-# Look 38: navy frame, white pages (Dec 22, 2026)
+# Look 38: navy frame, white pages (Dec 22, 2026): live
 
 Branch `claude/project-thread-gg6uio`. Review: `docs/review/look-38.md`.
 No migrations.
