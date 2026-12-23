@@ -58,8 +58,8 @@ checks the "Nothing to grade right now" message.
 
 Also fixed, found by the cloud checks: in student view, switching period right
 after a page opened could leave the "Switched to Period 2" words unsaid for
-screen readers. `e2e/96` now tests it. The skill-dragging test in `e2e/07` now
-waits for "Saving…" to finish before it reloads the page.
+screen readers. `e2e/96` now tests it. The dragging tests in `e2e/07` and
+`e2e/94` now wait for "Saving…" to finish before they reload the page.
 
 ## Hand test
 

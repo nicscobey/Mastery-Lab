@@ -6,6 +6,7 @@ import { redirect } from "next/navigation";
 import { TRY_AGAIN } from "@/lib/db-errors";
 import { isTestEmail } from "@/lib/student-view";
 import { endStudentView } from "@/lib/student-view-server";
+import { whileBusy } from "@/lib/supabase/busy";
 import { createClient, createTeacherClient } from "@/lib/supabase/server";
 
 export type AuthFormState =
@@ -49,7 +50,11 @@ export async function login(
   if (isTestEmail(email)) return { error: "Incorrect email or password.", email };
 
   const supabase = await createClient();
-  const { error } = await supabase.auth.signInWithPassword({ email, password });
+  // A whole class signing in at once: wait for a place, don't refuse.
+  const { error } = await whileBusy(
+    () => supabase.auth.signInWithPassword({ email, password }),
+    (r) => r.error?.status === 429,
+  );
   if (error) {
     // Deliberately vague: don't reveal which accounts exist.
     return {

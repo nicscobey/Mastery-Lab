@@ -1,5 +1,6 @@
 import { createBrowserClient } from "@supabase/ssr";
 import { authCookieFor, parseCookies } from "@/lib/student-view";
+import { supabaseFetch } from "@/lib/supabase/busy";
 import { getSupabaseEnv } from "@/lib/supabase/env";
 
 /**
@@ -17,6 +18,7 @@ export function createClient() {
   // throttled timers don't drop the connection.
   return createBrowserClient(url, publishableKey, {
     realtime: { worker: true },
+    global: { fetch: supabaseFetch },
     cookieOptions: typeof document === "undefined" ? undefined : authCookieFor(parseCookies(document.cookie)),
   });
 }

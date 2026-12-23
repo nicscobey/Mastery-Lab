@@ -105,7 +105,7 @@ for (const lab of LABS) {
       test("start card, Salty, look-around, the radio, Menu and Leave lab", async ({ page }) => {
         test.setTimeout(240_000);
         await page.goto(`/labs/${lab.slug}/lab?mode=guided&preview=1`);
-        await expect(page.getByRole("heading", { name: lab.title })).toBeVisible();
+        await expect(page.getByTestId("lab-shell").getByRole("heading", { name: lab.title })).toBeVisible();
         await expect(page.getByTestId("lab-briefing")).toBeVisible();
         await enter(page, "guided");
         await expect(page.getByTestId("salty-panel")).toBeVisible();

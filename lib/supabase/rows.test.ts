@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { allRows, IDS_PER_REQUEST, PAGE_ROWS, rowsFor } from "@/lib/supabase/rows";
+import { allRows, IDS_PER_REQUEST, PAGE_ROWS, rowsByPeriod, rowsFor } from "@/lib/supabase/rows";
 
 /** A pretend table behind the database's own rule: at most 1,000 rows per request. */
 function table(rows: string[]) {
@@ -71,4 +71,29 @@ test("an error in any group of ids fails the list", async () => {
     range: async () => (++calls === 2 ? { data: null, error: "no" } : { data: ["x"], error: null }),
   }));
   assert.equal(got.data, null);
+});
+
+test("a class's grades come back whole and in the same order, asked for by period only when there are many items", async () => {
+  // 3 periods, items spread over them, 400 students each.
+  const all = ["b1:p1", "b2:p2", "b3:p3", "b4:p1", "b5:p2"].flatMap((x) =>
+    Array.from({ length: 400 }, (_, n) => ({ item: x.split(":")[0], period: x.split(":")[1], student: String(n).padStart(3, "0") })),
+  );
+  for (const [items, lists] of [[5, 1], [200, 3]] as const) {
+    const asked = new Set<string>();
+    const got = await rowsByPeriod(["p1", "p2", "p3"], items, "item", (ids) => ({
+      range: async (from: number, to: number) => {
+        asked.add(ids.join());
+        return { data: all.filter((r) => ids.includes(r.period)).slice(from, Math.min(to + 1, from + PAGE_ROWS)), error: null };
+      },
+    }));
+    assert.deepEqual(got.data, all);
+    assert.equal(asked.size, lists);
+  }
+});
+
+test("one period that can't be read is an error, never part of a class", async () => {
+  const got = await rowsByPeriod(["p1", "p2"], 200, "item", (ids) => ({
+    range: async () => (ids[0] === "p2" ? { data: null, error: "no" } : { data: [{ item: "a" }], error: null }),
+  }));
+  assert.deepEqual(got, { data: null, error: "no" });
 });

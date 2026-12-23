@@ -16,6 +16,12 @@ const names = (page: Page, title: string) =>
   rows(page, title).evaluateAll((els) => els.map((e) => e.querySelector('[data-testid="link-item"]')?.firstChild?.textContent?.trim()));
 const link = (page: Page, title: string, name: string) => rows(page, title).filter({ hasText: name });
 
+/** A move shows at once and saves after: reloading before that could stop the save. */
+const saved = async (page: Page) => {
+  await expect(page.getByText("Saving…", { exact: true })).toHaveCount(0);
+  await page.waitForLoadState("networkidle");
+};
+
 async function newUnit(page: Page, title: string) {
   await page.locator("summary", { hasText: "+ New" }).click();
   await page.getByRole("menuitem", { name: "Unit", exact: true }).click();
@@ -105,7 +111,7 @@ test("items: one lifts, the gold line is where it lands, and it shows at once", 
   await page.mouse.up();
   await expect.poll(() => names(page, A)).toEqual(["Two", "Three", "One", "Four"]);
   answer();
-  await page.waitForLoadState("networkidle");
+  await saved(page);
   await page.unroute("**/units*");
   expect(await names(page, A)).toEqual(["Two", "Three", "One", "Four"]);
   expect(await page.evaluate(() => (window as unknown as { __cards: string[] }).__cards)).toEqual(["drag-card:One"]);
@@ -120,7 +126,7 @@ test("items: one lifts, the gold line is where it lands, and it shows at once", 
   // On another unit's name: the end of that unit.
   await link(page, A, "Two").getByText("⋮⋮").dragTo(unit(page, B).getByRole("heading", { name: B }));
   await expect.poll(() => names(page, B)).toEqual(["Two"]);
-  await page.waitForLoadState("networkidle");
+  await saved(page);
   const left = await names(page, A);
   expect(left).toEqual(["Four", "Three", "One"]);
   await page.reload();
@@ -142,7 +148,7 @@ test("units: dragged down past the next one, and back up", async ({ page, browse
   const heading = (t: string) => unit(page, t).getByRole("heading", { name: t, exact: true });
   await heading(A).dragTo(heading(B));
   await expect.poll(mine).toEqual([B, A]);
-  await page.waitForLoadState("networkidle");
+  await saved(page);
   await page.reload();
   await expect.poll(mine).toEqual([B, A]);
   await heading(A).dragTo(heading(B));

@@ -25,6 +25,16 @@ Each has a recommended answer in the place named.
 9. ~~Cleaning up unused picture files~~ **Answered Dec 20: clean up.**
    Built on `picture-cleanup` (below).
 
+# Big classes and class sign-ins (Dec 22, 2026)
+
+Branch `faster-big-grades`, from `main`. Review and hand test:
+[`faster-big-grades.md`](faster-big-grades.md). One migration; the database can
+go first. The full checks must pass again on the final copy before a deploy.
+
+- Grades, Students and Home open for a class of 150 students with 30 assessments.
+- A whole class can sign in at once: a busy sign-in waits and tries again.
+- Nobody is signed out because Supabase is busy.
+
 # Needs grading (Dec 22, 2026)
 
 Branch `needs-grading`. Review and hand test:
