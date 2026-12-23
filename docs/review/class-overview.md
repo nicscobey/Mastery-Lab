@@ -37,7 +37,14 @@ select (select count(*) from public.teacher_contacts) + (select count(*) from pu
 
 ## Checks
 
-CHECKS
+Run in the cloud, on `609b800`: typecheck, lint, production build, 965 unit tests (new:
+`class-overview.test.ts`; one in `safe-fetch.test.ts` can't run there, no network), 39
+database tests (new: `class-overview.test.mjs`; catalog, parents and content files) and
+38 browser spec files in Chromium: the new `88-class-overview` and the others that open
+a class, a student's work or the family pages. 262 passed; two checks in `88-look` still
+expected the old tabs, were updated and pass. On `5a1a790`, also the resources, syllabus
+and hand-in database tests. Older specs changed only for the new address of Unit work,
+the tab names, and where a pinned resource is.
 
 **Left:** Safari (`88-class-overview` also runs in WebKit), the full GitHub checks,
 Mac-only.
