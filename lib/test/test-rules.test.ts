@@ -196,3 +196,8 @@ test("Close now: offered once open and until closed; the confirm says who is tak
   );
   assert.equal(eventText("submitted", { by: "timer", reason: "closed" }), "Submitted when you closed the test");
 });
+
+test("an excused student has nothing left to take", () => {
+  assert.equal(testStatusText("excused"), "Excused");
+  assert.equal(stillTakingCount([{ removed: false, status: "excused", pastClose: false, attemptsUsed: 0, attemptsAllowed: null }]), 0);
+});

@@ -21,9 +21,17 @@ async function newUnit(page: Page, title: string) {
   await page.getByRole("menuitem", { name: "Unit", exact: true }).click();
   await page.getByLabel("New unit").fill(title);
   await page.getByRole("button", { name: "Add unit" }).click();
+  await open(page, title);
+}
+
+/** Opens a unit if it's closed (after a reload only the current unit is open). */
+async function open(page: Page, title: string) {
   const toggle = unit(page, title).getByRole("button", { name: title, exact: true });
   await expect(toggle).toBeVisible();
-  if ((await toggle.getAttribute("aria-expanded")) === "false") await toggle.click();
+  await expect(async () => {
+    if ((await toggle.getAttribute("aria-expanded")) === "false") await toggle.click();
+    await expect(toggle).toHaveAttribute("aria-expanded", "true", { timeout: 1_000 });
+  }).toPass();
 }
 
 async function addLink(page: Page, title: string, name: string) {
@@ -111,7 +119,9 @@ test("items: one lifts, the gold line is where it lands, and it shows at once", 
   await expect.poll(() => names(page, B)).toEqual(["Two"]);
   await page.waitForLoadState("networkidle");
   const left = await names(page, A);
+  expect(left).toEqual(["Four", "Three", "One"]);
   await page.reload();
+  for (const title of [A, B]) await open(page, title);
   await expect.poll(() => names(page, A)).toEqual(left);
   await expect.poll(() => names(page, B)).toEqual(["Two"]);
 });

@@ -14,6 +14,8 @@ export type FamilyDueItem = {
   at: string;
   /** Quizzes and tests: when it closes. */
   endsAt: string | null;
+  /** Their teacher excused them from it. */
+  excused?: boolean;
 };
 
 export type FamilyClass = { courseId: string; course: string; period: string; teacher: string };

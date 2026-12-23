@@ -26,6 +26,8 @@ export type HomeItem = HomeHomework & {
   resources?: LinkedResource[];
   /** A lab handed in after its deadline (the calendar's "Late"). */
   late: boolean;
+  /** Their teacher excused them from it. */
+  excused: boolean;
 };
 
 export type HomeTestItem = HomeTest & { period: string | null; href: string; studyHref: string; resources?: LinkedResource[] };
@@ -44,12 +46,14 @@ export type StudentHomeData = {
 
 /** Practice is finished when every skill is Proficient (or it closed at 100%); a lab once handed in. */
 export function homeworkFinished(a: StudentAssignment): boolean {
+  if (a.excused) return true;
   if (a.kind === "lab" || a.kind === "video" || a.kind === "handin") return a.state === "done";
   if (a.skillsTotal > 0 && a.skillsProficient >= a.skillsTotal) return true;
   return a.finalized && a.gradePct !== null && a.gradePct >= 100;
 }
 
 function resultText(a: StudentAssignment): string {
+  if (a.excused) return "Excused";
   if (a.kind === "lab" && a.lab) return myLabAction(a.lab).text;
   if (a.kind === "video") return a.video && (a.video.questionsTotal > 0 || a.video.excused) ? videoLine(a) : "Watched";
   if (a.kind === "handin") return handInLine(a);
@@ -69,7 +73,7 @@ export async function getStudentHome(studentId: string, courses: StudentCourse[]
       .filter((a) => a.kind === "practice" || a.kind === "lab" || a.kind === "video" || a.kind === "handin")
       .map((a) => {
         const action = assignmentAction(a);
-        const progress = a.kind === "practice" && !a.answered ? "Not started" : workLine(a);
+        const progress = a.kind === "practice" && !a.answered && !a.excused ? "Not started" : workLine(a);
         return {
           kind: a.kind as "practice" | "lab" | "video" | "handin",
           id: a.id,
@@ -87,9 +91,11 @@ export async function getStudentHome(studentId: string, courses: StudentCourse[]
           graded: a.mode === "graded",
           result: resultText(a),
           resources: a.resources ?? [],
+          excused: a.excused === true || (a.video?.excused === true && !a.video.finished),
           late:
-            (a.kind === "lab" && (a.lab?.status === "late" || a.lab?.status === "late_score_pending")) ||
-            (a.kind === "handin" && a.handIn?.status === "handed_in" && a.handIn.late),
+            !a.excused &&
+            ((a.kind === "lab" && (a.lab?.status === "late" || a.lab?.status === "late_score_pending")) ||
+            (a.kind === "handin" && a.handIn?.status === "handed_in" && a.handIn.late)),
         };
       }),
   );
@@ -100,7 +106,7 @@ export async function getStudentHome(studentId: string, courses: StudentCourse[]
     courses.length
       ? supabase
           .from("my_tests")
-          .select("assessment_assignment_id, class_id, course_id, title, kind, time_limit_minutes, my_time_limit_minutes, opens_at, my_close_at, status")
+          .select("assessment_assignment_id, class_id, course_id, title, kind, time_limit_minutes, my_time_limit_minutes, opens_at, my_close_at, status, excused")
           .in("course_id", courses.map((c) => c.id))
       : Promise.resolve({ data: [], error: null }),
     courses.length ? supabase.rpc("my_new_results") : Promise.resolve({ data: [], error: null }),
@@ -129,7 +135,7 @@ export async function getStudentHome(studentId: string, courses: StudentCourse[]
   const rows = (myTests.data ?? []).filter((r) => byCourse.has(r.course_id as string));
   const toTake = new Set(["upcoming", "open", "in_progress"]);
   const testIds = rows
-    .filter((r) => toTake.has(r.status as string))
+    .filter((r) => toTake.has(r.status as string) && r.excused !== true)
     .sort((a, b) => String(a.opens_at).localeCompare(String(b.opens_at)))
     .slice(0, 100)
     .map((r) => r.assessment_assignment_id as string);
@@ -173,6 +179,7 @@ export async function getStudentHome(studentId: string, courses: StudentCourse[]
         color: course.color,
         period: course.periodLabel,
         status: r.status as HomeTest["status"],
+        excused: r.excused === true,
         opensAt: r.opens_at as string,
         closesAt: (r.my_close_at as string | null) ?? null,
         minutes,

@@ -40,6 +40,7 @@ export type AssessmentPage = {
   builder: TestBuilder;
   settings: AssessmentSettings;
   defaults: ItemSettings;
+  activityId: string;
   categories: { id: string; name: string; weight: number }[];
   periods: PagePeriod[];
   rows: AssignedRow[];
@@ -61,7 +62,7 @@ export async function getAssessmentPage(content: ClassContent, testId: string): 
       .eq("id", testId)
       .single(),
     supabase.from("assessment_access_codes").select("code").eq("assessment_id", testId).maybeSingle(),
-    supabase.from("activities").select("category_id").eq("assessment_id", testId).single(),
+    supabase.from("activities").select("id, category_id").eq("assessment_id", testId).single(),
     supabase.from("gradebook_categories").select("id, name, weight").eq("course_id", content.course.id).order("position"),
     supabase.rpc("course_defaults_of", { p_course_id: content.course.id }),
     supabase
@@ -110,6 +111,7 @@ export async function getAssessmentPage(content: ClassContent, testId: string): 
     builder,
     settings,
     defaults: settingsFromDefaults(course.assessment),
+    activityId: activity.data.id as string,
     categories: (categories.data ?? []).map((c) => ({ id: c.id as string, name: c.name as string, weight: Number(c.weight) })),
     periods: content.periods.map((p) => ({
       id: p.id,

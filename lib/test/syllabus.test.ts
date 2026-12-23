@@ -39,7 +39,7 @@ test("syllabus_of's answer: defaults for a class without one; null stays null", 
   assert.deepEqual([s.showGrading, s.showLate, s.showUnits], [true, true, false]);
   assert.deepEqual(s.units, ["Atoms", "Moles"]);
   assert.equal(s.late, null);
-  const w = toSyllabus({ weighted: true, categories: [{ name: "Tests", weight: "60.00" }], late: { late_on: true, late_percent: "10" } })!;
-  assert.deepEqual(w.categories, [{ name: "Tests", weight: 60 }]);
+  const w = toSyllabus({ weighted: true, categories: [{ name: "Tests", weight: "60.00", drop: 1 }], late: { late_on: true, late_percent: "10" } })!;
+  assert.deepEqual(w.categories, [{ name: "Tests", weight: 60, drop: 1 }]);
   assert.equal(w.late?.late_percent, 10);
 });

@@ -228,7 +228,13 @@ async function ClassReview({ courseId, reviewId, classId }: { courseId: string; 
 
           {gradebook && (
             <Card title="Grades" description="Finalize after each student's deadline. Extensions and adjustments are recorded with your reason.">
-              <Gradebook assignmentId={a.id} courseId={courseId} data={gradebook} />
+              <Gradebook
+                assignmentId={a.id}
+                courseId={courseId}
+                activityId={content.activities.find((x) => x.reviewId === reviewId)?.activityId ?? null}
+                title={a.reviewTitle}
+                data={gradebook}
+              />
             </Card>
           )}
 

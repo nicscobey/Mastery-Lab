@@ -184,6 +184,10 @@ its own design doc before any code. Build in this order:
 
 - **Built, not live** (branch `class-grade`, `docs/class-grade-design.md`):
   the overall grade per student, on Grades and on the student's Grades page.
+- **Built, not live** (branch `claude/project-thread-1px87w`,
+  `docs/letter-grades-semesters-design.md`, which replaces the three points
+  below): excused work, letter grades, drop the lowest, semester dates, closing
+  a semester, and quarters with the other choices.
 - Letter grades: a scale in Class settings, default 90/80/70/60 with no
   plus/minus, editable.
 - Quarters or semesters filled in from the school calendar, never typed
@@ -215,7 +219,7 @@ its own design doc before any code. Build in this order:
 ### 4. Change any grade from the Grades tab, and Grades view options
 
 - Click any cell: a panel right there with Change grade (reason only the
-  teacher sees, note to the student), Excuse, Extend due date, Open work,
+  teacher sees, note to the student), Excuse (**built**, see 1), Extend due date, Open work,
   and the cell's history in words. Same for every kind of item.
 - Type scores down a column like a spreadsheet (paper work); arrow keys
   move, Enter opens the panel.

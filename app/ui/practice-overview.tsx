@@ -2,6 +2,7 @@ import { PageTop } from "@/app/ui/page-top";
 import Link from "next/link";
 import { LinkedResourceLine } from "@/app/ui/linked-resources";
 import { Card } from "@/app/ui/card";
+import { ExcusedNote } from "@/app/ui/excused-note";
 import { LocalTime } from "@/app/ui/local-time";
 import { PracticeButton } from "@/app/ui/practice-button";
 import { ProgressBar } from "@/app/ui/progress-bar";
@@ -90,7 +91,8 @@ export function PracticeOverview({ overview: a, back }: { overview: Overview; ba
           )}
         </p>
       </PageTop>
-      {a.gradeLocked && a.gradeLocksAt && (
+      {a.excused && <ExcusedNote what="practice" still="You can still practice." className="mt-4 max-w-3xl" />}
+      {!a.excused && a.gradeLocked && a.gradeLocksAt && (
         <p className="mt-4 rounded-lg border border-slate-200 bg-slate-50 px-4 py-3 text-sm text-slate-800" data-testid="grade-locked">
           {lockedNote(a.grade ? (a.grade.adjustedPct ?? a.grade.finalPct) : (a.policyGradePct ?? a.bestPctBeforeDue), a.gradeLocksAt, a.afterLock)}
         </p>
@@ -126,13 +128,13 @@ export function PracticeOverview({ overview: a, back }: { overview: Overview; ba
               <div className="mt-2">
                 <ProgressBar value={a.currentPct} label={`Overall proficiency ${Math.round(a.currentPct)}%`} />
               </div>
-              {a.mode === "graded" && a.bestPctBeforeDue !== null && !a.finalized && (
+              {!a.excused && a.mode === "graded" && a.bestPctBeforeDue !== null && !a.finalized && (
                 <p className="mt-2 text-sm text-slate-500">
                   Best before the deadline so far: {Math.round(a.bestPctBeforeDue)}%. Your grade is your best proficiency
                   reached by the deadline.
                 </p>
               )}
-              {a.grade && (
+              {!a.excused && a.grade && (
                 <div className="mt-3 rounded-lg bg-slate-50 px-4 py-3" data-testid="final-grade">
                   <p className="text-sm font-medium text-slate-900">
                     Final grade: {Math.round(a.grade.adjustedPct ?? a.grade.finalPct)}%

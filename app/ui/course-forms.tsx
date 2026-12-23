@@ -13,7 +13,7 @@ import {
   updateCourse,
   type SimpleState,
 } from "@/lib/class-actions";
-import { courseFormDefaults, type CourseValues } from "@/lib/course-form";
+import { courseFormDefaults, RUNS, type CourseValues, type Runs } from "@/lib/course-form";
 import { managePeriodsPath } from "@/lib/paths";
 import { formatSchoolYear, SUBJECTS } from "@/lib/school-year";
 import { guessSubject } from "@/lib/subject-guess";
@@ -48,7 +48,7 @@ function CourseFields({
   defaults,
   guess = false,
 }: {
-  defaults: { name: string; subject: string; schoolYear: string };
+  defaults: CourseValues;
   /** A new class: the subject starts empty and follows the name until the teacher picks one. */
   guess?: boolean;
 }) {
@@ -132,6 +132,21 @@ function CourseFields({
             className={inputClass}
           />
         </div>
+      </div>
+      <div>
+        <label htmlFor={`${id}-runs`} className="block text-sm font-medium text-slate-700">
+          Runs
+        </label>
+        <select id={`${id}-runs`} name="runs" defaultValue={defaults.runs ?? "year"} aria-describedby={`${id}-runs-hint`} className={`${inputClass} max-w-xs`}>
+          {RUNS.map(([value, label]) => (
+            <option key={value} value={value}>
+              {label}
+            </option>
+          ))}
+        </select>
+        <p id={`${id}-runs-hint`} className="mt-1 text-sm text-slate-500">
+          An all-year class has a grade for each semester, once your school sets its dates.
+        </p>
       </div>
     </>
   );
@@ -227,7 +242,7 @@ export function CourseActions({
   course,
   mergeTargets,
 }: {
-  course: { id: string; name: string; subject: string; schoolYear: string; color: string; archived: boolean };
+  course: { id: string; name: string; subject: string; schoolYear: string; color: string; runs: Runs; archived: boolean };
   /** The teacher's other open classes in the same school year. */
   mergeTargets: { id: string; name: string }[];
 }) {
@@ -271,7 +286,7 @@ export function CourseActions({
 function EditCourseForm({
   course,
 }: {
-  course: { id: string; name: string; subject: string; schoolYear: string; color: string };
+  course: { id: string; name: string; subject: string; schoolYear: string; color: string; runs: Runs };
 }) {
   const [state, action, pending] = useActionState(updateCourse.bind(null, course.id), undefined);
   return (

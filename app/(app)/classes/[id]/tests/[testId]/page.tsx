@@ -3,6 +3,8 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { ActionButton } from "@/app/ui/action-button";
+import { SemesterRow } from "@/app/ui/item-grading";
+import { getItemSemester } from "@/lib/semester-data";
 import { MoreMenu } from "@/app/ui/assessment-after";
 import { PrintDialog } from "@/app/ui/print-dialog";
 import { getPrintInfo } from "@/lib/print-data";
@@ -96,6 +98,7 @@ async function AssessmentBuilder({ courseId, testId, tab: tabParam, isNew }: { c
     periods: assignedCount === 0 ? { tone: "todo", text: "Not assigned yet" } : { tone: "done", text: statusTag(assignedCount) },
   };
 
+  const semester = await getItemSemester(page.activityId);
   const taken = new Set(builder.periods.map((p) => p.periodId));
   const unassigned = page.periods
     .filter((p) => !p.archived && !taken.has(p.id))
@@ -239,6 +242,7 @@ async function AssessmentBuilder({ courseId, testId, tab: tabParam, isNew }: { c
             key={page.version}
             courseId={courseId}
             testId={test.id}
+            semesterRow={<SemesterRow courseId={courseId} activityId={page.activityId} semester={semester} disabled={test.archived} />}
             initial={settings}
             defaults={page.defaults}
             categories={page.categories}
