@@ -9,6 +9,7 @@
 // Nothing from the file is ever rendered as HTML: question text is plain text.
 
 import type { BlankPayload } from "@/lib/canvas-blanks";
+import { joinedName, joinedPieces } from "@/lib/canvas-course/joined-pictures";
 import type { CourseQuestion } from "@/lib/canvas-course/question";
 import { isSkipped, metadata, readQuestion, type SkipReason } from "@/lib/canvas-course/question";
 import { below, parseXml, type XmlNode } from "@/lib/canvas-course/xml";
@@ -103,7 +104,7 @@ export function skipReason(reason: SkipReason, type: string): string {
     case "too-many-pictures":
       return "Has more than 20 pictures";
     case "choice-pictures":
-      return "Has an answer choice with more than one picture";
+      return "Has an answer choice with more pictures or words than fit in one picture";
     case "item-pictures":
       return "Has a picture or formula in one of its items or answers";
     case "placed":
@@ -176,7 +177,9 @@ export function parseCanvasExport(zip: Uint8Array): ParseResult {
         // Each picture's file as the export names it. A question whose picture isn't there stays behind now.
         const pictures: QuizPicture[] = [];
         for (const p of read.pictures ?? []) {
-          const file = p.file ? find(p.file) : undefined;
+          const pieces = p.file ? joinedPieces(p.file) : null;
+          const found = pieces?.map((x) => (x.kind === "file" ? { ...x, name: find(x.name) ?? "" } : x));
+          const file = found ? (found.every((x) => x.kind === "words" || x.name) ? joinedName(found) : undefined) : p.file ? find(p.file) : undefined;
           if (file) pictures.push({ id: p.id, file, alt: p.alt });
         }
         if (pictures.length < (read.pictures?.length ?? 0)) {

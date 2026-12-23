@@ -2,6 +2,7 @@
 
 import { PageTop } from "@/app/ui/page-top";
 import { PassageView } from "@/app/ui/passage-view";
+import { createEmbedFocus } from "@/lib/embed-focus";
 import { passageBreaks } from "@/lib/passages";
 import { QuestionText } from "@/app/ui/question-text";
 import Link from "next/link";
@@ -705,9 +706,11 @@ function Sitting({
       },
     });
     const onVisibility = () => (document.hidden ? g.disturbed("tab_hidden") || depart("tab_hidden") : comeBack());
-    const onBlur = () => g.disturbed("window_blur") || depart("window_blur");
+    const embedFocus = createEmbedFocus({ onLeave: () => void (g.disturbed("window_blur") || depart("window_blur")), onBack: () => comeBack() });
+    const onBlur = embedFocus.blurred;
     departRef.current = depart;
     const onFocus = () => {
+      embedFocus.focused();
       // Chosen, or cancelled. A moment more: full screen can end just after.
       if (picking.current) {
         clearTimeout(picking.current);
@@ -735,6 +738,7 @@ function Sitting({
       document.removeEventListener("fullscreenchange", onFullscreen);
       window.removeEventListener("pagehide", onPageHide);
       g.dispose();
+      embedFocus.dispose();
       setGrace(false);
     };
   }, [watching, event, flushReferenceClosed]);

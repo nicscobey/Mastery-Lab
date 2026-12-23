@@ -42,7 +42,7 @@ import { PicturesContext, QuestionPictureNode } from "@/app/ui/editor/question-p
 import { FileCardNode, FilePictureNode, FilesContext, type StoredFile } from "@/app/ui/editor/file-nodes";
 import type { FileUploads } from "@/app/ui/use-file-uploads";
 import { BlankNode, blankKeys } from "@/app/ui/editor/blank-node";
-import { PROVIDER_LABELS, readEmbed } from "@/lib/embeds";
+import { PROVIDER_LABELS, QUESTION_EMBEDS, readEmbed } from "@/lib/embeds";
 import { renderRich } from "@/lib/rich-render";
 import { mathProblem, renderMath } from "@/lib/katex-math";
 import {
@@ -1135,10 +1135,10 @@ function PanelFor({
     }
     if (
       level === "question" &&
-      !["youtube", "vimeo", "loom", "drive"].includes(read.embed.provider)
+      !QUESTION_EMBEDS.includes(read.embed.provider)
     ) {
       return setError(
-        "Only videos can go in a question. Use a link for this one.",
+        "Only videos and activities (PhET, PBS, Desmos, GeoGebra) can go in a question. Use a link for this one.",
       );
     }
     editor

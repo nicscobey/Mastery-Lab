@@ -158,6 +158,8 @@ export function htmlToText(html: string, pictures?: PictureSink): PlainText {
     if (!closing && tag === "img") {
       const latex = equationOf(attrs);
       if (latex === null) {
+        // No file at all shows nothing in Canvas either (browser add-ons leave these behind).
+        if (!(attribute(attrs, "src") ?? "").trim()) continue;
         // A picture on a line of its own (lib/question-pictures.ts), unless
         // it sits inside raised or lowered text, where a line can't go.
         const id = pictures && levels.length === 1 ? pictures(attribute(attrs, "src") ?? "", attribute(attrs, "alt") ?? "") : null;

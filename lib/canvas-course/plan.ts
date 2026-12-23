@@ -128,15 +128,18 @@ export function passageNotes(questions: CourseQuestion[], skipped: SkippedQuesti
   const notes: Note[] = [];
   let links = 0;
   let pictures = 0;
+  let sites = 0;
   for (const [ref, p] of came) {
     const left = skipped.filter((s) => s.passageRef === ref).length;
     if (left) notes.push({ code: "passage-partial", text: p.title, count: p.n, total: p.n + left });
     if (p.notes.includes("links")) links += 1;
-    if (p.notes.some((n) => n !== "links")) pictures += 1;
+    if (p.notes.some((n) => n !== "links" && n !== "site")) pictures += 1;
+    if (p.notes.includes("site")) sites += 1;
   }
   if (came.size) notes.unshift({ code: "passages-come", count: came.size });
   if (links) notes.push({ code: "passage-links", count: links });
   if (pictures) notes.push({ code: "passage-pictures", count: pictures });
+  if (sites) notes.push({ code: "passage-site", count: sites });
   return notes;
 }
 

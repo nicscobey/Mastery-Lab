@@ -17,6 +17,7 @@ import { PeriodRace } from "@/app/ui/period-race";
 import { HowStars, MissionHeader, PlainLookSwitch, QuestResults, QuestStart, SaltySays, StarAwardLine, StarChip, StarsSummary } from "@/app/ui/quest";
 import { StudentTools } from "@/app/ui/student-tools/student-tools";
 import { STUDENT_PRACTICE_TOUR, STUDENT_PRACTICE_TOUR_OPEN } from "@/app/ui/tutorial-steps";
+import { createEmbedFocus } from "@/lib/embed-focus";
 import { createFullscreenGrace } from "@/lib/fullscreen-grace";
 import { MASTERY_RULE } from "@/lib/mastery-rule";
 import type { AttemptItem, AttemptView } from "@/lib/practice";
@@ -353,8 +354,15 @@ export function AttemptRunner({ attempt, showTour = false }: { attempt: AttemptV
     });
     const onVisibility = () =>
       document.hidden ? fullscreenGrace.disturbed("tab_hidden") || depart("tab_hidden") : comeBack();
-    const onBlur = () => fullscreenGrace.disturbed("window_blur") || depart("window_blur");
-    const onFocus = () => comeBack();
+    const embedFocus = createEmbedFocus({
+      onLeave: () => void (fullscreenGrace.disturbed("window_blur") || depart("window_blur")),
+      onBack: comeBack,
+    });
+    const onBlur = embedFocus.blurred;
+    const onFocus = () => {
+      embedFocus.focused();
+      comeBack();
+    };
     const onFullscreen = () => {
       if (document.fullscreenElement) {
         if (!fullscreenGrace.returned()) comeBack();
@@ -375,6 +383,7 @@ export function AttemptRunner({ attempt, showTour = false }: { attempt: AttemptV
       document.removeEventListener("fullscreenchange", onFullscreen);
       window.removeEventListener("pagehide", onPageHide);
       fullscreenGrace.dispose();
+      embedFocus.dispose();
       setGrace(false);
     };
   }, [watching, depart, comeBack, strict, attempt.attemptId]);

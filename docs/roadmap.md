@@ -173,8 +173,8 @@ Leave the year out of dates in the current school year.
   nothing is typed twice ("Leaving Canvas", 2026-12-18).
 - [ ] **Canvas import:** old quizzes and essays, matching, ordering, sorting, hot
   spot and file upload questions are built (`docs/review/question-types.md`, part
-  8). Left: feedback for each answer choice, passages that are only a video, text
-  between questions, and formula questions. Canvas rubrics come over with full
+  8). Left: feedback for each answer choice, text between questions, and formula
+  questions. Canvas rubrics come over with full
   rubrics (2026-12-23, item 2).
 - [ ] **Grading:** essays and typed or file hand-ins (2026-12-18, items 1 and 2),
   full rubrics (2026-12-23, item 2), part credit for units and sig figs

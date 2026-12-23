@@ -254,7 +254,8 @@ click), and print the quiz with its key.
   section, a module's opening date, scores posted by hand, an explanation left
   out because of a video or formula, and empty pages (which start unticked).
 - Still left behind, each with its reason: formula questions, questions with
-  pictures inside items, and questions about a passage that is only a video.
+  pictures inside matching, ordering or sorting items, and questions about a
+  passage that only works inside Canvas.
 - Feedback for each answer choice isn't part of this.
 
 Migration `20270523120000_mastery_lab_canvas_question_types.sql`, database first.
@@ -263,3 +264,22 @@ spec 74-canvas-question-types-import.
 
 By hand: import your own course into a new class. Check a matching, a click the
 picture and an essay question against Canvas.
+
+# Part 9: the last questions left behind (Dec 23, 2026)
+
+- **Activities and videos in a passage:** PBS LearningMedia, PhET, Desmos and
+  GeoGebra activities, and videos, now show in the passage, on import and when
+  you write one yourself. Any other website becomes a link.
+- **Using one isn't leaving.** Before, clicking a video or activity counted as
+  leaving a quiz or test, or practice in full screen. Switching tabs or apps still
+  counts, also from inside an activity.
+- **Two pictures in one answer choice** come over as one picture, side by side,
+  with the words between them. It has no description, so you're asked for one.
+- **Invisible empty pictures** that browser add-ons leave in Canvas questions
+  are ignored. They made the import say a picture was missing.
+
+No migration. Checks: `course-import.test.ts`, `embeds.test.ts`, specs
+74-canvas-question-types-import and 76-shared-passages.
+
+By hand: import the course, assign a practice whose passage is a PBS activity,
+and use the activity as a student in Chrome and Safari.

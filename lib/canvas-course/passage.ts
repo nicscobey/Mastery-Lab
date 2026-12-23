@@ -3,13 +3,16 @@
 // The text stays rich: cleaned to the Question level, so tables, lists and
 // other links stay. Canvas equation pictures become math. Links into Canvas
 // keep only their words (they'd lead nowhere), and pictures stay as their
-// words for now: a passage can't hold uploaded pictures yet.
+// words for now: a passage can't hold uploaded pictures yet. A video or
+// activity from a site STEMwise can show stays on the page (lib/embeds.ts);
+// one from any other website becomes a link.
 
+import { QUESTION_EMBEDS, readEmbed } from "@/lib/embeds";
 import { richToPlain, sanitizeRich } from "@/lib/rich-text-levels";
 import { attribute, decodeEntities, equationOf, HTML_MAX } from "./html-text";
 import { below, child, type XmlNode } from "./xml";
 
-export type PassageNote = "links" | "pictures" | "media" | "formula";
+export type PassageNote = "links" | "pictures" | "media" | "formula" | "site";
 
 export type CoursePassage = {
   /** The stimulus item's ident: what its questions' parent_stimulus_item_ident says. */
@@ -39,8 +42,23 @@ export function isCanvasLink(href: string): boolean {
 const DROP = /^(iframe|video|audio|object|embed|script|style|svg|canvas|picture|source|track|noscript|template)$/i;
 const CONTAINER = /^(iframe|video|audio|object|script|style|svg|canvas|noscript|template)$/i;
 
-/** Canvas's passage HTML → Question-level rich text, and what had to change. */
-export function cleanPassageHtml(source: string): { html: string; notes: PassageNote[] } {
+/** A frame in the passage: the video or activity itself, a link to it, or null when it only works inside Canvas. */
+function frame(attrs: string, title: string): { html: string; link: boolean } | null {
+  const src = (attribute(attrs, "src") ?? "").trim().replace(/^\/\//, "https://");
+  if (!src || isCanvasLink(src)) return null;
+  const read = readEmbed(src);
+  const name = escapeAttr((attribute(attrs, "title") ?? "").trim() || title);
+  if (read.kind === "embed" && QUESTION_EMBEDS.includes(read.embed.provider)) {
+    const { provider, id, aspect, start, end } = read.embed;
+    const times = `${start !== null ? ` data-start="${start}"` : ""}${end !== null ? ` data-end="${end}"` : ""}`;
+    return { html: `<div data-embed="${provider}" data-id="${escapeAttr(id)}" data-title="${name}" data-aspect="${aspect}"${times}></div>`, link: false };
+  }
+  if (read.kind === "none" || !/^https:/i.test(src)) return null;
+  return { html: `<p><a href="${escapeAttr(src)}">${name || escapeText(new URL(src).hostname)}</a></p>`, link: true };
+}
+
+/** Canvas's passage HTML → Question-level rich text, and what had to change. `title`: a name for a video or activity that has none. */
+export function cleanPassageHtml(source: string, title = ""): { html: string; notes: PassageNote[] } {
   const notes = new Set<PassageNote>();
   const input = source.length > HTML_MAX * 2 ? source.slice(0, HTML_MAX * 2) : source;
   const out: string[] = [];
@@ -64,7 +82,7 @@ export function cleanPassageHtml(source: string): { html: string; notes: Passage
       const tex = equationOf(attrs);
       if (tex) out.push(`<span data-math="${escapeAttr(tex)}"></span>`);
       else if (tex === "") notes.add("formula");
-      else {
+      else if ((attribute(attrs, "src") ?? "").trim()) {
         notes.add("pictures");
         const words = (attribute(attrs, "alt") ?? attribute(attrs, "title") ?? "").replace(/\s+/g, " ").trim();
         if (words) out.push(` [${escapeText(words)}] `);
@@ -84,7 +102,10 @@ export function cleanPassageHtml(source: string): { html: string; notes: Passage
       continue;
     }
     if (DROP.test(name)) {
-      notes.add(name === "svg" || name === "canvas" ? "pictures" : "media");
+      const framed = name === "iframe" && !closing ? frame(attrs, title) : null;
+      if (framed) out.push(framed.html);
+      if (framed?.link) notes.add("site");
+      else if (!framed && !(name === "iframe" && closing)) notes.add(name === "svg" || name === "canvas" ? "pictures" : "media");
       if (!closing && CONTAINER.test(name) && !attrs.trim().endsWith("/")) {
         hidden = 1;
         hiddenTag = name;
@@ -105,12 +126,13 @@ export function readPassage(item: XmlNode): CoursePassage | null {
     if ((t.attrs.texttype ?? "").toLowerCase() === "text/html") parts.push(t.text);
     else if (t.text.trim()) parts.push(`<p>${escapeText(t.text.trim())}</p>`);
   }
-  const { html, notes } = cleanPassageHtml(parts.join("\n"));
+  const name = decodeEntities(item.attrs.title ?? "").replace(/\s+/g, " ").trim().slice(0, PASSAGE_LIMITS.title).trim();
+  const { html, notes } = cleanPassageHtml(parts.join("\n"), name || "Activity");
   const text = richToPlain(html, "question");
   if (!sourceId || (!text.trim() && !/<(table|span[^>]*data-math)/.test(html))) return null;
   if (html.length > PASSAGE_LIMITS.html || text.length > PASSAGE_LIMITS.text) return null;
   const title =
-    decodeEntities(item.attrs.title ?? "").replace(/\s+/g, " ").trim().slice(0, PASSAGE_LIMITS.title).trim() ||
+    name ||
     text.replace(/\s+/g, " ").slice(0, 60).trim() ||
     "Passage";
   return { sourceId, title, html, text, notes };

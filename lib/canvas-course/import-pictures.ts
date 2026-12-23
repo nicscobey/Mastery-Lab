@@ -6,6 +6,7 @@
 // questions.
 
 import { PictureError, PICTURE_IN_MAX, type ShrunkPicture } from "@/lib/picture-shrink";
+import { drawJoined, joinedPieces } from "./joined-pictures";
 import type { ImportPicture } from "./report";
 import { dataOffset, listZip, type ReadRange, type ZipEntry } from "./zip-directory";
 
@@ -44,6 +45,8 @@ export type PictureWork = {
   zip: Blob;
   files: string[];
   teacherId: string;
+  /** Draws several pictures and the words between them as one. */
+  join?: (pieces: (Blob | string)[]) => Promise<File>;
   shrink: (file: File) => Promise<ShrunkPicture>;
   /** Puts the file in the teacher's folder; false if it didn't arrive. */
   upload: (path: string, picture: ShrunkPicture) => Promise<boolean>;
@@ -56,23 +59,48 @@ export type PictureWork = {
 
 /** One picture file: out of the export, shrunk, uploaded. */
 export async function preparePicture(find: (name: string) => ZipEntry | undefined, w: PictureWork, file: string): Promise<ImportPicture | null> {
-  const entry = find(file);
-  if (!entry) return { problem: "missing" };
-  const name = file.split("/").pop() ?? file;
-  const named = name.includes(".") ? TYPES[name.split(".").pop()!.toLowerCase()] : null;
-  if (named === undefined || entry.size > PICTURE_IN_MAX || entry.size === 0) return { problem: "unusable" };
+  let picture: File;
+  const pieces = joinedPieces(file);
+  if (pieces) {
+    const got = await Promise.all(pieces.map((p) => (p.kind === "words" ? p.text : readPicture(find, w.zip, p.name))));
+    const problem = got.find((g) => typeof g === "object" && "problem" in g);
+    if (problem) return problem as ImportPicture;
+    try {
+      picture = await (w.join ?? drawJoined)(got as (Blob | string)[]);
+    } catch {
+      return { problem: "unusable" };
+    }
+  } else {
+    const got = await readPicture(find, w.zip, file);
+    if ("problem" in got) return got;
+    picture = got;
+  }
   let shrunk: ShrunkPicture;
   try {
-    const bytes = await readZipFile(w.zip, entry);
-    const type = named ?? pictureType(new Uint8Array(await bytes.slice(0, 12).arrayBuffer()));
-    if (!type) return { problem: "unusable" };
-    shrunk = await w.shrink(new File([bytes], name, { type }));
+    shrunk = await w.shrink(picture);
   } catch {
     return { problem: "unusable" };
   }
   const path = `${w.teacherId}/${(w.newId ?? (() => crypto.randomUUID()))()}.${shrunk.ext}`;
   if (!(await w.upload(path, shrunk))) return null;
   return { path, width: shrunk.width, height: shrunk.height };
+}
+
+/** One file out of the export, with its kind; or why it can't be used. */
+async function readPicture(find: (name: string) => ZipEntry | undefined, zip: Blob, file: string): Promise<File | { problem: "missing" | "unusable" }> {
+  const entry = find(file);
+  if (!entry) return { problem: "missing" };
+  const name = file.split("/").pop() ?? file;
+  const named = name.includes(".") ? TYPES[name.split(".").pop()!.toLowerCase()] : null;
+  if (named === undefined || entry.size > PICTURE_IN_MAX || entry.size === 0) return { problem: "unusable" };
+  try {
+    const bytes = await readZipFile(zip, entry);
+    const type = named ?? pictureType(new Uint8Array(await bytes.slice(0, 12).arrayBuffer()));
+    if (!type) return { problem: "unusable" };
+    return new File([bytes], name, { type });
+  } catch {
+    return { problem: "unusable" };
+  }
 }
 
 /** Every file, a few at a time. */

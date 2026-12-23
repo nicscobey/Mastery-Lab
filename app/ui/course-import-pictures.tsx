@@ -4,6 +4,7 @@ import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { secondaryButtonClass } from "@/app/ui/form-styles";
 import { heldExport, holdExport } from "@/lib/canvas-course/held-export";
 import { exportFiles, preparePictures } from "@/lib/canvas-course/import-pictures";
+import { filesOf } from "@/lib/canvas-course/joined-pictures";
 import { countOf, type ImportPicture } from "@/lib/canvas-course/report";
 import { saveImportPictures } from "@/lib/course-import-actions";
 import { shrinkPicture } from "@/lib/picture-shrink";
@@ -139,7 +140,7 @@ export function useImportPictures({
     try {
       const find = await exportFiles(chosen);
       const missing = needed.filter((f) => !(f in known.current));
-      if (missing.length > 0 && missing.every((f) => !find(f))) {
+      if (missing.length > 0 && missing.every((f) => filesOf(f).some((name) => !find(name)))) {
         setProblem("None of the pictures are in that file. Choose the same Canvas file you uploaded.");
         return;
       }

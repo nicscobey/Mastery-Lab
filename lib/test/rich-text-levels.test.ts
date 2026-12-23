@@ -69,15 +69,16 @@ test("math: LaTeX kept as data, inline and as a block; drawn later, never truste
   assert.equal(short('<div data-math-block="x^2"></div>'), '<p><span data-math="x^2"></span></p>');
 });
 
-test("embeds: stored as checked data; Question keeps video only; Short none; unknown or tampered ones go", () => {
+test("embeds: stored as checked data; Question keeps videos and activities; Short none; unknown or tampered ones go", () => {
   const yt = '<div data-embed="youtube" data-id="dQw4w9WgXcQ" data-title="Moles" data-aspect="16:9" data-start="30"></div>';
   assert.equal(full(yt), yt);
   assert.equal(question(yt), yt);
   assert.equal(short(yt), '<p><a href="https://www.youtube.com/watch?v=dQw4w9WgXcQ&amp;t=30s" target="_blank" rel="noopener noreferrer">Moles</a></p>');
   const desmos = '<div data-embed="desmos" data-id="calculator:zukjgk9iry" data-aspect="4:3"></div>';
   assert.equal(full(desmos), desmos);
-  // Not at the Question level: a link to it, so nothing is lost.
-  assert.equal(question(desmos), '<p><a href="https://www.desmos.com/calculator/zukjgk9iry" target="_blank" rel="noopener noreferrer">Desmos</a></p>');
+  assert.equal(question(desmos), desmos);
+  // A page to read isn't at the Question level: a link to it, so nothing is lost.
+  assert.match(question('<div data-embed="padlet" data-id="abcd1234efgh" data-aspect="doc"></div>'), /^<p><a href="https:\/\/padlet\.com\/embed\/abcd1234efgh"[^>]*>Padlet<\/a><\/p>$/);
   assert.equal(full('<div data-embed="youtube" data-id="x&quot;><script>"></div>'), "");
   assert.equal(full('<div data-embed="evil" data-id="abc"></div>'), "");
   assert.equal(full('<div data-embed="youtube" data-id="dQw4w9WgXcQ" data-aspect="999:1" data-start="-5" data-end="abc" onload="x"></div>'), '<div data-embed="youtube" data-id="dQw4w9WgXcQ" data-aspect="16:9"></div>');

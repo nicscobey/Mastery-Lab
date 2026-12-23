@@ -22,6 +22,7 @@ export type EmbedProvider =
   | "phet"
   | "desmos"
   | "geogebra"
+  | "pbs"
   | "padlet"
   | "canva"
   | "quizlet";
@@ -55,6 +56,7 @@ export const PROVIDER_LABELS: Record<EmbedProvider, string> = {
   phet: "PhET",
   desmos: "Desmos",
   geogebra: "GeoGebra",
+  pbs: "PBS LearningMedia",
   padlet: "Padlet",
   canva: "Canva",
   quizlet: "Quizlet",
@@ -72,6 +74,7 @@ export const EMBED_FRAME_HOSTS = [
   "https://phet.colorado.edu",
   "https://www.desmos.com",
   "https://www.geogebra.org",
+  "https://www.pbslearningmedia.org",
   "https://padlet.com",
   "https://www.canva.com",
   "https://quizlet.com",
@@ -102,6 +105,8 @@ const ID_RULES: Record<EmbedProvider, RegExp> = {
   // "calculator:<id>", "geometry:<id>", "3d:<id>".
   desmos: /^(calculator|geometry|3d):[a-z0-9]{4,40}$/,
   geogebra: /^[A-Za-z0-9]{4,20}$/,
+  // An interactive's "<name>", or "<name>:<language>" as in its own address.
+  pbs: /^[a-z0-9_]+(-[a-z0-9_]+){0,12}(:[A-Za-z]{2,3})?$/,
   padlet: /^[a-z0-9]{8,40}$/,
   // "<design id>" or "<design id>:<share key>".
   canva: /^[A-Za-z0-9_-]{6,40}(:[A-Za-z0-9_-]{4,60})?$/,
@@ -109,6 +114,8 @@ const ID_RULES: Record<EmbedProvider, RegExp> = {
 };
 
 const VIDEO: EmbedProvider[] = ["youtube", "vimeo", "loom", "drive"];
+/** What can sit in a question or a passage: videos, and activities that run on the page. The rest are pages to read elsewhere. */
+export const QUESTION_EMBEDS: readonly EmbedProvider[] = [...VIDEO, "phet", "desmos", "geogebra", "pbs"];
 
 function defaultAspect(p: EmbedProvider): Aspect {
   if (VIDEO.includes(p)) return "16:9";
@@ -285,6 +292,12 @@ export function readEmbed(input: string): EmbedReading {
     return asCard();
   }
 
+  if (bare === "pbslearningmedia.org") {
+    // /asset/<name>/ or /asset/<name>/EN/: the interactive by itself. A /resource/ page can't be framed.
+    if (parts[0] === "asset" && parts[1] && parts.length <= 3) return embed("pbs", parts[2] ? `${parts[1]}:${parts[2]}` : parts[1], title);
+    return asCard();
+  }
+
   // Other teaching tools
   if (bare === "padlet.com") {
     if (parts[0] === "embed" && parts[1]) return embed("padlet", parts[1], title);
@@ -356,6 +369,8 @@ export function embedSrc(e: Embed): string | null {
       return `https://www.desmos.com/${a}/${b}?embed`;
     case "geogebra":
       return `https://www.geogebra.org/material/iframe/id/${e.id}`;
+    case "pbs":
+      return `https://www.pbslearningmedia.org/asset/${a}/${b ? `${b}/` : ""}`;
     case "padlet":
       return `https://padlet.com/embed/${e.id}`;
     case "canva":
@@ -396,6 +411,8 @@ export function embedPageUrl(e: Embed): string | null {
       return `https://www.desmos.com/${a}/${b}`;
     case "geogebra":
       return `https://www.geogebra.org/m/${e.id}`;
+    case "pbs":
+      return embedSrc(e);
     case "padlet":
       return `https://padlet.com/embed/${e.id}`;
     case "canva":

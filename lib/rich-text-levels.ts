@@ -8,7 +8,7 @@
 //            breaks, bulleted lists (answer choices, descriptions, reasons)
 //   question everything except columns, collapsible sections, file cards
 //            and embeds that leave the page (question text, explanations,
-//            feedback); video embeds stay
+//            feedback); videos and activities (PhET, PBS…) stay
 //   full     everything (resources, the syllabus, instructions)
 //
 // How it works: the input is read into a small tree (forgiving, like a
@@ -22,7 +22,7 @@
 // Saved text written by today's editor (lib/rich-text.ts, "basic") comes out
 // of every level that allows its tags unchanged (lib/test/rich-text-levels.test.ts).
 
-import { cleanTitle, embedPageUrl, PROVIDER_LABELS, validAspect, validEmbed, type Embed } from "@/lib/embeds";
+import { cleanTitle, embedPageUrl, PROVIDER_LABELS, QUESTION_EMBEDS, validAspect, validEmbed, type Embed } from "@/lib/embeds";
 import { safeImageUrl, safeLinkUrl } from "@/lib/rich-text";
 
 export type RichLevel = "short" | "question" | "full";
@@ -58,7 +58,7 @@ const allows = {
   columns: (l: Level) => l === "full",
   /** Files stored in STEMwise (R2): pictures and attachment cards. Question text uses question pictures instead. */
   files: (l: Level) => l === "full",
-  embed: (l: Level, e: Pick<Embed, "provider">) => l === "full" || (l === "question" && ["youtube", "vimeo", "loom", "drive"].includes(e.provider)),
+  embed: (l: Level, e: Pick<Embed, "provider">) => l === "full" || (l === "question" && QUESTION_EMBEDS.includes(e.provider)),
 };
 
 // ---------------------------------------------------------------------------

@@ -31,7 +31,7 @@ test.beforeAll(async () => {
     const [{ id: teacherId }] = await s.owner("select id from auth.users where email = $1", [c.teacherEmail]);
     const [{ p }] = await s.as(teacherId, "select public.create_passage($1, 'Dissolving lab', $2, $3) as p", [
       c.skillId,
-      `<p>${LONG}</p>`,
+      `<p>${LONG}</p><div data-embed="pbs" data-id="made-up-activity:EN" data-title="Dissolving activity" data-aspect="4:3"></div>`,
       LONG,
     ]);
     const questions = await s.owner("select id from public.questions where objective_id = $1", [c.skillId]);
@@ -52,6 +52,19 @@ test.beforeAll(async () => {
     await s.close();
   }
 });
+
+/** The activity's website, made up: a page with one button. */
+const activitySite = (page: Page) =>
+  page.route("https://www.pbslearningmedia.org/**", (r) => r.fulfill({ contentType: "text/html", body: `<button onclick="this.textContent='Added'">Add heat</button>` }));
+/** Clicks in the activity: the window loses focus to it, as a real browser says. */
+async function useActivity(page: Page) {
+  await page.evaluate(() => window.addEventListener("blur", () => document.body.setAttribute("data-blurred", "")));
+  const frame = page.getByTestId("passage").frameLocator("iframe");
+  await frame.getByRole("button", { name: "Add heat" }).click();
+  await expect(frame.getByRole("button", { name: "Added" })).toBeVisible();
+  await expect(page.locator("body")).toHaveAttribute("data-blurred", "");
+  await page.waitForTimeout(1500); // Longer than the page's own check of its focus.
+}
 
 async function signIn(page: Page, email: string) {
   await page.context().clearCookies();
@@ -111,6 +124,7 @@ test("1. the teacher writes a passage, goes on to a question about it, and sees 
 });
 
 test("2. practice: the passage sits above the card, folded when long, and opens with Show the whole passage", async ({ page }) => {
+  await activitySite(page);
   await signIn(page, c.studentEmail);
   await page.goto(`/assignments/${c.assignmentId}`);
   await page.getByRole("button", { name: /^(Start|Continue) practice$/ }).click();
@@ -129,6 +143,11 @@ test("2. practice: the passage sits above the card, folded when long, and opens 
   await expect(passage.getByRole("button", { name: "Show less of the passage" })).toHaveAttribute("aria-expanded", "true");
   await expect(passage).toContainText("every group compared its times");
   await expect(page.locator("body")).not.toContainText(/master/i);
+
+  // Using the activity in the passage isn't leaving: the question stays.
+  await useActivity(page);
+  await expect(page.getByTestId("prompt")).toBeVisible();
+  await page.screenshot({ path: "test-results/shots/passage-activity.png" });
 });
 
 test("3. the teacher's passage is now frozen: its edit page says the answers keep it as it was", async ({ page }) => {
@@ -141,6 +160,7 @@ test("3. the teacher's passage is now frozen: its edit page says the answers kee
 });
 
 test("4. a quiz: the passage shows once before its questions, says which ones, and each question links back to it", async ({ page }) => {
+  await activitySite(page);
   await signIn(page, c.studentEmail);
   await page.goto(`/tests/${quizPeriodId}`);
   const main = page.getByRole("main");
@@ -152,4 +172,11 @@ test("4. a quiz: the passage shows once before its questions, says which ones, a
   await expect(main.getByText("Questions 1–2 are about this passage.")).toBeVisible();
   await expect(main.getByTestId("test-question").getByRole("link", { name: "Back to the passage" })).toHaveCount(2);
   await expect(page.locator("body")).not.toContainText(/master/i);
+
+  const sent: string[] = [];
+  page.on("request", (r) => void (r.method() === "POST" && sent.push(r.postData() ?? "")));
+  await useActivity(page);
+  expect(sent.filter((b) => b.includes("window_blur"))).toEqual([]);
+  await page.evaluate(() => (document.hasFocus = () => false));
+  await expect.poll(() => sent.some((b) => b.includes("window_blur"))).toBe(true);
 });

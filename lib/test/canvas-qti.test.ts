@@ -77,10 +77,11 @@ test("a picture that isn't in the export, or is on another website, stays behind
   );
 });
 
-test("a choice with two pictures stays behind, as in the course import", () => {
+test("a choice with two pictures becomes one picture; with one of them missing it stays behind", () => {
   const bank = one([item("<p>Pick</p>", { choices: [pic("Uploaded%20Media/oven.png") + pic("Uploaded%20Media/oven.png"), "B", "C"] })]);
-  assert.equal(bank.questions.length, 0);
-  assert.equal(bank.skipped[0].reason, "Has an answer choice with more than one picture");
+  assert.deepEqual(bank.questions[0].pictures?.map((p) => p.file), ["web_resources/Uploaded Media/oven.png<+>web_resources/Uploaded Media/oven.png"]);
+  const gone = one([item("<p>Pick</p>", { choices: [pic("Uploaded%20Media/oven.png") + pic("Uploaded%20Media/gone.png"), "B", "C"] })]);
+  assert.equal(gone.skipped[0].reason, "Its picture isn't in the export");
 });
 
 test("a number question with a picture comes over with its key and picture", () => {

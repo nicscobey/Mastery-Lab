@@ -33,6 +33,7 @@ const skillId = (courseId: string, title: string) =>
     { encoding: "utf8" },
   ).trim();
 
+const pic = (name: string) => `<img src="$IMS-CC-FILEBASE$/${name}.png" alt="">`;
 // Made once: each made-up question gets the next id, and the same file has to keep its ids.
 const quizFile = {
   name: "kitchen-kinds.zip",
@@ -48,9 +49,12 @@ const quizFile = {
           openAnswer("essay_question", "<p>Why does bread rise?</p>", { why: "<p>Yeast makes gas.</p>" }),
           openAnswer("file_upload_question", "<p>Add a photo of your loaf.</p>"),
           item("<p>Which is a tool?</p>", { choices: ["Whisk", "Flour"] }),
+          item("<p>Which pair is alike?</p>", { choices: [`${pic("red")} and ${pic("blue")}`, "Neither"] }),
         ].join("")}</section></assessment></questestinterop>`,
       },
       { name: "web_resources/Uploaded Media/7f3a", data: png(80, 60) },
+      { name: "web_resources/red.png", data: png(80, 120, [200, 30, 30]) },
+      { name: "web_resources/blue.png", data: png(60, 60, [30, 30, 200]) },
     ]),
   ),
 };
@@ -62,10 +66,10 @@ test("one quiz: each type comes over with its answer and picture, and again make
     await page.goto(`/classes/${id}/skills/import`);
     await expect(page.locator('input[type="file"]')).toBeEnabled();
     await page.locator('input[type="file"]').setInputFiles(quizFile);
-    await expect(page.getByTestId("import-counts")).toContainText("Found 6 questions");
+    await expect(page.getByTestId("import-counts")).toContainText("Found 7 questions");
   };
   await pick();
-  await page.getByText("Preview the 6 questions to import").click();
+  await page.getByText("Preview the 7 questions to import").click();
   await expect(page.getByTestId("import-preview-spec")).toHaveText([
     "Matching. Whisk = Beats eggs; Oven = Bakes bread",
     /^Put in order\. 1\. Mix\s+2\. Rise\s+3\. Bake$/,
@@ -75,20 +79,27 @@ test("one quiz: each type comes over with its answer and picture, and again make
   ]);
 
   await page.getByLabel("New skill title").fill("Kinds");
-  await page.getByRole("button", { name: "Import 6 questions" }).click();
+  await page.getByRole("button", { name: "Import 7 questions" }).click();
   await expect(page.getByRole("heading", { name: "Import finished" })).toBeVisible({ timeout: 30_000 });
-  await expect(page.getByText("6 imported", { exact: false })).toBeVisible();
+  await expect(page.getByText("7 imported", { exact: false })).toBeVisible();
   await page.getByRole("link", { name: "Open the skill" }).click();
   for (const text of ["Match each tool.", "Put the steps in order.", "Click the oven.", "Why does bread rise?", "Add a photo of your loaf."]) {
     await expect(page.getByText(text).first()).toBeVisible();
   }
+  // Two pictures in one choice: one picture, side by side, with the word between.
+  const pair = page.locator("li", { hasText: "Which pair is alike?" }).first();
+  await pair.locator("summary").first().click();
+  const joined = pair.getByTestId("question-picture").locator("img");
+  await expect(joined).toHaveCount(1);
+  await expect.poll(() => joined.evaluate((img: HTMLImageElement) => img.naturalWidth > img.naturalHeight * 1.5)).toBe(true);
+  await pair.screenshot({ path: "test-results/shots/import-joined.png" });
 
   await pick();
   await page.getByRole("radio", { name: /A skill already in/ }).check();
   await page.getByLabel("Existing skill").selectOption({ label: "Kinds" });
-  await page.getByRole("button", { name: "Import 6 questions" }).click();
+  await page.getByRole("button", { name: "Import 7 questions" }).click();
   await expect(page.getByRole("heading", { name: "Import finished" })).toBeVisible({ timeout: 30_000 });
-  await expect(page.getByText("already in this skill, so not imported again")).toContainText("6");
+  await expect(page.getByText("already in this skill, so not imported again")).toContainText("7");
 });
 
 test("a whole course: the review says what you grade and what stayed in Canvas; the skill has every type", async ({ page }) => {

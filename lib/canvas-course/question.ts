@@ -10,7 +10,8 @@ import type { NumberSpec } from "@/lib/number-answer";
 import { FILE_TYPES } from "@/lib/hand-in/settings";
 import { MAX_WORDS, readGradedSpec, type GradedSpec, type GradedType } from "@/lib/graded-answers";
 import { LIMITS as PLACED_LIMITS, readPlacedSpec, type Area, type PlacedSpec, type PlacedType } from "@/lib/placed-answers";
-import { plainText } from "@/lib/question-pictures";
+import { pictureMarker, plainText, textParts } from "@/lib/question-pictures";
+import { joinedName, type JoinedPiece } from "./joined-pictures";
 import type { PassageNote } from "./passage";
 import { htmlToText, type PictureSink, type PlainText } from "./html-text";
 import { safePath } from "./zip-directory";
@@ -175,6 +176,21 @@ function toText(node: XmlNode | undefined, sink?: PictureSink): PlainText {
   return { text: parts.filter(Boolean).join("\n\n").trim(), media, formula, warnings: [...warnings] };
 }
 
+/** A choice of several pictures with a few words between them, as one picture; null when it's more than that. */
+function joinChoice(text: string, found: CoursePicture[]): CoursePicture | null {
+  const pieces: JoinedPiece[] = [];
+  for (const p of textParts(text)) {
+    const file = p.kind === "picture" ? found.find((f) => f.id === p.id)?.file : null;
+    if (p.kind === "text") pieces.push({ kind: "words", text: p.text });
+    else if (file) pieces.push({ kind: "file", name: file });
+    else return null;
+  }
+  const words = pieces.reduce((n, p) => n + (p.kind === "words" ? p.text.length : 0), 0);
+  const file = joinedName(pieces);
+  // The database takes file names of up to 1,000 characters.
+  return found.length <= 4 && words <= 40 && file.length <= 1000 && pieces[0].kind === "file" ? { id: found[0].id, file, alt: "" } : null;
+}
+
 /** Choices that talk about each other ("All of the above") keep their order. */
 const ORDERED = /\b(all|none|both|neither) of (the )?(above|these|those)\b|\b(the )?above\b|\b(both )?[a-t] (and|or|&) [a-t]\b|\bchoices? [a-t]\b/i;
 
@@ -315,8 +331,13 @@ function readOne(item: XmlNode): CourseQuestion | SkippedQuestion {
   for (const label of below(presentation, "response_label")) {
     const before = pictures.length;
     const t = toText(label, sink(pictures));
-    // The editor keeps one picture to a choice.
-    if (pictures.length - before > 1) return skip("choice-pictures");
+    // A choice keeps one picture: several become one, side by side.
+    if (pictures.length - before > 1) {
+      const joined = joinChoice(t.text, pictures.splice(before));
+      if (!joined) return skip("choice-pictures");
+      pictures.push(joined);
+      t.text = pictureMarker(joined.id);
+    }
     if (t.media) return skip("picture");
     if (t.formula) return skip("formula");
     if (!t.text) blank = true;

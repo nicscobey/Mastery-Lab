@@ -110,7 +110,7 @@ export function skipGroup(s: { type: string; reason: SkipReason }): string {
     case "formula":
       return "Has a formula STEMwise couldn't turn into text";
     case "passage":
-      return "Its passage couldn't come over (it's missing, only a video, or too long)";
+      return "Its passage couldn't come over (it's missing, only works inside Canvas, or is too long)";
     case "text-block":
       return "Text without a question isn't brought over yet";
     case "no-text":
@@ -134,7 +134,7 @@ export function skipGroup(s: { type: string; reason: SkipReason }): string {
     case "too-many-pictures":
       return "Has more than 20 pictures";
     case "choice-pictures":
-      return "Has an answer choice with more than one picture";
+      return "Has an answer choice with more pictures or words than fit in one picture";
     case "item-pictures":
       return "Has a picture or formula in one of its items or answers, which can only be words here";
     case "placed":
@@ -190,6 +190,8 @@ export function noteText(note: Note): { text: string; attention: boolean } | nul
       return quiet(`${countOf(n, "passage")} had links into Canvas: they keep their words, without the link.`);
     case "passage-pictures":
       return quiet(`${countOf(n, "passage")} had pictures or videos: pictures show their description in words for now, and videos are left out.`);
+    case "passage-site":
+      return look(`${countOf(n, "passage")} showed another website inside Canvas. Here it's a link that opens in a new tab, which counts as leaving during full-screen work.`);
     case "text-blocks":
       return quiet(`Text without a question isn't brought over yet (${countOf(n, "block")} of text).`);
     case "you-grade":
