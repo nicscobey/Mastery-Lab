@@ -28,8 +28,7 @@ Each has a recommended answer in the place named.
 # Fill in, curve and hide scores (Dec 22, 2026)
 
 Branch `claude/project-thread-g6ai23`. Review and hand test:
-`docs/review/score-changes.md`. Two migrations, database first. Nic sees how
-these work before they go live.
+`docs/review/score-changes.md`. Two migrations, database first.
 
 # Big classes and class sign-ins (Dec 22, 2026)
 
@@ -66,6 +65,13 @@ No migrations.
 - White and gray pages with thin green lines; navy only for the menu and the
   top.
 - A slim menu; My Classes opens the class list beside it.
+
+# The computer camera is a mirror (Dec 22, 2026)
+
+Branch `hand-in-mirror`, from `main`. No migration. Review:
+[`hand-in-mirror.md`](hand-in-mirror.md).
+
+- The live picture is a mirror; the picture handed in is the right way round.
 
 # Student view (Dec 22, 2026): live
 

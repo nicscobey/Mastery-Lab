@@ -1,9 +1,11 @@
 # Fill in empty scores, curve scores, hide scores (Nic, Dec 22)
 
-Branch `claude/project-thread-g6ai23`, from `main` (`25c521c`, look 38).
+Branch `claude/project-thread-g6ai23`, on top of the first release
+(`faster-big-grades`). It goes live with faster class tabs
+(`class-tabs-load-less.md`) and the mirrored camera (`hand-in-mirror.md`).
+
 Three more choices in an item's menu on **Grades**. The design is in
-`docs/grade-changes-design.md`. Not to go live until
-Nic has seen how they work.
+`docs/grade-changes-design.md`. Nic saw how they work and said yes (Dec 22).
 
 ## Migrations (database first)
 
@@ -12,6 +14,14 @@ Nic has seen how they work.
   changed, and no class starts with any.
 - `20270315130000` adds a "hidden" mark to each period's assessment or hand-in.
   The two checks every shared score goes through now also say no while hidden.
+
+Spot check after the push (`true`, then `0`):
+
+```sql
+select (select relrowsecurity from pg_class where oid = 'public.score_changes'::regclass) as protected,
+       (select count(*) from public.assessment_assignments where results_hidden_at is not null)
+         + (select count(*) from public.score_changes) as changed;
+```
 
 ## Decisions to look at
 
@@ -34,7 +44,7 @@ Nic has seen how they work.
 
 ## Checks
 
-- GitHub, on `cabaa16`: every job green (run 51241054648).
+- GitHub, on `d44326b`, before this release was combined: 613 passed, 0 failed.
 - **Not run yet:** the Mac-only tests on the final commit, needed before a deploy.
 
 ## Hand test

@@ -62,7 +62,8 @@ async function fakeCamera(page: Page, mode: "live" | "denied") {
           ctx.fillRect(-240, -310, 480, 620);
           ctx.fillStyle = "#1d2a55";
           ctx.font = "22px sans-serif";
-          for (let y = -260; y < 290; y += 34) ctx.fillText("2 H2 + O2 -> 2 H2O   n = m / M = 2.0 mol", -215, y);
+          // The last line is short, so a picture that's been turned over can be told apart.
+          for (let y = -260; y < 290; y += 34) ctx.fillText(y < 280 ? "2 H2 + O2 -> 2 H2O   n = m / M = 2.0 mol" : "2 H2 + O2", -215, y);
           ctx.restore();
         }
         requestAnimationFrame(draw);
@@ -133,6 +134,12 @@ test("2. the computer's camera: nothing is taken with no page in view, then one 
   // A page held up: found, outlined, and taken once however long it's held there.
   await holdPage(page, true);
   await expect(page.getByTestId("webcam-page")).toBeVisible({ timeout: 15_000 });
+  // On screen it's a mirror, the outline with it.
+  const mirror = page.getByTestId("webcam-mirror");
+  await expect(mirror).toHaveCSS("transform", "matrix(-1, 0, 0, 1, 0, 0)");
+  await expect(mirror.getByTestId("webcam-video")).toBeVisible();
+  await expect(mirror.getByTestId("webcam-page")).toBeVisible();
+  await expect(page.getByTestId("webcam-mirror-note")).toBeVisible();
   await expect(saved).toHaveCount(1, { timeout: 30_000 });
   await expect(status).toHaveAttribute("data-view", "taken");
   await page.waitForTimeout(5000);
@@ -149,11 +156,20 @@ test("2. the computer's camera: nothing is taken with no page in view, then one 
     const ctx = c.getContext("2d")!;
     ctx.drawImage(img, 0, 0);
     const at = (x: number, y: number) => Math.min(...ctx.getImageData(Math.round(x * c.width), Math.round(y * c.height), 1, 1).data.slice(0, 3));
-    return { shape: c.width / c.height, corners: [at(0.04, 0.03), at(0.96, 0.03), at(0.96, 0.97), at(0.04, 0.97)] };
+    /** Dark spots along the short last line, between two places across the page. */
+    const ink = (from: number, to: number) => {
+      let n = 0;
+      for (let x = from; x < to; x += 0.004) for (let y = 0.925; y < 0.965; y += 0.004) if (at(x, y) < 130) n += 1;
+      return n;
+    };
+    return { left: ink(0.05, 0.25), right: ink(0.75, 0.95), shape: c.width / c.height, corners: [at(0.04, 0.03), at(0.96, 0.03), at(0.96, 0.97), at(0.04, 0.97)] };
   });
   expect(kept.shape).toBeGreaterThan(0.7);
   expect(kept.shape).toBeLessThan(0.86);
   for (const c of kept.corners) expect(c).toBeGreaterThan(190);
+  // The picture kept isn't a mirror: its short last line still starts at the left.
+  expect(kept.left).toBeGreaterThan(10);
+  expect(kept.right).toBe(0);
 
   // Taken away, and the next page held up: with "by itself" off, the button takes it.
   await holdPage(page, false);
