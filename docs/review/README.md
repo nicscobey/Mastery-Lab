@@ -25,6 +25,12 @@ Each has a recommended answer in the place named.
 9. ~~Cleaning up unused picture files~~ **Answered Dec 20: clean up.**
    Built on `picture-cleanup` (below).
 
+# Canvas import: grade setup and hand-ins (Dec 23, 2026)
+
+Branch `claude/canvas-grade-setup`, on top of `claude/student-ready`. Review
+report: `docs/review/canvas-grade-setup.md`. One migration, database first. Not
+deployed.
+
 # Practice and assigning, ready for students (Dec 23, 2026)
 
 Branch `claude/student-ready`, with the dates and weights branch in it. Review

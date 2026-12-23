@@ -26,7 +26,15 @@ after student-ready's migrations.
 
 ## Checks
 
-CHECKS
+Run on this branch, in the cloud:
+
+- Types and lint: clean. Database suite: 734 pass.
+- Unit tests: 932 pass. One more, `lib/test/safe-fetch.test.ts` ("too big, not
+  found, and no answer"), is cancelled here. This branch doesn't touch that
+  file or what it tests; check it on GitHub.
+- Browser tests, Chromium, the 14 spec files for the pages this touches: 114 pass.
+- **Not run:** WebKit, the full browser suite, the Mac-only specs. Those come
+  before any deploy.
 
 ## Hand test
 
