@@ -57,9 +57,12 @@ select private.blank_fold('H₂O') = 'H2O' and private.unit_matches('liters', 'L
 Run in the cloud: typecheck, lint, 946 unit tests, 747 database tests (new:
 `blank-number-checks.test.mjs`, which checks that the page and the database agree
 on one table of cases and on every unit). Browser, Chromium only: the new spec 82
-and the specs these changes touch (57, 58, 59, 62, 71, 74). Not run: WebKit, the
-full GitHub checks, the Mac-only specs, and a real iPhone.
-`safe-fetch.test.ts` can't run in that container (no network).
+and the specs these changes touch (57, 58, 59, 62, 71, 74).
+
+**Live Dec 23, 2026** (`e757020`): [GitHub, all jobs](https://github.com/nicscobey/Mastery-Lab/actions/runs/51429232380) passed
+(browser, Chromium and WebKit: 688 passed, 0 failed; database 747; unit 952), and Mac-only
+66 passed, 0 failed.
+The spot check was done by comparing: all 22 functions on the live database match the migration.
 
 ## Hand test
 
