@@ -1,5 +1,5 @@
 // Fill in empty scores and curve scores (docs/grade-changes-design.md;
-// migration 20270301120000): who may change them, what Undo gets back, and
+// migration 20270315120000): who may change them, what Undo gets back, and
 // what a student is told. Everything runs as the real roles.
 import test, { after, before } from 'node:test';
 import assert from 'node:assert/strict';

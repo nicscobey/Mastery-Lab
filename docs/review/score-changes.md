@@ -7,10 +7,10 @@ Nic has seen how they work.
 
 ## Migrations (database first)
 
-- `20270301120000` adds `score_changes`, a change kept beside a score, and the
+- `20270315120000` adds `score_changes`, a change kept beside a score, and the
   one function that sets or takes them away. No score, grade or attempt is
   changed, and no class starts with any.
-- `20270301130000` adds a "hidden" mark to each period's assessment or hand-in.
+- `20270315130000` adds a "hidden" mark to each period's assessment or hand-in.
   The two checks every shared score goes through now also say no while hidden.
 
 ## Decisions to look at
