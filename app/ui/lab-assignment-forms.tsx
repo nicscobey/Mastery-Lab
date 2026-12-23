@@ -1,11 +1,13 @@
 "use client";
 
-import { useActionState, useId, useState } from "react";
+import { useActionState, useId, useState, useTransition } from "react";
+import { MissingDue, okToAssign, useAssignedToast } from "@/app/ui/assign-button";
 import { BrowserOnly, DateTimeField, ErrorText } from "@/app/ui/assignment-forms";
 import { primaryButtonClass, secondaryButtonClass } from "@/app/ui/form-styles";
 import { PICK_CATEGORY } from "@/app/ui/item-grading";
 import { useFreshAfterSubmit } from "@/app/ui/use-fresh-after-submit";
-import { acceptLateLabWork, createLabAssignments, setLabStudentDeadline, updateLabAssignment } from "@/lib/lab-actions";
+import { assignWords } from "@/lib/assign-words";
+import { acceptLateLabWork, createLabAssignments, setLabStudentDeadline, updateLabAssignment, type LabFormState } from "@/lib/lab-actions";
 
 // Assigning a lab to periods and changing one period's dates
 // (docs/redesign-phase-7-plan.md §2, decisions 2-4). An assigned lab is
@@ -100,14 +102,34 @@ function LabAssignFields({
   onSubmit: () => void;
 }) {
   const id = useId();
-  const [state, action, pending] = useActionState(createLabAssignments.bind(null, courseId, activityId), undefined);
-  const [chosen, setChosen] = useState<string[]>(() => periods.map((p) => p.id));
+  const assigned = useAssignedToast(courseId, "lab");
+  const [state, setState] = useState<LabFormState>(undefined);
+  const [pending, startTransition] = useTransition();
+  // Nothing ticked in advance: the teacher picks who gets it.
+  const [chosen, setChosen] = useState<string[]>([]);
   const [grading, setGrading] = useState<LabGrading>(defaultGrading ?? "score");
   const graded = grading !== "none";
   const [opensNow, setOpensNow] = useState(true);
+  const [opensAt, setOpensAt] = useState<string | null>(null);
+  const [dueAt, setDueAt] = useState<string | null>(null);
+  const [now] = useState(() => Date.now());
+  const rows = periods.filter((p) => chosen.includes(p.id)).map((p) => ({ label: p.label, opensAt: opensNow ? null : opensAt, dueAt }));
+
+  const submit = async (e: React.FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    const formData = new FormData(e.currentTarget);
+    if (!(await okToAssign(rows, { courseId, kind: "lab", itemId: activityId }))) return;
+    onSubmit();
+    startTransition(async () => {
+      const r = await createLabAssignments(courseId, activityId, formData);
+      setState(r);
+      setChosen([]);
+      if (r?.assignedIds?.length) assigned(`Assigned to ${r.assignedIds.length} ${r.assignedIds.length === 1 ? "period" : "periods"}`, r.assignedIds);
+    });
+  };
 
   return (
-    <form action={action} onSubmit={onSubmit} className="space-y-5" data-testid="lab-assign-form">
+    <form onSubmit={(e) => void submit(e)} className="space-y-5" data-testid="lab-assign-form">
       <fieldset>
         <legend className="text-sm font-medium text-slate-700">Periods</legend>
         <div className="mt-2 flex flex-wrap gap-x-5 gap-y-1.5">
@@ -145,24 +167,25 @@ function LabAssignFields({
           <input type="hidden" name="opensAt" value="" />
         ) : (
           <div className="mt-3">
-            <DateTimeField name="opensAt" label="Opening time" required />
+            <DateTimeField name="opensAt" label="Opening time" required onChange={setOpensAt} />
           </div>
         )}
       </fieldset>
 
-      <DateTimeField name="dueAt" label={graded ? "Due" : "Due (optional)"} required={graded} />
+      <DateTimeField name="dueAt" label={graded ? "Due" : "Due (optional)"} required={graded} onChange={setDueAt} />
 
       <p className="text-sm text-slate-500">Students do an assigned lab in Guided mode.</p>
       {graded && needsCategory && <CategoryFirst />}
+      <MissingDue rows={rows} now={now} />
       <ErrorText state={state} />
-      <button type="submit" disabled={pending || chosen.length === 0 || (graded && needsCategory)} aria-busy={pending} className={primaryButtonClass}>
+      <button type="submit" disabled={pending || rows.length === 0 || (graded && needsCategory)} aria-busy={pending} className={primaryButtonClass}>
         {pending
           ? "Assigning…"
-          : chosen.length === 0
-            ? "Choose a period"
+          : rows.length === 0
+            ? "Choose periods"
             : graded && needsCategory
               ? PICK_CATEGORY
-              : `Assign to ${chosen.length} ${chosen.length === 1 ? "period" : "periods"}`}
+              : assignWords(rows, now).button}
       </button>
     </form>
   );

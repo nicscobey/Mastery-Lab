@@ -4,11 +4,11 @@ import { Caret } from "@/app/ui/caret";
 import Link from "next/link";
 import { useId, useMemo, useState } from "react";
 import { GoToTab, useLiveSettings } from "@/app/ui/assessment-shell";
-import { inputClass, primaryButtonClass, secondaryButtonClass } from "@/app/ui/form-styles";
+import { inputClass, secondaryButtonClass } from "@/app/ui/form-styles";
 import { isoToLocalInput, localInputToIso, useInBrowser } from "@/app/ui/local-time";
 import { ConfirmDates, useWorkDates } from "@/app/ui/confirm-dates";
 import { bothSaves, SavedCheck, useAutosave } from "@/app/ui/save-status";
-import { useToast } from "@/app/ui/toast";
+import { AssignButton, MissingDue, useAssignedToast } from "@/app/ui/assign-button";
 import {
   assignAssessment,
   meetingFor,
@@ -20,7 +20,6 @@ import {
   type PeriodRowInput,
 } from "@/lib/assessment-actions";
 import {
-  assignLabel,
   assignSummary,
   CALCULATOR_CHOICES,
   classMinutes,
@@ -211,8 +210,9 @@ function AssignPlanner({
   more: boolean;
 }) {
   const id = useId();
-  const toast = useToast();
-  const [chosen, setChosen] = useState<string[]>(() => periods.map((p) => p.id));
+  const assigned = useAssignedToast(courseId, "test");
+  // Nothing ticked in advance: the teacher picks who gets it.
+  const [chosen, setChosen] = useState<string[]>([]);
   const [same, setSame] = useState(true);
   const [plans, setPlans] = useState<Record<string, Plan>>(() =>
     Object.fromEntries(periods.map((p) => [p.id, { opensAt: null, dueAt: null, locksAt: null, dueDay: null, rule: null, meeting: null, note: null, settings: null }])),
@@ -225,7 +225,8 @@ function AssignPlanner({
 
   const rows = periods.filter((p) => chosen.includes(p.id));
   const first = rows[0] ? plans[rows[0].id] : null;
-  const anyLinked = rows.some((p) => p.linked);
+  const assignRows = rows.map((p) => ({ label: p.label, opensAt: plans[p.id].opensAt, dueAt: plans[p.id].dueAt }));
+  const anyLinked = (rows.length ? rows : periods).some((p) => p.linked);
   const zone = rows.find((p) => p.timeZone)?.timeZone ?? undefined;
   const problems = rows.map((p) => ({ p, problem: datesProblem(plans[p.id], now) })).filter((x) => x.problem);
   const anyLock = rows.some((p) => plans[p.id].locksAt);
@@ -282,7 +283,7 @@ function AssignPlanner({
     const r = await assignAssessment(courseId, testId, input);
     setBusy(null);
     if (r.error) return setError(r.error);
-    toast({ message: r.message ?? "Assigned." });
+    assigned(r.message ?? "Assigned.", r.assignedIds ?? []);
   }
 
   // A cell typed by hand: that row's time is "Set by hand" (never moved by the calendar).
@@ -493,6 +494,8 @@ function AssignPlanner({
         </p>
       )}
 
+      <MissingDue rows={assignRows} now={now} />
+
       <div className="flex flex-col gap-3 border-t border-slate-100 pt-4 sm:flex-row sm:items-center sm:justify-between">
         <p className="text-sm text-slate-600" data-testid="assign-summary">
           {/* The reason Assign is off shows once, under the button (assign-blocked). */}
@@ -502,16 +505,14 @@ function AssignPlanner({
           <GoToTab tab="settings" className={secondaryButtonClass}>
             ← Settings
           </GoToTab>
-          <button
-            type="button"
-            className={primaryButtonClass}
-            disabled={busy !== null || blockedReason !== null}
-            title={blockedReason ?? undefined}
-            onClick={() => void assign()}
-            data-testid="assign-button"
-          >
-            {busy === "assign" ? "Assigning…" : assignLabel(rows.length)}
-          </button>
+          <AssignButton
+            rows={assignRows}
+            now={now}
+            blocked={busy !== null && busy !== "assign" ? "Filling the dates…" : blockedReason}
+            busy={busy === "assign"}
+            onAssign={() => void assign()}
+            where={{ courseId, kind: "test", itemId: testId }}
+          />
         </div>
       </div>
       {blockedReason && (

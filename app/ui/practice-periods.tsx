@@ -5,15 +5,15 @@ import Link from "next/link";
 import { useId, useState } from "react";
 import { DateTimeInput, MonthPicker } from "@/app/ui/assessment-periods";
 import { GoToTab } from "@/app/ui/builder-shell";
-import { inputClass, primaryButtonClass, secondaryButtonClass } from "@/app/ui/form-styles";
+import { inputClass, secondaryButtonClass } from "@/app/ui/form-styles";
 import { useInBrowser } from "@/app/ui/local-time";
 import { usePracticeCategory } from "@/app/ui/practice-shell";
 import { ConfirmDates, useWorkDates } from "@/app/ui/confirm-dates";
 import { SavedCheck } from "@/app/ui/save-status";
-import { useToast } from "@/app/ui/toast";
+import { AssignButton, MissingDue, UnassignButton, useAssignedToast } from "@/app/ui/assign-button";
 import { meetingFor, type Meeting } from "@/lib/assessment-actions";
 import type { SchoolDays } from "@/lib/assessment-data";
-import { assignLabel, dayText, meetingTimeText, type AfterLock, type DueRule } from "@/lib/assessment-page";
+import { dayText, meetingTimeText, type AfterLock, type DueRule } from "@/lib/assessment-page";
 import { practicePeriodPath } from "@/lib/paths";
 import {
   dueStatus,
@@ -174,6 +174,9 @@ function ProgressTable({ courseId, reviewId, rows, now, archived }: { courseId: 
                     Edit dates
                   </a>
                 )}
+                {!archived && !r.archived && r.counts.proficient + r.counts.developing === 0 && (
+                  <UnassignButton courseId={courseId} kind="practice" assignmentId={r.id} label={r.label} />
+                )}
               </div>
             </li>
           );
@@ -242,8 +245,9 @@ function AssignPlanner({
   defaultAfterLock: AfterLock;
 }) {
   const id = useId();
-  const toast = useToast();
-  const [chosen, setChosen] = useState<string[]>(() => periods.map((p) => p.id));
+  const assigned = useAssignedToast(courseId, "practice");
+  // Nothing ticked in advance: the teacher picks who gets it.
+  const [chosen, setChosen] = useState<string[]>([]);
   const [same, setSame] = useState(true);
   const [plans, setPlans] = useState<Record<string, Plan>>(() => Object.fromEntries(periods.map((p) => [p.id, EMPTY])));
   const [afterLock, setAfterLock] = useState<AfterLock>(defaultAfterLock);
@@ -254,7 +258,8 @@ function AssignPlanner({
 
   const rows = periods.filter((p) => chosen.includes(p.id));
   const first = rows[0] ? plans[rows[0].id] : null;
-  const anyLinked = rows.some((p) => p.linked);
+  const assignRows = rows.map((p) => ({ label: p.label, opensAt: plans[p.id].opensAt, dueAt: plans[p.id].dueAt }));
+  const anyLinked = (rows.length ? rows : periods).some((p) => p.linked);
   const zone = rows.find((p) => p.timeZone)?.timeZone ?? undefined;
   const problems = rows.map((p) => ({ p, problem: practiceDatesProblem(plans[p.id], now, graded) })).filter((x) => x.problem);
   const anyLock = rows.some((p) => plans[p.id].locksAt);
@@ -318,7 +323,7 @@ function AssignPlanner({
     );
     setBusy(null);
     if (r.error) return setError(r.error);
-    toast({ message: r.message ?? "Assigned." });
+    assigned(r.message ?? "Assigned.", r.assignedIds ?? []);
   }
 
   const blockedReason = blocked
@@ -477,6 +482,8 @@ function AssignPlanner({
         </p>
       )}
 
+      <MissingDue rows={assignRows} now={now} />
+
       <div className="flex flex-col gap-3 border-t border-slate-100 pt-4 sm:flex-row sm:items-center sm:justify-between">
         <p className="text-sm text-slate-600" data-testid="assign-summary">
           {/* The reason Assign is off shows once, under the button (assign-blocked). */}
@@ -486,16 +493,14 @@ function AssignPlanner({
           <GoToTab tab="settings" className={secondaryButtonClass}>
             ← Settings
           </GoToTab>
-          <button
-            type="button"
-            className={primaryButtonClass}
-            disabled={busy !== null || blockedReason !== null}
-            title={blockedReason ?? undefined}
-            onClick={() => void assign()}
-            data-testid="assign-button"
-          >
-            {busy === "assign" ? "Assigning…" : assignLabel(rows.length)}
-          </button>
+          <AssignButton
+            rows={assignRows}
+            now={now}
+            blocked={busy !== null && busy !== "assign" ? "Filling the dates…" : blockedReason}
+            busy={busy === "assign"}
+            onAssign={() => void assign()}
+            where={{ courseId, kind: "practice", itemId: reviewId }}
+          />
         </div>
       </div>
       {blockedReason && (

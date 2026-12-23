@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { ClassHeader, ClassSkeleton } from "@/app/ui/class-header";
+import { ToastProvider } from "@/app/ui/toast";
 import { UndescribedPictures } from "@/app/ui/undescribed-pictures";
 import { UnitsBoard, type BoardFilter, type BoardSection } from "@/app/ui/units-board";
 import { requireTeacher } from "@/lib/auth";
@@ -57,18 +58,20 @@ async function Units({ courseId, show, view }: { courseId: string; show: BoardFi
     <div className="space-y-6">
       <ClassHeader content={content} tab="units" />
       <UndescribedPictures courseId={courseId} skills={content.skills} />
-      <UnitsBoard
-        courseId={courseId}
-        sections={boardSections(content, new Date(), waitingBy(toGrade ?? [], "activityId"))}
-        newPracticeHref={newPracticePath(courseId)}
-        newSkillHref={newSkillPath(courseId)}
-        initialFilter={show}
-        initialView={view}
-        catalog={LABS}
-        subject={content.course.subject}
-        periods={content.periods.filter((p) => !p.archived).map((p) => ({ id: p.id, label: p.label }))}
-        gradeCategories={gradeCategories}
-      />
+      <ToastProvider>
+        <UnitsBoard
+          courseId={courseId}
+          sections={boardSections(content, new Date(), waitingBy(toGrade ?? [], "activityId"))}
+          newPracticeHref={newPracticePath(courseId)}
+          newSkillHref={newSkillPath(courseId)}
+          initialFilter={show}
+          initialView={view}
+          catalog={LABS}
+          subject={content.course.subject}
+          periods={content.periods.filter((p) => !p.archived).map((p) => ({ id: p.id, label: p.label }))}
+          gradeCategories={gradeCategories}
+        />
+      </ToastProvider>
     </div>
   );
 }

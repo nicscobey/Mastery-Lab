@@ -6,6 +6,8 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { ActionButton } from "@/app/ui/action-button";
+import { UnassignButton } from "@/app/ui/assign-button";
+import { ToastProvider } from "@/app/ui/toast";
 import { Card } from "@/app/ui/card";
 import { ClassSkeleton } from "@/app/ui/class-header";
 import { secondaryButtonClass } from "@/app/ui/form-styles";
@@ -60,7 +62,7 @@ async function ClassLab({ courseId, activityId, periodId }: { courseId: string; 
   const unassigned = periods.filter((p) => !p.assignment && !p.period.archived);
 
   return (
-    <>
+    <ToastProvider>
       <PageTop>
         <nav aria-label="Breadcrumb" className="flex flex-wrap items-center gap-1.5 text-sm text-slate-600">
           <Link href={classPath(courseId)} className="font-medium hover:text-slate-900">
@@ -168,7 +170,7 @@ async function ClassLab({ courseId, activityId, periodId }: { courseId: string; 
 
         {selected?.assignment && <Results courseId={courseId} detail={detail} row={selected} />}
       </div>
-    </>
+    </ToastProvider>
   );
 }
 
@@ -222,6 +224,9 @@ function PeriodRow({
               >
                 Results
               </Link>
+            )}
+            {!a.archived && row.counts && row.counts.done + row.counts.inProgress === 0 && (
+              <UnassignButton courseId={courseId} kind="lab" assignmentId={a.id} label={row.period.label} />
             )}
             <ActionButton
               action={setLabAssignmentArchived.bind(null, courseId, a.id, !a.archived)}

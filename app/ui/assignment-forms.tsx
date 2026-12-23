@@ -39,12 +39,15 @@ export function DateTimeField({
   hint,
   initial = null,
   required = false,
+  onChange,
 }: {
   name: string;
   label: string;
   hint?: string;
   initial?: string | null;
   required?: boolean;
+  /** The time as an ISO string, or null while it's empty. */
+  onChange?: (value: string | null) => void;
 }) {
   const id = useId();
   const [local, setLocal] = useState(() => isoToLocalInput(initial));
@@ -59,7 +62,10 @@ export function DateTimeField({
         type="datetime-local"
         required={required}
         value={local}
-        onChange={(e) => setLocal(e.target.value)}
+        onChange={(e) => {
+          setLocal(e.target.value);
+          onChange?.(localInputToIso(e.target.value) || null);
+        }}
         className={`${inputClass} max-w-xs`}
       />
       <input type="hidden" name={name} value={localInputToIso(local)} />

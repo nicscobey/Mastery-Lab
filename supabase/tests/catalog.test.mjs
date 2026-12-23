@@ -120,6 +120,8 @@ const RPCS = [
   'set_video_question_pictures', 'video_question_picture_files',
   // GS3: extra credit for stars.
   'save_star_extra_credit', 'star_extra_credit_grades', 'my_star_extra_credit',
+  // Safer Assign: Undo and Unassign (docs/safer-assign-design.md).
+  'unassign_period',
   // Photo hand-in, H1 (docs/hand-in-grader-calendar-design.md): the item, a student's pages, handing in.
   'new_hand_in', 'save_hand_in', 'save_photo_sharpness', 'remove_hand_in', 'set_hand_in_archived', 'assign_hand_in',
   'update_hand_in_assignment', 'set_hand_in_assignment_archived', 'set_hand_in_student_due', 'add_hand_in_page',

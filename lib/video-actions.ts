@@ -230,7 +230,7 @@ const isIso = (v: unknown): v is string => typeof v === "string" && !Number.isNa
 export type VideoPeriodInput = { periodId: string; opensAt: string; dueAt: string | null };
 
 /** "Assign to N periods": one row per period; the ones that fail are named. */
-export async function assignVideo(courseId: string, videoId: string, rows: VideoPeriodInput[]): Promise<VideoResult & { assigned?: number }> {
+export async function assignVideo(courseId: string, videoId: string, rows: VideoPeriodInput[]): Promise<VideoResult & { assigned?: number; assignedIds?: string[] }> {
   await requireTeacher();
   if (!isUuid(courseId) || !isUuid(videoId) || !Array.isArray(rows) || rows.length === 0 || rows.length > 50) return invalid;
   for (const r of rows) {
@@ -241,22 +241,23 @@ export async function assignVideo(courseId: string, videoId: string, rows: Video
   }
   const supabase = await createClient();
   const failed: string[] = [];
-  let assigned = 0;
+  const assignedIds: string[] = [];
   for (const r of rows) {
-    const { error } = await supabase.rpc("assign_video", {
+    const { data: id, error } = await supabase.rpc("assign_video", {
       p_video_id: videoId,
       p_class_id: r.periodId,
       p_opens_at: r.opensAt,
       p_due_at: r.dueAt,
     });
     if (error) failed.push(plain(error).error);
-    else assigned += 1;
+    else if (typeof id === "string") assignedIds.push(id);
   }
+  const assigned = assignedIds.length;
   refresh(courseId);
   if (failed.length > 0) {
-    return { error: assigned > 0 ? `Assigned to ${assigned}; the rest didn't work: ${failed[0]}` : failed[0], retry: false, assigned };
+    return { error: assigned > 0 ? `Assigned to ${assigned}; the rest didn't work: ${failed[0]}` : failed[0], retry: false, assigned, assignedIds };
   }
-  return { ok: true, assigned, message: `Assigned to ${assigned} ${assigned === 1 ? "period" : "periods"}` };
+  return { ok: true, assigned, assignedIds, message: `Assigned to ${assigned} ${assigned === 1 ? "period" : "periods"}` };
 }
 
 /** One period's dates, saved as the teacher edits. */

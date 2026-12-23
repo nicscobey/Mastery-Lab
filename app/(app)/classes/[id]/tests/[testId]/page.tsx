@@ -4,6 +4,7 @@ import { OnlyTestStudent } from "@/app/ui/only-test-student";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { ActionButton } from "@/app/ui/action-button";
+import { UnassignButton } from "@/app/ui/assign-button";
 import { SemesterRow } from "@/app/ui/item-grading";
 import { getItemSemester } from "@/lib/semester-data";
 import { MoreMenu } from "@/app/ui/assessment-after";
@@ -344,6 +345,7 @@ function RowActions({
           confirmMessage={releaseConfirmText(label, "assessment", p.showAnswers && p.release === "manual", p.stillTaking)}
         />
       )}
+      {!testArchived && !p.archived && p.counts.inProgress + p.counts.submitted === 0 && <UnassignButton courseId={courseId} kind="test" assignmentId={p.id} label={label} />}
       {!testArchived &&
         (p.archived ? (
           <ActionButton action={setTestPeriodArchived.bind(null, courseId, p.id, false)} label="Unarchive" pendingLabel="Unarchiving…" />

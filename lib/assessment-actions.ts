@@ -326,15 +326,16 @@ function checkRow(r: PeriodRowInput): boolean {
  * "Assign to N periods": one assign_assessment per period. If one fails the
  * others are still assigned; says which didn't and why.
  */
-export async function assignAssessment(courseId: string, testId: string, rows: PeriodRowInput[]): Promise<AssessmentResult & { assigned?: number }> {
+export async function assignAssessment(courseId: string, testId: string, rows: PeriodRowInput[]): Promise<AssessmentResult & { assigned?: number; assignedIds?: string[] }> {
   await requireTeacher();
   if (!isUuid(courseId) || !isUuid(testId) || !Array.isArray(rows) || rows.length === 0 || rows.length > 50 || !rows.every(checkRow)) return invalid;
   const supabase = await createClient();
   const { data: periods } = await supabase.from("classes").select("id, name, section").in("id", rows.map((r) => r.periodId));
   const labelFor = new Map((periods ?? []).map((p) => [p.id as string, (p.section as string | null) ?? (p.name as string)]));
   const failed: string[] = [];
+  const assignedIds: string[] = [];
   for (const r of rows) {
-    const { error } = await supabase.rpc("assign_assessment", {
+    const { data: id, error } = await supabase.rpc("assign_assessment", {
       p_assessment_id: testId,
       p_class_id: r.periodId,
       p_opens_at: r.opensAt,
@@ -346,13 +347,14 @@ export async function assignAssessment(courseId: string, testId: string, rows: P
       p_settings: r.settings,
     });
     if (error) failed.push(`${labelFor.get(r.periodId) ?? "A period"}: ${saveError(error).error}`);
+    else if (typeof id === "string") assignedIds.push(id);
   }
   refresh(courseId);
   const done = rows.length - failed.length;
   if (failed.length) {
-    return { error: `${done > 0 ? `Assigned to ${done} of ${rows.length} periods. ` : ""}${failed.join(" ")}`, retry: false, assigned: done };
+    return { error: `${done > 0 ? `Assigned to ${done} of ${rows.length} periods. ` : ""}${failed.join(" ")}`, retry: false, assigned: done, assignedIds };
   }
-  return { ok: true, assigned: done, message: done === 1 ? "Assigned to 1 period" : `Assigned to ${done} periods` };
+  return { ok: true, assigned: done, assignedIds, message: done === 1 ? "Assigned to 1 period" : `Assigned to ${done} periods` };
 }
 
 /** One assigned period's row, edited in place. */

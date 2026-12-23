@@ -3,12 +3,14 @@
 import { useId, useState } from "react";
 import { inputClass } from "@/app/ui/form-styles";
 import { DateTimeField } from "@/app/ui/assignment-forms";
+import { MissingDue } from "@/app/ui/assign-button";
+import type { AssignRow } from "@/lib/assign-words";
 import { LabGradingChoice, type LabGrading } from "@/app/ui/lab-assignment-forms";
 
 // "Assign now" (redesign, phase 7): when a lab is added to a unit, or a
 // practice is published, the teacher can assign it in the same step. Left
-// unticked, it's only added (planning). Ticked: the periods (all ticked), when
-// it opens, the due date and Graded (on). One set of dates for the ticked
+// unticked, it's only added (planning). Ticked: the periods (none ticked in
+// advance), when it opens, the due date and Graded (on). One set of dates for the ticked
 // periods; a period's own dates are changed on the lab's or practice's page.
 // The same rules as assigning from that page apply (the database checks them).
 //
@@ -30,7 +32,7 @@ export function AssignNow({
   periods,
   assign,
   onAssignChange,
-  onCountChange,
+  onRowsChange,
   categories = [],
   defaultCategoryId = null,
 }: {
@@ -39,23 +41,36 @@ export function AssignNow({
   periods: { id: string; label: string }[];
   assign: boolean;
   onAssignChange: (assign: boolean) => void;
-  /** How many periods are ticked, for the button's words. */
-  onCountChange?: (count: number) => void;
+  /** The ticked periods and their dates, for the button's words. */
+  onRowsChange?: (rows: AssignRow[]) => void;
   /** Labs: the class's gradebook categories, and the one a new lab starts in. */
   categories?: { id: string; name: string }[];
   defaultCategoryId?: string | null;
 }) {
   const id = useId();
-  const [chosen, setChosen] = useState<string[]>(() => periods.map((p) => p.id));
+  const [chosen, setChosen] = useState<string[]>([]);
   const [practiceGraded, setGraded] = useState(true);
   const [grading, setGrading] = useState<LabGrading>("score");
   const graded = kind === "lab" ? grading !== "none" : practiceGraded;
   const [opensNow, setOpensNow] = useState(true);
+  const [dates, setDates] = useState<{ opensAt: string | null; dueAt: string | null }>({ opensAt: null, dueAt: null });
+  const [now] = useState(() => Date.now());
   if (periods.length === 0) return null;
 
+  const rowsOf = (ids: string[], d = dates, atOnce = opensNow) =>
+    periods.filter((p) => ids.includes(p.id)).map((p) => ({ label: p.label, opensAt: atOnce ? null : d.opensAt, dueAt: d.dueAt }));
   const choose = (next: string[]) => {
     setChosen(next);
-    onCountChange?.(next.length);
+    onRowsChange?.(rowsOf(next));
+  };
+  const setDate = (change: Partial<typeof dates>) => {
+    const next = { ...dates, ...change };
+    setDates(next);
+    onRowsChange?.(rowsOf(chosen, next));
+  };
+  const opens = (atOnce: boolean) => {
+    setOpensNow(atOnce);
+    onRowsChange?.(rowsOf(chosen, dates, atOnce));
   };
 
   return (
@@ -160,11 +175,11 @@ export function AssignNow({
             <legend className="text-sm font-medium text-slate-700">Opens</legend>
             <div className="mt-2 flex flex-wrap gap-6 text-sm">
               <label className="flex items-center gap-2">
-                <input type="radio" name={`${id}-opens`} checked={opensNow} onChange={() => setOpensNow(true)} className="accent-brand-600" />
+                <input type="radio" name={`${id}-opens`} checked={opensNow} onChange={() => opens(true)} className="accent-brand-600" />
                 Now
               </label>
               <label className="flex items-center gap-2">
-                <input type="radio" name={`${id}-opens`} checked={!opensNow} onChange={() => setOpensNow(false)} className="accent-brand-600" />
+                <input type="radio" name={`${id}-opens`} checked={!opensNow} onChange={() => opens(false)} className="accent-brand-600" />
                 At a later time
               </label>
             </div>
@@ -172,12 +187,13 @@ export function AssignNow({
               <input type="hidden" name="opensAt" value="" />
             ) : (
               <div className="mt-3">
-                <DateTimeField name="opensAt" label="Opening time" required />
+                <DateTimeField name="opensAt" label="Opening time" required onChange={(v) => setDate({ opensAt: v })} />
               </div>
             )}
           </fieldset>
 
-          <DateTimeField name="dueAt" label={graded ? "Due" : "Due (optional)"} required={graded} />
+          <DateTimeField name="dueAt" label={graded ? "Due" : "Due (optional)"} required={graded} onChange={(v) => setDate({ dueAt: v })} />
+          <MissingDue rows={rowsOf(chosen)} now={now} />
         </div>
       )}
     </fieldset>

@@ -5,7 +5,6 @@ import {
   accessCodeProblem,
   alsoChangeText,
   assignBlocker,
-  assignLabel,
   assignSummary,
   classMinutes,
   cleanAccessCode,
@@ -155,8 +154,6 @@ test("footer and header words", () => {
   assert.equal(assignSummary([{ label: "P1", dueAt: null }], null, la), "No due time: open until you close it, for P1.");
   assert.equal(assignSummary([{ label: "P1", dueAt: null }, { label: "P2", dueAt: null }], null, la), "No due time: open until you close it, for all 2 periods.");
   assert.equal(assignSummary([], null, la), "Choose at least one period.");
-  assert.equal(assignLabel(1), "Assign to 1 period");
-  assert.equal(assignLabel(4), "Assign to 4 periods");
   assert.equal(statusTag(0), "Draft");
   assert.equal(statusTag(1), "Assigned · 1 period");
   assert.equal(statusTag(4), "Assigned · 4 periods");

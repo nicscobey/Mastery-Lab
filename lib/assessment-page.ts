@@ -262,9 +262,6 @@ export function assignSummary(rows: { dueAt: string | null; label: string }[], f
   return days.length === 1 ? `${lead} on ${days[0]} for ${who}.` : `${lead} on ${days.length} different days (each period's own class).`;
 }
 
-/** "Assign to 4 periods". */
-export const assignLabel = (n: number) => (n === 1 ? "Assign to 1 period" : `Assign to ${n} periods`);
-
 /** The header's status tag: "Draft", or "Assigned · 4 periods". */
 export const statusTag = (assigned: number) => (assigned === 0 ? "Draft" : `Assigned · ${assigned} ${assigned === 1 ? "period" : "periods"}`);
 

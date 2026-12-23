@@ -4,6 +4,8 @@ import { OnlyTestStudent } from "@/app/ui/only-test-student";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { ActionButton } from "@/app/ui/action-button";
+import { UnassignButton } from "@/app/ui/assign-button";
+import { ToastProvider } from "@/app/ui/toast";
 import { MoreMenu } from "@/app/ui/assessment-after";
 import { HandInBuilder } from "@/app/ui/hand-in/hand-in-builder";
 import { VideoBuilderSkeleton } from "@/app/ui/video/video-builder-skeleton";
@@ -77,48 +79,53 @@ async function HandIn({ courseId, handInId, tab, isNew }: { courseId: string; ha
       p.archived ? (
         <ActionButton key={p.id} action={setHandInPeriodArchived.bind(null, courseId, p.id, false)} label="Restore" pendingLabel="Restoring…" />
       ) : (
-        <ActionButton
-          key={p.id}
-          action={setHandInPeriodArchived.bind(null, courseId, p.id, true)}
-          label="Archive"
-          pendingLabel="Archiving…"
-          confirmMessage={`Archive ${handIn.title} in ${p.label}? Students there stop seeing it; what they handed in stays.`}
-        />
+        <span key={p.id} className="inline-flex flex-wrap justify-end gap-1">
+          {!students.some((s) => s.assignmentId === p.id && s.version !== null) && <UnassignButton courseId={courseId} kind="handin" assignmentId={p.id} label={p.label} />}
+          <ActionButton
+            action={setHandInPeriodArchived.bind(null, courseId, p.id, true)}
+            label="Archive"
+            pendingLabel="Archiving…"
+            confirmMessage={`Archive ${handIn.title} in ${p.label}? Students there stop seeing it; what they handed in stays.`}
+          />
+        </span>
       ),
     ]),
   );
 
+  // Around the builder, which starts over when its periods change: "Assigned · Undo" stays.
   return (
-    <HandInBuilder
-      key={periods.map((p) => `${p.id}:${p.archived}`).join()}
-      courseId={courseId}
-      breadcrumb={
-        <nav aria-label="Breadcrumb" className="flex flex-wrap items-center gap-1.5 text-sm text-slate-600">
-          <Link href={classPath(courseId)} className="font-medium hover:text-slate-900">
-            {content.course.name}
-          </Link>
-          <span aria-hidden>/</span>
-          <Link href={classUnitsPath(courseId)} className="font-medium hover:text-slate-900">
-            {unit?.title ?? "No unit"}
-          </Link>
-          <span aria-hidden>/</span>
-          <span className="text-slate-900">Hand-in</span>
-        </nav>
-      }
-      handIn={handIn}
-      notice={started && !handIn.archived ? await OnlyTestStudent({ kind: "handin", itemId: handIn.id, periods: content.periods }) : null}
-      periods={periods}
-      unassigned={unassigned}
-      students={students}
-      activityId={page.activityId}
-      semester={semester}
-      categories={grading.categories}
-      categoryId={grading.categoryId}
-      initialTab={parseHandInTab(tab, periods.length > 0)}
-      isNew={isNew}
-      showTip={!tutorials.has("autosave_tip")}
-      more={more}
-      rowActions={rowActions}
-    />
+    <ToastProvider>
+      <HandInBuilder
+        key={periods.map((p) => `${p.id}:${p.archived}`).join()}
+        courseId={courseId}
+        breadcrumb={
+          <nav aria-label="Breadcrumb" className="flex flex-wrap items-center gap-1.5 text-sm text-slate-600">
+            <Link href={classPath(courseId)} className="font-medium hover:text-slate-900">
+              {content.course.name}
+            </Link>
+            <span aria-hidden>/</span>
+            <Link href={classUnitsPath(courseId)} className="font-medium hover:text-slate-900">
+              {unit?.title ?? "No unit"}
+            </Link>
+            <span aria-hidden>/</span>
+            <span className="text-slate-900">Hand-in</span>
+          </nav>
+        }
+        handIn={handIn}
+        notice={started && !handIn.archived ? await OnlyTestStudent({ kind: "handin", itemId: handIn.id, periods: content.periods }) : null}
+        periods={periods}
+        unassigned={unassigned}
+        students={students}
+        activityId={page.activityId}
+        semester={semester}
+        categories={grading.categories}
+        categoryId={grading.categoryId}
+        initialTab={parseHandInTab(tab, periods.length > 0)}
+        isNew={isNew}
+        showTip={!tutorials.has("autosave_tip")}
+        more={more}
+        rowActions={rowActions}
+      />
+    </ToastProvider>
   );
 }

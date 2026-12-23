@@ -254,7 +254,7 @@ export async function assignPractice(
   reviewId: string,
   graded: boolean,
   rows: PracticeRowInput[],
-): Promise<PracticeResult & { assigned?: number }> {
+): Promise<PracticeResult & { assigned?: number; assignedIds?: string[] }> {
   await requireTeacher();
   if (!isUuid(courseId) || !isUuid(reviewId) || typeof graded !== "boolean" || !Array.isArray(rows) || rows.length === 0 || rows.length > 50 || !rows.every(checkRow)) {
     return invalid;
@@ -272,6 +272,7 @@ export async function assignPractice(
   const labelFor = new Map((periods ?? []).map((p) => [p.id as string, classLabel(p.name as string, p.section as string | null)]));
   const failed: string[] = [];
   const notes: string[] = [];
+  const assignedIds: string[] = [];
   for (const r of rows) {
     const label = labelFor.get(r.periodId) ?? "A period";
     const { data: id, error } = await supabase.rpc("create_assignment", {
@@ -286,6 +287,7 @@ export async function assignPractice(
       failed.push(`${label}: ${error ? saveError(error).error : TRY_AGAIN}`);
       continue;
     }
+    assignedIds.push(id);
     // Follow-up calls (create_assignment is unchanged). If one fails the
     // period is still assigned; its row on this page shows what's set.
     if (sheets.length > 0) {
@@ -305,9 +307,9 @@ export async function assignPractice(
   const done = rows.length - failed.length;
   if (failed.length || notes.length) {
     const lead = failed.length ? `${done > 0 ? `Assigned to ${done} of ${rows.length} periods. ` : ""}${failed.join(" ")}` : `Assigned to ${done} ${done === 1 ? "period" : "periods"}.`;
-    return { error: [lead, ...notes].join(" "), retry: false, assigned: done };
+    return { error: [lead, ...notes].join(" "), retry: false, assigned: done, assignedIds };
   }
-  return { ok: true, assigned: done, message: done === 1 ? "Assigned to 1 period" : `Assigned to ${done} periods` };
+  return { ok: true, assigned: done, assignedIds, message: done === 1 ? "Assigned to 1 period" : `Assigned to ${done} periods` };
 }
 
 /** An assigned period's Grade locks (null: never) and what happens after it. */

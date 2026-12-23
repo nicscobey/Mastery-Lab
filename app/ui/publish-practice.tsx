@@ -32,7 +32,7 @@ export function PublishCard({
 }) {
   const [state, action, pending] = useActionState(publishPractice.bind(null, reviewId), undefined);
   const [assign, setAssign] = useState(false);
-  const [count, setCount] = useState(periods.length);
+  const [count, setCount] = useState(0);
 
   const message = state?.error ? (
     <p
@@ -65,7 +65,7 @@ export function PublishCard({
       <BrowserOnly>
         <form action={action} className="mt-4 space-y-4" data-testid="publish-form">
           {canPublish && (
-            <AssignNow kind="practice" periods={periods} assign={assign} onAssignChange={setAssign} onCountChange={setCount} />
+            <AssignNow kind="practice" periods={periods} assign={assign} onAssignChange={setAssign} onRowsChange={(rows) => setCount(rows.length)} />
           )}
           {message}
           <button type="submit" disabled={pending || (assign && count === 0)} aria-busy={pending} className={primaryButtonClass}>

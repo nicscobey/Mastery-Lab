@@ -16,7 +16,12 @@ export function useToast() {
   return useContext(ToastContext) ?? (() => {});
 }
 
+/** Toasts for what's inside. Inside another one it adds nothing, so a toast outlives the part of the page that showed it. */
 export function ToastProvider({ children }: { children: React.ReactNode }) {
+  return useContext(ToastContext) ? children : <Toasts>{children}</Toasts>;
+}
+
+function Toasts({ children }: { children: React.ReactNode }) {
   const [toast, setToast] = useState<Toast | null>(null);
   const [undoing, setUndoing] = useState(false);
   const [held, setHeld] = useState(false);

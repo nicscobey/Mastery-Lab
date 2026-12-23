@@ -5,7 +5,7 @@ import { redirect } from "next/navigation";
 import { isUuid } from "@/lib/classes";
 import { RELOAD, TRY_AGAIN, explain } from "@/lib/db-errors";
 import { getLab } from "@/lib/labs/registry";
-import { classUnitsPath, labActivityPath } from "@/lib/paths";
+import { classUnitsPath } from "@/lib/paths";
 import { createClient } from "@/lib/supabase/server";
 
 // Labs in a class (docs/redesign-phase-7-plan.md): adding a lab from the
@@ -16,7 +16,8 @@ import { createClient } from "@/lib/supabase/server";
 // into sentences. Times arrive as ISO strings (the browser converts the
 // teacher's local date-time inputs).
 
-export type LabFormState = { error?: string; saved?: boolean } | undefined;
+/** `assignedIds`: the period rows just made, for Undo. */
+export type LabFormState = { error?: string; saved?: boolean; assignedIds?: string[] } | undefined;
 
 const invalid = { error: RELOAD };
 const isIso = (v: string) => v !== "" && !Number.isNaN(Date.parse(v)) && /T.*(Z|[+-]\d\d:\d\d)$/.test(v);
@@ -81,16 +82,17 @@ function readSchedule(formData: FormData): Schedule | { error: string } {
 
 /**
  * One create_lab_assignment per period. If one fails, the others are still
- * assigned; returns what to tell the teacher (which periods didn't and why),
- * or null when every period has it.
+ * assigned; `problem` is what to tell the teacher (which periods didn't and
+ * why), or null when every period has it.
  */
-async function assignToPeriods(activityId: string, schedule: Schedule): Promise<string | null> {
+async function assignToPeriods(activityId: string, schedule: Schedule): Promise<{ problem: string | null; assignedIds: string[] }> {
   const supabase = await createClient();
   const { data: periods } = await supabase.from("classes").select("id, name, section").in("id", schedule.periodIds);
   const labelFor = new Map((periods ?? []).map((p) => [p.id as string, (p.section as string | null) ?? (p.name as string)]));
   const notAssigned: string[] = [];
+  const assignedIds: string[] = [];
   for (const periodId of schedule.periodIds) {
-    const { error } = await supabase.rpc("create_lab_assignment", {
+    const { data: id, error } = await supabase.rpc("create_lab_assignment", {
       p_activity_id: activityId,
       p_class_id: periodId,
       p_opens_at: schedule.opensAt,
@@ -99,26 +101,26 @@ async function assignToPeriods(activityId: string, schedule: Schedule): Promise<
       p_completion: schedule.completion,
     });
     if (error) notAssigned.push(`${labelFor.get(periodId) ?? "A period"}: ${explain(error)}`);
+    else if (typeof id === "string") assignedIds.push(id);
   }
-  if (notAssigned.length === 0) return null;
+  if (notAssigned.length === 0) return { problem: null, assignedIds };
   const total = schedule.periodIds.length;
-  return [`Assigned to ${total - notAssigned.length} of ${total} periods.`, ...notAssigned.map((n) => `Not assigned: ${n}`)].join(" ");
+  const problem = [`Assigned to ${total - notAssigned.length} of ${total} periods.`, ...notAssigned.map((n) => `Not assigned: ${n}`)].join(" ");
+  return { problem, assignedIds };
 }
 
 /** Assign the lab to one or more of the class's periods, with the same dates. */
 export async function createLabAssignments(
   courseId: string,
   activityId: string,
-  _previous: LabFormState,
   formData: FormData,
 ): Promise<LabFormState> {
   if (!isUuid(courseId) || !isUuid(activityId)) return invalid;
   const schedule = readSchedule(formData);
   if ("error" in schedule) return schedule;
-  const problem = await assignToPeriods(activityId, schedule);
+  const { problem, assignedIds } = await assignToPeriods(activityId, schedule);
   refresh(courseId);
-  if (problem) return { error: problem };
-  redirect(labActivityPath(courseId, activityId));
+  return problem ? { error: problem, assignedIds } : { saved: true, assignedIds };
 }
 
 /**
@@ -149,10 +151,10 @@ export async function addLabToUnit(courseId: string, unitId: string | null, form
       return { saved: true, error: `${lab.name} was added, but not assigned. ${picked.error}` };
     }
   }
-  const problem = schedule ? await assignToPeriods(data, schedule) : null;
+  const { problem, assignedIds } = schedule ? await assignToPeriods(data, schedule) : { problem: null, assignedIds: [] };
   refresh(courseId);
-  if (problem) return { saved: true, error: `${lab.name} was added. ${problem}` };
-  return { saved: true };
+  if (problem) return { saved: true, error: `${lab.name} was added. ${problem}`, assignedIds };
+  return { saved: true, assignedIds };
 }
 
 /** Change one period's dates (and Score / Completion / Not graded until the first attempt). */

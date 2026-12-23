@@ -1,5 +1,6 @@
 "use client";
 
+import { AssignButton, MissingDue, useAssignedToast } from "@/app/ui/assign-button";
 import { GradeCategoryRow, PICK_CATEGORY, SemesterRow, type CategoryChoice } from "@/app/ui/item-grading";
 import { useRouter } from "next/navigation";
 import { useId, useRef, useState, useTransition } from "react";
@@ -10,7 +11,6 @@ import { inputClass, primaryButtonClass, secondaryButtonClass } from "@/app/ui/f
 import { ConfirmDatesRow, useWorkDates } from "@/app/ui/confirm-dates";
 import { SavedCheck, useAutosave } from "@/app/ui/save-status";
 import type { ItemSemester } from "@/lib/semester-data";
-import { useToast } from "@/app/ui/toast";
 import { PickFromBank, QuestionEditor, QuestionList, QuestionTimeline } from "@/app/ui/video/video-questions";
 import { LinkProblem, PendingChanges, ReplaceVideo } from "@/app/ui/video/video-attention";
 import { ResultsPanel } from "@/app/ui/video/video-results";
@@ -798,14 +798,16 @@ function AssignPlanner({
   const [asked, setAsked] = useState(false);
   if (needsCategory && !asked) setAsked(true);
   const router = useRouter();
-  const toast = useToast();
-  const [chosen, setChosen] = useState<Set<string>>(() => new Set(first ? unassigned.map((p) => p.id) : []));
+  const assigned = useAssignedToast(courseId, "video");
+  const [now] = useState(() => Date.now());
+  // Nothing ticked in advance: the teacher picks who gets it.
+  const [chosen, setChosen] = useState<Set<string>>(() => new Set());
   const [opensAt, setOpensAt] = useState<string | null>(null);
   const [dueAt, setDueAt] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
   const n = chosen.size;
-  const label = n === 0 ? "Choose periods" : needsCategory ? PICK_CATEGORY : `Assign to ${n} ${n === 1 ? "period" : "periods"}`;
+  const rows = unassigned.filter((p) => chosen.has(p.id)).map((p) => ({ label: p.label, opensAt, dueAt }));
   const submit = () => {
     if (n === 0) return;
     const opens = opensAt ?? new Date().toISOString();
@@ -822,7 +824,7 @@ function AssignPlanner({
       );
       if (r.error) setError(r.error);
       if (r.assigned) {
-        toast({ message: r.message ?? `Assigned to ${r.assigned} ${r.assigned === 1 ? "period" : "periods"}` });
+        assigned(r.message ?? `Assigned to ${r.assigned} ${r.assigned === 1 ? "period" : "periods"}`, r.assignedIds ?? []);
         router.refresh();
       }
     });
@@ -871,9 +873,22 @@ function AssignPlanner({
           {error}
         </p>
       )}
-      <button type="button" className={primaryButtonClass} disabled={n === 0 || needsCategory || pending} onClick={submit} data-testid="video-assign-submit">
-        {pending ? "Assigning…" : label}
-      </button>
+      <MissingDue rows={rows} now={now} />
+      {n > 0 && needsCategory ? (
+        <button type="button" className={primaryButtonClass} disabled data-testid="video-assign-submit">
+          {PICK_CATEGORY}
+        </button>
+      ) : (
+        <AssignButton
+          rows={rows}
+          now={now}
+          blocked={n === 0 ? "Choose at least one period." : null}
+          busy={pending}
+          onAssign={submit}
+          where={{ courseId, kind: "video", itemId: videoId }}
+          testId="video-assign-submit"
+        />
+      )}
     </section>
   );
 }

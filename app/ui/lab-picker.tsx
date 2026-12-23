@@ -1,10 +1,12 @@
 "use client";
 
 import { useState, useTransition, type FormEvent } from "react";
+import { okToAssign, useAssignedToast } from "@/app/ui/assign-button";
 import { AssignNow } from "@/app/ui/assign-now";
 import { primaryButtonClass, secondaryButtonClass } from "@/app/ui/form-styles";
 import { LabPicture } from "@/app/ui/labs/lab-picture";
 import { StatusBadge } from "@/app/ui/student-class-list";
+import { assignWords, type AssignRow } from "@/lib/assign-words";
 import { addLabToUnit } from "@/lib/lab-actions";
 import { labRunHref, labsForPicker, labSourceLine, type LabInfo } from "@/lib/labs/registry";
 import { subjectLabel } from "@/lib/school-year";
@@ -44,30 +46,37 @@ export function LabPicker({
   const [error, setError] = useState<string | null>(null);
   const [adding, setAdding] = useState<string | null>(null);
   const [assign, setAssign] = useState(false);
-  const [count, setCount] = useState(periods.length);
+  const [rows, setRows] = useState<AssignRow[]>([]);
+  const count = rows.length;
+  const [now] = useState(() => Date.now());
+  const assigned = useAssignedToast(courseId, "lab");
   const [, startTransition] = useTransition();
   const labs = labsForPicker(subject, showAll, catalog);
 
   // Each card's Add is a submit button carrying its lab id; the Assign now
   // fields (if used) go with it.
-  const add = (e: FormEvent<HTMLFormElement>) => {
+  const add = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     const submitter = (e.nativeEvent as SubmitEvent).submitter as HTMLButtonElement | null;
     const formData = new FormData(e.currentTarget, submitter);
+    if (assign && !(await okToAssign(rows, null))) return;
     setAdding(String(formData.get("labId") ?? ""));
     setError(null);
     startTransition(async () => {
       const result = await addLabToUnit(courseId, unitId, formData);
       setAdding(null);
+      const ids = result?.assignedIds ?? [];
+      if (ids.length) assigned(`Lab added and assigned to ${ids.length} ${ids.length === 1 ? "period" : "periods"}`, ids);
       if (result?.error) setError(result.error);
       else onDone();
     });
   };
-  const addLabel = assign && count > 0 ? `Add and assign to ${count} ${count === 1 ? "period" : "periods"}` : `Add to ${unitTitle}`;
+  const words = assignWords(rows, now).button;
+  const addLabel = !assign ? `Add to ${unitTitle}` : count === 0 ? "Choose periods" : `Add, then ${words[0].toLowerCase()}${words.slice(1)}`;
 
   return (
     <form
-      onSubmit={add}
+      onSubmit={(e) => void add(e)}
       aria-labelledby="lab-picker-title"
       className="panel p-5"
       data-testid="lab-picker"
@@ -105,7 +114,7 @@ export function LabPicker({
           periods={periods}
           assign={assign}
           onAssignChange={setAssign}
-          onCountChange={setCount}
+          onRowsChange={setRows}
           categories={gradeCategories.categories}
           defaultCategoryId={gradeCategories.labDefault}
         />

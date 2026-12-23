@@ -91,6 +91,10 @@ const SAY: [part: string, text: string][] = [
   ["attempt has ended", "This practice session has ended. Start a new one from the practice's page."],
   ["attempt has already ended", "This practice session has ended. Start a new one from the practice's page."],
   ["a finished attempt cannot change", "This practice session has ended. Start a new one from the practice's page."],
+  // Taking an assignment back (Undo, Unassign).
+  ["a student has started this in that period", "A student has already started this, so it can't be taken back. Archive it for that period instead: students stop seeing it, and their work is kept."],
+  ["the test student has started this in that period", "The Test student has started this. Reset the Test student on the Students tab, then try again."],
+  ["this period has changes that would be lost", "Something has been changed for that period or a student there since it was assigned, so it can't be taken back. Archive it for that period instead."],
   // Invitations.
   ["already a teacher", "Your account already has teacher access."],
   ["that family link is already gone", "That family link was already removed. Reload the page."],

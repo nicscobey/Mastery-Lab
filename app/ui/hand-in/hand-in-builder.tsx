@@ -1,5 +1,6 @@
 "use client";
 
+import { AssignButton, MissingDue, useAssignedToast } from "@/app/ui/assign-button";
 import { askConfirm } from "@/app/ui/confirm";
 import { GradeCategoryRow, PICK_CATEGORY, SemesterRow, type CategoryChoice } from "@/app/ui/item-grading";
 import { useRouter } from "next/navigation";
@@ -579,15 +580,17 @@ function AssignPlanner({
   // Asked for here when it had none; it stays so the pick can be seen and changed.
   const [askCategory] = useState(needsCategory);
   const router = useRouter();
-  const toast = useToast();
-  const [chosen, setChosen] = useState<Set<string>>(() => new Set(first ? unassigned.map((p) => p.id) : []));
+  const assigned = useAssignedToast(courseId, "handin");
+  const [now] = useState(() => Date.now());
+  // Nothing ticked in advance: the teacher picks who gets it.
+  const [chosen, setChosen] = useState<Set<string>>(() => new Set());
   const [opensAt, setOpensAt] = useState<string | null>(null);
   const [dueAt, setDueAt] = useState<string | null>(null);
   const [closesAt, setClosesAt] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
   const n = chosen.size;
-  const label = n === 0 ? "Choose periods" : needsCategory ? PICK_CATEGORY : `Assign to ${n} ${n === 1 ? "period" : "periods"}`;
+  const rows = unassigned.filter((p) => chosen.has(p.id)).map((p) => ({ label: p.label, opensAt, dueAt }));
   const submit = () => {
     if (n === 0) return;
     const opens = opensAt ?? new Date().toISOString();
@@ -605,7 +608,7 @@ function AssignPlanner({
       );
       if (r.error) setError(r.error);
       if (r.assigned) {
-        toast({ message: r.message ?? `Assigned to ${r.assigned} ${r.assigned === 1 ? "period" : "periods"}` });
+        assigned(r.message ?? `Assigned to ${r.assigned} ${r.assigned === 1 ? "period" : "periods"}`, r.assignedIds ?? []);
         router.refresh();
       }
     });
@@ -658,9 +661,22 @@ function AssignPlanner({
           {error}
         </p>
       )}
-      <button type="button" className={primaryButtonClass} disabled={n === 0 || needsCategory || pending} onClick={submit} data-testid="hand-in-assign-submit">
-        {pending ? "Assigning…" : label}
-      </button>
+      <MissingDue rows={rows} now={now} />
+      {n > 0 && needsCategory ? (
+        <button type="button" className={primaryButtonClass} disabled data-testid="hand-in-assign-submit">
+          {PICK_CATEGORY}
+        </button>
+      ) : (
+        <AssignButton
+          rows={rows}
+          now={now}
+          blocked={n === 0 ? "Choose at least one period." : null}
+          busy={pending}
+          onAssign={submit}
+          where={{ courseId, kind: "handin", itemId: handInId }}
+          testId="hand-in-assign-submit"
+        />
+      )}
     </section>
   );
 }

@@ -153,7 +153,7 @@ export async function assignHandIn(
   courseId: string,
   handInId: string,
   rows: (HandInDates & { periodId: string })[],
-): Promise<HandInResult & { assigned?: number }> {
+): Promise<HandInResult & { assigned?: number; assignedIds?: string[] }> {
   await requireTeacher();
   if (!isUuid(courseId) || !isUuid(handInId) || !Array.isArray(rows) || rows.length === 0 || rows.length > 50) return invalid;
   for (const r of rows) {
@@ -163,9 +163,9 @@ export async function assignHandIn(
   }
   const supabase = await createClient();
   const failed: string[] = [];
-  let assigned = 0;
+  const assignedIds: string[] = [];
   for (const r of rows) {
-    const { error } = await supabase.rpc("assign_hand_in", {
+    const { data: id, error } = await supabase.rpc("assign_hand_in", {
       p_hand_in_id: handInId,
       p_class_id: r.periodId,
       p_opens_at: r.opensAt,
@@ -173,13 +173,14 @@ export async function assignHandIn(
       p_closes_at: r.closesAt,
     });
     if (error) failed.push(plainError(error).error);
-    else assigned += 1;
+    else if (typeof id === "string") assignedIds.push(id);
   }
+  const assigned = assignedIds.length;
   refresh(courseId);
   if (failed.length > 0) {
-    return { error: assigned > 0 ? `Assigned to ${assigned}; the rest didn't work: ${failed[0]}` : failed[0], retry: false, assigned };
+    return { error: assigned > 0 ? `Assigned to ${assigned}; the rest didn't work: ${failed[0]}` : failed[0], retry: false, assigned, assignedIds };
   }
-  return { ok: true, assigned, message: `Assigned to ${assigned} ${assigned === 1 ? "period" : "periods"}` };
+  return { ok: true, assigned, assignedIds, message: `Assigned to ${assigned} ${assigned === 1 ? "period" : "periods"}` };
 }
 
 /** One period's dates, saved as the teacher edits. */
