@@ -766,29 +766,29 @@ function SetEditor({
           Reverse the order
         </button>
       </div>
-      <div className="relative mt-3 overflow-x-auto">
-      <table className="w-full text-sm">
+      <div className="table-box mt-3">
+      <table className="site-table w-full text-sm">
         <thead>
-          <tr className="text-left text-xs font-medium text-slate-500">
-            <th scope="col" className="py-1 pr-2">School period</th>
-            <th scope="col" className="py-1 pr-2">Starts</th>
-            <th scope="col" className="py-1 pr-2">Ends</th>
-            <th scope="col" className="py-1"><span className="sr-only">Remove</span></th>
+          <tr>
+            <th scope="col" className="py-2 pr-2">School period</th>
+            <th scope="col" className="py-2 pr-2">Starts</th>
+            <th scope="col" className="py-2 pr-2">Ends</th>
+            <th scope="col" className="py-2"><span className="sr-only">Remove</span></th>
           </tr>
         </thead>
         <tbody>
           {rows.map((r, i) => (
             <tr key={r.key} data-testid="times-row">
-              <td className="py-1 pr-2">
+              <td className="py-1.5 pr-2">
                 <input aria-label={`School period, row ${i + 1}`} value={r.period} onChange={(e) => update(r.key, { period: e.target.value })} className={`${inputClass} mt-0`} />
               </td>
-              <td className="py-1 pr-2">
+              <td className="py-1.5 pr-2">
                 <input type="time" aria-label={`${r.period || `Row ${i + 1}`} starts`} value={r.startsAt} onChange={(e) => update(r.key, { startsAt: e.target.value })} className={`${inputClass} mt-0`} />
               </td>
-              <td className="py-1 pr-2">
+              <td className="py-1.5 pr-2">
                 <input type="time" aria-label={`${r.period || `Row ${i + 1}`} ends`} value={r.endsAt} onChange={(e) => update(r.key, { endsAt: e.target.value })} className={`${inputClass} mt-0`} />
               </td>
-              <td className="py-1">
+              <td className="py-1.5">
                 <button
                   type="button"
                   aria-label={`Remove ${r.period || `row ${i + 1}`}`}

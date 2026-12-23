@@ -60,14 +60,14 @@ export function PeriodsResults({
         </h2>
         <span className="text-sm text-slate-600">Each row is one period. Its main button changes as the assessment moves along.</span>
       </div>
-      <div className="overflow-x-auto px-5">
-        <table className="w-full min-w-[640px] border-collapse text-sm">
+      <div className="overflow-x-auto rounded-b-[9px]">
+        <table className="site-table w-full min-w-[640px] text-sm">
           <thead>
-            <tr className="text-left text-xs text-slate-600">
-              <th scope="col" className="py-2 pr-2 font-semibold">Period</th>
-              <th scope="col" className="px-2 py-2 font-semibold">When</th>
-              <th scope="col" className="w-1/3 px-2 py-2 font-semibold">Students</th>
-              <th scope="col" className="py-2 pl-2 text-right font-semibold">Next step</th>
+            <tr>
+              <th scope="col" className="py-2 pr-2 pl-5">Period</th>
+              <th scope="col" className="px-2 py-2">When</th>
+              <th scope="col" className="w-1/3 px-2 py-2">Students</th>
+              <th scope="col" className="py-2 pr-5 pl-2 text-right">Next step</th>
             </tr>
           </thead>
           <tbody>
@@ -76,8 +76,8 @@ export function PeriodsResults({
               const bar = studentsBar(r.counts);
               const main = primary ? primaryButtonClass : secondaryButtonClass;
               return (
-                <tr key={r.id} className="border-t border-slate-100 align-middle" data-testid="results-row" data-period-test-id={r.id}>
-                  <td className="py-3 pr-2">
+                <tr key={r.id} className="align-middle" data-testid="results-row" data-period-test-id={r.id}>
+                  <td className="py-3 pr-2 pl-5">
                     <span className="block font-semibold text-slate-900">{r.label}</span>
                     <span className={`text-xs font-semibold ${STAGE_TONE[stage]}`} data-testid="results-stage">
                       {stage === "not_open" ? (
@@ -119,7 +119,7 @@ export function PeriodsResults({
                       </>
                     )}
                   </td>
-                  <td className="py-3 pl-2 text-right">
+                  <td className="py-3 pr-5 pl-2 text-right">
                     <div className="flex flex-wrap items-center justify-end gap-2">
                       {next === "settings" && (
                         <a href={`#period-${r.id}`} className={main} data-testid="next-step">

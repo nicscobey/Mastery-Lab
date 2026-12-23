@@ -143,20 +143,20 @@ async function Results({ courseId, testId, periodId }: { courseId: string; testI
             <p className="px-5 py-4 text-sm text-slate-500">No students in {results.periodLabel} yet.</p>
           ) : (
             <div className="overflow-x-auto">
-              <table className="w-full text-left text-sm" data-testid="test-results">
-                <thead className="bg-slate-50 text-xs text-slate-500">
+              <table className="site-table w-full text-sm" data-testid="test-results">
+                <thead>
                   <tr>
-                    <th className="px-5 py-2 font-medium">Student</th>
-                    <th className="px-3 py-2 font-medium">Status</th>
-                    <th className="px-3 py-2 font-medium">Score</th>
-                    <th className="px-3 py-2 font-medium">Time used</th>
-                    <th className="px-3 py-2 font-medium">Left the {name}</th>
-                    <th className="px-5 py-2 font-medium">
+                    <th className="px-5 py-2">Student</th>
+                    <th className="px-3 py-2">Status</th>
+                    <th className="px-3 py-2">Score</th>
+                    <th className="px-3 py-2">Time used</th>
+                    <th className="px-3 py-2">Left the {name}</th>
+                    <th className="px-5 py-2">
                       <span className="sr-only">Paper</span>
                     </th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-100 text-slate-800">
+                <tbody className="text-slate-800">
                   {everyone.map((r) => (
                     <StudentRow key={r.studentId} courseId={courseId} testId={testId} periodTestId={results.periodTestId} kindWord={name} row={r} excuse={graded ? { activityId: test.activityId, title: test.title } : null} />
                   ))}

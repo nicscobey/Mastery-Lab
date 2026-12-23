@@ -101,7 +101,7 @@ export function GradesTable({ grades, courseId, policy }: { grades: ClassGrades;
             ))}
             {extraCredit.map((x) => (
               <th key={x.id} scope="col" className="min-w-36 sideways:min-w-32" data-column={x.id} data-testid="grades-extra-column">
-                <span className="grades-label grades-extra">Extra credit</span>
+                <span className="grades-label grades-notice">Extra credit</span>
                 <span className="mt-1 block font-semibold">{x.title}</span>
                 <span className="block text-xs text-slate-500">
                   {x.categoryName} · up to {Number(x.possible.toFixed(2))} points
@@ -118,9 +118,9 @@ export function GradesTable({ grades, courseId, policy }: { grades: ClassGrades;
             )}
           </tr>
         </thead>
-        <tbody>
+        {/* A body for each period: white and gray rows start again under its name. */}
           {groups.map((g, gi) => (
-            <Fragment key={g.period?.id ?? "all"}>
+            <tbody key={g.period?.id ?? "all"}>
               {averages[gi] ? (
                 <AverageRow
                   average={averages[gi]}
@@ -188,7 +188,7 @@ export function GradesTable({ grades, courseId, policy }: { grades: ClassGrades;
                     <GradeBox key={c.activityId} row={rowKey(r)} column={c.activityId} />
                   ))}
                   {extraCredit.map((x, i) => (
-                    <td key={x.id} data-testid="grades-extra">
+                    <td key={x.id} data-testid="grades-notice">
                       {extraCreditText(r.extra[i] ?? 0, x.possible)}
                     </td>
                   ))}
@@ -199,9 +199,8 @@ export function GradesTable({ grades, courseId, policy }: { grades: ClassGrades;
                   )}
                 </tr>
               ))}
-            </Fragment>
+            </tbody>
           ))}
-        </tbody>
         {averages.length > groups.length && (
           <tfoot>
             <AverageRow average={averages[averages.length - 1]} period={null} columns={columns} extra={extraCredit.length} unitAverage={unitAverage} />
@@ -275,7 +274,7 @@ function cellHref(courseId: string, column: ClassGrades["columns"][number], cell
   return null;
 }
 
-/** A gray bar with averages: a period's (at the top of its group), or All periods (at the bottom, or the top of one list). */
+/** A navy row with averages: a period's (at the top of its group), or All periods (at the bottom, or the top of one list). */
 function AverageRow({
   average: a,
   period,

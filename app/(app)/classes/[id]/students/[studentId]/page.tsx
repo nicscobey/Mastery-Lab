@@ -362,8 +362,8 @@ function SkillsTable({
       {skills.length === 0 ? (
         <p className="border-t border-slate-100 px-5 py-4 text-sm text-slate-500">No skills here yet.</p>
       ) : (
-        <table className="w-full text-left text-sm">
-          <thead className="bg-slate-50 text-xs font-semibold text-slate-500">
+        <table className="site-table w-full text-sm">
+          <thead>
             <tr>
               <th scope="col" className="px-5 py-2">Skill</th>
               <th scope="col" className="px-3 py-2">Status</th>
@@ -373,14 +373,14 @@ function SkillsTable({
           {sections.map((g) => (
             <tbody key={g.title ?? "unit"}>
               {g.title && (
-                <tr className="border-t border-slate-100 bg-slate-50/60">
-                  <th scope="rowgroup" colSpan={3} className="px-5 py-1.5 text-xs font-semibold text-slate-600">
+                <tr className="key-row">
+                  <th scope="rowgroup" colSpan={3} className="px-5 py-2">
                     {g.title}
                   </th>
                 </tr>
               )}
               {g.rows.map((s) => (
-                <tr key={s.id} className="border-t border-slate-100">
+                <tr key={s.id}>
                   <th scope="row" className="px-5 py-2.5 font-medium text-slate-900">
                     {s.title}
                   </th>

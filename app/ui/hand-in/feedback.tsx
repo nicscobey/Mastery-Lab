@@ -62,21 +62,23 @@ export function FeedbackView({
 
       <aside className="space-y-4 lg:sticky lg:top-4" aria-label="Score and comments" data-testid="feedback-panel">
         {feedback.rubric.length > 0 && (
-          <table className="w-full text-sm" data-testid="feedback-rubric">
-            <caption className="mb-1 text-left text-sm font-semibold text-slate-900">Rubric</caption>
-            <tbody className="divide-y divide-slate-100">
-              {feedback.rubric.map((r, i) => (
-                <tr key={i} data-testid="feedback-rubric-row">
-                  <th scope="row" className="py-1 pr-2 text-left font-normal text-slate-800">
-                    {r.title}
-                  </th>
-                  <td className="py-1 text-right whitespace-nowrap text-slate-900 tabular-nums">
-                    {r.earned === null ? "—" : num(r.earned)} / {num(r.points)}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+          <div className="table-box">
+            <table className="site-table w-full text-sm" data-testid="feedback-rubric">
+              <caption className="px-3 py-2 text-left text-sm font-semibold text-slate-900">Rubric</caption>
+              <tbody>
+                {feedback.rubric.map((r, i) => (
+                  <tr key={i} data-testid="feedback-rubric-row">
+                    <th scope="row" className="py-1.5 pr-2 text-left font-normal text-slate-800">
+                      {r.title}
+                    </th>
+                    <td className="py-1.5 text-right whitespace-nowrap text-slate-900 tabular-nums">
+                      {r.earned === null ? "—" : num(r.earned)} / {num(r.points)}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         )}
 
         {feedback.note.trim() && (

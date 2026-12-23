@@ -34,6 +34,15 @@ Branch `gradebook-typing`, from `main`. Review and hand test:
   for Late, Missing and Excused, and the score still shows.
 - Details beside the table: status, late points, a note to the student, history.
 
+# Navy unit bars and striped tables (Dec 23, 2026)
+
+Branch `claude/project-thread-gg6uio`, on top of the second release (`99bc214`).
+Review and hand test: `docs/review/unit-bars-and-tables.md`. No migrations of
+its own.
+
+- An open unit has a navy bar, and its weeks run edge to edge.
+- Every table has white and gray rows; period rows are navy.
+
 # Fill in, curve and hide scores (Dec 22, 2026): live
 
 Branch `claude/project-thread-g6ai23`. Review and hand test:

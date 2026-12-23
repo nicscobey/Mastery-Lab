@@ -427,17 +427,17 @@ function AssignPlanner({
       )}
 
       {rows.length > 0 && (
-        <div className="relative overflow-x-auto">
-          <table className="w-full min-w-[36rem] text-sm" data-testid="dates-table">
+        <div className="table-box">
+          <table className="site-table w-full min-w-[36rem] text-sm" data-testid="dates-table">
             <thead>
-              <tr className="text-left text-xs font-medium text-slate-500">
-                <th className="py-2 pr-3 font-medium">Period</th>
-                <th className="py-2 pr-3 font-medium">Opens <span className="font-normal">(optional)</span></th>
-                <th className="py-2 pr-3 font-medium">Due {!graded && <span className="font-normal">(optional)</span>}</th>
-                <th className="py-2 font-medium">Grade locks <span className="font-normal">(optional)</span></th>
+              <tr>
+                <th className="py-2 pr-3">Period</th>
+                <th className="py-2 pr-3">Opens <span className="font-normal">(optional)</span></th>
+                <th className="py-2 pr-3">Due {!graded && <span className="font-normal">(optional)</span>}</th>
+                <th className="py-2">Grade locks <span className="font-normal">(optional)</span></th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100">
+            <tbody>
               {same && first
                 ? row(
                     rows.length === 1 ? rows[0].label : `All ${rows.length} periods`,

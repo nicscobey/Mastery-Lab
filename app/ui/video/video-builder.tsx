@@ -687,16 +687,16 @@ function PeriodsPanel({
             Assigned
           </h2>
           <div className="mt-2 overflow-x-auto panel">
-            <table className="min-w-full text-sm">
-              <thead className="bg-slate-50 text-left text-xs text-slate-600">
+            <table className="site-table min-w-full text-sm">
+              <thead>
                 <tr>
-                  <th scope="col" className="px-3 py-2 font-medium">
+                  <th scope="col" className="px-3 py-2">
                     Period
                   </th>
-                  <th scope="col" className="px-3 py-2 font-medium">
+                  <th scope="col" className="px-3 py-2">
                     Opens
                   </th>
-                  <th scope="col" className="px-3 py-2 font-medium">
+                  <th scope="col" className="px-3 py-2">
                     Due
                   </th>
                   <th scope="col" className="px-3 py-2">
@@ -704,7 +704,7 @@ function PeriodsPanel({
                   </th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100">
+              <tbody>
                 {periods.map((p) => (
                   <AssignedRow key={`${p.id}:${p.opensAt}:${p.dueAt}`} courseId={courseId} row={p} disabled={video.archived} actions={rowActions[p.id]} />
                 ))}

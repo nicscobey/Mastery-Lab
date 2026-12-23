@@ -263,20 +263,20 @@ function Results({ courseId, detail, row }: { courseId: string; detail: ClassLab
         <p className="px-5 py-4 text-sm text-slate-500">No students in {row.period.label} yet.</p>
       ) : (
         <div className="overflow-x-auto">
-          <table className="w-full text-left text-sm" data-testid="lab-results">
-            <thead className="bg-slate-50 text-xs text-slate-500">
+          <table className="site-table w-full text-sm" data-testid="lab-results">
+            <thead>
               <tr>
-                <th className="px-5 py-2 font-medium">Student</th>
-                <th className="px-3 py-2 font-medium">Status</th>
-                <th className="px-3 py-2 font-medium">Best score</th>
-                <th className="px-3 py-2 font-medium">Late</th>
-                <th className="px-3 py-2 font-medium">Last activity</th>
-                <th className="px-5 py-2 font-medium">
+                <th className="px-5 py-2">Student</th>
+                <th className="px-3 py-2">Status</th>
+                <th className="px-3 py-2">Best score</th>
+                <th className="px-3 py-2">Late</th>
+                <th className="px-3 py-2">Last activity</th>
+                <th className="px-5 py-2">
                   <span className="sr-only">Report and deadline</span>
                 </th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100 text-slate-800">
+            <tbody className="text-slate-800">
               {detail.results.map((r) => (
                 <ResultRow key={r.studentId} courseId={courseId} detail={detail} labAssignmentId={a.id} graded={a.graded} completion={a.completion} row={r} />
               ))}

@@ -1002,7 +1002,7 @@ function UnitSection(props: SectionProps) {
       }}
       onDrop={onDropSection}
       data-hidden={unitHidden ? "" : undefined}
-      className={`panel ${unitHidden ? "border-dashed" : ""} ${dropOutline ? "ring-4 ring-gold" : ""} ${dropLine(over, here)} ${
+      className={`panel ${open ? "unit-open" : ""} ${unitHidden ? "border-dashed" : ""} ${dropOutline ? "ring-4 ring-gold" : ""} ${dropLine(over, here)} ${
         dragged?.kind === "unit" && dragged.id === section.id ? "opacity-50" : ""
       }`}
     >
@@ -1014,7 +1014,7 @@ function UnitSection(props: SectionProps) {
           setDragged({ kind: "unit", id: section.id! });
         }}
         onDragEnd={() => setDragged(null)}
-        className={`flex flex-wrap items-center justify-between gap-x-3 gap-y-1 px-4 py-2.5 bg-white ${open ? "rounded-t-[9px] border-b border-itemline" : "rounded-[9px]"} ${
+        className={`flex flex-wrap items-center justify-between gap-x-3 gap-y-1 px-4 py-2.5 ${open ? "unit-bar on-dark rounded-t-[9px]" : "rounded-[9px] bg-white"} ${
           isNoUnit ? "" : "cursor-grab active:cursor-grabbing"
         }`}
       >
@@ -1031,7 +1031,7 @@ function UnitSection(props: SectionProps) {
             </span>
             <h2
               id={headingId}
-              className={`font-bold text-navy ${open && !isNoUnit ? "text-xl leading-tight" : "text-lg leading-tight"}`}
+              className={`unit-name min-w-0 leading-tight font-bold [overflow-wrap:anywhere] ${open && !isNoUnit ? "text-xl sm:text-2xl" : "text-lg"}`}
             >
               {section.title}
             </h2>
@@ -1212,7 +1212,7 @@ function ActivityRow(
           setDragged({ kind: "activity", id: a.activityId });
         }}
         onDragEnd={() => setDragged(null)}
-        className={`${a.kind === "heading" ? "unit-heading" : "unit-item"} grid cursor-grab grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 px-4 py-2.5 text-sm active:cursor-grabbing sm:grid-cols-[auto_minmax(0,1fr)_9rem_auto_auto] lg:max-xl:grid-cols-[auto_minmax(0,1fr)_7rem_auto_auto] lg:max-xl:gap-x-2 ${
+        className={`${a.kind === "heading" ? "unit-heading" : "unit-item"} grid cursor-grab grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 px-4 py-2.5 text-sm active:cursor-grabbing ${a.kind === "heading" ? "sm:grid-cols-[auto_minmax(0,1fr)_10.5rem_auto_auto]" : "sm:grid-cols-[auto_minmax(0,1fr)_9rem_auto_auto]"} lg:max-xl:grid-cols-[auto_minmax(0,1fr)_7rem_auto_auto] lg:max-xl:gap-x-2 ${
           dropLine(over, `row:${a.activityId}`)
         } ${dragged?.id === a.activityId ? "opacity-50" : ""} ${ticked ? "unit-ticked" : ""} ${v.hidden ? "border-dashed" : ""}`}
       >
@@ -1232,7 +1232,8 @@ function ActivityRow(
             <KindTag kind={a.kind} testKind={a.testKind} tile={a.kind !== "heading"} />
           </span>
         </span>
-        <span className="min-w-0">
+        {/* On a phone or a tablet a heading's dates go on the first line and its name below, with the whole width. */}
+        <span className={`min-w-0 ${a.kind === "heading" ? "max-lg:col-span-full max-lg:row-start-2" : ""}`}>
           {note && a.kind === "heading" ? (
             <HeadingTitle courseId={props.courseId} noteId={note.noteId} title={a.title} />
           ) : note ? (
@@ -1290,7 +1291,7 @@ function ActivityRow(
         </span>
         {/* Placed on the first line, last column: "order-last" put it after a
             text row's Edit link, on a line of its own. */}
-        <span className="flex items-center justify-end gap-0.5 sm:col-start-5 sm:row-start-1">
+        <span className={`flex items-center justify-end gap-0.5 sm:col-start-5 sm:row-start-1 ${a.kind === "heading" ? "max-sm:col-start-3 max-sm:row-start-1" : ""}`}>
           {!a.archived && (
             <EyeButton
               state={state}
@@ -1319,7 +1320,7 @@ function ActivityRow(
             }
           />
         </span>
-        <span className="col-span-full text-slate-600 sm:col-span-1 sm:text-right">
+        <span className={`text-slate-600 ${a.kind === "heading" ? "max-lg:col-start-2 max-lg:row-start-1 sm:max-lg:col-span-2 lg:text-right" : "col-span-full sm:col-span-1 sm:text-right"}`}>
           {note && a.kind === "heading" ? (
             <span data-testid="heading-dates-text">{headingDates(note.startsOn, note.endsOn)}</span>
           ) : a.due ? (
@@ -1337,6 +1338,7 @@ function ActivityRow(
           onStep={step}
           destinations={destinations.filter((d) => d.id !== section.id)}
           onMoveTo={(unitId) => onMove("activity", a.activityId, unitId, null)}
+          className={a.kind === "heading" ? "sm:max-lg:col-start-4 sm:max-lg:row-start-1" : ""}
         />
         {item && editingLink && (
           <EditLinkItem
@@ -1783,6 +1785,7 @@ function MoveControls({
   onStep,
   destinations,
   onMoveTo,
+  className = "",
 }: {
   label: string;
   index: number;
@@ -1790,13 +1793,14 @@ function MoveControls({
   onStep: (direction: "up" | "down") => void;
   destinations: { id: string | null; title: string }[];
   onMoveTo: (unitId: string | null) => void;
+  className?: string;
 }) {
   // Until the page is ready a click or a pick would do nothing: say so by being off.
   const ready = useInBrowser();
   const [filled, setFilled] = useState(false);
   const fill = () => setFilled(true);
   return (
-    <span className="col-span-full flex items-center justify-end gap-1 sm:col-span-1">
+    <span className={`col-span-full flex items-center justify-end gap-1 sm:col-span-1 ${className}`}>
       <button
         type="button"
         onClick={() => onStep("up")}
@@ -2049,7 +2053,7 @@ function SelectBar({
           value=""
           disabled={none || busy}
           onChange={(e) => onMoveTo(e.target.value === NO_UNIT ? null : e.target.value)}
-          className="box-input px-2"
+          className="box-input max-w-full px-2 sm:max-w-72"
         >
           <option value="" disabled>
             Move to…

@@ -134,39 +134,39 @@ export function ResultsPanel({
           {video.source !== "drive" && <RewatchStrip watchCounts={watchCounts} range={range} />}
 
           <div className="overflow-x-auto rounded-lg border border-slate-200">
-            <table className="min-w-full text-sm">
-              <thead className="bg-slate-50 text-left text-xs text-slate-600">
+            <table className="site-table min-w-full text-sm">
+              <thead>
                 <tr>
-                  <th scope="col" className="px-3 py-2 font-medium">
+                  <th scope="col" className="px-3 py-2">
                     Student
                   </th>
                   {periods.length > 1 && (
-                    <th scope="col" className="px-3 py-2 font-medium">
+                    <th scope="col" className="px-3 py-2">
                       Period
                     </th>
                   )}
-                  <th scope="col" className="px-3 py-2 font-medium">
+                  <th scope="col" className="px-3 py-2">
                     Status
                   </th>
-                  <th scope="col" className="px-3 py-2 font-medium">
+                  <th scope="col" className="px-3 py-2">
                     How far
                   </th>
                   {list.length > 0 && (
                     <>
-                      <th scope="col" className="px-3 py-2 font-medium">
+                      <th scope="col" className="px-3 py-2">
                         Answered
                       </th>
-                      <th scope="col" className="px-3 py-2 font-medium">
+                      <th scope="col" className="px-3 py-2">
                         Score
                       </th>
                     </>
                   )}
-                  <th scope="col" className="px-3 py-2 font-medium">
+                  <th scope="col" className="px-3 py-2">
                     Last watched
                   </th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100">
+              <tbody>
                 {shown.map((s) => {
                   const key = `${s.assignmentId}:${s.studentId}`;
                   const open = openRow === key;
@@ -202,7 +202,7 @@ export function ResultsPanel({
                         <td className="px-3 py-2 text-slate-700">{s.lastWatchedAt ? <LocalTime value={s.lastWatchedAt} /> : "—"}</td>
                       </tr>
                       {open && (
-                        <tr>
+                        <tr className="row-more">
                           <td colSpan={periods.length > 1 ? 7 : 6} className="bg-slate-50 px-3 py-3">
                             <StudentDetail courseId={courseId} video={video} student={s} questions={list} answers={answers} />
                           </td>

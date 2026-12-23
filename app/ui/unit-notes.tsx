@@ -57,7 +57,7 @@ export function HeadingTitle({ courseId, noteId, title }: { courseId: string; no
         maxLength={200}
         aria-label="Heading"
         data-testid="heading-title"
-        className={`min-w-0 flex-1 rounded-md border border-transparent bg-transparent px-1 py-0.5 text-lg font-semibold text-slate-900 hover:border-slate-500 focus:border-slate-500 focus:bg-white`}
+        className={`min-w-0 flex-1 rounded-md border border-transparent bg-transparent px-1 py-0.5 text-lg font-semibold text-navy hover:border-slate-500 focus:border-slate-500 focus:bg-white`}
       />
       {problem ? (
         <span role="alert" className="text-xs font-medium text-red-700">
@@ -262,7 +262,7 @@ export function UnitOverview({
 }) {
   const save = useAutosave((h: string) => saveUnitOverview(courseId, unitId, h), { delay: 1000 });
   if (!editing) {
-    return html ? <RichContent html={html} level="full" className="border-b border-slate-100 px-5 py-3 text-sm text-slate-700" testId="unit-overview" /> : null;
+    return html ? <RichContent html={html} level="full" className="border-b border-slate-100 px-[1.125rem] py-3.5 text-sm text-slate-700" testId="unit-overview" /> : null;
   }
   return (
     <div className="space-y-2 border-b border-slate-100 px-5 py-3" data-testid="unit-overview-editor">

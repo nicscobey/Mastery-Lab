@@ -6,6 +6,7 @@ import { seedGraderClass } from "./grader-seed";
 import { cancelConfirm, closeTour, settled, unit, unitMenu } from "./helpers";
 import { check } from "./look";
 import { authFile, screenshotDir, seed } from "./seed-data";
+import { seedWeeksClass } from "./weeks-seed";
 
 // The look (docs/ux-principles.md §11), measured on real pages at four sizes:
 // words stand out from what's behind them (4.5 to 1; 3 to 1 for large ones),
@@ -86,6 +87,98 @@ test.describe("teacher", () => {
     await expect(page.getByTestId("confirm")).toHaveCount(0);
     await page.reload();
     await expect(gases).toBeVisible();
+  });
+});
+
+const navy = "rgb(0, 50, 96)";
+const white = "rgb(255, 255, 255)";
+const gray = "rgb(238, 240, 242)";
+const fill = (e: Element) => getComputedStyle(e).backgroundColor;
+
+test.describe("levels and rows", () => {
+  test.use({ storageState: authFile("teacher") });
+
+  test("an open unit has a navy bar, a closed one is white, and weeks run edge to edge", async ({ page }) => {
+    await page.goto(`${c}/units`);
+    await settled(page);
+    const moles = unit(page, "Unit 2: Moles");
+    const toggle = moles.getByRole("button", { name: "Unit 2: Moles", exact: true });
+    const bar = toggle.locator("xpath=../..");
+    if ((await toggle.getAttribute("aria-expanded")) === "false") await toggle.click();
+    await expect(bar).toHaveCSS("background-color", navy);
+    await expect(moles.getByRole("heading", { name: "Unit 2: Moles" })).toHaveCSS("color", white);
+    await expect(moles).toHaveCSS("border-top-color", navy);
+    const row = moles.getByTestId("unit-row").first();
+    const [box, whole] = [(await row.boundingBox())!, (await moles.boundingBox())!];
+    expect(Math.abs(box.width - (whole.width - 2))).toBeLessThan(1.5);
+    // The bar's menu opens white, with dark words.
+    await moles.getByLabel("Options for Unit 2: Moles", { exact: true }).click();
+    await expect(moles.getByRole("menu").filter({ visible: true })).toHaveCSS("background-color", white);
+    await expect(moles.getByRole("menuitem", { name: "Rename", exact: true })).toHaveCSS("color", "rgb(26, 31, 38)");
+    await moles.getByLabel("Options for Unit 2: Moles", { exact: true }).click();
+    // On paper: black on white.
+    await page.emulateMedia({ media: "print" });
+    await expect(moles.getByRole("heading", { name: "Unit 2: Moles" })).toHaveCSS("color", "rgb(0, 0, 0)");
+    await expect(bar).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+    await page.emulateMedia({ media: "screen" });
+    await toggle.click();
+    await expect(bar).toHaveCSS("background-color", white);
+    await expect(moles.getByRole("heading", { name: "Unit 2: Moles" })).toHaveCSS("color", navy);
+  });
+
+  test("the gradebook: navy period rows, and white and gray rows that start again after each", async ({ page }) => {
+    await page.goto(`/classes/${earth.id}/grades?unit=all`);
+    await settled(page);
+    const bodies = await page.locator(".grades-table tbody").evaluateAll((all) =>
+      all.map((b) => [...b.querySelectorAll("tr")].map((r) => ({ key: r.classList.contains("grades-bar"), fills: [...new Set([...r.children].filter((x) => !(x as HTMLElement).dataset.status).map((x) => getComputedStyle(x).backgroundColor))] }))),
+    );
+    expect(bodies.length).toBeGreaterThan(0);
+    for (const rows of bodies) {
+      // One solid color across each row (but for Late, Missing and Excused cells, which have their own), so scores can't show through the names that stay in view.
+      for (const r of rows.filter((x) => x.key)) expect(r.fills).toEqual([navy]);
+      rows.filter((x) => !x.key).forEach((r, i) => expect(r.fills).toEqual([i % 2 ? gray : white]));
+    }
+    expect(bodies.flat().some((r) => r.key)).toBe(true);
+    expect(bodies.some((rows) => rows.filter((x) => !x.key).length > 1)).toBe(true);
+  });
+
+  test("a table with no key rows: navy headings, white and gray rows, also after a search", async ({ page }) => {
+    await page.goto(`${c}/students`);
+    await settled(page);
+    const heading = page.getByRole("columnheader", { name: "Student", exact: true });
+    await expect(heading).toHaveCSS("background-color", navy);
+    await expect(heading).toHaveCSS("color", white);
+    const rows = page.locator(".site-table tbody tr");
+    const right = async () => (await rows.evaluateAll((all) => all.map((r) => getComputedStyle(r).backgroundColor))).every((x, i) => x === (i % 2 ? gray : white));
+    expect(await rows.count()).toBeGreaterThan(1);
+    expect(await right()).toBe(true);
+    await page.getByLabel("Search students").fill("e");
+    expect(await right()).toBe(true);
+  });
+
+  test("a table with unit names in it: those rows are navy, and the headings stay white", async ({ page }) => {
+    await page.goto(`${c}/students/${seed.students.lena.id}?unit=all`);
+    await settled(page);
+    const key = page.locator(".site-table .key-row").first();
+    await expect(key).toHaveCSS("background-color", navy);
+    expect(await page.locator(".site-table:has(.key-row) thead th").first().evaluate(fill)).toBe(white);
+  });
+});
+
+test.describe("student's unit", () => {
+  test.use({ storageState: authFile("student") });
+  test("open is navy with white words; closed is white", async ({ page }) => {
+    await page.goto(c);
+    await closeTour(page);
+    await settled(page);
+    const open = page.locator('[data-testid="student-unit"][open] > summary').first();
+    await expect(open).toHaveCSS("background-color", navy);
+    await expect(open.locator(".unit-name")).toHaveCSS("color", white);
+    await page.mouse.move(0, 0);
+    await open.press("Enter");
+    const closed = page.locator('[data-testid="student-unit"]:not([open]) > summary').first();
+    await expect(closed).toHaveCSS("background-color", white);
+    await expect(closed.locator(".unit-name")).toHaveCSS("color", navy);
   });
 });
 
@@ -219,6 +312,61 @@ test("a parent's pages and a class with hand-ins: easy to see at every size", as
   await check(page, "big-students", `/classes/${g.courseId}/students`);
   await check(page, "hand-in", `/classes/${g.courseId}/hand-ins/${g.handInId}`);
   await check(page, "hand-in-results", `/classes/${g.courseId}/hand-ins/${g.handInId}?tab=results`);
+});
+
+test("units laid out in weeks, for a teacher and a student: gray headings edge to edge, no box around a week", async ({ page, browserName }) => {
+  test.setTimeout(180_000);
+  const w = await seedWeeksClass(`k88w-${browserName}`);
+  /** Each row's fill, side borders and top corners. */
+  const rows = (list: Element) =>
+    [...list.children]
+      .filter((e) => (e as HTMLElement).offsetHeight > 0)
+      .map((e) => {
+        const css = getComputedStyle(e);
+        return { heading: e.classList.contains("unit-heading"), fill: css.backgroundColor, sides: `${css.borderLeftWidth} ${css.borderRightWidth}`, corner: css.borderTopLeftRadius, line: css.borderBottomColor, gap: css.marginTop };
+      });
+  const right = (all: ReturnType<typeof rows>) => {
+    expect(all.filter((r) => r.heading)).toHaveLength(3);
+    for (const r of all) {
+      expect(r).toMatchObject({ sides: "0px 0px", corner: "0px", gap: "0px", fill: r.heading ? "rgb(226, 228, 231)" : white });
+      if (r.heading) expect(r.line).toBe("rgb(0, 144, 65)");
+    }
+  };
+  await signIn(page, w.teacherEmail);
+  await page.goto("/");
+  await closeTour(page);
+  await check(page, "weeks-teacher", `/classes/${w.courseId}/units`);
+  right(await unit(page, "Unit 2: Moles").locator(".unit-list").evaluate(rows));
+  // A week's whole name shows, on a phone too.
+  for (const width of [1440, 1024, 768, 640, 390]) {
+    await page.setViewportSize({ width, height: 900 });
+    const cut = await page.getByTestId("heading-title").evaluateAll((all) => all.filter((e) => e.scrollWidth > e.clientWidth).map((e) => (e as HTMLInputElement).value));
+    expect(cut, `cut off at ${width}`).toEqual([]);
+  }
+  // Every unit open, with the long name, and rows being selected.
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const closed = page.locator('main button[aria-expanded="false"]:has(.unit-name)');
+  for (let left = await closed.count(); left > 0; left--) {
+    await closed.first().click();
+    await expect(closed).toHaveCount(left - 1);
+  }
+  await page.getByRole("button", { name: "Select", exact: true }).click();
+  await page.getByLabel("Select What is a mole?").click();
+  await expect(page.getByTestId("unit-row").filter({ hasText: "What is a mole?" })).toHaveCSS("background-color", gray);
+  const mover = (await page.getByLabel("Move selected items to").boundingBox())!;
+  await check(page, "weeks-open");
+  expect(mover.width).toBeLessThan(300);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(`/classes/${w.courseId}/units`);
+  await settled(page);
+  await page.getByRole("button", { name: "Week by week" }).click();
+  await check(page, "weeks-by-week");
+
+  await signIn(page, w.studentEmail);
+  await page.goto(`/classes/${w.courseId}`);
+  await closeTour(page);
+  await check(page, "weeks-student", `/classes/${w.courseId}`);
+  right(await page.locator('[data-testid="student-unit"][open] .unit-list').first().evaluate(rows));
 });
 
 test("editing an assessment: the tabs stay in view while the page scrolls, and a tab opens at its start", async ({ page, browserName }) => {

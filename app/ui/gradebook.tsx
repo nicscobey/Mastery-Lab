@@ -67,20 +67,20 @@ export function Gradebook({
     <div>
       <FinalizeBar assignmentId={assignmentId} data={data} />
       <div className="overflow-x-auto">
-        <table className="w-full text-sm">
+        <table className="site-table w-full text-sm">
           <thead>
-            <tr className="border-y border-slate-100 text-left text-xs text-slate-500">
-              <th scope="col" className="px-5 py-2.5 font-medium">Student</th>
-              <th scope="col" className="px-3 py-2.5 font-medium">Deadline</th>
-              <th scope="col" className="px-3 py-2.5 text-right font-medium">Best by deadline</th>
-              <th scope="col" className="px-3 py-2.5 text-right font-medium">Grade</th>
-              <th scope="col" className="px-3 py-2.5 font-medium">Status</th>
-              <th scope="col" className="px-5 py-2.5 text-right font-medium">
+            <tr>
+              <th scope="col" className="px-5 py-2.5">Student</th>
+              <th scope="col" className="px-3 py-2.5">Deadline</th>
+              <th scope="col" className="px-3 py-2.5 text-right">Best by deadline</th>
+              <th scope="col" className="px-3 py-2.5 text-right">Grade</th>
+              <th scope="col" className="px-3 py-2.5">Status</th>
+              <th scope="col" className="px-5 py-2.5 text-right">
                 <span className="sr-only">Actions</span>
               </th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-slate-100">
+          <tbody>
             {data.rows.map((r) => (
               <Fragment key={r.studentId}>
                 <tr data-testid="grade-row">
@@ -145,7 +145,7 @@ export function Gradebook({
                   </td>
                 </tr>
                 {open?.studentId === r.studentId && (
-                  <tr>
+                  <tr className="row-more">
                     <td colSpan={6} className="bg-slate-50 px-5 py-4">
                       {open.panel === "extend" && <ExtendPanel assignmentId={assignmentId} row={r} />}
                       {open.panel === "adjust" && <AdjustPanel assignmentId={assignmentId} row={r} />}

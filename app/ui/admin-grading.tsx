@@ -218,19 +218,19 @@ function SettingsForm({ courseId, school, applied, draft, reach }: { courseId: s
             {label}
           </label>
         ))}
-        <div className="relative overflow-x-auto pt-1">
-          <table className="text-left text-sm" data-testid="scale-table">
-            <thead className="text-xs text-slate-600">
+        <div className="table-box mt-1 w-fit max-w-full">
+          <table className="site-table text-sm" data-testid="scale-table">
+            <thead>
               <tr>
-                <th scope="col" className="w-24 py-1 pr-3 font-medium">Letter</th>
-                <th scope="col" className="w-28 py-1 pr-3 font-medium">Starts at</th>
-                <th scope="col" className="py-1 pr-3 font-medium">{rounding ? "With rounding, from" : "From"}</th>
-                <th scope="col" className="py-1"><span className="sr-only">Remove</span></th>
+                <th scope="col" className="w-24 py-2 pr-3">Letter</th>
+                <th scope="col" className="w-28 py-2 pr-3">Starts at</th>
+                <th scope="col" className="py-2 pr-3">{rounding ? "With rounding, from" : "From"}</th>
+                <th scope="col" className="py-2"><span className="sr-only">Remove</span></th>
               </tr>
             </thead>
             <tbody>
               {rows.map((r, i) => (
-                <tr key={r.key} className="border-t border-slate-100">
+                <tr key={r.key}>
                   {pick === "own" ? (
                     <>
                       <td className="py-1.5 pr-3">
