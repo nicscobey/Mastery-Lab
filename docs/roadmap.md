@@ -206,7 +206,7 @@ its own design doc before any code. Build in this order:
 
 ### 3. Test student and Student view (one feature)
 
-- **Built, not live** (branch `claude/project-thread-9q9hmy`,
+- **Done, live Dec 22, 2026** (see
   `docs/student-view-design.md`, `docs/review/student-view.md`).
 - Later: "Pretend it's…" a date; Reset for a single item.
 

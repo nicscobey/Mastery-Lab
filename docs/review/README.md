@@ -25,7 +25,7 @@ Each has a recommended answer in the place named.
 9. ~~Cleaning up unused picture files~~ **Answered Dec 20: clean up.**
    Built on `picture-cleanup` (below).
 
-# Student view (Dec 22, 2026)
+# Student view (Dec 22, 2026): live
 
 Branch `claude/project-thread-9q9hmy`. Review and hand test:
 `docs/review/student-view.md`. One migration, database first, after the grading
