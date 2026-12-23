@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { CropChoice } from "@/app/ui/hand-in/crop-choice";
 import { primaryButtonClass, secondaryButtonClass } from "@/app/ui/form-styles";
 import { toByteaHex } from "@/lib/hand-in/bytes";
 import { HEIC_MESSAGE, isImageFile, PageFileError, prepareImage } from "@/lib/hand-in/image";
@@ -19,11 +20,13 @@ type Shot = {
   url: string;
   state: "checking" | "sending" | "sent" | "problem" | "error";
   message?: string;
+  cropped?: boolean;
 };
 
 export function PhoneHandIn({ token, info }: { token: string; info: PhoneInfo }) {
   const [shots, setShots] = useState<Shot[]>([]);
   const [pages, setPages] = useState(info.pages);
+  const [crop, setCrop] = useState(true);
   const [stopped, setStopped] = useState<string | null>(null);
   const [now, setNow] = useState(() => Date.now());
   const camera = useRef<HTMLInputElement>(null);
@@ -51,14 +54,14 @@ export function PhoneHandIn({ token, info }: { token: string; info: PhoneInfo })
           return;
         }
         try {
-          const p = await prepareImage(file);
+          const p = await prepareImage(file, { crop });
           const thumbUrl = URL.createObjectURL(p.thumb);
           const problem = pageProblem(p, info.photoCheck);
           if (problem) {
             update(key, { url: thumbUrl, state: "problem", message: problemText(problem, 0).replace(/\. Retake page 0$/, ". Take it again.") });
             return;
           }
-          update(key, { url: thumbUrl, state: "sending" });
+          update(key, { url: thumbUrl, state: "sending", cropped: p.cropped });
           const [photo, thumb] = await Promise.all([p.photo.arrayBuffer(), p.thumb.arrayBuffer()]);
           const { data, error } = await phoneClient().rpc("add_hand_in_phone_page", {
             p_token: token,
@@ -108,6 +111,7 @@ export function PhoneHandIn({ token, info }: { token: string; info: PhoneInfo })
           <button type="button" className={`${secondaryButtonClass} w-full justify-center`} disabled={room <= 0} onClick={() => files.current?.click()} data-testid="phone-choose">
             Choose photos
           </button>
+          <CropChoice crop={crop} onChange={setCrop} />
           {room <= 0 && <p className="text-center text-sm text-slate-700">That&rsquo;s {info.maxPages} pages, the most a hand-in can have.</p>}
           <input ref={camera} type="file" accept="image/*" capture="environment" className="sr-only" tabIndex={-1} aria-hidden onChange={(e) => { add(e.target.files); e.target.value = ""; }} data-testid="phone-camera-input" />
           <input ref={files} type="file" accept="image/jpeg,image/png,image/heic,image/heif,.heic,.heif" multiple className="sr-only" tabIndex={-1} aria-hidden onChange={(e) => { add(e.target.files); e.target.value = ""; }} data-testid="phone-file-input" />
@@ -121,7 +125,7 @@ export function PhoneHandIn({ token, info }: { token: string; info: PhoneInfo })
               {/* eslint-disable-next-line @next/next/no-img-element -- the photo just taken, on this phone */}
               <img src={s.url} alt={`Photo ${i + 1}`} className="aspect-square w-full bg-slate-100 object-contain" />
               <p className={`px-2 py-1.5 text-xs ${s.state === "problem" || s.state === "error" ? "font-medium text-red-700" : "text-slate-700"}`}>
-                {s.state === "checking" ? "Checking…" : s.state === "sending" ? "Sending…" : s.state === "sent" ? "✓ On your computer" : s.message}
+                {s.state === "checking" ? "Checking…" : s.state === "sending" ? "Sending…" : s.state === "sent" ? (s.cropped ? "✓ On your computer · cropped to the page" : "✓ On your computer") : s.message}
               </p>
             </li>
           ))}

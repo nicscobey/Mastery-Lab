@@ -18,6 +18,7 @@ test.describe.configure({ mode: "serial" });
 const chem = seed.chem;
 const p2 = chem.periods[0];
 const photo = path.join(__dirname, "..", "lib", "hand-in", "test", "fixtures", "sharp-1.jpg");
+const blurryDesk = path.join(__dirname, "..", "lib", "hand-in", "test", "fixtures", "blurry-desk.jpg");
 let title = "";
 let studentUrl = "";
 
@@ -39,7 +40,8 @@ async function fakeCamera(page: Page, mode: "live" | "denied") {
         ctx.fill();
       };
       const draw = () => {
-        ctx.fillStyle = "#8a8378";
+        // A room, or a classroom's white wall, a little lighter than the page.
+        ctx.fillStyle = (window as unknown as { whiteWall?: boolean }).whiteWall ? "#dcdbd6" : "#8a8378";
         ctx.fillRect(0, 0, 1280, 720);
         // A poster with sharp print behind them: the whole picture is "sharp" with no page in it.
         ctx.fillStyle = "#3a5a7a";
@@ -56,7 +58,7 @@ async function fakeCamera(page: Page, mode: "live" | "denied") {
           ctx.save();
           ctx.translate(640, 370);
           ctx.rotate(0.05);
-          ctx.fillStyle = "#f4f2ea";
+          ctx.fillStyle = (window as unknown as { whiteWall?: boolean }).whiteWall ? "#c8c6bf" : "#f4f2ea";
           ctx.fillRect(-240, -310, 480, 620);
           ctx.fillStyle = "#1d2a55";
           ctx.font = "22px sans-serif";
@@ -163,6 +165,13 @@ test("2. the computer's camera: nothing is taken with no page in view, then one 
   await expect(saved).toHaveCount(2, { timeout: 30_000 });
   await expect(page.getByTestId("webcam-taken")).toHaveText("2 pictures taken");
 
+  // In front of a white wall, the page a little darker than the wall: still found, and nothing without it.
+  await holdPage(page, false);
+  await page.evaluate(() => void ((window as unknown as { whiteWall: boolean }).whiteWall = true));
+  await expect(status).toHaveAttribute("data-view", "no-page");
+  await holdPage(page, true);
+  await expect(status).toHaveAttribute("data-view", "ready");
+
   // Closing stops the camera; the pages stay in the draft after a reload.
   await page.getByTestId("webcam-close").click();
   await expect(page.getByTestId("webcam")).toHaveCount(0);
@@ -217,10 +226,24 @@ test("4. the phone: a short code, only the first name and title, a photo that sh
 
   await phone.getByTestId("phone-file-input").setInputFiles(photo);
   await expect(phone.getByTestId("phone-shot")).toHaveAttribute("data-state", "sent", { timeout: 30_000 });
+  // It was cut to the page: the desk round it is gone (the photo is 1200 × 1600, its page about 1040 × 1440).
+  await expect(phone.getByTestId("phone-shot")).toContainText("cropped to the page");
 
-  // On the computer: the page arrives by itself.
+  // A blurry page on a desk that's in focus is still blurry, and stays on the phone.
+  await phone.getByTestId("phone-file-input").setInputFiles(blurryDesk);
+  await expect(phone.getByTestId("phone-shot").nth(1)).toHaveAttribute("data-state", "problem", { timeout: 30_000 });
+  await expect(phone.getByTestId("phone-shot").nth(1)).toContainText("Too blurry to read. Take it again.");
+  await expect(phone.getByTestId("phone-tip")).toBeVisible();
+
+  // With cropping off, the whole photo goes.
+  await phone.getByTestId("crop-photos").uncheck();
+  await phone.getByTestId("phone-file-input").setInputFiles(photo);
+  await expect(phone.getByTestId("phone-shot").nth(2)).toHaveAttribute("data-state", "sent", { timeout: 30_000 });
+  await expect(phone.getByTestId("phone-shot").nth(2)).not.toContainText("cropped");
+
+  // On the computer: the pages arrive by themselves.
   await expect(page.getByTestId("phone-received")).toBeVisible({ timeout: 20_000 });
-  await expect(page.locator('[data-testid="draft-page"][data-state="saved"]')).toHaveCount(3, { timeout: 30_000 });
+  await expect(page.locator('[data-testid="draft-page"][data-state="saved"]')).toHaveCount(4, { timeout: 30_000 });
   await expect(cards(page).nth(2)).toContainText("from phone");
   await page.getByTestId("phone-panel-close").click();
 

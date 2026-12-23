@@ -50,6 +50,16 @@ No migrations.
   darker.
 - The tabs stay in view while an assessment is edited.
 
+# Hand-in photos, round two (Dec 22, 2026)
+
+Branch `hand-in-scan-2`, from `main`. Fixes from Nic's hand test. No
+migration. Review: [`hand-in-scan-2.md`](hand-in-scan-2.md).
+
+- The computer's camera finds a page held up in front of a white wall.
+- The blur check looks at the writing alone, so a sharp desk or a full page
+  can't hide a blurry photo.
+- Phone photos are cropped to the page (a checkbox turns it off).
+
 # Quarters and the other semester choices (Dec 22, 2026): live
 
 Branch `claude/project-thread-1px87w`. Review and hand test:

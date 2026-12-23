@@ -168,7 +168,7 @@ select count(*) from public.hand_ins;                                           
 - **Stitching 10 pages:** 104 ms for 10 fixture photos (2.05 MB), against a
   target of 2 s (`lib/hand-in/test/stitch.test.ts` prints it each run). The
   PDF is the size of the photos (2.05 MB).
-- **Sharpness check:** the variance of the Laplacian on a 640 px grayscale
+- **Sharpness check** (replaced on `hand-in-scan-2`, same bars)**:** the variance of the Laplacian on a 640 px grayscale
   copy, and the mean brightness (0 to 255). A page is "too dark" below the
   brightness bar, else "too blurry" below the sharpness bar.
 
