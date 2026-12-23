@@ -53,7 +53,7 @@ test.describe("teacher", () => {
     });
 
   // Sizes and grays on paper stay as they were before the look, so they aren't measured here.
-  test("printing a page: black words on white, no menu and no navy bar", async ({ page }) => {
+  test("printing a page: black words on white, no menu", async ({ page }) => {
     await page.goto(`/classes/${earth.id}/grades`);
     await settled(page);
     await page.emulateMedia({ media: "print" });
@@ -299,10 +299,16 @@ test("menus, a pop-up, practice and an assessment, while they're open: easy to s
 
 test("a parent's pages and a class with hand-ins: easy to see at every size", async ({ page, browserName }) => {
   test.setTimeout(300_000);
-  const f = await seedFamily(`k88f-${browserName}`);
+  const f = await seedFamily(`k88f-${browserName}`, true);
   await signIn(page, f.parent.email);
   await closeTour(page);
   await check(page, "family", "/family");
+  await check(page, "family-coming", `/family/${f.student.id}`);
+  await check(page, "family-skills", `/family/${f.student.id}?tab=skills`);
+  // All three tabs fit on a small phone.
+  await page.setViewportSize({ width: 360, height: 740 });
+  await expect(page.locator(".page-tabs")).toHaveJSProperty("scrollLeft", 0);
+  expect(await page.locator(".page-tabs").evaluate((e) => e.scrollWidth - e.clientWidth)).toBeLessThanOrEqual(0);
   // Pictures are of a big class (62 students); the everyday run needs only two.
   const g = await seedGraderClass({ students: process.env.LOOK_SHOTS ? 62 : 2, pages: 1, label: `k88g-${browserName}` });
   await signIn(page, g.teacherEmail);
@@ -367,6 +373,56 @@ test("units laid out in weeks, for a teacher and a student: gray headings edge t
   await closeTour(page);
   await check(page, "weeks-student", `/classes/${w.courseId}`);
   right(await page.locator('[data-testid="student-unit"][open] .unit-list').first().evaluate(rows));
+});
+
+test("the top is white; every tab has an outline, and the open one joins the page", async ({ page, browserName }) => {
+  const k = await seedChoicesClass(`k88t-${browserName}`);
+  await signIn(page, k.teacherEmail);
+  await page.goto("/");
+  await closeTour(page);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(`/classes/${k.courseId}/units`);
+  await settled(page);
+  await expect(page.getByTestId("page-top")).toHaveCSS("background-color", white);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveCSS("color", navy);
+  const tab = page.locator(".page-tabs .page-tab");
+  await expect(tab).toHaveCount(6);
+  const looks = await tab.evaluateAll((all) =>
+    all.map((e) => {
+      const s = getComputedStyle(e);
+      return { open: e.getAttribute("aria-current") === "page", fill: s.backgroundColor, side: s.borderLeftColor, top: s.borderTopColor, bottom: s.borderBottomColor, tall: e.getBoundingClientRect().height >= 46 };
+    }),
+  );
+  const line = "rgb(154, 164, 175)";
+  for (const t of looks)
+    expect(t).toEqual(
+      t.open
+        ? { open: true, fill: white, side: line, top: "rgb(0, 144, 65)", bottom: white, tall: true }
+        : { open: false, fill: gray, side: line, top: line, bottom: line, tall: true },
+    );
+  expect(looks.filter((t) => t.open)).toHaveLength(1);
+
+  // An editor's steps say how far each one is: a circle, and words for a screen reader.
+  await page.goto(`/classes/${k.courseId}/tests/${k.quizId}?tab=questions`);
+  await expect(page.getByTestId("tab-settings")).toBeEnabled();
+  const settings = page.getByTestId("tab-settings");
+  await expect(settings).toHaveAccessibleName(/^Settings \(done\)/);
+  await expect(settings.getByTestId("step-circle")).toHaveCSS("background-color", white);
+  await expect(page.getByTestId("tab-questions").getByTestId("step-circle")).toHaveCSS("background-color", navy);
+  // On a phone, three steps go one per row, and no name is cut off at any size.
+  for (const width of [390, 768, 1024, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    const names = await page.locator(".step-name").evaluateAll((all) => all.map((e) => ({ y: Math.round(e.getBoundingClientRect().y), cut: e.scrollWidth > e.clientWidth })));
+    expect(names.filter((n) => n.cut), `cut off at ${width}`).toEqual([]);
+    expect(new Set(names.map((n) => n.y)).size).toBe(width === 390 ? 3 : 1);
+  }
+
+  // The Canvas import shows the same steps, but they don't open anything.
+  await check(page, "canvas-import", `/classes/${k.courseId}/import`);
+  const steps = page.getByRole("list", { name: "Steps" }).getByRole("listitem");
+  await expect(steps).toHaveCount(3);
+  await expect(steps.first()).toHaveAttribute("aria-current", "step");
+  await expect(page.getByRole("tab")).toHaveCount(0);
 });
 
 test("editing an assessment: the tabs stay in view while the page scrolls, and a tab opens at its start", async ({ page, browserName }) => {

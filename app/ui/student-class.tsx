@@ -41,7 +41,7 @@ export function StudentClassHeader({ course, tab }: { course: StudentCourse; tab
         </p>
         <PagePicker tabs={tabs} current={tab} label="Class" />
       </div>
-      <PageTabs tabs={tabs} current={tab} label="Class" />
+      <PageTabs tabs={tabs} current={tab} label="Class" shared />
     </PageTop>
   );
 }

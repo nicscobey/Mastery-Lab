@@ -7,6 +7,7 @@ import { primaryButtonClass, secondaryButtonClass } from "@/app/ui/form-styles";
 import { useInBrowser } from "@/app/ui/local-time";
 import { OneTimeTip } from "@/app/ui/one-time-tip";
 import { SavedCheck, SaveStatusPill, SaveStatusProvider, useAutosave, WaitingTooLong, type SaveResult } from "@/app/ui/save-status";
+import { StepFace } from "@/app/ui/step-tabs";
 import { ToastProvider } from "@/app/ui/toast";
 import type { PeriodSettings, TabStatus } from "@/lib/assessment-page";
 
@@ -197,7 +198,9 @@ export function BuilderShell({
             <div
               role="tablist"
               aria-label={{ assessment: "Assessment", practice: "Practice", video: "Video", handin: "Hand-in" }[kind]}
-              className={`page-top grid gap-1 ${tabs.length === 4 ? "grid-cols-2 sm:grid-cols-4" : "grid-cols-3"}`}
+              className="page-top step-tabs"
+              data-steps={tabs.length}
+              style={{ "--steps": tabs.length } as React.CSSProperties}
               onKeyDown={(e) => {
                 if (!["ArrowRight", "ArrowLeft", "Home", "End"].includes(e.key)) return;
                 e.preventDefault();
@@ -222,23 +225,10 @@ export function BuilderShell({
                     tabIndex={tab === t ? 0 : -1}
                     onClick={() => go(t, true)}
                     data-testid={`tab-${t}`}
-                    className={`min-h-14 min-w-0 rounded-t-lg px-3 py-2 text-left sideways:min-h-11 sideways:py-1 ${
-                      tab === t ? "border-t-4 border-greenline bg-white pt-1" : "hover:bg-white/14"
-                    }`}
+                    data-tone={s.tone}
+                    className="step-tab"
                   >
-                    <span className={`block truncate text-sm ${tab === t ? "font-bold text-navy" : "font-semibold text-slate-700"}`}>
-                      {assigned === 0 && <span className="mr-1">{i + 1}.</span>}
-                      {labels[t]}
-                    </span>
-                    <span
-                      className={`mt-0.5 block truncate text-xs ${
-                        s.tone === "done" ? "text-emerald-700" : s.tone === "warn" ? "text-amber-700" : "text-orange-700"
-                      }`}
-                      data-testid={`tab-${t}-status`}
-                    >
-                      <span aria-hidden>{s.tone === "done" ? "✓ " : s.tone === "warn" ? "! " : ""}</span>
-                      {s.text}
-                    </span>
+                    <StepFace number={i + 1} tone={s.tone} name={labels[t]} status={s.text} testId={`tab-${t}-status`} />
                   </button>
                 );
               })}

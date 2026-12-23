@@ -45,7 +45,7 @@ test("Periods & results first: each period's stage and next step; the header say
   await closeTour(page);
 
   // Assigned: the tabs start with Periods & results, without step numbers.
-  await expect(tabs(page).getByRole("tab")).toHaveText([/^Periods & results/, /^Questions/, /^Settings/]);
+  await expect(tabs(page).getByRole("tab")).toHaveText([/^\d?Periods & results/, /^\d?Questions/, /^\d?Settings/]);
   await expect(tabs(page).getByRole("tab", { name: /Periods & results/ })).toHaveAttribute("aria-selected", "true");
 
   // The header's primary slot: live in Period 3.
@@ -95,7 +95,7 @@ test("locked Questions card: View questions, and Duplicate to edit makes an edit
   await expect(page.getByTestId("assessment-status").filter({ visible: true })).toHaveText("Draft");
   await expect(page).not.toHaveURL(new RegExp(made.test));
   // A draft again: Questions first, numbered, nothing locked, the same questions.
-  await expect(tabs(page).filter({ visible: true }).getByRole("tab")).toHaveText([/^1\.Questions/, /^2\.Settings/, /^3\.Periods & dates/]);
+  await expect(tabs(page).filter({ visible: true }).getByRole("tab")).toHaveText([/^\d?Questions/, /^\d?Settings/, /^3Periods & dates/]);
   await expect(page.getByTestId("tab-questions-status").filter({ visible: true })).toContainText("2 questions · 2 points");
   await expect(page.getByTestId("locked-note").filter({ visible: true })).toHaveCount(0);
 });

@@ -193,8 +193,15 @@ test("at phone width the review and the report fit, and nothing jumps off the si
   await ready(page, id);
   const fits = async () => expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
   await fits();
+  const step = page.getByRole("list", { name: "Steps" }).getByRole("listitem");
+  await expect(step.nth(0)).toHaveAttribute("aria-current", "step");
   await pick(page, fileOf(madeUpCourse()));
   await expect(counts(page)).toBeVisible({ timeout: 40_000 });
+  // The first step is done and shows the file's name; Review is where they are.
+  await expect(step.nth(0)).toContainText("Get your course (done)");
+  await expect(step.nth(0)).toContainText(".imscc");
+  await expect(step.nth(1)).toHaveAttribute("aria-current", "step");
+  await expect(step.nth(2)).toContainText("Import (not done)");
   await page.getByRole("button", { name: /Week 1: Bread/ }).click();
   await fits();
   await page.screenshot({ path: test.info().outputPath("phone-review.png") });

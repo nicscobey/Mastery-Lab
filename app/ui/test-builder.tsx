@@ -325,11 +325,11 @@ function AddQuestions({
   const [tab, setTab] = useState<AddTab>("pick");
   return (
     <section aria-labelledby="add-questions" className="panel">
-      <div className="bar px-5 py-4">
+      <div className="bar px-5 pt-4">
         <h2 id="add-questions" className="text-xl font-bold">
           Add questions
         </h2>
-        <div role="tablist" aria-label="Add questions" className="mt-3 flex gap-1.5">
+        <div role="tablist" aria-label="Add questions" className="page-tabs small-tabs -mb-px mt-3">
           {(
             [
               ["pick", "Pick"],
@@ -343,7 +343,7 @@ function AddQuestions({
               role="tab"
               aria-selected={tab === t}
               onClick={() => setTab(t)}
-              className="chip"
+              className="page-tab"
             >
               {label}
             </button>

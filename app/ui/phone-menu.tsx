@@ -19,7 +19,7 @@ export function PhoneMenu({ children }: { children: React.ReactNode }) {
         aria-haspopup="dialog"
         data-tour="menu-button"
         onClick={() => ref.current?.showModal()}
-        className="flex size-11 shrink-0 items-center justify-center rounded-lg text-white hover:bg-white/14 sideways:absolute sideways:top-1 sideways:left-2 sideways:z-30"
+        className="flex size-11 shrink-0 items-center justify-center rounded-lg text-white hover:bg-white/14 sideways:text-navy sideways:hover:bg-gray sideways:absolute sideways:top-1 sideways:left-2 sideways:z-30"
       >
         <svg viewBox="0 0 24 24" className="size-6" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" aria-hidden="true">
           <path d="M4 6.5h16M4 12h16M4 17.5h16" />

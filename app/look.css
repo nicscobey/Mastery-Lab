@@ -105,7 +105,7 @@
 
 /* On white again, inside something dark or inside a lab (menus, pop-ups, buttons, badges). */
 .paper,
-.page-top :is([class^="bg-"], [class*=" bg-"], dialog, input, select, textarea) {
+.focus-bar :is([class^="bg-"], [class*=" bg-"], dialog, input, select, textarea) {
   --color-slate-50: #f6f7f8;
   --color-slate-100: #eef0f2;
   --color-slate-200: #eef0f2;
@@ -190,8 +190,8 @@
   --radius-2xl: 0.75rem;
 }
 
-/* Words on navy: the menu, the top of a page. */
-.page-top,
+/* Words on navy: the menu, and the one bar in practice and assessments. */
+.focus-bar,
 .on-dark,
 :is(.unit-bar, details[open] > .unit-summary),
 .grades-bar,
@@ -318,7 +318,7 @@
 }
 @media print {
   :root,
-  .page-top,
+  .focus-bar,
   .bar,
   .on-dark,
   :is(.unit-bar, details[open] > .unit-summary),
@@ -415,15 +415,26 @@
 @layer components {
 /* ---- The top of every page (app/ui/page-top.tsx) ---- */
 .page-top {
+  --top: #fff;
+  --top-line: var(--color-itemline);
   position: relative;
   z-index: 25;
+  color: var(--color-ink);
+}
+/* White, with a line under it, from the menu to the right edge, however narrow the page's own column is
+   (.app-content clips it). A border image paints outside its box without adding anything to scroll to. */
+.page-top {
+  background: var(--top);
+  border-image: linear-gradient(to top, var(--top-line) 1px, var(--top) 1px) fill 0 / 0 / 0 100vw;
+}
+/* Practice and assessments: one navy bar, their only frame. */
+.focus-bar {
+  --top: var(--color-navy);
+  --top-line: var(--color-navy);
   color: #fff;
 }
-/* The navy runs from the menu to the right edge, however narrow the page's own column is (.app-content clips it).
-   A border image paints outside its box without adding anything to scroll to. */
-.page-top {
-  background: var(--color-navy);
-  border-image: linear-gradient(var(--color-navy), var(--color-navy)) fill 0 / 0 / 0 100vw;
+.page-top .page-title {
+  color: var(--color-navy);
 }
 .app-content {
   overflow-x: clip;
@@ -468,43 +479,188 @@
   text-underline-offset: 4px;
 }
 
-/* The tabs in it: the open one is white and joins the page below. */
+/* Tabs: each has an outline; the open one is white with a green top, and joins the page below. Their line is
+   the last pixel of what holds them (.page-top or .small-tabs), and the open tab covers it. */
 .page-tabs {
   display: flex;
-  gap: 0.25rem;
+  gap: 6px;
   overflow-x: auto;
   scrollbar-width: none;
 }
 .page-tabs::-webkit-scrollbar {
   display: none;
 }
+.page-tab,
+.step-tab {
+  border: 1px solid var(--color-itemline);
+  border-radius: 8px 8px 0 0;
+  background: var(--color-gray);
+  color: var(--color-navy);
+  font-size: 1rem;
+  font-weight: 600;
+}
 .page-tab {
   display: inline-flex;
   flex-shrink: 0;
   align-items: center;
-  min-height: 44px;
-  padding: 0 1rem;
-  border-radius: 8px 8px 0 0;
-  font-size: 0.875rem;
-  font-weight: 500;
+  justify-content: center;
+  min-height: 46px;
+  padding: 0 1.0625rem;
   white-space: nowrap;
-  color: #fff;
 }
-.page-tab:hover {
-  background: rgb(255 255 255 / 0.14);
+:is(.page-tab, button.step-tab):hover {
+  background: var(--color-weekgray);
 }
-.page-tab:is([aria-current="page"], [aria-selected="true"]) {
-  border-top: 4px solid var(--color-greenline);
-  padding-bottom: 4px;
+:is(.page-tab, .step-tab):is([aria-current], [aria-selected="true"]) {
+  border-top-color: var(--color-greenline);
+  border-bottom-color: #fff;
   background: #fff;
-  color: var(--color-navy);
+  box-shadow: inset 0 3px 0 var(--color-greenline);
+}
+.page-tab:is([aria-current], [aria-selected="true"]),
+.step-tab:is([aria-current], [aria-selected="true"]) .step-name {
   font-weight: 700;
 }
-.page-tabs :focus-visible {
+:is(.page-tabs, .step-tabs) :focus-visible {
   outline-offset: -4px;
 }
+/* A few tabs share a phone's width, so all of them show. */
+@media (max-width: 639px) {
+  .page-tabs-shared {
+    gap: 4px;
+    margin-inline: -6px;
+  }
+  .page-tabs-shared .page-tab {
+    flex: 1 0 auto;
+    padding: 0 5px;
+    font-size: 0.9375rem;
+  }
+}
+/* Tabs inside a page: the same, smaller. */
+.small-tabs {
+  box-shadow: inset 0 -1px var(--color-itemline);
+}
+.small-tabs .page-tab {
+  min-height: 40px;
+  font-size: 0.9375rem;
+}
 
-/* How many wait to be graded, beside a title, a tab, a class or a period (app/ui/to-grade-count.tsx). White on the navy top and menu. */
+/* Steps (app/ui/step-tabs.tsx): the same tabs with a circle that says how far each one is. */
+.step-tabs {
+  display: grid;
+  gap: 6px;
+  grid-template-columns: repeat(var(--steps), minmax(0, 1fr));
+}
+.step-tab {
+  position: relative;
+  min-width: 0;
+  min-height: 60px;
+  padding: 0.375rem 0.5rem 0.375rem 55px;
+  text-align: left;
+}
+li.step-tab {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+.step-name,
+.step-status {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.step-name {
+  line-height: 1.25rem;
+}
+.step-status {
+  color: #4a535e;
+  font-size: 0.8125rem;
+  font-weight: 400;
+  line-height: 1.125rem;
+}
+.step-tab:is([aria-current], [aria-selected="true"]) .step-status {
+  color: #00572a;
+}
+.step-tab[data-tone="warn"] .step-status {
+  color: #6b4700;
+}
+.step-circle {
+  position: absolute;
+  top: 50%;
+  left: 12px;
+  display: flex;
+  width: 32px;
+  height: 32px;
+  align-items: center;
+  justify-content: center;
+  border: 2px solid var(--color-box);
+  border-radius: 999px;
+  background: #fff;
+  color: #4a535e;
+  font-weight: 700;
+  line-height: 1;
+  transform: translateY(-50%);
+}
+.step-circle svg {
+  width: 16px;
+  height: 16px;
+}
+.step-tab[data-tone="done"] .step-circle {
+  border-color: var(--color-greenline);
+  color: var(--color-greenline);
+}
+.step-tab[data-tone="warn"] .step-circle {
+  border-color: #7a5200;
+  background: #fff4d1;
+  color: #6b4700;
+}
+.step-tab:is([aria-current], [aria-selected="true"]) .step-circle {
+  border-color: var(--color-navy);
+  background: var(--color-navy);
+  color: #fff;
+}
+/* Less room: a smaller circle and name. */
+@media (max-width: 1023px) {
+  .step-tab {
+    padding: 0.25rem 0.375rem 0.25rem 39px;
+  }
+  .step-circle {
+    left: 7px;
+    width: 26px;
+    height: 26px;
+    font-size: 0.875rem;
+  }
+  .step-name {
+    font-size: 0.90625rem;
+  }
+}
+/* Phones upright: four go two by two, and three go one per row. Only the last row of four joins the page. */
+@media (max-width: 767px) and (not ((orientation: landscape) and (max-height: 500px))) {
+  .step-tabs {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .step-tabs[data-steps="3"] {
+    grid-template-columns: minmax(0, 1fr);
+    padding-bottom: 12px;
+  }
+  .step-tabs[data-steps="3"] .step-tab {
+    min-height: 52px;
+  }
+  .step-tabs[data-steps="3"] .step-tab,
+  .step-tabs[data-steps="4"] .step-tab:nth-child(-n + 2) {
+    border-bottom-color: var(--color-itemline);
+    border-radius: 8px;
+  }
+}
+@media (orientation: landscape) and (max-height: 500px) and (max-width: 1023px) {
+  .step-tab {
+    min-height: 44px;
+    padding-block: 0.125rem;
+  }
+}
+
+/* How many wait to be graded, beside a title, a tab, a class or a period (app/ui/to-grade-count.tsx). Navy; white in the navy menu. */
 .to-grade-count {
   display: inline-flex;
   flex-shrink: 0;
@@ -526,38 +682,34 @@
 .menu-item .to-grade-count {
   margin-left: auto;
 }
-:is(.side-menu, .page-tab:not([aria-current="page"])) .to-grade-count {
+.side-menu .to-grade-count {
   background: #fff;
   color: var(--color-navy);
 }
 
-/* A name typed in place in the blue top. */
+/* A name typed in place in the top. */
 .page-top .title-input {
   min-width: 0;
   max-width: 100%;
   min-height: 44px;
-  border: 1.5px solid rgb(255 255 255 / 0.55);
+  border: 1px solid var(--color-box);
   border-radius: 8px;
-  background: transparent;
+  background: #fff;
   padding: 0.25rem 0.625rem;
   font-size: 1.5rem;
   font-weight: 700;
   letter-spacing: -0.015em;
-  color: #fff;
+  color: var(--color-navy);
 }
 .page-top .title-input:hover:not(:disabled) {
-  border-color: #fff;
-}
-.page-top .title-input:focus {
-  background: #fff;
-  color: var(--color-ink);
+  border-color: var(--color-navy);
 }
 .page-top .title-input:disabled {
   border-color: transparent;
 }
-.page-top .title-input[aria-invalid="true"]:not(:focus) {
+.page-top .title-input[aria-invalid="true"] {
+  border-color: var(--color-danger);
   background: #fff6f5;
-  color: var(--color-ink);
 }
 
 /* ---- Panels and their gray title bars (app/ui/card.tsx) ---- */
@@ -664,25 +816,25 @@
   min-height: 44px;
 }
 /* On navy the main button is white with navy words; the others are outlined in white. */
-:is(.page-top, .student-bar) .btn-main:not(.paper *) {
+:is(.focus-bar, .student-bar) .btn-main:not(.paper *) {
   border-color: #fff;
   background: #fff;
   color: var(--color-navy);
 }
-:is(.page-top, .student-bar) .btn-main:not(.paper *):hover {
+:is(.focus-bar, .student-bar) .btn-main:not(.paper *):hover {
   background: var(--color-gray);
 }
-.page-top :is(.btn-plain, .btn-remove):not(.paper *) {
+.focus-bar :is(.btn-plain, .btn-remove):not(.paper *) {
   border-color: #fff;
   background: transparent;
   color: #fff;
 }
-.page-top :is(.btn-plain, .btn-remove):not(.paper *):hover {
+.focus-bar :is(.btn-plain, .btn-remove):not(.paper *):hover {
   background: rgb(255 255 255 / 0.14);
 }
 /* Not ready: pale with muted words. Busy: the button says what it's doing. */
 .btn:disabled,
-:is(.page-top, .student-bar) .btn:not(.paper *):disabled {
+:is(.focus-bar, .student-bar) .btn:not(.paper *):disabled {
   cursor: not-allowed;
   border-color: var(--color-itemline);
   background: var(--color-gray);
@@ -1082,7 +1234,7 @@ details[open] > .unit-summary:hover {
 .icon-button:hover:not(:disabled) {
   background: var(--color-gray);
 }
-:is(.page-top, .on-dark) .icon-button:not(.paper *):hover:not(:disabled) {
+:is(.focus-bar, .on-dark) .icon-button:not(.paper *):hover:not(:disabled) {
   background: rgb(255 255 255 / 0.16);
 }
 .icon-button:disabled {
@@ -1580,9 +1732,6 @@ p[class*="rounded"]:is([class*="bg-amber-50"], [class*="bg-red-50"]):not(.messag
     font-size: 0.875rem;
     line-height: 1.25rem;
   }
-  .page-tab {
-    min-height: 40px;
-  }
   .menu-item {
     min-height: 36px;
     font-size: 0.875rem;
@@ -1616,7 +1765,7 @@ p[class*="rounded"]:is([class*="bg-amber-50"], [class*="bg-red-50"]):not(.messag
     opacity: 0.6;
   }
 
-:is(.page-top, .on-dark) input[role="switch"] {
+:is(.focus-bar, .on-dark) input[role="switch"] {
   border-color: #fff;
 }
 
@@ -1628,24 +1777,24 @@ p[class*="rounded"]:is([class*="bg-amber-50"], [class*="bg-red-50"]):not(.messag
 }
 
 /* A choice of views and a tick box on navy: white edges, and what's chosen is white. */
-.page-top .segments:not(.paper *) {
+.focus-bar .segments:not(.paper *) {
   border-color: #fff;
   background: transparent;
 }
-.page-top .segment:not(.paper *) {
+.focus-bar .segment:not(.paper *) {
   color: #fff;
 }
-.page-top .segment:not(.paper *):hover {
+.focus-bar .segment:not(.paper *):hover {
   background: rgb(255 255 255 / 0.16);
 }
-.page-top .segment:is([aria-current="page"], [aria-pressed="true"], [aria-checked="true"]):not(.paper *) {
+.focus-bar .segment:is([aria-current="page"], [aria-pressed="true"], [aria-checked="true"]):not(.paper *) {
   background: #fff;
   color: var(--color-navy);
 }
-:is(.page-top, .on-dark) input[type="checkbox"]:not(.paper *, .sr-only, [role="switch"]) {
+:is(.focus-bar, .on-dark) input[type="checkbox"]:not(.paper *, .sr-only, [role="switch"]) {
   border-color: #fff;
 }
-:is(.page-top, .on-dark) input[type="checkbox"]:checked:not(.paper *, .sr-only, [role="switch"]) {
+:is(.focus-bar, .on-dark) input[type="checkbox"]:checked:not(.paper *, .sr-only, [role="switch"]) {
   background-color: #fff;
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' fill='none' stroke='%23003260' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2.5 6.2 5 8.5l4.5-5'/%3E%3C/svg%3E");
 }
@@ -1672,9 +1821,15 @@ p[class*="rounded"]:is([class*="bg-amber-50"], [class*="bg-red-50"]):not(.messag
     z-index: 26;
   }
 }
-/* A menu opened from the name's row goes over the tabs. */
+/* A menu opened from the name's row goes over the tabs. The one line is under the tabs. */
 .editor-top > header {
+  --top-line: #fff;
   z-index: 27;
+}
+
+/* Links in the white top, such as the way back, are navy. */
+.page-top:not(.focus-bar) a:not(.btn, .page-tab, .menu-item, .chip, [class*="bg-"]) {
+  color: var(--color-navy);
 }
 
 /* What a link or the keyboard jumps to stops below what stays in view. */
@@ -1688,15 +1843,15 @@ html:has(.editor-top) {
 }
 
 /* Chips on navy: white edges; the chosen one is white. */
-.page-top .chip:not(.paper *) {
+.focus-bar .chip:not(.paper *) {
   border-color: #fff;
   background: transparent;
   color: #fff;
 }
-.page-top .chip:not(.paper *):hover {
+.focus-bar .chip:not(.paper *):hover {
   background: rgb(255 255 255 / 0.16);
 }
-.page-top .chip:is([aria-current="page"], [aria-pressed="true"]):not(.paper *) {
+.focus-bar .chip:is([aria-current="page"], [aria-pressed="true"]):not(.paper *) {
   background: #fff;
   color: var(--color-navy);
 }

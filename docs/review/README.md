@@ -25,6 +25,15 @@ Each has a recommended answer in the place named.
 9. ~~Cleaning up unused picture files~~ **Answered Dec 20: clean up.**
    Built on `picture-cleanup` (below).
 
+# White page tops, tabs and steps (Dec 23, 2026)
+
+Branch `claude/white-top-and-tabs`, on top of the navy unit bars and tables.
+Review and hand test: `docs/review/white-top-and-tabs.md`. No migrations.
+
+- The top of every page is white, and every tab has an outline.
+- Editors and the Canvas import show steps with circles.
+- A parent's page for each student has three tabs.
+
 # Navy unit bars and striped tables (Dec 23, 2026)
 
 Branch `claude/project-thread-gg6uio`, on top of the second release (`99bc214`).
