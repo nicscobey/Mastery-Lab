@@ -7,6 +7,9 @@ import { canvasRightSet, rightPositions } from "@/lib/canvas-choices";
 import { canvasNumberSpec, type Cond } from "@/lib/canvas-number";
 import { LIMITS } from "@/lib/import-limits";
 import type { NumberSpec } from "@/lib/number-answer";
+import { FILE_TYPES } from "@/lib/hand-in/settings";
+import { MAX_WORDS, readGradedSpec, type GradedSpec, type GradedType } from "@/lib/graded-answers";
+import { LIMITS as PLACED_LIMITS, readPlacedSpec, type Area, type PlacedSpec, type PlacedType } from "@/lib/placed-answers";
 import { plainText } from "@/lib/question-pictures";
 import type { PassageNote } from "./passage";
 import { htmlToText, type PictureSink, type PlainText } from "./html-text";
@@ -32,6 +35,14 @@ export type CourseQuestion = {
    * the order its "[blank n]" appears in the prompt. No choices; `correct` is 0.
    */
   blanks?: BlankPayload[];
+  /**
+   * Matching, put in order, sort into groups, click the picture, typed answer,
+   * and paper or file: its settings, as the editor sends them. No choices;
+   * `correct` is 0.
+   */
+  spec?: { type: PlacedType | GradedType; settings: PlacedSpec | GradedSpec };
+  /** False when Canvas gives points only for a wholly right answer. */
+  partPoints?: false;
   /**
    * Its pictures (P2): each has a [[picture:<id>]] line in the prompt, a
    * choice or the explanation. `file` is where it is in the export, or null
@@ -66,11 +77,23 @@ export type SkipReason =
   | "number-answer"
   | "picture-missing"
   | "too-many-pictures"
-  | "choice-pictures";
+  | "choice-pictures"
+  | "item-pictures"
+  | "placed"
+  | "area-shape";
 
 export type SkippedQuestion = { sourceId: string; type: string; reason: SkipReason; preview: string; passageRef?: string };
 
 const SUPPORTED = new Set(["multiple_choice_question", "true_false_question", "numerical_question", "multiple_answers_question", ...BLANK_TYPES]);
+/** Canvas's kinds that keep their settings in one place here (`spec`). */
+const SPEC_TYPES: Record<string, PlacedType | GradedType> = {
+  matching_question: "match",
+  ordering_question: "order",
+  categorization_question: "sort",
+  hot_spot_question: "click",
+  essay_question: "written",
+  file_upload_question: "paper",
+};
 
 /** An XML node as the shared Canvas number reader takes it. */
 const condOf = (n: XmlNode): Cond => ({ op: n.name, text: n.text, children: n.children.map(condOf) });
@@ -169,12 +192,15 @@ function readOne(item: XmlNode): CourseQuestion | SkippedQuestion {
   const pictures: CoursePicture[] = [];
   const counter = { n: 0 };
   const sink = (into: CoursePicture[]) => pictureSink(into, sourceId, counter);
-  const prompt = toText(child(presentation, "material"), sink(pictures));
+  // A hot spot's words are inside its picture's part.
+  const asked = child(presentation, "material") ?? (type === "hot_spot_question" ? child(below(presentation, "response_xy")[0], "material") : undefined);
+  const prompt = toText(asked, sink(pictures));
   const preview = plainText(prompt.text).replace(/\s+/g, " ").slice(0, 140);
   const skip = (reason: SkipReason): SkippedQuestion => ({ sourceId, type, reason, preview });
 
   if (type === "text_only_question") return skip("text-block");
-  if (!SUPPORTED.has(type)) return skip("type");
+  const kind = SPEC_TYPES[type];
+  if (!SUPPORTED.has(type) && !kind) return skip("type");
   if (prompt.media) return skip("picture");
   if (prompt.formula) return skip("formula");
   if (!prompt.text) return skip("no-text");
@@ -182,6 +208,35 @@ function readOne(item: XmlNode): CourseQuestion | SkippedQuestion {
   if (prompt.text.length > LIMITS.prompt) return skip("too-long");
 
   const warnings = new Set(prompt.warnings);
+
+  if (kind) {
+    const read =
+      kind === "match" ? matching(item, presentation)
+      : kind === "order" ? ordering(item, presentation)
+      : kind === "sort" ? sorting(item, presentation, meta)
+      : kind === "click" ? clicking(presentation, sink(pictures))
+      : graded(kind, item, presentation, meta);
+    if (typeof read === "string") return skip(read);
+    if ("areas" in read.settings && read.settings.areas.length > 1) warnings.add("It has more than one right area. A click in any of them is right; turn on a click in every area if you want that");
+    const points = Number(meta.get("points_possible"));
+    // Students never see an explanation on a question the teacher grades; `graded` kept its words.
+    const explanation = kind === "written" || kind === "paper" ? "" : explanationOf(item, warnings, pictures, sink);
+    const pictureProblem = picturesProblem(pictures);
+    if (pictureProblem) return skip(pictureProblem);
+    return {
+      sourceId,
+      points: Number.isFinite(points) && points > 0 ? points : null,
+      prompt: prompt.text,
+      choices: [],
+      correct: 0,
+      explanation,
+      shuffle: false,
+      warnings: [...warnings],
+      spec: { type: kind, settings: read.settings },
+      ...(read.whole ? { partPoints: false as const } : {}),
+      ...(pictures.length ? { pictures } : {}),
+    };
+  }
 
   if (type === "numerical_question") {
     // Every rule that gives full marks is a right answer (lib/canvas-number.ts).
@@ -316,6 +371,132 @@ function readOne(item: XmlNode): CourseQuestion | SkippedQuestion {
     ...(correctSet ? { correctSet } : {}),
     ...(pictures.length ? { pictures } : {}),
   };
+}
+
+/** A question's settings, or why it stays behind. `whole`: Canvas gives its points only when all of it is right. */
+type SpecRead = { settings: PlacedSpec | GradedSpec; whole?: boolean } | SkipReason;
+
+/** An item's or answer's words on one line; null when they have a picture, video or formula in them. */
+function words(node: XmlNode | undefined): string | null {
+  const t = toText(node);
+  return t.media || t.formula ? null : plainText(t.text).replace(/\s+/g, " ").trim();
+}
+
+/** Checked as the editor's settings are: anything it would refuse stays behind. */
+function placed(type: PlacedType, settings: object, whole = false): SpecRead {
+  const spec = readPlacedSpec(type, JSON.stringify(settings));
+  return typeof spec === "string" ? "placed" : { settings: spec, whole };
+}
+
+/** Every label's words by its ident; null when one isn't only words. */
+function labelWords(node: XmlNode | undefined): Map<string, string> | null {
+  const out = new Map<string, string>();
+  for (const label of below(node, "response_label")) {
+    const text = words(label);
+    if (text === null) return null;
+    out.set((label.attrs.ident ?? "").trim(), text);
+  }
+  return out;
+}
+
+const allOrNothing = (meta: string | undefined) => /all_or_nothing|allornothing|deepequals/i.test(meta ?? "");
+
+/** Matching: one <response_lid> for each item, all with the same answers; an answer no item uses is an extra wrong one. */
+function matching(item: XmlNode, presentation: XmlNode | undefined): SpecRead {
+  const right = new Map(rightValues(item).map((r) => [r.respident, r.value]));
+  const items: string[] = [];
+  const answers: string[] = [];
+  const offered = new Set<string>();
+  for (const row of below(presentation, "response_lid")) {
+    const name = words(child(row, "material"));
+    const labels = labelWords(row);
+    if (name === null || !labels) return "item-pictures";
+    const answer = labels.get(right.get((row.attrs.ident ?? "").trim()) ?? "");
+    if (!name || !answer) return "placed";
+    items.push(name);
+    answers.push(answer);
+    for (const text of labels.values()) if (text) offered.add(text);
+  }
+  return placed("match", { items, answers, extra: [...offered].filter((x) => !answers.includes(x)) }, allOrNothing(metadata(item).get("scoring_algorithm")));
+}
+
+/** Put in order: the one full-marks rule lists every step, first to last. Canvas gives no part points. */
+function ordering(item: XmlNode, presentation: XmlNode | undefined): SpecRead {
+  const labels = labelWords(presentation);
+  if (!labels) return "item-pictures";
+  const order = rightValues(item).map((r) => r.value);
+  if (order.length !== labels.size || order.some((id) => !labels.get(id))) return "placed";
+  const end = (position: string) => {
+    const text = words(below(presentation, "material").find((m) => m.attrs.position === position));
+    return text ? text.slice(0, PLACED_LIMITS.end) : null;
+  };
+  return placed("order", { items: order.map((id) => labels.get(id)), top: end("top"), bottom: end("bottom") }, true);
+}
+
+/** Sort into groups: one <response_lid> for each group, all with the same items; an item in no group fits none. */
+function sorting(item: XmlNode, presentation: XmlNode | undefined, meta: Map<string, string>): SpecRead {
+  const right = rightValues(item);
+  const rows = below(presentation, "response_lid");
+  const labels = labelWords(presentation);
+  if (!labels) return "item-pictures";
+  const groups: { name: string; items: string[] }[] = [];
+  const used = new Set<string>();
+  for (const row of rows) {
+    const name = words(child(row, "material"));
+    if (name === null) return "item-pictures";
+    const ids = right.filter((r) => r.respident === (row.attrs.ident ?? "").trim()).map((r) => r.value);
+    if (!name || ids.some((id) => !labels.get(id) || used.has(id))) return "placed";
+    ids.forEach((id) => used.add(id));
+    groups.push({ name, items: ids.map((id) => labels.get(id)!) });
+  }
+  return placed("sort", { groups, extra: [...labels].filter(([id]) => !used.has(id)).map(([, text]) => text) }, allOrNothing(meta.get("score_method")));
+}
+
+/**
+ * Click the picture: areas as parts of the picture, 0 to 1. A box is two
+ * corners and an outline its points; how Canvas writes an oval isn't known, so
+ * one stays behind rather than land in the wrong place. The file doesn't say
+ * whether several areas each need a click, so one click counts, with a warning.
+ */
+function clicking(presentation: XmlNode | undefined, picture: PictureSink): SpecRead {
+  const hotspot = below(presentation, "render_hotspot")[0];
+  const uri = below(hotspot, "matimage")[0]?.attrs.uri;
+  if (!uri) return "picture-missing";
+  const areas: Area[] = [];
+  const percent = (n: number) => Math.round(Math.min(1, Math.max(0, n)) * 100_000) / 1000;
+  for (const label of childrenNamed(hotspot, "response_label")) {
+    const n = label.text.split(/[\s,]+/).filter(Boolean).map(Number);
+    const shape = (label.attrs.rarea ?? "").toLowerCase();
+    if (n.some((x) => !Number.isFinite(x) || x < -0.01 || x > 1.01)) return "area-shape";
+    if (shape === "rectangle" && n.length === 4) {
+      const [x1, x2] = [percent(Math.min(n[0], n[2])), percent(Math.max(n[0], n[2]))];
+      const [y1, y2] = [percent(Math.min(n[1], n[3])), percent(Math.max(n[1], n[3]))];
+      areas.push({ shape: "box", x: x1, y: y1, w: Math.round((x2 - x1) * 1000) / 1000, h: Math.round((y2 - y1) * 1000) / 1000 });
+    } else if (shape === "bounded" && n.length >= 6 && n.length % 2 === 0) {
+      areas.push({ shape: "outline", points: Array.from({ length: n.length / 2 }, (_, i) => [percent(n[2 * i]), percent(n[2 * i + 1])]) });
+    } else return "area-shape";
+  }
+  if (areas.length === 0) return "area-shape";
+  return placed("click", { picture: picture(uri, ""), areas, every: false });
+}
+
+/** Typed answer, and file upload: what Canvas set, and what the teacher looks for (grading notes, or the feedback students got). */
+function graded(kind: GradedType, item: XmlNode, presentation: XmlNode | undefined, meta: Map<string, string>): SpecRead {
+  const notes = meta.get("grading_notes")?.trim();
+  const said = childrenNamed(item, "itemfeedback").find((f) => f.attrs.ident === "general_fb");
+  const looking = (notes ? htmlToText(notes).text : toText(said).text).slice(0, 5000);
+  const box = below(presentation, "response_str")[0]?.attrs ?? {};
+  const on = (v: string | undefined) => /^(yes|true)$/i.test(v ?? "");
+  const limit = (v: string | undefined) => (on(box.word_limit_enabled) && Number(v) >= 1 ? Math.min(MAX_WORDS, Math.floor(Number(v))) : null);
+  const spec = readGradedSpec(
+    kind,
+    JSON.stringify(
+      kind === "paper"
+        ? { how: "file", file_types: FILE_TYPES, looking }
+        : { min: limit(box.word_limit_min), max: limit(box.word_limit_max), spell: box.spell_check === undefined || on(box.spell_check), looking },
+    ),
+  );
+  return typeof spec === "string" ? "placed" : { settings: spec };
 }
 
 /**

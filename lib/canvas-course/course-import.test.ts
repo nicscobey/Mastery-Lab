@@ -6,7 +6,7 @@ import { HTML_MAX, htmlToText } from "@/lib/canvas-course/html-text";
 import { cleanInstructions } from "@/lib/canvas-course/job";
 import { latexToText } from "@/lib/canvas-course/latex";
 import { COURSE_LIMITS, CourseImportError } from "@/lib/canvas-course/limits";
-import { preparePictures } from "@/lib/canvas-course/import-pictures";
+import { pictureType, preparePictures } from "@/lib/canvas-course/import-pictures";
 import { looksLikePractice, pictureFiles, planCourse, type PlannedItem } from "@/lib/canvas-course/plan";
 import { exportFile, isSkipped, pictureId, readQuestion } from "@/lib/canvas-course/question";
 import { hasPictures } from "@/lib/question-pictures";
@@ -15,7 +15,7 @@ import { attentionGroups, importCounts, neededPictures, noteText, quizSkills, sk
 import { slimCourseExport } from "@/lib/canvas-course/slim";
 import { canvasNumberSpec } from "@/lib/canvas-number";
 import { cleanPassageHtml, isCanvasLink } from "@/lib/canvas-course/passage";
-import { item, madeUpCourse, multipleAnswers, passageFiles, numberRule, numerical, zip, type ZipFile } from "@/lib/canvas-course/test/made-up-course";
+import { item, kindsFiles, madeUpCourse, multipleAnswers, passageFiles, numberRule, numerical, png, quiz, zip, type ZipFile } from "@/lib/canvas-course/test/made-up-course";
 import { parseXml } from "@/lib/canvas-course/xml";
 import { isNeeded, safePath, SIZES_FILE } from "@/lib/canvas-course/zip-directory";
 
@@ -118,7 +118,7 @@ test("a question that can't come over says why, and is never half brought over",
     const q = one(source);
     return isSkipped(q) ? q.reason : "came over";
   };
-  assert.equal(why(item("<p>Explain</p>", { type: "essay_question", choices: [] })), "type");
+  assert.equal(why(item("<p>Explain</p>", { type: "formula_question", choices: [] })), "type");
   assert.equal(why(item('<p>See</p><img src="a.png">')), "picture-missing");
   assert.equal(why(item("<p>Pick</p>", { choices: ["a", '<img src="https://example.com/b.png">'] })), "picture-missing");
   assert.equal(why(item('<p>See</p><video src="a.mp4"></video>')), "picture");
@@ -293,7 +293,7 @@ test("a bank's skill goes in the unit that first uses it; a module with nothing 
 test("a quiz keeps its own questions, its picks and its points; what's missing is noted", async () => {
   const t = find(await planned(), "Week 1 test");
   assert.deepEqual(t.content.blocks!.map((b) => (b.kind === "question" ? [b.question.prompt, b.question.points] : [b.bankId, b.count, b.points])), [["Own question 1", 2], ["Own question 2", 1], ["bank1", 3, 2]]);
-  assert.deepEqual(t.skipped.map((s) => s.type), ["essay_question"]);
+  assert.deepEqual(t.skipped.map((s) => s.type), ["formula_question"]);
   assert.deepEqual(t.notes.map((n) => n.code), ["text-blocks", "access-code"]);
 });
 
@@ -367,7 +367,7 @@ test("what's left to do is grouped, each thing once in its group", async () => {
 });
 
 test("every note reads as a sentence, and none says a word STEMwise doesn't use", () => {
-  const codes = ["empty-module", "existing-unit", "nothing-to-bring", "unused-bank", "quiz-empty", "bank-missing", "bank-left-out", "passages", "passages-come", "passage-partial", "passage-links", "passage-pictures", "text-blocks", "access-code", "instructions-changed", "instructions-too-long", "no-time-limit", "fewer-questions", "skills-short", "own-skill", "added-as-drafts", "already-here", "quiz-already-here", "nothing-came", "combined-missing", "failed"];
+  const codes = ["empty-module", "existing-unit", "nothing-to-bring", "unused-bank", "quiz-empty", "bank-missing", "bank-left-out", "passages", "passages-come", "passage-partial", "passage-links", "passage-pictures", "text-blocks", "access-code", "you-grade", "click-any", "explanation-left-out", "lockdown", "answers-hidden", "results-hidden", "section-dates", "posted-by-hand", "opened-on", "blank-page", "instructions-changed", "instructions-too-long", "no-time-limit", "fewer-questions", "skills-short", "own-skill", "added-as-drafts", "already-here", "quiz-already-here", "nothing-came", "combined-missing", "failed"];
   for (const code of codes) {
     for (const count of [1, 2]) {
       const said = noteText({ code, count });
@@ -511,8 +511,8 @@ test("K6: a stimulus in a bank becomes a passage on each of its questions, in th
   assert.match(p.html, /\[A cereal box\]/);
   assert.match(p.text, /Iron 45%/);
   assert.deepEqual([...p.notes].sort(), ["links", "pictures"]);
-  // The essay stays behind, so 2 of its 3 questions come over; the text block is counted.
-  assert.deepEqual(skill.skipped.map((s) => [s.type, s.reason]), [["essay_question", "type"]]);
+  // The formula question stays behind, so 2 of its 3 questions come over; the text block is counted.
+  assert.deepEqual(skill.skipped.map((s) => [s.type, s.reason]), [["formula_question", "type"]]);
   const notes = Object.fromEntries(skill.notes.map((n) => [n.code, n]));
   assert.deepEqual(notes["passages-come"], { code: "passages-come", count: 1 });
   assert.deepEqual(notes["passage-partial"], { code: "passage-partial", text: "The cereal box", count: 2, total: 3 });
@@ -569,4 +569,67 @@ test("the made-up course with passages never repeats a question id, whatever was
   assert.deepEqual(ids(passageFiles()), first, "the same ids each time");
   const all = ids(madeUpCourse({ extra: passageFiles() }));
   assert.equal(new Set(all).size, all.length);
+});
+
+// ---- The newer question types ---------------------------------------------------------
+
+const withKinds = async (extra: ZipFile[] = []) => planCourse(readCourse(await open(madeUpCourse({ extra: [...kindsFiles(), ...extra] }))));
+
+test("matching, order, click the picture and typed answers come over with their settings", async () => {
+  const skill = find(await withKinds(), "Kitchen kinds");
+  assert.deepEqual(skill.skipped, []);
+  const [match, order, click, essay, choice] = skill.content.questions!;
+  assert.deepEqual(match.spec, { type: "match", settings: { items: ["Whisk", "Oven"], answers: ["Beats eggs", "Bakes bread"], extra: ["Cuts onions"] } });
+  assert.equal(match.partPoints, undefined);
+  assert.deepEqual(order.spec, { type: "order", settings: { items: ["Mix", "Rise", "Bake"], top: "First", bottom: "Last" } });
+  // Canvas gives ordering no part points.
+  assert.equal(order.partPoints, false);
+  assert.equal(click.pictures?.length, 1);
+  assert.equal(click.prompt, "Click the oven.");
+  assert.deepEqual(click.spec, {
+    type: "click",
+    settings: {
+      picture: click.pictures![0].id,
+      areas: [{ shape: "box", x: 10, y: 20, w: 30, h: 40, label: null }, { shape: "outline", points: [[50, 50], [90, 50], [70, 90]], label: null }],
+      every: false,
+    },
+  });
+  assert.deepEqual(essay.spec, { type: "written", settings: { min: 20, max: 80, spell: false, looking: "Yeast makes gas." } });
+  assert.equal(choice.spec, undefined);
+  assert.deepEqual(skill.notes.filter((n) => n.count).map((n) => [n.code, n.count]), [["you-grade", 1], ["click-any", 1]]);
+});
+
+test("questions the teacher grades don't count toward a practice, and a quiz of only those isn't one", async () => {
+  const items = await withKinds();
+  const skill = find(items, "Kitchen kinds");
+  assert.equal(skillSizes(asItems(items)).get(asItems(items).find((i) => i.title === skill.title)!.id), 4);
+  assert.equal(find(items, "Write it").target, "assessment");
+  const t = find(items, "Kinds test");
+  assert.deepEqual(t.content.blocks!.map((b) => (b.kind === "question" ? [b.question.spec?.type, b.question.points] : null)), [["match", 4], ["written", 5], ["paper", 3]]);
+  assert.deepEqual(t.notes.map((n) => n.code), ["you-grade", "lockdown", "answers-hidden", "section-dates"]);
+});
+
+test("what Canvas showed afterward is read from the right fields, old quizzes and new", async () => {
+  const hides = async (extra: string) => {
+    const files = quiz("quizH", "Hidden", [item("<p>Q</p>")], { extra });
+    return readCourse(await open(madeUpCourse({ extra: files }))).quizzes.find((q) => q.title === "Hidden")!.hides;
+  };
+  assert.equal(await hides(""), null);
+  assert.equal(await hides("<show_correct_answers>true</show_correct_answers>"), null);
+  assert.equal(await hides("<show_correct_answers>false</show_correct_answers>"), "answers");
+  assert.equal(await hides("<hide_results>always</hide_results>"), "results");
+  // New Quizzes always writes show_correct_answers as false; its own fields say.
+  const fresh = "<calculator_type>none</calculator_type><show_correct_answers>false</show_correct_answers>";
+  assert.equal(await hides(fresh), null);
+  assert.equal(await hides(`${fresh}<result_view_restricted>true</result_view_restricted><display_item_response>true</display_item_response><display_item_correct_answer>false</display_item_correct_answer>`), "answers");
+  assert.equal(await hides(`${fresh}<result_view_restricted>true</result_view_restricted><display_item_response>true</display_item_response><display_item_correct_answer>true</display_item_correct_answer>`), null);
+  assert.equal(await hides(`${fresh}<result_view_restricted>true</result_view_restricted>`), "results");
+});
+
+test("a picture named with no ending is known by its first bytes", () => {
+  assert.equal(pictureType(png(4, 4)), "image/png");
+  assert.equal(pictureType(new Uint8Array([0xff, 0xd8, 0xff, 0xe0])), "image/jpeg");
+  assert.equal(pictureType(new TextEncoder().encode("GIF89a")), "image/gif");
+  assert.equal(pictureType(new TextEncoder().encode("RIFF1234WEBPVP8 ")), "image/webp");
+  assert.equal(pictureType(new TextEncoder().encode("<svg></svg>")), undefined);
 });

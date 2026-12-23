@@ -78,9 +78,9 @@ test.describe("student", () => {
   test.use({ storageState: authFile("student") });
 
   // Home shows only quizzes and tests still to take (docs/due-days-design.md §5.2); a
-  // submitted one is on the class page.
-  test("the class page lists the quiz as submitted, with the score once released", async ({ page }) => {
-    await page.goto(cls);
+  // submitted one is in Unit work.
+  test("Unit work lists the quiz as submitted, with the score once released", async ({ page }) => {
+    await page.goto(`${cls}/work`);
     await closeTour(page);
     const main = page.getByRole("main");
     const row = main.locator('[data-testid="student-assignment"][data-kind="test"]').filter({ hasText: QUIZ });

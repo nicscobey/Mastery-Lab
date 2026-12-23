@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { bankPictureFiles, parseCanvasExport, skipReason } from "@/lib/canvas-qti";
 import { pictureId } from "@/lib/canvas-course/question";
-import { item, numberRule, numerical, png, zip, type ZipFile } from "@/lib/canvas-course/test/made-up-course";
+import { hotSpot, item, matching, numberRule, numerical, openAnswer, ordering, png, zip, type ZipFile } from "@/lib/canvas-course/test/made-up-course";
 import { pictureIds } from "@/lib/question-pictures";
 
 // The single-quiz import's reader (Skills › Import from Canvas): each question
@@ -97,13 +97,13 @@ test("an equation picture becomes text, as in the course import", () => {
 
 test("other question kinds and unreadable answers keep this page's reasons", () => {
   const bank = one([
-    item("<p>Write about it</p>", { type: "essay_question", choices: [] }),
+    item("<p>Write about it</p>", { type: "formula_question", choices: [] }),
     numerical("<p>Broken</p>", ['<varequal respident="response1">six</varequal>']),
     item("<p>Fine</p>"),
   ]);
   assert.deepEqual(
     bank.skipped.map((s) => s.reason),
-    ["Essay questions aren't supported yet", "Its right answer couldn't be read"],
+    ["Formula questions aren't supported yet", "Its right answer couldn't be read"],
   );
   assert.equal(bank.questions.length, 1);
   assert.equal(skipReason("picture", "multiple_choice_question"), "Has a video, sound or picture file STEMwise can't show");
@@ -113,4 +113,20 @@ test("the quiz's title names the set of questions; a file with no questions is r
   assert.equal(parseCanvasExport(quizFile([item("<p>Q</p>")], [], "Ovens")).banks[0].title, "Ovens");
   assert.throws(() => parseCanvasExport(zip([{ name: "a.txt", data: "hi" }])), /No Canvas questions were found/);
   assert.throws(() => parseCanvasExport(new Uint8Array([1, 2, 3])), /doesn't look like a \.zip/);
+});
+
+test("the newer types come over with their settings, and the picture students click", () => {
+  const hot = { name: "web_resources/Uploaded Media/7f3a", data: png(80, 60) };
+  const bank = one(
+    [
+      matching("<p>Match.</p>", [["Whisk", "Beats"], ["Oven", "Bakes"]]),
+      ordering("<p>Order.</p>", ["Mix", "Bake"]),
+      hotSpot("<p>Click the oven.</p>", "$IMS-CC-FILEBASE$/Uploaded Media/7f3a", [{ rarea: "Rectangle", at: "0.1,0.1,0.5,0.5" }]),
+      openAnswer("essay_question", "<p>Why?</p>"),
+    ],
+    [hot],
+  );
+  assert.deepEqual(bank.skipped, []);
+  assert.deepEqual(bank.questions.map((q) => [q.spec?.type, q.choices.length, q.correctIndex, q.partPoints]), [["match", 0, 0, undefined], ["order", 0, 0, false], ["click", 0, 0, undefined], ["written", 0, 0, undefined]]);
+  assert.deepEqual(bank.questions[2].pictures?.map((p) => p.file), [hot.name]);
 });

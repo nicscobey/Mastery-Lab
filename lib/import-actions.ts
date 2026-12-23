@@ -7,7 +7,9 @@ import type { BlankPayload } from "@/lib/canvas-blanks";
 import { isUuid } from "@/lib/classes";
 import { RELOAD } from "@/lib/db-errors";
 import { IMPORT_BATCH_SIZE, LIMITS } from "@/lib/import-limits";
+import { type GradedSpec, type GradedType, isGraded, readGradedSpec } from "@/lib/graded-answers";
 import { decOf, decText, type NumberAnswer, type NumberSpec } from "@/lib/number-answer";
+import { type ClickSpec, isPlaced, type PlacedSpec, type PlacedType, readPlacedSpec } from "@/lib/placed-answers";
 import { loadNumberSpecs } from "@/lib/question-bank";
 import { plainText, questionPictureIds } from "@/lib/question-pictures";
 import { allRows, rowsFor } from "@/lib/supabase/rows";
@@ -33,6 +35,10 @@ export type ImportItem = {
   correctSet?: number[];
   /** Fill in the blanks (K4): each blank's key, as create_blanks_question takes it. No choices; correctIndex is 0. */
   blanks?: BlankPayload[];
+  /** Matching, order, sort, click the picture, typed, and paper or file, as create_spec_question takes them. No choices; correctIndex is 0. */
+  spec?: { type: PlacedType | GradedType; settings: PlacedSpec | GradedSpec };
+  /** False: points only for a wholly right answer. */
+  partPoints?: false;
   /**
    * Its pictures, already uploaded by the browser (lib/canvas-course/import-pictures.ts),
    * as set_question_pictures takes them: one for each [[picture:<id>]] line in its texts.
@@ -106,7 +112,9 @@ const UUID = "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}";
  */
 function validPictures(q: Record<string, unknown>, teacherId: string): boolean {
   const texts = [q.prompt, ...(Array.isArray(q.choices) ? q.choices : []), q.explanation].map((t) => (typeof t === "string" ? t : ""));
-  const lines = questionPictureIds(texts);
+  // The picture students click has no line in the text: its settings name it.
+  const clicked = clickedPicture(q.spec);
+  const lines = [...questionPictureIds(texts), ...(clicked ? [clicked] : [])];
   const list = q.pictures ?? [];
   if (!Array.isArray(list) || list.length > 20 || list.length !== lines.length || new Set(lines).size !== lines.length) return false;
   const path = new RegExp(`^${teacherId}/${UUID}\\.(webp|jpg)$`);
@@ -127,10 +135,32 @@ function validPictures(q: Record<string, unknown>, teacherId: string): boolean {
   });
 }
 
+/** The settings of one of the newer question types, read as the editor's are; null when they can't be. */
+function readSpec(spec: unknown): PlacedSpec | GradedSpec | null {
+  const { type, settings } = (spec ?? {}) as { type?: unknown; settings?: unknown };
+  if (typeof type !== "string") return null;
+  const raw = JSON.stringify(settings ?? null);
+  const read = isPlaced(type) ? readPlacedSpec(type, raw) : isGraded(type) ? readGradedSpec(type, raw) : "";
+  return typeof read === "string" ? null : read;
+}
+const clickedPicture = (spec: unknown): string | null =>
+  (spec as { type?: unknown } | undefined)?.type === "click" ? ((readSpec(spec) as ClickSpec | null)?.picture ?? null) : null;
+
 function validItem(item: unknown, teacherId: string): item is ImportItem {
   if (typeof item !== "object" || item === null) return false;
   const q = item as Record<string, unknown>;
   if (!validPictures(q, teacherId)) return false;
+  if (q.partPoints !== undefined && q.partPoints !== false) return false;
+  if (q.spec !== undefined) {
+    return (
+      isText(q.prompt, LIMITS.prompt) &&
+      Array.isArray(q.choices) &&
+      q.choices.length === 0 &&
+      q.correctIndex === 0 &&
+      readSpec(q.spec) !== null &&
+      isText(q.explanation, LIMITS.explanation, true)
+    );
+  }
   if (q.blanks !== undefined) {
     return (
       isText(q.prompt, LIMITS.prompt) &&
@@ -197,6 +227,9 @@ const payloadFingerprint = (prompt: string, blanks: BlankPayload[]) =>
     prompt,
     blanks.map((b) => (b.kind === "dropdown" ? { kind: "dropdown", answers: b.options, correct: b.correct } : { kind: "typed", answers: b.answers, correct: null })),
   );
+
+/** The newer types: same prompt, same settings. */
+const specFingerprint = (prompt: string, type: string, settings: unknown) => JSON.stringify([norm(prompt), type, readSpec({ type, settings })]);
 
 /** A number question: same prompt, same accepted answers (by value: "0.50" is "0.5"). */
 function numberFingerprint(prompt: string, spec: NumberSpec) {
@@ -267,6 +300,10 @@ export async function importQuestionBatch(
         supabase.from("question_blank_keys").select("question_id, position, kind, answers, correct_option").in("question_id", some).order("question_id").order("position"),
       )
     : { data: [] as { question_id: string; position: number; kind: string; answers: string[]; correct_option: number | null }[], error: null };
+  const specIds = (existing.data ?? []).filter((q) => isPlaced(q.answer_type) || isGraded(q.answer_type)).map((q) => q.id);
+  const specRows = specIds.length
+    ? await rowsFor(specIds, (some) => supabase.from("question_specs").select("question_id, spec").in("question_id", some).order("question_id"))
+    : { data: [] as { question_id: string; spec: unknown }[], error: null };
   const setRows = multiIds.length
     ? await rowsFor(multiIds, (some) => supabase.from("question_choice_keys").select("question_id, choice_id").in("question_id", some).order("question_id"))
     : { data: [] as { question_id: string; choice_id: string }[], error: null };
@@ -281,11 +318,16 @@ export async function importQuestionBatch(
         loadNumberSpecs(supabase, numberIds),
       ])
     : [{ data: [], error: null }, { data: [], error: null }, new Map<string, NumberSpec>()];
-  if (existing.error || choiceRows.error || keyRows.error || !numberSpecs || setRows.error || blankRows.error) {
+  if (existing.error || choiceRows.error || keyRows.error || !numberSpecs || setRows.error || blankRows.error || specRows.error) {
     return { ok: false, error: "The skill's existing questions couldn't be checked. Please try again." };
   }
   const correctFor = new Map((keyRows.data ?? []).map((k) => [k.question_id, k.correct_choice_id]));
+  const specFor = new Map((specRows.data ?? []).map((r) => [r.question_id, r.spec]));
   for (const q of existing.data ?? []) {
+    if (specFor.has(q.id)) {
+      known.add(specFingerprint(q.prompt, q.answer_type, specFor.get(q.id)));
+      continue;
+    }
     if (q.answer_type === "blanks") {
       const keys = (blankRows.data ?? []).filter((k) => k.question_id === q.id).sort((a, b) => a.position - b.position);
       known.add(blanksFingerprint(q.prompt, keys.map((k) => ({ kind: k.kind, answers: k.answers, correct: k.correct_option }))));
@@ -314,7 +356,10 @@ export async function importQuestionBatch(
   for (const item of items) {
     const prompt = item.prompt.trim();
     const choices = item.choices.map((c) => c.trim());
-    const key = item.blanks
+    const settings = item.spec ? readSpec(item.spec) : null;
+    const key = item.spec
+      ? specFingerprint(prompt, item.spec.type, settings)
+      : item.blanks
       ? payloadFingerprint(prompt, item.blanks)
       : item.number
         ? numberFingerprint(prompt, item.number)
@@ -324,7 +369,15 @@ export async function importQuestionBatch(
       continue;
     }
 
-    const { data: id, error } = item.blanks
+    const { data: id, error } = item.spec
+      ? await supabase.rpc("create_spec_question", {
+          p_objective_id: objectiveId,
+          p_type: item.spec.type,
+          p_prompt: prompt,
+          p_spec: settings,
+          p_explanation: item.explanation.trim(),
+        })
+      : item.blanks
       ? await supabase.rpc("create_blanks_question", {
           p_objective_id: objectiveId,
           p_prompt: prompt,
@@ -362,6 +415,8 @@ export async function importQuestionBatch(
           ? "The skill is archived"
           : error?.code === "42501"
             ? "Not permitted"
+            : item.spec && error?.code === "22023"
+              ? "Its answers couldn't be read"
             : (item.number || item.correctSet || item.blanks) && error?.code === "22023"
               ? item.blanks
                 ? "Its blanks couldn't be read"
@@ -373,6 +428,9 @@ export async function importQuestionBatch(
       if (error?.code === "42501" || error?.message.includes("objective is archived")) break;
       continue;
     }
+
+    // As in Canvas: points only when every part is right. Partial points start on, so a miss here is a setting to change, not a lost question.
+    if (item.partPoints === false) await supabase.rpc("set_question_part_points", { p_question_id: id, p_on: false });
 
     // Its pictures, while it's still a draft. If they can't be attached, the
     // question isn't kept: it would show picture lines with nothing in them.

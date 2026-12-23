@@ -22,7 +22,14 @@ import { SIZES_FILE } from "./zip-directory";
  * cloud icon. Indents are read and dropped.
  */
 export type ModuleItem = { id: string; type: string; ref: string | null; title: string; url: string | null; published: boolean };
-export type CourseModule = { id: string; title: string; published: boolean; items: ModuleItem[] };
+export type CourseModule = {
+  id: string;
+  title: string;
+  published: boolean;
+  /** The day Canvas opened it ("2026-09-04"); null: open from the start. */
+  opensOn?: string | null;
+  items: ModuleItem[];
+};
 export type CourseBank = { id: string; title: string; questions: CourseQuestion[]; skipped: SkippedQuestion[] };
 export type QuizPart =
   | { kind: "question"; question: CourseQuestion | SkippedQuestion }
@@ -45,6 +52,12 @@ export type CourseQuiz = {
   calculator: "off" | "basic" | "scientific" | null;
   scoreToKeep: "highest" | "latest" | "average";
   parts: QuizPart[];
+  /** What students couldn't see afterward: the right answers, or anything. */
+  hides: "answers" | "results" | null;
+  /** It opened only in LockDown Browser. */
+  lockdown: boolean;
+  /** Due dates set for each section, which the export leaves out. */
+  sectionDates: boolean;
   /** Its place in Canvas's gradebook; null: a practice quiz or survey, which has none. */
   grade: ItemGrade | null;
 };
@@ -67,6 +80,10 @@ export type CourseDoc = {
   extensions?: string;
   /** Assignments: group, points and due date. */
   grade?: ItemGrade | null;
+  /** Assignments: due dates set for each section, which the export leaves out. */
+  sectionDates?: boolean;
+  /** Assignments: grades stayed hidden until the teacher posted them. */
+  postsByHand?: boolean;
   /** A page's address name in Canvas (links between pages use it). */
   slug?: string;
   /** Published in Canvas (U6): its module item's state, else its own. */
@@ -123,6 +140,22 @@ const positive = (s: string | undefined) => {
   const n = Number(s);
   return s && Number.isFinite(n) && n > 0 ? n : null;
 };
+/** Given to some sections or students, with no due date in the file: Canvas leaves those out of an export. */
+const datesLeftOut = (node: XmlNode | undefined, dueAt: string | null | undefined) => yes(textOf(node, "only_visible_to_overrides")) && !dueAt;
+/**
+ * What a quiz hid from students afterward. New Quizzes says it in its own
+ * fields (and always writes show_correct_answers as false); an old quiz has
+ * no calculator_type.
+ */
+function hiddenAfter(meta: XmlNode): CourseQuiz["hides"] {
+  if (child(meta, "calculator_type")) {
+    if (!yes(textOf(meta, "result_view_restricted"))) return null;
+    if (!yes(textOf(meta, "display_item_response"))) return "results";
+    return yes(textOf(meta, "display_item_correct_answer")) ? null : "answers";
+  }
+  if (textOf(meta, "hide_results") === "always") return "results";
+  return child(meta, "show_correct_answers") && !yes(textOf(meta, "show_correct_answers")) ? "answers" : null;
+}
 const whole = (s: string | undefined) => {
   const n = positive(s);
   return n === null ? null : Math.floor(n);
@@ -270,6 +303,9 @@ export function readCourse(files: Map<string, Uint8Array>): CourseExport {
       calculator: calculator === "none" ? "off" : calculator === "basic" || calculator === "scientific" ? calculator : null,
       scoreToKeep: keep === "keep_latest" ? "latest" : keep === "keep_average" ? "average" : "highest",
       parts,
+      hides: hiddenAfter(meta),
+      lockdown: yes(textOf(meta, "require_lockdown_browser")),
+      sectionDates: datesLeftOut(meta, inGradebook?.dueAt ?? own?.dueAt) || datesLeftOut(child(meta, "assignment"), inGradebook?.dueAt ?? own?.dueAt),
       grade: inGradebook && { ...inGradebook, points: inGradebook.points ?? own!.points, dueAt: inGradebook.dueAt ?? own!.dueAt },
     });
     if (quizzes.length > COURSE_LIMITS.quizzes) throw new CourseImportError("That course has too many quizzes to import at once.");
@@ -283,6 +319,7 @@ export function readCourse(files: Map<string, Uint8Array>): CourseExport {
       id: clip(m.attrs.identifier || `module-${i + 1}`, 100),
       title: clip(textOf(m, "title"), 120) || `Unit ${i + 1}`,
       published: textOf(m, "workflow_state") !== "unpublished",
+      opensOn: /^\d{4}-\d{2}-\d{2}/.exec(textOf(m, "unlock_at").trim())?.[0] ?? null,
       items: childrenNamed(child(m, "items"), "item")
         .map((item, j) => ({ item, j, position: Number(textOf(item, "position")) || j + 1 }))
         .sort((a, b) => a.position - b.position || a.j - b.j)
@@ -416,6 +453,8 @@ export function readCourse(files: Map<string, Uint8Array>): CourseExport {
       submission: clip(kind, 200),
       extensions: clip(textOf(a, "allowed_extensions"), 500),
       grade: readItemGrade(a),
+      sectionDates: datesLeftOut(a, readItemGrade(a)?.dueAt),
+      postsByHand: yes(textOf(child(a, "post_policy"), "post_manually")),
       published: shown.get(id) ?? textOf(a, "workflow_state") === "published",
     });
   }

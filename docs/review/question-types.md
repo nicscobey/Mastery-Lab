@@ -230,3 +230,33 @@ Checks: `placed-answers.test.mjs`, `placed-answers.test.ts`, spec
 
 By hand: write one of each on a skill, answer them on an iPhone (drag, zoom and
 click), and print the quiz with its key.
+
+# Part 8: bringing them over from Canvas (Dec 23, 2026)
+
+- Canvas's matching, ordering, categorization, hot spot, essay and file upload
+  questions now come over, from a whole course or one quiz, in old quizzes and
+  New Quizzes.
+- **Points follow Canvas:** ordering gives points only when every step is right.
+  Matching and sorting give partial points unless Canvas had that off.
+- **Click the picture:** when a question has several right areas, a click in any
+  of them is right, because the file doesn't say what Canvas did. A note asks
+  you to check. A question with an oval area stays behind.
+- **Essays** keep their word limits and spell-check setting. Canvas's grading
+  notes, or the feedback students got, go to "What you're looking for".
+- **File uploads** become Paper or file, and take a PDF, photo or Word file.
+- Practice can't use questions you grade, so a practice counts only the others,
+  and a quiz made only of essays comes over as an assessment.
+- **New notes in the review**, for things that used to be left out silently:
+  answers or results hidden from students, LockDown Browser, dates set for each
+  section, a module's opening date, scores posted by hand, an explanation left
+  out because of a video or formula, and empty pages (which start unticked).
+- Still left behind, each with its reason: formula questions, questions with
+  pictures inside items, and questions about a passage that is only a video.
+- Feedback for each answer choice isn't part of this.
+
+Migration `20270523120000_mastery_lab_canvas_question_types.sql`, database first.
+Checks: `course-import.test.mjs`, `course-import.test.ts`, `canvas-qti.test.ts`,
+spec 74-canvas-question-types-import.
+
+By hand: import your own course into a new class. Check a matching, a click the
+picture and an essay question against Canvas.

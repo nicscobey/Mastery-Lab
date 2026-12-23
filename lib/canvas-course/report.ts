@@ -65,7 +65,7 @@ const TYPE_NAMES: Record<string, string> = {
   multiple_answers_question: "Multiple answers",
   numerical_question: "Number answer",
   matching_question: "Matching",
-  hot_spot_question: "Hot spot (click a picture)",
+  hot_spot_question: "Click the picture (hot spot)",
   essay_question: "Essay",
   short_answer_question: "Fill in the blank",
   fill_in_multiple_blanks_question: "Fill in the blanks",
@@ -135,6 +135,12 @@ export function skipGroup(s: { type: string; reason: SkipReason }): string {
       return "Has more than 20 pictures";
     case "choice-pictures":
       return "Has an answer choice with more than one picture";
+    case "item-pictures":
+      return "Has a picture or formula in one of its items or answers, which can only be words here";
+    case "placed":
+      return `${typeName(s.type)}: its items or answers couldn't be read`;
+    case "area-shape":
+      return "Click the picture: its right area has a shape STEMwise couldn't read";
   }
 }
 
@@ -186,6 +192,26 @@ export function noteText(note: Note): { text: string; attention: boolean } | nul
       return quiet(`${countOf(n, "passage")} had pictures or videos: pictures show their description in words for now, and videos are left out.`);
     case "text-blocks":
       return quiet(`Text without a question isn't brought over yet (${countOf(n, "block")} of text).`);
+    case "you-grade":
+      return quiet(`${countOf(n, "question")} ${n === 1 ? "is" : "are"} graded by you (typed, on paper or a file). ${n === 1 ? "It works" : "They work"} in quizzes and tests, and practice leaves ${n === 1 ? "it" : "them"} out.`);
+    case "click-any":
+      return look(`${countOf(n, "click the picture question")} ${n === 1 ? "has" : "have"} more than one right area. A click in any of them is right. If students should click every one, choose that on the question.`);
+    case "explanation-left-out":
+      return look(`${countOf(n, "question")} came without ${n === 1 ? "its" : "their"} explanation, because it has a video or formula or is too long.`);
+    case "lockdown":
+      return quiet("It opened in LockDown Browser in Canvas. Here it runs in full screen and tells you when a student leaves.");
+    case "answers-hidden":
+      return look("In Canvas, students couldn't see the right answers afterward. You choose that here when you assign it.");
+    case "results-hidden":
+      return look("In Canvas, students couldn't see their results afterward. You choose that here when you assign it.");
+    case "section-dates":
+      return look("Its dates were set for each section, and Canvas leaves those out of the file. Set them when you assign it.");
+    case "posted-by-hand":
+      return quiet("In Canvas, scores stayed hidden until you posted them. Here, use Hide scores in Grades.");
+    case "opened-on":
+      return quiet(`Canvas opened this module on ${dayText(note.text)}. A unit has no opening date, so show it when you're ready.`);
+    case "blank-page":
+      return quiet("It has nothing on it in Canvas, so it starts unticked.");
     case "access-code":
       return quiet("Its Canvas access code isn't copied. Set a new one in STEMwise if you want one.");
     case "picture-missing":
@@ -276,6 +302,10 @@ export function noteText(note: Note): { text: string; attention: boolean } | nul
   }
 }
 
+/** "September 4, 2026". */
+const dayText = (iso: string | undefined) =>
+  /^\d{4}-\d{2}-\d{2}$/.test(iso ?? "") ? new Date(`${iso}T00:00:00Z`).toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric", timeZone: "UTC" }) : "a set date";
+
 /** "1 point", "12.5 points". */
 export const pointsText = (n: number) => `${n.toLocaleString("en-US", { maximumFractionDigits: 2 })} ${n === 1 ? "point" : "points"}`;
 
@@ -305,6 +335,12 @@ export function attentionGroups(items: ImportItem[]) {
       } else if (note.code === "added-as-drafts") {
         add("drafts", (c) => `${countOf(c, "skill")} you already had got new questions`,
           "They came in as drafts, so nothing students practice changed. Turn them on from the skill's page.", item, countOf(n, "draft"));
+      } else if (note.code === "section-dates") {
+        add("dates", (c) => `${countOf(c, "thing")} had dates for each section`,
+          "Canvas leaves those dates out of the file. Set them when you assign.", item, null);
+      } else if (note.code === "answers-hidden" || note.code === "results-hidden") {
+        add("hidden", (c) => `${countOf(c, "quiz", "quizzes")} hid answers or results from students`,
+          "You choose what students see when you assign it.", item, note.code === "answers-hidden" ? "Right answers hidden" : "Results hidden");
       } else if (note.code === "needs-sharing") {
         add("sharing", (c) => `${countOf(c, "link")} to Google Docs or similar sites`,
           "Students open these from STEMwise, not Canvas. Check each one is shared so they can open it.", item, null);
@@ -329,7 +365,7 @@ export function attentionGroups(items: ImportItem[]) {
       }
     }
   }
-  const order = ["short", "fewer", "time", "drafts", "published", "sharing", "hand-in", "points", "other"];
+  const order = ["short", "fewer", "time", "dates", "hidden", "drafts", "published", "sharing", "hand-in", "points", "other"];
   return [...groups].sort((a, b) => order.indexOf(a[0]) - order.indexOf(b[0])).map(([key, g]) => ({ key, title: g.title(g.rows.length), help: g.help, rows: g.rows }));
 }
 
@@ -350,14 +386,17 @@ export const canCome = (item: ImportItem) => item.questions > 0 && !item.notes.s
 /** The skill item a bank's questions end up in, following a combine. */
 export const homeOf = (item: ImportItem, byId: Map<string, ImportItem>) => (item.mergeInto ? (byId.get(item.mergeInto) ?? item) : item);
 
-/** How many questions each skill item will hold, with the ones combined into it. */
+/** The questions of an item that only quizzes and tests can use, because the teacher grades them. */
+const youGradeIn = (item: ImportItem) => item.notes.find((n) => n.code === "you-grade")?.count ?? 0;
+
+/** How many questions practice can use in each skill item, with the ones combined into it. */
 export function skillSizes(items: ImportItem[]): Map<string, number> {
   const byId = new Map(items.map((i) => [i.id, i]));
   const sizes = new Map<string, number>();
   for (const i of items) {
     if (i.kind !== "skill" || !i.include) continue;
     const home = homeOf(i, byId);
-    sizes.set(home.id, (sizes.get(home.id) ?? 0) + i.questions);
+    sizes.set(home.id, (sizes.get(home.id) ?? 0) + i.questions - youGradeIn(i));
   }
   return sizes;
 }
@@ -371,8 +410,9 @@ export function quizSkills(quiz: ImportItem, items: ImportItem[], sizes = skillS
   // A skill the class already has may have enough with the questions it has.
   const short = ids.filter((id) => (sizes.get(id) ?? 0) < PRACTICE_MINIMUM && !byId.get(id)!.existingId);
   const count = ids.length + (quiz.own > 0 ? 1 : 0);
-  const lacking = short.length + (quiz.own > 0 && quiz.own < PRACTICE_MINIMUM ? 1 : 0);
-  return { ids, short, count, lacking, ready: count > 0 && lacking === 0, total: ids.reduce((n, id) => n + (sizes.get(id) ?? 0), quiz.own) };
+  const own = quiz.own - youGradeIn(quiz);
+  const lacking = short.length + (quiz.own > 0 && own < PRACTICE_MINIMUM ? 1 : 0);
+  return { ids, short, count, lacking, ready: count > 0 && lacking === 0, total: ids.reduce((n, id) => n + (sizes.get(id) ?? 0), own) };
 }
 
 /** What Import will make, for the button and the summary. */

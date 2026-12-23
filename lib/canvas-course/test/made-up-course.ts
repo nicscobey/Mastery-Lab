@@ -288,7 +288,7 @@ const gradedWork = (due: string): ZipFile[] => [
 /**
  * Passages (K6), to add to the course with `extra`:
  *   bank "Reading the label": a stimulus with a Canvas link, an equation
- *     picture, a table and a picture, and three questions (one an essay);
+ *     picture, a table and a picture, and three questions (one a formula question, which can't come over);
  *     a text block with no questions.
  *   quiz "Label test" (1 try): a stimulus of its own with two questions,
  *     a text block, and one question with no passage.
@@ -309,7 +309,7 @@ export function passageFiles(): ZipFile[] {
       stimulus("stim1", "The cereal box", label),
       item("<p>How much iron is in the cereal?</p>", { passage: "stim1", choices: ["8 mg", "45 mg", "100 mg"] }),
       item("<p>Which food has more iron?</p>", { passage: "stim1", type: "true_false_question", choices: ["True", "False"] }),
-      item("<p>Explain the label.</p>", { passage: "stim1", type: "essay_question", choices: [] }),
+      item("<p>Explain the label.</p>", { passage: "stim1", type: "formula_question", choices: [] }),
       stimulus("note1", "Read carefully", "<p>Read every question carefully.</p>"),
       item("<p>A question with no passage</p>"),
     ]),
@@ -323,14 +323,80 @@ export function passageFiles(): ZipFile[] {
   ];
 }
 
+/** Matching, as Canvas writes it: one <response_lid> for each item, each with every answer (extras too). */
+export function matching(prompt: string, pairs: [item: string, answer: string][], { extra = [], points = 1 }: { extra?: string[]; points?: number } = {}) {
+  made += 1;
+  const id = `q${made}`;
+  const answers = [...pairs.map((p) => p[1]), ...extra];
+  const offered = `<render_choice>${answers.map((a, i) => `<response_label ident="${7000 + i}">${plain(a)}</response_label>`).join("")}</render_choice>`;
+  const rows = pairs.map(([left], i) => `<response_lid ident="response_${i}"><material><mattext texttype="text/plain">${xml(left)}</mattext></material>${offered}</response_lid>`);
+  const rules = pairs.map(
+    (_, i) => `<respcondition><conditionvar><varequal respident="response_${i}">${7000 + i}</varequal></conditionvar><setvar varname="SCORE" action="Add">${(100 / pairs.length).toFixed(2)}</setvar></respcondition>`,
+  );
+  return `<item ident="${id}" title="Question">${meta("matching_question", id, points)}<presentation>${html(prompt)}${rows.join("")}</presentation><resprocessing><outcomes/>${rules.join("")}</resprocessing></item>`;
+}
+
+/** Ordering: one list of steps (written out of order), and one rule with the right order. */
+export function ordering(prompt: string, steps: string[], [top, bottom] = ["", ""]) {
+  made += 1;
+  const id = `q${made}`;
+  const labels = steps.map((t, i) => `<response_label ident="s${i}">${plain(t)}</response_label>`).reverse();
+  const end = (position: string, text: string) => `<material position="${position}"><mattext>${xml(text)}</mattext></material>`;
+  return `<item ident="${id}" title="Question">${meta("ordering_question", id, 1)}<presentation>${html(prompt)}<response_lid ident="response1" rcardinality="Ordered"><render_extension>${end("top", top)}<ims_render_object shuffle="No"><flow_label>${labels.join("")}</flow_label></ims_render_object>${end("bottom", bottom)}</render_extension></response_lid></presentation>${scoring([steps.map((_, i) => `<varequal respident="response1">s${i}</varequal>`).join("")], "")}</item>`;
+}
+
+/** Hot spot: a picture named with no file ending, and its right areas as parts of it, 0 to 1. */
+export function hotSpot(prompt: string, uri: string, areas: { rarea: string; at: string }[]) {
+  made += 1;
+  const id = `q${made}`;
+  const labels = areas.map((a, i) => `<response_label rarea="${a.rarea}" ident="${id}a${i}">${a.at}</response_label>`).join("");
+  return `<item ident="${id}" title="Question">${meta("hot_spot_question", id, 1)}<presentation><response_xy ident="response1">${html(prompt)}<render_hotspot><material><matimage uri="${uri}"/></material>${labels}</render_hotspot></response_xy></presentation>${scoring([], "")}</item>`;
+}
+
+/** Essay and file upload: nothing to match, so only an <other/> rule. */
+export function openAnswer(type: "essay_question" | "file_upload_question", prompt: string, { points = 1, box = "", why = "" }: { points?: number; box?: string; why?: string } = {}) {
+  made += 1;
+  const id = `q${made}`;
+  return `<item ident="${id}" title="Question">${meta(type, id, points)}<presentation>${html(prompt)}${
+    type === "essay_question" ? `<response_str ident="response1" rcardinality="Single" ${box}><render_fib><response_label ident="answer1" rshuffle="No"/></render_fib></response_str>` : ""
+  }</presentation>${scoring(["<other/>"], why).replace(/<setvar[^>]*>[^<]*<\/setvar>/, "")}</item>`;
+}
+
+/**
+ * The newer question types, to add to the course with `extra`:
+ *   bank "Kitchen kinds": matching, ordering, hot spot, an essay, one choice.
+ *   quiz "Kinds test": matching, an essay, a file upload; in LockDown Browser,
+ *     with the right answers hidden, and dates set for each section.
+ *   quiz "Write it" (unlimited tries): an essay only, so it isn't a practice.
+ */
+export function kindsFiles(): ZipFile[] {
+  made = 800; // Its own question ids, as in passageFiles.
+  const tools: [string, string][] = [["Whisk", "Beats eggs"], ["Oven", "Bakes bread"]];
+  return [
+    bank("bank6", "Kitchen kinds", [
+      matching("<p>Match each tool.</p>", tools, { extra: ["Cuts onions"] }),
+      ordering("<p>Put the steps in order.</p>", ["Mix", "Rise", "Bake"], ["First", "Last"]),
+      hotSpot("<p>Click the oven.</p>", "$IMS-CC-FILEBASE$/Uploaded Media/7f3a", [{ rarea: "Rectangle", at: "0.1,0.2,0.4,0.6" }, { rarea: "Bounded", at: "0.5,0.5,0.9,0.5,0.7,0.9" }]),
+      openAnswer("essay_question", "<p>Why does bread rise?</p>", { box: 'word_limit_enabled="true" word_limit_min="20" word_limit_max="80" spell_check="false"', why: "<p>Yeast makes gas.</p>" }),
+      item("<p>Which is a tool?</p>", { choices: ["Whisk", "Flour"] }),
+    ]),
+    { name: "web_resources/Uploaded Media/7f3a", data: png(80, 60) },
+    ...quiz("quiz8", "Kinds test", [matching("<p>Match again.</p>", tools, { points: 4 }), openAnswer("essay_question", "<p>Describe a loaf.</p>", { points: 5 }), openAnswer("file_upload_question", "<p>Add a photo of your loaf.</p>", { points: 3 })], {
+      minutes: 30,
+      extra: "<require_lockdown_browser>true</require_lockdown_browser><show_correct_answers>false</show_correct_answers><only_visible_to_overrides>true</only_visible_to_overrides>",
+    }),
+    ...quiz("quiz9", "Write it", [openAnswer("essay_question", "<p>Write about eggs.</p>")], { attempts: -1 }),
+  ];
+}
+
 /**
  * The course. Banks: Yeast (12 that can come over), Flour (4 that can, 5 that
  * can't), Sugar (3, used by no quiz), Pictures only (none can). Quizzes:
  *   Yeast practice   unlimited tries: 5 from Yeast, 2 from Flour
  *   Flour practice   unlimited tries: 4 from Flour
- *   Week 1 test      1 try, 30 minutes, access code: 2 of its own, an essay, 3 from Yeast
+ *   Week 1 test      1 try, 30 minutes, access code: 2 of its own, a formula question, 3 from Yeast
  *   Egg practice     unlimited tries, only questions of its own (2)
- *   Essay day        1 try, an essay only: nothing can come over
+ *   Essay day        1 try, a formula question only: nothing can come over
  *   Lost quiz        no questions in the file
  *
  * With `pages` (R5): a front page, a page with a picture, a PDF and links, a
@@ -406,7 +472,7 @@ export function madeUpCourse({ title = "Kitchen Science", tag = "", extra = [], 
       [
         item("<p>Own question 1</p>", { points: 2 }),
         item("<p>Own question 2</p>"),
-        item("<p>Explain bread.</p>", { type: "essay_question", choices: [] }),
+        item("<p>Explain bread.</p>", { type: "formula_question", choices: [] }),
         item("<p>Read this.</p>", { type: "text_only_question", choices: [] }),
         pickFrom(t("bank1"), 3, 2),
       ],
@@ -418,7 +484,7 @@ export function madeUpCourse({ title = "Kitchen Science", tag = "", extra = [], 
       },
     ),
     ...quiz(t("quiz4"), "Egg practice", [item("<p>Egg question 1</p>"), trueFalse("<p>Eggs are round.</p>", false)], { attempts: -1 }),
-    ...quiz(t("quiz5"), "Essay day", [item("<p>Explain eggs.</p>", { type: "essay_question", choices: [] })], { minutes: 20 }),
+    ...quiz(t("quiz5"), "Essay day", [item("<p>Explain eggs.</p>", { type: "formula_question", choices: [] })], { minutes: 20 }),
     ...quiz(t("quiz6"), "Lost quiz", [], { minutes: 20 }),
     ...(grades ? gradedWork(due) : []),
     ...(grades ? [] : [{ name: "as1/assignment_settings.xml", data: `${head}<assignment identifier="as1"><title>Bake a loaf</title><submission_types>online_upload</submission_types></assignment>` }]),

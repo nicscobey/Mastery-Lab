@@ -11,6 +11,16 @@ import { dataOffset, listZip, type ReadRange, type ZipEntry } from "./zip-direct
 
 const TYPES: Record<string, string> = { png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", gif: "image/gif", webp: "image/webp" };
 
+/** What kind of picture its first bytes say: Canvas names a hot spot's picture with no ending. */
+export function pictureType(b: Uint8Array): string | undefined {
+  const ascii = (from: number, to: number) => String.fromCharCode(...b.slice(from, to));
+  if (b[0] === 0x89 && ascii(1, 4) === "PNG") return TYPES.png;
+  if (b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff) return TYPES.jpg;
+  if (ascii(0, 4) === "GIF8") return TYPES.gif;
+  if (ascii(0, 4) === "RIFF" && ascii(8, 12) === "WEBP") return TYPES.webp;
+  return undefined;
+}
+
 /** A file's own bytes, unpacked. */
 export async function readZipFile(zip: Blob, entry: ZipEntry): Promise<Blob> {
   const read: ReadRange = async (start, length) => new Uint8Array(await zip.slice(start, start + length).arrayBuffer());
@@ -49,11 +59,13 @@ export async function preparePicture(find: (name: string) => ZipEntry | undefine
   const entry = find(file);
   if (!entry) return { problem: "missing" };
   const name = file.split("/").pop() ?? file;
-  const type = TYPES[name.split(".").pop()?.toLowerCase() ?? ""];
-  if (!type || entry.size > PICTURE_IN_MAX || entry.size === 0) return { problem: "unusable" };
+  const named = name.includes(".") ? TYPES[name.split(".").pop()!.toLowerCase()] : null;
+  if (named === undefined || entry.size > PICTURE_IN_MAX || entry.size === 0) return { problem: "unusable" };
   let shrunk: ShrunkPicture;
   try {
     const bytes = await readZipFile(w.zip, entry);
+    const type = named ?? pictureType(new Uint8Array(await bytes.slice(0, 12).arrayBuffer()));
+    if (!type) return { problem: "unusable" };
     shrunk = await w.shrink(new File([bytes], name, { type }));
   } catch {
     return { problem: "unusable" };

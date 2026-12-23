@@ -9,6 +9,7 @@
 // Nothing from the file is ever rendered as HTML: question text is plain text.
 
 import type { BlankPayload } from "@/lib/canvas-blanks";
+import type { CourseQuestion } from "@/lib/canvas-course/question";
 import { isSkipped, metadata, readQuestion, type SkipReason } from "@/lib/canvas-course/question";
 import { below, parseXml, type XmlNode } from "@/lib/canvas-course/xml";
 import { LIMITS } from "@/lib/import-limits";
@@ -35,6 +36,10 @@ export type ImportQuestion = {
   correctSet?: number[];
   /** Fill in the blanks (K4): each blank's key, in the order its "[blank n]" appears in the prompt. No choices; `correctIndex` is 0. */
   blanks?: BlankPayload[];
+  /** Matching, order, sort, click the picture, typed, and paper or file: its settings. No choices; `correctIndex` is 0. */
+  spec?: CourseQuestion["spec"];
+  /** False: points only for a wholly right answer, as in Canvas. */
+  partPoints?: false;
   /** Its pictures: each has a [[picture:<id>]] line in the prompt, a choice or the explanation. */
   pictures?: QuizPicture[];
 };
@@ -99,6 +104,12 @@ export function skipReason(reason: SkipReason, type: string): string {
       return "Has more than 20 pictures";
     case "choice-pictures":
       return "Has an answer choice with more than one picture";
+    case "item-pictures":
+      return "Has a picture or formula in one of its items or answers";
+    case "placed":
+      return "Its items or answers couldn't be read";
+    case "area-shape":
+      return "Its right area has a shape STEMwise couldn't read";
   }
 }
 
@@ -182,6 +193,8 @@ export function parseCanvasExport(zip: Uint8Array): ParseResult {
           ...(read.number ? { number: read.number } : {}),
           ...(read.correctSet ? { correctSet: read.correctSet } : {}),
           ...(read.blanks ? { blanks: read.blanks } : {}),
+          ...(read.spec ? { spec: read.spec } : {}),
+          ...(read.partPoints === false ? { partPoints: false as const } : {}),
           ...(pictures.length ? { pictures } : {}),
         });
       }
@@ -191,7 +204,7 @@ export function parseCanvasExport(zip: Uint8Array): ParseResult {
 
   if (banks.length === 0) {
     throw new Error(
-      "No Canvas questions were found in that file. Export the quiz from New Quizzes (Build → Exports → Create Export) and upload the .zip it gives you.",
+      "No Canvas questions were found in that file. Upload the .zip Canvas gives you. New Quizzes: open the quiz, then Build → Exports → Create Export. Old quizzes: course Settings → Export Course Content → Quiz.",
     );
   }
   return { banks };

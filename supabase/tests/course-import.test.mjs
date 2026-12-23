@@ -611,3 +611,65 @@ test('passages (K6): a passage the database won\'t take fails its item, and noth
   const [{ n }] = await s.owner(`select count(*)::int as n from public.question_passages where title = 'Nothing here'`);
   assert.equal(n, 0);
 });
+
+test('the newer question types: banks, practice and quizzes get their settings, pictures, passages and points; a bad one fails its item', async () => {
+  const course = await newCourse();
+  const [a, b] = [newId(), newId()];
+  const kind = (id, type, spec, extra = {}) => question(id, { choices: [], correct: 0, shuffle: false, spec: { type, settings: spec }, ...extra });
+  const match = { items: ['Whisk', 'Oven'], answers: ['Beats eggs', 'Bakes bread'], extra: ['Cuts onions'] };
+  const order = { items: ['Mix', 'Rise', 'Bake'], top: 'First', bottom: null };
+  const sort = { groups: [{ name: 'Tools', items: ['Whisk'] }, { name: 'Food', items: ['Egg'] }], extra: [] };
+  const click = (picture) => ({ picture, areas: [{ shape: 'box', x: 10, y: 20, w: 30, h: 40, label: null }], every: false });
+  const written = { min: 20, max: 80, spell: false, looking: 'Yeast makes gas.' };
+  const paper = { how: 'file', file_types: ['pdf', 'photo'], looking: null };
+  const pictured = (id) => ({ pictures: [{ id, file: 'web_resources/oven', alt: '' }] });
+  const items = [
+    unit('m1', 'Unit 1'),
+    bank('k', 6, { content: {
+      questions: [
+        kind('k-1', 'match', match, { passage: { ref: 's1', title: 'Tools', html: '<p>Read</p>', text: 'Read', notes: [] }, passageRef: 's1' }),
+        kind('k-2', 'order', order, { partPoints: false }),
+        kind('k-3', 'sort', sort),
+        kind('k-4', 'click', click(a), pictured(a)),
+        kind('k-5', 'written', written),
+        kind('k-6', 'paper', paper),
+      ],
+      pictures: ['web_resources/oven'],
+    } }),
+    quiz('p', 'practice', [from('k', 3), { kind: 'question', question: kind('in-p', 'match', match) }]),
+    quiz('t', 'assessment', [
+      { kind: 'question', question: kind('in-t1', 'order', order, { points: 4, partPoints: false }) },
+      { kind: 'question', question: kind('in-t2', 'click', click(b), { points: 2, ...pictured(b) }) },
+      { kind: 'question', question: kind('in-t3', 'written', written, { points: 5 }) },
+    ]),
+    bank('bad', 1, { content: { questions: [kind('bad-1', 'match', { items: ['One'], answers: [], extra: [] })] } }),
+  ];
+  const id = await staged(course, items);
+  const oven = `${teacher}/${newId()}.webp`;
+  await putPicture(teacher, oven);
+  await savePictures(id, { 'web_resources/oven': { path: oven, width: 800, height: 600 } });
+  await s.as(teacher, 'select public.begin_course_import($1)', [id]);
+  const { token } = await claim(id);
+  const bad = (await rows(id)).find((r) => r.source_id === 'bad');
+  await rejects(s.as(teacher, 'select public.import_course_item($1, $2, $3)', [id, token, bad.id]), '22023');
+  for (const r of (await rows(id)).filter((x) => x.source_id !== 'bad')) await s.as(teacher, 'select public.import_course_item($1, $2, $3)', [id, token, r.id]);
+  const made = Object.fromEntries((await rows(id)).map((r) => [r.source_id, r]));
+
+  const look = `select q.prompt, q.answer_type as type, (select k.part_points from public.question_answer_keys k where k.question_id = q.id) as parts, q.passage_id is not null as passage, s.spec,
+      (select count(*)::int from public.question_pictures p where p.question_id = q.id) as pictures
+    from public.questions q join public.question_specs s on s.question_id = q.id`;
+  const inBank = await s.owner(`${look} where q.objective_id = $1 order by q.prompt`, [made.k.result_id]);
+  assert.deepEqual(inBank.map((q) => [q.type, q.parts, q.passage, q.pictures]), [
+    ['match', true, true, 0], ['order', false, false, 0], ['sort', true, false, 0], ['click', true, false, 1], ['written', true, false, 0], ['paper', true, false, 0],
+  ]);
+  assert.deepEqual(inBank[0].spec, match);
+  assert.equal(inBank[3].spec.picture, a);
+  assert.equal(made.k.imported, 6);
+  assert.equal(made.p.status, 'imported', JSON.stringify(made.p.notes));
+  const inTest = await s.owner(`${look} join public.assessment_items i on i.question_id = q.id where i.assessment_id = $1 order by i.position`, [made.t.result_id]);
+  assert.deepEqual(inTest.map((q) => [q.type, q.parts, q.pictures]), [['order', false, 0], ['click', true, 1], ['written', true, 0]]);
+  const points = await s.owner('select points::float as n from public.assessment_items where assessment_id = $1 order by position', [made.t.result_id]);
+  assert.deepEqual(points.map((x) => x.n), [4, 2, 5]);
+  // A student can't reach the import's step.
+  await rejects(s.as(student, 'select private.import_part_points($1, $2)', [newId(), '{}']), '42501');
+});

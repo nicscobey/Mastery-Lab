@@ -93,6 +93,22 @@ export function pictureFiles(questions: CourseQuestion[]): string[] {
   return [...new Set(questions.flatMap((q) => (q.pictures ?? []).flatMap((p) => (p.file ? [p.file] : []))))];
 }
 
+/** Typed, on paper or a file: only for quizzes and tests, because practice checks itself. */
+export const youGrade = (q: CourseQuestion) => q.spec?.type === "written" || q.spec?.type === "paper";
+
+/** What to know about these questions, whatever kind they are. */
+function questionNotes(questions: CourseQuestion[]): Note[] {
+  const notes: Note[] = [];
+  const add = (code: string, some: (q: CourseQuestion) => boolean) => {
+    const count = questions.filter(some).length;
+    if (count) notes.push({ code, count });
+  };
+  add("you-grade", youGrade);
+  add("click-any", (q) => q.spec?.type === "click" && "areas" in q.spec.settings && q.spec.settings.areas.length > 1);
+  add("explanation-left-out", (q) => q.warnings.some((w) => /the explanation was left out$/.test(w)));
+  return notes;
+}
+
 /** Text without a question (K6): counted in a note, not listed with the questions. */
 const isTextBlock = (s: SkippedQuestion) => s.reason === "text-block";
 
@@ -134,7 +150,8 @@ export function planCourse(course: CourseExport, { today = new Date() }: { today
   for (const m of course.modules) {
     units.push({
       kind: "unit", source_id: m.id, title: m.title, unit_source_id: null, include: false, target: null,
-      questions: 0, content: {}, notes: m.items.length ? [] : [{ code: "empty-module" }], skipped: [], published: m.published,
+      questions: 0, content: {}, skipped: [], published: m.published,
+      notes: [...(m.items.length ? [] : [{ code: "empty-module" }]), ...(m.opensOn ? [{ code: "opened-on", text: m.opensOn }] : [])],
     });
     for (const [j, i] of m.items.entries()) {
       if (i.ref && !unitOf.has(i.ref)) {
@@ -170,7 +187,7 @@ export function planCourse(course: CourseExport, { today = new Date() }: { today
     if (b.questions.length === 0) notes.push({ code: "nothing-to-bring" });
     if (!used.has(b.id)) notes.push({ code: "unused-bank" });
     const skipped = b.skipped.filter((s) => !isTextBlock(s));
-    notes.push(...passageNotes(b.questions, skipped));
+    notes.push(...questionNotes(b.questions), ...passageNotes(b.questions, skipped));
     if (skipped.length < b.skipped.length) notes.push({ code: "text-blocks", count: b.skipped.length - skipped.length });
     items.push({
       kind: "skill", source_id: b.id, title: b.title, unit_source_id: bankUnit.get(b.id) ?? null,
@@ -213,12 +230,18 @@ export function planCourse(course: CourseExport, { today = new Date() }: { today
     if (q.parts.length === 0) notes.push({ code: "quiz-empty" });
     else if (usable === 0) notes.push({ code: "nothing-to-bring" });
     if (missing.size) notes.push({ code: "bank-missing", count: missing.size });
-    notes.push(...passageNotes(blocks.flatMap((b) => (b.kind === "question" ? [b.question] : [])), skipped));
+    const typedIn = blocks.flatMap((b) => (b.kind === "question" ? [b.question] : []));
+    notes.push(...questionNotes(typedIn), ...passageNotes(typedIn, skipped));
     if (free) notes.push({ code: "text-blocks", count: free });
     if (q.hasAccessCode) notes.push({ code: "access-code" });
+    if (q.lockdown) notes.push({ code: "lockdown" });
+    if (q.hides) notes.push({ code: q.hides === "answers" ? "answers-hidden" : "results-hidden" });
+    if (q.sectionDates) notes.push({ code: "section-dates" });
+    // Practice can't ask what a teacher grades, so a quiz of only those stays an assessment.
+    const checksItself = typedIn.some((x) => !youGrade(x)) || blocks.some((b) => b.kind === "random" && bankById.get(b.bankId)?.questions.some((x) => !youGrade(x)));
     items.push({
       kind: "quiz", source_id: q.id, title: q.title, unit_source_id: unitOf.get(q.id) ?? null,
-      include: usable > 0, target: looksLikePractice(q) ? "practice" : "assessment", questions,
+      include: usable > 0, target: looksLikePractice(q) && (checksItself || usable === 0) ? "practice" : "assessment", questions,
       content: {
         blocks,
         pictures: pictureFiles(blocks.flatMap((b) => (b.kind === "question" ? [b.question] : []))),
@@ -528,14 +551,20 @@ function planPages(course: CourseExport, others: PlannedItem[], placeOf: Map<str
   // Canvas shows a published assignment on its own list, in a module or not.
   const worth = new Map(course.grades.groups.map((g) => [g.id, course.grades.weighted ? g.weight : 1]));
   const graded = (d: CourseDoc) => d.role === "assignment" && d.published && Boolean(d.grade?.counts && (d.grade.points ?? 0) > 0 && worth.get(d.grade.group ?? ""));
+  /** A page with nothing on it: no words, pictures, videos or files. */
+  const isBlank = (d: CourseDoc) =>
+    (d.role === "page" || d.role === "front") && !/<(img|iframe|video|audio|object|embed)\b/i.test(d.html) && d.html.replace(/<[^>]*>|&nbsp;|&#160;|\u00a0|\s/g, "") === "";
   const include = (d: CourseDoc) =>
-    d.role === "syllabus" || (d.role === "front" ? !onlyModuleLinks(d.html) : d.moduleId !== null || graded(d));
+    !isBlank(d) && (d.role === "syllabus" || (d.role === "front" ? !onlyModuleLinks(d.html) : d.moduleId !== null || graded(d)));
   for (const d of course.docs) {
     const paths = filesUsedBy(d.html);
     for (const p of paths) used.add(p);
     const notes: Note[] = [];
     const assignment = d.role === "assignment" ? assignmentPlan(d) : null;
     if (assignment) notes.push(...assignment.notes);
+    if (d.sectionDates) notes.push({ code: "section-dates" });
+    if (d.postsByHand && assignment?.target === "hand_in") notes.push({ code: "posted-by-hand" });
+    if (isBlank(d)) notes.push({ code: "blank-page" });
     if (d.role === "front" && onlyModuleLinks(d.html)) notes.push({ code: "front-only-links" });
     pages.push({
       kind: "page", source_id: d.id, title: d.title, unit_source_id: d.role === "front" || d.role === "syllabus" ? null : d.moduleId,

@@ -171,8 +171,10 @@ Leave the year out of dates in the current school year.
 - [ ] **Support profile** for each student ("Designed as one" › 6).
 - [ ] **Rosters** from the school's system, and **grades sent back** to it, so
   nothing is typed twice ("Leaving Canvas", 2026-12-18).
-- [ ] **Canvas import:** old quizzes (2026-12-22, item 1), then essays, matching,
-  dropdowns, ordering and hot spot questions. Canvas rubrics come over with full
+- [ ] **Canvas import:** old quizzes and essays, matching, ordering, sorting, hot
+  spot and file upload questions are built (`docs/review/question-types.md`, part
+  8). Left: feedback for each answer choice, passages that are only a video, text
+  between questions, and formula questions. Canvas rubrics come over with full
   rubrics (2026-12-23, item 2).
 - [ ] **Grading:** essays and typed or file hand-ins (2026-12-18, items 1 and 2),
   full rubrics (2026-12-23, item 2), part credit for units and sig figs
@@ -879,8 +881,9 @@ well as New Quizzes do.
 - **Needs first:** a real course export, and a single-quiz export, from a
   teacher who still uses old quizzes. Compare every question with Canvas:
   type, wording, pictures, points, right answers and "pick N from a bank".
-- The one-quiz import's error message only gives the steps for New Quizzes.
-  Give the steps for both.
+- Done (2026-12-23): compared with a real older course, and the one-quiz import
+  gives the steps for both kinds. Left: feedback for each answer choice, and
+  formula questions.
 - Anything an old quiz has that STEMwise can't hold is listed in the import
   report, never dropped silently.
 
@@ -1081,8 +1084,8 @@ What a teacher still needs from Canvas once STEMwise replaces it:
   Link and File items. **Designed:** `docs/units-page-design.md`
   (queued as U2 and U3).
 - Assignment groups and weights: gradebook categories.
-- Typed essays, graded in the grader.
-- Hot spot, matching, dropdowns, ordering and categorizing questions.
+- Typed essays, and hot spot, matching, dropdowns, ordering and categorizing
+  questions: built (`docs/review/question-types.md`, parts 5 to 8).
 - Rubrics: see 2026-12-23, item 2. Outcomes: see 2026-12-23, item 3.
 - Discussions and announcements: decided, see "Designed as one" › 2 and 3.
 - LTI apps, as links only.
@@ -1125,7 +1128,7 @@ Number questions whose numbers change for each student (Canvas "formula"
 questions), with the answer worked out from a formula. Build together with
 2026-12-03, item 1 (numbers from the periodic table).
 
-### 7. Hot spot questions (needs pictures first)
+### 7. Hot spot questions (built: `docs/review/question-types.md`, part 7)
 
 Students click the right spot on a picture (74 such questions in the Canvas
 export). Builds on pictures in questions.

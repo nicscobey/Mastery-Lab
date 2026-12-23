@@ -12,9 +12,12 @@ import type { ImportPicture } from "@/lib/canvas-course/report";
 import { bankPictureFiles, parseCanvasExport, UNUSABLE_PICTURE, type ImportBank, type ImportQuestion } from "@/lib/canvas-qti";
 import { importQuestionBatch, type ImportTarget } from "@/lib/import-actions";
 import { IMPORT_BATCH_SIZE } from "@/lib/import-limits";
+import { gradedSummary } from "@/lib/graded-answers";
 import { numberKeySummary } from "@/lib/number-answer";
+import { isPlaced, placedKeyText, type PlacedSpec, placedSummary } from "@/lib/placed-answers";
 import { classUnitsPath, skillPath } from "@/lib/paths";
 import { plainText, textParts } from "@/lib/question-pictures";
+import { KIND_LABEL } from "@/lib/question-types";
 import { createClient } from "@/lib/supabase/client";
 import { CHOICE_LETTERS } from "@/lib/choice-letters";
 
@@ -53,6 +56,13 @@ export function CanvasImport(props: ImportProps) {
 type PictureState = { done: boolean; results: Record<string, ImportPicture> };
 const NOTHING_SAVED: Record<string, ImportPicture> = {};
 const BUCKET = "question-pictures";
+
+/** A newer question type on one line: its name, its settings and its answer. */
+function specLine({ type, settings }: NonNullable<ImportQuestion["spec"]>) {
+  if (type === "click") return `${KIND_LABEL[type]}. ${placedSummary(type, settings as PlacedSpec)}.`;
+  if (isPlaced(type)) return `${KIND_LABEL[type]}. ${placedKeyText(type, settings as PlacedSpec)}`;
+  return `${KIND_LABEL[type]}. ${gradedSummary(type, settings)}. You grade it, so practice leaves it out.`;
+}
 
 function CanvasImportSteps({
   courseId,
@@ -186,6 +196,8 @@ function CanvasImportSteps({
         ...(q.number ? { number: q.number } : {}),
         ...(q.correctSet ? { correctSet: q.correctSet } : {}),
         ...(q.blanks ? { blanks: q.blanks } : {}),
+        ...(q.spec ? { spec: q.spec } : {}),
+        ...(q.partPoints === false ? { partPoints: false as const } : {}),
         ...(q.pictures
           ? {
               pictures: q.pictures.map((p) => {
@@ -412,7 +424,12 @@ function CanvasImportSteps({
                           Number answer. {numberKeySummary(q.number)}
                         </p>
                       )}
-                      <ul className={q.number || q.blanks ? "hidden" : "mt-3 space-y-1.5"}>
+                      {q.spec && (
+                        <p className="mt-3 rounded-md border border-accent-300 bg-accent-50 px-3 py-1.5 text-accent-900" data-testid="import-preview-spec">
+                          {specLine(q.spec)}
+                        </p>
+                      )}
+                      <ul className={q.number || q.blanks || q.spec ? "hidden" : "mt-3 space-y-1.5"}>
                         {q.choices.map((c, i) => {
                           const correct = q.correctSet ? q.correctSet.includes(i + 1) : i + 1 === q.correctIndex;
                           return (
