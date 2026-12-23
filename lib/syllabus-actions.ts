@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { requireTeacher } from "@/lib/auth";
 import { isUuid } from "@/lib/classes";
-import { richToPlain, sanitizeRich } from "@/lib/rich-text-levels";
+import { cleanSyllabusText } from "@/lib/clean-settings";
 import { createClient } from "@/lib/supabase/server";
 
 // The Syllabus tab (R4): its text, saved as the teacher types, and its
@@ -13,7 +13,6 @@ import { createClient } from "@/lib/supabase/server";
 export type SyllabusResult = { error?: string; retry?: boolean };
 
 const OUT_OF_DATE = "Something on this page is out of date. Reload the page and try again.";
-const MAX_LENGTH = 500_000;
 
 function plain(error: { code?: string; message: string }): SyllabusResult {
   if (error.code === "42501") return { error: "You don't have permission to do that. Reload the page and try again.", retry: false };
@@ -29,13 +28,13 @@ function refresh(courseId: string) {
 export async function saveSyllabus(courseId: string, html: string): Promise<SyllabusResult> {
   await requireTeacher();
   if (!isUuid(courseId) || typeof html !== "string") return { error: OUT_OF_DATE, retry: false };
-  const clean = sanitizeRich(html, "full");
-  if (clean.length > MAX_LENGTH) return { error: "The syllabus is too long to save. Move some of it into a resource.", retry: false };
+  const cleaned = cleanSyllabusText(html);
+  if (!cleaned.clean) return cleaned;
   const supabase = await createClient();
   const { error } = await supabase.rpc("save_syllabus", {
     p_course_id: courseId,
-    p_body_html: clean,
-    p_body_text: richToPlain(clean, "full").slice(0, 200_000),
+    p_body_html: cleaned.clean.html,
+    p_body_text: cleaned.clean.text,
   });
   if (error) return plain(error);
   refresh(courseId);

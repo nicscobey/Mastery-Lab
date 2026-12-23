@@ -25,6 +25,15 @@ Each has a recommended answer in the place named.
 9. ~~Cleaning up unused picture files~~ **Answered Dec 20: clean up.**
    Built on `picture-cleanup` (below).
 
+# Save changes on work students can open (Dec 23, 2026)
+
+Branch `save-changes`, on top of `d74bb8f`. Review and hand test:
+`docs/review/save-changes.md`. One migration, database first.
+
+- Edits to work students can open wait for **Save changes**; drafts still save by themselves.
+- Leaving asks, and a closed browser loses nothing.
+- A student reading or handing in is told when the teacher changed it.
+
 # Canvas import: grade setup and hand-ins (Dec 23, 2026): live
 
 Branch `claude/canvas-grade-setup`, on top of `claude/student-ready`. Review

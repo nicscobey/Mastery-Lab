@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
+import { useOpenWork } from "@/app/ui/open-work";
 import { primaryButtonClass, secondaryButtonClass } from "@/app/ui/form-styles";
 import { LocalTime } from "@/app/ui/local-time";
 import { useToast } from "@/app/ui/toast";
@@ -20,6 +21,7 @@ import { applyLabel, pendingText } from "@/lib/video-results";
 export function ReplaceVideo({ courseId, videoId, startOpen = false, onDone }: { courseId: string; videoId: string; startOpen?: boolean; onDone?: () => void }) {
   const router = useRouter();
   const toast = useToast();
+  const work = useOpenWork();
   const [replacing, setReplacing] = useState(startOpen);
   const [replacement, setReplacement] = useState<CheckedVideo | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -57,6 +59,9 @@ export function ReplaceVideo({ courseId, videoId, startOpen = false, onDone }: {
               if (r.error) setError(r.error);
               else {
                 setReplacing(false);
+                // The new video starts untrimmed.
+                work?.put("trim", null);
+                work?.touched();
                 onDone?.();
                 toast({ message: r.message ?? "Video replaced" });
                 router.refresh();
@@ -86,6 +91,7 @@ export function ReplaceVideo({ courseId, videoId, startOpen = false, onDone }: {
 export function PendingChanges({ courseId, videoId, students }: { courseId: string; videoId: string; students: number }) {
   const router = useRouter();
   const toast = useToast();
+  const work = useOpenWork();
   const [busy, setBusy] = useState<"undo" | "apply" | null>(null);
   const [error, setError] = useState<string | null>(null);
   const run = async (which: "undo" | "apply") => {
@@ -93,6 +99,7 @@ export function PendingChanges({ courseId, videoId, students }: { courseId: stri
     const r = which === "apply" ? await applyVideoChanges(courseId, videoId) : await undoVideoChanges(courseId, videoId);
     setBusy(null);
     if (r.error) return setError(r.error);
+    work?.touched();
     setError(null);
     toast({ message: r.message ?? "Done" });
     router.refresh();

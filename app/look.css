@@ -2103,6 +2103,168 @@ p[class*="rounded"]:is([class*="bg-amber-50"], [class*="bg-red-50"]):not(.messag
   z-index: 27;
 }
 
+/* ---- Save changes (app/ui/save-changes.tsx): along the bottom while edits to open work wait ---- */
+.save-bar {
+  position: fixed;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 40;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem 1.125rem;
+  border-top: 1px solid #7a5200;
+  background: #fff4d1;
+  padding: 0.75rem 2rem calc(0.75rem + env(safe-area-inset-bottom));
+  color: #1a1f26;
+}
+@media (min-width: 1024px) {
+  .save-bar {
+    left: 92px; /* the menu */
+  }
+}
+.save-bar[data-tone="done"] {
+  border-color: #009041;
+  background: #eaf6ee;
+}
+.save-bar-icon {
+  flex: none;
+  color: #6b4700;
+}
+.save-bar[data-tone="done"] .save-bar-icon {
+  color: #00572a;
+}
+.save-bar-words {
+  flex: 1 1 20rem;
+  min-width: 0;
+  font-size: 0.9375rem;
+  line-height: 1.375rem;
+}
+.save-bar-words strong {
+  display: block;
+  font-size: 1.0625rem;
+  line-height: 1.5rem;
+}
+.save-bar-problem {
+  color: #9b1c10;
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+.save-bar-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.625rem;
+}
+@media (max-width: 639px) {
+  .save-bar {
+    padding: 0.75rem 1rem calc(0.75rem + env(safe-area-inset-bottom));
+  }
+  .save-bar-buttons {
+    width: 100%;
+  }
+  .save-bar-buttons .btn {
+    flex: 1 1 auto;
+  }
+  .save-bar-buttons .btn-main {
+    flex: 1 1 100%;
+    order: -1;
+  }
+  /* While typing: one short line over the keyboard. */
+  .save-bar[data-typing][data-tone="wait"] {
+    flex-wrap: nowrap;
+    padding-block: 0.5rem;
+  }
+  .save-bar[data-typing] :is(.save-bar-icon, .save-bar-more) {
+    display: none;
+  }
+  .save-bar[data-typing] .save-bar-words {
+    flex: 1 1 0;
+  }
+  .save-bar[data-typing] .save-bar-buttons {
+    width: auto;
+  }
+}
+@media print {
+  .save-bar {
+    display: none;
+  }
+}
+/* What has focus is never behind the bar. */
+html {
+  scroll-padding-bottom: var(--save-bar, 0);
+}
+/* "Changed" or "New", on a row whose change isn't saved. */
+.change-tag {
+  display: inline-block;
+  border: 1px solid #7a5200;
+  border-radius: 6px;
+  background: #fff4d1;
+  padding: 1px 8px;
+  color: #573a00;
+  font-size: 0.8125rem;
+  line-height: 1.125rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+/* "Your teacher updated this", for a student partway through it. */
+.work-updated {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem 1rem;
+  border: 1px solid #9aa4af;
+  border-radius: 10px;
+  background: #eef0f2;
+  padding: 0.875rem 1.125rem;
+  color: var(--color-navy);
+}
+/* On a long reading it stays in view, wherever they are in it. */
+.work-updated[data-sticky] {
+  position: sticky;
+  bottom: 1rem;
+  z-index: 30;
+  box-shadow: 0 6px 20px rgb(20 26 34 / 0.18);
+}
+.work-updated > svg {
+  flex: none;
+}
+.work-updated-words {
+  flex: 1 1 16rem;
+  min-width: 0;
+  color: #1c232b;
+  font-size: 0.9375rem;
+  line-height: 1.375rem;
+}
+.work-updated-words strong {
+  display: block;
+  font-size: 1.0625rem;
+  line-height: 1.5rem;
+}
+.change-list {
+  margin-top: 0.75rem;
+  border: 1px solid var(--color-itemline);
+  border-radius: 10px;
+  overflow: hidden;
+  font-size: 1rem;
+}
+.change-list li {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  padding: 0.75rem 1rem;
+  overflow-wrap: anywhere;
+}
+.change-list li:nth-child(even) {
+  background: var(--color-gray);
+}
+.change-list strong {
+  color: var(--color-navy);
+}
+.change-list s {
+  color: #4a535e;
+}
+
 /* Links in the white top, such as the way back, are navy. */
 .page-top:not(.focus-bar) a:not(.btn, .page-tab, .menu-item, .chip, [class*="bg-"]) {
   color: var(--color-navy);

@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { authFile, seed } from "./seed-data";
-import { acceptConfirm, closeTour, unit } from "./helpers";
+import { acceptConfirm, closeTour, saveChanges, unit } from "./helpers";
 import { serveClip } from "./video-clip";
 
 // Unit videos, V2 (docs/unit-videos-design.md; docs/review/unit-video-questions.md):
@@ -225,6 +225,8 @@ test("3. the teacher sees the score; a credit change waits as Not applied yet", 
   // Since V3, a change that would move a score waits until the teacher applies it.
   await page.getByRole("tab", { name: "Settings" }).click();
   await page.getByTestId("video-credit").getByLabel("Full points").check();
+  await saveChanges(page);
+  await expect(page.getByTestId("saved-bar")).toContainText("would change scores students already have");
   const pending = page.getByTestId("video-pending");
   await expect(pending.getByTestId("video-pending-text")).toHaveText("This changes 1 student's score.");
   await pending.getByTestId("video-pending-undo").click();

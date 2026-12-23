@@ -1,6 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { expect, test, type Page } from "@playwright/test";
-import { closeTour, settled } from "./helpers";
+import { closeTour, saveChanges, settled } from "./helpers";
 import { check } from "./look";
 import { seed } from "./seed-data";
 
@@ -96,8 +96,7 @@ test("the teacher: Grades opens on this quarter with the semester beside it; wor
   const counts = page.getByTestId("counts-in");
   await expect(counts.locator("option")).toHaveText(["Quarter 2 (from its due date)", "Quarter 1", "Quarter 2", "Quarter 3", "Quarter 4"]);
   await counts.selectOption({ label: "Quarter 1" });
-  // The check beside it: see-through until the save is done.
-  await expect(counts.locator("..").getByTestId("saved-check")).toHaveAttribute("data-visible", "true");
+  await saveChanges(page);
 
   // Quarter 1 is 100%, Quarter 2 is 75%: half each, whatever the categories weigh.
   await page.goto(`/classes/${made.courseId}/grades?unit=all`);

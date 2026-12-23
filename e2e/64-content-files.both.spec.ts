@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { authFile, seed } from "./seed-data";
+import { saveChanges } from "./helpers";
 import { pdf, png } from "./test-files";
 
 // Files and pictures stored in STEMwise (docs/resources-design.md §3, R2):
@@ -42,8 +43,7 @@ test("1. the teacher attaches a PDF and a picture; they save, and the storage me
   await picture.getByTestId("file-picture-size").selectOption("medium");
   await expect(picture).not.toContainText("No description yet");
 
-  await expect(field.getByTestId("saved-check")).toHaveAttribute("data-visible", "true");
-  await expect(page.getByTestId("save-status")).toHaveAttribute("data-state", "saved");
+  await saveChanges(page);
   await page.reload();
   await expect(box.getByTestId("editor-file-card")).toContainText("Lab sheet.pdf");
   await expect(box.getByTestId("file-picture-alt")).toHaveValue("A flask of blue liquid");
@@ -93,7 +93,7 @@ test("3. a picture added inside a bulleted list are still there after a reload, 
   await input.setInputFiles({ name: "listed.png", mimeType: "image/png", buffer: png(320, 240, browserName === "webkit" ? [20, 160, 90] : [160, 20, 90]) });
   await expect(box.locator("li").getByTestId("editor-file-picture").locator("img")).toBeVisible();
   await box.locator("li").getByTestId("file-picture-alt").fill("A flask in a list");
-  await expect(page.getByTestId("save-status")).toHaveAttribute("data-state", "saved");
+  await saveChanges(page);
   await page.reload();
   await expect(box.locator("li").getByTestId("file-picture-alt")).toHaveValue("A flask in a list");
   await expect(box.locator("li").first()).toContainText("Look at the flask.");

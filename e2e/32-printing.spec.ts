@@ -24,6 +24,7 @@ test.beforeAll(() => {
 
 test("Print…: three versions, keys and the summary grid; the set is saved", async ({ page }) => {
   await page.goto(`/classes/${chem.id}/tests/${quiz.testId}`, { timeout: 90_000 });
+  await page.getByTestId("more-menu").locator("summary").click();
   await page.getByTestId("print-button").click();
   const dialog = page.getByTestId("print-dialog");
   await expect(dialog).toBeVisible();
@@ -75,6 +76,7 @@ test("Print…: three versions, keys and the summary grid; the set is saved", as
 
   // Saved: it's listed the next time.
   await page.goto(`/classes/${chem.id}/tests/${quiz.testId}`);
+  await page.getByTestId("more-menu").locator("summary").click();
   await page.getByTestId("print-button").click();
   await expect(page.getByTestId("print-sets").getByRole("listitem")).toHaveCount(1);
   await expect(page.getByTestId("print-sets")).toContainText("3 different versions, one per copy");
@@ -85,6 +87,7 @@ test("Print…: three versions, keys and the summary grid; the set is saved", as
 
 test("Same version for everyone: one copy and one key, saved as one copy", async ({ page }) => {
   await page.goto(`/classes/${chem.id}/tests/${quiz.testId}`, { timeout: 90_000 });
+  await page.getByTestId("more-menu").locator("summary").click();
   await page.getByTestId("print-button").click();
   const dialog = page.getByTestId("print-dialog");
   await expect(dialog.getByTestId("print-mode-same")).toBeChecked();
@@ -98,6 +101,7 @@ test("Same version for everyone: one copy and one key, saved as one copy", async
   await page.goto(keysHref);
   await expect(page.getByTestId("print-key")).toHaveCount(1);
   await page.goto(`/classes/${chem.id}/tests/${quiz.testId}`);
+  await page.getByTestId("more-menu").locator("summary").click();
   await page.getByTestId("print-button").click();
   await expect(page.getByTestId("print-sets").getByRole("listitem").first()).toContainText("1 copy, the same version for everyone");
 });

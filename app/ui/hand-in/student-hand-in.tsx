@@ -11,6 +11,7 @@ import { CropChoice } from "@/app/ui/hand-in/crop-choice";
 import { Webcam } from "@/app/ui/hand-in/webcam";
 import { ExcusedNote, LateClosedNote } from "@/app/ui/excused-note";
 import { LocalTime } from "@/app/ui/local-time";
+import { HandInUpdated } from "@/app/ui/work-updated";
 import { RichContent } from "@/app/ui/rich-content";
 import { instructionsHasContent } from "@/lib/instructions";
 import { HEIC_MESSAGE, isImageFile, isPdfFile, PageFileError, prepareImage, preparePdf } from "@/lib/hand-in/image";
@@ -70,7 +71,7 @@ async function upload(path: string, blob: Blob, contentType: string, onRetry: ()
   }
 }
 
-export function StudentHandIn({ handIn, studentId, now, back, lateClosed = false }: { handIn: MyHandIn; studentId: string; now: number; back?: React.ReactNode; /** Its semester is closed to late work. */ lateClosed?: boolean }) {
+export function StudentHandIn({ handIn, studentId, version = null, now, back, lateClosed = false }: { handIn: MyHandIn; studentId: string; /** Which version of the instructions this is. */ version?: string | null; now: number; back?: React.ReactNode; /** Its semester is closed to late work. */ lateClosed?: boolean }) {
   const closed = lateClosed || (handIn.closeAt !== null && Date.parse(handIn.closeAt) <= now);
   const late = !handIn.excused && handIn.dueAt !== null && Date.parse(handIn.dueAt) < now;
   const latest = handIn.versions[0] ?? null;
@@ -104,6 +105,16 @@ export function StudentHandIn({ handIn, studentId, now, back, lateClosed = false
       </PageTop>
 
       {handIn.excused && <ExcusedNote what="hand-in" still={latest ? undefined : "There's nothing to hand in."} />}
+
+      {!showReceipt && !handIn.excused && !closed && (
+        <HandInUpdated
+          id={handIn.assignmentId}
+          studentId={studentId}
+          version={version}
+          parts={{ html: handIn.instructionsHtml, points: handIn.points, rubric: handIn.rubric.map(({ title, points }) => ({ title, points })) }}
+          photos={handIn.draft.length}
+        />
+      )}
 
       {instructionsHasContent(handIn.instructionsHtml) && (
         <div className="rounded-lg border border-slate-300 bg-white px-4 py-3 text-sm text-slate-800" data-testid="hand-in-instructions">

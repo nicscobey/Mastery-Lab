@@ -4,8 +4,8 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { requireTeacher } from "@/lib/auth";
 import { isUuid } from "@/lib/classes";
+import { cleanResourceText } from "@/lib/clean-settings";
 import { classUnitsPath, resourcePath } from "@/lib/paths";
-import { richToPlain, sanitizeRich } from "@/lib/rich-text-levels";
 import { createClient } from "@/lib/supabase/server";
 
 // Resources in units (docs/resources-design.md §4, R3): a new one, its title
@@ -16,7 +16,6 @@ import { createClient } from "@/lib/supabase/server";
 export type ResourceResult = { error?: string; retry?: boolean; ok?: boolean; savedAt?: string };
 
 const OUT_OF_DATE = "Something on this page is out of date. Reload the page and try again.";
-const RESOURCE_MAX_LENGTH = 500_000;
 
 function plain(error: { code?: string; message: string }): { error: string; retry: boolean } {
   if (error.code === "42501") return { error: "You don't have permission to do that. Reload the page and try again.", retry: false };
@@ -51,21 +50,9 @@ export async function newResource(courseId: string, unitId: string | null, title
 export async function saveResource(courseId: string, resourceId: string, change: { title?: string; html?: string }): Promise<ResourceResult> {
   await requireTeacher();
   if (!isUuid(courseId) || !isUuid(resourceId) || !change || typeof change !== "object") return { error: OUT_OF_DATE, retry: false };
-  let title: string | null = null;
-  if (change.title !== undefined) {
-    if (typeof change.title !== "string") return { error: OUT_OF_DATE, retry: false };
-    title = change.title.trim();
-    if (!title) return { error: "Give the resource a title.", retry: false };
-    if (title.length > 200) return { error: "Keep the title to 200 letters or fewer.", retry: false };
-  }
-  let html: string | null = null;
-  let text: string | null = null;
-  if (change.html !== undefined) {
-    if (typeof change.html !== "string") return { error: OUT_OF_DATE, retry: false };
-    html = sanitizeRich(change.html, "full");
-    if (html.length > RESOURCE_MAX_LENGTH) return { error: "This resource is too long to save. Split it into two resources.", retry: false };
-    text = richToPlain(html, "full").slice(0, 200_000);
-  }
+  const cleaned = cleanResourceText(change);
+  if (!cleaned.clean) return cleaned;
+  const { title, html, text } = cleaned.clean;
   if (title === null && html === null) return { ok: true };
   const supabase = await createClient();
   const { data, error } = await supabase.rpc("save_resource", { p_resource_id: resourceId, p_title: title, p_body_html: html, p_body_text: text });

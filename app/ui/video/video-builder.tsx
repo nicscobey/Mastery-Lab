@@ -5,8 +5,9 @@ import { GradeCategoryRow, PICK_CATEGORY, SemesterRow, type CategoryChoice } fro
 import { useRouter } from "next/navigation";
 import { useId, useRef, useState, useTransition } from "react";
 import { DateTimeInput } from "@/app/ui/assessment-periods";
-import { ChoiceField, NotDefault, Row, SwitchField } from "@/app/ui/assessment-settings";
+import { categorySpec, ChoiceField, labelOf, NotDefault, Row, SwitchField } from "@/app/ui/assessment-settings";
 import { BuilderShell } from "@/app/ui/builder-shell";
+import { holdFor, onOff, settingSpec, useHold, useOpenWork, type FieldSpec } from "@/app/ui/open-work";
 import { inputClass, primaryButtonClass, secondaryButtonClass } from "@/app/ui/form-styles";
 import { ConfirmDatesRow, useWorkDates } from "@/app/ui/confirm-dates";
 import { SavedCheck, useAutosave } from "@/app/ui/save-status";
@@ -16,6 +17,7 @@ import { LinkProblem, PendingChanges, ReplaceVideo } from "@/app/ui/video/video-
 import { ResultsPanel } from "@/app/ui/video/video-results";
 import { VideoPlayer, type PlayerHandle } from "@/app/ui/video/video-player";
 import type { TabStatus } from "@/lib/assessment-page";
+import { changeLine } from "@/lib/open-work";
 import { assignVideo, saveVideoLength, saveVideoPeriod, saveVideoSettings } from "@/lib/video-actions";
 import type { TeacherVideo, VideoPeriodRow, VideoSkill, VideoStudentRow } from "@/lib/video-data";
 import type { VideoAnswer } from "@/lib/video-results";
@@ -362,14 +364,28 @@ function VideoTabPanel({
   );
 }
 
+type Trim = { start: number | null; end: number | null };
+const trimText = ({ start, end }: Trim) =>
+  start === null && end === null ? "The whole video" : `${formatTime(start ?? 0)} to ${end === null ? "the end" : formatTime(end)}`;
+const trimSpec = (video: TeacherVideo): FieldSpec<Trim> => ({
+  key: "trim",
+  op: "settings",
+  saved: { start: video.startSeconds || null, end: video.endSeconds },
+  send: (v) => ({ start_seconds: v.start, end_seconds: v.end }),
+  read: (sent) => {
+    const v = sent as { start_seconds: number | null; end_seconds: number | null };
+    return { start: v.start_seconds, end: v.end_seconds };
+  },
+  lines: (was, now) => [{ label: "What plays", was: trimText(was), now: trimText(now) }],
+});
+
 function TrimFields({ courseId, video, disabled }: { courseId: string; video: TeacherVideo; disabled: boolean }) {
   const id = useId();
-  const [start, setStart] = useState(video.startSeconds ? formatTime(video.startSeconds) : "");
-  const [end, setEnd] = useState(video.endSeconds ? formatTime(video.endSeconds) : "");
-  const [on, setOn] = useState(video.startSeconds !== null || video.endSeconds !== null);
-  const save = useAutosave((v: { start: number | null; end: number | null }) =>
-    saveVideoSettings(courseId, video.id, { start_seconds: v.start, end_seconds: v.end }),
-  );
+  const hold = useHold(trimSpec(video));
+  const [start, setStart] = useState(hold.start.start ? formatTime(hold.start.start) : "");
+  const [end, setEnd] = useState(hold.start.end ? formatTime(hold.start.end) : "");
+  const [on, setOn] = useState(hold.start.start !== null || hold.start.end !== null);
+  const save = useAutosave((v: Trim) => saveVideoSettings(courseId, video.id, { start_seconds: v.start, end_seconds: v.end }), { hold });
   const s = parseTime(start);
   const e = parseTime(end);
   const unreadable = (start.trim() !== "" && s === null) || (end.trim() !== "" && e === null);
@@ -437,8 +453,9 @@ function TrimFields({ courseId, video, disabled }: { courseId: string; video: Te
 
 function NoteField({ courseId, video, disabled }: { courseId: string; video: TeacherVideo; disabled: boolean }) {
   const id = useId();
-  const [note, setNote] = useState(video.note);
-  const save = useAutosave((v: string) => saveVideoSettings(courseId, video.id, { note: v }), { delay: 1000 });
+  const hold = useHold({ ...settingSpec("note", "Note to students", video.note, (v) => v), lines: (was: string, now: string) => [changeLine("Note to students", was, now)] });
+  const [note, setNote] = useState(hold.start);
+  const save = useAutosave((v: string) => saveVideoSettings(courseId, video.id, { note: v }), { delay: 1000, hold });
   return (
     <div>
       <div className="flex items-center gap-2">
@@ -470,6 +487,11 @@ function NoteField({ courseId, video, disabled }: { courseId: string; video: Tea
 // ---------------------------------------------------------------------------
 // Settings
 
+const SKIP_CHOICES: [SkipMode, string][] = [
+  ["watched", "Only to parts they've already watched"],
+  ["free", "Skip freely"],
+];
+
 function SettingsPanel({
   semesterRow,
   courseId,
@@ -491,31 +513,48 @@ function SettingsPanel({
   category: string | null;
   onCategorySaved: (categoryId: string | null) => void;
 }) {
-  const [values, setValues] = useState({
-    skipMode: video.skipMode,
-    maxSpeed: video.maxSpeed,
-    captionsOn: video.captionsOn,
-    triesPerQuestion: video.triesPerQuestion,
-    laterTryCredit: video.pendingCredit ?? video.laterTryCredit,
-    showAnswerAfter: video.showAnswerAfter,
-    rewatchWithAnswers: video.rewatchWithAnswers,
-  });
+  const work = useOpenWork();
+  const hold = {
+    skipMode: holdFor(work, settingSpec<SkipMode>("skip_mode", "Skipping ahead", video.skipMode, (v) => labelOf(SKIP_CHOICES, v))),
+    maxSpeed: holdFor(work, settingSpec("max_speed", "Fastest playback speed", video.maxSpeed, (v) => `${v}×`)),
+    captionsOn: holdFor(work, settingSpec("captions_on", "Captions on to start", video.captionsOn, onOff)),
+    tries: holdFor(
+      work,
+      settingSpec("tries_per_question", "Tries per question", video.triesPerQuestion, (v) => TRIES_CHOICES.find(([value]) => value === triesValue(v))?.[1] ?? String(v)),
+    ),
+    credit: holdFor(
+      work,
+      settingSpec<LaterTryCredit>("later_try_credit", "A right answer on a later try earns", video.pendingCredit ?? video.laterTryCredit, (v) => CREDIT_LABELS[v]),
+    ),
+    showAnswerAfter: holdFor(work, settingSpec("show_answer_after", "Show the right answer after the last try", video.showAnswerAfter, onOff)),
+    rewatch: holdFor(work, settingSpec("rewatch_with_answers", "Rewatch with answers after finishing", video.rewatchWithAnswers, onOff)),
+    category: holdFor(work, categorySpec(savedCategory, categories)),
+  };
+  const [values, setValues] = useState(() => ({
+    skipMode: hold.skipMode.start,
+    maxSpeed: hold.maxSpeed.start,
+    captionsOn: hold.captionsOn.start,
+    triesPerQuestion: hold.tries.start,
+    laterTryCredit: hold.credit.start,
+    showAnswerAfter: hold.showAnswerAfter.start,
+    rewatchWithAnswers: hold.rewatch.start,
+  }));
   // What was picked here, until it's saved (or refused).
   const [pickedCategory, setPickedCategory] = useState<string | null>(null);
-  const category = pickedCategory ?? savedCategory ?? "";
+  const category = pickedCategory ?? (hold.category.edit ? hold.category.start : savedCategory) ?? "";
   const changed = videoSettingsNotDefault(values);
   const tag = (k: Parameters<typeof changed.has>[0]) => (changed.has(k) ? <NotDefault /> : null);
   const speedId = useId();
   const triesId = useId();
   const categoryId = useId();
-  const speed = useAutosave((v: number) => saveVideoSettings(courseId, video.id, { max_speed: v }));
-  const tries = useAutosave((v: number | null) => saveVideoSettings(courseId, video.id, { tries_per_question: v }));
+  const speed = useAutosave((v: number) => saveVideoSettings(courseId, video.id, { max_speed: v }), { hold: hold.maxSpeed });
+  const tries = useAutosave((v: number | null) => saveVideoSettings(courseId, video.id, { tries_per_question: v }), { hold: hold.tries });
   const cat = useAutosave(async (v: string | null) => {
     const r = await setVideoCategory(courseId, activityId, v);
     if (!r.error) onCategorySaved(v);
     setPickedCategory(null);
     return r;
-  });
+  }, { hold: hold.category });
   const disabled = video.archived;
   const graded = questions.filter((q) => q.kind !== "reflection" && q.graded).length;
   const hasQuestions = questions.length > 0 && video.source !== "drive";
@@ -589,6 +628,7 @@ function SettingsPanel({
             value={values.laterTryCredit}
             choices={(["full", "half", "none"] as const).map((c) => [c, CREDIT_LABELS[c]] as [LaterTryCredit, string])}
             save={(v) => saveVideoSettings(courseId, video.id, { later_try_credit: v })}
+            hold={hold.credit}
             onChange={(v) => setValues((x) => ({ ...x, laterTryCredit: v }))}
             disabled={disabled}
             tag={tag("laterTryCredit")}
@@ -598,6 +638,7 @@ function SettingsPanel({
             label="Show the right answer after the last try"
             value={values.showAnswerAfter}
             save={(v) => saveVideoSettings(courseId, video.id, { show_answer_after: v })}
+            hold={hold.showAnswerAfter}
             onChange={(v) => setValues((x) => ({ ...x, showAnswerAfter: v }))}
             disabled={disabled}
             tag={tag("showAnswerAfter")}
@@ -608,6 +649,7 @@ function SettingsPanel({
             hint="Students see every right answer once they've finished. Their score doesn't change."
             value={values.rewatchWithAnswers}
             save={(v) => saveVideoSettings(courseId, video.id, { rewatch_with_answers: v })}
+            hold={hold.rewatch}
             onChange={(v) => setValues((x) => ({ ...x, rewatchWithAnswers: v }))}
             disabled={disabled}
             tag={tag("rewatchWithAnswers")}
@@ -618,11 +660,9 @@ function SettingsPanel({
       <ChoiceField<SkipMode>
         legend="Skipping ahead"
         value={values.skipMode}
-        choices={[
-          ["watched", "Only to parts they've already watched"],
-          ["free", "Skip freely"],
-        ]}
+        choices={SKIP_CHOICES}
         save={(v) => saveVideoSettings(courseId, video.id, { skip_mode: v })}
+        hold={hold.skipMode}
         onChange={(v) => setValues((x) => ({ ...x, skipMode: v }))}
         disabled={disabled}
         tag={tag("skipMode")}
@@ -653,6 +693,7 @@ function SettingsPanel({
         hint="When the video has captions. Students can turn them off."
         value={values.captionsOn}
         save={(v) => saveVideoSettings(courseId, video.id, { captions_on: v })}
+        hold={hold.captionsOn}
         onChange={(v) => setValues((x) => ({ ...x, captionsOn: v }))}
         disabled={disabled}
         tag={tag("captionsOn")}

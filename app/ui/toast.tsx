@@ -45,7 +45,7 @@ function Toasts({ children }: { children: React.ReactNode }) {
       <div
         role="status"
         aria-live="polite"
-        className="pointer-events-none fixed inset-x-0 bottom-4 z-50 flex justify-center px-4"
+        className="pointer-events-none fixed inset-x-0 bottom-[calc(1rem+var(--save-bar,0px))] z-50 flex justify-center px-4"
       >
         {toast && (
           <div

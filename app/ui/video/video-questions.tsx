@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useCallback, useId, useRef, useState, useTransition } from "react";
 import { inputClass, primaryButtonClass, secondaryButtonClass } from "@/app/ui/form-styles";
 import { NumberAnswerFields } from "@/app/ui/number-answer-fields";
+import { holdFor, useOpenWork, type FieldSpec } from "@/app/ui/open-work";
 import { useAutosave } from "@/app/ui/save-status";
 import { useToast } from "@/app/ui/toast";
 import type { VideoSkill } from "@/lib/video-data";
@@ -47,6 +48,16 @@ import { MAX_CHOICES } from "@/lib/choice-letters";
 // copies of bank questions there.
 
 
+/** One question's place in the video, on work students can open. */
+const timeSpec = (q: TeacherQuestion, index: number): FieldSpec<number> => ({
+  key: `time.${q.id}`,
+  op: "question_time",
+  saved: q.at,
+  send: (at) => ({ id: q.id, at }),
+  read: (sent) => (sent as { at: number }).at,
+  lines: (was, now) => [{ id: q.id, label: `Question ${index + 1}`, was: `At ${formatTime(was)}`, now: `At ${formatTime(now)}` }],
+});
+
 export function QuestionTimeline({
   courseId,
   questions,
@@ -71,7 +82,11 @@ export function QuestionTimeline({
   // "Saving…" / "✓ Saved" (or the error) like every other change.
   // Each move remembers the saved time it started from: once the server's
   // time changes (saved and refreshed, or edited), the move steps aside.
-  const [moved, setMoved] = useState<Record<string, { at: number; base: number }>>({});
+  // On a video students can open, a move waits for Save changes instead.
+  const work = useOpenWork();
+  const [moved, setMoved] = useState<Record<string, { at: number; base: number }>>(() =>
+    Object.fromEntries(questions.map((q, i) => [q.id, { at: holdFor(work, timeSpec(q, i)).start, base: q.at }])),
+  );
   const pending = useRef<Record<string, number>>({});
   const mover = useAutosave(
     async (moves: Record<string, number>) => {
@@ -86,6 +101,8 @@ export function QuestionTimeline({
     { delay: 700 },
   );
   const save = (id: string, at: number, wait: number) => {
+    const i = byTime(questions).findIndex((q) => q.id === id);
+    if (i >= 0 && holdFor(work, timeSpec(byTime(questions)[i], i)).put(at)) return;
     pending.current = { ...pending.current, [id]: at };
     if (wait === 0) mover.saveNow({ ...pending.current });
     else mover.schedule({ ...pending.current });
@@ -136,7 +153,7 @@ export function QuestionTimeline({
                 const el = e.target as HTMLElement;
                 if (!el.hasPointerCapture(e.pointerId)) return;
                 el.releasePointerCapture(e.pointerId);
-                if (at !== q.at) save(q.id, at, 0);
+                if (at !== q.at || work?.edits.some((x) => x.key === `time.${q.id}`)) save(q.id, at, 0);
               }}
               className={`absolute top-1/2 flex size-7 -translate-x-1/2 -translate-y-1/2 touch-none items-center justify-center rounded-full border-2 text-xs font-semibold ${
                 selectedId === q.id ? "border-brand-700 bg-brand-600 text-white" : "border-white bg-amber-500 text-white hover:bg-amber-600"
@@ -666,7 +683,7 @@ export function QuestionEditor({
       )}
       <div className="flex flex-wrap items-center gap-2">
         <button type="button" className={primaryButtonClass} disabled={pending || uploading || pictureFailed} aria-busy={pending} onClick={save} data-testid="question-save">
-          {pending ? "Saving…" : question ? "Save changes" : "Add question"}
+          {pending ? "Saving…" : question ? "Save question" : "Add question"}
         </button>
         {saved && (
           <span role="status" className="text-sm font-medium text-emerald-700">
@@ -681,6 +698,7 @@ export function QuestionEditor({
 
 /** "Save to question bank" and "Remove question". */
 function QuestionExtras({ courseId, question, skillId, onRemoved }: { courseId: string; question: TeacherQuestion; skillId: string | null; onRemoved: () => void }) {
+  const work = useOpenWork();
   const router = useRouter();
   const toast = useToast();
   const [error, setError] = useState<string | null>(null);
@@ -725,6 +743,7 @@ function QuestionExtras({ courseId, question, skillId, onRemoved }: { courseId: 
               if (r.error) setError(r.error);
               else {
                 toast({ message: r.message ?? "Question removed" });
+                work?.put(`time.${question.id}`, null);
                 onRemoved();
                 router.refresh();
               }

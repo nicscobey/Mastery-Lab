@@ -4,13 +4,12 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { requireTeacher } from "@/lib/auth";
 import { isUuid } from "@/lib/classes";
+import { cleanAssessmentSettings } from "@/lib/clean-settings";
 import { isCalculator, type AfterLock, type DueRule, type QuickFill } from "@/lib/assessment-page";
 import { RELOAD, TRY_AGAIN, saveError } from "@/lib/db-errors";
 import { toAttemptCounts, toAttemptsAllowed, toAttemptWait, type AttemptCounts, type AttemptWait } from "@/lib/gradebook";
 import { testPath } from "@/lib/paths";
 import { isSheetId } from "@/lib/reference-sheets/registry";
-import { INSTRUCTIONS_MAX_LENGTH, instructionsHasContent } from "@/lib/instructions";
-import { sanitizeRich } from "@/lib/rich-text-levels";
 import { isDate, meetingOn, nextDate, shortDate, zonesOf, type Meeting } from "@/lib/school-meetings";
 import { todayIn } from "@/lib/school-calendar";
 import { createClient } from "@/lib/supabase/server";
@@ -44,48 +43,13 @@ export async function addAssessment(courseId: string, unitId: string | null): Pr
   redirect(`${testPath(courseId, data)}?new=1`);
 }
 
-const BOOLEAN_KEYS = new Set(["shuffle_questions", "shuffle_choices", "one_at_a_time", "allow_back", "show_answers"]);
-
 /** Any of the item's settings (database keys), checked here first, then by the database. */
 export async function saveAssessmentSettings(courseId: string, testId: string, settings: Record<string, unknown>): Promise<AssessmentResult> {
   await requireTeacher();
   if (!isUuid(courseId) || !isUuid(testId) || !settings || typeof settings !== "object" || Object.keys(settings).length === 0) return invalid;
-  const clean: Record<string, unknown> = {};
-  for (const [key, value] of Object.entries(settings)) {
-    if (key === "title") {
-      const title = typeof value === "string" ? value.trim().replace(/\s+/g, " ") : "";
-      if (!title) return { error: "Give it a name.", retry: false };
-      if (title.length > 200) return { error: "Keep the name to 200 characters or fewer.", retry: false };
-      clean.title = title;
-    } else if (key === "instructions_html") {
-      if (typeof value !== "string") return invalid;
-      const html = sanitizeRich(value, "full");
-      if (html.length > INSTRUCTIONS_MAX_LENGTH) return { error: "These instructions are too long to save. Shorten them, or put the long part in a resource.", retry: false };
-      clean.instructions_html = instructionsHasContent(html) ? html : "";
-    } else if (key === "time_limit_minutes") {
-      if (typeof value !== "number" || !Number.isInteger(value) || value < 1 || value > 300) return { error: "1 to 300 minutes.", retry: false };
-      clean[key] = value;
-    } else if (BOOLEAN_KEYS.has(key)) {
-      if (typeof value !== "boolean") return invalid;
-      clean[key] = value;
-    } else if (key === "calculator") {
-      if (!isCalculator(value)) return invalid;
-      clean[key] = value;
-    } else if (key === "reference_sheet_ids") {
-      if (!Array.isArray(value) || !value.every((v) => typeof v === "string" && isSheetId(v))) return invalid;
-      clean[key] = value;
-    } else if (key === "results_release") {
-      if (value !== "on_submit" && value !== "after_close" && value !== "manual") return invalid;
-      clean[key] = value;
-    } else if (key === "code_lock_after") {
-      if (value !== null && (typeof value !== "number" || !Number.isInteger(value) || value < 3 || value > 20)) {
-        return { error: "Use 3 to 20.", retry: false };
-      }
-      clean[key] = value;
-    } else {
-      return invalid;
-    }
-  }
+  const cleaned = cleanAssessmentSettings(settings);
+  if (!cleaned.clean) return cleaned;
+  const clean = cleaned.clean;
   const supabase = await createClient();
   const { error } = await supabase.rpc("save_assessment_settings", { p_assessment_id: testId, p_settings: clean });
   if (error) return saveError(error);

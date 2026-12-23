@@ -3,6 +3,7 @@ import Link from "next/link";
 import { OnlyTestStudent } from "@/app/ui/only-test-student";
 import { notFound, redirect } from "next/navigation";
 import { Suspense } from "react";
+import { SaveChanges } from "@/app/ui/save-changes";
 import { ActionButton } from "@/app/ui/action-button";
 import { MoreMenu } from "@/app/ui/assessment-after";
 import { ClassSkeleton } from "@/app/ui/class-header";
@@ -13,6 +14,8 @@ import { PracticeSkills, type SkillChoice } from "@/app/ui/practice-skills";
 import { PracticeUnitMenu } from "@/app/ui/practice-unit";
 import { ReviewClasses } from "@/app/ui/review-classes";
 import { requireTeacher } from "@/lib/auth";
+import { seenBy, whenOpen } from "@/lib/open-work";
+import { getOpenWork } from "@/lib/open-work-data";
 import { getItemSemester } from "@/lib/semester-data";
 import { getCanvasDue } from "@/lib/canvas-due";
 import { getClassContent } from "@/lib/class-content";
@@ -90,6 +93,8 @@ async function Practice({ courseId, reviewId, tab: tabParam, isNew }: { courseId
     .map((p) => ({ id: p.id, label: p.label, linked: p.linked, timeZone: p.timeZone }));
   const rows = [...page.rows].sort((a, b) => a.label.localeCompare(b.label, undefined, { numeric: true }));
   const classRows = assignedCount > 0 ? sortClassRows(await getReviewClasses(review.assignments, review)) : [];
+  const whenItOpens = whenOpen(rows, now);
+  const work = await getOpenWork("practice", review.id);
   const firstLive = rows.find((r) => !r.archived);
 
   const duplicate = <ActionButton action={act("duplicate")} label="Duplicate" pendingLabel="Duplicating…" />;
@@ -115,87 +120,97 @@ async function Practice({ courseId, reviewId, tab: tabParam, isNew }: { courseId
   );
 
   return (
-    <PracticeShell
+    <SaveChanges
       courseId={courseId}
-      reviewId={review.id}
-      breadcrumb={
-        <nav aria-label="Breadcrumb" className="flex flex-wrap items-center gap-1.5 text-sm text-slate-600">
-          <Link href={classPath(courseId)} className="font-medium hover:text-slate-900">
-            {content.course.name}
-          </Link>
-          <span aria-hidden>/</span>
-          <Link href={classUnitsPath(courseId)} className="font-medium hover:text-slate-900">
-            {unit?.title ?? "No unit"}
-          </Link>
-          {review.activityId && !review.archived && (
-            <PracticeUnitMenu
+      kind="practice"
+      itemId={review.id}
+      open={!review.archived && whenItOpens.open}
+      opensAt={review.archived ? null : whenItOpens.opensAt}
+      who={seenBy(rows.filter((r) => !r.archived && Date.parse(r.opensAt) <= now).map((r) => r.label))}
+      work={work}
+    >
+      <PracticeShell
+        courseId={courseId}
+        reviewId={review.id}
+        breadcrumb={
+          <nav aria-label="Breadcrumb" className="flex flex-wrap items-center gap-1.5 text-sm text-slate-600">
+            <Link href={classPath(courseId)} className="font-medium hover:text-slate-900">
+              {content.course.name}
+            </Link>
+            <span aria-hidden>/</span>
+            <Link href={classUnitsPath(courseId)} className="font-medium hover:text-slate-900">
+              {unit?.title ?? "No unit"}
+            </Link>
+            {review.activityId && !review.archived && (
+              <PracticeUnitMenu
+                courseId={courseId}
+                activityId={review.activityId}
+                unitId={review.unitId}
+                units={content.units.map((u) => ({ id: u.id, title: u.title }))}
+              />
+            )}
+            <span aria-hidden>/</span>
+            <span className="text-slate-900">Practice</span>
+          </nav>
+        }
+        title={settings.title}
+        assigned={assignedCount}
+        archived={review.archived}
+        notice={!review.archived && classRows.some((r) => r.hasAttempts) ? await OnlyTestStudent({ kind: "practice", itemId: review.id, periods: content.periods }) : null}
+        previewHref={selected.length > 0 ? practicePreviewPath(courseId, review.id) : null}
+        progressHref={firstLive && rows.filter((r) => !r.archived).length === 1 ? practicePeriodPath(courseId, review.id, firstLive.periodId) : null}
+        categoryId={settings.categoryId}
+        initialTab={tab}
+        isNew={isNew}
+        showTip={!tutorials.has("autosave_tip")}
+        statuses={statuses}
+        more={more}
+        panels={{
+          skills: (
+            <PracticeSkills
               courseId={courseId}
-              activityId={review.activityId}
+              reviewId={review.id}
               unitId={review.unitId}
               units={content.units.map((u) => ({ id: u.id, title: u.title }))}
+              selected={selected}
+              skills={[...selected, ...review.available.map(toChoice)]}
+              assigned={assignedCount}
+              editable={!review.archived}
             />
-          )}
-          <span aria-hidden>/</span>
-          <span className="text-slate-900">Practice</span>
-        </nav>
-      }
-      title={settings.title}
-      assigned={assignedCount}
-      archived={review.archived}
-      notice={!review.archived && classRows.some((r) => r.hasAttempts) ? await OnlyTestStudent({ kind: "practice", itemId: review.id, periods: content.periods }) : null}
-      previewHref={selected.length > 0 ? practicePreviewPath(courseId, review.id) : null}
-      progressHref={firstLive && rows.filter((r) => !r.archived).length === 1 ? practicePeriodPath(courseId, review.id, firstLive.periodId) : null}
-      categoryId={settings.categoryId}
-      initialTab={tab}
-      isNew={isNew}
-      showTip={!tutorials.has("autosave_tip")}
-      statuses={statuses}
-      more={more}
-      panels={{
-        skills: (
-          <PracticeSkills
-            courseId={courseId}
-            reviewId={review.id}
-            unitId={review.unitId}
-            units={content.units.map((u) => ({ id: u.id, title: u.title }))}
-            selected={selected}
-            skills={[...selected, ...review.available.map(toChoice)]}
-            assigned={assignedCount}
-            editable={!review.archived}
-          />
-        ),
-        settings: (
-          <PracticeSettingsTab
-            courseId={courseId}
-            reviewId={review.id}
-            initial={settings}
-            semester={semester}
-            defaults={page.defaults}
-            categories={page.categories}
-            sheets={SHEETS.map((s) => ({ id: s.id, title: s.title }))}
-            assigned={assignedCount}
-            archived={review.archived}
-          />
-        ),
-        periods: (
-          <PracticePeriodsTab
-            key={rows.map((r) => r.id).join()}
-            courseId={courseId}
-            reviewId={review.id}
-            now={now}
-            hasCategories={page.categories.length > 0}
-            blockers={blockers}
-            unassigned={unassigned}
-            assigned={rows}
-            schoolDays={page.schoolDays}
-            hasCalendar={page.periods.some((p) => p.linked)}
-            defaultAfterLock={page.defaults.afterLock}
-            canvasDue={canvasDue}
-            archived={review.archived}
-            datesEditor={classRows.length > 0 ? <ReviewClasses courseId={courseId} reviewId={review.id} rows={classRows} plan={classRows.map(toPlanClass)} /> : null}
-          />
-        ),
-      }}
-    />
+          ),
+          settings: (
+            <PracticeSettingsTab
+              courseId={courseId}
+              reviewId={review.id}
+              initial={settings}
+              semester={semester}
+              defaults={page.defaults}
+              categories={page.categories}
+              sheets={SHEETS.map((s) => ({ id: s.id, title: s.title }))}
+              assigned={assignedCount}
+              archived={review.archived}
+            />
+          ),
+          periods: (
+            <PracticePeriodsTab
+              key={rows.map((r) => r.id).join()}
+              courseId={courseId}
+              reviewId={review.id}
+              now={now}
+              hasCategories={page.categories.length > 0}
+              blockers={blockers}
+              unassigned={unassigned}
+              assigned={rows}
+              schoolDays={page.schoolDays}
+              hasCalendar={page.periods.some((p) => p.linked)}
+              defaultAfterLock={page.defaults.afterLock}
+              canvasDue={canvasDue}
+              archived={review.archived}
+              datesEditor={classRows.length > 0 ? <ReviewClasses courseId={courseId} reviewId={review.id} rows={classRows} plan={classRows.map(toPlanClass)} /> : null}
+            />
+          ),
+        }}
+      />
+    </SaveChanges>
   );
 }

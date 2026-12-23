@@ -5,14 +5,18 @@ import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { Suspense } from "react";
 import { ClassHeader, ClassSkeleton } from "@/app/ui/class-header";
+import { SaveChanges } from "@/app/ui/save-changes";
 import { PrintNow } from "@/app/ui/print-now";
 import { RichContent } from "@/app/ui/rich-content";
 import { StudentClassGone, StudentClassHeader } from "@/app/ui/student-class";
 import { SyllabusBlocks } from "@/app/ui/syllabus-blocks";
 import { SyllabusEditor } from "@/app/ui/syllabus-editor";
+import { ReadingUpdated } from "@/app/ui/work-updated";
 import { requireUser } from "@/lib/auth";
+import { getOpenWork } from "@/lib/open-work-data";
 import { findTeacherClass, getClassFrame } from "@/lib/class-content";
 import { classSettingsPath, classSyllabusPath } from "@/lib/paths";
+import { getReadingVersion } from "@/lib/reading-version";
 import type { FileMap } from "@/lib/rich-render";
 import { getStudentCourses, resolveStudentClass } from "@/lib/student-pages-data";
 import type { Syllabus } from "@/lib/syllabus";
@@ -62,17 +66,19 @@ async function SyllabusTab({ id, preview }: { id: string; preview: boolean }) {
         </>
       );
     }
+    const work = await getOpenWork("syllabus", id);
     return (
       <div className="space-y-6">
         <ClassHeader content={content} tab="syllabus" />
-        <SyllabusEditor
-          key={id}
-          courseId={id}
-          syllabus={data.syllabus}
-          files={data.files}
-          settingsHref={classSettingsPath(id)}
-          printHref={`${classSyllabusPath(id)}?preview=1`}
-        />
+        <SaveChanges key={id} courseId={id} kind="syllabus" itemId={id} open={data.syllabus.visible} who="Students in every period see this now." work={work}>
+          <SyllabusEditor
+            courseId={id}
+            syllabus={data.syllabus}
+            files={data.files}
+            settingsHref={classSettingsPath(id)}
+            printHref={`${classSyllabusPath(id)}?preview=1`}
+          />
+        </SaveChanges>
       </div>
     );
   }
@@ -83,6 +89,7 @@ async function SyllabusTab({ id, preview }: { id: string; preview: boolean }) {
   if (found.status !== "active") return <StudentClassGone name={found.name} archived={found.status === "archived"} />;
   const course = (await getStudentCourses(user.id)).find((c) => c.id === id);
   if (!course) notFound();
+  const version = await getReadingVersion("syllabus", id);
   const data = await getSyllabus(id);
   return (
     <div className="space-y-6">
@@ -90,7 +97,10 @@ async function SyllabusTab({ id, preview }: { id: string; preview: boolean }) {
         <StudentClassHeader course={course} tab="syllabus" />
       </div>
       {data ? (
-        <SyllabusRead name={course.name} syllabus={data.syllabus} files={data.files} />
+        <>
+          <SyllabusRead name={course.name} syllabus={data.syllabus} files={data.files} />
+          <ReadingUpdated kind="syllabus" id={id} version={version} />
+        </>
       ) : (
         <p className="text-slate-600" data-testid="syllabus-none">
           Your teacher hasn&rsquo;t shared a syllabus yet.

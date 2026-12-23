@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useId, useRef, useState } from "react";
-import { Row } from "@/app/ui/assessment-settings";
+import { categorySpec, Row } from "@/app/ui/assessment-settings";
+import { plainSpec, useHold } from "@/app/ui/open-work";
 import { inputClass } from "@/app/ui/form-styles";
 import { SavedCheck, useAutosave } from "@/app/ui/save-status";
 import { saveItemCategory, saveItemPoints } from "@/lib/class-grade-actions";
@@ -37,12 +38,13 @@ export function GradeCategoryRow({
 }) {
   const id = useId();
   // What was picked here, until it's the saved value.
-  const [picked, setPicked] = useState<string | null>(null);
+  const hold = useHold(categorySpec(value, categories));
+  const [picked, setPicked] = useState<string | null>(hold.edit ? hold.start : null);
   const save = useAutosave(async (categoryId: string) => {
     const r = await saveItemCategory(courseId, activityId, categoryId);
     if (!r.error) onSaved?.(categoryId);
     return r;
-  });
+  }, { hold: { ...hold, start: "", base: "" } });
   const shown = picked ?? value ?? "";
   return (
     <Row
@@ -77,7 +79,8 @@ export function GradeCategoryRow({
 /** What a practice or a lab is worth. Bigger items count more. */
 export function PointsRow({ courseId, activityId, value, disabled = false }: { courseId: string; activityId: string; value: number; disabled?: boolean }) {
   const id = useId();
-  const [text, setText] = useState(String(value));
+  const hold = useHold(plainSpec("points", "Points", value, String));
+  const [text, setText] = useState(String(hold.start));
   const [problem, setProblem] = useState<string | null>(null);
   const saved = useRef(value);
   useEffect(() => {
@@ -87,7 +90,7 @@ export function PointsRow({ courseId, activityId, value, disabled = false }: { c
     const r = await saveItemPoints(courseId, activityId, points);
     if (!r.error) saved.current = points;
     return r;
-  });
+  }, { hold });
   const commit = () => {
     const n = Math.round(Number(text.trim()) * 100) / 100;
     if (!text.trim() || !Number.isFinite(n) || n <= 0 || n > 1000) {
@@ -96,7 +99,7 @@ export function PointsRow({ courseId, activityId, value, disabled = false }: { c
     }
     setProblem(null);
     setText(String(n));
-    if (n !== saved.current) save.saveNow(n);
+    if (n !== saved.current || hold.edit) save.saveNow(n);
   };
   return (
     <Row
@@ -135,14 +138,15 @@ export function PointsRow({ courseId, activityId, value, disabled = false }: { c
 /** "Counts in": by its date unless the teacher picks a semester. Nothing when the class has no semesters. */
 export function SemesterRow({ courseId, activityId, semester, disabled = false }: { courseId: string; activityId: string; semester: ItemSemester | null; disabled?: boolean }) {
   const id = useId();
-  const [picked, setPicked] = useState<Place | null>(semester?.countsIn ?? null);
+  const hold = useHold(plainSpec<Place | null>("term", "Counts in", semester?.countsIn ?? null, (v) => (v === null ? "By its date" : termName(v))));
+  const [picked, setPicked] = useState<Place | null>(hold.start);
   const saved = useRef(picked);
   const save = useAutosave(async (term: Place | null) => {
     const r = await saveItemTerm(courseId, activityId, term);
     if (!r.error) saved.current = term;
     else if (r.retry === false) setPicked(saved.current);
     return r;
-  });
+  }, { hold });
   if (!semester) return null;
   const from = semester.hasDue ? "from its due date" : "from the day it opens";
   const byDate =

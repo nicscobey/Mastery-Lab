@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { closeTour } from "./helpers";
+import { closeTour, saveChanges } from "./helpers";
 import { authFile, seed } from "./seed-data";
 
 // Full screen is the teacher's choice for each practice
@@ -68,11 +68,11 @@ test.describe("teacher", () => {
     await expect(card.getByRole("radio", { name: "Not required" })).toBeChecked();
     await card.getByRole("radio", { name: /^Required/ }).check();
     await expect(page.getByText("Students can't do this practice on an iPhone.")).toBeVisible();
-    await expect(page.getByTestId("save-status")).toHaveAttribute("data-state", "saved");
+    await saveChanges(page);
     await page.reload();
     await expect(card.getByRole("radio", { name: /^Required/ })).toBeChecked();
     await card.getByRole("radio", { name: "Not required" }).check();
-    await expect(page.getByTestId("save-status")).toHaveAttribute("data-state", "saved");
+    await saveChanges(page);
 
     await page.goto(`/classes/${chem.id}/settings`);
     await closeTour(page);

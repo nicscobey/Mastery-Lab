@@ -7,9 +7,11 @@ import { Suspense } from "react";
 import { MarkOpened } from "@/app/ui/mark-opened";
 import { PrintNow } from "@/app/ui/print-now";
 import { ItemSteps, UnitBackLink } from "@/app/ui/student-item-steps";
+import { ReadingUpdated } from "@/app/ui/work-updated";
 import { requireUser } from "@/lib/auth";
 import { renderMath } from "@/lib/katex-math";
 import { resourcePath } from "@/lib/paths";
+import { getReadingVersion } from "@/lib/reading-version";
 import { renderRich } from "@/lib/rich-render";
 import { headingsOf, withHeadingIds } from "@/lib/resource-headings";
 import { getResourceToRead } from "@/lib/resources-data";
@@ -36,6 +38,8 @@ export default function ReadResourcePage({ params }: PageProps<"/resources/[reso
 async function Read({ resourceId }: { resourceId: string }) {
   const user = await requireUser();
   const userId = user.id;
+  // Before the text: a change in between is noticed, not missed.
+  const version = user.isTeacher ? null : await getReadingVersion("resource", resourceId);
   const r = await getResourceToRead(resourceId, userId);
   if (!r) notFound();
   const rendered = withHeadingIds(renderRich(r.html, "full", renderMath, { files: r.files }));
@@ -111,6 +115,7 @@ async function Read({ resourceId }: { resourceId: string }) {
           Nothing here yet.
         </p>
       )}
+      {!r.isTeacher && <ReadingUpdated kind="resource" id={r.id} version={version} />}
       {!r.isTeacher && <ItemSteps here={{ kind: "resource", id: r.id }} />}
     </article>
   );

@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { secondaryButtonClass } from "@/app/ui/form-styles";
+import { useOpenWork } from "@/app/ui/open-work";
 import { useInBrowser } from "@/app/ui/local-time";
 import { askStudentView, goTo, setLeaving } from "@/app/ui/student-view-link";
 
@@ -16,9 +17,11 @@ export function SeeAsStudent({ off }: { off?: string }) {
   const ready = useInBrowser();
   const [opening, setOpening] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const work = useOpenWork();
 
   async function open() {
     setError(null);
+    if (work && !(await work.askToLeave())) return;
     setOpening(true);
     setLeaving(true);
     const { pathname, search } = window.location;

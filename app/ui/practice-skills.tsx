@@ -4,6 +4,8 @@ import Link from "next/link";
 import { useId, useState } from "react";
 import { useSetTabStatus } from "@/app/ui/builder-shell";
 import { inputClass } from "@/app/ui/form-styles";
+import { ChangeTag, useHold } from "@/app/ui/open-work";
+import { listChanges } from "@/lib/open-work";
 import { SavedCheck, useAutosave } from "@/app/ui/save-status";
 import { useToast } from "@/app/ui/toast";
 import { newQuestionPath, newSkillPath, skillPath } from "@/lib/paths";
@@ -48,17 +50,26 @@ export function PracticeSkills({
   const id = useId();
   const toast = useToast();
   const setStatus = useSetTabStatus();
-  const [ids, setIds] = useState(selected.map((s) => s.id));
   const [query, setQuery] = useState("");
   const [unit, setUnit] = useState<string>("all");
   const byId = new Map([...skills, ...selected].map((s) => [s.id, s]));
+  const entries = (list: string[]) => list.map((x) => ({ id: x, name: byId.get(x)?.title ?? "A skill" }));
+  const hold = useHold<string[]>({
+    key: "skills",
+    op: "skills",
+    saved: selected.map((s) => s.id),
+    send: (v) => v,
+    read: (sent) => sent as string[],
+    lines: (was, now) => listChanges("Skill", entries(was), entries(now)),
+  });
+  const [ids, setIds] = useState(hold.start);
   const chosen = ids.map((x) => byId.get(x)).filter((s) => s !== undefined);
 
   const save = useAutosave(async (next: string[]) => {
     const r = await savePracticeSkills(courseId, reviewId, next);
     if (r.message) toast({ message: r.message });
     return r;
-  }, { delay: 600 });
+  }, { delay: 600, hold });
 
   const change = (next: string[]) => {
     setIds(next);
@@ -96,7 +107,7 @@ export function PracticeSkills({
         </div>
         <p className="px-5 pt-3 text-sm text-slate-600">
           Students practice these in order.
-          {assigned > 0 && " Changes reach every period right away; students keep their progress, and a new skill starts at Not started."}
+          {assigned > 0 && " Every period gets the same skills. Students keep their progress, and a new skill starts at Not started."}
         </p>
         {chosen.length === 0 ? (
           <p className="px-5 py-4 text-sm text-slate-500" data-testid="no-skills">
@@ -111,7 +122,10 @@ export function PracticeSkills({
                 <li key={s.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-5 py-3" data-testid="chosen-skill">
                   <span className="w-5 shrink-0 text-sm text-slate-400">{index + 1}</span>
                   <span className="min-w-0 flex-1">
-                    <span className="block truncate text-sm font-medium text-slate-900">{label(s)}</span>
+                    <span className="flex items-center gap-2">
+                      <span className="truncate text-sm font-medium text-slate-900">{label(s)}</span>
+                      <ChangeTag edit={hold.edit} id={s.id} />
+                    </span>
                     {short ? (
                       <span className="text-xs font-medium text-amber-700" data-testid="skill-short">
                         {short}

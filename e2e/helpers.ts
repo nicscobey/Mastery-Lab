@@ -33,6 +33,12 @@ async function answerConfirm(page: Page, button: string, message?: string | RegE
   await expect(popUp).toHaveCount(0);
 }
 
+/** Work students can open: its changes wait in the bar until this (app/ui/save-changes.tsx). */
+export async function saveChanges(page: Page) {
+  await page.getByTestId("save-bar").getByTestId("save-changes").click();
+  await expect(page.getByTestId("saved-bar")).toBeVisible();
+}
+
 /** Opens a unit's ⋯ menu and picks an item. */
 export async function unitMenu(page: Page, title: string, item: string) {
   await page.getByLabel(`Options for ${title}`, { exact: true }).click();

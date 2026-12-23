@@ -4,11 +4,12 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { requireTeacher } from "@/lib/auth";
 import { isUuid } from "@/lib/classes";
+import { cleanVideoSettings } from "@/lib/clean-settings";
 import { classUnitsPath, videoPath } from "@/lib/paths";
 import { safeFetchText } from "@/lib/safe-fetch";
 import { createClient } from "@/lib/supabase/server";
 import { lookupVideo, type VideoLookup } from "@/lib/video-lookup";
-import { parseVideoLink, SPEEDS, type VideoLink } from "@/lib/videos";
+import { parseVideoLink, type VideoLink } from "@/lib/videos";
 
 // Unit videos (docs/unit-videos-design.md): checking a pasted link, adding a
 // video to a unit, its settings (saved as the teacher edits), replacing the
@@ -105,42 +106,9 @@ export async function addVideo(courseId: string, unitId: string | null, video: N
 export async function saveVideoSettings(courseId: string, videoId: string, settings: Record<string, unknown>): Promise<VideoResult> {
   await requireTeacher();
   if (!isUuid(courseId) || !isUuid(videoId) || !settings || typeof settings !== "object" || Object.keys(settings).length === 0) return invalid;
-  const clean: Record<string, unknown> = {};
-  for (const [key, value] of Object.entries(settings)) {
-    if (key === "title") {
-      const title = typeof value === "string" ? value.trim().replace(/\s+/g, " ") : "";
-      if (!title) return { error: "Give it a name.", retry: false };
-      if (title.length > 200) return { error: "Keep the name to 200 characters or fewer.", retry: false };
-      clean.title = title;
-    } else if (key === "note") {
-      if (typeof value !== "string") return invalid;
-      if (value.length > 5000) return { error: "Keep the note to 5000 characters or fewer.", retry: false };
-      clean.note = value;
-    } else if (key === "start_seconds") {
-      if (!isSeconds(value)) return { error: "Use a time like 1:30.", retry: false };
-      clean[key] = value;
-    } else if (key === "end_seconds") {
-      if (!isSeconds(value, 1)) return { error: "Use a time like 4:05.", retry: false };
-      clean[key] = value;
-    } else if (key === "skip_mode") {
-      if (value !== "watched" && value !== "free") return invalid;
-      clean[key] = value;
-    } else if (key === "max_speed") {
-      if (!(SPEEDS as readonly number[]).includes(value as number)) return invalid;
-      clean[key] = value;
-    } else if (key === "captions_on" || key === "show_answer_after" || key === "rewatch_with_answers") {
-      if (typeof value !== "boolean") return invalid;
-      clean[key] = value;
-    } else if (key === "tries_per_question") {
-      if (value !== null && value !== 1 && value !== 2 && value !== 3) return invalid;
-      clean[key] = value;
-    } else if (key === "later_try_credit") {
-      if (value !== "full" && value !== "half" && value !== "none") return invalid;
-      clean[key] = value;
-    } else {
-      return invalid;
-    }
-  }
+  const cleaned = cleanVideoSettings(settings);
+  if (!cleaned.clean) return cleaned;
+  const clean = cleaned.clean;
   const supabase = await createClient();
   const { error } = await supabase.rpc("save_video_settings", { p_video_id: videoId, p_settings: clean });
   if (error) return plain(error);

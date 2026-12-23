@@ -9,9 +9,11 @@ import { NumberAnswerFields } from "@/app/ui/number-answer-fields";
 import { BlankFields } from "@/app/ui/blank-fields";
 import type { BlankSpec } from "@/lib/blanks-answer";
 import { FullEditor } from "@/app/ui/editor/full-editor";
+import { ChangeTag, useHold, useOpenWork } from "@/app/ui/open-work";
 import { QuestionRichField } from "@/app/ui/question-rich-field";
 import { usePictureUploads } from "@/app/ui/use-picture-uploads";
 import { correctLabel } from "@/lib/class-units";
+import { listChanges, type ListEntry } from "@/lib/open-work";
 import { skillPath } from "@/lib/paths";
 import { saveTestItems, writeTestQuestion, type TestFormState } from "@/lib/test-actions";
 import {
@@ -73,12 +75,40 @@ export function TestQuestions({
   /** A student has started, or the test is archived. */
   locked: boolean;
 }) {
-  // The list as last saved, and as shown (ahead of the server while saving).
-  const [items, setItems] = useState(savedItems);
+  const questionFor = new Map<string, BuilderQuestion>();
+  for (const q of questions) questionFor.set(q.id, q);
+  for (const s of skills) for (const q of s.questions) if (!questionFor.has(q.id)) questionFor.set(q.id, q);
+  const skillTitle = new Map(skills.map((s) => [s.id, s.title]));
+  skillTitle.set(ownSkillId, OWN);
+  // Once students can open it, the list waits for Save changes. `written`: a question made just now, not on this page's list yet.
+  const written = useRef<{ id: string; prompt: string } | null>(null);
+  const work = useOpenWork();
+  const hold = useHold<BuilderItem[]>({
+    key: "items",
+    op: "items",
+    saved: savedItems,
+    send: (v) => v,
+    read: (sent) => sent as BuilderItem[],
+    lines: (was, now) => {
+      const entries = (list: BuilderItem[]): ListEntry[] =>
+        list.map((i) =>
+          i.kind === "question"
+            ? {
+                id: i.questionId,
+                name: plainText(questionFor.get(i.questionId)?.prompt ?? (written.current?.id === i.questionId ? written.current.prompt : "A question")),
+                detail: pointsLabel(i.points),
+              }
+            : { id: `random:${i.objectiveId}`, name: `Random from ${skillTitle.get(i.objectiveId) ?? "a skill"}`, detail: `${questionsLabel(i.count)}, ${pointsLabel(i.points)} each` },
+        );
+      return listChanges("Question", entries(was), entries(now));
+    },
+  });
+  // The list as last saved, and as shown (ahead of the server while saving, or with changes that wait).
+  const [items, setItems] = useState(hold.start);
   const [base, setBase] = useState(savedItems);
   if (savedItems !== base) {
     setBase(savedItems);
-    setItems(savedItems);
+    if (!hold.edit) setItems(savedItems);
   }
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
@@ -86,6 +116,7 @@ export function TestQuestions({
   const save = (next: BuilderItem[]) => {
     setItems(next);
     setError(null);
+    if (hold.put(next)) return;
     startTransition(async () => {
       const result = await saveTestItems(courseId, testId, next);
       if (result?.error) {
@@ -95,11 +126,6 @@ export function TestQuestions({
     });
   };
 
-  const questionFor = new Map<string, BuilderQuestion>();
-  for (const q of questions) questionFor.set(q.id, q);
-  for (const s of skills) for (const q of s.questions) if (!questionFor.has(q.id)) questionFor.set(q.id, q);
-  const skillTitle = new Map(skills.map((s) => [s.id, s.title]));
-  skillTitle.set(ownSkillId, OWN);
   const held = new Set(heldHere);
   const picked = new Set(items.filter((i) => i.kind === "question").map((i) => i.questionId));
   const blocks = new Set(items.filter((i) => i.kind === "random").map((i) => i.objectiveId));
@@ -151,6 +177,7 @@ export function TestQuestions({
                       onMove={(direction) => save(moveItem(items, index, direction))}
                       onRemove={() => save(items.filter((_, i) => i !== index))}
                       onChange={(next) => save(items.map((x, i) => (i === index ? next : x)))}
+                      tag={<ChangeTag edit={hold.edit} id={item.kind === "question" ? item.questionId : `random:${item.objectiveId}`} />}
                     />
                   ))}
                 </ol>
@@ -176,6 +203,14 @@ export function TestQuestions({
           blocks={blocks}
           pool={pool}
           onAdd={(added) => save([...items, ...added])}
+          onWritten={
+            work?.holding
+              ? (question) => {
+                  written.current = question;
+                  save([...items, { kind: "question", questionId: question.id, points: question.points }]);
+                }
+              : null
+          }
         />
       )}
     </div>
@@ -194,6 +229,7 @@ function ItemRow({
   onMove,
   onRemove,
   onChange,
+  tag,
 }: {
   item: BuilderItem;
   question?: BuilderQuestion;
@@ -207,6 +243,8 @@ function ItemRow({
   onMove: (direction: "up" | "down") => void;
   onRemove: () => void;
   onChange: (next: BuilderItem) => void;
+  /** "New" or "Changed", while its change waits. */
+  tag: React.ReactNode;
 }) {
   const label =
     item.kind === "random" ? `${item.count} random from ${skillTitle}` : (question?.prompt ?? "A question");
@@ -214,6 +252,7 @@ function ItemRow({
     <li className="flex flex-wrap items-start gap-3 rounded-lg border border-slate-100 px-3 py-2 text-sm" data-testid="test-item">
       <span className="min-w-0 flex-1">
         <span className="line-clamp-2 text-slate-900">{label}</span>
+        {tag}
         <span className="block text-xs text-slate-500">
           {item.kind === "random"
             ? `Each student gets ${questionsLabel(item.count)} drawn from ${questionsLabel(poolSize(pool))}.`
@@ -299,6 +338,9 @@ function PointsInput({ item, disabled, onChange }: { item: BuilderItem; disabled
   );
 }
 
+/** On an open assessment: puts a question just written with the changes that wait (null: it goes on by itself). */
+type OnWritten = ((question: { id: string; prompt: string; points: number }) => void) | null;
+
 type AddTab = "pick" | "random" | "write";
 
 function AddQuestions({
@@ -311,6 +353,7 @@ function AddQuestions({
   blocks,
   pool,
   onAdd,
+  onWritten,
 }: {
   courseId: string;
   teacherId: string;
@@ -321,6 +364,7 @@ function AddQuestions({
   blocks: Set<string>;
   pool: (skillId: string) => number[];
   onAdd: (items: BuilderItem[]) => void;
+  onWritten: OnWritten;
 }) {
   const [tab, setTab] = useState<AddTab>("pick");
   return (
@@ -353,7 +397,7 @@ function AddQuestions({
       <div className="px-5 py-4">
         {tab === "pick" && <PickQuestions courseId={courseId} skills={skills} picked={picked} onAdd={onAdd} />}
         {tab === "random" && <RandomBlock skills={skills} blocks={blocks} pool={pool} onAdd={onAdd} />}
-        {tab === "write" && <WriteQuestion courseId={courseId} teacherId={teacherId} testId={testId} skills={skills} units={units} />}
+        {tab === "write" && <WriteQuestion courseId={courseId} teacherId={teacherId} testId={testId} skills={skills} units={units} onWritten={onWritten} />}
       </div>
     </section>
   );
@@ -566,10 +610,24 @@ function RandomBlock({
 
 const letters = CHOICE_LETTERS;
 
-function WriteQuestion({ courseId, teacherId, testId, skills, units }: { courseId: string; teacherId: string; testId: string; skills: BuilderSkill[]; units: Units }) {
+function WriteQuestion({
+  courseId,
+  teacherId,
+  testId,
+  skills,
+  units,
+  onWritten,
+}: {
+  courseId: string;
+  teacherId: string;
+  testId: string;
+  skills: BuilderSkill[];
+  units: Units;
+  onWritten: OnWritten;
+}) {
   // A new form after each save.
   const [generation, setGeneration] = useState(0);
-  return <WriteFields key={generation} courseId={courseId} teacherId={teacherId} testId={testId} skills={skills} units={units} onSaved={() => setGeneration((g) => g + 1)} />;
+  return <WriteFields key={generation} courseId={courseId} teacherId={teacherId} testId={testId} skills={skills} units={units} onWritten={onWritten} onSaved={() => setGeneration((g) => g + 1)} />;
 }
 
 function WriteFields({
@@ -578,6 +636,7 @@ function WriteFields({
   testId,
   skills,
   units,
+  onWritten,
   onSaved,
 }: {
   courseId: string;
@@ -585,11 +644,13 @@ function WriteFields({
   testId: string;
   skills: BuilderSkill[];
   units: Units;
+  onWritten: OnWritten;
   onSaved: () => void;
 }) {
   const id = useId();
   const [state, action, pending] = useActionState(async (previous: TestFormState, formData: FormData) => {
-    const result = await writeTestQuestion(courseId, testId, previous, formData);
+    const result = await writeTestQuestion(courseId, testId, onWritten !== null, previous, formData);
+    if (result?.question) onWritten?.(result.question);
     if (result?.saved) onSaved();
     return result;
   }, undefined);

@@ -4,6 +4,8 @@ import Link from "next/link";
 import { useState, useTransition } from "react";
 import { FullEditor } from "@/app/ui/editor/full-editor";
 import { primaryButtonClass, secondaryButtonClass } from "@/app/ui/form-styles";
+import { holdFor, onOff, useHold, useOpenWork, type FieldSpec } from "@/app/ui/open-work";
+import { textChange } from "@/lib/open-work";
 import { SaveStatusPill, SaveStatusProvider, SavedCheck, useAutosave } from "@/app/ui/save-status";
 import { useFileUploads } from "@/app/ui/use-file-uploads";
 import { SyllabusBlocks } from "@/app/ui/syllabus-blocks";
@@ -38,11 +40,25 @@ export function SyllabusEditor({
 function Inner(props: Parameters<typeof SyllabusEditor>[0]) {
   const { courseId, syllabus } = props;
   const [shown, setShown] = useState(syllabus.visible);
-  const [blocks, setBlocks] = useState({ showGrading: syllabus.showGrading, showLate: syllabus.showLate, showUnits: syllabus.showUnits });
+  const work = useOpenWork();
+  const [blocks, setBlocks] = useState(() => ({
+    showGrading: holdFor(work, blockSpec("showGrading", syllabus.showGrading)).start,
+    showLate: holdFor(work, blockSpec("showLate", syllabus.showLate)).start,
+    showUnits: holdFor(work, blockSpec("showUnits", syllabus.showUnits)).start,
+  }));
   const [visibleError, setVisibleError] = useState<string | null>(null);
   const [pending, start] = useTransition();
   const uploads = useFileUploads(props.files);
-  const body = useAutosave((h: string) => saveSyllabus(courseId, h), { delay: 1000 });
+  const holdBody = useHold<string>({
+    key: "html",
+    op: "text",
+    saved: syllabus.html,
+    send: (html) => ({ html }),
+    read: (sent) => (sent as { html: string }).html,
+    lines: (was, now) => textChange("Text", was, now),
+  });
+  const [startHtml] = useState(holdBody.start);
+  const body = useAutosave((h: string) => saveSyllabus(courseId, h), { delay: 1000, hold: holdBody });
 
   const toggle = () => {
     const next = !shown;
@@ -64,7 +80,7 @@ function Inner(props: Parameters<typeof SyllabusEditor>[0]) {
           >
             Syllabus · {shown ? "Visible" : "Draft"}
           </span>
-          <SaveStatusPill audience={shown ? "Students see changes right away" : "Only you can see this draft"} />
+          <SaveStatusPill audience={"Only you can see this draft"} />
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <Link href={props.printHref} className={secondaryButtonClass} data-testid="syllabus-preview">
@@ -85,7 +101,7 @@ function Inner(props: Parameters<typeof SyllabusEditor>[0]) {
         <FullEditor
           level="full"
           label="Syllabus"
-          value={syllabus.html}
+          value={startHtml}
           onChange={(h) => body.schedule(h)}
           onBlur={() => body.saveNow()}
           placeholder="Welcome, how to reach you, materials, expectations… Grades and the late policy are added below for you."
@@ -124,6 +140,7 @@ function Inner(props: Parameters<typeof SyllabusEditor>[0]) {
               label={label}
               hint={hint}
               on={blocks[field]}
+              saved={syllabus[field]}
               onChange={(v) => setBlocks((b) => ({ ...b, [field]: v }))}
             />
           ))}
@@ -140,12 +157,30 @@ function Inner(props: Parameters<typeof SyllabusEditor>[0]) {
   );
 }
 
+const BLOCKS = {
+  showGrading: ["show_grading", "How grades work"],
+  showLate: ["show_late", "Late and missing work"],
+  showUnits: ["show_units", "Units"],
+} as const;
+const blockSpec = (field: keyof typeof BLOCKS, saved: boolean): FieldSpec<boolean> => {
+  const [column, label] = BLOCKS[field];
+  return {
+    key: field,
+    op: "options",
+    saved,
+    send: (v) => ({ [column]: v }),
+    read: (sent) => (sent as Record<string, boolean>)[column],
+    lines: (was, now) => [{ label, was: onOff(was), now: onOff(now) }],
+  };
+};
+
 function BlockSwitch({
   courseId,
   field,
   label,
   hint,
   on,
+  saved,
   onChange,
 }: {
   courseId: string;
@@ -153,9 +188,10 @@ function BlockSwitch({
   label: string;
   hint: string;
   on: boolean;
+  saved: boolean;
   onChange: (on: boolean) => void;
 }) {
-  const save = useAutosave((v: boolean) => setSyllabusOptions(courseId, { [field]: v }), { delay: 0 });
+  const save = useAutosave((v: boolean) => setSyllabusOptions(courseId, { [field]: v }), { delay: 0, hold: useHold(blockSpec(field, saved)) });
   return (
     <div className="py-3">
       <label className="flex min-h-11 cursor-pointer items-start gap-3">

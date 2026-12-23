@@ -76,6 +76,7 @@ export const SPEC_PAGES = {
   '99-canvas-grade-setup.both': ['classes/*/import/**', 'classes/*/units/**', 'classes/*/hand-ins/**', 'classes/*/settings/**', 'api/course-imports/**'],
   '89-letter-grades.both': ['login', 'admin', 'classes/*/grades/**', 'classes/*/settings/**', 'classes/*/students/*/**'],
   '95-confirm-dates.both': ['login', 'classes/*/tests/**', 'classes/*/grades/**', 'classes/*/settings/**'],
+  '81-save-changes.both': ['login', 'classes/*', 'classes/*/tests/**', 'classes/*/resources/*/**', 'hand-ins/*/**', 'resources/*/**'],
   '90-drop-lowest.both': ['login', 'classes/*/grades/**', 'classes/*/settings/**', 'classes/*/students/*/**'],
   '91-semesters.both': ['login', 'admin', 'classes', 'classes/*/grades/**', 'classes/*/students/*/**', 'classes/*/practice/**'],
   '92-close-semester.both': ['login', 'admin', 'classes/*', 'classes/*/grades/**'],

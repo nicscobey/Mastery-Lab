@@ -7,8 +7,9 @@ import { GradeCategoryRow, PICK_CATEGORY, SemesterRow, type CategoryChoice } fro
 import { useRouter } from "next/navigation";
 import { useId, useState, useTransition } from "react";
 import { DateTimeInput } from "@/app/ui/assessment-periods";
-import { ChoiceField, NotDefault, Row } from "@/app/ui/assessment-settings";
+import { ChoiceField, instructionsSpec, NotDefault, Row } from "@/app/ui/assessment-settings";
 import { BuilderShell } from "@/app/ui/builder-shell";
+import { holdFor, plainSpec, settingSpec, useHold, useOpenWork, type Hold } from "@/app/ui/open-work";
 import { inputClass, primaryButtonClass, secondaryButtonClass } from "@/app/ui/form-styles";
 import { LocalTime } from "@/app/ui/local-time";
 import { ConfirmDatesRow, useWorkDates } from "@/app/ui/confirm-dates";
@@ -86,9 +87,12 @@ export function HandInBuilder({
   /** Archive / Restore for each assigned period (server-rendered buttons). */
   rowActions: Record<string, React.ReactNode>;
 }) {
-  const [points, setPoints] = useState(handIn.points);
-  const [rubric, setRubric] = useState<RubricRow[]>(handIn.rubric);
-  const [sharpness, setSharpness] = useState<SharpnessChoice>(handIn.sharpness);
+  const work = useOpenWork();
+  const holds = handInHolds(work, handIn);
+  const [rubric, setRubric] = useState<RubricRow[]>(holds.rubric.start);
+  // A rubric's rows add up to the points.
+  const [points, setPoints] = useState(holds.rubric.edit && holds.rubric.start.length ? rubricTotal(holds.rubric.start) : holds.points.start);
+  const [sharpness, setSharpness] = useState<SharpnessChoice>(holds.sharpness.start);
   const [categoryId, setCategoryId] = useState(savedCategoryId);
   const needsCategory = categories.length > 0 && categoryId === null;
   const category = { courseId, activityId, categories, value: categoryId, onSaved: setCategoryId };
@@ -135,6 +139,7 @@ export function HandInBuilder({
             setRubric={setRubric}
             sharpness={sharpness}
             setSharpness={setSharpness}
+            holds={holds}
             category={category}
           />
         ),
@@ -161,7 +166,9 @@ type Category = {
 
 function InstructionsPanel({ courseId, handIn }: { courseId: string; handIn: TeacherHandIn }) {
   const uploads = useFileUploads(handIn.instructionsFiles);
-  const save = useAutosave((html: string) => saveHandIn(courseId, handIn.id, { instructions_html: html }), { delay: 1000 });
+  const hold = useHold(instructionsSpec(handIn.instructionsHtml));
+  const [start] = useState(hold.start);
+  const save = useAutosave((html: string) => saveHandIn(courseId, handIn.id, { instructions_html: html }), { delay: 1000, hold });
   return (
     <div className="max-w-3xl space-y-2" data-testid="hand-in-instructions-field">
       <div className="flex items-center gap-2">
@@ -175,7 +182,7 @@ function InstructionsPanel({ courseId, handIn }: { courseId: string; handIn: Tea
         <FullEditor
           level="full"
           label="Instructions for students"
-          value={handIn.instructionsHtml}
+          value={start}
           onChange={(html) => save.schedule(html)}
           onBlur={() => save.saveNow()}
           placeholder="Do problems 1–6 on page 212. Show your work. Hand in a photo of each page."
@@ -200,6 +207,7 @@ function SettingsPanel({
   setRubric,
   sharpness,
   setSharpness,
+  holds,
   category,
 }: {
   semesterRow: React.ReactNode;
@@ -211,15 +219,16 @@ function SettingsPanel({
   setRubric: (r: RubricRow[]) => void;
   sharpness: SharpnessChoice;
   setSharpness: (v: SharpnessChoice) => void;
+  holds: ReturnType<typeof handInHolds>;
   category: Category;
 }) {
   const pointsId = useId();
   const [pointsText_, setPointsText] = useState(String(points));
   const [pointsProblem, setPointsProblem] = useState<string | null>(null);
-  const pointsSave = useAutosave((v: number) => saveHandIn(courseId, handIn.id, { points: v }));
+  const pointsSave = useAutosave((v: number) => saveHandIn(courseId, handIn.id, { points: v }), { hold: holds.points });
   const disabled = handIn.archived;
   const usesRubric = rubric.length > 0;
-  const [release, setRelease] = useState<ResultsReleaseChoice>(handIn.resultsRelease);
+  const [release, setRelease] = useState<ResultsReleaseChoice>(holds.release.start);
 
   const commitPoints = () => {
     const n = Number(pointsText_.trim());
@@ -230,7 +239,7 @@ function SettingsPanel({
     const rounded = Math.round(n * 100) / 100;
     setPointsProblem(null);
     setPoints(rounded);
-    if (rounded !== handIn.points || rounded !== points) pointsSave.saveNow(rounded);
+    if (rounded !== handIn.points || rounded !== points || holds.points.edit) pointsSave.saveNow(rounded);
   };
 
   return (
@@ -279,6 +288,7 @@ function SettingsPanel({
         courseId={courseId}
         handInId={handIn.id}
         rubric={rubric}
+        hold={holds.rubric}
         disabled={disabled}
         onSaved={(rows, total) => {
           setRubric(rows);
@@ -299,6 +309,7 @@ function SettingsPanel({
           ["off", "Off"],
         ]}
         save={(v) => saveHandIn(courseId, handIn.id, { photo_sharpness: v })}
+        hold={holds.sharpness}
         onChange={setSharpness}
         disabled={disabled}
         tag={sharpness !== "class" ? <NotDefault /> : null}
@@ -315,6 +326,7 @@ function SettingsPanel({
           ["manual", RELEASE_LABELS.manual],
         ]}
         save={(v) => saveHandInResultsRelease(courseId, handIn.id, v)}
+        hold={holds.release}
         onChange={setRelease}
         disabled={disabled}
         tag={release !== "class" ? <NotDefault /> : null}
@@ -322,6 +334,24 @@ function SettingsPanel({
       />
     </div>
   );
+}
+
+const rubricTotal = (rows: RubricRow[]) => Math.round(rows.reduce((sum, x) => sum + x.points, 0) * 100) / 100;
+
+/** Each setting's part in Save changes. */
+function handInHolds(work: ReturnType<typeof useOpenWork>, handIn: TeacherHandIn) {
+  return {
+    points: holdFor(work, settingSpec("points", "Points", handIn.points, String)),
+    rubric: holdFor(
+      work,
+      settingSpec<RubricRow[]>("rubric", "Rubric", handIn.rubric, (rows) => rows.map((x) => `${x.title}, ${pointsText(x.points)}`).join("; ") || "No rubric"),
+    ),
+    sharpness: holdFor(
+      work,
+      settingSpec<SharpnessChoice>("photo_sharpness", "Photo check", handIn.sharpness, (v) => (v === "class" ? "Class setting" : SHARPNESS_LABELS[v])),
+    ),
+    release: holdFor(work, plainSpec<ResultsReleaseChoice>("release", "When students see scores", handIn.resultsRelease, (v) => (v === "class" ? "Class setting" : RELEASE_LABELS[v]))),
+  };
 }
 
 const RELEASE_LABELS: Record<HandInRelease, string> = {
@@ -340,12 +370,14 @@ function RubricEditor({
   courseId,
   handInId,
   rubric,
+  hold,
   disabled,
   onSaved,
 }: {
   courseId: string;
   handInId: string;
   rubric: RubricRow[];
+  hold: Hold<RubricRow[]>;
   disabled: boolean;
   onSaved: (rows: RubricRow[], total?: number) => void;
 }) {
@@ -355,6 +387,16 @@ function RubricEditor({
     const r = await saveHandIn(courseId, handInId, { rubric: value });
     if (r.ok) onSaved(value, r.points);
     return r;
+  }, {
+    hold: {
+      ...hold,
+      put: (value) => {
+        const held = hold.put(value);
+        // The page shows it as it will be.
+        if (held) onSaved(value, value.length ? rubricTotal(value) : undefined);
+        return held;
+      },
+    },
   });
   const commit = (next: { title: string; points: string }[]) => {
     const clean: RubricRow[] = [];

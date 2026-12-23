@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useState } from "react";
+import { useOpenWork } from "@/app/ui/open-work";
 import { Upload } from "tus-js-client";
 import type { StoredFile } from "@/app/ui/editor/file-nodes";
 import { prepareFileUpload, registerContentFile } from "@/lib/content-file-actions";
@@ -35,7 +36,13 @@ export const fromFileMap = (map: FileMap): Record<string, StoredFile> =>
 const LIMIT_PROBLEM = "You've used all 10 GB of your storage. Remove files you don't use, or ask to have it raised.";
 
 export function useFileUploads(initial: FileMap = {}): FileUploads {
-  const [files, setFiles] = useState<Record<string, StoredFile>>(() => fromFileMap(initial));
+  // On open work, also those in edits not saved yet, however many times the editor starts over.
+  const work = useOpenWork();
+  const remember = work?.remember;
+  const [files, setFiles] = useState<Record<string, StoredFile>>(() => ({
+    ...fromFileMap({ ...work?.files, ...initial }),
+    ...(work?.remembered.uploads as Record<string, StoredFile> | undefined),
+  }));
   const [uploading, setUploading] = useState<FileUploads["uploading"]>([]);
 
   const upload = useCallback<FileUploads["upload"]>(async (given) => {
@@ -77,6 +84,7 @@ export function useFileUploads(initial: FileMap = {}): FileUploads {
       if (!recorded.ok) return { problem: recorded.problem };
       const stored: StoredFile = { id: recorded.id, url: recorded.url, name, bytes: body.size, mime: contentType, width: size?.width, height: size?.height };
       setFiles((all) => ({ ...all, [stored.id]: stored }));
+      remember?.("uploads", (all) => ({ ...(all as Record<string, StoredFile> | undefined), [stored.id]: stored }));
       return { file: stored, picture };
     } catch (e) {
       if (e instanceof PictureError) return { problem: e.message };
@@ -84,7 +92,7 @@ export function useFileUploads(initial: FileMap = {}): FileUploads {
     } finally {
       setUploading((u) => u.filter((x) => x.key !== key));
     }
-  }, []);
+  }, [remember]);
 
   return { files, upload, uploading };
 }

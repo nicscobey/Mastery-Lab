@@ -313,7 +313,7 @@ function TestRow({ t, now }: { t: HomeTestItem; now: Date }) {
     <li className="flex flex-wrap items-center gap-x-4 gap-y-2 px-5 py-4" data-testid="home-test" data-test-id={t.id}>
       <span
         className={`inline-flex w-16 shrink-0 justify-center rounded-md px-2 py-1 text-xs font-semibold ${
-          isOpen ? "bg-amber-600 text-white" : "bg-amber-100 text-amber-900"
+          isOpen ? "bg-amber-700 text-white" : "bg-amber-100 text-amber-900"
         }`}
         data-testid="home-test-countdown"
       >

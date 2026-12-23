@@ -170,6 +170,8 @@ const RPCS = [
   'semester_state', 'mark_semester_ready', 'undo_semester_ready', 'request_semester_update', 'admin_closing', 'close_semester',
   'reopen_semester', 'decide_semester_update', 'my_semester_grades', 'closed_units',
   'admin_semester_rules', 'save_semester_rules', 'apply_semester_rules', 'undo_semester_rules', 'save_quarter_dates', 'late_work_closed',
+  // Save changes: edits to open work wait on the page, then go out together.
+  'keep_unsaved_edits', 'open_work_version', 'create_held_question', 'save_open_work', 'reading_version',
 ].sort();
 // The daily calendar sync has no session: anon, and each refuses without the sync key.
 // The hand-in phone (H2) has no session either: each refuses without a live code.
@@ -264,10 +266,10 @@ after(async () => {
   await s.close();
 });
 
-test('132 tables, all with RLS enabled', async () => {
+test('133 tables, all with RLS enabled', async () => {
   const rows = await s.query(`select c.relname, c.relrowsecurity from pg_class c
     join pg_namespace n on n.oid = c.relnamespace where n.nspname = 'public' and c.relkind = 'r'`);
-  assert.equal(rows.length, 132);
+  assert.equal(rows.length, 133);
   assert.deepEqual(rows.filter((r) => !r.relrowsecurity).map((r) => r.relname), []);
 });
 
@@ -282,10 +284,10 @@ test('RLS policies are SELECT-only and cover every table except the two wrong-co
   assert.deepEqual(uncovered.map((r) => r.relname), ['enrollment_code_attempts', 'hand_in_code_guesses']);
 });
 
-test('authenticated: SELECT on 125 tables (not calendar_feeds or parent_family_codes) + teacher_invitations without code_hash; no other table privilege', async () => {
+test('authenticated: SELECT on 126 tables (not calendar_feeds or parent_family_codes) + teacher_invitations without code_hash; no other table privilege', async () => {
   const full = await s.query(`select c.relname from pg_class c join pg_namespace n on n.oid = c.relnamespace
     where n.nspname = 'public' and c.relkind = 'r' and has_table_privilege('authenticated', c.oid, 'SELECT')`);
-  assert.equal(full.length, 125);
+  assert.equal(full.length, 126);
   assert.ok(!full.some((r) => ['calendar_feeds', 'enrollment_code_attempts', 'parent_family_codes', 'teacher_invitations'].includes(r.relname)));
   const cols = await s.query(`select column_name from information_schema.column_privileges
     where grantee = 'authenticated' and table_schema = 'public' and table_name = 'teacher_invitations'
@@ -359,7 +361,8 @@ test('function security configuration', async () => {
   );
   const definers = fns.filter((f) => f.prosecdef).map((f) => `${f.nspname}.${f.proname}`).sort();
   const expected = [
-    ...RPCS.map((n) => `public.${n}`),
+    // Runs as the caller: a student reads only what row security already lets them.
+    ...RPCS.filter((n) => n !== 'reading_version').map((n) => `public.${n}`),
     ...ANON_RPCS.filter((n) => n !== 'keep_alive' && !RPCS.includes(n)).map((n) => `public.${n}`),
     ...RLS_HELPERS.map((n) => `private.${n}`),
     'private.handle_new_user',

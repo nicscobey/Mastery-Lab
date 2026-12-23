@@ -4,6 +4,8 @@ import { SeeAsStudent } from "@/app/ui/see-as-student";
 import Link from "next/link";
 import { useId, useState, useTransition, type ReactNode } from "react";
 import { FullEditor } from "@/app/ui/editor/full-editor";
+import { plainSpec, useHold, type FieldSpec } from "@/app/ui/open-work";
+import { textChange } from "@/lib/open-work";
 import { SaveStatusPill, SaveStatusProvider, SavedCheck, useAutosave } from "@/app/ui/save-status";
 import { useFileUploads } from "@/app/ui/use-file-uploads";
 import { primaryButtonClass, secondaryButtonClass } from "@/app/ui/form-styles";
@@ -14,7 +16,8 @@ import type { LinkableItem } from "@/lib/resources-data";
 // One resource's page for its teacher (docs/resources-design.md §4): title,
 // "Resource · Draft / Visible", the saved pill and who can see it, the Full
 // editor across the page, and "Show it with" (the items students see it
-// beside). Everything saves as it changes; nothing to press.
+// beside). A draft saves as it changes; once students can see it, changes
+// wait for Save changes (app/ui/save-changes.tsx).
 
 const KIND_LABEL: Record<LinkableItem["kind"], string> = { practice: "Practice", test: "Assessment", lab: "Lab", video: "Video" };
 
@@ -78,9 +81,12 @@ function Inner(props: Parameters<typeof ResourceEditor>[0]) {
   const [visibleError, setVisibleError] = useState<string | null>(null);
   const [pending, start] = useTransition();
   const uploads = useFileUploads(props.files);
-  const titleSave = useAutosave((t: string) => saveResource(courseId, resourceId, { title: t }), { delay: 600 });
-  const bodySave = useAutosave((h: string) => saveResource(courseId, resourceId, { html: h }), { delay: 1000 });
-  const [titleText, setTitleText] = useState(props.title);
+  const holdTitle = useHold(textSpec("title", props.title));
+  const holdBody = useHold(textSpec("html", props.html));
+  const titleSave = useAutosave((t: string) => saveResource(courseId, resourceId, { title: t }), { delay: 600, hold: holdTitle });
+  const bodySave = useAutosave((h: string) => saveResource(courseId, resourceId, { html: h }), { delay: 1000, hold: holdBody });
+  const [titleText, setTitleText] = useState(holdTitle.start);
+  const [startHtml] = useState(holdBody.start);
   const titleId = useId();
 
   const toggle = () => {
@@ -122,7 +128,7 @@ function Inner(props: Parameters<typeof ResourceEditor>[0]) {
             >
               Resource · {shown ? "Visible" : "Draft"}
             </span>
-            <SaveStatusPill audience={shown ? "Students in every period see changes right away" : "Only you can see this draft"} />
+            <SaveStatusPill audience={"Only you can see this draft"} />
           </div>
           <div className="flex shrink-0 flex-wrap items-center gap-2">
             <Link href={previewHref} className={secondaryButtonClass} data-testid="resource-preview">
@@ -160,7 +166,7 @@ function Inner(props: Parameters<typeof ResourceEditor>[0]) {
         <FullEditor
           level="full"
           label="Resource"
-          value={props.html}
+          value={startHtml}
           onChange={(h) => bodySave.schedule(h)}
           onBlur={() => bodySave.saveNow()}
           placeholder="Notes, a study guide, a how-to… Use headings: long resources get a table of contents."
@@ -179,10 +185,20 @@ function Inner(props: Parameters<typeof ResourceEditor>[0]) {
   );
 }
 
+const textSpec = (part: "title" | "html", saved: string): FieldSpec<string> => ({
+  key: part,
+  op: "text",
+  saved,
+  send: (v) => ({ [part]: v }),
+  read: (sent) => (sent as Record<string, string>)[part],
+  lines: (was, now) => (part === "title" ? [{ label: "Title", was, now }] : textChange("Text", was, now)),
+});
+
 /** "Pin to the top of the class page": for class-wide resources (a supply list, a safety contract). */
 function PinField({ courseId, resourceId, initial }: { courseId: string; resourceId: string; initial: boolean }) {
-  const [pinned, setPinned] = useState(initial);
-  const save = useAutosave((v: boolean) => setResourcePinned(courseId, resourceId, v), { delay: 0 });
+  const hold = useHold(plainSpec("pinned", "Pin to the top of the class page", initial, (v) => (v ? "Pinned" : "Not pinned")));
+  const [pinned, setPinned] = useState(hold.start);
+  const save = useAutosave((v: boolean) => setResourcePinned(courseId, resourceId, v), { delay: 0, hold });
   return (
     <section className="panel px-5 py-4" data-testid="pin-field">
       <label className="flex min-h-11 cursor-pointer items-start gap-3">
@@ -224,8 +240,10 @@ function ShowWith({
   items: LinkableItem[];
   units: { id: string; title: string }[];
 }) {
-  const [chosen, setChosen] = useState<string[]>(initial);
-  const save = useAutosave((ids: string[]) => setResourceLinks(courseId, resourceId, ids), { delay: 300 });
+  const names = (ids: string[]) => ids.map((x) => items.find((i) => i.activityId === x)?.title ?? "Another item").join(", ") || "Nothing";
+  const hold = useHold(plainSpec<string[]>("links", "Show it with", initial, names));
+  const [chosen, setChosen] = useState<string[]>(hold.start);
+  const save = useAutosave((ids: string[]) => setResourceLinks(courseId, resourceId, ids), { delay: 300, hold });
   const live = items.filter((i) => !i.archived || initial.includes(i.activityId));
   const groups = [...units.map((u) => ({ id: u.id as string | null, title: u.title })), { id: null, title: "No unit" }]
     .map((g) => ({ ...g, items: live.filter((i) => i.unitId === g.id) }))

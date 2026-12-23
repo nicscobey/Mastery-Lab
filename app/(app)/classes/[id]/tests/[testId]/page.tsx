@@ -3,6 +3,7 @@ import Link from "next/link";
 import { OnlyTestStudent } from "@/app/ui/only-test-student";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
+import { SaveChanges } from "@/app/ui/save-changes";
 import { ActionButton } from "@/app/ui/action-button";
 import { UnassignButton } from "@/app/ui/assign-button";
 import { SemesterRow } from "@/app/ui/item-grading";
@@ -23,6 +24,8 @@ import { drawGroups } from "@/lib/passage-draw";
 import { assignBlocker, headerPrimary, parseTab, periodStage, settingsSummary, statusTag, type AssessmentTab, type TabStatus } from "@/lib/assessment-page";
 import { getAttentionFlags } from "@/lib/attention";
 import { requireTeacher } from "@/lib/auth";
+import { seenBy, whenOpen } from "@/lib/open-work";
+import { getOpenWork } from "@/lib/open-work-data";
 import { getCanvasDue } from "@/lib/canvas-due";
 import { getClassContent } from "@/lib/class-content";
 import { classPath, classUnitsPath, testPreviewPath } from "@/lib/paths";
@@ -89,6 +92,8 @@ async function AssessmentBuilder({ courseId, testId, tab: tabParam, isNew }: { c
   const drafts = new Set(builder.questions.filter((q) => q.status === "draft").map((q) => q.id));
   const blocker = assignBlocker(items, pools, drafts);
   const n = questionCount(items);
+  const whenItOpens = whenOpen(page.rows, now);
+  const work = await getOpenWork("test", test.id);
 
   const categoryName = page.categories.find((c) => c.id === settings.categoryId)?.name ?? null;
   const assignedCount = builder.periods.length;
@@ -176,6 +181,7 @@ async function AssessmentBuilder({ courseId, testId, tab: tabParam, isNew }: { c
   ) : assignedCount > 0 ? (
     <MoreMenu>
       {duplicate}
+      {print}
       <ActionButton
         action={setTestArchived.bind(null, courseId, test.id, true)}
         label="Archive"
@@ -194,120 +200,130 @@ async function AssessmentBuilder({ courseId, testId, tab: tabParam, isNew }: { c
   );
 
   return (
-    <AssessmentShell
+    <SaveChanges
       courseId={courseId}
-      testId={test.id}
-      breadcrumb={
-        <nav aria-label="Breadcrumb" className="flex flex-wrap items-center gap-1.5 text-sm text-slate-600">
-          <Link href={classPath(courseId)} className="font-medium hover:text-slate-900">
-            {content.course.name}
-          </Link>
-          <span aria-hidden>/</span>
-          <Link href={classUnitsPath(courseId)} className="font-medium hover:text-slate-900">
-            {unit?.title ?? "No unit"}
-          </Link>
-          <span aria-hidden>/</span>
-          <span className="text-slate-900">Assessment</span>
-        </nav>
-      }
-      title={settings.title}
-      assigned={assignedCount}
-      archived={test.archived}
-      locked={started}
-      notice={started && !test.archived ? await OnlyTestStudent({ kind: "test", itemId: test.id, periods: content.periods }) : null}
-      previewHref={n > 0 ? testPreviewPath(courseId, test.id) : null}
-      initialTab={tab}
-      isNew={isNew}
-      showTip={!tutorials.has("autosave_tip")}
-      statuses={statuses}
-      more={
-        <>
-          {print}
-          {more}
-        </>
-      }
-      primary={primary}
-      panels={{
-        questions: (
-          <TestQuestions
-            courseId={courseId}
-            teacherId={user.id}
-            testId={test.id}
-            ownSkillId={test.ownSkillId}
-            items={items}
-            questions={builder.questions}
-            skills={builder.skills}
-            units={content.units.map((u) => ({ id: u.id, title: u.title }))}
-            heldHere={builder.heldHere}
-            locked={started || test.archived}
-          />
-        ),
-        settings: (
-          <AssessmentSettingsTab
-            key={page.version}
-            courseId={courseId}
-            testId={test.id}
-            semesterRow={<SemesterRow courseId={courseId} activityId={page.activityId} semester={semester} disabled={test.archived} />}
-            initial={settings}
-            defaults={page.defaults}
-            categories={page.categories}
-            sheets={sheets}
-            unopened={rows
-              .filter((r) => !r.archived && Date.parse(r.opensAt) > now)
-              .map((r) => ({
-                id: r.id,
-                label: labelFor.get(r.periodId) ?? "A period",
-                sheets: r.sheets,
-                calculator: r.calculator,
-                release: r.release,
-                showAnswers: r.showAnswers,
-              }))}
-            started={started}
-            archived={test.archived}
-          />
-        ),
-        periods: (
+      kind="test"
+      itemId={test.id}
+      open={!test.archived && whenItOpens.open}
+      opensAt={test.archived ? null : whenItOpens.opensAt}
+      who={seenBy(rows.filter((r) => !r.archived && Date.parse(r.opensAt) <= now).map((r) => labelFor.get(r.periodId) ?? "A period"))}
+      work={work}
+    >
+      <AssessmentShell
+        courseId={courseId}
+        testId={test.id}
+        breadcrumb={
+          <nav aria-label="Breadcrumb" className="flex flex-wrap items-center gap-1.5 text-sm text-slate-600">
+            <Link href={classPath(courseId)} className="font-medium hover:text-slate-900">
+              {content.course.name}
+            </Link>
+            <span aria-hidden>/</span>
+            <Link href={classUnitsPath(courseId)} className="font-medium hover:text-slate-900">
+              {unit?.title ?? "No unit"}
+            </Link>
+            <span aria-hidden>/</span>
+            <span className="text-slate-900">Assessment</span>
+          </nav>
+        }
+        title={settings.title}
+        assigned={assignedCount}
+        archived={test.archived}
+        locked={started}
+        notice={started && !test.archived ? await OnlyTestStudent({ kind: "test", itemId: test.id, periods: content.periods }) : null}
+        previewHref={n > 0 ? testPreviewPath(courseId, test.id) : null}
+        initialTab={tab}
+        isNew={isNew}
+        showTip={!tutorials.has("autosave_tip")}
+        statuses={statuses}
+        more={
           <>
-            {assignedCount > 0 && (
-              <div className="mb-6 space-y-4">
-                <PeriodsResults
-                  courseId={courseId}
-                  testId={test.id}
-                  rows={results}
-                  now={now}
-                  canAssignMore={!test.archived && unassigned.length > 0}
-                  canShift={!test.archived && rows.some((r) => !r.archived && (r.closesAt === null || Date.parse(r.closesAt) > now))}
-                  calendar={rows.some((r) => linkedFor.get(r.periodId) && r.rule !== null && r.rule !== "exact")}
-                  archived={test.archived}
-                />
-                {started && <LockedQuestionsCard courseId={courseId} testId={test.id} summary={`${questionsLabel(n)}, ${pointsLabel(totalPoints(items))}`} />}
-              </div>
-            )}
-            <AssessmentPeriodsTab
-              key={rows.map((r) => r.id).join()}
+            {(test.archived || assignedCount === 0) && print}
+            {more}
+          </>
+        }
+        primary={primary}
+        panels={{
+          questions: (
+            <TestQuestions
+              courseId={courseId}
+              teacherId={user.id}
+              testId={test.id}
+              ownSkillId={test.ownSkillId}
+              items={items}
+              questions={builder.questions}
+              skills={builder.skills}
+              units={content.units.map((u) => ({ id: u.id, title: u.title }))}
+              heldHere={builder.heldHere}
+              locked={started || test.archived}
+            />
+          ),
+          settings: (
+            <AssessmentSettingsTab
+              key={page.version}
               courseId={courseId}
               testId={test.id}
-              now={now}
-              timeLimit={settings.timeLimitMinutes}
-              item={item}
+              semesterRow={<SemesterRow courseId={courseId} activityId={page.activityId} semester={semester} disabled={test.archived} />}
+              initial={settings}
+              defaults={page.defaults}
+              categories={page.categories}
               sheets={sheets}
-              blockers={blocker ? [{ text: blocker, tab: "questions", button: "Go to Questions" }] : []}
-              unassigned={unassigned}
-              assigned={assigned}
-              schoolDays={page.schoolDays}
-              hasCalendar={page.periods.some((p) => p.linked)}
-              canvasDue={canvasDue}
+              unopened={rows
+                .filter((r) => !r.archived && Date.parse(r.opensAt) > now)
+                .map((r) => ({
+                  id: r.id,
+                  label: labelFor.get(r.periodId) ?? "A period",
+                  sheets: r.sheets,
+                  calculator: r.calculator,
+                  release: r.release,
+                  showAnswers: r.showAnswers,
+                }))}
+              started={started}
               archived={test.archived}
             />
-            {assignedCount > 0 && !test.archived && (
-              <div className="mt-4">
-                <TestAlertsSetup variant="assigned" />
-              </div>
-            )}
-          </>
-        ),
-      }}
-    />
+          ),
+          periods: (
+            <>
+              {assignedCount > 0 && (
+                <div className="mb-6 space-y-4">
+                  <PeriodsResults
+                    courseId={courseId}
+                    testId={test.id}
+                    rows={results}
+                    now={now}
+                    canAssignMore={!test.archived && unassigned.length > 0}
+                    canShift={!test.archived && rows.some((r) => !r.archived && (r.closesAt === null || Date.parse(r.closesAt) > now))}
+                    calendar={rows.some((r) => linkedFor.get(r.periodId) && r.rule !== null && r.rule !== "exact")}
+                    archived={test.archived}
+                  />
+                  {started && <LockedQuestionsCard courseId={courseId} testId={test.id} summary={`${questionsLabel(n)}, ${pointsLabel(totalPoints(items))}`} />}
+                </div>
+              )}
+              <AssessmentPeriodsTab
+                key={rows.map((r) => r.id).join()}
+                courseId={courseId}
+                testId={test.id}
+                now={now}
+                timeLimit={settings.timeLimitMinutes}
+                item={item}
+                sheets={sheets}
+                blockers={blocker ? [{ text: blocker, tab: "questions", button: "Go to Questions" }] : []}
+                unassigned={unassigned}
+                assigned={assigned}
+                schoolDays={page.schoolDays}
+                hasCalendar={page.periods.some((p) => p.linked)}
+                canvasDue={canvasDue}
+                archived={test.archived}
+              />
+              {assignedCount > 0 && !test.archived && (
+                <div className="mt-4">
+                  <TestAlertsSetup variant="assigned" />
+                </div>
+              )}
+            </>
+          ),
+        }}
+      />
+    </SaveChanges>
   );
 }
 

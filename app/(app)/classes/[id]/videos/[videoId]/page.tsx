@@ -3,6 +3,7 @@ import Link from "next/link";
 import { OnlyTestStudent } from "@/app/ui/only-test-student";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
+import { SaveChanges } from "@/app/ui/save-changes";
 import { ActionButton } from "@/app/ui/action-button";
 import { UnassignButton } from "@/app/ui/assign-button";
 import { ToastProvider } from "@/app/ui/toast";
@@ -10,6 +11,8 @@ import { MoreMenu } from "@/app/ui/assessment-after";
 import { VideoBuilder } from "@/app/ui/video/video-builder";
 import { VideoBuilderSkeleton } from "@/app/ui/video/video-builder-skeleton";
 import { requireTeacher } from "@/lib/auth";
+import { seenBy, whenOpen } from "@/lib/open-work";
+import { getOpenWork } from "@/lib/open-work-data";
 import { getItemSemester } from "@/lib/semester-data";
 import { getClassContent } from "@/lib/class-content";
 import { classPath, classUnitsPath } from "@/lib/paths";
@@ -45,6 +48,9 @@ async function Video({ courseId, videoId, tab, isNew }: { courseId: string; vide
   if (!page) notFound();
   const { video, periods, students, started } = page;
   const semester = await getItemSemester(page.activityId);
+  const now = new Date().getTime();
+  const whenItOpens = whenOpen(periods, now);
+  const work = await getOpenWork("video", video.id);
   const unit = content.units.find((u) => u.id === page.unitId);
   const taken = new Set(periods.map((p) => p.periodId));
   const unassigned = content.periods.filter((p) => !p.archived && !taken.has(p.id)).map((p) => ({ id: p.id, label: p.label }));
@@ -95,45 +101,55 @@ async function Video({ courseId, videoId, tab, isNew }: { courseId: string; vide
   // Around the builder, which starts over when its periods change: "Assigned · Undo" stays.
   return (
     <ToastProvider>
-      <VideoBuilder
-        key={periods.map((p) => `${p.id}:${p.archived}`).join()}
+      <SaveChanges
         courseId={courseId}
-        breadcrumb={
-          <nav aria-label="Breadcrumb" className="flex flex-wrap items-center gap-1.5 text-sm text-slate-600">
-            <Link href={classPath(courseId)} className="font-medium hover:text-slate-900">
-              {content.course.name}
-            </Link>
-            <span aria-hidden>/</span>
-            <Link href={classUnitsPath(courseId)} className="font-medium hover:text-slate-900">
-              {unit?.title ?? "No unit"}
-            </Link>
-            <span aria-hidden>/</span>
-            <span className="text-slate-900">Video</span>
-          </nav>
-        }
-        video={video}
-        notice={started && !video.archived ? await OnlyTestStudent({ kind: "video", itemId: video.id, periods: content.periods }) : null}
-        periods={periods}
-        unassigned={unassigned}
-        students={students}
-        initialTab={parseVideoTab(tab, periods.length > 0)}
-        isNew={isNew}
-        showTip={!tutorials.has("autosave_tip")}
-        more={more}
-        rowActions={rowActions}
-        activityId={page.activityId}
-        semester={semester}
-        questions={page.questions}
-        skills={page.skills}
-        categories={page.categories}
-        defaultCategoryId={page.defaultCategoryId}
-        answers={page.answers}
-        watchCounts={page.watchCounts}
-        pending={page.pending}
-        now={page.now}
-        teacherEmail={user.email}
-        teacherId={user.id}
-      />
+        kind="video"
+        itemId={video.id}
+        open={!video.archived && whenItOpens.open}
+        opensAt={video.archived ? null : whenItOpens.opensAt}
+        who={seenBy(periods.filter((r) => !r.archived && Date.parse(r.opensAt) <= now).map((r) => r.label))}
+        work={work}
+      >
+        <VideoBuilder
+          key={periods.map((p) => `${p.id}:${p.archived}`).join()}
+          courseId={courseId}
+          breadcrumb={
+            <nav aria-label="Breadcrumb" className="flex flex-wrap items-center gap-1.5 text-sm text-slate-600">
+              <Link href={classPath(courseId)} className="font-medium hover:text-slate-900">
+                {content.course.name}
+              </Link>
+              <span aria-hidden>/</span>
+              <Link href={classUnitsPath(courseId)} className="font-medium hover:text-slate-900">
+                {unit?.title ?? "No unit"}
+              </Link>
+              <span aria-hidden>/</span>
+              <span className="text-slate-900">Video</span>
+            </nav>
+          }
+          video={video}
+          notice={started && !video.archived ? await OnlyTestStudent({ kind: "video", itemId: video.id, periods: content.periods }) : null}
+          periods={periods}
+          unassigned={unassigned}
+          students={students}
+          initialTab={parseVideoTab(tab, periods.length > 0)}
+          isNew={isNew}
+          showTip={!tutorials.has("autosave_tip")}
+          more={more}
+          rowActions={rowActions}
+          activityId={page.activityId}
+          semester={semester}
+          questions={page.questions}
+          skills={page.skills}
+          categories={page.categories}
+          defaultCategoryId={page.defaultCategoryId}
+          answers={page.answers}
+          watchCounts={page.watchCounts}
+          pending={page.pending}
+          now={page.now}
+          teacherEmail={user.email}
+          teacherId={user.id}
+        />
+      </SaveChanges>
     </ToastProvider>
   );
 }

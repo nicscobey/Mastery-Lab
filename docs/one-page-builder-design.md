@@ -51,7 +51,8 @@ From the 2026-12-09 design session:
 3. **No Quiz/Test switch.** It only changed a label. One kind, one name
    (**Assessment** on teacher screens, §17.1). The teacher's title says
    what it is ("Moles quiz"), and students see that title.
-4. **Everything saves as you go** (no Save buttons), made obvious (§3.3).
+4. **Drafts save as you go**, made obvious; work students can open has Save
+   changes (§3.3).
 5. **Course defaults** for each kind of work, copied when an item is made.
 6. **Gradebook categories** with weights; "Not graded" is a category choice.
 7. **Late and missing work policy** for the class, with Canvas's options.
@@ -137,11 +138,18 @@ Left to right:
 - After assigning, the order changes to **Periods & results** (or
   **Periods & progress**) first, then Questions/Skills, then Settings (§6).
 
-### 3.3 Saving (no Save button)
+### 3.3 Saving
 
 Follows `docs/ux-principles.md` §5:
 
-- Every edit saves on its own (text fields after a short pause in typing).
+- Until students can open it, every edit saves on its own (text fields after a
+  short pause in typing).
+- **Once students can open it** (Dec 23, 2026), edits wait in a bar along the
+  bottom: "3 unsaved changes. Students see the old version until you save.",
+  with **See changes**, **Cancel 3 changes** and **Save changes**. They go out
+  together, all or none. Leaving asks; if the browser closed, they're offered
+  back. A question written meanwhile is made at once but isn't on the
+  assessment, or in practice, until Save changes.
   **Dates on an assigned period are different** (Dec 23, 2026): a change
   waits in a yellow box under the period, which says what is still true and
   has **Cancel** and a button that says what it does ("Move Period 2 to
@@ -149,15 +157,16 @@ Follows `docs/ux-principles.md` §5:
   says "New changes not saved yet", and leaving the page asks first. One
   period's other settings still save at once, with its saved dates.
 - **Header pill**: green "✓ Saved automatically · Only you can see this
-  draft"; after assigning, "· Changes reach students right away". While
+  draft"; assigned but not open, "· Students can't open it yet"; open, no pill
+  (the bar says it). While
   saving: "Saving…". If a save fails: red "Not saved, retrying…", and the
   field keeps what was typed.
 - **Next to the changed setting**: a small green "✓ Saved" for about 1.5
   seconds, then it fades. A failed save shows a red message there until it
   works.
-- **One-time tip** the first time a teacher opens a builder: "There's no
-  Save button: STEMwise saves every change as you make it. Students see
-  nothing until you Assign. After that, new dates wait for their own
+- **One-time tip** the first time a teacher opens a builder: "STEMwise
+  saves a draft as you work on it. Once students can open it, your changes
+  wait until you press Save changes, and new dates wait for their own
   button." (Got it; stored per teacher.)
 - **Toasts only for bigger actions**, with Undo when possible: "Assigned to
   4 periods", "Skill removed · Undo".

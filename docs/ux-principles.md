@@ -62,15 +62,17 @@ defaults, and never leave anyone wondering whether something worked.**
 
 ## 5. Always show what happened
 
-- Edits **save as you go**. There is no Save button on builder pages, and
-  that has to be obvious:
+- Until students can open it, edits **save as you go**. There is no Save
+  button on a draft, and that has to be obvious:
   - a green **"✓ Saved automatically"** pill in the page header, which
     changes to "Saving…" while saving and to a red "Not saved, retrying…"
     if the connection drops (never fail silently);
   - next to it, who can see the change: "Only you can see this draft"
-    before assigning, "Changes reach students right away" after;
-  - a one-time tip the first time a teacher opens a builder ("There's no
-    Save button…", with Got it).
+    before assigning, "Students can't open it yet" after;
+  - once students can open it, the pill goes away and changes wait in the
+    bar along the bottom (the table below);
+  - a one-time tip the first time a teacher opens a builder ("STEMwise saves
+    a draft as you work on it…", with Got it).
   - a small green **"✓ Saved"** right next to the setting that was just
     changed, for about 1.5 seconds, then it fades. For text boxes it
     appears once the teacher stops typing, not on every key. If a save
@@ -87,7 +89,7 @@ defaults, and never leave anyone wondering whether something worked.**
   | What changes | When students get it |
   |---|---|
   | A draft, or assigned work that hasn't opened | It isn't open yet, so edits just save |
-  | Work students can open (questions, instructions, points, readings), typos included | On **Save changes**, a normal Save button in a bar along the bottom. *Planned: until it's built, these edits still reach students right away.* |
+  | Work students can open (questions, instructions, points, readings), typos included | On **Save changes**, a normal Save button in a bar along the bottom. Built: `app/ui/save-changes.tsx` around the page, and `hold` on each field that saves itself (`app/ui/open-work.tsx`) |
   | **Dates** on assigned work | On a click that says what will happen: "Move Period 2 to Mon, Jan 11" |
   | Anything that rewrites grades (category weights, drop the lowest, the late policy, letter grades) | On a click, with how many grades will change |
   | Extra time, excuse, show or hide, show scores | At once: that click is the decision |
@@ -102,6 +104,9 @@ defaults, and never leave anyone wondering whether something worked.**
     the page offers them back when it's opened again. No list elsewhere.
   - Say **Save changes** and **Cancel 3 changes**, and afterwards "Saved.
     Periods 2 and 3 see this now." Not "share", "update students" or "publish".
+  - A student with a reading or a hand-in open is told it changed ("Your
+    teacher updated this"): a reading switches when they say so
+    (`app/ui/work-updated.tsx`).
   - A student in the middle of something is never moved: a test they
     started stays the version they started, and work they've done is kept.
   - Every new feature that students see says in its design which row of the

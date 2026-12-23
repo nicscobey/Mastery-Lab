@@ -6,7 +6,8 @@ import type { FileMap } from "@/lib/rich-render";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { useSetTabStatus } from "@/app/ui/builder-shell";
-import { CategoryField, ChoiceField, NotDefault, SheetsField } from "@/app/ui/assessment-settings";
+import { CategoryField, categorySpec, ChoiceField, instructionsSpec, labelOf, NotDefault, SheetsField, sheetNames } from "@/app/ui/assessment-settings";
+import { holdFor, settingSpec, useHold, useOpenWork } from "@/app/ui/open-work";
 import { Card } from "@/app/ui/card";
 import { primaryButtonClass, secondaryButtonClass } from "@/app/ui/form-styles";
 import { usePracticeCategory } from "@/app/ui/practice-shell";
@@ -54,7 +55,19 @@ export function PracticeSettingsTab({
   assigned: number;
   archived: boolean;
 }) {
-  const [values, setValues] = useState<Values>({ calculator: initial.calculator, sheets: initial.sheets, fullScreen: initial.fullScreen, categoryId: initial.categoryId });
+  const work = useOpenWork();
+  const hold = {
+    calculator: holdFor(work, settingSpec<Calculator>("calculator", "Calculator", initial.calculator, (v) => labelOf(CALCULATOR_CHOICES, v))),
+    sheets: holdFor(work, settingSpec<string[]>("reference_sheet_ids", "Reference sheets", initial.sheets, (v) => sheetNames(sheets, v))),
+    fullScreen: holdFor(work, settingSpec<boolean>("full_screen", "Full screen", initial.fullScreen, (v) => labelOf(FULL_SCREEN_CHOICES, v ? "required" : "not_required"))),
+    categoryId: holdFor(work, categorySpec(initial.categoryId, categories)),
+  };
+  const [values, setValues] = useState<Values>(() => ({
+    calculator: hold.calculator.start,
+    sheets: hold.sheets.start,
+    fullScreen: hold.fullScreen.start,
+    categoryId: hold.categoryId.start,
+  }));
   const setStatus = useSetTabStatus();
   const { setCategoryId } = usePracticeCategory();
   const different = {
@@ -80,6 +93,16 @@ export function PracticeSettingsTab({
         defaults={defaults}
         different={Object.values(different).filter(Boolean).length}
         disabled={archived}
+        hold={
+          work?.holding
+            ? () => {
+                hold.calculator.put(defaults.calculator);
+                hold.sheets.put(defaults.sheets);
+                hold.fullScreen.put(defaults.fullScreen);
+                hold.categoryId.put(defaults.categoryId);
+              }
+            : undefined
+        }
         onReset={() => apply({ calculator: defaults.calculator, sheets: defaults.sheets, fullScreen: defaults.fullScreen, categoryId: defaults.categoryId })}
       />
 
@@ -96,6 +119,7 @@ export function PracticeSettingsTab({
             value={values.categoryId}
             categories={categories}
             save={(v) => savePracticeCategory(courseId, reviewId, v)}
+            hold={hold.categoryId}
             onChange={(v) => set("categoryId", v)}
             disabled={archived}
             tag={tag("categoryId")}
@@ -118,6 +142,7 @@ export function PracticeSettingsTab({
             value={values.calculator}
             choices={CALCULATOR_CHOICES}
             save={(v) => savePracticeSettings(courseId, reviewId, { calculator: v })}
+            hold={hold.calculator}
             onChange={(v) => set("calculator", v)}
             disabled={archived}
             tag={tag("calculator")}
@@ -127,6 +152,7 @@ export function PracticeSettingsTab({
             sheets={sheets}
             value={values.sheets}
             save={(v) => savePracticeSettings(courseId, reviewId, { reference_sheet_ids: v })}
+            hold={hold.sheets}
             onChange={(v) => set("sheets", v)}
             disabled={archived}
             tag={tag("sheets")}
@@ -142,6 +168,13 @@ export function PracticeSettingsTab({
             value={values.fullScreen ? "required" : "not_required"}
             choices={FULL_SCREEN_CHOICES}
             save={(v) => savePracticeSettings(courseId, reviewId, { full_screen: v === "required" })}
+            hold={{
+              ...hold.fullScreen,
+              start: "not_required",
+              base: "not_required",
+              put: (v) => hold.fullScreen.put(v === "required"),
+              saved: (v) => hold.fullScreen.saved(v === "required"),
+            }}
             onChange={(v) => set("fullScreen", v === "required")}
             disabled={archived}
             tag={tag("fullScreen")}
@@ -168,6 +201,7 @@ function DefaultsBar({
   defaults,
   different,
   disabled,
+  hold,
   onReset,
 }: {
   courseId: string;
@@ -177,6 +211,8 @@ function DefaultsBar({
   disabled: boolean;
   /** Puts the fields on this page back to the defaults (they aren't remounted). */
   onReset: () => void;
+  /** On open work: puts the defaults with the changes that wait. */
+  hold?: () => void;
 }) {
   const router = useRouter();
   const toast = useToast();
@@ -199,6 +235,11 @@ function DefaultsBar({
             className={primaryButtonClass}
             disabled={pending} aria-busy={pending}
             onClick={async () => {
+              if (hold) {
+                hold();
+                setAsking(false);
+                return onReset();
+              }
               setPending(true);
               const a = await savePracticeSettings(courseId, reviewId, {
                 calculator: defaults.calculator,
@@ -232,7 +273,9 @@ function DefaultsBar({
 
 function InstructionsField({ courseId, reviewId, initial, files, disabled }: { courseId: string; reviewId: string; initial: string; files: FileMap; disabled: boolean }) {
   const uploads = useFileUploads(files);
-  const save = useAutosave((html: string) => savePracticeSettings(courseId, reviewId, { instructions_html: html }), { delay: 1000 });
+  const hold = useHold(instructionsSpec(initial));
+  const [start] = useState(hold.start);
+  const save = useAutosave((html: string) => savePracticeSettings(courseId, reviewId, { instructions_html: html }), { delay: 1000, hold });
   return (
     <div className="py-4" data-testid="instructions-field">
       {disabled ? (
@@ -241,7 +284,7 @@ function InstructionsField({ courseId, reviewId, initial, files, disabled }: { c
         <FullEditor
           level="full"
           label="Instructions (optional)"
-          value={initial}
+          value={start}
           onChange={(html) => save.schedule(html)}
           onBlur={() => save.saveNow()}
           placeholder="What students read before they start"

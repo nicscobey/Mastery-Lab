@@ -1,6 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { expect, test, type Page } from "@playwright/test";
-import { acceptConfirm, closeTour, settled, unit } from "./helpers";
+import { acceptConfirm, closeTour, saveChanges, settled, unit } from "./helpers";
 import { seed } from "./seed-data";
 
 // The class grade (docs/class-grade-design.md), on its own class
@@ -105,11 +105,13 @@ test("the teacher: the column (shared scores only), the breakdown, and a categor
   const points = page.getByTestId("item-points");
   await points.fill("30");
   await points.press("Enter");
-  // The check beside it: see-through until the save is done.
-  await expect(points.locator("..").getByTestId("saved-check")).toHaveAttribute("data-visible", "true");
-  // It's graded in a period, so it can't lose its category: the choice goes back.
+  await saveChanges(page);
+  // It's graded in a period, so it can't lose its category: nothing saves, and it can go back.
   await page.getByTestId("category").selectOption({ label: "Not graded" });
-  await expect(page.getByText(/graded in a period, so it needs a category/)).toBeVisible();
+  await page.getByTestId("save-changes").click();
+  await expect(page.getByTestId("save-problem")).toContainText(/Gradebook category: .*graded in a period, so it needs a category/);
+  await page.getByTestId("cancel-one").click();
+  await expect(page.getByTestId("save-bar")).toHaveCount(0);
   await expect(page.getByTestId("category").locator("option:checked")).toContainText("Practice");
   await page.goto(`/classes/${made.courseId}/grades?unit=all`);
   await expect(row.getByTestId("class-grade")).toContainText("55%");

@@ -5,6 +5,7 @@ import Link from "next/link";
 import { createContext, useContext, useEffect, useId, useRef, useState } from "react";
 import { primaryButtonClass, secondaryButtonClass } from "@/app/ui/form-styles";
 import { useInBrowser } from "@/app/ui/local-time";
+import { settingSpec, useHold, useOpenWork } from "@/app/ui/open-work";
 import { OneTimeTip } from "@/app/ui/one-time-tip";
 import { SavedCheck, SaveStatusPill, SaveStatusProvider, useAutosave, WaitingTooLong, type SaveResult } from "@/app/ui/save-status";
 import { StepFace } from "@/app/ui/step-tabs";
@@ -107,7 +108,9 @@ export function BuilderShell({
 }) {
   const ready = useInBrowser();
   const id = useId();
-  const [tab, setTab] = useState<string>(initialTab);
+  // The open tab stays when the fields start over (Cancel changes).
+  const work = useOpenWork();
+  const [tab, setTab] = useState<string>(typeof work?.remembered.tab === "string" ? work.remembered.tab : initialTab);
   // Server statuses, with what a tab reported since (cleared when the server's change).
   const [reported, setReported] = useState<{ from: Record<string, TabStatus>; tabs: Partial<Record<string, TabStatus>> }>({ from: statuses, tabs: {} });
   const live = reported.from === statuses ? { ...statuses, ...reported.tabs } : statuses;
@@ -121,6 +124,7 @@ export function BuilderShell({
 
   const go = (next: string, focus = false) => {
     setTab(next);
+    work?.remember("tab", () => next);
     const url = new URL(window.location.href);
     url.searchParams.set("tab", next);
     url.searchParams.delete("new");
@@ -145,7 +149,7 @@ export function BuilderShell({
     if (url.search !== before) window.history.replaceState(window.history.state, "", url);
   }, [tab, statuses]);
 
-  const audience = assigned > 0 ? "Changes reach students right away" : "Only you can see this draft";
+  const audience = assigned > 0 ? "Students can't open it yet" : "Only you can see this draft";
   const index = tabs.indexOf(tab);
 
   return (
@@ -239,8 +243,8 @@ export function BuilderShell({
             <WaitingTooLong ready={ready} className="mt-4" />
             <div className="mt-4">
               <OneTimeTip tipKey="autosave_tip" show={showTip}>
-                There&rsquo;s no Save button: STEMwise saves every change as you make it. Students see nothing until you Assign. After
-                that, new dates wait for their own button.
+                STEMwise saves a draft as you work on it. Once students can open it, your changes wait until you press Save changes, and
+                new dates wait for their own button.
               </OneTimeTip>
             </div>
             {notice}
@@ -298,9 +302,10 @@ function NameField({
   disabled: boolean;
 }) {
   const id = useId();
-  const [value, setValue] = useState(initial);
+  const hold = useHold(settingSpec("title", "Name", initial, (v) => v));
+  const [value, setValue] = useState(hold.start);
   const input = useRef<HTMLInputElement>(null);
-  const save = useAutosave(saveValue);
+  const save = useAutosave(saveValue, { hold });
   useEffect(() => {
     if (!autoSelect) return;
     input.current?.focus();

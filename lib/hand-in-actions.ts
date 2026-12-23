@@ -4,11 +4,10 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { requireTeacher } from "@/lib/auth";
 import { isUuid } from "@/lib/classes";
+import { cleanHandInSettings } from "@/lib/clean-settings";
 import { plainError, type HandInResult } from "@/lib/hand-in/errors";
-import { cleanRubric, type RubricRow } from "@/lib/hand-in/settings";
+import type { RubricRow } from "@/lib/hand-in/settings";
 import { classUnitsPath, handInPath } from "@/lib/paths";
-import { INSTRUCTIONS_MAX_LENGTH, instructionsHasContent } from "@/lib/instructions";
-import { sanitizeRich } from "@/lib/rich-text-levels";
 import { createClient } from "@/lib/supabase/server";
 
 // Hand-ins, the teacher's side (docs/hand-in-grader-calendar-design.md,
@@ -54,38 +53,9 @@ export type HandInSettings = {
 export async function saveHandIn(courseId: string, handInId: string, settings: HandInSettings): Promise<HandInResult & { points?: number }> {
   await requireTeacher();
   if (!isUuid(courseId) || !isUuid(handInId) || !settings || typeof settings !== "object" || Object.keys(settings).length === 0) return invalid;
-  const clean: Record<string, unknown> = {};
-  for (const [key, value] of Object.entries(settings)) {
-    if (key === "title") {
-      const title = typeof value === "string" ? value.trim().replace(/\s+/g, " ") : "";
-      if (!title) return { error: "Give it a name.", retry: false };
-      if (title.length > 200) return { error: "Keep the name to 200 characters or fewer.", retry: false };
-      clean.title = title;
-    } else if (key === "instructions") {
-      if (typeof value !== "string") return invalid;
-      if (value.length > 10000) return { error: "Keep the instructions to 10,000 characters or fewer.", retry: false };
-      clean.instructions = value;
-    } else if (key === "instructions_html") {
-      if (typeof value !== "string") return invalid;
-      const html = sanitizeRich(value, "full");
-      if (html.length > INSTRUCTIONS_MAX_LENGTH) return { error: "These instructions are too long to save. Shorten them, or put the long part in a resource.", retry: false };
-      clean.instructions_html = instructionsHasContent(html) ? html : "";
-    } else if (key === "points") {
-      if (typeof value !== "number" || !Number.isFinite(value) || value <= 0 || value > 1000 || Math.round(value * 100) !== value * 100) {
-        return { error: "Use a number of points from 0.01 to 1000.", retry: false };
-      }
-      clean.points = value;
-    } else if (key === "rubric") {
-      const rows = cleanRubric(value);
-      if (typeof rows === "string") return { error: rows, retry: false };
-      clean.rubric = rows;
-    } else if (key === "photo_sharpness") {
-      if (value !== "class" && value !== "normal" && value !== "relaxed" && value !== "off") return invalid;
-      clean.photo_sharpness = value;
-    } else {
-      return invalid;
-    }
-  }
+  const cleaned = cleanHandInSettings(settings);
+  if (!cleaned.clean) return cleaned;
+  const clean = cleaned.clean;
   const supabase = await createClient();
   const { data, error } = await supabase.rpc("save_hand_in", { p_hand_in_id: handInId, p_settings: clean });
   if (error) return plainError(error);

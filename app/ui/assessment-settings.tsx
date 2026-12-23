@@ -10,6 +10,7 @@ import { Card } from "@/app/ui/card";
 import { CodeLockControl } from "@/app/ui/code-lock-control";
 import { inputClass, primaryButtonClass, secondaryButtonClass } from "@/app/ui/form-styles";
 import { FullEditor } from "@/app/ui/editor/full-editor";
+import { holdFor, onOff, plainSpec, settingSpec, useHold, useOpenWork, type FieldSpec, type Hold } from "@/app/ui/open-work";
 import { SavedCheck, useAutosave, type SaveResult } from "@/app/ui/save-status";
 import { useToast } from "@/app/ui/toast";
 import {
@@ -46,6 +47,7 @@ import {
   type AttemptCounts,
   type AttemptWait,
 } from "@/lib/gradebook";
+import { textChange, wordsOf } from "@/lib/open-work";
 import { classSettingsPath } from "@/lib/paths";
 
 // The Settings tab (docs/one-page-builder-design.md §4.2): four cards, every
@@ -84,8 +86,31 @@ export function AssessmentSettingsTab({
   started: boolean;
   archived: boolean;
 }) {
-  const [values, setValues] = useState<ItemSettings>(initial);
-  const [offer, setOffer] = useState<UnopenedPeriod[]>([]);
+  const work = useOpenWork();
+  const hold = settingHolds(work, initial, sheets, categories);
+  const [values, setValues] = useState<ItemSettings>(() => ({
+    timeLimitMinutes: hold.timeLimitMinutes.start,
+    shuffleQuestions: hold.shuffleQuestions.start,
+    shuffleChoices: hold.shuffleChoices.start,
+    oneAtATime: hold.oneAtATime.start,
+    allowBack: hold.allowBack.start,
+    calculator: hold.calculator.start,
+    sheets: hold.sheets.start,
+    release: hold.release.start,
+    showAnswers: hold.showAnswers.start,
+    codeLockAfter: hold.codeLockAfter.start,
+    attemptCounts: hold.attemptCounts.start,
+    attemptsAllowed: hold.attempts.start.allowed,
+    attemptWait: hold.attempts.start.wait,
+    categoryId: hold.categoryId.start,
+  }));
+  // Held changes reach the periods that haven't opened only once they're saved: the offer waits for that too.
+  const [offer, setOfferHere] = useState<UnopenedPeriod[]>(() => (work?.remembered.offer as UnopenedPeriod[] | undefined) ?? []);
+  const setOffer = (next: UnopenedPeriod[]) => {
+    setOfferHere(next);
+    work?.remember("offer", () => next);
+  };
+  const heldAttempts = (of: (v: string) => Attempts): Hold<string> => ({ ...hold.attempts, start: "", base: "", put: (v) => hold.attempts.put(of(v)), saved: (v) => hold.attempts.saved(of(v)) });
   const different = new Set(differentFromDefaults(values, defaults));
 
   // A copied setting changed: offer the periods that haven't opened and now differ.
@@ -119,11 +144,31 @@ export function AssessmentSettingsTab({
   };
   const saveKey = (key: SettingKey) => (value: unknown) => saveAssessmentSettings(courseId, testId, { [SETTING_DB_KEYS[key]]: value });
   const tag = (key: SettingKey) => (different.has(key) ? <NotDefault /> : null);
+  // Reset to defaults on open work: each field that differs waits like any other change.
+  const holdDefaults = () => {
+    const paper = !started;
+    hold.calculator.put(defaults.calculator);
+    hold.sheets.put(defaults.sheets);
+    hold.release.put(defaults.release);
+    hold.showAnswers.put(defaults.showAnswers);
+    hold.codeLockAfter.put(defaults.codeLockAfter);
+    hold.attemptCounts.put(defaults.attemptCounts);
+    hold.attempts.put({ allowed: defaults.attemptsAllowed, wait: defaults.attemptWait });
+    hold.categoryId.put(defaults.categoryId);
+    if (paper) {
+      hold.timeLimitMinutes.put(defaults.timeLimitMinutes);
+      hold.shuffleQuestions.put(defaults.shuffleQuestions);
+      hold.shuffleChoices.put(defaults.shuffleChoices);
+      hold.oneAtATime.put(defaults.oneAtATime);
+      hold.allowBack.put(defaults.allowBack);
+    }
+    work?.startOver();
+  };
   const paperLocked = started || archived;
 
   return (
     <div className="space-y-6" data-testid="assessment-settings">
-      <DefaultsBar courseId={courseId} testId={testId} different={different.size} started={started} disabled={archived} />
+      <DefaultsBar courseId={courseId} testId={testId} different={different.size} started={started} disabled={archived} hold={work?.holding ? holdDefaults : undefined} />
 
       <Card title="Before they start">
         <div className="divide-y divide-slate-100 px-5">
@@ -131,7 +176,7 @@ export function AssessmentSettingsTab({
           <AccessCodeField courseId={courseId} testId={testId} initial={initial.accessCode} disabled={archived} />
           <CodeLockField
             value={values.codeLockAfter}
-            save={saveKey("codeLockAfter")}
+            save={saveKey("codeLockAfter")} hold={hold.codeLockAfter}
             onChange={(v) => set("codeLockAfter", v)}
             disabled={archived}
             tag={tag("codeLockAfter")}
@@ -143,7 +188,7 @@ export function AssessmentSettingsTab({
         <div className="divide-y divide-slate-100 px-5">
           <TimeLimitField
             initial={values.timeLimitMinutes}
-            save={saveKey("timeLimitMinutes")}
+            save={saveKey("timeLimitMinutes")} hold={hold.timeLimitMinutes}
             onChange={(v) => set("timeLimitMinutes", v)}
             disabled={paperLocked}
             tag={tag("timeLimitMinutes")}
@@ -151,7 +196,7 @@ export function AssessmentSettingsTab({
           <SwitchField
             label="Shuffle questions"
             value={values.shuffleQuestions}
-            save={saveKey("shuffleQuestions")}
+            save={saveKey("shuffleQuestions")} hold={hold.shuffleQuestions}
             onChange={(v) => set("shuffleQuestions", v)}
             disabled={paperLocked}
             tag={tag("shuffleQuestions")}
@@ -159,7 +204,7 @@ export function AssessmentSettingsTab({
           <SwitchField
             label="Shuffle answer choices"
             value={values.shuffleChoices}
-            save={saveKey("shuffleChoices")}
+            save={saveKey("shuffleChoices")} hold={hold.shuffleChoices}
             onChange={(v) => set("shuffleChoices", v)}
             disabled={paperLocked}
             tag={tag("shuffleChoices")}
@@ -167,7 +212,7 @@ export function AssessmentSettingsTab({
           <SwitchField
             label="Show one question at a time"
             value={values.oneAtATime}
-            save={saveKey("oneAtATime")}
+            save={saveKey("oneAtATime")} hold={hold.oneAtATime}
             onChange={(v) => set("oneAtATime", v)}
             disabled={paperLocked}
             tag={tag("oneAtATime")}
@@ -178,7 +223,7 @@ export function AssessmentSettingsTab({
                 label="Students can go back to earlier questions"
                 hint="Off: each question locks once they move on."
                 value={values.allowBack}
-                save={saveKey("allowBack")}
+                save={saveKey("allowBack")} hold={hold.allowBack}
                 onChange={(v) => set("allowBack", v)}
                 disabled={paperLocked}
                 tag={tag("allowBack")}
@@ -195,7 +240,7 @@ export function AssessmentSettingsTab({
             hint="Students open it from the top of the page, in its own window."
             value={values.calculator}
             choices={CALCULATOR_CHOICES}
-            save={saveKey("calculator")}
+            save={saveKey("calculator")} hold={hold.calculator}
             onChange={(v) => set("calculator", v, true)}
             disabled={archived}
             tag={tag("calculator")}
@@ -204,7 +249,7 @@ export function AssessmentSettingsTab({
           <SheetsField
             sheets={sheets}
             value={values.sheets}
-            save={saveKey("sheets")}
+            save={saveKey("sheets")} hold={hold.sheets}
             onChange={(v) => set("sheets", v, true)}
             disabled={archived}
             tag={tag("sheets")}
@@ -219,6 +264,7 @@ export function AssessmentSettingsTab({
             value={values.categoryId}
             categories={categories}
             save={(v) => saveAssessmentCategory(courseId, testId, v)}
+            hold={hold.categoryId}
             onChange={(v) => set("categoryId", v)}
             disabled={archived}
             tag={tag("categoryId")}
@@ -228,7 +274,7 @@ export function AssessmentSettingsTab({
             legend="Show scores"
             value={values.release}
             choices={RESULTS_RELEASE_LABELS.map(([v, l]) => [v, v === "after_close" ? "After it closes" : l])}
-            save={saveKey("release")}
+            save={saveKey("release")} hold={hold.release}
             onChange={(v) => set("release", v, true)}
             disabled={archived}
             tag={tag("release")}
@@ -238,7 +284,7 @@ export function AssessmentSettingsTab({
             label="Also show which answers were right"
             hint={values.attemptsAllowed === 1 ? undefined : "Only after a student's last attempt."}
             value={values.showAnswers}
-            save={saveKey("showAnswers")}
+            save={saveKey("showAnswers")} hold={hold.showAnswers}
             onChange={(v) => set("showAnswers", v, true)}
             disabled={archived}
             tag={tag("showAnswers")}
@@ -259,6 +305,7 @@ export function AssessmentSettingsTab({
             value={attemptsKey(values.attemptsAllowed)}
             choices={attemptsChoices(values.attemptsAllowed)}
             save={(k) => saveAttempts(courseId, testId, fromAttemptsKey(k), values.attemptWait)}
+            hold={heldAttempts((k) => ({ allowed: fromAttemptsKey(k), wait: values.attemptWait }))}
             onChange={(k) => set("attemptsAllowed", fromAttemptsKey(k))}
             disabled={archived}
             tag={tag("attemptsAllowed")}
@@ -271,6 +318,7 @@ export function AssessmentSettingsTab({
               value={values.attemptWait}
               choices={ATTEMPT_WAIT_LABELS}
               save={(v) => saveAttempts(courseId, testId, values.attemptsAllowed, v)}
+              hold={heldAttempts((v) => ({ allowed: values.attemptsAllowed, wait: v as AttemptWait })) as Hold<AttemptWait>}
               onChange={(v) => set("attemptWait", v)}
               disabled={archived}
               tag={tag("attemptWait")}
@@ -283,6 +331,7 @@ export function AssessmentSettingsTab({
             value={values.attemptCounts}
             choices={ATTEMPT_COUNTS_LABELS}
             save={(v) => saveAttemptCounts(courseId, testId, v)}
+            hold={hold.attemptCounts}
             onChange={(v) => set("attemptCounts", v)}
             disabled={archived}
             tag={tag("attemptCounts")}
@@ -291,7 +340,7 @@ export function AssessmentSettingsTab({
         </div>
       </Card>
 
-      {offer.length > 0 && (
+      {offer.length > 0 && !work?.edits.length && (
         <AlsoChange
           courseId={courseId}
           testId={testId}
@@ -303,6 +352,52 @@ export function AssessmentSettingsTab({
   );
 }
 
+type Attempts = { allowed: number | null; wait: AttemptWait };
+
+/** Each setting's part in Save changes: how it's sent, and how it reads in See changes. */
+function settingHolds(work: ReturnType<typeof useOpenWork>, saved: ItemSettings, sheets: Sheet[], categories: { id: string; name: string }[]) {
+  const one = <K extends SettingKey>(key: K, label: string, text: (v: ItemSettings[K]) => string) => holdFor(work, settingSpec(SETTING_DB_KEYS[key], label, saved[key], text));
+  const attempts: FieldSpec<Attempts> = {
+    key: "attempts",
+    op: "attempts",
+    saved: { allowed: saved.attemptsAllowed, wait: saved.attemptWait },
+    send: (v) => v,
+    read: (sent) => sent as Attempts,
+    lines: (was, now) => {
+      const count = (n: number | null) => (n === null ? "Unlimited" : String(n));
+      return [
+        ...(was.allowed !== now.allowed ? [{ label: "Attempts allowed", was: count(was.allowed), now: count(now.allowed) }] : []),
+        ...(was.wait !== now.wait ? [{ label: "Wait between attempts", was: labelOf(ATTEMPT_WAIT_LABELS, was.wait), now: labelOf(ATTEMPT_WAIT_LABELS, now.wait) }] : []),
+      ];
+    },
+  };
+  return {
+    timeLimitMinutes: one("timeLimitMinutes", "Time limit", (v) => `${v} ${v === 1 ? "minute" : "minutes"}`),
+    shuffleQuestions: one("shuffleQuestions", "Shuffle questions", onOff),
+    shuffleChoices: one("shuffleChoices", "Shuffle answer choices", onOff),
+    oneAtATime: one("oneAtATime", "Show one question at a time", onOff),
+    allowBack: one("allowBack", "Students can go back to earlier questions", onOff),
+    calculator: one("calculator", "Calculator", (v) => labelOf(CALCULATOR_CHOICES, v)),
+    sheets: one("sheets", "Reference sheets", (v) => sheetNames(sheets, v)),
+    release: one("release", "Show scores", (v) => labelOf(RESULTS_RELEASE_LABELS, v)),
+    showAnswers: one("showAnswers", "Also show which answers were right", onOff),
+    codeLockAfter: one("codeLockAfter", "Lock after wrong codes", (v) => (v === null ? "Off" : `After ${v}`)),
+    attemptCounts: holdFor(work, plainSpec<AttemptCounts>("attempt_counts", "The score that counts", saved.attemptCounts, (v) => labelOf(ATTEMPT_COUNTS_LABELS, v))),
+    attempts: holdFor(work, attempts),
+    categoryId: holdFor(work, categorySpec(saved.categoryId, categories)),
+  };
+}
+
+export const labelOf = <T extends string>(choices: readonly (readonly [T, string])[], value: T) => choices.find(([v]) => v === value)?.[1] ?? value;
+export const sheetNames = (sheets: Sheet[], ids: string[]) => ids.map((id) => sheets.find((s) => s.id === id)?.title ?? id).join(", ") || "None";
+export const categorySpec = (saved: string | null, categories: { id: string; name: string }[]) =>
+  plainSpec<string | null>("category", "Gradebook category", saved, (v) => (v === null ? "Not graded" : (categories.find((c) => c.id === v)?.name ?? "Another category")));
+/** Instructions on any kind of work. */
+export const instructionsSpec = (saved: string): FieldSpec<string> => ({
+  ...settingSpec("instructions_html", "Instructions", saved, wordsOf),
+  lines: (was, now) => textChange("Instructions", was, now),
+});
+
 export function NotDefault() {
   return (
     <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-600" data-testid="not-default">
@@ -311,7 +406,22 @@ export function NotDefault() {
   );
 }
 
-function DefaultsBar({ courseId, testId, different, started, disabled }: { courseId: string; testId: string; different: number; started: boolean; disabled: boolean }) {
+function DefaultsBar({
+  courseId,
+  testId,
+  different,
+  started,
+  disabled,
+  hold,
+}: {
+  courseId: string;
+  testId: string;
+  different: number;
+  started: boolean;
+  disabled: boolean;
+  /** On open work: puts the defaults with the changes that wait. */
+  hold?: () => void;
+}) {
   const router = useRouter();
   const toast = useToast();
   const [asking, setAsking] = useState(false);
@@ -336,6 +446,7 @@ function DefaultsBar({ courseId, testId, different, started, disabled }: { cours
             className={primaryButtonClass}
             disabled={pending} aria-busy={pending}
             onClick={async () => {
+              if (hold) return hold();
               setPending(true);
               const r = await resetToDefaults(courseId, testId, started);
               setPending(false);
@@ -419,7 +530,9 @@ export function Row({ label, htmlFor, hint, tag, saved, children }: { label: str
 
 function InstructionsField({ courseId, testId, initial, files, disabled }: { courseId: string; testId: string; initial: string; files: FileMap; disabled: boolean }) {
   const uploads = useFileUploads(files);
-  const save = useAutosave((html: string) => saveAssessmentSettings(courseId, testId, { instructions_html: html }), { delay: 1000 });
+  const hold = useHold(instructionsSpec(initial));
+  const [start] = useState(hold.start);
+  const save = useAutosave((html: string) => saveAssessmentSettings(courseId, testId, { instructions_html: html }), { delay: 1000, hold });
   return (
     <div className="py-4" data-testid="instructions-field">
       {disabled ? (
@@ -428,7 +541,7 @@ function InstructionsField({ courseId, testId, initial, files, disabled }: { cou
         <FullEditor
           level="full"
           label="Instructions (optional)"
-          value={initial}
+          value={start}
           onChange={(html) => save.schedule(html)}
           onBlur={() => save.saveNow()}
           placeholder="What students read before they start"
@@ -445,13 +558,14 @@ function InstructionsField({ courseId, testId, initial, files, disabled }: { cou
 
 function AccessCodeField({ courseId, testId, initial, disabled }: { courseId: string; testId: string; initial: string | null; disabled: boolean }) {
   const id = useId();
-  const [on, setOn] = useState(initial !== null);
-  const [code, setCode] = useState(initial ?? "");
+  const hold = useHold(plainSpec<string | null>("code", "Access code", initial, (v) => v ?? "None"));
+  const [on, setOn] = useState(hold.start !== null);
+  const [code, setCode] = useState(hold.start ?? "");
   const problem = on ? accessCodeProblem(code) : null;
   const save = useAutosave(async (value: string | null): Promise<SaveResult> => {
     const r = await saveAccessCode(courseId, testId, value);
     return r.error ? { error: r.error, retry: r.retry } : undefined;
-  });
+  }, { hold });
   return (
     <Row
       label="Require an access code"
@@ -523,17 +637,20 @@ function AccessCodeField({ courseId, testId, initial, disabled }: { courseId: st
 function CodeLockField({
   value,
   save: saveValue,
+  hold,
   onChange,
   disabled,
   tag,
 }: {
   value: number | null;
   save: (v: number | null) => Promise<SaveResult>;
+  /** On work students can open: its change waits for Save changes. */
+  hold?: Hold<number | null>;
   onChange: (v: number | null) => void;
   disabled: boolean;
   tag: React.ReactNode;
 }) {
-  const save = useAutosave(saveValue);
+  const save = useAutosave(saveValue, { hold });
   return (
     <Row
       label="Lock after wrong codes"
@@ -558,19 +675,22 @@ function CodeLockField({
 function TimeLimitField({
   initial,
   save: saveValue,
+  hold,
   onChange,
   disabled,
   tag,
 }: {
   initial: number;
   save: (v: number) => Promise<SaveResult>;
+  /** On work students can open: its change waits for Save changes. */
+  hold?: Hold<number>;
   onChange: (v: number) => void;
   disabled: boolean;
   tag: React.ReactNode;
 }) {
   const id = useId();
   const [text, setText] = useState(String(initial));
-  const save = useAutosave(saveValue);
+  const save = useAutosave(saveValue, { hold });
   const n = Number(text);
   const valid = /^\d{1,3}$/.test(text.trim()) && n >= 1 && n <= 300;
   return (
@@ -610,6 +730,7 @@ export function SwitchField({
   hint,
   value,
   save: saveValue,
+  hold,
   onChange,
   disabled,
   tag,
@@ -621,6 +742,8 @@ export function SwitchField({
   hint?: string;
   value: boolean;
   save: (v: boolean) => Promise<SaveResult>;
+  /** On work students can open: its change waits for Save changes. */
+  hold?: Hold<boolean>;
   onChange: (v: boolean) => void;
   disabled: boolean;
   tag: React.ReactNode;
@@ -629,7 +752,7 @@ export function SwitchField({
   children?: React.ReactNode;
 }) {
   const id = useId();
-  const save = useAutosave(saveValue);
+  const save = useAutosave(saveValue, { hold });
   const control = (
     <>
       <input
@@ -677,6 +800,7 @@ export function ChoiceField<T extends string>({
   value,
   choices,
   save: saveValue,
+  hold,
   onChange,
   disabled,
   tag,
@@ -687,13 +811,15 @@ export function ChoiceField<T extends string>({
   value: T;
   choices: [T, string][];
   save: (v: T) => Promise<SaveResult>;
+  /** On work students can open: its change waits for Save changes. */
+  hold?: Hold<T>;
   onChange: (v: T) => void;
   disabled: boolean;
   tag: React.ReactNode;
   testId?: string;
 }) {
   const id = useId();
-  const save = useAutosave(saveValue);
+  const save = useAutosave(saveValue, { hold });
   return (
     <div className="grid gap-2 py-4 sm:grid-cols-[15rem_1fr] sm:items-start">
       <div>
@@ -731,6 +857,7 @@ export function SheetsField({
   sheets,
   value,
   save: saveValue,
+  hold,
   onChange,
   disabled,
   tag,
@@ -738,12 +865,14 @@ export function SheetsField({
   sheets: Sheet[];
   value: string[];
   save: (v: string[]) => Promise<SaveResult>;
+  /** On work students can open: its change waits for Save changes. */
+  hold?: Hold<string[]>;
   onChange: (v: string[]) => void;
   disabled: boolean;
   tag: React.ReactNode;
 }) {
   const id = useId();
-  const save = useAutosave(saveValue);
+  const save = useAutosave(saveValue, { hold });
   return (
     <div className="grid gap-2 py-4 sm:grid-cols-[15rem_1fr] sm:items-start">
       <span id={`${id}-legend`} className="text-sm font-medium text-slate-700">
@@ -785,6 +914,7 @@ export function CategoryField({
   value,
   categories,
   save: saveValue,
+  hold,
   onChange,
   disabled,
   tag,
@@ -793,6 +923,8 @@ export function CategoryField({
   value: string | null;
   categories: { id: string; name: string; weight: number }[];
   save: (v: string | null) => Promise<SaveResult>;
+  /** On work students can open: its change waits for Save changes. */
+  hold?: Hold<string | null>;
   onChange: (v: string | null) => void;
   disabled: boolean;
   tag: React.ReactNode;
@@ -809,7 +941,7 @@ export function CategoryField({
     if (!r?.error) saved.current = v;
     else if (r.retry === false) change.current(saved.current);
     return r;
-  });
+  }, { hold });
   if (categories.length === 0) {
     return (
       <Row label="Gradebook category">

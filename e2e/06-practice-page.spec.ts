@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { authFile, seed } from "./seed-data";
+import { saveChanges } from "./helpers";
 
 // Found while testing phase 2: a practice may only use skills and periods of
 // its own class, so its page offers only those.
@@ -24,8 +25,8 @@ test("a skill shared into a class can be added to that class's practice", async 
 
   await page.goto(`/classes/${phys.id}/practice/${phys.practice.vectorsPractice}?tab=skills`);
   await page.getByRole("button", { name: "Add Atomic structure" }).click();
-  // Saved on its own, and added to the period that has the practice.
-  await expect(page.getByTestId("save-status")).toHaveAttribute("data-state", "saved");
+  // On Save changes, and added to the period that has the practice.
+  await saveChanges(page);
   await page.reload();
   await expect(page.getByRole("button", { name: "Remove Atomic structure" })).toBeVisible();
   await expect(page.getByRole("alert").filter({ hasText: /\w/ })).toHaveCount(0);

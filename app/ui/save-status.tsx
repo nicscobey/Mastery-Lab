@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { createContext, useCallback, useContext, useEffect, useId, useMemo, useRef, useState } from "react";
 import { askConfirm } from "@/app/ui/confirm";
+import { useOpenWork, type Hold } from "@/app/ui/open-work";
 
 // Saving without a Save button (docs/ux-principles.md §5,
 // docs/one-page-builder-design.md §3.3):
@@ -11,6 +12,8 @@ import { askConfirm } from "@/app/ui/confirm";
 //   - <SaveStatusProvider> + <SaveStatusPill>: the page header's status,
 //     made from every field on the page ("✓ Saved automatically", "Saving…",
 //     "Not saved, retrying…"); the only part screen readers hear;
+//   - on work students can open, a field passes `hold`: its change waits for
+//     Save changes instead (app/ui/save-changes.tsx);
 //   - <SavedCheck>: the small "✓ Saved" next to a field for about 1.5
 //     seconds, or its error until the save works.
 
@@ -130,8 +133,9 @@ const RETRY_MS = [2_000, 5_000, 10_000, 20_000];
  * until it works, and the field keeps what was typed throughout.
  * `schedule(value)` saves after `delay` ms with no further change (typing);
  * `saveNow(value)` saves at once (switches, menus, leaving a text box).
+ * `hold`: on work students can open, both hold the value for Save changes.
  */
-export function useAutosave<T>(save: (value: T) => Promise<SaveResult>, { delay = 800 }: { delay?: number } = {}) {
+export function useAutosave<T>(save: (value: T) => Promise<SaveResult>, { delay = 800, hold }: { delay?: number; hold?: Hold<T> } = {}) {
   const [state, setState] = useState<SaveState>("idle");
   const [error, setError] = useState<string | null>(null);
   const saveRef = useRef(save);
@@ -142,9 +146,12 @@ export function useAutosave<T>(save: (value: T) => Promise<SaveResult>, { delay 
   const attempt = useRef(0);
   const run = useRef<() => Promise<void>>(async () => {});
 
+  const holdRef = useRef(hold);
+
   useEffect(() => {
     saveRef.current = save;
-  }, [save]);
+    holdRef.current = hold;
+  }, [save, hold]);
 
   useReportSaving(state);
 
@@ -203,6 +210,7 @@ export function useAutosave<T>(save: (value: T) => Promise<SaveResult>, { delay 
       again.current = false;
       latest.current = null;
       setState("saved");
+      holdRef.current?.saved(pending.value);
     };
   });
 
@@ -215,6 +223,7 @@ export function useAutosave<T>(save: (value: T) => Promise<SaveResult>, { delay 
 
   const schedule = useCallback(
     (value: T) => {
+      if (holdRef.current?.put(value)) return;
       latest.current = { value };
       attempt.current = 0;
       // Not saved yet: the page says "Saving…" until it is, so leaving now isn't "saved".
@@ -225,6 +234,7 @@ export function useAutosave<T>(save: (value: T) => Promise<SaveResult>, { delay 
     [delay],
   );
   const saveNow = useCallback((value?: T) => {
+    if (value !== undefined && holdRef.current?.put(value)) return;
     if (value !== undefined) latest.current = { value };
     attempt.current = 0;
     if (timer.current) clearTimeout(timer.current);
@@ -250,6 +260,9 @@ export function WaitingTooLong({ ready, className = "" }: { ready: boolean; clas
 export function SaveStatusPill({ audience, ready = true }: { audience?: string; ready?: boolean }) {
   const ctx = useContext(SaveContext);
   const overall = ctx?.overall ?? "idle";
+  // Open work doesn't save by itself: its bar says what's waiting. Dates and anything else that does save still show here.
+  // Not even "Getting ready…", which would move the page as it goes.
+  if (useOpenWork()?.holding && (!ready || overall === "idle" || overall === "saved")) return null;
   const text = !ready
     ? "Getting ready…"
     : overall === "saving"

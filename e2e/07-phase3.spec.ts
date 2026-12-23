@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { acceptConfirm, practiceIn, settled, skillsIn, unit } from "./helpers";
+import { acceptConfirm, practiceIn, saveChanges, settled, skillsIn, unit } from "./helpers";
 import { authFile, seed } from "./seed-data";
 
 // Phase 3: practice and skill pages live in the class; the Reviews and
@@ -167,7 +167,7 @@ test.describe("teacher pages", () => {
     await expect(page).toHaveURL(period);
   });
 
-  test("Edit practice opens the Settings tab, where instructions save on their own", async ({ page }) => {
+  test("Edit practice opens the Settings tab, where instructions save with Save changes", async ({ page }) => {
     await page.goto(`${atoms}/edit`);
     await expect(page).toHaveURL(`${atoms}?tab=settings`);
     // Typing only works once the page is awake.
@@ -175,7 +175,7 @@ test.describe("teacher pages", () => {
     await page.getByTestId("instructions-editor-box").click();
     await page.keyboard.press("ControlOrMeta+a");
     await page.keyboard.type("Protons, neutrons and electrons.");
-    await expect(page.getByTestId("save-status")).toHaveAttribute("data-state", "saved");
+    await saveChanges(page);
     await page.reload();
     await expect(page.getByTestId("instructions-editor")).toContainText("Protons, neutrons and electrons.");
   });

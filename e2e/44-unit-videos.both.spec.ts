@@ -101,7 +101,7 @@ test("1. the teacher adds a video from a link, sets it up and assigns it", async
   await dueField.fill(later);
   await waiting.getByRole("button", { name: `Make ${p2.label} due at 4:00 PM` }).click();
   await expect(waiting).toHaveCount(0);
-  await expect(page.getByTestId("save-status")).toHaveAttribute("data-state", "saved");
+  await expect(page.getByTestId("save-status")).toHaveCount(0);
   await page.reload();
   await expect(dueField).toHaveValue(later);
 

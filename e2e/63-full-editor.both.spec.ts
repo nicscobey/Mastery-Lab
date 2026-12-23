@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { authFile, seed } from "./seed-data";
+import { saveChanges } from "./helpers";
 
 // The full editor in practice instructions (docs/resources-design.md §1, R1):
 // 1. The teacher adds math, a table, a Note box and a YouTube video; it saves
@@ -16,7 +17,7 @@ const practiceUrl = `/classes/${chem.id}/practice/${chem.practice.molesPractice}
 test.describe.configure({ mode: "serial" });
 test.use({ storageState: authFile("teacher") });
 
-test("1. the teacher adds math, a table, a box and a video; each saves on its own", async ({ page }) => {
+test("1. the teacher adds math, a table, a box and a video; saved with Save changes", async ({ page }) => {
   await page.goto(`${practiceUrl}?tab=settings`);
   const field = page.getByTestId("instructions-field");
   const box = page.getByTestId("instructions-editor-box");
@@ -58,8 +59,7 @@ test("1. the teacher adds math, a table, a box and a video; each saves on its ow
   await field.getByRole("combobox", { name: "Box" }).selectOption("note");
   await expect(box.locator(".box-note")).toHaveCount(1);
 
-  await expect(field.getByTestId("saved-check")).toHaveAttribute("data-visible", "true");
-  await expect(page.getByTestId("save-status")).toHaveAttribute("data-state", "saved");
+  await saveChanges(page);
   await page.reload();
   await expect(box.locator(".katex")).toHaveCount(1);
   await expect(box.locator("table")).toContainText("Mass");
@@ -142,7 +142,7 @@ test("4. the / menu inserts blocks by keyboard; a picture needs a description; m
   await expect(box.locator(".katex")).toHaveCount(1);
   await expect(box.locator(".rich-math")).toHaveAttribute("aria-label", "Math: m = n M");
 
-  await expect(page.getByTestId("save-status")).toHaveAttribute("data-state", "saved");
+  await saveChanges(page);
   await page.reload();
   await expect(box.locator("h3")).toHaveText("Before you start");
   await expect(box.locator('img[alt="A balance with a beaker"]')).toHaveCount(1);

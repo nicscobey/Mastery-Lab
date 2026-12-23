@@ -260,7 +260,8 @@ test.describe("teacher", () => {
     const rows = page.getByTestId("test-period-row");
     await expect(rows).toHaveCount(2);
     await expect(page.getByTestId("assessment-status")).toHaveText("Assigned · 2 periods");
-    await expect(page.getByTestId("assessment-header")).toContainText("Changes reach students right away");
+    // It's open now: changes wait for Save changes (spec 81), so nothing says it saves by itself.
+    await expect(page.getByTestId("assessment-header")).not.toContainText("Saved automatically");
     await expect(page.getByTestId("tab-periods-status")).toContainText("Assigned · 2 periods");
     const row2 = rows.filter({ hasText: p2.label });
     const row3 = rows.filter({ hasText: p3.label });

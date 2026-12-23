@@ -3,14 +3,12 @@
 import { revalidatePath } from "next/cache";
 import { redirect, RedirectType } from "next/navigation";
 import { requireTeacher } from "@/lib/auth";
-import { isCalculator, type AfterLock, type DueRule } from "@/lib/assessment-page";
+import { type AfterLock, type DueRule } from "@/lib/assessment-page";
 import { isUuid } from "@/lib/classes";
+import { cleanPracticeSettings } from "@/lib/clean-settings";
 import { RELOAD, TRY_AGAIN, saveError } from "@/lib/db-errors";
 import { classLabel, practicePath } from "@/lib/paths";
 import type { PracticeFill } from "@/lib/practice-page";
-import { isSheetId } from "@/lib/reference-sheets/registry";
-import { INSTRUCTIONS_MAX_LENGTH, instructionsHasContent } from "@/lib/instructions";
-import { sanitizeRich } from "@/lib/rich-text-levels";
 import { todayIn } from "@/lib/school-calendar";
 import { isDate, meetingOn, nextDate, shortDate, zonesOf, type Meeting } from "@/lib/school-meetings";
 import { createClient } from "@/lib/supabase/server";
@@ -55,31 +53,9 @@ export async function addPractice(courseId: string, unitId: string | null): Prom
 export async function savePracticeSettings(courseId: string, reviewId: string, settings: Record<string, unknown>): Promise<PracticeResult> {
   await requireTeacher();
   if (!isUuid(courseId) || !isUuid(reviewId) || !settings || typeof settings !== "object" || Object.keys(settings).length === 0) return invalid;
-  const clean: Record<string, unknown> = {};
-  for (const [key, value] of Object.entries(settings)) {
-    if (key === "title") {
-      const title = typeof value === "string" ? value.trim().replace(/\s+/g, " ") : "";
-      if (!title) return { error: "Give it a name.", retry: false };
-      if (title.length > 200) return { error: "Keep the name to 200 characters or fewer.", retry: false };
-      clean.title = title;
-    } else if (key === "instructions_html") {
-      if (typeof value !== "string") return invalid;
-      const html = sanitizeRich(value, "full");
-      if (html.length > INSTRUCTIONS_MAX_LENGTH) return { error: "These instructions are too long to save. Shorten them, or put the long part in a resource.", retry: false };
-      clean.instructions_html = instructionsHasContent(html) ? html : "";
-    } else if (key === "calculator") {
-      if (!isCalculator(value)) return invalid;
-      clean[key] = value;
-    } else if (key === "full_screen") {
-      if (typeof value !== "boolean") return invalid;
-      clean[key] = value;
-    } else if (key === "reference_sheet_ids") {
-      if (!Array.isArray(value) || !value.every((v) => typeof v === "string" && isSheetId(v))) return invalid;
-      clean[key] = value;
-    } else {
-      return invalid;
-    }
-  }
+  const cleaned = cleanPracticeSettings(settings);
+  if (!cleaned.clean) return cleaned;
+  const clean = cleaned.clean;
   const supabase = await createClient();
   const { error } = await supabase.rpc("save_practice_settings", { p_review_id: reviewId, p_set: clean });
   if (error) return saveError(error);

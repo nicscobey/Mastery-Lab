@@ -19,7 +19,7 @@ import { MAX_CHOICES, MIN_CHOICES } from "@/lib/choice-letters";
 // enforced by the database RPCs; these check the shape of the input and turn
 // errors into sentences.
 
-export type TestFormState = { error?: string; saved?: boolean } | undefined;
+export type TestFormState = { error?: string; saved?: boolean; question?: { id: string; prompt: string; points: number } } | undefined;
 
 const invalid = { error: RELOAD };
 
@@ -52,8 +52,10 @@ export async function saveTestItems(courseId: string, testId: string, items: unk
  * skill?": only on this test (the default), an existing skill in this class,
  * or a new skill (made first, in the chosen unit). A question saved to a
  * skill stays out of practice until the test has closed in every period.
+ * `held`: students can open the test, so the question is made without going
+ * on it; it comes back in `question`, for Save changes to add.
  */
-export async function writeTestQuestion(courseId: string, testId: string, _previous: TestFormState, formData: FormData): Promise<TestFormState> {
+export async function writeTestQuestion(courseId: string, testId: string, held: boolean, _previous: TestFormState, formData: FormData): Promise<TestFormState> {
   if (!isUuid(courseId) || !isUuid(testId)) return invalid;
   // The editor posts rich text (R1b); the plain text is worked out from it here.
   const rich = readRichQuestion(formData);
@@ -139,55 +141,31 @@ export async function writeTestQuestion(courseId: string, testId: string, _previ
     return invalid;
   }
 
-  const { data: questionId, error } = isBlanks
-    ? await rpc("create_test_blanks_question", {
-        p_assessment_id: testId,
-        p_objective_id: objectiveId,
-        p_prompt: prompt,
-        p_blanks: blanks,
-        p_explanation: explanation,
-        p_points: points,
-      })
+  const common = { p_objective_id: objectiveId, p_prompt: prompt, p_explanation: explanation, p_points: points };
+  const shuffle = formData.get("shuffle") !== "off";
+  const [type, fn, args]: [string, string, Record<string, unknown>] = isBlanks
+    ? ["blanks", "create_test_blanks_question", { ...common, p_blanks: blanks }]
     : isNumber
-    ? await rpc("create_test_number_question", {
-        p_assessment_id: testId,
-        p_objective_id: objectiveId,
-        p_prompt: prompt,
-        p_number: spec,
-        p_explanation: explanation,
-        p_points: points,
-      })
-    : isMulti
-      ? await rpc("create_test_choices_question", {
-          p_assessment_id: testId,
-          p_objective_id: objectiveId,
-          p_prompt: prompt,
-          p_choices: choices,
-          p_correct: correctSet,
-          p_explanation: explanation,
-          p_points: points,
-          p_shuffle_choices: formData.get("shuffle") !== "off",
-        })
-      : await rpc("create_test_question", {
-        p_assessment_id: testId,
-        p_objective_id: objectiveId,
-        p_prompt: prompt,
-        p_choices: choices,
-        p_correct_index: correct,
-        p_explanation: explanation,
-        p_points: points,
-        p_shuffle_choices: formData.get("shuffle") !== "off",
-      });
+      ? ["number", "create_test_number_question", { ...common, p_number: spec }]
+      : isMulti
+        ? ["choices", "create_test_choices_question", { ...common, p_choices: choices, p_correct: correctSet, p_shuffle_choices: shuffle }]
+        : ["choice", "create_test_question", { ...common, p_choices: choices, p_correct_index: correct, p_shuffle_choices: shuffle }];
+  const { data: questionId, error } =
+    held === true
+      ? await rpc("create_held_question", { p_assessment_id: testId, p_type: type, p_args: args })
+      : await rpc(fn, { p_assessment_id: testId, ...args });
   if (error) {
     refresh(courseId);
     return { error: saveTo === "new" ? `The new skill was made, but the question wasn't saved: ${error}` : error };
   }
+  // Made, whatever comes next: a held one still has to be put with the waiting changes.
+  const question = held === true && typeof questionId === "string" ? { id: questionId, prompt, points } : undefined;
   // Its pictures first: the formatted text points at them.
   if (pictures && typeof questionId === "string") {
     const placed = await rpc("set_question_pictures", { p_question_id: questionId, p_pictures: pictures });
     if (placed.error) {
       refresh(courseId);
-      return { error: `The question was added, but not its pictures: ${placed.error} Edit the question to add them again.` };
+      return { question, error: `The question was added, but not its pictures: ${placed.error} Edit the question to add them again.` };
     }
   }
   if (rich && typeof questionId === "string") {
@@ -199,11 +177,11 @@ export async function writeTestQuestion(courseId: string, testId: string, _previ
     });
     if (saved.error) {
       refresh(courseId);
-      return { error: `Saved, but not its formatting (math, tables, bold…): ${saved.error} Open the question in the bank and save it again.` };
+      return { question, error: `Saved, but not its formatting (math, tables, bold…): ${saved.error} Open the question in the bank and save it again.` };
     }
   }
   refresh(courseId);
-  return { saved: true };
+  return { saved: true, question };
 }
 
 export async function setTestArchived(courseId: string, testId: string, archived: boolean): Promise<TestFormState> {

@@ -519,8 +519,9 @@ Drafts save by themselves. Once students can open something, edits wait for
 
 - **Live (Dec 23, 2026):** dates and category weights wait for a click
   (`docs/review/confirm-dates-and-weights.md`).
-- **Next, once Nic OKs the pictures:** the bar along the bottom, what changed,
-  cancel, asking on leaving, and what a student sees partway through.
+- **Built, not live yet:** the bar along the bottom, what changed, cancel,
+  asking on leaving, and what a student sees partway through
+  (`docs/review/save-changes.md`).
 
 ## Live recently (updated 2026-12-12)
 

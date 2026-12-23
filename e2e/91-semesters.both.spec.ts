@@ -1,6 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { expect, test, type Page } from "@playwright/test";
-import { closeTour, settled } from "./helpers";
+import { closeTour, saveChanges, settled } from "./helpers";
 import { seed } from "./seed-data";
 
 // Semesters (docs/letter-grades-semesters-design.md, step 4), on the class
@@ -75,8 +75,7 @@ test('the teacher: Grades opens on this semester; "Counts in" moves an item to t
   await expect(counts).toHaveValue("");
   await expect(counts.locator("option").first()).toHaveText("Semester 1 (from its due date)");
   await counts.selectOption({ label: "Semester 2" });
-  // The check beside it: see-through until the save is done.
-  await expect(counts.locator("..").getByTestId("saved-check")).toHaveAttribute("data-visible", "true");
+  await saveChanges(page);
   await page.reload();
   await expect(counts).toHaveValue("2");
 
