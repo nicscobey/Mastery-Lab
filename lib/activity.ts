@@ -59,7 +59,7 @@ function seconds(ms: number) {
 export async function getActivityLog(assignmentId: string, studentId: string): Promise<ActivitySession[]> {
   if (!isUuid(assignmentId) || !isUuid(studentId)) return [];
   await io();
-  const supabase = await createClient();
+  const supabase = await createClient({ showTestStudent: true });
   const [attempts, events, items] = await Promise.all([
     supabase
       .from("practice_attempts")

@@ -128,19 +128,25 @@ export function GradesTable({ grades, courseId }: { grades: ClassGrades; courseI
               {g.rows.map((r, ri) => (
                 <tr key={`${r.periodId}:${r.studentId}`} className={ri % 2 === 1 ? "grades-stripe" : undefined} data-testid="grades-row">
                   <th scope="row" className="grades-name">
-                    <Link
-                      href={studentPath(courseId, r.studentId, { period: selected?.id })}
-                      className="font-semibold text-slate-900 underline-offset-2 hover:underline"
-                    >
-                      {r.name}
-                    </Link>
+                    {r.isTest ? (
+                      <>
+                        <span className="font-semibold text-slate-900">{r.name}</span>
+                        <span className="font-normal text-slate-600"> · doesn&rsquo;t count</span>
+                      </>
+                    ) : (
+                      <Link
+                        href={studentPath(courseId, r.studentId, { period: selected?.id })}
+                        className="font-semibold text-slate-900 underline-offset-2 hover:underline"
+                      >
+                        {r.name}
+                      </Link>
+                    )}
                     {!g.period && <span className="block text-xs font-normal text-slate-500">{shortPeriod(r.periodLabel)}</span>}
                   </th>
                   <td className="grades-total" data-testid="class-grade">
-                    <Link
-                      href={`${studentPath(courseId, r.studentId, { period: selected?.id, semester: grades.semester })}#class-grade`}
-                      aria-label={`${r.name}: class grade ${r.classGrade === null ? "not yet" : `${gradeText(r.classGrade)}${r.letter ? `, ${r.letter}` : ""}`}, how it's worked out`}
-                      className="grades-link text-base font-bold"
+                    <ClassGradeBox
+                      href={r.isTest ? null : `${studentPath(courseId, r.studentId, { period: selected?.id, semester: grades.semester })}#class-grade`}
+                      label={`${r.name}: class grade ${r.classGrade === null ? "not yet" : `${gradeText(r.classGrade)}${r.letter ? `, ${r.letter}` : ""}`}, how it's worked out`}
                     >
                       {r.classGrade === null ? <span className="font-normal text-slate-500">None yet</span> : gradeText(r.classGrade)}
                       {r.letter && <span className="ml-2" data-testid="letter">{r.letter}</span>}
@@ -154,7 +160,7 @@ export function GradesTable({ grades, courseId }: { grades: ClassGrades; courseI
                           {r.notShared === 1 ? "1 score not shared" : `${r.notShared} scores not shared`}
                         </span>
                       )}
-                    </Link>
+                    </ClassGradeBox>
                   </td>
                   {r.cells.map((cell, i) => (
                     <Cell
@@ -188,6 +194,16 @@ export function GradesTable({ grades, courseId }: { grades: ClassGrades; courseI
         )}
       </table>
     </GradesScroll>
+  );
+}
+
+/** A class grade: a link to how it's worked out. The Test student has no page of its own, so just the grade. */
+function ClassGradeBox({ href, label, children }: { href: string | null; label: string; children: React.ReactNode }) {
+  if (!href) return <span className="text-base font-bold">{children}</span>;
+  return (
+    <Link href={href} aria-label={label} className="grades-link text-base font-bold">
+      {children}
+    </Link>
   );
 }
 

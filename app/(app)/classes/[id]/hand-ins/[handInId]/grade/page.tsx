@@ -50,7 +50,7 @@ async function Grade({ courseId, handInId, period, student, version }: { courseI
   const chosen = periods.find((p) => p.periodId === period) ?? periods[0];
   if (!chosen) notFound();
 
-  const supabase = await createClient();
+  const supabase = await createClient({ showTestStudent: true });
   const [setup, saved, jar] = await Promise.all([
     loadGraderSetup(supabase, handInId, chosen.periodId, chosen.label),
     loadSavedComments(supabase),

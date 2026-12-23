@@ -39,6 +39,12 @@ create table auth.users (
   email               varchar(255) unique,
   email_confirmed_at  timestamptz,
   raw_user_meta_data  jsonb,
+  encrypted_password  varchar(255),
+  raw_app_meta_data   jsonb,
+  confirmation_token  varchar(255),
+  recovery_token      varchar(255),
+  email_change        varchar(255),
+  email_change_token_new varchar(255),
   created_at          timestamptz default now(),
   updated_at          timestamptz default now()
 );
@@ -57,8 +63,9 @@ alter function auth.uid() owner to supabase_auth_admin;
 grant usage on schema auth to anon, authenticated, service_role, postgres;
 grant execute on function auth.uid() to anon, authenticated, service_role, postgres;
 -- What the migrations need from auth.users (FK, trigger, reading the email)
--- plus INSERT so test fixtures can create users.
-grant select, insert, references, trigger on auth.users to postgres;
+-- plus INSERT so test fixtures can create users, and UPDATE for the Test
+-- student's password (postgres has both on Supabase).
+grant select, insert, update, references, trigger on auth.users to postgres;
 
 grant usage on schema public to anon, authenticated, service_role;
 alter default privileges for role postgres in schema public grant all on tables to anon, authenticated, service_role;

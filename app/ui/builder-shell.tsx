@@ -1,5 +1,6 @@
 "use client";
 
+import { SeeAsStudent } from "@/app/ui/see-as-student";
 import Link from "next/link";
 import { createContext, useContext, useEffect, useId, useRef, useState } from "react";
 import { primaryButtonClass, secondaryButtonClass } from "@/app/ui/form-styles";
@@ -61,6 +62,7 @@ export function BuilderShell({
   statusText,
   archived,
   note,
+  notice,
   preview,
   tabs,
   labels,
@@ -85,6 +87,8 @@ export function BuilderShell({
   archived: boolean;
   /** A note above the tabs (shown on every tab but Periods once assigned): "Locked: students have started…". */
   note?: React.ReactNode;
+  /** Above every tab, whatever is open: only the Test student has started it. */
+  notice?: React.ReactNode;
   /** Preview as student (null: `preview.missing` says why not). */
   preview: { href: string | null; label: string; missing: string };
   /** The tabs in order, and each one's label. */
@@ -178,6 +182,7 @@ export function BuilderShell({
                   ) : (
                     <span className="text-xs text-slate-500">{preview.missing}</span>
                   )}
+                  {!archived && <SeeAsStudent />}
                   {!archived && assigned === 0 && (
                     <button type="button" className={primaryButtonClass} onClick={() => go("periods")} data-testid="header-assign">
                       Assign…
@@ -247,6 +252,7 @@ export function BuilderShell({
                 There&rsquo;s no Save button: STEMwise saves every change as you make it. Students see nothing until you Assign.
               </OneTimeTip>
             </div>
+            {notice}
             {note && !(assigned > 0 && tab === "periods") && note}
 
             {tabs.map((t, i) => (

@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { OnlyTestStudent } from "@/app/ui/only-test-student";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { ActionButton } from "@/app/ui/action-button";
@@ -105,6 +106,7 @@ async function HandIn({ courseId, handInId, tab, isNew }: { courseId: string; ha
         </nav>
       }
       handIn={handIn}
+      notice={started && !handIn.archived ? await OnlyTestStudent({ kind: "handin", itemId: handIn.id, periods: content.periods }) : null}
       periods={periods}
       unassigned={unassigned}
       students={students}

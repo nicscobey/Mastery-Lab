@@ -31,6 +31,14 @@ Branch `hand-in-mirror`, from `main`. No migration. Review:
 [`hand-in-mirror.md`](hand-in-mirror.md).
 
 - The live picture is a mirror; the picture handed in is the right way round.
+# Student view (Dec 22, 2026): live
+
+Branch `claude/project-thread-9q9hmy`. Review and hand test:
+`docs/review/student-view.md`. One migration, database first, after the grading
+steps.
+
+- **See as a student** opens the student's own pages as a Test student that
+  saves real work and counts nowhere. Reset clears it.
 
 # Gradebook column widths and item menus (Dec 22, 2026)
 

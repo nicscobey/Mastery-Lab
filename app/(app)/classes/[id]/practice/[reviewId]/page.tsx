@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { OnlyTestStudent } from "@/app/ui/only-test-student";
 import { notFound, redirect } from "next/navigation";
 import { Suspense } from "react";
 import { ActionButton } from "@/app/ui/action-button";
@@ -140,6 +141,7 @@ async function Practice({ courseId, reviewId, tab: tabParam, isNew }: { courseId
       title={settings.title}
       assigned={assignedCount}
       archived={review.archived}
+      notice={!review.archived && classRows.some((r) => r.hasAttempts) ? await OnlyTestStudent({ kind: "practice", itemId: review.id, periods: content.periods }) : null}
       previewHref={selected.length > 0 ? practicePreviewPath(courseId, review.id) : null}
       progressHref={firstLive && rows.filter((r) => !r.archived).length === 1 ? practicePeriodPath(courseId, review.id, firstLive.periodId) : null}
       categoryId={settings.categoryId}

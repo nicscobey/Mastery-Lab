@@ -117,6 +117,8 @@ export async function getVideoPage(content: ClassContent, videoId: string): Prom
   if (!placed) return null;
   await io();
   const supabase = await createClient();
+  // The Test student's work locks an item too, until it's reset.
+  const everyone = await createClient({ showTestStudent: true });
   const [video, assignments] = await Promise.all([
     supabase
       .from("videos")
@@ -173,7 +175,11 @@ export async function getVideoPage(content: ClassContent, videoId: string): Prom
 
   const assignmentIds = periods.map((p) => p.id);
   const periodIds = periods.map((p) => p.periodId);
-  const [enrollments, progress, own, cells] = await Promise.all([
+  const startedIn = (table: "video_progress" | "video_answers") =>
+    assignmentIds.length ? everyone.from(table).select("assignment_id").in("assignment_id", assignmentIds).limit(1) : empty();
+  const [watchedByAny, answeredByAny, enrollments, progress, own, cells] = await Promise.all([
+    startedIn("video_progress"),
+    startedIn("video_answers"),
     periodIds.length
       ? supabase.from("class_enrollments").select("class_id, student_id").eq("status", "active").in("class_id", periodIds).limit(20000)
       : empty(),
@@ -197,7 +203,7 @@ export async function getVideoPage(content: ClassContent, videoId: string): Prom
           .limit(20000)
       : empty(),
   ]);
-  if (enrollments.error || progress.error || own.error || cells.error) throw new Error("Could not load this video's students.");
+  if (watchedByAny.error || answeredByAny.error || enrollments.error || progress.error || own.error || cells.error) throw new Error("Could not load this video's students.");
   const hasPending = (qRows.data ?? []).some((q) => q.pending !== null) || v?.pending_settings != null;
   const pendingRes = hasPending && v ? await supabase.rpc("video_pending_of", { p_video_id: videoId }) : null;
   if (pendingRes?.error) throw new Error("Could not load this video's changes.");
@@ -327,7 +333,7 @@ export async function getVideoPage(content: ClassContent, videoId: string): Prom
     activityId: placed.activityId,
     periods,
     students,
-    started: (progress.data ?? []).length > 0 || (answerRows.data ?? []).length > 0,
+    started: (watchedByAny.data ?? []).length > 0 || (answeredByAny.data ?? []).length > 0,
     questions,
     skills: content.skills
       .filter((sk) => !sk.archived)

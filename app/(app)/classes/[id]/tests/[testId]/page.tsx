@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { OnlyTestStudent } from "@/app/ui/only-test-student";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { ActionButton } from "@/app/ui/action-button";
@@ -210,6 +211,7 @@ async function AssessmentBuilder({ courseId, testId, tab: tabParam, isNew }: { c
       assigned={assignedCount}
       archived={test.archived}
       locked={started}
+      notice={started && !test.archived ? await OnlyTestStudent({ kind: "test", itemId: test.id, periods: content.periods }) : null}
       previewHref={n > 0 ? testPreviewPath(courseId, test.id) : null}
       initialTab={tab}
       isNew={isNew}

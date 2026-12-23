@@ -1,5 +1,6 @@
 "use client";
 
+import { SeeAsStudent } from "@/app/ui/see-as-student";
 import Link from "next/link";
 import { useId, useState, useTransition, type ReactNode } from "react";
 import { FullEditor } from "@/app/ui/editor/full-editor";
@@ -127,6 +128,7 @@ function Inner(props: Parameters<typeof ResourceEditor>[0]) {
             <Link href={previewHref} className={secondaryButtonClass} data-testid="resource-preview">
               Preview as student
             </Link>
+            <SeeAsStudent />
             <button
               type="button"
               className={shown ? secondaryButtonClass : primaryButtonClass}

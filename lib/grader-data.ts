@@ -1,4 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { testLast, testStudentIds } from "@/lib/test-students-data";
 import type { Mark, RosterStudent, RubricRow } from "@/lib/grader";
 
 // The grader's data (docs/review/grader.md). The roster loads on the server
@@ -165,13 +166,17 @@ export async function loadGraderSetup(
   if (item.error || assignment.error) throw new Error("Could not load this hand-in.");
   if (!item.data || !assignment.data) return null;
   const assignmentId = assignment.data.id as string;
-  const { data: cells, error } = await supabase
-    .from("hand_in_gradebook_cells")
-    .select("student_id, enrollment_status, version_id, graded_version_id, status")
-    .eq("hand_in_assignment_id", assignmentId)
-    .limit(2000);
+  const [{ data: cells, error }, testIds] = await Promise.all([
+    supabase
+      .from("hand_in_gradebook_cells")
+      .select("student_id, enrollment_status, version_id, graded_version_id, status")
+      .eq("hand_in_assignment_id", assignmentId)
+      .limit(2000),
+    testStudentIds(supabase),
+  ]);
   if (error) throw new Error("Could not load this period's students.");
-  const active = (cells ?? []).filter((c) => c.enrollment_status === "active");
+  // The Test student only once it has handed in.
+  const active = (cells ?? []).filter((c) => c.enrollment_status === "active" && (c.version_id !== null || !testIds.has(c.student_id as string)));
   const ids = active.map((c) => c.student_id as string);
   const names = new Map<string, string>();
   if (ids.length) {
@@ -187,8 +192,9 @@ export async function loadGraderSetup(
       graded: c.version_id !== null && c.version_id === c.graded_version_id,
       excused: c.status === "excused",
       late: c.status === "late" || c.status === "late_score_pending",
+      ...(testIds.has(c.student_id as string) && { isTest: true }),
     }))
-    .sort((a, b) => a.name.localeCompare(b.name) || a.studentId.localeCompare(b.studentId));
+    .sort((a, b) => testLast(a, b) || a.name.localeCompare(b.name) || a.studentId.localeCompare(b.studentId));
   return {
     handIn: {
       id: item.data.id as string,

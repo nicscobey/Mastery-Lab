@@ -1,6 +1,6 @@
 # The computer camera is a mirror
 
-Branch `hand-in-mirror`, from `main` at `8d314a4`. Nic asked for it on Dec 22,
+Branch `hand-in-mirror`, from `main` (last merged at `9898dee`). Nic asked for it on Dec 22,
 2026, to make holding up a page easier. No migration; code only.
 
 ## What changed
