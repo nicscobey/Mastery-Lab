@@ -1,7 +1,7 @@
 # Dates and weights wait for a click (Nic, Dec 23)
 
-Branch `confirm-dates-and-weights`, on top of `claude/project-thread-gg6uio`
-(`e30cb6e`). The rule it starts: `docs/ux-principles.md` §5. The rest of that
+Branch `confirm-dates-and-weights`, merged onto `claude/white-top-and-tabs`
+(`ee79285`: white page tops, steps and typed grades). The rule it starts: `docs/ux-principles.md` §5. The rest of that
 rule (Save changes on open work) is a later branch, once Nic OKs the pictures.
 
 - **Dates on assigned work** (assessments, a practice's Grade locks, hand-ins,

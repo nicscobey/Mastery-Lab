@@ -84,6 +84,7 @@ begin
   if exists (
     select 1 from public.class_enrollments e
      where e.class_id = v_class
+       and not private.is_test_student(e.student_id)
        and (exists (select 1 from public.score_changes g where g.activity_id = v_item and g.student_id = e.student_id)
             or exists (select 1 from public.grade_marks g where g.activity_id = v_item and g.student_id = e.student_id)
             or exists (select 1 from public.excused_work g where g.activity_id = v_item and g.student_id = e.student_id))) then

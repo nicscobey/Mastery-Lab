@@ -33,7 +33,7 @@ const READS_ENROLLMENTS = [
   'public.set_lab_student_deadline', 'public.set_late_waiver', 'public.set_score_changes', 'public.set_video_student_due',
   'public.set_video_student_excused', 'public.set_video_student_extra_tries', 'public.set_work_excused',
   'public.start_assessment_attempt', 'public.start_attempt', 'public.start_lab_attempt', 'public.student_class_grade',
-  'public.student_emails', 'public.student_parents', 'public.student_star_weeks', 'public.work_to_grade',
+  'public.student_emails', 'public.student_parents', 'public.student_star_weeks', 'public.unassign_period', 'public.work_to_grade',
 ];
 
 let s;

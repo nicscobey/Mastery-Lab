@@ -36,7 +36,7 @@ and hand test: `docs/review/student-ready.md`. Four migrations, database first.
 
 # Dates and weights wait for a click (Dec 23, 2026)
 
-Branch `confirm-dates-and-weights`, on top of the navy unit bars. Review and
+Branch `confirm-dates-and-weights`, on top of the white page tops and typed grades. Review and
 hand test: `docs/review/confirm-dates-and-weights.md`. One migration,
 database first.
 
