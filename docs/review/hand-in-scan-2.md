@@ -78,7 +78,18 @@ was found (a box drawn on the page, a second page), or no page is found.
 
 ## Checks
 
-The full checks are running on GitHub; results go here when they finish.
+Live since Dec 22, 2026, from commit `71281e2`. All on that commit:
+
+- [GitHub run 51223162760](https://github.com/nicscobey/Mastery-Lab/actions/runs/51223162760):
+  typecheck, lint and build; 869 unit tests; 677 database tests; "Full suite
+  (cloud, without the Mac-only tests): 572 passed, 0 failed, 0 flaky,
+  19 skipped, 0 didn't run."
+- On the Mac: "Mac-only tests: 63 passed, 0 failed, 0 flaky, 0 skipped,
+  0 didn't run" (the 3D labs, and specs 52, 53 and 56 in WebKit).
+
+Earlier runs found two bugs, both fixed, each with a unit test: close rows of
+dark blue writing hid the page's edges, and a blue poster with white print
+was taken for a page.
 
 ## Can the database go first?
 

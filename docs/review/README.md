@@ -25,7 +25,7 @@ Each has a recommended answer in the place named.
 9. ~~Cleaning up unused picture files~~ **Answered Dec 20: clean up.**
    Built on `picture-cleanup` (below).
 
-# Hand-in photos, round two (Dec 22, 2026)
+# Hand-in photos, round two (Dec 22, 2026): live
 
 Branch `hand-in-scan-2`, from `main`. Fixes from Nic's hand test. No
 migration. Review: [`hand-in-scan-2.md`](hand-in-scan-2.md).
