@@ -173,8 +173,10 @@ Leave the year out of dates in the current school year.
   nothing is typed twice ("Leaving Canvas", 2026-12-18).
 - [ ] **Canvas import:** old quizzes and essays, matching, ordering, sorting, hot
   spot and file upload questions are built (`docs/review/question-types.md`, part
-  8). Left: text between questions, and formula questions. Canvas rubrics come over with full
-  rubrics (2026-12-23, item 2).
+  8), and feedback for each answer (part 10). Left: Canvas Studio videos as video
+  lessons, text between questions, and formula questions. Later: rubrics, with
+  full rubrics (2026-12-23, item 2), and announcements, with class news
+  ("Designed as one" › 2).
 - [ ] **Grading:** essays and typed or file hand-ins (2026-12-18, items 1 and 2),
   full rubrics (2026-12-23, item 2), part credit for units and sig figs
   (2026-12-18, item 5), and what's left of changing grades (Canvas course
@@ -292,6 +294,16 @@ Extends Class news (Canvas course features, item 5), which already says
   students does now.
 - From Canvas's course settings: how many recent posts show on the class page.
   Posts keep having no comments, as agreed Dec 21.
+
+**Announcements from a Canvas course** (Nic, 2026-12-23: should come over
+eventually)
+
+- Today the import only counts them and lists them as left behind.
+- Each one becomes a class news draft with its title, words, pictures and files.
+  Nothing is posted, scheduled or emailed by the import. They start unticked,
+  because most are about last year.
+- Links into Canvas are taken out and listed, and comments stay behind.
+- **Needs first:** class news.
 
 ### 3. Class conversation
 
@@ -833,8 +845,12 @@ their points per row once scores are shown.
 - Anything that doesn't fit, such as a level that covers a range of points or a
   rubric whose total differs from the work's points, is shown in the review step,
   never changed silently.
-- **Needs first:** a real Canvas export that has rubrics. The course tested so
-  far has none.
+- **Often not attached in the file:** an older course tested on Dec 23 has
+  rubrics, and none say which work they belong to. So every rubric goes in the
+  teacher's list, and the teacher picks one on a hand-in ("Use one of your
+  rubrics").
+- **Needs first:** levels in each row, and the teacher's own list (both above).
+  Attaching them automatically also needs an export where they're linked.
 
 **Order:** levels, comments and reuse on hand-ins first, then the Canvas import,
 then the other kinds of work.

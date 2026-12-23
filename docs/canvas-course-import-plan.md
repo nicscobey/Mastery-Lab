@@ -50,8 +50,10 @@ Notes from Canvas's own documentation (checked 2026-12-11):
 | Classic quizzes / New Quizzes | **Assessments** (drafts) | Questions picked from the skills above; "random N from a bank" → random block |
 | Practice-style quizzes (unlimited attempts, ungraded) | **Practice** (teacher confirms) | Heuristic + teacher choice |
 | Assignments (upload/text entry) | "Canvas assignment" placeholder resource | STEMwise doesn't take file submissions; listed in the report |
-| Discussions, announcements | Not imported | Listed in the report |
-| Rubrics, outcomes | Not imported (later) | Outcomes could seed skill names |
+| Discussions | Not imported | Listed in the report |
+| Announcements | Not imported yet: drafts of class news (later) | Needs class news first (`docs/roadmap.md`, "Designed as one" › 2) |
+| Rubrics | Not imported yet: the teacher's list of rubrics (later) | Needs full rubrics first (`docs/roadmap.md`, 2026-12-23, item 2). Attached to work only when the file links them; otherwise the teacher picks |
+| Outcomes | Not imported (later) | Outcomes could seed skill names |
 | Due dates | **Not copied**; the import offers "Plan dates later" | A new school year; due-day rules do it in one click (due-days design) |
 | Studio video quizzes | Video resource + checkpoints (new feature, phase 4) | §6 |
 
