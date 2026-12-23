@@ -204,19 +204,6 @@ export function pickCell<T extends { periodId: string; opensAt: string }>(rows: 
   return rows.find((r) => r.periodId === currentPeriodId) ?? [...rows].sort((a, b) => b.opensAt.localeCompare(a.opensAt))[0];
 }
 
-/** One column's due date line: "No grade" (formative only), "due dates vary", or the one date. */
-export function columnDue(assignments: { mode: "formative" | "graded"; dueAt: string | null }[]):
-  | { kind: "none" }
-  | { kind: "vary" }
-  | { kind: "date"; dueAt: string }
-  | { kind: "no-date" } {
-  const graded = assignments.filter((a) => a.mode === "graded");
-  if (graded.length === 0) return { kind: "none" };
-  const dates = [...new Set(graded.map((a) => a.dueAt).filter((d): d is string => !!d))];
-  if (dates.length > 1) return { kind: "vary" };
-  return dates.length === 1 ? { kind: "date", dueAt: dates[0] } : { kind: "no-date" };
-}
-
 // ---------------------------------------------------------------------------
 // CSV (decision 7)
 

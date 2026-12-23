@@ -54,7 +54,7 @@ async function Grades({ courseId, query }: { courseId: string; query: GradesQuer
   const view = { period: selected?.id ?? null, unit, all: !onlyGraded };
   const href = (change: Partial<typeof view> & { filters?: GradeFilters }) => classGradesPath(courseId, { ...view, filters, ...change });
   const unitHref = Object.fromEntries(
-    [...content.units.map((u) => u.id), "none", "all"].map((id) => [id, href({ unit: id, filters: { ...filters, items: [] } })]),
+    [...content.units.map((u) => u.id), "none", "all"].map((id) => [id, href({ unit: id, filters: { ...filters, items: [], sort: null } })]),
   );
   const rowCount = grades.groups.reduce((n, g) => n + g.rows.length, 0);
   const shownStudents = new Set(grades.groups.flatMap((g) => g.rows.map((r) => r.studentId))).size;

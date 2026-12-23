@@ -1159,6 +1159,31 @@ fieldset:disabled .answer:not(.answer-right, .answer-wrong, .answer-on):hover {
 .grades-table thead :is(.grades-name, .grades-total) {
   z-index: 30;
 }
+/* The menu on an item's heading (app/ui/grades-column-menu.tsx). */
+.grades-menu-button {
+  display: inline-flex;
+  width: 1.75rem;
+  height: 1.75rem;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  margin-left: auto;
+  border: 1.5px solid var(--color-navy);
+  border-radius: 6px;
+}
+.grades-menu-row {
+  min-height: 40px;
+  font-size: 0.9375rem;
+}
+@media (max-width: 639px) {
+  .grades-menu-button {
+    width: 2.25rem;
+    height: 2.25rem;
+  }
+  .grades-menu-row {
+    min-height: 46px;
+  }
+}
 /* A heading's right edge: drag it, or the arrow keys, to change the column's width. */
 .grades-edge {
   position: absolute;
@@ -1424,7 +1449,7 @@ body:has([data-focus-page]) .app-nav {
 /* On paper: browsers leave out background colors, so white words on a color would vanish. Black on white
    instead, and nothing stays pinned over the rows below it. */
 @media print {
-  :is(.grades-edge, .grades-reset) {
+  :is(.grades-edge, .grades-reset, .grades-menu-button) {
     display: none !important;
   }
   .grades-table :is(th, td) {

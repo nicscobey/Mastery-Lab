@@ -57,7 +57,11 @@ test.describe("teacher", () => {
     const main = page.getByRole("main");
     const column = main.getByTestId("grades-column").filter({ hasText: QUIZ });
     await expect(column).toContainText("Assessment");
-    await expect(column).toContainText("closes");
+    // When it closes is in its menu, by period.
+    await column.getByRole("button", { name: `Options for ${QUIZ}` }).click();
+    await expect(page.getByTestId("column-menu-dates")).toContainText(/Closes [A-Z][a-z]{2}, [A-Z][a-z]{2} \d+|No closing time/);
+    await expect(page.getByRole("menuitem", { name: "When students see scores" })).toBeVisible();
+    await page.keyboard.press("Escape");
     const index = await main
       .getByTestId("grades-column")
       .evaluateAll((ths, title) => ths.findIndex((th) => th.textContent?.includes(title)), QUIZ);
