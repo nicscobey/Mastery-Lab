@@ -29,3 +29,7 @@ Put the **database live first**; the code live today works with it.
 
 Types, lint, unit tests, the database suite and spec 99 in Chromium pass. The
 full run on GitHub (with WebKit) and Mac-only come with the release it joins.
+
+**Live Dec 23, 2026** (`1f3adb5`): [GitHub, all jobs](https://github.com/nicscobey/Mastery-Lab/actions/runs/51407252510) passed
+(browser, Chromium and WebKit: 684 passed, 0 failed; database 743; unit 947), and Mac-only
+66 passed, 0 failed.
