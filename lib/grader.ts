@@ -127,6 +127,8 @@ export type RosterStudent = {
   versionId: string | null;
   /** Graded: the newest version has a score. */
   graded: boolean;
+  /** Excused: nothing to grade. */
+  excused?: boolean;
   late: boolean;
 };
 
@@ -137,7 +139,7 @@ export const switchable = (roster: RosterStudent[]) => roster.filter((s) => s.ve
 export function rosterLine(roster: RosterStudent[], studentId: string): string {
   const list = switchable(roster);
   const at = list.findIndex((s) => s.studentId === studentId) + 1;
-  const left = list.filter((s) => !s.graded).length;
+  const left = list.filter((s) => !s.graded && !s.excused).length;
   return `${at} of ${list.length} · ${left === 0 ? "all graded" : `${left} left to grade`}`;
 }
 
@@ -152,7 +154,7 @@ export function stepStudent(roster: RosterStudent[], studentId: string, by: 1 | 
 /** Where the grader opens without a student: the first not graded yet, else the first who handed in. */
 export function firstToGrade(roster: RosterStudent[]): RosterStudent | null {
   const list = switchable(roster);
-  return list.find((s) => !s.graded) ?? list[0] ?? null;
+  return list.find((s) => !s.graded && !s.excused) ?? list[0] ?? null;
 }
 
 /** "Student 4" when names are hidden: the place in the roster, never the name. */

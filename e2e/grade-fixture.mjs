@@ -3,13 +3,13 @@
 // shared quiz (75%) and an unshared one (0%); Ben did nothing. "Extra practice",
 // graded before the class had categories, is in none and done by neither. A
 // hand-in, "Write-up", and a lab in unit Moles aren't assigned yet. Prints
-// {"teacher","student","anaId","courseId","periodId","handInId","labId","looseId"}.
+// {"admin","teacher","student","anaId","courseId","periodId","handInId","labId","looseId"}.
 //   node e2e/grade-fixture.mjs <password>
 import { localSupabase } from './local-supabase.mjs';
 
 process.env.DATABASE_URL = localSupabase().dbUrl;
 const { Session } = await import('../supabase/tests/lib/db.mjs');
-const { createAdmin, createAssignment, createCourse, createObjective, createPublishedReview, enrollStudent, practice } = await import(
+const { createAssignment, createCourse, createObjective, createPublishedReview, enrollStudent, practice } = await import(
   '../supabase/tests/lib/fixtures.mjs'
 );
 const [password] = process.argv.slice(2);
@@ -39,7 +39,10 @@ try {
   const teacherEmail = `grade-t-${tag}@stemwise.test`;
   const studentEmail = `grade-s-${tag}@stemwise.test`;
   const t = await account(teacherEmail, 'Ms. Rivera');
-  const admin = await createAdmin(s);
+  // An admin who can sign in (privileged bootstrap, as in the DB tests).
+  const adminEmail = `grade-a-${tag}@stemwise.test`;
+  const admin = await account(adminEmail, 'Dr. Admin');
+  await s.owner("insert into public.user_roles (user_id, role) values ($1, 'admin')", [admin]);
   const [{ code }] = await s.as(admin, 'select public.create_teacher_invite($1) as code', [teacherEmail]);
   await s.as(t, 'select public.redeem_teacher_invite($1)', [code]);
   const { courseId, periods } = await createCourse(s, t, `Grades ${tag}`, ['Period 1']);
@@ -100,7 +103,7 @@ try {
   const [{ id: labId }] = await s.as(t, 'select public.add_lab_activity($1, $2, $3) as id', [courseId, unit, 'titration']);
   // Both practices past due.
   await s.owner('select pg_sleep(greatest(0, extract(epoch from (select max(due_at) from public.assignments where class_id = $1) - clock_timestamp())) + 0.5)', [p1.id]);
-  process.stdout.write(JSON.stringify({ teacher: teacherEmail, student: studentEmail, anaId: ana, courseId, periodId: p1.id, handInId, labId, looseId: loose }));
+  process.stdout.write(JSON.stringify({ admin: adminEmail, teacher: teacherEmail, student: studentEmail, anaId: ana, courseId, periodId: p1.id, handInId, labId, looseId: loose }));
 } finally {
   await s.close();
 }

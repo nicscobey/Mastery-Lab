@@ -14,7 +14,15 @@ export const KIND_SINGULAR: Record<DefaultsKind, [string, string]> = {
   video: ["video", "videos"],
 };
 
-export type GradebookCategory = { id: string; name: string; weight: number; items: number };
+export type GradebookCategory = {
+  id: string;
+  name: string;
+  weight: number;
+  items: number;
+  /** Scores it drops, and a change to that waiting to be applied. */
+  drop: number;
+  dropDraft: number | null;
+};
 
 export type ResultsRelease = "on_submit" | "after_close" | "manual";
 

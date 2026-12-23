@@ -62,6 +62,7 @@ export type UnopenedPeriod = PeriodSettings & { id: string; label: string };
 export function AssessmentSettingsTab({
   courseId,
   testId,
+  semesterRow,
   initial,
   defaults,
   categories,
@@ -72,6 +73,8 @@ export function AssessmentSettingsTab({
 }: {
   courseId: string;
   testId: string;
+  /** "Counts in", when the class has semesters. */
+  semesterRow: React.ReactNode;
   initial: AssessmentSettings;
   defaults: ItemSettings;
   categories: { id: string; name: string; weight: number }[];
@@ -220,6 +223,7 @@ export function AssessmentSettingsTab({
             disabled={archived}
             tag={tag("categoryId")}
           />
+          {semesterRow}
           <ChoiceField
             legend="Show scores"
             value={values.release}

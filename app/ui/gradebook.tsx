@@ -4,6 +4,7 @@ import { Fragment, useActionState, useId, useState, useTransition } from "react"
 import { inputClass, primaryButtonClass, secondaryButtonClass } from "@/app/ui/form-styles";
 import { LocalTime, isoToLocalInput, localInputToIso, useInBrowser } from "@/app/ui/local-time";
 import { StatusBadge } from "@/app/ui/student-class-list";
+import { ExcuseButton } from "@/app/ui/excuse-work";
 import { WaiveLate } from "@/app/ui/waive-late";
 import { deductionLabel } from "@/lib/late-policy";
 import {
@@ -19,6 +20,7 @@ import type { Gradebook as GradebookData, GradebookRow } from "@/lib/grading";
 const pct = (n: number | null) => (n === null ? "—" : `${Number.isInteger(n) ? n : n.toFixed(2)}%`);
 
 function Status({ row }: { row: GradebookRow }) {
+  if (row.excused) return <StatusBadge tone="slate">Excused</StatusBadge>;
   if (row.status === "finalized") {
     if (row.flagged && !row.reviewed) return <StatusBadge tone="amber">Needs review</StatusBadge>;
     return <StatusBadge tone="accent">Finalized</StatusBadge>;
@@ -43,7 +45,20 @@ function Message({ state }: { state: FormState }) {
   ) : null;
 }
 
-export function Gradebook({ assignmentId, courseId, data }: { assignmentId: string; courseId: string; data: GradebookData }) {
+export function Gradebook({
+  assignmentId,
+  courseId,
+  activityId,
+  title,
+  data,
+}: {
+  assignmentId: string;
+  courseId: string;
+  /** The practice's place in the class, for Excuse. */
+  activityId: string | null;
+  title: string;
+  data: GradebookData;
+}) {
   const [open, setOpen] = useState<{ studentId: string; panel: "extend" | "adjust" | "review" } | null>(null);
   const toggle = (studentId: string, panel: "extend" | "adjust" | "review") =>
     setOpen((o) => (o?.studentId === studentId && o.panel === panel ? null : { studentId, panel }));
@@ -83,7 +98,9 @@ export function Gradebook({ assignmentId, courseId, data }: { assignmentId: stri
                   </td>
                   <td className="px-3 py-3 text-right text-slate-700 tabular-nums">{pct(r.bestPctBeforeDue)}</td>
                   <td className="px-3 py-3 text-right tabular-nums">
-                    {r.gradePct === null ? (
+                    {r.excused ? (
+                      <span className="text-slate-600" data-testid="excused-score">{r.keptPct === null ? "Excused" : `Excused (scored ${pct(r.keptPct)})`}</span>
+                    ) : r.gradePct === null ? (
                       <span className="text-slate-400">—</span>
                     ) : (
                       <span className="font-semibold text-slate-900">
@@ -93,12 +110,12 @@ export function Gradebook({ assignmentId, courseId, data }: { assignmentId: stri
                         )}
                       </span>
                     )}
-                    {r.lateDeduction > 0 && (
+                    {!r.excused && r.lateDeduction > 0 && (
                       <span className="block text-xs font-medium text-amber-800" data-testid="late-deduction">
                         {deductionLabel(r.lateDeduction)}
                       </span>
                     )}
-                    {r.lateWaived && <span className="block text-xs text-slate-500">Late deduction waived</span>}
+                    {!r.excused && r.lateWaived && <span className="block text-xs text-slate-500">Late deduction waived</span>}
                   </td>
                   <td className="px-3 py-3">
                     <Status row={r} />
@@ -114,8 +131,11 @@ export function Gradebook({ assignmentId, courseId, data }: { assignmentId: stri
                         Change grade
                       </button>
                     )}
-                    {r.policyOn && (r.lateDeduction > 0 || r.lateWaived) && r.enrollment === "active" && (
+                    {!r.excused && r.policyOn && (r.lateDeduction > 0 || r.lateWaived) && r.enrollment === "active" && (
                       <WaiveLate courseId={courseId} kind="practice" itemId={assignmentId} studentId={r.studentId} waived={r.lateWaived} />
+                    )}
+                    {activityId && r.enrollment === "active" && (
+                      <ExcuseButton courseId={courseId} activityId={activityId} studentId={r.studentId} name={r.name} title={title} excused={r.excused} />
                     )}
                     {r.flagged && (
                       <button type="button" onClick={() => toggle(r.studentId, "review")} className="rounded px-2 py-1 font-medium text-amber-700 hover:bg-amber-50">
