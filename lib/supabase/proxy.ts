@@ -1,5 +1,7 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
+import { isAuthRetryableFetchError } from "@supabase/supabase-js";
+import { supabaseFetch } from "@/lib/supabase/busy";
 import { getSupabaseEnv } from "@/lib/supabase/env";
 
 /**
@@ -16,6 +18,7 @@ export async function updateSession(request: NextRequest) {
   let response = NextResponse.next({ request });
 
   const supabase = createServerClient(url, publishableKey, {
+    global: { fetch: supabaseFetch },
     cookies: {
       getAll() {
         return request.cookies.getAll();
@@ -42,7 +45,7 @@ export async function updateSession(request: NextRequest) {
   // Don't add logic between createServerClient and getClaims(): getClaims()
   // validates the token and triggers a refresh when it has expired.
   // Never rely on getSession() in server code; its data isn't verified.
-  const { data } = await supabase.auth.getClaims();
+  const { data, error } = await supabase.auth.getClaims();
   const signedIn = Boolean(data?.claims?.sub);
 
   // Optimistic routing only. Pages, Server Actions and the database still
@@ -61,6 +64,11 @@ export async function updateSession(request: NextRequest) {
     // A phone adding pages to a hand-in, with the code from the computer (no sign-in).
     path === "/h" ||
     path.startsWith("/h/");
+  // The sign-in service is busy or can't be reached: nobody has signed out, so
+  // keep their session and have the page try again, never send them to sign in.
+  if (error && isAuthRetryableFetchError(error) && !isPublic) {
+    return tryAgainSoon();
+  }
   if (!signedIn && !isPublic) {
     return redirectPreservingSession(request, response, "/login");
   }
@@ -70,6 +78,18 @@ export async function updateSession(request: NextRequest) {
 
   // Return this exact response object (it carries refreshed cookies).
   return response;
+}
+
+/** A short wait page that loads the same address again by itself. It sets no cookies. */
+function tryAgainSoon() {
+  const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="refresh" content="5"><title>One moment · STEMwise</title></head>
+<body style="font-family:system-ui,sans-serif;max-width:32rem;margin:20vh auto 0;padding:0 1.5rem;color:#0f172a">
+<h1 style="font-size:1.5rem">One moment</h1><p>STEMwise is busy. You're still signed in, and this page will try again in a few seconds.</p></body></html>`;
+  return new NextResponse(html, {
+    status: 503,
+    headers: { "content-type": "text/html; charset=utf-8", "cache-control": "private, no-store", "retry-after": "5" },
+  });
 }
 
 // A redirect must carry the refreshed auth cookies and Supabase's no-cache

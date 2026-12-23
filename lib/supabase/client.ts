@@ -1,4 +1,5 @@
 import { createBrowserClient } from "@supabase/ssr";
+import { supabaseFetch } from "@/lib/supabase/busy";
 import { getSupabaseEnv } from "@/lib/supabase/env";
 
 /**
@@ -11,5 +12,5 @@ export function createClient() {
   // Realtime (the teacher's live view of a test) keeps its heartbeat in a
   // Web Worker (an inline script, nothing fetched), so a background tab's
   // throttled timers don't drop the connection.
-  return createBrowserClient(url, publishableKey, { realtime: { worker: true } });
+  return createBrowserClient(url, publishableKey, { realtime: { worker: true }, global: { fetch: supabaseFetch } });
 }

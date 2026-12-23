@@ -20,7 +20,7 @@ import { itemGradeView, toCourseGradeView, toItemGradeView, type GradeView } fro
 import { getClassGradeSetup } from "@/lib/class-grade-data";
 import { getLab } from "@/lib/labs/registry";
 import { schoolYearFor } from "@/lib/school-year";
-import { allRows, rowsFor } from "@/lib/supabase/rows";
+import { allRows, rowsByPeriod, rowsFor } from "@/lib/supabase/rows";
 import { getStarExtraCredit, getStarExtraCreditGrades } from "@/lib/star-extra-credit-data";
 import { createClient } from "@/lib/supabase/server";
 
@@ -394,57 +394,65 @@ export async function getClassGrades(teacherId: string, courseId: string, query:
   };
   if (pastYear || shown.length === 0) return { ...base, byPeriod: true, semester: null, semesters: [], closing: null, toSave: [], columns: [], extraCredit: [], groups: [], averages: [], setup: { weighted: false, categories: [] }, changedBy: () => 0, uncategorized: [], filters: query.filters, options: { students: [], items: [] } };
 
+  // A big class's cells are asked for one period at a time (lib/supabase/rows.ts).
+  const everyPeriod = content.periods.map((p) => p.id);
+  const assigned = (kind: { assignments: unknown[] }[]) => kind.reduce((n, a) => n + a.assignments.length, 0);
   const supabase = await createClient();
   const [cellsRes, labCellsRes, testCellsRes, videoCellsRes, handInCellsRes, enrollmentsRes, modesRes, setup, state, courseView, itemViews] = await Promise.all([
-    allRows(() =>
+    rowsByPeriod(everyPeriod, assigned(content.activities), "assignment_id", (ids) =>
       supabase
         .from("gradebook_cells")
         .select(
           "assignment_id, class_id, review_id, activity_id, student_id, mode, opens_at, status, grade_pct, current_pct, late_pct, skills_proficient, skills_total, started, adjusted_pct, late_deduction, policy_on",
         )
         .eq("course_id", courseId)
+        .in("class_id", ids)
         .order("assignment_id")
         .order("student_id"),
     ),
-    allRows(() =>
+    rowsByPeriod(everyPeriod, assigned(content.labs), "lab_assignment_id", (ids) =>
       supabase
         .from("lab_gradebook_cells")
         .select(
           "lab_assignment_id, class_id, activity_id, student_id, graded, completion, opens_at, status, grade_pct, best_pct, late_pct, report_attempt_id, late_deduction, policy_on",
         )
         .eq("course_id", courseId)
+        .in("class_id", ids)
         .order("lab_assignment_id")
         .order("student_id"),
     ),
-    allRows(() =>
+    rowsByPeriod(everyPeriod, assigned(content.tests), "assessment_assignment_id", (ids) =>
       supabase
         .from("test_gradebook_cells")
         .select(
           "assessment_assignment_id, class_id, activity_id, student_id, graded, opens_at, status, grade_pct, score_percent, points_earned, points_possible, attempt_id, counted_attempt_id, overridden, late_deduction, policy_on",
         )
         .eq("course_id", courseId)
+        .in("class_id", ids)
         .eq("live", true)
         .order("assessment_assignment_id")
         .order("student_id"),
     ),
-    allRows(() =>
+    rowsByPeriod(everyPeriod, assigned(content.videos), "video_assignment_id", (ids) =>
       supabase
         .from("video_gradebook_cells")
         .select(
           "video_assignment_id, class_id, activity_id, student_id, graded, opens_at, status, grade_pct, score_pct, late_pct, points_earned, points_possible, finished_at, late_deduction, policy_on",
         )
         .eq("course_id", courseId)
+        .in("class_id", ids)
         .eq("live", true)
         .order("video_assignment_id")
         .order("student_id"),
     ),
-    allRows(() =>
+    rowsByPeriod(everyPeriod, assigned(content.handIns), "hand_in_assignment_id", (ids) =>
       supabase
         .from("hand_in_gradebook_cells")
         .select(
           "hand_in_assignment_id, class_id, activity_id, student_id, opens_at, status, grade_pct, score_pct, late_pct, points_earned, points_possible, version_id, to_grade, late_deduction, policy_on",
         )
         .eq("course_id", courseId)
+        .in("class_id", ids)
         .eq("live", true)
         .order("hand_in_assignment_id")
         .order("student_id"),

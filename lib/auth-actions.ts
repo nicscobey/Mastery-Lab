@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { TRY_AGAIN } from "@/lib/db-errors";
+import { whileBusy } from "@/lib/supabase/busy";
 import { createClient } from "@/lib/supabase/server";
 
 export type AuthFormState =
@@ -45,7 +46,11 @@ export async function login(
   }
 
   const supabase = await createClient();
-  const { error } = await supabase.auth.signInWithPassword({ email, password });
+  // A whole class signing in at once: wait for a place, don't refuse.
+  const { error } = await whileBusy(
+    () => supabase.auth.signInWithPassword({ email, password }),
+    (r) => r.error?.status === 429,
+  );
   if (error) {
     // Deliberately vague: don't reveal which accounts exist.
     return {

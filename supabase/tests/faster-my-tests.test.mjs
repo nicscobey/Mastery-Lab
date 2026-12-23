@@ -148,8 +148,11 @@ async function world() {
 }
 
 const BEFORE = readFileSync(new URL('./lib/my-tests-before.sql', import.meta.url), 'utf8');
+const BEFORE_GRADES = readFileSync(new URL('./lib/big-grades-before.sql', import.meta.url), 'utf8');
 const REWRITTEN = ['test_student_multiplier(uuid, uuid)', 'test_student_close_at(uuid, uuid)', 'test_student_due_at(uuid, uuid)',
-  'test_student_opens_at(uuid, uuid)', 'test_attempt_graded(uuid)', 'test_counted_attempt(uuid, uuid)', 'test_counted_score(uuid, uuid)'];
+  'test_student_opens_at(uuid, uuid)', 'test_attempt_graded(uuid)', 'test_counted_attempt(uuid, uuid)', 'test_counted_score(uuid, uuid)',
+  // faster-big-grades (20270305120000).
+  'test_attempt_score(uuid)', 'late_policy(uuid)', 'late_waived(text, uuid, uuid)', 'test_attempts_used(uuid, uuid)', 'test_results_close(uuid)'];
 // Runs fn as uid (null: the system) with the old definitions loaded, all in one
 // transaction that is rolled back: the old copies, and the right to call the
 // private functions directly to compare them, never outlive it.
@@ -157,6 +160,7 @@ async function withBefore(uid, fn) {
   await s.query('begin');
   try {
     await s.query(BEFORE);
+    await s.query(BEFORE_GRADES);
     for (const f of REWRITTEN) await s.query(`grant execute on function private.${f} to authenticated`);
     if (uid) {
       await s.query('set local role authenticated');
@@ -279,4 +283,56 @@ test('the teacher\'s grades for the assessments are unchanged too (they use the 
   assert.ok(cells.length > 10);
   const lateA = cells.find((x) => x.assessment_assignment_id === w.made.Late.P1 && x.student_id === w.st.a);
   assert.equal(Number(lateA.score_percent), 90);
+});
+
+// faster-big-grades (20270305120000): the view, and the functions it rewrote.
+async function gradesDiffer(uid) {
+  const items = (await s.owner(
+    'select aa.id from public.assessment_assignments aa join public.classes c on c.id = aa.class_id where c.course_id = $1', [w.c.courseId])).map((r) => r.id);
+  const attempts = (await s.owner(
+    'select at.id from public.assessment_attempts at join public.classes c on c.id = at.class_id where c.course_id = $1', [w.c.courseId])).map((r) => r.id);
+  return withBefore(uid, async () => {
+    const order = 'order by assessment_assignment_id, student_id';
+    const out = {
+      now: { cells: await s.query(`select * from public.test_gradebook_cells ${order}`) },
+      was: { cells: await s.query(`select * from before_change.test_gradebook_cells ${order}`) },
+    };
+    for (const [key, schema] of [['now', 'private'], ['was', 'before_change']]) {
+      out[key].close = await s.query(`select id, ${schema}.test_results_close(id)::text as at from unnest($1::uuid[]) id order by id`, [items]);
+      out[key].policy = await s.query(`select ${schema}.late_policy($1) as p`, [w.c.courseId]);
+      out[key].scores = await s.query(`select id, x.* from unnest($1::uuid[]) id left join lateral ${schema}.test_attempt_score(id) x on true order by id`, [attempts]);
+      out[key].perStudent = await s.query(
+        `select i, st, ${schema}.test_attempts_used(i, st) as used, ${schema}.late_waived('assessment', i, st) as waived
+           from unnest($1::uuid[]) i cross join unnest($2::uuid[]) st order by i, st`, [items, Object.values(w.st)]);
+    }
+    return out;
+  });
+}
+
+test('Grades: every cell and every function under it is exactly as before, for the teacher, the system and each student', async () => {
+  // More cases on top of the ones above: excused, paused, in progress, removed.
+  const paused = (await one(w.st.d, 'select public.start_assessment_attempt($1, null) as r', [w.made.Open.P2])).r;
+  assert.ok(paused.attempt_id);
+  await s.as(w.t, 'select public.pause_student($1)', [paused.attempt_id]);
+  const { id: activity } = await one(w.t, 'select id from public.activities where assessment_id = $1', [w.made.Average.testId]);
+  await s.owner(
+    'insert into public.excused_work (activity_id, student_id, teacher_id) select $1, $2, $3 on conflict do nothing', [activity, w.st.b, w.t]);
+  await s.as(w.t, 'select public.remove_student($1, $2)', [w.p1.id, w.st.e]);
+  try {
+    const seen = await gradesDiffer(w.t);
+    assert.deepEqual(seen.now, seen.was);
+    const { cells } = seen.now;
+    assert.ok(cells.length > 20, `${cells.length} cells`);
+    for (const status of ['submitted', 'missing', 'excused', 'in_progress']) assert.ok(cells.some((c) => c.status === status), `a ${status} cell`);
+    assert.ok(cells.some((c) => Number(c.late_deduction) > 0), 'a late deduction');
+    assert.ok(cells.some((c) => c.enrollment_status === 'removed'), 'a removed student');
+    assert.ok(cells.some((c) => c.attempt_counts === 'average' && Number(c.score_percent) === 66.67), 'an average');
+    for (const [who, uid] of [['system', null], ...Object.entries(w.st)]) {
+      const other = await gradesDiffer(uid);
+      assert.deepEqual(other.now, other.was, who);
+      assert.equal(other.now.cells.length, 0, `${who} sees no Grades cells`);
+    }
+  } finally {
+    await s.as(w.t, 'select public.restore_student($1, $2)', [w.p1.id, w.st.e]);
+  }
 });

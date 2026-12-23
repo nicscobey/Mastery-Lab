@@ -55,3 +55,28 @@ export async function rowsFor<T>(ids: Iterable<string>, query: (ids: string[]) =
   }
   return { data: rows, error: null };
 }
+
+/** Past this many items, a class's grades are asked for one period at a time. */
+const ITEMS_IN_ONE_LIST = 20;
+
+/**
+ * Every row of a list with one row per student and assigned item (Grades).
+ * The database works out the whole list again for each 1,000 rows it hands
+ * out, so a big class is asked for by period: each row is then worked out
+ * about once. `items` is how many are assigned, counting each period. The rows
+ * come back in the order of `itemId` either way (an item is in one period).
+ */
+export async function rowsByPeriod<T>(periodIds: string[], items: number, itemId: keyof T, query: (periodIds: string[]) => Query<T>): Promise<Rows<T>> {
+  if (items <= ITEMS_IN_ONE_LIST) return allRows(() => query(periodIds));
+  const rows: T[] = [];
+  for (let i = 0; i < periodIds.length; i += 2) {
+    const answers = await Promise.all(periodIds.slice(i, i + 2).map((id) => allRows(() => query([id]))));
+    for (const a of answers) {
+      if (a.error !== null) return { data: null, error: a.error };
+      rows.push(...a.data);
+    }
+  }
+  const id = (row: T) => String(row[itemId]);
+  rows.sort((a, b) => (id(a) < id(b) ? -1 : id(a) > id(b) ? 1 : 0));
+  return { data: rows, error: null };
+}
