@@ -1,6 +1,6 @@
 import { isCalculator } from "@/lib/assessment-page";
 import { RELOAD } from "@/lib/db-errors";
-import { cleanRubric } from "@/lib/hand-in/settings";
+import { cleanFileTypes, cleanRubric } from "@/lib/hand-in/settings";
 import { INSTRUCTIONS_MAX_LENGTH, instructionsHasContent } from "@/lib/instructions";
 import { isSheetId } from "@/lib/reference-sheets/registry";
 import { richToPlain, sanitizeRich } from "@/lib/rich-text-levels";
@@ -120,6 +120,10 @@ export function cleanHandInSettings(settings: unknown): Cleaned {
     } else if (key === "photo_sharpness") {
       if (value !== "class" && value !== "normal" && value !== "relaxed" && value !== "off") return invalid;
       clean.photo_sharpness = value;
+    } else if (key === "file_types") {
+      const types = cleanFileTypes(value);
+      if (!types) return { error: "Keep at least one file type, so students can hand something in.", retry: false };
+      clean.file_types = types;
     } else {
       return invalid;
     }

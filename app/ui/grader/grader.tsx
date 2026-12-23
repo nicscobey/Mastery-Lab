@@ -789,6 +789,17 @@ export function Grader({
             />
           )}
 
+          {work.originals.length > 0 && (
+            <div className="space-y-1" data-testid="grader-originals">
+              {work.originals.map((f) => (
+                <a key={f.url} href={f.url} download={f.name} className={`${secondaryButtonClass} w-full justify-center`}>
+                  <span className="truncate">Download {f.name}</span>
+                </a>
+              ))}
+              <p className="text-xs text-slate-600">The Word file these pages were made from. Your comments aren&rsquo;t in it.</p>
+            </div>
+          )}
+
           {next && (
             <button type="button" className={`${primaryButtonClass} w-full justify-center`} onClick={() => step(1)} data-testid="grader-next-student">
               Next student: {name(next.studentId)}

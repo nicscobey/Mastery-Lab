@@ -244,3 +244,21 @@ test('only the import’s own teacher chooses, with choices that make sense', as
   // Students never see Canvas's due dates.
   assert.equal((await s.as(student, 'select * from public.canvas_links')).length, 0);
 });
+
+test('an assignment keeps the file types Canvas took; one without any starts with the class default', async () => {
+  const course = await newCourse();
+  await s.as(teacher, `select public.save_hand_in_file_types($1, '["pdf"]')`, [course]);
+  const id = await staged(course, {
+    list: [
+      work('f1', 'hand_in', grade('g-home', 5, { handsIn: 'online', fileTypes: ['pdf', 'word'] })),
+      work('f2', 'hand_in', grade('g-home', 5, { handsIn: 'paper' })),
+    ],
+  });
+  const made = await run(id);
+  assert.deepEqual([made.f1.status, made.f2.status], ['imported', 'imported']);
+  const got = await s.owner(
+    `select l.source_id, h.file_types from public.canvas_links l join public.hand_ins h on h.id = l.target_id where l.course_id = $1 and l.kind = 'hand_in' order by 1`,
+    [course],
+  );
+  assert.deepEqual(got.map((r) => [r.source_id, r.file_types]), [['f1', ['pdf', 'word']], ['f2', ['pdf']]]);
+});

@@ -9,6 +9,7 @@ import { useId, useState, useTransition } from "react";
 import { DateTimeInput } from "@/app/ui/assessment-periods";
 import { ChoiceField, instructionsSpec, NotDefault, Row } from "@/app/ui/assessment-settings";
 import { BuilderShell } from "@/app/ui/builder-shell";
+import { FileTypesField } from "@/app/ui/hand-in/file-types-field";
 import { holdFor, plainSpec, settingSpec, useHold, useOpenWork, type Hold } from "@/app/ui/open-work";
 import { inputClass, primaryButtonClass, secondaryButtonClass } from "@/app/ui/form-styles";
 import { LocalTime } from "@/app/ui/local-time";
@@ -28,6 +29,7 @@ import { DOWNLOAD_FAILED, periodZip, safeFileName, saveFile } from "@/lib/hand-i
 import { periodZipDataAction } from "@/lib/grader-actions";
 import { graderPath } from "@/lib/paths";
 import {
+  fileTypesText,
   HAND_IN_TAB_LABELS,
   HAND_IN_TABS,
   handInStatusTag,
@@ -35,6 +37,8 @@ import {
   settingsSummary,
   SHARPNESS_HINTS,
   SHARPNESS_LABELS,
+  sameFileTypes,
+  type FileType,
   type HandInTab,
   type RubricRow,
   type SharpnessChoice,
@@ -93,6 +97,7 @@ export function HandInBuilder({
   // A rubric's rows add up to the points.
   const [points, setPoints] = useState(holds.rubric.edit && holds.rubric.start.length ? rubricTotal(holds.rubric.start) : holds.points.start);
   const [sharpness, setSharpness] = useState<SharpnessChoice>(holds.sharpness.start);
+  const [fileTypes, setFileTypes] = useState<FileType[]>(holds.fileTypes.start);
   const [categoryId, setCategoryId] = useState(savedCategoryId);
   const needsCategory = categories.length > 0 && categoryId === null;
   const category = { courseId, activityId, categories, value: categoryId, onSaved: setCategoryId };
@@ -103,7 +108,7 @@ export function HandInBuilder({
     instructions: instructionsHasContent(handIn.instructionsHtml) ? { tone: "done", text: "Written" } : { tone: "todo", text: "No instructions yet" },
     settings: needsCategory
       ? { tone: "todo", text: "Pick a grade category" }
-      : { tone: "done", text: settingsSummary(points, rubric, sharpness, handIn.classSharpness) },
+      : { tone: "done", text: settingsSummary(points, rubric, sharpness, handIn.classSharpness, fileTypes) },
     periods: assigned === 0 ? { tone: "todo", text: "Not assigned yet" } : { tone: "done", text: handInStatusTag(live.length) },
     results: assigned === 0 ? { tone: "todo", text: "Opens once assigned" } : { tone: "done", text: `${handedIn} of ${students.length} handed in` },
   };
@@ -139,6 +144,8 @@ export function HandInBuilder({
             setRubric={setRubric}
             sharpness={sharpness}
             setSharpness={setSharpness}
+            fileTypes={fileTypes}
+            setFileTypes={setFileTypes}
             holds={holds}
             category={category}
           />
@@ -175,7 +182,7 @@ function InstructionsPanel({ courseId, handIn }: { courseId: string; handIn: Tea
         <p className="text-sm font-semibold text-slate-900">Instructions for students</p>
         <SavedCheck state={save.state} error={save.error} />
       </div>
-      <p className="text-xs text-slate-600">Students see this above the place to add their photos. Say what to do on paper and which pages to hand in.</p>
+      <p className="text-xs text-slate-600">Students see this above the place to add their work. Say what to do and which pages to hand in.</p>
       {handIn.archived ? (
         <p className="text-sm text-slate-500">Instructions can&rsquo;t change while it&rsquo;s archived.</p>
       ) : (
@@ -207,6 +214,8 @@ function SettingsPanel({
   setRubric,
   sharpness,
   setSharpness,
+  fileTypes,
+  setFileTypes,
   holds,
   category,
 }: {
@@ -219,6 +228,8 @@ function SettingsPanel({
   setRubric: (r: RubricRow[]) => void;
   sharpness: SharpnessChoice;
   setSharpness: (v: SharpnessChoice) => void;
+  fileTypes: FileType[];
+  setFileTypes: (v: FileType[]) => void;
   holds: ReturnType<typeof handInHolds>;
   category: Category;
 }) {
@@ -298,6 +309,17 @@ function SettingsPanel({
           }
         }}
       />
+      <FileTypesField
+        hint={`New hand-ins in this class start with: ${fileTypesText(handIn.classFileTypes)}.`}
+        value={fileTypes}
+        save={(v) => saveHandIn(courseId, handIn.id, { file_types: v })}
+        hold={holds.fileTypes}
+        onChange={setFileTypes}
+        disabled={disabled}
+        tag={sameFileTypes(fileTypes, handIn.classFileTypes) ? null : <NotDefault />}
+        testId="hand-in-file-types"
+      />
+      {fileTypes.includes("photo") && (
       <ChoiceField<SharpnessChoice>
         legend="Photo check"
         hint={sharpness === "class" ? SHARPNESS_HINTS[handIn.classSharpness] : SHARPNESS_HINTS[sharpness]}
@@ -315,6 +337,7 @@ function SettingsPanel({
         tag={sharpness !== "class" ? <NotDefault /> : null}
         testId="hand-in-sharpness"
       />
+      )}
       <ChoiceField<ResultsReleaseChoice>
         legend="When do students see scores?"
         hint={RELEASE_HINTS[release === "class" ? handIn.classRelease : release]}
@@ -350,6 +373,7 @@ function handInHolds(work: ReturnType<typeof useOpenWork>, handIn: TeacherHandIn
       work,
       settingSpec<SharpnessChoice>("photo_sharpness", "Photo check", handIn.sharpness, (v) => (v === "class" ? "Class setting" : SHARPNESS_LABELS[v])),
     ),
+    fileTypes: holdFor(work, settingSpec<FileType[]>("file_types", "What students can hand in", handIn.fileTypes, fileTypesText)),
     release: holdFor(work, plainSpec<ResultsReleaseChoice>("release", "When students see scores", handIn.resultsRelease, (v) => (v === "class" ? "Class setting" : RELEASE_LABELS[v]))),
   };
 }

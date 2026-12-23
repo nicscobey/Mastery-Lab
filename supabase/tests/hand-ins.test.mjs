@@ -60,7 +60,7 @@ test('the teacher makes a hand-in: 10 points, a rubric sets the points, bad sett
   ])).r;
   assert.deepEqual(saved, {
     title: 'Lab write-up', instructions: 'Show your work.', instructions_html: null, points: 10.5,
-    rubric: [{ title: 'Setup', points: 4 }, { title: 'Answer', points: 6.5 }], photo_sharpness: 'relaxed',
+    rubric: [{ title: 'Setup', points: 4 }, { title: 'Answer', points: 6.5 }], photo_sharpness: 'relaxed', file_types: ['photo', 'pdf'],
   });
   for (const bad of [{ points: 0 }, { points: 1001 }, { points: 1.234 }, { rubric: [{ title: '', points: 2 }] }, { rubric: [{ title: 'A', points: -1 }] },
     { photo_sharpness: 'strict' }, { title: ' ' }, { colour: 'red' }]) {

@@ -38,6 +38,15 @@ Branch `claude/slimmer-sizes`, on top of `save-changes`. Review and hand test:
 Branch `claude/question-types`, on top of `save-changes`. Review and hand test:
 `docs/review/question-types.md`. One migration, database first.
 
+# Choose what students can hand in (Dec 23, 2026)
+
+Branch `hand-in-file-types`, on `claude/slimmer-sizes` (`e083112`). Review and hand test:
+`docs/review/hand-in-file-types.md`. One migration, database first.
+
+- Photos, PDF files, Word files: ticked on each hand-in, with a class default.
+- A Word file becomes pages to mark; the file itself can be downloaded.
+- The Canvas import keeps the types each assignment took.
+
 # Save changes on work students can open (Dec 23, 2026): live
 
 Branch `save-changes`, on top of `d74bb8f`. Review and hand test:

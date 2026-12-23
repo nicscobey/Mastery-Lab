@@ -1,7 +1,7 @@
 import { io } from "next/cache";
 import type { ClassContent } from "@/lib/class-content";
 import { isUuid } from "@/lib/classes";
-import type { RubricRow, Sharpness, SharpnessChoice } from "@/lib/hand-in/settings";
+import { cleanFileTypes, FIRST_FILE_TYPES, type FileType, type RubricRow, type Sharpness, type SharpnessChoice } from "@/lib/hand-in/settings";
 import { BUCKET } from "@/lib/hand-in/stitch-run";
 import { LINK_SECONDS } from "@/lib/student-hand-ins";
 import { filesFor } from "@/lib/content-files-data";
@@ -25,6 +25,9 @@ export type TeacherHandIn = {
   sharpness: SharpnessChoice;
   /** The class's setting, for "Class setting (Normal)". */
   classSharpness: Sharpness;
+  /** What students can hand in, and what the class starts new hand-ins with. */
+  fileTypes: FileType[];
+  classFileTypes: FileType[];
   archived: boolean;
   /** "When do students see scores?": "class" follows the class's setting for tests. */
   resultsRelease: ResultsReleaseChoice;
@@ -93,8 +96,8 @@ export async function getHandInPage(content: ClassContent, handInId: string): Pr
   const periodIds = placed.assignments.map((a) => a.periodId);
   const assignmentIds = placed.assignments.map((a) => a.id);
   const [item, course, cells, own, anyPage, scores, released, defaults] = await Promise.all([
-    supabase.from("hand_ins").select("id, title, instructions, instructions_html, points, rubric, photo_sharpness, results_release, archived_at").eq("id", handInId).maybeSingle(),
-    supabase.from("courses").select("photo_sharpness").eq("id", content.course.id).maybeSingle(),
+    supabase.from("hand_ins").select("id, title, instructions, instructions_html, points, rubric, photo_sharpness, file_types, results_release, archived_at").eq("id", handInId).maybeSingle(),
+    supabase.from("courses").select("photo_sharpness, hand_in_file_types").eq("id", content.course.id).maybeSingle(),
     assignmentIds.length
       ? supabase
           .from("hand_in_cells")
@@ -198,6 +201,8 @@ export async function getHandInPage(content: ClassContent, handInId: string): Pr
       rubric: (item.data.rubric as RubricRow[]) ?? [],
       sharpness: ((item.data.photo_sharpness as Sharpness | null) ?? "class") as SharpnessChoice,
       classSharpness: ((course.data?.photo_sharpness as Sharpness | undefined) ?? "normal") as Sharpness,
+      fileTypes: cleanFileTypes(item.data.file_types) ?? FIRST_FILE_TYPES,
+      classFileTypes: cleanFileTypes(course.data?.hand_in_file_types) ?? FIRST_FILE_TYPES,
       archived: item.data.archived_at !== null,
       resultsRelease: ((item.data.results_release as HandInRelease | null) ?? "class") as ResultsReleaseChoice,
       classRelease,

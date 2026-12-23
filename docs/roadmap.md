@@ -1101,6 +1101,9 @@ for other kinds of items too: labs and typed answers.
 Hand-ins that are typed or a file (a Google Doc, slides) instead of photos
 of paper.
 
+Word files and the choice of file types per hand-in are built, not live yet
+(`docs/review/hand-in-file-types.md`). Left: typed, Google Docs, slides.
+
 ### 3. Peer review of hand-ins
 
 Students review each other's hand-ins.

@@ -34,6 +34,7 @@ import {
 import { setupProblem, type GradeSetup } from "@/lib/canvas-course/grade-setup";
 import { isTableUnit, rowOfNote } from "@/lib/canvas-course/table-choice";
 import { beginCourseImport, cancelCourseImport, saveImportChoices, saveImportGrades, saveImportOptions, type ImportChoice } from "@/lib/course-import-actions";
+import { fileTypesText } from "@/lib/hand-in/settings";
 import type { ClassGrades } from "@/lib/course-import-data";
 
 // Step 2: what the import will make, unit by unit. The defaults are meant to
@@ -610,7 +611,7 @@ function PageRow({ page, change, units = [] }: { page: ImportItem; change: Chang
                   : page.target === "hand_in"
                     ? `A hand-in${(g?.points ?? 0) > 0 ? ` worth ${pointsText(g!.points!)}` : ""}${page.files.length ? `, with ${countOf(page.files.length, "file")}` : ""}.${
                         g?.handsIn === "paper" ? " On paper or in class in Canvas: type its scores in Grades, or let students send a photo." : ""
-                      }`
+                      }${g?.fileTypes ? ` Takes ${fileTypesText(g.fileTypes).replace(/^Photos/, "photos")}, as in Canvas.` : ""}`
                   : `Becomes a draft resource${page.files.length ? `, with ${countOf(page.files.length, "file")}` : ""}.`}
             </p>
           </Notes>

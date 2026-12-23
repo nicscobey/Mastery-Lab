@@ -32,6 +32,8 @@ export type NewPage = {
   sharpness: number | null;
   brightness: number | null;
   bytes: number;
+  /** Made from a Word file: where that is, and its name. */
+  original?: { path: string; name: string };
 };
 
 const finite = (v: unknown) => v === null || (typeof v === "number" && Number.isFinite(v));
@@ -41,6 +43,7 @@ export async function addHandInPage(assignmentId: string, page: NewPage): Promis
   await requireUser();
   if (!isUuid(assignmentId) || !page || typeof page.path !== "string" || (page.thumbPath !== null && typeof page.thumbPath !== "string")) return stale;
   if (!finite(page.width) || !finite(page.height) || !finite(page.sharpness) || !finite(page.brightness) || !Number.isInteger(page.bytes)) return stale;
+  if (page.original && (typeof page.original.path !== "string" || typeof page.original.name !== "string")) return stale;
   const supabase = await createClient();
   const { data, error } = await supabase.rpc("add_hand_in_page", {
     p_assignment_id: assignmentId,
@@ -54,6 +57,8 @@ export async function addHandInPage(assignmentId: string, page: NewPage): Promis
       sharpness: page.sharpness,
       brightness: page.brightness,
       bytes: page.bytes,
+      original_path: page.original?.path ?? null,
+      original_name: page.original?.name ?? null,
     },
   });
   if (error || typeof data !== "string") return error ? studentError(error) : { error: "That page didn't save. Add it again.", retry: true };

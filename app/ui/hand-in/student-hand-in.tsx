@@ -15,8 +15,9 @@ import { HandInUpdated } from "@/app/ui/work-updated";
 import { RichContent } from "@/app/ui/rich-content";
 import { instructionsHasContent } from "@/lib/instructions";
 import { HEIC_MESSAGE, isImageFile, isPdfFile, PageFileError, prepareImage, preparePdf } from "@/lib/hand-in/image";
-import { MAX_FILE_BYTES, MAX_PAGES, pointsText } from "@/lib/hand-in/settings";
+import { addWorkText, fileKindsText, MAX_FILE_BYTES, MAX_PAGES, pointsText, type FileType } from "@/lib/hand-in/settings";
 import { pageProblem, problemText, RETAKE_TIP, type PageProblem } from "@/lib/hand-in/sharpness";
+import { isOldWordFile, isWordFile, prepareWord, WORD_TYPE } from "@/lib/hand-in/word";
 import {
   addHandInPage,
   arrangeHandInPages,
@@ -35,6 +36,8 @@ import { createClient } from "@/lib/supabase/client";
 // as a draft) or the receipt (exactly the PDF the teacher sees). Nothing is
 // handed in until "Hand in N pages".
 
+const WORD_NOT_SENT = "That Word file didn't upload. Check your connection, then add it again.";
+
 type Card = {
   key: string;
   /** The saved page's id (null while it's being prepared or uploaded). */
@@ -43,6 +46,8 @@ type Card = {
   error?: string;
   kind: "image" | "pdf";
   source: "file" | "camera" | "phone";
+  /** The Word file it was made from. */
+  word?: string | null;
   rotation: number;
   thumbUrl: string | null;
   sharpness: number | null;
@@ -51,7 +56,14 @@ type Card = {
 
 const SOURCE_LABELS: Record<Card["source"], string> = { file: "chosen file", camera: "from this camera", phone: "from phone" };
 
-const ACCEPT = "image/jpeg,image/png,image/heic,image/heif,.heic,.heif,application/pdf";
+const ACCEPT: Record<FileType, string> = {
+  photo: "image/jpeg,image/png,image/heic,image/heif,.heic,.heif",
+  pdf: "application/pdf",
+  word: `.docx,${WORD_TYPE}`,
+};
+
+/** Its Word file, uploaded once for all its pages. */
+type Original = { path: string; name: string; failed: boolean };
 
 function uuid() {
   return crypto.randomUUID();
@@ -111,7 +123,7 @@ export function StudentHandIn({ handIn, studentId, version = null, now, back, la
           id={handIn.assignmentId}
           studentId={studentId}
           version={version}
-          parts={{ html: handIn.instructionsHtml, points: handIn.points, rubric: handIn.rubric.map(({ title, points }) => ({ title, points })) }}
+          parts={{ html: handIn.instructionsHtml, points: handIn.points, rubric: handIn.rubric.map(({ title, points }) => ({ title, points })), fileTypes: handIn.fileTypes }}
           photos={handIn.draft.length}
         />
       )}
@@ -164,6 +176,7 @@ function fromSaved(handIn: MyHandIn): Card[] {
     state: "saved",
     kind: p.kind,
     source: p.source,
+    word: p.originalName,
     rotation: p.rotation,
     thumbUrl: p.thumbUrl,
     sharpness: p.sharpness,
@@ -173,6 +186,7 @@ function fromSaved(handIn: MyHandIn): Card[] {
 
 function Draft({ handIn, studentId, handedInBefore }: { handIn: MyHandIn; studentId: string; handedInBefore: boolean }) {
   const router = useRouter();
+  const takes = (t: FileType) => handIn.fileTypes.includes(t);
   const [cards, setCards] = useState<Card[]>(() => fromSaved(handIn));
   const [note, setNote] = useState<string | null>(null);
   const [saveError, setSaveError] = useState<string | null>(null);
@@ -233,6 +247,7 @@ function Draft({ handIn, studentId, handedInBefore }: { handIn: MyHandIn; studen
     files: { main: Blob; thumb: Blob },
     meta: { width: number | null; height: number | null; sharpness: number | null; brightness: number | null },
     after?: (saved: boolean) => void,
+    original?: Original,
   ) => {
     queue.current = queue.current.then(async () => {
       const id = uuid();
@@ -241,10 +256,11 @@ function Draft({ handIn, studentId, handedInBefore }: { handIn: MyHandIn; studen
       const thumbPath = `${folder}${id}.thumb.jpg`;
       update(key, { state: "uploading" });
       try {
+        if (original?.failed) throw new PageFileError(WORD_NOT_SENT);
         const retry = () => update(key, { state: "retrying" });
         await upload(path, files.main, kind === "pdf" ? "application/pdf" : "image/jpeg", retry);
         await upload(thumbPath, files.thumb, "image/jpeg", retry);
-        const r = await addHandInPage(handIn.assignmentId, { path, thumbPath, kind, source, ...meta, bytes: files.main.size });
+        const r = await addHandInPage(handIn.assignmentId, { path, thumbPath, kind, source, ...meta, bytes: files.main.size, ...(original && { original: { path: original.path, name: original.name } }) });
         if (!r.id) {
           void discardHandInFiles([path, thumbPath]);
           throw new PageFileError(r.error ?? "That page didn't save. Add it again.");
@@ -299,6 +315,51 @@ function Draft({ handIn, studentId, handedInBefore }: { handIn: MyHandIn; studen
     );
   };
 
+  /** A Word file: laid out here as pages, then the file goes up once and its pages after it. Returns how many pages it made. */
+  const addWord = async (file: File, source: Card["source"], room: number, skipped: string[]): Promise<number> => {
+    const key = uuid();
+    const card: Card = { key, id: null, state: "preparing", kind: "image", source, word: file.name, rotation: 0, thumbUrl: null, sharpness: null, brightness: null };
+    setCards((cs) => [...cs, card]);
+    try {
+      const { pages, more } = await prepareWord(file, room);
+      if (more) skipped.push(`Only the first ${pages.length} pages of ${file.name} fit (at most ${MAX_PAGES} pages). Your teacher gets the whole Word file.`);
+      const made = pages.map((p) => {
+        const url = URL.createObjectURL(p.thumb);
+        urls.current.push(url);
+        return { ...card, key: uuid(), state: "uploading" as const, thumbUrl: url };
+      });
+      setCards((cs) => cs.flatMap((c) => (c.key === key ? made : [c])));
+      const original: Original = { path: `${studentId}/${handIn.assignmentId}/draft/${uuid()}.docx`, name: file.name, failed: false };
+      queue.current = queue.current.then(async () => {
+        try {
+          await upload(original.path, new Blob([file], { type: WORD_TYPE }), WORD_TYPE, () => update(made[0].key, { state: "retrying" }));
+        } catch {
+          original.failed = true;
+        }
+      });
+      let kept = 0;
+      pages.forEach((p, i) =>
+        send(
+          made[i].key,
+          "image",
+          source,
+          { main: p.photo, thumb: p.thumb },
+          { width: p.width, height: p.height, sharpness: null, brightness: null },
+          (ok) => {
+            if (ok) kept++;
+            // None of its pages joined the draft: nothing needs the file.
+            else if (i === pages.length - 1 && kept === 0) void discardHandInFiles([original.path]);
+          },
+          original,
+        ),
+      );
+      return pages.length;
+    } catch {
+      update(key, { state: "error", error: `${file.name} couldn't be turned into pages. ${takes("pdf") ? "Save it as a PDF and add that." : "Open it in Word, save it again as .docx, and add that."}` });
+      return 0;
+    }
+  };
+
   const addFiles = async (list: FileList | File[] | null, source: Card["source"]) => {
     const files = [...(list ?? [])];
     if (files.length === 0) return;
@@ -310,15 +371,24 @@ function Draft({ handIn, studentId, handedInBefore }: { handIn: MyHandIn; studen
         skipped.push(`A hand-in can have at most ${MAX_PAGES} pages.`);
         break;
       }
-      if (!isImageFile(file) && !isPdfFile(file)) {
-        skipped.push(`${file.name} isn't a photo or PDF. Choose a JPG, PNG, HEIC or PDF.`);
+      const type: FileType | null = isWordFile(file) ? "word" : isPdfFile(file) ? "pdf" : isImageFile(file) ? "photo" : null;
+      if (type === null || !takes(type)) {
+        skipped.push(
+          isOldWordFile(file) && takes("word")
+            ? `${file.name} is an older kind of Word file. In Word, choose Save As, pick .docx, then add it.`
+            : `${file.name} can't be handed in here. Choose a ${fileKindsText(handIn.fileTypes)} file.`,
+        );
         continue;
       }
-      if (file.size > MAX_FILE_BYTES * 4) {
+      if (file.size > MAX_FILE_BYTES * (type === "word" ? 1 : 4)) {
         skipped.push(`${file.name} is too big. Choose a smaller file.`);
         continue;
       }
-      if (isPdfFile(file)) {
+      if (type === "word") {
+        room -= await addWord(file, source, room, skipped);
+        continue;
+      }
+      if (type === "pdf") {
         const key = uuid();
         setCards((cs) => [...cs, { key, id: null, state: "preparing", kind: "pdf", source, rotation: 0, thumbUrl: null, sharpness: null, brightness: null }]);
         try {
@@ -470,17 +540,20 @@ function Draft({ handIn, studentId, handedInBefore }: { handIn: MyHandIn; studen
         className={`rounded-xl border-2 border-dashed p-4 sm:p-6 ${dragging ? "border-brand-500 bg-brand-50" : "border-slate-300 bg-white"}`}
         data-testid="hand-in-drop"
       >
-        {cards.length === 0 && <p className="mb-3 text-center text-sm text-slate-700">Take a photo of each page of your work.</p>}
+        {cards.length === 0 && <p className="mb-3 text-center text-sm text-slate-700">{addWorkText(handIn.fileTypes)}</p>}
         <div className="flex flex-wrap items-center justify-center gap-2">
-          <button type="button" className={primaryButtonClass} onClick={() => cameraInput.current?.click()} data-testid="take-photo">
-            Take photo
-          </button>
-          <button type="button" className={secondaryButtonClass} onClick={() => fileInput.current?.click()} data-testid="choose-files">
+          {takes("photo") && (
+            <button type="button" className={primaryButtonClass} onClick={() => cameraInput.current?.click()} data-testid="take-photo">
+              Take photo
+            </button>
+          )}
+          <button type="button" className={takes("photo") ? secondaryButtonClass : primaryButtonClass} onClick={() => fileInput.current?.click()} data-testid="choose-files">
             Choose files
           </button>
           <span className="hidden text-sm text-slate-500 sm:inline">or drag them here</span>
         </div>
         {/* On a computer: its own camera, or a phone (a phone uses Take photo). */}
+        {takes("photo") && (<>
         <div className="mt-3 hidden flex-wrap items-center justify-center gap-2 [@media(pointer:fine)]:flex">
           <button
             type="button"
@@ -502,7 +575,8 @@ function Draft({ handIn, studentId, handedInBefore }: { handIn: MyHandIn; studen
           </button>
         </div>
         <CropChoice crop={crop} onChange={setCrop} />
-        <p className="mt-2 text-center text-xs text-slate-500">JPG, PNG, HEIC or PDF · up to {MAX_PAGES} pages</p>
+        </>)}
+        <p className="mt-2 text-center text-xs text-slate-500">{fileKindsText(handIn.fileTypes)} · up to {MAX_PAGES} pages</p>
         <input
           ref={cameraInput}
           type="file"
@@ -520,7 +594,7 @@ function Draft({ handIn, studentId, handedInBefore }: { handIn: MyHandIn; studen
         <input
           ref={fileInput}
           type="file"
-          accept={ACCEPT}
+          accept={handIn.fileTypes.map((t) => ACCEPT[t]).join(",")}
           multiple
           className="sr-only"
           tabIndex={-1}
@@ -533,7 +607,7 @@ function Draft({ handIn, studentId, handedInBefore }: { handIn: MyHandIn; studen
         />
       </div>
 
-      {tool === "webcam" && (
+      {tool === "webcam" && takes("photo") && (
         <Webcam
           level={handIn.sharpness}
           room={MAX_PAGES - cards.filter((c) => c.state !== "error").length}
@@ -541,7 +615,7 @@ function Draft({ handIn, studentId, handedInBefore }: { handIn: MyHandIn; studen
           onClose={() => setTool(null)}
         />
       )}
-      {tool === "phone" && <PhonePanel assignmentId={handIn.assignmentId} onPage={addFromPhone} onClose={() => setTool(null)} />}
+      {tool === "phone" && takes("photo") && <PhonePanel assignmentId={handIn.assignmentId} onPage={addFromPhone} onClose={() => setTool(null)} />}
 
       {note && (
         <p role="alert" className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900">
@@ -565,6 +639,12 @@ function Draft({ handIn, studentId, handedInBefore }: { handIn: MyHandIn; studen
             />
           ))}
         </ol>
+      )}
+
+      {cards.some((c) => c.word) && (
+        <p className="text-sm text-slate-700" data-testid="word-note">
+          Check that these pages look right. Your teacher marks them, and can also open your Word file.
+        </p>
       )}
 
       {blocking > 0 && (
@@ -642,7 +722,7 @@ function PageCard({
       <div className="space-y-1 px-2 py-2">
         <p className="text-sm font-medium text-slate-900">
           Page {number}
-          <span className="ml-1 text-xs font-normal text-slate-500">· {SOURCE_LABELS[card.source]}</span>
+          <span className="ml-1 text-xs font-normal text-slate-500">· {card.word ? "Word file" : SOURCE_LABELS[card.source]}</span>
         </p>
         {problem && (
           <p className="text-xs font-medium text-red-700" data-testid="page-problem">

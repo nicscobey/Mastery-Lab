@@ -14,6 +14,8 @@ export const LINK_SECONDS = 3600;
 
 export type GraderVersion = { id: string; version: number; handedInAt: string; late: boolean };
 
+export type OriginalFile = { name: string; url: string };
+
 export type GraderGrade = { rubricPoints: (number | null)[]; total: number | null; note: string; gradedAt: string | null };
 
 export type GraderStudent = {
@@ -28,6 +30,8 @@ export type GraderStudent = {
   pdfUrl: string | null;
   pageUrls: string[];
   fileBytes: number | null;
+  /** The Word files its pages were made from. */
+  originals: OriginalFile[];
   grade: GraderGrade | null;
   marks: Mark[];
   /** The gradebook's view of it (late policy). */
@@ -58,7 +62,7 @@ export async function loadGraderStudent(
   if (!versions?.length) return null;
   const v = (versionId && versions.find((x) => x.id === versionId)) || versions[0];
 
-  const [grade, marks, cell, pages] = await Promise.all([
+  const [grade, marks, cell, pages, word] = await Promise.all([
     supabase.from("hand_in_grades").select("rubric_points, total, note, graded_at").eq("version_id", v.id).maybeSingle(),
     supabase.from("hand_in_marks").select("id, page, kind, color, shape, body, number").eq("version_id", v.id).order("created_at"),
     supabase
@@ -70,8 +74,9 @@ export async function loadGraderStudent(
     v.pdf_path
       ? Promise.resolve({ data: [] as { path: string }[], error: null })
       : supabase.from("hand_in_pages").select("path").eq("version_id", v.id).order("position"),
+    supabase.from("hand_in_pages").select("original_path, original_name").eq("version_id", v.id).not("original_path", "is", null).order("position"),
   ]);
-  if (grade.error || marks.error || cell.error || pages.error) throw new Error("Could not load this student's work.");
+  if (grade.error || marks.error || cell.error || pages.error || word.error) throw new Error("Could not load this student's work.");
 
   let pdfUrl: string | null = null;
   let pageUrls: string[] = [];
@@ -94,6 +99,16 @@ export async function loadGraderStudent(
     }
   }
 
+  const files = new Map((word.data ?? []).map((p) => [p.original_path as string, p.original_name as string]));
+  const originals = (
+    await Promise.all(
+      [...files].map(async ([path, name]) => {
+        const { data } = await supabase.storage.from(BUCKET).createSignedUrl(path, LINK_SECONDS, { download: name });
+        return data ? { name, url: data.signedUrl } : null;
+      }),
+    )
+  ).filter((f) => f !== null);
+
   const toVersion = (x: (typeof versions)[number]): GraderVersion => ({
     id: x.id as string,
     version: x.version as number,
@@ -109,6 +124,7 @@ export async function loadGraderStudent(
     pdfUrl,
     pageUrls,
     fileBytes,
+    originals,
     grade: grade.data
       ? {
           rubricPoints: ((grade.data.rubric_points as (number | string | null)[]) ?? []).map(n),
