@@ -7,7 +7,7 @@
  */
 export function PageTop({ children, tabs = false, className = "" }: { children: React.ReactNode; tabs?: boolean; className?: string }) {
   return (
-    <header className={`page-top mb-6 pt-5 sideways:mb-3 sideways:pt-2 ${tabs ? "" : "pb-5 sideways:pb-2"} ${className}`} data-testid="page-top">
+    <header className={`page-top mb-5 pt-4 sideways:mb-3 sideways:pt-2 ${tabs ? "" : "pb-4 sideways:pb-2"} ${className}`} data-testid="page-top">
       {children}
     </header>
   );
@@ -22,7 +22,7 @@ export const backLinkClass = "inline-flex min-h-8 items-center gap-1.5 text-sm f
 /** The top while its page loads: the same blue, so nothing flashes. */
 export function PageTopSkeleton({ tabs = false }: { tabs?: boolean }) {
   return (
-    <div className={`page-top mb-6 pt-5 ${tabs ? "" : "pb-5"}`} aria-hidden="true">
+    <div className={`page-top mb-5 pt-4 ${tabs ? "" : "pb-4"}`} aria-hidden="true">
       <div className="h-8 w-64 max-w-full rounded" style={{ background: "rgb(255 255 255 / 0.25)" }} />
       <div className="mt-3 h-4 w-80 max-w-full rounded" style={{ background: "rgb(255 255 255 / 0.18)" }} />
       {tabs && <div className="mt-4 h-11" />}

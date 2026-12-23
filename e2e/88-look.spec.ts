@@ -178,3 +178,49 @@ test("a parent's pages and a class with hand-ins: easy to see at every size", as
   await check(page, "hand-in", `/classes/${g.courseId}/hand-ins/${g.handInId}`);
   await check(page, "hand-in-results", `/classes/${g.courseId}/hand-ins/${g.handInId}?tab=results`);
 });
+
+test("editing an assessment: the tabs stay in view while the page scrolls, and a tab opens at its start", async ({ page, browserName }) => {
+  const k = await seedChoicesClass(`k88s-${browserName}`);
+  await signIn(page, k.teacherEmail);
+  await page.goto("/");
+  await closeTour(page);
+  for (const [size, width, height] of [["computer", 1280, 720], ["phone", 390, 844]] as const) {
+    await page.setViewportSize({ width, height });
+    await page.goto(`/classes/${k.courseId}/tests/${k.quizId}?tab=settings`);
+    await expect(page.getByTestId("tab-settings")).toBeEnabled();
+    await settled(page);
+    // Little by little, as a hand scrolls: every tab is whole and uncovered at each step.
+    for (const y of [0, 20, 45, 70, 110, 200, 600]) {
+      await page.evaluate((top) => window.scrollTo(0, top), y);
+      const hidden = await page.getByRole("tab").evaluateAll((tabs) =>
+        tabs
+          .filter((t) => {
+            const r = t.getBoundingClientRect();
+            return [r.top + 4, r.bottom - 4].some((at) => !t.contains(document.elementFromPoint(r.left + 20, at)));
+          })
+          .map((t) => t.textContent),
+      );
+      expect(hidden, `${size}, ${y}px down`).toEqual([]);
+    }
+    // The More menu opens over the tabs, not under them.
+    await page.evaluate(() => window.scrollTo(0, 0));
+    await page.getByTestId("more-menu").locator("summary").click();
+    await expect(page.getByTestId("more-menu").getByRole("button").first()).toBeVisible();
+    const covered = await page
+      .getByTestId("more-menu")
+      .getByRole("button")
+      .evaluateAll((items) =>
+        items
+          .filter((b) => {
+            const r = b.getBoundingClientRect();
+            return !b.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2));
+          })
+          .map((b) => b.textContent),
+      );
+    expect(covered, `${size}, More menu`).toEqual([]);
+    await page.getByTestId("more-menu").evaluate((menu) => menu.removeAttribute("open"));
+    await page.getByTestId("tab-questions").click();
+    await expect(page.getByTestId("panel-questions")).toBeVisible();
+    await expect.poll(() => page.evaluate(() => window.scrollY)).toBeLessThan(20);
+  }
+});
