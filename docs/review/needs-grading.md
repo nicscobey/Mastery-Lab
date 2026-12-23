@@ -56,6 +56,11 @@ other teachers' classes. Browser: `e2e/98` (Chromium and WebKit). It opens the
 grader from Home, grades, checks every count goes down, checks a phone, and
 checks the "Nothing to grade right now" message.
 
+Also fixed, found by the cloud checks: in student view, switching period right
+after a page opened could leave the "Switched to Period 2" words unsaid for
+screen readers. `e2e/96` now tests it. The skill-dragging test in `e2e/07` now
+waits for "Saving…" to finish before it reloads the page.
+
 ## Hand test
 
 1. As a student in a test class, hand in a photo for a hand-in.
