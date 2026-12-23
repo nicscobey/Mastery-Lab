@@ -1,4 +1,4 @@
-// Save changes (docs/ux-principles.md §5; migration 20270410120000): edits to
+// Save changes (docs/ux-principles.md §5; migration 20270411120000): edits to
 // work students can open wait on the teacher's page and go out together, all
 // or none; a change from another window is noticed; a question written for an
 // open assessment isn't on it (or in practice) until it's saved; and a

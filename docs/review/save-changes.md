@@ -20,7 +20,7 @@ Branch `save-changes`, on top of `d74bb8f` (with the stricter test waits,
 
 ## Migration
 
-`20270410120000_mastery_lab_save_changes.sql`: a table for a teacher's unsaved
+`20270411120000_mastery_lab_save_changes.sql`: a table for a teacher's unsaved
 edits (only that teacher can read it), five functions, and a column that marks a
 question written for an open assessment but not saved onto it. Nothing existing
 changes by going live.

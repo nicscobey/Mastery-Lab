@@ -21,7 +21,7 @@ import { itemsPayload, readItems } from "@/lib/test-rules";
 
 // Save changes (docs/ux-principles.md §5): every waiting edit on open work,
 // checked here as its own autosave checks it, then saved in one transaction
-// (save_open_work, migration 20270410120000): all of them or none.
+// (save_open_work, migration 20270411120000): all of them or none.
 
 type Edit = { op: string; value: unknown };
 type Ready = { value: unknown; error?: undefined } | { error: string; value?: undefined };
