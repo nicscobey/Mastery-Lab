@@ -440,7 +440,7 @@
 .student-strip {
   position: sticky;
   top: 0;
-  z-index: 30;
+  z-index: 26; /* over the page's top, under the menu: its gray runs past the page on both sides */
   padding: 0.625rem 0;
   background: var(--color-weekgray);
   border-image: linear-gradient(to top, var(--color-itemline) 1px, var(--color-weekgray) 1px) fill 0 / 0 / 0 100vw;
@@ -449,6 +449,15 @@
   .student-strip {
     position: relative;
     padding-left: 2.25rem;
+  }
+}
+/* Trying scores on a Grades page: the bar that sticks, under the students if there are any. */
+.pretend-strip {
+  top: 0;
+}
+@media not ((orientation: landscape) and (max-height: 500px) and (max-width: 1023px)) {
+  main:has(.student-strip) .pretend-strip {
+    top: 5rem;
   }
 }
 .app-content {
@@ -469,6 +478,15 @@
 @media (orientation: landscape) and (max-height: 500px) and (max-width: 1023px) {
   body:not(:has([data-focus-page])) .page-top {
     padding-left: 2.25rem;
+  }
+}
+/* Trying scores on a Grades page: the bar that sticks, under the students if there are any. */
+.pretend-strip {
+  top: 0;
+}
+@media not ((orientation: landscape) and (max-height: 500px) and (max-width: 1023px)) {
+  main:has(.student-strip) .pretend-strip {
+    top: 5rem;
   }
 }
 

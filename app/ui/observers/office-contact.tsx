@@ -8,7 +8,7 @@ export async function OfficeLine({ before }: { before: string }) {
   return (
     <p className="text-slate-600">
       {before} Contact the school office{(phone || email) && " at "}
-      {phone && <span className={strong}>{phone}</span>}
+      {phone && <span className={`${strong} whitespace-nowrap`}>{phone}</span>}
       {phone && email && " or "}
       {email && (
         <a href={`mailto:${email}`} className={`${strong} underline underline-offset-2 wrap-anywhere`}>

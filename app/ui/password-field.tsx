@@ -6,7 +6,7 @@ import { useId, useState } from "react";
 export const PASSWORD_MIN = 10;
 
 /** A new password, with Show, and a word when it's still too short. */
-export function PasswordField({ label = "Password", error, onReady }: { label?: string; error?: string; /** Told as it's typed: long enough or not. */ onReady: (ok: boolean) => void }) {
+export function PasswordField({ label = "Password", error }: { label?: string; error?: string }) {
   const id = useId();
   const [show, setShow] = useState(false);
   const [length, setLength] = useState(0);
@@ -30,10 +30,7 @@ export function PasswordField({ label = "Password", error, onReady }: { label?: 
           aria-describedby={`${id}-hint ${id}-short`}
           aria-invalid={error ? true : undefined}
           className="box-input min-w-0 flex-1 px-3"
-          onChange={(e) => {
-            setLength(e.target.value.length);
-            onReady(e.target.value.length >= PASSWORD_MIN);
-          }}
+          onChange={(e) => setLength(e.target.value.length)}
         />
         <button type="button" className="btn btn-plain" aria-pressed={show} aria-label={show ? "Hide the password" : "Show the password"} onClick={() => setShow(!show)}>
           {show ? "Hide" : "Show"}

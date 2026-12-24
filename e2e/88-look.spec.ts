@@ -313,12 +313,8 @@ test("a parent's pages and a class with hand-ins: easy to see at every size", as
   await signIn(page, f.parent.email);
   await closeTour(page);
   await check(page, "family", "/family");
-  await check(page, "family-coming", `/family/${f.student.id}`);
-  await check(page, "family-skills", `/family/${f.student.id}?tab=skills`);
-  // All three tabs fit on a small phone.
-  await page.setViewportSize({ width: 360, height: 740 });
-  await expect(page.locator(".page-tabs")).toHaveJSProperty("scrollLeft", 0);
-  expect(await page.locator(".page-tabs").evaluate((e) => e.scrollWidth - e.clientWidth)).toBeLessThanOrEqual(0);
+  await check(page, "family-coming", `/family/${f.student.id}/coming-up`);
+  await check(page, "family-skills", `/family/${f.student.id}/skills`);
   // Pictures are of a big class (62 students); the everyday run needs only two.
   const g = await seedGraderClass({ students: process.env.LOOK_SHOTS ? 62 : 2, pages: 1, label: `k88g-${browserName}` });
   await signIn(page, g.teacherEmail);

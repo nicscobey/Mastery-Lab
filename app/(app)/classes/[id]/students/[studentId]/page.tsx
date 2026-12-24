@@ -225,21 +225,21 @@ async function Student({
         </div>
 
         <div className="space-y-6">
-        <StudentSettings
-          courseId={courseId}
-          studentId={studentId}
-          name={student.name}
-          className={content.course.name}
-          extraTime={student.extraTime}
-          period={primary}
-          periods={openPeriods}
-          carry={student.carry}
-        />
-        {observers && (
-          <HomePanel title="Observers" testId="student-family">
-            <StudentFollowers observers={observers} firstName={firstNameOf(student.name)} />
-          </HomePanel>
-        )}
+          <StudentSettings
+            courseId={courseId}
+            studentId={studentId}
+            name={student.name}
+            className={content.course.name}
+            extraTime={student.extraTime}
+            period={primary}
+            periods={openPeriods}
+            carry={student.carry}
+          />
+          {observers && (
+            <HomePanel title="Observers" testId="student-family">
+              <StudentFollowers observers={observers} firstName={firstNameOf(student.name)} />
+            </HomePanel>
+          )}
         </div>
       </div>
     </div>

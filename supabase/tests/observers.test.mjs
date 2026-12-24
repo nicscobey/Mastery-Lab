@@ -1,5 +1,5 @@
 // The school office invites observers (docs/observers-design.md; migration
-// 20270815120000). Everything runs as the person doing it: the office, an
+// 20270816120000). Everything runs as the person doing it: the office, an
 // observer, a student, a teacher, or someone with no session at all.
 import test, { after, before } from 'node:test';
 import assert from 'node:assert/strict';

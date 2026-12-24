@@ -5,19 +5,23 @@ import { inputClass } from "@/app/ui/form-styles";
 import { useFreshAfterSubmit } from "@/app/ui/use-fresh-after-submit";
 import { login, signup } from "@/lib/auth-actions";
 
-export function AuthForm({ mode, next }: { mode: "login" | "signup"; /** Where to go after signing in: an invitation (lib/observers.ts, safeJoinPath). */ next?: string | null }) {
+export function AuthForm({ mode, children }: { mode: "login" | "signup"; /** Hidden fields. */ children?: React.ReactNode }) {
   const { generation, markSubmitted } = useFreshAfterSubmit();
-  return <AuthFormFields key={generation} mode={mode} next={next} onSubmit={markSubmitted} />;
+  return (
+    <AuthFormFields key={generation} mode={mode} onSubmit={markSubmitted}>
+      {children}
+    </AuthFormFields>
+  );
 }
 
 function AuthFormFields({
   mode,
-  next,
   onSubmit,
+  children,
 }: {
   mode: "login" | "signup";
-  next?: string | null;
   onSubmit: () => void;
+  children?: React.ReactNode;
 }) {
   const id = useId();
   const [state, action, pending] = useActionState(
@@ -39,7 +43,7 @@ function AuthFormFields({
 
   return (
     <form action={action} onSubmit={onSubmit} className="space-y-4" noValidate>
-      {next && <input type="hidden" name="next" value={next} />}
+      {children}
       <div>
         <label htmlFor={`${id}-email`} className="block text-sm font-medium text-slate-700">
           Email

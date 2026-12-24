@@ -45,7 +45,6 @@ function HaveOne({ code }: { code: string }) {
 function CreateAccount({ code, name, email, back }: { code: string; name: string; email: string | null; back: (() => void) | null }) {
   const id = useId();
   const [state, action, pending] = useActionState<JoinState, FormData>(joinWithPassword, {});
-  const [ready, setReady] = useState(false);
   const problem = (field: JoinState["field"]) => (state.field === field ? state.error : undefined);
   const said = (text: string | undefined, of: string) =>
     text && (
@@ -73,7 +72,7 @@ function CreateAccount({ code, name, email, back }: { code: string; name: string
           <input id={`${id}-email`} name="email" type="email" autoComplete="username" defaultValue={state.email ?? email ?? ""} key={`e${state.email}`} className="box-input mt-1 w-full px-3" aria-describedby={problem("email") && `${id}-email-e`} />
           {said(problem("email"), `${id}-email-e`)}
         </div>
-        <PasswordField error={pending ? undefined : problem("password")} onReady={setReady} />
+        <PasswordField error={pending ? undefined : problem("password")} />
         {state.error && !["name", "email", "password"].includes(state.field ?? "") && (
           <p role="alert" className="font-semibold text-red-800">
             {state.error}{" "}
@@ -84,7 +83,7 @@ function CreateAccount({ code, name, email, back }: { code: string; name: string
             )}
           </p>
         )}
-        <button type="submit" className="btn btn-main w-full" disabled={pending || !ready} aria-busy={pending}>
+        <button type="submit" className="btn btn-main w-full" disabled={pending} aria-busy={pending}>
           {pending ? "Creating your account…" : "Create account"}
         </button>
         {back && (

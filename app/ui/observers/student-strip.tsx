@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { Suspense } from "react";
+import { ShowCurrent } from "@/app/ui/observers/remember-student";
 import { getObservedGrades } from "@/lib/class-grade-data";
 import { getFamilyStudent, getObservedWork, type LinkedStudent } from "@/lib/family";
 import { gradeDrops, initials, missingWork, studentLine } from "@/lib/observer-home";
@@ -14,11 +15,12 @@ export function StudentStrip({ students, current, page }: { students: LinkedStud
   if (students.length < 2) return null;
   return (
     <nav aria-label="Choose a student" className="student-strip print:hidden" data-testid="student-strip">
-      <ul className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
+      {/* One row however many there are, so it never takes over the screen: the rest are a swipe away. */}
+      <ul className="flex gap-2 overflow-x-auto px-1 py-0.5">
         {students.map((s) => {
           const on = s.id === current;
           return (
-            <li key={s.id} className="min-w-0 sm:w-60">
+            <li key={s.id} className={`shrink-0 sm:w-60 ${students.length === 2 ? "w-[calc(50%-0.25rem)] min-w-0" : "w-[43%]"}`}>
               <Link
                 href={observedPath(s.id, page)}
                 aria-current={on ? "true" : undefined}
@@ -49,6 +51,7 @@ export function StudentStrip({ students, current, page }: { students: LinkedStud
           );
         })}
       </ul>
+      {students.length > 2 && <ShowCurrent id={current} />}
     </nav>
   );
 }

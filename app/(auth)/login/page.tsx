@@ -20,7 +20,17 @@ const link = "inline-flex min-h-11 items-center font-semibold text-brand-700 und
 export default function LoginPage({ searchParams }: PageProps<"/login">) {
   return (
     <AuthCard title="Sign in">
-      <Suspense fallback={<Ways next={null} />}>{searchParams.then((q) => <Ways next={safeJoinPath(q.next)} />)}</Suspense>
+      {/* What depends on the address arrives by itself, so the form is there from the first moment and keeps what's typed. */}
+      <Suspense fallback={null}>{searchParams.then((q) => safeJoinPath(q.next) && <p>Sign in, and your new students are added to your account.</p>)}</Suspense>
+      <OtherWays />
+      <AuthForm mode="login">
+        <Suspense fallback={null}>
+          {searchParams.then((q) => {
+            const next = safeJoinPath(q.next);
+            return next && <input type="hidden" name="next" value={next} />;
+          })}
+        </Suspense>
+      </AuthForm>
       <div className="border-t border-itemline pt-2">
         <Link href="/join" className={link}>
           I have an invitation code
@@ -42,30 +52,25 @@ export default function LoginPage({ searchParams }: PageProps<"/login">) {
   );
 }
 
-/** `next`: an invitation to go back to. */
-function Ways({ next }: { next: string | null }) {
+/** Google and Microsoft. Each goes back to an invitation in the address, if there is one. */
+function OtherWays() {
   const providers = signInProviders();
+  if (providers.length === 0) return null;
   return (
     <>
-      {next && <p>Sign in, and your new students are added to your account.</p>}
-      {providers.length > 0 && (
-        <>
-          {!next && providers.includes("google") && (
-            <div className="space-y-2.5">
-              <p className="font-semibold">Students and teachers</p>
-              <SignInWith providers={["google"]} label="Sign in with your school account" main />
-            </div>
-          )}
-          <div className="space-y-2.5 border-t border-itemline pt-4 first:border-0 first:pt-0">
-            <p className="font-semibold">
-              Observers <span className="font-normal text-slate-600">(following a student)</span>
-            </p>
-            <SignInWith providers={providers} back={next} />
-          </div>
-          <p className="text-slate-600">or with your email</p>
-        </>
+      {providers.includes("google") && (
+        <div className="space-y-2.5">
+          <p className="font-semibold">Students and teachers</p>
+          <SignInWith providers={["google"]} label="Sign in with your school account" main />
+        </div>
       )}
-      <AuthForm mode="login" next={next} />
+      <div className="space-y-2.5 border-t border-itemline pt-4 first:border-0 first:pt-0">
+        <p className="font-semibold">
+          Observers <span className="font-normal text-slate-600">(following a student)</span>
+        </p>
+        <SignInWith providers={providers} />
+      </div>
+      <p className="text-slate-600">or with your email</p>
     </>
   );
 }

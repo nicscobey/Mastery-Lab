@@ -36,12 +36,11 @@ export function UseSignInLink({ token, name }: { token: string; name: string }) 
 
 export function NewPassword() {
   const [state, action, pending] = useActionState(chooseNewPassword, {});
-  const [ready, setReady] = useState(false);
   const [skipping, start] = useTransition();
   return (
     <form action={action} className="space-y-4" noValidate data-testid="new-password">
-      <PasswordField label="New password" error={pending ? undefined : state.error} onReady={setReady} />
-      <button type="submit" className="btn btn-main w-full" disabled={pending || !ready} aria-busy={pending}>
+      <PasswordField label="New password" error={pending ? undefined : state.error} />
+      <button type="submit" className="btn btn-main w-full" disabled={pending} aria-busy={pending}>
         {pending ? "Saving…" : "Save and continue"}
       </button>
       <button type="button" className="btn btn-plain w-full" disabled={skipping} onClick={() => start(() => skipNewPassword())}>

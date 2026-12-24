@@ -42,7 +42,7 @@ async function handInPdf(pages: number): Promise<Uint8Array> {
 
 type Db = { owner: (sql: string, params?: unknown[]) => Promise<{ id: string }[]> };
 /** An account that signs in with the seed's password. */
-async function makeLogin(s: Db, email: string): Promise<{ id: string; email: string }> {
+export async function makeLogin(s: Db, email: string): Promise<{ id: string; email: string }> {
   const [{ id }] = await s.owner(
     `insert into auth.users (instance_id, id, aud, role, email, encrypted_password, email_confirmed_at,
                              raw_app_meta_data, raw_user_meta_data, created_at, updated_at,
