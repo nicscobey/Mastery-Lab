@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Session } from './lib/db.mjs';
-import { createAdmin, createTeacher, createUser, enrollStudent } from './lib/fixtures.mjs';
+import { asClassMaker, createAdmin, createTeacher, createUser, enrollStudent } from './lib/fixtures.mjs';
 
 const MIGRATION = path.join(
   path.dirname(fileURLToPath(import.meta.url)),
@@ -24,12 +24,13 @@ after(async () => {
 });
 
 const one = async (uid, sql, params = []) => (await s.as(uid, sql, params))[0];
+const makeClass = async (uid, sql, params = []) => (await asClassMaker(s, uid, sql, params))[0];
 const rejects = (promise, code, message) =>
   assert.rejects(promise, (e) => e.code === code && (!message || e.message === message));
 const currentYear = async () => (await s.owner('select private.current_school_year() as y'))[0].y;
 
 const createCourse = async (uid, name, labels, year = '2026-27', subject = 'chemistry') =>
-  (await one(uid, 'select public.create_course($1, $2, $3, $4::text[]) as id', [name, subject, year, labels])).id;
+  (await makeClass(uid, 'select public.create_course($1, $2, $3, $4::text[]) as id', [name, subject, year, labels])).id;
 const periodsOf = (courseId) =>
   s.owner(
     `select c.id, c.name, c.section, c.school_year, c.archived_at is not null as archived,
@@ -200,13 +201,13 @@ test('teachers see only their own classes; their students read them too (phase 6
 test('create_class joins the class with the same name and school year, or makes one', async () => {
   const t = await createTeacher(s, admin);
   const chem = await createCourse(t, 'Chemistry', ['Period 1']);
-  const { id: p2 } = await one(t, `select public.create_class(' chemistry ', 'Period 2', '26-27') as id`);
+  const { id: p2 } = await makeClass(t, `select public.create_class(' chemistry ', 'Period 2', '26-27') as id`);
   const [joined] = await s.owner('select course_id, name, school_year from public.classes where id = $1', [p2]);
   assert.equal(joined.course_id, chem);
   assert.equal(joined.name, 'Chemistry', 'takes the class\'s name');
   assert.equal(joined.school_year, '2026-27');
 
-  const { id: phys } = await one(t, `select public.create_class('Physics', 'Period 4', null) as id`);
+  const { id: phys } = await makeClass(t, `select public.create_class('Physics', 'Period 4', null) as id`);
   const [made] = await s.owner(
     'select co.name, co.school_year from public.classes c join public.courses co on co.id = c.course_id where c.id = $1',
     [phys],
