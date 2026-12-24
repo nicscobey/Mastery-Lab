@@ -1,7 +1,8 @@
 import { io } from "next/cache";
 import { unitView, type UnitView } from "@/lib/unit-weeks";
 import { cache } from "react";
-import { isUuid } from "@/lib/classes";
+import { displayNames, isUuid } from "@/lib/classes";
+import { schoolYearFor } from "@/lib/school-year";
 import { scorePending, type MyLabStatus } from "@/lib/lab-grades";
 import { getMyLabAttempts } from "@/lib/labs/attempts";
 import { getLab } from "@/lib/labs/registry";
@@ -215,7 +216,11 @@ export type StudentCourse = {
   unitView?: UnitView;
   /** The teacher lets students switch between List and Week by week. */
   canSwitchUnitView?: boolean;
+  /** A class an admin closed: everything opens, nothing can be handed in or started. */
+  ended?: EndedClass | null;
 };
+
+export type EndedClass = { closedAt: string; schoolYear: string; teacher: string | null };
 
 type Supabase = Awaited<ReturnType<typeof createClient>>;
 
@@ -225,12 +230,12 @@ const num = (v: unknown) => (v === null || v === undefined ? 0 : Number(v));
 async function enrollments(supabase: Supabase, studentId: string) {
   const { data, error } = await supabase
     .from("class_enrollments")
-    .select("status, classes(id, name, section, archived_at, course_id)")
+    .select("status, classes(id, name, section, archived_at, course_id, courses(school_year, closed_at))")
     .eq("student_id", studentId);
   if (error) throw new Error("Could not load your classes.");
   type Row = {
     status: "active" | "removed";
-    classes: { id: string; name: string; section: string | null; archived_at: string | null; course_id: string } | null;
+    classes: { id: string; name: string; section: string | null; archived_at: string | null; course_id: string; courses: { school_year: string; closed_at: string | null } | null } | null;
   };
   return ((data ?? []) as unknown as Row[])
     .filter((r) => r.classes)
@@ -241,8 +246,12 @@ async function enrollments(supabase: Supabase, studentId: string) {
       section: r.classes!.section,
       archived: r.classes!.archived_at !== null,
       active: r.status === "active",
+      now: inUse(r.classes!.courses?.school_year ?? null, r.classes!.courses?.closed_at ?? null),
     }));
 }
+
+/** This school year's class (or a later one's), and still open: what Home, the menu and "Up next" are about. The others are looked back at. */
+export const inUse = (schoolYear: string | null, closedAt: string | null) => closedAt === null && (schoolYear === null || schoolYear >= schoolYearFor(new Date()));
 
 /** Where a class page address points: a class, an old period link, or nothing of theirs. */
 export async function resolveStudentClass(
@@ -266,20 +275,55 @@ export async function resolveStudentClass(
 }
 
 /**
- * Every class the student is active in, with its units, their open
- * assignments and the skills those assignments cover. Cached per request:
- * Home, the class page and the sidebar share one read.
+ * Every class the student is active in this school year, with its units,
+ * their open assignments and the skills those assignments cover. Cached per
+ * request: Home, the class page and the sidebar share one read.
  */
-export const getStudentCourses = cache(async (studentId: string): Promise<StudentCourse[]> => {
+export const getStudentCourses = cache((studentId: string): Promise<StudentCourse[]> => loadCourses(studentId, null));
+
+/** One of the student's classes from any year (docs/school-years-design.md §7); null if they're not in it. */
+export const getStudentCourse = cache(async (studentId: string, courseId: string): Promise<StudentCourse | null> => {
+  const now = (await getStudentCourses(studentId)).find((c) => c.id === courseId);
+  return now ?? (await loadCourses(studentId, courseId))[0] ?? null;
+});
+
+/** The class one of the student's items is in, whatever the year: this year's first. */
+export const getItemCourse = cache(async (studentId: string, kind: ItemKind, id: string): Promise<StudentCourse | null> => {
+  const has = (c: StudentCourse) =>
+    kind === "resource" ? (c.resources ?? []).some((r) => r.id === id) : kind === "file" ? (c.notes ?? []).some((n) => n.kind === "file" && n.id === id) : c.assignments.some((a) => a.kind === kind && a.id === id);
+  const now = (await getStudentCourses(studentId)).find(has);
+  if (now || !isUuid(id)) return now ?? null;
+  const supabase = await createClient();
+  const [table, column] = ITEM_TABLES[kind];
+  const { data } = await supabase.from(table).select(kind === "practice" ? "class_id" : "course_id").eq(column, id).limit(1);
+  const row = ((data ?? []) as unknown as { course_id?: string; class_id?: string }[])[0];
+  const courseId = row?.class_id ? (await enrollments(supabase, studentId)).find((p) => p.periodId === row.class_id)?.courseId : row?.course_id;
+  const course = courseId ? await getStudentCourse(studentId, courseId) : null;
+  return course && has(course) ? course : null;
+});
+
+export type ItemKind = "practice" | "lab" | "test" | "video" | "handin" | "resource" | "file";
+const ITEM_TABLES: Record<ItemKind, [string, string]> = {
+  practice: ["my_assignments", "assignment_id"],
+  lab: ["my_lab_assignments", "lab_assignment_id"],
+  test: ["my_tests", "assessment_assignment_id"],
+  video: ["my_video_assignments", "video_assignment_id"],
+  handin: ["my_hand_ins", "hand_in_assignment_id"],
+  resource: ["activities", "resource_id"],
+  file: ["activities", "note_id"],
+};
+
+/** This year's classes, or the one class asked for. */
+async function loadCourses(studentId: string, only: string | null): Promise<StudentCourse[]> {
   await io();
   const supabase = await createClient();
-  const periods = (await enrollments(supabase, studentId)).filter((p) => p.active && !p.archived);
+  const periods = (await enrollments(supabase, studentId)).filter((p) => p.active && !p.archived && (only ? p.courseId === only : p.now));
   const courseIds = [...new Set(periods.map((p) => p.courseId))];
   if (courseIds.length === 0) return [];
   const periodIds = periods.map((p) => p.periodId);
 
   const [courses, units, activities, mine, links, inProgress, statuses, progress, recent, shared, myLabs, labAttempts, myTests, myVideos, myHandIns] = await Promise.all([
-    supabase.from("courses").select("id, name, color, current_unit_id, student_unit_view, student_unit_view_switch").in("id", courseIds),
+    supabase.from("courses").select("id, name, color, current_unit_id, student_unit_view, student_unit_view_switch, school_year, closed_at, teacher_id").in("id", courseIds),
     supabase.from("units").select("id, course_id, title, position, overview_html").in("course_id", courseIds).order("position"),
     supabase.from("activities").select("id, kind, course_id, review_id, resource_id, note_id, unit_id, position").in("course_id", courseIds),
     supabase.from("my_assignments").select("*").in("class_id", periodIds),
@@ -638,6 +682,8 @@ export const getStudentCourses = cache(async (studentId: string): Promise<Studen
   const withSyllabus = new Set((syllabi.data ?? []).map((r) => r.course_id as string));
   for (const a of assignments) a.resources = a.activityId ? (linked.get(a.activityId) ?? []) : [];
 
+  const shut = (courses.data ?? []).filter((c) => c.closed_at !== null);
+  const teachers = await displayNames(supabase, shut.map((c) => c.teacher_id as string));
   const sorted = (courses.data ?? [])
     .map((c) => {
       const courseId = c.id as string;
@@ -703,6 +749,7 @@ export const getStudentCourses = cache(async (studentId: string): Promise<Studen
           .sort((x, y) => pinnedAt.get(x.resource_id as string)!.localeCompare(pinnedAt.get(y.resource_id as string)!))
           .map((a) => ({ id: a.resource_id as string, title: resourceTitle.get(a.resource_id as string)! })),
         hasSyllabus: withSyllabus.has(courseId),
+        ended: c.closed_at ? { closedAt: c.closed_at as string, schoolYear: c.school_year as string, teacher: teachers.get(c.teacher_id as string) ?? null } : null,
         notes: noteActs
           .filter((a) => a.course_id === courseId && noteFor.has(a.note_id as string))
           .map((a) => {
@@ -725,7 +772,7 @@ export const getStudentCourses = cache(async (studentId: string): Promise<Studen
     .sort((a, b) => a.name.localeCompare(b.name));
   // Home's order, so a later class with a taken color is the one that changes.
   return distinctClassColors(sorted);
-});
+}
 
 /**
  * Unfinished work to pick up on Home, the latest first: practice sessions and

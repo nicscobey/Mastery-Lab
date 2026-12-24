@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { addPeriod } from "./add-period";
 import { acceptConfirm, card, settled } from "./helpers";
 import { authFile, seed } from "./seed-data";
 
@@ -187,10 +188,11 @@ test.describe("teacher", () => {
     await expect(page.getByRole("list", { name: "Removed students" })).toContainText(students.riley.name);
   });
 
-  test("Manage periods: add, rename, archive and reopen", async ({ page }) => {
+  test("Manage periods: only an admin adds one; rename, archive and reopen", async ({ page }) => {
     await page.goto("/classes");
-    const courseCard = page.locator("section").filter({ has: page.getByTestId("course-card").filter({ hasText: chem.name }) });
-    await courseCard.getByRole("link", { name: "Manage periods" }).click();
+    const row = page.getByTestId("course-card").filter({ hasText: chem.name });
+    await row.locator("summary").click();
+    await row.getByRole("menuitem", { name: "Manage periods" }).click();
     await expect(page).toHaveURL(`${cls}/periods`);
     await expect(page.getByRole("heading", { level: 1 })).toHaveText("Manage periods");
 
@@ -198,9 +200,10 @@ test.describe("teacher", () => {
     const run = Date.now().toString(36).slice(-5);
     const added = `Period 7 ${run}`;
     const renamed = `Period 8 ${run}`;
-    await page.getByLabel("New period").fill(added);
-    await page.getByRole("button", { name: "Add period" }).click();
-    await expect(page.getByText("Period added.")).toBeVisible();
+    await expect(page.getByText("Only your school’s admin can add a period to a class.")).toBeVisible();
+    await expect(page.getByLabel("New period")).toHaveCount(0);
+    await addPeriod(chem.id, added);
+    await page.reload();
     const open = card(page, /^Periods$/);
     await expect(open.getByRole("listitem", { name: added })).toBeVisible();
 

@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import { Session, sleep } from './lib/db.mjs';
 import {
+  asClassMaker,
   createAdmin, createAssignment, createCourse, createObjective, createPublishedReview, createTeacher, enrollStudent,
   newId, practice,
 } from './lib/fixtures.mjs';
@@ -25,6 +26,7 @@ after(async () => {
 
 const rejects = (promise, code) => assert.rejects(promise, (e) => e.code === code, `expected ${code}`);
 const one = async (uid, sql, params = []) => (await s.as(uid, sql, params))[0];
+const makeClass = async (uid, sql, params = []) => (await asClassMaker(s, uid, sql, params))[0];
 const CHOICES = ['Right', 'Wrong 1', 'Wrong 2', 'Wrong 3'];
 const POLICY = { missing_on: true, missing_percent: 50, late_on: true, late_percent: 10, late_interval: 'day', lowest_percent: 0 };
 
@@ -185,14 +187,14 @@ test('a new class can start with a policy: full credit, marked Late; without one
   const t = await createTeacher(s, admin);
   const FULL = { missing_on: false, missing_percent: 0, late_on: true, late_percent: 0, late_interval: 'day', lowest_percent: 0 };
   const make = (name, policy) =>
-    one(t, "select public.create_course($1, 'chemistry', '2026-27', '{P1}', $2::jsonb) as id", [name, policy && JSON.stringify(policy)]).then((r) => r.id);
+    makeClass(t, "select public.create_course($1, 'chemistry', '2026-27', '{P1}', $2::jsonb) as id", [name, policy && JSON.stringify(policy)]).then((r) => r.id);
   const full = await make('Full credit', FULL);
   const p = await policyOf(t, full);
   assert.deepEqual([p.applied, p.pending, p.last_apply.grades_changed], [FULL, false, 0]);
 
   const none = await make('No policy', null);
   assert.equal((await policyOf(t, none)).applied, null);
-  const { id: old } = await one(t, "select public.create_course('Old call', 'chemistry', '2026-27', '{P1}') as id");
+  const { id: old } = await makeClass(t, "select public.create_course('Old call', 'chemistry', '2026-27', '{P1}') as id");
   assert.equal((await policyOf(t, old)).applied, null);
 
   await rejects(make('Bad', { ...FULL, late_percent: 101 }), '22023');

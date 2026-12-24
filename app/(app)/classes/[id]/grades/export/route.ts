@@ -6,7 +6,7 @@ import { getClassGrades, readGradesQuery } from "@/lib/grades-data";
 
 // Export CSV for the Grades tab (docs/redesign-phase-5-plan.md §2): what's on
 // screen with the same filters. Teacher only; RLS limits the rows to their
-// own class, and gradebook_cells to the current school year.
+// own class.
 export async function GET(request: NextRequest, ctx: RouteContext<"/classes/[id]/grades/export">) {
   const { id } = await ctx.params;
   const user = await getCurrentUser();
@@ -14,7 +14,7 @@ export async function GET(request: NextRequest, ctx: RouteContext<"/classes/[id]
   if (!user.isTeacher) return new Response("Not found.", { status: 404 });
 
   const grades = await getClassGrades(id, readGradesQuery(Object.fromEntries(request.nextUrl.searchParams)));
-  if (!grades || grades.pastYear) return new Response("Not found.", { status: 404 });
+  if (!grades) return new Response("Not found.", { status: 404 });
 
   const csv = gradesCsv({
     columns: grades.columns,

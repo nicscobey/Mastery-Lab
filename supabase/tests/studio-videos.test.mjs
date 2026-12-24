@@ -4,7 +4,7 @@
 import test, { after, before } from 'node:test';
 import assert from 'node:assert/strict';
 import { Session } from './lib/db.mjs';
-import { createAdmin, createTeacher } from './lib/fixtures.mjs';
+import { asClassMaker, createAdmin, createTeacher } from './lib/fixtures.mjs';
 
 let s;
 let teacher;
@@ -60,7 +60,7 @@ async function run(id) {
   await s.as(teacher, 'select public.finish_course_import($1, $2)', [id, token]);
   return Object.fromEntries((await rows(id)).map((r) => [r.source_id, r]));
 }
-const newCourse = async () => (await one(`select public.create_course('Kitchen', 'chemistry', '2026-27', array['Period 1']) as id`)).id;
+const newCourse = async () => (await asClassMaker(s, teacher, `select public.create_course('Kitchen', 'chemistry', '2026-27', array['Period 1']) as id`))[0].id;
 
 test('a Studio video becomes a lesson with no link, in its unit and place, with its category, due date and note', async () => {
   const course = await newCourse();

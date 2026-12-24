@@ -6,6 +6,8 @@ import { isUuid } from "@/lib/classes";
 import { RELOAD, saveError } from "@/lib/db-errors";
 import { NO_FILTERS } from "@/lib/grade-filters";
 import { getClassGrades } from "@/lib/grades-data";
+import { letterFor } from "@/lib/letters";
+import { getCourseGrading } from "@/lib/letters-data";
 import { CLOSABLE, type Term } from "@/lib/semesters";
 import { createClient } from "@/lib/supabase/server";
 
@@ -54,22 +56,32 @@ export async function askToUpdate(courseId: string, term: Term, studentId: strin
   return call("request_semester_update", { p_course_id: courseId, p_term: term, p_grade: grade });
 }
 
-/** courseId null: every class that's ready. */
-export async function closeSemester(courseId: string | null, term: Term): Promise<Result> {
+/** courseId null: every class that's ready, in that school year (null: this one). */
+export async function closeSemester(courseId: string | null, term: Term, schoolYear: string | null = null): Promise<Result> {
   await requireUser();
   if ((courseId !== null && !isUuid(courseId)) || !isTerm(term)) return { error: RELOAD, retry: false };
-  return call("close_semester", { p_course_id: courseId, p_term: term });
+  return call("close_semester", { p_course_id: courseId, p_term: term, p_school_year: schoolYear });
 }
 
 /** courseId null: every class. */
-export async function reopenSemester(courseId: string | null, term: Term): Promise<Result> {
+export async function reopenSemester(courseId: string | null, term: Term, schoolYear: string | null = null): Promise<Result> {
   await requireUser();
   if ((courseId !== null && !isUuid(courseId)) || !isTerm(term)) return { error: RELOAD, retry: false };
-  return call("reopen_semester", { p_course_id: courseId, p_term: term });
+  return call("reopen_semester", { p_course_id: courseId, p_term: term, p_school_year: schoolYear });
 }
 
 export async function decideUpdate(requestId: string, approve: boolean): Promise<Result> {
   await requireUser();
   if (!isUuid(requestId) || typeof approve !== "boolean") return { error: RELOAD, retry: false };
   return call("decide_semester_update", { p_request_id: requestId, p_approve: approve });
+}
+
+/** In a closed class: "Ask to change a grade". The letter follows from the class's scale. */
+export async function askToChange(courseId: string, term: Term, studentId: string, percent: number, reason: string): Promise<Result> {
+  await requireTeacher();
+  if (!isUuid(courseId) || !isUuid(studentId) || !isTerm(term)) return { error: RELOAD, retry: false };
+  if (!Number.isFinite(percent) || percent < 0 || percent > 1000) return { error: "Type the grade as a percent, such as 88.5.", retry: false };
+  if (!reason.trim()) return { error: "Say why the grade should change.", retry: false };
+  const g = await getCourseGrading(courseId);
+  return call("ask_to_change_grade", { p_course_id: courseId, p_term: term, p_student_id: studentId, p_percent: percent, p_letter: letterFor(percent, g.show ? g : null), p_reason: reason.trim().slice(0, 500) });
 }

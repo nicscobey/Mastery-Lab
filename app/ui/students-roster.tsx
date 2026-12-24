@@ -28,6 +28,7 @@ export function StudentsRoster({
   studentHref,
   emptyText,
   noteCounts,
+  closed = false,
 }: {
   courseId: string;
   rows: RosterRow[];
@@ -39,6 +40,8 @@ export function StudentsRoster({
   emptyText: string;
   /** How many private notes I can read on each student, by id. */
   noteCounts: Record<string, number>;
+  /** The class is closed: nobody can be added back. */
+  closed?: boolean;
 }) {
   const { canEdit } = useClassRole();
   const [query, setQuery] = useState("");
@@ -182,7 +185,7 @@ export function StudentsRoster({
                     </Link>
                     <span className="text-slate-500"> · removed from {r.periodLabel}</span>
                   </span>
-                  {canEdit && (
+                  {canEdit && !closed && (
                     <ActionButton
                       action={() => restoreToPeriod(courseId, r.periodId, r.studentId)}
                       label="Add back"

@@ -157,14 +157,14 @@ test('a class that runs for one semester has one grade', async () => {
   const other = await createTeacher(s, admin);
   await rejects(s.as(other, "select public.set_course_runs($1, 's1')", [x.courseId]), '42501');
   await rejects(s.as(x.a, "select public.set_course_runs($1, 's1')", [x.courseId]), '42501');
-  await rejects(s.as(x.t, "select public.set_course_runs($1, 'q1')", [x.courseId]), '22023');
-  await s.as(x.t, "select public.set_course_runs($1, 's2')", [x.courseId]);
+  await rejects(s.as(admin, "select public.admin_set_meets($1, 'q1')", [x.courseId]), '22023');
+  await s.as(admin, "select public.admin_set_meets($1, 's2')", [x.courseId]);
   const only = await setupOf(x.t, x.courseId);
   assert.deepEqual([only.terms.only, Object.values(only.item_terms)], [2, [2]]);
   assert.equal((await mine(x.a, x.courseId)).terms.only, 2);
   assert.equal(await viewOf(x.t, one1.act), null);
   assert.ok((await page()).one_semester.includes(x.courseId));
-  await s.as(x.t, "select public.set_course_runs($1, 'year')", [x.courseId]);
+  await s.as(admin, "select public.admin_set_meets($1, 'year')", [x.courseId]);
   assert.deepEqual((await setupOf(x.t, x.courseId)).terms.only, null);
 });
 

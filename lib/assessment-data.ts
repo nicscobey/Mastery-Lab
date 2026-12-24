@@ -39,6 +39,8 @@ export type PagePeriod = { id: string; label: string; archived: boolean; linked:
 export type SchoolDays = { from: string; to: string; timeZone: string; days: Record<string, { title: string; short: string } | null> };
 
 export type AssessmentPage = {
+  /** Students still see its questions once the class closes; null: the same as the class. */
+  showAfterClose: boolean | null;
   builder: TestBuilder;
   /** Questions answered on paper: their numbers (up to the first random draw, after which numbers differ). Null: none. */
   onPaper: { numbers: number[] } | null;
@@ -66,7 +68,7 @@ export async function getAssessmentPage(content: ClassContent, testId: string): 
   const [test, code, activity, categories, defaults, rows, attempts, classes, earners] = await Promise.all([
     supabase
       .from("assessments")
-      .select("title, instructions, instructions_html, one_at_a_time, allow_back, calculator, reference_sheet_ids, results_release, show_answers, practice_missed, points_back, points_back_days, code_lock_after, attempts_allowed, attempt_wait, updated_at")
+      .select("title, instructions, instructions_html, one_at_a_time, allow_back, calculator, reference_sheet_ids, results_release, show_answers, practice_missed, points_back, points_back_days, code_lock_after, attempts_allowed, attempt_wait, show_questions_after_close, updated_at")
       .eq("id", testId)
       .single(),
     supabase.from("assessment_access_codes").select("code").eq("assessment_id", testId).maybeSingle(),
@@ -130,6 +132,7 @@ export async function getAssessmentPage(content: ClassContent, testId: string): 
 
   return {
     builder,
+    showAfterClose: (t.show_questions_after_close as boolean | null) ?? null,
     onPaper,
     settings,
     defaults: settingsFromDefaults(course.assessment),

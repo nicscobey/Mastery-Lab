@@ -1,5 +1,6 @@
-import { cache } from "react";
 import { io } from "next/cache";
+import { cache } from "react";
+import { inUse } from "@/lib/student-pages-data";
 import { getLab } from "@/lib/labs/registry";
 import { createClient } from "@/lib/supabase/server";
 import type { FamilyClass, FamilyDueItem, FamilySkill, FamilyStudentView, LinkedStudent, MyFamily, StudentObservers } from "@/lib/family-view";
@@ -34,11 +35,20 @@ export const getLinkedStudents = cache(async (): Promise<LinkedStudent[]> => {
   return ((data ?? []) as { id: string; name: string }[]).map((s) => ({ id: s.id, name: s.name }));
 });
 
+/** Which year each of a linked student's classes is from, and when it was closed; empty without a link. */
+export const getObservedYears = cache(async (studentId: string): Promise<Record<string, { school_year: string; closed_at: string | null }>> => {
+  await io();
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("observed_class_years", { p_student_id: studentId });
+  if (error) throw new Error(error.message);
+  return data ?? {};
+});
+
 /** One linked student, read-only; null if the caller isn't linked to them. */
 export const getFamilyStudent = cache(async (studentId: string): Promise<FamilyStudentView | null> => {
   await io();
   const supabase = await createClient();
-  const { data, error } = await supabase.rpc("parent_student_view", { p_student_id: studentId });
+  const [{ data, error }, years] = await Promise.all([supabase.rpc("parent_student_view", { p_student_id: studentId }), getObservedYears(studentId)]);
   if (error) throw new Error(error.message);
   if (!data) return null;
   const v = data as {
@@ -47,9 +57,12 @@ export const getFamilyStudent = cache(async (studentId: string): Promise<FamilyS
     due: RawEvent[];
     skills: { course_id: string; skill: string; status: "proficient" | "developing" }[];
   };
+  const all = v.classes.map((c) => ({ courseId: c.course_id, course: c.course, period: c.period ?? "", teacher: c.teacher, missing: c.missing ?? 0 }));
+  const now = (courseId: string) => inUse(years[courseId]?.school_year ?? null, years[courseId]?.closed_at ?? null);
   return {
     name: v.name,
-    classes: v.classes.map((c) => ({ courseId: c.course_id, course: c.course, period: c.period ?? "", teacher: c.teacher, missing: c.missing ?? 0 })),
+    classes: all.filter((c) => now(c.courseId)),
+    past: all.filter((c) => !now(c.courseId)).map((c) => ({ ...c, schoolYear: years[c.courseId].school_year, closedAt: years[c.courseId].closed_at })),
     due: v.due.map((e) => ({
       kind: e.kind,
       id: e.id,
@@ -61,7 +74,7 @@ export const getFamilyStudent = cache(async (studentId: string): Promise<FamilyS
       endsAt: e.ends_at,
       excused: e.excused === true,
     })),
-    skills: v.skills.map((x) => ({ courseId: x.course_id, skill: x.skill, status: x.status })),
+    skills: v.skills.filter((x) => now(x.course_id)).map((x) => ({ courseId: x.course_id, skill: x.skill, status: x.status })),
   };
 });
 

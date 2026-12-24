@@ -96,6 +96,8 @@ export type Closing = {
   changed: { studentId: string; name: string; saved: Shown; now: Shown; asked: "waiting" | "declined" | null }[];
   /** Saved grades of students who have left the class. */
   left: { studentId: string; name: string; saved: Shown }[];
+  /** Every saved grade, by name, and what was asked for that an admin hasn't answered. */
+  saved: { studentId: string; name: string; saved: Shown; asked: Shown | null }[];
 };
 
 export function closingOf(state: SemesterState | null, term: Term | null, now: { name: string; grade: SavedGrade }[]): Closing | null {
@@ -117,13 +119,17 @@ export function closingOf(state: SemesterState | null, term: Term | null, now: {
   return {
     term: t.term, readyAt: t.readyAt, closedAt: t.closedAt, toGrade: t.toGrade, unshared: t.unshared, changed,
     left: t.readyAt ? [...saved.values()].filter((g) => !g.here && g.overall !== null).map((g) => ({ studentId: g.studentId, name: g.name, saved: g })) : [],
+    saved: [...saved.values()].sort((a, b) => a.name.localeCompare(b.name)).map((g) => {
+      const r = requests.get(g.studentId);
+      return { studentId: g.studentId, name: g.name, saved: { overall: g.overall, letter: g.letter }, asked: r?.approved === null ? { overall: r.overall, letter: r.letter } : null };
+    }),
   };
 }
 
 // The Admin page ----------------------------------------------------------------
 
 export type ClosingClass = { courseId: string; name: string; teacher: string; term: Term; readyAt: string | null; closedAt: string | null; toGrade: number | null; unshared: number | null };
-export type ClosingRequest = { id: string; className: string; teacher: string; student: string; term: Term; now: Shown; before: Shown };
+export type ClosingRequest = { id: string; className: string; teacher: string; student: string; term: Term; now: Shown; before: Shown; /** Why, when the class is closed and the teacher typed the grade. */ reason: string | null };
 export type AdminClosing = { classes: ClosingClass[]; requests: ClosingRequest[] };
 
 export function toClosing(raw: unknown): AdminClosing {
@@ -135,7 +141,7 @@ export function toClosing(raw: unknown): AdminClosing {
     })),
     requests: r.requests.map((q) => ({
       id: String(q.id), className: String(q.class), teacher: String(q.teacher ?? "Teacher"), student: String(q.student ?? "Student"), term: toTerm(q.term) ?? 1,
-      now: { overall: count(q.percent), letter: text(q.letter) }, before: { overall: count(q.old_percent), letter: text(q.old_letter) },
+      now: { overall: count(q.percent), letter: text(q.letter) }, before: { overall: count(q.old_percent), letter: text(q.old_letter) }, reason: text(q.reason),
     })),
   };
 }

@@ -1,7 +1,7 @@
 import { cache } from "react";
 import { io } from "next/cache";
 import type { CountedExtra, GradeSetup } from "@/lib/class-grade";
-import { toSetup, toStudentClassGrade, type ClosedGrade, type RawClassGrade as Raw, type StudentClassGrade } from "@/lib/student-class-grade";
+import { gradeLines, toSetup, toStudentClassGrade, type ClosedGrade, type GradeLine, type RawClassGrade as Raw, type StudentClassGrade } from "@/lib/student-class-grade";
 import { toPlace, toTerm, toTerms, type Place, type Term, type Terms } from "@/lib/semesters";
 import { fromSaved } from "@/lib/semester-close";
 import { getSemesterState } from "@/lib/semester-close-data";
@@ -17,8 +17,40 @@ export { toChange } from "@/lib/student-class-grade";
 type RawSaved = { term: number; waiting: boolean; grade: { percent: unknown; letter: unknown; detail: unknown } | null };
 /** my_grades_page: my_class_grade with what the Grades page needs beside it. */
 type RawPage = Raw & { closed: RawSaved[] };
-const toPage = (raw: RawPage, term: Term | null) =>
-  toStudentClassGrade(raw, term, raw.closed.map((c): ClosedGrade => ({ term: toTerm(c.term) ?? 1, waiting: c.waiting === true, grade: c.grade ? fromSaved(c.grade) : null })));
+const closedOf = (raw: RawPage) => raw.closed.map((c): ClosedGrade => ({ term: toTerm(c.term) ?? 1, waiting: c.waiting === true, grade: c.grade ? fromSaved(c.grade) : null }));
+const toPage = (raw: RawPage, term: Term | null) => toStudentClassGrade(raw, term, closedOf(raw));
+
+/** A class's grade in a list of classes: how it stands now, and each semester's. */
+export type ListedGrade = { now: { overall: number | null; letter: string | null }; lines: GradeLine[] };
+const toListed = (raw: RawPage): ListedGrade => {
+  const g = toPage(raw, null);
+  return { now: { overall: g.grade.overall, letter: g.grade.letter }, lines: gradeLines(g, closedOf(raw)) };
+};
+
+/** The grade in each of the signed-in student's classes, from any year, by class. Call after requireUser(). */
+export async function getMyClassGrades(): Promise<Map<string, ListedGrade>> {
+  await io();
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("my_class_grades");
+  if (error) throw new Error("Could not load your grades.");
+  return new Map(Object.entries((data ?? {}) as Record<string, RawPage>).map(([id, raw]) => [id, toListed(raw)]));
+}
+
+/** What a student got in a class to look back at: its grades, and each item's grade and whether the teacher left a note, by item. */
+export type LookBack = { lines: GradeLine[]; items: Map<string, { percent: number | null; points: number; note: boolean }> };
+export async function getMyLookBack(courseId: string): Promise<LookBack> {
+  await io();
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("my_grades_page", { p_course_id: courseId });
+  if (error || !data) throw new Error("Could not load your grades.");
+  const raw = data as RawPage;
+  const g = toPage(raw, null);
+  const noted = new Set(raw.items.filter((i) => i.note).map((i) => i.activity_id));
+  return {
+    lines: gradeLines(g, closedOf(raw)),
+    items: new Map(g.inputs.work.map((w) => [w.id, { percent: w.grade, points: w.points, note: noted.has(w.id) }])),
+  };
+}
 
 /** The signed-in student's own class grade. Call after requireUser(), inside <Suspense>. */
 export async function getMyClassGrade(courseId: string, term: Term | null = null): Promise<StudentClassGrade> {
@@ -38,13 +70,14 @@ export async function getObservedClassGrade(studentId: string, courseId: string,
   return data ? toPage(data as RawPage, term) : null;
 }
 
-/** The grade in each of an observed student's classes, by class; empty without a link. */
-export const getObservedGrades = cache(async (studentId: string): Promise<Map<string, StudentClassGrade>> => {
+/** The grade in each of an observed student's classes from any year, by class; empty without a link. `past`: each semester's, for the years before. */
+export const getObservedGrades = cache(async (studentId: string): Promise<{ grades: Map<string, StudentClassGrade>; past: Map<string, ListedGrade> }> => {
   await io();
   const supabase = await createClient();
   const { data, error } = await supabase.rpc("observer_class_grades", { p_student_id: studentId });
   if (error) throw new Error("Could not load this student's grades.");
-  return new Map(Object.entries((data ?? {}) as Record<string, RawPage>).map(([id, raw]) => [id, toPage(raw, null)]));
+  const all = Object.entries((data ?? {}) as Record<string, RawPage>);
+  return { grades: new Map(all.map(([id, raw]) => [id, toPage(raw, null)])), past: new Map(all.map(([id, raw]) => [id, toListed(raw)])) };
 });
 
 /** One student's class grade, for the class's teacher. Call after requireTeacher(). */

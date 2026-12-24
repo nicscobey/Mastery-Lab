@@ -86,6 +86,7 @@ async function Students({ courseId, periodId }: { courseId: string; periodId: st
   const data = await getClassStudents(teacherId, courseId);
   if (!data) notFound();
   const { content, periods } = data;
+  const closed = content.course.closedAt !== null;
 
   // A selected period may be archived (from an old link); the chips list open ones.
   const selected = periods.find((p) => p.id === periodId) ?? null;
@@ -134,7 +135,7 @@ async function Students({ courseId, periodId }: { courseId: string; periodId: st
             This class has no open periods. Add one from Manage periods.
           </div>
         ) : (
-          cards.map((p) => <ClassCodeCard key={p.id} period={p} />)
+          cards.map((p) => <ClassCodeCard key={p.id} period={p} closed={closed} />)
         )}
       </section>
 
@@ -142,11 +143,12 @@ async function Students({ courseId, periodId }: { courseId: string; periodId: st
         courseId={courseId}
         rows={rows}
         removed={removed}
+        closed={closed}
         unitTitle={data.currentUnit?.title ?? null}
         studentHref={studentHref}
         noteCounts={noteCounts}
         emptyText={
-          selected
+          closed ? "No students were in it." : selected
             ? `No students in ${selected.label} yet. Share its class code to get started.`
             : "No students yet. Share a class code to get started."
         }

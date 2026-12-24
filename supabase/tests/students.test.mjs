@@ -5,6 +5,7 @@ import test, { after, before } from 'node:test';
 import assert from 'node:assert/strict';
 import { Session } from './lib/db.mjs';
 import {
+  asClassMaker,
   createAdmin, createAssignment, createCourse, createObjective, createPublishedReview, createTeacher,
   createUser, enrollStudent, practice, startAttempt,
 } from './lib/fixtures.mjs';
@@ -146,7 +147,7 @@ test('move: refused across classes, for others, to the same or an archived perio
   await assert.rejects(move(student, student, p1.id, p2.id), /permission|not permitted|role/, 'a student');
   await assert.rejects(move(t, student, p1.id, p1.id), DENIED, 'the same period');
 
-  const [{ id: p3 }] = await s.as(t, "select public.create_class('Chem', 'P3', '2026-27') as id");
+  const [{ id: p3 }] = await asClassMaker(s, t, "select public.create_class('Chem', 'P3', '2026-27') as id");
   assert.equal((await s.owner('select course_id from public.classes where id = $1', [p3]))[0].course_id, c.courseId);
   await s.as(t, 'select public.archive_class($1)', [p3]);
   await assert.rejects(move(t, student, p1.id, p3), /the new period is archived/);
@@ -241,8 +242,8 @@ test('join: a student in one period of a class is refused another, with their pe
 
 test('join: the period name falls back to the class name when it has no label', async () => {
   const t = await createTeacher(s, admin);
-  const [{ id: unlabeled }] = await s.as(t, "select public.create_class('Biology', null, '2026-27') as id");
-  const [{ id: labeled }] = await s.as(t, "select public.create_class('Biology', 'Period 4', '2026-27') as id");
+  const [{ id: unlabeled }] = await asClassMaker(s, t, "select public.create_class('Biology', null, '2026-27') as id");
+  const [{ id: labeled }] = await asClassMaker(s, t, "select public.create_class('Biology', 'Period 4', '2026-27') as id");
   const code = async (id) => (await s.owner('select code from public.class_join_codes where class_id = $1', [id]))[0].code;
   const student = await enrollStudent(s, await code(unlabeled));
   assert.deepEqual(await join(student, await code(labeled)), { status: 'already_in_class', period: 'Biology' });

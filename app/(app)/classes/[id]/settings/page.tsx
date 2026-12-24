@@ -3,6 +3,7 @@ import { unitView } from "@/lib/unit-weeks";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { ClassHeader, ClassSkeleton } from "@/app/ui/class-header";
+import { AfterCloseCard } from "@/app/ui/after-close";
 import { ClassSettings } from "@/app/ui/class-settings";
 import { StarExtraCredit } from "@/app/ui/star-extra-credit";
 import { ClassTeachers } from "@/app/ui/class-teachers";
@@ -53,6 +54,18 @@ async function Settings({ courseId }: { courseId: string }) {
       people={people && people.filter((p) => !teachers.some((t) => t.teacherId === p.id && !t.ended))}
     />
   );
+  if (content.course.closedAt) {
+    const { data, error } = await supabase.from("courses").select("show_questions_after_close").eq("id", courseId).maybeSingle();
+    if (error || !data) throw new Error("Could not load this class's settings.");
+    return (
+      <div className="space-y-6">
+        <ClassHeader content={content} tab="settings" />
+        {access.canChangeSettings && <AfterCloseCard courseId={courseId} show={data.show_questions_after_close === true} closed />}
+        <p className="text-sm">The class’s other settings are put away with it. They come along when you copy the whole class.</p>
+        {teachersPanel}
+      </div>
+    );
+  }
   // A co-teacher of only some periods: the settings are every period's.
   if (!access.canChangeSettings) {
     return (
@@ -69,7 +82,7 @@ async function Settings({ courseId }: { courseId: string }) {
     getGameSettings(courseId),
     getCompletedTutorials(),
     getMyStorage(supabase),
-    supabase.from("courses").select("student_unit_view, student_unit_view_switch, grade_view, show_score_comparison").eq("id", courseId).maybeSingle(),
+    supabase.from("courses").select("student_unit_view, student_unit_view_switch, grade_view, show_score_comparison, show_questions_after_close").eq("id", courseId).maybeSingle(),
     getStarExtraCredit(courseId),
     supabase.from("courses").select("photo_sharpness, hand_in_file_types, answer_feedback").eq("id", courseId).maybeSingle(),
     getMyFileCleanups(supabase),
@@ -110,6 +123,7 @@ async function Settings({ courseId }: { courseId: string }) {
         fileTypes={cleanFileTypes(photo.data?.hand_in_file_types) ?? FIRST_FILE_TYPES}
         photoCheck={((photo.data?.photo_sharpness as Sharpness | undefined) ?? "normal") as Sharpness}
       />
+      <AfterCloseCard courseId={courseId} show={unitViewRow.data?.show_questions_after_close === true} />
       <StarExtraCredit
         courseId={courseId}
         initial={extraCredit}

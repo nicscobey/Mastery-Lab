@@ -16,6 +16,7 @@ import { PrintDialog } from "@/app/ui/print-dialog";
 import { getPrintInfo } from "@/lib/print-data";
 import { AssessmentPeriodsTab, type AssignedRowView } from "@/app/ui/assessment-periods";
 import { LockedQuestionsCard, PeriodsResults, type ResultsRow } from "@/app/ui/assessment-results";
+import { TestAfterClose } from "@/app/ui/after-close";
 import { AssessmentSettingsTab } from "@/app/ui/assessment-settings";
 import { AssessmentShell } from "@/app/ui/assessment-shell";
 import { ClassSkeleton } from "@/app/ui/class-header";
@@ -117,7 +118,7 @@ async function AssessmentBuilder({ courseId, testId, tab: tabParam, isNew }: { c
   const n = questionCount(items);
   const whenItOpens = whenOpen(page.rows, now);
   const [work, whoData] = await Promise.all([getOpenWork("test", test.id), getWho(courseId, "test", test.id, page.rows.map((r) => r.id))]);
-  const { data: course } = await (await createClient()).from("courses").select("answer_feedback").eq("id", courseId).maybeSingle();
+  const { data: course } = await (await createClient()).from("courses").select("answer_feedback, show_questions_after_close").eq("id", courseId).maybeSingle();
 
   const categoryName = page.categories.find((c) => c.id === settings.categoryId)?.name ?? null;
   const assignedCount = builder.periods.length;
@@ -266,6 +267,7 @@ async function AssessmentBuilder({ courseId, testId, tab: tabParam, isNew }: { c
           </>
         }
         primary={primary}
+        above={{ settings: <TestAfterClose courseId={courseId} testId={test.id} title={settings.title} own={page.showAfterClose} course={course?.show_questions_after_close === true} /> }}
         panels={{
           questions: (
             <TestQuestions

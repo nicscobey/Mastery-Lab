@@ -191,13 +191,17 @@ test.describe("teacher", () => {
   test("Edit class: the class color students see", async ({ page }) => {
     await page.goto("/classes");
     const cardFor = page.getByTestId("course-card").filter({ hasText: seed.chem.name });
-    await cardFor.getByRole("button", { name: "Edit class" }).click();
+    const edit = async () => {
+      await cardFor.locator("summary").click();
+      await cardFor.getByRole("menuitem", { name: "Edit class" }).click();
+    };
+    await edit();
     const form = page.locator("form").filter({ has: page.getByRole("group", { name: "Class color" }) });
     await form.getByText("Purple", { exact: true }).click();
     await form.getByRole("button", { name: "Save class" }).click();
     await expect(form.getByRole("status")).toHaveText("Saved.");
     await page.reload();
-    await cardFor.getByRole("button", { name: "Edit class" }).click();
+    await edit();
     await expect(page.getByRole("radio", { name: "Purple" })).toBeChecked();
   });
 });

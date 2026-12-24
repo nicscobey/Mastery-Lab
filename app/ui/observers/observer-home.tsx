@@ -13,6 +13,7 @@ import { OfficeLine } from "@/app/ui/observers/office-contact";
 import { RememberStudent } from "@/app/ui/observers/remember-student";
 import { StudentStrip } from "@/app/ui/observers/student-strip";
 import { PageTop } from "@/app/ui/page-top";
+import { PastClasses } from "@/app/ui/past-classes";
 import { ToGradeCount } from "@/app/ui/to-grade-count";
 import { ToastProvider } from "@/app/ui/toast";
 import { getObservedGrades } from "@/lib/class-grade-data";
@@ -36,7 +37,7 @@ export async function ObserverHome() {
 
 export async function ObservedStudentHome({ studentId }: { studentId: string }) {
   const { view, students } = await observedStudent(studentId);
-  const [grades, work, notes, dismissals] = await Promise.all([getObservedGrades(studentId), getObservedWork(studentId), getScoreNotes(studentId), getHomeDismissals()]);
+  const [{ grades, past }, work, notes, dismissals] = await Promise.all([getObservedGrades(studentId), getObservedWork(studentId), getScoreNotes(studentId), getHomeDismissals()]);
   const now = new Date().getTime();
   const missing = missingWork(view.classes, work, grades);
   const looks: Look[] = [...missing, ...gradeDrops(view.classes, grades, now)];
@@ -103,6 +104,12 @@ export async function ObservedStudentHome({ studentId }: { studentId: string }) 
                   </p>
                 )}
               </HomePanel>
+              <PastClasses
+                title={`${whose(view.name)} past years`}
+                note={`You see what ${first} sees. You can look, not change anything.`}
+                classes={view.past.map((c) => ({ id: `${c.courseId}:${c.period}`, courseId: c.courseId, name: c.course, teacher: c.teacher, period: c.period, schoolYear: c.schoolYear, href: familyGradesPath(studentId, c.courseId) }))}
+                grades={past}
+              />
             </>
           }
           side={

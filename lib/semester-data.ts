@@ -22,10 +22,10 @@ export type AdminTerms = {
 };
 
 /** The Admin page's Semesters section. The database refuses anyone who isn't an admin. */
-export async function getAdminTerms(): Promise<AdminTerms> {
+export async function getAdminTerms(schoolYear: string | null = null): Promise<AdminTerms> {
   await io();
   const supabase = await createClient();
-  const [{ data, error }, rules] = await Promise.all([supabase.rpc("admin_terms"), supabase.rpc("admin_semester_rules")]);
+  const [{ data, error }, rules] = await Promise.all([supabase.rpc("admin_terms", { p_school_year: schoolYear }), supabase.rpc("admin_semester_rules", { p_school_year: schoolYear })]);
   if (error || !data || rules.error || !rules.data) throw new Error("Could not load the school's semesters.");
   const raw = data as { school_year: string; dates: unknown; own: Record<string, unknown>; one_semester: string[]; events: TermEvent[]; days: string[] };
   const set = rules.data as { settings: unknown; draft: unknown; classes: Record<string, { settings: unknown; draft: unknown }> };

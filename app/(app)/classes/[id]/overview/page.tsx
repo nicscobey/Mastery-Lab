@@ -6,7 +6,7 @@ import { TeacherOverview } from "@/app/ui/class-overview-teacher";
 import { requireUser } from "@/lib/auth";
 import { findTeacherClass, getClassFrame } from "@/lib/class-content";
 import { getOverviewSetup } from "@/lib/class-overview-data";
-import { classOverviewPath, classPath } from "@/lib/paths";
+import { classOverviewPath, classUnitsPath, classPath } from "@/lib/paths";
 
 export const metadata: Metadata = {
   title: "Overview",
@@ -31,6 +31,7 @@ async function OverviewTab({ id }: { id: string }) {
   if (!found.access.canEdit) redirect(classPath(id));
   const [content, setup] = await Promise.all([getClassFrame(found.access.ownerId, id), getOverviewSetup(id)]);
   if (!content) notFound();
+  if (content.course.closedAt) redirect(classUnitsPath(id));
   return (
     <div className="space-y-4">
       <ClassHeader content={content} tab="overview" />

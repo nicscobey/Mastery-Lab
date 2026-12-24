@@ -54,7 +54,7 @@ import {
   testResultsPath,
   videoPath,
 } from "@/lib/paths";
-import { getStudentCourses, resolveStudentClass } from "@/lib/student-pages-data";
+import { getStudentCourse, resolveStudentClass } from "@/lib/student-pages-data";
 import type { UnitView } from "@/lib/unit-weeks";
 import { dismissFlag, dismissWatch } from "@/lib/watch-actions";
 
@@ -98,6 +98,7 @@ async function ClassOrPeriod({ id, period, unit, view }: { id: string; period: s
 async function Dashboard({ teacherId, canEdit, courseId, periodId }: { teacherId: string; canEdit: boolean; courseId: string; periodId: string | null }) {
   const content = await getClassWork(teacherId, courseId);
   if (!content) notFound();
+  if (content.course.closedAt) redirect(classUnitsPath(courseId));
   const openPeriods = content.periods.filter((p) => !p.archived);
   const selected = openPeriods.find((p) => p.id === periodId) ?? null;
   const inView = new Set(selected ? [selected.id] : openPeriods.map((p) => p.id));
@@ -419,8 +420,8 @@ async function StudentClass({ userId, id, unit, view }: { userId: string; id: st
   if (found.kind === "period") redirect(classPath(found.courseId));
   if (found.status !== "active") return <StudentClassGone name={found.name} archived={found.status === "archived"} />;
   if (unit || view) redirect(classWorkPath(id, { unit, view }));
-  const [courses, overview, posts, groups] = await Promise.all([getStudentCourses(userId), getMyOverview(id), getMyClassNews(), getMyGroups()]);
-  const course = courses.find((c) => c.id === id);
+  const [course, overview, posts, groups] = await Promise.all([getStudentCourse(userId, id), getMyOverview(id), getMyClassNews(), getMyGroups()]);
+  if (course?.ended) redirect(classWorkPath(id));
   if (!course || !overview) notFound();
   const news = posts.filter((p) => p.courseIds.includes(id));
   const files = await filesFor(await createClient(), news.find((p) => p.showing && !p.seen)?.html);

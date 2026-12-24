@@ -30,7 +30,8 @@ const fits = (page: Page) => page.evaluate(() => document.documentElement.scroll
 /** The school's day, some days from now. */
 const inDays = (n: number) => new Intl.DateTimeFormat("en-CA", { timeZone: "America/Los_Angeles" }).format(new Date(Date.now() + n * 86_400_000));
 const ana = (page: Page) => page.getByTestId("grades-row").filter({ hasText: "Ana Ortiz" });
-const closingRow = (page: Page) => page.getByTestId("closing-1").getByTestId("closing-class").filter({ hasText: courseName });
+/** Semester 1's line on Admin › School years, this year. */
+const term1 = (page: Page) => page.getByTestId("term-1").first();
 
 test("the semester ends: the class's Dashboard says what's left, and the teacher says their grades are ready", async ({ page, browser }) => {
   await signIn(page, made.teacher);
@@ -41,7 +42,7 @@ test("the semester ends: the class's Dashboard says what's left, and the teacher
   const theirs = await browser.newContext();
   const admin = await theirs.newPage();
   await signIn(admin, made.admin);
-  await admin.goto("/admin/years");
+  await admin.goto("/admin/years/dates");
   const box = admin.getByTestId("admin-semesters");
   const picker = box.getByLabel("Give a class its own dates");
   await expect(picker).toBeEnabled();
@@ -49,7 +50,10 @@ test("the semester ends: the class's Dashboard says what's left, and the teacher
   const form = box.getByTestId("new-semesters");
   for (const [label, n] of [["Semester 1 starts", -1], ["Semester 1 ends", 0], ["Semester 2 starts", 1], ["Semester 2 ends", 2]] as const) await form.getByLabel(label).fill(inDays(n));
   await form.getByRole("button", { name: "Use these dates" }).click();
-  await expect(closingRow(admin)).toContainText("Not ready: 1 score isn’t shared");
+  await expect(box.getByTestId("own-semesters").filter({ hasText: courseName })).toBeVisible();
+  await admin.goto("/admin/years");
+  await term1(admin).getByRole("button", { name: "Close Semester 1" }).click();
+  await expect(admin.getByTestId("not-ready").filter({ hasText: courseName })).toContainText("1 score isn’t shared");
   await theirs.close();
 
   await page.reload();
@@ -69,10 +73,14 @@ test("the semester ends: the class's Dashboard says what's left, and the teacher
 test("the admin closes it, seeing counts and no student", async ({ page }) => {
   await signIn(page, made.admin);
   await page.goto("/admin/years");
-  await expect(closingRow(page)).toContainText("Ready to close");
   await expect(page.getByTestId("admin-page")).not.toContainText("Ana Ortiz");
-  await closingRow(page).getByRole("button", { name: /^Close Semester 1/ }).click();
-  await expect(closingRow(page)).toContainText("Closed");
+  await term1(page).getByRole("button", { name: "Close Semester 1" }).click();
+  const closing = page.getByTestId("close-term");
+  await expect(closing.getByTestId("not-ready").filter({ hasText: courseName })).toHaveCount(0);
+  await closing.getByRole("button", { name: /^Close \d+ class/ }).click();
+  await expect(closing).toHaveCount(0);
+  await term1(page).getByRole("button", { name: "Reopen…" }).click();
+  await expect(page.getByTestId("closed-class").filter({ hasText: courseName })).toBeVisible();
   await page.setViewportSize({ width: 375, height: 812 });
   expect(await fits(page)).toBeLessThanOrEqual(0);
 });
@@ -110,8 +118,8 @@ test("the admin sees both grades and updates it; the student sees their final gr
   await signIn(page, made.admin);
   await page.goto("/admin/years");
   const request = page.getByTestId("update-request").filter({ hasText: courseName });
-  await expect(request).toContainText("From 62.5% D to 85% B");
-  await request.getByRole("button", { name: "Update the grade" }).click();
+  await expect(request).toContainText("from 62.5% D to 85% B");
+  await request.getByRole("button", { name: "Change the grade" }).click();
   await expect(request).toHaveCount(0);
 
   const theirs = await browser.newContext();
@@ -127,7 +135,9 @@ test("the admin sees both grades and updates it; the student sees their final gr
   await theirs.close();
 
   // Reopened, it's the teacher's to finish again.
-  await closingRow(page).getByRole("button", { name: "Reopen" }).click();
-  await closingRow(page).getByRole("button", { name: "Yes, reopen" }).click();
-  await expect(closingRow(page)).toContainText("Not ready");
+  await term1(page).getByRole("button", { name: "Reopen…" }).click();
+  const closed = page.getByTestId("closed-class").filter({ hasText: courseName });
+  await closed.getByRole("button", { name: /^Reopen/ }).click();
+  await page.getByRole("alertdialog").getByRole("button", { name: /^Reopen/ }).click();
+  await expect(closed).toHaveCount(0);
 });

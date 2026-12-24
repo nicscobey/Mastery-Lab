@@ -3,7 +3,7 @@ import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
 import { Suspense } from "react";
 import { PracticeOverview } from "@/app/ui/practice-overview";
-import { ItemSteps, UnitBackLink } from "@/app/ui/student-item-steps";
+import { ItemSteps, UnitBackLink, endedClassOf } from "@/app/ui/student-item-steps";
 import { requireUser } from "@/lib/auth";
 import { practicePeriodPath } from "@/lib/paths";
 import { getPracticeOverview } from "@/lib/practice";
@@ -33,11 +33,11 @@ async function Assignment({ assignmentId }: { assignmentId: string }) {
   const user = await requireUser();
   const mine = user.isTeacher ? await teacherPathForAssignment(assignmentId) : null;
   if (mine) redirect(practicePeriodPath(mine.courseId, mine.reviewId, mine.classId));
-  const overview = await getPracticeOverview(user.id, assignmentId);
+  const [overview, ended] = await Promise.all([getPracticeOverview(user.id, assignmentId), endedClassOf({ kind: "practice", id: assignmentId })]);
   if (!overview) notFound();
   return (
     <>
-      <PracticeOverview overview={overview} back={<UnitBackLink here={{ kind: "practice", id: assignmentId }} />} />
+      <PracticeOverview overview={overview} ended={ended !== null} back={<UnitBackLink here={{ kind: "practice", id: assignmentId }} />} />
       <ItemSteps here={{ kind: "practice", id: assignmentId }} />
     </>
   );

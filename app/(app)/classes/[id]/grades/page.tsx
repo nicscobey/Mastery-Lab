@@ -1,3 +1,4 @@
+import { requireClassTeacher } from "@/lib/class-access";
 import { EditorsOnly } from "@/app/ui/class-role";
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -10,6 +11,7 @@ import { GradeFilterBar } from "@/app/ui/grade-filter-bar";
 import { GroupByPeriod } from "@/app/ui/grade-view-controls";
 import { GradesFilters } from "@/app/ui/grades-filters";
 import { GradesTable } from "@/app/ui/grades-table";
+import { ClosedGrades } from "@/app/ui/closed-grades";
 import { SemesterClosing } from "@/app/ui/semester-closing";
 import { SemesterChips } from "@/app/ui/semester-chips";
 import { PeriodChips } from "@/app/ui/period-chips";
@@ -27,8 +29,7 @@ import { getLatePolicy } from "@/lib/gradebook-data";
 import { getClassGrades, readGradesQuery, type GradesQuery } from "@/lib/grades-data";
 import { getMissedLeft } from "@/lib/missed-practice";
 import { classGradesCsvPath, classGradesPath, classSettingsPath } from "@/lib/paths";
-import { formatSchoolYear } from "@/lib/school-year";
-import { getStudentCourses, resolveStudentClass } from "@/lib/student-pages-data";
+import { getStudentCourse, resolveStudentClass } from "@/lib/student-pages-data";
 
 export const metadata: Metadata = {
   title: "Grades",
@@ -56,8 +57,10 @@ async function Grades({ courseId, query }: { courseId: string; query: GradesQuer
   if (!user.isTeacher) return <StudentGrades studentId={user.id} name={user.displayName} id={courseId} semester={query.semester ?? null} />;
   const [grades, late] = await Promise.all([getClassGrades(courseId, query, { testStudents: true }), getLatePolicy(courseId).catch(() => null)]);
   if (!grades) notFound();
+  const { access } = await requireClassTeacher(courseId, "see");
   const policy = late?.applied ?? null;
   const { content, periods, selected, unit, onlyGraded } = grades;
+  const closed = content.course.closedAt !== null;
 
   // Every link keeps the other filters.
   const { filters, options } = grades;
@@ -88,11 +91,6 @@ async function Grades({ courseId, query }: { courseId: string; query: GradesQuer
         }
       />
 
-      {grades.pastYear ? (
-        <p className="panel px-5 py-6 text-sm text-slate-600">
-          Grades show the current school year only. This class is from {formatSchoolYear(content.course.schoolYear)}.
-        </p>
-      ) : (
         <>
           <div className="flex flex-wrap items-center justify-between gap-3 sideways:flex-nowrap">
             <div className="flex flex-wrap items-center gap-x-5 gap-y-2 sideways:flex-nowrap sideways:gap-x-3">
@@ -121,12 +119,14 @@ async function Grades({ courseId, query }: { courseId: string; query: GradesQuer
             {/* Send to Canvas joins Export CSV here once Canvas sync is built. */}
             {grades.columns.length > 0 && rowCount > 0 && (
               <a href={classGradesCsvPath(courseId, { ...view, filters })} download className={secondaryButtonClass}>
-                Export CSV
+                {closed ? "Download grades" : "Export CSV"}
               </a>
             )}
           </div>
 
-          {grades.closing && (
+          {closed ? access.canChangeSettings && (
+            <ClosedGrades courseId={courseId} closing={grades.closing} letters={grades.setup.letters ?? null} />
+          ) : grades.closing && (
             <EditorsOnly settings>
               <SemesterClosing key={JSON.stringify([grades.closing.term, grades.closing.readyAt, grades.closing.closedAt])} courseId={courseId} closing={grades.closing} />
             </EditorsOnly>
@@ -192,14 +192,15 @@ async function Grades({ courseId, query }: { courseId: string; query: GradesQuer
                   <GradesTable grades={grades} courseId={courseId} policy={policy} />
                 </ToastProvider>
               )}
+              {!closed && (
               <p className="text-xs text-slate-500">
                 What you enter sits beside the student&rsquo;s own score, which is always kept. A score typed over theirs stays until you take it away; one typed where there was none gives way to their real score. A small corner mark means you entered it. To open a student&rsquo;s work, open the cell&rsquo;s details. <span className="max-sm:hidden sideways:hidden">Drag the right edge of a heading to make its column wider or narrower. </span>&ldquo;—&rdquo; means not assigned or not in the period
-                then. &ldquo;Not given&rdquo; means you gave it to other students only: it never counts. Columns follow the order of the unit. Filters hide rows and columns; they never change a grade or an average. Only this school year is shown.
+                then. &ldquo;Not given&rdquo; means you gave it to other students only: it never counts. Columns follow the order of the unit. Filters hide rows and columns; they never change a grade or an average.
               </p>
+              )}
             </>
           )}
         </>
-      )}
     </div>
   );
 }
@@ -210,8 +211,7 @@ async function StudentGrades({ studentId, name, id, semester }: { studentId: str
   if (!found) notFound();
   if (found.kind === "period") redirect(classGradesPath(found.courseId));
   if (found.status !== "active") return <StudentClassGone name={found.name} archived={found.status === "archived"} />;
-  const [courses, grade, missed] = await Promise.all([getStudentCourses(studentId), getMyClassGrade(id, semester), getMissedLeft(id, null)]);
-  const course = courses.find((c) => c.id === id);
+  const [course, grade, missed] = await Promise.all([getStudentCourse(studentId, id), getMyClassGrade(id, semester), getMissedLeft(id, null)]);
   if (!course) notFound();
   return (
     <div className="space-y-4">

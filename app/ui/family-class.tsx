@@ -4,11 +4,13 @@ import { PageTop, backLinkClass } from "@/app/ui/page-top";
 import { firstNameOf, type FamilyClassOverview } from "@/lib/class-overview";
 import { RememberStudent } from "@/app/ui/observers/remember-student";
 import { StudentStrip } from "@/app/ui/observers/student-strip";
-import type { LinkedStudent } from "@/lib/family";
+import { EndedNote } from "@/app/ui/student-ended-class";
+import { getObservedYears, type LinkedStudent } from "@/lib/family";
+import { formatSchoolYear } from "@/lib/school-year";
 import { familyClassPath, familyGradesPath, familyStudentPath, familySyllabusPath } from "@/lib/paths";
 
 /** The top of an observer's page for one of their student's classes. */
-export function FamilyClassHeader({
+export async function FamilyClassHeader({
   studentId,
   courseId,
   overview,
@@ -24,8 +26,10 @@ export function FamilyClassHeader({
   students: LinkedStudent[];
   aside?: React.ReactNode;
 }) {
+  const year = (await getObservedYears(studentId))[courseId];
+  const ended = year?.closed_at ? { closedAt: year.closed_at, schoolYear: year.school_year, teacher: null } : null;
   const tabs = [
-    { id: "overview", label: "Overview", href: familyClassPath(studentId, courseId) },
+    ...(ended ? [] : [{ id: "overview", label: "Overview", href: familyClassPath(studentId, courseId) }]),
     { id: "grades", label: "Grades", href: familyGradesPath(studentId, courseId) },
     ...(overview.hasSyllabus || tab === "syllabus" ? [{ id: "syllabus", label: "Syllabus", href: familySyllabusPath(studentId, courseId) }] : []),
   ];
@@ -45,10 +49,15 @@ export function FamilyClassHeader({
           {aside}
         </div>
         <p className="mt-1 text-sm text-slate-600 sideways:hidden">
-          {[overview.period, `What ${firstNameOf(overview.student)} sees in this class. You can look, not change anything.`].filter(Boolean).join(" · ")}
+          {[ended && formatSchoolYear(ended.schoolYear), overview.period, `What ${firstNameOf(overview.student)} sees in this class. You can look, not change anything.`].filter(Boolean).join(" · ")}
         </p>
         <PageTabs tabs={tabs} current={tab} label="Class" shared />
       </PageTop>
+      {ended && (
+        <div className="mb-4">
+          <EndedNote ended={ended} text={`Everything ${firstNameOf(overview.student)} did is here to look back at.`} />
+        </div>
+      )}
     </>
   );
 }

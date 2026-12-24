@@ -272,7 +272,7 @@ test("today's periods: the bell times of the school's day, or none typed in; wor
   assert.deepEqual(await s.as(await createTeacher(s, admin), 'select * from public.teacher_dated_work()'), []);
   await rejects(s.as(x.ana, 'select * from public.teacher_dated_work()'), '42501');
   await rejects(s.as(x.ana, 'select * from public.teacher_day()'), '42501');
-  assert.deepEqual(await call(x.t, 'teacher_news_events()'), { left: [], imports: [] });
+  assert.deepEqual(await call(x.t, 'teacher_news_events()'), { left: [], imports: [], reminders: [] });
   await rejects(call(x.ana, 'teacher_news_events()'), '42501');
   assert.deepEqual(await s.as(x.ana, 'select * from public.my_scores()'), []);
 });

@@ -25,6 +25,15 @@ Each has a recommended answer in the place named.
 9. ~~Cleaning up unused picture files~~ **Answered Dec 20: clean up.**
    Built on `picture-cleanup` (below).
 
+# School years, new classes and past classes (Dec 24, 2026): tested, waiting for your OK
+
+Branch `claude/school-years`. Review and hand test: `docs/review/school-years.md`. Four
+migrations, database first.
+
+- Admins make the classes, set up next year early, and close or reopen a year.
+- Teachers find classes from any year, and copy one into a new class.
+- Closed classes stay open to look at, for students and observers too.
+
 # Co-teachers, helpers and private notes (Dec 24, 2026): not live yet
 
 Branch `claude/co-teachers`. Review and hand test: `docs/review/co-teachers.md`. Three

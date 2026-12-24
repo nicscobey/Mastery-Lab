@@ -1,3 +1,6 @@
+import type { Runs } from "@/lib/course-form";
+import type { Quarter } from "@/lib/school-years";
+
 // The words for who teaches a class (docs/co-teachers-design.md).
 
 export type StaffRole = "main" | "co_teacher" | "helper";
@@ -30,6 +33,10 @@ export type SharedClass = {
   schoolYear: string;
   color: string;
   archived: boolean;
+  runs: Runs;
+  quarters: Quarter[] | null;
+  /** When its school year was closed. */
+  closedAt: string | null;
   ownerId: string;
   /** Its main teacher's name. */
   main: string;

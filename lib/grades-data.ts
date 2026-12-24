@@ -21,7 +21,6 @@ import { applyFilters, hasStatus, oneList, readGradeFilters, sortRows, type Grad
 import { itemGradeView, toCourseGradeView, toItemGradeView, type GradeView } from "@/lib/grade-view";
 import { getClassGradeSetup } from "@/lib/class-grade-data";
 import { getLab } from "@/lib/labs/registry";
-import { schoolYearFor } from "@/lib/school-year";
 import { allRows, rowsByPeriod, rowsFor } from "@/lib/supabase/rows";
 import { getStarExtraCredit, getStarExtraCreditGrades } from "@/lib/star-extra-credit-data";
 import { createClient } from "@/lib/supabase/server";
@@ -141,8 +140,6 @@ export type ClassGrades = {
   unit: string;
   unitTitle: string;
   onlyGraded: boolean;
-  /** The class is from another school year: no table (decision 9). */
-  pastYear: boolean;
   /** Practice and labs in this unit, before "Only what counts" is applied. */
   practiceInUnit: number;
   columns: GradesColumn[];
@@ -411,7 +408,6 @@ export async function getClassGrades(courseId: string, query: GradesQuery, { tes
         a.position - b.position,
     );
 
-  const pastYear = content.course.schoolYear !== schoolYearFor(new Date());
   const base = {
     content,
     periods,
@@ -419,10 +415,9 @@ export async function getClassGrades(courseId: string, query: GradesQuery, { tes
     unit,
     unitTitle,
     onlyGraded: query.onlyGraded,
-    pastYear,
     practiceInUnit: inUnit.length,
   };
-  if (pastYear || shown.length === 0) return { ...base, byPeriod: true, semester: null, semesters: [], closing: null, toSave: [], columns: [], extraCredit: [], groups: [], averages: [], setup: { weighted: false, categories: [] }, changedBy: () => 0, uncategorized: [], filters: query.filters, options: { students: [], items: [], groups: [] } };
+  if (shown.length === 0) return { ...base, byPeriod: true, semester: null, semesters: [], closing: null, toSave: [], columns: [], extraCredit: [], groups: [], averages: [], setup: { weighted: false, categories: [] }, changedBy: () => 0, uncategorized: [], filters: query.filters, options: { students: [], items: [], groups: [] } };
 
   // A big class's cells are asked for one period at a time (lib/supabase/rows.ts).
   const everyPeriod = content.periods.map((p) => p.id);

@@ -217,6 +217,12 @@ const RPCS = [
   'set_who_gets_it', 'change_who_gets_it', 'choose_who_next', 'set_dates_for_students', 'clear_dates_for_students',
   'save_group_set', 'delete_group_set', 'save_groups', 'set_on_list', 'set_keep_apart', 'my_groups', 'pick_teams', 'pick_team',
   'my_hand_in_group', 'set_group_member_score',
+  // School years: making classes, copying one, closing (migrations 20271015120000 to 20271018120000)
+  'admin_drop_planned_class', 'admin_give_planned_class', 'admin_make_classes', 'admin_planned_classes', 'admin_remind_teachers', 'admin_year_classes', 'admin_class_meets',
+  'admin_set_meets', 'admin_start_list', 'admin_years', 'ask_to_change_grade',
+  'class_copy_choices', 'my_class_years', 'close_school_year', 'copy_class', 'reopen_closed_class',
+  'reopen_school_year', 'save_school_year', 'show_questions_after_close', 'show_test_questions_after_close',
+  'undo_class_copy', 'my_class_grades', 'observed_class_years',
 ].sort();
 // The daily calendar sync has no session: anon, and each refuses without the sync key.
 // The hand-in phone (H2) has no session either: each refuses without a live code.
@@ -321,10 +327,10 @@ after(async () => {
   await s.close();
 });
 
-test('180 tables, all with RLS enabled', async () => {
+test('184 tables, all with RLS enabled', async () => {
   const rows = await s.query(`select c.relname, c.relrowsecurity from pg_class c
     join pg_namespace n on n.oid = c.relnamespace where n.nspname = 'public' and c.relkind = 'r'`);
-  assert.equal(rows.length, 180);
+  assert.equal(rows.length, 184);
   assert.deepEqual(rows.filter((r) => !r.relrowsecurity).map((r) => r.relname), []);
 });
 
@@ -339,10 +345,10 @@ test('RLS policies are SELECT-only and cover every table except the two wrong-co
   assert.deepEqual(uncovered.map((r) => r.relname), ['enrollment_code_attempts', 'hand_in_code_guesses', 'hand_in_score_log', 'work_who_next']);
 });
 
-test('authenticated: SELECT on 161 tables (not calendar_feeds, parent_family_codes or work_who_next) + teacher_invitations without code_hash; no other table privilege', async () => {
+test('authenticated: SELECT on 165 tables (not calendar_feeds, parent_family_codes or work_who_next) + teacher_invitations without code_hash; no other table privilege', async () => {
   const full = await s.query(`select c.relname from pg_class c join pg_namespace n on n.oid = c.relnamespace
     where n.nspname = 'public' and c.relkind = 'r' and has_table_privilege('authenticated', c.oid, 'SELECT')`);
-  assert.equal(full.length, 161);
+  assert.equal(full.length, 165);
   assert.ok(!full.some((r) => ['calendar_feeds', 'enrollment_code_attempts', 'parent_family_codes', 'teacher_invitations'].includes(r.relname)));
   const cols = await s.query(`select column_name from information_schema.column_privileges
     where grantee = 'authenticated' and table_schema = 'public' and table_name = 'teacher_invitations'
@@ -433,6 +439,8 @@ test('function security configuration', async () => {
     'private.hand_in_group', 'private.tg_group_work', 'private.tg_groups_follow_enrollment', 'private.tg_only_given',
     'private.tg_member_score_worth', 'private.tg_share_grade', 'private.tg_share_stitch', 'private.tg_who_joins', 'private.tg_work_assigned', 'private.tg_work_unassigned',
     ...DEFERRED_TRIGGER_FUNCTIONS.map((n) => `private.${n}`),
+    // Refuses changes to a closed class, whose rows the caller may not be able to read.
+    'private.tg_closed_class',
   ].sort();
   assert.deepEqual(definers, expected);
 });

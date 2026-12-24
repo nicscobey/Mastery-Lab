@@ -38,8 +38,27 @@ export async function linkObserver(s, observerId, studentId) {
   await s.owner('insert into public.parent_links (parent_id, student_id) values ($1, $2) on conflict do nothing', [observerId, studentId]);
 }
 
+// Only admins make classes (migration 20271016120000). create_course and
+// create_class still work for a teacher who is one, so a test's teacher is an
+// admin for that one call. (Roles are never taken away in the app, so the
+// row's own trigger is off while it goes.)
+export async function asClassMaker(s, teacherId, sql, params = []) {
+  const [{ had }] = await s.owner(`select exists (select 1 from public.user_roles where user_id = $1 and role = 'admin') as had`, [teacherId]);
+  if (had) return s.as(teacherId, sql, params);
+  await s.owner(`insert into public.user_roles (user_id, role) values ($1, 'admin')`, [teacherId]);
+  try {
+    return await s.as(teacherId, sql, params);
+  } finally {
+    await s.begin(null);
+    await s.query('alter table public.user_roles disable trigger user');
+    await s.query(`delete from public.user_roles where user_id = $1 and role = 'admin'`, [teacherId]);
+    await s.query('alter table public.user_roles enable trigger user');
+    await s.commit();
+  }
+}
+
 export async function createClass(s, teacherId, name = 'Algebra II') {
-  const [{ id }] = await s.as(teacherId, `select public.create_class($1, 'Period 1', '2026-27') as id`, [name]);
+  const [{ id }] = await asClassMaker(s, teacherId, `select public.create_class($1, 'Period 1', '2026-27') as id`, [name]);
   const [{ code }] = await s.as(teacherId, 'select code from public.class_join_codes where class_id = $1', [id]);
   return { classId: id, code };
 }
@@ -122,7 +141,7 @@ export async function buildCourse(s, adminId, options = {}) {
 
 // A class with its periods; returns its id and the periods (id, label, join code) in order.
 export async function createCourse(s, teacherId, name, labels = ['Period 1'], year = '2026-27') {
-  const [{ id }] = await s.as(teacherId, "select public.create_course($1, 'chemistry', $2, $3::text[]) as id", [name, year, labels]);
+  const [{ id }] = await asClassMaker(s, teacherId, "select public.create_course($1, 'chemistry', $2, $3::text[]) as id", [name, year, labels]);
   const periods = await s.owner(
     `select c.id, c.section as label, j.code from public.classes c
        join public.class_join_codes j on j.class_id = c.id

@@ -1,11 +1,12 @@
 import type { Metadata } from "next";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { Suspense } from "react";
 import { FamilyOverview } from "@/app/ui/class-overview";
 import { FamilyClassHeader } from "@/app/ui/family-class";
 import { PageSkeleton } from "@/app/ui/page-top";
 import { requireUser } from "@/lib/auth";
-import { getLinkedStudents } from "@/lib/family";
+import { getLinkedStudents, getObservedYears } from "@/lib/family";
+import { familyGradesPath } from "@/lib/paths";
 import { getFamilyOverview } from "@/lib/class-overview-data";
 
 export const metadata: Metadata = {
@@ -30,6 +31,8 @@ async function FamilyClass({ studentId, courseId }: { studentId: string; courseI
   await requireUser();
   const [overview, students] = await Promise.all([getFamilyOverview(studentId, courseId), getLinkedStudents()]);
   if (!overview) notFound();
+  // An ended class has nothing coming up: its grades are what there is to see.
+  if ((await getObservedYears(studentId))[courseId]?.closed_at) redirect(familyGradesPath(studentId, courseId));
   return (
     <div data-testid="family-class-page">
       <FamilyClassHeader studentId={studentId} courseId={courseId} overview={overview} tab="overview" students={students} />
