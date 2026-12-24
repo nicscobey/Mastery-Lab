@@ -86,7 +86,6 @@ const problems = (page: Page) =>
 /** Checks the page at four sizes. Without an address: the page as it stands, with whatever is open. */
 export async function check(page: Page, name: string, url?: string) {
   const cdp = url ? null : await page.context().newCDPSession(page);
-  const own = cdp && (await page.evaluate(() => [innerWidth, innerHeight]));
   for (const [size, [width, height]] of Object.entries(SIZES)) {
     if (url) {
       await page.setViewportSize({ width, height });
@@ -124,10 +123,21 @@ export async function check(page: Page, name: string, url?: string) {
     }
     expect.soft(wrong, `${name}, ${size}`).toEqual([]);
   }
-  await cdp?.detach();
-  if (own) {
-    // Back at its own size before the test goes on: a click while the page is still moving lands on the wrong thing.
-    await expect.poll(() => page.evaluate(() => [innerWidth, innerHeight])).toEqual(own);
-    await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => r(null)))));
+  if (cdp) {
+    await cdp.detach();
+    // The page goes back to its window's size. Wait until it's there and has stopped moving:
+    // a click before that lands on the wrong thing.
+    const [last] = Object.values(SIZES).at(-1)!;
+    await expect.poll(() => page.evaluate(() => innerWidth)).not.toBe(last);
+    await expect
+      .poll(() =>
+        page.evaluate(async () => {
+          const places = () => JSON.stringify([...document.querySelectorAll("label, button, a")].map((el) => Math.round(el.getBoundingClientRect().top)));
+          const before = places();
+          await new Promise((r) => setTimeout(r, 200));
+          return before === places();
+        }),
+      )
+      .toBe(true);
   }
 }

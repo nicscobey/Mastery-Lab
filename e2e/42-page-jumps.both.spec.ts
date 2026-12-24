@@ -39,7 +39,13 @@ const watchJumps = (page: Page) =>
       for (const e of list.getEntries() as Shift[])
         for (const s of e.sources) {
           const dy = Math.round(s.currentRect.top - s.previousRect.top);
-          if (Math.abs(dy) >= 4) jumps.push(`${dy}px: ${(s.node?.textContent ?? "").trim().slice(0, 40)}`);
+          if (Math.abs(dy) >= 4) {
+            // What has no text is named by its tag and place, so a failure says what moved.
+            const el = s.node instanceof Element ? s.node : s.node?.parentElement;
+            const what = (s.node?.textContent ?? "").trim().slice(0, 40) || (el ? el.outerHTML.slice(0, 160) : "something already gone");
+            const [was, now] = [s.previousRect, s.currentRect].map((r) => [r.left, r.top, r.width, r.height].map(Math.round).join(" "));
+            jumps.push(`${dy}px: ${what} (${was} → ${now})`);
+          }
         }
     }).observe({ type: "layout-shift", buffered: true });
   });
