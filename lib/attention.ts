@@ -1,4 +1,5 @@
 import { io } from "next/cache";
+import { targetOf } from "@/lib/home-items";
 import { getLab } from "@/lib/labs/registry";
 import { allRows, rowsFor } from "@/lib/supabase/rows";
 import { createClient } from "@/lib/supabase/server";
@@ -9,6 +10,8 @@ import { createClient } from "@/lib/supabase/server";
 // Both come from views built on the same rules as the Grades tab
 // (student_missing_work reads gradebook_cells), with Dismiss applied.
 // Call after requireTeacher(), inside <Suspense>.
+
+export { targetOf };
 
 export type AttentionFlag =
   | {
@@ -59,17 +62,6 @@ export type AttentionTarget =
   | { kind: "missing_test"; periodTestId: string }
   | { kind: "missing_handin"; handInAssignmentId: string }
   | { kind: "inactive"; periodId: string };
-
-export const targetOf = (flag: AttentionFlag): AttentionTarget =>
-  flag.kind === "inactive"
-    ? { kind: "inactive", periodId: flag.periodId }
-    : flag.work.kind === "lab"
-      ? { kind: "missing_lab", labAssignmentId: flag.work.labAssignmentId }
-      : flag.work.kind === "test"
-        ? { kind: "missing_test", periodTestId: flag.work.periodTestId }
-        : flag.work.kind === "handin"
-          ? { kind: "missing_handin", handInAssignmentId: flag.work.handInAssignmentId }
-          : { kind: "missing", assignmentId: flag.work.assignmentId };
 
 /**
  * "Missing: Moles practice" (the due date is shown next to it, in the viewer's time zone);

@@ -1,10 +1,10 @@
 // The teacher's Home (lib/home-items.ts) and class news words (lib/class-news.ts).
 import test from "node:test";
 import assert from "node:assert/strict";
-import { targetOf, type AttentionFlag } from "../attention";
+import type { AttentionFlag } from "../attention";
 import { andList, postClasses, postState } from "../class-news";
 import type { WatchItem } from "../dashboard";
-import { attentionRows, clockRange, comingUp, greeting, isLive, minutesAgo, todayText, todaysPeriods, waitingText, worksToday, type DatedWork, type DayPeriod } from "../home-items";
+import { attentionRows, clockRange, comingUp, greeting, isLive, minutesAgo, targetOf, todayText, todaysPeriods, waitingText, worksToday, type DatedWork, type DayPeriod } from "../home-items";
 
 const d = (day: number, h = 9, m = 0) => new Date(2026, 10, day, h, m); // Nov 19 2026 is a Thursday
 const iso = (day: number, h = 9, m = 0) => d(day, h, m).toISOString();

@@ -38,7 +38,17 @@ select count(*) from public.class_posts;
 
 ## Checks
 
-CHECKS
+Run in the cloud, on top of release 10: typecheck, lint, a production build, all 843
+database tests, and 1,025 unit tests (one in `safe-fetch.test.ts` can't finish there). In
+Chromium, every browser spec file except the lab ones (30, 33 to 41: no graphics card
+there), about 600 tests. They found two real faults, both fixed: on a phone held sideways,
+"Post class news" squeezed out the class's name, and the student's Home moved by a line on
+a phone as the date came in.
+
+**Still to run:** GitHub's full checks (WebKit and the labs) and the Mac-only tests.
+
+`43-early-clicks` fails if it runs after `24-class-settings` on the same data; it passes on
+fresh data, and in the usual lanes they're apart.
 
 ## Hand test
 

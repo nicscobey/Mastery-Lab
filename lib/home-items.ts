@@ -10,6 +10,18 @@ export const HOME_LIMITS = { live: 3, help: 3, check: 2, grading: 4, comingUp: 4
 /** A piece of a sentence: words, or a day to show in the viewer's time zone. */
 export type Words = (string | { day: string })[];
 
+/** What Dismiss clears for a flag. */
+export const targetOf = (flag: AttentionFlag): AttentionTarget =>
+  flag.kind === "inactive"
+    ? { kind: "inactive", periodId: flag.periodId }
+    : flag.work.kind === "lab"
+      ? { kind: "missing_lab", labAssignmentId: flag.work.labAssignmentId }
+      : flag.work.kind === "test"
+        ? { kind: "missing_test", periodTestId: flag.work.periodTestId }
+        : flag.work.kind === "handin"
+          ? { kind: "missing_handin", handInAssignmentId: flag.work.handInAssignmentId }
+          : { kind: "missing", assignmentId: flag.work.assignmentId };
+
 /** One student in one period, in one of Needs attention's two groups. */
 export type AttentionRow = {
   group: "help" | "check";
