@@ -14,11 +14,11 @@ import { unassignPeriods, unitHidden, type WorkKind } from "@/lib/unassign-actio
 // and Undo takes it back until a student starts.
 
 /** Asks when any of the periods opens right away. True: go ahead. */
-export async function okToAssign(rows: AssignRow[], where: { courseId: string; kind: WorkKind; itemId: string } | null): Promise<boolean> {
+export async function okToAssign(rows: AssignRow[], where: { courseId: string; kind: WorkKind; itemId: string } | null, students: number | null = null): Promise<boolean> {
   const now = Date.now();
   if (!assignWords(rows, now).ask) return true;
   const hidden = where ? await unitHidden(where.courseId, where.kind, where.itemId).catch(() => false) : false;
-  return askConfirm(assignWords(rows, now, { unitHidden: hidden }).ask!);
+  return askConfirm(assignWords(rows, now, { unitHidden: hidden, students }).ask!);
 }
 
 /** "Assigned to 2 periods · Undo". */
@@ -35,6 +35,7 @@ export function AssignButton({
   busy,
   onAssign,
   where,
+  students = null,
   testId = "assign-button",
 }: {
   rows: AssignRow[];
@@ -45,6 +46,8 @@ export function AssignButton({
   busy: boolean;
   onAssign: () => void;
   where: { courseId: string; kind: WorkKind; itemId: string };
+  /** How many students get it; null: everyone in these periods. */
+  students?: number | null;
   testId?: string;
 }) {
   return (
@@ -54,11 +57,11 @@ export function AssignButton({
       disabled={busy || blocked !== null}
       title={blocked ?? undefined}
       onClick={async () => {
-        if (await okToAssign(rows, where)) onAssign();
+        if (await okToAssign(rows, where, students)) onAssign();
       }}
       data-testid={testId}
     >
-      {busy ? "Assigning…" : assignWords(rows, now).button}
+      {busy ? "Assigning…" : assignWords(rows, now, { students }).button}
     </button>
   );
 }

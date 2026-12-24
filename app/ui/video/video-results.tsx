@@ -2,7 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { Fragment, useMemo, useState, useTransition } from "react";
-import { DateTimeInput } from "@/app/ui/assessment-periods";
+import { DateTimeInput } from "@/app/ui/date-time-input";
 import { inputClass, secondaryButtonClass } from "@/app/ui/form-styles";
 import { LocalTime } from "@/app/ui/local-time";
 import { MessageStudents } from "@/app/ui/message-students";

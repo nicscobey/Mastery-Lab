@@ -203,7 +203,7 @@ $$;
 -- A period's groups, all at once: [{"id": uuid or null, "name": …, "students": [uuid…]}…].
 -- A group left out goes; a student in none is in no group. With p_mixed, who sat
 -- together before is remembered.
-create function public.save_groups(p_set_id uuid, p_class_id uuid, p_groups jsonb, p_mixed boolean default false)
+create function public.save_groups(p_set_id uuid, p_class_id uuid, p_groups jsonb, p_mixed boolean default false, p_was jsonb default null)
 returns void
 language plpgsql security definer set search_path = '' as $$
 declare
@@ -235,6 +235,13 @@ begin
                  or not exists (select 1 from public.class_enrollments e
                                  where e.class_id = p_class_id and e.student_id = x.id::uuid and e.status = 'active')) then
     raise exception 'mastery_lab: a student isn''t in this period any more. Reload the page.' using errcode = '22023';
+  end if;
+  -- p_was: who was in which group when this was worked out, so a student who
+  -- picked a team in the meantime isn't taken off it again.
+  if p_was is not null and p_was <> coalesce((
+       select jsonb_object_agg(m.student_id, m.group_id) from public.student_group_members m
+        where m.set_id = v.id and m.class_id = p_class_id), '{}'::jsonb) then
+    raise exception 'mastery_lab: someone changed groups just now. Reload the page.' using errcode = '55000';
   end if;
   if coalesce(p_mixed, false) then
     insert into public.student_past_partners as pp (set_id, student_a, student_b)
@@ -503,11 +510,11 @@ revoke all on function
   from public, anon, authenticated, service_role;
 revoke all on function
   public.save_group_set(uuid, uuid, text, text, boolean, integer, timestamptz), public.delete_group_set(uuid),
-  public.save_groups(uuid, uuid, jsonb, boolean), public.set_on_list(uuid, uuid, uuid[], boolean),
+  public.save_groups(uuid, uuid, jsonb, boolean, jsonb), public.set_on_list(uuid, uuid, uuid[], boolean),
   public.set_keep_apart(uuid, uuid, uuid, boolean), public.my_groups(), public.pick_teams(uuid), public.pick_team(uuid, uuid, text)
   from public, anon, authenticated, service_role;
 grant execute on function
   public.save_group_set(uuid, uuid, text, text, boolean, integer, timestamptz), public.delete_group_set(uuid),
-  public.save_groups(uuid, uuid, jsonb, boolean), public.set_on_list(uuid, uuid, uuid[], boolean),
+  public.save_groups(uuid, uuid, jsonb, boolean, jsonb), public.set_on_list(uuid, uuid, uuid[], boolean),
   public.set_keep_apart(uuid, uuid, uuid, boolean), public.my_groups(), public.pick_teams(uuid), public.pick_team(uuid, uuid, text)
   to authenticated;

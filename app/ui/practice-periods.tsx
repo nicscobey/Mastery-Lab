@@ -3,10 +3,12 @@
 import { CanvasDueNote } from "@/app/ui/canvas-due-note";
 import { Caret } from "@/app/ui/caret";
 import Link from "next/link";
-import { useId, useState } from "react";
-import { DateTimeInput, MonthPicker } from "@/app/ui/assessment-periods";
+import { Fragment, useId, useState } from "react";
+import { MonthPicker } from "@/app/ui/assessment-periods";
+import { DateTimeInput } from "@/app/ui/date-time-input";
 import { GoToTab } from "@/app/ui/builder-shell";
 import { inputClass, secondaryButtonClass } from "@/app/ui/form-styles";
+import { AssignedWho, NeverSeeIt, OtherDatesRows, useWhoPlan, WhoCell } from "@/app/ui/who";
 import { useInBrowser } from "@/app/ui/local-time";
 import { usePracticeCategory } from "@/app/ui/practice-shell";
 import { ConfirmDates, useWorkDates } from "@/app/ui/confirm-dates";
@@ -169,6 +171,9 @@ function ProgressTable({ courseId, reviewId, rows, now, archived }: { courseId: 
                   {bar.text}
                 </p>
                 {!r.archived && r.graded && <LockEditor courseId={courseId} row={r} />}
+                <div className="mt-2">
+                  <AssignedWho courseId={courseId} assignmentId={r.id} periodId={r.periodId} label={r.label} usual={r} disabled={archived || r.archived} />
+                </div>
               </div>
               <div className="flex flex-wrap gap-2 md:justify-end">
                 <Link href={practicePeriodPath(courseId, reviewId, r.periodId)} className={secondaryButtonClass} data-testid="period-progress">
@@ -254,7 +259,8 @@ function AssignPlanner({
   const id = useId();
   const assigned = useAssignedToast(courseId, "practice");
   // Nothing ticked in advance: the teacher picks who gets it.
-  const [chosen, setChosen] = useState<string[]>([]);
+  const who = useWhoPlan("practice");
+  const [chosen, setChosen] = useState<string[]>(() => periods.flatMap((p) => (p.id === who.start ? [p.id] : [])));
   const [same, setSame] = useState(true);
   const [plans, setPlans] = useState<Record<string, Plan>>(() => Object.fromEntries(periods.map((p) => [p.id, { ...EMPTY, dueAt: canvasDue }])));
   const [afterLock, setAfterLock] = useState<AfterLock>(defaultAfterLock);
@@ -270,6 +276,7 @@ function AssignPlanner({
   const zone = rows.find((p) => p.timeZone)?.timeZone ?? undefined;
   const problems = rows.map((p) => ({ p, problem: practiceDatesProblem(plans[p.id], now, graded) })).filter((x) => x.problem);
   const anyLock = rows.some((p) => plans[p.id].locksAt);
+  const whoProblem = rows.map((p) => who.problem(p.id, plans[p.id], now)).find(Boolean) ?? null;
 
   const update = (ids: string[], change: (plan: Plan) => Plan) =>
     setPlans((cur) => ({ ...cur, ...Object.fromEntries(ids.map((pid) => [pid, change(cur[pid])])) }));
@@ -325,7 +332,7 @@ function AssignPlanner({
       graded,
       rows.map((p) => {
         const plan = plans[p.id];
-        return { periodId: p.id, opensAt: plan.opensAt, dueAt: plan.dueAt, locksAt: plan.locksAt, afterLock, dueDay: plan.dueDay, rule: plan.rule };
+        return { periodId: p.id, opensAt: plan.opensAt, dueAt: plan.dueAt, locksAt: plan.locksAt, afterLock, dueDay: plan.dueDay, rule: plan.rule, ...who.payload(p.id, plan) };
       }),
     );
     setBusy(null);
@@ -341,28 +348,36 @@ function AssignPlanner({
         ? same
           ? problems[0].problem
           : `${problems[0].p.label}: ${problems[0].problem}`
-        : null;
+        : whoProblem;
 
   const row = (label: string, plan: Plan, ids: string[], details: { label: string | null; plan: Plan; zone: string | null }[]) => (
-    <tr key={ids.join()} className="align-top" data-testid="plan-row">
-      <th scope="row" className="py-3 pr-3 text-left font-normal">
-        <span className="font-semibold text-slate-900">{label}</span>
-        <ul className="mt-1 space-y-0.5 text-xs">
-          {details.map((d, i) => (
-            <SchoolTime key={i} label={d.label} plan={d.plan} zone={d.zone} />
-          ))}
-        </ul>
-      </th>
-      <td className="py-3 pr-3">
-        <DateTimeInput label={`Opens, ${label}`} value={plan.opensAt} onChange={(v) => typed(ids, "opensAt", v)} placeholder="When you assign" />
-      </td>
-      <td className="py-3 pr-3">
-        <DateTimeInput label={`Due, ${label}`} value={plan.dueAt} onChange={(v) => typed(ids, "dueAt", v)} placeholder={graded ? "Required" : "No due time"} testId="due-input" />
-      </td>
-      <td className="py-3">
-        <DateTimeInput label={`Grade locks, ${label}`} value={plan.locksAt} onChange={(v) => typed(ids, "locksAt", v)} placeholder="Never" />
-      </td>
-    </tr>
+    <Fragment key={ids.join()}>
+      <tr className="align-top" data-testid="plan-row">
+        <th scope="row" className="py-3 pr-3 text-left font-normal">
+          <span className="font-semibold whitespace-nowrap text-slate-900">{label}</span>
+          <ul className="mt-1 space-y-0.5 text-xs">
+            {details.map((d, i) => (
+              <SchoolTime key={i} label={d.label} plan={d.plan} zone={d.zone} />
+            ))}
+          </ul>
+        </th>
+        {who.ready && (
+          <td className="py-3 pr-3">
+            <WhoCell plan={who} periods={rows.filter((p) => ids.includes(p.id))} />
+          </td>
+        )}
+        <td className="py-3 pr-3">
+          <DateTimeInput label={`Opens, ${label}`} value={plan.opensAt} onChange={(v) => typed(ids, "opensAt", v)} placeholder="When you assign" />
+        </td>
+        <td className="py-3 pr-3">
+          <DateTimeInput label={`Due, ${label}`} value={plan.dueAt} onChange={(v) => typed(ids, "dueAt", v)} placeholder={graded ? "Required" : "No due time"} testId="due-input" />
+        </td>
+        <td className="py-3">
+          <DateTimeInput label={`Grade locks, ${label}`} value={plan.locksAt} onChange={(v) => typed(ids, "locksAt", v)} placeholder="Never" />
+        </td>
+      </tr>
+      <OtherDatesRows plan={who} periods={rows.filter((p) => ids.includes(p.id))} />
+    </Fragment>
   );
 
   return (
@@ -439,10 +454,11 @@ function AssignPlanner({
       {rows.length > 0 && canvasDue && rows.some((p) => plans[p.id].dueAt === canvasDue) && <CanvasDueNote dueAt={canvasDue} />}
       {rows.length > 0 && (
         <div className="table-box">
-          <table className="site-table w-full min-w-[36rem] text-sm" data-testid="dates-table">
+          <table className="site-table w-full min-w-[52rem] text-sm" data-testid="dates-table">
             <thead>
               <tr>
                 <th className="py-2 pr-3">Period</th>
+                {who.ready && <th className="py-2 pr-3">Who gets it</th>}
                 <th className="py-2 pr-3">Opens <span className="font-normal">(optional)</span></th>
                 <th className="py-2 pr-3">Due {!graded && <span className="font-normal">(optional)</span>}</th>
                 <th className="py-2">Grade locks <span className="font-normal">(optional)</span></th>
@@ -492,6 +508,7 @@ function AssignPlanner({
 
       <MissingDue rows={assignRows} now={now} />
 
+      {rows.length > 0 && <NeverSeeIt plan={who} />}
       <div className="flex flex-col gap-3 border-t border-slate-100 pt-4 sm:flex-row sm:items-center sm:justify-between">
         <p className="text-sm text-slate-600" data-testid="assign-summary">
           {/* The reason Assign is off shows once, under the button (assign-blocked). */}
@@ -506,6 +523,7 @@ function AssignPlanner({
             now={now}
             blocked={busy !== null && busy !== "assign" ? "Filling the dates…" : blockedReason}
             busy={busy === "assign"}
+            students={who.count(rows.map((p) => p.id))}
             onAssign={() => void assign()}
             where={{ courseId, kind: "practice", itemId: reviewId }}
           />
@@ -516,6 +534,7 @@ function AssignPlanner({
           {blockedReason}
         </p>
       )}
+      {who.popUp}
     </section>
   );
 }

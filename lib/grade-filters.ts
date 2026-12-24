@@ -50,6 +50,8 @@ function readSort(text: string): GradeSort | null {
 
 export type GradeFilters = {
   students: string[];
+  /** Lists, tables and teams, and "given:<item>" for work only some were given. */
+  groups: string[];
   items: string[];
   status: StatusFilter[];
   kind: KindFilter[];
@@ -60,10 +62,10 @@ export type GradeFilters = {
   /** Not a filter, but it lives in the address with them. */
   sort: GradeSort | null;
 };
-export const NO_FILTERS: GradeFilters = { students: [], items: [], status: [], kind: [], category: [], dueFrom: null, dueTo: null, sort: null };
+export const NO_FILTERS: GradeFilters = { students: [], groups: [], items: [], status: [], kind: [], category: [], dueFrom: null, dueTo: null, sort: null };
 
 type Query = Record<string, string | string[] | undefined>;
-const LIST_KEYS = ["students", "items", "status", "kind", "category"] as const;
+const LIST_KEYS = ["students", "groups", "items", "status", "kind", "category"] as const;
 
 export function readGradeFilters(query: Query): GradeFilters {
   const text = (key: string) => (typeof query[key] === "string" ? (query[key] as string) : "");
@@ -74,6 +76,7 @@ export function readGradeFilters(query: Query): GradeFilters {
   };
   return {
     students: list("students"),
+    groups: list("groups"),
     items: list("items"),
     status: STATUS_FILTERS.map((s) => s.id).filter((id) => list("status").includes(id)),
     kind: KIND_FILTERS.map((k) => k.id).filter((id) => list("kind").includes(id)),
@@ -168,10 +171,12 @@ type Shown = Pick<ClassGrades, "columns" | "extraCredit" | "groups" | "averages"
 export function applyFilters<T extends Shown>(grades: T, asked: GradeFilters): { grades: T; filters: GradeFilters } {
   const studentIds = new Set(grades.groups.flatMap((g) => g.rows.map((r) => r.studentId)));
   const itemIds = new Set(grades.columns.map((c) => c.activityId));
+  const groupIds = new Set(grades.groups.flatMap((g) => g.rows.flatMap((r) => r.groups)));
   const categoryIds = new Set([...grades.columns.map((c) => c.categoryId), ...grades.extraCredit.map((x) => x.categoryId)]);
   const filters: GradeFilters = {
     ...asked,
     students: asked.students.filter((id) => studentIds.has(id)),
+    groups: asked.groups.filter((id) => groupIds.has(id)),
     items: asked.items.filter((id) => itemIds.has(id)),
     category: asked.category.filter((id) => categoryIds.has(id)),
   };
@@ -192,6 +197,7 @@ export function applyFilters<T extends Shown>(grades: T, asked: GradeFilters): {
   const matches = (cell: GradeCell | null) => filters.status.some((s) => hasStatus(cell, s));
   const keepRow = (r: ClassGrades["groups"][number]["rows"][number]) =>
     (filters.students.length === 0 || filters.students.includes(r.studentId)) &&
+    (filters.groups.length === 0 || r.groups.some((id) => filters.groups.includes(id))) &&
     (filters.status.length === 0 || shown.some((i) => matches(r.cells[i])));
   const kept = grades.groups.map((g) => ({ ...g, rows: g.rows.filter(keepRow) }));
   if (filters.status.length > 0) shown = shown.filter((i) => kept.some((g) => g.rows.some((r) => matches(r.cells[i]))));
@@ -206,7 +212,7 @@ export function applyFilters<T extends Shown>(grades: T, asked: GradeFilters): {
   const groups = kept.flatMap((g, gi) =>
     g.rows.length === 0
       ? []
-      : [{ gi, group: { ...g, rows: g.rows.map((r) => ({ ...r, cells: shown.map((i) => r.cells[i]), extra: extraShown.map((i) => r.extra[i]) })) } }],
+      : [{ gi, group: { ...g, rows: g.rows.map((r) => ({ ...r, cells: shown.map((i) => r.cells[i]), notGiven: shown.map((i) => r.notGiven[i]), extra: extraShown.map((i) => r.extra[i]) })) } }],
   );
   const averages = [
     ...groups.map(({ gi }) => grades.averages[gi]),

@@ -73,6 +73,11 @@ test('saving a period\'s groups: ids are kept, one that\'s left out goes, a stud
   await rejects(save(x, set, [{ id: null, name: ' ', students: [] }]), '22023', /name/);
   await rejects(save(x, set, [{ id: null, name: 'A', students: [a] }], { period: x.p2 }), '22023', /isn't in this period/);
   await rejects(save(x, set, [{ id: null, name: 'A', students: [newId()] }]), '22023');
+  // Worked out from groups that have changed since: refused, so nobody's own pick is lost.
+  const was = (groupsNow) => JSON.stringify(Object.fromEntries(groupsNow.flatMap((g) => g.students.map((id) => [id, g.id]))));
+  const from = (w) => s.as(x.t, 'select public.save_groups($1, $2, $3::jsonb, false, $4::jsonb)', [set, x.p1.id, JSON.stringify(now), w]);
+  await rejects(from('{}'), '55000', /changed groups just now/);
+  await from(was(now));
 });
 
 test('a private list: students on it never find out, and one student can be on many', async () => {

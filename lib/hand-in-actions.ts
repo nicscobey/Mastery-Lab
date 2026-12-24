@@ -10,6 +10,7 @@ import { cleanFileTypes, type FileType } from "@/lib/hand-in/settings";
 import { classUnitsPath, handInPath } from "@/lib/paths";
 import type { RubricUse } from "@/lib/rubric";
 import { createClient } from "@/lib/supabase/server";
+import { assignTo, checkPeriodWho, type PeriodWho } from "@/lib/who-assign";
 
 // Hand-ins, the teacher's side (docs/hand-in-grader-calendar-design.md,
 // Part 1): making one, its settings (saved as the teacher edits), its
@@ -137,34 +138,33 @@ const datesOk = (d: HandInDates | null | undefined): d is HandInDates =>
 export async function assignHandIn(
   courseId: string,
   handInId: string,
-  rows: (HandInDates & { periodId: string })[],
+  rows: (HandInDates & { periodId: string } & PeriodWho)[],
 ): Promise<HandInResult & { assigned?: number; assignedIds?: string[] }> {
   await requireTeacher();
   if (!isUuid(courseId) || !isUuid(handInId) || !Array.isArray(rows) || rows.length === 0 || rows.length > 50) return invalid;
   for (const r of rows) {
-    if (!isUuid(r?.periodId) || !datesOk(r)) return invalid;
+    if (!isUuid(r?.periodId) || !datesOk(r) || !checkPeriodWho(r)) return invalid;
     const problem = datesProblem(r);
     if (problem) return { error: problem, retry: false };
   }
   const supabase = await createClient();
   const failed: string[] = [];
+  const notes: string[] = [];
   const assignedIds: string[] = [];
   for (const r of rows) {
-    const { data: id, error } = await supabase.rpc("assign_hand_in", {
-      p_hand_in_id: handInId,
-      p_class_id: r.periodId,
-      p_opens_at: r.opensAt,
-      p_due_at: r.dueAt,
-      p_closes_at: r.closesAt,
-    });
+    const { id, error, datesError } = await assignTo(supabase, "handin", handInId, r.periodId, checkPeriodWho(r)!, () =>
+      supabase.rpc("assign_hand_in", { p_hand_in_id: handInId, p_class_id: r.periodId, p_opens_at: r.opensAt, p_due_at: r.dueAt, p_closes_at: r.closesAt }),
+    );
     if (error) failed.push(plainError(error).error);
-    else if (typeof id === "string") assignedIds.push(id);
+    if (id) assignedIds.push(id);
+    if (datesError) notes.push(datesError);
   }
   const assigned = assignedIds.length;
   refresh(courseId);
   if (failed.length > 0) {
     return { error: assigned > 0 ? `Assigned to ${assigned}; the rest didn't work: ${failed[0]}` : failed[0], retry: false, assigned, assignedIds };
   }
+  if (notes.length > 0) return { error: notes[0], retry: false, assigned, assignedIds };
   return { ok: true, assigned, assignedIds, message: `Assigned to ${assigned} ${assigned === 1 ? "period" : "periods"}` };
 }
 

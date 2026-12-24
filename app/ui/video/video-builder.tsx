@@ -5,7 +5,8 @@ import { AssignButton, MissingDue, useAssignedToast } from "@/app/ui/assign-butt
 import { GradeCategoryRow, PICK_CATEGORY, SemesterRow, type CategoryChoice } from "@/app/ui/item-grading";
 import { useRouter } from "next/navigation";
 import { useId, useRef, useState, useTransition } from "react";
-import { DateTimeInput } from "@/app/ui/assessment-periods";
+import { DateTimeInput } from "@/app/ui/date-time-input";
+import { AssignedWho, NeverSeeIt, useWhoPlan, WhoTable } from "@/app/ui/who";
 import { categorySpec, ChoiceField, labelOf, NotDefault, Row, SwitchField } from "@/app/ui/assessment-settings";
 import { BuilderShell } from "@/app/ui/builder-shell";
 import { holdFor, onOff, settingSpec, useHold, useOpenWork, type FieldSpec } from "@/app/ui/open-work";
@@ -831,6 +832,11 @@ function AssignedRow({ courseId, row, disabled, actions }: { courseId: string; r
         </td>
         <td className="px-3 py-2 text-right">{actions}</td>
       </tr>
+      <tr className="row-more">
+        <td colSpan={4} className="px-3 pb-3">
+          <AssignedWho courseId={courseId} assignmentId={row.id} periodId={row.periodId} label={row.label} usual={row} disabled={off} />
+        </td>
+      </tr>
       {!off && <ConfirmDatesRow columns={4} label={row.label} work={work} problem={noOpens ? "Choose when it opens." : problem} onCancel={() => setNoOpens(false)} />}
     </>
   );
@@ -868,12 +874,14 @@ function AssignPlanner({
   const assigned = useAssignedToast(courseId, "video");
   const [now] = useState(() => Date.now());
   // Nothing ticked in advance: the teacher picks who gets it.
-  const [chosen, setChosen] = useState<Set<string>>(() => new Set());
+  const who = useWhoPlan("video");
+  const [chosen, setChosen] = useState<Set<string>>(() => new Set(unassigned.flatMap((p) => (p.id === who.start ? [p.id] : []))));
   const [opensAt, setOpensAt] = useState<string | null>(null);
   const [dueAt, setDueAt] = useState<string | null>(canvasDue);
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
   const n = chosen.size;
+  const picked = unassigned.filter((p) => chosen.has(p.id));
   const rows = unassigned.filter((p) => chosen.has(p.id)).map((p) => ({ label: p.label, opensAt, dueAt }));
   const submit = () => {
     if (n === 0) return;
@@ -887,7 +895,7 @@ function AssignPlanner({
       const r = await assignVideo(
         courseId,
         videoId,
-        [...chosen].map((periodId) => ({ periodId, opensAt: opens, dueAt })),
+        [...chosen].map((periodId) => ({ periodId, opensAt: opens, dueAt, ...who.payload(periodId, { opensAt: opens, dueAt }) })),
       );
       if (r.error) setError(r.error);
       if (r.assigned) {
@@ -934,6 +942,8 @@ function AssignPlanner({
           <DateTimeInput label="Due" value={dueAt} onChange={setDueAt} placeholder="No due date" testId="video-assign-due" />
         </div>
       </div>
+      <WhoTable plan={who} periods={picked} />
+      {picked.length > 0 && <NeverSeeIt plan={who} />}
       {canvasDue && dueAt === canvasDue && <CanvasDueNote dueAt={canvasDue} />}
       {asked && category && <GradeCategoryRow {...category} />}
       {error && (
@@ -950,13 +960,15 @@ function AssignPlanner({
         <AssignButton
           rows={rows}
           now={now}
-          blocked={n === 0 ? "Choose at least one period." : null}
+          blocked={n === 0 ? "Choose at least one period." : (picked.map((p) => who.problem(p.id, { opensAt, dueAt }, now)).find(Boolean) ?? null)}
+          students={who.count(picked.map((p) => p.id))}
           busy={pending}
           onAssign={submit}
           where={{ courseId, kind: "video", itemId: videoId }}
           testId="video-assign-submit"
         />
       )}
+      {who.popUp}
     </section>
   );
 }

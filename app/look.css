@@ -1621,6 +1621,16 @@ fieldset:disabled .answer:not(.answer-right, .answer-wrong, .answer-on):hover {
   font-weight: 600;
   color: var(--word);
 }
+/* Work this student wasn't given: hatched, so it never reads as empty or missing. */
+.grades-table .grade-cell[data-not-given] {
+  background: repeating-linear-gradient(135deg, transparent 0 7px, #d3d8de 7px 8px);
+}
+.grade-cell[data-not-given] .grade-line > span:first-child {
+  background: #fff;
+  padding: 0 4px;
+  border-radius: 4px;
+  color: #334155;
+}
 .grade-cell[aria-selected="true"] {
   box-shadow: inset 0 0 0 3px var(--color-navy);
 }
