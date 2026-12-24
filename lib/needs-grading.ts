@@ -18,6 +18,8 @@ export type ToGradeRow = {
   /** Graded before, then handed in again. */
   again: number;
   oldestAt: string;
+  /** When each one waiting was handed in, newest first. */
+  handedInAt: string[];
 };
 
 export type ToGradeItem = {
@@ -30,6 +32,8 @@ export type ToGradeItem = {
   late: number;
   again: number;
   oldestAt: string;
+  handedInAt: string[];
+  waiting: number;
   periods: { id: string; label: string; waiting: number }[];
 };
 
@@ -47,16 +51,20 @@ export function toGradeItems(rows: ToGradeRow[]): ToGradeItem[] {
       late: 0,
       again: 0,
       oldestAt: r.oldestAt,
+      handedInAt: [],
+      waiting: 0,
       periods: [],
     };
     item.late += r.late;
     item.again += r.again;
+    item.waiting += r.waiting;
+    item.handedInAt.push(...r.handedInAt);
     if (Date.parse(r.oldestAt) < Date.parse(item.oldestAt)) item.oldestAt = r.oldestAt;
     item.periods.push({ id: r.periodId, label: r.period, waiting: r.waiting });
     items.set(r.activityId, item);
   }
   return [...items.values()]
-    .map((i) => ({ ...i, periods: i.periods.sort((a, b) => a.label.localeCompare(b.label, undefined, { numeric: true })) }))
+    .map((i) => ({ ...i, periods: i.periods.sort((a, b) => a.label.localeCompare(b.label, undefined, { numeric: true })), handedInAt: i.handedInAt.sort((a, b) => Date.parse(b) - Date.parse(a)) }))
     .sort((a, b) => Date.parse(a.oldestAt) - Date.parse(b.oldestAt) || a.title.localeCompare(b.title) || a.key.localeCompare(b.key));
 }
 

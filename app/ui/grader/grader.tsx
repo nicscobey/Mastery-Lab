@@ -57,6 +57,12 @@ const ZOOMS = [1, 1.25, 1.5, 2];
 type Rotation = 0 | 90 | 180 | 270;
 type Undo = { before: Mark | null; after: Mark | null };
 
+/** The roster in its periods; one group with no name when it's a single period. */
+function byPeriod(roster: RosterStudent[]): [string | undefined, RosterStudent[]][] {
+  const groups = new Map<string | undefined, RosterStudent[]>();
+  for (const s of roster) groups.set(s.period, [...(groups.get(s.period) ?? []), s]);
+  return [...groups];
+}
 
 export function Grader({
   courseId,
@@ -75,8 +81,10 @@ export function Grader({
   savedComments: SavedComment[];
   hideNamesDefault: boolean;
 }) {
-  const { handIn, assignmentId } = setup;
+  const { handIn } = setup;
   const [roster, setRoster] = useState<RosterStudent[]>(setup.roster);
+  // Every period together: each student has their own period's assignment.
+  const assignmentOf = useCallback((studentId: string) => setup.roster.find((s) => s.studentId === studentId)?.assignmentId ?? setup.assignmentId, [setup]);
   const [work, setWork] = useState<GraderStudent | null>(first);
   const [marks, setMarks] = useState<Mark[]>(first?.marks ?? []);
   const [loading, setLoading] = useState(false);
@@ -148,12 +156,12 @@ export function Grader({
       const key = versionId ? `${studentId}:${versionId}` : studentId;
       const had = cache.current.get(key);
       if (had && Date.now() - had.at < 45 * 60_000) return had.p;
-      const p = loadGraderStudentAction(assignmentId, studentId, versionId);
+      const p = loadGraderStudentAction(assignmentOf(studentId), studentId, versionId);
       p.catch(() => cache.current.delete(key));
       cache.current.set(key, { at: Date.now(), p });
       return p;
     },
-    [assignmentId],
+    [assignmentOf],
   );
 
   // Preload the next student: their work, their PDF and page 1 at this width.
@@ -454,19 +462,28 @@ export function Grader({
             className={`${inputClass} mt-0 w-56`}
             data-testid="grader-student"
           >
-            {roster.map((s) => (
-              <option key={s.studentId} value={s.studentId} disabled={!s.versionId}>
-                {name(s.studentId)}
-                {s.excused ? " (excused)" : !s.versionId ? " (not handed in)" : s.graded ? " ✓" : ""}
-              </option>
-            ))}
+            {byPeriod(roster).map(([period, students]) => {
+              const options = students.map((s) => (
+                <option key={s.studentId} value={s.studentId} disabled={!s.versionId}>
+                  {name(s.studentId)}
+                  {s.excused ? " (excused)" : !s.versionId ? " (not handed in)" : s.graded ? " ✓" : ""}
+                </option>
+              ));
+              return period ? (
+                <optgroup key={period} label={period}>
+                  {options}
+                </optgroup>
+              ) : (
+                options
+              );
+            })}
           </select>
           <button type="button" className={iconButton} onClick={() => step(1)} disabled={list.length < 2} aria-label="Next student (J)" title="Next student (J)" data-testid="grader-next">
             ›
           </button>
         </div>
         <p className="text-sm text-slate-700" data-testid="grader-count">
-          {rosterLine(roster, current!)}
+          {[roster.find((s) => s.studentId === current)?.period, rosterLine(roster, current!)].filter(Boolean).join(" · ")}
         </p>
         <label className="flex items-center gap-2 text-sm text-slate-700">
           <input type="checkbox" checked={hide} onChange={toggleHide} className="size-4" data-testid="grader-hide-names" />
@@ -620,7 +637,7 @@ export function Grader({
             outOf={handIn.points}
             graded={graded}
             courseId={courseId}
-            assignmentId={assignmentId}
+            assignmentId={assignmentOf(work.studentId)}
             excuse={{ activityId, title: handIn.title, name: name(work.studentId) }}
             save={sendScore}
             reload={(excused) => {

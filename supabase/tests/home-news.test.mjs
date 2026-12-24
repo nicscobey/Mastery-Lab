@@ -1,5 +1,5 @@
 // Home, class news and the News list (docs/home-news-design.md; migration
-// 20270610120000). Everything that limits a student, an observer or another
+// 20270620120000). Everything that limits a student, an observer or another
 // teacher runs as them, and fails closed.
 import test, { after, before } from 'node:test';
 import assert from 'node:assert/strict';

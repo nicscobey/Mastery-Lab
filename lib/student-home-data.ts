@@ -1,8 +1,9 @@
+import { cache } from "react";
 import { io } from "next/cache";
 import type { LinkedResource } from "@/lib/resources-data";
 import { assignmentAction, handInLine, videoLine, workLine } from "@/app/ui/student-work";
 import { myLabAction } from "@/lib/lab-grades";
-import { studentTestPath } from "@/lib/paths";
+import { studentHandInPath, studentTestPath } from "@/lib/paths";
 import type { HomeHomework, HomeTest } from "@/lib/student-home";
 import type { StudentAssignment, StudentCourse } from "@/lib/student-pages-data";
 import { rowsFor } from "@/lib/supabase/rows";
@@ -34,14 +35,10 @@ export type HomeItem = HomeHomework & {
 
 export type HomeTestItem = HomeTest & { period: string | null; href: string; studyHref: string; resources?: LinkedResource[] };
 
-/** "New results": a quiz or test whose result reached the student in the last 3 days. */
-export type NewResult = { id: string; title: string; kind: "quiz" | "test"; className: string; color: string; href: string };
-
 export type StudentHomeData = {
   /** The student's classes in Home's order and colors (the calendar's class switches). */
   classes: { id: string; name: string; color: string }[];
   tests: HomeTestItem[];
-  newResults: NewResult[];
   homework: HomeItem[];
   feed: { on: boolean; createdAt: string | null; lastFetchedAt: string | null };
 };
@@ -103,8 +100,8 @@ export async function getStudentHome(studentId: string, courses: StudentCourse[]
       }),
   );
 
-  const [hidden, feed, myTests, released] = await Promise.all([
-    supabase.from("student_hidden_items").select("item_kind, item_id"),
+  const [hidden, feed, myTests] = await Promise.all([
+    supabase.from("student_hidden_items").select("item_kind, item_id, hidden_at"),
     supabase.rpc("my_calendar_feed"),
     courses.length
       ? supabase
@@ -112,26 +109,15 @@ export async function getStudentHome(studentId: string, courses: StudentCourse[]
           .select("assessment_assignment_id, class_id, course_id, title, kind, time_limit_minutes, my_time_limit_minutes, opens_at, my_close_at, status, excused")
           .in("course_id", courses.map((c) => c.id))
       : Promise.resolve({ data: [], error: null }),
-    courses.length ? supabase.rpc("my_new_results") : Promise.resolve({ data: [], error: null }),
   ]);
-  if (hidden.error || feed.error || myTests.error || released.error) throw new Error("Could not load your Home.");
+  if (hidden.error || feed.error || myTests.error) throw new Error("Could not load your Home.");
 
-  // Newest first, as my_new_results gives them.
-  const releasedIds = ((released.data ?? []) as { assessment_assignment_id: string }[]).map((r) => r.assessment_assignment_id);
-  const resultRows = releasedIds.length
-    ? await supabase.from("my_tests").select("assessment_assignment_id, course_id, title, kind").in("assessment_assignment_id", releasedIds)
-    : { data: [], error: null };
-  if (resultRows.error) throw new Error("Could not load your Home.");
-  const resultOf = new Map((resultRows.data ?? []).map((r) => [r.assessment_assignment_id as string, r]));
-  const newResults: NewResult[] = releasedIds.flatMap((id) => {
-    const r = resultOf.get(id);
-    const course = r ? byCourse.get(r.course_id as string) : undefined;
-    if (!r || !course) return [];
-    return [{ id, title: r.title as string, kind: r.kind as "quiz" | "test", className: course.name, color: course.color, href: studentTestPath(id) }];
-  });
-
-  const hiddenKeys = new Set((hidden.data ?? []).map((h) => `${h.item_kind}:${h.item_id}`));
-  for (const h of homework) h.hidden = hiddenKeys.has(`${h.kind}:${h.id}`);
+  // Dismissed while past due; with a new due time since, it's back.
+  const hiddenAt = new Map((hidden.data ?? []).map((h) => [`${h.item_kind}:${h.item_id}`, h.hidden_at as string]));
+  for (const h of homework) {
+    const at = hiddenAt.get(`${h.kind}:${h.id}`);
+    h.hidden = at !== undefined && (h.dueAt === null || Date.parse(at) >= Date.parse(h.dueAt));
+  }
 
   // Every quiz and test (the calendar shows past ones too); "Study N skills"
   // is only for the ones still to take (the List's card).
@@ -198,11 +184,35 @@ export async function getStudentHome(studentId: string, courses: StudentCourse[]
   return {
     classes: courses.map((c) => ({ id: c.id, name: c.name, color: c.color })),
     tests,
-    newResults,
     homework,
     feed: { on: Boolean(f.on), createdAt: f.created_at ?? null, lastFetchedAt: f.last_fetched_at ?? null },
   };
 }
+
+/** A score or a teacher's feedback from the last 14 days. Home says it's there, never the score. */
+export type NewScore = { key: string; kind: "test" | "handin"; id: string; title: string; courseName: string; teacher: string; at: string; hasNote: boolean; href: string };
+
+export const getMyScores = cache(async (): Promise<NewScore[]> => {
+  await io();
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("my_scores");
+  if (error) throw new Error("Could not load your new scores.");
+  return ((data ?? []) as Record<string, unknown>[]).map((r) => {
+    const id = r.assignment_id as string;
+    const kind = r.kind as "test" | "handin";
+    return {
+      key: `${kind}:${id}`,
+      kind,
+      id,
+      title: r.title as string,
+      courseName: r.course_name as string,
+      teacher: r.teacher as string,
+      at: r.at as string,
+      hasNote: r.has_note === true,
+      href: kind === "test" ? studentTestPath(id) : studentHandInPath(id),
+    };
+  });
+});
 
 /** The test's skills, for "Study N skills" (My skills, ?test=). Null when it isn't the student's. */
 export async function getTestStudy(

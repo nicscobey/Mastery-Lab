@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { Suspense } from "react";
 import { usePathname } from "next/navigation";
+import { NewsButton } from "@/app/ui/news/news-button";
 import { ClassesButton } from "@/app/ui/slim-menu";
 import { ToGradeCount, useToGrade } from "@/app/ui/to-grade-count";
 import { ClassesIcon, DashboardIcon, FamilyIcon, ReportsIcon } from "@/app/ui/icons";
@@ -170,6 +171,12 @@ function NavItems({
           <NavLink item={item} pathname={pathname} teacher={teacher} slim={slim} classes={classes} />
           {!slim && item.href === "/classes" && classes.length > 0 && (
             <ClassLinks classes={classes} pathname={pathname} label={classesLabel(teacher)} />
+          )}
+          {/* On phones it's the bell in the bar. */}
+          {slim && item.href === "/classes" && (
+            <div className="mt-2">
+              <NewsButton className={itemClass(true, false)} />
+            </div>
           )}
         </div>
       ))}

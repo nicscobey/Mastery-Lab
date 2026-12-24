@@ -95,7 +95,7 @@ export async function restoreToPeriod(courseId: string, periodId: string, studen
 }
 
 /**
- * Mark as helped: clears the flags showing now (phase 4 decision 3), watch
+ * Dismiss: clears the flags showing now (phase 4 decision 3), watch
  * flags and missing or inactive alike. Each is dismissed as "Dismiss" does,
  * so a new flag later still appears.
  */

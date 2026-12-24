@@ -16,6 +16,7 @@ import {
 } from "@/lib/student-pages";
 import { linkedResources, type LinkedResource } from "@/lib/resources-data";
 import { allRows, rowsFor } from "@/lib/supabase/rows";
+import { getHomeDismissals, stillDismissed } from "@/lib/home-dismissals";
 import { createClient } from "@/lib/supabase/server";
 import { isNoteKind } from "@/lib/unit-notes";
 import { distinctClassColors } from "@/lib/student-home";
@@ -727,31 +728,35 @@ export const getStudentCourses = cache(async (studentId: string): Promise<Studen
 });
 
 /**
- * The most recent unfinished work, for Continue on Home: a practice session
- * (by when it started) or an assigned lab in progress (by its last save).
+ * Unfinished work to pick up on Home, the latest first: practice sessions and
+ * assigned labs in progress, without what they dismissed and haven't worked on since.
  */
-export async function getContinue(studentId: string): Promise<StudentAssignment | null> {
+export async function getKeepPracticing(studentId: string): Promise<StudentAssignment[]> {
   await io();
   const supabase = await createClient();
-  const { data, error } = await supabase
-    .from("my_attempt_history")
-    .select("assignment_id, started_at")
-    .eq("status", "in_progress")
-    .order("started_at", { ascending: false });
+  const [{ data, error }, courses, dismissals] = await Promise.all([
+    supabase.from("my_attempt_history").select("attempt_id, assignment_id, started_at").eq("status", "in_progress").order("started_at", { ascending: false }).limit(50),
+    getStudentCourses(studentId),
+    getHomeDismissals(),
+  ]);
   if (error) throw new Error("Could not load your practice.");
-  const all = (await getStudentCourses(studentId)).flatMap((c) => c.assignments);
-  let practice: { a: StudentAssignment; at: string } | null = null;
-  for (const row of data ?? []) {
-    const found = all.find((a) => a.kind === "practice" && a.id === row.assignment_id);
-    if (found) {
-      practice = { a: found, at: row.started_at as string };
-      break;
-    }
-  }
-  const lab = all
-    .filter((a) => a.kind === "lab" && a.lab?.inProgressAttemptId && a.state === "open")
-    .map((a) => ({ a, at: a.lab!.lastActivityAt ?? "" }))
-    .sort((x, y) => y.at.localeCompare(x.at))[0];
-  if (practice && lab) return new Date(lab.at).getTime() > new Date(practice.at).getTime() ? lab.a : practice.a;
-  return (practice ?? lab)?.a ?? null;
+  const all = courses.flatMap((c) => c.assignments);
+  const started = new Map<string, { at: string; attemptId: string }>();
+  for (const r of data ?? []) if (!started.has(r.assignment_id as string)) started.set(r.assignment_id as string, { at: r.started_at as string, attemptId: r.attempt_id as string });
+  const rows = [
+    ...all.filter((a) => a.kind === "practice" && started.has(a.id)).map((a) => ({ a, at: started.get(a.id)!.at })),
+    ...all.filter((a) => a.kind === "lab" && a.lab?.inProgressAttemptId && a.state === "open").map((a) => ({ a, at: a.lab!.lastActivityAt ?? "" })),
+  ].sort((x, y) => (Date.parse(y.at) || 0) - (Date.parse(x.at) || 0));
+  // Dismissed practice: the newest answer says whether they've worked on it since.
+  const dismissed = rows.filter(({ a }) => a.kind === "practice" && dismissals.some((d) => d.kind === "practice" && d.key === keepKey(a)));
+  await Promise.all(
+    dismissed.map(async (r) => {
+      const { data: last } = await supabase.from("question_responses").select("answered_at").eq("attempt_id", started.get(r.a.id)!.attemptId).order("answered_at", { ascending: false }).limit(1).maybeSingle();
+      if (last && Date.parse(last.answered_at as string) > Date.parse(r.at)) r.at = last.answered_at as string;
+    }),
+  );
+  return rows.filter((r) => !stillDismissed(dismissals, "practice", keepKey(r.a), r.at || null)).map((r) => r.a);
 }
+
+/** How a dismissal of Keep practicing names its row. */
+export const keepKey = (a: Pick<StudentAssignment, "kind" | "id">) => `${a.kind}:${a.id}`;

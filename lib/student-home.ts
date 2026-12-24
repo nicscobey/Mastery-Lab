@@ -33,14 +33,6 @@ export function schoolDayAfter(now: Date, n: number): Date {
   return d;
 }
 
-/** "Today", "Tmrw", "2 days": the countdown badge (calendar days, Q3). */
-export function countdownLabel(t: Date, now: Date): string {
-  const n = calendarDaysUntil(t, now);
-  if (n <= 0) return "Today";
-  if (n === 1) return "Tmrw";
-  return `${n} days`;
-}
-
 /** "Today, 9:55 AM", "Tomorrow, 9:55 AM", "Thu 9:55 AM" within a week, else "Thu, Dec 17, 9:55 AM". */
 export function dayTimeText(iso: string, now: Date): string {
   const t = new Date(iso);
@@ -77,20 +69,6 @@ export type HomeTest = {
   skillsTotal: number;
   skillsProficient: number;
 };
-
-/**
- * The card: quizzes and tests to take that are open now or open by the end of
- * the 3rd school day after today, soonest first; and the next one after those.
- */
-export function upcomingTests<T extends HomeTest>(tests: T[], now: Date, schoolDays = 3): { soon: T[]; after: T | null } {
-  const until = addDays(schoolDayAfter(now, schoolDays), 1).getTime();
-  const todo = tests
-    .filter((t) => !t.excused && (t.status === "upcoming" || t.status === "open" || t.status === "in_progress"))
-    .sort((a, b) => a.opensAt.localeCompare(b.opensAt) || a.title.localeCompare(b.title));
-  const soon = todo.filter((t) => Date.parse(t.opensAt) < until);
-  const after = todo.find((t) => Date.parse(t.opensAt) >= until) ?? null;
-  return { soon, after };
-}
 
 /** "45 min": one total, extra time included, the same number the start page and the clock show. */
 export const lengthText = (minutes: number): string => `${minutes} min`;
@@ -186,17 +164,71 @@ export function homeworkLists<T extends HomeHomework>(items: T[], now: Date): Ho
   };
 }
 
-/** "2 things due tomorrow", "1 thing due Monday", "Nothing due tomorrow" (homework only). */
-export function dueSummary(count: number, tomorrowDate: Date, now: Date): string {
-  const when = calendarDaysUntil(tomorrowDate, now) === 1 ? "tomorrow" : tomorrowDate.toLocaleDateString("en-US", { weekday: "long" });
-  if (count === 0) return `Nothing due ${when}`;
-  return `${count} ${count === 1 ? "thing" : "things"} due ${when}`;
+/** One row of My work: homework, or a quiz or test still to come. */
+export type WorkRow<H, T> = { type: "work"; key: string; at: string | null; work: H } | { type: "test"; key: string; at: string; test: T };
+
+export type WorkLists<H, T> = {
+  /** Quizzes and tests open now, the one closing first at the top. */
+  open: T[];
+  pastDue: H[];
+  hiddenPastDue: H[];
+  today: WorkRow<H, T>[];
+  tomorrow: WorkRow<H, T>[];
+  tomorrowDate: Date;
+  comingUp: WorkRow<H, T>[];
+  doneThisWeek: H[];
+  /** Everything still to do, not counting what's open now. */
+  left: number;
+};
+
+/** Homework with the quizzes and tests to come, each on its day (a test on the day it opens). */
+export function workLists<H extends HomeHomework, T extends HomeTest>(homework: H[], tests: T[], now: Date): WorkLists<H, T> {
+  const l = homeworkLists(homework, now);
+  const toTake = tests.filter((t) => !t.excused);
+  const ahead = toTake.filter((t) => t.status === "upcoming");
+  const on = (t: T, d: Date) => startOfDay(new Date(t.opensAt)).getTime() === d.getTime();
+  const today = startOfDay(now);
+  const rows = (work: H[], some: T[]): WorkRow<H, T>[] =>
+    [
+      ...work.map((h) => ({ type: "work" as const, key: `${h.kind}:${h.id}`, at: h.dueAt, work: h })),
+      ...some.map((t) => ({ type: "test" as const, key: `test:${t.id}`, at: t.opensAt, test: t })),
+    ].sort((a, b) => (a.at ? Date.parse(a.at) : Infinity) - (b.at ? Date.parse(b.at) : Infinity));
+  // One whose time has come but that the page still calls upcoming belongs to today.
+  const isToday = (t: T) => on(t, today) || Date.parse(t.opensAt) < now.getTime();
+  const lists = {
+    today: rows(l.today, ahead.filter(isToday)),
+    tomorrow: rows(l.tomorrow, ahead.filter((t) => !isToday(t) && on(t, l.tomorrowDate))),
+    comingUp: rows(l.comingUp, ahead.filter((t) => !isToday(t) && !on(t, l.tomorrowDate))),
+  };
+  return {
+    ...lists,
+    open: toTake
+      .filter((t) => t.status === "open" || t.status === "in_progress")
+      .sort((a, b) => (a.closesAt ?? "\uffff").localeCompare(b.closesAt ?? "\uffff") || a.title.localeCompare(b.title)),
+    pastDue: l.pastDue,
+    hiddenPastDue: l.hiddenPastDue,
+    tomorrowDate: l.tomorrowDate,
+    doneThisWeek: l.doneThisWeek,
+    left: l.pastDue.length + lists.today.length + lists.tomorrow.length + lists.comingUp.length,
+  };
 }
 
-/** The heading for the next school day: "Tomorrow · Thursday" or "Monday". */
+/** "1 quiz open, 2 due tomorrow": under the greeting. */
+export function daySummary(l: Pick<WorkLists<HomeHomework, HomeTest>, "open" | "today" | "tomorrow" | "tomorrowDate">, now: Date): string {
+  const quizzes = l.open.filter((t) => t.kind === "quiz").length;
+  const tests = l.open.length - quizzes;
+  const some = (n: number, word: string, many: string) => (n ? [`${n} ${n === 1 ? word : many}`] : []);
+  const open = [...some(quizzes, "quiz", "quizzes"), ...some(tests, "test", "tests")].join(" and ");
+  const when = calendarDaysUntil(l.tomorrowDate, now) === 1 ? "tomorrow" : l.tomorrowDate.toLocaleDateString("en-US", { weekday: "long" });
+  return [open && `${open} open`, l.today.length > 0 && `${l.today.length} due today`, l.tomorrow.length > 0 ? `${l.tomorrow.length} due ${when}` : `nothing due ${when}`]
+    .filter(Boolean)
+    .join(", ");
+}
+
+/** The heading for the next school day: "Tomorrow, Thu, Nov 19" or "Mon, Nov 23". */
 export function tomorrowHeading(tomorrowDate: Date, now: Date): string {
-  const day = tomorrowDate.toLocaleDateString("en-US", { weekday: "long" });
-  return calendarDaysUntil(tomorrowDate, now) === 1 ? `Tomorrow · ${day}` : day;
+  const day = tomorrowDate.toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" });
+  return calendarDaysUntil(tomorrowDate, now) === 1 ? `Tomorrow, ${day}` : day;
 }
 
 // Class colors -------------------------------------------------------------------

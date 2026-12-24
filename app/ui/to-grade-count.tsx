@@ -2,13 +2,13 @@
 
 import { useEffect, useSyncExternalStore } from "react";
 
-/** How many wait to be graded, in a small round label: "26", read out as "26 to grade". */
-export function ToGradeCount({ count }: { count: number | undefined }) {
+/** How many wait to be graded, in a small round label: "26", read out as "26 to grade". `what`: something else it counts. */
+export function ToGradeCount({ count, what = "to grade" }: { count: number | undefined; what?: string }) {
   if (!count) return null;
   return (
     <span className="to-grade-count" data-testid="to-grade-count">
       <span aria-hidden="true">{count}</span>
-      <span className="sr-only"> ({count} to grade)</span>
+      <span className="sr-only"> ({count} {what})</span>
     </span>
   );
 }

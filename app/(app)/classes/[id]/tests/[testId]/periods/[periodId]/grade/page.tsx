@@ -7,15 +7,16 @@ import { GradeAnswers } from "@/app/ui/grade-answers";
 import { PageTop } from "@/app/ui/page-top";
 import { requireTeacher } from "@/lib/auth";
 import { getClassContent } from "@/lib/class-content";
-import { classPath, testPath, testResultsPath } from "@/lib/paths";
-import { getGrading } from "@/lib/test-grading-data";
+import { ALL_PERIODS, classPath, testPath, testResultsPath } from "@/lib/paths";
+import { getGrading, getGradingAll } from "@/lib/test-grading-data";
 
 export const metadata: Metadata = {
   title: "Grade answers",
 };
 
 // "Grade answers" (docs/review/question-types.md, part 5): the typed and paper
-// answers of an assessment in one period. "?student=" opens one student's.
+// answers of an assessment in one period, or in every period together when the
+// address says "all" in place of a period. "?student=" opens one student's.
 export default function GradeAnswersPage({ params, searchParams }: PageProps<"/classes/[id]/tests/[testId]/periods/[periodId]/grade">) {
   return (
     <main className="mx-auto max-w-7xl px-4 pb-8 sm:px-6 lg:px-10 lg:pb-10">
@@ -32,7 +33,8 @@ async function Grade({ courseId, testId, periodId, student }: { courseId: string
   const user = await requireTeacher();
   const content = await getClassContent(user.id, courseId);
   if (!content) notFound();
-  const grading = await getGrading(content, testId, periodId);
+  const all = periodId === ALL_PERIODS;
+  const grading = all ? await getGradingAll(content, testId) : await getGrading(content, testId, periodId);
   if (!grading) notFound();
   return (
     <>
@@ -46,14 +48,18 @@ async function Grade({ courseId, testId, periodId, student }: { courseId: string
             {grading.test.title}
           </Link>
           <span aria-hidden>/</span>
-          <Link href={testResultsPath(courseId, testId, periodId)} className="font-medium hover:text-slate-900">
-            {grading.periodLabel}
-          </Link>
+          {all ? (
+            <span>{grading.periodLabel}</span>
+          ) : (
+            <Link href={testResultsPath(courseId, testId, periodId)} className="font-medium hover:text-slate-900">
+              {grading.periodLabel}
+            </Link>
+          )}
           <span aria-hidden>/</span>
           <span className="text-slate-900">Grade answers</span>
         </nav>
         <h1 className="page-title mt-4">
-          Grade answers: {grading.test.title}, {grading.periodLabel}
+          Grade answers: {grading.test.title}, {all ? "all periods" : grading.periodLabel}
         </h1>
       </PageTop>
       {grading.papers.length === 0 ? (

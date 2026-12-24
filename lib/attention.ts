@@ -7,7 +7,7 @@ import { createClient } from "@/lib/supabase/server";
 // labs: docs/redesign-phase-7-plan.md §3, decision 6; tests:
 // docs/redesign-phase-8-plan.md).
 // Both come from views built on the same rules as the Grades tab
-// (student_missing_work reads gradebook_cells), with Mark as helped applied.
+// (student_missing_work reads gradebook_cells), with Dismiss applied.
 // Call after requireTeacher(), inside <Suspense>.
 
 export type AttentionFlag =
@@ -33,7 +33,7 @@ export type AttentionFlag =
       /**
        * 8c: a test the teacher paused, still paused after the student's close
        * time: "Paused: resume or submit". It goes once they resume or submit
-       * (Mark as helped doesn't clear it); a day after the close the timer
+       * (Dismiss doesn't clear it); a day after the close the timer
        * submits it.
        */
       paused: boolean;
@@ -47,9 +47,11 @@ export type AttentionFlag =
       periodId: string;
       /** Whole days without work (an answer or a lab save) while work was open. */
       quietDays: number;
+      /** When the 7 days were up. */
+      since: string;
     };
 
-/** What Mark as helped and Dismiss clear: a watch flag, a missing practice or lab, or inactive in a period. */
+/** What Dismiss clears: a watch flag, a missing practice or lab, or inactive in a period. */
 export type AttentionTarget =
   | { kind: "watch"; assignmentId: string | null }
   | { kind: "missing"; assignmentId: string }
@@ -195,6 +197,7 @@ export async function getAttentionFlags(teacherId: string, courseId?: string): P
         courseId: r.course_id,
         periodId: r.class_id,
         quietDays: Math.max(7, Math.floor((now - Date.parse(r.quiet_since)) / 86_400_000)),
+        since: new Date(Date.parse(r.quiet_since) + 7 * 86_400_000).toISOString(),
       }),
     ),
   ];

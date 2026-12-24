@@ -3,7 +3,14 @@ import Link from "next/link";
 import { Card } from "@/app/ui/card";
 import { LinkStudentForm } from "@/app/ui/link-student-form";
 import { LocalTime } from "@/app/ui/local-time";
-import { familyClassPath } from "@/lib/paths";
+import { EmptyLine, HomePanel, SeeAll } from "@/app/ui/home/panels";
+import { PostedAt } from "@/app/ui/home/times";
+import { RichContent } from "@/app/ui/rich-content";
+import { andList } from "@/lib/class-news";
+import { getFamilyClassNews } from "@/lib/class-news-data";
+import { filesFor } from "@/lib/content-files-data";
+import { classNewsPath, familyClassPath } from "@/lib/paths";
+import { createClient } from "@/lib/supabase/server";
 import {
   familyKindWord,
   getFamilyStudent,
@@ -15,11 +22,15 @@ import {
   type FamilyStudentView,
 } from "@/lib/family";
 
+/** How many posts an observer's Home shows before "See all". */
+const FAMILY_POSTS = 3;
+
 // Home for a parent or guardian (docs/roles-design.md §3): each linked
 // student's classes, what's coming up, and skill levels. Read-only; rendered
 // inside a <Suspense> boundary.
 export async function ParentHome() {
-  const students = await getLinkedStudents();
+  const [students, posts] = await Promise.all([getLinkedStudents(), getFamilyClassNews()]);
+  const files = await filesFor(await createClient(), ...posts.filter((p) => p.showing).slice(0, FAMILY_POSTS).map((p) => p.html));
   const views = await Promise.all(
     students.map(async (s) => ({
       id: s.id,
@@ -41,7 +52,30 @@ export async function ParentHome() {
           levels. You can look, not change anything.
         </p>
       </PageTop>
-      <div className="mt-8 space-y-6">
+      {posts.length > 0 && (
+        <HomePanel title="Class news" testId="class-news">
+          {posts.some((p) => p.showing) ? (
+            <ul className="divide-y divide-slate-200 text-sm">
+              {posts
+                .filter((p) => p.showing)
+                .slice(0, FAMILY_POSTS)
+                .map((p) => (
+                  <li key={p.id} className="px-4 py-3" data-testid="class-news-card">
+                    <h3 className="text-base font-semibold text-slate-900">{p.title}</h3>
+                    <p className="mt-0.5 text-slate-600">
+                      <strong className="text-slate-900">{andList(p.students.map((s) => s.name))}</strong> · {p.course} · {p.teacher} · <PostedAt at={p.appearsAt} />
+                    </p>
+                    <RichContent html={p.html} files={files} className="mt-1 text-slate-900" />
+                  </li>
+                ))}
+            </ul>
+          ) : (
+            <EmptyLine>Nothing new right now.</EmptyLine>
+          )}
+          <SeeAll href={classNewsPath()}>See all class news ({posts.length})</SeeAll>
+        </HomePanel>
+      )}
+      <div className="mt-6 space-y-6">
         {shown.map(({ id, view }) => (
           <StudentSummary key={id} id={id} view={view} />
         ))}

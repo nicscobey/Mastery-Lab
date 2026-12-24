@@ -70,7 +70,7 @@ export const TEACHER_HOME_TOUR: TourStep[] = [
   {
     target: "nav-home",
     title: "Home",
-    body: "Practice in progress, how each period is doing, and students who need your attention all appear here.",
+    body: "Quizzes happening now, today's periods, work to grade and students who need attention all appear here. Dismiss takes something off until it changes.",
   },
   {
     target: "nav-my-classes",

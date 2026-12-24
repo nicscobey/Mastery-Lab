@@ -132,6 +132,9 @@ export type RosterStudent = {
   late: boolean;
   /** Student view's Test student: last, in no count. */
   isTest?: boolean;
+  /** Grading every period together: the student's own period, and its assignment. */
+  period?: string;
+  assignmentId?: string;
 };
 
 /** The students the switcher steps through: those who handed in, in roster order. */

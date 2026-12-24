@@ -1,3 +1,4 @@
+import { ALL_PERIODS } from "@/lib/paths";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { testLast, testStudentIds } from "@/lib/test-students-data";
 import type { Mark, RosterStudent, RubricRow } from "@/lib/grader";
@@ -225,3 +226,27 @@ export async function loadGraderSetup(
     notHandedIn: roster.filter((s) => s.versionId === null).length,
   };
 }
+
+/**
+ * Every period of a hand-in, to grade together ("Grade" on Home): one list,
+ * period by period, where each student carries their own period's assignment.
+ * The Test student is left out: it is graded from its period.
+ */
+export async function loadGraderSetupAll(supabase: SupabaseClient, handInId: string, periods: { periodId: string; label: string }[]): Promise<GraderSetup | null> {
+  const each = (await Promise.all(periods.map((p) => loadGraderSetup(supabase, handInId, p.periodId, p.label)))).filter((s) => s !== null);
+  if (each.length === 0) return null;
+  const roster = new Map<string, RosterStudent>();
+  for (const s of each) {
+    for (const r of s.roster) {
+      if (r.isTest) continue;
+      const mine = { ...r, period: s.periodLabel, assignmentId: s.assignmentId };
+      const had = roster.get(r.studentId);
+      // In two periods at once (rare): the one still to grade.
+      if (!had || (waits(mine) && !waits(had)) || (!had.versionId && mine.versionId)) roster.set(r.studentId, mine);
+    }
+  }
+  const all = [...roster.values()];
+  return { ...each[0], periodId: ALL_PERIODS, periodLabel: "any period", roster: all, notHandedIn: all.filter((s) => s.versionId === null).length };
+}
+
+const waits = (s: RosterStudent) => s.versionId !== null && !s.graded && !s.excused;

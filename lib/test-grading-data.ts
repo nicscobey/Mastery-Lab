@@ -122,3 +122,25 @@ export async function getGrading(content: ClassContent, testId: string, periodId
     .sort((a, b) => a.name.localeCompare(b.name));
   return { test, periodLabel: period.label, questions, papers };
 }
+
+/**
+ * Every period of an assessment, to grade together ("Grade" on Home): the
+ * same questions, with each period's papers after the last one's.
+ */
+export async function getGradingAll(content: ClassContent, testId: string): Promise<Grading | null> {
+  const test = content.tests.find((t) => t.testId === testId);
+  if (!test) return null;
+  const open = content.periods
+    .filter((p) => !p.archived && test.assignments.some((a) => a.periodId === p.id))
+    .sort((a, b) => a.label.localeCompare(b.label, undefined, { numeric: true }));
+  const each = (await Promise.all(open.map((p) => getGrading(content, testId, p.id)))).filter((g) => g !== null);
+  if (each.length === 0) return null;
+  // Periods can be dealt different questions from a random block.
+  const questions = new Map(each.flatMap((g) => g.questions).map((q) => [q.id, q]));
+  return {
+    test,
+    periodLabel: "All periods",
+    questions: [...questions.values()].sort((a, b) => (a.number ?? 1e6) - (b.number ?? 1e6)),
+    papers: each.flatMap((g) => g.papers.map((p) => ({ ...p, period: g.periodLabel }))),
+  };
+}

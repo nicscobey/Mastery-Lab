@@ -176,8 +176,8 @@ async function Student({
           </div>
           <ActionButton
             action={markHelped.bind(null, courseId, studentId, student.attention.map((a) => a.target))}
-            label="Mark as helped"
-            pendingLabel="Saving…"
+            label="Dismiss"
+            pendingLabel="Dismissing…"
             tone="primary"
           />
         </section>

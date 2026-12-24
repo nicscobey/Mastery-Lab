@@ -26,7 +26,7 @@ export type PeriodCard = {
   code: { code: string; enabled: boolean; expiresAt: string | null } | null;
 };
 
-/** One needs-attention reason: words, a due date shown after them (missing work), and what Mark as helped clears. */
+/** One needs-attention reason: words, a due date shown after them (missing work), and what Dismiss clears. */
 export type AttentionNote = { text: string; dueAt: string | null; target: AttentionTarget };
 
 /** One row of the roster: a student in one period (active), or their last period (removed). */
@@ -220,7 +220,7 @@ export type ClassStudent = {
   enrollments: { periodId: string; label: string; status: "active" | "removed" }[];
   lastActiveAt: string | null;
   extraTime: number | null;
-  /** Reasons in words, and the flags Mark as helped clears. */
+  /** Reasons in words, and the flags Dismiss clears. */
   attention: AttentionNote[];
   work: StudentWorkItem[];
   skills: StudentSkillRow[];

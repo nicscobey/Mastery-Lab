@@ -12,10 +12,15 @@ import { NeedsGrading } from "@/app/ui/needs-grading";
 import { PeriodChips } from "@/app/ui/period-chips";
 import { PeriodRace } from "@/app/ui/period-race";
 import { ProgressBar } from "@/app/ui/progress-bar";
+import { StudentClassNews } from "@/app/ui/home/student-class-news";
 import { StudentClassGone, StudentClassHeader } from "@/app/ui/student-class";
 import { flagText, getAttentionFlags, targetOf } from "@/lib/attention";
 import { requireUser } from "@/lib/auth";
 import { findTeacherClass, getClassProficiency, getClassWork, getPinnedResources, getUnitSkills } from "@/lib/class-content";
+import { getMyClassNews } from "@/lib/class-news-data";
+import { filesFor } from "@/lib/content-files-data";
+import { createClient } from "@/lib/supabase/server";
+import { ToastProvider } from "@/app/ui/toast";
 import { periodsLabel, proficientLabel, shortPeriod } from "@/lib/class-units";
 import { getLab } from "@/lib/labs/registry";
 import { KindTag } from "@/app/ui/kind-tag";
@@ -37,6 +42,7 @@ import {
   graderPath,
   handInPath,
   labActivityPath,
+  newClassNewsPath,
   practicePath,
   practiceStudentPath,
   skillPath,
@@ -155,7 +161,7 @@ async function Dashboard({ teacherId, courseId, periodId }: { teacherId: string;
                     : handInPath(courseId, f.work.handInId, "results")
                   : practiceStudentPath(courseId, f.work.reviewId, f.periodId, f.studentId)
             : studentPath(courseId, f.studentId),
-        // A paused test goes once resumed or submitted, not by Mark as helped.
+        // A paused test goes once resumed or submitted, not by Dismiss.
         dismiss: f.kind === "missing" && f.paused ? null : dismissFlag.bind(null, f.studentId, targetOf(f)),
       })),
   ];
@@ -228,7 +234,18 @@ async function Dashboard({ teacherId, courseId, periodId }: { teacherId: string;
 
   return (
     <div className="space-y-6">
-      <ClassHeader content={content} tab="dashboard" aside={periodFilter} />
+      <ClassHeader
+        content={content}
+        tab="dashboard"
+        aside={
+          <div className="flex flex-wrap items-center gap-2">
+            {periodFilter}
+            <Link href={newClassNewsPath(courseId)} className="btn btn-plain">
+              Post class news
+            </Link>
+          </div>
+        }
+      />
 
       {pinned.length > 0 && (
         <section aria-labelledby="pinned-title" className="rounded-xl border border-violet-200 bg-violet-50/60 px-5 py-4" data-testid="pinned-resources">
@@ -250,7 +267,6 @@ async function Dashboard({ teacherId, courseId, periodId }: { teacherId: string;
 
       <NeedsGrading
         rows={toGrade && toGrade.filter((r) => r.courseId === courseId && inView.has(r.periodId))}
-        inClass
         gradesHref={classGradesPath(courseId, { unit: "all", period: selected?.id, filters: { ...NO_FILTERS, status: ["to_grade"] } })}
       />
 
@@ -292,7 +308,7 @@ async function Dashboard({ teacherId, courseId, periodId }: { teacherId: string;
                         View
                       </Link>
                     )}
-                    {item.dismiss && <ActionButton action={item.dismiss} label="Mark as helped" pendingLabel="Saving…" />}
+                    {item.dismiss && <ActionButton action={item.dismiss} label="Dismiss" pendingLabel="Dismissing…" />}
                   </div>
                 </li>
               ))}
@@ -397,12 +413,21 @@ async function StudentClass({ userId, id, unit, view }: { userId: string; id: st
   if (found.kind === "period") redirect(classPath(found.courseId));
   if (found.status !== "active") return <StudentClassGone name={found.name} archived={found.status === "archived"} />;
   if (unit || view) redirect(classWorkPath(id, { unit, view }));
-  const [courses, overview] = await Promise.all([getStudentCourses(userId), getMyOverview(id)]);
+  const [courses, overview, posts] = await Promise.all([getStudentCourses(userId), getMyOverview(id), getMyClassNews()]);
   const course = courses.find((c) => c.id === id);
   if (!course || !overview) notFound();
+  const news = posts.filter((p) => p.courseIds.includes(id));
+  const files = await filesFor(await createClient(), news.find((p) => p.showing && !p.seen)?.html);
   return (
     <>
       <StudentClassHeader course={course} tab="overview" />
+      <ToastProvider>
+        {news.length > 0 && (
+          <div className="mb-4">
+            <StudentClassNews posts={news} files={files} courseId={id} wide />
+          </div>
+        )}
+      </ToastProvider>
       <StudentOverview course={course} overview={overview} />
     </>
   );

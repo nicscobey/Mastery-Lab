@@ -45,7 +45,7 @@ export async function SchoolCalendarAttention({ teacherId }: { teacherId: string
     lines.push({ key: "double", tone: "amber", text: <>{a.doubleDays === 1 ? "A date has" : `${a.doubleDays} dates have`} two day events in the school calendar.</> });
   }
   return (
-    <Card className="mt-8" title="School calendar" description="Needs attention before due times can follow your school's days.">
+    <Card className="mb-4" title="School calendar" description="Needs attention before due times can follow your school's days.">
       <ul className="divide-y divide-slate-100" data-testid="calendar-attention">
         {lines.map((l) => (
           <li key={l.key}>
