@@ -30,13 +30,3 @@ export async function cancelInvite(id: string): Promise<{ error?: string }> {
   revalidatePath("/admin");
   return {};
 }
-
-/** Only admins unlink a parent (as in Canvas). */
-export async function removeFamilyLink(parentId: string, studentId: string): Promise<{ error?: string }> {
-  if (!isUuid(parentId) || !isUuid(studentId)) return { error: RELOAD };
-  const supabase = await createClient();
-  const { error } = await supabase.rpc("remove_parent_link", { p_parent_id: parentId, p_student_id: studentId });
-  if (error) return { error: explain(error) };
-  revalidatePath("/admin");
-  return {};
-}

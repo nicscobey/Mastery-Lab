@@ -13,9 +13,10 @@ import { getStudentCourses } from "@/lib/student-pages-data";
 import { schoolYearFor } from "@/lib/school-year";
 import { SignOutButton } from "@/app/ui/sign-out-button";
 
-function roleLabel(user: { isAdmin: boolean; isTeacher: boolean; isParent: boolean }) {
+function roleLabel(user: { isAdmin: boolean; isTeacher: boolean; isParent: boolean; isOffice: boolean }) {
   if (user.isTeacher) return "Teacher";
   if (user.isAdmin) return "Admin";
+  if (user.isOffice) return "School office";
   if (user.isParent) return "Observer";
   return "Student";
 }
@@ -61,11 +62,11 @@ async function UserCard({ slim }: { slim: boolean }) {
   );
 }
 
-/** An observer in no class of their own has Home only: class news is there. */
+/** An observer in no class of their own has their Home: class news is there. The school office has none. */
 async function PhoneNews() {
   const user = await getCurrentUser();
   if (!user) return null;
-  if (!user.isTeacher && !user.isAdmin && user.isParent && (await getStudentCourses(user.id)).length === 0) return null;
+  if (!user.isTeacher && !user.isAdmin && (user.isParent || user.isOffice) && (await getStudentCourses(user.id)).length === 0) return null;
   return <NewsButton bar className="flex size-11 items-center justify-center rounded-lg text-white hover:bg-white/14" />;
 }
 
@@ -78,9 +79,9 @@ async function RoleNav({ slim }: { slim: boolean }) {
   if (!user) return <NavLinks slim={slim} />;
   if (!user.isTeacher) {
     const courses = await getStudentCourses(user.id);
-    // An observer in no class of their own has only Students; a student who is also an observer gets it too.
-    if (user.isParent && courses.length === 0 && !user.isAdmin) return <NavLinks slim={slim} parentOnly />;
-    return <NavLinks slim={slim} classes={courses.map((c) => ({ id: c.id, name: c.name }))} family={user.isParent} admin={user.isAdmin} />;
+    // An observer in no class of their own has only their students' pages; a student who is also an observer gets Students too.
+    if ((user.isParent || user.isOffice) && courses.length === 0 && !user.isAdmin) return <NavLinks slim={slim} parentOnly={user.isParent} office={user.isOffice} officeOnly={!user.isParent} />;
+    return <NavLinks slim={slim} classes={courses.map((c) => ({ id: c.id, name: c.name }))} family={user.isParent} office={user.isOffice} admin={user.isAdmin} />;
   }
   const [open, toGrade] = await Promise.all([getClassChoices(user.id), getWorkToGrade()]);
   const waiting = waitingBy(toGrade ?? [], "courseId");
@@ -89,7 +90,7 @@ async function RoleNav({ slim }: { slim: boolean }) {
     .filter((c) => c.schoolYear === thisYear)
     .sort((a, b) => a.name.localeCompare(b.name))
     .map((c) => ({ id: c.id, name: c.name, toGrade: waiting[c.id] }));
-  return <NavLinks slim={slim} teacher classes={classes} admin={user.isAdmin} family={user.isParent} />;
+  return <NavLinks slim={slim} teacher classes={classes} admin={user.isAdmin} office={user.isOffice} family={user.isParent} />;
 }
 
 function UserCardSkeleton() {

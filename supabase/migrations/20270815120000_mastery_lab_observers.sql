@@ -1109,6 +1109,33 @@ begin
 end;
 $$;
 
+-- A linked student's work in every open class: what's missing and what's next,
+-- as their own pages say it. Null for anyone not linked to them.
+create function public.observer_work(p_student_id uuid)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+declare
+  v_uid uuid := private.require_user();
+begin
+  if p_student_id is null or not private.user_has_role(v_uid, 'parent')
+     or not exists (select 1 from public.parent_links l where l.parent_id = v_uid and l.student_id = p_student_id) then
+    return null;
+  end if;
+  return coalesce((
+    select jsonb_agg(jsonb_build_object('course_id', w.course_id, 'kind', w.kind, 'id', w.id, 'title', w.title, 'lab_id', w.lab_id, 'due_at', w.due_at,
+                                        'state', w.state, 'started', w.started, 'excused', w.excused, 'upcoming', w.upcoming)
+                     order by w.due_at, w.title, w.id)
+      from private.student_work(p_student_id, array(
+             select ce.class_id from public.class_enrollments ce
+               join public.classes c on c.id = ce.class_id and c.archived_at is null
+              where ce.student_id = p_student_id and ce.status = 'active')) w), '[]'::jsonb);
+end;
+$$;
+
 -- A linked student's new scores, as their own Home lists them: which are new,
 -- and whether the teacher left a note. The scores come from observer_class_grades.
 create function public.observer_new_scores(p_student_id uuid)
@@ -1218,7 +1245,8 @@ revoke all on function
   public.use_observer_sign_in_link(text),
   public.prove_my_email(),
   public.student_observers(uuid),
-  public.observer_new_scores(uuid)
+  public.observer_new_scores(uuid),
+  public.observer_work(uuid)
 from public, anon, authenticated, service_role;
 
 grant execute on function
@@ -1244,7 +1272,8 @@ grant execute on function
   public.use_observer_sign_in_link(text),
   public.prove_my_email(),
   public.student_observers(uuid),
-  public.observer_new_scores(uuid)
+  public.observer_new_scores(uuid),
+  public.observer_work(uuid)
 to authenticated;
 
 -- No session yet: the code or the link is what they have.

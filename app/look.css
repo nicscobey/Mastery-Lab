@@ -436,6 +436,21 @@
 .page-top .page-title {
   color: var(--color-navy);
 }
+/* An observer's students, above the page's name and staying there (app/ui/observers/student-strip.tsx). */
+.student-strip {
+  position: sticky;
+  top: 0;
+  z-index: 30;
+  padding: 0.625rem 0;
+  background: var(--color-weekgray);
+  border-image: linear-gradient(to top, var(--color-itemline) 1px, var(--color-weekgray) 1px) fill 0 / 0 / 0 100vw;
+}
+@media (orientation: landscape) and (max-height: 500px) and (max-width: 1023px) {
+  .student-strip {
+    position: relative;
+    padding-left: 2.25rem;
+  }
+}
 .app-content {
   overflow-x: clip;
 }

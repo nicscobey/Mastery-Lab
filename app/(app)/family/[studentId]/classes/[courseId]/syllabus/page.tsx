@@ -31,7 +31,8 @@ async function FamilySyllabus({ studentId, courseId }: { studentId: string; cour
   if (!overview) notFound();
   return (
     <div className="space-y-6">
-      <div className="print:hidden">
+      {/* "contents": the students at the top stay there over the whole page. */}
+      <div className="contents print:hidden">
         <FamilyClassHeader studentId={studentId} courseId={courseId} overview={overview} tab="syllabus" students={students} />
       </div>
       {data ? (

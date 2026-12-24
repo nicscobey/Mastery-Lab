@@ -377,6 +377,9 @@ test('Home: new scores and Dismiss are for a linked observer only', async () => 
   assert.deepEqual(await call(dana, 'observer_new_scores($1)', [x.kim]), []);
   assert.equal(await call(dana, 'observer_new_scores($1)', [x.leo]), null);
   assert.equal(await call(x.leo, 'observer_new_scores($1)', [x.kim]), null);
+  assert.deepEqual(await call(dana, 'observer_work($1)', [x.kim]), []);
+  assert.equal(await call(dana, 'observer_work($1)', [x.leo]), null);
+  assert.equal(await call(x.kim, 'observer_work($1)', [x.kim]), null);
   // Asked as the student, then the observer is themselves again.
   await s.begin(dana);
   await s.query('select public.observer_new_scores($1)', [x.kim]);

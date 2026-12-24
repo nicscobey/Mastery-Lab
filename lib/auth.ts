@@ -14,8 +14,10 @@ export type CurrentUser = {
   roles: AppRole[];
   isTeacher: boolean;
   isAdmin: boolean;
-  /** Linked to at least one student with a family code (docs/roles-design.md §3). */
+  /** An observer: joined with the school office's invitation (docs/observers-design.md). */
   isParent: boolean;
+  /** The school office: may invite observers and see who follows whom (admins may too). */
+  isOffice: boolean;
   /** A period's Test student: the teacher, in student view. */
   isTestStudent: boolean;
 };
@@ -42,9 +44,10 @@ export const getCurrentUser = cache(async (): Promise<CurrentUser | null> => {
     return null;
   }
 
-  const [profile, roles] = await Promise.all([
+  const [profile, roles, office] = await Promise.all([
     supabase.from("profiles").select("display_name").eq("id", claims.sub).maybeSingle(),
     supabase.from("user_roles").select("role").eq("user_id", claims.sub),
+    supabase.rpc("am_i_office"),
   ]);
 
   const email = typeof claims.email === "string" ? claims.email : null;
@@ -61,6 +64,7 @@ export const getCurrentUser = cache(async (): Promise<CurrentUser | null> => {
     isTeacher: roleList.includes("teacher"),
     isAdmin: roleList.includes("admin"),
     isParent: roleList.includes("parent"),
+    isOffice: office.data === true,
     isTestStudent: claims.app_metadata?.test_student === true,
   };
 });
@@ -80,5 +84,12 @@ export async function requireTeacher(): Promise<CurrentUser> {
   if (!user.isTeacher) {
     redirect("/");
   }
+  return user;
+}
+
+/** The school office, or an admin; others are sent Home. */
+export async function requireOffice(): Promise<CurrentUser> {
+  const user = await requireUser();
+  if (!user.isOffice) redirect("/");
   return user;
 }

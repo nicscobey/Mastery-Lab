@@ -28,7 +28,11 @@ export type FamilyStudentView = {
   skills: FamilySkill[];
 };
 
-export type MyFamily = { parents: { name: string; linkedAt: string }[]; codeExpiresAt: string | null };
+type Invited = { name: string; invitedAt: string }[];
+/** Who can see a student's work, and who the office asked who hasn't joined yet. */
+export type MyFamily = { parents: { name: string; linkedAt: string }[]; invited: Invited };
+/** The same for their teacher, with emails to write to. */
+export type StudentObservers = { joined: { name: string; email: string; linkedAt: string }[]; invited: Invited };
 
 const KIND_WORDS: Record<FamilyDueItem["kind"], string> = {
   practice: "Practice",

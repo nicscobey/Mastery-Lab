@@ -1,11 +1,10 @@
 "use client";
 
-import { askConfirm } from "@/app/ui/confirm";
 import { useActionState, useId, useState, useTransition } from "react";
 import { LocalTime } from "@/app/ui/local-time";
 import { inputClass, primaryButtonClass, secondaryButtonClass } from "@/app/ui/form-styles";
-import { cancelInvite, inviteTeacher, removeFamilyLink, type InviteResult } from "@/lib/admin-actions";
-import type { AdminFamilyLink, AdminInvite } from "@/lib/admin";
+import { cancelInvite, inviteTeacher, type InviteResult } from "@/lib/admin-actions";
+import type { AdminInvite } from "@/lib/admin";
 
 // Admin › Invite a teacher: the code shows once (only its hash is kept).
 export function InviteTeacherForm() {
@@ -80,58 +79,6 @@ export function WaitingInvites({ invites }: { invites: AdminInvite[] }) {
             </button>
           </li>
         ))}
-      </ul>
-      {error && (
-        <p role="alert" className="mx-5 mb-3 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">
-          {error}
-        </p>
-      )}
-    </div>
-  );
-}
-
-// Admin › Observers: who is linked to whom, and Remove (asks first).
-export function FamilyLinks({ links }: { links: AdminFamilyLink[] }) {
-  const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState<string | null>(null);
-  const [, start] = useTransition();
-  if (links.length === 0) return <p className="px-5 py-4 text-sm text-slate-600">No observers yet.</p>;
-  return (
-    <div>
-      <ul className="divide-y divide-slate-100" data-testid="family-links">
-        {links.map((l) => {
-          const key = `${l.parentId}:${l.studentId}`;
-          return (
-            <li key={key} className="flex flex-wrap items-center justify-between gap-3 px-5 py-3 text-sm">
-              <span className="min-w-0">
-                <span className="font-medium text-slate-900">{l.parentName}</span>
-                <span className="text-slate-500"> sees </span>
-                <span className="font-medium text-slate-900">{l.studentName}</span>
-                <span className="text-slate-500">
-                  {" "}
-                  · since <LocalTime value={l.since} monthDay />
-                </span>
-              </span>
-              <button
-                type="button"
-                className={secondaryButtonClass}
-                disabled={busy === key}
-                onClick={async () => {
-                  if (!(await askConfirm({ message: `Remove ${l.parentName}'s access to ${l.studentName}? ${l.studentName} can make a new observer code to add them again.`, action: "Remove access" }))) return;
-                  start(async () => {
-                    setBusy(key);
-                    setError(null);
-                    const r = await removeFamilyLink(l.parentId, l.studentId);
-                    if (r.error) setError(r.error);
-                    setBusy(null);
-                  });
-                }}
-              >
-                {busy === key ? "Removing…" : "Remove"}
-              </button>
-            </li>
-          );
-        })}
       </ul>
       {error && (
         <p role="alert" className="mx-5 mb-3 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">

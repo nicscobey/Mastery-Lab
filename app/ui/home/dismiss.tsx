@@ -74,7 +74,7 @@ export function DismissButton({
   );
 }
 
-export function DismissItem({ kind, id, name, small }: { kind: "grading" | "score" | "practice"; id: string; name: string; small?: boolean }) {
+export function DismissItem({ kind, id, name, small }: { kind: "grading" | "score" | "practice" | "observed"; id: string; name: string; small?: boolean }) {
   return <DismissButton name={name} small={small} action={() => dismissItem(kind, id)} undo={putBack} />;
 }
 

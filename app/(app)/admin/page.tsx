@@ -4,10 +4,10 @@ import { redirect } from "next/navigation";
 import { Suspense } from "react";
 import { Card } from "@/app/ui/card";
 import {
-  FamilyLinks,
   InviteTeacherForm,
   WaitingInvites,
 } from "@/app/ui/admin-teachers";
+import { AdminSchoolOffice } from "@/app/ui/admin-school-office";
 import { AdminGradingSection } from "@/app/ui/admin-grading";
 import { AdminClosingSection } from "@/app/ui/admin-closing";
 import { AdminSemestersSection } from "@/app/ui/admin-semesters";
@@ -17,6 +17,7 @@ import { getAdminGrading } from "@/lib/letters-data";
 import { getAdminClosing } from "@/lib/semester-close-data";
 import { getAdminTerms } from "@/lib/semester-data";
 import { requireUser } from "@/lib/auth";
+import { getOfficeStaff, getSchoolOffice } from "@/lib/observers-data";
 
 export const metadata: Metadata = {
   title: "Admin",
@@ -55,7 +56,7 @@ export default function AdminPage() {
 async function Admin() {
   const user = await requireUser();
   if (!user.isAdmin) redirect("/");
-  const [{ teachers, waiting, links }, grading, terms, closing] = await Promise.all([getAdminPage(), getAdminGrading(), getAdminTerms(), getAdminClosing()]);
+  const [{ teachers, waiting }, grading, terms, closing, staff, office] = await Promise.all([getAdminPage(), getAdminGrading(), getAdminTerms(), getAdminClosing(), getOfficeStaff(), getSchoolOffice()]);
   return (
     <div
       className="mt-6 grid gap-6 lg:grid-cols-[minmax(0,1fr)_22rem]"
@@ -94,11 +95,8 @@ async function Admin() {
             </ul>
           )}
         </Card>
-        <Card
-          title="Observers"
-          description="Parents, guardians and tutors who can see a student, read-only. Students add them with an observer code."
-        >
-          <FamilyLinks links={links} />
+        <Card title="School office">
+          <AdminSchoolOffice staff={staff} office={office} />
         </Card>
       </div>
       <div className="space-y-6">

@@ -80,6 +80,10 @@ export async function updateSession(request: NextRequest) {
     path.startsWith("/cal/") ||
     // A phone adding pages to a hand-in, with the code from the computer (no sign-in).
     path === "/h" ||
+    // An observer's invitation, and the office's one-time sign-in link (the code or link is the key).
+    path === "/join" ||
+    path.startsWith("/join/") ||
+    path.startsWith("/sign-in-link/") ||
     path.startsWith("/h/");
   // Keep their session and have the page try again, never send them to sign in.
   if (busy && !isPublic) {

@@ -59,3 +59,9 @@ export function Greeting({ name }: { name: string }) {
 }
 
 export const longDay = (now: Date) => now.toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric" });
+
+/** "Tuesday, November 17". */
+export function Today() {
+  const now = useNow();
+  return now ? longDay(now) : <Held>Tuesday, November 17</Held>;
+}
