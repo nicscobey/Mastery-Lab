@@ -1312,7 +1312,37 @@ function Done({
   );
 }
 
-export function AnswerList({ answers }: { answers: NonNullable<MyResult["answers"]> }) {
+type Answers = NonNullable<MyResult["answers"]>;
+/** It cost points: not all of them were earned. Not one the teacher left ungraded. */
+const costPoints = (a: Answers[number]) => !a.ungraded && (a.earned == null ? !a.correct : a.earned < a.points);
+
+/**
+ * The answers on a result, starting with the questions that cost points
+ * (docs/after-score-design.md); the rest are one button away. With none lost,
+ * all of them.
+ */
+export function ResultAnswers({ answers }: { answers: Answers }) {
+  const missed = answers.filter(costPoints);
+  const some = missed.length > 0 && missed.length < answers.length;
+  const [all, setAll] = useState(false);
+  return (
+    <section aria-label={some && !all ? "Questions that cost you points" : "All questions"}>
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+        <h2 className="text-lg font-bold text-navy" data-testid="answers-heading">
+          {some && !all ? `Questions that cost you points (${missed.length})` : answers.length === 1 ? "Your answer" : `All ${answers.length} questions`}
+        </h2>
+        {some && (
+          <button type="button" className="btn btn-small btn-plain" onClick={() => setAll(!all)} data-testid="show-all-answers">
+            {all ? "Show only the ones that cost points" : `Show all ${answers.length}`}
+          </button>
+        )}
+      </div>
+      <AnswerList answers={some && !all ? missed : answers} />
+    </section>
+  );
+}
+
+export function AnswerList({ answers }: { answers: Answers }) {
   return (
     <ol className="space-y-3" data-testid="test-answers">
       {answers.map((a, i) => (
@@ -1322,7 +1352,7 @@ export function AnswerList({ answers }: { answers: NonNullable<MyResult["answers
             <PassageView html={a.passage.html} fold />
           </li>
         )}
-        <li className="panel p-5">
+        <li id={`question-${a.position}`} className="panel scroll-mt-24 p-5">
           <p className="text-sm font-semibold text-slate-500">
             Question {a.position} ·{" "}
             {isGraded(a.answerType) ? (

@@ -11,8 +11,10 @@ import { CodeLockControl } from "@/app/ui/code-lock-control";
 import { inputClass, primaryButtonClass, secondaryButtonClass } from "@/app/ui/form-styles";
 import { FullEditor } from "@/app/ui/editor/full-editor";
 import { holdFor, onOff, plainSpec, settingSpec, useHold, useOpenWork, type FieldSpec, type Hold } from "@/app/ui/open-work";
+import { PointsBackField } from "@/app/ui/points-back";
 import { SavedCheck, useAutosave, type SaveResult } from "@/app/ui/save-status";
 import { useToast } from "@/app/ui/toast";
+import { daysText, shareText } from "@/lib/after-score";
 import {
   copySettingsToPeriods,
   resetToDefaults,
@@ -69,6 +71,7 @@ export function AssessmentSettingsTab({
   initial,
   paper,
   defaults,
+  backEarners,
   categories,
   sheets,
   unopened,
@@ -83,6 +86,8 @@ export function AssessmentSettingsTab({
   /** It has questions answered on paper: how the pages come in. */
   paper: { numbers: number[]; minutes: number | null } | null;
   defaults: ItemSettings;
+  /** Students whose grade has points earned back by practicing: changing that changes their grades. */
+  backEarners: number;
   categories: { id: string; name: string; weight: number }[];
   sheets: Sheet[];
   unopened: UnopenedPeriod[];
@@ -102,6 +107,9 @@ export function AssessmentSettingsTab({
     sheets: hold.sheets.start,
     release: hold.release.start,
     showAnswers: hold.showAnswers.start,
+    practiceMissed: hold.practiceMissed.start,
+    pointsBack: hold.pointsBack.start,
+    pointsBackDays: hold.pointsBackDays.start,
     codeLockAfter: hold.codeLockAfter.start,
     attemptCounts: hold.attemptCounts.start,
     attemptsAllowed: hold.attempts.start.allowed,
@@ -155,6 +163,9 @@ export function AssessmentSettingsTab({
     hold.sheets.put(defaults.sheets);
     hold.release.put(defaults.release);
     hold.showAnswers.put(defaults.showAnswers);
+    hold.practiceMissed.put(defaults.practiceMissed);
+    hold.pointsBack.put(defaults.pointsBack);
+    hold.pointsBackDays.put(defaults.pointsBackDays);
     hold.codeLockAfter.put(defaults.codeLockAfter);
     hold.attemptCounts.put(defaults.attemptCounts);
     hold.attempts.put({ allowed: defaults.attemptsAllowed, wait: defaults.attemptWait });
@@ -296,6 +307,29 @@ export function AssessmentSettingsTab({
             tag={tag("showAnswers")}
             testId="show-answers"
           />
+          <SwitchField
+            label="Practice what you missed"
+            hint="Once scores are out, each student can practice the skills that cost them points, with new questions."
+            value={values.practiceMissed}
+            save={saveKey("practiceMissed")} hold={hold.practiceMissed}
+            onChange={(v) => set("practiceMissed", v)}
+            disabled={archived}
+            tag={tag("practiceMissed")}
+            testId="practice-missed"
+          />
+          {values.practiceMissed && (
+            <PointsBack
+              values={values}
+              initial={initial}
+              earners={backEarners}
+              graded={values.categoryId !== null || categories.length === 0}
+              hold={hold}
+              saveKey={saveKey}
+              onChange={set}
+              disabled={archived}
+              tag={tag}
+            />
+          )}
         </div>
       </Card>
 
@@ -355,6 +389,67 @@ export function AssessmentSettingsTab({
         />
       )}
     </div>
+  );
+}
+
+/** Whether the practice earns points back, how much, and for how long. */
+function PointsBack({
+  values,
+  initial,
+  earners,
+  graded,
+  hold,
+  saveKey,
+  onChange,
+  disabled,
+  tag,
+}: {
+  values: ItemSettings;
+  initial: ItemSettings;
+  earners: number;
+  graded: boolean;
+  hold: ReturnType<typeof settingHolds>;
+  saveKey: (key: SettingKey) => (value: unknown) => Promise<SaveResult>;
+  onChange: <K extends SettingKey>(key: K, value: ItemSettings[K]) => void;
+  disabled: boolean;
+  tag: (key: SettingKey) => React.ReactNode;
+}) {
+  const share = useAutosave(saveKey("pointsBack"), { hold: hold.pointsBack as Hold<unknown> });
+  const days = useAutosave(saveKey("pointsBackDays"), { hold: hold.pointsBackDays as Hold<unknown> });
+  const differs = values.pointsBack !== initial.pointsBack || values.pointsBackDays !== initial.pointsBackDays;
+  return (
+    <PointsBackField
+      share={values.pointsBack}
+      days={values.pointsBackDays}
+      disabled={disabled}
+      onShare={(v) => {
+        onChange("pointsBack", v);
+        share.saveNow(v);
+      }}
+      onDays={(v) => {
+        onChange("pointsBackDays", v);
+        days.saveNow(v);
+      }}
+      shareTag={tag("pointsBack")}
+      daysTag={tag("pointsBackDays")}
+      saved={
+        <>
+          <SavedCheck state={share.state} error={share.error} />
+          <SavedCheck state={days.state} error={days.error} />
+        </>
+      }
+    >
+      {values.pointsBack > 0 && !graded && (
+        <p className="text-slate-700" data-testid="points-back-not-graded">
+          This one is Not graded, so there&rsquo;s no grade for the points to change. Pick a gradebook category above to use them.
+        </p>
+      )}
+      {earners > 0 && differs && (
+        <p role="status" className="rounded-lg bg-amber-50 px-3 py-2 font-medium text-amber-900" data-testid="points-back-warning">
+          {earners === 1 ? "1 student has" : `${earners} students have`} already earned points back. Changing this changes {earners === 1 ? "that grade" : "those grades"}.
+        </p>
+      )}
+    </PointsBackField>
   );
 }
 
@@ -460,6 +555,9 @@ function settingHolds(work: ReturnType<typeof useOpenWork>, saved: ItemSettings,
     sheets: one("sheets", "Reference sheets", (v) => sheetNames(sheets, v)),
     release: one("release", "Show scores", (v) => labelOf(RESULTS_RELEASE_LABELS, v)),
     showAnswers: one("showAnswers", "Also show which answers were right", onOff),
+    practiceMissed: one("practiceMissed", "Practice what you missed", onOff),
+    pointsBack: one("pointsBack", "Practice earns points back", shareText),
+    pointsBackDays: one("pointsBackDays", "Time to earn points back", daysText),
     codeLockAfter: one("codeLockAfter", "Lock after wrong codes", (v) => (v === null ? "Off" : `After ${v}`)),
     attemptCounts: holdFor(work, plainSpec<AttemptCounts>("attempt_counts", "The score that counts", saved.attemptCounts, (v) => labelOf(ATTEMPT_COUNTS_LABELS, v))),
     attempts: holdFor(work, attempts),

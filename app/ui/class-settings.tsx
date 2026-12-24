@@ -38,6 +38,8 @@ import {
   type CourseDefaults,
   type DefaultsKind,
 } from "@/lib/gradebook";
+import { PointsBackField } from "@/app/ui/points-back";
+import { toDays, toShare, type PointsBackDays, type PointsBackShare } from "@/lib/after-score";
 import { CALCULATOR_CHOICES } from "@/lib/assessment-page";
 import { applyDefaultsToDrafts, applyWeights, saveCategories, saveCourseDefaults, undoWeights, type SavedCategory } from "@/lib/gradebook-actions";
 import type { GameSettings } from "@/lib/game-settings";
@@ -769,6 +771,8 @@ function AssessmentFields({ courseId, defaults }: { courseId: string; defaults: 
         label="Also show which answers were right"
         initial={defaults.show_answers}
       />
+      <SwitchField courseId={courseId} kind="assessment" setting="practice_missed" label="Practice what you missed" initial={defaults.practice_missed ?? false} />
+      <PointsBackDefault courseId={courseId} defaults={defaults} />
       <AttemptsDefault courseId={courseId} initial={defaults.attempts_allowed === undefined ? 1 : defaults.attempts_allowed} />
       <ChoiceField
         courseId={courseId}
@@ -787,6 +791,37 @@ function AssessmentFields({ courseId, defaults }: { courseId: string; defaults: 
         choices={ATTEMPT_COUNTS_LABELS}
       />
     </>
+  );
+}
+
+/** Whether that practice earns points back on new assessments. It applies on each one that has the practice on. */
+function PointsBackDefault({ courseId, defaults }: { courseId: string; defaults: CourseDefaults["assessment"] }) {
+  const [share, setShare] = useState(toShare(defaults.points_back));
+  const [days, setDays] = useState(toDays(defaults.points_back_days));
+  const saveShare = useDefaultSave<PointsBackShare>(courseId, "assessment", "points_back");
+  const saveDays = useDefaultSave<PointsBackDays>(courseId, "assessment", "points_back_days");
+  return (
+    <PointsBackField
+      inDefaults
+      share={share}
+      days={days}
+      onShare={(v) => {
+        setShare(v);
+        saveShare.saveNow(v);
+      }}
+      onDays={(v) => {
+        setDays(v);
+        saveDays.saveNow(v);
+      }}
+      saved={
+        <>
+          <SavedCheck state={saveShare.state} error={saveShare.error} />
+          <SavedCheck state={saveDays.state} error={saveDays.error} />
+        </>
+      }
+    >
+      <p className="text-slate-600">This applies on each quiz or test that has the practice on. You can change it on each one.</p>
+    </PointsBackField>
   );
 }
 

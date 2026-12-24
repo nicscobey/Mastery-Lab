@@ -76,8 +76,8 @@ Small entries that no stage names come after stage 5.
 This comes before the stages below. Drawings go to Nic before anything is built.
 
 1. **The grades page,** for students, then parents ("Designed as one" › 5).
-2. **After a score:** the skills that cost points, and "Practice what you missed"
-   ("Designed as one" › 4).
+2. **After a score:** built 2026-12-24 (`docs/after-score-design.md`), going live with
+   the next release.
 3. **Home for teachers and students, class news and notifications** ("Designed as
    one" › 1 and 2). Announcements from a Canvas course can follow class news.
    Anything sent by email waits for the email sender (stage 1).
@@ -119,8 +119,8 @@ stages in order.
   full screen" step. Show one total time everywhere (45 min, not "30 min (+15
   extra)" in one place and 45 in another). Take the "Previous" link off that
   screen.
-- [ ] **After a score:** the skills that cost points, and "Practice what you
-  missed" when it's on ("Designed as one" › 4). **Second in Nic's order.**
+- [x] **After a score:** the skills that cost points, and "Practice what you
+  missed" when it's on. Built 2026-12-24 (`docs/after-score-design.md`).
 - [ ] **Try it for real:** practice and a quiz on a real iPhone, a screen reader,
   and 20 minutes each with about three students, two teachers and two parents.
 
@@ -373,19 +373,17 @@ opens. Built separately, these could contradict each other.
   comes first, then Next steps, then Finish in order.
 - Work a student wasn't given never counts as Missing, whichever rule left them
   out. Parents and the gradebook follow the same rule.
-- "Practice what you missed" comes first (stage 1), because the page after a score
-  needs it. The rest is stages 5 and 6.
+- "Practice what you missed" is built (2026-12-24). The rest is stages 5 and 6.
 
 **Only some students, practice what you missed, and groups** (agreed with Nic
 2026-12-21; groups students make, Nic 2026-12-22)
 
 - Give work to only some students (make-up tests, other versions):
   "Who gets it: Everyone in the period / Only these students".
-- "Practice what you missed" after a test: automatic practice on the
-  skills each student got wrong. The teacher turns it on for each test, with a
-  class default (Nic, 2026-12-23). It starts off.
-  - **Suggested, not decided:** this practice doesn't change the student's grade.
-    Nic isn't sure yet (2026-12-23), so ask again with the drawings.
+- "Practice what you missed" after a quiz or test: **built 2026-12-24**
+  (`docs/after-score-design.md`). The teacher chooses on each one, with a course
+  default, whether it's on and whether it earns points back. Later: the same after
+  practice, labs and typed-in scores, if teachers ask.
 - Student groups (lab tables), with one hand-in or lab per group.
 - **Student groups:** let students make their own (extends "Student groups"
   under Canvas course features).

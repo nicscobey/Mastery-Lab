@@ -100,6 +100,14 @@ export async function saveAccessCode(courseId: string, testId: string, code: str
   return { ok: true, code: (data as string | null) ?? null };
 }
 
+/** "Turn it on" on a period's results: "Practice what you missed", for every period of this quiz or test. */
+export async function setPracticeMissed(courseId: string, testId: string, on: boolean): Promise<{ error?: string }> {
+  const r = await saveAssessmentSettings(courseId, testId, { practice_missed: on });
+  if (r.error) return { error: r.error };
+  refresh(courseId);
+  return {};
+}
+
 /** "Reset to defaults": the class's course defaults again (how the paper is built stays once a student has started). */
 export async function resetToDefaults(courseId: string, testId: string, started: boolean): Promise<AssessmentResult> {
   await requireTeacher();
@@ -108,7 +116,7 @@ export async function resetToDefaults(courseId: string, testId: string, started:
   const { data: defaults, error } = await supabase.rpc("course_defaults_of", { p_course_id: courseId });
   if (error || !defaults) return error ? saveError(error) : invalid;
   const a = (defaults as { assessment: Record<string, unknown> }).assessment;
-  const keys = ["calculator", "reference_sheet_ids", "results_release", "show_answers", "code_lock_after"];
+  const keys = ["calculator", "reference_sheet_ids", "results_release", "show_answers", "code_lock_after", "practice_missed", "points_back", "points_back_days"];
   if (!started) keys.push("time_limit_minutes", "shuffle_questions", "shuffle_choices", "one_at_a_time", "allow_back");
   const saved = await supabase.rpc("save_assessment_settings", {
     p_assessment_id: testId,

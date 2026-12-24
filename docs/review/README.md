@@ -25,6 +25,15 @@ Each has a recommended answer in the place named.
 9. ~~Cleaning up unused picture files~~ **Answered Dec 20: clean up.**
    Built on `picture-cleanup` (below).
 
+# After a score (Dec 24, 2026): ready for the next release
+
+Branch `claude/after-score`. Review and hand test: `docs/review/after-score.md`. One
+migration, database first.
+
+- Under a quiz or test score, the skills that cost points and the questions that did.
+- "Practice what you missed", with new questions. You decide on each quiz or test whether
+  it's on and whether it earns points back; course defaults have the same choices.
+
 # Feedback for each answer, and Canvas Studio videos (Dec 23, 2026): live
 
 Branch `claude/studio-videos`. Review and hand tests: `docs/review/question-types.md`,

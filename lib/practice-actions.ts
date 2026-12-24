@@ -7,11 +7,11 @@ import { isUuid } from "@/lib/classes";
 import { RELOAD, TRY_AGAIN, explain } from "@/lib/db-errors";
 import type { OffPart, ShownAnswer } from "@/lib/number-answer";
 import { readAnyPlaced, type PlacedAsk, type PlacedMarks } from "@/lib/placed-answers";
-import { toPracticeType, type PracticeAnswerType } from "@/lib/question-types";
-import { parseStarAward, parseStarsInfo, type StarAward, type StarsInfo } from "@/lib/quest";
+import type { PracticeAnswerType } from "@/lib/question-types";
+import { parseStarsInfo, type StarAward, type StarsInfo } from "@/lib/quest";
 import type { PictureMap } from "@/lib/question-pictures";
-import { cardPassages, type ShownPassage } from "@/lib/passages";
-import { cardPictures } from "@/lib/question-pictures-data";
+import type { ShownPassage } from "@/lib/passages";
+import { cardFrom, feedbackOf } from "@/lib/practice-cards";
 import { createClient } from "@/lib/supabase/server";
 
 // Practice writes. Grading, mastery and question selection all happen in the
@@ -108,39 +108,8 @@ export async function nextCard(
   const supabase = await createClient();
   const { data, error } = await supabase.rpc("next_card", { p_attempt_id: attemptId });
   if (error || !data) return { ok: false, error: error ? explain(error) : TRY_AGAIN };
-  const c = data as {
-    session_ended?: boolean;
-    item_id: string;
-    objective_id: string;
-    prompt: string;
-    prompt_html?: string | null;
-    choices: { id: string; body: string; body_html?: string | null }[] | null;
-    answer_type?: string;
-    ask?: PlacedAsk | null;
-    asks_unit?: boolean;
-    blanks?: BlankLayout[] | null;
-  };
-  if (c.session_ended) return { ok: true, value: { sessionEnded: true } };
-  const [pictures, passages] = await Promise.all([
-    cardPictures(supabase, [{ itemId: c.item_id, ask: c.ask, texts: [c.prompt, ...(c.choices ?? []).map((x) => x.body)] }]),
-    cardPassages(supabase, [c.item_id]),
-  ]);
-  return {
-    ok: true,
-    value: {
-      itemId: c.item_id,
-      objectiveId: c.objective_id,
-      prompt: c.prompt,
-      promptHtml: c.prompt_html ?? null,
-      choices: c.choices ?? [],
-      answerType: toPracticeType(c.answer_type),
-      blanks: c.blanks ?? null,
-      ask: c.ask ?? null,
-      asksUnit: c.asks_unit === true,
-      ...(pictures[c.item_id] ? { pictures: pictures[c.item_id] } : {}),
-      ...(passages[c.item_id] ? { passage: passages[c.item_id] } : {}),
-    },
-  };
+  if ((data as { session_ended?: boolean }).session_ended) return { ok: true, value: { sessionEnded: true } };
+  return { ok: true, value: await cardFrom(supabase, data, "attempt_items") };
 }
 
 export async function submitAnswer(
@@ -229,80 +198,19 @@ async function feedbackFrom(
   itemId: string,
   data: unknown,
 ): Promise<ActionResult<AnswerFeedback>> {
-  const r = data as {
-    is_correct: boolean;
-    correct_choice_id: string | null;
-    off_part?: OffPart | null;
-    number_answer?: ShownAnswer | null;
-    correct_choice_ids?: string[] | null;
-    right_ticked?: number | null;
-    wrong_ticked?: number | null;
-    right_total?: number | null;
-    blank_results?: boolean[] | null;
-    blanks_shown?: string[] | null;
-    placed?: PlacedMarks | null;
-    choice_feedback?: Record<string, string> | null;
-    explanation: string | null;
-    explanation_html?: string | null;
-    objective: {
-      objective_id: string;
-      distinct_answered: number;
-      window_correct: number;
-      recent5_correct: number;
-      is_mastered: boolean;
-    } | null;
-    current_pct: number | string | null;
-    response_ms: number | null;
-    previous_response_ms: number | null;
-    stars?: unknown;
-  };
+  const objective = (data as { objective?: { objective_id: string } | null }).objective;
   // For the next-goal meter. The answer is already saved: if this read fails,
   // practice goes on without the meter. (The view only holds the caller's own.)
-  const recent = r.objective
+  const recent = objective
     ? await supabase
         .from("my_recent_answers")
         .select("is_correct")
         .eq("assignment_id", assignmentId)
-        .eq("objective_id", r.objective.objective_id)
+        .eq("objective_id", objective.objective_id)
         .order("recency", { ascending: true })
     : null;
-  // Answered now: the explanation's pictures are the student's to see.
-  const pictures = await cardPictures(supabase, [{ itemId, texts: [r.explanation] }]);
-  return {
-    ok: true,
-    value: {
-      isCorrect: r.is_correct,
-      correctChoiceId: r.correct_choice_id ?? null,
-      choiceFeedback: r.choice_feedback ?? null,
-      explanation: r.explanation,
-      explanationHtml: r.explanation_html ?? null,
-      ...(pictures[itemId] ? { explanationPictures: pictures[itemId] } : {}),
-      offPart: r.off_part ?? null,
-      numberAnswer: r.number_answer ?? null,
-      blanks: r.blank_results ? { results: r.blank_results, shown: r.blanks_shown ?? [] } : null,
-      placed: r.placed ?? null,
-      choices: r.correct_choice_ids
-        ? {
-            correctChoiceIds: r.correct_choice_ids,
-            rightTicked: Number(r.right_ticked ?? 0),
-            wrongTicked: Number(r.wrong_ticked ?? 0),
-            rightTotal: Number(r.right_total ?? r.correct_choice_ids.length),
-          }
-        : null,
-      objective: r.objective && {
-        objectiveId: r.objective.objective_id,
-        distinctAnswered: r.objective.distinct_answered,
-        windowCorrect: r.objective.window_correct,
-        recent5Correct: r.objective.recent5_correct,
-        mastered: r.objective.is_mastered,
-      },
-      marks: recent?.data?.length ? recent.data.map((m) => Boolean(m.is_correct)) : null,
-      currentPct: Number(r.current_pct ?? 0),
-      responseMs: r.response_ms,
-      previousResponseMs: r.previous_response_ms,
-      stars: parseStarAward(r.stars),
-    },
-  };
+  const marks = recent?.data?.length ? recent.data.map((m) => Boolean(m.is_correct)) : null;
+  return { ok: true, value: await feedbackOf(supabase, itemId, data, marks, "attempt_items") };
 }
 
 /**

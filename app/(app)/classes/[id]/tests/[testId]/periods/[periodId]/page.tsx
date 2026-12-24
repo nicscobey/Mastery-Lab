@@ -18,8 +18,10 @@ import { getClassContent } from "@/lib/class-content";
 import { ToGradeCount } from "@/app/ui/to-grade-count";
 import { classPath, studentPath, testGradePath, testPaperPath, testPath, testWrongAnswersPath } from "@/lib/paths";
 import { deductionLabel } from "@/lib/late-policy";
+import { pts } from "@/lib/after-score";
+import { setPracticeMissed } from "@/lib/assessment-actions";
 import { releaseTestResults } from "@/lib/test-actions";
-import { getTestResults, type ResultRow } from "@/lib/test-results";
+import { getTestResults, type ResultRow, type TestResults } from "@/lib/test-results";
 import {
   average,
   departuresLabel,
@@ -213,23 +215,82 @@ async function Results({ courseId, testId, periodId }: { courseId: string; testI
         </Card>
 
         <Card title="By skill" description="The share of questions answered right, from submitted papers.">
+          {results.missed && results.missed.lost > 0 && (
+            <PracticeMissed courseId={courseId} testId={testId} missed={results.missed} students={counts.submitted} periods={test.assignments.length} />
+          )}
           {skills.length === 0 ? (
             <p className="px-5 py-4 text-sm text-slate-500">Nobody has submitted yet.</p>
           ) : (
-            <ul className="divide-y divide-slate-100" data-testid="test-skills">
-              {skills.map((s) => (
-                <li key={s.skill} className="flex items-center justify-between gap-4 px-5 py-3 text-sm">
-                  <span className="text-slate-900">{s.skill}</span>
-                  <span className="text-slate-600 tabular-nums">
-                    {s.shareRight === null ? "—" : percentLabel(s.shareRight)} · {s.right} of {s.onPaper}
-                  </span>
-                </li>
-              ))}
-            </ul>
+            <div className="overflow-x-auto">
+              <table className="site-table w-full text-sm" data-testid="test-skills">
+                <thead>
+                  <tr>
+                    <th className="px-5 py-2">Skill</th>
+                    <th className="px-3 py-2 text-right">Right</th>
+                    <th className="px-3 py-2 text-right">Lost points</th>
+                    {results.missed?.practice && <th className="px-5 py-2 text-right">Practiced since</th>}
+                  </tr>
+                </thead>
+                <tbody className="text-slate-800">
+                  {skills.map((s) => (
+                    <tr key={s.id ?? s.skill} data-testid="test-skill">
+                      <td className="px-5 py-2.5 font-medium text-slate-900">{s.skill}</td>
+                      <td className="px-3 py-2.5 text-right whitespace-nowrap tabular-nums">
+                        {s.shareRight === null ? "—" : percentLabel(s.shareRight)} · {s.right} of {s.onPaper}
+                      </td>
+                      <td className="px-3 py-2.5 text-right whitespace-nowrap tabular-nums">
+                        {s.id === null ? "—" : `${s.lost} ${s.lost === 1 ? "student" : "students"}`}
+                      </td>
+                      {results.missed?.practice && (
+                        <td className="px-5 py-2.5 text-right whitespace-nowrap tabular-nums" data-testid="skill-practiced-by">
+                          {s.id === null || s.lost === 0 ? "—" : `${s.started} of ${s.lost}${s.finished > 0 ? ` · ${s.finished} finished` : ""}`}
+                        </td>
+                      )}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           )}
         </Card>
       </div>
     </>
+  );
+}
+
+/** "Practice what you missed" on these results: who has practiced, and the switch. One setting for every period. */
+function PracticeMissed({
+  courseId,
+  testId,
+  missed,
+  students,
+  periods,
+}: {
+  courseId: string;
+  testId: string;
+  missed: NonNullable<TestResults["missed"]>;
+  students: number;
+  periods: number;
+}) {
+  const every = periods > 1 ? ` This is for all ${periods} periods.` : "";
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-3 border-b border-itemline px-5 py-3 text-sm" data-testid="practice-missed-results">
+      <p className="min-w-0 flex-1 basis-60 text-slate-700">
+        <span className="block font-semibold text-slate-900">Practice what you missed is {missed.practice ? "on" : "off"}</span>
+        {missed.practice
+          ? `${missed.practiced} of the ${missed.lost} ${missed.lost === 1 ? "student" : "students"} who lost points ${missed.practiced === 1 ? "has" : "have"} practiced.`
+          : `${missed.lost} of ${students} ${students === 1 ? "student" : "students"} lost points and could practice those skills with new questions.${every}`}{" "}
+        <Link href={`${testPath(courseId, testId)}?tab=settings`} className="font-medium text-brand-700 hover:text-brand-800">
+          {missed.practice && missed.share > 0 ? "It earns points back. Change settings" : "Settings"}
+        </Link>
+      </p>
+      <ActionButton
+        action={setPracticeMissed.bind(null, courseId, testId, !missed.practice)}
+        label={missed.practice ? "Turn it off" : "Turn it on"}
+        pendingLabel="Saving…"
+        tone={missed.practice ? "default" : "primary"}
+      />
+    </div>
   );
 }
 
@@ -301,6 +362,11 @@ function StudentRow({
             : r.status === "missing"
               ? percentLabel(r.gradePct ?? 0)
               : "—"}
+        {r.status === "submitted" && r.earnedBack > 0 && (
+          <span className="block text-xs text-slate-600" data-testid="earned-back">
+            {pts(r.earnedBack)} earned back by practicing
+          </span>
+        )}
         {r.status === "submitted" && r.overridden && <span className="ml-1.5 text-xs font-normal text-slate-500">set by you</span>}
         {(r.lateDeduction > 0 || r.late) && (
           <span className="block text-xs font-medium text-amber-800" data-testid="late-deduction">

@@ -124,6 +124,8 @@ export const courseImportPath = (courseId: string, report?: string | null) =>
 
 // The student's own view of a test in their period: start page, sitting and result.
 export const studentTestPath = (periodTestId: string) => `/tests/${periodTestId}`;
+/** "Practice what you missed" on a quiz or test (docs/after-score-design.md); `skill`: start with this one. */
+export const missedPracticePath = (periodTestId: string, skill?: string) => `/tests/${periodTestId}/practice${skill ? `?skill=${skill}` : ""}`;
 export const testPreviewPath = (courseId: string, testId: string) => `/classes/${courseId}/tests/${testId}/preview`;
 export const testResultsPath = (courseId: string, testId: string, periodId: string) =>
   `/classes/${courseId}/tests/${testId}/periods/${periodId}`;

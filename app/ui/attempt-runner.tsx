@@ -1,12 +1,11 @@
 "use client";
 
-import { MessageIcon } from "@/app/ui/message";
 import { PageTop } from "@/app/ui/page-top";
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState, useTransition } from "react";
 import { Card as Panel } from "@/app/ui/card";
 import { primaryButtonClass, secondaryButtonClass } from "@/app/ui/form-styles";
-import { GoalReached, NextGoal } from "@/app/ui/next-goal";
+import { NextGoal } from "@/app/ui/next-goal";
 import { useInBrowser } from "@/app/ui/local-time";
 import { ProgressBar } from "@/app/ui/progress-bar";
 import { QuestionSizeButtons, useQuestionSize } from "@/app/ui/question-size";
@@ -19,11 +18,10 @@ import { StudentTools } from "@/app/ui/student-tools/student-tools";
 import { STUDENT_PRACTICE_TOUR, STUDENT_PRACTICE_TOUR_OPEN } from "@/app/ui/tutorial-steps";
 import { createEmbedFocus } from "@/lib/embed-focus";
 import { createFullscreenGrace } from "@/lib/fullscreen-grace";
-import { MASTERY_RULE } from "@/lib/mastery-rule";
 import type { AttemptItem, AttemptView } from "@/lib/practice";
 import { NEEDS_FULL_SCREEN, SWAP_RULE, swappedText } from "@/lib/practice-page";
 import { afterAward, goalLine, reactionLine, reactionMood, resultsLine, resultsMood, type StarsInfo } from "@/lib/quest";
-import { goalText, meetsRule, moreRightNeeded } from "@/lib/student-pages";
+import { meetsRule } from "@/lib/student-pages";
 import {
   finishAttempt,
   getMyStars,
@@ -34,18 +32,15 @@ import {
   submitChoicesAnswer,
   submitGivenAnswer,
   submitNumberAnswer,
-  type AnswerFeedback,
-  type Card,
 } from "@/lib/practice-actions";
-import { EMPTY_ANSWER, NumberAnswerInput, readAnswer, type TypedAnswer } from "@/app/ui/number-answer-input";
+import { CardBody, Feedback, formatSeconds, useCardAnswer, type Shown } from "@/app/ui/practice-card";
 import { PickedFeedback } from "@/app/ui/picked-feedback";
-import { hintFor, shownAnswerText, showNumber, type Reading } from "@/lib/number-answer";
+import { shownAnswerText, showNumber } from "@/lib/number-answer";
 import { CHOICE_LETTERS } from "@/lib/choice-letters";
 import { BlanksText } from "@/app/ui/blanks-text";
 import { PlacedAnswer } from "@/app/ui/placed-answer";
-import { isPlaced, leftToPlace, marksLine, type PlacedGiven } from "@/lib/placed-answers";
-import { blanksLine } from "@/lib/blanks-answer";
-import { answersLine, notQuiteLine, rightLetters, SELECT_ALL, tickCounts } from "@/lib/choices-answer";
+import { isPlaced } from "@/lib/placed-answers";
+import { answersLine, notQuiteLine, rightLetters, tickCounts } from "@/lib/choices-answer";
 
 // One practice session: a continuous loop of cards dealt by the server.
 // Integrity rules (docs/practice-integrity-design.md §4.5–4.8): where the
@@ -67,44 +62,6 @@ type Phase =
   | "idle" // session closed after 30 minutes without activity
   | "summary" // ended
   | "closed"; // assignment not open for practice
-
-type Shown = Card & {
-  feedback?: AnswerFeedback;
-  selected?: string;
-  /** All that apply: the boxes ticked, as sent. */
-  ticked?: string[];
-  /** Fill in the blanks: what was in each blank, as sent. */
-  filled?: string[];
-  /** Matching, order, sort, click the picture: what was placed, as sent. */
-  given?: PlacedGiven;
-  /** A number answer as sent (plain form and unit). */
-  typed?: Reading;
-  /** This answer made the skill proficient. */
-  reached?: boolean;
-  /** Right on a question answered wrong earlier in this sitting (the Quest look's comeback line). */
-  comeback?: boolean;
-};
-
-/** Fill in the blanks: every blank has something in it (a dropdown chosen). */
-function blanksFilled(card: { blanks?: unknown[] | null }, fills: string[]) {
-  const n = card.blanks?.length ?? 0;
-  return n > 0 && Array.from({ length: n }, (_, i) => (fills[i] ?? "").trim() !== "").every(Boolean);
-}
-
-function formatSeconds(ms: number) {
-  const s = Math.round(ms / 1000);
-  if (s < 60) return `${s} s`;
-  return `${Math.floor(s / 60)} min ${s % 60} s`;
-}
-
-function speedText(f: AnswerFeedback) {
-  if (f.responseMs === null) return null;
-  const base = `Answered in ${formatSeconds(f.responseMs)}`;
-  if (f.previousResponseMs === null) return `${base}.`;
-  const diff = f.previousResponseMs - f.responseMs;
-  if (Math.abs(diff) < 1000) return `${base}, about the same as last time.`;
-  return `${base}, ${formatSeconds(Math.abs(diff))} ${diff > 0 ? "faster" : "slower"} than last time.`;
-}
 
 function sendEvent(
   attemptId: string,
@@ -159,15 +116,9 @@ export function AttemptRunner({ attempt, showTour = false }: { attempt: AttemptV
   const [overallPct, setOverallPct] = useState<number | null>(null);
   // Each skill's newest answers, for the next-goal meter (docs/game-mode-design.md).
   const [marks, setMarks] = useState<Record<string, boolean[] | null>>(attempt.marks ?? {});
-  const [selected, setSelected] = useState<string | null>(null);
-  // All that apply: the ticked boxes, in the order shown.
-  const [ticked, setTicked] = useState<string[]>([]);
-  // Fill in the blanks: what's in each blank.
-  const [fills, setFills] = useState<string[]>([]);
-  // Matching, order, sort, click the picture: what's placed so far.
-  const [given, setGiven] = useState<PlacedGiven | null>(null);
-  // A number question's boxes (docs/number-and-picture-questions-design.md).
-  const [typed, setTyped] = useState<TypedAnswer>(EMPTY_ANSWER);
+  // What the student has picked, ticked, typed or placed so far.
+  const answer = useCardAnswer();
+  const { reset: clearAnswer } = answer;
   const [error, setError] = useState<string | null>(null);
   // The Quest look (docs/game-mode-design.md, GQ1): the class's switch, unless
   // the student chose the plain look. If it couldn't be read, the page is plain.
@@ -242,15 +193,11 @@ export function AttemptRunner({ attempt, showTour = false }: { attempt: AttemptV
         setPhase("idle");
         return;
       }
-      setSelected(null);
-      setTicked([]);
-      setFills([]);
-      setGiven(null);
-      setTyped(EMPTY_ANSWER);
+      clearAnswer();
       setShown(r.value);
       setPhase(!strict || fullscreen() ? "card" : "gate");
     });
-  }, [attempt.attemptId, strict]);
+  }, [attempt.attemptId, strict, clearAnswer]);
 
   // Leaving: void the card on screen, or just log it.
   const depart = useCallback(
@@ -458,22 +405,10 @@ export function AttemptRunner({ attempt, showTour = false }: { attempt: AttemptV
   function check() {
     const card = shown;
     if (!card) return;
-    const multi = card.answerType === "choices";
-    const choice = card.answerType === "choice" ? selected : null;
-    const reading = card.answerType === "number" ? readAnswer(typed, card.asksUnit) : null;
-    // The boxes in the order shown (what the student sees is what is sent).
-    const boxes = multi ? card.choices.flatMap((c) => (ticked.includes(c.id) ? [c.id] : [])) : null;
-    // Fill in the blanks: one text per blank, in order.
-    const blanks = card.answerType === "blanks" ? (card.blanks ?? []).map((_, i) => fills[i] ?? "") : null;
-    const placed = isPlaced(card.answerType) && card.ask && given && leftToPlace(card.answerType, card.ask, given) === 0 ? given : null;
-    if (isPlaced(card.answerType)) {
-      if (!placed) return;
-    } else if (blanks) {
-      if (!blanksFilled(card, fills)) return;
-    } else if (card.answerType === "number" ? !reading : multi ? !boxes?.length : !choice) {
-      // Nothing chosen, or a number that can't be read: never sent, never counted.
-      return;
-    }
+    // Nothing chosen, or a number that can't be read: never sent, never counted.
+    const sent = answer.read(card);
+    if (!sent) return;
+    const { choice, boxes, blanks, placed, reading } = sent;
     setError(null);
     answering.current = true;
     startTransition(async () => {
@@ -944,115 +879,7 @@ export function AttemptRunner({ attempt, showTour = false }: { attempt: AttemptV
           </div>
           {/* A phone held sideways: the question and what's said about it at the left, the answers and the button at the right. */}
           <div className={`p-5 sideways:p-3 ${shown.answerType === "blanks" || isPlaced(shown.answerType) ? "" : "practice-sides"}`}>
-          <div className="side-question">
-          {shown.passage && <PassageView key={shown.passage.id} html={shown.passage.html} fold className="mb-4" />}
-          {shown.answerType === "blanks" ? (
-            <div className="text-xl leading-10 text-slate-900 sm:text-2xl sm:leading-11" data-testid="prompt">
-              <BlanksText
-                html={shown.promptHtml}
-                text={shown.prompt}
-                pictures={shown.pictures}
-                layout={shown.blanks ?? []}
-                values={phase === "feedback" ? (shown.filled ?? fills) : fills}
-                onChange={(i, v) => setFills((old) => {
-                  const next = [...old];
-                  next[i] = v;
-                  return next;
-                })}
-                onEnter={phase === "card" ? check : undefined}
-                disabled={phase === "feedback" || pending}
-                results={shown.feedback?.blanks?.results}
-                shown={shown.feedback?.blanks?.shown}
-                className="q-rich"
-              />
-            </div>
-          ) : (
-          <div className="text-xl leading-normal text-slate-900 sm:text-2xl sm:leading-normal sideways:text-lg" data-testid="prompt">
-            <QuestionText text={shown.prompt} html={shown.promptHtml} pictures={shown.pictures} className="whitespace-pre-wrap" />
-          </div>
-          )}
-          </div>
-          {shown.answerType === "blanks" ? null : isPlaced(shown.answerType) ? (
-            shown.ask && (
-              <PlacedAnswer
-                key={shown.itemId}
-                type={shown.answerType}
-                ask={shown.ask}
-                given={phase === "feedback" ? (shown.given ?? given) : given}
-                onChange={setGiven}
-                disabled={phase === "feedback" || pending}
-                marks={shown.feedback?.placed ?? null}
-                pictures={shown.pictures}
-              />
-            )
-          ) : shown.answerType === "number" ? (
-            <div className="side-answers mt-5">
-              <NumberAnswerInput
-                value={typed}
-                onChange={setTyped}
-                asksUnit={shown.asksUnit}
-                disabled={phase === "feedback" || pending}
-                onEnter={phase === "card" ? check : undefined}
-              />
-            </div>
-          ) : (
-          <fieldset className="side-answers mt-5" disabled={phase === "feedback" || pending}>
-            {shown.answerType === "choices" ? (
-              <legend className="mb-2 text-sm text-slate-600" data-testid="select-all">
-                {SELECT_ALL}
-              </legend>
-            ) : (
-              <legend className="sr-only">Choose an answer</legend>
-            )}
-            <div className="space-y-2">
-              {shown.choices.map((c, i) => {
-                const f = shown.feedback;
-                const multi = shown.answerType === "choices";
-                const isSelected = multi ? (shown.ticked ?? ticked).includes(c.id) : (shown.selected ?? selected) === c.id;
-                const isCorrect = multi ? Boolean(f?.choices?.correctChoiceIds.includes(c.id)) : f?.correctChoiceId === c.id;
-                // The Quest look's motion: a quick pop on a right answer, a gentle
-                // shake on a wrong one; none with reduced motion (the words stay).
-                const motion =
-                  quest && f && isSelected ? (isCorrect ? " motion-safe:animate-[quest-pop_400ms_ease-out]" : " motion-safe:animate-[quest-shake_400ms_ease-in-out]") : "";
-                const tone = f ? (isCorrect ? "answer-right" : isSelected ? "answer-wrong" : "answer-other") : isSelected ? "answer-on" : "";
-                return (
-                  <label key={c.id} className={`answer ${tone}${motion}${isSelected && f?.choiceFeedback?.[c.id] ? " flex-wrap" : ""}`}>
-                    {multi ? (
-                      <input
-                        type="checkbox"
-                        value={c.id}
-                        checked={isSelected}
-                        onChange={(e) => {
-                          const on = e.target.checked;
-                          setTicked((all) => (on ? [...all.filter((x) => x !== c.id), c.id] : all.filter((x) => x !== c.id)));
-                        }}
-                        className="sr-only"
-                      />
-                    ) : (
-                      <input
-                        type="radio"
-                        name={`choice-${shown.itemId}`}
-                        value={c.id}
-                        checked={isSelected}
-                        onChange={() => setSelected(c.id)}
-                        className="sr-only"
-                      />
-                    )}
-                    <span className={`answer-letter ${multi ? "rounded-md" : "rounded-full"}`}>
-                      {LETTERS[i]}
-                    </span>
-                    <span className="min-w-0 flex-1 text-lg leading-normal">
-                      <QuestionText as="span" text={c.body} html={c.body_html} pictures={shown.pictures} className="whitespace-pre-wrap text-slate-900" label="Picture in the choice" />
-                    </span>
-                    {f && isCorrect && <span className="text-sm font-bold text-accent-700">Correct answer</span>}
-                    {f && isSelected && !isCorrect && <span className="text-sm font-bold text-red-700">Your answer</span>}
-                    {f && isSelected && <PickedFeedback said={f.choiceFeedback?.[c.id]} />}
-                  </label>
-                );
-              })}
-            </div>
-          </fieldset>
-          )}
+          <CardBody shown={shown} answer={answer} done={phase === "feedback"} pending={pending} onEnter={phase === "card" ? check : undefined} motion={quest} />
 
           {phase === "card" ? (
             <div className="side-button mt-5 space-y-3">
@@ -1060,14 +887,7 @@ export function AttemptRunner({ attempt, showTour = false }: { attempt: AttemptV
               <button
                 type="button"
                 onClick={check}
-                disabled={
-                  (isPlaced(shown.answerType)
-                    ? !shown.ask || leftToPlace(shown.answerType, shown.ask, given) !== 0
-                    : shown.answerType === "blanks"
-                    ? !blanksFilled(shown, fills)
-                    : shown.answerType === "number" ? !readAnswer(typed, shown.asksUnit) : shown.answerType === "choices" ? ticked.length === 0 : !selected) ||
-                  pending
-                }
+                disabled={!answer.read(shown) || pending}
                 className={primaryButtonClass}
                 data-testid="check-answer"
               >
@@ -1108,87 +928,6 @@ export function AttemptRunner({ attempt, showTour = false }: { attempt: AttemptV
       )}
       </div>
      </div>
-    </div>
-  );
-}
-
-function Feedback({
-  feedback: f,
-  choices,
-  answerType,
-  objectiveTitle,
-  overallPct,
-  reached,
-  salty,
-}: {
-  feedback: AnswerFeedback;
-  choices: { id: string }[];
-  answerType: Shown["answerType"];
-  objectiveTitle: string;
-  overallPct: number | null;
-  reached: boolean;
-  /** Salty's reaction (the Quest look only). */
-  salty?: React.ReactNode;
-}) {
-  const letter = LETTERS[choices.findIndex((c) => c.id === f.correctChoiceId)];
-  const multi = f.choices ?? null;
-  const o = f.objective;
-  const speed = speedText(f);
-  return (
-    <div className="side-feedback mt-5 space-y-4" role="status">
-      <p className={`message items-center text-lg font-bold ${f.isCorrect ? "message-good text-accent-700" : "message-bad text-red-700"}`}>
-        <MessageIcon kind={f.isCorrect ? "good" : "bad"} />
-        <span data-testid="answer-result">
-        {f.isCorrect
-          ? "Correct!"
-          : f.placed && isPlaced(answerType)
-            ? `Not quite. ${marksLine(answerType, f.placed)}`
-            : f.blanks
-            ? blanksLine(f.blanks.results.filter(Boolean).length, f.blanks.results.length)
-            : multi
-            ? notQuiteLine(multi)
-            : f.numberAnswer
-              ? `${hintFor(f.offPart)} The answer: ${shownAnswerText(f.numberAnswer)}.`
-              : `Not quite. The answer is ${letter}.`}
-        </span>
-      </p>
-      {multi && !f.isCorrect && (
-        <p className="text-sm font-medium text-accent-800" data-testid="right-answers">
-          {answersLine(rightLetters(choices, multi.correctChoiceIds))}
-        </p>
-      )}
-      {reached && <GoalReached skill={objectiveTitle} />}
-      {salty}
-      {speed && (
-        <p className="text-sm text-slate-600" data-testid="speed-feedback">
-          {speed}
-        </p>
-      )}
-      {f.choiceFeedback && <p className="sr-only">{choices.flatMap((c) => f.choiceFeedback?.[c.id] ?? []).join(" ")}</p>}
-      {f.explanation && (
-        <div className="rounded-lg bg-slate-50 px-4 py-3 text-base">
-          <QuestionText text={f.explanation} html={f.explanationHtml} pictures={f.explanationPictures} className="whitespace-pre-wrap text-slate-700" label="Picture in the explanation" />
-        </div>
-      )}
-      {o && (
-        <p className="text-sm text-slate-600" data-testid="objective-feedback">
-          {reached ? null : o.mastered ? (
-            <strong className="text-accent-700">You&rsquo;re proficient in {objectiveTitle}.</strong>
-          ) : f.marks ? (
-            <>
-              <span className="font-medium text-slate-800">{objectiveTitle}:</span>{" "}
-              {goalText(Math.max(1, moreRightNeeded(f.marks, f.marks.length)))}
-            </>
-          ) : (
-            <>
-              <span className="font-medium text-slate-800">{objectiveTitle}:</span>{" "}
-              {Math.min(o.distinctAnswered, MASTERY_RULE.distinct)} of {MASTERY_RULE.distinct} different questions
-              answered · {o.windowCorrect} of your last 10 correct (need {MASTERY_RULE.windowRequired})
-            </>
-          )}
-          {overallPct !== null && <>{reached ? "" : " · "}Practice score {Math.round(overallPct)}%</>}
-        </p>
-      )}
     </div>
   );
 }

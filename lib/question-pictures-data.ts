@@ -135,10 +135,12 @@ export async function editorPictures(supabase: Supabase, questionId: string): Pr
 export async function cardPictures(
   supabase: Supabase,
   cards: { itemId: string; texts: (string | null | undefined)[]; ask?: unknown }[],
+  /** Where the cards are: practice, or "Practice what you missed". */
+  table: "attempt_items" | "missed_practice_cards" = "attempt_items",
 ): Promise<Record<string, PictureMap>> {
   const pictured = cards.filter((c) => askedPicture(c.ask) || c.texts.some((t) => hasPictures(t))).map((c) => c.itemId);
   if (pictured.length === 0) return {};
-  const { data, error } = await rowsFor(pictured, (some) => supabase.from("attempt_items").select("id, question_id").in("id", some).order("id"));
+  const { data, error } = await rowsFor(pictured, (some) => supabase.from(table).select("id, question_id").in("id", some).order("id"));
   if (error || !data) return {};
   const byQuestion = await picturesFor(supabase, data.map((r) => r.question_id as string), { explanations: true });
   return Object.fromEntries(data.map((r) => [r.id as string, byQuestion[r.question_id as string] ?? {}]));

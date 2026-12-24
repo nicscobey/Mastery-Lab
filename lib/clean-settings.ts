@@ -1,3 +1,4 @@
+import { isDays, isShare } from "@/lib/after-score";
 import { toPaperMinutes } from "@/lib/answer-files";
 import { isCalculator } from "@/lib/assessment-page";
 import { RELOAD } from "@/lib/db-errors";
@@ -18,7 +19,7 @@ export type Cleaned = { clean: Record<string, unknown>; error?: undefined } | { 
 const invalid: Cleaned = { error: RELOAD, retry: false };
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v) && Object.keys(v).length > 0;
 
-const BOOLEAN_KEYS = new Set(["shuffle_questions", "shuffle_choices", "one_at_a_time", "allow_back", "show_answers"]);
+const BOOLEAN_KEYS = new Set(["shuffle_questions", "shuffle_choices", "one_at_a_time", "allow_back", "show_answers", "practice_missed"]);
 
 export function cleanAssessmentSettings(settings: unknown): Cleaned {
   if (!isObject(settings)) return invalid;
@@ -39,6 +40,12 @@ export function cleanAssessmentSettings(settings: unknown): Cleaned {
       clean[key] = value;
     } else if (BOOLEAN_KEYS.has(key)) {
       if (typeof value !== "boolean") return invalid;
+      clean[key] = value;
+    } else if (key === "points_back") {
+      if (!isShare(value)) return invalid;
+      clean[key] = value;
+    } else if (key === "points_back_days") {
+      if (!isDays(value)) return invalid;
       clean[key] = value;
     } else if (key === "calculator") {
       if (!isCalculator(value)) return invalid;

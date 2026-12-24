@@ -1,3 +1,4 @@
+import { toDays, toShare } from "@/lib/after-score";
 import { io } from "next/cache";
 import { isCalculator, settingsFromDefaults, type AfterLock, type Calculator, type DueRule, type ItemSettings } from "@/lib/assessment-page";
 import { filesFor } from "@/lib/content-files-data";
@@ -44,6 +45,8 @@ export type AssessmentPage = {
   settings: AssessmentSettings;
   defaults: ItemSettings;
   activityId: string;
+  /** Students whose grade has points earned back by practicing. */
+  backEarners: number;
   categories: { id: string; name: string; weight: number }[];
   periods: PagePeriod[];
   rows: AssignedRow[];
@@ -60,10 +63,10 @@ export async function getAssessmentPage(content: ClassContent, testId: string): 
   // The Test student's work locks an item too, until it's reset.
   const everyone = await createClient({ showTestStudent: true });
   const periodIds = content.periods.map((p) => p.id);
-  const [test, code, activity, categories, defaults, rows, attempts, classes] = await Promise.all([
+  const [test, code, activity, categories, defaults, rows, attempts, classes, earners] = await Promise.all([
     supabase
       .from("assessments")
-      .select("title, instructions, instructions_html, one_at_a_time, allow_back, calculator, reference_sheet_ids, results_release, show_answers, code_lock_after, attempts_allowed, attempt_wait, updated_at")
+      .select("title, instructions, instructions_html, one_at_a_time, allow_back, calculator, reference_sheet_ids, results_release, show_answers, practice_missed, points_back, points_back_days, code_lock_after, attempts_allowed, attempt_wait, updated_at")
       .eq("id", testId)
       .single(),
     supabase.from("assessment_access_codes").select("code").eq("assessment_id", testId).maybeSingle(),
@@ -80,8 +83,9 @@ export async function getAssessmentPage(content: ClassContent, testId: string): 
     periodIds.length
       ? supabase.from("classes").select("id, school_period_id, school_periods(school_calendar_id, school_calendars(time_zone))").in("id", periodIds)
       : Promise.resolve({ data: [] as never[], error: null }),
+    supabase.rpc("points_back_earners", { p_assessment_id: testId }),
   ]);
-  if (test.error || code.error || activity.error || categories.error || defaults.error || rows.error || attempts.error || classes.error) {
+  if (test.error || code.error || activity.error || categories.error || defaults.error || rows.error || attempts.error || classes.error || earners.error) {
     throw new Error("Could not load this assessment.");
   }
 
@@ -105,6 +109,9 @@ export async function getAssessmentPage(content: ClassContent, testId: string): 
     sheets: allowedSheets(t.reference_sheet_ids),
     release: t.results_release as ResultsRelease,
     showAnswers: Boolean(t.show_answers),
+    practiceMissed: Boolean(t.practice_missed),
+    pointsBack: toShare(t.points_back),
+    pointsBackDays: toDays(t.points_back_days),
     codeLockAfter: (t.code_lock_after as number | null) ?? null,
     attemptCounts: builder.test.attemptCounts,
     attemptsAllowed: toAttemptsAllowed(t.attempts_allowed),
@@ -127,6 +134,7 @@ export async function getAssessmentPage(content: ClassContent, testId: string): 
     settings,
     defaults: settingsFromDefaults(course.assessment),
     activityId: activity.data.id as string,
+    backEarners: Number(earners.data ?? 0),
     categories: (categories.data ?? []).map((c) => ({ id: c.id as string, name: c.name as string, weight: Number(c.weight) })),
     periods: content.periods.map((p) => ({
       id: p.id,

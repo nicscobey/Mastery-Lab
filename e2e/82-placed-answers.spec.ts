@@ -231,6 +231,9 @@ test("3. a student answers them in the quiz, with part of the points", async ({ 
   const of = (kind: Kind) => list.filter({ hasText: PROMPTS[kind] });
   await expect(of("match")).toContainText("Partly right: 1 of 3 points");
   await expect(of("match")).toContainText("1 of 3 is matched right.");
+  // The one that cost no points is behind "Show all" (docs/after-score-design.md).
+  await expect(of("order")).toHaveCount(0);
+  await main.getByTestId("show-all-answers").click();
   await expect(of("order")).toContainText("Right");
   await expect(of("sort")).toContainText("Partly right: 2.25 of 3 points");
   await expect(of("click")).toContainText("Your click");
