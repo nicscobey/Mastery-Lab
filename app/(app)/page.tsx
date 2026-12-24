@@ -1,11 +1,13 @@
 import { PageSkeleton } from "@/app/ui/page-top";
 import type { Metadata } from "next";
 import { Suspense } from "react";
-import { ParentHome } from "@/app/ui/parent-home";
+import { redirect } from "next/navigation";
+import { ObserverHome } from "@/app/ui/observers/observer-home";
 import { StudentHome } from "@/app/ui/student-home";
 import { TeacherDashboard } from "@/app/ui/teacher-dashboard";
 import Link from "next/link";
 import { requireUser } from "@/lib/auth";
+import { OBSERVERS } from "@/lib/paths";
 import { getStudentCourses } from "@/lib/student-pages-data";
 
 export const metadata: Metadata = {
@@ -25,9 +27,10 @@ export default function DashboardPage() {
 // Reads the session, so it streams in behind the Suspense boundary.
 async function Dashboard() {
   const user = await requireUser();
-  // An observer who isn't in any class themselves: Home is their students.
-  if (user.isParent && !user.isTeacher && (await getStudentCourses(user.id)).length === 0) {
-    return <ParentHome />;
+  // Not in any class themselves: an observer's Home is their student, and the school office has one page.
+  if ((user.isParent || (user.isOffice && !user.isAdmin)) && !user.isTeacher && (await getStudentCourses(user.id)).length === 0) {
+    if (!user.isParent) redirect(OBSERVERS);
+    return <ObserverHome />;
   }
   const nameBanner = user.hasDefaultName && (
     <p className="mb-4 rounded-lg border border-brand-200 bg-brand-50 px-4 py-3 text-sm text-brand-900" data-testid="name-banner">

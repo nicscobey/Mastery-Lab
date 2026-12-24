@@ -1,23 +1,27 @@
 "use client";
 
 import { useActionState, useEffect, useId, useState } from "react";
+import { inputClass } from "@/app/ui/form-styles";
 import { useFreshAfterSubmit } from "@/app/ui/use-fresh-after-submit";
 import { login, signup } from "@/lib/auth-actions";
 
-const inputClass =
-  "mt-1 block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:border-brand-500 focus:outline-2 focus:outline-brand-500/30";
-
-export function AuthForm({ mode }: { mode: "login" | "signup" }) {
+export function AuthForm({ mode, children }: { mode: "login" | "signup"; /** Hidden fields. */ children?: React.ReactNode }) {
   const { generation, markSubmitted } = useFreshAfterSubmit();
-  return <AuthFormFields key={generation} mode={mode} onSubmit={markSubmitted} />;
+  return (
+    <AuthFormFields key={generation} mode={mode} onSubmit={markSubmitted}>
+      {children}
+    </AuthFormFields>
+  );
 }
 
 function AuthFormFields({
   mode,
   onSubmit,
+  children,
 }: {
   mode: "login" | "signup";
   onSubmit: () => void;
+  children?: React.ReactNode;
 }) {
   const id = useId();
   const [state, action, pending] = useActionState(
@@ -39,6 +43,7 @@ function AuthFormFields({
 
   return (
     <form action={action} onSubmit={onSubmit} className="space-y-4" noValidate>
+      {children}
       <div>
         <label htmlFor={`${id}-email`} className="block text-sm font-medium text-slate-700">
           Email

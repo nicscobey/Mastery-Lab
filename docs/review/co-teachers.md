@@ -1,7 +1,6 @@
 # Co-teachers, helpers and private notes (Nic, Dec 24, 2026)
 
-Branch `claude/co-teachers`, on the release with work for some students, Help and Admin ›
-People. How it works and why:
+Branch `claude/co-teachers`, on release 14 (`claude/release-14`). How it works and why:
 `docs/co-teachers-design.md`.
 
 - **Class Settings › Teachers:** the main teacher adds a **co-teacher** (everything except
@@ -47,7 +46,8 @@ select count(*) from pg_proc where pronamespace = 'public'::regnamespace and pro
 9. **Groups and "who gets it" are for co-teachers, not helpers.** Lists that said "only you
    see" say "only the class's teachers" once someone else teaches the class.
 10. **Admin › People** counts the classes a teacher helps with among theirs.
-11. **Merging two classes** doesn't bring the other class's teachers along.
+11. **Helpers don't see a student's observers,** since that panel now has their emails.
+12. **Merging two classes** doesn't bring the other class's teachers along.
 
 ## Checks
 

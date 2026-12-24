@@ -16,12 +16,12 @@ export type Family = {
   courseName: string;
 };
 
-/** `linked`: the parent has already entered the student's family code. */
+/** `linked`: the parent already follows the student. */
 export async function seedFamily(label: string, linked = false): Promise<Family> {
   const local = localSupabase();
   process.env.DATABASE_URL = local.dbUrl;
   const { Session } = await import("../supabase/tests/lib/db.mjs");
-  const { createCourse, createObjective, createPublishedReview, practice, startAttempt } = await import("../supabase/tests/lib/fixtures.mjs");
+  const { createCourse, createObjective, createPublishedReview, linkObserver, practice, startAttempt } = await import("../supabase/tests/lib/fixtures.mjs");
   const tag = `${label}-${Math.random().toString(36).slice(2, 7)}`;
   const s = await Session.open(`e2e-family-${tag}`);
   try {
@@ -68,10 +68,7 @@ export async function seedFamily(label: string, linked = false): Promise<Family>
     await startAttempt(s, student.id, assignment);
     await practice(s, student.id, assignment, 3);
     const parent = await loginUser("family-parent", "Jordan Park");
-    if (linked) {
-      const [{ made }] = await s.as(student.id, "select public.make_family_code() as made");
-      await s.as(parent.id, "select public.link_family_code($1)", [made.code]);
-    }
+    if (linked) await linkObserver(s, parent.id, student.id);
     const stranger = await loginUser("family-stranger", "Sam Stranger");
     return {
       student: { ...student, name: "Kim Park" },

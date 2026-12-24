@@ -4,6 +4,8 @@ import { getClassTeachers } from "@/lib/class-staff-data";
 import { StudentNotes } from "@/app/ui/student-notes";
 import { EditorsOnly } from "@/app/ui/class-role";
 import { SeeAsStudent } from "@/app/ui/see-as-student";
+import { HomePanel } from "@/app/ui/home/panels";
+import { StudentFollowers } from "@/app/ui/observers/who-follows";
 import { PageTop } from "@/app/ui/page-top";
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -20,6 +22,7 @@ import { StarWeeks } from "@/app/ui/star-weeks";
 import { StudentSettings, UnitPicker } from "@/app/ui/student-settings";
 import { StatusBadge } from "@/app/ui/student-class-list";
 import { requireClassTeacher } from "@/lib/class-access";
+import { firstNameOf } from "@/lib/class-overview";
 import { KindTag } from "@/app/ui/kind-tag";
 import { AcceptLateWork } from "@/app/ui/lab-assignment-forms";
 import { formatScore, labStatusText } from "@/lib/lab-grades";
@@ -30,7 +33,7 @@ import { classPath, classStudentsPath, labActivityPath, practiceStudentPath, stu
 import { markHelped } from "@/lib/student-actions";
 import { SKILL_STATUS_LABEL, lastAnswersLabel, neighbors } from "@/lib/student-labels";
 import { getClassStudent, getClassStudents, type StudentSkillRow, type StudentWorkItem } from "@/lib/students";
-import { getStudentParents } from "@/lib/family";
+import { getStudentObservers } from "@/lib/family";
 
 export const metadata: Metadata = {
   title: "Student",
@@ -74,10 +77,10 @@ async function Student({
   // First: the class grade is only for a student of this teacher's class.
   const student = await getClassStudent(teacherId, courseId, studentId);
   if (!student) notFound();
-  const [grade, roster, parents, notes, teachers] = await Promise.all([
+  const [grade, roster, observers, notes, teachers] = await Promise.all([
     getStudentClassGrade(courseId, studentId, semester),
     getClassStudents(teacherId, courseId),
-    getStudentParents(studentId),
+    getStudentObservers(studentId),
     getStudentNotes(courseId, studentId),
     getClassTeachers(courseId),
   ]);
@@ -132,12 +135,6 @@ async function Student({
               {student.activePeriods.length > 0 ? student.activePeriods.map((p) => p.label).join(" and ") : "Not in a period"}
               {" · last active "}
               <RelativeDay value={student.lastActiveAt} lowercase />
-              {parents && parents.length > 0 && (
-                <span data-testid="student-family">
-                  {" · observers: "}
-                  {parents.map((p) => p.name).join(", ")}
-                </span>
-              )}
             </p>
           </div>
           <div className="flex flex-wrap gap-2">
@@ -245,18 +242,23 @@ async function Student({
               sharedWith={whoSeesShared(teachers, student.activePeriods.map((p) => p.id))}
             />
           </div>
-        <EditorsOnly>
-          <StudentSettings
-            courseId={courseId}
-            studentId={studentId}
-            name={student.name}
-            className={content.course.name}
-            extraTime={student.extraTime}
-            period={primary}
-            periods={openPeriods}
-            carry={student.carry}
-          />
-        </EditorsOnly>
+          <EditorsOnly>
+            <StudentSettings
+              courseId={courseId}
+              studentId={studentId}
+              name={student.name}
+              className={content.course.name}
+              extraTime={student.extraTime}
+              period={primary}
+              periods={openPeriods}
+              carry={student.carry}
+            />
+          </EditorsOnly>
+          {observers && (
+            <HomePanel title="Observers" testId="student-family">
+              <StudentFollowers observers={observers} firstName={firstNameOf(student.name)} />
+            </HomePanel>
+          )}
         </div>
       </div>
     </div>

@@ -150,7 +150,7 @@ const RPCS = [
   // Cleaning up unused pictures and files: the teacher's log.
   'my_file_cleanups',
   // Parents (20270215120100): the student's family code, the parent's link and read-only view.
-  'make_family_code', 'my_family', 'link_family_code', 'my_linked_students', 'parent_student_view', 'student_parents', 'remove_parent_link',
+  'my_family', 'my_linked_students', 'parent_student_view', 'student_parents', 'remove_parent_link',
   // The class grade: a student's own, one student's for their teacher, and the Grades table's setup.
   'my_class_grade', 'student_class_grade', 'class_grade_setup', 'set_item_points',
   // Points or percent on the Grades page: the class's default and an item's own.
@@ -205,6 +205,11 @@ const RPCS = [
   'add_class_teacher', 'change_class_teacher', 'remove_class_teacher', 'leave_class', 'hand_over_class', 'dismiss_class_notice', 'set_class_work_on_home',
   'class_access', 'class_teachers', 'class_teacher_names', 'my_shared_classes', 'my_class_teachers',
   'student_notes_of', 'student_note_counts', 'notes_while_grading', 'add_student_note', 'delete_student_note', 'show_note_while_grading', 'grading_open', 'hand_in_history',
+  // The school office invites observers (docs/observers-design.md); joining and sign-in links are also anon's.
+  'accept_observer_invitation', 'add_invited_student', 'add_office_staff', 'am_i_office', 'cancel_observer_invitation', 'confirm_observer_email',
+  'make_observer_invitations', 'make_observer_sign_in_link', 'observer_invitation_info', 'observer_new_scores', 'observer_sign_in_link_name', 'observer_work',
+  'office_observers', 'office_staff_list', 'office_students', 'prove_my_email', 'remake_observer_invitation', 'remove_office_staff',
+  'save_school_office', 'school_office_contact', 'set_invited_student', 'set_observer_student', 'student_observers', 'use_observer_sign_in_link',
   // Admin › People (docs/admin-pages-design.md). check_sign_in runs before every request.
   'admin_people', 'admin_person', 'admin_set_sign_in', 'admin_sign_out_everywhere', 'admin_rename_person', 'admin_change_email', 'admin_set_admin',
   'check_sign_in',
@@ -219,8 +224,10 @@ const RPCS = [
 // key; file_cleanup_may_remove is the bucket's rule for Storage's removal as anon).
 const ANON_RPCS = [
   'add_hand_in_phone_page', 'calendar_feed', 'calendars_to_sync', 'check_sign_in', 'claim_unused_files', 'file_cleanup_may_remove',
-  'finish_file_cleanup', 'hand_in_phone_info', 'keep_alive',
-  'record_school_calendar_sync_error_by_key', 'redeem_hand_in_phone_code', 'sync_school_calendar_by_key',
+  'finish_file_cleanup', 'hand_in_phone_info', 'join_as_observer', 'keep_alive',
+  // Joining as an observer, or a one-time sign-in link: the code or link is what they have. And the office's phone and email.
+  'observer_invitation_info', 'observer_sign_in_link_name',
+  'record_school_calendar_sync_error_by_key', 'redeem_hand_in_phone_code', 'school_office_contact', 'sync_school_calendar_by_key', 'use_observer_sign_in_link',
 ];
 const RLS_HELPERS = [
   // A picture sent with Help: its sender, and an admin.
@@ -314,10 +321,10 @@ after(async () => {
   await s.close();
 });
 
-test('173 tables, all with RLS enabled', async () => {
+test('180 tables, all with RLS enabled', async () => {
   const rows = await s.query(`select c.relname, c.relrowsecurity from pg_class c
     join pg_namespace n on n.oid = c.relnamespace where n.nspname = 'public' and c.relkind = 'r'`);
-  assert.equal(rows.length, 173);
+  assert.equal(rows.length, 180);
   assert.deepEqual(rows.filter((r) => !r.relrowsecurity).map((r) => r.relname), []);
 });
 
@@ -357,7 +364,7 @@ test('authenticated: SELECT on 161 tables (not calendar_feeds, parent_family_cod
   assert.deepEqual(writes, []);
 });
 
-test('anon and service_role: no table, column, sequence or private-schema access; anon executes only calendar_feed, keep_alive, the calendar sync, the hand-in phone and the check before every request; service_role only that check', async () => {
+test('anon and service_role: no table, column, sequence or private-schema access; anon executes only calendar_feed, keep_alive, the calendar sync, the hand-in phone, joining as an observer and the check before every request; service_role only that check', async () => {
   for (const role of ['anon', 'service_role']) {
     const tables = await s.query(`select c.relname from pg_class c join pg_namespace n on n.oid = c.relnamespace
       where n.nspname in ('public', 'private') and c.relkind in ('r', 'v', 'S')
@@ -372,7 +379,7 @@ test('anon and service_role: no table, column, sequence or private-schema access
   }
 });
 
-test('authenticated can execute exactly the 476 RPCs, 67 RLS helpers and 18 view helpers; no function is executable by PUBLIC', async () => {
+test('authenticated can execute exactly the 498 RPCs, 67 RLS helpers and 18 view helpers; no function is executable by PUBLIC', async () => {
   const rows = await s.query(`select n.nspname, p.proname from pg_proc p join pg_namespace n on n.oid = p.pronamespace
     where n.nspname in ('public', 'private') and has_function_privilege('authenticated', p.oid, 'EXECUTE')
     order by 1, 2`);
@@ -414,6 +421,8 @@ test('function security configuration', async () => {
     ...ANON_RPCS.filter((n) => n !== 'keep_alive' && !RPCS.includes(n)).map((n) => `public.${n}`),
     ...RLS_HELPERS.map((n) => `private.${n}`),
     'private.handle_new_user',
+    // Kept, but nobody may call them: students no longer make observer codes.
+    'public.link_family_code', 'public.make_family_code',
     // Writes a grade's history, which nobody else may.
     'private.log_grade_change',
     // Writes who gave a hand-in's score, which nobody else may.

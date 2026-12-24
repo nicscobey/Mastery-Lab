@@ -23,7 +23,7 @@ grades.
 - The page, browser, screen size and time go with the message, and the panel says so before
   it's sent.
 - **What you've sent** has each message with New, Planned, Fixed or Won't do, and any
-  message back. News says when one changes. Observers have no News list, so Help tells them
+  message back. News says when one changes. Observers and the school office have no News list, so Help tells them
   to look there.
 - A page that doesn't load has **Tell us what happened**, which opens the same panel.
 - Messages are plain text, not the editor: they go to the people who run STEMwise, not to

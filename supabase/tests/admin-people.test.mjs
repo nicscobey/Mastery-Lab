@@ -5,7 +5,7 @@ import test, { after, before } from 'node:test';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import { Session } from './lib/db.mjs';
-import { createAdmin, createCourse, createTeacher, createUser, enrollStudent } from './lib/fixtures.mjs';
+import { createAdmin, createCourse, createTeacher, createUser, enrollStudent, linkObserver } from './lib/fixtures.mjs';
 
 let s;
 let admin;
@@ -23,8 +23,7 @@ before(async () => {
   await rename(f.kim, `Kim Park${tag}`);
   await rename(f.sam, `Sam Ortiz${tag}`);
   await rename(f.alex, `Alex Guardian${tag}`);
-  const { r } = await one(f.kim, 'select public.make_family_code() as r');
-  await one(f.alex, 'select public.link_family_code($1) as r', [r.code]);
+  await linkObserver(s, f.alex, f.kim);
 });
 after(async () => {
   await s.close();

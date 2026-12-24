@@ -30,7 +30,7 @@ import { helpPicture, joinHelp, setHelpStatus, splitHelp, undoHelpStatus } from 
 // that's open beside it (on a phone: the list, then the one you open).
 
 const LOST = "That didn’t save. Check your connection, then try again.";
-type From = "all" | "student" | "teacher" | "observer";
+type From = "all" | "student" | "teacher" | "observer" | "office";
 const isFrom = (n: HelpNote, from: From) => from === "all" || n.role === from || (from === "teacher" && n.role === "admin");
 
 export function HelpInbox({ notes }: { notes: HelpNote[] }) {
@@ -84,6 +84,7 @@ export function HelpInbox({ notes }: { notes: HelpNote[] }) {
             <option value="student">Students</option>
             <option value="teacher">Teachers</option>
             <option value="observer">Observers</option>
+            <option value="office">School office</option>
           </select>
         </div>
         <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-4 lg:grid-cols-[minmax(0,1fr)_26rem]">

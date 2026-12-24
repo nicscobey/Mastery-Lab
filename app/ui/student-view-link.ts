@@ -30,6 +30,8 @@ const SAY = "stemwise-student-view-say";
 
 /** Loads a page, tells the other tabs, and leaves words for the new page to say. */
 export function goTo(path: string, say: string) {
+  // This page is over: the words are the next one's, even if it's slow to go.
+  leaving = true;
   try {
     sessionStorage.setItem(SAY, say);
   } catch {

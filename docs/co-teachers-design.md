@@ -62,7 +62,8 @@ Questions students report go to the main teacher and co-teachers, who can fix th
 
 Dashboard, Units, Students (without Groups) and Grades, for their periods, with a line on top saying what
 they can do. Units is a list to open, not to change. Opening an item shows its results and
-what students see. There are no class codes and no "See as a student".
+what students see. There are no class codes, no "See as a student", and no list of a
+student's observers and their emails.
 
 ## 5. Grading together
 
@@ -86,6 +87,9 @@ what students see. There are no class codes and no "See as a student".
 
 Students and observers see the main teacher and co-teachers with the contact details each
 one chose, and helpers by name and period only. A helper's address isn't sent to the page.
+
+Everywhere else one teacher is named (an observer's class list, new scores, class news, Admin),
+it's the main teacher, also after a handover.
 
 ## 8. Limits
 

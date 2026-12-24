@@ -160,6 +160,9 @@ begin
   perform pg_temp.change('public.student_parents', 'c.teacher_id = v_uid', '(c.teacher_id = v_uid or c.id' || c || ')');
 end;
 $$;
+-- A student's observers, with their email: for the class's teachers, not helpers.
+select pg_temp.change('public.student_observers', 'c.teacher_id = v_uid', '(c.teacher_id = v_uid or exists (
+         select 1 from private.staff_periods(v_uid) p where p.class_id = c.id and p.role <> ''helper''))');
 select pg_temp.change('public.closed_units', 'co.id = p_course_id and co.teacher_id = v_uid)', 'co.id = p_course_id and (co.teacher_id = v_uid or co.id = any (private.shared_course_ids())))');
 select pg_temp.change('public.syllabus_of', 'v_course.teacher_id = v_uid', 'v_course.teacher_id = v_uid or v_course.id = any (private.shared_course_ids())');
 select pg_temp.change('public.video_question_picture_files', 'q.teacher_id = (select auth.uid())', '(q.teacher_id = (select auth.uid()) or private.shares(''video_question'', q.id))');
@@ -351,5 +354,18 @@ select pg_temp.change('public.admin_people', 'from public.courses co
 select pg_temp.change('public.admin_person', 'co.teacher_id = p.id', 'co.id in (select w.course_id from private.who_teaches w where w.teacher_id = p.id)');
 select pg_temp.change('public.admin_person', 'where c.course_id = co.id and c.archived_at is null', 'where c.course_id = co.id and c.archived_at is null and c.id in (select w.class_id from private.who_teaches w where w.teacher_id = p.id)', 2);
 select pg_temp.change('public.admin_person', 't.id = co.teacher_id', 't.id = private.main_teacher(co.id)');
+
+-- ---------------------------------------------------------------------------
+-- 8. "The teacher", for students, observers and admins: the main one, also after a handover
+-- ---------------------------------------------------------------------------
+
+select pg_temp.change('public.parent_student_view', 'tp.id = c.teacher_id', 'tp.id = private.main_teacher(c.course_id)');
+select pg_temp.change('public.my_scores', 'tp.id = c.teacher_id', 'tp.id = private.main_teacher(c.course_id)', 2);
+select pg_temp.change('public.my_groups', 'tp.id = s.teacher_id', 'tp.id = private.main_teacher(s.course_id)');
+select pg_temp.change('public.pick_teams', 'tp.id = s.teacher_id', 'tp.id = private.main_teacher(s.course_id)');
+select pg_temp.change('private.student_posts', 't.id = p.teacher_id', 't.id = private.main_teacher(c.course_id)');
+select pg_temp.change('public.admin_grading', 'p.id = co.teacher_id', 'p.id = private.main_teacher(co.id)');
+select pg_temp.change('public.admin_closing', 'p.id = co.teacher_id', 'p.id = private.main_teacher(co.id)');
+select pg_temp.change('public.admin_closing', 't.id = co.teacher_id', 't.id = private.main_teacher(co.id)');
 
 drop function pg_temp.change(text, text, text, integer);

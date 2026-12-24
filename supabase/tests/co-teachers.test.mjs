@@ -6,7 +6,7 @@ import test, { after, before } from 'node:test';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import { Session } from './lib/db.mjs';
-import { createAdmin, createAssignment, createCourse, createObjective, createPublishedReview, createTeacher, createUser, enrollStudent, practice } from './lib/fixtures.mjs';
+import { createAdmin, createAssignment, createCourse, createObjective, createPublishedReview, createTeacher, createUser, enrollStudent, linkObserver, practice } from './lib/fixtures.mjs';
 
 let s;
 let admin;
@@ -133,6 +133,8 @@ test('every kind of thing with an id is known, so nothing can be named that isn\
     hand_in_phone_codes: 'the student\'s own', hand_in_phone_pages: 'the student\'s own', parent_family_codes: 'the student\'s own',
     result_discrepancy_reviews: 'never given to a function', semester_grades: 'the office\'s functions', semester_grade_requests: 'the office\'s functions', term_dates: 'the office\'s',
     assessment_assignment_changes: 'never given to a function', class_posts: 'known by the periods it is for',
+    office_staff: 'the office\'s', observer_invitations: 'the office\'s', observer_invitation_students: 'the office\'s', observer_sign_in_links: 'the office\'s',
+    observer_events: 'the office\'s',
     help_notes: 'the sender\'s own, and the office\'s', question_notes: 'its functions ask for each one\'s class',
   };
   const tables = await s.owner(`select c.table_name as name from information_schema.columns c join information_schema.tables t using (table_schema, table_name)
@@ -151,7 +153,7 @@ test('every teacher function asks who the caller acts for with every id it is gi
     'Makes something of their own': ['create_class', 'create_course'],
     'Their own calendar': ['copy_last_year_calendar', 'link_school_period', 'save_school_calendar'],
     'Their own files, comments and choices': ['forget_content_file', 'my_file_cleanups', 'my_storage', 'register_content_file', 'remove_teacher_comment', 'save_teacher_comment', 'set_show_seen'],
-    'Asks inside, for each class': ['dismiss_question_notes', 'dismiss_student_from_home', 'save_teacher_contact', 'student_emails', 'student_parents', 'teacher_class_posts', 'teacher_dated_work',
+    'Asks inside, for each class': ['student_observers', 'dismiss_question_notes', 'dismiss_student_from_home', 'save_teacher_contact', 'student_emails', 'student_parents', 'teacher_class_posts', 'teacher_dated_work',
       'teacher_day', 'teacher_news_events', 'teacher_question_notes', 'work_to_grade'],
     'Rubrics shared with the school': ['other_teachers', 'share_rubric', 'shared_rubrics'],
     'Who teaches a class, and notes': ['class_access', 'delete_student_note', 'dismiss_class_notice', 'leave_class', 'my_shared_classes', 'set_class_work_on_home', 'show_note_while_grading'],
@@ -470,6 +472,13 @@ test('handing a class over: one main teacher, who alone can hand it back', async
   await rejects(call(a, 'leave_class($1)', [c.courseId]), '42501');
   assert.deepEqual(await s.as(kid, 'select name from public.my_class_teachers()'), await s.owner('select display_name as name from public.profiles where id = $1', [a]));
   assert.deepEqual((await call(kid, 'my_class_overview($1)', [c.courseId])).teachers.map((p) => p.role), ['co_teacher']);
+  // Everyone else is told the new one's name too.
+  const [{ name }] = await s.owner('select display_name as name from public.profiles where id = $1', [a]);
+  const observer = await createUser(s, 'parent');
+  await linkObserver(s, observer, kid);
+  assert.equal((await call(observer, 'parent_student_view($1)', [kid])).classes[0].teacher, name);
+  await call(a, "save_class_post(null, 'Hello', '<p>Hi</p>', $1::uuid[], 'now', null, '7')", [[c.periods[0].id]]);
+  assert.deepEqual((await s.owner('select teacher from private.student_posts($1)', [kid])).map((r) => r.teacher), [name]);
   await call(a, 'hand_over_class($1, $2)', [c.courseId, t]);
   assert.deepEqual((await call(t, 'class_teachers($1)', [c.courseId])).map((p) => [p.teacher_id, p.role]), [[t, 'main'], [a, 'co_teacher']]);
 });
@@ -506,7 +515,11 @@ test('private notes: the author, or the class\'s teachers; never the student or 
   // Nobody reads the table itself, and nothing a student or observer calls carries one.
   for (const who of [x.t, ana]) await rejects(s.as(who, 'select * from public.student_notes'), '42501');
   const observer = await createUser(s, 'parent');
-  await call(observer, 'link_family_code($1)', [(await call(ana, 'make_family_code()')).code]);
+  await linkObserver(s, observer, ana);
+  // Who follows a student, with their email: the class's teachers, not helpers.
+  const follows = async (who) => (await call(who, 'student_observers($1)', [ana]))?.joined.length ?? null;
+  assert.deepEqual([await follows(x.t), await follows(x.all), await follows(x.one), await follows(x.helperOne), await follows(x.stranger)], [1, 1, 1, null, null]);
+  assert.equal(await call(x.one, 'student_observers($1)', [ben]), null);
   const text = JSON.stringify([await call(observer, 'family_class_overview($1, $2)', [ana, chem.courseId]), await call(observer, 'observer_grades_page($1, $2)', [ana, chem.courseId]),
     await call(observer, 'parent_student_view($1)', [ana]), await call(ana, 'my_class_overview($1)', [chem.courseId]), await everything(ana), await everything(observer)]);
   for (const words of ['table 2', 'directions aloud', 'About Period']) assert.ok(!text.includes(words), words);

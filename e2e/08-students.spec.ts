@@ -34,7 +34,7 @@ test.describe("teacher", () => {
     await expect(manage).toHaveAttribute("href", `${cls}/periods`);
     await expect(page.getByRole("region", { name: /Period 2/ }).getByRole("link", { name: "Manage periods" })).toHaveCount(0);
     const headers = page.getByRole("columnheader");
-    await expect(headers).toHaveText(["Student", "Period", "Last active", "Unit 2: Moles skills", "Extra time", "Practice days (7)", "Stars (7)", "Needs attention"]);
+    await expect(headers).toHaveText(["Student", "Period", "Last active", "Unit 2: Moles skills", "Extra time", "Practice days (7)", "Stars (7)", "Private notes", "Needs attention"]);
     await expect(row(page, students.avery.name).getByRole("cell").nth(3)).toHaveText("1.5×");
 
     await page.getByRole("group", { name: "Show period" }).getByRole("link", { name: "P3", exact: true }).click();

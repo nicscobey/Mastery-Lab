@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import { Suspense } from "react";
 import { PostList } from "@/app/ui/class-news/post-list";
 import { PostsRead } from "@/app/ui/class-news/posts-read";
@@ -9,10 +10,10 @@ import { EmptyLine } from "@/app/ui/home/panels";
 import { SeeAllPage } from "@/app/ui/home/see-all-page";
 import { PageSkeleton } from "@/app/ui/page-top";
 import { requireUser, type CurrentUser } from "@/lib/auth";
-import { andList } from "@/lib/class-news";
-import { getFamilyClassNews, getMyClassNews, getTeacherPosts } from "@/lib/class-news-data";
+import { getMyClassNews, getTeacherPosts } from "@/lib/class-news-data";
 import { filesFor } from "@/lib/content-files-data";
-import { classNewsPath, classPath, newClassNewsPath } from "@/lib/paths";
+import { classNewsPath, classPath, newClassNewsPath, observedPath } from "@/lib/paths";
+import { lastStudent } from "@/lib/observed-student";
 import { createClient } from "@/lib/supabase/server";
 import { getPeriodChoices } from "@/lib/teacher-home-data";
 
@@ -35,10 +36,10 @@ export default function ClassNewsPage({ searchParams }: PageProps<"/class-news">
 
 async function News({ courseId, observed }: { courseId: string | null; observed: boolean }) {
   const user = await requireUser();
-  if (observed && user.isParent) return <ObserverNews />;
+  if (observed && user.isParent) return observerNews();
   if (user.isTeacher) return <TeacherNews user={user} courseId={courseId} />;
   const mine = await getMyClassNews();
-  if (user.isParent && mine.length === 0) return <ObserverNews />;
+  if (user.isParent && mine.length === 0) return observerNews();
   return <StudentNews courseId={courseId} />;
 }
 
@@ -91,29 +92,8 @@ async function StudentNews({ courseId }: { courseId: string | null }) {
   );
 }
 
-async function ObserverNews() {
-  const posts = await getFamilyClassNews();
-  const files = await filesFor(await createClient(), ...posts.map((p) => p.html));
-  return (
-    <SeeAllPage title="Class news" back={{ href: "/family", label: "Students" }}>
-      {posts.length === 0 ? (
-        <div className="panel">
-          <EmptyLine>No class news yet.</EmptyLine>
-        </div>
-      ) : (
-        <PostList
-          files={files}
-          posts={posts.map((p) => ({
-            ...p,
-            isNew: false,
-            line: (
-              <>
-                <strong className="text-slate-900">{andList(p.students.map((s) => s.name))}</strong> · {p.course} · {p.teacher}
-              </>
-            ),
-          }))}
-        />
-      )}
-    </SeeAllPage>
-  );
+/** An observer's is beside their Home, one student at a time. */
+async function observerNews(): Promise<never> {
+  const student = await lastStudent();
+  redirect(student ? observedPath(student.id, "news") : "/");
 }

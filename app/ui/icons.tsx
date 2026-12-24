@@ -44,6 +44,16 @@ export function ClassesIcon(props: IconProps) {
   );
 }
 
+/** An eye: people who follow a student. */
+export function ObserversIcon(props: IconProps) {
+  return (
+    <Svg {...props}>
+      <path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12Z" />
+      <circle cx="12" cy="12" r="3" />
+    </Svg>
+  );
+}
+
 export function ReviewsIcon(props: IconProps) {
   return (
     <Svg {...props}>

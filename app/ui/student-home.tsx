@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { JOIN } from "@/lib/paths";
 import { FullScreenNote, StartIfAble } from "@/app/ui/full-screen-need";
 import { GuidedTour } from "@/app/ui/guided-tour";
 import { DismissItem } from "@/app/ui/home/dismiss";
@@ -93,9 +94,9 @@ export async function StudentHome({ userId, displayName, note, testStudent = fal
           {courses.length === 0 && (
             <>
               {" "}
-              · A parent, guardian or tutor?{" "}
-              <Link href="/family" className="font-medium text-brand-700 underline underline-offset-2" data-testid="parent-way-in">
-                Enter an observer code
+              · Following a student?{" "}
+              <Link href={JOIN} className="font-medium text-brand-700 underline underline-offset-2" data-testid="parent-way-in">
+                Enter an invitation code
               </Link>
             </>
           )}

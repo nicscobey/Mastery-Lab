@@ -14,8 +14,12 @@ export default function SignupPage() {
       <div className="p-5 sm:p-6">
       <p className="mt-1 text-sm text-slate-500">
         New accounts start as student accounts. Teachers redeem an invitation
-        after signing in. Parents, guardians and tutors enter their student&apos;s
-        observer code after signing in.
+        after signing in. Following a student? You don&apos;t need this page: use
+        the{" "}
+        <Link href="/join" className="font-semibold text-brand-700 underline">
+          invitation from the school office
+        </Link>
+        .
       </p>
       <div className="mt-6">
         <AuthForm mode="signup" />

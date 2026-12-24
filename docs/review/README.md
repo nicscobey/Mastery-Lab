@@ -35,6 +35,11 @@ migrations, database first.
 - Grading together: who has which student open, and who gave each score.
 - **Private notes** about a student, for you or the class's teachers.
 
+# Release 14: four pieces joined (Dec 24, 2026): not live yet
+
+Branch `claude/release-14`. The order of its seven migrations: `docs/review/release-14.md`. The
+four entries below say what's in it.
+
 # Work for only some students, and student groups (Dec 24, 2026): ready for the next release
 
 Branch `claude/some-students`, on `claude/rubric-override`. Review and hand test: `docs/review/some-students.md`.
@@ -60,6 +65,14 @@ migration, database first.
 - **Help** on every page, for what's broken, confusing, or an idea. Yours to answer under
   Admin › **Problems and ideas**.
 - Students can tell their teacher a question is wrong, from inside a quiz or practice.
+
+# Observers: the office invites, one student at a time (Dec 24, 2026)
+
+Branch `claude/observers`, on `claude/admin-people`. Review and hand test: `docs/review/observers.md`.
+
+- The school office invites parents, guardians and tutors, one or many at once.
+- Observers' Home shows one student at a time, with the others a press away.
+- One migration, database first, after Admin's.
 
 # Admin: four tabs, and People (Dec 24, 2026)
 

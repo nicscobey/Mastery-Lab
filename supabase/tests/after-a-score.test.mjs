@@ -4,7 +4,7 @@
 import test, { after, before } from 'node:test';
 import assert from 'node:assert/strict';
 import { Session } from './lib/db.mjs';
-import { createAdmin, createCourse, createTeacher, createUser, enrollStudent } from './lib/fixtures.mjs';
+import { createAdmin, createCourse, createTeacher, createUser, enrollStudent, linkObserver } from './lib/fixtures.mjs';
 
 let s;
 let admin;
@@ -320,9 +320,8 @@ test('an observer reads what the student does about their skills, for a student 
   const { t, c, a, b, moles, aaId } = await setup({ settings: { practice_missed: true, points_back: 50 }, release: 'manual' });
   await sit(a, aaId, ['Test moles 1', 'Test gases 1']);
   const observe = async (student, label) => {
-    const { r } = await one(student, 'select public.make_family_code() as r');
     const id = await createUser(s, label);
-    assert.equal((await one(id, 'select public.link_family_code($1) as r', [r.code])).r.status, 'linked');
+    await linkObserver(s, id, student);
     return id;
   };
   const o = await observe(a, 'observer');

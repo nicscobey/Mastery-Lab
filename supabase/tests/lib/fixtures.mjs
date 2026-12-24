@@ -32,6 +32,12 @@ export async function createTeacher(s, adminId) {
   return id;
 }
 
+/** Follows a student, as if the office had added them (docs/observers-design.md). */
+export async function linkObserver(s, observerId, studentId) {
+  await s.owner(`insert into public.user_roles (user_id, role) values ($1, 'parent') on conflict do nothing`, [observerId]);
+  await s.owner('insert into public.parent_links (parent_id, student_id) values ($1, $2) on conflict do nothing', [observerId, studentId]);
+}
+
 export async function createClass(s, teacherId, name = 'Algebra II') {
   const [{ id }] = await s.as(teacherId, `select public.create_class($1, 'Period 1', '2026-27') as id`, [name]);
   const [{ code }] = await s.as(teacherId, 'select code from public.class_join_codes where class_id = $1', [id]);

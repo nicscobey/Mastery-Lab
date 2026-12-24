@@ -11,8 +11,9 @@ pieces marked **Live** in the build order; each item gets its own design doc (li
   involved, so no separate "Forgot password" is being built now. To settle:
   - [ ] **Which sign-in:** the school's email accounts, or a school system such
     as Blackbaud. Needs a talk with the school.
-  - [ ] **Parents:** how they sign in, since they may not have school accounts.
-    If they keep a password, they need a way to reset it.
+  - [x] **Observers** (parents, guardians, tutors): built Dec 24, 2026
+    (`docs/observers-design.md`). Email and password, and Google or Microsoft once
+    they're set up. The school office makes a sign-in link for anyone who can't get in.
   - [ ] **Existing accounts:** what happens to today's passwords and accounts, and
     how a person's work stays with them when they switch to school sign-in.
   - [ ] **Help getting in:** who a student, parent or teacher asks when they can't
@@ -128,12 +129,11 @@ stages in order.
 
 ### Stage 2. Families and grades
 
-- [ ] **A parent's own way in** (later): a parent choice when signing up, and an
-  invitation, so it doesn't depend on the student passing on a code. Only the
-  school office sends invitations, not teachers (Nic, 2026-12-23). Still to
-  decide: whether students keep their own family codes.
-- [ ] **A parent's own first screen** (later), not a student's Home: how my child is
-  doing, what's missing and what's coming up.
+- [x] **Built Dec 24, 2026: an observer's own way in and first screen**
+  (`docs/observers-design.md`). Only the school office invites (Nic, 2026-12-23), one
+  person or many from a list; students no longer make codes. Home shows one student
+  at a time. Left: setting up Google and Microsoft sign-in, and invitations STEMwise
+  sends by email itself (needs an email sender).
 - [x] **Live (Dec 24, 2026): the grades view** for students and observers ("Designed as one" › 5).
 - [ ] **Languages:** decide how other languages will work before the parent pages
   grow.
