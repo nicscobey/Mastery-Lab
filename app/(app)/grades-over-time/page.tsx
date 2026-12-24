@@ -4,8 +4,8 @@ import { GradesOverTime } from "@/app/ui/grade-graph";
 import { SeeAllPage } from "@/app/ui/home/see-all-page";
 import { PageSkeleton } from "@/app/ui/page-top";
 import { requireUser } from "@/lib/auth";
-import { getMyClassGrades } from "@/lib/class-grade-data";
-import { gradeLines } from "@/lib/grades-over-time";
+import { getMyGradesOverTime } from "@/lib/class-grade-data";
+import { gradeTracks } from "@/lib/grades-over-time";
 import { classGradesPath } from "@/lib/paths";
 import { getStudentCourses } from "@/lib/student-pages-data";
 
@@ -28,7 +28,7 @@ async function Graph({ from }: { from: string | null }) {
   const user = await requireUser();
   const courses = await getStudentCourses(user.id);
   // In no class, as a teacher is: nothing to ask for.
-  const grades = courses.length > 0 ? await getMyClassGrades() : new Map();
+  const grades = courses.length > 0 ? await getMyGradesOverTime() : new Map();
   const now = new Date().getTime();
   const came = courses.find((c) => c.id === from);
   return (
@@ -38,7 +38,7 @@ async function Graph({ from }: { from: string | null }) {
       ) : (
         <>
           <p className="text-sm text-slate-600">Point at or tap the graph to see any day.</p>
-          <GradesOverTime lines={gradeLines(courses, grades, now)} now={now} />
+          <GradesOverTime lines={gradeTracks(courses, grades, now)} now={now} />
         </>
       )}
     </SeeAllPage>

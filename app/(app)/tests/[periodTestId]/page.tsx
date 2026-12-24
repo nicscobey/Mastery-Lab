@@ -1,3 +1,4 @@
+import { Card } from "@/app/ui/card";
 import { PageSkeleton, PageTop } from "@/app/ui/page-top";
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -11,7 +12,7 @@ import { PaperPhotos } from "@/app/ui/answer-files";
 import { LocalTime } from "@/app/ui/local-time";
 import { AnswerList, ResultAnswers, RubricScores, TestRules, TestTaker } from "@/app/ui/test-sitting";
 import { MissedSkills } from "@/app/ui/missed-skills";
-import { ItemSteps, UnitBackLink } from "@/app/ui/student-item-steps";
+import { ItemSteps, UnitBackLink, endedClassOf } from "@/app/ui/student-item-steps";
 import { pointsWord, pts } from "@/lib/after-score";
 import { requireUser } from "@/lib/auth";
 import { getMissedWork } from "@/lib/missed-practice";
@@ -55,8 +56,11 @@ async function StudentTest({ periodTestId, wants, back }: { back: React.ReactNod
   if (!test) notFound();
   const kindWord = test.kind === "test" ? "test" : "quiz";
   const now = new Date().getTime();
+  // Once its class has ended it's a result to look back at, or nothing.
+  const ended = await endedClassOf({ kind: "test", id: periodTestId });
+  if (ended && test.status === "submitted") return <Result test={test} kindWord={kindWord} now={now} back={back} ended />;
 
-  if (test.status === "in_progress") {
+  if (test.status === "in_progress" && !ended) {
     const state = await resumeAttempt(periodTestId);
     if (state && state.status === "in_progress") {
       return (
@@ -75,7 +79,7 @@ async function StudentTest({ periodTestId, wants, back }: { back: React.ReactNod
     return <Result test={test} kindWord={kindWord} now={now} back={back} />;
   }
 
-  if (!practice && (await isLateClosed(periodTestId))) {
+  if (ended || (!practice && (await isLateClosed(periodTestId)))) {
     return (
       <div>
         <PageTop>
@@ -83,7 +87,7 @@ async function StudentTest({ periodTestId, wants, back }: { back: React.ReactNod
           <h1 className="mt-1 page-title">{test.title}</h1>
         </PageTop>
         <div className="panel p-6">
-          <LateClosedNote what={`take this ${kindWord}`} />
+          <LateClosedNote what={`take this ${kindWord}`} ended={ended} />
           <Link href="/" className={`${secondaryButtonClass} mt-5`}>
             Back to Home
           </Link>
@@ -196,7 +200,7 @@ async function StudentTest({ periodTestId, wants, back }: { back: React.ReactNod
   );
 }
 
-async function Result({ test, kindWord, now, back }: { back: React.ReactNode; test: NonNullable<Awaited<ReturnType<typeof getMyTest>>>; kindWord: string; now: number }) {
+async function Result({ test, kindWord, now, back, ended = false }: { ended?: boolean; back: React.ReactNode; test: NonNullable<Awaited<ReturnType<typeof getMyTest>>>; kindWord: string; now: number }) {
   // The attempt that counts once released (with "highest", which one isn't shown before); else the latest.
   const shownAttempt = test.countedAttemptId ?? (test.practice ? null : test.attemptId);
   // The latest practice retake: shown under the result that counts.
@@ -206,9 +210,9 @@ async function Result({ test, kindWord, now, back }: { back: React.ReactNode; te
     getShowsAnswers(test.periodTestId),
     practiceAttempt ? getMyResult(practiceAttempt) : Promise.resolve(null),
     // Excused work keeps its result, with nothing more to do.
-    test.released && !test.excused ? getMissedWork(test.periodTestId) : Promise.resolve(null),
+    test.released && !test.excused && !ended ? getMissedWork(test.periodTestId) : Promise.resolve(null),
   ]);
-  const next = nextStep(test, now);
+  const next = ended ? null : nextStep(test, now);
   const page = studentTestPath(test.periodTestId);
   // Points earned back by practicing. With one plain score (not late, not an
   // average), it's the score shown; otherwise the grade is said under it.
@@ -271,13 +275,15 @@ async function Result({ test, kindWord, now, back }: { back: React.ReactNode; te
           </p>
         )}
         {result?.released && !result.answers && (
-          <p className="mt-2 text-sm text-slate-500" data-testid={showsAnswers ? "answers-later" : "answers-hidden"}>
-            {showsAnswers
+          <p className="mt-2 text-sm text-slate-500" data-testid={result.questionsPutAway ? "questions-put-away" : showsAnswers ? "answers-later" : "answers-hidden"}>
+            {result.questionsPutAway
+              ? "Your score and your teacher’s notes stay here. The questions are put away."
+              : showsAnswers
               ? `You’ll see each answer once the ${kindWord} has closed for everyone.`
               : `Your teacher isn’t showing the answers for this ${kindWord}.`}
           </p>
         )}
-        <div className="mt-5 flex flex-wrap items-center gap-3">
+        <div className="mt-5 flex flex-wrap items-center gap-3 empty:hidden">
           {next?.kind === "start" && (
             <Link href={`${page}?attempt=next`} className={primaryButtonClass} data-testid="start-next-attempt">
               Start {attemptOf(next.attempt, test.attemptsAllowed).toLowerCase()}
@@ -288,9 +294,11 @@ async function Result({ test, kindWord, now, back }: { back: React.ReactNode; te
               Retake for practice
             </Link>
           )}
-          <Link href="/" className={secondaryButtonClass}>
-            Back to Home
-          </Link>
+          {!ended && (
+            <Link href="/" className={secondaryButtonClass}>
+              Back to Home
+            </Link>
+          )}
         </div>
         {next?.kind === "wait" && (
           <p className="mt-3 text-sm text-slate-600" data-testid="test-attempt-wait">
@@ -305,6 +313,18 @@ async function Result({ test, kindWord, now, back }: { back: React.ReactNode; te
         <MissedSkills periodTestId={test.periodTestId} work={missed} kindWord={kindWord} answersShown={Boolean(result.answers)} answersLater={showsAnswers && !result.answers} />
       )}
       {result?.answers && <ResultAnswers answers={result.answers} rubrics={result.rubrics} />}
+      {!!result?.notes?.length && (
+        <Card title="Notes from your teacher">
+          <ul className="divide-y divide-slate-200 text-sm" data-testid="test-notes">
+            {result.notes.map((n) => (
+              <li key={n.position} className="px-5 py-3">
+                <b>Question {n.position}</b>
+                <p className="mt-0.5 whitespace-pre-wrap">{n.comment}</p>
+              </li>
+            ))}
+          </ul>
+        </Card>
+      )}
       {result && !result.answers && !!result.rubrics?.length && <RubricScores rubrics={result.rubrics} />}
       {practice && (
         <div className="panel p-6" data-testid="test-practice-result">

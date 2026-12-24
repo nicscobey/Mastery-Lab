@@ -59,7 +59,7 @@ tests nearest this work in Chromium, about 450, none failing. New: `who-gets-it`
 `groups.test.ts`, and `87-some-students.both`. Group scores were checked with a rubric, with
 every row needed and with a final score typed over it.
 
-**Still to run before it's live:** GitHub's full checks (WebKit too), and Mac-only.
+**Live Dec 24, 2026** (`a2bff763`, release 14): [GitHub, all jobs](https://github.com/nicscobey/Mastery-Lab/actions/runs/51669977662) passed (browser, Chromium and WebKit: 867 passed, 0 failed; database 933; unit 1,098), and Mac-only 72 passed, 0 failed.
 
 ## Hand test
 

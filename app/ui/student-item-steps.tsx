@@ -1,8 +1,10 @@
 import Link from "next/link";
+import { LockIcon } from "@/app/ui/closed-class";
 import { assignmentAction } from "@/app/ui/student-work";
 import { requireUser } from "@/lib/auth";
 import { classWorkPath, studentResourcePath } from "@/lib/paths";
-import { getStudentCourses, type StudentCourse } from "@/lib/student-pages-data";
+import { getItemCourse, type EndedClass, type ItemKind, type StudentCourse } from "@/lib/student-pages-data";
+import { formatSchoolYear } from "@/lib/school-year";
 import { unitFilePath } from "@/lib/unit-links";
 import { classStops, neighbors, type Stop } from "@/lib/student-unit-page";
 
@@ -11,7 +13,7 @@ import { classStops, neighbors, type Stop } from "@/lib/student-unit-page";
 // at the top back to the list (U4, docs/units-page-design.md §4).
 
 /** Which item this page shows: its kind and the id its own page uses. */
-export type ItemKey = { kind: "practice" | "lab" | "test" | "video" | "handin" | "resource" | "file"; id: string };
+export type ItemKey = { kind: ItemKind; id: string };
 
 const KIND_WORDS = { practice: "Practice", lab: "Lab", test: "Test", video: "Video", handin: "Hand-in", resource: "Resource" } as const;
 const keyOf = (k: ItemKey) => `${k.kind}:${k.id}`;
@@ -46,14 +48,16 @@ function stopsOf(course: StudentCourse): Stop[] {
 async function placeOf(here: ItemKey) {
   const key = keyOf(here);
   const user = await requireUser();
-  for (const course of await getStudentCourses(user.id)) {
-    const found = neighbors(stopsOf(course), key);
-    if (found) {
-      const unit = course.units.find((u) => u.id === found.here.unitId) ?? null;
-      return { course, unit, ...found };
-    }
-  }
-  return null;
+  const course = await getItemCourse(user.id, here.kind, here.id);
+  const found = course && neighbors(stopsOf(course), key);
+  if (!found) return null;
+  return { course, unit: course.units.find((u) => u.id === found.here.unitId) ?? null, ...found };
+}
+
+/** The item's class, when an admin closed it: it can be looked at, not done. */
+export async function endedClassOf(here: ItemKey): Promise<EndedClass | null> {
+  const user = await requireUser();
+  return (await getItemCourse(user.id, here.kind, here.id))?.ended ?? null;
 }
 
 /** "← Unit 4: Moles": back to the class page with that unit open. */
@@ -61,10 +65,21 @@ export async function UnitBackLink({ here }: { here: ItemKey }) {
   const place = await placeOf(here);
   if (!place) return null;
   const href = classWorkPath(place.course.id, { unit: place.unit?.id });
+  const { ended } = place.course;
   return (
-    <Link href={href} className="text-sm font-medium text-slate-600 hover:text-slate-900 print:hidden" data-testid="item-unit-link">
-      &larr; {place.unit?.title ?? place.course.name}
-    </Link>
+    <>
+      <Link href={href} className="text-sm font-medium text-slate-600 hover:text-slate-900 print:hidden" data-testid="item-unit-link">
+        &larr; {place.unit?.title ?? place.course.name}
+      </Link>
+      {ended && (
+        <span className="flex basis-full items-center gap-1.5 text-sm" data-testid="item-ended">
+          <LockIcon className="size-4 shrink-0" />
+          <span>
+            {place.course.name}, {formatSchoolYear(ended.schoolYear)}. <b>This class has ended.</b>
+          </span>
+        </span>
+      )}
+    </>
   );
 }
 

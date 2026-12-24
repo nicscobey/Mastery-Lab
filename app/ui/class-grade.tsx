@@ -1,3 +1,4 @@
+import { EditorsOnly } from "@/app/ui/class-role";
 import Link from "next/link";
 import { SemesterChips } from "@/app/ui/semester-chips";
 import { ProgressBar } from "@/app/ui/progress-bar";
@@ -73,7 +74,6 @@ export function Parts({ parts }: { parts: NonNullable<ClassGrade["parts"]> }) {
 
 /** One student's class grade, for the teacher: the number the student sees too, and the categories. */
 export function StudentGradeSummary({ g, courseId, semesterHref }: { g: StudentClassGrade; courseId: string; semesterHref: (t: Term) => string }) {
-  if (!g.currentYear) return null;
   const { overall, letter, counted, categories } = g.grade;
   const notShared = g.items.filter((i) => !i.released && itemGrade(i) !== null).length;
   const uncounted = g.setup.categories.length === 0 ? 0 : g.items.filter((i) => i.categoryId === null && i.released && itemGrade(i) !== null).length;
@@ -129,9 +129,11 @@ export function StudentGradeSummary({ g, courseId, semesterHref }: { g: StudentC
           : g.setup.weighted
             ? "In each category, points earned out of points possible. One with nothing graded yet is left out. "
             : "Points earned out of points possible; categories only group the items. "}
-        <Link href={classSettingsPath(courseId)} className="font-medium text-brand-700 hover:text-brand-800">
-          Change in Settings
-        </Link>
+        <EditorsOnly settings>
+          <Link href={classSettingsPath(courseId)} className="font-medium text-brand-700 hover:text-brand-800">
+            Change in Settings
+          </Link>
+        </EditorsOnly>
       </p>
     </section>
   );

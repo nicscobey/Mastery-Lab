@@ -73,6 +73,11 @@ export async function settled(page: Page) {
   await expect(page.locator("time[data-waiting]")).toHaveCount(0);
 }
 
+/** The grader has drawn the work: typing in the very moment its boxes turn on can be lost in WebKit. */
+export async function graderDrawn(page: Page) {
+  await expect(page.getByTestId("grader-page").first()).toHaveAttribute("data-drawn", "true", { timeout: 15_000 });
+}
+
 /** A period's row in an assessment's "Periods & results" table (shown once it's assigned). */
 export const resultsRow = (page: Page, label: string) => page.getByTestId("results-row").filter({ hasText: label });
 

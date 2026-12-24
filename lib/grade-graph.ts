@@ -1,4 +1,4 @@
-import type { GradeLine, Why } from "@/lib/grades-over-time";
+import type { GradeTrack, Why } from "@/lib/grades-over-time";
 import { oneDecimal } from "@/lib/letters";
 
 // The graph of grades over time (docs/grades-page-design.md §4a): what to draw
@@ -50,10 +50,10 @@ export const longDayText = (d: number) => format(d, { weekday: "short", month: "
 export type DayStep = { d: number; grade: number | null; letter: string | null; n: number; by: number | null; why: Why[] };
 /** `from`: the day it has enough scores to be a line; null while it hasn't. */
 export type Stretch = { name: string | null; steps: DayStep[]; end: number; from: number | null };
-export type GraphClass = Look & { id: string; name: string; stretches: Stretch[]; semester: GradeLine["semester"] };
+export type GraphClass = Look & { id: string; name: string; stretches: Stretch[]; semester: GradeTrack["semester"] };
 
 /** One step a day, with everything that happened on it: an item's last change only, the biggest items first. */
-export function toGraphClass(line: GradeLine, look: Look, dayOf: (ms: number) => number, today: number): GraphClass {
+export function toGraphClass(line: GradeTrack, look: Look, dayOf: (ms: number) => number, today: number): GraphClass {
   return {
     ...look,
     id: line.id,

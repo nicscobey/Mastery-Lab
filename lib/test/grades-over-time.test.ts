@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { classGrade } from "@/lib/class-grade";
 import { dayOfIso, gradeGraph, lookOf, toGraphClass, utcDay, type GraphChoice } from "@/lib/grade-graph";
-import { gradeLine, gradeLines } from "@/lib/grades-over-time";
+import { gradeTrack, gradeTracks } from "@/lib/grades-over-time";
 import { DEFAULT_LETTERS } from "@/lib/letters";
 import { toStudentClassGrade, type ClosedGrade, type RawClassGrade, type RawItem } from "@/lib/student-class-grade";
 
@@ -32,13 +32,13 @@ function page(items: [Item, Past?][], over: Partial<RawClassGrade> = {}, closed:
   };
   return toStudentClassGrade(raw, null, closed);
 }
-const stepsOf = (g: ReturnType<typeof page>, stretch = 0) => gradeLine("k", "Chem", g, NOW).stretches[stretch]?.steps.map((s) => [new Date(s.at).toISOString().slice(5, 10), s.grade === null ? null : Math.round(s.grade * 10) / 10, s.n]) ?? [];
-const whys = (g: ReturnType<typeof page>) => gradeLine("k", "Chem", g, NOW).stretches[0].steps.map((s) => s.why.map((w) => w.text));
+const stepsOf = (g: ReturnType<typeof page>, stretch = 0) => gradeTrack("k", "Chem", g, NOW).stretches[stretch]?.steps.map((s) => [new Date(s.at).toISOString().slice(5, 10), s.grade === null ? null : Math.round(s.grade * 10) / 10, s.n]) ?? [];
+const whys = (g: ReturnType<typeof page>) => gradeTrack("k", "Chem", g, NOW).stretches[0].steps.map((s) => s.why.map((w) => w.text));
 
 test("each score moves the grade the day it came in, and the line ends on the real grade", () => {
   const g = page([[{ id: "One", grade_pct: 80 }, { first: at("10-01"), counted: at("10-02") }], [{ id: "Two", grade_pct: 100, due_at: at("10-08") }, { first: at("10-08"), counted: at("10-09") }]]);
   assert.deepEqual(stepsOf(g), [["10-02", 80, 1], ["10-09", 90, 2]]);
-  assert.equal(gradeLine("k", "Chem", g, NOW).stretches[0].steps.at(-1)!.grade, g.grade.overall);
+  assert.equal(gradeTrack("k", "Chem", g, NOW).stretches[0].steps.at(-1)!.grade, g.grade.overall);
   assert.deepEqual(whys(g), [["One, 80 of 100"], ["Two, 100 of 100"]]);
 });
 
@@ -66,8 +66,8 @@ test("a score not shared yet says nothing, and neither does excused work or work
     [{ id: "Open", status: "in_progress", score_pct: 40, due_at: at("12-01") }, { counted: at("12-01") }],
   ]);
   assert.deepEqual(stepsOf(g), [["09-20", 80, 1]]);
-  assert.ok(!JSON.stringify(gradeLine("k", "Chem", g, NOW)).match(/Hidden|Excused|Open/));
-  assert.deepEqual(gradeLine("k", "Chem", page([[{ id: "Hidden", status: "score_hidden", released: false }, {}]]), NOW).stretches, []);
+  assert.ok(!JSON.stringify(gradeTrack("k", "Chem", g, NOW)).match(/Hidden|Excused|Open/));
+  assert.deepEqual(gradeTrack("k", "Chem", page([[{ id: "Hidden", status: "score_hidden", released: false }, {}]]), NOW).stretches, []);
 });
 
 test("practice counts what it was at its due date, then what it became", () => {
@@ -119,7 +119,7 @@ test("weights, dropped scores and extra credit are the real grade's", () => {
     },
   );
   assert.deepEqual(stepsOf(g), [["09-10", 80, 1], ["09-12", 64, 2], ["09-14", 84, 3], ["09-20", 86, 3]]);
-  assert.equal(gradeLine("k", "Chem", g, NOW).stretches[0].steps.at(-1)!.grade, g.grade.overall);
+  assert.equal(gradeTrack("k", "Chem", g, NOW).stretches[0].steps.at(-1)!.grade, g.grade.overall);
 });
 
 test("each semester is its own line; a closed one ends on its saved grade, and one not shared isn't drawn", () => {
@@ -129,23 +129,23 @@ test("each semester is its own line; a closed one ends on its saved grade, and o
   ];
   const now2 = { terms: terms({ s1_ends_on: "2026-10-30", s2_starts_on: "2026-11-02", current: 2 }) };
   const saved = { ...classGrade({ weighted: false, categories: [] }, []), overall: 82, letter: "B−" };
-  const line = gradeLine("k", "Chem", page(items, now2, [{ term: 1, waiting: false, grade: saved }]), NOW);
+  const line = gradeTrack("k", "Chem", page(items, now2, [{ term: 1, waiting: false, grade: saved }]), NOW);
   assert.deepEqual(line.stretches.map((s) => [s.name, s.endsOn, s.steps.at(-1)!.grade]), [["Semester 1", "2026-10-30", 82], ["Semester 2", null, 95]]);
   assert.deepEqual(line.semester, { name: "Semester 2", startsOn: "2026-11-02", second: true });
-  assert.deepEqual(gradeLine("k", "Chem", page(items, now2, [{ term: 1, waiting: true, grade: null }]), NOW).stretches.map((s) => s.name), ["Semester 2"]);
+  assert.deepEqual(gradeTrack("k", "Chem", page(items, now2, [{ term: 1, waiting: true, grade: null }]), NOW).stretches.map((s) => s.name), ["Semester 2"]);
   // Before Semester 2 starts, only the first.
-  assert.deepEqual(gradeLine("k", "Chem", page(items, { terms: terms() }), NOW).stretches.map((s) => [s.name, s.endsOn]), [["Semester 1", null]]);
+  assert.deepEqual(gradeTrack("k", "Chem", page(items, { terms: terms() }), NOW).stretches.map((s) => [s.name, s.endsOn]), [["Semester 1", null]]);
   // Grades that carry on: one line, all year.
-  const on = gradeLine("k", "Chem", page(items, { terms: terms({ s1_ends_on: "2026-10-30", s2_starts_on: "2026-11-02", current: 2, rules: { carry_on: true } }) }), NOW);
+  const on = gradeTrack("k", "Chem", page(items, { terms: terms({ s1_ends_on: "2026-10-30", s2_starts_on: "2026-11-02", current: 2, rules: { carry_on: true } }) }), NOW);
   assert.deepEqual(on.stretches.map((s) => s.steps.map((p) => p.grade)), [[80, 87.5]]);
   // Quarters: each its own.
-  const q = gradeLine("k", "Chem", page([[{ ...items[0][0], part: 11 }, items[0][1]], [{ ...items[1][0], term: 1, part: 12 }, items[1][1]]], { terms: terms({ quarters: true, q1_ends_on: "2026-10-16", q3_ends_on: "2027-03-12", rules: { terms: "quarters" } }) }), NOW);
+  const q = gradeTrack("k", "Chem", page([[{ ...items[0][0], part: 11 }, items[0][1]], [{ ...items[1][0], term: 1, part: 12 }, items[1][1]]], { terms: terms({ quarters: true, q1_ends_on: "2026-10-16", q3_ends_on: "2027-03-12", rules: { terms: "quarters" } }) }), NOW);
   assert.deepEqual(q.stretches.map((s) => [s.name, s.endsOn, s.steps.length]), [["Quarter 1", "2026-10-16", 1], ["Quarter 2", null, 1]]);
 });
 
 test("a class from another year is left out, and the others keep their place", () => {
   const g = page([[{ id: "One", grade_pct: 80 }, { first: at("10-01"), counted: at("10-01") }]]);
-  const lines = gradeLines([{ id: "a", name: "A" }, { id: "b", name: "B" }, { id: "c", name: "C" }], new Map([["a", { ...g, currentYear: false }], ["c", g]]), NOW);
+  const lines = gradeTracks([{ id: "a", name: "A" }, { id: "b", name: "B" }, { id: "c", name: "C" }], new Map([["a", { ...g, currentYear: false }], ["c", g]]), NOW);
   assert.deepEqual(lines.map((l) => [l.line.id, l.place]), [["c", 2]]);
 });
 
@@ -156,7 +156,7 @@ const TODAY = dayOfIso("2026-11-16");
 const choice = (c: Partial<GraphChoice> = {}): GraphChoice => ({ hidden: [], range: "semester", from: null, to: null, day: null, ...c });
 /** A class whose scores came in on these days, 100 points each. */
 const cls = (place: number, name: string, scores: [string, number][]) =>
-  toGraphClass(gradeLine(name, name, page(scores.map(([d, n], i) => [{ id: `${name} ${i + 1}`, grade_pct: n, due_at: at(d) }, { first: at(d), counted: at(d) }]), { terms: terms() }), NOW), lookOf(place), utcDay, TODAY);
+  toGraphClass(gradeTrack(name, name, page(scores.map(([d, n], i) => [{ id: `${name} ${i + 1}`, grade_pct: n, due_at: at(d) }, { first: at(d), counted: at(d) }]), { terms: terms() }), NOW), lookOf(place), utcDay, TODAY);
 const five: [string, number][] = [["09-01", 90], ["09-08", 90], ["09-15", 90], ["09-22", 90], ["10-01", 90]];
 const chem = cls(0, "Chem", [...five, ["11-12", 60]]);
 const math = cls(1, "Math", [...five, ["11-05", 96]]);

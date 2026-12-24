@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { Card } from "@/app/ui/card";
-import { DateRow, Objectives, OverviewColumns, Resources, Study, UnitCard } from "@/app/ui/class-overview";
+import { DateRow, Objectives, OverviewColumns, Resources, Study, TeacherCard, UnitCard } from "@/app/ui/class-overview";
 import { ContactForm } from "@/app/ui/contact-form";
 import { CourseDateButton } from "@/app/ui/course-date-form";
 import { DateTile, PeriodDays } from "@/app/ui/key-date";
@@ -17,7 +17,7 @@ const linkClass = "font-semibold text-brand-700 underline underline-offset-2";
 
 const From = ({ children }: { children: React.ReactNode }) => <p className="border-t border-slate-200 bg-slate-50 px-5 py-2 text-sm text-slate-600">{children}</p>;
 
-export function TeacherOverview({ courseId, setup, periods }: { courseId: string; setup: OverviewSetup; periods: ClassPeriod[] }) {
+export function TeacherOverview({ courseId, own, setup, periods }: { courseId: string; /** They made the class. */ own: boolean; setup: OverviewSetup; periods: ClassPeriod[] }) {
   const { unit } = setup;
   const units = (
     <Link href={classUnitsPath(courseId)} className={linkClass}>
@@ -74,7 +74,8 @@ export function TeacherOverview({ courseId, setup, periods }: { courseId: string
       }
       side={
         <>
-          <ContactForm courseId={courseId} contact={setup.contact} everywhere={setup.everywhere ?? true} ownDetails={setup.ownDetails} />
+          <ContactForm courseId={courseId} contact={setup.contact} everywhere={setup.everywhere ?? true} ownDetails={setup.ownDetails} own={own} />
+          {(setup.main || setup.others.length > 0) && <TeacherCard contact={setup.main ?? setup.contact} others={setup.others} title="Who students see" />}
           <Resources syllabusHref={setup.hasSyllabus ? classSyllabusPath(courseId) : null} items={setup.pinned.map((r) => ({ title: r.title, href: resourcePath(courseId, r.id) }))}>
             <From>
               {setup.hasSyllabus ? "Your syllabus, and the resources you pinned." : "Your syllabus, once you show it to students, and the resources you pin."}

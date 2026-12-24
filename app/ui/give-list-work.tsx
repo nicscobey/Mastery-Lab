@@ -55,7 +55,7 @@ export function GiveListWork({ courseId, set, period, kids, work, onClose }: { c
     >
       <div className="space-y-4 text-sm">
         <p>
-          For {shortNames(on.map((k) => k.name))}, in {period.label}. Only you know there’s a list.
+          For {shortNames(on.map((k) => k.name))}, in {period.label}. Students can’t tell there’s a list.
         </p>
         {work.length > 8 && <input type="search" className="box-input w-full px-3" aria-label="Find work" placeholder="Find work by name…" value={find} onChange={(e) => setFind(e.target.value)} />}
         {error && (

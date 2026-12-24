@@ -17,8 +17,8 @@ export default function OldEditQuestionPage({ params }: PageProps<"/question-ban
 }
 
 async function Redirect({ skillId, questionId }: { skillId: string; questionId: string }): Promise<never> {
-  const user = await requireTeacher();
-  const courseId = await homeClassOfSkill(user.id, skillId);
+  await requireTeacher();
+  const courseId = await homeClassOfSkill(skillId);
   if (!courseId || !isUuid(questionId)) notFound();
   redirect(questionEditPath(courseId, skillId, questionId));
 }

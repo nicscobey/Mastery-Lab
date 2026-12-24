@@ -13,9 +13,9 @@ import { ReadingUpdated } from "@/app/ui/work-updated";
 import { requireUser } from "@/lib/auth";
 import { getOpenWork } from "@/lib/open-work-data";
 import { findTeacherClass, getClassFrame } from "@/lib/class-content";
-import { classSettingsPath, classSyllabusPath } from "@/lib/paths";
+import { classPath, classSettingsPath, classSyllabusPath } from "@/lib/paths";
 import { getReadingVersion } from "@/lib/reading-version";
-import { getStudentCourses, resolveStudentClass } from "@/lib/student-pages-data";
+import { getStudentCourse, resolveStudentClass } from "@/lib/student-pages-data";
 import { getSyllabus } from "@/lib/syllabus-data";
 
 export const metadata: Metadata = {
@@ -40,9 +40,10 @@ export default function SyllabusPage({ params, searchParams }: PageProps<"/class
 async function SyllabusTab({ id, preview }: { id: string; preview: boolean }) {
   const user = await requireUser();
   if (user.isTeacher) {
-    const found = await findTeacherClass(user.id, id);
+    const found = await findTeacherClass(id);
     if (found?.kind === "period") redirect(classSyllabusPath(found.courseId));
-    const content = found?.kind === "course" ? await getClassFrame(user.id, id) : null;
+    if (found && !found.access.canEdit) redirect(classPath(id));
+    const content = found && (await getClassFrame(found.access.ownerId, id));
     if (!content) notFound();
     const data = await getSyllabus(id);
     if (!data) notFound();
@@ -60,6 +61,14 @@ async function SyllabusTab({ id, preview }: { id: string; preview: boolean }) {
           </div>
           <SyllabusRead name={content.course.name} syllabus={data.syllabus} files={data.files} />
         </>
+      );
+    }
+    if (content.course.closedAt) {
+      return (
+        <div className="space-y-6">
+          <ClassHeader content={content} tab="syllabus" />
+          <SyllabusRead name={content.course.name} syllabus={data.syllabus} files={data.files} />
+        </div>
       );
     }
     const work = await getOpenWork("syllabus", id);
@@ -83,7 +92,7 @@ async function SyllabusTab({ id, preview }: { id: string; preview: boolean }) {
   if (!found) notFound();
   if (found.kind === "period") redirect(classSyllabusPath(found.courseId));
   if (found.status !== "active") return <StudentClassGone name={found.name} archived={found.status === "archived"} />;
-  const course = (await getStudentCourses(user.id)).find((c) => c.id === id);
+  const course = await getStudentCourse(user.id, id);
   if (!course) notFound();
   const version = await getReadingVersion("syllabus", id);
   const data = await getSyllabus(id);

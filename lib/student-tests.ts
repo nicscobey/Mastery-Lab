@@ -198,6 +198,10 @@ export type MyResult = {
   scorePercent: number | null;
   /** The teacher set this score. */
   overridden: boolean;
+  /** Its class has ended and the teacher keeps the questions. */
+  questionsPutAway?: boolean;
+  /** Then, what the teacher wrote on each answer. */
+  notes?: { position: number; comment: string }[];
   /** Answers scored with a rubric, by position: these come with the score, whether or not the answers are shown. */
   rubrics?: { position: number; points: number; earned: number | null; comment: string | null; rubric: Rubric; rows: unknown; comments: unknown }[];
   answers:
@@ -282,6 +286,8 @@ export function toResult(r: Row): MyResult {
     pointsPossible: num(r.points_possible),
     scorePercent: num(r.score_percent),
     overridden: Boolean(r.overridden),
+    questionsPutAway: r.questions_put_away === true,
+    notes: ((r.notes as Row[] | null | undefined) ?? []).map((n) => ({ position: Number(n.position), comment: String(n.comment) })),
     rubrics: ((r.rubrics as Row[] | undefined) ?? []).flatMap((x) => {
       const rubric = readRubric(x.rubric);
       return rubric ? [{ position: x.position as number, points: Number(x.points), earned: num(x.points_earned), comment: (x.comment as string | null) || null, rubric, rows: x.earned, comments: x.comments }] : [];

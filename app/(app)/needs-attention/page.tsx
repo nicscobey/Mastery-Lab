@@ -28,8 +28,8 @@ export default function NeedsAttentionPage({ searchParams }: PageProps<"/needs-a
 }
 
 async function Everyone({ courseId }: { courseId: string | null }) {
-  const user = await requireTeacher();
-  const [{ rows, dismissed }, day, reported] = await Promise.all([getNeedsAttention(user.id), getTeacherDay(), getReportedQuestions()]);
+  await requireTeacher();
+  const [{ rows, dismissed }, day, reported] = await Promise.all([getNeedsAttention(), getTeacherDay(), getReportedQuestions()]);
   const classes = [...new Map(day.map((p) => [p.courseId, p.course]))].map(([id, name]) => ({ id, name }));
   const selected = classes.find((c) => c.id === courseId)?.id ?? null;
   // A sign found across several classes shows with every class.

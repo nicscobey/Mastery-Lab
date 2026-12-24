@@ -16,8 +16,8 @@ export default function OldNewQuestionPage({ params }: PageProps<"/question-bank
 }
 
 async function Redirect({ skillId }: { skillId: string }): Promise<never> {
-  const user = await requireTeacher();
-  const courseId = await homeClassOfSkill(user.id, skillId);
+  await requireTeacher();
+  const courseId = await homeClassOfSkill(skillId);
   if (!courseId) notFound();
   redirect(newQuestionPath(courseId, skillId));
 }

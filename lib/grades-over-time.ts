@@ -17,7 +17,7 @@ export type GradeStep = { at: number; grade: number | null; letter: string | nul
 export type Why = { id: string; points: number; text: string };
 /** One semester's (or quarter's) line. `endsOn`: its last day, once it's over. */
 export type GradeStretch = { name: string | null; endsOn: string | null; steps: GradeStep[] };
-export type GradeLine = {
+export type GradeTrack = {
   id: string;
   name: string;
   stretches: GradeStretch[];
@@ -120,7 +120,7 @@ const lastDay = (terms: Terms, t: Term): string =>
   t === 1 || t === 12 ? terms.s1EndsOn : t === 11 ? terms.quarters!.q1EndsOn : t === 13 ? terms.quarters!.q3EndsOn : terms.endsOn;
 
 /** One class's line. No stretches: no grade yet, one that isn't shared, or a class from another year. */
-export function gradeLine(id: string, name: string, g: StudentClassGrade, now: number): GradeLine {
+export function gradeTrack(id: string, name: string, g: StudentClassGrade, now: number): GradeTrack {
   const { past, terms } = g;
   const second = !!terms && semesterOf(terms.current) === 2;
   const semester = terms ? { name: termName(semesterOf(terms.current)), startsOn: second ? terms.s2StartsOn : terms.startsOn, second: second && !terms.only } : null;
@@ -166,8 +166,8 @@ export function gradeLine(id: string, name: string, g: StudentClassGrade, now: n
 }
 
 /** Every class's line, and the place that gives it its color. Classes from another year aren't there. */
-export const gradeLines = (courses: { id: string; name: string }[], grades: ReadonlyMap<string, StudentClassGrade>, now: number) =>
+export const gradeTracks = (courses: { id: string; name: string }[], grades: ReadonlyMap<string, StudentClassGrade>, now: number) =>
   courses.flatMap((c, place) => {
     const g = grades.get(c.id);
-    return g?.currentYear ? [{ line: gradeLine(c.id, c.name, g, now), place }] : [];
+    return g?.currentYear ? [{ line: gradeTrack(c.id, c.name, g, now), place }] : [];
   });

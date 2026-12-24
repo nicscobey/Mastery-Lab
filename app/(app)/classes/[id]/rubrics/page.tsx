@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { PageSkeleton } from "@/app/ui/page-top";
 import { RubricLibrary } from "@/app/ui/rubric/library";
-import { requireTeacher } from "@/lib/auth";
+import { requireClassTeacher } from "@/lib/class-access";
 import { getClassFrame } from "@/lib/class-content";
 import { getRubricLibrary } from "@/lib/rubric-data";
 
@@ -21,8 +21,8 @@ export default function RubricsPage({ params }: PageProps<"/classes/[id]/rubrics
 }
 
 async function Rubrics({ courseId }: { courseId: string }) {
-  const user = await requireTeacher();
-  const content = await getClassFrame(user.id, courseId);
+  const { teacherId } = await requireClassTeacher(courseId, "edit");
+  const content = await getClassFrame(teacherId, courseId);
   if (!content) notFound();
-  return <RubricLibrary courseId={courseId} className={content.course.name} {...await getRubricLibrary(user.id, courseId)} />;
+  return <RubricLibrary courseId={courseId} className={content.course.name} {...await getRubricLibrary(teacherId, courseId)} />;
 }

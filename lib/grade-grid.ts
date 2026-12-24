@@ -10,7 +10,7 @@ import type { LatePolicy } from "@/lib/late-policy";
 
 export type GridRow = { key: string; studentId: string; name: string; isTest: boolean; hrefs: (string | null)[]; cells: (GradeCell | null)[]; /** Per column: the assignment they weren't given. */ notGiven?: (string | null)[] };
 export type GridColumn = { id: string; title: string; kind: GradeCell["kind"]; as: ShownAs["as"]; worth: number };
-export type GridData = { courseId: string; rows: GridRow[]; columns: GridColumn[]; policy: LatePolicy | null; /** The closed semester's name. */ closed: string | null };
+export type GridData = { courseId: string; rows: GridRow[]; columns: GridColumn[]; policy: LatePolicy | null; /** The closed semester's name. */ closed: string | null; /** The whole class is closed: look, no typing. */ locked?: boolean };
 
 export type At = { row: string; column: string };
 export type Editing = { text: string; /** Starts with all of it selected. */ all: boolean; touched: boolean; problem: string | null };
@@ -117,7 +117,7 @@ export class GradeGrid {
     return { as: column.as, worth: cell?.points?.possible ?? column.worth };
   }
   canEdit(at: At): boolean {
-    return !this.row(at.row)?.isTest && canEnter(this.cell(at.row, at.column));
+    return !this.data.locked && !this.row(at.row)?.isTest && canEnter(this.cell(at.row, at.column));
   }
   isAt = (row: string, column: string) => this.at?.row === row && this.at.column === column;
   get canUndo() {

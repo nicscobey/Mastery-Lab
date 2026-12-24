@@ -13,7 +13,7 @@ export function ObservedClasses({ studentId, classes, grades, missing: allMissin
     <ul className="divide-y divide-slate-200" data-testid="family-classes">
       {classes.map((c) => {
         const g = grades.get(c.courseId);
-        const overall = g?.currentYear ? g.grade.overall : null;
+        const overall = g?.grade.overall ?? null;
         const missing = allMissing.filter((m) => m.courseId === c.courseId).length;
         const change = g && overall !== null ? weekChange(g, now) : null;
         return (

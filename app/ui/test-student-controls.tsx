@@ -1,5 +1,6 @@
 "use client";
 
+import { useClassRole } from "@/app/ui/class-role";
 import { confirmSubmit } from "@/app/ui/confirm";
 import { useActionState, useId, useState } from "react";
 import { BrowserOnly, ErrorText } from "@/app/ui/assignment-forms";
@@ -42,13 +43,14 @@ export function StudentTestManage({
   /** Their result has shown them the right answers. */
   answersSeen: boolean;
 }) {
+  const { canEdit } = useClassRole();
   return (
     <details className="text-left" data-testid="student-manage">
       <summary className="cursor-pointer text-xs font-medium whitespace-nowrap text-brand-700 hover:text-brand-900">Manage</summary>
       <BrowserOnly>
         <div className="mt-3 w-72 space-y-5 rounded-lg border border-slate-200 bg-white p-4">
           <ExtraTimeForm courseId={courseId} periodTestId={periodTestId} studentId={studentId} multiplier={multiplier} inProgress={inProgress} kindWord={kindWord} />
-          {canRetake && (
+          {canRetake && canEdit && (
             <AnotherAttemptForm
               courseId={courseId}
               periodTestId={periodTestId}

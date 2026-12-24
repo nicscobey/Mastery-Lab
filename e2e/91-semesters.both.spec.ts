@@ -39,7 +39,7 @@ test("the admin gives one class its own dates; wrong ones are refused in words",
   await theirs.close();
 
   await signIn(page, made.admin);
-  await page.goto("/admin/years");
+  await page.goto("/admin/years/dates");
   const box = page.getByTestId("admin-semesters");
   const picker = box.getByLabel("Give a class its own dates");
   const option = picker.locator("option").filter({ hasText: courseName });
@@ -110,16 +110,18 @@ test("the student: this semester's grade, the other one tap away, and work for a
 });
 
 test("a class that runs for one semester has one grade again", async ({ page }) => {
+  await signIn(page, made.admin);
+  await page.goto("/admin/classes");
+  const change = page.getByRole("button", { name: `Change when ${courseName} meets` });
+  await change.click();
+  const meets = page.getByTestId("meets");
+  await expect(meets.getByRole("radio", { name: /^All year/ })).toBeChecked();
+  await meets.getByRole("radio", { name: /^Semester 1 only/ }).check();
+  await meets.getByRole("button", { name: "Save" }).click();
+  await expect(meets).toHaveCount(0);
+  await expect(page.getByRole("row").filter({ has: change })).toContainText("Semester 1");
+  await page.context().clearCookies();
   await signIn(page, made.teacher);
-  await page.goto("/classes");
-  await closeTour(page);
-  const card = page.getByTestId("course-card").filter({ hasText: courseName });
-  await card.getByRole("button", { name: "Edit class" }).click();
-  await expect(card.getByLabel("Runs")).toHaveValue("year");
-  await card.getByLabel("Runs").selectOption({ label: "Semester 1 only" });
-  await card.getByRole("button", { name: "Save class" }).click();
-  await expect(card.getByText("Saved.")).toBeVisible();
-  await expect(card.getByLabel("Runs")).toHaveValue("s1");
   await page.goto(`/classes/${made.courseId}/grades?unit=all`);
   await expect(page.getByTestId("semester-chips")).toHaveCount(0);
   await expect(ana(page).getByTestId("class-grade")).toContainText("85%");

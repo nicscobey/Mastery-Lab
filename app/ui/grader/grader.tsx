@@ -1,5 +1,11 @@
 "use client";
 
+import type { StudentNote } from "@/lib/student-notes";
+import { handInHistory } from "@/lib/grading-together-actions";
+import { gradingNowText, scoreHistory, type ScoreLine, type Together } from "@/lib/grading-together";
+import { NotesWhileGrading } from "@/app/ui/student-notes";
+import { Message } from "@/app/ui/message";
+import { useGradingNow } from "@/app/ui/grading-now";
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState, useTransition } from "react";
 import type { PDFDocumentProxy } from "pdfjs-dist";
@@ -75,6 +81,8 @@ export function Grader({
   setup,
   first,
   savedComments: initialComments,
+  together,
+  notes,
   hideNamesDefault,
 }: {
   courseId: string;
@@ -83,6 +91,10 @@ export function Grader({
   setup: GraderSetup;
   first: GraderStudent | null;
   savedComments: SavedComment[];
+  /** More than one person grades this class. */
+  together: Together | null;
+  /** My notes to see while I grade, by student. */
+  notes: Record<string, StudentNote[]>;
   hideNamesDefault: boolean;
 }) {
   const { handIn } = setup;
@@ -144,6 +156,7 @@ export function Grader({
   }, [work?.version.id, work?.pdfUrl]);
 
   const current = work?.studentId ?? null;
+  const others = useGradingNow(activityId, current, together !== null);
   // The address names the student shown, so a reload stays on them.
   useEffect(() => {
     if (!first) return;
@@ -171,7 +184,7 @@ export function Grader({
   // Preload the next student: their work, their PDF and page 1 at this width.
   useEffect(() => {
     if (!current || pageWidth <= 0) return;
-    const next = stepStudent(roster, current, 1);
+    const next = stepStudent(roster, current, 1, others);
     if (!next) return;
     const t = setTimeout(() => {
       void fetchStudent(next.studentId).then((w) => {
@@ -179,7 +192,7 @@ export function Grader({
       });
     }, 150);
     return () => clearTimeout(t);
-  }, [current, roster, pageWidth, fetchStudent]);
+  }, [current, roster, others, pageWidth, fetchStudent]);
 
   const show = useCallback(
     async (studentId: string, versionId?: string) => {
@@ -236,10 +249,10 @@ export function Grader({
   const step = useCallback(
     (by: 1 | -1) => {
       if (!current) return;
-      const s = stepStudent(roster, current, by);
+      const s = stepStudent(roster, current, by, others);
       if (s) void show(s.studentId);
     },
-    [current, roster, show],
+    [current, roster, others, show],
   );
 
   // ---- Marks ----
@@ -480,7 +493,7 @@ export function Grader({
   };
 
   const list = switchable(roster);
-  const next = current ? stepStudent(roster, current, 1) : null;
+  const next = current ? stepStudent(roster, current, 1, others) : null;
   const pagesOf = work ? (work.pdfUrl ? work.pageCount : work.pageUrls.length) : 0;
 
   if (list.length === 0 || !work) {
@@ -497,7 +510,7 @@ export function Grader({
 
   const graded = roster.find((s) => s.studentId === current)?.graded ?? false;
   const pins = commentsInOrder(marks);
-  const others = marks.filter((m) => m.kind !== "comment");
+  const otherMarks = marks.filter((m) => m.kind !== "comment");
 
   return (
     <div className="flex h-[calc(100dvh-4rem)] min-h-[600px] flex-col" data-testid="grader" data-first-page-ms={timing.first ?? ""} data-switch-ms={timing.switch ?? ""}>
@@ -523,6 +536,7 @@ export function Grader({
                 <option key={s.studentId} value={s.studentId} disabled={!s.versionId}>
                   {name(s.studentId)}
                   {s.excused ? " (excused)" : !s.versionId ? " (not handed in)" : s.graded ? " ✓" : ""}
+                  {s.studentId in others ? ` (${gradingNowText(others[s.studentId])})` : ""}
                 </option>
               ));
               return period ? (
@@ -686,6 +700,14 @@ export function Grader({
 
         {/* Score panel */}
         <aside className="w-full shrink-0 space-y-5 overflow-y-auto border-l border-slate-200 bg-white p-4 lg:w-96" aria-label="Score and comments" data-testid="grader-panel">
+          {current && current in others && (
+            <Message kind="info" testId="grading-now">
+              <p>
+                <span className="font-semibold">{gradingNowText(others[current])}.</span> Grade it too only if you mean to. Next student skips anyone another teacher has open.
+              </p>
+            </Message>
+          )}
+          <NotesWhileGrading key={`notes:${work.studentId}`} courseId={courseId} name={hide ? null : (roster.find((s) => s.studentId === work.studentId)?.name ?? null)} notes={notes[work.studentId]} />
           <ScorePanel
             key={`${work.version.id}:${loads}`}
             work={work}
@@ -775,13 +797,13 @@ export function Grader({
             )}
           </section>
 
-          {others.length > 0 && (
+          {otherMarks.length > 0 && (
             <section className="space-y-1" aria-labelledby="marks-heading">
               <h2 id="marks-heading" className="text-sm font-semibold text-slate-900">
-                Other marks ({others.length})
+                Other marks ({otherMarks.length})
               </h2>
               <ul className="space-y-1" data-testid="grader-marks">
-                {others.map((m) => (
+                {otherMarks.map((m) => (
                   <li key={m.id} className={`flex items-center justify-between gap-2 rounded px-1 text-sm ${selected === m.id ? "bg-amber-50" : ""}`}>
                     <button type="button" className="truncate text-left text-slate-800" onClick={() => setSelected(m.id)}>
                       <span className="mr-1.5 inline-block size-2.5 rounded-full" style={{ backgroundColor: COLOR_HEX[m.color] }} aria-hidden />
@@ -817,6 +839,8 @@ export function Grader({
               )}
             </section>
           )}
+
+          {together && <ScoreHistory key={`history:${work.version.id}`} versionId={work.version.id} outOf={work.grade?.kept?.outOf ?? handIn.points} me={together.me} saved={saveState} handedInAt={work.version.handedInAt} name={name(work.studentId)} />}
 
           <section className="space-y-1 text-sm text-slate-700" aria-labelledby="work-heading" data-testid="grader-work">
             <h2 id="work-heading" className="text-sm font-semibold text-slate-900">
@@ -889,6 +913,54 @@ export function Grader({
         </aside>
       </div>
     </div>
+  );
+}
+
+/** Every change to this score, and who made it, once it's opened. */
+function ScoreHistory({ versionId, outOf, me, saved, handedInAt, name }: { versionId: string; outOf: number; me: string; saved: SaveState; handedInAt: string; name: string }) {
+  const [open, setOpen] = useState(false);
+  const [lines, setLines] = useState<ScoreLine[] | null | "failed">(null);
+  // Again after each save.
+  const settled = saved.kind !== "saving";
+  useEffect(() => {
+    if (!open || !settled) return;
+    let live = true;
+    handInHistory(versionId).then(
+      (l) => live && setLines(l ?? "failed"),
+      () => live && setLines("failed"),
+    );
+    return () => {
+      live = false;
+    };
+  }, [open, settled, versionId]);
+  return (
+    <details className="text-sm" onToggle={(e) => setOpen(e.currentTarget.open)} data-testid="score-history">
+      <summary className="cursor-pointer font-semibold text-slate-900">Every change, and who made it</summary>
+      {lines === "failed" ? (
+        <p role="alert" className="mt-2 text-red-800">
+          The history didn&rsquo;t load. Close this and open it again.
+        </p>
+      ) : lines === null ? (
+        <p className="mt-2 text-slate-600">Loading…</p>
+      ) : (
+        <ol className="mt-1 divide-y divide-slate-200">
+          {scoreHistory(lines, outOf, me).map((l, i) => (
+            <li key={i} className="py-2">
+              <span className="font-semibold">{l.who}</span> {l.did}
+              <span className="block text-slate-600">
+                <LocalTime value={l.at} />
+              </span>
+            </li>
+          ))}
+          <li className="py-2">
+            <span className="font-semibold">{name}</span> handed it in
+            <span className="block text-slate-600">
+              <LocalTime value={handedInAt} />
+            </span>
+          </li>
+        </ol>
+      )}
+    </details>
   );
 }
 
@@ -1132,7 +1204,7 @@ function ScorePanel({
         aria-invalid={error ? true : undefined}
         data-testid="grader-total"
       />
-      <span id="grader-total-of" className="text-sm text-slate-700">
+      <span id="grader-total-of" className="text-sm whitespace-nowrap text-slate-700">
         / {num(outOf)}
       </span>
     </div>

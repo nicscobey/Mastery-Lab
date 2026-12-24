@@ -175,7 +175,7 @@ export function RulesForm({ courseId, school, applied, draft, reach }: { courseI
 }
 
 /** Where each semester splits, for semester dates in use. */
-export function QuarterDatesForm({ courseId, dates, quarters }: { courseId: string | null; dates: TermDates; quarters: QuarterDates }) {
+export function QuarterDatesForm({ courseId, dates, quarters, schoolYear }: { schoolYear: string; courseId: string | null; dates: TermDates; quarters: QuarterDates }) {
   const id = useId();
   const ready = useInBrowser();
   const [q1, setQ1] = useState(quarters.q1EndsOn);
@@ -223,7 +223,7 @@ export function QuarterDatesForm({ courseId, dates, quarters }: { courseId: stri
             const problem = quartersProblem(dates, q1, q3);
             if (problem) return setError(problem);
             setBusy(true);
-            const r = await saveQuarterDates(courseId, dates, q1, q3);
+            const r = await saveQuarterDates(courseId, dates, q1, q3, schoolYear);
             setBusy(false);
             setError(r.error ?? null);
           }}

@@ -60,7 +60,6 @@ export function MyGrades({
     if (isStudent && g.currentYear) void markGradesSeen(courseId).catch(() => {});
   }, [courseId, isStudent, g.currentYear]);
 
-  if (!g.currentYear) return <Empty>Grades show the current school year only. This class is from an earlier year.</Empty>;
   const nothing = g.items.length === 0 && g.toCome.length === 0;
   // The other semester is one tap away, once there's something in it.
   const chips = g.term && (g.elsewhere > 0 || g.term !== g.terms!.current) && (

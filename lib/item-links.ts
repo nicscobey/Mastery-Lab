@@ -20,6 +20,8 @@ import {
 } from "@/lib/paths";
 import { labPageHref } from "@/lib/labs/registry";
 import { ITEM_KINDS } from "@/lib/rich-text-levels";
+import type { CurrentUser } from "@/lib/auth";
+import { getClassAccess } from "@/lib/class-access";
 import { createClient } from "@/lib/supabase/server";
 
 export type ItemKind = (typeof ITEM_KINDS)[number];
@@ -29,25 +31,26 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export const isItemKind = (k: string): k is ItemKind => (ITEM_KINDS as readonly string[]).includes(k);
 
 /** Where an item link goes for this user, or null if it doesn't open for them. */
-export async function itemLinkTarget(userId: string, kind: string, id: string): Promise<string | null> {
+export async function itemLinkTarget(user: Pick<CurrentUser, "isTeacher">, kind: string, id: string): Promise<string | null> {
   if (!isItemKind(kind) || !UUID.test(id)) return null;
   const supabase = await createClient();
+  const teaches = async (courseId: string) => user.isTeacher && (await getClassAccess(courseId)) !== null;
 
   if (kind === "unit") {
-    const { data } = await supabase.from("units").select("course_id, teacher_id").eq("id", id).maybeSingle();
+    const { data } = await supabase.from("units").select("course_id").eq("id", id).maybeSingle();
     if (!data) return null;
-    return data.teacher_id === userId ? classUnitsPath(data.course_id) : "/";
+    return (await teaches(data.course_id)) ? classUnitsPath(data.course_id) : "/";
   }
   const { data: act } = await supabase
     .from("activities")
-    .select("id, teacher_id, course_id, kind, review_id, assessment_id, video_id, lab_id, resource_id, hand_in_id, archived_at")
+    .select("id, course_id, kind, review_id, assessment_id, video_id, lab_id, resource_id, hand_in_id, archived_at")
     .eq("id", id)
     .maybeSingle();
   if (!act) return null;
   const want = kind === "assessment" ? "assessment" : kind === "practice" ? "review" : kind;
   if (act.kind !== want) return null;
 
-  if (act.teacher_id === userId) {
+  if (await teaches(act.course_id)) {
     if (kind === "practice" && act.review_id) return practicePath(act.course_id, act.review_id);
     if (kind === "assessment" && act.assessment_id) return testPath(act.course_id, act.assessment_id);
     if (kind === "video" && act.video_id) return videoPath(act.course_id, act.video_id);

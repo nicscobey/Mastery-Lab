@@ -18,8 +18,8 @@ export default function OldActivityPage({ params }: PageProps<"/assignments/[ass
 }
 
 async function Redirect({ assignmentId, studentId }: { assignmentId: string; studentId: string }) {
-  const user = await requireTeacher();
-  const mine = await teacherPathForAssignment(user.id, assignmentId);
+  await requireTeacher();
+  const mine = await teacherPathForAssignment(assignmentId);
   if (!mine || !isUuid(studentId)) notFound();
   redirect(practiceStudentPath(mine.courseId, mine.reviewId, mine.classId, studentId));
   return null;

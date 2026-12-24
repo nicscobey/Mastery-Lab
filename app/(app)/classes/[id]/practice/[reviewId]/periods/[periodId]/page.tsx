@@ -1,3 +1,4 @@
+import { EditorsOnly } from "@/app/ui/class-role";
 import { OnlyTestStudent } from "@/app/ui/only-test-student";
 import { SeeAsStudent } from "@/app/ui/see-as-student";
 import { PageTop, PageSkeleton } from "@/app/ui/page-top";
@@ -15,7 +16,7 @@ import { StatusBadge } from "@/app/ui/student-class-list";
 import { assignmentAction } from "@/lib/assignment-actions";
 import { SHEETS } from "@/lib/reference-sheets/registry";
 import { secondaryButtonClass } from "@/app/ui/form-styles";
-import { requireTeacher } from "@/lib/auth";
+import { requireClassTeacher } from "@/lib/class-access";
 import { getClassContent } from "@/lib/class-content";
 import {
   classPath,
@@ -61,19 +62,19 @@ function Row({ label, children }: { label: string; children: React.ReactNode }) 
 }
 
 async function ClassReview({ courseId, reviewId, classId }: { courseId: string; reviewId: string; classId: string }) {
-  const user = await requireTeacher();
+  const { teacherId } = await requireClassTeacher(courseId, "see");
   const [home, assignmentId] = await Promise.all([
-    practiceClassOf(user.id, reviewId),
-    findClassAssignment(user.id, reviewId, classId),
+    practiceClassOf(reviewId),
+    findClassAssignment(teacherId, reviewId, classId),
   ]);
-  const a = assignmentId ? await getAssignment(user.id, assignmentId) : null;
+  const a = assignmentId ? await getAssignment(teacherId, assignmentId) : null;
   if (!a || !home) notFound();
   if (home !== courseId) redirect(practicePeriodPath(home, reviewId, classId));
   const [content, students, gradebook, siblings] = await Promise.all([
-    getClassContent(user.id, courseId),
+    getClassContent(teacherId, courseId),
     getAssignmentStudents(a.id, a.classId),
     a.mode === "graded" ? getGradebook(a.id, a.classId) : Promise.resolve(null),
-    getAssignments(user.id, { reviewId }),
+    getAssignments(teacherId, { reviewId }),
   ]);
   const act = (op: "archive" | "unarchive" | "delete") => assignmentAction.bind(null, op, a.id, a.classId, a.reviewId);
   const className = a.classSection ? `${a.className} · ${a.classSection}` : a.className;
@@ -138,6 +139,7 @@ async function ClassReview({ courseId, reviewId, classId }: { courseId: string; 
       </PageTop>
       {a.hasAttempts && a.live && <OnlyTestStudent kind="practice" itemId={reviewId} periods={content.periods} />}
 
+      <EditorsOnly>
       {a.reviewObjectivesNotAssigned.length > 0 && (
         <div className="mt-6 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900" data-testid="objectives-drift">
           <p>
@@ -174,6 +176,7 @@ async function ClassReview({ courseId, reviewId, classId }: { courseId: string; 
           })()}
         </div>
       )}
+      </EditorsOnly>
 
       <div className="mt-8 grid gap-6 lg:grid-cols-[minmax(0,1fr)_20rem]">
         <div className="min-w-0 space-y-6">
@@ -210,6 +213,7 @@ async function ClassReview({ courseId, reviewId, classId }: { courseId: string; 
             </dl>
           </Card>
 
+          <EditorsOnly>
           <Card
             title="Skills"
             description={
@@ -232,6 +236,7 @@ async function ClassReview({ courseId, reviewId, classId }: { courseId: string; 
               />
             </div>
           </Card>
+          </EditorsOnly>
 
           {gradebook && (
             <Card title="Grades" description="Finalize after each student's deadline. Extensions and adjustments are recorded with your reason.">
@@ -279,6 +284,7 @@ async function ClassReview({ courseId, reviewId, classId }: { courseId: string; 
           )}
         </div>
 
+        <EditorsOnly>
         <div className="space-y-6">
           {a.live && (
             <Card className="p-5">
@@ -359,6 +365,7 @@ async function ClassReview({ courseId, reviewId, classId }: { courseId: string; 
             )}
           </Card>
         </div>
+        </EditorsOnly>
       </div>
     </>
   );

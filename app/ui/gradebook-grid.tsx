@@ -192,7 +192,7 @@ export function Gradebook({ data, children }: { data: GridData; children: React.
   return (
     <Grid.Provider value={grid}>
       <div>
-        <Bar onKeys={() => setKeys(true)} />
+        {!data.locked && <Bar onKeys={() => setKeys(true)} />}
         <Selected />
         <div className="grade-work">
           <div
@@ -438,7 +438,7 @@ export function GradeBox({ row, column }: { row: string; column: string }) {
               {n}
             </span>
           ))}
-          {look.entered && <i className="grade-mark" title="Entered by you" />}
+          {look.entered && <i className="grade-mark" title="Typed in" />}
           {mode === "here" && (cell || notGiven) && (
             <button type="button" tabIndex={-1} data-details="" aria-label="Details" aria-expanded={open} title="Details (Space)" className="grade-details">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinejoin="round" aria-hidden="true" className="size-4">

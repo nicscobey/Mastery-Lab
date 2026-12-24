@@ -68,8 +68,9 @@ test("what waits: typed answers and paper, not empty ones, graded ones, or a pap
     name: attemptId,
     attempt: null,
     settled,
+    settledBy: null,
     pages: [],
-    answers: [typed, paper].map((q, i) => ({ questionId: q.id, position: i + 1, max: 2, given: i === 0 ? given : null, points: null, comment: "", rows: [], rowComments: [], own: null })),
+    answers: [typed, paper].map((q, i) => ({ questionId: q.id, position: i + 1, max: 2, given: i === 0 ? given : null, points: null, by: null, comment: "", rows: [], rowComments: [], own: null })),
   });
   const papers = [sheet("s1", text), sheet("s2", null), sheet("s3", text, true)];
   const waiting = (grades = {}) => gradingCards([typed, paper], papers, grades).filter((c) => c.waiting).map((c) => gradeKey(c.paper.attemptId, c.question.id));

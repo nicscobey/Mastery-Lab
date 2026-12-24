@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { PageSkeleton } from "@/app/ui/page-top";
 import { RubricPage } from "@/app/ui/rubric/rubric-page";
-import { requireTeacher } from "@/lib/auth";
+import { requireClassTeacher } from "@/lib/class-access";
 import { getClassFrame } from "@/lib/class-content";
 import { getRubricPage } from "@/lib/rubric-data";
 
@@ -20,8 +20,8 @@ export default function OneRubric({ params }: PageProps<"/classes/[id]/rubrics/[
 }
 
 async function Open({ courseId, rubricId }: { courseId: string; rubricId: string }) {
-  const user = await requireTeacher();
-  const [content, data] = await Promise.all([getClassFrame(user.id, courseId), getRubricPage(user.id, courseId, rubricId)]);
+  const { teacherId } = await requireClassTeacher(courseId, "edit");
+  const [content, data] = await Promise.all([getClassFrame(teacherId, courseId), getRubricPage(teacherId, courseId, rubricId)]);
   if (!content || !data) notFound();
   return <RubricPage key={rubricId} courseId={courseId} {...data} />;
 }

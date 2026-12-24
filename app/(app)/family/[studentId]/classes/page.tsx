@@ -33,6 +33,6 @@ export default function ObservedClassesPage({ params }: PageProps<"/family/[stud
 }
 
 async function Classes({ studentId, classes }: { studentId: string; classes: FamilyClass[] }) {
-  const [grades, work] = await Promise.all([getObservedGrades(studentId), getObservedWork(studentId)]);
+  const [{ grades }, work] = await Promise.all([getObservedGrades(studentId), getObservedWork(studentId)]);
   return <ObservedClasses studentId={studentId} classes={classes} grades={grades} missing={missingWork(classes, work, grades)} now={new Date().getTime()} />;
 }

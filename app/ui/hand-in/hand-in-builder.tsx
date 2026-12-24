@@ -1,5 +1,8 @@
 "use client";
 
+import { gradingNowText, whoText, type Together } from "@/lib/grading-together";
+import { useGradingNow } from "@/app/ui/grading-now";
+import { useClassRole } from "@/app/ui/class-role";
 import { CanvasDueNote } from "@/app/ui/canvas-due-note";
 import { AssignButton, MissingDue, useAssignedToast } from "@/app/ui/assign-button";
 import { askConfirm } from "@/app/ui/confirm";
@@ -61,6 +64,7 @@ export function HandInBuilder({
   unassigned,
   canvasDue,
   students,
+  together,
   activityId,
   semester,
   categories,
@@ -81,6 +85,7 @@ export function HandInBuilder({
   /** When it was due in Canvas, if that's still to come. */
   canvasDue: string | null;
   students: HandInStudentRow[];
+  together: Together | null;
   activityId: string;
   semester: ItemSemester | null;
   /** The class's gradebook categories (none: it just counts), and the hand-in's. */
@@ -159,7 +164,7 @@ export function HandInBuilder({
         periods: (
           <PeriodsPanel courseId={courseId} handIn={handIn} periods={periods} unassigned={unassigned} canvasDue={canvasDue} rowActions={rowActions} category={category} />
         ),
-        results: <ResultsPanel courseId={courseId} activityId={activityId} handIn={handIn} periods={periods} students={students} />,
+        results: <ResultsPanel courseId={courseId} activityId={activityId} handIn={handIn} periods={periods} students={students} together={together} />,
       }}
     />
   );
@@ -728,19 +733,23 @@ const STATUS_TEXT: Record<HandInStudentRow["status"], string> = {
   excused: "Excused",
 };
 
-function ResultsPanel({
+export function ResultsPanel({
   courseId,
   activityId,
   handIn,
   periods,
   students,
+  together,
 }: {
   courseId: string;
   activityId: string;
   handIn: TeacherHandIn;
   periods: HandInPeriodRow[];
   students: HandInStudentRow[];
+  together: Together | null;
 }) {
+  const { canEdit } = useClassRole();
+  const open = useGradingNow(activityId, null, together !== null);
   const [period, setPeriod] = useState<string>("all");
   const labelFor = new Map(periods.map((p) => [p.periodId, p.label]));
   if (periods.length === 0) return <p className="text-sm text-slate-600">Assign it to a period first. Students&rsquo; hand-ins show here.</p>;
@@ -782,7 +791,7 @@ function ResultsPanel({
           {gradable.map((p) => (
             <DownloadAll key={`z-${p.periodId}`} handIn={handIn} period={p} many={periods.length > 1} />
           ))}
-          {gradable
+          {canEdit && gradable
             .filter((p) => manual || p.resultsHidden)
             .map((p) =>
               p.resultsReleasedAt ? (
@@ -864,16 +873,22 @@ function ResultsPanel({
                     <>
                       {s.status === "excused" && "Scored "}
                       {num(s.score)} / {num(s.outOf)}
+                      {whoText(together, s.scoredBy) && <span data-testid="scored-by"> · {whoText(together, s.scoredBy)}</span>}
                       {s.rows && s.rows.gave !== null && <span className="block text-xs text-slate-600">Rubric gave {num(s.rows.gave)}</span>}
                       {s.toGrade && s.status !== "excused" && <span className="block text-xs text-brand-700">New version to grade</span>}
                     </>
                   )}
                 </td>
                 <td className="px-3 py-2 whitespace-nowrap">
+                  {s.studentId in open && (
+                    <span className="mb-1 block w-fit rounded-md bg-late px-2 py-0.5 font-semibold text-lateink" data-testid="grading-now">
+                      {gradingNowText(open[s.studentId])}
+                    </span>
+                  )}
                   <span className="flex flex-wrap items-center gap-3">
                     {s.version !== null && (
                       <a href={graderPath(courseId, handIn.id, s.periodId, s.studentId)} className="font-medium text-brand-700 hover:underline" data-testid="hand-in-grade-row">
-                        Grade
+                        {s.studentId in open ? "Open anyway" : "Grade"}
                       </a>
                     )}
                     <WorkLink row={s} />
@@ -885,6 +900,7 @@ function ResultsPanel({
           </tbody>
         </table>
       </div>
+      {together && <p className="text-sm text-slate-700">Next student skips anyone another teacher has open, so two people don&rsquo;t grade the same work by accident.</p>}
     </div>
   );
 }
@@ -946,6 +962,7 @@ function WorkLink({ row }: { row: HandInStudentRow }) {
 
 /** The student's due time, and a later one just for them. */
 function StudentDue({ courseId, row }: { courseId: string; row: HandInStudentRow }) {
+  const { canEdit } = useClassRole();
   const router = useRouter();
   const toast = useToast();
   const [editing, setEditing] = useState(false);
@@ -968,7 +985,7 @@ function StudentDue({ courseId, row }: { courseId: string; row: HandInStudentRow
       <span className="flex flex-wrap items-center gap-2 whitespace-nowrap">
         {row.effectiveDueAt ? <LocalTime value={row.effectiveDueAt} /> : "No due date"}
         {row.ownDueAt && <span className="rounded bg-sky-50 px-1.5 py-0.5 text-xs text-sky-800">their own</span>}
-        {row.effectiveDueAt && (
+        {canEdit && row.effectiveDueAt && (
           <button type="button" onClick={() => setEditing(true)} className="text-xs font-medium text-brand-700 hover:underline" aria-label={`Change ${row.name}'s due time`}>
             Change
           </button>

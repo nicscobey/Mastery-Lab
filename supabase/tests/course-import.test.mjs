@@ -4,7 +4,7 @@
 import test, { after, before } from 'node:test';
 import assert from 'node:assert/strict';
 import { Session } from './lib/db.mjs';
-import { createAdmin, createAssignment, createObjective, createPublishedReview, createTeacher, createUser, newId } from './lib/fixtures.mjs';
+import { asClassMaker, createAdmin, createAssignment, createObjective, createPublishedReview, createTeacher, createUser, newId } from './lib/fixtures.mjs';
 
 let s;
 let admin;
@@ -24,7 +24,7 @@ after(async () => {
 
 const rejects = (promise, code) => assert.rejects(promise, (e) => (assert.equal(e.code, code, e.message), true));
 const newCourse = async (uid = teacher, name = 'Chemistry') =>
-  (await s.as(uid, `select public.create_course($1, 'chemistry', '2026-27', array['Period 1']) as id`, [name]))[0].id;
+  (await asClassMaker(s, uid, `select public.create_course($1, 'chemistry', '2026-27', array['Period 1']) as id`, [name]))[0].id;
 const question = (id, extra = {}) => ({
   sourceId: id, points: null, prompt: `Question ${id}`, choices: ['Right', 'Wrong', 'Also wrong'], correct: 1, explanation: 'Because', shuffle: true, warnings: [], ...extra,
 });

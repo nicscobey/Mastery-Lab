@@ -6,7 +6,7 @@ import { PageSkeleton } from "@/app/ui/page-top";
 import { getObservedGrades } from "@/lib/class-grade-data";
 import { whose } from "@/lib/class-overview";
 import { observedCourses, type FamilyStudentView } from "@/lib/family";
-import { gradeLines } from "@/lib/grades-over-time";
+import { gradeTracks } from "@/lib/grades-over-time";
 
 export const metadata: Metadata = { title: "Grades over time" };
 
@@ -26,8 +26,8 @@ export default function ObservedGradesOverTimePage({ params }: PageProps<"/famil
 }
 
 async function Graph({ studentId, view }: { studentId: string; view: FamilyStudentView }) {
-  const grades = await getObservedGrades(studentId);
+  const { grades } = await getObservedGrades(studentId);
   const now = new Date().getTime();
   if (view.classes.length === 0) return <p className="text-sm text-slate-600">Not in any classes right now.</p>;
-  return <GradesOverTime lines={gradeLines(observedCourses(view), grades, now)} now={now} />;
+  return <GradesOverTime lines={gradeTracks(observedCourses(view), grades, now)} now={now} />;
 }

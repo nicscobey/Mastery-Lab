@@ -29,6 +29,7 @@ export function AssessmentShell({
   showTip,
   statuses,
   panels,
+  above,
   more,
   primary,
 }: {
@@ -49,6 +50,7 @@ export function AssessmentShell({
   showTip: boolean;
   statuses: Record<AssessmentTab, TabStatus>;
   panels: Record<AssessmentTab, React.ReactNode>;
+  above?: Partial<Record<AssessmentTab, React.ReactNode>>;
   /** Archive / Remove from class, or the More menu. */
   more: React.ReactNode;
   /** Once assigned: the header's primary slot (null: nothing urgent). A draft always shows Assign…. */
@@ -82,6 +84,7 @@ export function AssessmentShell({
       showTip={showTip}
       statuses={statuses}
       panels={panels}
+      above={above}
       more={more}
       primary={
         slot?.kind === "live" ? (

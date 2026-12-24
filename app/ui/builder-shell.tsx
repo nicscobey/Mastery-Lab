@@ -1,6 +1,7 @@
 "use client";
 
 import { SeeAsStudent } from "@/app/ui/see-as-student";
+import { useClassClosed } from "@/app/ui/closed-class";
 import Link from "next/link";
 import { createContext, useContext, useEffect, useId, useRef, useState } from "react";
 import { primaryButtonClass, secondaryButtonClass } from "@/app/ui/form-styles";
@@ -73,6 +74,7 @@ export function BuilderShell({
   showTip,
   statuses,
   panels,
+  above,
   more,
   primary,
 }: {
@@ -101,12 +103,15 @@ export function BuilderShell({
   showTip: boolean;
   statuses: Record<string, TabStatus>;
   panels: Record<string, React.ReactNode>;
+  /** At the top of a tab, and still usable once the class is closed. */
+  above?: Partial<Record<string, React.ReactNode>>;
   /** Archive / Remove from class, or the More menu. */
   more: React.ReactNode;
   /** Once assigned: the header's primary slot (null: nothing urgent). A draft always shows Assign…. */
   primary?: React.ReactNode;
 }) {
   const ready = useInBrowser();
+  const closed = useClassClosed();
   const id = useId();
   // The open tab stays when the fields start over (Cancel changes).
   const work = useOpenWork();
@@ -168,16 +173,16 @@ export function BuilderShell({
               <div className="editor-back">{breadcrumb}</div>
               <div className="mt-2 flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
                 <div className="flex min-w-0 flex-1 flex-wrap items-center gap-3">
-                  <NameField kind={kind} save={saveTitle} initial={title} autoSelect={isNew && ready} disabled={archived} />
+                  <NameField kind={kind} save={saveTitle} initial={title} autoSelect={isNew && ready} disabled={archived || closed} />
                   <span
                     className={`rounded-md px-2 py-0.5 text-xs font-semibold ${
                       archived ? "bg-slate-100 text-slate-700" : assigned > 0 ? "bg-brand-50 text-brand-800" : "bg-slate-100 text-slate-700"
                     }`}
                     data-testid={`${kind}-status`}
                   >
-                    {archived ? "Archived" : statusText}
+                    {closed ? "Closed" : archived ? "Archived" : statusText}
                   </span>
-                  <SaveStatusPill audience={audience} ready={ready} />
+                  {!closed && <SaveStatusPill audience={audience} ready={ready} />}
                 </div>
                 <div className="flex shrink-0 flex-wrap items-center gap-2">
                   {preview.href ? (
@@ -187,14 +192,14 @@ export function BuilderShell({
                   ) : (
                     <span className="text-xs text-slate-500">{preview.missing}</span>
                   )}
-                  {!archived && <SeeAsStudent />}
-                  {!archived && assigned === 0 && (
+                  {!archived && !closed && <SeeAsStudent />}
+                  {!archived && !closed && assigned === 0 && (
                     <button type="button" className={primaryButtonClass} onClick={() => go("periods")} data-testid="header-assign">
                       Assign…
                     </button>
                   )}
-                  {!archived && assigned > 0 && primary}
-                  {more}
+                  {!archived && !closed && assigned > 0 && primary}
+                  {!closed && more}
                 </div>
               </div>
             </header>
@@ -242,13 +247,13 @@ export function BuilderShell({
 
             <WaitingTooLong ready={ready} className="mt-4" />
             <div className="mt-4">
-              <OneTimeTip tipKey="autosave_tip" show={showTip}>
+              <OneTimeTip tipKey="autosave_tip" show={showTip && !closed}>
                 STEMwise saves a draft as you work on it. Once students can open it, your changes wait until you press Save changes, and
                 new dates wait for their own button.
               </OneTimeTip>
             </div>
             {notice}
-            {note && !(assigned > 0 && tab === "periods") && note}
+            {!closed && note && !(assigned > 0 && tab === "periods") && note}
 
             {tabs.map((t, i) => (
               <section
@@ -261,7 +266,11 @@ export function BuilderShell({
                 className={`mt-6 focus:outline-none ${ready ? "" : "opacity-60"}`}
                 data-testid={`panel-${t}`}
               >
-                {panels[t]}
+                {above?.[t]}
+                {/* In a closed class only the results still work: there's nothing to change in them but the scores, which the database keeps. */}
+                <fieldset disabled={closed && t !== "results"} className="min-w-0">
+                  {panels[t]}
+                </fieldset>
                 <div className="mt-8 flex items-center justify-between border-t-[1.5px] border-slate-200 pt-4">
                   {i > 0 ? (
                     <button type="button" className={secondaryButtonClass} onClick={() => go(tabs[i - 1])}>

@@ -3,7 +3,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { MakePracticeDraft } from "@/app/ui/make-practice-draft";
-import { requireTeacher } from "@/lib/auth";
+import { requireClassTeacher } from "@/lib/class-access";
 import { getClassChoices } from "@/lib/class-content";
 
 export const metadata: Metadata = {
@@ -30,8 +30,8 @@ export default function NewPracticePage({ params, searchParams }: PageProps<"/cl
 
 // Students are sent back to Home; create_review also checks the role.
 async function Make({ courseId, unitId }: { courseId: string; unitId: string | null }) {
-  const user = await requireTeacher();
-  const classes = await getClassChoices(user.id);
+  const { teacherId } = await requireClassTeacher(courseId, "edit");
+  const classes = await getClassChoices(teacherId);
   // Open classes only: archived ones can't take new practice.
   if (!classes.some((c) => c.id === courseId)) notFound();
   return <MakePracticeDraft courseId={courseId} unitId={unitId} />;

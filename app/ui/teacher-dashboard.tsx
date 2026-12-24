@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { NewClasses } from "@/app/ui/home/new-classes";
 import { Card } from "@/app/ui/card";
 import { primaryButtonClass, secondaryButtonClass } from "@/app/ui/form-styles";
 import { GuidedTour } from "@/app/ui/guided-tour";
@@ -36,13 +37,15 @@ export async function TeacherDashboard({ userId, displayName, note }: { userId: 
     getDatedWork(),
     getWorkToGrade(),
     getHomeGrading(),
-    getNeedsAttention(userId),
+    getNeedsAttention(),
     getTeacherPosts(),
     getReportedQuestions(),
   ]);
   const showTour = !tutorials.has("teacher_home");
   // Practice and skills are made inside a class: with one class, go straight there.
   const courseIds = [...new Set(day.map((p) => p.courseId))];
+  // A class to help with can be all they have: Home is about it then, not about setting one up.
+  const hasClass = setup.hasClass || day.length > 0;
   const onlyClass = courseIds.length === 1 ? courseIds[0] : null;
   const now = new Date().getTime();
 
@@ -58,7 +61,7 @@ export async function TeacherDashboard({ userId, displayName, note }: { userId: 
             </p>
           </div>
           <div className="flex flex-wrap gap-2">
-            {setup.hasClass && (
+            {hasClass && (
               <Link href={newClassNewsPath()} className={secondaryButtonClass}>
                 Post class news
               </Link>
@@ -72,10 +75,11 @@ export async function TeacherDashboard({ userId, displayName, note }: { userId: 
       </PageTop>
 
       {note}
-      <GettingStarted setup={setup} onlyClass={onlyClass} />
+      <NewClasses userId={userId} />
+      {(setup.hasClass || !hasClass) && <GettingStarted setup={setup} onlyClass={onlyClass} />}
       {toGrade && <ShareToGrade byClass={waitingBy(toGrade, "courseId")} />}
       <SchoolCalendarAttention teacherId={userId} />
-      {setup.hasClass && (
+      {hasClass && (
         <HomeColumns
           main={
             <>
@@ -142,7 +146,7 @@ function LatestNews({ posts }: { posts: TeacherPost[] }) {
 function GettingStarted({ setup, onlyClass }: { setup: TeacherSetup; onlyClass: string | null }) {
   const inClass = (show: "practice" | "skills") => (onlyClass ? classUnitsPath(onlyClass, show) : "/classes");
   const steps = [
-    { done: setup.hasClass, label: "Create a class and share its join codes", href: "/classes/new" },
+    { done: setup.hasClass, label: "Ask your school’s admin to add your classes", href: "/classes" },
     { done: setup.hasReadyObjective, label: "Add at least 10 active questions to a skill", href: inClass("skills") },
     { done: setup.hasPublishedReview, label: "Build and publish a practice", href: inClass("practice") },
     { done: setup.hasAssignment, label: "Assign the practice to a period", href: inClass("practice") },

@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useClassRole } from "@/app/ui/class-role";
 import { useRouter } from "next/navigation";
 import { startTransition, useEffect, useOptimistic, useRef, useState, useTransition } from "react";
 import { askConfirm } from "@/app/ui/confirm";
@@ -38,6 +39,8 @@ export function GroupsBoard({
   selectedId,
   work,
   now,
+  coTaught,
+  canEdit,
 }: {
   /** "Class list | Groups". */
   views: React.ReactNode;
@@ -49,6 +52,10 @@ export function GroupsBoard({
   /** The class's work for "Give these 5 some work", for each list. */
   work: Record<string, ListWork[]>;
   now: number;
+  /** Someone else teaches the class too, and sees these. */
+  coTaught: boolean;
+  /** A helper looks at the groups; so does everyone once the class is closed. */
+  canEdit: boolean;
 }) {
   const router = useRouter();
   const [making, setMaking] = useState(false);
@@ -102,16 +109,22 @@ export function GroupsBoard({
       <div className="grid items-start gap-4 lg:grid-cols-[15rem_minmax(0,1fr)]">
         <section className="panel overflow-hidden" aria-label="All groups">
           {nav("Tables and teams", shared)}
-          {nav("Lists only you see", lists)}
+          {nav(coTaught ? "Lists only teachers see" : "Lists only you see", lists)}
           {data.sets.length === 0 && <p className="p-4 pb-1 text-sm text-slate-600">No groups in this class yet.</p>}
-          <div className="mt-2 border-t border-itemline p-3">
-            <button type="button" className={`${primaryButtonClass} w-full`} onClick={() => setMaking(true)}>
-              New groups
-            </button>
-          </div>
+          {canEdit ? (
+            <div className="mt-2 border-t border-itemline p-3">
+              <button type="button" className={`${primaryButtonClass} w-full`} onClick={() => setMaking(true)}>
+                New groups
+              </button>
+            </div>
+          ) : (
+            <div className="pb-3" />
+          )}
         </section>
         {set ? (
-          <SetPanel key={`${set.id}:${period.id}`} courseId={courseId} period={period} data={data} set={set} work={work[set.id] ?? []} now={now} mixFirst={mixFirst === set.id} onMixed={() => setMixFirst(null)} onDraft={setDrafting} />
+          <SetPanel key={`${set.id}:${period.id}`} courseId={courseId} period={period} data={data} set={set} work={work[set.id] ?? []} now={now} mixFirst={mixFirst === set.id} onMixed={() => setMixFirst(null)} onDraft={setDrafting} coTaught={coTaught} canEdit={canEdit} />
+        ) : !canEdit ? (
+          <div className="empty-state px-5 py-8 text-sm">Lab tables, project teams and lists show here once a teacher of this class makes them.</div>
         ) : (
           <div className="empty-state px-5 py-8 text-sm">
             <p className="font-semibold">Make lab tables, project teams, or a list just for you.</p>
@@ -145,6 +158,8 @@ function SetPanel({
   mixFirst,
   onMixed,
   onDraft,
+  coTaught,
+  canEdit,
 }: {
   courseId: string;
   period: { id: string; label: string };
@@ -155,7 +170,11 @@ function SetPanel({
   mixFirst: boolean;
   onMixed: () => void;
   onDraft: (waiting: boolean) => void;
+  coTaught: boolean;
+  canEdit: boolean;
 }) {
+  // Deleting reaches every period, so it takes a teacher who has them all.
+  const { canChangeSettings } = useClassRole();
   const router = useRouter();
   const toast = useToast();
   const [popUp, setPopUp] = useState<"mix" | "change" | "give" | null>(mixFirst ? "mix" : null);
@@ -239,11 +258,11 @@ function SetPanel({
           <h2 id="set-name" className="text-lg font-bold [overflow-wrap:anywhere]">
             {set.name}
           </h2>
-          <p className="text-sm text-slate-600">{seenLine(set)}</p>
+          <p className="text-sm text-slate-600">{seenLine(set, coTaught)}</p>
         </div>
         {!draft && (
           <div className="flex flex-wrap items-center gap-2">
-            {set.kind === "tables" && data.students.length > 1 && (
+            {canEdit && set.kind === "tables" && data.students.length > 1 && (
               <button type="button" className={smallSecondaryButtonClass} onClick={() => setPopUp("mix")}>
                 Mix them up
               </button>
@@ -253,19 +272,19 @@ function SetPanel({
                 Print a seating list
               </Link>
             )}
-            {set.kind !== "list" && left.length > 0 && (set.kind === "pick" || groups.length > 0) && (
+            {canEdit && set.kind !== "list" && left.length > 0 && (set.kind === "pick" || groups.length > 0) && (
               <button type="button" className={smallSecondaryButtonClass} disabled={busy} onClick={() => edit({ is: "place" })}>
                 {groups.length > 0 ? `Place the other ${left.length}` : `Place all ${left.length}`}
               </button>
             )}
-            <SetMenu
+            {canEdit && <SetMenu
               name={set.name}
               items={[
                 { label: set.kind === "list" ? "Rename" : set.kind === "pick" ? "Change name, size or last day" : "Change name or who sees it", go: () => setPopUp("change") },
                 ...(set.kind === "list" ? [] : [{ label: "Add a group", go: () => edit({ is: "add" }) }]),
               ]}
-              remove={{ label: set.kind === "list" ? "Delete list" : "Delete groups", go: () => void remove() }}
-            />
+              remove={canChangeSettings ? { label: set.kind === "list" ? "Delete list" : "Delete groups", go: () => void remove() } : null}
+            />}
           </div>
         )}
       </header>
@@ -325,9 +344,11 @@ function SetPanel({
                 Picking ended <LocalTime value={set.pickUntil} weekday />. Up to {set.maxSize} on each.{" "}
               </>
             )}
-            <button type="button" className="font-semibold underline underline-offset-2" onClick={() => setPopUp("change")}>
-              Change
-            </button>
+            {canEdit && (
+              <button type="button" className="font-semibold underline underline-offset-2" onClick={() => setPopUp("change")}>
+                Change
+              </button>
+            )}
           </Message>
         )}
         {data.students.length === 0 ? (
@@ -337,6 +358,7 @@ function SetPanel({
             set={set}
             kids={data.students}
             busy={busy}
+            canEdit={canEdit}
             change={(ids, on) => run(() => changeList(courseId, set.id, period.id, ids, on))}
             give={() => setPopUp("give")}
           />
@@ -347,12 +369,15 @@ function SetPanel({
             kids={kids}
             max={set.maxSize}
             busy={busy}
+            canEdit={canEdit}
             move={move}
             rename={(i, name) => (draft ? setDraft(draft.map((g, j) => (j === i ? { ...g, name } : g))) : groups[i].id && edit({ is: "rename", group: groups[i].id, name }, groups.map((g, j) => (j === i ? { ...g, name } : g))))}
             remove={(i) => (draft ? setDraft(draft.filter((_, j) => j !== i)) : groups[i].id && edit({ is: "remove", group: groups[i].id }, groups.filter((_, j) => j !== i)))}
             empty={
               set.kind === "pick"
                 ? "No teams yet. The first student to pick starts one."
+                : !canEdit
+                  ? "No groups in this period yet."
                 : "No groups in this period yet. Use “Mix them up”, or add a group and move students in."
             }
           />
@@ -379,7 +404,7 @@ function SetPanel({
   );
 }
 
-function SetMenu({ name, items, remove }: { name: string; items: { label: string; go: () => void }[]; remove: { label: string; go: () => void } }) {
+function SetMenu({ name, items, remove }: { name: string; items: { label: string; go: () => void }[]; remove: { label: string; go: () => void } | null }) {
   const ref = useRef<HTMLDetailsElement>(null);
   const item = (x: { label: string; go: () => void }, danger = false) => (
     <button
@@ -402,8 +427,8 @@ function SetMenu({ name, items, remove }: { name: string; items: { label: string
       </summary>
       <div role="menu" className="menu menu-sheet paper absolute right-0 z-40 mt-2 w-72">
         {items.map((x) => item(x))}
-        <MenuLine />
-        {item(remove, true)}
+        {remove && <MenuLine />}
+        {remove && item(remove, true)}
       </div>
     </details>
   );
@@ -421,6 +446,7 @@ function Cards({
   kids,
   max,
   busy,
+  canEdit,
   move,
   rename,
   remove,
@@ -431,6 +457,7 @@ function Cards({
   kids: Map<string, Kid>;
   max: number | null;
   busy: boolean;
+  canEdit: boolean;
   move: (student: string, to: number) => void;
   rename: (i: number, name: string) => void;
   remove: (i: number) => void;
@@ -455,6 +482,12 @@ function Cards({
   const student = (id: string) => {
     const kid = kids.get(id);
     if (!kid) return null;
+    if (!canEdit)
+      return (
+        <p key={id} className="rounded-md border border-box bg-white px-2.5 py-1.5 text-sm font-medium [overflow-wrap:anywhere]">
+          {kid.name}
+        </p>
+      );
     const on = picked === id;
     return (
       <button
@@ -477,7 +510,7 @@ function Cards({
       </button>
     );
   };
-  const drop = (to: number) => ({
+  const drop = (to: number) => canEdit && ({
     onDragOver: (e: React.DragEvent) => {
       e.preventDefault();
       setOver(to);
@@ -494,7 +527,7 @@ function Cards({
   if (groups.length === 0) return <p className="text-sm text-slate-600">{empty}</p>;
   return (
     <>
-      <div aria-live="polite">
+      {canEdit && <div aria-live="polite">
         {moving ? (
           <p className="flex flex-wrap items-center gap-3 text-sm font-semibold">
             {moving.name}: pick where to move them.
@@ -505,12 +538,12 @@ function Cards({
         ) : (
           <p className="text-sm text-slate-600">Drag a student to another group, or pick a name and then where it goes.</p>
         )}
-      </div>
+      </div>}
       <div className="grid items-start gap-4 [grid-template-columns:repeat(auto-fill,minmax(200px,1fr))]">
         {groups.map((g, i) => (
           <section key={g.id ?? `new-${i}`} aria-label={g.name} className={`flex flex-col rounded-lg border bg-gray p-3 ${over === i ? "border-navy ring-2 ring-navy" : "border-itemline"}`} {...drop(i)}>
             <div className="flex items-center gap-2">
-              <GroupName key={g.name} name={g.name} n={i + 1} onSave={(name) => rename(i, name)} />
+              {canEdit ? <GroupName key={g.name} name={g.name} n={i + 1} onSave={(name) => rename(i, name)} /> : <h3 className="min-w-0 flex-1 text-base font-bold [overflow-wrap:anywhere]">{g.name}</h3>}
               <span className="shrink-0 text-sm text-slate-600">{count(g.students.length)}</span>
             </div>
             <div className="mt-2 space-y-1.5">{g.students.map(student)}</div>
@@ -520,7 +553,7 @@ function Cards({
               </button>
             )}
             {max !== null && g.students.length > max && <p className="mt-2 text-sm font-medium text-amber-800">More than {max}</p>}
-            {g.students.length === 0 && !moving && (
+            {canEdit && g.students.length === 0 && !moving && (
               <button type="button" className={`${smallSecondaryButtonClass} w-full`} disabled={busy} onClick={() => remove(i)}>
                 Remove this group
               </button>
@@ -567,7 +600,7 @@ function GroupName({ name, n, onSave }: { name: string; n: number; onSave: (name
   );
 }
 
-function ListOf({ set, kids, busy, change, give }: { set: GroupSet; kids: Kid[]; busy: boolean; change: (ids: string[], on: boolean) => void; give: () => void }) {
+function ListOf({ set, kids, busy, canEdit, change, give }: { set: GroupSet; kids: Kid[]; busy: boolean; canEdit: boolean; change: (ids: string[], on: boolean) => void; give: () => void }) {
   const off = new Set(set.left);
   const on = kids.filter((k) => !off.has(k.id));
   return (
@@ -575,18 +608,20 @@ function ListOf({ set, kids, busy, change, give }: { set: GroupSet; kids: Kid[];
       {on.length > 0 ? (
         <ul className="flex flex-wrap gap-2">
           {on.map((k) => (
-            <li key={k.id} className="inline-flex items-center gap-1 rounded-lg border border-box bg-white pl-3 text-sm font-medium">
+            <li key={k.id} className={`inline-flex min-h-9 items-center gap-1 rounded-lg border border-box bg-white pl-3 text-sm font-medium ${canEdit ? "" : "pr-3"}`}>
               {k.name}
-              <button type="button" className="icon-button" disabled={busy} aria-label={`Take ${k.name} off the list`} onClick={() => change([k.id], false)}>
-                <CloseIcon className="size-4" />
-              </button>
+              {canEdit && (
+                <button type="button" className="icon-button" disabled={busy} aria-label={`Take ${k.name} off the list`} onClick={() => change([k.id], false)}>
+                  <CloseIcon className="size-4" />
+                </button>
+              )}
             </li>
           ))}
         </ul>
       ) : (
         <p className="text-sm text-slate-600">Nobody is on this list in this period yet.</p>
       )}
-      <div className="flex flex-wrap items-center gap-3">
+      {canEdit && <div className="flex flex-wrap items-center gap-3">
         {off.size > 0 && (
           <select className="box-input px-2" aria-label="Add a student" value="" disabled={busy} onChange={(e) => e.target.value && change([e.target.value], true)}>
             <option value="">Add a student…</option>
@@ -604,7 +639,7 @@ function ListOf({ set, kids, busy, change, give }: { set: GroupSet; kids: Kid[];
             {on.length === 1 ? `Give ${firstNameOf(on[0].name)} some work` : `Give these ${on.length} some work`}
           </button>
         )}
-      </div>
+      </div>}
     </>
   );
 }

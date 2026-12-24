@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { requireTeacher } from "@/lib/auth";
+import { requireClassTeacher } from "@/lib/class-access";
 import { getClassFrame, getUnitSkills } from "@/lib/class-content";
 import { isUuid } from "@/lib/classes";
 import { explain, RELOAD, TRY_AGAIN } from "@/lib/db-errors";
@@ -147,17 +148,17 @@ export type MixFacts = {
 
 /** What the Mix up pop-up needs: where levels can come from, the levels, and who has been together. */
 export async function getMixFacts(courseId: string, setId: string, classId: string, from: string | null): Promise<MixFacts | { error: string }> {
-  const user = await requireTeacher();
   if (![courseId, setId, classId].every(isUuid)) return { error: RELOAD };
+  const { teacherId } = await requireClassTeacher(courseId, "edit");
   const supabase = await createClient();
   const [content, tests, past] = await Promise.all([
-    getClassFrame(user.id, courseId),
+    getClassFrame(teacherId, courseId),
     recentScores(supabase, courseId, null),
     allRows(() => supabase.from("student_past_partners").select("student_a, student_b, times").eq("set_id", setId).order("student_a").order("student_b")),
   ]);
   if (!content || past.error) return { error: TRY_AGAIN };
   const unit = content.units.find((u) => u.id === content.course.currentUnitId);
-  const skills = unit ? await getUnitSkills(user.id, courseId, unit.id) : [];
+  const skills = unit ? await getUnitSkills(teacherId, courseId, unit.id) : [];
   const choices = [
     ...(unit && skills.length > 0 ? [{ id: "unit", label: `${unit.title} skills` }] : []),
     ...tests.map((t) => ({ id: t.id, label: t.title })),
@@ -180,7 +181,7 @@ export async function getMixFacts(courseId: string, setId: string, classId: stri
     for (const k of (await getGroups(courseId, classId)).students) levels[k.id] = 0;
     for (const r of data ?? []) if ((r.student_id as string) in levels) levels[r.student_id as string] += 1 / skills.length;
   } else if (chosen.id === "grade") {
-    const grades = await getClassGrades(user.id, courseId, { period: classId, unit: "all", onlyGraded: true, filters: NO_FILTERS });
+    const grades = await getClassGrades(courseId, { period: classId, unit: "all", onlyGraded: true, filters: NO_FILTERS });
     for (const r of grades?.groups.flatMap((g) => g.rows) ?? []) if (r.classGrade !== null) levels[r.studentId] = r.classGrade / 100;
   } else {
     for (const s of tests.find((t) => t.id === chosen.id)!.scores) if (s.score !== null) levels[s.studentId] = s.score / 100;

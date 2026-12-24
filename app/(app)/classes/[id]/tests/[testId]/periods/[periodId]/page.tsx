@@ -1,3 +1,4 @@
+import { EditorsOnly } from "@/app/ui/class-role";
 import { SeeAsStudent } from "@/app/ui/see-as-student";
 import { PageTop } from "@/app/ui/page-top";
 import type { Metadata } from "next";
@@ -17,7 +18,7 @@ import { LocalTime } from "@/app/ui/local-time";
 import { StudentTestManage } from "@/app/ui/test-student-controls";
 import { ExcuseButton } from "@/app/ui/excuse-work";
 import { WaiveLate } from "@/app/ui/waive-late";
-import { requireTeacher } from "@/lib/auth";
+import { requireClassTeacher } from "@/lib/class-access";
 import { getClassContent } from "@/lib/class-content";
 import { ToGradeCount } from "@/app/ui/to-grade-count";
 import { classPath, studentPath, testGradePath, testPaperPath, testPath, testWrongAnswersPath } from "@/lib/paths";
@@ -62,8 +63,8 @@ export default function TestResultsPage({ params }: PageProps<"/classes/[id]/tes
 }
 
 async function Results({ courseId, testId, periodId }: { courseId: string; testId: string; periodId: string }) {
-  const user = await requireTeacher();
-  const content = await getClassContent(user.id, courseId);
+  const { teacherId } = await requireClassTeacher(courseId, "see");
+  const content = await getClassContent(teacherId, courseId);
   if (!content) notFound();
   const results = await getTestResults(content, testId, periodId);
   if (!results) notFound();
@@ -119,28 +120,30 @@ async function Results({ courseId, testId, periodId }: { courseId: string; testI
           </div>
           <div className="flex shrink-0 flex-wrap items-center gap-2">
             <SeeAsStudent />
-            {makeUp && <MakeUp courseId={courseId} assignmentId={results.periodTestId} testId={testId} title={test.title} {...makeUp} />}
+            <EditorsOnly>{makeUp && <MakeUp courseId={courseId} assignmentId={results.periodTestId} testId={testId} title={test.title} {...makeUp} />}</EditorsOnly>
             {results.toGrade > 0 && (
               <Link href={testGradePath(courseId, testId, periodId)} className="btn btn-primary" data-testid="grade-answers-link">
                 Grade answers
                 <ToGradeCount count={results.toGrade} />
               </Link>
             )}
-            {!results.releasedAt && (results.hidden || results.release !== "on_submit") && (
-              <ActionButton
-                action={releaseTestResults.bind(null, courseId, results.periodTestId)}
-                label="Release results"
-                pendingLabel="Releasing…"
-                tone="primary"
-                confirmMessage={releaseConfirmText(
-                  results.periodLabel,
-                  name,
-                  // Answers come with a release by hand ("Release results"); "After it closes" keeps them until everyone is done.
-                  results.showAnswers && results.release === "manual",
-                  stillTakingCount(rows),
-                )}
-              />
-            )}
+            <EditorsOnly>
+              {!results.releasedAt && (results.hidden || results.release !== "on_submit") && (
+                <ActionButton
+                  action={releaseTestResults.bind(null, courseId, results.periodTestId)}
+                  label="Release results"
+                  pendingLabel="Releasing…"
+                  tone="primary"
+                  confirmMessage={releaseConfirmText(
+                    results.periodLabel,
+                    name,
+                    // Answers come with a release by hand ("Release results"); "After it closes" keeps them until everyone is done.
+                    results.showAnswers && results.release === "manual",
+                    stillTakingCount(rows),
+                  )}
+                />
+              )}
+            </EditorsOnly>
           </div>
         </div>
       </PageTop>
@@ -223,7 +226,9 @@ async function Results({ courseId, testId, periodId }: { courseId: string; testI
 
         <Card title="By skill" description="The share of questions answered right, from submitted papers.">
           {results.missed && results.missed.lost > 0 && (
-            <PracticeMissed courseId={courseId} testId={testId} missed={results.missed} students={counts.submitted} periods={test.assignments.length} />
+            <EditorsOnly>
+              <PracticeMissed courseId={courseId} testId={testId} missed={results.missed} students={counts.submitted} periods={test.assignments.length} />
+            </EditorsOnly>
           )}
           {skills.length === 0 ? (
             <p className="px-5 py-4 text-sm text-slate-500">Nobody has submitted yet.</p>

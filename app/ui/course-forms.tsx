@@ -1,24 +1,18 @@
 "use client";
 
 import { confirmSubmit } from "@/app/ui/confirm";
-import Link from "next/link";
 import { useActionState, useId, useState } from "react";
-import { inputClass, primaryButtonClass, secondaryButtonClass } from "@/app/ui/form-styles";
-import { LateChoiceField } from "@/app/ui/late-choice";
+import { inputClass, secondaryButtonClass } from "@/app/ui/form-styles";
 import { useFreshAfterSubmit } from "@/app/ui/use-fresh-after-submit";
 import {
   addPeriod,
-  createCourse,
   mergeCourses,
   renamePeriod,
   updateCourse,
   type SimpleState,
 } from "@/lib/class-actions";
-import { courseFormDefaults, RUNS, type CourseValues, type Runs } from "@/lib/course-form";
-import { managePeriodsPath } from "@/lib/paths";
+import { courseFormDefaults } from "@/lib/course-form";
 import { formatSchoolYear, SUBJECTS } from "@/lib/school-year";
-import type { LateChoice } from "@/lib/late-policy";
-import { guessSubject } from "@/lib/subject-guess";
 import { CLASS_COLORS } from "@/lib/student-home";
 
 // Forms for classes and their periods (docs/navigation-redesign-tech.md,
@@ -40,280 +34,34 @@ function Message({ state, savedText = "Saved." }: { state: SimpleState; savedTex
   ) : null;
 }
 
-/** CourseFields, remounted (by key) with the saved or typed values after each submit. */
-function KeyedCourseFields({ returned, fallback, guess = false }: { returned: CourseValues | undefined; fallback: CourseValues; guess?: boolean }) {
-  const { key, values } = courseFormDefaults(returned, fallback);
-  return <CourseFields key={key} defaults={values} guess={guess} />;
-}
-
-function CourseFields({
-  defaults,
-  guess = false,
-}: {
-  defaults: CourseValues;
-  /** A new class: the subject starts empty and follows the name until the teacher picks one. */
-  guess?: boolean;
-}) {
+/** A class's name, subject and color (My Classes). Its school year and when it meets are the admin's (Admin › Classes). */
+export function EditCourseForm({ course }: { course: { id: string; name: string; subject: string; schoolYear: string; color: string } }) {
   const id = useId();
-  const [subject, setSubject] = useState(defaults.subject);
-  // Guessing stops once the teacher has picked (or the form came back with a subject).
-  const [picked, setPicked] = useState(!guess || defaults.subject !== "");
-  const [guessed, setGuessed] = useState(false);
+  const [state, action, pending] = useActionState(updateCourse.bind(null, course.id), undefined);
+  const { key, values } = courseFormDefaults(state?.values, course);
   return (
-    <>
-      <div>
-        <label htmlFor={`${id}-name`} className="block text-sm font-medium text-slate-700">
-          Class name
-        </label>
-        <input
-          id={`${id}-name`}
-          name="name"
-          type="text"
-          required
-          maxLength={120}
-          placeholder="e.g. Honors Chemistry"
-          defaultValue={defaults.name}
-          onChange={
-            picked
-              ? undefined
-              : (e) => {
-                  const next = guessSubject(e.target.value);
-                  setSubject(next ?? "");
-                  setGuessed(next !== null);
-                }
-          }
-          className={inputClass}
-        />
-      </div>
-      <div className="grid gap-4 sm:grid-cols-2">
+    <form action={action} className="space-y-4">
+      <input type="hidden" name="schoolYear" value={course.schoolYear} />
+      <div key={key} className="space-y-4">
+        <div>
+          <label htmlFor={`${id}-name`} className="block text-sm font-medium text-slate-700">
+            Class name
+          </label>
+          <input id={`${id}-name`} name="name" type="text" required maxLength={120} defaultValue={values.name} className={inputClass} />
+        </div>
         <div>
           <label htmlFor={`${id}-subject`} className="block text-sm font-medium text-slate-700">
             Subject
           </label>
-          <select
-            id={`${id}-subject`}
-            name="subject"
-            required
-            value={subject}
-            onChange={(e) => {
-              setSubject(e.target.value);
-              setPicked(true);
-              setGuessed(false);
-            }}
-            aria-describedby={guessed ? `${id}-subject-guessed` : undefined}
-            className={inputClass}
-          >
-            {subject === "" && (
-              <option value="" disabled>
-                Choose a subject
-              </option>
-            )}
+          <select id={`${id}-subject`} name="subject" required defaultValue={values.subject} className={inputClass}>
             {SUBJECTS.map((s) => (
               <option key={s.id} value={s.id}>
                 {s.label}
               </option>
             ))}
           </select>
-          {guessed && (
-            <p id={`${id}-subject-guessed`} className="mt-1 text-xs text-slate-500" data-testid="subject-guessed">
-              Guessed from the name. Change it if it&rsquo;s wrong.
-            </p>
-          )}
-        </div>
-        <div>
-          <label htmlFor={`${id}-year`} className="block text-sm font-medium text-slate-700">
-            School year
-          </label>
-          <input
-            id={`${id}-year`}
-            name="schoolYear"
-            type="text"
-            maxLength={20}
-            placeholder="e.g. 2026-27"
-            defaultValue={formatSchoolYear(defaults.schoolYear)}
-            className={inputClass}
-          />
         </div>
       </div>
-      <div>
-        <label htmlFor={`${id}-runs`} className="block text-sm font-medium text-slate-700">
-          Runs
-        </label>
-        <select id={`${id}-runs`} name="runs" defaultValue={defaults.runs ?? "year"} aria-describedby={`${id}-runs-hint`} className={`${inputClass} max-w-xs`}>
-          {RUNS.map(([value, label]) => (
-            <option key={value} value={value}>
-              {label}
-            </option>
-          ))}
-        </select>
-        <p id={`${id}-runs-hint`} className="mt-1 text-sm text-slate-500">
-          An all-year class has a grade for each semester, once your school sets its dates.
-        </p>
-      </div>
-    </>
-  );
-}
-
-// ---------------------------------------------------------------------------
-
-export function CreateCourseForm({ defaultYear }: { defaultYear: string }) {
-  const { generation, markSubmitted } = useFreshAfterSubmit();
-  return <CreateCourseFields key={generation} defaultYear={defaultYear} onSubmit={markSubmitted} />;
-}
-
-function CreateCourseFields({ defaultYear, onSubmit }: { defaultYear: string; onSubmit: () => void }) {
-  const id = useId();
-  const [state, action, pending] = useActionState(createCourse, undefined);
-  const [periods, setPeriods] = useState<{ key: number; value: string }[]>(() =>
-    (state?.values?.periods.length ? state.values.periods : ["Period 1"]).map((value, key) => ({ key, value })),
-  );
-  const [nextKey, setNextKey] = useState(periods.length);
-  const [late, setLate] = useState<LateChoice>(state?.values?.late ?? "full");
-  const [latePercent, setLatePercent] = useState(state?.values?.latePercent ?? "10");
-
-  return (
-    <form action={action} onSubmit={onSubmit} className="space-y-5">
-      <KeyedCourseFields
-        returned={state?.values}
-        fallback={{ name: "", subject: "", schoolYear: defaultYear }}
-        guess
-      />
-      <fieldset>
-        <legend className="text-sm font-medium text-slate-700">Periods</legend>
-        <p className="mt-0.5 text-sm text-slate-500">Each period gets its own roster and class code.</p>
-        <ul className="mt-2 space-y-2">
-          {periods.map((p, i) => (
-            <li key={p.key} className="flex items-center gap-2">
-              <label htmlFor={`${id}-period-${p.key}`} className="sr-only">
-                Period {i + 1} name
-              </label>
-              <input
-                id={`${id}-period-${p.key}`}
-                name="period"
-                type="text"
-                maxLength={60}
-                value={p.value}
-                onChange={(e) =>
-                  setPeriods((list) => list.map((x) => (x.key === p.key ? { ...x, value: e.target.value } : x)))
-                }
-                className={`${inputClass} mt-0 max-w-xs`}
-              />
-              {periods.length > 1 && (
-                <button
-                  type="button"
-                  onClick={() => setPeriods((list) => list.filter((x) => x.key !== p.key))}
-                  className="rounded px-2 py-1 text-sm text-slate-500 hover:bg-slate-100"
-                  aria-label={`Remove ${p.value || `period ${i + 1}`}`}
-                >
-                  Remove
-                </button>
-              )}
-            </li>
-          ))}
-        </ul>
-        {periods.length < 20 && (
-          <button
-            type="button"
-            onClick={() => {
-              setPeriods((list) => [...list, { key: nextKey, value: `Period ${list.length + 1}` }]);
-              setNextKey((k) => k + 1);
-            }}
-            className={`${secondaryButtonClass} mt-3`}
-          >
-            + Add a period
-          </button>
-        )}
-      </fieldset>
-      <LateChoiceField value={late} onChange={setLate} name="late" hint="You can change this, and set a grade for missing work, in Class settings.">
-        {late === "off" && (
-          <div className="flex flex-wrap items-center gap-2 text-sm text-slate-700">
-            <label htmlFor={`${id}-late-percent`} className="sr-only">
-              Percent off for each day late
-            </label>
-            <input
-              id={`${id}-late-percent`}
-              name="latePercent"
-              inputMode="decimal"
-              value={latePercent}
-              onChange={(e) => setLatePercent(e.target.value)}
-              className={`${inputClass} mt-0 w-20 text-right`}
-            />
-            % off for each day late
-          </div>
-        )}
-      </LateChoiceField>
-      <Message state={state} />
-      <div className="flex items-center gap-4">
-        <button type="submit" disabled={pending} aria-busy={pending} className={primaryButtonClass}>
-          {pending ? "Creating…" : "Create class"}
-        </button>
-        <Link href="/classes" className="btn btn-plain">
-          Cancel
-        </Link>
-      </div>
-    </form>
-  );
-}
-
-// ---------------------------------------------------------------------------
-// The actions on a class card in My Classes: one panel open at a time.
-
-type Panel = "edit" | "merge" | null;
-
-export function CourseActions({
-  course,
-  mergeTargets,
-}: {
-  course: { id: string; name: string; subject: string; schoolYear: string; color: string; runs: Runs; archived: boolean };
-  /** The teacher's other open classes in the same school year. */
-  mergeTargets: { id: string; name: string }[];
-}) {
-  const [panel, setPanel] = useState<Panel>(null);
-  const toggle = (p: Panel) => setPanel((cur) => (cur === p ? null : p));
-  const button = (p: Exclude<Panel, null>, label: string) => (
-    <button
-      type="button"
-      onClick={() => toggle(p)}
-      aria-expanded={panel === p}
-      className="rounded-md px-2 py-1 text-sm font-medium text-slate-700 hover:bg-slate-100"
-    >
-      {label}
-    </button>
-  );
-
-  return (
-    <div>
-      <div className="flex flex-wrap gap-1">
-        {button("edit", "Edit class")}
-        {!course.archived && (
-          <Link
-            href={managePeriodsPath(course.id)}
-            className="rounded-md px-2 py-1 text-sm font-medium text-slate-700 hover:bg-slate-100"
-          >
-            Manage periods
-          </Link>
-        )}
-        {mergeTargets.length > 0 && button("merge", "Merge with another class…")}
-      </div>
-      {panel && (
-        <div className="mt-3 rounded-lg border border-slate-200 bg-slate-50 p-4">
-          {panel === "edit" && <EditCourseForm course={course} />}
-          {panel === "merge" && <MergeForm course={course} targets={mergeTargets} onDone={() => setPanel(null)} />}
-        </div>
-      )}
-    </div>
-  );
-}
-
-function EditCourseForm({
-  course,
-}: {
-  course: { id: string; name: string; subject: string; schoolYear: string; color: string; runs: Runs };
-}) {
-  const [state, action, pending] = useActionState(updateCourse.bind(null, course.id), undefined);
-  return (
-    <form action={action} className="space-y-4">
-      <KeyedCourseFields returned={state?.values} fallback={course} />
       <ColorField key={state?.values?.color ?? course.color} value={state?.values?.color ?? course.color} />
       <Message state={state} />
       <button type="submit" disabled={pending} aria-busy={pending} className={secondaryButtonClass}>
@@ -357,7 +105,7 @@ function AddPeriodFields({ courseId, onSubmit }: { courseId: string; onSubmit: (
   );
 }
 
-function MergeForm({
+export function MergeForm({
   course,
   targets,
   onDone,

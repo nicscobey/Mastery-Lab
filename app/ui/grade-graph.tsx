@@ -4,10 +4,10 @@ import Link from "next/link";
 import { useId, useMemo, useState } from "react";
 import { useInBrowser } from "@/app/ui/local-time";
 import { dayOfIso, dayText, gradeGraph, isoOfDay, localDay, longDayText, lookOf, toGraphClass, utcDay, type GradeGraph, type GraphChoice, type Range } from "@/lib/grade-graph";
-import type { GradeLine } from "@/lib/grades-over-time";
+import type { GradeTrack } from "@/lib/grades-over-time";
 
 /** A class's line. `place`: which of the student's classes it is, for the color and shape it keeps everywhere. */
-export type ClassLine = { line: GradeLine; place: number };
+export type ClassLine = { line: GradeTrack; place: number };
 
 const link = "font-semibold text-brand-700 underline underline-offset-2";
 const dateInput = "min-h-9 rounded-lg border border-box bg-white px-2 text-sm";

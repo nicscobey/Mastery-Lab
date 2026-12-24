@@ -1,3 +1,8 @@
+import { getStudentNotes } from "@/lib/student-notes-data";
+import { whoSeesShared } from "@/lib/student-notes";
+import { getClassTeachers } from "@/lib/class-staff-data";
+import { StudentNotes } from "@/app/ui/student-notes";
+import { EditorsOnly } from "@/app/ui/class-role";
 import { SeeAsStudent } from "@/app/ui/see-as-student";
 import { HomePanel } from "@/app/ui/home/panels";
 import { StudentFollowers } from "@/app/ui/observers/who-follows";
@@ -16,7 +21,7 @@ import { RelativeDay } from "@/app/ui/relative-day";
 import { StarWeeks } from "@/app/ui/star-weeks";
 import { StudentSettings, UnitPicker } from "@/app/ui/student-settings";
 import { StatusBadge } from "@/app/ui/student-class-list";
-import { requireTeacher } from "@/lib/auth";
+import { requireClassTeacher } from "@/lib/class-access";
 import { firstNameOf } from "@/lib/class-overview";
 import { KindTag } from "@/app/ui/kind-tag";
 import { AcceptLateWork } from "@/app/ui/lab-assignment-forms";
@@ -68,14 +73,16 @@ async function Student({
   period: string | null;
   semester: Term | null;
 }) {
-  const user = await requireTeacher();
+  const { teacherId } = await requireClassTeacher(courseId, "see");
   // First: the class grade is only for a student of this teacher's class.
-  const student = await getClassStudent(user.id, courseId, studentId);
+  const student = await getClassStudent(teacherId, courseId, studentId);
   if (!student) notFound();
-  const [grade, roster, observers] = await Promise.all([
+  const [grade, roster, observers, notes, teachers] = await Promise.all([
     getStudentClassGrade(courseId, studentId, semester),
-    getClassStudents(user.id, courseId),
+    getClassStudents(teacherId, courseId),
     getStudentObservers(studentId),
+    getStudentNotes(courseId, studentId),
+    getClassTeachers(courseId),
   ]);
   if (!roster) notFound();
   const { content } = student;
@@ -154,7 +161,7 @@ async function Student({
         </header>
       </PageTop>
 
-      {student.attention.length > 0 && (
+      {student.attention.length > 0 && content.course.closedAt === null && (
         <section
           aria-labelledby="attention"
           className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-300 bg-amber-50 px-5 py-4"
@@ -225,16 +232,28 @@ async function Student({
         </div>
 
         <div className="space-y-6">
-          <StudentSettings
-            courseId={courseId}
-            studentId={studentId}
-            name={student.name}
-            className={content.course.name}
-            extraTime={student.extraTime}
-            period={primary}
-            periods={openPeriods}
-            carry={student.carry}
-          />
+          <div id="notes" className="scroll-mt-4">
+            <StudentNotes
+              key={studentId}
+              courseId={courseId}
+              studentId={studentId}
+              name={student.name}
+              notes={notes}
+              sharedWith={whoSeesShared(teachers, student.activePeriods.map((p) => p.id))}
+            />
+          </div>
+          <EditorsOnly>
+            <StudentSettings
+              courseId={courseId}
+              studentId={studentId}
+              name={student.name}
+              className={content.course.name}
+              extraTime={student.extraTime}
+              period={primary}
+              periods={openPeriods}
+              carry={student.carry}
+            />
+          </EditorsOnly>
           {observers && (
             <HomePanel title="Observers" testId="student-family">
               <StudentFollowers observers={observers} firstName={firstNameOf(student.name)} />
@@ -292,6 +311,7 @@ function LabWorkRow({ item, href, student }: { item: StudentWorkItem; href: stri
           {lab.bestPct !== null ? formatScore(lab.bestPct) : "—"}
         </span>
       </Link>
+      <EditorsOnly>
       {item.late && (
         <div className="px-5 pb-3 pl-[4.5rem] text-sm">
           <AcceptLateWork
@@ -302,6 +322,7 @@ function LabWorkRow({ item, href, student }: { item: StudentWorkItem; href: stri
           />
         </div>
       )}
+      </EditorsOnly>
     </li>
   );
 }

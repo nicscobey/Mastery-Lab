@@ -1,7 +1,7 @@
 import { PageTop, PageSkeleton } from "@/app/ui/page-top";
 import type { Metadata } from "next";
 import Link from "next/link";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { Suspense } from "react";
 import { CourseImportProgress } from "@/app/ui/course-import-progress";
 import { CourseImportReport } from "@/app/ui/course-import-report";
@@ -9,7 +9,7 @@ import { CourseImportReview } from "@/app/ui/course-import-review";
 import { CourseImportUpload } from "@/app/ui/course-import-upload";
 import { LocalTime } from "@/app/ui/local-time";
 import { StepFace } from "@/app/ui/step-tabs";
-import { requireTeacher } from "@/lib/auth";
+import { requireClassTeacher } from "@/lib/class-access";
 import { getClassContent } from "@/lib/class-content";
 import { getClassGrades, getCourseImportItems, getCourseImports } from "@/lib/course-import-data";
 import { classUnitsPath, courseImportPath, skillImportPath } from "@/lib/paths";
@@ -60,8 +60,10 @@ function ImportSteps({ step, current }: { step: number; current: Import | undefi
 }
 
 async function CourseImport({ courseId, report }: { courseId: string; report: string | null }) {
-  const user = await requireTeacher();
-  const content = await getClassContent(user.id, courseId);
+  const { user, teacherId } = await requireClassTeacher(courseId, "edit");
+  // An import is the class's own teacher's: the course and its files come in as theirs.
+  if (teacherId !== user.id) redirect(classUnitsPath(courseId));
+  const content = await getClassContent(teacherId, courseId);
   if (!content || content.course.archived) notFound();
   const imports = await getCourseImports(courseId);
   const past = imports.filter((i) => i.status === "done");

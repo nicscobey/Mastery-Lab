@@ -3,7 +3,7 @@ import { scoreText, type ShownAs } from "@/lib/grades";
 // A grade's history in words (docs/gradebook-typing-design.md). Pure.
 
 /** A grade_log row: what it became; null when it was taken away. */
-export type HistoryRow = { kind: "fill" | "curve" | "set" | "mark" | "note" | "excused"; value: unknown; logged_at: string };
+export type HistoryRow = { kind: "fill" | "curve" | "set" | "mark" | "note" | "excused"; value: unknown; logged_at: string; teacher_id?: string };
 
 const trim = (n: number) => String(Math.round(n * 100) / 100);
 
@@ -20,7 +20,7 @@ function words(kind: HistoryRow["kind"], value: unknown, show: ShownAs): string 
 }
 
 /** Newest first; what one save changed is one line. `rows`: newest first. */
-export function historyLines(rows: HistoryRow[], show: ShownAs): { at: string; text: string }[] {
+export function historyLines(rows: HistoryRow[], show: ShownAs): { at: string; text: string; by?: string }[] {
   const saves = new Map<string, Map<string, HistoryRow>>();
   for (const r of rows) {
     const save = saves.get(r.logged_at) ?? new Map<string, HistoryRow>();
@@ -35,6 +35,7 @@ export function historyLines(rows: HistoryRow[], show: ShownAs): { at: string; t
     // Clearing a curve to type a grade isn't news of its own.
     const typed = all.some((r) => (r.kind === "set" || r.kind === "fill") && r.value !== null);
     const said = all.filter((r) => !(typed && r.value === null && r.kind !== "note"));
-    return { at, text: said.map((r, i) => (i === 0 ? words(r.kind, r.value, show) : words(r.kind, r.value, show).replace(/^./, (c) => c.toLowerCase()))).join(", ") };
+    const by = all[0]?.teacher_id;
+    return { at, ...(by && { by }), text: said.map((r, i) => (i === 0 ? words(r.kind, r.value, show) : words(r.kind, r.value, show).replace(/^./, (c) => c.toLowerCase()))).join(", ") };
   });
 }

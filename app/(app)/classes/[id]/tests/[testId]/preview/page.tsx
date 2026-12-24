@@ -4,7 +4,7 @@ import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { ClassSkeleton } from "@/app/ui/class-header";
 import { TestRules, TestTaker } from "@/app/ui/test-sitting";
-import { requireTeacher } from "@/lib/auth";
+import { requireClassTeacher } from "@/lib/class-access";
 import { getClassContent } from "@/lib/class-content";
 import { testPath } from "@/lib/paths";
 import { questionCount } from "@/lib/test-rules";
@@ -34,8 +34,8 @@ export default function TestPreviewPage({ params }: PageProps<"/classes/[id]/tes
 }
 
 async function Preview({ courseId, testId }: { courseId: string; testId: string }) {
-  const user = await requireTeacher();
-  const content = await getClassContent(user.id, courseId);
+  const { teacherId } = await requireClassTeacher(courseId, "see");
+  const content = await getClassContent(teacherId, courseId);
   if (!content) notFound();
   const page = await getAssessmentPage(content, testId);
   if (!page) notFound();

@@ -8,7 +8,7 @@ import { ActionButton } from "@/app/ui/action-button";
 import { Card } from "@/app/ui/card";
 import { QuestionEditor } from "@/app/ui/question-editor";
 import { SharedSkillNote } from "@/app/ui/shared-skill-note";
-import { requireTeacher } from "@/lib/auth";
+import { requireClassTeacher } from "@/lib/class-access";
 import { getClassContent, homeClassOfSkill } from "@/lib/class-content";
 import { questionBackPath, questionEditPath, skillPath } from "@/lib/paths";
 import { isOwnSkill, questionBackName } from "@/lib/question-back";
@@ -48,13 +48,13 @@ async function EditQuestion({
   picturesFailed: boolean;
   back: QuestionBack | null;
 }) {
-  const user = await requireTeacher();
+  const { user, teacherId } = await requireClassTeacher(courseId, "edit");
   const supabase = await createClient();
   const [question, content, pictures, passages, backName] = await Promise.all([
-    getQuestion(user.id, questionId),
-    getClassContent(user.id, courseId),
+    getQuestion(teacherId, questionId),
+    getClassContent(teacherId, courseId),
     editorPictures(supabase, questionId),
-    skillPassages(supabase, user.id, skillId).catch(() => []),
+    skillPassages(supabase, teacherId, skillId).catch(() => []),
     asked ? questionBackName(asked) : null,
   ]);
   const from = backName ? asked : null;
@@ -65,7 +65,7 @@ async function EditQuestion({
   const own = test ? await isOwnSkill(supabase, test.testId, skillId) : false;
   const skill = own ? { title: test!.title, archived: false } : content.skills.find((s) => s.id === skillId);
   if (!skill) {
-    const home = await homeClassOfSkill(user.id, skillId);
+    const home = await homeClassOfSkill(skillId);
     if (!home) notFound();
     redirect(questionEditPath(home, skillId, questionId));
   }
@@ -115,7 +115,7 @@ async function EditQuestion({
         {back}
         <h1 className="mt-1 page-title">Edit question</h1>
       </PageTop>
-      {!own && <SharedSkillNote teacherId={user.id} skillId={skillId} courseId={courseId} />}
+      {!own && <SharedSkillNote teacherId={teacherId} skillId={skillId} courseId={courseId} />}
       <Card className="mt-6 p-6">
         <QuestionEditor
           questionId={question.id}

@@ -1,5 +1,6 @@
 "use client";
 
+import { useClassRole } from "@/app/ui/class-role";
 import { askConfirm } from "@/app/ui/confirm";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
@@ -902,9 +903,10 @@ function CloseNowBar({
   inProgress: (periodTestId: string) => number;
   onClosed: () => void;
 }) {
+  const { canEdit } = useClassRole();
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  if (periods.length === 0) return null;
+  if (periods.length === 0 || !canEdit) return null;
   async function close(p: LivePeriod) {
     const label = periodLabels[p.periodId] ?? "this period";
     if (!(await askConfirm({ message: closeNowConfirmText(label, kindWord, inProgress(p.id)), action: "Close now" }))) return;

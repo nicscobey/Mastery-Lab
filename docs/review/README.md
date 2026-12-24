@@ -27,18 +27,37 @@ Each has a recommended answer in the place named.
 
 # Grades over time (Dec 24, 2026): ready for a coming release
 
-Branch `claude/grades-over-time`, on `claude/release-14`. Review and hand test:
+Branch `claude/grades-over-time`, on `claude/release-15`. Review and hand test:
 `docs/review/grades-over-time.md`. One migration, database first.
 
 - One graph of every class for students and observers, with classes and dates to choose.
 - One class's own line on its Grades tab. Observers still open on Home.
 
-# Release 14: four pieces joined (Dec 24, 2026): not live yet
+# School years, new classes and past classes (Dec 24, 2026): tested, waiting for your OK
+
+Branch `claude/school-years`. Review and hand test: `docs/review/school-years.md`. Four
+migrations, database first.
+
+- Admins make the classes, set up next year early, and close or reopen a year.
+- Teachers find classes from any year, and copy one into a new class.
+- Closed classes stay open to look at, for students and observers too.
+
+# Co-teachers, helpers and private notes (Dec 24, 2026): not live yet
+
+Branch `claude/co-teachers`. Review and hand test: `docs/review/co-teachers.md`. Three
+migrations, database first.
+
+- Add a **co-teacher** or a **helper** to a class, for every period or some, all year or
+  until a date.
+- Grading together: who has which student open, and who gave each score.
+- **Private notes** about a student, for you or the class's teachers.
+
+# Release 14: four pieces joined (Dec 24, 2026): live
 
 Branch `claude/release-14`. The order of its seven migrations: `docs/review/release-14.md`. The
 four entries below say what's in it.
 
-# Work for only some students, and student groups (Dec 24, 2026): ready for the next release
+# Work for only some students, and student groups (Dec 24, 2026): live
 
 Branch `claude/some-students`, on `claude/rubric-override`. Review and hand test: `docs/review/some-students.md`.
 Three migrations, database first.
@@ -47,7 +66,7 @@ Three migrations, database first.
 - "Not given" in Grades never counts and is never missing.
 - Lab tables, teams students pick, lists only you see, and one hand-in for a whole group.
 
-# Overriding a rubric's score (Dec 24, 2026): ready for the next release
+# Overriding a rubric's score, and Canvas rubrics and announcements (Dec 24, 2026): live
 
 Branch `claude/rubric-override`, on `claude/rubrics-news-import`. Review and hand test: `docs/review/rubric-override.md`.
 One migration, database first.
@@ -55,7 +74,7 @@ One migration, database first.
 - Every row is scored first; then the teacher can type another final score.
 - Students see what the rubric gave and the score that counts.
 
-# Help button, and problems and ideas (Dec 24, 2026): not live yet
+# Help button, and problems and ideas (Dec 24, 2026): live
 
 Branch `claude/help-button`. Review and hand test: `docs/review/help-button.md`. One
 migration, database first.
@@ -64,7 +83,7 @@ migration, database first.
   Admin › **Problems and ideas**.
 - Students can tell their teacher a question is wrong, from inside a quiz or practice.
 
-# Observers: the office invites, one student at a time (Dec 24, 2026)
+# Observers: the office invites, one student at a time (Dec 24, 2026): live
 
 Branch `claude/observers`, on `claude/admin-people`. Review and hand test: `docs/review/observers.md`.
 
@@ -72,7 +91,7 @@ Branch `claude/observers`, on `claude/admin-people`. Review and hand test: `docs
 - Observers' Home shows one student at a time, with the others a press away.
 - One migration, database first, after Admin's.
 
-# Admin: four tabs, and People (Dec 24, 2026)
+# Admin: four tabs, and People (Dec 24, 2026): live
 
 Branch `claude/admin-people`, on main. Review and hand test: `docs/review/admin-people.md`.
 

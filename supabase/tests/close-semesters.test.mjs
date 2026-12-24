@@ -215,9 +215,9 @@ test('what counted in a closed semester stays there, and its dates and items are
   await rejects(dates(), '55000', /reopen/);
   await rejects(dates(x.courseId), '55000', /reopen/);
   await rejects(s.as(admin, 'select public.clear_term_dates(null)'), '55000', /reopen/);
-  await rejects(s.as(x.t, "select public.set_course_runs($1, 's1')", [x.courseId]), '55000', /reopen/);
-  // The class form saves "Runs" every time: the same choice is fine.
-  await s.as(x.t, "select public.set_course_runs($1, 'year')", [x.courseId]);
+  await rejects(s.as(admin, "select public.admin_set_meets($1, 's1')", [x.courseId]), '55000', /reopen/);
+  // Saving the same choice again is fine.
+  await s.as(admin, "select public.admin_set_meets($1, 'year')", [x.courseId]);
   await reopen(null);
   assert.equal(await term(first.id), 2, 'by its date again');
   await dates();
@@ -228,7 +228,7 @@ test('closing every ready class leaves the others open; a class that runs for on
   const y = await setup();
   const z = await setup();
   await dates();
-  await s.as(z.t, "select public.set_course_runs($1, 's2')", [z.courseId]);
+  await s.as(admin, "select public.admin_set_meets($1, 's2')", [z.courseId]);
   assert.deepEqual((await state(z.t, z.courseId)).terms.map((t) => t.term), [2]);
   await rejects(ready(z.t, z.courseId, []), '42501');
   await ready(x.t, x.courseId, [grade(x.a, 80)]);

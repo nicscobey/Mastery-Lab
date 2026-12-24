@@ -1,5 +1,6 @@
 "use client";
 
+import { useClassRole } from "@/app/ui/class-role";
 import { Fragment, useActionState, useId, useState, useTransition } from "react";
 import { inputClass, primaryButtonClass, secondaryButtonClass } from "@/app/ui/form-styles";
 import { LocalTime, isoToLocalInput, localInputToIso, useInBrowser } from "@/app/ui/local-time";
@@ -59,13 +60,14 @@ export function Gradebook({
   title: string;
   data: GradebookData;
 }) {
+  const { canEdit } = useClassRole();
   const [open, setOpen] = useState<{ studentId: string; panel: "extend" | "adjust" | "review" } | null>(null);
   const toggle = (studentId: string, panel: "extend" | "adjust" | "review") =>
     setOpen((o) => (o?.studentId === studentId && o.panel === panel ? null : { studentId, panel }));
 
   return (
     <div>
-      <FinalizeBar assignmentId={assignmentId} data={data} />
+      {canEdit && <FinalizeBar assignmentId={assignmentId} data={data} />}
       <div className="overflow-x-auto">
         <table className="site-table w-full text-sm">
           <thead>
@@ -121,7 +123,7 @@ export function Gradebook({
                     <Status row={r} />
                   </td>
                   <td className="px-5 py-3 text-right whitespace-nowrap">
-                    {(r.status === "not_due" || r.status === "ready") && r.enrollment === "active" && (
+                    {canEdit && (r.status === "not_due" || r.status === "ready") && r.enrollment === "active" && (
                       <button type="button" onClick={() => toggle(r.studentId, "extend")} className="rounded px-2 py-1 font-medium text-brand-700 hover:bg-brand-50">
                         Extend
                       </button>

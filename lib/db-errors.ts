@@ -96,6 +96,18 @@ const SAY: [part: string, text: string][] = [
   ["the test student has started this in that period", "The Test student has started this. Reset the Test student on the Students tab, then try again."],
   ["a student there has a grade for this", "A student there already has a grade, a note or an excuse for this, so it can't be taken back. Archive it for that period instead: their grades are kept."],
   ["this period has changes that would be lost", "Something has been changed for that period or a student there since it was assigned, so it can't be taken back. Archive it for that period instead."],
+  // School years, making and copying classes (20271015120000 to 20271018120000).
+  ["this class is closed", "This class is closed, so nothing in it can change. Your school's admin can open it again."],
+  ["that class is closed", "That class is closed, so nothing in it can change. Your school's admin can open it again."],
+  ["the teacher has not said their grades are ready", "Its teacher hasn't said their grades are ready yet."],
+  ["that school year hasn't started", "That school year hasn't started, so it can't close yet."],
+  ["close every semester first", "Close every semester first, so no student is left without a grade."],
+  ["choose a teacher", "Choose one of the school's teachers."],
+  ["that class already has a teacher", "That class already has a teacher. Reload the page to see."],
+  ["students have started the copied work", "Students have started the copied work, so the copy can't be undone. You can hide or remove things one at a time."],
+  ["you've added things to the copied units", "You've added things to the copied units. Move or remove them first, then undo the copy."],
+  ["something copied is being used", "Something that was copied is being used now, so the copy can't be undone. You can remove things one at a time."],
+  ["the class is open, so its grades update by themselves", "This class is open again, so its grades update by themselves. Change the score instead."],
   // Invitations.
   ["already a teacher", "Your account already has teacher access."],
   ["that family link is already gone", "That observer was already removed. Reload the page."],
@@ -109,6 +121,8 @@ const FOR_DEVELOPERS =
 /** What the database said, in plain words; null if it's nothing it meant to say (a lost connection, a bug). */
 export function describe(error: DbError): string | null {
   if (/authentication required|JWT expired/.test(error.message) || error.code === "PGRST301" || error.code === "PGRST303") return SIGNED_OUT;
+  // Said on purpose, though it's about who's asking: there's someone to go to.
+  if (error.message.includes("your school's admin")) return "Your school's admin makes the classes and chooses their year. Ask them to add or change it.";
   if (error.code === "42501") return NOT_ALLOWED;
   // Ran out of time, or two saves at once.
   if (["57014", "40001", "40P01", "55P03"].includes(error.code ?? "") || error.message.includes("pool changed concurrently")) return BUSY;

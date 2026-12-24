@@ -1,5 +1,6 @@
 "use client";
 
+import { useClassRole } from "@/app/ui/class-role";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useId, useLayoutEffect, useRef, useState, useTransition } from "react";
@@ -69,6 +70,7 @@ export function ColumnMenu({
   /** Assessments and hand-ins: the rest show their scores right away. */
   share: { count: number; any: boolean; sharedIn: { id: string; label: string; count: number }[]; href: string; settingsHref: string } | null;
 }) {
+  const { canEdit } = useClassRole();
   const ready = useInBrowser();
   const router = useRouter();
   const query = useSearchParams();
@@ -288,7 +290,7 @@ export function ColumnMenu({
                 </div>
                 <MenuLine />
                 <Opener which="sort" label="Sort by" now={SORTS.find((s) => s.id === sort)?.label ?? null} open={sub === "sort"} onOpen={setSub} />
-                {view && <Opener which="view" label="Show scores as" now={VIEWS.find((v) => v.id === view)!.label} open={sub === "view"} onOpen={setSub} />}
+                {view && canEdit && <Opener which="view" label="Show scores as" now={VIEWS.find((v) => v.id === view)!.label} open={sub === "view"} onOpen={setSub} />}
                 <MenuLine />
                 <Link role="menuitem" href={work.href} className="menu-item grades-menu-row">
                   {work.label}
@@ -304,7 +306,7 @@ export function ColumnMenu({
                 >
                   Message students who…
                 </button>
-                {scores && (
+                {scores && canEdit && (
                   <>
                     <MenuLine />
                     <ScoreRowButton label="Fill in empty scores…" pick={() => (close(), setChanging("fill"))} />
@@ -318,7 +320,7 @@ export function ColumnMenu({
                     {!sub && alert}
                   </>
                 )}
-                {share && (
+                {share && canEdit && (
                   <>
                     <MenuLine />
                     {share.count > 0 ? (

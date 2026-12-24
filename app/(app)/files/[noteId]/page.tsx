@@ -32,7 +32,7 @@ export default function UnitFilePage({ params }: PageProps<"/files/[noteId]">) {
 
 async function OpenFile({ noteId }: { noteId: string }) {
   const user = await requireUser();
-  const f = await getUnitFileToOpen(noteId, user.id);
+  const f = await getUnitFileToOpen(noteId, user);
   if (!f) notFound();
   const back = f.isTeacher ? classUnitsPath(f.courseId) : classWorkPath(f.courseId);
 

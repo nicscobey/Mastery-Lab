@@ -3,7 +3,7 @@ import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
 import { Suspense } from "react";
 import { ReviewPreviewRunner } from "@/app/ui/review-preview-runner";
-import { requireTeacher } from "@/lib/auth";
+import { requireClassTeacher } from "@/lib/class-access";
 import { practicePath, practicePeriodPath, practicePreviewPath } from "@/lib/paths";
 import { getPreviewReferenceSheets, getReviewPreview, practiceClassOf } from "@/lib/reviews";
 
@@ -30,11 +30,11 @@ export default function PracticePreviewPage({ params, searchParams }: PageProps<
 }
 
 async function Preview({ courseId, reviewId, assignmentId }: { courseId: string; reviewId: string; assignmentId?: string }) {
-  const user = await requireTeacher();
+  const { teacherId } = await requireClassTeacher(courseId, "see");
   const [home, preview, assignment] = await Promise.all([
-    practiceClassOf(user.id, reviewId),
-    getReviewPreview(user.id, reviewId),
-    getPreviewReferenceSheets(user.id, reviewId, assignmentId),
+    practiceClassOf(reviewId),
+    getReviewPreview(teacherId, reviewId),
+    getPreviewReferenceSheets(teacherId, reviewId, assignmentId),
   ]);
   if (!preview || !home) notFound();
   if (home !== courseId) redirect(practicePreviewPath(home, reviewId, assignmentId));

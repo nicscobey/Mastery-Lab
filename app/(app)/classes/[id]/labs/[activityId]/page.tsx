@@ -1,3 +1,4 @@
+import { EditorsOnly } from "@/app/ui/class-role";
 import { AssignedWho, WhoProvider } from "@/app/ui/who";
 import { NotGivenNote } from "@/app/ui/not-given-note";
 import { getWho } from "@/lib/who-data";
@@ -21,7 +22,7 @@ import { deductionLabel } from "@/lib/late-policy";
 import { LocalTime } from "@/app/ui/local-time";
 import { StatusBadge } from "@/app/ui/student-class-list";
 import { KindTag } from "@/app/ui/kind-tag";
-import { requireTeacher } from "@/lib/auth";
+import { requireClassTeacher } from "@/lib/class-access";
 import { getClassContent } from "@/lib/class-content";
 import { getClassLab, type ClassLabDetail, type LabPeriodRow, type LabResultRow } from "@/lib/class-labs";
 import { formatScore, labCountsText, labPeriodCounts, labStatusText, scorePending } from "@/lib/lab-grades";
@@ -53,8 +54,8 @@ export default function ClassLabPage({ params, searchParams }: PageProps<"/class
 }
 
 async function ClassLab({ courseId, activityId, periodId }: { courseId: string; activityId: string; periodId: string | null }) {
-  const user = await requireTeacher();
-  const [content, defaults] = await Promise.all([getClassContent(user.id, courseId), getCourseDefaults(courseId)]);
+  const { teacherId } = await requireClassTeacher(courseId, "see");
+  const [content, defaults] = await Promise.all([getClassContent(teacherId, courseId), getCourseDefaults(courseId)]);
   if (!content) notFound();
   const detail = await getClassLab(content, activityId, periodId);
   if (!detail) notFound();
@@ -102,7 +103,7 @@ async function ClassLab({ courseId, activityId, periodId }: { courseId: string; 
               </a>
             )}
             {!lab.archived && <SeeAsStudent />}
-            {lab.archived ? null : lab.started ? (
+            <EditorsOnly>{lab.archived ? null : lab.started ? (
               <ActionButton
                 action={setLabActivityArchived.bind(null, courseId, lab.activityId, true)}
                 label="Archive"
@@ -117,7 +118,7 @@ async function ClassLab({ courseId, activityId, periodId }: { courseId: string; 
                 tone="danger"
                 confirmMessage={`Remove ${name} from this class? Nobody has started it, so nothing is lost.`}
               />
-            )}
+            )}</EditorsOnly>
           </div>
         </div>
       </PageTop>
@@ -126,16 +127,19 @@ async function ClassLab({ courseId, activityId, periodId }: { courseId: string; 
       {lab.archived && (
         <div className="mt-6 flex flex-wrap items-center gap-3 rounded-lg border border-slate-200 bg-slate-100 px-4 py-3 text-sm text-slate-700">
           <span>This lab is archived. Students don&rsquo;t see it; their work stays in Grades.</span>
+          <EditorsOnly>
           <ActionButton
             action={setLabActivityArchived.bind(null, courseId, lab.activityId, false)}
             label="Unarchive"
             pendingLabel="Unarchiving…"
             tone="primary"
           />
+          </EditorsOnly>
         </div>
       )}
 
       <div className="mt-8 space-y-6">
+        <EditorsOnly>
         <Card title="In the class grade" description="The same for every period where it’s graded.">
           <div className="divide-y divide-slate-100 px-5" data-testid="lab-item-grading">
             <PointsRow courseId={courseId} activityId={lab.activityId} value={grading.points} disabled={lab.archived} />
@@ -151,6 +155,7 @@ async function ClassLab({ courseId, activityId, periodId }: { courseId: string; 
             <SemesterRow courseId={courseId} activityId={lab.activityId} semester={semester} disabled={lab.archived} />
           </div>
         </Card>
+        </EditorsOnly>
         <WhoProvider kind="lab" title={name} data={whoData}>
           <Card title="Periods" description="Each period has its own dates. Students do an assigned lab in Guided mode.">
             <ul className="divide-y divide-slate-100">
@@ -158,6 +163,7 @@ async function ClassLab({ courseId, activityId, periodId }: { courseId: string; 
                 <PeriodRow key={row.period.id} courseId={courseId} detail={detail} row={row} selected={selected?.period.id === row.period.id} needsCategory={needsCategory} />
               ))}
             </ul>
+            <EditorsOnly>
             {!lab.archived && unassigned.length > 0 && info?.status === "available" && (
               <div className="border-t border-slate-100 p-5">
                 <h3 className="text-sm font-semibold text-slate-900">
@@ -174,6 +180,7 @@ async function ClassLab({ courseId, activityId, periodId }: { courseId: string; 
                 </div>
               </div>
             )}
+            </EditorsOnly>
           </Card>
         </WhoProvider>
 
@@ -234,6 +241,7 @@ function PeriodRow({
                 Results
               </Link>
             )}
+            <EditorsOnly>
             {!a.archived && row.counts && row.counts.done + row.counts.inProgress === 0 && (
               <UnassignButton courseId={courseId} kind="lab" assignmentId={a.id} label={row.period.label} />
             )}
@@ -243,9 +251,11 @@ function PeriodRow({
               pendingLabel="Saving…"
               confirmMessage={a.archived ? undefined : `Archive this lab for ${row.period.label}? Students there stop seeing it.`}
             />
+            </EditorsOnly>
           </div>
         )}
       </div>
+      <EditorsOnly>
       {a && (
         <div className="mt-3">
           <AssignedWho courseId={courseId} assignmentId={a.id} periodId={row.period.id} label={row.period.label} usual={a} disabled={a.archived || detail.lab.archived} />
@@ -268,6 +278,7 @@ function PeriodRow({
           </div>
         </details>
       )}
+      </EditorsOnly>
     </li>
   );
 }
@@ -336,7 +347,9 @@ function ResultRow({
       <td className={`px-3 py-2.5 ${r.status === "missing" ? "font-semibold text-red-800" : r.status === "late" ? "font-semibold text-amber-800" : ""}`}>
         {labStatusText(r.status)}
         {r.status === "late" && !r.removed && (
-          <AcceptLateWork courseId={courseId} labAssignmentId={labAssignmentId} studentId={r.studentId} name={r.name} />
+          <EditorsOnly>
+            <AcceptLateWork courseId={courseId} labAssignmentId={labAssignmentId} studentId={r.studentId} name={r.name} />
+          </EditorsOnly>
         )}
         {r.inProgress && r.status !== "in_progress" && <span className="block text-xs text-slate-500">Another attempt in progress</span>}
       </td>
@@ -385,6 +398,7 @@ function ResultRow({
               View report
             </Link>
           )}
+          <EditorsOnly>
           {graded && !r.removed && r.status !== "excused" && (
             <details className="text-left">
               <summary className="cursor-pointer text-xs font-medium text-slate-600 hover:text-slate-900">
@@ -401,6 +415,7 @@ function ResultRow({
               </div>
             </details>
           )}
+          </EditorsOnly>
         </div>
       </td>
     </tr>

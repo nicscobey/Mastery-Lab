@@ -11,9 +11,9 @@ import { PersonButton } from "@/app/ui/slim-menu";
 import { getCurrentUser, type CurrentUser } from "@/lib/auth";
 import { waitingBy } from "@/lib/needs-grading";
 import { getWorkToGrade } from "@/lib/needs-grading-data";
-import { getClassChoices } from "@/lib/class-content";
+import { getMenuClasses } from "@/lib/class-staff-data";
 import { getStudentCourses } from "@/lib/student-pages-data";
-import { schoolYearFor } from "@/lib/school-year";
+import { formatSchoolYear, schoolYearFor } from "@/lib/school-year";
 import { SignOutButton } from "@/app/ui/sign-out-button";
 
 function roleLabel(user: { isAdmin: boolean; isTeacher: boolean; isParent: boolean; isOffice: boolean }) {
@@ -106,13 +106,14 @@ async function RoleNav({ slim }: { slim: boolean }) {
     if ((user.isParent || user.isOffice) && courses.length === 0 && !user.isAdmin) return <NavLinks slim={slim} parentOnly={user.isParent} office={user.isOffice} officeOnly={!user.isParent} />;
     return <NavLinks slim={slim} classes={courses.map((c) => ({ id: c.id, name: c.name }))} family={user.isParent} office={user.isOffice} admin={user.isAdmin} />;
   }
-  const [open, toGrade] = await Promise.all([getClassChoices(user.id), getWorkToGrade()]);
+  const [open, toGrade] = await Promise.all([getMenuClasses(user.id), getWorkToGrade()]);
   const waiting = waitingBy(toGrade ?? [], "courseId");
   const thisYear = schoolYearFor(new Date());
   const classes = open
-    .filter((c) => c.schoolYear === thisYear)
-    .sort((a, b) => a.name.localeCompare(b.name))
-    .map((c) => ({ id: c.id, name: c.name, toGrade: waiting[c.id] }));
+    // Next year's too, once the school adds them.
+    .filter((c) => c.schoolYear >= thisYear)
+    .sort((a, b) => a.schoolYear.localeCompare(b.schoolYear) || a.name.localeCompare(b.name))
+    .map((c) => ({ id: c.id, name: c.schoolYear === thisYear ? c.name : `${c.name}, ${formatSchoolYear(c.schoolYear)}`, toGrade: waiting[c.id] }));
   return <NavLinks slim={slim} teacher classes={classes} admin={user.isAdmin} office={user.isOffice} family={user.isParent} />;
 }
 

@@ -4,7 +4,7 @@ import { GradesOverTime } from "@/app/ui/grade-graph";
 import { MyGrades } from "@/app/ui/my-grades";
 import { RichContent } from "@/app/ui/rich-content";
 import type { MissedLeft } from "@/lib/after-score";
-import { gradeLine } from "@/lib/grades-over-time";
+import { gradeTrack } from "@/lib/grades-over-time";
 import { gradesOverTimePath, observedPath } from "@/lib/paths";
 import { semesterOf } from "@/lib/semesters";
 import type { StudentClassGrade } from "@/lib/student-class-grade";
@@ -16,8 +16,9 @@ import type { StudentClassGrade } from "@/lib/student-class-grade";
  */
 export function GradesPage({ g, student, courseId, missed, classes, observed = null }: { g: StudentClassGrade; student: string; courseId: string; missed: MissedLeft[]; /** All the student's classes, in the order that gives each its color on the graph. */ classes: { id: string; name: string }[]; observed?: { studentId: string; name: string } | null }) {
   const now = new Date();
-  const place = Math.max(0, classes.findIndex((c) => c.id === courseId));
-  const line = gradeLine(courseId, classes[place]?.name ?? "", g, now.getTime());
+  // A class that is over isn't among them, and has no graph.
+  const place = classes.findIndex((c) => c.id === courseId);
+  const line = place < 0 ? null : gradeTrack(courseId, classes[place].name, g, now.getTime());
   const earlier = g.term !== null && semesterOf(g.term) !== semesterOf(g.terms!.current);
   return (
     <>
@@ -33,7 +34,7 @@ export function GradesPage({ g, student, courseId, missed, classes, observed = n
         observed={observed}
         missed={missed}
         graph={
-          line.stretches.length > 0 && (
+          line && line.stretches.length > 0 && (
             <GradesOverTime
               single
               lines={[{ line, place }]}

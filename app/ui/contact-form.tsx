@@ -13,7 +13,7 @@ import { TRY_AGAIN } from "@/lib/db-errors";
  * How students and observers reach the teacher. They see it as soon as it's
  * saved, so it waits for the Save button (docs/ux-principles.md §5).
  */
-export function ContactForm({ courseId, contact, everywhere, ownDetails }: { courseId: string; contact: Contact; everywhere: boolean; ownDetails: string[] }) {
+export function ContactForm({ courseId, contact, everywhere, ownDetails, own }: { courseId: string; contact: Contact; everywhere: boolean; ownDetails: string[]; /** Off: a class someone else made, where one set of details serves everywhere. */ own: boolean }) {
   const id = useId();
   const router = useRouter();
   const [saved, setSaved] = useState<ContactFields>({
@@ -79,10 +79,10 @@ export function ContactForm({ courseId, contact, everywhere, ownDetails }: { cou
         {field("officeHours", "Office hours", { maxLength: OFFICE_HOURS_MAX })}
         {field("bookingUrl", "Link to book a time", { type: "url", hint: "optional", placeholder: "https://" })}
         <FullEditor key={round} level="short" compact label="A short note (optional)" value={saved.noteHtml} onChange={(noteHtml) => put({ noteHtml })} testId="contact-note" />
-        <label className="flex items-start gap-2 text-sm">
+        {own && <label className="flex items-start gap-2 text-sm">
           <input type="checkbox" checked={now.everywhere} onChange={(e) => put({ everywhere: e.target.checked })} className="mt-0.5 size-4 accent-navy" />
           <span>Use these in all my classes</span>
-        </label>
+        </label>}
         {now.everywhere && ownDetails.length > 0 && (
           <p className="text-sm text-slate-700" data-testid="replaces-note">
             This replaces the separate details in {ownDetails.join(" and ")}.

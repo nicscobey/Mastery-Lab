@@ -36,9 +36,9 @@ export function setLine(s: GroupSet, students: number, now: number): string {
 }
 
 /** Who sees them, next to its name. */
-export function seenLine(s: Pick<GroupSet, "name" | "kind" | "studentsSee">): string {
-  if (s.kind === "list") return "Only you see this list. Students never do.";
-  if (!s.studentsSee) return "Only you see these groups.";
+export function seenLine(s: Pick<GroupSet, "name" | "kind" | "studentsSee">, coTaught = false): string {
+  if (s.kind === "list") return `${coTaught ? "Only the class's teachers see" : "Only you see"} this list. Students never do.`;
+  if (!s.studentsSee) return `${coTaught ? "Only the class's teachers see" : "Only you see"} these groups.`;
   if (s.kind === "pick") return "Students see every team.";
   return /table/i.test(s.name) ? "Students see who's at their table." : "Students see who's in their group.";
 }

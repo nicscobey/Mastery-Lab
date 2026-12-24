@@ -5,7 +5,7 @@ import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { Suspense } from "react";
 import { StudentHandIn } from "@/app/ui/hand-in/student-hand-in";
-import { ItemSteps, UnitBackLink } from "@/app/ui/student-item-steps";
+import { ItemSteps, UnitBackLink, endedClassOf } from "@/app/ui/student-item-steps";
 import { requireUser } from "@/lib/auth";
 import { handInPath } from "@/lib/paths";
 import { getReadingVersion } from "@/lib/reading-version";
@@ -38,6 +38,7 @@ async function HandIn({ periodHandInId }: { periodHandInId: string }) {
     }
     notFound();
   }
+  const [lateClosed, ended] = await Promise.all([isLateClosed(periodHandInId), endedClassOf({ kind: "handin", id: periodHandInId })]);
   return (
     <div className="space-y-4">
       <StudentHandIn
@@ -49,7 +50,7 @@ async function HandIn({ periodHandInId }: { periodHandInId: string }) {
             <UnitBackLink here={{ kind: "handin", id: periodHandInId }} />
           </nav>
         }
-        handIn={handIn} studentId={user.id} version={version} now={new Date().getTime()} lateClosed={await isLateClosed(periodHandInId)} />
+        handIn={handIn} studentId={user.id} version={version} now={new Date().getTime()} lateClosed={lateClosed || ended !== null} ended={ended} />
       <ItemSteps here={{ kind: "handin", id: periodHandInId }} />
     </div>
   );

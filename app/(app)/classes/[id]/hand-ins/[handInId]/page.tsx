@@ -1,3 +1,5 @@
+import { Card } from "@/app/ui/card";
+import { HelperItem } from "@/app/ui/helper-item";
 import { WhoProvider } from "@/app/ui/who";
 import { getWho } from "@/lib/who-data";
 import type { Metadata } from "next";
@@ -10,9 +12,9 @@ import { ActionButton } from "@/app/ui/action-button";
 import { UnassignButton } from "@/app/ui/assign-button";
 import { ToastProvider } from "@/app/ui/toast";
 import { MoreMenu } from "@/app/ui/assessment-after";
-import { HandInBuilder } from "@/app/ui/hand-in/hand-in-builder";
+import { HandInBuilder, ResultsPanel } from "@/app/ui/hand-in/hand-in-builder";
 import { VideoBuilderSkeleton } from "@/app/ui/video/video-builder-skeleton";
-import { requireTeacher } from "@/lib/auth";
+import { requireClassTeacher } from "@/lib/class-access";
 import { seenBy, whenOpen } from "@/lib/open-work";
 import { getOpenWork } from "@/lib/open-work-data";
 import { getItemGrading } from "@/lib/class-grade-data";
@@ -22,7 +24,7 @@ import { getClassContent } from "@/lib/class-content";
 import { removeHandIn, setHandInArchived, setHandInPeriodArchived } from "@/lib/hand-in-actions";
 import { getHandInPage } from "@/lib/hand-in-data";
 import { parseHandInTab } from "@/lib/hand-in/settings";
-import { classPath, classUnitsPath } from "@/lib/paths";
+import { classPath, graderPath, classUnitsPath } from "@/lib/paths";
 import { getCompletedTutorials } from "@/lib/tutorials";
 
 export const metadata: Metadata = {
@@ -45,9 +47,26 @@ export default function HandInPage({ params, searchParams }: PageProps<"/classes
 }
 
 async function HandIn({ courseId, handInId, tab, isNew }: { courseId: string; handInId: string; tab: unknown; isNew: boolean }) {
-  const user = await requireTeacher();
-  const [content, tutorials] = await Promise.all([getClassContent(user.id, courseId), getCompletedTutorials()]);
+  const { teacherId, access } = await requireClassTeacher(courseId, "see");
+  const [content, tutorials] = await Promise.all([getClassContent(teacherId, courseId), getCompletedTutorials()]);
   if (!content) notFound();
+  if (!access.canEdit) {
+    const placed = content.handIns.find((h) => h.handInId === handInId);
+    if (!placed) notFound();
+    const page = await getHandInPage(content, handInId);
+    if (!page) notFound();
+    return (
+      <HelperItem content={content} item={{ ...placed, kind: "handin" }} grade={(period) => graderPath(courseId, handInId, period)}>
+        <ToastProvider>
+          <Card title="Results">
+            <div className="p-5">
+            <ResultsPanel courseId={courseId} activityId={page.activityId} handIn={page.handIn} periods={page.periods} students={page.students} together={page.together} />
+            </div>
+          </Card>
+        </ToastProvider>
+      </HelperItem>
+    );
+  }
   const [page, canvasDue] = await Promise.all([getHandInPage(content, handInId), getCanvasDue(courseId, "hand_in", handInId)]);
   if (!page) notFound();
   const { handIn, periods, students, started } = page;
@@ -136,6 +155,7 @@ async function HandIn({ courseId, handInId, tab, isNew }: { courseId: string; ha
             unassigned={unassigned}
             canvasDue={canvasDue}
             students={students}
+            together={page.together}
             activityId={page.activityId}
             semester={semester}
             categories={grading.categories}

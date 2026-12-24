@@ -2,6 +2,10 @@ import { PageTabs, PagePicker } from "@/app/ui/page-tabs";
 import { SeeAsStudent } from "@/app/ui/see-as-student";
 import { PageTop, PageSkeleton } from "@/app/ui/page-top";
 import { StatusBadge } from "@/app/ui/student-class-list";
+import { Message } from "@/app/ui/message";
+import { getClassAccess } from "@/lib/class-access";
+import { periodsPhrase } from "@/lib/class-staff";
+import { ClosedClassHeader } from "@/app/ui/closed-class-header";
 import type { ClassFrame } from "@/lib/class-content";
 import { ShareToGrade } from "@/app/ui/to-grade-count";
 import { waitingBy } from "@/lib/needs-grading";
@@ -23,8 +27,9 @@ export async function ClassHeader({
   /** A button beside "See as a student". Not on a phone held sideways: the bar there is one slim row, and the class's name needs it. */
   action?: React.ReactNode;
 }) {
+  if (content.course.closedAt) return <ClosedClassHeader content={content} tab={tab} aside={aside} />;
   const { course, periods, units } = content;
-  const toGrade = await getWorkToGrade();
+  const [toGrade, access] = await Promise.all([getWorkToGrade(), getClassAccess(course.id)]);
   const byClass = toGrade && waitingBy(toGrade, "courseId");
   const open = periods.filter((p) => !p.archived);
   const students = open.reduce((n, p) => n + p.activeStudents, 0);
@@ -35,6 +40,8 @@ export async function ClassHeader({
     current && `Now teaching ${current.title}`,
   ].filter(Boolean);
 
+  // A helper sees students and grades; the other tabs are for making and changing the class.
+  const helper = access?.role === "helper";
   const tabs = [
     { id: "dashboard", label: "Dashboard", href: classPath(course.id) },
     { id: "overview", label: "Overview", href: classOverviewPath(course.id) },
@@ -43,9 +50,10 @@ export async function ClassHeader({
     { id: "grades", label: "Grades", href: classGradesPath(course.id), toGrade: byClass?.[course.id] },
     { id: "syllabus", label: "Syllabus", href: classSyllabusPath(course.id) },
     { id: "settings", label: "Settings", href: classSettingsPath(course.id) },
-  ];
+  ].filter((t) => !helper || ["dashboard", "units", "students", "grades"].includes(t.id));
 
   return (
+    <>
     <PageTop tabs>
       {byClass && <ShareToGrade byClass={byClass} />}
       <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 sideways:min-h-11 sideways:flex-nowrap sideways:items-center sideways:pb-1">
@@ -68,6 +76,15 @@ export async function ClassHeader({
       </div>
       <PageTabs tabs={tabs} current={tab} label="Class" />
     </PageTop>
+      {helper && (
+        <Message kind="info" testId="helper-note">
+          <p>
+            <span className="font-semibold">You&rsquo;re a helper in {periodsPhrase(access.allPeriods, open.map((p) => p.label))}.</span> You can see students&rsquo; work and grade it. {access.main} makes the
+            work, sets the dates and shows scores to students.
+          </p>
+        </Message>
+      )}
+    </>
   );
 }
 

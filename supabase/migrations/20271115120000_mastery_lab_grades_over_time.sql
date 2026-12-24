@@ -4,9 +4,8 @@
 --   private.grade_item_history  for each graded item a student sees: when it was first handed in, what
 --                               practice was at its due date, and what the teacher changed, when
 --   public.my_grades_page       as it was, plus that (`history`), the grade for missing work and when
---                               each extra credit began to count. An observer's functions ask this one,
---                               so they get exactly the same.
---   public.my_class_grades      my_grades_page for each of the student's classes, at once
+--                               each extra credit began to count. An observer's functions and
+--                               my_class_grades ask this one, so they get exactly the same.
 --
 -- Nothing is said about a score that isn't shared: not its changes, nor that it
 -- has any. A change made between handing in and sharing is given the time of
@@ -95,36 +94,9 @@ begin
 end;
 $$;
 
-create function public.my_class_grades()
-returns jsonb
-language plpgsql
-volatile
-security definer
-set search_path = ''
-as $$
-declare
-  v_uid    uuid := private.require_role('student');
-  v_course uuid;
-  v_out    jsonb := '{}'::jsonb;
-begin
-  for v_course in
-    select distinct c.course_id
-      from public.class_enrollments ce join public.classes c on c.id = ce.class_id and c.archived_at is null
-     where ce.student_id = v_uid and ce.status = 'active'
-  loop
-    v_out := v_out || jsonb_build_object(v_course, public.my_grades_page(v_course));
-  end loop;
-  return v_out;
-end;
-$$;
-
 revoke all on function
   private.grade_item_history(uuid, jsonb, jsonb),
-  public.my_grades_page(uuid),
-  public.my_class_grades()
+  public.my_grades_page(uuid)
 from public, anon, authenticated, service_role;
 
-grant execute on function
-  public.my_grades_page(uuid),
-  public.my_class_grades()
-to authenticated;
+grant execute on function public.my_grades_page(uuid) to authenticated;

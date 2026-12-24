@@ -1,17 +1,23 @@
+import { UnitsList } from "@/app/ui/units-list";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { ClassHeader, ClassSkeleton } from "@/app/ui/class-header";
+import { CopiedNote } from "@/app/ui/class-start";
+import { ClosedUnits } from "@/app/ui/closed-units";
 import { ToastProvider } from "@/app/ui/toast";
 import { UndescribedPictures } from "@/app/ui/undescribed-pictures";
 import { UnitsBoard, type BoardFilter, type BoardSection } from "@/app/ui/units-board";
-import { requireTeacher } from "@/lib/auth";
+import { requireClassTeacher } from "@/lib/class-access";
 import { getLabPickerCategories } from "@/lib/class-grade-data";
 import { waitingBy } from "@/lib/needs-grading";
 import { getWorkToGrade } from "@/lib/needs-grading-data";
 import { getCanvasDues } from "@/lib/canvas-due";
+import { copyKey, showCopied } from "@/lib/class-copy";
+import { getCopyChoices } from "@/lib/class-copy-data";
 import { getClassContent, type ClassActivity, type ClassContent, type ClassHandIn, type ClassLab, type ClassNote, type ClassResource, type ClassTest, type ClassVideo } from "@/lib/class-content";
 import { dueSummary, periodsLabel, readiness, sharedWithLabel, unitStates, unitSummary } from "@/lib/class-units";
+import { getHomeDismissals } from "@/lib/home-dismissals";
 import { getLab, LABS, labSourceLine } from "@/lib/labs/registry";
 import { handInPath, labActivityPath, newPracticePath, resourcePath, newSkillPath, practicePath, skillPath, testPath, videoPath } from "@/lib/paths";
 import { fileKindText, fileSizeText } from "@/lib/rich-render";
@@ -47,17 +53,42 @@ export default function UnitsPage({ params, searchParams }: PageProps<"/classes/
 }
 
 async function Units({ courseId, show, view }: { courseId: string; show: BoardFilter; view: UnitView }) {
-  const user = await requireTeacher();
+  const { teacherId, access } = await requireClassTeacher(courseId, "see");
   // Read alongside the class. If it isn't the teacher's class this can fail,
   // and "not found" should win, so the failure only counts when awaited.
   const categories = getLabPickerCategories(courseId);
   categories.catch(() => {});
-  const content = await getClassContent(user.id, courseId);
+  const content = await getClassContent(teacherId, courseId);
   if (!content) notFound();
-  const [gradeCategories, toGrade, dues] = await Promise.all([categories, getWorkToGrade(), getCanvasDues(courseId)]);
+  if (content.course.closedAt) {
+    return (
+      <div className="space-y-6">
+        <ClassHeader content={content} tab="units" />
+        <ClosedUnits course={content.course} sections={boardSections(content, new Date(), {}, new Map())} canCopy={access.canChangeSettings} />
+      </div>
+    );
+  }
+  const [gradeCategories, toGrade, dues, { classes: sources, last }, dismissed] = await Promise.all([
+    categories,
+    getWorkToGrade(),
+    getCanvasDues(courseId),
+    // Copying a class in is for whoever has all of it.
+    access.canChangeSettings ? getCopyChoices(courseId) : { classes: [], last: null },
+    getHomeDismissals(),
+  ]);
+  if (!access.canEdit) {
+    return (
+      <div className="space-y-6">
+        <ClassHeader content={content} tab="units" />
+        <UnitsList sections={boardSections(content, new Date(), waitingBy(toGrade ?? [], "activityId"), dues)} />
+      </div>
+    );
+  }
+  const justCopied = last && showCopied(last, new Date()) && !dismissed.some((d) => d.kind === "newclass" && d.key === copyKey(last.id)) ? last : null;
   return (
     <div className="space-y-6">
       <ClassHeader content={content} tab="units" />
+      {justCopied && <CopiedNote courseId={courseId} copy={justCopied} inWeeks={view === "week"} />}
       <UndescribedPictures courseId={courseId} skills={content.skills} />
       <ToastProvider>
         <UnitsBoard
@@ -71,6 +102,7 @@ async function Units({ courseId, show, view }: { courseId: string; show: BoardFi
           subject={content.course.subject}
           periods={content.periods.filter((p) => !p.archived).map((p) => ({ id: p.id, label: p.label }))}
           gradeCategories={gradeCategories}
+          canCopy={sources.length > 0}
         />
       </ToastProvider>
     </div>

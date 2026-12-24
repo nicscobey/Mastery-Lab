@@ -4,7 +4,7 @@ import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { Card } from "@/app/ui/card";
 import { ObjectiveForm } from "@/app/ui/objective-form";
-import { requireTeacher } from "@/lib/auth";
+import { requireClassTeacher } from "@/lib/class-access";
 import { getClassChoices } from "@/lib/class-content";
 import { classUnitsPath } from "@/lib/paths";
 
@@ -32,8 +32,8 @@ export default function NewSkillPage({ params, searchParams }: PageProps<"/class
 }
 
 async function TeacherForm({ courseId, unitId }: { courseId: string; unitId: string | null }) {
-  const user = await requireTeacher();
-  const classes = await getClassChoices(user.id);
+  const { teacherId } = await requireClassTeacher(courseId, "edit");
+  const classes = await getClassChoices(teacherId);
   // Open classes only: archived ones can't take new skills.
   if (!classes.some((c) => c.id === courseId)) notFound();
   return (

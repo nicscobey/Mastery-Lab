@@ -1,7 +1,7 @@
 # Grades over time (Dec 24, 2026)
 
-Branch `claude/grades-over-time`, on `claude/release-14` (`2a961236`), so it needs that
-release first. How it works: `docs/grades-page-design.md` §4a. Asked for by Nic, who approved
+Branch `claude/grades-over-time`, on `claude/release-15` (`4c7906d0`) with main
+`b57fe0c7`, so it needs release 15 first. How it works: `docs/grades-page-design.md` §4a. Asked for by Nic, who approved
 the drawings and going live as drawn (Dec 24).
 
 - **Students:** a class's Grades tab has **Grade over time**, and a link to **every class on
@@ -13,14 +13,14 @@ the drawings and going live as drawn (Dec 24).
 
 ## Migration
 
-`20271115120000_mastery_lab_grades_over_time.sql`: two new functions, and `my_grades_page`
+`20271115120000_mastery_lab_grades_over_time.sql`: one new function, and `my_grades_page`
 again with four more things in it. Nothing is stored, and no score or grade changes.
 **Database first:** the app that's live before this ignores what's added, and this app needs
 it. If anything going out earlier changes `my_grades_page`, this one has to be made again
-from it. Spot check, 2:
+from it. Spot check, 1:
 
 ```sql
-select count(*) from pg_proc where proname in ('my_class_grades', 'grade_item_history');
+select count(*) from pg_proc where proname = 'grade_item_history';
 ```
 
 ## Decisions to look at
@@ -35,6 +35,7 @@ select count(*) from pg_proc where proname in ('my_class_grades', 'grade_item_hi
 5. **Regraded work shows only its last score,** from the day it came in.
 6. **Observers can also open every class** from a class's Grades tab, as students can.
 7. **No overall average** of all classes.
+8. **Classes that are over have no graph.** They leave it when they move to past years.
 
 ## Checks
 

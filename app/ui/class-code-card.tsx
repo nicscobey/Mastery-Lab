@@ -1,3 +1,4 @@
+import { EditorsOnly } from "@/app/ui/class-role";
 import { ConfirmButton, SubmitButton } from "@/app/ui/confirm-button";
 import { CopyCode } from "@/app/ui/copy-code";
 import { secondaryButtonClass } from "@/app/ui/form-styles";
@@ -6,11 +7,20 @@ import { rotateJoinCode, setJoinCodeEnabled } from "@/lib/class-actions";
 import type { PeriodCard } from "@/lib/students";
 
 /** One period on the Students tab: its student count and class code, with Copy code, New code and Turn off / on. */
-export function ClassCodeCard({ period }: { period: PeriodCard }) {
+export function ClassCodeCard({ period, closed = false }: { period: PeriodCard; /** The class is closed: no code, only who was in it. */ closed?: boolean }) {
   const code = period.code;
   const expired = code?.expiresAt ? new Date(code.expiresAt) <= new Date() : false;
   const usable = Boolean(code?.enabled && !expired && !period.archived);
   const headingId = `period-${period.id}`;
+  if (closed) {
+    return (
+      <section aria-labelledby={headingId} className="panel px-5 py-3">
+        <h3 id={headingId} className="text-base font-semibold text-slate-900">
+          {period.label} · {period.activeStudents} {period.activeStudents === 1 ? "student" : "students"}
+        </h3>
+      </section>
+    );
+  }
   return (
     <section
       aria-labelledby={headingId}
@@ -36,6 +46,7 @@ export function ClassCodeCard({ period }: { period: PeriodCard }) {
         </p>
       </div>
       <div className="flex flex-wrap items-center gap-3">
+        <EditorsOnly>
         {code && (
           <div className="w-52">
             <CopyCode code={code.code} testId={`class-code-${period.id}`} muted={!usable} />
@@ -59,6 +70,7 @@ export function ClassCodeCard({ period }: { period: PeriodCard }) {
             </form>
           </div>
         )}
+        </EditorsOnly>
       </div>
     </section>
   );

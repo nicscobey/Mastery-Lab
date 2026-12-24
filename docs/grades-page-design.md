@@ -92,6 +92,7 @@ color-coded, with classes and dates to choose. Observers still open on their Hom
 - **Every class keeps one color and one shape** (its place in the student's list, by name),
   picked so every pair can be told apart by people who are color-blind. Two classes with the
   same grade share a line in two colors. There's no overall average.
+- **Classes that are over** (docs/school-years-design.md) aren't on it, and their Grades have no graph.
 - **Not only a picture:** a sentence on top, the classes in words below, Earlier and Later
   buttons for the keyboard, and every change as a list. Days are the viewer's own.
 - **Can't be known:** earlier points, weights and drop rules (today's are used all along), and

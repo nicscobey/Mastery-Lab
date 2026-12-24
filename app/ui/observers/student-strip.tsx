@@ -58,7 +58,7 @@ export function StudentStrip({ students, current, page }: { students: LinkedStud
 
 /** What's really missing, dismissed or not. */
 async function Line({ studentId }: { studentId: string }) {
-  const [view, work, grades] = await Promise.all([getFamilyStudent(studentId), getObservedWork(studentId), getObservedGrades(studentId)]);
+  const [view, work, { grades }] = await Promise.all([getFamilyStudent(studentId), getObservedWork(studentId), getObservedGrades(studentId)]);
   if (!view) return null;
   const { text, bad } = studentLine(missingWork(view.classes, work, grades).length, gradeDrops(view.classes, grades, new Date().getTime()).length);
   return <span className={bad ? "font-semibold text-red-800" : "text-slate-600"}>{text}</span>;
