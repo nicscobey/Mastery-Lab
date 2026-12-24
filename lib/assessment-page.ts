@@ -5,6 +5,7 @@
 // lib/test/assessment-page.test.ts. The database checks the same rules
 // (migration 20261222120000); these let the page say what's wrong first.
 
+import { toDays, toShare, type PointsBackDays, type PointsBackShare } from "@/lib/after-score";
 import { canDraw, poolSize, type DrawPool } from "@/lib/passage-draw";
 import { PASSAGE_GROUPS_PROBLEM } from "@/lib/test-rules";
 import { attemptsLabel, toAttemptCounts, toAttemptsAllowed, toAttemptWait, type AssessmentDefaults, type AttemptCounts, type AttemptWait, type ResultsRelease } from "@/lib/gradebook";
@@ -57,6 +58,10 @@ export type ItemSettings = {
   sheets: string[];
   release: ResultsRelease;
   showAnswers: boolean;
+  /** "Practice what you missed", and what finishing a skill earns back (docs/after-score-design.md). */
+  practiceMissed: boolean;
+  pointsBack: PointsBackShare;
+  pointsBackDays: PointsBackDays;
   /** "Lock after N wrong codes": null = off (instead, 2 seconds between a wrong code and the next try). */
   codeLockAfter: number | null;
   attemptCounts: AttemptCounts;
@@ -78,6 +83,9 @@ export const SETTING_DB_KEYS: Record<SettingKey, string> = {
   sheets: "reference_sheet_ids",
   release: "results_release",
   showAnswers: "show_answers",
+  practiceMissed: "practice_missed",
+  pointsBack: "points_back",
+  pointsBackDays: "points_back_days",
   codeLockAfter: "code_lock_after",
   attemptCounts: "attempt_counts",
   attemptsAllowed: "attempts_allowed",
@@ -99,6 +107,9 @@ export function settingsFromDefaults(
     sheets: d.reference_sheet_ids,
     release: d.results_release,
     showAnswers: d.show_answers,
+    practiceMissed: d.practice_missed ?? false,
+    pointsBack: toShare(d.points_back),
+    pointsBackDays: toDays(d.points_back_days),
     codeLockAfter: d.code_lock_after ?? null,
     attemptCounts: toAttemptCounts(d.attempt_counts),
     attemptsAllowed: d.attempts_allowed === undefined ? 1 : toAttemptsAllowed(d.attempts_allowed),

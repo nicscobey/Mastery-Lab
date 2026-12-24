@@ -98,7 +98,7 @@ const SAY: [part: string, text: string][] = [
   ["this period has changes that would be lost", "Something has been changed for that period or a student there since it was assigned, so it can't be taken back. Archive it for that period instead."],
   // Invitations.
   ["already a teacher", "Your account already has teacher access."],
-  ["that family link is already gone", "That family link was already removed. Reload the page."],
+  ["that family link is already gone", "That observer was already removed. Reload the page."],
   ["invitation not found or no longer open", "That invitation isn't open anymore. Reload the page."],
 ];
 

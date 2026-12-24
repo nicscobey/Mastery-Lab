@@ -9,9 +9,12 @@ import { ExcusedNote, LateClosedNote } from "@/app/ui/excused-note";
 import { isLateClosed } from "@/lib/semester-close-data";
 import { PaperPhotos } from "@/app/ui/answer-files";
 import { LocalTime } from "@/app/ui/local-time";
-import { AnswerList, TestRules, TestTaker } from "@/app/ui/test-sitting";
+import { AnswerList, ResultAnswers, TestRules, TestTaker } from "@/app/ui/test-sitting";
+import { MissedSkills } from "@/app/ui/missed-skills";
 import { ItemSteps, UnitBackLink } from "@/app/ui/student-item-steps";
+import { pointsWord, pts } from "@/lib/after-score";
 import { requireUser } from "@/lib/auth";
+import { getMissedWork } from "@/lib/missed-practice";
 import { getMyResult, getMyTest, getShowsAnswers, getTestStartInfo, resumeAttempt } from "@/lib/student-tests";
 import { attemptOf, BEING_GRADED, countsSentence, nextStep, releaseSentence } from "@/lib/test-sitting";
 import { studentTestPath } from "@/lib/paths";
@@ -198,13 +201,22 @@ async function Result({ test, kindWord, now, back }: { back: React.ReactNode; te
   const shownAttempt = test.countedAttemptId ?? (test.practice ? null : test.attemptId);
   // The latest practice retake: shown under the result that counts.
   const practiceAttempt = test.practice && test.attemptId !== shownAttempt ? test.attemptId : null;
-  const [result, showsAnswers, practice] = await Promise.all([
+  const [result, showsAnswers, practice, missed] = await Promise.all([
     shownAttempt ? getMyResult(shownAttempt) : Promise.resolve(null),
     getShowsAnswers(test.periodTestId),
     practiceAttempt ? getMyResult(practiceAttempt) : Promise.resolve(null),
+    // Excused work keeps its result, with nothing more to do.
+    test.released && !test.excused ? getMissedWork(test.periodTestId) : Promise.resolve(null),
   ]);
   const next = nextStep(test, now);
   const page = studentTestPath(test.periodTestId);
+  // Points earned back by practicing. With one plain score (not late, not an
+  // average), it's the score shown; otherwise the grade is said under it.
+  const earnedBack = result?.released ? (missed?.back ?? 0) : 0;
+  const late = test.lateDeduction > 0 && shownAttempt === test.countedAttemptId;
+  const together = earnedBack > 0 && !late && test.attemptCounts !== "average" && missed?.pointsEarned != null && missed.pointsPossible != null;
+  // The practice of what they missed leads; retaking the whole thing is second.
+  const canPractice = Boolean(missed?.practice && missed.skills.some((s) => s.ready));
   return (
     <div className="space-y-5" data-testid="test-result">
       <PageTop>
@@ -236,14 +248,26 @@ async function Result({ test, kindWord, now, back }: { back: React.ReactNode; te
           <p className="text-lg font-semibold text-slate-900" data-testid="test-score">
             {result.overridden
               ? `${Math.round(result.scorePercent ?? 0)}% (set by your teacher)`
-              : `${result.pointsEarned} / ${result.pointsPossible} points · ${Math.round(result.scorePercent ?? 0)}%`}
+              : together
+                ? `${pts(missed!.pointsEarned!)} / ${pts(missed!.pointsPossible!)} points · ${Math.round(missed!.scorePercent ?? 0)}%`
+                : `${result.pointsEarned} / ${result.pointsPossible} points · ${Math.round(result.scorePercent ?? 0)}%`}
           </p>
         ) : (
           <p className="text-slate-700">{result?.beingGraded ? BEING_GRADED : releaseSentence(test.release === "on_submit" ? "manual" : test.release)}</p>
         )}
-        {result?.released && test.lateDeduction > 0 && shownAttempt === test.countedAttemptId && (
+        {together && (
+          <p className="mt-1 text-sm text-slate-700" data-testid="points-back-line">
+            {pts(result!.pointsEarned ?? 0)} on the {kindWord}, and {pts(earnedBack)} earned back
+          </p>
+        )}
+        {result?.released && late && (
           <p className="mt-1 text-sm font-medium text-amber-800" data-testid="test-late">
-            Handed in late: {Math.round(test.lateDeduction * 100) / 100} points off. Your grade: {Math.round(test.scorePercent ?? 0)}%.
+            Handed in late: {Math.round(test.lateDeduction * 100) / 100} points off.{earnedBack > 0 ? ` You earned back ${pointsWord(earnedBack)}.` : ""} Your grade: {Math.round(test.scorePercent ?? 0)}%.
+          </p>
+        )}
+        {earnedBack > 0 && !together && !late && (
+          <p className="mt-1 text-sm text-slate-700" data-testid="points-back-line">
+            You earned back {pointsWord(earnedBack)}. Your grade: {Math.round(test.scorePercent ?? 0)}%.
           </p>
         )}
         {result?.released && !result.answers && (
@@ -260,7 +284,7 @@ async function Result({ test, kindWord, now, back }: { back: React.ReactNode; te
             </Link>
           )}
           {next?.kind === "practice" && (
-            <Link href={`${page}?attempt=practice`} className={primaryButtonClass} data-testid="start-practice-retake">
+            <Link href={`${page}?attempt=practice`} className={canPractice ? secondaryButtonClass : primaryButtonClass} data-testid="start-practice-retake">
               Retake for practice
             </Link>
           )}
@@ -274,10 +298,13 @@ async function Result({ test, kindWord, now, back }: { back: React.ReactNode; te
           </p>
         )}
         {next?.kind === "practice" && (
-          <p className="mt-3 text-sm text-slate-600">Your grade is final. A practice retake won&rsquo;t change it.</p>
+          <p className="mt-3 text-sm text-slate-600">{missed?.open && missed.practice ? "A practice retake won’t change your grade." : "Your grade is final. A practice retake won’t change it."}</p>
         )}
       </div>
-      {result?.answers && <AnswerList answers={result.answers} />}
+      {result?.released && missed && (
+        <MissedSkills periodTestId={test.periodTestId} work={missed} kindWord={kindWord} answersShown={Boolean(result.answers)} answersLater={showsAnswers && !result.answers} />
+      )}
+      {result?.answers && <ResultAnswers answers={result.answers} />}
       {practice && (
         <div className="panel p-6" data-testid="test-practice-result">
           <h2 className="text-lg font-semibold text-slate-900">Your practice retake</h2>

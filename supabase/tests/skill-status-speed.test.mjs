@@ -67,7 +67,9 @@ async function setup() {
 
 test('the same rows as before: the owner, each student, their teacher, another teacher', async () => {
   const { t, chem, bio, ada, bo, cy } = await setup();
-  const all = await both(null);
+  // Practicing what was missed on a test counts too since 20270610120000, which the
+  // old definition can't know (after-a-score.test.mjs has it): every other student.
+  const all = await both(null, 'student_id not in (select student_id from public.missed_practice_cards)');
   assert.ok(all.now.length >= 5, 'rows to compare');
   assert.deepEqual(all.now, all.old);
   for (const student of [ada, bo, cy]) {

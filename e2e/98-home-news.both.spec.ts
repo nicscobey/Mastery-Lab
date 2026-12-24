@@ -213,7 +213,8 @@ test("8. an observer sees the class news of the student they follow, and no News
   await signIn(page, f.parent.email);
   const card = page.getByTestId("class-news-card");
   await expect(card).toContainText("Field trip forms");
-  await expect(card).toContainText("Kim Park");
+  // One student: their page is where an observer starts, so the name is at the top.
+  await expect(page.getByRole("heading", { level: 1, name: "Kim Park" })).toBeVisible();
   await expect(menuNews(page)).toHaveCount(0);
   await page.getByRole("link", { name: "See all class news (1)" }).click();
   await expect(posts(page, "Field trip forms")).toContainText("Kim Park");

@@ -4,14 +4,15 @@ import { MASTERY_RULE } from "@/lib/mastery-rule";
  * The newest 10 as boxes: ✓ or ✕ in answered boxes, oldest to newest from the
  * left, then an empty box for each answer still to come. Labeled for screen
  * readers ("1 of your last 2 right"). Small: beside a practice question.
+ * `of`: how many boxes, when it isn't 10.
  */
-export function Marks({ marks, small = false }: { marks: boolean[]; small?: boolean }) {
-  const counted = marks.slice(0, MASTERY_RULE.window);
+export function Marks({ marks, small = false, of = MASTERY_RULE.window }: { marks: boolean[]; small?: boolean; of?: number }) {
+  const counted = marks.slice(0, of);
   const right = counted.filter(Boolean).length;
   const oldestFirst = [...counted].reverse();
   // Small boxes share the line and shrink, so 10 always fit on a phone.
   const size = small ? "aspect-square max-w-6 min-w-0 flex-1 text-xs" : "size-7 text-sm";
-  const empty = MASTERY_RULE.window - counted.length;
+  const empty = of - counted.length;
   return (
     <span
       role="img"

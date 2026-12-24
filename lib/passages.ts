@@ -102,11 +102,15 @@ export async function skillPassages(supabase: Supabase, teacherId: string, objec
 }
 
 /** Practice cards' passages, by card (attempt item) id. */
-export async function cardPassages(supabase: Supabase, itemIds: string[]): Promise<Record<string, ShownPassage>> {
+export async function cardPassages(
+  supabase: Supabase,
+  itemIds: string[],
+  table: "attempt_items" | "missed_practice_cards" = "attempt_items",
+): Promise<Record<string, ShownPassage>> {
   if (itemIds.length === 0) return {};
   const out: Record<string, ShownPassage> = {};
   for (let i = 0; i < itemIds.length; i += 500) {
-    const { data, error } = await supabase.from("attempt_items").select("id, question_id").in("id", itemIds.slice(i, i + 500));
+    const { data, error } = await supabase.from(table).select("id, question_id").in("id", itemIds.slice(i, i + 500));
     if (error || !data) return out;
     const byQuestion = await passagesFor(supabase, data.map((r) => r.question_id as string));
     for (const r of data) {

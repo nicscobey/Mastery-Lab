@@ -25,7 +25,7 @@ export default function DashboardPage() {
 // Reads the session, so it streams in behind the Suspense boundary.
 async function Dashboard() {
   const user = await requireUser();
-  // A parent or guardian who isn't in any class themselves: their Family page is Home.
+  // An observer who isn't in any class themselves: Home is their students.
   if (user.isParent && !user.isTeacher && (await getStudentCourses(user.id)).length === 0) {
     return <ParentHome />;
   }

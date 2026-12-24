@@ -38,12 +38,15 @@ import {
   type CourseDefaults,
   type DefaultsKind,
 } from "@/lib/gradebook";
+import { PointsBackField } from "@/app/ui/points-back";
+import { toDays, toShare, type PointsBackDays, type PointsBackShare } from "@/lib/after-score";
 import { CALCULATOR_CHOICES } from "@/lib/assessment-page";
 import { applyDefaultsToDrafts, applyWeights, saveCategories, saveCourseDefaults, undoWeights, type SavedCategory } from "@/lib/gradebook-actions";
 import type { GameSettings } from "@/lib/game-settings";
 import type { GradebookSettings } from "@/lib/gradebook-data";
 import type { LatePolicyState } from "@/lib/late-policy";
 import type { CourseGradeView } from "@/lib/grade-view";
+import { ComparisonSetting } from "@/app/ui/comparison-setting";
 import type { CourseGrading } from "@/lib/letters-data";
 import type { UnitView } from "@/lib/unit-weeks";
 import { courseImportPath, managePeriodsPath } from "@/lib/paths";
@@ -70,6 +73,7 @@ export function ClassSettings({
   unitView = "list",
   unitViewSwitch = false,
   gradeView,
+  comparison,
   letters,
   photoCheck,
   fileTypes,
@@ -91,6 +95,8 @@ export function ClassSettings({
   unitViewSwitch?: boolean;
   /** How the Grades page writes scores. */
   gradeView: CourseGradeView;
+  /** Students see how the class did on each score. */
+  comparison: boolean;
   /** Letter grades: the class's switch and the school's scale. */
   letters: CourseGrading;
   /** The class's photo check for hand-ins. */
@@ -127,6 +133,7 @@ export function ClassSettings({
             <Categories courseId={courseId} settings={settings} dropChanges={dropChanges} weightChanges={weightChanges} onSaved={setSaved} />
             <LetterSetting courseId={courseId} initial={letters} />
             <GradeViewSetting courseId={courseId} initial={gradeView} />
+            <ComparisonSetting courseId={courseId} initial={comparison} />
             <LatePolicyCard courseId={courseId} initial={latePolicy} />
             <Defaults courseId={courseId} defaults={settings.defaults} drafts={settings.drafts} categories={saved} sheets={sheets} />
             <UnitViewSetting courseId={courseId} initial={unitView} initialSwitch={unitViewSwitch} />
@@ -769,6 +776,8 @@ function AssessmentFields({ courseId, defaults }: { courseId: string; defaults: 
         label="Also show which answers were right"
         initial={defaults.show_answers}
       />
+      <SwitchField courseId={courseId} kind="assessment" setting="practice_missed" label="Practice what you missed" initial={defaults.practice_missed ?? false} />
+      <PointsBackDefault courseId={courseId} defaults={defaults} />
       <AttemptsDefault courseId={courseId} initial={defaults.attempts_allowed === undefined ? 1 : defaults.attempts_allowed} />
       <ChoiceField
         courseId={courseId}
@@ -787,6 +796,37 @@ function AssessmentFields({ courseId, defaults }: { courseId: string; defaults: 
         choices={ATTEMPT_COUNTS_LABELS}
       />
     </>
+  );
+}
+
+/** Whether that practice earns points back on new assessments. It applies on each one that has the practice on. */
+function PointsBackDefault({ courseId, defaults }: { courseId: string; defaults: CourseDefaults["assessment"] }) {
+  const [share, setShare] = useState(toShare(defaults.points_back));
+  const [days, setDays] = useState(toDays(defaults.points_back_days));
+  const saveShare = useDefaultSave<PointsBackShare>(courseId, "assessment", "points_back");
+  const saveDays = useDefaultSave<PointsBackDays>(courseId, "assessment", "points_back_days");
+  return (
+    <PointsBackField
+      inDefaults
+      share={share}
+      days={days}
+      onShare={(v) => {
+        setShare(v);
+        saveShare.saveNow(v);
+      }}
+      onDays={(v) => {
+        setDays(v);
+        saveDays.saveNow(v);
+      }}
+      saved={
+        <>
+          <SavedCheck state={saveShare.state} error={saveShare.error} />
+          <SavedCheck state={saveDays.state} error={saveDays.error} />
+        </>
+      }
+    >
+      <p className="text-slate-600">This applies on each quiz or test that has the practice on. You can change it on each one.</p>
+    </PointsBackField>
   );
 }
 

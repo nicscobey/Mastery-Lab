@@ -20,24 +20,25 @@ export const metadata: Metadata = { title: "Class news" };
 
 // All class news (docs/home-news-design.md §4): a teacher's own posts, a
 // student's, or the ones for the students an observer follows. ?class= shows
-// one class's.
+// one class's; ?for=students, an observer's, for someone who also has their own.
 export default function ClassNewsPage({ searchParams }: PageProps<"/class-news">) {
   return (
     <main className="mx-auto max-w-4xl px-4 pb-8 sm:px-6 lg:px-10 lg:pb-10">
       <Suspense fallback={<PageSkeleton />}>
         {searchParams.then((q) => (
-          <News courseId={typeof q.class === "string" ? q.class : null} />
+          <News courseId={typeof q.class === "string" ? q.class : null} observed={q.for === "students"} />
         ))}
       </Suspense>
     </main>
   );
 }
 
-async function News({ courseId }: { courseId: string | null }) {
+async function News({ courseId, observed }: { courseId: string | null; observed: boolean }) {
   const user = await requireUser();
+  if (observed && user.isParent) return <ObserverNews />;
   if (user.isTeacher) return <TeacherNews user={user} courseId={courseId} />;
   const mine = await getMyClassNews();
-  if (user.isParent && mine.length === 0) return <FamilyNews />;
+  if (user.isParent && mine.length === 0) return <ObserverNews />;
   return <StudentNews courseId={courseId} />;
 }
 
@@ -90,11 +91,11 @@ async function StudentNews({ courseId }: { courseId: string | null }) {
   );
 }
 
-async function FamilyNews() {
+async function ObserverNews() {
   const posts = await getFamilyClassNews();
   const files = await filesFor(await createClient(), ...posts.map((p) => p.html));
   return (
-    <SeeAllPage title="Class news">
+    <SeeAllPage title="Class news" back={{ href: "/family", label: "Students" }}>
       {posts.length === 0 ? (
         <div className="panel">
           <EmptyLine>No class news yet.</EmptyLine>

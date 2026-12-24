@@ -271,6 +271,7 @@ async function AssessmentBuilder({ courseId, testId, tab: tabParam, isNew }: { c
               initial={settings}
               paper={page.onPaper && { numbers: page.onPaper.numbers, minutes: test.paperUploadMinutes }}
               defaults={page.defaults}
+              backEarners={page.backEarners}
               categories={page.categories}
               sheets={sheets}
               unopened={rows

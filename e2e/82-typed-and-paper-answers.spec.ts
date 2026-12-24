@@ -101,7 +101,7 @@ test("3. the student types an answer, ticks the paper one, and waits for the sco
 test("4. the teacher finds it to grade, by question and by student, and the score follows", async ({ page }) => {
   await signIn(page, c.teacherEmail);
   await closeTour(page);
-  await page.getByRole("link", { name: /^Grade Period 2/ }).click();
+  await page.getByTestId("needs-grading").getByRole("link", { name: /^Grade Molarity quiz/ }).click();
   await expect(page).toHaveURL(new RegExp(`/tests/${c.quizId}/periods/${c.periodId}/grade`));
   await expect(page.getByTestId("left-to-grade")).toHaveText("2 answers left to grade");
   const card = page.getByTestId("grading-card");

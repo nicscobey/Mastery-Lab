@@ -15,7 +15,7 @@ export const metadata: Metadata = {
   title: "Reading",
 };
 
-/** A resource or file from the class, for a parent: what their student can open, to read. */
+/** A resource or file from the class, for an observer: what their student can open, to read. */
 export default function FamilyReadingPage({ params }: PageProps<"/family/[studentId]/classes/[courseId]/read/[kind]/[itemId]">) {
   return (
     <main className="mx-auto max-w-5xl px-4 pb-8 sm:px-6 lg:px-10 lg:pb-10 print:max-w-none print:p-0">

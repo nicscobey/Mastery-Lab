@@ -21,6 +21,8 @@ export const COMING_UP = "/coming-up";
 /** All of a student's work, beyond what Home shows. */
 export const MY_WORK = "/my-work";
 /** Class news: the teacher's posts, a student's or an observer's. `class` shows one class. */
+/** Every post for the students an observer follows. */
+export const observedNewsPath = () => "/class-news?for=students";
 export const classNewsPath = (courseId?: string | null) => withQuery("/class-news", { class: courseId });
 export const newClassNewsPath = (courseId?: string | null) => withQuery("/class-news/new", { class: courseId });
 export const editClassNewsPath = (postId: string) => `/class-news/${postId}`;
@@ -138,6 +140,8 @@ export const courseImportPath = (courseId: string, report?: string | null) =>
 
 // The student's own view of a test in their period: start page, sitting and result.
 export const studentTestPath = (periodTestId: string) => `/tests/${periodTestId}`;
+/** "Practice what you missed" on a quiz or test (docs/after-score-design.md); `skill`: start with this one. */
+export const missedPracticePath = (periodTestId: string, skill?: string) => `/tests/${periodTestId}/practice${skill ? `?skill=${skill}` : ""}`;
 export const testPreviewPath = (courseId: string, testId: string) => `/classes/${courseId}/tests/${testId}/preview`;
 export const testResultsPath = (courseId: string, testId: string, periodId: string) =>
   `/classes/${courseId}/tests/${testId}/periods/${periodId}`;
@@ -152,9 +156,11 @@ export const testPaperPath = (courseId: string, testId: string, attemptId: strin
 export const testLivePath = (courseId: string, testId: string, periodId?: string | null) =>
   withQuery(`/classes/${courseId}/tests/${testId}/live`, { period: periodId });
 
-// A parent's pages for one student (docs/class-overview-design.md §4).
+// An observer's pages for one student (docs/class-overview-design.md §4).
 export const familyStudentPath = (studentId: string) => `/family/${studentId}`;
 export const familyClassPath = (studentId: string, courseId: string) => `/family/${studentId}/classes/${courseId}`;
+export const familyGradesPath = (studentId: string, courseId: string, semester?: number | null) =>
+  withQuery(`${familyClassPath(studentId, courseId)}/grades`, { semester: semester ? String(semester) : null });
 export const familySyllabusPath = (studentId: string, courseId: string) => `${familyClassPath(studentId, courseId)}/syllabus`;
 export const familyReadPath = (studentId: string, courseId: string, kind: "resource" | "file", itemId: string) =>
   `${familyClassPath(studentId, courseId)}/read/${kind}/${itemId}`;

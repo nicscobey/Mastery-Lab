@@ -124,7 +124,7 @@ test.describe("hide scores", () => {
       await ask.getByRole("button", { name: "Hide scores" }).click();
       await expect(ask).toHaveCount(0);
     };
-    await anaSees("85%", "75% · 3 / 4");
+    await anaSees("85%", "3 of 4");
 
     await teacher.goto(`/classes/${made.courseId}/grades?unit=all`);
     // Nothing to hide where nothing is shared.
@@ -140,7 +140,7 @@ test.describe("hide scores", () => {
     await open("Shared quiz");
     await expect(hideRow).toBeVisible();
     await teacher.keyboard.press("Escape");
-    await anaSees("85%", "75% · 3 / 4");
+    await anaSees("85%", "3 of 4");
 
     // Hidden again, then shared again from the quiz's results.
     await hide();
@@ -152,7 +152,7 @@ test.describe("hide scores", () => {
     await teacher.getByRole("button", { name: "Release results" }).click();
     await acceptConfirm(teacher, /^Release results in Period 1/);
     await expect(teacher.getByText("(hidden from students now)")).toHaveCount(0);
-    await anaSees("85%", "75% · 3 / 4");
+    await anaSees("85%", "3 of 4");
     await student.context().close();
   });
 });

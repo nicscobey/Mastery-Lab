@@ -70,6 +70,10 @@ export type AssessmentDefaults = {
   reference_sheet_ids: string[];
   results_release: ResultsRelease;
   show_answers: boolean;
+  /** "Practice what you missed": on or off, the share of points it earns back (0: none) and the days to earn them. */
+  practice_missed?: boolean;
+  points_back?: number;
+  points_back_days?: number | null;
   /** "Lock after N wrong codes": null = off. */
   code_lock_after: number | null;
   attempt_counts: AttemptCounts;

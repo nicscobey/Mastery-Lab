@@ -10,7 +10,7 @@ import type { OverviewSetup, SetupDate } from "@/lib/class-overview";
 import { classSyllabusPath, classUnitsPath, labActivityPath, resourcePath, testPath } from "@/lib/paths";
 
 // The teacher's Overview tab (docs/class-overview-design.md): the page their
-// students and parents open, panel by panel. What isn't in STEMwise already is
+// students and observers open, panel by panel. What isn't in STEMwise already is
 // typed here; under each panel, where the rest comes from.
 
 const linkClass = "font-semibold text-brand-700 underline underline-offset-2";
@@ -34,7 +34,7 @@ export function TeacherOverview({ courseId, setup, periods }: { courseId: string
               <UnitCard unit={unit} description={<UnitDescription key={unit.id} courseId={courseId} unitId={unit.id} html={unit.overviewHtml} />}>
                 {!unit.shown && (
                   <p className="font-semibold text-slate-900" data-testid="unit-hidden-note">
-                    This unit is hidden, so students and parents don&rsquo;t see it, its dates or its skills yet. Show it on {units}.
+                    This unit is hidden, so students and observers don&rsquo;t see it, its dates or its skills yet. Show it on {units}.
                   </p>
                 )}
               </UnitCard>

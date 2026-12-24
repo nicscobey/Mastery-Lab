@@ -38,6 +38,8 @@ const RPCS = [
   'apply_course_defaults_to_drafts', 'course_defaults_of', 'course_draft_counts', 'save_course_defaults',
   'save_gradebook_categories', 'set_item_category',
   // The assessment page (docs/one-page-builder-design.md §4–§5, steps 3 and 4).
+  // After a score (docs/after-score-design.md).
+  'answer_missed_card', 'assessment_missed_stats', 'my_missed_skills', 'my_missed_work', 'next_missed_card', 'points_back_earners',
   'assessment_code_locks', 'assessment_needs_code', 'assessment_reached', 'assign_assessment', 'copy_settings_to_periods',
   // After assigning (step 5).
   'duplicate_assessment',
@@ -186,6 +188,10 @@ const RPCS = [
   'save_class_post', 'stop_class_post', 'delete_class_post', 'teacher_class_posts', 'class_post_unseen', 'my_class_news', 'see_class_posts',
   'unsee_class_post', 'family_class_news', 'read_all_news', 'open_news', 'save_news_choices', 'set_show_seen', 'dismiss_student_from_home',
   'dismiss_from_home', 'put_back_on_home', 'teacher_day', 'teacher_dated_work', 'teacher_news_events', 'my_scores',
+  // The Grades page: the student's, a linked observer's, and how the class did on a score.
+  'mark_grades_seen', 'my_grades_page', 'my_score_comparison', 'observer_class_grades', 'observer_grades_page', 'observer_score_comparison',
+  'observer_missed_skills', 'observer_missed_work',
+  'set_hide_comparisons', 'set_score_comparison',
 ].sort();
 // The daily calendar sync has no session: anon, and each refuses without the sync key.
 // The hand-in phone (H2) has no session either: each refuses without a live code.
@@ -242,6 +248,8 @@ const RLS_HELPERS = [
   'can_see_video_question_picture',
   // Hand-ins: a student with it open; the hand-ins bucket's upload, read and delete rules.
   'can_see_hand_in', 'can_upload_hand_in', 'can_read_hand_in', 'can_remove_hand_in_file',
+  // After a score: the points practice earned back (the student's own, or their teacher's view).
+  'points_back',
 ];
 // Called by the statistics views, which run as the signed-in teacher.
 const VIEW_HELPERS = [
@@ -280,10 +288,10 @@ after(async () => {
   await s.close();
 });
 
-test('145 tables, all with RLS enabled', async () => {
+test('148 tables, all with RLS enabled', async () => {
   const rows = await s.query(`select c.relname, c.relrowsecurity from pg_class c
     join pg_namespace n on n.oid = c.relnamespace where n.nspname = 'public' and c.relkind = 'r'`);
-  assert.equal(rows.length, 145);
+  assert.equal(rows.length, 148);
   assert.deepEqual(rows.filter((r) => !r.relrowsecurity).map((r) => r.relname), []);
 });
 
@@ -298,10 +306,10 @@ test('RLS policies are SELECT-only and cover every table except the two wrong-co
   assert.deepEqual(uncovered.map((r) => r.relname), ['enrollment_code_attempts', 'hand_in_code_guesses']);
 });
 
-test('authenticated: SELECT on 138 tables (not calendar_feeds or parent_family_codes) + teacher_invitations without code_hash; no other table privilege', async () => {
+test('authenticated: SELECT on 141 tables (not calendar_feeds or parent_family_codes) + teacher_invitations without code_hash; no other table privilege', async () => {
   const full = await s.query(`select c.relname from pg_class c join pg_namespace n on n.oid = c.relnamespace
     where n.nspname = 'public' and c.relkind = 'r' and has_table_privilege('authenticated', c.oid, 'SELECT')`);
-  assert.equal(full.length, 138);
+  assert.equal(full.length, 141);
   assert.ok(!full.some((r) => ['calendar_feeds', 'enrollment_code_attempts', 'parent_family_codes', 'teacher_invitations'].includes(r.relname)));
   const cols = await s.query(`select column_name from information_schema.column_privileges
     where grantee = 'authenticated' and table_schema = 'public' and table_name = 'teacher_invitations'
@@ -338,7 +346,7 @@ test('anon and service_role: no table, column, sequence or private-schema access
   }
 });
 
-test('authenticated can execute exactly the 390 RPCs, 55 RLS helpers and 18 view helpers; no function is executable by PUBLIC', async () => {
+test('authenticated can execute exactly the 406 RPCs, 56 RLS helpers and 18 view helpers; no function is executable by PUBLIC', async () => {
   const rows = await s.query(`select n.nspname, p.proname from pg_proc p join pg_namespace n on n.oid = p.pronamespace
     where n.nspname in ('public', 'private') and has_function_privilege('authenticated', p.oid, 'EXECUTE')
     order by 1, 2`);

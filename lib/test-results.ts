@@ -74,6 +74,8 @@ export type ResultRow = {
   lateWaived: boolean;
   /** The class has a late and missing policy applied. */
   policyOn: boolean;
+  /** Points earned back by practicing, already in the score. */
+  earnedBack: number;
 };
 
 export type ItemRow = {
@@ -93,7 +95,18 @@ export type ItemRow = {
   blankWrong?: { n: number; answer: string; count: number }[];
 };
 
-export type SkillRow = { skill: string; onPaper: number; right: number; shareRight: number | null };
+export type SkillRow = {
+  /** Null for "Only on this assessment", which isn't a skill. */
+  id: string | null;
+  /** "Practice what you missed": students who lost points on it, who have started and who have finished. */
+  lost: number;
+  started: number;
+  finished: number;
+  skill: string;
+  onPaper: number;
+  right: number;
+  shareRight: number | null;
+};
 
 export type TestResults = {
   test: ClassTest;
@@ -112,6 +125,18 @@ export type TestResults = {
   rows: ResultRow[];
   items: ItemRow[];
   skills: SkillRow[];
+  /** "Practice what you missed" (docs/after-score-design.md); null if it couldn't be read. */
+  missed: { practice: boolean; share: number; lost: number; practiced: number } | null;
+};
+
+/** assessment_missed_stats: counts only, the Test student left out. */
+type MissedStats = {
+  practice: boolean;
+  share: number;
+  lost: number;
+  practiced: number;
+  skills: { id: string; lost: number; started: number; finished: number }[];
+  students: { id: string; back: number }[];
 };
 
 const num = (v: unknown) => (v === null || v === undefined ? null : Number(v));
@@ -147,7 +172,7 @@ export async function getTestResults(content: ClassContent, testId: string, peri
   await io();
   // `supabase` leaves the Test student out (the statistics); `all` also lists it, last.
   const [supabase, all] = await Promise.all([createClient(), createClient({ showTestStudent: true })]);
-  const [testIds, aa, allCells, itemStats, skillStats, own, settings, locks, seen, everyAttempt] = await Promise.all([
+  const [testIds, aa, allCells, itemStats, skillStats, own, settings, locks, seen, everyAttempt, missedStats] = await Promise.all([
     testStudentIds(supabase),
     supabase.from("assessment_assignments").select("results_release, results_released_at, results_hidden_at, closes_at, attempt_counts, show_answers").eq("id", placed.id).maybeSingle(),
     all
@@ -170,6 +195,7 @@ export async function getTestResults(content: ClassContent, testId: string, peri
       .select("id, student_id, attempt_number, status, practice, paper, paper_version")
       .eq("assignment_id", placed.id)
       .order("attempt_number"),
+    supabase.rpc("assessment_missed_stats", { p_assignment_id: placed.id }),
   ]);
   if (aa.error || !aa.data || allCells.error || itemStats.error || skillStats.error || own.error || settings.error || locks.error || seen.error || everyAttempt.error) {
     throw new Error("Could not load the results.");
@@ -205,6 +231,11 @@ export async function getTestResults(content: ClassContent, testId: string, peri
   const locked = new Set(((locks.data ?? []) as { assignment_id: string; student_id: string }[]).filter((l) => l.assignment_id === placed.id).map((l) => l.student_id));
   const sawAnswers = new Set(((seen.data ?? []) as { student_id: string }[]).map((r) => r.student_id));
   const skillName = (id: string) => (id === ownSkill ? "Only on this assessment" : ((byId(objectives.data, "title").get(id) as string) ?? "Skill"));
+
+  // The results still show if this can't be read.
+  const stats = missedStats.error ? null : (missedStats.data as MissedStats | null);
+  const statFor = new Map((stats?.skills ?? []).map((s) => [s.id, s]));
+  const backFor = new Map((stats?.students ?? []).map((s) => [s.id, Number(s.back)]));
 
   const rule = toAttemptCounts(aa.data.attempt_counts);
   const attemptsOf = new Map<string, CountedAttempt[]>();
@@ -257,6 +288,7 @@ export async function getTestResults(content: ClassContent, testId: string, peri
         late: c.policy_on === true && c.late_policy_status === "late",
         lateWaived: Boolean(c.late_waived),
         policyOn: Boolean(c.policy_on),
+        earnedBack: backFor.get(c.student_id as string) ?? 0,
       };
     })
     .sort((a, b) => testLast(a, b) || Number(a.removed) - Number(b.removed) || a.name.localeCompare(b.name));
@@ -288,6 +320,10 @@ export async function getTestResults(content: ClassContent, testId: string, peri
 
   const skills: SkillRow[] = (skillStats.data ?? [])
     .map((s) => ({
+      id: s.objective_id === ownSkill ? null : (s.objective_id as string),
+      lost: Number(statFor.get(s.objective_id as string)?.lost ?? 0),
+      started: Number(statFor.get(s.objective_id as string)?.started ?? 0),
+      finished: Number(statFor.get(s.objective_id as string)?.finished ?? 0),
       skill: skillName(s.objective_id as string),
       onPaper: s.on_paper as number,
       right: s.right_count as number,
@@ -309,6 +345,7 @@ export async function getTestResults(content: ClassContent, testId: string, peri
     rows,
     items,
     skills,
+    missed: stats && { practice: stats.practice === true, share: Number(stats.share), lost: Number(stats.lost), practiced: Number(stats.practiced) },
   };
 }
 

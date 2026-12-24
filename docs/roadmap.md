@@ -71,6 +71,23 @@ Finish each stage before starting the next one. Fixes to things that are broken
 can go first at any time. Dates in brackets point to the entries further down.
 Small entries that no stage names come after stage 5.
 
+### Next, in this order (Nic, 2026-12-23)
+
+This comes before the stages below. Drawings go to Nic before anything is built.
+
+1. **The grades page,** for students, then parents ("Designed as one" › 5).
+2. **After a score:** built 2026-12-24 (`docs/after-score-design.md`), going live with
+   the next release.
+3. **Home for teachers and students, class news and notifications** ("Designed as
+   one" › 1 and 2). Announcements from a Canvas course can follow class news.
+   Anything sent by email waits for the email sender (stage 1).
+4. **Full rubrics** (2026-12-23, item 2), then rubrics from a Canvas course.
+
+**Waiting until later:** a parent's own way in and first screen (stage 2), and
+less clutter (stage 4). Accounts and sign-in, and the first steps for the Mac app,
+still go ahead with the school in the meantime. After these four, go back to the
+stages in order.
+
 ### Stage 0. Already under way
 
 - **Live (Dec 23, 2026):** typing grades in the gradebook, and tabs with white page tops.
@@ -102,30 +119,35 @@ Small entries that no stage names come after stage 5.
   full screen" step. Show one total time everywhere (45 min, not "30 min (+15
   extra)" in one place and 45 in another). Take the "Previous" link off that
   screen.
-- [ ] **After a score:** the skills that cost points, and "Practice what you
-  missed" when it's on ("Designed as one" › 4).
+- [x] **After a score:** the skills that cost points, and "Practice what you
+  missed" when it's on. Built 2026-12-24 (`docs/after-score-design.md`).
 - [ ] **Try it for real:** practice and a quiz on a real iPhone, a screen reader,
   and 20 minutes each with about three students, two teachers and two parents.
 
 ### Stage 2. Families and grades
 
-- [ ] **A parent's own way in:** a parent choice when signing up, and an
-  invitation from the teacher or school, so it doesn't depend on the student
-  passing on a code.
-- [ ] **A parent's own first screen,** not a student's Home: how my child is
+- [ ] **A parent's own way in** (later): a parent choice when signing up, and an
+  invitation, so it doesn't depend on the student passing on a code. Only the
+  school office sends invitations, not teachers (Nic, 2026-12-23). Still to
+  decide: whether students keep their own family codes.
+- [ ] **A parent's own first screen** (later), not a student's Home: how my child is
   doing, what's missing and what's coming up.
-- [ ] **The grades view** for students, then parents ("Designed as one" › 5).
+- [x] **The grades view** for students and observers ("Designed as one" › 5).
 - [ ] **Languages:** decide how other languages will work before the parent pages
   grow.
 
 ### Stage 3. One good Home for each person
 
-- [ ] **Home** for teachers, students and admins ("Designed as one" › 1).
-- [ ] **Notifications and class news** ("Designed as one" › 2).
+- [ ] **Home** for teachers and students ("Designed as one" › 1), **third in Nic's
+  order,** then for admins.
+- [ ] **Notifications and class news** ("Designed as one" › 2). **Third in Nic's
+  order,** with Home.
 - [ ] **Admin: people first.** Search at the top, with the sign-in help decided
   under High priority (2026-12-22, item 8).
 
 ### Stage 4. Less clutter
+
+Later (Nic, 2026-12-23). Ask Nic then which pages feel the most crowded.
 
 - [ ] **Grades page:** the class grade explanation, letter cutoffs, filters and
   typing tips fold into one slim row, so students start near the top. Today only
@@ -179,8 +201,8 @@ Leave the year out of dates in the current school year.
   full rubrics (2026-12-23, item 2), and announcements, with class news
   ("Designed as one" › 2).
 - [ ] **Grading:** essays and typed or file hand-ins (2026-12-18, items 1 and 2),
-  full rubrics (2026-12-23, item 2), part credit for units and sig figs
-  (2026-12-18, item 5), and what's left of changing grades (Canvas course
+  full rubrics (2026-12-23, item 2; **fourth in Nic's order**), part credit for
+  units and sig figs (2026-12-18, item 5), and what's left of changing grades (Canvas course
   features, item 4; 2026-12-09, item 1).
 - [ ] **Give work to only some students,** and student groups ("Designed as one" ›
   4).
@@ -220,8 +242,8 @@ Needs grading, class news, questions, the calendar and arranging blocks all want
 the same page. Get the standard Home right first (stage 3), then let people
 rearrange it (stage 6).
 
-- **Teachers, in this order:** tests happening now; today, period by period;
-  needs grading; needs attention; coming up. It covers every kind of work, not
+- **Teachers, in this order** (Nic, 2026-12-23: fine for now): tests happening
+  now; today, period by period; needs grading; needs attention; coming up. It covers every kind of work, not
   only practice, with one row per item instead of one per period.
 - **Needs attention** is one list with one name, on Home and the class Dashboard.
   Struggling students and possible cheating are clearly separate reasons.
@@ -259,8 +281,9 @@ someone something: class news, new scores, feedback, discussions, needs
 attention, and Help replies. No feature adds its own badge or its own email
 switch.
 
-- **Parents start with little** (suggested): one weekly summary, plus missing
-  work. They can turn on more.
+- **Later: emails to parents.** One weekly summary, plus missing work, and they can
+  turn on more. Nic likes the idea, but Canvas doesn't do this for the school
+  today, so it isn't part of the first build (2026-12-23).
 - Class news is one feature: it shows on Home, and email is one more way to send
   the same post.
 
@@ -278,8 +301,8 @@ Class news by email, below)
 - Students see the newest unread post as a card on Home and the class
   page, with Got it; older ones under "Class news (N)".
 - Teacher sees "24 of 30 have seen it" and can message the rest.
-- No comments on posts. Copied to next year as unscheduled drafts. Email
-  option later, once email sending exists: see 2026-12-22, item 6.
+- No comments or replies on posts, for now (Nic, 2026-12-23). Copied to next year as
+  unscheduled drafts. Email option later, once email sending exists: see 2026-12-22, item 6.
 
 **Class news by email** (Nic, 2026-12-22, was item 6)
 
@@ -349,17 +372,17 @@ opens. Built separately, these could contradict each other.
   comes first, then Next steps, then Finish in order.
 - Work a student wasn't given never counts as Missing, whichever rule left them
   out. Parents and the gradebook follow the same rule.
-- "Practice what you missed" comes first (stage 1), because the page after a score
-  needs it. The rest is stages 5 and 6.
+- "Practice what you missed" is built (2026-12-24). The rest is stages 5 and 6.
 
 **Only some students, practice what you missed, and groups** (agreed with Nic
 2026-12-21; groups students make, Nic 2026-12-22)
 
 - Give work to only some students (make-up tests, other versions):
   "Who gets it: Everyone in the period / Only these students".
-- "Practice what you missed" after a test: automatic practice on the
-  skills each student got wrong, off by default, never changes the test
-  grade.
+- "Practice what you missed" after a quiz or test: **built 2026-12-24**
+  (`docs/after-score-design.md`). The teacher chooses on each one, with a course
+  default, whether it's on and whether it earns points back. Later: the same after
+  practice, labs and typed-in scores, if teachers ask.
 - Student groups (lab tables), with one hand-in or lab per group.
 - **Student groups:** let students make their own (extends "Student groups"
   under Canvas course features).
@@ -417,57 +440,27 @@ A new rule isn't ready until it fits there in a sentence.
 5. How it's worked out, folded.
 
 **Class comparison** (decided 2026-12-23): the sentence and a simple bar first,
-then "See the box plot". Suggested limits: at least 10 students with scores, a
-switch for the teacher, a way for the student to hide it, and never on the overall
-class grade.
+then "See the box plot". The teacher can turn it off for each class (Nic,
+2026-12-23), and it's hidden when only a few students have scores (suggested:
+fewer than 10). Also suggested: a way for the student to hide it, and never on the
+overall class grade.
 
-**Parents** see the same page, read only, without "What do I need?" or pretend
-scores.
+**Observers** (parents, guardians, tutors) see the same page, read only, "What if"
+included (Nic, 2026-12-23).
 
-**A better grades view for students and parents** (Nic, 2026-12-23, was item 1)
-
-Nic's goal: far better than Canvas's student Grades page. Three parts: a better
-page for students and parents, "What if", and a class box plot on graded work.
-
-**Students already have:** the class grade and letter, each category's weight,
-average and points, semesters and quarters, Missing work first, graded work
-newest first with points, and "How your grade is worked out". Only graded work
-counts in the grade.
-
-**New for students**
-
-- **"What if":** this is "What do I need?" and "Try a score", below. One tool.
-- **Class box plot:** open a graded item to see a box-and-whisker plot of the
-  class's scores (lowest, middle half, median, highest) with "You" marked.
-  - Always with a sentence, for screen readers and anyone new to box plots:
-    "You got 82%. Half the class scored between 70% and 88%."
-  - Only once scores are shared with students. Other students' scores are never
-    sent to the page, only the plot's five numbers.
-  - Hide it when only a few students have scores, because the lowest and highest
-    are real students' scores (suggested: fewer than 10).
-  - A class setting to turn it off (Canvas has one).
-- **Sort and filter:** by due date, category or score, or one category only.
-- **When it was handed in,** next to when it was due, with Late as a word.
-- **A dot on new scores** since the last visit (suggested).
-- **Print or save as a PDF,** for a conference or a parent.
-
-**New for parents**
-
-- Today a parent sees what's due and skill levels, and **no grades or scores**.
-  `docs/roles-design.md` §3 already plans the class grade and each score, read
-  only, never earlier than the student sees them. That comes first.
-- The same page as the student's, so both look at the same thing, but without
-  "What if" (agreed 2026-12-23).
-
-**Avoid from Canvas:** the side column covering the table, an Apply button just
-to sort, category totals only at the bottom of a long list, and icons with no
-words.
+**A better grades view for students and observers** (Nic, 2026-12-23, was item 1):
+built Dec 24, 2026, going live with the next release. `docs/grades-page-design.md`,
+hand test in `docs/review/grades-page.md`. It has the page above, "What if", the
+class comparison with its box plot and the teacher's switch, sort and filter, when
+work was handed in, New on new scores, Print or save as PDF, and the same page for
+observers of one or several students.
 
 **"What do I need?"** (agreed with Nic 2026-12-21, was Canvas course features,
 item 2)
 
 - **Done, live Dec 22, 2026** (`docs/class-grade-design.md`): a Grades tab for
-  students on each class, with the letter. The three points below aren't built.
+  students on each class, with the letter. **The three points below: built Dec 24, 2026**
+  (`docs/grades-page-design.md`).
 - "What do I need?": student picks a goal (A, B, 85%) and sees what it
   takes on the work still to come, or the best possible grade.
 - Fastest wins first: "2 more skills to Proficient in Moles practice:
@@ -802,14 +795,16 @@ separate Pages/Files/Outcomes areas, Blueprint courses, analytics charts.
 
 ## New ideas (2026-12-23)
 
-### 1. A better grades view for students and parents
+### 1. A better grades view for students and observers
 
 **Merged 2026-12-23** into "Designed as one" › 5. Grades people can follow.
 
 ### 2. Full rubrics
 
 Nic asked for rubrics on Dec 23. A simple kind is already live, so this makes
-it complete instead of starting over.
+it complete instead of starting over. Nic has no rubric of their own to copy:
+**build what Canvas's rubrics can do** (2026-12-23). Extras marked "beyond Canvas"
+come after that.
 
 **Live today, on hand-ins only:** up to 20 rows, each with a name and points,
 that add up to the hand-in's points. Students can open "How it's scored" on the
@@ -821,10 +816,23 @@ their points per row once scores are shown.
 - **Levels in each row:** for example Complete 4, Partly 2, Missing 0, each with
   a short description of what that work looks like. Click a level to score the
   row, or type any points in between. A row can still be points only.
-- **A comment on a row,** next to its score.
-- **Save and reuse:** a teacher's own list of rubrics. Using one makes a copy, so
-  changing it later never changes work already set up. Sharing across a
-  department goes with shared comments (2026-12-18, item 4).
+- **A level can cover a range of points,** such as 3 to 4.
+- **A comment on a row,** next to its score. A rubric can also be comments only,
+  with no levels.
+- **No points:** a rubric can be for feedback only and not set the score. Then the
+  teacher can also hide the rubric's total from students.
+- **Building one:** copy a row or a whole rubric, drag rows and levels into order,
+  and show levels high to low or low to high.
+- **Rubrics belong to a class,** and can be shared with other classes (Nic,
+  2026-12-23). Each class has its list, showing where each rubric is used. An old
+  one can be put away without changing work that uses it.
+- **Sharing makes a copy,** so changing it in one class never changes another, or
+  work already set up (suggested). Suggested: at first, only between a teacher's
+  own classes. Other teachers' classes go with shared comments (2026-12-18, item
+  4).
+- **Students score themselves** with the rubric after handing in, if the teacher
+  turns it on. The teacher sees it while grading, and it never changes the grade.
+- **Import a rubric from a spreadsheet,** and download one.
 - **On more kinds of work:** written answers on quizzes and tests, and typed or
   file hand-ins, as each is built. Labs keep their own scoring.
 - **For students:** the whole rubric before they start, and the level they
@@ -832,9 +840,9 @@ their points per row once scores are shown.
   what the student sees. On a phone, each row stacks instead of scrolling
   sideways.
 - **For the teacher:** how the class did on each row, so it's clear what to
-  reteach (suggested).
+  reteach (suggested, beyond Canvas).
 - **Link a row to a skill,** so it counts as evidence in skills grading
-  (suggested; "Designed as one" › 5).
+  (suggested; "Designed as one" › 5). Canvas does this with outcomes (item 3).
 - **Changing a rubric after grading started** never changes scores already given.
   STEMwise says how many students were graded with the old one.
 
@@ -842,19 +850,18 @@ their points per row once scores are shown.
 
 - Today the import only counts a course's rubrics and lists them as left behind.
 - Bring over each rubric with its rows, levels, descriptions and points, attach
-  it to the work it belongs to, and put the rest in the teacher's list.
-- Anything that doesn't fit, such as a level that covers a range of points or a
-  rubric whose total differs from the work's points, is shown in the review step,
-  never changed silently.
+  it to the work it belongs to, and put the rest in the class's list.
+- Anything that doesn't fit, such as a rubric whose total differs from the work's
+  points, is shown in the review step, never changed silently.
 - **Often not attached in the file:** an older course tested on Dec 23 has
   rubrics, and none say which work they belong to. So every rubric goes in the
-  teacher's list, and the teacher picks one on a hand-in ("Use one of your
+  class's list, and the teacher picks one on a hand-in ("Use one of this class's
   rubrics").
-- **Needs first:** levels in each row, and the teacher's own list (both above).
+- **Needs first:** levels in each row, and the class's list (both above).
   Attaching them automatically also needs an export where they're linked.
 
-**Order:** levels, comments and reuse on hand-ins first, then the Canvas import,
-then the other kinds of work.
+**Order:** levels, comments and the class's list on hand-ins first, then the rest
+of what Canvas has, then the Canvas import, then the other kinds of work.
 
 ### 3. Standards on skills, and Canvas outcomes (later, low priority)
 
