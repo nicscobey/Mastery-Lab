@@ -1,6 +1,7 @@
 # After a score
 
-Status: **built 2026-12-24** on `claude/after-score`. Nic approved the drawings and the
+Status: **built 2026-12-24** on `claude/after-score`, joined with the new Grades page on
+`claude/release-10`. Nic approved the drawings and the
 build on 2026-12-24, with one change: the teacher decides on each quiz or test whether
 practicing earns points back, and the course has a default for it.
 
@@ -44,10 +45,21 @@ On the result page, under the score:
   time. After that a student can still practice.
 - Both numbers are kept: "91 on the test, and 4.5 earned back". The score never goes
   over 100%. A late deduction still applies, and is said on its own line.
-- None on a score the teacher set, on excused or Not graded work, or once the semester is
-  closed.
+- None on a score the teacher set (on the results page, or typed over it in Grades), on
+  excused or Not graded work, or once the semester is closed.
 - The points are worked out each time they're read, never stored. Changing the share
   changes points already earned, so the setting warns first and says how many students.
+
+### On the Grades page
+
+- **What to do next** lists each score with skills still to practice: what finishing them
+  adds to the class grade, the points and until when. When it adds nothing, it says how
+  many skills instead, and comes after the work that does.
+- **An opened quiz or test score** names the skills that cost points, says which are
+  practiced, and has the same button. It's read when the score is opened.
+- **An observer** sees both, about the student, with nothing to open. They can't practice,
+  and see nothing before the student does (`observer_missed_skills`,
+  `observer_missed_work`).
 
 ## What the teacher sees
 
@@ -79,9 +91,3 @@ On the result page, under the score:
 
 A duplicate keeps the three settings; its time starts again. No student work is copied.
 A new class starts from its own course defaults.
-
-## Not yet
-
-- The link from the Grades page, "What to do next", and the read-only view for
-  observers. They go in once `claude/grades-page` and this branch are joined;
-  `my_missed_work` is ready for them.

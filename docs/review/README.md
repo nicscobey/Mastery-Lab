@@ -27,8 +27,8 @@ Each has a recommended answer in the place named.
 
 # After a score (Dec 24, 2026): ready for the next release
 
-Branch `claude/after-score`. Review and hand test: `docs/review/after-score.md`. One
-migration, database first.
+On `claude/release-10`, with the Grades page below. Review and hand test:
+`docs/review/after-score.md`. Two migrations, database first.
 
 - Under a quiz or test score, the skills that cost points and the questions that did.
 - "Practice what you missed", with new questions. You decide on each quiz or test whether

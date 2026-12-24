@@ -1,6 +1,7 @@
 # After a score: skills that cost points, and "Practice what you missed" (Dec 24, 2026)
 
-Branch `claude/after-score`, from `8823f1d`. How it works and why:
+Branch `claude/release-10`, on `8823f1d`: this, the new Grades page
+(`docs/review/grades-page.md`) and the Canvas import fix for matching questions, joined. How it works and why:
 `docs/after-score-design.md`. Deploy approved by Nic (Dec 24), once built and tested.
 
 - **Students:** under the score, the skills that cost them points and the questions that
@@ -12,7 +13,10 @@ Branch `claude/after-score`, from `8823f1d`. How it works and why:
 - **Results › By skill** shows who lost points and who has practiced, and can turn it on
   after scores are out.
 
-## Migration
+- **Grades page:** What to do next lists the skills to practice and what they'd add, and
+  an opened score names the skills that cost points. Observers read the same.
+
+## Migrations
 
 `20270610120000_mastery_lab_after_a_score.sql`: three settings on assessments (plus when
 points back was turned on), two new tables for the practice, six new functions, and new
@@ -23,6 +27,10 @@ and nothing changes until a teacher turns it on. Spot check (0):
 ```sql
 select count(*) from public.assessments where practice_missed or points_back <> 0;
 ```
+
+`20270611120000_mastery_lab_missed_on_grades.sql`: two functions that let a linked
+observer read what the student does. In order: `20270601120000` (the Grades page),
+`20270610120000`, `20270611120000`, all before the app.
 
 ## Decisions to look at
 
@@ -53,6 +61,12 @@ the Test student out). `skill-status-speed` compares skill levels with the old d
 which can't count this practice, so it now compares every student without any.
 `passage-draw`'s random draw picked the same passage 8 times, about 1 run in 128.
 
+**After joining the three branches:** typecheck, lint and production build; 1,011 unit
+tests (the same one can't run there); all 832 database tests in one run, none failing; and
+119 browser tests in Chromium, none failing (`82-placed`, `83-after-score`, `86` to `93`,
+`96` to `98`, `99-canvas-grade-setup`). Joining also fixed one thing: a score typed over a
+quiz or test in Grades no longer promises points back.
+
 **Still to run before it's live:** GitHub's full checks (WebKit too), and Mac-only.
 
 ## Hand test
@@ -70,5 +84,7 @@ which can't count this practice, so it now compares every student without any.
 6. Switch to another tab and back. Is there a new question, and a note that says why?
 7. Finish a skill (4 right). Does it say how many points came back?
 8. Press **End session**. Does the score show both numbers?
+   Before you finish them all, open **Grades**: is the practice under What to do next, and
+   are the skills in the opened score?
 9. In the class's **Settings › Course defaults › Assessments**, turn it on. Does a new
    quiz start with it, and an old one stay as it was?
