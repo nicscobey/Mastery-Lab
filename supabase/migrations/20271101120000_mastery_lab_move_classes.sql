@@ -45,8 +45,11 @@ create index class_moves_moved_by_idx on public.class_moves (moved_by);
 create table public.classes_given_away (
   course_id  uuid primary key references public.courses (id) on delete cascade,
   owner_id   uuid not null references public.profiles (id) on delete cascade,
-  at         timestamptz not null default now()
+  at         timestamptz not null default now(),
+  -- The copy its owner kept: an archived class with no students.
+  copy_id    uuid references public.class_copies (id) on delete set null
 );
+create index classes_given_away_copy_idx on public.classes_given_away (copy_id);
 create index classes_given_away_owner_idx on public.classes_given_away (owner_id);
 
 alter table public.class_moves enable row level security;
@@ -209,6 +212,14 @@ select pg_temp.change('private.test_next_attempt_at', '(v_aa.teacher_id is disti
 select pg_temp.change('public.teacher_class_posts', '(x.teacher_id = v_uid or', '(x.teacher_id = v_uid and not private.gave_away(''post'', x.id) or');
 select pg_temp.change('public.teacher_news_events', 'where i.teacher_id = v_uid and', 'where i.teacher_id = v_uid and i.course_id <> all (private.given_away_course_ids()) and');
 
+-- School years: which classes to copy from, which are empty, and reminders.
+select pg_temp.change('public.class_copy_choices', 'co.teacher_id = v_uid and co.id <> p_course_id', 'co.teacher_id = v_uid and co.id <> p_course_id and co.id <> all (private.given_away_course_ids())');
+select pg_temp.change('public.my_class_years', 'co.teacher_id = v_uid and co.archived_at is null', 'co.teacher_id = v_uid and co.id <> all (private.given_away_course_ids()) and co.archived_at is null');
+select pg_temp.change('public.my_class_years', 'co.teacher_id = v_uid and co.school_year = t.school_year', 'co.teacher_id = v_uid and co.id <> all (private.given_away_course_ids()) and co.school_year = t.school_year');
+select pg_temp.change('public.teacher_news_events', 'where co.teacher_id = v_uid and co.archived_at is null', 'where co.teacher_id = v_uid and co.id <> all (private.given_away_course_ids()) and co.archived_at is null');
+select pg_temp.change('public.set_course_runs', 'perform private.lock_own_course(p_course_id, v_uid);', 'perform private.require_still_teacher(jsonb_build_array(p_course_id));
+  perform private.lock_own_course(p_course_id, v_uid);');
+
 -- Every teacher function: refused when anything it's given is the caller's own,
 -- in a class they gave away.
 select pg_temp.change('private.act_teacher', '  if not exists (select 1 from public.class_staff s where s.teacher_id = v_uid and s.ended_at is null) then',
@@ -298,6 +309,17 @@ select pg_temp.change('public.add_class_teacher', '  if p_teacher_id = v_owner o
 select pg_temp.change('public.admin_people', 'select co.teacher_id as id,', 'select private.main_teacher(co.id) as id,');
 select pg_temp.change('public.admin_person', 't.id = co.teacher_id', 't.id = private.main_teacher(co.id)');
 select pg_temp.change('public.admin_person', 'co.teacher_id = p.id', 'private.main_teacher(co.id) = p.id');
+-- So do School years, New classes and next year's list.
+select pg_temp.change('public.admin_closing', 'p.id = co.teacher_id', 'p.id = private.main_teacher(co.id)');
+select pg_temp.change('public.admin_closing', 't.id = co.teacher_id', 't.id = private.main_teacher(co.id)');
+select pg_temp.change('private.year_left', 'p.id = co.teacher_id', 'p.id = private.main_teacher(co.id)');
+select pg_temp.change('public.admin_years', 'count(distinct co.teacher_id)', 'count(distinct private.main_teacher(co.id))');
+select pg_temp.change('public.admin_start_list', 'co.quarters, co.teacher_id,', 'co.quarters, private.main_teacher(co.id),');
+select pg_temp.change('public.admin_start_list', 'p.id = co.teacher_id', 'p.id = private.main_teacher(co.id)');
+select pg_temp.change('public.admin_year_classes', '''teacher_id'', co.teacher_id', '''teacher_id'', p.id');
+select pg_temp.change('public.admin_year_classes', 'p.id = co.teacher_id', 'p.id = private.main_teacher(co.id)');
+-- A new period for a teacher never goes into a class they gave away.
+select pg_temp.change('private.make_class', 'where co.teacher_id = p_teacher_id and', 'where co.teacher_id = p_teacher_id and not exists (select 1 from public.classes_given_away g where g.course_id = co.id) and');
 
 drop function pg_temp.change(text, text, text, integer);
 
@@ -331,7 +353,7 @@ set search_path = ''
 as $$
 declare
   v_uid   uuid := private.require_role('admin');
-  v_year  text := coalesce(p_school_year, private.current_school_year());
+  v_year  text := private.require_school_year(coalesce(p_school_year, private.current_school_year()));
   v_words text[] := regexp_split_to_array(nullif(lower(btrim(left(coalesce(p_search, ''), 200))), ''), '\s+');
 begin
   if p_limit is null or p_limit not between 1 and 500 then
@@ -339,7 +361,7 @@ begin
   end if;
   return (
     with mine as materialized (
-      select co.id, co.name, co.subject, co.archived_at, p.id as teacher_id, p.display_name as teacher,
+      select co.id, co.name, co.runs, co.quarters, co.closed_at, p.id as teacher_id, p.display_name as teacher,
              exists (select 1 from public.sign_in_state s where s.user_id = p.id and s.off_at is not null) as teacher_off
         from public.courses co join public.profiles p on p.id = private.main_teacher(co.id)
        where co.school_year = v_year and co.archived_at is null),
@@ -351,7 +373,7 @@ begin
     -- The page, and every class whose teacher can't sign in (for its banner).
     shown as materialized (
       select g.*, exists (select 1 from page p where p.id = g.id) as listed, jsonb_build_object(
-          'id', g.id, 'name', g.name, 'subject', g.subject, 'teacher_id', g.teacher_id, 'teacher', g.teacher, 'teacher_off', g.teacher_off,
+          'id', g.id, 'name', g.name, 'runs', g.runs, 'quarters', to_jsonb(g.quarters), 'closed', g.closed_at is not null, 'teacher_id', g.teacher_id, 'teacher', g.teacher, 'teacher_off', g.teacher_off,
           'periods', (select coalesce(jsonb_agg(coalesce(nullif(btrim(c.section), ''), c.name) order by c.created_at, c.section, c.id), '[]'::jsonb)
                         from public.classes c where c.course_id = g.id and c.archived_at is null),
           'students', (select count(distinct e.student_id) from public.classes c join public.class_enrollments e on e.class_id = c.id and e.status = 'active'
@@ -398,6 +420,30 @@ begin
 end;
 $$;
 
+-- What an owner keeps of a class they give away: its units, questions and
+-- settings, as an archived class with no periods. They can copy from it.
+create function private.keep_copy(p_course_id uuid)
+returns uuid
+language plpgsql
+set search_path = ''
+as $$
+declare
+  v_id   uuid;
+  v_copy uuid;
+begin
+  if not exists (select 1 from public.units u where u.course_id = p_course_id) and not exists (select 1 from public.activities a where a.course_id = p_course_id)
+     and not exists (select 1 from public.learning_objectives lo where lo.course_id = p_course_id) then
+    return null;
+  end if;
+  insert into public.courses (teacher_id, name, subject, school_year, runs, quarters)
+  select co.teacher_id, left(co.name, 113) || ' (copy)', co.subject, co.school_year, co.runs, co.quarters from public.courses co where co.id = p_course_id
+  returning id into v_id;
+  v_copy := (private.copy_course(p_course_id, v_id, null, false) ->> 'copy_id')::uuid;
+  update public.courses co set archived_at = now() where co.id = v_id;
+  return v_copy;
+end;
+$$;
+
 -- Gives one class to a teacher. The caller has checked who may.
 create function private.set_main_teacher(p_course_id uuid, p_teacher_id uuid, p_by uuid)
 returns void
@@ -416,11 +462,13 @@ begin
   else
     -- told_at: Home tells them with "is now yours", not "added you".
     insert into public.class_staff (course_id, teacher_id, role, added_by, told_at) values (p_course_id, p_teacher_id, 'main', p_by, now());
-    insert into public.classes_given_away (course_id, owner_id) values (p_course_id, v_owner) on conflict (course_id) do nothing;
+    if not exists (select 1 from public.classes_given_away g where g.course_id = p_course_id) then
+      insert into public.classes_given_away (course_id, owner_id, copy_id) values (p_course_id, v_owner, private.keep_copy(p_course_id));
+    end if;
   end if;
 end;
 $$;
-revoke all on function private.set_main_teacher(uuid, uuid, uuid) from public, anon, authenticated, service_role;
+revoke all on function private.set_main_teacher(uuid, uuid, uuid), private.keep_copy(uuid) from public, anon, authenticated, service_role;
 
 create function public.admin_move_classes(p_course_ids uuid[], p_teacher_id uuid)
 returns uuid
@@ -434,6 +482,8 @@ declare
   v_course record;
   v_from   uuid;
 begin
+  -- A closed class can change hands: whoever has it can still show it to people.
+  perform private.allow_closing();
   if p_course_ids is null or cardinality(p_course_ids) not between 1 and 200 then
     raise exception 'mastery_lab: choose at least one class' using errcode = '22023';
   end if;
@@ -472,6 +522,7 @@ declare
   v_uid  uuid := private.require_role('admin');
   v_move record;
 begin
+  perform private.allow_closing();
   perform 1 from public.courses co where co.id in (select m.course_id from public.class_moves m where m.batch_id = p_batch_id) order by co.id for no key update;
   if not exists (select 1 from public.class_moves m where m.batch_id = p_batch_id and m.undone_at is null) then
     raise exception 'mastery_lab: that move was already undone' using errcode = '22023';

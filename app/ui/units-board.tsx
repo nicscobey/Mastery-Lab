@@ -1,5 +1,6 @@
 "use client";
 
+import { EmptyClass } from "@/app/ui/class-start";
 import { askConfirm } from "@/app/ui/confirm";
 import { KindIcon, KindTag } from "@/app/ui/kind-tag";
 import { MenuLine, MenuWords } from "@/app/ui/menu";
@@ -21,7 +22,7 @@ import { headingDates } from "@/lib/unit-notes";
 import { addHandIn } from "@/lib/hand-in-actions";
 import { applyMove, besideRow, dropSide, matchesSearch, startOpen, startsExpanded, stepAmong, type BoardMove, type DropSide, type UnitState as Standing } from "@/lib/class-units";
 import type { LabInfo } from "@/lib/labs/registry";
-import { courseImportPath, rubricsPath } from "@/lib/paths";
+import { copyInPath, courseImportPath, rubricsPath } from "@/lib/paths";
 import { eyeLabel, type ItemVisibility, type UnitVisibility } from "@/lib/visibility";
 import { hideItems, setUnitVisibility, showItems, showUnitAndEverything, type ShowInput, type VisibilityResult } from "@/lib/visibility-actions";
 import {
@@ -130,6 +131,7 @@ export function UnitsBoard({
   subject,
   periods,
   gradeCategories,
+  canCopy,
 }: {
   courseId: string;
   /** Units in order, then No unit (always last). */
@@ -148,6 +150,8 @@ export function UnitsBoard({
   periods: { id: string; label: string }[];
   /** For a graded lab's category in the picker's Assign now. */
   gradeCategories: { categories: { id: string; name: string }[]; labDefault: string | null };
+  /** The teacher has another class with something in it: "Copy in a past class" can bring it here. */
+  canCopy: boolean;
 }) {
   const [sections, showMove] = useOptimistic(saved, applyMove<BoardSection>);
   const [query, setQuery] = useState("");
@@ -417,7 +421,7 @@ export function UnitsBoard({
   return (
     <div className="space-y-4" aria-busy={pending}>
       <div className="flex flex-wrap items-center justify-between gap-3 sideways:gap-2">
-        <div className="flex flex-wrap items-center gap-3 sideways:contents">
+        <div className={`flex flex-wrap items-center gap-3 sideways:contents ${empty ? "hidden" : ""}`}>
           <label className="block w-60 sideways:w-40">
             <span className="sr-only">Search this class</span>
             <input
@@ -481,6 +485,7 @@ export function UnitsBoard({
         <NewMenu
           practiceHref={newPracticeHref}
           courseId={courseId}
+          canCopy={canCopy}
           skillHref={newSkillHref}
           onNewUnit={() => setCreating(true)}
           onNewLab={() => setPicking({ unitId: null, title: "No unit" })}
@@ -569,16 +574,7 @@ export function UnitsBoard({
       )}
 
       {empty ? (
-        <div className="empty-state px-5 py-8 text-center text-sm">
-          <p>This class has no units, practice, labs, assessments, videos, hand-ins or skills yet.</p>
-          <p className="mt-1">
-            Use + New to add a practice, a lab, an assessment, a video, a hand-in, a skill or a unit, or{" "}
-            <Link href={courseImportPath(courseId)} className="font-medium text-brand-700 hover:text-brand-800">
-              import a Canvas course
-            </Link>
-            .
-          </p>
-        </div>
+        !creating && <EmptyClass courseId={courseId} canCopy={canCopy} onNewUnit={() => setCreating(true)} />
       ) : (
         <>
           {units.length === 0 && !creating && (
@@ -648,6 +644,7 @@ export function UnitsBoard({
 function NewMenu({
   practiceHref,
   courseId,
+  canCopy,
   skillHref,
   onNewUnit,
   onNewLab,
@@ -655,6 +652,7 @@ function NewMenu({
 }: {
   practiceHref: string;
   courseId: string;
+  canCopy: boolean;
   skillHref: string;
   onNewUnit: () => void;
   onNewLab: () => void;
@@ -708,6 +706,7 @@ function NewMenu({
           <MenuWords icon={<StackIcon />} label="Unit" />
         </button>
         <MenuLink icon={<RubricIcon />} href={rubricsPath(courseId)} label="Rubrics" hint="make, change or share them" />
+        {canCopy && <MenuLink icon={<CopyIcon />} href={copyInPath(courseId)} label="Copy in a past class" hint="all of it, or some units" />}
         <MenuLink icon={<ImportIcon />} href={courseImportPath(courseId)} label="Import a Canvas course" />
       </div>
     </details>
@@ -840,6 +839,15 @@ function RubricIcon() {
   return (
     <svg {...line}>
       <path d="M2 3h12v10H2zM2 6.5h12M2 9.8h12M6 3v10" />
+    </svg>
+  );
+}
+
+/** Copy: two sheets. */
+function CopyIcon() {
+  return (
+    <svg {...line}>
+      <path d="M5.5 5.5h8v8h-8zM10.5 5.5v-3h-8v8h3" />
     </svg>
   );
 }

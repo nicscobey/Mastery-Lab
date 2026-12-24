@@ -96,6 +96,7 @@ async function ClassOrPeriod({ id, period, unit, view }: { id: string; period: s
 async function Dashboard({ teacherId, courseId, periodId }: { teacherId: string; courseId: string; periodId: string | null }) {
   const content = await getClassWork(teacherId, courseId);
   if (!content) notFound();
+  if (content.course.closedAt) redirect(classUnitsPath(courseId));
   const openPeriods = content.periods.filter((p) => !p.archived);
   const selected = openPeriods.find((p) => p.id === periodId) ?? null;
   const inView = new Set(selected ? [selected.id] : openPeriods.map((p) => p.id));

@@ -24,6 +24,7 @@ export function StudentsRoster({
   unitTitle,
   studentHref,
   emptyText,
+  closed = false,
 }: {
   courseId: string;
   rows: RosterRow[];
@@ -33,6 +34,8 @@ export function StudentsRoster({
   /** Each student's page, keyed by student id (keeps the period you picked). */
   studentHref: Record<string, string>;
   emptyText: string;
+  /** The class is closed: nobody can be added back. */
+  closed?: boolean;
 }) {
   const [query, setQuery] = useState("");
   const [showRemoved, setShowRemoved] = useState(false);
@@ -163,12 +166,14 @@ export function StudentsRoster({
                     </Link>
                     <span className="text-slate-500"> · removed from {r.periodLabel}</span>
                   </span>
-                  <ActionButton
-                    action={() => restoreToPeriod(courseId, r.periodId, r.studentId)}
-                    label="Add back"
-                    pendingLabel="Adding back…"
-                    tone="primary"
-                  />
+                  {!closed && (
+                    <ActionButton
+                      action={() => restoreToPeriod(courseId, r.periodId, r.studentId)}
+                      label="Add back"
+                      pendingLabel="Adding back…"
+                      tone="primary"
+                    />
+                  )}
                 </li>
               ))}
             </ul>

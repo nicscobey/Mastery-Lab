@@ -5,7 +5,7 @@ import { createClient } from "@/lib/supabase/server";
 
 export type HomeDismissal = {
   id: string;
-  kind: "help" | "check" | "grading" | "score" | "practice";
+  kind: "help" | "check" | "grading" | "score" | "practice" | "newclass";
   key: string;
   shown: Record<string, unknown>;
   at: string;

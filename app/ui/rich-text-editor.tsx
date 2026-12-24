@@ -1,5 +1,6 @@
 "use client";
 
+import { useClassClosed } from "@/app/ui/closed-class";
 import { useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { inputClass, primaryButtonClass, secondaryButtonClass } from "@/app/ui/form-styles";
 import { useInBrowser } from "@/app/ui/local-time";
@@ -84,7 +85,7 @@ export function RichTextEditor({
   testId,
   answer = false,
   spellCheck,
-  disabled = false,
+  disabled: off = false,
 }: {
   /** The visible label above the box. */
   label: string;
@@ -101,6 +102,7 @@ export function RichTextEditor({
   disabled?: boolean;
 }) {
   const id = useId();
+  const disabled = useClassClosed() || off;
   const box = useRef<HTMLDivElement>(null);
   const [active, setActive] = useState<Set<Command>>(() => new Set());
   const [empty, setEmpty] = useState(() => !sanitizeRichText(value));
