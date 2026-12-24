@@ -25,6 +25,11 @@ Each has a recommended answer in the place named.
 9. ~~Cleaning up unused picture files~~ **Answered Dec 20: clean up.**
    Built on `picture-cleanup` (below).
 
+# Release 14: four pieces joined (Dec 24, 2026): not live yet
+
+Branch `claude/release-14`. The order of its seven migrations: `docs/review/release-14.md`. The
+four entries below say what's in it.
+
 # Work for only some students, and student groups (Dec 24, 2026): ready for the next release
 
 Branch `claude/some-students`, on `claude/rubric-override`. Review and hand test: `docs/review/some-students.md`.
