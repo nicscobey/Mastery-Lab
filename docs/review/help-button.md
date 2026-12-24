@@ -43,8 +43,7 @@ tests, and 1,040 unit tests (one in `safe-fetch.test.ts` can't finish there, as 
 Chromium, every browser spec file except the lab ones: 627 passed, 0 failed. New:
 `84-help` (8 tests), `help.test.ts`, `help.test.mjs`.
 
-Not run yet: anything in Safari's engine (WebKit), where the picture of the page is the
-part to watch, and the Mac-only tests.
+**Live Dec 24, 2026** (`a2bff763`, release 14): [GitHub, all jobs](https://github.com/nicscobey/Mastery-Lab/actions/runs/51669977662) passed (browser, Chromium and WebKit: 867 passed, 0 failed; database 933; unit 1,098), and Mac-only 72 passed, 0 failed.
 
 ## Hand test
 
