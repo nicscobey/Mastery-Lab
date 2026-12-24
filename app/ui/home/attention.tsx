@@ -1,23 +1,48 @@
 import Link from "next/link";
 import { EmptyLine, HomePanel, RowList, SeeAll, SubHead, rowLink } from "@/app/ui/home/panels";
 import { DismissStudent, PutBackButton } from "@/app/ui/home/dismiss";
+import { ReportedRows } from "@/app/ui/home/reported";
 import { LocalTime } from "@/app/ui/local-time";
 import { ToGradeCount } from "@/app/ui/to-grade-count";
+import type { ReportedQuestion } from "@/lib/help";
 import { HOME_LIMITS, type AttentionRow } from "@/lib/home-items";
 import { needsAttentionPath } from "@/lib/paths";
 import type { DismissedStudent } from "@/lib/teacher-home-data";
 
-// "Needs attention": students who may need help, and work to check.
+// "Needs attention": questions students reported, students who may need help,
+// and work to check.
 
 export const SIGNS = "Signs to look into, not proof of cheating.";
 
 /** On Home: the first few of each group. */
-export function NeedsAttention({ rows, dismissed, order }: { rows: AttentionRow[]; /** How many dismissed students can be put back. */ dismissed: number; order?: number }) {
+export function NeedsAttention({
+  rows,
+  reported,
+  dismissed,
+  order,
+}: {
+  rows: AttentionRow[];
+  /** Those not dismissed; null when they couldn't be read. */
+  reported: ReportedQuestion[] | null;
+  /** How many dismissed students and questions can be put back. */
+  dismissed: number;
+  order?: number;
+}) {
+  const asked = reported ?? [];
+  const total = rows.length + asked.length;
   const help = rows.filter((r) => r.group === "help");
   const check = rows.filter((r) => r.group === "check");
   return (
-    <HomePanel title="Needs attention" count={<ToGradeCount count={rows.length} what="need attention" />} order={order} testId="needs-attention">
-      {rows.length === 0 && <EmptyLine>Nobody needs a look right now.</EmptyLine>}
+    <HomePanel title="Needs attention" count={<ToGradeCount count={total} what="need attention" />} order={order} testId="needs-attention">
+      {reported === null && <EmptyLine>Questions students reported couldn’t be loaded. Reload the page to try again.</EmptyLine>}
+      {reported !== null && total === 0 && <EmptyLine>Nobody needs a look right now.</EmptyLine>}
+      {asked.length > 0 && (
+        <>
+          <SubHead>Questions students reported</SubHead>
+          <ReportedRows rows={asked.slice(0, HOME_LIMITS.reported)} />
+          {rows.length > 0 && <div className="border-t border-itemline" />}
+        </>
+      )}
       {help.length > 0 && (
         <>
           <SubHead>May need help</SubHead>
@@ -32,10 +57,10 @@ export function NeedsAttention({ rows, dismissed, order }: { rows: AttentionRow[
           <AttentionRows rows={check.slice(0, HOME_LIMITS.check)} />
         </>
       )}
-      {rows.length > 0 ? (
-        <SeeAll href={needsAttentionPath()}>See all {rows.length}</SeeAll>
+      {total > 0 ? (
+        <SeeAll href={needsAttentionPath()}>See all {total}</SeeAll>
       ) : (
-        dismissed > 0 && <SeeAll href={needsAttentionPath()}>See who you dismissed</SeeAll>
+        dismissed > 0 && <SeeAll href={needsAttentionPath()}>See what you dismissed</SeeAll>
       )}
     </HomePanel>
   );

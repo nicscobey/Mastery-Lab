@@ -57,6 +57,9 @@ const RPCS = [
   'create_print_set', 'record_paper_score',
   // The Hard-card rule, switched off (docs/game-mode-path-rule-design.md).
   'set_question_difficulty',
+  // Help: problems and ideas, and questions students report (docs/help-design.md).
+  'dismiss_question_notes', 'help_inbox', 'help_waiting', 'join_help', 'my_help', 'report_question', 'send_help',
+  'set_help_status', 'split_help', 'teacher_question_notes', 'undo_help_status',
   // Canvas course import, phase 1 (docs/canvas-course-import-plan.md).
   'begin_course_import', 'cancel_course_import', 'claim_course_import', 'course_import_uploaded', 'fail_course_import',
   'fail_course_item', 'finish_course_import', 'import_course_item', 'save_course_import_choices', 'stage_course_import',
@@ -201,7 +204,7 @@ const RPCS = [
   // Co-teachers and helpers, private notes, and who is grading what (docs/co-teachers-design.md).
   'add_class_teacher', 'change_class_teacher', 'remove_class_teacher', 'leave_class', 'hand_over_class', 'dismiss_class_notice', 'set_class_work_on_home',
   'class_access', 'class_teachers', 'class_teacher_names', 'my_shared_classes', 'my_class_teachers',
-  'student_notes_of', 'student_note_counts', 'notes_while_grading', 'add_student_note', 'delete_student_note', 'show_note_while_grading', 'grading_open',
+  'student_notes_of', 'student_note_counts', 'notes_while_grading', 'add_student_note', 'delete_student_note', 'show_note_while_grading', 'grading_open', 'hand_in_history',
 ].sort();
 // The daily calendar sync has no session: anon, and each refuses without the sync key.
 // The hand-in phone (H2) has no session either: each refuses without a live code.
@@ -213,6 +216,8 @@ const ANON_RPCS = [
   'record_school_calendar_sync_error_by_key', 'redeem_hand_in_phone_code', 'sync_school_calendar_by_key',
 ];
 const RLS_HELPERS = [
+  // A picture sent with Help: its sender, and an admin.
+  'help_picture_for_admin', 'help_picture_unused', 'help_picture_upload_ok',
   // A teacher's Test students, hidden from everything they read unless asked for.
   'left_out_students',
   'can_read_assignment', 'can_read_objective', 'can_watch_assessment', 'can_read_review', 'can_read_test', 'can_read_test_attempt', 'has_enrollment', 'has_history',
@@ -300,14 +305,14 @@ after(async () => {
   await s.close();
 });
 
-test('158 tables, all with RLS enabled', async () => {
+test('161 tables, all with RLS enabled', async () => {
   const rows = await s.query(`select c.relname, c.relrowsecurity from pg_class c
     join pg_namespace n on n.oid = c.relnamespace where n.nspname = 'public' and c.relkind = 'r'`);
-  assert.equal(rows.length, 158);
+  assert.equal(rows.length, 161);
   assert.deepEqual(rows.filter((r) => !r.relrowsecurity).map((r) => r.relname), []);
 });
 
-test('RLS policies are SELECT-only and cover every table except the two wrong-code logs', async () => {
+test('RLS policies are SELECT-only and cover every table except the two wrong-code logs and the log of hand-in scores', async () => {
   const nonSelect = await s.query(`select tablename, policyname, cmd from pg_policies
     where schemaname = 'public' and cmd <> 'SELECT'`);
   assert.deepEqual(nonSelect, []);
@@ -315,13 +320,13 @@ test('RLS policies are SELECT-only and cover every table except the two wrong-co
     where n.nspname = 'public' and c.relkind = 'r'
       and not exists (select 1 from pg_policies p where p.schemaname = 'public' and p.tablename = c.relname)
     order by 1`);
-  assert.deepEqual(uncovered.map((r) => r.relname), ['enrollment_code_attempts', 'hand_in_code_guesses']);
+  assert.deepEqual(uncovered.map((r) => r.relname), ['enrollment_code_attempts', 'hand_in_code_guesses', 'hand_in_score_log']);
 });
 
-test('authenticated: SELECT on 148 tables (not calendar_feeds or parent_family_codes) + teacher_invitations without code_hash; no other table privilege', async () => {
+test('authenticated: SELECT on 150 tables (not calendar_feeds or parent_family_codes) + teacher_invitations without code_hash; no other table privilege', async () => {
   const full = await s.query(`select c.relname from pg_class c join pg_namespace n on n.oid = c.relnamespace
     where n.nspname = 'public' and c.relkind = 'r' and has_table_privilege('authenticated', c.oid, 'SELECT')`);
-  assert.equal(full.length, 148);
+  assert.equal(full.length, 150);
   assert.ok(!full.some((r) => ['calendar_feeds', 'enrollment_code_attempts', 'parent_family_codes', 'teacher_invitations'].includes(r.relname)));
   const cols = await s.query(`select column_name from information_schema.column_privileges
     where grantee = 'authenticated' and table_schema = 'public' and table_name = 'teacher_invitations'
@@ -358,7 +363,7 @@ test('anon and service_role: no table, column, sequence or private-schema access
   }
 });
 
-test('authenticated can execute exactly the 441 RPCs, 61 RLS helpers and 18 view helpers; no function is executable by PUBLIC', async () => {
+test('authenticated can execute exactly the 453 RPCs, 64 RLS helpers and 18 view helpers; no function is executable by PUBLIC', async () => {
   const rows = await s.query(`select n.nspname, p.proname from pg_proc p join pg_namespace n on n.oid = p.pronamespace
     where n.nspname in ('public', 'private') and has_function_privilege('authenticated', p.oid, 'EXECUTE')
     order by 1, 2`);
@@ -402,6 +407,8 @@ test('function security configuration', async () => {
     'private.handle_new_user',
     // Writes a grade's history, which nobody else may.
     'private.log_grade_change',
+    // Writes who gave a hand-in's score, which nobody else may.
+    'private.tg_hand_in_score_log',
     // Asked only inside can_see_content_item: what a linked parent may open.
     'private.family_can_read',
     ...DEFERRED_TRIGGER_FUNCTIONS.map((n) => `private.${n}`),

@@ -31,8 +31,8 @@ export function PhoneMenu({ children }: { children: React.ReactNode }) {
         data-testid="phone-menu"
         className="side-menu"
         onClick={(e) => {
-          // A press on a link, or outside the menu.
-          if (e.target === ref.current || (e.target as HTMLElement).closest("a")) close();
+          // A press on a link or Help, or outside the menu.
+          if (e.target === ref.current || (e.target as HTMLElement).closest("a, [data-closes-menu]")) close();
         }}
       >
         <div className="flex min-h-full flex-col">

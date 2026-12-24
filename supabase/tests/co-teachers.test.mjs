@@ -121,6 +121,7 @@ test('every kind of thing with an id is known, so nothing can be named that isn\
     hand_in_phone_codes: 'the student\'s own', hand_in_phone_pages: 'the student\'s own', parent_family_codes: 'the student\'s own',
     result_discrepancy_reviews: 'never given to a function', semester_grades: 'the office\'s functions', semester_grade_requests: 'the office\'s functions', term_dates: 'the office\'s',
     assessment_assignment_changes: 'never given to a function', class_posts: 'known by the periods it is for',
+    help_notes: 'the sender\'s own, and the office\'s', question_notes: 'its functions ask for each one\'s class',
   };
   const tables = await s.owner(`select c.table_name as name from information_schema.columns c join information_schema.tables t using (table_schema, table_name)
     where table_schema = 'public' and table_type = 'BASE TABLE' and c.column_name = 'id' and c.data_type = 'uuid' order by 1`);
@@ -138,8 +139,8 @@ test('every teacher function asks who the caller acts for with every id it is gi
     'Makes something of their own': ['create_class', 'create_course'],
     'Their own calendar': ['copy_last_year_calendar', 'link_school_period', 'save_school_calendar'],
     'Their own files, comments and choices': ['forget_content_file', 'my_file_cleanups', 'my_storage', 'register_content_file', 'remove_teacher_comment', 'save_teacher_comment', 'set_show_seen'],
-    'Asks inside, for each class': ['dismiss_student_from_home', 'save_teacher_contact', 'student_emails', 'student_parents', 'teacher_class_posts', 'teacher_dated_work',
-      'teacher_day', 'teacher_news_events', 'work_to_grade'],
+    'Asks inside, for each class': ['dismiss_question_notes', 'dismiss_student_from_home', 'save_teacher_contact', 'student_emails', 'student_parents', 'teacher_class_posts', 'teacher_dated_work',
+      'teacher_day', 'teacher_news_events', 'teacher_question_notes', 'work_to_grade'],
     'Rubrics shared with the school': ['other_teachers', 'share_rubric', 'shared_rubrics'],
     'Who teaches a class, and notes': ['class_access', 'delete_student_note', 'dismiss_class_notice', 'leave_class', 'my_shared_classes', 'set_class_work_on_home', 'show_note_while_grading'],
   };
@@ -514,6 +515,29 @@ test('private notes: the author, or the class\'s teachers; never the student or 
   assert.equal((await s.owner('select created_at from public.student_notes where id = $1', [back]))[0].created_at.toISOString(), '2026-01-05T10:00:00.000Z');
   await call(x.t, 'delete_student_note($1)', [back]);
   await rejects(call(x.t, "add_student_note($1, $2, '  ', false)", [chem.courseId, ana]), '22023');
+});
+
+test('questions students report reach the teachers who can fix them, for their own periods', async () => {
+  const { chem } = x;
+  for (const [i, student] of chem.students.entries()) {
+    const [card] = await s.owner(`select i.id, i.attempt_id from public.attempt_items i join public.practice_attempts at on at.id = i.attempt_id
+      where at.assignment_id = $1 and at.student_id = $2 limit 1`, [chem.work[i].practiceId, student]);
+    await call(student, "report_question('practice', $1, $2, $3)", [card.attempt_id, card.id, `From period ${i + 1}`]);
+  }
+  const seen = async (who, dismissed = false) =>
+    (await call(x[who], 'teacher_question_notes()')).filter((q) => q.dismissed === dismissed).flatMap((q) => q.notes.map((n) => n.body)).sort();
+  const both = ['From period 1', 'From period 2'];
+  assert.deepEqual([await seen('t'), await seen('all'), await seen('one')], [both, both, ['From period 1']]);
+  for (const who of ['helperAll', 'helperOne', 'past', 'stranger']) assert.deepEqual(await seen(who), [], who);
+
+  // Dismissing is for the class, and only for what they see.
+  const ids = (await s.owner("select id from public.question_notes where body like 'From period _'")).map((r) => r.id);
+  for (const who of ['helperAll', 'past', 'stranger']) await call(x[who], 'dismiss_question_notes($1, true)', [ids]);
+  assert.deepEqual(await seen('t'), both);
+  await call(x.one, 'dismiss_question_notes($1, true)', [ids]);
+  assert.deepEqual([await seen('t'), await seen('t', true)], [['From period 2'], ['From period 1']]);
+  await call(x.t, 'dismiss_question_notes($1, false)', [ids]);
+  assert.deepEqual(await seen('all'), both);
 });
 
 test('who is grading what right now', async () => {

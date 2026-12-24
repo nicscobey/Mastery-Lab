@@ -309,4 +309,17 @@ select pg_temp.change('public.teacher_class_posts', 'x.teacher_id = v_uid', '(x.
         select 1 from public.class_post_periods g join private.staff_periods(v_uid) s on s.class_id = g.class_id and s.role <> ''helper'' where g.post_id = x.id))', 2);
 select pg_temp.change('public.teacher_class_posts', 'join public.courses co on co.id = c.course_id', 'join public.courses co on co.id = c.course_id and private.may_see_class(c.id)');
 
+-- Questions students reported, for the class's teachers: the ones who can change a question.
+-- Dismissing is for the class, like the rest of "Needs attention".
+do $$
+declare
+  v_name text;
+begin
+  foreach v_name in array array['teacher_question_notes', 'dismiss_question_notes'] loop
+    perform pg_temp.change('public.' || v_name, 'n.teacher_id = v_uid', '(n.teacher_id = v_uid or exists (
+        select 1 from private.staff_periods(v_uid) p where p.class_id = n.class_id and p.role <> ''helper''))');
+  end loop;
+end;
+$$;
+
 drop function pg_temp.change(text, text, text, integer);

@@ -25,6 +25,15 @@ Each has a recommended answer in the place named.
 9. ~~Cleaning up unused picture files~~ **Answered Dec 20: clean up.**
    Built on `picture-cleanup` (below).
 
+# Help button, and problems and ideas (Dec 24, 2026): not live yet
+
+Branch `claude/help-button`. Review and hand test: `docs/review/help-button.md`. One
+migration, database first.
+
+- **Help** on every page, for what's broken, confusing, or an idea. Yours to answer under
+  Admin › **Problems and ideas**.
+- Students can tell their teacher a question is wrong, from inside a quiz or practice.
+
 # Overriding a rubric's score (Dec 24, 2026): ready for the next release
 
 Branch `claude/rubric-override`, on `claude/rubrics-news-import`. Review and hand test: `docs/review/rubric-override.md`.

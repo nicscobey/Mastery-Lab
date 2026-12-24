@@ -1,10 +1,12 @@
 import { cache } from "react";
 import { io } from "next/cache";
 import { getMyClassNews } from "@/lib/class-news-data";
+import { reportedBy } from "@/lib/help";
+import { getHelpWaiting, getMyHelp, getReportedQuestions } from "@/lib/help-data";
 import type { Words } from "@/lib/home-items";
 import { getLab, labPageHref } from "@/lib/labs/registry";
-import { NEWS_DAYS, dayIn, handedInText, newSince, newsList, workNews, type NewsDraft, type NewsItem, type NewsKind, type NewsState, type NewsWork } from "@/lib/news";
-import { classNewsPath, classUnitsPath, courseImportPath, gradeItemPath, studentHandInPath, studentTestPath, studentVideoPath, testLivePath } from "@/lib/paths";
+import { NEWS_DAYS, dayIn, handedInText, helpNews, helpWaitingNews, newSince, newsList, workNews, type NewsDraft, type NewsItem, type NewsKind, type NewsState, type NewsWork } from "@/lib/news";
+import { PROBLEMS_AND_IDEAS, classNewsPath, classUnitsPath, courseImportPath, gradeItemPath, needsAttentionPath, studentHandInPath, studentTestPath, studentVideoPath, testLivePath } from "@/lib/paths";
 import { getCalendarAttention } from "@/lib/school-calendar-data";
 import { getMyScores } from "@/lib/student-home-data";
 import { createClient } from "@/lib/supabase/server";
@@ -26,11 +28,15 @@ export const getNewsState = cache(async (): Promise<NewsState> => {
 /** `partial`: something couldn't be read just now, so a line may be missing. */
 export type News = { items: NewsItem[]; partial: boolean };
 
-export async function getNews(user: { id: string; isTeacher: boolean }, tz: string): Promise<News> {
+export async function getNews(user: { id: string; isTeacher: boolean; isAdmin: boolean }, tz: string): Promise<News> {
   const state = await getNewsState();
   const now = Date.now();
   const off = new Set(state.off);
-  const parts = await Promise.allSettled(user.isTeacher ? teacherNews(user.id, state, off, tz) : studentNews(user.id, off, now, tz));
+  const parts = await Promise.allSettled([
+    ...(user.isTeacher ? teacherNews(user.id, state, off, tz) : studentNews(user.id, off, now, tz)),
+    getMyHelp().then(helpNews),
+    user.isAdmin ? getHelpWaiting().then((w) => helpWaitingNews(w, PROBLEMS_AND_IDEAS)) : none(),
+  ]);
   for (const p of parts) if (p.status === "rejected") console.error("News:", p.reason);
   return {
     items: newsList(parts.flatMap((p) => (p.status === "fulfilled" ? p.value : [])), state, now),
@@ -45,6 +51,7 @@ function teacherNews(teacherId: string, state: NewsState, off: ReadonlySet<NewsK
     off.has("left") && off.has("import") ? none() : events(off),
     off.has("grading") ? none() : grading(state),
     off.has("attention") ? none() : attention(tz),
+    off.has("attention") ? none() : reported(),
     off.has("calendar") ? none() : calendar(teacherId),
   ];
 }
@@ -101,6 +108,17 @@ async function attention(tz: string): Promise<NewsDraft[]> {
     r.at
       ? [{ key: `${r.key}:${r.at}`, icon: "person" as const, title: `${r.name}: ${said(r.why.slice(0, 1), tz)}${r.why.length > 1 ? `, and ${r.why.length - 1} more` : ""}`, detail: r.where, at: r.at, href: r.href }]
       : [],
+  );
+}
+
+/** Questions students reported: one line for each. */
+async function reported(): Promise<NewsDraft[]> {
+  const list = await getReportedQuestions();
+  if (!list) throw new Error("Could not load the reported questions.");
+  return list.flatMap((q) =>
+    q.dismissed
+      ? []
+      : [{ key: `reported:${q.key}:${q.latest}`, icon: "person" as const, title: `Reported by students: ${q.title}`, detail: `${reportedBy(q)}, ${q.course}`, at: q.latest, href: needsAttentionPath() }],
   );
 }
 

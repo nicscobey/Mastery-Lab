@@ -21,6 +21,7 @@ import { HOME_LIMITS, comingUp } from "@/lib/home-items";
 import { waitingBy } from "@/lib/needs-grading";
 import { getWorkToGrade } from "@/lib/needs-grading-data";
 import { NEEDS_GRADING, classNewsPath, classUnitsPath, editClassNewsPath, newClassNewsPath, newPracticePath } from "@/lib/paths";
+import { getReportedQuestions } from "@/lib/help-data";
 import { getDatedWork, getHomeGrading, getNeedsAttention, getTeacherDay, type GradingRow } from "@/lib/teacher-home-data";
 import { getCompletedTutorials } from "@/lib/tutorials";
 
@@ -28,7 +29,7 @@ import { getCompletedTutorials } from "@/lib/tutorials";
 // today, then what's waiting for them. Each group shows a few and "See all".
 // Rendered inside Home's <Suspense> boundary.
 export async function TeacherDashboard({ userId, displayName, note }: { userId: string; displayName: string; note?: React.ReactNode }) {
-  const [setup, tutorials, day, work, toGrade, grading, attention, news] = await Promise.all([
+  const [setup, tutorials, day, work, toGrade, grading, attention, news, reported] = await Promise.all([
     getTeacherSetup(userId),
     getCompletedTutorials(),
     getTeacherDay(),
@@ -37,6 +38,7 @@ export async function TeacherDashboard({ userId, displayName, note }: { userId: 
     getHomeGrading(),
     getNeedsAttention(),
     getTeacherPosts(),
+    getReportedQuestions(),
   ]);
   const showTour = !tutorials.has("teacher_home");
   // Practice and skills are made inside a class: with one class, go straight there.
@@ -87,7 +89,12 @@ export async function TeacherDashboard({ userId, displayName, note }: { userId: 
           }
           side={
             <>
-              <NeedsAttention rows={attention.rows} dismissed={attention.dismissed.length} order={4} />
+              <NeedsAttention
+                rows={attention.rows}
+                reported={reported && reported.filter((q) => !q.dismissed)}
+                dismissed={attention.dismissed.length + (reported ?? []).filter((q) => q.dismissed).length}
+                order={4}
+              />
               <LatestNews posts={news.posts} />
             </>
           }

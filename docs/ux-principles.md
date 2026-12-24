@@ -246,5 +246,5 @@ The look since Dec 2026 ("look 38"). Colors and shared shapes live in
 - **Watch real users:** sit with 2–3 students using a new feature, without
   helping, before calling it done.
 - **Time the core tasks** above after big changes.
-- **Feedback button** on every page ("Something confusing?") that sends the
-  page and a note to the teacher-developer (planned).
+- **Help** on every page: what's broken, what's confusing, and ideas, answered
+  under Admin › Problems and ideas (`docs/help-design.md`).
