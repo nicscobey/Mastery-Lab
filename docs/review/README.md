@@ -25,6 +25,15 @@ Each has a recommended answer in the place named.
 9. ~~Cleaning up unused picture files~~ **Answered Dec 20: clean up.**
    Built on `picture-cleanup` (below).
 
+# Answers you grade, files, matching, order, groups, click the picture (Dec 23, 2026): live
+
+Branch `claude/question-types-links`. Review and hand tests: `docs/review/question-types.md`,
+parts 5 to 9. Four migrations, database first.
+
+- Typed, paper and file answers, graded by question or by student.
+- Matching, put in order, sort into groups and click the picture check themselves.
+- All of them, and activities in passages, come over from Canvas.
+
 # An Overview for students and parents (Dec 23, 2026): live
 
 Branch `claude/class-overview`, on `claude/question-types` (`609b800`). Review and hand test:
