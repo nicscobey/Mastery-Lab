@@ -1,0 +1,534 @@
+// Co-teachers and helpers (docs/co-teachers-design.md): who may see and do
+// what, above all what they may NOT. A school with two classes of one
+// teacher, full of work, is read and changed by every kind of person, and
+// every id that comes back is checked. Everything runs as the real roles.
+import test, { after, before } from 'node:test';
+import assert from 'node:assert/strict';
+import crypto from 'node:crypto';
+import { Session } from './lib/db.mjs';
+import { createAdmin, createAssignment, createCourse, createObjective, createPublishedReview, createTeacher, createUser, enrollStudent, practice } from './lib/fixtures.mjs';
+
+let s;
+let admin;
+let x; // the school, made once
+before(async () => {
+  s = await Session.open('co-teachers');
+  admin = await createAdmin(s);
+  x = await school();
+});
+after(async () => {
+  await s.close();
+});
+
+const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g;
+const rejects = (promise, code, message) => assert.rejects(promise, (e) => e.code === code && (!message || message.test(e.message)), `expected ${code} ${message ?? ''}`);
+const one = async (uid, sql, params = []) => (await s.as(uid, sql, params))[0];
+/** Calls public.<call> as someone and gives back what it returns. */
+const call = async (uid, sql, params = []) => (await one(uid, `select public.${sql} as r`, params)).r;
+const hour = 3600_000;
+const at = (ms) => new Date(Date.now() + ms).toISOString();
+const add = (main, course, who, role, periods = null, lastDay = null, show = true) =>
+  call(main, 'add_class_teacher($1, $2, $3, $4::uuid[], $5, $6)', [course, who, role, periods, lastDay, show]);
+
+async function handIn(uid, aid) {
+  const path = `${uid}/${aid}/draft/${crypto.randomUUID()}.jpg`;
+  await s.as(uid, "insert into storage.objects (bucket_id, name) values ('hand-ins', $1)", [path]);
+  await call(uid, 'add_hand_in_page($1, $2::jsonb)', [aid, JSON.stringify({
+    path, kind: 'image', source: 'file', width: 1500, height: 2000, sharpness: 210, brightness: 160, bytes: 300000 })]);
+  return { path, version: (await call(uid, 'hand_in_work($1)', [aid])).version_id };
+}
+
+/** A class with two periods, a student in each, and one of everything, assigned to both and done by both. */
+async function classOf(t, name) {
+  const c = await createCourse(s, t, name, ['Period 1', 'Period 2']);
+  const students = [await enrollStudent(s, c.periods[0].code, 'ana'), await enrollStudent(s, c.periods[1].code, 'ben')];
+  const unit = await call(t, 'create_unit($1, $2)', [c.courseId, 'Unit 1']);
+  await call(t, 'set_current_unit($1, $2)', [c.courseId, unit]);
+  const skill = await createObjective(s, t, 10, `${name} skill`, c.courseId);
+  const review = await createPublishedReview(s, t, [skill.objectiveId], `${name} practice`, c.courseId);
+  const quiz = await call(t, "create_test($1, $2, 'Quiz', 'quiz')", [c.courseId, unit]);
+  const own = await call(t, "create_test_question($1, null, 'On the quiz only', array['Yes', 'No'], 1, null, 1)", [quiz]);
+  const picked = skill.questionIds[0];
+  const essay = await call(t, "create_test_spec_question($1, null, 'written', 'Explain', '{}'::jsonb, null, 5)", [quiz]);
+  await call(t, 'set_test_items($1, $2::jsonb)', [quiz, JSON.stringify([
+    { kind: 'question', question_id: own, points: 1 }, { kind: 'question', question_id: picked, points: 1 }, { kind: 'question', question_id: essay, points: 5 }])]);
+  await call(t, 'publish_test($1)', [quiz]);
+  const item = await call(t, "new_hand_in($1, $2, null, 'Write-up')", [c.courseId, unit]);
+  await call(t, 'save_hand_in($1, $2::jsonb)', [item, '{"points": 10}']);
+  const video = await call(t, "new_video($1, $2, null, 'file', 'https://videos.example.org/clip.mp4', null, 'Clip', null, 300, null, null)", [c.courseId, unit]);
+  await call(t, "add_video_question($1, 'choice', 10, $2::jsonb)", [video, JSON.stringify({ prompt: 'Which?', choices: ['A', 'B'], correct_index: 1, graded: false })]);
+  await call(t, 'create_passage($1, $2, $3, $4)', [skill.objectiveId, 'Passage', '<p>Text.</p>', 'Text.']);
+  await call(t, "save_syllabus($1, '<p>Bring a pencil.</p>', 'Bring a pencil.')", [c.courseId]);
+  await call(t, "save_teacher_contact($1, false, 'owner@example.org', 'Room 1', 'Mornings', null, '')", [c.courseId]);
+  await call(t, "create_print_set($1, 'versions', 2, '{}'::jsonb)", [quiz]);
+  const lab = await call(t, "add_lab_activity($1, $2, 'titration')", [c.courseId, unit]);
+  const page = await call(t, "new_resource($1, $2, null, 'Page')", [c.courseId, unit]);
+  await call(t, "new_unit_note($1, $2, null, 'text', 'Read this', '<p>Hi</p>', 'Hi', null, null)", [c.courseId, unit]);
+  const rubric = await call(t, 'create_rubric($1, $2::jsonb)', [c.courseId, JSON.stringify({ name: 'Lab rubric', scoring: 'points', order: 'high', range: false,
+    rows: [{ title: 'Work', desc: '', kind: 'levels', points: 2, levels: [{ name: 'Yes', min: 2, max: 2, desc: '' }, { name: 'No', min: 0, max: 0, desc: '' }] }] })]);
+  const post = await call(t, "save_class_post(null, 'Both', '<p>Hi</p>', $1::uuid[], 'now', null, '7')", [c.periods.map((p) => p.id)]);
+  const posts = [];
+  const work = [];
+  for (const [i, p] of c.periods.entries()) {
+    const student = students[i];
+    const practiceId = await createAssignment(s, t, { reviewId: review, classId: p.id, questionsPerAttempt: 5 });
+    await practice(s, student, practiceId, 5, (n) => n % 2 === 0);
+    const testId = await call(t, "assign_test($1, $2, now() - interval '1 hour', now() + interval '1 day', true, '{}', 'after_close', false)", [quiz, p.id]);
+    const attempt = (await call(student, 'start_assessment_attempt($1)', [testId])).attempt_id;
+    await call(student, 'submit_assessment_attempt($1)', [attempt]);
+    const handInId = await call(t, 'assign_hand_in($1, $2, $3, $4)', [item, p.id, at(-hour), at(24 * hour)]);
+    const { path, version } = await handIn(student, handInId);
+    const videoId = await call(t, 'assign_video($1, $2, $3, $4)', [video, p.id, at(-hour), at(24 * hour)]);
+    const labId = await call(t, 'create_lab_assignment($1, $2, $3, $4, true)', [lab, p.id, at(-hour), at(24 * hour)]);
+    const notes = await call(t, 'add_student_note($1, $2, $3, true)', [c.courseId, student, `About ${p.label}`]);
+    posts.push(await call(t, "save_class_post(null, 'One', '<p>Hi</p>', $1::uuid[], 'now', null, '7')", [[p.id]]));
+    work.push({ practiceId, testId, attempt, handInId, version, path, videoId, labId, notes });
+    await call(t, 'open_test_student($1)', [p.id]);
+    await call(t, 'set_grade_entries($1::jsonb)', [JSON.stringify([{ activity_id: (await s.owner('select id from public.activities where hand_in_id = $1', [item]))[0].id, student_id: student, note: 'Ask about units' }])]);
+  }
+  const act = async (column, id) => (await s.owner(`select id from public.activities where ${column} = $1`, [id]))[0].id;
+  return { ...c, unit, skill, review, quiz, own, picked, essay, item, video, lab, page, rubric, post, posts, work, students,
+    handInItem: await act('hand_in_id', item), quizItem: await act('assessment_id', quiz), practiceItem: await act('review_id', review) };
+}
+
+async function school() {
+  const t = await createTeacher(s, admin);
+  const chem = await classOf(t, 'Chemistry');
+  const physics = await classOf(t, 'Physics');
+  const people = {};
+  for (const who of ['all', 'one', 'helperAll', 'helperOne', 'past', 'stranger']) people[who] = await createTeacher(s, admin);
+  await add(t, chem.courseId, people.all, 'co_teacher');
+  await add(t, chem.courseId, people.one, 'co_teacher', [chem.periods[0].id]);
+  await add(t, chem.courseId, people.helperAll, 'helper');
+  await add(t, chem.courseId, people.helperOne, 'helper', [chem.periods[0].id]);
+  const past = await add(t, chem.courseId, people.past, 'co_teacher');
+  await s.owner("update public.class_staff set last_day = current_date - 2 where id = $1", [past]);
+  // People with classes of their own too.
+  for (const who of ['all', 'helperOne', 'stranger']) await createCourse(s, people[who], 'Biology');
+  return { t, chem, physics, ...people };
+}
+
+const refs = () => s.owner('select kind, id, teacher_id, course_id, class_id, own from private.refs where teacher_id = $1', [x.t]);
+
+test('every kind of thing with an id is known, so nothing can be named that isn\'t checked', async () => {
+  // An id of these alone gives nobody anything, for the reason beside it.
+  const exempt = {
+    profiles: 'checked on its own in act_teacher', class_staff: 'its functions ask for the main teacher',
+    content_files: 'belongs to a person; new_unit_file checks whose', question_pictures: 'a marker in a question', video_question_pictures: 'a marker in a question',
+    school_calendars: 'the person\'s own', school_periods: 'the person\'s own calendar', day_types: 'the person\'s own calendar', day_type_time_sets: 'the person\'s own calendar',
+    calendar_changes: 'the person\'s own calendar', teacher_saved_comments: 'the person\'s own', home_dismissals: 'the person\'s own', teacher_invitations: 'the office\'s',
+    student_notes: 'its functions check who may read it', attention_dismissals: 'never given to a function', watch_dismissals: 'never given to a function',
+    hand_in_phone_codes: 'the student\'s own', hand_in_phone_pages: 'the student\'s own', parent_family_codes: 'the student\'s own',
+    result_discrepancy_reviews: 'never given to a function', semester_grades: 'the office\'s functions', semester_grade_requests: 'the office\'s functions', term_dates: 'the office\'s',
+    assessment_assignment_changes: 'never given to a function', class_posts: 'known by the periods it is for',
+  };
+  const tables = await s.owner(`select c.table_name as name from information_schema.columns c join information_schema.tables t using (table_schema, table_name)
+    where table_schema = 'public' and table_type = 'BASE TABLE' and c.column_name = 'id' and c.data_type = 'uuid' order by 1`);
+  const [{ def }] = await s.owner("select pg_get_viewdef('private.refs'::regclass) as def");
+  const inRefs = new Set([...def.matchAll(/(?:FROM|JOIN) \(*(?:public\.)?(\w+)/g)].map((m) => m[1]));
+  assert.deepEqual(tables.map((r) => r.name).filter((n) => !inRefs.has(n) && !(n in exempt)), [], 'add it to private.refs, or here with a reason');
+});
+
+test('every teacher function asks who the caller acts for with every id it is given, or is on this list', async () => {
+  // These stay with the person signed in (or the class's owner) on purpose.
+  const own = {
+    'Canvas course import: the class\'s owner only': ['begin_course_import', 'cancel_course_import', 'claim_course_import', 'course_import_uploaded', 'fail_course_import',
+      'fail_course_item', 'fill_course_page', 'finish_course_import', 'import_course_item', 'import_course_note', 'import_course_page', 'save_course_import_choices',
+      'save_course_import_files', 'save_course_import_grades', 'save_course_import_options', 'save_course_import_pictures', 'stage_course_import', 'start_course_import'],
+    'Makes something of their own': ['create_class', 'create_course'],
+    'Their own calendar': ['copy_last_year_calendar', 'link_school_period', 'save_school_calendar'],
+    'Their own files, comments and choices': ['forget_content_file', 'my_file_cleanups', 'my_storage', 'register_content_file', 'remove_teacher_comment', 'save_teacher_comment', 'set_show_seen'],
+    'Asks inside, for each class': ['dismiss_student_from_home', 'save_teacher_contact', 'student_emails', 'student_parents', 'teacher_class_posts', 'teacher_dated_work',
+      'teacher_day', 'teacher_news_events', 'work_to_grade'],
+    'Rubrics shared with the school': ['other_teachers', 'share_rubric', 'shared_rubrics'],
+    'Who teaches a class, and notes': ['class_access', 'delete_student_note', 'dismiss_class_notice', 'leave_class', 'my_shared_classes', 'set_class_work_on_home', 'show_note_while_grading'],
+  };
+  const fns = await s.owner(`select p.proname as name, p.prosrc as src, p.pronargs as n, p.proargnames as names,
+      (select array_agg(t::regtype::text order by o) from unnest(p.proargtypes::oid[]) with ordinality u(t, o)) as types
+    from pg_proc p where p.pronamespace = 'public'::regnamespace`);
+  assert.deepEqual(fns.filter((f) => /require_role\('teacher'/.test(f.src)).map((f) => f.name).sort(), Object.values(own).flat().sort());
+
+  // The ids it's given are all in the question.
+  const asks = fns.filter((f) => /act_teacher\(/.test(f.src) && f.name !== 'save_teacher_contact');
+  assert.ok(asks.length > 200, `${asks.length}`);
+  for (const f of asks) {
+    const question = f.src.match(/act_teacher\((?:'(\w+)'|case[^]*?end), jsonb_build_array\(([^)]*)\)\)/);
+    assert.ok(question, f.name);
+    const given = question[2].split(',').map((a) => a.trim());
+    const ids = (f.names ?? []).slice(0, f.n).filter((_, i) => ['uuid', 'uuid[]', 'jsonb'].includes(f.types[i]));
+    assert.deepEqual(given, ids, f.name);
+  }
+  // A function inside another needs no more than the one around it.
+  const order = ['see', 'grade', 'edit', 'skill', 'all'];
+  const level = new Map(asks.map((f) => [f.name, f.src.match(/act_teacher\('(\w+)'/)?.[1] ?? 'edit']));
+  const wrong = [];
+  for (const f of asks) {
+    for (const [, inner] of f.src.matchAll(/public\.(\w+)\(/g)) {
+      if (level.has(inner) && order.indexOf(level.get(inner)) > order.indexOf(level.get(f.name))) wrong.push(`${f.name} (${level.get(f.name)}) uses ${inner} (${level.get(inner)})`);
+    }
+  }
+  assert.deepEqual(wrong, []);
+});
+
+test('who acts for the owner: every id, every person, every level', async () => {
+  const all = await refs();
+  const P1 = x.chem.periods[0].id;
+  const kinds = new Set(all.map((r) => r.kind));
+  assert.ok(kinds.size >= 32, [...kinds].sort().join(' '));
+  const byId = Map.groupBy(all, (r) => r.id);
+  const people = {
+    all: { edit: true, every: true }, one: { edit: true, every: false }, helperAll: { edit: false, every: true }, helperOne: { edit: false, every: false },
+    past: null, stranger: null,
+  };
+  for (const [who, can] of Object.entries(people)) {
+    for (const level of ['see', 'grade', 'edit', 'skill', 'all']) {
+      const got = new Map((await s.owner(`select r.id, private.act_teacher($2, jsonb_build_array(r.id)) as acts
+        from (select distinct id from private.refs where teacher_id = $1) r, set_config('request.jwt.claims', $3, true) c, set_config('request.jwt.claim.sub', $4, true) d`,
+      [x.t, level, JSON.stringify({ sub: x[who], role: 'authenticated' }), x[who]])).map((r) => [r.id, r.acts]));
+      for (const [id, rows] of byId) {
+        const mine = rows.map((r) => r.course_id === x.chem.courseId && (can?.every || !r.class_id || r.class_id === P1));
+        const allowed = Boolean(can) && (rows[0].kind === 'post' && level !== 'see' ? mine.every(Boolean) : mine.some(Boolean))
+          && (level === 'see' || level === 'grade' || can.edit) && (level !== 'all' || can.every);
+        assert.equal(got.get(id), allowed ? x.t : x[who], `${who} ${level} ${rows[0].kind}`);
+      }
+    }
+  }
+});
+
+test('one id that isn\'t theirs among ones that are, and they act for nobody', async () => {
+  const acts = async (who, level, ...ids) => {
+    const [r] = await s.owner(`select private.act_teacher($1, $2::jsonb) as r from set_config('request.jwt.claims', $3, true) c, set_config('request.jwt.claim.sub', $4, true) d`,
+      [level, JSON.stringify(ids), JSON.stringify({ sub: x[who], role: 'authenticated' }), x[who]]);
+    return r.r === x.t;
+  };
+  const { chem, physics } = x;
+  assert.equal(await acts('all', 'edit', chem.quiz, [chem.picked, chem.own]), true);
+  assert.equal(await acts('all', 'edit', chem.quiz, { items: [{ question_id: physics.picked }] }), false, 'inside JSON');
+  assert.equal(await acts('all', 'edit', chem.quiz, [chem.periods[0].id, physics.periods[0].id]), false);
+  assert.equal(await acts('one', 'edit', chem.quiz, chem.periods[0].id), true);
+  assert.equal(await acts('one', 'edit', chem.quiz, chem.periods[1].id), false, 'another period');
+  assert.equal(await acts('one', 'grade', chem.handInItem, chem.students[0]), true);
+  assert.equal(await acts('one', 'grade', chem.handInItem, chem.students[1]), false, 'a student of another period');
+  assert.equal(await acts('one', 'grade', chem.handInItem, [{ student_id: chem.students[0] }, { student_id: chem.students[1] }]), false);
+  assert.equal(await acts('all', 'grade', chem.handInItem, physics.students[0]), false);
+  const [{ id: bio }] = await s.owner("select id from public.courses where teacher_id = $1 and name = 'Biology'", [x.all]);
+  assert.equal(await acts('all', 'edit', chem.quiz, bio), false, 'their own class and this one');
+  // A skill shared into the class: used here, changed only where it's from.
+  await call(x.t, 'share_skill($1, $2, null)', [physics.skill.objectiveId, chem.courseId]);
+  assert.equal(await acts('all', 'edit', chem.quiz, [physics.picked]), true);
+  assert.equal(await acts('all', 'skill', physics.picked), false);
+  await rejects(call(x.all, "update_objective($1, null, 'Mine now', null)", [physics.skill.objectiveId]), '42501');
+  await call(x.t, 'unshare_skill($1, $2)', [physics.skill.objectiveId, chem.courseId]);
+  assert.equal(await acts('all', 'see', physics.picked), false);
+});
+
+/** Every row of every table and view someone can read, as text. */
+async function everything(uid, params = {}) {
+  const names = (await s.owner(`select c.relname as name from pg_class c where c.relnamespace = 'public'::regnamespace and c.relkind in ('r', 'v')
+    and has_table_privilege('authenticated', c.oid, 'SELECT') order by 1`)).map((r) => r.name);
+  const rows = {};
+  await s.begin(uid);
+  if (params.testStudent) await s.query("select set_config('request.headers', '{\"x-show-test-student\": \"1\"}', true)");
+  for (const name of names) rows[name] = (await s.query(`select to_jsonb(r)::text as r from public.${name} r`)).map((r) => r.r);
+  await s.rollback();
+  return rows;
+}
+
+test('reading every table and view: only the class, and only their periods', async () => {
+  const all = await refs();
+  const inPhysics = all.filter((r) => r.course_id === x.physics.courseId).map((r) => r.id);
+  const inP2 = all.filter((r) => r.class_id === x.chem.periods[1].id && r.kind !== 'post').map((r) => r.id);
+  const [testStudent2] = (await s.owner('select student_id from public.test_students where class_id = $1', [x.chem.periods[1].id])).map((r) => r.student_id);
+  const physicsStudents = [...x.physics.students, ...(await s.owner('select student_id from public.test_students where class_id = any ($1)', [x.physics.periods.map((p) => p.id)])).map((r) => r.student_id)];
+  const p2Only = [...inP2, x.chem.students[1], testStudent2, x.chem.posts[1]];
+  const none = [...inPhysics, ...physicsStudents];
+  const leaks = (rows, forbidden) => {
+    const bad = new Set(forbidden);
+    return Object.entries(rows).flatMap(([name, list]) => list.filter((r) => (r.match(UUID) ?? []).some((id) => bad.has(id))).map((r) => `${name}: ${r.slice(0, 200)}`));
+  };
+  // The check finds what's there: the owner sees both classes.
+  const owner = await everything(x.t, { testStudent: true });
+  assert.ok(leaks(owner, none).length > 100 && leaks(owner, p2Only).length > 50);
+
+  for (const who of ['all', 'helperAll', 'one', 'helperOne']) {
+    for (const testStudent of [false, true]) {
+      const rows = await everything(x[who], { testStudent });
+      assert.deepEqual(leaks(rows, who.endsWith('One') || who === 'one' ? [...none, ...p2Only] : none), [], who);
+    }
+  }
+  const everyId = [...all.map((r) => r.id), ...x.chem.students, ...physicsStudents, x.t];
+  for (const who of ['past', 'stranger']) assert.deepEqual(leaks(await everything(x[who], { testStudent: true }), everyId).filter((l) => !l.startsWith('class_staff: ')), [], who);
+
+  // And nothing is missing: a co-teacher of every period reads the class as its owner does.
+  const mine = await everything(x.all, { testStudent: true });
+  const [{ id: bio }] = await s.owner("select id from public.courses where teacher_id = $1 and name = 'Biology'", [x.all]);
+  const personal = new Set(['class_staff', 'class_staff_periods', 'user_roles', 'profiles', 'content_file_uses', 'news_state', 'home_dismissals', 'rubric_starts', 'courses', 'classes', 'class_join_codes', 'teacher_contacts']);
+  for (const [name, list] of Object.entries(owner)) {
+    if (personal.has(name)) continue;
+    const expected = list.filter((r) => !leaks({ [name]: [r] }, none).length && (r.match(UUID) ?? []).length > 0).sort();
+    const got = mine[name].filter((r) => r.match(UUID) && !(r.match(UUID).includes(bio))).sort();
+    assert.deepEqual(got, expected, name);
+  }
+});
+
+test('reading a whole class through functions: students of other periods are left out', async () => {
+  const { chem } = x;
+  for (const who of ['one', 'helperOne']) {
+    const text = JSON.stringify([
+      await call(x[who], 'class_grade_setup($1)', [chem.courseId]), await call(x[who], 'semester_state($1)', [chem.courseId]),
+      await call(x[who], 'get_assessment_live($1)', [chem.quiz]), await call(x[who], 'test_students_of($1)', [chem.courseId]),
+      await s.as(x[who], 'select * from public.class_star_activity($1)', [chem.courseId]), await s.as(x[who], 'select * from public.star_extra_credit_grades($1)', [chem.courseId]),
+      await s.as(x[who], 'select * from public.assessment_code_locks($1)', [chem.quiz]), await s.as(x[who], 'select * from public.work_to_grade()'),
+      await s.as(x[who], 'select * from public.teacher_dated_work()'), await s.as(x[who], 'select * from public.teacher_day()'),
+      await call(x[who], 'teacher_news_events()'), await call(x[who], 'teacher_class_posts()'), await s.as(x[who], 'select * from public.student_note_counts($1)', [chem.courseId]),
+      await call(x[who], 'notes_while_grading($1)', [chem.courseId]), await call(x[who], 'my_shared_classes()'),
+      await s.as(x[who], 'select * from public.student_emails($1)', [[...chem.students, ...x.physics.students]]),
+    ]);
+    assert.ok(text.includes(chem.students[0]) && text.includes(chem.periods[0].id));
+    for (const id of [chem.students[1], chem.periods[1].id, x.physics.courseId, ...x.physics.students]) assert.ok(!text.includes(id), `${who} ${id}`);
+    await rejects(call(x[who], 'student_class_grade($1, $2)', [chem.courseId, chem.students[1]]), '42501');
+    assert.equal(await call(x[who], 'student_parents($1)', [chem.students[1]]), null);
+    await call(x[who], 'student_class_grade($1, $2)', [chem.courseId, chem.students[0]]);
+  }
+  await rejects(call(x.all, 'class_grade_setup($1)', [x.physics.courseId]), '42501');
+  await rejects(call(x.past, 'class_grade_setup($1)', [chem.courseId]), '42501');
+  await rejects(call(x.stranger, 'class_teachers($1)', [chem.courseId]), '42501');
+});
+
+test('files: the students\' work in their periods, and pictures they add themselves', async () => {
+  const sees = async (uid, name) => (await s.as(uid, "select 1 from storage.objects where bucket_id = 'hand-ins' and name = $1", [name])).length;
+  const [p1, p2] = x.chem.work;
+  assert.deepEqual([await sees(x.one, p1.path), await sees(x.one, p2.path), await sees(x.all, p2.path), await sees(x.all, x.physics.work[0].path), await sees(x.past, p1.path)], [1, 0, 1, 0, 0]);
+  // A co-teacher's own upload, in a page of the class: everyone who reads the page sees it.
+  const sha = 'a'.repeat(64);
+  await s.as(x.all, "insert into storage.objects (bucket_id, name, metadata) values ('content-files', $1, '{\"size\": 10, \"mimetype\": \"image/png\"}')", [`${x.all}/${sha}`]);
+  const file = await call(x.all, 'register_content_file($1, $2, 10, 10)', [sha, 'pic.png']);
+  const note = await call(x.all, "new_unit_file($1, $2, null, $3, 'Worksheet')", [x.chem.courseId, x.chem.unit, file]);
+  assert.equal((await s.as(x.t, 'select 1 from public.content_files where id = $1', [file])).length, 1);
+  await call(x.all, 'remove_unit_note($1)', [note]);
+});
+
+test('a helper scores, excuses and gives time, and changes nothing else', async () => {
+  const { chem } = x;
+  const [w] = chem.work;
+  const h = x.helperOne;
+  await call(h, "save_hand_in_grade($1, '[]'::jsonb, 8, 'Good')", [w.version]);
+  await call(h, 'grade_test_answer($1, $2, 4, null)', [w.attempt, chem.essay]);
+  await call(h, 'set_grade_entries($1::jsonb)', [JSON.stringify([{ activity_id: chem.handInItem, student_id: chem.students[0], mark: 'late', mark_percent: 10 }])]);
+  await call(h, 'set_work_excused($1, $2, true)', [chem.handInItem, chem.students[0]]);
+  await call(h, 'set_work_excused($1, $2, false)', [chem.handInItem, chem.students[0]]);
+  await call(h, 'set_test_student_time($1, $2, 1.5)', [w.testId, chem.students[0]]);
+  // Who did it, on the scores and in the history the owner reads.
+  assert.equal((await s.owner('select done_by from public.hand_in_grades where version_id = $1', [w.version]))[0].done_by, h);
+  assert.equal((await s.owner('select done_by from public.assessment_answer_grades where attempt_id = $1', [w.attempt]))[0].done_by, h);
+  assert.ok((await s.as(x.t, 'select teacher_id from public.grade_log where activity_id = $1 and student_id = $2', [chem.handInItem, chem.students[0]])).some((r) => r.teacher_id === h));
+  assert.ok((await s.as(h, 'select teacher_id from public.grade_log where activity_id = $1', [chem.handInItem])).length > 0);
+
+  // Another period, another class.
+  await rejects(call(h, "save_hand_in_grade($1, '[]'::jsonb, 8, null)", [chem.work[1].version]), '42501');
+  await rejects(call(h, 'grade_test_answer($1, $2, 4, null)', [chem.work[1].attempt, chem.essay]), '42501');
+  await rejects(call(h, 'set_grade_entries($1::jsonb)', [JSON.stringify([{ activity_id: chem.handInItem, student_id: chem.students[1], mark: 'late' }])]), '42501');
+  await rejects(call(x.helperAll, 'set_grade_entries($1::jsonb)', [JSON.stringify([
+    { activity_id: chem.handInItem, student_id: chem.students[0], mark: 'late' }, { activity_id: x.physics.handInItem, student_id: x.physics.students[0], mark: 'late' }])]), '42501');
+
+  // Not for helpers.
+  for (const [sql, params] of [
+    ['release_hand_in_results($1)', [w.handInId]], ['release_test_results($1)', [w.testId]], ['set_scores_hidden($1, $2, true)', [chem.handInItem, chem.periods[0].id]],
+    ['create_unit($1, $2)', [chem.courseId, 'Mine']], ["save_hand_in($1, '{\"points\": 5}')", [chem.item]], ['assign_hand_in($1, $2, $3, $4)', [chem.item, chem.periods[0].id, at(0), at(hour)]],
+    ["extend_student_deadline($1, $2, now() + interval '3 days', null)", [w.practiceId, chem.students[0]]], ['set_item_points($1, 5)', [chem.handInItem]],
+    ["save_class_post(null, 'Hi', '', $1::uuid[], 'now', null, '7')", [[chem.periods[0].id]]], ['delete_class_post($1)', [chem.posts[0]]],
+    ["update_course($1, 'Mine', 'chemistry', '2026-27')", [chem.courseId]], ['remove_student($1, $2)', [chem.periods[0].id, chem.students[0]]], ['rotate_join_code($1)', [chem.periods[0].id]],
+    ["update_question($1, $2, 'New', array['a', 'b'], 1, null)", [chem.picked, chem.skill.objectiveId]], ['archive_class($1)', [chem.periods[0].id]],
+    ["add_class_teacher($1, $2, 'helper', null, null, true)", [chem.courseId, x.stranger]], ['hand_over_class($1, $2)', [chem.courseId, h]],
+  ]) await rejects(call(h, sql, params), '42501');
+});
+
+test('a co-teacher of some periods: the class\'s work, their own period\'s dates, and no class settings', async () => {
+  const { chem } = x;
+  const o = x.one;
+  const unit = await call(o, 'create_unit($1, $2)', [chem.courseId, 'Unit 2']);
+  assert.equal((await s.owner('select teacher_id from public.units where id = $1', [unit]))[0].teacher_id, x.t, 'still one owner');
+  await call(o, 'rename_unit($1, $2)', [unit, 'Unit two']);
+  await call(o, 'delete_unit($1)', [unit]);
+  const item = await call(o, "new_hand_in($1, null, null, 'Extra')", [chem.courseId]);
+  await call(o, 'assign_hand_in($1, $2, $3, $4)', [item, chem.periods[0].id, at(-hour), at(hour)]);
+  await rejects(call(o, 'assign_hand_in($1, $2, $3, $4)', [item, chem.periods[1].id, at(-hour), at(hour)]), '42501');
+  await rejects(call(o, 'release_hand_in_results($1)', [chem.work[1].handInId]), '42501');
+  await rejects(call(o, "set_item_due_day('handin', $1, current_date + 3, 'end_of_day')", [chem.item]), '42501');
+  await rejects(call(o, 'set_scores_hidden($1, null, true)', [chem.handInItem]), '42501');
+  await call(o, 'set_scores_hidden($1, $2, true)', [chem.handInItem, chem.periods[0].id]);
+  await call(o, 'set_scores_hidden($1, $2, false)', [chem.handInItem, chem.periods[0].id]);
+  for (const [sql, params] of [["update_course($1, 'Mine', 'chemistry', '2026-27')", [chem.courseId]], ["save_categories($1, true, '[]', '{}')", [chem.courseId]],
+    ['set_score_comparison($1, false)', [chem.courseId]], ["update_period($1, 'Mine')", [chem.periods[0].id]]]) {
+    await rejects(call(o, sql, params), '42501');
+  }
+  // News for their period, and none that another period reads too.
+  const post = await call(o, "save_class_post(null, 'Lab day', '', $1::uuid[], 'now', null, '7')", [[chem.periods[0].id]]);
+  await rejects(call(o, 'delete_class_post($1)', [chem.post]), '42501');
+  await rejects(call(o, "save_class_post($1, 'Lab day', '', $2::uuid[], 'keep', null, '7')", [post, chem.periods.map((p) => p.id)]), '42501');
+  await call(o, 'delete_class_post($1)', [post]);
+  await call(x.t, 'remove_hand_in($1)', [item]).catch(() => {});
+
+  // With every period, the settings too; still not the class itself.
+  await call(x.all, 'set_score_comparison($1, true)', [chem.courseId]);
+  await call(x.all, "update_period($1, 'Period 1')", [chem.periods[0].id]);
+  await rejects(call(x.all, 'archive_class($1)', [chem.periods[0].id]), '42501');
+  await rejects(call(x.all, 'merge_courses($1, $2)', [chem.courseId, x.physics.courseId]), '42501');
+  await rejects(call(x.all, "add_class_teacher($1, $2, 'helper', null, null, true)", [chem.courseId, x.stranger]), '42501');
+});
+
+test('unsaved changes stay with the person who typed them', async () => {
+  const { chem } = x;
+  const v = await call(x.t, "open_work_version('handin', $1)", [chem.item]);
+  await call(x.t, "keep_unsaved_edits('handin', $1, '[{\"op\": \"owner\"}]', $2)", [chem.item, v]);
+  await call(x.all, "keep_unsaved_edits('handin', $1, '[{\"op\": \"co\"}]', $2)", [chem.item, v]);
+  const ops = async (uid) => (await s.as(uid, 'select edits from public.unsaved_edits where item_id = $1', [chem.item])).map((r) => r.edits[0].op);
+  assert.deepEqual([await ops(x.t), await ops(x.all), await ops(x.one)], [['owner'], ['co'], []]);
+  for (const uid of [x.t, x.all]) await call(uid, "keep_unsaved_edits('handin', $1, '[]', $2)", [chem.item, v]);
+});
+
+test('adding, changing and removing a teacher; the last day; leaving; and who hears about it', async () => {
+  const [t, a, b] = [await createTeacher(s, admin), await createTeacher(s, admin), await createTeacher(s, admin)];
+  const c = await createCourse(s, t, 'Honors', ['Period 1', 'Period 2']);
+  const kid = await enrollStudent(s, c.periods[0].code, 'kid');
+  await rejects(add(t, c.courseId, t, 'helper'), '23505');
+  await rejects(add(t, c.courseId, kid, 'helper'), '22023', /teacher at your school/);
+  await rejects(add(t, c.courseId, a, 'main'), '22023');
+  await rejects(add(t, c.courseId, a, 'helper', []), '22023', /at least one period/);
+  await rejects(add(t, c.courseId, a, 'helper', [x.chem.periods[0].id]), '42501');
+  await rejects(add(t, c.courseId, a, 'helper', null, '2020-01-01'), '22023', /last day/);
+  const id = await add(t, c.courseId, a, 'helper', [c.periods[0].id], at(30 * 24 * hour).slice(0, 10));
+  await rejects(add(t, c.courseId, a, 'co_teacher'), '23505', /already/);
+  assert.deepEqual(await call(a, 'class_access($1)', [c.courseId]).then((r) => [r.role, r.all_periods, r.class_ids, r.owner_id]), ['helper', false, [c.periods[0].id], t]);
+
+  let [mine] = await call(a, 'my_shared_classes()');
+  assert.deepEqual([mine.name, mine.role, mine.told, mine.periods.map((p) => [p.label, p.students])], ['Honors', 'helper', false, [['Period 1', 1]]]);
+  await call(a, 'dismiss_class_notice($1)', [c.courseId]);
+  [mine] = await call(a, 'my_shared_classes()');
+  assert.equal(mine.told, true);
+  // Home: this class's periods, until they say not to.
+  assert.deepEqual((await s.as(a, 'select class_id from public.teacher_day()')).map((r) => r.class_id), [c.periods[0].id]);
+  await call(a, 'set_class_work_on_home($1, false)', [c.courseId]);
+  assert.deepEqual(await s.as(a, 'select class_id from public.teacher_day()'), []);
+
+  await call(t, "change_class_teacher($1, 'co_teacher', null, null, false)", [id]);
+  assert.deepEqual(await call(a, 'class_access($1)', [c.courseId]).then((r) => [r.role, r.all_periods]), ['co_teacher', true]);
+  await rejects(call(a, "change_class_teacher($1, 'co_teacher', null, null, true)", [id]), '42501');
+  await rejects(call(b, 'remove_class_teacher($1)', [id]), '42501');
+
+  await call(t, 'remove_class_teacher($1)', [id]);
+  assert.equal(await call(a, 'class_access($1)', [c.courseId]), null);
+  assert.deepEqual(await call(a, 'my_shared_classes()'), []);
+  await rejects(call(a, 'create_unit($1, $2)', [c.courseId, 'U']), '42501');
+  await add(t, c.courseId, a, 'co_teacher');
+  await call(a, 'leave_class($1)', [c.courseId]);
+  await rejects(call(a, 'leave_class($1)', [c.courseId]), '42501');
+  assert.equal(await call(a, 'class_access($1)', [c.courseId]), null);
+
+  // The last day passes: nothing more for them, and they can be added again.
+  const sub = await add(t, c.courseId, b, 'co_teacher', null, at(2 * 24 * hour).slice(0, 10));
+  await s.owner('update public.class_staff set last_day = current_date - 2 where id = $1', [sub]);
+  assert.equal(await call(b, 'class_access($1)', [c.courseId]), null);
+  assert.equal((await call(t, 'class_teachers($1)', [c.courseId])).find((p) => p.teacher_id === b).ended, true);
+  await add(t, c.courseId, b, 'helper');
+  assert.equal((await call(t, 'class_teachers($1)', [c.courseId])).filter((p) => p.teacher_id === b).length, 1);
+});
+
+test('handing a class over: one main teacher, who alone can hand it back', async () => {
+  const [t, a, b] = [await createTeacher(s, admin), await createTeacher(s, admin), await createTeacher(s, admin)];
+  const c = await createCourse(s, t, 'Honors', ['Period 1', 'Period 2']);
+  const kid = await enrollStudent(s, c.periods[0].code, 'kid');
+  await rejects(call(t, 'hand_over_class($1, $2)', [c.courseId, a]), '42501');
+  await add(t, c.courseId, a, 'co_teacher', [c.periods[0].id], at(5 * 24 * hour).slice(0, 10));
+  await rejects(call(a, 'hand_over_class($1, $2)', [c.courseId, a]), '42501');
+  await call(t, 'hand_over_class($1, $2)', [c.courseId, a]);
+  assert.deepEqual((await call(t, 'class_teachers($1)', [c.courseId])).map((p) => [p.teacher_id, p.role, p.all_periods, p.last_day]), [[a, 'main', true, null], [t, 'co_teacher', true, null]]);
+  // The first teacher is a co-teacher now.
+  assert.equal((await call(t, 'class_access($1)', [c.courseId])).role, 'co_teacher');
+  await call(t, 'create_unit($1, $2)', [c.courseId, 'Still mine to plan']);
+  for (const [sql, params] of [['archive_class($1)', [c.periods[1].id]], ['hand_over_class($1, $2)', [c.courseId, t]], ["add_class_teacher($1, $2, 'helper', null, null, true)", [c.courseId, b]]]) {
+    await rejects(call(t, sql, params), '42501');
+  }
+  // And the new one does what a main teacher does.
+  await call(a, 'archive_class($1)', [c.periods[1].id]);
+  await call(a, 'unarchive_class($1)', [c.periods[1].id]);
+  const id = await add(a, c.courseId, b, 'helper');
+  await call(a, 'remove_class_teacher($1)', [id]);
+  await rejects(call(a, 'leave_class($1)', [c.courseId]), '42501');
+  assert.deepEqual(await s.as(kid, 'select name from public.my_class_teachers()'), await s.owner('select display_name as name from public.profiles where id = $1', [a]));
+  assert.deepEqual((await call(kid, 'my_class_overview($1)', [c.courseId])).teachers.map((p) => p.role), ['co_teacher']);
+  await call(a, 'hand_over_class($1, $2)', [c.courseId, t]);
+  assert.deepEqual((await call(t, 'class_teachers($1)', [c.courseId])).map((p) => [p.teacher_id, p.role]), [[t, 'main'], [a, 'co_teacher']]);
+});
+
+test('"Your teachers": who students see, and each teacher\'s own details', async () => {
+  const { chem } = x;
+  await call(x.helperOne, "save_teacher_contact($1, false, 'aide@example.org', 'Room 4', 'Lunch', null, '')", [chem.courseId]);
+  const overview = async (i) => call(chem.students[i], 'my_class_overview($1)', [chem.courseId]);
+  const cards = (o) => o.teachers.map((p) => [p.role, p.room, p.periods]);
+  assert.deepEqual(cards(await overview(0)), [['co_teacher', '', null], ['co_teacher', '', ['Period 1']], ['helper', '', null], ['helper', 'Room 4', ['Period 1']]]);
+  assert.deepEqual(cards(await overview(1)), [['co_teacher', '', null], ['helper', '', null]]);
+  // Not the owner's card, and not the helper's own class.
+  assert.notEqual((await overview(0)).contact.room, 'Room 4');
+  const [{ id }] = await s.owner("select id from public.class_staff where teacher_id = $1 and course_id = $2", [x.helperOne, chem.courseId]);
+  await call(x.t, "change_class_teacher($1, 'helper', $2::uuid[], null, false)", [id, [chem.periods[0].id]]);
+  assert.equal(cards(await overview(0)).length, 3);
+  await call(x.t, "change_class_teacher($1, 'helper', $2::uuid[], null, true)", [id, [chem.periods[0].id]]);
+});
+
+test('private notes: the author, or the class\'s teachers; never the student or an observer', async () => {
+  const { chem } = x;
+  const [ana, ben] = chem.students;
+  const read = async (uid, who = ana) => (await call(uid, 'student_notes_of($1, $2)', [chem.courseId, who])).map((n) => n.body);
+  const mine = await call(x.t, "add_student_note($1, $2, ' Read directions aloud. ', false, true)", [chem.courseId, ana]);
+  const shared = await call(x.helperOne, "add_student_note($1, $2, 'Moved to table 2.', true)", [chem.courseId, ana]);
+  assert.deepEqual(await read(x.t), ['Moved to table 2.', 'Read directions aloud.', 'About Period 1']);
+  assert.deepEqual(await read(x.all), ['Moved to table 2.', 'About Period 1']);
+  assert.deepEqual(await read(x.one), ['Moved to table 2.', 'About Period 1']);
+  await rejects(read(x.one, ben), '42501');
+  await rejects(call(x.one, "add_student_note($1, $2, 'No', false)", [chem.courseId, ben]), '42501');
+  await rejects(read(x.t, x.physics.students[0]), '42501');
+  for (const who of [ana, x.past, x.stranger]) await rejects(read(who), '42501');
+  assert.deepEqual((await s.as(x.one, 'select * from public.student_note_counts($1)', [chem.courseId])).map((r) => [r.student_id, r.notes]), [[ana, 2]]);
+  // Nobody reads the table itself, and nothing a student or observer calls carries one.
+  for (const who of [x.t, ana]) await rejects(s.as(who, 'select * from public.student_notes'), '42501');
+  const observer = await createUser(s, 'parent');
+  await call(observer, 'link_family_code($1)', [(await call(ana, 'make_family_code()')).code]);
+  const text = JSON.stringify([await call(observer, 'family_class_overview($1, $2)', [ana, chem.courseId]), await call(observer, 'observer_grades_page($1, $2)', [ana, chem.courseId]),
+    await call(observer, 'parent_student_view($1)', [ana]), await call(ana, 'my_class_overview($1)', [chem.courseId]), await everything(ana), await everything(observer)]);
+  for (const words of ['table 2', 'directions aloud', 'About Period']) assert.ok(!text.includes(words), words);
+  for (const fn of ['notes_while_grading($1)', 'class_teachers($1)', 'class_access($1)']) for (const who of [ana, observer]) await rejects(call(who, fn, [chem.courseId]), '42501');
+
+  // Beside the work: each person's own choice.
+  const beside = async (uid) => (await call(uid, 'notes_while_grading($1)', [chem.courseId])).map((n) => n.body);
+  assert.deepEqual([await beside(x.t), await beside(x.all)], [['Read directions aloud.'], []]);
+  await call(x.all, 'show_note_while_grading($1, true)', [shared]);
+  assert.deepEqual([await beside(x.t), await beside(x.all)], [['Read directions aloud.'], ['Moved to table 2.']]);
+  await rejects(call(x.all, 'show_note_while_grading($1, true)', [mine]), '42501');
+  // Only its author deletes it, and it's gone.
+  await rejects(call(x.t, 'delete_student_note($1)', [shared]), '42501');
+  await call(x.helperOne, 'delete_student_note($1)', [shared]);
+  await call(x.t, 'delete_student_note($1)', [mine]);
+  assert.equal((await s.owner('select count(*)::int as n from public.student_notes where id = any ($1)', [[mine, shared]]))[0].n, 0);
+  const back = await call(x.t, "add_student_note($1, $2, 'Again', false, false, '2026-01-05T10:00:00Z')", [chem.courseId, ana]);
+  assert.equal((await s.owner('select created_at from public.student_notes where id = $1', [back]))[0].created_at.toISOString(), '2026-01-05T10:00:00.000Z');
+  await call(x.t, 'delete_student_note($1)', [back]);
+  await rejects(call(x.t, "add_student_note($1, $2, '  ', false)", [chem.courseId, ana]), '22023');
+});
+
+test('who is grading what right now', async () => {
+  const { chem } = x;
+  const [ana, ben] = chem.students;
+  const open = (uid, who) => call(uid, 'grading_open($1, $2)', [chem.handInItem, who]);
+  assert.deepEqual(await open(x.t, ana), []);
+  assert.deepEqual((await open(x.one, ana)).map((r) => r.student_id), [ana]);
+  await open(x.t, ben);
+  assert.deepEqual(await open(x.one, ana), [], 'a student of another period isn\'t named');
+  assert.deepEqual((await open(x.all, ana)).map((r) => r.student_id).sort(), [ana, ben].sort());
+  await open(x.t, null);
+  assert.deepEqual((await open(x.all, ana)).map((r) => r.student_id), [ana]);
+  await s.owner("update public.grading_now set seen_at = now() - interval '2 minutes'");
+  assert.deepEqual(await open(x.all, ana), []);
+  for (const who of [x.past, x.stranger, ana]) await rejects(open(who, ana), '42501');
+  await rejects(open(x.one, ben), '42501');
+});
