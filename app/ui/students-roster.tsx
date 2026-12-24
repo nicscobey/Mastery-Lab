@@ -1,5 +1,6 @@
 "use client";
 
+import { useClassRole } from "@/app/ui/class-role";
 import Link from "next/link";
 import { useState } from "react";
 import { ActionButton } from "@/app/ui/action-button";
@@ -34,6 +35,7 @@ export function StudentsRoster({
   studentHref: Record<string, string>;
   emptyText: string;
 }) {
+  const { canEdit } = useClassRole();
   const [query, setQuery] = useState("");
   const [showRemoved, setShowRemoved] = useState(false);
   const inBrowser = useInBrowser();
@@ -163,12 +165,14 @@ export function StudentsRoster({
                     </Link>
                     <span className="text-slate-500"> · removed from {r.periodLabel}</span>
                   </span>
-                  <ActionButton
-                    action={() => restoreToPeriod(courseId, r.periodId, r.studentId)}
-                    label="Add back"
-                    pendingLabel="Adding back…"
-                    tone="primary"
-                  />
+                  {canEdit && (
+                    <ActionButton
+                      action={() => restoreToPeriod(courseId, r.periodId, r.studentId)}
+                      label="Add back"
+                      pendingLabel="Adding back…"
+                      tone="primary"
+                    />
+                  )}
                 </li>
               ))}
             </ul>

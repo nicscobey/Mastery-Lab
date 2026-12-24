@@ -120,7 +120,7 @@ function validPictures(q: Record<string, unknown>, teacherId: string): boolean {
   const lines = [...questionPictureIds(texts), ...(clicked ? [clicked] : [])];
   const list = q.pictures ?? [];
   if (!Array.isArray(list) || list.length > 20 || list.length !== lines.length || new Set(lines).size !== lines.length) return false;
-  const path = new RegExp(`^${teacherId}/${UUID}\\.(webp|jpg)$`);
+  const path = new RegExp(`^${UUID}/${UUID}\\.(webp|jpg)$`);
   const size = (v: unknown) => Number.isInteger(v) && (v as number) >= 1 && (v as number) <= 4000;
   return list.every((p) => {
     if (typeof p !== "object" || p === null) return false;

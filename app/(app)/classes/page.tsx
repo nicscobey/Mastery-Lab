@@ -10,6 +10,8 @@ import { CourseActions } from "@/app/ui/course-forms";
 import { StatusBadge, StudentClassList } from "@/app/ui/student-class-list";
 import { requireUser } from "@/lib/auth";
 import { getStudentClasses, getTeacherCourses, type TeacherCourse } from "@/lib/classes";
+import { AddedNotice, SharedClassCard } from "@/app/ui/shared-classes";
+import { getSharedClasses } from "@/lib/class-staff-data";
 import { classPath, classStudentsPath, classUnitsPath } from "@/lib/paths";
 import { formatSchoolYear, subjectLabel } from "@/lib/school-year";
 
@@ -43,7 +45,7 @@ async function Classes({ choose }: { choose: string | null }) {
 }
 
 async function TeacherClasses({ userId, choose }: { userId: string; choose: string | null }) {
-  const courses = await getTeacherCourses(userId);
+  const [courses, shared] = await Promise.all([getTeacherCourses(userId), getSharedClasses()]);
   const open = courses.filter((c) => !c.archived);
   const archived = courses.filter((c) => c.archived);
 
@@ -70,7 +72,9 @@ async function TeacherClasses({ userId, choose }: { userId: string; choose: stri
         </p>
       )}
 
-      {courses.length === 0 ? (
+      {shared.filter((c) => !c.told).map((c) => <AddedNotice key={c.id} course={c} />)}
+
+      {courses.length === 0 && shared.length > 0 ? null : courses.length === 0 ? (
         <Card className="mt-8">
           <p className="px-5 py-6 text-sm text-slate-500">
             You don&rsquo;t have any classes yet. Create one, with a period for each group you teach.
@@ -78,6 +82,7 @@ async function TeacherClasses({ userId, choose }: { userId: string; choose: stri
         </Card>
       ) : (
         <div className="mt-8 space-y-6">
+          {shared.length > 0 && <h2 className="text-base font-bold text-navy">Your classes</h2>}
           {open.map((c) => (
             <CourseCard key={c.id} course={c} all={courses} />
           ))}
@@ -95,13 +100,22 @@ async function TeacherClasses({ userId, choose }: { userId: string; choose: stri
           )}
         </div>
       )}
+
+      {shared.length > 0 && (
+        <div className="mt-8 space-y-6">
+          <h2 className="text-base font-bold text-navy">Classes you share</h2>
+          {shared.map((c) => (
+            <SharedClassCard key={c.id} course={c} />
+          ))}
+        </div>
+      )}
     </>
   );
 }
 
 function CourseCard({ course: c, all }: { course: TeacherCourse; all: TeacherCourse[] }) {
   const targets = all
-    .filter((o) => o.id !== c.id && !o.archived && o.schoolYear === c.schoolYear)
+    .filter((o) => o.id !== c.id && !o.archived && !o.handedOver && !c.handedOver && o.schoolYear === c.schoolYear)
     .map((o) => ({ id: o.id, name: o.name }));
   return (
     <Card>

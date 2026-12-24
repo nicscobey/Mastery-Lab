@@ -33,7 +33,7 @@ export async function saveCategories(
   categories: { id: string | null; name: string; weight: number; start?: number }[],
   moves: Record<string, string | null> = {},
 ): Promise<GradebookResult & { categories?: SavedCategory[]; changes?: number }> {
-  const user = await requireTeacher();
+  await requireTeacher();
   if (
     !isUuid(courseId) ||
     typeof weighted !== "boolean" ||
@@ -66,15 +66,15 @@ export async function saveCategories(
     draft: c.draft === null ? null : Number(c.draft),
   }));
   const weights = Object.fromEntries(saved.flatMap((c) => (c.draft === null ? [] : [[c.id, c.draft]])));
-  return { ok: true, categories: saved, changes: await weightChanges(supabase, user.id, courseId, weights, weighted) };
+  return { ok: true, categories: saved, changes: await weightChanges(supabase, courseId, weights, weighted) };
 }
 
 /** The list is saved by now: a count that can't be made says 0 rather than "Not saved". */
-async function weightChanges(supabase: Awaited<ReturnType<typeof createClient>>, teacherId: string, courseId: string, weights: Record<string, number>, weighted: boolean) {
+async function weightChanges(supabase: Awaited<ReturnType<typeof createClient>>, courseId: string, weights: Record<string, number>, weighted: boolean) {
   const { data } = await supabase.from("course_weight_drafts").select("weighted").eq("course_id", courseId).maybeSingle();
   if (!data && Object.keys(weights).length === 0) return 0;
   try {
-    return await countGradeChanges(teacherId, courseId, { weights, weighted });
+    return await countGradeChanges(courseId, { weights, weighted });
   } catch {
     return 0;
   }

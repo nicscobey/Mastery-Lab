@@ -4,7 +4,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { CanvasImport } from "@/app/ui/canvas-import";
-import { requireTeacher } from "@/lib/auth";
+import { requireClassTeacher } from "@/lib/class-access";
 import { getClassContent } from "@/lib/class-content";
 import { classUnitsPath } from "@/lib/paths";
 
@@ -27,8 +27,8 @@ export default function ImportPage({ params, searchParams }: PageProps<"/classes
 }
 
 async function Importer({ courseId, skillId }: { courseId: string; skillId: string | null }) {
-  const user = await requireTeacher();
-  const content = await getClassContent(user.id, courseId);
+  const { user, teacherId } = await requireClassTeacher(courseId, "edit");
+  const content = await getClassContent(teacherId, courseId);
   if (!content || content.course.archived) notFound();
   const skills = content.skills
     .filter((s) => !s.archived)

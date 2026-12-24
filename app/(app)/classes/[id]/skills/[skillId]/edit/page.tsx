@@ -5,7 +5,7 @@ import { Suspense } from "react";
 import { Card } from "@/app/ui/card";
 import { ObjectiveForm } from "@/app/ui/objective-form";
 import { SharedSkillNote } from "@/app/ui/shared-skill-note";
-import { requireTeacher } from "@/lib/auth";
+import { requireClassTeacher } from "@/lib/class-access";
 import { skillPlace } from "@/lib/class-content";
 import { skillEditPath } from "@/lib/paths";
 import { getObjective } from "@/lib/question-bank";
@@ -34,13 +34,13 @@ export default function EditSkillPage({ params }: PageProps<"/classes/[id]/skill
 }
 
 async function EditForm({ courseId, skillId }: { courseId: string; skillId: string }) {
-  const user = await requireTeacher();
-  const [place, objective] = await Promise.all([skillPlace(user.id, courseId, skillId), getObjective(user.id, skillId)]);
+  const { teacherId } = await requireClassTeacher(courseId, "edit");
+  const [place, objective] = await Promise.all([skillPlace(teacherId, courseId, skillId), getObjective(teacherId, skillId)]);
   if (!place || !objective) notFound();
   if (place !== "here") redirect(skillEditPath(place.home, skillId));
   return (
     <>
-      <SharedSkillNote teacherId={user.id} skillId={objective.id} courseId={courseId} />
+      <SharedSkillNote teacherId={teacherId} skillId={objective.id} courseId={courseId} />
       <Card className="mt-6 p-6">
         <ObjectiveForm objective={objective} courseId={courseId} />
       </Card>

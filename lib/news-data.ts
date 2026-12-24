@@ -44,7 +44,7 @@ function teacherNews(teacherId: string, state: NewsState, off: ReadonlySet<NewsK
   return [
     off.has("left") && off.has("import") ? none() : events(off),
     off.has("grading") ? none() : grading(state),
-    off.has("attention") ? none() : attention(teacherId, tz),
+    off.has("attention") ? none() : attention(tz),
     off.has("calendar") ? none() : calendar(teacherId),
   ];
 }
@@ -95,8 +95,8 @@ async function grading(state: NewsState): Promise<NewsDraft[]> {
   );
 }
 
-async function attention(teacherId: string, tz: string): Promise<NewsDraft[]> {
-  const { rows } = await getNeedsAttention(teacherId);
+async function attention(tz: string): Promise<NewsDraft[]> {
+  const { rows } = await getNeedsAttention();
   return rows.flatMap((r) =>
     r.at
       ? [{ key: `${r.key}:${r.at}`, icon: "person" as const, title: `${r.name}: ${said(r.why.slice(0, 1), tz)}${r.why.length > 1 ? `, and ${r.why.length - 1} more` : ""}`, detail: r.where, at: r.at, href: r.href }]

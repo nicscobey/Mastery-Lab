@@ -1,3 +1,4 @@
+import { EditorsOnly } from "@/app/ui/class-role";
 import { SeeAsStudent } from "@/app/ui/see-as-student";
 import { PageTop } from "@/app/ui/page-top";
 import type { Metadata } from "next";
@@ -14,7 +15,7 @@ import { RelativeDay } from "@/app/ui/relative-day";
 import { StarWeeks } from "@/app/ui/star-weeks";
 import { StudentSettings, UnitPicker } from "@/app/ui/student-settings";
 import { StatusBadge } from "@/app/ui/student-class-list";
-import { requireTeacher } from "@/lib/auth";
+import { requireClassTeacher } from "@/lib/class-access";
 import { KindTag } from "@/app/ui/kind-tag";
 import { AcceptLateWork } from "@/app/ui/lab-assignment-forms";
 import { formatScore, labStatusText } from "@/lib/lab-grades";
@@ -65,13 +66,13 @@ async function Student({
   period: string | null;
   semester: Term | null;
 }) {
-  const user = await requireTeacher();
+  const { teacherId } = await requireClassTeacher(courseId, "see");
   // First: the class grade is only for a student of this teacher's class.
-  const student = await getClassStudent(user.id, courseId, studentId);
+  const student = await getClassStudent(teacherId, courseId, studentId);
   if (!student) notFound();
   const [grade, roster, parents] = await Promise.all([
     getStudentClassGrade(courseId, studentId, semester),
-    getClassStudents(user.id, courseId),
+    getClassStudents(teacherId, courseId),
     getStudentParents(studentId),
   ]);
   if (!roster) notFound();
@@ -227,16 +228,18 @@ async function Student({
           <StarWeeks name={student.name} weeks={student.weeks} />
         </div>
 
-        <StudentSettings
-          courseId={courseId}
-          studentId={studentId}
-          name={student.name}
-          className={content.course.name}
-          extraTime={student.extraTime}
-          period={primary}
-          periods={openPeriods}
-          carry={student.carry}
-        />
+        <EditorsOnly>
+          <StudentSettings
+            courseId={courseId}
+            studentId={studentId}
+            name={student.name}
+            className={content.course.name}
+            extraTime={student.extraTime}
+            period={primary}
+            periods={openPeriods}
+            carry={student.carry}
+          />
+        </EditorsOnly>
       </div>
     </div>
   );
@@ -288,6 +291,7 @@ function LabWorkRow({ item, href, student }: { item: StudentWorkItem; href: stri
           {lab.bestPct !== null ? formatScore(lab.bestPct) : "—"}
         </span>
       </Link>
+      <EditorsOnly>
       {item.late && (
         <div className="px-5 pb-3 pl-[4.5rem] text-sm">
           <AcceptLateWork
@@ -298,6 +302,7 @@ function LabWorkRow({ item, href, student }: { item: StudentWorkItem; href: stri
           />
         </div>
       )}
+      </EditorsOnly>
     </li>
   );
 }

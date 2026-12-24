@@ -14,7 +14,7 @@ import { getFamilyClassNews, getMyClassNews, getTeacherPosts } from "@/lib/class
 import { filesFor } from "@/lib/content-files-data";
 import { classNewsPath, classPath, newClassNewsPath } from "@/lib/paths";
 import { createClient } from "@/lib/supabase/server";
-import { getTeacherDay } from "@/lib/teacher-home-data";
+import { getPeriodChoices } from "@/lib/teacher-home-data";
 
 export const metadata: Metadata = { title: "Class news" };
 
@@ -43,8 +43,8 @@ async function News({ courseId, observed }: { courseId: string | null; observed:
 }
 
 async function TeacherNews({ user, courseId }: { user: CurrentUser; courseId: string | null }) {
-  const [{ posts, showSeen }, day] = await Promise.all([getTeacherPosts(), getTeacherDay()]);
-  const classes = [...new Map(day.map((p) => [p.courseId, p.course]))].map(([id, name]) => ({ id, name }));
+  const [{ posts, showSeen }, choices] = await Promise.all([getTeacherPosts(), getPeriodChoices()]);
+  const classes = [...new Map(choices.map((p) => [p.courseId, p.course]))].map(([id, name]) => ({ id, name }));
   const selected = classes.find((c) => c.id === courseId) ?? null;
   const shown = selected ? posts.filter((p) => p.periods.some((x) => x.courseId === selected.id)) : posts;
   return (

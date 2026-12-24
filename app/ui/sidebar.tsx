@@ -8,7 +8,7 @@ import { PersonButton } from "@/app/ui/slim-menu";
 import { getCurrentUser } from "@/lib/auth";
 import { waitingBy } from "@/lib/needs-grading";
 import { getWorkToGrade } from "@/lib/needs-grading-data";
-import { getClassChoices } from "@/lib/class-content";
+import { getMenuClasses } from "@/lib/class-staff-data";
 import { getStudentCourses } from "@/lib/student-pages-data";
 import { schoolYearFor } from "@/lib/school-year";
 import { SignOutButton } from "@/app/ui/sign-out-button";
@@ -82,7 +82,7 @@ async function RoleNav({ slim }: { slim: boolean }) {
     if (user.isParent && courses.length === 0 && !user.isAdmin) return <NavLinks slim={slim} parentOnly />;
     return <NavLinks slim={slim} classes={courses.map((c) => ({ id: c.id, name: c.name }))} family={user.isParent} admin={user.isAdmin} />;
   }
-  const [open, toGrade] = await Promise.all([getClassChoices(user.id), getWorkToGrade()]);
+  const [open, toGrade] = await Promise.all([getMenuClasses(user.id), getWorkToGrade()]);
   const waiting = waitingBy(toGrade ?? [], "courseId");
   const thisYear = schoolYearFor(new Date());
   const classes = open

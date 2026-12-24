@@ -1,5 +1,6 @@
 "use client";
 
+import { useClassRole } from "@/app/ui/class-role";
 import { useRouter } from "next/navigation";
 import { Fragment, useMemo, useState, useTransition } from "react";
 import { DateTimeInput } from "@/app/ui/assessment-periods";
@@ -362,6 +363,7 @@ function StudentDetail({
 }) {
   const router = useRouter();
   const toast = useToast();
+  const { canEdit } = useClassRole();
   const [pending, start] = useTransition();
   const [error, setError] = useState<string | null>(null);
   const [due, setDue] = useState<string | null>(student.ownDueAt);
@@ -411,7 +413,7 @@ function StudentDetail({
         </ol>
       )}
       <div className="flex flex-wrap items-end gap-3">
-        {questions.some((q) => isScored(q.kind)) && video.triesPerQuestion !== null && (
+        {canEdit && questions.some((q) => isScored(q.kind)) && video.triesPerQuestion !== null && (
           <div className="flex flex-wrap items-center gap-2 text-sm text-slate-700">
             <span data-testid="video-student-tries">
               {video.triesPerQuestion + student.extraTries} {video.triesPerQuestion + student.extraTries === 1 ? "try" : "tries"} per question
@@ -441,6 +443,7 @@ function StudentDetail({
           <WaiveLate courseId={courseId} kind="video" itemId={student.assignmentId} studentId={student.studentId} waived={student.lateWaived} />
         )}
       </div>
+      {canEdit && (
       <div className="flex flex-wrap items-end gap-2">
         <DateTimeInput label="Their own Due (later than the period's)" value={due} onChange={setDue} testId="video-student-due" />
         <button
@@ -466,6 +469,7 @@ function StudentDetail({
           </button>
         )}
       </div>
+      )}
       {student.lateDeduction > 0 && !student.lateWaived && (
         <p className="text-xs text-slate-600">Late: {pointsText(student.lateDeduction)} points off by the class&rsquo;s late policy.</p>
       )}

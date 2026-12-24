@@ -1,3 +1,4 @@
+import { getSharedClasses } from "@/lib/class-staff-data";
 import { cache } from "react";
 import { io } from "next/cache";
 import type { FamilyPost, ShowsFor, StudentPost, TeacherPost } from "@/lib/class-news";
@@ -9,12 +10,14 @@ type Row = Record<string, unknown>;
 export const getTeacherPosts = cache(async (): Promise<{ showSeen: boolean; posts: TeacherPost[] }> => {
   await io();
   const supabase = await createClient();
-  const { data, error } = await supabase.rpc("teacher_class_posts");
+  const [{ data, error }, shared] = await Promise.all([supabase.rpc("teacher_class_posts"), getSharedClasses()]);
   if (error) throw new Error("Could not load your class news.");
+  // A helper doesn't post for the class, so its posts aren't theirs to change.
+  const helping = new Set(shared.filter((c) => c.role === "helper").map((c) => c.id));
   const r = data as { show_seen: boolean; posts: Row[] };
   return {
     showSeen: r.show_seen === true,
-    posts: r.posts.map((p) => ({
+    posts: r.posts.filter((p) => !(p.periods as Row[]).every((x) => helping.has(x.course_id as string))).map((p) => ({
       id: p.id as string,
       title: p.title as string,
       html: (p.body_html as string | null) ?? "",

@@ -31,7 +31,7 @@ export default function UnitWorkPage({ params, searchParams }: PageProps<"/class
 
 async function Work({ id, unit, view }: { id: string; unit: string | null; view: UnitView | null }) {
   const user = await requireUser();
-  if (user.isTeacher && (await findTeacherClass(user.id, id))?.kind === "course") redirect(classUnitsPath(id));
+  if (user.isTeacher && (await findTeacherClass(id))?.kind === "course") redirect(classUnitsPath(id));
   const found = await resolveStudentClass(user.id, id);
   if (!found) notFound();
   if (found.kind === "period") redirect(classWorkPath(found.courseId));

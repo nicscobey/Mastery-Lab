@@ -286,9 +286,10 @@ as $$
 $$;
 revoke all on function private.home_class_ids() from public, anon, authenticated, service_role;
 
-select pg_temp.change('public.teacher_day', 'c.teacher_id = v_uid', '(c.teacher_id = v_uid or c.id = any (private.home_class_ids()))');
-select pg_temp.change('public.work_to_grade', 'ha.teacher_id = v_uid', '(ha.teacher_id = v_uid or ha.class_id = any (private.home_class_ids()))');
-select pg_temp.change('public.work_to_grade', 'at.teacher_id = v_uid', '(at.teacher_id = v_uid or at.class_id = any (private.home_class_ids()))');
+-- These two answer for every class (its own pages count with them too); Home leaves out what isn't wanted there.
+select pg_temp.change('public.teacher_day', 'c.teacher_id = v_uid', '(c.teacher_id = v_uid or c.id = any (private.shared_class_ids()))');
+select pg_temp.change('public.work_to_grade', 'ha.teacher_id = v_uid', '(ha.teacher_id = v_uid or ha.class_id = any (private.shared_class_ids()))');
+select pg_temp.change('public.work_to_grade', 'at.teacher_id = v_uid', '(at.teacher_id = v_uid or at.class_id = any (private.shared_class_ids()))');
 select pg_temp.change('public.teacher_news_events', 'aa.teacher_id = v_uid', '(aa.teacher_id = v_uid or aa.class_id = any (private.home_class_ids()))');
 do $$
 declare

@@ -31,7 +31,7 @@ export default function AssignmentPage({ params }: PageProps<"/assignments/[assi
 
 async function Assignment({ assignmentId }: { assignmentId: string }) {
   const user = await requireUser();
-  const mine = user.isTeacher ? await teacherPathForAssignment(user.id, assignmentId) : null;
+  const mine = user.isTeacher ? await teacherPathForAssignment(assignmentId) : null;
   if (mine) redirect(practicePeriodPath(mine.courseId, mine.reviewId, mine.classId));
   const overview = await getPracticeOverview(user.id, assignmentId);
   if (!overview) notFound();

@@ -1,3 +1,4 @@
+import { EditorsOnly } from "@/app/ui/class-role";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -6,7 +7,7 @@ import { AcceptAnswers } from "@/app/ui/accept-answers";
 import { ClassSkeleton } from "@/app/ui/class-header";
 import { PageTop } from "@/app/ui/page-top";
 import { QuestionText } from "@/app/ui/question-text";
-import { requireTeacher } from "@/lib/auth";
+import { requireClassTeacher } from "@/lib/class-access";
 import { getClassContent } from "@/lib/class-content";
 import { classPath, testPath, testResultsPath } from "@/lib/paths";
 import { getWrongAnswers } from "@/lib/test-results";
@@ -31,8 +32,8 @@ export default function WrongAnswersPage({ params }: PageProps<"/classes/[id]/te
 }
 
 async function WrongAnswers({ courseId, testId, periodId, questionId }: { courseId: string; testId: string; periodId: string; questionId: string }) {
-  const user = await requireTeacher();
-  const content = await getClassContent(user.id, courseId);
+  const { teacherId } = await requireClassTeacher(courseId, "see");
+  const content = await getClassContent(teacherId, courseId);
   if (!content) notFound();
   const view = await getWrongAnswers(content, testId, periodId, questionId);
   if (!view) notFound();
@@ -67,7 +68,9 @@ async function WrongAnswers({ courseId, testId, periodId, questionId }: { course
             ))}
           </div>
         </section>
-        <AcceptAnswers courseId={courseId} questionId={questionId} manyBlanks={view.manyBlanks} answers={view.answers} periods={view.test.assignments.length} />
+        <EditorsOnly>
+          <AcceptAnswers courseId={courseId} questionId={questionId} manyBlanks={view.manyBlanks} answers={view.answers} periods={view.test.assignments.length} />
+        </EditorsOnly>
       </div>
     </>
   );

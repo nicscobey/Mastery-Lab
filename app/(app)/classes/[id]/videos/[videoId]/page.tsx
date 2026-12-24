@@ -1,3 +1,5 @@
+import { ResultsPanel } from "@/app/ui/video/video-results";
+import { HelperItem } from "@/app/ui/helper-item";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { OnlyTestStudent } from "@/app/ui/only-test-student";
@@ -11,7 +13,7 @@ import { MoreMenu } from "@/app/ui/assessment-after";
 import { getCanvasDue } from "@/lib/canvas-due";
 import { VideoBuilder } from "@/app/ui/video/video-builder";
 import { VideoBuilderSkeleton } from "@/app/ui/video/video-builder-skeleton";
-import { requireTeacher } from "@/lib/auth";
+import { requireClassTeacher } from "@/lib/class-access";
 import { seenBy, whenOpen } from "@/lib/open-work";
 import { getOpenWork } from "@/lib/open-work-data";
 import { getItemSemester } from "@/lib/semester-data";
@@ -42,12 +44,31 @@ export default function VideoPage({ params, searchParams }: PageProps<"/classes/
 }
 
 async function Video({ courseId, videoId, tab, isNew }: { courseId: string; videoId: string; tab: unknown; isNew: boolean }) {
-  const user = await requireTeacher();
-  const [content, tutorials] = await Promise.all([getClassContent(user.id, courseId), getCompletedTutorials()]);
+  const { user, teacherId, access } = await requireClassTeacher(courseId, "see");
+  const [content, tutorials] = await Promise.all([getClassContent(teacherId, courseId), getCompletedTutorials()]);
   if (!content) notFound();
   const page = await getVideoPage(content, videoId);
   if (!page) notFound();
   const { video, periods, students, started } = page;
+  if (!access.canEdit) {
+    const placed = content.videos.find((v) => v.videoId === videoId);
+    if (!placed) notFound();
+    return (
+      <HelperItem content={content} item={{ ...placed, kind: "video" }}>
+        <ResultsPanel
+          courseId={courseId}
+          video={video}
+          periods={periods}
+          students={students}
+          questions={page.questions}
+          answers={page.answers}
+          watchCounts={page.watchCounts}
+          now={page.now}
+          teacherEmail={user.email}
+        />
+      </HelperItem>
+    );
+  }
   const semester = await getItemSemester(page.activityId);
   const now = new Date().getTime();
   const whenItOpens = whenOpen(periods, now);

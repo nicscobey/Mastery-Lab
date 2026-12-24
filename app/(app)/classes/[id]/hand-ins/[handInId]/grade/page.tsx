@@ -3,7 +3,7 @@ import { cookies } from "next/headers";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { Grader } from "@/app/ui/grader/grader";
-import { requireTeacher } from "@/lib/auth";
+import { requireClassTeacher } from "@/lib/class-access";
 import { getClassContent } from "@/lib/class-content";
 import { isUuid } from "@/lib/classes";
 import { firstToGrade } from "@/lib/grader";
@@ -38,8 +38,8 @@ export default function GradePage({ params, searchParams }: PageProps<"/classes/
 }
 
 async function Grade({ courseId, handInId, period, student, version }: { courseId: string; handInId: string; period: string | null; student: string | null; version: string | null }) {
-  const user = await requireTeacher();
-  const content = await getClassContent(user.id, courseId);
+  const { teacherId } = await requireClassTeacher(courseId, "see");
+  const content = await getClassContent(teacherId, courseId);
   if (!content || !isUuid(handInId)) notFound();
   const placed = content.handIns.find((h) => h.handInId === handInId);
   if (!placed) notFound();

@@ -13,7 +13,7 @@ import { QuestionRow, type QuestionStats } from "@/app/ui/question-row";
 import { SkillClassForm } from "@/app/ui/skill-sharing";
 import { StatusBadge } from "@/app/ui/student-class-list";
 import { AddQuestionButton } from "@/app/ui/question-types";
-import { requireTeacher } from "@/lib/auth";
+import { requireClassTeacher } from "@/lib/class-access";
 import { getClassContent, getClassSkill, type ClassContent, type ClassSkillDetail } from "@/lib/class-content";
 import { proficientLabel, readiness, sharedEditNote, sharedWithLabel, shortPeriod } from "@/lib/class-units";
 import {
@@ -64,14 +64,14 @@ export default function SkillPage({ params, searchParams }: PageProps<"/classes/
 }
 
 async function Skill({ courseId, skillId, status, undescribed }: { courseId: string; skillId: string; status: QuestionStatus; undescribed: boolean }) {
-  const user = await requireTeacher();
-  const content = await getClassContent(user.id, courseId);
+  const { teacherId } = await requireClassTeacher(courseId, "edit");
+  const content = await getClassContent(teacherId, courseId);
   if (!content) notFound();
   const supabase = await createClient();
   const [detail, objective, passages] = await Promise.all([
     getClassSkill(content, skillId),
-    getObjective(user.id, skillId),
-    skillPassages(supabase, user.id, skillId).catch((): BankPassage[] => []),
+    getObjective(teacherId, skillId),
+    skillPassages(supabase, teacherId, skillId).catch((): BankPassage[] => []),
   ]);
   if (!detail || !objective) notFound();
   const { skill, unit } = detail;

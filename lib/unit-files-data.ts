@@ -1,3 +1,5 @@
+import type { CurrentUser } from "@/lib/auth";
+import { getClassAccess } from "@/lib/class-access";
 import { isUuid } from "@/lib/classes";
 import { CONTENT_FILES_BUCKET } from "@/lib/content-files-data";
 import { createClient } from "@/lib/supabase/server";
@@ -21,20 +23,20 @@ export type UnitFileToOpen = {
   file: { name: string; mime: string; bytes: number; url: string | null; downloadUrl: string | null };
 };
 
-export async function getUnitFileToOpen(noteId: string, userId: string): Promise<UnitFileToOpen | null> {
+export async function getUnitFileToOpen(noteId: string, user: Pick<CurrentUser, "isTeacher">): Promise<UnitFileToOpen | null> {
   if (!isUuid(noteId)) return null;
   const supabase = await createClient();
-  const { data: n, error } = await supabase.from("unit_notes").select("id, kind, title, visible, teacher_id, file_id").eq("id", noteId).maybeSingle();
+  const { data: n, error } = await supabase.from("unit_notes").select("id, kind, title, visible, file_id").eq("id", noteId).maybeSingle();
   if (error) throw new Error("Could not load this file.");
   if (!n || n.kind !== "file" || !n.file_id) return null;
-  const isTeacher = n.teacher_id === userId;
-  // Fail closed: a student only ever opens a shown one (RLS says so too).
-  if (!isTeacher && !n.visible) return null;
   const [{ data: a }, { data: f }] = await Promise.all([
     supabase.from("activities").select("course_id, unit_id").eq("note_id", noteId).maybeSingle(),
     supabase.from("content_files").select("path, name, mime, bytes").eq("id", n.file_id as string).maybeSingle(),
   ]);
   if (!a || !f) return null;
+  const isTeacher = user.isTeacher && (await getClassAccess(a.course_id)) !== null;
+  // Fail closed: a student only ever opens a shown one (RLS says so too).
+  if (!isTeacher && !n.visible) return null;
   const bucket = supabase.storage.from(CONTENT_FILES_BUCKET);
   const name = String(f.name);
   const [course, unit, open, download] = await Promise.all([

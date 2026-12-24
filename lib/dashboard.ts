@@ -156,22 +156,20 @@ export type WatchItem = {
   latestAt: string | null;
 };
 
-/** Students on watch (design §4.4): integrity events since dismissal, plus consistently fast students. */
-export async function getWatchList(teacherId: string): Promise<WatchItem[]> {
+/** Students on watch, of one teacher or (null) in every class they teach or help with (design §4.4): integrity events since dismissal, plus consistently fast students. */
+export async function getWatchList(teacherId: string | null): Promise<WatchItem[]> {
   await io();
   const supabase = await createClient();
+  const eventRows = supabase
+    .from("student_watch_list")
+    .select("assignment_id, student_id, voided_cards, copy_attempts, page_modifications, latest_event_at")
+    .order("latest_event_at", { ascending: false });
+  // Last 20 answers on an assignment under 50% correct (migration 18).
+  const strugglingRows = supabase.from("student_struggling").select("assignment_id, student_id, recent_answers, recent_correct, latest_answer_at");
   const [events, speed, struggling] = await Promise.all([
-    supabase
-      .from("student_watch_list")
-      .select("assignment_id, student_id, voided_cards, copy_attempts, page_modifications, latest_event_at")
-      .eq("teacher_id", teacherId)
-      .order("latest_event_at", { ascending: false }),
+    teacherId ? eventRows.eq("teacher_id", teacherId) : eventRows,
     supabase.from("student_speed_flags").select("student_id, answers, assignments, median_ratio"),
-    // Last 20 answers on an assignment under 50% correct (migration 18).
-    supabase
-      .from("student_struggling")
-      .select("assignment_id, student_id, recent_answers, recent_correct, latest_answer_at")
-      .eq("teacher_id", teacherId),
+    teacherId ? strugglingRows.eq("teacher_id", teacherId) : strugglingRows,
   ]);
   if (events.error || speed.error || struggling.error) throw new Error("Could not load the watch list.");
 

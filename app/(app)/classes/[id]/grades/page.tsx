@@ -1,3 +1,4 @@
+import { EditorsOnly } from "@/app/ui/class-role";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
@@ -53,7 +54,7 @@ export default function GradesPage({ params, searchParams }: PageProps<"/classes
 async function Grades({ courseId, query }: { courseId: string; query: GradesQuery }) {
   const user = await requireUser();
   if (!user.isTeacher) return <StudentGrades studentId={user.id} name={user.displayName} id={courseId} semester={query.semester ?? null} />;
-  const [grades, late] = await Promise.all([getClassGrades(user.id, courseId, query, { testStudents: true }), getLatePolicy(courseId).catch(() => null)]);
+  const [grades, late] = await Promise.all([getClassGrades(courseId, query, { testStudents: true }), getLatePolicy(courseId).catch(() => null)]);
   if (!grades) notFound();
   const policy = late?.applied ?? null;
   const { content, periods, selected, unit, onlyGraded } = grades;
@@ -111,7 +112,11 @@ async function Grades({ courseId, query }: { courseId: string; query: GradesQuer
                 toggleHref={href({ all: onlyGraded })}
               />
               {/* One period, or one chosen: nothing to group. */}
-              {!selected && periods.length > 1 && anyItems && anyStudents && <GroupByPeriod courseId={courseId} initial={grades.byPeriod} />}
+              {!selected && periods.length > 1 && anyItems && anyStudents && (
+                <EditorsOnly settings>
+                  <GroupByPeriod courseId={courseId} initial={grades.byPeriod} />
+                </EditorsOnly>
+              )}
             </div>
             {/* Send to Canvas joins Export CSV here once Canvas sync is built. */}
             {grades.columns.length > 0 && rowCount > 0 && (
@@ -122,7 +127,9 @@ async function Grades({ courseId, query }: { courseId: string; query: GradesQuer
           </div>
 
           {grades.closing && (
-            <SemesterClosing key={JSON.stringify([grades.closing.term, grades.closing.readyAt, grades.closing.closedAt])} courseId={courseId} closing={grades.closing} />
+            <EditorsOnly settings>
+              <SemesterClosing key={JSON.stringify([grades.closing.term, grades.closing.readyAt, grades.closing.closedAt])} courseId={courseId} closing={grades.closing} />
+            </EditorsOnly>
           )}
 
           {periods.length === 0 ? (
@@ -144,7 +151,9 @@ async function Grades({ courseId, query }: { courseId: string; query: GradesQuer
             </Empty>
           ) : (
             <>
-              <UncategorizedItems courseId={courseId} items={grades.uncategorized} categories={grades.setup.categories} />
+              <EditorsOnly>
+                <UncategorizedItems courseId={courseId} items={grades.uncategorized} categories={grades.setup.categories} />
+              </EditorsOnly>
               <p className="text-sm text-slate-600 sideways:order-last" data-testid="class-grade-rule">
                 <span className="font-medium text-slate-900">{grades.semester ? `${termName(grades.semester)} grade` : "Class grade"}:</span>{" "}
                 {grades.setup.categories.length === 0
@@ -155,9 +164,11 @@ async function Grades({ courseId, query }: { courseId: string; query: GradesQuer
                 {dropLines(grades.setup.categories).map((l) => `${l} `)}
                 {grades.setup.letters && `Letters: ${scaleText(grades.setup.letters.scale)}. `}
                 Work counts once it&rsquo;s handed in, graded and shared, due or not. Missing work counts once it&rsquo;s past due.{" "}
-                <Link href={classSettingsPath(courseId)} className="font-medium text-brand-700 hover:text-brand-800">
-                  Change in Settings
-                </Link>
+                <EditorsOnly settings>
+                  <Link href={classSettingsPath(courseId)} className="font-medium text-brand-700 hover:text-brand-800">
+                    Change in Settings
+                  </Link>
+                </EditorsOnly>
               </p>
               <GradeFilterBar
                 courseId={courseId}

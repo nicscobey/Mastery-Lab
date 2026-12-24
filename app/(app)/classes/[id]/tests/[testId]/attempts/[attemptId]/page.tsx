@@ -9,7 +9,7 @@ import { Card } from "@/app/ui/card";
 import { ClassSkeleton } from "@/app/ui/class-header";
 import { LocalTime } from "@/app/ui/local-time";
 import { ScoreOverrideForm } from "@/app/ui/test-student-controls";
-import { requireTeacher } from "@/lib/auth";
+import { requireClassTeacher } from "@/lib/class-access";
 import { getClassContent } from "@/lib/class-content";
 import { isGraded } from "@/lib/graded-answers";
 import { isPlaced, marksLine } from "@/lib/placed-answers";
@@ -48,8 +48,8 @@ export default function TestPaperPage({ params }: PageProps<"/classes/[id]/tests
 }
 
 async function Paper({ courseId, testId, attemptId }: { courseId: string; testId: string; attemptId: string }) {
-  const user = await requireTeacher();
-  const content = await getClassContent(user.id, courseId);
+  const { teacherId } = await requireClassTeacher(courseId, "see");
+  const content = await getClassContent(teacherId, courseId);
   if (!content) notFound();
   const paper = await getTestPaper(content, testId, attemptId);
   if (!paper) notFound();

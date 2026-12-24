@@ -25,10 +25,11 @@ export default function OverviewPage({ params }: PageProps<"/classes/[id]/overvi
 
 async function OverviewTab({ id }: { id: string }) {
   const user = await requireUser();
-  const found = user.isTeacher ? await findTeacherClass(user.id, id) : null;
+  const found = user.isTeacher ? await findTeacherClass(id) : null;
   if (!found) redirect(classPath(id));
   if (found.kind === "period") redirect(classOverviewPath(found.courseId));
-  const [content, setup] = await Promise.all([getClassFrame(user.id, id), getOverviewSetup(id)]);
+  if (!found.access.canEdit) redirect(classPath(id));
+  const [content, setup] = await Promise.all([getClassFrame(found.access.ownerId, id), getOverviewSetup(id)]);
   if (!content) notFound();
   return (
     <div className="space-y-4">

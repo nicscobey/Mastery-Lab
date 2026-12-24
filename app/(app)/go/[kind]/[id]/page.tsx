@@ -23,7 +23,7 @@ export default function GoPage({ params }: PageProps<"/go/[kind]/[id]">) {
 
 async function Go({ kind, id }: { kind: string; id: string }) {
   const user = await requireUser();
-  const target = await itemLinkTarget(user.id, kind, id);
+  const target = await itemLinkTarget(user, kind, id);
   if (target) redirect(target);
   return (
     <>

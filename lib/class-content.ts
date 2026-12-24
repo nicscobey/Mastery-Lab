@@ -1,5 +1,6 @@
 import { GRADED_TYPES } from "@/lib/graded-answers";
 import { io } from "next/cache";
+import { getClassAccess, type ClassAccess } from "@/lib/class-access";
 import { isUuid } from "@/lib/classes";
 import { allRows, rowsFor } from "@/lib/supabase/rows";
 import { isNoteKind } from "@/lib/unit-notes";
@@ -195,22 +196,16 @@ export type ClassFrame = Pick<ClassContent, "course" | "periods" | "units">;
 /** The class's frame and what can be assigned: no skills, resources, headings or text. */
 export type ClassWork = Omit<ClassContent, "skills" | "resources" | "notes" | "otherClasses">;
 
-/** Which of the teacher's things an id names: one of their classes, or one of their periods (with its class). */
-export async function findTeacherClass(
-  teacherId: string,
-  id: string,
-): Promise<{ kind: "course" } | { kind: "period"; courseId: string } | null> {
+/** What an id names, for a teacher: a class they teach or help with, or one of its periods (with its class). */
+export async function findTeacherClass(id: string): Promise<{ kind: "course"; access: ClassAccess } | { kind: "period"; courseId: string } | null> {
   if (!isUuid(id)) return null;
   await io();
-  const supabase = await createClient();
-  const [course, period] = await Promise.all([
-    supabase.from("courses").select("id").eq("id", id).eq("teacher_id", teacherId).maybeSingle(),
-    supabase.from("classes").select("course_id").eq("id", id).eq("teacher_id", teacherId).maybeSingle(),
-  ]);
-  if (course.error || period.error) throw new Error("Could not load this class.");
-  if (course.data) return { kind: "course" };
-  if (period.data) return { kind: "period", courseId: period.data.course_id };
-  return null;
+  const access = await getClassAccess(id);
+  if (access) return { kind: "course", access };
+  const period = await (await createClient()).from("classes").select("course_id").eq("id", id).maybeSingle();
+  if (period.error) throw new Error("Could not load this class.");
+  // A teacher can also be a student in someone else's class: only a class they teach counts.
+  return period.data && (await getClassAccess(period.data.course_id)) ? { kind: "period", courseId: period.data.course_id } : null;
 }
 
 type Db = Awaited<ReturnType<typeof createClient>>;
@@ -839,8 +834,8 @@ export async function getClassSkill(
   };
 }
 
-/** The class a skill lives in (its home), for old /question-bank/[id] links. */
-export async function homeClassOfSkill(teacherId: string, skillId: string): Promise<string | null> {
+/** The class a skill lives in (its home), if the signed-in teacher can open it. */
+export async function homeClassOfSkill(skillId: string): Promise<string | null> {
   if (!isUuid(skillId)) return null;
   await io();
   const supabase = await createClient();
@@ -848,10 +843,9 @@ export async function homeClassOfSkill(teacherId: string, skillId: string): Prom
     .from("learning_objectives")
     .select("course_id")
     .eq("id", skillId)
-    .eq("teacher_id", teacherId)
     .maybeSingle();
   if (error) throw new Error("Could not load this skill.");
-  return data?.course_id ?? null;
+  return data && (await getClassAccess(data.course_id)) ? data.course_id : null;
 }
 
 /**

@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { PageSkeleton } from "@/app/ui/page-top";
 import { NewRubricPage } from "@/app/ui/rubric/rubric-page";
-import { requireTeacher } from "@/lib/auth";
+import { requireClassTeacher } from "@/lib/class-access";
 import { getClassFrame } from "@/lib/class-content";
 import { getRubricStart } from "@/lib/rubric-data";
 
@@ -20,8 +20,8 @@ export default function NewRubric({ params }: PageProps<"/classes/[id]/rubrics/n
 }
 
 async function Start({ courseId }: { courseId: string }) {
-  const user = await requireTeacher();
-  const [content, start] = await Promise.all([getClassFrame(user.id, courseId), getRubricStart()]);
+  const { teacherId } = await requireClassTeacher(courseId, "edit");
+  const [content, start] = await Promise.all([getClassFrame(teacherId, courseId), getRubricStart()]);
   if (!content) notFound();
   return <NewRubricPage courseId={courseId} start={start} />;
 }

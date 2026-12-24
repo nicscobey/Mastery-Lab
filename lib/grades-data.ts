@@ -1,3 +1,4 @@
+import { getClassAccess } from "@/lib/class-access";
 import { io } from "next/cache";
 import { getClassWork, type ClassPeriod, type ClassWork } from "@/lib/class-content";
 import {
@@ -277,8 +278,9 @@ const hasWork = (c: GradeCell) => (c.status !== "not_started" && c.status !== "m
  * `testStudents`: the page also lists each period's Test student once it has
  * done something; the export, saved semester grades and drops never do.
  */
-export async function getClassGrades(teacherId: string, courseId: string, query: GradesQuery, { testStudents = false } = {}): Promise<ClassGrades | null> {
-  const content = await getClassWork(teacherId, courseId);
+export async function getClassGrades(courseId: string, query: GradesQuery, { testStudents = false } = {}): Promise<ClassGrades | null> {
+  const access = await getClassAccess(courseId);
+  const content = access && (await getClassWork(access.ownerId, courseId));
   if (!content) return null;
   await io();
 

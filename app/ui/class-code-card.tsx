@@ -1,3 +1,4 @@
+import { EditorsOnly } from "@/app/ui/class-role";
 import { ConfirmButton, SubmitButton } from "@/app/ui/confirm-button";
 import { CopyCode } from "@/app/ui/copy-code";
 import { secondaryButtonClass } from "@/app/ui/form-styles";
@@ -36,6 +37,7 @@ export function ClassCodeCard({ period }: { period: PeriodCard }) {
         </p>
       </div>
       <div className="flex flex-wrap items-center gap-3">
+        <EditorsOnly>
         {code && (
           <div className="w-52">
             <CopyCode code={code.code} testId={`class-code-${period.id}`} muted={!usable} />
@@ -59,6 +61,7 @@ export function ClassCodeCard({ period }: { period: PeriodCard }) {
             </form>
           </div>
         )}
+        </EditorsOnly>
       </div>
     </section>
   );

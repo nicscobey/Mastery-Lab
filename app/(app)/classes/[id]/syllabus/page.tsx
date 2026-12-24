@@ -13,7 +13,7 @@ import { ReadingUpdated } from "@/app/ui/work-updated";
 import { requireUser } from "@/lib/auth";
 import { getOpenWork } from "@/lib/open-work-data";
 import { findTeacherClass, getClassFrame } from "@/lib/class-content";
-import { classSettingsPath, classSyllabusPath } from "@/lib/paths";
+import { classPath, classSettingsPath, classSyllabusPath } from "@/lib/paths";
 import { getReadingVersion } from "@/lib/reading-version";
 import { getStudentCourses, resolveStudentClass } from "@/lib/student-pages-data";
 import { getSyllabus } from "@/lib/syllabus-data";
@@ -40,9 +40,10 @@ export default function SyllabusPage({ params, searchParams }: PageProps<"/class
 async function SyllabusTab({ id, preview }: { id: string; preview: boolean }) {
   const user = await requireUser();
   if (user.isTeacher) {
-    const found = await findTeacherClass(user.id, id);
+    const found = await findTeacherClass(id);
     if (found?.kind === "period") redirect(classSyllabusPath(found.courseId));
-    const content = found?.kind === "course" ? await getClassFrame(user.id, id) : null;
+    if (found && !found.access.canEdit) redirect(classPath(id));
+    const content = found && (await getClassFrame(found.access.ownerId, id));
     if (!content) notFound();
     const data = await getSyllabus(id);
     if (!data) notFound();

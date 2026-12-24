@@ -6,7 +6,7 @@ import { Suspense } from "react";
 import { ActionButton } from "@/app/ui/action-button";
 import { Card } from "@/app/ui/card";
 import { PassageEditor } from "@/app/ui/passage-editor";
-import { requireTeacher } from "@/lib/auth";
+import { requireClassTeacher } from "@/lib/class-access";
 import { skillPlace } from "@/lib/class-content";
 import { isUuid } from "@/lib/classes";
 import { deletePassage } from "@/lib/passage-actions";
@@ -33,12 +33,12 @@ export default function EditPassagePage({ params }: PageProps<"/classes/[id]/ski
 
 async function EditPassage({ courseId, skillId, passageId }: { courseId: string; skillId: string; passageId: string }) {
   if (!isUuid(passageId)) notFound();
-  const user = await requireTeacher();
+  const { teacherId } = await requireClassTeacher(courseId, "edit");
   const supabase = await createClient();
   const [place, objective, passages] = await Promise.all([
-    skillPlace(user.id, courseId, skillId),
-    getObjective(user.id, skillId),
-    skillPassages(supabase, user.id, skillId),
+    skillPlace(teacherId, courseId, skillId),
+    getObjective(teacherId, skillId),
+    skillPassages(supabase, teacherId, skillId),
   ]);
   const passage = passages.find((p) => p.id === passageId);
   if (!place || !objective || !passage) notFound();

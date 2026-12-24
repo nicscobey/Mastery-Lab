@@ -15,7 +15,7 @@ type Result = { error?: string; retry?: boolean };
 
 /** How many to drop, by category. Returns how many students' grades applying would change. */
 export async function saveDrops(courseId: string, drops: Record<string, number>): Promise<Result & { changes?: number }> {
-  const user = await requireTeacher();
+  await requireTeacher();
   if (
     !isUuid(courseId) ||
     typeof drops !== "object" ||
@@ -27,7 +27,7 @@ export async function saveDrops(courseId: string, drops: Record<string, number>)
   const supabase = await createClient();
   const { error } = await supabase.rpc("save_drop_draft", { p_course_id: courseId, p_drops: drops });
   if (error) return saveError(error);
-  return { changes: await countGradeChanges(user.id, courseId, { drops }) };
+  return { changes: await countGradeChanges(courseId, { drops }) };
 }
 
 export async function applyDrops(courseId: string): Promise<Result> {

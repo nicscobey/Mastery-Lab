@@ -17,8 +17,8 @@ export default function OldActivityPage({ params }: PageProps<"/reviews/[reviewI
 }
 
 async function Redirect({ reviewId, periodId, studentId }: { reviewId: string; periodId: string; studentId: string }): Promise<never> {
-  const user = await requireTeacher();
-  const courseId = await practiceClassOf(user.id, reviewId);
+  await requireTeacher();
+  const courseId = await practiceClassOf(reviewId);
   if (!courseId || !isUuid(studentId)) notFound();
   redirect(practiceStudentPath(courseId, reviewId, periodId, studentId));
 }

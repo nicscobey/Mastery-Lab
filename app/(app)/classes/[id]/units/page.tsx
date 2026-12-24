@@ -5,7 +5,7 @@ import { ClassHeader, ClassSkeleton } from "@/app/ui/class-header";
 import { ToastProvider } from "@/app/ui/toast";
 import { UndescribedPictures } from "@/app/ui/undescribed-pictures";
 import { UnitsBoard, type BoardFilter, type BoardSection } from "@/app/ui/units-board";
-import { requireTeacher } from "@/lib/auth";
+import { requireClassTeacher } from "@/lib/class-access";
 import { getLabPickerCategories } from "@/lib/class-grade-data";
 import { waitingBy } from "@/lib/needs-grading";
 import { getWorkToGrade } from "@/lib/needs-grading-data";
@@ -47,12 +47,12 @@ export default function UnitsPage({ params, searchParams }: PageProps<"/classes/
 }
 
 async function Units({ courseId, show, view }: { courseId: string; show: BoardFilter; view: UnitView }) {
-  const user = await requireTeacher();
+  const { teacherId } = await requireClassTeacher(courseId, "see");
   // Read alongside the class. If it isn't the teacher's class this can fail,
   // and "not found" should win, so the failure only counts when awaited.
   const categories = getLabPickerCategories(courseId);
   categories.catch(() => {});
-  const content = await getClassContent(user.id, courseId);
+  const content = await getClassContent(teacherId, courseId);
   if (!content) notFound();
   const [gradeCategories, toGrade, dues] = await Promise.all([categories, getWorkToGrade(), getCanvasDues(courseId)]);
   return (

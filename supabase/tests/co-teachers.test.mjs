@@ -409,7 +409,7 @@ test('adding, changing and removing a teacher; the last day; leaving; and who he
   // Home: this class's periods, until they say not to.
   assert.deepEqual((await s.as(a, 'select class_id from public.teacher_day()')).map((r) => r.class_id), [c.periods[0].id]);
   await call(a, 'set_class_work_on_home($1, false)', [c.courseId]);
-  assert.deepEqual(await s.as(a, 'select class_id from public.teacher_day()'), []);
+  assert.equal((await call(a, 'my_shared_classes()'))[0].work_on_home, false);
 
   await call(t, "change_class_teacher($1, 'co_teacher', null, null, false)", [id]);
   assert.deepEqual(await call(a, 'class_access($1)', [c.courseId]).then((r) => [r.role, r.all_periods]), ['co_teacher', true]);

@@ -1,3 +1,4 @@
+import { EditorsOnly } from "@/app/ui/class-role";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -7,7 +8,7 @@ import { ClassHeader, ClassSkeleton } from "@/app/ui/class-header";
 import { secondaryButtonClass } from "@/app/ui/form-styles";
 import { PeriodChips } from "@/app/ui/period-chips";
 import { StudentsRoster } from "@/app/ui/students-roster";
-import { requireTeacher } from "@/lib/auth";
+import { requireClassTeacher } from "@/lib/class-access";
 import { classStudentsPath, managePeriodsPath, studentPath } from "@/lib/paths";
 import { getClassStudents } from "@/lib/students";
 
@@ -31,8 +32,8 @@ export default function StudentsPage({ params, searchParams }: PageProps<"/class
 }
 
 async function Students({ courseId, periodId }: { courseId: string; periodId: string | null }) {
-  const user = await requireTeacher();
-  const data = await getClassStudents(user.id, courseId);
+  const { teacherId } = await requireClassTeacher(courseId, "see");
+  const data = await getClassStudents(teacherId, courseId);
   if (!data) notFound();
   const { content, periods } = data;
 
@@ -67,9 +68,11 @@ async function Students({ courseId, periodId }: { courseId: string; periodId: st
           <h2 id="periods" className="text-xl font-bold text-slate-900">
             {selected ? "Period" : "Periods"}
           </h2>
-          <Link href={managePeriodsPath(courseId)} className={secondaryButtonClass}>
-            Manage periods
-          </Link>
+          <EditorsOnly settings>
+            <Link href={managePeriodsPath(courseId)} className={secondaryButtonClass}>
+              Manage periods
+            </Link>
+          </EditorsOnly>
         </div>
         {cards.length === 0 ? (
           <div className="empty-state px-5 py-6 text-sm">

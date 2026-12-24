@@ -95,20 +95,23 @@ export type TeacherCourse = {
   archived: boolean;
   periods: TeacherPeriod[];
   activeStudents: number;
+  /** Handed to another teacher, who is its main teacher now. */
+  handedOver: boolean;
 };
 
 /** The teacher's classes, each with its periods: open first, newest school year first, then by name. */
 export async function getTeacherCourses(teacherId: string): Promise<TeacherCourse[]> {
   await io();
   const supabase = await createClient();
-  const [courses, periods] = await Promise.all([
+  const [courses, periods, handed] = await Promise.all([
     supabase.from("courses").select("id, name, subject, school_year, color, runs, archived_at").eq("teacher_id", teacherId),
     supabase
       .from("class_progress_summary")
       .select("class_id, course_id, name, section, archived, active_students")
       .eq("teacher_id", teacherId),
+    supabase.from("class_staff").select("course_id").eq("role", "main").is("ended_at", null),
   ]);
-  if (courses.error || periods.error) throw new Error("Could not load your classes.");
+  if (courses.error || periods.error || handed.error) throw new Error("Could not load your classes.");
 
   return (courses.data ?? [])
     .map((c) => {
@@ -134,6 +137,7 @@ export async function getTeacherCourses(teacherId: string): Promise<TeacherCours
         runs: toRuns(c.runs),
         archived: c.archived_at !== null,
         periods: mine,
+        handedOver: (handed.data ?? []).some((h) => h.course_id === c.id),
         activeStudents: mine.filter((p) => !p.archived).reduce((n, p) => n + p.activeStudents, 0),
       };
     })

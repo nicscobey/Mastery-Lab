@@ -35,12 +35,14 @@ export async function TeacherDashboard({ userId, displayName, note }: { userId: 
     getDatedWork(),
     getWorkToGrade(),
     getHomeGrading(),
-    getNeedsAttention(userId),
+    getNeedsAttention(),
     getTeacherPosts(),
   ]);
   const showTour = !tutorials.has("teacher_home");
   // Practice and skills are made inside a class: with one class, go straight there.
   const courseIds = [...new Set(day.map((p) => p.courseId))];
+  // A class to help with can be all they have: Home is about it then, not about setting one up.
+  const hasClass = setup.hasClass || day.length > 0;
   const onlyClass = courseIds.length === 1 ? courseIds[0] : null;
   const now = new Date().getTime();
 
@@ -56,7 +58,7 @@ export async function TeacherDashboard({ userId, displayName, note }: { userId: 
             </p>
           </div>
           <div className="flex flex-wrap gap-2">
-            {setup.hasClass && (
+            {hasClass && (
               <Link href={newClassNewsPath()} className={secondaryButtonClass}>
                 Post class news
               </Link>
@@ -70,10 +72,10 @@ export async function TeacherDashboard({ userId, displayName, note }: { userId: 
       </PageTop>
 
       {note}
-      <GettingStarted setup={setup} onlyClass={onlyClass} />
+      {(setup.hasClass || !hasClass) && <GettingStarted setup={setup} onlyClass={onlyClass} />}
       {toGrade && <ShareToGrade byClass={waitingBy(toGrade, "courseId")} />}
       <SchoolCalendarAttention teacherId={userId} />
-      {setup.hasClass && (
+      {hasClass && (
         <HomeColumns
           main={
             <>

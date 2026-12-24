@@ -3,6 +3,8 @@ import type { ClassContent, ClassResource } from "@/lib/class-content";
 import { getLab } from "@/lib/labs/registry";
 import type { FileMap } from "@/lib/rich-render";
 import { createClient } from "@/lib/supabase/server";
+import type { CurrentUser } from "@/lib/auth";
+import { getClassAccess } from "@/lib/class-access";
 import { isUuid } from "@/lib/classes";
 
 // Resources (docs/resources-design.md §4, R3): what the teacher's page, the
@@ -67,17 +69,17 @@ export type StudentResource = {
 };
 
 /** A resource for whoever is signed in: its teacher, or a student of its class once it's visible; null otherwise. */
-export async function getResourceToRead(resourceId: string, userId: string): Promise<StudentResource | null> {
+export async function getResourceToRead(resourceId: string, user: Pick<CurrentUser, "isTeacher">): Promise<StudentResource | null> {
   if (!isUuid(resourceId)) return null;
   const supabase = await createClient();
-  const { data: r, error } = await supabase.from("resources").select("id, title, body_html, visible, teacher_id").eq("id", resourceId).maybeSingle();
+  const { data: r, error } = await supabase.from("resources").select("id, title, body_html, visible").eq("id", resourceId).maybeSingle();
   if (error) throw new Error("Could not load this resource.");
   if (!r) return null;
-  const isTeacher = r.teacher_id === userId;
-  // Fail closed: a student only ever reads a visible one (RLS says so too).
-  if (!isTeacher && !r.visible) return null;
   const { data: a } = await supabase.from("activities").select("course_id, unit_id").eq("resource_id", resourceId).maybeSingle();
   if (!a) return null;
+  const isTeacher = user.isTeacher && (await getClassAccess(a.course_id)) !== null;
+  // Fail closed: a student only ever reads a visible one (RLS says so too).
+  if (!isTeacher && !r.visible) return null;
   const [course, unit] = await Promise.all([
     supabase.from("courses").select("name").eq("id", a.course_id).maybeSingle(),
     a.unit_id ? supabase.from("units").select("title").eq("id", a.unit_id).maybeSingle() : Promise.resolve({ data: null }),

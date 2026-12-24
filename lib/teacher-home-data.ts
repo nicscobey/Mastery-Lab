@@ -3,6 +3,7 @@ import { io } from "next/cache";
 import type { PeriodChoice } from "@/app/ui/class-news/post-form";
 import { getAttentionFlags, targetOf } from "@/lib/attention";
 import { getWatchList } from "@/lib/dashboard";
+import { getSharedClasses } from "@/lib/class-staff-data";
 import { getHomeDismissals, stillDismissed } from "@/lib/home-dismissals";
 import { attentionRows, type AttentionRow, type DatedWork, type DayPeriod } from "@/lib/home-items";
 import { getLab } from "@/lib/labs/registry";
@@ -16,7 +17,8 @@ import { createClient } from "@/lib/supabase/server";
 
 type Row = Record<string, unknown>;
 
-export const getTeacherDay = cache(async (): Promise<DayPeriod[]> => {
+/** Every open period they teach or help in, today. */
+export const getEveryPeriod = cache(async (): Promise<DayPeriod[]> => {
   await io();
   const supabase = await createClient();
   const { data, error } = await supabase.rpc("teacher_day");
@@ -32,6 +34,15 @@ export const getTeacherDay = cache(async (): Promise<DayPeriod[]> => {
     startsAt: (r.starts_at as string | null) ?? null,
     endsAt: (r.ends_at as string | null) ?? null,
   }));
+});
+
+/** The classes another teacher shares that they've taken off their Home. */
+const notOnHome = async () => new Set((await getSharedClasses()).filter((c) => !c.workOnHome).map((c) => c.id));
+
+/** The periods on their Home. */
+export const getTeacherDay = cache(async (): Promise<DayPeriod[]> => {
+  const [periods, off] = await Promise.all([getEveryPeriod(), notOnHome()]);
+  return periods.filter((p) => !off.has(p.courseId));
 });
 
 export const getDatedWork = cache(async (): Promise<DatedWork[]> => {
@@ -63,8 +74,8 @@ export const getDatedWork = cache(async (): Promise<DatedWork[]> => {
 export type DismissedStudent = { id: string; group: "help" | "check"; /** Null: across classes. */ periodId: string | null; name: string; where: string; why: string };
 
 /** Needs attention, and what was dismissed from it in the last 30 days and hasn't come back. */
-export const getNeedsAttention = cache(async (teacherId: string): Promise<{ rows: AttentionRow[]; dismissed: DismissedStudent[] }> => {
-  const [flags, watch, day, dismissals] = await Promise.all([getAttentionFlags(teacherId), getWatchList(teacherId), getTeacherDay(), getHomeDismissals()]);
+export const getNeedsAttention = cache(async (): Promise<{ rows: AttentionRow[]; dismissed: DismissedStudent[] }> => {
+  const [flags, watch, day, dismissals] = await Promise.all([getAttentionFlags(null), getWatchList(null), getTeacherDay(), getHomeDismissals()]);
   const places = new Map(day.map((p) => [p.periodId, { courseId: p.courseId, course: p.course, period: p.period }]));
   // Archived periods and past years aren't on Home.
   const rows = attentionRows(
@@ -93,9 +104,9 @@ export type GradingRow = ToGradeItem & { dismissedId: string | null };
 
 /** Work to grade on Home: null when it couldn't be read. A dismissed item comes back when newer work is handed in. */
 export const getHomeGrading = cache(async (): Promise<GradingRow[] | null> => {
-  const [rows, dismissals] = await Promise.all([getWorkToGrade(), getHomeDismissals()]);
+  const [rows, dismissals, off] = await Promise.all([getWorkToGrade(), getHomeDismissals(), notOnHome()]);
   if (!rows) return null;
-  return toGradeItems(rows).map((i) => ({
+  return toGradeItems(rows.filter((r) => !off.has(r.courseId))).map((i) => ({
     ...i,
     dismissedId: stillDismissed(dismissals, "grading", i.key, i.handedInAt[0] ?? null) ? (dismissals.find((d) => d.kind === "grading" && d.key === i.key)?.id ?? null) : null,
   }));
@@ -103,7 +114,10 @@ export const getHomeGrading = cache(async (): Promise<GradingRow[] | null> => {
 
 /** Every open period a post can go to, by class. */
 export async function getPeriodChoices(): Promise<PeriodChoice[]> {
-  return (await getTeacherDay())
+  const [periods, shared] = await Promise.all([getEveryPeriod(), getSharedClasses()]);
+  const helping = new Set(shared.filter((c) => c.role === "helper").map((c) => c.id));
+  return periods
+    .filter((p) => !helping.has(p.courseId))
     .map((p) => ({ classId: p.periodId, courseId: p.courseId, course: p.course, period: p.period, students: p.students }))
     .sort((a, b) => a.course.localeCompare(b.course) || a.period.localeCompare(b.period, undefined, { numeric: true }));
 }
