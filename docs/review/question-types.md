@@ -295,6 +295,8 @@ By hand: import the course, assign a practice whose passage has a PhET activity,
 and use the activity as a student in Chrome and Safari. Then open a passage
 with a PBS link.
 
+Parts 10 and 11 below: **Live Dec 23, 2026** (`2267560`): [GitHub, all jobs](https://github.com/nicscobey/Mastery-Lab/actions/runs/51479668289) passed (browser 736, 0 failed; database 809; unit 996), and Mac-only 72 passed, 0 failed. Specs 74, 82-answer-feedback and 83-studio-videos were also run in WebKit on the Mac (28 passed, 0 failed). All 20 functions on the live database match the migrations, and no stored answer or score changed.
+
 # Part 10: feedback for each answer (Dec 23, 2026)
 
 - **On a question with choices** (one answer, true or false, all that apply):

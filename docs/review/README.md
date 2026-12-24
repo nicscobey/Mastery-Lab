@@ -25,6 +25,15 @@ Each has a recommended answer in the place named.
 9. ~~Cleaning up unused picture files~~ **Answered Dec 20: clean up.**
    Built on `picture-cleanup` (below).
 
+# Feedback for each answer, and Canvas Studio videos (Dec 23, 2026): live
+
+Branch `claude/studio-videos`. Review and hand tests: `docs/review/question-types.md`,
+parts 10 and 11. Two migrations, database first.
+
+- A switch on each question with choices, and a class default that starts off.
+- Explanations now also show in quizzes and tests, with the right answers.
+- Each Canvas Studio video becomes a video lesson that says what it still needs.
+
 # Answers you grade, files, matching, order, groups, click the picture (Dec 23, 2026): live
 
 Branch `claude/question-types-links`. Review and hand tests: `docs/review/question-types.md`,
