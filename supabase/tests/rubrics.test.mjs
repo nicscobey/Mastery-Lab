@@ -33,7 +33,7 @@ const RUBRIC = {
 const create = async (t, course, rubric = RUBRIC, start = null) =>
   (await one(t, 'select public.create_rubric($1, $2::jsonb, $3::jsonb) as id', [course, JSON.stringify(rubric), start && JSON.stringify(start)])).id;
 const save = async (t, item, settings) => (await one(t, 'select public.save_hand_in($1, $2::jsonb) as r', [item, JSON.stringify(settings)])).r;
-const use = (t, item, extra = {}, rubric = RUBRIC) => save(t, item, { rubric_use: { rubric, ...extra } });
+const putOn = (t, item, extra = {}, rubric = RUBRIC) => save(t, item, { rubric_use: { rubric, ...extra } });
 const grade = async (t, version, points, total, comments = [], note = '') =>
   (await one(t, 'select public.grade_hand_in($1, $2::jsonb, $3::jsonb, $4, $5) as r', [version, JSON.stringify(points), JSON.stringify(comments), total, note])).r;
 const stored = async (t, version) => one(t, 'select rubric_points, rubric_comments, total::float as total, graded_at, out_of::float as out_of, scored_with, regrade from public.hand_in_grades where version_id = $1', [version]);
@@ -55,7 +55,7 @@ async function setup(extra = {}, rubric = RUBRIC) {
   const [p] = c.periods;
   const { id: unit } = await one(t, 'select public.create_unit($1, $2) as id', [c.courseId, 'Unit 1']);
   const { id: item } = await one(t, 'select public.new_hand_in($1, $2, null, $3) as id', [c.courseId, unit, 'Lab write-up']);
-  await use(t, item, extra, rubric);
+  await putOn(t, item, extra, rubric);
   const { id: aid } = await one(t, 'select public.assign_hand_in($1, $2, $3, $4) as id', [item, p.id, at(-1), at(24)]);
   const a = await enrollStudent(s, p.code, 'ana');
   const b = await enrollStudent(s, p.code, 'ben');
@@ -138,16 +138,16 @@ test('on a hand-in: it sets the points or not, students see it before only when 
   const mine = async () => one(x.a, 'select points::float as points, rubric, rubric_look from public.my_hand_ins where hand_in_assignment_id = $1', [x.aid]);
   assert.deepEqual(await mine(), { points: 10, rubric: RUBRIC.rows, rubric_look: { name: 'Lab report', scoring: 'points', order: 'high', sets_score: true, show_total: true, self_score: false } });
   assert.equal((await s.as(x.a, 'select * from public.hand_in_rubrics')).length, 0);
-  await use(x.t, x.item, { show_before: false });
+  await putOn(x.t, x.item, { show_before: false });
   assert.deepEqual((await mine()).rubric, []);
   // Only feedback: the points are the teacher's own.
   await save(x.t, x.item, { rubric_use: { rubric: RUBRIC, sets_score: false }, points: 25 });
   assert.equal((await mine()).points, 25);
-  assert.equal((await use(x.t, x.item, { sets_score: true }, { ...RUBRIC, scoring: 'feedback' })).rubric_use.sets_score, false);
-  await rejects(use(x.t, x.item, {}, { ...RUBRIC, rows: [RUBRIC.rows[2]] }), '22023', /row with points/);
+  assert.equal((await putOn(x.t, x.item, { sets_score: true }, { ...RUBRIC, scoring: 'feedback' })).rubric_use.sets_score, false);
+  await rejects(putOn(x.t, x.item, {}, { ...RUBRIC, rows: [RUBRIC.rows[2]] }), '22023', /row with points/);
   // A copy of the class's rubric: linked for its owner only, and it changes only when asked.
   const id = await create(x.t, x.c.courseId);
-  const kept = (await use(x.t, x.item, { rubric_id: id })).rubric_use;
+  const kept = (await putOn(x.t, x.item, { rubric_id: id })).rubric_use;
   assert.equal(kept.rubric_id, id);
   await s.as(x.t, 'select public.save_rubric($1, $2::jsonb)', [id, JSON.stringify({ ...RUBRIC, rows: [row('Question', 8)] })]);
   assert.equal((await mine()).points, 10);
@@ -202,11 +202,11 @@ test('changing the rubric after grading: scores stay, out of what they were, or 
   await grade(x.t, x.vb, [2, null, null], null);
   // Words only: nothing is set aside.
   const words = { ...RUBRIC, rows: [{ ...RUBRIC.rows[0], desc: 'New words' }, ...RUBRIC.rows.slice(1)] };
-  await use(x.t, x.item, {}, words);
+  await putOn(x.t, x.item, {}, words);
   assert.equal((await stored(x.t, x.va)).out_of, null);
 
   const bigger = { ...RUBRIC, rows: [row('Method', 10), RUBRIC.rows[0], RUBRIC.rows[1], RUBRIC.rows[2]] };
-  await use(x.t, x.item, { regrade: 'keep' }, bigger);
+  await putOn(x.t, x.item, { regrade: 'keep' }, bigger);
   let g = await stored(x.t, x.va);
   assert.deepEqual([g.out_of, g.total, g.rubric_points, g.regrade, g.scored_with.rubric.rows.length], [10, 7, [4, 3, null], null, 3]);
   assert.deepEqual(await cell(x, x.a), { status: 'graded', to_grade: false, pct: 70, earned: 7, of: 10 });
@@ -234,9 +234,9 @@ test('changing the rubric after grading: scores stay, out of what they were, or 
   assert.deepEqual(await cell(x, x.a), { status: 'graded', to_grade: false, pct: 95, earned: 19, of: 20 });
 
   // All of them again, then changed back: nothing is left waiting.
-  await use(x.t, x.item, { regrade: 'redo' }, RUBRIC);
+  await putOn(x.t, x.item, { regrade: 'redo' }, RUBRIC);
   assert.equal((await cell(x, x.a)).to_grade, true);
-  await use(x.t, x.item, { regrade: 'keep' }, bigger);
+  await putOn(x.t, x.item, { regrade: 'keep' }, bigger);
   g = await stored(x.t, x.va);
   assert.deepEqual([g.out_of, g.regrade], [null, null]);
   // Taken off: the score keeps its rubric.
@@ -263,7 +263,7 @@ test('students score themselves: once handed in, until the score is out, and it 
   await rejects(send(x.a, x.va, [4, 6, null]), '23514');
   m = await mine(x.a);
   assert.deepEqual([m.open, m.points], [false, [4, 3, null]]);
-  await use(x.t, x.item, { self_score: false });
+  await putOn(x.t, x.item, { self_score: false });
   assert.equal(await mine(x.b), null);
   await rejects(send(x.b, x.vb, [4, 6, null]), '42501');
 });
@@ -331,7 +331,7 @@ test('merging two classes brings the rubrics along', async () => {
 test('a kept score that is cleared moves to the rubric as it is now', async () => {
   const x = await setup();
   await grade(x.t, x.va, [4, 3, null], 7, ['', 'Units?', '']);
-  await use(x.t, x.item, { regrade: 'keep' }, { ...RUBRIC, rows: [row('Method', 10), ...RUBRIC.rows] });
+  await putOn(x.t, x.item, { regrade: 'keep' }, { ...RUBRIC, rows: [row('Method', 10), ...RUBRIC.rows] });
   await grade(x.t, x.va, [4, null, null], null, ['', 'Units?', '']);
   const g = await stored(x.t, x.va);
   assert.deepEqual([g.out_of, g.scored_with, g.total, g.rubric_points], [null, null, null, [null, 4, null, null]]);

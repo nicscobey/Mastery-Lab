@@ -55,7 +55,7 @@ test.describe("student", () => {
   test.use({ storageState: authFile("student"), viewport: { width: 1280, height: 900 } });
   test("screenshot: student class page", async ({ page }) => {
     await page.goto(`/classes/${chem.id}`);
-    await expect(page.getByText("Moles practice").first()).toBeVisible();
+    await expect(page.getByRole("main").getByText("Moles practice").first()).toBeVisible();
     await settled(page);
     await page.screenshot({ path: path.join(screenshotDir, "09-student-class.png"), fullPage: true });
   });

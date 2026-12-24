@@ -127,7 +127,9 @@ test("4. at phone width the work comes first, the comments below, and nothing ru
   const panelBox = (await page.getByTestId("feedback-panel").boundingBox())!;
   expect(panelBox.y).toBeGreaterThan(workBox.y + workBox.height - 1);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(391);
-  // Tapping comment 1 scrolls back up to its pin.
+  // Tapping comment 1 scrolls back up to its pin. Both pages are drawn first: the list moves while they take their size.
+  await page.getByTestId("feedback-comment").first().scrollIntoViewIfNeeded();
+  await expect(work.locator('[data-testid="grader-page"][data-drawn="true"]')).toHaveCount(2, { timeout: 15_000 });
   await page.getByTestId("feedback-comment").first().click();
   await expect(work.locator('[data-testid="mark-pin"][data-number="1"]')).toBeInViewport();
 });

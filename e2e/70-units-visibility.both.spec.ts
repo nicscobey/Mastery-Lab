@@ -167,13 +167,14 @@ test("4. the unit's eye: hidden, the student sees none of it; shown, they see wh
 
   const { student, context } = await asStudent(page);
   await student.goto(`/classes/${chem.id}/work`);
-  await expect(student.getByText("Moles practice").first()).toBeVisible();
+  // On the page itself: the closed News list names it too.
+  await expect(student.getByRole("main").getByText("Moles practice").first()).toBeVisible();
   await expect(student.getByText(unitName(browserName))).toHaveCount(0);
   await expect(student.getByText(notesName(browserName))).toHaveCount(0);
 
   // See as a student, Period 2: the same.
   await seePeriodTwo(page);
-  await expect(page.getByText("Moles practice").first()).toBeVisible();
+  await expect(page.getByRole("main").getByText("Moles practice").first()).toBeVisible();
   await expect(page.getByText(unitName(browserName))).toHaveCount(0);
   await leaveStudentView(page);
 

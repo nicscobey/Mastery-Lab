@@ -27,7 +27,7 @@ async function refuseBrowserDatabase(page: Page): Promise<string[]> {
 let g: GraderClass;
 test.beforeAll(async ({ browserName }) => {
   test.setTimeout(120_000);
-  g = await seedGraderClass({ students: 2, pages: 1, label: `g85-${browserName}` });
+  g = await seedGraderClass({ students: 2, pages: 1, label: `g85-${browserName}`, rubric: false });
 });
 
 test("1. the grader saves a score and a note and opens another student, with the browser's database calls refused", async ({ page }) => {

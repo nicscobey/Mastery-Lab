@@ -77,7 +77,7 @@ export async function seedObserver(studentId: string): Promise<{ email: string }
   }
 }
 
-export async function seedGraderClass({ students: count, pages, label }: { students: number; pages: number; label: string }): Promise<GraderClass> {
+export async function seedGraderClass({ students: count, pages, label, rubric = true }: { students: number; pages: number; label: string; /** Off: scored with one box, out of 10. */ rubric?: boolean }): Promise<GraderClass> {
   const local = localSupabase();
   process.env.DATABASE_URL = local.dbUrl;
   const { Session } = await import("../supabase/tests/lib/db.mjs");
@@ -99,7 +99,7 @@ export async function seedGraderClass({ students: count, pages, label }: { stude
     const { id: handInId } = await one(teacher.id, "select public.new_hand_in($1, $2, null, $3) as id", [course.courseId, unit, "Cell diagram"]);
     await s.as(teacher.id, "select public.save_hand_in($1, $2::jsonb)", [
       handInId,
-      JSON.stringify({ instructions: "Label every part.", rubric: [{ title: "Labels", points: 4 }, { title: "Drawing", points: 6 }] }),
+      JSON.stringify({ instructions: "Label every part.", ...(rubric ? { rubric: [{ title: "Labels", points: 4 }, { title: "Drawing", points: 6 }] } : { points: 10 }) }),
     ]);
     const now = Date.now();
     const { id: assignmentId } = await one(teacher.id, "select public.assign_hand_in($1, $2, $3, $4) as id", [

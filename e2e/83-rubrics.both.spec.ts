@@ -30,7 +30,11 @@ const shot = (page: Page, name: string) => page.screenshot({ path: `test-results
 const noSideways = async (page: Page) => expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(1);
 const row = (page: Page, title: string) => seen(page, "score-row").filter({ hasText: title });
 const saved = (page: Page) => expect(seen(page, "grader-save")).toHaveAttribute("data-state", "saved", { timeout: 15_000 });
-const grade = (page: Page, student: number) => page.goto(`/classes/${g.courseId}/hand-ins/${g.handInId}/grade?period=${g.periodId}&student=${g.students[student].id}`);
+/** Opens the grader on a student; it takes keys and clicks once their page is drawn. */
+const grade = async (page: Page, student: number) => {
+  await page.goto(`/classes/${g.courseId}/hand-ins/${g.handInId}/grade?period=${g.periodId}&student=${g.students[student].id}`);
+  await expect(seen(page, "grader-page").first()).toHaveAttribute("data-drawn", "true", { timeout: 15_000 });
+};
 
 test("1. a rubric from a ready-made one: levels fill in, each row has its own number, and changes save", async ({ page }) => {
   await signIn(page, g.teacherEmail);
@@ -131,6 +135,24 @@ test("4. grading: a click or a key a row, a comment on one, and what the student
   await expect(seen(page, "grader-rows-total")).toHaveText("20 of 20");
   await saved(page);
 
+  // Before the page's scripts arrive the rows take no scores, so none can vanish unsaved.
+  let release = () => {};
+  const held = new Promise<void>((resolve) => (release = resolve));
+  await page.route(/\/_next\/static\/.*\.js/, async (route) => {
+    await held;
+    await route.continue();
+  });
+  await page.reload({ waitUntil: "commit" });
+  // Safari keeps the rows hidden until the scripts are here, so by what's in the page.
+  const early = page.getByTestId("score-row").filter({ hasText: "Calculations" });
+  const typedPoints = early.getByLabel(/^Calculations points/);
+  await expect(typedPoints).toHaveValue("6");
+  await expect(typedPoints).toBeDisabled();
+  await expect(early.getByLabel("Partly, 3 points")).toBeDisabled();
+  release();
+  await expect(typedPoints).toBeEnabled();
+  await page.unroute(/\/_next\/static\/.*\.js/);
+
   await page.goto(`/classes/${g.courseId}/hand-ins/${g.handInId}?tab=results`);
   const results = seen(page, "row-results");
   await expect(results).toContainText("2 of 3 students graded.");
@@ -219,9 +241,13 @@ test("7. from a spreadsheet, shared, printed, put away", async ({ page }) => {
   await page.getByRole("button", { name: "Share or copy" }).click();
   await page.getByRole("radio", { name: /Every teacher at my school/ }).check();
   await shot(page, "rubric-share");
+  // The page refreshes once it's shared; leaving during that would bring Safari back to it.
+  const here = new URL(page.url()).pathname;
+  const refreshed = page.waitForResponse((r) => r.request().method() === "GET" && new URL(r.url()).pathname === here);
   await seen(page, "share-rubric").getByRole("button", { name: "Share", exact: true }).click();
   await expect(seen(page, "share-rubric")).toHaveCount(0);
-  const id = page.url().split("/").pop();
+  await (await refreshed).finished();
+  const id = here.split("/").pop();
   await page.goto(`/print/rubrics/${id}`);
   await expect(page.getByText("Everyone hears.").filter({ visible: true }).first()).toBeVisible();
   await shot(page, "rubric-print");
