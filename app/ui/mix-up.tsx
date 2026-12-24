@@ -155,13 +155,13 @@ export function MixUp({
           </div>
         </div>
         {how !== "any" && (
-          <div className="mt-4">
-            <label className="block font-semibold" htmlFor={`${id}-from`}>
+          <div className="mt-3 ml-8">
+            <label className="mr-2" htmlFor={`${id}-from`}>
               Levels from
             </label>
             <select
               id={`${id}-from`}
-              className="box-input mt-1.5 max-w-full px-2"
+              className="box-input max-w-full px-2"
               value={from ?? facts?.choices[0]?.id ?? ""}
               disabled={!facts}
               onChange={(e) => {
