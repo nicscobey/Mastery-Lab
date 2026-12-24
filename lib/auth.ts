@@ -2,6 +2,7 @@ import { cache } from "react";
 import { io } from "next/cache";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
+import { endedByAdmin } from "@/lib/supabase/signed-out";
 
 export type AppRole = "student" | "teacher" | "admin" | "parent";
 
@@ -46,6 +47,8 @@ export const getCurrentUser = cache(async (): Promise<CurrentUser | null> => {
     supabase.from("profiles").select("display_name").eq("id", claims.sub).maybeSingle(),
     supabase.from("user_roles").select("role").eq("user_id", claims.sub),
   ]);
+  // An admin ended this sign-in: forget it, then to Sign in.
+  if (endedByAdmin(profile.error) || endedByAdmin(roles.error)) redirect("/auth/signed-out");
 
   const email = typeof claims.email === "string" ? claims.email : null;
   const roleList = (roles.data ?? []).map((row: { role: AppRole }) => row.role);

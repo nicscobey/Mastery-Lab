@@ -196,13 +196,16 @@ const RPCS = [
   'create_rubric', 'save_rubric', 'copy_rubric', 'share_rubric', 'set_rubric_archived', 'delete_rubric', 'shared_rubrics', 'other_teachers',
   'rubric_uses', 'update_rubric_uses', 'grade_hand_in', 'regrade_hand_in', 'my_hand_in_self_score', 'send_hand_in_self_score',
   'grade_test_answer_rubric', 'observer_hand_in_rubric',
+  // Admin › People (docs/admin-pages-design.md). check_sign_in runs before every request.
+  'admin_people', 'admin_person', 'admin_set_sign_in', 'admin_sign_out_everywhere', 'admin_rename_person', 'admin_change_email', 'admin_set_admin',
+  'check_sign_in',
 ].sort();
 // The daily calendar sync has no session: anon, and each refuses without the sync key.
 // The hand-in phone (H2) has no session either: each refuses without a live code.
 // The daily cleanup of unused pictures and files likewise (claim and finish need the
 // key; file_cleanup_may_remove is the bucket's rule for Storage's removal as anon).
 const ANON_RPCS = [
-  'add_hand_in_phone_page', 'calendar_feed', 'calendars_to_sync', 'claim_unused_files', 'file_cleanup_may_remove',
+  'add_hand_in_phone_page', 'calendar_feed', 'calendars_to_sync', 'check_sign_in', 'claim_unused_files', 'file_cleanup_may_remove',
   'finish_file_cleanup', 'hand_in_phone_info', 'keep_alive',
   'record_school_calendar_sync_error_by_key', 'redeem_hand_in_phone_code', 'sync_school_calendar_by_key',
 ];
@@ -292,10 +295,10 @@ after(async () => {
   await s.close();
 });
 
-test('153 tables, all with RLS enabled', async () => {
+test('155 tables, all with RLS enabled', async () => {
   const rows = await s.query(`select c.relname, c.relrowsecurity from pg_class c
     join pg_namespace n on n.oid = c.relnamespace where n.nspname = 'public' and c.relkind = 'r'`);
-  assert.equal(rows.length, 153);
+  assert.equal(rows.length, 155);
   assert.deepEqual(rows.filter((r) => !r.relrowsecurity).map((r) => r.relname), []);
 });
 
@@ -310,10 +313,10 @@ test('RLS policies are SELECT-only and cover every table except the two wrong-co
   assert.deepEqual(uncovered.map((r) => r.relname), ['enrollment_code_attempts', 'hand_in_code_guesses']);
 });
 
-test('authenticated: SELECT on 146 tables (not calendar_feeds or parent_family_codes) + teacher_invitations without code_hash; no other table privilege', async () => {
+test('authenticated: SELECT on 148 tables (not calendar_feeds or parent_family_codes) + teacher_invitations without code_hash; no other table privilege', async () => {
   const full = await s.query(`select c.relname from pg_class c join pg_namespace n on n.oid = c.relnamespace
     where n.nspname = 'public' and c.relkind = 'r' and has_table_privilege('authenticated', c.oid, 'SELECT')`);
-  assert.equal(full.length, 146);
+  assert.equal(full.length, 148);
   assert.ok(!full.some((r) => ['calendar_feeds', 'enrollment_code_attempts', 'parent_family_codes', 'teacher_invitations'].includes(r.relname)));
   const cols = await s.query(`select column_name from information_schema.column_privileges
     where grantee = 'authenticated' and table_schema = 'public' and table_name = 'teacher_invitations'
@@ -335,7 +338,7 @@ test('authenticated: SELECT on 146 tables (not calendar_feeds or parent_family_c
   assert.deepEqual(writes, []);
 });
 
-test('anon and service_role: no table, column, sequence or private-schema access; anon executes only calendar_feed, keep_alive, the calendar sync and the hand-in phone', async () => {
+test('anon and service_role: no table, column, sequence or private-schema access; anon executes only calendar_feed, keep_alive, the calendar sync, the hand-in phone and the check before every request; service_role only that check', async () => {
   for (const role of ['anon', 'service_role']) {
     const tables = await s.query(`select c.relname from pg_class c join pg_namespace n on n.oid = c.relnamespace
       where n.nspname in ('public', 'private') and c.relkind in ('r', 'v', 'S')
@@ -344,13 +347,13 @@ test('anon and service_role: no table, column, sequence or private-schema access
     assert.deepEqual(tables, [], `${role} has table access`);
     const fns = await s.query(`select p.proname from pg_proc p join pg_namespace n on n.oid = p.pronamespace
       where n.nspname in ('public', 'private') and has_function_privilege($1, p.oid, 'EXECUTE') order by 1`, [role]);
-    assert.deepEqual(fns.map((f) => f.proname), role === 'anon' ? ANON_RPCS : [], `${role} can execute functions`);
+    assert.deepEqual(fns.map((f) => f.proname), role === 'anon' ? ANON_RPCS : ['check_sign_in'], `${role} can execute functions`);
     const [{ usage }] = await s.query(`select has_schema_privilege($1, 'private', 'USAGE') as usage`, [role]);
     assert.equal(usage, false);
   }
 });
 
-test('authenticated can execute exactly the 422 RPCs, 56 RLS helpers and 18 view helpers; no function is executable by PUBLIC', async () => {
+test('authenticated can execute exactly the 430 RPCs, 56 RLS helpers and 18 view helpers; no function is executable by PUBLIC', async () => {
   const rows = await s.query(`select n.nspname, p.proname from pg_proc p join pg_namespace n on n.oid = p.pronamespace
     where n.nspname in ('public', 'private') and has_function_privilege('authenticated', p.oid, 'EXECUTE')
     order by 1, 2`);
