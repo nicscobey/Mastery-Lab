@@ -39,7 +39,7 @@ export function EndedNote({ ended, text }: { ended: EndedClass; text: string }) 
 export function EndedClassHeader({ course, ended, tab }: { course: StudentCourse; ended: EndedClass; tab: string }) {
   const tabs = [
     { id: "work", label: "Unit work", href: classWorkPath(course.id) },
-    { id: "skills", label: "My skills", href: studentSkillsPath(course.id) },
+    ...(course.skills.length > 0 || tab === "skills" ? [{ id: "skills", label: "My skills", href: studentSkillsPath(course.id) }] : []),
     { id: "grades", label: "Grades", href: classGradesPath(course.id) },
     ...(course.hasSyllabus || tab === "syllabus" ? [{ id: "syllabus", label: "Syllabus", href: classSyllabusPath(course.id) }] : []),
   ];

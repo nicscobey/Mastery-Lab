@@ -40,7 +40,12 @@ export async function seedClassOverview(label: string): Promise<ClassOverview> {
     const [{ id: period2 }] = await s.owner("select id from public.classes where course_id = $1", [courseId]);
     const one = async (sql: string, params: unknown[] = []) => (await s.as(t, sql, params))[0];
     const make = async (sql: string, params: unknown[] = []): Promise<string> => (await one(sql, params)).id;
-    const period3 = await make("select public.create_class(p_name => $1, p_section => 'Period 3', p_school_year => '2026-27') as id", [family.courseName]);
+    // Only an admin adds a period.
+    const [{ id: period3 }] = await s.owner(
+      `insert into public.classes (teacher_id, course_id, name, section, school_year)
+       select c.teacher_id, c.course_id, c.name, 'Period 3', c.school_year from public.classes c where c.id = $1 returning id`,
+      [period2],
+    );
 
     // School days alternate between Day A (Period 2) and Day B (Period 3).
     const days = weekdays(24);

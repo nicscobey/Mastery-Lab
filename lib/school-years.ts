@@ -113,11 +113,11 @@ export type TermRow = {
 
 /** One line for each semester (or quarter) of a year with dates. */
 export function termRows(y: SchoolYear, closing: AdminClosing): TermRow[] {
-  const has = new Set<Term>([...closing.classes.map((c) => c.term), ...y.left.map((l) => l.term), ...(y.terms === "quarters" ? ([11, 12, 1, 13, 14, 2] as Term[]) : y.terms === "semesters" ? ([1, 2] as Term[]) : [])]);
-  if (!y.dates) return [];
+  const has = new Set<Term>([...closing.classes.map((c) => c.term), ...y.left.map((l) => l.term), ...(!y.dates ? [] : y.terms === "quarters" ? ([11, 12, 1, 13, 14, 2] as Term[]) : y.terms === "semesters" ? ([1, 2] as Term[]) : [])]);
   const { dates } = y;
   return CLOSABLE.filter((t) => has.has(t)).map((t) => {
-    const days = termDays(dates, t);
+    // Without the school's dates, only classes with their own have semesters.
+    const days = dates && termDays(dates, t);
     const ended = closing.classes.filter((c) => c.term === t);
     const open = ended.filter((c) => !c.closedAt);
     const ready = open.filter((c) => c.readyAt).length;
@@ -127,7 +127,7 @@ export function termRows(y: SchoolYear, closing: AdminClosing): TermRow[] {
       const done = ended.length - open.length;
       return { ...row, warn: "Ended, not closed.", says: `${ready} of ${classCount(open.length)} ${open.length === 1 ? "is" : "are"} ready.${done > 0 ? ` ${done} already closed.` : ""}` };
     }
-    if (!days) return { ...row, says: "" };
+    if (!dates || !days) return { ...row, says: "Only classes with their own dates have it." };
     return { ...row, says: dates.today < days.from ? `Starts ${dayText(days.from)}` : dates.today > days.to ? "Ended. No class has it." : "Going on now" };
   });
 }

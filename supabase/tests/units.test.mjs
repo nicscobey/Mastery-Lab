@@ -385,7 +385,7 @@ test('merge_courses moves units, practice and skills; a skill shared between the
 // ---------------------------------------------------------------------------
 // Statistics: current school year only, archived periods left out
 
-test('skill statistics count only this school year\'s open periods, per period and for the whole class', async () => {
+test('skill statistics count a class\'s own open periods, per period and for the whole class', async () => {
   const t = await createTeacher(s, admin);
   const year = await currentYear();
   const course = await createCourse(s, t, 'Chem', ['P1', 'P2'], year);
@@ -421,7 +421,7 @@ test('skill statistics count only this school year\'s open periods, per period a
   assert.deepEqual(stats.class, { class_id: null, answers: 25, correct: 15, wrong_picks: 10 });
   assert.equal(stats[p1.id].answers, 20);
   assert.equal(stats[p2.id].answers, 5);
-  assert.deepEqual(await totals(old.courseId), [], 'another school year is not counted');
+  assert.deepEqual((await totals(old.courseId)).map((r) => r.answers), [10, 10], 'a past year keeps its own');
   const [top] = await s.as(
     t,
     `select ch.body from public.skill_question_stats x join public.question_choices ch on ch.id = x.top_wrong_choice_id

@@ -283,7 +283,7 @@ async function Result({ test, kindWord, now, back, ended = false }: { ended?: bo
               : `Your teacher isn’t showing the answers for this ${kindWord}.`}
           </p>
         )}
-        <div className="mt-5 flex flex-wrap items-center gap-3">
+        <div className="mt-5 flex flex-wrap items-center gap-3 empty:hidden">
           {next?.kind === "start" && (
             <Link href={`${page}?attempt=next`} className={primaryButtonClass} data-testid="start-next-attempt">
               Start {attemptOf(next.attempt, test.attemptsAllowed).toLowerCase()}

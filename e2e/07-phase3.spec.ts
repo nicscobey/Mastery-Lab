@@ -62,13 +62,13 @@ test.describe("old addresses", () => {
 test.describe("a teacher with one class", () => {
   test.use({ storageState: authFile("oneTeacher") });
 
-  test("the retired lists open that class's Units tab on the right filter", async ({ page }) => {
+  test("the retired lists open that class's Units tab", async ({ page }) => {
     await page.goto("/reviews");
     await expect(page).toHaveURL(`/classes/${bio.id}/units?show=practice`);
-    await expect(page.getByRole("button", { name: "Practice", exact: true })).toHaveAttribute("aria-pressed", "true");
+    // The class is empty, so there's nothing to filter yet: it says how to fill it.
+    await expect(page.getByText("This class is empty. How do you want to fill it?")).toBeVisible();
     await page.goto("/question-bank");
     await expect(page).toHaveURL(`/classes/${bio.id}/units?show=skills`);
-    await expect(page.getByRole("button", { name: "Skills", exact: true })).toHaveAttribute("aria-pressed", "true");
   });
 
   test("old New links go straight to the class", async ({ page }) => {

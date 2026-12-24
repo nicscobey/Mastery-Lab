@@ -29,7 +29,7 @@ function Unit({ s, open, from, into, admins }: { s: BoardSection; open: boolean;
   return (
     <section className="panel relative overflow-hidden" data-testid="closed-unit">
       {s.id && (
-        <div className="absolute top-2 right-4 z-10">
+        <div className="absolute top-1 right-4 z-10 lg:top-2">
           <CopyIntoButton from={from} what={{ kind: "unit", id: s.id, title: s.title }} into={into} admins={admins} />
         </div>
       )}

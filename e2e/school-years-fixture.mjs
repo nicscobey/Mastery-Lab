@@ -101,7 +101,7 @@ try {
   );
 
   // This year: the admin just made it.
-  await s.as(admin.id, 'select public.admin_make_classes($1, $2::jsonb)', [year, JSON.stringify([{ name, teacher_id: t, periods: ['2', '4'], runs: 'year' }])]);
+  await s.as(admin.id, 'select public.admin_make_classes($1, $2::jsonb)', [year, JSON.stringify([{ name, teacher_id: t, periods: ['Period 2', 'Period 4'], runs: 'year' }])]);
   const [{ id: newId }] = await s.owner('select id from public.courses where teacher_id = $1 and school_year = $2', [t, year]);
   process.stdout.write(JSON.stringify({
     admin: admin.email, teacher: rivera.email, teacher2: osei.email, student: ana.email, observer: observer.email, anaId: ana.id,

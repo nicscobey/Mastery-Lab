@@ -24,7 +24,7 @@ export function MySkills({ course }: { course: StudentCourse }) {
     return (
       <Card className="mt-8">
         <p className="px-5 py-6 text-sm text-slate-500">
-          No skills yet. They&rsquo;ll appear here when your teacher assigns practice.
+          {ended ? "This class had no practice, so there are no skills here." : "No skills yet. They’ll appear here when your teacher assigns practice."}
         </p>
       </Card>
     );
