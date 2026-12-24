@@ -12,7 +12,7 @@ Branch `claude/admin-classes`, on co-teachers and `claude/admin-people`. How it 
 
 ## Migrations
 
-`20271101120000_mastery_lab_move_classes.sql`, after co-teachers and school years. **Database
+`20271025120000_mastery_lab_move_classes.sql`, after co-teachers and school years. **Database
 first.** Nothing changes for anyone until an admin moves a class. It adds two tables, and
 changes teacher functions and policies where they stand: it stops if one isn't as expected.
 

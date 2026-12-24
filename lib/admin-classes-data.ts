@@ -5,7 +5,7 @@ import { toRuns } from "@/lib/course-form";
 import { toQuarters } from "@/lib/school-years";
 import { createClient } from "@/lib/supabase/server";
 
-// Admin › Classes: reading (migration 20271101120000). The database checks the
+// Admin › Classes: reading (migration 20271025120000). The database checks the
 // admin role, and gives back who teaches what, never students' work or grades.
 
 type Row = {

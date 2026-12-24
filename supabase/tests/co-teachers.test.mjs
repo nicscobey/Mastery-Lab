@@ -627,7 +627,7 @@ test('who is grading what right now', async () => {
 });
 
 // ---------------------------------------------------------------------------
-// The school office moves a class (20271101120000, docs/admin-pages-design.md §7).
+// The school office moves a class (20271025120000, docs/admin-pages-design.md §7).
 // The owner on its rows stays, and must not be able to see or do anything there.
 // ---------------------------------------------------------------------------
 
@@ -711,7 +711,8 @@ test('moving a class: the new teacher gets all of it, and the old one nothing', 
   // Home says "is now yours" (not "added you") until it's dismissed; News tells them both.
   assert.ok((await call(to, 'my_shared_classes()')).some((c) => c.course_id === chem.courseId && c.told));
   const [now] = await call(to, 'my_moved_classes()');
-  assert.deepEqual([now.course_id, now.students, now.periods.length], [chem.courseId, chem.students.length, chem.periods.length]);
+  // Three more are in the class: the one kept apart, and those who weren’t left out.
+  assert.deepEqual([now.course_id, now.students, now.periods.length], [chem.courseId, chem.students.length + 3, chem.periods.length]);
   assert.deepEqual(await call(from, 'my_moved_classes()'), []);
   const news = async (who) => (await call(who, 'teacher_news_events()')).moves.map((m) => [m.id, m.got, m.course_id]);
   assert.deepEqual(await news(to), [[now.id, true, chem.courseId]]);
