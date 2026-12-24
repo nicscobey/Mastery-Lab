@@ -76,6 +76,7 @@ export function InviteObserver({ office, start }: { office: SchoolOffice; /** A 
       <form
         className="space-y-5 px-4 py-4"
         noValidate
+        onChange={() => setError(null)}
         onSubmit={(e) => {
           e.preventDefault();
           make();
@@ -102,7 +103,14 @@ export function InviteObserver({ office, start }: { office: SchoolOffice; /** A 
             </ul>
           )}
           <div className="mt-2">
-            <StudentFinder id={`${id}-find`} without={picked.map((p) => p.id)} onPick={(s) => setPicked((now) => [...now, s])} />
+            <StudentFinder
+              id={`${id}-find`}
+              without={picked.map((p) => p.id)}
+              onPick={(s) => {
+                setPicked((now) => [...now, s]);
+                setError(null);
+              }}
+            />
           </div>
         </div>
         <div className="grid gap-4 sm:grid-cols-2">

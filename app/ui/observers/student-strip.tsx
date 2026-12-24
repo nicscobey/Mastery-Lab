@@ -16,7 +16,7 @@ export function StudentStrip({ students, current, page }: { students: LinkedStud
   return (
     <nav aria-label="Choose a student" className="student-strip print:hidden" data-testid="student-strip">
       {/* One row however many there are, so it never takes over the screen: the rest are a swipe away. */}
-      <ul className="flex gap-2 overflow-x-auto px-1 py-0.5">
+      <ul className="-mx-1 flex gap-2 overflow-x-auto px-1 py-0.5">
         {students.map((s) => {
           const on = s.id === current;
           return (
