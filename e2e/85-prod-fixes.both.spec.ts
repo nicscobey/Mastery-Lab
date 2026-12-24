@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { seedGraderClass, type GraderClass } from "./grader-seed";
-import { closeTour, unit } from "./helpers";
+import { closeTour, graderDrawn, unit } from "./helpers";
 import { authFile, seed } from "./seed-data";
 
 // The Dec 21 production hand test (docs/review/prod-fixes-dec21.md), bug 1:
@@ -43,6 +43,7 @@ test("1. the grader saves a score and a note and opens another student, with the
   await page.getByTestId("hand-in-grade").click();
   await expect(page.getByTestId("grader")).toBeVisible();
   const saved = () => expect(page.getByTestId("grader-save")).toHaveAttribute("data-state", "saved", { timeout: 15_000 });
+  await graderDrawn(page);
   await page.getByTestId("grader-total").fill("4");
   await saved();
   await expect(page.getByTestId("grader-graded")).toHaveText("✓ Graded");
@@ -78,6 +79,7 @@ test("1. the grader saves a score and a note and opens another student, with the
   await expect(page.getByLabel("Note to the student")).toBeDisabled();
   release();
   await expect(page.getByTestId("grader-total")).toBeEnabled();
+  await graderDrawn(page);
   await page.getByTestId("grader-total").fill("5");
   await saved();
   await page.reload();

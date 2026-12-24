@@ -1,7 +1,7 @@
 import { execFileSync } from "node:child_process";
 import path from "node:path";
 import { expect, test, type Page } from "@playwright/test";
-import { settled } from "./helpers";
+import { graderDrawn, settled } from "./helpers";
 import { seed } from "./seed-data";
 
 // Work for only some students, and student groups
@@ -23,6 +23,8 @@ test.beforeAll(() => {
 });
 
 async function signIn(page: Page, who: string) {
+  // Leave first: a page still refreshing when its sign-in goes would send itself to /login too.
+  await page.goto("about:blank");
   await page.context().clearCookies();
   await page.goto("/login");
   await page.getByLabel("Email").fill(who === "teacher" ? c.teacher : c.students[who].email);
@@ -267,6 +269,7 @@ test("one hand-in for a whole table: one score, changed for one of them, and one
   const scores = page.getByTestId("group-scores");
   await expect(scores).toBeVisible();
   const others = (await scores.getByTestId("group-member").allInnerTexts()).map((t) => t.split("\n")[0]).filter((n) => n !== "Kim Park" && n !== "Leo Martin");
+  await graderDrawn(page);
   await page.getByTestId("grader-total").fill("8");
   await page.getByLabel("Change Leo Martin’s score").click();
   await page.getByLabel("Leo Martin’s score", { exact: true }).fill("6");
