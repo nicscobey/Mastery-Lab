@@ -32,3 +32,11 @@ already signed in stays in for up to an hour.
 - **Help from the school office** says "school office" in the list. Without the last migration it
   would have said "student".
 - Tests that made an observer with a student's code now add one the way the office does.
+- **Help and your name in the menu arrive together.** Apart, Help jumped up when the name came.
+
+## Checks
+
+933 database tests, types, lint and unit tests pass (one unit test needs the internet and can't
+run in the cloud). The whole Chromium suite: 649 of 650 passed. The one that failed was Help
+jumping in the menu; it's fixed, and the menu, Help, observers, Home and page-jump tests pass
+since. Not run yet: WebKit and the Mac-only tests.
