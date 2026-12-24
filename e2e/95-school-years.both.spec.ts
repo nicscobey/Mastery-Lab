@@ -1,6 +1,8 @@
 import { execFileSync } from "node:child_process";
 import { expect, test, type Page } from "@playwright/test";
 import { closeTour, settled } from "./helpers";
+import { seedClassOverview } from "./class-overview-seed";
+import { localSupabase } from "./local-supabase.mjs";
 import { check } from "./look";
 import { seed } from "./seed-data";
 
@@ -19,10 +21,10 @@ test.beforeAll(({ browserName }) => {
 });
 
 const shown = (year: string) => year.replace("-", "–");
-async function signIn(page: Page, who: Who) {
+async function signIn(page: Page, who: Who, email = made[who]) {
   await page.context().clearCookies();
   await page.goto("/login");
-  await page.getByLabel("Email").fill(made[who]);
+  await page.getByLabel("Email").fill(email);
   await page.getByLabel("Password").fill(seed.password);
   await page.locator('form button[type="submit"]').click();
   await page.waitForURL((url) => !url.pathname.startsWith("/login"));
@@ -222,4 +224,38 @@ test("the admin reopens the year, and the class can change again", async ({ page
   await page.goto(`/classes/${made.oldId}/units`);
   await expect(page.getByTestId("closed-class-note")).toHaveCount(0);
   await expect(page.getByRole("button", { name: /New/ }).first()).toBeVisible();
+});
+
+test("practice, a video and a lab in a class that has ended: to look at, with nothing to start", async ({ page, browserName }) => {
+  test.setTimeout(180_000);
+  const c = await seedClassOverview(`o95-${browserName}`);
+  process.env.DATABASE_URL = localSupabase().dbUrl;
+  const { Session } = await import("../supabase/tests/lib/db.mjs");
+  const s = await Session.open("e2e-close-one");
+  try {
+    const [{ teacher_id: t }] = await s.owner("select teacher_id from public.courses where id = $1", [c.courseId]);
+    const [{ id: video }] = await s.as(t, "select public.new_video($1, null, null, $2, $3, $4, $5, null, $6, null, null) as id", [c.courseId, "file", "https://videos.example.org/clip.mp4", null, "Weighing atoms", 120]);
+    await s.as(t, "select public.assign_video($1, $2, now() - interval '1 hour', now() + interval '5 days')", [video, c.period2]);
+    await s.owner("select private.close_course($1)", [c.courseId]);
+  } finally {
+    await s.close();
+  }
+  await signIn(page, "student", c.student.email);
+  await page.goto(`/classes/${c.courseId}/work`);
+  await expect(page.getByTestId("class-ended")).toBeVisible();
+  await expect(page.getByTestId("ended-item").filter({ hasText: "Molar mass quiz" })).toContainText("Not taken");
+  for (const unit of await page.locator('[data-testid="ended-unit"]:not([open]) > summary').all()) await unit.click();
+  const links = page.getByTestId("ended-item").getByRole("link");
+  await expect(links.filter({ hasText: "Weighing atoms" })).toHaveCount(1);
+  const hrefs = await links.evaluateAll((all) => [...new Set(all.map((a) => a.getAttribute("href")!))].filter((h) => h.startsWith("/")));
+  expect(hrefs.length).toBeGreaterThanOrEqual(5);
+  for (const href of hrefs) {
+    await page.goto(href);
+    // A lab's page has no "Unit work" line at the top, so its own box says it.
+    const says = page.getByTestId(href.startsWith("/labs/") ? "late-closed" : "item-ended");
+    await expect(says, href).toBeVisible();
+    await expect(says, href).toContainText("This class has ended.");
+    await expect(page.getByRole("main").getByRole("button", { name: /^(Start|Continue|Submit|Hand in|Practice|Try|Retake|Begin|Enter)/ }), href).toHaveCount(0);
+    await expect(page.getByRole("main").getByRole("link", { name: /^(Start|Continue|Practice|Try|Retake|Begin|Enter)/ }), href).toHaveCount(0);
+  }
 });

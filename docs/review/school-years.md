@@ -66,7 +66,16 @@ New rows should take the new class's `teacher_id`, and `copy_class` and
 
 ## Checks
 
-CHECKS
+Run in the cloud: typecheck, lint and production build; all 875 database tests; the unit
+tests (one in `safe-fetch.test.ts` can't run there, no network); and every browser test in
+Chromium except the 3D lab files, which need the Mac. Two database tests and seven browser
+tests expected the old pages or "past years show nothing"; they now expect the new ones,
+and pass. New: `school-years.test.mjs`, `copy-class.test.mjs`, `school-years.test.ts`,
+`my-classes.test.ts`, `class-copy.test.ts` and `95-school-years.both`.
+
+**Not run yet:** Safari (WebKit), and `--mac-only` (the 3D labs and photo hand-ins). Both
+need the Mac before this goes live, and everything again once it's joined with the releases
+before it.
 
 ## Hand test
 
