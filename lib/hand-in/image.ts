@@ -6,7 +6,7 @@
 // is split into one-page PDFs, each with a thumbnail. Browser only.
 
 import { FIND_LONG_SIDE, findPage, flatten, pageInPhoto, pageSize, withMargin, type Found, type Quad } from "@/lib/hand-in/page-finder";
-import { ANALYSIS_LONG_SIDE, analysisSize, measure, PAGE_INSET, PHOTO_BRIGHTNESS, PHOTO_INSET, toGray, type PageMetrics } from "@/lib/hand-in/sharpness";
+import { ANALYSIS_LONG_SIDE, analysisSize, measure, PAGE_INSET, PHOTO_BRIGHTNESS, PHOTO_INSET, SHAKEN_LONG_SIDE, toGray, type PageMetrics } from "@/lib/hand-in/sharpness";
 
 /** The long side of the photo that's uploaded. */
 export const LONG_SIDE = 2000;
@@ -73,12 +73,12 @@ function draw(source: CanvasImageSource, width: number, height: number, white = 
   return { c, ctx };
 }
 
-/** The sharpness and brightness of a picture already on a canvas or video frame. `page`: it's the page alone, not a photo with a desk round it. */
-export function metricsOf(source: CanvasImageSource, width: number, height: number, page = false): PageMetrics {
+/** The sharpness and brightness of a picture already on a canvas or video frame. `page`: it's the page alone, not a photo with a desk round it. `taken`: a photo, which may be shaken, not a live camera. */
+export function metricsOf(source: CanvasImageSource, width: number, height: number, page = false, taken = false): PageMetrics {
   const size = analysisSize(width, height);
   const { ctx } = draw(source, size.width, size.height, true);
   const data = ctx.getImageData(0, 0, size.width, size.height).data;
-  return measure(toGray(data, size.width, size.height), size.width, size.height, page ? PAGE_INSET : PHOTO_INSET);
+  return measure(toGray(data, size.width, size.height), size.width, size.height, page ? PAGE_INSET : PHOTO_INSET, taken && Math.max(size.width, size.height) >= SHAKEN_LONG_SIDE);
 }
 
 /** Where the sheet of paper is in a camera's picture, if there is one. */
@@ -132,7 +132,7 @@ export async function prepareImage(file: Blob, { crop = false, page = false }: {
     const photo = await toJpeg(big, JPEG_QUALITY);
     const t = fit(big.width, big.height, THUMB_LONG_SIDE);
     const thumb = await toJpeg(draw(big, t.width, t.height, true).c, 0.75);
-    const metrics = metricsOf(big, big.width, big.height, page || quad !== null);
+    const metrics = metricsOf(big, big.width, big.height, page || quad !== null, !page);
     if (!page) metrics.brightness *= PHOTO_BRIGHTNESS;
     return { kind: "image", photo, thumb, width: big.width, height: big.height, cropped: quad !== null, ...metrics };
   } finally {

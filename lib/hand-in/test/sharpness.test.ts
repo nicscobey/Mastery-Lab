@@ -12,7 +12,7 @@ import { analysisSize, measure, meterValue, pageProblem, PHOTO_BRIGHTNESS, probl
 const dir = path.join(import.meta.dirname, "fixtures");
 
 function fixture(name: string) {
-  const m = measure(new Uint8Array(zlib.gunzipSync(fs.readFileSync(path.join(dir, `${name}.part.gz`)))), 480, 480, 0);
+  const m = measure(new Uint8Array(zlib.gunzipSync(fs.readFileSync(path.join(dir, `${name}.part.gz`)))), 480, 480, 0, true);
   return { ...m, brightness: m.brightness * PHOTO_BRIGHTNESS };
 }
 
@@ -26,6 +26,8 @@ const EXPECTED: Record<string, { normal: string | null; relaxed: string | null }
   "dim-1": { normal: null, relaxed: null },
   "blurry-1": { normal: "blurry", relaxed: null },
   "shaky-1": { normal: "blurry", relaxed: null },
+  // A hand that paused partway: the strokes are still steep, with a smear beside them.
+  "paused-1": { normal: "blurry", relaxed: null },
   "blurry-2": { normal: "blurry", relaxed: "blurry" },
   "dark-2": { normal: "dark", relaxed: null },
   // A page of close writing on a keyboard that's in focus: the page is what counts.
@@ -66,6 +68,17 @@ test("only blur lowers it: not faint ink, or how much is written", () => {
 
 test("a photo shaken one way is blurry, though its strokes the other way are sharp", () => {
   assert.ok(strokes({ blur: 24, shake: true }) < 100);
+});
+
+test("the smear is only looked for in photos; close graph paper isn't one", () => {
+  const paused = new Uint8Array(zlib.gunzipSync(fs.readFileSync(path.join(dir, "paused-1.part.gz"))));
+  assert.ok(measure(paused, 480, 480, 0).sharpness > 100, "the strokes alone look sharp: a live camera isn't held to the smear");
+  const sharp = new Uint8Array(zlib.gunzipSync(fs.readFileSync(path.join(dir, "sharp-1.part.gz"))));
+  for (const gap of [12, 15, 18, 29]) {
+    const grid = sharp.map((v, i) => (i % 480 % gap < 1 || ((i / 480) | 0) % gap < 1 ? v * 0.6 : v));
+    const s = measure(grid, 480, 480, 0, true).sharpness;
+    assert.ok(s > 150, `lines ${gap} apart: ${s}`);
+  }
 });
 
 test("the measure: a blank page has nothing sharp; brightness is the mean; the edge can be left out", () => {

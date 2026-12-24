@@ -9,6 +9,11 @@
 //     faint lines score alike, and only blur lowers it. It's measured in four
 //     directions and the worst counts, since a shaken photo is only blurred
 //     one way. 100 is the Normal bar.
+//     A hand that pauses partway through a shake leaves strokes that still
+//     look steep, with a smear or a second copy beside them. So the paper just
+//     past the strokes is looked at too (smear), and the lower number counts.
+//     Photos only: the computer's camera waits for a steady page by itself,
+//     and its small picture has writing too close together for this.
 //   - brightness: the mean gray level, 0 to 255.
 // (Before December 2026 it was the variance of the Laplacian over the whole
 // photo, which a sharp desk or a dense page could pass however blurry. The
@@ -25,6 +30,8 @@ export const ANALYSIS_LONG_SIDE = 1280;
  * this much brighter, so a photo's brightness is scaled back to match them.
  */
 export const PHOTO_BRIGHTNESS = 0.88;
+/** A photo smaller than this isn't looked at for a smear: its writing is too close together. */
+export const SHAKEN_LONG_SIDE = 1000;
 /** The part left out on each side of a page that's been cut out: its own edges say nothing about the writing. */
 export const PAGE_INSET = 0.04;
 /** The same when no page was found: the desk is mostly round the outside. */
@@ -49,11 +56,13 @@ export function toGray(rgba: Uint8ClampedArray | Uint8Array, width: number, heig
 
 /** A stroke's steepest step as a part of its whole height, for a page at the Normal bar (1 = from paper to ink in one pixel). */
 const STEP_AT_NORMAL = 0.2;
+/** How dark the paper just past the strokes is, as a part of the strokes' own darkness, for a page at the Normal bar. */
+const SMEAR_AT_NORMAL = 0.28;
 /** Fewer strokes than this in a direction say nothing. */
 const MIN_STROKES = 200;
 
-/** Sharpness and brightness (mean) of a grayscale image, leaving out `inset` of it on every side. */
-export function measure(gray: Float32Array | Uint8Array, width: number, height: number, inset = PAGE_INSET): PageMetrics {
+/** Sharpness and brightness (mean) of a grayscale image, leaving out `inset` of it on every side. `shaken`: look for a smear too. */
+export function measure(gray: Float32Array | Uint8Array, width: number, height: number, inset = PAGE_INSET, shaken = false): PageMetrics {
   const x0 = Math.floor(width * inset);
   const y0 = Math.floor(height * inset);
   const [x1, y1] = [width - x0, height - y0];
@@ -68,7 +77,83 @@ export function measure(gray: Float32Array | Uint8Array, width: number, height: 
   }
   // Nothing that looks like writing: a blank page, or one too blurry to show any.
   if (worst === Infinity) return { sharpness: 0, brightness };
-  return { sharpness: 100 * (worst / STEP_AT_NORMAL) ** 3, brightness };
+  const smeared = shaken ? smear(gray, width, height, [x0, y0, x1, y1]) : 0;
+  const clean = smeared > 0 ? 100 * (SMEAR_AT_NORMAL / smeared) ** 1.5 : Infinity;
+  return { sharpness: Math.min(100 * (worst / STEP_AT_NORMAL) ** 3, clean), brightness };
+}
+
+/**
+ * How dark the paper is a little past the strokes, where a sharp page is clean:
+ * 0 is as white as the paper round it, 1 as dark as the strokes. Looked at in 16
+ * directions and at each distance from 3 to 8 pixels, and the darkest counts,
+ * since a shake smears one way. At one distance and direction other writing is
+ * beside some of the strokes, but a smear is beside nearly all of them: so the
+ * number is the one a quarter of the strokes are under. (No farther than 8:
+ * the next line of close graph paper is beside all of them too.)
+ */
+function smear(gray: Float32Array | Uint8Array, width: number, height: number, box: number[]): number {
+  const [NEAR, FAR, REACH, BACK] = [3, 8, 24, 6];
+  const PARTS = 100;
+  const [x0, x1] = [Math.max(box[0], REACH + 1), Math.min(box[2], width - REACH - 1)];
+  const [y0, y1] = [Math.max(box[1], REACH + 1), Math.min(box[3], height - REACH - 1)];
+  const rows = Math.max(3, Math.round((y1 - y0) / 130));
+  let worst = 0;
+  for (let way = 0; way < 16; way += 1) {
+    const [c, s] = [Math.cos((way * Math.PI) / 8), Math.sin((way * Math.PI) / 8)];
+    // Where each step from a stroke's edge lands: ahead onto the paper, back into the ink.
+    const to = (k: number) => Math.round(k * s) * width + Math.round(k * c);
+    const ahead = Int32Array.from({ length: REACH + 1 }, (_, k) => to(k));
+    const back = Int32Array.from({ length: BACK + 1 }, (_, k) => to(-k));
+    const least = Math.max(20, 0.4 * tallest(gray, width, [x0, y0, x1, y1], ahead));
+    // For each distance, how many strokes have each darkness beside them, in hundredths.
+    const past = Array.from({ length: FAR - NEAR + 1 }, () => new Uint32Array(PARTS + 1));
+    let n = 0;
+    for (let y = y0; y < y1; y += rows) for (let x = x0; x < x1; x += 1) {
+      const i = y * width + x;
+      const rise = gray[i + ahead[1]] - gray[i + back[1]];
+      if (rise < 6 || rise < gray[i + ahead[2]] - gray[i] || rise < gray[i] - gray[i + back[2]]) continue;
+      let paper = 0;
+      for (let k = 2; k <= REACH; k += 1) paper = Math.max(paper, (gray[i + ahead[k]] + gray[i + ahead[k - 1]]) / 2);
+      let ink = 255;
+      for (let k = 0; k < BACK - 1; k += 1) ink = Math.min(ink, gray[i + back[k]]);
+      if (paper - ink < least) continue;
+      n += 1;
+      for (let k = NEAR; k <= FAR; k += 1) past[k - NEAR][Math.max(0, Math.min(PARTS, Math.round((PARTS * (paper - gray[i + ahead[k]])) / (paper - ink))))] += 1;
+    }
+    if (n < MIN_STROKES / 2) continue;
+    for (const p of past) {
+      let v = 0;
+      for (let under = p[0]; under <= n / 4; under += p[v]) v += 1;
+      worst = Math.max(worst, v / PARTS);
+    }
+  }
+  return worst;
+}
+
+/** How far the darkest writing is from the paper ahead of it. */
+function tallest(gray: Float32Array | Uint8Array, width: number, box: number[], ahead: Int32Array): number {
+  const hist = new Uint32Array(256);
+  let n = 0;
+  for (let y = box[1]; y < box[3]; y += 7) for (let x = box[0]; x < box[2]; x += 7) {
+    let lo = 255;
+    let hi = 0;
+    for (let k = 0; k < ahead.length; k += 2) {
+      const v = gray[y * width + x + ahead[k]];
+      if (v < lo) lo = v;
+      if (v > hi) hi = v;
+    }
+    hist[Math.round(hi - lo)] += 1;
+    n += 1;
+  }
+  return nearTop(hist, n);
+}
+
+/** The value 2% of `n` counted ones are over. */
+function nearTop(hist: Uint32Array, n: number): number {
+  let skip = n * 0.02;
+  let v = 255;
+  while (v > 0 && (skip -= hist[v]) > 0) v -= 1;
+  return v;
 }
 
 /**
@@ -91,10 +176,7 @@ function inkHeight(gray: Float32Array | Uint8Array, width: number, height: numbe
     hist[Math.round(hi - lo)] += 1;
     n += 1;
   }
-  let skip = n * 0.02;
-  let v = 255;
-  while (v > 0 && (skip -= hist[v]) > 0) v -= 1;
-  return v;
+  return nearTop(hist, n);
 }
 
 /** The middle stroke's steepest step, as a part of its height, along one direction; null with too few strokes. */
