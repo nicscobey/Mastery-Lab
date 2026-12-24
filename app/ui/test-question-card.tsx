@@ -8,6 +8,7 @@ import { QuestionText } from "@/app/ui/question-text";
 import { OnPaperInput, WrittenAnswerInput } from "@/app/ui/written-answer";
 import { CHOICE_LETTERS as LETTERS } from "@/lib/choice-letters";
 import { SELECT_ALL } from "@/lib/choices-answer";
+import { AskedRubric } from "@/app/ui/rubric/view";
 import { paperAsk, writtenAsk, type Given } from "@/lib/graded-answers";
 import { isPlaced, type PlacedAsk, type PlacedGiven } from "@/lib/placed-answers";
 import type { PaperQuestion } from "@/lib/test-sitting";
@@ -97,6 +98,7 @@ export function QuestionCard({
         <QuestionText text={q.prompt} html={q.prompt_html} pictures={q.pictures} />
       </div>
       )}
+      <AskedRubric ask={q.ask} />
       {q.answer_type === "blanks" ? null : q.answer_type === "written" ? (
         <WrittenAnswerInput
           ask={writtenAsk(q.ask)}

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { countWords, gradedSummary, isGraded, readGiven, readGradedSpec, shortAnswers, wordLine, wordsAsked } from "../graded-answers";
+import { askedRubric, countWords, gradedSummary, previewRubric, isGraded, readGiven, readGradedSpec, shortAnswers, wordLine, wordsAsked } from "../graded-answers";
 import { answerLetters } from "../print";
 import { cellText, testSubmitted, type GradeCell } from "../grades";
 import { gradeKey, gradingCards, isEmpty, leftOverall, leftText, type GradingPaper, type GradingQuestion } from "../test-grading";
@@ -48,6 +48,7 @@ const question = (id: string, over: Partial<GradingQuestion> = {}): GradingQuest
   type: "written",
   ask: { min: null, max: null, spell: true },
   looking: null,
+  rubric: null,
   prompt: "?",
   promptHtml: null,
   pictures: {},
@@ -68,7 +69,7 @@ test("what waits: typed answers and paper, not empty ones, graded ones, or a pap
     attempt: null,
     settled,
     pages: [],
-    answers: [typed, paper].map((q, i) => ({ questionId: q.id, position: i + 1, max: 2, given: i === 0 ? given : null, points: null, comment: "" })),
+    answers: [typed, paper].map((q, i) => ({ questionId: q.id, position: i + 1, max: 2, given: i === 0 ? given : null, points: null, comment: "", rows: [], rowComments: [] })),
   });
   const papers = [sheet("s1", text), sheet("s2", null), sheet("s3", text, true)];
   const waiting = (grades = {}) => gradingCards([typed, paper], papers, grades).filter((c) => c.waiting).map((c) => gradeKey(c.paper.attemptId, c.question.id));
@@ -85,4 +86,16 @@ test("Grades and the print key", () => {
   assert.deepEqual(cellText(cell("late_score_pending")), { main: "To grade · late", late: null });
   assert.equal(testSubmitted(cell("score_pending")), true);
   assert.deepEqual(answerLetters([{ questionId: "q", prompt: "?", points: 1, choices: [], correct: null, explanation: null, graded: { type: "written", minWords: null, looking: null } }]), ["You grade it"]);
+});
+
+test("a question's rubric: kept with its settings, shown to students only when the teacher says", () => {
+  const rubric = { name: "Explain", scoring: "points", order: "high", range: false, rows: [{ title: "Claim", desc: "", kind: "points", points: 4, levels: [] }] };
+  const read = (r: object) => readGradedSpec("written", JSON.stringify({ min: null, max: null, spell: true, looking: "", rubric: r }));
+  const shown = read({ rubric, from: null, before: true });
+  assert.ok(typeof shown !== "string");
+  assert.equal(previewRubric(shown).rubric!.name, "Explain");
+  assert.equal(askedRubric({ min: null, ...previewRubric(shown) })!.rows[0].points, 4);
+  const hidden = read({ rubric, from: null, before: false });
+  assert.deepEqual(previewRubric(hidden), {});
+  assert.equal(read({ rubric: { ...rubric, scoring: "feedback" } }), "A question's rubric needs a row with points.");
 });

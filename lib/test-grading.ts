@@ -7,6 +7,7 @@ import type { AnswerPage } from "@/lib/answer-files";
 import type { GradedType, PaperAsk, WrittenAsk, Given } from "@/lib/graded-answers";
 import type { ShownPassage } from "@/lib/passages";
 import type { PictureMap } from "@/lib/question-pictures";
+import type { RowPoints, Rubric } from "@/lib/rubric";
 
 export type GradingQuestion = {
   id: string;
@@ -15,6 +16,8 @@ export type GradingQuestion = {
   type: GradedType;
   ask: WrittenAsk | PaperAsk;
   looking: string | null;
+  /** Scored row by row with this; null: one number. */
+  rubric: Rubric | null;
   prompt: string;
   promptHtml: string | null;
   pictures: PictureMap;
@@ -43,9 +46,12 @@ export type GradingAnswer = {
   given: Given | null;
   points: number | null;
   comment: string;
+  /** With a rubric: its rows' points and comments. */
+  rows: RowPoints;
+  rowComments: string[];
 };
 
-export type Grade = { points: number | null; comment: string };
+export type Grade = { points: number | null; comment: string; rows: RowPoints; rowComments: string[] };
 export type Grades = Record<string, Grade>;
 export const gradeKey = (attemptId: string, questionId: string) => `${attemptId}.${questionId}`;
 

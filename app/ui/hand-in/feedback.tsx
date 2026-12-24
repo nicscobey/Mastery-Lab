@@ -4,22 +4,24 @@ import { useEffect, useRef, useState } from "react";
 import type { PDFDocumentProxy } from "pdfjs-dist";
 import { secondaryButtonClass } from "@/app/ui/form-styles";
 import { GraderPage } from "@/app/ui/grader/grader-page";
+import { DetailView } from "@/app/ui/hand-in/rubric-detail";
 import { COLOR_HEX, commentsInOrder, num, type Mark } from "@/lib/grader";
+import { pointsWord } from "@/lib/rubric";
 import { openPdf } from "@/lib/grader-pdf";
-import { bakeFromUrl, DOWNLOAD_FAILED, safeFileName, saveFile } from "@/lib/hand-in/download";
+import { bakedRows, bakeFromUrl, DOWNLOAD_FAILED, safeFileName, saveFile } from "@/lib/hand-in/download";
 import type { Feedback } from "@/lib/hand-in/feedback";
 
 // What a student sees once their teacher shows scores
 // (docs/review/grader-student-view.md): their work with the teacher's
-// marks (read only), the rubric rows and note, and the numbered comments,
+// marks (read only), how each rubric row went, the note, and the numbered comments,
 // each linked to its pin. Side by side on a wide screen; on a phone the
 // work comes first and the comments below it.
 
 const noop = () => {};
 
-/** "8 / 10" */
+/** "17 of 20 points · 85%", or "No score" when it's feedback alone. */
 export function scoreText(f: Feedback): string {
-  return `${num(f.total)} / ${num(f.points)}`;
+  return f.total === null ? "No score" : `${num(f.total)} of ${pointsWord(f.points)}${f.points > 0 ? ` · ${Math.round((f.total * 100) / f.points)}%` : ""}`;
 }
 
 export function FeedbackView({
@@ -48,7 +50,9 @@ export function FeedbackView({
   };
 
   return (
-    <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_20rem] lg:items-start" data-testid="feedback">
+    <div className="space-y-4" data-testid="feedback">
+    {feedback.detail && <DetailView detail={feedback.detail} title="How you did on each row" />}
+    <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_20rem] lg:items-start">
       <section aria-labelledby={`work-${versionId}`} className="min-w-0 space-y-2">
         <h3 id={`work-${versionId}`} className="text-sm font-semibold text-slate-900">
           Your work, with your teacher&rsquo;s marks
@@ -61,26 +65,6 @@ export function FeedbackView({
       </section>
 
       <aside className="space-y-4 lg:sticky lg:top-4" aria-label="Score and comments" data-testid="feedback-panel">
-        {feedback.rubric.length > 0 && (
-          <div className="table-box">
-            <table className="site-table w-full text-sm" data-testid="feedback-rubric">
-              <caption className="px-3 py-2 text-left text-sm font-semibold text-slate-900">Rubric</caption>
-              <tbody>
-                {feedback.rubric.map((r, i) => (
-                  <tr key={i} data-testid="feedback-rubric-row">
-                    <th scope="row" className="py-1.5 pr-2 text-left font-normal text-slate-800">
-                      {r.title}
-                    </th>
-                    <td className="py-1.5 text-right whitespace-nowrap text-slate-900 tabular-nums">
-                      {r.earned === null ? "—" : num(r.earned)} / {num(r.points)}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-
         {feedback.note.trim() && (
           <section aria-labelledby={`note-${versionId}`} className="space-y-1">
             <h3 id={`note-${versionId}`} className="text-sm font-semibold text-slate-900">
@@ -130,6 +114,7 @@ export function FeedbackView({
         {pdfUrl && <DownloadWithComments url={pdfUrl} marks={feedback.marks} title={title} version={version} feedback={feedback} />}
       </aside>
     </div>
+    </div>
   );
 }
 
@@ -149,7 +134,7 @@ function DownloadWithComments({ url, marks, title, version, feedback }: { url: s
             title,
             studentName: null,
             version,
-            score: { total: feedback.total, points: feedback.points, rubric: feedback.rubric },
+            score: { total: feedback.total, points: feedback.points, rubric: feedback.detail ? bakedRows(feedback.detail.rubric, feedback.detail.earned, feedback.detail.comments) : [] },
             note: feedback.note,
           }).then(
             (bytes) => {

@@ -1,6 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import type { Mark, RubricRow } from "@/lib/grader";
-import { bakeMarks, type BakeInfo } from "@/lib/hand-in/bake";
+import type { Mark } from "@/lib/grader";
+import { levelOf, plainNumber, readRubric, rowComments, rowPoints, type Rubric } from "@/lib/rubric";
+import { bakeMarks, type BakedRow, type BakeInfo } from "@/lib/hand-in/bake";
 
 // "Download with comments" and "Download all (zip)"
 // (docs/review/grader-student-view.md): the stored PDF is fetched, the
@@ -64,20 +65,30 @@ export async function bakeFromUrl(url: string, marks: Mark[], info: BakeInfo): P
 /** The plain message for a download that didn't work. */
 export const DOWNLOAD_FAILED = "The download didn't work. Check your connection, then try again.";
 
-export type GradeRow = { version_id: string; rubric_points: unknown; total: number | string | null; note: string | null };
+export type GradeRow = { version_id: string; rubric_points: unknown; rubric_comments: unknown; total: number | string | null; note: string | null; graded_at: string | null; out_of: number | string | null; scored_with: unknown };
+const GRADE_COLUMNS = "version_id, rubric_points, rubric_comments, total, note, graded_at, out_of, scored_with";
 
-function scoreOf(grade: GradeRow | undefined, points: number, rubric: RubricRow[]): BakeInfo["score"] {
-  if (!grade || grade.total === null) return null;
-  const earned = Array.isArray(grade.rubric_points) ? (grade.rubric_points as unknown[]) : [];
+/** The score and rows of one grade: with the rubric it kept, when the hand-in's changed later. */
+function scoreOf(grade: GradeRow | undefined, points: number, rubric: Rubric | null): BakeInfo["score"] {
+  if (!grade || (grade.total === null && grade.graded_at === null)) return null;
+  const by = grade.out_of === null ? rubric : readRubric((grade.scored_with as { rubric?: unknown } | null)?.rubric);
   return {
-    total: Number(grade.total),
-    points,
-    rubric: rubric.map((r, i) => ({
-      title: r.title,
-      points: Number(r.points),
-      earned: earned[i] === null || earned[i] === undefined ? null : Number(earned[i]),
-    })),
+    total: grade.total === null ? null : Number(grade.total),
+    points: grade.out_of === null ? points : Number(grade.out_of),
+    rubric: by ? bakedRows(by, grade.rubric_points, grade.rubric_comments) : [],
   };
+}
+
+/** A rubric's rows for the page of comments: points, or the level's name in a rubric without them. */
+export function bakedRows(rubric: Rubric, earned: unknown, comments: unknown): BakedRow[] {
+  const points = rowPoints(rubric, earned);
+  const said = rowComments(rubric, comments);
+  return rubric.rows.map((row, i) => {
+    const at = levelOf(row, points[i]);
+    const level = at >= 0 ? row.levels[at].name : "";
+    const score = rubric.scoring === "points" && row.kind !== "note" ? `${points[i] === null ? "—" : plainNumber(points[i])} / ${plainNumber(row.points)}` : "";
+    return { title: row.title, score: [score, level].filter(Boolean).join(", "), comment: said[i] };
+  });
 }
 
 const MARK_COLUMNS = "id, version_id, page, kind, color, shape, body, number";
@@ -99,7 +110,7 @@ export type CopyData = { grade: GradeRow | null; marks: Mark[] };
 
 export async function teacherCopyData(supabase: SupabaseClient, versionId: string): Promise<CopyData> {
   const [grade, marks] = await Promise.all([
-    supabase.from("hand_in_grades").select("version_id, rubric_points, total, note").eq("version_id", versionId).maybeSingle(),
+    supabase.from("hand_in_grades").select(GRADE_COLUMNS).eq("version_id", versionId).maybeSingle(),
     supabase.from("hand_in_marks").select(MARK_COLUMNS).eq("version_id", versionId).order("created_at"),
   ]);
   if (grade.error || marks.error) throw new Error("load");
@@ -109,7 +120,7 @@ export async function teacherCopyData(supabase: SupabaseClient, versionId: strin
 /** The teacher's copy of one version, from what's saved. */
 export async function teacherCopy(
   data: CopyData,
-  a: { version: number; pdfUrl: string; title: string; points: number; rubric: RubricRow[]; studentName: string | null },
+  a: { version: number; pdfUrl: string; title: string; points: number; rubric: Rubric | null; studentName: string | null },
 ): Promise<Uint8Array> {
   const g = data.grade ?? undefined;
   return bakeFromUrl(a.pdfUrl, data.marks, {
@@ -147,7 +158,7 @@ export async function periodZipData(supabase: SupabaseClient, assignmentId: stri
 
   const [versions, grades, marks, names] = await Promise.all([
     supabase.from("hand_in_versions").select("id, version, pdf_path").in("id", versionIds),
-    supabase.from("hand_in_grades").select("version_id, rubric_points, total, note").in("version_id", versionIds),
+    supabase.from("hand_in_grades").select(GRADE_COLUMNS).in("version_id", versionIds),
     supabase.from("hand_in_marks").select(MARK_COLUMNS).in("version_id", versionIds).order("created_at"),
     supabase.from("profiles").select("id, display_name").in("id", studentIds),
   ]);
@@ -185,7 +196,7 @@ export async function periodZipData(supabase: SupabaseClient, assignmentId: stri
 
 export async function periodZip(
   rows: ZipRow[],
-  a: { title: string; points: number; rubric: RubricRow[] },
+  a: { title: string; points: number; rubric: Rubric | null },
   onProgress?: (done: number, total: number) => void,
 ): Promise<ZipResult> {
   if (rows.length === 0) return { bytes: new Uint8Array(), files: 0, skipped: [] };

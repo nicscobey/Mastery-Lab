@@ -26,8 +26,8 @@ test("tabs, status and summary lines", () => {
   assert.equal(handInStatusTag(2), "Assigned · 2 periods");
   assert.equal(pointsText(1), "1 point");
   assert.equal(pointsText(12.5), "12.5 points");
-  assert.equal(settingsSummary(10, [], "class", "normal", ["photo", "pdf"]), "10 points · no rubric · photos and PDF files · photo check Normal (class setting)");
-  assert.equal(settingsSummary(7, [{ title: "A", points: 7 }], "off", "normal", ["word"]), "7 points · rubric of 1 row · Word files");
+  assert.equal(settingsSummary(10, 0, "class", "normal", ["photo", "pdf"]), "10 points · no rubric · photos and PDF files · photo check Normal (class setting)");
+  assert.equal(settingsSummary(7, 1, "off", "normal", ["word"]), "7 points · rubric of 1 row · Word files");
 });
 
 test("database errors become plain messages", () => {

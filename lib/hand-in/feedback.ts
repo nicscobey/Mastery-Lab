@@ -1,13 +1,25 @@
 import type { Mark } from "@/lib/grader";
+import { readRubric, type Rubric } from "@/lib/rubric";
 
 // The student's feedback rows from my_hand_in_feedback
 // (docs/review/grader-student-view.md), read into what the page shows.
 
+export type RubricDetail = { rubric: Rubric; setsScore: boolean; showTotal: boolean; earned: unknown; comments: unknown };
+
+/** {"rubric", "sets_score", "show_total", "earned", "comments"} from the database; null without a rubric. */
+export function readDetail(value: unknown): RubricDetail | null {
+  const v = value as { rubric?: unknown; sets_score?: unknown; show_total?: unknown; earned?: unknown; comments?: unknown } | null;
+  const rubric = v ? readRubric(v.rubric) : null;
+  return v && rubric ? { rubric, setsScore: v.sets_score === true, showTotal: v.show_total !== false, earned: v.earned, comments: v.comments } : null;
+}
+
 /** What the student sees once their teacher shows scores (docs/review/grader-student-view.md). */
 export type Feedback = {
-  total: number;
+  /** Null: feedback alone, no score. */
+  total: number | null;
   points: number;
-  rubric: { title: string; points: number; earned: number | null }[];
+  /** How each row went, with the rubric it was graded with. */
+  detail: RubricDetail | null;
   note: string;
   gradedAt: string | null;
   marks: Mark[];
@@ -18,7 +30,7 @@ type FeedbackRow = {
   released: boolean;
   total?: number | string | null;
   points?: number | string;
-  rubric?: { title: string; points: number | string; earned: number | string | null }[];
+  detail?: unknown;
   note?: string;
   graded_at?: string | null;
   marks?: Mark[];
@@ -29,15 +41,14 @@ export function feedbackByVersion(rows: unknown): Map<string, Feedback> {
   const out = new Map<string, Feedback>();
   if (!Array.isArray(rows)) return out;
   for (const r of rows as FeedbackRow[]) {
-    if (!r || !r.released || r.total === null || r.total === undefined) continue;
+    if (!r || !r.released) continue;
+    const total = r.total === null || r.total === undefined ? null : Number(r.total);
+    const detail = readDetail(r.detail);
+    if (total === null && !detail) continue;
     out.set(r.version_id, {
-      total: Number(r.total),
+      total,
       points: Number(r.points ?? 0),
-      rubric: (r.rubric ?? []).map((x) => ({
-        title: String(x.title ?? ""),
-        points: Number(x.points ?? 0),
-        earned: x.earned === null || x.earned === undefined ? null : Number(x.earned),
-      })),
+      detail,
       note: r.note ?? "",
       gradedAt: r.graded_at ?? null,
       marks: (r.marks ?? []).map((m) => ({ ...m, number: m.number ?? null, body: m.body ?? "" })),

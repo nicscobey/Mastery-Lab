@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { feedbackByVersion } from "@/lib/hand-in/feedback";
-import { safeFileName, uniqueNames } from "@/lib/hand-in/download";
+import { bakedRows, safeFileName, uniqueNames } from "@/lib/hand-in/download";
 
 test("file names drop characters some computers refuse, and are never empty", () => {
   assert.equal(safeFileName('Ana: "Cell" diagram / v2?'), "Ana Cell diagram v2");
@@ -24,7 +24,7 @@ test("feedback: only shown scores are kept; numbers from the database become num
       released: true,
       total: "8.50",
       points: "10",
-      rubric: [{ title: "Labels", points: "4", earned: "3.5" }, { title: "Drawing", points: 6, earned: null }],
+      detail: { rubric: { name: "Cell", scoring: "points", rows: [{ title: "Labels", kind: "points", points: 4 }] }, sets_score: true, show_total: true, earned: [3.5], comments: ["Close"] },
       note: "Nice",
       graded_at: "2026-12-01T10:00:00Z",
       marks: [{ id: "m", page: 1, kind: "comment", color: "red", shape: { x: 0.1, y: 0.2 }, body: null, number: 1 }],
@@ -37,7 +37,8 @@ test("feedback: only shown scores are kept; numbers from the database become num
   const v1 = f.get("v1")!;
   assert.equal(v1.total, 8.5);
   assert.equal(v1.points, 10);
-  assert.deepEqual(v1.rubric, [{ title: "Labels", points: 4, earned: 3.5 }, { title: "Drawing", points: 6, earned: null }]);
+  assert.equal(v1.detail!.rubric.rows[0].title, "Labels");
+  assert.deepEqual(bakedRows(v1.detail!.rubric, v1.detail!.earned, v1.detail!.comments), [{ title: "Labels", score: "3.5 / 4", comment: "Close" }]);
   assert.equal(v1.marks[0].body, "");
   assert.equal(feedbackByVersion(null).size, 0);
 });

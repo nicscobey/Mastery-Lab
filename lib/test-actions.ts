@@ -369,6 +369,16 @@ export async function overrideTestScore(courseId: string, attemptId: string, _pr
 
 export type GradeReply = { error?: string; toGrade?: number };
 
+/** One answer scored with its rubric. Its points are the rows' share of what the question is worth, once every row is scored. */
+export async function gradeTestAnswerRubric(attemptId: string, questionId: string, rows: (number | null)[], rowComments: string[], comment: string): Promise<GradeReply & { points?: number | null }> {
+  if (!isUuid(attemptId) || !isUuid(questionId) || typeof comment !== "string" || !Array.isArray(rows) || !rows.every((p) => p === null || (typeof p === "number" && Number.isFinite(p)))) return invalid;
+  if (!Array.isArray(rowComments) || !rowComments.every((c) => typeof c === "string")) return invalid;
+  const { data, error } = await rpc("grade_test_answer_rubric", { p_attempt_id: attemptId, p_question_id: questionId, p_rubric_points: rows, p_row_comments: rowComments, p_comment: comment });
+  if (error) return { error };
+  const r = data as { to_grade?: number; points?: number | string | null } | null;
+  return { toGrade: Number(r?.to_grade ?? 0), points: r?.points === null || r?.points === undefined ? null : Number(r.points) };
+}
+
 /** One answer's points and comment (points null: back to "to grade"). */
 export async function gradeTestAnswer(attemptId: string, questionId: string, points: number | null, comment: string): Promise<GradeReply> {
   if (!isUuid(attemptId) || !isUuid(questionId) || typeof comment !== "string" || (points !== null && (typeof points !== "number" || !Number.isFinite(points)))) {

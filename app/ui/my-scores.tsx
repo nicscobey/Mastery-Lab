@@ -8,6 +8,7 @@ import { LocalTime } from "@/app/ui/local-time";
 import type { GradeWords } from "@/app/ui/my-grades";
 import { ScoreComparison } from "@/app/ui/score-comparison";
 import { ScoreMissed } from "@/app/ui/score-missed";
+import { ScoreRubric } from "@/app/ui/score-rubric";
 import { gradeText, itemGrade, itemWords, type ClassGradeItem } from "@/lib/class-grade";
 import type { StudentClassGrade } from "@/lib/student-class-grade";
 import { aboutStudent, canCount, groupOf, isNew, scoreGroups, SORTS, typedIn, typedPoints, type ScoreSort } from "@/lib/what-if";
@@ -278,6 +279,7 @@ function Details({
       {i.kind === "test" && groupOf(i) === "scored" && i.status !== "excused" && (
         <ScoreMissed courseId={courseId} periodTestId={i.itemId} studentId={studentId} w={w} canOpen={!!href} />
       )}
+      {i.kind === "handin" && groupOf(i) === "scored" && i.status !== "excused" && <ScoreRubric courseId={courseId} assignmentId={i.itemId} studentId={studentId} w={w} />}
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-slate-600">
         {href && (
           <Link href={href} className="btn btn-small btn-plain print:hidden">

@@ -9,7 +9,7 @@ import { ExcusedNote, LateClosedNote } from "@/app/ui/excused-note";
 import { isLateClosed } from "@/lib/semester-close-data";
 import { PaperPhotos } from "@/app/ui/answer-files";
 import { LocalTime } from "@/app/ui/local-time";
-import { AnswerList, ResultAnswers, TestRules, TestTaker } from "@/app/ui/test-sitting";
+import { AnswerList, ResultAnswers, RubricScores, TestRules, TestTaker } from "@/app/ui/test-sitting";
 import { MissedSkills } from "@/app/ui/missed-skills";
 import { ItemSteps, UnitBackLink } from "@/app/ui/student-item-steps";
 import { pointsWord, pts } from "@/lib/after-score";
@@ -304,7 +304,8 @@ async function Result({ test, kindWord, now, back }: { back: React.ReactNode; te
       {result?.released && missed && (
         <MissedSkills periodTestId={test.periodTestId} work={missed} kindWord={kindWord} answersShown={Boolean(result.answers)} answersLater={showsAnswers && !result.answers} />
       )}
-      {result?.answers && <ResultAnswers answers={result.answers} />}
+      {result?.answers && <ResultAnswers answers={result.answers} rubrics={result.rubrics} />}
+      {result && !result.answers && !!result.rubrics?.length && <RubricScores rubrics={result.rubrics} />}
       {practice && (
         <div className="panel p-6" data-testid="test-practice-result">
           <h2 className="text-lg font-semibold text-slate-900">Your practice retake</h2>
@@ -316,7 +317,7 @@ async function Result({ test, kindWord, now, back }: { back: React.ReactNode; te
           )}
         </div>
       )}
-      {practice?.answers && <AnswerList answers={practice.answers} />}
+      {practice?.answers && <AnswerList answers={practice.answers} rubrics={practice.rubrics} />}
     </div>
   );
 }

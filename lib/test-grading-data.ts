@@ -2,10 +2,11 @@ import { io } from "next/cache";
 import type { ClassContent, ClassTest } from "@/lib/class-content";
 import { answerPagesOf } from "@/lib/answer-files-data";
 import { isUuid } from "@/lib/classes";
-import { isGraded, paperAsk, writtenAsk, type Given } from "@/lib/graded-answers";
+import { isGraded, paperAsk, questionRubric, writtenAsk, type Given } from "@/lib/graded-answers";
 import { passagesFor } from "@/lib/passages";
 import { hasPictures } from "@/lib/question-pictures";
 import { picturesFor } from "@/lib/question-pictures-data";
+import { rowComments, rowPoints } from "@/lib/rubric";
 import { rowsFor } from "@/lib/supabase/rows";
 import { createClient } from "@/lib/supabase/server";
 import type { GradingPaper, GradingQuestion } from "@/lib/test-grading";
@@ -50,7 +51,7 @@ export async function getGrading(content: ClassContent, testId: string, periodId
     rowsFor(ids, (some) =>
       supabase.from("assessment_answers").select("attempt_id, question_id, given").in("attempt_id", some).not("given", "is", null).order("attempt_id").order("question_id"),
     ),
-    rowsFor(ids, (some) => supabase.from("assessment_answer_grades").select("attempt_id, question_id, points, comment").in("attempt_id", some).order("attempt_id").order("question_id")),
+    rowsFor(ids, (some) => supabase.from("assessment_answer_grades").select("attempt_id, question_id, points, comment, rubric_points, rubric_comments").in("attempt_id", some).order("attempt_id").order("question_id")),
     rowsFor(ids, (some) => supabase.from("assessment_score_overrides").select("attempt_id, score_percent, id").in("attempt_id", some).order("id")),
     rowsFor([...here], (some) => supabase.from("profiles").select("id, display_name").in("id", some).order("id")),
     picturesFor(supabase, mine.filter((q) => hasPictures(q.prompt as string)).map((q) => q.id as string)),
@@ -78,6 +79,7 @@ export async function getGrading(content: ClassContent, testId: string, periodId
           number: numbers.get(id) ?? null,
           type,
           ask: type === "written" ? writtenAsk(spec) : paperAsk(spec),
+          rubric: questionRubric(spec)?.rubric ?? null,
           looking: typeof spec?.looking === "string" ? spec.looking : null,
           prompt: q.prompt as string,
           promptHtml: (q.prompt_html as string | null) ?? null,
@@ -88,6 +90,7 @@ export async function getGrading(content: ClassContent, testId: string, periodId
     })
     .sort((a, b) => (place.get(a.id) ?? 1e6) - (place.get(b.id) ?? 1e6) || a.id.localeCompare(b.id));
 
+  const rubricOf = new Map(questions.map((q) => [q.id, q.rubric]));
   const key = (a: { attempt_id: unknown; question_id: unknown }) => `${a.attempt_id as string}.${a.question_id as string}`;
   const answerOf = new Map((answers.data ?? []).map((a) => [key(a), a.given as Given]));
   const gradeOf = new Map((grades.data ?? []).map((g) => [key(g), g]));
@@ -108,6 +111,7 @@ export async function getGrading(content: ClassContent, testId: string, periodId
         .filter((i) => i.attempt_id === a.id && inIt.has(i.question_id as string))
         .map((i) => {
           const g = gradeOf.get(key(i));
+          const rubric = rubricOf.get(i.question_id as string) ?? null;
           return {
             questionId: i.question_id as string,
             position: i.position as number,
@@ -115,6 +119,8 @@ export async function getGrading(content: ClassContent, testId: string, periodId
             given: answerOf.get(key(i)) ?? null,
             points: g && g.points !== null ? Number(g.points) : null,
             comment: (g?.comment as string | null | undefined) ?? "",
+            rows: rubric ? rowPoints(rubric, g?.rubric_points) : [],
+            rowComments: rubric ? rowComments(rubric, g?.rubric_comments) : [],
           };
         }),
     }))

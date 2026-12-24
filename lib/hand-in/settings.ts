@@ -109,9 +109,9 @@ export function cleanRubric(value: unknown): RubricRow[] | string {
 export const pointsText = (n: number) => `${Number(n.toFixed(2))} ${n === 1 ? "point" : "points"}`;
 
 /** Settings tab's status line: "10 points · no rubric · photos and PDF files · photo check Normal (class setting)". */
-export function settingsSummary(points: number, rubric: RubricRow[], choice: SharpnessChoice, classValue: Sharpness, types: readonly FileType[] = FIRST_FILE_TYPES): string {
+export function settingsSummary(points: number, rubricRows: number, choice: SharpnessChoice, classValue: Sharpness, types: readonly FileType[] = FIRST_FILE_TYPES): string {
   const check = choice === "class" ? `${SHARPNESS_LABELS[classValue]} (class setting)` : SHARPNESS_LABELS[choice];
-  return [pointsText(points), rubric.length ? `rubric of ${rubric.length} ${rubric.length === 1 ? "row" : "rows"}` : "no rubric", fileTypesText(types).replace(/^Photos/, "photos"), ...(types.includes("photo") ? [`photo check ${check}`] : [])].join(" · ");
+  return [pointsText(points), rubricRows ? `rubric of ${rubricRows} ${rubricRows === 1 ? "row" : "rows"}` : "no rubric", fileTypesText(types).replace(/^Photos/, "photos"), ...(types.includes("photo") ? [`photo check ${check}`] : [])].join(" · ");
 }
 
 /** The most pages a hand-in can have. */

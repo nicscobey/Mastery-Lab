@@ -1,17 +1,19 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { inputClass, primaryButtonClass, secondaryButtonClass } from "@/app/ui/form-styles";
+import { inputClass, primaryButtonClass, secondaryButtonClass, smallSecondaryButtonClass } from "@/app/ui/form-styles";
 import { PassageView } from "@/app/ui/passage-view";
 import { QuestionText } from "@/app/ui/question-text";
 import { SavedCheck, type SaveState } from "@/app/ui/save-status";
 import { AnswerPages } from "@/app/ui/answer-pages";
 import { GivenAnswer } from "@/app/ui/written-answer";
+import { AllRows, RowsState, ScoreRows } from "@/app/ui/rubric/score-rows";
+import { rowsSum, rubricShare, rubricTotal } from "@/lib/rubric";
 import { KIND_LABEL } from "@/lib/question-types";
 import { num, parseScore, pointChoices } from "@/lib/grader";
 import { plainText } from "@/lib/question-pictures";
 import { gradeKey, gradingCards, isEmpty, leftOverall, leftText, questionName, type Grade, type Grades, type GradingCard, type GradingPaper, type GradingQuestion } from "@/lib/test-grading";
-import { gradeTestAnswer } from "@/lib/test-actions";
+import { gradeTestAnswer, gradeTestAnswerRubric } from "@/lib/test-actions";
 
 // "Grade answers" (docs/review/question-types.md, part 5): every answer to one
 // question, or everything by one student; points save as they're clicked.
@@ -20,7 +22,7 @@ type By = "question" | "student";
 
 export function GradeAnswers({ questions, papers, student = null }: { questions: GradingQuestion[]; papers: GradingPaper[]; /** Opens on this student. */ student?: string | null }) {
   const [grades, setGrades] = useState<Grades>(() =>
-    Object.fromEntries(papers.flatMap((p) => p.answers.map((a) => [gradeKey(p.attemptId, a.questionId), { points: a.points, comment: a.comment }]))),
+    Object.fromEntries(papers.flatMap((p) => p.answers.map((a) => [gradeKey(p.attemptId, a.questionId), { points: a.points, comment: a.comment, rows: a.rows, rowComments: a.rowComments }]))),
   );
   const startStudent = papers.findIndex((p) => p.studentId === student);
   const [by, setBy] = useState<By>(startStudent >= 0 ? "student" : "question");
@@ -53,7 +55,9 @@ export function GradeAnswers({ questions, papers, student = null }: { questions:
   const last = now >= rows.length - 1;
   const question = by === "question" ? questions[now] : null;
   const paper = by === "student" ? papers[now] : null;
+  // Number keys go to the first answer still waiting for its rubric.
   const shown = cards.filter((c) => (question ? c.question.id === question.id : c.paper.attemptId === paper?.attemptId));
+  const keyed = shown.find((c) => c.question.rubric && c.waiting) ?? null;
   const go = (n: number) => {
     moved.current = true;
     setAt((a) => ({ ...a, [by]: n }));
@@ -117,6 +121,7 @@ export function GradeAnswers({ questions, papers, student = null }: { questions:
                 card={c}
                 head={question ? nameOf(c.paper) : titleOf(c.question)}
                 asked={!question}
+                keys={c === keyed}
                 grade={grades[gradeKey(c.paper.attemptId, c.question.id)]}
                 onGrade={(g) => setGrades((all) => ({ ...all, [gradeKey(c.paper.attemptId, c.question.id)]: g }))}
               />
@@ -163,6 +168,7 @@ function Card({
   card: { paper, question, answer, waiting },
   head,
   asked,
+  keys,
   grade,
   onGrade,
 }: {
@@ -170,6 +176,8 @@ function Card({
   head: string;
   /** Show the question too (one student at a time). */
   asked: boolean;
+  /** Number keys pick a level here. */
+  keys: boolean;
   grade: Grade;
   onGrade: (g: Grade) => void;
 }) {
@@ -179,13 +187,23 @@ function Card({
   const [comment, setComment] = useState(grade.comment);
   const [state, setState] = useState<SaveState>("idle");
   const [error, setError] = useState<string | null>(null);
+  const [showAll, setShowAll] = useState(false);
   // Saves go one at a time, the newest last; `kept` is what the database has.
   const kept = useRef<Grade>(grade);
   const next = useRef<Grade | null>(null);
   const busy = useRef(false);
+  const later = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const rubric = question.rubric;
 
-  async function save(g: Grade) {
+  /** `wait`: typing, so it's saved a moment after the last letter. */
+  function save(g: Grade, wait = false) {
     onGrade(g);
+    if (later.current) clearTimeout(later.current);
+    later.current = null;
+    if (wait) later.current = setTimeout(() => void store(g), 600);
+    else void store(g);
+  }
+  async function store(g: Grade) {
     next.current = g;
     if (busy.current) return;
     busy.current = true;
@@ -196,7 +214,7 @@ function Card({
       next.current = null;
       let problem: string | undefined;
       try {
-        problem = (await gradeTestAnswer(paper.attemptId, question.id, now.points, now.comment)).error;
+        problem = (rubric ? await gradeTestAnswerRubric(paper.attemptId, question.id, now.rows, now.rowComments, now.comment) : await gradeTestAnswer(paper.attemptId, question.id, now.points, now.comment)).error;
       } catch {
         problem = "Couldn't save. Check your connection and try again.";
       }
@@ -216,7 +234,7 @@ function Card({
   }
   const give = (points: number | null) => {
     setTyped(points === null ? "" : num(points));
-    void save({ points, comment: comment.trim() });
+    save({ ...grade, points, comment: comment.trim() });
   };
   function leaveBox() {
     const p = parseScore(typed, answer.max);
@@ -231,9 +249,10 @@ function Card({
       setState("idle");
     }
   }
+  const setRows = (rows: Grade["rows"]) => save({ ...grade, rows, points: rubric ? rubricShare(rubric, rows, answer.max) : null });
   const onPaper = "how" in question.ask && question.ask.how === "paper";
   return (
-    <li className="grid gap-x-6 gap-y-3 px-5 py-4 lg:grid-cols-[minmax(0,1fr)_20rem]" data-testid="grading-card">
+    <li className={`grid gap-x-6 gap-y-3 px-5 py-4 ${rubric ? "lg:grid-cols-[minmax(0,1fr)_24rem]" : "lg:grid-cols-[minmax(0,1fr)_20rem]"}`} data-testid="grading-card">
       <div className="min-w-0 space-y-2">
         <h3 className="font-semibold text-slate-900">{head}</h3>
         {asked && <Asked question={question} />}
@@ -249,6 +268,38 @@ function Card({
         <AnswerPages pages={paper.pages.filter((p) => p.questionId === (onPaper ? null : question.id))} who={head} />
       </div>
       <div className="space-y-3">
+        {rubric ? (
+          <div className="overflow-hidden rounded-lg border border-itemline" role="group" aria-label={`Rubric for ${head}`}>
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-itemline bg-gray px-4 py-2">
+              <p className="text-lg font-semibold tabular-nums" data-testid="answer-rows-total">
+                {grade.rows.every((p) => p === null) ? "–" : num(rowsSum(grade.rows) ?? 0)} <span className="text-sm font-medium text-slate-600">of {num(rubricTotal(rubric))}</span>
+              </p>
+              <RowsState rubric={rubric} points={grade.rows} />
+              {rubricTotal(rubric) !== answer.max && (
+                <p className="w-full text-sm text-slate-700">
+                  {grade.points === null ? `This question is worth ${num(answer.max)}, so the rubric is scaled to fit.` : `Counts as ${num(grade.points)} of ${num(answer.max)}.`}
+                </p>
+              )}
+              <div className="flex w-full flex-wrap gap-2">
+                <AllRows rubric={rubric} points={grade.rows} onAll={setRows} />
+                {rubric.rows.some((r) => r.desc || r.levels.some((l) => l.desc)) && (
+                  <button type="button" className={smallSecondaryButtonClass} aria-pressed={showAll} onClick={() => setShowAll(!showAll)}>
+                    {showAll ? "Hide descriptions" : "Show descriptions"}
+                  </button>
+                )}
+              </div>
+            </div>
+            <ScoreRows
+              rubric={rubric}
+              points={grade.rows}
+              comments={grade.rowComments}
+              keys={keys}
+              descriptions={showAll}
+              onPoints={(i, v) => setRows(grade.rows.map((p, j) => (j === i ? v : p)))}
+              onComment={(i, text) => save({ ...grade, rowComments: grade.rowComments.map((c, j) => (j === i ? text : c)) }, true)}
+            />
+          </div>
+        ) : (
         <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label={`Points for ${head}`}>
           {choices?.map((n) => (
             <button
@@ -278,6 +329,7 @@ function Card({
             of {num(answer.max)}
           </label>
         </div>
+        )}
         <p className="flex min-h-5 flex-wrap items-center gap-x-3 text-sm">
           {waiting ? <span className="text-slate-600">To grade</span> : grade.points === null && isEmpty(question, answer.given) && <span className="text-slate-600">Counts as 0</span>}
           <SavedCheck state={state} error={error} />
@@ -293,7 +345,7 @@ function Card({
                 autoFocus={comment === ""}
                 onChange={(e) => setComment(e.target.value)}
                 onBlur={() => {
-                  if (comment.trim() !== grade.comment) void save({ points: grade.points, comment: comment.trim() });
+                  if (comment.trim() !== grade.comment) save({ ...grade, comment: comment.trim() });
                 }}
                 className={inputClass}
                 data-testid="answer-comment"

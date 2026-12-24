@@ -2,30 +2,32 @@
 
 import { useId, useState } from "react";
 import { inputClass } from "@/app/ui/form-styles";
+import { QuestionScoring } from "@/app/ui/rubric/on-question";
 import { NO_FORM } from "@/lib/choices-answer";
-import { FIRST_PAPER, FIRST_WRITTEN, MAX_WORDS, type GradedSpec, type GradedType, type PaperSpec, type WrittenSpec } from "@/lib/graded-answers";
+import { FIRST_PAPER, FIRST_WRITTEN, MAX_WORDS, questionRubric, type GradedSpec, type GradedType, type PaperSpec, type WrittenSpec } from "@/lib/graded-answers";
 import { FILE_TYPE_LABELS, FILE_TYPE_NOTES, FILE_TYPES, FIRST_FILE_TYPES, type FileType } from "@/lib/hand-in/settings";
 
 // The settings of a question the teacher grades, in the question editor. The
 // form gets them as JSON in "spec"; lib/graded-answers.ts checks them.
 
-export function GradedAnswerFields({ type, initial }: { type: GradedType; initial: GradedSpec | null }) {
+export function GradedAnswerFields({ type, initial, courseId }: { type: GradedType; initial: GradedSpec | null; courseId: string }) {
   return type === "written" ? (
-    <WrittenFields initial={initial && "spell" in initial ? initial : FIRST_WRITTEN} />
+    <WrittenFields courseId={courseId} initial={initial && "spell" in initial ? initial : FIRST_WRITTEN} />
   ) : (
-    <PaperFields initial={initial && "how" in initial ? initial : FIRST_PAPER} />
+    <PaperFields courseId={courseId} initial={initial && "how" in initial ? initial : FIRST_PAPER} />
   );
 }
 
 /** What was typed, for the check to say what's wrong with it. */
 const typedNumber = (s: string) => (s.trim() === "" ? null : Number(s));
 
-function WrittenFields({ initial }: { initial: WrittenSpec }) {
+function WrittenFields({ initial, courseId }: { initial: WrittenSpec; courseId: string }) {
   const id = useId();
   const [min, setMin] = useState(String(initial.min ?? ""));
   const [max, setMax] = useState(String(initial.max ?? ""));
   const [spell, setSpell] = useState(initial.spell);
   const [looking, setLooking] = useState(initial.looking ?? "");
+  const [rubric, setRubric] = useState(() => questionRubric(initial));
   const box = (which: "min" | "max", label: string, value: string, set: (v: string) => void) => (
     <label htmlFor={`${id}-${which}`} className="flex items-center gap-2 text-sm text-slate-700">
       {label}
@@ -46,7 +48,7 @@ function WrittenFields({ initial }: { initial: WrittenSpec }) {
   );
   return (
     <div className="space-y-4" data-testid="written-fields">
-      <input type="hidden" name="spec" value={JSON.stringify({ min: typedNumber(min), max: typedNumber(max), spell, looking })} />
+      <input type="hidden" name="spec" value={JSON.stringify({ min: typedNumber(min), max: typedNumber(max), spell, looking, rubric })} />
       <fieldset aria-describedby={`${id}-length`}>
         <legend className="text-sm font-medium text-slate-700">Length (optional)</legend>
         <div className="mt-1 flex flex-wrap items-center gap-x-6 gap-y-2">
@@ -62,16 +64,18 @@ function WrittenFields({ initial }: { initial: WrittenSpec }) {
         <input type="checkbox" form={NO_FORM} checked={spell} onChange={(e) => setSpell(e.target.checked)} className="size-4 accent-brand-600" />
         Spell-check while they type
       </label>
+      <QuestionScoring courseId={courseId} value={rubric} onChange={setRubric} />
       <Looking value={looking} onChange={setLooking} />
     </div>
   );
 }
 
-function PaperFields({ initial }: { initial: PaperSpec }) {
+function PaperFields({ initial, courseId }: { initial: PaperSpec; courseId: string }) {
   const id = useId();
   const [how, setHow] = useState(initial.how);
   const [types, setTypes] = useState<FileType[]>(initial.file_types ?? FIRST_FILE_TYPES);
   const [looking, setLooking] = useState(initial.looking ?? "");
+  const [rubric, setRubric] = useState(() => questionRubric(initial));
   const option = (value: PaperSpec["how"], label: string, hint: string) => (
     <label className="flex items-start gap-3 text-sm text-slate-700">
       <input type="radio" name={`${id}-how`} form={NO_FORM} checked={how === value} onChange={() => setHow(value)} className="mt-0.5 size-4 shrink-0 accent-brand-600" />
@@ -83,7 +87,7 @@ function PaperFields({ initial }: { initial: PaperSpec }) {
   );
   return (
     <div className="space-y-4" data-testid="paper-fields">
-      <input type="hidden" name="spec" value={JSON.stringify({ how, file_types: types, looking })} />
+      <input type="hidden" name="spec" value={JSON.stringify({ how, file_types: types, looking, rubric })} />
       <fieldset className="space-y-3">
         <legend className="mb-2 text-sm font-medium text-slate-700">How students answer</legend>
         {option("paper", "On paper", "Drawings, worked problems. On each quiz or test you pick: students hand you the paper, or upload photos.")}
@@ -109,6 +113,7 @@ function PaperFields({ initial }: { initial: PaperSpec }) {
           ))}
         </fieldset>
       )}
+      <QuestionScoring courseId={courseId} value={rubric} onChange={setRubric} />
       <Looking value={looking} onChange={setLooking} />
     </div>
   );

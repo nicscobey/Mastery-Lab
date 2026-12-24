@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { smallSecondaryButtonClass } from "@/app/ui/form-styles";
+import { askedRubric } from "@/lib/graded-answers";
 import { highestLevel, levelOf, plainNumber, pointsWord, rowComments, rowPoints, span, takesScore, type RowPoints, type Rubric, type RubricRow } from "@/lib/rubric";
 
 // A rubric to read (docs/rubrics-design.md): before the work, once it's
@@ -83,6 +84,20 @@ export function RubricToRead({ rubric }: { rubric: Rubric }) {
         ),
       )}
     </ul>
+  );
+}
+
+/** Under a question, when the teacher shows how it's scored. */
+export function AskedRubric({ ask }: { ask: unknown }) {
+  const rubric = askedRubric(ask);
+  if (!rubric) return null;
+  return (
+    <details className="mt-3 overflow-hidden rounded-lg border border-itemline bg-white" data-testid="question-rubric">
+      <summary className="min-h-11 cursor-pointer px-4 py-2.5 text-sm font-semibold text-navy">How it’s scored</summary>
+      <div className="border-t border-itemline">
+        <RubricToRead rubric={rubric} />
+      </div>
+    </details>
   );
 }
 

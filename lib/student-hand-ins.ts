@@ -1,11 +1,12 @@
 import { io } from "next/cache";
 import { isUuid } from "@/lib/classes";
 import { feedbackByVersion, type Feedback } from "@/lib/hand-in/feedback";
-import { cleanFileTypes, FIRST_FILE_TYPES, type FileType, type RubricRow, type Sharpness } from "@/lib/hand-in/settings";
+import { cleanFileTypes, FIRST_FILE_TYPES, type FileType, type Sharpness } from "@/lib/hand-in/settings";
 import { BUCKET } from "@/lib/hand-in/stitch-run";
 import { filesFor } from "@/lib/content-files-data";
 import type { FileMap } from "@/lib/rich-render";
 import { plainToRichText } from "@/lib/rich-text";
+import { readRubric, rowPoints, type RowPoints, type Rubric } from "@/lib/rubric";
 import { createClient } from "@/lib/supabase/server";
 
 // A student's hand-in page (docs/hand-in-grader-calendar-design.md, Part 1):
@@ -48,6 +49,14 @@ export type HandedInVersion = {
   feedback: Feedback | null;
 };
 
+export type SelfScoring = { versionId: string; rubric: Rubric; points: RowPoints; sent: boolean; /** Until the score is out. */ open: boolean };
+
+function readSelfScoring(value: unknown): SelfScoring | null {
+  const v = value as { version_id?: string; rubric?: unknown; points?: unknown; sent_at?: string | null; open?: boolean } | null;
+  const rubric = v ? readRubric(v.rubric) : null;
+  return v?.version_id && rubric ? { versionId: v.version_id, rubric, points: rowPoints(rubric, v.points), sent: Boolean(v.sent_at), open: v.open === true } : null;
+}
+
 export type MyHandIn = {
   assignmentId: string;
   courseId: string;
@@ -56,7 +65,10 @@ export type MyHandIn = {
   instructionsHtml: string;
   instructionsFiles: FileMap;
   points: number;
-  rubric: RubricRow[];
+  /** Shown before handing in; null when there's none to show. */
+  rubric: Rubric | null;
+  /** Their teacher asks them to score their own work. */
+  selfScoring: SelfScoring | null;
   sharpness: Sharpness;
   /** What the teacher takes. */
   fileTypes: FileType[];
@@ -89,14 +101,14 @@ export async function getMyHandIn(assignmentId: string): Promise<MyHandIn | null
   const supabase = await createClient();
   const { data: row, error } = await supabase
     .from("my_hand_ins")
-    .select("hand_in_assignment_id, course_id, title, instructions, instructions_html, points, rubric, photo_sharpness, opens_at, effective_due_at, close_at, status, excused, file_types")
+    .select("hand_in_assignment_id, course_id, title, instructions, instructions_html, points, rubric, rubric_look, photo_sharpness, opens_at, effective_due_at, close_at, status, excused, file_types")
     .eq("hand_in_assignment_id", assignmentId)
     .maybeSingle();
   if (error) throw new Error("Could not load this hand-in.");
   if (!row) return null;
   const me = (await supabase.auth.getUser()).data.user?.id;
   if (!me) return null;
-  const [course, pages, versions, feedback] = await Promise.all([
+  const [course, pages, versions, feedback, self] = await Promise.all([
     supabase.from("courses").select("name").eq("id", row.course_id).maybeSingle(),
     supabase
       .from("hand_in_pages")
@@ -111,6 +123,7 @@ export async function getMyHandIn(assignmentId: string): Promise<MyHandIn | null
       .eq("student_id", me)
       .order("version", { ascending: false }),
     supabase.rpc("my_hand_in_feedback", { p_assignment_id: assignmentId }),
+    (row.rubric_look as { self_score?: boolean } | null)?.self_score ? supabase.rpc("my_hand_in_self_score", { p_assignment_id: assignmentId }) : Promise.resolve({ data: null }),
   ]);
   if (pages.error || versions.error) throw new Error("Could not load this hand-in.");
   const allPages = pages.data ?? [];
@@ -133,7 +146,8 @@ export async function getMyHandIn(assignmentId: string): Promise<MyHandIn | null
     instructionsHtml: (row.instructions_html as string | null) ?? plainToRichText(row.instructions as string | null),
     instructionsFiles: await filesFor(supabase, row.instructions_html as string | null),
     points: Number(row.points),
-    rubric: (row.rubric as RubricRow[]) ?? [],
+    rubric: Array.isArray(row.rubric) && row.rubric.length ? readRubric({ ...(row.rubric_look as object | null), rows: row.rubric }) : null,
+    selfScoring: readSelfScoring(self.data),
     sharpness: row.photo_sharpness as Sharpness,
     fileTypes: cleanFileTypes(row.file_types) ?? FIRST_FILE_TYPES,
     opensAt: row.opens_at as string,

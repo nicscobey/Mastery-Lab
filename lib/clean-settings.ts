@@ -6,6 +6,7 @@ import { cleanFileTypes, cleanRubric } from "@/lib/hand-in/settings";
 import { INSTRUCTIONS_MAX_LENGTH, instructionsHasContent } from "@/lib/instructions";
 import { isSheetId } from "@/lib/reference-sheets/registry";
 import { richToPlain, sanitizeRich } from "@/lib/rich-text-levels";
+import { checkRubricUse } from "@/lib/rubric";
 import { SPEEDS } from "@/lib/videos";
 
 // What a teacher can set on each kind of work, checked and cleaned on the
@@ -128,6 +129,10 @@ export function cleanHandInSettings(settings: unknown): Cleaned {
       const rows = cleanRubric(value);
       if (typeof rows === "string") return { error: rows, retry: false };
       clean.rubric = rows;
+    } else if (key === "rubric_use") {
+      const use = value === null ? null : checkRubricUse(value);
+      if (typeof use === "string") return { error: use, retry: false };
+      clean.rubric_use = use;
     } else if (key === "photo_sharpness") {
       if (value !== "class" && value !== "normal" && value !== "relaxed" && value !== "off") return invalid;
       clean.photo_sharpness = value;

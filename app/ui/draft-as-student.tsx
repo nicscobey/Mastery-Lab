@@ -4,7 +4,7 @@ import { useState } from "react";
 import { PopUp } from "@/app/ui/pop-up";
 import { QuestionCard, type Answer } from "@/app/ui/test-question-card";
 import { layoutOf, type BlankSpec } from "@/lib/blanks-answer";
-import { isGraded, readGradedSpec } from "@/lib/graded-answers";
+import { isGraded, previewRubric, readGradedSpec } from "@/lib/graded-answers";
 import type { NumberSpec } from "@/lib/number-answer";
 import { isPlaced, placedAsk, readPlacedSpec } from "@/lib/placed-answers";
 import type { PictureMap } from "@/lib/question-pictures";
@@ -48,7 +48,7 @@ export function draftQuestion(q: {
   }
   if (isGraded(q.type)) {
     const spec = readGradedSpec(q.type, q.form.get("spec"));
-    return typeof spec === "string" ? spec : { ...base, ask: spec };
+    return typeof spec === "string" ? spec : { ...base, ask: { ...spec, rubric: undefined, ...previewRubric(spec) } };
   }
   if (q.type === "number") {
     const spec = JSON.parse(String(q.form.get("number") || "{}")) as Partial<NumberSpec>;

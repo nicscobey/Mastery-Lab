@@ -1,4 +1,4 @@
-import { paperAsk, writtenAsk } from "@/lib/graded-answers";
+import { paperAsk, previewRubric, writtenAsk } from "@/lib/graded-answers";
 import { isPlaced, placedAsk, type PlacedSpec } from "@/lib/placed-answers";
 import { passagesFor } from "@/lib/passages";
 import { withPaperPictures } from "@/lib/question-pictures-data";
@@ -338,7 +338,8 @@ export async function getTestPreview(builder: TestBuilder): Promise<{
     (specs.data ?? []).map((s): [string, PaperQuestion["ask"]] => {
       const type = typeOf.get(s.question_id as string);
       if (isPlaced(type)) return [s.question_id as string, placedAsk(type, s.spec as PlacedSpec, String(Math.random()))];
-      return [s.question_id as string, type === "paper" ? paperAsk({ ...(s.spec as object), upload: builder.test.paperUploadMinutes !== null }) : writtenAsk(s.spec)];
+      const ask = type === "paper" ? paperAsk({ ...(s.spec as object), upload: builder.test.paperUploadMinutes !== null }) : writtenAsk(s.spec);
+      return [s.question_id as string, { ...ask, ...previewRubric(s.spec) }];
     }),
   );
   const allOrNothing = new Set((keys.data ?? []).filter((k) => k.part_points === false).map((k) => k.question_id as string));

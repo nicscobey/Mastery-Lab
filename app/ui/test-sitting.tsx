@@ -36,6 +36,7 @@ import { PaperPhotos } from "@/app/ui/answer-files";
 import { filledIn, QuestionCard, type Answer, type SittingFiles } from "@/app/ui/test-question-card";
 import { PlacedAnswer } from "@/app/ui/placed-answer";
 import { GivenAnswer } from "@/app/ui/written-answer";
+import { RubricResult } from "@/app/ui/rubric/view";
 import { countWords, isGraded, paperAsk, shortAnswers, writtenAsk } from "@/lib/graded-answers";
 import { checkPlaced, isPlaced, marksLine, type PlacedAsk, type PlacedGiven, type PlacedSpec } from "@/lib/placed-answers";
 import { BlanksText } from "@/app/ui/blanks-text";
@@ -1307,7 +1308,8 @@ function Done({
           {live ? "Back to Home" : "Back to the test"}
         </Link>
       </div>
-      {live && result?.answers && <AnswerList answers={result.answers} />}
+      {live && result?.answers && <AnswerList answers={result.answers} rubrics={result.rubrics} />}
+      {live && result && !result.answers && !!result.rubrics?.length && <RubricScores rubrics={result.rubrics} />}
     </div>
   );
 }
@@ -1321,7 +1323,7 @@ const costPoints = (a: Answers[number]) => !a.ungraded && (a.earned == null ? !a
  * (docs/after-score-design.md); the rest are one button away. With none lost,
  * all of them.
  */
-export function ResultAnswers({ answers }: { answers: Answers }) {
+export function ResultAnswers({ answers, rubrics }: { answers: Answers; rubrics?: MyResult["rubrics"] }) {
   const missed = answers.filter(costPoints);
   const some = missed.length > 0 && missed.length < answers.length;
   const [all, setAll] = useState(false);
@@ -1337,12 +1339,26 @@ export function ResultAnswers({ answers }: { answers: Answers }) {
           </button>
         )}
       </div>
-      <AnswerList answers={some && !all ? missed : answers} />
+      <AnswerList answers={some && !all ? missed : answers} rubrics={rubrics} />
     </section>
   );
 }
 
-export function AnswerList({ answers }: { answers: Answers }) {
+/** Answers scored with a rubric, when the answers themselves aren't shown. */
+export function RubricScores({ rubrics }: { rubrics: NonNullable<MyResult["rubrics"]> }) {
+  return (
+    <section className="space-y-4" aria-label="How each row went" data-testid="rubric-scores">
+      {rubrics.map((r) => (
+        <div key={r.position}>
+          <RubricResult rubric={r.rubric} earned={r.rows} comments={r.comments} title={`Question ${r.position} · ${r.earned ?? 0} of ${r.points} ${r.points === 1 ? "point" : "points"}`} footer={r.comment ? <p className="border-t border-itemline px-4 py-3 text-sm whitespace-pre-wrap"><span className="font-semibold">Your teacher:</span> {r.comment}</p> : null} />
+        </div>
+      ))}
+    </section>
+  );
+}
+
+export function AnswerList({ answers, rubrics }: { answers: Answers; rubrics?: MyResult["rubrics"] }) {
+  const rubricAt = new Map((rubrics ?? []).map((r) => [r.position, r]));
   return (
     <ol className="space-y-3" data-testid="test-answers">
       {answers.map((a, i) => (
@@ -1397,6 +1413,7 @@ export function AnswerList({ answers }: { answers: Answers }) {
                   <span className="font-semibold">Your teacher:</span> {a.comment}
                 </p>
               )}
+              {rubricAt.has(a.position) && <RubricResult rubric={rubricAt.get(a.position)!.rubric} earned={rubricAt.get(a.position)!.rows} comments={rubricAt.get(a.position)!.comments} title="How you did on each row" />}
             </div>
           ) : isPlaced(a.answerType) ? (
             <>

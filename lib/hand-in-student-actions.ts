@@ -134,3 +134,12 @@ export async function startHandInAgain(assignmentId: string): Promise<HandInResu
   revalidatePath(studentHandInPath(assignmentId));
   return { ok: true };
 }
+
+/** What a student gives their own work, row by row. It never changes their grade. */
+export async function sendSelfScore(versionId: string, points: (number | null)[]): Promise<HandInResult> {
+  await requireUser();
+  if (!isUuid(versionId) || !Array.isArray(points) || points.length > 20 || !points.every(finite)) return stale;
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("send_hand_in_self_score", { p_version_id: versionId, p_points: points });
+  return error ? studentError(error) : { ok: true };
+}

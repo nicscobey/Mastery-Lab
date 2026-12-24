@@ -6,8 +6,9 @@ import { requireTeacher } from "@/lib/auth";
 import { isUuid } from "@/lib/classes";
 import { cleanHandInSettings } from "@/lib/clean-settings";
 import { plainError, type HandInResult } from "@/lib/hand-in/errors";
-import { cleanFileTypes, type FileType, type RubricRow } from "@/lib/hand-in/settings";
+import { cleanFileTypes, type FileType } from "@/lib/hand-in/settings";
 import { classUnitsPath, handInPath } from "@/lib/paths";
+import type { RubricUse } from "@/lib/rubric";
 import { createClient } from "@/lib/supabase/server";
 
 // Hand-ins, the teacher's side (docs/hand-in-grader-calendar-design.md,
@@ -45,7 +46,8 @@ export type HandInSettings = {
   /** The one editor (Full level); saving it clears the old plain text. */
   instructions_html?: string;
   points?: number;
-  rubric?: RubricRow[];
+  /** Null takes the rubric off. */
+  rubric_use?: RubricUse | null;
   photo_sharpness?: "class" | "normal" | "relaxed" | "off";
   file_types?: FileType[];
 };
@@ -60,7 +62,7 @@ export async function saveHandIn(courseId: string, handInId: string, settings: H
   const supabase = await createClient();
   const { data, error } = await supabase.rpc("save_hand_in", { p_hand_in_id: handInId, p_settings: clean });
   if (error) return plainError(error);
-  if ("title" in clean || "points" in clean || "rubric" in clean) revalidatePath(`/classes/${courseId}/units`);
+  if ("title" in clean || "points" in clean || "rubric_use" in clean) revalidatePath(`/classes/${courseId}/units`);
   const points = data && typeof data === "object" && "points" in data ? Number((data as { points: unknown }).points) : undefined;
   return { ok: true, points };
 }

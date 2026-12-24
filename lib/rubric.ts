@@ -74,6 +74,11 @@ export function rowsSum(points: RowPoints): number | null {
   const given = points.filter((p): p is number => typeof p === "number");
   return given.length ? cents(given.reduce((n, p) => n + p, 0)) : null;
 }
+/** A question's points from its rubric: the rows' share of what the question is worth, at most all of it. Null until every row is scored. */
+export function rubricShare(r: Rubric, points: RowPoints, worth: number): number | null {
+  const sum = rowsSum(points);
+  return sum === null || rowsLeft(r, points) > 0 ? null : Math.min(worth, cents((sum / rubricTotal(r)) * worth));
+}
 /** Points lined up with a rubric's rows, whatever was stored. */
 export const rowPoints = (r: { rows: unknown[] }, value: unknown): RowPoints =>
   r.rows.map((_, i) => {
@@ -318,6 +323,13 @@ export function checkRubricUse(value: unknown): RubricUse | string {
     self_score: v.self_score === true,
     ...(v.regrade === "redo" || v.regrade === "keep" ? { regrade: v.regrade } : {}),
   };
+}
+
+/** A hand-in's rubric as the database keeps it; null without one. */
+export function readRubricUse(value: unknown): RubricUse | null {
+  const v = value as Partial<RubricUse> | null;
+  const rubric = v ? readRubric(v.rubric) : null;
+  return v && rubric ? { rubric, rubric_id: v.rubric_id ?? null, sets_score: v.sets_score === true, show_before: v.show_before === true, show_total: v.show_total === true, self_score: v.self_score === true } : null;
 }
 
 /** Whether a change matters to scores already given: rows, their names and their points, not descriptions. */

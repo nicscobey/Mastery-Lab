@@ -612,6 +612,12 @@ begin
     end if;
   end if;
 
+  -- A kept score taken away again: what's left is for the rubric it has now.
+  if v_g.out_of is not null and v_g.regrade is null and not v_done then
+    p_points := private.map_rubric_rows(v_rubric, v_use.rubric, p_points, 'null'::jsonb);
+    p_comments := private.map_rubric_rows(v_rubric, v_use.rubric, p_comments, '""'::jsonb);
+  end if;
+
   insert into public.hand_in_grades as g (version_id, assignment_id, class_id, teacher_id, student_id,
                                           rubric_points, rubric_comments, total, note, graded_at, updated_at)
   values (p_version.id, p_version.assignment_id, p_version.class_id, p_version.teacher_id, p_version.student_id,

@@ -4,9 +4,11 @@ import Link from "next/link";
 import { useCallback, useEffect, useRef, useState, useTransition } from "react";
 import type { PDFDocumentProxy } from "pdfjs-dist";
 import { ExcuseButton } from "@/app/ui/excuse-work";
-import { inputClass, primaryButtonClass, secondaryButtonClass } from "@/app/ui/form-styles";
+import { inputClass, primaryButtonClass, secondaryButtonClass, smallSecondaryButtonClass } from "@/app/ui/form-styles";
 import { GraderPage } from "@/app/ui/grader/grader-page";
 import { useSaver, type SaveState } from "@/app/ui/grader/use-saver";
+import { AllRows, RowsState, ScoreRows } from "@/app/ui/rubric/score-rows";
+import { rowPoints, rowsLeft, rowsSum, takesScore } from "@/lib/rubric";
 import { LocalTime, useInBrowser } from "@/app/ui/local-time";
 import {
   COLOR_HEX,
@@ -18,9 +20,7 @@ import {
   nextPinNumber,
   num,
   parseScore,
-  pointChoices,
   rosterLine,
-  rubricTotal,
   shownName,
   stepStudent,
   switchable,
@@ -29,12 +29,12 @@ import {
   type Mark,
   type MarkColor,
   type RosterStudent,
-  type RubricRow,
   type Tool,
 } from "@/lib/grader";
-import { type GraderSetup, type GraderStudent, type SavedComment } from "@/lib/grader-data";
+import { gradedBy, type GraderSetup, type GraderStudent, type SavedComment } from "@/lib/grader-data";
 import {
   loadGraderStudentAction,
+  regradeHandIn,
   removeHandInMark,
   removeTeacherComment,
   saveHandInGrade,
@@ -50,7 +50,7 @@ import { DOWNLOAD_FAILED, safeFileName, saveFile, teacherCopy } from "@/lib/hand
 // docs/review/grader.md): one student at a time, the pages in the middle,
 // thumbnails on the left, the score on the right. Everything saves as the
 // teacher works. J/K switch students (the next one is loaded ahead of time),
-// C places a comment, 1–9 give a rubric row its full points.
+// C places a comment, 1–9 pick a level in the first rubric row without a score.
 
 const TOOLS: Tool[] = ["select", "comment", "highlight", "draw", "text", "box", "check", "cross"];
 const ZOOMS = [1, 1.25, 1.5, 2];
@@ -316,22 +316,43 @@ export function Grader({
   }, [apply]);
 
   // ---- Score ----
-  const sendScore = (next: { points: (number | null)[]; total: number | null; note: string }, delay: number) => {
+  // The score panel starts from what's saved again each time this goes up.
+  const [loads, setLoads] = useState(0);
+  const startOver = async (change: () => Promise<{ ok: boolean; error?: string }>): Promise<string | null> => {
+    if (!work) return null;
+    if (!(await saver.settled())) return "Some changes aren't saved yet. Wait for “Saved”, then try again.";
+    const r = await change();
+    if (!r.ok) return r.error ?? "That didn't work. Try again.";
+    const newest = work.version.id === work.versions[0].id;
+    cache.current.delete(newest ? work.studentId : `${work.studentId}:${work.version.id}`);
+    await show(work.studentId, newest ? undefined : work.version.id);
+    setLoads((n) => n + 1);
+    return null;
+  };
+  const sendScore: ScoreSave = (next, delay) => {
     if (!work) return;
     const vid = work.version.id;
     const student = work.studentId;
     const newest = work.version.id === work.versions[0].id;
+    const was = work.grade;
     saver.save(
       `grade:${vid}`,
       async () => {
-        const r = await saveHandInGrade(vid, handIn.rubric.length ? next.points : [], next.total, next.note);
+        const r = await saveHandInGrade(vid, next.points, next.comments, next.total, next.note);
         if (!r.ok) throw new Error(r.error);
-        const gradedAt = r.value.gradedAt;
-        if (newest) setRoster((r) => r.map((s) => (s.studentId === student ? { ...s, graded: gradedAt !== null } : s)));
+        const done = r.value.gradedAt !== null && !r.value.waiting;
+        if (newest) setRoster((r) => r.map((s) => (s.studentId === student ? { ...s, graded: done } : s)));
+        // The kept score is gone, so this student has the new rubric now.
+        if (was?.kept && !was.regrade && !next.done) void startOver(async () => ({ ok: true }));
       },
       delay,
     );
-    remember({ grade: { rubricPoints: next.points, total: next.total, note: next.note, gradedAt: work.grade?.gradedAt ?? null } });
+    remember({
+      grade: was?.regrade && !next.done
+        ? // Until it's finished, the earlier score is still the one that counts.
+          { ...was, note: next.note, regrade: { points: next.points, comments: next.comments } }
+        : { points: next.points, comments: next.comments, total: next.total, note: next.note, gradedAt: was?.gradedAt ?? null, kept: was?.regrade || !next.done ? null : (was?.kept ?? null), regrade: null },
+    });
   };
 
   // ---- Saved comments ----
@@ -614,15 +635,20 @@ export function Grader({
         {/* Score panel */}
         <aside className="w-full shrink-0 space-y-5 overflow-y-auto border-l border-slate-200 bg-white p-4 lg:w-96" aria-label="Score and comments" data-testid="grader-panel">
           <ScorePanel
-            key={work.version.id}
+            key={`${work.version.id}:${loads}`}
             work={work}
-            rubric={handIn.rubric}
-            outOf={handIn.points}
+            handIn={handIn}
             graded={graded}
             courseId={courseId}
             assignmentId={assignmentId}
             excuse={{ activityId, title: handIn.title, name: name(work.studentId) }}
             save={sendScore}
+            startOver={async (change) => {
+              const problem = await startOver(change);
+              // Graded again, or kept after all: the count of work left changes.
+              if (!problem && work.version.id === work.versions[0].id) setRoster((r) => r.map((s) => (s.studentId === work.studentId ? { ...s, graded: !(work.grade?.kept && !work.grade.regrade) } : s)));
+              return problem;
+            }}
             reload={(excused) => {
               if (excused !== undefined) setRoster((r) => r.map((s) => (s.studentId === work.studentId ? { ...s, excused } : s)));
               cache.current.delete(work.studentId);
@@ -781,7 +807,7 @@ export function Grader({
                   pdfUrl: work.pdfUrl!,
                   title: setup.handIn.title,
                   points: setup.handIn.points,
-                  rubric: setup.handIn.rubric,
+                  rubric: setup.handIn.rubric?.rubric ?? null,
                   studentName: real,
                 });
                 saveFile(bytes, `${safeFileName(`${real ?? "Student"} - ${setup.handIn.title}`)}.pdf`, "application/pdf");
@@ -933,28 +959,23 @@ function LateLine({
   );
 }
 
-type ScoreSave = (next: { points: (number | null)[]; total: number | null; note: string }, delay: number) => void;
+type Score = { points: (number | null)[]; comments: string[]; total: number | null; note: string; /** Scored all the way: the student is graded. */ done: boolean };
+type ScoreSave = (next: Score, delay: number) => void;
 
-function savedRows(work: GraderStudent, rubric: RubricRow[]): (number | null)[] {
-  const saved = work.grade?.rubricPoints ?? [];
-  return rubric.map((_, i) => saved[i] ?? null);
-}
-
-/** The score for the version shown: rubric point buttons (keys 1–9) or one box, the total, the note. Starts from what's saved. */
+/** The score for the version shown: a rubric's rows (number keys work), or one box; then the note. Starts from what's saved. */
 function ScorePanel({
   work,
-  rubric,
-  outOf,
+  handIn,
   graded,
   courseId,
   assignmentId,
   excuse,
   save,
   reload,
+  startOver,
 }: {
   work: GraderStudent;
-  rubric: RubricRow[];
-  outOf: number;
+  handIn: GraderSetup["handIn"];
   graded: boolean;
   courseId: string;
   assignmentId: string;
@@ -962,30 +983,45 @@ function ScorePanel({
   save: ScoreSave;
   /** Loads the student again; excused: when that's what changed. */
   reload: (excused?: boolean) => void;
+  /** Changes which rubric this student is scored with, then opens them again. */
+  startOver: (change: () => Promise<{ ok: boolean; error?: string }>) => Promise<string | null>;
 }) {
-  const [points, setPoints] = useState<(number | null)[]>(() => savedRows(work, rubric));
-  const [totalText, setTotalText] = useState(() => (work.grade?.total == null ? "" : num(work.grade.total)));
-  const [totalTyped, setTotalTyped] = useState(
-    () => rubric.length > 0 && work.grade?.total != null && rubricTotal(savedRows(work, rubric)) !== work.grade.total,
-  );
+  const [by] = useState(() => gradedBy(work.grade, handIn));
+  const { rubric, setsScore, outOf } = by;
+  const [points, setPoints] = useState(by.points);
+  const [comments, setComments] = useState(by.comments);
+  const again = work.grade?.regrade != null;
+  // The teacher's own total: always without a rubric that sets the score, and in grades from before rubrics had levels.
+  const [typed, setTyped] = useState<number | null>(() => {
+    const total = work.grade?.total ?? null;
+    return total !== null && !(rubric && setsScore && (again || rowsSum(by.points) === total)) ? total : null;
+  });
+  const [totalText, setTotalText] = useState(() => (typed === null ? "" : num(typed)));
   const [note, setNote] = useState(work.grade?.note ?? "");
   const [error, setError] = useState<string | null>(null);
+  const [showAll, setShowAll] = useState(false);
+  const [showSelf, setShowSelf] = useState(false);
+  const [switching, startSwitch] = useTransition();
   // Off until the page is ready: anything typed before that would vanish, unsaved.
   const ready = useInBrowser();
+  const self = rubric && !by.kept && work.selfScore ? rowPoints(rubric, work.selfScore) : null;
 
-  const typedTotal = (): number | null => {
-    const r = parseScore(totalText, outOf);
-    return r.ok ? r.value : null;
+  const send = (part: Partial<{ points: (number | null)[]; comments: string[]; typed: number | null; note: string }>, delay: number) => {
+    const next = { points, comments, typed, note, ...part };
+    const all = rubric !== null && rowsLeft(rubric, next.points) === 0 && (rubric.rows.some((r) => takesScore(rubric, r)) || next.comments.some((c) => c.trim()));
+    const total = next.typed ?? (rubric && setsScore && all ? rowsSum(next.points) : null);
+    // Grading again is finished once every row is scored.
+    const done = again ? all && (total !== null || !setsScore) : total !== null || (all && !setsScore);
+    save({ points: next.points, comments: next.comments, total, note: next.note, done }, delay);
   };
-  const totalNow = () => (totalTyped || !rubric.length ? typedTotal() : rubricTotal(points));
-
-  const setRow = (i: number, value: number | null) => {
-    const next = points.map((p, j) => (j === i ? value : p));
+  const setRows = (next: (number | null)[]) => {
     setPoints(next);
-    const total = totalTyped ? typedTotal() : rubricTotal(next);
-    if (!totalTyped) setTotalText(total === null ? "" : num(total));
-    setError(null);
-    save({ points: next, total, note }, 0);
+    send({ points: next }, 0);
+  };
+  const setComment = (i: number, text: string) => {
+    const next = comments.map((c, j) => (j === i ? text : c));
+    setComments(next);
+    send({ comments: next }, 600);
   };
   const typeTotal = (text: string) => {
     setTotalText(text);
@@ -995,132 +1031,151 @@ function ScorePanel({
       return;
     }
     setError(null);
-    setTotalTyped(rubric.length > 0 && r.value !== rubricTotal(points));
-    save({ points, total: r.value, note }, 600);
+    setTyped(r.value);
+    send({ typed: r.value }, 600);
   };
-  const typeNote = (text: string) => {
-    setNote(text);
-    save({ points, total: totalNow(), note: text }, 600);
-  };
-
-  // 1–9: a rubric row's full points (again: clear it).
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (isTyping(e.target)) return;
-      if (e.metaKey || e.ctrlKey || e.altKey || !/^[1-9]$/.test(e.key)) return;
-      const i = Number(e.key) - 1;
-      if (i >= rubric.length) return;
-      e.preventDefault();
-      setRow(i, points[i] === rubric[i].points ? null : rubric[i].points);
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  });
+  const change = (withNew: boolean) =>
+    startSwitch(async () => {
+      setError(await startOver(() => regradeHandIn(work.version.id, withNew)));
+    });
+  const sum = rowsSum(points);
+  const first = excuse.name.split(" ")[0];
+  const box = (label: string) => (
+    <div className="flex items-center gap-2">
+      <label htmlFor="grader-total" className="text-sm font-medium text-slate-800">
+        {label}
+      </label>
+      <input
+        id="grader-total"
+        type="text"
+        inputMode="decimal"
+        value={totalText}
+        onChange={(e) => typeTotal(e.target.value)}
+        className={`${inputClass} mt-0 w-24 text-right tabular-nums`}
+        aria-describedby="grader-total-of"
+        aria-invalid={error ? true : undefined}
+        data-testid="grader-total"
+      />
+      <span id="grader-total-of" className="text-sm text-slate-700">
+        / {num(outOf)}
+      </span>
+    </div>
+  );
 
   return (
-    <fieldset disabled={!ready} className="min-w-0">
-    <section className="space-y-3" aria-labelledby="score-heading">
-      <div className="flex items-baseline justify-between">
-        <h2 id="score-heading" className="text-base font-semibold text-slate-900">
-          Score
-        </h2>
-        <span className={`text-xs font-medium ${graded ? "text-emerald-700" : "text-slate-500"}`} data-testid="grader-graded">
-          {graded ? "✓ Graded" : "Not graded yet"}
-        </span>
-      </div>
-      {rubric.map((r, i) => {
-        const choices = pointChoices(r.points);
-        return (
-          <fieldset key={i} className="space-y-1" data-testid="rubric-row">
-            <legend className="text-sm text-slate-800">
-              <span className="font-medium">{r.title}</span>{" "}
-              <span className="text-slate-500">
-                ({i < 9 ? `key ${i + 1} · ` : ""}
-                {num(r.points)} pts)
-              </span>
-            </legend>
-            {choices ? (
-              <div className="flex flex-wrap gap-1">
-                {choices.map((c) => (
-                  <button
-                    key={c}
-                    type="button"
-                    className={`min-w-9 rounded-md border px-2 py-1 text-sm tabular-nums ${points[i] === c ? "border-navy bg-navy text-white" : "border-box text-slate-800 hover:border-brand-400"}`}
-                    aria-pressed={points[i] === c}
-                    aria-label={`${r.title}: ${num(c)} of ${num(r.points)}`}
-                    onClick={() => setRow(i, points[i] === c ? null : c)}
-                  >
-                    {num(c)}
-                  </button>
-                ))}
-              </div>
-            ) : (
-              <input
-                type="text"
-                inputMode="decimal"
-                className={`${inputClass} mt-0 w-24`}
-                aria-label={`${r.title} points, out of ${num(r.points)}`}
-                defaultValue={points[i] === null ? "" : num(points[i]!)}
-                onBlur={(e) => {
-                  const p = parseScore(e.target.value, r.points);
-                  if (p.ok) setRow(i, p.value);
-                  else setError(p.message);
-                }}
-              />
-            )}
-          </fieldset>
-        );
-      })}
-      <div className="flex items-center gap-2">
-        <label htmlFor="grader-total" className="text-sm font-medium text-slate-800">
-          {rubric.length ? "Total" : "Points"}
-        </label>
-        <input
-          id="grader-total"
-          type="text"
-          inputMode="decimal"
-          value={totalText}
-          onChange={(e) => typeTotal(e.target.value)}
-          className={`${inputClass} mt-0 w-24 text-right tabular-nums`}
-          aria-describedby="grader-total-of"
-          aria-invalid={error ? true : undefined}
-          data-testid="grader-total"
-        />
-        <span id="grader-total-of" className="text-sm text-slate-700">
-          / {num(outOf)}
-        </span>
-        {totalTyped && rubric.length > 0 && (
-          <button
-            type="button"
-            className="text-xs font-medium text-brand-700 hover:underline"
-            onClick={() => {
-              const t = rubricTotal(points);
-              setTotalTyped(false);
-              setTotalText(t === null ? "" : num(t));
-              save({ points, total: t, note }, 0);
-            }}
-          >
-            Use the rubric&rsquo;s total
-          </button>
+    <fieldset disabled={!ready || switching} className="min-w-0">
+      <section className="space-y-3" aria-labelledby="score-heading">
+        <div className="flex items-baseline justify-between gap-3">
+          <h2 id="score-heading" className="min-w-0 text-base font-semibold text-slate-900">
+            {rubric ? rubric.name || "Rubric" : "Score"}
+          </h2>
+          <span className={`shrink-0 text-xs font-medium ${graded ? "text-emerald-700" : "text-slate-500"}`} data-testid="grader-graded">
+            {graded ? "✓ Graded" : "Not graded yet"}
+          </span>
+        </div>
+        {by.kept && handIn.rubric && (
+          <div className="message message-info flex-wrap" data-testid="kept-rubric">
+            <p className="min-w-0 flex-1">You changed the rubric after this was graded. This student kept their score, out of {num(outOf)}.</p>
+            <button type="button" className={smallSecondaryButtonClass} onClick={() => change(true)}>
+              Use the new rubric
+            </button>
+          </div>
         )}
-      </div>
-      {error && (
-        <p role="alert" className="text-sm text-red-700">
-          {error}
-        </p>
-      )}
-      <LateLine work={work} courseId={courseId} assignmentId={assignmentId} onChange={() => reload()} />
-      <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-slate-700" data-testid="grader-excuse">
-        <span>{work.excused ? "Excused: this doesn't count toward their grade, whatever you score it." : ""}</span>
-        <ExcuseButton courseId={courseId} {...excuse} studentId={work.studentId} excused={work.excused} onDone={reload} />
-      </div>
-      <div>
-        <label htmlFor="grader-note" className="text-sm font-medium text-slate-800">
-          Note to the student
-        </label>
-        <textarea id="grader-note" value={note} onChange={(e) => typeNote(e.target.value)} rows={3} maxLength={5000} className={inputClass} data-testid="grader-note" />
-      </div>
-    </section>
+        {again && (
+          <div className="message message-info flex-wrap" data-testid="grading-again">
+            <p className="min-w-0 flex-1">
+              Grading again with the new rubric.
+              {work.grade?.total != null && ` Until every row is scored, the earlier score stands: ${num(work.grade.total)} of ${num(work.grade.kept?.outOf ?? outOf)}.`}
+            </p>
+            <button type="button" className={smallSecondaryButtonClass} onClick={() => change(false)}>
+              Keep the earlier score
+            </button>
+          </div>
+        )}
+        {rubric && (
+          <div className="overflow-hidden rounded-lg border border-itemline">
+            <div className="space-y-2 border-b border-itemline bg-white px-4 py-3">
+              <div className="flex flex-wrap items-end justify-between gap-2">
+                {setsScore ? (
+                  <p className="text-3xl font-semibold tabular-nums" data-testid="grader-rows-total">
+                    {typed !== null ? num(typed) : sum === null ? "–" : num(sum)} <span className="text-base font-medium text-slate-600">of {num(outOf)}</span>
+                  </p>
+                ) : (
+                  <p className="text-sm text-slate-700">For feedback. {rubric.scoring === "points" ? "You type the score below." : "A score is up to you, below."}</p>
+                )}
+                <RowsState rubric={rubric} points={points} />
+              </div>
+              {setsScore && typed !== null && (
+                <p className="text-sm text-slate-700">
+                  You typed this score yourself.{" "}
+                  <button
+                    type="button"
+                    className="font-medium text-brand-700 underline-offset-2 hover:underline"
+                    onClick={() => {
+                      setTyped(null);
+                      send({ typed: null }, 0);
+                    }}
+                  >
+                    Use the rubric&rsquo;s total
+                  </button>
+                </p>
+              )}
+              <div className="flex flex-wrap gap-2">
+                <AllRows rubric={rubric} points={points} onAll={setRows} />
+                {rubric.rows.some((r) => r.desc || r.levels.some((l) => l.desc)) && (
+                  <button type="button" className={smallSecondaryButtonClass} aria-pressed={showAll} onClick={() => setShowAll(!showAll)}>
+                    {showAll ? "Hide descriptions" : "Show descriptions"}
+                  </button>
+                )}
+                {self && (
+                  <button type="button" className={smallSecondaryButtonClass} aria-pressed={showSelf} onClick={() => setShowSelf(!showSelf)}>
+                    {showSelf ? "Hide" : "Show"} {first}&rsquo;s own scores
+                  </button>
+                )}
+              </div>
+            </div>
+            <ScoreRows
+              rubric={rubric}
+              points={points}
+              comments={comments}
+              onPoints={(i, v) => setRows(points.map((p, j) => (j === i ? v : p)))}
+              onComment={setComment}
+              keys={ready && !switching}
+              descriptions={showAll}
+              self={showSelf && self ? { name: first, points: self } : null}
+            />
+            {rubric.rows.some((r) => r.kind === "levels") && <p className="border-t border-itemline px-4 py-2 text-sm text-slate-600">One click a row. Number keys work too.</p>}
+          </div>
+        )}
+        {!rubric ? box("Points") : !setsScore && box("Score")}
+        {error && (
+          <p role="alert" className="text-sm text-red-700">
+            {error}
+          </p>
+        )}
+        <LateLine work={work} courseId={courseId} assignmentId={assignmentId} onChange={() => reload()} />
+        <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-slate-700" data-testid="grader-excuse">
+          <span>{work.excused ? "Excused: this doesn't count toward their grade, whatever you score it." : ""}</span>
+          <ExcuseButton courseId={courseId} {...excuse} studentId={work.studentId} excused={work.excused} onDone={reload} />
+        </div>
+        <div>
+          <label htmlFor="grader-note" className="text-sm font-medium text-slate-800">
+            Note to the student
+          </label>
+          <textarea
+            id="grader-note"
+            value={note}
+            onChange={(e) => {
+              setNote(e.target.value);
+              send({ note: e.target.value }, 600);
+            }}
+            rows={3}
+            maxLength={5000}
+            className={inputClass}
+            data-testid="grader-note"
+          />
+        </div>
+      </section>
     </fieldset>
   );
 }

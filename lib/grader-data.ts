@@ -1,6 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { testLast, testStudentIds } from "@/lib/test-students-data";
-import type { Mark, RosterStudent, RubricRow } from "@/lib/grader";
+import type { Mark, RosterStudent } from "@/lib/grader";
+import { readRubric, readRubricUse, rowComments, rowPoints, type RowPoints, type Rubric, type RubricUse } from "@/lib/rubric";
 
 // The grader's data (docs/review/grader.md). The roster loads on the server
 // with the page; one student's work loads with any Supabase client as the
@@ -16,7 +17,33 @@ export type GraderVersion = { id: string; version: number; handedInAt: string; l
 
 export type OriginalFile = { name: string; url: string };
 
-export type GraderGrade = { rubricPoints: (number | null)[]; total: number | null; note: string; gradedAt: string | null };
+export type GraderGrade = {
+  /** As stored: lined up with the rows of `kept`'s rubric, else the hand-in's. */
+  points: unknown;
+  comments: unknown;
+  total: number | null;
+  note: string;
+  gradedAt: string | null;
+  /** Scored before the rubric changed: the rubric and what it was out of then. */
+  kept: { outOf: number; rubric: Rubric | null; setsScore: boolean } | null;
+  /** Being graded again with the new rubric: what's filled in. The score above stands until it's finished. */
+  regrade: { points: unknown; comments: unknown } | null;
+};
+
+/** What a grade is given with now: the rubric it kept, or the hand-in's. */
+export function gradedBy(grade: GraderGrade | null, handIn: { points: number; rubric: RubricUse | null }): { rubric: Rubric | null; setsScore: boolean; outOf: number; points: RowPoints; comments: string[]; kept: boolean } {
+  const kept = grade?.regrade ? null : (grade?.kept ?? null);
+  const rubric = kept ? kept.rubric : (handIn.rubric?.rubric ?? null);
+  const from = grade?.regrade ?? grade;
+  return {
+    rubric,
+    setsScore: kept ? kept.setsScore : (handIn.rubric?.sets_score ?? false),
+    outOf: kept?.outOf ?? handIn.points,
+    points: rubric ? rowPoints(rubric, from?.points) : [],
+    comments: rubric ? rowComments(rubric, from?.comments) : [],
+    kept: kept !== null,
+  };
+}
 
 export type GraderStudent = {
   studentId: string;
@@ -33,6 +60,8 @@ export type GraderStudent = {
   /** The Word files its pages were made from. */
   originals: OriginalFile[];
   grade: GraderGrade | null;
+  /** What the student gave themselves, row by row. */
+  selfScore: unknown;
   marks: Mark[];
   /** The gradebook's view of it (late policy). */
   policyOn: boolean;
@@ -62,8 +91,8 @@ export async function loadGraderStudent(
   if (!versions?.length) return null;
   const v = (versionId && versions.find((x) => x.id === versionId)) || versions[0];
 
-  const [grade, marks, cell, pages, word] = await Promise.all([
-    supabase.from("hand_in_grades").select("rubric_points, total, note, graded_at").eq("version_id", v.id).maybeSingle(),
+  const [grade, marks, cell, pages, word, self] = await Promise.all([
+    supabase.from("hand_in_grades").select("rubric_points, rubric_comments, total, note, graded_at, out_of, scored_with, regrade").eq("version_id", v.id).maybeSingle(),
     supabase.from("hand_in_marks").select("id, page, kind, color, shape, body, number").eq("version_id", v.id).order("created_at"),
     supabase
       .from("hand_in_gradebook_cells")
@@ -75,8 +104,9 @@ export async function loadGraderStudent(
       ? Promise.resolve({ data: [] as { path: string }[], error: null })
       : supabase.from("hand_in_pages").select("path").eq("version_id", v.id).order("position"),
     supabase.from("hand_in_pages").select("original_path, original_name").eq("version_id", v.id).not("original_path", "is", null).order("position"),
+    supabase.from("hand_in_self_scores").select("points").eq("version_id", v.id).maybeSingle(),
   ]);
-  if (grade.error || marks.error || cell.error || pages.error || word.error) throw new Error("Could not load this student's work.");
+  if (grade.error || marks.error || cell.error || pages.error || word.error || self.error) throw new Error("Could not load this student's work.");
 
   let pdfUrl: string | null = null;
   let pageUrls: string[] = [];
@@ -127,12 +157,16 @@ export async function loadGraderStudent(
     originals,
     grade: grade.data
       ? {
-          rubricPoints: ((grade.data.rubric_points as (number | string | null)[]) ?? []).map(n),
+          points: grade.data.rubric_points,
+          comments: grade.data.rubric_comments,
           total: n(grade.data.total),
           note: (grade.data.note as string) ?? "",
           gradedAt: (grade.data.graded_at as string | null) ?? null,
+          kept: grade.data.out_of === null ? null : readKept(Number(grade.data.out_of), grade.data.scored_with),
+          regrade: (grade.data.regrade as { points: unknown; comments: unknown } | null) ?? null,
         }
       : null,
+    selfScore: self.data?.points ?? null,
     marks: (marks.data ?? []).map((m) => ({
       id: m.id as string,
       page: m.page as number,
@@ -150,6 +184,11 @@ export async function loadGraderStudent(
   };
 }
 
+const readKept = (outOf: number, value: unknown) => {
+  const v = (value ?? {}) as { rubric?: unknown; sets_score?: unknown };
+  return { outOf, rubric: readRubric(v.rubric), setsScore: v.sets_score === true };
+};
+
 export type SavedComment = { id: string; body: string };
 
 export async function loadSavedComments(supabase: SupabaseClient): Promise<SavedComment[]> {
@@ -159,7 +198,7 @@ export async function loadSavedComments(supabase: SupabaseClient): Promise<Saved
 }
 
 export type GraderSetup = {
-  handIn: { id: string; title: string; points: number; rubric: RubricRow[] };
+  handIn: { id: string; title: string; points: number; rubric: RubricUse | null };
   assignmentId: string;
   periodId: string;
   periodLabel: string;
@@ -175,17 +214,18 @@ export async function loadGraderSetup(
   periodId: string,
   periodLabel: string,
 ): Promise<GraderSetup | null> {
-  const [item, assignment] = await Promise.all([
-    supabase.from("hand_ins").select("id, title, points, rubric").eq("id", handInId).maybeSingle(),
+  const [item, assignment, use] = await Promise.all([
+    supabase.from("hand_ins").select("id, title, points").eq("id", handInId).maybeSingle(),
     supabase.from("hand_in_assignments").select("id").eq("hand_in_id", handInId).eq("class_id", periodId).maybeSingle(),
+    supabase.from("hand_in_rubrics").select("rubric_id, rubric, sets_score, show_before, show_total, self_score").eq("hand_in_id", handInId).maybeSingle(),
   ]);
-  if (item.error || assignment.error) throw new Error("Could not load this hand-in.");
+  if (item.error || assignment.error || use.error) throw new Error("Could not load this hand-in.");
   if (!item.data || !assignment.data) return null;
   const assignmentId = assignment.data.id as string;
   const [{ data: cells, error }, testIds] = await Promise.all([
     supabase
       .from("hand_in_gradebook_cells")
-      .select("student_id, enrollment_status, version_id, graded_version_id, status")
+      .select("student_id, enrollment_status, version_id, graded_version_id, to_grade, status")
       .eq("hand_in_assignment_id", assignmentId)
       .limit(2000),
     testStudentIds(supabase),
@@ -205,7 +245,7 @@ export async function loadGraderSetup(
       studentId: c.student_id as string,
       name: names.get(c.student_id as string) ?? "A student",
       versionId: (c.version_id as string | null) ?? null,
-      graded: c.version_id !== null && c.version_id === c.graded_version_id,
+      graded: c.version_id !== null && c.version_id === c.graded_version_id && (c.to_grade !== true || c.status === "excused"),
       excused: c.status === "excused",
       late: c.status === "late" || c.status === "late_score_pending",
       ...(testIds.has(c.student_id as string) && { isTest: true }),
@@ -216,7 +256,7 @@ export async function loadGraderSetup(
       id: item.data.id as string,
       title: item.data.title as string,
       points: Number(item.data.points),
-      rubric: ((item.data.rubric as RubricRow[]) ?? []).map((r) => ({ title: r.title, points: Number(r.points) })),
+      rubric: readRubricUse(use.data),
     },
     assignmentId,
     periodId,

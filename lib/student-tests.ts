@@ -10,6 +10,7 @@ import { isUuid } from "@/lib/classes";
 import { allowedSheets, type SheetId } from "@/lib/reference-sheets/registry";
 import { plainToRichText } from "@/lib/rich-text";
 import { toAttemptCounts, type AttemptCounts } from "@/lib/gradebook";
+import { readRubric, type Rubric } from "@/lib/rubric";
 import { createClient } from "@/lib/supabase/server";
 import { filesFor } from "@/lib/content-files-data";
 import { resourcesBeside, type LinkedResource } from "@/lib/resources-data";
@@ -197,6 +198,8 @@ export type MyResult = {
   scorePercent: number | null;
   /** The teacher set this score. */
   overridden: boolean;
+  /** Answers scored with a rubric, by position: these come with the score, whether or not the answers are shown. */
+  rubrics?: { position: number; points: number; earned: number | null; comment: string | null; rubric: Rubric; rows: unknown; comments: unknown }[];
   answers:
     | {
         position: number;
@@ -279,6 +282,10 @@ export function toResult(r: Row): MyResult {
     pointsPossible: num(r.points_possible),
     scorePercent: num(r.score_percent),
     overridden: Boolean(r.overridden),
+    rubrics: ((r.rubrics as Row[] | undefined) ?? []).flatMap((x) => {
+      const rubric = readRubric(x.rubric);
+      return rubric ? [{ position: x.position as number, points: Number(x.points), earned: num(x.points_earned), comment: (x.comment as string | null) || null, rubric, rows: x.earned, comments: x.comments }] : [];
+    }),
     answers: answers
       ? answers.map((a) => ({
           position: a.position as number,

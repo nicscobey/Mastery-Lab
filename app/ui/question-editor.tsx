@@ -392,7 +392,7 @@ function EditorFields({
       ) : answerType === "number" ? (
         <NumberAnswerFields initial={initial?.number ?? null} />
       ) : isGraded(kind) ? (
-        <GradedAnswerFields key={kind} type={kind} initial={(initial?.spec as GradedSpec | null | undefined) ?? null} />
+        <GradedAnswerFields key={kind} courseId={courseId} type={kind} initial={(initial?.spec as GradedSpec | null | undefined) ?? null} />
       ) : isPlaced(kind) ? (
         <PlacedAnswerFields key={kind} type={kind} initial={initial?.answerType === kind ? (initial.spec as PlacedSpec | null) : null} partPoints={initial?.partPoints ?? true} pictures={pictures} onPicture={setClickPicture} />
       ) : kind === "truefalse" ? (

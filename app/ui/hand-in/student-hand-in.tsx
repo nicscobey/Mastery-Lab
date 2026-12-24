@@ -5,11 +5,13 @@ import { useRouter } from "next/navigation";
 import { useEffect, useId, useRef, useState, useTransition } from "react";
 import { primaryButtonClass, secondaryButtonClass } from "@/app/ui/form-styles";
 import { FeedbackView, scoreText } from "@/app/ui/hand-in/feedback";
+import { SelfScore } from "@/app/ui/hand-in/self-score";
 import { PdfPages } from "@/app/ui/hand-in/pdf-pages";
 import { claimPhonePages, dropPhonePage, PhonePanel, type PhonePage } from "@/app/ui/hand-in/phone-panel";
 import { CropChoice } from "@/app/ui/hand-in/crop-choice";
 import { Webcam } from "@/app/ui/hand-in/webcam";
 import { ExcusedNote, LateClosedNote } from "@/app/ui/excused-note";
+import { RubricToRead } from "@/app/ui/rubric/view";
 import { LocalTime } from "@/app/ui/local-time";
 import { HandInUpdated } from "@/app/ui/work-updated";
 import { RichContent } from "@/app/ui/rich-content";
@@ -103,7 +105,7 @@ export function StudentHandIn({ handIn, studentId, version = null, now, back, la
           id={handIn.assignmentId}
           studentId={studentId}
           version={version}
-          parts={{ html: handIn.instructionsHtml, points: handIn.points, rubric: handIn.rubric.map(({ title, points }) => ({ title, points })), fileTypes: handIn.fileTypes }}
+          parts={{ html: handIn.instructionsHtml, points: handIn.points, rubric: (handIn.rubric?.rows ?? []).map(({ title, points }) => ({ title, points })), fileTypes: handIn.fileTypes }}
           photos={handIn.draft.length}
         />
       )}
@@ -115,17 +117,15 @@ export function StudentHandIn({ handIn, studentId, version = null, now, back, la
         </div>
       )}
 
-      {handIn.rubric.length > 0 && (
-        <details className="rounded-lg border border-slate-200 bg-white px-4 py-3 text-sm text-slate-800">
-          <summary className="cursor-pointer font-medium text-slate-900">How it&rsquo;s scored ({pointsText(handIn.points)})</summary>
-          <ul className="mt-2 space-y-1">
-            {handIn.rubric.map((r, i) => (
-              <li key={i} className="flex justify-between gap-4">
-                <span>{r.title}</span>
-                <span className="text-slate-600">{pointsText(r.points)}</span>
-              </li>
-            ))}
-          </ul>
+      {handIn.rubric && !(showReceipt && latest.feedback?.detail) && (
+        <details className="panel group overflow-hidden" open={!latest} data-testid="how-its-scored">
+          <summary className="bar flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 px-4 [&::-webkit-details-marker]:hidden">
+            <h2 className="text-lg font-bold">How it’s scored</h2>
+            <svg viewBox="0 0 20 20" className="size-5 shrink-0 transition-transform group-open:rotate-180 motion-reduce:transition-none" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d="m5 8 5 5 5-5" />
+            </svg>
+          </summary>
+          <RubricToRead rubric={handIn.rubric} />
         </details>
       )}
 
@@ -745,7 +745,7 @@ function PageCard({
 
 function Receipt({ handIn, version, closed, earlier }: { handIn: MyHandIn; version: HandedInVersion; closed: boolean; earlier: HandedInVersion[] }) {
   // Until this version is graded, the newest earlier score still counts.
-  const counting = version.feedback ? null : (earlier.find((v) => v.feedback) ?? null);
+  const counting = version.feedback ? null : (earlier.find((v) => v.feedback && v.feedback.total !== null) ?? null);
   const router = useRouter();
   const [again, startAgain] = useTransition();
   const [error, setError] = useState<string | null>(null);
@@ -771,9 +771,10 @@ function Receipt({ handIn, version, closed, earlier }: { handIn: MyHandIn; versi
           {version.version > 1 && ` · version ${version.version}`}
         </p>
         {version.feedback ? (
-          <p className="mt-1 text-base font-semibold text-slate-900" data-testid="receipt-score">
-            Score: {scoreText(version.feedback)}
-          </p>
+          <div data-testid="receipt-score">
+            <p className="mt-1 text-2xl font-semibold text-slate-900 tabular-nums">{scoreText(version.feedback)}</p>
+            {version.feedback.total === null && <p className="text-sm text-slate-700">This one is for feedback. It doesn’t count in your grade.</p>}
+          </div>
         ) : (
           <p className="mt-1 text-sm text-slate-700" data-testid="receipt-score">
             {handIn.feedbackFailed
@@ -822,6 +823,8 @@ function Receipt({ handIn, version, closed, earlier }: { handIn: MyHandIn; versi
           )}
         </div>
       )}
+
+      {handIn.selfScoring && handIn.selfScoring.versionId === version.id && <SelfScore key={version.id} scoring={handIn.selfScoring} />}
 
       {version.feedback ? (
         <FeedbackView
@@ -873,7 +876,7 @@ function EarlierVersions({ handIn, versions }: { handIn: MyHandIn; versions: Han
             <div className="flex flex-wrap items-center justify-between gap-2">
               <span>
                 Version {v.version} · <LocalTime value={v.handedInAt} /> · {v.pageCount} {v.pageCount === 1 ? "page" : "pages"} · {v.late ? "Late" : "On time"}
-                {v.feedback && <span className="font-semibold text-slate-900"> · Score: {scoreText(v.feedback)}</span>}
+                {v.feedback && <span className="font-semibold text-slate-900"> · {scoreText(v.feedback)}</span>}
               </span>
               <span className="flex flex-wrap items-center gap-3">
                 {v.feedback && (

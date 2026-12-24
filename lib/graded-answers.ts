@@ -4,6 +4,7 @@
 // (private.valid_question_spec, private.valid_given). Safe on both sides.
 
 import { cleanFileTypes, FIRST_FILE_TYPES, type FileType } from "@/lib/hand-in/settings";
+import { checkRubric, readRubric, rubricTotal, type QuestionRubric, type Rubric } from "@/lib/rubric";
 import { plainToRichText, richTextToPlain, sanitizeRichText } from "@/lib/rich-text";
 
 export const MAX_WORDS = 2000;
@@ -12,8 +13,8 @@ export const MAX_WORDS = 2000;
 export type WrittenAsk = { min: number | null; max: number | null; spell: boolean };
 export type PaperAsk = { how: "paper" | "file"; file_types?: FileType[]; /** On paper: photos of it are added after submitting. */ upload?: true };
 /** What the teacher sets; `looking` is for them alone. */
-export type WrittenSpec = WrittenAsk & { looking: string | null };
-export type PaperSpec = PaperAsk & { looking: string | null };
+export type WrittenSpec = WrittenAsk & { looking: string | null; /** Scored with this instead of one number. */ rubric?: QuestionRubric };
+export type PaperSpec = PaperAsk & { looking: string | null; rubric?: QuestionRubric };
 export type GradedSpec = WrittenSpec | PaperSpec;
 export type GradedType = "written" | "paper";
 
@@ -35,6 +36,23 @@ export const paperAsk = (v: unknown): PaperAsk => {
   return o.how === "file" ? { how: "file", file_types: cleanFileTypes(o.file_types) ?? FIRST_FILE_TYPES } : { how: "paper", ...(o.upload === true && { upload: true as const }) };
 };
 
+/** The rubric under a question, when the teacher shows it: in what the student is asked. */
+export const askedRubric = (ask: unknown): Rubric | null => {
+  const r = (ask as { rubric?: unknown } | null | undefined)?.rubric;
+  return r ? readRubric(r) : null;
+};
+/** The same, from the question's own settings (a teacher's preview). */
+export const previewRubric = (spec: unknown): { rubric?: Rubric } => {
+  const r = questionRubric(spec);
+  return r?.before ? { rubric: r.rubric } : {};
+};
+/** A question's rubric, from its settings; null when it's scored with one number. */
+export function questionRubric(spec: unknown): QuestionRubric | null {
+  const v = (spec as { rubric?: Partial<QuestionRubric> } | null | undefined)?.rubric;
+  const rubric = v ? readRubric(v.rubric) : null;
+  return v && rubric ? { rubric, from: v.from ?? null, before: v.before !== false } : null;
+}
+
 /** The editor's form ("spec", as JSON), or what to fix. */
 export function readGradedSpec(type: GradedType, raw: unknown): GradedSpec | string {
   let v: Record<string, unknown>;
@@ -46,14 +64,22 @@ export function readGradedSpec(type: GradedType, raw: unknown): GradedSpec | str
   if (!v || typeof v !== "object") return "Reload the page and try again.";
   const looking = typeof v.looking === "string" && v.looking.trim() ? v.looking.trim() : null;
   if (looking && looking.length > 5000) return "Keep what you're looking for to 5,000 characters or fewer.";
+  let scored: { rubric?: QuestionRubric } = {};
+  if (v.rubric) {
+    const r = v.rubric as Partial<QuestionRubric>;
+    const rubric = checkRubric(r.rubric);
+    if (typeof rubric === "string") return rubric;
+    if (rubric.scoring !== "points" || rubricTotal(rubric) <= 0) return "A question's rubric needs a row with points.";
+    scored = { rubric: { rubric, from: typeof r.from === "string" ? r.from : null, before: r.before !== false } };
+  }
   if (type === "paper") {
     if (v.how === "file" && !cleanFileTypes(v.file_types)) return "Tick at least one kind of file.";
-    return { ...paperAsk({ how: v.how, file_types: v.file_types }), looking };
+    return { ...paperAsk({ how: v.how, file_types: v.file_types }), looking, ...scored };
   }
   for (const n of [v.min, v.max]) if (n !== null && n !== undefined && words(n) === null) return `A number of words is a whole number from 1 to ${MAX_WORDS.toLocaleString("en-US")}.`;
   const ask = writtenAsk(v);
   if (ask.min !== null && ask.max !== null && ask.min > ask.max) return "“At least” can't be more than “At most”.";
-  return { ...ask, looking };
+  return { ...ask, looking, ...scored };
 }
 
 /** Words as a student would count them: runs of characters with a letter or a number in them. */

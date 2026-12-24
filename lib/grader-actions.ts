@@ -61,19 +61,30 @@ export async function removeHandInMark(id: string): Promise<GraderResult> {
 export async function saveHandInGrade(
   versionId: string,
   rubricPoints: (number | null)[],
+  rowComments: string[],
   total: number | null,
   note: string,
-): Promise<GraderResult<{ gradedAt: string | null }>> {
+): Promise<GraderResult<{ gradedAt: string | null; /** Grading again isn't finished: the earlier score still stands. */ waiting: boolean }>> {
   if (!isUuid(versionId)) return { ok: false, error: RELOAD };
   const supabase = await createClient();
-  const { data, error } = await supabase.rpc("save_hand_in_grade", {
+  const { data, error } = await supabase.rpc("grade_hand_in", {
     p_version_id: versionId,
     p_rubric_points: rubricPoints,
+    p_row_comments: rowComments,
     p_total: total,
     p_note: note,
   });
   if (error) return { ok: false, error: plain(error) };
-  return { ok: true, value: { gradedAt: (data as { graded_at: string | null }).graded_at } };
+  const saved = data as { graded_at: string | null; waiting?: boolean };
+  return { ok: true, value: { gradedAt: saved.graded_at, waiting: saved.waiting === true } };
+}
+
+/** One student whose score was kept when the rubric changed: grade them with the new one, or go back to the kept score. */
+export async function regradeHandIn(versionId: string, again: boolean): Promise<GraderResult> {
+  if (!isUuid(versionId)) return { ok: false, error: RELOAD };
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("regrade_hand_in", { p_version_id: versionId, p_again: again });
+  return error ? { ok: false, error: plain(error) } : { ok: true, value: null };
 }
 
 export async function saveTeacherComment(body: string): Promise<GraderResult<string>> {
