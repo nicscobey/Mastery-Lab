@@ -77,14 +77,14 @@ Small entries that no stage names come after stage 5.
 This comes before the stages below. Drawings go to Nic before anything is built.
 
 1. **The grades page,** for students, then parents ("Designed as one" › 5).
-2. **After a score:** built 2026-12-24 (`docs/after-score-design.md`), going live with
-   the next release.
+2. **After a score:** built 2026-12-24 (`docs/after-score-design.md`), live the
+   same day.
 3. **Home for teachers and students, class news and notifications:** built 2026-12-24
    (`docs/home-news-design.md`), live the same day. Announcements from a Canvas course: built the same day.
    Anything sent by email waits for the email sender (stage 1).
 4. **Full rubrics:** built 2026-12-24 (`docs/rubrics-design.md`), live the same day.
    Rubrics from a Canvas course: built the same day.
-   Overriding a rubric's score is built (`docs/review/rubric-override.md`), going live next.
+   Overriding a rubric's score: live the same day (`docs/review/rubric-override.md`).
 
 **Waiting until later:** a parent's own way in and first screen (stage 2), and
 less clutter (stage 4). Accounts and sign-in, and the first steps for the Mac app,
@@ -215,7 +215,7 @@ Leave the year out of dates in the current school year.
   4): built 2026-12-24 (`docs/some-students-design.md`).
 - [x] **Co-teachers and private notes** (Canvas course features, item 6). Built
   2026-12-24, not live yet: `docs/review/co-teachers.md`.
-- [x] **Help** ("Designed as one" › 7). Built 2026-12-24, not live yet:
+- [x] **Help** ("Designed as one" › 7). Built 2026-12-24, live the same day:
   `docs/review/help-button.md`.
 - [ ] The rest of the admin pages and class settings (2026-12-22, items 7 and 8).
 - [ ] Private school calendars, timed events, and copying dates (2026-12-10,
@@ -459,7 +459,7 @@ overall class grade.
 included (Nic, 2026-12-23).
 
 **A better grades view for students and observers** (Nic, 2026-12-23, was item 1):
-built Dec 24, 2026, going live with the next release. `docs/grades-page-design.md`,
+built Dec 24, 2026, live the same day. `docs/grades-page-design.md`,
 hand test in `docs/review/grades-page.md`. It has the page above, "What if", the
 class comparison with its box plot and the teacher's switch, sort and filter, when
 work was handed in, New on new scores, Print or save as PDF, and the same page for
@@ -518,7 +518,7 @@ The word **Reports** is kept for information about classes and grades, so these
 are called "problems and ideas" on screen. An admin sees them with the other admin
 pages.
 
-**Built 2026-12-24** (`docs/help-design.md`; not live yet). What's left is under "Later".
+**Built 2026-12-24** (`docs/help-design.md`), live the same day. What's left is under "Later".
 
 **Something's broken, something's confusing, I have an idea** (Nic, 2026-12-22,
 was item 3; first agreed 2026-12-21)

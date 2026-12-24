@@ -44,7 +44,7 @@ steps in `83-rubric-answers`. `grader.test.mjs` typed totals without scoring the
 now scores them. `import_course_rubric` and `apply_import_rubrics` go through
 `create_rubric` and `save_hand_in`, which this doesn't change.
 
-**Still to run before it's live:** GitHub's full checks (WebKit too), and Mac-only.
+**Live Dec 24, 2026** (`b7582964`, release 13): [GitHub, all jobs](https://github.com/nicscobey/Mastery-Lab/actions/runs/51641996666) passed (browser, Chromium and WebKit: 815 passed, 0 failed; database 862; unit 1,039), and Mac-only 72 passed, 0 failed. Also in this release: the class news form takes no typing until the page is ready.
 
 ## Hand test
 
