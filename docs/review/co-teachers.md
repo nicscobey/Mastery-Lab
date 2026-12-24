@@ -65,7 +65,7 @@ In the cloud, Dec 24, 2026:
   doesn't have).
 
 Not run yet: WebKit, the Mac-only tests, and the whole suites on the final joined version.
-GitHub's checks and `npm run test:e2e -- --mac-only` cover those before a deploy.
+Those are in `docs/review/release-15.md`. GitHub's checks and `npm run test:e2e -- --mac-only` cover those before a deploy.
 
 ## Hand test
 

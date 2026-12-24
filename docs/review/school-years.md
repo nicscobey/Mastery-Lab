@@ -1,7 +1,7 @@
 # School years, new classes and past classes (Dec 24, 2026)
 
 Branch `claude/school-years`, on `main` (`b3d919c`). How it works: `docs/school-years-design.md`.
-Drawings approved by Nic (Dec 24). **Going live is not approved yet.**
+Drawings approved by Nic (Dec 24). **Approved to go live once tested** (Nic, Dec 24).
 
 - **Admins** set up next year early, make its classes from this year's list or a
   spreadsheet, close semesters and years, and can reopen them.
@@ -27,18 +27,8 @@ anyone closes a year (should be 0):
 select count(*) from public.courses where closed_at is not null;
 ```
 
-**Joining co-teachers.** These migrations replace whole functions, written from `main`. Any
-function co-teachers changes first loses that change if ours runs later unmerged. Found so
-far: `update_course`, `work_to_grade`, `teacher_dated_work`, `teacher_news_events`,
-`can_read_question_passage`, `can_see_question_picture` (merged on `claude/admin-classes`,
-take them from there). Also check `set_course_runs`, `apply_semester_rules`,
-`admin_semester_rules`, `my_upcoming_work`, `get_assessment_result` and `my_missed_skills`.
-
-**Left for that joining:** `copy_course` needs both classes to have the same `teacher_id`. A
-class handed to a new teacher keeps its first teacher's, so the new one couldn't copy it.
-New rows should take the new class's `teacher_id`, and `copy_class` and
-`class_copy_choices` should accept any class the person teaches with all its periods. On
-`main` alone a class can't be handed over, so nothing is wrong there.
+**Joined with co-teachers** as release 15: `docs/review/release-15.md`. These four now build
+on co-teachers' migrations, so they run only after them.
 
 ## Decisions to look at
 
