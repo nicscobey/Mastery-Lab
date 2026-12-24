@@ -188,8 +188,12 @@ test('feedback without a score: graded once every row is, out to the student, an
   assert.deepEqual([f.released, f.total, f.detail.sets_score, f.detail.comments[1]], [true, null, false, 'Almost']);
   assert.equal(await waiting(x), 1);
   assert.deepEqual(await cell(x, x.a), { status: 'score_pending', to_grade: false, pct: null, earned: null, of: 10 });
+  // Home and News say there's feedback, not a score.
+  const home = await s.as(x.a, 'select kind, test_kind, has_note from public.my_scores()');
+  assert.deepEqual(home.map((r) => ({ ...r })), [{ kind: 'handin', test_kind: 'feedback', has_note: false }]);
   await grade(x.t, x.va, [], null);
   assert.equal(await waiting(x), 2);
+  assert.equal((await s.as(x.a, 'select * from public.my_scores()')).length, 0);
 });
 
 test('changing the rubric after grading: scores stay, out of what they were, or wait to be graded again', async () => {

@@ -167,7 +167,7 @@ test("5b. an observer sees the same rows in the opened score", async ({ page }) 
   await page.goto(`/family/${g.students[0].id}/classes/${g.courseId}/grades`);
   await page.locator("summary, button").filter({ hasText: "Cell diagram" }).first().click();
   await expect(seen(page, "rubric-result-row")).toHaveCount(5);
-  await expect(page.getByRole("heading", { name: `How ${g.students[0].name} did on each row` })).toBeVisible();
+  await expect(page.getByRole("heading", { name: `How ${g.students[0].name.split(" ")[0]} did on each row` })).toBeVisible();
   await shot(page, "rubric-observer");
 });
 

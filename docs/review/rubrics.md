@@ -5,7 +5,8 @@ Build and deploy approved by Nic (Dec 24), once built and tested.
 
 - **Each class has its rubrics:** name the rows and the levels fill in, or start from one
   of three ready-made ones. Copy, share with teachers, print, or use a spreadsheet.
-- **On hand-ins and on typed, paper and file questions.** One click a row to score.
+- **On hand-ins and on typed, paper and file questions.** One click a row to score. A new
+  question takes its points from its rubric.
 - **Students** see the level they reached, what full points takes and your comment.
   They can score themselves too, if you turn it on.
 - **Results** show how the class did on each row.
@@ -14,7 +15,7 @@ Build and deploy approved by Nic (Dec 24), once built and tested.
 
 `20270701120000_mastery_lab_rubrics.sql` (the class's rubrics and sharing) and
 `20270702120000_mastery_lab_rubrics_on_work.sql` (rubrics on work, grading, students and
-observers). **Database first:** the app that's live now keeps working with both. The
+observers), both after `20270620120000` (Home and class news). **Database first:** the app that's live now keeps working with both. The
 simple rubrics already on hand-ins become full ones with points-only rows, and no score
 changes. Spot check (the two numbers match):
 
@@ -37,13 +38,24 @@ select (select count(*) from public.hand_in_rubrics),
    brings work up to date, except questions students have already been given.
 6. **Other teachers can look and copy,** never change yours or see scores.
 7. **Students scoring themselves is off** until you turn it on, for hand-ins only.
-8. **Students always see the rubric with their score,** even if you hid it before. On a
+8. **Feedback without a score** is graded once every row is done. Students see "gave you
+   feedback" on Home and in News.
+9. **Students always see the rubric with their score,** even if you hid it before. On a
    feedback-only hand-in, they see it once you've finished it and scores are shown.
-9. **Descriptions and comments are plain text,** without pictures or formatting.
+10. **Descriptions and comments are plain text,** without pictures or formatting.
 
 ## Checks
 
-CHECKS
+Run in the cloud, on top of Home and class news: typecheck, lint, production build; 1,033
+unit tests (one in `safe-fetch.test.ts` can't run there, no network); all 854 database
+tests; and the browser tests nearest this work in Chromium: 284 before joining Home, one
+failing (its own check had the wrong name in it, fixed), then 112 after joining, none
+failing. New: `rubrics.test.mjs`, `rubric.test.ts`, `83-rubrics.both` and
+`83-rubric-answers`. `54-grader` and `56-grader-student` changed with the new score panel.
+The full database run failed in one file, the table counts, which joining had to add up;
+it passes.
+
+**Still to run before it's live:** GitHub's full checks (WebKit too), and Mac-only.
 
 ## Hand test
 
