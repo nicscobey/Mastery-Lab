@@ -35,7 +35,13 @@ export function useGradingNow(activityId: string, studentId: string | null, on: 
   // Leaving the page lets go of the student at once, not 90 seconds later.
   useEffect(() => {
     if (!on) return;
-    return () => void sayGrading(activityId, null).catch(() => {});
+    // Closing the tab or loading another page doesn't wait for an action, so that one goes on its own.
+    const gone = () => void fetch("/api/grading-now", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ activityId }), keepalive: true }).catch(() => {});
+    window.addEventListener("pagehide", gone);
+    return () => {
+      window.removeEventListener("pagehide", gone);
+      sayGrading(activityId, null).catch(() => {});
+    };
   }, [activityId, on]);
   return others;
 }

@@ -43,7 +43,8 @@ select count(*) from pg_proc where pronamespace = 'public'::regnamespace and pro
 7. **Helpers don't see class codes,** and students see a helper's name, never an address.
 8. **Helpers read and write the notes shared with the class's teachers,** for students in
    their periods.
-9. **Groups and "who gets it" are for co-teachers, not helpers.** Lists that said "only you
+9. **Helpers see student groups** (Nic asked, Dec 24) for their periods, and can print them, but not
+   change them. "Who gets it" is for co-teachers. Lists that said "only you
    see" say "only the class's teachers" once someone else teaches the class.
 10. **Admin › People** counts the classes a teacher helps with among theirs.
 11. **Helpers don't see a student's observers,** since that panel now has their emails.

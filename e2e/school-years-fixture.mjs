@@ -10,7 +10,7 @@ import { withTriggersOff } from './triggers-off.mjs';
 
 process.env.DATABASE_URL = localSupabase().dbUrl;
 const { Session } = await import('../supabase/tests/lib/db.mjs');
-const { createCourse, createObjective, createPublishedReview, enrollStudent } = await import('../supabase/tests/lib/fixtures.mjs');
+const { createCourse, createObjective, createPublishedReview, enrollStudent, linkObserver } = await import('../supabase/tests/lib/fixtures.mjs');
 const [password, suffix = Math.random().toString(36).slice(2, 7)] = process.argv.slice(2);
 const tag = Math.random().toString(36).slice(2, 7);
 const s = await Session.open('e2e-school-years-fixture');
@@ -49,8 +49,7 @@ try {
   const osei = await teacher('osei', `Mr. Osei ${suffix}`);
   const ana = await account('ana', 'Ana Ortiz');
   const observer = await account('observer', 'Marta Ortiz');
-  const { r: family } = await one(ana.id, 'select public.make_family_code() as r');
-  await s.as(observer.id, 'select public.link_family_code($1)', [family.code]);
+  await linkObserver(s, observer.id, ana.id);
 
   const [{ y: year }] = await s.owner('select private.current_school_year() as y');
   const first = Number(year.slice(0, 4));

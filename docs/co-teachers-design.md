@@ -10,7 +10,8 @@ Status: **built 2026-12-24** on `claude/co-teachers`. Nic approved the drawings 
 | See students, work and grades | yes | yes | yes |
 | Grade, comment, excuse | yes | yes | yes |
 | Watch a test, give more time | yes | yes | yes |
-| Make and assign work, who gets it, groups, dates, news, show scores | yes | yes | no |
+| See student groups | yes | yes | yes, to look at |
+| Make and assign work, who gets it, change groups, dates, news, show scores | yes | yes | no |
 | Class settings | yes | only with every period | no |
 | Add or remove teachers, archive the class | yes | no | no |
 
@@ -60,7 +61,7 @@ Questions students report go to the main teacher and co-teachers, who can fix th
 
 ## 4. A helper's pages
 
-Dashboard, Units, Students (without Groups) and Grades, for their periods, with a line on top saying what
+Dashboard, Units, Students (Groups to look at, not change) and Grades, for their periods, with a line on top saying what
 they can do. Units is a list to open, not to change. Opening an item shows its results and
 what students see. There are no class codes, no "See as a student", and no list of a
 student's observers and their emails.

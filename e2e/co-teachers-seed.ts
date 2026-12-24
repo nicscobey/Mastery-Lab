@@ -80,6 +80,11 @@ export async function seedCoClass(label: string): Promise<CoClass> {
     const labId = await call("add_lab_activity($1, $2, 'titration')", [g.courseId, unit]);
     await call("create_lab_assignment($1, $2, now() - interval '1 hour', now() + interval '1 day', true)", [labId, g.periodId]);
     const resourceId = await call("new_resource($1, $2, null, 'Cell notes')", [g.courseId, unit]);
+    const kids = g.students.slice(0, 2).map((st) => st.id);
+    const tables = await call("save_group_set($1, null, 'Lab tables', 'tables', true, null, null)", [g.courseId]);
+    await call("save_groups($1, $2, $3::jsonb)", [tables, g.periodId, JSON.stringify([{ id: null, name: "Window table", students: kids }])]);
+    const list = await call("save_group_set($1, null, 'Extra help', 'list', false, null, null)", [g.courseId]);
+    await call("set_on_list($1, $2, $3::uuid[], true)", [list, g.periodId, kids]);
     return {
       ...g,
       courseName,

@@ -580,6 +580,9 @@ test('groups and who gets it: co-teachers for their periods, and deleting groups
   // Their period's groups; the class's other period's stay out of reach.
   const names = async (uid) => (await s.as(uid, 'select name from public.student_groups where set_id = $1 order by name', [chem.tables])).map((r) => r.name);
   assert.deepEqual([await names(x.all), await names(x.one)], [['Table of Period 1', 'Table of Period 2'], ['Table of Period 1']]);
+  // Helpers look, for their periods.
+  assert.deepEqual([await names(x.helperAll), await names(x.helperOne), await names(x.stranger)], [['Table of Period 1', 'Table of Period 2'], ['Table of Period 1'], []]);
+  assert.deepEqual((await s.as(x.helperOne, 'select m.student_id from public.student_group_members m join public.student_groups g on g.id = m.group_id where g.set_id = $1', [chem.tables])).map((r) => r.student_id), [ana]);
   const save = (uid, period, name, student) => call(uid, 'save_groups($1, $2, $3::jsonb)', [chem.tables, period, JSON.stringify([{ id: null, name, students: [student] }])]);
   await save(x.one, p1, 'Window table', ana);
   assert.deepEqual(await names(x.t), ['Table of Period 2', 'Window table']);

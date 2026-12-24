@@ -1,5 +1,6 @@
 import { expect, test, type Browser, type Page } from "@playwright/test";
 import { seedCoClass, type CoClass } from "./co-teachers-seed";
+import { localSupabase } from "./local-supabase.mjs";
 import { seed } from "./seed-data";
 
 // Co-teachers, helpers and private notes (docs/co-teachers-design.md;
@@ -98,6 +99,7 @@ test("3. a helper has four tabs, every page opens, and nothing on them changes t
   const pages = {
     units: url("/units"),
     students: url("/students"),
+    groups: url("/students?view=groups"),
     student: url(`/students/${c.students[0].id}`),
     grades: url("/grades"),
     quiz: url(`/tests/${c.quizId}`),
@@ -117,12 +119,24 @@ test("3. a helper has four tabs, every page opens, and nothing on them changes t
     const main = page.getByRole("main").filter({ visible: true });
     await expect(main.getByRole("heading", { level: 1 }).first(), name).toBeVisible();
     await expect(main.getByText(/couldn.t load|something went wrong|not found/i), name).toHaveCount(0);
-    for (const word of [/^Archive/, /^Remove(?! this)/, /^Assign/, /^Unassign/, /^\+? ?Add(?! a comment| note)/, /^\+ /, /^New /, /^Groups$/, /^Give it/, /^Take it away/, /^Move/, /^Select$/, /in Settings/, /^Edit/, /^Rename/, /^Delete/, /^Show scores/, /^Release/, /^Extend/, /See as a student/]) {
+    for (const word of [/^Archive/, /^Remove(?! this)/, /^Assign/, /^Unassign/, /^\+? ?Add(?! a comment| note)/, /^\+ /, /^New /, /^Give it/, /^Take it away/, /^Move/, /^Select$/, /in Settings/, /^Edit/, /^Rename/, /^Delete/, /^Show scores/, /^Release/, /^Extend/, /See as a student/]) {
       await expect(main.getByRole("button", { name: word }).filter({ visible: true }), `${name}: ${word}`).toHaveCount(0);
       await expect(main.getByRole("link", { name: word }).filter({ visible: true }), `${name}: ${word}`).toHaveCount(0);
     }
     await shot(page, `co-helper-${name}`);
   }
+  // Student groups: to look at, for their period.
+  await page.goto(url("/students"));
+  await page.getByRole("link", { name: "Groups", exact: true }).filter({ visible: true }).click();
+  const table = page.getByRole("region", { name: "Window table" });
+  await expect(table).toContainText(c.students[0].name);
+  await expect(table.getByRole("button")).toHaveCount(0);
+  await expect(page.getByRole("region", { name: "Not in a group" })).toContainText(c.students[2].name);
+  await expect(page.getByRole("link", { name: "Print a seating list" })).toBeVisible();
+  await page.getByRole("link", { name: /^Extra help/ }).click();
+  await expect(page.getByText("Only the class's teachers see this list.")).toBeVisible();
+  await expect(page.getByRole("combobox", { name: "Add a student" })).toHaveCount(0);
+  await shot(page, "co-helper-list");
   // Pages for changing the class send them back to it.
   for (const path of [url("/settings"), url("/overview"), url("/skills/new"), url("/rubrics"), url("/periods")]) {
     await page.goto(path);
@@ -159,6 +173,7 @@ test("4. two people grade at once: who has which student, who gave each score, a
   await score(osei, "7");
   await osei.goto(url());
   await helper.goto(grader(1));
+  await expect(seen(helper, "grader-page").first()).toHaveAttribute("data-drawn", "true", { timeout: 15_000 });
   await expect(seen(helper, "grading-now")).toHaveCount(0);
   await score(helper, "8");
   await helper.getByText("Every change, and who made it").click();
@@ -262,4 +277,51 @@ test("7. handing the class over, and removing someone", async ({ browser }) => {
   const student = await as(browser, c.students[0].email);
   await student.goto("/classes");
   await expect(seen(student, "student-class-link")).toContainText("Mr. Osei");
+});
+
+test("8. a closed class with several teachers: each can look, and only one who has all of it can copy it", async ({ browser }) => {
+  test.setTimeout(150_000);
+  process.env.DATABASE_URL = localSupabase().dbUrl;
+  const { Session } = await import("../supabase/tests/lib/db.mjs");
+  const { createCourse } = await import("../supabase/tests/lib/fixtures.mjs");
+  const s = await Session.open("e2e-co-closed");
+  let mine = "";
+  try {
+    // Handed to Mr. Osei in test 7, and now its year has closed, with Ms. Lindqvist back as a helper.
+    await s.as(c.osei.id, "select public.add_class_teacher($1, $2, 'helper', null, null, true)", [c.courseId, c.lindqvist.id]);
+    mine = (await createCourse(s, c.osei.id, `Osei ${c.courseName}`, ["Period 1"])).courseId as string;
+    await s.owner("select private.close_course($1)", [c.courseId]);
+  } finally {
+    await s.close();
+  }
+
+  const osei = await as(browser, c.osei.email);
+  await osei.goto("/classes");
+  await expect(seen(osei, "classes-past")).toContainText(c.courseName);
+  await expect(osei.getByRole("heading", { name: "Classes you share" })).toHaveCount(0);
+  await osei.goto(url());
+  await expect(seen(osei, "closed-class-note")).toContainText("Nothing here can change");
+  await shot(osei, "co-closed-main");
+  for (const tab of ["/units", "/students", "/grades", "/settings"]) {
+    await osei.goto(url(tab));
+    await expect(seen(osei, "closed-class-note")).toBeVisible();
+  }
+  await osei.goto(url("/units"));
+  await osei.getByRole("button", { name: /^Copy .*Cell notes.* into another class/ }).click();
+  const into = osei.getByTestId("copy-into");
+  await into.getByRole("radio", { name: new RegExp(`Osei ${c.courseName}`) }).check();
+  await into.getByRole("button", { name: "Copy it" }).click();
+  await expect(osei.getByTestId("copied-note")).toBeVisible();
+  await expect(osei).toHaveURL(new RegExp(mine));
+  await expect(osei.getByText("Cell notes").filter({ visible: true }).first()).toBeVisible();
+
+  const helper = await as(browser, c.lindqvist.email);
+  await helper.goto(url("/units"));
+  await expect(seen(helper, "closed-class-note")).toBeVisible();
+  await expect(helper.getByRole("button", { name: /^Copy/ })).toHaveCount(0);
+  await expect(helper.getByRole("link", { name: "Settings" }).filter({ visible: true })).toHaveCount(0);
+  await helper.goto(url("/grades"));
+  await expect(helper.getByRole("button", { name: "Ask to change a grade" })).toHaveCount(0);
+  await expect(helper.getByText(c.students[1].name).filter({ visible: true }).first()).toBeVisible();
+  await shot(helper, "co-closed-helper");
 });

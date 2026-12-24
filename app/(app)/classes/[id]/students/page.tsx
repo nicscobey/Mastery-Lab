@@ -57,19 +57,22 @@ function Views({ courseId, period, groups }: { courseId: string; period: string 
 
 /** Lab tables, project teams and the teacher's own lists, one period at a time (docs/some-students-design.md §4). */
 async function Groups({ courseId, periodId, setId }: { courseId: string; periodId: string | null; setId: string | null }) {
-  const { teacherId, access } = await requireClassTeacher(courseId, "edit");
+  const { teacherId, access } = await requireClassTeacher(courseId, "see");
   const content = await getClassWork(teacherId, courseId);
   if (!content) notFound();
   const open = content.periods.filter((p) => !p.archived).map((p) => ({ id: p.id, label: p.label }));
   const period = open.find((p) => p.id === periodId) ?? open[0] ?? null;
-  const data = period && (await getGroups(courseId, period.id));
+  const canEdit = access.canEdit && content.course.closedAt === null;
+  const groups = period && (await getGroups(courseId, period.id));
+  // Who to keep apart is only for making groups.
+  const data = groups && (canEdit ? groups : { ...groups, apart: [] });
   const work = Object.fromEntries((data?.sets ?? []).filter((s) => s.kind === "list").map((s) => [s.id, s.groups[0]?.id ? workFor(content, period!.id, s.groups[0].id) : []]));
   return (
     <ToastProvider>
       <div className="space-y-6">
         <ClassHeader content={content} tab="students" />
         {period && data ? (
-          <GroupsBoard views={<Views courseId={courseId} period={period.id} groups />} courseId={courseId} periods={open} period={period} data={data} selectedId={setId} work={work} now={new Date().getTime()} coTaught={access.shared} />
+          <GroupsBoard views={<Views courseId={courseId} period={period.id} groups />} courseId={courseId} periods={open} period={period} data={data} selectedId={setId} work={work} now={new Date().getTime()} coTaught={access.shared} canEdit={canEdit} />
         ) : (
           <>
             <Views courseId={courseId} period={null} groups />
@@ -115,9 +118,7 @@ async function Students({ courseId, periodId }: { courseId: string; periodId: st
           />
         }
       />
-      <EditorsOnly>
-        <Views courseId={courseId} period={selected?.id ?? null} groups={false} />
-      </EditorsOnly>
+      <Views courseId={courseId} period={selected?.id ?? null} groups={false} />
 
       <section aria-labelledby="periods" className="space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-3">
