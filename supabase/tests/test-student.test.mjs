@@ -17,8 +17,8 @@ const READS_ENROLLMENTS = [
   'private.can_see_hand_in', 'private.can_see_video_question_picture', 'private.can_upload_hand_in',
   'private.can_watch_video', 'private.check_semester_grade', 'private.class_grade_of', 'private.extra_part',
   'private.extra_term', 'private.family_can_read', 'private.finalize_student_core', 'private.has_enrollment',
-  'private.is_active_student', 'private.is_course_student', 'private.live_hand_in_phone_code', 'private.lock_my_hand_in',
-  'private.lock_student_settings', 'private.my_item_due_at', 'private.my_missed_attempt', 'private.my_open_video',
+  'private.is_active_student', 'private.is_course_student', 'private.is_followable', 'private.live_hand_in_phone_code', 'private.lock_my_hand_in',
+  'private.lock_student_settings', 'private.my_item_due_at', 'private.my_missed_attempt', 'private.my_open_video', 'private.only_observes',
   'private.period_race_rows', 'private.practice_available', 'private.star_extra_credit_rows', 'private.student_due_events',
   'private.student_periods', 'private.student_posts', 'private.teaches_student', 'private.term_left',
   'private.test_period_closes_for_all', 'private.test_results_close', 'private.tg_deadline_changes_before_insert',
@@ -35,7 +35,7 @@ const READS_ENROLLMENTS = [
   'public.set_hand_in_student_due', 'public.set_lab_student_deadline', 'public.set_late_waiver', 'public.set_score_changes',
   'public.set_video_student_due', 'public.set_video_student_excused', 'public.set_video_student_extra_tries',
   'public.set_work_excused', 'public.start_assessment_attempt', 'public.start_attempt', 'public.start_lab_attempt',
-  'public.student_class_grade', 'public.student_emails', 'public.student_parents', 'public.student_star_weeks',
+  'public.student_class_grade', 'public.student_emails', 'public.student_observers', 'public.student_parents', 'public.student_star_weeks',
   'public.teacher_class_posts', 'public.teacher_dated_work', 'public.teacher_day', 'public.unassign_period',
   'public.work_to_grade',
 ];
@@ -154,7 +154,8 @@ test('the account is good for nothing else', async () => {
   const elsewhere = await createCourse(s, await createTeacher(s, admin), 'Physics', ['P1']);
   await rejects(s.as(me, "select public.update_my_profile('Someone')"), '42501', /Test student/);
   await rejects(s.as(me, 'select public.join_class($1)', [elsewhere.periods[0].code]), '42501', /Test student/);
-  await rejects(s.as(me, 'select public.make_family_code()'), '42501', /Test student/);
+  await rejects(s.as(admin, 'select public.make_observer_invitations($1)', [JSON.stringify([{ name: 'Someone', students: [me] }])]), '42501');
+  await rejects(s.as(me, "select public.accept_observer_invitation('K7MP3XRT')"), '42501');
   await rejects(s.as(x.t, 'select public.remove_student($1, $2)', [x.p1.id, me]), '42501', /Test student/);
   await rejects(s.as(x.t, 'select public.move_student_period($1, $2, $3)', [x.p1.id, me, x.p2.id]), '42501');
   // The sign-in service (its own database role) can't change the address or password.

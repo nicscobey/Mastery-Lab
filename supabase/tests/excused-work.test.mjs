@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import { Session } from './lib/db.mjs';
 import {
-  createAdmin, createAssignment, createCourse, createObjective, createPublishedReview, createTeacher, createUser, enrollStudent, newId, practice, assignLabTo,
+  createAdmin, createAssignment, createCourse, createObjective, createPublishedReview, createTeacher, createUser, enrollStudent, linkObserver, newId, practice, assignLabTo,
 } from './lib/fixtures.mjs';
 
 let s;
@@ -279,8 +279,7 @@ test('families see excused work marked; the calendar link leaves it off', async 
   const x = await setup();
   await excuse(x.t, x.acts.handIn, x.a);
   const parent = await createUser(s, 'parent');
-  const { r: code } = await one(x.a, 'select public.make_family_code() as r');
-  await one(parent, 'select public.link_family_code($1) as r', [code.code]);
+  await linkObserver(s, parent, x.a);
   const { v } = await one(parent, 'select public.parent_student_view($1) as v', [x.a]);
   const marks = JSON.stringify(v);
   assert.ok(marks.includes(x.handInId));

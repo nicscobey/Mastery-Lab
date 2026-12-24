@@ -10,7 +10,7 @@ import { localSupabase } from './local-supabase.mjs';
 
 process.env.DATABASE_URL = localSupabase().dbUrl;
 const { Session } = await import('../supabase/tests/lib/db.mjs');
-const { createAdmin, createAssignment, createCourse, createObjective, createPublishedReview, enrollStudent, practice } = await import('../supabase/tests/lib/fixtures.mjs');
+const { createAdmin, createAssignment, createCourse, createObjective, createPublishedReview, enrollStudent, linkObserver, practice } = await import('../supabase/tests/lib/fixtures.mjs');
 const [password] = process.argv.slice(2);
 const tag = Math.random().toString(36).slice(2, 7);
 const s = await Session.open('e2e-grades-page-fixture');
@@ -103,10 +103,7 @@ try {
 
   const watch = async (who, name, students) => {
     const id = await account(who, name);
-    for (const student of students) {
-      const { r } = await one(student, 'select public.make_family_code() as r');
-      await s.as(id, 'select public.link_family_code($1)', [r.code]);
-    }
+    for (const student of students) await linkObserver(s, id, student);
   };
   await watch('jo', 'Jo Park', [kim, sam]);
   await watch('lee', 'Lee Tutor', [kim]);

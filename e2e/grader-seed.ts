@@ -62,15 +62,15 @@ async function makeLogin(s: Db, email: string): Promise<{ id: string; email: str
   return { id, email };
 }
 
-/** An observer linked to one of the students, with the student's family code. */
+/** An observer linked to one of the students. */
 export async function seedObserver(studentId: string): Promise<{ email: string }> {
   process.env.DATABASE_URL = localSupabase().dbUrl;
   const { Session } = await import("../supabase/tests/lib/db.mjs");
   const s = await Session.open(`e2e-observer-${randomUUID().slice(0, 8)}`);
   try {
     const observer = await makeLogin(s, `observer-${randomUUID().slice(0, 8)}@stemwise.test`);
-    const [{ made }] = await s.as(studentId, "select public.make_family_code() as made");
-    await s.as(observer.id, "select public.link_family_code($1)", [made.code]);
+    const { linkObserver } = await import("../supabase/tests/lib/fixtures.mjs");
+    await linkObserver(s, observer.id, studentId);
     return { email: observer.email };
   } finally {
     await s.close();

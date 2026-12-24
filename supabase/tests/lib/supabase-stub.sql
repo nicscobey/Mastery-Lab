@@ -67,6 +67,17 @@ grant execute on function auth.uid() to anon, authenticated, service_role, postg
 -- student's password (postgres has both on Supabase).
 grant select, insert, update, references, trigger on auth.users to postgres;
 
+-- Who has signed in with Google or Microsoft (postgres reads it on Supabase).
+create table auth.identities (
+  id             uuid primary key default gen_random_uuid(),
+  user_id        uuid not null references auth.users (id) on delete cascade,
+  provider_id    text not null,
+  provider       text not null,
+  identity_data  jsonb not null
+);
+alter table auth.identities owner to supabase_auth_admin;
+grant select, insert on auth.identities to postgres;
+
 grant usage on schema public to anon, authenticated, service_role;
 alter default privileges for role postgres in schema public grant all on tables to anon, authenticated, service_role;
 alter default privileges for role postgres in schema public grant all on sequences to anon, authenticated, service_role;
