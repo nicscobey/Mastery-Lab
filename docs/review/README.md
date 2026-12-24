@@ -35,15 +35,6 @@ migrations, database first.
 - Grading together: who has which student open, and who gave each score.
 - **Private notes** about a student, for you or the class's teachers.
 
-# Help button, and problems and ideas (Dec 24, 2026): not live yet
-
-Branch `claude/help-button`. Review and hand test: `docs/review/help-button.md`. One
-migration, database first.
-
-- **Help** on every page, for what's broken, confusing, or an idea. Yours to answer under
-  Admin › **Problems and ideas**.
-- Students can tell their teacher a question is wrong, from inside a quiz or practice.
-
 # Work for only some students, and student groups (Dec 24, 2026): ready for the next release
 
 Branch `claude/some-students`, on `claude/rubric-override`. Review and hand test: `docs/review/some-students.md`.
@@ -60,6 +51,22 @@ One migration, database first.
 
 - Every row is scored first; then the teacher can type another final score.
 - Students see what the rubric gave and the score that counts.
+
+# Help button, and problems and ideas (Dec 24, 2026): not live yet
+
+Branch `claude/help-button`. Review and hand test: `docs/review/help-button.md`. One
+migration, database first.
+
+- **Help** on every page, for what's broken, confusing, or an idea. Yours to answer under
+  Admin › **Problems and ideas**.
+- Students can tell their teacher a question is wrong, from inside a quiz or practice.
+
+# Admin: four tabs, and People (Dec 24, 2026)
+
+Branch `claude/admin-people`, on main. Review and hand test: `docs/review/admin-people.md`.
+
+- Find anyone in the school, see why they can't sign in, and turn sign-in off or on.
+- One migration, database first. It adds a small check before every request to the database.
 
 # Full rubrics (Dec 24, 2026): live
 

@@ -147,8 +147,10 @@ stages in order.
   (`docs/home-news-design.md`).
 - [ ] **Email for class news and notifications,** once there's an email sender
   ("Designed as one" › 2).
-- [ ] **Admin: people first.** Search at the top, with the sign-in help decided
-  under High priority (2026-12-22, item 8).
+- [x] **Admin: people first.** Built 2026-12-24 (`docs/admin-pages-design.md`).
+- [ ] **Admin: move a class to another teacher.** Approved, after co-teachers.
+- [ ] **Google sign-in, and putting two accounts together.** Approved drawings,
+  waiting for the school's IT.
 
 ### Stage 4. Less clutter
 
@@ -969,9 +971,8 @@ The Admin page today has teachers and invitations, family links, grading
 settings, semesters and closing a semester. Nic asked for more without a list,
 so these are all suggested:
 
-- **People:** search everyone in the school; fix a name, reset a sign-in
-  (depends on how accounts work, see High priority),
-  deactivate an account, make someone an admin.
+- ~~**People:** search everyone in the school; fix a name, turn off an account,
+  make someone an admin.~~ Built (`docs/admin-pages-design.md`).
 - **Classes:** every class with its teacher and size; move a class to another
   teacher when one leaves; archive a school year.
 - **School news:** one post to every class or every teacher (Canvas "Global

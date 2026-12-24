@@ -10,7 +10,7 @@ Status: **built 2026-12-24** on `claude/co-teachers`. Nic approved the drawings 
 | See students, work and grades | yes | yes | yes |
 | Grade, comment, excuse | yes | yes | yes |
 | Watch a test, give more time | yes | yes | yes |
-| Make and assign work, dates, news, show scores | yes | yes | no |
+| Make and assign work, who gets it, groups, dates, news, show scores | yes | yes | no |
 | Class settings | yes | only with every period | no |
 | Add or remove teachers, archive the class | yes | no | no |
 
@@ -60,7 +60,7 @@ Questions students report go to the main teacher and co-teachers, who can fix th
 
 ## 4. A helper's pages
 
-Dashboard, Units, Students and Grades, for their periods, with a line on top saying what
+Dashboard, Units, Students (without Groups) and Grades, for their periods, with a line on top saying what
 they can do. Units is a list to open, not to change. Opening an item shows its results and
 what students see. There are no class codes and no "See as a student".
 
@@ -69,7 +69,8 @@ what students see. There are no class codes and no "See as a student".
 - The class's other teachers show in the list while they have a student's work open. **Next
   student** skips them. It's a note, not a lock: you can open it anyway.
 - Results say who gave each score. A hand-in's score keeps every change and who made it.
-  One person's changes within ten minutes are one line.
+  One person's changes within ten minutes are one line. A student's own score in a group
+  hand-in is in that student's history.
 - None of this shows in a class with one teacher.
 
 ## 6. Private notes
@@ -88,6 +89,8 @@ one chose, and helpers by name and period only. A helper's address isn't sent to
 
 ## 8. Limits
 
+- Groups are the class's: a list "only you see" is seen by its co-teachers, and says so.
+  Deleting a set of groups reaches every period, so it takes a teacher who has them all.
 - Merging two classes doesn't carry the other class's teachers over.
 - A skill shared from a class someone isn't on can be used, not changed.
 - "Is grading this now" is checked every 30 seconds, so two people can open the same work in

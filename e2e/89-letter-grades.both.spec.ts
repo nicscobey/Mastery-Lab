@@ -75,7 +75,7 @@ test("the teacher sees it, and can turn it off and on for the class, but not cha
 
 test("an admin: a change waits for Apply; one class can differ and go back", async ({ page }) => {
   await signIn(page, made.admin);
-  await page.goto("/admin");
+  await page.goto("/admin/grading");
   const section = page.getByTestId("admin-grading");
   const school = section.getByTestId("grading-form").first();
   await expect(school.getByRole("radio", { name: "Plus and minus, from A to F" })).toBeChecked();
@@ -122,7 +122,7 @@ test("the class uses its own scale, and the school's again once it goes back", a
   const theirs = await browser.newContext();
   const admin = await theirs.newPage();
   await signIn(admin, made.admin);
-  await admin.goto("/admin");
+  await admin.goto("/admin/grading");
   const own = admin.getByTestId("own-grading").filter({ hasText: courseName });
   await own.getByRole("button", { name: "Go back to the school’s settings" }).click();
   await expect(own).toHaveCount(0);

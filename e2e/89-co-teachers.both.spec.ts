@@ -117,7 +117,7 @@ test("3. a helper has four tabs, every page opens, and nothing on them changes t
     const main = page.getByRole("main").filter({ visible: true });
     await expect(main.getByRole("heading", { level: 1 }).first(), name).toBeVisible();
     await expect(main.getByText(/couldn.t load|something went wrong|not found/i), name).toHaveCount(0);
-    for (const word of [/^Archive/, /^Remove(?! this)/, /^Assign/, /^Unassign/, /^\+? ?Add(?! a comment| note)/, /^\+ /, /^New /, /^Move/, /^Select$/, /in Settings/, /^Edit/, /^Rename/, /^Delete/, /^Show scores/, /^Release/, /^Extend/, /See as a student/]) {
+    for (const word of [/^Archive/, /^Remove(?! this)/, /^Assign/, /^Unassign/, /^\+? ?Add(?! a comment| note)/, /^\+ /, /^New /, /^Groups$/, /^Give it/, /^Take it away/, /^Move/, /^Select$/, /in Settings/, /^Edit/, /^Rename/, /^Delete/, /^Show scores/, /^Release/, /^Extend/, /See as a student/]) {
       await expect(main.getByRole("button", { name: word }).filter({ visible: true }), `${name}: ${word}`).toHaveCount(0);
       await expect(main.getByRole("link", { name: word }).filter({ visible: true }), `${name}: ${word}`).toHaveCount(0);
     }

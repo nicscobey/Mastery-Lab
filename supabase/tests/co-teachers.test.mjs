@@ -581,6 +581,16 @@ test('groups and who gets it: co-teachers for their periods, and deleting groups
   await call(x.all, 'delete_group_set($1)', [mine]);
 });
 
+test('Admin > People lists the classes a teacher helps with, and only their periods', async () => {
+  const teaches = async (who) => (await call(admin, 'admin_person($1)', [who])).teaches.filter((c) => c.class !== 'Biology').map((c) => [c.class, c.periods]);
+  assert.deepEqual(await teaches(x.helperOne), [['Chemistry', ['Period 1']]]);
+  assert.deepEqual((await teaches(x.all)).map(([name, p]) => [name, p.length]), [['Chemistry', 2]]);
+  assert.deepEqual(await teaches(x.past), []);
+  const [{ email }] = await s.owner('select email from auth.users where id = $1', [x.one]);
+  const [row] = (await call(admin, 'admin_people($1, null, 10, 0)', [email])).people;
+  assert.deepEqual([row.id, row.names, row.classes], [x.one, ['Chemistry'], 1]);
+});
+
 test('who is grading what right now', async () => {
   const { chem } = x;
   const [ana, ben] = chem.students;

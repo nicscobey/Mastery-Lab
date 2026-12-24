@@ -328,4 +328,28 @@ begin
 end;
 $$;
 
+-- ---------------------------------------------------------------------------
+-- 7. Admin > People: a teacher's classes are the ones they help with too
+-- ---------------------------------------------------------------------------
+
+-- Everyone who teaches each period today; class_id is null for a class with no periods of theirs.
+create view private.who_teaches as
+  select co.teacher_id, co.id as course_id, c.id as class_id from public.courses co left join public.classes c on c.course_id = co.id
+  union
+  select s.teacher_id, s.course_id, c.id
+    from public.class_staff s
+    left join public.classes c on c.course_id = s.course_id
+         and (s.all_periods or exists (select 1 from public.class_staff_periods p where p.staff_id = s.id and p.class_id = c.id))
+   where s.ended_at is null and (s.last_day is null or s.last_day >= private.star_school_day(s.course_id));
+revoke all on private.who_teaches from public, anon, authenticated, service_role;
+
+select pg_temp.change('public.admin_people', 'select co.teacher_id as id', 'select w.teacher_id as id');
+select pg_temp.change('public.admin_people', 'from public.courses co
+        left join public.classes c on c.course_id = co.id and c.archived_at is null', 'from private.who_teaches w
+        join public.courses co on co.id = w.course_id
+        left join public.classes c on c.id = w.class_id and c.archived_at is null');
+select pg_temp.change('public.admin_person', 'co.teacher_id = p.id', 'co.id in (select w.course_id from private.who_teaches w where w.teacher_id = p.id)');
+select pg_temp.change('public.admin_person', 'where c.course_id = co.id and c.archived_at is null', 'where c.course_id = co.id and c.archived_at is null and c.id in (select w.class_id from private.who_teaches w where w.teacher_id = p.id)', 2);
+select pg_temp.change('public.admin_person', 't.id = co.teacher_id', 't.id = private.main_teacher(co.id)');
+
 drop function pg_temp.change(text, text, text, integer);
