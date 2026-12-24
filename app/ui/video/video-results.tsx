@@ -1,6 +1,6 @@
 "use client";
 
-import { useClassRole } from "@/app/ui/class-role";
+import { EditorsOnly, useClassRole } from "@/app/ui/class-role";
 import { useRouter } from "next/navigation";
 import { Fragment, useMemo, useState, useTransition } from "react";
 import { DateTimeInput } from "@/app/ui/assessment-periods";
@@ -120,7 +120,8 @@ export function ResultsPanel({
               </h2>
               {list.length === 0 ? (
                 <p className="empty-state p-4 text-sm" data-testid="video-results-no-questions">
-                  No questions on this video yet. Add one on Video &amp; questions to see how students answer it here.
+                  No questions on this video yet.
+                  <EditorsOnly> Add one on Video &amp; questions to see how students answer it here.</EditorsOnly>
                 </p>
               ) : (
                 <ol className="divide-y divide-slate-100 rounded-lg border border-slate-200 bg-white" data-testid="video-question-results">

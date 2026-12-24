@@ -211,7 +211,8 @@ Leave the year out of dates in the current school year.
   features, item 4; 2026-12-09, item 1).
 - [ ] **Give work to only some students,** and student groups ("Designed as one" ›
   4).
-- [ ] **Co-teachers and private notes** (Canvas course features, item 6).
+- [x] **Co-teachers and private notes** (Canvas course features, item 6). Built
+  2026-12-24, not live yet: `docs/review/co-teachers.md`.
 - [x] **Help** ("Designed as one" › 7). Built 2026-12-24, not live yet:
   `docs/review/help-button.md`.
 - [ ] The rest of the admin pages and class settings (2026-12-22, items 7 and 8).
@@ -782,6 +783,8 @@ its own design doc before any code. Build in this order:
 ### 6. Accommodations once per student, co-teachers, private notes
 
 - Accommodations: see "Designed as one" › 6. Support profile.
+- **Co-teachers, helpers and private notes: built 2026-12-24**
+  (`docs/co-teachers-design.md`).
 - Class settings › Teachers: invite a Co-teacher (everything) or a Helper
   (see and grade, can't change settings or delete).
 - A private note per student on their page, teachers only.

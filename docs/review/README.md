@@ -25,6 +25,16 @@ Each has a recommended answer in the place named.
 9. ~~Cleaning up unused picture files~~ **Answered Dec 20: clean up.**
    Built on `picture-cleanup` (below).
 
+# Co-teachers, helpers and private notes (Dec 24, 2026): not live yet
+
+Branch `claude/co-teachers`. Review and hand test: `docs/review/co-teachers.md`. Three
+migrations, database first.
+
+- Add a **co-teacher** or a **helper** to a class, for every period or some, all year or
+  until a date.
+- Grading together: who has which student open, and who gave each score.
+- **Private notes** about a student, for you or the class's teachers.
+
 # Help button, and problems and ideas (Dec 24, 2026): not live yet
 
 Branch `claude/help-button`. Review and hand test: `docs/review/help-button.md`. One
