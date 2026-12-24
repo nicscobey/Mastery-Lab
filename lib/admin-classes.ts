@@ -1,5 +1,6 @@
 import { plural } from "@/lib/admin-people";
 import { periodNames } from "@/lib/class-overview";
+import type { Meets } from "@/lib/school-years";
 
 // Admin › Classes: the shapes and the words (docs/admin-pages-design.md §7).
 // Plain functions, tested on their own (lib/test/admin-classes.test.ts).
@@ -11,6 +12,9 @@ export type AdminClass = {
   teacher: string;
   /** The teacher's sign-in is off, so no one is teaching it. */
   teacherOff: boolean;
+  meets: Meets;
+  /** Its school year is closed. */
+  closed: boolean;
   periods: string[];
   students: number;
   lastUsed: string | null;
@@ -18,6 +22,8 @@ export type AdminClass = {
   test: { period: string; title: string; until: string } | null;
 };
 export type AdminTeacher = { id: string; name: string; classes: number; students: number };
+/** Made without a teacher. */
+export type PlannedRow = { id: string; name: string; periods: string; meets: string };
 export type MovedClass = {
   id: number;
   courseId: string;
@@ -47,7 +53,7 @@ export function moveSays(count: number, from: string[], to: string): string[] {
   return [
     `${to} gets everything in ${them}: units, dates, hand-ins, scores and grades.`,
     `Students keep all their work. They and their observers see ${to}’s name.`,
-    `${and(from)} can’t open ${them} any more.`,
+    `${and(from)} can’t open ${them} any more, and ${from.length === 1 ? "keeps" : "keep"} a copy of the units and questions with no students.`,
     "Grades from semesters already closed don’t change.",
   ];
 }

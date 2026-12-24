@@ -24,6 +24,8 @@ export type StudentClass = {
   section: string | null;
   schoolYear: string | null;
   archived: boolean;
+  /** When an admin closed it. */
+  closedAt: string | null;
   teacherName: string | null;
   status: "active" | "removed";
   joinedAt: string;
@@ -161,7 +163,7 @@ export async function getStudentClasses(studentId: string): Promise<StudentClass
   const supabase = await createClient();
   const { data, error } = await supabase
     .from("class_enrollments")
-    .select("status, joined_at, classes(id, course_id, name, section, school_year, archived_at, teacher_id)")
+    .select("status, joined_at, classes(id, course_id, name, section, school_year, archived_at, teacher_id, courses(closed_at))")
     .eq("student_id", studentId)
     .order("joined_at", { ascending: false });
   if (error) throw new Error("Could not load your classes.");
@@ -177,6 +179,7 @@ export async function getStudentClasses(studentId: string): Promise<StudentClass
       school_year: string | null;
       archived_at: string | null;
       teacher_id: string;
+      courses: { closed_at: string | null } | null;
     } | null;
   };
   const rows = ((data ?? []) as unknown as Row[]).filter((row) => row.classes);
@@ -194,6 +197,7 @@ export async function getStudentClasses(studentId: string): Promise<StudentClass
       section: c.section,
       schoolYear: c.school_year,
       archived: c.archived_at !== null,
+      closedAt: c.courses?.closed_at ?? null,
       teacherName: names.get(c.teacher_id) ?? null,
       status: row.status,
       joinedAt: row.joined_at,
@@ -273,7 +277,7 @@ export async function getTeacherClass(
   };
 }
 
-async function displayNames(
+export async function displayNames(
   supabase: Awaited<ReturnType<typeof createClient>>,
   ids: string[],
 ): Promise<Map<string, string>> {

@@ -1,50 +1,39 @@
 import Link from "next/link";
-import { ChevronRightIcon } from "@/app/ui/icons";
+import { EmptyLine } from "@/app/ui/home/panels";
+import type { ListedGrade } from "@/lib/class-grade-data";
 import type { StudentClass } from "@/lib/classes";
-import { formatSchoolYear } from "@/lib/school-year";
+import { classPath } from "@/lib/paths";
+import { savedText } from "@/lib/semester-close";
 
-function classLabel(c: { section: string | null; schoolYear: string | null }) {
-  return [c.section, formatSchoolYear(c.schoolYear)].filter(Boolean).join(" · ");
-}
-
-/** The classes a student belongs to (or used to). */
-export function StudentClassList({ classes }: { classes: StudentClass[] }) {
-  if (classes.length === 0) {
-    return (
-      <p className="px-5 py-6 text-sm text-slate-500">
-        You haven&rsquo;t joined any classes yet.
-      </p>
-    );
-  }
-
+/** The classes a student is in this school year, each with its grade. One they were removed from says so. */
+export function StudentClassList({ classes, grades }: { classes: StudentClass[]; grades: Map<string, ListedGrade> }) {
+  if (classes.length === 0) return <EmptyLine>You haven&rsquo;t joined any classes this year yet.</EmptyLine>;
   return (
-    <ul className="divide-y divide-slate-100">
-      {classes.map((c) => (
-        <li key={c.id}>
-          <Link
-            href={`/classes/${c.courseId}`}
-            className="flex items-start justify-between gap-4 px-5 py-4 hover:bg-slate-50"
-            data-testid="student-class-link"
-          >
-          <div className="min-w-0">
-            <p className="truncate font-medium text-slate-900">{c.name}</p>
-            <p className="mt-0.5 truncate text-sm text-slate-500">
-              {[c.teacherName, classLabel(c)].filter(Boolean).join(" · ")}
-            </p>
-          </div>
-          {c.status === "removed" ? (
-            <StatusBadge tone="slate">Removed</StatusBadge>
-          ) : c.archived ? (
-            <StatusBadge tone="slate">Archived</StatusBadge>
-          ) : (
-            <span className="flex shrink-0 items-center gap-2">
-              <StatusBadge tone="accent">Enrolled</StatusBadge>
-              <ChevronRightIcon className="size-4 text-slate-400" />
-            </span>
-          )}
-          </Link>
-        </li>
-      ))}
+    <ul className="divide-y divide-slate-200">
+      {classes.map((c) => {
+        const now = grades.get(c.courseId)?.now;
+        return (
+          <li key={c.id} className="relative flex items-center justify-between gap-4 px-4 py-2.5 hover:bg-slate-50" data-testid="student-class-link">
+            <div className="min-w-0">
+              <Link href={classPath(c.courseId)} className="font-semibold text-navy underline underline-offset-2 after:absolute after:inset-0 after:content-['']">
+                {c.name}
+              </Link>
+              <p className="text-sm text-slate-600">{[c.teacherName, c.section].filter(Boolean).join(" · ")}</p>
+            </div>
+            {c.status === "removed" ? (
+              <StatusBadge tone="slate">Removed</StatusBadge>
+            ) : c.archived ? (
+              <StatusBadge tone="slate">Archived</StatusBadge>
+            ) : now && now.overall !== null ? (
+              <b className="shrink-0 text-sm tabular-nums" data-testid="class-grade">
+                {savedText(now)}
+              </b>
+            ) : (
+              <span className="shrink-0 text-sm text-slate-600">No grade yet</span>
+            )}
+          </li>
+        );
+      })}
     </ul>
   );
 }
@@ -69,5 +58,3 @@ export function StatusBadge({
     </span>
   );
 }
-
-export { classLabel };

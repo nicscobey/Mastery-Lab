@@ -229,6 +229,12 @@ test('an admin’s own work can copy a class for its teacher, who isn’t the on
   await s.commit();
   assert.deepEqual([r.units, r.items, r.dated], [2, 9, 0]);
   await rejects(one(x.t, 'select private.copy_course($1, $2)', [x.old.courseId, x.now.courseId]), '42501');
+  // And take it back out.
+  await rejects(one(x.t, 'select private.undo_copy($1)', [r.copy_id]), '42501');
+  await s.begin(null);
+  await s.query('select private.undo_copy($1)', [r.copy_id]);
+  await s.commit();
+  assert.deepEqual(await list(x.now.courseId), []);
 });
 
 test('My Classes: which classes are empty, what was copied in, and who to ask for one', async () => {

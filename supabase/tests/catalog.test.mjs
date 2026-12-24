@@ -210,7 +210,7 @@ const RPCS = [
   'admin_set_meets', 'admin_start_list', 'admin_years', 'ask_to_change_grade',
   'class_copy_choices', 'my_class_years', 'close_school_year', 'copy_class', 'reopen_closed_class',
   'reopen_school_year', 'save_school_year', 'show_questions_after_close', 'show_test_questions_after_close',
-  'undo_class_copy',
+  'undo_class_copy', 'my_class_grades', 'observed_class_years',
 ].sort();
 // The daily calendar sync has no session: anon, and each refuses without the sync key.
 // The hand-in phone (H2) has no session either: each refuses without a live code.

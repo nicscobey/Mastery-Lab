@@ -1,3 +1,4 @@
+import { PastClasses } from "@/app/ui/past-classes";
 import { PageTop, PageSkeleton } from "@/app/ui/page-top";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
@@ -13,6 +14,7 @@ import { getObservedGrades } from "@/lib/class-grade-data";
 import { firstNameOf } from "@/lib/class-overview";
 import { isUuid } from "@/lib/classes";
 import { getFamilyStudent, getLinkedStudents, splitDue } from "@/lib/family";
+import { familyGradesPath } from "@/lib/paths";
 
 export const metadata: Metadata = {
   title: "Students",
@@ -47,7 +49,7 @@ async function Student({ params, searchParams }: Pick<PageProps<"/family/[studen
   const { coming, past } = splitDue(view.due);
   const asked = (await searchParams).tab;
   const tab = TABS.find((t) => t.id === asked)?.id ?? "classes";
-  const grades = tab === "classes" ? await getObservedGrades(studentId) : new Map();
+  const { grades, past: pastGrades } = tab === "classes" ? await getObservedGrades(studentId) : { grades: new Map(), past: new Map() };
   const tabs = TABS.map((t) => ({ ...t, href: `/family/${studentId}${t.id === "classes" ? "" : `?tab=${t.id}`}` }));
   return (
     <div className="space-y-6" data-testid="family-student-page">
@@ -75,6 +77,12 @@ async function Student({ params, searchParams }: Pick<PageProps<"/family/[studen
               {coming.length ? <DueList items={coming.slice(0, 5)} /> : <p className="py-2 text-sm text-slate-600">Nothing due in the next three weeks.</p>}
             </div>
           </Card>
+          <PastClasses
+            title={`${firstNameOf(view.name)}’s past years`}
+            note={`You see what ${firstNameOf(view.name)} sees. You can look, not change anything.`}
+            classes={view.past.map((c) => ({ id: `${c.courseId}:${c.period}`, courseId: c.courseId, name: c.course, teacher: c.teacher, period: c.period, schoolYear: c.schoolYear, href: familyGradesPath(studentId, c.courseId) }))}
+            grades={pastGrades}
+          />
           {students.length === 1 && <AddStudent />}
         </>
       )}

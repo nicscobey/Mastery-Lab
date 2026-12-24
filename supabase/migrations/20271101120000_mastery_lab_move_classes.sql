@@ -212,6 +212,14 @@ select pg_temp.change('private.test_next_attempt_at', '(v_aa.teacher_id is disti
 select pg_temp.change('public.teacher_class_posts', '(x.teacher_id = v_uid or', '(x.teacher_id = v_uid and not private.gave_away(''post'', x.id) or');
 select pg_temp.change('public.teacher_news_events', 'where i.teacher_id = v_uid and', 'where i.teacher_id = v_uid and i.course_id <> all (private.given_away_course_ids()) and');
 
+-- Undoing a move takes away the class that held the old teacher's copy (drop_kept_copy).
+select pg_temp.change('private.tg_no_delete', '  raise exception ''mastery_lab: rows in', '  if TG_OP = ''DELETE'' and TG_TABLE_NAME = ''courses''
+     and exists (select 1 from public.class_copies k where k.id::text = nullif(current_setting(''mastery_lab.undo_copy'', true), '''')
+                    and k.undone_at is not null and k.course_id = (to_jsonb(old) ->> ''id'')::uuid) then
+    return old;
+  end if;
+  raise exception ''mastery_lab: rows in');
+
 -- School years: which classes to copy from, which are empty, and reminders.
 select pg_temp.change('public.class_copy_choices', 'co.teacher_id = v_uid and co.id <> p_course_id', 'co.teacher_id = v_uid and co.id <> p_course_id and co.id <> all (private.given_away_course_ids())');
 select pg_temp.change('public.my_class_years', 'co.teacher_id = v_uid and co.archived_at is null', 'co.teacher_id = v_uid and co.id <> all (private.given_away_course_ids()) and co.archived_at is null');
@@ -444,6 +452,26 @@ begin
 end;
 $$;
 
+-- Undoing the move takes the copy away again, unless its teacher has already used or changed it.
+create function private.drop_kept_copy(p_copy_id uuid)
+returns void
+language plpgsql
+set search_path = ''
+as $$
+declare
+  v_course uuid := (select k.course_id from public.class_copies k where k.id = p_copy_id);
+begin
+  if exists (select 1 from public.courses co where co.id = v_course and co.archived_at is null)
+     or exists (select 1 from public.class_copies k where k.from_id = v_course) then
+    return;
+  end if;
+  perform private.undo_copy(p_copy_id);
+  delete from public.courses co where co.id = v_course;
+exception when object_not_in_prerequisite_state or foreign_key_violation or restrict_violation then
+  -- They keep it.
+end;
+$$;
+
 -- Gives one class to a teacher. The caller has checked who may.
 create function private.set_main_teacher(p_course_id uuid, p_teacher_id uuid, p_by uuid)
 returns void
@@ -468,7 +496,7 @@ begin
   end if;
 end;
 $$;
-revoke all on function private.set_main_teacher(uuid, uuid, uuid), private.keep_copy(uuid) from public, anon, authenticated, service_role;
+revoke all on function private.set_main_teacher(uuid, uuid, uuid), private.keep_copy(uuid), private.drop_kept_copy(uuid) from public, anon, authenticated, service_role;
 
 create function public.admin_move_classes(p_course_ids uuid[], p_teacher_id uuid)
 returns uuid
@@ -521,6 +549,7 @@ as $$
 declare
   v_uid  uuid := private.require_role('admin');
   v_move record;
+  v_copy uuid;
 begin
   perform private.allow_closing();
   perform 1 from public.courses co where co.id in (select m.course_id from public.class_moves m where m.batch_id = p_batch_id) order by co.id for no key update;
@@ -535,7 +564,11 @@ begin
     if private.test_going_on(v_move.course_id) is not null then
       raise exception 'mastery_lab: a period is taking a test right now, so try again after it ends' using errcode = '55000';
     end if;
+    v_copy := (select g.copy_id from public.classes_given_away g where g.course_id = v_move.course_id);
     perform private.set_main_teacher(v_move.course_id, v_move.from_id, v_uid);
+    if v_copy is not null and v_move.from_id = (select co.teacher_id from public.courses co where co.id = v_move.course_id) then
+      perform private.drop_kept_copy(v_copy);
+    end if;
     update public.class_moves m set undone_at = now() where m.id = v_move.id;
   end loop;
 end;

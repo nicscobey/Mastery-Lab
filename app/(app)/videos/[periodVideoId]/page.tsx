@@ -5,7 +5,7 @@ import { notFound, redirect } from "next/navigation";
 import { Suspense } from "react";
 import { LinkedResourceLine } from "@/app/ui/linked-resources";
 import { StudentVideo } from "@/app/ui/video/student-video";
-import { ItemSteps, UnitBackLink } from "@/app/ui/student-item-steps";
+import { ItemSteps, UnitBackLink, endedClassOf } from "@/app/ui/student-item-steps";
 import { requireUser } from "@/lib/auth";
 import { videoPath } from "@/lib/paths";
 import { resourcesBeside } from "@/lib/resources-data";
@@ -50,7 +50,7 @@ async function Video({ periodVideoId }: { periodVideoId: string }) {
             <UnitBackLink here={{ kind: "video", id: periodVideoId }} />
           </nav>
         }
-        video={video} questions={video.source === "drive" ? null : await getMyVideoQuestions(periodVideoId)} now={new Date().getTime()} />
+        video={video} ended={(await endedClassOf({ kind: "video", id: periodVideoId })) !== null} questions={video.source === "drive" ? null : await getMyVideoQuestions(periodVideoId)} now={new Date().getTime()} />
       <LinkedResourceLine
         kind="video"
         resources={await resourcesBeside(await createClient(), "id", video.activityId)}

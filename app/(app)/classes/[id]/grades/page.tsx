@@ -27,7 +27,7 @@ import { getLatePolicy } from "@/lib/gradebook-data";
 import { getClassGrades, readGradesQuery, type GradesQuery } from "@/lib/grades-data";
 import { getMissedLeft } from "@/lib/missed-practice";
 import { classGradesCsvPath, classGradesPath, classSettingsPath } from "@/lib/paths";
-import { getStudentCourses, resolveStudentClass } from "@/lib/student-pages-data";
+import { getStudentCourse, resolveStudentClass } from "@/lib/student-pages-data";
 
 export const metadata: Metadata = {
   title: "Grades",
@@ -199,8 +199,7 @@ async function StudentGrades({ studentId, name, id, semester }: { studentId: str
   if (!found) notFound();
   if (found.kind === "period") redirect(classGradesPath(found.courseId));
   if (found.status !== "active") return <StudentClassGone name={found.name} archived={found.status === "archived"} />;
-  const [courses, grade, missed] = await Promise.all([getStudentCourses(studentId), getMyClassGrade(id, semester), getMissedLeft(id, null)]);
-  const course = courses.find((c) => c.id === id);
+  const [course, grade, missed] = await Promise.all([getStudentCourse(studentId, id), getMyClassGrade(id, semester), getMissedLeft(id, null)]);
   if (!course) notFound();
   return (
     <div className="space-y-4">

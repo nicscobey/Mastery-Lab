@@ -648,22 +648,21 @@ begin
 end;
 $$;
 
-create function public.undo_class_copy(p_copy_id uuid)
+-- Takes a copy back out. Whoever calls it checks who is asking.
+create function private.undo_copy(p_copy_id uuid)
 returns void
 language plpgsql
-security definer
 set search_path = ''
 as $$
 declare
-  v_uid uuid := private.require_role('teacher');
   k     public.class_copies;
   ids   jsonb;
 begin
-  select * into k from public.class_copies x where x.id = p_copy_id and x.teacher_id = v_uid and x.undone_at is null for update;
+  select * into k from public.class_copies x where x.id = p_copy_id and x.undone_at is null for update;
   if k.id is null then
     perform private.deny();
   end if;
-  perform private.lock_own_course(k.course_id, v_uid);
+  perform 1 from public.courses co where co.id = k.course_id for no key update;
   -- Anything a student has done, or a score a teacher has given, stays.
   if exists (select 1 from public.practice_attempts x join public.assignments a on a.id = x.assignment_id join public.class_copy_items i on i.copy_id = k.id and i.kind = 'practice' and i.target_id = a.review_id)
      or exists (select 1 from public.assessment_attempts x join public.assessment_assignments a on a.id = x.assignment_id join public.class_copy_items i on i.copy_id = k.id and i.kind = 'test' and i.target_id = a.assessment_id)
@@ -738,6 +737,22 @@ begin
 end;
 $$;
 
+create function public.undo_class_copy(p_copy_id uuid)
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_uid uuid := private.require_role('teacher');
+begin
+  if not exists (select 1 from public.class_copies x where x.id = p_copy_id and x.teacher_id = v_uid) then
+    perform private.deny();
+  end if;
+  perform private.undo_copy(p_copy_id);
+end;
+$$;
+
 -- The teacher's classes to copy from, newest year first, each with its units and how much is in them; and the class's last copy.
 create function public.class_copy_choices(p_course_id uuid)
 returns jsonb
@@ -806,7 +821,7 @@ revoke all on function
   private.copy_questions(uuid, uuid, uuid, uuid), private.copy_skill_in(uuid, uuid, uuid, uuid),
   private.copy_activity(uuid, uuid, uuid, uuid, integer), private.copy_rubric_in(uuid, uuid, uuid),
   private.copy_dates(uuid, uuid, integer, text), private.course_choices(public.courses), private.set_course_choices(uuid, jsonb),
-  private.copy_course(uuid, uuid, uuid[], boolean, uuid[]),
+  private.copy_course(uuid, uuid, uuid[], boolean, uuid[]), private.undo_copy(uuid),
   public.copy_class(uuid, uuid, uuid[], boolean, uuid[]), public.undo_class_copy(uuid), public.class_copy_choices(uuid), public.my_class_years()
   from public, anon, authenticated, service_role;
 grant execute on function

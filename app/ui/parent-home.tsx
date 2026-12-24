@@ -18,7 +18,7 @@ import { familyStudentPath } from "@/lib/paths";
 export async function ParentHome() {
   const students = await getLinkedStudents();
   if (students.length === 1) redirect(familyStudentPath(students[0].id));
-  const shown = (await Promise.all(students.map(async (s) => ({ ...s, view: await getFamilyStudent(s.id), grades: await getObservedGrades(s.id) })))).flatMap(({ view, ...s }) =>
+  const shown = (await Promise.all(students.map(async (s) => ({ ...s, view: await getFamilyStudent(s.id), grades: (await getObservedGrades(s.id)).grades })))).flatMap(({ view, ...s }) =>
     view ? [{ ...s, view }] : [],
   );
   const now = new Date().getTime();

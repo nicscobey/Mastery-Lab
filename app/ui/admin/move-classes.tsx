@@ -10,6 +10,7 @@ import { PopUp } from "@/app/ui/pop-up";
 import { classWords, moveSays, periodsAndStudents, teacherHas, type AdminClass, type AdminTeacher } from "@/lib/admin-classes";
 import { moveClasses } from "@/lib/admin-classes-actions";
 import { calledName } from "@/lib/admin-people";
+import { givePlannedClass } from "@/lib/school-years-actions";
 
 /** "Who will teach these classes?", and what changes for everyone. */
 export function MoveClasses({ classes, teachers, onOnly, onClose, onMoved }: {
@@ -21,10 +22,6 @@ export function MoveClasses({ classes, teachers, onOnly, onClose, onMoved }: {
   onMoved: (batch: string, to: string) => void;
 }) {
   const router = useRouter();
-  const [find, setFind] = useState("");
-  const [toId, setToId] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [pending, start] = useTransition();
   // A test may have started, or ended, since the list was opened.
   useEffect(() => router.refresh(), [router]);
 
@@ -69,18 +66,90 @@ export function MoveClasses({ classes, teachers, onOnly, onClose, onMoved }: {
   }
 
   const has = new Set(classes.map((c) => c.teacherId));
-  const others = teachers.filter((t) => !has.has(t.id));
-  const words = find.trim().toLowerCase().split(/\s+/).filter(Boolean);
-  const shown = others.filter((t) => words.every((w) => t.name.toLowerCase().includes(w)));
-  const to = others.find((t) => t.id === toId) ?? null;
   const from = [...new Set(classes.map((c) => calledName(c.teacher)))];
-  const move = () =>
+  return (
+    <PickTeacher
+      title={title}
+      legend={`Who will teach ${classes.length === 1 ? "this class" : "these classes"}?`}
+      teachers={teachers.filter((t) => !has.has(t.id))}
+      action={(to) => `Move to ${to}`}
+      busy="Moving…"
+      says={(to) => moveSays(classes.length, from, to)}
+      onClose={onClose}
+      onPick={async (to) => {
+        const r = await moveClasses(classes.map((c) => c.id), to.id);
+        if (r.batch) onMoved(r.batch, to.name);
+        return r;
+      }}
+    >
+      <ul className="max-h-48 divide-y divide-slate-200 overflow-y-auto rounded-lg border border-itemline">
+        {classes.map((c) => (
+          <li key={c.id} className="px-3 py-2 wrap-anywhere">
+            <span className="block font-semibold">{c.name}</span>
+            <span className="block text-slate-600">
+              {periodsAndStudents(c)} · with {c.teacher} now
+            </span>
+          </li>
+        ))}
+      </ul>
+    </PickTeacher>
+  );
+}
+
+/** A class made without a teacher: its first one. */
+export function AddTeacher({ planned, teachers, onClose, onAdded }: {
+  planned: { id: string; name: string; periods: string; meets: string };
+  teachers: AdminTeacher[];
+  onClose: () => void;
+  onAdded: (to: string) => void;
+}) {
+  return (
+    <PickTeacher
+      title={`Add a teacher to ${planned.name}`}
+      legend="Who will teach this class?"
+      teachers={teachers}
+      action={(to) => `Add ${to}`}
+      busy="Adding…"
+      says={(to) => [`${to} sees this class in My Classes right away.`, `${to} can copy in a past class or a Canvas course.`]}
+      onClose={onClose}
+      onPick={async (to) => {
+        const r = await givePlannedClass(planned.id, to.id);
+        if (!r.error) onAdded(to.name);
+        return r;
+      }}
+    >
+      <p>
+        {planned.periods ? `Periods: ${planned.periods}` : "No periods"} · {planned.meets}
+      </p>
+    </PickTeacher>
+  );
+}
+
+/** Choosing one teacher, and what happens then. */
+function PickTeacher({ title, legend, teachers, action, busy, says, onPick, onClose, children }: {
+  title: string;
+  legend: string;
+  teachers: AdminTeacher[];
+  action: (to: string) => string;
+  busy: string;
+  says: (to: string) => string[];
+  onPick: (to: AdminTeacher) => Promise<{ error?: string }>;
+  onClose: () => void;
+  children: React.ReactNode;
+}) {
+  const [find, setFind] = useState("");
+  const [toId, setToId] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [pending, start] = useTransition();
+  const words = find.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  const shown = teachers.filter((t) => words.every((w) => t.name.toLowerCase().includes(w)));
+  const to = teachers.find((t) => t.id === toId) ?? null;
+  const pick = () =>
     start(async () => {
       if (!to) return;
       setError(null);
-      const r = await moveClasses(classes.map((c) => c.id), to.id).catch(() => ({ batch: undefined, error: "Couldn’t move them. Check your connection and try again." }));
-      if (r.batch) onMoved(r.batch, to.name);
-      else setError(r.error ?? null);
+      const r = await onPick(to).catch(() => ({ error: "Couldn’t save that. Check your connection and try again." }));
+      if (r.error) setError(r.error);
     });
   return (
     <PopUp
@@ -92,25 +161,16 @@ export function MoveClasses({ classes, teachers, onOnly, onClose, onMoved }: {
           <button type="button" className={secondaryButtonClass} onClick={onClose}>
             Cancel
           </button>
-          <button type="button" className={primaryButtonClass} disabled={!to || pending} aria-busy={pending} onClick={move}>
-            {pending ? "Moving…" : to ? `Move to ${calledName(to.name)}` : "Pick a teacher"}
+          <button type="button" className={primaryButtonClass} disabled={!to || pending} aria-busy={pending} onClick={pick}>
+            {pending ? busy : to ? action(calledName(to.name)) : "Pick a teacher"}
           </button>
         </>
       }
     >
       <div className="space-y-4 text-sm">
-        <ul className="max-h-48 divide-y divide-slate-200 overflow-y-auto rounded-lg border border-itemline">
-          {classes.map((c) => (
-            <li key={c.id} className="px-3 py-2 wrap-anywhere">
-              <span className="block font-semibold">{c.name}</span>
-              <span className="block text-slate-600">
-                {periodsAndStudents(c)} · with {c.teacher} now
-              </span>
-            </li>
-          ))}
-        </ul>
+        {children}
         <fieldset>
-          <legend className="mb-1.5 font-semibold">Who will teach {classes.length === 1 ? "this class" : "these classes"}?</legend>
+          <legend className="mb-1.5 font-semibold">{legend}</legend>
           <div className="relative">
             <span className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2">
               <SearchIcon />
@@ -133,7 +193,7 @@ export function MoveClasses({ classes, teachers, onOnly, onClose, onMoved }: {
             <>
               <p className="mb-1.5 font-semibold">What happens</p>
               <ul className="list-disc space-y-1.5 pl-5">
-                {moveSays(classes.length, from, calledName(to.name)).map((line) => (
+                {says(calledName(to.name)).map((line) => (
                   <li key={line}>{line}</li>
                 ))}
               </ul>

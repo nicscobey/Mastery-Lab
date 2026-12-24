@@ -560,12 +560,24 @@ test('moving a class: the new teacher gets all of it, and the old one nothing', 
 
   // Reading: not one of its ids comes back, from any table or view, and what's kept is all there.
   const after = await everything(from, { testStudent: true });
+  // They keep a copy of its units and questions, in an archived class of their own. What it was copied from is only ids.
+  const [copy] = await s.owner('select g.copy_id as id, k.course_id, co.name, co.archived_at from public.classes_given_away g join public.class_copies k on k.id = g.copy_id join public.courses co on co.id = k.course_id where g.course_id = $1', [chem.courseId]);
+  assert.ok(copy.archived_at && copy.name.endsWith(' (copy)'), copy.name);
+  assert.ok(after.class_copy_items.length > 10);
+  delete after.class_copies;
+  delete after.class_copy_items;
+  const inCopy = new Set([copy.course_id, ...(await s.owner('select target_id as id from public.class_copy_items where copy_id = $1 and not kept', [copy.id])).map((r) => r.id),
+    ...(await s.owner("select q.id from public.video_questions q join public.class_copy_items i on i.target_id = q.video_id and i.kind = 'video' where i.copy_id = $1", [copy.id])).map((r) => r.id)]);
+  const ofCopy = (r) => (r.match(UUID) ?? []).some((id) => inCopy.has(id));
+  assert.ok(after.questions.filter(ofCopy).length >= 10);
   const has = (r) => (r.match(UUID) ?? []).some((id) => gone.has(id));
   assert.deepEqual(Object.entries(after).flatMap(([name, list]) => list.filter((r) => has(r) && !elsewhere.has(JSON.parse(r).id)).map((r) => `${name}: ${r.slice(0, 220)}`)), []);
   // The skill both classes use stays in the one they kept, to use and not to change.
   assert.ok(after.learning_objectives.some((r) => JSON.parse(r).id === chem.skill.objectiveId));
   await rejects(call(from, "update_objective($1, null, 'Still mine', null)", [chem.skill.objectiveId]), '42501');
   for (const [name, list] of Object.entries(before)) {
+    if (!after[name]) continue;
+    after[name] = after[name].filter((r) => !ofCopy(r));
     const expected = list.filter((r) => !has(r) || (name === 'learning_objectives' && elsewhere.has(JSON.parse(r).id))).sort();
     assert.deepEqual(after[name].filter((r) => expected.length === 0 || !expected.includes(r)), name === 'class_staff' ? after[name].filter((r) => !expected.includes(r)) : [], `${name}: nothing new`);
     assert.deepEqual(expected.filter((r) => !after[name].includes(r)), [], `${name}: nothing of theirs is missing`);
@@ -629,6 +641,7 @@ test('moving a class: the new teacher gets all of it, and the old one nothing', 
   // Undo: exactly as it was, but for what the new teacher did.
   await call(admin, 'admin_undo_move($1)', [batch]);
   await rejects(call(admin, 'admin_undo_move($1)', [batch]), '22023', /already undone/);
+  assert.deepEqual(await s.owner('select 1 from public.courses where id = $1', [copy.course_id]), [], 'the copy goes too');
   const back = await everything(from, { testStudent: true });
   for (const [name, list] of Object.entries(before)) assert.equal(back[name].filter((r) => (r.match(UUID) ?? []).some((id) => gone.has(id))).length >= list.filter(has).length, true, name);
   assert.equal(await call(to, 'class_access($1)', [chem.courseId]), null);

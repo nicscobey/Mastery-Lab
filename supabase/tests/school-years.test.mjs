@@ -6,7 +6,7 @@ import test, { after, before, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { Session } from './lib/db.mjs';
 import {
-  createAdmin, createAssignment, createCourse, createObjective, createPublishedReview, createTeacher, enrollStudent, practice, startAttempt,
+  createAdmin, createAssignment, createCourse, createObjective, createPublishedReview, createTeacher, createUser, enrollStudent, practice, startAttempt,
 } from './lib/fixtures.mjs';
 
 let s;
@@ -261,11 +261,13 @@ test('after closing, a test shows its score but not its questions, until the tea
   await s.owner("update public.assessment_assignments set opens_at = now() - interval '2 hours', closes_at = now() - interval '1 minute' where id = $1", [x.aa]);
   assert.equal((await result(x)).answers.length, 1, 'open: with its questions');
   assert.equal((await result(x)).questions_put_away, false);
+  await s.owner("insert into public.assessment_answer_grades (attempt_id, question_id, student_id, teacher_id, points, comment) values ($1, $2, $3, $4, 4, 'Show your units')", [x.attempt, x.q, x.kim, x.t]);
   await closeYear(YEAR);
   const closed = await result(x);
   assert.equal(closed.answers, null);
   assert.equal(closed.questions_put_away, true);
   assert.equal(Number(closed.points_possible), 5);
+  assert.deepEqual((await result(x)).notes, [{ position: 1, comment: 'Show your units' }], 'what the teacher wrote stays');
   const pic = await sees();
   if (pic) assert.deepEqual(pic, { a: false, b: false });
 
@@ -306,19 +308,46 @@ test('a class from an earlier year still shows its grades and results; what need
   const x = await classWithWork(next(YEAR, -1));
   await practice(s, x.kim, x.assignment, 3);
   await handIn(x);
+  const { id: h } = await one(x.t, "select public.new_hand_in($1, null, null, 'Lab report') as id", [x.c]);
+  await s.as(x.t, "select public.assign_hand_in($1, $2, now() - interval '1 hour', now() + interval '1 day')", [h, x.p.id]);
   const read = async () => ({
     practice: (await s.as(x.t, 'select 1 from public.gradebook_cells where course_id = $1', [x.c])).length,
+    handIns: (await s.as(x.t, 'select 1 from public.hand_in_gradebook_cells where course_id = $1', [x.c])).length,
     tests: (await s.as(x.t, 'select 1 from public.test_gradebook_cells where course_id = $1', [x.c])).length,
     skills: (await s.as(x.t, 'select 1 from public.skill_proficiency_by_period where course_id = $1', [x.c])).length > 0,
   });
-  assert.deepEqual(await read(), { practice: 1, tests: 1, skills: true });
+  assert.deepEqual(await read(), { practice: 1, handIns: 1, tests: 1, skills: true });
   await closeYear(next(YEAR, -1));
-  assert.deepEqual(await read(), { practice: 1, tests: 1, skills: true });
+  assert.deepEqual(await read(), { practice: 1, handIns: 1, tests: 1, skills: true });
   const other = await createTeacher(s, admin);
   assert.deepEqual(await s.as(other, 'select 1 from public.gradebook_cells where course_id = $1', [x.c]), []);
   await s.owner("update public.assignments set due_at = now() - interval '1 day', opens_at = now() - interval '9 days', original_due_at = now() - interval '1 day' where id = $1", [x.assignment]).catch(() => {});
   assert.deepEqual(await s.as(x.t, 'select 1 from public.student_missing_work'), []);
   assert.deepEqual(await s.as(x.t, 'select 1 from public.student_inactive'), []);
+});
+
+test('looking back: a student and their observer see each class’s year and grade, nobody else does', async () => {
+  const x = await classWithWork(next(YEAR, -1));
+  await handIn(x);
+  await closeYear(next(YEAR, -1));
+  const grades = (await one(x.kim, 'select public.my_class_grades() as r')).r;
+  assert.deepEqual(Object.keys(grades), [x.c]);
+  assert.equal(grades[x.c].items.filter((i) => i.kind === 'test').length, 1);
+  assert.deepEqual((await one(x.t, 'select public.my_class_grades() as r')).r, {}, 'its teacher isn’t in it');
+  const code = (await one(x.kim, 'select public.make_family_code() as r')).r;
+  const observer = await createUser(s, 'parent');
+  assert.deepEqual((await one(observer, 'select public.observed_class_years($1) as r', [x.kim])).r, {}, 'no link, nothing');
+  await s.as(observer, 'select public.link_family_code($1)', [code.code ?? code]);
+  const { r } = await one(observer, 'select public.observed_class_years($1) as r', [x.kim]);
+  assert.equal(r[x.c].school_year, next(YEAR, -1));
+  assert.ok(r[x.c].closed_at);
+  assert.deepEqual((await one(x.t, 'select public.observed_class_years($1) as r', [x.kim])).r, {});
+});
+
+test('a teacher’s reason for a grade isn’t kept where the student could read it', async () => {
+  const x = await classWithWork();
+  await s.owner(`insert into public.semester_grades (course_id, term, student_id, percent, letter, detail) values ($1, 1, $2, 80, 'B', '{"categories": [], "reason": "Late start"}')`, [x.c, x.kim]);
+  assert.deepEqual(await s.owner('select detail from public.semester_grades where course_id = $1', [x.c]), [{ detail: { categories: [] } }]);
 });
 
 test('every table that belongs to a class is either guarded, or listed here with why not', async () => {

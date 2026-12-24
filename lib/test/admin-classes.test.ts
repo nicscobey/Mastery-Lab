@@ -16,8 +16,8 @@ test("moving: before, after, and on the new teacher's Home", () => {
   assert.equal(classWords([c("Chemistry")]), "Chemistry");
   assert.equal(movedSays([c("Chemistry")], "Mr. Osei"), "Chemistry is now Mr. Osei’s.");
   assert.equal(movedSays([c("Chemistry"), c("Biology")], "Mr. Osei"), "2 classes are now Mr. Osei’s.");
-  assert.equal(moveSays(1, ["Ms. Rivera"], "Mr. Osei")[2], "Ms. Rivera can’t open this class any more.");
-  assert.equal(moveSays(2, ["Ms. Rivera", "Mr. Duarte"], "Mr. Osei")[2], "Ms. Rivera and Mr. Duarte can’t open these classes any more.");
+  assert.equal(moveSays(1, ["Ms. Rivera"], "Mr. Osei")[2], "Ms. Rivera can’t open this class any more, and keeps a copy of the units and questions with no students.");
+  assert.equal(moveSays(2, ["Ms. Rivera", "Mr. Duarte"], "Mr. Osei")[2], "Ms. Rivera and Mr. Duarte can’t open these classes any more, and keep a copy of the units and questions with no students.");
   const m = (from: string | null, by: string | null) => ({ from, by }) as MovedClass;
   assert.equal(movedToYouSays([m("Ms. Rivera", "Ms. Whitfield"), m("Ms. Rivera", "Ms. Whitfield")]), "Ms. Whitfield moved these from Ms. Rivera.");
   assert.equal(movedToYouSays([m(null, null)]), "The school office moved this.");
