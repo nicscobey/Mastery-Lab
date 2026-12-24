@@ -121,7 +121,7 @@ function NavLink({
     >
       <Icon className="size-5 shrink-0" />
       {/* "Observers" is as wide as the narrow menu. */}
-      <span className={slim && label.length > 8 ? "text-[11px] tracking-tight" : undefined}>{label}</span>
+      <span className={slim && label.length > 8 ? "-mx-1 tracking-tighter" : undefined}>{label}</span>
     </Link>
   );
 }
