@@ -1,7 +1,7 @@
 import { execFileSync } from "node:child_process";
 import path from "node:path";
 import { expect, test, type Page } from "@playwright/test";
-import { closeTour, settled } from "./helpers";
+import { settled } from "./helpers";
 import { seed } from "./seed-data";
 
 // Work for only some students, and student groups
@@ -29,12 +29,7 @@ async function signIn(page: Page, who: string) {
   await page.getByLabel("Password").fill(seed.password);
   await page.locator('form button[type="submit"]').click();
   await expect(page).not.toHaveURL(/\/login/);
-  await closeTour(page);
 }
-const open = async (page: Page, url: string) => {
-  await page.goto(url);
-  await closeTour(page);
-};
 async function fitsPhone(page: Page) {
   await page.setViewportSize({ width: 375, height: 800 });
   await settled(page);
@@ -57,7 +52,7 @@ async function assign(page: Page, name: string) {
 
 test("a quiz for only the students who missed a test, with a later day for one of them", async ({ page }) => {
   await signIn(page, "teacher");
-  await open(page, `${at}/tests/${c.quizId}?tab=periods`);
+  await page.goto(`${at}/tests/${c.quizId}?tab=periods`);
   await page.getByRole("checkbox", { name: "Period 2" }).check();
   await page.getByRole("button", { name: "Change who gets it in Period 2" }).click();
   await popUp(page).getByRole("button", { name: "Only some students" }).click();
@@ -82,10 +77,10 @@ test("a quiz for only the students who missed a test, with a later day for one o
 
   // Kim has it; Ana never sees it.
   await signIn(page, "kim");
-  await open(page, `${at}/work`);
+  await page.goto(`${at}/work`);
   await expect(page.getByRole("link", { name: /Unit 4 quiz/ }).first()).toBeVisible();
   await signIn(page, "ana");
-  await open(page, `${at}/work`);
+  await page.goto(`${at}/work`);
   await expect(page.getByRole("link", { name: /Unit 4 test/ }).first()).toBeVisible();
   await expect(page.getByText("Unit 4 quiz")).toHaveCount(0);
 });
@@ -103,7 +98,7 @@ test("everyone except one, on practice, a lab and a video", async ({ page }) => 
     { url: `${at}/videos/${c.videoId}?tab=periods`, ready: async () => {} },
   ];
   for (const w of work) {
-    await open(page, w.url);
+    await page.goto(w.url);
     await page.getByRole("checkbox", { name: "Period 2" }).check();
     await w.ready();
     await page.getByRole("button", { name: "Change who gets it in Period 2" }).click();
@@ -115,18 +110,18 @@ test("everyone except one, on practice, a lab and a video", async ({ page }) => 
     await expect(page.getByTestId("assigned-who").first()).toContainText("Everyone except 1 · Not Sam Lee");
   }
   // Nobody counts Sam as not started.
-  await open(page, `${at}/videos/${c.videoId}?tab=results`);
+  await page.goto(`${at}/videos/${c.videoId}?tab=results`);
   await expect(page.getByTestId("not-given-note")).toHaveText("Not given in Period 2 to Sam Lee.");
   await expect(page.getByTestId("video-count-not_started")).toContainText("11");
-  await open(page, `${at}/practice/${c.practiceId}/periods/${c.p2}`);
+  await page.goto(`${at}/practice/${c.practiceId}/periods/${c.p2}`);
   await expect(page.getByTestId("not-given-note")).toHaveText("Not given to Sam Lee.");
-  await open(page, `${at}/labs/${c.labActivity}`);
+  await page.goto(`${at}/labs/${c.labActivity}`);
   await expect(page.getByTestId("not-given-note")).toHaveText("Not given to Sam Lee.");
 });
 
 test("Grades: Not given, giving it, and taking it away with Undo", async ({ page }) => {
   await signIn(page, "teacher");
-  await open(page, `${at}/grades?period=${c.p2}&unit=all`);
+  await page.goto(`${at}/grades?period=${c.p2}&unit=all`);
   const row = page.getByRole("row", { name: /Ana Cruz/ });
   const cell = row.locator("[data-not-given]").first();
   await cell.click();
@@ -143,7 +138,7 @@ test("Grades: Not given, giving it, and taking it away with Undo", async ({ page
 
 test("a make-up on another day, from the test's results", async ({ page }) => {
   await signIn(page, "teacher");
-  await open(page, `${at}/tests/${c.testId}/periods/${c.p2}`);
+  await page.goto(`${at}/tests/${c.testId}/periods/${c.p2}`);
   await page.getByRole("button", { name: "Make-up for 3 students" }).click();
   const box = page.getByTestId("make-up");
   await expect(box).toContainText("missed Unit 4 test.");
@@ -152,14 +147,14 @@ test("a make-up on another day, from the test's results", async ({ page }) => {
   await page.getByTestId("make-up-go").click();
   await expect(page.getByText("It opens again for 3 students.")).toBeVisible();
   await signIn(page, "leo");
-  await open(page, `${at}/work`);
+  await page.goto(`${at}/work`);
   await page.getByRole("link", { name: /Unit 4 test/ }).first().click();
   await expect(page.getByRole("button", { name: /^Start/ })).toBeVisible();
 });
 
 test("lab tables: mixed with two students kept apart, then moved by hand", async ({ page }) => {
   await signIn(page, "teacher");
-  await open(page, `${at}/students`);
+  await page.goto(`${at}/students`);
   await page.getByRole("link", { name: "Groups", exact: true }).click();
   await page.getByRole("button", { name: "New groups" }).click();
   await page.getByLabel("Name", { exact: true }).fill("Lab tables");
@@ -192,14 +187,14 @@ test("lab tables: mixed with two students kept apart, then moved by hand", async
   await fitsPhone(page);
 
   await signIn(page, "kim");
-  await open(page, at);
+  await page.goto(at);
   await expect(page.getByTestId("my-groups")).toContainText("Table 1");
   await expect(page.getByTestId("my-groups")).toContainText("Leo Martin");
 });
 
 test("a list only the teacher sees, and work for just its students", async ({ page }) => {
   await signIn(page, "teacher");
-  await open(page, `${at}/students?view=groups&period=${c.p2}`);
+  await page.goto(`${at}/students?view=groups&period=${c.p2}`);
   await page.getByRole("button", { name: "New groups" }).click();
   await page.getByLabel("Name", { exact: true }).fill("Reteach: moles");
   await page.getByText("A list just for me").click();
@@ -214,13 +209,13 @@ test("a list only the teacher sees, and work for just its students", async ({ pa
   await expect(page.getByTestId("who-cell")).toContainText("Only 2 students");
   await expect(page.getByTestId("who-cell")).toContainText("Sam Lee and Kim Park");
   await signIn(page, "kim");
-  await open(page, at);
+  await page.goto(at);
   await expect(page.getByText("Reteach")).toHaveCount(0);
 });
 
 test("teams students pick", async ({ page }) => {
   await signIn(page, "teacher");
-  await open(page, `${at}/students?view=groups&period=${c.p2}`);
+  await page.goto(`${at}/students?view=groups&period=${c.p2}`);
   await page.getByRole("button", { name: "New groups" }).click();
   await page.getByLabel("Name", { exact: true }).fill("Project teams");
   await page.getByText("Teams students pick").click();
@@ -246,16 +241,16 @@ test("teams students pick", async ({ page }) => {
 
 test("one hand-in for a whole table: one score, changed for one of them, and one who wasn't there", async ({ page }) => {
   await signIn(page, "teacher");
-  await open(page, `${at}/hand-ins/${c.handInId}?tab=settings`);
+  await page.goto(`${at}/hand-ins/${c.handInId}?tab=settings`);
   await page.getByText("One for each group", { exact: true }).click();
   await page.getByTestId("hand-in-group-set").selectOption({ label: "Lab tables" });
   await expect(page.getByTestId("save-status")).toHaveAttribute("data-state", "saved");
-  await open(page, `${at}/hand-ins/${c.handInId}?tab=periods`);
+  await page.goto(`${at}/hand-ins/${c.handInId}?tab=periods`);
   await page.getByRole("checkbox", { name: "Period 2" }).check();
   await assign(page, "Open to Period 2 now");
 
   await signIn(page, "kim");
-  await open(page, `${at}/work`);
+  await page.goto(`${at}/work`);
   await page.getByRole("link", { name: /Density report/ }).first().click();
   await expect(page.getByTestId("hand-in-group")).toContainText("Leo");
   const url = page.url();
@@ -268,7 +263,7 @@ test("one hand-in for a whole table: one score, changed for one of them, and one
   await expect(page.getByTestId("hand-in-receipt")).toBeVisible();
 
   await signIn(page, "teacher");
-  await open(page, `${at}/hand-ins/${c.handInId}/grade?period=${c.p2}`);
+  await page.goto(`${at}/hand-ins/${c.handInId}/grade?period=${c.p2}`);
   const scores = page.getByTestId("group-scores");
   await expect(scores).toBeVisible();
   const others = (await scores.getByTestId("group-member").allInnerTexts()).map((t) => t.split("\n")[0]).filter((n) => n !== "Kim Park" && n !== "Leo Martin");

@@ -6,11 +6,13 @@
 // to assign, and so are a practice, a lab and a video. Everyone signs in with the password.
 // Prints {"teacher","courseId","p2","p3","testId","testAssignment","quizId","quizActivity","handInId","practiceId","labActivity","videoId","students":{first name: {id,email}}}.
 //   node e2e/some-students-fixture.mjs <password>
+import { readFileSync } from 'node:fs';
 import { localSupabase } from './local-supabase.mjs';
 
 process.env.DATABASE_URL = localSupabase().dbUrl;
 const { Session } = await import('../supabase/tests/lib/db.mjs');
 const { createAdmin, createCourse, createObjective, createPublishedReview } = await import('../supabase/tests/lib/fixtures.mjs');
+const TOURS = [...readFileSync(new URL('../lib/tutorials.ts', import.meta.url), 'utf8').match(/TUTORIAL_KEYS = \[([^\]]+)\]/)[1].matchAll(/"([a-z_]+)"/g)].map((m) => m[1]);
 const [password] = process.argv.slice(2);
 const tag = Math.random().toString(36).slice(2, 7);
 const s = await Session.open('e2e-some-students-fixture');
@@ -34,6 +36,8 @@ try {
       [id, email(who)],
     );
     await s.as(id, 'select public.update_my_profile($1)', [name]);
+    // The guided tours are seen, so none covers a page.
+    for (const tour of TOURS) await s.as(id, 'select public.complete_tutorial($1)', [tour]);
     return id;
   };
   const one = async (uid, sql, params = []) => (await s.as(uid, sql, params))[0];
