@@ -661,7 +661,8 @@ $$;
 
 -- Every score a hand-in was given, and who gave it. The grader saves as they
 -- type, so one person's changes within ten minutes are one line. Read with
--- hand_in_history only; it goes when the hand-in does.
+-- hand_in_history only; it goes when the hand-in does. In a group, a student's
+-- own score (member_total) is the one that counts.
 create table public.hand_in_score_log (
   id          bigint generated always as identity primary key,
   version_id  uuid not null references public.hand_in_versions (id) on delete cascade,
@@ -683,10 +684,11 @@ security definer
 set search_path = ''
 as $$
 declare
-  v_was  numeric := case when tg_op = 'UPDATE' then old.total end;
+  v_was  numeric := case when tg_op = 'UPDATE' then coalesce(old.member_total, old.total) end;
+  v_now  numeric := coalesce(new.member_total, new.total);
   v_last public.hand_in_score_log;
 begin
-  if new.total is not distinct from v_was then
+  if v_now is not distinct from v_was then
     return null;
   end if;
   -- Scored before there was a history: its first line is that score.
@@ -696,14 +698,14 @@ begin
   end if;
   select * into v_last from public.hand_in_score_log l where l.version_id = new.version_id order by l.id desc limit 1;
   if v_last.done_by = new.done_by and v_last.logged_at > now() - interval '10 minutes' then
-    update public.hand_in_score_log l set total = new.total, logged_at = now() where l.id = v_last.id;
-  elsif new.total is not null or v_last.id is not null then
-    insert into public.hand_in_score_log (version_id, done_by, total) values (new.version_id, new.done_by, new.total);
+    update public.hand_in_score_log l set total = v_now, logged_at = now() where l.id = v_last.id;
+  elsif v_now is not null or v_last.id is not null then
+    insert into public.hand_in_score_log (version_id, done_by, total) values (new.version_id, new.done_by, v_now);
   end if;
   return null;
 end;
 $$;
-create trigger hand_in_score_log after insert or update of total on public.hand_in_grades
+create trigger hand_in_score_log after insert or update of total, member_total on public.hand_in_grades
   for each row execute function private.tg_hand_in_score_log();
 
 -- Oldest first. A score from before there was a history shows as its one line.
@@ -724,7 +726,7 @@ begin
     select jsonb_agg(jsonb_build_object('id', x.done_by, 'name', p.display_name, 'total', x.total, 'at', x.logged_at) order by x.at_id)
       from (select l.id as at_id, l.done_by, l.total, l.logged_at from public.hand_in_score_log l where l.version_id = p_version_id
             union all
-            select 0, coalesce(g.done_by, g.teacher_id), g.total, coalesce(g.graded_at, g.updated_at) from public.hand_in_grades g
+            select 0, coalesce(g.done_by, g.teacher_id), coalesce(g.member_total, g.total), coalesce(g.graded_at, g.updated_at) from public.hand_in_grades g
              where g.version_id = p_version_id and g.total is not null and not exists (select 1 from public.hand_in_score_log l where l.version_id = p_version_id)) x
       left join public.profiles p on p.id = x.done_by), '[]'::jsonb);
 end;

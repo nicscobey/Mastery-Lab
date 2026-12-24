@@ -91,6 +91,8 @@ export type GradesColumn = {
   notCurved: number;
   /** The first period shown that has it. */
   firstPeriod: string;
+  /** Not everyone was given it: how many were (docs/some-students-design.md §6). */
+  givenTo: number | null;
 };
 
 export type GradesRow = {
@@ -101,6 +103,10 @@ export type GradesRow = {
   periodId: string;
   periodLabel: string;
   cells: (GradeCell | null)[];
+  /** Per column: the assignment this student wasn't given, or null. */
+  notGiven: (string | null)[];
+  /** What the Groups filter can pick this student by. */
+  groups: string[];
   /** The unit average, whatever the filters hide. */
   average: number | null;
   /** The class grade (docs/class-grade-design.md): every item in the class, whatever the filters show. */
@@ -169,6 +175,7 @@ export type ClassGrades = {
   options: {
     students: { id: string; label: string }[];
     items: { id: string; label: string }[];
+    groups: { id: string; label: string }[];
   };
 };
 
@@ -415,13 +422,13 @@ export async function getClassGrades(courseId: string, query: GradesQuery, { tes
     pastYear,
     practiceInUnit: inUnit.length,
   };
-  if (pastYear || shown.length === 0) return { ...base, byPeriod: true, semester: null, semesters: [], closing: null, toSave: [], columns: [], extraCredit: [], groups: [], averages: [], setup: { weighted: false, categories: [] }, changedBy: () => 0, uncategorized: [], filters: query.filters, options: { students: [], items: [] } };
+  if (pastYear || shown.length === 0) return { ...base, byPeriod: true, semester: null, semesters: [], closing: null, toSave: [], columns: [], extraCredit: [], groups: [], averages: [], setup: { weighted: false, categories: [] }, changedBy: () => 0, uncategorized: [], filters: query.filters, options: { students: [], items: [], groups: [] } };
 
   // A big class's cells are asked for one period at a time (lib/supabase/rows.ts).
   const everyPeriod = content.periods.map((p) => p.id);
   const assigned = (kind: { assignments: unknown[] }[]) => kind.reduce((n, a) => n + a.assignments.length, 0);
   const supabase = await createClient({ showTestStudent: testStudents });
-  const [testIds, cellsRes, labCellsRes, testCellsRes, videoCellsRes, handInCellsRes, enrollmentsRes, modesRes, setup, state, courseView, itemViews, changesRes, marksRes] = await Promise.all([
+  const [testIds, cellsRes, labCellsRes, testCellsRes, videoCellsRes, handInCellsRes, enrollmentsRes, modesRes, setup, state, courseView, itemViews, changesRes, marksRes, notGivenRes, groupsRes] = await Promise.all([
     testStudents ? testStudentIds(supabase) : new Set<string>(),
     rowsByPeriod(everyPeriod, assigned(content.activities), "assignment_id", (ids) =>
       supabase
@@ -513,8 +520,10 @@ export async function getClassGrades(courseId: string, query: GradesQuery, { tes
         .order("activity_id")
         .order("student_id"),
     ),
+    allRows(() => supabase.from("work_not_given").select("assignment_id, student_id").in("class_id", [...shownIds]).order("assignment_id").order("student_id")),
+    groupsOf(supabase, courseId, [...shownIds]),
   ]);
-  if (cellsRes.error || labCellsRes.error || testCellsRes.error || videoCellsRes.error || handInCellsRes.error || enrollmentsRes.error || modesRes.error || courseView.error || itemViews.error || changesRes.error || marksRes.error) {
+  if (cellsRes.error || labCellsRes.error || testCellsRes.error || videoCellsRes.error || handInCellsRes.error || enrollmentsRes.error || modesRes.error || courseView.error || itemViews.error || changesRes.error || marksRes.error || notGivenRes.error) {
     throw new Error("Could not load this class's grades.");
   }
 
@@ -556,6 +565,7 @@ export async function getClassGrades(courseId: string, query: GradesQuery, { tes
         curved: 0,
         notCurved: 0,
         firstPeriod: shown.find((p) => a.assigned.some((x) => x.periodId === p.id))!.id,
+        givenTo: null,
       };
     })
     .filter((c) => !query.onlyGraded || c.graded);
@@ -813,6 +823,9 @@ export async function getClassGrades(courseId: string, query: GradesQuery, { tes
   const enrolled = ((enrollmentsRes.data ?? []) as { class_id: string; student_id: string }[]).filter(
     (e) => !testIds.has(e.student_id) || testStarted.has(e.student_id),
   );
+  // Not given: the student is in the period and it's assigned there, but not to them.
+  const without = new Set((notGivenRes.data ?? []).map((r) => `${r.assignment_id}:${r.student_id}`));
+  const givenIn = new Map(inUnit.flatMap((a) => a.assigned.map((x) => [`${a.activityId}:${x.periodId}`, x.id] as const)));
   const names = await displayNames(supabase, [...new Set(enrolled.map((e) => e.student_id))]);
   const groups = shown
     .map((period) => ({
@@ -828,6 +841,11 @@ export async function getClassGrades(courseId: string, query: GradesQuery, { tes
             periodId: period.id,
             periodLabel: period.label,
             cells,
+            notGiven: columns.map((c, i) => {
+              const id = givenIn.get(`${c.activityId}:${period.id}`);
+              return cells[i] === null && id && without.has(`${id}:${e.student_id}`) ? id : null;
+            }),
+            groups: groupsRes.of.get(e.student_id) ?? [],
             average: unitAverage(cells.map((c) => (c && inSemester(c.assignmentId) ? c : null))),
             ...classGradeOf(e.student_id, period.id),
             extra: extraCredit.map((x) => extraPoints.get(x.id)?.get(e.student_id)?.points ?? 0),
@@ -853,6 +871,10 @@ export async function getClassGrades(courseId: string, query: GradesQuery, { tes
     c.filled = cells.filter((x) => x.changed?.word === "Filled in").length;
     c.curved = cells.filter((x) => x.changed?.word === "Curved").length;
     c.notCurved = c.curved > 0 ? cells.filter((x) => realScore(x) !== null && !x.change?.curve).length : 0;
+    if (groups.some((g) => real(g.rows).some((r) => r.notGiven[i]))) {
+      c.givenTo = cells.length;
+      for (const r of groups.flatMap((g) => g.rows)) if (r.cells[i]) r.groups = [...r.groups, `given:${c.activityId}`];
+    }
   });
 
   const averageOf = (label: string, rows: GradesRow[]): GradesAverageRow => ({
@@ -880,6 +902,7 @@ export async function getClassGrades(courseId: string, query: GradesQuery, { tes
   const options = {
     students: [...students].map(([id, label]) => ({ id, label })).sort((a, b) => a.label.localeCompare(b.label)),
     items: columns.map((c) => ({ id: c.activityId, label: c.title })),
+    groups: [...groupsRes.choices, ...columns.filter((c) => c.givenTo !== null).map((c) => ({ id: `given:${c.activityId}`, label: `Given ${c.title}` }))],
   };
   const everyone = groups.flatMap((g) => real(g.rows));
   // Once each, for a student in two periods.
@@ -907,6 +930,31 @@ export async function getClassGrades(courseId: string, query: GradesQuery, { tes
   // An item that isn't shown (another unit, a filter) sorts nothing: don't say it does.
   if (!grades.columns.some((c) => c.activityId === filters.sort?.item)) filters.sort = null;
   return { ...base, ...sorted, byPeriod, semester, semesters: termsOf(setup.terms), closing, toSave: nowGrades.map((g) => g.grade), setup, changedBy, uncategorized, filters, options };
+}
+
+/** The class's lists, tables and teams, for the Groups filter. A list is one choice for every period. */
+async function groupsOf(supabase: Awaited<ReturnType<typeof createClient>>, courseId: string, classIds: string[]) {
+  const [sets, groups, members] = await Promise.all([
+    supabase.from("student_group_sets").select("id, name, kind").eq("course_id", courseId).order("created_at").order("id"),
+    supabase.from("student_groups").select("id, set_id, class_id, name").in("class_id", classIds).order("position").order("id"),
+    allRows(() => supabase.from("student_group_members").select("group_id, student_id").in("class_id", classIds).order("group_id").order("student_id")),
+  ]);
+  const of = new Map<string, string[]>();
+  const choices: { id: string; label: string }[] = [];
+  // Only a filter: the grades still show without it.
+  if (sets.error || groups.error || members.error) return { of, choices };
+  const byGroup = new Map<string, string[]>();
+  for (const m of members.data ?? []) byGroup.set(m.group_id as string, [...(byGroup.get(m.group_id as string) ?? []), m.student_id as string]);
+  for (const s of [...sets.data].sort((a, b) => Number(b.kind === "list") - Number(a.kind === "list"))) {
+    const mine = groups.data.filter((g) => g.set_id === s.id && (byGroup.get(g.id as string)?.length ?? 0) > 0);
+    if (s.kind === "list" && mine.length > 0) choices.push({ id: s.id as string, label: s.name as string });
+    for (const g of mine) {
+      const id = (s.kind === "list" ? s.id : g.id) as string;
+      if (s.kind !== "list") choices.push({ id, label: `${s.name}: ${g.name}` });
+      for (const student of byGroup.get(g.id as string)!) of.set(student, [...(of.get(student) ?? []), id]);
+    }
+  }
+  return { of, choices };
 }
 
 async function displayNames(supabase: Awaited<ReturnType<typeof createClient>>, ids: string[]) {

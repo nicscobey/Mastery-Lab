@@ -30,6 +30,7 @@ import { findClassAssignment, getAssignment, getAssignments, practiceClassOf } f
 import { getAssignmentStudents } from "@/lib/dashboard";
 import { getGradebook } from "@/lib/grading";
 import { Gradebook } from "@/app/ui/gradebook";
+import { NotGivenNote } from "@/app/ui/not-given-note";
 import { StudentProgressTable } from "@/app/ui/student-progress-table";
 
 export const metadata: Metadata = {
@@ -261,6 +262,7 @@ async function ClassReview({ courseId, reviewId, classId }: { courseId: string; 
               reviewId={a.reviewId}
               classId={a.classId}
             />
+            <NotGivenNote assignmentId={a.id} />
           </Card>
 
           {a.classExtensions.length > 0 && (

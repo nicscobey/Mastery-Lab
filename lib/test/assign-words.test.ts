@@ -50,3 +50,9 @@ test("a missing due date is pointed out, and for which periods", () => {
   assert.equal(missing([row("Period 3", thu, null), row("Period 5", thu, null)]), "No due date is set.");
   assert.equal(missing([row("Period 3"), row("Period 5", null, null)]), "No due date is set for Period 5.");
 });
+
+test("only some students: how many, and where", () => {
+  assert.equal(assignWords([row("Period 2")], now, { zone, students: 3 }).button, "Open to 3 students in Period 2 now");
+  assert.equal(assignWords([row("Period 2", thu)], now, { zone, students: 1 }).button, "Open to 1 student in Period 2 on Thu, Dec 10");
+  assert.equal(assignWords([row("Period 2"), row("Period 3")], now, { zone, students: 30 }).button, "Open to 30 students in 2 periods now");
+});

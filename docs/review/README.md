@@ -44,6 +44,15 @@ migration, database first.
   Admin › **Problems and ideas**.
 - Students can tell their teacher a question is wrong, from inside a quiz or practice.
 
+# Work for only some students, and student groups (Dec 24, 2026): ready for the next release
+
+Branch `claude/some-students`, on `claude/rubric-override`. Review and hand test: `docs/review/some-students.md`.
+Three migrations, database first.
+
+- Choose who gets each piece of work, with different dates for some, and make-ups for a missed test.
+- "Not given" in Grades never counts and is never missing.
+- Lab tables, teams students pick, lists only you see, and one hand-in for a whole group.
+
 # Overriding a rubric's score (Dec 24, 2026): ready for the next release
 
 Branch `claude/rubric-override`, on `claude/rubrics-news-import`. Review and hand test: `docs/review/rubric-override.md`.

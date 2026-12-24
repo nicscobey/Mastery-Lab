@@ -9,9 +9,11 @@ import { askConfirm } from "@/app/ui/confirm";
 import { GradeCategoryRow, PICK_CATEGORY, SemesterRow, type CategoryChoice } from "@/app/ui/item-grading";
 import { useRouter } from "next/navigation";
 import { useId, useState, useTransition } from "react";
-import { DateTimeInput } from "@/app/ui/assessment-periods";
+import { DateTimeInput } from "@/app/ui/date-time-input";
+import { AssignedWho, NeverSeeIt, useWhoPlan, WhoTable } from "@/app/ui/who";
 import { ChoiceField, instructionsSpec, NotDefault, Row } from "@/app/ui/assessment-settings";
 import { BuilderShell } from "@/app/ui/builder-shell";
+import { WhoHandsIn } from "@/app/ui/hand-in/who-hands-in";
 import { FileTypesField } from "@/app/ui/hand-in/file-types-field";
 import { holdFor, plainSpec, settingSpec, useHold, useOpenWork } from "@/app/ui/open-work";
 import { inputClass, primaryButtonClass, secondaryButtonClass } from "@/app/ui/form-styles";
@@ -307,6 +309,7 @@ function SettingsPanel({
           </>
         )}
       </Row>
+      <WhoHandsIn courseId={courseId} handIn={handIn} hold={holds.groups} handedIn={handedIn} disabled={disabled} />
       {category.categories.length > 0 && <GradeCategoryRow {...category} disabled={disabled} />}
       {semesterRow}
       <RubricOnHandIn
@@ -386,6 +389,10 @@ function handInHolds(work: ReturnType<typeof useOpenWork>, handIn: TeacherHandIn
       settingSpec<SharpnessChoice>("photo_sharpness", "Photo check", handIn.sharpness, (v) => (v === "class" ? "Class setting" : SHARPNESS_LABELS[v])),
     ),
     fileTypes: holdFor(work, settingSpec<FileType[]>("file_types", "What students can hand in", handIn.fileTypes, fileTypesText)),
+    groups: holdFor(
+      work,
+      settingSpec<string | null>("group_set_id", "Who hands it in", handIn.groupSetId, (v) => (v === null ? "Each student" : `One for each group (${handIn.groupSets.find((s) => s.id === v)?.name ?? "groups"})`)),
+    ),
     release: holdFor(work, plainSpec<ResultsReleaseChoice>("release", "When students see scores", handIn.resultsRelease, (v) => (v === "class" ? "Class setting" : RELEASE_LABELS[v]))),
   };
 }
@@ -526,6 +533,11 @@ function AssignedRow({ courseId, row, disabled, actions }: { courseId: string; r
         </td>
         <td className="px-3 py-2 text-right">{actions}</td>
       </tr>
+      <tr className="row-more">
+        <td colSpan={5} className="px-3 pb-3">
+          <AssignedWho courseId={courseId} assignmentId={row.id} periodId={row.periodId} label={row.label} usual={row} disabled={off} />
+        </td>
+      </tr>
       {!off && <ConfirmDatesRow columns={5} label={row.label} work={work} problem={noOpens ? "Choose when it opens." : datesProblem(dates)} onCancel={() => setNoOpens(false)} />}
     </>
   );
@@ -553,13 +565,15 @@ function AssignPlanner({
   const assigned = useAssignedToast(courseId, "handin");
   const [now] = useState(() => Date.now());
   // Nothing ticked in advance: the teacher picks who gets it.
-  const [chosen, setChosen] = useState<Set<string>>(() => new Set());
+  const who = useWhoPlan("handin");
+  const [chosen, setChosen] = useState<Set<string>>(() => new Set(unassigned.flatMap((p) => (p.id === who.start ? [p.id] : []))));
   const [opensAt, setOpensAt] = useState<string | null>(null);
   const [dueAt, setDueAt] = useState<string | null>(canvasDue);
   const [closesAt, setClosesAt] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
   const n = chosen.size;
+  const picked = unassigned.filter((p) => chosen.has(p.id));
   const rows = unassigned.filter((p) => chosen.has(p.id)).map((p) => ({ label: p.label, opensAt, dueAt }));
   const submit = () => {
     if (n === 0) return;
@@ -574,7 +588,7 @@ function AssignPlanner({
       const r = await assignHandIn(
         courseId,
         handInId,
-        [...chosen].map((periodId) => ({ periodId, opensAt: opens, dueAt, closesAt })),
+        [...chosen].map((periodId) => ({ periodId, opensAt: opens, dueAt, closesAt, ...who.payload(periodId, { opensAt: opens, dueAt }) })),
       );
       if (r.error) setError(r.error);
       if (r.assigned) {
@@ -625,6 +639,8 @@ function AssignPlanner({
           <DateTimeInput label="Last time to hand in" value={closesAt} onChange={setClosesAt} placeholder="Any time" testId="hand-in-assign-closes" />
         </div>
       </div>
+      <WhoTable plan={who} periods={picked} />
+      {picked.length > 0 && <NeverSeeIt plan={who} />}
       {canvasDue && dueAt === canvasDue && <CanvasDueNote dueAt={canvasDue} />}
       {askCategory && <GradeCategoryRow {...category} />}
       {error && (
@@ -641,13 +657,15 @@ function AssignPlanner({
         <AssignButton
           rows={rows}
           now={now}
-          blocked={n === 0 ? "Choose at least one period." : null}
+          blocked={n === 0 ? "Choose at least one period." : (picked.map((p) => who.problem(p.id, { opensAt, dueAt }, now)).find(Boolean) ?? null)}
+          students={who.count(picked.map((p) => p.id))}
           busy={pending}
           onAssign={submit}
           where={{ courseId, kind: "handin", itemId: handInId }}
           testId="hand-in-assign-submit"
         />
       )}
+      {who.popUp}
     </section>
   );
 }
@@ -834,6 +852,7 @@ export function ResultsPanel({
               <tr key={`${s.assignmentId}:${s.studentId}`} data-testid="hand-in-result-row" data-status={s.status}>
                 <th scope="row" className="px-3 py-2 text-left font-medium whitespace-nowrap text-slate-900">
                   {s.name}
+                  {s.group && <span className="block text-xs font-normal text-slate-600">{s.group}</span>}
                 </th>
                 {periods.length > 1 && <td className="px-3 py-2 whitespace-nowrap">{labelFor.get(s.periodId)}</td>}
                 <td className={`px-3 py-2 whitespace-nowrap ${s.status === "missing" ? "font-medium text-red-700" : s.status === "late" ? "text-amber-800" : ""}`}>

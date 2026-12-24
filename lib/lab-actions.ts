@@ -7,6 +7,7 @@ import { RELOAD, TRY_AGAIN, explain } from "@/lib/db-errors";
 import { getLab } from "@/lib/labs/registry";
 import { classUnitsPath } from "@/lib/paths";
 import { createClient } from "@/lib/supabase/server";
+import { assignTo, checkPeriodWho, type PeriodWho } from "@/lib/who-assign";
 
 // Labs in a class (docs/redesign-phase-7-plan.md): adding a lab from the
 // catalog to a unit, assigning it to periods, archiving or removing it, and
@@ -85,24 +86,29 @@ function readSchedule(formData: FormData): Schedule | { error: string } {
  * assigned; `problem` is what to tell the teacher (which periods didn't and
  * why), or null when every period has it.
  */
-async function assignToPeriods(activityId: string, schedule: Schedule): Promise<{ problem: string | null; assignedIds: string[] }> {
+async function assignToPeriods(activityId: string, schedule: Schedule, who: Record<string, PeriodWho> = {}): Promise<{ problem: string | null; assignedIds: string[] }> {
   const supabase = await createClient();
   const { data: periods } = await supabase.from("classes").select("id, name, section").in("id", schedule.periodIds);
   const labelFor = new Map((periods ?? []).map((p) => [p.id as string, (p.section as string | null) ?? (p.name as string)]));
   const notAssigned: string[] = [];
+  const notes: string[] = [];
   const assignedIds: string[] = [];
   for (const periodId of schedule.periodIds) {
-    const { data: id, error } = await supabase.rpc("create_lab_assignment", {
-      p_activity_id: activityId,
-      p_class_id: periodId,
-      p_opens_at: schedule.opensAt,
-      p_due_at: schedule.dueAt,
-      p_graded: schedule.graded,
-      p_completion: schedule.completion,
-    });
+    const { id, error, datesError } = await assignTo(supabase, "lab", activityId, periodId, checkPeriodWho(who[periodId] ?? {})!, () =>
+      supabase.rpc("create_lab_assignment", {
+        p_activity_id: activityId,
+        p_class_id: periodId,
+        p_opens_at: schedule.opensAt,
+        p_due_at: schedule.dueAt,
+        p_graded: schedule.graded,
+        p_completion: schedule.completion,
+      }),
+    );
     if (error) notAssigned.push(`${labelFor.get(periodId) ?? "A period"}: ${explain(error)}`);
-    else if (typeof id === "string") assignedIds.push(id);
+    if (id) assignedIds.push(id);
+    if (datesError) notes.push(datesError);
   }
+  if (notAssigned.length === 0 && notes.length > 0) return { problem: notes[0], assignedIds };
   if (notAssigned.length === 0) return { problem: null, assignedIds };
   const total = schedule.periodIds.length;
   const problem = [`Assigned to ${total - notAssigned.length} of ${total} periods.`, ...notAssigned.map((n) => `Not assigned: ${n}`)].join(" ");
@@ -114,11 +120,12 @@ export async function createLabAssignments(
   courseId: string,
   activityId: string,
   formData: FormData,
+  who: Record<string, PeriodWho> = {},
 ): Promise<LabFormState> {
-  if (!isUuid(courseId) || !isUuid(activityId)) return invalid;
+  if (!isUuid(courseId) || !isUuid(activityId) || !who || typeof who !== "object" || !Object.values(who).every((w) => checkPeriodWho(w ?? {}))) return invalid;
   const schedule = readSchedule(formData);
   if ("error" in schedule) return schedule;
-  const { problem, assignedIds } = await assignToPeriods(activityId, schedule);
+  const { problem, assignedIds } = await assignToPeriods(activityId, schedule, who);
   refresh(courseId);
   return problem ? { error: problem, assignedIds } : { saved: true, assignedIds };
 }

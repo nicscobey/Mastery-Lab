@@ -9,7 +9,7 @@ import { Grader } from "@/app/ui/grader/grader";
 import { requireClassTeacher } from "@/lib/class-access";
 import { getClassContent } from "@/lib/class-content";
 import { isUuid } from "@/lib/classes";
-import { firstToGrade } from "@/lib/grader";
+import { entryOf, firstToGrade } from "@/lib/grader";
 import { loadGraderSetup, loadGraderSetupAll, loadGraderStudent, loadSavedComments } from "@/lib/grader-data";
 import { ALL_PERIODS, handInPath } from "@/lib/paths";
 import { createClient } from "@/lib/supabase/server";
@@ -64,7 +64,7 @@ async function Grade({ courseId, handInId, period, student, version }: { courseI
   if (!setup) notFound();
   const open = together && !student ? await sayGrading(placed.activityId, null) : {};
   const who =
-    (student && setup.roster.find((s) => s.studentId === student && s.versionId)) || firstToGrade(setup.roster, open);
+    (student && [entryOf(setup.roster, student)].find((s) => s?.versionId)) || firstToGrade(setup.roster, open);
   const first = who ? await loadGraderStudent(supabase, who.assignmentId ?? setup.assignmentId, who.studentId, version && isUuid(version) ? version : null) : null;
 
   return (

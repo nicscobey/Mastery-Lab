@@ -46,6 +46,13 @@ export const periodPath = (courseId: string, periodId: string) => `/classes/${co
 /** The Students tab; `period` selects one period. */
 export const classStudentsPath = (courseId: string, periodId?: string | null) =>
   withQuery(`/classes/${courseId}/students`, { period: periodId });
+/** The Students tab's groups; `set` is the one shown. */
+export const classGroupsPath = (courseId: string, options: { period?: string | null; set?: string | null } = {}) =>
+  withQuery(`/classes/${courseId}/students`, { view: "groups", period: options.period, set: options.set });
+/** A period's groups on paper. */
+export const printGroupsPath = (setId: string, periodId: string) => `/print/groups/${setId}/${periodId}`;
+/** Where a student picks a team. */
+export const pickTeamPath = (courseId: string, setId: string) => `/classes/${courseId}/teams/${setId}`;
 /** The Grades tab; `period` selects one period, `unit` is a unit id, "none" or "all", `all` shows practice that isn't graded too. */
 export const classGradesPath = (
   courseId: string,

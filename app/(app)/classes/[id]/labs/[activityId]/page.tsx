@@ -1,4 +1,7 @@
 import { EditorsOnly } from "@/app/ui/class-role";
+import { AssignedWho, WhoProvider } from "@/app/ui/who";
+import { NotGivenNote } from "@/app/ui/not-given-note";
+import { getWho } from "@/lib/who-data";
 import { OnlyTestStudent } from "@/app/ui/only-test-student";
 import { SeeAsStudent } from "@/app/ui/see-as-student";
 import { PageTop } from "@/app/ui/page-top";
@@ -58,7 +61,11 @@ async function ClassLab({ courseId, activityId, periodId }: { courseId: string; 
   if (!detail) notFound();
   const { lab, info, unit, periods, selected } = detail;
   const name = info?.name ?? lab.labId;
-  const [grading, semester] = await Promise.all([getItemGrading(courseId, lab.activityId), getItemSemester(lab.activityId)]);
+  const [grading, semester, whoData] = await Promise.all([
+    getItemGrading(courseId, lab.activityId),
+    getItemSemester(lab.activityId),
+    getWho(courseId, "lab", lab.activityId, periods.flatMap((p) => (p.assignment ? [p.assignment.id] : []))),
+  ]);
   const needsCategory = grading.categories.length > 0 && grading.categoryId === null;
   const unassigned = periods.filter((p) => !p.assignment && !p.period.archived);
 
@@ -149,31 +156,33 @@ async function ClassLab({ courseId, activityId, periodId }: { courseId: string; 
           </div>
         </Card>
         </EditorsOnly>
-        <Card title="Periods" description="Each period has its own dates. Students do an assigned lab in Guided mode.">
-          <ul className="divide-y divide-slate-100">
-            {periods.map((row) => (
-              <PeriodRow key={row.period.id} courseId={courseId} detail={detail} row={row} selected={selected?.period.id === row.period.id} needsCategory={needsCategory} />
-            ))}
-          </ul>
-          <EditorsOnly>
-          {!lab.archived && unassigned.length > 0 && info?.status === "available" && (
-            <div className="border-t border-slate-100 p-5">
-              <h3 className="text-sm font-semibold text-slate-900">
-                {unassigned.length === periods.filter((p) => !p.period.archived).length ? "Assign to periods" : "Assign to more periods"}
-              </h3>
-              <div className="mt-4">
-                <LabAssignForm
-                  courseId={courseId}
-                  activityId={lab.activityId}
-                  periods={unassigned.map((p) => ({ id: p.period.id, label: p.period.label }))}
-                  defaultGrading={defaults?.lab.lab_grading}
-                  needsCategory={needsCategory}
-                />
+        <WhoProvider kind="lab" title={name} data={whoData}>
+          <Card title="Periods" description="Each period has its own dates. Students do an assigned lab in Guided mode.">
+            <ul className="divide-y divide-slate-100">
+              {periods.map((row) => (
+                <PeriodRow key={row.period.id} courseId={courseId} detail={detail} row={row} selected={selected?.period.id === row.period.id} needsCategory={needsCategory} />
+              ))}
+            </ul>
+            <EditorsOnly>
+            {!lab.archived && unassigned.length > 0 && info?.status === "available" && (
+              <div className="border-t border-slate-100 p-5">
+                <h3 className="text-sm font-semibold text-slate-900">
+                  {unassigned.length === periods.filter((p) => !p.period.archived).length ? "Assign to periods" : "Assign to more periods"}
+                </h3>
+                <div className="mt-4">
+                  <LabAssignForm
+                    courseId={courseId}
+                    activityId={lab.activityId}
+                    periods={unassigned.map((p) => ({ id: p.period.id, label: p.period.label }))}
+                    defaultGrading={defaults?.lab.lab_grading}
+                    needsCategory={needsCategory}
+                  />
+                </div>
               </div>
-            </div>
-          )}
-          </EditorsOnly>
-        </Card>
+            )}
+            </EditorsOnly>
+          </Card>
+        </WhoProvider>
 
         {selected?.assignment && <Results courseId={courseId} detail={detail} row={selected} />}
       </div>
@@ -247,6 +256,11 @@ function PeriodRow({
         )}
       </div>
       <EditorsOnly>
+      {a && (
+        <div className="mt-3">
+          <AssignedWho courseId={courseId} assignmentId={a.id} periodId={row.period.id} label={row.period.label} usual={a} disabled={a.archived || detail.lab.archived} />
+        </div>
+      )}
       {a && !a.archived && !detail.lab.archived && (
         <details className="mt-3">
           <summary className="cursor-pointer text-sm font-medium text-slate-600 hover:text-slate-900">Edit dates and grading</summary>
@@ -300,6 +314,7 @@ function Results({ courseId, detail, row }: { courseId: string; detail: ClassLab
           </table>
         </div>
       )}
+      <NotGivenNote assignmentId={a.id} />
     </Card>
   );
 }

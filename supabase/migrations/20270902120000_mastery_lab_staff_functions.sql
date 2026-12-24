@@ -54,7 +54,7 @@ declare
     'edit', array[
       'accept_test_answer', 'add_assignment_objectives', 'add_lab_activity', 'add_video_question', 'add_video_question_from_bank',
       'allow_another_attempt', 'apply_video_changes', 'archive_assignment', 'archive_review', 'assign_assessment', 'assign_hand_in', 'assign_test',
-      'assign_video', 'clear_video_problem', 'close_test_period_now', 'copy_rubric', 'copy_settings_to_periods', 'create_assignment',
+      'assign_video', 'change_who_gets_it', 'choose_who_next', 'clear_dates_for_students', 'clear_video_problem', 'close_test_period_now', 'copy_rubric', 'copy_settings_to_periods', 'create_assignment',
       'create_held_question', 'create_lab_assignment', 'create_objective', 'create_print_set', 'create_review', 'create_rubric', 'create_test',
       'create_test_blanks_question', 'create_test_number_question', 'create_test_question', 'create_test_spec_question', 'create_unit',
       'delete_assignment', 'delete_class_post', 'delete_course_date', 'delete_rubric', 'delete_unit', 'duplicate_assessment', 'duplicate_resource',
@@ -64,9 +64,9 @@ declare
       'release_test_results', 'remove_assignment_objective', 'remove_hand_in', 'remove_lab_activity', 'remove_resource', 'remove_student',
       'remove_test', 'remove_unit_note', 'remove_video', 'remove_video_question', 'rename_unit', 'reorder_units', 'replace_video_link',
       'reset_test_students', 'restore_student', 'rotate_join_code', 'save_assessment_period', 'save_assessment_settings', 'save_class_post',
-      'save_course_date', 'save_hand_in', 'save_hand_in_results_release', 'save_open_work', 'save_practice_lock', 'save_practice_settings',
+      'save_course_date', 'save_groups', 'save_hand_in', 'save_hand_in_results_release', 'save_open_work', 'save_practice_lock', 'save_practice_settings',
       'save_resource', 'save_rubric', 'save_unit_link', 'save_unit_note', 'save_unit_overview', 'save_video_settings',
-      'set_assessment_access_code', 'set_assignment_reference_sheets', 'set_current_unit', 'set_extra_time', 'set_formative_due_date',
+      'set_dates_for_students', 'set_on_list', 'set_who_gets_it', 'set_assessment_access_code', 'set_assignment_reference_sheets', 'set_current_unit', 'set_extra_time', 'set_formative_due_date',
       'set_hand_in_archived', 'set_hand_in_assignment_archived', 'set_hand_in_student_due', 'set_item_category', 'set_item_grade_view',
       'set_item_points', 'set_item_term', 'set_join_code_status', 'set_lab_activity_archived', 'set_lab_assignment_archived',
       'set_lab_student_deadline', 'set_resource_links', 'set_resource_pinned', 'set_resource_visible', 'set_review_objectives', 'set_rubric_archived',
@@ -85,7 +85,7 @@ declare
       'update_objective', 'update_passage', 'update_question', 'update_spec_question'],
     -- Co-teachers with every period: the class's settings, and dates set for every period at once.
     'all', array[
-      'apply_course_defaults_to_drafts', 'apply_drops', 'apply_late_policy', 'apply_weights', 'discard_late_policy_draft', 'mark_semester_ready',
+      'apply_course_defaults_to_drafts', 'apply_drops', 'apply_late_policy', 'apply_weights', 'delete_group_set', 'discard_late_policy_draft', 'mark_semester_ready',
       'request_semester_update', 'save_answer_feedback', 'save_categories', 'save_course_defaults', 'save_drop_draft', 'save_game_settings',
       'save_gradebook_categories', 'save_hand_in_file_types', 'save_late_policy_draft', 'save_photo_sharpness', 'save_star_extra_credit',
       'save_syllabus', 'set_course_color', 'set_course_grade_view', 'set_course_grades_by_period', 'set_course_letters', 'set_course_runs',
@@ -125,6 +125,12 @@ select pg_temp.change('public.merge_courses', 'private.require_role(''teacher'')
 -- One student's grade, and a setting for the whole class.
 select pg_temp.change('public.student_class_grade', 'private.require_course_teacher(p_course_id)', 'private.require_course_teacher(p_course_id, ''see'', p_student_id)');
 select pg_temp.change('public.student_star_weeks', 'private.require_course_teacher(p_course_id)', 'private.require_course_teacher(p_course_id, ''see'', p_student_id)');
+select pg_temp.change('public.save_group_set', 'private.require_course_teacher(p_course_id)', 'private.require_course_teacher(p_course_id, ''edit'')');
+select pg_temp.change('public.set_keep_apart', 'private.require_course_teacher(p_course_id)', 'private.require_course_teacher(p_course_id, ''edit'')');
+select pg_temp.change('public.set_keep_apart', 'if p_apart is null', 'if not (private.may_see_student(p_course_id, p_student_a) and private.may_see_student(p_course_id, p_student_b)) then
+    perform private.deny();
+  end if;
+  if p_apart is null');
 select pg_temp.change('public.set_score_comparison', 'private.require_course_teacher(p_course_id)', 'private.require_course_teacher(p_course_id, ''all'')');
 
 -- ---------------------------------------------------------------------------

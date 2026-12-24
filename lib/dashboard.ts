@@ -2,6 +2,7 @@ import { GRADED_TYPES } from "@/lib/graded-answers";
 import { cache } from "react";
 import { io } from "next/cache";
 import { isUuid } from "@/lib/classes";
+import { notGivenIn } from "@/lib/not-given";
 import { MIN_ACTIVE_QUESTIONS } from "@/lib/pool-rules";
 import { classLabel, practiceStudentPath } from "@/lib/paths";
 import { allRows, rowsFor } from "@/lib/supabase/rows";
@@ -61,7 +62,7 @@ export type StudentProgressRow = {
   lastActivityAt: string | null;
 };
 
-/** Every student in the assignment's class (removed students only if they have progress). */
+/** Every student given the assignment (removed students only if they have progress). */
 export async function getAssignmentStudents(
   assignmentId: string,
   classId: string,
@@ -69,7 +70,8 @@ export async function getAssignmentStudents(
   if (!isUuid(assignmentId) || !isUuid(classId)) return [];
   await io();
   const supabase = await createClient();
-  const [enrollments, progress, mastered, attempts, fluent] = await Promise.all([
+  const [notGiven, enrollments, progress, mastered, attempts, fluent] = await Promise.all([
+    notGivenIn(supabase, [assignmentId]),
     supabase.from("class_enrollments").select("student_id, status").eq("class_id", classId),
     supabase
       .from("assignment_progress")
@@ -95,7 +97,7 @@ export async function getAssignmentStudents(
         .order("objective_id"),
     ),
   ]);
-  if (enrollments.error || progress.error || mastered.error || attempts.error || fluent.error) {
+  if (notGiven.error || enrollments.error || progress.error || mastered.error || attempts.error || fluent.error) {
     throw new Error("Could not load student progress.");
   }
   const progressFor = new Map((progress.data ?? []).map((p) => [p.student_id, p]));
@@ -108,7 +110,9 @@ export async function getAssignmentStudents(
   const sessionsFor = count(attempts.data);
   const fluentFor = count(fluent.data);
 
-  const students = (enrollments.data ?? []).filter((e) => e.status === "active" || progressFor.has(e.student_id));
+  const students = (enrollments.data ?? []).filter(
+    (e) => !notGiven.data.has(`${assignmentId}:${e.student_id}`) && (e.status === "active" || progressFor.has(e.student_id)),
+  );
   const ids = students.map((s) => s.student_id);
   const { data: profiles, error } = ids.length
     ? await supabase.from("profiles").select("id, display_name").in("id", ids)

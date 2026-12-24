@@ -1,4 +1,6 @@
 import { HelperItem } from "@/app/ui/helper-item";
+import { WhoProvider } from "@/app/ui/who";
+import { getWho } from "@/lib/who-data";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { OnlyTestStudent } from "@/app/ui/only-test-student";
@@ -111,7 +113,7 @@ async function Practice({ courseId, reviewId, tab: tabParam, isNew, added }: { c
   const rows = [...page.rows].sort((a, b) => a.label.localeCompare(b.label, undefined, { numeric: true }));
   const classRows = assignedCount > 0 ? sortClassRows(await getReviewClasses(review.assignments, review)) : [];
   const whenItOpens = whenOpen(rows, now);
-  const work = await getOpenWork("practice", review.id);
+  const [work, whoData] = await Promise.all([getOpenWork("practice", review.id), getWho(courseId, "practice", review.id, rows.map((r) => r.id))]);
   const firstLive = rows.find((r) => !r.archived);
 
   const duplicate = <ActionButton action={act("duplicate")} label="Duplicate" pendingLabel="Duplicating…" />;
@@ -210,22 +212,24 @@ async function Practice({ courseId, reviewId, tab: tabParam, isNew, added }: { c
             />
           ),
           periods: (
-            <PracticePeriodsTab
-              key={rows.map((r) => r.id).join()}
-              courseId={courseId}
-              reviewId={review.id}
-              now={now}
-              hasCategories={page.categories.length > 0}
-              blockers={blockers}
-              unassigned={unassigned}
-              assigned={rows}
-              schoolDays={page.schoolDays}
-              hasCalendar={page.periods.some((p) => p.linked)}
-              defaultAfterLock={page.defaults.afterLock}
-              canvasDue={canvasDue}
-              archived={review.archived}
-              datesEditor={classRows.length > 0 ? <ReviewClasses courseId={courseId} reviewId={review.id} rows={classRows} plan={classRows.map(toPlanClass)} /> : null}
-            />
+            <WhoProvider kind="practice" title={settings.title} data={whoData}>
+              <PracticePeriodsTab
+                key={rows.map((r) => r.id).join()}
+                courseId={courseId}
+                reviewId={review.id}
+                now={now}
+                hasCategories={page.categories.length > 0}
+                blockers={blockers}
+                unassigned={unassigned}
+                assigned={rows}
+                schoolDays={page.schoolDays}
+                hasCalendar={page.periods.some((p) => p.linked)}
+                defaultAfterLock={page.defaults.afterLock}
+                canvasDue={canvasDue}
+                archived={review.archived}
+                datesEditor={classRows.length > 0 ? <ReviewClasses courseId={courseId} reviewId={review.id} rows={classRows} plan={classRows.map(toPlanClass)} /> : null}
+              />
+            </WhoProvider>
           ),
         }}
       />

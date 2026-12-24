@@ -205,6 +205,8 @@ test("7. Mark all as read, and a student can't turn class news off", async ({ pa
 
 test("8. an observer sees the class news of the student they follow, and no News list", async ({ page }) => {
   await signIn(page, f.teacherEmail);
+  // Before the page's scripts arrive the form takes no typing, so a title can't vanish.
+  expect(await (await page.request.get("/class-news/new")).text()).toMatch(/data-testid="post-form"[^>]*><fieldset disabled=""/);
   await page.goto("/class-news/new");
   await page.getByLabel("Title").fill("Field trip forms");
   await postSave(page).click();

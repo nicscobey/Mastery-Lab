@@ -9,6 +9,10 @@ import { Suspense } from "react";
 import { ActionButton } from "@/app/ui/action-button";
 import { Card } from "@/app/ui/card";
 import { ClassSkeleton } from "@/app/ui/class-header";
+import { NotGivenNote } from "@/app/ui/not-given-note";
+import { MakeUp } from "@/app/ui/make-up";
+import { ToastProvider } from "@/app/ui/toast";
+import { getMakeUp } from "@/lib/make-up-data";
 import { LetTryAgain } from "@/app/ui/let-try-again";
 import { LocalTime } from "@/app/ui/local-time";
 import { StudentTestManage } from "@/app/ui/test-student-controls";
@@ -64,6 +68,7 @@ async function Results({ courseId, testId, periodId }: { courseId: string; testI
   if (!content) notFound();
   const results = await getTestResults(content, testId, periodId);
   if (!results) notFound();
+  const makeUp = await getMakeUp(content, results);
   const { test, rows: everyone, items, skills } = results;
   // The Test student is listed, and in no count.
   const rows = everyone.filter((r) => !r.isTest);
@@ -79,7 +84,7 @@ async function Results({ courseId, testId, periodId }: { courseId: string; testI
   const graded = test.assignments.some((a) => a.periodId === periodId && a.graded);
 
   return (
-    <>
+    <ToastProvider>
       <PageTop>
         <nav aria-label="Breadcrumb" className="flex flex-wrap items-center gap-1.5 text-sm text-slate-600">
           <Link href={classPath(courseId)} className="font-medium hover:text-slate-900">
@@ -115,6 +120,7 @@ async function Results({ courseId, testId, periodId }: { courseId: string; testI
           </div>
           <div className="flex shrink-0 flex-wrap items-center gap-2">
             <SeeAsStudent />
+            <EditorsOnly>{makeUp && <MakeUp courseId={courseId} assignmentId={results.periodTestId} testId={testId} title={test.title} {...makeUp} />}</EditorsOnly>
             {results.toGrade > 0 && (
               <Link href={testGradePath(courseId, testId, periodId)} className="btn btn-primary" data-testid="grade-answers-link">
                 Grade answers
@@ -176,6 +182,7 @@ async function Results({ courseId, testId, periodId }: { courseId: string; testI
               </table>
             </div>
           )}
+          <NotGivenNote assignmentId={results.periodTestId} />
         </Card>
 
         <Card title="By question" description="Hardest first, from submitted papers. A random block's questions reach only some students.">
@@ -259,7 +266,7 @@ async function Results({ courseId, testId, periodId }: { courseId: string; testI
           )}
         </Card>
       </div>
-    </>
+    </ToastProvider>
   );
 }
 

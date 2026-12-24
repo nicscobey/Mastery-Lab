@@ -8,6 +8,7 @@ import { cleanVideoSettings } from "@/lib/clean-settings";
 import { classUnitsPath, videoPath } from "@/lib/paths";
 import { safeFetchText } from "@/lib/safe-fetch";
 import { createClient } from "@/lib/supabase/server";
+import { assignTo, checkPeriodWho, type PeriodWho } from "@/lib/who-assign";
 import { lookupVideo, type VideoLookup } from "@/lib/video-lookup";
 import { parseVideoLink, type VideoLink } from "@/lib/videos";
 
@@ -195,36 +196,36 @@ export async function duplicateVideo(courseId: string, videoId: string): Promise
 
 const isIso = (v: unknown): v is string => typeof v === "string" && !Number.isNaN(Date.parse(v));
 
-export type VideoPeriodInput = { periodId: string; opensAt: string; dueAt: string | null };
+export type VideoPeriodInput = { periodId: string; opensAt: string; dueAt: string | null } & PeriodWho;
 
 /** "Assign to N periods": one row per period; the ones that fail are named. */
 export async function assignVideo(courseId: string, videoId: string, rows: VideoPeriodInput[]): Promise<VideoResult & { assigned?: number; assignedIds?: string[] }> {
   await requireTeacher();
   if (!isUuid(courseId) || !isUuid(videoId) || !Array.isArray(rows) || rows.length === 0 || rows.length > 50) return invalid;
   for (const r of rows) {
-    if (!r || !isUuid(r.periodId) || !isIso(r.opensAt) || (r.dueAt !== null && !isIso(r.dueAt))) return invalid;
+    if (!r || !isUuid(r.periodId) || !isIso(r.opensAt) || (r.dueAt !== null && !isIso(r.dueAt)) || !checkPeriodWho(r)) return invalid;
     if (r.dueAt !== null && Date.parse(r.dueAt) <= Date.parse(r.opensAt)) {
       return { error: "The due time has to be after it opens.", retry: false };
     }
   }
   const supabase = await createClient();
   const failed: string[] = [];
+  const notes: string[] = [];
   const assignedIds: string[] = [];
   for (const r of rows) {
-    const { data: id, error } = await supabase.rpc("assign_video", {
-      p_video_id: videoId,
-      p_class_id: r.periodId,
-      p_opens_at: r.opensAt,
-      p_due_at: r.dueAt,
-    });
+    const { id, error, datesError } = await assignTo(supabase, "video", videoId, r.periodId, checkPeriodWho(r)!, () =>
+      supabase.rpc("assign_video", { p_video_id: videoId, p_class_id: r.periodId, p_opens_at: r.opensAt, p_due_at: r.dueAt }),
+    );
     if (error) failed.push(plain(error).error);
-    else if (typeof id === "string") assignedIds.push(id);
+    if (id) assignedIds.push(id);
+    if (datesError) notes.push(datesError);
   }
   const assigned = assignedIds.length;
   refresh(courseId);
   if (failed.length > 0) {
     return { error: assigned > 0 ? `Assigned to ${assigned}; the rest didn't work: ${failed[0]}` : failed[0], retry: false, assigned, assignedIds };
   }
+  if (notes.length > 0) return { error: notes[0], retry: false, assigned, assignedIds };
   return { ok: true, assigned, assignedIds, message: `Assigned to ${assigned} ${assigned === 1 ? "period" : "periods"}` };
 }
 

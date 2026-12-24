@@ -86,8 +86,20 @@ async function classOf(t, name) {
     await call(t, 'open_test_student($1)', [p.id]);
     await call(t, 'set_grade_entries($1::jsonb)', [JSON.stringify([{ activity_id: (await s.owner('select id from public.activities where hand_in_id = $1', [item]))[0].id, student_id: student, note: 'Ask about units' }])]);
   }
+  // Groups in both periods, two who are kept apart, and work one student wasn't given.
+  const tables = await call(t, "save_group_set($1, null, 'Lab tables', 'tables', true, null, null)", [c.courseId]);
+  for (const [i, p] of c.periods.entries()) await call(t, 'save_groups($1, $2, $3::jsonb)', [tables, p.id, JSON.stringify([{ id: null, name: `Table of ${p.label}`, students: [students[i]] }])]);
+  await enrollStudent(s, c.periods[0].code, 'cam');
+  await call(t, 'set_keep_apart($1, $2, $3, true)', [c.courseId, ...students]);
+  const extra = await call(t, "new_hand_in($1, $2, null, 'Extra')", [c.courseId, unit]);
+  const extras = [];
+  for (const [i, p] of c.periods.entries()) {
+    await enrollStudent(s, p.code, 'dee');
+    extras.push(await call(t, 'assign_hand_in($1, $2, $3, $4)', [extra, p.id, at(-hour), at(24 * hour)]));
+    await call(t, "set_who_gets_it('handin', $1, 'except', $2::uuid[])", [extras[i], [students[i]]]);
+  }
   const act = async (column, id) => (await s.owner(`select id from public.activities where ${column} = $1`, [id]))[0].id;
-  return { ...c, unit, skill, review, quiz, own, picked, essay, item, video, lab, page, rubric, post, posts, work, students,
+  return { ...c, unit, skill, review, quiz, own, picked, essay, item, video, lab, page, rubric, post, posts, work, students, tables, extras,
     handInItem: await act('hand_in_id', item), quizItem: await act('assessment_id', quiz), practiceItem: await act('review_id', review) };
 }
 
@@ -538,6 +550,35 @@ test('questions students report reach the teachers who can fix them, for their o
   assert.deepEqual([await seen('t'), await seen('t', true)], [['From period 2'], ['From period 1']]);
   await call(x.t, 'dismiss_question_notes($1, false)', [ids]);
   assert.deepEqual(await seen('all'), both);
+});
+
+test('groups and who gets it: co-teachers for their periods, and deleting groups takes every period', async () => {
+  const { chem } = x;
+  const [p1, p2] = chem.periods.map((p) => p.id);
+  const [ana, ben] = chem.students;
+  const without = async (id) => (await s.owner('select student_id from public.work_not_given where assignment_id = $1', [id])).map((r) => r.student_id);
+  const give = (uid, i, on) => call(uid, "change_who_gets_it('handin', $1, $2::uuid[], $3)", [chem.extras[i], [chem.students[i]], on]);
+  assert.deepEqual([await without(chem.extras[0]), await without(chem.extras[1])], [[ana], [ben]]);
+  await give(x.one, 0, true);
+  assert.deepEqual(await without(chem.extras[0]), []);
+  await give(x.one, 0, false);
+  for (const [who, i] of [['one', 1], ['helperAll', 0], ['helperOne', 0], ['past', 0], ['stranger', 0]]) await rejects(give(x[who], i, true), '42501');
+
+  // Their period's groups; the class's other period's stay out of reach.
+  const names = async (uid) => (await s.as(uid, 'select name from public.student_groups where set_id = $1 order by name', [chem.tables])).map((r) => r.name);
+  assert.deepEqual([await names(x.all), await names(x.one)], [['Table of Period 1', 'Table of Period 2'], ['Table of Period 1']]);
+  const save = (uid, period, name, student) => call(uid, 'save_groups($1, $2, $3::jsonb)', [chem.tables, period, JSON.stringify([{ id: null, name, students: [student] }])]);
+  await save(x.one, p1, 'Window table', ana);
+  assert.deepEqual(await names(x.t), ['Table of Period 2', 'Window table']);
+  await save(x.one, p1, 'Table of Period 1', ana);
+  await rejects(save(x.one, p2, 'No', ben), '42501');
+  await rejects(save(x.helperAll, p1, 'No', ana), '42501');
+  await rejects(call(x.one, 'set_keep_apart($1, $2, $3, false)', [chem.courseId, ana, ben]), '42501');
+  await rejects(call(x.helperAll, 'set_keep_apart($1, $2, $3, false)', [chem.courseId, ana, ben]), '42501');
+  await rejects(call(x.helperAll, "save_group_set($1, $2, 'No', 'tables', true, null, null)", [chem.courseId, chem.tables]), '42501');
+  for (const who of ['one', 'helperAll', 'stranger']) await rejects(call(x[who], 'delete_group_set($1)', [chem.tables]), '42501');
+  const mine = await call(x.all, "save_group_set($1, null, 'Helpers', 'list', false, null, null)", [chem.courseId]);
+  await call(x.all, 'delete_group_set($1)', [mine]);
 });
 
 test('who is grading what right now', async () => {

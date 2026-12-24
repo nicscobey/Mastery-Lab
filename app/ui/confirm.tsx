@@ -20,6 +20,8 @@ type Ask = {
   stay?: string;
   /** Only something to know: one button, no Cancel. */
   notice?: boolean;
+  /** What will happen, one line each, under the message. */
+  points?: string[];
 };
 type Open = Ask & { id: number; answer: (yes: boolean) => void };
 
@@ -101,6 +103,13 @@ function ConfirmPopUp({ ask, onAnswer }: { ask: Open; onAnswer: (yes: boolean) =
       <p id="confirm-body" className="text-base [overflow-wrap:anywhere]" data-testid="confirm-message" data-message={ask.message}>
         {words.body || "You can cancel if you're not sure."}
       </p>
+      {ask.points && (
+        <ul className="mt-3 list-disc space-y-1.5 pl-5 text-base [overflow-wrap:anywhere]">
+          {ask.points.map((point) => (
+            <li key={point}>{point}</li>
+          ))}
+        </ul>
+      )}
     </PopUp>
   );
 }

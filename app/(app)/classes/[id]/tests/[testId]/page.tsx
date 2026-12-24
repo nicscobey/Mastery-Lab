@@ -1,4 +1,6 @@
 import { HelperItem } from "@/app/ui/helper-item";
+import { WhoProvider } from "@/app/ui/who";
+import { getWho } from "@/lib/who-data";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { OnlyTestStudent } from "@/app/ui/only-test-student";
@@ -114,7 +116,7 @@ async function AssessmentBuilder({ courseId, testId, tab: tabParam, isNew }: { c
   const blocker = assignBlocker(items, pools, drafts);
   const n = questionCount(items);
   const whenItOpens = whenOpen(page.rows, now);
-  const work = await getOpenWork("test", test.id);
+  const [work, whoData] = await Promise.all([getOpenWork("test", test.id), getWho(courseId, "test", test.id, page.rows.map((r) => r.id))]);
   const { data: course } = await (await createClient()).from("courses").select("answer_feedback").eq("id", courseId).maybeSingle();
 
   const categoryName = page.categories.find((c) => c.id === settings.categoryId)?.name ?? null;
@@ -324,22 +326,24 @@ async function AssessmentBuilder({ courseId, testId, tab: tabParam, isNew }: { c
                   {started && <LockedQuestionsCard courseId={courseId} testId={test.id} summary={`${questionsLabel(n)}, ${pointsLabel(totalPoints(items))}`} />}
                 </div>
               )}
-              <AssessmentPeriodsTab
-                key={rows.map((r) => r.id).join()}
-                courseId={courseId}
-                testId={test.id}
-                now={now}
-                timeLimit={settings.timeLimitMinutes}
-                item={item}
-                sheets={sheets}
-                blockers={blocker ? [{ text: blocker, tab: "questions", button: "Go to Questions" }] : []}
-                unassigned={unassigned}
-                assigned={assigned}
-                schoolDays={page.schoolDays}
-                hasCalendar={page.periods.some((p) => p.linked)}
-                canvasDue={canvasDue}
-                archived={test.archived}
-              />
+              <WhoProvider kind="test" title={settings.title} data={whoData}>
+                <AssessmentPeriodsTab
+                  key={rows.map((r) => r.id).join()}
+                  courseId={courseId}
+                  testId={test.id}
+                  now={now}
+                  timeLimit={settings.timeLimitMinutes}
+                  item={item}
+                  sheets={sheets}
+                  blockers={blocker ? [{ text: blocker, tab: "questions", button: "Go to Questions" }] : []}
+                  unassigned={unassigned}
+                  assigned={assigned}
+                  schoolDays={page.schoolDays}
+                  hasCalendar={page.periods.some((p) => p.linked)}
+                  canvasDue={canvasDue}
+                  archived={test.archived}
+                />
+              </WhoProvider>
               {assignedCount > 0 && !test.archived && (
                 <div className="mt-4">
                   <TestAlertsSetup variant="assigned" />

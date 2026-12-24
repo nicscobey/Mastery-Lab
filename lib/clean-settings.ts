@@ -17,6 +17,8 @@ import { SPEEDS } from "@/lib/videos";
 /** `retry: false`: the value didn't pass a check, so saving it again won't help. */
 export type Cleaned = { clean: Record<string, unknown>; error?: undefined } | { clean?: undefined; error: string; retry: false };
 
+// Its own, not lib/classes.ts's: that file only loads inside the app, and this one is tested on its own.
+const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 const invalid: Cleaned = { error: RELOAD, retry: false };
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v) && Object.keys(v).length > 0;
 
@@ -140,6 +142,9 @@ export function cleanHandInSettings(settings: unknown): Cleaned {
       const types = cleanFileTypes(value);
       if (!types) return { error: "Keep at least one file type, so students can hand something in.", retry: false };
       clean.file_types = types;
+    } else if (key === "group_set_id") {
+      if (value !== null && (typeof value !== "string" || !UUID.test(value))) return invalid;
+      clean.group_set_id = value;
     } else {
       return invalid;
     }
