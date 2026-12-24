@@ -25,7 +25,7 @@ Each has a recommended answer in the place named.
 9. ~~Cleaning up unused picture files~~ **Answered Dec 20: clean up.**
    Built on `picture-cleanup` (below).
 
-# After a score (Dec 24, 2026): ready for the next release
+# After a score (Dec 24, 2026): live
 
 On `claude/release-10`, with the Grades page below. Review and hand test:
 `docs/review/after-score.md`. Two migrations, database first.
@@ -34,7 +34,7 @@ On `claude/release-10`, with the Grades page below. Review and hand test:
 - "Practice what you missed", with new questions. You decide on each quiz or test whether
   it's on and whether it earns points back; course defaults have the same choices.
 
-# A better Grades page, for students and observers (Dec 24, 2026): ready to deploy
+# A better Grades page, for students and observers (Dec 24, 2026): live
 
 Branch `claude/grades-page`. Review and hand test: `docs/review/grades-page.md`.
 One migration, database first.

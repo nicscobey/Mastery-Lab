@@ -43,8 +43,8 @@ Run in the cloud: typecheck, lint, 1,003 unit tests (one in `safe-fetch.test.ts`
 there, no network), and all 820 database tests (one guard list needed the new function
 that reads a student's own classes; that file passes again). In Chromium, 22 of the 122
 browser spec files: the new `87-grades-page`, and the others for grades, semesters,
-observers, a class's Overview and settings, the sidebar and the look. **The full browser
-suite hasn't run yet:** GitHub's checks and the Mac-only tests come before the deploy.
+observers, a class's Overview and settings, the sidebar and the look. **Live
+Dec 24, 2026** (`291424f`), after the full checks: see `docs/review/after-score.md`.
 
 With 150 students and 30 graded items, each new function answers in under 0.1 seconds.
 

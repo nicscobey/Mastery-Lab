@@ -120,7 +120,7 @@ stages in order.
   extra)" in one place and 45 in another). Take the "Previous" link off that
   screen.
 - [x] **After a score:** the skills that cost points, and "Practice what you
-  missed" when it's on. Built 2026-12-24 (`docs/after-score-design.md`).
+  missed" when it's on. **Live (Dec 24, 2026;** `docs/after-score-design.md`**).**
 - [ ] **Try it for real:** practice and a quiz on a real iPhone, a screen reader,
   and 20 minutes each with about three students, two teachers and two parents.
 
@@ -132,7 +132,7 @@ stages in order.
   decide: whether students keep their own family codes.
 - [ ] **A parent's own first screen** (later), not a student's Home: how my child is
   doing, what's missing and what's coming up.
-- [x] **The grades view** for students and observers ("Designed as one" › 5).
+- [x] **Live (Dec 24, 2026): the grades view** for students and observers ("Designed as one" › 5).
 - [ ] **Languages:** decide how other languages will work before the parent pages
   grow.
 
