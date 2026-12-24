@@ -61,9 +61,15 @@ test("16. search and the All / Practice / Skills chips", async ({ page }) => {
 });
 
 test("14a. ↑ and ↓ reorder skills and practice, and the order survives a reload", async ({ page }) => {
-  await page.getByRole("button", { name: "Move Molar mass up" }).click();
+  // The new order shows before it's saved: wait for each save, or the reload cancels it.
+  const save = async (name: string) => {
+    const saved = page.waitForResponse((r) => r.request().method() === "POST" && new URL(r.url()).pathname === units);
+    await page.getByRole("button", { name }).click();
+    await (await saved).finished();
+  };
+  await save("Move Molar mass up");
   await expect(skillsIn(page, "Unit 2: Moles")).toHaveText(["Molar mass", "Mole conversions"]);
-  await page.getByRole("button", { name: "Move Moles practice down" }).click();
+  await save("Move Moles practice down");
   await expect(practiceIn(page, "Unit 2: Moles")).toHaveText(["Moles quiz", "Moles practice"]);
   await page.reload();
   await expect(skillsIn(page, "Unit 2: Moles")).toHaveText(["Molar mass", "Mole conversions"]);
