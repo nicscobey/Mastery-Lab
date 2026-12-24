@@ -59,7 +59,9 @@ test("Grades: Complete and Late; Needs attention: Late: review grade; Home count
 
   await page.goto("/");
   await closeTour(page);
-  await expect(page.getByTestId("attention-summary").filter({ hasText: zoo.name })).toHaveText(`${zoo.name}: 1 late` + "Students →");
+  await page.goto(`/needs-attention?class=${zoo.id}`);
+  await expect(page.getByTestId("attention-row")).toHaveCount(1);
+  await expect(page.getByTestId("attention-row")).toContainText(`Handed in late: ${LAB}`);
 });
 
 test("the student's page: Late, with Accept late work; the grading choice is locked once students start", async ({ page }) => {

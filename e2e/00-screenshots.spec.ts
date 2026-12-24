@@ -22,7 +22,7 @@ const pages: [string, string, string | RegExp][] = [
   ["07-new-skill", `/classes/${chem.id}/skills/new?unit=${chem.units.moles}`, "New skill"],
   ["08-practice", practice, "Moles practice"],
   ["08b-practice-in-a-period", `${practice}/periods/${chem.periods[0].id}`, "Moles practice"],
-  ["10-home", "/", "Welcome back"],
+  ["10-home", "/", /^Good (morning|afternoon|evening)/],
   ["11-skill-edit", `/classes/${chem.id}/skills/${chem.skills.moleConv}/edit`, "Edit skill"],
   ["12-canvas-import", `/classes/${chem.id}/skills/import`, "Import from Canvas"],
   ["13-grades", `/classes/${earth.id}/grades`, earth.name],

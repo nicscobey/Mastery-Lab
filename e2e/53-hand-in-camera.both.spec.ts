@@ -108,7 +108,7 @@ test("2. the computer's camera: nothing is taken with no page in view, then one 
   const ctx = await browser.newContext({ storageState: authFile("student") });
   const page = await ctx.newPage();
   await fakeCamera(page, "live");
-  await page.goto("/");
+  await page.goto("/my-work");
   await closeTour(page);
   await settled(page);
   await page.locator('[data-testid="student-assignment"][data-kind="handin"]').filter({ hasText: title }).getByRole("link").first().click();

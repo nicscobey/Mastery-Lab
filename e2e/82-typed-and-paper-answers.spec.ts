@@ -143,7 +143,7 @@ test("4. the teacher finds it to grade, by question and by student, and the scor
   await expect(page.getByRole("main").filter({ visible: true })).toContainText("Say what stays the same.");
   await page.screenshot({ path: "test-results/paper-graded.png", fullPage: true });
   await page.goto("/");
-  await expect(page.getByRole("link", { name: /^Grade Period 2/ })).toHaveCount(0);
+  await expect(page.getByTestId("needs-grading")).toContainText("Nothing to grade right now.");
   await expect(page.locator("body")).not.toContainText(/master/i);
 });
 

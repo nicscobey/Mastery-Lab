@@ -1,7 +1,7 @@
 import { execFileSync } from "node:child_process";
 import path from "node:path";
 import { expect, test, type Page } from "@playwright/test";
-import { countdownLabel, schoolDayAfter, tomorrowHeading } from "../lib/student-home";
+import { schoolDayAfter, tomorrowHeading } from "../lib/student-home";
 import { acceptConfirm, closeTour, settled } from "./helpers";
 import { authFile, screenshotDir, seed } from "./seed-data";
 
@@ -15,7 +15,6 @@ const label = `Home ${Math.random().toString(36).slice(2, 7)}`;
 const QUIZ = `${label} quiz`;
 const UNIT_TEST = `${label} unit test`;
 const PAST_A = `${label} past due A`;
-const PAST_B = `${label} past due B`;
 const TOMORROW = `${label} due tomorrow`;
 const RESULTS_QUIZ = `${label} results quiz`;
 
@@ -42,31 +41,28 @@ async function home(page: Page) {
   await expect(page.getByTestId("homework")).toBeVisible();
 }
 
-test("the header, the quizzes & tests card and Study N skills", async ({ page }) => {
+test("the header; quizzes and tests to come go with the homework, with Study N skills", async ({ page }) => {
   await home(page);
   const now = new Date();
-  const next = schoolDayAfter(now, 1);
   await expect(page.getByTestId("home-summary")).toContainText(
     now.toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric" }),
   );
-  await expect(page.getByTestId("home-summary")).toContainText(
-    /\d+ things? due (tomorrow|Monday)|Nothing due (tomorrow|Monday)/,
-  );
+  await expect(page.getByTestId("home-summary")).toContainText(/(\d+|nothing) due (tomorrow|Monday)/);
 
-  const quiz = page.getByTestId("home-test").filter({ hasText: QUIZ });
-  await expect(quiz.getByTestId("home-test-countdown")).toHaveText(countdownLabel(new Date(next.getTime() + 10 * 3600_000), now));
+  await expect(page.locator("body")).not.toContainText(/master/i);
+
+  // Home has the first few of each day; All my work has them all.
+  await page.getByTestId("all-my-work").click();
+  await expect(page.getByRole("heading", { level: 1, name: "My work" })).toBeVisible();
+  const list = (id: string) => page.getByTestId(id).filter({ visible: true });
+  await expect(list("coming-up").getByTestId("home-test").filter({ hasText: UNIT_TEST })).toHaveCount(1);
+  const quiz = list("due-tomorrow").getByTestId("home-test").filter({ hasText: QUIZ });
   await expect(quiz).toContainText("Quiz");
   await expect(quiz).toContainText(alg.name);
   await expect(quiz).toContainText("20 min");
   await expect(quiz.getByTestId("home-test-skills")).toHaveText("proficient in 1 of 2 skills");
-  await expect(page.getByTestId("home-test").filter({ hasText: UNIT_TEST })).toHaveCount(0);
-  // The next one after the 3 school days (an earlier run on the same seed may have its own).
-  await expect(page.getByTestId("home-tests-after")).toContainText(/After that: Home \w+ unit test \(/);
-  // Quizzes and tests never appear in the homework lists.
-  await expect(page.getByTestId("homework")).not.toContainText(QUIZ);
-  await expect(page.locator("body")).not.toContainText(/master/i);
 
-  await quiz.getByRole("link", { name: "Study 1 skill" }).click();
+  await quiz.getByRole("link", { name: `Study 1 skill: ${QUIZ}` }).click();
   await expect(page).toHaveURL(`/classes/${alg.id}/skills?test=${ids.quiz}`);
   const study = page.getByTestId("test-study");
   await expect(page.getByRole("heading", { name: `Study for ${QUIZ}` })).toBeVisible();
@@ -77,40 +73,35 @@ test("the header, the quizzes & tests card and Study N skills", async ({ page })
   await expect(notation.getByRole("link", { name: "Practice" })).toHaveAttribute("href", /^\/assignments\//);
 });
 
-test("homework: past due, the next school day, coming up; Hide, Hide all and Show on Home", async ({ page }) => {
+test("past due and the next school day; Dismiss, Undo, and Put back in All my work", async ({ page }) => {
   await home(page);
   const now = new Date();
   const pastDue = page.getByTestId("past-due");
-  await expect(pastDue.getByRole("heading", { level: 3 })).toHaveText(/^Past due · \d+$/);
-  await expect(row(page, PAST_A)).toContainText("Was due");
-  await expect(row(page, PAST_A)).toContainText(`(${alg.period.label})`);
-  await expect(row(page, PAST_A).getByRole("link", { name: "Finish it →" })).toBeVisible();
+  await expect(row(page, PAST_A)).toContainText("Missing · was due");
+  await expect(row(page, PAST_A).getByRole("link", { name: `Start: ${PAST_A}` })).toBeVisible();
+  await expect(page.getByTestId("homework").getByRole("heading", { level: 3, name: tomorrowHeading(schoolDayAfter(now, 1), now) })).toBeVisible();
+  await expect(page.getByTestId("due-tomorrow").getByRole("link", { name: TOMORROW, exact: true })).toBeVisible();
 
-  const tomorrow = page.getByTestId("due-tomorrow");
-  await expect(tomorrow.getByRole("heading", { level: 3 })).toHaveText(tomorrowHeading(schoolDayAfter(now, 1), now));
-  await expect(tomorrow.getByRole("link", { name: TOMORROW, exact: true })).toBeVisible();
-  await expect(page.getByTestId("coming-up")).toContainText("Function notation practice");
-
-  await row(page, PAST_A).getByRole("button", { name: `Hide ${PAST_A}` }).click();
-  await expect(page.getByTestId("home-message")).toHaveText("Hidden from Home. Your teacher still sees it as usual.");
+  // Undo brings it back at once.
+  const toast = page.getByTestId("toast");
+  await row(page, PAST_A).getByRole("button", { name: `Dismiss ${PAST_A}` }).click();
+  await expect(toast).toContainText("Dismissed. Your teacher still sees it as missing.");
   await expect(pastDue.getByRole("link", { name: PAST_A, exact: true })).toHaveCount(0);
-  await expect(page.getByTestId("hidden-past-due").locator("summary")).toHaveText(/^Hidden past due \(\d+\)$/);
+  await toast.getByRole("button", { name: "Undo" }).click();
+  await expect(pastDue.getByRole("link", { name: PAST_A, exact: true })).toBeVisible();
 
-  await pastDue.getByRole("button", { name: "Hide all" }).click();
-  await expect(page.getByTestId("past-due")).toHaveCount(0);
-
-  // Saved: still hidden after a reload.
+  await row(page, PAST_A).getByRole("button", { name: `Dismiss ${PAST_A}` }).click();
+  await expect(pastDue.getByRole("link", { name: PAST_A, exact: true })).toHaveCount(0);
+  // Saved: still off Home after a reload, and in All my work.
   await home(page);
-  await expect(page.getByTestId("past-due")).toHaveCount(0);
-  const hidden = page.getByTestId("hidden-past-due");
-  await hidden.locator("summary").click();
-  await expect(hidden.getByRole("link", { name: PAST_A, exact: true })).toBeVisible();
-  await expect(hidden.getByRole("link", { name: PAST_B, exact: true })).toBeVisible();
-  await hidden.getByRole("button", { name: `Show ${PAST_A} on Home` }).click();
-  await expect(page.getByTestId("home-message")).toHaveText("Back on Home.");
+  await expect(page.getByTestId("homework").getByRole("link", { name: PAST_A, exact: true })).toHaveCount(0);
+  await page.goto("/my-work");
+  const dismissed = page.getByTestId("hidden-past-due");
+  await expect(dismissed.getByRole("link", { name: PAST_A, exact: true })).toBeVisible();
+  await dismissed.getByRole("button", { name: `Put ${PAST_A} back` }).click();
+  await expect(page.getByTestId("past-due").getByRole("link", { name: PAST_A, exact: true })).toBeVisible();
   await home(page);
   await expect(page.getByTestId("past-due").getByRole("link", { name: PAST_A, exact: true })).toBeVisible();
-  await expect(page.getByTestId("past-due").getByRole("link", { name: PAST_B, exact: true })).toHaveCount(0);
 });
 
 test("Add to my calendar: a private link that works signed out; Make a new link and Turn off stop the old one", async ({
@@ -160,19 +151,23 @@ test("Add to my calendar: a private link that works signed out; Make a new link 
   await expect(page.getByTestId("add-to-calendar")).toBeFocused();
 });
 
-test("New results: a quiz whose result came out in the last 3 days, linking to it", async ({ page }) => {
+test("a new score is on Home without the score, until it's dismissed", async ({ page }) => {
   await home(page);
-  const line = page.getByTestId("new-results");
-  await expect(line).toContainText("New results:");
-  const item = line.getByTestId("new-result").filter({ hasText: RESULTS_QUIZ });
-  await expect(item).toContainText(alg.name);
-  // No score on Home.
-  await expect(line).not.toContainText("%");
-  // A handed-in quiz isn't in the quizzes & tests card.
+  const panel = page.getByTestId("new-results");
+  const item = panel.getByTestId("new-result").filter({ hasText: RESULTS_QUIZ });
+  await expect(item).toContainText("Your score is ready");
+  await expect(panel).not.toContainText("%");
+  // A handed-in quiz isn't work to do.
   await expect(page.getByTestId("home-test").filter({ hasText: RESULTS_QUIZ })).toHaveCount(0);
   await item.getByRole("link", { name: RESULTS_QUIZ, exact: true }).click();
   await expect(page).toHaveURL(`/tests/${ids.resultsQuiz}`);
   await expect(page.getByRole("heading", { name: RESULTS_QUIZ })).toBeVisible();
+
+  await home(page);
+  await item.getByRole("button", { name: `Dismiss ${RESULTS_QUIZ}` }).click();
+  await expect(item).toHaveCount(0);
+  await home(page);
+  await expect(item).toHaveCount(0);
 });
 
 test("class colors: each of the student's classes has its own", async ({ page }) => {
@@ -185,7 +180,6 @@ test("class colors: each of the student's classes has its own", async ({ page })
 test("phone width: nothing runs off the side", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await home(page);
-  await expect(page.getByTestId("home-tests")).toBeVisible();
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
   expect(overflow).toBeLessThanOrEqual(0);
   await settled(page);

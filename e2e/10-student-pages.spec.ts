@@ -19,19 +19,21 @@ async function noMasterWord(page: Page) {
 test.describe("student", () => {
   test.use({ storageState: authFile("student") });
 
-  test("Home: Continue, homework soonest due first, quizzes and tests apart", async ({ page }) => {
+  test("Home: Keep practicing, my work soonest due first, quizzes and tests apart", async ({ page }) => {
     await page.goto("/");
     await closeTour(page);
     await expect(page.getByRole("heading", { level: 1 })).toHaveText("Hi, Avery");
     await expect(page.getByTestId("home-summary")).toContainText(/due (tomorrow|Monday)/);
 
     const resume = page.getByTestId("continue");
-    await expect(resume).toContainText("Pick up where you left off: Function notation practice");
+    await expect(resume).toContainText("Function notation practice");
     await expect(resume).toContainText(`${alg.name} · 0 of 1 skill proficient`);
-    await expect(resume.getByRole("link", { name: "Resume" })).toHaveAttribute("href", /^\/attempts\//);
+    await expect(resume.getByRole("link", { name: /^Continue/ })).toHaveAttribute("href", /^\/attempts\//);
 
     // Every list below the past-due one, in order: soonest due first, no due date last.
-    const rows = page.getByTestId("homework").locator('[data-testid="due-today"], [data-testid="due-tomorrow"], [data-testid="coming-up"]').getByTestId("student-assignment");
+    // Home has the first few; My work has them all.
+    await page.goto("/my-work");
+    const rows = page.locator('[data-testid="due-today"], [data-testid="due-tomorrow"], [data-testid="coming-up"]').getByTestId("student-assignment");
     const algebra = [
       "Function notation practice",
       "Domain and range practice",
@@ -41,23 +43,22 @@ test.describe("student", () => {
     const shown = await rows.evaluateAll((list) => list.map((r) => r.querySelector("a")?.textContent ?? ""));
     expect(shown.filter((t) => algebra.includes(t))).toEqual(algebra);
     expect(shown).toContain("Moles practice");
-    await expect(assignmentRow(page, "Graphing functions practice")).toContainText("Not started");
-    await expect(assignmentRow(page, "Graphing functions practice")).toContainText(`${alg.name} · Graded · Due`);
-    await expect(assignmentRow(page, "Graphing functions practice").getByRole("link", { name: "Start →" })).toBeVisible();
-    await expect(assignmentRow(page, "Function notation practice").getByRole("link", { name: "Resume →" })).toBeVisible();
-    await expect(assignmentRow(page, "Inverse functions practice")).toContainText("No due date");
-    // Done, with no due date: on the class page, not Home.
+    await expect(assignmentRow(page, "Graphing functions practice")).toContainText(new RegExp(`${alg.name} · due .+ · Graded · not started`));
+    await expect(assignmentRow(page, "Graphing functions practice").getByRole("link", { name: "Start: Graphing functions practice" })).toBeVisible();
+    await expect(assignmentRow(page, "Function notation practice").getByRole("link", { name: "Resume: Function notation practice" })).toBeVisible();
+    await expect(assignmentRow(page, "Inverse functions practice")).toContainText("no due date");
+    // Done, with no due date: on the class page, not here.
     await expect(assignmentRow(page, "Linear equations review")).toHaveCount(0);
+    await page.goto("/");
 
     const card = page.getByTestId("student-class-card").filter({ hasText: alg.name });
     await expect(card).toContainText("Period 4 · Unit 2: Functions");
-    await expect(card).toContainText("Proficient in 0 of 4 skills in this unit");
     await expect(page.getByTestId("student-class-card").filter({ hasText: chem.name })).toBeVisible();
-    await expect(page.getByRole("heading", { name: "Join a class" })).toBeVisible();
+    await expect(page.getByText("Join a class", { exact: true })).toBeVisible();
     await expect(page.getByRole("link", { name: "Redeem a teacher invitation" })).toBeVisible();
     await noMasterWord(page);
 
-    await card.click();
+    await card.getByRole("link", { name: alg.name }).click();
     await expect(page).toHaveURL(cls);
   });
 

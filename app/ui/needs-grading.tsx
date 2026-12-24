@@ -56,7 +56,6 @@ export function NeedsGrading({ rows, gradesHref, className }: { rows: ToGradeRow
 
 export const COULD_NOT_CHECK = "Couldn\u2019t check for work to grade. Refresh the page to try again.";
 
-/** One button for the item: with work waiting in several periods, it opens them all together. */
 /** A row for each item, with one Grade button for all its periods. `inClass`: the class's name isn't repeated, and nothing can be dismissed. */
 export function GradeRows({ items, inClass = false }: { items: (ToGradeItem | GradingRow)[]; inClass?: boolean }) {
   return (

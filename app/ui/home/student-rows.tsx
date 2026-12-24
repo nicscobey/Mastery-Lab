@@ -30,7 +30,7 @@ export function WorkRows({ rows, now, testId }: { rows: StudentWorkRow[]; now: D
 const frame = "flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3";
 
 export function HomeworkRow({ h, now, past = false, done = false }: { h: HomeItem; now: Date; past?: boolean; done?: boolean }) {
-  const due = h.dueAt ? dayTimeText(h.dueAt, now) : null;
+  const due = h.dueAt ? when(h.dueAt, now) : null;
   return (
     <li className={frame} data-testid="student-assignment" data-kind={h.kind}>
       <div className="flex min-w-0 flex-1 basis-52 gap-3">
@@ -94,7 +94,7 @@ function TestRow({ t, now }: { t: HomeTestItem; now: Date }) {
           </Link>
           <p className="mt-0.5 text-slate-600">
             <ClassDot color={t.color} />
-            {t.className} · <strong className="text-slate-900">{t.kind === "quiz" ? "Quiz" : "Test"}</strong> · opens {dayTimeText(t.opensAt, now)} · {lengthText(t.minutes)}
+            {t.className} · <strong className="text-slate-900">{t.kind === "quiz" ? "Quiz" : "Test"}</strong> · opens {when(t.opensAt, now)} · {lengthText(t.minutes)}
           </p>
           {skills && (
             <p className="mt-0.5 text-slate-600" data-testid="home-test-skills">
@@ -148,7 +148,10 @@ export function OpenTestRows({ tests, now }: { tests: HomeTestItem[]; now: Date 
   );
 }
 
+/** The day and time inside a sentence: "due tomorrow, 8:00 AM". */
+const when = (iso: string, now: Date) => dayTimeText(iso, now).replace(/^(Today|Tomorrow|Yesterday)/, (d) => d.toLowerCase());
+
 const closes = (iso: string, now: Date) => {
-  const text = dayTimeText(iso, now);
-  return text.startsWith("Today, ") ? `at ${text.slice(7)}` : text.replace(/^Tomorrow/, "tomorrow");
+  const text = when(iso, now);
+  return text.startsWith("today, ") ? `at ${text.slice(7)}` : text;
 };

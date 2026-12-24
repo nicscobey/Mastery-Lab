@@ -84,7 +84,7 @@ export function NewsButton({ bar = false, className }: { bar?: boolean; classNam
         <span className="relative">
           <BellIcon className={bar ? "size-6" : "size-5"} />
           {fresh > 0 && (
-            <span className="absolute -top-1.5 left-3.5 inline-flex min-w-5 items-center justify-center rounded-full bg-late px-1.5 text-xs font-bold tabular-nums text-lateink" data-testid="news-count">
+            <span className={`absolute -top-1.5 inline-flex min-w-5 items-center justify-center rounded-full bg-late px-1.5 text-xs font-bold tabular-nums text-lateink ${bar ? "left-2.5" : "left-3.5"}`} data-testid="news-count">
               {fresh}
             </span>
           )}

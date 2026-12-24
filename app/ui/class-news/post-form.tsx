@@ -27,13 +27,7 @@ export type PeriodChoice = { classId: string; courseId: string; course: string; 
 const day = (d: Date) => d.toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" });
 const dayTime = (d: Date) => `${day(d)}, ${d.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" })}`;
 
-export function PostForm({
-  post,
-  periods,
-  chosen,
-  teacher,
-  files,
-}: {
+type Props = {
   /** Null: a new one. */
   post: TeacherPost | null;
   periods: PeriodChoice[];
@@ -41,7 +35,20 @@ export function PostForm({
   chosen: string[];
   teacher: string;
   files: FileMap;
-}) {
+};
+
+/**
+ * Next.js keeps a page you left, to show it at once if you come back. This one
+ * starts over instead: a finished post, or one left half-written, isn't what
+ * "Post class news" is for the next time.
+ */
+export function PostForm(props: Props) {
+  const [visit, setVisit] = useState(0);
+  useEffect(() => () => setVisit((v) => v + 1), []);
+  return <Form key={visit} {...props} />;
+}
+
+function Form({ post, periods, chosen, teacher, files }: Props) {
   const router = useRouter();
   const id = useId();
   const now = useNow();
@@ -58,7 +65,6 @@ export function PostForm({
   const at = typedAt ?? (now ? (post?.appearsAt ? isoToLocalInput(post.appearsAt) : tomorrowMorning(now)) : "");
   const [showsFor, setShowsFor] = useState<ShowsFor>(post?.showsFor ?? "7");
   const [error, setError] = useState<string | null>(null);
-  const [tried, setTried] = useState(false);
   const [done, setDone] = useState<{ title: string; more: string } | null>(null);
   const [dirty, setDirty] = useState(false);
   const [pending, start] = useTransition();
@@ -66,6 +72,7 @@ export function PostForm({
   const doneTitle = useRef<HTMLHeadingElement>(null);
   const change = <T,>(set: (v: T) => void) => (v: T) => {
     setDirty(true);
+    setError(null);
     set(v);
   };
 
@@ -84,7 +91,6 @@ export function PostForm({
   const appears = later && at ? new Date(at) : null;
 
   const save = (when: "draft" | "now" | "later" | "keep") => {
-    setTried(true);
     setError(null);
     if (picked.length === 0 || (when !== "draft" && need)) return setError(need);
     if (when === "later" && (!appears || Number.isNaN(appears.getTime()))) return setError("Choose the day and time it appears.");
@@ -139,7 +145,6 @@ export function PostForm({
             className="btn btn-plain"
             onClick={() => {
               setDone(null);
-              setTried(false);
               if (postId) window.history.replaceState(window.history.state, "", editClassNewsPath(postId));
             }}
           >
@@ -161,14 +166,7 @@ export function PostForm({
           </label>
           <input id={`${id}-title`} type="text" maxLength={TITLE_MOST} className="box-input mt-1 w-full px-3" value={title} onChange={(e) => change(setTitle)(e.target.value)} />
         </div>
-        <div>
-          <p className={label} aria-hidden="true">
-            Message
-          </p>
-          <div className="mt-1">
-            <FullEditor level="full" label="Message" value={startHtml} onChange={change(setHtml)} testId="post-message" files={uploads} />
-          </div>
-        </div>
+        <FullEditor level="full" label="Message" value={startHtml} onChange={change(setHtml)} testId="post-message" files={uploads} />
         <fieldset>
           <legend className={label}>Who sees it</legend>
           <div className="mt-1 space-y-1">
@@ -249,9 +247,11 @@ export function PostForm({
               Delete
             </button>
           )}
-          <span role="alert" className="text-sm font-semibold text-red-800">
-            {error && (tried && error === need ? need : error)}
-          </span>
+          {error && (
+            <p role="alert" className="text-sm font-semibold text-red-800">
+              {error}
+            </p>
+          )}
         </div>
       </div>
       <aside className="space-y-2" aria-label="What students see">

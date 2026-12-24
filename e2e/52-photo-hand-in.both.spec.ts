@@ -110,8 +110,8 @@ test("2. the student adds pages; blurry and dark ones keep Hand in off until rem
   const ctx = await browser.newContext({ storageState: authFile("student") });
   const page = await ctx.newPage();
 
-  // Home: in what's due.
-  await page.goto("/");
+  // My work: in what's due.
+  await page.goto("/my-work");
   await closeTour(page);
   await settled(page);
   const onHome = page.locator('[data-testid="student-assignment"][data-kind="handin"]').filter({ hasText: title });

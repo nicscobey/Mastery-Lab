@@ -309,17 +309,20 @@ test.describe("teacher", () => {
 
     await page.goto("/");
     await closeTour(page);
-    const line = page.getByTestId("attention-summary").filter({ hasText: earth.name });
-    await expect(line).toHaveText(`${earth.name}: 1 missing, 1 inactive` + "Students →");
-    await line.click();
-    await expect(page).toHaveURL(`${cls}/students`);
+    await page.goto(`/needs-attention?class=${earth.id}`);
+    const line = (name: string) => page.getByTestId("attention-row").filter({ hasText: name });
+    await expect(page.getByTestId("attention-row")).toHaveCount(2);
+    await expect(line(mo.name)).toContainText(/Missing: Rocks practice, due/);
+    await expect(line(quinn.name)).toContainText(/No work in \d+ days/);
+    await line(mo.name).getByRole("link", { name: mo.name }).click();
+    await expect(page).toHaveURL(new RegExp(`${cls}/students/${mo.id}`));
   });
 
-  test("Mark as helped clears missing (the grade stays Missing); so does Overview's Mark as helped for inactive", async ({ page }) => {
+  test("Dismiss clears missing (the grade stays Missing); so does the Dashboard's Dismiss for inactive", async ({ page }) => {
     await page.goto(`${cls}/students/${mo.id}`);
     const section = page.getByRole("region", { name: "Needs attention" });
     await expect(section).toContainText("Missing: Rocks practice");
-    await section.getByRole("button", { name: "Mark as helped" }).click();
+    await section.getByRole("button", { name: "Dismiss" }).click();
     await expect(section).toHaveCount(0);
     // The work list still says Missing: the grade doesn't change.
     await expect(page.getByRole("region", { name: "Work" }).getByRole("listitem").filter({ hasText: "Rocks practice" })).toContainText(
@@ -333,11 +336,12 @@ test.describe("teacher", () => {
     const attention = card(page, "Needs your attention");
     await expect(attention.getByRole("link", { name: mo.name })).toHaveCount(0);
     const quinnItem = attention.getByRole("listitem").filter({ has: page.getByRole("link", { name: quinn.name }) });
-    await quinnItem.getByRole("button", { name: "Mark as helped" }).click();
+    await quinnItem.getByRole("button", { name: "Dismiss" }).click();
     await expect(attention.getByRole("link", { name: quinn.name })).toHaveCount(0);
 
     await page.goto("/");
     await closeTour(page);
-    await expect(page.getByTestId("attention-summary").filter({ hasText: earth.name })).toHaveCount(0);
+    await expect(page.getByTestId("needs-attention")).toBeVisible();
+    await expect(page.getByTestId("attention-row").filter({ hasText: earth.name })).toHaveCount(0);
   });
 });

@@ -96,9 +96,9 @@ test("2. shown to students: in the unit, beside Moles practice, and read with a 
   const { student, context } = await asStudent(page);
   const name = titleOf(browserName);
 
-  await student.goto("/");
+  await student.goto("/my-work");
   await closeTour(student);
-  const homeRow = student.getByTestId("homework").getByTestId("student-assignment").filter({ hasText: "Moles practice" });
+  const homeRow = student.getByTestId("student-assignment").filter({ hasText: "Moles practice" });
   // The other browser's resource may be listed there too.
   await expect(homeRow.getByTestId("linked-resources")).toContainText("Stuck? Review:");
   await expect(homeRow.getByTestId("linked-resources").getByRole("link", { name })).toBeVisible();

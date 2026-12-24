@@ -247,14 +247,13 @@ test.describe("teacher", () => {
 test.describe("student", () => {
   test.use({ storageState: authFile("student") });
 
-  test("Home and Unit work list the assigned lab; its page is guided only", async ({ page }) => {
-    await page.goto("/");
+  test("My work and Unit work list the assigned lab; its page is guided only", async ({ page }) => {
+    await page.goto("/my-work");
     await closeTour(page);
     const row = page.getByTestId("student-assignment").filter({ has: page.getByRole("link", { name: LAB, exact: true }) });
     await expect(row).toHaveAttribute("data-kind", "lab");
-    await expect(row).toContainText(`${chem.name} · Graded · Due`);
-    await expect(row).toContainText("Not started");
-    await expect(row.getByRole("link", { name: "Start →" })).toHaveAttribute("href", /^\/labs\/titration\?assignment=/);
+    await expect(row).toContainText(new RegExp(`${chem.name} · due .+ · Graded · not started`));
+    await expect(row.getByRole("link", { name: `Start: ${LAB}` })).toHaveAttribute("href", /^\/labs\/titration\?assignment=/);
     await settled(page);
     await noMasterWord(page);
     await shot(page, "24-student-home-with-a-lab");
@@ -279,11 +278,11 @@ test.describe("student", () => {
     await shot(page, "26-student-assigned-lab");
   });
 
-  test("starting the assigned lab saves an attempt for it: Resume on Home", async ({ page }) => {
-    await page.goto("/");
+  test("starting the assigned lab saves an attempt for it: Resume in My work", async ({ page }) => {
+    await page.goto("/my-work");
     await closeTour(page);
     const row = page.getByTestId("student-assignment").filter({ has: page.getByRole("link", { name: LAB, exact: true }) });
-    await row.getByRole("link", { name: "Start →" }).click();
+    await row.getByRole("link", { name: `Start: ${LAB}` }).click();
     await page.getByTestId("lab-enter").click();
     await expect(page).toHaveURL(/\/labs\/titration\/lab\?.*assignment=/);
     // Assigned: Guided only. The attempt is made as the student enters.
@@ -294,15 +293,14 @@ test.describe("student", () => {
     await expect
       .poll(
         async () => {
-          await page.goto("/");
+          await page.goto("/my-work");
           return page.getByTestId("student-assignment").filter({ has: page.getByRole("link", { name: LAB, exact: true }) }).textContent();
         },
         { timeout: 30_000, intervals: [2_000] },
       )
       .toContain("Resume");
     const resume = page.getByTestId("student-assignment").filter({ has: page.getByRole("link", { name: LAB, exact: true }) });
-    await expect(resume.getByRole("link", { name: "Resume →" })).toHaveAttribute("href", /\/labs\/titration\/lab\?.*assignment=/);
-    await expect(page.getByTestId("continue")).toContainText(LAB);
+    await expect(resume.getByRole("link", { name: `Resume: ${LAB}` })).toHaveAttribute("href", /\/labs\/titration\/lab\?.*assignment=/);
   });
 
   test("no lab without an assignment: not in the menu, not on Home, not by typing an address", async ({ page }) => {
@@ -328,7 +326,7 @@ test.describe("student", () => {
     // another period's assignment, a teacher's preview, and free play on the
     // assignment that is theirs.
     const mine = await (async () => {
-      await page.goto("/");
+      await page.goto("/my-work");
       const row = page.getByTestId("student-assignment").filter({ has: page.getByRole("link", { name: LAB, exact: true }) });
       const href = await row.getByRole("link", { name: LAB, exact: true }).getAttribute("href");
       return new URL(href!, "http://x").searchParams.get("assignment")!;

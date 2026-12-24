@@ -15,10 +15,13 @@ export async function ClassHeader({
   content,
   tab,
   aside,
+  action,
 }: {
   content: ClassFrame;
   tab: "dashboard" | "overview" | "units" | "students" | "grades" | "syllabus" | "settings";
   aside?: React.ReactNode;
+  /** A button beside "See as a student". */
+  action?: React.ReactNode;
 }) {
   const { course, periods, units } = content;
   const toGrade = await getWorkToGrade();
@@ -58,7 +61,10 @@ export async function ClassHeader({
         </div>
         <PagePicker tabs={tabs} current={tab} label="Class" />
         {aside}
-        {!course.archived && <SeeAsStudent off={open.length === 0 ? "Add a period first" : undefined} />}
+        <div className="flex flex-wrap items-center gap-2 empty:hidden">
+          {action}
+          {!course.archived && <SeeAsStudent off={open.length === 0 ? "Add a period first" : undefined} />}
+        </div>
       </div>
       <PageTabs tabs={tabs} current={tab} label="Class" />
     </PageTop>

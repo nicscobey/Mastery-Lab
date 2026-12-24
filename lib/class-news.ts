@@ -53,10 +53,11 @@ export type FamilyPost = { id: string; title: string; html: string; appearsAt: s
 
 export type PostState = "showing" | "scheduled" | "draft" | "earlier";
 
-export function postState(p: Pick<TeacherPost, "appearsAt" | "showing">, now: number): PostState {
+/** The server says what's showing: the page's own clock can be half a minute behind a post just made. */
+export function postState(p: Pick<TeacherPost, "appearsAt" | "showing" | "stoppedAt">, now: number): PostState {
   if (p.appearsAt === null) return "draft";
-  if (Date.parse(p.appearsAt) > now) return "scheduled";
-  return p.showing ? "showing" : "earlier";
+  if (p.showing) return "showing";
+  return Date.parse(p.appearsAt) > now && p.stoppedAt === null ? "scheduled" : "earlier";
 }
 
 /** The classes a post is for: "Chemistry", "Chemistry and Biology". */

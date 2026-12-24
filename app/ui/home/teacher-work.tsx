@@ -87,6 +87,8 @@ export function ComingRows({ items }: { items: ComingItem[] }) {
         const right =
           i.kind === "test" ? (
             i.questions !== null && `${i.questions} ${i.questions === 1 ? "question" : "questions"}`
+          ) : i.total === 0 ? (
+            "No students yet"
           ) : (
             <>
               <strong>

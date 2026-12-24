@@ -100,7 +100,10 @@ export function PutBackButton({ id, name }: { id: string; name: string }) {
         const button = e.currentTarget;
         start(async () => {
           const r = await putBack(id).catch(() => ({ error: "Couldn't put it back. Check your connection and try again." }));
-          if (!r.error) focusPanel(button);
+          if (!r.error) {
+            focusPanel(button);
+            newsChanged();
+          }
           toast({ message: r.error ?? `${name} is back on Home.` });
         });
       }}

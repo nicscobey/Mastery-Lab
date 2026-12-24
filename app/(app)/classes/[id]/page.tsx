@@ -237,13 +237,11 @@ async function Dashboard({ teacherId, courseId, periodId }: { teacherId: string;
       <ClassHeader
         content={content}
         tab="dashboard"
-        aside={
-          <div className="flex flex-wrap items-center gap-2">
-            {periodFilter}
-            <Link href={newClassNewsPath(courseId)} className="btn btn-plain">
-              Post class news
-            </Link>
-          </div>
+        aside={periodFilter}
+        action={
+          <Link href={newClassNewsPath(courseId)} className="btn btn-plain">
+            Post class news
+          </Link>
         }
       />
 

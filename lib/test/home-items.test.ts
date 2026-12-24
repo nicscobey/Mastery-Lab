@@ -81,10 +81,13 @@ test("needs attention: one row for each student and period, in the group it belo
 
 test("class news: where a post is in its life, and who it's for", () => {
   const t = now.getTime();
-  assert.equal(postState({ appearsAt: null, showing: false }, t), "draft");
-  assert.equal(postState({ appearsAt: iso(20), showing: false }, t), "scheduled");
-  assert.equal(postState({ appearsAt: iso(18), showing: true }, t), "showing");
-  assert.equal(postState({ appearsAt: iso(18), showing: false }, t), "earlier");
+  assert.equal(postState({ stoppedAt: null, appearsAt: null, showing: false }, t), "draft");
+  assert.equal(postState({ stoppedAt: null, appearsAt: iso(20), showing: false }, t), "scheduled");
+  assert.equal(postState({ stoppedAt: null, appearsAt: iso(18), showing: true }, t), "showing");
+  assert.equal(postState({ stoppedAt: null, appearsAt: iso(18), showing: false }, t), "earlier");
+  // Posted a moment after this page's clock last moved.
+  assert.equal(postState({ stoppedAt: null, appearsAt: iso(19, 10, 1), showing: true }, t), "showing");
+  assert.equal(postState({ stoppedAt: iso(19, 10, 1), appearsAt: iso(19, 10, 1), showing: false }, t), "earlier");
   assert.deepEqual([[], ["Kim"], ["Kim", "Leo"], ["Kim", "Leo", "Ana"]].map(andList), ["", "Kim", "Kim and Leo", "Kim, Leo and Ana"]);
   assert.deepEqual(postClasses([{ classId: "1", courseId: "b", course: "Chemistry", period: "1" }, { classId: "2", courseId: "a", course: "Biology", period: "2" }, { classId: "3", courseId: "b", course: "Chemistry", period: "3" }]), ["Biology", "Chemistry"]);
 });

@@ -116,13 +116,12 @@ test("2. the student finds it, watches, comes back to the same second, and finis
   await serveClip(ctx);
   const page = await ctx.newPage();
 
-  // Home: in what's due next.
-  await page.goto("/");
+  // My work: in what's due next.
+  await page.goto("/my-work");
   await closeTour(page);
   await settled(page);
   const onHome = page.locator('[data-testid="student-assignment"][data-kind="video"]').filter({ hasText: title });
   await expect(onHome).toBeVisible();
-  await expect(onHome).toContainText("Video");
 
   // The class page: in Unit 2, and it opens the video.
   await page.goto(`/classes/${p2.id}/work`);
