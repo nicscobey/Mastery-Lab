@@ -705,6 +705,19 @@ begin
 end;
 $$;
 
+-- Why a teacher asked is for the admin. A student's saved grade never carries it.
+create function private.tg_grade_without_reason()
+returns trigger
+language plpgsql
+set search_path = ''
+as $$
+begin
+  new.detail := new.detail - 'reason';
+  return new;
+end;
+$$;
+create trigger grade_without_reason before insert on public.semester_grades for each row execute function private.tg_grade_without_reason();
+
 -- 5. Reminding teachers, and Home's new classes --------------------------------------
 
 -- "Remind these teachers": a line in their News, for each class whose semester
@@ -799,6 +812,34 @@ begin
   return v_id;
 end;
 $function$;
+
+-- Grades, results and question numbers were read for the current school year only. A past class opens with all of
+-- them now. The lists that say what to do (missing work, students who've gone quiet) stay with this year's open classes.
+-- Each view is changed where it stands, so whatever else it has learned since comes along.
+do $$
+declare
+  v     text;
+  v_def text;
+  v_new text;
+  c_year constant text := '(co.school_year = private.current_school_year())';
+begin
+  -- In the same transaction the names have to print the same way, whatever the connection's path.
+  perform set_config('search_path', '', true);
+  foreach v in array array['gradebook_cells', 'lab_gradebook_cells', 'test_gradebook_cells', 'video_gradebook_cells', 'hand_in_cells',
+                           'skill_proficiency_by_period', 'skill_question_stats', 'student_inactive'] loop
+    v_def := rtrim(pg_get_viewdef(format('public.%I', v)::regclass), ';');
+    v_new := replace(v_def, c_year, case when v = 'student_inactive' then '((co.school_year = private.current_school_year()) AND (co.closed_at IS NULL))' else 'true' end);
+    if v_new = v_def then
+      raise exception 'the view % no longer reads one school year', v;
+    end if;
+    execute format('create or replace view public.%I with (security_invoker = true) as %s', v, v_new);
+  end loop;
+  execute format('create or replace view public.student_missing_work with (security_invoker = true) as
+    select w.* from (%s) w
+     where exists (select 1 from public.courses co where co.id = w.course_id and co.closed_at is null and co.school_year = private.current_school_year())',
+    rtrim(pg_get_viewdef('public.student_missing_work'::regclass), ';'));
+end;
+$$;
 
 revoke all on function
   private.course_closed(uuid), private.class_closed(uuid), private.skill_closed(uuid), private.row_closed(text, jsonb), private.tg_closed_class(),

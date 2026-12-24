@@ -2,13 +2,14 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Card } from "@/app/ui/card";
 import { MeetsCell, YearMenu } from "@/app/ui/admin-meets";
+import { WaitingClass } from "@/app/ui/admin-waiting-class";
 import { AdminPageFrame, requireAdmin } from "@/app/ui/admin-top";
 import { ReopenClass } from "@/app/ui/admin-reopen-class";
 import { primaryButtonClass } from "@/app/ui/form-styles";
 import { Message } from "@/app/ui/message";
 import { formatSchoolYear, normalizeSchoolYear } from "@/lib/school-year";
 import { classCount, meetsText, periodsText, yearAfter, yearLabel } from "@/lib/school-years";
-import { getPlannedClasses, getSchoolYears, getYearClasses } from "@/lib/school-years-data";
+import { getPlannedClasses, getSchoolYears, getTeachers, getYearClasses } from "@/lib/school-years-data";
 
 export const metadata: Metadata = {
   title: "Admin: Classes",
@@ -38,6 +39,7 @@ async function Classes({ asked, made }: { asked: string | null; made: number }) 
   const known = years.some((y) => y.year === yearAfter(current)) ? years : [{ year: yearAfter(current), closedAt: null }, ...years];
   const year = known.find((y) => y.year === asked)?.year ?? current;
   const [classes, waiting] = await Promise.all([getYearClasses(year), getPlannedClasses(year)]);
+  const teachers = waiting.length > 0 ? await getTeachers() : [];
   const closed = Boolean(known.find((y) => y.year === year)?.closedAt);
   return (
     <div className="space-y-4">
@@ -68,7 +70,9 @@ async function Classes({ asked, made }: { asked: string | null; made: number }) 
                 {waiting.map((c) => (
                   <tr key={c.id} data-testid="waiting-class">
                     <td className="px-3 py-2 font-semibold">{c.name}</td>
-                    <td className="px-3 py-2">No teacher yet</td>
+                    <td className="px-3 py-2">
+                      <WaitingClass id={c.id} name={c.name} teachers={teachers} />
+                    </td>
                     <td className="px-3 py-2">{c.periods}</td>
                     <td className="px-3 py-2">0</td>
                     <td className="px-3 py-2">{meetsText(c)}</td>

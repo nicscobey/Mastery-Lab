@@ -62,6 +62,14 @@ async function SyllabusTab({ id, preview }: { id: string; preview: boolean }) {
         </>
       );
     }
+    if (content.course.closedAt) {
+      return (
+        <div className="space-y-6">
+          <ClassHeader content={content} tab="syllabus" />
+          <SyllabusRead name={content.course.name} syllabus={data.syllabus} files={data.files} />
+        </div>
+      );
+    }
     const work = await getOpenWork("syllabus", id);
     return (
       <div className="space-y-6">

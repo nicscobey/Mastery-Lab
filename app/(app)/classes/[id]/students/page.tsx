@@ -35,6 +35,7 @@ async function Students({ courseId, periodId }: { courseId: string; periodId: st
   const data = await getClassStudents(user.id, courseId);
   if (!data) notFound();
   const { content, periods } = data;
+  const closed = content.course.closedAt !== null;
 
   // A selected period may be archived (from an old link); the chips list open ones.
   const selected = periods.find((p) => p.id === periodId) ?? null;
@@ -67,16 +68,18 @@ async function Students({ courseId, periodId }: { courseId: string; periodId: st
           <h2 id="periods" className="text-xl font-bold text-slate-900">
             {selected ? "Period" : "Periods"}
           </h2>
-          <Link href={managePeriodsPath(courseId)} className={secondaryButtonClass}>
-            Manage periods
-          </Link>
+          {!closed && (
+            <Link href={managePeriodsPath(courseId)} className={secondaryButtonClass}>
+              Manage periods
+            </Link>
+          )}
         </div>
         {cards.length === 0 ? (
           <div className="empty-state px-5 py-6 text-sm">
             This class has no open periods. Add one from Manage periods.
           </div>
         ) : (
-          cards.map((p) => <ClassCodeCard key={p.id} period={p} />)
+          cards.map((p) => <ClassCodeCard key={p.id} period={p} closed={closed} />)
         )}
       </section>
 
@@ -84,10 +87,11 @@ async function Students({ courseId, periodId }: { courseId: string; periodId: st
         courseId={courseId}
         rows={rows}
         removed={removed}
+        closed={closed}
         unitTitle={data.currentUnit?.title ?? null}
         studentHref={studentHref}
         emptyText={
-          selected
+          closed ? "No students were in it." : selected
             ? `No students in ${selected.label} yet. Share its class code to get started.`
             : "No students yet. Share a class code to get started."
         }

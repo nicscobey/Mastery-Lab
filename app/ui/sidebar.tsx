@@ -10,7 +10,7 @@ import { waitingBy } from "@/lib/needs-grading";
 import { getWorkToGrade } from "@/lib/needs-grading-data";
 import { getClassChoices } from "@/lib/class-content";
 import { getStudentCourses } from "@/lib/student-pages-data";
-import { schoolYearFor } from "@/lib/school-year";
+import { formatSchoolYear, schoolYearFor } from "@/lib/school-year";
 import { SignOutButton } from "@/app/ui/sign-out-button";
 
 function roleLabel(user: { isAdmin: boolean; isTeacher: boolean; isParent: boolean }) {
@@ -86,9 +86,10 @@ async function RoleNav({ slim }: { slim: boolean }) {
   const waiting = waitingBy(toGrade ?? [], "courseId");
   const thisYear = schoolYearFor(new Date());
   const classes = open
-    .filter((c) => c.schoolYear === thisYear)
-    .sort((a, b) => a.name.localeCompare(b.name))
-    .map((c) => ({ id: c.id, name: c.name, toGrade: waiting[c.id] }));
+    // Next year's too, once the school adds them.
+    .filter((c) => c.schoolYear >= thisYear)
+    .sort((a, b) => a.schoolYear.localeCompare(b.schoolYear) || a.name.localeCompare(b.name))
+    .map((c) => ({ id: c.id, name: c.schoolYear === thisYear ? c.name : `${c.name}, ${formatSchoolYear(c.schoolYear)}`, toGrade: waiting[c.id] }));
   return <NavLinks slim={slim} teacher classes={classes} admin={user.isAdmin} family={user.isParent} />;
 }
 

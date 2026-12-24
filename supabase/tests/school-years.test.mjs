@@ -302,6 +302,25 @@ test('a mistake in a closed class’s grade: the teacher asks, an admin approves
   assert.equal(percent, 95);
 });
 
+test('a class from an earlier year still shows its grades and results; what needs doing is only this year’s', async () => {
+  const x = await classWithWork(next(YEAR, -1));
+  await practice(s, x.kim, x.assignment, 3);
+  await handIn(x);
+  const read = async () => ({
+    practice: (await s.as(x.t, 'select 1 from public.gradebook_cells where course_id = $1', [x.c])).length,
+    tests: (await s.as(x.t, 'select 1 from public.test_gradebook_cells where course_id = $1', [x.c])).length,
+    skills: (await s.as(x.t, 'select 1 from public.skill_proficiency_by_period where course_id = $1', [x.c])).length > 0,
+  });
+  assert.deepEqual(await read(), { practice: 1, tests: 1, skills: true });
+  await closeYear(next(YEAR, -1));
+  assert.deepEqual(await read(), { practice: 1, tests: 1, skills: true });
+  const other = await createTeacher(s, admin);
+  assert.deepEqual(await s.as(other, 'select 1 from public.gradebook_cells where course_id = $1', [x.c]), []);
+  await s.owner("update public.assignments set due_at = now() - interval '1 day', opens_at = now() - interval '9 days', original_due_at = now() - interval '1 day' where id = $1", [x.assignment]).catch(() => {});
+  assert.deepEqual(await s.as(x.t, 'select 1 from public.student_missing_work'), []);
+  assert.deepEqual(await s.as(x.t, 'select 1 from public.student_inactive'), []);
+});
+
 test('every table that belongs to a class is either guarded, or listed here with why not', async () => {
   const fine = {
     attention_dismissals: 'the teacher’s own list', canvas_links: 'written only by an import, which is guarded', assignment_progress: 'follows the attempts, which are guarded', assignment_results: 'follows the attempts, which are guarded',

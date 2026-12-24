@@ -2,6 +2,7 @@ import { PageTabs, PagePicker } from "@/app/ui/page-tabs";
 import { SeeAsStudent } from "@/app/ui/see-as-student";
 import { PageTop, PageSkeleton } from "@/app/ui/page-top";
 import { StatusBadge } from "@/app/ui/student-class-list";
+import { ClosedClassHeader } from "@/app/ui/closed-class-header";
 import type { ClassFrame } from "@/lib/class-content";
 import { ShareToGrade } from "@/app/ui/to-grade-count";
 import { waitingBy } from "@/lib/needs-grading";
@@ -23,6 +24,7 @@ export async function ClassHeader({
   /** A button beside "See as a student". Not on a phone held sideways: the bar there is one slim row, and the class's name needs it. */
   action?: React.ReactNode;
 }) {
+  if (content.course.closedAt) return <ClosedClassHeader content={content} tab={tab} aside={aside} />;
   const { course, periods, units } = content;
   const toGrade = await getWorkToGrade();
   const byClass = toGrade && waitingBy(toGrade, "courseId");

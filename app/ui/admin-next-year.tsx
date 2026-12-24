@@ -50,7 +50,7 @@ export function NextYearForm({ year, terms: startTerms, start, thisYear, classes
     <div className="mx-auto max-w-3xl space-y-4" data-testid="next-year-form">
       <div className="panel divide-y divide-slate-300 text-sm">
         <section className="space-y-2 px-4 py-4">
-          <h2 className="panel-title" id={`${id}-1`}>
+          <h2 className="text-base font-bold text-navy" id={`${id}-1`}>
             1. When are grades given?
           </h2>
           <div className="segments" role="group" aria-labelledby={`${id}-1`}>
@@ -64,7 +64,7 @@ export function NextYearForm({ year, terms: startTerms, start, thisYear, classes
         </section>
         <section className="space-y-3 px-4 py-4">
           <div>
-            <h2 className="panel-title">2. Check the dates</h2>
+            <h2 className="text-base font-bold text-navy">2. Check the dates</h2>
             <p>{FROM[start.from]}</p>
           </div>
           {row("Semester 1", <>{input("Semester 1: Starts", dates.startsOn, (startsOn) => setDates((d) => ({ ...d, startsOn })))}{terms === "quarters" && input("Quarter 1: Quarter 1 ends", q1, setQ1)}{input("Semester 1: Ends", dates.s1EndsOn, (s1EndsOn) => setDates((d) => ({ ...d, s1EndsOn })))}</>)}
@@ -72,7 +72,7 @@ export function NextYearForm({ year, terms: startTerms, start, thisYear, classes
           {terms === "year" && <p>With one grade for the year, the semesters are for classes that meet for only one of them.</p>}
         </section>
         <section className="space-y-3 px-4 py-4">
-          <h2 className="panel-title">3. Make the classes</h2>
+          <h2 className="text-base font-bold text-navy">3. Make the classes</h2>
           <ChoiceList
             label="Make the classes"
             hideLabel

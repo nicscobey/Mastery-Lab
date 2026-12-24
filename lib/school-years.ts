@@ -138,7 +138,8 @@ export function wholeYear(y: SchoolYear, current: string): { says: string; canCl
   if (y.year > current) return { says: "It hasn’t started.", canClose: false };
   if (y.left.length === 0) {
     if (y.dates && y.dates.today <= y.dates.endsOn) return { says: `Its last day is ${dayText(y.dates.endsOn)}. You can close it after that.`, canClose: false };
-    return { says: y.dates ? "Every semester is closed, so you can close the year." : "You can close it when the school year is over.", canClose: true };
+    if (y.dates) return { says: "Every semester is closed, so you can close the year.", canClose: true };
+    return { says: y.year < current ? "It’s over, so you can close it." : "You can close it when the school year is over.", canClose: true };
   }
   return { says: y.left.some((l) => l.term > 2) ? "You can close it once every quarter and semester is closed." : "You can close it once both semesters are closed.", canClose: false };
 }

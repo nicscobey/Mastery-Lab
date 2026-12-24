@@ -429,18 +429,20 @@ as $$
    where co.id = p_course_id;
 $$;
 
-create function public.copy_class(p_from_id uuid, p_course_id uuid, p_unit_ids uuid[] default null, p_with_dates boolean default true)
+-- The copying itself: everything, some units, or some things. Both classes are the same teacher's; who's asking is
+-- the caller's to check (copy_class; and moving a class to another teacher, which an admin does).
+create function private.copy_course(p_from_id uuid, p_course_id uuid, p_unit_ids uuid[] default null, p_with_dates boolean default true,
+                                    p_activity_ids uuid[] default null)
 returns jsonb
 language plpgsql
-security definer
 set search_path = ''
 as $$
 declare
-  v_uid    uuid := private.require_role('teacher');
+  v_uid    uuid;
   v_from   public.courses;
   v_to     public.courses;
   v_copy   uuid;
-  v_whole  boolean := p_unit_ids is null;
+  v_whole  boolean := p_unit_ids is null and p_activity_ids is null;
   v_empty  boolean;
   v_days   integer;
   v_zone   text;
@@ -456,23 +458,29 @@ begin
     raise exception 'mastery_lab: choose a different class to copy from' using errcode = '22023';
   end if;
   -- Both in id order, so two copies can't deadlock.
-  perform 1 from public.courses co where co.id in (p_from_id, p_course_id) and co.teacher_id = v_uid order by co.id for no key update;
-  select * into v_from from public.courses co where co.id = p_from_id and co.teacher_id = v_uid;
-  select * into v_to from public.courses co where co.id = p_course_id and co.teacher_id = v_uid;
-  if v_from.id is null or v_to.id is null then
+  perform 1 from public.courses co where co.id in (p_from_id, p_course_id) order by co.id for no key update;
+  select * into v_from from public.courses co where co.id = p_from_id;
+  select * into v_to from public.courses co where co.id = p_course_id;
+  v_uid := v_from.teacher_id;
+  if v_from.id is null or v_to.id is null or v_to.teacher_id <> v_uid then
     perform private.deny();
   end if;
   if v_to.closed_at is not null or v_to.archived_at is not null then
     raise exception 'mastery_lab: that class is closed' using errcode = '55000';
   end if;
-  if not v_whole and (cardinality(p_unit_ids) = 0
+  if p_activity_ids is not null and (cardinality(p_activity_ids) = 0
+       or exists (select 1 from unnest(p_activity_ids) x(id) where not exists (select 1 from public.activities a where a.id = x.id and a.course_id = v_from.id))) then
+    raise exception 'mastery_lab: choose something to copy' using errcode = '22023';
+  end if;
+  if p_unit_ids is not null and (cardinality(p_unit_ids) = 0
        or exists (select 1 from unnest(p_unit_ids) x(id) where not exists (select 1 from public.units u where u.id = x.id and u.course_id = v_from.id))) then
     raise exception 'mastery_lab: choose at least one unit' using errcode = '22023';
   end if;
   -- Pressed twice: the first copy is the answer.
   select k.result || jsonb_build_object('copy_id', k.id) into v_result from public.class_copies k
    where k.course_id = v_to.id and k.from_id = v_from.id and k.whole = v_whole and k.undone_at is null and k.created_at > now() - interval '30 seconds'
-     and (v_whole or (k.result -> 'unit_ids') = to_jsonb(p_unit_ids)) limit 1;
+     and (v_whole or ((k.result -> 'unit_ids') is not distinct from coalesce(to_jsonb(p_unit_ids), 'null'::jsonb)
+                      and (k.result -> 'activity_ids') is not distinct from coalesce(to_jsonb(p_activity_ids), 'null'::jsonb))) limit 1;
   if v_result is not null then
     return v_result;
   end if;
@@ -490,7 +498,7 @@ begin
     select g.id into v_id from public.gradebook_categories g where g.course_id = v_to.id and lower(btrim(g.name)) = lower(btrim(r.name)) order by g.position limit 1;
     if v_id is not null then
       insert into public.class_copy_items (copy_id, kind, source_id, target_id, kept) values (v_copy, 'category', r.id, v_id, true);
-    elsif v_whole or v_empty or exists (select 1 from public.activities a where a.category_id = r.id and a.unit_id = any (p_unit_ids)) then
+    elsif v_whole or v_empty or exists (select 1 from public.activities a where a.category_id = r.id and (a.unit_id = any (p_unit_ids) or a.id = any (p_activity_ids))) then
       insert into public.gradebook_categories (teacher_id, course_id, name, weight, drop_lowest, position)
       values (v_uid, v_to.id, r.name, case when v_empty then r.weight else 0 end, case when v_empty then r.drop_lowest else 0 end,
               coalesce((select max(g.position) from public.gradebook_categories g where g.course_id = v_to.id), 0) + 1)
@@ -530,6 +538,16 @@ begin
     values (v_to.id, v_uid, r.title, v_pos, true, r.overview_html, r.overview_text) returning id into v_unit;
     insert into public.class_copy_items (copy_id, kind, source_id, target_id) values (v_copy, 'unit', r.id, v_unit);
   end loop;
+  -- One thing goes in the unit with the same name, or a new hidden one, so it's where the teacher will look.
+  for r in select distinct u.id, u.title, u.position from public.activities a join public.units u on u.id = a.unit_id where a.id = any (p_activity_ids) order by u.position loop
+    select u.id into v_unit from public.units u where u.course_id = v_to.id and lower(btrim(u.title)) = lower(btrim(r.title)) order by u.position limit 1;
+    v_id := v_unit;
+    if v_unit is null then
+      v_pos := v_pos + 1;
+      insert into public.units (course_id, teacher_id, title, position, hidden) values (v_to.id, v_uid, r.title, v_pos, true) returning id into v_unit;
+    end if;
+    insert into public.class_copy_items (copy_id, kind, source_id, target_id, kept) values (v_copy, 'unit', r.id, v_unit, v_id is not null);
+  end loop;
   for r in
     select x.id, x.unit_id from (
       select lo.id, lo.unit_id, lo.position from public.learning_objectives lo where lo.course_id = v_from.id and lo.kind = 'skill' and lo.archived_at is null
@@ -544,11 +562,16 @@ begin
   end loop;
   for r in
     select a.id, a.kind, a.unit_id from public.activities a left join public.units u on u.id = a.unit_id
-     where a.course_id = v_from.id and (v_whole or a.unit_id = any (p_unit_ids))
+     where a.course_id = v_from.id and (v_whole or a.unit_id = any (p_unit_ids) or a.id = any (p_activity_ids))
      order by u.position nulls last, a.position, a.id
   loop
     v_id := private.copy_activity(v_copy, r.id, v_to.id, private.copied(v_copy, 'unit', r.unit_id), v_days);
   end loop;
+  -- On its own, a page or a note waits for the teacher to show it, even in a unit students see.
+  if p_activity_ids is not null then
+    update public.resources x set visible = false from public.class_copy_items i where i.copy_id = v_copy and i.kind = 'resource' and x.id = i.target_id and x.visible;
+    update public.unit_notes x set visible = false from public.class_copy_items i where i.copy_id = v_copy and i.kind = 'note' and x.id = i.target_id and x.visible;
+  end if;
   -- A question saved for a test last year was in practice by the end of it. If a skill can't do without, it stays in practice.
   delete from public.assessment_question_holds h
    using public.class_copy_items i, public.questions q
@@ -574,7 +597,7 @@ begin
   end loop;
 
   if p_with_dates then
-    for r in select d.* from public.course_dates d join public.class_copy_items i on i.copy_id = v_copy and i.kind = 'unit' and i.source_id = d.unit_id loop
+    for r in select d.* from public.course_dates d join public.class_copy_items i on i.copy_id = v_copy and i.kind = 'unit' and not i.kept and p_activity_ids is null and i.source_id = d.unit_id loop
       insert into public.course_dates (teacher_id, unit_id, title, note) values (v_uid, private.copied(v_copy, 'unit', r.unit_id), r.title, r.note) returning id into v_id;
       insert into public.class_copy_items (copy_id, kind, source_id, target_id) values (v_copy, 'date', r.id, v_id);
       insert into public.course_date_periods (date_id, class_id, on_date)
@@ -597,12 +620,31 @@ begin
   perform private.renumber_skills(v_to.id, null);
 
   v_result := (select jsonb_build_object(
-      'units', count(*) filter (where i.kind = 'unit'), 'items', count(*) filter (where i.kind = 'activity'),
+      'units', count(*) filter (where i.kind = 'unit' and not i.kept), 'items', count(*) filter (where i.kind = 'activity'),
       'questions', count(*) filter (where i.kind = 'question' and not i.kept), 'news', count(*) filter (where i.kind = 'post'),
-      'dated', v_dated, 'undated', v_undated, 'unit_ids', to_jsonb(p_unit_ids))
+      'dated', v_dated, 'undated', v_undated, 'unit_ids', to_jsonb(p_unit_ids), 'activity_ids', to_jsonb(p_activity_ids),
+      'unit_id', (select u.target_id from public.class_copy_items u where u.copy_id = v_copy and u.kind = 'unit' and p_activity_ids is not null limit 1))
       from public.class_copy_items i where i.copy_id = v_copy);
   update public.class_copies k set result = v_result where k.id = v_copy;
   return v_result || jsonb_build_object('copy_id', v_copy);
+end;
+$$;
+
+-- "Copy in a past class", "Only some units", and "Copy into…" on one thing: between the teacher's own classes.
+create function public.copy_class(p_from_id uuid, p_course_id uuid, p_unit_ids uuid[] default null, p_with_dates boolean default true, p_activity_ids uuid[] default null)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_uid uuid := private.require_role('teacher');
+begin
+  if (select count(*) from public.courses co where co.id in (p_from_id, p_course_id) and co.teacher_id = v_uid)
+     <> (case when p_from_id = p_course_id then 1 else 2 end) then
+    perform private.deny();
+  end if;
+  return private.copy_course(p_from_id, p_course_id, p_unit_ids, p_with_dates, p_activity_ids);
 end;
 $$;
 
@@ -635,9 +677,9 @@ begin
     raise exception 'mastery_lab: students have started the copied work, so the copy can''t be undone' using errcode = '55000';
   end if;
   -- Work, skills or questions added to what was copied would go with it.
-  if exists (select 1 from public.activities a join public.class_copy_items u on u.copy_id = k.id and u.kind = 'unit' and u.target_id = a.unit_id
+  if exists (select 1 from public.activities a join public.class_copy_items u on u.copy_id = k.id and u.kind = 'unit' and not u.kept and u.target_id = a.unit_id
               where not exists (select 1 from public.class_copy_items i where i.copy_id = k.id and i.kind = 'activity' and i.target_id = a.id))
-     or exists (select 1 from public.learning_objectives lo join public.class_copy_items u on u.copy_id = k.id and u.kind = 'unit' and u.target_id = lo.unit_id
+     or exists (select 1 from public.learning_objectives lo join public.class_copy_items u on u.copy_id = k.id and u.kind = 'unit' and not u.kept and u.target_id = lo.unit_id
                  where not exists (select 1 from public.class_copy_items i where i.copy_id = k.id and i.kind = 'skill' and i.target_id = lo.id))
      or exists (select 1 from public.questions q join public.class_copy_items o on o.copy_id = k.id and o.kind in ('skill', 'test_skill') and not o.kept and o.target_id = q.objective_id
                  where not exists (select 1 from public.class_copy_items i where i.copy_id = k.id and i.kind = 'question' and i.target_id = q.id)) then
@@ -725,13 +767,48 @@ begin
 end;
 $$;
 
+-- What My Classes and Home say around the teacher's classes: each year's days, who makes classes (names only), which
+-- classes have nothing in them yet, and what was copied into them.
+create function public.my_class_years()
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+declare
+  v_uid uuid := private.require_role('teacher');
+begin
+  return jsonb_build_object(
+    'current', private.current_school_year(),
+    'today', (now() at time zone coalesce((select t.time_zone from public.term_dates t where t.school_year = private.current_school_year() and t.course_id is null), 'America/Los_Angeles'))::date,
+    'admins', (select coalesce(jsonb_agg(x.name order by x.name), '[]'::jsonb)
+                 from (select distinct p.display_name as name from public.user_roles r join public.profiles p on p.id = r.user_id
+                        where r.role = 'admin' and r.user_id <> v_uid order by 1 limit 3) x),
+    'years', (select coalesce(jsonb_agg(jsonb_build_object('school_year', t.school_year, 'starts_on', t.starts_on, 's1_ends_on', t.s1_ends_on, 'ends_on', t.ends_on)
+                                        order by t.school_year), '[]'::jsonb)
+                from public.term_dates t where t.course_id is null
+                 and exists (select 1 from public.courses co where co.teacher_id = v_uid and co.school_year = t.school_year)),
+    'empty', (select coalesce(jsonb_agg(co.id), '[]'::jsonb) from public.courses co
+               where co.teacher_id = v_uid and co.archived_at is null and co.closed_at is null
+                 and not exists (select 1 from public.activities a where a.course_id = co.id)
+                 and not exists (select 1 from public.units u where u.course_id = co.id)
+                 and not exists (select 1 from public.learning_objectives lo where lo.course_id = co.id)),
+    'copied', (select coalesce(jsonb_object_agg(k.course_id, jsonb_build_object('name', f.name, 'school_year', f.school_year)), '{}'::jsonb)
+                 from (select distinct on (x.course_id) x.course_id, x.from_id from public.class_copies x
+                        where x.teacher_id = v_uid and x.whole and x.undone_at is null order by x.course_id, x.created_at desc) k
+                 join public.courses f on f.id = k.from_id));
+end;
+$$;
+
 revoke all on function
   private.copied(uuid, text, uuid), private.class_starts_on(uuid), private.days_later(timestamptz, integer, text),
   private.copy_questions(uuid, uuid, uuid, uuid), private.copy_skill_in(uuid, uuid, uuid, uuid),
   private.copy_activity(uuid, uuid, uuid, uuid, integer), private.copy_rubric_in(uuid, uuid, uuid),
   private.copy_dates(uuid, uuid, integer, text), private.course_choices(public.courses), private.set_course_choices(uuid, jsonb),
-  public.copy_class(uuid, uuid, uuid[], boolean), public.undo_class_copy(uuid), public.class_copy_choices(uuid)
+  private.copy_course(uuid, uuid, uuid[], boolean, uuid[]),
+  public.copy_class(uuid, uuid, uuid[], boolean, uuid[]), public.undo_class_copy(uuid), public.class_copy_choices(uuid), public.my_class_years()
   from public, anon, authenticated, service_role;
 grant execute on function
-  public.copy_class(uuid, uuid, uuid[], boolean), public.undo_class_copy(uuid), public.class_copy_choices(uuid)
+  public.copy_class(uuid, uuid, uuid[], boolean, uuid[]), public.undo_class_copy(uuid), public.class_copy_choices(uuid), public.my_class_years()
   to authenticated;

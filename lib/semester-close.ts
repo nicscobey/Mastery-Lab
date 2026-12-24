@@ -96,6 +96,8 @@ export type Closing = {
   changed: { studentId: string; name: string; saved: Shown; now: Shown; asked: "waiting" | "declined" | null }[];
   /** Saved grades of students who have left the class. */
   left: { studentId: string; name: string; saved: Shown }[];
+  /** Every saved grade, by name, and what was asked for that an admin hasn't answered. */
+  saved: { studentId: string; name: string; saved: Shown; asked: Shown | null }[];
 };
 
 export function closingOf(state: SemesterState | null, term: Term | null, now: { name: string; grade: SavedGrade }[]): Closing | null {
@@ -117,6 +119,10 @@ export function closingOf(state: SemesterState | null, term: Term | null, now: {
   return {
     term: t.term, readyAt: t.readyAt, closedAt: t.closedAt, toGrade: t.toGrade, unshared: t.unshared, changed,
     left: t.readyAt ? [...saved.values()].filter((g) => !g.here && g.overall !== null).map((g) => ({ studentId: g.studentId, name: g.name, saved: g })) : [],
+    saved: [...saved.values()].sort((a, b) => a.name.localeCompare(b.name)).map((g) => {
+      const r = requests.get(g.studentId);
+      return { studentId: g.studentId, name: g.name, saved: { overall: g.overall, letter: g.letter }, asked: r?.approved === null ? { overall: r.overall, letter: r.letter } : null };
+    }),
   };
 }
 

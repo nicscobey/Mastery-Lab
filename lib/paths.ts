@@ -36,6 +36,8 @@ export const classOverviewPath = (courseId: string) => `/classes/${courseId}/ove
 /** A student's Unit work; `unit` opens one unit, `view` one way of listing it. */
 export const classWorkPath = (courseId: string, options: { unit?: string | null; view?: "list" | "week" | null } = {}) =>
   withQuery(`/classes/${courseId}/work`, { unit: options.unit, view: options.view }) + (options.unit ? `#unit-${options.unit}` : "");
+/** "Copy in a past class", into this one; `from` picks it, `unit` ticks one of its units. */
+export const copyInPath = (courseId: string, options: { from?: string | null; unit?: string | null } = {}) => withQuery(`/classes/${courseId}/copy`, options);
 /** The Units tab; `show` opens it on one filter (the old Reviews and Question Bank lists land here). */
 export const classUnitsPath = (courseId: string, show?: "practice" | "labs" | "tests" | "videos" | "handins" | "resources" | "skills") =>
   withQuery(`/classes/${courseId}/units`, { show });

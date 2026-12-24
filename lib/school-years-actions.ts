@@ -96,3 +96,15 @@ export async function saveMeets(courseId: string, value: string): Promise<Result
   const { error, retry } = await call("admin_set_meets", { p_course_id: courseId, p_runs: m.runs, p_quarters: m.quarters });
   return { error, retry };
 }
+
+/** A class with no teacher yet: gives it one, or takes it off the list. */
+export async function givePlannedClass(id: string, teacherId: string): Promise<Result> {
+  if (!isUuid(id) || !isUuid(teacherId)) return old;
+  const { error, retry } = await call("admin_give_planned_class", { p_planned_class_id: id, p_teacher_id: teacherId });
+  return { error, retry };
+}
+export async function dropPlannedClass(id: string): Promise<Result> {
+  if (!isUuid(id)) return old;
+  const { error, retry } = await call("admin_drop_planned_class", { p_planned_class_id: id });
+  return { error, retry };
+}

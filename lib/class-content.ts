@@ -167,6 +167,8 @@ export type ClassContent = {
     subject: string;
     schoolYear: string;
     archived: boolean;
+    /** When its school year was closed (docs/school-years-design.md §7): it opens, and nothing in it changes. */
+    closedAt: string | null;
     currentUnitId: string | null;
   };
   periods: ClassPeriod[];
@@ -218,7 +220,7 @@ type Db = Awaited<ReturnType<typeof createClient>>;
 /** The frame's three queries: the teacher's classes, this one's periods, and its units. */
 const frameQueries = (supabase: Db, teacherId: string, courseId: string) =>
   [
-    supabase.from("courses").select("id, name, subject, school_year, archived_at, current_unit_id").eq("teacher_id", teacherId),
+    supabase.from("courses").select("id, name, subject, school_year, archived_at, closed_at, current_unit_id").eq("teacher_id", teacherId),
     supabase
       .from("class_progress_summary")
       .select("class_id, name, section, archived, active_students")
@@ -228,7 +230,7 @@ const frameQueries = (supabase: Db, teacherId: string, courseId: string) =>
   ] as const;
 
 type FrameRows = {
-  course: { id: string; name: string; subject: string; school_year: string; archived_at: string | null; current_unit_id: string | null };
+  course: { id: string; name: string; subject: string; school_year: string; archived_at: string | null; closed_at: string | null; current_unit_id: string | null };
   periods: { class_id: string; name: string; section: string | null; archived: boolean; active_students: number | string }[];
   units: { id: string; title: string; position: number; hidden: boolean; shows_at: string | null; overview_html: string | null }[];
 };
@@ -240,6 +242,7 @@ const toFrame = ({ course, periods, units }: FrameRows): ClassFrame => ({
     subject: course.subject,
     schoolYear: course.school_year,
     archived: course.archived_at !== null,
+    closedAt: course.closed_at,
     currentUnitId: course.current_unit_id,
   },
   periods: periods
@@ -899,7 +902,7 @@ export async function getClassChoices(teacherId: string): Promise<{ id: string; 
   await io();
   const supabase = await createClient();
   const [courses, units] = await Promise.all([
-    supabase.from("courses").select("id, name, school_year").eq("teacher_id", teacherId).is("archived_at", null),
+    supabase.from("courses").select("id, name, school_year").eq("teacher_id", teacherId).is("archived_at", null).is("closed_at", null),
     supabase.from("units").select("id, course_id, title, position").eq("teacher_id", teacherId).order("position"),
   ]);
   if (courses.error || units.error) throw new Error("Could not load your classes.");

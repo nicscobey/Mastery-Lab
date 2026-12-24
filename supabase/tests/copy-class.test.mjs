@@ -204,3 +204,45 @@ test('undo takes back everything the copy made; not once a student has started, 
   // Nothing else may delete a practice or a skill.
   await rejects(s.owner('delete from public.reviews where id = $1', [x.review]), '55000');
 });
+
+test('one thing: into the unit with the same name, or a new hidden one, with its skill; not showing until the teacher says', async () => {
+  const x = await setup();
+  const act = async (column, id) => (await s.owner(`select id from public.activities where ${column} = $1`, [id]))[0].id;
+  const item = async (id) => (await one(x.t, 'select public.copy_class($1, $2, null, true, array[$3::uuid]) as r', [x.old.courseId, x.now.courseId, id])).r;
+  const page = await act('resource_id', x.page);
+  const first = await item(page);
+  assert.deepEqual([first.units, first.items], [1, 1]);
+  assert.equal((await s.owner('select r.visible from public.activities a join public.resources r on r.id = a.resource_id where a.course_id = $1', [x.now.courseId]))[0].visible, false);
+  const second = await item(await act('review_id', x.review));
+  assert.deepEqual([second.units, second.items, second.unit_id], [0, 1, first.unit_id], 'the same unit again');
+  assert.deepEqual((await list(x.now.courseId)).map((a) => [a.unit, a.kind, a.category]), [['Unit 1', 'resource', null], ['Unit 1', 'practice', 'Work']]);
+  // Undoing one leaves the other, and the unit it's in.
+  await s.as(x.t, 'select public.undo_class_copy($1)', [second.copy_id]);
+  assert.deepEqual((await list(x.now.courseId)).map((a) => a.kind), ['resource']);
+  await rejects(item(await act('review_id', (await setup()).review)), '22023', /choose something/);
+});
+
+test('an admin’s own work can copy a class for its teacher, who isn’t the one signed in', async () => {
+  const x = await setup();
+  await s.begin(null);
+  const [{ r }] = await s.query('select private.copy_course($1, $2, null, false) as r', [x.old.courseId, x.now.courseId]).then((q) => q.rows ?? q);
+  await s.commit();
+  assert.deepEqual([r.units, r.items, r.dated], [2, 9, 0]);
+  await rejects(one(x.t, 'select private.copy_course($1, $2)', [x.old.courseId, x.now.courseId]), '42501');
+});
+
+test('My Classes: which classes are empty, what was copied in, and who to ask for one', async () => {
+  const x = await setup();
+  const read = async (uid) => (await one(uid, 'select public.my_class_years() as r')).r;
+  const before = await read(x.t);
+  assert.deepEqual(before.empty, [x.now.courseId]);
+  assert.deepEqual(before.copied, {});
+  assert.ok(before.admins.length >= 1 && before.admins.every((n) => typeof n === 'string'));
+  await copy(x);
+  const after = await read(x.t);
+  assert.deepEqual(after.empty, []);
+  assert.deepEqual(after.copied, { [x.now.courseId]: { name: 'Honors Chemistry', school_year: '2025-26' } });
+  const other = await createTeacher(s, admin);
+  assert.deepEqual((await read(other)).empty, []);
+  await rejects(read(await enrollStudent(s, x.now.periods[0].code)), '42501');
+});

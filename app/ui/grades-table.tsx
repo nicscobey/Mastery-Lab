@@ -36,6 +36,7 @@ export function GradesTable({ grades, courseId, policy }: { grades: ClassGrades;
   const grid: GridData = {
     courseId,
     policy,
+    locked: grades.content.course.closedAt !== null,
     closed: grades.closing?.closedAt ? (grades.closing.term ? termName(grades.closing.term) : "This class") : null,
     columns: columns.map((c) => ({ id: c.activityId, title: c.title, kind: c.kind, as: shownAs(c).as, worth: c.worth })),
     rows: groups.flatMap((g) =>
@@ -81,7 +82,7 @@ export function GradesTable({ grades, courseId, policy }: { grades: ClassGrades;
                   <span className="text-xs text-slate-600">
                     {!c.graded ? "No grade" : c.worth > 0 ? `${Number(c.worth.toFixed(2))} ${c.worth === 1 ? "point" : "points"}` : null}
                   </span>
-                  <ColumnMenu
+                  {grades.content.course.closedAt === null && <ColumnMenu
                     courseId={courseId}
                     activityId={c.activityId}
                     title={c.title}
@@ -95,7 +96,7 @@ export function GradesTable({ grades, courseId, policy }: { grades: ClassGrades;
                     scores={c.graded ? { filled: c.filled, curved: c.curved, notCurved: c.notCurved } : null}
                     work={workOf(courseId, c)}
                     share={shareOf(courseId, c)}
-                  />
+                  />}
                 </span>
                 <ColumnEdge column={c.activityId} title={c.title} />
               </th>

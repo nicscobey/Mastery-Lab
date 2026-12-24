@@ -1,5 +1,6 @@
 import { toRuns, type Runs } from "@/lib/course-form";
 import { io } from "next/cache";
+import { toQuarters, type Quarter } from "@/lib/school-years";
 import { createClient } from "@/lib/supabase/server";
 
 // Read-only class queries. Every query runs as the signed-in user, so RLS
@@ -92,6 +93,10 @@ export type TeacherCourse = {
   /** The class color students see beside its name (a palette name, lib/student-home.ts). */
   color: string;
   runs: Runs;
+  /** Only these quarters; null for a semester or the year. */
+  quarters: Quarter[] | null;
+  /** When its school year was closed: it opens, and nothing in it changes. */
+  closedAt: string | null;
   archived: boolean;
   periods: TeacherPeriod[];
   activeStudents: number;
@@ -102,7 +107,7 @@ export async function getTeacherCourses(teacherId: string): Promise<TeacherCours
   await io();
   const supabase = await createClient();
   const [courses, periods] = await Promise.all([
-    supabase.from("courses").select("id, name, subject, school_year, color, runs, archived_at").eq("teacher_id", teacherId),
+    supabase.from("courses").select("id, name, subject, school_year, color, runs, quarters, closed_at, archived_at").eq("teacher_id", teacherId),
     supabase
       .from("class_progress_summary")
       .select("class_id, course_id, name, section, archived, active_students")
@@ -132,6 +137,8 @@ export async function getTeacherCourses(teacherId: string): Promise<TeacherCours
         schoolYear: c.school_year,
         color: c.color ?? "blue",
         runs: toRuns(c.runs),
+        quarters: toQuarters(c.quarters),
+        closedAt: (c.closed_at as string | null) ?? null,
         archived: c.archived_at !== null,
         periods: mine,
         activeStudents: mine.filter((p) => !p.archived).reduce((n, p) => n + p.activeStudents, 0),

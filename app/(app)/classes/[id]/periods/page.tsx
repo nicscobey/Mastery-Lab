@@ -10,7 +10,9 @@ import { AddPeriodForm, RenamePeriodForm } from "@/app/ui/course-forms";
 import { StatusBadge } from "@/app/ui/student-class-list";
 import { requireTeacher } from "@/lib/auth";
 import { archivePeriod, reopenPeriod } from "@/lib/class-actions";
+import { getClassYears } from "@/lib/class-copy-data";
 import { getClassFrame, type ClassPeriod } from "@/lib/class-content";
+import { askWho } from "@/lib/my-classes";
 import { classPath, classStudentsPath } from "@/lib/paths";
 
 export const metadata: Metadata = {
@@ -30,7 +32,8 @@ export default function ManagePeriodsPage({ params }: PageProps<"/classes/[id]/p
 async function ManagePeriods({ courseId }: { courseId: string }) {
   const user = await requireTeacher();
   const content = await getClassFrame(user.id, courseId);
-  if (!content) notFound();
+  if (!content || content.course.closedAt) notFound();
+  const admins = askWho((await getClassYears()).admins);
   const open = content.periods.filter((p) => !p.archived);
   const archived = content.periods.filter((p) => p.archived);
 
@@ -53,7 +56,7 @@ async function ManagePeriods({ courseId }: { courseId: string }) {
 
       <Card title="Periods" description="Each period has its own roster and class code.">
         {open.length === 0 ? (
-          <p className="px-5 py-4 text-sm text-slate-500">No open periods. Add one below.</p>
+          <p className="px-5 py-4 text-sm text-slate-500">No open periods.</p>
         ) : (
           <ul className="divide-y divide-slate-100">
             {open.map((p) => (
@@ -66,7 +69,7 @@ async function ManagePeriods({ courseId }: { courseId: string }) {
       {!content.course.archived && (
         <Card title="Add a period">
           <div className="px-5 py-4">
-            <AddPeriodForm courseId={courseId} />
+            {user.isAdmin ? <AddPeriodForm courseId={courseId} /> : <p className="text-sm">Only your school’s admin can add a period to a class.{admins && <> Ask <b>{admins}</b>.</>}</p>}
           </div>
         </Card>
       )}
