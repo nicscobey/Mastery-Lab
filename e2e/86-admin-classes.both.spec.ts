@@ -46,6 +46,13 @@ async function another(browser: Browser, email: string) {
   await signIn(page, email);
   return page;
 }
+const shot = (page: Page, name: string) => page.screenshot({ path: `test-results/shots/admin-classes-${name}.png` });
+async function atPhone(page: Page, name: string) {
+  await page.setViewportSize({ width: 375, height: 740 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
+  await shot(page, name);
+  await page.setViewportSize({ width: 1280, height: 720 });
+}
 async function findClass(page: Page) {
   await page.goto("/admin/classes");
   await page.getByRole("searchbox", { name: "Find a class" }).fill(f.courseName);
@@ -65,6 +72,10 @@ test("1. finds a class by its name or its teacher", async ({ page }) => {
   await findClass(page);
   const list = page.getByTestId("admin-classes");
   await expect(list).toContainText("Ms. Rivera");
+  await page.getByRole("searchbox", { name: "Find a class" }).fill("");
+  await expect(page.getByTestId("classes-count")).not.toHaveText("1 class");
+  await shot(page, "list");
+  await atPhone(page, "list-phone");
   await page.getByRole("searchbox", { name: "Find a class" }).fill(oseiName);
   await expect(list).toContainText(osei.courseName);
   await expect(list).not.toContainText(f.courseName);
@@ -102,6 +113,8 @@ test("2. not while a period is taking a test", async ({ page }) => {
   const box = page.getByTestId("move-classes");
   await expect(box).toContainText(`${f.courseName} can’t move right now.`);
   await expect(box).toContainText("Period 2 is taking Unit 5 test, which closes");
+  await shot(page, "not-now");
+  await atPhone(page, "not-now-phone");
   await box.getByRole("button", { name: `Move only ${osei.courseName}` }).click();
   await expect(box.getByRole("heading", { name: `Move ${osei.courseName}` })).toBeVisible();
   await box.getByRole("button", { name: "Cancel" }).click();
@@ -123,7 +136,9 @@ test("3. moving a class: Undo, then for good, and everyone sees it", async ({ pa
     await page.getByTestId("chosen-classes").getByRole("button", { name: "Choose a teacher" }).click();
     const box = await chooseTeacher(page);
     await expect(box).toContainText("Period 2 · 1 student · with Ms. Rivera now");
-    await expect(box).toContainText("Ms. Rivera can’t open this class any more.");
+    await expect(box).toContainText("Ms. Rivera can’t open this class any more, and keeps a copy");
+    await shot(page, "move");
+    await atPhone(page, "move-phone");
     await box.getByRole("button", { name: `Move to ${oseiName}` }).click();
     await expect(page.getByTestId("classes-moved")).toContainText(`${f.courseName} is now ${oseiName}’s.`);
     await expect(page.getByTestId("admin-classes")).toContainText(oseiName);
@@ -133,14 +148,16 @@ test("3. moving a class: Undo, then for good, and everyone sees it", async ({ pa
   await expect(page.getByTestId("classes-moved")).toHaveCount(0);
   await expect(page.getByTestId("admin-classes")).toContainText("Ms. Rivera");
   await move();
+  await shot(page, "moved");
 
   // The old teacher, already signed in.
   await rivera.goto(`/classes/${courseId}`);
   await expect(rivera.getByText(f.courseName)).toHaveCount(0);
   await rivera.goto("/classes");
-  await expect(rivera.locator("main").first()).not.toContainText(f.courseName);
+  await expect(rivera.getByRole("link", { name: f.courseName, exact: true })).toHaveCount(0);
+  await shot(rivera, "old-teacher");
   await rivera.getByRole("button", { name: /^News/ }).first().click();
-  await expect(rivera.getByTestId("news-list")).toContainText(`${f.courseName} is now ${oseiName}’s`);
+  await expect(rivera.getByTestId("news-list").filter({ visible: true })).toContainText(`${f.courseName} is now ${oseiName}’s`);
   await rivera.context().close();
 
   // The new one: told on Home, with everything there.
@@ -149,6 +166,7 @@ test("3. moving a class: Undo, then for good, and everyone sees it", async ({ pa
   const panel = him.getByTestId("moved-to-you");
   await expect(panel).toContainText(`${f.courseName} is now yours`);
   await expect(panel).toContainText("Dr. Admin moved this from Ms. Rivera.");
+  await shot(him, "home");
   await panel.getByRole("button", { name: /^Dismiss/ }).click();
   await expect(panel).toHaveCount(0);
   await him.getByTestId("toast").getByRole("button", { name: "Undo" }).click();
@@ -181,6 +199,7 @@ test("4. a teacher whose sign-in is off: their classes need a teacher", async ({
   await expect(page.getByTestId("admin-classes")).toContainText(osei.courseName);
   await expect(page.getByTestId("admin-classes")).toContainText("Sign-in is off");
   await expect(page.getByTestId("needs-teacher")).toContainText("need a teacher.");
+  await shot(page, "needs-teacher");
   await page.getByTestId("needs-teacher").getByRole("button", { name: "Choose a teacher" }).click();
   await expect(page.getByTestId("move-classes")).toContainText(osei.courseName);
 });
