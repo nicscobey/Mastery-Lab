@@ -51,6 +51,8 @@ export type HandInSettings = {
   rubric_use?: RubricUse | null;
   photo_sharpness?: "class" | "normal" | "relaxed" | "off";
   file_types?: FileType[];
+  /** The tables or teams that hand in together; null: each student hands in their own. */
+  group_set_id?: string | null;
 };
 
 /** Any of the hand-in's settings, checked here first, then by the database. Returns the points as saved (a rubric sets them). */

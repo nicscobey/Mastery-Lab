@@ -110,9 +110,13 @@ function toMark(m: Record<string, unknown>): Mark {
 export type CopyData = { grade: GradeRow | null; marks: Mark[] };
 
 export async function teacherCopyData(supabase: SupabaseClient, versionId: string): Promise<CopyData> {
+  // A group's score and marks are kept with the version that was handed in.
+  const { data: v, error } = await supabase.from("hand_in_versions").select("source_version_id").eq("id", versionId).maybeSingle();
+  if (error || !v) throw new Error("load");
+  const root = (v.source_version_id as string | null) ?? versionId;
   const [grade, marks] = await Promise.all([
-    supabase.from("hand_in_grades").select(GRADE_COLUMNS).eq("version_id", versionId).maybeSingle(),
-    supabase.from("hand_in_marks").select(MARK_COLUMNS).eq("version_id", versionId).order("created_at"),
+    supabase.from("hand_in_grades").select(GRADE_COLUMNS).eq("version_id", root).maybeSingle(),
+    supabase.from("hand_in_marks").select(MARK_COLUMNS).eq("version_id", root).order("created_at"),
   ]);
   if (grade.error || marks.error) throw new Error("load");
   return { grade: (grade.data as GradeRow | null) ?? null, marks: (marks.data ?? []).map(toMark) };
@@ -157,16 +161,19 @@ export async function periodZipData(supabase: SupabaseClient, assignmentId: stri
   const studentIds = handedIn.map((c) => c.student_id as string);
   if (versionIds.length === 0) return [];
 
-  const [versions, grades, marks, names] = await Promise.all([
-    supabase.from("hand_in_versions").select("id, version, pdf_path").in("id", versionIds),
-    supabase.from("hand_in_grades").select(GRADE_COLUMNS).in("version_id", versionIds),
-    supabase.from("hand_in_marks").select(MARK_COLUMNS).in("version_id", versionIds).order("created_at"),
+  const versions = await supabase.from("hand_in_versions").select("id, version, pdf_path, source_version_id").in("id", versionIds);
+  if (versions.error) throw new Error("load");
+  // A group's marks are kept with the version that was handed in.
+  const rootOf = new Map(versions.data.map((v) => [v.id as string, (v.source_version_id ?? v.id) as string]));
+  const [grades, marks, names] = await Promise.all([
+    supabase.from("hand_in_grades").select(`${GRADE_COLUMNS}, member_total`).in("version_id", versionIds),
+    supabase.from("hand_in_marks").select(MARK_COLUMNS).in("version_id", [...new Set(rootOf.values())]).order("created_at"),
     supabase.from("profiles").select("id, display_name").in("id", studentIds),
   ]);
-  if (versions.error || grades.error || marks.error || names.error) throw new Error("load");
+  if (grades.error || marks.error || names.error) throw new Error("load");
   const nameOf = new Map((names.data ?? []).map((p) => [p.id as string, (p.display_name as string) || "A student"]));
   const versionOf = new Map((versions.data ?? []).map((v) => [v.id as string, v]));
-  const gradeOf = new Map(((grades.data ?? []) as GradeRow[]).map((g) => [g.version_id, g]));
+  const gradeOf = new Map(((grades.data ?? []) as (GradeRow & { member_total: number | string | null })[]).map((g) => [g.version_id, g.member_total === null ? g : { ...g, total: g.member_total, own_total: g.member_total }]));
   const marksOf = new Map<string, Mark[]>();
   for (const m of marks.data ?? []) {
     const list = marksOf.get(m.version_id as string) ?? [];
@@ -189,7 +196,7 @@ export async function periodZipData(supabase: SupabaseClient, assignmentId: stri
         version: (v?.version as number) ?? 1,
         link: path ? (links.get(path) ?? null) : null,
         grade: gradeOf.get(c.version_id as string) ?? null,
-        marks: marksOf.get(c.version_id as string) ?? [],
+        marks: marksOf.get(rootOf.get(c.version_id as string) ?? "") ?? [],
       };
     })
     .sort((x, y) => x.name.localeCompare(y.name));

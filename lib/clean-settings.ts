@@ -1,6 +1,7 @@
 import { isDays, isShare } from "@/lib/after-score";
 import { toPaperMinutes } from "@/lib/answer-files";
 import { isCalculator } from "@/lib/assessment-page";
+import { isUuid } from "@/lib/classes";
 import { RELOAD } from "@/lib/db-errors";
 import { cleanFileTypes, cleanRubric } from "@/lib/hand-in/settings";
 import { INSTRUCTIONS_MAX_LENGTH, instructionsHasContent } from "@/lib/instructions";
@@ -140,6 +141,9 @@ export function cleanHandInSettings(settings: unknown): Cleaned {
       const types = cleanFileTypes(value);
       if (!types) return { error: "Keep at least one file type, so students can hand something in.", retry: false };
       clean.file_types = types;
+    } else if (key === "group_set_id") {
+      if (value !== null && (typeof value !== "string" || !isUuid(value))) return invalid;
+      clean.group_set_id = value;
     } else {
       return invalid;
     }

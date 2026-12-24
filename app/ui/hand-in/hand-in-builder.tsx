@@ -10,6 +10,7 @@ import { DateTimeInput } from "@/app/ui/date-time-input";
 import { AssignedWho, NeverSeeIt, useWhoPlan, WhoTable } from "@/app/ui/who";
 import { ChoiceField, instructionsSpec, NotDefault, Row } from "@/app/ui/assessment-settings";
 import { BuilderShell } from "@/app/ui/builder-shell";
+import { WhoHandsIn } from "@/app/ui/hand-in/who-hands-in";
 import { FileTypesField } from "@/app/ui/hand-in/file-types-field";
 import { holdFor, plainSpec, settingSpec, useHold, useOpenWork } from "@/app/ui/open-work";
 import { inputClass, primaryButtonClass, secondaryButtonClass } from "@/app/ui/form-styles";
@@ -303,6 +304,7 @@ function SettingsPanel({
           </>
         )}
       </Row>
+      <WhoHandsIn courseId={courseId} handIn={handIn} hold={holds.groups} handedIn={handedIn} disabled={disabled} />
       {category.categories.length > 0 && <GradeCategoryRow {...category} disabled={disabled} />}
       {semesterRow}
       <RubricOnHandIn
@@ -382,6 +384,10 @@ function handInHolds(work: ReturnType<typeof useOpenWork>, handIn: TeacherHandIn
       settingSpec<SharpnessChoice>("photo_sharpness", "Photo check", handIn.sharpness, (v) => (v === "class" ? "Class setting" : SHARPNESS_LABELS[v])),
     ),
     fileTypes: holdFor(work, settingSpec<FileType[]>("file_types", "What students can hand in", handIn.fileTypes, fileTypesText)),
+    groups: holdFor(
+      work,
+      settingSpec<string | null>("group_set_id", "Who hands it in", handIn.groupSetId, (v) => (v === null ? "Each student" : `One for each group (${handIn.groupSets.find((s) => s.id === v)?.name ?? "groups"})`)),
+    ),
     release: holdFor(work, plainSpec<ResultsReleaseChoice>("release", "When students see scores", handIn.resultsRelease, (v) => (v === "class" ? "Class setting" : RELEASE_LABELS[v]))),
   };
 }
@@ -837,6 +843,7 @@ function ResultsPanel({
               <tr key={`${s.assignmentId}:${s.studentId}`} data-testid="hand-in-result-row" data-status={s.status}>
                 <th scope="row" className="px-3 py-2 text-left font-medium whitespace-nowrap text-slate-900">
                   {s.name}
+                  {s.group && <span className="block text-xs font-normal text-slate-600">{s.group}</span>}
                 </th>
                 {periods.length > 1 && <td className="px-3 py-2 whitespace-nowrap">{labelFor.get(s.periodId)}</td>}
                 <td className={`px-3 py-2 whitespace-nowrap ${s.status === "missing" ? "font-medium text-red-700" : s.status === "late" ? "text-amber-800" : ""}`}>

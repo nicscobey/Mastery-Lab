@@ -79,6 +79,14 @@ export async function saveHandInGrade(
   return { ok: true, value: { gradedAt: saved.graded_at, waiting: saved.waiting === true } };
 }
 
+/** One student's own score instead of their group's; null: the group's again. */
+export async function setGroupMemberScore(versionId: string, studentId: string, total: number | null): Promise<GraderResult> {
+  if (!isUuid(versionId) || !isUuid(studentId) || (total !== null && typeof total !== "number")) return { ok: false, error: RELOAD };
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("set_group_member_score", { p_version_id: versionId, p_student_id: studentId, p_total: total });
+  return error ? { ok: false, error: plain(error) } : { ok: true, value: null };
+}
+
 /** One student whose score was kept when the rubric changed: grade them with the new one, or go back to the kept score. */
 export async function regradeHandIn(versionId: string, again: boolean): Promise<GraderResult> {
   if (!isUuid(versionId)) return { ok: false, error: RELOAD };
