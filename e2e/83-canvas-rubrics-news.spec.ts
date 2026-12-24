@@ -1,6 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { expect, test } from "@playwright/test";
 import { madeUpCourse, zip } from "@/lib/canvas-course/test/made-up-course";
+import { material } from "./helpers";
 import { authFile, seed } from "./seed-data";
 
 // Rubrics and announcements from a Canvas course (docs/review/question-types.md,
@@ -67,8 +68,9 @@ test("2. the hand-in has its rubric, which sets the score", async ({ page }) => 
   await page.goto(`/classes/${id}/rubrics`);
   await expect(page.getByRole("main")).toContainText("Food talk");
   await page.screenshot({ ...shot("rubrics-list"), fullPage: true });
-  await page.goto(`/classes/${id}/units`);
-  await page.getByTestId("unit-row").getByRole("link", { name: "Bake a loaf" }).click();
+  // Canvas had it in no module, so it's in no unit: Materials lists it.
+  await page.goto(`/classes/${id}/materials`);
+  await material(page, "Bake a loaf").getByRole("link").first().click();
   await expect(page.getByRole("main")).toContainText("Loaf rubric");
   await expect(page.getByRole("main")).toContainText("25 points");
   await page.screenshot({ ...shot("rubric-on-hand-in"), fullPage: true });

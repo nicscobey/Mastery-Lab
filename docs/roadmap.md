@@ -810,6 +810,12 @@ its own design doc before any code. Build in this order:
 Skipped on purpose: Canvas Inbox, Attendance, Conferences, Collaborations,
 separate Pages/Files/Outcomes areas, Blueprint courses, analytics charts.
 
+## New ideas (2026-12-24): Materials and Find
+
+- [ ] **Recently deleted:** a list in Materials of what was removed from a class in the
+  last 30 days, each with "Bring back". Some removals are permanent today
+  (`docs/materials-design.md`).
+
 ## New ideas (2026-12-23)
 
 ### 1. A better grades view for students and observers

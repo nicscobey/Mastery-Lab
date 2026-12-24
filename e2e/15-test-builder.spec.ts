@@ -1,6 +1,6 @@
 import path from "node:path";
 import { expect, test, type Page } from "@playwright/test";
-import { acceptConfirm, closeTour, unit, writeNew } from "./helpers";
+import { acceptConfirm, closeTour, material, unit, unitChosen, writeNew } from "./helpers";
 import { authFile, screenshotDir, seed } from "./seed-data";
 
 // The assessment page (docs/one-page-builder-design.md §3–§5; phase 8a's
@@ -79,7 +79,7 @@ test.describe("teacher", () => {
     await expect(page.getByTestId("save-status")).toContainText("Only you can see this draft");
     await expect(page.getByTestId("assessment-status")).toHaveText("Draft");
     await expect(page.getByTestId("assessment-header").getByText("Chemistry", { exact: false })).toBeVisible();
-    await expect(page.getByTestId("assessment-header").getByRole("link", { name: "Unit 2: Moles" })).toBeVisible();
+    await expect(unitChosen(page)).toHaveText("Unit 2: Moles");
     await expect(page.getByRole("button", { name: "Publish" })).toHaveCount(0);
     await expect(page.getByText(/^(Quiz|Test)$/)).toHaveCount(0);
 
@@ -181,7 +181,7 @@ test.describe("teacher", () => {
     await shot(page, "test-builder");
   });
 
-  test("Units tab: the quiz in its unit with an Assessment tag and the Assessments filter; no hidden skill", async ({ page }) => {
+  test("Units tab: the quiz in its unit with an Assessment tag, and under Assessments in Materials; no hidden skill", async ({ page }) => {
     await page.goto(`${cls}/units`);
     await closeTour(page);
     const moles = unit(page, "Unit 2: Moles");
@@ -191,11 +191,13 @@ test.describe("teacher", () => {
     await expect(row).toContainText("Hidden from students");
     await expect(page.getByText("Only on this assessment")).toHaveCount(0);
 
-    const show = page.getByRole("group", { name: "Show" });
-    await show.getByRole("button", { name: "Assessments", exact: true }).click();
-    await expect(page.getByRole("link", { name: QUIZ, exact: true })).toBeVisible();
-    await expect(page.getByRole("link", { name: "Moles practice", exact: true })).toHaveCount(0);
-    await show.getByRole("button", { name: "All", exact: true }).click();
+    await page.goto(`${cls}/materials`);
+    await page.getByRole("button", { name: "Assessments", exact: true }).click();
+    await expect(material(page, QUIZ)).toBeVisible();
+    await expect(material(page, "Moles practice")).toHaveCount(0);
+    await page.getByRole("button", { name: "Skills", exact: true }).click();
+    await expect(material(page, "Molar mass")).toBeVisible();
+    await expect(page.getByText("Only on this assessment")).toHaveCount(0);
   });
 
   test("held question: the Units count leaves it out; the skill page marks it until released", async ({ page }) => {
@@ -318,13 +320,14 @@ test.describe("teacher", () => {
     await expect(page.getByTestId("skill-active")).toHaveText("11 active");
   });
 
-  test("a draft that was never assigned can be removed; + New → Assessment makes one in No unit", async ({ page }) => {
+  test("a draft that was never assigned can be removed; + New → Assessment makes one in no unit when that is chosen", async ({ page }) => {
     await page.goto(`${cls}/units`);
     await closeTour(page);
     await page.getByText("+ New", { exact: true }).click();
+    await page.getByTestId("goes-in").selectOption({ label: "No unit" });
     await page.getByRole("menuitem", { name: /^Assessment/ }).click();
     await expect(page).toHaveURL(/\/tests\/[0-9a-f-]{36}$/);
-    await expect(page.getByTestId("assessment-header").getByRole("link", { name: "No unit" })).toBeVisible();
+    await expect(unitChosen(page)).toHaveText("No unit");
     await page.getByTestId("assessment-name").fill("Throwaway quiz");
     await page.getByTestId("assessment-name").press("Tab");
     await expect(page.getByTestId("saved-check").first()).toHaveAttribute("data-visible", "true");

@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { acceptConfirm, moveTo, practiceIn, settled, skillsIn, unit, unitMenu } from "./helpers";
+import { material, moveTo, practiceIn, settled, skillsIn, unit, unitMenu } from "./helpers";
 import { authFile, seed } from "./seed-data";
 
 // Browser test list items 10-18: the Units tab. Runs in order: each test
@@ -38,26 +38,31 @@ test("17-18. rows: periods, dates vary, hidden, skills needing questions", async
   await expect(unit(page, "Unit 3: Gases").locator("li").filter({ hasText: "Gas laws" })).toContainText(
     "6 of 10 questions needed",
   );
-  // No unit is last and open.
-  await expect(skillsIn(page, "No unit")).toHaveText(["Significant figures"]);
-  const headings = await page.getByRole("region").getByRole("heading", { level: 2 }).allTextContents();
-  expect(headings.at(-1)).toBe("No unit");
+  // Only units: what's in none is in Materials (e2e/90-materials).
+  await expect(unit(page, "No unit")).toHaveCount(0);
+  await expect(page.getByText("Significant figures")).toHaveCount(0);
+  await page.goto(`/classes/${chem.id}/materials?unit=none`);
+  await expect(material(page, "Significant figures")).toBeVisible();
 });
 
-test("16. search and the All / Practice / Skills chips", async ({ page }) => {
-  await page.getByPlaceholder("Search this class").fill("gas");
-  await expect(skillsIn(page, "Unit 3: Gases")).toHaveText(["Gas laws"]);
-  await expect(unit(page, "Unit 2: Moles")).toHaveCount(0);
-  await page.getByPlaceholder("Search this class").fill("");
+test("16. Find, and the kinds in Materials", async ({ page }) => {
+  await page.getByTestId("find").filter({ visible: true }).getByRole("combobox").fill("gas");
+  const panel = page.getByTestId("find-panel");
+  await expect(panel.getByRole("listitem").filter({ hasText: "Gas laws" }).first()).toBeVisible();
+  await expect(panel).not.toContainText("Mole conversions");
+  await page.keyboard.press("Escape");
 
+  await page.goto(`/classes/${chem.id}/materials`);
   await page.getByRole("button", { name: "Practice", exact: true }).click();
-  await expect(skillsIn(page, "Unit 2: Moles")).toHaveCount(0);
-  await expect(practiceIn(page, "Unit 2: Moles")).toHaveText(["Moles practice", "Moles quiz"]);
+  await expect(material(page, "Mole conversions")).toHaveCount(0);
+  await expect(material(page, "Moles practice")).toBeVisible();
+  await expect(material(page, "Moles quiz")).toBeVisible();
   await page.getByRole("button", { name: "Skills", exact: true }).click();
-  await expect(practiceIn(page, "Unit 2: Moles")).toHaveCount(0);
-  await expect(skillsIn(page, "Unit 2: Moles")).toHaveText(["Mole conversions", "Molar mass"]);
-  await page.getByRole("button", { name: "All", exact: true }).click();
-  await expect(practiceIn(page, "Unit 2: Moles")).toHaveCount(2);
+  await expect(material(page, "Moles practice")).toHaveCount(0);
+  await expect(material(page, "Mole conversions")).toBeVisible();
+  await expect(material(page, "Molar mass")).toBeVisible();
+  await page.getByRole("button", { name: "Every kind", exact: true }).click();
+  await expect(material(page, "Moles practice")).toBeVisible();
 });
 
 test("14a. ↑ and ↓ reorder skills and practice, and the order survives a reload", async ({ page }) => {
@@ -84,11 +89,15 @@ test("14b. Move to… another unit", async ({ page }) => {
   await expect(practiceIn(page, "Unit 3: Gases")).toHaveText(["Moles quiz"]);
 });
 
-test("14c + 13. drag a skill into a unit; No unit disappears when empty", async ({ page }) => {
-  const row = unit(page, "No unit").locator("li").filter({ hasText: "Significant figures" });
+test("14c + 13. a skill in no unit comes in from + Add to unit; drag it onto a unit's name, then a row", async ({ page }) => {
+  const from = unit(page, "Unit 1: Atoms");
+  await from.locator("summary", { hasText: "+ Add to unit" }).click();
+  await from.getByLabel("Move here from elsewhere").selectOption({ label: "Skill · Significant figures (No unit)" });
+  await expect(from).toContainText("2 skills");
+  await from.getByRole("button", { name: "Unit 1: Atoms" }).click();
+  const row = from.locator("li").filter({ hasText: "Significant figures" });
   await row.dragTo(unit(page, "Unit 2: Moles").getByRole("heading", { name: "Unit 2: Moles" }));
   await expect(skillsIn(page, "Unit 2: Moles")).toHaveText(["Molar mass", "Mole conversions", "Significant figures"]);
-  await expect(unit(page, "No unit")).toHaveCount(0);
 
   // Drag onto a row: lands at that row's place.
   const sig = unit(page, "Unit 2: Moles").locator("li").filter({ hasText: "Significant figures" });
@@ -144,11 +153,15 @@ test("15. + Add to unit → move here from elsewhere", async ({ page }) => {
   await expect(target).toContainText(/1 practice/);
 });
 
-test("12. delete a unit: confirm text, contents move to No unit", async ({ page }) => {
+test("12. delete a unit: it asks where its things go", async ({ page }) => {
   await unitMenu(page, "Unit 4: Stoichiometry", "Delete unit");
-  await acceptConfirm(page, "Delete Unit 4: Stoichiometry? Its practice, labs and skills move to No unit. Nothing is lost.");
+  const box = page.getByTestId("delete-unit");
+  await expect(box).toContainText("It has 1 thing in it. Nothing in it is deleted.");
+  await box.getByLabel("Move it to").selectOption({ label: "No unit (you’ll find it in Materials)" });
+  await box.getByRole("button", { name: "Move it and delete the unit" }).click();
   await expect(unit(page, "Unit 4: Stoichiometry")).toHaveCount(0);
-  await expect(practiceIn(page, "No unit")).toHaveText(["Moles quiz"]);
+  await page.goto(`/classes/${chem.id}/materials?unit=none`);
+  await expect(material(page, "Moles quiz")).toBeVisible();
 });
 
 test("15. + Add to unit → New practice here lands in that unit", async ({ page }) => {
@@ -165,17 +178,22 @@ test("15. + Add to unit → New practice here lands in that unit", async ({ page
   await expect(practiceIn(page, "Unit 3: Gases")).toContainText(["Gas laws practice"]);
 });
 
-test("10 + 13. a class with no units: Create your first unit; No unit goes when emptied", async ({ page }) => {
+test("10 + 13. a class with no units: it says where its things are, and Create your first unit", async ({ page }) => {
   await page.goto(`/classes/${phys.id}/units`);
-  await expect(practiceIn(page, "No unit")).toHaveText(["Vectors practice"]);
+  await expect(page.getByText(/This class has no units yet\. Everything you’ve made is in Materials/)).toBeVisible();
   await page.getByRole("button", { name: "Create your first unit" }).click();
   await page.getByLabel("New unit").fill("Unit 1: Motion");
   await page.getByRole("button", { name: "Add unit" }).click();
   await expect(unit(page, "Unit 1: Motion")).toBeVisible();
   await expect(page.getByRole("button", { name: "Create your first unit" })).toHaveCount(0);
-  await moveTo(page, "Move Vectors practice to another unit", "Unit 1: Motion");
+  const motion = unit(page, "Unit 1: Motion");
+  for (const [label, link] of [["Practice · Vectors practice (No unit)", "Vectors practice"], ["Skill · Vectors (No unit)", "Vectors"]]) {
+    await motion.locator("summary", { hasText: "+ Add to unit" }).click();
+    await motion.getByLabel("Move here from elsewhere").selectOption({ label });
+    await expect(motion.getByRole("link", { name: link, exact: true })).toBeVisible();
+  }
   await expect(practiceIn(page, "Unit 1: Motion")).toHaveText(["Vectors practice"]);
-  await moveTo(page, "Move Vectors to another unit", "Unit 1: Motion");
   await expect(skillsIn(page, "Unit 1: Motion")).toHaveText(["Vectors"]);
-  await expect(unit(page, "No unit")).toHaveCount(0);
+  await page.goto(`/classes/${phys.id}/materials?unit=none`);
+  await expect(page.getByTestId("nothing-matches")).toBeVisible();
 });

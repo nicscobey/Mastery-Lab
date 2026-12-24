@@ -74,7 +74,7 @@ test("2. a co-teacher is told, and has the whole class but its teachers and arch
   await seen(page, "added-notice").getByRole("link", { name: "Open the class" }).click();
   await expect(page.getByRole("heading", { level: 1, name: c.courseName })).toBeVisible();
   const tabs = page.getByRole("navigation", { name: "Class", exact: true });
-  for (const tab of ["Dashboard", "Overview", "Units", "Students", "Grades", "Settings"]) await expect(tabs.getByRole("link", { name: new RegExp(`^${tab}`) })).toBeVisible();
+  for (const tab of ["Dashboard", "Overview", "Units", "Materials", "Students", "Grades", "Settings"]) await expect(tabs.getByRole("link", { name: new RegExp(`^${tab}`) })).toBeVisible();
   await expect(seen(page, "helper-note")).toHaveCount(0);
   await page.goto(url("/settings"));
   await expect(seen(page, "class-teachers")).toContainText("Mr. Okafor");

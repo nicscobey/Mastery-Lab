@@ -3,6 +3,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   classStudentsPath,
+  classMaterialsPath,
   classUnitsPath,
   labActivityPath,
   managePeriodsPath,
@@ -35,8 +36,9 @@ test("optional parts become a query only when given", () => {
   assert.equal(newPracticePath("c", "u"), "/classes/c/practice/new?unit=u");
   assert.equal(newSkillPath("c", "u"), "/classes/c/skills/new?unit=u");
   assert.equal(classUnitsPath("c"), "/classes/c/units");
-  assert.equal(classUnitsPath("c", "skills"), "/classes/c/units?show=skills");
-  assert.equal(classUnitsPath("c", "labs"), "/classes/c/units?show=labs");
+  assert.equal(classMaterialsPath("c"), "/classes/c/materials");
+  assert.equal(classMaterialsPath("c", { kind: "skills" }), "/classes/c/materials?kind=skills");
+  assert.equal(classMaterialsPath("c", { show: "hidden", unit: "none", q: "a b" }), "/classes/c/materials?q=a+b&show=hidden&unit=none");
   assert.equal(labActivityPath("c", "a"), "/classes/c/labs/a");
   assert.equal(labActivityPath("c", "a", "p"), "/classes/c/labs/a?period=p");
   assert.equal(skillImportPath("c"), "/classes/c/skills/import");

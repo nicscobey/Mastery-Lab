@@ -178,8 +178,8 @@ test.describe("student", () => {
 test.describe("teacher", () => {
   test.use({ storageState: authFile("teacher") });
 
-  test("a teacher's My skills address goes to the Units tab's skills", async ({ page }) => {
+  test("a teacher's My skills address goes to the skills in Materials", async ({ page }) => {
     await page.goto(`/classes/${chem.id}/skills`);
-    await expect(page).toHaveURL(`/classes/${chem.id}/units?show=skills`);
+    await expect(page).toHaveURL(`/classes/${chem.id}/materials?kind=skills`);
   });
 });

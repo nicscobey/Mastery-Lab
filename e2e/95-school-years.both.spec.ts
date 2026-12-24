@@ -73,8 +73,8 @@ test("the teacher finds the new class on Home, copies last year's in, undoes it,
   await page.getByTestId("pick-units").getByRole("checkbox", { name: /Unit 1: Atoms/ }).check();
   await page.getByRole("button", { name: "Copy 1 unit" }).click();
   await expect(page.getByTestId("copied-note")).toBeVisible();
-  await expect(page.getByText("Unit 1: Atoms").first()).toBeVisible();
-  await expect(page.getByText("Unit 2: Moles")).toHaveCount(0);
+  await expect(page.getByRole("region", { name: "Unit 1: Atoms", exact: true })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Unit 2: Moles", exact: true })).toHaveCount(0);
 });
 
 test("My Classes has every year, and finds a class from any of them", async ({ page }) => {

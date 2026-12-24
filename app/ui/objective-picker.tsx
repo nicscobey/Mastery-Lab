@@ -7,7 +7,7 @@ import { ObjectiveSyncPrompt } from "@/app/ui/objective-sync-prompt";
 import { additionOptions, removalOptions, type SyncClass, type SyncOption } from "@/lib/objective-sync";
 import { MIN_ACTIVE_QUESTIONS } from "@/lib/pool-rules";
 import { addableObjectives, mergeObjectives, type PickerObjective } from "@/lib/review-objective-choices";
-import { classUnitsPath } from "@/lib/paths";
+import { classMaterialsPath } from "@/lib/paths";
 import { setReviewObjectives } from "@/lib/review-actions";
 
 type Objective = PickerObjective;
@@ -158,7 +158,7 @@ export function ObjectivePicker({
           ) : (
             <p className="text-sm text-slate-500">
               {all.size === 0 ? "This class has no skills yet. " : "Every skill in this class is in this practice. "}
-              <Link href={classUnitsPath(courseId, "skills")} className="font-medium text-brand-700 hover:text-brand-800">
+              <Link href={classMaterialsPath(courseId, { kind: "skills" })} className="font-medium text-brand-700 hover:text-brand-800">
                 See this class&rsquo;s skills
               </Link>
               . To use a skill from another class, share it with this class from its skill page.
