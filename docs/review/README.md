@@ -25,6 +25,14 @@ Each has a recommended answer in the place named.
 9. ~~Cleaning up unused picture files~~ **Answered Dec 20: clean up.**
    Built on `picture-cleanup` (below).
 
+# Phone photos: a shake that pauses is blurry too (Dec 24, 2026)
+
+Branch `hand-in-blur`, from release 14. No migration. Review:
+[`hand-in-blur.md`](hand-in-blur.md).
+
+- A phone photo smeared by a moving hand is refused even when part of it is
+  sharp. The computer's camera is unchanged.
+
 # Admin › Classes: moving a class (Dec 24, 2026)
 
 Branch `claude/admin-classes`, on co-teachers. Review and hand test: `docs/review/admin-classes.md`.
