@@ -182,6 +182,7 @@ function EditorFields({
   );
   // How it's saved: True or false is One answer with its two choices ready made.
   // Click the picture: its picture.
+  const [worth, setWorth] = useState<number | null>(null);
   const [clickPicture, setClickPicture] = useState<string | null>(() => askedPicture(initial?.spec));
   const answerType: AnswerType = kind === "truefalse" ? "choice" : kind;
   const [rightTrueFalse, setRightTrueFalse] = useState<number | null>(kind === "truefalse" && initial?.correctIndex ? initial.correctIndex - 1 : null);
@@ -392,7 +393,7 @@ function EditorFields({
       ) : answerType === "number" ? (
         <NumberAnswerFields initial={initial?.number ?? null} />
       ) : isGraded(kind) ? (
-        <GradedAnswerFields key={kind} courseId={courseId} type={kind} initial={(initial?.spec as GradedSpec | null | undefined) ?? null} />
+        <GradedAnswerFields key={kind} onWorth={setWorth} courseId={courseId} type={kind} initial={(initial?.spec as GradedSpec | null | undefined) ?? null} />
       ) : isPlaced(kind) ? (
         <PlacedAnswerFields key={kind} type={kind} initial={initial?.answerType === kind ? (initial.spec as PlacedSpec | null) : null} partPoints={initial?.partPoints ?? true} pictures={pictures} onPicture={setClickPicture} />
       ) : kind === "truefalse" ? (
@@ -624,7 +625,7 @@ function EditorFields({
         </p>
       )}
 
-      {test && <TestPlace test={test} />}
+      {test && <TestPlace test={test} worth={isGraded(kind) ? worth : null} />}
 
       <div className="flex flex-wrap items-center gap-3">
         {test || (back?.kind === "practice" && questionId === null) ? (
@@ -671,11 +672,12 @@ function EditorFields({
 }
 
 /** Under a question written for an assessment: its points there, and whether it's also kept in a skill. */
-function TestPlace({ test }: { test: EditorTest }) {
+function TestPlace({ test, worth }: { test: EditorTest; /** From its rubric, until the points are typed. */ worth: number | null }) {
   const id = useId();
   const [place, setPlace] = useState("test");
   // Kept here, and the menus out of the form (NO_FORM): a save that fails resets the form's own fields.
-  const [points, setPoints] = useState("1");
+  const [typed, setPoints] = useState<string | null>(null);
+  const points = typed ?? (worth === null ? "1" : String(Math.min(100, worth)));
   const [skill, setSkill] = useState({ name: "", unit: "" });
   const saveTo = place === "test" || place === "new" ? place : "existing";
   return (

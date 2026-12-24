@@ -81,7 +81,8 @@ This comes before the stages below. Drawings go to Nic before anything is built.
 3. **Home for teachers and students, class news and notifications** ("Designed as
    one" › 1 and 2). Announcements from a Canvas course can follow class news.
    Anything sent by email waits for the email sender (stage 1).
-4. **Full rubrics** (2026-12-23, item 2), then rubrics from a Canvas course.
+4. **Full rubrics:** built 2026-12-24 (`docs/rubrics-design.md`), going live after Home.
+   Then rubrics from a Canvas course.
 
 **Waiting until later:** a parent's own way in and first screen (stage 2), and
 less clutter (stage 4). Accounts and sign-in, and the first steps for the Mac app,
@@ -800,6 +801,9 @@ separate Pages/Files/Outcomes areas, Blueprint courses, analytics charts.
 **Merged 2026-12-23** into "Designed as one" › 5. Grades people can follow.
 
 ### 2. Full rubrics
+
+**Built 2026-12-24** (`docs/rubrics-design.md`). Left: rubrics from a Canvas course, and
+linking a row to a skill (both below).
 
 Nic asked for rubrics on Dec 23. A simple kind is already live, so this makes
 it complete instead of starting over. Nic has no rubric of their own to copy:

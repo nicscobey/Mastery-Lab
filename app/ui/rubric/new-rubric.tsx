@@ -144,7 +144,7 @@ export function NewRubricFields({ form, showName = true, narrow = false }: { for
                     </button>
                   </div>
                 </div>
-                <div className={`flex min-w-0 flex-wrap gap-2 pt-6 ${narrow ? "basis-full pt-0" : "flex-[1_1_100%] max-lg:pt-0 lg:flex-1"}`}>
+                <div className={`flex min-w-0 flex-wrap gap-2 pt-6 ${narrow ? "order-last basis-full pt-0" : "flex-[1_1_100%] max-lg:order-last max-lg:pt-0 lg:flex-1"}`}>
                   {levelsOf(r).map((l, j) => (
                     <div key={j} className="min-w-0 flex-[1_1_104px]">
                       <input value={l.name} onChange={(e) => change(r.id, { names: { ...r.names, [j]: e.target.value } })} maxLength={60} aria-label={`${who}, level ${j + 1} name`} placeholder="Name" className="box-input block w-full px-2 font-semibold" />
@@ -156,7 +156,7 @@ export function NewRubricFields({ form, showName = true, narrow = false }: { for
                     </div>
                   ))}
                 </div>
-                <button type="button" className="icon-button mt-6 shrink-0 text-slate-600 max-lg:order-none" aria-label={`Delete ${who}`} disabled={rows.length === 1} onClick={() => setRows(rows.filter((x) => x.id !== r.id))}>
+                <button type="button" className="icon-button mt-6 shrink-0 text-slate-600" aria-label={`Delete ${who}`} disabled={rows.length === 1} onClick={() => setRows(rows.filter((x) => x.id !== r.id))}>
                   <CloseIcon className="size-4" />
                 </button>
               </li>

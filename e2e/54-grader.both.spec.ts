@@ -26,6 +26,7 @@ async function signIn(page: Page) {
   await expect(page).not.toHaveURL(/\/login/);
 }
 
+const rubricRow = (page: Page, title: string) => page.getByTestId("score-row").filter({ hasText: title });
 const saved = (page: Page) => expect(page.getByTestId("grader-save")).toHaveAttribute("data-state", "saved", { timeout: 15_000 });
 const pageOne = (page: Page) => page.locator('[data-testid="grader-page"][data-page="1"]');
 
@@ -49,11 +50,12 @@ test("1. from Results, grade a student: rubric, comment, saved comment, box, ✓
   await expect(page.getByTestId("grader-page")).toHaveCount(4);
   await expect(page.getByTestId("grader-graded")).toHaveText("Not graded yet");
 
-  // Rubric: a button for Labels, the key 2 for Drawing's full points.
-  await page.getByRole("button", { name: "Labels: 3 of 4" }).click();
-  await page.locator("body").press("2");
-  await expect(page.getByTestId("grader-total")).toHaveValue("9");
-  await expect(page.getByRole("button", { name: "Drawing: 6 of 6" })).toHaveAttribute("aria-pressed", "true");
+  // Rubric: a button for Labels, the key 1 for Drawing's full points.
+  await rubricRow(page, "Labels").getByRole("button", { name: "3 points", exact: true }).click();
+  await expect(page.getByTestId("rows-left")).toHaveText("1 row left");
+  await page.locator("body").press("1");
+  await expect(page.getByTestId("grader-rows-total")).toHaveText("9 of 10");
+  await expect(rubricRow(page, "Drawing").getByRole("button", { name: "6 points", exact: true })).toHaveAttribute("aria-pressed", "true");
   await saved(page);
   await expect(page.getByTestId("grader-graded")).toHaveText("✓ Graded");
   await expect(page.getByTestId("grader-count")).toHaveText("1 of 3 · 2 left to grade");
@@ -91,7 +93,7 @@ test("1. from Results, grade a student: rubric, comment, saved comment, box, ✓
 
   await page.reload();
   await expect(pageOne(page)).toHaveAttribute("data-drawn", "true", { timeout: 15_000 });
-  await expect(page.getByTestId("grader-total")).toHaveValue("9");
+  await expect(page.getByTestId("grader-rows-total")).toHaveText("9 of 10");
   await expect(page.getByTestId("grader-note")).toHaveValue("Neat drawing.");
   await expect(page.getByTestId("grader-comment-body")).toHaveValue("Label the nucleus.");
   await expect(page.getByTestId("mark-pin")).toHaveText("1");
@@ -110,7 +112,7 @@ test("2. J goes to the next student, with a saved comment; Hide names; the score
   await expect(page.getByTestId("grader-count")).toHaveText("2 of 3 · 2 left to grade");
   await expect(page).toHaveURL(new RegExp(`student=${g.students[1].id}`));
   await expect(pageOne(page)).toHaveAttribute("data-drawn", "true", { timeout: 15_000 });
-  await expect(page.getByTestId("grader-total")).toHaveValue("");
+  await expect(page.getByTestId("grader-rows-total")).toHaveText("– of 10");
   await expect(page.getByTestId("mark-pin")).toHaveCount(0);
 
   // The saved comment fills a new pin.
@@ -118,14 +120,21 @@ test("2. J goes to the next student, with a saved comment; Hide names; the score
   await clickOnPage(page, 0.5, 0.3);
   await page.getByTestId("saved-comment").click();
   await expect(page.getByTestId("grader-comment-body")).toHaveValue("Label the nucleus.");
-  await page.getByTestId("grader-total").fill("7.5");
+  // Typed points, half ones too. It's graded once every row is scored.
+  await rubricRow(page, "Labels").getByRole("textbox", { name: "Labels points, out of 4" }).fill("2.5");
+  await saved(page);
+  await expect(page.getByTestId("grader-graded")).toHaveText("Not graded yet");
+  await rubricRow(page, "Drawing").getByRole("button", { name: "5 points", exact: true }).click();
   await saved(page);
   await expect(page.getByTestId("grader-count")).toHaveText("2 of 3 · 1 left to grade");
 
-  // A score that's too high says so and isn't saved.
-  await page.getByTestId("grader-total").fill("11");
-  await expect(page.getByRole("alert").filter({ hasText: "Type a score from 0 to 10." })).toBeVisible();
-  await page.getByTestId("grader-total").fill("7.5");
+  // More than a row's points is extra; anything else isn't a score.
+  const drawing = rubricRow(page, "Drawing").getByRole("textbox", { name: "Drawing points, out of 6" });
+  await drawing.fill("7");
+  await expect(rubricRow(page, "Drawing")).toContainText("1 extra");
+  await drawing.fill("lots");
+  await expect(drawing).toHaveAttribute("aria-invalid", "true");
+  await drawing.fill("5");
   await saved(page);
 
   // Hide names: the place in the list, never the name.
@@ -140,7 +149,7 @@ test("2. J goes to the next student, with a saved comment; Hide names; the score
   // K goes back; the first student's work is as it was.
   await page.locator("body").press("k");
   await expect(page.getByTestId("grader-count")).toHaveText("1 of 3 · 1 left to grade");
-  await expect(page.getByTestId("grader-total")).toHaveValue("9");
+  await expect(page.getByTestId("grader-rows-total")).toHaveText("9 of 10");
 
   // Grades: 90% and 75%, the third to grade.
   await page.goto(`/classes/${g.courseId}/grades`);

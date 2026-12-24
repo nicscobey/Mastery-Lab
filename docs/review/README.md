@@ -25,6 +25,15 @@ Each has a recommended answer in the place named.
 9. ~~Cleaning up unused picture files~~ **Answered Dec 20: clean up.**
    Built on `picture-cleanup` (below).
 
+# Full rubrics (Dec 24, 2026): ready for the next release
+
+Branch `claude/rubrics`, on release 10. Review and hand test: `docs/review/rubrics.md`.
+Two migrations, database first.
+
+- Each class has its rubrics, with levels that fill in. Share them with other teachers.
+- On hand-ins and on typed, paper and file questions, scored with a click a row.
+- Students see how each row went, and you see how the class did on each.
+
 # After a score (Dec 24, 2026): ready for the next release
 
 On `claude/release-10`, with the Grades page below. Review and hand test:

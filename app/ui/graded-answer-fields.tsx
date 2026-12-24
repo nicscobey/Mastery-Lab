@@ -3,6 +3,7 @@
 import { useId, useState } from "react";
 import { inputClass } from "@/app/ui/form-styles";
 import { QuestionScoring } from "@/app/ui/rubric/on-question";
+import { rubricTotal } from "@/lib/rubric";
 import { NO_FORM } from "@/lib/choices-answer";
 import { FIRST_PAPER, FIRST_WRITTEN, MAX_WORDS, questionRubric, type GradedSpec, type GradedType, type PaperSpec, type WrittenSpec } from "@/lib/graded-answers";
 import { FILE_TYPE_LABELS, FILE_TYPE_NOTES, FILE_TYPES, FIRST_FILE_TYPES, type FileType } from "@/lib/hand-in/settings";
@@ -10,18 +11,18 @@ import { FILE_TYPE_LABELS, FILE_TYPE_NOTES, FILE_TYPES, FIRST_FILE_TYPES, type F
 // The settings of a question the teacher grades, in the question editor. The
 // form gets them as JSON in "spec"; lib/graded-answers.ts checks them.
 
-export function GradedAnswerFields({ type, initial, courseId }: { type: GradedType; initial: GradedSpec | null; courseId: string }) {
+export function GradedAnswerFields({ type, initial, courseId, onWorth }: { type: GradedType; initial: GradedSpec | null; courseId: string; /** A new question is worth what its rubric is, until the points are typed. */ onWorth: (points: number | null) => void }) {
   return type === "written" ? (
-    <WrittenFields courseId={courseId} initial={initial && "spell" in initial ? initial : FIRST_WRITTEN} />
+    <WrittenFields onWorth={onWorth} courseId={courseId} initial={initial && "spell" in initial ? initial : FIRST_WRITTEN} />
   ) : (
-    <PaperFields courseId={courseId} initial={initial && "how" in initial ? initial : FIRST_PAPER} />
+    <PaperFields onWorth={onWorth} courseId={courseId} initial={initial && "how" in initial ? initial : FIRST_PAPER} />
   );
 }
 
 /** What was typed, for the check to say what's wrong with it. */
 const typedNumber = (s: string) => (s.trim() === "" ? null : Number(s));
 
-function WrittenFields({ initial, courseId }: { initial: WrittenSpec; courseId: string }) {
+function WrittenFields({ initial, courseId, onWorth }: { initial: WrittenSpec; courseId: string; onWorth: (points: number | null) => void }) {
   const id = useId();
   const [min, setMin] = useState(String(initial.min ?? ""));
   const [max, setMax] = useState(String(initial.max ?? ""));
@@ -64,13 +65,13 @@ function WrittenFields({ initial, courseId }: { initial: WrittenSpec; courseId: 
         <input type="checkbox" form={NO_FORM} checked={spell} onChange={(e) => setSpell(e.target.checked)} className="size-4 accent-brand-600" />
         Spell-check while they type
       </label>
-      <QuestionScoring courseId={courseId} value={rubric} onChange={setRubric} />
+      <QuestionScoring courseId={courseId} value={rubric} onChange={(v) => (setRubric(v), onWorth(v && rubricTotal(v.rubric)))} />
       <Looking value={looking} onChange={setLooking} />
     </div>
   );
 }
 
-function PaperFields({ initial, courseId }: { initial: PaperSpec; courseId: string }) {
+function PaperFields({ initial, courseId, onWorth }: { initial: PaperSpec; courseId: string; onWorth: (points: number | null) => void }) {
   const id = useId();
   const [how, setHow] = useState(initial.how);
   const [types, setTypes] = useState<FileType[]>(initial.file_types ?? FIRST_FILE_TYPES);
@@ -113,7 +114,7 @@ function PaperFields({ initial, courseId }: { initial: PaperSpec; courseId: stri
           ))}
         </fieldset>
       )}
-      <QuestionScoring courseId={courseId} value={rubric} onChange={setRubric} />
+      <QuestionScoring courseId={courseId} value={rubric} onChange={(v) => (setRubric(v), onWorth(v && rubricTotal(v.rubric)))} />
       <Looking value={looking} onChange={setLooking} />
     </div>
   );

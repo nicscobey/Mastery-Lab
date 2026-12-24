@@ -312,3 +312,26 @@ test('typed answers: the rubric is hidden or shown, scaled to the question, and 
   const item = res.rubrics.find((i) => i.rubric.name === 'New name' && i.points_earned === 3.5);
   assert.deepEqual([item.earned, item.comments[1], item.points], [[4, 3, null], 'Units?', 5]);
 });
+
+test('merging two classes brings the rubrics along', async () => {
+  const t = await createTeacher(s, admin);
+  const into = await createCourse(s, t, 'Chemistry', ['Period 1']);
+  const from = await createCourse(s, t, 'Chem', ['Period 2']);
+  const here = await create(t, into.courseId);
+  const moved = await create(t, from.courseId, { ...RUBRIC, name: 'Poster' });
+  await s.as(t, 'select public.merge_courses($1, $2)', [from.courseId, into.courseId]);
+  const rows = await s.as(t, 'select id from public.rubrics where course_id = $1', [into.courseId]);
+  assert.deepEqual(rows.map((r) => r.id).sort(), [here, moved].sort());
+});
+
+test('a kept score that is cleared moves to the rubric as it is now', async () => {
+  const x = await setup();
+  await grade(x.t, x.va, [4, 3, null], 7, ['', 'Units?', '']);
+  await use(x.t, x.item, { regrade: 'keep' }, { ...RUBRIC, rows: [row('Method', 10), ...RUBRIC.rows] });
+  await grade(x.t, x.va, [4, null, null], null, ['', 'Units?', '']);
+  const g = await stored(x.t, x.va);
+  assert.deepEqual([g.out_of, g.scored_with, g.total, g.rubric_points], [null, null, null, [null, 4, null, null]]);
+  assert.equal(g.rubric_comments[2], 'Units?', 'its comment moves with the row');
+  await grade(x.t, x.va, [10, 4, 6, null], 20);
+  assert.equal((await cell(x, x.a)).pct, 100);
+});

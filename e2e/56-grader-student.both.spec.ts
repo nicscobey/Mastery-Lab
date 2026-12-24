@@ -89,8 +89,8 @@ test("2. the teacher shows scores, downloads one copy and the period's zip, each
 test("3. the student sees the score, rubric, note and comments; a comment jumps to its pin; download with comments", async ({ page }) => {
   await signIn(page, g.students[0].email);
   await page.goto(`/hand-ins/${g.assignmentId}`);
-  await expect(page.getByTestId("receipt-score")).toHaveText("Score: 9 / 10");
-  await expect(page.getByTestId("feedback-rubric-row")).toHaveText(["Labels3 / 4", "Drawing6 / 6"]);
+  await expect(page.getByTestId("receipt-score")).toHaveText("9 of 10 points · 90%");
+  await expect(page.getByTestId("rubric-result-row")).toContainText(["Labels3 of 4", "Drawing6 of 6"]);
   await expect(page.getByTestId("feedback-note")).toHaveText("Neat work. Check the labels.");
   await expect(page.getByTestId("feedback-comments-heading")).toHaveText("Comments on your work (2)");
   await expect(page.getByTestId("feedback-comment")).toHaveCount(2);
@@ -138,7 +138,7 @@ test("5. handing in again keeps the scored version's feedback under “Handed in
   await page.getByTestId("hand-in-again").click();
   await expect(page.getByTestId("hand-in-draft")).toBeVisible();
   const earlier = page.getByTestId("earlier-version");
-  await expect(earlier).toContainText("Score: 9 / 10");
+  await expect(earlier).toContainText("9 of 10 points · 90%");
   await earlier.getByTestId("earlier-feedback-toggle").click();
   await expect(earlier.getByTestId("feedback-comment")).toHaveCount(2);
   await expect(earlier.getByTestId("feedback-note")).toHaveText("Neat work. Check the labels.");
