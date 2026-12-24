@@ -50,7 +50,7 @@ export async function getGroups(courseId: string, classId: string): Promise<Grou
         left: students.filter((k) => !taken.has(k.id)).map((k) => k.id),
       };
     }),
-    apart: apart.data.filter((p) => place.has(p.student_a as string) && place.has(p.student_b as string)).map((p) => [p.student_a as string, p.student_b as string]),
+    apart: apart.data.filter((p) => place.has(p.student_a as string) && place.has(p.student_b as string)).map((p) => [p.student_a as string, p.student_b as string].sort((a, b) => place.get(a)! - place.get(b)!) as [string, string]),
   };
 }
 

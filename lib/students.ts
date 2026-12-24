@@ -263,15 +263,16 @@ export async function getClassStudent(teacherId: string, courseId: string, stude
   if (enrollments.error || extra.error || statuses.error || attempts.error || assignments.error) {
     throw new Error("Could not load this student.");
   }
-  const [labSaves, labCells] = await Promise.all([
+  const [labSaves, labCells, notGiven] = await Promise.all([
     labActivity(supabase, periodIds, studentId),
     supabase
       .from("lab_gradebook_cells")
       .select("lab_assignment_id, class_id, activity_id, lab_id, unit_id, activity_position, effective_due_at, class_due_at, status, best_pct, report_attempt_id, live")
       .eq("course_id", courseId)
       .eq("student_id", studentId),
+    supabase.from("work_not_given").select("assignment_id").eq("student_id", studentId).in("class_id", periodIds),
   ]);
-  if (labCells.error) throw new Error("Could not load this student.");
+  if (labCells.error || notGiven.error) throw new Error("Could not load this student.");
   const mine = (enrollments.data ?? []) as Enrollment[];
   if (mine.length === 0) return null;
 
@@ -279,8 +280,9 @@ export async function getClassStudent(teacherId: string, courseId: string, stude
   const activeIds = new Set(mine.filter((e) => e.status === "active").map((e) => e.class_id));
   const theirPeriods = new Set(mine.map((e) => e.class_id));
 
-  // Their practice: every assignment in a period they've been in.
-  const theirAssignments = (assignments.data ?? []).filter((a) => theirPeriods.has(a.class_id) && !a.archived_at);
+  // Their practice: every assignment in a period they've been in, except what they weren't given.
+  const withoutIt = new Set((notGiven.data ?? []).map((n) => n.assignment_id as string));
+  const theirAssignments = (assignments.data ?? []).filter((a) => theirPeriods.has(a.class_id) && !a.archived_at && !withoutIt.has(a.id));
   const ids = theirAssignments.map((a) => a.id);
   const [skillLinks, progress, started, missingCells] = await Promise.all([
     rowsFor(ids, (some) =>

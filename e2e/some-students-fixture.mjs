@@ -3,14 +3,14 @@
 // Period 2 with twelve students and Period 3 with four.
 // "Unit 4 test" closed 2 days ago in Period 2: Kim, Leo and Sam missed it, the
 // others have a score. "Unit 4 quiz" and the hand-in "Density report" are ready
-// to assign. Everyone signs in with the password.
-// Prints {"teacher","courseId","p2","p3","testId","testAssignment","quizId","handInId","students":{first name: {id,email}}}.
+// to assign, and so are a practice, a lab and a video. Everyone signs in with the password.
+// Prints {"teacher","courseId","p2","p3","testId","testAssignment","quizId","quizActivity","handInId","practiceId","labActivity","videoId","students":{first name: {id,email}}}.
 //   node e2e/some-students-fixture.mjs <password>
 import { localSupabase } from './local-supabase.mjs';
 
 process.env.DATABASE_URL = localSupabase().dbUrl;
 const { Session } = await import('../supabase/tests/lib/db.mjs');
-const { createAdmin, createCourse } = await import('../supabase/tests/lib/fixtures.mjs');
+const { createAdmin, createCourse, createObjective, createPublishedReview } = await import('../supabase/tests/lib/fixtures.mjs');
 const [password] = process.argv.slice(2);
 const tag = Math.random().toString(36).slice(2, 7);
 const s = await Session.open('e2e-some-students-fixture');
@@ -86,8 +86,13 @@ try {
   const next = await quiz('Unit 4 quiz', 'quiz', 20);
   const { id: handInId } = await one(t, 'select public.new_hand_in($1, null, null, $2) as id', [courseId, 'Density report']);
   await inCategory('hand_in_id', handInId, 1, 20);
+  // One of every other kind of work, none of it assigned yet.
+  const skill = await createObjective(s, t, 12, 'Moles', courseId);
+  const practiceId = await createPublishedReview(s, t, [skill.objectiveId], 'Moles practice', courseId);
+  const { id: labActivity } = await one(t, "select public.add_lab_activity($1, null, 'titration') as id", [courseId]);
+  const { id: videoId } = await one(t, "select public.new_video($1, null, null, 'youtube', 'https://www.youtube.com/watch?v=dQw4w9WgXcQ', 'dQw4w9WgXcQ', 'Moles video', null, 213, null, null) as id", [courseId]);
 
-  process.stdout.write(JSON.stringify({ teacher: email('teacher'), courseId, p2: p2.id, p3: p3.id, testId: test.id, testAssignment: aa, quizId: next.id, quizActivity: next.act, handInId, students }));
+  process.stdout.write(JSON.stringify({ teacher: email('teacher'), courseId, p2: p2.id, p3: p3.id, testId: test.id, testAssignment: aa, quizId: next.id, quizActivity: next.act, handInId, practiceId, labActivity, videoId, students }));
 } finally {
   await s.close();
 }

@@ -4,6 +4,7 @@ import { filesFor } from "@/lib/content-files-data";
 import type { FileMap } from "@/lib/rich-render";
 import { linksOf, schoolDaysAhead, type PagePeriod, type SchoolDays } from "@/lib/assessment-data";
 import type { ClassContent } from "@/lib/class-content";
+import { notGivenIn } from "@/lib/not-given";
 import { classLabel } from "@/lib/paths";
 import type { ProgressCounts } from "@/lib/practice-page";
 import { allowedSheets } from "@/lib/reference-sheets/registry";
@@ -69,7 +70,7 @@ export async function getPracticePage(teacherId: string, content: ClassContent, 
   const supabase = await createClient();
   const periodIds = content.periods.map((p) => p.id);
   const assignmentIds = review.assignments.map((a) => a.id);
-  const [r, activity, categories, defaults, rows, progress, enrollments, classes] = await Promise.all([
+  const [r, activity, categories, defaults, rows, progress, enrollments, classes, notGiven] = await Promise.all([
     supabase.from("reviews").select("instructions_html, description, calculator, reference_sheet_ids, full_screen").eq("id", reviewId).single(),
     supabase.from("activities").select("id, category_id, points").eq("review_id", reviewId).single(),
     supabase.from("gradebook_categories").select("id, name, weight").eq("course_id", content.course.id).order("position"),
@@ -101,8 +102,9 @@ export async function getPracticePage(teacherId: string, content: ClassContent, 
     periodIds.length
       ? supabase.from("classes").select("id, school_period_id, school_periods(school_calendar_id, school_calendars(time_zone))").in("id", periodIds)
       : Promise.resolve({ data: [] as never[], error: null }),
+    notGivenIn(supabase, assignmentIds),
   ]);
-  if (r.error || activity.error || categories.error || defaults.error || rows.error || progress.error || enrollments.error || classes.error) {
+  if (r.error || activity.error || categories.error || defaults.error || rows.error || progress.error || enrollments.error || classes.error || notGiven.error) {
     throw new Error("Could not load this practice.");
   }
 
@@ -114,7 +116,7 @@ export async function getPracticePage(teacherId: string, content: ClassContent, 
   const pctOf = new Map((progress.data ?? []).map((p) => [`${p.assignment_id}:${p.student_id}`, Number(p.current_pct)]));
 
   const assigned: PracticeRow[] = (rows.data ?? []).map((a) => {
-    const students = enrolled.get(a.class_id as string) ?? [];
+    const students = (enrolled.get(a.class_id as string) ?? []).filter((s) => !notGiven.data.has(`${a.id}:${s}`));
     const counts: ProgressCounts = { proficient: 0, developing: 0, notStarted: 0 };
     for (const s of students) {
       const pct = pctOf.get(`${a.id}:${s}`);

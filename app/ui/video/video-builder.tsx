@@ -81,6 +81,7 @@ export function VideoBuilder({
   teacherEmail,
   teacherId,
   canvasDue,
+  notGiven,
 }: {
   courseId: string;
   breadcrumb: React.ReactNode;
@@ -115,6 +116,8 @@ export function VideoBuilder({
   more: React.ReactNode;
   /** Archive / Restore for each assigned period (server-rendered buttons). */
   rowActions: Record<string, React.ReactNode>;
+  /** Who wasn't given it, by assigned period (server-rendered). */
+  notGiven: Record<string, React.ReactNode>;
 }) {
   const assigned = periods.length;
   const live = periods.filter((p) => !p.archived);
@@ -201,6 +204,7 @@ export function VideoBuilder({
             watchCounts={watchCounts}
             now={now}
             teacherEmail={teacherEmail}
+            notGiven={notGiven}
           />
         ),
       }}

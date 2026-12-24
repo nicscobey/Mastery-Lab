@@ -2,6 +2,7 @@ import { WhoProvider } from "@/app/ui/who";
 import { getWho } from "@/lib/who-data";
 import type { Metadata } from "next";
 import Link from "next/link";
+import { NotGivenNote } from "@/app/ui/not-given-note";
 import { OnlyTestStudent } from "@/app/ui/only-test-student";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
@@ -141,6 +142,7 @@ async function Video({ courseId, videoId, tab, isNew }: { courseId: string; vide
             showTip={!tutorials.has("autosave_tip")}
             more={more}
             rowActions={rowActions}
+            notGiven={Object.fromEntries(periods.map((p) => [p.id, <NotGivenNote key={p.id} assignmentId={p.id} period={p.label} />]))}
             activityId={page.activityId}
             semester={semester}
             questions={page.questions}

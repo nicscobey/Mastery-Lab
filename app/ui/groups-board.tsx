@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useOptimistic, useRef, useState, useTransition } from "react";
+import { startTransition, useEffect, useOptimistic, useRef, useState, useTransition } from "react";
 import { askConfirm } from "@/app/ui/confirm";
 import { primaryButtonClass, smallPrimaryButtonClass, smallSecondaryButtonClass } from "@/app/ui/form-styles";
 import { GiveListWork } from "@/app/ui/give-list-work";
@@ -169,6 +169,13 @@ function SetPanel({
   };
   useLeaving(draft !== null, askToLeave, true);
   useEffect(() => onDraft(draft !== null), [draft, onDraft]);
+  // A move shows before it's saved: closing the page in between would lose it.
+  useEffect(() => {
+    if (!busy) return;
+    const warn = (e: BeforeUnloadEvent) => e.preventDefault();
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [busy]);
 
   const kids = new Map(data.students.map((k) => [k.id, k]));
   const groups = draft ?? saved;
@@ -182,7 +189,8 @@ function SetPanel({
       try {
         const r = await action();
         if (r.error) setError(r.error);
-        else after?.();
+        // With the page's new groups, so the old ones never show in between.
+        else if (after) startTransition(after);
       } catch {
         setError(NO_ANSWER);
       }

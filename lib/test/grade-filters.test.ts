@@ -164,3 +164,9 @@ test("sorting by an item keeps the Test student last", () => {
   const sorted = sortRows({ columns: [column("prac", {})], groups: [{ period: period("p1"), rows }] as ClassGrades["groups"] }, { item: "prac", by: "low" });
   assert.deepEqual(sorted.groups[0].rows.map((r) => r.studentId), ["ben", "ana", "test"]);
 });
+
+test("a list or group: its students, wherever they sit", () => {
+  const inList = { ...grades, groups: grades.groups.map((g) => ({ ...g, rows: g.rows.map((r) => (r.studentId === "ben" || r.studentId === "cy" ? { ...r, groups: ["reteach"] } : r)) })) };
+  const { grades: g } = applyFilters(inList, { ...NO_FILTERS, groups: ["reteach"] });
+  assert.deepEqual(g.groups.flatMap((x) => x.rows.map((r) => r.studentId)), ["ben", "cy"]);
+});

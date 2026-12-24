@@ -1,6 +1,7 @@
 import { io } from "next/cache";
 import type { ClassContent } from "@/lib/class-content";
 import { isUuid } from "@/lib/classes";
+import { notGivenIn } from "@/lib/not-given";
 import { hasPictures, plainText } from "@/lib/question-pictures";
 import { videoEditorPictures } from "@/lib/question-pictures-data";
 import { getStudentEmails } from "@/lib/student-emails";
@@ -179,7 +180,7 @@ export async function getVideoPage(content: ClassContent, videoId: string): Prom
   const periodIds = periods.map((p) => p.periodId);
   const startedIn = (table: "video_progress" | "video_answers") =>
     assignmentIds.length ? everyone.from(table).select("assignment_id").in("assignment_id", assignmentIds).limit(1) : empty();
-  const [watchedByAny, answeredByAny, enrollments, progress, own, cells] = await Promise.all([
+  const [watchedByAny, answeredByAny, enrollments, progress, own, cells, notGiven] = await Promise.all([
     startedIn("video_progress"),
     startedIn("video_answers"),
     periodIds.length
@@ -204,8 +205,9 @@ export async function getVideoPage(content: ClassContent, videoId: string): Prom
           .in("video_assignment_id", assignmentIds)
           .limit(20000)
       : empty(),
+    notGivenIn(supabase, assignmentIds),
   ]);
-  if (watchedByAny.error || answeredByAny.error || enrollments.error || progress.error || own.error || cells.error) throw new Error("Could not load this video's students.");
+  if (watchedByAny.error || answeredByAny.error || enrollments.error || progress.error || own.error || cells.error || notGiven.error) throw new Error("Could not load this video's students.");
   const hasPending = (qRows.data ?? []).some((q) => q.pending !== null) || v?.pending_settings != null;
   const pendingRes = hasPending && v ? await supabase.rpc("video_pending_of", { p_video_id: videoId }) : null;
   if (pendingRes?.error) throw new Error("Could not load this video's changes.");
@@ -270,6 +272,7 @@ export async function getVideoPage(content: ClassContent, videoId: string): Prom
   const ownExcused = new Set((own.data ?? []).filter((o) => o.excused === true).map((o) => `${o.assignment_id}:${o.student_id}`));
 
   const students: VideoStudentRow[] = (enrollments.data ?? [])
+    .filter((e) => !notGiven.data.has(`${assignmentFor.get(e.class_id as string)}:${e.student_id}`))
     .map((e) => {
       const assignmentId = assignmentFor.get(e.class_id as string)!;
       const p = progressFor.get(`${assignmentId}:${e.student_id}`);
