@@ -25,6 +25,14 @@ Each has a recommended answer in the place named.
 9. ~~Cleaning up unused picture files~~ **Answered Dec 20: clean up.**
    Built on `picture-cleanup` (below).
 
+# Home, class news and the News list (Dec 24, 2026): ready for the release after 10
+
+Branch `claude/home-news`. Review and hand test: `docs/review/home-news.md`. One
+migration, database first.
+
+- A shorter Home for teachers and students, with a limit in every list and **Dismiss**.
+- Class news to any of your periods, and one News list in the menu.
+
 # After a score (Dec 24, 2026): ready for the next release
 
 On `claude/release-10`, with the Grades page below. Review and hand test:

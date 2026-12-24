@@ -46,7 +46,8 @@ export async function StudentHome({ userId, displayName, note, testStudent = fal
       <GuidedTour key={`student_home:${showTour}`} tourKey="student_home" steps={steps} show={showTour} />
       <PageTop>
         <h1 className="page-title">Hi, {firstName}</h1>
-        <p className="mt-1 text-sm text-slate-600">
+        {/* Two lines on a phone, always: the date comes in late, and what's under it mustn't move. */}
+        <p className="mt-1 text-sm text-slate-600 max-sm:min-h-10">
           <StudentDayLine data={home} />
         </p>
       </PageTop>

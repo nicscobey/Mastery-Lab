@@ -40,6 +40,7 @@ test.describe("student", () => {
       "Graphing functions practice",
       "Inverse functions practice", // no due date: last
     ];
+    await expect(rows.filter({ hasText: "Moles practice" }).first()).toBeVisible();
     const shown = await rows.evaluateAll((list) => list.map((r) => r.querySelector("a")?.textContent ?? ""));
     expect(shown.filter((t) => algebra.includes(t))).toEqual(algebra);
     expect(shown).toContain("Moles practice");

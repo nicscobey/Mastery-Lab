@@ -35,9 +35,18 @@ const teacherPages: [string, string][] = [
   ["import", `${c}/skills/import`],
   ["calendar", "/profile/school-calendar"],
   ["profile", "/profile"],
+  ["needs-attention", "/needs-attention"],
+  ["needs-grading", "/needs-grading"],
+  ["coming-up", "/coming-up"],
+  ["class-news", "/class-news"],
+  ["new-class-news", "/class-news/new"],
+  ["news-settings", "/profile/news"],
 ];
 const studentPages: [string, string][] = [
   ["student-home", "/"],
+  ["student-my-work", "/my-work"],
+  ["student-class-news", "/class-news"],
+  ["student-news-settings", "/profile/news"],
   ["student-class", c],
   ["student-work", `${c}/work`],
   ["student-week", `/classes/${alg.id}/work`],

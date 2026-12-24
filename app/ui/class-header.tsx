@@ -20,7 +20,7 @@ export async function ClassHeader({
   content: ClassFrame;
   tab: "dashboard" | "overview" | "units" | "students" | "grades" | "syllabus" | "settings";
   aside?: React.ReactNode;
-  /** A button beside "See as a student". */
+  /** A button beside "See as a student". Not on a phone held sideways: the bar there is one slim row, and the class's name needs it. */
   action?: React.ReactNode;
 }) {
   const { course, periods, units } = content;
@@ -62,7 +62,7 @@ export async function ClassHeader({
         <PagePicker tabs={tabs} current={tab} label="Class" />
         {aside}
         <div className="flex flex-wrap items-center gap-2 empty:hidden">
-          {action}
+          {action && <div className="sideways:hidden">{action}</div>}
           {!course.archived && <SeeAsStudent off={open.length === 0 ? "Add a period first" : undefined} />}
         </div>
       </div>
