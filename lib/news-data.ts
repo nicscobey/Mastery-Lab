@@ -4,7 +4,8 @@ import { getMyClassNews } from "@/lib/class-news-data";
 import type { Words } from "@/lib/home-items";
 import { getLab, labPageHref } from "@/lib/labs/registry";
 import { NEWS_DAYS, dayIn, handedInText, newSince, newsList, workNews, type NewsDraft, type NewsItem, type NewsKind, type NewsState, type NewsWork } from "@/lib/news";
-import { classNewsPath, classUnitsPath, courseImportPath, gradeItemPath, studentHandInPath, studentTestPath, studentVideoPath, testLivePath } from "@/lib/paths";
+import { termName, type Term } from "@/lib/semesters";
+import { classGradesPath, classNewsPath, classUnitsPath, courseImportPath, gradeItemPath, studentHandInPath, studentTestPath, studentVideoPath, testLivePath } from "@/lib/paths";
 import { getCalendarAttention } from "@/lib/school-calendar-data";
 import { getMyScores } from "@/lib/student-home-data";
 import { createClient } from "@/lib/supabase/server";
@@ -42,7 +43,7 @@ const said = (why: Words[], tz: string) => why.map((w) => w.map((p) => (typeof p
 
 function teacherNews(teacherId: string, state: NewsState, off: ReadonlySet<NewsKind>, tz: string): Promise<NewsDraft[]>[] {
   return [
-    off.has("left") && off.has("import") ? none() : events(off),
+    events(off),
     off.has("grading") ? none() : grading(state),
     off.has("attention") ? none() : attention(teacherId, tz),
     off.has("calendar") ? none() : calendar(teacherId),
@@ -54,7 +55,7 @@ async function events(off: ReadonlySet<NewsKind>): Promise<NewsDraft[]> {
   const supabase = await createClient();
   const { data, error } = await supabase.rpc("teacher_news_events");
   if (error) throw new Error(error.message);
-  const { left, imports } = data as { left: Row[]; imports: Row[] };
+  const { left, imports, reminders } = data as { left: Row[]; imports: Row[]; reminders: Row[] };
   return [
     ...(off.has("left") ? [] : left).map((l): NewsDraft => ({
       key: `left:${l.attempt_id}:${l.times}`,
@@ -71,6 +72,15 @@ async function events(off: ReadonlySet<NewsKind>): Promise<NewsDraft[]> {
       detail: i.course as string,
       at: i.at as string,
       href: i.status === "done" ? classUnitsPath(i.course_id as string) : courseImportPath(i.course_id as string, i.id as string),
+    })),
+    // An admin asked. It can't be turned off: the school is waiting for it.
+    ...reminders.map((r): NewsDraft => ({
+      key: `ready:${r.course_id}:${r.term}:${r.at}`,
+      icon: "score",
+      title: `Your ${termName(Number(r.term) as Term)} grades aren’t marked ready yet`,
+      detail: `${r.course}. Your admin is waiting to close the semester.`,
+      at: r.at as string,
+      href: classGradesPath(r.course_id as string, { unit: "all", semester: Number(r.term) as Term }),
     })),
   ];
 }

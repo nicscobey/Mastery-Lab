@@ -14,7 +14,13 @@ export function ClosedGrades({ courseId, closing, letters }: { courseId: string;
   const ready = useInBrowser();
   const [open, setOpen] = useState(false);
   const asked = (closing?.saved ?? []).filter((s) => s.asked);
-  if (!closing?.closedAt) return null;
+  if (!closing?.closedAt) {
+    return (
+      <p className="panel px-4 py-3 text-sm" data-testid="closed-grades">
+        <b>Closed grades can’t change by accident.</b> Found a mistake? Ask your admin to reopen the class.
+      </p>
+    );
+  }
   return (
     <section className="panel space-y-3 px-4 py-3 text-sm" data-testid="closed-grades">
       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">

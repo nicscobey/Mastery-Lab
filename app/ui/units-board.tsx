@@ -421,7 +421,7 @@ export function UnitsBoard({
   return (
     <div className="space-y-4" aria-busy={pending}>
       <div className="flex flex-wrap items-center justify-between gap-3 sideways:gap-2">
-        <div className="flex flex-wrap items-center gap-3 sideways:contents">
+        <div className={`flex flex-wrap items-center gap-3 sideways:contents ${empty ? "hidden" : ""}`}>
           <label className="block w-60 sideways:w-40">
             <span className="sr-only">Search this class</span>
             <input

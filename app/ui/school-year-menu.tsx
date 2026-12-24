@@ -13,7 +13,7 @@ export function SchoolYearMenu({ current, classes }: { current: string; classes:
   const ready = useInBrowser();
   return (
     <div className="flex items-center gap-2 text-sm">
-      <label htmlFor={id} className="font-semibold">
+      <label htmlFor={id} className="font-semibold whitespace-nowrap">
         School year
       </label>
       <select id={id} className={`${inputClass.replace("mt-1 ", "")} w-auto`} disabled={!ready} value={current} onChange={(e) => router.push(classUnitsPath(e.target.value))}>

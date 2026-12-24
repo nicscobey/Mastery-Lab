@@ -6,6 +6,7 @@
 // Last year is left OPEN, with no semester dates: the spec closes it.
 //   node e2e/school-years-fixture.mjs <password> [suffix]
 import { localSupabase } from './local-supabase.mjs';
+import { withTriggersOff } from './triggers-off.mjs';
 
 process.env.DATABASE_URL = localSupabase().dbUrl;
 const { Session } = await import('../supabase/tests/lib/db.mjs');
@@ -93,6 +94,11 @@ try {
   await s.as(t, 'select public.release_test_results($1)', [aa]);
   await s.as(t, "select public.assign_hand_in($1, $2, now() - interval '1 hour', now() + interval '1 day')", [handInId, periods[0].id]);
   await s.owner("update public.hand_in_assignments set opens_at = now() - interval '310 days', due_at = now() - interval '300 days' where hand_in_id = $1", [handInId]);
+
+  // They joined when that year began.
+  await withTriggersOff(s, ['class_enrollment_events'], () =>
+    s.query("update public.class_enrollment_events set occurred_at = now() - interval '400 days' where class_id = $1", [periods[0].id]),
+  );
 
   // This year: the admin just made it.
   await s.as(admin.id, 'select public.admin_make_classes($1, $2::jsonb)', [year, JSON.stringify([{ name, teacher_id: t, periods: ['2', '4'], runs: 'year' }])]);

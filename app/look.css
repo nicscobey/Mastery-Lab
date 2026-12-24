@@ -2618,3 +2618,8 @@ body:has([data-focus-page]) :is(.app-nav, .item-steps) {
   text-decoration-skip-ink: none;
   text-underline-offset: 4px;
 }
+
+/* A closed class (app/ui/closed-class.tsx): the ways into changing something go. */
+[data-class-closed] :is(a[href^="#period"], a[href^="#assign"], a[href$="/edit"], a[href*="/new"], a[href*="/import"], a[href$="/periods"]) {
+  display: none;
+}

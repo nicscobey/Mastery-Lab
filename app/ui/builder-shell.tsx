@@ -247,7 +247,7 @@ export function BuilderShell({
 
             <WaitingTooLong ready={ready} className="mt-4" />
             <div className="mt-4">
-              <OneTimeTip tipKey="autosave_tip" show={showTip}>
+              <OneTimeTip tipKey="autosave_tip" show={showTip && !closed}>
                 STEMwise saves a draft as you work on it. Once students can open it, your changes wait until you press Save changes, and
                 new dates wait for their own button.
               </OneTimeTip>

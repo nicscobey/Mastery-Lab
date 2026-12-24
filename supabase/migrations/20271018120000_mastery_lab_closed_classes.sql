@@ -825,7 +825,7 @@ declare
 begin
   -- In the same transaction the names have to print the same way, whatever the connection's path.
   perform set_config('search_path', '', true);
-  foreach v in array array['gradebook_cells', 'lab_gradebook_cells', 'test_gradebook_cells', 'video_gradebook_cells', 'hand_in_cells',
+  foreach v in array array['gradebook_cells', 'lab_gradebook_cells', 'test_gradebook_cells', 'video_gradebook_cells', 'hand_in_cells', 'hand_in_gradebook_cells',
                            'skill_proficiency_by_period', 'skill_question_stats', 'student_inactive'] loop
     v_def := rtrim(pg_get_viewdef(format('public.%I', v)::regclass), ';');
     v_new := replace(v_def, c_year, case when v = 'student_inactive' then '((co.school_year = private.current_school_year()) AND (co.closed_at IS NULL))' else 'true' end);

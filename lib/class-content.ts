@@ -722,7 +722,7 @@ async function load(teacherId: string, courseId: string, everything: boolean): P
     skills,
     otherClasses: (courses.data ?? [])
       .filter((c) => c.id !== courseId)
-      .map((c) => ({ id: c.id, name: c.name, schoolYear: c.school_year, archived: c.archived_at !== null }))
+      .map((c) => ({ id: c.id, name: c.name, schoolYear: c.school_year, archived: c.archived_at !== null || c.closed_at !== null }))
       .sort((a, b) => Number(a.archived) - Number(b.archived) || b.schoolYear.localeCompare(a.schoolYear) || a.name.localeCompare(b.name)),
   };
 }

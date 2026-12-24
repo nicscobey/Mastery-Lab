@@ -192,7 +192,7 @@ export function Gradebook({ data, children }: { data: GridData; children: React.
   return (
     <Grid.Provider value={grid}>
       <div>
-        <Bar onKeys={() => setKeys(true)} />
+        {!data.locked && <Bar onKeys={() => setKeys(true)} />}
         <Selected />
         <div className="grade-work">
           <div

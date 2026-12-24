@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { createContext, useContext, useEffect, useState } from "react";
+import { Suspense, createContext, useContext, useEffect, useState } from "react";
 import { LocalTime } from "@/app/ui/local-time";
 import { classUnitsPath } from "@/lib/paths";
 
@@ -23,7 +23,7 @@ const EDITS = /^\/classes\/[^/]+\/(skills|resources|rubrics|labs|import|copy|per
 
 export function ClosedClass({ info, children }: { info: Promise<ClosedInfo>; children: React.ReactNode }) {
   const [closed, setClosed] = useState<ClosedInfo>(null);
-  const path = usePathname();
+  const [path, setPath] = useState("");
   useEffect(() => {
     let on = true;
     info.then((c) => on && setClosed(c), () => {});
@@ -33,7 +33,11 @@ export function ClosedClass({ info, children }: { info: Promise<ClosedInfo>; chi
   }, [info]);
   return (
     <ClosedContext.Provider value={closed}>
-      {closed && !TAB.test(path) && (
+      {/* The address is only known in the browser, so it's read apart: the page doesn't wait for it. */}
+      <Suspense fallback={null}>
+        <Path tell={setPath} />
+      </Suspense>
+      {closed && path && !TAB.test(path) && (
         <p className="border-b border-slate-400 bg-weekgray px-4 py-2 text-sm sm:px-6 lg:px-10 print:hidden" role="status" data-testid="closed-bar">
           <LockIcon className="mr-1.5 inline size-4 align-[-3px]" />
           <b>
@@ -45,11 +49,17 @@ export function ClosedClass({ info, children }: { info: Promise<ClosedInfo>; chi
           Look at anything. Nothing here can change.
         </p>
       )}
-      <fieldset disabled={closed !== null && EDITS.test(path)} className="contents">
+      <fieldset disabled={closed !== null && EDITS.test(path)} data-class-closed={closed ? "" : undefined} className="contents">
         {children}
       </fieldset>
     </ClosedContext.Provider>
   );
+}
+
+function Path({ tell }: { tell: (path: string) => void }) {
+  const path = usePathname();
+  useEffect(() => tell(path), [path, tell]);
+  return null;
 }
 
 export function LockIcon({ className = "size-5" }: { className?: string }) {

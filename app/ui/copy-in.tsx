@@ -78,7 +78,7 @@ export function CopyInForm({ course, sources, from, unit }: { course: { id: stri
               {
                 value: "all" as const,
                 label: "Everything",
-                says: `${chosen.units.length > 0 ? `All ${unitsText(chosen.units.length)}, ` : ""}questions, rubrics, categories and the syllabus. ${course.empty ? "Settings and weights come too. " : "Settings and weights stay as they are here. "}Class news comes as drafts.`,
+                says: `${chosen.units.length > 0 ? `${chosen.units.length === 1 ? "Its unit" : chosen.units.length === 2 ? "Both units" : `All ${unitsText(chosen.units.length)}`}, ` : ""}questions, rubrics, categories and the syllabus. ${course.empty ? "Settings and weights come too. " : "Settings and weights stay as they are here. "}Class news comes as drafts.`,
               },
               ...(chosen.units.length > 0
                 ? [

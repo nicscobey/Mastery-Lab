@@ -5,7 +5,7 @@ import { HomePanel } from "@/app/ui/home/panels";
 import { getClassYears } from "@/lib/class-copy-data";
 import { getTeacherCourses } from "@/lib/classes";
 import { getHomeDismissals } from "@/lib/home-dismissals";
-import { classLine } from "@/lib/my-classes";
+import { classLine, finishedOn } from "@/lib/my-classes";
 import { periodsSentence } from "@/lib/class-units";
 import { classUnitsPath, copyInPath } from "@/lib/paths";
 import { formatSchoolYear } from "@/lib/school-year";
@@ -14,7 +14,7 @@ import { formatSchoolYear } from "@/lib/school-year";
 export async function NewClasses({ userId }: { userId: string }) {
   const [years, courses, dismissed] = await Promise.all([getClassYears(), getTeacherCourses(userId), getHomeDismissals()]);
   const fresh = courses.filter(
-    (c) => years.empty.includes(c.id) && !c.archived && !c.closedAt && c.schoolYear >= years.current && !dismissed.some((d) => d.kind === "newclass" && d.key === c.id),
+    (c) => years.empty.includes(c.id) && !c.archived && !c.closedAt && c.schoolYear >= years.current && !finishedOn(c, years) && !dismissed.some((d) => d.kind === "newclass" && d.key === c.id),
   );
   if (fresh.length === 0) return null;
   const canCopy = courses.some((c) => !years.empty.includes(c.id));
