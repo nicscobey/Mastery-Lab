@@ -46,7 +46,7 @@ test("the admin makes classes for a teacher, and one with no teacher yet", async
   await field(/^Periods of/).nth(2).fill("8");
   await page.getByRole("button", { name: "Make 3 classes" }).click();
   await expect(page).toHaveURL(/\/admin\/classes/);
-  await expect(page.getByTestId("waiting-class").filter({ hasText: `Creative Writing ${made.className}` })).toBeVisible();
+  await expect(page.getByTestId("planned-class").filter({ hasText: `Creative Writing ${made.className}` })).toBeVisible();
 });
 
 test("the teacher finds the new class on Home, copies last year's in, undoes it, and copies one unit", async ({ page }) => {
@@ -129,7 +129,7 @@ test("last year closes: its semesters' grades first, then the year", async ({ pa
 test("the teacher looks at the closed class, copies one thing from it, and asks to change a grade", async ({ page }) => {
   await signIn(page, "teacher");
   await page.goto(`/classes/${made.oldId}`);
-  await expect(page.getByTestId("closed-class-note")).toContainText("Nothing here can change");
+  await expect(page.getByRole("main").getByTestId("closed-class-note")).toContainText("Nothing here can change");
   await expect(page.getByRole("button", { name: /^\+ New/ })).toHaveCount(0);
   await page.getByRole("button", { name: /^Copy .*Lab report.* into another class/ }).click();
   const into = page.getByTestId("copy-into");
@@ -222,7 +222,7 @@ test("the admin reopens the year, and the class can change again", async ({ page
   await expect(page.getByTestId(`year-${made.last}`)).toBeVisible();
   await signIn(page, "teacher");
   await page.goto(`/classes/${made.oldId}/units`);
-  await expect(page.getByTestId("closed-class-note")).toHaveCount(0);
+  await expect(page.getByRole("main").getByTestId("closed-class-note")).toHaveCount(0);
   await expect(page.getByRole("button", { name: /New/ }).first()).toBeVisible();
 });
 

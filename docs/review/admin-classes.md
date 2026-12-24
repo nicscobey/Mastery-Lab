@@ -4,7 +4,7 @@ Branch `claude/admin-classes`, on `claude/release-15` (co-teachers and school ye
 `docs/admin-pages-design.md` §7. Build and deploy approved by Nic (Dec 24), once tested.
 
 - **Classes** lists every class this year. Choose one or more, and give them to another teacher.
-- **The old teacher keeps a copy** of its units, questions and settings, in their past classes.
+- **The old teacher keeps a copy** of its units, questions and settings, under **Archived** in My Classes.
 - **Undo** puts them back, and takes the copy away again.
 - **A class with no teacher** says so, with **Add a teacher**. The year menu shows other years.
 - **The new teacher** sees "2 classes are now yours" on Home. Both teachers are told in News.
@@ -24,6 +24,14 @@ changes teacher functions and policies where they stand: it stops if one isn't a
 4. **The copy has no students, scores or dates.** It starts put away, so it isn't in the old
    teacher's list of classes for this year.
 
+## Checks
+
+In the cloud, Dec 24, 2026: every database test, types, lint and unit tests pass (one unit test
+needs the internet). The whole Chromium suite: 657 passed and 3 failed. Two still looked for the
+Classes page this one replaces, and one signed someone in during the same second they were signed
+out. The 3 tests are changed, and pass, with the 11 that waited on them. Not run: WebKit, the 3D labs
+and Mac-only.
+
 ## Hand test
 
 1. Open **Admin**, then **Classes**. Type part of a class's name, then a teacher's.
@@ -32,6 +40,6 @@ changes teacher functions and policies where they stand: it stops if one isn't a
 4. Move it again. Sign in as the new teacher: Home says the class is now yours. Open it, and look
    at Grades.
 5. Sign in as the old teacher: the class is gone from My Classes, and News says who has it. The
-   copy is in their past classes.
+   copy is under **Archived** in My Classes.
 6. Sign in as a student in it: the new teacher's name shows, and all the work is there.
 7. In **Classes**, find one with "No teacher yet" and press **Add a teacher**.

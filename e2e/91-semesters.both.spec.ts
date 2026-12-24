@@ -112,6 +112,8 @@ test("the student: this semester's grade, the other one tap away, and work for a
 test("a class that runs for one semester has one grade again", async ({ page }) => {
   await signIn(page, made.admin);
   await page.goto("/admin/classes");
+  // The list shows 50 at a time.
+  await page.getByRole("searchbox", { name: "Find a class" }).fill(courseName);
   const change = page.getByRole("button", { name: `Change when ${courseName} meets` });
   await change.click();
   const meets = page.getByTestId("meets");

@@ -154,6 +154,7 @@ test("3. moving a class: Undo, then for good, and everyone sees it", async ({ pa
   await rivera.goto(`/classes/${courseId}`);
   await expect(rivera.getByText(f.courseName)).toHaveCount(0);
   await rivera.goto("/classes");
+  await expect(rivera.getByTestId("classes-archived")).toContainText(`${f.courseName} (copy)`);
   await expect(rivera.getByRole("link", { name: f.courseName, exact: true })).toHaveCount(0);
   await shot(rivera, "old-teacher");
   await rivera.getByRole("button", { name: /^News/ }).first().click();
