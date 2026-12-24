@@ -18,6 +18,7 @@ export const COURSE_LIMITS = {
   quizzes: 1_000,
   banks: 2_000,
   questions: 20_000,
+  announcements: 500,
 } as const;
 
 /** A problem to show the teacher as it is. Anything else is a bug and gets a general message. */

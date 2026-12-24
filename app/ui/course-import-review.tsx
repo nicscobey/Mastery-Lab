@@ -8,6 +8,7 @@ import { GradeSetupCard } from "@/app/ui/course-import-grades";
 import { useImportFiles } from "@/app/ui/course-import-files";
 import { useImportPictures } from "@/app/ui/course-import-pictures";
 import { TableChoice } from "@/app/ui/course-import-table";
+import { ImportNews, ImportRubrics } from "@/app/ui/course-import-extras";
 import { inputClass, primaryButtonClass, secondaryButtonClass } from "@/app/ui/form-styles";
 import { useInBrowser } from "@/app/ui/local-time";
 import { SaveStatusPill, SaveStatusProvider, SavedCheck, useAutosave } from "@/app/ui/save-status";
@@ -493,6 +494,9 @@ function Review({ courseId, importId, courseTitle, initial, contents, units, ski
         })}
       </div>
 
+      <ImportRubrics items={items} change={change} />
+      <ImportNews items={items} change={change} />
+
       <Card title="What stays in Canvas" description="STEMwise can't bring these over yet. You'll have this list in the report too.">
         <StaysInCanvas items={items} contents={contents} withGrades={setup !== null} />
       </Card>
@@ -667,7 +671,7 @@ function Rows({ title, action, children }: { title: string; action?: React.React
   );
 }
 
-function NameBox({ item, label, max, onChange }: { item: ImportItem; label: string; max: number; onChange: (title: string) => void }) {
+export function NameBox({ item, label, max, onChange }: { item: ImportItem; label: string; max: number; onChange: (title: string) => void }) {
   const [text, setText] = useState(item.title);
   const [known, setKnown] = useState(item.title);
   // Changed elsewhere (combining, Undo).
@@ -699,7 +703,7 @@ function NameBox({ item, label, max, onChange }: { item: ImportItem; label: stri
   );
 }
 
-function Notes({ item, children }: { item: ImportItem; children?: React.ReactNode }) {
+export function Notes({ item, children }: { item: ImportItem; children?: React.ReactNode }) {
   const notes = item.notes.map(noteText).filter((n) => n !== null);
   const left = item.skipped.length;
   if (notes.length === 0 && left === 0 && !children) return null;
@@ -714,7 +718,7 @@ function Notes({ item, children }: { item: ImportItem; children?: React.ReactNod
   );
 }
 
-type Change = (choices: ImportChoice[], typing?: boolean) => void;
+export type Change = (choices: ImportChoice[], typing?: boolean) => void;
 
 function QuizRow({ quiz, items, sizes, change }: { quiz: ImportItem; items: ImportItem[]; sizes: Map<string, number>; change: Change }) {
   const empty = !canCome(quiz);

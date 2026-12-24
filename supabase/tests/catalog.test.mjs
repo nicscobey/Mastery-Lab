@@ -115,6 +115,8 @@ const RPCS = [
   'import_course_note', 'save_course_import_options',
   // The Canvas import's grade setup.
   'save_course_import_grades',
+  // Rubrics and announcements from a Canvas course.
+  'import_course_news', 'import_course_rubric',
   // All that apply (K2).
   'create_choices_question', 'update_choices_question', 'create_test_choices_question',
   'submit_choices_response', 'save_assessment_choices_answer',

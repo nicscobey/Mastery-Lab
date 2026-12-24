@@ -79,10 +79,10 @@ This comes before the stages below. Drawings go to Nic before anything is built.
 2. **After a score:** built 2026-12-24 (`docs/after-score-design.md`), going live with
    the next release.
 3. **Home for teachers and students, class news and notifications:** built 2026-12-24
-   (`docs/home-news-design.md`), live the same day. Announcements from a Canvas course can follow class news.
+   (`docs/home-news-design.md`), live the same day. Announcements from a Canvas course: built the same day.
    Anything sent by email waits for the email sender (stage 1).
 4. **Full rubrics:** built 2026-12-24 (`docs/rubrics-design.md`), live the same day.
-   Then rubrics from a Canvas course.
+   Rubrics from a Canvas course: built the same day.
 
 **Waiting until later:** a parent's own way in and first screen (stage 2), and
 less clutter (stage 4). Accounts and sign-in, and the first steps for the Mac app,
@@ -331,15 +331,8 @@ Extends Class news (Canvas course features, item 5), which already says
 - From Canvas's course settings: how many recent posts show on the class page.
   Posts keep having no comments, as agreed Dec 21.
 
-**Announcements from a Canvas course** (Nic, 2026-12-23: should come over
-eventually)
-
-- Today the import only counts them and lists them as left behind.
-- Each one becomes a class news draft with its title, words, pictures and files.
-  Nothing is posted, scheduled or emailed by the import. They start unticked,
-  because most are about last year.
-- Links into Canvas are taken out and listed, and comments stay behind.
-- **Needs first:** class news.
+**Announcements from a Canvas course** (Nic, 2026-12-23): built 2026-12-24, see
+`docs/canvas-course-import-plan.md` §2.2.
 
 ### 3. Class conversation
 
@@ -813,8 +806,8 @@ separate Pages/Files/Outcomes areas, Blueprint courses, analytics charts.
 
 ### 2. Full rubrics
 
-**Built 2026-12-24** (`docs/rubrics-design.md`). Left: rubrics from a Canvas course, and
-linking a row to a skill (both below).
+**Built 2026-12-24** (`docs/rubrics-design.md`). Left:
+linking a row to a skill (below).
 
 Nic asked for rubrics on Dec 23. A simple kind is already live, so this makes
 it complete instead of starting over. Nic has no rubric of their own to copy:
@@ -861,19 +854,8 @@ their points per row once scores are shown.
 - **Changing a rubric after grading started** never changes scores already given.
   STEMwise says how many students were graded with the old one.
 
-**Rubrics from a Canvas course**
-
-- Today the import only counts a course's rubrics and lists them as left behind.
-- Bring over each rubric with its rows, levels, descriptions and points, attach
-  it to the work it belongs to, and put the rest in the class's list.
-- Anything that doesn't fit, such as a rubric whose total differs from the work's
-  points, is shown in the review step, never changed silently.
-- **Often not attached in the file:** an older course tested on Dec 23 has
-  rubrics, and none say which work they belong to. So every rubric goes in the
-  class's list, and the teacher picks one on a hand-in ("Use one of this class's
-  rubrics").
-- **Needs first:** levels in each row, and the class's list (both above).
-  Attaching them automatically also needs an export where they're linked.
+**Rubrics from a Canvas course:** built 2026-12-24, see
+`docs/canvas-course-import-plan.md` §2.2.
 
 **Order:** levels, comments and the class's list on hand-ins first, then the rest
 of what Canvas has, then the Canvas import, then the other kinds of work.

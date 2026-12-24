@@ -1,13 +1,17 @@
 // What's in the Canvas course → what STEMwise suggests making from it
 // (docs/canvas-course-import-plan.md §2 and §5). Each item is one row on the
 // review page, and one step of the import:
-//   module → unit;  question bank → skill;  quiz → assessment or practice.
+//   module → unit;  question bank → skill;  quiz → assessment or practice;
+//   rubric → the class's rubric;  announcement → a class news draft.
 
 import { isSkipped, type CourseQuestion, type SkippedQuestion } from "./question";
 import { needsSharing, onDay, readFrontTables, readLink, schoolYearOf, weeksBetween, type MonthDay } from "./front-table";
 import { FILE_TYPES, type FileType } from "@/lib/hand-in/settings";
 import { planGradeSetup, type GradeSetup, type ItemGrade } from "./grade-setup";
-import { filesUsedBy } from "./page-html";
+import { exportPath, filesUsedBy } from "./page-html";
+import type { Rubric } from "@/lib/rubric";
+import { TITLE_MOST } from "@/lib/class-news";
+import { htmlToText } from "./html-text";
 import type { CourseDoc, CourseExport, CourseQuiz } from "./read-course";
 import { itemKey, rowNoteId, startsOf, tableChanges, tableUnitId, type TablePlan, type TableRowPlan } from "./table-choice";
 import { studioSource, studioTitle, studioVideo, studioVideosIn } from "./studio";
@@ -43,7 +47,7 @@ export type PlannedGrade = ItemGrade & {
   fileTypes?: FileType[];
 };
 export type PlannedItem = {
-  kind: "unit" | "skill" | "quiz" | "page" | "note";
+  kind: "unit" | "skill" | "quiz" | "page" | "note" | "rubric" | "news";
   source_id: string;
   title: string;
   /** The Canvas module (a unit item's source_id) it goes in. */
@@ -72,6 +76,7 @@ export type PlannedItem = {
     ends_on?: string | null;
     /** U6: the front page's tables, when they can become units. */
     table?: TablePlan;
+    rubric?: Rubric;
   };
   notes: Note[];
   skipped: SkippedQuestion[];
@@ -274,6 +279,8 @@ export function planCourse(course: CourseExport, { today = new Date() }: { today
   }
   items.push(...planPages(course, items, placeOf));
   items.push(...planModuleNotes(course, units));
+  planRubrics(course, items);
+  items.push(...planNews(course));
 
   // A module with nothing that can come over (only headings, say) would be an
   // empty unit, so it starts unticked.
@@ -281,6 +288,55 @@ export function planCourse(course: CourseExport, { today = new Date() }: { today
   for (const u of units) u.include = filled.has(u.source_id);
   const all = [...units, ...items];
   return [...all, ...planFrontTable(course, all, today)];
+}
+
+/**
+ * Rubrics go in the class's list, ticked. Work that Canvas scored with one
+ * names it in its grade (`rubric`), and gets it once both are here
+ * (private.apply_import_rubrics).
+ */
+function planRubrics(course: CourseExport, items: PlannedItem[]) {
+  const links = new Map<string, boolean[]>();
+  for (const i of items) {
+    const link = i.grade?.rubric;
+    if (!link) continue;
+    const id = course.sameRubric.get(link.id);
+    if (!id || !course.rubrics.some((r) => r.id === id && r.rubric)) {
+      delete i.grade!.rubric;
+      i.notes.push({ code: "rubric-not-in-file" });
+      continue;
+    }
+    i.grade!.rubric = { ...link, id };
+    links.set(id, [...(links.get(id) ?? []), Boolean(link.hidePoints)]);
+  }
+  for (const r of course.rubrics) {
+    // Its points were hidden everywhere it was used: levels to talk about, not a score.
+    const hidden = links.get(r.id)?.every(Boolean) && r.rubric?.rows.every((row) => row.kind !== "points");
+    items.push({
+      kind: "rubric", source_id: r.id, title: r.title, unit_source_id: null, include: r.rubric !== null, target: null, questions: 0,
+      content: r.rubric ? { rubric: hidden ? { ...r.rubric, scoring: "feedback" } : r.rubric } : {}, notes: r.notes, skipped: [],
+    });
+  }
+}
+
+/** Announcements become class news drafts, unticked: most are about the year that's over. */
+function planNews(course: CourseExport): PlannedItem[] {
+  const sizeOf = new Map(course.files.map((f) => [f.path, f.bytes]));
+  return course.announcements.map((a) => {
+    // Its attached file, as a card under its words.
+    const attached = a.attached.flatMap((href) => (exportPath(href) ? [exportPath(href)!] : []));
+    const html = a.html + fileList(attached);
+    const long = a.title.length > TITLE_MOST;
+    return {
+      kind: "news", source_id: a.id, title: long ? `${a.title.slice(0, TITLE_MOST - 1).trimEnd()}…` : a.title, unit_source_id: null, include: false,
+      target: null, questions: 0,
+      content: {
+        html, text: htmlToText(a.html).text.replace(/\s+/g, " ").trim().slice(0, 200),
+        files: filesUsedBy(html).flatMap((path) => (sizeOf.has(path) ? [{ path, bytes: sizeOf.get(path)! }] : [])),
+      },
+      notes: long ? [{ code: "news-title-cut" }] : [], skipped: [],
+    };
+  });
 }
 
 /** The Canvas address host, to tell links into Canvas from the rest. */

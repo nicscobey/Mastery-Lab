@@ -361,3 +361,29 @@ Checks: `studio.test.ts`, `studio-videos.test.mjs`, spec 83-studio-videos.
 
 By hand: import the course, open a Studio lesson, add a YouTube link and a
 question, assign it, and watch it as a student.
+
+## Part 12: rubrics and announcements from a Canvas course
+
+- **Rubrics** come over with their rows, levels, points and descriptions, into
+  the class's list. Copies of the same rubric come over once. "See its rows" in
+  the review shows each one.
+- **On hand-ins:** when the Canvas file says which work a rubric scored, the
+  hand-in gets it. It sets the score only if its total is what the hand-in is
+  worth. If not, it's there for feedback, you type the score, and the report
+  lists it to check. Many older courses don't say, so you pick one yourself.
+- **Announcements** start unticked. Each one you tick becomes a class news draft
+  with its words, pictures and files, for all of the class's open periods.
+  Nothing is posted.
+- Canvas leaves out when an announcement was posted, so drafts are only in order,
+  newest first. Comments stay in Canvas.
+- **Importing again** makes nothing twice and never changes what you edited.
+- Up to 200 class news drafts, counted apart from posts.
+- Also fixed: a page with many long video names could lose its text on import.
+
+Migration `20270710120000_mastery_lab_canvas_rubrics_news.sql`, database first.
+Checks: `rubrics-news.test.ts`, `canvas-rubrics-news.test.mjs`, spec
+83-canvas-rubrics-news.
+
+By hand: import a course that has rubrics and announcements, open a rubric from
+the report, score a hand-in with it, and post one of the drafts to a test
+student.

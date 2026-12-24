@@ -14,7 +14,7 @@ import { openCourseExport } from "./archive";
 import { CourseImportError } from "./limits";
 import { convertCanvasPage, type ImportedFile } from "./page-html";
 import type { GradeSetup } from "./grade-setup";
-import { planCourse, planGrades, suggestedShift, type PlannedItem } from "./plan";
+import { planCourse, planGrades, suggestedShift, type Note, type PlannedItem } from "./plan";
 import { readCourse, type CourseExport } from "./read-course";
 import { noteWords, studioSource } from "./studio";
 
@@ -114,10 +114,10 @@ async function stage(db: SupabaseClient, importId: string, token: string, items:
   }
 }
 
-type Waiting = { id: string; kind: "unit" | "skill" | "quiz" | "page" | "note"; merge_into: string | null; role: string | null };
+type Waiting = { id: string; kind: "unit" | "skill" | "quiz" | "page" | "note" | "rubric" | "news"; merge_into: string | null; role: string | null };
 /** Units, then skills, then the ones combined into them, then Studio videos (each sits just before what it was in), then quizzes, then pages (which link to all of it) and headings and links. */
 const turn = (i: Waiting) => (i.kind === "unit" ? 0 : i.kind === "skill" ? (i.merge_into ? 2 : 1) : i.role === "video" ? 3 : i.kind === "quiz" ? 4 : 5);
-const step = (kind: Waiting["kind"]) => (kind === "page" ? "import_course_page" : kind === "note" ? "import_course_note" : "import_course_item");
+const step = (kind: Waiting["kind"]) => (kind === "page" ? "import_course_page" : kind === "rubric" ? "import_course_rubric" : kind === "note" ? "import_course_note" : "import_course_item");
 
 async function importStep(db: SupabaseClient, importId: string, token: string, stopAt: number) {
   const items: Waiting[] = [];
@@ -135,7 +135,8 @@ async function importStep(db: SupabaseClient, importId: string, token: string, s
   }
   items.sort((a, b) => turn(a) - turn(b));
 
-  for (const item of items) {
+  // Announcements link to the rest, so they're made last, with their words (fillStep).
+  for (const item of items.filter((i) => i.kind !== "news")) {
     if (Date.now() > stopAt) return;
     for (let attempt = 1; ; attempt += 1) {
       const { error } = await db.rpc(step(item.kind), { p_import_id: importId, p_token: token, p_item_id: item.id });
@@ -159,22 +160,21 @@ async function importStep(db: SupabaseClient, importId: string, token: string, s
   await db.rpc("finish_course_import", { p_import_id: importId, p_token: token });
 }
 
-type PageRow = { id: string; source_id: string; result_kind: string | null; html: string | null; slug: string | null };
+type PageRow = { id: string; kind: "page" | "news"; source_id: string; result_kind: string | null; html: string | null; slug: string | null };
 
 /**
- * Pages' text (R5), once every page, quiz and unit has its STEMwise address:
+ * Pages' text (R5) and announcements, once every page, quiz and unit has its STEMwise address:
  * links between them point at what was made, the files at the uploaded
- * copies. True when every page is done.
+ * copies. True when all of it is done.
  */
 async function fillStep(db: SupabaseClient, importId: string, token: string, stopAt: number): Promise<boolean> {
   const pages: PageRow[] = [];
   for (let from = 0; ; from += 200) {
     const { data, error } = await db
       .from("course_import_items")
-      .select("id, source_id, result_kind, html:content->>html, slug:content->>slug")
+      .select("id, kind, source_id, result_kind, html:content->>html, slug:content->>slug")
       .eq("import_id", importId)
-      .eq("kind", "page")
-      .in("status", ["imported", "skipped"])
+      .or("and(kind.eq.page,status.in.(imported,skipped)),and(kind.eq.news,status.eq.waiting)")
       .order("position")
       .range(from, from + 199);
     if (error) return false;
@@ -223,6 +223,11 @@ async function fillStep(db: SupabaseClient, importId: string, token: string, sto
       .replace(/\s+/g, " ")
       .trim()
       .slice(0, 200_000);
+    if (page.kind === "news") {
+      const made = await makeNews(db, { p_import_id: importId, p_token: token, p_item_id: page.id }, converted.html, converted.notes);
+      if (!made) return false;
+      continue;
+    }
     for (let attempt = 1; ; attempt += 1) {
       const { error: failed } = await db.rpc("fill_course_page", {
         p_import_id: importId, p_token: token, p_item_id: page.id, p_html: converted.html, p_text: text, p_notes: converted.notes.slice(0, 20),
@@ -243,6 +248,21 @@ async function fillStep(db: SupabaseClient, importId: string, token: string, sto
     }
   }
   return true;
+}
+
+/** An announcement, as a class news draft. False when the job has to stop. */
+async function makeNews(db: SupabaseClient, item: { p_import_id: string; p_token: string; p_item_id: string }, html: string, notes: Note[]): Promise<boolean> {
+  for (let attempt = 1; ; attempt += 1) {
+    const { error } = await db.rpc("import_course_news", { ...item, p_html: html, p_notes: notes.slice(0, 20) });
+    if (!error) return true;
+    if (error.code === "55000" || error.code === "42501") return false;
+    if (!error.code || ["57014", "40001", "40P01", "55P03"].includes(error.code)) {
+      if (attempt >= 3) return false;
+      await new Promise((resolve) => setTimeout(resolve, 500 * attempt));
+      continue;
+    }
+    return !(await db.rpc("fail_course_item", { ...item, p_code: "failed" })).error;
+  }
 }
 
 /** The files uploaded during review, with what a card or picture shows. */

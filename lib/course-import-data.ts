@@ -1,6 +1,7 @@
 import { io } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { toLatePolicyState, type LatePolicy } from "@/lib/late-policy";
+import { readRubric } from "@/lib/rubric";
 import type { GradeSetup } from "@/lib/canvas-course/grade-setup";
 import type { CourseContents, ImportFile, ImportItem, ImportPicture, ImportStatus } from "@/lib/canvas-course/report";
 
@@ -66,7 +67,7 @@ export async function getCourseImportItems(importId: string): Promise<ImportItem
   for (let from = 0; ; from += 1000) {
     const { data, error } = await supabase
       .from("course_import_items")
-      .select("id, kind, source_id, title, source_title, unit_source_id, include, target, merge_into, existing_id, questions, notes, skipped, status, result_id, result_kind, imported, blocks:content->blocks, pictures:content->pictures, role:content->>role, files:content->files, studio:content->video, note:content->>note, url:content->>url, table:content->table, grade")
+      .select("id, kind, source_id, title, source_title, unit_source_id, include, target, merge_into, existing_id, questions, notes, skipped, status, result_id, result_kind, imported, blocks:content->blocks, pictures:content->pictures, role:content->>role, files:content->files, studio:content->video, note:content->>note, url:content->>url, table:content->table, rubric:content->rubric, preview:content->>text, grade")
       .eq("import_id", importId).order("position").range(from, from + 999);
     if (error) throw new Error("course import items");
     for (const r of data) {
@@ -85,6 +86,8 @@ export async function getCourseImportItems(importId: string): Promise<ImportItem
         url: typeof r.url === "string" ? r.url : null,
         table: r.table && typeof r.table === "object" ? (r.table as ImportItem["table"]) : null,
         grade: (r.grade as ImportItem["grade"]) ?? null,
+        rubric: r.kind === "rubric" ? readRubric(r.rubric) : null,
+        preview: r.kind === "news" && typeof r.preview === "string" ? r.preview : null,
       });
     }
     if (data.length < 1000) return items;

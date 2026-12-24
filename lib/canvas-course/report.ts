@@ -2,14 +2,16 @@
 // page and the report say the same things.
 
 import type { ItemTarget, Note, PageFile, PageRole, PlannedGrade } from "./plan";
+import { MAX_LEVELS, MAX_ROWS } from "@/lib/rubric";
 import { MAX_CHOICES, MIN_CHOICES } from "@/lib/choice-letters";
+import type { Rubric } from "@/lib/rubric";
 import type { SkipReason } from "./question";
 import type { TablePlan } from "./table-choice";
 
 export type ImportStatus = "uploading" | "reading" | "review" | "importing" | "done" | "failed" | "canceled";
 export type ImportItem = {
   id: string;
-  kind: "unit" | "skill" | "quiz" | "page" | "note";
+  kind: "unit" | "skill" | "quiz" | "page" | "note" | "rubric" | "news";
   sourceId: string;
   title: string;
   canvasTitle: string;
@@ -32,7 +34,7 @@ export type ImportItem = {
   files: PageFile[];
   status: "waiting" | "imported" | "skipped" | "failed";
   resultId: string | null;
-  resultKind: "unit" | "skill" | "practice" | "assessment" | "resource" | "syllabus" | "note" | "hand_in" | "video" | null;
+  resultKind: "unit" | "skill" | "practice" | "assessment" | "resource" | "syllabus" | "note" | "hand_in" | "video" | "rubric" | "news" | null;
   imported: number;
   /** A Canvas Studio video: it can become a video lesson. */
   studio: boolean;
@@ -43,6 +45,9 @@ export type ImportItem = {
   table: TablePlan | null;
   /** Its place in Canvas's gradebook: quizzes and what were assignments. */
   grade: PlannedGrade | null;
+  /** Before the import: a rubric, and an announcement's first words. */
+  rubric: Rubric | null;
+  preview: string | null;
 };
 /** The rest of the course: listed in the report, not imported. */
 export type CourseContents = {
@@ -294,6 +299,43 @@ export function noteText(note: Note): { text: string; attention: boolean } | nul
       return quiet("Your class already has a syllabus, so it was left as it is.");
     case "page-text-failed":
       return look("Its text couldn't be saved, so it came over empty. Copy the text from Canvas.");
+    // Rubrics and announcements.
+    case "rubric-empty":
+      return quiet("It has no rows in Canvas, so it stays behind.");
+    case "rubric-too-big":
+      return look("Its points are more than a rubric can hold here (1,000), so it stays behind.");
+    case "rubric-rows-left":
+      return look(`Its last ${countOf(n, "row")} stayed behind: a rubric here has at most ${MAX_ROWS}.`);
+    case "rubric-levels-left":
+      return look(`${countOf(n, "level")} in the middle of its rows stayed behind: a row here has at most ${MAX_LEVELS}.`);
+    case "rubric-text-cut":
+      return look(`${countOf(n, "description")} ${n === 1 ? "was" : "were"} too long and got shortened.`);
+    case "rubric-rows-uncounted":
+      return quiet(`${countOf(n, "row")} had no points that count in Canvas, so ${n === 1 ? "it's" : "they're"} only for comments here.`);
+    case "rubric-outcomes":
+      return quiet(`${countOf(n, "row")} came from Canvas outcomes. ${n === 1 ? "It's an ordinary row" : "They're ordinary rows"} here.`);
+    case "rubric-not-in-file":
+      return look("Canvas scored it with a rubric that isn't in this file or can't come over.");
+    case "rubric-already-here":
+      return quiet("Your class already has it, so it was left as it is.");
+    case "rubric-list-full":
+      return look("Your class already has 200 rubrics, which is the limit. Delete some, then import the course again.");
+    case "rubric-sets-score":
+      return quiet(`The rubric “${note.text ?? "Rubric"}” sets its score, as in Canvas.`);
+    case "rubric-for-feedback":
+      return quiet(`It has the rubric “${note.text ?? "Rubric"}” for feedback, as in Canvas. You type the score.`);
+    case "rubric-points-differ":
+      return look(`Its rubric adds up to ${pointsText(n)}, but it's worth ${pointsText(note.total ?? 0)}. So the rubric is only for feedback, and you type the score. Change either one if the rubric should set it.`);
+    case "rubric-for-you":
+      return look(`Canvas scored it with the rubric “${note.text ?? "Rubric"}”, which is in your class's list. A rubric goes on a hand-in, or on a typed, paper or file question.`);
+    case "news-title-cut":
+      return look("Its title was too long, so it got shortened.");
+    case "news-already-here":
+      return quiet("It was already here from an earlier import, so it was left as it is.");
+    case "news-full":
+      return look("You already have 200 class news drafts, which is the limit. Post or delete some, then import the course again.");
+    case "news-no-period":
+      return look("This class has no open periods. Choose who it's for before you post it.");
     // U6: headings, links and home-page tables.
     case "needs-sharing":
       return look("It opens a Google Doc or another site that needs sharing. Check students can open it without Canvas.");
@@ -455,11 +497,13 @@ export function importCounts(items: ImportItem[]) {
     handIns,
     videos,
     syllabus: on.some((i) => i.kind === "page" && i.role === "syllabus"),
+    rubrics: on.filter((i) => i.kind === "rubric").length,
+    news: on.filter((i) => i.kind === "news").length,
   };
 }
 
 /** "38 units, 237 skills, 58 practices and 23 assessments". */
-export function countsSentence(c: { units: number; skills: number; practice: number; assessments: number; handIns?: number; videos?: number; resources?: number; syllabus?: boolean }): string {
+export function countsSentence(c: { units: number; skills: number; practice: number; assessments: number; handIns?: number; videos?: number; resources?: number; syllabus?: boolean; rubrics?: number; news?: number }): string {
   const parts = [
     c.units && countOf(c.units, "unit"),
     c.skills && countOf(c.skills, "skill"),
@@ -469,6 +513,8 @@ export function countsSentence(c: { units: number; skills: number; practice: num
     c.videos && countOf(c.videos, "video lesson"),
     c.resources && countOf(c.resources, "resource"),
     c.syllabus && "the syllabus",
+    c.rubrics && countOf(c.rubrics, "rubric"),
+    c.news && countOf(c.news, "class news draft"),
   ].filter(Boolean) as string[];
   if (parts.length === 0) return "nothing";
   return parts.length === 1 ? parts[0] : `${parts.slice(0, -1).join(", ")} and ${parts[parts.length - 1]}`;
@@ -495,10 +541,10 @@ export function smallSkillGroups(items: ImportItem[]): { unitSourceId: string; i
   return [...groups.values()].filter((g) => g.ids.length > 1);
 }
 
-/** The export files the pages being imported use, each once, and their total size. */
+/** The export files the pages and announcements being imported use, each once, and their total size. */
 export function neededFiles(items: Pick<ImportItem, "kind" | "include" | "files">[]): { paths: string[]; bytes: number } {
   const sizes = new Map<string, number>();
-  for (const i of items) if (i.kind === "page" && i.include) for (const f of i.files) sizes.set(f.path, f.bytes);
+  for (const i of items) if ((i.kind === "page" || i.kind === "news") && i.include) for (const f of i.files) sizes.set(f.path, f.bytes);
   return { paths: [...sizes.keys()], bytes: [...sizes.values()].reduce((a, b) => a + b, 0) };
 }
 
