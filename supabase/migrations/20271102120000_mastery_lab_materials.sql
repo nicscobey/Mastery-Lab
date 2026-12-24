@@ -1,6 +1,6 @@
 -- =============================================================================
 -- Materials: everything in a class, in one list (docs/materials-design.md).
--- Needs 20270903120000.
+-- Needs 20271018120000.
 --
 --   1. When each thing last changed: activities.changed_at (a practice, lab,
 --      assessment, video, hand-in, resource, heading, text, link or file) and
@@ -69,7 +69,9 @@ create trigger learning_objectives_changed
   execute function private.tg_changed_now();
 
 -- What's kept in another table. The first argument is the column of
--- activities that names the row, the second the row's own column.
+-- activities that names the row, the second the row's own column. A closed
+-- class stays as it is: showing a test's questions there is allowed, and isn't
+-- a change to the test.
 create function private.tg_activity_changed()
 returns trigger
 language plpgsql
@@ -79,7 +81,8 @@ as $$
 declare
   v_id uuid := (case when tg_op = 'DELETE' then to_jsonb(old) else to_jsonb(new) end ->> tg_argv[1])::uuid;
 begin
-  execute format('update public.activities set changed_at = now() where %I = $1 and changed_at <> now()', tg_argv[0]) using v_id;
+  execute format('update public.activities a set changed_at = now() where a.%I = $1 and a.changed_at <> now()
+                    and not exists (select 1 from public.courses c where c.id = a.course_id and c.closed_at is not null)', tg_argv[0]) using v_id;
   return null;
 end;
 $$;
