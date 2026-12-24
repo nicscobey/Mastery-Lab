@@ -19,7 +19,7 @@ async function admin(name: string, args: Record<string, unknown>, courseId: stri
   const supabase = await createClient();
   const { error } = await supabase.rpc(name, { p_course_id: courseId, ...args });
   if (error) return saveError(error);
-  revalidatePath("/admin");
+  revalidatePath("/admin", "layout");
   return {};
 }
 

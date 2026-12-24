@@ -26,6 +26,7 @@
 -- * A sign-in link is refused for anyone who is also a teacher, an admin,
 --   office staff or in a class, so the office can't get into their accounts.
 --
+-- Goes after 20270815120000 (Admin › People): a turned-off sign-in stays off.
 -- No existing row changes. The database can go live before the code: the old
 -- pages keep working, except "Make an observer code", which says it can't.
 -- =============================================================================
@@ -631,7 +632,9 @@ begin
       select jsonb_build_object(
                'kind', 'joined', 'id', p.id, 'name', p.display_name, 'email', lower(u.email::text), 'at', r.granted_at,
                'different_email', exists (select 1 from public.observer_invitations i
-                                           where i.accepted_by = p.id and i.email is not null and i.email_ok_at is null and i.email <> lower(u.email::text)),
+                                           where i.accepted_by = p.id and i.email is not null and i.email_ok_at is null and i.email <> lower(u.email::text)
+                                             -- An admin who changed the address (Admin › People) knows it's theirs.
+                                             and not exists (select 1 from public.admin_changes a where a.person_id = p.id and a.kind = 'email')),
                'can_link', private.only_observes(p.id),
                'students', coalesce((select jsonb_agg(jsonb_build_object('id', l.student_id, 'name', sp.display_name) order by sp.display_name, l.student_id)
                                        from public.parent_links l join public.profiles sp on sp.id = l.student_id where l.parent_id = p.id), '[]'::jsonb)
@@ -672,6 +675,9 @@ begin
   end if;
   if not private.only_observes(p_observer_id) then
     raise exception 'mastery_lab: they also have a school account here, so they sign in with that' using errcode = '23514';
+  end if;
+  if exists (select 1 from public.sign_in_state x where x.user_id = p_observer_id and x.off_at is not null) then
+    raise exception 'mastery_lab: an admin turned off their sign-in, so ask an admin first' using errcode = '23514';
   end if;
   update public.observer_sign_in_links k set used_at = now() where k.observer_id = p_observer_id and k.used_at is null;
   insert into public.observer_sign_in_links (observer_id, token_hash, created_by, expires_at)
@@ -895,7 +901,8 @@ set search_path = ''
 as $$
   select k.id from public.observer_sign_in_links k
    where k.token_hash = private.hash_code(coalesce(p_token, '')) and k.used_at is null and k.expires_at > now()
-     and private.only_observes(k.observer_id);
+     and private.only_observes(k.observer_id)
+     and not exists (select 1 from public.sign_in_state x where x.user_id = k.observer_id and x.off_at is not null);
 $$;
 
 -- Whose link it is, for the page that asks before using it (opening the

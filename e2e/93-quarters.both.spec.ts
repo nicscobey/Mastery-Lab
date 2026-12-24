@@ -42,7 +42,7 @@ test("the admin gives one class quarters, their dates, and a semester grade that
   await theirs.close();
 
   await signIn(page, made.admin);
-  await page.goto("/admin");
+  await page.goto("/admin/years");
   const box = page.getByTestId("admin-semesters");
   const picker = box.getByLabel("Give a class its own dates");
   await expect(picker).toBeEnabled();
@@ -54,6 +54,7 @@ test("the admin gives one class quarters, their dates, and a semester grade that
   await expect(dates).toBeVisible();
   await expect(dates.getByTestId("quarter-dates")).toHaveCount(0);
 
+  await page.goto("/admin/grading");
   const grading = page.getByTestId("admin-grading");
   const add = grading.getByLabel("Class", { exact: true });
   await add.selectOption((await add.locator("option").filter({ hasText: courseName }).getAttribute("value"))!);
@@ -69,6 +70,7 @@ test("the admin gives one class quarters, their dates, and a semester grade that
   await rules.getByRole("button", { name: "Apply" }).click();
   await expect(rules.getByTestId("rules-pending")).toHaveCount(0);
 
+  await page.goto("/admin/years");
   const quarters = dates.getByTestId("quarter-dates");
   await quarters.getByLabel("Quarter 1 ends").fill(inDays(4));
   await quarters.getByLabel("Quarter 3 ends").fill(inDays(8));
@@ -136,5 +138,6 @@ test("the pages this added: easy to see at every size", async ({ page, browserNa
   await check(page, "quarter-my-grades", `/classes/${made.courseId}/grades?semester=1`);
   await page.context().clearCookies();
   await signIn(page, made.admin);
-  await check(page, "admin", "/admin");
+  await check(page, "admin-years", "/admin/years");
+  await check(page, "admin-grading", "/admin/grading");
 });

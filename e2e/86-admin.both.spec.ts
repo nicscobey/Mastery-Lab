@@ -20,17 +20,21 @@ async function signIn(page: Page, email: string) {
   await expect(page).not.toHaveURL(/\/login/);
 }
 
-test("an admin sees the teachers, invites one and cancels it; others can't open Admin", async ({ page, browserName }) => {
+test("an admin sees who's in the school, invites a teacher and cancels it; others can't open Admin", async ({ page, browserName }) => {
   await signIn(page, f.admin.email);
   await closeTour(page);
   await page.getByRole("navigation", { name: "Main" }).last().getByRole("link", { name: "Admin" }).first().click();
   const admin = page.getByTestId("admin-page");
-  await expect(admin.getByTestId("admin-teachers")).toContainText("Ms. Rivera");
-  await expect(admin.getByTestId("admin-teachers")).toContainText(f.teacherEmail);
+  await admin.getByRole("searchbox", { name: "Find a person" }).fill(f.teacherEmail);
+  await expect(admin.getByTestId("people")).toContainText("Ms. Rivera");
+  await admin.getByRole("searchbox", { name: "Find a person" }).fill("");
   const email = `new-${browserName}-${Date.now()}@school.test`;
+  await admin.getByRole("button", { name: "+ Invite" }).click();
   await page.getByLabel("Teacher's email").fill(email);
   await page.getByRole("button", { name: "Invite teacher" }).click();
   await expect(page.getByTestId("invite-code")).toHaveText(/^[0-9a-f]{32}$/);
+  await page.keyboard.press("Escape");
+  await admin.getByRole("button", { name: "See invitations" }).click();
   const row = page.getByTestId("waiting-invites").getByRole("listitem").filter({ hasText: email });
   await expect(row).toBeVisible();
   await row.getByRole("button", { name: "Cancel invitation" }).click();

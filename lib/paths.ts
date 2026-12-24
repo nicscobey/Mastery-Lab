@@ -160,6 +160,9 @@ export const testPaperPath = (courseId: string, testId: string, attemptId: strin
 export const testLivePath = (courseId: string, testId: string, periodId?: string | null) =>
   withQuery(`/classes/${courseId}/tests/${testId}/live`, { period: periodId });
 
+/** One person, in Admin › People. */
+export const adminPersonPath = (personId: string) => `/admin/people/${personId}`;
+
 // An observer's pages for one student (docs/class-overview-design.md §4).
 export const familyStudentPath = (studentId: string) => `/family/${studentId}`;
 /** An observer's pages about one student, beside their Home: the same page of another student is one press away. */

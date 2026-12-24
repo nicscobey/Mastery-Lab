@@ -14,11 +14,13 @@ type RawMade = { status: "invited" | "added"; id: string; name: string; email: s
 
 const toMade = (r: RawMade): MadeInvitation => ({ id: r.id, name: r.name, email: r.email, code: r.code, expiresAt: r.expires_at, students: r.students, waiting: r.waiting });
 
-async function call(fn: string, args: Record<string, unknown>, page = "/observers"): Promise<Done> {
+async function call(fn: string, args: Record<string, unknown>): Promise<Done> {
   const supabase = await createClient();
   const { error } = await supabase.rpc(fn, args);
   if (error) return { error: explain(error) };
-  revalidatePath(page);
+  revalidatePath("/observers");
+  // The same people are in Admin, on a person's page and under School office.
+  revalidatePath("/admin", "layout");
   return {};
 }
 
@@ -102,18 +104,18 @@ export async function makeSignInLink(observerId: string): Promise<{ token: strin
 export async function addOfficeStaff(_prev: Done & { added?: string }, form: FormData): Promise<Done & { added?: string }> {
   const email = String(form.get("email") ?? "").trim().toLowerCase();
   if (!isEmail(email)) return { error: "Enter their school email address, like name@school.org." };
-  const r = await call("add_office_staff", { p_email: email }, "/admin");
+  const r = await call("add_office_staff", { p_email: email });
   return r.error ? r : { added: email };
 }
 
 export async function removeOfficeStaff(id: string): Promise<Done> {
-  return isUuid(id) ? call("remove_office_staff", { p_id: id }, "/admin") : { error: RELOAD };
+  return isUuid(id) ? call("remove_office_staff", { p_id: id }) : { error: RELOAD };
 }
 
 export async function saveSchoolOffice(_prev: Done & { saved?: boolean }, form: FormData): Promise<Done & { saved?: boolean }> {
   const get = (k: string, most: number) => String(form.get(k) ?? "").trim().slice(0, most);
   const email = get("email", 320);
   if (email && !isEmail(email)) return { error: "That email address doesn't look right." };
-  const r = await call("save_school_office", { p_school_name: get("schoolName", 120), p_phone: get("phone", 60), p_email: email }, "/admin");
+  const r = await call("save_school_office", { p_school_name: get("schoolName", 120), p_phone: get("phone", 60), p_email: email });
   return r.error ? r : { saved: true };
 }

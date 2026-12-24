@@ -3,6 +3,7 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { AuthCard } from "@/app/ui/auth-card";
 import { AuthForm } from "@/app/ui/auth-form";
+import { Message } from "@/app/ui/message";
 import { OfficeBox } from "@/app/ui/observers/office-contact";
 import { SignInWith } from "@/app/ui/sign-in-with";
 import { safeJoinPath } from "@/lib/observers";
@@ -22,6 +23,17 @@ export default function LoginPage({ searchParams }: PageProps<"/login">) {
     <AuthCard title="Sign in">
       {/* What depends on the address arrives by itself, so the form is there from the first moment and keeps what's typed. */}
       <Suspense fallback={null}>{searchParams.then((q) => safeJoinPath(q.next) && <p>Sign in, and your new students are added to your account.</p>)}</Suspense>
+      <Suspense fallback={null}>
+        {/* After an admin ended the sign-in (/auth/signed-out). */}
+        {searchParams.then(
+          (q) =>
+            q.ended && (
+              <Message kind="info" title="You’ve been signed out" className="text-sm">
+                <p>Sign in again to keep going. If that doesn’t work, ask the school office.</p>
+              </Message>
+            ),
+        )}
+      </Suspense>
       <OtherWays />
       <AuthForm mode="login">
         <Suspense fallback={null}>

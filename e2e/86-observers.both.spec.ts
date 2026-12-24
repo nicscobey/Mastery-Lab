@@ -54,7 +54,7 @@ test("1. an admin adds office staff and how to reach the office; nobody else can
   await expect(page).not.toHaveURL(/observers/);
 
   await signIn(page, f.admin.email);
-  await page.goto("/admin");
+  await page.goto("/admin/office");
   const office = page.getByTestId("admin-school-office");
   await office.getByLabel("Add office staff").fill("not an email");
   await office.getByRole("button", { name: "Add", exact: true }).click();
@@ -256,6 +256,13 @@ test("5. the student and their teacher see who follows; a stranger sees nothing"
   await expect(panel.getByRole("button", { name: "Copy email" })).toBeVisible();
   await shot(page, "teacher");
   await onPhone(page, "teacher");
+
+  // An admin's page about the student says it too, and invites with them picked.
+  await signIn(page, f.admin.email);
+  await page.goto(`/admin/people/${f.student.id}`);
+  await expect(page.getByTestId("person-observers")).toContainText("Dana Park");
+  await page.getByRole("link", { name: "Invite an observer" }).click();
+  await expect(page.getByRole("list", { name: "Picked" })).toContainText("Kim Park");
 
   await signIn(page, f.stranger.email);
   for (const p of ["", "/classes", "/skills", "/coming-up", "/news", `/classes/${f.courseId}`]) {

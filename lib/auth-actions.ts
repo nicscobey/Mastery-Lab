@@ -62,7 +62,9 @@ export async function login(
       error:
         error.code === "email_not_confirmed"
           ? "Confirm your email address first. Check your inbox for the link."
-          : (signInTrouble(error) ?? "Incorrect email or password."),
+          : error.code === "user_banned"
+            ? "Your sign-in is turned off. Ask the school office."
+            : (signInTrouble(error) ?? "Incorrect email or password."),
       email,
     };
   }
