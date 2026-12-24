@@ -79,9 +79,9 @@ This comes before the stages below. Drawings go to Nic before anything is built.
 2. **After a score:** built 2026-12-24 (`docs/after-score-design.md`), going live with
    the next release.
 3. **Home for teachers and students, class news and notifications:** built 2026-12-24
-   (`docs/home-news-design.md`), going live after release 10. Announcements from a Canvas course can follow class news.
+   (`docs/home-news-design.md`), live the same day. Announcements from a Canvas course can follow class news.
    Anything sent by email waits for the email sender (stage 1).
-4. **Full rubrics:** built 2026-12-24 (`docs/rubrics-design.md`), going live after Home.
+4. **Full rubrics:** built 2026-12-24 (`docs/rubrics-design.md`), live the same day.
    Then rubrics from a Canvas course.
 
 **Waiting until later:** a parent's own way in and first screen (stage 2), and
@@ -139,10 +139,10 @@ stages in order.
 
 ### Stage 3. One good Home for each person
 
-- [x] **Home** for teachers and students. Built 2026-12-24
+- [x] **Home** for teachers and students. Live 2026-12-24
   (`docs/home-news-design.md`).
 - [ ] **Home for admins** ("Designed as one" › 1).
-- [x] **Notifications and class news.** Built 2026-12-24, without email
+- [x] **Notifications and class news.** Live 2026-12-24, without email
   (`docs/home-news-design.md`).
 - [ ] **Email for class news and notifications,** once there's an email sender
   ("Designed as one" › 2).

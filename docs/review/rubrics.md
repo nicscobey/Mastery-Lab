@@ -55,7 +55,12 @@ failing. New: `rubrics.test.mjs`, `rubric.test.ts`, `83-rubrics.both` and
 The full database run failed in one file, the table counts, which joining had to add up;
 it passes.
 
-**Still to run before it's live:** GitHub's full checks (WebKit too), and Mac-only.
+**Live Dec 24, 2026** (`28787f1`), together with Home and class news: [GitHub, all jobs](https://github.com/nicscobey/Mastery-Lab/actions/runs/51584794968) passed
+(browser 808, 0 failed; database 854; unit 1,033), and Mac-only 72 passed, 0 failed.
+The changes after the review were to tests only: some clicked before a page was ready, and
+`85-prod-fixes` now uses a hand-in without a rubric. New: rows take no score until the page
+is ready. All 74 functions on the live database match the migrations, the spot check gives
+the same number twice, and no stored answer, score or grade changed.
 
 ## Hand test
 

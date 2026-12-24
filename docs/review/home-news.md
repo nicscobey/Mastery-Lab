@@ -45,7 +45,10 @@ there), about 600 tests. They found two real faults, both fixed: on a phone held
 "Post class news" squeezed out the class's name, and the student's Home moved by a line on
 a phone as the date came in.
 
-**Still to run:** GitHub's full checks (WebKit and the labs) and the Mac-only tests.
+**Live Dec 24, 2026** (`28787f1`), together with full rubrics: [GitHub, all jobs](https://github.com/nicscobey/Mastery-Lab/actions/runs/51584794968) passed
+(browser 808, 0 failed; database 854; unit 1,033), and Mac-only 72 passed, 0 failed.
+Two older tests (`05-student`, `70-units-visibility`) read the closed News list instead of the
+page, so they now look at the page itself. No stored answer or score changed.
 
 `43-early-clicks` fails if it runs after `24-class-settings` on the same data; it passes on
 fresh data, and in the usual lanes they're apart.

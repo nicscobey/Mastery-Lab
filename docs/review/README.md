@@ -25,7 +25,7 @@ Each has a recommended answer in the place named.
 9. ~~Cleaning up unused picture files~~ **Answered Dec 20: clean up.**
    Built on `picture-cleanup` (below).
 
-# Full rubrics (Dec 24, 2026): ready for the next release
+# Full rubrics (Dec 24, 2026): live
 
 Branch `claude/rubrics`, on `claude/home-news`. Review and hand test: `docs/review/rubrics.md`.
 Two migrations, database first.
@@ -34,7 +34,7 @@ Two migrations, database first.
 - On hand-ins and on typed, paper and file questions, scored with a click a row.
 - Students see how each row went, and you see how the class did on each.
 
-# Home, class news and the News list (Dec 24, 2026): ready for the release after 10
+# Home, class news and the News list (Dec 24, 2026): live
 
 Branch `claude/home-news`. Review and hand test: `docs/review/home-news.md`. One
 migration, database first.
