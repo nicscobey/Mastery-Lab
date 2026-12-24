@@ -1,6 +1,6 @@
 # Admin › Classes: moving a class to another teacher (Dec 24, 2026)
 
-Branch `claude/admin-classes`, on co-teachers and `claude/admin-people`. How it works:
+Branch `claude/admin-classes`, on `claude/release-15` (co-teachers and school years) and main. How it works:
 `docs/admin-pages-design.md` §7. Build and deploy approved by Nic (Dec 24), once tested.
 
 - **Classes** lists every class this year. Choose one or more, and give them to another teacher.
@@ -12,7 +12,7 @@ Branch `claude/admin-classes`, on co-teachers and `claude/admin-people`. How it 
 
 ## Migrations
 
-`20271025120000_mastery_lab_move_classes.sql`, after co-teachers and school years. **Database
+`20271025120000_mastery_lab_move_classes.sql`, after release 15's seven. **Database
 first.** Nothing changes for anyone until an admin moves a class. It adds two tables, and
 changes teacher functions and policies where they stand: it stops if one isn't as expected.
 
@@ -23,11 +23,6 @@ changes teacher functions and policies where they stand: it stops if one isn't a
 3. **Changes to who teaches a class are always on in News.** They can't be turned off.
 4. **The copy has no students, scores or dates.** It starts put away, so it isn't in the old
    teacher's list of classes for this year.
-
-## Known limits
-
-- The new teacher can't use **Copy in a past class** on a class that was moved to them. The
-  copying needs both classes to have been made for the same teacher.
 
 ## Hand test
 
