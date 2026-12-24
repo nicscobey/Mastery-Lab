@@ -259,7 +259,6 @@ begin
     'times', private.grade_item_times(p_course_id, v_uid, v -> 'items'),
     'to_come', v_come,
     'comparisons', (select co.show_score_comparison from public.courses co where co.id = p_course_id),
-    'teacher', (select p.display_name from public.courses co join public.profiles p on p.id = co.teacher_id where co.id = p_course_id),
     'hide_comparisons', coalesce((select g.hide_comparisons from public.grade_page_views g where g.user_id = v_uid), false),
     'seen_at', (select g.seen -> p_course_id::text from public.grade_page_views g where g.user_id = v_uid));
 end;

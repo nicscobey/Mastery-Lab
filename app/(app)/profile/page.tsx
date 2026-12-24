@@ -30,14 +30,14 @@ export default function ProfilePage() {
 
 async function Profile() {
   const user = await requireUser();
-  const roles = [user.isTeacher && "Teacher", user.isAdmin && "Admin", user.isParent && "Parent", user.isTestStudent ? "Test student" : "Student"].filter(Boolean).join(", ");
+  const roles = [user.isTeacher && "Teacher", user.isAdmin && "Admin", user.isParent && "Observer", user.isTestStudent ? "Test student" : "Student"].filter(Boolean).join(", ");
   // Teachers' accounts are student accounts too, but family codes are for students.
   const family = user.isTeacher || user.isTestStudent ? null : await getMyFamily();
   return (
     <div className="mt-6 space-y-6">
       <Card className="p-6">
         {user.isTestStudent ? (
-          <p className="text-slate-700">You&rsquo;re the Test student. Its name can&rsquo;t be changed, and it has no email or family code.</p>
+          <p className="text-slate-700">You&rsquo;re the Test student. Its name can&rsquo;t be changed, and it has no email or observer code.</p>
         ) : (
           <ProfileForm displayName={user.displayName} isTeacher={user.isTeacher} />
         )}
@@ -69,7 +69,7 @@ async function Profile() {
         </Card>
       )}
       {family && (
-        <Card title="Family access" description="Let a parent or guardian see how you're doing.">
+        <Card title="Observers" description="Let a parent, guardian or tutor see how you're doing.">
           <FamilyAccess family={family} />
         </Card>
       )}

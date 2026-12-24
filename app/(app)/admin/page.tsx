@@ -95,8 +95,8 @@ async function Admin() {
           )}
         </Card>
         <Card
-          title="Family links"
-          description="Parents and guardians who can see a student, read-only. Students link them with a family code."
+          title="Observers"
+          description="Parents, guardians and tutors who can see a student, read-only. Students add them with an observer code."
         >
           <FamilyLinks links={links} />
         </Card>

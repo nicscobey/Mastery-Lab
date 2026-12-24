@@ -47,7 +47,7 @@ export function toSyllabus(raw: unknown): Syllabus | null {
 
 const pct = (n: number) => `${Number.isInteger(n) ? n : n.toFixed(1).replace(/\.0$/, "")}%`;
 
-/** How the grade is worked out, in plain words for students and families. */
+/** How the grade is worked out, in plain words for students and observers. */
 export function gradingLines(s: Pick<Syllabus, "weighted" | "categories">): string[] {
   if (s.categories.length === 0) return ["Your grade is the points you earn out of the points possible, so bigger items count more."];
   if (!s.weighted) {

@@ -10,7 +10,7 @@ import { OFFICE_HOURS_MAX, ROOM_MAX, type Contact, type ContactFields } from "@/
 import { TRY_AGAIN } from "@/lib/db-errors";
 
 /**
- * How students and parents reach the teacher. They see it as soon as it's
+ * How students and observers reach the teacher. They see it as soon as it's
  * saved, so it waits for the Save button (docs/ux-principles.md §5).
  */
 export function ContactForm({ courseId, contact, everywhere, ownDetails }: { courseId: string; contact: Contact; everywhere: boolean; ownDetails: string[] }) {
@@ -72,7 +72,7 @@ export function ContactForm({ courseId, contact, everywhere, ownDetails }: { cou
     <Card title="Your contact details">
       <form onSubmit={save} className="space-y-3 px-5 py-4" data-testid="contact-form" noValidate>
         <p className="text-sm text-slate-600">
-          Students and parents see these under your name, <strong>{contact.name}</strong>.
+          Students and observers see these under your name, <strong>{contact.name}</strong>.
         </p>
         {field("email", "Email", { type: "email", hint: "empty shows none", maxLength: 254 })}
         {field("room", "Room", { maxLength: ROOM_MAX })}
@@ -111,7 +111,7 @@ export function ContactForm({ courseId, contact, everywhere, ownDetails }: { cou
             </button>
           )}
           <span role="status" className="text-sm text-slate-700" data-testid="contact-state">
-            {changed ? "Not saved yet" : done ? "✓ Saved. Students and parents see it now." : ""}
+            {changed ? "Not saved yet" : done ? "✓ Saved. Students and observers see it now." : ""}
           </span>
         </div>
       </form>

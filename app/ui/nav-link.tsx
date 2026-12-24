@@ -5,7 +5,7 @@ import { Suspense } from "react";
 import { usePathname } from "next/navigation";
 import { ClassesButton } from "@/app/ui/slim-menu";
 import { ToGradeCount, useToGrade } from "@/app/ui/to-grade-count";
-import { ClassesIcon, DashboardIcon, FamilyIcon, ReportsIcon } from "@/app/ui/icons";
+import { ClassesIcon, DashboardIcon, ReportsIcon } from "@/app/ui/icons";
 
 type NavItem = {
   label: string;
@@ -26,9 +26,9 @@ const navItems: NavItem[] = [
   { label: "Reports", icon: ReportsIcon, teacherOnly: true },
 ];
 
-// For a student who is also a parent (docs/roles-design.md §3). A parent in no
-// class of their own sees only Home, which is their Family page.
-const familyItem: NavItem = { label: "Family", href: "/family", icon: FamilyIcon };
+// For an observer (a parent, a guardian, a tutor: docs/grades-page-design.md).
+// One who's in no class of their own sees only this.
+const familyItem: NavItem = { label: "Students", href: "/family", icon: ClassesIcon };
 // For admins: the school's teachers and invitations (docs/roles-design.md §2).
 const adminItem: NavItem = { label: "Admin", href: "/admin", icon: ReportsIcon };
 
@@ -159,7 +159,7 @@ function NavItems({
   admin?: boolean;
 }) {
   const items = [
-    ...(parentOnly ? [navItems[0]] : navItems.filter((item) => teacher || !item.teacherOnly)),
+    ...(parentOnly ? [familyItem] : navItems.filter((item) => teacher || !item.teacherOnly)),
     ...(family && !parentOnly ? [familyItem] : []),
     ...(admin ? [adminItem] : []),
   ];
@@ -224,9 +224,9 @@ export function NavLinks({
   classes?: NavClass[];
   /** Adds Admin. */
   admin?: boolean;
-  /** Adds Family (a student who is also a parent). */
+  /** Adds Students (a student who is also an observer). */
   family?: boolean;
-  /** Only Home (a parent in no class of their own). */
+  /** Only Students (an observer in no class of their own). */
   parentOnly?: boolean;
 }) {
   const props = { slim, teacher, classes, family, parentOnly, admin };

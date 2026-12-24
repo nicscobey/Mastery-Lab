@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { Suspense } from "react";
-import { MyGrades } from "@/app/ui/class-grade";
+import { GradesPage as MyGradesPage } from "@/app/ui/grades-page";
 import { ClassHeader, ClassSkeleton } from "@/app/ui/class-header";
 import { secondaryButtonClass } from "@/app/ui/form-styles";
 import { GradeFilterBar } from "@/app/ui/grade-filter-bar";
@@ -12,6 +12,7 @@ import { GradesTable } from "@/app/ui/grades-table";
 import { SemesterClosing } from "@/app/ui/semester-closing";
 import { SemesterChips } from "@/app/ui/semester-chips";
 import { PeriodChips } from "@/app/ui/period-chips";
+import { PrintPage } from "@/app/ui/print-page";
 import { StudentClassGone, StudentClassHeader } from "@/app/ui/student-class";
 import { ToastProvider } from "@/app/ui/toast";
 import { UncategorizedItems } from "@/app/ui/uncategorized-items";
@@ -200,9 +201,9 @@ async function StudentGrades({ studentId, id, semester }: { studentId: string; i
   const course = courses.find((c) => c.id === id);
   if (!course) notFound();
   return (
-    <div className="space-y-6">
-      <StudentClassHeader course={course} tab="grades" />
-      <MyGrades g={grade} courseId={id} />
+    <div className="space-y-4">
+      <StudentClassHeader course={course} tab="grades" aside={<PrintPage />} />
+      <MyGradesPage g={grade} courseId={id} />
     </div>
   );
 }

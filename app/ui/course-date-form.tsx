@@ -83,7 +83,7 @@ function DatePopUp({ courseId, unit, periods, date, onClose }: Parameters<typeof
       strip={
         deleting ? (
           <>
-            <p className="mr-auto text-sm font-semibold">Delete this date? Students and parents stop seeing it.</p>
+            <p className="mr-auto text-sm font-semibold">Delete this date? Students and observers stop seeing it.</p>
             <button type="button" className={secondaryButtonClass} onClick={() => setDeleting(false)}>
               Keep it
             </button>
@@ -152,7 +152,7 @@ function DatePopUp({ courseId, unit, periods, date, onClose }: Parameters<typeof
               </li>
             ))}
           </ul>
-          <p className="mt-2 text-sm text-slate-600">Students and parents see only their own period&rsquo;s date. A period with no date doesn&rsquo;t show it.</p>
+          <p className="mt-2 text-sm text-slate-600">Students and observers see only their own period&rsquo;s date. A period with no date doesn&rsquo;t show it.</p>
         </fieldset>
         {problem && (
           <p id={`${id}-problem`} role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">

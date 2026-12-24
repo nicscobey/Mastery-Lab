@@ -25,7 +25,16 @@ import { leadRowLabel, WEEK_COLUMNS, weekRows, type UnitView } from "@/lib/unit-
 // A student's class page and its tabs ("Student — Class page" and "Student —
 // My skills", docs/redesign-phase-6-plan.md §2, §3).
 
-export function StudentClassHeader({ course, tab }: { course: StudentCourse; tab: "overview" | "work" | "skills" | "grades" | "syllabus" }) {
+export function StudentClassHeader({
+  course,
+  tab,
+  aside,
+}: {
+  course: StudentCourse;
+  tab: "overview" | "work" | "skills" | "grades" | "syllabus";
+  /** At the right of the class's name. */
+  aside?: React.ReactNode;
+}) {
   const current = course.units.find((u) => u.id === course.currentUnitId);
   const tabs = [
     { id: "overview", label: "Overview", href: classPath(course.id) },
@@ -36,12 +45,15 @@ export function StudentClassHeader({ course, tab }: { course: StudentCourse; tab
   ];
   return (
     <PageTop tabs>
-      <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1 sideways:min-h-11 sideways:flex-nowrap sideways:items-center sideways:justify-between sideways:pb-1">
-        <h1 className="page-title sideways:truncate">{course.name}</h1>
-        <p className="text-sm text-slate-600 sideways:hidden">
-          {[course.periodLabel, current && `Now: ${current.title}`].filter(Boolean).join(" · ")}
-        </p>
+      <div className="flex items-start justify-between gap-4 sideways:min-h-11 sideways:items-center sideways:pb-1">
+        <div className="flex min-w-0 flex-wrap items-baseline gap-x-4 gap-y-1">
+          <h1 className="page-title min-w-0 sideways:truncate">{course.name}</h1>
+          <p className="text-sm text-slate-600 sideways:hidden">
+            {[course.periodLabel, current && `Now: ${current.title}`].filter(Boolean).join(" · ")}
+          </p>
+        </div>
         <PagePicker tabs={tabs} current={tab} label="Class" />
+        {aside}
       </div>
       <PageTabs tabs={tabs} current={tab} label="Class" shared />
     </PageTop>

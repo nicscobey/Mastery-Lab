@@ -37,15 +37,15 @@ test("a student's Grades page: the grade, categories, Missing first, and nothing
   await expect(page.getByTestId("class-grade-number")).toHaveText("85%");
   await expect(page.getByTestId("my-class-grade")).toContainText("From 2 graded items. 1 item you handed in isn’t in it yet.");
   const categories = page.getByTestId("grade-category");
-  await expect(categories.nth(0)).toContainText("Practice · 40% of the grade");
+  await expect(categories.nth(0)).toContainText("Practice · 40%");
   await expect(categories.nth(0)).toContainText("100%");
-  await expect(categories.nth(0)).toContainText("10 of 10 points, from 1 graded item");
-  await expect(categories.nth(1)).toContainText("Tests · 60% of the grade");
+  await expect(categories.nth(0)).toContainText("10 of 10 points");
+  await expect(categories.nth(1)).toContainText("Tests · 60%");
   await expect(categories.nth(1)).toContainText("75%");
 
   await expect(page.getByTestId("missing-items").getByTestId("grade-item")).toHaveCount(1);
   await expect(items(page, "Extra practice")).toContainText("Doesn’t count toward your class grade");
-  await expect(items(page, "Shared quiz")).toContainText("75% · 3 / 4");
+  await expect(items(page, "Shared quiz")).toContainText("3 of 4");
   await expect(items(page, "Hidden quiz")).toContainText("Your teacher hasn’t shared this score yet");
   await expect(items(page, "Hidden quiz")).not.toContainText("%");
   // Nor in what the page was sent.
@@ -55,7 +55,8 @@ test("a student's Grades page: the grade, categories, Missing first, and nothing
 
   await page.getByText("How your grade is worked out").click();
   await expect(page.getByTestId("how-grade-works")).toContainText("so bigger items count more");
-  await items(page, "Moles practice").getByRole("link").click();
+  await items(page, "Moles practice").getByRole("button", { name: /Moles practice/ }).click();
+  await items(page, "Moles practice").getByRole("link", { name: "Open the practice" }).click();
   await expect(page).toHaveURL(/\/assignments\//);
 });
 
@@ -65,10 +66,12 @@ test("the student's page fits a phone", async ({ page }) => {
   await page.goto(`/classes/${made.courseId}/grades`);
   await settled(page);
   await expect(page.getByTestId("class-grade-number")).toBeVisible();
-  // Missing work comes right after the grade, above the categories.
+  // The grade with its categories, then what to do next, then the scores, Missing first.
   const top = async (id: string) => (await page.getByTestId(id).first().boundingBox())!.y;
-  expect(await top("class-grade-number")).toBeLessThan(await top("missing-items"));
-  expect(await top("missing-items")).toBeLessThan(await top("grade-category"));
+  expect(await top("class-grade-number")).toBeLessThan(await top("grade-category"));
+  expect(await top("grade-category")).toBeLessThan(await top("what-if"));
+  expect(await top("what-if")).toBeLessThan(await top("missing-items"));
+  expect(await top("missing-items")).toBeLessThan(await top("graded-items"));
   expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
 });
 

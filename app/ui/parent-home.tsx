@@ -1,132 +1,64 @@
-import { PageTop } from "@/app/ui/page-top";
 import Link from "next/link";
-import { Card } from "@/app/ui/card";
+import { redirect } from "next/navigation";
 import { LinkStudentForm } from "@/app/ui/link-student-form";
 import { LocalTime } from "@/app/ui/local-time";
-import { familyClassPath } from "@/lib/paths";
-import {
-  familyKindWord,
-  getFamilyStudent,
-  getLinkedStudents,
-  splitDue,
-  type FamilyClass,
-  type FamilyDueItem,
-  type FamilySkill,
-  type FamilyStudentView,
-} from "@/lib/family";
+import { ObservedClasses } from "@/app/ui/observed-classes";
+import { PageTop } from "@/app/ui/page-top";
+import { getObservedGrades } from "@/lib/class-grade-data";
+import { firstNameOf } from "@/lib/class-overview";
+import { familyKindWord, getFamilyStudent, getLinkedStudents, type FamilyClass, type FamilyDueItem, type FamilySkill } from "@/lib/family";
+import { familyStudentPath } from "@/lib/paths";
 
-// Home for a parent or guardian (docs/roles-design.md §3): each linked
-// student's classes, what's coming up, and skill levels. Read-only; rendered
+// "Your students": where an observer starts (docs/grades-page-design.md). An
+// observer is anyone a student has linked: a parent, a guardian, a tutor. In
+// the code and the database the role is still "parent" and the addresses
+// /family. With one student it goes straight to them. Read-only; rendered
 // inside a <Suspense> boundary.
 export async function ParentHome() {
   const students = await getLinkedStudents();
-  const views = await Promise.all(
-    students.map(async (s) => ({
-      id: s.id,
-      view: await getFamilyStudent(s.id),
-    })),
+  if (students.length === 1) redirect(familyStudentPath(students[0].id));
+  const shown = (await Promise.all(students.map(async (s) => ({ ...s, view: await getFamilyStudent(s.id), grades: await getObservedGrades(s.id) })))).flatMap(({ view, ...s }) =>
+    view ? [{ ...s, view }] : [],
   );
-  const shown = views.filter(
-    (v): v is { id: string; view: FamilyStudentView } => v.view !== null,
-  );
-
+  const now = new Date().getTime();
   return (
     <div data-testid="parent-home">
       <PageTop>
-        <h1 className="page-title">
-          Family
-        </h1>
+        <h1 className="page-title">Your students</h1>
         <p className="mt-1 text-sm text-slate-600">
-          What your student sees: their classes, what&apos;s due and their skill
-          levels. You can look, not change anything.
+          {shown.length > 0 ? "What each student sees. You can look, not change anything." : "Add a student to see their classes, grades and what’s due. You can look, not change anything."}
         </p>
       </PageTop>
-      <div className="mt-8 space-y-6">
-        {shown.map(({ id, view }) => (
-          <StudentSummary key={id} id={id} view={view} />
-        ))}
-        <Card
-          title={shown.length ? "Link another student" : "Link your student"}
-          description="Your student makes a family code in their Profile, under Family access. It works once, for 7 days."
-        >
-          <div className="max-w-sm px-5 py-4">
-            <LinkStudentForm />
-          </div>
-        </Card>
+      {shown.length > 0 && (
+        <div className="mb-4 grid items-start gap-4 lg:grid-cols-2">
+          {shown.map(({ id, view, grades }) => (
+            <section key={id} className="panel overflow-hidden" aria-label={view.name} data-testid="family-student">
+              <header className="bar flex items-center justify-between gap-3 px-4 py-2">
+                <h2 className="min-w-0 text-lg font-bold">{view.name}</h2>
+                <Link href={familyStudentPath(id)} className="btn btn-small btn-plain">
+                  Open {firstNameOf(view.name)}’s page
+                </Link>
+              </header>
+              <ObservedClasses studentId={id} classes={view.classes} grades={grades} now={now} />
+            </section>
+          ))}
+        </div>
+      )}
+      <AddStudent first={shown.length === 0} />
+    </div>
+  );
+}
+
+export function AddStudent({ first = false }: { first?: boolean }) {
+  return (
+    <section className="panel overflow-hidden" aria-labelledby="add-student">
+      <h2 id="add-student" className="bar px-4 py-2 text-lg font-bold">
+        {first ? "Add your student" : "Add another student"}
+      </h2>
+      <div className="px-4 py-4">
+        <LinkStudentForm />
       </div>
-    </div>
-  );
-}
-
-function StudentSummary({ id, view }: { id: string; view: FamilyStudentView }) {
-  const { coming } = splitDue(view.due);
-  return (
-    <div data-testid="family-student">
-      <Card title={view.name}>
-        <div className="grid gap-6 px-5 py-4 md:grid-cols-2">
-          <section>
-            <h3 className="text-sm font-semibold text-slate-900">Coming up</h3>
-            {coming.length === 0 ? (
-              <p className="mt-2 text-sm text-slate-600">
-                Nothing due in the next three weeks.
-              </p>
-            ) : (
-              <DueList items={coming.slice(0, 5)} />
-            )}
-          </section>
-          <section>
-            <h3 className="text-sm font-semibold text-slate-900">Classes</h3>
-            {view.classes.length === 0 ? (
-              <p className="mt-2 text-sm text-slate-600">
-                Not in any classes right now.
-              </p>
-            ) : (
-              <ul className="mt-2 space-y-2 text-sm">
-                {view.classes.map((c) => (
-                  <li key={`${c.courseId}:${c.period}`}>
-                    <Link href={familyClassPath(id, c.courseId)} className="font-medium text-brand-700 underline underline-offset-2">
-                      {c.course}
-                    </Link>
-                    <span className="text-slate-500">
-                      {" "}
-                      · {[c.period, c.teacher].filter(Boolean).join(" · ")}
-                    </span>
-                    <SkillLine
-                      skills={view.skills.filter(
-                        (s) => s.courseId === c.courseId,
-                      )}
-                    />
-                  </li>
-                ))}
-              </ul>
-            )}
-          </section>
-        </div>
-        <div className="border-t border-slate-200 px-5 py-3">
-          <Link
-            href={`/family/${id}`}
-            className="text-sm font-medium text-brand-700 hover:text-brand-800"
-          >
-            See everything for {view.name} →
-          </Link>
-        </div>
-      </Card>
-    </div>
-  );
-}
-
-function SkillLine({ skills }: { skills: FamilySkill[] }) {
-  if (skills.length === 0)
-    return <p className="text-slate-500">No skills practiced yet</p>;
-  const proficient = skills.filter((s) => s.status === "proficient").length;
-  return (
-    <p className="text-slate-600">
-      Proficient in{" "}
-      <span className="font-semibold text-slate-900">
-        {proficient} of {skills.length}
-      </span>{" "}
-      skills practiced
-    </p>
+    </section>
   );
 }
 

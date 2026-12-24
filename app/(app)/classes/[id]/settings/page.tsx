@@ -46,7 +46,7 @@ async function Settings({ courseId }: { courseId: string }) {
     getGameSettings(courseId),
     getCompletedTutorials(),
     getMyStorage(supabase),
-    supabase.from("courses").select("student_unit_view, student_unit_view_switch, grade_view").eq("id", courseId).maybeSingle(),
+    supabase.from("courses").select("student_unit_view, student_unit_view_switch, grade_view, show_score_comparison").eq("id", courseId).maybeSingle(),
     getStarExtraCredit(courseId),
     supabase.from("courses").select("photo_sharpness, hand_in_file_types, answer_feedback").eq("id", courseId).maybeSingle(),
     getMyFileCleanups(supabase),
@@ -78,6 +78,7 @@ async function Settings({ courseId }: { courseId: string }) {
         latePolicy={latePolicy}
         game={game}
         letters={letters}
+        comparison={unitViewRow.data?.show_score_comparison !== false}
         gradeView={toCourseGradeView(unitViewRow.data?.grade_view)}
         unitView={unitView(unitViewRow.data?.student_unit_view)}
         unitViewSwitch={unitViewRow.data?.student_unit_view_switch === true}
