@@ -527,7 +527,7 @@ function Cards({
   if (groups.length === 0) return <p className="text-sm text-slate-600">{empty}</p>;
   return (
     <>
-      <div aria-live="polite">
+      {canEdit && <div aria-live="polite">
         {moving ? (
           <p className="flex flex-wrap items-center gap-3 text-sm font-semibold">
             {moving.name}: pick where to move them.
@@ -535,10 +535,10 @@ function Cards({
               Cancel
             </button>
           </p>
-        ) : canEdit && (
+        ) : (
           <p className="text-sm text-slate-600">Drag a student to another group, or pick a name and then where it goes.</p>
         )}
-      </div>
+      </div>}
       <div className="grid items-start gap-4 [grid-template-columns:repeat(auto-fill,minmax(200px,1fr))]">
         {groups.map((g, i) => (
           <section key={g.id ?? `new-${i}`} aria-label={g.name} className={`flex flex-col rounded-lg border bg-gray p-3 ${over === i ? "border-navy ring-2 ring-navy" : "border-itemline"}`} {...drop(i)}>

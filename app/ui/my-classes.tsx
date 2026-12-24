@@ -68,6 +68,7 @@ export function MyClasses({ courses, years, isAdmin, children }: { courses: Teac
               {g.finished.map((c) => row(c, "finished"))}
             </Panel>
           )}
+          {!searching && children}
           {!searching && (
             <p className="text-sm" data-testid="ask-admin">
               {isAdmin ? (
@@ -89,7 +90,6 @@ export function MyClasses({ courses, years, isAdmin, children }: { courses: Teac
               )}
             </p>
           )}
-          {!searching && children}
           {g.past.length > 0 && (
             <Panel title="Past years" note={searching ? undefined : "Every class you’ve taught stays here, with its units, questions, student work and grades."} testId="classes-past">
               {g.past.flatMap((y) => [

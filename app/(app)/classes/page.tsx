@@ -61,7 +61,13 @@ async function TeacherClasses({ userId, isAdmin, choose }: { userId: string; isA
           {choose}
         </p>
       )}
-      {shared.filter((c) => !c.told).map((c) => <AddedNotice key={c.id} course={c} />)}
+      {shared
+        .filter((c) => !c.told)
+        .map((c) => (
+          <div key={c.id} className="mb-4">
+            <AddedNotice course={c} />
+          </div>
+        ))}
       <MyClasses courses={[...courses, ...shared.map(asTeacherCourse)]} years={years} isAdmin={isAdmin}>
         {sharedNow.length > 0 && (
           <section className="space-y-4">
