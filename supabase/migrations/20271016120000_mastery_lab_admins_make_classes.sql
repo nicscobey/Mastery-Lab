@@ -13,6 +13,7 @@
 --   public.admin_give_planned_class gives one its teacher, which makes the class
 --   public.admin_drop_planned_class takes one off the list
 --   public.admin_start_list         fills next year's list from another year
+--   public.admin_year_classes       a year's classes, as counts; admin_class_meets: what changing "Meets" would touch
 --   public.admin_set_meets          all year, one semester, or only some quarters
 --   create_course, create_class, set_course_runs, update_course
 --                                   as before, for a teacher who is also an admin; a teacher can still
@@ -157,7 +158,7 @@ begin
   for v_row in select c.v from jsonb_array_elements(p_classes) with ordinality c(v, i) order by c.i loop
     v_n := v_n + 1;
     if char_length(btrim(coalesce(v_row ->> 'name', ''))) not between 1 and 120 then
-      raise exception 'mastery_lab: row %: give the class a name', v_n using errcode = '22023';
+      raise exception 'mastery_lab: line %: give the class a name', v_n using errcode = '22023';
     end if;
     begin
       select * into v_meets from private.meets_of(coalesce(v_row ->> 'runs', 'year'),
@@ -172,7 +173,7 @@ begin
                                                v_labels, v_meets.runs, v_meets.quarters);
       end if;
     exception when sqlstate '22023' then
-      raise exception '%', replace(sqlerrm, 'mastery_lab: ', format('mastery_lab: row %s: ', v_n)) using errcode = '22023';
+      raise exception '%', replace(sqlerrm, 'mastery_lab: ', format('mastery_lab: line %s: ', v_n)) using errcode = '22023';
     end;
   end loop;
   -- The list that was being checked is now real.
@@ -258,6 +259,62 @@ begin
    where co.school_year = p_from_year and co.archived_at is null and c.labels is not null;
   get diagnostics v_n = row_count;
   return v_n;
+end;
+$$;
+
+-- Admin, Classes: a year's classes, with counts and never who. And what "Meets" needs to say before it changes.
+create function public.admin_year_classes(p_school_year text default null)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+declare
+  v_uid  uuid := private.require_role('admin');
+  v_year text := private.require_school_year(p_school_year);
+begin
+  return (select coalesce(jsonb_agg(jsonb_build_object(
+                   'id', co.id, 'name', co.name, 'teacher_id', co.teacher_id, 'teacher', p.display_name, 'runs', co.runs, 'quarters', to_jsonb(co.quarters),
+                   'closed', co.closed_at is not null,
+                   'periods', (select coalesce(jsonb_agg(coalesce(nullif(btrim(c.section), ''), c.name) order by c.section, c.id), '[]'::jsonb)
+                                 from public.classes c where c.course_id = co.id and c.archived_at is null),
+                   'students', (select count(distinct e.student_id) from public.classes c join public.class_enrollments e on e.class_id = c.id and e.status = 'active'
+                                 where c.course_id = co.id and c.archived_at is null and not private.is_test_student(e.student_id)))
+                   order by co.name, p.display_name, co.id), '[]'::jsonb)
+            from public.courses co join public.profiles p on p.id = co.teacher_id
+           where co.school_year = v_year and co.archived_at is null);
+end;
+$$;
+
+-- Its dates, and in which semester and quarter each thing is due (no titles).
+create function public.admin_class_meets(p_course_id uuid)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+declare
+  v_uid   uuid := private.require_role('admin');
+  v_terms public.term_dates := private.terms_of(p_course_id);
+begin
+  if not exists (select 1 from public.courses co where co.id = p_course_id) then
+    perform private.deny();
+  end if;
+  return jsonb_build_object(
+    'dates', private.terms_json(v_terms, null),
+    'uses_quarters', private.semester_rules_of(p_course_id) ->> 'terms' = 'quarters',
+    'due', case when v_terms.id is null then '[]'::jsonb else (
+      select coalesce(jsonb_agg(distinct jsonb_build_object('item', d.activity_id, 'term', d.term, 'part', private.part_on(d.at, d.term, v_terms))), '[]'::jsonb)
+        from (select i.activity_id, coalesce(x.due, x.opens) as at, private.term_on(coalesce(x.due, x.opens), v_terms) as term
+                from private.item_terms(p_course_id, v_terms) i
+                join lateral (
+                  select s.due_at as due, s.opens_at as opens from public.assignments s where s.id = i.item_id
+                  union all select s.due_at, s.opens_at from public.lab_assignments s where s.id = i.item_id
+                  union all select s.closes_at, s.opens_at from public.assessment_assignments s where s.id = i.item_id
+                  union all select s.due_at, s.opens_at from public.video_assignments s where s.id = i.item_id
+                  union all select s.due_at, s.opens_at from public.hand_in_assignments s where s.id = i.item_id) x on true) d) end);
 end;
 $$;
 
@@ -443,9 +500,10 @@ revoke all on function
   private.meets_of(text, integer[]), private.clean_periods(text[]), private.make_class(uuid, text, text, text, text[], text, smallint[]),
   private.require_class_maker(), public.admin_make_classes(text, jsonb), public.admin_planned_classes(text, boolean),
   public.admin_give_planned_class(uuid, uuid), public.admin_drop_planned_class(uuid), public.admin_start_list(text, text),
-  public.admin_set_meets(uuid, text, integer[])
+  public.admin_set_meets(uuid, text, integer[]), public.admin_year_classes(text), public.admin_class_meets(uuid)
   from public, anon, authenticated, service_role;
 grant execute on function
   public.admin_make_classes(text, jsonb), public.admin_planned_classes(text, boolean), public.admin_give_planned_class(uuid, uuid),
-  public.admin_drop_planned_class(uuid), public.admin_start_list(text, text), public.admin_set_meets(uuid, text, integer[])
+  public.admin_drop_planned_class(uuid), public.admin_start_list(text, text), public.admin_set_meets(uuid, text, integer[]),
+  public.admin_year_classes(text), public.admin_class_meets(uuid)
   to authenticated;

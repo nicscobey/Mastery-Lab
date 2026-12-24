@@ -123,7 +123,7 @@ export function closingOf(state: SemesterState | null, term: Term | null, now: {
 // The Admin page ----------------------------------------------------------------
 
 export type ClosingClass = { courseId: string; name: string; teacher: string; term: Term; readyAt: string | null; closedAt: string | null; toGrade: number | null; unshared: number | null };
-export type ClosingRequest = { id: string; className: string; teacher: string; student: string; term: Term; now: Shown; before: Shown };
+export type ClosingRequest = { id: string; className: string; teacher: string; student: string; term: Term; now: Shown; before: Shown; /** Why, when the class is closed and the teacher typed the grade. */ reason: string | null };
 export type AdminClosing = { classes: ClosingClass[]; requests: ClosingRequest[] };
 
 export function toClosing(raw: unknown): AdminClosing {
@@ -135,7 +135,7 @@ export function toClosing(raw: unknown): AdminClosing {
     })),
     requests: r.requests.map((q) => ({
       id: String(q.id), className: String(q.class), teacher: String(q.teacher ?? "Teacher"), student: String(q.student ?? "Student"), term: toTerm(q.term) ?? 1,
-      now: { overall: count(q.percent), letter: text(q.letter) }, before: { overall: count(q.old_percent), letter: text(q.old_letter) },
+      now: { overall: count(q.percent), letter: text(q.letter) }, before: { overall: count(q.old_percent), letter: text(q.old_letter) }, reason: text(q.reason),
     })),
   };
 }

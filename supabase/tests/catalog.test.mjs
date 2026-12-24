@@ -197,7 +197,7 @@ const RPCS = [
   'rubric_uses', 'update_rubric_uses', 'grade_hand_in', 'regrade_hand_in', 'my_hand_in_self_score', 'send_hand_in_self_score',
   'grade_test_answer_rubric', 'observer_hand_in_rubric',
   // School years: making classes, copying one, closing (migrations 20271015120000 to 20271018120000)
-  'admin_drop_planned_class', 'admin_give_planned_class', 'admin_make_classes', 'admin_planned_classes', 'admin_remind_teachers',
+  'admin_drop_planned_class', 'admin_give_planned_class', 'admin_make_classes', 'admin_planned_classes', 'admin_remind_teachers', 'admin_year_classes', 'admin_class_meets',
   'admin_set_meets', 'admin_start_list', 'admin_years', 'ask_to_change_grade',
   'class_copy_choices', 'close_school_year', 'copy_class', 'reopen_closed_class',
   'reopen_school_year', 'save_school_year', 'show_questions_after_close', 'show_test_questions_after_close',
@@ -356,7 +356,7 @@ test('anon and service_role: no table, column, sequence or private-schema access
   }
 });
 
-test('authenticated can execute exactly the 440 RPCs, 56 RLS helpers and 18 view helpers; no function is executable by PUBLIC', async () => {
+test('authenticated can execute exactly the 442 RPCs, 56 RLS helpers and 18 view helpers; no function is executable by PUBLIC', async () => {
   const rows = await s.query(`select n.nspname, p.proname from pg_proc p join pg_namespace n on n.oid = p.pronamespace
     where n.nspname in ('public', 'private') and has_function_privilege('authenticated', p.oid, 'EXECUTE')
     order by 1, 2`);

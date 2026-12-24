@@ -32,10 +32,10 @@ export async function isLateClosed(itemId: string): Promise<boolean> {
 }
 
 /** The Admin page: which classes are ready, as counts, and grades teachers ask to update. The database refuses anyone else. */
-export async function getAdminClosing(): Promise<AdminClosing> {
+export async function getAdminClosing(schoolYear: string | null = null): Promise<AdminClosing> {
   await io();
   const supabase = await createClient();
-  const { data, error } = await supabase.rpc("admin_closing");
+  const { data, error } = await supabase.rpc("admin_closing", { p_school_year: schoolYear });
   if (error || !data) throw new Error("Could not load which classes are ready to close.");
   return toClosing(data);
 }

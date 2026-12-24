@@ -73,7 +73,10 @@ begin
         union all select a.class_id from public.hand_in_assignments a where a.id = (r ->> 'hand_in_assignment_id')::uuid) x), false);
     -- News sent to several classes can change while one of them is open.
     when 'post' then return coalesce((select bool_and(private.class_closed(p.class_id)) from public.class_post_periods p where p.post_id = (r ->> 'id')::uuid), false);
-    when 'skill' then return private.course_closed((r ->> 'course_id')::uuid) and private.skill_closed((r ->> 'id')::uuid);
+    when 'skill' then return private.course_closed((r ->> 'course_id')::uuid)
+      -- A new one isn't in the table yet, so skill_closed() can't be asked.
+      and not exists (select 1 from public.course_shared_skills k join public.courses o on o.id = k.course_id
+                       where k.objective_id = (r ->> 'id')::uuid and o.closed_at is null);
     when 'question' then return private.skill_closed((r ->> 'objective_id')::uuid);
     when 'question_id' then return coalesce((select private.skill_closed(q.objective_id) from public.questions q where q.id = (r ->> 'question_id')::uuid), false);
     when 'review', 'review_id' then return coalesce((select private.course_closed(a.course_id) from public.activities a

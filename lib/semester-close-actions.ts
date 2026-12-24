@@ -54,18 +54,18 @@ export async function askToUpdate(courseId: string, term: Term, studentId: strin
   return call("request_semester_update", { p_course_id: courseId, p_term: term, p_grade: grade });
 }
 
-/** courseId null: every class that's ready. */
-export async function closeSemester(courseId: string | null, term: Term): Promise<Result> {
+/** courseId null: every class that's ready, in that school year (null: this one). */
+export async function closeSemester(courseId: string | null, term: Term, schoolYear: string | null = null): Promise<Result> {
   await requireUser();
   if ((courseId !== null && !isUuid(courseId)) || !isTerm(term)) return { error: RELOAD, retry: false };
-  return call("close_semester", { p_course_id: courseId, p_term: term });
+  return call("close_semester", { p_course_id: courseId, p_term: term, p_school_year: schoolYear });
 }
 
 /** courseId null: every class. */
-export async function reopenSemester(courseId: string | null, term: Term): Promise<Result> {
+export async function reopenSemester(courseId: string | null, term: Term, schoolYear: string | null = null): Promise<Result> {
   await requireUser();
   if ((courseId !== null && !isUuid(courseId)) || !isTerm(term)) return { error: RELOAD, retry: false };
-  return call("reopen_semester", { p_course_id: courseId, p_term: term });
+  return call("reopen_semester", { p_course_id: courseId, p_term: term, p_school_year: schoolYear });
 }
 
 export async function decideUpdate(requestId: string, approve: boolean): Promise<Result> {

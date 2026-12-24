@@ -54,7 +54,7 @@ test('only admins make classes: with a teacher they are made, without one they w
     { name: 'Forensic Science', teacher_id: null, periods: ['Period 1'], runs: 's1' },
   ];
   await rejects(make(t, year, rows), '42501');
-  await rejects(make(admin, year, [...rows, { name: 'Chemistry', teacher_id: t, periods: [], runs: 'year' }]), '22023', /row 3: a class needs 1 to 20 periods/);
+  await rejects(make(admin, year, [...rows, { name: 'Chemistry', teacher_id: t, periods: [], runs: 'year' }]), '22023', /line 3: a class needs 1 to 20 periods/);
   await rejects(make(admin, next(YEAR, -1), rows), '55000', /that school year is over/);
   assert.deepEqual(await planned(year), []);
   assert.deepEqual(await make(admin, year, rows), { made: 1, waiting: 1 });
@@ -119,7 +119,16 @@ test('dates for any year, how grades are given, and a class that meets for one q
   assert.equal(mine.terms, 'quarters');
   assert.equal(mine.dates.q1_ends_on, dates.q1_ends_on);
   await rejects(s.as(t, "select public.admin_set_meets($1, 'year', array[12])", [c.courseId]), '42501');
+  await rejects(s.as(t, 'select public.admin_class_meets($1)', [c.courseId]), '42501');
+  await rejects(s.as(t, 'select public.admin_year_classes()'), '42501');
+  await one(t, "select public.new_hand_in($1, null, null, 'Lab report') as id", [c.courseId]).then(({ id }) =>
+    s.as(t, 'select public.assign_hand_in($1, $2, now(), $3)', [id, c.periods[0].id, `${day(20)}T20:00:00Z`]));
+  const meets = (await one(admin, 'select public.admin_class_meets($1) as r', [c.courseId])).r;
+  assert.deepEqual(meets.due.map((d) => [d.term, d.part]), [[2, 14]]);
+  assert.equal(meets.uses_quarters, true);
   await s.as(admin, "select public.admin_set_meets($1, 'year', array[12])", [c.courseId]);
+  const [listed] = (await one(admin, 'select public.admin_year_classes($1) as r', [YEAR])).r;
+  assert.deepEqual([listed.name, listed.periods, listed.runs, listed.quarters, listed.students], ['Forensics', ['1'], 's1', [12], 0]);
   const [{ runs, quarters }] = await s.owner('select runs, quarters from public.courses where id = $1', [c.courseId]);
   assert.deepEqual([runs, quarters], ['s1', [12]]);
   const left = (await years()).years.find((y) => y.school_year === YEAR).left.map((l) => l.term);
@@ -234,7 +243,10 @@ test('a closed class opens for its teacher and student, and nothing in it change
   }
   // As the student.
   await assert.rejects(startAttempt(s, x.kim, x.assignment), (e) => CLOSED.test(e.message));
-  await rejects(s.as(x.kim, 'select public.start_assessment_attempt($1)', [x.aa]), '55000');
+  const again = (await one(x.kim, 'select public.start_assessment_attempt($1) as r', [x.aa])).r;
+  assert.deepEqual([again.status, again.paper ?? null], ['submitted', null], 'the one they handed in, without its questions');
+  await s.owner('update public.assessment_assignments set attempts_allowed = 2 where id = $1', [x.aa]);
+  await assert.rejects(s.as(x.kim, 'select public.start_assessment_attempt($1)', [x.aa]), (e) => CLOSED.test(e.message));
   // Straight into the tables: no.
   await rejects(s.as(x.t, "insert into public.units (course_id, teacher_id, title, position) values ($1, $2, 'U', 9)", [x.c, x.t]), '42501');
   // Its color is just how it looks to the teacher.

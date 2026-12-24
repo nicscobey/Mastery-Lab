@@ -35,13 +35,13 @@ export function AdminSemestersSection({ terms, classes }: { terms: AdminTerms; c
   const { rules } = terms;
   const usesQuarters = (id: string) => (rules.classes[id]?.settings.terms ?? rules.settings.terms) === "quarters";
   const quartersFor = (id: string, inUse: Terms | null, uses: boolean) =>
-    uses && inUse && terms.quarters[id] && <QuarterDatesForm key={JSON.stringify([inUse, terms.quarters[id]])} courseId={id || null} dates={inUse} quarters={terms.quarters[id]} />;
+    uses && inUse && terms.quarters[id] && <QuarterDatesForm key={JSON.stringify([inUse, terms.quarters[id]])} courseId={id || null} dates={inUse} quarters={terms.quarters[id]} schoolYear={terms.schoolYear} />;
   const added = following.find((c) => c.id === adding);
   const reach = `${plural(following.reduce((n, c) => n + c.students, 0), "student")} in ${plural(following.length, "class", "classes")}`;
   return (
     <Card title={`Semesters, ${formatSchoolYear(terms.schoolYear)}`} description="Each semester gets its own class grade. Work counts in the semester it’s due in.">
       <div className="space-y-6 px-5 py-4" data-testid="admin-semesters">
-        <DatesForm key={JSON.stringify(terms.dates)} courseId={null} inUse={terms.dates} start={terms.dates ?? terms.guess} guess={terms.dates ? null : terms.guess} reach={reach} />
+        <DatesForm schoolYear={terms.schoolYear} key={JSON.stringify(terms.dates)} courseId={null} inUse={terms.dates} start={terms.dates ?? terms.guess} guess={terms.dates ? null : terms.guess} reach={reach} />
         {quartersFor("", terms.dates, following.some((c) => usesQuarters(c.id)) || rules.settings.terms === "quarters")}
         <section aria-labelledby={`${pickId}-r`} className="border-t border-slate-200 pt-5">
           <h3 id={`${pickId}-r`} className="mb-3 text-sm font-semibold text-slate-900">
@@ -51,6 +51,7 @@ export function AdminSemestersSection({ terms, classes }: { terms: AdminTerms; c
         </section>
         <section aria-labelledby={`${pickId}-h`} className="border-t border-slate-200 pt-5">
           <h3 id={`${pickId}-h`} className="text-sm font-semibold text-slate-900">
+            <span id="own-dates" className="scroll-mt-4" />
             Classes with different dates
           </h3>
           {own.length === 0 && <p className="mt-1 text-sm text-slate-600">None. Every all-year class follows the school.</p>}
@@ -58,7 +59,7 @@ export function AdminSemestersSection({ terms, classes }: { terms: AdminTerms; c
             {own.map((c) => (
               <li key={c.id} className="rounded-lg border border-slate-300 px-4 py-4" data-testid="own-semesters">
                 <ClassName cls={c} />
-                <DatesForm key={JSON.stringify(terms.own[c.id])} courseId={c.id} inUse={terms.own[c.id]} start={terms.own[c.id]} guess={null} reach={plural(c.students, "student")} />
+                <DatesForm schoolYear={terms.schoolYear} key={JSON.stringify(terms.own[c.id])} courseId={c.id} inUse={terms.own[c.id]} start={terms.own[c.id]} guess={null} reach={plural(c.students, "student")} />
                 {quartersFor(c.id, terms.own[c.id], usesQuarters(c.id))}
               </li>
             ))}
@@ -81,7 +82,7 @@ export function AdminSemestersSection({ terms, classes }: { terms: AdminTerms; c
           {added && (
             <div className="mt-4 rounded-lg border border-slate-300 px-4 py-4" data-testid="new-semesters">
               <ClassName cls={added} />
-              <DatesForm key={added.id} courseId={added.id} inUse={null} start={terms.dates ?? terms.guess} guess={null} reach={plural(added.students, "student")} />
+              <DatesForm schoolYear={terms.schoolYear} key={added.id} courseId={added.id} inUse={null} start={terms.dates ?? terms.guess} guess={null} reach={plural(added.students, "student")} />
             </div>
           )}
         </section>
@@ -109,7 +110,7 @@ function guessText(guess: Guess): string {
   return "Estimated: your school calendar doesn’t say when semesters end, so this splits your school days evenly. Check them, then press Use these dates.";
 }
 
-function DatesForm({ courseId, inUse, start, guess, reach }: { courseId: string | null; inUse: Terms | null; start: TermDates | null; guess: Guess | null; reach: string }) {
+function DatesForm({ schoolYear, courseId, inUse, start, guess, reach }: { schoolYear: string; courseId: string | null; inUse: Terms | null; start: TermDates | null; guess: Guess | null; reach: string }) {
   const id = useId();
   const ready = useInBrowser();
   const [dates, setDates] = useState<TermDates>(start ? pick(start) : BLANK);
@@ -121,7 +122,7 @@ function DatesForm({ courseId, inUse, start, guess, reach }: { courseId: string 
     const problem = what === "use" ? datesProblem(dates) : null;
     if (problem) return setError(problem);
     setBusy(what);
-    const r = await (what === "use" ? saveTermDates(courseId, dates) : clearTermDates(courseId));
+    const r = await (what === "use" ? saveTermDates(courseId, dates, schoolYear) : clearTermDates(courseId, schoolYear));
     setBusy(null);
     setClearing(false);
     setError(r.error ?? null);
