@@ -219,7 +219,8 @@ test('create_class joins the class with the same name and school year, or makes 
 test('update_course renames the class and its periods; update_class can\'t move a period out', async () => {
   const t = await createTeacher(s, admin);
   const id = await createCourse(t, 'Chemistry', ['Period 1', 'Period 2']);
-  await s.as(t, `select public.update_course($1, 'Honors Chemistry', 'chemistry', '27-28')`, [id]);
+  await rejects(s.as(t, `select public.update_course($1, 'Honors Chemistry', 'chemistry', '27-28')`, [id]), '42501');
+  await makeClass(t, `select public.update_course($1, 'Honors Chemistry', 'chemistry', '27-28') as id`, [id]);
   assert.equal((await course(id)).name, 'Honors Chemistry');
   assert.equal((await course(id)).school_year, '2027-28');
   assert.ok((await periodsOf(id)).every((p) => p.name === 'Honors Chemistry' && p.school_year === '2027-28'));

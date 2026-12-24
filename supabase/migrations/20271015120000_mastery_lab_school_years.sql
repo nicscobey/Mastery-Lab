@@ -381,7 +381,7 @@ begin
                      and private.term_ended(d.t, n.t)) x),
     'requests', (select coalesce(jsonb_agg(jsonb_build_object(
                           'id', r.id, 'class', co.name, 'teacher', t.display_name, 'student', p.display_name, 'term', r.term,
-                          'percent', r.percent, 'letter', r.letter, 'old_percent', g.percent, 'old_letter', g.letter) order by r.created_at), '[]'::jsonb)
+                          'percent', r.percent, 'letter', r.letter, 'old_percent', g.percent, 'old_letter', g.letter, 'reason', r.detail ->> 'reason') order by r.created_at), '[]'::jsonb)
                    from public.semester_grade_requests r
                    join public.courses co on co.id = r.course_id
                    join public.profiles t on t.id = co.teacher_id
@@ -511,6 +511,7 @@ begin
                             join public.class_enrollments e on e.class_id = c.id and e.status = 'active'
                            where co.school_year = n.y and co.archived_at is null and not private.is_test_student(e.student_id)),
              'closed_at', y.closed_at,
+             'closed_by', (select p.display_name from public.profiles p where p.id = y.closed_by),
              'reopened', y.closed_at is not null and exists (select 1 from public.courses co where co.school_year = n.y and co.archived_at is null and co.closed_at is null),
              'terms', coalesce(y.terms, (select private.default_semester_rules() || sg.semesters from public.school_grading sg) ->> 'terms'),
              'dates', (select private.terms_json(t, null) from public.term_dates t where t.course_id is null and t.school_year = n.y),
