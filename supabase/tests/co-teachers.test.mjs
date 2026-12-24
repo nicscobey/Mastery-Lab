@@ -146,7 +146,7 @@ test('every teacher function asks who the caller acts for with every id it is gi
   const fns = await s.owner(`select p.proname as name, p.prosrc as src, p.pronargs as n, p.proargnames as names,
       (select array_agg(t::regtype::text order by o) from unnest(p.proargtypes::oid[]) with ordinality u(t, o)) as types
     from pg_proc p where p.pronamespace = 'public'::regnamespace`);
-  assert.deepEqual(fns.filter((f) => /require_role\('teacher'/.test(f.src)).map((f) => f.name).sort(), Object.values(own).flat().sort());
+  assert.deepEqual(fns.filter((f) => /require_role\('teacher'|require_still_teacher\(/.test(f.src)).map((f) => f.name).sort(), Object.values(own).flat().sort());
 
   // The ids it's given are all in the question.
   const asks = fns.filter((f) => /act_teacher\(/.test(f.src) && f.name !== 'save_teacher_contact');
@@ -531,4 +531,147 @@ test('who is grading what right now', async () => {
   assert.deepEqual(await open(x.all, ana), []);
   for (const who of [x.past, x.stranger, ana]) await rejects(open(who, ana), '42501');
   await rejects(open(x.one, ben), '42501');
+});
+
+// ---------------------------------------------------------------------------
+// The school office moves a class (20271101120000, docs/admin-pages-design.md §7).
+// The owner on its rows stays, and must not be able to see or do anything there.
+// ---------------------------------------------------------------------------
+
+test('moving a class: the new teacher gets all of it, and the old one nothing', async () => {
+  const [from, to] = [await createTeacher(s, admin), await createTeacher(s, admin)];
+  const chem = await classOf(from, 'Moved');
+  const kept = await classOf(from, 'Kept');
+  // One of the kept class's skills is used in the moved class, and the other way round.
+  await call(from, 'share_skill($1, $2, null)', [kept.skill.objectiveId, chem.courseId]);
+  await call(from, 'share_skill($1, $2, null)', [chem.skill.objectiveId, kept.courseId]);
+  const before = await everything(from, { testStudent: true });
+  const keptBefore = await call(from, 'class_grade_setup($1)', [kept.courseId]).catch(() => null);
+
+  const batch = await call(admin, 'admin_move_classes($1::uuid[], $2)', [[chem.courseId], to]);
+  const rows = await s.owner('select r.kind, r.id, r.course_id from private.refs r where r.teacher_id = $1', [from]);
+  const elsewhere = new Set(rows.filter((r) => r.course_id !== chem.courseId).map((r) => r.id));
+  const moved = rows.filter((r) => r.course_id === chem.courseId && !elsewhere.has(r.id));
+  const testStudents = (await s.owner('select student_id from public.test_students where class_id = any ($1)', [chem.periods.map((p) => p.id)])).map((r) => r.student_id);
+  const gone = new Set([...moved.map((r) => r.id), ...chem.students, ...testStudents]);
+  assert.ok(gone.size > 60, `${gone.size}`);
+
+  // Reading: not one of its ids comes back, from any table or view, and what's kept is all there.
+  const after = await everything(from, { testStudent: true });
+  const has = (r) => (r.match(UUID) ?? []).some((id) => gone.has(id));
+  assert.deepEqual(Object.entries(after).flatMap(([name, list]) => list.filter((r) => has(r) && !elsewhere.has(JSON.parse(r).id)).map((r) => `${name}: ${r.slice(0, 220)}`)), []);
+  // The skill both classes use stays in the one they kept, to use and not to change.
+  assert.ok(after.learning_objectives.some((r) => JSON.parse(r).id === chem.skill.objectiveId));
+  await rejects(call(from, "update_objective($1, null, 'Still mine', null)", [chem.skill.objectiveId]), '42501');
+  for (const [name, list] of Object.entries(before)) {
+    const expected = list.filter((r) => !has(r) || (name === 'learning_objectives' && elsewhere.has(JSON.parse(r).id))).sort();
+    assert.deepEqual(after[name].filter((r) => expected.length === 0 || !expected.includes(r)), name === 'class_staff' ? after[name].filter((r) => !expected.includes(r)) : [], `${name}: nothing new`);
+    assert.deepEqual(expected.filter((r) => !after[name].includes(r)), [], `${name}: nothing of theirs is missing`);
+  }
+
+  // Doing: refused for every id, at every level, alone or beside their own.
+  const claims = JSON.stringify({ sub: from, role: 'authenticated' });
+  for (const id of gone) {
+    for (const given of [[id], [kept.courseId, id]]) {
+      const run = s.owner("select private.act_teacher('see', $1::jsonb) from set_config('request.jwt.claims', $2, true) c, set_config('request.jwt.claim.sub', $3, true) d", [JSON.stringify(given), claims, from]);
+      await assert.rejects(run, (e) => e.code === '42501', id);
+    }
+  }
+  for (const [sql, params] of [
+    ['class_grade_setup($1)', [chem.courseId]], ['get_assessment_live($1)', [chem.quiz]], ['create_unit($1, $2)', [chem.courseId, 'x']], ['archive_class($1)', [chem.periods[0].id]],
+    ['syllabus_of($1)', [chem.courseId]], ['class_teachers($1)', [chem.courseId]], ['set_grade_entries($1::jsonb)', [JSON.stringify([{ activity_id: chem.handInItem, student_id: chem.students[0], score: 1 }])]],
+    ["start_course_import($1, 'x.imscc', 10, 'imscc')", [chem.courseId]], ["share_rubric($1, 'school', null)", [chem.rubric]]]) {
+    const out = await call(from, sql, params).catch((e) => e);
+    assert.ok(out === null || out?.code === '42501' || out?.code === '42883', `${sql}: ${out?.code ?? JSON.stringify(out)}`);
+  }
+  assert.equal(await call(from, 'class_access($1)', [chem.courseId]), null);
+  // Whole-teacher reads: Home, News, posts, emails.
+  const reads = await s.owner(`select p.proname as name, p.pronargs - p.pronargdefaults as needs from pg_proc p where p.pronamespace = 'public'::regnamespace
+    and p.proname in ('teacher_day', 'teacher_news_events', 'work_to_grade', 'teacher_class_posts', 'my_shared_classes')`);
+  for (const f of reads.filter((r) => Number(r.needs) === 0)) {
+    const text = JSON.stringify(await s.as(from, `select to_jsonb(r) as r from public.${f.name}() r`));
+    assert.deepEqual((text.match(UUID) ?? []).filter((id) => gone.has(id)), [], f.name);
+  }
+  assert.deepEqual(await call(from, 'class_grade_setup($1)', [kept.courseId]).catch(() => null), keptBefore, 'the class they kept');
+
+  // The new teacher: the main teacher, with everything in it.
+  assert.equal((await call(to, 'class_access($1)', [chem.courseId])).role, 'main');
+  assert.deepEqual((await call(to, 'class_teachers($1)', [chem.courseId])).map((p) => [p.teacher_id, p.role]), [[to, 'main']]);
+  const theirs = await everything(to, { testStudent: true });
+  for (const name of ['activities', 'assessment_attempts', 'hand_in_versions', 'grade_marks', 'questions', 'classes', 'units', 'class_enrollments']) {
+    const want = before[name].filter(has).length;
+    assert.ok(want > 0 && theirs[name].filter(has).length === want, `${name}: ${theirs[name].filter(has).length} of ${want}`);
+  }
+  assert.ok((await call(to, 'my_shared_classes()')).some((c) => c.course_id === chem.courseId && !c.told));
+  await call(to, 'set_grade_entries($1::jsonb)', [JSON.stringify([{ activity_id: chem.handInItem, student_id: chem.students[0], note: 'From the new teacher' }])]);
+  await call(to, "update_objective($1, null, 'Changed by the new teacher', null)", [chem.skill.objectiveId]);
+  // Students see the new name, and only that one.
+  assert.deepEqual((await s.as(chem.students[0], 'select name from public.my_class_teachers()')).map((r) => r.name), (await s.owner('select display_name as name from public.profiles where id = $1', [to])).map((r) => r.name));
+  // The new teacher can't bring the old one back; the office can.
+  await rejects(call(to, 'hand_over_class($1, $2)', [chem.courseId, from]), '42501');
+  await rejects(add(to, chem.courseId, from, 'helper'), '22023', /school office/);
+
+  // Undo: exactly as it was, but for what the new teacher did.
+  await call(admin, 'admin_undo_move($1)', [batch]);
+  await rejects(call(admin, 'admin_undo_move($1)', [batch]), '22023', /already undone/);
+  const back = await everything(from, { testStudent: true });
+  for (const [name, list] of Object.entries(before)) assert.equal(back[name].filter((r) => (r.match(UUID) ?? []).some((id) => gone.has(id))).length >= list.filter(has).length, true, name);
+  assert.equal(await call(to, 'class_access($1)', [chem.courseId]), null);
+});
+
+test('moving a class: who may, when, and more than once', async () => {
+  const [a, b, c] = [await createTeacher(s, admin), await createTeacher(s, admin), await createTeacher(s, admin)];
+  const [one1, two] = [await createCourse(s, a, 'Algebra', ['Period 1']), await createCourse(s, a, 'Geometry', ['Period 2'])];
+  const move = (who, courses, to) => call(who, 'admin_move_classes($1::uuid[], $2)', [courses, to]);
+  const main = async (id) => (await s.owner('select private.main_teacher($1) as r', [id]))[0].r;
+  await rejects(move(a, [one1.courseId], b), '42501');
+  await rejects(move(admin, [], b), '22023', /at least one class/);
+  await rejects(move(admin, [one1.courseId], a), '22023', /already has Algebra/);
+  await rejects(move(admin, [one1.courseId], await createUser(s, 'kid')), '22023', /choose a teacher/);
+  await rejects(move(admin, [one1.courseId, crypto.randomUUID()], b), '42501');
+  await call(admin, 'admin_set_sign_in($1, false)', [c]);
+  await rejects(move(admin, [one1.courseId], c), '22023', /sign-in is off/);
+  assert.equal((await call(admin, 'admin_teachers()')).some((t) => t.id === c), false);
+  await call(admin, 'admin_set_sign_in($1, true)', [c]);
+
+  // Two at once; a co-teacher stays; b had a helper's place in one.
+  await add(a, one1.courseId, b, 'helper');
+  await add(a, one1.courseId, x.stranger, 'co_teacher');
+  const first = await move(admin, [one1.courseId, two.courseId], b);
+  assert.equal(await main(one1.courseId), b);
+  assert.deepEqual((await call(b, 'class_teachers($1)', [one1.courseId])).map((p) => p.teacher_id), [b, x.stranger]);
+  // On to a third teacher: the second is out, and the first stays out.
+  await move(admin, [one1.courseId], c);
+  assert.equal(await call(b, 'class_access($1)', [one1.courseId]), null);
+  assert.equal(await call(a, 'class_access($1)', [one1.courseId]), null);
+  await rejects(call(admin, 'admin_undo_move($1)', [first]), '22023', /different teacher since then/);
+  assert.equal(await main(two.courseId), b, 'an undo that stops changes nothing');
+  // Home again.
+  await move(admin, [one1.courseId], a);
+  assert.equal((await call(a, 'class_access($1)', [one1.courseId])).role, 'main');
+  assert.deepEqual(await s.owner('select 1 from public.classes_given_away where course_id = $1', [one1.courseId]), []);
+
+  // The list, and a person's page, name the teacher a class has now.
+  const list = await call(admin, 'admin_classes(null, $1, null, 50)', ['geometry']);
+  assert.deepEqual(list.classes.filter((k) => k.id === two.courseId).map((k) => [k.teacher_id, k.periods, k.students, k.teacher_off, k.test]), [[b, ['Period 2'], 0, false, null]]);
+  assert.ok((await call(admin, 'admin_classes(null, null, $1, 50)', [b])).classes.every((k) => k.teacher_id === b));
+  assert.deepEqual((await call(admin, 'admin_person($1)', [b])).teaches.map((k) => k.class), ['Geometry']);
+  assert.deepEqual((await call(admin, 'admin_person($1)', [a])).teaches.map((k) => k.class), ['Algebra']);
+  await rejects(call(a, 'admin_classes()'), '42501');
+  await rejects(call(a, 'admin_teachers()'), '42501');
+});
+
+test('moving a class: not while a period is taking a test', async () => {
+  const [a, b] = [await createTeacher(s, admin), await createTeacher(s, admin)];
+  const chem = await classOf(a, 'Testing');
+  const quiz = await call(a, "create_test($1, $2, 'Unit 5 test', 'test')", [chem.courseId, chem.unit]);
+  await call(a, 'set_test_items($1, $2::jsonb)', [quiz, JSON.stringify([{ kind: 'question', question_id: chem.picked, points: 1 }])]);
+  await call(a, 'publish_test($1)', [quiz]);
+  const period = await call(a, "assign_test($1, $2, now() - interval '1 hour', now() + interval '1 day', true, '{}', 'after_close', false)", [quiz, chem.periods[0].id]);
+  const attempt = (await call(chem.students[0], 'start_assessment_attempt($1)', [period])).attempt_id;
+  const [row] = (await call(admin, 'admin_classes(null, $1, null, 50)', ['testing'])).classes;
+  assert.deepEqual([row.test.period, row.test.title], ['Period 1', 'Unit 5 test']);
+  await rejects(call(admin, 'admin_move_classes($1::uuid[], $2)', [[chem.courseId], b]), '55000', /taking a test right now/);
+  await call(chem.students[0], 'submit_assessment_attempt($1)', [attempt]);
+  await call(admin, 'admin_move_classes($1::uuid[], $2)', [[chem.courseId], b]);
 });
