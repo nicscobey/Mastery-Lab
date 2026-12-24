@@ -39,4 +39,9 @@ already signed in stays in for up to an hour.
 933 database tests, types, lint and unit tests pass (one unit test needs the internet and can't
 run in the cloud). The whole Chromium suite: 649 of 650 passed. The one that failed was Help
 jumping in the menu; it's fixed, and the menu, Help, observers, Home and page-jump tests pass
-since. Not run yet: WebKit and the Mac-only tests.
+since.
+
+**Live Dec 24, 2026** (`a2bff763`, release 14): [GitHub, all jobs](https://github.com/nicscobey/Mastery-Lab/actions/runs/51669977662) passed (browser, Chromium and WebKit: 867 passed, 0 failed; database 933; unit 1,098), and Mac-only 72 passed, 0 failed.
+Stored scores and grades were the same before and after the migrations, 163 of 164 functions match their files
+(`send_help` is changed by the last migration, as meant), and `rolconfig` names `check_sign_in`. Two tests were made to
+wait for the page (85-prod-fixes, 87-some-students).

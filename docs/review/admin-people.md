@@ -40,7 +40,7 @@ select rolconfig from pg_roles where rolname = 'authenticator';
   with Undo were found not to show on Admin; that's fixed, and the Admin checks ran again.
 - Database checks: all pass. Unit tests, types and lint: pass (one unit test needs the internet, so
   it can't run in the cloud).
-- **Still to run before going live:** GitHub's full checks (WebKit) and `npm run test:e2e -- --mac-only`.
+- **Live Dec 24, 2026** (`a2bff763`, release 14): [GitHub, all jobs](https://github.com/nicscobey/Mastery-Lab/actions/runs/51669977662) passed (browser, Chromium and WebKit: 867 passed, 0 failed; database 933; unit 1,098), and Mac-only 72 passed, 0 failed.
 
 ## Hand test
 
