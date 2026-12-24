@@ -356,6 +356,8 @@ export function Grader({
         if (newest) setRoster((r) => r.map((s) => (s.studentId === student ? { ...s, graded: done } : s)));
         // The kept score is gone, so this student has the new rubric now.
         if (was?.kept && !was.regrade && !next.done) void startOver(async () => ({ ok: true }));
+        // Graded again: a student's own score has moved to what the work is worth now.
+        if (was?.regrade && done && work.group?.members.some((m) => m.own !== null)) void startOver(async () => ({ ok: true }));
       },
       delay,
     );

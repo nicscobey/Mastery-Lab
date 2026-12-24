@@ -223,6 +223,23 @@ $$;
 create trigger hand_in_grades_share after insert or update on public.hand_in_grades
   for each row execute function private.tg_share_grade();
 
+-- The group is graded again and the work is worth something else now: a student's
+-- own score keeps its share of it (6 of 10 is then 12 of 20).
+create function private.tg_member_score_worth()
+returns trigger
+language plpgsql security definer set search_path = '' as $$
+declare
+  v_points numeric;
+begin
+  select h.points into v_points from public.hand_in_assignments ha join public.hand_ins h on h.id = ha.hand_in_id where ha.id = new.assignment_id;
+  new.member_total := round(new.member_total * v_points / old.out_of, 2);
+  return new;
+end;
+$$;
+create trigger hand_in_grades_member_worth before update on public.hand_in_grades
+  for each row when (new.member_total is not null and old.out_of > 0 and new.out_of is null and new.graded_at is distinct from old.graded_at)
+  execute function private.tg_member_score_worth();
+
 -- One student's own score instead of the group's, or (null) the group's again.
 create function public.set_group_member_score(p_version_id uuid, p_student_id uuid, p_total numeric)
 returns void
@@ -972,7 +989,7 @@ create or replace view public.hand_in_gradebook_cells with (security_invoker=tru
 -- Privileges
 -- -----------------------------------------------------------------------------
 revoke all on function
-  private.hand_in_group(uuid, uuid), private.share_hand_in(uuid), private.tg_share_stitch(), private.tg_share_grade()
+  private.hand_in_group(uuid, uuid), private.share_hand_in(uuid), private.tg_share_stitch(), private.tg_share_grade(), private.tg_member_score_worth()
   from public, anon, authenticated, service_role;
 revoke all on function public.my_hand_in_group(uuid), public.set_group_member_score(uuid, uuid, numeric)
   from public, anon, authenticated, service_role;

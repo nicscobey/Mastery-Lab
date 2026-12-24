@@ -147,6 +147,49 @@ test('students read their own score, and the comments on the group\'s pages', as
   }
 });
 
+test('a group\'s rubric: every row first, the teacher\'s own final score, and one student\'s own', async () => {
+  const x = await setup();
+  const row = (title, points) => ({ title, desc: '', kind: 'levels', points, levels: [{ name: 'Full', min: points, max: points, desc: '' }, { name: 'None', min: 0, max: 0, desc: '' }] });
+  const rubric = (...rows) => ({ name: 'Lab report', scoring: 'points', order: 'high', range: false, rows });
+  const rows = [row('Question', 4), row('Data', 6)];
+  await saveSettings(x.t, x.work, { rubric_use: { rubric: rubric(...rows) } });
+  const v = await handIn(x.a, x.aid);
+  const score = (version, points, total) => s.as(x.t, "select public.grade_hand_in($1, $2::jsonb, '[]'::jsonb, $3, '')", [version, JSON.stringify(points), total]);
+  const all = async () => [await pct(x, x.a), await pct(x, x.b), await pct(x, x.cam)];
+  // A row left: nobody has a score yet, and the final score waits.
+  await score(v, [4, null], 9);
+  assert.deepEqual(await all(), [null, null, null]);
+  await rejects(own(x, v, x.b, 5), '55000', /score the group first/);
+  // Every row, and a final score of the teacher's own: the whole group's.
+  await score(v, [4, 0], 9);
+  assert.deepEqual(await all(), [90, 90, 90]);
+  await own(x, v, x.b, 6);
+  assert.deepEqual(await all(), [90, 60, 90]);
+  // Back to what the rubric gives, through a teammate's copy.
+  const [{ id: copy }] = await s.as(x.t, 'select id from public.hand_in_versions where student_id = $1', [x.cam]);
+  await score(copy, [4, 0], 4);
+  assert.deepEqual(await all(), [40, 60, 40]);
+  await s.owner('update public.hand_in_assignments set results_released_at = now() where id = $1', [x.aid]).catch(() => {});
+  const [f] = (await one(x.b, 'select public.my_hand_in_feedback($1) as r', [x.aid])).r;
+  assert.deepEqual([Number(f.total), f.detail.earned.slice(0, 2)], [6, [4, 0]]);
+  // A row cleared: not graded again, for anyone, until it has a score.
+  await score(v, [4, null], null);
+  assert.deepEqual(await all(), [null, null, null]);
+  await score(v, [4, 0], 4);
+  assert.deepEqual(await all(), [40, 60, 40]);
+  // Graded again out of 20: scores stand until it's done, and Ben's 6 of 10 is then 12 of 20.
+  await saveSettings(x.t, x.work, { rubric_use: { rubric: rubric(row('Method', 10), ...rows), regrade: 'redo' } });
+  assert.deepEqual(await all(), [40, 60, 40]);
+  await score(v, [10, 4, null], null);
+  assert.deepEqual(await all(), [40, 60, 40]);
+  await score(v, [10, 4, 6], 20);
+  assert.deepEqual(await all(), [100, 60, 100]);
+  // Back to the first rubric and forth, with nothing graded in between: nothing moves.
+  await saveSettings(x.t, x.work, { rubric_use: { rubric: rubric(...rows), regrade: 'keep' } });
+  await saveSettings(x.t, x.work, { rubric_use: { rubric: rubric(row('Method', 10), ...rows), regrade: 'keep' } });
+  assert.deepEqual(await all(), [100, 60, 100]);
+});
+
 test('scoring through anyone\'s copy scores the group', async () => {
   const x = await setup();
   await handIn(x.a, x.aid);

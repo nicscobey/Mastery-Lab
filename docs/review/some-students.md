@@ -1,6 +1,6 @@
 # Work for only some students, and student groups (Dec 24, 2026)
 
-Branch `claude/some-students`, on `claude/rubric-override` (`1e3b3b58`), so it needs that release
+Branch `claude/some-students`, on `claude/rubric-override` (`b7582964`), so it needs that release
 first. How it works: `docs/some-students-design.md`. Asked for by Nic, who approved the
 drawings and going live as drawn (Dec 24).
 

@@ -406,7 +406,7 @@ test('function security configuration', async () => {
     'private.family_can_read',
     // Who gets it and groups: run inside a teacher's or a student's own change.
     'private.hand_in_group', 'private.tg_group_work', 'private.tg_groups_follow_enrollment', 'private.tg_only_given',
-    'private.tg_share_grade', 'private.tg_share_stitch', 'private.tg_who_joins', 'private.tg_work_assigned', 'private.tg_work_unassigned',
+    'private.tg_member_score_worth', 'private.tg_share_grade', 'private.tg_share_stitch', 'private.tg_who_joins', 'private.tg_work_assigned', 'private.tg_work_unassigned',
     ...DEFERRED_TRIGGER_FUNCTIONS.map((n) => `private.${n}`),
   ].sort();
   assert.deepEqual(definers, expected);
