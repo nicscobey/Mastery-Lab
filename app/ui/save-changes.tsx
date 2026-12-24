@@ -397,8 +397,11 @@ function KeptSince({ at }: { at: string }) {
   return ready ? <> from {sinceWhen(at, new Date())}</> : null;
 }
 
-/** Asks before leaving with changes waiting: a link, the browser's Back button, or closing the page. */
-export function useLeaving(dirty: boolean, ask: () => Promise<boolean>) {
+/**
+ * Asks before leaving with changes waiting: a link, the browser's Back button,
+ * or closing the page. `samePage`: also for a link to another view of this page (?set=…).
+ */
+export function useLeaving(dirty: boolean, ask: () => Promise<boolean>, samePage = false) {
   const router = useRouter();
   useEffect(() => {
     if (!dirty) return;
@@ -407,7 +410,7 @@ export function useLeaving(dirty: boolean, ask: () => Promise<boolean>) {
       const link = e.target instanceof Element ? e.target.closest("a[href]") : null;
       if (!(link instanceof HTMLAnchorElement) || e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
       const to = new URL(link.href);
-      if ((link.target && link.target !== "_self") || link.hasAttribute("download") || to.origin !== location.origin || to.pathname === location.pathname) return;
+      if ((link.target && link.target !== "_self") || link.hasAttribute("download") || to.origin !== location.origin || (to.pathname === location.pathname && (!samePage || to.search === location.search))) return;
       e.preventDefault();
       e.stopPropagation();
       void ask().then((go) => go && router.push(to.pathname + to.search + to.hash));
@@ -418,7 +421,7 @@ export function useLeaving(dirty: boolean, ask: () => Promise<boolean>) {
       window.removeEventListener("beforeunload", warn);
       document.removeEventListener("click", click, true);
     };
-  }, [dirty, ask, router]);
+  }, [dirty, ask, router, samePage]);
 
   // Back: the page is in the history twice while changes wait, so the first
   // Back stays here and asks. With nothing waiting, that extra step is skipped.
