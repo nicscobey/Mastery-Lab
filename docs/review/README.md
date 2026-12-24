@@ -25,6 +25,11 @@ Each has a recommended answer in the place named.
 9. ~~Cleaning up unused picture files~~ **Answered Dec 20: clean up.**
    Built on `picture-cleanup` (below).
 
+# Free weekly backups (Dec 24, 2026)
+
+Branch `database-backup`: documentation only. Review:
+`docs/review/database-backup.md`; how it works: `docs/backups.md`.
+
 # Overriding a rubric's score (Dec 24, 2026): ready for the next release
 
 Branch `claude/rubric-override`, on `claude/rubrics-news-import`. Review and hand test: `docs/review/rubric-override.md`.
