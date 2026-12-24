@@ -8,6 +8,7 @@ import { Card } from "@/app/ui/card";
 import { smallSecondaryButtonClass } from "@/app/ui/form-styles";
 import { LocalTime } from "@/app/ui/local-time";
 import { backLinkClass, PageSkeleton, PageTop } from "@/app/ui/page-top";
+import { ToastProvider } from "@/app/ui/toast";
 import { calledName, changeText, kindWord, periodList } from "@/lib/admin-people";
 import { getPerson } from "@/lib/admin-people-data";
 import { isUuid } from "@/lib/classes";
@@ -23,7 +24,9 @@ export default function AdminPersonPage({ params }: PageProps<"/admin/people/[pe
   return (
     <main data-testid="admin-person" className="mx-auto max-w-7xl px-4 pb-8 sm:px-6 lg:px-10 lg:pb-10">
       <Suspense fallback={<PageSkeleton />}>
-        <PersonPage params={params} />
+        <ToastProvider>
+          <PersonPage params={params} />
+        </ToastProvider>
       </Suspense>
     </main>
   );

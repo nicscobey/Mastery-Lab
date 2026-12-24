@@ -36,7 +36,11 @@ select rolconfig from pg_roles where rolname = 'authenticator';
 
 ## Checks
 
-CHECKS_HERE
+- Browser checks: the whole suite in Chromium in the cloud, 624 passed. After it, the short messages
+  with Undo were found not to show on Admin; that's fixed, and the Admin checks ran again.
+- Database checks: all pass. Unit tests, types and lint: pass (one unit test needs the internet, so
+  it can't run in the cloud).
+- **Still to run before going live:** GitHub's full checks (WebKit) and `npm run test:e2e -- --mac-only`.
 
 ## Hand test
 
