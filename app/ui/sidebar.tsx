@@ -137,15 +137,19 @@ function Menu({ slim = false }: { slim?: boolean }) {
         </Suspense>
       </nav>
       {slim ? (
+        // Together: the name arriving after Help would push Help up.
         <Suspense fallback={null}>
           <Help bar={false} />
+          <UserCard slim />
         </Suspense>
       ) : (
-        <HelpRow />
+        <>
+          <HelpRow />
+          <Suspense fallback={<UserCardSkeleton />}>
+            <UserCard slim={false} />
+          </Suspense>
+        </>
       )}
-      <Suspense fallback={slim ? null : <UserCardSkeleton />}>
-        <UserCard slim={slim} />
-      </Suspense>
     </>
   );
 }

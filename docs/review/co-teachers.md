@@ -12,7 +12,7 @@ Branch `claude/co-teachers`, on release 14 (`claude/release-14`). How it works a
 
 ## Migrations
 
-**Database first;** the app that's live before works with them, and nobody is on anybody
+After release 14's seven (August 1 to 17, 2027). **Database first;** the app that's live before works with them, and nobody is on anybody
 else's class until a teacher adds them.
 
 1. `20270901120000_mastery_lab_class_staff.sql`: who's on a class, and what they can read.
@@ -51,7 +51,20 @@ select count(*) from pg_proc where pronamespace = 'public'::regnamespace and pro
 
 ## Checks
 
-CHECKS
+In the cloud, Dec 24, 2026:
+
+- **Database:** `co-teachers.test.mjs` (each rule, tried as a main teacher, a co-teacher, a
+  helper, a helper of one period, a stranger, a student and an observer) passes. The whole
+  suite passed before joining release 14; after joining, the files for what changed did.
+- **Browser, Chromium:** the whole suite but the Mac-only files, before joining observers. After joining:
+  co-teachers, students, observers, Help, admin People, grades, overview and semesters.
+  They found one problem that came with Help, fixed here: in the slim menu Help jumped up when
+  the person's name arrived after it.
+- **Unit tests, types and lint** pass (one address test needs the internet, which the cloud
+  doesn't have).
+
+Not run yet: WebKit, the Mac-only tests, and the whole suites on the final joined version.
+GitHub's checks and `npm run test:e2e -- --mac-only` cover those before a deploy.
 
 ## Hand test
 
