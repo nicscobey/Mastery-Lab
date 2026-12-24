@@ -1,3 +1,4 @@
+import { UnitsList } from "@/app/ui/units-list";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
@@ -47,7 +48,7 @@ export default function UnitsPage({ params, searchParams }: PageProps<"/classes/
 }
 
 async function Units({ courseId, show, view }: { courseId: string; show: BoardFilter; view: UnitView }) {
-  const { teacherId } = await requireClassTeacher(courseId, "see");
+  const { teacherId, access } = await requireClassTeacher(courseId, "see");
   // Read alongside the class. If it isn't the teacher's class this can fail,
   // and "not found" should win, so the failure only counts when awaited.
   const categories = getLabPickerCategories(courseId);
@@ -55,6 +56,14 @@ async function Units({ courseId, show, view }: { courseId: string; show: BoardFi
   const content = await getClassContent(teacherId, courseId);
   if (!content) notFound();
   const [gradeCategories, toGrade, dues] = await Promise.all([categories, getWorkToGrade(), getCanvasDues(courseId)]);
+  if (!access.canEdit) {
+    return (
+      <div className="space-y-6">
+        <ClassHeader content={content} tab="units" />
+        <UnitsList sections={boardSections(content, new Date(), waitingBy(toGrade ?? [], "activityId"), dues)} />
+      </div>
+    );
+  }
   return (
     <div className="space-y-6">
       <ClassHeader content={content} tab="units" />

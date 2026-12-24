@@ -82,6 +82,8 @@ export function StudentNotes({
             () => addNote(courseId, studentId, draft, shared),
             () => {
               setDraft("");
+      // Each note starts as "Only me", so none is shared by accident.
+      setShared(false);
               setGone(null);
             },
           );

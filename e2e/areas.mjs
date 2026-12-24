@@ -89,6 +89,7 @@ export const SPEC_PAGES = {
   '83-rubric-answers': ['login', 'classes/*/tests/**', 'classes/*/rubrics/**', 'tests/*/**'],
   '83-after-score.both': ['login', 'tests/*/**', 'classes/*/tests/**', 'classes/*/settings/**', 'classes/*/grades/**', 'family/**'],
   '88-class-overview.both': ['login', 'classes/*', 'classes/*/overview/**', 'classes/*/work/**', 'family/**', 'resources/*/**'],
+  '89-co-teachers.both': ['', 'login', 'classes', 'classes/*/**', 'class-news/**', 'resources/*/**'],
   '88-look': ['', 'login', 'signup', 'classes', 'classes/*/**', 'assignments/*', 'labs/**', 'profile/**'],
   '94-units-drag.both': ['classes/*/units/**'],
   '46-change-period.both': ['assignments/*/**', 'classes/*/grades/**', 'classes/*/students/**', 'login'],

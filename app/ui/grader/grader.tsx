@@ -1156,7 +1156,7 @@ function ScorePanel({
         aria-invalid={error ? true : undefined}
         data-testid="grader-total"
       />
-      <span id="grader-total-of" className="text-sm text-slate-700">
+      <span id="grader-total-of" className="text-sm whitespace-nowrap text-slate-700">
         / {num(outOf)}
       </span>
     </div>
