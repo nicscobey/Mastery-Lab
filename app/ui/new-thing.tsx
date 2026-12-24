@@ -105,15 +105,30 @@ export function NewThingMenu({ setup, onAdd }: { setup: NewSetup; onAdd: (adding
 }
 
 /** What "+ New" adds without leaving the page. */
-export function AddPanel({ setup, adding, itemsIn, onDone }: { setup: NewSetup; adding: Adding; /** A unit's items in order, for a video's "Where it goes". */ itemsIn: (unitId: string | null) => { title: string }[]; onDone: () => void }) {
+export function AddPanel({
+  setup,
+  adding,
+  itemsIn,
+  onDone,
+  onSay,
+}: {
+  setup: NewSetup;
+  adding: Adding;
+  /** A unit's items in order, for a video's "Where it goes". */
+  itemsIn: (unitId: string | null) => { title: string }[];
+  onDone: () => void;
+  /** Where the page shows its own messages (Units), so there's one at a time. */
+  onSay?: (message: string) => void;
+}) {
   const toast = useToast();
+  const say = onSay ?? ((message: string) => toast({ message }));
   const { courseId } = setup;
   const { what, unitId } = adding;
   const unitTitle = setup.units.find((u) => u.id === unitId)?.title ?? "No unit";
-  const added = (name: string) => toast({ message: unitId ? `“${name}” is in ${unitTitle}, hidden from students.` : `“${name}” is in Materials, in no unit, hidden from students.` });
+  const added = (name: string) => say(unitId ? `“${name}” is in ${unitTitle}, hidden from students.` : `“${name}” is in Materials, in no unit, hidden from students.`);
   const spot = { courseId, unitId, onDone };
   const key = `${what}-${unitId ?? NONE}`;
-  if (what === "unit") return <NewUnitForm courseId={courseId} onDone={onDone} onAdded={(title) => toast({ message: `Added ${title} to Units.` })} />;
+  if (what === "unit") return <NewUnitForm courseId={courseId} onDone={onDone} onAdded={(title) => say(`Added ${title} to Units.`)} />;
   if (what === "lab") {
     return <LabPicker key={key} {...spot} unitTitle={unitTitle} catalog={setup.catalog} subject={setup.subject} periods={setup.periods} gradeCategories={setup.gradeCategories} onAdded={added} />;
   }

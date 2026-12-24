@@ -452,7 +452,7 @@ export function UnitsBoard({
         </div>
       )}
 
-      {adding && <AddPanel setup={setup} adding={adding} itemsIn={(unitId) => (sections.find((x) => x.id === unitId)?.activities ?? []).map((a) => ({ title: a.title }))} onDone={() => setAdding(null)} />}
+      {adding && <AddPanel setup={setup} adding={adding} itemsIn={(unitId) => (sections.find((x) => x.id === unitId)?.activities ?? []).map((a) => ({ title: a.title }))} onDone={() => setAdding(null)} onSay={(text) => setToast({ text })} />}
 
       {error && (
         <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">
