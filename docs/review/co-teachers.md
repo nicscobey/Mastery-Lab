@@ -64,8 +64,7 @@ In the cloud, Dec 24, 2026:
 - **Unit tests, types and lint** pass (one address test needs the internet, which the cloud
   doesn't have).
 
-Not run yet: WebKit, the Mac-only tests, and the whole suites on the final joined version.
-Those are in `docs/review/release-15.md`. GitHub's checks and `npm run test:e2e -- --mac-only` cover those before a deploy.
+**Live Dec 24, 2026** (`ff7b783c`, release 15): [GitHub, all jobs](https://github.com/nicscobey/Mastery-Lab/actions/runs/51683694157) passed (browser, Chromium and WebKit: 901 passed, 0 failed; database 977; unit 1,124), and Mac-only 72 passed, 0 failed.
 
 ## Hand test
 
