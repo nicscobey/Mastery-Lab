@@ -1,3 +1,4 @@
+import type { MissedLeft } from "@/lib/after-score";
 import { itemGrade, itemWords, type ClassGradeItem } from "@/lib/class-grade";
 import { gradeFrom } from "@/lib/grade-inputs";
 import { aLetter, oneDecimal, readAs, type Letters } from "@/lib/letters";
@@ -83,22 +84,25 @@ export function weekChangeText(c: WeekChange, long = true): string {
 
 export type NextStep = {
   item: ClassGradeItem;
-  why: "missing" | "practice";
-  /** Percent added to the class grade; null when the teacher decides what it can earn. */
+  why: "missing" | "practice" | "missed";
+  /** Percent added to the class grade; null when the teacher decides what it can earn, or it adds nothing. */
   gain: number | null;
   /** The class grade it would make. */
   to: { overall: number; letter: string | null } | null;
   /** Missing work: the most it can earn now. */
   most: number | null;
   skills: { done: number; total: number } | null;
+  /** "Practice what you missed" on a score: what's left of it. */
+  missed?: MissedLeft;
 };
 
 /**
  * Missing work that can still be handed in, then practice under way that would
  * help, each biggest gain first. Practice's gain is every skill proficient,
- * against leaving it as it is on its due date.
+ * against leaving it as it is on its due date. With them, the skills a score
+ * cost points on (`missed`): the gain is the points finishing them earns back.
  */
-export function nextSteps(g: StudentClassGrade): NextStep[] {
+export function nextSteps(g: StudentClassGrade, missed: MissedLeft[] = []): NextStep[] {
   if (g.closed || !g.currentYear) return [];
   const missing: NextStep[] = [];
   const practice: NextStep[] = [];
@@ -122,6 +126,16 @@ export function nextSteps(g: StudentClassGrade): NextStep[] {
       if (by?.gain == null || oneDecimal(by.gain) <= 0) continue;
       practice.push({ item: i, why: "practice", gain: by.gain, to: by.to, most: null, skills: t.skills });
     }
+  }
+  for (const m of missed) {
+    const i = g.items.find((x) => x.kind === "test" && x.itemId === m.periodTestId);
+    if (!i || !g.periodIds.includes(i.periodId) || groupOf(i) !== "scored" || i.status === "excused") continue;
+    const now = itemGrade(i);
+    // As the database adds them: on top of the score, never past 100%. A curve goes on after, so that gain isn't known here.
+    const back = m.points > 0 && m.possible > 0 && now !== null && !i.change?.curve && canCount(g, i) ? Math.min(Math.max(100, now), now + (100 * m.points) / m.possible) : null;
+    const by = back === null ? null : gainOf(i, back, now);
+    const adds = by?.gain != null && oneDecimal(by.gain) > 0;
+    practice.push({ item: i, why: "missed", gain: adds ? by!.gain : null, to: adds ? by!.to : null, most: null, skills: null, missed: m });
   }
   const most = (a: NextStep, b: NextStep) => (b.gain ?? -1) - (a.gain ?? -1);
   return [...missing.sort(most), ...practice.sort(most)];

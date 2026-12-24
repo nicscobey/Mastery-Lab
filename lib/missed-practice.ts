@@ -1,5 +1,5 @@
 import { io } from "next/cache";
-import { parseMissed, type MissedWork } from "@/lib/after-score";
+import { parseMissed, parseMissedLeft, type MissedLeft, type MissedWork } from "@/lib/after-score";
 import { isCalculator, type Calculator } from "@/lib/assessment-page";
 import { getCurrentUser } from "@/lib/auth";
 import { isUuid } from "@/lib/classes";
@@ -17,6 +17,19 @@ export async function getMissedWork(periodTestId: string): Promise<MissedWork | 
   const { data, error } = await supabase.rpc("my_missed_skills", { p_assignment_id: periodTestId });
   // The score still shows if this can't be read.
   return error ? null : parseMissed(data);
+}
+
+/** Scores in a class with skills still to practice: the student's own, or (for an observer) those of the student they're linked to. */
+export async function getMissedLeft(courseId: string, studentId: string | null): Promise<MissedLeft[]> {
+  if (!isUuid(courseId) || (studentId !== null && !isUuid(studentId))) return [];
+  await io();
+  const supabase = await createClient();
+  const { data, error } =
+    studentId === null
+      ? await supabase.rpc("my_missed_work", { p_course_id: courseId })
+      : await supabase.rpc("observer_missed_work", { p_student_id: studentId, p_course_id: courseId });
+  // The grades still show if this can't be read.
+  return error ? [] : parseMissedLeft(data);
 }
 
 /** How the practice looks and what it lends: the class's Quest look with Salty (unless they chose the plain look), and the test's calculator. */

@@ -520,6 +520,19 @@ as $$
                           'America/Los_Angeles') as tz) z;
 $$;
 
+-- The teacher typed this student's score over the real one in Grades.
+create function private.score_typed_over(p_assignment_id uuid, p_student_id uuid)
+returns boolean
+language sql
+stable
+set search_path = ''
+as $$
+  select exists (select 1 from public.assessment_assignments aa
+                   join public.activities a on a.assessment_id = aa.assessment_id
+                   join public.score_changes sc on sc.activity_id = a.id and sc.student_id = p_student_id and sc.kind = 'set'
+                  where aa.id = p_assignment_id);
+$$;
+
 -- Points this paper has earned back: the share of what each finished skill
 -- cost. None on a score the teacher set, or on work that isn't graded. For
 -- the student, their teacher or the system, as test_attempt_score.
@@ -543,7 +556,8 @@ begin
      or not exists (select 1 from public.missed_practice_skills s
                      where s.assignment_id = v.assignment_id and s.student_id = v.student_id and s.finished_at is not null)
      or (select o.score_percent from public.assessment_score_overrides o
-          where o.attempt_id = v.id order by o.id desc limit 1) is not null then
+          where o.attempt_id = v.id order by o.id desc limit 1) is not null
+     or private.score_typed_over(v.assignment_id, v.student_id) then
     return 0;
   end if;
   return coalesce((
@@ -674,7 +688,7 @@ begin
   select * into v_aa from public.assessment_assignments aa where aa.id = p_assignment_id;
   select * into v_t from public.assessments t where t.id = v_aa.assessment_id;
   -- A score the teacher set stands: practice can't add to it.
-  select g.overridden into v_set from private.test_attempt_score(v_attempt) g;
+  select g.overridden or private.score_typed_over(p_assignment_id, v_uid) into v_set from private.test_attempt_score(v_attempt) g;
   v_share := case when v_t.practice_missed and v_aa.graded and not coalesce(v_set, false)
                        and not exists (select 1 from public.excused_work ew join public.activities a on a.id = ew.activity_id
                                         where a.assessment_id = v_t.id and ew.student_id = v_uid)
@@ -987,6 +1001,7 @@ set search_path = ''
 as $$
   select coalesce(jsonb_agg(jsonb_build_object(
            'assignment_id', aa.id, 'title', t.title, 'kind', t.kind, 'left', x.n, 'until', m.v -> 'until',
+           'possible', m.v -> 'points_possible',
            'points', case when (m.v ->> 'open')::boolean then x.worth else 0 end) order by aa.opens_at desc, aa.id), '[]'::jsonb)
     from public.assessment_assignments aa
     join public.assessments t on t.id = aa.assessment_id and t.practice_missed
@@ -997,7 +1012,8 @@ as $$
       select count(*) as n, sum((k.v ->> 'worth')::numeric) as worth
         from jsonb_array_elements(coalesce(m.v -> 'skills', '[]'::jsonb)) k(v)
        where (k.v ->> 'ready')::boolean and not (k.v ->> 'finished')::boolean) x
-   where x.n > 0;
+   -- Nothing to open while another attempt is going.
+   where x.n > 0 and not (m.v ->> 'busy')::boolean;
 $$;
 
 -- -----------------------------------------------------------------------------
@@ -1226,7 +1242,7 @@ $$;
 
 revoke all on function
   private.tg_assessments_points_back(), private.missed_skills(uuid), private.scores_out_at(uuid),
-  private.points_back_until(uuid, timestamptz, timestamptz, integer), private.points_back(uuid),
+  private.points_back_until(uuid, timestamptz, timestamptz, integer), private.score_typed_over(uuid, uuid), private.points_back(uuid),
   private.missed_pool(uuid, uuid, uuid), private.missed_marks(uuid, uuid, uuid), private.missed_proficient(uuid, uuid, uuid),
   private.my_missed_attempt(uuid, uuid), private.test_term_closed(uuid), private.require_missed_practice(uuid, uuid, uuid),
   private.check_whole_answer(uuid, uuid, text, text, uuid[], text[], jsonb)

@@ -84,7 +84,7 @@ export const SPEC_PAGES = {
   '93-quarters.both': ['login', 'admin', 'classes/*/grades/**', 'classes/*/settings/**', 'classes/*/practice/**'],
   '87-grades-page.both': ['login', '', 'classes/*/grades/**', 'classes/*/settings/**', 'family/**'],
   '87-class-grade.both': ['login', 'classes/*', 'classes/*/grades/**', 'classes/*/students/*/**'],
-  '83-after-score.both': ['login', 'tests/*/**', 'classes/*/tests/**', 'classes/*/settings/**'],
+  '83-after-score.both': ['login', 'tests/*/**', 'classes/*/tests/**', 'classes/*/settings/**', 'classes/*/grades/**', 'family/**'],
   '88-class-overview.both': ['login', 'classes/*', 'classes/*/overview/**', 'classes/*/work/**', 'family/**', 'resources/*/**'],
   '88-look': ['', 'login', 'signup', 'classes', 'classes/*/**', 'assignments/*', 'labs/**', 'profile/**'],
   '94-units-drag.both': ['classes/*/units/**'],

@@ -24,6 +24,7 @@ import { termName, type Term } from "@/lib/semesters";
 import { scaleText } from "@/lib/letters";
 import { getLatePolicy } from "@/lib/gradebook-data";
 import { getClassGrades, readGradesQuery, type GradesQuery } from "@/lib/grades-data";
+import { getMissedLeft } from "@/lib/missed-practice";
 import { classGradesCsvPath, classGradesPath, classSettingsPath } from "@/lib/paths";
 import { formatSchoolYear } from "@/lib/school-year";
 import { getStudentCourses, resolveStudentClass } from "@/lib/student-pages-data";
@@ -197,13 +198,13 @@ async function StudentGrades({ studentId, name, id, semester }: { studentId: str
   if (!found) notFound();
   if (found.kind === "period") redirect(classGradesPath(found.courseId));
   if (found.status !== "active") return <StudentClassGone name={found.name} archived={found.status === "archived"} />;
-  const [courses, grade] = await Promise.all([getStudentCourses(studentId), getMyClassGrade(id, semester)]);
+  const [courses, grade, missed] = await Promise.all([getStudentCourses(studentId), getMyClassGrade(id, semester), getMissedLeft(id, null)]);
   const course = courses.find((c) => c.id === id);
   if (!course) notFound();
   return (
     <div className="space-y-4">
       <StudentClassHeader course={course} tab="grades" aside={<PrintPage />} />
-      <MyGradesPage g={grade} student={name} courseId={id} />
+      <MyGradesPage g={grade} student={name} courseId={id} missed={missed} />
     </div>
   );
 }

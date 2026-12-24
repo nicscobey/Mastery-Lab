@@ -186,6 +186,7 @@ const RPCS = [
   'save_course_date', 'save_teacher_contact',
   // The Grades page: the student's, a linked observer's, and how the class did on a score.
   'mark_grades_seen', 'my_grades_page', 'my_score_comparison', 'observer_class_grades', 'observer_grades_page', 'observer_score_comparison',
+  'observer_missed_skills', 'observer_missed_work',
   'set_hide_comparisons', 'set_score_comparison',
 ].sort();
 // The daily calendar sync has no session: anon, and each refuses without the sync key.
@@ -341,7 +342,7 @@ test('anon and service_role: no table, column, sequence or private-schema access
   }
 });
 
-test('authenticated can execute exactly the 384 RPCs, 56 RLS helpers and 18 view helpers; no function is executable by PUBLIC', async () => {
+test('authenticated can execute exactly the 386 RPCs, 56 RLS helpers and 18 view helpers; no function is executable by PUBLIC', async () => {
   const rows = await s.query(`select n.nspname, p.proname from pg_proc p join pg_namespace n on n.oid = p.pronamespace
     where n.nspname in ('public', 'private') and has_function_privilege('authenticated', p.oid, 'EXECUTE')
     order by 1, 2`);

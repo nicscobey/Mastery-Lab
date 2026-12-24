@@ -82,7 +82,30 @@ export type MissedWork = {
   clean: string[];
 };
 
+/** A score with skills still to practice, for "What to do next" on Grades. */
+export type MissedLeft = {
+  periodTestId: string;
+  /** Skills still to finish. */
+  left: number;
+  /** Points finishing them all earns back (0: none, or the time is over), out of the score's. */
+  points: number;
+  possible: number;
+  until: string | null;
+};
+
 type Raw = Record<string, unknown>;
+
+/** The database's answer (my_missed_work); nothing when it can't be read. */
+export const parseMissedLeft = (v: unknown): MissedLeft[] =>
+  Array.isArray(v)
+    ? (v as Raw[]).map((r) => ({
+        periodTestId: String(r.assignment_id),
+        left: Number(r.left),
+        points: Number(r.points ?? 0),
+        possible: Number(r.possible ?? 0),
+        until: (r.until as string | null) ?? null,
+      }))
+    : [];
 
 /** The database's answer (my_missed_skills), or null: nothing to show yet. */
 export function parseMissed(v: unknown): MissedWork | null {
@@ -169,6 +192,6 @@ export function questionNumbers(positions: number[]): string {
   return `${positions.length === 1 ? "Question" : "Questions"} ${list}`;
 }
 
-const skillsWord = (n: number) => (n === 1 ? "1 skill" : `${n} skills`);
+export const skillsWord = (n: number) => (n === 1 ? "1 skill" : `${n} skills`);
 export const practicedText = (n: number) => (n === 1 ? "You practiced the skill you missed" : n === 2 ? "You practiced both skills" : `You practiced all ${n} skills`);
 export const toGoText = (n: number) => `${skillsWord(n)} to go`;

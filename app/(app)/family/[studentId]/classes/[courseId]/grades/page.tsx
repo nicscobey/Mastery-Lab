@@ -10,6 +10,7 @@ import { getObservedClassGrade } from "@/lib/class-grade-data";
 import { firstNameOf } from "@/lib/class-overview";
 import { getFamilyOverview } from "@/lib/class-overview-data";
 import { getLinkedStudents } from "@/lib/family";
+import { getMissedLeft } from "@/lib/missed-practice";
 import { toTerm, type Term } from "@/lib/semesters";
 
 export const metadata: Metadata = {
@@ -36,12 +37,12 @@ async function ObservedGrades({ studentId, courseId, semester }: { studentId: st
   // The overview is the check: a link, and a class the student is in.
   const overview = await getFamilyOverview(studentId, courseId);
   if (!overview) notFound();
-  const [grade, students] = await Promise.all([getObservedClassGrade(studentId, courseId, semester), getLinkedStudents()]);
+  const [grade, students, missed] = await Promise.all([getObservedClassGrade(studentId, courseId, semester), getLinkedStudents(), getMissedLeft(courseId, studentId)]);
   if (!grade) notFound();
   return (
     <div data-testid="family-grades-page">
       <FamilyClassHeader studentId={studentId} courseId={courseId} overview={overview} tab="grades" students={students} aside={<PrintPage />} />
-      <GradesPage g={grade} student={overview.student} courseId={courseId} observed={{ studentId, name: firstNameOf(overview.student) }} />
+      <GradesPage g={grade} student={overview.student} courseId={courseId} missed={missed} observed={{ studentId, name: firstNameOf(overview.student) }} />
     </div>
   );
 }

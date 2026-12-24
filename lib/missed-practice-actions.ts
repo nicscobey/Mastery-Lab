@@ -1,5 +1,7 @@
 "use server";
 
+import { parseMissed, type MissedWork } from "@/lib/after-score";
+import { requireUser } from "@/lib/auth";
 import { isUuid } from "@/lib/classes";
 import { RELOAD, TRY_AGAIN, explain } from "@/lib/db-errors";
 import { readAnyPlaced } from "@/lib/placed-answers";
@@ -11,6 +13,18 @@ import { createClient } from "@/lib/supabase/server";
 // skill a quiz or test cost points on. The database picks the question,
 // checks the answer, and decides when the skill is finished and what it earns
 // back. The right answer is only sent once the student's own is recorded.
+
+/** The skills that cost points on one score, when it's opened on Grades. `studentId`: the student an observer is looking at. Null: nothing to say. */
+export async function getMissedOnScore(courseId: string, periodTestId: string, studentId: string | null): Promise<{ work?: MissedWork | null; error?: string }> {
+  await requireUser();
+  if (!isUuid(courseId) || !isUuid(periodTestId) || (studentId !== null && !isUuid(studentId))) return { error: RELOAD };
+  const supabase = await createClient();
+  const { data, error } =
+    studentId === null
+      ? await supabase.rpc("my_missed_skills", { p_assignment_id: periodTestId })
+      : await supabase.rpc("observer_missed_skills", { p_student_id: studentId, p_course_id: courseId, p_assignment_id: periodTestId });
+  return error ? { error: explain(error) } : { work: parseMissed(data) };
+}
 
 /** The question on screen in this skill, or a new one. `swap`: they left it, so it counts for nothing. */
 export async function nextMissedCard(periodTestId: string, skillId: string, swap: boolean): Promise<ActionResult<Card>> {

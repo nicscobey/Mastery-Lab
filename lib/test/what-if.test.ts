@@ -106,6 +106,24 @@ test("what to do next: missing work, then practice, with what each adds", () => 
   assert.deepEqual(nextSteps(page({ items: [item({ id: "set", status: "missing", grade_pct: 0, set: 40 })] })), []);
 });
 
+test("what to do next: the skills a score cost points on, by the points they earn back", () => {
+  const left = (over = {}) => ({ periodTestId: "u3", left: 2, points: 4.5, possible: 100, until: null, ...over });
+  const missed = (p: Partial<RawClassGrade>, m = left()) => nextSteps(page(p), [m]).find((s) => s.why === "missed");
+  // 91 becomes 95.5, with the other test at 81: 2.25 of the tests' average.
+  const step = nextSteps(g, [left()]).find((s) => s.why === "missed")!;
+  assert.equal(step.item.itemId, "u3");
+  assert.ok(Math.abs(step.gain! - (gradeWith(g, new Map([["a-u3", 95.5]])).overall! - g.grade.overall!)) < 1e-9);
+  // Never past 100%.
+  assert.equal(missed({ items: [item({ id: "u3", grade_pct: 98, score_pct: 98 })] })!.to!.overall, 100);
+  // Points that add nothing: still listed, after the ones that do.
+  assert.deepEqual([missed({}, left({ points: 0 }))!.gain, missed({ items: [item({ id: "u3", grade_pct: 91, score_pct: 91, category_id: null })] })!.gain], [null, null]);
+  assert.equal(nextSteps(g, [left({ points: 0 })]).at(-1)!.why, "missed");
+  // Excused, a period they've left, or a score that isn't on this page.
+  assert.equal(missed({ items: [item({ id: "u3", status: "excused" })] }), undefined);
+  assert.equal(missed({ periods: ["p2"] }), undefined);
+  assert.equal(missed({}, left({ periodTestId: "other" })), undefined);
+});
+
 test("what a goal takes: the lowest whole percent that reaches it", () => {
   const goals = goalsFor(g.setup.letters);
   assert.deepEqual(goals.slice(0, 2), [{ from: 93, label: "A (93%)", name: "an A" }, { from: 90, label: "A− (90%)", name: "an A−" }]);

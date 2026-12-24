@@ -7,6 +7,7 @@ import { KindIcon } from "@/app/ui/kind-tag";
 import { LocalTime } from "@/app/ui/local-time";
 import type { GradeWords } from "@/app/ui/my-grades";
 import { ScoreComparison } from "@/app/ui/score-comparison";
+import { ScoreMissed } from "@/app/ui/score-missed";
 import { gradeText, itemGrade, itemWords, type ClassGradeItem } from "@/lib/class-grade";
 import type { StudentClassGrade } from "@/lib/student-class-grade";
 import { aboutStudent, canCount, groupOf, isNew, scoreGroups, SORTS, typedIn, typedPoints, type ScoreSort } from "@/lib/what-if";
@@ -273,6 +274,9 @@ function Details({
       {why && <p className="text-slate-900">{why}</p>}
       {g.comparisons && groupOf(i) === "scored" && grade !== null && (
         <ScoreComparison courseId={courseId} activityId={i.activityId} studentId={studentId} score={grade} who={w.You} whose={w.your} hidden={hidden} setHidden={setHidden} />
+      )}
+      {i.kind === "test" && groupOf(i) === "scored" && i.status !== "excused" && (
+        <ScoreMissed courseId={courseId} periodTestId={i.itemId} studentId={studentId} w={w} canOpen={!!href} />
       )}
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-slate-600">
         {href && (

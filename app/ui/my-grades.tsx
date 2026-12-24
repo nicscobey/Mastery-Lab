@@ -8,6 +8,7 @@ import { GradeWhatIf } from "@/app/ui/grade-what-if";
 import { LetterScale } from "@/app/ui/letter-scale";
 import { MyScores } from "@/app/ui/my-scores";
 import { SemesterChips } from "@/app/ui/semester-chips";
+import type { MissedLeft } from "@/lib/after-score";
 import { gradeText } from "@/lib/class-grade";
 import { dropLines } from "@/lib/drop-lowest";
 import { markGradesSeen } from "@/lib/grades-page-actions";
@@ -34,6 +35,7 @@ export function MyGrades({
   courseId,
   now,
   observed = null,
+  missed,
   links,
   notes,
 }: {
@@ -43,6 +45,8 @@ export function MyGrades({
   now: number;
   /** An observer's page: the student's id and first name. */
   observed?: { studentId: string; name: string } | null;
+  /** Scores with skills still to practice (docs/after-score-design.md). */
+  missed: MissedLeft[];
   /** Each item's page, when it can be opened, and the teacher's note, by item. */
   links: Record<string, string>;
   notes: Record<string, React.ReactNode>;
@@ -69,7 +73,7 @@ export function MyGrades({
   return (
     <div className="space-y-4">
       {chips}
-      {nothing ? <Empty>Nothing in {termName(g.term!)} counts for a grade yet.</Empty> : <Page key={g.term} g={g} courseId={courseId} now={now} w={w} studentId={observed?.studentId ?? null} links={links} notes={notes} />}
+      {nothing ? <Empty>Nothing in {termName(g.term!)} counts for a grade yet.</Empty> : <Page key={g.term} g={g} courseId={courseId} now={now} w={w} studentId={observed?.studentId ?? null} missed={missed} links={links} notes={notes} />}
     </div>
   );
 }
@@ -80,6 +84,7 @@ function Page({
   now,
   w,
   studentId,
+  missed,
   links,
   notes,
 }: {
@@ -88,6 +93,7 @@ function Page({
   now: number;
   w: GradeWords;
   studentId: string | null;
+  missed: MissedLeft[];
   links: Record<string, string>;
   notes: Record<string, React.ReactNode>;
 }) {
@@ -121,7 +127,7 @@ function Page({
           </div>
         </div>
         <div className="contents lg:block lg:space-y-4">
-          <GradeNextSteps g={g} w={w} links={links} />
+          <GradeNextSteps g={g} w={w} missed={missed} links={links} />
           {!g.closed && <GradeWhatIf g={g} w={w} trying={trying} start={start} />}
           <div className="order-4 min-w-0 scroll-mt-28" ref={scores}>
             <MyScores

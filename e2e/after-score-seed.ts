@@ -5,12 +5,12 @@ import { localSupabase } from "./local-supabase.mjs";
 // family tests' teacher and student, and a 10-point quiz the student has
 // handed in, with its score out. They got 1 of 2 on Counting moles, 0 of 1 on
 // Gas laws, and Naming acids right. Counting moles and Gas laws each have
-// questions beside the quiz to practice with. Local database only.
+// questions beside the quiz to practice with. An observer is linked to them. Local database only.
 
 export type AfterScore = Family & { courseId: string; periodId: string; quizId: string; assignmentId: string };
 
 export async function seedAfterScore(label: string, settings: { practice_missed?: boolean; points_back?: number } = {}): Promise<AfterScore> {
-  const family = await seedFamily(label);
+  const family = await seedFamily(label, true);
   process.env.DATABASE_URL = localSupabase().dbUrl;
   const { Session } = await import("../supabase/tests/lib/db.mjs");
   const s = await Session.open(`e2e-after-score-${label}`);

@@ -97,6 +97,47 @@ test("2. the teacher turns it on from the results, and lets it earn points back 
   await fits(page);
 });
 
+/** The opened quiz score on a Grades page. */
+async function openScore(page: Page) {
+  await settled(page);
+  await page.getByTestId("grade-item").filter({ hasText: "Unit 3 quiz" }).getByRole("button", { expanded: false }).click();
+  const box = page.getByTestId("score-missed");
+  await expect(box.getByRole("heading", { name: "Skills that cost points" })).toBeVisible();
+  return box;
+}
+
+test("3a. Grades: what to do next, and the skills in the opened score, for the student", async ({ page }) => {
+  await signIn(page, c.student.email);
+  await page.goto(`/classes/${c.courseId}/grades`);
+  const step = page.getByTestId("next-step").filter({ hasText: "Practice what you missed on Unit 3 quiz" });
+  await expect(step).toContainText("Earn back up to 3 points on 2 skills.");
+  await expect(step).toContainText("Points back until");
+  await expect(step).toContainText(/^\+\d/);
+  const box = await openScore(page);
+  await expect(box.getByRole("listitem")).toHaveText(["Gas laws−4 points", "Counting many moles−2 points"]);
+  await expect(box).toContainText(/Earns back up to 3 points until/);
+  await fits(page);
+  await expect(box.getByRole("link", { name: "Practice what you missed" })).toHaveAttribute("href", `/tests/${c.assignmentId}/practice`);
+  await step.getByRole("link").click();
+  await expect(page).toHaveURL(new RegExp(`/tests/${c.assignmentId}/practice$`));
+});
+
+test("3b. Grades: the observer reads the same, with nothing to open", async ({ page }) => {
+  await signIn(page, c.parent.email);
+  await page.goto(`/family/${c.student.id}/classes/${c.courseId}/grades`);
+  await expect(page.getByTestId("next-step").filter({ hasText: "Practice what Kim missed on Unit 3 quiz" })).toContainText("Earn back up to 3 points on 2 skills.");
+  const box = await openScore(page);
+  await expect(box.getByRole("listitem")).toHaveCount(2);
+  await expect(box).toContainText("Practiced 0 of 2 skills so far. Earns back up to 3 points until");
+  await expect(page.getByTestId("next-step").getByRole("link")).toHaveCount(0);
+  await expect(page.getByTestId("all-scores").getByRole("link")).toHaveCount(0);
+  await expect(page.getByTestId("all-scores")).not.toContainText(/\byou\b|\byour\b/i);
+  await fits(page);
+  // The quiz itself isn't theirs to open.
+  await page.goto(`/tests/${c.assignmentId}/practice`);
+  await expect(page.getByTestId("question-card")).toHaveCount(0);
+});
+
 test("3. the student practices: new questions, skills in turn, a swap for looking away, and points back", async ({ page }) => {
   test.setTimeout(120_000);
   await signIn(page, c.student.email);
@@ -166,6 +207,16 @@ test("4. the teacher sees who practiced and what was earned back; changing it wa
   await saveChanges(page);
   await page.goto(`/classes/${c.courseId}/tests/${c.quizId}/periods/${c.periodId}`);
   await expect(row.getByTestId("earned-back")).toHaveText("6 earned back by practicing");
+});
+
+test("4b. Grades: once the skills are finished, there's nothing left to do, and the score says so", async ({ page }) => {
+  await signIn(page, c.student.email);
+  await page.goto(`/classes/${c.courseId}/grades`);
+  const box = await openScore(page);
+  await expect(box).toContainText("+4 earned back");
+  await expect(box).toContainText("You practiced both skills.");
+  await expect(box.getByRole("link", { name: "Practice again" })).toBeVisible();
+  await expect(page.getByTestId("next-step").filter({ hasText: "Unit 3 quiz" })).toHaveCount(0);
 });
 
 test("5. the course default is for new quizzes and tests", async ({ page }) => {

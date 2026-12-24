@@ -4,7 +4,7 @@
 import test, { after, before } from 'node:test';
 import assert from 'node:assert/strict';
 import { Session } from './lib/db.mjs';
-import { createAdmin, createCourse, createTeacher, enrollStudent } from './lib/fixtures.mjs';
+import { createAdmin, createCourse, createTeacher, createUser, enrollStudent } from './lib/fixtures.mjs';
 
 let s;
 let admin;
@@ -205,7 +205,7 @@ test('points back: a share of what each finished skill cost, everywhere the scor
   assert.deepEqual([m.share, m.open, m.back, m.score_percent], [50, true, 0, 20]);
   assert.deepEqual(m.skills.map((k) => k.worth), [2, 1]);
   let work = (await one(a, 'select public.my_missed_work($1) as r', [c.courseId])).r;
-  assert.deepEqual([work.length, work[0].left, work[0].points], [1, 2, 3]);
+  assert.deepEqual([work.length, work[0].left, work[0].points, work[0].possible], [1, 2, 3, 10]);
   assert.equal((await finish(a, aaId, moles)).earned_now, 1);
   assert.deepEqual(await score(a, aaId), { pct: 30, pts: 3 });
   assert.deepEqual(await cell(t, aaId, a), { pct: 30, pts: 3 });
@@ -298,4 +298,64 @@ test('a new attempt in progress, a removed student, an archived period: no pract
   await s.as(t, 'select public.remove_student($1, $2)', [p1.id, b]);
   assert.equal(await mine(b, aaId), null);
   await rejects(next(b, aaId, moles), '42501');
+});
+
+test('a score typed over the test in Grades stands: no points back until it\'s taken off', async () => {
+  const { t, c, a, moles, testId, aaId } = await setup({ settings: { practice_missed: true, points_back: 50 } });
+  await sit(a, aaId, ['Test moles 1', 'Test gases 1']);
+  await finish(a, aaId, moles);
+  assert.deepEqual(await score(a, aaId), { pct: 50, pts: 5 });
+  const [{ id: activity }] = await s.owner('select id from public.activities where assessment_id = $1', [testId]);
+  const type = (set) => s.as(t, 'select public.set_grade_entries($1::jsonb)', [JSON.stringify([{ activity_id: activity, student_id: a, set }])]);
+  await type(70);
+  const m = await mine(a, aaId);
+  assert.deepEqual([m.practice, m.share, m.open, m.back, m.skills.map((k) => k.worth)], [true, 0, false, 0, [0, 0]]);
+  const work = (await one(a, 'select public.my_missed_work($1) as r', [c.courseId])).r;
+  assert.deepEqual([work[0].left, work[0].points], [1, 0], 'still there to practice');
+  await type(null);
+  assert.deepEqual([(await mine(a, aaId)).back, await score(a, aaId)], [1, { pct: 50, pts: 5 }]);
+});
+
+test('an observer reads what the student does about their skills, for a student they\'re linked to, and practices nothing', async () => {
+  const { t, c, a, b, moles, aaId } = await setup({ settings: { practice_missed: true, points_back: 50 }, release: 'manual' });
+  await sit(a, aaId, ['Test moles 1', 'Test gases 1']);
+  const observe = async (student, label) => {
+    const { r } = await one(student, 'select public.make_family_code() as r');
+    const id = await createUser(s, label);
+    assert.equal((await one(id, 'select public.link_family_code($1) as r', [r.code])).r.status, 'linked');
+    return id;
+  };
+  const o = await observe(a, 'observer');
+  const skills = async (who, student = a, course = c.courseId, id = aaId) =>
+    (await one(who, 'select public.observer_missed_skills($1, $2, $3) as r', [student, course, id])).r;
+  const work = async (who, student = a) => (await one(who, 'select public.observer_missed_work($1, $2) as r', [student, c.courseId])).r;
+  assert.deepEqual([await skills(o), await work(o)], [null, []], 'not before the student');
+  await s.as(t, 'select public.release_test_results($1)', [aaId]);
+  await finish(a, aaId, moles);
+  assert.equal((await skills(o)).skills.length, 2);
+  assert.deepEqual(await skills(o), await mine(a, aaId));
+  assert.deepEqual([(await work(o)).map((w) => w.left), await work(o)], [[1], (await one(a, 'select public.my_missed_work($1) as r', [c.courseId])).r]);
+
+  // Nobody else: another student, a stranger, the teacher, an observer of someone else.
+  for (const who of [b, await createUser(s, 'stranger'), t, await observe(b, 'other')]) {
+    assert.deepEqual([await skills(who), await work(who)], [null, null]);
+  }
+  // A quiz that isn't in this class; asking through another class; the student's own functions.
+  const y = await setup();
+  assert.equal(await skills(o, a, c.courseId, y.aaId), null);
+  assert.equal(await skills(o, a, y.c.courseId), null);
+  assert.equal(await mine(o, aaId), null, 'nothing of their own');
+  await rejects(next(o, aaId, moles), '42501');
+  await rejects(s.as(o, 'select private.ask_missed_as_student($1, $2, null)', [a, c.courseId]), '42501');
+  // Afterwards the observer is still themselves.
+  await s.begin(o);
+  try {
+    await s.query('select public.observer_missed_skills($1, $2, $3), public.observer_missed_work($1, $2)', [a, c.courseId, aaId]);
+    assert.equal((await s.query('select auth.uid() as uid'))[0].uid, o);
+    assert.equal((await s.query('select 1 from public.missed_practice_skills')).length, 0);
+  } finally {
+    await s.rollback();
+  }
+  await s.as(admin, 'select public.remove_parent_link($1, $2)', [o, a]);
+  assert.deepEqual([await skills(o), await work(o)], [null, null]);
 });
