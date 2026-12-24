@@ -212,7 +212,8 @@ Leave the year out of dates in the current school year.
 - [ ] **Give work to only some students,** and student groups ("Designed as one" ›
   4).
 - [ ] **Co-teachers and private notes** (Canvas course features, item 6).
-- [ ] **Help** ("Designed as one" › 7).
+- [x] **Help** ("Designed as one" › 7). Built 2026-12-24, not live yet:
+  `docs/review/help-button.md`.
 - [ ] The rest of the admin pages and class settings (2026-12-22, items 7 and 8).
 - [ ] Private school calendars, timed events, and copying dates (2026-12-10,
   items 2 and 3; 2026-12-08, item 2).
@@ -514,6 +515,8 @@ The word **Reports** is kept for information about classes and grades, so these
 are called "problems and ideas" on screen. An admin sees them with the other admin
 pages.
 
+**Built 2026-12-24** (`docs/help-design.md`; not live yet). What's left is under "Later".
+
 **Something's broken, something's confusing, I have an idea** (Nic, 2026-12-22,
 was item 3; first agreed 2026-12-21)
 
@@ -527,6 +530,7 @@ checking").
 - Reports land in one list for Nic, with New, Planned, Fixed and Won't do.
   The person sees when theirs changes.
 - Later: teachers can see ideas others sent and vote for them.
+- Later: old pictures are taken away by themselves.
 - The planned feedback button, built with the student Grades tab (bugs and
   feature requests: see 2026-12-22, item 3).
 - **Reports** sent through Help (item 3).

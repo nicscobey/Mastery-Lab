@@ -27,6 +27,8 @@ export const classNewsPath = (courseId?: string | null) => withQuery("/class-new
 export const newClassNewsPath = (courseId?: string | null) => withQuery("/class-news/new", { class: courseId });
 export const editClassNewsPath = (postId: string) => `/class-news/${postId}`;
 export const NEWS_SETTINGS = "/profile/news";
+/** Admin › Problems and ideas: what people sent with Help (docs/help-design.md). */
+export const PROBLEMS_AND_IDEAS = "/admin/problems-and-ideas";
 
 // A class and its tabs.
 /** Its first tab: a teacher's Dashboard, a student's Overview. */

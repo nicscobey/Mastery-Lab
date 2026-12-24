@@ -3,9 +3,12 @@ import { Suspense } from "react";
 import { Logo } from "@/app/ui/logo";
 import { PhoneMenu } from "@/app/ui/phone-menu";
 import { NavLinks, NavPlaceholder } from "@/app/ui/nav-link";
+import { menuItemClass } from "@/app/ui/nav-item-class";
+import { HelpButton, type HelpPerson } from "@/app/ui/help/help-button";
+import { HelpRow } from "@/app/ui/help/help-row";
 import { NewsButton } from "@/app/ui/news/news-button";
 import { PersonButton } from "@/app/ui/slim-menu";
-import { getCurrentUser } from "@/lib/auth";
+import { getCurrentUser, type CurrentUser } from "@/lib/auth";
 import { waitingBy } from "@/lib/needs-grading";
 import { getWorkToGrade } from "@/lib/needs-grading-data";
 import { getClassChoices } from "@/lib/class-content";
@@ -61,11 +64,26 @@ async function UserCard({ slim }: { slim: boolean }) {
   );
 }
 
+const onlyObserves = async (user: CurrentUser) => !user.isTeacher && !user.isAdmin && user.isParent && (await getStudentCourses(user.id)).length === 0;
+
+/** Help (docs/help-design.md): at the bottom of the menu on computers, a ? in the bar on phones. */
+async function Help({ bar }: { bar: boolean }) {
+  const user = await getCurrentUser();
+  if (!user) return null;
+  const person: HelpPerson = { id: user.id, as: user.isTeacher || user.isAdmin ? "teacher" : (await onlyObserves(user)) ? "observer" : "student" };
+  if (bar) return <HelpButton bar person={person} className="flex size-11 items-center justify-center rounded-lg text-white hover:bg-white/14 sideways:hidden" />;
+  return (
+    <div className="px-1.5 pb-2">
+      <HelpButton person={person} className={menuItemClass(true, false)} />
+    </div>
+  );
+}
+
 /** An observer in no class of their own has Home only: class news is there. */
 async function PhoneNews() {
   const user = await getCurrentUser();
   if (!user) return null;
-  if (!user.isTeacher && !user.isAdmin && user.isParent && (await getStudentCourses(user.id)).length === 0) return null;
+  if (await onlyObserves(user)) return null;
   return <NewsButton bar className="flex size-11 items-center justify-center rounded-lg text-white hover:bg-white/14" />;
 }
 
@@ -112,6 +130,13 @@ function Menu({ slim = false }: { slim?: boolean }) {
           <RoleNav slim={slim} />
         </Suspense>
       </nav>
+      {slim ? (
+        <Suspense fallback={null}>
+          <Help bar={false} />
+        </Suspense>
+      ) : (
+        <HelpRow />
+      )}
       <Suspense fallback={slim ? null : <UserCardSkeleton />}>
         <UserCard slim={slim} />
       </Suspense>
@@ -136,10 +161,15 @@ export function Sidebar() {
           <div className="sideways:hidden">
             <Logo onDark />
           </div>
-          <div className="ml-auto sideways:hidden">
+          <div className="ml-auto flex items-center">
             <Suspense fallback={null}>
-              <PhoneNews />
+              <Help bar />
             </Suspense>
+            <div className="sideways:hidden">
+              <Suspense fallback={null}>
+                <PhoneNews />
+              </Suspense>
+            </div>
           </div>
         </div>
       </header>

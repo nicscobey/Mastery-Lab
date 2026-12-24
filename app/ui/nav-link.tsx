@@ -6,6 +6,7 @@ import { usePathname } from "next/navigation";
 import { NewsButton } from "@/app/ui/news/news-button";
 import { ClassesButton } from "@/app/ui/slim-menu";
 import { ToGradeCount, useToGrade } from "@/app/ui/to-grade-count";
+import { menuItemClass } from "@/app/ui/nav-item-class";
 import { ClassesIcon, DashboardIcon, ReportsIcon } from "@/app/ui/icons";
 
 type NavItem = {
@@ -41,18 +42,6 @@ function isActive(href: string | undefined, pathname: string | null) {
   return href === pathname || (href !== "/" && pathname.startsWith(`${href}/`));
 }
 
-/**
- * The current item is a white block with a green line at its left; the others are white words on navy.
- * Slim: the icon keeps to the top, not the middle: centered, it moved up when its word arrived a moment later.
- */
-function itemClass(slim: boolean, active: boolean) {
-  return `${
-    slim
-      ? "flex min-h-13 w-full flex-col items-center gap-1 rounded-lg border-l-4 py-1.5 pr-1 text-center text-[13px] leading-tight"
-      : "flex min-h-11 items-center gap-3 rounded-lg border-l-4 pr-3 pl-2 text-base"
-  } transition-colors ${active ? "border-greenline bg-white font-bold text-navy" : "border-transparent font-medium text-white hover:bg-white/14"}`;
-}
-
 function NavLink({
   item,
   pathname,
@@ -78,7 +67,7 @@ function NavLink({
         aria-disabled="true"
         title="Coming soon"
         data-tour={tour}
-        className={`${itemClass(slim, false)} cursor-default`}
+        className={`${menuItemClass(slim, false)} cursor-default`}
       >
         <Icon className="size-5 shrink-0" />
         {label}
@@ -93,7 +82,7 @@ function NavLink({
         listLabel={classesLabel(teacher)}
         classes={classes}
         active={active}
-        className={itemClass(slim, active)}
+        className={menuItemClass(slim, active)}
       >
         <Icon className="size-5 shrink-0" />
         {label}
@@ -106,7 +95,7 @@ function NavLink({
       href={item.href}
       aria-current={active ? "page" : undefined}
       data-tour={tour}
-      className={itemClass(slim, active)}
+      className={menuItemClass(slim, active)}
     >
       <Icon className="size-5 shrink-0" />
       {label}
@@ -175,7 +164,7 @@ function NavItems({
           {/* On phones it's the bell in the bar. */}
           {slim && item.href === "/classes" && (
             <div className="mt-2">
-              <NewsButton className={itemClass(true, false)} />
+              <NewsButton className={menuItemClass(true, false)} />
             </div>
           )}
         </div>

@@ -5,7 +5,7 @@ import type { WatchItem } from "@/lib/dashboard";
 // (docs/home-news-design.md). Pure functions, safe in client components.
 
 /** How many rows each group on Home shows before "See all". */
-export const HOME_LIMITS = { live: 3, help: 3, check: 2, grading: 4, comingUp: 4, posts: 1, pastDue: 3, today: 5, workAhead: 3, scores: 3, practice: 1 } as const;
+export const HOME_LIMITS = { live: 3, reported: 2, help: 3, check: 2, grading: 4, comingUp: 4, posts: 1, pastDue: 3, today: 5, workAhead: 3, scores: 3, practice: 1 } as const;
 
 /** A piece of a sentence: words, or a day to show in the viewer's time zone. */
 export type Words = (string | { day: string })[];

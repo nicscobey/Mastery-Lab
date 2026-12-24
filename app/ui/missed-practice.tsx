@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { primaryButtonClass, secondaryButtonClass } from "@/app/ui/form-styles";
+import { QuestionHelp } from "@/app/ui/help/question-help";
 import { Marks } from "@/app/ui/marks";
 import { MessageIcon } from "@/app/ui/message";
 import { CardBody, Feedback, useCardAnswer, type Shown } from "@/app/ui/practice-card";
@@ -255,6 +256,13 @@ export function MissedPractice({
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <StudentTools item={`missed:${periodTestId}`} sheetIds={sheetIds} calculator={calculator} container={areaRef} />
+          <QuestionHelp
+            work={{ kind: "missed", id: periodTestId }}
+            what="practice"
+            title={title}
+            questions={(phase === "card" || phase === "feedback") && shown ? [{ id: shown.itemId, number: null }] : []}
+            container={areaRef}
+          />
           {(phase === "card" || phase === "feedback") && <QuestionSizeButtons size={size} onChange={setSize} />}
           <Link href={page} className={primaryButtonClass} data-testid="end-missed">
             End session

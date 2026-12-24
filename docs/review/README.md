@@ -33,6 +33,15 @@ One migration, database first.
 - Every row is scored first; then the teacher can type another final score.
 - Students see what the rubric gave and the score that counts.
 
+# Help button, and problems and ideas (Dec 24, 2026): not live yet
+
+Branch `claude/help-button`. Review and hand test: `docs/review/help-button.md`. One
+migration, database first.
+
+- **Help** on every page, for what's broken, confusing, or an idea. Yours to answer under
+  Admin › **Problems and ideas**.
+- Students can tell their teacher a question is wrong, from inside a quiz or practice.
+
 # Full rubrics (Dec 24, 2026): live
 
 Branch `claude/rubrics`, on `claude/home-news`. Review and hand test: `docs/review/rubrics.md`.

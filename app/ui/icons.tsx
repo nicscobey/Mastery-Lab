@@ -106,3 +106,11 @@ export function BellIcon(props: IconProps) {
     </Svg>
   );
 }
+
+export function HelpIcon(props: IconProps) {
+  return (
+    <Svg {...props}>
+      <path d="M12 21.5a9.5 9.5 0 1 0 0-19 9.5 9.5 0 0 0 0 19M9.2 9.3a2.9 2.9 0 1 1 4.2 2.6c-1 .5-1.4 1.1-1.4 2.1M12 17.2v.1" />
+    </Svg>
+  );
+}
