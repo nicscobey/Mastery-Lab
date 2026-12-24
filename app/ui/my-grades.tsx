@@ -155,7 +155,7 @@ function PretendStrip({ g, w, pretend, clear, stop }: { g: StudentClassGrade; w:
   const some = pretend.size > 0;
   return (
     <div
-      className="sticky top-0 z-20 mb-4 flex flex-wrap items-center justify-between gap-x-6 gap-y-2 rounded-lg border border-[#7a5200] bg-[#fff0c2] px-4 py-2.5 text-sm text-ink print:hidden"
+      className="pretend-strip sticky z-20 mb-4 flex flex-wrap items-center justify-between gap-x-6 gap-y-2 rounded-lg border border-[#7a5200] bg-[#fff0c2] px-4 py-2.5 text-sm text-ink print:hidden"
       data-testid="pretend-strip"
     >
       <div role="status">

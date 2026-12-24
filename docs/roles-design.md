@@ -71,6 +71,9 @@ hidden or unpublished, the live view, unreleased scores, or the teacher's
 private notes. **A parent can't:** start practice, take an assessment,
 hand in, message, or change a setting.
 
+**Changed Dec 24, 2026:** only the school office invites and links observers, and
+students no longer make codes (`docs/observers-design.md`). What follows is how it was.
+
 **Linking (as Canvas pairing codes):** the student opens **Profile ›
 Family access › Make a family code** (6 characters, works once, for 7
 days; making a new one stops the old one). On screen it's a "family code",

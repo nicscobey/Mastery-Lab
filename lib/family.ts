@@ -1,7 +1,9 @@
+import { cache } from "react";
 import { io } from "next/cache";
 import { getLab } from "@/lib/labs/registry";
 import { createClient } from "@/lib/supabase/server";
-import type { FamilyClass, FamilyDueItem, FamilySkill, FamilyStudentView, LinkedStudent, MyFamily } from "@/lib/family-view";
+import type { FamilyClass, FamilyDueItem, FamilySkill, FamilyStudentView, LinkedStudent, MyFamily, StudentObservers } from "@/lib/family-view";
+import type { ObservedWork } from "@/lib/observer-home";
 
 export type { FamilyClass, FamilyDueItem, FamilySkill, FamilyStudentView, LinkedStudent, MyFamily };
 export { familyKindWord, splitDue } from "@/lib/family-view";
@@ -24,16 +26,16 @@ type RawEvent = {
 };
 
 /** The signed-in person's linked students (none for anyone who isn't a parent). */
-export async function getLinkedStudents(): Promise<LinkedStudent[]> {
+export const getLinkedStudents = cache(async (): Promise<LinkedStudent[]> => {
   await io();
   const supabase = await createClient();
   const { data, error } = await supabase.rpc("my_linked_students");
   if (error) throw new Error(error.message);
   return ((data ?? []) as { id: string; name: string }[]).map((s) => ({ id: s.id, name: s.name }));
-}
+});
 
 /** One linked student, read-only; null if the caller isn't linked to them. */
-export async function getFamilyStudent(studentId: string): Promise<FamilyStudentView | null> {
+export const getFamilyStudent = cache(async (studentId: string): Promise<FamilyStudentView | null> => {
   await io();
   const supabase = await createClient();
   const { data, error } = await supabase.rpc("parent_student_view", { p_student_id: studentId });
@@ -61,24 +63,57 @@ export async function getFamilyStudent(studentId: string): Promise<FamilyStudent
     })),
     skills: v.skills.map((x) => ({ courseId: x.course_id, skill: x.skill, status: x.status })),
   };
+});
+
+type RawWork = { course_id: string; kind: FamilyDueItem["kind"]; id: string; title: string | null; lab_id: string | null; due_at: string | null; state: ObservedWork["state"]; started: boolean; excused: boolean };
+
+/** Their work in every open class, as their own pages say it; empty for anyone not linked. */
+export const getObservedWork = cache(async (studentId: string): Promise<ObservedWork[]> => {
+  await io();
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("observer_work", { p_student_id: studentId });
+  if (error) throw new Error(error.message);
+  return ((data ?? []) as RawWork[]).map((w) => ({
+    courseId: w.course_id,
+    kind: w.kind,
+    id: w.id,
+    title: w.kind === "lab" ? (getLab(w.lab_id ?? "")?.name ?? "Lab") : (w.title ?? ""),
+    dueAt: w.due_at,
+    state: w.state,
+    started: w.started,
+    excused: w.excused,
+  }));
+});
+
+/** Scores of the last two weeks that came with a note: the teacher's name, by item. */
+export async function getScoreNotes(studentId: string): Promise<Map<string, string>> {
+  await io();
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("observer_new_scores", { p_student_id: studentId });
+  if (error) throw new Error(error.message);
+  return new Map(((data ?? []) as { assignment_id: string; teacher: string; has_note: boolean }[]).filter((n) => n.has_note).map((n) => [n.assignment_id, n.teacher]));
 }
 
-/** The student's own Family access: who is linked, and whether a code is waiting. */
+/** Who can see the student's work: their own Profile. */
 export async function getMyFamily(): Promise<MyFamily> {
   await io();
   const supabase = await createClient();
   const { data, error } = await supabase.rpc("my_family");
   if (error) throw new Error(error.message);
-  const f = data as { parents: { name: string; linked_at: string }[]; code_expires_at: string | null };
-  return { parents: f.parents.map((p) => ({ name: p.name, linkedAt: p.linked_at })), codeExpiresAt: f.code_expires_at };
+  const f = data as { parents: { name: string; linked_at: string }[]; invited: RawInvited[] };
+  return { parents: f.parents.map((p) => ({ name: p.name, linkedAt: p.linked_at })), invited: f.invited.map(toInvited) };
 }
 
-/** For a teacher: who is linked to a student in one of their classes (null for any other student). */
-export async function getStudentParents(studentId: string): Promise<{ name: string; linkedAt: string }[] | null> {
+type RawInvited = { name: string; invited_at: string };
+const toInvited = (i: RawInvited) => ({ name: i.name, invitedAt: i.invited_at });
+
+/** For a teacher: who follows a student in one of their classes, and who was asked to (null for any other student). */
+export async function getStudentObservers(studentId: string): Promise<StudentObservers | null> {
   await io();
   const supabase = await createClient();
-  const { data, error } = await supabase.rpc("student_parents", { p_student_id: studentId });
+  const { data, error } = await supabase.rpc("student_observers", { p_student_id: studentId });
   if (error) throw new Error(error.message);
   if (!data) return null;
-  return (data as { name: string; linked_at: string }[]).map((p) => ({ name: p.name, linkedAt: p.linked_at }));
+  const o = data as { joined: { name: string; email: string; linked_at: string }[]; invited: RawInvited[] };
+  return { joined: o.joined.map((p) => ({ name: p.name, email: p.email, linkedAt: p.linked_at })), invited: o.invited.map(toInvited) };
 }

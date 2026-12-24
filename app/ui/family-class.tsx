@@ -2,7 +2,8 @@ import Link from "next/link";
 import { PagePicker, PageTabs } from "@/app/ui/page-tabs";
 import { PageTop, backLinkClass } from "@/app/ui/page-top";
 import { firstNameOf, type FamilyClassOverview } from "@/lib/class-overview";
-import { StudentSwitch } from "@/app/ui/student-switch";
+import { RememberStudent } from "@/app/ui/observers/remember-student";
+import { StudentStrip } from "@/app/ui/observers/student-strip";
 import type { LinkedStudent } from "@/lib/family";
 import { familyClassPath, familyGradesPath, familyStudentPath, familySyllabusPath } from "@/lib/paths";
 
@@ -19,7 +20,7 @@ export function FamilyClassHeader({
   courseId: string;
   overview: FamilyClassOverview;
   tab: "overview" | "grades" | "syllabus";
-  /** Everyone they observe: with more than one, a button changes the student. */
+  /** Everyone they follow: with more than one, the strip at the top changes the student. */
   students: LinkedStudent[];
   aside?: React.ReactNode;
 }) {
@@ -29,26 +30,25 @@ export function FamilyClassHeader({
     ...(overview.hasSyllabus || tab === "syllabus" ? [{ id: "syllabus", label: "Syllabus", href: familySyllabusPath(studentId, courseId) }] : []),
   ];
   return (
-    <PageTop tabs>
-      {/* With several students the name opens the list of them, theirs first. */}
-      <div className="sideways:hidden">
-        {students.length > 1 ? (
-          <StudentSwitch students={students} current={studentId} />
-        ) : (
+    <>
+      <RememberStudent id={studentId} />
+      <StudentStrip students={students} current={studentId} />
+      <PageTop tabs>
+        <div className="sideways:hidden">
           <Link href={familyStudentPath(studentId)} className={backLinkClass}>
             ← {overview.student}
           </Link>
-        )}
-      </div>
-      <div className="flex items-center justify-between gap-4 sideways:min-h-11 sideways:pb-1">
-        <h1 className="page-title sideways:truncate">{overview.name}</h1>
-        <PagePicker tabs={tabs} current={tab} label="Class" />
-        {aside}
-      </div>
-      <p className="mt-1 text-sm text-slate-600 sideways:hidden">
-        {[overview.period, `What ${firstNameOf(overview.student)} sees in this class. You can look, not change anything.`].filter(Boolean).join(" · ")}
-      </p>
-      <PageTabs tabs={tabs} current={tab} label="Class" shared />
-    </PageTop>
+        </div>
+        <div className="flex items-center justify-between gap-4 sideways:min-h-11 sideways:pb-1">
+          <h1 className="page-title sideways:truncate">{overview.name}</h1>
+          <PagePicker tabs={tabs} current={tab} label="Class" />
+          {aside}
+        </div>
+        <p className="mt-1 text-sm text-slate-600 sideways:hidden">
+          {[overview.period, `What ${firstNameOf(overview.student)} sees in this class. You can look, not change anything.`].filter(Boolean).join(" · ")}
+        </p>
+        <PageTabs tabs={tabs} current={tab} label="Class" shared />
+      </PageTop>
+    </>
   );
 }

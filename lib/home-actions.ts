@@ -49,9 +49,9 @@ export async function dismissStudent(row: { group: "help" | "check"; key: string
   return { id: data };
 }
 
-/** Work to grade (a teacher's), or a score or practice (a student's). */
-export async function dismissItem(kind: "grading" | "score" | "practice", key: string): Promise<DismissResult> {
-  if (!["grading", "score", "practice"].includes(kind) || typeof key !== "string" || !key || key.length > 200) return { error: RELOAD };
+/** Work to grade (a teacher's), a score or practice (a student's), or what an observer was shown about their student. */
+export async function dismissItem(kind: "grading" | "score" | "practice" | "observed", key: string): Promise<DismissResult> {
+  if (!["grading", "score", "practice", "observed"].includes(kind) || typeof key !== "string" || !key || key.length > 200) return { error: RELOAD };
   const supabase = await createClient();
   const { data, error } = await supabase.rpc("dismiss_from_home", { p_kind: kind, p_item_key: key, p_shown: {} });
   if (error || typeof data !== "string") return { error: error ? explain(error) : RELOAD };

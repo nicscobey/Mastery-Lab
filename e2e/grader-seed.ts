@@ -42,7 +42,7 @@ async function handInPdf(pages: number): Promise<Uint8Array> {
 
 type Db = { owner: (sql: string, params?: unknown[]) => Promise<{ id: string }[]> };
 /** An account that signs in with the seed's password. */
-async function makeLogin(s: Db, email: string): Promise<{ id: string; email: string }> {
+export async function makeLogin(s: Db, email: string): Promise<{ id: string; email: string }> {
   const [{ id }] = await s.owner(
     `insert into auth.users (instance_id, id, aud, role, email, encrypted_password, email_confirmed_at,
                              raw_app_meta_data, raw_user_meta_data, created_at, updated_at,
@@ -62,15 +62,15 @@ async function makeLogin(s: Db, email: string): Promise<{ id: string; email: str
   return { id, email };
 }
 
-/** An observer linked to one of the students, with the student's family code. */
+/** An observer linked to one of the students. */
 export async function seedObserver(studentId: string): Promise<{ email: string }> {
   process.env.DATABASE_URL = localSupabase().dbUrl;
   const { Session } = await import("../supabase/tests/lib/db.mjs");
   const s = await Session.open(`e2e-observer-${randomUUID().slice(0, 8)}`);
   try {
     const observer = await makeLogin(s, `observer-${randomUUID().slice(0, 8)}@stemwise.test`);
-    const [{ made }] = await s.as(studentId, "select public.make_family_code() as made");
-    await s.as(observer.id, "select public.link_family_code($1)", [made.code]);
+    const { linkObserver } = await import("../supabase/tests/lib/fixtures.mjs");
+    await linkObserver(s, observer.id, studentId);
     return { email: observer.email };
   } finally {
     await s.close();

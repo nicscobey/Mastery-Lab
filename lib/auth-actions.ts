@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { TRY_AGAIN } from "@/lib/db-errors";
+import { safeJoinPath } from "@/lib/observers";
 import { isTestEmail } from "@/lib/student-view";
 import { endStudentView } from "@/lib/student-view-server";
 import { whileBusy } from "@/lib/supabase/busy";
@@ -67,7 +68,8 @@ export async function login(
       email,
     };
   }
-  redirect("/");
+  // Someone with an invitation goes back to it.
+  redirect(safeJoinPath(formData.get("next")) ?? "/");
 }
 
 export async function signup(

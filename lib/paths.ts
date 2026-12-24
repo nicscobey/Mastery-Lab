@@ -21,8 +21,6 @@ export const COMING_UP = "/coming-up";
 /** All of a student's work, beyond what Home shows. */
 export const MY_WORK = "/my-work";
 /** Class news: the teacher's posts, a student's or an observer's. `class` shows one class. */
-/** Every post for the students an observer follows. */
-export const observedNewsPath = () => "/class-news?for=students";
 export const classNewsPath = (courseId?: string | null) => withQuery("/class-news", { class: courseId });
 export const newClassNewsPath = (courseId?: string | null) => withQuery("/class-news/new", { class: courseId });
 export const editClassNewsPath = (postId: string) => `/class-news/${postId}`;
@@ -171,9 +169,16 @@ export const testPaperPath = (courseId: string, testId: string, attemptId: strin
 export const testLivePath = (courseId: string, testId: string, periodId?: string | null) =>
   withQuery(`/classes/${courseId}/tests/${testId}/live`, { period: periodId });
 
+/** One person, in Admin › People. */
+export const adminPersonPath = (personId: string) => `/admin/people/${personId}`;
+
 // An observer's pages for one student (docs/class-overview-design.md §4).
 export const familyStudentPath = (studentId: string) => `/family/${studentId}`;
-export const adminPersonPath = (personId: string) => `/admin/people/${personId}`;
+/** An observer's pages about one student, beside their Home: the same page of another student is one press away. */
+export type ObservedPage = "classes" | "skills" | "coming-up" | "news";
+export const observedPath = (studentId: string, page?: ObservedPage) => (page ? `${familyStudentPath(studentId)}/${page}` : familyStudentPath(studentId));
+/** The classes of the student they looked at last. */
+export const OBSERVED_CLASSES = "/family/classes";
 export const familyClassPath = (studentId: string, courseId: string) => `/family/${studentId}/classes/${courseId}`;
 export const familyGradesPath = (studentId: string, courseId: string, semester?: number | null) =>
   withQuery(`${familyClassPath(studentId, courseId)}/grades`, { semester: semester ? String(semester) : null });
@@ -186,3 +191,10 @@ export function gradeItemPath(i: { courseId: string; assessmentId: string | null
   const period = i.periods.length > 1 ? ALL_PERIODS : i.periods[0].id;
   return i.assessmentId ? testGradePath(i.courseId, i.assessmentId, period) : graderPath(i.courseId, i.handInId!, period);
 }
+
+// The school office's page (docs/observers-design.md).
+export const OBSERVERS = "/observers";
+export const IMPORT_OBSERVERS = "/observers/import";
+/** `student`: already picked. */
+export const inviteObserverPath = (studentId?: string | null) => withQuery("/observers/invite", { student: studentId });
+export const JOIN = "/join";

@@ -12,9 +12,10 @@ const TABS = [
   { id: "classes", label: "Classes", href: "/admin/classes" },
   { id: "years", label: "School years", href: "/admin/years" },
   { id: "grading", label: "Grading", href: "/admin/grading" },
+  { id: "office", label: "School office", href: "/admin/office" },
   { id: "help", label: "Problems and ideas", href: PROBLEMS_AND_IDEAS },
 ];
-export type AdminTab = "people" | "classes" | "years" | "grading" | "help";
+export type AdminTab = "people" | "classes" | "years" | "grading" | "office" | "help";
 
 /** One of Admin's tabs. `actions` is the page's main button, top right. */
 export function AdminPageFrame({ tab, actions, children }: { tab: AdminTab; actions?: React.ReactNode; children: React.ReactNode }) {

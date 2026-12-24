@@ -23,7 +23,7 @@ import { resetTutorials } from "@/lib/tutorial-actions";
 export type HelpPerson = {
   id: string;
   /** What Help says to them. */
-  as: "student" | "teacher" | "observer";
+  as: "student" | "teacher" | "observer" | "office";
 };
 
 const BUCKET = "help-pictures";
@@ -301,7 +301,7 @@ export function HelpButton({ person, bar = false, className }: { person: HelpPer
               <button type="button" className={`min-h-8 ${homeLink}`} onClick={() => setView("mine")}>
                 What you’ve sent{mine ? ` (${mine.length})` : ""}
               </button>
-              {person.as !== "observer" && (
+              {(person.as === "student" || person.as === "teacher") && (
                 <button type="button" className={`min-h-8 ${homeLink}`} onClick={() => void tipsAgain()}>
                   Show the tips again
                 </button>
@@ -423,7 +423,7 @@ export function HelpButton({ person, bar = false, className }: { person: HelpPer
           <div className="px-4 py-5 text-sm">
             <div role="status">
               <p className="text-lg font-bold text-navy">Sent. Thank you!</p>
-              <p className="mt-1 text-slate-700">{person.as === "observer" ? "Look here again to see what happens with it." : "News tells you when something happens with it."}</p>
+              <p className="mt-1 text-slate-700">{person.as === "observer" || person.as === "office" ? "Look here again to see what happens with it." : "News tells you when something happens with it."}</p>
             </div>
             <div className="mt-4 flex flex-wrap gap-2">
               <button type="button" className="btn btn-main" onClick={() => setView("mine")}>

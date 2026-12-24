@@ -4,7 +4,7 @@ import test, { after, before } from 'node:test';
 import assert from 'node:assert/strict';
 import { Session } from './lib/db.mjs';
 import {
-  createAdmin, createAssignment, createCourse, createObjective, createPublishedReview, createTeacher, createUser, dealCard, enrollStudent, startAttempt,
+  createAdmin, createAssignment, createCourse, createObjective, createPublishedReview, createTeacher, createUser, dealCard, enrollStudent, linkObserver, startAttempt,
 } from './lib/fixtures.mjs';
 
 let s;
@@ -65,10 +65,23 @@ test('sent with who they are, the page and the browser; only admins read the lis
 test('an observer is an observer, and a student who also follows someone is a student', async () => {
   const x = await school();
   const adult = await createUser(s, 'observer');
-  const link = async (uid) => call(uid, 'link_family_code($1)', [(await call(x.ana, 'make_family_code()')).code]);
-  await link(adult);
-  await link(x.ben);
+  await linkObserver(s, adult, x.ana);
+  await linkObserver(s, x.ben, x.ana);
   assert.equal((await inList(await send(adult))).role, 'observer');
+  assert.equal((await inList(await send(x.ben))).role, 'student');
+});
+
+test("the school office is the office, also when they follow someone; a teacher or student in the office isn't", async () => {
+  const x = await school();
+  const office = await createUser(s, 'office');
+  for (const uid of [office, x.t, x.ben]) {
+    const [{ email }] = await s.owner('select email from auth.users where id = $1', [uid]);
+    await call(admin, 'add_office_staff($1)', [email]);
+  }
+  assert.equal((await inList(await send(office))).role, 'office');
+  await linkObserver(s, office, x.ana);
+  assert.equal((await inList(await send(office))).role, 'office');
+  assert.equal((await inList(await send(x.t))).role, 'teacher');
   assert.equal((await inList(await send(x.ben))).role, 'student');
 });
 

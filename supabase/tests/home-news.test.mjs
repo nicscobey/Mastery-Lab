@@ -4,7 +4,7 @@
 import test, { after, before } from 'node:test';
 import assert from 'node:assert/strict';
 import { Session } from './lib/db.mjs';
-import { createAdmin, createAssignment, createCourse, createObjective, createPublishedReview, createTeacher, createUser, enrollStudent } from './lib/fixtures.mjs';
+import { createAdmin, createAssignment, createCourse, createObjective, createPublishedReview, createTeacher, createUser, enrollStudent, linkObserver } from './lib/fixtures.mjs';
 
 let s;
 let admin;
@@ -36,10 +36,7 @@ async function triggersOff(tables, change) {
 
 async function observer(...students) {
   const adult = await createUser(s, 'observer');
-  for (const kid of students) {
-    const { code } = await call(kid, 'make_family_code()');
-    assert.equal((await call(adult, 'link_family_code($1)', [code])).status, 'linked');
-  }
+  for (const kid of students) await linkObserver(s, adult, kid);
   return adult;
 }
 

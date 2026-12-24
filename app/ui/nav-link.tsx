@@ -7,7 +7,8 @@ import { NewsButton } from "@/app/ui/news/news-button";
 import { ClassesButton } from "@/app/ui/slim-menu";
 import { ToGradeCount, useToGrade } from "@/app/ui/to-grade-count";
 import { menuItemClass } from "@/app/ui/nav-item-class";
-import { ClassesIcon, DashboardIcon, ReportsIcon } from "@/app/ui/icons";
+import { ClassesIcon, DashboardIcon, ObserversIcon, ReportsIcon } from "@/app/ui/icons";
+import { OBSERVED_CLASSES, OBSERVERS } from "@/lib/paths";
 
 type NavItem = {
   label: string;
@@ -28,17 +29,27 @@ const navItems: NavItem[] = [
   { label: "Reports", icon: ReportsIcon, teacherOnly: true },
 ];
 
-// For an observer (a parent, a guardian, a tutor: docs/grades-page-design.md).
-// One who's in no class of their own sees only this.
+// For someone who is an observer too (a parent, a guardian, a tutor) beside
+// their own classes.
 const familyItem: NavItem = { label: "Students", href: "/family", icon: ClassesIcon };
+// All an observer in no class of their own sees: Home, and their student's classes.
+const observerItems: NavItem[] = [
+  { label: "Home", href: "/", icon: DashboardIcon },
+  { label: "Classes", href: OBSERVED_CLASSES, icon: ClassesIcon },
+];
+// The school office (docs/observers-design.md), and admins.
+const officeItem: NavItem = { label: "Observers", href: OBSERVERS, icon: ObserversIcon };
 // For admins: the school's teachers and invitations (docs/roles-design.md §2).
 const adminItem: NavItem = { label: "Admin", href: "/admin", icon: ReportsIcon };
 
 /** Listed under My Classes: a teacher's open classes this school year, or a student's current classes. */
 export type NavClass = { id: string; name: string; toGrade?: number };
 
-function isActive(href: string | undefined, pathname: string | null) {
+function isActive(href: string | undefined, pathname: string | null): boolean {
   if (!href || !pathname) return false;
+  // An observer's pages: their Home is each student's page, and Classes the pages inside it.
+  if (href === OBSERVED_CLASSES) return /^\/family\/([^/]+\/)?classes(\/|$)/.test(pathname);
+  if (href === "/" && pathname.startsWith("/family")) return !isActive(OBSERVED_CLASSES, pathname);
   return href === pathname || (href !== "/" && pathname.startsWith(`${href}/`));
 }
 
@@ -98,7 +109,8 @@ function NavLink({
       className={menuItemClass(slim, active)}
     >
       <Icon className="size-5 shrink-0" />
-      {label}
+      {/* "Observers" is as wide as the narrow menu. */}
+      <span className={slim && label.length > 8 ? "-mx-1 tracking-tighter" : undefined}>{label}</span>
     </Link>
   );
 }
@@ -139,6 +151,8 @@ function NavItems({
   family = false,
   parentOnly = false,
   admin = false,
+  office = false,
+  officeOnly = false,
 }: {
   pathname: string | null;
   slim: boolean;
@@ -147,10 +161,13 @@ function NavItems({
   family?: boolean;
   parentOnly?: boolean;
   admin?: boolean;
+  office?: boolean;
+  officeOnly?: boolean;
 }) {
   const items = [
-    ...(parentOnly ? [familyItem] : navItems.filter((item) => teacher || !item.teacherOnly)),
+    ...(officeOnly ? [] : parentOnly ? observerItems : navItems.filter((item) => teacher || !item.teacherOnly)),
     ...(family && !parentOnly ? [familyItem] : []),
+    ...(office ? [officeItem] : []),
     ...(admin ? [adminItem] : []),
   ];
   return (
@@ -173,7 +190,7 @@ function NavItems({
   );
 }
 
-type ItemsProps = { slim: boolean; teacher: boolean; classes: NavClass[]; family: boolean; parentOnly: boolean; admin: boolean };
+type ItemsProps = { slim: boolean; teacher: boolean; classes: NavClass[]; family: boolean; parentOnly: boolean; admin: boolean; office: boolean; officeOnly: boolean };
 
 function CurrentNavItems(props: ItemsProps) {
   return <NavItems {...props} pathname={usePathname()} />;
@@ -213,6 +230,8 @@ export function NavLinks({
   family = false,
   parentOnly = false,
   admin = false,
+  office = false,
+  officeOnly = false,
 }: {
   /** The narrow menu on computers. */
   slim?: boolean;
@@ -222,10 +241,14 @@ export function NavLinks({
   admin?: boolean;
   /** Adds Students (a student who is also an observer). */
   family?: boolean;
-  /** Only Students (an observer in no class of their own). */
+  /** Only an observer's own Home and Classes (in no class of their own). */
   parentOnly?: boolean;
+  /** Adds Observers, the school office's page. */
+  office?: boolean;
+  /** Only that (office staff with no class of their own). */
+  officeOnly?: boolean;
 }) {
-  const props = { slim, teacher, classes, family, parentOnly, admin };
+  const props = { slim, teacher, classes, family, parentOnly, admin, office, officeOnly };
   return (
     <Suspense fallback={<NavItems {...props} pathname={null} />}>
       <CurrentNavItems {...props} />
