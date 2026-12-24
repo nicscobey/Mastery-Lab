@@ -132,8 +132,7 @@ stages in order.
   decide: whether students keep their own family codes.
 - [ ] **A parent's own first screen** (later), not a student's Home: how my child is
   doing, what's missing and what's coming up.
-- [ ] **The grades view** for students, then parents ("Designed as one" › 5).
-  **First in Nic's order.**
+- [x] **The grades view** for students and observers ("Designed as one" › 5).
 - [ ] **Languages:** decide how other languages will work before the parent pages
   grow.
 
@@ -446,54 +445,22 @@ then "See the box plot". The teacher can turn it off for each class (Nic,
 fewer than 10). Also suggested: a way for the student to hide it, and never on the
 overall class grade.
 
-**Parents** see everything their child sees on this page, including "What do I
-need?", "Try a score" and the class comparison (Nic, 2026-12-23; this replaces
-leaving those out). Read only: pretend scores are never saved.
+**Observers** (parents, guardians, tutors) see the same page, read only, "What if"
+included (Nic, 2026-12-23).
 
-**A better grades view for students and parents** (Nic, 2026-12-23, was item 1)
-
-Nic's goal: far better than Canvas's student Grades page. Three parts: a better
-page for students and parents, "What if", and a class box plot on graded work.
-
-**Students already have:** the class grade and letter, each category's weight,
-average and points, semesters and quarters, Missing work first, graded work
-newest first with points, and "How your grade is worked out". Only graded work
-counts in the grade.
-
-**New for students**
-
-- **"What if":** this is "What do I need?" and "Try a score", below. One tool.
-- **Class box plot:** open a graded item to see a box-and-whisker plot of the
-  class's scores (lowest, middle half, median, highest) with "You" marked.
-  - Always with a sentence, for screen readers and anyone new to box plots:
-    "You got 82%. Half the class scored between 70% and 88%."
-  - Only once scores are shared with students. Other students' scores are never
-    sent to the page, only the plot's five numbers.
-  - Hide it when only a few students have scores, because the lowest and highest
-    are real students' scores (suggested: fewer than 10).
-  - A class setting to turn it off (Nic said yes, 2026-12-23; Canvas has one).
-- **Sort and filter:** by due date, category or score, or one category only.
-- **When it was handed in,** next to when it was due, with Late as a word.
-- **A dot on new scores** since the last visit (suggested).
-- **Print or save as a PDF,** for a conference or a parent.
-
-**New for parents**
-
-- Today a parent sees what's due and skill levels, and **no grades or scores**.
-  `docs/roles-design.md` §3 already plans the class grade and each score, read
-  only, never earlier than the student sees them. That comes first.
-- The same page as the student's, including "What if" and the class comparison,
-  so both look at the same thing (Nic, 2026-12-23).
-
-**Avoid from Canvas:** the side column covering the table, an Apply button just
-to sort, category totals only at the bottom of a long list, and icons with no
-words.
+**A better grades view for students and observers** (Nic, 2026-12-23, was item 1):
+built Dec 24, 2026, going live with the next release. `docs/grades-page-design.md`,
+hand test in `docs/review/grades-page.md`. It has the page above, "What if", the
+class comparison with its box plot and the teacher's switch, sort and filter, when
+work was handed in, New on new scores, Print or save as PDF, and the same page for
+observers of one or several students.
 
 **"What do I need?"** (agreed with Nic 2026-12-21, was Canvas course features,
 item 2)
 
 - **Done, live Dec 22, 2026** (`docs/class-grade-design.md`): a Grades tab for
-  students on each class, with the letter. The three points below aren't built.
+  students on each class, with the letter. **The three points below: built Dec 24, 2026**
+  (`docs/grades-page-design.md`).
 - "What do I need?": student picks a goal (A, B, 85%) and sees what it
   takes on the work still to come, or the best possible grade.
 - Fastest wins first: "2 more skills to Proficient in Moles practice:
@@ -828,7 +795,7 @@ separate Pages/Files/Outcomes areas, Blueprint courses, analytics charts.
 
 ## New ideas (2026-12-23)
 
-### 1. A better grades view for students and parents
+### 1. A better grades view for students and observers
 
 **Merged 2026-12-23** into "Designed as one" › 5. Grades people can follow.
 

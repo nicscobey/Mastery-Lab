@@ -34,6 +34,15 @@ migration, database first.
 - "Practice what you missed", with new questions. You decide on each quiz or test whether
   it's on and whether it earns points back; course defaults have the same choices.
 
+# A better Grades page, for students and observers (Dec 24, 2026): ready to deploy
+
+Branch `claude/grades-page`. Review and hand test: `docs/review/grades-page.md`.
+One migration, database first.
+
+- What to do next, "What if?", how the class did, and every score in four groups.
+- Parents are now "observers" everywhere. They see grades, and can follow several students.
+- A switch in Class settings turns the class comparison off.
+
 # Feedback for each answer, and Canvas Studio videos (Dec 23, 2026): live
 
 Branch `claude/studio-videos`. Review and hand tests: `docs/review/question-types.md`,

@@ -56,7 +56,7 @@ Students see all three at once, so nothing saves until a button is pressed.
 A student's page starts with **Classes** (with "1 missing"). A class opens
 `/family/[student]/classes/[class]`: the same Overview, its syllabus, and the
 readings and files the student can open. Nothing to start or change, and no
-scores: those come with the parents' Grades page (docs/roadmap.md).
+scores: those are on the Grades tab beside it (docs/grades-page-design.md).
 
 ## 5. How it's kept safe (migration `20270510120000`)
 

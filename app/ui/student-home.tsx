@@ -87,9 +87,9 @@ export async function StudentHome({ userId, displayName, note, testStudent = fal
             {courses.length === 0 && (
               <>
                 {" "}
-                · A parent or guardian?{" "}
+                · A parent, guardian or tutor?{" "}
                 <Link href="/family" className="font-medium text-brand-700 hover:text-brand-800" data-testid="parent-way-in">
-                  Enter a family code
+                  Enter an observer code
                 </Link>
               </>
             )}

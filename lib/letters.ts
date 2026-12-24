@@ -46,9 +46,14 @@ export const oneDecimal = (n: number) => Math.round((n + HAIR) * 10) / 10;
  */
 export function letterFor(pct: number | null, l: Letters | null): string | null {
   if (pct === null || !l || l.scale.length === 0) return null;
-  const shown = oneDecimal(pct);
-  const n = l.roundUp ? Math.round(shown + HAIR) : shown;
+  const n = readAs(pct, l);
   return (l.scale.find((r) => n >= r.from) ?? l.scale[l.scale.length - 1]).letter;
+}
+
+/** The number a grade's letter is read from. */
+export function readAs(pct: number, l: Letters | null): number {
+  const shown = oneDecimal(pct);
+  return l?.roundUp ? Math.round(shown + HAIR) : shown;
 }
 
 /** The lowest grade that gets a row's letter: 89.45 for a 90 when rounding is on. */
@@ -108,11 +113,14 @@ export const fromTyped = (rows: TypedRow[]): ScaleRow[] => rows.map((r) => ({ le
 /** "A 93, A− 90, … F 0", for a sentence. */
 export const scaleText = (scale: ScaleRow[]) => scale.map((r) => `${r.letter} ${r.from}`).join(", ");
 
+/** "an A", "a B+" */
+export const aLetter = (letter: string) => `${/^(A|E|F|H|I|L|M|N|O|R|S|X)/.test(letter) ? "an" : "a"} ${letter}`;
+
 /** How rounding works, with this scale's own numbers. */
 export function roundingText(l: Letters): string {
   const row = l.scale.find((r) => r.from > 0);
   if (!row) return "";
   return l.roundUp
-    ? `Grades round up from .45: ${startsAt(row.from, true)}% counts as ${row.from}, ${/^(A|E|F|H|I|L|M|N|O|R|S|X)/.test(row.letter) ? "an" : "a"} ${row.letter}.`
+    ? `Grades round up from .45: ${startsAt(row.from, true)}% counts as ${row.from}, ${aLetter(row.letter)}.`
     : `Grades aren’t rounded up: ${row.letter} starts at exactly ${row.from}%.`;
 }

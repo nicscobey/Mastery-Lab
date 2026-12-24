@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { Suspense } from "react";
-import { MyGrades } from "@/app/ui/class-grade";
+import { GradesPage as MyGradesPage } from "@/app/ui/grades-page";
 import { ClassHeader, ClassSkeleton } from "@/app/ui/class-header";
 import { secondaryButtonClass } from "@/app/ui/form-styles";
 import { GradeFilterBar } from "@/app/ui/grade-filter-bar";
@@ -12,6 +12,7 @@ import { GradesTable } from "@/app/ui/grades-table";
 import { SemesterClosing } from "@/app/ui/semester-closing";
 import { SemesterChips } from "@/app/ui/semester-chips";
 import { PeriodChips } from "@/app/ui/period-chips";
+import { PrintPage } from "@/app/ui/print-page";
 import { StudentClassGone, StudentClassHeader } from "@/app/ui/student-class";
 import { ToastProvider } from "@/app/ui/toast";
 import { UncategorizedItems } from "@/app/ui/uncategorized-items";
@@ -50,7 +51,7 @@ export default function GradesPage({ params, searchParams }: PageProps<"/classes
 
 async function Grades({ courseId, query }: { courseId: string; query: GradesQuery }) {
   const user = await requireUser();
-  if (!user.isTeacher) return <StudentGrades studentId={user.id} id={courseId} semester={query.semester ?? null} />;
+  if (!user.isTeacher) return <StudentGrades studentId={user.id} name={user.displayName} id={courseId} semester={query.semester ?? null} />;
   const [grades, late] = await Promise.all([getClassGrades(user.id, courseId, query, { testStudents: true }), getLatePolicy(courseId).catch(() => null)]);
   if (!grades) notFound();
   const policy = late?.applied ?? null;
@@ -191,7 +192,7 @@ async function Grades({ courseId, query }: { courseId: string; query: GradesQuer
 }
 
 /** The student's own grades in this class. */
-async function StudentGrades({ studentId, id, semester }: { studentId: string; id: string; semester: Term | null }) {
+async function StudentGrades({ studentId, name, id, semester }: { studentId: string; name: string; id: string; semester: Term | null }) {
   const found = await resolveStudentClass(studentId, id);
   if (!found) notFound();
   if (found.kind === "period") redirect(classGradesPath(found.courseId));
@@ -200,9 +201,9 @@ async function StudentGrades({ studentId, id, semester }: { studentId: string; i
   const course = courses.find((c) => c.id === id);
   if (!course) notFound();
   return (
-    <div className="space-y-6">
-      <StudentClassHeader course={course} tab="grades" />
-      <MyGrades g={grade} courseId={id} />
+    <div className="space-y-4">
+      <StudentClassHeader course={course} tab="grades" aside={<PrintPage />} />
+      <MyGradesPage g={grade} student={name} courseId={id} />
     </div>
   );
 }

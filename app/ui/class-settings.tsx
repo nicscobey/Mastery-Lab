@@ -46,6 +46,7 @@ import type { GameSettings } from "@/lib/game-settings";
 import type { GradebookSettings } from "@/lib/gradebook-data";
 import type { LatePolicyState } from "@/lib/late-policy";
 import type { CourseGradeView } from "@/lib/grade-view";
+import { ComparisonSetting } from "@/app/ui/comparison-setting";
 import type { CourseGrading } from "@/lib/letters-data";
 import type { UnitView } from "@/lib/unit-weeks";
 import { courseImportPath, managePeriodsPath } from "@/lib/paths";
@@ -72,6 +73,7 @@ export function ClassSettings({
   unitView = "list",
   unitViewSwitch = false,
   gradeView,
+  comparison,
   letters,
   photoCheck,
   fileTypes,
@@ -93,6 +95,8 @@ export function ClassSettings({
   unitViewSwitch?: boolean;
   /** How the Grades page writes scores. */
   gradeView: CourseGradeView;
+  /** Students see how the class did on each score. */
+  comparison: boolean;
   /** Letter grades: the class's switch and the school's scale. */
   letters: CourseGrading;
   /** The class's photo check for hand-ins. */
@@ -129,6 +133,7 @@ export function ClassSettings({
             <Categories courseId={courseId} settings={settings} dropChanges={dropChanges} weightChanges={weightChanges} onSaved={setSaved} />
             <LetterSetting courseId={courseId} initial={letters} />
             <GradeViewSetting courseId={courseId} initial={gradeView} />
+            <ComparisonSetting courseId={courseId} initial={comparison} />
             <LatePolicyCard courseId={courseId} initial={latePolicy} />
             <Defaults courseId={courseId} defaults={settings.defaults} drafts={settings.drafts} categories={saved} sheets={sheets} />
             <UnitViewSetting courseId={courseId} initial={unitView} initialSwitch={unitViewSwitch} />

@@ -3,9 +3,9 @@ import { seedFamily, type Family } from "./family-seed";
 import { closeTour } from "./helpers";
 import { seed } from "./seed-data";
 
-// Roles (docs/roles-design.md): a student makes a family code in their
-// Profile, a parent enters it, and sees the student's classes, what's due and
-// skill levels, read-only; nobody else can open that student's page. An
+// Roles (docs/roles-design.md): a student makes an observer code in their
+// Profile, an observer enters it, and sees the student's classes, what's due,
+// grades and skill levels, read-only; nobody else can open that student's page. An
 // admin invites teachers on the Admin page; nobody else can open it.
 
 test.describe.configure({ mode: "serial" });
@@ -25,11 +25,11 @@ async function signIn(page: Page, email: string) {
   await expect(page).not.toHaveURL(/\/login/);
 }
 
-test("1. a student makes a family code in their Profile", async ({ page }) => {
+test("1. a student makes an observer code in their Profile", async ({ page }) => {
   await signIn(page, f.student.email);
   await page.goto("/profile");
   const box = page.getByTestId("family-access");
-  await expect(box).toContainText("No one is linked yet");
+  await expect(box).toContainText("No one yet");
   await box.getByTestId("make-family-code").click();
   code = (await box.getByTestId("family-code").innerText()).trim();
   expect(code).toMatch(/^[A-HJ-NP-Z2-9]{6}$/);
@@ -37,33 +37,32 @@ test("1. a student makes a family code in their Profile", async ({ page }) => {
   await expect(box.getByTestId("make-family-code")).toHaveText("Make a new code");
 });
 
-test("2. a new account enters the code, and Home becomes their Family page", async ({ page }) => {
+test("2. a new account enters the code, and goes straight to their one student", async ({ page }) => {
   await signIn(page, f.parent.email);
   await closeTour(page);
   await page.getByTestId("parent-way-in").click();
   await expect(page).toHaveURL(/\/family$/);
   // A wrong code first: a plain message.
-  await page.getByLabel("Family code").fill("ZZZZZZ");
-  await page.getByRole("button", { name: "Link student" }).click();
+  await page.getByLabel("Observer code").fill("ZZZZZZ");
+  await page.getByRole("button", { name: "Add student" }).click();
   await expect(page.getByRole("alert").filter({ hasText: "That code didn't work" })).toBeVisible();
-  await page.getByLabel("Family code").fill(code.toLowerCase());
-  await page.getByRole("button", { name: "Link student" }).click();
-  await expect(page.getByTestId("family-student")).toContainText("Kim Park");
+  await page.getByLabel("Observer code").fill(code.toLowerCase());
+  await page.getByRole("button", { name: "Add student" }).click();
+  await expect(page).toHaveURL(new RegExp(`/family/${f.student.id}$`));
 
   await page.goto("/");
-  const home = page.getByTestId("parent-home");
-  await expect(home).toBeVisible();
-  const kim = home.getByTestId("family-student");
+  await expect(page).toHaveURL(new RegExp(`/family/${f.student.id}$`));
+  const kim = page.getByTestId("family-student-page");
   await expect(kim.getByTestId("family-due")).toContainText("Moles practice");
-  await expect(kim).toContainText(f.courseName);
-  await expect(kim).toContainText("Ms. Rivera");
-  await expect(kim).toContainText(/Proficient in 0 of 1/);
+  await expect(kim.getByTestId("family-classes")).toContainText("Ms. Rivera");
+  await expect(kim.getByTestId("family-classes")).toContainText("No grade yet");
+  await expect(page.getByTestId("student-switch")).toHaveCount(0);
+  await expect(page.locator("main")).not.toContainText(/parent|family/i);
   // Nothing to do but look: no Classes or Labs in the navigation.
   const nav = page.getByRole("navigation", { name: "Main" }).last();
   await expect(nav.getByRole("link", { name: "Labs" })).toHaveCount(0);
   await expect(nav.getByRole("link", { name: "Classes" })).toHaveCount(0);
 
-  await kim.getByRole("link", { name: /See everything for Kim Park/ }).click();
   const detail = page.getByTestId("family-student-page");
   await expect(detail.getByRole("heading", { name: "Kim Park" })).toBeVisible();
   // Four tabs: classes, what's due, last week, and skills. The open one is in the address, so a reload keeps it.
@@ -99,8 +98,8 @@ test("3. the student sees who is linked; a used code doesn't work again; a stran
   await page.context().clearCookies();
   await signIn(page, f.stranger.email);
   await page.goto("/family");
-  await page.getByLabel("Family code").fill(code);
-  await page.getByRole("button", { name: "Link student" }).click();
+  await page.getByLabel("Observer code").fill(code);
+  await page.getByRole("button", { name: "Add student" }).click();
   await expect(page.getByRole("alert").filter({ hasText: "That code didn't work" })).toBeVisible();
   await page.goto(`/family/${f.student.id}`);
   await expect(page.getByTestId("family-student-page")).toHaveCount(0);

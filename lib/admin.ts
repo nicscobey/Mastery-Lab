@@ -46,7 +46,7 @@ export async function getAdminPage(): Promise<{ teachers: AdminTeacher[]; waitin
     links: links.data
       .map((l) => ({
         parentId: l.parent_id as string,
-        parentName: nameOf.get(l.parent_id as string) ?? "Parent",
+        parentName: nameOf.get(l.parent_id as string) ?? "Observer",
         studentId: l.student_id as string,
         studentName: nameOf.get(l.student_id as string) ?? "Student",
         since: l.created_at as string,

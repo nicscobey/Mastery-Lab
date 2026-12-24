@@ -140,9 +140,11 @@ export const testPaperPath = (courseId: string, testId: string, attemptId: strin
 export const testLivePath = (courseId: string, testId: string, periodId?: string | null) =>
   withQuery(`/classes/${courseId}/tests/${testId}/live`, { period: periodId });
 
-// A parent's pages for one student (docs/class-overview-design.md §4).
+// An observer's pages for one student (docs/class-overview-design.md §4).
 export const familyStudentPath = (studentId: string) => `/family/${studentId}`;
 export const familyClassPath = (studentId: string, courseId: string) => `/family/${studentId}/classes/${courseId}`;
+export const familyGradesPath = (studentId: string, courseId: string, semester?: number | null) =>
+  withQuery(`${familyClassPath(studentId, courseId)}/grades`, { semester: semester ? String(semester) : null });
 export const familySyllabusPath = (studentId: string, courseId: string) => `${familyClassPath(studentId, courseId)}/syllabus`;
 export const familyReadPath = (studentId: string, courseId: string, kind: "resource" | "file", itemId: string) =>
   `${familyClassPath(studentId, courseId)}/read/${kind}/${itemId}`;

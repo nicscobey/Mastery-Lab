@@ -127,7 +127,7 @@ async function Student({
               <RelativeDay value={student.lastActiveAt} lowercase />
               {parents && parents.length > 0 && (
                 <span data-testid="student-family">
-                  {" · family: "}
+                  {" · observers: "}
                   {parents.map((p) => p.name).join(", ")}
                 </span>
               )}

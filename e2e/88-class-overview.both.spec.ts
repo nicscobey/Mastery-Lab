@@ -6,7 +6,7 @@ import { seed } from "./seed-data";
 // The class's Overview (docs/class-overview-design.md): the teacher fills in
 // their contact details and a date for each period on their Overview tab; the
 // student's first page in the class shows them with the current unit, its key
-// dates, what's next and its skills; a linked parent sees the same, read-only.
+// dates, what's next and its skills; a linked observer sees the same, read-only.
 test.describe.configure({ mode: "serial" });
 
 let c: ClassOverview;
@@ -172,11 +172,13 @@ test("4. the student's first page in the class, with only their own period's dat
   await expect(page).toHaveURL(new RegExp(`/classes/${c.courseId}$`));
 });
 
-test("5. a linked parent sees the same class, read-only, with its syllabus and readings", async ({ page }) => {
+test("5. a linked observer sees the same class, read-only, with its syllabus and readings", async ({ page }) => {
   await signIn(page, c.parent.email);
   await page.goto(`/family/${c.student.id}`);
   const row = page.getByTestId("family-classes").getByRole("link");
   await expect(row).toContainText("1 missing");
+  await expect(row).toContainText("No grade yet");
+  // Without a grade yet, a class opens on Overview (87-grades-page has one with a grade).
   await row.click();
   await expect(page).toHaveURL(new RegExp(`/family/${c.student.id}/classes/${c.courseId}$`));
   const all = page.getByTestId("family-class-page");

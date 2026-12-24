@@ -90,12 +90,12 @@ export function WaitingInvites({ invites }: { invites: AdminInvite[] }) {
   );
 }
 
-// Admin › Family links: who is linked to whom, and Remove (asks first).
+// Admin › Observers: who is linked to whom, and Remove (asks first).
 export function FamilyLinks({ links }: { links: AdminFamilyLink[] }) {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [, start] = useTransition();
-  if (links.length === 0) return <p className="px-5 py-4 text-sm text-slate-600">No parents linked yet.</p>;
+  if (links.length === 0) return <p className="px-5 py-4 text-sm text-slate-600">No observers yet.</p>;
   return (
     <div>
       <ul className="divide-y divide-slate-100" data-testid="family-links">
@@ -117,7 +117,7 @@ export function FamilyLinks({ links }: { links: AdminFamilyLink[] }) {
                 className={secondaryButtonClass}
                 disabled={busy === key}
                 onClick={async () => {
-                  if (!(await askConfirm({ message: `Remove ${l.parentName}'s access to ${l.studentName}? ${l.studentName} can make a new family code to link them again.`, action: "Remove access" }))) return;
+                  if (!(await askConfirm({ message: `Remove ${l.parentName}'s access to ${l.studentName}? ${l.studentName} can make a new observer code to add them again.`, action: "Remove access" }))) return;
                   start(async () => {
                     setBusy(key);
                     setError(null);

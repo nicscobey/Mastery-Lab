@@ -15,7 +15,7 @@ import { SignOutButton } from "@/app/ui/sign-out-button";
 function roleLabel(user: { isAdmin: boolean; isTeacher: boolean; isParent: boolean }) {
   if (user.isTeacher) return "Teacher";
   if (user.isAdmin) return "Admin";
-  if (user.isParent) return "Parent";
+  if (user.isParent) return "Observer";
   return "Student";
 }
 
@@ -69,7 +69,7 @@ async function RoleNav({ slim }: { slim: boolean }) {
   if (!user) return <NavLinks slim={slim} />;
   if (!user.isTeacher) {
     const courses = await getStudentCourses(user.id);
-    // A parent in no class of their own: Home is their Family page; a student who is also a parent gets Family.
+    // An observer in no class of their own has only Students; a student who is also an observer gets it too.
     if (user.isParent && courses.length === 0 && !user.isAdmin) return <NavLinks slim={slim} parentOnly />;
     return <NavLinks slim={slim} classes={courses.map((c) => ({ id: c.id, name: c.name }))} family={user.isParent} admin={user.isAdmin} />;
   }

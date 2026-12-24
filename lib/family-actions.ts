@@ -4,8 +4,8 @@ import { revalidatePath } from "next/cache";
 import { explain } from "@/lib/db-errors";
 import { createClient } from "@/lib/supabase/server";
 
-// Family access (docs/roles-design.md §3): a student makes a one-use code; a
-// parent enters it. The RPCs check roles, rate-limit guesses and keep only
+// Observers (docs/roles-design.md §3): a student makes a one-use code; their
+// observer enters it. The RPCs check roles, rate-limit guesses and keep only
 // the code's hash.
 
 export type MakeCodeResult = { code?: string; expiresAt?: string; error?: string };
@@ -23,7 +23,7 @@ export async function makeFamilyCode(): Promise<MakeCodeResult> {
 export async function linkFamilyCode(_prev: LinkResult, form: FormData): Promise<LinkResult> {
   const code = String(form.get("code") ?? "").trim();
   if (!/^[A-Za-z0-9\s-]{6,12}$/.test(code)) {
-    return { error: "Family codes are 6 letters and numbers. Check the code your student gave you and try again." };
+    return { error: "Observer codes are 6 letters and numbers. Check the code your student gave you and try again." };
   }
   const supabase = await createClient();
   const { data, error } = await supabase.rpc("link_family_code", { p_code: code });
@@ -35,7 +35,7 @@ export async function linkFamilyCode(_prev: LinkResult, form: FormData): Promise
   if (r.status === "invalid") {
     return {
       error:
-        "That code didn't work. Codes work once and for 7 days. Ask your student to make a new one in their Profile, under Family access.",
+        "That code didn't work. Codes work once and for 7 days. Ask your student to make a new one in their Profile, under Observers.",
     };
   }
   revalidatePath("/", "layout");
