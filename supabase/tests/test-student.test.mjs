@@ -27,7 +27,7 @@ const READS_ENROLLMENTS = [
   'public.class_post_unseen', 'public.class_star_activity', 'public.closed_units', 'public.dismiss_attention',
   'public.dismiss_hand_in_attention', 'public.dismiss_watch', 'public.extend_student_deadline', 'public.finalize_assignment',
   'public.get_assessment_live', 'public.join_class', 'public.late_work_closed', 'public.let_student_try_code_again',
-  'public.mark_video_watched', 'public.move_student_period', 'public.my_class_grade', 'public.my_missed_work',
+  'public.mark_video_watched', 'public.move_student_period', 'public.my_class_grade', 'public.my_class_grades', 'public.my_grades_page', 'public.my_missed_work',
   'public.my_new_results', 'public.my_no_school_days', 'public.my_scores', 'public.my_semester_grades',
   'public.my_star_extra_credit', 'public.my_stars', 'public.my_test_skills', 'public.my_upcoming_work',
   'public.observer_class_grades', 'public.observer_work', 'public.open_test_student', 'public.parent_student_view', 'public.period_race',

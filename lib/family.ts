@@ -117,3 +117,7 @@ export async function getStudentObservers(studentId: string): Promise<StudentObs
   const o = data as { joined: { name: string; email: string; linked_at: string }[]; invited: RawInvited[] };
   return { joined: o.joined.map((p) => ({ name: p.name, email: p.email, linkedAt: p.linked_at })), invited: o.invited.map(toInvited) };
 }
+
+/** Their classes, once each, in the order the student's own list has them. */
+export const observedCourses = (view: FamilyStudentView | null): { id: string; name: string }[] =>
+  [...new Map((view?.classes ?? []).map((c) => [c.courseId, { id: c.courseId, name: c.course }])).values()].sort((a, b) => a.name.localeCompare(b.name));

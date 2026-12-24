@@ -71,8 +71,37 @@ see anything the student can't, or sooner. Nothing is recorded as the student.
 In the code and the database the role is still `parent` and the addresses `/family`:
 only the words people read changed.
 
+## 4a. Grades over time
+
+Asked for by Nic, who approved the drawings (Dec 24, 2026): one graph with every class,
+color-coded, with classes and dates to choose. Observers still open on their Home.
+
+- **Where:** a student's Grades tab shows that class, after "What to do next", with a link
+  to every class on one graph (`/grades-over-time`). An observer gets there from a link
+  under the classes on Home (`/family/[studentId]/grades`), and it has the way back.
+- **Nothing is stored.** `lib/grades-over-time.ts` works out what each item counted as, and
+  when that changed, then runs the real grade calculation (`gradeFrom`) for each moment. The
+  last moment of every item is the real one, so a line always ends on the real grade.
+- **What moves it:** a score the day it could first be seen; missing work the day it was due,
+  until it's handed in; what the teacher changed (`grade_log`), the day they changed it.
+  Practice counts what it was when due, then what it became. Excused work is left out all along.
+- **Each semester or quarter is its own line,** and a closed one ends on its saved grade. Not
+  shared yet: no line. Grades that carry on all year are one line.
+- **Fewer than 5 scores:** no line yet, and the first part of a line, before its fifth score,
+  is dotted. That part doesn't stretch the scale, so one early 0% can't flatten every line.
+- **Every class keeps one color and one shape** (its place in the student's list, by name),
+  picked so every pair can be told apart by people who are color-blind. Two classes with the
+  same grade share a line in two colors. There's no overall average.
+- **Not only a picture:** a sentence on top, the classes in words below, Earlier and Later
+  buttons for the keyboard, and every change as a list. Days are the viewer's own.
+- **Can't be known:** earlier points, weights and drop rules (today's are used all along), and
+  the earlier score of work that was graded or handed in again (only the last one is there).
+
+`my_grades_page` adds `history` (`private.grade_item_history`). A score that isn't shared
+says nothing there, not even that the teacher changed it, and a change made before the share
+is given the share's time. Never a teacher's name or note, or anyone else's score.
+
 ## 5. Not built
 
-- Marking which score a change came from on a chart over time.
 - Observers' weekly summary by email (docs/roadmap.md).
 - "What if" for several classes at once.

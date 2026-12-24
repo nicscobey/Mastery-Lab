@@ -19,6 +19,7 @@ type RawSaved = { term: number; waiting: boolean; grade: { percent: unknown; let
 type RawPage = Raw & { closed: RawSaved[] };
 const toPage = (raw: RawPage, term: Term | null) =>
   toStudentClassGrade(raw, term, raw.closed.map((c): ClosedGrade => ({ term: toTerm(c.term) ?? 1, waiting: c.waiting === true, grade: c.grade ? fromSaved(c.grade) : null })));
+const byClass = (data: unknown) => new Map(Object.entries((data ?? {}) as Record<string, RawPage>).map(([id, raw]) => [id, toPage(raw, null)]));
 
 /** The signed-in student's own class grade. Call after requireUser(), inside <Suspense>. */
 export async function getMyClassGrade(courseId: string, term: Term | null = null): Promise<StudentClassGrade> {
@@ -27,6 +28,15 @@ export async function getMyClassGrade(courseId: string, term: Term | null = null
   const { data, error } = await supabase.rpc("my_grades_page", { p_course_id: courseId });
   if (error || !data) throw new Error("Could not load your grades.");
   return toPage(data as RawPage, term);
+}
+
+/** The student's own grade in each of their classes, by class. Call after requireUser(), inside <Suspense>. */
+export async function getMyClassGrades(): Promise<Map<string, StudentClassGrade>> {
+  await io();
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("my_class_grades");
+  if (error) throw new Error("Could not load your grades.");
+  return byClass(data);
 }
 
 /** The same, for an observer linked to the student: what the student sees, never more. Null without a link. Call after requireUser(). */
@@ -44,7 +54,7 @@ export const getObservedGrades = cache(async (studentId: string): Promise<Map<st
   const supabase = await createClient();
   const { data, error } = await supabase.rpc("observer_class_grades", { p_student_id: studentId });
   if (error) throw new Error("Could not load this student's grades.");
-  return new Map(Object.entries((data ?? {}) as Record<string, RawPage>).map(([id, raw]) => [id, toPage(raw, null)]));
+  return byClass(data);
 });
 
 /** One student's class grade, for the class's teacher. Call after requireTeacher(). */

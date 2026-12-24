@@ -194,7 +194,7 @@ const RPCS = [
   'unsee_class_post', 'family_class_news', 'read_all_news', 'open_news', 'save_news_choices', 'set_show_seen', 'dismiss_student_from_home',
   'dismiss_from_home', 'put_back_on_home', 'teacher_day', 'teacher_dated_work', 'teacher_news_events', 'my_scores',
   // The Grades page: the student's, a linked observer's, and how the class did on a score.
-  'mark_grades_seen', 'my_grades_page', 'my_score_comparison', 'observer_class_grades', 'observer_grades_page', 'observer_score_comparison',
+  'mark_grades_seen', 'my_class_grades', 'my_grades_page', 'my_score_comparison', 'observer_class_grades', 'observer_grades_page', 'observer_score_comparison',
   'observer_missed_skills', 'observer_missed_work',
   'set_hide_comparisons', 'set_score_comparison',
   // Rubrics (docs/review/rubrics.md).

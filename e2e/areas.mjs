@@ -87,6 +87,7 @@ export const SPEC_PAGES = {
   '86-admin.both': ['login', 'admin'],
   '86-observers.both': ['', 'login', 'join/**', 'joined', 'sign-in-link/**', 'new-password', 'observers/**', 'family/**', 'admin', 'profile', 'classes/*/students/*/**'],
   '87-grades-page.both': ['login', '', 'classes/*/grades/**', 'classes/*/settings/**', 'family/**'],
+  '87-grades-over-time.both': ['login', '', 'grades-over-time', 'classes/*/grades/**', 'family/**'],
   '87-some-students.both': ['login', '', 'classes/*', 'classes/*/overview/**', 'classes/*/work/**', 'classes/*/students', 'classes/*/teams/**', 'classes/*/grades/**', 'classes/*/tests/**', 'classes/*/practice/**', 'classes/*/labs/*', 'classes/*/videos/**', 'classes/*/hand-ins/**', 'hand-ins/*/**', 'print/groups/**'],
   '87-class-grade.both': ['login', 'classes/*', 'classes/*/grades/**', 'classes/*/students/*/**'],
   '83-rubrics.both': ['login', 'classes/*/rubrics/**', 'classes/*/hand-ins/**', 'hand-ins/*/**', 'print/**', 'classes/*/grades/**', 'family/**'],

@@ -205,7 +205,7 @@ async function StudentGrades({ studentId, name, id, semester }: { studentId: str
   return (
     <div className="space-y-4">
       <StudentClassHeader course={course} tab="grades" aside={<PrintPage />} />
-      <MyGradesPage g={grade} student={name} courseId={id} missed={missed} />
+      <MyGradesPage g={grade} student={name} courseId={id} missed={missed} classes={courses} />
     </div>
   );
 }
