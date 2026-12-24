@@ -250,6 +250,10 @@ click), and print the quiz with its key.
 - **Click the picture:** when a question has several right areas, a click in any
   of them is right, because the file doesn't say what Canvas did. A note asks
   you to check. A question with an oval area stays behind.
+- **Matching, order and sort with nothing written above them** come over with a
+  plain question, such as "Match each item with its answer." (added Dec 24,
+  2026: older courses have these, and they used to stay behind as "no text").
+  The review says how many, so you can reword them.
 - **Essays** keep their word limits and spell-check setting. Canvas's grading
   notes, or the feedback students got, go to "What you're looking for".
 - **File uploads** become Paper or file, and take a PDF, photo or Word file.
