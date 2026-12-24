@@ -135,6 +135,7 @@ test('every kind of thing with an id is known, so nothing can be named that isn\
     assessment_assignment_changes: 'never given to a function', class_posts: 'known by the periods it is for',
     office_staff: 'the office\'s', observer_invitations: 'the office\'s', observer_invitation_students: 'the office\'s', observer_sign_in_links: 'the office\'s',
     observer_events: 'the office\'s',
+    class_copies: 'undo_class_copy asks for the class it was copied into', planned_classes: 'the office\'s',
     help_notes: 'the sender\'s own, and the office\'s', question_notes: 'its functions ask for each one\'s class',
   };
   const tables = await s.owner(`select c.table_name as name from information_schema.columns c join information_schema.tables t using (table_schema, table_name)

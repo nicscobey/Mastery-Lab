@@ -5,7 +5,7 @@
 import test, { after, before } from 'node:test';
 import assert from 'node:assert/strict';
 import { Session } from './lib/db.mjs';
-import { createAdmin, createTeacher, createUser, enrollStudent } from './lib/fixtures.mjs';
+import { asClassMaker, createAdmin, createTeacher, createUser, enrollStudent } from './lib/fixtures.mjs';
 
 let s;
 let teacher;
@@ -23,7 +23,7 @@ after(async () => {
 });
 
 const rejects = (promise, code) => assert.rejects(promise, (e) => (assert.equal(e.code, code, e.message), true));
-const newCourse = async (uid = teacher) => (await s.as(uid, `select public.create_course('Kitchen', 'chemistry', '2026-27', array['Period 1', 'Period 2']) as id`))[0].id;
+const newCourse = async (uid = teacher) => (await asClassMaker(s, uid, `select public.create_course('Kitchen', 'chemistry', '2026-27', array['Period 1', 'Period 2']) as id`))[0].id;
 const base = { target: null, questions: 0, notes: [], skipped: [], include: true, unit_source_id: null };
 const level = (name, n) => ({ name, min: n, max: n, desc: '' });
 const rubric = (id, title, points, extra = {}) => ({
