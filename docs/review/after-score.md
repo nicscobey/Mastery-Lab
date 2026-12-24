@@ -67,7 +67,11 @@ tests (the same one can't run there); all 832 database tests in one run, none fa
 `96` to `98`, `99-canvas-grade-setup`). Joining also fixed one thing: a score typed over a
 quiz or test in Grades no longer promises points back.
 
-**Still to run before it's live:** GitHub's full checks (WebKit too), and Mac-only.
+**Live Dec 24, 2026** (`291424f`): [GitHub, all jobs](https://github.com/nicscobey/Mastery-Lab/actions/runs/51562048125) passed (browser 762, 0 failed;
+database 832; unit 1,011), and Mac-only 72 passed, 0 failed. One Units test (`02-units` 14a)
+failed the first time and passed when run again: it reloaded the page before a save had
+finished. All 42 functions on the live database match the migrations, no stored answer or
+score changed, and points back is off everywhere.
 
 ## Hand test
 
