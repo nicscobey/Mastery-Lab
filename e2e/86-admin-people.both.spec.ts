@@ -99,6 +99,7 @@ test("2. turning off sign-in ends it everywhere, and back on lets them in", asyn
   await ask.getByRole("button", { name: "Turn off sign-in" }).click();
   await expect(page.getByTestId("sign-in-status")).toContainText("Kim’s sign-in is off.");
   await expect(page.getByTestId("admin-changes")).toContainText("Sign-in turned off");
+  await expect(page.getByTestId("toast")).toContainText("Kim’s sign-in is off.");
 
   // The computer Kim is already signed in on, then a new try.
   await kim.goto("/");
@@ -158,7 +159,11 @@ test("4. a teacher's page: admin on and off, and the warning before turning off 
   await openPerson(page, "Ms. Rivera");
   await pick(page, "Turn off sign-in");
   await expect(page.getByTestId("turn-off")).toContainText("Ms. Rivera still has 1 class, with 1 student.");
-  await page.getByTestId("turn-off").getByRole("button", { name: "Cancel" }).click();
+  await page.getByTestId("turn-off").getByRole("button", { name: "Turn off anyway" }).click();
+  await page.getByTestId("toast").getByRole("button", { name: "Undo" }).click();
+  await expect(page.getByTestId("sign-in-status")).toContainText("Ms. Rivera can sign in.");
+  // Sign-ins are timed to the second: one made in the same second as the turning off is ended with the others.
+  await page.waitForTimeout(1_100);
 
   const box = page.getByRole("checkbox", { name: /is an admin/ });
   await box.click();

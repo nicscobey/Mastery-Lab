@@ -46,6 +46,9 @@ Nothing is deleted. Classes, work and scores stay, and it can be turned back on.
 - **Limit:** the live connection (Supabase Realtime) and a picture link already open don't go
   through that check. They end within an hour, when the sign-in runs out.
 
+Sign-ins are timed to the second. Someone who signs in within the same second as being signed out
+is signed out too, and signs in again.
+
 ## 5. Safeguards
 
 - Every function checks the admin role itself, and locks the person while it works.

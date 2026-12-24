@@ -2,6 +2,7 @@ import { Suspense } from "react";
 import { redirect } from "next/navigation";
 import { PageTabs } from "@/app/ui/page-tabs";
 import { PageTop } from "@/app/ui/page-top";
+import { ToastProvider } from "@/app/ui/toast";
 import { requireUser } from "@/lib/auth";
 
 // Admin's parts (docs/admin-pages-design.md): the same top on each.
@@ -25,7 +26,9 @@ export function AdminPageFrame({ tab, actions, children }: { tab: AdminTab; acti
         </div>
         <PageTabs tabs={TABS} current={tab} label="Admin" shared />
       </PageTop>
-      <Suspense fallback={<div aria-busy="true" aria-label="Loading Admin" className="panel h-64" />}>{children}</Suspense>
+      <Suspense fallback={<div aria-busy="true" aria-label="Loading Admin" className="panel h-64" />}>
+        <ToastProvider>{children}</ToastProvider>
+      </Suspense>
     </main>
   );
 }
