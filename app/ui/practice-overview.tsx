@@ -78,7 +78,7 @@ const attemptStatus: Record<string, string> = {
 };
 
 /** The student's view of an assignment: progress per skill and practice. */
-export function PracticeOverview({ overview: a, back }: { overview: Overview; back?: React.ReactNode }) {
+export function PracticeOverview({ overview: a, ended = false, back }: { overview: Overview; /** Its class has ended: nothing more to do. */ ended?: boolean; back?: React.ReactNode }) {
   const mastered = a.objectives.filter((o) => o.mastered).length;
   return (
     <>
@@ -171,11 +171,15 @@ export function PracticeOverview({ overview: a, back }: { overview: Overview; ba
         <div className="space-y-6">
           <Card className="p-5">
             <h2 className="panel-title">Practice</h2>
-            <p className="mt-1 mb-4 text-sm text-slate-600">
+            <p className="mt-1 mb-4 text-sm text-slate-600" hidden={ended}>
               Cards keep coming until you end the session, mixing your skills. Questions come back so you can
               show you&rsquo;ve got them, and get faster.
             </p>
-            {a.gradeLocked && a.afterLock === "closed" ? (
+            {ended ? (
+              <p className="mt-1 text-sm" data-testid="practice-ended">
+                This class has ended, so practice is closed. Your sessions and skills are still here.
+              </p>
+            ) : a.gradeLocked && a.afterLock === "closed" ? (
               <p className="text-sm font-medium text-slate-700" data-testid="practice-closed">
                 This practice has closed.
               </p>

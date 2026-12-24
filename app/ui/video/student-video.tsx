@@ -33,10 +33,10 @@ import { formatTime, lengthLabel, playRange, VIDEO_STATUS_LABELS, watchButtonLab
 // header line says whether they're saved. Finished: a receipt with the
 // score and each question, and "Rewatch with answers".
 
-export function StudentVideo({ video, questions, now, back }: { video: MyVideo; questions: StudentQuestions | null; now: number; back?: React.ReactNode }) {
+export function StudentVideo({ video, questions, now, back, ended = false }: { /** Its class has ended: watch it again, and nothing is saved. */ ended?: boolean; video: MyVideo; questions: StudentQuestions | null; now: number; back?: React.ReactNode }) {
   const player = useRef<PlayerHandle>(null);
   const range = playRange(video);
-  const saver = useProgressSaver(video.source === "drive" ? null : video.id);
+  const saver = useProgressSaver(ended || video.source === "drive" ? null : video.id);
   const [status, setStatus] = useState(video.status);
   const [length, setLength] = useState(watchLength(video));
   const [driveError, setDriveError] = useState<string | null>(null);
@@ -83,6 +83,7 @@ export function StudentVideo({ video, questions, now, back }: { video: MyVideo; 
     : VIDEO_STATUS_LABELS[watched ? "watched" : status];
 
   const startLabel = (() => {
+    if (ended) return "Watch";
     const base = watchButtonLabel(hasQuestions ? (finished ? "watched" : status === "watched" ? "in_progress" : status) : watched ? "watched" : status, resumeAt, range.start);
     return hasQuestions && !finished && base.startsWith("Keep") ? `${base} · ${answeredCount} of ${list.length} answered` : base;
   })();
@@ -177,7 +178,7 @@ export function StudentVideo({ video, questions, now, back }: { video: MyVideo; 
               <span>Not graded</span>
             </>
           )}
-          {video.source !== "drive" && <SaveLine state={saver.state} />}
+          {video.source !== "drive" && !ended && <SaveLine state={saver.state} />}
         </p>
       </PageTop>
 
@@ -200,7 +201,7 @@ export function StudentVideo({ video, questions, now, back }: { video: MyVideo; 
         </div>
       )}
 
-      {video.source !== "drive" && (
+      {video.source !== "drive" && !ended && (
         <ul className="list-disc space-y-1 pl-5 text-sm text-slate-700">
           {hasQuestions && <li>The video pauses for each question.</li>}
           {hasQuestions && <li>Miss one? Rewatch that part and try again.</li>}
@@ -262,7 +263,7 @@ export function StudentVideo({ video, questions, now, back }: { video: MyVideo; 
           initialPosition={resumeAt}
           initialFurthest={video.furthestSeconds ?? range.start}
           limitSkips
-          questions={list.map((q) => ({ id: q.id, at: q.at, done: q.done }))}
+          questions={(ended ? list.filter((q) => q.done) : list).map((q) => ({ id: q.id, at: q.at, done: q.done }))}
           onQuestion={hasQuestions ? (id) => setOpenId(id) : undefined}
           onDuration={(d) => {
             if (video.durationSeconds === null) setLength(watchLength({ ...video, durationSeconds: Math.round(d) }));

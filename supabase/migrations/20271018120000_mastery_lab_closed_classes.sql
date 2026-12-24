@@ -220,6 +220,8 @@ AS $function$
   select coalesce((
     select private.results_released(at.id) and aa.show_answers and not private.questions_put_away(aa.id)
            and (at.practice
+                -- An ended class has closed for everyone.
+                or private.class_closed(aa.class_id)
                 or ((private.test_answers_open(aa.id)
                      or (aa.results_release = 'manual' and aa.results_released_at is not null))
                     -- §7: right answers only after the class's last attempt (or once it has
@@ -312,6 +314,13 @@ begin
     'attempt_number', v_at.attempt_number,
     -- The year has closed and the teacher keeps the questions: the page says so.
     'questions_put_away', private.questions_put_away(v_aa.id),
+    -- What the teacher wrote stays. One scored with a rubric comes with it, below.
+    'notes', case when private.questions_put_away(v_aa.id) and v_aa.show_answers then (
+      select jsonb_agg(jsonb_build_object('position', i.position, 'comment', g.comment) order by i.position)
+        from public.assessment_attempt_items i
+        join public.assessment_answer_grades g on g.attempt_id = i.attempt_id and g.question_id = i.question_id
+       where i.attempt_id = v_at.id and nullif(btrim(g.comment), '') is not null
+         and not exists (select 1 from public.question_specs s where s.question_id = i.question_id and s.spec ? 'rubric')) end,
     'answers', case when private.attempt_answers_shown(v_at.id) then (
       select jsonb_agg(jsonb_build_object(
                'position', i.position,
@@ -841,12 +850,58 @@ begin
 end;
 $$;
 
+-- Looking back, for a student and whoever observes them: each class's grade, and which year each class is from.
+create function public.my_class_grades()
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_uid    uuid := private.require_role('student');
+  v_course uuid;
+  v_out    jsonb := '{}'::jsonb;
+begin
+  for v_course in
+    select distinct c.course_id
+      from public.class_enrollments ce join public.classes c on c.id = ce.class_id and c.archived_at is null
+     where ce.student_id = v_uid and ce.status = 'active'
+  loop
+    v_out := v_out || jsonb_build_object(v_course, public.my_grades_page(v_course));
+  end loop;
+  return v_out;
+end;
+$$;
+
+create function public.observed_class_years(p_student_id uuid)
+returns jsonb
+language plpgsql
+stable security definer
+set search_path = ''
+as $$
+declare
+  v_uid uuid := private.require_user();
+begin
+  if p_student_id is null
+     or not private.user_has_role(v_uid, 'parent')
+     or not exists (select 1 from public.parent_links l where l.parent_id = v_uid and l.student_id = p_student_id) then
+    return '{}'::jsonb;
+  end if;
+  return coalesce((select jsonb_object_agg(co.id, jsonb_build_object('school_year', co.school_year, 'closed_at', co.closed_at))
+                     from public.courses co
+                    where exists (select 1 from public.class_enrollments ce join public.classes c on c.id = ce.class_id and c.archived_at is null
+                                   where c.course_id = co.id and ce.student_id = p_student_id and ce.status = 'active')), '{}'::jsonb);
+end;
+$$;
+
 revoke all on function
-  private.course_closed(uuid), private.class_closed(uuid), private.skill_closed(uuid), private.row_closed(text, jsonb), private.tg_closed_class(),
+  private.course_closed(uuid), private.class_closed(uuid), private.skill_closed(uuid), private.row_closed(text, jsonb), private.tg_closed_class(), private.tg_grade_without_reason(),
   private.questions_put_away(uuid), public.show_questions_after_close(uuid, boolean), public.show_test_questions_after_close(uuid, boolean),
-  public.ask_to_change_grade(uuid, integer, uuid, numeric, text, text), public.admin_remind_teachers(integer, text)
+  public.ask_to_change_grade(uuid, integer, uuid, numeric, text, text), public.admin_remind_teachers(integer, text),
+  public.my_class_grades(), public.observed_class_years(uuid)
   from public, anon, authenticated, service_role;
 grant execute on function
   public.show_questions_after_close(uuid, boolean), public.show_test_questions_after_close(uuid, boolean),
-  public.ask_to_change_grade(uuid, integer, uuid, numeric, text, text), public.admin_remind_teachers(integer, text)
+  public.ask_to_change_grade(uuid, integer, uuid, numeric, text, text), public.admin_remind_teachers(integer, text),
+  public.my_class_grades(), public.observed_class_years(uuid)
   to authenticated;

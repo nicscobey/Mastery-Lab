@@ -3,7 +3,7 @@ import { gradeFrom, isIn, type GradeExtra, type GradeInputs } from "@/lib/grade-
 import { getLab } from "@/lib/labs/registry";
 import { toLetters } from "@/lib/letters";
 import type { GradeMark, ScoreChange } from "@/lib/score-changes";
-import { semesterOf, shownTerm, toPlace, toTerms, type Term, type Terms } from "@/lib/semesters";
+import { semesterOf, shownTerm, termsOf, toPlace, toTerms, type Term, type Terms } from "@/lib/semesters";
 
 // One student's class grade, shaped from what the database sends
 // (lib/class-grade-data.ts reads it). No database or framework imports, so
@@ -164,6 +164,20 @@ const toItem = (r: RawItem): ClassGradeItem => ({
   term: toPlace(r.term),
   part: toPlace(r.part),
 });
+
+/** A grade in a list of classes: a semester's, or the class's. "waiting": a score in it isn't shared yet. */
+export type GradeLine = { term: Term | null; overall: number | null; letter: string | null; waiting: boolean };
+
+/** Each semester's grade (and the year's), or the class's one. */
+export function gradeLines(g: StudentClassGrade, closed: ClosedGrade[]): GradeLine[] {
+  const terms = termsOf(g.terms).filter((t) => t < 10 || t === 20);
+  if (terms.length === 0) return [{ term: null, overall: g.grade.overall, letter: g.grade.letter, waiting: g.closed === "waiting" }];
+  return terms.map((term) => {
+    const was = closed.find((c) => c.term === term);
+    const { overall, letter } = was ? (was.grade ?? classGrade(g.setup, [])) : gradeFrom(g.inputs, term);
+    return { term, overall, letter, waiting: was?.waiting === true };
+  });
+}
 
 export type ClosedGrade = { term: Term; waiting: boolean; grade: ClassGrade | null };
 

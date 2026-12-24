@@ -4,10 +4,16 @@ import { Suspense } from "react";
 import { Card } from "@/app/ui/card";
 import { JoinClassForm } from "@/app/ui/join-class-form";
 import { MyClasses } from "@/app/ui/my-classes";
+import { HomePanel } from "@/app/ui/home/panels";
+import { PastClasses } from "@/app/ui/past-classes";
 import { StudentClassList } from "@/app/ui/student-class-list";
 import { requireUser } from "@/lib/auth";
+import { getMyClassGrades } from "@/lib/class-grade-data";
 import { getClassYears } from "@/lib/class-copy-data";
 import { getStudentClasses, getTeacherCourses } from "@/lib/classes";
+import { classPath } from "@/lib/paths";
+import { formatSchoolYear, schoolYearFor } from "@/lib/school-year";
+import { inUse } from "@/lib/student-pages-data";
 
 export const metadata: Metadata = {
   title: "My Classes",
@@ -56,17 +62,37 @@ async function TeacherClasses({ userId, isAdmin, choose }: { userId: string; isA
 }
 
 async function StudentClasses({ userId, testStudent }: { userId: string; testStudent: boolean }) {
-  const classes = await getStudentClasses(userId);
+  const [classes, grades] = await Promise.all([getStudentClasses(userId), getMyClassGrades()]);
+  const thisYear = schoolYearFor(new Date());
+  const now = classes.filter((c) => inUse(c.schoolYear, c.closedAt));
+  const past = classes.filter((c) => !inUse(c.schoolYear, c.closedAt));
 
   return (
     <>
       <PageTop>
-        <h1 className="page-title">My Classes</h1>
+        <h1 className="page-title">Classes</h1>
       </PageTop>
-      <div className="mt-8 grid gap-6 md:grid-cols-[1fr_18rem]">
-        <Card title="Your classes">
-          <StudentClassList classes={classes} />
-        </Card>
+      <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_20rem]">
+        <div className="space-y-4">
+          <HomePanel title={`${formatSchoolYear(thisYear)} · This year`} testId="classes-now">
+            <StudentClassList classes={now} grades={grades} />
+          </HomePanel>
+          <PastClasses
+            title="Past years"
+            note="Look back at anything you did: your work, your teacher’s notes and your grades."
+            classes={past.map((c) => ({
+              id: c.id,
+              courseId: c.courseId,
+              name: c.name,
+              teacher: c.teacherName,
+              period: c.section,
+              schoolYear: c.schoolYear ?? thisYear,
+              href: classPath(c.courseId),
+              note: c.status === "removed" ? "Removed" : c.archived ? "Archived" : undefined,
+            }))}
+            grades={grades}
+          />
+        </div>
         {!testStudent && (
           <Card className="self-start p-5">
             <h2 className="text-base font-semibold text-slate-900">Join a class</h2>

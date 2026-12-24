@@ -19,11 +19,15 @@ export type FamilyDueItem = {
 };
 
 export type FamilyClass = { courseId: string; course: string; period: string; teacher: string; /** Past due and not finished. */ missing: number };
+/** A class from a year before, or one an admin closed. */
+export type FamilyPastClass = FamilyClass & { schoolYear: string; closedAt: string | null };
 export type FamilySkill = { courseId: string; skill: string; status: "proficient" | "developing" };
 
 export type FamilyStudentView = {
   name: string;
+  /** This school year's. */
   classes: FamilyClass[];
+  past: FamilyPastClass[];
   due: FamilyDueItem[];
   skills: FamilySkill[];
 };

@@ -13,6 +13,7 @@ export const PROFICIENCY_SENTENCE = `A skill is proficient when you've answered 
 
 export function MySkills({ course }: { course: StudentCourse }) {
   const { skills } = course;
+  const ended = Boolean(course.ended);
   const proficient = skills.filter((s) => s.state === "proficient");
   const developing = skills.filter((s) => s.state === "developing").sort(byMostNeeded);
   const notStarted = skills.filter((s) => s.state === "not_started");
@@ -52,10 +53,10 @@ export function MySkills({ course }: { course: StudentCourse }) {
       </Card>
 
       {developing.length > 0 && (
-        <Card title="Practice next" description="These need the most work. Start at the top.">
+        <Card title={ended ? `Developing (${developing.length})` : "Practice next"} description={ended ? undefined : "These need the most work. Start at the top."}>
           <ul className="divide-y divide-slate-100" data-testid="practice-next">
             {developing.map((s) => (
-              <PracticeNextRow key={s.id} skill={s} unit={s.unitId ? (unitTitle.get(s.unitId) ?? null) : null} />
+              <PracticeNextRow key={s.id} skill={s} ended={ended} unit={s.unitId ? (unitTitle.get(s.unitId) ?? null) : null} />
             ))}
           </ul>
         </Card>
@@ -72,7 +73,7 @@ export function MySkills({ course }: { course: StudentCourse }) {
                     <p className="text-sm text-slate-500">{unitTitle.get(s.unitId)}</p>
                   )}
                 </div>
-                {s.assignmentId && (
+                {s.assignmentId && !ended && (
                   <Link href={assignmentPath(s.assignmentId)} className={secondaryButtonClass}>
                     Start
                   </Link>
@@ -131,7 +132,7 @@ export function TestStudy({
   );
 }
 
-function PracticeNextRow({ skill, unit }: { skill: StudentSkill; unit: string | null }) {
+function PracticeNextRow({ skill, unit, ended }: { skill: StudentSkill; unit: string | null; ended: boolean }) {
   return (
     <li className="grid gap-3 px-5 py-4 lg:grid-cols-[minmax(0,1fr)_20rem_20rem] lg:items-center" data-testid="practice-next-row">
       <div className="min-w-0">
@@ -151,9 +152,9 @@ function PracticeNextRow({ skill, unit }: { skill: StudentSkill; unit: string | 
       <div className="flex items-center justify-between gap-4 lg:justify-end">
         <p className="text-sm sm:whitespace-nowrap text-slate-700" data-testid="how-close">
           <span className="font-semibold tabular-nums">{rightOfText(skill.marks)}</span>{" "}
-          · {howCloseText(skill.needed)}
+          {!ended && <>· {howCloseText(skill.needed)}</>}
         </p>
-        {skill.assignmentId && (
+        {skill.assignmentId && !ended && (
           <Link href={assignmentPath(skill.assignmentId)} className={primaryButtonClass}>
             Practice
           </Link>
@@ -179,8 +180,8 @@ function GoingWell({ course, proficient }: { course: StudentCourse; proficient: 
 
   return (
     <Card
-      title={`Going well · proficient (${proficient.length})`}
-      description="Practice any of these again to keep them sharp."
+      title={course.ended ? `Proficient (${proficient.length})` : `Going well · proficient (${proficient.length})`}
+      description={course.ended ? undefined : "Practice any of these again to keep them sharp."}
     >
       <div className="divide-y divide-slate-100" data-testid="going-well">
         {groups.map((g) => (

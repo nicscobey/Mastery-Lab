@@ -1,5 +1,6 @@
 "use client";
 
+import type { EndedClass } from "@/lib/student-pages-data";
 import { PageTop } from "@/app/ui/page-top";
 import { useRouter } from "next/navigation";
 import { useEffect, useId, useRef, useState, useTransition } from "react";
@@ -65,7 +66,7 @@ function uuid() {
   return crypto.randomUUID();
 }
 
-export function StudentHandIn({ handIn, studentId, version = null, now, back, lateClosed = false }: { handIn: MyHandIn; studentId: string; /** Which version of the instructions this is. */ version?: string | null; now: number; back?: React.ReactNode; /** Its semester is closed to late work. */ lateClosed?: boolean }) {
+export function StudentHandIn({ handIn, studentId, version = null, now, back, lateClosed = false, ended = null }: { handIn: MyHandIn; studentId: string; /** Which version of the instructions this is. */ version?: string | null; now: number; back?: React.ReactNode; /** Its semester is closed to late work. */ lateClosed?: boolean; /** Its class has ended. */ ended?: EndedClass | null }) {
   const closed = lateClosed || (handIn.closeAt !== null && Date.parse(handIn.closeAt) <= now);
   const late = !handIn.excused && handIn.dueAt !== null && Date.parse(handIn.dueAt) < now;
   const latest = handIn.versions[0] ?? null;
@@ -132,7 +133,7 @@ export function StudentHandIn({ handIn, studentId, version = null, now, back, la
       {showReceipt ? (
         <Receipt handIn={handIn} version={latest} closed={closed || handIn.excused} earlier={handIn.versions.slice(1)} />
       ) : handIn.excused ? null : lateClosed ? (
-        <LateClosedNote what="hand this in" />
+        <LateClosedNote what="hand this in" ended={ended} />
       ) : closed ? (
         <p className="rounded-lg border border-slate-200 bg-slate-50 px-4 py-3 text-sm text-slate-800" role="status" data-testid="hand-in-closed">
           Hand-ins for this closed <LocalTime value={handIn.closeAt!} />. Talk to your teacher if you still need to hand it in.

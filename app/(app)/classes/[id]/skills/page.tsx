@@ -9,7 +9,7 @@ import { findTeacherClass } from "@/lib/class-content";
 import { isUuid } from "@/lib/classes";
 import { classUnitsPath } from "@/lib/paths";
 import { getTestStudy } from "@/lib/student-home-data";
-import { getStudentCourses, resolveStudentClass } from "@/lib/student-pages-data";
+import { getStudentCourse, resolveStudentClass } from "@/lib/student-pages-data";
 
 export const metadata: Metadata = {
   title: "My skills",
@@ -38,7 +38,7 @@ async function Skills({ id, test }: { id: string; test: string | null }) {
   if (!found) notFound();
   if (found.kind === "period") redirect(`/classes/${found.courseId}/skills`);
   if (found.status !== "active") return <StudentClassGone name={found.name} archived={found.status === "archived"} />;
-  const course = (await getStudentCourses(user.id)).find((c) => c.id === id);
+  const course = await getStudentCourse(user.id, id);
   if (!course) notFound();
   // From Home's "Study N skills": the test's skills first (an unknown test is ignored).
   const study = test && isUuid(test) ? await getTestStudy(id, test) : null;
