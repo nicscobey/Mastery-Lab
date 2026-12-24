@@ -81,6 +81,13 @@ test("since last week: without the scores that came in", () => {
   // A change to an older score: back to what it was.
   const curved = page({ items: [item({ id: "u2", grade_pct: 80, score_pct: 80, curve: 5 })], times: { u2: times({ counted_at: ago(20), changed_at: ago(1) }) } });
   assert.equal(weekChange(curved, NOW)!.by, 5);
+  // A drop names what lowered it, not a good score from the same week.
+  const both = page({
+    items: [item({ id: "old", grade_pct: 80 }), item({ id: "good", grade_pct: 100 }), item({ id: "bad", grade_pct: 20 })],
+    times: { old: times({ counted_at: ago(20) }), good: times({ counted_at: ago(2) }), bad: times({ counted_at: ago(1) }) },
+  });
+  assert.deepEqual(weekChange(both, NOW)!.from, ["bad", "good"]);
+  assert.match(weekChangeText(weekChange(both, NOW)!), /^Down .* from bad and 1 more\.$/);
   // Everything is from this week: nothing to compare with.
   assert.equal(weekChange(page({ items: [item({ id: "u3", grade_pct: 91 })] }), NOW), null);
 });

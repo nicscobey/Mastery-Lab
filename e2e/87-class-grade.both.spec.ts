@@ -156,9 +156,11 @@ test("excusing work: the details or EX, the score kept but not counted, what the
   await expect(student.getByTestId("missing-items")).toHaveCount(0);
   await expect(items(student, "Extra practice")).toContainText("Excused");
   await expect(items(student, "Shared quiz")).toContainText("Excused");
+  await items(student, "Shared quiz").getByRole("button", { name: /Shared quiz/ }).click();
   await items(student, "Shared quiz").getByRole("link").click();
   await expect(student.getByTestId("excused-note")).toContainText("Your teacher excused you from this quiz: it won’t count toward your grade.");
   await student.goto(`/classes/${made.courseId}/grades`);
+  await items(student, "Extra practice").getByRole("button", { name: /Extra practice/ }).click();
   await items(student, "Extra practice").getByRole("link").click();
   await expect(student.getByTestId("excused-note")).toContainText("You can still practice.");
   await theirs.close();

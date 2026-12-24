@@ -177,10 +177,9 @@ test("5. a linked observer sees the same class, read-only, with its syllabus and
   await page.goto(`/family/${c.student.id}`);
   const row = page.getByTestId("family-classes").getByRole("link");
   await expect(row).toContainText("1 missing");
-  // With a grade, a class opens on Grades; Overview is the tab beside it.
+  await expect(row).toContainText("No grade yet");
+  // Without a grade yet, a class opens on Overview (87-grades-page has one with a grade).
   await row.click();
-  await expect(page).toHaveURL(new RegExp(`/family/${c.student.id}/classes/${c.courseId}/grades$`));
-  await page.getByRole("navigation", { name: "Class" }).getByRole("link", { name: "Overview" }).click();
   await expect(page).toHaveURL(new RegExp(`/family/${c.student.id}/classes/${c.courseId}$`));
   const all = page.getByTestId("family-class-page");
   await expect(all).toContainText("What Kim sees in this class");

@@ -41,7 +41,7 @@ async function ObservedGrades({ studentId, courseId, semester }: { studentId: st
   return (
     <div data-testid="family-grades-page">
       <FamilyClassHeader studentId={studentId} courseId={courseId} overview={overview} tab="grades" students={students} aside={<PrintPage />} />
-      <GradesPage g={grade} courseId={courseId} observed={{ studentId, name: firstNameOf(overview.student) }} />
+      <GradesPage g={grade} student={overview.student} courseId={courseId} observed={{ studentId, name: firstNameOf(overview.student) }} />
     </div>
   );
 }

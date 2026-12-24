@@ -51,7 +51,7 @@ export default function GradesPage({ params, searchParams }: PageProps<"/classes
 
 async function Grades({ courseId, query }: { courseId: string; query: GradesQuery }) {
   const user = await requireUser();
-  if (!user.isTeacher) return <StudentGrades studentId={user.id} id={courseId} semester={query.semester ?? null} />;
+  if (!user.isTeacher) return <StudentGrades studentId={user.id} name={user.displayName} id={courseId} semester={query.semester ?? null} />;
   const [grades, late] = await Promise.all([getClassGrades(user.id, courseId, query, { testStudents: true }), getLatePolicy(courseId).catch(() => null)]);
   if (!grades) notFound();
   const policy = late?.applied ?? null;
@@ -192,7 +192,7 @@ async function Grades({ courseId, query }: { courseId: string; query: GradesQuer
 }
 
 /** The student's own grades in this class. */
-async function StudentGrades({ studentId, id, semester }: { studentId: string; id: string; semester: Term | null }) {
+async function StudentGrades({ studentId, name, id, semester }: { studentId: string; name: string; id: string; semester: Term | null }) {
   const found = await resolveStudentClass(studentId, id);
   if (!found) notFound();
   if (found.kind === "period") redirect(classGradesPath(found.courseId));
@@ -203,7 +203,7 @@ async function StudentGrades({ studentId, id, semester }: { studentId: string; i
   return (
     <div className="space-y-4">
       <StudentClassHeader course={course} tab="grades" aside={<PrintPage />} />
-      <MyGradesPage g={grade} courseId={id} />
+      <MyGradesPage g={grade} student={name} courseId={id} />
     </div>
   );
 }

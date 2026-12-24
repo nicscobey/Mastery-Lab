@@ -13,8 +13,8 @@ export function ObservedClasses({ studentId, classes, grades, now }: { studentId
       {classes.map((c) => {
         const g = grades.get(c.courseId);
         const overall = g?.currentYear ? g.grade.overall : null;
-        // The same count as on their Grades page; without grades, all work past due.
-        const missing = g?.currentYear ? g.items.filter((i) => groupOf(i) === "missing").length : c.missing;
+        // The same count as on the page this opens: Grades, or Overview until there's a grade.
+        const missing = g && overall !== null ? g.items.filter((i) => groupOf(i) === "missing").length : c.missing;
         const change = g && overall !== null ? weekChange(g, now) : null;
         return (
           <li key={`${c.courseId}:${c.period}`}>

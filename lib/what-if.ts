@@ -41,25 +41,33 @@ export type WeekChange = { by: number; from: string[] };
 
 /**
  * How far the grade moved in the last 7 days, and the scores that came in or
- * changed then. Null when there's nothing to compare: a closed semester, no
+ * changed then, the one behind it most first. Null when there's nothing to compare: a closed semester, no
  * grade, or none a week ago.
  */
 export function weekChange(g: StudentClassGrade, now: number): WeekChange | null {
   if (g.closed || g.grade.overall === null) return null;
   const recent = (t: string | null | undefined) => !!t && Date.parse(t) > now - WEEK;
   const before = new Map<string, number | null>();
-  const from: string[] = [];
+  const changed: ClassGradeItem[] = [];
   for (const i of g.items) {
     const t = g.times.get(i.itemId);
     if (!t || !canCount(g, i) || itemGrade(i) === null) continue;
     if (recent(t.countedAt)) before.set(i.activityId, null);
     else if (recent(t.changedAt)) before.set(i.activityId, itemGrade({ ...i, change: null }));
     else continue;
-    from.push(i.title);
+    changed.push(i);
   }
-  if (from.length === 0) return { by: 0, from };
+  if (changed.length === 0) return { by: 0, from: [] };
   const was = gradeWith(g, before).overall;
-  return was === null ? null : { by: oneDecimal(g.grade.overall) - oneDecimal(was), from };
+  if (was === null) return null;
+  const by = oneDecimal(g.grade.overall) - oneDecimal(was);
+  // The one that moved it most this way first, so a drop never names a good score.
+  const moved = (i: ClassGradeItem) => {
+    const without = gradeWith(g, new Map([[i.activityId, before.get(i.activityId)!]])).overall;
+    return without === null ? 0 : (g.grade.overall! - without) * Math.sign(by);
+  };
+  const from = changed.map((i) => ({ title: i.title, moved: moved(i) })).sort((a, b) => b.moved - a.moved);
+  return { by, from: from.map((x) => x.title) };
 }
 
 /** "Up 1.4% since last week, from Unit 3 test." */

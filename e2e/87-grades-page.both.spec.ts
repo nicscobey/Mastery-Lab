@@ -46,17 +46,25 @@ test("a student: what to do next, a goal, pretend scores that aren't kept", asyn
   await page.getByLabel("Show category").selectOption({ label: "All categories" });
   await expect(page.getByTestId("grade-item")).toHaveCount(7);
 
+  // On paper: whose grades they are, and no buttons.
+  await expect(page.getByTestId("printed-for")).toBeHidden();
+  await page.emulateMedia({ media: "print" });
+  await expect(page.getByTestId("printed-for")).toContainText("Kim Park · Grades on");
+  await expect(page.getByTestId("print-page")).toBeHidden();
+  await page.emulateMedia({ media: null });
+
   // A goal, put in the list: the pretend grade reaches it.
   await page.getByLabel("I want to finish with").selectOption({ label: "B (83%)" });
   await expect(page.getByTestId("what-it-takes")).toContainText(/You would need about \d+% on everything still to come/);
   await page.getByRole("button", { name: "Put these in the list" }).click();
   await expect(page.getByTestId("pretend-grade")).toHaveText(/ B$/);
   await expect(page.getByTestId("pretend-strip")).toContainText(`Your real grade is ${real}`);
+  const reached = await page.getByTestId("pretend-grade").innerText();
   // Your own number; more than it's worth becomes what it's worth.
   const box = page.getByLabel("Pretend score for Unit 4 test, out of 100");
   await box.fill("250");
   await expect(box).toHaveValue("100");
-  await expect(page.getByTestId("pretend-grade")).not.toHaveText(/ B$/);
+  await expect(page.getByTestId("pretend-grade")).not.toHaveText(reached);
   await expect(page.getByTestId("class-grade-number")).toHaveText(real);
   await page.getByRole("button", { name: "Clear scores" }).click();
   await expect(box).toHaveValue("");
@@ -97,7 +105,7 @@ test("a student: how the class did, the box plot, and hiding it", async ({ page 
 test("an observer of two students: both on one page, change student, and the same grades in their words", async ({ page }) => {
   await signIn(page, made.jo);
   await page.goto("/");
-  const home = page.getByTestId("parent-home");
+  const home = page.getByTestId("parent-home").filter({ visible: true });
   await expect(home.getByRole("heading", { name: "Your students" })).toBeVisible();
   await expect(home.getByTestId("family-student")).toHaveCount(2);
   const kim = home.getByTestId("family-student").filter({ hasText: "Kim Park" });
@@ -116,13 +124,14 @@ test("an observer of two students: both on one page, change student, and the sam
   await expect(page.getByTestId("comparison-text")).toContainText("Kim got 91%.");
   await expect(page.getByTestId("all-scores").getByRole("link")).toHaveCount(0);
 
-  const change = page.getByTestId("student-switch");
+  // The page just left can still be there, hidden.
+  const change = page.getByTestId("student-switch").filter({ visible: true });
   await change.locator("summary").click();
   await change.getByRole("link", { name: "Sam Park" }).click();
   await expect(page).toHaveURL(new RegExp(`/family/${made.samId}$`));
   await expect(page.getByTestId("family-student-page").getByRole("heading", { name: "Sam Park" })).toBeVisible();
-  await page.getByTestId("student-switch").locator("summary").click();
-  await page.getByTestId("student-switch").getByRole("link", { name: "All students" }).click();
+  await change.locator("summary").click();
+  await change.getByRole("link", { name: "All students" }).click();
   await expect(home).toBeVisible();
 });
 

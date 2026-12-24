@@ -35,6 +35,9 @@ STEMwise needs it yet).
 
 ## 3. Parents (modeled on Canvas's Observer)
 
+**On screen they are "observers"** (Nic, Dec 24, 2026): a guardian or a tutor can be one
+too. The code, the database and this document still say parent.
+
 Canvas's Observer role, as schools describe it: observers see what their
 linked student sees in the course (published content, due dates,
 announcements, calendar), and, when linked to a student, that student's
@@ -58,8 +61,9 @@ pages.
   instructions, dates, resources), opening read-only.
 
 **Built Dec 23, 2026** (`docs/class-overview-design.md` §4): each class's Overview,
-with the student's word statuses, its syllabus, readings and files. Still to come:
-grades and feedback.
+with the student's word statuses, its syllabus, readings and files. Grades:
+built Dec 24, 2026 (`docs/grades-page-design.md`). Still to come: marked-up hand-ins and
+lab reports.
 
 **A parent never sees:** answer keys or the questions of an assessment
 (only the score, as Canvas's quiz summaries), other students, anything
