@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { settled } from "./helpers";
+import { closeTour, settled } from "./helpers";
 import { authFile, seed } from "./seed-data";
 
 // The sidebar while the role loads (2026-12-09): it used to show the
@@ -41,6 +41,8 @@ test.describe("teacher", () => {
   test("on a phone, the menu button opens the links and Escape closes them", async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto("/");
+    // The teacher's first visit, when no other test came before.
+    await closeTour(page);
     await expect(page.locator("aside")).toBeHidden();
     const menu = page.getByRole("dialog", { name: "Menu" });
     const button = page.getByRole("button", { name: "Menu", exact: true });

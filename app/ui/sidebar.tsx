@@ -137,20 +137,12 @@ function Menu({ slim = false }: { slim?: boolean }) {
           <RoleNav slim={slim} />
         </Suspense>
       </nav>
-      {slim ? (
-        // Together: the name arriving after Help would push Help up.
-        <Suspense fallback={null}>
-          <Help bar={false} />
-          <UserCard slim />
-        </Suspense>
-      ) : (
-        <>
-          <HelpRow />
-          <Suspense fallback={<UserCardSkeleton />}>
-            <UserCard slim={false} />
-          </Suspense>
-        </>
-      )}
+      {!slim && <HelpRow />}
+      {/* Help and the name arrive together: apart, the name coming second pushed Help up. */}
+      <Suspense fallback={slim ? null : <UserCardSkeleton />}>
+        {slim && <Help bar={false} />}
+        <UserCard slim={slim} />
+      </Suspense>
     </>
   );
 }
@@ -175,12 +167,10 @@ export function Sidebar() {
           <div className="ml-auto flex items-center">
             <Suspense fallback={null}>
               <Help bar />
-            </Suspense>
-            <div className="sideways:hidden">
-              <Suspense fallback={null}>
+              <div className="sideways:hidden">
                 <PhoneNews />
-              </Suspense>
-            </div>
+              </div>
+            </Suspense>
           </div>
         </div>
       </header>
