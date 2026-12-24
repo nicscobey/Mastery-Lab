@@ -7,6 +7,7 @@ import { ExcuseButton } from "@/app/ui/excuse-work";
 import { inputClass, primaryButtonClass, secondaryButtonClass, smallSecondaryButtonClass } from "@/app/ui/form-styles";
 import { GraderPage } from "@/app/ui/grader/grader-page";
 import { useSaver, type SaveState } from "@/app/ui/grader/use-saver";
+import { OwnScore } from "@/app/ui/rubric/own-score";
 import { AllRows, RowsState, ScoreRows } from "@/app/ui/rubric/score-rows";
 import { rowPoints, rowsLeft, rowsSum, takesScore } from "@/lib/rubric";
 import { LocalTime, useInBrowser } from "@/app/ui/local-time";
@@ -358,8 +359,8 @@ export function Grader({
     remember({
       grade: was?.regrade && !next.done
         ? // Until it's finished, the earlier score is still the one that counts.
-          { ...was, note: next.note, regrade: { points: next.points, comments: next.comments } }
-        : { points: next.points, comments: next.comments, total: next.total, note: next.note, gradedAt: was?.gradedAt ?? null, kept: was?.regrade || !next.done ? null : (was?.kept ?? null), regrade: null },
+          { ...was, note: next.note, regrade: { points: next.points, comments: next.comments, own_total: next.own } }
+        : { points: next.points, comments: next.comments, total: next.done ? next.total : null, own: next.own, note: next.note, gradedAt: was?.gradedAt ?? null, kept: was?.regrade || !next.done ? null : (was?.kept ?? null), regrade: null },
     });
   };
 
@@ -976,7 +977,7 @@ function LateLine({
   );
 }
 
-type Score = { points: (number | null)[]; comments: string[]; total: number | null; note: string; /** Scored all the way: the student is graded. */ done: boolean };
+type Score = { points: (number | null)[]; comments: string[]; total: number | null; /** The teacher's own, over a rubric's. */ own: number | null; note: string; /** Scored all the way: the student is graded. */ done: boolean };
 type ScoreSave = (next: Score, delay: number) => void;
 
 /** The score for the version shown: a rubric's rows (number keys work), or one box; then the note. Starts from what's saved. */
@@ -1008,11 +1009,16 @@ function ScorePanel({
   const [points, setPoints] = useState(by.points);
   const [comments, setComments] = useState(by.comments);
   const again = work.grade?.regrade != null;
-  // The teacher's own total: always without a rubric that sets the score, and in grades from before rubrics had levels.
+  const byRubric = rubric !== null && setsScore;
+  // The teacher's own total: the score itself without a rubric that sets it, else what they gave instead of the rubric's.
   const [typed, setTyped] = useState<number | null>(() => {
-    const total = work.grade?.total ?? null;
-    return total !== null && !(rubric && setsScore && (again || rowsSum(by.points) === total)) ? total : null;
+    if (!work.grade) return null;
+    const { total, own, regrade } = work.grade;
+    if (!byRubric) return total;
+    return regrade ? (regrade.own_total ?? null) : (own ?? (rowsSum(by.points) === total ? null : total));
   });
+  // A total typed over unfinished rows before every row was needed keeps counting, until it's taken back or the rows are done.
+  const [older, setOlder] = useState(() => byRubric && !again && work.grade?.total != null && rowsLeft(rubric, by.points) > 0);
   const [totalText, setTotalText] = useState(() => (typed === null ? "" : num(typed)));
   const [note, setNote] = useState(work.grade?.note ?? "");
   const [error, setError] = useState<string | null>(null);
@@ -1026,10 +1032,13 @@ function ScorePanel({
   const send = (part: Partial<{ points: (number | null)[]; comments: string[]; typed: number | null; note: string }>, delay: number) => {
     const next = { points, comments, typed, note, ...part };
     const all = rubric !== null && rowsLeft(rubric, next.points) === 0 && (rubric.rows.some((r) => takesScore(rubric, r)) || next.comments.some((c) => c.trim()));
-    const total = next.typed ?? (rubric && setsScore && all ? rowsSum(next.points) : null);
+    const sum = rowsSum(next.points);
+    const total = next.typed ?? (byRubric && all ? sum : null);
+    const still = older && next.typed !== null;
+    if (older && (all || !still)) setOlder(false);
     // Grading again is finished once every row is scored.
-    const done = again ? all && (total !== null || !setsScore) : total !== null || (all && !setsScore);
-    save({ points: next.points, comments: next.comments, total, note: next.note, done }, delay);
+    const done = byRubric ? all || still : again ? all : total !== null || all;
+    save({ points: next.points, comments: next.comments, total, own: byRubric && !(all && next.typed === sum) ? next.typed : null, note: next.note, done }, delay);
   };
   const setRows = (next: (number | null)[]) => {
     setPoints(next);
@@ -1056,6 +1065,8 @@ function ScorePanel({
       setError(await startOver(() => regradeHandIn(work.version.id, withNew)));
     });
   const sum = rowsSum(points);
+  const every = rubric !== null && rowsLeft(rubric, points) === 0;
+  const final = typed !== null && (every || older) ? typed : sum;
   const first = excuse.name.split(" ")[0];
   const box = (label: string) => (
     <div className="flex items-center gap-2">
@@ -1115,28 +1126,13 @@ function ScorePanel({
               <div className="flex flex-wrap items-end justify-between gap-2">
                 {setsScore ? (
                   <p className="text-3xl font-semibold tabular-nums" data-testid="grader-rows-total">
-                    {typed !== null ? num(typed) : sum === null ? "–" : num(sum)} <span className="text-base font-medium text-slate-600">of {num(outOf)}</span>
+                    {final === null ? "–" : num(final)} <span className="text-base font-medium text-slate-600">of {num(outOf)}</span>
                   </p>
                 ) : (
                   <p className="text-sm text-slate-700">For feedback. {rubric.scoring === "points" ? "You type the score below." : "A score is up to you, below."}</p>
                 )}
                 <RowsState rubric={rubric} points={points} />
               </div>
-              {setsScore && typed !== null && (
-                <p className="text-sm text-slate-700">
-                  You typed this score yourself.{" "}
-                  <button
-                    type="button"
-                    className="font-medium text-brand-700 underline-offset-2 hover:underline"
-                    onClick={() => {
-                      setTyped(null);
-                      send({ typed: null }, 0);
-                    }}
-                  >
-                    Use the rubric&rsquo;s total
-                  </button>
-                </p>
-              )}
               <div className="flex flex-wrap gap-2">
                 <AllRows rubric={rubric} points={points} onAll={setRows} />
                 {rubric.rows.some((r) => r.desc || r.levels.some((l) => l.desc)) && (
@@ -1148,6 +1144,21 @@ function ScorePanel({
                   <button type="button" className={smallSecondaryButtonClass} aria-pressed={showSelf} onClick={() => setShowSelf(!showSelf)}>
                     {showSelf ? "Hide" : "Show"} {first}&rsquo;s own scores
                   </button>
+                )}
+                {setsScore && (
+                  <OwnScore
+                    who={`${first}’s`}
+                    gives={every ? sum : null}
+                    outOf={outOf}
+                    most={Math.max(outOf, sum ?? 0)}
+                    own={typed}
+                    counts={older}
+                    seenBy="Students and observers"
+                    onOwn={(v, wait) => {
+                      setTyped(v);
+                      send({ typed: v }, wait ? 600 : 0);
+                    }}
+                  />
                 )}
               </div>
             </div>

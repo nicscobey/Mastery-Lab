@@ -845,6 +845,7 @@ function ResultsPanel({
                     <>
                       {s.status === "excused" && "Scored "}
                       {num(s.score)} / {num(s.outOf)}
+                      {s.rows && s.rows.gave !== null && <span className="block text-xs text-slate-600">Rubric gave {num(s.rows.gave)}</span>}
                       {s.toGrade && s.status !== "excused" && <span className="block text-xs text-brand-700">New version to grade</span>}
                     </>
                   )}

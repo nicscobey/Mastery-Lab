@@ -1,6 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Mark } from "@/lib/grader";
-import { levelOf, plainNumber, readRubric, rowComments, rowPoints, type Rubric } from "@/lib/rubric";
+import { levelOf, overridden, plainNumber, readRubric, rowComments, rowPoints, type Rubric } from "@/lib/rubric";
 import { bakeMarks, type BakedRow, type BakeInfo } from "@/lib/hand-in/bake";
 
 // "Download with comments" and "Download all (zip)"
@@ -65,8 +65,8 @@ export async function bakeFromUrl(url: string, marks: Mark[], info: BakeInfo): P
 /** The plain message for a download that didn't work. */
 export const DOWNLOAD_FAILED = "The download didn't work. Check your connection, then try again.";
 
-export type GradeRow = { version_id: string; rubric_points: unknown; rubric_comments: unknown; total: number | string | null; note: string | null; graded_at: string | null; out_of: number | string | null; scored_with: unknown };
-const GRADE_COLUMNS = "version_id, rubric_points, rubric_comments, total, note, graded_at, out_of, scored_with";
+export type GradeRow = { version_id: string; rubric_points: unknown; rubric_comments: unknown; total: number | string | null; own_total: number | string | null; note: string | null; graded_at: string | null; out_of: number | string | null; scored_with: unknown };
+const GRADE_COLUMNS = "version_id, rubric_points, rubric_comments, total, own_total, note, graded_at, out_of, scored_with";
 
 /** The score and rows of one grade: with the rubric it kept, when the hand-in's changed later. */
 function scoreOf(grade: GradeRow | undefined, points: number, rubric: Rubric | null): BakeInfo["score"] {
@@ -76,6 +76,7 @@ function scoreOf(grade: GradeRow | undefined, points: number, rubric: Rubric | n
     total: grade.total === null ? null : Number(grade.total),
     points: grade.out_of === null ? points : Number(grade.out_of),
     rubric: by ? bakedRows(by, grade.rubric_points, grade.rubric_comments) : [],
+    gave: by && grade.own_total !== null && grade.total !== null ? overridden(by, rowPoints(by, grade.rubric_points), Number(grade.total)) : null,
   };
 }
 

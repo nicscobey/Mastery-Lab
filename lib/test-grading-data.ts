@@ -51,7 +51,7 @@ export async function getGrading(content: ClassContent, testId: string, periodId
     rowsFor(ids, (some) =>
       supabase.from("assessment_answers").select("attempt_id, question_id, given").in("attempt_id", some).not("given", "is", null).order("attempt_id").order("question_id"),
     ),
-    rowsFor(ids, (some) => supabase.from("assessment_answer_grades").select("attempt_id, question_id, points, comment, rubric_points, rubric_comments").in("attempt_id", some).order("attempt_id").order("question_id")),
+    rowsFor(ids, (some) => supabase.from("assessment_answer_grades").select("attempt_id, question_id, points, comment, rubric_points, rubric_comments, own_points").in("attempt_id", some).order("attempt_id").order("question_id")),
     rowsFor(ids, (some) => supabase.from("assessment_score_overrides").select("attempt_id, score_percent, id").in("attempt_id", some).order("id")),
     rowsFor([...here], (some) => supabase.from("profiles").select("id, display_name").in("id", some).order("id")),
     picturesFor(supabase, mine.filter((q) => hasPictures(q.prompt as string)).map((q) => q.id as string)),
@@ -121,6 +121,7 @@ export async function getGrading(content: ClassContent, testId: string, periodId
             comment: (g?.comment as string | null | undefined) ?? "",
             rows: rubric ? rowPoints(rubric, g?.rubric_points) : [],
             rowComments: rubric ? rowComments(rubric, g?.rubric_comments) : [],
+            own: rubric && g && g.own_points !== null ? Number(g.own_points) : null,
           };
         }),
     }))

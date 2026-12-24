@@ -83,6 +83,7 @@ This comes before the stages below. Drawings go to Nic before anything is built.
    Anything sent by email waits for the email sender (stage 1).
 4. **Full rubrics:** built 2026-12-24 (`docs/rubrics-design.md`), live the same day.
    Rubrics from a Canvas course: built the same day.
+   Overriding a rubric's score is built (`docs/review/rubric-override.md`), going live next.
 
 **Waiting until later:** a parent's own way in and first screen (stage 2), and
 less clutter (stage 4). Accounts and sign-in, and the first steps for the Mac app,

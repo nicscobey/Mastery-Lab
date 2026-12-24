@@ -7,7 +7,7 @@ import { LINK_SECONDS } from "@/lib/student-hand-ins";
 import { filesFor } from "@/lib/content-files-data";
 import type { FileMap } from "@/lib/rich-render";
 import { plainToRichText } from "@/lib/rich-text";
-import { readRubric, readRubricUse, rowPoints, type RowPoints, type Rubric, type RubricUse } from "@/lib/rubric";
+import { overridden, readRubric, readRubricUse, rowPoints, type RowPoints, type Rubric, type RubricUse } from "@/lib/rubric";
 import { createClient } from "@/lib/supabase/server";
 
 // The teacher's page for one hand-in (docs/hand-in-grader-calendar-design.md):
@@ -79,7 +79,7 @@ export type HandInStudentRow = {
   graded: boolean;
   toGrade: boolean;
   /** How each row went, once graded with a rubric. */
-  rows: { rubric: Rubric; points: RowPoints } | null;
+  rows: { rubric: Rubric; points: RowPoints; /** What the rubric gave, when the teacher made the final score something else. */ gave: number | null } | null;
 };
 
 export type HandInPage = {
@@ -162,7 +162,7 @@ export async function getHandInPage(content: ClassContent, handInId: string): Pr
       ? supabase.from("hand_in_pages").select("version_id, path, position").in("version_id", versionIds).order("position")
       : Promise.resolve({ data: [], error: null }),
     versionIds.length
-      ? supabase.from("hand_in_grades").select("version_id, rubric_points, scored_with, total, graded_at").in("version_id", versionIds)
+      ? supabase.from("hand_in_grades").select("version_id, rubric_points, scored_with, total, own_total, graded_at").in("version_id", versionIds)
       : Promise.resolve({ data: [], error: null }),
   ]);
   if (versions.error || pages.error || grades.error) throw new Error("Could not load this hand-in's files.");
@@ -180,7 +180,9 @@ export async function getHandInPage(content: ClassContent, handInId: string): Pr
   const rowsOf = (versionId: string | null) => {
     const g = versionId ? gradeOf.get(versionId) : undefined;
     const scored = g?.scored_with ? readRubric((g.scored_with as { rubric?: unknown }).rubric) : (rubric?.rubric ?? null);
-    return g && scored ? { rubric: scored, points: rowPoints(scored, g.rubric_points) } : null;
+    if (!g || !scored) return null;
+    const points = rowPoints(scored, g.rubric_points);
+    return { rubric: scored, points, gave: g.own_total === null || g.total === null ? null : overridden(scored, points, Number(g.total)) };
   };
   const ownDue = new Map((own.data ?? []).map((o) => [`${o.assignment_id}:${o.student_id}`, (o.due_at as string | null) ?? null]));
 

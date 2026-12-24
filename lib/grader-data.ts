@@ -23,12 +23,14 @@ export type GraderGrade = {
   points: unknown;
   comments: unknown;
   total: number | null;
+  /** The teacher's own final score, when it isn't the rubric's. Until every row is scored it waits, and `total` is null. */
+  own: number | null;
   note: string;
   gradedAt: string | null;
   /** Scored before the rubric changed: the rubric and what it was out of then. */
   kept: { outOf: number; rubric: Rubric | null; setsScore: boolean } | null;
   /** Being graded again with the new rubric: what's filled in. The score above stands until it's finished. */
-  regrade: { points: unknown; comments: unknown } | null;
+  regrade: { points: unknown; comments: unknown; own_total?: number | null } | null;
 };
 
 /** What a grade is given with now: the rubric it kept, or the hand-in's. */
@@ -93,7 +95,7 @@ export async function loadGraderStudent(
   const v = (versionId && versions.find((x) => x.id === versionId)) || versions[0];
 
   const [grade, marks, cell, pages, word, self] = await Promise.all([
-    supabase.from("hand_in_grades").select("rubric_points, rubric_comments, total, note, graded_at, out_of, scored_with, regrade").eq("version_id", v.id).maybeSingle(),
+    supabase.from("hand_in_grades").select("rubric_points, rubric_comments, total, own_total, note, graded_at, out_of, scored_with, regrade").eq("version_id", v.id).maybeSingle(),
     supabase.from("hand_in_marks").select("id, page, kind, color, shape, body, number").eq("version_id", v.id).order("created_at"),
     supabase
       .from("hand_in_gradebook_cells")
@@ -161,10 +163,11 @@ export async function loadGraderStudent(
           points: grade.data.rubric_points,
           comments: grade.data.rubric_comments,
           total: n(grade.data.total),
+          own: n(grade.data.own_total),
           note: (grade.data.note as string) ?? "",
           gradedAt: (grade.data.graded_at as string | null) ?? null,
           kept: grade.data.out_of === null ? null : readKept(Number(grade.data.out_of), grade.data.scored_with),
-          regrade: (grade.data.regrade as { points: unknown; comments: unknown } | null) ?? null,
+          regrade: (grade.data.regrade as GraderGrade["regrade"]) ?? null,
         }
       : null,
     selfScore: self.data?.points ?? null,

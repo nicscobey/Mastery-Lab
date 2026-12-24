@@ -106,6 +106,17 @@ test("3. the teacher scores it row by row, by click and by key, scaled to the qu
   const again = card.filter({ hasText: "Explain why molarity" });
   await expect(again.getByTestId("answer-rows-total")).toHaveText("7 of 8");
   await expect(again.getByRole("textbox", { name: "Comment on Reasoning" })).toHaveValue("Now add the moles.");
+  // The teacher's own points, over what the rubric gives.
+  await again.getByTestId("override-score").click();
+  const own = again.getByTestId("own-score");
+  await own.getByRole("textbox").fill("4.5");
+  await expect(own.getByRole("alert")).toHaveText("Type a score from 0 to 4.");
+  await own.getByRole("textbox").fill("4");
+  await expect(own).toContainText("The rubric gives 3.5 of 4.");
+  await expect(again).toContainText("Counts as 4 of 4.");
+  await page.waitForTimeout(800);
+  await expect(again).toContainText("Saved");
+  await page.screenshot({ path: "test-results/override-answers.png", fullPage: true });
   // The score comes out once the paper one is graded too.
   await card.filter({ hasText: "Draw the particles" }).getByRole("button", { name: /^2 of 3 points/ }).click();
   await expect(page.getByTestId("left-to-grade")).toHaveText("All graded");
@@ -118,5 +129,6 @@ test("4. the student sees each row with the score", async ({ page }) => {
   await expect(rows).toHaveCount(2);
   await expect(rows.nth(0)).toContainText("Partial");
   await expect(rows.nth(1)).toContainText("Now add the moles.");
+  await expect(page.getByTestId("rubric-override").filter({ visible: true })).toHaveText("The rubric gives 3.5 of 4. The teacher changed the score to 4 of 4.");
   await page.screenshot({ path: "test-results/rubric-quiz-result.png", fullPage: true });
 });

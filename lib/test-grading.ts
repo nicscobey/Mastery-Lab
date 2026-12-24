@@ -51,9 +51,11 @@ export type GradingAnswer = {
   /** With a rubric: its rows' points and comments. */
   rows: RowPoints;
   rowComments: string[];
+  /** The teacher's own points, when they aren't the rubric's. */
+  own: number | null;
 };
 
-export type Grade = { points: number | null; comment: string; rows: RowPoints; rowComments: string[] };
+export type Grade = { points: number | null; comment: string; rows: RowPoints; rowComments: string[]; own: number | null };
 export type Grades = Record<string, Grade>;
 export const gradeKey = (attemptId: string, questionId: string) => `${attemptId}.${questionId}`;
 

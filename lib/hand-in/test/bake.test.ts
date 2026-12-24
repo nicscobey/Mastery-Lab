@@ -53,7 +53,7 @@ test("the copy keeps every page, draws the marks (turned pages too) and adds a c
     title: "Cell diagram",
     studentName: "Ana Lopez",
     version: 2,
-    score: { total: 9, points: 10, rubric: [{ title: "Labels", score: "3 / 4, Mostly", comment: "Label the nucleus." }, { title: "Drawing", score: "— / 6", comment: "" }] },
+    score: { total: 9, points: 10, rubric: [{ title: "Labels", score: "3 / 4, Mostly", comment: "Label the nucleus." }, { title: "Drawing", score: "— / 6", comment: "" }], gave: 7 },
     note: "Neat work.",
   });
   const back = await PDFDocument.load(out);

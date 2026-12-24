@@ -7,6 +7,7 @@ import { QuestionText } from "@/app/ui/question-text";
 import { SavedCheck, type SaveState } from "@/app/ui/save-status";
 import { AnswerPages } from "@/app/ui/answer-pages";
 import { GivenAnswer } from "@/app/ui/written-answer";
+import { OwnScore } from "@/app/ui/rubric/own-score";
 import { AllRows, RowsState, ScoreRows } from "@/app/ui/rubric/score-rows";
 import { rowsSum, rubricShare, rubricTotal } from "@/lib/rubric";
 import { KIND_LABEL } from "@/lib/question-types";
@@ -22,7 +23,7 @@ type By = "question" | "student";
 
 export function GradeAnswers({ questions, papers, student = null }: { questions: GradingQuestion[]; papers: GradingPaper[]; /** Opens on this student. */ student?: string | null }) {
   const [grades, setGrades] = useState<Grades>(() =>
-    Object.fromEntries(papers.flatMap((p) => p.answers.map((a) => [gradeKey(p.attemptId, a.questionId), { points: a.points, comment: a.comment, rows: a.rows, rowComments: a.rowComments }]))),
+    Object.fromEntries(papers.flatMap((p) => p.answers.map((a) => [gradeKey(p.attemptId, a.questionId), { points: a.points, comment: a.comment, rows: a.rows, rowComments: a.rowComments, own: a.own }]))),
   );
   const startStudent = papers.findIndex((p) => p.studentId === student);
   const [by, setBy] = useState<By>(startStudent >= 0 ? "student" : "question");
@@ -188,6 +189,8 @@ function Card({
   const [state, setState] = useState<SaveState>("idle");
   const [error, setError] = useState<string | null>(null);
   const [showAll, setShowAll] = useState(false);
+  // The own score box starts from what's saved again each time this goes up.
+  const [resets, setResets] = useState(0);
   // Saves go one at a time, the newest last; `kept` is what the database has.
   const kept = useRef<Grade>(grade);
   const next = useRef<Grade | null>(null);
@@ -214,7 +217,7 @@ function Card({
       next.current = null;
       let problem: string | undefined;
       try {
-        problem = (rubric ? await gradeTestAnswerRubric(paper.attemptId, question.id, now.rows, now.rowComments, now.comment) : await gradeTestAnswer(paper.attemptId, question.id, now.points, now.comment)).error;
+        problem = (rubric ? await gradeTestAnswerRubric(paper.attemptId, question.id, now.rows, now.rowComments, now.comment, now.own) : await gradeTestAnswer(paper.attemptId, question.id, now.points, now.comment)).error;
       } catch {
         problem = "Couldn't save. Check your connection and try again.";
       }
@@ -223,6 +226,7 @@ function Card({
         // Back to what's saved, so the page never shows points that aren't.
         onGrade({ ...kept.current });
         setTyped(kept.current.points === null ? "" : num(kept.current.points));
+        setResets((n) => n + 1);
         setError(problem);
         setState("failed");
         busy.current = false;
@@ -249,7 +253,13 @@ function Card({
       setState("idle");
     }
   }
-  const setRows = (rows: Grade["rows"]) => save({ ...grade, rows, points: rubric ? rubricShare(rubric, rows, answer.max) : null });
+  const share = rubric ? rubricShare(rubric, grade.rows, answer.max) : null;
+  /** The points once every row is scored: the teacher's own, else the rubric's. */
+  const withRubric = (g: Grade): Grade => {
+    const gives = rubric ? rubricShare(rubric, g.rows, answer.max) : null;
+    return { ...g, points: gives === null ? null : (g.own ?? gives) };
+  };
+  const setRows = (rows: Grade["rows"]) => save(withRubric({ ...grade, rows }));
   const onPaper = "how" in question.ask && question.ask.how === "paper";
   return (
     <li className={`grid gap-x-6 gap-y-3 px-5 py-4 ${rubric ? "lg:grid-cols-[minmax(0,1fr)_24rem]" : "lg:grid-cols-[minmax(0,1fr)_20rem]"}`} data-testid="grading-card">
@@ -275,7 +285,7 @@ function Card({
                 {grade.rows.every((p) => p === null) ? "–" : num(rowsSum(grade.rows) ?? 0)} <span className="text-sm font-medium text-slate-600">of {num(rubricTotal(rubric))}</span>
               </p>
               <RowsState rubric={rubric} points={grade.rows} />
-              {rubricTotal(rubric) !== answer.max && (
+              {(rubricTotal(rubric) !== answer.max || (share !== null && grade.points !== share)) && (
                 <p className="w-full text-sm text-slate-700">
                   {grade.points === null ? `This question is worth ${num(answer.max)}, so the rubric is scaled to fit.` : `Counts as ${num(grade.points)} of ${num(answer.max)}.`}
                 </p>
@@ -287,6 +297,17 @@ function Card({
                     {showAll ? "Hide descriptions" : "Show descriptions"}
                   </button>
                 )}
+                <OwnScore
+                  key={resets}
+                  who={`${head}:`}
+                  gives={share}
+                  outOf={answer.max}
+                  most={answer.max}
+                  own={grade.own}
+                  counts={false}
+                  seenBy="Students"
+                  onOwn={(own, wait) => save(withRubric({ ...grade, own }), wait)}
+                />
               </div>
             </div>
             <ScoreRows

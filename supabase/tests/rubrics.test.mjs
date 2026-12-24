@@ -310,6 +310,12 @@ test('typed answers: the rubric is hidden or shown, scaled to the question, and 
   assert.deepEqual(await g(shown, [4, null, null]), { to_grade: 2, points_earned: 0, points_possible: 10, points: null });
   assert.equal((await g(shown, [4, 3, null], ['', 'Units?', ''])).points, 3.5);
   assert.equal((await g(hidden, [4, 9, null])).points, 5, 'never above what it\'s worth');
+  // The teacher's own points: they count once every row is scored, up to what it's worth.
+  const own = async (q, points, own) => (await one(t, 'select public.grade_test_answer_rubric($1, $2, $3::jsonb, \'["","Units?",""]\', null, $4) as r', [started.attempt_id, q, JSON.stringify(points), own])).r.points;
+  assert.equal(await own(shown, [4, null, null], 5), null);
+  assert.equal(await own(shown, [4, 3, null], 5), 5);
+  await rejects(own(shown, [4, 3, null], 5.5), '22023');
+  assert.equal(await own(shown, [4, 3, null], null), 3.5);
   await rejects(g(shown, [4, 3, null], [], kid), '42501');
   const res = (await one(kid, 'select public.get_assessment_result($1) as r', [started.attempt_id])).r;
   assert.equal(res.answers, null, 'the answers are not shown yet');
@@ -338,4 +344,48 @@ test('a kept score that is cleared moves to the rubric as it is now', async () =
   assert.equal(g.rubric_comments[2], 'Units?', 'its comment moves with the row');
   await grade(x.t, x.va, [10, 4, 6, null], 20);
   assert.equal((await cell(x, x.a)).pct, 100);
+});
+
+test("the teacher's own score over the rubric's: it counts once every row is scored, and can be taken back", async () => {
+  const x = await setup();
+  const own = async (v) => (await one(x.t, 'select own_total::float as own from public.hand_in_grades where version_id = $1', [v])).own;
+  await grade(x.t, x.va, [2, null, null], 9);
+  assert.deepEqual([(await stored(x.t, x.va)).total, await own(x.va)], [null, 9], 'kept, but not counted yet');
+  assert.equal((await cell(x, x.a)).to_grade, true);
+  assert.equal(await waiting(x), 2);
+  await grade(x.t, x.va, [2, 3, null], 9);
+  assert.deepEqual([(await stored(x.t, x.va)).total, await own(x.va)], [9, 9]);
+  assert.equal((await cell(x, x.a)).pct, 90);
+  // The student gets both: the rows, and the score that counts.
+  const [f] = await feedback(x.a, x.aid);
+  assert.deepEqual([f.total, f.detail.earned, f.detail.sets_score], [9, [2, 3, null], true]);
+  await rejects(grade(x.t, x.va, [2, 3, null], 11), '22023');
+  // The rubric's own total: nothing overridden.
+  await grade(x.t, x.va, [2, 3, null], 5);
+  assert.deepEqual([(await stored(x.t, x.va)).total, await own(x.va)], [5, null]);
+
+  // Graded again with a new rubric: the first score stands until every row is done.
+  await grade(x.t, x.va, [2, 3, null], 8);
+  await putOn(x.t, x.item, { regrade: 'redo' }, { ...RUBRIC, rows: [row('Method', 10), ...RUBRIC.rows] });
+  assert.equal((await grade(x.t, x.va, [null, 2, 3, null], 18)).waiting, true);
+  const g = await stored(x.t, x.va);
+  assert.deepEqual([g.total, g.regrade.own_total], [8, 18]);
+  await grade(x.t, x.va, [5, 2, 3, null], 18);
+  assert.deepEqual([(await stored(x.t, x.va)).total, await own(x.va)], [18, 18]);
+});
+
+test('changing the rubric lets go of a final score that was waiting for its rows', async () => {
+  const x = await setup();
+  await grade(x.t, x.va, [2, null, null], 9);
+  await putOn(x.t, x.item, {}, { ...RUBRIC, rows: [row('Method', 10), ...RUBRIC.rows] });
+  assert.equal((await one(x.t, 'select own_total from public.hand_in_grades where version_id = $1', [x.va])).own_total, null);
+  assert.equal((await grade(x.t, x.va, [null, 2, null, null], null)).waiting ?? false, false);
+});
+
+test('a total typed over unfinished rows before every row was needed still counts', async () => {
+  const x = await setup();
+  await grade(x.t, x.va, [2, 3, null], 5);
+  await s.owner("update public.hand_in_grades set rubric_points = '[2, null, null]', total = 8 where version_id = $1", [x.va]);
+  await grade(x.t, x.va, [2, null, null], 8, [], 'A note');
+  assert.equal((await stored(x.t, x.va)).total, 8);
 });

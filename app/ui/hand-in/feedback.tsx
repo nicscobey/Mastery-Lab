@@ -9,7 +9,7 @@ import { COLOR_HEX, commentsInOrder, num, type Mark } from "@/lib/grader";
 import { pointsWord } from "@/lib/rubric";
 import { openPdf } from "@/lib/grader-pdf";
 import { bakedRows, bakeFromUrl, DOWNLOAD_FAILED, safeFileName, saveFile } from "@/lib/hand-in/download";
-import type { Feedback } from "@/lib/hand-in/feedback";
+import { gaveOf, type Feedback } from "@/lib/hand-in/feedback";
 
 // What a student sees once their teacher shows scores
 // (docs/review/grader-student-view.md): their work with the teacher's
@@ -134,7 +134,7 @@ function DownloadWithComments({ url, marks, title, version, feedback }: { url: s
             title,
             studentName: null,
             version,
-            score: { total: feedback.total, points: feedback.points, rubric: feedback.detail ? bakedRows(feedback.detail.rubric, feedback.detail.earned, feedback.detail.comments) : [] },
+            score: { total: feedback.total, points: feedback.points, rubric: feedback.detail ? bakedRows(feedback.detail.rubric, feedback.detail.earned, feedback.detail.comments) : [], gave: gaveOf(feedback.detail) },
             note: feedback.note,
           }).then(
             (bytes) => {

@@ -17,5 +17,7 @@ export async function getRubricOnScore(courseId: string, assignmentId: string, s
     return error ? { error: explain(error) } : { detail: [...feedbackByVersion(data).values()][0]?.detail ?? null };
   }
   const { data, error } = await supabase.rpc("observer_hand_in_rubric", { p_student_id: studentId, p_course_id: courseId, p_assignment_id: assignmentId });
-  return error ? { error: explain(error) } : { detail: readDetail(data) };
+  if (error) return { error: explain(error) };
+  const score = data as { total?: number | string | null; points?: number | string } | null;
+  return { detail: readDetail(data, score?.total == null ? null : Number(score.total), Number(score?.points ?? 0)) };
 }

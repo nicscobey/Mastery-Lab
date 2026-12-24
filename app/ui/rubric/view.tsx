@@ -101,6 +101,18 @@ export function AskedRubric({ ask }: { ask: unknown }) {
   );
 }
 
+/** Under the rows, when the teacher overrode the rubric's score: what the work earned, and the score given. Students and observers see both. */
+export function OverrideLine({ gave, final, outOf }: { gave: number; final: number; outOf: number }) {
+  return (
+    <p className="border-t border-itemline px-4 py-3 text-sm text-slate-700" data-testid="rubric-override">
+      The rubric gives {plainNumber(gave)} of {plainNumber(outOf)}.{" "}
+      <span className="font-semibold text-slate-900">
+        The teacher changed the score to {plainNumber(final)} of {plainNumber(outOf)}.
+      </span>
+    </p>
+  );
+}
+
 /** Once it's scored: the level reached and what full points take; "Show every level" shows the rest. */
 export function RubricResult({
   rubric,
