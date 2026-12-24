@@ -60,7 +60,7 @@ export function ClassRubricResults({ rubric, students, handedIn, gradeHref }: { 
                       return (
                         l.students.length > 0 && (
                           <li key={n}>
-                            <button type="button" className={`min-h-8 whitespace-nowrap ${link}`} aria-expanded={open === key} onClick={() => setOpen(open === key ? null : key)}>
+                            <button type="button" className={`-my-1.5 min-h-8 whitespace-nowrap ${link}`} aria-expanded={open === key} onClick={() => setOpen(open === key ? null : key)}>
                               {l.label}: <span className="tabular-nums">{l.students.length}</span>
                             </button>
                           </li>

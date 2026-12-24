@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { closeTour, saveChanges } from "./helpers";
-import { gradeInDb, seedGraderClass, type GraderClass } from "./grader-seed";
+import { gradeInDb, seedGraderClass, seedObserver, type GraderClass } from "./grader-seed";
 import { seed } from "./seed-data";
 
 // Full rubrics (docs/rubrics-design.md; docs/review/rubrics.md): made from a
@@ -161,6 +161,16 @@ test("5. the student sees each row, the level reached and what full points takes
   await shot(page, "rubric-my-grades");
 });
 
+test("5b. an observer sees the same rows in the opened score", async ({ page }) => {
+  const observer = await seedObserver(g.students[0].id);
+  await signIn(page, observer.email);
+  await page.goto(`/family/${g.students[0].id}/classes/${g.courseId}/grades`);
+  await page.locator("summary, button").filter({ hasText: "Cell diagram" }).first().click();
+  await expect(seen(page, "rubric-result-row")).toHaveCount(5);
+  await expect(page.getByRole("heading", { name: `How ${g.students[0].name} did on each row` })).toBeVisible();
+  await shot(page, "rubric-observer");
+});
+
 test("6. changing the rubric after grading keeps the scores, or grades again", async ({ page }) => {
   await signIn(page, g.teacherEmail);
   await page.goto(`/classes/${g.courseId}/hand-ins/${g.handInId}?tab=settings`);
@@ -213,7 +223,7 @@ test("7. from a spreadsheet, shared, printed, put away", async ({ page }) => {
   await expect(seen(page, "share-rubric")).toHaveCount(0);
   const id = page.url().split("/").pop();
   await page.goto(`/print/rubrics/${id}`);
-  await expect(page.locator("body")).toContainText("Everyone hears.");
+  await expect(page.getByText("Everyone hears.").filter({ visible: true }).first()).toBeVisible();
   await shot(page, "rubric-print");
 
   await page.goto(`/classes/${g.courseId}/rubrics`);

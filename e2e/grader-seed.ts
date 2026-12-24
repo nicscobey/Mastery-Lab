@@ -40,6 +40,43 @@ async function handInPdf(pages: number): Promise<Uint8Array> {
   return doc.save();
 }
 
+type Db = { owner: (sql: string, params?: unknown[]) => Promise<{ id: string }[]> };
+/** An account that signs in with the seed's password. */
+async function makeLogin(s: Db, email: string): Promise<{ id: string; email: string }> {
+  const [{ id }] = await s.owner(
+    `insert into auth.users (instance_id, id, aud, role, email, encrypted_password, email_confirmed_at,
+                             raw_app_meta_data, raw_user_meta_data, created_at, updated_at,
+                             confirmation_token, email_change, email_change_token_new, recovery_token)
+     values ('00000000-0000-0000-0000-000000000000', gen_random_uuid(), 'authenticated', 'authenticated', $1,
+             extensions.crypt($2, extensions.gen_salt('bf')), now(),
+             '{"provider":"email","providers":["email"]}', '{}', now(), now(), '', '', '', '')
+     returning id`,
+    [email, seed.password],
+  );
+  await s.owner(
+    `insert into auth.identities (id, user_id, provider_id, identity_data, provider, last_sign_in_at, created_at, updated_at)
+     values (gen_random_uuid(), $1::uuid, $3::text, jsonb_build_object('sub', $3::text, 'email', $2::text, 'email_verified', true),
+             'email', now(), now(), now())`,
+    [id, email, String(id)],
+  );
+  return { id, email };
+}
+
+/** An observer linked to one of the students, with the student's family code. */
+export async function seedObserver(studentId: string): Promise<{ email: string }> {
+  process.env.DATABASE_URL = localSupabase().dbUrl;
+  const { Session } = await import("../supabase/tests/lib/db.mjs");
+  const s = await Session.open(`e2e-observer-${randomUUID().slice(0, 8)}`);
+  try {
+    const observer = await makeLogin(s, `observer-${randomUUID().slice(0, 8)}@stemwise.test`);
+    const [{ made }] = await s.as(studentId, "select public.make_family_code() as made");
+    await s.as(observer.id, "select public.link_family_code($1)", [made.code]);
+    return { email: observer.email };
+  } finally {
+    await s.close();
+  }
+}
+
 export async function seedGraderClass({ students: count, pages, label }: { students: number; pages: number; label: string }): Promise<GraderClass> {
   const local = localSupabase();
   process.env.DATABASE_URL = local.dbUrl;
@@ -48,26 +85,7 @@ export async function seedGraderClass({ students: count, pages, label }: { stude
   const tag = `${label}-${Math.random().toString(36).slice(2, 7)}`;
   const s = await Session.open(`e2e-grader-${tag}`);
   try {
-    const loginUser = async (who: string): Promise<{ id: string; email: string }> => {
-      const email = `${who}-${tag}@stemwise.test`;
-      const [{ id }] = await s.owner(
-        `insert into auth.users (instance_id, id, aud, role, email, encrypted_password, email_confirmed_at,
-                                 raw_app_meta_data, raw_user_meta_data, created_at, updated_at,
-                                 confirmation_token, email_change, email_change_token_new, recovery_token)
-         values ('00000000-0000-0000-0000-000000000000', gen_random_uuid(), 'authenticated', 'authenticated', $1,
-                 extensions.crypt($2, extensions.gen_salt('bf')), now(),
-                 '{"provider":"email","providers":["email"]}', '{}', now(), now(), '', '', '', '')
-         returning id`,
-        [email, seed.password],
-      );
-      await s.owner(
-        `insert into auth.identities (id, user_id, provider_id, identity_data, provider, last_sign_in_at, created_at, updated_at)
-         values (gen_random_uuid(), $1::uuid, $3::text, jsonb_build_object('sub', $3::text, 'email', $2::text, 'email_verified', true),
-                 'email', now(), now(), now())`,
-        [id, email, String(id)],
-      );
-      return { id, email };
-    };
+    const loginUser = (who: string) => makeLogin(s, `${who}-${tag}@stemwise.test`);
     const one = async (uid: string, sql: string, params: unknown[] = []) => (await s.as(uid, sql, params))[0];
 
     const admin = await createAdmin(s);

@@ -745,6 +745,7 @@ function PageCard({
 
 function Receipt({ handIn, version, closed, earlier }: { handIn: MyHandIn; version: HandedInVersion; closed: boolean; earlier: HandedInVersion[] }) {
   // Until this version is graded, the newest earlier score still counts.
+  const own = handIn.selfScoring?.versionId === version.id ? handIn.selfScoring : null;
   const counting = version.feedback ? null : (earlier.find((v) => v.feedback && v.feedback.total !== null) ?? null);
   const router = useRouter();
   const [again, startAgain] = useTransition();
@@ -824,7 +825,7 @@ function Receipt({ handIn, version, closed, earlier }: { handIn: MyHandIn; versi
         </div>
       )}
 
-      {handIn.selfScoring && handIn.selfScoring.versionId === version.id && <SelfScore key={version.id} scoring={handIn.selfScoring} />}
+      {own?.open && <SelfScore key={version.id} scoring={own} />}
 
       {version.feedback ? (
         <FeedbackView
@@ -859,6 +860,7 @@ function Receipt({ handIn, version, closed, earlier }: { handIn: MyHandIn; versi
         )}
       </section>
       )}
+      {own && !own.open && <SelfScore key={version.id} scoring={own} />}
     </section>
   );
 }
