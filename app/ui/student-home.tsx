@@ -1,148 +1,199 @@
-import { PageTop } from "@/app/ui/page-top";
 import Link from "next/link";
 import { FullScreenNote, StartIfAble } from "@/app/ui/full-screen-need";
 import { GuidedTour } from "@/app/ui/guided-tour";
+import { DismissItem } from "@/app/ui/home/dismiss";
+import { HomeColumns, HomePanel, RowList, rowLink } from "@/app/ui/home/panels";
+import { StudentClassNews } from "@/app/ui/home/student-class-news";
 import { JoinClassForm } from "@/app/ui/join-class-form";
+import { KindIcon } from "@/app/ui/kind-tag";
 import { LocalTime } from "@/app/ui/local-time";
-import { primaryButtonClass } from "@/app/ui/form-styles";
-import { StudentHomeDue } from "@/app/ui/student-home-due";
+import { PageTop } from "@/app/ui/page-top";
+import { QuietDay, StudentDayLine, StudentHomeDue } from "@/app/ui/student-home-due";
 import { assignmentAction, workLine } from "@/app/ui/student-work";
+import { ToastProvider } from "@/app/ui/toast";
 import { STUDENT_HOME_TOUR } from "@/app/ui/tutorial-steps";
+import { getMyClassNews } from "@/lib/class-news-data";
+import { filesFor } from "@/lib/content-files-data";
+import { getHomeDismissals, stillDismissed } from "@/lib/home-dismissals";
+import { HOME_LIMITS } from "@/lib/home-items";
 import { classColorHex } from "@/lib/student-home";
-import { getStudentHome } from "@/lib/student-home-data";
-import { skillsWord } from "@/lib/student-pages";
-import { getContinue, getStudentCourses, type StudentCourse } from "@/lib/student-pages-data";
+import { getMyScores, getStudentHome, type NewScore } from "@/lib/student-home-data";
+import { getKeepPracticing, getStudentCourses, keepKey, type StudentAssignment, type StudentCourse } from "@/lib/student-pages-data";
+import { createClient } from "@/lib/supabase/server";
 import { getCompletedTutorials } from "@/lib/tutorials";
 
-// Home for students ("Student — Home", docs/redesign-phase-6-plan.md §1,
-// reworked as "what's due next", docs/due-days-design.md §5). Rendered inside
-// the dashboard's <Suspense> boundary.
+// The student's Home (docs/home-news-design.md §5): what's open now and due
+// next, then new scores, class news and their classes. Rendered inside the
+// dashboard's <Suspense> boundary.
 export async function StudentHome({ userId, displayName, note, testStudent = false }: { testStudent?: boolean; userId: string; displayName: string; note?: React.ReactNode }) {
-  const [courses, resume, tutorials] = await Promise.all([
+  const [courses, keep, tutorials, scores, dismissals, posts] = await Promise.all([
     getStudentCourses(userId),
-    getContinue(userId),
+    getKeepPracticing(userId),
     getCompletedTutorials(),
+    getMyScores(),
+    getHomeDismissals(),
+    getMyClassNews(),
   ]);
+  const showing = posts.find((p) => p.showing && !p.seen);
+  const [home, files] = await Promise.all([getStudentHome(userId, courses), createClient().then((s) => filesFor(s, showing?.html))]);
   const showTour = !tutorials.has("student_home");
-  const steps = STUDENT_HOME_TOUR.filter((s) => s.target !== "continue" || resume);
-  const home = await getStudentHome(userId, courses);
+  const steps = STUDENT_HOME_TOUR.filter((s) => s.target !== "continue" || keep.length > 0);
   const firstName = displayName.trim().split(/\s+/)[0] || displayName;
+  const newScores = scores.filter((s) => !stillDismissed(dismissals, "score", s.key, s.at));
 
   return (
-    <>
+    <ToastProvider>
       <GuidedTour key={`student_home:${showTour}`} tourKey="student_home" steps={steps} show={showTour} />
       <PageTop>
         <h1 className="page-title">Hi, {firstName}</h1>
+        {/* Two lines on a phone, always: the date comes in late, and what's under it mustn't move. */}
+        <p className="mt-1 text-sm text-slate-600 max-sm:min-h-10">
+          <StudentDayLine data={home} />
+        </p>
       </PageTop>
       {note}
-      <StudentHomeDue data={home}>
-        {resume ? (
-          <section
-            data-tour="continue"
-            data-testid="continue"
-            className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-brand-200 bg-brand-50 px-5 py-4"
-          >
-            <div className="min-w-0">
-              <p className="text-xs font-semibold text-brand-700">Continue</p>
-              <p className="mt-1 font-semibold text-slate-900">Pick up where you left off: {resume.title}</p>
-              <p className="mt-0.5 text-sm text-slate-600">
-                {resume.className} · {resume.kind === "lab" ? "Lab · " : resume.kind === "video" ? "Video · " : resume.kind === "handin" ? "Hand-in · " : ""}
-                {workLine(resume)}
-                {resume.dueAt && (
-                  <>
-                    {" "}
-                    · due <LocalTime value={resume.dueAt} monthDay />
-                  </>
-                )}
-              </p>
-              <FullScreenNote required={resume.fullScreen} className="mt-0.5" />
-            </div>
-            <StartIfAble required={resume.fullScreen}>
-              <Link href={assignmentAction(resume).href} className={primaryButtonClass}>
-                Resume
+      <QuietDay data={home} canPractice={keep.length > 0} />
+      <HomeColumns
+        main={
+          <>
+            <StudentHomeDue data={home} />
+            <KeepPracticing items={keep.slice(0, HOME_LIMITS.practice)} />
+          </>
+        }
+        side={
+          <>
+            <NewScores scores={newScores} />
+            <StudentClassNews posts={posts} files={files} order={4} />
+            <MyClasses courses={courses} canJoin={!testStudent} />
+          </>
+        }
+      />
+      {!testStudent && (
+        <p className="mt-4 text-sm text-slate-600">
+          Are you a teacher?{" "}
+          <Link href="/invite" className="font-medium text-brand-700 underline underline-offset-2">
+            Redeem a teacher invitation
+          </Link>
+          {courses.length === 0 && (
+            <>
+              {" "}
+              · A parent, guardian or tutor?{" "}
+              <Link href="/family" className="font-medium text-brand-700 underline underline-offset-2" data-testid="parent-way-in">
+                Enter an observer code
               </Link>
-            </StartIfAble>
-          </section>
-        ) : null}
-      </StudentHomeDue>
-
-      <div className="mt-8 space-y-8">
-        <section data-tour="my-classes">
-          <h2 className="text-xl font-bold text-slate-900">My classes</h2>
-          <div className="mt-3 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            {courses.map((c) => (
-              <ClassCard key={c.id} course={c} />
-            ))}
-            {!testStudent && <div data-tour="join-class" className="empty-state p-5 text-left">
-              <h3 className="font-semibold text-slate-900">Join a class</h3>
-              <p className="mt-1 mb-3 text-sm text-slate-600">Enter the 8-character code from your teacher.</p>
-              <JoinClassForm />
-            </div>}
-          </div>
-          {!testStudent && <p className="mt-4 text-sm text-slate-500">
-            Are you a teacher?{" "}
-            <Link href="/invite" className="font-medium text-brand-700 hover:text-brand-800">
-              Redeem a teacher invitation
-            </Link>
-            {courses.length === 0 && (
-              <>
-                {" "}
-                · A parent, guardian or tutor?{" "}
-                <Link href="/family" className="font-medium text-brand-700 hover:text-brand-800" data-testid="parent-way-in">
-                  Enter an observer code
-                </Link>
-              </>
-            )}
-          </p>}
-        </section>
-      </div>
-    </>
+            </>
+          )}
+        </p>
+      )}
+    </ToastProvider>
   );
 }
 
-// The current unit's skills, or the whole class's when no unit is current.
-function ClassCard({ course }: { course: StudentCourse }) {
-  const current = course.units.find((u) => u.id === course.currentUnitId) ?? null;
-  const counted = current ? course.skills.filter((s) => s.unitId === current.id) : course.skills;
-  const proficient = counted.filter((s) => s.state === "proficient").length;
+/** Practice or a lab they were in the middle of. */
+function KeepPracticing({ items }: { items: StudentAssignment[] }) {
+  if (items.length === 0) return null;
   return (
-    <Link
-      href={`/classes/${course.id}`}
-      className="block panel p-5 hover:bg-gray"
-      data-testid="student-class-card"
-    >
-      <p className="flex items-center gap-2 font-semibold text-slate-900">
-        <span
-          aria-hidden="true"
-          className="inline-block size-2.5 shrink-0 rounded-full"
-          style={{ backgroundColor: classColorHex(course.color) }}
-          data-testid="class-color"
-          data-color={course.color}
-        />
-        {course.name}
-      </p>
-      <p className="mt-0.5 text-sm text-slate-500">
-        {[course.periodLabel, current?.title].filter(Boolean).join(" · ") || " "}
-      </p>
-      <p className="mt-4 text-sm text-slate-700">
-        {counted.length === 0 ? (
-          course.assignments.some((a) => !current || a.unitId === current.id) ? (
-            current ? "No skills to practice in this unit" : "No skills to practice yet"
-          ) : current ? (
-            "Nothing assigned in this unit yet"
-          ) : (
-            "No skills assigned yet"
-          )
-        ) : (
-          <>
-            Proficient in{" "}
-            <span className="font-semibold">
-              {proficient} of {counted.length}
-            </span>{" "}
-            {skillsWord(counted.length)} {current ? "in this unit" : "in this class"}
-          </>
-        )}
-      </p>
-    </Link>
+    <HomePanel title="Keep practicing" order={5} testId="continue" tour="continue">
+      <RowList>
+        {items.map((a) => (
+          <li key={keepKey(a)} className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3">
+            <div className="flex min-w-0 flex-1 basis-52 gap-3">
+              <span className="pt-0.5 text-navy">
+                <KindIcon kind={a.kind} />
+              </span>
+              <div className="min-w-0">
+                <Link href={assignmentAction(a).page} className={rowLink}>
+                  {a.title}
+                </Link>
+                <p className="mt-0.5 text-slate-600">
+                  {a.className} · {workLine(a)}
+                  {a.dueAt && (
+                    <>
+                      {" "}
+                      · due <LocalTime value={a.dueAt} monthDay />
+                    </>
+                  )}
+                </p>
+                <FullScreenNote required={a.fullScreen} className="mt-0.5" />
+              </div>
+            </div>
+            <div className="flex gap-2 max-sm:ml-8">
+              <StartIfAble required={a.fullScreen}>
+                <Link href={assignmentAction(a).href} className="btn btn-plain" aria-label={`Continue: ${a.title}`}>
+                  Continue
+                </Link>
+              </StartIfAble>
+              <DismissItem kind="practice" id={keepKey(a)} name={a.title} small={false} />
+            </div>
+          </li>
+        ))}
+      </RowList>
+    </HomePanel>
+  );
+}
+
+function NewScores({ scores }: { scores: NewScore[] }) {
+  if (scores.length === 0) return null;
+  const more = scores.slice(HOME_LIMITS.scores);
+  return (
+    <HomePanel title="New scores and feedback" order={3} testId="new-results">
+      <ScoreRows scores={scores.slice(0, HOME_LIMITS.scores)} />
+      {more.length > 0 && (
+        <details className="border-t border-itemline">
+          <summary className="flex min-h-11 cursor-pointer items-center px-4 text-sm font-semibold text-brand-700 underline underline-offset-2">{more.length} more</summary>
+          <ScoreRows scores={more} />
+        </details>
+      )}
+    </HomePanel>
+  );
+}
+
+function ScoreRows({ scores }: { scores: NewScore[] }) {
+  return (
+    <RowList>
+      {scores.map((s) => (
+        <li key={s.key} className="flex items-start gap-3 px-4 py-3" data-testid="new-result">
+          <span className="pt-0.5 text-navy">
+            <KindIcon kind={s.kind} />
+          </span>
+          <div className="min-w-0 flex-1">
+            <Link href={s.href} className={rowLink}>
+              {s.title}
+            </Link>
+            <p className="mt-0.5 text-slate-600">{s.feedback ? `${s.teacher} gave you feedback` : s.hasNote ? `Your score is ready, and ${s.teacher} left you a note` : "Your score is ready"}</p>
+          </div>
+          <DismissItem kind="score" id={s.key} name={s.title} />
+        </li>
+      ))}
+    </RowList>
+  );
+}
+
+function MyClasses({ courses, canJoin }: { courses: StudentCourse[]; canJoin: boolean }) {
+  return (
+    <HomePanel title="My classes" order={6} tour="my-classes">
+      <RowList>
+        {courses.map((c) => (
+          <li key={c.id} className="flex items-center gap-3 px-4 py-2.5" data-testid="student-class-card">
+            <span aria-hidden="true" className="size-2.5 shrink-0 rounded-full" style={{ backgroundColor: classColorHex(c.color) }} data-testid="class-color" data-color={c.color} />
+            <span className="min-w-0 flex-1">
+              <Link href={`/classes/${c.id}`} className={rowLink}>
+                {c.name}
+              </Link>
+              <span className="block text-slate-600">{[c.periodLabel, c.units.find((u) => u.id === c.currentUnitId)?.title].filter(Boolean).join(" · ")}</span>
+            </span>
+          </li>
+        ))}
+      </RowList>
+      {canJoin && (
+        <details className={courses.length > 0 ? "border-t border-slate-200" : ""} open={courses.length === 0 || undefined} data-tour="join-class">
+          <summary className="flex min-h-11 cursor-pointer items-center px-4 text-sm font-semibold text-brand-700 underline underline-offset-2">Join a class</summary>
+          <div className="px-4 pb-4">
+            <p className="mb-3 text-sm text-slate-600">Enter the 8-character code from your teacher.</p>
+            <JoinClassForm />
+          </div>
+        </details>
+      )}
+    </HomePanel>
   );
 }

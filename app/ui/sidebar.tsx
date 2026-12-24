@@ -3,6 +3,7 @@ import { Suspense } from "react";
 import { Logo } from "@/app/ui/logo";
 import { PhoneMenu } from "@/app/ui/phone-menu";
 import { NavLinks, NavPlaceholder } from "@/app/ui/nav-link";
+import { NewsButton } from "@/app/ui/news/news-button";
 import { PersonButton } from "@/app/ui/slim-menu";
 import { getCurrentUser } from "@/lib/auth";
 import { waitingBy } from "@/lib/needs-grading";
@@ -58,6 +59,14 @@ async function UserCard({ slim }: { slim: boolean }) {
       <SignOutButton className="mt-1 min-h-11 w-full rounded-lg px-3 text-left text-white hover:bg-white/14" />
     </div>
   );
+}
+
+/** An observer in no class of their own has Home only: class news is there. */
+async function PhoneNews() {
+  const user = await getCurrentUser();
+  if (!user) return null;
+  if (!user.isTeacher && !user.isAdmin && user.isParent && (await getStudentCourses(user.id)).length === 0) return null;
+  return <NewsButton bar className="flex size-11 items-center justify-center rounded-lg text-white hover:bg-white/14" />;
 }
 
 // The role comes from the session, so the role-specific links stream in; the
@@ -126,6 +135,11 @@ export function Sidebar() {
           </PhoneMenu>
           <div className="sideways:hidden">
             <Logo onDark />
+          </div>
+          <div className="ml-auto sideways:hidden">
+            <Suspense fallback={null}>
+              <PhoneNews />
+            </Suspense>
           </div>
         </div>
       </header>

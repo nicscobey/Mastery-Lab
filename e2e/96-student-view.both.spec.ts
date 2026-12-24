@@ -57,7 +57,7 @@ test("1. opens the class as the Test student; the bar stays from page to page; S
   await bar(page).getByRole("button", { name: "Period 2", exact: true }).click();
   await expect(bar(page)).toContainText("Test student in Period 2");
   await expect(page.getByTestId("student-view-said")).toContainText("Switched to Period 2.");
-  await expect(page.getByText("Molarity practice").first()).toBeVisible();
+  await expect(page.getByRole("main").getByText("Molarity practice").first()).toBeVisible();
 
   await bar(page).getByRole("button", { name: "Leave student view" }).click();
   await expect(page).toHaveURL(new RegExp(`/classes/${c.courseId}/units$`));

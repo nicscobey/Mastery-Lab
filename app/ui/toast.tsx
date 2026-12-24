@@ -80,7 +80,7 @@ function Toasts({ children }: { children: React.ReactNode }) {
             )}
             <button
               type="button"
-              aria-label="Dismiss"
+              aria-label="Close"
               className="flex size-9 items-center justify-center rounded-lg text-xl text-white hover:bg-white/14 max-sm:size-11"
               onClick={() => setToast(null)}
             >

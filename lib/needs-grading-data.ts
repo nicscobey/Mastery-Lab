@@ -29,5 +29,6 @@ export const getWorkToGrade = cache(async (): Promise<ToGradeRow[] | null> => {
     late: Number(r.late),
     again: Number(r.again),
     oldestAt: r.oldest_at as string,
+    handedInAt: ((r.handed_in_at as string[] | null) ?? []).filter(Boolean),
   }));
 });

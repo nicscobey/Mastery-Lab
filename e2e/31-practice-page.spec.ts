@@ -184,7 +184,7 @@ test("5. the student sees the instructions and the tools; old links open the pag
 
   const context = await browser.newContext({ storageState: authFile("student"), timezoneId: "America/Los_Angeles" });
   const student = await context.newPage();
-  await student.goto("/");
+  await student.goto("/my-work");
   await closeTour(student);
   await student.getByRole("link", { name: new RegExp(NAME) }).filter({ visible: true }).first().click();
   await expect(student.getByTestId("practice-instructions")).toContainText("Use the periodic table for molar masses.");

@@ -104,15 +104,16 @@ test.describe("teacher pages", () => {
     await expect(classes.getByRole("link", { name: chem.name })).toHaveAttribute("aria-current", "page");
   });
 
-  test("Home links to practice in a period and to the class Dashboard", async ({ page }) => {
+  test("Home links to each period today, and to what's coming up", async ({ page }) => {
     await page.goto("/");
-    await expect(page.getByRole("heading", { level: 1 })).toContainText("Welcome back");
+    await expect(page.getByRole("heading", { level: 1 })).toContainText(/^Good (morning|afternoon|evening), /);
     await expect(page.getByText(/assignments? (is|are) live/)).toHaveCount(0);
     await expect(page.getByRole("link", { name: "New practice" })).toHaveAttribute("href", "/classes?choose=practice");
-    const row = page.getByTestId("dashboard-assignment").filter({ hasText: "Moles practice" }).filter({ hasText: "Period 2" });
-    await expect(row).toHaveAttribute("href", `${moles}/periods/${p2.id}`);
-    const card = page.getByTestId("dashboard-class").filter({ hasText: "Period 3" }).filter({ hasText: chem.name });
-    await expect(card).toHaveAttribute("href", `${cls}?period=${p3.id}`);
+    // Coming up: one row for the practice, whatever its periods.
+    await page.goto("/coming-up");
+    const row = page.getByTestId("coming-up-item").filter({ hasText: "Moles practice" });
+    await expect(row).toHaveCount(1);
+    await expect(row.getByRole("link", { name: "Moles practice" })).toHaveAttribute("href", new RegExp(`^${moles}`));
   });
 
   test("practice page: breadcrumb, period rows, Open, Try it and Exit", async ({ page }) => {

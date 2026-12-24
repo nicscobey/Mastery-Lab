@@ -1,159 +1,138 @@
-import { PageTop } from "@/app/ui/page-top";
 import Link from "next/link";
-import { classPath, classUnitsPath, labActivityPath, newPracticePath, practicePeriodPath, testLivePath } from "@/lib/paths";
-import { labCountsText } from "@/lib/lab-grades";
-import { getLab } from "@/lib/labs/registry";
-import { KindTag } from "@/app/ui/kind-tag";
 import { Card } from "@/app/ui/card";
-import { primaryButtonClass } from "@/app/ui/form-styles";
-import { ChevronRightIcon, ClassesIcon, PlusIcon, ReviewsIcon, TargetIcon } from "@/app/ui/icons";
-import { LocalTime } from "@/app/ui/local-time";
-import { ProgressBar } from "@/app/ui/progress-bar";
-import { ModeBadge } from "@/app/ui/review-status";
-import { StatCard } from "@/app/ui/stat-card";
-import { WatchList } from "@/app/ui/watch-list";
-import { SchoolCalendarAttention } from "@/app/ui/school-calendar-attention";
+import { primaryButtonClass, secondaryButtonClass } from "@/app/ui/form-styles";
 import { GuidedTour } from "@/app/ui/guided-tour";
+import { NeedsAttention } from "@/app/ui/home/attention";
+import { EmptyLine, HomeColumns, HomePanel, SeeAll, rowLink } from "@/app/ui/home/panels";
+import { ComingUp, HappeningNow } from "@/app/ui/home/teacher-work";
+import { Greeting, PostedAt } from "@/app/ui/home/times";
+import { DayLine, TodayPanel } from "@/app/ui/home/today";
+import { PlusIcon } from "@/app/ui/icons";
+import { COULD_NOT_CHECK, GradeRows } from "@/app/ui/needs-grading";
+import { PageTop } from "@/app/ui/page-top";
+import { SchoolCalendarAttention } from "@/app/ui/school-calendar-attention";
+import { ToastProvider } from "@/app/ui/toast";
+import { ShareToGrade, ToGradeCount } from "@/app/ui/to-grade-count";
 import { TEACHER_HOME_TOUR } from "@/app/ui/tutorial-steps";
-import { NeedsGrading } from "@/app/ui/needs-grading";
-import { ShareToGrade } from "@/app/ui/to-grade-count";
+import { andList, postClasses, type TeacherPost } from "@/lib/class-news";
+import { getTeacherPosts } from "@/lib/class-news-data";
+import { getTeacherSetup, type TeacherSetup } from "@/lib/dashboard";
+import { HOME_LIMITS, comingUp } from "@/lib/home-items";
 import { waitingBy } from "@/lib/needs-grading";
 import { getWorkToGrade } from "@/lib/needs-grading-data";
+import { NEEDS_GRADING, classNewsPath, classUnitsPath, editClassNewsPath, newClassNewsPath, newPracticePath } from "@/lib/paths";
+import { getDatedWork, getHomeGrading, getNeedsAttention, getTeacherDay, type GradingRow } from "@/lib/teacher-home-data";
 import { getCompletedTutorials } from "@/lib/tutorials";
-import {
-  getTeacherDashboard,
-  getLiveTests,
-  getTeacherLabs,
-  type DashboardAssignment,
-  type DashboardClass,
-  type DashboardLab,
-  type LiveTest,
-  type TeacherDashboardData,
-} from "@/lib/dashboard";
 
-const pct = (n: number | null) => (n === null ? "—" : `${Math.round(n)}%`);
-const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
-
+// The teacher's Home (docs/home-news-design.md §2): what's happening now and
+// today, then what's waiting for them. Each group shows a few and "See all".
 // Rendered inside Home's <Suspense> boundary.
 export async function TeacherDashboard({ userId, displayName, note }: { userId: string; displayName: string; note?: React.ReactNode }) {
-  const [data, labs, tutorials, live, toGrade] = await Promise.all([
-    getTeacherDashboard(userId),
-    getTeacherLabs(userId),
+  const [setup, tutorials, day, work, toGrade, grading, attention, news] = await Promise.all([
+    getTeacherSetup(userId),
     getCompletedTutorials(),
-    getLiveTests(userId),
+    getTeacherDay(),
+    getDatedWork(),
     getWorkToGrade(),
+    getHomeGrading(),
+    getNeedsAttention(userId),
+    getTeacherPosts(),
   ]);
-  const { totals } = data;
   const showTour = !tutorials.has("teacher_home");
   // Practice and skills are made inside a class: with one class, go straight there.
-  const courseIds = [...new Set(data.classes.map((c) => c.courseId))];
+  const courseIds = [...new Set(day.map((p) => p.courseId))];
   const onlyClass = courseIds.length === 1 ? courseIds[0] : null;
+  const now = new Date().getTime();
 
   return (
-    <>
+    <ToastProvider>
       <GuidedTour key={`teacher_home:${showTour}`} tourKey="teacher_home" steps={TEACHER_HOME_TOUR} show={showTour} />
       <PageTop>
-        <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+        <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-3">
           <div>
-            <h1 className="page-title">
-              Welcome back, {displayName}
-            </h1>
-            <p className="mt-2 max-w-xl text-slate-600">
-              {totals.liveAssignments > 0
-                ? `Practice is live in ${plural(data.classes.filter((c) => c.liveAssignments > 0).length, "period", "periods")}. Here's where your students stand.`
-                : "Here's where your classes stand."}
+            <Greeting name={displayName} />
+            <p className="mt-1 text-sm text-slate-600">
+              <DayLine periods={day} />
             </p>
           </div>
-          <Link
-            href={onlyClass ? newPracticePath(onlyClass) : "/classes?choose=practice"}
-            className={`${primaryButtonClass} self-start sm:self-auto`}
-            data-tour="create-review"
-          >
-            <PlusIcon className="size-4" />
-            New practice
-          </Link>
+          <div className="flex flex-wrap gap-2">
+            {setup.hasClass && (
+              <Link href={newClassNewsPath()} className={secondaryButtonClass}>
+                Post class news
+              </Link>
+            )}
+            <Link href={onlyClass ? newPracticePath(onlyClass) : "/classes?choose=practice"} className={primaryButtonClass} data-tour="create-review">
+              <PlusIcon className="size-4" />
+              New practice
+            </Link>
+          </div>
         </div>
       </PageTop>
 
       {note}
-      {live.length > 0 && <LiveNow tests={live} />}
-      <GettingStarted setup={data.setup} onlyClass={onlyClass} />
+      <GettingStarted setup={setup} onlyClass={onlyClass} />
       {toGrade && <ShareToGrade byClass={waitingBy(toGrade, "courseId")} />}
-      {data.setup.hasClass && <NeedsGrading rows={toGrade} className="mt-8" />}
       <SchoolCalendarAttention teacherId={userId} />
-      <WatchList teacherId={userId} />
-
-      <div className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-        <StatCard
-          label="Active periods"
-          value={String(data.classes.length)}
-          detail={`${plural(totals.students, "student", "students")} enrolled`}
-          icon={ClassesIcon}
+      {setup.hasClass && (
+        <HomeColumns
+          main={
+            <>
+              <HappeningNow work={work} now={now} order={1} />
+              <TodayPanel periods={day} work={work} order={2} />
+              <HomeGrading rows={grading} />
+              <ComingUp items={comingUp(work, now)} order={5} />
+            </>
+          }
+          side={
+            <>
+              <NeedsAttention rows={attention.rows} dismissed={attention.dismissed.length} order={4} />
+              <LatestNews posts={news.posts} />
+            </>
+          }
         />
-        <StatCard
-          label="Practice in progress"
-          value={String(totals.liveAssignments)}
-          detail={`${totals.practice} ungraded · ${totals.graded} graded`}
-          icon={ReviewsIcon}
-        />
-        <StatCard
-          label="Average practice score"
-          value={pct(totals.averagePct)}
-          detail={totals.averagePct === null ? "No practice in progress yet" : "Across your students' practice in progress"}
-          icon={TargetIcon}
-        >
-          {totals.averagePct !== null && <ProgressBar value={totals.averagePct} label="Average practice score" />}
-        </StatCard>
-      </div>
-
-      <div className="mt-8 grid gap-6 xl:grid-cols-3">
-        <div className="min-w-0 space-y-6 xl:col-span-2">
-          <Assignments assignments={data.assignments} />
-          {labs.length > 0 && <Labs labs={labs} />}
-        </div>
-        <div className="min-w-0">
-          <ClassProgress classes={data.classes} />
-        </div>
-      </div>
-    </>
+      )}
+    </ToastProvider>
   );
 }
 
-function LiveNow({ tests }: { tests: LiveTest[] }) {
+function HomeGrading({ rows }: { rows: GradingRow[] | null }) {
+  const shown = (rows ?? []).filter((r) => !r.dismissedId);
+  const dismissed = (rows ?? []).length - shown.length;
   return (
-    <section className="mt-8 rounded-xl border border-red-200 bg-red-50" aria-labelledby="live-now" data-testid="dashboard-live">
-      <h2 id="live-now" className="flex items-center gap-2 px-5 pt-4 text-base font-semibold text-red-900">
-        <span aria-hidden className="size-2 rounded-full bg-red-600" />
-        Live now
-      </h2>
-      <ul className="divide-y divide-red-100 px-5 pb-2">
-        {tests.map((t) => (
-          <li key={t.id} className="flex flex-wrap items-center justify-between gap-2 py-3 text-sm">
-            <span className="min-w-0">
-              <span className="font-medium text-slate-900">{t.title}</span>
-              <span className="text-slate-600">
-                {" "}
-                · {t.className} · {t.inProgress} working ·{" "}
-                {t.closesAt ? (
-                  <>
-                    closes <LocalTime value={t.closesAt} />
-                  </>
-                ) : (
-                  "open until you close it"
-                )}
-              </span>
-            </span>
-            <Link href={testLivePath(t.courseId, t.testId, t.periodId)} className="font-medium text-red-800 hover:text-red-950">
-              Open live view
-            </Link>
-          </li>
-        ))}
-      </ul>
-    </section>
+    <HomePanel title="Needs grading" count={<ToGradeCount count={shown.reduce((n, r) => n + r.waiting, 0)} />} order={3} testId="needs-grading">
+      {rows === null ? <EmptyLine>{COULD_NOT_CHECK}</EmptyLine> : shown.length === 0 ? <EmptyLine>Nothing to grade right now.</EmptyLine> : <GradeRows items={shown.slice(0, HOME_LIMITS.grading)} />}
+      {shown.length > HOME_LIMITS.grading ? (
+        <SeeAll href={NEEDS_GRADING}>See all {shown.length}</SeeAll>
+      ) : (
+        dismissed > 0 && <SeeAll href={NEEDS_GRADING}>See what you dismissed</SeeAll>
+      )}
+    </HomePanel>
   );
 }
 
-function GettingStarted({ setup, onlyClass }: { setup: TeacherDashboardData["setup"]; onlyClass: string | null }) {
+/** The newest post showing now. */
+function LatestNews({ posts }: { posts: TeacherPost[] }) {
+  const latest = posts.find((p) => p.showing);
+  return (
+    <HomePanel title="Class news" order={6} testId="home-class-news">
+      {latest ? (
+        <div className="px-4 py-3 text-sm">
+          <Link href={editClassNewsPath(latest.id)} className={rowLink}>
+            {latest.title}
+          </Link>
+          <p className="mt-0.5 text-slate-600">
+            {andList(postClasses(latest.periods))} · <PostedAt at={latest.appearsAt!} />
+          </p>
+        </div>
+      ) : (
+        <EmptyLine>Nothing is showing to students right now.</EmptyLine>
+      )}
+      {posts.length > 0 && <SeeAll href={classNewsPath()}>See all class news</SeeAll>}
+    </HomePanel>
+  );
+}
+
+function GettingStarted({ setup, onlyClass }: { setup: TeacherSetup; onlyClass: string | null }) {
   const inClass = (show: "practice" | "skills") => (onlyClass ? classUnitsPath(onlyClass, show) : "/classes");
   const steps = [
     { done: setup.hasClass, label: "Create a class and share its join codes", href: "/classes/new" },
@@ -163,7 +142,7 @@ function GettingStarted({ setup, onlyClass }: { setup: TeacherDashboardData["set
   ];
   if (steps.every((s) => s.done)) return null;
   return (
-    <Card className="mt-8 p-5">
+    <Card className="mb-4 p-5">
       <h2 className="panel-title">Getting started</h2>
       <ol className="mt-3 space-y-2">
         {steps.map((s, i) => (
@@ -185,145 +164,6 @@ function GettingStarted({ setup, onlyClass }: { setup: TeacherDashboardData["set
           </li>
         ))}
       </ol>
-    </Card>
-  );
-}
-
-function Assignments({ assignments }: { assignments: DashboardAssignment[] }) {
-  return (
-    <Card title="Practice in progress" description="Each practice in each period, soonest due first. Averages count students who haven't started as 0%.">
-      {assignments.length === 0 ? (
-        <p className="px-5 py-6 text-sm text-slate-500">
-          No practice in progress yet. Publish a practice, then assign it to periods from its page.
-        </p>
-      ) : (
-        <ul className="divide-y divide-slate-100">
-          {assignments.map((a) => (
-            <li key={a.id}>
-              <Link
-                href={practicePeriodPath(a.courseId, a.reviewId, a.classId)}
-                className="block px-5 py-4 hover:bg-slate-50"
-                data-testid="dashboard-assignment"
-              >
-                <div className="flex items-start justify-between gap-3">
-                  <div className="min-w-0">
-                    <p className="truncate font-medium text-slate-900">
-                      {a.reviewTitle} · {a.className}
-                    </p>
-                    <p className="mt-0.5 text-sm text-slate-500">
-                      {a.dueAt ? (
-                        <>
-                          {a.mode === "graded" ? "Deadline" : "Due"} <LocalTime value={a.dueAt} />
-                        </>
-                      ) : (
-                        "No due date"
-                      )}
-                    </p>
-                  </div>
-                  <div className="flex shrink-0 items-center gap-2">
-                    <ModeBadge mode={a.mode} />
-                    <ChevronRightIcon className="size-4 text-slate-400" />
-                  </div>
-                </div>
-                <div className="mt-3 flex items-center gap-3">
-                  <div className="flex-1">
-                    <ProgressBar value={a.averagePct} label={`${a.reviewTitle}: average score ${pct(a.averagePct)}`} />
-                  </div>
-                  <span className="w-10 text-right text-sm font-semibold text-slate-900 tabular-nums">{pct(a.averagePct)}</span>
-                </div>
-                <p className="mt-1.5 text-xs text-slate-500">
-                  {a.fullyMastered} of {plural(a.activeStudents, "student", "students")} fully proficient
-                  {a.notStarted > 0 && <> · {a.notStarted} not started</>}
-                </p>
-              </Link>
-            </li>
-          ))}
-        </ul>
-      )}
-    </Card>
-  );
-}
-
-function Labs({ labs }: { labs: DashboardLab[] }) {
-  return (
-    <Card title="Labs in progress" description="Each lab in each period, soonest due first.">
-      <ul className="divide-y divide-slate-100">
-        {labs.map((l) => (
-          <li key={l.id}>
-            <Link
-              href={labActivityPath(l.courseId, l.activityId, l.periodId)}
-              className="block px-5 py-4 hover:bg-slate-50"
-              data-testid="dashboard-lab"
-            >
-              <div className="flex items-start justify-between gap-3">
-                <div className="min-w-0">
-                  <p className="flex items-center gap-2 truncate font-medium text-slate-900">
-                    <KindTag kind="lab" />
-                    <span className="truncate">
-                      {getLab(l.labId)?.name ?? l.labId} · {l.className}
-                    </span>
-                  </p>
-                  <p className="mt-0.5 text-sm text-slate-500">
-                    {l.graded ? "Graded" : "Not graded"}
-                    {l.dueAt ? (
-                      <>
-                        {" · due "}
-                        <LocalTime value={l.dueAt} />
-                      </>
-                    ) : (
-                      " · no due date"
-                    )}
-                  </p>
-                </div>
-                <ChevronRightIcon className="size-4 shrink-0 text-slate-400" />
-              </div>
-              <p className="mt-1.5 text-xs text-slate-500">{labCountsText(l.counts)}</p>
-            </Link>
-          </li>
-        ))}
-      </ul>
-    </Card>
-  );
-}
-
-function ClassProgress({ classes }: { classes: DashboardClass[] }) {
-  return (
-    <Card title="Class progress" description="Average score across each period's practice in progress.">
-      {classes.length === 0 ? (
-        <p className="px-5 py-6 text-sm text-slate-500">
-          No classes yet.{" "}
-          <Link href="/classes/new" className="font-medium text-brand-700 hover:text-brand-800">
-            Create one
-          </Link>
-        </p>
-      ) : (
-        <ul className="divide-y divide-slate-100">
-          {classes.map((c) => (
-            <li key={c.id}>
-              <Link href={`${classPath(c.courseId)}?period=${c.id}`} className="block px-5 py-4 hover:bg-slate-50" data-testid="dashboard-class">
-                <div className="flex items-baseline justify-between gap-3">
-                  <p className="truncate font-medium text-slate-900">
-                    {c.name}
-                    {c.section && <span className="font-normal text-slate-500"> · {c.section}</span>}
-                  </p>
-                  <p className="shrink-0 text-sm font-semibold text-slate-900 tabular-nums">
-                    {c.liveAssignments > 0 ? pct(c.averagePct ?? 0) : "—"}
-                  </p>
-                </div>
-                {c.liveAssignments > 0 && (
-                  <div className="mt-2.5">
-                    <ProgressBar value={c.averagePct ?? 0} label={`${c.name}: average score ${pct(c.averagePct ?? 0)}`} />
-                  </div>
-                )}
-                <p className="mt-2 text-xs text-slate-500">
-                  {plural(c.activeStudents, "student", "students")} · {c.liveAssignments} practice live
-                  {c.liveAssignments > 0 && <> · {c.fullyMastered} fully proficient</>}
-                </p>
-              </Link>
-            </li>
-          ))}
-        </ul>
-      )}
     </Card>
   );
 }

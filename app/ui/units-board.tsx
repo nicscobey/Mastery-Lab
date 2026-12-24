@@ -531,7 +531,7 @@ export function UnitsBoard({
               Undo
             </button>
           )}
-          <button type="button" onClick={() => setToast(null)} aria-label="Dismiss" className="icon-button ml-auto text-white">
+          <button type="button" onClick={() => setToast(null)} aria-label="Close" className="icon-button ml-auto text-white">
             ✕
           </button>
         </div>

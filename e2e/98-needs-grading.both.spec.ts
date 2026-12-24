@@ -43,16 +43,16 @@ test("1. Home lists it, and the button opens the first student still to grade", 
   await expect(item).toHaveCount(1);
   await expect(item).toContainText("Cell diagram");
   await expect(item).toContainText("Biology");
-  await expect(item).toContainText("(today)");
+  await expect(item).toContainText("since today");
   await menuCount(page, 3);
-  await item.getByRole("link", { name: "Grade Period 4 (3 to grade)" }).click();
+  await item.getByRole("link", { name: "Grade Cell diagram, 3 waiting" }).click();
   await expect(page.getByTestId("grader-count")).toHaveText("1 of 3 · 3 left to grade");
 });
 
 test("2. the class page, the Grades tab, the menu and Units count down as work is graded", async ({ page }) => {
   await signIn(page);
   await page.goto(`/classes/${g.courseId}`);
-  await expect(list(page).getByRole("link", { name: "Grade Period 4 (3 to grade)" })).toBeVisible();
+  await expect(list(page).getByRole("link", { name: "Grade Cell diagram, 3 waiting" })).toBeVisible();
   await expect(gradesTab(page)).toHaveAccessibleName("Grades (3 to grade)");
 
   await grade(0);
@@ -78,7 +78,7 @@ test("3. on a phone nothing runs off the side; once all is graded it says so and
   await signIn(page);
   for (const path of ["/", `/classes/${g.courseId}`]) {
     await page.goto(path);
-    await expect(list(page).getByRole("link", { name: "Grade Period 4 (2 to grade)" })).toBeVisible();
+    await expect(list(page).getByRole("link", { name: "Grade Cell diagram, 2 waiting" })).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth), path).toBeLessThanOrEqual(0);
   }
   await grade(1);

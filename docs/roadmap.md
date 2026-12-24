@@ -78,8 +78,8 @@ This comes before the stages below. Drawings go to Nic before anything is built.
 1. **The grades page,** for students, then parents ("Designed as one" › 5).
 2. **After a score:** built 2026-12-24 (`docs/after-score-design.md`), going live with
    the next release.
-3. **Home for teachers and students, class news and notifications** ("Designed as
-   one" › 1 and 2). Announcements from a Canvas course can follow class news.
+3. **Home for teachers and students, class news and notifications:** built 2026-12-24
+   (`docs/home-news-design.md`), going live after release 10. Announcements from a Canvas course can follow class news.
    Anything sent by email waits for the email sender (stage 1).
 4. **Full rubrics:** built 2026-12-24 (`docs/rubrics-design.md`), going live after Home.
    Then rubrics from a Canvas course.
@@ -139,10 +139,13 @@ stages in order.
 
 ### Stage 3. One good Home for each person
 
-- [ ] **Home** for teachers and students ("Designed as one" › 1), **third in Nic's
-  order,** then for admins.
-- [ ] **Notifications and class news** ("Designed as one" › 2). **Third in Nic's
-  order,** with Home.
+- [x] **Home** for teachers and students. Built 2026-12-24
+  (`docs/home-news-design.md`).
+- [ ] **Home for admins** ("Designed as one" › 1).
+- [x] **Notifications and class news.** Built 2026-12-24, without email
+  (`docs/home-news-design.md`).
+- [ ] **Email for class news and notifications,** once there's an email sender
+  ("Designed as one" › 2).
 - [ ] **Admin: people first.** Search at the top, with the sign-in help decided
   under High priority (2026-12-22, item 8).
 
@@ -243,6 +246,9 @@ Needs grading, class news, questions, the calendar and arranging blocks all want
 the same page. Get the standard Home right first (stage 3), then let people
 rearrange it (stage 6).
 
+**Built 2026-12-24** for teachers and students (`docs/home-news-design.md`). Left:
+Admins' Home, arranging your own Home, and class questions.
+
 - **Teachers, in this order** (Nic, 2026-12-23: fine for now): tests happening
   now; today, period by period; needs grading; needs attention; coming up. It covers every kind of work, not
   only practice, with one row per item instead of one per period.
@@ -281,6 +287,11 @@ One notification list and one page of choices for everything that can tell
 someone something: class news, new scores, feedback, discussions, needs
 attention, and Help replies. No feature adds its own badge or its own email
 switch.
+
+**Built 2026-12-24,** without email (`docs/home-news-design.md`): class news, the News
+list, and choosing what it tells you. Left: everything sent by email (choices per kind,
+"Also send by email" on a post, a daily summary for teachers and for students), the weekly
+summary for observers, announcements from Canvas, and copying posts to next year.
 
 - **Later: emails to parents.** One weekly summary, plus missing work, and they can
   turn on more. Nic likes the idea, but Canvas doesn't do this for the school

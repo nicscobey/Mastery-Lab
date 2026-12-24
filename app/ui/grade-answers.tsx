@@ -45,7 +45,7 @@ export function GradeAnswers({ questions, papers, student = null }: { questions:
     heading.current?.focus();
   }, [by, now]);
 
-  const nameOf = (p: GradingPaper) => [hide ? `Student ${papers.findIndex((x) => x.studentId === p.studentId) + 1}` : p.name, p.attempt].filter(Boolean).join(", ");
+  const nameOf = (p: GradingPaper) => [hide ? `Student ${papers.findIndex((x) => x.studentId === p.studentId) + 1}` : p.name, p.period, p.attempt].filter(Boolean).join(", ");
   const titleOf = (q: GradingQuestion) => questionName(q, plainText(q.prompt));
   const left = (list: GradingCard[]) => list.filter((c) => c.waiting).length;
   const rows =

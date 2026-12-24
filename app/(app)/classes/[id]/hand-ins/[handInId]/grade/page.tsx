@@ -7,8 +7,8 @@ import { requireTeacher } from "@/lib/auth";
 import { getClassContent } from "@/lib/class-content";
 import { isUuid } from "@/lib/classes";
 import { firstToGrade } from "@/lib/grader";
-import { loadGraderSetup, loadGraderStudent, loadSavedComments } from "@/lib/grader-data";
-import { handInPath } from "@/lib/paths";
+import { loadGraderSetup, loadGraderSetupAll, loadGraderStudent, loadSavedComments } from "@/lib/grader-data";
+import { ALL_PERIODS, handInPath } from "@/lib/paths";
 import { createClient } from "@/lib/supabase/server";
 
 export const metadata: Metadata = {
@@ -17,7 +17,7 @@ export const metadata: Metadata = {
 
 // The grader (docs/hand-in-grader-calendar-design.md, Part 2;
 // docs/review/grader.md): one period's hand-ins, one student at a time.
-// ?period= the period (else the first), ?student= (else the first not graded
+// ?period= the period (else the first; "all" is every period together), ?student= (else the first not graded
 // yet), ?version= an earlier version.
 export default function GradePage({ params, searchParams }: PageProps<"/classes/[id]/hand-ins/[handInId]/grade">) {
   return (
@@ -52,18 +52,18 @@ async function Grade({ courseId, handInId, period, student, version }: { courseI
 
   const supabase = await createClient({ showTestStudent: true });
   const [setup, saved, jar] = await Promise.all([
-    loadGraderSetup(supabase, handInId, chosen.periodId, chosen.label),
+    period === ALL_PERIODS && periods.length > 1 ? loadGraderSetupAll(supabase, handInId, periods) : loadGraderSetup(supabase, handInId, chosen.periodId, chosen.label),
     loadSavedComments(supabase),
     cookies(),
   ]);
   if (!setup) notFound();
   const who =
     (student && setup.roster.find((s) => s.studentId === student && s.versionId)) || firstToGrade(setup.roster);
-  const first = who ? await loadGraderStudent(supabase, setup.assignmentId, who.studentId, version && isUuid(version) ? version : null) : null;
+  const first = who ? await loadGraderStudent(supabase, who.assignmentId ?? setup.assignmentId, who.studentId, version && isUuid(version) ? version : null) : null;
 
   return (
     <Grader
-      key={`${setup.assignmentId}`}
+      key={`${setup.assignmentId}:${setup.periodId}`}
       courseId={courseId}
       activityId={placed.activityId}
       resultsHref={handInPath(courseId, handInId, "results")}

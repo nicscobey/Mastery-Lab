@@ -207,7 +207,7 @@ export async function setHandInStudentDue(courseId: string, assignmentId: string
   return { ok: true, message: dueAt ? "Due time saved" : "Back to the period's due time" };
 }
 
-/** Needs attention: "Mark as helped" for a missing or late hand-in. */
+/** Needs attention: "Dismiss" for a missing or late hand-in. */
 export async function dismissHandInAttention(studentId: string, assignmentId: string): Promise<HandInResult> {
   await requireTeacher();
   if (!isUuid(studentId) || !isUuid(assignmentId)) return invalid;

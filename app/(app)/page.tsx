@@ -30,7 +30,7 @@ async function Dashboard() {
     return <ParentHome />;
   }
   const nameBanner = user.hasDefaultName && (
-    <p className="mb-6 rounded-lg border border-brand-200 bg-brand-50 px-4 py-3 text-sm text-brand-900" data-testid="name-banner">
+    <p className="mb-4 rounded-lg border border-brand-200 bg-brand-50 px-4 py-3 text-sm text-brand-900" data-testid="name-banner">
       {user.isTeacher
         ? "Add your name so your students recognize you."
         : "Add your name so your teachers recognize you."}{" "}

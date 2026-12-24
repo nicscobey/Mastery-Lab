@@ -291,11 +291,11 @@ test("Profile: Test alerts with Send a test alert and Did you see it?", async ({
   await expect(box.getByTestId("alerts-help")).toContainText("System Settings");
 });
 
-test("Home: Live now links to the live view", async ({ page }) => {
+test("Home: Happening now links to the live view", async ({ page }) => {
   await page.goto("/");
   await closeTour(page);
   const live = page.getByTestId("dashboard-live");
   await expect(live).toContainText(QUIZ);
-  await live.getByRole("link", { name: "Open live view" }).first().click();
+  await live.getByRole("link", { name: /^Open live view/ }).first().click();
   await expect(page.getByRole("heading", { level: 1, name: `Live: ${QUIZ}` })).toBeVisible();
 });

@@ -97,7 +97,7 @@ test.describe("teacher", () => {
     await expect(page.getByRole("button", { name: /Show removed/ })).toHaveCount(0);
   });
 
-  test("one student: banner, Mark as helped, work and skills for the current unit", async ({ page }) => {
+  test("one student: banner, Dismiss, work and skills for the current unit", async ({ page }) => {
     await page.goto(studentsUrl);
     await row(page, students.lena.name).getByRole("link", { name: students.lena.name }).click();
     await expect(page).toHaveURL(studentUrl(students.lena.id));
@@ -117,7 +117,7 @@ test.describe("teacher", () => {
     await expect(skills.getByRole("row", { name: /Mole conversions/ })).toContainText("Developing");
     await expect(skills.getByRole("row", { name: /Molar mass/ })).toContainText("of 10");
 
-    await banner.getByRole("button", { name: "Mark as helped" }).click();
+    await banner.getByRole("button", { name: "Dismiss" }).click();
     await expect(banner).toHaveCount(0);
     await page.goto(studentsUrl);
     await expect(row(page, students.lena.name)).toBeVisible();
@@ -239,6 +239,7 @@ test.describe("student", () => {
       await gotIt.click();
       await page.waitForTimeout(300);
     }
+    await page.getByText("Join a class", { exact: true }).click();
     await page.getByLabel("Class code").fill(p3Code);
     await page.getByRole("button", { name: "Join class" }).click();
     await expect(page.getByRole("alert").filter({ hasText: "already" })).toHaveText(

@@ -1,30 +1,21 @@
 import Link from "next/link";
 import { Card } from "@/app/ui/card";
+import { DismissItem, PutBackButton } from "@/app/ui/home/dismiss";
 import { KindIcon } from "@/app/ui/kind-tag";
-import { LocalTime } from "@/app/ui/local-time";
-import { RelativeDay } from "@/app/ui/relative-day";
+import { Waiting } from "@/app/ui/home/times";
 import { ToGradeCount } from "@/app/ui/to-grade-count";
+import { periodNames } from "@/lib/class-overview";
 import { toGradeItems, waitingIn, type ToGradeItem, type ToGradeRow } from "@/lib/needs-grading";
-import { graderPath, handInPath, testGradePath, testPath } from "@/lib/paths";
+import { gradeItemPath, handInPath, testPath } from "@/lib/paths";
+import type { GradingRow } from "@/lib/teacher-home-data";
 
 const SHOWN = 6;
 
 /**
- * Handed-in work waiting for a score, the longest waiting first, with a button
- * for each period that opens the first student still to grade. `rows` null: it
- * couldn't be read. `inClass`: on a class's own page, so its name isn't repeated.
+ * A class's own work waiting for a score, on its Dashboard: the longest
+ * waiting first. `rows` null: it couldn't be read.
  */
-export function NeedsGrading({
-  rows,
-  inClass = false,
-  gradesHref,
-  className,
-}: {
-  rows: ToGradeRow[] | null;
-  inClass?: boolean;
-  gradesHref?: string;
-  className?: string;
-}) {
+export function NeedsGrading({ rows, gradesHref, className }: { rows: ToGradeRow[] | null; gradesHref?: string; className?: string }) {
   const items = toGradeItems(rows ?? []);
   const more = items.slice(SHOWN);
   return (
@@ -42,18 +33,18 @@ export function NeedsGrading({
         }
       >
         {rows === null ? (
-          <p className="px-5 py-4 text-sm text-slate-700">Couldn&rsquo;t check for work to grade. Refresh the page to try again.</p>
+          <p className="px-5 py-4 text-sm text-slate-700">{COULD_NOT_CHECK}</p>
         ) : items.length === 0 ? (
           <p className="px-5 py-4 text-sm text-slate-500">Nothing to grade right now. Hand-ins, and typed or paper answers on quizzes and tests, show here.</p>
         ) : (
           <>
-            <Items items={items.slice(0, SHOWN)} inClass={inClass} />
+            <GradeRows items={items.slice(0, SHOWN)} inClass />
             {more.length > 0 && (
               <details className="border-t border-slate-100">
                 <summary className="flex min-h-11 cursor-pointer items-center px-5 text-sm font-semibold text-brand-700 underline underline-offset-4">
                   {more.length} more to grade
                 </summary>
-                <Items items={more} inClass={inClass} />
+                <GradeRows items={more} inClass />
               </details>
             )}
           </>
@@ -63,26 +54,26 @@ export function NeedsGrading({
   );
 }
 
-function Items({ items, inClass }: { items: ToGradeItem[]; inClass: boolean }) {
+export const COULD_NOT_CHECK = "Couldn\u2019t check for work to grade. Refresh the page to try again.";
+
+/** A row for each item, with one Grade button for all its periods. `inClass`: the class's name isn't repeated, and nothing can be dismissed. */
+export function GradeRows({ items, inClass = false }: { items: (ToGradeItem | GradingRow)[]; inClass?: boolean }) {
   return (
-    <ul className="divide-y divide-slate-100">
+    <ul className="divide-y divide-slate-200 text-sm">
       {items.map((i) => (
-        <li key={i.key} className="flex flex-wrap items-center gap-x-4 gap-y-2.5 px-5 py-3 text-sm" data-testid="to-grade-item">
+        <li key={i.key} className="flex flex-wrap items-center gap-x-4 gap-y-2.5 px-4 py-3" data-testid="to-grade-item">
           <div className="flex min-w-0 flex-1 basis-64 gap-3">
             <span className="pt-0.5 text-navy">
               <KindIcon kind={i.assessmentId ? "test" : "handin"} />
             </span>
             <div className="min-w-0">
-              <Link href={i.assessmentId ? testPath(i.courseId, i.assessmentId) : handInPath(i.courseId, i.handInId!, "results")} className="font-semibold text-slate-900 underline underline-offset-4 hover:text-brand-700">
+              <Link href={i.assessmentId ? testPath(i.courseId, i.assessmentId) : handInPath(i.courseId, i.handInId!, "results")} className="font-semibold text-slate-900 underline underline-offset-2 hover:text-brand-700">
                 {i.title}
               </Link>
               <p className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-slate-600">
                 <span>
-                  {!inClass && `${i.courseName} · `}
-                  Waiting since <LocalTime value={i.oldestAt} monthDay />{" "}
-                  <span className="whitespace-nowrap">
-                    (<RelativeDay value={i.oldestAt} lowercase />)
-                  </span>
+                  {!inClass && `${i.courseName}, `}
+                  {periodNames(i.periods.map((p) => p.label))} · <Waiting since={i.oldestAt} />
                 </span>
                 {i.late > 0 && <span className="rounded-md bg-late px-1.5 text-xs font-semibold text-lateink ring-1 ring-lateink ring-inset">{i.late} late</span>}
                 {i.again > 0 && (
@@ -91,13 +82,12 @@ function Items({ items, inClass }: { items: ToGradeItem[]; inClass: boolean }) {
               </p>
             </div>
           </div>
-          <div className="flex flex-wrap gap-2">
-            {i.periods.map((p) => (
-              <Link key={p.id} href={i.assessmentId ? testGradePath(i.courseId, i.assessmentId, p.id) : graderPath(i.courseId, i.handInId!, p.id)} className="btn btn-plain btn-small">
-                Grade {p.label}
-                <ToGradeCount count={p.waiting} />
-              </Link>
-            ))}
+          <div className="flex gap-2 max-sm:ml-8">
+            <Link href={gradeItemPath(i)} className="btn btn-plain btn-small" aria-label={`Grade ${i.title}, ${i.waiting} waiting`}>
+              Grade
+              <ToGradeCount count={i.waiting} />
+            </Link>
+            {!inClass && ("dismissedId" in i && i.dismissedId ? <PutBackButton id={i.dismissedId} name={i.title} /> : <DismissItem kind="grading" id={i.key} name={i.title} />)}
           </div>
         </li>
       ))}

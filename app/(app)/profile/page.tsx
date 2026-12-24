@@ -9,6 +9,7 @@ import { ReplayTutorialsButton } from "@/app/ui/replay-tutorials-button";
 import { TestAlertsSetup } from "@/app/ui/test-alerts";
 import { requireUser } from "@/lib/auth";
 import { getMyFamily } from "@/lib/family";
+import { NEWS_SETTINGS } from "@/lib/paths";
 import { schoolYearOf } from "@/lib/school-calendar";
 
 export const metadata: Metadata = {
@@ -66,6 +67,15 @@ async function Profile() {
       {user.isTeacher && (
         <Card title="Test alerts" description="A desktop alert when a student leaves a quiz or test, even while you're in another tab or app.">
           <TestAlertsSetup variant="settings" />
+        </Card>
+      )}
+      {(user.isTeacher || !user.isParent || family) && (
+        <Card title="News" description="What the News list in the menu tells you about.">
+          <div className="px-5 py-4">
+            <Link href={NEWS_SETTINGS} className="font-medium text-brand-700 hover:text-brand-800" data-testid="news-settings-link">
+              News settings →
+            </Link>
+          </div>
         </Card>
       )}
       {family && (

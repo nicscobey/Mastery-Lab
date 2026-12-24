@@ -398,7 +398,7 @@ function KeptSince({ at }: { at: string }) {
 }
 
 /** Asks before leaving with changes waiting: a link, the browser's Back button, or closing the page. */
-function useLeaving(dirty: boolean, ask: () => Promise<boolean>) {
+export function useLeaving(dirty: boolean, ask: () => Promise<boolean>) {
   const router = useRouter();
   useEffect(() => {
     if (!dirty) return;

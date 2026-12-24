@@ -184,6 +184,10 @@ const RPCS = [
   // The class's Overview for students and parents: contact details, added dates, and its readers.
   'class_overview_setup', 'delete_course_date', 'family_class_overview', 'family_reading', 'family_syllabus', 'my_class_overview',
   'save_course_date', 'save_teacher_contact',
+  // Home, class news and the News list (docs/home-news-design.md).
+  'save_class_post', 'stop_class_post', 'delete_class_post', 'teacher_class_posts', 'class_post_unseen', 'my_class_news', 'see_class_posts',
+  'unsee_class_post', 'family_class_news', 'read_all_news', 'open_news', 'save_news_choices', 'set_show_seen', 'dismiss_student_from_home',
+  'dismiss_from_home', 'put_back_on_home', 'teacher_day', 'teacher_dated_work', 'teacher_news_events', 'my_scores',
   // The Grades page: the student's, a linked observer's, and how the class did on a score.
   'mark_grades_seen', 'my_grades_page', 'my_score_comparison', 'observer_class_grades', 'observer_grades_page', 'observer_score_comparison',
   'observer_missed_skills', 'observer_missed_work',
@@ -346,7 +350,7 @@ test('anon and service_role: no table, column, sequence or private-schema access
   }
 });
 
-test('authenticated can execute exactly the 402 RPCs, 56 RLS helpers and 18 view helpers; no function is executable by PUBLIC', async () => {
+test('authenticated can execute exactly the 422 RPCs, 56 RLS helpers and 18 view helpers; no function is executable by PUBLIC', async () => {
   const rows = await s.query(`select n.nspname, p.proname from pg_proc p join pg_namespace n on n.oid = p.pronamespace
     where n.nspname in ('public', 'private') and has_function_privilege('authenticated', p.oid, 'EXECUTE')
     order by 1, 2`);

@@ -1,6 +1,6 @@
 # Full rubrics (Dec 24, 2026)
 
-Branch `claude/rubrics`, on release 10 (`291424f`). How it works: `docs/rubrics-design.md`.
+Branch `claude/rubrics`, on `claude/home-news` (`9346101`, which has release 10). How it works: `docs/rubrics-design.md`.
 Build and deploy approved by Nic (Dec 24), once built and tested.
 
 - **Each class has its rubrics:** name the rows and the levels fill in, or start from one

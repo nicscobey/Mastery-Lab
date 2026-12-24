@@ -6,9 +6,8 @@ import {
   calendarDaysUntil,
   classColorHex,
   distinctClassColors,
-  countdownLabel,
+  daySummary,
   dayTimeText,
-  dueSummary,
   homeworkLists,
   icalFeed,
   icalText,
@@ -18,7 +17,7 @@ import {
   studyLabel,
   testSkillsText,
   tomorrowHeading,
-  upcomingTests,
+  workLists,
   type HomeHomework,
   type HomeTest,
 } from "../student-home";
@@ -33,10 +32,9 @@ test("school days are weekdays: Friday's next school day is Monday", () => {
   assert.equal(schoolDayAfter(at(11), 3).getDate(), 16); // Fri → Wed
 });
 
-test("countdowns count calendar days", () => {
-  assert.equal(countdownLabel(at(10, 23, 30), at(10, 8)), "Today");
-  assert.equal(countdownLabel(at(11, 0, 5), at(10, 23, 50)), "Tmrw");
-  assert.equal(countdownLabel(at(14), at(11)), "3 days");
+test("days are counted by the calendar", () => {
+  assert.equal(calendarDaysUntil(at(10, 23, 30), at(10, 8)), 0);
+  assert.equal(calendarDaysUntil(at(11, 0, 5), at(10, 23, 50)), 1);
   assert.equal(calendarDaysUntil(at(9), at(10)), -1);
   // Across the end of daylight saving time (Nov 1 2026) a day is still a day.
   assert.equal(calendarDaysUntil(new Date(2026, 10, 2, 9), new Date(2026, 9, 31, 9)), 2);
@@ -56,27 +54,6 @@ const quiz = (o: Partial<HomeTest>): HomeTest => ({
   skillsTotal: 2,
   skillsProficient: 1,
   ...o,
-});
-
-test("the tests card: open now or opening by the end of the 3rd school day; the next one after", () => {
-  const now = at(11, 8); // Friday
-  const tests = [
-    quiz({ id: "mon", opensAt: iso(14) }),
-    quiz({ id: "wed", opensAt: iso(16, 23) }), // 3rd school day after Friday
-    quiz({ id: "thu", opensAt: iso(17) }),
-    quiz({ id: "later", opensAt: iso(21) }),
-    quiz({ id: "open", opensAt: iso(10), status: "open" }),
-    quiz({ id: "taking", opensAt: iso(9), status: "in_progress" }),
-    quiz({ id: "done", opensAt: iso(11), status: "submitted" }),
-    quiz({ id: "closed", opensAt: iso(8), status: "closed" }),
-  ];
-  const { soon, after } = upcomingTests(tests, now);
-  assert.deepEqual(
-    soon.map((t) => t.id),
-    ["taking", "open", "mon", "wed"],
-  );
-  assert.equal(after?.id, "thu");
-  assert.equal(upcomingTests([quiz({ opensAt: iso(11, 10) })], now).after, null);
 });
 
 test("length, skills and the study button", () => {
@@ -136,11 +113,8 @@ test("on a Friday, tomorrow is Monday and the weekend is coming up", () => {
   const l = homeworkLists([hw({ id: "sat", dueAt: iso(12) }), hw({ id: "mon", dueAt: iso(14, 8) })], now);
   assert.deepEqual(l.tomorrow.map((x) => x.id), ["mon"]);
   assert.deepEqual(l.comingUp.map((x) => x.id), ["sat"]);
-  assert.equal(tomorrowHeading(l.tomorrowDate, now), "Monday");
-  assert.equal(dueSummary(1, l.tomorrowDate, now), "1 thing due Monday");
-  assert.equal(tomorrowHeading(schoolDayAfter(at(10), 1), at(10)), "Tomorrow · Friday");
-  assert.equal(dueSummary(2, schoolDayAfter(at(10), 1), at(10)), "2 things due tomorrow");
-  assert.equal(dueSummary(0, schoolDayAfter(at(10), 1), at(10)), "Nothing due tomorrow");
+  assert.equal(tomorrowHeading(l.tomorrowDate, now), "Mon, Dec 14");
+  assert.equal(tomorrowHeading(schoolDayAfter(at(10), 1), at(10)), "Tomorrow, Fri, Dec 11");
 });
 
 test("class colors fall back to blue", () => {
@@ -217,7 +191,38 @@ test("a student's classes get different colors, later classes moving to the next
   assert.equal(nine[8].color, "red");
 });
 
-test("an excused assessment isn't coming up", () => {
-  const { soon, after } = upcomingTests([quiz({ id: "x", opensAt: iso(9), status: "open", excused: true })], at(9));
-  assert.deepEqual([soon, after], [[], null]);
+test("My work: quizzes and tests to come go with the homework, each on its day", () => {
+  const now = at(10, 12); // Thursday
+  const l = workLists(
+    [hw({ id: "tonight", dueAt: iso(10, 23, 59) }), hw({ id: "friday", dueAt: iso(11, 15) }), hw({ id: "none" }), hw({ id: "past", dueAt: iso(9) })],
+    [
+      quiz({ id: "friday-quiz", opensAt: iso(11, 9) }),
+      quiz({ id: "late-today", opensAt: iso(10, 14) }),
+      // Opened while the page was up.
+      quiz({ id: "just-now", opensAt: iso(10, 11) }),
+      quiz({ id: "next-week", opensAt: iso(16) }),
+      quiz({ id: "open", opensAt: iso(9), status: "open" }),
+      quiz({ id: "taking", opensAt: iso(9), closesAt: iso(10, 13), status: "in_progress" }),
+      quiz({ id: "done", status: "submitted" }),
+      quiz({ id: "closed", status: "closed" }),
+      quiz({ id: "excused", opensAt: iso(9), status: "open", excused: true }),
+    ],
+    now,
+  );
+  const ids = (rows: typeof l.today) => rows.map((r) => (r.type === "work" ? r.work.id : r.test.id));
+  assert.deepEqual(l.open.map((t) => t.id), ["taking", "open"]);
+  assert.deepEqual(ids(l.today), ["just-now", "late-today", "tonight"]);
+  assert.deepEqual(ids(l.tomorrow), ["friday-quiz", "friday"]);
+  assert.deepEqual(ids(l.comingUp), ["next-week", "none"]);
+  // Past due, today, tomorrow and coming up; not what's open.
+  assert.equal(l.left, 8);
+});
+
+test("the line under the greeting", () => {
+  const thursday = at(10, 12);
+  const say = (work: HomeHomework[], tests: HomeTest[], now: Date) => daySummary(workLists(work, tests, now), now);
+  assert.equal(say([], [], thursday), "nothing due tomorrow");
+  assert.equal(say([], [], at(11, 12)), "nothing due Monday");
+  assert.equal(say([hw({ id: "a", dueAt: iso(10, 23) }), hw({ id: "b", dueAt: iso(11) })], [quiz({ status: "open" })], thursday), "1 quiz open, 1 due today, 1 due tomorrow");
+  assert.equal(say([], [quiz({ id: "1", status: "open" }), quiz({ id: "2", status: "open" }), quiz({ id: "3", kind: "test", status: "open" })], thursday), "2 quizzes and 1 test open, nothing due tomorrow");
 });

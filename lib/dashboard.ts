@@ -1,7 +1,7 @@
 import { GRADED_TYPES } from "@/lib/graded-answers";
+import { cache } from "react";
 import { io } from "next/cache";
 import { isUuid } from "@/lib/classes";
-import { labPeriodCounts, type LabCellStatus, type LabPeriodCounts } from "@/lib/lab-grades";
 import { MIN_ACTIVE_QUESTIONS } from "@/lib/pool-rules";
 import { classLabel, practiceStudentPath } from "@/lib/paths";
 import { allRows, rowsFor } from "@/lib/supabase/rows";
@@ -14,41 +14,6 @@ import { createClient } from "@/lib/supabase/server";
 // assigned (design §4.2). Students who haven't started count as 0%, as in the
 // class_progress_summary view.
 
-export type DashboardAssignment = {
-  id: string;
-  /** The class (`courses` row) its period belongs to. */
-  courseId: string;
-  reviewId: string;
-  reviewTitle: string;
-  classId: string;
-  className: string;
-  mode: "formative" | "graded";
-  dueAt: string | null;
-  activeStudents: number;
-  averagePct: number;
-  fullyMastered: number;
-  notStarted: number;
-};
-
-export type DashboardClass = {
-  id: string;
-  /** The class (`courses` row) this period belongs to. */
-  courseId: string;
-  name: string;
-  section: string | null;
-  activeStudents: number;
-  liveAssignments: number;
-  averagePct: number | null;
-  fullyMastered: number;
-};
-
-export type TeacherDashboardData = {
-  setup: { hasClass: boolean; hasReadyObjective: boolean; hasPublishedReview: boolean; hasAssignment: boolean };
-  classes: DashboardClass[];
-  assignments: DashboardAssignment[];
-  totals: { students: number; liveAssignments: number; practice: number; graded: number; averagePct: number | null };
-};
-
 type Supabase = Awaited<ReturnType<typeof createClient>>;
 
 /** Each period's class (`courses` row), for addresses under /classes/[id]. */
@@ -59,185 +24,29 @@ async function classOfPeriods(supabase: Supabase, periodIds: string[]): Promise<
   return new Map((data ?? []).map((c) => [c.id, c.course_id]));
 }
 
-export async function getTeacherDashboard(teacherId: string): Promise<TeacherDashboardData> {
+/** Home's "Getting started": what a new teacher has done so far. */
+export type TeacherSetup = { hasClass: boolean; hasReadyObjective: boolean; hasPublishedReview: boolean; hasAssignment: boolean };
+
+export const getTeacherSetup = cache(async (teacherId: string): Promise<TeacherSetup> => {
   await io();
   const supabase = await createClient();
-  const [classRows, assignmentRows, activeQuestions, published, anyAssignment] = await Promise.all([
-    supabase
-      .from("class_progress_summary")
-      .select("class_id, course_id, name, section, archived, active_students, live_assignments, students_fully_mastered, average_current_pct")
-      .eq("teacher_id", teacherId)
-      .eq("archived", false)
-      .order("name"),
-    allRows(() =>
-      supabase
-        .from("assignment_summary")
-        .select("assignment_id, review_id, review_title, class_id, class_name, class_section, mode, class_due_at, opens_at")
-        .eq("teacher_id", teacherId)
-        .eq("live", true)
-        .order("assignment_id"),
-    ),
-    allRows(() => supabase.from("questions").select("objective_id").eq("teacher_id", teacherId).eq("status", "active").not("answer_type", "in", GRADED_TYPES).order("id")),
+  const [classes, published, assigned] = await Promise.all([
+    supabase.from("classes").select("id", { count: "exact", head: true }).eq("teacher_id", teacherId).is("archived_at", null),
     supabase.from("reviews").select("id", { count: "exact", head: true }).eq("teacher_id", teacherId).eq("status", "published"),
     supabase.from("assignments").select("id", { count: "exact", head: true }).eq("teacher_id", teacherId),
   ]);
-  if (classRows.error || assignmentRows.error || activeQuestions.error || published.error || anyAssignment.error) {
-    throw new Error("Could not load your dashboard.");
-  }
-
-  const assignmentIds = (assignmentRows.data ?? []).map((a) => a.assignment_id);
-  const classIds = [...new Set((assignmentRows.data ?? []).map((a) => a.class_id))];
-  const [progress, enrollments, courseOf] = await Promise.all([
-    rowsFor(assignmentIds, (ids) =>
-      supabase
-        .from("assignment_progress")
-        .select("assignment_id, student_id, current_pct")
-        .in("assignment_id", ids)
-        .order("assignment_id")
-        .order("student_id"),
-    ),
-    rowsFor(classIds, (ids) =>
-      supabase.from("class_enrollments").select("class_id, student_id").eq("status", "active").in("class_id", ids).order("class_id").order("student_id"),
-    ),
-    classOfPeriods(supabase, classIds),
-  ]);
-  if (progress.error || enrollments.error) throw new Error("Could not load your dashboard.");
-
-  const activeByClass = new Map<string, Set<string>>();
-  for (const e of enrollments.data ?? []) {
-    if (!activeByClass.has(e.class_id)) activeByClass.set(e.class_id, new Set());
-    activeByClass.get(e.class_id)!.add(e.student_id);
-  }
-  const pctFor = new Map<string, number>();
-  for (const p of progress.data ?? []) pctFor.set(`${p.assignment_id}:${p.student_id}`, Number(p.current_pct));
-
-  const assignments: DashboardAssignment[] = (assignmentRows.data ?? []).map((a) => {
-    const students = [...(activeByClass.get(a.class_id) ?? [])];
-    const pcts = students.map((s) => pctFor.get(`${a.assignment_id}:${s}`));
-    const started = pcts.filter((p) => p !== undefined) as number[];
-    return {
-      id: a.assignment_id,
-      courseId: courseOf.get(a.class_id) ?? "",
-      reviewId: a.review_id,
-      reviewTitle: a.review_title,
-      classId: a.class_id,
-      className: a.class_section ? `${a.class_name} · ${a.class_section}` : a.class_name,
-      mode: a.mode,
-      dueAt: a.class_due_at,
-      activeStudents: students.length,
-      averagePct: students.length ? started.reduce((x, y) => x + y, 0) / students.length : 0,
-      fullyMastered: started.filter((p) => p === 100).length,
-      notStarted: students.length - started.length,
-    };
-  });
-  // Soonest due first; no due date last; then by title.
-  assignments.sort(
-    (a, b) =>
-      (a.dueAt ? Date.parse(a.dueAt) : Infinity) - (b.dueAt ? Date.parse(b.dueAt) : Infinity) ||
-      a.reviewTitle.localeCompare(b.reviewTitle),
+  if (classes.error || published.error || assigned.error) throw new Error("Could not load your Home.");
+  const setup = { hasClass: (classes.count ?? 0) > 0, hasPublishedReview: (published.count ?? 0) > 0, hasAssignment: (assigned.count ?? 0) > 0 };
+  // Practice that was assigned was made from a ready skill: no need to count every question.
+  if (setup.hasPublishedReview && setup.hasAssignment) return { ...setup, hasReadyObjective: true };
+  const { data, error } = await allRows(() =>
+    supabase.from("questions").select("objective_id").eq("teacher_id", teacherId).eq("status", "active").not("answer_type", "in", GRADED_TYPES).order("id"),
   );
-
-  const classes: DashboardClass[] = (classRows.data ?? []).map((c) => ({
-    id: c.class_id,
-    courseId: c.course_id,
-    name: c.name,
-    section: c.section,
-    activeStudents: Number(c.active_students),
-    liveAssignments: Number(c.live_assignments),
-    averagePct: c.average_current_pct === null ? null : Number(c.average_current_pct),
-    fullyMastered: Number(c.students_fully_mastered),
-  }));
-
-  // Average over every (active student, live assignment) pair.
-  const pairs = assignments.reduce((n, a) => n + a.activeStudents, 0);
-  const sum = assignments.reduce((n, a) => n + a.averagePct * a.activeStudents, 0);
-  const perObjective = new Map<string, number>();
-  for (const q of activeQuestions.data ?? []) perObjective.set(q.objective_id, (perObjective.get(q.objective_id) ?? 0) + 1);
-
-  return {
-    setup: {
-      hasClass: classes.length > 0,
-      hasReadyObjective: [...perObjective.values()].some((n) => n >= MIN_ACTIVE_QUESTIONS),
-      hasPublishedReview: (published.count ?? 0) > 0,
-      hasAssignment: (anyAssignment.count ?? 0) > 0,
-    },
-    classes,
-    assignments,
-    totals: {
-      students: classes.reduce((n, c) => n + c.activeStudents, 0),
-      liveAssignments: assignments.length,
-      practice: assignments.filter((a) => a.mode === "formative").length,
-      graded: assignments.filter((a) => a.mode === "graded").length,
-      averagePct: pairs ? sum / pairs : null,
-    },
-  };
-}
-
-// ---------------------------------------------------------------------------
-// Labs in progress (phase 7): each live lab assignment, soonest due first.
-
-export type DashboardLab = {
-  id: string;
-  courseId: string;
-  activityId: string;
-  labId: string;
-  periodId: string;
-  className: string;
-  graded: boolean;
-  dueAt: string | null;
-  counts: LabPeriodCounts;
-};
-
-export async function getTeacherLabs(teacherId: string): Promise<DashboardLab[]> {
-  await io();
-  const supabase = await createClient();
-  const { data: rows, error } = await supabase
-    .from("lab_assignments")
-    .select("id, activity_id, class_id, lab_id, due_at, graded")
-    .eq("teacher_id", teacherId)
-    .is("archived_at", null)
-    .lte("opens_at", new Date().toISOString());
-  if (error) throw new Error("Could not load your labs.");
-  if (!rows?.length) return [];
-  const periodIds = [...new Set(rows.map((r) => r.class_id as string))];
-  const activityIds = [...new Set(rows.map((r) => r.activity_id as string))];
-  const [periods, activities, cells] = await Promise.all([
-    supabase.from("classes").select("id, name, section, course_id, archived_at").in("id", periodIds),
-    supabase.from("activities").select("id, archived_at").in("id", activityIds),
-    supabase
-      .from("lab_gradebook_cells")
-      .select("lab_assignment_id, status, in_progress, best_pct, enrollment_status")
-      .in("lab_assignment_id", rows.map((r) => r.id as string))
-      .eq("enrollment_status", "active"),
-  ]);
-  if (periods.error || activities.error || cells.error) throw new Error("Could not load your labs.");
-  const periodFor = new Map((periods.data ?? []).map((p) => [p.id as string, p]));
-  const archivedActivity = new Set((activities.data ?? []).filter((a) => a.archived_at).map((a) => a.id as string));
-  return rows
-    .filter((r) => !archivedActivity.has(r.activity_id) && periodFor.get(r.class_id) && !periodFor.get(r.class_id)!.archived_at)
-    .map((r) => {
-      const p = periodFor.get(r.class_id)!;
-      const mine = (cells.data ?? []).filter((c) => c.lab_assignment_id === r.id);
-      return {
-        id: r.id as string,
-        courseId: p.course_id as string,
-        activityId: r.activity_id as string,
-        labId: r.lab_id as string,
-        periodId: r.class_id as string,
-        className: classLabel(p.name as string, p.section as string | null),
-        graded: Boolean(r.graded),
-        dueAt: r.due_at as string | null,
-        counts: labPeriodCounts(
-          mine.map((c) => ({
-            status: c.status as LabCellStatus,
-            inProgress: Boolean(c.in_progress),
-            bestPct: c.best_pct === null ? null : Number(c.best_pct),
-          })),
-        ),
-      };
-    })
-    .sort((a, b) => (a.dueAt ? Date.parse(a.dueAt) : Infinity) - (b.dueAt ? Date.parse(b.dueAt) : Infinity) || a.className.localeCompare(b.className));
-}
+  if (error) throw new Error("Could not load your Home.");
+  const perSkill = new Map<string, number>();
+  for (const q of data ?? []) perSkill.set(q.objective_id, (perSkill.get(q.objective_id) ?? 0) + 1);
+  return { ...setup, hasReadyObjective: [...perSkill.values()].some((n) => n >= MIN_ACTIVE_QUESTIONS) };
+});
 
 export type StudentProgressRow = {
   studentId: string;
@@ -342,6 +151,8 @@ export type WatchItem = {
   /** The practice the flag is about (null for the cross-practice speed flag). */
   practiceTitle: string | null;
   reasons: string[];
+  /** Signs to look into (left mid-question, copying, very fast), not only struggling. */
+  signs: boolean;
   latestAt: string | null;
 };
 
@@ -414,6 +225,7 @@ export async function getWatchList(teacherId: string): Promise<WatchItem[]> {
       context: a ? `${a.review_title} · ${classLabel(a.class_name, a.class_section)}` : "Practice",
       practiceTitle: a?.review_title ?? null,
       reasons,
+      signs: true,
       latestAt: r.latest_event_at,
     };
   });
@@ -440,6 +252,7 @@ export async function getWatchList(teacherId: string): Promise<WatchItem[]> {
       context: a ? `${a.review_title} · ${classLabel(a.class_name, a.class_section)}` : "Practice",
       practiceTitle: a?.review_title ?? null,
       reasons: [reason],
+      signs: false,
       latestAt: r.latest_answer_at,
     };
     items.push(item);
@@ -460,74 +273,9 @@ export async function getWatchList(teacherId: string): Promise<WatchItem[]> {
       context: `Across ${plural(r.assignments, "practice", "practices")}`,
       practiceTitle: null,
       reasons: [`Consistently very fast${times ? ` (about ${times}× faster than classmates)` : ""} over ${r.answers} answers`],
+      signs: true,
       latestAt: null,
     });
   }
   return items;
-}
-
-export type LiveTest = {
-  /** The period test. */
-  id: string;
-  testId: string;
-  title: string;
-  kind: "quiz" | "test";
-  courseId: string;
-  periodId: string;
-  className: string;
-  /** null: no close time (open until "Close now"). */
-  closesAt: string | null;
-  inProgress: number;
-};
-
-/** Home's "Live now": tests open in a period now, or with a student still working. */
-export async function getLiveTests(teacherId: string): Promise<LiveTest[]> {
-  await io();
-  const supabase = await createClient();
-  const now = new Date();
-  // A sitting can run past the close by the time limit and extra time; a day covers it.
-  const since = new Date(now.getTime() - 24 * 60 * 60 * 1000).toISOString();
-  const { data: rows, error } = await supabase
-    .from("assessment_assignments")
-    .select("id, assessment_id, class_id, opens_at, closes_at")
-    .eq("teacher_id", teacherId)
-    .is("archived_at", null)
-    .lte("opens_at", now.toISOString())
-    .or(`closes_at.is.null,closes_at.gt.${since}`);
-  if (error) throw new Error("Could not load your tests.");
-  if (!rows?.length) return [];
-  const ids = rows.map((r) => r.id);
-  const [tests, classes, attempts] = await Promise.all([
-    supabase.from("assessments").select("id, title, kind, archived_at").in("id", [...new Set(rows.map((r) => r.assessment_id))]),
-    supabase.from("classes").select("id, course_id, name, section, archived_at").in("id", [...new Set(rows.map((r) => r.class_id))]),
-    supabase.from("assessment_attempts").select("assignment_id").in("assignment_id", ids).eq("status", "in_progress"),
-  ]);
-  if (tests.error || classes.error || attempts.error) throw new Error("Could not load your tests.");
-  const testOf = new Map((tests.data ?? []).map((t) => [t.id, t]));
-  const classOf = new Map((classes.data ?? []).map((c) => [c.id, c]));
-  const working = new Map<string, number>();
-  for (const a of attempts.data ?? []) working.set(a.assignment_id, (working.get(a.assignment_id) ?? 0) + 1);
-  return rows
-    .flatMap((r): LiveTest[] => {
-      const t = testOf.get(r.assessment_id);
-      const c = classOf.get(r.class_id);
-      const inProgress = working.get(r.id) ?? 0;
-      if (!t || t.archived_at || !c || c.archived_at) return [];
-      if (r.closes_at !== null && Date.parse(r.closes_at) <= now.getTime() && inProgress === 0) return [];
-      return [
-        {
-          id: r.id,
-          testId: t.id,
-          title: t.title,
-          kind: t.kind === "test" ? "test" : "quiz",
-          courseId: c.course_id,
-          periodId: c.id,
-          className: classLabel(c.name, c.section),
-          closesAt: r.closes_at,
-          inProgress,
-        },
-      ];
-    })
-    // Soonest close first; no close time last.
-    .sort((x, y) => (x.closesAt ?? "\uffff").localeCompare(y.closesAt ?? "\uffff"));
 }

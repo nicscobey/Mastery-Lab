@@ -14,6 +14,20 @@ const withQuery = (path: string, query: Record<string, string | null | undefined
   return text ? `${path}?${text}` : path;
 };
 
+// Home's "See all" pages, and class news (docs/home-news-design.md).
+export const needsAttentionPath = (courseId?: string | null) => withQuery("/needs-attention", { class: courseId });
+export const NEEDS_GRADING = "/needs-grading";
+export const COMING_UP = "/coming-up";
+/** All of a student's work, beyond what Home shows. */
+export const MY_WORK = "/my-work";
+/** Class news: the teacher's posts, a student's or an observer's. `class` shows one class. */
+/** Every post for the students an observer follows. */
+export const observedNewsPath = () => "/class-news?for=students";
+export const classNewsPath = (courseId?: string | null) => withQuery("/class-news", { class: courseId });
+export const newClassNewsPath = (courseId?: string | null) => withQuery("/class-news/new", { class: courseId });
+export const editClassNewsPath = (postId: string) => `/class-news/${postId}`;
+export const NEWS_SETTINGS = "/profile/news";
+
 // A class and its tabs.
 /** Its first tab: a teacher's Dashboard, a student's Overview. */
 export const classPath = (courseId: string) => `/classes/${courseId}`;
@@ -99,6 +113,8 @@ export const handInPath = (courseId: string, handInId: string, tab?: "instructio
   withQuery(`/classes/${courseId}/hand-ins/${handInId}`, { tab });
 /** The student's page for a hand-in in their period (a `hand_in_assignments` row). */
 export const studentHandInPath = (periodHandInId: string) => `/hand-ins/${periodHandInId}`;
+/** In place of a period: every period of a hand-in or an assessment, to grade together. */
+export const ALL_PERIODS = "all";
 /** The grader: one student's hand-in in one period (docs/review/grader.md). Without a student: the first to grade. */
 export const graderPath = (courseId: string, handInId: string, periodId: string, studentId?: string) =>
   `/classes/${courseId}/hand-ins/${handInId}/grade?period=${periodId}${studentId ? `&student=${studentId}` : ""}`;
@@ -154,3 +170,9 @@ export const familyGradesPath = (studentId: string, courseId: string, semester?:
 export const familySyllabusPath = (studentId: string, courseId: string) => `${familyClassPath(studentId, courseId)}/syllabus`;
 export const familyReadPath = (studentId: string, courseId: string, kind: "resource" | "file", itemId: string) =>
   `${familyClassPath(studentId, courseId)}/read/${kind}/${itemId}`;
+
+/** Grading one item: every period with work waiting, at once. */
+export function gradeItemPath(i: { courseId: string; assessmentId: string | null; handInId: string | null; periods: { id: string }[] }): string {
+  const period = i.periods.length > 1 ? ALL_PERIODS : i.periods[0].id;
+  return i.assessmentId ? testGradePath(i.courseId, i.assessmentId, period) : graderPath(i.courseId, i.handInId!, period);
+}

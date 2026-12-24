@@ -2,6 +2,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { LinkStudentForm } from "@/app/ui/link-student-form";
 import { LocalTime } from "@/app/ui/local-time";
+import { ObservedNews } from "@/app/ui/class-news/observed-news";
 import { ObservedClasses } from "@/app/ui/observed-classes";
 import { PageTop } from "@/app/ui/page-top";
 import { getObservedGrades } from "@/lib/class-grade-data";
@@ -29,8 +30,9 @@ export async function ParentHome() {
           {shown.length > 0 ? "What each student sees. You can look, not change anything." : "Add a student to see their classes, grades and what’s due. You can look, not change anything."}
         </p>
       </PageTop>
+      {shown.length > 0 && <ObservedNews />}
       {shown.length > 0 && (
-        <div className="mb-4 grid items-start gap-4 lg:grid-cols-2">
+        <div className="my-4 grid items-start gap-4 lg:grid-cols-2">
           {shown.map(({ id, view, grades }) => (
             <section key={id} className="panel overflow-hidden" aria-label={view.name} data-testid="family-student">
               <header className="bar flex items-center justify-between gap-3 px-4 py-2">

@@ -870,7 +870,10 @@ returns table (
   waiting      int,
   late         int,
   again        int,
-  oldest_at    timestamptz
+  oldest_at    timestamptz,
+  -- When each one waiting was handed in, newest first: News counts the new ones,
+  -- and a dismissed row comes back when there's a newer one.
+  handed_in_at timestamptz[]
 )
 language plpgsql
 volatile
@@ -887,9 +890,10 @@ begin
            -- Graded before, then handed in again.
            (count(*) filter (where exists (
               select 1 from public.hand_in_versions o
-                join public.hand_in_grades g on g.version_id = o.id and g.total is not null
+                join public.hand_in_grades g on g.version_id = o.id and (g.total is not null or g.graded_at is not null)
                where o.assignment_id = v.assignment_id and o.student_id = v.student_id and o.version < v.version)))::int,
-           min(v.handed_in_at)
+           min(v.handed_in_at),
+           array_agg(v.handed_in_at order by v.handed_in_at desc)
       from public.hand_in_assignments ha
       join public.classes c on c.id = ha.class_id and c.archived_at is null
       join public.courses co on co.id = c.course_id and co.archived_at is null
@@ -919,7 +923,8 @@ begin
      group by co.id, c.id, h.id, act.id
     union all
     select co.id, c.id, coalesce(nullif(btrim(c.section), ''), c.name), co.name, null::uuid, t.id, act.id, t.title,
-           count(distinct at.student_id)::int, 0, 0, min(at.submitted_at)
+           count(distinct at.student_id)::int, 0, 0, min(at.submitted_at),
+           array_agg(at.submitted_at order by at.submitted_at desc)
       from public.assessment_attempt_scores sc
       join public.assessment_attempts at on at.id = sc.attempt_id and at.teacher_id = v_uid
       join public.assessment_assignments aa on aa.id = at.assignment_id and aa.archived_at is null
@@ -935,6 +940,63 @@ begin
        and not exists (select 1 from public.test_students ts where ts.student_id = at.student_id)
      group by co.id, c.id, t.id, act.id
      order by 12, 2, 5, 6;
+end;
+$$;
+
+-- As before (20270620120000), and work scored for feedback only: test_kind says 'feedback'.
+create or replace function public.my_scores()
+returns table (kind text, assignment_id uuid, title text, test_kind text, course_id uuid, course_name text, teacher text, at timestamptz, has_note boolean)
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+declare
+  v_uid uuid := private.require_role('student');
+begin
+  return query
+  select x.kind, x.id, x.title, x.test_kind, x.course_id, x.course_name, x.teacher, x.at, x.has_note
+    from (
+      -- Quizzes and tests, exactly as my_new_results finds them.
+      select 'test'::text as kind, aa.id, t.title, t.kind::text as test_kind, co.id as course_id, co.name as course_name, tp.display_name as teacher,
+             greatest(at.submitted_at,
+                      (select max(g.graded_at) from public.assessment_answer_grades g where g.attempt_id = at.id), least(
+               aa.results_released_at,
+               case when aa.results_release = 'on_submit' then at.submitted_at end,
+               case when aa.results_release = 'after_close'
+                    then greatest(private.test_results_close(aa.id), private.test_student_results_close(aa.id, v_uid)) end)) as at,
+             exists (select 1 from public.assessment_answer_grades g where g.attempt_id = at.id and btrim(coalesce(g.comment, '')) <> '') as has_note
+        from public.class_enrollments ce
+        join public.classes c on c.id = ce.class_id and c.archived_at is null
+        join public.courses co on co.id = c.course_id
+        join public.profiles tp on tp.id = c.teacher_id
+        join public.assessment_assignments aa on aa.class_id = c.id and aa.archived_at is null
+        join public.assessments t on t.id = aa.assessment_id and t.archived_at is null and t.status = 'published'
+        cross join lateral (select private.test_counted_attempt(aa.id, v_uid) as id) cnt
+        join public.assessment_attempts at on at.id = cnt.id
+       where ce.student_id = v_uid and ce.status = 'active' and private.results_released(cnt.id)
+      union all
+      select 'handin', ha.id, h.title, case when g.total is null then 'feedback' end, co.id, co.name, tp.display_name,
+             greatest(g.graded_at, ha.results_released_at,
+                      case when private.hand_in_release_of(ha.hand_in_id) = 'after_close' and ha.results_released_at is null
+                           then coalesce(private.hand_in_close_at(ha.id, v_uid), private.hand_in_due_at(ha.id, v_uid)) end),
+             g.total is not null and (btrim(coalesce(g.note, '')) <> '' or exists (select 1 from jsonb_array_elements_text(g.rubric_comments) t where t.value <> '')
+                                      or exists (select 1 from public.hand_in_marks m where m.version_id = v.id))
+        from public.class_enrollments ce
+        join public.classes c on c.id = ce.class_id and c.archived_at is null
+        join public.courses co on co.id = c.course_id
+        join public.profiles tp on tp.id = c.teacher_id
+        join public.hand_in_assignments ha on ha.class_id = c.id and ha.archived_at is null
+        join public.hand_ins h on h.id = ha.hand_in_id and h.archived_at is null
+        join public.hand_in_versions v on v.assignment_id = ha.id and v.student_id = v_uid
+        join public.hand_in_grades g on g.version_id = v.id and (g.total is not null or g.graded_at is not null)
+       where ce.student_id = v_uid and ce.status = 'active' and private.hand_in_released(v.id)
+         and not exists (select 1 from public.hand_in_versions n where n.assignment_id = v.assignment_id and n.student_id = v_uid and n.version > v.version
+                            and private.hand_in_released(n.id))
+    ) x
+   where x.at > now() - interval '14 days' and x.at <= now()
+   order by x.at desc, x.id
+   limit 50;
 end;
 $$;
 

@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { Card } from "@/app/ui/card";
 import { PagePicker, PageTabs } from "@/app/ui/page-tabs";
+import { ObservedNews } from "@/app/ui/class-news/observed-news";
 import { ObservedClasses } from "@/app/ui/observed-classes";
 import { AddStudent, ClassSkills, DueList } from "@/app/ui/parent-home";
 import { StudentSwitch } from "@/app/ui/student-switch";
@@ -61,6 +62,7 @@ async function Student({ params, searchParams }: Pick<PageProps<"/family/[studen
       </PageTop>
       {tab === "classes" && (
         <>
+          <ObservedNews studentId={studentId} />
           <section className="panel overflow-hidden" aria-labelledby="classes">
             <h2 id="classes" className="bar px-4 py-2 text-lg font-bold">
               Classes

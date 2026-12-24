@@ -31,6 +31,8 @@ export type GradingPaper = {
   name: string;
   /** With more than one attempt by this student: "attempt 2". */
   attempt: string | null;
+  /** Grading every period together: this student's. */
+  period?: string;
   /** The teacher set a score for the whole paper: nothing waits. */
   settled: boolean;
   answers: GradingAnswer[];

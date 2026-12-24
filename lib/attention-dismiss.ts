@@ -2,7 +2,7 @@ import type { AttentionTarget } from "@/lib/attention";
 import { isUuid } from "@/lib/classes";
 import type { createClient } from "@/lib/supabase/server";
 
-// Shared by Dismiss and Mark as helped (server actions). Not an action file:
+// Shared by every Dismiss of a flag (server actions). Not an action file:
 // these take a database client and must not be callable from the browser.
 
 /** A target from the client, checked before it reaches the database. */

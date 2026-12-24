@@ -17,6 +17,7 @@ export const STUDENT_TEXT: readonly StudentText[] = [
   { table: "hand_ins", column: "instructions_html", rich: "full", where: "Hand-in: Instructions" },
   { table: "resources", column: "body_html", rich: "full", where: "Resource page: the resource itself" },
   { table: "course_syllabi", column: "body_html", rich: "full", where: "Syllabus page: the syllabus itself" },
+  { table: "class_posts", column: "body_html", rich: "full", where: "New class news: Message" },
   { table: "unit_notes", column: "body_html", rich: "short", where: "Units list: a Text entry (a short note in the list)" },
   { table: "units", column: "overview_html", rich: "full", where: "Units list: the unit's overview, under its title" },
   { table: "teacher_contacts", column: "note_html", rich: "short", where: "Class Overview: the short note under the teacher's contact details" },
