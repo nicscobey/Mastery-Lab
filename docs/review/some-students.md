@@ -47,10 +47,17 @@ select (select count(*) from public.work_not_given)
 8. **Who was in the group is kept from the first hand-in,** so moving tables later changes
    nothing about that work.
 9. **The last day to pick a team** ends at 11:59 PM.
+10. **A student's own score keeps its share** when a rubric's total changes and the group is
+    graded again: 6 of 10 becomes 12 of 20.
 
 ## Checks
 
-CHECKS_GO_HERE
+Run in the cloud on release 13: typecheck, lint, production build; 1,068 unit tests (one in
+`safe-fetch.test.ts` can't run there, no network); all 897 database tests; and the browser
+tests nearest this work in Chromium, about 450, none failing. New: `who-gets-it`,
+`student-groups` and `group-hand-ins` in the database tests, `who.test.ts` and
+`groups.test.ts`, and `87-some-students.both`. Group scores were checked with a rubric, with
+every row needed and with a final score typed over it.
 
 **Still to run before it's live:** GitHub's full checks (WebKit too), and Mac-only.
 
