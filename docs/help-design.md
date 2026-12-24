@@ -57,8 +57,8 @@ grades.
 
 ## 5. Problems and ideas
 
-- Admins only. Tabs for New, Planned, Fixed and Won't do, and lists for the kind and who
-  it's from.
+- One of Admin's tabs, so admins only. Buttons for New, Planned, Fixed and Won't do, and
+  lists for the kind and who it's from.
 - Changing what happens next can carry a message. **Won't do** needs one. The button says
   who is told, and Undo puts everything back, also in their News.
 - **Same as another one?** puts two together. Everyone who said it hears what happens, and

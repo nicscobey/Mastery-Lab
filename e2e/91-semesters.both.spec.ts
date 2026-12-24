@@ -39,7 +39,7 @@ test("the admin gives one class its own dates; wrong ones are refused in words",
   await theirs.close();
 
   await signIn(page, made.admin);
-  await page.goto("/admin");
+  await page.goto("/admin/years");
   const box = page.getByTestId("admin-semesters");
   const picker = box.getByLabel("Give a class its own dates");
   const option = picker.locator("option").filter({ hasText: courseName });

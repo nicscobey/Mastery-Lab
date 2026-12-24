@@ -201,9 +201,7 @@ test("5. an admin reads it, answers, and puts two that say the same together", a
   await send(page, /^Something’s confusing/, IN_THE_WAY);
   await signIn(page, c.admin.email);
   await page.goto("/admin");
-  await expect(page.getByRole("main")).toContainText(/\d+ new/);
-  await page.getByRole("link", { name: "Open the list" }).click();
-  await expect(page.getByRole("heading", { level: 1, name: "Problems and ideas" })).toBeVisible();
+  await page.getByRole("navigation", { name: "Admin" }).getByRole("link", { name: "Problems and ideas" }).click();
   const list = page.getByTestId("help-list");
   const detail = page.getByTestId("help-detail");
   const line = (words: string) => list.getByRole("button").filter({ hasText: words });
@@ -242,7 +240,7 @@ test("5. an admin reads it, answers, and puts two that say the same together", a
   await detail.getByRole("button", { name: "Mark as Fixed and tell Kim and 1 other" }).click();
   await expect(toast(page)).toContainText("Marked as Fixed. Kim and 1 other are told.");
   await expect(line(COVERS)).toHaveCount(0);
-  await page.getByRole("tab", { name: /^Fixed/ }).click();
+  await page.getByRole("button", { name: /^Fixed \(/ }).click();
   await expect(line(COVERS)).toHaveCount(1);
 
   // On a phone: the list, then the one you open, then back.

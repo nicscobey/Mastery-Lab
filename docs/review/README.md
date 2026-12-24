@@ -42,6 +42,13 @@ migration, database first.
   Admin › **Problems and ideas**.
 - Students can tell their teacher a question is wrong, from inside a quiz or practice.
 
+# Admin: four tabs, and People (Dec 24, 2026)
+
+Branch `claude/admin-people`, on main. Review and hand test: `docs/review/admin-people.md`.
+
+- Find anyone in the school, see why they can't sign in, and turn sign-in off or on.
+- One migration, database first. It adds a small check before every request to the database.
+
 # Full rubrics (Dec 24, 2026): live
 
 Branch `claude/rubrics`, on `claude/home-news`. Review and hand test: `docs/review/rubrics.md`.

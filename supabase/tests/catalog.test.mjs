@@ -201,13 +201,16 @@ const RPCS = [
   'create_rubric', 'save_rubric', 'copy_rubric', 'share_rubric', 'set_rubric_archived', 'delete_rubric', 'shared_rubrics', 'other_teachers',
   'rubric_uses', 'update_rubric_uses', 'grade_hand_in', 'regrade_hand_in', 'my_hand_in_self_score', 'send_hand_in_self_score',
   'grade_test_answer_rubric', 'observer_hand_in_rubric',
+  // Admin › People (docs/admin-pages-design.md). check_sign_in runs before every request.
+  'admin_people', 'admin_person', 'admin_set_sign_in', 'admin_sign_out_everywhere', 'admin_rename_person', 'admin_change_email', 'admin_set_admin',
+  'check_sign_in',
 ].sort();
 // The daily calendar sync has no session: anon, and each refuses without the sync key.
 // The hand-in phone (H2) has no session either: each refuses without a live code.
 // The daily cleanup of unused pictures and files likewise (claim and finish need the
 // key; file_cleanup_may_remove is the bucket's rule for Storage's removal as anon).
 const ANON_RPCS = [
-  'add_hand_in_phone_page', 'calendar_feed', 'calendars_to_sync', 'claim_unused_files', 'file_cleanup_may_remove',
+  'add_hand_in_phone_page', 'calendar_feed', 'calendars_to_sync', 'check_sign_in', 'claim_unused_files', 'file_cleanup_may_remove',
   'finish_file_cleanup', 'hand_in_phone_info', 'keep_alive',
   'record_school_calendar_sync_error_by_key', 'redeem_hand_in_phone_code', 'sync_school_calendar_by_key',
 ];
@@ -342,7 +345,7 @@ test('authenticated: SELECT on 148 tables (not calendar_feeds or parent_family_c
   assert.deepEqual(writes, []);
 });
 
-test('anon and service_role: no table, column, sequence or private-schema access; anon executes only calendar_feed, keep_alive, the calendar sync and the hand-in phone', async () => {
+test('anon and service_role: no table, column, sequence or private-schema access; anon executes only calendar_feed, keep_alive, the calendar sync, the hand-in phone and the check before every request; service_role only that check', async () => {
   for (const role of ['anon', 'service_role']) {
     const tables = await s.query(`select c.relname from pg_class c join pg_namespace n on n.oid = c.relnamespace
       where n.nspname in ('public', 'private') and c.relkind in ('r', 'v', 'S')
@@ -351,13 +354,13 @@ test('anon and service_role: no table, column, sequence or private-schema access
     assert.deepEqual(tables, [], `${role} has table access`);
     const fns = await s.query(`select p.proname from pg_proc p join pg_namespace n on n.oid = p.pronamespace
       where n.nspname in ('public', 'private') and has_function_privilege($1, p.oid, 'EXECUTE') order by 1`, [role]);
-    assert.deepEqual(fns.map((f) => f.proname), role === 'anon' ? ANON_RPCS : [], `${role} can execute functions`);
+    assert.deepEqual(fns.map((f) => f.proname), role === 'anon' ? ANON_RPCS : ['check_sign_in'], `${role} can execute functions`);
     const [{ usage }] = await s.query(`select has_schema_privilege($1, 'private', 'USAGE') as usage`, [role]);
     assert.equal(usage, false);
   }
 });
 
-test('authenticated can execute exactly the 433 RPCs, 59 RLS helpers and 18 view helpers; no function is executable by PUBLIC', async () => {
+test('authenticated can execute exactly the 441 RPCs, 59 RLS helpers and 18 view helpers; no function is executable by PUBLIC', async () => {
   const rows = await s.query(`select n.nspname, p.proname from pg_proc p join pg_namespace n on n.oid = p.pronamespace
     where n.nspname in ('public', 'private') and has_function_privilege('authenticated', p.oid, 'EXECUTE')
     order by 1, 2`);

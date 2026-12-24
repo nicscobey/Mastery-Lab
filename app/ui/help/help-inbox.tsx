@@ -6,7 +6,6 @@ import { HelpKindIcon, HelpTag } from "@/app/ui/help/note-parts";
 import { homeLink } from "@/app/ui/home/panels";
 import { PostedAt } from "@/app/ui/home/times";
 import { newsChanged } from "@/app/ui/news/use-news";
-import { PageTop, backLinkClass } from "@/app/ui/page-top";
 import { PopUp } from "@/app/ui/pop-up";
 import { useToast } from "@/app/ui/toast";
 import {
@@ -39,10 +38,8 @@ export function HelpInbox({ notes }: { notes: HelpNote[] }) {
   const [kind, setKind] = useState<HelpKind | "all">("all");
   const [from, setFrom] = useState<From>("all");
   const [openId, setOpenId] = useState<string | null>(null);
-  const tabs = useRef<HTMLDivElement>(null);
   const detail = useRef<HTMLElement>(null);
   const list = useRef<HTMLElement>(null);
-  const id = useId();
 
   const shown = notes.filter((n) => n.status === tab && (kind === "all" || n.kind === kind) && isFrom(n, from));
   const picked = shown.find((n) => n.id === openId) ?? null;
@@ -64,36 +61,16 @@ export function HelpInbox({ notes }: { notes: HelpNote[] }) {
 
   return (
     <>
-      <div className={phoneList}>
-        <PageTop>
-          <Link href="/admin" className={backLinkClass}>
-            ← Admin
-          </Link>
-          <h1 className="page-title">Problems and ideas</h1>
-          <div
-            ref={tabs}
-            role="tablist"
-            aria-label="Problems and ideas"
-            className="page-tabs page-tabs-shared relative mt-2"
-            onKeyDown={(e) => {
-              const step = { ArrowRight: 1, ArrowLeft: -1 }[e.key];
-              if (!step) return;
-              e.preventDefault();
-              const next = (HELP_STATUSES.indexOf(tab) + step + HELP_STATUSES.length) % HELP_STATUSES.length;
-              go(HELP_STATUSES[next]);
-              tabs.current?.querySelectorAll<HTMLElement>('[role="tab"]')[next]?.focus();
-            }}
-          >
+      <div className="space-y-4">
+        <h2 className="sr-only">Problems and ideas</h2>
+        <div className={`flex flex-wrap items-center gap-2 ${phoneList}`}>
+          <div role="group" aria-label="Show" className="segments max-sm:w-full">
             {HELP_STATUSES.map((s) => (
-              <button key={s} type="button" role="tab" className="page-tab" aria-selected={s === tab} aria-controls={`${id}-list`} tabIndex={s === tab ? 0 : -1} onClick={() => go(s)}>
+              <button key={s} type="button" className="segment px-3 max-sm:flex-1 max-sm:px-1" aria-pressed={s === tab} onClick={() => go(s)}>
                 {`${STATUS_WORD[s]} (${notes.filter((n) => n.status === s).length})`}
               </button>
             ))}
           </div>
-        </PageTop>
-      </div>
-      <div className="space-y-4">
-        <div className={`flex flex-wrap items-center gap-2 ${phoneList}`}>
           <select aria-label="Kind" className="box-input px-2" value={kind} onChange={(e) => setKind(e.target.value as HelpKind | "all")}>
             <option value="all">Every kind</option>
             {HELP_KINDS.map((k) => (
@@ -110,7 +87,7 @@ export function HelpInbox({ notes }: { notes: HelpNote[] }) {
           </select>
         </div>
         <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-4 lg:grid-cols-[minmax(0,1fr)_26rem]">
-          <section ref={list} id={`${id}-list`} role="tabpanel" aria-label={STATUS_WORD[tab]} tabIndex={-1} className={`panel overflow-hidden outline-none ${phoneList}`} data-testid="help-list">
+          <section ref={list} aria-label={STATUS_WORD[tab]} tabIndex={-1} className={`panel overflow-hidden outline-none ${phoneList}`} data-testid="help-list">
             {shown.length === 0 ? (
               <p className="px-4 py-4 text-sm text-slate-600">{notes.length === 0 ? "Nobody has sent anything yet." : "Nothing here."}</p>
             ) : (

@@ -22,7 +22,7 @@ const READS_ENROLLMENTS = [
   'private.period_race_rows', 'private.practice_available', 'private.star_extra_credit_rows', 'private.student_due_events',
   'private.student_periods', 'private.student_posts', 'private.teaches_student', 'private.term_left',
   'private.test_period_closes_for_all', 'private.test_results_close', 'private.tg_deadline_changes_before_insert',
-  'public.admin_grading', 'public.assessment_missed_stats', 'public.assessment_needs_code', 'public.calendar_feed',
+  'public.admin_grading', 'public.admin_people', 'public.admin_person', 'public.assessment_missed_stats', 'public.assessment_needs_code', 'public.calendar_feed',
   'public.class_post_unseen', 'public.class_star_activity', 'public.closed_units', 'public.dismiss_attention',
   'public.dismiss_hand_in_attention', 'public.dismiss_watch', 'public.extend_student_deadline', 'public.finalize_assignment',
   'public.get_assessment_live', 'public.join_class', 'public.late_work_closed', 'public.let_student_try_code_again',

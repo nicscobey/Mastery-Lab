@@ -41,7 +41,7 @@ test("the semester ends: the class's Dashboard says what's left, and the teacher
   const theirs = await browser.newContext();
   const admin = await theirs.newPage();
   await signIn(admin, made.admin);
-  await admin.goto("/admin");
+  await admin.goto("/admin/years");
   const box = admin.getByTestId("admin-semesters");
   const picker = box.getByLabel("Give a class its own dates");
   await expect(picker).toBeEnabled();
@@ -68,7 +68,7 @@ test("the semester ends: the class's Dashboard says what's left, and the teacher
 
 test("the admin closes it, seeing counts and no student", async ({ page }) => {
   await signIn(page, made.admin);
-  await page.goto("/admin");
+  await page.goto("/admin/years");
   await expect(closingRow(page)).toContainText("Ready to close");
   await expect(page.getByTestId("admin-page")).not.toContainText("Ana Ortiz");
   await closingRow(page).getByRole("button", { name: /^Close Semester 1/ }).click();
@@ -108,7 +108,7 @@ test("the teacher: the saved grade stays when something changes, and Ask to upda
 
 test("the admin sees both grades and updates it; the student sees their final grade", async ({ page, browser, browserName }) => {
   await signIn(page, made.admin);
-  await page.goto("/admin");
+  await page.goto("/admin/years");
   const request = page.getByTestId("update-request").filter({ hasText: courseName });
   await expect(request).toContainText("From 62.5% D to 85% B");
   await request.getByRole("button", { name: "Update the grade" }).click();
