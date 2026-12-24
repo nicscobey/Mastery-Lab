@@ -78,44 +78,66 @@ $$;
 
 -- For policies, views and checks. Each gives '{}' to everyone who helps with
 -- no class, and a query works it out once: (select private.shared_...())
+-- plpgsql keeps its plan: a function that reads many tables, called for each of
+-- a student's tests, asks these thousands of times.
 create function private.shared_class_ids()
 returns uuid[]
-language sql
+language plpgsql
 stable security definer cost 5000
 set search_path = ''
 as $$
-  select coalesce(array_agg(p.class_id) filter (where p.class_id is not null), '{}') from private.staff_periods((select auth.uid())) p;
+begin
+  if not exists (select 1 from public.class_staff s where s.teacher_id = (select auth.uid()) and s.ended_at is null) then
+    return '{}';
+  end if;
+  return (select coalesce(array_agg(p.class_id) filter (where p.class_id is not null), '{}') from private.staff_periods((select auth.uid())) p);
+end;
 $$;
 
 create function private.shared_course_ids()
 returns uuid[]
-language sql
+language plpgsql
 stable security definer cost 5000
 set search_path = ''
 as $$
-  select coalesce(array_agg(distinct p.course_id), '{}') from private.staff_periods((select auth.uid())) p;
+begin
+  if not exists (select 1 from public.class_staff s where s.teacher_id = (select auth.uid()) and s.ended_at is null) then
+    return '{}';
+  end if;
+  return (select coalesce(array_agg(distinct p.course_id), '{}') from private.staff_periods((select auth.uid())) p);
+end;
 $$;
 
 -- The teachers whose classes those are.
 create function private.shared_teacher_ids()
 returns uuid[]
-language sql
+language plpgsql
 stable security definer cost 5000
 set search_path = ''
 as $$
-  select coalesce(array_agg(distinct p.owner_id), '{}') from private.staff_periods((select auth.uid())) p;
+begin
+  if not exists (select 1 from public.class_staff s where s.teacher_id = (select auth.uid()) and s.ended_at is null) then
+    return '{}';
+  end if;
+  return (select coalesce(array_agg(distinct p.owner_id), '{}') from private.staff_periods((select auth.uid())) p);
+end;
 $$;
 
 -- Everyone who is or was in those periods.
 create function private.shared_student_ids()
 returns uuid[]
-language sql
+language plpgsql
 stable security definer cost 10000
 set search_path = ''
 as $$
-  select coalesce(array_agg(distinct e.student_id), '{}')
-    from private.staff_periods((select auth.uid())) p
-    join public.class_enrollments e on e.class_id = p.class_id;
+begin
+  if not exists (select 1 from public.class_staff s where s.teacher_id = (select auth.uid()) and s.ended_at is null) then
+    return '{}';
+  end if;
+  return (select coalesce(array_agg(distinct e.student_id), '{}')
+      from private.staff_periods((select auth.uid())) p
+      join public.class_enrollments e on e.class_id = p.class_id);
+end;
 $$;
 
 -- The caller's own period, or one they help with.
