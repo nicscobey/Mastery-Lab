@@ -60,9 +60,8 @@ one without the other fails a test.
 
 ## 4. Observers
 
-- **Your students:** a panel for each, with their classes, grades and what's missing.
-  With one student it goes straight to them.
-- **Change student** is a button on the student's page and on every page of a class.
+- **One student at a time** (Dec 24, 2026; `docs/observers-design.md`): their Home, and
+  everyone the observer follows at the top of every page, a press away.
 - The same Grades page, in words about the student, with nothing of theirs to open.
 
 `observer_grades_page`, `observer_score_comparison` and `observer_class_grades` check
@@ -75,6 +74,5 @@ only the words people read changed.
 ## 5. Not built
 
 - Marking which score a change came from on a chart over time.
-- Observers' weekly summary, sign-up and invitations by the school office (Nic: only
-  the office invites; docs/roadmap.md).
+- Observers' weekly summary by email (docs/roadmap.md).
 - "What if" for several classes at once.

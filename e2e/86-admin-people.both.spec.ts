@@ -108,7 +108,7 @@ test("2. turning off sign-in ends it everywhere, and back on lets them in", asyn
   await expect(kim.getByRole("alert").filter({ hasText: "Your sign-in is turned off. Ask the school office." })).toBeVisible();
   // Jordan is not affected.
   const jordan = await another(browser, f.parent.email);
-  await expect(jordan.getByTestId("family-student-page")).toContainText("Kim Park");
+  await expect(jordan.getByTestId("observer-home")).toContainText("Kim Park");
 
   await page.getByRole("button", { name: "Turn it back on" }).click();
   await expect(page.getByTestId("sign-in-status")).toContainText("Kim can sign in.");

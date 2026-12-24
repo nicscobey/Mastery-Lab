@@ -298,6 +298,11 @@ test('joined with a different email: the office is told, and can say it is right
   assert.deepEqual([(await look()).different_email, (await look()).email], [true, other]);
   await call(x.office, 'confirm_observer_email($1)', [mina]);
   assert.equal((await look()).different_email, false);
+  // An admin who changes the address knows whose it is: nothing to check.
+  await s.owner('update public.observer_invitations set email_ok_at = null where accepted_by = $1', [(await look()).id]);
+  assert.equal((await look()).different_email, true);
+  await call(admin, 'admin_change_email($1, $2)', [(await look()).id, newEmail('moved')]);
+  assert.equal((await call(x.office, 'office_observers()')).some((o) => o.different_email), false);
 });
 
 test('a sign-in link: for observers only, once, for a day', async () => {
@@ -328,6 +333,13 @@ test('a sign-in link: for observers only, once, for a day', async () => {
     await rejects(call(x.office, 'make_observer_sign_in_link($1)', [who]), '23514');
   }
   await rejects(call(x.office, 'make_observer_sign_in_link($1)', [await createUser(s, 'nobody')]), '42501');
+  // Their sign-in is off (Admin › People): no new link, and one already made is dead until it's back on.
+  const off = await call(x.office, 'make_observer_sign_in_link($1)', [dana]);
+  await call(admin, 'admin_set_sign_in($1, false)', [dana]);
+  await rejects(call(x.office, 'make_observer_sign_in_link($1)', [dana]), '23514', /turned off/);
+  assert.equal(await anon('use_observer_sign_in_link($1)', [off.token]), null);
+  await call(admin, 'admin_set_sign_in($1, true)', [dana]);
+  assert.equal(await anon('observer_sign_in_link_name($1)', [off.token]), 'Dana Park');
   // Made, and then they became office staff: refused when used.
   const fourth = await call(x.office, 'make_observer_sign_in_link($1)', [dana]);
   await call(admin, 'add_office_staff($1)', [email]);
