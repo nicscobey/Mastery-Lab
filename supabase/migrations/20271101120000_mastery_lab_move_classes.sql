@@ -31,7 +31,9 @@ create table public.class_moves (
   to_id        uuid references public.profiles (id) on delete set null,
   moved_by     uuid references public.profiles (id) on delete set null,
   at           timestamptz not null default now(),
-  undone_at    timestamptz
+  undone_at    timestamptz,
+  -- The new teacher closed "2 classes are now yours" on Home.
+  seen_at      timestamptz
 );
 create index class_moves_course_idx on public.class_moves (course_id, id desc);
 create index class_moves_batch_idx on public.class_moves (batch_id);
@@ -345,14 +347,10 @@ begin
       select m.* from mine m
        where (p_teacher_id is null or m.teacher_id = p_teacher_id)
          and (v_words is null or not exists (select 1 from unnest(v_words) w where strpos(lower(m.name || ' ' || m.teacher), w) = 0))),
-    page as (select f.* from found f order by lower(f.name), lower(f.teacher), f.id limit p_limit)
-    select jsonb_build_object(
-      'year', v_year,
-      'total', (select count(*) from found),
-      'teachers', (select coalesce(jsonb_agg(jsonb_build_object('id', x.teacher_id, 'name', x.teacher) order by lower(x.teacher), x.teacher_id), '[]'::jsonb)
-                     from (select distinct m.teacher_id, m.teacher from mine m) x),
-      'need_teacher', (select count(*) from mine m where m.teacher_off),
-      'classes', (select coalesce(jsonb_agg(jsonb_build_object(
+    page as materialized (select f.id from found f order by lower(f.name), lower(f.teacher), f.id limit p_limit),
+    -- The page, and every class whose teacher can't sign in (for its banner).
+    shown as materialized (
+      select g.*, exists (select 1 from page p where p.id = g.id) as listed, jsonb_build_object(
           'id', g.id, 'name', g.name, 'subject', g.subject, 'teacher_id', g.teacher_id, 'teacher', g.teacher, 'teacher_off', g.teacher_off,
           'periods', (select coalesce(jsonb_agg(coalesce(nullif(btrim(c.section), ''), c.name) order by c.created_at, c.section, c.id), '[]'::jsonb)
                         from public.classes c where c.course_id = g.id and c.archived_at is null),
@@ -362,7 +360,16 @@ begin
                           (select max(a.started_at) from public.practice_attempts a where a.class_id in (select c.id from public.classes c where c.course_id = g.id)),
                           (select max(a.started_at) from public.assessment_attempts a where a.class_id in (select c.id from public.classes c where c.course_id = g.id)),
                           (select max(v.handed_in_at) from public.hand_in_versions v where v.class_id in (select c.id from public.classes c where c.course_id = g.id)))),
-          'test', private.test_going_on(g.id)) order by lower(g.name), lower(g.teacher), g.id), '[]'::jsonb) from page g)));
+          'test', private.test_going_on(g.id)) as row
+        from mine g where g.teacher_off or g.id in (select p.id from page p))
+    select jsonb_build_object(
+      'year', v_year,
+      'total', (select count(*) from found),
+      'teachers', (select coalesce(jsonb_agg(jsonb_build_object('id', x.teacher_id, 'name', x.teacher)
+                                             order by lower(regexp_replace(x.teacher, '^.*\s', '')), lower(x.teacher), x.teacher_id), '[]'::jsonb)
+                     from (select distinct m.teacher_id, m.teacher from mine m) x),
+      'need_teacher', (select coalesce(jsonb_agg(w.row order by lower(w.name), lower(w.teacher), w.id), '[]'::jsonb) from shown w where w.teacher_off),
+      'classes', (select coalesce(jsonb_agg(w.row order by lower(w.name), lower(w.teacher), w.id), '[]'::jsonb) from shown w where w.listed)));
 end;
 $$;
 
@@ -377,12 +384,16 @@ declare
   v_uid uuid := private.require_role('admin');
 begin
   return (
-    select coalesce(jsonb_agg(jsonb_build_object('id', p.id, 'name', p.display_name, 'classes', coalesce(x.names, '[]'::jsonb))
+    select coalesce(jsonb_agg(jsonb_build_object('id', p.id, 'name', p.display_name, 'classes', coalesce(x.classes, 0), 'students', coalesce(x.students, 0))
                               order by lower(regexp_replace(p.display_name, '^.*\s', '')), lower(p.display_name), p.id), '[]'::jsonb)
       from public.profiles p
       join public.user_roles r on r.user_id = p.id and r.role = 'teacher'
-      left join (select private.main_teacher(co.id) as id, jsonb_agg(co.name order by co.name) as names
-                   from public.courses co where co.archived_at is null and co.school_year = private.current_school_year() group by 1) x on x.id = p.id
+      left join (select private.main_teacher(co.id) as id, count(distinct co.id) as classes,
+                        count(distinct e.student_id) filter (where not private.is_test_student(e.student_id)) as students
+                   from public.courses co
+                   left join public.classes c on c.course_id = co.id and c.archived_at is null
+                   left join public.class_enrollments e on e.class_id = c.id and e.status = 'active'
+                  where co.archived_at is null and co.school_year = private.current_school_year() group by 1) x on x.id = p.id
      where not exists (select 1 from public.sign_in_state s where s.user_id = p.id and s.off_at is not null));
 end;
 $$;
@@ -403,7 +414,8 @@ begin
   if p_teacher_id = v_owner then
     delete from public.classes_given_away g where g.course_id = p_course_id;
   else
-    insert into public.class_staff (course_id, teacher_id, role, added_by) values (p_course_id, p_teacher_id, 'main', p_by);
+    -- told_at: Home tells them with "is now yours", not "added you".
+    insert into public.class_staff (course_id, teacher_id, role, added_by, told_at) values (p_course_id, p_teacher_id, 'main', p_by, now());
     insert into public.classes_given_away (course_id, owner_id) values (p_course_id, v_owner) on conflict (course_id) do nothing;
   end if;
 end;
@@ -478,7 +490,80 @@ begin
 end;
 $$;
 
-revoke all on function public.admin_classes(text, text, uuid, integer), public.admin_teachers(), public.admin_move_classes(uuid[], uuid), public.admin_undo_move(uuid)
+-- ---------------------------------------------------------------------------
+-- 4. Telling both teachers
+-- ---------------------------------------------------------------------------
+
+-- "2 classes are now yours" on the new teacher's Home, until they close it.
+create function public.my_moved_classes()
+returns jsonb
+language plpgsql
+stable security definer
+set search_path = ''
+as $$
+declare
+  v_uid uuid := private.require_role('teacher');
+begin
+  return coalesce((
+    select jsonb_agg(jsonb_build_object(
+             'id', m.id, 'course_id', co.id, 'name', co.name, 'from', f.display_name, 'by', b.display_name, 'at', m.at,
+             'periods', (select coalesce(jsonb_agg(coalesce(nullif(btrim(c.section), ''), c.name) order by c.created_at, c.section, c.id), '[]'::jsonb)
+                           from public.classes c where c.course_id = co.id and c.archived_at is null),
+             'students', (select count(distinct e.student_id) from public.classes c join public.class_enrollments e on e.class_id = c.id and e.status = 'active'
+                           where c.course_id = co.id and c.archived_at is null and not private.is_test_student(e.student_id)),
+             'next_test', (select jsonb_build_object('title', t.title, 'at', aa.opens_at)
+                             from public.classes c join public.assessment_assignments aa on aa.class_id = c.id and aa.archived_at is null and aa.opens_at > now()
+                             join public.assessments t on t.id = aa.assessment_id
+                            where c.course_id = co.id and c.archived_at is null order by aa.opens_at, t.title limit 1))
+             order by lower(co.name), co.id)
+      from public.class_moves m
+      join public.courses co on co.id = m.course_id
+      left join public.profiles f on f.id = m.from_id
+      left join public.profiles b on b.id = m.moved_by
+     where m.to_id = v_uid and m.undone_at is null and m.seen_at is null and private.main_teacher(co.id) = v_uid
+       and m.id = (select max(n.id) from public.class_moves n where n.course_id = m.course_id)), '[]'::jsonb);
+end;
+$$;
+
+-- "Dismiss" there, and its Undo.
+create function public.set_moves_seen(p_move_ids bigint[], p_seen boolean)
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_uid uuid := private.require_role('teacher');
+begin
+  update public.class_moves m set seen_at = case when p_seen then now() end
+   where m.id = any (p_move_ids) and m.to_id = v_uid and (m.seen_at is null) = coalesce(p_seen, false);
+end;
+$$;
+
+-- News, for 14 days: the class someone got, and (without a way into it) the one they gave up.
+do $$
+declare
+  v_def text := pg_get_functiondef('public.teacher_news_events()'::regprocedure);
+  v_new text := replace(v_def, $q$return jsonb_build_object(
+    'left',$q$, $q$return jsonb_build_object(
+    'moves', coalesce((
+      select jsonb_agg(jsonb_build_object('id', m.id, 'course', co.name, 'got', m.to_id = v_uid, 'at', m.at,
+                                          'course_id', case when private.main_teacher(co.id) = v_uid then co.id end,
+                                          'other', (select pr.display_name from public.profiles pr where pr.id = case when m.to_id = v_uid then m.from_id else m.to_id end)) order by m.id desc)
+        from public.class_moves m join public.courses co on co.id = m.course_id
+       where v_uid in (m.from_id, m.to_id) and m.undone_at is null and m.at > now() - interval '14 days'), '[]'::jsonb),
+    'left',$q$);
+begin
+  if v_new = v_def then
+    raise exception 'teacher_news_events isn''t as expected';
+  end if;
+  execute v_new;
+end;
+$$;
+
+revoke all on function public.admin_classes(text, text, uuid, integer), public.admin_teachers(), public.admin_move_classes(uuid[], uuid), public.admin_undo_move(uuid),
+  public.my_moved_classes(), public.set_moves_seen(bigint[], boolean)
   from public, anon, authenticated, service_role;
-grant execute on function public.admin_classes(text, text, uuid, integer), public.admin_teachers(), public.admin_move_classes(uuid[], uuid), public.admin_undo_move(uuid)
+grant execute on function public.admin_classes(text, text, uuid, integer), public.admin_teachers(), public.admin_move_classes(uuid[], uuid), public.admin_undo_move(uuid),
+  public.my_moved_classes(), public.set_moves_seen(bigint[], boolean)
   to authenticated;

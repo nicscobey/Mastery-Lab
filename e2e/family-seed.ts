@@ -16,8 +16,8 @@ export type Family = {
   courseName: string;
 };
 
-/** `linked`: the parent has already entered the student's family code. */
-export async function seedFamily(label: string, linked = false): Promise<Family> {
+/** `teacherName`: when a test has two families. `linked`: the parent has already entered the student's family code. */
+export async function seedFamily(label: string, linked = false, teacherName = "Ms. Rivera"): Promise<Family> {
   const local = localSupabase();
   process.env.DATABASE_URL = local.dbUrl;
   const { Session } = await import("../supabase/tests/lib/db.mjs");
@@ -51,7 +51,7 @@ export async function seedFamily(label: string, linked = false): Promise<Family>
     // Privileged bootstrap, as in the DB tests: no function grants admin rights.
     await s.owner("insert into public.user_roles (user_id, role) values ($1, 'admin')", [admin]);
     const adminEmail = `family-admin-${tag}@stemwise.test`;
-    const teacher = await loginUser("family-teacher", "Ms. Rivera");
+    const teacher = await loginUser("family-teacher", teacherName);
     const [{ code: invite }] = await s.as(admin, "select public.create_teacher_invite($1) as code", [teacher.email]);
     await s.as(teacher.id, "select public.redeem_teacher_invite($1)", [invite]);
     const courseName = `Chemistry ${tag}`;

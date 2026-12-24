@@ -25,6 +25,10 @@ Each has a recommended answer in the place named.
 9. ~~Cleaning up unused picture files~~ **Answered Dec 20: clean up.**
    Built on `picture-cleanup` (below).
 
+# Admin › Classes: moving a class (Dec 24, 2026)
+
+Branch `claude/admin-classes`, on co-teachers. Review and hand test: `docs/review/admin-classes.md`.
+
 # Admin: four tabs, and People (Dec 24, 2026)
 
 Branch `claude/admin-people`, on main. Review and hand test: `docs/review/admin-people.md`.

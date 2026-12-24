@@ -1,10 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { useEffect, useEffectEvent, useState, useTransition } from "react";
 import { secondaryButtonClass } from "@/app/ui/form-styles";
-import { useInBrowser } from "@/app/ui/local-time";
+import { useListSearch } from "@/app/ui/admin/use-list-search";
 import { RelativeDay } from "@/app/ui/relative-day";
 import { inStemwise, kindWord, plural, type PeopleCounts, type PersonKind, type PersonRow } from "@/lib/admin-people";
 import { adminPersonPath } from "@/lib/paths";
@@ -47,33 +45,7 @@ export function PeopleList({ people, counts, search, kind: shownKind, show, chil
   /** Between the search and the list, while nothing is searched for. */
   children?: React.ReactNode;
 }) {
-  const router = useRouter();
-  const ready = useInBrowser();
-  const [typed, setTyped] = useState(search);
-  // Kept here, so typing right after choosing one doesn't go back to the one before.
-  const [kind, setKind] = useState(shownKind);
-  const [pending, start] = useTransition();
-  // Typed, and not looked for yet.
-  const [waiting, setWaiting] = useState(false);
-  // The address changed some other way (Back, or "← People"): show what it says.
-  const [seen, setSeen] = useState({ search, shownKind });
-  if (!pending && (seen.search !== search || seen.shownKind !== shownKind)) {
-    setSeen({ search, shownKind });
-    if (typed.trim() !== search && !waiting) setTyped(search);
-    if (!waiting) setKind(shownKind);
-  }
-  const go = (q: string, k: PersonKind | null, n = PAGE) => {
-    setWaiting(false);
-    setKind(k);
-    start(() => router.replace(addressOf(q.trim(), k, n), { scroll: false }));
-  };
-  // A moment after the last key. Leaving the page before that and coming back looks it up then.
-  const lookUp = useEffectEvent(() => go(typed, kind));
-  useEffect(() => {
-    if (!waiting) return;
-    const wait = setTimeout(lookUp, 250);
-    return () => clearTimeout(wait);
-  }, [waiting, typed]);
+  const { typed, type, filter: kind, go, pending, ready } = useListSearch({ search, filter: shownKind, page: PAGE, addressOf });
   const total = counts[shownKind ?? "all"];
   return (
     <div className="space-y-4">
@@ -97,10 +69,7 @@ export function PeopleList({ people, counts, search, kind: shownKind, show, chil
             maxLength={200}
             value={typed}
             disabled={!ready}
-            onChange={(e) => {
-              setTyped(e.target.value);
-              setWaiting(true);
-            }}
+            onChange={(e) => type(e.target.value)}
           />
         </div>
         <div className="segments max-sm:w-full" role="group" aria-label="Show">
@@ -120,10 +89,7 @@ export function PeopleList({ people, counts, search, kind: shownKind, show, chil
           search={search}
           elsewhere={shownKind ? counts.all : 0}
           onElsewhere={() => go(typed, null)}
-          onAll={() => {
-            setTyped("");
-            go("", null);
-          }}
+          onAll={() => go("", null)}
         />
       ) : (
         <>

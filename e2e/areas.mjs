@@ -75,6 +75,7 @@ export const SPEC_PAGES = {
   '45-course-import.both': ['classes/*/import/**', 'classes/*/units/**', 'api/course-imports/**'],
   '98-home-news.both': ['', 'class-news/**', 'needs-grading', 'needs-attention', 'coming-up', 'my-work', 'profile/news', 'classes/*', 'api/news'],
   '99-canvas-grade-setup.both': ['classes/*/import/**', 'classes/*/units/**', 'classes/*/hand-ins/**', 'classes/*/settings/**', 'api/course-imports/**'],
+  '86-admin-classes.both': ['', 'login', 'classes', 'classes/*/**', 'admin/classes', 'admin/people/**', 'profile/news'],
   '86-admin-people.both': ['login', 'auth/**', 'admin', 'admin/people/**', 'profile'],
   '89-letter-grades.both': ['login', 'admin', 'classes/*/grades/**', 'classes/*/settings/**', 'classes/*/students/*/**'],
   '95-confirm-dates.both': ['login', 'classes/*/tests/**', 'classes/*/grades/**', 'classes/*/settings/**'],

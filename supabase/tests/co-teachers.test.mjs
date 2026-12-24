@@ -141,6 +141,7 @@ test('every teacher function asks who the caller acts for with every id it is gi
     'Asks inside, for each class': ['dismiss_student_from_home', 'save_teacher_contact', 'student_emails', 'student_parents', 'teacher_class_posts', 'teacher_dated_work',
       'teacher_day', 'teacher_news_events', 'work_to_grade'],
     'Rubrics shared with the school': ['other_teachers', 'share_rubric', 'shared_rubrics'],
+    'Classes the office moved to them': ['my_moved_classes', 'set_moves_seen'],
     'Who teaches a class, and notes': ['class_access', 'delete_student_note', 'dismiss_class_notice', 'leave_class', 'my_shared_classes', 'set_class_work_on_home', 'show_note_while_grading'],
   };
   const fns = await s.owner(`select p.proname as name, p.prosrc as src, p.pronargs as n, p.proargnames as names,
@@ -602,7 +603,20 @@ test('moving a class: the new teacher gets all of it, and the old one nothing', 
     const want = before[name].filter(has).length;
     assert.ok(want > 0 && theirs[name].filter(has).length === want, `${name}: ${theirs[name].filter(has).length} of ${want}`);
   }
-  assert.ok((await call(to, 'my_shared_classes()')).some((c) => c.course_id === chem.courseId && !c.told));
+  // Home says "is now yours" (not "added you") until it's dismissed; News tells them both.
+  assert.ok((await call(to, 'my_shared_classes()')).some((c) => c.course_id === chem.courseId && c.told));
+  const [now] = await call(to, 'my_moved_classes()');
+  assert.deepEqual([now.course_id, now.students, now.periods.length], [chem.courseId, chem.students.length, chem.periods.length]);
+  assert.deepEqual(await call(from, 'my_moved_classes()'), []);
+  const news = async (who) => (await call(who, 'teacher_news_events()')).moves.map((m) => [m.id, m.got, m.course_id]);
+  assert.deepEqual(await news(to), [[now.id, true, chem.courseId]]);
+  assert.deepEqual(await news(from), [[now.id, false, null]]);
+  await call(from, 'set_moves_seen($1::bigint[], true)', [[now.id]]);
+  assert.equal((await call(to, 'my_moved_classes()')).length, 1, 'only the new teacher can dismiss it');
+  await call(to, 'set_moves_seen($1::bigint[], true)', [[now.id]]);
+  assert.deepEqual(await call(to, 'my_moved_classes()'), []);
+  await call(to, 'set_moves_seen($1::bigint[], false)', [[now.id]]);
+  assert.equal((await call(to, 'my_moved_classes()')).length, 1);
   await call(to, 'set_grade_entries($1::jsonb)', [JSON.stringify([{ activity_id: chem.handInItem, student_id: chem.students[0], note: 'From the new teacher' }])]);
   await call(to, "update_objective($1, null, 'Changed by the new teacher', null)", [chem.skill.objectiveId]);
   // Students see the new name, and only that one.
@@ -617,6 +631,7 @@ test('moving a class: the new teacher gets all of it, and the old one nothing', 
   const back = await everything(from, { testStudent: true });
   for (const [name, list] of Object.entries(before)) assert.equal(back[name].filter((r) => (r.match(UUID) ?? []).some((id) => gone.has(id))).length >= list.filter(has).length, true, name);
   assert.equal(await call(to, 'class_access($1)', [chem.courseId]), null);
+  assert.deepEqual([await news(to), await news(from), await call(to, 'my_moved_classes()')], [[], [], []]);
 });
 
 test('moving a class: who may, when, and more than once', async () => {
@@ -657,6 +672,11 @@ test('moving a class: who may, when, and more than once', async () => {
   assert.ok((await call(admin, 'admin_classes(null, null, $1, 50)', [b])).classes.every((k) => k.teacher_id === b));
   assert.deepEqual((await call(admin, 'admin_person($1)', [b])).teaches.map((k) => k.class), ['Geometry']);
   assert.deepEqual((await call(admin, 'admin_person($1)', [a])).teaches.map((k) => k.class), ['Algebra']);
+  assert.deepEqual((({ classes, students }) => ({ classes, students }))((await call(admin, 'admin_teachers()')).find((t) => t.id === b)), { classes: 1, students: 0 });
+  // A class whose teacher can't sign in is in the banner, wherever the list is.
+  await call(admin, 'admin_set_sign_in($1, false)', [b]);
+  assert.deepEqual((await call(admin, 'admin_classes(null, $1, null, 50)', ['no such class'])).need_teacher.filter((k) => k.teacher_id === b).map((k) => k.name), ['Geometry']);
+  await call(admin, 'admin_set_sign_in($1, true)', [b]);
   await rejects(call(a, 'admin_classes()'), '42501');
   await rejects(call(a, 'admin_teachers()'), '42501');
 });

@@ -5,12 +5,13 @@ import { Suspense } from "react";
 import { SchoolAdmin, SigningIn, StudentObservers } from "@/app/ui/admin/person";
 import { requireAdmin } from "@/app/ui/admin-top";
 import { Card } from "@/app/ui/card";
+import { smallSecondaryButtonClass } from "@/app/ui/form-styles";
 import { LocalTime } from "@/app/ui/local-time";
 import { backLinkClass, PageSkeleton, PageTop } from "@/app/ui/page-top";
 import { calledName, changeText, kindWord, periodList } from "@/lib/admin-people";
 import { getPerson } from "@/lib/admin-people-data";
 import { isUuid } from "@/lib/classes";
-import { adminPersonPath } from "@/lib/paths";
+import { adminClassesOf, adminPersonPath } from "@/lib/paths";
 
 export const metadata: Metadata = {
   title: "Admin: Person",
@@ -50,7 +51,7 @@ async function PersonPage({ params }: Pick<PageProps<"/admin/people/[personId]">
         <div className="min-w-0 space-y-4">
           <SigningIn person={person} />
           {person.isTeacher && (
-            <Card title="Classes">
+            <Card title="Classes" action={person.teaches.length > 0 && <Link href={adminClassesOf(person.id)} className={smallSecondaryButtonClass}>Move classes</Link>}>
               {person.teaches.length === 0 ? (
                 <p className="px-4 py-3 text-sm text-slate-600">No classes yet.</p>
               ) : (

@@ -11,7 +11,7 @@ import { PopUp } from "@/app/ui/pop-up";
 import { useToast } from "@/app/ui/toast";
 import { changeEmail, removeFamilyLink, renamePerson, setAdmin, setSignIn, signOutEverywhere } from "@/lib/admin-actions";
 import { calledName, plural, turnOffSays, type Person } from "@/lib/admin-people";
-import { adminPersonPath } from "@/lib/paths";
+import { adminClassesOf, adminPersonPath } from "@/lib/paths";
 
 type Result = { error?: string };
 
@@ -212,13 +212,18 @@ function TurnOff({ person, called, onClose }: { person: Person; called: string; 
           >
             {pending ? "Turning off…" : teaches ? "Turn off anyway" : "Turn off sign-in"}
           </button>
+          {teaches && (
+            <Link href={adminClassesOf(person.id)} className={primaryButtonClass}>
+              Move the classes first
+            </Link>
+          )}
         </>
       }
     >
       <div className="space-y-4 text-sm">
         {teaches && (
           <Message kind="warn" title={`${called} still has ${plural(person.teaches.length, "class", "classes")}, with ${plural(students, "student")}.`}>
-            <p>While it&rsquo;s off, {called} can&rsquo;t grade work or answer students.</p>
+            <p>Move them to another teacher first. Until then, {called} can&rsquo;t grade work or answer students.</p>
           </Message>
         )}
         <ul className="list-disc space-y-1.5 pl-5 text-slate-900">

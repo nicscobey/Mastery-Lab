@@ -3,6 +3,7 @@ import { Card } from "@/app/ui/card";
 import { primaryButtonClass, secondaryButtonClass } from "@/app/ui/form-styles";
 import { GuidedTour } from "@/app/ui/guided-tour";
 import { NeedsAttention } from "@/app/ui/home/attention";
+import { MovedToYou } from "@/app/ui/home/moved-classes";
 import { EmptyLine, HomeColumns, HomePanel, SeeAll, rowLink } from "@/app/ui/home/panels";
 import { ComingUp, HappeningNow } from "@/app/ui/home/teacher-work";
 import { Greeting, PostedAt } from "@/app/ui/home/times";
@@ -14,6 +15,7 @@ import { SchoolCalendarAttention } from "@/app/ui/school-calendar-attention";
 import { ToastProvider } from "@/app/ui/toast";
 import { ShareToGrade, ToGradeCount } from "@/app/ui/to-grade-count";
 import { TEACHER_HOME_TOUR } from "@/app/ui/tutorial-steps";
+import { getMovedClasses } from "@/lib/admin-classes-data";
 import { andList, postClasses, type TeacherPost } from "@/lib/class-news";
 import { getTeacherPosts } from "@/lib/class-news-data";
 import { getTeacherSetup, type TeacherSetup } from "@/lib/dashboard";
@@ -28,7 +30,7 @@ import { getCompletedTutorials } from "@/lib/tutorials";
 // today, then what's waiting for them. Each group shows a few and "See all".
 // Rendered inside Home's <Suspense> boundary.
 export async function TeacherDashboard({ userId, displayName, note }: { userId: string; displayName: string; note?: React.ReactNode }) {
-  const [setup, tutorials, day, work, toGrade, grading, attention, news] = await Promise.all([
+  const [setup, tutorials, day, work, toGrade, grading, attention, news, moved] = await Promise.all([
     getTeacherSetup(userId),
     getCompletedTutorials(),
     getTeacherDay(),
@@ -37,6 +39,7 @@ export async function TeacherDashboard({ userId, displayName, note }: { userId: 
     getHomeGrading(),
     getNeedsAttention(userId),
     getTeacherPosts(),
+    getMovedClasses(),
   ]);
   const showTour = !tutorials.has("teacher_home");
   // Practice and skills are made inside a class: with one class, go straight there.
@@ -70,6 +73,7 @@ export async function TeacherDashboard({ userId, displayName, note }: { userId: 
       </PageTop>
 
       {note}
+      <MovedToYou moves={moved} waiting={toGrade && waitingBy(toGrade, "courseId")} />
       <GettingStarted setup={setup} onlyClass={onlyClass} />
       {toGrade && <ShareToGrade byClass={waitingBy(toGrade, "courseId")} />}
       <SchoolCalendarAttention teacherId={userId} />

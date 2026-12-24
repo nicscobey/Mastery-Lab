@@ -164,6 +164,8 @@ export const testLivePath = (courseId: string, testId: string, periodId?: string
 
 // An observer's pages for one student (docs/class-overview-design.md §4).
 export const familyStudentPath = (studentId: string) => `/family/${studentId}`;
+/** Admin › Classes, with one teacher's. */
+export const adminClassesOf = (teacherId: string) => `/admin/classes?teacher=${teacherId}`;
 export const adminPersonPath = (personId: string) => `/admin/people/${personId}`;
 export const familyClassPath = (studentId: string, courseId: string) => `/family/${studentId}/classes/${courseId}`;
 export const familyGradesPath = (studentId: string, courseId: string, semester?: number | null) =>
