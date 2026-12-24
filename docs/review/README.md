@@ -25,6 +25,13 @@ Each has a recommended answer in the place named.
 9. ~~Cleaning up unused picture files~~ **Answered Dec 20: clean up.**
    Built on `picture-cleanup` (below).
 
+# Admin: four tabs, and People (Dec 24, 2026)
+
+Branch `claude/admin-people`, on main. Review and hand test: `docs/review/admin-people.md`.
+
+- Find anyone in the school, see why they can't sign in, and turn sign-in off or on.
+- One migration, database first. It adds a small check before every request to the database.
+
 # Full rubrics (Dec 24, 2026): live
 
 Branch `claude/rubrics`, on `claude/home-news`. Review and hand test: `docs/review/rubrics.md`.

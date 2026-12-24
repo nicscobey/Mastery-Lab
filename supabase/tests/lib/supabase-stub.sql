@@ -45,10 +45,30 @@ create table auth.users (
   recovery_token      varchar(255),
   email_change        varchar(255),
   email_change_token_new varchar(255),
+  last_sign_in_at     timestamptz,
+  banned_until        timestamptz,
   created_at          timestamptz default now(),
   updated_at          timestamptz default now()
 );
 alter table auth.users owner to supabase_auth_admin;
+-- A person's sign-ins, and the ways they can sign in (Admin › People).
+create table auth.sessions (
+  id           uuid primary key,
+  user_id      uuid not null references auth.users (id) on delete cascade,
+  created_at   timestamptz,
+  updated_at   timestamptz,
+  refreshed_at timestamp
+);
+alter table auth.sessions owner to supabase_auth_admin;
+create table auth.identities (
+  id            uuid primary key default gen_random_uuid(),
+  provider_id   text not null,
+  user_id       uuid not null references auth.users (id) on delete cascade,
+  identity_data jsonb not null,
+  provider      text not null,
+  updated_at    timestamptz
+);
+alter table auth.identities owner to supabase_auth_admin;
 
 create function auth.uid() returns uuid
 language sql stable
@@ -66,6 +86,7 @@ grant execute on function auth.uid() to anon, authenticated, service_role, postg
 -- plus INSERT so test fixtures can create users, and UPDATE for the Test
 -- student's password (postgres has both on Supabase).
 grant select, insert, update, references, trigger on auth.users to postgres;
+grant select, insert, update, delete on auth.sessions, auth.identities to postgres;
 
 grant usage on schema public to anon, authenticated, service_role;
 alter default privileges for role postgres in schema public grant all on tables to anon, authenticated, service_role;

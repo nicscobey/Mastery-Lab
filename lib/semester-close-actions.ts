@@ -19,7 +19,7 @@ async function call(name: string, args: Record<string, unknown>): Promise<Result
   const supabase = await createClient();
   const { error } = await supabase.rpc(name, args);
   if (error) return saveError(error);
-  revalidatePath("/admin");
+  revalidatePath("/admin", "layout");
   revalidatePath("/classes", "layout");
   return {};
 }

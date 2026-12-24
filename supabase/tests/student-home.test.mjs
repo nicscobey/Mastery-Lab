@@ -295,6 +295,8 @@ test('privileges: anon may call the feed and nothing new besides', async () => {
     'add_hand_in_phone_page',
     'calendar_feed',
     'calendars_to_sync',
+    // Before every request: is this sign-in still good (admin-people.test.mjs).
+    'check_sign_in',
     'claim_unused_files',
     'file_cleanup_may_remove',
     'finish_file_cleanup',
