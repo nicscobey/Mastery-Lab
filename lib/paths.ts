@@ -20,6 +20,8 @@ export const NEEDS_GRADING = "/needs-grading";
 export const COMING_UP = "/coming-up";
 /** All of a student's work, beyond what Home shows. */
 export const MY_WORK = "/my-work";
+/** A student's grade in every class over time, on one graph. `from`: the class they came from, for the way back. */
+export const gradesOverTimePath = (from?: string | null) => withQuery("/grades-over-time", { from });
 /** Class news: the teacher's posts, a student's or an observer's. `class` shows one class. */
 export const classNewsPath = (courseId?: string | null) => withQuery("/class-news", { class: courseId });
 export const newClassNewsPath = (courseId?: string | null) => withQuery("/class-news/new", { class: courseId });
@@ -179,7 +181,7 @@ export const adminPersonPath = (personId: string) => `/admin/people/${personId}`
 // An observer's pages for one student (docs/class-overview-design.md §4).
 export const familyStudentPath = (studentId: string) => `/family/${studentId}`;
 /** An observer's pages about one student, beside their Home: the same page of another student is one press away. */
-export type ObservedPage = "classes" | "skills" | "coming-up" | "news";
+export type ObservedPage = "classes" | "grades" | "skills" | "coming-up" | "news";
 export const observedPath = (studentId: string, page?: ObservedPage) => (page ? `${familyStudentPath(studentId)}/${page}` : familyStudentPath(studentId));
 /** The classes of the student they looked at last. */
 export const OBSERVED_CLASSES = "/family/classes";

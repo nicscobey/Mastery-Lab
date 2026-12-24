@@ -43,6 +43,28 @@ export type StudentClassGrade = {
   hideComparisons: boolean;
   /** When the student last looked; null the first time, and for an observer. */
   seenAt: string | null;
+  /** What earlier grades are worked out from (lib/grades-over-time.ts), for every semester. Stays on the server: pages take it off first. */
+  past?: GradePast | null;
+};
+
+export type GradePast = {
+  items: ClassGradeItem[];
+  /** By item. */
+  history: Map<string, ItemHistory>;
+  /** What missing work counts as, in percent. */
+  missingPercent: number;
+  joinedAt: string | null;
+  /** When each extra credit began to count, by its id. */
+  extraAt: Map<string, string | null>;
+  closed: ClosedGrade[];
+};
+export type ItemHistory = {
+  /** First handed in. */
+  firstAt: string | null;
+  /** Practice: its percent when it was due. */
+  atDue: number | null;
+  /** What the teacher changed, in order; only for a score they can see. A null value: taken away. */
+  log: { at: string; kind: "fill" | "curve" | "set" | "mark" | "excused"; value: unknown }[];
 };
 
 /** When things happened to an item, and what can still be done about it. */
@@ -117,6 +139,10 @@ export type RawClassGrade = {
   comparisons?: boolean;
   hide_comparisons?: boolean;
   seen_at?: string | null;
+  history?: Record<string, { first_at: string | null; at_due: number | null; log: ItemHistory["log"] }>;
+  missing_percent?: number;
+  joined_at?: string | null;
+  extra_at?: Record<string, string | null>;
 };
 
 const num = (n: number | null | undefined) => (n == null ? null : Number(n));
@@ -241,5 +267,15 @@ export function toStudentClassGrade(raw: RawClassGrade, asked: Term | null, clos
     comparisons: raw.comparisons === true,
     hideComparisons: raw.hide_comparisons === true,
     seenAt: raw.seen_at ?? null,
+    past: raw.history
+      ? {
+          items: all,
+          history: new Map(Object.entries(raw.history).map(([id, h]) => [id, { firstAt: h.first_at, atDue: num(h.at_due), log: h.log }])),
+          missingPercent: Number(raw.missing_percent ?? 0),
+          joinedAt: raw.joined_at ?? null,
+          extraAt: new Map(Object.entries(raw.extra_at ?? {})),
+          closed,
+        }
+      : null,
   };
 }

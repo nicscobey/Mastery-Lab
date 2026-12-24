@@ -61,6 +61,15 @@ export async function getMyClassGrade(courseId: string, term: Term | null = null
   return toPage(data as RawPage, term);
 }
 
+/** The signed-in student's grade in each of their classes, with what earlier grades are worked out from, by class. Call after requireUser(), inside <Suspense>. */
+export async function getMyGradesOverTime(): Promise<Map<string, StudentClassGrade>> {
+  await io();
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("my_class_grades");
+  if (error) throw new Error("Could not load your grades.");
+  return new Map(Object.entries((data ?? {}) as Record<string, RawPage>).map(([id, raw]) => [id, toPage(raw, null)]));
+}
+
 /** The same, for an observer linked to the student: what the student sees, never more. Null without a link. Call after requireUser(). */
 export async function getObservedClassGrade(studentId: string, courseId: string, term: Term | null = null): Promise<StudentClassGrade | null> {
   await io();

@@ -192,6 +192,8 @@ test("the observer sees the same past class", async ({ page }) => {
   await past.getByRole("link", { name: made.className }).click();
   await expect(page.getByTestId("class-ended")).toContainText("Everything Ana did is here to look back at.");
   await expect(page.getByTestId("class-grade-number")).toHaveText("92%");
+  // The graph of grades over time is for classes going on now.
+  await expect(page.getByTestId("grades-over-time")).toHaveCount(0);
 });
 
 test("every page reads well, on a phone too", async ({ page, browserName }) => {

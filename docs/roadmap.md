@@ -135,6 +135,8 @@ stages in order.
   at a time. Left: setting up Google and Microsoft sign-in, and invitations STEMwise
   sends by email itself (needs an email sender).
 - [x] **Live (Dec 24, 2026): the grades view** for students and observers ("Designed as one" › 5).
+- [x] **Built Dec 24, 2026: a graph of grades over time** for students and observers, every
+  class on one graph (`docs/grades-page-design.md` §4a). Goes live with a coming release.
 - [ ] **Languages:** decide how other languages will work before the parent pages
   grow.
 
