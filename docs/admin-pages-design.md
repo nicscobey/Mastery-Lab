@@ -81,6 +81,10 @@ class listed there is refused by every policy and every teacher function. Moving
 owner takes the row away. Each move is kept in `class_moves`, and one **Undo** puts back the
 classes moved together, unless one of them has moved again since.
 
+**The old teacher's copy.** Moving also makes a copy of the course for the old teacher, called
+"(copy)" and archived: units, questions and settings, with no students, scores or dates. Undo
+takes the copy away again.
+
 **Not during a test.** A class with a student working on a quiz or test can't move until
 everyone has finished or run out of time. The rest of the chosen classes can.
 

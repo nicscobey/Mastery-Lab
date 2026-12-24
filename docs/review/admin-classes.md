@@ -4,7 +4,9 @@ Branch `claude/admin-classes`, on co-teachers and `claude/admin-people`. How it 
 `docs/admin-pages-design.md` §7. Build and deploy approved by Nic (Dec 24), once tested.
 
 - **Classes** lists every class this year. Choose one or more, and give them to another teacher.
-- **Undo** puts them back.
+- **The old teacher keeps a copy** of its units, questions and settings, in their past classes.
+- **Undo** puts them back, and takes the copy away again.
+- **A class with no teacher** says so, with **Add a teacher**. The year menu shows other years.
 - **The new teacher** sees "2 classes are now yours" on Home. Both teachers are told in News.
 - **Classes whose teacher can't sign in** are pointed out at the top.
 
@@ -14,17 +16,18 @@ Branch `claude/admin-classes`, on co-teachers and `claude/admin-people`. How it 
 first.** Nothing changes for anyone until an admin moves a class. It adds two tables, and
 changes teacher functions and policies where they stand: it stops if one isn't as expected.
 
-## Still to do on this branch
-
-- The old teacher keeps a copy of the class's units and questions (needs the copying that school
-  years builds).
-- "No teacher yet" and "Add a teacher", the year menu, and moving a closed class.
-
 ## Decisions to look at
 
 1. **The old teacher loses the class completely.** To keep them on it, add them as a co-teacher.
 2. **A class can't move while a student is taking a quiz or test in it.**
 3. **Changes to who teaches a class are always on in News.** They can't be turned off.
+4. **The copy has no students, scores or dates.** It starts put away, so it isn't in the old
+   teacher's list of classes for this year.
+
+## Known limits
+
+- The new teacher can't use **Copy in a past class** on a class that was moved to them. The
+  copying needs both classes to have been made for the same teacher.
 
 ## Hand test
 
@@ -33,5 +36,7 @@ changes teacher functions and policies where they stand: it stops if one isn't a
 3. Press **Undo**. The first teacher is back.
 4. Move it again. Sign in as the new teacher: Home says the class is now yours. Open it, and look
    at Grades.
-5. Sign in as the old teacher: the class is gone from My Classes, and News says who has it.
+5. Sign in as the old teacher: the class is gone from My Classes, and News says who has it. The
+   copy is in their past classes.
 6. Sign in as a student in it: the new teacher's name shows, and all the work is there.
+7. In **Classes**, find one with "No teacher yet" and press **Add a teacher**.
