@@ -21,7 +21,7 @@ import { headingDates } from "@/lib/unit-notes";
 import { addHandIn } from "@/lib/hand-in-actions";
 import { applyMove, besideRow, dropSide, matchesSearch, startOpen, startsExpanded, stepAmong, type BoardMove, type DropSide, type UnitState as Standing } from "@/lib/class-units";
 import type { LabInfo } from "@/lib/labs/registry";
-import { courseImportPath } from "@/lib/paths";
+import { courseImportPath, rubricsPath } from "@/lib/paths";
 import { eyeLabel, type ItemVisibility, type UnitVisibility } from "@/lib/visibility";
 import { hideItems, setUnitVisibility, showItems, showUnitAndEverything, type ShowInput, type VisibilityResult } from "@/lib/visibility-actions";
 import {
@@ -707,6 +707,7 @@ function NewMenu({
         >
           <MenuWords icon={<StackIcon />} label="Unit" />
         </button>
+        <MenuLink icon={<RubricIcon />} href={rubricsPath(courseId)} label="Rubrics" hint="make, change or share them" />
         <MenuLink icon={<ImportIcon />} href={courseImportPath(courseId)} label="Import a Canvas course" />
       </div>
     </details>
@@ -830,6 +831,15 @@ function StackIcon() {
   return (
     <svg {...line}>
       <path d="M8 2 14 5 8 8 2 5zM2 8l6 3 6-3M2 11l6 3 6-3" />
+    </svg>
+  );
+}
+
+/** Rubrics: a small table. */
+function RubricIcon() {
+  return (
+    <svg {...line}>
+      <path d="M2 3h12v10H2zM2 6.5h12M2 9.8h12M6 3v10" />
     </svg>
   );
 }

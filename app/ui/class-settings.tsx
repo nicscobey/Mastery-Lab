@@ -49,7 +49,7 @@ import type { CourseGradeView } from "@/lib/grade-view";
 import { ComparisonSetting } from "@/app/ui/comparison-setting";
 import type { CourseGrading } from "@/lib/letters-data";
 import type { UnitView } from "@/lib/unit-weeks";
-import { courseImportPath, managePeriodsPath } from "@/lib/paths";
+import { courseImportPath, managePeriodsPath, rubricsPath } from "@/lib/paths";
 import { CREDIT_LABELS, TRIES_CHOICES, triesFromValue, triesValue } from "@/lib/video-questions";
 import { SPEEDS } from "@/lib/videos";
 
@@ -147,6 +147,12 @@ export function ClassSettings({
                 <span className="text-slate-700">Periods: add, rename, archive</span>
                 <Link href={managePeriodsPath(courseId)} className="font-medium text-brand-700 hover:text-brand-800">
                   Manage periods
+                </Link>
+              </li>
+              <li className="flex flex-wrap items-center justify-between gap-2 px-5 py-3">
+                <span className="text-slate-700">Rubrics: make, change and share them</span>
+                <Link href={rubricsPath(courseId)} className="font-medium text-brand-700 hover:text-brand-800">
+                  Rubrics
                 </Link>
               </li>
               <li className="flex flex-wrap items-center justify-between gap-2 px-5 py-3">

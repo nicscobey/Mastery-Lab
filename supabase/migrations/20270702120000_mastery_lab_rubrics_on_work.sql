@@ -534,16 +534,19 @@ begin
 end;
 $$;
 
--- Every row that takes points has them.
-create function private.rubric_done(p_rubric jsonb, p_points jsonb)
+-- Every row to score has been: levels, and in a rubric with points, rows of points alone.
+-- A rubric that is only comments is done once there's one.
+create function private.rubric_done(p_rubric jsonb, p_points jsonb, p_comments jsonb)
 returns boolean
 language sql
 immutable
 set search_path = ''
 as $$
-  select coalesce(jsonb_array_length(p_points) > 0 and not exists (
-    select 1 from jsonb_array_elements(p_rubric -> 'rows') with ordinality r(v, n)
-     where r.v ->> 'kind' <> 'note' and coalesce(jsonb_typeof(p_points -> (r.n::integer - 1)), 'null') = 'null'), false);
+  select coalesce(jsonb_array_length(p_points) > 0 and case when count(*) = 0
+           then exists (select 1 from jsonb_array_elements_text(p_comments) c where c <> '')
+           else bool_and(coalesce(jsonb_typeof(p_points -> (r.n::integer - 1)), 'null') <> 'null') end, false)
+    from jsonb_array_elements(p_rubric -> 'rows') with ordinality r(v, n)
+   where r.v ->> 'kind' = 'levels' or (r.v ->> 'kind' = 'points' and p_rubric ->> 'scoring' = 'points');
 $$;
 
 create function private.rubric_filled(p_points jsonb, p_comments jsonb)
@@ -598,9 +601,9 @@ begin
   if char_length(v_note) > 5000 then
     raise exception 'mastery_lab: the note is too long (5000 characters at most)' using errcode = '22023';
   end if;
-  v_done := p_total is not null or (v_rubric is not null and not v_sets and private.rubric_done(v_rubric, p_points));
+  v_done := p_total is not null or (v_rubric is not null and not v_sets and private.rubric_done(v_rubric, p_points, p_comments));
   if v_g.regrade is not null then
-    v_done := v_done and (v_rubric is null or private.rubric_done(v_rubric, p_points));
+    v_done := v_done and (v_rubric is null or private.rubric_done(v_rubric, p_points, p_comments));
     if not v_done then
       -- The score given before stands until this one is finished.
       update public.hand_in_grades g set regrade = jsonb_build_object('points', p_points, 'comments', p_comments), note = v_note, updated_at = now()
@@ -1260,7 +1263,7 @@ begin
   end if;
   p_rubric_points := private.valid_row_points(v_rubric, p_rubric_points);
   p_row_comments := private.valid_row_comments(v_rubric, p_row_comments);
-  if private.rubric_done(v_rubric, p_rubric_points) then
+  if private.rubric_done(v_rubric, p_rubric_points, p_row_comments) then
     select least(v_max, round(sum((x #>> '{}')::numeric) / private.rubric_total(v_rubric) * v_max, 2)) into v_points
       from jsonb_array_elements(p_rubric_points) x where jsonb_typeof(x) = 'number';
   end if;
@@ -1456,7 +1459,7 @@ revoke all on function
   private.hand_in_rubric_from(public.hand_ins, jsonb), private.rubric_row_key(jsonb), private.rubric_key(jsonb),
   private.map_rubric_rows(jsonb, jsonb, jsonb, jsonb), private.regrade_from(public.hand_in_grades, jsonb, jsonb),
   private.change_hand_in_rubric(uuid, numeric, numeric, public.hand_in_rubrics, boolean),
-  private.valid_row_points(jsonb, jsonb), private.valid_row_comments(jsonb, jsonb), private.rubric_done(jsonb, jsonb),
+  private.valid_row_points(jsonb, jsonb), private.valid_row_comments(jsonb, jsonb), private.rubric_done(jsonb, jsonb, jsonb),
   private.rubric_filled(jsonb, jsonb), private.write_hand_in_grade(public.hand_in_versions, jsonb, jsonb, numeric, text),
   private.graded_with(public.hand_in_grades, uuid), private.grade_answer(uuid, uuid, numeric, text, jsonb, jsonb),
   public.grade_hand_in(uuid, jsonb, jsonb, numeric, text), public.regrade_hand_in(uuid, boolean),

@@ -54,6 +54,12 @@ export const classSyllabusPath = (courseId: string) => `/classes/${courseId}/syl
 /** Manage periods: add, rename, archive and reopen. */
 export const managePeriodsPath = (courseId: string) => `/classes/${courseId}/periods`;
 
+/** A class's rubrics (docs/rubrics-design.md): the list, a new one, and one to change. */
+export const rubricsPath = (courseId: string) => `/classes/${courseId}/rubrics`;
+export const newRubricPath = (courseId: string) => `${rubricsPath(courseId)}/new`;
+export const rubricPath = (courseId: string, rubricId: string) => `${rubricsPath(courseId)}/${rubricId}`;
+export const printRubricPath = (rubricId: string) => `/print/rubrics/${rubricId}`;
+
 // Practice (a `reviews` row, placed in the class by its `activities` row).
 export const practicePath = (courseId: string, reviewId: string) => `/classes/${courseId}/practice/${reviewId}`;
 export const practiceEditPath = (courseId: string, reviewId: string) => `${practicePath(courseId, reviewId)}/edit`;
