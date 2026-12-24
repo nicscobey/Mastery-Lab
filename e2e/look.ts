@@ -123,5 +123,21 @@ export async function check(page: Page, name: string, url?: string) {
     }
     expect.soft(wrong, `${name}, ${size}`).toEqual([]);
   }
-  await cdp?.detach();
+  if (cdp) {
+    await cdp.detach();
+    // The page goes back to its window's size. Wait until it's there and has stopped moving:
+    // a click before that lands on the wrong thing.
+    const [last] = Object.values(SIZES).at(-1)!;
+    await expect.poll(() => page.evaluate(() => innerWidth)).not.toBe(last);
+    await expect
+      .poll(() =>
+        page.evaluate(async () => {
+          const places = () => JSON.stringify([...document.querySelectorAll("label, button, a")].map((el) => Math.round(el.getBoundingClientRect().top)));
+          const before = places();
+          await new Promise((r) => setTimeout(r, 200));
+          return before === places();
+        }),
+      )
+      .toBe(true);
+  }
 }

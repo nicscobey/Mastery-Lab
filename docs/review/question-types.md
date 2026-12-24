@@ -78,6 +78,8 @@ The spot check was done by comparing: all 22 functions on the live database matc
 8. On your phone, open a practice with a number question as a student. Tap ±
    and × 10ⁿ, and check that "You entered" follows.
 
+Parts 2 to 4 below: **Live Dec 23, 2026** (`fb08a50`): [GitHub, all jobs](https://github.com/nicscobey/Mastery-Lab/actions/runs/51450959740) passed (browser 712, 0 failed; database 779; unit 965), and Mac-only 72 passed, 0 failed.
+
 # Part 2: partial points and word banks (Dec 23, 2026)
 
 - **Partial points on tests** can be turned off for one fill in the blanks or
@@ -143,6 +145,10 @@ Two fixes from the first part's review:
 - Edit from an assessment goes back to it, also for a question kept only there.
 
 No migration. Checks: spec 83-add-question, and 15, 31, 57, 58, 60, 69, 71, 81, 82.
+
+Parts 5 to 9 below: **Live Dec 23, 2026** (`4e26546`): [GitHub, all jobs](https://github.com/nicscobey/Mastery-Lab/actions/runs/51474538964) passed (browser 728, 0 failed; database 800; unit 988), and Mac-only 72 passed, 0 failed. Parts 5 to 9's browser tests were also run in WebKit on the Mac (37 passed, 0 failed). All 79 functions on the live database match the migrations, and no stored answer or score changed.
+
+On the way: the left menu's icons no longer move up as their words arrive, and the lab speed tests wait for a calmer Mac (same limits).
 
 # Part 5: answers you grade (Dec 23, 2026)
 

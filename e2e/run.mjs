@@ -331,13 +331,15 @@ try {
   const quiet = lanes.find((l) => l.name === 'quiet');
   if (quiet) {
     log(`the other lanes are done; now the timing specs, alone: ${quiet.files.join(', ')}`);
-    // They measure frames a second and freezes, so wait (up to 3 minutes)
+    // They measure frames a second and freezes, so wait (up to 5 minutes)
     // for the machine to settle after the other lanes: the 1-minute load
-    // average lags, and a busy processor would fail them.
-    const calm = cpus().length;
-    const until = Date.now() + 180_000;
+    // average lags, and a busy processor would fail them. Half the processors
+    // free: with all of them still busy, the same code drew anywhere from 23
+    // to 38 frames a second, and a steady 35 once the machine was calm.
+    const calm = cpus().length / 2;
+    const until = Date.now() + 300_000;
     while (loadavg()[0] > calm && Date.now() < until) await new Promise((r) => setTimeout(r, 5_000));
-    log(`machine settled (load ${loadavg()[0].toFixed(1)}).`);
+    log(`${loadavg()[0] > calm ? 'still busy, starting anyway' : 'machine settled'} (load ${loadavg()[0].toFixed(1)}).`);
     results.push(await runLane(quiet));
   }
 

@@ -75,7 +75,8 @@ export async function seedClassOverview(label: string): Promise<ClassOverview> {
     // The app refuses a quiz with no questions, and a due date in the past.
     await withTriggersOff(s, ["assessments", "assessment_assignments", "assignments"], async () => {
       await s.query("update public.assessments set title = 'Molar mass quiz', kind = 'quiz', status = 'published' where id = $1", [quiz]);
-      for (const [period, on] of [[period2, days[4]], [period3, days[5]]]) {
+      // Students see a quiz from a week before it opens: the fifth school day ahead can be further than that.
+      for (const [period, on] of [[period2, days[2]], [period3, days[3]]]) {
         await s.query(
           `insert into public.assessment_assignments (teacher_id, assessment_id, class_id, opens_at, closes_at, graded, calculator)
            values ($1, $2, $3, ($4 || ' 09:05')::timestamp at time zone 'America/Los_Angeles', ($4 || ' 09:55')::timestamp at time zone 'America/Los_Angeles', false, 'off')`,
