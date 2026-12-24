@@ -70,6 +70,11 @@ test("a photo shaken one way is blurry, though its strokes the other way are sha
   assert.ok(strokes({ blur: 24, shake: true }) < 100);
 });
 
+test("the shaken photo is well past the bar, and the sharp ones nowhere near it", () => {
+  assert.ok(fixture("paused-1").sharpness < 70, `paused ${fixture("paused-1").sharpness}`);
+  for (const name of ["sharp-1", "sharp-2", "sharp-3", "sharp-4", "sharp-desk"]) assert.ok(fixture(name).sharpness > 200, `${name} ${fixture(name).sharpness}`);
+});
+
 test("the smear is only looked for in photos; close graph paper isn't one", () => {
   const paused = new Uint8Array(zlib.gunzipSync(fs.readFileSync(path.join(dir, "paused-1.part.gz"))));
   assert.ok(measure(paused, 480, 480, 0).sharpness > 100, "the strokes alone look sharp: a live camera isn't held to the smear");

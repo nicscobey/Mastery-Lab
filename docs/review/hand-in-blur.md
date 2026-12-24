@@ -20,9 +20,10 @@ photos already saved are unchanged.
 
 ## Decisions
 
-1. **When in doubt, let it through.** A wrong warning stops a student, so a
-   photo that's about half sharp and half smeared still passes if it's
-   handwriting.
+1. **Room on both sides.** A wrong warning stops a student, so the bar sits
+   well above every sharp and slightly soft page tried (handwriting, pencil,
+   print, graph paper) and below the shaken ones. A photo that's half sharp
+   and half smeared is refused too.
 2. **The computer's camera is left alone.** It works, and it already waits for
    a steady page.
 3. **Small pictures** (under 1000 pixels) aren't looked at for a smear: their
@@ -31,14 +32,16 @@ photos already saved are unchanged.
 ## Known limits
 
 - Tuned on drawn pictures with a made-up shake, not on real photos.
-- Slightly soft small print in bold, or on dark graph paper, can be called
-  blurry at Normal. So can a slightly soft page full of closely doubled lines.
+- A slightly soft page full of closely doubled lines can be called blurry at
+  Normal.
 
 ## Checks
 
 Unit tests: the new shaken photo is refused at Normal, graph paper isn't, and
 every older test photo lands where it did. Spec 53 sends the shaken photo from
-the phone. The browser suites haven't run yet.
+the phone. The first GitHub run (866 passed, 1 failed) caught that photo still
+getting through once it was cropped: it was right at the bar. The bar now has
+room on both sides. The second run's result goes here.
 
 ## Can the database go first?
 

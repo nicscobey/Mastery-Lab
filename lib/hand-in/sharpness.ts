@@ -57,7 +57,9 @@ export function toGray(rgba: Uint8ClampedArray | Uint8Array, width: number, heig
 /** A stroke's steepest step as a part of its whole height, for a page at the Normal bar (1 = from paper to ink in one pixel). */
 const STEP_AT_NORMAL = 0.2;
 /** How dark the paper just past the strokes is, as a part of the strokes' own darkness, for a page at the Normal bar. */
-const SMEAR_AT_NORMAL = 0.28;
+const SMEAR_AT_NORMAL = 0.13;
+/** A smear is beside nearly every stroke; close print is beside many. So the number is the one this part of the strokes are under. */
+const FEW = 0.15;
 /** Fewer strokes than this in a direction say nothing. */
 const MIN_STROKES = 200;
 
@@ -88,7 +90,7 @@ export function measure(gray: Float32Array | Uint8Array, width: number, height: 
  * directions and at each distance from 3 to 8 pixels, and the darkest counts,
  * since a shake smears one way. At one distance and direction other writing is
  * beside some of the strokes, but a smear is beside nearly all of them: so the
- * number is the one a quarter of the strokes are under. (No farther than 8:
+ * number is the one only a few (FEW) of the strokes are under. (No farther than 8:
  * the next line of close graph paper is beside all of them too.)
  */
 function smear(gray: Float32Array | Uint8Array, width: number, height: number, box: number[]): number {
@@ -123,7 +125,7 @@ function smear(gray: Float32Array | Uint8Array, width: number, height: number, b
     if (n < MIN_STROKES / 2) continue;
     for (const p of past) {
       let v = 0;
-      for (let under = p[0]; under <= n / 4; under += p[v]) v += 1;
+      for (let under = p[0]; under <= n * FEW; under += p[v]) v += 1;
       worst = Math.max(worst, v / PARTS);
     }
   }
