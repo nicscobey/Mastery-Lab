@@ -451,15 +451,6 @@
     padding-left: 2.25rem;
   }
 }
-/* Trying scores on a Grades page: the bar that sticks, under the students if there are any. */
-.pretend-strip {
-  top: 0;
-}
-@media not ((orientation: landscape) and (max-height: 500px) and (max-width: 1023px)) {
-  main:has(.student-strip) .pretend-strip {
-    top: 5rem;
-  }
-}
 .app-content {
   overflow-x: clip;
 }
@@ -487,6 +478,12 @@
 @media not ((orientation: landscape) and (max-height: 500px) and (max-width: 1023px)) {
   main:has(.student-strip) .pretend-strip {
     top: 5rem;
+  }
+}
+/* A long name takes two lines on a phone, so the students are a little taller. */
+@media (max-width: 639px) and (orientation: portrait) {
+  main:has(.student-strip) .pretend-strip {
+    top: 5.5rem;
   }
 }
 

@@ -1,6 +1,6 @@
 # Observers: the office invites, one student at a time (Dec 24, 2026)
 
-Branch `claude/observers`, on `claude/admin-people` (0ec4f06), which goes live first or with it.
+Branch `claude/observers`, on `claude/admin-people` (25d0151), which goes live first or with it.
 How it works: `docs/observers-design.md`. Drawn, then approved by Nic to build and put live
 once every test passes (Dec 24).
 
@@ -32,7 +32,13 @@ says it can't. It adds seven tables and changes no rows.
 
 ## Checks
 
-CHECKS_HERE
+- Browser checks: the whole suite in Chromium in the cloud, 625 passed and 3 failed. Those three
+  are fixed and pass: an old check of the class news page, the word "Observers" too small in the
+  slim menu, and an older bug where student view's "cleared" message could get lost. The Observers,
+  Admin, student view, class news and Grades checks ran again afterwards.
+- Database checks: all 874 pass. Unit tests, types and lint: pass (one unit test needs the
+  internet, so it can't run in the cloud).
+- **Still to run before going live:** GitHub's full checks (WebKit) and `npm run test:e2e -- --mac-only`.
 
 Not tested: Google and Microsoft sign-in, which need setting up first.
 
