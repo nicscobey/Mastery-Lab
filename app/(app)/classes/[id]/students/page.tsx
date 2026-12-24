@@ -1,3 +1,4 @@
+import { getNoteCounts } from "@/lib/student-notes-data";
 import { EditorsOnly } from "@/app/ui/class-role";
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -48,6 +49,8 @@ async function Students({ courseId, periodId }: { courseId: string; periodId: st
     [...data.active, ...data.removed].map((r) => [r.studentId, studentPath(courseId, r.studentId, { period: selected?.id })]),
   );
 
+  const noteCounts = await getNoteCounts(courseId);
+
   return (
     <div className="space-y-6">
       <ClassHeader
@@ -89,6 +92,7 @@ async function Students({ courseId, periodId }: { courseId: string; periodId: st
         removed={removed}
         unitTitle={data.currentUnit?.title ?? null}
         studentHref={studentHref}
+        noteCounts={noteCounts}
         emptyText={
           selected
             ? `No students in ${selected.label} yet. Share its class code to get started.`

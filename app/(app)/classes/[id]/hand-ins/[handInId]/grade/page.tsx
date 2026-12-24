@@ -1,3 +1,6 @@
+import { getGradingNotes } from "@/lib/student-notes-data";
+import { sayGrading } from "@/lib/grading-together-actions";
+import { getTogether } from "@/lib/grading-together-data";
 import type { Metadata } from "next";
 import { cookies } from "next/headers";
 import { notFound } from "next/navigation";
@@ -51,14 +54,17 @@ async function Grade({ courseId, handInId, period, student, version }: { courseI
   if (!chosen) notFound();
 
   const supabase = await createClient({ showTestStudent: true });
-  const [setup, saved, jar] = await Promise.all([
+  const [setup, saved, jar, together, notes] = await Promise.all([
     period === ALL_PERIODS && periods.length > 1 ? loadGraderSetupAll(supabase, handInId, periods) : loadGraderSetup(supabase, handInId, chosen.periodId, chosen.label),
     loadSavedComments(supabase),
     cookies(),
+    getTogether(courseId),
+    getGradingNotes(courseId),
   ]);
   if (!setup) notFound();
+  const open = together && !student ? await sayGrading(placed.activityId, null) : {};
   const who =
-    (student && setup.roster.find((s) => s.studentId === student && s.versionId)) || firstToGrade(setup.roster);
+    (student && setup.roster.find((s) => s.studentId === student && s.versionId)) || firstToGrade(setup.roster, open);
   const first = who ? await loadGraderStudent(supabase, who.assignmentId ?? setup.assignmentId, who.studentId, version && isUuid(version) ? version : null) : null;
 
   return (
@@ -70,6 +76,8 @@ async function Grade({ courseId, handInId, period, student, version }: { courseI
       setup={setup}
       first={first}
       savedComments={saved}
+      together={together}
+      notes={notes}
       hideNamesDefault={jar.get("grader_hide_names")?.value === "1"}
     />
   );

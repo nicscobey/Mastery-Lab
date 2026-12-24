@@ -109,11 +109,11 @@ function validBlanks(b: unknown): b is BlankPayload[] {
 const UUID = "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}";
 
 /**
- * Its pictures: each a file in the teacher's own folder, and exactly one for
+ * Its pictures: each a file in a teacher's folder, and exactly one for
  * each picture line in its texts. The database checks the files again
  * (set_question_pictures).
  */
-function validPictures(q: Record<string, unknown>, teacherId: string): boolean {
+function validPictures(q: Record<string, unknown>): boolean {
   const texts = [q.prompt, ...(Array.isArray(q.choices) ? q.choices : []), q.explanation].map((t) => (typeof t === "string" ? t : ""));
   // The picture students click has no line in the text: its settings name it.
   const clicked = clickedPicture(q.spec);
@@ -149,10 +149,10 @@ function readSpec(spec: unknown): PlacedSpec | GradedSpec | null {
 const clickedPicture = (spec: unknown): string | null =>
   (spec as { type?: unknown } | undefined)?.type === "click" ? ((readSpec(spec) as ClickSpec | null)?.picture ?? null) : null;
 
-function validItem(item: unknown, teacherId: string): item is ImportItem {
+function validItem(item: unknown): item is ImportItem {
   if (typeof item !== "object" || item === null) return false;
   const q = item as Record<string, unknown>;
-  if (!validPictures(q, teacherId)) return false;
+  if (!validPictures(q)) return false;
   if (q.partPoints !== undefined && q.partPoints !== false) return false;
   if (q.spec !== undefined) {
     return (
@@ -252,11 +252,11 @@ export async function importQuestionBatch(
   activate: boolean,
   items: ImportItem[],
 ): Promise<ImportBatchResult> {
-  const user = await requireTeacher();
+  await requireTeacher();
   if (!Array.isArray(items) || items.length === 0 || items.length > IMPORT_BATCH_SIZE) {
     return { ok: false, error: RELOAD };
   }
-  if (!items.every((item) => validItem(item, user.id))) {
+  if (!items.every((item) => validItem(item))) {
     return { ok: false, error: "Some questions in this file couldn't be read. Try exporting it again." };
   }
 

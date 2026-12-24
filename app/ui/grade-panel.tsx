@@ -209,7 +209,7 @@ function Entering({ at, cell, show, first }: { at: At; cell: GradeCell; show: Sh
             </p>
           ) : look.entered || cell.change?.curve ? (
             <p>
-              {look.entered ? "Entered by you." : "Curved."}
+              {look.entered ? "Typed in." : "Curved."}
               {!excused && ` ${first}’s own: ${lookText(own)}.`}{" "}
               <button type="button" className="font-semibold text-brand-700 underline underline-offset-2" onClick={() => grid.pick(at, { is: "own" })}>
                 Go back to it
@@ -255,6 +255,7 @@ function Entering({ at, cell, show, first }: { at: At; cell: GradeCell; show: Sh
 function NoteAndHistory({ at, show, first, status }: { at: At; show: ShownAs; first: string; status: string }) {
   const grid = useGrid();
   const { studentId } = grid.row(at.row);
+  const { courseId } = grid.data;
   const [details, setDetails] = useState<Awaited<ReturnType<typeof gradeDetails>> | null>(null);
   const [writing, setWriting] = useState(false);
   const [note, setNote] = useState<string | null>(null);
@@ -265,7 +266,7 @@ function NoteAndHistory({ at, show, first, status }: { at: At; show: ShownAs; fi
   useEffect(() => {
     if (status === "saving") return;
     let gone = false;
-    gradeDetails(at.column, studentId, { as, worth }).then(
+    gradeDetails(courseId, at.column, studentId, { as, worth }).then(
       (d) => {
         if (gone) return;
         setDetails(d);
@@ -276,7 +277,7 @@ function NoteAndHistory({ at, show, first, status }: { at: At; show: ShownAs; fi
     return () => {
       gone = true;
     };
-  }, [at.column, studentId, as, worth, status]);
+  }, [courseId, at.column, studentId, as, worth, status]);
 
   const keep = useCallback(() => {
     const next = draft.current;
@@ -355,7 +356,7 @@ function NoteAndHistory({ at, show, first, status }: { at: At; show: ShownAs; fi
           <ul className="mt-1 space-y-1.5 text-sm">
             {details.history.map((h) => (
               <li key={h.at}>
-                {h.text} <span className="block text-xs text-slate-600"><LocalTime value={h.at} /></span>
+                {h.text} <span className="block text-xs text-slate-600">{h.who && `${h.who} · `}<LocalTime value={h.at} /></span>
               </li>
             ))}
           </ul>

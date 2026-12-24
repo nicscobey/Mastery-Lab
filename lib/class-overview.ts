@@ -16,6 +16,9 @@ export type Contact = {
   noteHtml: string;
 };
 
+/** Another teacher of the class, as students and observers see them. */
+export type OtherTeacher = Contact & { helper: boolean; /** The student's periods they have; null: all of them. */ periods: string[] | null };
+
 export type OverviewUnit = { id: string; title: string; overviewHtml: string; startsOn: string | null; endsOn: string | null };
 
 /** A key date: a quiz or test (when it opens), a lab (when it's due), or a day the teacher added. */
@@ -39,7 +42,9 @@ export type PinnedItem = { id: string; title: string };
 export type ClassOverview = {
   name: string;
   period: string;
+  /** The main teacher. */
   contact: Contact;
+  others: OtherTeacher[];
   hasSyllabus: boolean;
   pinned: PinnedItem[];
   /** The current unit; null when none is marked, or it's hidden. */
@@ -63,7 +68,11 @@ export type SetupDate = {
   days: { classId: string; at: string | null; on: string | null }[];
 };
 export type OverviewSetup = {
+  /** The signed-in teacher's own. */
   contact: Contact;
+  /** The main teacher's; null when that's them. */
+  main: Contact | null;
+  others: OtherTeacher[];
   accountEmail: string;
   /** True: the same details in every class. False: this class has its own. Null: nothing typed yet. */
   everywhere: boolean | null;
@@ -104,6 +113,9 @@ const toStudy = (v: unknown): StudyItem[] => list(v).map((r) => ({ kind: r.kind 
 const toPinned = (v: unknown): PinnedItem[] => list(v).map((r) => ({ id: text(r.id), title: text(r.title) }));
 
 /** my_class_overview's answer, as the page uses it. */
+const toOthers = (v: unknown): OtherTeacher[] =>
+  list(v).map((t) => ({ ...toContact(t), helper: t.role === "helper", periods: Array.isArray(t.periods) ? t.periods.map(String) : null }));
+
 export function toOverview(raw: unknown): ClassOverview | null {
   if (!raw || typeof raw !== "object") return null;
   const r = raw as Raw;
@@ -111,6 +123,7 @@ export function toOverview(raw: unknown): ClassOverview | null {
     name: text(r.name),
     period: text(r.period),
     contact: toContact((r.contact ?? {}) as Raw),
+    others: toOthers(r.teachers),
     hasSyllabus: r.syllabus === true,
     pinned: toPinned(r.pinned),
     unit: r.unit ? toUnit(r.unit as Raw) : null,
@@ -160,6 +173,8 @@ export function toSetup(raw: unknown): OverviewSetup {
   const first = (d: SetupDate) => d.days.map((x) => x.at ?? `${x.on}T08:00:00Z`).sort()[0] ?? "9";
   return {
     contact: toContact((r.contact ?? {}) as Raw),
+    main: r.main === false ? toContact((r.main_contact ?? {}) as Raw) : null,
+    others: toOthers(r.others),
     accountEmail: text(r.account_email),
     everywhere: typeof r.everywhere === "boolean" ? r.everywhere : null,
     ownDetails: Array.isArray(r.own_details) ? r.own_details.map(String) : [],

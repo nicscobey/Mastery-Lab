@@ -1,5 +1,7 @@
 "use server";
 
+import { getTogether } from "@/lib/grading-together-data";
+import { whoText } from "@/lib/grading-together";
 import { requireTeacher } from "@/lib/auth";
 import { isUuid } from "@/lib/classes";
 import { RELOAD, saveError } from "@/lib/db-errors";
@@ -36,14 +38,15 @@ export async function enterGrades(rows: EntryRow[]): Promise<EntryResult> {
 }
 
 /** The note and the history of one student's grade on one item. */
-export async function gradeDetails(activityId: string, studentId: string, show: ShownAs): Promise<{ note: string | null; history: { at: string; text: string }[] } | { error: string }> {
+export async function gradeDetails(courseId: string, activityId: string, studentId: string, show: ShownAs): Promise<{ note: string | null; history: { at: string; text: string; who: string | null }[] } | { error: string }> {
   await requireTeacher();
-  if (!isUuid(activityId) || !isUuid(studentId)) return { error: RELOAD };
+  if (!isUuid(courseId) || !isUuid(activityId) || !isUuid(studentId)) return { error: RELOAD };
   const supabase = await createClient();
-  const [mark, log] = await Promise.all([
+  const [mark, log, together] = await Promise.all([
     supabase.from("grade_marks").select("note").eq("activity_id", activityId).eq("student_id", studentId).maybeSingle(),
-    supabase.from("grade_log").select("kind, value, logged_at").eq("activity_id", activityId).eq("student_id", studentId).order("id", { ascending: false }).limit(100),
+    supabase.from("grade_log").select("kind, value, logged_at, teacher_id").eq("activity_id", activityId).eq("student_id", studentId).order("id", { ascending: false }).limit(100),
+    getTogether(courseId),
   ]);
   if (mark.error || log.error) return { error: "Couldn't load the note and history. Check your connection, then close this and open it again." };
-  return { note: (mark.data?.note as string | null | undefined) ?? null, history: historyLines((log.data ?? []) as HistoryRow[], show) };
+  return { note: (mark.data?.note as string | null | undefined) ?? null, history: historyLines((log.data ?? []) as HistoryRow[], show).map(({ at, text, by }) => ({ at, text, who: whoText(together, by) })) };
 }

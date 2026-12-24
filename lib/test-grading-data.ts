@@ -51,8 +51,8 @@ export async function getGrading(content: ClassContent, testId: string, periodId
     rowsFor(ids, (some) =>
       supabase.from("assessment_answers").select("attempt_id, question_id, given").in("attempt_id", some).not("given", "is", null).order("attempt_id").order("question_id"),
     ),
-    rowsFor(ids, (some) => supabase.from("assessment_answer_grades").select("attempt_id, question_id, points, comment, rubric_points, rubric_comments, own_points").in("attempt_id", some).order("attempt_id").order("question_id")),
-    rowsFor(ids, (some) => supabase.from("assessment_score_overrides").select("attempt_id, score_percent, id").in("attempt_id", some).order("id")),
+    rowsFor(ids, (some) => supabase.from("assessment_answer_grades").select("attempt_id, question_id, points, comment, rubric_points, rubric_comments, own_points, done_by, teacher_id").in("attempt_id", some).order("attempt_id").order("question_id")),
+    rowsFor(ids, (some) => supabase.from("assessment_score_overrides").select("attempt_id, score_percent, id, done_by, teacher_id").in("attempt_id", some).order("id")),
     rowsFor([...here], (some) => supabase.from("profiles").select("id, display_name").in("id", some).order("id")),
     picturesFor(supabase, mine.filter((q) => hasPictures(q.prompt as string)).map((q) => q.id as string)),
     passagesFor(supabase, questionIds),
@@ -96,6 +96,7 @@ export async function getGrading(content: ClassContent, testId: string, periodId
   const gradeOf = new Map((grades.data ?? []).map((g) => [key(g), g]));
   // The newest score for a whole paper wins; an empty one means "back to the graded score".
   const settled = new Map((overrides.data ?? []).map((o) => [o.attempt_id as string, o.score_percent !== null]));
+  const settledBy = new Map((overrides.data ?? []).map((o) => [o.attempt_id as string, ((o.done_by ?? o.teacher_id) as string | null) ?? null]));
   const nameOf = new Map((names.data ?? []).map((n) => [n.id as string, n.display_name as string]));
   const tries = new Map<string, number>();
   for (const a of done) tries.set(a.student_id as string, (tries.get(a.student_id as string) ?? 0) + 1);
@@ -106,6 +107,7 @@ export async function getGrading(content: ClassContent, testId: string, periodId
       name: nameOf.get(a.student_id as string) ?? "Unknown student",
       attempt: tries.get(a.student_id as string)! > 1 ? `attempt ${a.attempt_number as number}` : null,
       settled: settled.get(a.id as string) === true,
+      settledBy: settledBy.get(a.id as string) ?? null,
       pages: pages.get(a.id as string) ?? [],
       answers: (given.data ?? [])
         .filter((i) => i.attempt_id === a.id && inIt.has(i.question_id as string))
@@ -118,6 +120,7 @@ export async function getGrading(content: ClassContent, testId: string, periodId
             max: Number(i.points),
             given: answerOf.get(key(i)) ?? null,
             points: g && g.points !== null ? Number(g.points) : null,
+            by: ((g?.done_by ?? g?.teacher_id) as string | null | undefined) ?? null,
             comment: (g?.comment as string | null | undefined) ?? "",
             rows: rubric ? rowPoints(rubric, g?.rubric_points) : [],
             rowComments: rubric ? rowComments(rubric, g?.rubric_comments) : [],

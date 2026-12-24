@@ -306,7 +306,7 @@ $$;
 select pg_temp.change('public.put_back_on_home', 'x.teacher_id = v_uid', '(x.teacher_id = v_uid or x.teacher_id in (select p.owner_id from private.staff_periods(v_uid) p))', 2);
 -- News they posted, and news for the classes they help with as a co-teacher.
 select pg_temp.change('public.teacher_class_posts', 'x.teacher_id = v_uid', '(x.teacher_id = v_uid or exists (
-        select 1 from public.class_post_periods g join private.staff_periods(v_uid) s on s.class_id = g.class_id and s.role <> ''helper'' where g.post_id = x.id))');
+        select 1 from public.class_post_periods g join private.staff_periods(v_uid) s on s.class_id = g.class_id and s.role <> ''helper'' where g.post_id = x.id))', 2);
 select pg_temp.change('public.teacher_class_posts', 'join public.courses co on co.id = c.course_id', 'join public.courses co on co.id = c.course_id and private.may_see_class(c.id)');
 
 drop function pg_temp.change(text, text, text, integer);

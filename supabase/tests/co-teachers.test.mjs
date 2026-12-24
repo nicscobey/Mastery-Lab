@@ -114,7 +114,7 @@ test('every kind of thing with an id is known, so nothing can be named that isn\
   // An id of these alone gives nobody anything, for the reason beside it.
   const exempt = {
     profiles: 'checked on its own in act_teacher', class_staff: 'its functions ask for the main teacher',
-    content_files: 'belongs to a person; new_unit_file checks whose', question_pictures: 'a marker in a question', video_question_pictures: 'a marker in a question',
+    hand_in_score_log: 'read with hand_in_history, by its version', content_files: 'belongs to a person; new_unit_file checks whose', question_pictures: 'a marker in a question', video_question_pictures: 'a marker in a question',
     school_calendars: 'the person\'s own', school_periods: 'the person\'s own calendar', day_types: 'the person\'s own calendar', day_type_time_sets: 'the person\'s own calendar',
     calendar_changes: 'the person\'s own calendar', teacher_saved_comments: 'the person\'s own', home_dismissals: 'the person\'s own', teacher_invitations: 'the office\'s',
     student_notes: 'its functions check who may read it', attention_dismissals: 'never given to a function', watch_dismissals: 'never given to a function',
@@ -133,7 +133,7 @@ test('every teacher function asks who the caller acts for with every id it is gi
   // These stay with the person signed in (or the class's owner) on purpose.
   const own = {
     'Canvas course import: the class\'s owner only': ['begin_course_import', 'cancel_course_import', 'claim_course_import', 'course_import_uploaded', 'fail_course_import',
-      'fail_course_item', 'fill_course_page', 'finish_course_import', 'import_course_item', 'import_course_note', 'import_course_page', 'save_course_import_choices',
+      'fail_course_item', 'fill_course_page', 'finish_course_import', 'import_course_item', 'import_course_news', 'import_course_note', 'import_course_page', 'import_course_rubric', 'save_course_import_choices',
       'save_course_import_files', 'save_course_import_grades', 'save_course_import_options', 'save_course_import_pictures', 'stage_course_import', 'start_course_import'],
     'Makes something of their own': ['create_class', 'create_course'],
     'Their own calendar': ['copy_last_year_calendar', 'link_school_period', 'save_school_calendar'],
@@ -466,8 +466,8 @@ test('"Your teachers": who students see, and each teacher\'s own details', async
   await call(x.helperOne, "save_teacher_contact($1, false, 'aide@example.org', 'Room 4', 'Lunch', null, '')", [chem.courseId]);
   const overview = async (i) => call(chem.students[i], 'my_class_overview($1)', [chem.courseId]);
   const cards = (o) => o.teachers.map((p) => [p.role, p.room, p.periods]);
-  assert.deepEqual(cards(await overview(0)), [['co_teacher', '', null], ['co_teacher', '', ['Period 1']], ['helper', '', null], ['helper', 'Room 4', ['Period 1']]]);
-  assert.deepEqual(cards(await overview(1)), [['co_teacher', '', null], ['helper', '', null]]);
+  assert.deepEqual(cards(await overview(0)), [['co_teacher', '', null], ['co_teacher', '', ['Period 1']], ['helper', undefined, null], ['helper', undefined, ['Period 1']]], 'a helper is a name and their periods, never an address');
+  assert.deepEqual(cards(await overview(1)), [['co_teacher', '', null], ['helper', undefined, null]]);
   // Not the owner's card, and not the helper's own class.
   assert.notEqual((await overview(0)).contact.room, 'Room 4');
   const [{ id }] = await s.owner("select id from public.class_staff where teacher_id = $1 and course_id = $2", [x.helperOne, chem.courseId]);
@@ -531,4 +531,29 @@ test('who is grading what right now', async () => {
   assert.deepEqual(await open(x.all, ana), []);
   for (const who of [x.past, x.stranger, ana]) await rejects(open(who, ana), '42501');
   await rejects(open(x.one, ben), '42501');
+});
+
+test('a hand-in score\'s history says who made each change', async () => {
+  const { chem } = x;
+  const [ana] = chem.students;
+  const { version } = chem.work[0];
+  const give = (uid, total) => s.as(uid, "select public.grade_hand_in($1, '[]'::jsonb, '[]'::jsonb, $2, '')", [version, total]);
+  await s.owner('delete from public.hand_in_grades where version_id = $1', [version]);
+  await s.owner('delete from public.hand_in_score_log where version_id = $1', [version]);
+  const history = async (uid) => (await call(uid, 'hand_in_history($1)', [version])).map((l) => [l.id, l.total === null ? null : Number(l.total)]);
+  assert.deepEqual(await history(x.t), []);
+  await give(x.one, 1);
+  await give(x.one, 2);
+  assert.deepEqual(await history(x.t), [[x.one, 2]], 'one person\'s changes close together are one line');
+  await give(x.t, 3);
+  await give(x.t, null);
+  await give(x.one, 1);
+  assert.deepEqual(await history(x.one), [[x.one, 2], [x.t, null], [x.one, 1]]);
+  // Scored before there was a history: the score is its first line.
+  await s.owner('delete from public.hand_in_score_log where version_id = $1', [version]);
+  assert.deepEqual(await history(x.t), [[x.one, 1]]);
+  await give(x.t, 2);
+  assert.deepEqual(await history(x.t), [[x.one, 1], [x.t, 2]]);
+  for (const who of [x.past, x.stranger, ana]) await rejects(history(who), '42501');
+  await rejects(s.as(x.t, 'select * from public.hand_in_score_log'), '42501');
 });

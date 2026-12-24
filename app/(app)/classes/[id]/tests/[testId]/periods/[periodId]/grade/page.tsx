@@ -1,3 +1,5 @@
+import { getGradingNotes } from "@/lib/student-notes-data";
+import { getTogether } from "@/lib/grading-together-data";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -34,7 +36,11 @@ async function Grade({ courseId, testId, periodId, student }: { courseId: string
   const content = await getClassContent(teacherId, courseId);
   if (!content) notFound();
   const all = periodId === ALL_PERIODS;
-  const grading = all ? await getGradingAll(content, testId) : await getGrading(content, testId, periodId);
+  const [grading, together, notes] = await Promise.all([
+    all ? getGradingAll(content, testId) : getGrading(content, testId, periodId),
+    getTogether(courseId),
+    getGradingNotes(courseId),
+  ]);
   if (!grading) notFound();
   return (
     <>
@@ -65,7 +71,7 @@ async function Grade({ courseId, testId, periodId, student }: { courseId: string
       {grading.papers.length === 0 ? (
         <p className="panel mt-6 p-6 text-slate-700">Nothing to grade yet. Typed and paper answers show here once students submit.</p>
       ) : (
-        <GradeAnswers questions={grading.questions} papers={grading.papers} student={student} />
+        <GradeAnswers courseId={courseId} activityId={grading.test.activityId} together={together} notes={notes} questions={grading.questions} papers={grading.papers} student={student} />
       )}
     </>
   );

@@ -1,3 +1,4 @@
+import { Card } from "@/app/ui/card";
 import { HelperItem } from "@/app/ui/helper-item";
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -9,7 +10,7 @@ import { ActionButton } from "@/app/ui/action-button";
 import { UnassignButton } from "@/app/ui/assign-button";
 import { ToastProvider } from "@/app/ui/toast";
 import { MoreMenu } from "@/app/ui/assessment-after";
-import { HandInBuilder } from "@/app/ui/hand-in/hand-in-builder";
+import { HandInBuilder, ResultsPanel } from "@/app/ui/hand-in/hand-in-builder";
 import { VideoBuilderSkeleton } from "@/app/ui/video/video-builder-skeleton";
 import { requireClassTeacher } from "@/lib/class-access";
 import { seenBy, whenOpen } from "@/lib/open-work";
@@ -50,7 +51,19 @@ async function HandIn({ courseId, handInId, tab, isNew }: { courseId: string; ha
   if (!access.canEdit) {
     const placed = content.handIns.find((h) => h.handInId === handInId);
     if (!placed) notFound();
-    return <HelperItem content={content} item={{ ...placed, kind: "handin" }} grade={(period) => graderPath(courseId, handInId, period)} />;
+    const page = await getHandInPage(content, handInId);
+    if (!page) notFound();
+    return (
+      <HelperItem content={content} item={{ ...placed, kind: "handin" }} grade={(period) => graderPath(courseId, handInId, period)}>
+        <ToastProvider>
+          <Card title="Results">
+            <div className="p-5">
+            <ResultsPanel courseId={courseId} activityId={page.activityId} handIn={page.handIn} periods={page.periods} students={page.students} together={page.together} />
+            </div>
+          </Card>
+        </ToastProvider>
+      </HelperItem>
+    );
   }
   const [page, canvasDue] = await Promise.all([getHandInPage(content, handInId), getCanvasDue(courseId, "hand_in", handInId)]);
   if (!page) notFound();
@@ -139,6 +152,7 @@ async function HandIn({ courseId, handInId, tab, isNew }: { courseId: string; ha
           unassigned={unassigned}
           canvasDue={canvasDue}
           students={students}
+          together={page.together}
           activityId={page.activityId}
           semester={semester}
           categories={grading.categories}

@@ -178,9 +178,10 @@ export async function getStudentClasses(studentId: string): Promise<StudentClass
   };
   const rows = ((data ?? []) as unknown as Row[]).filter((row) => row.classes);
 
-  // Students may read the profiles of their classes' teachers (RLS).
-  const teacherIds = [...new Set(rows.map((row) => row.classes!.teacher_id))];
-  const names = await displayNames(supabase, teacherIds);
+  // The main teacher's name, who isn't always whoever made the class.
+  const teachers = await supabase.rpc("my_class_teachers");
+  if (teachers.error) throw new Error("Could not load your classes.");
+  const names = new Map(((teachers.data ?? []) as { course_id: string; name: string }[]).map((t) => [t.course_id, t.name]));
 
   return rows.map((row) => {
     const c = row.classes!;
@@ -191,7 +192,7 @@ export async function getStudentClasses(studentId: string): Promise<StudentClass
       section: c.section,
       schoolYear: c.school_year,
       archived: c.archived_at !== null,
-      teacherName: names.get(c.teacher_id) ?? null,
+      teacherName: names.get(c.course_id) ?? null,
       status: row.status,
       joinedAt: row.joined_at,
     };

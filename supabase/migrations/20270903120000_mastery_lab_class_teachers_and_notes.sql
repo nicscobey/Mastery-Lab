@@ -333,7 +333,9 @@ language sql
 stable
 set search_path = ''
 as $$
-  select coalesce(jsonb_agg(private.teacher_card(p_course_id, x.teacher_id)
+  -- A helper is a name: families write to the teachers.
+  select coalesce(jsonb_agg(case when x.role = 'helper' then (select jsonb_build_object('name', p.display_name) from public.profiles p where p.id = x.teacher_id)
+                                 else private.teacher_card(p_course_id, x.teacher_id) end
                             || jsonb_build_object('role', x.role, 'periods', case when not x.all_periods then x.periods end)
                             order by x.role <> 'co_teacher', x.added_at), '[]'::jsonb)
     from (select co.teacher_id, 'co_teacher' as role, true as all_periods, null::jsonb as periods, '-infinity'::timestamptz as added_at
@@ -654,18 +656,93 @@ end;
 $$;
 
 -- ---------------------------------------------------------------------------
+-- 6. A hand-in score's history
+-- ---------------------------------------------------------------------------
+
+-- Every score a hand-in was given, and who gave it. The grader saves as they
+-- type, so one person's changes within ten minutes are one line. Read with
+-- hand_in_history only; it goes when the hand-in does.
+create table public.hand_in_score_log (
+  id          bigint generated always as identity primary key,
+  version_id  uuid not null references public.hand_in_versions (id) on delete cascade,
+  -- Null: the account is gone.
+  done_by     uuid references public.profiles (id) on delete set null,
+  -- Null: the score was taken away.
+  total       numeric(7,2),
+  logged_at   timestamptz not null default now()
+);
+create index hand_in_score_log_version_idx on public.hand_in_score_log (version_id, id);
+create index hand_in_score_log_done_by_idx on public.hand_in_score_log (done_by);
+alter table public.hand_in_score_log enable row level security;
+revoke all on public.hand_in_score_log from anon, authenticated;
+
+create function private.tg_hand_in_score_log()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_was  numeric := case when tg_op = 'UPDATE' then old.total end;
+  v_last public.hand_in_score_log;
+begin
+  if new.total is not distinct from v_was then
+    return null;
+  end if;
+  -- Scored before there was a history: its first line is that score.
+  if v_was is not null and not exists (select 1 from public.hand_in_score_log l where l.version_id = new.version_id) then
+    insert into public.hand_in_score_log (version_id, done_by, total, logged_at)
+    values (new.version_id, coalesce(old.done_by, old.teacher_id), v_was, coalesce(old.graded_at, old.updated_at));
+  end if;
+  select * into v_last from public.hand_in_score_log l where l.version_id = new.version_id order by l.id desc limit 1;
+  if v_last.done_by = new.done_by and v_last.logged_at > now() - interval '10 minutes' then
+    update public.hand_in_score_log l set total = new.total, logged_at = now() where l.id = v_last.id;
+  elsif new.total is not null or v_last.id is not null then
+    insert into public.hand_in_score_log (version_id, done_by, total) values (new.version_id, new.done_by, new.total);
+  end if;
+  return null;
+end;
+$$;
+create trigger hand_in_score_log after insert or update of total on public.hand_in_grades
+  for each row execute function private.tg_hand_in_score_log();
+
+-- Oldest first. A score from before there was a history shows as its one line.
+create function public.hand_in_history(p_version_id uuid)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+declare
+  v_owner uuid := private.act_teacher('see', jsonb_build_array(p_version_id));
+begin
+  if not exists (select 1 from public.hand_in_versions v where v.id = p_version_id and v.teacher_id = v_owner) then
+    perform private.deny();
+  end if;
+  return coalesce((
+    select jsonb_agg(jsonb_build_object('id', x.done_by, 'name', p.display_name, 'total', x.total, 'at', x.logged_at) order by x.at_id)
+      from (select l.id as at_id, l.done_by, l.total, l.logged_at from public.hand_in_score_log l where l.version_id = p_version_id
+            union all
+            select 0, coalesce(g.done_by, g.teacher_id), g.total, coalesce(g.graded_at, g.updated_at) from public.hand_in_grades g
+             where g.version_id = p_version_id and g.total is not null and not exists (select 1 from public.hand_in_score_log l where l.version_id = p_version_id)) x
+      left join public.profiles p on p.id = x.done_by), '[]'::jsonb);
+end;
+$$;
+
+-- ---------------------------------------------------------------------------
 -- Grants
 -- ---------------------------------------------------------------------------
 
 revoke all on function
-  private.set_staff_periods(public.class_staff, uuid[]), private.check_staff_choices(uuid, text, date), private.lock_staff(uuid),
+  private.tg_hand_in_score_log(), private.set_staff_periods(public.class_staff, uuid[]), private.check_staff_choices(uuid, text, date), private.lock_staff(uuid),
   private.teacher_card(uuid, uuid), private.other_teacher_cards(uuid, uuid[]), private.notes_for_me(uuid, uuid), private.require_student_teacher(uuid, uuid),
   public.add_class_teacher(uuid, uuid, text, uuid[], date, boolean), public.change_class_teacher(uuid, text, uuid[], date, boolean),
   public.remove_class_teacher(uuid), public.leave_class(uuid), public.hand_over_class(uuid, uuid), public.dismiss_class_notice(uuid),
   public.set_class_work_on_home(uuid, boolean), public.class_access(uuid), public.class_teachers(uuid), public.my_shared_classes(), public.my_class_teachers(),
   public.student_notes_of(uuid, uuid), public.student_note_counts(uuid), public.notes_while_grading(uuid),
   public.add_student_note(uuid, uuid, text, boolean, boolean, timestamptz), public.delete_student_note(uuid), public.show_note_while_grading(uuid, boolean),
-  public.grading_open(uuid, uuid), public.class_teacher_names(uuid)
+  public.grading_open(uuid, uuid), public.class_teacher_names(uuid), public.hand_in_history(uuid)
 from public, anon, authenticated, service_role;
 
 grant execute on function
@@ -674,5 +751,5 @@ grant execute on function
   public.set_class_work_on_home(uuid, boolean), public.class_access(uuid), public.class_teachers(uuid), public.my_shared_classes(), public.my_class_teachers(),
   public.student_notes_of(uuid, uuid), public.student_note_counts(uuid), public.notes_while_grading(uuid),
   public.add_student_note(uuid, uuid, text, boolean, boolean, timestamptz), public.delete_student_note(uuid), public.show_note_while_grading(uuid, boolean),
-  public.grading_open(uuid, uuid), public.class_teacher_names(uuid)
+  public.grading_open(uuid, uuid), public.class_teacher_names(uuid), public.hand_in_history(uuid)
 to authenticated;

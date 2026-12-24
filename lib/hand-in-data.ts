@@ -1,3 +1,5 @@
+import { getTogether } from "@/lib/grading-together-data";
+import type { Together } from "@/lib/grading-together";
 import { io } from "next/cache";
 import type { ClassContent } from "@/lib/class-content";
 import { isUuid } from "@/lib/classes";
@@ -78,6 +80,8 @@ export type HandInStudentRow = {
   /** Graded, with or without a score. */
   graded: boolean;
   toGrade: boolean;
+  /** Who scored it. */
+  scoredBy: string | null;
   /** How each row went, once graded with a rubric. */
   rows: { rubric: Rubric; points: RowPoints; /** What the rubric gave, when the teacher made the final score something else. */ gave: number | null } | null;
 };
@@ -88,6 +92,8 @@ export type HandInPage = {
   activityId: string;
   periods: HandInPeriodRow[];
   students: HandInStudentRow[];
+  /** More than one person grades this class. */
+  together: Together | null;
   /** Someone has added a page: Remove gives way to Archive. */
   started: boolean;
 };
@@ -102,7 +108,7 @@ export async function getHandInPage(content: ClassContent, handInId: string): Pr
   const everyone = await createClient({ showTestStudent: true });
   const periodIds = placed.assignments.map((a) => a.periodId);
   const assignmentIds = placed.assignments.map((a) => a.id);
-  const [item, course, cells, own, anyPage, scores, released, defaults, use] = await Promise.all([
+  const [item, course, cells, own, anyPage, scores, released, defaults, use, together] = await Promise.all([
     supabase.from("hand_ins").select("id, title, instructions, instructions_html, points, photo_sharpness, file_types, results_release, archived_at").eq("id", handInId).maybeSingle(),
     supabase.from("courses").select("photo_sharpness, hand_in_file_types").eq("id", content.course.id).maybeSingle(),
     assignmentIds.length
@@ -130,6 +136,7 @@ export async function getHandInPage(content: ClassContent, handInId: string): Pr
       : Promise.resolve({ data: [], error: null }),
     supabase.rpc("course_defaults_of", { p_course_id: content.course.id }),
     supabase.from("hand_in_rubrics").select("rubric_id, rubric, sets_score, show_before, show_total, self_score").eq("hand_in_id", handInId).maybeSingle(),
+    getTogether(content.course.id),
   ]);
   if (item.error || course.error || cells.error || own.error || anyPage.error || scores.error || released.error || defaults.error || use.error || !item.data) {
     throw new Error("Could not load this hand-in.");
@@ -162,7 +169,7 @@ export async function getHandInPage(content: ClassContent, handInId: string): Pr
       ? supabase.from("hand_in_pages").select("version_id, path, position").in("version_id", versionIds).order("position")
       : Promise.resolve({ data: [], error: null }),
     versionIds.length
-      ? supabase.from("hand_in_grades").select("version_id, rubric_points, scored_with, total, own_total, graded_at").in("version_id", versionIds)
+      ? supabase.from("hand_in_grades").select("version_id, rubric_points, scored_with, total, own_total, graded_at, done_by, teacher_id").in("version_id", versionIds)
       : Promise.resolve({ data: [], error: null }),
   ]);
   if (versions.error || pages.error || grades.error) throw new Error("Could not load this hand-in's files.");
@@ -177,6 +184,10 @@ export async function getHandInPage(content: ClassContent, handInId: string): Pr
   }
   const rubric = readRubricUse(use.data);
   const gradeOf = new Map((grades.data ?? []).filter((g) => g.graded_at !== null || g.total !== null).map((g) => [g.version_id as string, g]));
+  const scoredBy = (versionId: string | null) => {
+    const g = versionId ? gradeOf.get(versionId) : undefined;
+    return ((g?.done_by ?? g?.teacher_id) as string | undefined) ?? null;
+  };
   const rowsOf = (versionId: string | null) => {
     const g = versionId ? gradeOf.get(versionId) : undefined;
     const scored = g?.scored_with ? readRubric((g.scored_with as { rubric?: unknown }).rubric) : (rubric?.rubric ?? null);
@@ -209,6 +220,7 @@ export async function getHandInPage(content: ClassContent, handInId: string): Pr
         outOf: scoreOf.get(`${c.hand_in_assignment_id}:${c.student_id}`)?.outOf ?? Number(item.data!.points),
         graded: (vid !== null && gradeOf.has(vid)) || (scoreOf.get(`${c.hand_in_assignment_id}:${c.student_id}`)?.score ?? null) !== null,
         rows: rowsOf(vid),
+        scoredBy: scoredBy(vid),
         toGrade: scoreOf.get(`${c.hand_in_assignment_id}:${c.student_id}`)?.toGrade ?? false,
       };
     })
@@ -232,6 +244,7 @@ export async function getHandInPage(content: ClassContent, handInId: string): Pr
     },
     unitId: placed.unitId,
     activityId: placed.activityId,
+    together,
     periods: placed.assignments
       .map((a) => ({
         id: a.id,

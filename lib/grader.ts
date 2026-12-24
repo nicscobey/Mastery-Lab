@@ -149,18 +149,22 @@ export function rosterLine(roster: RosterStudent[], studentId: string): string {
   return `${at} of ${list.length} · ${left === 0 ? "all graded" : `${left} left to grade`}`;
 }
 
-/** The student before or after this one (wrapping round), or null when there's no other. */
-export function stepStudent(roster: RosterStudent[], studentId: string, by: 1 | -1): RosterStudent | null {
-  const list = switchable(roster);
+/**
+ * The student before or after this one (wrapping round), or null when there's
+ * no other. `open`: students another teacher has open, passed over.
+ */
+export function stepStudent(roster: RosterStudent[], studentId: string, by: 1 | -1, open: Record<string, string> = {}): RosterStudent | null {
+  const list = switchable(roster).filter((s) => s.studentId === studentId || !(s.studentId in open));
   if (list.length < 2) return null;
   const i = list.findIndex((s) => s.studentId === studentId);
   return list[(i + by + list.length) % list.length];
 }
 
-/** Where the grader opens without a student: the first not graded yet, else the first who handed in. */
-export function firstToGrade(roster: RosterStudent[]): RosterStudent | null {
+/** Where the grader opens without a student: the first not graded yet that nobody else has open, else the first who handed in. */
+export function firstToGrade(roster: RosterStudent[], open: Record<string, string> = {}): RosterStudent | null {
   const list = switchable(roster);
-  return list.find((s) => !s.graded && !s.excused && !s.isTest) ?? list[0] ?? null;
+  const left = list.filter((s) => !s.graded && !s.excused && !s.isTest);
+  return left.find((s) => !(s.studentId in open)) ?? left[0] ?? list[0] ?? null;
 }
 
 /** "Student 4" when names are hidden: the place in the roster, never the name. */

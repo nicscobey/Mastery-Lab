@@ -1,3 +1,7 @@
+import { getStudentNotes } from "@/lib/student-notes-data";
+import { whoSeesShared } from "@/lib/student-notes";
+import { getClassTeachers } from "@/lib/class-staff-data";
+import { StudentNotes } from "@/app/ui/student-notes";
 import { EditorsOnly } from "@/app/ui/class-role";
 import { SeeAsStudent } from "@/app/ui/see-as-student";
 import { PageTop } from "@/app/ui/page-top";
@@ -70,10 +74,12 @@ async function Student({
   // First: the class grade is only for a student of this teacher's class.
   const student = await getClassStudent(teacherId, courseId, studentId);
   if (!student) notFound();
-  const [grade, roster, parents] = await Promise.all([
+  const [grade, roster, parents, notes, teachers] = await Promise.all([
     getStudentClassGrade(courseId, studentId, semester),
     getClassStudents(teacherId, courseId),
     getStudentParents(studentId),
+    getStudentNotes(courseId, studentId),
+    getClassTeachers(courseId),
   ]);
   if (!roster) notFound();
   const { content } = student;
@@ -228,6 +234,17 @@ async function Student({
           <StarWeeks name={student.name} weeks={student.weeks} />
         </div>
 
+        <div className="space-y-6">
+          <div id="notes" className="scroll-mt-4">
+            <StudentNotes
+              key={studentId}
+              courseId={courseId}
+              studentId={studentId}
+              name={student.name}
+              notes={notes}
+              sharedWith={whoSeesShared(teachers, student.activePeriods.map((p) => p.id))}
+            />
+          </div>
         <EditorsOnly>
           <StudentSettings
             courseId={courseId}
@@ -240,6 +257,7 @@ async function Student({
             carry={student.carry}
           />
         </EditorsOnly>
+        </div>
       </div>
     </div>
   );

@@ -35,7 +35,7 @@ async function OverviewTab({ id }: { id: string }) {
     <div className="space-y-4">
       <ClassHeader content={content} tab="overview" />
       <p className="text-sm text-slate-700">This is the first page your students and their observers see in this class. Most of it fills itself in from Units.</p>
-      <TeacherOverview courseId={id} setup={setup} periods={content.periods} />
+      <TeacherOverview courseId={id} own={found.access.ownerId === user.id} setup={setup} periods={content.periods} />
     </div>
   );
 }

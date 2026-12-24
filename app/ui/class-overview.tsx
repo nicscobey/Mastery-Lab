@@ -1,3 +1,4 @@
+import { periodsPhrase } from "@/lib/class-staff";
 import Link from "next/link";
 import { Card } from "@/app/ui/card";
 import { FullScreenNote, StartIfAble } from "@/app/ui/full-screen-need";
@@ -16,6 +17,7 @@ import {
   type FamilyWork,
   type KeyDate,
   type Objective,
+  type OtherTeacher,
   type OverviewUnit,
   type StudyItem,
 } from "@/lib/class-overview";
@@ -107,7 +109,7 @@ export function StudentOverview({ course, overview }: { course: StudentCourse; o
       }
       side={
         <>
-          <TeacherCard contact={overview.contact} title="Your teacher" />
+          <TeacherCard contact={overview.contact} others={overview.others} title={overview.others.length > 0 ? "Your teachers" : "Your teacher"} />
           <Resources
             syllabusHref={overview.hasSyllabus ? classSyllabusPath(course.id) : null}
             items={overview.pinned.map((r) => ({ title: r.title, href: studentResourcePath(r.id) }))}
@@ -175,7 +177,7 @@ export function FamilyOverview({ studentId, courseId, overview }: { studentId: s
       side={
         <>
           <div className="order-1 lg:order-none">
-            <TeacherCard contact={overview.contact} title={`${kid} teacher`} />
+            <TeacherCard contact={overview.contact} others={overview.others} title={`${kid} ${overview.others.length > 0 ? "teachers" : "teacher"}`} />
           </div>
           <div className="order-4 empty:hidden lg:order-none">
             <Resources
@@ -502,9 +504,29 @@ export function Study({
 
 /* ---- The teacher, and the class's resources ---- */
 
-function TeacherCard({ contact: c, title }: { contact: Contact; title: string }) {
+/** Everyone who teaches the class, its main teacher first; helpers by name. */
+export function TeacherCard({ contact, others, title }: { contact: Contact; others: OtherTeacher[]; title: string }) {
   return (
     <Card title={title}>
+      <div className="divide-y divide-slate-200">
+        {[contact, ...others.filter((o) => !o.helper)].map((c, i) => (
+          <TeacherDetails key={i} contact={c} />
+        ))}
+        {others
+          .filter((o) => o.helper)
+          .map((o, i) => (
+            <div key={i} className="px-5 py-4 text-sm" data-testid="teacher-helper">
+              <p className="text-base font-bold text-navy">{o.name}</p>
+              <p className="mt-1">Helps in {o.periods ? periodsPhrase(false, o.periods) : "this class"}</p>
+            </div>
+          ))}
+      </div>
+    </Card>
+  );
+}
+
+function TeacherDetails({ contact: c }: { contact: Contact }) {
+  return (
       <div className="px-5 py-4 text-sm" data-testid="teacher-contact">
         <p className="text-base font-bold text-navy">{c.name}</p>
         {(c.room || c.officeHours) && (
@@ -542,7 +564,6 @@ function TeacherCard({ contact: c, title }: { contact: Contact; title: string })
         {/* Written out too: a school computer may have no mail app to open. */}
         {c.email && <p className="mt-1.5 text-slate-600 [overflow-wrap:anywhere]">{c.email}</p>}
       </div>
-    </Card>
   );
 }
 

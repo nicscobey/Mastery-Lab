@@ -35,6 +35,8 @@ export type GradingPaper = {
   period?: string;
   /** The teacher set a score for the whole paper: nothing waits. */
   settled: boolean;
+  /** Who did. */
+  settledBy: string | null;
   answers: GradingAnswer[];
   /** Files, and photos of the paper answers. */
   pages: AnswerPage[];
@@ -47,6 +49,8 @@ export type GradingAnswer = {
   max: number;
   given: Given | null;
   points: number | null;
+  /** Who gave them. */
+  by: string | null;
   comment: string;
   /** With a rubric: its rows' points and comments. */
   rows: RowPoints;
