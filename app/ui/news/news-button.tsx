@@ -4,13 +4,15 @@ import Link from "next/link";
 import { useEffect, useId, useRef, useState } from "react";
 import { NavyTag, homeLink } from "@/app/ui/home/panels";
 import { postedText } from "@/app/ui/home/times";
+import { openHelp } from "@/app/ui/help/open-help";
 import { KindIcon } from "@/app/ui/kind-tag";
 import { BellIcon } from "@/app/ui/icons";
 import { CloseIcon } from "@/app/ui/pop-up";
 import { newsChanged, openNews, readAllNews, useNews } from "@/app/ui/news/use-news";
 import { useNow } from "@/app/ui/use-now";
 import { minutesAgo } from "@/lib/home-items";
-import type { NewsIcon } from "@/lib/news";
+import { HELP_ICONS, isHelpKind } from "@/lib/help";
+import { OPENS_HELP, type NewsIcon, type NewsItem } from "@/lib/news";
 import { NEWS_SETTINGS } from "@/lib/paths";
 
 // News (docs/home-news-design.md §6): a button in the slim menu on computers,
@@ -144,11 +146,9 @@ export function NewsButton({ bar = false, className }: { bar?: boolean; classNam
         <ul className="divide-y divide-slate-200 text-sm">
           {(older ? items : items.slice(0, FIRST)).map((i) => (
             <li key={i.key}>
-              <Link
-                href={i.href}
-                prefetch={false}
-                className="flex w-full items-start gap-3 px-4 py-3 text-left hover:bg-slate-50"
-                onClick={() => {
+              <Line
+                item={i}
+                onOpen={() => {
                   openNews(i.key);
                   setOpen(false);
                 }}
@@ -163,7 +163,7 @@ export function NewsButton({ bar = false, className }: { bar?: boolean; classNam
                   </span>
                 </span>
                 {i.isNew && <NavyTag>New</NavyTag>}
-              </Link>
+              </Line>
             </li>
           ))}
         </ul>
@@ -184,6 +184,30 @@ export function NewsButton({ bar = false, className }: { bar?: boolean; classNam
   );
 }
 
+/** A line opens its page, or Help itself for something sent with it. */
+function Line({ item, onOpen, children }: { item: NewsItem; onOpen: () => void; children: React.ReactNode }) {
+  const look = "flex w-full items-start gap-3 px-4 py-3 text-left hover:bg-slate-50";
+  if (item.href !== OPENS_HELP) {
+    return (
+      <Link href={item.href} prefetch={false} className={look} onClick={onOpen}>
+        {children}
+      </Link>
+    );
+  }
+  return (
+    <button
+      type="button"
+      className={look}
+      onClick={() => {
+        onOpen();
+        openHelp("mine");
+      }}
+    >
+      {children}
+    </button>
+  );
+}
+
 const PATHS: Partial<Record<NewsIcon, string>> = {
   left: "M8 4.5v4.5M8 11.5v.1M8 1.8 14.5 13.5h-13z",
   person: "M8 8a2.8 2.8 0 1 0 0-5.6A2.8 2.8 0 0 0 8 8M2.5 14c.4-2.8 2.6-4 5.5-4s5.1 1.2 5.5 4",
@@ -195,7 +219,7 @@ const PATHS: Partial<Record<NewsIcon, string>> = {
 };
 
 function Icon({ of }: { of: NewsIcon }) {
-  const path = PATHS[of];
+  const path = isHelpKind(of) ? HELP_ICONS[of] : PATHS[of];
   if (!path) return <KindIcon kind={of as "handin" | "practice" | "lab" | "test" | "video"} />;
   return (
     <svg viewBox="0 0 16 16" className="size-5 shrink-0" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">

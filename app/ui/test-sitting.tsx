@@ -9,6 +9,7 @@ import { QuestionText } from "@/app/ui/question-text";
 import Link from "next/link";
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { inputClass, primaryButtonClass, secondaryButtonClass } from "@/app/ui/form-styles";
+import { QuestionHelp } from "@/app/ui/help/question-help";
 import { useInBrowser } from "@/app/ui/local-time";
 import { StudentTools } from "@/app/ui/student-tools/student-tools";
 import { RichContent } from "@/app/ui/rich-content";
@@ -268,6 +269,12 @@ export function TestTaker({
       {content}
     </div>
   );
+}
+
+/** The question nearest the top of the screen, under the bar, when several are on the page. */
+function questionInView(paper: { question_id: string }[]): string | null {
+  const i = paper.findIndex((_, n) => (document.getElementById(`question-${n + 1}`)?.getBoundingClientRect().bottom ?? 0) > 160);
+  return paper[i]?.question_id ?? null;
 }
 
 function answersOf(state: AttemptState | null): Record<string, Answer> {
@@ -877,6 +884,16 @@ function Sitting({
                       if (open) event("reference_opened");
                       else referenceClosed();
                     }}
+                  />
+                )}
+                {live && (
+                  <QuestionHelp
+                    work={{ kind: "test", id: attemptId }}
+                    what={kindWord}
+                    title={state.title}
+                    questions={phase !== "paper" ? [] : (oneAtATime ? paper.slice(position - 1, position) : paper).map((q, i) => ({ id: q.question_id, number: oneAtATime ? position : i + 1 }))}
+                    current={() => questionInView(paper)}
+                    container={areaRef}
                   />
                 )}
                 <button

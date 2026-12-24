@@ -57,6 +57,9 @@ const RPCS = [
   'create_print_set', 'record_paper_score',
   // The Hard-card rule, switched off (docs/game-mode-path-rule-design.md).
   'set_question_difficulty',
+  // Help: problems and ideas, and questions students report (docs/help-design.md).
+  'dismiss_question_notes', 'help_inbox', 'help_waiting', 'join_help', 'my_help', 'report_question', 'send_help',
+  'set_help_status', 'split_help', 'teacher_question_notes', 'undo_help_status',
   // Canvas course import, phase 1 (docs/canvas-course-import-plan.md).
   'begin_course_import', 'cancel_course_import', 'claim_course_import', 'course_import_uploaded', 'fail_course_import',
   'fail_course_item', 'finish_course_import', 'import_course_item', 'save_course_import_choices', 'stage_course_import',
@@ -207,6 +210,8 @@ const ANON_RPCS = [
   'record_school_calendar_sync_error_by_key', 'redeem_hand_in_phone_code', 'sync_school_calendar_by_key',
 ];
 const RLS_HELPERS = [
+  // A picture sent with Help: its sender, and an admin.
+  'help_picture_for_admin', 'help_picture_unused', 'help_picture_upload_ok',
   // A teacher's Test students, hidden from everything they read unless asked for.
   'left_out_students',
   'can_read_assignment', 'can_read_objective', 'can_watch_assessment', 'can_read_review', 'can_read_test', 'can_read_test_attempt', 'has_enrollment', 'has_history',
@@ -292,10 +297,10 @@ after(async () => {
   await s.close();
 });
 
-test('153 tables, all with RLS enabled', async () => {
+test('155 tables, all with RLS enabled', async () => {
   const rows = await s.query(`select c.relname, c.relrowsecurity from pg_class c
     join pg_namespace n on n.oid = c.relnamespace where n.nspname = 'public' and c.relkind = 'r'`);
-  assert.equal(rows.length, 153);
+  assert.equal(rows.length, 155);
   assert.deepEqual(rows.filter((r) => !r.relrowsecurity).map((r) => r.relname), []);
 });
 
@@ -310,10 +315,10 @@ test('RLS policies are SELECT-only and cover every table except the two wrong-co
   assert.deepEqual(uncovered.map((r) => r.relname), ['enrollment_code_attempts', 'hand_in_code_guesses']);
 });
 
-test('authenticated: SELECT on 146 tables (not calendar_feeds or parent_family_codes) + teacher_invitations without code_hash; no other table privilege', async () => {
+test('authenticated: SELECT on 148 tables (not calendar_feeds or parent_family_codes) + teacher_invitations without code_hash; no other table privilege', async () => {
   const full = await s.query(`select c.relname from pg_class c join pg_namespace n on n.oid = c.relnamespace
     where n.nspname = 'public' and c.relkind = 'r' and has_table_privilege('authenticated', c.oid, 'SELECT')`);
-  assert.equal(full.length, 146);
+  assert.equal(full.length, 148);
   assert.ok(!full.some((r) => ['calendar_feeds', 'enrollment_code_attempts', 'parent_family_codes', 'teacher_invitations'].includes(r.relname)));
   const cols = await s.query(`select column_name from information_schema.column_privileges
     where grantee = 'authenticated' and table_schema = 'public' and table_name = 'teacher_invitations'
@@ -350,7 +355,7 @@ test('anon and service_role: no table, column, sequence or private-schema access
   }
 });
 
-test('authenticated can execute exactly the 422 RPCs, 56 RLS helpers and 18 view helpers; no function is executable by PUBLIC', async () => {
+test('authenticated can execute exactly the 433 RPCs, 59 RLS helpers and 18 view helpers; no function is executable by PUBLIC', async () => {
   const rows = await s.query(`select n.nspname, p.proname from pg_proc p join pg_namespace n on n.oid = p.pronamespace
     where n.nspname in ('public', 'private') and has_function_privilege('authenticated', p.oid, 'EXECUTE')
     order by 1, 2`);

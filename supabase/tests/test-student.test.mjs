@@ -16,7 +16,7 @@ const READS_ENROLLMENTS = [
   'private.answer_photos_until', 'private.can_read_assignment', 'private.can_read_post', 'private.can_read_test',
   'private.can_see_hand_in', 'private.can_see_video_question_picture', 'private.can_upload_hand_in',
   'private.can_watch_video', 'private.check_semester_grade', 'private.class_grade_of', 'private.extra_part',
-  'private.extra_term', 'private.family_can_read', 'private.finalize_student_core', 'private.has_enrollment',
+  'private.extra_term', 'private.family_can_read', 'private.finalize_student_core', 'private.has_any_class', 'private.has_enrollment',
   'private.is_active_student', 'private.is_course_student', 'private.live_hand_in_phone_code', 'private.lock_my_hand_in',
   'private.lock_student_settings', 'private.my_item_due_at', 'private.my_missed_attempt', 'private.my_open_video',
   'private.period_race_rows', 'private.practice_available', 'private.star_extra_credit_rows', 'private.student_due_events',

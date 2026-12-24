@@ -1,8 +1,10 @@
 import { PageTop } from "@/app/ui/page-top";
 import type { Metadata } from "next";
+import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
 import { Card } from "@/app/ui/card";
+import { secondaryButtonClass } from "@/app/ui/form-styles";
 import {
   FamilyLinks,
   InviteTeacherForm,
@@ -13,6 +15,8 @@ import { AdminClosingSection } from "@/app/ui/admin-closing";
 import { AdminSemestersSection } from "@/app/ui/admin-semesters";
 import { LocalTime } from "@/app/ui/local-time";
 import { getAdminPage } from "@/lib/admin";
+import { getHelpWaiting } from "@/lib/help-data";
+import { PROBLEMS_AND_IDEAS } from "@/lib/paths";
 import { getAdminGrading } from "@/lib/letters-data";
 import { getAdminClosing } from "@/lib/semester-close-data";
 import { getAdminTerms } from "@/lib/semester-data";
@@ -55,7 +59,7 @@ export default function AdminPage() {
 async function Admin() {
   const user = await requireUser();
   if (!user.isAdmin) redirect("/");
-  const [{ teachers, waiting, links }, grading, terms, closing] = await Promise.all([getAdminPage(), getAdminGrading(), getAdminTerms(), getAdminClosing()]);
+  const [{ teachers, waiting, links }, grading, terms, closing, help] = await Promise.all([getAdminPage(), getAdminGrading(), getAdminTerms(), getAdminClosing(), getHelpWaiting()]);
   return (
     <div
       className="mt-6 grid gap-6 lg:grid-cols-[minmax(0,1fr)_22rem]"
@@ -102,6 +106,14 @@ async function Admin() {
         </Card>
       </div>
       <div className="space-y-6">
+        <Card title="Problems and ideas" description="What people send with the Help button.">
+          <div className="flex flex-wrap items-center justify-between gap-3 px-5 py-4 text-sm">
+            <span className="text-slate-900">{help.new === 0 ? "Nothing new" : `${help.new} new`}</span>
+            <Link href={PROBLEMS_AND_IDEAS} className={secondaryButtonClass}>
+              Open the list
+            </Link>
+          </div>
+        </Card>
         <Card title="Invite a teacher">
           <div className="px-5 py-4">
             <InviteTeacherForm />
