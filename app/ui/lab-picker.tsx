@@ -28,6 +28,7 @@ export function LabPicker({
   periods,
   gradeCategories,
   onDone,
+  onAdded,
 }: {
   courseId: string;
   /** Null = No unit. */
@@ -39,6 +40,8 @@ export function LabPicker({
   periods: { id: string; label: string }[];
   gradeCategories: { categories: { id: string; name: string }[]; labDefault: string | null };
   onDone: () => void;
+  /** Added without assigning it (assigning says so itself). */
+  onAdded?: (name: string) => void;
 }) {
   const ofSubject = labsForPicker(subject, false, catalog);
   // With no lab in the class's subject yet, start with every lab.
@@ -68,7 +71,10 @@ export function LabPicker({
       const ids = result?.assignedIds ?? [];
       if (ids.length) assigned(`Lab added and assigned to ${ids.length} ${ids.length === 1 ? "period" : "periods"}`, ids);
       if (result?.error) setError(result.error);
-      else onDone();
+      else {
+        if (!ids.length) onAdded?.(catalog.find((l) => l.id === formData.get("labId"))?.name ?? "The lab");
+        onDone();
+      }
     });
   };
   const words = assignWords(rows, now).button;

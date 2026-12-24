@@ -15,7 +15,7 @@ import { IMPORT_BATCH_SIZE } from "@/lib/import-limits";
 import { gradedSummary } from "@/lib/graded-answers";
 import { numberKeySummary } from "@/lib/number-answer";
 import { isPlaced, placedKeyText, type PlacedSpec, placedSummary } from "@/lib/placed-answers";
-import { classUnitsPath, skillPath } from "@/lib/paths";
+import { classMaterialsPath, skillPath } from "@/lib/paths";
 import { plainText, textParts } from "@/lib/question-pictures";
 import { KIND_LABEL } from "@/lib/question-types";
 import { createClient } from "@/lib/supabase/client";
@@ -603,7 +603,7 @@ function CanvasImportSteps({
                       ? `Import ${bank.questions.length} questions`
                       : "Getting pictures ready…"}
                 </button>
-                <Link href={classUnitsPath(courseId, "skills")} className="btn btn-plain">
+                <Link href={classMaterialsPath(courseId, { kind: "skills" })} className="btn btn-plain">
                   Cancel
                 </Link>
               </div>
@@ -713,7 +713,7 @@ function ImportSummary({ courseId, summary, error }: { courseId: string; summary
             Open the skill
           </Link>
         )}
-        <Link href={classUnitsPath(courseId, "skills")} className={secondaryButtonClass}>
+        <Link href={classMaterialsPath(courseId, { kind: "skills" })} className={secondaryButtonClass}>
           Back to the class&rsquo;s skills
         </Link>
       </div>

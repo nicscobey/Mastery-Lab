@@ -11,7 +11,7 @@ const RPCS = [
   'close_test_period_now', 'complete_attempt', 'complete_tutorial', 'copy_skill', 'create_assignment', 'create_class',
   'create_course', 'create_lab_assignment', 'create_objective', 'create_question', 'create_review',
   'create_teacher_invite', 'create_test', 'create_test_question', 'create_unit', 'delete_assignment',
-  'delete_question', 'delete_unit', 'dismiss_attention', 'dismiss_watch', 'duplicate_question', 'duplicate_review',
+  'delete_question', 'delete_unit', 'delete_unit_into', 'dismiss_attention', 'dismiss_watch', 'duplicate_question', 'duplicate_review',
   'extend_deadline', 'extend_student_deadline', 'finalize_assignment', 'get_assessment_live', 'get_assessment_result',
   'get_attempt', 'get_lab_attempt', 'hand_in_lab_attempt', 'hide_past_due_items', 'join_class', 'make_calendar_feed',
   'merge_courses', 'move_activity', 'move_skill', 'move_student_period', 'my_calendar_feed', 'my_new_results', 'my_no_school_days', 'my_test_skills',
@@ -46,7 +46,7 @@ const RPCS = [
   'let_student_try_code_again', 'new_assessment', 'save_assessment_period', 'save_assessment_settings',
   'set_assessment_access_code',
   // Late and missing work (step 6).
-  'apply_late_policy', 'discard_late_policy_draft', 'late_policy_of', 'save_late_policy_draft', 'set_late_waiver',
+  'apply_late_policy', 'discard_late_policy_draft', 'late_policy_of', 'save_late_policy_draft', 'set_late_waiver', 'set_not_finished',
   // Class-wide attempts (step 7).
   'set_test_attempts',
   // Who has seen the right answers (builder-2 review).
@@ -385,7 +385,7 @@ test('anon and service_role: no table, column, sequence or private-schema access
   }
 });
 
-test('authenticated can execute exactly the 556 RPCs, 67 RLS helpers and 18 view helpers; no function is executable by PUBLIC', async () => {
+test('authenticated can execute exactly the 558 RPCs, 67 RLS helpers and 18 view helpers; no function is executable by PUBLIC', async () => {
   const rows = await s.query(`select n.nspname, p.proname from pg_proc p join pg_namespace n on n.oid = p.pronamespace
     where n.nspname in ('public', 'private') and has_function_privilege('authenticated', p.oid, 'EXECUTE')
     order by 1, 2`);
@@ -435,6 +435,8 @@ test('function security configuration', async () => {
     'private.tg_hand_in_score_log',
     // Asked only inside can_see_content_item: what a linked parent may open.
     'private.family_can_read',
+    // When a thing in Materials last changed: run inside a teacher's own change to what's kept beside it.
+    'private.tg_activity_changed', 'private.tg_skill_changed', 'private.tg_skill_question_changed',
     // Who gets it and groups: run inside a teacher's or a student's own change.
     'private.hand_in_group', 'private.tg_group_work', 'private.tg_groups_follow_enrollment', 'private.tg_only_given',
     'private.tg_member_score_worth', 'private.tg_share_grade', 'private.tg_share_stitch', 'private.tg_who_joins', 'private.tg_work_assigned', 'private.tg_work_unassigned',

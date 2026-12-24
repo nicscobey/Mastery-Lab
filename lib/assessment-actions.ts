@@ -55,7 +55,10 @@ export async function saveAssessmentSettings(courseId: string, testId: string, s
   const { error } = await supabase.rpc("save_assessment_settings", { p_assessment_id: testId, p_settings: clean });
   if (error) return saveError(error);
   // The name shows on the unit board and in the breadcrumb.
-  if ("title" in clean) revalidatePath(`/classes/${courseId}/units`);
+  if ("title" in clean) {
+    revalidatePath(`/classes/${courseId}/units`);
+    revalidatePath(`/classes/${courseId}/materials`);
+  }
   return { ok: true };
 }
 

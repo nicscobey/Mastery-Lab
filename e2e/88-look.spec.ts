@@ -3,7 +3,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { seedChoicesClass } from "./choices-seed";
 import { seedFamily } from "./family-seed";
 import { seedGraderClass } from "./grader-seed";
-import { cancelConfirm, closeTour, settled, unit, unitMenu } from "./helpers";
+import { acceptConfirm, cancelConfirm, closeTour, settled, unit, unitMenu } from "./helpers";
 import { check } from "./look";
 import { authFile, screenshotDir, seed } from "./seed-data";
 import { seedWeeksClass } from "./weeks-seed";
@@ -87,17 +87,36 @@ test.describe("teacher", () => {
 
   test("Cancel in the site's own pop-up changes nothing; so does Escape", async ({ page }) => {
     await page.goto(`${c}/units`);
-    const gases = unit(page, "Unit 3: Gases");
-    await unitMenu(page, "Unit 3: Gases", "Delete unit");
+    const empty = unit(page, "Unit 9: Empty");
+    await page.locator("summary", { hasText: "+ New" }).click();
+    await page.getByRole("menuitem", { name: "Unit", exact: true }).click();
+    await page.getByLabel("New unit").fill("Unit 9: Empty");
+    await page.getByRole("button", { name: "Add unit" }).click();
+    await unitMenu(page, "Unit 9: Empty", "Delete unit");
     await expect(page.getByTestId("confirm-cancel")).toBeFocused();
-    await cancelConfirm(page, /^Delete Unit 3: Gases\?/);
-    await expect(gases).toBeVisible();
-    await unitMenu(page, "Unit 3: Gases", "Delete unit");
+    await cancelConfirm(page, /^Delete Unit 9: Empty\?/);
+    await expect(empty).toBeVisible();
+    await unitMenu(page, "Unit 9: Empty", "Delete unit");
     await expect(page.getByTestId("confirm")).toBeVisible();
     await page.keyboard.press("Escape");
     await expect(page.getByTestId("confirm")).toHaveCount(0);
+    // A unit with things in it asks where they go; leaving that changes nothing either.
+    const gases = unit(page, "Unit 3: Gases");
+    const asks = page.getByTestId("delete-unit");
+    await unitMenu(page, "Unit 3: Gases", "Delete unit");
+    await expect(asks).toBeVisible();
+    await asks.getByRole("button", { name: "Cancel" }).click();
+    await expect(asks).toHaveCount(0);
+    await unitMenu(page, "Unit 3: Gases", "Delete unit");
+    await expect(asks).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(asks).toHaveCount(0);
     await page.reload();
     await expect(gases).toBeVisible();
+    await expect(empty).toBeVisible();
+    await unitMenu(page, "Unit 9: Empty", "Delete unit");
+    await acceptConfirm(page);
+    await expect(empty).toHaveCount(0);
   });
 });
 
@@ -392,7 +411,7 @@ test("the top is white; every tab has an outline, and the open one joins the pag
   await expect(page.getByTestId("page-top")).toHaveCSS("background-color", white);
   await expect(page.getByRole("heading", { level: 1 })).toHaveCSS("color", navy);
   const tab = page.locator(".page-tabs .page-tab");
-  await expect(tab).toHaveCount(7);
+  await expect(tab).toHaveCount(8);
   const looks = await tab.evaluateAll((all) =>
     all.map((e) => {
       const s = getComputedStyle(e);
@@ -496,6 +515,8 @@ test("sizes: slim with a mouse, easy to tap on a touch screen", async ({ page, b
   await settled(page);
   expect(await tall(page, ".page-tab")).toBe(38);
   expect(await tall(page, "main .btn-main")).toBe(34);
+  await page.goto(`/classes/${k.courseId}/materials`);
+  await settled(page);
   expect(await tall(page, ".chip")).toBe(30);
   // + New opens in full, not under the menu at the left, also when the filters fill the first line.
   await page.locator("main summary, main button").filter({ hasText: "+ New", visible: true }).first().click();

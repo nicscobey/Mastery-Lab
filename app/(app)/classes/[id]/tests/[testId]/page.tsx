@@ -1,8 +1,8 @@
+import { ClassCrumbs } from "@/app/ui/class-crumbs";
 import { HelperItem } from "@/app/ui/helper-item";
 import { WhoProvider } from "@/app/ui/who";
 import { getWho } from "@/lib/who-data";
 import type { Metadata } from "next";
-import Link from "next/link";
 import { OnlyTestStudent } from "@/app/ui/only-test-student";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
@@ -32,7 +32,7 @@ import { seenBy, whenOpen } from "@/lib/open-work";
 import { getOpenWork } from "@/lib/open-work-data";
 import { getCanvasDue } from "@/lib/canvas-due";
 import { getClassContent } from "@/lib/class-content";
-import { classPath, classUnitsPath, testGradePath, testLivePath, testPreviewPath, testResultsPath } from "@/lib/paths";
+import { testGradePath, testLivePath, testPreviewPath, testResultsPath } from "@/lib/paths";
 import { SHEETS } from "@/lib/reference-sheets/registry";
 import { closeTestPeriodNow, releaseTestResults, removeTest, setTestArchived, setTestPeriodArchived } from "@/lib/test-actions";
 import {
@@ -97,7 +97,6 @@ async function AssessmentBuilder({ courseId, testId, tab: tabParam, isNew }: { c
   const { test, placed, items } = builder;
   const printing = await getPrintInfo(test.id);
   const now = new Date().getTime();
-  const unit = content.units.find((u) => u.id === placed.unitId);
   const labelFor = new Map(content.periods.map((p) => [p.id, p.label]));
   const started = builder.started;
   const byLabel = (x: { periodId: string }, y: { periodId: string }) =>
@@ -238,17 +237,7 @@ async function AssessmentBuilder({ courseId, testId, tab: tabParam, isNew }: { c
         courseId={courseId}
         testId={test.id}
         breadcrumb={
-          <nav aria-label="Breadcrumb" className="flex flex-wrap items-center gap-1.5 text-sm text-slate-600">
-            <Link href={classPath(courseId)} className="font-medium hover:text-slate-900">
-              {content.course.name}
-            </Link>
-            <span aria-hidden>/</span>
-            <Link href={classUnitsPath(courseId)} className="font-medium hover:text-slate-900">
-              {unit?.title ?? "No unit"}
-            </Link>
-            <span aria-hidden>/</span>
-            <span className="text-slate-900">Assessment</span>
-          </nav>
+          <ClassCrumbs content={content} unitId={placed.unitId} item={{ id: page.activityId, refId: test.id, kind: "test", title: settings.title }} archived={test.archived} here="Assessment" />
         }
         title={settings.title}
         assigned={assignedCount}

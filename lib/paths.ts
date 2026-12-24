@@ -38,9 +38,11 @@ export const classWorkPath = (courseId: string, options: { unit?: string | null;
   withQuery(`/classes/${courseId}/work`, { unit: options.unit, view: options.view }) + (options.unit ? `#unit-${options.unit}` : "");
 /** "Copy in a past class", into this one; `from` picks it, `unit` ticks one of its units. */
 export const copyInPath = (courseId: string, options: { from?: string | null; unit?: string | null } = {}) => withQuery(`/classes/${courseId}/copy`, options);
-/** The Units tab; `show` opens it on one filter (the old Reviews and Question Bank lists land here). */
-export const classUnitsPath = (courseId: string, show?: "practice" | "labs" | "tests" | "videos" | "handins" | "resources" | "skills") =>
-  withQuery(`/classes/${courseId}/units`, { show });
+/** The Units tab. */
+export const classUnitsPath = (courseId: string) => `/classes/${courseId}/units`;
+/** The Materials tab: everything in the class. `kind`, `show` and `unit` open it on a filter, `q` on what was found (lib/materials.ts). */
+export const classMaterialsPath = (courseId: string, view: { kind?: string; show?: string; unit?: string; sort?: string; q?: string } = {}) =>
+  withQuery(`/classes/${courseId}/materials`, { q: view.q, kind: view.kind, show: view.show, unit: view.unit, sort: view.sort });
 /** The old period page; it redirects to the Students tab with that period selected (phase 4). */
 export const periodPath = (courseId: string, periodId: string) => `/classes/${courseId}/periods/${periodId}`;
 /** The Students tab; `period` selects one period. */
