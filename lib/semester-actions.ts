@@ -23,7 +23,7 @@ export async function saveTermDates(courseId: string | null, dates: TermDates): 
     p_course_id: courseId, p_starts_on: dates.startsOn, p_s1_ends_on: dates.s1EndsOn, p_s2_starts_on: dates.s2StartsOn, p_ends_on: dates.endsOn,
   });
   if (error) return saveError(error);
-  revalidatePath("/admin");
+  revalidatePath("/admin", "layout");
   revalidatePath("/classes", "layout");
   return {};
 }
@@ -35,7 +35,7 @@ export async function clearTermDates(courseId: string | null): Promise<Result> {
   const supabase = await createClient();
   const { error } = await supabase.rpc("clear_term_dates", { p_course_id: courseId });
   if (error) return saveError(error);
-  revalidatePath("/admin");
+  revalidatePath("/admin", "layout");
   revalidatePath("/classes", "layout");
   return {};
 }
@@ -64,7 +64,7 @@ async function admin(name: string, args: Record<string, unknown>, courseId: stri
   const supabase = await createClient();
   const { error } = await supabase.rpc(name, { p_course_id: courseId, ...args });
   if (error) return saveError(error);
-  revalidatePath("/admin");
+  revalidatePath("/admin", "layout");
   if (classes) revalidatePath("/classes", "layout");
   return {};
 }

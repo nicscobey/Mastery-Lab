@@ -18,7 +18,7 @@ export async function inviteTeacher(_prev: InviteResult, form: FormData): Promis
   const supabase = await createClient();
   const { data, error } = await supabase.rpc("create_teacher_invite", { p_email: email });
   if (error) return { error: explain(error) };
-  revalidatePath("/admin");
+  revalidatePath("/admin", "layout");
   return { email, code: data as string };
 }
 
@@ -27,7 +27,7 @@ export async function cancelInvite(id: string): Promise<{ error?: string }> {
   const supabase = await createClient();
   const { error } = await supabase.rpc("revoke_teacher_invite", { p_invitation_id: id });
   if (error) return { error: explain(error) };
-  revalidatePath("/admin");
+  revalidatePath("/admin", "layout");
   return {};
 }
 
@@ -37,6 +37,6 @@ export async function removeFamilyLink(parentId: string, studentId: string): Pro
   const supabase = await createClient();
   const { error } = await supabase.rpc("remove_parent_link", { p_parent_id: parentId, p_student_id: studentId });
   if (error) return { error: explain(error) };
-  revalidatePath("/admin");
+  revalidatePath("/admin", "layout");
   return {};
 }

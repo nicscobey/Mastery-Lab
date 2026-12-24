@@ -1,70 +1,36 @@
-import { PageTop } from "@/app/ui/page-top";
 import type { Metadata } from "next";
-import { redirect } from "next/navigation";
-import { Suspense } from "react";
+import { AdminPageFrame, requireAdmin } from "@/app/ui/admin-top";
 import { Card } from "@/app/ui/card";
 import {
   FamilyLinks,
   InviteTeacherForm,
   WaitingInvites,
 } from "@/app/ui/admin-teachers";
-import { AdminGradingSection } from "@/app/ui/admin-grading";
-import { AdminClosingSection } from "@/app/ui/admin-closing";
-import { AdminSemestersSection } from "@/app/ui/admin-semesters";
 import { LocalTime } from "@/app/ui/local-time";
 import { getAdminPage } from "@/lib/admin";
-import { getAdminGrading } from "@/lib/letters-data";
-import { getAdminClosing } from "@/lib/semester-close-data";
-import { getAdminTerms } from "@/lib/semester-data";
-import { requireUser } from "@/lib/auth";
 
 export const metadata: Metadata = {
-  title: "Admin",
+  title: "Admin: People",
 };
 
-// What's school-wide (docs/roles-design.md §2): the teachers and their
-// invitations. Admins only; others go Home. Admins don't see students' work
-// in other teachers' classes.
+// The school's people (docs/roles-design.md §2). Admins only; others go Home.
+// Admins don't see students' work in other teachers' classes.
 export default function AdminPage() {
   return (
-    <main className="mx-auto max-w-5xl px-4 pb-8 sm:px-6 lg:px-10 lg:pb-10">
-      <PageTop>
-        <h1 className="page-title">
-          Admin
-        </h1>
-        <p className="mt-1 text-sm text-slate-600">
-          Your school&apos;s grading settings and teachers. Teachers run their
-          own classes; you invite them here.
-        </p>
-      </PageTop>
-      <Suspense
-        fallback={
-          <div
-            aria-busy="true"
-            aria-label="Loading Admin"
-            className="mt-6 h-64 panel"
-          />
-        }
-      >
-        <Admin />
-      </Suspense>
-    </main>
+    <AdminPageFrame tab="people">
+      <People />
+    </AdminPageFrame>
   );
 }
 
-async function Admin() {
-  const user = await requireUser();
-  if (!user.isAdmin) redirect("/");
-  const [{ teachers, waiting, links }, grading, terms, closing] = await Promise.all([getAdminPage(), getAdminGrading(), getAdminTerms(), getAdminClosing()]);
+async function People() {
+  await requireAdmin();
+  const { teachers, waiting, links } = await getAdminPage();
   return (
     <div
-      className="mt-6 grid gap-6 lg:grid-cols-[minmax(0,1fr)_22rem]"
-      data-testid="admin-page"
+      className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_22rem]"
     >
       <div className="min-w-0 space-y-6">
-        <AdminClosingSection closing={closing} />
-        <AdminSemestersSection terms={terms} classes={grading.classes} />
-        <AdminGradingSection grading={grading} rules={terms.rules} />
         <Card title={`Teachers (${teachers.length})`}>
           {teachers.length === 0 ? (
             <p className="px-5 py-4 text-sm text-slate-600">
