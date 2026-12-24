@@ -22,7 +22,8 @@ Branch `claude/release-14`, on release 13 (`claude/rubric-override`). It joins:
 Only 2 and 3 replace the same functions, on purpose: 3 builds on 2.
 
 After the database step, `select rolconfig from pg_roles where rolname = 'authenticator'` must
-name `check_sign_in`. If it doesn't, turning off someone's sign-in does nothing.
+name `check_sign_in`. If it doesn't, turning off sign-in still stops the next one, but someone
+already signed in stays in for up to an hour.
 
 ## What changed in joining them
 
