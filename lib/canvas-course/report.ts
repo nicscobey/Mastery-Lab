@@ -200,6 +200,8 @@ export function noteText(note: Note): { text: string; attention: boolean } | nul
       return quiet(`${countOf(n, "question")} ${n === 1 ? "is" : "are"} graded by you (typed, on paper or a file). ${n === 1 ? "It works" : "They work"} in quizzes and tests, and practice leaves ${n === 1 ? "it" : "them"} out.`);
     case "click-any":
       return look(`${countOf(n, "click the picture question")} ${n === 1 ? "has" : "have"} more than one right area. A click in any of them is right. If students should click every one, choose that on the question.`);
+    case "prompt-written":
+      return look(`${countOf(n, "question")} had only ${n === 1 ? "its" : "their"} parts in Canvas, with no question above them. STEMwise wrote a plain one, so check ${n === 1 ? "it says" : "they say"} what you want.`);
     case "explanation-left-out":
       return look(`${countOf(n, "question")} came without ${n === 1 ? "its" : "their"} explanation, because it has a video or formula or is too long.`);
     case "feedback-each":

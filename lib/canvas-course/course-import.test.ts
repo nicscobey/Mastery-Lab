@@ -16,7 +16,7 @@ import { attentionGroups, importCounts, neededPictures, noteText, quizSkills, sk
 import { slimCourseExport } from "@/lib/canvas-course/slim";
 import { canvasNumberSpec } from "@/lib/canvas-number";
 import { cleanPassageHtml, isCanvasLink } from "@/lib/canvas-course/passage";
-import { item, kindsFiles, madeUpCourse, multipleAnswers, passageFiles, numberRule, numerical, png, quiz, zip, type ZipFile } from "@/lib/canvas-course/test/made-up-course";
+import { item, kindsFiles, madeUpCourse, matching, multipleAnswers, ordering, passageFiles, numberRule, numerical, png, quiz, zip, type ZipFile } from "@/lib/canvas-course/test/made-up-course";
 import { parseXml } from "@/lib/canvas-course/xml";
 import { isNeeded, safePath, SIZES_FILE } from "@/lib/canvas-course/zip-directory";
 
@@ -389,8 +389,24 @@ test("what's left to do is grouped, each thing once in its group", async () => {
   assert.match(groups[1].rows[0].detail!, /3 questions.*1 group/);
 });
 
+test("matching, order and sort with nothing written above them get a plain question; other kinds stay behind", () => {
+  const empty = "<div><div></div></div>";
+  const match = one(matching(empty, [["Yeast", "Rises"], ["Salt", "Flavors"]]));
+  assert.ok(!isSkipped(match));
+  assert.equal(match.prompt, "Match each item with its answer.");
+  assert.deepEqual(match.warnings, ["It had no question in Canvas, so STEMwise wrote “Match each item with its answer.”"]);
+  const order = one(ordering(empty, ["Mix", "Knead", "Bake"]));
+  assert.ok(!isSkipped(order));
+  assert.equal(order.prompt, "Put these in order.");
+  const own = one(matching("<p>What does each one do?</p>", [["Yeast", "Rises"], ["Salt", "Flavors"]]));
+  assert.ok(!isSkipped(own));
+  assert.deepEqual([own.prompt, own.warnings], ["What does each one do?", []]);
+  const choice = one(item(empty, { choices: ["Yes", "No"] }));
+  assert.ok(isSkipped(choice) && choice.reason === "no-text");
+});
+
 test("every note reads as a sentence, and none says a word STEMwise doesn't use", () => {
-  const codes = ["empty-module", "existing-unit", "nothing-to-bring", "unused-bank", "quiz-empty", "bank-missing", "bank-left-out", "passages", "passages-come", "passage-partial", "passage-links", "passage-pictures", "passage-site", "text-blocks", "access-code", "you-grade", "click-any", "explanation-left-out", "feedback-each", "feedback-left-out", "lockdown", "answers-hidden", "results-hidden", "video-file-needed", "video-questions-needed", "video-beside", "video-note-plain", "outside-tool", "section-dates", "posted-by-hand", "opened-on", "blank-page", "instructions-changed", "instructions-too-long", "no-time-limit", "fewer-questions", "skills-short", "own-skill", "added-as-drafts", "already-here", "quiz-already-here", "nothing-came", "combined-missing", "failed"];
+  const codes = ["empty-module", "existing-unit", "nothing-to-bring", "unused-bank", "quiz-empty", "bank-missing", "bank-left-out", "passages", "passages-come", "passage-partial", "passage-links", "passage-pictures", "passage-site", "text-blocks", "access-code", "you-grade", "click-any", "prompt-written", "explanation-left-out", "feedback-each", "feedback-left-out", "lockdown", "answers-hidden", "results-hidden", "video-file-needed", "video-questions-needed", "video-beside", "video-note-plain", "outside-tool", "section-dates", "posted-by-hand", "opened-on", "blank-page", "instructions-changed", "instructions-too-long", "no-time-limit", "fewer-questions", "skills-short", "own-skill", "added-as-drafts", "already-here", "quiz-already-here", "nothing-came", "combined-missing", "failed"];
   for (const code of codes) {
     for (const count of [1, 2]) {
       const said = noteText({ code, count });

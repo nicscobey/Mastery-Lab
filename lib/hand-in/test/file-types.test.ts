@@ -34,6 +34,7 @@ test("Canvas's file endings as types, and what's left over", () => {
   assert.deepEqual(canvasFileTypes("online_upload", ""), { types: ["photo", "pdf", "word"], left: [] });
   assert.deepEqual(canvasFileTypes("online_upload,online_url", "doc,docx,PDF"), { types: ["pdf", "word"], left: [] });
   assert.deepEqual(canvasFileTypes("online_upload", ".jpg, .png .pptx"), { types: ["photo"], left: ["pptx"] });
+  assert.deepEqual(canvasFileTypes("online_upload", "pdf, docx, and png."), { types: ["photo", "pdf", "word"], left: [] });
   assert.deepEqual(canvasFileTypes("online_upload", "xlsx"), { types: null, left: ["xlsx"] });
   assert.deepEqual(canvasFileTypes("on_paper", "pdf"), { types: null, left: [] });
   assert.deepEqual(canvasFileTypes(undefined, undefined), { types: null, left: [] });

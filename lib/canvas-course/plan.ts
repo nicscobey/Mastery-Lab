@@ -108,6 +108,7 @@ function questionNotes(questions: CourseQuestion[]): Note[] {
   };
   add("you-grade", youGrade);
   add("click-any", (q) => q.spec?.type === "click" && "areas" in q.spec.settings && q.spec.settings.areas.length > 1);
+  add("prompt-written", (q) => q.warnings.some((w) => w.startsWith("It had no question in Canvas")));
   add("explanation-left-out", (q) => q.warnings.some((w) => /the explanation was left out$/.test(w)));
   add("feedback-each", (q) => q.feedback !== undefined);
   add("feedback-left-out", (q) => q.warnings.some((w) => /feedback was left out$/.test(w)));
@@ -518,10 +519,10 @@ const onPaper = (submission: string | undefined) => /^(|none|on_paper)$/.test(su
 
 const EXTENSIONS: Record<FileType, RegExp> = { photo: /^(jpe?g|png|hei[cf]|gif|bmp|tiff?|webp)$/, pdf: /^pdf$/, word: /^docx?$/ };
 
-/** The files an upload took in Canvas, as a hand-in's types; `left`: kinds a hand-in can't take. No list in Canvas: any file. */
+/** The files an upload took in Canvas, as a hand-in's types; `left`: kinds a hand-in can't take. No list in Canvas: any file. Teachers type the list, so it can read "pdf, docx and png." */
 export function canvasFileTypes(submission: string | undefined, extensions: string | undefined): { types: FileType[] | null; left: string[] } {
   if (!/online_upload/.test(submission ?? "")) return { types: null, left: [] };
-  const list = [...new Set((extensions ?? "").toLowerCase().split(/[\s,;]+/).map((e) => e.replace(/^\./, "")).filter(Boolean))];
+  const list = [...new Set((extensions ?? "").toLowerCase().split(/[\s,;]+/).map((e) => e.replace(/^[.*]+|\.+$/g, "")).filter((e) => e && !/^(and|or)$/.test(e)))];
   if (list.length === 0) return { types: [...FILE_TYPES], left: [] };
   const types = FILE_TYPES.filter((t) => list.some((e) => EXTENSIONS[t].test(e)));
   return { types: types.length ? types : null, left: list.filter((e) => !FILE_TYPES.some((t) => EXTENSIONS[t].test(e))) };

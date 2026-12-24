@@ -99,6 +99,13 @@ const SPEC_TYPES: Record<string, PlacedType | GradedType> = {
   file_upload_question: "paper",
 };
 
+/** Canvas allows these with nothing written above the parts. The parts say what to do, so STEMwise writes the question. */
+const PLAIN_PROMPTS: Record<string, string> = {
+  matching_question: "Match each item with its answer.",
+  ordering_question: "Put these in order.",
+  categorization_question: "Put each item in its group.",
+};
+
 /** An XML node as the shared Canvas number reader takes it. */
 const condOf = (n: XmlNode): Cond => ({ op: n.name, text: n.text, children: n.children.map(condOf) });
 
@@ -222,11 +229,14 @@ function readOne(item: XmlNode): CourseQuestion | SkippedQuestion {
   if (!SUPPORTED.has(type) && !kind) return skip("type");
   if (prompt.media) return skip("picture");
   if (prompt.formula) return skip("formula");
+  const written = prompt.text ? null : (PLAIN_PROMPTS[type] ?? null);
+  if (written) prompt.text = written;
   if (!prompt.text) return skip("no-text");
   if (pictures.length > MAX_PICTURES) return skip("too-many-pictures");
   if (prompt.text.length > LIMITS.prompt) return skip("too-long");
 
   const warnings = new Set(prompt.warnings);
+  if (written) warnings.add(`It had no question in Canvas, so STEMwise wrote “${written}”`);
 
   if (kind) {
     const read =
