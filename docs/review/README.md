@@ -25,7 +25,7 @@ Each has a recommended answer in the place named.
 9. ~~Cleaning up unused picture files~~ **Answered Dec 20: clean up.**
    Built on `picture-cleanup` (below).
 
-# Grades over time (Dec 24, 2026): ready for a coming release
+# Grades over time (Dec 24, 2026): tested, goes live after release 15
 
 Branch `claude/grades-over-time`, on `claude/release-15`. Review and hand test:
 `docs/review/grades-over-time.md`. One migration, database first.

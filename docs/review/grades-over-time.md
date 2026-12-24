@@ -39,14 +39,11 @@ select count(*) from pg_proc where proname = 'grade_item_history';
 
 ## Checks
 
-Run in the cloud: typecheck, lint, production build, 1,112 unit tests (one in
-`safe-fetch.test.ts` can't run there, no network), all 936 database tests, and the whole
-Chromium suite, 654 tests with none failing. New: `grades-over-time.test.ts`, three tests in
-the database's `grades-page` file, and `87-grades-over-time.both`.
-
-One list in the database tests, of functions that read who is in a class, needed the two
-functions here; that file passes again. Everything for four classes comes back in about
-0.1 seconds.
+Run in the cloud, joined with release 15: typecheck, lint, production build, 1,138 unit tests
+(one more, in `safe-fetch.test.ts`, can't run there, no network), all 980 database tests, and
+the whole Chromium suite, 671 tests with none failing. New: `grades-over-time.test.ts`, three
+tests in the database's `grades-page` file, and `87-grades-over-time.both`; `95-school-years`
+checks that a class that's over has no graph.
 
 **Still to run before it's live:** GitHub's full checks (WebKit too), and Mac-only.
 
