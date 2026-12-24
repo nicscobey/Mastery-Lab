@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { acceptConfirm, closeTour, settled, unit } from "./helpers";
+import { acceptConfirm, closeTour, settled, unit, unitChosen } from "./helpers";
 import { authFile, seed } from "./seed-data";
 
 // The practice page (docs/one-page-builder-design.md §12, step 9 of §16):
@@ -50,8 +50,7 @@ test("1. + Add to unit → New practice here: a draft with its name selected, Sk
 
   await page.reload();
   await expect(page.getByTestId("practice-name")).toHaveValue(NAME);
-  const crumbs = page.getByRole("navigation", { name: "Breadcrumb" });
-  await expect(crumbs.getByRole("link", { name: "Unit 3: Gases" })).toBeVisible();
+  await expect(unitChosen(page)).toHaveText("Unit 3: Gases");
 });
 
 test("2. Skills: a short skill is flagged and blocks assigning; remove with Undo; order saves", async ({ page }) => {

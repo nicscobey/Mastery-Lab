@@ -1,9 +1,9 @@
+import { ClassCrumbs } from "@/app/ui/class-crumbs";
 import { Card } from "@/app/ui/card";
 import { HelperItem } from "@/app/ui/helper-item";
 import { WhoProvider } from "@/app/ui/who";
 import { getWho } from "@/lib/who-data";
 import type { Metadata } from "next";
-import Link from "next/link";
 import { OnlyTestStudent } from "@/app/ui/only-test-student";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
@@ -24,7 +24,7 @@ import { getClassContent } from "@/lib/class-content";
 import { removeHandIn, setHandInArchived, setHandInPeriodArchived } from "@/lib/hand-in-actions";
 import { getHandInPage } from "@/lib/hand-in-data";
 import { parseHandInTab } from "@/lib/hand-in/settings";
-import { classPath, graderPath, classUnitsPath } from "@/lib/paths";
+import { graderPath } from "@/lib/paths";
 import { getCompletedTutorials } from "@/lib/tutorials";
 
 export const metadata: Metadata = {
@@ -75,7 +75,6 @@ async function HandIn({ courseId, handInId, tab, isNew }: { courseId: string; ha
   const now = new Date().getTime();
   const whenItOpens = whenOpen(periods, now);
   const [work, whoData] = await Promise.all([getOpenWork("handin", handIn.id), getWho(courseId, "handin", handIn.id, periods.map((p) => p.id))]);
-  const unit = content.units.find((u) => u.id === page.unitId);
   const taken = new Set(periods.map((p) => p.periodId));
   const unassigned = content.periods.filter((p) => !p.archived && !taken.has(p.id)).map((p) => ({ id: p.id, label: p.label }));
 
@@ -137,17 +136,7 @@ async function HandIn({ courseId, handInId, tab, isNew }: { courseId: string; ha
             key={periods.map((p) => `${p.id}:${p.archived}`).join()}
             courseId={courseId}
             breadcrumb={
-              <nav aria-label="Breadcrumb" className="flex flex-wrap items-center gap-1.5 text-sm text-slate-600">
-                <Link href={classPath(courseId)} className="font-medium hover:text-slate-900">
-                  {content.course.name}
-                </Link>
-                <span aria-hidden>/</span>
-                <Link href={classUnitsPath(courseId)} className="font-medium hover:text-slate-900">
-                  {unit?.title ?? "No unit"}
-                </Link>
-                <span aria-hidden>/</span>
-                <span className="text-slate-900">Hand-in</span>
-              </nav>
+              <ClassCrumbs content={content} unitId={page.unitId} item={{ id: page.activityId, refId: handIn.id, kind: "handin", title: handIn.title }} archived={handIn.archived} here="Hand-in" />
             }
             handIn={handIn}
             notice={started && !handIn.archived ? await OnlyTestStudent({ kind: "handin", itemId: handIn.id, periods: content.periods }) : null}

@@ -1,3 +1,4 @@
+import { ClassCrumbs } from "@/app/ui/class-crumbs";
 import { EditorsOnly } from "@/app/ui/class-role";
 import { AssignedWho, WhoProvider } from "@/app/ui/who";
 import { NotGivenNote } from "@/app/ui/not-given-note";
@@ -28,7 +29,7 @@ import { getClassLab, type ClassLabDetail, type LabPeriodRow, type LabResultRow 
 import { formatScore, labCountsText, labPeriodCounts, labStatusText, scorePending } from "@/lib/lab-grades";
 import { removeLabActivity, setLabActivityArchived, setLabAssignmentArchived } from "@/lib/lab-actions";
 import { labRunHref, labSourceLine, reportHref } from "@/lib/labs/registry";
-import { classPath, classUnitsPath, labActivityPath, studentPath } from "@/lib/paths";
+import { labActivityPath, studentPath } from "@/lib/paths";
 import { getItemGrading } from "@/lib/class-grade-data";
 import { getCourseDefaults } from "@/lib/gradebook-data";
 import { getItemSemester } from "@/lib/semester-data";
@@ -72,17 +73,7 @@ async function ClassLab({ courseId, activityId, periodId }: { courseId: string; 
   return (
     <ToastProvider>
       <PageTop>
-        <nav aria-label="Breadcrumb" className="flex flex-wrap items-center gap-1.5 text-sm text-slate-600">
-          <Link href={classPath(courseId)} className="font-medium hover:text-slate-900">
-            {content.course.name}
-          </Link>
-          <span aria-hidden>/</span>
-          <Link href={classUnitsPath(courseId)} className="font-medium hover:text-slate-900">
-            {unit?.title ?? "No unit"}
-          </Link>
-          <span aria-hidden>/</span>
-          <span className="text-slate-900">{name}</span>
-        </nav>
+        <ClassCrumbs content={content} unitId={lab.unitId} item={{ id: lab.activityId, refId: lab.activityId, kind: "lab", title: name }} archived={lab.archived} here={name} />
 
         <div className="mt-4 flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
           <div className="min-w-0">

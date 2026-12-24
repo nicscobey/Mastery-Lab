@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { acceptConfirm, practiceIn, saveChanges, settled, skillsIn, unit } from "./helpers";
+import { acceptConfirm, material, practiceIn, saveChanges, settled, skillsIn, unit, unitChosen } from "./helpers";
 import { authFile, seed } from "./seed-data";
 
 // Phase 3: practice and skill pages live in the class; the Reviews and
@@ -62,13 +62,14 @@ test.describe("old addresses", () => {
 test.describe("a teacher with one class", () => {
   test.use({ storageState: authFile("oneTeacher") });
 
-  test("the retired lists open that class's Units tab on the right filter", async ({ page }) => {
+  test("the retired lists open that class's Materials tab on the right kind", async ({ page }) => {
     await page.goto("/reviews");
-    await expect(page).toHaveURL(`/classes/${bio.id}/units?show=practice`);
-    await expect(page.getByRole("button", { name: "Practice", exact: true })).toHaveAttribute("aria-pressed", "true");
+    await expect(page).toHaveURL(`/classes/${bio.id}/materials?kind=practice`);
+    // Nothing is in this class yet, so there are no kinds to press (the pressed one: "Units ?show=" below).
+    await expect(page.getByText("Everything you make for this class is listed here")).toBeVisible();
     await page.goto("/question-bank");
-    await expect(page).toHaveURL(`/classes/${bio.id}/units?show=skills`);
-    await expect(page.getByRole("button", { name: "Skills", exact: true })).toHaveAttribute("aria-pressed", "true");
+    await expect(page).toHaveURL(`/classes/${bio.id}/materials?kind=skills`);
+    await expect(page.getByText("Everything you make for this class is listed here")).toBeVisible();
   });
 
   test("old New links go straight to the class", async ({ page }) => {
@@ -120,7 +121,8 @@ test.describe("teacher pages", () => {
     await page.goto(moles);
     const crumbs = page.getByRole("navigation", { name: "Breadcrumb" });
     await expect(crumbs.getByRole("link", { name: chem.name })).toHaveAttribute("href", cls);
-    await expect(crumbs.getByRole("link", { name: "Unit 2: Moles" })).toHaveAttribute("href", `${cls}/units`);
+    await expect(crumbs.getByRole("link", { name: "Units" })).toHaveAttribute("href", `${cls}/units`);
+    await expect(unitChosen(page)).toHaveText("Unit 2: Moles");
     await expect(page.getByRole("heading", { level: 1 })).toHaveText("Moles practice");
     // Assigned: Periods & progress first, then the dates by period.
     await expect(page.getByRole("heading", { level: 2, name: "Periods & progress" })).toBeVisible();
@@ -198,19 +200,21 @@ test.describe("teacher pages", () => {
     await expect(page.getByTestId("progress-row").filter({ hasText: "Period 3" })).toBeVisible();
   });
 
-  test("Move to… on the practice page changes its unit", async ({ page }) => {
+  test("the Unit box on the practice page changes its unit", async ({ page }) => {
     await page.goto(atoms);
-    const crumbs = page.getByRole("navigation", { name: "Breadcrumb" });
-    await expect(crumbs).toContainText("Unit 1: Atoms");
-    await page.getByLabel("Move to another unit").selectOption({ label: "Unit 3: Gases" });
-    await expect(crumbs.getByRole("link", { name: "Unit 3: Gases" })).toBeVisible();
+    const box = page.getByTestId("unit-box").filter({ visible: true });
+    await expect(unitChosen(page)).toHaveText("Unit 1: Atoms");
+    await box.selectOption({ label: "Unit 3: Gases" });
+    await expect(page.getByText("Moved", { exact: true })).toBeVisible();
+    await expect(unitChosen(page)).toHaveText("Unit 3: Gases");
     await page.goto(`${cls}/units`);
     await unit(page, "Unit 3: Gases").getByRole("button", { name: "Unit 3: Gases" }).click();
     await expect(practiceIn(page, "Unit 3: Gases")).toContainText(["Atoms review"]);
 
     await page.goto(atoms);
-    await page.getByLabel("Move to another unit").selectOption({ label: "Unit 1: Atoms" });
-    await expect(crumbs.getByRole("link", { name: "Unit 1: Atoms" })).toBeVisible();
+    await box.selectOption({ label: "Unit 1: Atoms" });
+    await expect(page.getByText("Moved", { exact: true })).toBeVisible();
+    await expect(unitChosen(page)).toHaveText("Unit 1: Atoms");
   });
 
   test("a shared skill edited from its second class saves back to that class", async ({ page }) => {
@@ -267,8 +271,9 @@ test.describe("teacher pages", () => {
     await expect(page.getByRole("heading", { level: 1 })).toHaveText("Import from Canvas");
   });
 
-  test("Units ?show= opens on a filter; archived practice hides behind Show archived", async ({ page }) => {
+  test("Units ?show= opens Materials on that kind; archived practice is under Show: Archived", async ({ page }) => {
     await page.goto(`${cls}/units?show=skills`);
+    await expect(page).toHaveURL(`${cls}/materials?kind=skills`);
     await expect(page.getByRole("button", { name: "Skills", exact: true })).toHaveAttribute("aria-pressed", "true");
 
     const quiz = `${cls}/practice/${chem.practice.molesQuiz}`;
@@ -281,13 +286,12 @@ test.describe("teacher pages", () => {
     await page.goto(`${cls}/units`);
     const main = page.getByRole("main");
     await expect(main.getByRole("link", { name: "Moles quiz" })).toHaveCount(0);
-    await main.getByRole("button", { name: /^Show archived \(\d+\)$/ }).click();
-    // Earlier tests move Moles quiz between units; open any closed unit so it shows wherever it is.
-    const closed = main.locator('section button[aria-expanded="false"]');
-    while (await closed.count()) await closed.first().click();
-    await expect(main.getByRole("link", { name: "Moles quiz" })).toBeVisible();
-    await main.getByRole("button", { name: "Hide archived" }).click();
-    await expect(main.getByRole("link", { name: "Moles quiz" })).toHaveCount(0);
+    await page.goto(`${cls}/materials`);
+    await expect(material(page, "Moles practice")).toBeVisible();
+    await expect(material(page, "Moles quiz")).toHaveCount(0);
+    await page.getByRole("combobox", { name: "Show", exact: true }).filter({ visible: true }).selectOption({ label: "Archived (1)" });
+    await expect(material(page, "Moles quiz")).toBeVisible();
+    await expect(material(page, "Moles quiz")).toHaveAttribute("data-state", "archived");
   });
 
   test("dragging a skill onto another takes its place, and the order saves", async ({ page }) => {

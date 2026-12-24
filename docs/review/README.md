@@ -25,6 +25,16 @@ Each has a recommended answer in the place named.
 9. ~~Cleaning up unused picture files~~ **Answered Dec 20: clean up.**
    Built on `picture-cleanup` (below).
 
+# Materials and Find (Dec 24, 2026): not live yet
+
+Branch `claude/materials`, on `claude/co-teachers`. Review and hand test: `docs/review/materials.md`.
+One migration, database first.
+
+- A **Materials** tab lists everything in a class, in a unit or not, showing or not. Units
+  shows only units.
+- A **Find** box on every class page and Home.
+- **+ New** starts with the unit being taught, and every thing's page says which unit it's in.
+
 # Co-teachers, helpers and private notes (Dec 24, 2026): not live yet
 
 Branch `claude/co-teachers`. Review and hand test: `docs/review/co-teachers.md`. Three

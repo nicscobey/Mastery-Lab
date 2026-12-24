@@ -157,6 +157,8 @@ export type ClassSkill = {
   activeQuestions: number;
   /** Active questions held out of practice for a test (phase 8). */
   heldQuestions: number;
+  /** When it, or a question in it, last changed. */
+  changedAt: string;
 };
 
 export type OtherClass = { id: string; name: string; schoolYear: string; archived: boolean };
@@ -186,6 +188,8 @@ export type ClassContent = {
   /** Hand-ins, in the same per-unit order as the other items. */
   handIns: ClassHandIn[];
   skills: ClassSkill[];
+  /** By activity: when it last changed, and whether a teacher marked it as not finished (Materials). */
+  marks: Record<string, { changedAt: string; notFinished: boolean }>;
   /** The teacher's other classes (for Share and Copy). */
   otherClasses: OtherClass[];
 };
@@ -350,7 +354,7 @@ async function load(teacherId: string, courseId: string, everything: boolean): P
     allRows(() =>
       supabase
         .from("activities")
-        .select("id, kind, review_id, lab_id, assessment_id, video_id, hand_in_id, resource_id, note_id, unit_id, position, archived_at")
+        .select("id, kind, review_id, lab_id, assessment_id, video_id, hand_in_id, resource_id, note_id, unit_id, position, archived_at, changed_at, not_finished")
         .eq("course_id", courseId)
         .order("position")
         .order("id"),
@@ -359,7 +363,7 @@ async function load(teacherId: string, courseId: string, everything: boolean): P
       ? allRows(() =>
           supabase
             .from("learning_objectives")
-            .select("id, title, code, description, archived_at, unit_id, position, course_id")
+            .select("id, title, code, description, archived_at, unit_id, position, course_id, changed_at")
             .eq("course_id", courseId)
             .eq("teacher_id", teacherId)
             .order("id"),
@@ -397,7 +401,7 @@ async function load(teacherId: string, courseId: string, everything: boolean): P
       supabase.from("assignments").select("id, review_id, class_id, opens_at, due_at, archived_at").in("review_id", ids).order("id"),
     ),
     rowsFor(sharedIds, (ids) =>
-      supabase.from("learning_objectives").select("id, title, code, description, archived_at, course_id").in("id", ids).order("id"),
+      supabase.from("learning_objectives").select("id, title, code, description, archived_at, course_id, changed_at").in("id", ids).order("id"),
     ),
     rowsFor(skillIds, (ids) =>
       supabase
@@ -521,7 +525,7 @@ async function load(teacherId: string, courseId: string, everything: boolean): P
   for (const s of shares.data ?? []) addClass(s.objective_id, s.course_id);
 
   const toSkill = (
-    s: { id: string; title: string; code: string | null; description: string | null; archived_at: string | null; course_id: string },
+    s: { id: string; title: string; code: string | null; description: string | null; archived_at: string | null; course_id: string; changed_at: string },
     place: { unit_id: string | null; position: number },
     home: boolean,
   ): ClassSkill => {
@@ -539,6 +543,7 @@ async function load(teacherId: string, courseId: string, everything: boolean): P
       otherClasses: [],
       activeQuestions: activeCount.get(s.id) ?? 0,
       heldQuestions: heldCount.get(s.id) ?? 0,
+      changedAt: s.changed_at,
     };
   };
   const sharedSkillFor = new Map((sharedSkills.data ?? []).map((s) => [s.id, s]));
@@ -558,6 +563,7 @@ async function load(teacherId: string, courseId: string, everything: boolean): P
 
   return {
     ...toFrame({ course, periods: periods.data ?? [], units: units.data ?? [] }),
+    marks: Object.fromEntries((activities.data ?? []).map((a) => [a.id as string, { changedAt: a.changed_at as string, notFinished: Boolean(a.not_finished) }])),
     notes: (activities.data ?? [])
       .filter((a) => isNoteKind(a.kind as string) && noteFor.has(a.note_id as string))
       .map((a) => {

@@ -1,6 +1,6 @@
+import { ClassCrumbs } from "@/app/ui/class-crumbs";
 import { PageSkeleton } from "@/app/ui/page-top";
 import type { Metadata } from "next";
-import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { Suspense } from "react";
 import { SaveChanges } from "@/app/ui/save-changes";
@@ -10,7 +10,7 @@ import { ResourceEditor } from "@/app/ui/resource-editor";
 import { requireClassTeacher } from "@/lib/class-access";
 import { getOpenWork } from "@/lib/open-work-data";
 import { getClassContent } from "@/lib/class-content";
-import { classPath, classUnitsPath, studentResourcePath } from "@/lib/paths";
+import { studentResourcePath } from "@/lib/paths";
 import { duplicateResource, removeResource } from "@/lib/resource-actions";
 import { getTeacherResource } from "@/lib/resources-data";
 
@@ -38,7 +38,6 @@ async function Resource({ courseId, resourceId, isNew }: { courseId: string; res
   const page = await getTeacherResource(content, resourceId);
   if (!page) notFound();
   const { resource } = page;
-  const unit = content.units.find((u) => u.id === resource.unitId);
   const work = await getOpenWork("resource", resource.resourceId);
   const linkedCount = resource.linkedTo.length;
 
@@ -58,17 +57,7 @@ async function Resource({ courseId, resourceId, isNew }: { courseId: string; res
         pinned={resource.pinnedAt !== null}
         previewHref={studentResourcePath(resource.resourceId)}
         breadcrumb={
-          <nav aria-label="Breadcrumb" className="flex flex-wrap items-center gap-1.5 text-sm text-slate-600">
-            <Link href={classPath(courseId)} className="font-medium hover:text-slate-900">
-              {content.course.name}
-            </Link>
-            <span aria-hidden>/</span>
-            <Link href={classUnitsPath(courseId)} className="font-medium hover:text-slate-900">
-              {unit?.title ?? "No unit"}
-            </Link>
-            <span aria-hidden>/</span>
-            <span className="text-slate-900">Resource</span>
-          </nav>
+          <ClassCrumbs content={content} unitId={resource.unitId} item={{ id: resource.activityId, refId: resource.resourceId, kind: "resource", title: resource.title }} here="Resource" />
         }
         more={
           <MoreMenu>

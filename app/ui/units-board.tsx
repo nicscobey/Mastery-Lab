@@ -6,26 +6,22 @@ import { MenuLine, MenuWords } from "@/app/ui/menu";
 import { DetailsCaret } from "@/app/ui/caret";
 import Link from "next/link";
 import { useActionState, useId, useOptimistic, useRef, useState, useTransition } from "react";
-import { inputClass, primaryButtonClass, secondaryButtonClass } from "@/app/ui/form-styles";
-import { AddVideoPanel } from "@/app/ui/add-video";
-import { LabPicker } from "@/app/ui/lab-picker";
-import { addAssessment } from "@/lib/assessment-actions";
-import { newResource } from "@/lib/resource-actions";
+import { dangerButtonClass, inputClass, primaryButtonClass, secondaryButtonClass } from "@/app/ui/form-styles";
 import { LocalTime, localInputToIso, useInBrowser } from "@/app/ui/local-time";
+import { MaterialIcon } from "@/app/ui/material-icon";
+import { AddPanel, MenuLink, NewAssessmentItem, NewHandInItem, NewResourceItem, NewThingMenu, type Adding, type NewSetup } from "@/app/ui/new-thing";
+import { PopUp } from "@/app/ui/pop-up";
 import { EyeButton, ShowPanel, type Blocked } from "@/app/ui/show-panel";
 import { AddFileItem, AddLinkItem, EditLinkItem } from "@/app/ui/unit-links";
 import { AddNote, HeadingDates, HeadingTitle, NoteText, UnitOverview } from "@/app/ui/unit-notes";
 import { removeUnitNote } from "@/lib/unit-note-actions";
 import { leadRowLabel, WEEK_COLUMNS, weekRows, type UnitView } from "@/lib/unit-weeks";
 import { headingDates } from "@/lib/unit-notes";
-import { addHandIn } from "@/lib/hand-in-actions";
-import { applyMove, besideRow, dropSide, matchesSearch, startOpen, startsExpanded, stepAmong, type BoardMove, type DropSide, type UnitState as Standing } from "@/lib/class-units";
-import type { LabInfo } from "@/lib/labs/registry";
-import { courseImportPath, rubricsPath } from "@/lib/paths";
+import { applyMove, besideRow, dropSide, startOpen, startsExpanded, stepAmong, type BoardMove, type DropSide, type UnitState as Standing } from "@/lib/class-units";
+import { classMaterialsPath, courseImportPath } from "@/lib/paths";
 import { eyeLabel, type ItemVisibility, type UnitVisibility } from "@/lib/visibility";
 import { hideItems, setUnitVisibility, showItems, showUnitAndEverything, type ShowInput, type VisibilityResult } from "@/lib/visibility-actions";
 import {
-  createUnit,
   deleteUnit,
   moveActivity,
   moveSkill,
@@ -43,6 +39,8 @@ import {
 
 export type BoardActivity = {
   activityId: string;
+  /** Its own row: a practice's, assessment's, video's, hand-in's, resource's or note's id; a lab's is its activity. */
+  refId: string;
   kind: "practice" | "lab" | "test" | "video" | "handin" | "resource" | "heading" | "text" | "link" | "file";
   /** A test's type, for its tag. */
   testKind?: "quiz" | "test";
@@ -68,7 +66,7 @@ export type BoardActivity = {
   canvasDue?: string | null;
   /** Tests close rather than fall due. */
   closes?: boolean;
-  /** More words "Search this class" looks in (a resource's text). */
+  /** More words Find looks in (a resource's text). */
   searchText?: string;
   /** A heading or text (U2), typed in place in the list; or a link or file (U3). */
   note?: { noteId: string; html: string; startsOn: string | null; endsOn: string | null; url?: string | null };
@@ -112,46 +110,25 @@ export type BoardSection = {
   skills: BoardSkill[];
 };
 
-export type BoardFilter = "all" | "practice" | "labs" | "tests" | "videos" | "handins" | "resources" | "skills";
-type Filter = BoardFilter;
 type Dragged = { kind: "activity" | "skill" | "unit"; id: string };
 
 const NO_UNIT = "none";
 const keyOf = (id: string | null) => id ?? NO_UNIT;
 
 export function UnitsBoard({
-  courseId,
   sections: saved,
-  newPracticeHref,
-  newSkillHref,
-  initialFilter = "all",
+  setup,
   initialView = "list",
-  catalog,
-  subject,
-  periods,
-  gradeCategories,
 }: {
-  courseId: string;
-  /** Units in order, then No unit (always last). */
+  /** The class, and what adding things to it takes. */
+  setup: NewSetup;
+  /** Units in order, then No unit (always last): only units show here, and Materials has the rest. */
   sections: BoardSection[];
-  newPracticeHref: string;
-  newSkillHref: string;
-  /** From ?show= (the old Reviews and Question Bank lists land on a filter). */
-  initialFilter?: Filter;
   /** From ?view=week (U5): each unit as rows of days. */
   initialView?: UnitView;
-  /** The STEMwise lab catalog, for the lab picker. */
-  catalog: LabInfo[];
-  /** The class's subject: the picker shows its labs first (decision 9). */
-  subject: string;
-  /** The class's live periods, for the picker's Assign now. */
-  periods: { id: string; label: string }[];
-  /** For a graded lab's category in the picker's Assign now. */
-  gradeCategories: { categories: { id: string; name: string }[]; labDefault: string | null };
 }) {
+  const { courseId, periods } = setup;
   const [sections, showMove] = useOptimistic(saved, applyMove<BoardSection>);
-  const [query, setQuery] = useState("");
-  const [filter, setFilter] = useState<Filter>(initialFilter);
   // List or Week by week (U5). Kept in the address, so a reload keeps it.
   const [view, setViewState] = useState<UnitView>(initialView);
   const setView = (v: UnitView) => {
@@ -163,8 +140,6 @@ export function UnitsBoard({
     // router, so a refresh after a save keeps ?view=week.
     window.history.replaceState(null, "", url);
   };
-  // Archived practice and skills are hidden until asked for (phase 3 plan, decision 5).
-  const [showArchived, setShowArchived] = useState(false);
   // Units the teacher opened or closed; the rest follow the rule (startOpen,
   // decided once as the page opens, so moving things never opens or closes a
   // unit). Marking another unit current starts over, so the new current unit
@@ -188,11 +163,8 @@ export function UnitsBoard({
     setDraggedState(d);
     if (!d) setOver(null);
   };
-  const [creating, setCreating] = useState(false);
-  // The lab picker, open for one unit (null = No unit).
-  const [picking, setPicking] = useState<{ unitId: string | null; title: string } | null>(null);
-  // The Add video panel, open for one unit (null = No unit).
-  const [addingVideo, setAddingVideo] = useState<{ unitId: string | null; title: string } | null>(null);
+  // A lab, a video, a file, a link or a unit being added, above the units.
+  const [adding, setAdding] = useState<Adding | null>(null);
   // Select (U1): ticked rows, and the last one ticked (shift-click ranges from it).
   const [selecting, setSelecting] = useState(false);
   const [selected, setSelected] = useState<string[]>([]);
@@ -203,7 +175,6 @@ export function UnitsBoard({
 
   const units = sections.filter((s) => s.id !== null);
   const noUnit = sections.find((s) => s.id === null)!;
-  const searching = query.trim() !== "";
 
   // A move shows at once; the saved order takes over when the server answers (the old order again if it couldn't).
   const run = (action: () => Promise<UnitState>, move?: BoardMove) =>
@@ -213,13 +184,17 @@ export function UnitsBoard({
       setError(result?.error ?? null);
     });
 
-  const moveTo = (kind: "activity" | "skill", id: string, unitId: string | null, position: number | null) =>
+  const moveTo = (kind: "activity" | "skill", id: string, unitId: string | null, position: number | null) => {
+    const title = kind === "activity" ? byId.get(id)?.title : sections.flatMap((s) => s.skills).find((k) => k.id === id)?.title;
+    // It leaves this page, so say where it is.
+    if (unitId === null) setToast({ text: `“${title}” isn’t in a unit now. It’s in Materials.` });
     run(() => (kind === "activity" ? moveActivity(courseId, id, unitId, position) : moveSkill(courseId, id, unitId, position)), {
       kind,
       id,
       unitId,
       position,
     });
+  };
 
   const moveUnit = (unitId: string, beforeUnitId: string | null) => {
     const order = units.map((u) => u.id!).filter((id) => id !== unitId);
@@ -228,36 +203,15 @@ export function UnitsBoard({
     run(() => reorderUnits(courseId, order), { kind: "units", order });
   };
 
-  const listed = <T extends { archived: boolean; title: string; searchText?: string }>(items: T[]) =>
-    items.filter((x) => (showArchived || !x.archived) && (matchesSearch(x.title, query) || (x.searchText !== undefined && searching && matchesSearch(x.searchText, query))));
-  // Headings and text show with everything (All), and while searching.
-  const kindShown = (a: BoardActivity) =>
-    filter === "all" ||
-    (filter === "practice" && a.kind === "practice") ||
-    (filter === "labs" && a.kind === "lab") ||
-    (filter === "tests" && a.kind === "test") ||
-    (filter === "videos" && a.kind === "video") ||
-    (filter === "handins" && a.kind === "handin") ||
-    // Links and files (U3) are things to read too.
-    (filter === "resources" && (a.kind === "resource" || isLinkOrFile(a)));
-  const visible = (s: BoardSection) => ({
-    activities: filter === "skills" ? [] : listed(s.activities.filter(kindShown)),
-    skills: filter === "all" || filter === "skills" ? listed(s.skills) : [],
-  });
-  const archivedCount = sections.reduce(
-    (n, s) =>
-      n +
-      (filter === "skills" ? 0 : s.activities.filter((a) => a.archived && kindShown(a)).length) +
-      (filter === "all" || filter === "skills" ? s.skills.filter((k) => k.archived).length : 0),
-    0,
-  );
+  // What's archived is in Materials (Show: Archived).
+  const visible = (s: BoardSection) => ({ activities: s.activities.filter((a) => !a.archived), skills: s.skills.filter((k) => !k.archived) });
 
   const destinations = [...units.map((u) => ({ id: u.id, title: u.title })), { id: null, title: "No unit" }];
 
   // --- Show / hide and Select (U1) ---------------------------------------
   const byId = new Map(sections.flatMap((x) => x.activities).map((a) => [a.activityId, a]));
   // The rows on screen, top to bottom: shift-click ticks a range of these.
-  const order = [...units, noUnit].flatMap((x) => (searching || isOpen(x) ? visible(x).activities.map((a) => a.activityId) : []));
+  const order = units.flatMap((x) => (isOpen(x) ? visible(x).activities.map((a) => a.activityId) : []));
   const report = (r: VisibilityResult, undo?: () => void) => {
     setError(r.error ?? null);
     setToast(r.message ? { text: r.message, undo: r.ok ? undo : undefined } : null);
@@ -418,16 +372,6 @@ export function UnitsBoard({
     <div className="space-y-4" aria-busy={pending}>
       <div className="flex flex-wrap items-center justify-between gap-3 sideways:gap-2">
         <div className="flex flex-wrap items-center gap-3 sideways:contents">
-          <label className="block w-60 sideways:w-40">
-            <span className="sr-only">Search this class</span>
-            <input
-              type="search"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder="Search this class"
-              className={`${inputClass} mt-0`}
-            />
-          </label>
           <div role="group" aria-label="View" className="segments">
             {(["list", "week"] as const).map((v) => (
               <button
@@ -441,29 +385,6 @@ export function UnitsBoard({
               </button>
             ))}
           </div>
-          <div role="group" aria-label="Show" className="flex flex-wrap gap-1.5 sideways:order-last sideways:w-full sideways:flex-nowrap sideways:overflow-x-auto sideways:p-1">
-            {(["all", "practice", "labs", "tests", "videos", "handins", "resources", "skills"] as const).map((f) => (
-              <button
-                key={f}
-                type="button"
-                aria-pressed={filter === f}
-                onClick={() => setFilter(f)}
-                className="chip"
-              >
-                {{ all: "All", practice: "Practice", labs: "Labs", tests: "Assessments", videos: "Videos", handins: "Hand-ins", resources: "Resources", skills: "Skills" }[f]}
-              </button>
-            ))}
-          </div>
-          {(archivedCount > 0 || showArchived) && (
-            <button
-              type="button"
-              aria-pressed={showArchived}
-              onClick={() => setShowArchived((v) => !v)}
-              className="min-h-9 text-sm font-semibold text-brand-700 underline"
-            >
-              {showArchived ? "Hide archived" : `Show archived (${archivedCount})`}
-            </button>
-          )}
           <span role="status" className="text-sm text-slate-500">
             {pending ? "Saving…" : ""}
           </span>
@@ -478,14 +399,7 @@ export function UnitsBoard({
           >
             Select
           </button>
-        <NewMenu
-          practiceHref={newPracticeHref}
-          courseId={courseId}
-          skillHref={newSkillHref}
-          onNewUnit={() => setCreating(true)}
-          onNewLab={() => setPicking({ unitId: null, title: "No unit" })}
-          onNewVideo={() => setAddingVideo({ unitId: null, title: "No unit" })}
-        />
+          <NewThingMenu setup={setup} onAdd={setAdding} />
         </div>
       </div>
 
@@ -507,7 +421,8 @@ export function UnitsBoard({
                 if (r?.error) return setError(r.error);
               }
               setError(null);
-              setToast({ text: `Moved ${selected.length} ${selected.length === 1 ? "item" : "items"}` });
+              setToast({ text: `Moved ${selected.length} ${selected.length === 1 ? "item" : "items"}${unitId === null ? " out of the units. Find them in Materials." : ""}` });
+              if (unitId === null) setSelected([]);
             })
           }
           onDone={doneSelecting}
@@ -537,30 +452,7 @@ export function UnitsBoard({
         </div>
       )}
 
-      {creating && <NewUnitForm courseId={courseId} onDone={() => setCreating(false)} />}
-      {picking && (
-        <LabPicker
-          key={keyOf(picking.unitId)}
-          courseId={courseId}
-          unitId={picking.unitId}
-          unitTitle={picking.title}
-          catalog={catalog}
-          subject={subject}
-          periods={periods}
-          gradeCategories={gradeCategories}
-          onDone={() => setPicking(null)}
-        />
-      )}
-      {addingVideo && (
-        <AddVideoPanel
-          key={`video-${keyOf(addingVideo.unitId)}`}
-          courseId={courseId}
-          unitId={addingVideo.unitId}
-          unitTitle={addingVideo.title}
-          items={(sections.find((x) => x.id === addingVideo.unitId)?.activities ?? []).map((a) => ({ title: a.title }))}
-          onDone={() => setAddingVideo(null)}
-        />
-      )}
+      {adding && <AddPanel setup={setup} adding={adding} itemsIn={(unitId) => (sections.find((x) => x.id === unitId)?.activities ?? []).map((a) => ({ title: a.title }))} onDone={() => setAdding(null)} />}
 
       {error && (
         <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">
@@ -581,21 +473,24 @@ export function UnitsBoard({
         </div>
       ) : (
         <>
-          {units.length === 0 && !creating && (
+          {units.length === 0 && adding?.what !== "unit" && (
             <div className="flex flex-wrap items-center justify-between gap-3 empty-state px-5 py-4 text-sm">
-              <span>Group this class&rsquo;s practice, labs and skills into units, in the order you teach them.</span>
-              <button type="button" onClick={() => setCreating(true)} className={secondaryButtonClass}>
+              <span>
+                This class has no units yet. Everything you&rsquo;ve made is in{" "}
+                <Link href={classMaterialsPath(courseId)} className="font-medium text-brand-700 hover:text-brand-800">
+                  Materials
+                </Link>
+                . Make units to put it in the order you teach it.
+              </span>
+              <button type="button" onClick={() => setAdding({ what: "unit", unitId: null })} className={secondaryButtonClass}>
                 Create your first unit
               </button>
             </div>
           )}
 
-          {[...units, noUnit].map((section, unitIndex) => {
+          {units.map((section, unitIndex) => {
             const shown = visible(section);
-            const isNoUnit = section.id === null;
-            if (isNoUnit && section.activities.length === 0 && section.skills.length === 0) return null;
-            if (searching && shown.activities.length === 0 && shown.skills.length === 0) return null;
-            const open = searching || isOpen(section);
+            const open = isOpen(section);
             return (
               <UnitSection
                 key={keyOf(section.id)}
@@ -605,7 +500,7 @@ export function UnitsBoard({
                 shown={shown}
                 open={open}
                 onToggle={() => setExpanded((e) => ({ ...e, [keyOf(section.id)]: !open }))}
-                unitIndex={isNoUnit ? null : unitIndex}
+                unitIndex={unitIndex}
                 unitCount={units.length}
                 destinations={destinations}
                 dragged={dragged}
@@ -620,9 +515,12 @@ export function UnitsBoard({
                   moveUnit(section.id!, target);
                 }}
                 onRun={run}
-                onAddLab={() => setPicking({ unitId: section.id, title: section.title })}
+                onAddLab={() => {
+                  setAdding({ what: "lab", unitId: section.id });
+                  window.scrollTo({ top: 0, behavior: "smooth" });
+                }}
                 onAddVideo={() => {
-                  setAddingVideo({ unitId: section.id, title: section.title });
+                  setAdding({ what: "video", unitId: section.id });
                   window.scrollTo({ top: 0, behavior: "smooth" });
                 }}
                 newPracticeHref={section.newPracticeHref}
@@ -645,252 +543,6 @@ export function UnitsBoard({
 
 // ---------------------------------------------------------------------------
 
-function NewMenu({
-  practiceHref,
-  courseId,
-  skillHref,
-  onNewUnit,
-  onNewLab,
-  onNewVideo,
-}: {
-  practiceHref: string;
-  courseId: string;
-  skillHref: string;
-  onNewUnit: () => void;
-  onNewLab: () => void;
-  onNewVideo: () => void;
-}) {
-  const ref = useRef<HTMLDetailsElement>(null);
-  const close = () => ref.current?.removeAttribute("open");
-  return (
-    <details ref={ref} className="group relative">
-      <summary className={`${primaryButtonClass} cursor-pointer list-none [&::-webkit-details-marker]:hidden`}>
-        + New <DetailsCaret />
-      </summary>
-      <div role="menu" className="menu menu-sheet paper absolute right-0 z-40 mt-2 w-80">
-        <MenuLink icon={<KindIcon kind="practice" />} href={practiceHref} label="Practice" hint="until proficient" />
-        <button
-          type="button"
-          role="menuitem"
-          onClick={() => {
-            close();
-            onNewLab();
-          }}
-          className="menu-item"
-        >
-          <MenuWords icon={<KindIcon kind="lab" />} label="Lab" hint="from the STEMwise catalog" />
-        </button>
-        <NewAssessmentItem courseId={courseId} unitId={null} label="Assessment" hint="a timed quiz or test" />
-        <button
-          type="button"
-          role="menuitem"
-          onClick={() => {
-            close();
-            onNewVideo();
-          }}
-          className="menu-item"
-          data-testid="new-video"
-        >
-          <MenuWords icon={<KindIcon kind="video" />} label="Video" hint="a YouTube, Vimeo or video link" />
-        </button>
-        <NewResourceItem courseId={courseId} unitId={null} label="Resource" hint="notes, a study guide, a how-to" />
-        <NewHandInItem courseId={courseId} unitId={null} label="Hand-in" />
-        <MenuLink icon={<SkillIcon />} href={skillHref} label="Skill" hint="with its questions" />
-        <button
-          type="button"
-          role="menuitem"
-          onClick={() => {
-            close();
-            onNewUnit();
-          }}
-          className="menu-item"
-        >
-          <MenuWords icon={<StackIcon />} label="Unit" />
-        </button>
-        <MenuLink icon={<RubricIcon />} href={rubricsPath(courseId)} label="Rubrics" hint="make, change or share them" />
-        <MenuLink icon={<ImportIcon />} href={courseImportPath(courseId)} label="Import a Canvas course" />
-      </div>
-    </details>
-  );
-}
-
-/** Makes a draft assessment here and opens it (no New page: docs/one-page-builder-design.md §3). */
-function NewAssessmentItem({ courseId, unitId, label, hint }: { courseId: string; unitId: string | null; label: string; hint: string }) {
-  const [pending, startTransition] = useTransition();
-  const [error, setError] = useState<string | null>(null);
-  return (
-    <>
-      <button
-        type="button"
-        role="menuitem"
-        disabled={pending} aria-busy={pending}
-        onClick={() =>
-          startTransition(async () => {
-            setError(null);
-            const r = await addAssessment(courseId, unitId);
-            if (r?.error) setError(r.error);
-          })
-        }
-        className="menu-item"
-        data-testid="new-assessment"
-      >
-        <MenuWords icon={<KindIcon kind="test" />} label={pending ? "Making a draft…" : label} hint={pending ? null : hint} />
-      </button>
-      {error && (
-        <p role="alert" className="px-3 pb-2 text-xs text-red-700">
-          {error}
-        </p>
-      )}
-    </>
-  );
-}
-
-/** Makes a hand-in here and opens it with its name ready to type. */
-function NewHandInItem({ courseId, unitId, label }: { courseId: string; unitId: string | null; label: string }) {
-  const [pending, startTransition] = useTransition();
-  const [error, setError] = useState<string | null>(null);
-  return (
-    <>
-      <button
-        type="button"
-        role="menuitem"
-        disabled={pending} aria-busy={pending}
-        onClick={() =>
-          startTransition(async () => {
-            setError(null);
-            const r = await addHandIn(courseId, unitId);
-            if (r?.error) setError(r.error);
-          })
-        }
-        className="menu-item"
-        data-testid="new-hand-in"
-      >
-        <MenuWords icon={<KindIcon kind="handin" />} label={pending ? "Making it…" : label} hint={pending ? null : "photos of work on paper"} />
-      </button>
-      {error && (
-        <p role="alert" className="px-3 pb-2 text-xs text-red-700">
-          {error}
-        </p>
-      )}
-    </>
-  );
-}
-
-/** Makes a draft resource here and opens it, like a new assessment. */
-function NewResourceItem({ courseId, unitId, label, hint }: { courseId: string; unitId: string | null; label: string; hint: string }) {
-  const [pending, startTransition] = useTransition();
-  const [error, setError] = useState<string | null>(null);
-  return (
-    <>
-      <button
-        type="button"
-        role="menuitem"
-        disabled={pending} aria-busy={pending}
-        onClick={() =>
-          startTransition(async () => {
-            setError(null);
-            const r = await newResource(courseId, unitId, "Untitled resource");
-            if (r?.error) setError(r.error);
-          })
-        }
-        className="menu-item"
-        data-testid="new-resource"
-      >
-        <MenuWords icon={<KindIcon kind="resource" />} label={pending ? "Making a draft…" : label} hint={pending ? null : hint} />
-      </button>
-      {error && (
-        <p role="alert" className="px-3 pb-2 text-xs text-red-700">
-          {error}
-        </p>
-      )}
-    </>
-  );
-}
-
-function MenuLink({ href, label, hint, icon }: { href: string; label: string; hint?: string; icon: React.ReactNode }) {
-  return (
-    <Link href={href} role="menuitem" className="menu-item">
-      <MenuWords icon={icon} label={label} hint={hint} />
-    </Link>
-  );
-}
-
-const line = { viewBox: "0 0 16 16", fill: "none", stroke: "currentColor", strokeWidth: 1.5, strokeLinecap: "round", strokeLinejoin: "round", className: "size-5 shrink-0", "aria-hidden": true } as const;
-
-/** Skills: a light bulb. */
-function SkillIcon() {
-  return (
-    <svg {...line}>
-      <path d="M6 11.5C6 10 3.5 9 3.5 6.2a4.5 4.5 0 0 1 9 0C12.5 9 10 10 10 11.5zM6.5 14h3" />
-    </svg>
-  );
-}
-
-/** A unit: a stack of sheets. */
-function StackIcon() {
-  return (
-    <svg {...line}>
-      <path d="M8 2 14 5 8 8 2 5zM2 8l6 3 6-3M2 11l6 3 6-3" />
-    </svg>
-  );
-}
-
-/** Rubrics: a small table. */
-function RubricIcon() {
-  return (
-    <svg {...line}>
-      <path d="M2 3h12v10H2zM2 6.5h12M2 9.8h12M6 3v10" />
-    </svg>
-  );
-}
-
-/** Bring something in. */
-function ImportIcon() {
-  return (
-    <svg {...line}>
-      <path d="M8 2v8M5 7l3 3 3-3M2.5 11v2.5h11V11" />
-    </svg>
-  );
-}
-
-function NewUnitForm({ courseId, onDone }: { courseId: string; onDone: () => void }) {
-  const id = useId();
-  const [state, action, pending] = useActionState(async (previous: UnitState, formData: FormData) => {
-    const result = await createUnit(courseId, previous, formData);
-    if (result?.saved) onDone();
-    return result;
-  }, undefined);
-  return (
-    <form action={action} className="flex flex-wrap items-end panel gap-3 p-4">
-      <div className="min-w-64 flex-1">
-        <label htmlFor={`${id}-title`} className="block text-sm font-medium text-slate-700">
-          New unit
-        </label>
-        <input
-          id={`${id}-title`}
-          name="title"
-          required
-          maxLength={120}
-          autoFocus
-          placeholder="e.g. Unit 3: Stoichiometry"
-          className={inputClass}
-        />
-      </div>
-      <button type="submit" disabled={pending} aria-busy={pending} className={primaryButtonClass}>
-        {pending ? "Adding…" : "Add unit"}
-      </button>
-      <button type="button" onClick={onDone} className={secondaryButtonClass}>
-        Cancel
-      </button>
-      {state?.error && (
-        <p role="alert" className="basis-full rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">
-          {state.error}
-        </p>
-      )}
-    </form>
-  );
-}
-
 // ---------------------------------------------------------------------------
 
 type SectionProps = {
@@ -901,8 +553,8 @@ type SectionProps = {
   shown: { activities: BoardActivity[]; skills: BoardSkill[] };
   open: boolean;
   onToggle: () => void;
-  /** Null for No unit. */
-  unitIndex: number | null;
+  /** */
+  unitIndex: number;
   unitCount: number;
   destinations: { id: string | null; title: string }[];
   dragged: Dragged | null;
@@ -944,9 +596,9 @@ type RowKit = {
 
 function UnitSection(props: SectionProps) {
   const { section, shown, open, dragged, setDragged, over, setOver, onMove } = props;
-  const isNoUnit = section.id === null;
   const headingId = useId();
   const [renaming, setRenaming] = useState(false);
+  const [deleting, setDeleting] = useState(false);
   // U2: a heading or text being added (at a position, or the end), and the overview being written.
   const [adding, setAdding] = useState<{ kind: AddKind; position: number | null } | null>(null);
   const [writingOverview, setWritingOverview] = useState(false);
@@ -1021,19 +673,16 @@ function UnitSection(props: SectionProps) {
       }`}
     >
       <div
-        draggable={!isNoUnit}
+        draggable
         onDragStart={(e) => {
-          if (isNoUnit) return;
           startDrag(e, section.title);
           setDragged({ kind: "unit", id: section.id! });
         }}
         onDragEnd={() => setDragged(null)}
-        className={`flex flex-wrap items-center justify-between gap-x-3 gap-y-1 px-4 py-1.5 ${open ? "unit-bar on-dark rounded-t-[9px]" : "rounded-[9px] bg-white"} ${
-          isNoUnit ? "" : "cursor-grab active:cursor-grabbing"
-        }`}
+        className={`flex flex-wrap items-center justify-between gap-x-3 gap-y-1 px-4 py-1.5 ${open ? "unit-bar on-dark rounded-t-[9px]" : "rounded-[9px] bg-white"} cursor-grab active:cursor-grabbing`}
       >
         <div className="flex min-w-0 flex-wrap items-center gap-2">
-          {!isNoUnit && <DragHandle />}
+          <DragHandle />
           <button
             type="button"
             onClick={props.onToggle}
@@ -1069,21 +718,31 @@ function UnitSection(props: SectionProps) {
               if (!open) props.onToggle();
             }}
           />
-          {!isNoUnit && <EyeButton state={section.visibility} label={unitLabel} onClick={() => props.kit.onUnitEye(section)} disabled={props.kit.busy} />}
-          {!isNoUnit && (
-            <UnitMenu
-              {...props}
-              onRename={() => setRenaming(true)}
-              onOverview={() => {
-                setWritingOverview(true);
-                if (!open) props.onToggle();
-              }}
-            />
-          )}
+          <EyeButton state={section.visibility} label={unitLabel} onClick={() => props.kit.onUnitEye(section)} disabled={props.kit.busy} />
+          <UnitMenu
+            {...props}
+            onDelete={() => setDeleting(true)}
+            onRename={() => setRenaming(true)}
+            onOverview={() => {
+              setWritingOverview(true);
+              if (!open) props.onToggle();
+            }}
+          />
         </div>
       </div>
       {props.kit.unitPanel !== null && props.kit.unitPanel === section.id && props.kit.renderUnitPanel(section)}
 
+      {deleting && section.id && (
+        <DeleteUnit
+          section={section}
+          units={props.destinations}
+          onClose={() => setDeleting(false)}
+          onDelete={(into) => {
+            setDeleting(false);
+            props.onRun(() => deleteUnit(props.courseId, section.id!, into));
+          }}
+        />
+      )}
       {renaming && section.id && (
         <RenameUnitForm courseId={props.courseId} unitId={section.id} title={section.title} onDone={() => setRenaming(false)} />
       )}
@@ -1101,7 +760,7 @@ function UnitSection(props: SectionProps) {
           )}
           {shown.activities.length === 0 && shown.skills.length === 0 && !adding && (
             <p className="px-5 py-4 text-sm text-slate-500">
-              {isNoUnit ? "Nothing here yet. Use + Add to unit, or drag something in." : "Nothing here yet. Add a heading, or add work from + Add to unit."}
+              Nothing here yet. Add a heading, or add work from + Add to unit.
             </p>
           )}
           {props.view === "week" && shown.activities.length > 0 && (
@@ -1137,7 +796,7 @@ function UnitSection(props: SectionProps) {
             <div className="rounded-b-[8px] border-t border-slate-200 bg-slate-50 px-4 py-2">
               <div className="flex items-center justify-between text-sm">
                 <h3 className="font-semibold text-slate-900">
-                  {isNoUnit ? "Skills not in a unit" : "Skills in this unit"} ({section.skills.length})
+                  Skills in this unit ({shown.skills.length})
                 </h3>
                 <Link href={props.newSkillHref} className="font-semibold text-brand-700 underline">
                   + New skill
@@ -1910,7 +1569,7 @@ function AddToUnit({ courseId, section, others, newPracticeHref, newSkillHref, o
         <NewHandInItem courseId={courseId} unitId={section.id} label="Hand-in here" />
         {button("lab", "Lab here", "from the STEMwise catalog", onAddLab)}
         <MenuLine />
-        <MenuLink icon={<SkillIcon />} href={newSkillHref} label="New skill here" />
+        <MenuLink icon={<MaterialIcon kind="skill" />} href={newSkillHref} label="New skill here" />
         {open && anyElsewhere && (
           <label className="block px-3 py-2 text-sm font-semibold text-slate-900">
             Move here from elsewhere
@@ -1939,8 +1598,8 @@ function AddToUnit({ courseId, section, others, newPracticeHref, newSkillHref, o
   );
 }
 
-function UnitMenu(props: SectionProps & { onRename: () => void; onOverview: () => void }) {
-  const { courseId, section, unitIndex, unitCount, onStepUnit, onRun, onRename, onOverview } = props;
+function UnitMenu(props: SectionProps & { onRename: () => void; onOverview: () => void; onDelete: () => void }) {
+  const { courseId, section, unitIndex, unitCount, onStepUnit, onRun, onRename, onOverview, onDelete } = props;
   const ref = useRef<HTMLDetailsElement>(null);
   const item = (label: string, onClick: () => void, tone = "", disabled = false) => (
     <button
@@ -1981,14 +1640,74 @@ function UnitMenu(props: SectionProps & { onRename: () => void; onOverview: () =
         {item(
           "Delete unit",
           async () => {
-            if (await askConfirm({ message: `Delete ${section.title}? Its practice, labs and skills move to No unit. Nothing is lost.`, action: "Delete unit" })) {
-              onRun(() => deleteUnit(courseId, unitId));
-            }
+            if (section.activities.length + section.skills.length > 0) return onDelete();
+            if (await askConfirm({ message: `Delete ${section.title}? There's nothing in it.`, action: "Delete unit" })) onRun(() => deleteUnit(courseId, unitId, null));
           },
           "menu-remove",
         )}
       </div>
     </details>
+  );
+}
+
+/** Where a unit's things go when it's deleted: nothing in it is. */
+function DeleteUnit({ section, units, onDelete, onClose }: { section: BoardSection; units: { id: string | null; title: string }[]; onDelete: (into: string | null) => void; onClose: () => void }) {
+  const id = useId();
+  const others = units.filter((u) => u.id !== null && u.id !== section.id);
+  const [into, setInto] = useState("");
+  const [problem, setProblem] = useState(false);
+  const n = section.activities.length + section.skills.length;
+  return (
+    <PopUp
+      title={`Delete ${section.title}?`}
+      size="question"
+      onClose={onClose}
+      testId="delete-unit"
+      strip={
+        <>
+          <button type="button" onClick={onClose} className={secondaryButtonClass}>
+            Cancel
+          </button>
+          <button type="submit" form={id} className={dangerButtonClass}>
+            Move {n === 1 ? "it" : "them"} and delete the unit
+          </button>
+        </>
+      }
+    >
+      <form
+        id={id}
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (!into) return setProblem(true);
+          onDelete(into === NO_UNIT ? null : into);
+        }}
+        className="space-y-3 text-sm"
+      >
+        <p>
+          It has {n === 1 ? "1 thing" : `${n} things`} in it{section.activities.some((a) => a.archived) || section.skills.some((k) => k.archived) ? ", counting what's archived" : ""}. Nothing in it is deleted
+          {section.overviewHtml ? ", except the unit's own overview" : ""}.
+        </p>
+        <label className="block font-semibold text-slate-900">
+          Move {n === 1 ? "it" : "them"} to
+          <select value={into} onChange={(e) => (setInto(e.target.value), setProblem(false))} autoFocus className={`${inputClass} font-normal`}>
+            <option value="" disabled>
+              Choose…
+            </option>
+            {others.map((u) => (
+              <option key={u.id} value={u.id!}>
+                {u.title}
+              </option>
+            ))}
+            <option value={NO_UNIT}>No unit (you’ll find {n === 1 ? "it" : "them"} in Materials)</option>
+          </select>
+        </label>
+        {problem && (
+          <p role="alert" className="text-red-700">
+            Choose where {n === 1 ? "it goes" : "they go"}.
+          </p>
+        )}
+      </form>
+    </PopUp>
   );
 }
 

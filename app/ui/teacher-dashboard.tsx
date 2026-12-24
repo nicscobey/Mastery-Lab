@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { Card } from "@/app/ui/card";
+import { FindBox } from "@/app/ui/find-box";
 import { primaryButtonClass, secondaryButtonClass } from "@/app/ui/form-styles";
 import { GuidedTour } from "@/app/ui/guided-tour";
 import { NeedsAttention } from "@/app/ui/home/attention";
@@ -20,7 +21,7 @@ import { getTeacherSetup, type TeacherSetup } from "@/lib/dashboard";
 import { HOME_LIMITS, comingUp } from "@/lib/home-items";
 import { waitingBy } from "@/lib/needs-grading";
 import { getWorkToGrade } from "@/lib/needs-grading-data";
-import { NEEDS_GRADING, classNewsPath, classUnitsPath, editClassNewsPath, newClassNewsPath, newPracticePath } from "@/lib/paths";
+import { NEEDS_GRADING, classNewsPath, classMaterialsPath, editClassNewsPath, newClassNewsPath, newPracticePath } from "@/lib/paths";
 import { getReportedQuestions } from "@/lib/help-data";
 import { getDatedWork, getHomeGrading, getNeedsAttention, getTeacherDay, type GradingRow } from "@/lib/teacher-home-data";
 import { getCompletedTutorials } from "@/lib/tutorials";
@@ -59,6 +60,7 @@ export async function TeacherDashboard({ userId, displayName, note }: { userId: 
               <DayLine periods={day} />
             </p>
           </div>
+          {hasClass && <FindBox className="w-full sm:w-80 xl:w-96" />}
           <div className="flex flex-wrap gap-2">
             {hasClass && (
               <Link href={newClassNewsPath()} className={secondaryButtonClass}>
@@ -142,7 +144,7 @@ function LatestNews({ posts }: { posts: TeacherPost[] }) {
 }
 
 function GettingStarted({ setup, onlyClass }: { setup: TeacherSetup; onlyClass: string | null }) {
-  const inClass = (show: "practice" | "skills") => (onlyClass ? classUnitsPath(onlyClass, show) : "/classes");
+  const inClass = (show: "practice" | "skills") => (onlyClass ? classMaterialsPath(onlyClass, { kind: show }) : "/classes");
   const steps = [
     { done: setup.hasClass, label: "Create a class and share its join codes", href: "/classes/new" },
     { done: setup.hasReadyObjective, label: "Add at least 10 active questions to a skill", href: inClass("skills") },

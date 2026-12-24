@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { closeTour } from "./helpers";
+import { closeTour, unitChosen } from "./helpers";
 import { authFile, seed } from "./seed-data";
 
 // Browser test list items 26-28: creating outside a class page. Since phase 3
@@ -76,7 +76,7 @@ test.describe("a teacher with classes", () => {
     await expect(name).toHaveValue("Untitled practice");
     await expect(name).toBeFocused();
     expect(await name.evaluate((el: HTMLInputElement) => el.value.slice(el.selectionStart ?? 0, el.selectionEnd ?? 0))).toBe("Untitled practice");
-    await expect(page.getByRole("navigation", { name: "Breadcrumb" })).toContainText("Unit 1: Atoms");
+    await expect(unitChosen(page)).toHaveText("Unit 1: Atoms");
   });
 
   test("26. New skill from a class's + New lands on its skill page in that unit", async ({ page }) => {
@@ -85,7 +85,7 @@ test.describe("a teacher with classes", () => {
     await page.getByLabel("Title").fill("Ideal gas law");
     await page.getByRole("button", { name: "Create skill" }).click();
     await expect(page).toHaveURL(new RegExp(`/classes/${chem.id}/skills/[0-9a-f-]{36}$`));
-    await expect(page.getByRole("navigation", { name: "Breadcrumb" })).toContainText("Unit 3: Gases");
+    await expect(unitChosen(page)).toHaveText("Unit 3: Gases");
     await expect(page.getByText("0 active")).toBeVisible();
   });
 

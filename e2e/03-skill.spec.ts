@@ -1,5 +1,5 @@
 import { expect, type Page, test } from "@playwright/test";
-import { acceptConfirm, card, skillsIn, unit } from "./helpers";
+import { acceptConfirm, card, material, unitChosen } from "./helpers";
 import { authFile, seed } from "./seed-data";
 
 // Browser test list items 19-25: the skill page, sharing and copying.
@@ -19,7 +19,8 @@ test("19. breadcrumb, title, Edit", async ({ page }) => {
   await page.goto(moleConv);
   const crumbs = page.getByRole("navigation", { name: "Breadcrumb" });
   await expect(crumbs.getByRole("link", { name: chem.name })).toHaveAttribute("href", `/classes/${chem.id}`);
-  await expect(crumbs.getByRole("link", { name: "Unit 2: Moles" })).toHaveAttribute("href", `/classes/${chem.id}/units`);
+  await expect(crumbs.getByRole("link", { name: "Units" })).toHaveAttribute("href", `/classes/${chem.id}/units`);
+  await expect(unitChosen(page)).toHaveText("Unit 2: Moles");
   await expect(crumbs).toContainText("Mole conversions");
   await expect(page.getByText("Skill", { exact: true })).toBeVisible();
   await page.getByRole("link", { name: "Edit", exact: true }).first().click();
@@ -75,11 +76,10 @@ test("22. share with another class: both classes show it, with the shared note",
   await expect(page.getByText(`Shared with ${phys.name}`).first()).toBeVisible();
   await expect(page.getByText(`This skill is shared, so changes also apply in ${phys.name}.`)).toBeVisible();
 
-  await page.goto(`/classes/${phys.id}/units`);
-  await expect(skillsIn(page, "No unit")).toContainText(["Mole conversions"]);
-  await expect(unit(page, "No unit").locator("li").filter({ hasText: "Mole conversions" })).toContainText(
-    `Shared with ${chem.name}`,
-  );
+  await page.goto(`/classes/${phys.id}/materials`);
+  await material(page, "Mole conversions").getByRole("link").first().click();
+  await expect(page).toHaveURL(skillUrl(phys.id, chem.skills.moleConv));
+  await expect(page.getByText(`Shared with ${chem.name}`).filter({ visible: true }).first()).toBeVisible();
 
   // The editing pages name only the other classes.
   for (const url of [`${moleConv}/edit`, `${moleConv}/questions/new`]) {

@@ -65,7 +65,10 @@ export async function saveHandIn(courseId: string, handInId: string, settings: H
   const supabase = await createClient();
   const { data, error } = await supabase.rpc("save_hand_in", { p_hand_in_id: handInId, p_settings: clean });
   if (error) return plainError(error);
-  if ("title" in clean || "points" in clean || "rubric_use" in clean) revalidatePath(`/classes/${courseId}/units`);
+  if ("title" in clean || "points" in clean || "rubric_use" in clean) {
+    revalidatePath(`/classes/${courseId}/units`);
+    revalidatePath(`/classes/${courseId}/materials`);
+  }
   const points = data && typeof data === "object" && "points" in data ? Number((data as { points: unknown }).points) : undefined;
   return { ok: true, points };
 }

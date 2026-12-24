@@ -1,3 +1,4 @@
+import { ClassCrumbs } from "@/app/ui/class-crumbs";
 import { SeeAsStudent } from "@/app/ui/see-as-student";
 import { PageTop } from "@/app/ui/page-top";
 import type { Metadata } from "next";
@@ -17,8 +18,6 @@ import { requireClassTeacher } from "@/lib/class-access";
 import { getClassContent, getClassSkill, type ClassContent, type ClassSkillDetail } from "@/lib/class-content";
 import { proficientLabel, readiness, sharedEditNote, sharedWithLabel, shortPeriod } from "@/lib/class-units";
 import {
-  classPath,
-  classUnitsPath,
   newPassagePath,
   newQuestionPath,
   passageEditPath,
@@ -120,17 +119,7 @@ async function Skill({ courseId, skillId, status, undescribed }: { courseId: str
   return (
     <div className="space-y-6">
       <PageTop>
-        <nav aria-label="Breadcrumb" className="flex flex-wrap items-center gap-1.5 text-sm text-slate-600">
-          <Link href={classPath(courseId)} className="font-medium hover:text-slate-900">
-            {content.course.name}
-          </Link>
-          <span aria-hidden>/</span>
-          <Link href={classUnitsPath(courseId)} className="font-medium hover:text-slate-900">
-            {unit?.title ?? "No unit"}
-          </Link>
-          <span aria-hidden>/</span>
-          <span className="text-slate-900">{skill.title}</span>
-        </nav>
+        <ClassCrumbs content={content} unitId={unit?.id ?? null} item={{ id: skill.id, refId: skill.id, kind: "skill", title: skill.title }} archived={skill.archived} here={skill.title} />
 
         <header className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
           <div className="min-w-0">
