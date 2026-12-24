@@ -17,8 +17,8 @@ export default function ObjectivePage({ params }: PageProps<"/question-bank/[obj
 }
 
 async function ToSkill({ objectiveId }: { objectiveId: string }): Promise<never> {
-  const user = await requireTeacher();
-  const courseId = await homeClassOfSkill(user.id, objectiveId);
+  await requireTeacher();
+  const courseId = await homeClassOfSkill(objectiveId);
   if (!courseId) notFound();
   redirect(skillPath(courseId, objectiveId));
 }

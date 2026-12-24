@@ -42,7 +42,7 @@ test("the admin gives one class quarters, their dates, and a semester grade that
   await theirs.close();
 
   await signIn(page, made.admin);
-  await page.goto("/admin/years");
+  await page.goto("/admin/years/dates");
   const box = page.getByTestId("admin-semesters");
   const picker = box.getByLabel("Give a class its own dates");
   await expect(picker).toBeEnabled();
@@ -70,7 +70,7 @@ test("the admin gives one class quarters, their dates, and a semester grade that
   await rules.getByRole("button", { name: "Apply" }).click();
   await expect(rules.getByTestId("rules-pending")).toHaveCount(0);
 
-  await page.goto("/admin/years");
+  await page.goto("/admin/years/dates");
   const quarters = dates.getByTestId("quarter-dates");
   await quarters.getByLabel("Quarter 1 ends").fill(inDays(4));
   await quarters.getByLabel("Quarter 3 ends").fill(inDays(8));
@@ -139,5 +139,7 @@ test("the pages this added: easy to see at every size", async ({ page, browserNa
   await page.context().clearCookies();
   await signIn(page, made.admin);
   await check(page, "admin-years", "/admin/years");
+  await check(page, "admin-year-dates", "/admin/years/dates");
+  await check(page, "admin-new-classes", "/admin/classes/new");
   await check(page, "admin-grading", "/admin/grading");
 });

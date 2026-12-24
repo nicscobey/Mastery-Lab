@@ -5,6 +5,7 @@ import { MissingDue, okToAssign, useAssignedToast } from "@/app/ui/assign-button
 import { BrowserOnly, DateTimeField, ErrorText } from "@/app/ui/assignment-forms";
 import { primaryButtonClass, secondaryButtonClass } from "@/app/ui/form-styles";
 import { PICK_CATEGORY } from "@/app/ui/item-grading";
+import { NeverSeeIt, useWhoPlan, WhoTable } from "@/app/ui/who";
 import { useFreshAfterSubmit } from "@/app/ui/use-fresh-after-submit";
 import { assignWords } from "@/lib/assign-words";
 import { acceptLateLabWork, createLabAssignments, setLabStudentDeadline, updateLabAssignment, type LabFormState } from "@/lib/lab-actions";
@@ -106,22 +107,27 @@ function LabAssignFields({
   const [state, setState] = useState<LabFormState>(undefined);
   const [pending, startTransition] = useTransition();
   // Nothing ticked in advance: the teacher picks who gets it.
-  const [chosen, setChosen] = useState<string[]>([]);
+  const who = useWhoPlan("lab");
+  const [chosen, setChosen] = useState<string[]>(() => periods.flatMap((p) => (p.id === who.start ? [p.id] : [])));
   const [grading, setGrading] = useState<LabGrading>(defaultGrading ?? "score");
   const graded = grading !== "none";
   const [opensNow, setOpensNow] = useState(true);
   const [opensAt, setOpensAt] = useState<string | null>(null);
   const [dueAt, setDueAt] = useState<string | null>(null);
   const [now] = useState(() => Date.now());
-  const rows = periods.filter((p) => chosen.includes(p.id)).map((p) => ({ label: p.label, opensAt: opensNow ? null : opensAt, dueAt }));
+  const picked = periods.filter((p) => chosen.includes(p.id));
+  const usual = { opensAt: opensNow ? null : opensAt, dueAt };
+  const whoProblem = picked.map((p) => who.problem(p.id, usual, now)).find(Boolean) ?? null;
+  const students = who.count(chosen);
+  const rows = picked.map((p) => ({ label: p.label, opensAt: opensNow ? null : opensAt, dueAt }));
 
   const submit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     const formData = new FormData(e.currentTarget);
-    if (!(await okToAssign(rows, { courseId, kind: "lab", itemId: activityId }))) return;
+    if (!(await okToAssign(rows, { courseId, kind: "lab", itemId: activityId }, students))) return;
     onSubmit();
     startTransition(async () => {
-      const r = await createLabAssignments(courseId, activityId, formData);
+      const r = await createLabAssignments(courseId, activityId, formData, Object.fromEntries(picked.map((p) => [p.id, who.payload(p.id, usual)])));
       setState(r);
       setChosen([]);
       if (r?.assignedIds?.length) assigned(`Assigned to ${r.assignedIds.length} ${r.assignedIds.length === 1 ? "period" : "periods"}`, r.assignedIds);
@@ -174,17 +180,21 @@ function LabAssignFields({
 
       <DateTimeField name="dueAt" label={graded ? "Due" : "Due (optional)"} required={graded} onChange={setDueAt} />
 
+      <WhoTable plan={who} periods={picked} />
+      {rows.length > 0 && <NeverSeeIt plan={who} />}
       <p className="text-sm text-slate-500">Students do an assigned lab in Guided mode.</p>
       {graded && needsCategory && <CategoryFirst />}
       <MissingDue rows={rows} now={now} />
       <ErrorText state={state} />
-      <button type="submit" disabled={pending || rows.length === 0 || (graded && needsCategory)} aria-busy={pending} className={primaryButtonClass}>
+      <button type="submit" disabled={pending || rows.length === 0 || (graded && needsCategory) || whoProblem !== null} aria-busy={pending} className={primaryButtonClass}>
         {pending
           ? "Assigning…"
           : graded && needsCategory
             ? PICK_CATEGORY
-            : assignWords(rows, now).button}
+            : assignWords(rows, now, { students }).button}
       </button>
+      {whoProblem && <p className="text-xs text-slate-600">{whoProblem}</p>}
+      {who.popUp}
     </form>
   );
 }

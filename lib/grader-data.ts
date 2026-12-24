@@ -1,7 +1,7 @@
 import { ALL_PERIODS } from "@/lib/paths";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { testLast, testStudentIds } from "@/lib/test-students-data";
-import type { Mark, RosterStudent } from "@/lib/grader";
+import { groupRoster, type Mark, type RosterStudent } from "@/lib/grader";
 import { readRubric, readRubricUse, rowComments, rowPoints, type RowPoints, type Rubric, type RubricUse } from "@/lib/rubric";
 
 // The grader's data (docs/review/grader.md). The roster loads on the server
@@ -23,12 +23,14 @@ export type GraderGrade = {
   points: unknown;
   comments: unknown;
   total: number | null;
+  /** The teacher's own final score, when it isn't the rubric's. Until every row is scored it waits, and `total` is null. */
+  own: number | null;
   note: string;
   gradedAt: string | null;
   /** Scored before the rubric changed: the rubric and what it was out of then. */
   kept: { outOf: number; rubric: Rubric | null; setsScore: boolean } | null;
   /** Being graded again with the new rubric: what's filled in. The score above stands until it's finished. */
-  regrade: { points: unknown; comments: unknown } | null;
+  regrade: { points: unknown; comments: unknown; own_total?: number | null } | null;
 };
 
 /** What a grade is given with now: the rubric it kept, or the hand-in's. */
@@ -46,8 +48,13 @@ export function gradedBy(grade: GraderGrade | null, handIn: { points: number; ru
   };
 }
 
+/** One student in a group whose hand-in is graded together. */
+export type GroupMember = { id: string; name: string; /** Their own score instead of the group's. */ own: number | null; /** Wasn't there: it doesn't count for them. */ out: boolean };
+
 export type GraderStudent = {
   studentId: string;
+  /** A group's hand-in: its name, who handed it in, and everyone in it. */
+  group: { name: string; by: string; members: GroupMember[] } | null;
   /** The version shown (the newest unless the teacher picked an earlier one). */
   version: GraderVersion;
   /** Every version, newest first. */
@@ -73,6 +80,28 @@ export type GraderStudent = {
   excused: boolean;
 };
 
+/** Everyone the version was handed in for, still in the period. */
+async function loadGroup(supabase: SupabaseClient, assignmentId: string, root: string, name: string): Promise<GraderStudent["group"]> {
+  const { data: same, error } = await supabase.from("hand_in_versions").select("id, student_id").eq("assignment_id", assignmentId).or(`id.eq.${root},source_version_id.eq.${root}`);
+  if (error) throw new Error("Could not load this group.");
+  const ids = same.map((s) => s.student_id as string);
+  const [names, grades, cells] = await Promise.all([
+    supabase.from("profiles").select("id, display_name").in("id", ids),
+    supabase.from("hand_in_grades").select("student_id, member_total").in("version_id", same.map((s) => s.id as string)),
+    supabase.from("hand_in_gradebook_cells").select("student_id, status").eq("hand_in_assignment_id", assignmentId).eq("enrollment_status", "active").in("student_id", ids),
+  ]);
+  if (names.error || grades.error || cells.error) throw new Error("Could not load this group.");
+  const nameOf = new Map(names.data.map((p) => [p.id as string, (p.display_name as string) || "A student"]));
+  const own = new Map(grades.data.map((g) => [g.student_id as string, n(g.member_total)]));
+  return {
+    name,
+    by: nameOf.get(same.find((s) => s.id === root)?.student_id as string) ?? "A student",
+    members: cells.data
+      .map((c) => ({ id: c.student_id as string, name: nameOf.get(c.student_id as string) ?? "A student", own: own.get(c.student_id as string) ?? null, out: c.status === "excused" }))
+      .sort((a, b) => a.name.localeCompare(b.name)),
+  };
+}
+
 const n = (v: unknown) => (v === null || v === undefined ? null : Number(v));
 
 /** One student's work on one period's hand-in. Null when they haven't handed in (or it isn't theirs to see). */
@@ -84,7 +113,7 @@ export async function loadGraderStudent(
 ): Promise<GraderStudent | null> {
   const { data: versions, error } = await supabase
     .from("hand_in_versions")
-    .select("id, version, handed_in_at, late, due_at, page_count, pdf_path")
+    .select("id, version, handed_in_at, late, due_at, page_count, pdf_path, group_name, source_version_id")
     .eq("assignment_id", assignmentId)
     .eq("student_id", studentId)
     .order("version", { ascending: false });
@@ -92,9 +121,12 @@ export async function loadGraderStudent(
   if (!versions?.length) return null;
   const v = (versionId && versions.find((x) => x.id === versionId)) || versions[0];
 
-  const [grade, marks, cell, pages, word, self] = await Promise.all([
-    supabase.from("hand_in_grades").select("rubric_points, rubric_comments, total, note, graded_at, out_of, scored_with, regrade").eq("version_id", v.id).maybeSingle(),
-    supabase.from("hand_in_marks").select("id, page, kind, color, shape, body, number").eq("version_id", v.id).order("created_at"),
+  // A group's score and marks are kept with the version that was handed in.
+  const root = (v.source_version_id as string | null) ?? (v.id as string);
+
+  const [grade, marks, cell, pages, word, self, group] = await Promise.all([
+    supabase.from("hand_in_grades").select("rubric_points, rubric_comments, total, own_total, note, graded_at, out_of, scored_with, regrade").eq("version_id", root).maybeSingle(),
+    supabase.from("hand_in_marks").select("id, page, kind, color, shape, body, number").eq("version_id", root).order("created_at"),
     supabase
       .from("hand_in_gradebook_cells")
       .select("policy_on, late_deduction, late_waived, grade_pct, status")
@@ -105,7 +137,8 @@ export async function loadGraderStudent(
       ? Promise.resolve({ data: [] as { path: string }[], error: null })
       : supabase.from("hand_in_pages").select("path").eq("version_id", v.id).order("position"),
     supabase.from("hand_in_pages").select("original_path, original_name").eq("version_id", v.id).not("original_path", "is", null).order("position"),
-    supabase.from("hand_in_self_scores").select("points").eq("version_id", v.id).maybeSingle(),
+    supabase.from("hand_in_self_scores").select("points").eq("version_id", root).maybeSingle(),
+    v.group_name ? loadGroup(supabase, assignmentId, root, v.group_name as string) : null,
   ]);
   if (grade.error || marks.error || cell.error || pages.error || word.error || self.error) throw new Error("Could not load this student's work.");
 
@@ -148,6 +181,7 @@ export async function loadGraderStudent(
   });
   return {
     studentId,
+    group,
     version: toVersion(v),
     versions: versions.map(toVersion),
     dueAt: (v.due_at as string | null) ?? null,
@@ -161,10 +195,11 @@ export async function loadGraderStudent(
           points: grade.data.rubric_points,
           comments: grade.data.rubric_comments,
           total: n(grade.data.total),
+          own: n(grade.data.own_total),
           note: (grade.data.note as string) ?? "",
           gradedAt: (grade.data.graded_at as string | null) ?? null,
           kept: grade.data.out_of === null ? null : readKept(Number(grade.data.out_of), grade.data.scored_with),
-          regrade: (grade.data.regrade as { points: unknown; comments: unknown } | null) ?? null,
+          regrade: (grade.data.regrade as GraderGrade["regrade"]) ?? null,
         }
       : null,
     selfScore: self.data?.points ?? null,
@@ -241,7 +276,14 @@ export async function loadGraderSetup(
     if (e) throw new Error("Could not load student names.");
     for (const p of data ?? []) names.set(p.id as string, (p.display_name as string) || "A student");
   }
-  const roster: RosterStudent[] = active
+  // Groups that handed in together: which version, and whether this student pressed the button.
+  const versionIds = active.map((c) => c.version_id as string | null).filter((v) => v !== null);
+  const { data: together, error: noGroups } = versionIds.length
+    ? await supabase.from("hand_in_versions").select("id, group_name, source_version_id").in("id", versionIds).not("group_name", "is", null)
+    : { data: [], error: null };
+  if (noGroups) throw new Error("Could not load this period's groups.");
+  const sameAs = new Map((together ?? []).map((v) => [v.id as string, { id: ((v.source_version_id ?? v.id) as string), group: v.group_name as string, by: v.source_version_id === null }]));
+  const students = active
     .map((c) => ({
       studentId: c.student_id as string,
       name: names.get(c.student_id as string) ?? "A student",
@@ -250,8 +292,10 @@ export async function loadGraderSetup(
       excused: c.status === "excused",
       late: c.status === "late" || c.status === "late_score_pending",
       ...(testIds.has(c.student_id as string) && { isTest: true }),
+      same: sameAs.get((c.version_id as string | null) ?? "") ?? null,
     }))
     .sort((a, b) => testLast(a, b) || a.name.localeCompare(b.name) || a.studentId.localeCompare(b.studentId));
+  const roster = groupRoster(students);
   return {
     handIn: {
       id: item.data.id as string,

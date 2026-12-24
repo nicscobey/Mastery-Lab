@@ -1,3 +1,4 @@
+import type { SharedClass } from "@/lib/class-staff";
 import type { TeacherCourse } from "@/lib/classes";
 import { formatSchoolYear } from "@/lib/school-year";
 import { meetsText } from "@/lib/school-years";
@@ -24,6 +25,15 @@ export function toClassYears(raw: unknown): ClassYears {
     copied: Object.fromEntries(Object.entries(r.copied).map(([id, f]) => [id, { name: f.name, schoolYear: f.school_year }])),
   };
 }
+
+/** A class someone else shares, for the lists and menus that have every class. */
+export const asTeacherCourse = (c: SharedClass): TeacherCourse => ({
+  id: c.id, name: c.name, subject: c.subject, schoolYear: c.schoolYear, color: c.color, runs: c.runs, quarters: c.quarters, closedAt: c.closedAt, archived: c.archived,
+  periods: c.periods.map((p) => ({ id: p.id, label: p.label, archived: p.archived, activeStudents: p.students })),
+  activeStudents: c.periods.filter((p) => !p.archived).reduce((n, p) => n + p.students, 0),
+  handedOver: false,
+  shared: { whole: c.allPeriods && c.role !== "helper", main: c.role === "main" ? null : c.main },
+});
 
 export type ClassGroups = {
   /** Years that haven't started, soonest first. */
@@ -69,6 +79,7 @@ export function classLine(c: TeacherCourse, y: ClassYears, where: "ahead" | "now
   const copied = y.copied[c.id];
   const ended = where === "now" ? finishedOn(c, y) : null;
   return [
+    c.shared?.main && `With ${c.shared.main}`,
     periods,
     where === "ahead" && c.activeStudents === 0 ? null : students(c.activeStudents),
     where === "past" && meetsText(c) === "All year" ? null : meetsText(c),

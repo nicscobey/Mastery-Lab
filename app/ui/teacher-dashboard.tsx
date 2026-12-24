@@ -24,6 +24,7 @@ import { HOME_LIMITS, comingUp } from "@/lib/home-items";
 import { waitingBy } from "@/lib/needs-grading";
 import { getWorkToGrade } from "@/lib/needs-grading-data";
 import { NEEDS_GRADING, classNewsPath, classUnitsPath, editClassNewsPath, newClassNewsPath, newPracticePath } from "@/lib/paths";
+import { getReportedQuestions } from "@/lib/help-data";
 import { getDatedWork, getHomeGrading, getNeedsAttention, getTeacherDay, type GradingRow } from "@/lib/teacher-home-data";
 import { getCompletedTutorials } from "@/lib/tutorials";
 
@@ -31,20 +32,23 @@ import { getCompletedTutorials } from "@/lib/tutorials";
 // today, then what's waiting for them. Each group shows a few and "See all".
 // Rendered inside Home's <Suspense> boundary.
 export async function TeacherDashboard({ userId, displayName, note }: { userId: string; displayName: string; note?: React.ReactNode }) {
-  const [setup, tutorials, day, work, toGrade, grading, attention, news, moved] = await Promise.all([
+  const [setup, tutorials, day, work, toGrade, grading, attention, news, reported, moved] = await Promise.all([
     getTeacherSetup(userId),
     getCompletedTutorials(),
     getTeacherDay(),
     getDatedWork(),
     getWorkToGrade(),
     getHomeGrading(),
-    getNeedsAttention(userId),
+    getNeedsAttention(),
     getTeacherPosts(),
+    getReportedQuestions(),
     getMovedClasses(),
   ]);
   const showTour = !tutorials.has("teacher_home");
   // Practice and skills are made inside a class: with one class, go straight there.
   const courseIds = [...new Set(day.map((p) => p.courseId))];
+  // A class to help with can be all they have: Home is about it then, not about setting one up.
+  const hasClass = setup.hasClass || day.length > 0;
   const onlyClass = courseIds.length === 1 ? courseIds[0] : null;
   const now = new Date().getTime();
 
@@ -60,7 +64,7 @@ export async function TeacherDashboard({ userId, displayName, note }: { userId: 
             </p>
           </div>
           <div className="flex flex-wrap gap-2">
-            {setup.hasClass && (
+            {hasClass && (
               <Link href={newClassNewsPath()} className={secondaryButtonClass}>
                 Post class news
               </Link>
@@ -76,10 +80,10 @@ export async function TeacherDashboard({ userId, displayName, note }: { userId: 
       {note}
       <MovedToYou moves={moved} waiting={toGrade && waitingBy(toGrade, "courseId")} />
       <NewClasses userId={userId} />
-      <GettingStarted setup={setup} onlyClass={onlyClass} />
+      {(setup.hasClass || !hasClass) && <GettingStarted setup={setup} onlyClass={onlyClass} />}
       {toGrade && <ShareToGrade byClass={waitingBy(toGrade, "courseId")} />}
       <SchoolCalendarAttention teacherId={userId} />
-      {setup.hasClass && (
+      {hasClass && (
         <HomeColumns
           main={
             <>
@@ -91,7 +95,12 @@ export async function TeacherDashboard({ userId, displayName, note }: { userId: 
           }
           side={
             <>
-              <NeedsAttention rows={attention.rows} dismissed={attention.dismissed.length} order={4} />
+              <NeedsAttention
+                rows={attention.rows}
+                reported={reported && reported.filter((q) => !q.dismissed)}
+                dismissed={attention.dismissed.length + (reported ?? []).filter((q) => q.dismissed).length}
+                order={4}
+              />
               <LatestNews posts={news.posts} />
             </>
           }

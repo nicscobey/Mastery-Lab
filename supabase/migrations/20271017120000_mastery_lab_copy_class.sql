@@ -54,6 +54,175 @@ grant select on public.class_copy_items to authenticated;
 create policy class_copy_items_select on public.class_copy_items for select to authenticated
   using (exists (select 1 from public.class_copies k where k.id = copy_id and k.teacher_id = (select auth.uid())));
 
+-- A copy can be another teacher's: a class that was handed over keeps its first teacher_id, and its new teacher copies
+-- it into one of their own. So where a skill or question came from may be somebody else's.
+alter table public.learning_objectives drop constraint learning_objectives_copied_from_fk,
+  add constraint learning_objectives_copied_from_fk foreign key (copied_from_id) references public.learning_objectives (id) on delete restrict;
+alter table public.questions drop constraint questions_copied_from_fk,
+  add constraint questions_copied_from_fk foreign key (copied_from_id) references public.questions (id) on delete restrict;
+
+-- As before, but what's made belongs to the class it goes into.
+CREATE OR REPLACE FUNCTION private.copy_video(p_video_id uuid, p_course_id uuid, p_unit_id uuid, p_title text, p_position integer)
+ RETURNS uuid
+ LANGUAGE plpgsql
+ SET search_path TO ''
+AS $function$
+declare
+  v_src   public.videos;
+  v_id    uuid;
+  v_count integer;
+  v_q     public.video_questions;
+  v_new_q uuid;
+  v_owner uuid := (select co.teacher_id from public.courses co where co.id = p_course_id);
+begin
+  select * into v_src from public.videos v where v.id = p_video_id;
+  insert into public.videos (teacher_id, title, source, url, provider_id, thumbnail_url, duration_seconds,
+                             start_seconds, end_seconds, note, skip_mode, max_speed, captions_on,
+                             tries_per_question, later_try_credit, show_answer_after, rewatch_with_answers, from_canvas)
+  values (v_owner, left(coalesce(p_title, v_src.title), 200), v_src.source, v_src.url, v_src.provider_id,
+          v_src.thumbnail_url, v_src.duration_seconds, v_src.start_seconds, v_src.end_seconds, v_src.note,
+          v_src.skip_mode, v_src.max_speed, v_src.captions_on,
+          v_src.tries_per_question, v_src.later_try_credit, v_src.show_answer_after, v_src.rewatch_with_answers, v_src.from_canvas)
+  returning id into v_id;
+
+  -- Its questions, choices and keys (a skill tag stays only if the skill is in the new class).
+  for v_q in select * from public.video_questions q where q.video_id = p_video_id order by q.at_seconds, q.created_at loop
+    insert into public.video_questions (video_id, teacher_id, at_seconds, kind, graded, prompt, points, objective_id,
+                                        rewatch_from, feedback, bank_question_id, prompt_html, feedback_html)
+    values (v_id, v_owner, v_q.at_seconds, v_q.kind, v_q.graded, v_q.prompt, v_q.points,
+            case when v_q.objective_id is not null and private.skill_in_course(v_q.objective_id, p_course_id)
+                 then v_q.objective_id end,
+            v_q.rewatch_from, v_q.feedback, v_q.bank_question_id, v_q.prompt_html, v_q.feedback_html)
+    returning id into v_new_q;
+    insert into public.video_question_choices (question_id, body, position, body_html)
+    select v_new_q, c.body, c.position, c.body_html from public.video_question_choices c where c.question_id = v_q.id;
+    insert into public.video_question_keys (question_id, teacher_id, correct_choice_id)
+    select v_new_q, v_owner, nc.id
+      from public.video_question_keys k
+      join public.video_question_choices oc on oc.id = k.correct_choice_id
+      join public.video_question_choices nc on nc.question_id = v_new_q and nc.position = oc.position
+     where k.question_id = v_q.id;
+    insert into public.video_question_number_keys (question_id, teacher_id, spec)
+    select v_new_q, v_owner, k.spec
+      from public.video_question_number_keys k where k.question_id = v_q.id;
+    insert into public.video_question_pictures (question_id, id, teacher_id, place, path, width, height, alt_text, bytes)
+    select v_new_q, p.id, v_owner, p.place, p.path, p.width, p.height, p.alt_text, p.bytes
+      from public.video_question_pictures p where p.question_id = v_q.id;
+  end loop;
+
+  select count(*)::int into v_count from public.activities a
+   where a.course_id = p_course_id and a.unit_id is not distinct from p_unit_id;
+  if p_position is not null and p_position between 1 and v_count then
+    update public.activities a set position = a.position + 1
+     where a.course_id = p_course_id and a.unit_id is not distinct from p_unit_id and a.position >= p_position;
+  end if;
+  insert into public.activities (teacher_id, course_id, unit_id, position, kind, video_id, category_id)
+  values (v_owner, p_course_id, p_unit_id,
+          case when p_position is not null and p_position between 1 and v_count then p_position else v_count + 1 end,
+          'video', v_id,
+          (select a.category_id from public.activities a
+            where a.video_id = p_video_id and a.course_id = p_course_id));
+  perform private.renumber_activities(p_course_id, p_unit_id);
+  return v_id;
+end;
+$function$;
+
+CREATE OR REPLACE FUNCTION private.copy_hand_in(p_hand_in_id uuid, p_course_id uuid, p_unit_id uuid, p_title text, p_position integer)
+ RETURNS uuid
+ LANGUAGE plpgsql
+ SET search_path TO ''
+AS $function$
+declare
+  v_item  public.hand_ins;
+  v_id    uuid;
+  v_count integer;
+  v_owner uuid := (select co.teacher_id from public.courses co where co.id = p_course_id);
+begin
+  select * into v_item from public.hand_ins h where h.id = p_hand_in_id;
+  if v_item.id is null or v_owner is null then
+    perform private.deny();
+  end if;
+  insert into public.hand_ins (teacher_id, title, instructions, instructions_html, points, rubric, rubric_look, photo_sharpness, file_types)
+  values (v_owner, left(coalesce(p_title, v_item.title), 200), v_item.instructions, v_item.instructions_html, v_item.points,
+          v_item.rubric, v_item.rubric_look, v_item.photo_sharpness, v_item.file_types)
+  returning id into v_id;
+  insert into public.hand_in_rubrics (hand_in_id, teacher_id, rubric_id, rubric, sets_score, show_before, show_total, self_score)
+  select v_id, v_owner, (select r.id from public.rubrics r where r.id = u.rubric_id and r.course_id = p_course_id),
+         u.rubric, u.sets_score, u.show_before, u.show_total, u.self_score
+    from public.hand_in_rubrics u where u.hand_in_id = v_item.id;
+  select count(*)::int into v_count from public.activities a
+   where a.course_id = p_course_id and a.unit_id is not distinct from p_unit_id;
+  if p_position is not null and p_position between 1 and v_count then
+    update public.activities a set position = a.position + 1
+     where a.course_id = p_course_id and a.unit_id is not distinct from p_unit_id and a.position >= p_position;
+  end if;
+  insert into public.activities (teacher_id, course_id, unit_id, position, kind, hand_in_id)
+  values (v_owner, p_course_id, p_unit_id,
+          case when p_position is not null and p_position between 1 and v_count then p_position else v_count + 1 end,
+          'handin', v_id);
+  perform private.renumber_activities(p_course_id, p_unit_id);
+  return v_id;
+end;
+$function$;
+
+CREATE OR REPLACE FUNCTION private.copy_resource(p_resource_id uuid, p_course_id uuid, p_unit_id uuid, p_title text, p_position integer)
+ RETURNS uuid
+ LANGUAGE plpgsql
+ SET search_path TO ''
+AS $function$
+declare
+  v_id    uuid;
+  v_count integer;
+  v_r     public.resources;
+  v_owner uuid := (select co.teacher_id from public.courses co where co.id = p_course_id);
+begin
+  select * into v_r from public.resources r where r.id = p_resource_id;
+  insert into public.resources (teacher_id, title, body_html, body_text, visible)
+  values (v_owner, left(p_title, 200), v_r.body_html, v_r.body_text, false)
+  returning id into v_id;
+  select count(*)::int into v_count from public.activities a
+   where a.course_id = p_course_id and a.unit_id is not distinct from p_unit_id;
+  if p_position is not null and p_position between 1 and v_count then
+    update public.activities a set position = a.position + 1
+     where a.course_id = p_course_id and a.unit_id is not distinct from p_unit_id and a.position >= p_position;
+  end if;
+  insert into public.activities (teacher_id, course_id, unit_id, position, kind, resource_id)
+  values (v_owner, p_course_id, p_unit_id,
+          case when p_position is not null and p_position between 1 and v_count then p_position else v_count + 1 end,
+          'resource', v_id);
+  perform private.renumber_activities(p_course_id, p_unit_id);
+  return v_id;
+end;
+$function$;
+
+CREATE OR REPLACE FUNCTION private.tg_content_file_uses()
+ RETURNS trigger
+ LANGUAGE plpgsql
+ SET search_path TO ''
+AS $function$
+declare
+  v_kind   text := TG_ARGV[0];
+  v_column text := coalesce(TG_ARGV[1], 'instructions_html');
+  v_had    uuid[];
+begin
+  if TG_OP = 'DELETE' then
+    delete from public.content_file_uses u where u.item_kind = v_kind and u.item_id = old.id;
+    return old;
+  end if;
+  -- A file that came with a copied class stays, also when the two teachers no longer share one.
+  select coalesce(array_agg(u.file_id), '{}') into v_had from public.content_file_uses u where u.item_kind = v_kind and u.item_id = new.id;
+  delete from public.content_file_uses u where u.item_kind = v_kind and u.item_id = new.id;
+  insert into public.content_file_uses (file_id, item_kind, item_id, teacher_id)
+  select f.id, v_kind, new.id, new.teacher_id
+    from public.content_files f
+   where (private.works_with(new.teacher_id, f.teacher_id) or f.id = any (v_had)
+          or exists (select 1 from public.content_file_uses u where u.file_id = f.id and u.teacher_id = new.teacher_id))
+     and f.id in (select private.content_file_ids(to_jsonb(new) ->> v_column))
+  on conflict do nothing;
+  return new;
+end;
+$function$;
+
 create or replace function private.tg_no_delete()
 returns trigger
 language plpgsql
@@ -152,6 +321,7 @@ as $$
 declare
   v_id  uuid := private.copied(p_copy_id, 'skill', p_skill_id);
   v_src public.learning_objectives;
+  v_owner uuid := (select co.teacher_id from public.courses co where co.id = p_course_id);
 begin
   if v_id is not null then
     return v_id;
@@ -164,10 +334,10 @@ begin
   end if;
   select * into v_src from public.learning_objectives lo where lo.id = p_skill_id for share;
   insert into public.learning_objectives (teacher_id, course_id, unit_id, position, code, title, description, copied_from_id)
-  values (v_src.teacher_id, p_course_id, p_unit_id, private.skill_count(p_course_id, p_unit_id, null) + 1, v_src.code, v_src.title, v_src.description, v_src.id)
+  values (v_owner, p_course_id, p_unit_id, private.skill_count(p_course_id, p_unit_id, null) + 1, v_src.code, v_src.title, v_src.description, v_src.id)
   returning id into v_id;
   insert into public.class_copy_items (copy_id, kind, source_id, target_id) values (p_copy_id, 'skill', p_skill_id, v_id);
-  perform private.copy_questions(p_copy_id, p_skill_id, v_id, v_src.teacher_id);
+  perform private.copy_questions(p_copy_id, p_skill_id, v_id, v_owner);
   return v_id;
 end;
 $$;
@@ -180,6 +350,7 @@ set search_path = ''
 as $$
 declare
   a        public.activities;
+  v_owner  uuid := (select co.teacher_id from public.courses co where co.id = p_course_id);
   v_id     uuid;             -- the practice, test and so on
   v_act    uuid;             -- its place in the unit
   v_pos    integer := coalesce((select max(x.position) from public.activities x where x.course_id = p_course_id and x.unit_id is not distinct from p_unit_id), 0) + 1;
@@ -199,13 +370,13 @@ begin
     end if;
     -- Ready while it's placed, so the class's defaults for a new practice don't write over its settings.
     insert into public.reviews
-    select (jsonb_populate_record(null::public.reviews, to_jsonb(x) || jsonb_build_object('id', gen_random_uuid(), 'status', 'published', 'published_at', now()))).*
+    select (jsonb_populate_record(null::public.reviews, to_jsonb(x) || jsonb_build_object('id', gen_random_uuid(), 'teacher_id', v_owner, 'status', 'published', 'published_at', now()))).*
       from public.reviews x where x.id = a.review_id
     returning id into v_id;
-    insert into public.activities (teacher_id, course_id, unit_id, position, kind, review_id) values (a.teacher_id, p_course_id, p_unit_id, v_pos, 'practice', v_id) returning id into v_act;
+    insert into public.activities (teacher_id, course_id, unit_id, position, kind, review_id) values (v_owner, p_course_id, p_unit_id, v_pos, 'practice', v_id) returning id into v_act;
     for r in select ro.objective_id, ro.position from public.review_objectives ro where ro.review_id = a.review_id order by ro.position loop
       insert into public.review_objectives (review_id, objective_id, teacher_id, position)
-      values (v_id, private.copy_skill_in(p_copy_id, r.objective_id, p_course_id, p_unit_id), a.teacher_id, r.position);
+      values (v_id, private.copy_skill_in(p_copy_id, r.objective_id, p_course_id, p_unit_id), v_owner, r.position);
     end loop;
     if exists (select 1 from public.reviews x where x.id = a.review_id and x.status = 'draft') or private.review_publication_failures(v_id) is not null then
       update public.reviews x set status = 'draft', published_at = null where x.id = v_id;
@@ -218,14 +389,14 @@ begin
     end if;
     perform private.allow_test_writes();
     insert into public.learning_objectives (teacher_id, title, course_id, unit_id, position, kind)
-    values (a.teacher_id, 'Only on this assessment', p_course_id, null, 1, 'test_only') returning id into v_skill;
+    values (v_owner, 'Only on this assessment', p_course_id, null, 1, 'test_only') returning id into v_skill;
     insert into public.class_copy_items (copy_id, kind, source_id, target_id) values (p_copy_id, 'test_skill', v_test.test_only_objective_id, v_skill);
-    perform private.copy_questions(p_copy_id, v_test.test_only_objective_id, v_skill, a.teacher_id);
+    perform private.copy_questions(p_copy_id, v_test.test_only_objective_id, v_skill, v_owner);
     insert into public.assessments
     select (jsonb_populate_record(null::public.assessments, to_jsonb(v_test) || jsonb_build_object(
-              'id', gen_random_uuid(), 'test_only_objective_id', v_skill, 'status', 'published', 'created_at', now(), 'updated_at', now()))).*
+              'id', gen_random_uuid(), 'teacher_id', v_owner, 'test_only_objective_id', v_skill, 'status', 'published', 'created_at', now(), 'updated_at', now()))).*
     returning id into v_id;
-    insert into public.activities (teacher_id, course_id, unit_id, position, kind, assessment_id) values (a.teacher_id, p_course_id, p_unit_id, v_pos, 'test', v_id) returning id into v_act;
+    insert into public.activities (teacher_id, course_id, unit_id, position, kind, assessment_id) values (v_owner, p_course_id, p_unit_id, v_pos, 'test', v_id) returning id into v_act;
     update public.assessments t set status = v_test.status where t.id = v_id and v_test.status <> 'published';
     for r in select i.*, q.objective_id as from_skill from public.assessment_items i left join public.questions q on q.id = i.question_id
               where i.assessment_id = v_test.id order by i.position loop
@@ -235,14 +406,14 @@ begin
         perform private.copy_skill_in(p_copy_id, r.from_skill, p_course_id, p_unit_id);
       end if;
       insert into public.assessment_items (assessment_id, teacher_id, position, kind, question_id, objective_id, draw_count, points)
-      select v_id, a.teacher_id, r.position, r.kind, case when r.kind = 'question' then private.copied(p_copy_id, 'question', r.question_id) end,
+      select v_id, v_owner, r.position, r.kind, case when r.kind = 'question' then private.copied(p_copy_id, 'question', r.question_id) end,
              case when r.kind = 'random' then v_skill end, r.draw_count, r.points
        -- A question put away since isn't copied.
        where r.kind = 'random' or private.copied(p_copy_id, 'question', r.question_id) is not null;
     end loop;
     -- Questions saved for the test stay out of practice until it's been given again.
     insert into public.assessment_question_holds (question_id, assessment_id, teacher_id, waiting)
-    select i.target_id, v_id, a.teacher_id, h.waiting and h.released_at is null
+    select i.target_id, v_id, v_owner, h.waiting and h.released_at is null
       from public.assessment_question_holds h
       join public.class_copy_items i on i.copy_id = p_copy_id and i.kind = 'question' and i.source_id = h.question_id and not i.kept
       join public.assessment_items ai on ai.assessment_id = v_id and ai.question_id = i.target_id
@@ -254,6 +425,8 @@ begin
       return null;
     end if;
     v_id := private.copy_video(a.video_id, p_course_id, p_unit_id, null, null);
+    -- The bank question it came from stays with the teacher whose it is.
+    update public.video_questions q set bank_question_id = null where q.video_id = v_id and a.teacher_id <> v_owner and q.bank_question_id is not null;
     for r in
       select n.id, o.objective_id, o.bank_question_id
         from (select q.*, row_number() over (order by q.at_seconds, q.created_at, q.id) as n from public.video_questions q where q.video_id = a.video_id) o
@@ -281,16 +454,16 @@ begin
     update public.resources n set visible = x.visible and p_unit_id is not null, pinned_at = x.pinned_at from public.resources x where n.id = v_id and x.id = a.resource_id;
 
   elsif a.kind = 'lab' then
-    insert into public.activities (teacher_id, course_id, unit_id, position, kind, lab_id) values (a.teacher_id, p_course_id, p_unit_id, v_pos, 'lab', a.lab_id) returning id into v_act;
+    insert into public.activities (teacher_id, course_id, unit_id, position, kind, lab_id) values (v_owner, p_course_id, p_unit_id, v_pos, 'lab', a.lab_id) returning id into v_act;
 
   else
     insert into public.unit_notes
     select (jsonb_populate_record(null::public.unit_notes, to_jsonb(x) || jsonb_build_object(
-              'id', gen_random_uuid(), 'created_at', now(), 'updated_at', now(), 'visible', x.visible and p_unit_id is not null,
+              'id', gen_random_uuid(), 'teacher_id', v_owner, 'created_at', now(), 'updated_at', now(), 'visible', x.visible and p_unit_id is not null,
               'starts_on', x.starts_on + p_days, 'ends_on', x.ends_on + p_days))).*
       from public.unit_notes x where x.id = a.note_id
     returning id into v_id;
-    insert into public.activities (teacher_id, course_id, unit_id, position, kind, note_id) values (a.teacher_id, p_course_id, p_unit_id, v_pos, a.kind, v_id) returning id into v_act;
+    insert into public.activities (teacher_id, course_id, unit_id, position, kind, note_id) values (v_owner, p_course_id, p_unit_id, v_pos, a.kind, v_id) returning id into v_act;
   end if;
 
   if v_act is null then
@@ -323,7 +496,7 @@ declare
 begin
   if v_id is null then
     insert into public.rubrics (teacher_id, course_id, rubric, copied_from)
-    select r.teacher_id, p_course_id, r.rubric, (select left(co.name || ', ' || replace(co.school_year, '-', '–'), 200) from public.courses co where co.id = r.course_id)
+    select (select co.teacher_id from public.courses co where co.id = p_course_id), p_course_id, r.rubric, (select left(co.name || ', ' || replace(co.school_year, '-', '–'), 200) from public.courses co where co.id = r.course_id)
       from public.rubrics r where r.id = p_rubric_id and r.archived_at is null
     returning id into v_id;
     if v_id is not null then
@@ -363,13 +536,15 @@ begin
       union all select t.class_id, to_jsonb(t), t.opens_at, t.due_at from public.hand_in_assignments t where a.kind = 'handin' and t.hand_in_id = a.hand_in_id and t.archived_at is null
       union all select t.class_id, to_jsonb(t), t.opens_at, t.due_at from public.lab_assignments t where a.kind = 'lab' and t.activity_id = a.id and t.archived_at is null) x
       join public.classes k on k.id = x.class_id
+     -- Work for only some students (a make-up, say) was for them: it comes without dates.
+     where not exists (select 1 from public.work_recipients w where w.assignment_id = (x.j ->> 'id')::uuid and w.mode = 'only')
      order by (lower(btrim(coalesce(k.section, ''))) = c.label) desc, k.section, k.id limit 1;
     if s.class_id is null or private.days_later(s.ends_at, p_days, p_zone) <= now() then
       continue;
     end if;
     v_id := gen_random_uuid();
     -- Every date moves; what happened to the old one (released, closed early, excused) doesn't come.
-    s.j := s.j || jsonb_build_object('id', v_id, 'class_id', c.id, 'created_at', now(),
+    s.j := s.j || jsonb_build_object('id', v_id, 'teacher_id', n.teacher_id, 'class_id', c.id, 'created_at', now(),
              'opens_at', private.days_later(s.opens_at, p_days, p_zone),
              'due_at', private.days_later((s.j ->> 'due_at')::timestamptz, p_days, p_zone),
              'closes_at', private.days_later((s.j ->> 'closes_at')::timestamptz, p_days, p_zone),
@@ -429,8 +604,9 @@ as $$
    where co.id = p_course_id;
 $$;
 
--- The copying itself: everything, some units, or some things. Both classes are the same teacher's; who's asking is
--- the caller's to check (copy_class; and moving a class to another teacher, which an admin does).
+-- The copying itself: everything, some units, or some things. What's made belongs to the class copied into, which may be
+-- another teacher's (a class that was handed over keeps its first teacher_id). Who's asking is the caller's to check
+-- (copy_class; and moving a class to another teacher, which an admin does).
 create function private.copy_course(p_from_id uuid, p_course_id uuid, p_unit_ids uuid[] default null, p_with_dates boolean default true,
                                     p_activity_ids uuid[] default null)
 returns jsonb
@@ -461,8 +637,8 @@ begin
   perform 1 from public.courses co where co.id in (p_from_id, p_course_id) order by co.id for no key update;
   select * into v_from from public.courses co where co.id = p_from_id;
   select * into v_to from public.courses co where co.id = p_course_id;
-  v_uid := v_from.teacher_id;
-  if v_from.id is null or v_to.id is null or v_to.teacher_id <> v_uid then
+  v_uid := v_to.teacher_id;
+  if v_from.id is null or v_to.id is null then
     perform private.deny();
   end if;
   if v_to.closed_at is not null or v_to.archived_at is not null then
@@ -581,7 +757,7 @@ begin
      and exists (select 1 from public.review_objectives ro where ro.objective_id = q.objective_id);
   -- "Put with" links between a resource and other work, when both came.
   insert into public.resource_links (resource_id, activity_id, teacher_id, position)
-  select ri.target_id, ai.target_id, l.teacher_id, l.position
+  select ri.target_id, ai.target_id, v_uid, l.position
     from public.resource_links l
     join public.class_copy_items ri on ri.copy_id = v_copy and ri.kind = 'resource' and ri.source_id = l.resource_id
     join public.class_copy_items ai on ai.copy_id = v_copy and ai.kind = 'activity' and ai.source_id = l.activity_id
@@ -618,6 +794,20 @@ begin
     end loop;
   end if;
   perform private.renumber_skills(v_to.id, null);
+  -- The files it shows, also those of the teacher the class was handed over from.
+  insert into public.content_file_uses (file_id, item_kind, item_id, teacher_id)
+  select u.file_id, u.item_kind, i.target_id, v_uid
+    from public.class_copy_items i
+    join public.content_file_uses u on u.item_id = i.source_id
+     and u.item_kind = case i.kind when 'practice' then 'review' when 'test' then 'assessment' when 'handin' then 'hand_in' else i.kind end
+   where i.copy_id = v_copy and not i.kept
+  union
+  select u.file_id, u.item_kind, y.id, v_uid
+    from public.course_syllabi y
+    join public.course_syllabi f on f.course_id = v_from.id and f.body_html = y.body_html
+    join public.content_file_uses u on u.item_kind = 'syllabus' and u.item_id = f.id
+   where v_whole and y.course_id = v_to.id
+  on conflict do nothing;
 
   v_result := (select jsonb_build_object(
       'units', count(*) filter (where i.kind = 'unit' and not i.kept), 'items', count(*) filter (where i.kind = 'activity'),
@@ -630,7 +820,19 @@ begin
 end;
 $$;
 
--- "Copy in a past class", "Only some units", and "Copy into…" on one thing: between the teacher's own classes.
+-- The classes that are a teacher's to copy: their own, and those they have every period of as main or co-teacher.
+create function private.whole_course_ids(p_teacher_id uuid)
+returns setof uuid
+language sql
+stable
+set search_path = ''
+as $$
+  select co.id from public.courses co where co.teacher_id = p_teacher_id
+  union
+  select s.course_id from private.staff_periods(p_teacher_id) s where s.all_periods and s.role in ('main', 'co_teacher');
+$$;
+
+-- "Copy in a past class", "Only some units", and "Copy into…" on one thing: between classes that are both the teacher's.
 create function public.copy_class(p_from_id uuid, p_course_id uuid, p_unit_ids uuid[] default null, p_with_dates boolean default true, p_activity_ids uuid[] default null)
 returns jsonb
 language plpgsql
@@ -640,7 +842,7 @@ as $$
 declare
   v_uid uuid := private.require_role('teacher');
 begin
-  if (select count(*) from public.courses co where co.id in (p_from_id, p_course_id) and co.teacher_id = v_uid)
+  if (select count(*) from private.whole_course_ids(v_uid) x(id) where x.id in (p_from_id, p_course_id))
      <> (case when p_from_id = p_course_id then 1 else 2 end) then
     perform private.deny();
   end if;
@@ -746,7 +948,7 @@ as $$
 declare
   v_uid uuid := private.require_role('teacher');
 begin
-  if not exists (select 1 from public.class_copies x where x.id = p_copy_id and x.teacher_id = v_uid) then
+  if not exists (select 1 from public.class_copies x where x.id = p_copy_id and x.course_id in (select private.whole_course_ids(v_uid))) then
     perform private.deny();
   end if;
   perform private.undo_copy(p_copy_id);
@@ -762,8 +964,11 @@ security definer
 set search_path = ''
 as $$
 declare
-  v_uid uuid := private.require_course_teacher(p_course_id);
+  v_uid uuid := private.require_role('teacher');
 begin
+  if not exists (select 1 from private.whole_course_ids(v_uid) x(id) where x.id = p_course_id) then
+    perform private.deny();
+  end if;
   return jsonb_build_object(
     'classes', (select coalesce(jsonb_agg(jsonb_build_object(
                          'id', co.id, 'name', co.name, 'school_year', co.school_year, 'color', co.color,
@@ -774,7 +979,7 @@ begin
                                      from public.units u where u.course_id = co.id))
                          order by co.school_year desc, co.name, co.id), '[]'::jsonb)
                   from public.courses co
-                 where co.teacher_id = v_uid and co.id <> p_course_id
+                 where co.id in (select private.whole_course_ids(v_uid)) and co.id <> p_course_id
                    and (exists (select 1 from public.activities a where a.course_id = co.id) or exists (select 1 from public.units u where u.course_id = co.id))),
     'last', (select jsonb_build_object('id', k.id, 'from', f.name, 'school_year', f.school_year, 'created_at', k.created_at, 'whole', k.whole, 'with_dates', k.with_dates, 'result', k.result)
                from public.class_copies k join public.courses f on f.id = k.from_id
@@ -803,15 +1008,16 @@ begin
     'years', (select coalesce(jsonb_agg(jsonb_build_object('school_year', t.school_year, 'starts_on', t.starts_on, 's1_ends_on', t.s1_ends_on, 'ends_on', t.ends_on)
                                         order by t.school_year), '[]'::jsonb)
                 from public.term_dates t where t.course_id is null
-                 and exists (select 1 from public.courses co where co.teacher_id = v_uid and co.school_year = t.school_year)),
+                 and exists (select 1 from public.courses co where co.school_year = t.school_year
+                               and (co.teacher_id = v_uid or co.id in (select s.course_id from private.staff_periods(v_uid) s)))),
     'empty', (select coalesce(jsonb_agg(co.id), '[]'::jsonb) from public.courses co
-               where co.teacher_id = v_uid and co.archived_at is null and co.closed_at is null
+               where co.id in (select private.whole_course_ids(v_uid)) and co.archived_at is null and co.closed_at is null
                  and not exists (select 1 from public.activities a where a.course_id = co.id)
                  and not exists (select 1 from public.units u where u.course_id = co.id)
                  and not exists (select 1 from public.learning_objectives lo where lo.course_id = co.id)),
     'copied', (select coalesce(jsonb_object_agg(k.course_id, jsonb_build_object('name', f.name, 'school_year', f.school_year)), '{}'::jsonb)
                  from (select distinct on (x.course_id) x.course_id, x.from_id from public.class_copies x
-                        where x.teacher_id = v_uid and x.whole and x.undone_at is null order by x.course_id, x.created_at desc) k
+                        where x.course_id in (select private.whole_course_ids(v_uid)) and x.whole and x.undone_at is null order by x.course_id, x.created_at desc) k
                  join public.courses f on f.id = k.from_id));
 end;
 $$;
@@ -821,7 +1027,7 @@ revoke all on function
   private.copy_questions(uuid, uuid, uuid, uuid), private.copy_skill_in(uuid, uuid, uuid, uuid),
   private.copy_activity(uuid, uuid, uuid, uuid, integer), private.copy_rubric_in(uuid, uuid, uuid),
   private.copy_dates(uuid, uuid, integer, text), private.course_choices(public.courses), private.set_course_choices(uuid, jsonb),
-  private.copy_course(uuid, uuid, uuid[], boolean, uuid[]), private.undo_copy(uuid),
+  private.copy_course(uuid, uuid, uuid[], boolean, uuid[]), private.undo_copy(uuid), private.whole_course_ids(uuid),
   public.copy_class(uuid, uuid, uuid[], boolean, uuid[]), public.undo_class_copy(uuid), public.class_copy_choices(uuid), public.my_class_years()
   from public, anon, authenticated, service_role;
 grant execute on function

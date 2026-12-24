@@ -79,6 +79,12 @@ export function rubricShare(r: Rubric, points: RowPoints, worth: number): number
   const sum = rowsSum(points);
   return sum === null || rowsLeft(r, points) > 0 ? null : Math.min(worth, cents((sum / rubricTotal(r)) * worth));
 }
+/** What the rubric gave, when the teacher made the final score something else; null when they're the same, or a row has no score. `worth`: a question's points, which the rubric is scaled to. */
+export function overridden(r: Rubric, points: RowPoints, final: number | null, worth?: number): number | null {
+  const gave = rowsLeft(r, points) > 0 ? null : worth === undefined ? rowsSum(points) : rubricShare(r, points, worth);
+  // A cent apart is the database rounding a question's share the other way.
+  return final === null || gave === null || Math.abs(gave - final) < 0.011 ? null : gave;
+}
 /** Points lined up with a rubric's rows, whatever was stored. */
 export const rowPoints = (r: { rows: unknown[] }, value: unknown): RowPoints =>
   r.rows.map((_, i) => {

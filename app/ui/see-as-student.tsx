@@ -1,6 +1,6 @@
 "use client";
 
-import { useClassClosed } from "@/app/ui/closed-class";
+import { useClassRole } from "@/app/ui/class-role";
 import { useEffect, useRef, useState } from "react";
 import { secondaryButtonClass } from "@/app/ui/form-styles";
 import { useOpenWork } from "@/app/ui/open-work";
@@ -15,7 +15,7 @@ const NOT_OPEN = "Student view didn't open. Try again.";
  * (docs/student-view-design.md). `off` says why it can't be used yet.
  */
 export function SeeAsStudent({ off }: { off?: string }) {
-  const closed = useClassClosed();
+  const { canEdit } = useClassRole();
   const ready = useInBrowser();
   const [opening, setOpening] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -45,7 +45,7 @@ export function SeeAsStudent({ off }: { off?: string }) {
     return () => window.removeEventListener("pageshow", back);
   }, []);
 
-  if (closed) return null;
+  if (!canEdit) return null;
   return (
     <span className="inline-flex flex-wrap items-center gap-2">
       <button type="button" className={secondaryButtonClass} disabled={!ready || opening || Boolean(off)} onClick={() => void open()} data-testid="see-as-student">

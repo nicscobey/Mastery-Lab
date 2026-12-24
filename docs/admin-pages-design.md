@@ -1,7 +1,7 @@
 # The Admin pages (Dec 24, 2026)
 
-Drawings and approval: Nic, Dec 24, 2026. Admin has four tabs: **People**, **Classes**,
-**School years** and **Grading**. This page covers People, and what admins can and can't see.
+Drawings and approval: Nic, Dec 24, 2026. Admin has **People**, **Classes**,
+**School years**, **Grading** and **Problems and ideas** (`docs/help-design.md`). This page covers People, and what admins can and can't see.
 Section 7 covers Classes, on top of co-teachers. School years
 and "+ New classes" are designed with the school years work.
 

@@ -37,10 +37,9 @@ export default function ReadResourcePage({ params }: PageProps<"/resources/[reso
 
 async function Read({ resourceId }: { resourceId: string }) {
   const user = await requireUser();
-  const userId = user.id;
   // Before the text: a change in between is noticed, not missed.
   const version = user.isTeacher ? null : await getReadingVersion("resource", resourceId);
-  const r = await getResourceToRead(resourceId, userId);
+  const r = await getResourceToRead(resourceId, user);
   if (!r) notFound();
   const rendered = withHeadingIds(renderRich(r.html, "full", renderMath, { files: r.files }));
   const printed = renderRich(r.html, "full", renderMath, { files: r.files, print: true });

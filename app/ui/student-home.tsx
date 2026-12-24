@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { JOIN } from "@/lib/paths";
 import { FullScreenNote, StartIfAble } from "@/app/ui/full-screen-need";
 import { GuidedTour } from "@/app/ui/guided-tour";
 import { DismissItem } from "@/app/ui/home/dismiss";
@@ -7,6 +8,7 @@ import { StudentClassNews } from "@/app/ui/home/student-class-news";
 import { JoinClassForm } from "@/app/ui/join-class-form";
 import { KindIcon } from "@/app/ui/kind-tag";
 import { LocalTime } from "@/app/ui/local-time";
+import { Message } from "@/app/ui/message";
 import { PageTop } from "@/app/ui/page-top";
 import { QuietDay, StudentDayLine, StudentHomeDue } from "@/app/ui/student-home-due";
 import { assignmentAction, workLine } from "@/app/ui/student-work";
@@ -19,6 +21,8 @@ import { HOME_LIMITS } from "@/lib/home-items";
 import { classColorHex } from "@/lib/student-home";
 import { getMyScores, getStudentHome, type NewScore } from "@/lib/student-home-data";
 import { getKeepPracticing, getStudentCourses, keepKey, type StudentAssignment, type StudentCourse } from "@/lib/student-pages-data";
+import { getMyGroups } from "@/lib/my-groups-data";
+import { pickTeamPath } from "@/lib/paths";
 import { createClient } from "@/lib/supabase/server";
 import { getCompletedTutorials } from "@/lib/tutorials";
 
@@ -26,13 +30,14 @@ import { getCompletedTutorials } from "@/lib/tutorials";
 // next, then new scores, class news and their classes. Rendered inside the
 // dashboard's <Suspense> boundary.
 export async function StudentHome({ userId, displayName, note, testStudent = false }: { testStudent?: boolean; userId: string; displayName: string; note?: React.ReactNode }) {
-  const [courses, keep, tutorials, scores, dismissals, posts] = await Promise.all([
+  const [courses, keep, tutorials, scores, dismissals, posts, groups] = await Promise.all([
     getStudentCourses(userId),
     getKeepPracticing(userId),
     getCompletedTutorials(),
     getMyScores(),
     getHomeDismissals(),
     getMyClassNews(),
+    getMyGroups(),
   ]);
   const showing = posts.find((p) => p.showing && !p.seen);
   const [home, files] = await Promise.all([getStudentHome(userId, courses), createClient().then((s) => filesFor(s, showing?.html))]);
@@ -52,6 +57,18 @@ export async function StudentHome({ userId, displayName, note, testStudent = fal
         </p>
       </PageTop>
       {note}
+      {groups
+        .filter((g) => g.picking && !g.group)
+        .map((g) => (
+          <Message key={g.setId} kind="info" className="mb-4" title={`Pick your team for ${g.name}`} testId="pick-team-note">
+            <p>
+              {g.course}, by <LocalTime value={g.pickUntil!} weekday />.{" "}
+              <Link href={pickTeamPath(g.courseId, g.setId)} className="font-semibold underline underline-offset-2">
+                Pick your team
+              </Link>
+            </p>
+          </Message>
+        ))}
       <QuietDay data={home} canPractice={keep.length > 0} />
       <HomeColumns
         main={
@@ -77,9 +94,9 @@ export async function StudentHome({ userId, displayName, note, testStudent = fal
           {courses.length === 0 && (
             <>
               {" "}
-              · A parent, guardian or tutor?{" "}
-              <Link href="/family" className="font-medium text-brand-700 underline underline-offset-2" data-testid="parent-way-in">
-                Enter an observer code
+              · Following a student?{" "}
+              <Link href={JOIN} className="font-medium text-brand-700 underline underline-offset-2" data-testid="parent-way-in">
+                Enter an invitation code
               </Link>
             </>
           )}

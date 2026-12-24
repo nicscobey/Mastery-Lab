@@ -10,10 +10,10 @@ const cell = (over: Partial<GradeCell>): GradeCell => ({
 });
 const column = (id: string, over: Partial<GradesColumn>): GradesColumn => ({
   activityId: id, kind: "practice", reviewId: id, labId: null, title: id, dates: [], dueDates: [], graded: true, categoryId: null,
-  view: "percent", worth: 10, toGradeIn: null, notShared: 0, notSharedIn: null, anyScores: false, sharedIn: [], filled: 0, curved: 0, notCurved: 0, firstPeriod: "p1", ...over,
+  view: "percent", worth: 10, toGradeIn: null, notShared: 0, notSharedIn: null, anyScores: false, sharedIn: [], filled: 0, curved: 0, notCurved: 0, firstPeriod: "p1", givenTo: null, ...over,
 });
 const student = (id: string, periodId: string, cells: (GradeCell | null)[]): GradesRow => ({
-  studentId: id, name: id, periodId, periodLabel: periodId, cells, average: 50, classGrade: 50, letter: "F", notShared: 0, beside: null, extra: [1],
+  studentId: id, name: id, periodId, periodLabel: periodId, cells, notGiven: cells.map(() => null), groups: [], average: 50, classGrade: 50, letter: "F", notShared: 0, beside: null, extra: [1],
 });
 const period = (id: string) => ({ id, label: id }) as ClassGrades["groups"][number]["period"];
 const average = (label: string) => ({
@@ -163,4 +163,10 @@ test("sorting by an item keeps the Test student last", () => {
   ];
   const sorted = sortRows({ columns: [column("prac", {})], groups: [{ period: period("p1"), rows }] as ClassGrades["groups"] }, { item: "prac", by: "low" });
   assert.deepEqual(sorted.groups[0].rows.map((r) => r.studentId), ["ben", "ana", "test"]);
+});
+
+test("a list or group: its students, wherever they sit", () => {
+  const inList = { ...grades, groups: grades.groups.map((g) => ({ ...g, rows: g.rows.map((r) => (r.studentId === "ben" || r.studentId === "cy" ? { ...r, groups: ["reteach"] } : r)) })) };
+  const { grades: g } = applyFilters(inList, { ...NO_FILTERS, groups: ["reteach"] });
+  assert.deepEqual(g.groups.flatMap((x) => x.rows.map((r) => r.studentId)), ["ben", "cy"]);
 });

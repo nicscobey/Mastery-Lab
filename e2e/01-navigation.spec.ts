@@ -9,16 +9,13 @@ const [p2, p3, p5] = chem.periods;
 const overview = `/classes/${chem.id}`;
 const periodUrl = (id: string) => `/classes/${chem.id}/students?period=${id}`;
 
-test("1. My Classes links to Dashboard, Units and each period's students", async ({ page }) => {
+test("1. My Classes links to the class, its Units and Grades", async ({ page }) => {
   await page.goto("/classes");
   const header = page.getByTestId("course-card").filter({ hasText: chem.name });
-  await expect(header.getByRole("link", { name: chem.name })).toHaveAttribute("href", overview);
-  await expect(header.getByRole("link", { name: "Dashboard" })).toHaveAttribute("href", overview);
-  await expect(header.getByRole("link", { name: "Units" })).toHaveAttribute("href", `${overview}/units`);
-  const courseCard = page.locator("section").filter({ has: header });
-  await expect(courseCard.getByRole("link", { name: /Period 2/ })).toHaveAttribute("href", periodUrl(p2.id));
-  await courseCard.getByRole("link", { name: /Period 3/ }).click();
-  await expect(page).toHaveURL(periodUrl(p3.id));
+  await expect(header.getByRole("link", { name: chem.name, exact: true })).toHaveAttribute("href", overview);
+  await expect(header.getByRole("link", { name: `${chem.name} units` })).toHaveAttribute("href", `${overview}/units`);
+  await header.getByRole("link", { name: `${chem.name} grades` }).click();
+  await expect(page).toHaveURL(`${overview}/grades`);
 });
 
 test("3. old period links redirect to Students with that period", async ({ page }) => {

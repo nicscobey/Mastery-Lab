@@ -1,8 +1,10 @@
+import { periodsPhrase } from "@/lib/class-staff";
 import Link from "next/link";
 import { Card } from "@/app/ui/card";
 import { FullScreenNote, StartIfAble } from "@/app/ui/full-screen-need";
 import { ClockTime, DateTile, NoDateTile, OpensText } from "@/app/ui/key-date";
 import { KindIcon } from "@/app/ui/kind-tag";
+import { LocalTime } from "@/app/ui/local-time";
 import { RichContent } from "@/app/ui/rich-content";
 import { assignmentAction, workLine } from "@/app/ui/student-work";
 import {
@@ -16,10 +18,13 @@ import {
   type FamilyWork,
   type KeyDate,
   type Objective,
+  type OtherTeacher,
   type OverviewUnit,
   type StudyItem,
 } from "@/lib/class-overview";
-import { classSyllabusPath, classWorkPath, familyReadPath, familySyllabusPath, studentResourcePath } from "@/lib/paths";
+import { classSyllabusPath, classWorkPath, familyReadPath, familySyllabusPath, pickTeamPath, studentResourcePath } from "@/lib/paths";
+import type { MyGroup } from "@/lib/my-groups";
+import { nameList } from "@/lib/who";
 import { SKILL_STATE_WORDS, skillsWord } from "@/lib/student-pages";
 import type { StudentAssignment, StudentCourse } from "@/lib/student-pages-data";
 import { statusWord } from "@/lib/student-unit-page";
@@ -45,7 +50,7 @@ export function OverviewColumns({ main, side }: { main: React.ReactNode; side: R
   );
 }
 
-export function StudentOverview({ course, overview }: { course: StudentCourse; overview: ClassOverview }) {
+export function StudentOverview({ course, overview, groups }: { course: StudentCourse; overview: ClassOverview; /** Their groups in this class. */ groups: MyGroup[] }) {
   const { unit } = overview;
   const inUnit = unit ? course.assignments.filter((a) => a.unitId === unit.id) : [];
   const next = behindThenNext(
@@ -107,7 +112,8 @@ export function StudentOverview({ course, overview }: { course: StudentCourse; o
       }
       side={
         <>
-          <TeacherCard contact={overview.contact} title="Your teacher" />
+          {groups.length > 0 && <MyGroups groups={groups} />}
+          <TeacherCard contact={overview.contact} others={overview.others} title={overview.others.length > 0 ? "Your teachers" : "Your teacher"} />
           <Resources
             syllabusHref={overview.hasSyllabus ? classSyllabusPath(course.id) : null}
             items={overview.pinned.map((r) => ({ title: r.title, href: studentResourcePath(r.id) }))}
@@ -115,6 +121,35 @@ export function StudentOverview({ course, overview }: { course: StudentCourse; o
         </>
       }
     />
+  );
+}
+
+/** The groups they're in, and teams to pick (docs/some-students-design.md §4). */
+function MyGroups({ groups }: { groups: MyGroup[] }) {
+  return (
+    <section className="panel overflow-hidden" aria-labelledby="my-groups" data-testid="my-groups">
+      <h2 id="my-groups" className="bar px-4 py-2 text-lg font-bold">
+        {groups.length === 1 ? "Your group" : "Your groups"}
+      </h2>
+      <ul className="divide-y divide-slate-200 text-sm">
+        {groups.map((g) => (
+          <li key={g.setId} className="space-y-1 px-4 py-3">
+            <p className="font-semibold">{g.group ?? g.name}</p>
+            {g.group && <p className="text-slate-700">{g.others.length > 0 ? `With ${nameList(g.others)}` : "Just you so far"}</p>}
+            {g.picking && g.pickUntil && (
+              <>
+                <p className="text-slate-700">
+                  {g.group ? "You can switch until" : "Pick your team by"} <LocalTime value={g.pickUntil} weekday />.
+                </p>
+                <Link href={pickTeamPath(g.courseId, g.setId)} className={g.group ? linkClass : "btn btn-main mt-1"}>
+                  {g.group ? "See the teams" : "Pick your team"}
+                </Link>
+              </>
+            )}
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }
 
@@ -175,7 +210,7 @@ export function FamilyOverview({ studentId, courseId, overview }: { studentId: s
       side={
         <>
           <div className="order-1 lg:order-none">
-            <TeacherCard contact={overview.contact} title={`${kid} teacher`} />
+            <TeacherCard contact={overview.contact} others={overview.others} title={`${kid} ${overview.others.length > 0 ? "teachers" : "teacher"}`} />
           </div>
           <div className="order-4 empty:hidden lg:order-none">
             <Resources
@@ -502,9 +537,29 @@ export function Study({
 
 /* ---- The teacher, and the class's resources ---- */
 
-function TeacherCard({ contact: c, title }: { contact: Contact; title: string }) {
+/** Everyone who teaches the class, its main teacher first; helpers by name. */
+export function TeacherCard({ contact, others, title }: { contact: Contact; others: OtherTeacher[]; title: string }) {
   return (
     <Card title={title}>
+      <div className="divide-y divide-slate-200">
+        {[contact, ...others.filter((o) => !o.helper)].map((c, i) => (
+          <TeacherDetails key={i} contact={c} />
+        ))}
+        {others
+          .filter((o) => o.helper)
+          .map((o, i) => (
+            <div key={i} className="px-5 py-4 text-sm" data-testid="teacher-helper">
+              <p className="text-base font-bold text-navy">{o.name}</p>
+              <p className="mt-1">Helps in {o.periods ? periodsPhrase(false, o.periods) : "this class"}</p>
+            </div>
+          ))}
+      </div>
+    </Card>
+  );
+}
+
+function TeacherDetails({ contact: c }: { contact: Contact }) {
+  return (
       <div className="px-5 py-4 text-sm" data-testid="teacher-contact">
         <p className="text-base font-bold text-navy">{c.name}</p>
         {(c.room || c.officeHours) && (
@@ -542,7 +597,6 @@ function TeacherCard({ contact: c, title }: { contact: Contact; title: string })
         {/* Written out too: a school computer may have no mail app to open. */}
         {c.email && <p className="mt-1.5 text-slate-600 [overflow-wrap:anywhere]">{c.email}</p>}
       </div>
-    </Card>
   );
 }
 

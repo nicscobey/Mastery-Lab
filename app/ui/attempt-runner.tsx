@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useRef, useState, useTransition } from "react";
 import { Card as Panel } from "@/app/ui/card";
 import { primaryButtonClass, secondaryButtonClass } from "@/app/ui/form-styles";
+import { QuestionHelp } from "@/app/ui/help/question-help";
 import { NextGoal } from "@/app/ui/next-goal";
 import { useInBrowser } from "@/app/ui/local-time";
 import { ProgressBar } from "@/app/ui/progress-bar";
@@ -730,6 +731,13 @@ export function AttemptRunner({ attempt, showTour = false }: { attempt: AttemptV
             onOpenChange={(open) => {
               panelOpenRef.current = open;
             }}
+          />
+          <QuestionHelp
+            work={{ kind: "practice", id: attempt.attemptId }}
+            what="practice"
+            title={attempt.reviewTitle}
+            questions={onQuestion && shown ? [{ id: shown.itemId, number: null }] : []}
+            container={areaRef}
           />
           {onQuestion && <QuestionSizeButtons size={size} onChange={setSize} />}
           {attempt.quest?.classOn && <PlainLookSwitch plain={plain} onChange={setPlain} />}

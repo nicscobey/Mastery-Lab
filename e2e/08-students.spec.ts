@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { addPeriod } from "./add-period";
 import { acceptConfirm, card, settled } from "./helpers";
 import { authFile, seed } from "./seed-data";
 
@@ -34,7 +35,7 @@ test.describe("teacher", () => {
     await expect(manage).toHaveAttribute("href", `${cls}/periods`);
     await expect(page.getByRole("region", { name: /Period 2/ }).getByRole("link", { name: "Manage periods" })).toHaveCount(0);
     const headers = page.getByRole("columnheader");
-    await expect(headers).toHaveText(["Student", "Period", "Last active", "Unit 2: Moles skills", "Extra time", "Practice days (7)", "Stars (7)", "Needs attention"]);
+    await expect(headers).toHaveText(["Student", "Period", "Last active", "Unit 2: Moles skills", "Extra time", "Practice days (7)", "Stars (7)", "Private notes", "Needs attention"]);
     await expect(row(page, students.avery.name).getByRole("cell").nth(3)).toHaveText("1.5×");
 
     await page.getByRole("group", { name: "Show period" }).getByRole("link", { name: "P3", exact: true }).click();
@@ -187,10 +188,11 @@ test.describe("teacher", () => {
     await expect(page.getByRole("list", { name: "Removed students" })).toContainText(students.riley.name);
   });
 
-  test("Manage periods: add, rename, archive and reopen", async ({ page }) => {
+  test("Manage periods: only an admin adds one; rename, archive and reopen", async ({ page }) => {
     await page.goto("/classes");
-    const courseCard = page.locator("section").filter({ has: page.getByTestId("course-card").filter({ hasText: chem.name }) });
-    await courseCard.getByRole("link", { name: "Manage periods" }).click();
+    const row = page.getByTestId("course-card").filter({ hasText: chem.name });
+    await row.locator("summary").click();
+    await row.getByRole("menuitem", { name: "Manage periods" }).click();
     await expect(page).toHaveURL(`${cls}/periods`);
     await expect(page.getByRole("heading", { level: 1 })).toHaveText("Manage periods");
 
@@ -198,9 +200,10 @@ test.describe("teacher", () => {
     const run = Date.now().toString(36).slice(-5);
     const added = `Period 7 ${run}`;
     const renamed = `Period 8 ${run}`;
-    await page.getByLabel("New period").fill(added);
-    await page.getByRole("button", { name: "Add period" }).click();
-    await expect(page.getByText("Period added.")).toBeVisible();
+    await expect(page.getByText("Only your school’s admin can add a period to a class.")).toBeVisible();
+    await expect(page.getByLabel("New period")).toHaveCount(0);
+    await addPeriod(chem.id, added);
+    await page.reload();
     const open = card(page, /^Periods$/);
     await expect(open.getByRole("listitem", { name: added })).toBeVisible();
 

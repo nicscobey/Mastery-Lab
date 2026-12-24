@@ -154,6 +154,15 @@ create trigger a_closed_class before insert or update or delete on public.hand_i
 create trigger a_closed_class before insert or update or delete on public.assignment_student_deadlines for each row execute function private.tg_closed_class('class');
 create trigger a_closed_class before insert or update or delete on public.lab_student_deadlines for each row execute function private.tg_closed_class('class');
 create trigger a_closed_class before insert or update or delete on public.class_enrollments for each row execute function private.tg_closed_class('class');
+create trigger a_closed_class before insert or update or delete on public.student_group_sets for each row execute function private.tg_closed_class('course');
+create trigger a_closed_class before insert or update or delete on public.student_keep_apart for each row execute function private.tg_closed_class('course');
+create trigger a_closed_class before insert or update or delete on public.student_groups for each row execute function private.tg_closed_class('class');
+create trigger a_closed_class before insert or update or delete on public.student_group_members for each row execute function private.tg_closed_class('class');
+create trigger a_closed_class before insert or update or delete on public.work_recipients for each row execute function private.tg_closed_class('class');
+create trigger a_closed_class before insert or update or delete on public.work_not_given for each row execute function private.tg_closed_class('class');
+create trigger a_closed_class before insert or update or delete on public.work_student_dates for each row execute function private.tg_closed_class('class');
+create trigger a_closed_class before insert or update or delete on public.work_who_next for each row execute function private.tg_closed_class('class');
+create trigger a_closed_class before insert or update or delete on public.hand_in_groups for each row execute function private.tg_closed_class('class');
 create trigger a_closed_class before insert or update or delete on public.class_join_codes for each row execute function private.tg_closed_class('class');
 create trigger a_closed_class before insert or update or delete on public.attempt_item_voids for each row execute function private.tg_closed_class('class');
 create trigger a_closed_class before insert or update or delete on public.class_post_periods for each row execute function private.tg_closed_class('class');
@@ -294,7 +303,7 @@ declare
   v_eff record;
 begin
   select * into v_at from public.assessment_attempts at where at.id = p_attempt_id and at.student_id = v_uid;
-  if v_at.id is null then
+  if v_at.id is null or not private.is_given(v_at.assignment_id, v_uid) then
     perform private.deny();
   end if;
   perform private.close_expired_assessment_attempts(v_at.assignment_id);
@@ -463,11 +472,12 @@ security definer
 set search_path = ''
 as $$
 declare
-  v_uid uuid := private.require_course_teacher(p_course_id);
+  v_uid uuid := private.act_teacher('all', jsonb_build_array(p_course_id));
 begin
   if p_show is null then
     perform private.deny();
   end if;
+  perform private.lock_own_course(p_course_id, v_uid);
   update public.courses co set show_questions_after_close = p_show where co.id = p_course_id;
 end;
 $$;
@@ -480,7 +490,7 @@ security definer
 set search_path = ''
 as $$
 declare
-  v_uid uuid := private.require_role('teacher');
+  v_uid uuid := private.act_teacher('all', jsonb_build_array(p_assessment_id));
 begin
   update public.assessments t set show_questions_after_close = p_show where t.id = p_assessment_id and t.teacher_id = v_uid;
   if not found then
@@ -502,15 +512,15 @@ declare
 begin
   return query
     select co.id, c.id, coalesce(nullif(btrim(c.section), ''), c.name), co.name, h.id, null::uuid, act.id, h.title,
-           count(*)::int,
-           (count(*) filter (where v.late))::int,
+           count(distinct coalesce(v.source_version_id, v.id))::int,
+           (count(distinct coalesce(v.source_version_id, v.id)) filter (where v.late))::int,
            -- Graded before, then handed in again.
-           (count(*) filter (where exists (
+           (count(distinct coalesce(v.source_version_id, v.id)) filter (where exists (
               select 1 from public.hand_in_versions o
                 join public.hand_in_grades g on g.version_id = o.id and (g.total is not null or g.graded_at is not null)
                where o.assignment_id = v.assignment_id and o.student_id = v.student_id and o.version < v.version)))::int,
            min(v.handed_in_at),
-           array_agg(v.handed_in_at order by v.handed_in_at desc)
+           array_agg(distinct v.handed_in_at order by v.handed_in_at desc)
       from public.hand_in_assignments ha
       join public.classes c on c.id = ha.class_id and c.archived_at is null
       join public.courses co on co.id = c.course_id and co.archived_at is null and co.closed_at is null
@@ -519,12 +529,13 @@ begin
       join public.activities act on act.hand_in_id = h.id
       join public.hand_in_versions v on v.assignment_id = ha.id
       join public.class_enrollments e on e.class_id = ha.class_id and e.student_id = v.student_id and e.status = 'active'
-     where (ha.teacher_id = v_uid or ha.class_id = any (private.home_class_ids()))
+     where (ha.teacher_id = v_uid or ha.class_id = any (private.shared_class_ids()))
        and ha.archived_at is null
        -- The newest version, not graded yet, or to grade again with a new rubric.
        and not exists (select 1 from public.hand_in_versions n
                         where n.assignment_id = v.assignment_id and n.student_id = v.student_id and n.version > v.version)
        and not exists (select 1 from public.hand_in_grades g where g.version_id = v.id and (g.total is not null or g.graded_at is not null) and g.regrade is null)
+       and private.is_given(ha.id, v.student_id)
        and not exists (select 1 from public.excused_work ew where ew.activity_id = act.id and ew.student_id = v.student_id)
        and not exists (select 1 from public.test_students ts where ts.student_id = v.student_id)
        -- In the period while the work was open, as in hand_in_gradebook_cells (the grader lists the same students).
@@ -543,7 +554,7 @@ begin
            count(distinct at.student_id)::int, 0, 0, min(at.submitted_at),
            array_agg(at.submitted_at order by at.submitted_at desc)
       from public.assessment_attempt_scores sc
-      join public.assessment_attempts at on at.id = sc.attempt_id and (at.teacher_id = v_uid or at.class_id = any (private.home_class_ids()))
+      join public.assessment_attempts at on at.id = sc.attempt_id and (at.teacher_id = v_uid or at.class_id = any (private.shared_class_ids()))
       join public.assessment_assignments aa on aa.id = at.assignment_id and aa.archived_at is null
       join public.assessments t on t.id = aa.assessment_id and t.archived_at is null
       join public.activities act on act.assessment_id = t.id
@@ -553,6 +564,7 @@ begin
       join public.class_enrollments e on e.class_id = aa.class_id and e.student_id = at.student_id and e.status = 'active'
      where sc.to_grade > 0
        and private.attempt_to_grade(at.id)
+       and private.is_given(aa.id, at.student_id)
        and not exists (select 1 from public.excused_work ew where ew.activity_id = act.id and ew.student_id = at.student_id)
        and not exists (select 1 from public.test_students ts where ts.student_id = at.student_id)
      group by co.id, c.id, t.id, act.id
@@ -629,6 +641,7 @@ begin
                    where x.assignment_id = i.assignment_id and x.student_id = e.student_id and x.status = 'in_progress' and not x.practice)))::int as working
           from public.class_enrollments e
          where e.class_id = i.class_id and e.status = 'active' and not private.is_test_student(e.student_id)
+           and private.is_given(i.assignment_id, e.student_id)
            and not exists (select 1 from public.excused_work ew where ew.activity_id = i.activity_id and ew.student_id = e.student_id)
            and not (i.kind = 'video' and exists (select 1 from public.video_student_settings vs
                                                   where vs.assignment_id = i.assignment_id and vs.student_id = e.student_id and vs.excused))) n
@@ -652,7 +665,7 @@ create or replace FUNCTION public.my_upcoming_work()
  SET search_path TO ''
 AS $function$
   -- Practice the student's active period gets later.
-  select 'practice', c.course_id, act.unit_id, act.id, act.position, r.title, null::text, a.opens_at
+  select 'practice', c.course_id, act.unit_id, act.id, act.position, r.title, null::text, private.opens_for(a.id, ce.student_id, a.opens_at)
     from public.class_enrollments ce
     join public.assignments a on a.class_id = ce.class_id
     join public.classes c on c.id = a.class_id
@@ -662,11 +675,11 @@ AS $function$
      and ce.status = 'active'
      and a.archived_at is null
      and c.archived_at is null and not private.course_closed(c.course_id)
-     and a.opens_at > now()
+     and private.is_given(a.id, ce.student_id) and private.opens_for(a.id, ce.student_id, a.opens_at) > now()
      and private.unit_shown(act.unit_id)
   union all
   -- Labs the student's active period gets later.
-  select 'lab', c.course_id, act.unit_id, act.id, act.position, null::text, la.lab_id, la.opens_at
+  select 'lab', c.course_id, act.unit_id, act.id, act.position, null::text, la.lab_id, private.opens_for(la.id, ce.student_id, la.opens_at)
     from public.class_enrollments ce
     join public.lab_assignments la on la.class_id = ce.class_id
     join public.classes c on c.id = la.class_id
@@ -676,7 +689,7 @@ AS $function$
      and la.archived_at is null
      and act.archived_at is null
      and c.archived_at is null and not private.course_closed(c.course_id)
-     and la.opens_at > now()
+     and private.is_given(la.id, ce.student_id) and private.opens_for(la.id, ce.student_id, la.opens_at) > now()
      and private.unit_shown(act.unit_id);
 $function$;
 
@@ -691,7 +704,7 @@ security definer
 set search_path = ''
 as $$
 declare
-  v_uid    uuid := private.require_role('teacher');
+  v_uid    uuid := private.act_teacher('all', jsonb_build_array(p_course_id, p_student_id));
   v_reason text := btrim(p_reason);
   v_now    public.semester_grades;
 begin
@@ -793,13 +806,13 @@ begin
     'reminders', coalesce((
       select jsonb_agg(jsonb_build_object('course_id', co.id, 'course', co.name, 'term', k.term, 'at', k.reminded_at) order by k.reminded_at desc)
         from public.semester_closings k join public.courses co on co.id = k.course_id
-       where co.teacher_id = v_uid and co.archived_at is null and k.ready_at is null and k.reminded_at > now() - interval '14 days'), '[]'::jsonb));
+       where co.id in (select private.whole_course_ids(v_uid)) and co.archived_at is null and k.ready_at is null and k.reminded_at > now() - interval '14 days'), '[]'::jsonb));
 end;
 $function$;
 
 -- "newclass": the class an admin added a teacher to, dismissed from Home.
 alter table public.home_dismissals drop constraint home_dismissals_kind_check;
-alter table public.home_dismissals add constraint home_dismissals_kind_check check (kind in ('help', 'check', 'grading', 'score', 'practice', 'newclass'));
+alter table public.home_dismissals add constraint home_dismissals_kind_check check (kind in ('help', 'check', 'grading', 'score', 'practice', 'observed', 'newclass'));
 
 create or replace FUNCTION public.dismiss_from_home(p_kind text, p_item_key text, p_shown jsonb)
  RETURNS uuid
@@ -811,10 +824,10 @@ declare
   v_uid uuid := private.require_user();
   v_id  uuid;
 begin
-  if p_kind is null or p_kind not in ('grading', 'score', 'practice', 'newclass') or coalesce(char_length(p_item_key), 0) not between 1 and 200 then
+  if p_kind is null or p_kind not in ('grading', 'score', 'practice', 'observed', 'newclass') or coalesce(char_length(p_item_key), 0) not between 1 and 200 then
     raise exception 'mastery_lab: unknown item' using errcode = '22023';
   end if;
-  perform private.require_role(case when p_kind in ('grading', 'newclass') then 'teacher' else 'student' end::public.app_role);
+  perform private.require_role(case when p_kind in ('grading', 'newclass') then 'teacher' when p_kind = 'observed' then 'parent' else 'student' end::public.app_role);
   insert into public.home_dismissals (user_id, kind, item_key, shown) values (v_uid, p_kind, p_item_key, coalesce(p_shown, '{}'::jsonb))
   on conflict on constraint home_dismissals_one do update
     set shown = excluded.shown, started_at = clock_timestamp(), dismissed_at = clock_timestamp()

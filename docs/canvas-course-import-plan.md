@@ -51,8 +51,8 @@ Notes from Canvas's own documentation (checked 2026-12-11):
 | Practice-style quizzes (unlimited attempts, ungraded) | **Practice** (teacher confirms) | Heuristic + teacher choice |
 | Assignments (upload/text entry) | "Canvas assignment" placeholder resource | STEMwise doesn't take file submissions; listed in the report |
 | Discussions | Not imported | Listed in the report |
-| Announcements | Not imported yet: drafts of class news (later) | Needs class news first (`docs/roadmap.md`, "Designed as one" › 2) |
-| Rubrics | Not imported yet: the teacher's list of rubrics (later) | Needs full rubrics first (`docs/roadmap.md`, 2026-12-23, item 2). Attached to work only when the file links them; otherwise the teacher picks |
+| Announcements | Drafts of class news, unticked at first | Title, words, pictures and files, for the class's open periods. Never posted by the import. The file has no dates or comments (§2.2) |
+| Rubrics | The class's list of rubrics | On a hand-in only when the file links them; otherwise the teacher picks (§2.2) |
 | Outcomes | Not imported (later) | Outcomes could seed skill names |
 | Due dates | **Not copied**; the import offers "Plan dates later" | A new school year; due-day rules do it in one click (due-days design) |
 | Studio video quizzes | Video resource + checkpoints (new feature, phase 4) | §6 |
@@ -70,6 +70,28 @@ Notes from Canvas's own documentation (checked 2026-12-11):
 | Stimulus (passage + questions) | Shared passage: designed in `docs/canvas-import-phase-2-design.md` (K5, K6) | 2 |
 | More than 6 choices | Up to 20 choices: designed in `docs/canvas-import-phase-2-design.md` (K1) | 2 |
 Feedback/explanations, images and LaTeX/MathML come over where present.
+
+### 2.2 Rubrics and announcements
+
+Built 2026-12-24 (migration 20270710120000; `lib/canvas-course/rubrics.ts`).
+
+- **Rubrics** come from `course_settings/rubrics.xml`. A criterion is a row, a
+  rating is a level, and "range" criteria keep their ranges ("5 to more than 3"
+  becomes 4 to 5). Copies that say the same thing come over once.
+- What fits another way: written comments or a single rating become a row of
+  points; rows with no points that count become a row for comments; a rubric with
+  no points at all is for feedback. Past 20 rows or 8 levels, the rest stays
+  behind and the review says so.
+- **On work:** a hand-in gets the rubric Canvas scored it with. The rubric sets
+  the score only when its total is what the hand-in is worth. When they differ,
+  it's for feedback and the report asks the teacher to check. When Canvas had no
+  points, the rubric's are used. Quizzes, video lessons and resources are listed
+  for the teacher instead.
+- **Announcements** are a `topicMeta` file and a topic file with the words. Each
+  ticked one becomes a class news draft, newest first. Links to things that came
+  over open them; links into Canvas keep only their words.
+- **Again:** importing the course again makes neither twice, and never changes
+  one the teacher edited.
 
 ## 3. The teacher's experience
 

@@ -8,11 +8,14 @@
 //   non_cc_assessments/<quiz>.xml.qti     its questions and "pick N from a bank" groups
 //   non_cc_assessments/<bank>.xml.qti     a question bank (classic or New Quizzes)
 //   <assignment>/assignment_settings.xml  an assignment
+//   course_settings/rubrics.xml           its rubrics
+//   <topic>.xml, <topic's settings>.xml   an announcement or a discussion
 
 import { readCanvasGrades, readItemGrade, type CanvasGrades, type ItemGrade } from "./grade-setup";
 import { COURSE_LIMITS, CourseImportError } from "./limits";
 import { readPassage, type CoursePassage } from "./passage";
 import { isSkipped, metadata, readQuestion, type CourseQuestion, type SkippedQuestion } from "./question";
+import { readCanvasRubrics, type CourseRubric } from "./rubrics";
 import { below, child, childrenNamed, parseXml, textOf, type XmlNode } from "./xml";
 import { SIZES_FILE } from "./zip-directory";
 
@@ -91,6 +94,8 @@ export type CourseDoc = {
   /** Published in Canvas (U6): its module item's state, else its own. */
   published: boolean;
 };
+/** An announcement. The file doesn't say when it was posted. */
+export type CourseAnnouncement = { id: string; title: string; html: string; /** Its attached file, as an address in the export. */ attached: string[] };
 /** A file in the export (web_resources). */
 export type CourseFile = { id: string; path: string; name: string; bytes: number; moduleId: string | null };
 
@@ -114,6 +119,11 @@ export type CourseExport = {
   files: CourseFile[];
   /** Assignment groups, their weights, and the late policy. */
   grades: CanvasGrades;
+  /** Each rubric once, and where each copy's id leads. */
+  rubrics: CourseRubric[];
+  sameRubric: Map<string, string>;
+  /** Newest first, as far as the file says. */
+  announcements: CourseAnnouncement[];
 };
 
 /** The longest page kept, as Canvas wrote it. */
@@ -368,15 +378,33 @@ export function readCourse(files: Map<string, Uint8Array>): CourseExport {
     else if (/^imsdt_/.test(r.attrs.type ?? "")) counts.discussions += 1;
     if (r.attrs.intendeduse === "syllabus") hasSyllabus = true;
   }
+  // An announcement is two files: its settings (topicMeta), and its words, named after topic_id.
+  const metas = new Map<string, XmlNode>();
   for (const name of files.keys()) {
     if (/^[^/]+\.xml$/.test(name) && name !== "imsmanifest.xml") {
       const root = open(name)!;
       if (root.name === "topicMeta" && textOf(root, "type") === "announcement") {
         counts.announcements += 1;
         counts.discussions = Math.max(0, counts.discussions - 1);
+        metas.set(textOf(root, "topic_id") || (root.attrs.identifier ?? name), root);
       }
     }
   }
+  // The manifest lists them oldest first.
+  const listed = childrenNamed(child(manifest, "resources"), "resource").map((r) => r.attrs.identifier ?? "");
+  const announcements = [...metas]
+    .map(([id, settings]) => ({ id, settings, at: listed.indexOf(id) }))
+    .sort((a, b) => b.at - a.at)
+    .slice(0, COURSE_LIMITS.announcements)
+    .map(({ id, settings: meta }): CourseAnnouncement => {
+      const topic = open(`${id}.xml`);
+      return {
+        id: clip(id, 100),
+        title: textOf(meta, "title").replace(/\s+/g, " ").trim() || textOf(topic, "title").replace(/\s+/g, " ").trim() || "Announcement",
+        html: textOf(topic, "text").slice(0, DOC_MAX),
+        attached: childrenNamed(child(topic, "attachments"), "attachment").flatMap((x) => (x.attrs.href ? [x.attrs.href.slice(0, 1000)] : [])),
+      };
+    });
   pages.sort((a, b) => a.title.localeCompare(b.title, "en", { numeric: true }));
 
   // ---- Pages, assignments, the syllabus and files (R5) --------------------
@@ -494,10 +522,12 @@ export function readCourse(files: Map<string, Uint8Array>): CourseExport {
   }
   const schoolYear = [...years].sort((a, b) => b[1] - a[1] || b[0] - a[0])[0]?.[0] ?? null;
 
+  const { rubrics, same: sameRubric } = readCanvasRubrics(open("course_settings/rubrics.xml"));
+
   return {
     id: clip(canvasId || settings.attrs.identifier || "", 100),
     title: clip(textOf(settings, "title") || textOf(context, "course_name"), 200) || "Canvas course",
-    url, modules, banks, quizzes, pages, assignments, counts, hasSyllabus, schoolYear, docs, files: fileList,
+    url, modules, banks, quizzes, pages, assignments, counts, hasSyllabus, schoolYear, docs, files: fileList, rubrics, sameRubric, announcements,
     grades: readCanvasGrades(open("course_settings/assignment_groups.xml"), open("course_settings/late_policy.xml"), settings),
   };
 }

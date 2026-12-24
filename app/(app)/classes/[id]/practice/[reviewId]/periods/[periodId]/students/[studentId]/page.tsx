@@ -7,7 +7,7 @@ import { Card } from "@/app/ui/card";
 import { LocalTime } from "@/app/ui/local-time";
 import { StatusBadge } from "@/app/ui/student-class-list";
 import { getActivityLog } from "@/lib/activity";
-import { requireTeacher } from "@/lib/auth";
+import { requireClassTeacher } from "@/lib/class-access";
 import { classPath, practicePath, practicePeriodPath, practiceStudentPath, studentPath } from "@/lib/paths";
 import { findClassAssignment, getAssignment, practiceClassOf } from "@/lib/reviews";
 import { createClient } from "@/lib/supabase/server";
@@ -56,12 +56,12 @@ async function Activity({
   classId: string;
   studentId: string;
 }) {
-  const user = await requireTeacher();
+  const { teacherId } = await requireClassTeacher(courseId, "see");
   const [home, assignmentId] = await Promise.all([
-    practiceClassOf(user.id, reviewId),
-    findClassAssignment(user.id, reviewId, classId),
+    practiceClassOf(reviewId),
+    findClassAssignment(teacherId, reviewId, classId),
   ]);
-  const assignment = assignmentId ? await getAssignment(user.id, assignmentId) : null;
+  const assignment = assignmentId ? await getAssignment(teacherId, assignmentId) : null;
   if (!home || !assignmentId || !assignment || !isUuid(studentId)) notFound();
   if (home !== courseId) redirect(practiceStudentPath(home, reviewId, classId, studentId));
   const className = assignment.classSection ? `${assignment.className} · ${assignment.classSection}` : assignment.className;

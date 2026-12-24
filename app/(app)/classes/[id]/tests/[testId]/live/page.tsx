@@ -6,7 +6,7 @@ import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { ClassSkeleton } from "@/app/ui/class-header";
 import { LiveView } from "@/app/ui/test-live";
-import { requireTeacher } from "@/lib/auth";
+import { requireClassTeacher } from "@/lib/class-access";
 import { getClassContent } from "@/lib/class-content";
 import { classPath, testPath } from "@/lib/paths";
 import { getAccessCode } from "@/lib/assessment-data";
@@ -31,8 +31,8 @@ export default function TestLivePage({ params, searchParams }: PageProps<"/class
 }
 
 async function Live({ courseId, testId, period }: { courseId: string; testId: string; period: string | null }) {
-  const user = await requireTeacher();
-  const content = await getClassContent(user.id, courseId);
+  const { teacherId } = await requireClassTeacher(courseId, "see");
+  const content = await getClassContent(teacherId, courseId);
   if (!content) notFound();
   const builder = await getTestBuilder(content, testId);
   if (!builder) notFound();

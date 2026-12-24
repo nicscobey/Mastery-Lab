@@ -1,5 +1,6 @@
 import path from "node:path";
 import { expect, test, type Page } from "@playwright/test";
+import { addPeriod } from "./add-period";
 import { acceptConfirm, card, closeTour, settled, unit } from "./helpers";
 import { authFile, screenshotDir, seed } from "./seed-data";
 
@@ -153,11 +154,9 @@ test.describe("teacher", () => {
   test("Assign now: add a lab and assign it in one step; a period that can't have it is named, and the lab stays", async ({ page, context }) => {
     // A new period, archived while the picker is open, so assigning to it fails.
     const extra = `Period 9 ${Date.now().toString(36).slice(-5)}`;
+    await addPeriod(chem.id, extra);
     const periods = await context.newPage();
     await periods.goto(`${cls}/periods`);
-    await periods.getByLabel("New period").fill(extra);
-    await periods.getByRole("button", { name: "Add period" }).click();
-    await expect(periods.getByText("Period added.")).toBeVisible();
 
     await page.goto(`${cls}/units`);
     await closeTour(page);

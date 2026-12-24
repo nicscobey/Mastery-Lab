@@ -19,17 +19,19 @@ import { classColorHex } from "@/lib/student-home";
 // (next year's above it once the school adds them), every year before below,
 // and one box that finds a class from any year.
 
-export function MyClasses({ courses, years, isAdmin }: { courses: TeacherCourse[]; years: ClassYears; isAdmin: boolean }) {
+/** `children`: this year's classes that somebody else shares, which have cards of their own. */
+export function MyClasses({ courses, years, isAdmin, children }: { courses: TeacherCourse[]; years: ClassYears; isAdmin: boolean; children?: React.ReactNode }) {
   const id = useId();
   const ready = useInBrowser();
   const [typed, setTyped] = useState("");
   const searching = typed.trim() !== "";
   const found = searching ? courses.filter((c) => matchesClass(c, typed)) : courses;
-  const g = groupClasses(found, years);
+  // A search finds a shared class like any other.
+  const g = groupClasses(found.filter((c) => searching || !c.shared || c.closedAt || c.schoolYear < years.current), years);
   const all = groupClasses(courses, years);
   const anyPast = all.past.length > 0 || all.archived.length > 0;
-  const into: IntoClass[] = [...all.ahead.flatMap((a) => a.classes), ...all.now, ...all.finished].map((c) => ({ id: c.id, name: c.name, schoolYear: c.schoolYear, empty: years.empty.includes(c.id) }));
-  const row = (c: TeacherCourse, where: "ahead" | "now" | "finished" | "past") => <Row key={c.id} c={c} years={years} where={where} into={into.filter((x) => x.id !== c.id)} targets={courses.filter((o) => o.id !== c.id && !o.archived && !o.closedAt && o.schoolYear === c.schoolYear)} canCopy={anyPast || into.some((x) => x.id !== c.id && !x.empty)} />;
+  const into: IntoClass[] = [...all.ahead.flatMap((a) => a.classes), ...all.now, ...all.finished].filter((c) => c.shared?.whole !== false).map((c) => ({ id: c.id, name: c.name, schoolYear: c.schoolYear, empty: years.empty.includes(c.id) }));
+  const row = (c: TeacherCourse, where: "ahead" | "now" | "finished" | "past") => <Row key={c.id} c={c} years={years} where={where} into={into.filter((x) => x.id !== c.id)} targets={courses.filter((o) => o.id !== c.id && !c.handedOver && !o.handedOver && !o.shared && !o.archived && !o.closedAt && o.schoolYear === c.schoolYear)} canCopy={anyPast || into.some((x) => x.id !== c.id && !x.empty)} />;
   return (
     <div className="space-y-4">
       {courses.length > 3 && (
@@ -58,7 +60,7 @@ export function MyClasses({ courses, years, isAdmin }: { courses: TeacherCourse[
               </Panel>
             );
           })}
-          {(g.now.length > 0 || g.finished.length > 0 || !searching) && (
+          {(g.now.length > 0 || g.finished.length > 0 || (!searching && !children)) && (
             <Panel title={`${formatSchoolYear(years.current)} · This year`} testId="classes-now">
               {g.now.length === 0 && g.finished.length === 0 && <li className="px-4 py-4">{courses.length === 0 ? "You don’t have any classes yet." : "You don’t have any classes this year yet."}</li>}
               {g.now.map((c) => row(c, "now"))}
@@ -66,6 +68,7 @@ export function MyClasses({ courses, years, isAdmin }: { courses: TeacherCourse[
               {g.finished.map((c) => row(c, "finished"))}
             </Panel>
           )}
+          {!searching && children}
           {!searching && (
             <p className="text-sm" data-testid="ask-admin">
               {isAdmin ? (
@@ -152,9 +155,9 @@ function Row({ c, years, where, into, targets, canCopy }: { c: TeacherCourse; ye
             <Link href={home} className={small} aria-label={`Open ${c.name}, ${formatSchoolYear(c.schoolYear)}`}>
               Open
             </Link>
-            {!empty && <CopyIntoButton from={{ id: c.id, name: `${c.name}, ${formatSchoolYear(c.schoolYear)}` }} what={{ kind: "class" }} into={into} admins={years.admins} />}
+            {!empty && c.shared?.whole !== false && <CopyIntoButton from={{ id: c.id, name: `${c.name}, ${formatSchoolYear(c.schoolYear)}` }} what={{ kind: "class" }} into={into} admins={years.admins} />}
           </>
-        ) : empty && canCopy ? (
+        ) : empty && canCopy && c.shared?.whole !== false ? (
           <Link href={copyInPath(c.id)} className={smallPrimaryButtonClass} aria-label={`Copy a past class into ${c.name}`}>
             Copy in a past class
           </Link>
@@ -168,7 +171,7 @@ function Row({ c, years, where, into, targets, canCopy }: { c: TeacherCourse; ye
             </Link>
           </>
         )}
-        {!c.closedAt && <RowMenu c={c} targets={targets} />}
+        {!c.closedAt && !c.shared && <RowMenu c={c} targets={targets} />}
       </div>
     </li>
   );

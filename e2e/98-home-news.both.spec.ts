@@ -205,6 +205,8 @@ test("7. Mark all as read, and a student can't turn class news off", async ({ pa
 
 test("8. an observer sees the class news of the student they follow, and no News list", async ({ page }) => {
   await signIn(page, f.teacherEmail);
+  // Before the page's scripts arrive the form takes no typing, so a title can't vanish.
+  expect(await (await page.request.get("/class-news/new")).text()).toMatch(/data-testid="post-form"[^>]*><fieldset disabled=""/);
   await page.goto("/class-news/new");
   await page.getByLabel("Title").fill("Field trip forms");
   await postSave(page).click();
@@ -217,7 +219,9 @@ test("8. an observer sees the class news of the student they follow, and no News
   await expect(page.getByRole("heading", { level: 1, name: "Kim Park" })).toBeVisible();
   await expect(menuNews(page)).toHaveCount(0);
   await page.getByRole("link", { name: "See all class news (1)" }).click();
-  await expect(posts(page, "Field trip forms")).toContainText("Kim Park");
+  // The page is about one student, so their name is at the top and not on each post.
+  await expect(page.getByRole("heading", { level: 1, name: "Class news for Kim" })).toBeVisible();
+  await expect(posts(page, "Field trip forms")).toBeVisible();
   await page.setViewportSize({ width: 390, height: 844 });
   await fits(page);
 });

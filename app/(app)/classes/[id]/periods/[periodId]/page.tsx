@@ -17,8 +17,8 @@ export default function OldPeriodPage({ params }: PageProps<"/classes/[id]/perio
 }
 
 async function ToStudents({ periodId }: { periodId: string }): Promise<never> {
-  const user = await requireTeacher();
-  const found = await findTeacherClass(user.id, periodId);
+  await requireTeacher();
+  const found = await findTeacherClass(periodId);
   if (!found || found.kind !== "period") notFound();
   redirect(classStudentsPath(found.courseId, periodId));
 }

@@ -3,6 +3,8 @@
 // already read. Pure functions, safe in client components; unit-tested in
 // lib/test/news.test.ts.
 
+import { STATUS_WORD, oneLine, type HelpKind, type MyHelpNote } from "@/lib/help";
+
 /** Lines stay this long. */
 export const NEWS_DAYS = 14;
 export const NEWS_MOST = 50;
@@ -10,7 +12,7 @@ export const NEWS_MOST = 50;
 const FIRST_DAYS = 3;
 const DAY_MS = 86_400_000;
 
-export type NewsIcon = "left" | "handin" | "person" | "calendar" | "file" | "class" | "news" | "score" | "note" | "practice" | "lab" | "test" | "video";
+export type NewsIcon = "left" | "handin" | "person" | "calendar" | "file" | "class" | "news" | "score" | "note" | "practice" | "lab" | "test" | "video" | HelpKind;
 
 export type NewsItem = {
   /** What opening it remembers. A new thing about the same item has another key. */
@@ -30,12 +32,14 @@ export type NewsDraft = Omit<NewsItem, "isNew"> & { read?: boolean };
 export type NewsKind = "left" | "grading" | "attention" | "calendar" | "import" | "work" | "tomorrow" | "pastdue";
 export type NewsChoice = { kind: NewsKind | null; label: string; help: string };
 
+const HELP_CHOICE: NewsChoice = { kind: null, label: "What you sent with Help", help: "When it’s planned or fixed, or someone writes back. Always on." };
 export const TEACHER_CHOICES: NewsChoice[] = [
   { kind: "left", label: "A student leaves a quiz or test", help: "As it happens." },
   { kind: "grading", label: "Work to grade", help: "One line for each item, not one for each student." },
   { kind: "attention", label: "Needs attention", help: "Missing work, no work in 7 days, struggling, or work to check." },
   { kind: "calendar", label: "School calendar changes", help: "When a change moves a due date." },
   { kind: "import", label: "Canvas imports", help: "When a course finishes importing." },
+  HELP_CHOICE,
   { kind: null, label: "Changes to who teaches your classes", help: "When the school office moves a class to you, or to another teacher. Always on." },
 ];
 /** Without a kind: always on. */
@@ -45,6 +49,7 @@ export const STUDENT_CHOICES: NewsChoice[] = [
   { kind: "work", label: "New work", help: "When a teacher gives you something new." },
   { kind: "tomorrow", label: "Due tomorrow", help: "Only if it isn’t done." },
   { kind: "pastdue", label: "Past due", help: "Once, the morning after." },
+  HELP_CHOICE,
 ];
 export const isNewsKind = (v: unknown): v is NewsKind => [...TEACHER_CHOICES, ...STUDENT_CHOICES].some((c) => c.kind !== null && c.kind === v);
 
@@ -155,4 +160,35 @@ export function workNews(work: NewsWork[], off: ReadonlySet<NewsKind>, now: numb
     }
   }
   return out;
+}
+
+// Help --------------------------------------------------------------------------------
+
+/** What a line from Help opens, instead of a page: Help itself, at "What you've sent". */
+export const OPENS_HELP = "#help";
+
+/** What happened with what they sent: "Fixed: “My photo came out sideways”". */
+export function helpNews(notes: MyHelpNote[]): NewsDraft[] {
+  return notes.flatMap((n) =>
+    n.changedAt && (n.status !== "new" || n.reply)
+      ? [
+          {
+            key: `help:${n.id}:${n.changedAt}`,
+            icon: n.kind,
+            title: `${n.status === "new" ? "A message about" : `${STATUS_WORD[n.status]}:`} “${oneLine(n.body)}”`,
+            detail: n.reply ? `“${oneLine(n.reply, 160)}”` : "You sent this with Help",
+            at: n.changedAt,
+            href: OPENS_HELP,
+          },
+        ]
+      : [],
+  );
+}
+
+/** An admin's: one line for everything new. */
+export function helpWaitingNews(w: Record<"new" | HelpKind, number> & { latest: string | null }, href: string): NewsDraft[] {
+  if (w.new === 0 || !w.latest) return [];
+  const kinds = [w.broken && `${w.broken} broken`, w.confusing && `${w.confusing} confusing`, w.idea && `${w.idea} ${w.idea === 1 ? "idea" : "ideas"}`].filter(Boolean);
+  const icon = w.broken ? "broken" : w.confusing ? "confusing" : "idea";
+  return [{ key: `help-new:${w.latest}`, icon, title: w.new === 1 ? "1 new problem or idea" : `${w.new} new problems and ideas`, detail: kinds.join(", "), at: w.latest, href }];
 }

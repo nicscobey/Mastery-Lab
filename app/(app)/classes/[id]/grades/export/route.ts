@@ -13,7 +13,7 @@ export async function GET(request: NextRequest, ctx: RouteContext<"/classes/[id]
   if (!user) return new Response("Please sign in.", { status: 401 });
   if (!user.isTeacher) return new Response("Not found.", { status: 404 });
 
-  const grades = await getClassGrades(user.id, id, readGradesQuery(Object.fromEntries(request.nextUrl.searchParams)));
+  const grades = await getClassGrades(id, readGradesQuery(Object.fromEntries(request.nextUrl.searchParams)));
   if (!grades) return new Response("Not found.", { status: 404 });
 
   const csv = gradesCsv({

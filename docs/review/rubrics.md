@@ -27,9 +27,8 @@ select (select count(*) from public.hand_in_rubrics),
 ## Decisions to look at
 
 1. **A hand-in counts as graded once every row is scored.** Before, one row was enough.
-2. **You can't type a total over a rubric that sets the score.** Change a row, or make the
-   rubric for feedback only. Totals typed before this stay, with a button to use the
-   rubric's.
+2. **Every row must be scored, and the teacher can then override the score.** Decided by
+   Nic, Dec 24. Built after this went live: `docs/review/rubric-override.md`.
 3. **Changing the rubric after grading keeps the scores,** unless you pick grading again.
    Renaming a row counts as a change to how it's scored; new descriptions don't.
 4. **On a question worth different points, the rubric's score is scaled,** and can't go

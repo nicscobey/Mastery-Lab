@@ -1,8 +1,9 @@
 "use client";
 
+import { EditorsOnly, useClassRole } from "@/app/ui/class-role";
 import { useRouter } from "next/navigation";
 import { Fragment, useMemo, useState, useTransition } from "react";
-import { DateTimeInput } from "@/app/ui/assessment-periods";
+import { DateTimeInput } from "@/app/ui/date-time-input";
 import { inputClass, secondaryButtonClass } from "@/app/ui/form-styles";
 import { LocalTime } from "@/app/ui/local-time";
 import { MessageStudents } from "@/app/ui/message-students";
@@ -44,6 +45,7 @@ export function ResultsPanel({
   watchCounts,
   now,
   teacherEmail,
+  notGiven,
 }: {
   courseId: string;
   video: TeacherVideo;
@@ -54,6 +56,8 @@ export function ResultsPanel({
   watchCounts: number[][];
   now: number;
   teacherEmail: string | null;
+  /** Who wasn't given it, by period. */
+  notGiven?: Record<string, React.ReactNode>;
 }) {
   const [period, setPeriod] = useState("all");
   const [openRow, setOpenRow] = useState<string | null>(null);
@@ -119,7 +123,8 @@ export function ResultsPanel({
               </h2>
               {list.length === 0 ? (
                 <p className="empty-state p-4 text-sm" data-testid="video-results-no-questions">
-                  No questions on this video yet. Add one on Video &amp; questions to see how students answer it here.
+                  No questions on this video yet.
+                  <EditorsOnly> Add one on Video &amp; questions to see how students answer it here.</EditorsOnly>
                 </p>
               ) : (
                 <ol className="divide-y divide-slate-100 rounded-lg border border-slate-200 bg-white" data-testid="video-question-results">
@@ -216,6 +221,7 @@ export function ResultsPanel({
           </div>
         </>
       )}
+      {notGiven && periods.filter((p) => period === "all" || p.periodId === period).map((p) => <Fragment key={p.id}>{notGiven[p.id]}</Fragment>)}
     </div>
   );
 }
@@ -362,6 +368,7 @@ function StudentDetail({
 }) {
   const router = useRouter();
   const toast = useToast();
+  const { canEdit } = useClassRole();
   const [pending, start] = useTransition();
   const [error, setError] = useState<string | null>(null);
   const [due, setDue] = useState<string | null>(student.ownDueAt);
@@ -411,7 +418,7 @@ function StudentDetail({
         </ol>
       )}
       <div className="flex flex-wrap items-end gap-3">
-        {questions.some((q) => isScored(q.kind)) && video.triesPerQuestion !== null && (
+        {canEdit && questions.some((q) => isScored(q.kind)) && video.triesPerQuestion !== null && (
           <div className="flex flex-wrap items-center gap-2 text-sm text-slate-700">
             <span data-testid="video-student-tries">
               {video.triesPerQuestion + student.extraTries} {video.triesPerQuestion + student.extraTries === 1 ? "try" : "tries"} per question
@@ -441,6 +448,7 @@ function StudentDetail({
           <WaiveLate courseId={courseId} kind="video" itemId={student.assignmentId} studentId={student.studentId} waived={student.lateWaived} />
         )}
       </div>
+      {canEdit && (
       <div className="flex flex-wrap items-end gap-2">
         <DateTimeInput label="Their own Due (later than the period's)" value={due} onChange={setDue} testId="video-student-due" />
         <button
@@ -466,6 +474,7 @@ function StudentDetail({
           </button>
         )}
       </div>
+      )}
       {student.lateDeduction > 0 && !student.lateWaived && (
         <p className="text-xs text-slate-600">Late: {pointsText(student.lateDeduction)} points off by the class&rsquo;s late policy.</p>
       )}

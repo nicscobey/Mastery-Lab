@@ -3,18 +3,18 @@ import { gradeText } from "@/lib/class-grade";
 import type { FamilyClass } from "@/lib/family";
 import { familyClassPath, familyGradesPath } from "@/lib/paths";
 import type { StudentClassGrade } from "@/lib/student-class-grade";
-import { groupOf, weekChange, weekChangeText } from "@/lib/what-if";
+import type { MissingWork } from "@/lib/observer-home";
+import { weekChange, weekChangeText } from "@/lib/what-if";
 
 /** An observed student's classes, each with the grade the student sees and what's missing. */
-export function ObservedClasses({ studentId, classes, grades, now }: { studentId: string; classes: FamilyClass[]; grades: Map<string, StudentClassGrade>; now: number }) {
+export function ObservedClasses({ studentId, classes, grades, missing: allMissing, now }: { studentId: string; classes: FamilyClass[]; grades: Map<string, StudentClassGrade>; missing: MissingWork[]; now: number }) {
   if (classes.length === 0) return <p className="px-4 py-4 text-sm text-slate-600">Not in any classes right now.</p>;
   return (
     <ul className="divide-y divide-slate-200" data-testid="family-classes">
       {classes.map((c) => {
         const g = grades.get(c.courseId);
         const overall = g?.grade.overall ?? null;
-        // The same count as on the page this opens: Grades, or Overview until there's a grade.
-        const missing = g && overall !== null ? g.items.filter((i) => groupOf(i) === "missing").length : c.missing;
+        const missing = allMissing.filter((m) => m.courseId === c.courseId).length;
         const change = g && overall !== null ? weekChange(g, now) : null;
         return (
           <li key={`${c.courseId}:${c.period}`}>

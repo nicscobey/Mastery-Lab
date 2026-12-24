@@ -140,7 +140,7 @@ test("the details: score, status, a note, history and moving between students; t
   // Straight to a status: the score is saved on the way.
   await details.getByRole("radio", { name: "Late" }).check();
   await expect(text(page, "Shared quiz")).toHaveText("2 / 4Late");
-  await expect(details).toContainText("Entered by you. Ana’s own: 3 / 4.");
+  await expect(details).toContainText("Typed in. Ana’s own: 3 / 4.");
   await saved(page);
   await expect(details.getByTestId("grade-history")).toContainText("Grade entered: 2 / 4");
   await expect(details.getByTestId("grade-history")).toContainText("Marked Late, nothing off");

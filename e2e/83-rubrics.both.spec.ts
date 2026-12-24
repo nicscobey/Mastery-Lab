@@ -266,8 +266,82 @@ test("8. work scored before rubrics had levels opens as it was", async ({ page }
   await signIn(page, g.teacherEmail);
   await grade(page, 2);
   await expect(seen(page, "grader-rows-total")).toHaveText("21 of 22");
-  await expect(page.getByText("You typed this score yourself.")).toBeVisible();
-  await page.getByRole("button", { name: "Use the rubric’s total" }).click();
+  await expect(seen(page, "own-score")).toContainText("The rubric gives 22 of 22.");
+  await seen(page, "own-score").getByRole("button", { name: "Use the rubric’s score" }).click();
   await expect(seen(page, "grader-rows-total")).toHaveText("22 of 22");
   await saved(page);
+});
+
+test("9. the teacher overrides the rubric's score: it needs every row, and can be taken back", async ({ page }) => {
+  const name = g.students[2].name;
+  await signIn(page, g.teacherEmail);
+  await grade(page, 0);
+  // A row still to score: nothing to override yet.
+  await row(page, "Safety").getByLabel(/^Safety points/).fill("");
+  await expect(seen(page, "rows-left")).toHaveText("1 row left");
+  await expect(seen(page, "override-score")).toHaveCount(0);
+  await row(page, "Safety").getByRole("button", { name: "Complete, 4 points" }).click();
+  await saved(page);
+
+  await grade(page, 2);
+  await row(page, "Calculations").getByRole("button", { name: "Partly, 3 points" }).click();
+  await expect(seen(page, "grader-rows-total")).toHaveText("19 of 22");
+  await seen(page, "override-score").click();
+  const own = seen(page, "own-score");
+  const box = own.getByRole("textbox", { name: `${name.split(" ")[0]}’s final score, out of 22` });
+  await expect(box).toBeFocused();
+  await box.fill("23");
+  await expect(own.getByRole("alert")).toHaveText("Type a score from 0 to 22.");
+  await box.fill("21");
+  await expect(own).toContainText("The rubric gives 19 of 22. The final score counts. Students and observers see both.");
+  await expect(seen(page, "grader-rows-total")).toHaveText("21 of 22");
+  await expect(seen(page, "grader-graded")).toHaveText("✓ Graded");
+  await saved(page);
+  await shot(page, "override-grader");
+  await page.setViewportSize({ width: 390, height: 844 });
+  await noSideways(page);
+  await own.scrollIntoViewIfNeeded();
+  await page.screenshot({ path: "test-results/override-grader-phone.png" });
+  await page.setViewportSize({ width: 1280, height: 720 });
+
+  // Without every row the final score waits.
+  await row(page, "Safety").getByLabel(/^Safety points/).fill("");
+  await expect(own).toContainText("Score every row to make this count.");
+  await expect(seen(page, "grader-rows-total")).toHaveText("15 of 22");
+  await expect(seen(page, "grader-graded")).toHaveText("Not graded yet");
+  await saved(page);
+  await grade(page, 2);
+  await expect(box).toHaveValue("21");
+  await expect(seen(page, "grader-graded")).toHaveText("Not graded yet");
+  await row(page, "Safety").getByRole("button", { name: "Complete, 4 points" }).click();
+  await expect(seen(page, "grader-rows-total")).toHaveText("21 of 22");
+  await saved(page);
+
+  // Taken back, then given again.
+  await own.getByRole("button", { name: "Use the rubric’s score" }).click();
+  await expect(seen(page, "grader-rows-total")).toHaveText("19 of 22");
+  await saved(page);
+  await seen(page, "override-score").click();
+  await box.fill("21");
+  await saved(page);
+
+  await page.goto(`/classes/${g.courseId}/hand-ins/${g.handInId}?tab=results`);
+  await expect(seen(page, "hand-in-score").filter({ hasText: "21 / 22" })).toContainText("Rubric gave 19");
+  await shot(page, "override-results");
+});
+
+test("10. the student and an observer see what the rubric gives and the score that counts", async ({ page }) => {
+  const both = "The rubric gives 19 of 22. The teacher changed the score to 21 of 22.";
+  await signIn(page, g.students[2].email);
+  await page.goto(`/hand-ins/${g.assignmentId}`);
+  await expect(seen(page, "receipt-score")).toContainText("21 of 22 points");
+  await expect(seen(page, "rubric-override")).toHaveText(both);
+  await shot(page, "override-student");
+  await page.context().clearCookies();
+  const observer = await seedObserver(g.students[2].id);
+  await signIn(page, observer.email);
+  await page.goto(`/family/${g.students[2].id}/classes/${g.courseId}/grades`);
+  await page.locator("summary, button").filter({ hasText: "Cell diagram" }).first().click();
+  await expect(seen(page, "rubric-override")).toHaveText(both);
+  await shot(page, "override-observer");
 });

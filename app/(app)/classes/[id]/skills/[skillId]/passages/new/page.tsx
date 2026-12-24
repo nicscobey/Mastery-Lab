@@ -5,7 +5,7 @@ import { notFound, redirect } from "next/navigation";
 import { Suspense } from "react";
 import { Card } from "@/app/ui/card";
 import { PassageEditor } from "@/app/ui/passage-editor";
-import { requireTeacher } from "@/lib/auth";
+import { requireClassTeacher } from "@/lib/class-access";
 import { skillPlace } from "@/lib/class-content";
 import { newPassagePath, skillPath } from "@/lib/paths";
 import { getObjective } from "@/lib/question-bank";
@@ -27,8 +27,8 @@ export default function NewPassagePage({ params }: PageProps<"/classes/[id]/skil
 }
 
 async function NewPassage({ courseId, skillId }: { courseId: string; skillId: string }) {
-  const user = await requireTeacher();
-  const [place, objective] = await Promise.all([skillPlace(user.id, courseId, skillId), getObjective(user.id, skillId)]);
+  const { teacherId } = await requireClassTeacher(courseId, "edit");
+  const [place, objective] = await Promise.all([skillPlace(teacherId, courseId, skillId), getObjective(teacherId, skillId)]);
   if (!place || !objective || objective.archived) notFound();
   if (place !== "here") redirect(newPassagePath(place.home, skillId));
 

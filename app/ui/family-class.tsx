@@ -2,7 +2,8 @@ import Link from "next/link";
 import { PagePicker, PageTabs } from "@/app/ui/page-tabs";
 import { PageTop, backLinkClass } from "@/app/ui/page-top";
 import { firstNameOf, type FamilyClassOverview } from "@/lib/class-overview";
-import { StudentSwitch } from "@/app/ui/student-switch";
+import { RememberStudent } from "@/app/ui/observers/remember-student";
+import { StudentStrip } from "@/app/ui/observers/student-strip";
 import { EndedNote } from "@/app/ui/student-ended-class";
 import { getObservedYears, type LinkedStudent } from "@/lib/family";
 import { formatSchoolYear } from "@/lib/school-year";
@@ -21,7 +22,7 @@ export async function FamilyClassHeader({
   courseId: string;
   overview: FamilyClassOverview;
   tab: "overview" | "grades" | "syllabus";
-  /** Everyone they observe: with more than one, a button changes the student. */
+  /** Everyone they follow: with more than one, the strip at the top changes the student. */
   students: LinkedStudent[];
   aside?: React.ReactNode;
 }) {
@@ -34,16 +35,13 @@ export async function FamilyClassHeader({
   ];
   return (
     <>
+      <RememberStudent id={studentId} />
+      <StudentStrip students={students} current={studentId} />
       <PageTop tabs>
-        {/* With several students the name opens the list of them, theirs first. */}
         <div className="sideways:hidden">
-          {students.length > 1 ? (
-            <StudentSwitch students={students} current={studentId} />
-          ) : (
-            <Link href={familyStudentPath(studentId)} className={backLinkClass}>
-              ← {overview.student}
-            </Link>
-          )}
+          <Link href={familyStudentPath(studentId)} className={backLinkClass}>
+            ← {overview.student}
+          </Link>
         </div>
         <div className="flex items-center justify-between gap-4 sideways:min-h-11 sideways:pb-1">
           <h1 className="page-title sideways:truncate">{overview.name}</h1>

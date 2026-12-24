@@ -6,7 +6,7 @@ import test, { after, before, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { Session } from './lib/db.mjs';
 import {
-  createAdmin, createAssignment, createCourse, createObjective, createPublishedReview, createTeacher, createUser, enrollStudent, practice, startAttempt,
+  createAdmin, createAssignment, createCourse, createObjective, createPublishedReview, createTeacher, createUser, enrollStudent, linkObserver, practice, startAttempt,
 } from './lib/fixtures.mjs';
 
 let s;
@@ -334,10 +334,9 @@ test('looking back: a student and their observer see each class’s year and gra
   assert.deepEqual(Object.keys(grades), [x.c]);
   assert.equal(grades[x.c].items.filter((i) => i.kind === 'test').length, 1);
   assert.deepEqual((await one(x.t, 'select public.my_class_grades() as r')).r, {}, 'its teacher isn’t in it');
-  const code = (await one(x.kim, 'select public.make_family_code() as r')).r;
   const observer = await createUser(s, 'parent');
   assert.deepEqual((await one(observer, 'select public.observed_class_years($1) as r', [x.kim])).r, {}, 'no link, nothing');
-  await s.as(observer, 'select public.link_family_code($1)', [code.code ?? code]);
+  await linkObserver(s, observer, x.kim);
   const { r } = await one(observer, 'select public.observed_class_years($1) as r', [x.kim]);
   assert.equal(r[x.c].school_year, next(YEAR, -1));
   assert.ok(r[x.c].closed_at);
@@ -358,8 +357,8 @@ test('every table that belongs to a class is either guarded, or listed here with
     lab_deadline_changes: 'a log', assignment_deadline_changes: 'a log', semester_closings: 'closed first; an admin’s', semester_grade_requests: 'asking is allowed',
     semester_grades: 'changed only by an admin’s approval', teacher_contacts: 'who to write to', test_students: 'nobody’s work',
     course_late_policy_applies: 'a log', practice_events: 'a log', star_events: 'a log', carried_progress: 'made with an attempt',
-    admin_changes: 'a log', class_moves: 'the office\u2019s', classes_given_away: 'the office\u2019s', class_staff: 'who teaches it can still change', class_staff_periods: 'who teaches it can still change',
-    student_notes: 'a teacher\u2019s own notes',
+    admin_changes: 'a log', class_moves: 'the office’s', classes_given_away: 'the office’s', class_staff: 'who teaches it can still change', class_staff_periods: 'who teaches it can still change',
+    student_notes: 'a teacher’s own notes', question_notes: 'reported while the class was open',
   };
   const rows = await s.owner(`
     select c.relname as t from pg_class c join pg_namespace n on n.oid = c.relnamespace

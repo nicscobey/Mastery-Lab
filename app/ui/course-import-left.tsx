@@ -12,15 +12,17 @@ export function StaysInCanvas({ items, contents, withGrades = false }: { items: 
   const withPages = items.some((i) => i.kind === "page");
   // Since U6 modules' headings and links come over too.
   const withNotes = contents?.dateShift !== undefined;
+  const news = items.filter((i) => i.kind === "news").length;
   const others = c
     ? [
         !withPages && c.files > 0 && `${countOf(c.files, "file")} (pictures, videos and documents)`,
         !withNotes && c.links > 0 && countOf(c.links, "link"),
         c.tools > 0 && countOf(c.tools, "outside tool"),
         c.discussions > 0 && countOf(c.discussions, "discussion"),
-        c.announcements > 0 && countOf(c.announcements, "announcement"),
+        // Rubrics and announcements come over, as rows above (only a very long list of announcements is cut).
+        c.announcements > news && countOf(c.announcements - news, news > 0 ? "older announcement" : "announcement"),
         !withNotes && c.headings > 0 && `${countOf(c.headings, "heading")} inside modules`,
-        c.rubrics > 0 && countOf(c.rubrics, "rubric"),
+        c.rubrics > 0 && !items.some((i) => i.kind === "rubric") && countOf(c.rubrics, "rubric"),
         c.outcomes > 0 && countOf(c.outcomes, "outcome"),
         !withGrades && c.assignmentGroups > 0 && `${countOf(c.assignmentGroups, "assignment group")} and their weights`,
         !withPages && contents.hasSyllabus && "The syllabus",

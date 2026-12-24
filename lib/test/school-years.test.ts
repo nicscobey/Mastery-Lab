@@ -30,7 +30,10 @@ test("the rows for a year: ended and not closed, going on, closed", () => {
   ]);
   const [one] = termRows(raw({ left: [] }), { classes: [cls(1, "x", "y")], requests: [] });
   assert.equal(one.closed, true);
-  assert.deepEqual(termRows(raw({ dates: null }), { classes: [], requests: [] }), []);
+  assert.deepEqual(termRows(raw({ dates: null, left: [] }), { classes: [], requests: [] }), []);
+  // No dates for the school, but a class with its own can still be closed.
+  const own = termRows(raw({ dates: null, left: [] }), { classes: [cls(1, "x", null)], requests: [] });
+  assert.deepEqual(own.map((r) => [r.term, r.canClose, r.says]), [[1, true, "1 of 1 class is ready."]]);
 });
 
 test("the whole year closes only when it's over and every semester is closed", () => {

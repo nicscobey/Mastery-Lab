@@ -3,6 +3,7 @@ import { GRADED_TYPES } from "@/lib/graded-answers";
 import { io } from "next/cache";
 import { specFromKey, type BlankSpec } from "@/lib/blanks-answer";
 import type { PictureMap } from "@/lib/question-pictures";
+import { getClassAccess } from "@/lib/class-access";
 import { isUuid } from "@/lib/classes";
 import { allRows } from "@/lib/supabase/rows";
 import { createClient } from "@/lib/supabase/server";
@@ -408,7 +409,6 @@ export async function findClassAssignment(teacherId: string, reviewId: string, c
 
 /** Where a teacher's old /assignments/[id] link goes now (null: not theirs). */
 export async function teacherPathForAssignment(
-  teacherId: string,
   assignmentId: string,
 ): Promise<{ courseId: string; reviewId: string; classId: string } | null> {
   if (!isUuid(assignmentId)) return null;
@@ -418,15 +418,14 @@ export async function teacherPathForAssignment(
     .from("assignments")
     .select("review_id, class_id")
     .eq("id", assignmentId)
-    .eq("teacher_id", teacherId)
     .maybeSingle();
   if (!data) return null;
-  const courseId = await practiceClassOf(teacherId, data.review_id);
+  const courseId = await practiceClassOf(data.review_id);
   return courseId ? { courseId, reviewId: data.review_id, classId: data.class_id } : null;
 }
 
-/** The class a practice is in (for old /reviews/… links), or null if it isn't the teacher's. */
-export async function practiceClassOf(teacherId: string, reviewId: string): Promise<string | null> {
+/** The class a practice is in (for old /reviews/… links), or null if it isn't in one of the signed-in teacher's classes. */
+export async function practiceClassOf(reviewId: string): Promise<string | null> {
   if (!isUuid(reviewId)) return null;
   await io();
   const supabase = await createClient();
@@ -434,10 +433,9 @@ export async function practiceClassOf(teacherId: string, reviewId: string): Prom
     .from("activities")
     .select("course_id")
     .eq("review_id", reviewId)
-    .eq("teacher_id", teacherId)
     .maybeSingle();
   if (error) throw new Error("Could not load this practice.");
-  return data?.course_id ?? null;
+  return data && (await getClassAccess(data.course_id)) ? data.course_id : null;
 }
 
 /**

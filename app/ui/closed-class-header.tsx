@@ -7,6 +7,9 @@ import { SchoolYearMenu } from "@/app/ui/school-year-menu";
 import { requireTeacher } from "@/lib/auth";
 import { getClassYears, getIntoClasses } from "@/lib/class-copy-data";
 import type { ClassFrame } from "@/lib/class-content";
+import { getClassAccess } from "@/lib/class-access";
+import { getSharedClasses } from "@/lib/class-staff-data";
+import { asTeacherCourse } from "@/lib/my-classes";
 import { getTeacherCourses } from "@/lib/classes";
 import { periodsSentence } from "@/lib/class-units";
 import { classGradesPath, classSettingsPath, classStudentsPath, classSyllabusPath, classUnitsPath } from "@/lib/paths";
@@ -16,7 +19,8 @@ import { formatSchoolYear } from "@/lib/school-year";
 export async function ClosedClassHeader({ content, tab, aside }: { content: ClassFrame; tab: string; aside?: React.ReactNode }) {
   const { course, periods } = content;
   const user = await requireTeacher();
-  const [courses, years, { into, admins }] = await Promise.all([getTeacherCourses(user.id), getClassYears(), getIntoClasses(user.id)]);
+  const [own, shared, years, { into, admins }, access] = await Promise.all([getTeacherCourses(user.id), getSharedClasses(), getClassYears(), getIntoClasses(user.id), getClassAccess(course.id)]);
+  const courses = [...own, ...shared.map(asTeacherCourse)];
   const students = periods.reduce((n, p) => n + p.activeStudents, 0);
   const same = courses
     .filter((c) => c.id === course.id || (!(c.archived && !c.closedAt) && c.name.trim().toLowerCase() === course.name.trim().toLowerCase()))
@@ -27,7 +31,7 @@ export async function ClosedClassHeader({ content, tab, aside }: { content: Clas
     { id: "grades", label: "Grades", href: classGradesPath(course.id) },
     { id: "syllabus", label: "Syllabus", href: classSyllabusPath(course.id) },
     { id: "settings", label: "Settings", href: classSettingsPath(course.id) },
-  ];
+  ].filter((t) => access?.canEdit !== false || ["units", "students", "grades"].includes(t.id));
   const lastYear = Number(course.schoolYear.slice(0, 4)) === Number(years.current.slice(0, 4)) - 1;
   return (
     <div>
@@ -55,7 +59,7 @@ export async function ClosedClassHeader({ content, tab, aside }: { content: Clas
             Open anything. Nothing here can change, and students can’t hand anything in.
           </span>
         </p>
-        <CopyIntoButton big from={{ id: course.id, name: `${course.name}, ${formatSchoolYear(course.schoolYear)}` }} what={{ kind: "class" }} into={into} admins={admins} label="Copy into another class" />
+        {access?.canChangeSettings !== false && <CopyIntoButton big from={{ id: course.id, name: `${course.name}, ${formatSchoolYear(course.schoolYear)}` }} what={{ kind: "class" }} into={into} admins={admins} label="Copy into another class" />}
       </div>
     </div>
   );

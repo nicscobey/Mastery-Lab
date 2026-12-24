@@ -46,6 +46,7 @@ export function GradesTable({ grades, courseId, policy }: { grades: ClassGrades;
         name: r.name,
         isTest: r.isTest === true,
         cells: r.cells,
+        notGiven: r.notGiven,
         hrefs: r.cells.map((cell, i) => cellHref(courseId, columns[i], cell, r.studentId)),
       })),
     ),
@@ -80,7 +81,12 @@ export function GradesTable({ grades, courseId, policy }: { grades: ClassGrades;
                 </Link>
                 <span className="mt-1 flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
                   <span className="text-xs text-slate-600">
-                    {!c.graded ? "No grade" : c.worth > 0 ? `${Number(c.worth.toFixed(2))} ${c.worth === 1 ? "point" : "points"}` : null}
+                    {[
+                      !c.graded ? "No grade" : c.worth > 0 ? `${Number(c.worth.toFixed(2))} ${c.worth === 1 ? "point" : "points"}` : null,
+                      c.givenTo !== null && `given to ${c.givenTo}`,
+                    ]
+                      .filter(Boolean)
+                      .join(" · ")}
                   </span>
                   {grades.content.course.closedAt === null && <ColumnMenu
                     courseId={courseId}

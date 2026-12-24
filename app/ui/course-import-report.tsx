@@ -6,11 +6,11 @@ import { attentionGroups, countOf, noteText, type CourseContents, type ImportIte
 import { isTableUnit } from "@/lib/canvas-course/table-choice";
 import type { CourseImport } from "@/lib/course-import-data";
 import { lateWords } from "@/lib/canvas-course/grade-setup";
-import { classSettingsPath, classSyllabusPath, handInPath, classUnitsPath, practicePath, resourcePath, skillPath, testPath, videoPath } from "@/lib/paths";
+import { classSettingsPath, classSyllabusPath, handInPath, classUnitsPath, editClassNewsPath, practicePath, resourcePath, rubricPath, skillPath, testPath, videoPath } from "@/lib/paths";
 
 // The report: what came over, what needs the teacher, what stays in Canvas.
 
-const KIND = { unit: "Unit", skill: "Skill", practice: "Practice", assessment: "Assessment", hand_in: "Hand-in", video: "Video lesson", resource: "Resource", syllabus: "Syllabus" } as const;
+const KIND = { unit: "Unit", skill: "Skill", practice: "Practice", assessment: "Assessment", hand_in: "Hand-in", video: "Video lesson", resource: "Resource", rubric: "Rubric", news: "Class news draft", syllabus: "Syllabus" } as const;
 
 function hrefOf(courseId: string, item: ImportItem): string | null {
   if (!item.resultId) return null;
@@ -30,6 +30,10 @@ function hrefOf(courseId: string, item: ImportItem): string | null {
       return classUnitsPath(courseId);
     case "resource":
       return resourcePath(courseId, item.resultId);
+    case "rubric":
+      return rubricPath(courseId, item.resultId);
+    case "news":
+      return editClassNewsPath(item.resultId);
     case "syllabus":
       return classSyllabusPath(courseId);
     default:
@@ -66,7 +70,7 @@ export function CourseImportReport({
 }) {
   const made = items.filter((i) => i.status === "imported");
   const withPages = items.some((i) => i.kind === "page");
-  const kinds = (["unit", "skill", "practice", "assessment", ...(items.some((i) => i.resultKind === "hand_in") ? (["hand_in"] as const) : []), ...(items.some((i) => i.resultKind === "video") ? (["video"] as const) : []), ...(withPages ? (["resource", "syllabus"] as const) : [])] as const).map((kind) => ({
+  const kinds = (["unit", "skill", "practice", "assessment", ...(items.some((i) => i.resultKind === "hand_in") ? (["hand_in"] as const) : []), ...(items.some((i) => i.resultKind === "video") ? (["video"] as const) : []), ...(withPages ? (["resource", "syllabus"] as const) : []), ...(items.some((i) => i.resultKind === "rubric") ? (["rubric"] as const) : []), ...(items.some((i) => i.resultKind === "news") ? (["news"] as const) : [])] as const).map((kind) => ({
     kind,
     // Banks combined into one skill are one skill.
     items: made.filter((i) => i.resultKind === kind && !i.mergeInto),
@@ -75,9 +79,9 @@ export function CourseImportReport({
   const ownSkills = made.filter((i) => i.notes.some((n) => n.code === "own-skill"));
   const questions = made.reduce((n, i) => n + i.imported, 0);
   const attention = attentionGroups(items);
-  const nothingNew = questions === 0 && made.length > 0 && made.every((i) => i.kind !== "quiz" || i.notes.some((n) => n.code === "quiz-already-here"));
+  const nothingNew = questions === 0 && made.length > 0 && made.every((i) => (i.kind !== "quiz" && i.kind !== "rubric" && i.kind !== "news") || i.notes.some((n) => n.code === "quiz-already-here"));
   // A home-page table's rows that didn't start a unit were never units.
-  const left = items.filter((i) => !i.include && ((i.kind === "unit" && !isTableUnit(i.sourceId)) || i.questions > 0 || i.kind === "quiz" || i.kind === "page"));
+  const left = items.filter((i) => !i.include && ((i.kind === "unit" && !isTableUnit(i.sourceId)) || i.questions > 0 || i.kind === "quiz" || i.kind === "page" || i.kind === "rubric" || i.kind === "news"));
   // U6: headings, text and links.
   const notes = made.filter((i) => i.resultKind === "note");
   return (
@@ -90,9 +94,9 @@ export function CourseImportReport({
               {nothingNew
                 ? "Everything in this file was already here, so nothing was copied twice."
                 : keepPublished
-                  ? "What students could see in Canvas is shown. Practice, assessments and hand-ins are hidden until you show them."
+                  ? `What students could see in Canvas is shown. Practice, assessments and hand-ins are hidden until you show them.${made.some((i) => i.resultKind === "news") ? " Class news isn’t posted until you post it." : ""}`
                   : withPages
-                  ? "Everything is a draft. Students see nothing until you assign it or make it visible."
+                  ? "Everything is a draft. Students see nothing until you assign it, post it or make it visible."
                   : "Every practice and assessment is a draft. Students see nothing until you assign it."}
             </p>
           </div>
@@ -100,9 +104,9 @@ export function CourseImportReport({
             Go to Units
           </Link>
         </div>
-        <dl className={`grid grid-cols-2 gap-px border-t border-slate-100 bg-slate-100 ${withPages ? "sm:grid-cols-3 lg:grid-cols-7" : "sm:grid-cols-5"}`}>
+        <dl className="flex flex-wrap gap-px border-t border-slate-100 bg-slate-100">
           {[...kinds.filter((k) => k.kind !== "syllabus").map((k) => [KIND[k.kind] + (k.kind === "practice" ? "" : "s"), k.items.length + (k.kind === "skill" ? ownSkills.length : 0)] as const), ["New questions", questions] as const].map(([name, n]) => (
-            <div key={name} className="bg-white px-5 py-3">
+            <div key={name} className="min-w-32 flex-1 bg-white px-5 py-3">
               <dt className="text-xs text-slate-500">{name}</dt>
               <dd className="text-xl font-semibold text-slate-900">{n.toLocaleString("en-US")}</dd>
             </div>

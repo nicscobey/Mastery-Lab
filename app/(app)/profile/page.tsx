@@ -4,12 +4,13 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { Card } from "@/app/ui/card";
 import { ProfileForm } from "@/app/ui/profile-form";
-import { FamilyAccess } from "@/app/ui/family-access";
+import { WhoCanSee } from "@/app/ui/observers/who-follows";
 import { ReplayTutorialsButton } from "@/app/ui/replay-tutorials-button";
 import { TestAlertsSetup } from "@/app/ui/test-alerts";
 import { requireUser } from "@/lib/auth";
 import { getMyFamily } from "@/lib/family";
 import { NEWS_SETTINGS } from "@/lib/paths";
+import { getStudentCourses } from "@/lib/student-pages-data";
 import { schoolYearOf } from "@/lib/school-calendar";
 
 export const metadata: Metadata = {
@@ -31,14 +32,16 @@ export default function ProfilePage() {
 
 async function Profile() {
   const user = await requireUser();
-  const roles = [user.isTeacher && "Teacher", user.isAdmin && "Admin", user.isParent && "Observer", user.isTestStudent ? "Test student" : "Student"].filter(Boolean).join(", ");
-  // Teachers' accounts are student accounts too, but family codes are for students.
-  const family = user.isTeacher || user.isTestStudent ? null : await getMyFamily();
+  // Teachers' accounts are student accounts too, but only a student is followed: not a
+  // teacher, and not an observer or the office with no class of their own.
+  const studies = !user.isTeacher && !user.isTestStudent && ((!user.isParent && !user.isOffice) || (await getStudentCourses(user.id)).length > 0);
+  const family = studies ? await getMyFamily() : null;
+  const roles = [user.isTeacher && "Teacher", user.isAdmin && "Admin", user.isParent && "Observer", user.isOffice && !user.isAdmin && "School office", user.isTestStudent ? "Test student" : (user.isTeacher || studies) && "Student"].filter(Boolean).join(", ");
   return (
     <div className="mt-6 space-y-6">
       <Card className="p-6">
         {user.isTestStudent ? (
-          <p className="text-slate-700">You&rsquo;re the Test student. Its name can&rsquo;t be changed, and it has no email or observer code.</p>
+          <p className="text-slate-700">You&rsquo;re the Test student. Its name can&rsquo;t be changed, and it has no email.</p>
         ) : (
           <ProfileForm displayName={user.displayName} isTeacher={user.isTeacher} />
         )}
@@ -69,7 +72,7 @@ async function Profile() {
           <TestAlertsSetup variant="settings" />
         </Card>
       )}
-      {(user.isTeacher || !user.isParent || family) && (
+      {(user.isTeacher || studies) && (
         <Card title="News" description="What the News list in the menu tells you about.">
           <div className="px-5 py-4">
             <Link href={NEWS_SETTINGS} className="font-medium text-brand-700 hover:text-brand-800" data-testid="news-settings-link">
@@ -79,8 +82,8 @@ async function Profile() {
         </Card>
       )}
       {family && (
-        <Card title="Observers" description="Let a parent, guardian or tutor see how you're doing.">
-          <FamilyAccess family={family} />
+        <Card title="Who can see my work">
+          <WhoCanSee family={family} />
         </Card>
       )}
       <Card title="Tutorials" description="The guided popups that explain where things are.">

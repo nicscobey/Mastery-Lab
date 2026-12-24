@@ -1,13 +1,13 @@
 import { PageSkeleton } from "@/app/ui/page-top";
 import type { Metadata } from "next";
 import Link from "next/link";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { Suspense } from "react";
 import { SaveChanges } from "@/app/ui/save-changes";
 import { ActionButton } from "@/app/ui/action-button";
 import { MoreMenu } from "@/app/ui/assessment-after";
 import { ResourceEditor } from "@/app/ui/resource-editor";
-import { requireTeacher } from "@/lib/auth";
+import { requireClassTeacher } from "@/lib/class-access";
 import { getOpenWork } from "@/lib/open-work-data";
 import { getClassContent } from "@/lib/class-content";
 import { classPath, classUnitsPath, studentResourcePath } from "@/lib/paths";
@@ -31,8 +31,9 @@ export default function ResourcePage({ params, searchParams }: PageProps<"/class
 }
 
 async function Resource({ courseId, resourceId, isNew }: { courseId: string; resourceId: string; isNew: boolean }) {
-  const user = await requireTeacher();
-  const content = await getClassContent(user.id, courseId);
+  const { teacherId, access } = await requireClassTeacher(courseId, "see");
+  if (!access.canEdit) redirect(studentResourcePath(resourceId));
+  const content = await getClassContent(teacherId, courseId);
   if (!content) notFound();
   const page = await getTeacherResource(content, resourceId);
   if (!page) notFound();

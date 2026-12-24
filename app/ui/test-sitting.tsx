@@ -9,6 +9,7 @@ import { QuestionText } from "@/app/ui/question-text";
 import Link from "next/link";
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { inputClass, primaryButtonClass, secondaryButtonClass } from "@/app/ui/form-styles";
+import { QuestionHelp } from "@/app/ui/help/question-help";
 import { useInBrowser } from "@/app/ui/local-time";
 import { StudentTools } from "@/app/ui/student-tools/student-tools";
 import { RichContent } from "@/app/ui/rich-content";
@@ -36,7 +37,8 @@ import { PaperPhotos } from "@/app/ui/answer-files";
 import { filledIn, QuestionCard, type Answer, type SittingFiles } from "@/app/ui/test-question-card";
 import { PlacedAnswer } from "@/app/ui/placed-answer";
 import { GivenAnswer } from "@/app/ui/written-answer";
-import { RubricResult } from "@/app/ui/rubric/view";
+import { OverrideLine, RubricResult } from "@/app/ui/rubric/view";
+import { overridden, rowPoints } from "@/lib/rubric";
 import { countWords, isGraded, paperAsk, shortAnswers, writtenAsk } from "@/lib/graded-answers";
 import { checkPlaced, isPlaced, marksLine, type PlacedAsk, type PlacedGiven, type PlacedSpec } from "@/lib/placed-answers";
 import { BlanksText } from "@/app/ui/blanks-text";
@@ -268,6 +270,12 @@ export function TestTaker({
       {content}
     </div>
   );
+}
+
+/** The question nearest the top of the screen, under the bar, when several are on the page. */
+function questionInView(paper: { question_id: string }[]): string | null {
+  const i = paper.findIndex((_, n) => (document.getElementById(`question-${n + 1}`)?.getBoundingClientRect().bottom ?? 0) > 160);
+  return paper[i]?.question_id ?? null;
 }
 
 function answersOf(state: AttemptState | null): Record<string, Answer> {
@@ -879,6 +887,16 @@ function Sitting({
                     }}
                   />
                 )}
+                {live && (
+                  <QuestionHelp
+                    work={{ kind: "test", id: attemptId }}
+                    what={kindWord}
+                    title={state.title}
+                    questions={phase !== "paper" ? [] : (oneAtATime ? paper.slice(position - 1, position) : paper).map((q, i) => ({ id: q.question_id, number: oneAtATime ? position : i + 1 }))}
+                    current={() => questionInView(paper)}
+                    container={areaRef}
+                  />
+                )}
                 <button
                   type="button"
                   disabled={submitting || phase !== "paper" || paused}
@@ -1344,13 +1362,19 @@ export function ResultAnswers({ answers, rubrics }: { answers: Answers; rubrics?
   );
 }
 
+/** What the rubric gave this answer, when the teacher gave it other points. */
+function overrideOf(r: NonNullable<MyResult["rubrics"]>[number]) {
+  const gave = overridden(r.rubric, rowPoints(r.rubric, r.rows), r.earned, r.points);
+  return gave !== null && r.earned !== null ? <OverrideLine gave={gave} final={r.earned} outOf={r.points} /> : null;
+}
+
 /** Answers scored with a rubric, when the answers themselves aren't shown. */
 export function RubricScores({ rubrics }: { rubrics: NonNullable<MyResult["rubrics"]> }) {
   return (
     <section className="space-y-4" aria-label="How each row went" data-testid="rubric-scores">
       {rubrics.map((r) => (
         <div key={r.position}>
-          <RubricResult rubric={r.rubric} earned={r.rows} comments={r.comments} title={`Question ${r.position} · ${r.earned ?? 0} of ${r.points} ${r.points === 1 ? "point" : "points"}`} footer={r.comment ? <p className="border-t border-itemline px-4 py-3 text-sm whitespace-pre-wrap"><span className="font-semibold">Your teacher:</span> {r.comment}</p> : null} />
+          <RubricResult rubric={r.rubric} earned={r.rows} comments={r.comments} title={`Question ${r.position} · ${r.earned ?? 0} of ${r.points} ${r.points === 1 ? "point" : "points"}`} footer={<>{overrideOf(r)}{r.comment && <p className="border-t border-itemline px-4 py-3 text-sm whitespace-pre-wrap"><span className="font-semibold">Your teacher:</span> {r.comment}</p>}</>} />
         </div>
       ))}
     </section>
@@ -1413,7 +1437,7 @@ export function AnswerList({ answers, rubrics }: { answers: Answers; rubrics?: M
                   <span className="font-semibold">Your teacher:</span> {a.comment}
                 </p>
               )}
-              {rubricAt.has(a.position) && <RubricResult rubric={rubricAt.get(a.position)!.rubric} earned={rubricAt.get(a.position)!.rows} comments={rubricAt.get(a.position)!.comments} title="How you did on each row" />}
+              {rubricAt.has(a.position) && <RubricResult rubric={rubricAt.get(a.position)!.rubric} earned={rubricAt.get(a.position)!.rows} comments={rubricAt.get(a.position)!.comments} title="How you did on each row" footer={overrideOf(rubricAt.get(a.position)!)} />}
             </div>
           ) : isPlaced(a.answerType) ? (
             <>

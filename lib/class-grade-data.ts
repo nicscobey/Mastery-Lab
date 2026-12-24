@@ -1,3 +1,4 @@
+import { cache } from "react";
 import { io } from "next/cache";
 import type { CountedExtra, GradeSetup } from "@/lib/class-grade";
 import { gradeLines, toSetup, toStudentClassGrade, type ClosedGrade, type GradeLine, type RawClassGrade as Raw, type StudentClassGrade } from "@/lib/student-class-grade";
@@ -70,14 +71,14 @@ export async function getObservedClassGrade(studentId: string, courseId: string,
 }
 
 /** The grade in each of an observed student's classes from any year, by class; empty without a link. `past`: each semester's, for the years before. */
-export async function getObservedGrades(studentId: string): Promise<{ grades: Map<string, StudentClassGrade>; past: Map<string, ListedGrade> }> {
+export const getObservedGrades = cache(async (studentId: string): Promise<{ grades: Map<string, StudentClassGrade>; past: Map<string, ListedGrade> }> => {
   await io();
   const supabase = await createClient();
   const { data, error } = await supabase.rpc("observer_class_grades", { p_student_id: studentId });
   if (error) throw new Error("Could not load this student's grades.");
   const all = Object.entries((data ?? {}) as Record<string, RawPage>);
   return { grades: new Map(all.map(([id, raw]) => [id, toPage(raw, null)])), past: new Map(all.map(([id, raw]) => [id, toListed(raw)])) };
-}
+});
 
 /** One student's class grade, for the class's teacher. Call after requireTeacher(). */
 export async function getStudentClassGrade(courseId: string, studentId: string, term: Term | null = null): Promise<StudentClassGrade> {

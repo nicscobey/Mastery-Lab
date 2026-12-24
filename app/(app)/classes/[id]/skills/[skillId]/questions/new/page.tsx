@@ -6,7 +6,7 @@ import { Suspense } from "react";
 import { Card } from "@/app/ui/card";
 import { QuestionEditor } from "@/app/ui/question-editor";
 import { SharedSkillNote } from "@/app/ui/shared-skill-note";
-import { requireTeacher } from "@/lib/auth";
+import { requireClassTeacher } from "@/lib/class-access";
 import { skillPlace } from "@/lib/class-content";
 import { isUuid } from "@/lib/classes";
 import { newQuestionPath, questionBackPath, skillPath } from "@/lib/paths";
@@ -42,12 +42,12 @@ async function NewQuestion({ courseId, skillId, passageId, type, back, after }: 
   /** The question just added ("Add and write another"). */
   after: string;
 }) {
-  const user = await requireTeacher();
+  const { user, teacherId } = await requireClassTeacher(courseId, "edit");
   const supabase = await createClient();
   const [place, objective, passages, backName, course] = await Promise.all([
-    skillPlace(user.id, courseId, skillId),
-    getObjective(user.id, skillId),
-    skillPassages(supabase, user.id, skillId).catch(() => []),
+    skillPlace(teacherId, courseId, skillId),
+    getObjective(teacherId, skillId),
+    skillPassages(supabase, teacherId, skillId).catch(() => []),
     back ? questionBackName(back) : null,
     supabase.from("courses").select("answer_feedback").eq("id", courseId).maybeSingle(),
   ]);
@@ -74,7 +74,7 @@ async function NewQuestion({ courseId, skillId, passageId, type, back, after }: 
           </p>
         )}
       </PageTop>
-      <SharedSkillNote teacherId={user.id} skillId={objective.id} courseId={courseId} />
+      <SharedSkillNote teacherId={teacherId} skillId={objective.id} courseId={courseId} />
       <Card className="mt-6 p-6">
         <QuestionEditor key={`${passageId ?? "none"} ${after}`} kind={readKind(type) ?? undefined} choose={type === "choose"} back={from} questionId={null} courseId={courseId} objectiveId={objective.id} objectives={[]}
           status={null}

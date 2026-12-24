@@ -27,16 +27,16 @@ async function call(name: string, args: Record<string, unknown>): Promise<Result
 }
 
 /** Every student's grade in a semester now, as their teacher sees it: scores not shared yet count too. */
-async function gradesToSave(teacherId: string, courseId: string, term: Term) {
-  const grades = await getClassGrades(teacherId, courseId, { period: null, unit: "all", onlyGraded: true, semester: term, filters: NO_FILTERS });
+async function gradesToSave(courseId: string, term: Term) {
+  const grades = await getClassGrades(courseId, { period: null, unit: "all", onlyGraded: true, semester: term, filters: NO_FILTERS });
   return grades?.toSave ?? null;
 }
 
 /** "My grades are ready", and "Save them again". */
 export async function markReady(courseId: string, term: Term): Promise<Result> {
-  const user = await requireTeacher();
+  await requireTeacher();
   if (!isUuid(courseId) || !isTerm(term)) return { error: RELOAD, retry: false };
-  const grades = await gradesToSave(user.id, courseId, term);
+  const grades = await gradesToSave(courseId, term);
   if (!grades) return { error: RELOAD, retry: false };
   return call("mark_semester_ready", { p_course_id: courseId, p_term: term, p_grades: grades });
 }
@@ -49,9 +49,9 @@ export async function undoReady(courseId: string, term: Term): Promise<Result> {
 
 /** "Ask to update": this student's grade as it would be now. */
 export async function askToUpdate(courseId: string, term: Term, studentId: string): Promise<Result> {
-  const user = await requireTeacher();
+  await requireTeacher();
   if (!isUuid(courseId) || !isUuid(studentId) || !isTerm(term)) return { error: RELOAD, retry: false };
-  const grade = (await gradesToSave(user.id, courseId, term))?.find((g) => g.student_id === studentId);
+  const grade = (await gradesToSave(courseId, term))?.find((g) => g.student_id === studentId);
   if (!grade) return { error: RELOAD, retry: false };
   return call("request_semester_update", { p_course_id: courseId, p_term: term, p_grade: grade });
 }

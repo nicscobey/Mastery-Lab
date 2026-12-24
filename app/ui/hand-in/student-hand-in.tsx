@@ -30,7 +30,9 @@ import {
   retryHandInStitch,
   startHandInAgain,
 } from "@/lib/hand-in-student-actions";
-import type { HandedInVersion, MyHandIn } from "@/lib/student-hand-ins";
+import { firstNameOf } from "@/lib/class-overview";
+import { nameList } from "@/lib/who";
+import type { HandedInVersion, HandInGroup, MyHandIn } from "@/lib/student-hand-ins";
 import { upload } from "@/lib/hand-in/upload";
 
 // A student's hand-in (docs/hand-in-grader-calendar-design.md, Part 1): the
@@ -130,6 +132,8 @@ export function StudentHandIn({ handIn, studentId, version = null, now, back, la
         </details>
       )}
 
+      {handIn.group && !handIn.excused && <GroupPanel group={handIn.group} />}
+
       {showReceipt ? (
         <Receipt handIn={handIn} version={latest} closed={closed || handIn.excused} earlier={handIn.versions.slice(1)} />
       ) : handIn.excused ? null : lateClosed ? (
@@ -146,6 +150,22 @@ export function StudentHandIn({ handIn, studentId, version = null, now, back, la
     </article>
   );
 }
+
+/** Who hands it in together. */
+function GroupPanel({ group }: { group: HandInGroup }) {
+  if (!group.name) return <p className="text-sm text-slate-700" data-testid="hand-in-group">You aren&rsquo;t in a group for this one, so hand in your own.</p>;
+  return (
+    <section className="panel overflow-hidden" aria-labelledby="hand-in-group" data-testid="hand-in-group">
+      <h2 id="hand-in-group" className="bar px-4 py-2 text-lg font-bold">
+        {group.name}
+      </h2>
+      <p className="px-4 py-3 text-sm">{group.others.length > 0 ? nameList(["You", ...group.others]) : "Just you so far"}</p>
+    </section>
+  );
+}
+
+/** "the whole table", "the whole team". */
+const wholeGroup = (name: string) => `the whole ${/table/i.test(name) ? "table" : /team/i.test(name) ? "team" : "group"}`;
 
 // ---------------------------------------------------------------------------
 // The draft
@@ -167,6 +187,7 @@ function fromSaved(handIn: MyHandIn): Card[] {
 
 function Draft({ handIn, studentId, handedInBefore }: { handIn: MyHandIn; studentId: string; handedInBefore: boolean }) {
   const router = useRouter();
+  const team = handIn.group?.name ?? null;
   const takes = (t: FileType) => handIn.fileTypes.includes(t);
   const [cards, setCards] = useState<Card[]>(() => fromSaved(handIn));
   const [note, setNote] = useState<string | null>(null);
@@ -487,7 +508,7 @@ function Draft({ handIn, studentId, handedInBefore }: { handIn: MyHandIn; studen
     <section aria-labelledby="draft-heading" className="space-y-4" data-testid="hand-in-draft">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 id="draft-heading" className="text-lg font-semibold text-slate-900">
-          {handedInBefore ? "Hand in again" : "Your pages"}
+          {team ? "Your group’s work" : handedInBefore ? "Hand in again" : "Your pages"}
         </h2>
         <p id={statusId} role="status" className="text-sm text-slate-600" data-testid="draft-status">
           {busy ? (
@@ -503,9 +524,19 @@ function Draft({ handIn, studentId, handedInBefore }: { handIn: MyHandIn; studen
           )}
         </p>
       </div>
-      {handedInBefore && (
-        <p className="text-sm text-slate-700">Your earlier hand-in is kept. Your teacher grades the newest one you hand in.</p>
+      {team && (
+        <p className="text-sm text-slate-700">
+          <span className="font-semibold">One of you hands in for {wholeGroup(team)}.</span> Only you see these pages until then.
+        </p>
       )}
+      {handedInBefore &&
+        (team && handIn.group?.handedIn && !handIn.group.handedIn.byMe ? (
+          <p className="text-sm text-slate-700">
+            {handIn.group.handedIn.by} handed in for {handIn.group.handedIn.for}, <LocalTime value={handIn.group.handedIn.at} />. If you hand these in too, yours is the newest, and that&rsquo;s the one your teacher grades.
+          </p>
+        ) : (
+          <p className="text-sm text-slate-700">Your earlier hand-in is kept. Your teacher grades the newest one you hand in.</p>
+        ))}
 
       <div
         onDragOver={(e) => {
@@ -636,7 +667,7 @@ function Draft({ handIn, studentId, handedInBefore }: { handIn: MyHandIn; studen
 
       <div className="flex flex-wrap items-center gap-3 border-t border-slate-200 pt-4">
         <button type="button" className={primaryButtonClass} disabled={!canHandIn} onClick={handIn_} aria-describedby={why ? `${statusId}-why` : undefined} data-testid="hand-in-submit">
-          {handingIn ? "Handing in…" : count === 0 ? "Hand in" : `Hand in ${count} ${count === 1 ? "page" : "pages"}`}
+          {handingIn ? "Handing in…" : count === 0 ? "Hand in" : `Hand in ${count} ${count === 1 ? "page" : "pages"}${team ? ` for ${team}` : ""}`}
         </button>
         {why && (
           <p id={`${statusId}-why`} className="text-sm text-slate-700" data-testid="hand-in-why">
@@ -748,6 +779,8 @@ function Receipt({ handIn, version, closed, earlier }: { handIn: MyHandIn; versi
   // Until this version is graded, the newest earlier score still counts.
   const own = handIn.selfScoring?.versionId === version.id ? handIn.selfScoring : null;
   const counting = version.feedback ? null : (earlier.find((v) => v.feedback && v.feedback.total !== null) ?? null);
+  const sent = handIn.group?.handedIn ?? null;
+  const others = handIn.group?.others ?? [];
   const router = useRouter();
   const [again, startAgain] = useTransition();
   const [error, setError] = useState<string | null>(null);
@@ -765,10 +798,10 @@ function Receipt({ handIn, version, closed, earlier }: { handIn: MyHandIn; versi
     <section aria-labelledby="receipt-heading" className="space-y-4" data-testid="hand-in-receipt">
       <div className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3">
         <h2 id="receipt-heading" className="text-lg font-semibold text-emerald-900">
-          ✓ Handed in
+          ✓ Handed in{sent && ` for ${sent.for}`}
         </h2>
         <p className="text-sm text-emerald-900" data-testid="receipt-line">
-          Handed in <LocalTime value={version.handedInAt} /> · {version.pageCount} {version.pageCount === 1 ? "page" : "pages"} ·{" "}
+          {sent ? `By ${sent.byMe ? "you" : sent.by},` : "Handed in"} <LocalTime value={version.handedInAt} /> · {version.pageCount} {version.pageCount === 1 ? "page" : "pages"} ·{" "}
           {version.late ? <span className="tag-late">Late</span> : "On time"}
           {version.version > 1 && ` · version ${version.version}`}
         </p>
@@ -808,7 +841,7 @@ function Receipt({ handIn, version, closed, earlier }: { handIn: MyHandIn; versi
             }
             data-testid="hand-in-again"
           >
-            {again ? "Starting…" : "Hand in again"}
+            {again ? "Starting…" : sent ? "Hand in a newer version" : "Hand in again"}
           </button>
           <p className="text-sm text-slate-600">
             {handIn.closeAt ? (
@@ -816,6 +849,7 @@ function Receipt({ handIn, version, closed, earlier }: { handIn: MyHandIn; versi
                 Until <LocalTime value={handIn.closeAt} />.{" "}
               </>
             ) : null}
+            {sent && others.length > 0 && `${nameList(others.map(firstNameOf))} ${others.length === 1 ? "sees" : "see"} this too, and any of you can hand in a newer version. `}
             This one is kept; your teacher grades the newest.
           </p>
           {error && (

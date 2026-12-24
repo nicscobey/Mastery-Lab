@@ -1,5 +1,9 @@
 "use client";
 
+import type { StudentNote } from "@/lib/student-notes";
+import { gradingNowText, whoText, type Together } from "@/lib/grading-together";
+import { NotesWhileGrading } from "@/app/ui/student-notes";
+import { useGradingNow } from "@/app/ui/grading-now";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { inputClass, primaryButtonClass, secondaryButtonClass, smallSecondaryButtonClass } from "@/app/ui/form-styles";
 import { PassageView } from "@/app/ui/passage-view";
@@ -7,6 +11,7 @@ import { QuestionText } from "@/app/ui/question-text";
 import { SavedCheck, type SaveState } from "@/app/ui/save-status";
 import { AnswerPages } from "@/app/ui/answer-pages";
 import { GivenAnswer } from "@/app/ui/written-answer";
+import { OwnScore } from "@/app/ui/rubric/own-score";
 import { AllRows, RowsState, ScoreRows } from "@/app/ui/rubric/score-rows";
 import { rowsSum, rubricShare, rubricTotal } from "@/lib/rubric";
 import { KIND_LABEL } from "@/lib/question-types";
@@ -20,9 +25,28 @@ import { gradeTestAnswer, gradeTestAnswerRubric } from "@/lib/test-actions";
 
 type By = "question" | "student";
 
-export function GradeAnswers({ questions, papers, student = null }: { questions: GradingQuestion[]; papers: GradingPaper[]; /** Opens on this student. */ student?: string | null }) {
+export function GradeAnswers({
+  courseId,
+  activityId,
+  questions,
+  papers,
+  student = null,
+  together,
+  notes,
+}: {
+  courseId: string;
+  activityId: string;
+  questions: GradingQuestion[];
+  papers: GradingPaper[];
+  /** Opens on this student. */
+  student?: string | null;
+  /** More than one person grades this class. */
+  together: Together | null;
+  /** My notes to see while I grade, by student. */
+  notes: Record<string, StudentNote[]>;
+}) {
   const [grades, setGrades] = useState<Grades>(() =>
-    Object.fromEntries(papers.flatMap((p) => p.answers.map((a) => [gradeKey(p.attemptId, a.questionId), { points: a.points, comment: a.comment, rows: a.rows, rowComments: a.rowComments }]))),
+    Object.fromEntries(papers.flatMap((p) => p.answers.map((a) => [gradeKey(p.attemptId, a.questionId), { points: a.points, comment: a.comment, rows: a.rows, rowComments: a.rowComments, own: a.own }]))),
   );
   const startStudent = papers.findIndex((p) => p.studentId === student);
   const [by, setBy] = useState<By>(startStudent >= 0 ? "student" : "question");
@@ -45,16 +69,22 @@ export function GradeAnswers({ questions, papers, student = null }: { questions:
     heading.current?.focus();
   }, [by, now]);
 
+  const paper = by === "student" ? papers[now] : null;
+  const open = useGradingNow(activityId, paper?.studentId ?? null, together !== null);
+  /** Who gave each answer's points here, since the page opened. */
+  const [given, setGiven] = useState<Record<string, true>>({});
+  const setWho = (p: GradingPaper) => whoText(together, p.settledBy) ?? "You";
   const nameOf = (p: GradingPaper) => [hide ? `Student ${papers.findIndex((x) => x.studentId === p.studentId) + 1}` : p.name, p.period, p.attempt].filter(Boolean).join(", ");
   const titleOf = (q: GradingQuestion) => questionName(q, plainText(q.prompt));
   const left = (list: GradingCard[]) => list.filter((c) => c.waiting).length;
   const rows =
     by === "question"
       ? questions.map((q) => ({ key: q.id, label: titleOf(q), sub: q.type === "paper" ? ("how" in q.ask && q.ask.how === "file" ? "File" : "On paper") : KIND_LABEL.written, left: left(cards.filter((c) => c.question.id === q.id)) }))
-      : papers.map((p) => ({ key: p.attemptId, label: nameOf(p), sub: p.settled ? "You set this score" : "", left: left(cards.filter((c) => c.paper.attemptId === p.attemptId)) }));
-  const last = now >= rows.length - 1;
+      : papers.map((p) => ({ key: p.attemptId, label: nameOf(p), sub: p.studentId in open ? gradingNowText(open[p.studentId]) : p.settled ? `${setWho(p)} set this score` : "", left: left(cards.filter((c) => c.paper.attemptId === p.attemptId)) }));
+  // By student, "Next" passes over anyone another teacher has open.
+  const after = by === "student" ? papers.findIndex((p, i) => i > now && !(p.studentId in open)) : now + 1;
+  const last = after < 0 || after > rows.length - 1;
   const question = by === "question" ? questions[now] : null;
-  const paper = by === "student" ? papers[now] : null;
   // Number keys go to the first answer still waiting for its rubric.
   const shown = cards.filter((c) => (question ? c.question.id === question.id : c.paper.attemptId === paper?.attemptId));
   const keyed = shown.find((c) => c.question.rubric && c.waiting) ?? null;
@@ -112,7 +142,13 @@ export function GradeAnswers({ questions, papers, student = null }: { questions:
               {question ? titleOf(question) : paper ? nameOf(paper) : ""}
             </h2>
             {question && <Asked question={question} />}
-            {paper?.settled && <p className="text-sm text-slate-700">You set a score for this whole paper, so it doesn&rsquo;t wait for these points.</p>}
+            {paper && paper.studentId in open && (
+              <p className="w-fit rounded-md bg-late px-2 py-0.5 text-sm font-semibold text-lateink" data-testid="grading-now">
+                {gradingNowText(open[paper.studentId])}
+              </p>
+            )}
+            {paper && <NotesWhileGrading key={paper.studentId} courseId={courseId} name={hide ? null : paper.name} notes={notes[paper.studentId]} />}
+            {paper?.settled && <p className="text-sm text-slate-700">{setWho(paper)} set a score for this whole paper, so it doesn&rsquo;t wait for these points.</p>}
           </div>
           <ul className="divide-y divide-slate-200">
             {shown.map((c) => (
@@ -121,17 +157,23 @@ export function GradeAnswers({ questions, papers, student = null }: { questions:
                 card={c}
                 head={question ? nameOf(c.paper) : titleOf(c.question)}
                 asked={!question}
+                note={question ? <NotesWhileGrading courseId={courseId} name={hide ? null : c.paper.name} notes={notes[c.paper.studentId]} /> : null}
+                who={whoText(together, given[gradeKey(c.paper.attemptId, c.question.id)] ? together?.me : c.answer.by)}
                 keys={c === keyed}
                 grade={grades[gradeKey(c.paper.attemptId, c.question.id)]}
-                onGrade={(g) => setGrades((all) => ({ ...all, [gradeKey(c.paper.attemptId, c.question.id)]: g }))}
+                onGrade={(g) => {
+                  const key = gradeKey(c.paper.attemptId, c.question.id);
+                  setGrades((all) => ({ ...all, [key]: g }));
+                  setGiven((all) => ({ ...all, [key]: true }));
+                }}
               />
             ))}
           </ul>
           <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 px-5 py-3">
             <span className="text-sm text-slate-600">Points save as you click.</span>
             {rows.length > 1 && (
-              <button type="button" className={primaryButtonClass} onClick={() => go(last ? 0 : now + 1)} data-testid="grade-next">
-                {last ? "Back to the start" : `Next: ${rows[now + 1].label.replace(/^Question/, "question")}`}
+              <button type="button" className={primaryButtonClass} onClick={() => go(last ? 0 : after)} data-testid="grade-next">
+                {last ? "Back to the start" : `Next: ${rows[after].label.replace(/^Question/, "question")}`}
               </button>
             )}
           </div>
@@ -168,6 +210,8 @@ function Card({
   card: { paper, question, answer, waiting },
   head,
   asked,
+  note,
+  who,
   keys,
   grade,
   onGrade,
@@ -176,6 +220,10 @@ function Card({
   head: string;
   /** Show the question too (one student at a time). */
   asked: boolean;
+  /** My notes about this student, one question at a time. */
+  note: React.ReactNode;
+  /** Who graded it, when more than one person grades this class. */
+  who: string | null;
   /** Number keys pick a level here. */
   keys: boolean;
   grade: Grade;
@@ -188,6 +236,8 @@ function Card({
   const [state, setState] = useState<SaveState>("idle");
   const [error, setError] = useState<string | null>(null);
   const [showAll, setShowAll] = useState(false);
+  // The own score box starts from what's saved again each time this goes up.
+  const [resets, setResets] = useState(0);
   // Saves go one at a time, the newest last; `kept` is what the database has.
   const kept = useRef<Grade>(grade);
   const next = useRef<Grade | null>(null);
@@ -214,7 +264,7 @@ function Card({
       next.current = null;
       let problem: string | undefined;
       try {
-        problem = (rubric ? await gradeTestAnswerRubric(paper.attemptId, question.id, now.rows, now.rowComments, now.comment) : await gradeTestAnswer(paper.attemptId, question.id, now.points, now.comment)).error;
+        problem = (rubric ? await gradeTestAnswerRubric(paper.attemptId, question.id, now.rows, now.rowComments, now.comment, now.own) : await gradeTestAnswer(paper.attemptId, question.id, now.points, now.comment)).error;
       } catch {
         problem = "Couldn't save. Check your connection and try again.";
       }
@@ -223,6 +273,7 @@ function Card({
         // Back to what's saved, so the page never shows points that aren't.
         onGrade({ ...kept.current });
         setTyped(kept.current.points === null ? "" : num(kept.current.points));
+        setResets((n) => n + 1);
         setError(problem);
         setState("failed");
         busy.current = false;
@@ -249,12 +300,19 @@ function Card({
       setState("idle");
     }
   }
-  const setRows = (rows: Grade["rows"]) => save({ ...grade, rows, points: rubric ? rubricShare(rubric, rows, answer.max) : null });
+  const share = rubric ? rubricShare(rubric, grade.rows, answer.max) : null;
+  /** The points once every row is scored: the teacher's own, else the rubric's. */
+  const withRubric = (g: Grade): Grade => {
+    const gives = rubric ? rubricShare(rubric, g.rows, answer.max) : null;
+    return { ...g, points: gives === null ? null : (g.own ?? gives) };
+  };
+  const setRows = (rows: Grade["rows"]) => save(withRubric({ ...grade, rows }));
   const onPaper = "how" in question.ask && question.ask.how === "paper";
   return (
     <li className={`grid gap-x-6 gap-y-3 px-5 py-4 ${rubric ? "lg:grid-cols-[minmax(0,1fr)_24rem]" : "lg:grid-cols-[minmax(0,1fr)_20rem]"}`} data-testid="grading-card">
       <div className="min-w-0 space-y-2">
         <h3 className="font-semibold text-slate-900">{head}</h3>
+        {note}
         {asked && <Asked question={question} />}
         {onPaper ? (
           <p className="text-slate-700">
@@ -275,7 +333,7 @@ function Card({
                 {grade.rows.every((p) => p === null) ? "–" : num(rowsSum(grade.rows) ?? 0)} <span className="text-sm font-medium text-slate-600">of {num(rubricTotal(rubric))}</span>
               </p>
               <RowsState rubric={rubric} points={grade.rows} />
-              {rubricTotal(rubric) !== answer.max && (
+              {(rubricTotal(rubric) !== answer.max || (share !== null && grade.points !== share)) && (
                 <p className="w-full text-sm text-slate-700">
                   {grade.points === null ? `This question is worth ${num(answer.max)}, so the rubric is scaled to fit.` : `Counts as ${num(grade.points)} of ${num(answer.max)}.`}
                 </p>
@@ -287,6 +345,17 @@ function Card({
                     {showAll ? "Hide descriptions" : "Show descriptions"}
                   </button>
                 )}
+                <OwnScore
+                  key={resets}
+                  who={`${head}:`}
+                  gives={share}
+                  outOf={answer.max}
+                  most={answer.max}
+                  own={grade.own}
+                  counts={false}
+                  seenBy="Students"
+                  onOwn={(own, wait) => save(withRubric({ ...grade, own }), wait)}
+                />
               </div>
             </div>
             <ScoreRows
@@ -332,6 +401,7 @@ function Card({
         )}
         <p className="flex min-h-5 flex-wrap items-center gap-x-3 text-sm">
           {waiting ? <span className="text-slate-600">To grade</span> : grade.points === null && isEmpty(question, answer.given) && <span className="text-slate-600">Counts as 0</span>}
+          {who && grade.points !== null && <span className="text-slate-600" data-testid="scored-by">Graded by {who === "You" ? "you" : who}</span>}
           <SavedCheck state={state} error={error} />
         </p>
         {open ? (

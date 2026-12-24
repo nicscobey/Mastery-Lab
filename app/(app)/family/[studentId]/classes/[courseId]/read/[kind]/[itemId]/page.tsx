@@ -4,11 +4,13 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { FileView } from "@/app/ui/file-view";
+import { StudentStrip } from "@/app/ui/observers/student-strip";
 import { PageTop, PageSkeleton, backLinkClass } from "@/app/ui/page-top";
 import { PrintNow } from "@/app/ui/print-now";
 import { RichContent } from "@/app/ui/rich-content";
 import { requireUser } from "@/lib/auth";
 import { getFamilyOverview, getFamilyReading } from "@/lib/class-overview-data";
+import { getLinkedStudents } from "@/lib/family";
 import { familyClassPath } from "@/lib/paths";
 
 export const metadata: Metadata = {
@@ -30,10 +32,11 @@ export default function FamilyReadingPage({ params }: PageProps<"/family/[studen
 
 async function Reading({ studentId, courseId, kind, itemId }: { studentId: string; courseId: string; kind: string; itemId: string }) {
   await requireUser();
-  const [overview, r] = await Promise.all([getFamilyOverview(studentId, courseId), getFamilyReading(studentId, courseId, kind, itemId)]);
+  const [overview, r, students] = await Promise.all([getFamilyOverview(studentId, courseId), getFamilyReading(studentId, courseId, kind, itemId), getLinkedStudents()]);
   if (!overview || !r) notFound();
   return (
-    <article className="space-y-5" data-testid="family-reading">
+    <article data-testid="family-reading">
+      <StudentStrip students={students} current={studentId} />
       <PageTop>
         <Link href={familyClassPath(studentId, courseId)} className={`${backLinkClass} print:hidden`}>
           ← {overview.name}

@@ -27,7 +27,7 @@ test("from Units: choose the file, review, import, and the report matches the cl
   test.setTimeout(120_000);
   const id = newClass(`Kitchen ${browserName}`);
   await page.goto(`/classes/${id}/units`);
-  await page.getByRole("link", { name: /Canvas course/ }).first().click();
+  await page.getByRole("link", { name: "Choose a Canvas file" }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Import a Canvas course" })).toBeVisible();
   await expect(page.locator('input[type="file"]')).toBeEnabled();
 

@@ -39,7 +39,7 @@ export function EndedNote({ ended, text }: { ended: EndedClass; text: string }) 
 export function EndedClassHeader({ course, ended, tab }: { course: StudentCourse; ended: EndedClass; tab: string }) {
   const tabs = [
     { id: "work", label: "Unit work", href: classWorkPath(course.id) },
-    { id: "skills", label: "My skills", href: studentSkillsPath(course.id) },
+    ...(course.skills.length > 0 || tab === "skills" ? [{ id: "skills", label: "My skills", href: studentSkillsPath(course.id) }] : []),
     { id: "grades", label: "Grades", href: classGradesPath(course.id) },
     ...(course.hasSyllabus || tab === "syllabus" ? [{ id: "syllabus", label: "Syllabus", href: classSyllabusPath(course.id) }] : []),
   ];
@@ -167,8 +167,11 @@ function Work({ a, got, teacher }: { a: StudentAssignment; got?: { percent: numb
 }
 
 const round = (n: number) => String(Math.round(n * 100) / 100);
-/** Nothing is waiting to be started any more. */
-const endedLine = (a: StudentAssignment) => workLine(a).replace("Not started", "Not done").replace(" · Watching", " · Not finished");
+/** Nothing is waiting to be started any more, or taken again. */
+function endedLine(a: StudentAssignment) {
+  const test = a.test && { ...a.test, anotherAttempt: false, status: a.test.status === "submitted" ? a.test.status : ("closed" as const) };
+  return workLine({ ...a, test }).replace("Not started", "Not done").replace(" · Watching", " · Not finished");
+}
 
 function Thing({ href, title, detail, away = false }: { href: string; title: string; detail: string; away?: boolean }) {
   return (

@@ -4,7 +4,7 @@ import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { CopyInForm } from "@/app/ui/copy-in";
 import { PageSkeleton, PageTop, backLinkClass } from "@/app/ui/page-top";
-import { requireTeacher } from "@/lib/auth";
+import { requireClassTeacher } from "@/lib/class-access";
 import { getClassFrame } from "@/lib/class-content";
 import { sortSources } from "@/lib/class-copy";
 import { getClassYears, getCopyChoices } from "@/lib/class-copy-data";
@@ -29,8 +29,8 @@ export default function CopyInPage({ params, searchParams }: PageProps<"/classes
 }
 
 async function CopyIn({ courseId, from, unit }: { courseId: string; from: string | null; unit: string | null }) {
-  const user = await requireTeacher();
-  const frame = await getClassFrame(user.id, courseId);
+  const { teacherId } = await requireClassTeacher(courseId, "settings");
+  const frame = await getClassFrame(teacherId, courseId);
   if (!frame || frame.course.closedAt || frame.course.archived) notFound();
   const [{ classes }, years] = await Promise.all([getCopyChoices(courseId), getClassYears()]);
   const { name, schoolYear } = frame.course;

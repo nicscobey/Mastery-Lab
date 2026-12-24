@@ -1,3 +1,6 @@
+import { HelperItem } from "@/app/ui/helper-item";
+import { WhoProvider } from "@/app/ui/who";
+import { getWho } from "@/lib/who-data";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { OnlyTestStudent } from "@/app/ui/only-test-student";
@@ -15,7 +18,7 @@ import { PracticeUnitMenu } from "@/app/ui/practice-unit";
 import { ReviewClasses } from "@/app/ui/review-classes";
 import { isUuid } from "@/lib/classes";
 import { questionPlace } from "@/lib/question-back";
-import { requireTeacher } from "@/lib/auth";
+import { requireClassTeacher } from "@/lib/class-access";
 import { seenBy, whenOpen } from "@/lib/open-work";
 import { getOpenWork } from "@/lib/open-work-data";
 import { getItemSemester } from "@/lib/semester-data";
@@ -52,13 +55,25 @@ export default function PracticePage({ params, searchParams }: PageProps<"/class
 }
 
 async function Practice({ courseId, reviewId, tab: tabParam, isNew, added }: { courseId: string; reviewId: string; tab: unknown; isNew: boolean; added: string | null }) {
-  const user = await requireTeacher();
-  const [content, tutorials] = await Promise.all([getClassContent(user.id, courseId), getCompletedTutorials()]);
+  const { teacherId, access } = await requireClassTeacher(courseId, "see");
+  const [content, tutorials] = await Promise.all([getClassContent(teacherId, courseId), getCompletedTutorials()]);
   if (!content) notFound();
-  const [page, canvasDue] = await Promise.all([getPracticePage(user.id, content, reviewId), getCanvasDue(content.course.id, "practice", reviewId)]);
+  if (!access.canEdit) {
+    const placed = content.activities.find((a) => a.reviewId === reviewId);
+    if (!placed) notFound();
+    return (
+      <HelperItem
+        content={content}
+        item={{ ...placed, kind: "practice" }}
+        previewHref={placed.skillIds.length > 0 ? practicePreviewPath(courseId, reviewId) : null}
+        results={(period) => practicePeriodPath(courseId, reviewId, period)}
+      />
+    );
+  }
+  const [page, canvasDue] = await Promise.all([getPracticePage(teacherId, content, reviewId), getCanvasDue(content.course.id, "practice", reviewId)]);
   if (!page) {
     // A link with the wrong class (copied by hand, say) goes to the right one.
-    const home = await practiceClassOf(user.id, reviewId);
+    const home = await practiceClassOf(reviewId);
     if (home && home !== courseId) redirect(practicePath(home, reviewId));
     notFound();
   }
@@ -98,7 +113,7 @@ async function Practice({ courseId, reviewId, tab: tabParam, isNew, added }: { c
   const rows = [...page.rows].sort((a, b) => a.label.localeCompare(b.label, undefined, { numeric: true }));
   const classRows = assignedCount > 0 ? sortClassRows(await getReviewClasses(review.assignments, review)) : [];
   const whenItOpens = whenOpen(rows, now);
-  const work = await getOpenWork("practice", review.id);
+  const [work, whoData] = await Promise.all([getOpenWork("practice", review.id), getWho(courseId, "practice", review.id, rows.map((r) => r.id))]);
   const firstLive = rows.find((r) => !r.archived);
 
   const duplicate = <ActionButton action={act("duplicate")} label="Duplicate" pendingLabel="Duplicating…" />;
@@ -197,22 +212,24 @@ async function Practice({ courseId, reviewId, tab: tabParam, isNew, added }: { c
             />
           ),
           periods: (
-            <PracticePeriodsTab
-              key={rows.map((r) => r.id).join()}
-              courseId={courseId}
-              reviewId={review.id}
-              now={now}
-              hasCategories={page.categories.length > 0}
-              blockers={blockers}
-              unassigned={unassigned}
-              assigned={rows}
-              schoolDays={page.schoolDays}
-              hasCalendar={page.periods.some((p) => p.linked)}
-              defaultAfterLock={page.defaults.afterLock}
-              canvasDue={canvasDue}
-              archived={review.archived}
-              datesEditor={classRows.length > 0 ? <ReviewClasses courseId={courseId} reviewId={review.id} rows={classRows} plan={classRows.map(toPlanClass)} /> : null}
-            />
+            <WhoProvider kind="practice" title={settings.title} data={whoData}>
+              <PracticePeriodsTab
+                key={rows.map((r) => r.id).join()}
+                courseId={courseId}
+                reviewId={review.id}
+                now={now}
+                hasCategories={page.categories.length > 0}
+                blockers={blockers}
+                unassigned={unassigned}
+                assigned={rows}
+                schoolDays={page.schoolDays}
+                hasCalendar={page.periods.some((p) => p.linked)}
+                defaultAfterLock={page.defaults.afterLock}
+                canvasDue={canvasDue}
+                archived={review.archived}
+                datesEditor={classRows.length > 0 ? <ReviewClasses courseId={courseId} reviewId={review.id} rows={classRows} plan={classRows.map(toPlanClass)} /> : null}
+              />
+            </WhoProvider>
           ),
         }}
       />

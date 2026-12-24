@@ -16,8 +16,8 @@ export default function OldReviewPage({ params }: PageProps<"/reviews/[reviewId]
 }
 
 async function Redirect({ reviewId }: { reviewId: string }): Promise<never> {
-  const user = await requireTeacher();
-  const courseId = await practiceClassOf(user.id, reviewId);
+  await requireTeacher();
+  const courseId = await practiceClassOf(reviewId);
   if (!courseId) notFound();
   redirect(practicePath(courseId, reviewId));
 }

@@ -277,7 +277,7 @@ export function convertCanvasPage(raw: string, ctx: PageContext): ConvertedPage 
   for (const [code, n] of count) notes.push({ code, count: n });
   if (videoTitles.length) {
     const v = notes.find((n) => n.code === "video-needed")!;
-    v.text = videoTitles.slice(0, 20).join(" · ").slice(0, 500);
+    v.text = videoTitles.slice(0, 20).join(" · ").slice(0, 300);
   }
   return { html: clean, notes, files: [...used] };
 }

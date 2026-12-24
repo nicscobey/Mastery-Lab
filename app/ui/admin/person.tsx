@@ -9,9 +9,10 @@ import { LocalTime, useInBrowser } from "@/app/ui/local-time";
 import { Message } from "@/app/ui/message";
 import { PopUp } from "@/app/ui/pop-up";
 import { useToast } from "@/app/ui/toast";
-import { changeEmail, removeFamilyLink, renamePerson, setAdmin, setSignIn, signOutEverywhere } from "@/lib/admin-actions";
+import { changeEmail, renamePerson, setAdmin, setSignIn, signOutEverywhere } from "@/lib/admin-actions";
 import { calledName, plural, turnOffSays, type Person } from "@/lib/admin-people";
-import { adminClassesOf, adminPersonPath } from "@/lib/paths";
+import { setObserverStudent } from "@/lib/observers-actions";
+import { adminClassesOf, adminPersonPath, inviteObserverPath } from "@/lib/paths";
 
 type Result = { error?: string };
 
@@ -321,8 +322,8 @@ export function StudentObservers({ person }: { person: Person }) {
                 aria-label={`Remove ${o.name}`}
                 disabled={!ready || pending}
                 onClick={async () => {
-                  if (await askConfirm({ message: `Remove ${o.name}'s access to ${person.name}? ${called} can make a new observer code to add them again.`, action: "Remove access" })) {
-                    run(() => removeFamilyLink(o.id, person.id));
+                  if (await askConfirm({ message: `Remove ${o.name}'s access to ${person.name}? The office can add them again.`, action: "Remove access" })) {
+                    run(() => setObserverStudent(o.id, person.id, false));
                   }
                 }}
               >
@@ -337,6 +338,11 @@ export function StudentObservers({ person }: { person: Person }) {
           {error}
         </p>
       )}
+      <p className="border-t border-itemline px-4 py-3">
+        <Link href={inviteObserverPath(person.id)} className={smallSecondaryButtonClass}>
+          Invite an observer
+        </Link>
+      </p>
     </Card>
   );
 }

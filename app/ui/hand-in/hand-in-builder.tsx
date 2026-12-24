@@ -1,14 +1,19 @@
 "use client";
 
+import { gradingNowText, whoText, type Together } from "@/lib/grading-together";
+import { useGradingNow } from "@/app/ui/grading-now";
+import { useClassRole } from "@/app/ui/class-role";
 import { CanvasDueNote } from "@/app/ui/canvas-due-note";
 import { AssignButton, MissingDue, useAssignedToast } from "@/app/ui/assign-button";
 import { askConfirm } from "@/app/ui/confirm";
 import { GradeCategoryRow, PICK_CATEGORY, SemesterRow, type CategoryChoice } from "@/app/ui/item-grading";
 import { useRouter } from "next/navigation";
 import { useId, useState, useTransition } from "react";
-import { DateTimeInput } from "@/app/ui/assessment-periods";
+import { DateTimeInput } from "@/app/ui/date-time-input";
+import { AssignedWho, NeverSeeIt, useWhoPlan, WhoTable } from "@/app/ui/who";
 import { ChoiceField, instructionsSpec, NotDefault, Row } from "@/app/ui/assessment-settings";
 import { BuilderShell } from "@/app/ui/builder-shell";
+import { WhoHandsIn } from "@/app/ui/hand-in/who-hands-in";
 import { FileTypesField } from "@/app/ui/hand-in/file-types-field";
 import { holdFor, plainSpec, settingSpec, useHold, useOpenWork } from "@/app/ui/open-work";
 import { inputClass, primaryButtonClass, secondaryButtonClass } from "@/app/ui/form-styles";
@@ -59,6 +64,7 @@ export function HandInBuilder({
   unassigned,
   canvasDue,
   students,
+  together,
   activityId,
   semester,
   categories,
@@ -79,6 +85,7 @@ export function HandInBuilder({
   /** When it was due in Canvas, if that's still to come. */
   canvasDue: string | null;
   students: HandInStudentRow[];
+  together: Together | null;
   activityId: string;
   semester: ItemSemester | null;
   /** The class's gradebook categories (none: it just counts), and the hand-in's. */
@@ -157,7 +164,7 @@ export function HandInBuilder({
         periods: (
           <PeriodsPanel courseId={courseId} handIn={handIn} periods={periods} unassigned={unassigned} canvasDue={canvasDue} rowActions={rowActions} category={category} />
         ),
-        results: <ResultsPanel courseId={courseId} activityId={activityId} handIn={handIn} periods={periods} students={students} />,
+        results: <ResultsPanel courseId={courseId} activityId={activityId} handIn={handIn} periods={periods} students={students} together={together} />,
       }}
     />
   );
@@ -302,6 +309,7 @@ function SettingsPanel({
           </>
         )}
       </Row>
+      <WhoHandsIn courseId={courseId} handIn={handIn} hold={holds.groups} handedIn={handedIn} disabled={disabled} />
       {category.categories.length > 0 && <GradeCategoryRow {...category} disabled={disabled} />}
       {semesterRow}
       <RubricOnHandIn
@@ -381,6 +389,10 @@ function handInHolds(work: ReturnType<typeof useOpenWork>, handIn: TeacherHandIn
       settingSpec<SharpnessChoice>("photo_sharpness", "Photo check", handIn.sharpness, (v) => (v === "class" ? "Class setting" : SHARPNESS_LABELS[v])),
     ),
     fileTypes: holdFor(work, settingSpec<FileType[]>("file_types", "What students can hand in", handIn.fileTypes, fileTypesText)),
+    groups: holdFor(
+      work,
+      settingSpec<string | null>("group_set_id", "Who hands it in", handIn.groupSetId, (v) => (v === null ? "Each student" : `One for each group (${handIn.groupSets.find((s) => s.id === v)?.name ?? "groups"})`)),
+    ),
     release: holdFor(work, plainSpec<ResultsReleaseChoice>("release", "When students see scores", handIn.resultsRelease, (v) => (v === "class" ? "Class setting" : RELEASE_LABELS[v]))),
   };
 }
@@ -521,6 +533,11 @@ function AssignedRow({ courseId, row, disabled, actions }: { courseId: string; r
         </td>
         <td className="px-3 py-2 text-right">{actions}</td>
       </tr>
+      <tr className="row-more">
+        <td colSpan={5} className="px-3 pb-3">
+          <AssignedWho courseId={courseId} assignmentId={row.id} periodId={row.periodId} label={row.label} usual={row} disabled={off} />
+        </td>
+      </tr>
       {!off && <ConfirmDatesRow columns={5} label={row.label} work={work} problem={noOpens ? "Choose when it opens." : datesProblem(dates)} onCancel={() => setNoOpens(false)} />}
     </>
   );
@@ -548,13 +565,15 @@ function AssignPlanner({
   const assigned = useAssignedToast(courseId, "handin");
   const [now] = useState(() => Date.now());
   // Nothing ticked in advance: the teacher picks who gets it.
-  const [chosen, setChosen] = useState<Set<string>>(() => new Set());
+  const who = useWhoPlan("handin");
+  const [chosen, setChosen] = useState<Set<string>>(() => new Set(unassigned.flatMap((p) => (p.id === who.start ? [p.id] : []))));
   const [opensAt, setOpensAt] = useState<string | null>(null);
   const [dueAt, setDueAt] = useState<string | null>(canvasDue);
   const [closesAt, setClosesAt] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
   const n = chosen.size;
+  const picked = unassigned.filter((p) => chosen.has(p.id));
   const rows = unassigned.filter((p) => chosen.has(p.id)).map((p) => ({ label: p.label, opensAt, dueAt }));
   const submit = () => {
     if (n === 0) return;
@@ -569,7 +588,7 @@ function AssignPlanner({
       const r = await assignHandIn(
         courseId,
         handInId,
-        [...chosen].map((periodId) => ({ periodId, opensAt: opens, dueAt, closesAt })),
+        [...chosen].map((periodId) => ({ periodId, opensAt: opens, dueAt, closesAt, ...who.payload(periodId, { opensAt: opens, dueAt }) })),
       );
       if (r.error) setError(r.error);
       if (r.assigned) {
@@ -620,6 +639,8 @@ function AssignPlanner({
           <DateTimeInput label="Last time to hand in" value={closesAt} onChange={setClosesAt} placeholder="Any time" testId="hand-in-assign-closes" />
         </div>
       </div>
+      <WhoTable plan={who} periods={picked} />
+      {picked.length > 0 && <NeverSeeIt plan={who} />}
       {canvasDue && dueAt === canvasDue && <CanvasDueNote dueAt={canvasDue} />}
       {askCategory && <GradeCategoryRow {...category} />}
       {error && (
@@ -636,13 +657,15 @@ function AssignPlanner({
         <AssignButton
           rows={rows}
           now={now}
-          blocked={n === 0 ? "Choose at least one period." : null}
+          blocked={n === 0 ? "Choose at least one period." : (picked.map((p) => who.problem(p.id, { opensAt, dueAt }, now)).find(Boolean) ?? null)}
+          students={who.count(picked.map((p) => p.id))}
           busy={pending}
           onAssign={submit}
           where={{ courseId, kind: "handin", itemId: handInId }}
           testId="hand-in-assign-submit"
         />
       )}
+      {who.popUp}
     </section>
   );
 }
@@ -710,19 +733,23 @@ const STATUS_TEXT: Record<HandInStudentRow["status"], string> = {
   excused: "Excused",
 };
 
-function ResultsPanel({
+export function ResultsPanel({
   courseId,
   activityId,
   handIn,
   periods,
   students,
+  together,
 }: {
   courseId: string;
   activityId: string;
   handIn: TeacherHandIn;
   periods: HandInPeriodRow[];
   students: HandInStudentRow[];
+  together: Together | null;
 }) {
+  const { canEdit } = useClassRole();
+  const open = useGradingNow(activityId, null, together !== null);
   const [period, setPeriod] = useState<string>("all");
   const labelFor = new Map(periods.map((p) => [p.periodId, p.label]));
   if (periods.length === 0) return <p className="text-sm text-slate-600">Assign it to a period first. Students&rsquo; hand-ins show here.</p>;
@@ -764,7 +791,7 @@ function ResultsPanel({
           {gradable.map((p) => (
             <DownloadAll key={`z-${p.periodId}`} handIn={handIn} period={p} many={periods.length > 1} />
           ))}
-          {gradable
+          {canEdit && gradable
             .filter((p) => manual || p.resultsHidden)
             .map((p) =>
               p.resultsReleasedAt ? (
@@ -825,6 +852,7 @@ function ResultsPanel({
               <tr key={`${s.assignmentId}:${s.studentId}`} data-testid="hand-in-result-row" data-status={s.status}>
                 <th scope="row" className="px-3 py-2 text-left font-medium whitespace-nowrap text-slate-900">
                   {s.name}
+                  {s.group && <span className="block text-xs font-normal text-slate-600">{s.group}</span>}
                 </th>
                 {periods.length > 1 && <td className="px-3 py-2 whitespace-nowrap">{labelFor.get(s.periodId)}</td>}
                 <td className={`px-3 py-2 whitespace-nowrap ${s.status === "missing" ? "font-medium text-red-700" : s.status === "late" ? "text-amber-800" : ""}`}>
@@ -845,15 +873,22 @@ function ResultsPanel({
                     <>
                       {s.status === "excused" && "Scored "}
                       {num(s.score)} / {num(s.outOf)}
+                      {whoText(together, s.scoredBy) && <span data-testid="scored-by"> · {whoText(together, s.scoredBy)}</span>}
+                      {s.rows && s.rows.gave !== null && <span className="block text-xs text-slate-600">Rubric gave {num(s.rows.gave)}</span>}
                       {s.toGrade && s.status !== "excused" && <span className="block text-xs text-brand-700">New version to grade</span>}
                     </>
                   )}
                 </td>
                 <td className="px-3 py-2 whitespace-nowrap">
+                  {s.studentId in open && (
+                    <span className="mb-1 block w-fit rounded-md bg-late px-2 py-0.5 font-semibold text-lateink" data-testid="grading-now">
+                      {gradingNowText(open[s.studentId])}
+                    </span>
+                  )}
                   <span className="flex flex-wrap items-center gap-3">
                     {s.version !== null && (
                       <a href={graderPath(courseId, handIn.id, s.periodId, s.studentId)} className="font-medium text-brand-700 hover:underline" data-testid="hand-in-grade-row">
-                        Grade
+                        {s.studentId in open ? "Open anyway" : "Grade"}
                       </a>
                     )}
                     <WorkLink row={s} />
@@ -865,6 +900,7 @@ function ResultsPanel({
           </tbody>
         </table>
       </div>
+      {together && <p className="text-sm text-slate-700">Next student skips anyone another teacher has open, so two people don&rsquo;t grade the same work by accident.</p>}
     </div>
   );
 }
@@ -926,6 +962,7 @@ function WorkLink({ row }: { row: HandInStudentRow }) {
 
 /** The student's due time, and a later one just for them. */
 function StudentDue({ courseId, row }: { courseId: string; row: HandInStudentRow }) {
+  const { canEdit } = useClassRole();
   const router = useRouter();
   const toast = useToast();
   const [editing, setEditing] = useState(false);
@@ -948,7 +985,7 @@ function StudentDue({ courseId, row }: { courseId: string; row: HandInStudentRow
       <span className="flex flex-wrap items-center gap-2 whitespace-nowrap">
         {row.effectiveDueAt ? <LocalTime value={row.effectiveDueAt} /> : "No due date"}
         {row.ownDueAt && <span className="rounded bg-sky-50 px-1.5 py-0.5 text-xs text-sky-800">their own</span>}
-        {row.effectiveDueAt && (
+        {canEdit && row.effectiveDueAt && (
           <button type="button" onClick={() => setEditing(true)} className="text-xs font-medium text-brand-700 hover:underline" aria-label={`Change ${row.name}'s due time`}>
             Change
           </button>

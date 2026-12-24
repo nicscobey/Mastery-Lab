@@ -33,9 +33,10 @@ export type AssignWords = {
   missingDue: string | null;
 };
 
-/** The words for these periods. `unitHidden`: students can't see its unit yet. */
-export function assignWords(rows: AssignRow[], now: number, { unitHidden = false, zone }: { unitHidden?: boolean; zone?: string } = {}): AssignWords {
-  const names = periodNames(rows.map((r) => r.label));
+/** The words for these periods. `unitHidden`: students can't see its unit yet. `students`: how many get it, when that isn't everyone. */
+export function assignWords(rows: AssignRow[], now: number, { unitHidden = false, zone, students = null }: { unitHidden?: boolean; zone?: string; students?: number | null } = {}): AssignWords {
+  const names =
+    students === null ? periodNames(rows.map((r) => r.label)) : `${students} ${students === 1 ? "student" : "students"} in ${rows.length === 1 ? rows[0].label : `${rows.length} periods`}`;
   if (rows.length === 0) return { button: "Choose periods", ask: null, missingDue: null };
   const opening = rows.filter((r) => !r.opensAt || Date.parse(r.opensAt) <= now);
   const days = [...new Set(rows.map((r) => (r.opensAt ? day(r.opensAt, zone) : "")))];

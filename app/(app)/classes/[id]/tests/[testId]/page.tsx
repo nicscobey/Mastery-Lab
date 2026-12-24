@@ -1,3 +1,6 @@
+import { HelperItem } from "@/app/ui/helper-item";
+import { WhoProvider } from "@/app/ui/who";
+import { getWho } from "@/lib/who-data";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { OnlyTestStudent } from "@/app/ui/only-test-student";
@@ -24,12 +27,12 @@ import { duplicateAssessment } from "@/lib/assessment-actions";
 import { drawGroups } from "@/lib/passage-draw";
 import { assignBlocker, headerPrimary, parseTab, periodStage, settingsSummary, statusTag, type AssessmentTab, type TabStatus } from "@/lib/assessment-page";
 import { getAttentionFlags } from "@/lib/attention";
-import { requireTeacher } from "@/lib/auth";
+import { requireClassTeacher } from "@/lib/class-access";
 import { seenBy, whenOpen } from "@/lib/open-work";
 import { getOpenWork } from "@/lib/open-work-data";
 import { getCanvasDue } from "@/lib/canvas-due";
 import { getClassContent } from "@/lib/class-content";
-import { classPath, classUnitsPath, testPreviewPath } from "@/lib/paths";
+import { classPath, classUnitsPath, testGradePath, testLivePath, testPreviewPath, testResultsPath } from "@/lib/paths";
 import { SHEETS } from "@/lib/reference-sheets/registry";
 import { closeTestPeriodNow, releaseTestResults, removeTest, setTestArchived, setTestPeriodArchived } from "@/lib/test-actions";
 import {
@@ -66,9 +69,27 @@ export default function AssessmentPage({ params, searchParams }: PageProps<"/cla
   );
 }
 
+/** For a helper: the periods, with results, grading and the live view. */
+async function HelperTest({ courseId, teacherId, testId }: { courseId: string; teacherId: string; testId: string }) {
+  const content = await getClassContent(teacherId, courseId);
+  const test = content?.tests.find((t) => t.testId === testId);
+  if (!content || !test) notFound();
+  return (
+    <HelperItem
+      content={content}
+      item={{ ...test, kind: "test" }}
+      previewHref={test.itemCount > 0 ? testPreviewPath(courseId, testId) : null}
+      results={(period) => testResultsPath(courseId, testId, period)}
+      grade={(period) => testGradePath(courseId, testId, period)}
+      live={(period) => testLivePath(courseId, testId, period)}
+    />
+  );
+}
+
 async function AssessmentBuilder({ courseId, testId, tab: tabParam, isNew }: { courseId: string; testId: string; tab: unknown; isNew: boolean }) {
-  const user = await requireTeacher();
-  const [content, tutorials, flags] = await Promise.all([getClassContent(user.id, courseId), getCompletedTutorials(), getAttentionFlags(user.id, courseId)]);
+  const { user, teacherId, access } = await requireClassTeacher(courseId, "see");
+  if (!access.canEdit) return <HelperTest courseId={courseId} teacherId={teacherId} testId={testId} />;
+  const [content, tutorials, flags] = await Promise.all([getClassContent(teacherId, courseId), getCompletedTutorials(), getAttentionFlags(teacherId, courseId)]);
   if (!content) notFound();
   const [page, canvasDue] = await Promise.all([getAssessmentPage(content, testId), getCanvasDue(content.course.id, "assessment", testId)]);
   if (!page) notFound();
@@ -96,7 +117,7 @@ async function AssessmentBuilder({ courseId, testId, tab: tabParam, isNew }: { c
   const blocker = assignBlocker(items, pools, drafts);
   const n = questionCount(items);
   const whenItOpens = whenOpen(page.rows, now);
-  const work = await getOpenWork("test", test.id);
+  const [work, whoData] = await Promise.all([getOpenWork("test", test.id), getWho(courseId, "test", test.id, page.rows.map((r) => r.id))]);
   const { data: course } = await (await createClient()).from("courses").select("answer_feedback, show_questions_after_close").eq("id", courseId).maybeSingle();
 
   const categoryName = page.categories.find((c) => c.id === settings.categoryId)?.name ?? null;
@@ -307,22 +328,24 @@ async function AssessmentBuilder({ courseId, testId, tab: tabParam, isNew }: { c
                   {started && <LockedQuestionsCard courseId={courseId} testId={test.id} summary={`${questionsLabel(n)}, ${pointsLabel(totalPoints(items))}`} />}
                 </div>
               )}
-              <AssessmentPeriodsTab
-                key={rows.map((r) => r.id).join()}
-                courseId={courseId}
-                testId={test.id}
-                now={now}
-                timeLimit={settings.timeLimitMinutes}
-                item={item}
-                sheets={sheets}
-                blockers={blocker ? [{ text: blocker, tab: "questions", button: "Go to Questions" }] : []}
-                unassigned={unassigned}
-                assigned={assigned}
-                schoolDays={page.schoolDays}
-                hasCalendar={page.periods.some((p) => p.linked)}
-                canvasDue={canvasDue}
-                archived={test.archived}
-              />
+              <WhoProvider kind="test" title={settings.title} data={whoData}>
+                <AssessmentPeriodsTab
+                  key={rows.map((r) => r.id).join()}
+                  courseId={courseId}
+                  testId={test.id}
+                  now={now}
+                  timeLimit={settings.timeLimitMinutes}
+                  item={item}
+                  sheets={sheets}
+                  blockers={blocker ? [{ text: blocker, tab: "questions", button: "Go to Questions" }] : []}
+                  unassigned={unassigned}
+                  assigned={assigned}
+                  schoolDays={page.schoolDays}
+                  hasCalendar={page.periods.some((p) => p.linked)}
+                  canvasDue={canvasDue}
+                  archived={test.archived}
+                />
+              </WhoProvider>
               {assignedCount > 0 && !test.archived && (
                 <div className="mt-4">
                   <TestAlertsSetup variant="assigned" />

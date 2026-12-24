@@ -347,7 +347,7 @@ test("a bank that isn't in the file, or a quiz whose bank has nothing to bring, 
 
 const asItems = (items: PlannedItem[]): ImportItem[] =>
   items.map((p, i) => ({
-    id: `i${i}`, kind: p.kind, sourceId: p.source_id, title: p.title, canvasTitle: p.title, unitSourceId: p.unit_source_id, include: p.include, target: p.target,
+    id: `i${i}`, kind: p.kind, sourceId: p.source_id, title: p.title, canvasTitle: p.title, unitSourceId: p.unit_source_id, include: p.include, target: p.target, rubric: p.content.rubric ?? null, preview: null,
     mergeInto: null, existingId: null, questions: p.questions, notes: p.notes, skipped: p.skipped, status: "waiting", own: (p.content.blocks ?? []).filter((b) => b.kind === "question").length, resultId: null, resultKind: null, imported: 0, role: p.content.role ?? null, files: p.content.files ?? [],
     grade: p.grade ?? null, studio: Boolean(p.content.video), note: p.content.note ?? null, url: p.content.url ?? null, table: p.content.table ?? null,
     banks: [...new Set((p.content.blocks ?? []).flatMap((b) => (b.kind === "random" ? [b.bankId] : [])))],
@@ -358,7 +358,7 @@ test("the review counts what will be made and which practices are short of quest
   const items = asItems(await planned());
   // Yeast, Flour, Sugar, and the egg practice's own questions.
   // And Bread notes, the one page in a module (R5).
-  assert.deepEqual(importCounts(items), { units: 2, skills: 4, practice: 3, assessments: 1, handIns: 0, videos: 0, resources: 1, syllabus: false });
+  assert.deepEqual(importCounts(items), { units: 2, skills: 4, practice: 3, assessments: 1, handIns: 0, videos: 0, resources: 1, syllabus: false, rubrics: 0, news: 0 });
   const sizes = skillSizes(items);
   const yeast = quizSkills(items.find((i) => i.title === "Yeast practice")!, items, sizes);
   assert.equal(yeast.ids.length, 2);
@@ -406,7 +406,7 @@ test("matching, order and sort with nothing written above them get a plain quest
 });
 
 test("every note reads as a sentence, and none says a word STEMwise doesn't use", () => {
-  const codes = ["empty-module", "existing-unit", "nothing-to-bring", "unused-bank", "quiz-empty", "bank-missing", "bank-left-out", "passages", "passages-come", "passage-partial", "passage-links", "passage-pictures", "passage-site", "text-blocks", "access-code", "you-grade", "click-any", "prompt-written", "explanation-left-out", "feedback-each", "feedback-left-out", "lockdown", "answers-hidden", "results-hidden", "video-file-needed", "video-questions-needed", "video-beside", "video-note-plain", "outside-tool", "section-dates", "posted-by-hand", "opened-on", "blank-page", "instructions-changed", "instructions-too-long", "no-time-limit", "fewer-questions", "skills-short", "own-skill", "added-as-drafts", "already-here", "quiz-already-here", "nothing-came", "combined-missing", "failed"];
+  const codes = ["empty-module", "existing-unit", "nothing-to-bring", "unused-bank", "quiz-empty", "bank-missing", "bank-left-out", "passages", "passages-come", "passage-partial", "passage-links", "passage-pictures", "passage-site", "text-blocks", "access-code", "you-grade", "click-any", "prompt-written", "explanation-left-out", "feedback-each", "feedback-left-out", "lockdown", "answers-hidden", "results-hidden", "video-file-needed", "video-questions-needed", "video-beside", "video-note-plain", "outside-tool", "section-dates", "posted-by-hand", "opened-on", "blank-page", "instructions-changed", "instructions-too-long", "no-time-limit", "fewer-questions", "skills-short", "own-skill", "added-as-drafts", "already-here", "quiz-already-here", "nothing-came", "combined-missing", "failed", "rubric-empty", "rubric-too-big", "rubric-rows-left", "rubric-levels-left", "rubric-text-cut", "rubric-rows-uncounted", "rubric-outcomes", "rubric-not-in-file", "rubric-already-here", "rubric-list-full", "rubric-sets-score", "rubric-for-feedback", "rubric-points-differ", "rubric-for-you", "news-title-cut", "news-already-here", "news-full", "news-no-period"];
   for (const code of codes) {
     for (const count of [1, 2]) {
       const said = noteText({ code, count });

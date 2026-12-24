@@ -1,4 +1,11 @@
+import { getStudentNotes } from "@/lib/student-notes-data";
+import { whoSeesShared } from "@/lib/student-notes";
+import { getClassTeachers } from "@/lib/class-staff-data";
+import { StudentNotes } from "@/app/ui/student-notes";
+import { EditorsOnly } from "@/app/ui/class-role";
 import { SeeAsStudent } from "@/app/ui/see-as-student";
+import { HomePanel } from "@/app/ui/home/panels";
+import { StudentFollowers } from "@/app/ui/observers/who-follows";
 import { PageTop } from "@/app/ui/page-top";
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -14,7 +21,8 @@ import { RelativeDay } from "@/app/ui/relative-day";
 import { StarWeeks } from "@/app/ui/star-weeks";
 import { StudentSettings, UnitPicker } from "@/app/ui/student-settings";
 import { StatusBadge } from "@/app/ui/student-class-list";
-import { requireTeacher } from "@/lib/auth";
+import { requireClassTeacher } from "@/lib/class-access";
+import { firstNameOf } from "@/lib/class-overview";
 import { KindTag } from "@/app/ui/kind-tag";
 import { AcceptLateWork } from "@/app/ui/lab-assignment-forms";
 import { formatScore, labStatusText } from "@/lib/lab-grades";
@@ -25,7 +33,7 @@ import { classPath, classStudentsPath, labActivityPath, practiceStudentPath, stu
 import { markHelped } from "@/lib/student-actions";
 import { SKILL_STATUS_LABEL, lastAnswersLabel, neighbors } from "@/lib/student-labels";
 import { getClassStudent, getClassStudents, type StudentSkillRow, type StudentWorkItem } from "@/lib/students";
-import { getStudentParents } from "@/lib/family";
+import { getStudentObservers } from "@/lib/family";
 
 export const metadata: Metadata = {
   title: "Student",
@@ -65,14 +73,16 @@ async function Student({
   period: string | null;
   semester: Term | null;
 }) {
-  const user = await requireTeacher();
+  const { teacherId } = await requireClassTeacher(courseId, "see");
   // First: the class grade is only for a student of this teacher's class.
-  const student = await getClassStudent(user.id, courseId, studentId);
+  const student = await getClassStudent(teacherId, courseId, studentId);
   if (!student) notFound();
-  const [grade, roster, parents] = await Promise.all([
+  const [grade, roster, observers, notes, teachers] = await Promise.all([
     getStudentClassGrade(courseId, studentId, semester),
-    getClassStudents(user.id, courseId),
-    getStudentParents(studentId),
+    getClassStudents(teacherId, courseId),
+    getStudentObservers(studentId),
+    getStudentNotes(courseId, studentId),
+    getClassTeachers(courseId),
   ]);
   if (!roster) notFound();
   const { content } = student;
@@ -125,12 +135,6 @@ async function Student({
               {student.activePeriods.length > 0 ? student.activePeriods.map((p) => p.label).join(" and ") : "Not in a period"}
               {" · last active "}
               <RelativeDay value={student.lastActiveAt} lowercase />
-              {parents && parents.length > 0 && (
-                <span data-testid="student-family">
-                  {" · observers: "}
-                  {parents.map((p) => p.name).join(", ")}
-                </span>
-              )}
             </p>
           </div>
           <div className="flex flex-wrap gap-2">
@@ -227,16 +231,35 @@ async function Student({
           <StarWeeks name={student.name} weeks={student.weeks} />
         </div>
 
-        <StudentSettings
-          courseId={courseId}
-          studentId={studentId}
-          name={student.name}
-          className={content.course.name}
-          extraTime={student.extraTime}
-          period={primary}
-          periods={openPeriods}
-          carry={student.carry}
-        />
+        <div className="space-y-6">
+          <div id="notes" className="scroll-mt-4">
+            <StudentNotes
+              key={studentId}
+              courseId={courseId}
+              studentId={studentId}
+              name={student.name}
+              notes={notes}
+              sharedWith={whoSeesShared(teachers, student.activePeriods.map((p) => p.id))}
+            />
+          </div>
+          <EditorsOnly>
+            <StudentSettings
+              courseId={courseId}
+              studentId={studentId}
+              name={student.name}
+              className={content.course.name}
+              extraTime={student.extraTime}
+              period={primary}
+              periods={openPeriods}
+              carry={student.carry}
+            />
+          </EditorsOnly>
+          {observers && (
+            <HomePanel title="Observers" testId="student-family">
+              <StudentFollowers observers={observers} firstName={firstNameOf(student.name)} />
+            </HomePanel>
+          )}
+        </div>
       </div>
     </div>
   );
@@ -288,6 +311,7 @@ function LabWorkRow({ item, href, student }: { item: StudentWorkItem; href: stri
           {lab.bestPct !== null ? formatScore(lab.bestPct) : "—"}
         </span>
       </Link>
+      <EditorsOnly>
       {item.late && (
         <div className="px-5 pb-3 pl-[4.5rem] text-sm">
           <AcceptLateWork
@@ -298,6 +322,7 @@ function LabWorkRow({ item, href, student }: { item: StudentWorkItem; href: stri
           />
         </div>
       )}
+      </EditorsOnly>
     </li>
   );
 }

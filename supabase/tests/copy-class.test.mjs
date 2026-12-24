@@ -176,6 +176,76 @@ test("only between the teacher's own classes, and not into a closed one", async 
   assert.equal((await copy(x)).copy_id, id);
 });
 
+test('a class handed to another teacher: the new one copies it into their own, and everything in the copy is theirs', async () => {
+  const x = await setup();
+  const next = await createTeacher(s, admin);
+  const mine = await createCourse(s, next, 'Honors Chemistry', ['Period 2', 'Period 3'], '2026-27');
+  const from = x.old.courseId;
+  const into = (uid, a = from, b = mine.courseId) => one(uid, 'select public.copy_class($1, $2) as r', [a, b]);
+  const staff = (role, periods) => one(x.t, 'select public.add_class_teacher($1, $2, $3, $4::uuid[], null, true) as id', [from, next, role, periods]);
+  // A picture in a question, a passage, a file on a page, and work that was only for some students.
+  const [pic] = await s.owner(`insert into public.question_pictures (question_id, id, teacher_id, place, path, width, height, alt_text, bytes)
+    values ($1, gen_random_uuid(), $2::uuid, 'prompt', $2::uuid::text || '/' || gen_random_uuid() || '.webp', 10, 10, 'A flask', 10) returning id, path`, [x.skill.questionIds[0], x.t]);
+  const file = (await one(x.t, "select public.register_content_file($1, 'lab.pdf', null, null) as id", ['ab'.repeat(32)]).catch(() => ({}))).id
+    ?? (await s.owner(`insert into public.content_files (teacher_id, path, name, bytes, sha256, mime) values ($1::uuid, $1::uuid::text || '/' || repeat('ab', 32), 'lab.pdf', 10, repeat('ab', 32), 'application/pdf') returning id`, [x.t]))[0].id;
+  const link = `<p><a data-file="${file}" href="#">Lab</a></p>`;
+  await s.owner('update public.resources set body_html = $2 where id = $1', [x.page, link]);
+  assert.equal((await s.owner('select 1 from public.content_file_uses where file_id = $1', [file])).length, 1, 'the file is on the page');
+
+  await rejects(into(next), '42501');
+  const helper = (await staff('helper', null)).id;
+  await rejects(into(next), '42501');
+  await s.as(x.t, 'select public.remove_class_teacher($1)', [helper]);
+  const some = (await staff('co_teacher', [x.old.periods[0].id])).id;
+  await rejects(into(next), '42501');
+  await s.as(x.t, 'select public.remove_class_teacher($1)', [some]);
+  await staff('co_teacher', null);
+  await s.as(x.t, 'select public.hand_over_class($1, $2)', [from, next]);
+  const choices = (await one(next, 'select public.class_copy_choices($1) as r', [mine.courseId])).r;
+  assert.deepEqual(choices.classes.map((c) => c.id), [from]);
+  // The first teacher helps with the class, but the new one's own class isn't theirs.
+  await rejects(into(x.t), '42501');
+
+  const { r } = await into(next);
+  assert.deepEqual([r.units, r.items, r.news], [2, 9, 1]);
+  assert.deepEqual(await list(mine.courseId), await list(from));
+  // Nothing in it is the first teacher's.
+  const owners = await s.owner(`select i.kind, i.target_id, t.teacher_id as teacher from public.class_copy_items i
+     left join lateral (
+       select x.teacher_id from public.units x where x.id = i.target_id union all select x.teacher_id from public.learning_objectives x where x.id = i.target_id
+       union all select x.teacher_id from public.questions x where x.id = i.target_id union all select x.teacher_id from public.activities x where x.id = i.target_id
+       union all select x.teacher_id from public.reviews x where x.id = i.target_id union all select x.teacher_id from public.assessments x where x.id = i.target_id
+       union all select x.teacher_id from public.videos x where x.id = i.target_id union all select x.teacher_id from public.hand_ins x where x.id = i.target_id
+       union all select x.teacher_id from public.resources x where x.id = i.target_id union all select x.teacher_id from public.unit_notes x where x.id = i.target_id
+       union all select x.teacher_id from public.class_posts x where x.id = i.target_id union all select x.teacher_id from public.gradebook_categories x where x.id = i.target_id) t on true
+    where i.copy_id = $1`, [r.copy_id]);
+  assert.ok(owners.length > 20);
+  assert.deepEqual(owners.filter((o) => o.teacher !== next), []);
+  const given = await s.owner('select distinct a.teacher_id from public.assignments a join public.classes c on c.id = a.class_id where c.course_id = $1', [mine.courseId]);
+  assert.deepEqual(given.map((g) => g.teacher_id), [next]);
+
+  // The class goes back, and the new teacher off it: the copy still works, pictures and files too.
+  await s.as(next, 'select public.hand_over_class($1, $2)', [from, x.t]);
+  const [{ id: left }] = await s.owner('select id from public.class_staff where course_id = $1 and teacher_id = $2 and ended_at is null', [from, next]);
+  await s.as(x.t, 'select public.remove_class_teacher($1)', [left]);
+  assert.deepEqual(await s.as(next, 'select id from public.units where course_id = $1', [from]), []);
+  assert.deepEqual((await s.as(next, 'select teacher_id from public.question_pictures where path = $1', [pic.path])).map((p) => p.teacher_id), [next]);
+  assert.equal((await one(next, 'select private.can_see_question_picture_file($1) as ok', [pic.path])).ok, true);
+  const page = (await s.owner(`select r.id from public.resources r join public.activities a on a.resource_id = r.id where a.course_id = $1 and r.title = 'Notes'`, [mine.courseId]))[0].id;
+  assert.equal((await s.as(next, 'select id from public.content_files where id = $1', [file])).length, 1);
+  await s.owner('update public.resources set body_html = body_html || $2 where id = $1', [page, '<p>More</p>']);
+  assert.equal((await s.as(next, 'select id from public.content_files where id = $1', [file])).length, 1, 'still there after a change to the page');
+  await s.as(next, 'select public.undo_class_copy($1)', [r.copy_id]);
+  assert.deepEqual(await list(mine.courseId), []);
+  assert.equal((await list(from)).length, 9);
+});
+
+test('work that was only for some students comes without dates', async () => {
+  const x = await setup();
+  await s.owner(`insert into public.work_recipients (assignment_id, kind, class_id, teacher_id, mode) select a.id, 'practice', a.class_id, a.teacher_id, 'only' from public.assignments a where a.review_id = $1`, [x.review]);
+  assert.equal((await copy(x)).dated, 0);
+});
+
 test('undo takes back everything the copy made; not once a student has started, or the teacher added to it', async () => {
   const x = await setup();
   const { copy_id: id } = await copy(x);

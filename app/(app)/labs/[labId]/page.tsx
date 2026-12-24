@@ -100,7 +100,10 @@ async function assignedLab(labId: string, id: string): Promise<AssignedLab | nul
 function bannerText(a: AssignedLab): string {
   if (a.excused) return "Your teacher excused you from this lab: it won't count toward your grade, and there's nothing to hand in.";
   const late = "Your teacher will see it was late and decide how it counts.";
-  if (a.ended) return a.bestPct !== null ? `Your best score was ${formatScore(a.bestPct)}. Your reports are below.` : a.status === "done" ? "You handed it in. Your reports are below." : "Your reports are below.";
+  if (a.ended) {
+    if (a.bestPct !== null) return `Your best score was ${formatScore(a.bestPct)}. Your reports are below.`;
+    return ["done", "late", "score_pending", "late_score_pending"].includes(a.status) ? "You handed it in. Your reports are below." : "You didn’t hand it in.";
+  }
   switch (a.status) {
     case "score_pending":
       return "You've handed it in. Your score will show here soon.";

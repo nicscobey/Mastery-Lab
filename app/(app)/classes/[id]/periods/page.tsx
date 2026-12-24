@@ -8,7 +8,7 @@ import { Card } from "@/app/ui/card";
 import { ClassSkeleton } from "@/app/ui/class-header";
 import { AddPeriodForm, RenamePeriodForm } from "@/app/ui/course-forms";
 import { StatusBadge } from "@/app/ui/student-class-list";
-import { requireTeacher } from "@/lib/auth";
+import { requireClassTeacher } from "@/lib/class-access";
 import { archivePeriod, reopenPeriod } from "@/lib/class-actions";
 import { getClassYears } from "@/lib/class-copy-data";
 import { getClassFrame, type ClassPeriod } from "@/lib/class-content";
@@ -30,8 +30,8 @@ export default function ManagePeriodsPage({ params }: PageProps<"/classes/[id]/p
 }
 
 async function ManagePeriods({ courseId }: { courseId: string }) {
-  const user = await requireTeacher();
-  const content = await getClassFrame(user.id, courseId);
+  const { user, teacherId, access } = await requireClassTeacher(courseId, "settings");
+  const content = await getClassFrame(teacherId, courseId);
   if (!content || content.course.closedAt) notFound();
   const admins = askWho((await getClassYears()).admins);
   const open = content.periods.filter((p) => !p.archived);
@@ -60,7 +60,7 @@ async function ManagePeriods({ courseId }: { courseId: string }) {
         ) : (
           <ul className="divide-y divide-slate-100">
             {open.map((p) => (
-              <PeriodRow key={p.id} courseId={courseId} period={p} />
+              <PeriodRow key={p.id} courseId={courseId} period={p} canArchive={access.isMain} />
             ))}
           </ul>
         )}
@@ -78,7 +78,7 @@ async function ManagePeriods({ courseId }: { courseId: string }) {
         <Card title="Archived periods" description="Students can't join or practice in them. Their work is kept.">
           <ul className="divide-y divide-slate-100">
             {archived.map((p) => (
-              <PeriodRow key={p.id} courseId={courseId} period={p} />
+              <PeriodRow key={p.id} courseId={courseId} period={p} canArchive={access.isMain} />
             ))}
           </ul>
         </Card>
@@ -87,7 +87,7 @@ async function ManagePeriods({ courseId }: { courseId: string }) {
   );
 }
 
-function PeriodRow({ courseId, period: p }: { courseId: string; period: ClassPeriod }) {
+function PeriodRow({ courseId, period: p, canArchive }: { courseId: string; period: ClassPeriod; canArchive: boolean }) {
   return (
     <li aria-label={p.label} className="flex flex-wrap items-center justify-between gap-3 px-5 py-3">
       <div className="min-w-0">
@@ -101,7 +101,7 @@ function PeriodRow({ courseId, period: p }: { courseId: string; period: ClassPer
       </div>
       <div className="flex flex-wrap items-center gap-1">
         {!p.archived && <RenamePeriodForm periodId={p.id} label={p.label} />}
-        {p.archived ? (
+        {!canArchive ? null : p.archived ? (
           <ActionButton action={reopenPeriod.bind(null, p.id)} label="Reopen" pendingLabel="Reopening…" tone="primary" />
         ) : (
           <ActionButton

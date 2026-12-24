@@ -3,7 +3,8 @@ import type { IntoClass } from "@/app/ui/copy-into";
 import { io } from "next/cache";
 import { toCopyChoices } from "@/lib/class-copy";
 import { getTeacherCourses } from "@/lib/classes";
-import { toClassYears } from "@/lib/my-classes";
+import { getSharedClasses } from "@/lib/class-staff-data";
+import { asTeacherCourse, toClassYears } from "@/lib/my-classes";
 import { createClient } from "@/lib/supabase/server";
 
 /** The teacher's other classes with something in them, and this class's last copy. */
@@ -22,11 +23,12 @@ export const getClassYears = cache(async () => {
   return toClassYears(data);
 });
 
-/** Where a past class, or something in it, can be copied: this year's and next year's classes. */
+/** Where a past class, or something in it, can be copied: this year's and next year's classes, also those shared with the teacher with every period. */
 export const getIntoClasses = cache(async (teacherId: string): Promise<{ into: IntoClass[]; admins: string[] }> => {
-  const [courses, years] = await Promise.all([getTeacherCourses(teacherId), getClassYears()]);
+  const [courses, years, shared] = await Promise.all([getTeacherCourses(teacherId), getClassYears(), getSharedClasses()]);
+  const whole = [...courses, ...shared.map(asTeacherCourse)].filter((c) => c.shared?.whole !== false);
   return {
-    into: courses.filter((c) => !c.archived && !c.closedAt && c.schoolYear >= years.current).map((c) => ({ id: c.id, name: c.name, schoolYear: c.schoolYear, empty: years.empty.includes(c.id) })),
+    into: whole.filter((c) => !c.archived && !c.closedAt && c.schoolYear >= years.current).map((c) => ({ id: c.id, name: c.name, schoolYear: c.schoolYear, empty: years.empty.includes(c.id) })),
     admins: years.admins,
   };
 });

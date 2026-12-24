@@ -436,6 +436,21 @@
 .page-top .page-title {
   color: var(--color-navy);
 }
+/* An observer's students, above the page's name and staying there (app/ui/observers/student-strip.tsx). */
+.student-strip {
+  position: sticky;
+  top: 0;
+  z-index: 26; /* over the page's top, under the menu: its gray runs past the page on both sides */
+  padding: 0.625rem 0;
+  background: var(--color-weekgray);
+  border-image: linear-gradient(to top, var(--color-itemline) 1px, var(--color-weekgray) 1px) fill 0 / 0 / 0 100vw;
+}
+@media (orientation: landscape) and (max-height: 500px) and (max-width: 1023px) {
+  .student-strip {
+    position: relative;
+    padding-left: 2.25rem;
+  }
+}
 .app-content {
   overflow-x: clip;
 }
@@ -454,6 +469,21 @@
 @media (orientation: landscape) and (max-height: 500px) and (max-width: 1023px) {
   body:not(:has([data-focus-page])) .page-top {
     padding-left: 2.25rem;
+  }
+}
+/* Trying scores on a Grades page: the bar that sticks, under the students if there are any. */
+.pretend-strip {
+  top: 0;
+}
+@media not ((orientation: landscape) and (max-height: 500px) and (max-width: 1023px)) {
+  main:has(.student-strip) .pretend-strip {
+    top: 5rem;
+  }
+}
+/* A long name takes two lines on a phone, so the students are a little taller. */
+@media (max-width: 639px) and (orientation: portrait) {
+  main:has(.student-strip) .pretend-strip {
+    top: 5.5rem;
   }
 }
 
@@ -1620,6 +1650,16 @@ fieldset:disabled .answer:not(.answer-right, .answer-wrong, .answer-on):hover {
   font-size: 0.8125rem;
   font-weight: 600;
   color: var(--word);
+}
+/* Work this student wasn't given: hatched, so it never reads as empty or missing. */
+.grades-table .grade-cell[data-not-given] {
+  background: repeating-linear-gradient(135deg, transparent 0 7px, #d3d8de 7px 8px);
+}
+.grade-cell[data-not-given] .grade-line > span:first-child {
+  background: #fff;
+  padding: 0 4px;
+  border-radius: 4px;
+  color: #334155;
 }
 .grade-cell[aria-selected="true"] {
   box-shadow: inset 0 0 0 3px var(--color-navy);

@@ -1,3 +1,4 @@
+import { EditorsOnly } from "@/app/ui/class-role";
 import Link from "next/link";
 import { SemesterChips } from "@/app/ui/semester-chips";
 import { ProgressBar } from "@/app/ui/progress-bar";
@@ -128,9 +129,11 @@ export function StudentGradeSummary({ g, courseId, semesterHref }: { g: StudentC
           : g.setup.weighted
             ? "In each category, points earned out of points possible. One with nothing graded yet is left out. "
             : "Points earned out of points possible; categories only group the items. "}
-        <Link href={classSettingsPath(courseId)} className="font-medium text-brand-700 hover:text-brand-800">
-          Change in Settings
-        </Link>
+        <EditorsOnly settings>
+          <Link href={classSettingsPath(courseId)} className="font-medium text-brand-700 hover:text-brand-800">
+            Change in Settings
+          </Link>
+        </EditorsOnly>
       </p>
     </section>
   );

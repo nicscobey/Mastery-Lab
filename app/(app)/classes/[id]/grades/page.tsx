@@ -1,3 +1,5 @@
+import { requireClassTeacher } from "@/lib/class-access";
+import { EditorsOnly } from "@/app/ui/class-role";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
@@ -53,8 +55,9 @@ export default function GradesPage({ params, searchParams }: PageProps<"/classes
 async function Grades({ courseId, query }: { courseId: string; query: GradesQuery }) {
   const user = await requireUser();
   if (!user.isTeacher) return <StudentGrades studentId={user.id} name={user.displayName} id={courseId} semester={query.semester ?? null} />;
-  const [grades, late] = await Promise.all([getClassGrades(user.id, courseId, query, { testStudents: true }), getLatePolicy(courseId).catch(() => null)]);
+  const [grades, late] = await Promise.all([getClassGrades(courseId, query, { testStudents: true }), getLatePolicy(courseId).catch(() => null)]);
   if (!grades) notFound();
+  const { access } = await requireClassTeacher(courseId, "see");
   const policy = late?.applied ?? null;
   const { content, periods, selected, unit, onlyGraded } = grades;
   const closed = content.course.closedAt !== null;
@@ -107,7 +110,11 @@ async function Grades({ courseId, query }: { courseId: string; query: GradesQuer
                 toggleHref={href({ all: onlyGraded })}
               />
               {/* One period, or one chosen: nothing to group. */}
-              {!selected && periods.length > 1 && anyItems && anyStudents && <GroupByPeriod courseId={courseId} initial={grades.byPeriod} />}
+              {!selected && periods.length > 1 && anyItems && anyStudents && (
+                <EditorsOnly settings>
+                  <GroupByPeriod courseId={courseId} initial={grades.byPeriod} />
+                </EditorsOnly>
+              )}
             </div>
             {/* Send to Canvas joins Export CSV here once Canvas sync is built. */}
             {grades.columns.length > 0 && rowCount > 0 && (
@@ -117,10 +124,12 @@ async function Grades({ courseId, query }: { courseId: string; query: GradesQuer
             )}
           </div>
 
-          {closed ? (
+          {closed ? access.canChangeSettings && (
             <ClosedGrades courseId={courseId} closing={grades.closing} letters={grades.setup.letters ?? null} />
           ) : grades.closing && (
-            <SemesterClosing key={JSON.stringify([grades.closing.term, grades.closing.readyAt, grades.closing.closedAt])} courseId={courseId} closing={grades.closing} />
+            <EditorsOnly settings>
+              <SemesterClosing key={JSON.stringify([grades.closing.term, grades.closing.readyAt, grades.closing.closedAt])} courseId={courseId} closing={grades.closing} />
+            </EditorsOnly>
           )}
 
           {periods.length === 0 ? (
@@ -142,7 +151,9 @@ async function Grades({ courseId, query }: { courseId: string; query: GradesQuer
             </Empty>
           ) : (
             <>
-              {!closed && <UncategorizedItems courseId={courseId} items={grades.uncategorized} categories={grades.setup.categories} />}
+              <EditorsOnly>
+                <UncategorizedItems courseId={courseId} items={grades.uncategorized} categories={grades.setup.categories} />
+              </EditorsOnly>
               <p className="text-sm text-slate-600 sideways:order-last" data-testid="class-grade-rule">
                 <span className="font-medium text-slate-900">{grades.semester ? `${termName(grades.semester)} grade` : "Class grade"}:</span>{" "}
                 {grades.setup.categories.length === 0
@@ -153,17 +164,18 @@ async function Grades({ courseId, query }: { courseId: string; query: GradesQuer
                 {dropLines(grades.setup.categories).map((l) => `${l} `)}
                 {grades.setup.letters && `Letters: ${scaleText(grades.setup.letters.scale)}. `}
                 Work counts once it&rsquo;s handed in, graded and shared, due or not. Missing work counts once it&rsquo;s past due.{" "}
-                {!closed && (
+                <EditorsOnly settings>
                   <Link href={classSettingsPath(courseId)} className="font-medium text-brand-700 hover:text-brand-800">
                     Change in Settings
                   </Link>
-                )}
+                </EditorsOnly>
               </p>
               <GradeFilterBar
                 courseId={courseId}
                 view={view}
                 filters={filters}
                 students={options.students}
+                groups={options.groups}
                 items={options.items}
                 categories={grades.setup.categories.map((c) => ({ id: c.id, label: c.name }))}
                 summary={`${shownStudents} of ${options.students.length} ${options.students.length === 1 ? "student" : "students"} · ${grades.columns.length} of ${options.items.length} ${options.items.length === 1 ? "item" : "items"}`}
@@ -183,7 +195,7 @@ async function Grades({ courseId, query }: { courseId: string; query: GradesQuer
               {!closed && (
               <p className="text-xs text-slate-500">
                 What you enter sits beside the student&rsquo;s own score, which is always kept. A score typed over theirs stays until you take it away; one typed where there was none gives way to their real score. A small corner mark means you entered it. To open a student&rsquo;s work, open the cell&rsquo;s details. <span className="max-sm:hidden sideways:hidden">Drag the right edge of a heading to make its column wider or narrower. </span>&ldquo;—&rdquo; means not assigned or not in the period
-                then. Columns follow the order of the unit. Filters hide rows and columns; they never change a grade or an average.
+                then. &ldquo;Not given&rdquo; means you gave it to other students only: it never counts. Columns follow the order of the unit. Filters hide rows and columns; they never change a grade or an average.
               </p>
               )}
             </>

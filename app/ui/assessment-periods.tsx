@@ -3,10 +3,12 @@
 import { CanvasDueNote } from "@/app/ui/canvas-due-note";
 import { Caret } from "@/app/ui/caret";
 import Link from "next/link";
-import { useId, useMemo, useState } from "react";
+import { Fragment, useId, useMemo, useState } from "react";
+import { DateTimeInput } from "@/app/ui/date-time-input";
 import { GoToTab, useLiveSettings } from "@/app/ui/assessment-shell";
-import { inputClass, secondaryButtonClass } from "@/app/ui/form-styles";
-import { isoToLocalInput, localInputToIso, useInBrowser } from "@/app/ui/local-time";
+import { secondaryButtonClass } from "@/app/ui/form-styles";
+import { AssignedWho, NeverSeeIt, OtherDatesRows, useWhoPlan, WhoCell } from "@/app/ui/who";
+import { useInBrowser } from "@/app/ui/local-time";
 import { ConfirmDates, useWorkDates } from "@/app/ui/confirm-dates";
 import { bothSaves, SavedCheck, useAutosave } from "@/app/ui/save-status";
 import { AssignButton, MissingDue, useAssignedToast } from "@/app/ui/assign-button";
@@ -219,7 +221,8 @@ function AssignPlanner({
   const id = useId();
   const assigned = useAssignedToast(courseId, "test");
   // Nothing ticked in advance: the teacher picks who gets it.
-  const [chosen, setChosen] = useState<string[]>([]);
+  const who = useWhoPlan("test");
+  const [chosen, setChosen] = useState<string[]>(() => periods.flatMap((p) => (p.id === who.start ? [p.id] : [])));
   const [same, setSame] = useState(true);
   const [plans, setPlans] = useState<Record<string, Plan>>(() =>
     Object.fromEntries(periods.map((p) => [p.id, { opensAt: null, dueAt: canvasDue, locksAt: null, dueDay: null, rule: null, meeting: null, note: null, settings: null }])),
@@ -237,6 +240,7 @@ function AssignPlanner({
   const zone = rows.find((p) => p.timeZone)?.timeZone ?? undefined;
   const problems = rows.map((p) => ({ p, problem: datesProblem(plans[p.id], now) })).filter((x) => x.problem);
   const anyLock = rows.some((p) => plans[p.id].locksAt);
+  const whoProblem = rows.map((p) => who.problem(p.id, plans[p.id], now)).find(Boolean) ?? null;
 
   const update = (ids: string[], change: (plan: Plan) => Plan) =>
     setPlans((cur) => ({ ...cur, ...Object.fromEntries(ids.map((pid) => [pid, change(cur[pid])])) }));
@@ -285,6 +289,7 @@ function AssignPlanner({
         dueDay: plan.dueDay,
         rule: plan.rule,
         settings: plan.settings ? overridesOf(item, plan.settings) : null,
+        ...who.payload(p.id, plan),
       };
     });
     const r = await assignAssessment(courseId, testId, input);
@@ -348,7 +353,7 @@ function AssignPlanner({
         ? same
           ? problems[0].problem
           : `${problems[0].p.label}: ${problems[0].problem}`
-        : null;
+        : whoProblem;
 
   return (
     <section id="assign-planner" aria-labelledby={`${id}-heading`} className="scroll-mt-24 space-y-5 panel p-5" data-testid="assign-planner">
@@ -425,10 +430,11 @@ function AssignPlanner({
       {rows.length > 0 && canvasDue && rows.some((p) => plans[p.id].dueAt === canvasDue) && <CanvasDueNote dueAt={canvasDue} />}
       {rows.length > 0 && (
         <div className="table-box">
-          <table className="site-table w-full min-w-[40rem] text-sm" data-testid="dates-table">
+          <table className="site-table w-full min-w-[52rem] text-sm" data-testid="dates-table">
             <thead>
               <tr>
                 <th className="py-2 pr-3">Period</th>
+                {who.ready && <th className="py-2 pr-3">Who gets it</th>}
                 <th className="py-2 pr-3">Opens <span className="font-normal">(optional)</span></th>
                 <th className="py-2 pr-3">Due</th>
                 <th className="py-2 pr-3">Grade locks <span className="font-normal">(optional)</span></th>
@@ -439,37 +445,44 @@ function AssignPlanner({
             </thead>
             <tbody>
               {same && first ? (
-                <PlanRow
-                  label={rows.length === 1 ? rows[0].label : `All ${rows.length} periods`}
-                  plan={first}
-                  details={rows.map((p) => ({ label: rows.length > 1 ? p.label : null, plan: plans[p.id], zone: p.timeZone }))}
-                  timeLimit={timeLimit}
-                  onType={(field, v) => typed(rows.map((p) => p.id), field, v)}
-                  onPlusOne={null}
-                  settings={null}
-                />
+                <>
+                  <PlanRow
+                    who={who.ready && <WhoCell plan={who} periods={rows} />}
+                    label={rows.length === 1 ? rows[0].label : `All ${rows.length} periods`}
+                    plan={first}
+                    details={rows.map((p) => ({ label: rows.length > 1 ? p.label : null, plan: plans[p.id], zone: p.timeZone }))}
+                    timeLimit={timeLimit}
+                    onType={(field, v) => typed(rows.map((p) => p.id), field, v)}
+                    onPlusOne={null}
+                    settings={null}
+                  />
+                  <OtherDatesRows plan={who} periods={rows} end={1} />
+                </>
               ) : (
                 rows.map((p) => (
-                  <PlanRow
-                    key={p.id}
-                    label={p.label}
-                    plan={plans[p.id]}
-                    details={[{ label: null, plan: plans[p.id], zone: p.timeZone }]}
-                    timeLimit={timeLimit}
-                    onType={(field, v) => typed([p.id], field, v)}
-                    onPlusOne={plans[p.id].dueAt ? () => void plusOneDay(p.id) : null}
-                    plusBusy={busy === `plus-${p.id}`}
-                    settings={
-                      <PeriodSettingsPopover
-                        label={p.label}
-                        item={item}
-                        value={plans[p.id].settings ?? item}
-                        sheets={sheets}
-                        sheetTitle={sheetTitle}
-                        onChange={(s) => update([p.id], (x) => ({ ...x, settings: periodDifferences(item, s, sheetTitle).length === 0 ? null : s }))}
-                      />
-                    }
-                  />
+                  <Fragment key={p.id}>
+                    <PlanRow
+                      who={who.ready && <WhoCell plan={who} periods={[p]} />}
+                      label={p.label}
+                      plan={plans[p.id]}
+                      details={[{ label: null, plan: plans[p.id], zone: p.timeZone }]}
+                      timeLimit={timeLimit}
+                      onType={(field, v) => typed([p.id], field, v)}
+                      onPlusOne={plans[p.id].dueAt ? () => void plusOneDay(p.id) : null}
+                      plusBusy={busy === `plus-${p.id}`}
+                      settings={
+                        <PeriodSettingsPopover
+                          label={p.label}
+                          item={item}
+                          value={plans[p.id].settings ?? item}
+                          sheets={sheets}
+                          sheetTitle={sheetTitle}
+                          onChange={(s) => update([p.id], (x) => ({ ...x, settings: periodDifferences(item, s, sheetTitle).length === 0 ? null : s }))}
+                        />
+                      }
+                    />
+                    <OtherDatesRows plan={who} periods={[p]} end={1} />
+                  </Fragment>
                 ))
               )}
             </tbody>
@@ -504,6 +517,7 @@ function AssignPlanner({
 
       <MissingDue rows={assignRows} now={now} />
 
+      {rows.length > 0 && <NeverSeeIt plan={who} />}
       <div className="flex flex-col gap-3 border-t border-slate-100 pt-4 sm:flex-row sm:items-center sm:justify-between">
         <p className="text-sm text-slate-600" data-testid="assign-summary">
           {/* The reason Assign is off shows once, under the button (assign-blocked). */}
@@ -518,6 +532,7 @@ function AssignPlanner({
             now={now}
             blocked={busy !== null && busy !== "assign" ? "Filling the dates…" : blockedReason}
             busy={busy === "assign"}
+            students={who.count(rows.map((p) => p.id))}
             onAssign={() => void assign()}
             where={{ courseId, kind: "test", itemId: testId }}
           />
@@ -528,6 +543,7 @@ function AssignPlanner({
           {blockedReason}
         </p>
       )}
+      {who.popUp}
     </section>
   );
 }
@@ -544,6 +560,7 @@ function overridesOf(item: PeriodSettings, s: PeriodSettings): PeriodOverrides |
 
 function PlanRow({
   label,
+  who,
   plan,
   details,
   timeLimit,
@@ -553,6 +570,8 @@ function PlanRow({
   settings,
 }: {
   label: string;
+  /** Who gets it (null: the class's students couldn't be read). */
+  who: React.ReactNode;
   plan: Plan;
   /** Each period's school time and warnings, shown under the label. */
   details: { label: string | null; plan: Plan; zone: string | null }[];
@@ -565,13 +584,14 @@ function PlanRow({
   return (
     <tr className="align-top" data-testid="plan-row">
       <th scope="row" className="py-3 pr-3 text-left font-normal">
-        <span className="font-semibold text-slate-900">{label}</span>
+        <span className="font-semibold whitespace-nowrap text-slate-900">{label}</span>
         <ul className="mt-1 space-y-0.5 text-xs">
           {details.map((d, i) => (
             <SchoolTime key={i} label={d.label} plan={d.plan} zone={d.zone} timeLimit={timeLimit} />
           ))}
         </ul>
       </th>
+      {who && <td className="py-3 pr-3">{who}</td>}
       <td className="py-3 pr-3">
         <DateTimeInput label={`Opens, ${label}`} value={plan.opensAt} onChange={(v) => onType("opensAt", v)} placeholder="When you assign" />
       </td>
@@ -619,42 +639,6 @@ function SchoolTime({ label, plan, zone, timeLimit }: { label: string | null; pl
         </span>
       )}
     </li>
-  );
-}
-
-export function DateTimeInput({
-  label,
-  value,
-  onChange,
-  disabled = false,
-  placeholder,
-  testId,
-}: {
-  label: string;
-  value: string | null;
-  onChange: (iso: string | null) => void;
-  disabled?: boolean;
-  placeholder?: string;
-  testId?: string;
-}) {
-  return (
-    <div className="flex items-center gap-1">
-      <input
-        type="datetime-local"
-        aria-label={label}
-        value={isoToLocalInput(value)}
-        disabled={disabled}
-        data-testid={testId}
-        onChange={(e) => onChange(e.target.value ? localInputToIso(e.target.value) : null)}
-        className={`${inputClass} mt-0 w-auto min-w-0 disabled:bg-slate-50 disabled:text-slate-500`}
-      />
-      {!value && placeholder && <span className="text-xs text-slate-400">{placeholder}</span>}
-      {value && !disabled && (
-        <button type="button" aria-label={`Clear ${label}`} className="rounded px-1 text-slate-400 hover:text-slate-700" onClick={() => onChange(null)}>
-          ×
-        </button>
-      )}
-    </div>
   );
 }
 
@@ -923,8 +907,9 @@ function AssignedRow({
         </span>
         <SavedCheck {...bothSaves(save, { state: work.state, error: null })} />
       </div>
+      <AssignedWho courseId={courseId} assignmentId={row.id} periodId={row.periodId} label={row.label} usual={row} disabled={readOnly} />
       {!readOnly && (
-        <div className="flex flex-wrap items-end gap-3">
+        <div className="flex flex-wrap items-start gap-3">
           <div>
             <span className="block text-xs text-slate-500">Opens</span>
             <DateTimeInput label={`Opens, ${row.label}`} value={value.opensAt} onChange={(v) => v && typed("opensAt", v)} disabled={row.opened} />
@@ -944,22 +929,24 @@ function AssignedRow({
             <DateTimeInput label={`Grade locks, ${row.label}`} value={value.locksAt} onChange={(v) => typed("locksAt", v)} placeholder="Never" />
           </div>
           {(value.dueAt || value.opensAt) && (
-            <button type="button" className="rounded-md px-2 py-1 text-sm font-medium text-brand-700 hover:bg-brand-50" disabled={busy} onClick={() => void plusOneDay()} data-testid="plus-one-day">
+            <button type="button" className="mt-6 rounded-md px-2 py-1 text-sm font-medium text-brand-700 hover:bg-brand-50" disabled={busy} onClick={() => void plusOneDay()} data-testid="plus-one-day">
               {busy ? "…" : "+1 day"}
             </button>
           )}
-          <PeriodSettingsPopover
-            label={row.label}
-            item={item}
-            value={settings}
-            sheets={sheets}
-            sheetTitle={sheetTitle}
-            disabled={row.opened}
-            onChange={(s) => {
-              setSettings(s);
-              save.saveNow(s);
-            }}
-          />
+          <div className="mt-6">
+            <PeriodSettingsPopover
+              label={row.label}
+              item={item}
+              value={settings}
+              sheets={sheets}
+              sheetTitle={sheetTitle}
+              disabled={row.opened}
+              onChange={(s) => {
+                setSettings(s);
+                save.saveNow(s);
+              }}
+            />
+          </div>
         </div>
       )}
       {value.locksAt && !readOnly && (

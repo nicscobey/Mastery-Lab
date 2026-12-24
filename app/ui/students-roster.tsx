@@ -1,5 +1,8 @@
 "use client";
 
+import { notesText } from "@/lib/student-notes";
+import { NoteIcon } from "@/app/ui/student-notes";
+import { useClassRole } from "@/app/ui/class-role";
 import Link from "next/link";
 import { useState } from "react";
 import { ActionButton } from "@/app/ui/action-button";
@@ -24,6 +27,7 @@ export function StudentsRoster({
   unitTitle,
   studentHref,
   emptyText,
+  noteCounts,
   closed = false,
 }: {
   courseId: string;
@@ -34,9 +38,12 @@ export function StudentsRoster({
   /** Each student's page, keyed by student id (keeps the period you picked). */
   studentHref: Record<string, string>;
   emptyText: string;
+  /** How many private notes I can read on each student, by id. */
+  noteCounts: Record<string, number>;
   /** The class is closed: nobody can be added back. */
   closed?: boolean;
 }) {
+  const { canEdit } = useClassRole();
   const [query, setQuery] = useState("");
   const [showRemoved, setShowRemoved] = useState(false);
   const inBrowser = useInBrowser();
@@ -67,7 +74,7 @@ export function StudentsRoster({
         <p className="border-t border-slate-100 px-5 py-6 text-sm text-slate-500">{emptyText}</p>
       ) : (
         <div className="overflow-x-auto">
-          <table className="site-table w-full min-w-[54rem] text-sm">
+          <table className="site-table w-full min-w-[60rem] text-sm">
             <thead>
               <tr>
                 <th scope="col" className="px-5 py-2.5">Student</th>
@@ -81,6 +88,7 @@ export function StudentsRoster({
                 <th scope="col" className="px-3 py-2.5">
                   Stars <span className="font-normal normal-case">(7)</span>
                 </th>
+                <th scope="col" className="px-3 py-2.5">Private notes</th>
                 <th scope="col" className="px-5 py-2.5">Needs attention</th>
               </tr>
             </thead>
@@ -124,6 +132,17 @@ export function StudentsRoster({
                     <td className="px-3 py-3 text-slate-700 tabular-nums" data-testid="stars-7">
                       {r.week ? r.week.stars : <span className="text-slate-400">—</span>}
                     </td>
+                    <td className="px-3 py-3 whitespace-nowrap" data-testid="note-count">
+                      {noteCounts[r.studentId] ? (
+                        <Link href={`${studentHref[r.studentId]}#notes`} className="inline-flex items-center gap-1.5 font-semibold text-brand-700 underline underline-offset-2">
+                          <NoteIcon />
+                          {notesText(noteCounts[r.studentId])}
+                          <span className="sr-only"> about {r.name}</span>
+                        </Link>
+                      ) : (
+                        <span className="text-slate-400">—</span>
+                      )}
+                    </td>
                     <td className="px-5 py-3">
                       {flagged ? (
                         <AttentionNotes notes={r.attention} />
@@ -136,7 +155,7 @@ export function StudentsRoster({
               })}
               {shown.length === 0 && (
                 <tr>
-                  <td colSpan={8} className="px-5 py-4 text-slate-500">
+                  <td colSpan={9} className="px-5 py-4 text-slate-500">
                     No students match &ldquo;{query.trim()}&rdquo;.
                   </td>
                 </tr>
@@ -166,7 +185,7 @@ export function StudentsRoster({
                     </Link>
                     <span className="text-slate-500"> · removed from {r.periodLabel}</span>
                   </span>
-                  {!closed && (
+                  {canEdit && !closed && (
                     <ActionButton
                       action={() => restoreToPeriod(courseId, r.periodId, r.studentId)}
                       label="Add back"

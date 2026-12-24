@@ -143,13 +143,13 @@ test('a student can\'t read marks, notes or scores before they\'re shown, and ca
 
 test('"When do students see scores?": as soon as it\'s graded, after the last time to hand in, or when shown', async () => {
   const x = await setup();
-  await grade(x.t, x.v1, [], 10);
+  await grade(x.t, x.v1, [4, 6], 10);
   // The class's test setting (Right after they submit) means as soon as it's graded.
   assert.equal((await feedback(x.a, x.aid))[0].released, true);
   // Not graded: nothing to show.
   await grade(x.t, x.v1, [], null);
   assert.equal((await feedback(x.a, x.aid))[0].released, false);
-  await grade(x.t, x.v1, [], 10);
+  await grade(x.t, x.v1, [4, 6], 10);
   // After the last time to hand in (here: the due time, a day off).
   assert.equal((await one(x.t, "select public.save_hand_in_results_release($1, 'after_close') as v", [x.item])).v, 'after_close');
   assert.equal((await feedback(x.a, x.aid))[0].released, false);
@@ -164,13 +164,13 @@ test('"When do students see scores?": as soon as it\'s graded, after the last ti
 
 test('another class\'s teacher can\'t read or write grades, marks or the gradebook', async () => {
   const x = await setup();
-  await grade(x.t, x.v1, [], 10, 'Note');
+  await grade(x.t, x.v1, [4, 6], 10, 'Note');
   await mark(x.t, x.v1);
   const stranger = await createTeacher(s, admin);
   for (const table of ['hand_in_grades', 'hand_in_marks', 'hand_in_gradebook_cells']) {
     assert.equal((await s.as(stranger, `select * from public.${table}`)).length, 0, table);
   }
-  await rejects(grade(stranger, x.v1, [], 1), '42501');
+  await rejects(grade(stranger, x.v1, [1, 0], 1), '42501');
   await rejects(mark(stranger, x.v1), '42501');
   const own = (await s.as(x.t, 'select id from public.hand_in_marks where version_id = $1', [x.v1]))[0].id;
   await rejects(s.as(stranger, 'select public.remove_hand_in_mark($1)', [own]), '42501');
@@ -184,7 +184,7 @@ test('the gradebook: to grade, graded, a newer version only once graded, late wi
   let c = await cell(x.t, x.aid, x.a);
   assert.deepEqual([c.status, c.to_grade, c.grade_pct], ['score_pending', true, null]);
   assert.equal((await cell(x.t, x.aid, x.b)).status, 'not_started');
-  await grade(x.t, x.v1, [], 9);
+  await grade(x.t, x.v1, [4, 5], 9);
   c = await cell(x.t, x.aid, x.a);
   assert.deepEqual([c.status, c.to_grade, Number(c.grade_pct), Number(c.points_earned)], ['graded', false, 75, 9]);
 
@@ -193,7 +193,7 @@ test('the gradebook: to grade, graded, a newer version only once graded, late wi
   const v2 = (await one(x.a, 'select public.hand_in_work($1) as r', [x.aid])).r.version_id;
   c = await cell(x.t, x.aid, x.a);
   assert.deepEqual([c.version, c.graded_version, c.to_grade, Number(c.grade_pct)], [2, 1, true, 75]);
-  await grade(x.t, v2, [], 12);
+  await grade(x.t, v2, [4, 8], 12);
   c = await cell(x.t, x.aid, x.a);
   assert.deepEqual([c.graded_version, c.to_grade, Number(c.grade_pct)], [2, false, 100]);
 
@@ -212,7 +212,7 @@ test('the gradebook: to grade, graded, a newer version only once graded, late wi
   const vb = await handIn(x.b, x.aid);
   c = await cell(x.t, x.aid, x.b);
   assert.deepEqual([c.status, c.grade_pct], ['late_score_pending', null]);
-  await grade(x.t, vb, [], 12);
+  await grade(x.t, vb, [4, 8], 12);
   c = await cell(x.t, x.aid, x.b);
   // 30 hours late: 2 days, 20 off.
   assert.deepEqual([c.status, Number(c.grade_pct), Number(c.late_deduction), c.late_policy_status], ['late', 80, 20, 'late']);

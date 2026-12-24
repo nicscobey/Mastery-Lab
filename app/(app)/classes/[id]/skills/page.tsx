@@ -30,7 +30,7 @@ export default function MySkillsPage({ params, searchParams }: PageProps<"/class
 async function Skills({ id, test }: { id: string; test: string | null }) {
   const user = await requireUser();
   if (user.isTeacher) {
-    const found = await findTeacherClass(user.id, id);
+    const found = await findTeacherClass(id);
     if (found?.kind === "course") redirect(classUnitsPath(id, "skills"));
     if (found?.kind === "period") redirect(classUnitsPath(found.courseId, "skills"));
   }

@@ -12,6 +12,7 @@ import type { PracticeFill } from "@/lib/practice-page";
 import { todayIn } from "@/lib/school-calendar";
 import { isDate, meetingOn, nextDate, shortDate, zonesOf, type Meeting } from "@/lib/school-meetings";
 import { createClient } from "@/lib/supabase/server";
+import { assignTo, checkPeriodWho, type PeriodWho } from "@/lib/who-assign";
 
 // The practice page (docs/one-page-builder-design.md §12): its settings and
 // skills (saved as the teacher edits, so these don't refresh the page), quick
@@ -201,7 +202,7 @@ export type PracticeRowInput = {
   afterLock: AfterLock;
   dueDay: string | null;
   rule: DueRule | null;
-};
+} & PeriodWho;
 
 const isIso = (v: unknown): v is string => typeof v === "string" && !Number.isNaN(Date.parse(v)) && /T.*(Z|[+-]\d\d:\d\d)$/.test(v);
 
@@ -232,7 +233,7 @@ export async function assignPractice(
   rows: PracticeRowInput[],
 ): Promise<PracticeResult & { assigned?: number; assignedIds?: string[] }> {
   await requireTeacher();
-  if (!isUuid(courseId) || !isUuid(reviewId) || typeof graded !== "boolean" || !Array.isArray(rows) || rows.length === 0 || rows.length > 50 || !rows.every(checkRow)) {
+  if (!isUuid(courseId) || !isUuid(reviewId) || typeof graded !== "boolean" || !Array.isArray(rows) || rows.length === 0 || rows.length > 50 || !rows.every((r) => checkRow(r) && checkPeriodWho(r))) {
     return invalid;
   }
   if (graded && rows.some((r) => !r.dueAt)) return { error: "Graded practice needs a due time.", retry: false };
@@ -251,19 +252,22 @@ export async function assignPractice(
   const assignedIds: string[] = [];
   for (const r of rows) {
     const label = labelFor.get(r.periodId) ?? "A period";
-    const { data: id, error } = await supabase.rpc("create_assignment", {
-      p_review_id: reviewId,
-      p_class_id: r.periodId,
-      p_mode: graded ? "graded" : "formative",
-      p_opens_at: r.opensAt ?? new Date().toISOString(),
-      p_due_at: r.dueAt,
-      p_questions_per_attempt: 10,
-    });
-    if (error || typeof id !== "string") {
+    const { id, error, datesError } = await assignTo(supabase, "practice", reviewId, r.periodId, checkPeriodWho(r)!, () =>
+      supabase.rpc("create_assignment", {
+        p_review_id: reviewId,
+        p_class_id: r.periodId,
+        p_mode: graded ? "graded" : "formative",
+        p_opens_at: r.opensAt ?? new Date().toISOString(),
+        p_due_at: r.dueAt,
+        p_questions_per_attempt: 10,
+      }),
+    );
+    if (error || !id) {
       failed.push(`${label}: ${error ? saveError(error).error : TRY_AGAIN}`);
       continue;
     }
     assignedIds.push(id);
+    if (datesError) notes.push(`${label}: ${datesError}`);
     // Follow-up calls (create_assignment is unchanged). If one fails the
     // period is still assigned; its row on this page shows what's set.
     if (sheets.length > 0) {

@@ -1,5 +1,4 @@
 import { expect, test } from "@playwright/test";
-import { closeTour } from "./helpers";
 import { authFile, seed } from "./seed-data";
 
 // Browser test list items 26-28: creating outside a class page. Since phase 3
@@ -10,53 +9,12 @@ const { chem } = seed;
 test.describe("a teacher with classes", () => {
   test.use({ storageState: authFile("teacher") });
 
-  // Roadmap, "Guess the subject from the class name". Nothing is saved.
-  test("a new class's subject starts empty and is guessed from its name until the teacher picks one", async ({ page }) => {
+  // Only admins make classes (docs/school-years-design.md §4). Made classes: 95-school-years.
+  test("the old New class address goes to My Classes, which says who to ask", async ({ page }) => {
     await page.goto("/classes/new");
-    const name = page.getByLabel("Class name");
-    const subject = page.getByLabel("Subject");
-    await expect(subject).toHaveValue("");
-    await expect(subject.locator("option:checked")).toHaveText("Choose a subject");
-
-    await name.fill("AP Bio");
-    await expect(subject).toHaveValue("biology");
-    await expect(page.getByTestId("subject-guessed")).toHaveText("Guessed from the name. Change it if it’s wrong.");
-    await name.fill("Honors Chem");
-    await expect(subject).toHaveValue("chemistry");
-    // Nothing matches: empty again, and saving asks for one.
-    await name.fill("Advisory");
-    await expect(subject).toHaveValue("");
-    await expect(page.getByTestId("subject-guessed")).toHaveCount(0);
-
-    // Once the teacher picks, the name no longer changes it.
-    await subject.selectOption("physics");
-    await name.fill("AP Calculus");
-    await expect(subject).toHaveValue("physics");
-    await expect(page.getByTestId("subject-guessed")).toHaveCount(0);
-  });
-
-  test("a new class asks about late work, with full credit marked Late already picked", async ({ page }) => {
-    await page.goto("/classes/new");
-    const late = page.getByTestId("late-choice");
-    await expect(late.getByRole("radio")).toHaveCount(3);
-    await expect(late.getByRole("radio", { name: "Full credit, marked Late" })).toBeChecked();
-    // A percent only where points come off.
-    const percent = page.getByLabel("Percent off for each day late");
-    await expect(percent).toHaveCount(0);
-    await late.getByRole("radio", { name: "Take points off late work" }).check();
-    await expect(percent).toBeVisible();
-    await percent.fill("20");
-
-    // The class starts with it, already in effect.
-    await page.getByLabel("Class name").fill("Late choice check");
-    await page.getByLabel("Subject").selectOption("chemistry");
-    await page.getByRole("button", { name: "Create class" }).click();
     await expect(page).toHaveURL("/classes");
-    const href = await page.getByRole("link", { name: "Late choice check", exact: true }).getAttribute("href");
-    const id = /classes\/([0-9a-f-]{36})/.exec(href!)![1];
-    await page.goto(`/classes/${id}/settings`);
-    await closeTour(page);
-    await expect(page.getByTestId("late-choice").getByRole("radio", { name: "Take points off late work" })).toBeChecked();
+    await expect(page.getByTestId("ask-admin")).toContainText("Only your school’s admin can make one and add you to it.");
+    await expect(page.getByRole("link", { name: /New class/ })).toHaveCount(0);
   });
 
   test("26. the old New practice address asks to choose a class first", async ({ page }) => {
@@ -100,7 +58,7 @@ test.describe("a teacher with classes", () => {
 test.describe("a teacher with no classes", () => {
   test.use({ storageState: authFile("newTeacher") });
 
-  test("27. is asked to create a class first", async ({ page }) => {
+  test("27. is told to choose a class first, and has none", async ({ page }) => {
     for (const [url, kind] of [
       ["/reviews/new", "practice"],
       ["/question-bank/new", "skill"],
@@ -109,7 +67,7 @@ test.describe("a teacher with no classes", () => {
       await expect(page).toHaveURL(`/classes?choose=${kind}`);
       await expect(page.getByRole("status")).toContainText("Choose a class first");
       await expect(page.getByText("You don’t have any classes yet.", { exact: false })).toBeVisible();
-      await expect(page.getByRole("link", { name: "New class" })).toHaveAttribute("href", "/classes/new");
+      await expect(page.getByRole("link", { name: /New class/ })).toHaveCount(0);
     }
   });
 });

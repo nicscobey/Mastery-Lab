@@ -250,10 +250,10 @@ begin
   end if;
   delete from public.planned_classes pc where pc.school_year = v_year and pc.checking;
   insert into public.planned_classes (school_year, name, subject, periods, runs, quarters, teacher_id, checking, position)
-  select v_year, co.name, co.subject, c.labels, co.runs, co.quarters, co.teacher_id, true,
+  select v_year, co.name, co.subject, c.labels, co.runs, co.quarters, p.id, true,
          row_number() over (order by p.display_name, co.name, co.created_at, co.id)
     from public.courses co
-    join public.profiles p on p.id = co.teacher_id
+    join public.profiles p on p.id = private.main_teacher(co.id)
     cross join lateral (select (array_agg(coalesce(nullif(btrim(k.section), ''), k.name) order by k.section, k.id))[1:20] as labels
                           from public.classes k where k.course_id = co.id and k.archived_at is null) c
    where co.school_year = p_from_year and co.archived_at is null and c.labels is not null;
@@ -275,14 +275,14 @@ declare
   v_year text := private.require_school_year(p_school_year);
 begin
   return (select coalesce(jsonb_agg(jsonb_build_object(
-                   'id', co.id, 'name', co.name, 'teacher_id', co.teacher_id, 'teacher', p.display_name, 'runs', co.runs, 'quarters', to_jsonb(co.quarters),
+                   'id', co.id, 'name', co.name, 'teacher_id', p.id, 'teacher', p.display_name, 'runs', co.runs, 'quarters', to_jsonb(co.quarters),
                    'closed', co.closed_at is not null,
                    'periods', (select coalesce(jsonb_agg(coalesce(nullif(btrim(c.section), ''), c.name) order by c.section, c.id), '[]'::jsonb)
                                  from public.classes c where c.course_id = co.id and c.archived_at is null),
                    'students', (select count(distinct e.student_id) from public.classes c join public.class_enrollments e on e.class_id = c.id and e.status = 'active'
                                  where c.course_id = co.id and c.archived_at is null and not private.is_test_student(e.student_id)))
                    order by co.name, p.display_name, co.id), '[]'::jsonb)
-            from public.courses co join public.profiles p on p.id = co.teacher_id
+            from public.courses co join public.profiles p on p.id = private.main_teacher(co.id)
            where co.school_year = v_year and co.archived_at is null);
 end;
 $$;

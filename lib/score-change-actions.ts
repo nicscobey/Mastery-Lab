@@ -25,10 +25,10 @@ const validPlace = (p: ScorePlace) => isUuid(p.courseId) && isUuid(p.activityId)
 
 /** Every student given the item, with their score, for the preview. Only for the class's teacher. */
 export async function scoreRows(place: ScorePlace): Promise<{ rows: ScoreRow[] } | { error: string }> {
-  const user = await requireTeacher();
+  await requireTeacher();
   const gone = { error: "Couldn't load the scores. Reload the page and try again." };
   if (!validPlace(place)) return gone;
-  const grades = await getClassGrades(user.id, place.courseId, {
+  const grades = await getClassGrades(place.courseId, {
     period: place.periodId,
     unit: "all",
     onlyGraded: true,

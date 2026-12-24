@@ -39,6 +39,12 @@ each row (`app/ui/rubric/score-rows.tsx`).
   points, unless it's for feedback only; then the teacher types a score, or none.
 - **A question** gets the rows' share of what it's worth there: 7 of 8 on a question
   worth 4 is 3.5. Never more than it's worth.
+- **The teacher's own score** ("Override the score", `app/ui/rubric/own-score.tsx`): offered
+  once every row is scored, for the times a student gets some grace. The final score
+  counts, the rows stay as they are, and students see both numbers. "Use the rubric's
+  score" takes it back. It's kept next to the score (`hand_in_grades.own_total`,
+  `assessment_answer_grades.own_points`). If a row loses its score, the final score waits
+  until the row has one again. On a question it can't go over what the question is worth.
 - **How the class did on each row** (`lib/rubric-results.ts`): average, students at each
   level and the lowest row, on the hand-in's Results.
 
@@ -60,6 +66,8 @@ The teacher can do either for one student, in the grader.
 - After the score is out: each row's points, the level reached, what full points takes and
   the comment. "Show every level" opens the rest. On a test, with the score, even when
   the answers aren't shown.
+- When the teacher overrode the score, a line under the rows says what the rubric gives and
+  what the teacher changed it to. The copy with comments says it too.
 - **Scoring themselves** (hand-ins, off by default): after handing in and until the score
   is out. The teacher can show it while grading. It never changes the grade.
 - Observers see the same rows inside the opened score on Grades. They're read when it's

@@ -4,15 +4,18 @@ import { PageTabs } from "@/app/ui/page-tabs";
 import { PageTop } from "@/app/ui/page-top";
 import { ToastProvider } from "@/app/ui/toast";
 import { requireUser } from "@/lib/auth";
+import { PROBLEMS_AND_IDEAS } from "@/lib/paths";
 
-// Admin's four parts (docs/admin-pages-design.md): the same top on each.
+// Admin's parts (docs/admin-pages-design.md): the same top on each.
 const TABS = [
   { id: "people", label: "People", href: "/admin" },
   { id: "classes", label: "Classes", href: "/admin/classes" },
   { id: "years", label: "School years", href: "/admin/years" },
   { id: "grading", label: "Grading", href: "/admin/grading" },
+  { id: "office", label: "School office", href: "/admin/office" },
+  { id: "help", label: "Problems and ideas", href: PROBLEMS_AND_IDEAS },
 ];
-export type AdminTab = "people" | "classes" | "years" | "grading";
+export type AdminTab = "people" | "classes" | "years" | "grading" | "office" | "help";
 
 /** One of Admin's tabs. `actions` is the page's main button, top right. */
 export function AdminPageFrame({ tab, actions, children }: { tab: AdminTab; actions?: React.ReactNode; children: React.ReactNode }) {
@@ -23,7 +26,7 @@ export function AdminPageFrame({ tab, actions, children }: { tab: AdminTab; acti
           <h1 className="page-title">Admin</h1>
           {actions && <div className="flex flex-wrap gap-2">{actions}</div>}
         </div>
-        <PageTabs tabs={TABS} current={tab} label="Admin" shared />
+        <PageTabs tabs={TABS} current={tab} label="Admin" />
       </PageTop>
       <Suspense fallback={<div aria-busy="true" aria-label="Loading Admin" className="panel h-64" />}>
         <ToastProvider>{children}</ToastProvider>

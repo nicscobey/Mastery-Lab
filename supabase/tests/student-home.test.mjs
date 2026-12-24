@@ -301,10 +301,17 @@ test('privileges: anon may call the feed and nothing new besides', async () => {
     'file_cleanup_may_remove',
     'finish_file_cleanup',
     'hand_in_phone_info',
+    // Observers (observers.test.mjs): joining and one-time sign-in links, each needing a live code
+    // or link, and the office's phone and email.
+    'join_as_observer',
     'keep_alive',
+    'observer_invitation_info',
+    'observer_sign_in_link_name',
     'record_school_calendar_sync_error_by_key',
     'redeem_hand_in_phone_code',
+    'school_office_contact',
     'sync_school_calendar_by_key',
+    'use_observer_sign_in_link',
   ]);
   await rejects(asAnon('select public.make_calendar_feed()'), '42501');
   void practice;

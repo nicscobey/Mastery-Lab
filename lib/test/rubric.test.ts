@@ -2,7 +2,7 @@
 // reaches, what has to be fixed before saving, and spreadsheets.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { checkRubric, checkRubricUse, fromDraft, KITS, kitDesc, LEVEL_SETS, levelNames, levelOf, overlap, readRubric, readSpan, rowsLeft, rowsSum, rubricLine, rubricShare, sameScoring, spread, spreadText, toDraft, type Rubric } from "../rubric";
+import { checkRubric, checkRubricUse, fromDraft, KITS, kitDesc, LEVEL_SETS, levelNames, levelOf, overlap, overridden, readRubric, readSpan, rowsLeft, rowsSum, rubricLine, rubricShare, sameScoring, spread, spreadText, toDraft, type Rubric } from "../rubric";
 import { blankCsv, parseCsv, readRubricCsv, rubricCsv } from "../rubric-csv";
 import { rowResults } from "../rubric-results";
 
@@ -106,6 +106,18 @@ test("a question's points are the rows' share, once every row is scored", () => 
   assert.equal(rubricShare(r, [3, 4], 8), 7);
   assert.equal(rubricShare(r, [3, 4], 4), 3.5);
   assert.equal(rubricShare(r, [6, 4], 4), 4, "never more than the question is worth");
+});
+
+test("what the rubric gave shows only when the teacher made the score something else", () => {
+  const r = rubricOf([4, 4]);
+  assert.equal(overridden(r, [3, 4], 8), 7);
+  assert.equal(overridden(r, [3, 4], 7), null, "the same score");
+  assert.equal(overridden(r, [3, null], 8), null, "a row has no score");
+  assert.equal(overridden(r, [3, 4], null), null);
+  assert.equal(overridden(r, [3, 4], 4, 4), 3.5, "scaled to the question");
+  assert.equal(overridden(r, [3, 4], 3.5, 4), null);
+  assert.equal(overridden(rubricOf([3, 3]), [1, 1], 1.67, 5), null);
+  assert.equal(overridden(rubricOf([3, 3]), [1, 1], 1.66, 5), null, "a cent of rounding isn't a change");
 });
 
 test("class results: averages, who is at each level, the lowest row, and older rubrics left out", () => {

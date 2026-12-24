@@ -8,7 +8,7 @@ import type { LatePolicy } from "@/lib/late-policy";
 // the server yet, and saving it, one save at a time. A cell listens to only
 // itself, so typing in a class of 63 redraws one cell, not the table.
 
-export type GridRow = { key: string; studentId: string; name: string; isTest: boolean; hrefs: (string | null)[]; cells: (GradeCell | null)[] };
+export type GridRow = { key: string; studentId: string; name: string; isTest: boolean; hrefs: (string | null)[]; cells: (GradeCell | null)[]; /** Per column: the assignment they weren't given. */ notGiven?: (string | null)[] };
 export type GridColumn = { id: string; title: string; kind: GradeCell["kind"]; as: ShownAs["as"]; worth: number };
 export type GridData = { courseId: string; rows: GridRow[]; columns: GridColumn[]; policy: LatePolicy | null; /** The closed semester's name. */ closed: string | null; /** The whole class is closed: look, no typing. */ locked?: boolean };
 
@@ -104,6 +104,14 @@ export class GradeGrid {
     const cell = mine.reduce((c, x) => withEntry(c, x.entry), base);
     this.overlay.set(`${row}:${key}`, { base, cell });
     return cell;
+  }
+  /** The assignment this student wasn't given; null when they were, or it isn't in their period. */
+  notGiven(row: string, column: string): string | null {
+    return this.row(row)?.notGiven?.[this.columnAt.get(column) ?? -1] ?? null;
+  }
+  /** The page again, after a change that wasn't typed in a cell. */
+  reload() {
+    this.tools?.refresh();
   }
   show(column: GridColumn, cell: GradeCell | null): ShownAs {
     return { as: column.as, worth: cell?.points?.possible ?? column.worth };

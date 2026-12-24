@@ -57,7 +57,28 @@ function readSelfScoring(value: unknown): SelfScoring | null {
   return v?.version_id && rubric ? { versionId: v.version_id, rubric, points: rowPoints(rubric, v.points), sent: Boolean(v.sent_at), open: v.open === true } : null;
 }
 
+/** Who hands it in together (docs/some-students-design.md §5). */
+export type HandInGroup = {
+  /** Null: they aren't in a group, so they hand in on their own. */
+  name: string | null;
+  others: string[];
+  /** The newest one handed in for the group. */
+  handedIn: { for: string; by: string; byMe: boolean; at: string } | null;
+};
+
+function readGroup(value: unknown): HandInGroup | null {
+  const v = value as { set?: string; group?: string; members?: { name: string; me: boolean }[]; by?: string; by_me?: boolean; at?: string; handed_in_for?: string } | null;
+  if (!v?.set) return null;
+  return {
+    name: v.group ?? null,
+    others: (v.members ?? []).filter((m) => !m.me).map((m) => m.name),
+    handedIn: v.by && v.at && v.handed_in_for ? { for: v.handed_in_for, by: v.by, byMe: v.by_me === true, at: v.at } : null,
+  };
+}
+
 export type MyHandIn = {
+  /** Null: each student hands in their own. */
+  group: HandInGroup | null;
   assignmentId: string;
   courseId: string;
   className: string;
@@ -108,7 +129,7 @@ export async function getMyHandIn(assignmentId: string): Promise<MyHandIn | null
   if (!row) return null;
   const me = (await supabase.auth.getUser()).data.user?.id;
   if (!me) return null;
-  const [course, pages, versions, feedback, self] = await Promise.all([
+  const [course, pages, versions, feedback, self, group] = await Promise.all([
     supabase.from("courses").select("name").eq("id", row.course_id).maybeSingle(),
     supabase
       .from("hand_in_pages")
@@ -124,8 +145,9 @@ export async function getMyHandIn(assignmentId: string): Promise<MyHandIn | null
       .order("version", { ascending: false }),
     supabase.rpc("my_hand_in_feedback", { p_assignment_id: assignmentId }),
     (row.rubric_look as { self_score?: boolean } | null)?.self_score ? supabase.rpc("my_hand_in_self_score", { p_assignment_id: assignmentId }) : Promise.resolve({ data: null }),
+    supabase.rpc("my_hand_in_group", { p_assignment_id: assignmentId }),
   ]);
-  if (pages.error || versions.error) throw new Error("Could not load this hand-in.");
+  if (pages.error || versions.error || group.error) throw new Error("Could not load this hand-in.");
   const allPages = pages.data ?? [];
   const draftRows = allPages.filter((p) => p.version_id === null);
   const latest = versions.data?.[0];
@@ -147,6 +169,7 @@ export async function getMyHandIn(assignmentId: string): Promise<MyHandIn | null
     instructionsFiles: await filesFor(supabase, row.instructions_html as string | null),
     points: Number(row.points),
     rubric: Array.isArray(row.rubric) && row.rubric.length ? readRubric({ ...(row.rubric_look as object | null), rows: row.rubric }) : null,
+    group: readGroup(group.data),
     selfScoring: readSelfScoring(self.data),
     sharpness: row.photo_sharpness as Sharpness,
     fileTypes: cleanFileTypes(row.file_types) ?? FIRST_FILE_TYPES,

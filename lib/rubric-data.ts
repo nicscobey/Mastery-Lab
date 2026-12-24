@@ -52,7 +52,8 @@ async function sharedByOthers(supabase: Awaited<ReturnType<typeof createClient>>
   });
 }
 
-async function otherTeachers(supabase: Awaited<ReturnType<typeof createClient>>): Promise<Teacher[]> {
+/** The school's other teachers, by name. */
+export async function otherTeachers(supabase: Awaited<ReturnType<typeof createClient>>): Promise<Teacher[]> {
   const { data, error } = await supabase.rpc("other_teachers");
   if (error) throw new Error("Could not load the other teachers.");
   return ((data ?? []) as { id: string; name: string | null }[]).map((t) => ({ id: t.id, name: t.name || "A teacher" }));

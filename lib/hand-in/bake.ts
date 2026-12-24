@@ -18,7 +18,7 @@ export type BakeInfo = {
   studentName: string | null;
   version: number;
   /** `total` null: graded with feedback alone. */
-  score: { total: number | null; points: number; rubric: BakedRow[] } | null;
+  score: { total: number | null; points: number; rubric: BakedRow[]; /** What the rubric gave, when the teacher made the score something else. */ gave: number | null } | null;
   note: string;
 };
 
@@ -137,6 +137,7 @@ export async function bakeMarks(pdf: Uint8Array | ArrayBuffer, marks: Mark[], in
   y -= 8;
   if (info.score) {
     line(info.score.total === null ? "No score: this one is for feedback" : `Score: ${num(info.score.total)} / ${num(info.score.points)}`, 13, bold);
+    if (info.score.gave !== null) line(`The rubric gave ${num(info.score.gave)}. The teacher changed the final score.`, 11);
     for (const r of info.score.rubric) {
       line(r.score ? `${r.title}: ${r.score}` : r.title, 11, font, 12);
       if (r.comment) line(r.comment, 11, font, 24);

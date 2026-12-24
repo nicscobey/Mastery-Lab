@@ -1,3 +1,7 @@
+import { Card } from "@/app/ui/card";
+import { HelperItem } from "@/app/ui/helper-item";
+import { WhoProvider } from "@/app/ui/who";
+import { getWho } from "@/lib/who-data";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { OnlyTestStudent } from "@/app/ui/only-test-student";
@@ -8,9 +12,9 @@ import { ActionButton } from "@/app/ui/action-button";
 import { UnassignButton } from "@/app/ui/assign-button";
 import { ToastProvider } from "@/app/ui/toast";
 import { MoreMenu } from "@/app/ui/assessment-after";
-import { HandInBuilder } from "@/app/ui/hand-in/hand-in-builder";
+import { HandInBuilder, ResultsPanel } from "@/app/ui/hand-in/hand-in-builder";
 import { VideoBuilderSkeleton } from "@/app/ui/video/video-builder-skeleton";
-import { requireTeacher } from "@/lib/auth";
+import { requireClassTeacher } from "@/lib/class-access";
 import { seenBy, whenOpen } from "@/lib/open-work";
 import { getOpenWork } from "@/lib/open-work-data";
 import { getItemGrading } from "@/lib/class-grade-data";
@@ -20,7 +24,7 @@ import { getClassContent } from "@/lib/class-content";
 import { removeHandIn, setHandInArchived, setHandInPeriodArchived } from "@/lib/hand-in-actions";
 import { getHandInPage } from "@/lib/hand-in-data";
 import { parseHandInTab } from "@/lib/hand-in/settings";
-import { classPath, classUnitsPath } from "@/lib/paths";
+import { classPath, graderPath, classUnitsPath } from "@/lib/paths";
 import { getCompletedTutorials } from "@/lib/tutorials";
 
 export const metadata: Metadata = {
@@ -43,9 +47,26 @@ export default function HandInPage({ params, searchParams }: PageProps<"/classes
 }
 
 async function HandIn({ courseId, handInId, tab, isNew }: { courseId: string; handInId: string; tab: unknown; isNew: boolean }) {
-  const user = await requireTeacher();
-  const [content, tutorials] = await Promise.all([getClassContent(user.id, courseId), getCompletedTutorials()]);
+  const { teacherId, access } = await requireClassTeacher(courseId, "see");
+  const [content, tutorials] = await Promise.all([getClassContent(teacherId, courseId), getCompletedTutorials()]);
   if (!content) notFound();
+  if (!access.canEdit) {
+    const placed = content.handIns.find((h) => h.handInId === handInId);
+    if (!placed) notFound();
+    const page = await getHandInPage(content, handInId);
+    if (!page) notFound();
+    return (
+      <HelperItem content={content} item={{ ...placed, kind: "handin" }} grade={(period) => graderPath(courseId, handInId, period)}>
+        <ToastProvider>
+          <Card title="Results">
+            <div className="p-5">
+            <ResultsPanel courseId={courseId} activityId={page.activityId} handIn={page.handIn} periods={page.periods} students={page.students} together={page.together} />
+            </div>
+          </Card>
+        </ToastProvider>
+      </HelperItem>
+    );
+  }
   const [page, canvasDue] = await Promise.all([getHandInPage(content, handInId), getCanvasDue(courseId, "hand_in", handInId)]);
   if (!page) notFound();
   const { handIn, periods, students, started } = page;
@@ -53,7 +74,7 @@ async function HandIn({ courseId, handInId, tab, isNew }: { courseId: string; ha
   const semester = await getItemSemester(page.activityId);
   const now = new Date().getTime();
   const whenItOpens = whenOpen(periods, now);
-  const work = await getOpenWork("handin", handIn.id);
+  const [work, whoData] = await Promise.all([getOpenWork("handin", handIn.id), getWho(courseId, "handin", handIn.id, periods.map((p) => p.id))]);
   const unit = content.units.find((u) => u.id === page.unitId);
   const taken = new Set(periods.map((p) => p.periodId));
   const unassigned = content.periods.filter((p) => !p.archived && !taken.has(p.id)).map((p) => ({ id: p.id, label: p.label }));
@@ -111,38 +132,41 @@ async function HandIn({ courseId, handInId, tab, isNew }: { courseId: string; ha
         who={seenBy(periods.filter((r) => !r.archived && Date.parse(r.opensAt) <= now).map((r) => r.label))}
         work={work}
       >
-        <HandInBuilder
-          key={periods.map((p) => `${p.id}:${p.archived}`).join()}
-          courseId={courseId}
-          breadcrumb={
-            <nav aria-label="Breadcrumb" className="flex flex-wrap items-center gap-1.5 text-sm text-slate-600">
-              <Link href={classPath(courseId)} className="font-medium hover:text-slate-900">
-                {content.course.name}
-              </Link>
-              <span aria-hidden>/</span>
-              <Link href={classUnitsPath(courseId)} className="font-medium hover:text-slate-900">
-                {unit?.title ?? "No unit"}
-              </Link>
-              <span aria-hidden>/</span>
-              <span className="text-slate-900">Hand-in</span>
-            </nav>
-          }
-          handIn={handIn}
-          notice={started && !handIn.archived ? await OnlyTestStudent({ kind: "handin", itemId: handIn.id, periods: content.periods }) : null}
-          periods={periods}
-          unassigned={unassigned}
-          canvasDue={canvasDue}
-          students={students}
-          activityId={page.activityId}
-          semester={semester}
-          categories={grading.categories}
-          categoryId={grading.categoryId}
-          initialTab={parseHandInTab(tab, periods.length > 0)}
-          isNew={isNew}
-          showTip={!tutorials.has("autosave_tip")}
-          more={more}
-          rowActions={rowActions}
-        />
+        <WhoProvider kind="handin" title={handIn.title} data={whoData}>
+          <HandInBuilder
+            key={periods.map((p) => `${p.id}:${p.archived}`).join()}
+            courseId={courseId}
+            breadcrumb={
+              <nav aria-label="Breadcrumb" className="flex flex-wrap items-center gap-1.5 text-sm text-slate-600">
+                <Link href={classPath(courseId)} className="font-medium hover:text-slate-900">
+                  {content.course.name}
+                </Link>
+                <span aria-hidden>/</span>
+                <Link href={classUnitsPath(courseId)} className="font-medium hover:text-slate-900">
+                  {unit?.title ?? "No unit"}
+                </Link>
+                <span aria-hidden>/</span>
+                <span className="text-slate-900">Hand-in</span>
+              </nav>
+            }
+            handIn={handIn}
+            notice={started && !handIn.archived ? await OnlyTestStudent({ kind: "handin", itemId: handIn.id, periods: content.periods }) : null}
+            periods={periods}
+            unassigned={unassigned}
+            canvasDue={canvasDue}
+            students={students}
+            together={page.together}
+            activityId={page.activityId}
+            semester={semester}
+            categories={grading.categories}
+            categoryId={grading.categoryId}
+            initialTab={parseHandInTab(tab, periods.length > 0)}
+            isNew={isNew}
+            showTip={!tutorials.has("autosave_tip")}
+            more={more}
+            rowActions={rowActions}
+          />
+        </WhoProvider>
       </SaveChanges>
     </ToastProvider>
   );

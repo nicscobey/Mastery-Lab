@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { primaryButtonClass, secondaryButtonClass } from "@/app/ui/form-styles";
+import { openHelp, useHasHelp } from "@/app/ui/help/open-help";
 import { PageTop } from "@/app/ui/page-top";
 
 /**
@@ -9,6 +10,7 @@ import { PageTop } from "@/app/ui/page-top";
  * nothing caught: what happened, what to try, and a way out.
  */
 export function PageTrouble({ retry, back }: { retry: () => void; back: { href: string; label: string } }) {
+  const hasHelp = useHasHelp();
   return (
     <main className="mx-auto max-w-xl px-4 pb-16 sm:px-6" role="alert" data-testid="page-trouble">
       <PageTop>
@@ -22,6 +24,11 @@ export function PageTrouble({ retry, back }: { retry: () => void; back: { href: 
         <Link href={back.href} className={secondaryButtonClass}>
           {back.label}
         </Link>
+        {hasHelp && (
+          <button type="button" onClick={() => openHelp("broken")} className={secondaryButtonClass}>
+            Tell us what happened
+          </button>
+        )}
       </div>
     </main>
   );

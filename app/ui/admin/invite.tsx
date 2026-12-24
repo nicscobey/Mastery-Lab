@@ -1,11 +1,13 @@
 "use client";
 
+import Link from "next/link";
 import { useState } from "react";
 import { InviteTeacherForm, WaitingInvites } from "@/app/ui/admin-teachers";
 import { primaryButtonClass, smallSecondaryButtonClass } from "@/app/ui/form-styles";
 import { LocalTime, useInBrowser } from "@/app/ui/local-time";
 import { PopUp } from "@/app/ui/pop-up";
 import type { AdminInvite } from "@/lib/admin";
+import { inviteObserverPath } from "@/lib/paths";
 
 /** "+ Invite", at the top of People. */
 export function InviteButton() {
@@ -17,12 +19,15 @@ export function InviteButton() {
         + Invite
       </button>
       {open && (
-        <PopUp title="Invite a teacher" size="question" onClose={() => setOpen(false)}>
+        <PopUp title="Invite someone" size="question" onClose={() => setOpen(false)}>
           <InviteTeacherForm />
-          <p className="mt-4 border-t border-itemline pt-4 text-sm text-slate-700">
-            Students and observers don&apos;t need an invitation. A student makes an account and types a class code. An observer uses the code a student makes on
-            their Profile page.
-          </p>
+          <div className="mt-4 space-y-2 border-t border-itemline pt-4 text-sm">
+            <p className="font-semibold">A parent, guardian or tutor</p>
+            <Link href={inviteObserverPath()} className="btn btn-plain">
+              Invite an observer
+            </Link>
+            <p className="text-slate-700">Students don’t need an invitation. A student makes an account and types a class code.</p>
+          </div>
         </PopUp>
       )}
     </>

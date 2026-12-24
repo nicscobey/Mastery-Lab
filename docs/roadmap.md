@@ -11,8 +11,9 @@ pieces marked **Live** in the build order; each item gets its own design doc (li
   involved, so no separate "Forgot password" is being built now. To settle:
   - [ ] **Which sign-in:** the school's email accounts, or a school system such
     as Blackbaud. Needs a talk with the school.
-  - [ ] **Parents:** how they sign in, since they may not have school accounts.
-    If they keep a password, they need a way to reset it.
+  - [x] **Observers** (parents, guardians, tutors): built Dec 24, 2026
+    (`docs/observers-design.md`). Email and password, and Google or Microsoft once
+    they're set up. The school office makes a sign-in link for anyone who can't get in.
   - [ ] **Existing accounts:** what happens to today's passwords and accounts, and
     how a person's work stays with them when they switch to school sign-in.
   - [ ] **Help getting in:** who a student, parent or teacher asks when they can't
@@ -79,10 +80,11 @@ This comes before the stages below. Drawings go to Nic before anything is built.
 2. **After a score:** built 2026-12-24 (`docs/after-score-design.md`), going live with
    the next release.
 3. **Home for teachers and students, class news and notifications:** built 2026-12-24
-   (`docs/home-news-design.md`), live the same day. Announcements from a Canvas course can follow class news.
+   (`docs/home-news-design.md`), live the same day. Announcements from a Canvas course: built the same day.
    Anything sent by email waits for the email sender (stage 1).
 4. **Full rubrics:** built 2026-12-24 (`docs/rubrics-design.md`), live the same day.
-   Then rubrics from a Canvas course.
+   Rubrics from a Canvas course: built the same day.
+   Overriding a rubric's score is built (`docs/review/rubric-override.md`), going live next.
 
 **Waiting until later:** a parent's own way in and first screen (stage 2), and
 less clutter (stage 4). Accounts and sign-in, and the first steps for the Mac app,
@@ -127,12 +129,11 @@ stages in order.
 
 ### Stage 2. Families and grades
 
-- [ ] **A parent's own way in** (later): a parent choice when signing up, and an
-  invitation, so it doesn't depend on the student passing on a code. Only the
-  school office sends invitations, not teachers (Nic, 2026-12-23). Still to
-  decide: whether students keep their own family codes.
-- [ ] **A parent's own first screen** (later), not a student's Home: how my child is
-  doing, what's missing and what's coming up.
+- [x] **Built Dec 24, 2026: an observer's own way in and first screen**
+  (`docs/observers-design.md`). Only the school office invites (Nic, 2026-12-23), one
+  person or many from a list; students no longer make codes. Home shows one student
+  at a time. Left: setting up Google and Microsoft sign-in, and invitations STEMwise
+  sends by email itself (needs an email sender).
 - [x] **Live (Dec 24, 2026): the grades view** for students and observers ("Designed as one" › 5).
 - [ ] **Languages:** decide how other languages will work before the parent pages
   grow.
@@ -210,10 +211,12 @@ Leave the year out of dates in the current school year.
   full rubrics (2026-12-23, item 2; **fourth in Nic's order**), part credit for
   units and sig figs (2026-12-18, item 5), and what's left of changing grades (Canvas course
   features, item 4; 2026-12-09, item 1).
-- [ ] **Give work to only some students,** and student groups ("Designed as one" ›
-  4).
-- [ ] **Co-teachers and private notes** (Canvas course features, item 6).
-- [ ] **Help** ("Designed as one" › 7).
+- [x] **Give work to only some students,** and student groups ("Designed as one" ›
+  4): built 2026-12-24 (`docs/some-students-design.md`).
+- [x] **Co-teachers and private notes** (Canvas course features, item 6). Built
+  2026-12-24, not live yet: `docs/review/co-teachers.md`.
+- [x] **Help** ("Designed as one" › 7). Built 2026-12-24, not live yet:
+  `docs/review/help-button.md`.
 - [ ] The rest of the admin pages and class settings (2026-12-22, items 7 and 8).
 - [ ] Private school calendars, timed events, and copying dates (2026-12-10,
   items 2 and 3; 2026-12-08, item 2).
@@ -333,15 +336,8 @@ Extends Class news (Canvas course features, item 5), which already says
 - From Canvas's course settings: how many recent posts show on the class page.
   Posts keep having no comments, as agreed Dec 21.
 
-**Announcements from a Canvas course** (Nic, 2026-12-23: should come over
-eventually)
-
-- Today the import only counts them and lists them as left behind.
-- Each one becomes a class news draft with its title, words, pictures and files.
-  Nothing is posted, scheduled or emailed by the import. They start unticked,
-  because most are about last year.
-- Links into Canvas are taken out and listed, and comments stay behind.
-- **Needs first:** class news.
+**Announcements from a Canvas course** (Nic, 2026-12-23): built 2026-12-24, see
+`docs/canvas-course-import-plan.md` §2.2.
 
 ### 3. Class conversation
 
@@ -391,15 +387,15 @@ opens. Built separately, these could contradict each other.
 **Only some students, practice what you missed, and groups** (agreed with Nic
 2026-12-21; groups students make, Nic 2026-12-22)
 
-- Give work to only some students (make-up tests, other versions):
-  "Who gets it: Everyone in the period / Only these students".
+- Give work to only some students (make-up tests, other versions), with different
+  dates for some: **built 2026-12-24** (`docs/some-students-design.md`).
 - "Practice what you missed" after a quiz or test: **built 2026-12-24**
   (`docs/after-score-design.md`). The teacher chooses on each one, with a course
   default, whether it's on and whether it earns points back. Later: the same after
   practice, labs and typed-in scores, if teachers ask.
-- Student groups (lab tables), with one hand-in or lab per group.
-- **Student groups:** let students make their own (extends "Student groups"
-  under Canvas course features).
+- Student groups (lab tables, teams students pick, lists only the teacher sees),
+  with one hand-in for a group: **built 2026-12-24** (same design). Later, if teachers
+  ask: one 3D lab for a group.
 
 **Next steps: different next work depending on the score** (Nic, 2026-12-22, was
 item 5; Canvas calls it "Mastery Paths")
@@ -522,6 +518,8 @@ The word **Reports** is kept for information about classes and grades, so these
 are called "problems and ideas" on screen. An admin sees them with the other admin
 pages.
 
+**Built 2026-12-24** (`docs/help-design.md`; not live yet). What's left is under "Later".
+
 **Something's broken, something's confusing, I have an idea** (Nic, 2026-12-22,
 was item 3; first agreed 2026-12-21)
 
@@ -535,6 +533,7 @@ checking").
 - Reports land in one list for Nic, with New, Planned, Fixed and Won't do.
   The person sees when theirs changes.
 - Later: teachers can see ideas others sent and vote for them.
+- Later: old pictures are taken away by themselves.
 - The planned feedback button, built with the student Grades tab (bugs and
   feature requests: see 2026-12-22, item 3).
 - **Reports** sent through Help (item 3).
@@ -786,6 +785,8 @@ its own design doc before any code. Build in this order:
 ### 6. Accommodations once per student, co-teachers, private notes
 
 - Accommodations: see "Designed as one" › 6. Support profile.
+- **Co-teachers, helpers and private notes: built 2026-12-24**
+  (`docs/co-teachers-design.md`).
 - Class settings › Teachers: invite a Co-teacher (everything) or a Helper
   (see and grade, can't change settings or delete).
 - A private note per student on their page, teachers only.
@@ -815,8 +816,8 @@ separate Pages/Files/Outcomes areas, Blueprint courses, analytics charts.
 
 ### 2. Full rubrics
 
-**Built 2026-12-24** (`docs/rubrics-design.md`). Left: rubrics from a Canvas course, and
-linking a row to a skill (both below).
+**Built 2026-12-24** (`docs/rubrics-design.md`). Left:
+linking a row to a skill (below).
 
 Nic asked for rubrics on Dec 23. A simple kind is already live, so this makes
 it complete instead of starting over. Nic has no rubric of their own to copy:
@@ -863,19 +864,8 @@ their points per row once scores are shown.
 - **Changing a rubric after grading started** never changes scores already given.
   STEMwise says how many students were graded with the old one.
 
-**Rubrics from a Canvas course**
-
-- Today the import only counts a course's rubrics and lists them as left behind.
-- Bring over each rubric with its rows, levels, descriptions and points, attach
-  it to the work it belongs to, and put the rest in the class's list.
-- Anything that doesn't fit, such as a rubric whose total differs from the work's
-  points, is shown in the review step, never changed silently.
-- **Often not attached in the file:** an older course tested on Dec 23 has
-  rubrics, and none say which work they belong to. So every rubric goes in the
-  class's list, and the teacher picks one on a hand-in ("Use one of this class's
-  rubrics").
-- **Needs first:** levels in each row, and the class's list (both above).
-  Attaching them automatically also needs an export where they're linked.
+**Rubrics from a Canvas course:** built 2026-12-24, see
+`docs/canvas-course-import-plan.md` §2.2.
 
 **Order:** levels, comments and the class's list on hand-ins first, then the rest
 of what Canvas has, then the Canvas import, then the other kinds of work.

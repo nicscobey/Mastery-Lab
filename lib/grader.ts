@@ -135,7 +135,33 @@ export type RosterStudent = {
   /** Grading every period together: the student's own period, and its assignment. */
   period?: string;
   assignmentId?: string;
+  /** One entry for a whole group: `name` is the group's, and these are its students. `studentId` is one of them. */
+  group?: { id: string; name: string }[];
 };
+
+/** A group's hand-in is one thing to grade: its students become one entry, where the first of them was. `same`: what they share (the version that was handed in). */
+export function groupRoster(rows: (RosterStudent & { group?: undefined; same: { id: string; group: string; by: boolean } | null })[]): RosterStudent[] {
+  const groups = new Map<string, typeof rows>();
+  for (const r of rows) if (r.same) groups.set(r.same.id, [...(groups.get(r.same.id) ?? []), r]);
+  const alone = rows.flatMap(({ same, ...r }): RosterStudent[] => (same ? [] : [r]));
+  const together = [...groups.values()].map((kids): RosterStudent => {
+    // Whoever handed it in stands for the group, unless they've left the period.
+    const { same, ...one } = kids.find((k) => k.same!.by) ?? kids[0];
+    const counted = kids.filter((k) => !k.excused);
+    return {
+      ...one,
+      name: same!.group,
+      group: kids.map((k) => ({ id: k.studentId, name: k.name })),
+      excused: counted.length === 0,
+      graded: (counted.length > 0 ? counted : kids).every((k) => k.graded),
+      late: kids.some((k) => k.late),
+    };
+  });
+  return [...together.sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true })), ...alone];
+}
+
+/** The entry a student is in: their own, or their group's. */
+export const entryOf = (roster: RosterStudent[], studentId: string) => roster.find((s) => s.studentId === studentId || s.group?.some((k) => k.id === studentId)) ?? null;
 
 /** The students the switcher steps through: those who handed in, in roster order. */
 export const switchable = (roster: RosterStudent[]) => roster.filter((s) => s.versionId !== null);
@@ -149,24 +175,28 @@ export function rosterLine(roster: RosterStudent[], studentId: string): string {
   return `${at} of ${list.length} · ${left === 0 ? "all graded" : `${left} left to grade`}`;
 }
 
-/** The student before or after this one (wrapping round), or null when there's no other. */
-export function stepStudent(roster: RosterStudent[], studentId: string, by: 1 | -1): RosterStudent | null {
-  const list = switchable(roster);
+/**
+ * The student before or after this one (wrapping round), or null when there's
+ * no other. `open`: students another teacher has open, passed over.
+ */
+export function stepStudent(roster: RosterStudent[], studentId: string, by: 1 | -1, open: Record<string, string> = {}): RosterStudent | null {
+  const list = switchable(roster).filter((s) => s.studentId === studentId || !(s.studentId in open));
   if (list.length < 2) return null;
   const i = list.findIndex((s) => s.studentId === studentId);
   return list[(i + by + list.length) % list.length];
 }
 
-/** Where the grader opens without a student: the first not graded yet, else the first who handed in. */
-export function firstToGrade(roster: RosterStudent[]): RosterStudent | null {
+/** Where the grader opens without a student: the first not graded yet that nobody else has open, else the first who handed in. */
+export function firstToGrade(roster: RosterStudent[], open: Record<string, string> = {}): RosterStudent | null {
   const list = switchable(roster);
-  return list.find((s) => !s.graded && !s.excused && !s.isTest) ?? list[0] ?? null;
+  const left = list.filter((s) => !s.graded && !s.excused && !s.isTest);
+  return left.find((s) => !(s.studentId in open)) ?? left[0] ?? list[0] ?? null;
 }
 
 /** "Student 4" when names are hidden: the place in the roster, never the name. */
 export function shownName(roster: RosterStudent[], studentId: string, hide: boolean): string {
   const i = roster.findIndex((s) => s.studentId === studentId);
-  if (hide && !roster[i]?.isTest) return `Student ${i + 1}`;
+  if (hide && !roster[i]?.isTest) return `${roster[i]?.group ? "Group" : "Student"} ${i + 1}`;
   return roster[i]?.name ?? "A student";
 }
 

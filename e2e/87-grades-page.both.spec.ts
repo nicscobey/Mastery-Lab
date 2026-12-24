@@ -102,16 +102,15 @@ test("a student: how the class did, the box plot, and hiding it", async ({ page 
   await expect(page.getByTestId("comparison-text")).toBeVisible();
 });
 
-test("an observer of two students: both on one page, change student, and the same grades in their words", async ({ page }) => {
+test("an observer of two students: one at a time, change student, and the same grades in their words", async ({ page }) => {
   await signIn(page, made.jo);
   await page.goto("/");
-  const home = page.getByTestId("parent-home").filter({ visible: true });
-  await expect(home.getByRole("heading", { name: "Your students" })).toBeVisible();
-  await expect(home.getByTestId("family-student")).toHaveCount(2);
-  const kim = home.getByTestId("family-student").filter({ hasText: "Kim Park" });
-  await expect(kim).toContainText("1 missing");
-  const grade = (await kim.getByTestId("observed-grade").innerText()).split(" ")[0];
-  await kim.getByTestId("family-classes").getByRole("link").click();
+  const home = page.getByTestId("observer-home").filter({ visible: true });
+  await expect(home.getByRole("heading", { level: 1 })).toHaveText("Kim Park");
+  await expect(home.getByTestId("family-classes")).toContainText("1 missing");
+  await expect(home.getByTestId("new-score").filter({ hasText: "Unit 3 test" })).toContainText("91%");
+  const grade = (await home.getByTestId("observed-grade").innerText()).split(" ")[0];
+  await home.getByTestId("family-classes").getByRole("link").click();
   await expect(page).toHaveURL(new RegExp(`/family/${made.kimId}/classes/${made.courseId}/grades$`));
   await settled(page);
   await expect(page.getByTestId("class-grade-number")).toHaveText(grade);
@@ -125,22 +124,18 @@ test("an observer of two students: both on one page, change student, and the sam
   await expect(page.getByTestId("all-scores").getByRole("link")).toHaveCount(0);
 
   // The page just left can still be there, hidden.
-  const change = page.getByTestId("student-switch").filter({ visible: true });
-  await change.locator("summary").click();
-  await change.getByRole("link", { name: "Sam Park" }).click();
+  const strip = page.getByTestId("student-strip").filter({ visible: true });
+  await expect(strip.getByRole("link", { name: /Kim Park/ })).toContainText("Viewing now");
+  await strip.getByRole("link", { name: /Sam Park/ }).click();
   await expect(page).toHaveURL(new RegExp(`/family/${made.samId}$`));
-  await expect(page.getByTestId("family-student-page").getByRole("heading", { name: "Sam Park" })).toBeVisible();
-  await change.locator("summary").click();
-  await change.getByRole("link", { name: "All students" }).click();
-  await expect(home).toBeVisible();
+  await expect(home.getByRole("heading", { level: 1 })).toHaveText("Sam Park");
 });
 
 test("an observer of one student: straight to them, and never another student", async ({ page }) => {
   await signIn(page, made.lee);
   await page.goto("/");
-  await expect(page).toHaveURL(new RegExp(`/family/${made.kimId}$`));
-  await expect(page.getByTestId("family-student-page")).toBeVisible();
-  await expect(page.getByTestId("student-switch")).toHaveCount(0);
+  await expect(page.getByTestId("observer-home").getByRole("heading", { level: 1 })).toHaveText("Kim Park");
+  await expect(page.getByTestId("student-strip")).toHaveCount(0);
   await page.goto(`/family/${made.kimId}/classes/${made.courseId}/grades`);
   await expect(page.getByTestId("family-grades-page")).toBeVisible();
   await page.setViewportSize({ width: 375, height: 812 });

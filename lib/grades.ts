@@ -251,7 +251,7 @@ export type CsvInput = {
 /**
  * What's on screen as CSV: Student, Period, one column per practice, lab or test
  * (the grade once past due, Missing as 0, else the practice score or the
- * best lab score so far; empty for "—" and for a lab
+ * best lab score so far; empty for "—", for work the student wasn't given, and for a lab
  * whose score is pending; EX when it's excused), the unit average
  * (graded and shared work), and counts of Missing and Late.
  */

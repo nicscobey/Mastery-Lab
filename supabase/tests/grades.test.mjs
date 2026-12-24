@@ -178,10 +178,10 @@ test('gradebook: a student who joined after the deadline has no row; a moved stu
   assert.deepEqual(await missing(t, assignmentId), [], 'moved students are not flagged in the old period');
 });
 
-test('gradebook: only the current school year; only the class\'s teacher; students see nothing', async () => {
+test('gradebook: any school year; only the class\'s teacher; students see nothing', async () => {
   const past = await setup({ dueInSeconds: 3600, year: '2024-25' });
   await enrollStudent(s, past.p1.code);
-  assert.deepEqual(await cells(past.t, past.assignmentId), [], 'a past-year class has no rows');
+  assert.equal((await cells(past.t, past.assignmentId)).length, 1, 'a past year stays to look back at');
 
   const { t, p1, assignmentId } = await setup({ dueInSeconds: 3600 });
   const student = await enrollStudent(s, p1.code);

@@ -122,12 +122,12 @@ begin
   insert into moved_rules values ('courses', format(k, 'id')), ('classes', format(c, 'id'));
   foreach v_table in array array['activities', 'units', 'course_defaults', 'course_late_policy', 'course_late_policy_applies', 'course_shared_skills',
                                  'course_syllabi', 'course_weight_drafts', 'gradebook_categories', 'rubrics', 'star_extra_credit', 'student_accommodations',
-                                 'course_imports', 'teacher_contacts'] loop
+                                 'course_imports', 'teacher_contacts', 'student_group_sets', 'student_keep_apart'] loop
     insert into moved_rules values (v_table, format(k, 'course_id'));
   end loop;
   foreach v_table in array array['assessment_assignments', 'assessment_attempts', 'assessment_student_settings', 'assignments', 'class_post_periods',
                                  'hand_in_assignments', 'lab_assignments', 'missed_practice_cards', 'missed_practice_skills', 'test_students', 'video_assignments',
-                                 'attention_dismissals'] loop
+                                 'attention_dismissals', 'work_recipients'] loop
     insert into moved_rules values (v_table, format(c, 'class_id'));
   end loop;
   foreach v_rule slice 1 in array array[
@@ -187,6 +187,8 @@ begin
       '\1 and not coalesce(\2 = any ((select private.given_away_class_ids())::uuid[]), false) or \2 = any ((select private.shared_class_ids())::uuid[])', 'g');
     v_new := regexp_replace(v_new, v_me || ' or ([\w.]+) = any \(private\.home_class_ids\(\)\)',
       '\1 and not coalesce(\2 = any ((select private.given_away_class_ids())::uuid[]), false) or \2 = any (private.home_class_ids())', 'g');
+    v_new := regexp_replace(v_new, v_me || ' or ([\w.]+) = any \(private\.shared_class_ids\(\)\)',
+      '\1 and not coalesce(\2 = any ((select private.given_away_class_ids())::uuid[]), false) or \2 = any (private.shared_class_ids())', 'g');
     v_new := regexp_replace(v_new, v_me || ' or private\.shares\((''\w+''), ([\w.]+)\)',
       '\1 and not private.gave_away(\2, \3) or private.shares(\2, \3)', 'g');
     if v_new <> v_fn.def then
@@ -205,11 +207,14 @@ select pg_temp.change('private.may_see_class', 'c.teacher_id = (select auth.uid(
 select pg_temp.change('private.may_see_student', 'co.teacher_id = (select auth.uid()))', 'co.teacher_id = (select auth.uid()) and co.id <> all ((select private.given_away_course_ids())::uuid[]))');
 select pg_temp.change('private.late_policy', '(lp.teacher_id = (select auth.uid()) or', '(lp.teacher_id = (select auth.uid()) and lp.course_id <> all (private.given_away_course_ids()) or');
 select pg_temp.change('private.video_scores', '(va.teacher_id = (select auth.uid()) or private.may_see_class(', '(private.may_see_class(', 2);
-select pg_temp.change('private.can_upload_hand_in', 'v.teacher_id = v_uid or', 'v.teacher_id = v_uid and v.class_id <> all (private.given_away_class_ids()) or');
 select pg_temp.change('public.syllabus_of', 'v_course.teacher_id = v_uid or', 'v_course.teacher_id = v_uid and v_course.id <> all (private.given_away_course_ids()) or');
 select pg_temp.change('public.closed_units', '(co.teacher_id = v_uid or', '(co.teacher_id = v_uid and co.id <> all (private.given_away_course_ids()) or');
 select pg_temp.change('private.test_next_attempt_at', '(v_aa.teacher_id is distinct from (select auth.uid()) and not private.may_see_class(v_aa.class_id))', 'not private.may_see_class(v_aa.class_id)');
-select pg_temp.change('public.teacher_class_posts', '(x.teacher_id = v_uid or', '(x.teacher_id = v_uid and not private.gave_away(''post'', x.id) or');
+select pg_temp.change('public.teacher_class_posts', '(x.teacher_id = v_uid or', '(x.teacher_id = v_uid and not private.gave_away(''post'', x.id) or', 2);
+-- Questions students reported, and a student's observers.
+select pg_temp.change('public.teacher_question_notes', '(n.teacher_id = v_uid or', '(n.teacher_id = v_uid and n.class_id <> all (private.given_away_class_ids()) or');
+select pg_temp.change('public.dismiss_question_notes', '(n.teacher_id = v_uid or', '(n.teacher_id = v_uid and n.class_id <> all (private.given_away_class_ids()) or');
+select pg_temp.change('public.student_observers', '(c.teacher_id = v_uid or', '(c.teacher_id = v_uid and c.id <> all (private.given_away_class_ids()) or');
 select pg_temp.change('public.teacher_news_events', 'where i.teacher_id = v_uid and', 'where i.teacher_id = v_uid and i.course_id <> all (private.given_away_course_ids()) and');
 
 -- Undoing a move takes away the class that held the old teacher's copy (drop_kept_copy).
@@ -221,10 +226,9 @@ select pg_temp.change('private.tg_no_delete', '  raise exception ''mastery_lab: 
   raise exception ''mastery_lab: rows in');
 
 -- School years: which classes to copy from, which are empty, and reminders.
-select pg_temp.change('public.class_copy_choices', 'co.teacher_id = v_uid and co.id <> p_course_id', 'co.teacher_id = v_uid and co.id <> p_course_id and co.id <> all (private.given_away_course_ids())');
-select pg_temp.change('public.my_class_years', 'co.teacher_id = v_uid and co.archived_at is null', 'co.teacher_id = v_uid and co.id <> all (private.given_away_course_ids()) and co.archived_at is null');
-select pg_temp.change('public.my_class_years', 'co.teacher_id = v_uid and co.school_year = t.school_year', 'co.teacher_id = v_uid and co.id <> all (private.given_away_course_ids()) and co.school_year = t.school_year');
-select pg_temp.change('public.teacher_news_events', 'where co.teacher_id = v_uid and co.archived_at is null', 'where co.teacher_id = v_uid and co.id <> all (private.given_away_course_ids()) and co.archived_at is null');
+select pg_temp.change('private.whole_course_ids', 'where co.teacher_id = p_teacher_id',
+  'where co.teacher_id = p_teacher_id and not exists (select 1 from public.classes_given_away g where g.course_id = co.id)');
+select pg_temp.change('public.my_class_years', '(co.teacher_id = v_uid or', '(co.teacher_id = v_uid and co.id <> all (private.given_away_course_ids()) or');
 select pg_temp.change('public.set_course_runs', 'perform private.lock_own_course(p_course_id, v_uid);', 'perform private.require_still_teacher(jsonb_build_array(p_course_id));
   perform private.lock_own_course(p_course_id, v_uid);');
 
@@ -313,19 +317,16 @@ select pg_temp.change('public.add_class_teacher', '  if p_teacher_id = v_owner o
   end if;
   if p_teacher_id = v_owner or exists');
 
--- Admin › People names the teacher a class has now.
-select pg_temp.change('public.admin_people', 'select co.teacher_id as id,', 'select private.main_teacher(co.id) as id,');
-select pg_temp.change('public.admin_person', 't.id = co.teacher_id', 't.id = private.main_teacher(co.id)');
-select pg_temp.change('public.admin_person', 'co.teacher_id = p.id', 'private.main_teacher(co.id) = p.id');
--- So do School years, New classes and next year's list.
-select pg_temp.change('public.admin_closing', 'p.id = co.teacher_id', 'p.id = private.main_teacher(co.id)');
-select pg_temp.change('public.admin_closing', 't.id = co.teacher_id', 't.id = private.main_teacher(co.id)');
-select pg_temp.change('private.year_left', 'p.id = co.teacher_id', 'p.id = private.main_teacher(co.id)');
-select pg_temp.change('public.admin_years', 'count(distinct co.teacher_id)', 'count(distinct private.main_teacher(co.id))');
-select pg_temp.change('public.admin_start_list', 'co.quarters, co.teacher_id,', 'co.quarters, private.main_teacher(co.id),');
-select pg_temp.change('public.admin_start_list', 'p.id = co.teacher_id', 'p.id = private.main_teacher(co.id)');
-select pg_temp.change('public.admin_year_classes', '''teacher_id'', co.teacher_id', '''teacher_id'', p.id');
-select pg_temp.change('public.admin_year_classes', 'p.id = co.teacher_id', 'p.id = private.main_teacher(co.id)');
+-- Admin › People: its owner doesn't teach it anymore.
+create or replace view private.who_teaches as
+  select co.teacher_id, co.id as course_id, c.id as class_id from public.courses co left join public.classes c on c.course_id = co.id
+   where not exists (select 1 from public.classes_given_away g where g.course_id = co.id)
+  union
+  select s.teacher_id, s.course_id, c.id
+    from public.class_staff s
+    left join public.classes c on c.course_id = s.course_id
+         and (s.all_periods or exists (select 1 from public.class_staff_periods p where p.staff_id = s.id and p.class_id = c.id))
+   where s.ended_at is null and (s.last_day is null or s.last_day >= private.star_school_day(s.course_id));
 -- A new period for a teacher never goes into a class they gave away.
 select pg_temp.change('private.make_class', 'where co.teacher_id = p_teacher_id and', 'where co.teacher_id = p_teacher_id and not exists (select 1 from public.classes_given_away g where g.course_id = co.id) and');
 

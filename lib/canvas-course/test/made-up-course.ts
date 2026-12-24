@@ -262,18 +262,20 @@ const moduleXml = (id: string, position: number, title: string, items: [type: st
 
 const numbered = (n: number, what: string) => Array.from({ length: n }, (_, i) => item(`<p>${what}, question ${i + 1}</p>`, { why: i === 0 ? "<p>Because bread.</p>" : "" }));
 
-type Assigned = { group?: string; points?: number; due?: string; types: string; grading?: string };
+type Assigned = { group?: string; points?: number; due?: string; types: string; grading?: string; /** Its rubric's id, and whether that gives the score. */ rubric?: [id: string, grading: boolean, extra?: string] };
 /** An <assignment>, as Canvas writes it (in its own file, or inside a quiz's). */
-export const assignmentXml = (id: string, title: string, { group, points, due, types, grading = "points" }: Assigned) =>
+export const assignmentXml = (id: string, title: string, { group, points, due, types, grading = "points", rubric }: Assigned) =>
   `<assignment identifier="${id}"><title>${xml(title)}</title>${due ? `<due_at>${due.replace(/Z$/, "")}</due_at>` : "<due_at/>"}${
     group ? `<assignment_group_identifierref>${group}</assignment_group_identifierref>` : ""
-  }<workflow_state>published</workflow_state>${points === undefined ? "" : `<points_possible>${points.toFixed(1)}</points_possible>`}<grading_type>${grading}</grading_type><submission_types>${types}</submission_types><omit_from_final_grade>false</omit_from_final_grade></assignment>`;
+  }<workflow_state>published</workflow_state>${points === undefined ? "" : `<points_possible>${points.toFixed(1)}</points_possible>`}<grading_type>${grading}</grading_type><submission_types>${types}</submission_types><omit_from_final_grade>false</omit_from_final_grade>${
+    rubric ? `<rubric_identifierref>${rubric[0]}</rubric_identifierref><rubric_use_for_grading>${rubric[1]}</rubric_use_for_grading><rubric_hide_points>false</rubric_hide_points>${rubric[2] ?? ""}` : ""
+  }</assignment>`;
 
 const groupXml = (id: string, title: string, position: number, weight: number, rules = "") =>
   `<assignmentGroup identifier="${id}"><title>${xml(title)}</title><position>${position}</position><group_weight>${weight.toFixed(1)}</group_weight>${rules}</assignmentGroup>`;
 
 /** The grade setup's files (see madeUpCourse's `grades`). */
-const gradedWork = (due: string): ZipFile[] => [
+const gradedWork = (due: string, rubrics: boolean): ZipFile[] => [
   {
     name: "course_settings/assignment_groups.xml",
     data: `${head}<assignmentGroups>${groupXml("grp2", "Tests", 2, 60)}${groupXml("grp1", "Labs", 1, 40, "<rules><rule><drop_type>drop_lowest</drop_type><drop_count>1</drop_count></rule></rules>")}${groupXml("grp3", "Old stuff", 3, 0)}</assignmentGroups>`,
@@ -282,12 +284,12 @@ const gradedWork = (due: string): ZipFile[] => [
     name: "course_settings/late_policy.xml",
     data: `${head}<late_policy identifier="lp1"><missing_submission_deduction_enabled>true</missing_submission_deduction_enabled><missing_submission_deduction>100.0</missing_submission_deduction><late_submission_deduction_enabled>true</late_submission_deduction_enabled><late_submission_deduction>10.0</late_submission_deduction><late_submission_interval>day</late_submission_interval><late_submission_minimum_percent_enabled>true</late_submission_minimum_percent_enabled><late_submission_minimum_percent>50.0</late_submission_minimum_percent></late_policy>`,
   },
-  { name: "as1/assignment_settings.xml", data: head + assignmentXml("as1", "Bake a loaf", { group: "grp1", points: 25, due, types: "online_upload" }) },
+  { name: "as1/assignment_settings.xml", data: head + assignmentXml("as1", "Bake a loaf", { group: "grp1", points: 25, due, types: "online_upload", ...(rubrics ? { rubric: ["rb1", true] } : {}) }) },
   { name: "as1/bake-a-loaf.html", data: "<html><body><p>Bake it, then send a photo of the crust.</p></body></html>" },
-  { name: "as2/assignment_settings.xml", data: head + assignmentXml("as2", "Crust check", { group: "grp1", points: 8, types: "on_paper" }) },
+  { name: "as2/assignment_settings.xml", data: head + assignmentXml("as2", "Crust check", { group: "grp1", points: 8, types: "on_paper", ...(rubrics ? { rubric: ["rb2", true] } : {}) }) },
   { name: "as3/assignment_settings.xml", data: head + assignmentXml("as3", "Watch the oven", { group: "grp1", points: 5, types: "external_tool" }) },
   { name: "as4/assignment_settings.xml", data: head + assignmentXml("as4", "Say hello", { points: 0, types: "not_graded", grading: "not_graded" }) },
-  { name: "as5/assignment_settings.xml", data: head + assignmentXml("as5", "Wash up", { group: "grp3", points: 4, types: "on_paper" }) },
+  { name: "as5/assignment_settings.xml", data: head + assignmentXml("as5", "Wash up", { group: "grp3", points: 4, types: "on_paper", ...(rubrics ? { rubric: ["rb4", false, "<rubric_hide_score_total>true</rubric_hide_score_total>"] } : {}) }) },
 ];
 
 /**
@@ -421,6 +423,69 @@ const studioFiles = (due: string): ZipFile[] => [
   },
 ];
 
+type Level = [name: string, points: number, desc?: string];
+/** A rubric, as Canvas writes it. */
+export const rubricXml = (id: string, title: string, rows: { name: string; about?: string; range?: boolean; extra?: string; levels: Level[] }[], extra = "") =>
+  `<rubric identifier="${id}"><read_only>false</read_only><title>${xml(title)}</title><reusable>false</reusable><public>false</public><points_possible>${rows
+    .reduce((n, r) => n + Math.max(0, ...r.levels.map((l) => l[1])), 0)
+    .toFixed(1)}</points_possible>${extra || "<free_form_criterion_comments>false</free_form_criterion_comments>"}<criteria>${rows
+    .map(
+      (r, i) =>
+        `<criterion><criterion_id>${id}_${i}</criterion_id><points>${Math.max(0, ...r.levels.map((l) => l[1])).toFixed(1)}</points><description>${xml(r.name)}</description><long_description>${xml(
+          r.about ?? "",
+        )}</long_description>${r.range ? "<criterion_use_range>true</criterion_use_range>" : ""}${r.extra ?? ""}<ratings>${r.levels
+          .map(
+            ([name, points, desc = ""], n) =>
+              `<rating><description>${xml(name)}</description><points>${points.toFixed(1)}</points><criterion_id>${id}_${i}</criterion_id><long_description>${xml(desc)}</long_description><id>${id}_${i}_${n}</id></rating>`,
+          )
+          .join("")}</ratings></criterion>`,
+    )
+    .join("")}</criteria></rubric>`;
+export const rubricsFile = (rubrics: string[]): ZipFile => ({ name: "course_settings/rubrics.xml", data: `${head}<rubrics>${rubrics.join("")}</rubrics>` });
+const rubricFiles = (): ZipFile[] => {
+  const loaf = (id: string) =>
+    rubricXml(id, "Loaf rubric", [
+      { name: "Crust", about: "<p>Look at the <strong>top</strong>.</p>", range: true, levels: [["Golden", 10, "Even all over"], ["Patchy", 6, "Some pale spots"], ["Pale", 0]] },
+      { name: "Crumb", levels: [["Full Marks", 10], ["No Marks", 0]] },
+      { name: "Baker's notes", levels: [["Every step", 5], ["Some steps", 3], ["None", 0]] },
+    ]);
+  return [
+    rubricsFile([
+      loaf("rb1"),
+      rubricXml("rb2", "Crust rubric", [{ name: "Sound", about: "Tap it & listen", levels: [["Hollow", 10], ["Dull", 5], ["Silent", 0]] }]),
+      rubricXml("rb3", "Food talk", [{ name: "Listens", levels: [["Always", 0], ["Sometimes", 0], ["Not yet", 0]] }]),
+      loaf("rb4"),
+    ]),
+  ];
+};
+
+/** An announcement (or a discussion), as Canvas writes it: its words, and its settings. */
+export const topicFiles = (id: string, title: string, body: string, { kind = "announcement", attached }: { kind?: "announcement" | "topic"; attached?: string } = {}): ZipFile[] => [
+  {
+    name: `${id}.xml`,
+    data: `${head}<topic xmlns="http://www.imsglobal.org/xsd/imsccv1p1/imsdt_v1p1"><title>${xml(title)}</title><text texttype="text/html">${xml(body)}</text>${
+      attached ? `<attachments><attachment href="${xml(attached)}"/></attachments>` : ""
+    }</topic>`,
+  },
+  {
+    name: `${id}meta.xml`,
+    data: `${head}<topicMeta identifier="${id}meta"><topic_id>${id}</topic_id><title>${xml(title)}</title><position>1</position><type>${kind}</type><discussion_type>side_comment</discussion_type><workflow_state>active</workflow_state></topicMeta>`,
+  },
+];
+export const topicResource = (id: string) =>
+  `<resource identifier="${id}" type="imsdt_xmlv1p1"><file href="${id}.xml"/><dependency identifierref="${id}meta"/></resource><resource identifier="${id}meta" type="associatedcontent/imscc_xmlv1p1/learning-application-resource" href="${id}meta.xml"><file href="${id}meta.xml"/></resource>`;
+const newsResources = ["an1", "dt1", "an2"].map(topicResource);
+const newsFiles = (): ZipFile[] => [
+  ...topicFiles(
+    "an1",
+    "Welcome to the kitchen",
+    '<p>Read <a href="$WIKI_REFERENCE$/pages/mixing">Mixing</a> before Monday. Your <a href="$CANVAS_COURSE_REFERENCE$/grades">grades</a> are up.</p><p><img src="$IMS-CC-FILEBASE$/Uploaded%20Media/flask.png" alt="A flask"></p><script>alert("no")</script>',
+    { attached: "$IMS-CC-FILEBASE$/Handouts/recipe.pdf" },
+  ),
+  ...topicFiles("dt1", "Favorite bread", "<p>Which one, and why?</p>", { kind: "topic" }),
+  ...topicFiles("an2", "Bring an apron & goggles", "<p>Tomorrow is <strong>lab day</strong>.</p>"),
+];
+
 /**
  * The course. Banks: Yeast (12 that can come over), Flour (4 that can, 5 that
  * can't), Sugar (3, used by no quiz), Pictures only (none can). Quizzes:
@@ -445,8 +510,16 @@ const studioFiles = (due: string): ZipFile[] => [
  * With `studio` (and `grades`): two Canvas Studio videos in Week 2. Watch:
  * Whisking is one, a quiz worth 11 points, due `due`; Notes: Folding is a
  * hand-in with one in its instructions.
+ *
+ * With `rubrics` (and `grades`): four rubrics. Loaf rubric (25 points) scores
+ * Bake a loaf; Crust rubric (10) scores Crust check, which is worth 8, and is
+ * on the Week 1 test; a copy of Loaf rubric is on Wash up, for feedback, with
+ * its total hidden; Food talk has no points and is on nothing.
+ *
+ * With `news` (and `pages`): two announcements, the older one with a picture,
+ * a file, and links to a page and into Canvas; and a discussion.
  */
-export function madeUpCourse({ title = "Kitchen Science", tag = "", extra = [], pages = false, grades = false, studio = false, due = "2027-01-15T07:59:59Z" }: { title?: string; tag?: string; extra?: ZipFile[]; pages?: boolean; grades?: boolean; studio?: boolean; due?: string } = {}): ZipFile[] {
+export function madeUpCourse({ title = "Kitchen Science", tag = "", extra = [], pages = false, grades = false, studio = false, rubrics = false, news = false, due = "2027-01-15T07:59:59Z" }: { title?: string; tag?: string; extra?: ZipFile[]; pages?: boolean; grades?: boolean; studio?: boolean; rubrics?: boolean; news?: boolean; due?: string } = {}): ZipFile[] {
   made = 0;
   const t = (id: string) => `${id}${tag}`;
   const res = (id: string, href: string) => `<resource identifier="${id}" type="webcontent" href="${href}"><file href="${href}"/></resource>`;
@@ -468,6 +541,7 @@ export function madeUpCourse({ title = "Kitchen Science", tag = "", extra = [], 
               res("f5", "web_resources/extra/old-notes.txt"),
             ]
           : []),
+        ...(news ? newsResources : []),
       ].join("")}</resources></manifest>`,
     },
     { name: "course_settings/course_settings.xml", data: `${head}<course identifier="${t("course1")}"><title>${xml(title)}</title>${grades ? "<group_weighting_scheme>percent</group_weighting_scheme>" : ""}</course>` },
@@ -517,13 +591,15 @@ export function madeUpCourse({ title = "Kitchen Science", tag = "", extra = [], 
         minutes: 30,
         code: "sesame",
         description: '<p>Work <strong>alone</strong>.</p><script>alert("no")</script><img src="x" onerror="alert(1)"><p onclick="alert(2)">Good luck.</p>',
-        extra: `<one_question_at_a_time>true</one_question_at_a_time><cant_go_back>true</cant_go_back>${grades ? assignmentXml("as9", "Week 1 test", { group: "grp2", points: 50, due, types: "online_quiz" }) : ""}`,
+        extra: `<one_question_at_a_time>true</one_question_at_a_time><cant_go_back>true</cant_go_back>${grades ? assignmentXml("as9", "Week 1 test", { group: "grp2", points: 50, due, types: "online_quiz", ...(rubrics ? { rubric: ["rb2", false] } : {}) }) : ""}`,
       },
     ),
     ...quiz(t("quiz4"), "Egg practice", [item("<p>Egg question 1</p>"), trueFalse("<p>Eggs are round.</p>", false)], { attempts: -1 }),
     ...quiz(t("quiz5"), "Essay day", [item("<p>Explain eggs.</p>", { type: "formula_question", choices: [] })], { minutes: 20 }),
     ...quiz(t("quiz6"), "Lost quiz", [], { minutes: 20 }),
-    ...(grades ? gradedWork(due) : []),
+    ...(grades ? gradedWork(due, rubrics) : []),
+    ...(rubrics ? rubricFiles() : []),
+    ...(news ? newsFiles() : []),
     ...(studio ? studioFiles(due) : []),
     ...(grades ? [] : [{ name: "as1/assignment_settings.xml", data: `${head}<assignment identifier="as1"><title>Bake a loaf</title><submission_types>online_upload</submission_types></assignment>` }]),
     { name: "wiki_content/bread-notes.html", data: "<html><body>Notes about bread</body></html>" },

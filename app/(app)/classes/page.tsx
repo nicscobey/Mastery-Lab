@@ -8,9 +8,12 @@ import { HomePanel } from "@/app/ui/home/panels";
 import { PastClasses } from "@/app/ui/past-classes";
 import { StudentClassList } from "@/app/ui/student-class-list";
 import { requireUser } from "@/lib/auth";
+import { AddedNotice, SharedClassCard } from "@/app/ui/shared-classes";
+import { getSharedClasses } from "@/lib/class-staff-data";
 import { getMyClassGrades } from "@/lib/class-grade-data";
 import { getClassYears } from "@/lib/class-copy-data";
 import { getStudentClasses, getTeacherCourses } from "@/lib/classes";
+import { asTeacherCourse } from "@/lib/my-classes";
 import { classPath } from "@/lib/paths";
 import { formatSchoolYear, schoolYearFor } from "@/lib/school-year";
 import { inUse } from "@/lib/student-pages-data";
@@ -45,7 +48,9 @@ async function Classes({ choose }: { choose: string | null }) {
 }
 
 async function TeacherClasses({ userId, isAdmin, choose }: { userId: string; isAdmin: boolean; choose: string | null }) {
-  const [courses, years] = await Promise.all([getTeacherCourses(userId), getClassYears()]);
+  const [courses, years, shared] = await Promise.all([getTeacherCourses(userId), getClassYears(), getSharedClasses()]);
+  // Past ones are with the other past classes.
+  const sharedNow = shared.filter((c) => !c.closedAt && c.schoolYear >= years.current);
   return (
     <>
       <PageTop>
@@ -56,7 +61,23 @@ async function TeacherClasses({ userId, isAdmin, choose }: { userId: string; isA
           {choose}
         </p>
       )}
-      <MyClasses courses={courses} years={years} isAdmin={isAdmin} />
+      {shared
+        .filter((c) => !c.told)
+        .map((c) => (
+          <div key={c.id} className="mb-4">
+            <AddedNotice course={c} />
+          </div>
+        ))}
+      <MyClasses courses={[...courses, ...shared.map(asTeacherCourse)]} years={years} isAdmin={isAdmin}>
+        {sharedNow.length > 0 && (
+          <section className="space-y-4">
+            <h2 className="text-base font-bold text-navy">Classes you share</h2>
+            {sharedNow.map((c) => (
+              <SharedClassCard key={c.id} course={c} />
+            ))}
+          </section>
+        )}
+      </MyClasses>
     </>
   );
 }

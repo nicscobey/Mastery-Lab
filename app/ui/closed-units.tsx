@@ -10,7 +10,7 @@ import { getIntoClasses } from "@/lib/class-copy-data";
 import { formatSchoolYear } from "@/lib/school-year";
 
 /** A closed class's units: open anything, and copy a unit or one thing into a class of this year. */
-export async function ClosedUnits({ course, sections }: { course: { id: string; name: string; schoolYear: string }; sections: BoardSection[] }) {
+export async function ClosedUnits({ course, sections, canCopy }: { course: { id: string; name: string; schoolYear: string }; sections: BoardSection[]; canCopy: boolean }) {
   const user = await requireTeacher();
   const { into, admins } = await getIntoClasses(user.id);
   const from = { id: course.id, name: `${course.name}, ${formatSchoolYear(course.schoolYear)}` };
@@ -19,18 +19,18 @@ export async function ClosedUnits({ course, sections }: { course: { id: string; 
   return (
     <div className="space-y-4" data-testid="closed-units">
       {shown.map((s, i) => (
-        <Unit key={s.id ?? "none"} s={s} open={i === 0} from={from} into={into} admins={admins} />
+        <Unit key={s.id ?? "none"} s={s} open={i === 0} copy={canCopy ? { from, into, admins } : null} />
       ))}
     </div>
   );
 }
 
-function Unit({ s, open, from, into, admins }: { s: BoardSection; open: boolean; from: { id: string; name: string }; into: IntoClass[]; admins: string[] }) {
+function Unit({ s, open, copy }: { s: BoardSection; open: boolean; copy: { from: { id: string; name: string }; into: IntoClass[]; admins: string[] } | null }) {
   return (
     <section className="panel relative overflow-hidden" data-testid="closed-unit">
-      {s.id && (
-        <div className="absolute top-2 right-4 z-10">
-          <CopyIntoButton from={from} what={{ kind: "unit", id: s.id, title: s.title }} into={into} admins={admins} />
+      {s.id && copy && (
+        <div className="absolute top-1 right-4 z-10 lg:top-2">
+          <CopyIntoButton {...copy} what={{ kind: "unit", id: s.id, title: s.title }} />
         </div>
       )}
       <details open={open} className="group">
@@ -64,7 +64,7 @@ function Unit({ s, open, from, into, admins }: { s: BoardSection; open: boolean;
                 )}
                 {a.detail && <span className="text-slate-600">{a.detail}</span>}
               </div>
-              {a.kind !== "heading" && <CopyIntoButton from={from} what={{ kind: "item", id: a.activityId, title: a.title }} into={into} admins={admins} />}
+              {a.kind !== "heading" && copy && <CopyIntoButton {...copy} what={{ kind: "item", id: a.activityId, title: a.title }} />}
             </li>
           ))}
           {s.skills.length > 0 && (

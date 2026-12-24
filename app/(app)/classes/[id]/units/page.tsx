@@ -1,3 +1,4 @@
+import { UnitsList } from "@/app/ui/units-list";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
@@ -7,7 +8,7 @@ import { ClosedUnits } from "@/app/ui/closed-units";
 import { ToastProvider } from "@/app/ui/toast";
 import { UndescribedPictures } from "@/app/ui/undescribed-pictures";
 import { UnitsBoard, type BoardFilter, type BoardSection } from "@/app/ui/units-board";
-import { requireTeacher } from "@/lib/auth";
+import { requireClassTeacher } from "@/lib/class-access";
 import { getLabPickerCategories } from "@/lib/class-grade-data";
 import { waitingBy } from "@/lib/needs-grading";
 import { getWorkToGrade } from "@/lib/needs-grading-data";
@@ -52,22 +53,37 @@ export default function UnitsPage({ params, searchParams }: PageProps<"/classes/
 }
 
 async function Units({ courseId, show, view }: { courseId: string; show: BoardFilter; view: UnitView }) {
-  const user = await requireTeacher();
+  const { teacherId, access } = await requireClassTeacher(courseId, "see");
   // Read alongside the class. If it isn't the teacher's class this can fail,
   // and "not found" should win, so the failure only counts when awaited.
   const categories = getLabPickerCategories(courseId);
   categories.catch(() => {});
-  const content = await getClassContent(user.id, courseId);
+  const content = await getClassContent(teacherId, courseId);
   if (!content) notFound();
   if (content.course.closedAt) {
     return (
       <div className="space-y-6">
         <ClassHeader content={content} tab="units" />
-        <ClosedUnits course={content.course} sections={boardSections(content, new Date(), {}, new Map())} />
+        <ClosedUnits course={content.course} sections={boardSections(content, new Date(), {}, new Map())} canCopy={access.canChangeSettings} />
       </div>
     );
   }
-  const [gradeCategories, toGrade, dues, { classes: sources, last }, dismissed] = await Promise.all([categories, getWorkToGrade(), getCanvasDues(courseId), getCopyChoices(courseId), getHomeDismissals()]);
+  const [gradeCategories, toGrade, dues, { classes: sources, last }, dismissed] = await Promise.all([
+    categories,
+    getWorkToGrade(),
+    getCanvasDues(courseId),
+    // Copying a class in is for whoever has all of it.
+    access.canChangeSettings ? getCopyChoices(courseId) : { classes: [], last: null },
+    getHomeDismissals(),
+  ]);
+  if (!access.canEdit) {
+    return (
+      <div className="space-y-6">
+        <ClassHeader content={content} tab="units" />
+        <UnitsList sections={boardSections(content, new Date(), waitingBy(toGrade ?? [], "activityId"), dues)} />
+      </div>
+    );
+  }
   const justCopied = last && showCopied(last, new Date()) && !dismissed.some((d) => d.kind === "newclass" && d.key === copyKey(last.id)) ? last : null;
   return (
     <div className="space-y-6">

@@ -7,7 +7,7 @@ import { askConfirm } from "@/app/ui/confirm";
 import { FullEditor } from "@/app/ui/editor/full-editor";
 import { NavyTag } from "@/app/ui/home/panels";
 import { postedText } from "@/app/ui/home/times";
-import { isoToLocalInput, localInputToIso } from "@/app/ui/local-time";
+import { isoToLocalInput, localInputToIso, useInBrowser } from "@/app/ui/local-time";
 import { RichContent } from "@/app/ui/rich-content";
 import { useLeaving } from "@/app/ui/save-changes";
 import { useFileUploads } from "@/app/ui/use-file-uploads";
@@ -52,6 +52,8 @@ function Form({ post, periods, chosen, teacher, files }: Props) {
   const router = useRouter();
   const id = useId();
   const now = useNow();
+  // Off until the page is ready: anything typed before that would vanish.
+  const ready = useInBrowser();
   const [postId, setPostId] = useState(post?.id ?? null);
   // A post that has appeared keeps its time; the others can be set again.
   const [live, setLive] = useState(post?.appearsAt ? !isAhead(post.appearsAt) : false);
@@ -159,7 +161,7 @@ function Form({ post, periods, chosen, teacher, files }: Props) {
   const radio = "flex min-h-9 items-center gap-2 text-sm";
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-6 lg:grid-cols-[minmax(0,1fr)_20rem]" data-testid="post-form">
-      <div className="space-y-5">
+      <fieldset disabled={!ready} className="min-w-0 space-y-5">
         <div>
           <label htmlFor={`${id}-title`} className={label}>
             Title
@@ -253,7 +255,7 @@ function Form({ post, periods, chosen, teacher, files }: Props) {
             </p>
           )}
         </div>
-      </div>
+      </fieldset>
       <aside className="space-y-2" aria-label="What students see">
         <h2 className="text-sm font-semibold text-slate-900">What students see</h2>
         <div className="rounded-lg border border-itemline px-4 py-3 text-sm" data-testid="post-preview">

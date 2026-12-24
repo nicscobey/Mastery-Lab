@@ -6,7 +6,7 @@ import test, { after, before } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { Session } from './lib/db.mjs';
-import { createAdmin, createAssignment, createCourse, createObjective, createPublishedReview, createTeacher, createUser, enrollStudent, practice } from './lib/fixtures.mjs';
+import { createAdmin, createAssignment, createCourse, createObjective, createPublishedReview, createTeacher, createUser, enrollStudent, linkObserver, practice } from './lib/fixtures.mjs';
 
 let s;
 let admin;
@@ -29,9 +29,8 @@ const watchedScore = async (uid, student, course, activity) =>
   (await one(uid, 'select public.observer_score_comparison($1, $2, $3) as r', [student, course, activity])).r;
 
 async function observe(student, label = 'observer') {
-  const { r } = await one(student, 'select public.make_family_code() as r');
   const id = await createUser(s, label);
-  assert.equal((await one(id, 'select public.link_family_code($1) as r', [r.code])).r.status, 'linked');
+  await linkObserver(s, id, student);
   return id;
 }
 
@@ -270,8 +269,7 @@ test('an observer with two students gets each one\'s own', async () => {
   await x.sit(a, x.a1, 9);
   await x.sit(b, x.a2, 4);
   const o = await observe(a);
-  const { r } = await one(b, 'select public.make_family_code() as r');
-  assert.equal((await one(o, 'select public.link_family_code($1) as r', [r.code])).r.status, 'linked');
+  await linkObserver(s, o, b);
   assert.equal(Number((await watched(o, a, x.course)).items[0].score_pct), 90);
   assert.equal(Number((await watched(o, b, x.course)).items[0].score_pct), 40);
 });

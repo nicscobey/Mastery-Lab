@@ -74,23 +74,23 @@ export function flagText(flag: AttentionFlag): string {
   return `Inactive: no work in ${flag.quietDays} ${flag.quietDays === 1 ? "day" : "days"}`;
 }
 
-/** Missing and inactive flags for the teacher's classes (one class with `courseId`). */
-export async function getAttentionFlags(teacherId: string, courseId?: string): Promise<AttentionFlag[]> {
+/** Missing and inactive flags for one teacher's classes (one class with `courseId`), or (null) every class they teach or help with. */
+export async function getAttentionFlags(teacherId: string | null, courseId?: string): Promise<AttentionFlag[]> {
   await io();
   const supabase = await createClient();
   const missingQuery = () => {
     const rows = supabase
       .from("student_missing_work")
-      .select("kind, assignment_id, lab_assignment_id, assessment_assignment_id, hand_in_assignment_id, activity_id, class_id, course_id, student_id, review_id, effective_due_at, late, paused")
-      .eq("teacher_id", teacherId);
-    return (courseId ? rows.eq("course_id", courseId) : rows).order("activity_id").order("class_id").order("student_id");
+      .select("kind, assignment_id, lab_assignment_id, assessment_assignment_id, hand_in_assignment_id, activity_id, class_id, course_id, student_id, review_id, effective_due_at, late, paused");
+    const mine = teacherId ? rows.eq("teacher_id", teacherId) : rows;
+    return (courseId ? mine.eq("course_id", courseId) : mine).order("activity_id").order("class_id").order("student_id");
   };
   const inactiveQuery = () => {
     const rows = supabase
       .from("student_inactive")
-      .select("class_id, course_id, student_id, quiet_since")
-      .eq("teacher_id", teacherId);
-    return (courseId ? rows.eq("course_id", courseId) : rows).order("class_id").order("student_id");
+      .select("class_id, course_id, student_id, quiet_since");
+    const mine = teacherId ? rows.eq("teacher_id", teacherId) : rows;
+    return (courseId ? mine.eq("course_id", courseId) : mine).order("class_id").order("student_id");
   };
   const [missing, inactive] = await Promise.all([allRows(missingQuery), allRows(inactiveQuery)]);
   if (missing.error || inactive.error) throw new Error("Could not load who needs attention.");

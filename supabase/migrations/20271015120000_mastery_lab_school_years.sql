@@ -373,7 +373,7 @@ begin
                            'ready_at', k.ready_at, 'closed_at', k.closed_at)
                          || case when k.ready_at is null then private.term_left(co.id, d.t, n.t) else '{}'::jsonb end as v
                     from public.courses co
-                    join public.profiles p on p.id = co.teacher_id
+                    join public.profiles p on p.id = private.main_teacher(co.id)
                     cross join lateral (select private.terms_of(co.id) as t) d
                     cross join lateral private.class_terms(co.id, d.t) n(t)
                     left join public.semester_closings k on k.course_id = co.id and k.term = n.t
@@ -384,7 +384,7 @@ begin
                           'percent', r.percent, 'letter', r.letter, 'old_percent', g.percent, 'old_letter', g.letter, 'reason', r.detail ->> 'reason') order by r.created_at), '[]'::jsonb)
                    from public.semester_grade_requests r
                    join public.courses co on co.id = r.course_id
-                   join public.profiles t on t.id = co.teacher_id
+                   join public.profiles t on t.id = private.main_teacher(co.id)
                    join public.profiles p on p.id = r.student_id
                    left join public.semester_grades g on g.course_id = r.course_id and g.term = r.term and g.student_id = r.student_id and g.replaced_at is null
                   where r.decided_at is null and co.school_year = v_year and private.is_closed(r.course_id, r.term)));
@@ -506,7 +506,7 @@ begin
     select coalesce(jsonb_agg(jsonb_build_object(
              'school_year', n.y,
              'classes', (select count(*) from public.courses co where co.school_year = n.y and co.archived_at is null),
-             'teachers', (select count(distinct co.teacher_id) from public.courses co where co.school_year = n.y and co.archived_at is null),
+             'teachers', (select count(distinct private.main_teacher(co.id)) from public.courses co where co.school_year = n.y and co.archived_at is null),
              'students', (select count(distinct e.student_id) from public.courses co join public.classes c on c.course_id = co.id
                             join public.class_enrollments e on e.class_id = c.id and e.status = 'active'
                            where co.school_year = n.y and co.archived_at is null and not private.is_test_student(e.student_id)),
@@ -536,7 +536,7 @@ as $$
                                                'ended', private.term_ended(d.t, n.t), 'ready', k.ready_at is not null)
                             order by n.t, co.name, co.id), '[]'::jsonb)
     from public.courses co
-    join public.profiles p on p.id = co.teacher_id
+    join public.profiles p on p.id = private.main_teacher(co.id)
     cross join lateral (select private.terms_of(co.id) as t) d
     cross join lateral private.class_terms(co.id, d.t) n(t)
     left join public.semester_closings k on k.course_id = co.id and k.term = n.t

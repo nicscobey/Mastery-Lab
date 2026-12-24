@@ -1,3 +1,4 @@
+import { EditorsOnly } from "@/app/ui/class-role";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
@@ -27,6 +28,7 @@ import { KindTag } from "@/app/ui/kind-tag";
 import { getWatchList } from "@/lib/dashboard";
 import { getMyOverview } from "@/lib/class-overview-data";
 import { getCoursePeriodRace } from "@/lib/game-data";
+import { getMyGroups } from "@/lib/my-groups-data";
 import { NO_FILTERS } from "@/lib/grade-filters";
 import { getWorkToGrade } from "@/lib/needs-grading-data";
 import { leftText } from "@/lib/semester-close";
@@ -85,15 +87,15 @@ export default function ClassPage({ params, searchParams }: PageProps<"/classes/
 async function ClassOrPeriod({ id, period, unit, view }: { id: string; period: string | null; unit: string | null; view: UnitView | null }) {
   const user = await requireUser();
   if (user.isTeacher) {
-    const found = await findTeacherClass(user.id, id);
+    const found = await findTeacherClass(id);
     if (found?.kind === "period") redirect(classStudentsPath(found.courseId, id));
-    if (found?.kind === "course") return <Dashboard teacherId={user.id} courseId={id} periodId={period} />;
+    if (found?.kind === "course") return <Dashboard teacherId={found.access.ownerId} canEdit={found.access.canEdit} courseId={id} periodId={period} />;
   }
   // A teacher can also be enrolled as a student in someone else's class.
   return <StudentClass userId={user.id} id={id} unit={unit} view={view} />;
 }
 
-async function Dashboard({ teacherId, courseId, periodId }: { teacherId: string; courseId: string; periodId: string | null }) {
+async function Dashboard({ teacherId, canEdit, courseId, periodId }: { teacherId: string; canEdit: boolean; courseId: string; periodId: string | null }) {
   const content = await getClassWork(teacherId, courseId);
   if (!content) notFound();
   if (content.course.closedAt) redirect(classUnitsPath(courseId));
@@ -240,9 +242,11 @@ async function Dashboard({ teacherId, courseId, periodId }: { teacherId: string;
         tab="dashboard"
         aside={periodFilter}
         action={
-          <Link href={newClassNewsPath(courseId)} className="btn btn-plain">
-            Post class news
-          </Link>
+          <EditorsOnly>
+            <Link href={newClassNewsPath(courseId)} className="btn btn-plain">
+              Post class news
+            </Link>
+          </EditorsOnly>
         }
       />
 
@@ -272,14 +276,14 @@ async function Dashboard({ teacherId, courseId, periodId }: { teacherId: string;
       <div className="grid items-start gap-6 md:grid-cols-2">
         <div id="needs-attention" className="scroll-mt-4">
         <Card title="Needs your attention">
-          {ended.map((t) => (
+          <EditorsOnly settings>{ended.map((t) => (
             <p key={t.term} className="border-b border-slate-100 px-5 py-3 text-sm text-slate-800" data-testid="semester-ended">
               <span className="font-medium text-slate-900">{termName(t.term)} has ended.</span> {leftText(t.toGrade, t.unshared) ?? "Everything handed in is graded and shared"}.{" "}
               <Link href={classGradesPath(courseId, { unit: "all", semester: t.term })} className="font-medium text-brand-700 hover:text-brand-800">
                 Check the grades and mark them ready
               </Link>
             </p>
-          ))}
+          ))}</EditorsOnly>
           {attention.length === 0 ? (
             <p className="px-5 py-4 text-sm text-slate-500">
               Nobody right now. Students who are stuck or whose activity needs a look show here.
@@ -361,7 +365,7 @@ async function Dashboard({ teacherId, courseId, periodId }: { teacherId: string;
       >
         {!current ? (
           <p className="px-5 py-4 text-sm text-slate-500">
-            No unit is marked Current. Mark one on the Units tab to see its skills here.
+            No unit is marked Current. {canEdit ? "Mark one on the Units tab to see its skills here." : "Its skills show here once one is."}
           </p>
         ) : currentSkills.length === 0 ? (
           <p className="px-5 py-4 text-sm text-slate-500">This unit has no skills yet.</p>
@@ -372,9 +376,13 @@ async function Dashboard({ teacherId, courseId, periodId }: { teacherId: string;
               const pct = row && row.active > 0 ? (100 * row.proficient) / row.active : null;
               return (
                 <li key={s.id} className="grid grid-cols-[minmax(0,14rem)_minmax(0,1fr)_4rem] items-center gap-3 text-sm">
-                  <Link href={skillPath(courseId, s.id)} className="truncate text-slate-900 hover:text-brand-700">
-                    {s.title}
-                  </Link>
+                  {canEdit ? (
+                    <Link href={skillPath(courseId, s.id)} className="truncate text-slate-900 hover:text-brand-700">
+                      {s.title}
+                    </Link>
+                  ) : (
+                    <span className="truncate text-slate-900">{s.title}</span>
+                  )}
                   {pct === null ? (
                     <span className="text-slate-400">Not practiced yet</span>
                   ) : (
@@ -412,7 +420,7 @@ async function StudentClass({ userId, id, unit, view }: { userId: string; id: st
   if (found.kind === "period") redirect(classPath(found.courseId));
   if (found.status !== "active") return <StudentClassGone name={found.name} archived={found.status === "archived"} />;
   if (unit || view) redirect(classWorkPath(id, { unit, view }));
-  const [course, overview, posts] = await Promise.all([getStudentCourse(userId, id), getMyOverview(id), getMyClassNews()]);
+  const [course, overview, posts, groups] = await Promise.all([getStudentCourse(userId, id), getMyOverview(id), getMyClassNews(), getMyGroups()]);
   if (course?.ended) redirect(classWorkPath(id));
   if (!course || !overview) notFound();
   const news = posts.filter((p) => p.courseIds.includes(id));
@@ -427,7 +435,7 @@ async function StudentClass({ userId, id, unit, view }: { userId: string; id: st
           </div>
         )}
       </ToastProvider>
-      <StudentOverview course={course} overview={overview} />
+      <StudentOverview course={course} overview={overview} groups={groups.filter((g) => g.courseId === id)} />
     </>
   );
 }

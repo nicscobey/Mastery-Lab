@@ -2,6 +2,7 @@ import { GRADED_TYPES } from "@/lib/graded-answers";
 import { cache } from "react";
 import { io } from "next/cache";
 import { isUuid } from "@/lib/classes";
+import { notGivenIn } from "@/lib/not-given";
 import { MIN_ACTIVE_QUESTIONS } from "@/lib/pool-rules";
 import { classLabel, practiceStudentPath } from "@/lib/paths";
 import { allRows, rowsFor } from "@/lib/supabase/rows";
@@ -61,7 +62,7 @@ export type StudentProgressRow = {
   lastActivityAt: string | null;
 };
 
-/** Every student in the assignment's class (removed students only if they have progress). */
+/** Every student given the assignment (removed students only if they have progress). */
 export async function getAssignmentStudents(
   assignmentId: string,
   classId: string,
@@ -69,7 +70,8 @@ export async function getAssignmentStudents(
   if (!isUuid(assignmentId) || !isUuid(classId)) return [];
   await io();
   const supabase = await createClient();
-  const [enrollments, progress, mastered, attempts, fluent] = await Promise.all([
+  const [notGiven, enrollments, progress, mastered, attempts, fluent] = await Promise.all([
+    notGivenIn(supabase, [assignmentId]),
     supabase.from("class_enrollments").select("student_id, status").eq("class_id", classId),
     supabase
       .from("assignment_progress")
@@ -95,7 +97,7 @@ export async function getAssignmentStudents(
         .order("objective_id"),
     ),
   ]);
-  if (enrollments.error || progress.error || mastered.error || attempts.error || fluent.error) {
+  if (notGiven.error || enrollments.error || progress.error || mastered.error || attempts.error || fluent.error) {
     throw new Error("Could not load student progress.");
   }
   const progressFor = new Map((progress.data ?? []).map((p) => [p.student_id, p]));
@@ -108,7 +110,9 @@ export async function getAssignmentStudents(
   const sessionsFor = count(attempts.data);
   const fluentFor = count(fluent.data);
 
-  const students = (enrollments.data ?? []).filter((e) => e.status === "active" || progressFor.has(e.student_id));
+  const students = (enrollments.data ?? []).filter(
+    (e) => !notGiven.data.has(`${assignmentId}:${e.student_id}`) && (e.status === "active" || progressFor.has(e.student_id)),
+  );
   const ids = students.map((s) => s.student_id);
   const { data: profiles, error } = ids.length
     ? await supabase.from("profiles").select("id, display_name").in("id", ids)
@@ -156,22 +160,20 @@ export type WatchItem = {
   latestAt: string | null;
 };
 
-/** Students on watch (design §4.4): integrity events since dismissal, plus consistently fast students. */
-export async function getWatchList(teacherId: string): Promise<WatchItem[]> {
+/** Students on watch, of one teacher or (null) in every class they teach or help with (design §4.4): integrity events since dismissal, plus consistently fast students. */
+export async function getWatchList(teacherId: string | null): Promise<WatchItem[]> {
   await io();
   const supabase = await createClient();
+  const eventRows = supabase
+    .from("student_watch_list")
+    .select("assignment_id, student_id, voided_cards, copy_attempts, page_modifications, latest_event_at")
+    .order("latest_event_at", { ascending: false });
+  // Last 20 answers on an assignment under 50% correct (migration 18).
+  const strugglingRows = supabase.from("student_struggling").select("assignment_id, student_id, recent_answers, recent_correct, latest_answer_at");
   const [events, speed, struggling] = await Promise.all([
-    supabase
-      .from("student_watch_list")
-      .select("assignment_id, student_id, voided_cards, copy_attempts, page_modifications, latest_event_at")
-      .eq("teacher_id", teacherId)
-      .order("latest_event_at", { ascending: false }),
+    teacherId ? eventRows.eq("teacher_id", teacherId) : eventRows,
     supabase.from("student_speed_flags").select("student_id, answers, assignments, median_ratio"),
-    // Last 20 answers on an assignment under 50% correct (migration 18).
-    supabase
-      .from("student_struggling")
-      .select("assignment_id, student_id, recent_answers, recent_correct, latest_answer_at")
-      .eq("teacher_id", teacherId),
+    teacherId ? strugglingRows.eq("teacher_id", teacherId) : strugglingRows,
   ]);
   if (events.error || speed.error || struggling.error) throw new Error("Could not load the watch list.");
 

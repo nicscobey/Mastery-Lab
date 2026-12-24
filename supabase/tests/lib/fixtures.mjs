@@ -32,6 +32,12 @@ export async function createTeacher(s, adminId) {
   return id;
 }
 
+/** Follows a student, as if the office had added them (docs/observers-design.md). */
+export async function linkObserver(s, observerId, studentId) {
+  await s.owner(`insert into public.user_roles (user_id, role) values ($1, 'parent') on conflict do nothing`, [observerId]);
+  await s.owner('insert into public.parent_links (parent_id, student_id) values ($1, $2) on conflict do nothing', [observerId, studentId]);
+}
+
 // Only admins make classes (migration 20271016120000). create_course and
 // create_class still work for a teacher who is one, so a test's teacher is an
 // admin for that one call. (Roles are never taken away in the app, so the

@@ -3,6 +3,7 @@
 // points and due date. Pure. The first half reads the export's XML; the second
 // is what STEMwise suggests, as the review page shows it.
 
+import { readRubricLink, type RubricLink } from "./rubrics";
 import { child, childrenNamed, textOf, type XmlNode } from "./xml";
 import { MAX_CATEGORIES } from "@/lib/gradebook";
 import { policyIsOn, type LatePolicy } from "@/lib/late-policy";
@@ -17,6 +18,8 @@ export type ItemGrade = {
   type: string;
   /** Counts in Canvas's class grade. */
   counts: boolean;
+  /** The rubric it's scored with. */
+  rubric?: RubricLink;
 };
 export type CanvasGroup = { id: string; title: string; weight: number; dropLowest: number };
 export type CanvasGrades = {
@@ -80,6 +83,7 @@ function readLatePolicy(x: XmlNode | undefined): LatePolicy | null {
 /** From an <assignment> (its own file, or the one inside a quiz's). */
 export function readItemGrade(a: XmlNode | undefined): ItemGrade | null {
   if (!a) return null;
+  const rubric = readRubricLink(a);
   const type = textOf(a, "grading_type").slice(0, 40) || "points";
   const text = textOf(a, "points_possible");
   const points = text !== "" && Number.isFinite(Number(text)) ? round2(Number(text)) : null;
@@ -88,6 +92,7 @@ export function readItemGrade(a: XmlNode | undefined): ItemGrade | null {
     points,
     dueAt: canvasTime(textOf(a, "due_at")),
     type,
+    ...(rubric ? { rubric } : {}),
     counts: type !== "not_graded" && !yes(a, "omit_from_final_grade") && !/not_graded/.test(textOf(a, "submission_types")),
   };
 }

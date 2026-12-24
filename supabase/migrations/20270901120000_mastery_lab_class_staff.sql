@@ -78,44 +78,66 @@ $$;
 
 -- For policies, views and checks. Each gives '{}' to everyone who helps with
 -- no class, and a query works it out once: (select private.shared_...())
+-- plpgsql keeps its plan: a function that reads many tables, called for each of
+-- a student's tests, asks these thousands of times.
 create function private.shared_class_ids()
 returns uuid[]
-language sql
+language plpgsql
 stable security definer cost 5000
 set search_path = ''
 as $$
-  select coalesce(array_agg(p.class_id) filter (where p.class_id is not null), '{}') from private.staff_periods((select auth.uid())) p;
+begin
+  if not exists (select 1 from public.class_staff s where s.teacher_id = (select auth.uid()) and s.ended_at is null) then
+    return '{}';
+  end if;
+  return (select coalesce(array_agg(p.class_id) filter (where p.class_id is not null), '{}') from private.staff_periods((select auth.uid())) p);
+end;
 $$;
 
 create function private.shared_course_ids()
 returns uuid[]
-language sql
+language plpgsql
 stable security definer cost 5000
 set search_path = ''
 as $$
-  select coalesce(array_agg(distinct p.course_id), '{}') from private.staff_periods((select auth.uid())) p;
+begin
+  if not exists (select 1 from public.class_staff s where s.teacher_id = (select auth.uid()) and s.ended_at is null) then
+    return '{}';
+  end if;
+  return (select coalesce(array_agg(distinct p.course_id), '{}') from private.staff_periods((select auth.uid())) p);
+end;
 $$;
 
 -- The teachers whose classes those are.
 create function private.shared_teacher_ids()
 returns uuid[]
-language sql
+language plpgsql
 stable security definer cost 5000
 set search_path = ''
 as $$
-  select coalesce(array_agg(distinct p.owner_id), '{}') from private.staff_periods((select auth.uid())) p;
+begin
+  if not exists (select 1 from public.class_staff s where s.teacher_id = (select auth.uid()) and s.ended_at is null) then
+    return '{}';
+  end if;
+  return (select coalesce(array_agg(distinct p.owner_id), '{}') from private.staff_periods((select auth.uid())) p);
+end;
 $$;
 
 -- Everyone who is or was in those periods.
 create function private.shared_student_ids()
 returns uuid[]
-language sql
+language plpgsql
 stable security definer cost 10000
 set search_path = ''
 as $$
-  select coalesce(array_agg(distinct e.student_id), '{}')
-    from private.staff_periods((select auth.uid())) p
-    join public.class_enrollments e on e.class_id = p.class_id;
+begin
+  if not exists (select 1 from public.class_staff s where s.teacher_id = (select auth.uid()) and s.ended_at is null) then
+    return '{}';
+  end if;
+  return (select coalesce(array_agg(distinct e.student_id), '{}')
+      from private.staff_periods((select auth.uid())) p
+      join public.class_enrollments e on e.class_id = p.class_id);
+end;
 $$;
 
 -- The caller's own period, or one they help with.
@@ -166,6 +188,8 @@ create view private.refs as
   union all select 'import', i.id, i.teacher_id, i.course_id, null, true from public.course_imports i
   union all select 'import_item', x.id, x.teacher_id, i.course_id, null, true from public.course_import_items x join public.course_imports i on i.id = x.import_id
   union all select 'contact', t.id, t.teacher_id, t.course_id, null, true from public.teacher_contacts t
+  union all select 'group_set', s.id, s.teacher_id, s.course_id, null, true from public.student_group_sets s
+  union all select 'group', g.id, c.teacher_id, c.course_id, c.id, true from public.student_groups g join public.classes c on c.id = g.class_id
   -- Skills and their questions, in the class they're from and the ones they're shared into.
   union all select 'skill', o.id, o.teacher_id, o.course_id, null, true from public.learning_objectives o
   union all select 'skill', x.objective_id, x.teacher_id, x.course_id, null, false from public.course_shared_skills x
@@ -395,7 +419,10 @@ declare
     'classes', 'id = ' || c,
     'activities', '@class', 'units', '@class', 'course_defaults', '@class', 'course_late_policy', '@class', 'course_late_policy_applies', '@class',
     'course_shared_skills', '@class', 'course_syllabi', '@class', 'course_weight_drafts', '@class', 'gradebook_categories', '@class',
-    'rubrics', '@class', 'star_extra_credit', '@class', 'semester_closings', '@class', 'semester_items', '@class',
+    'rubrics', '@class', 'student_group_sets', '@class', 'work_recipients', '@period',
+    'student_keep_apart', 'course_id = ' || k || ' and student_a = ' || s || ' and student_b = ' || s,
+    'student_past_partners', 'student_a = ' || s || ' and student_b = ' || s || ' and exists (select 1 from public.student_group_sets x where x.id = set_id and x.course_id = ' || k || ')',
+    'star_extra_credit', '@class', 'semester_closings', '@class', 'semester_items', '@class',
     'assessment_assignments', '@period', 'assessment_attempts', '@period', 'assessment_student_settings', '@period', 'assignments', '@period',
     'class_post_periods', '@period', 'course_date_periods', '@period', 'hand_in_assignments', '@period', 'lab_assignments', '@period',
     'missed_practice_cards', '@period', 'missed_practice_skills', '@period', 'test_students', '@period', 'video_assignments', '@period',

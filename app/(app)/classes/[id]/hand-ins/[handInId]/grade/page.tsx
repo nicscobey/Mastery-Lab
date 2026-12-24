@@ -1,12 +1,15 @@
+import { getGradingNotes } from "@/lib/student-notes-data";
+import { sayGrading } from "@/lib/grading-together-actions";
+import { getTogether } from "@/lib/grading-together-data";
 import type { Metadata } from "next";
 import { cookies } from "next/headers";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { Grader } from "@/app/ui/grader/grader";
-import { requireTeacher } from "@/lib/auth";
+import { requireClassTeacher } from "@/lib/class-access";
 import { getClassContent } from "@/lib/class-content";
 import { isUuid } from "@/lib/classes";
-import { firstToGrade } from "@/lib/grader";
+import { entryOf, firstToGrade } from "@/lib/grader";
 import { loadGraderSetup, loadGraderSetupAll, loadGraderStudent, loadSavedComments } from "@/lib/grader-data";
 import { ALL_PERIODS, handInPath } from "@/lib/paths";
 import { createClient } from "@/lib/supabase/server";
@@ -38,8 +41,8 @@ export default function GradePage({ params, searchParams }: PageProps<"/classes/
 }
 
 async function Grade({ courseId, handInId, period, student, version }: { courseId: string; handInId: string; period: string | null; student: string | null; version: string | null }) {
-  const user = await requireTeacher();
-  const content = await getClassContent(user.id, courseId);
+  const { teacherId } = await requireClassTeacher(courseId, "see");
+  const content = await getClassContent(teacherId, courseId);
   if (!content || !isUuid(handInId)) notFound();
   const placed = content.handIns.find((h) => h.handInId === handInId);
   if (!placed) notFound();
@@ -51,14 +54,17 @@ async function Grade({ courseId, handInId, period, student, version }: { courseI
   if (!chosen) notFound();
 
   const supabase = await createClient({ showTestStudent: true });
-  const [setup, saved, jar] = await Promise.all([
+  const [setup, saved, jar, together, notes] = await Promise.all([
     period === ALL_PERIODS && periods.length > 1 ? loadGraderSetupAll(supabase, handInId, periods) : loadGraderSetup(supabase, handInId, chosen.periodId, chosen.label),
     loadSavedComments(supabase),
     cookies(),
+    getTogether(courseId),
+    getGradingNotes(courseId),
   ]);
   if (!setup) notFound();
+  const open = together && !student ? await sayGrading(placed.activityId, null) : {};
   const who =
-    (student && setup.roster.find((s) => s.studentId === student && s.versionId)) || firstToGrade(setup.roster);
+    (student && [entryOf(setup.roster, student)].find((s) => s?.versionId)) || firstToGrade(setup.roster, open);
   const first = who ? await loadGraderStudent(supabase, who.assignmentId ?? setup.assignmentId, who.studentId, version && isUuid(version) ? version : null) : null;
 
   return (
@@ -70,6 +76,8 @@ async function Grade({ courseId, handInId, period, student, version }: { courseI
       setup={setup}
       first={first}
       savedComments={saved}
+      together={together}
+      notes={notes}
       hideNamesDefault={jar.get("grader_hide_names")?.value === "1"}
     />
   );
