@@ -220,6 +220,8 @@ export function Gradebook({ data, children }: { data: GridData; children: React.
               if ((e.target as Element).closest("[data-details]")) grid.setOpen(!grid.open);
               // A finger opens the details, where the buttons are big; a mouse types in place.
               else if ((e.nativeEvent as PointerEvent).pointerType === "touch") grid.setOpen(true);
+              // Nothing to type in work they weren't given: the details say so, and give it to them.
+              else if (grid.notGiven(at.row, at.column)) grid.setOpen(true);
               else if (again) start();
             }}
             onKeyDown={onKeyDown}
@@ -388,6 +390,7 @@ export function GradeBox({ row, column }: { row: string; column: string }) {
   const cell = useGridState((g) => g.cell(row, column));
   const mode = useGridState((g) => (!g.isAt(row, column) ? (g.at === null && g.data.rows[0]?.key === row && g.data.columns[0]?.id === column ? "first" : "") : g.editing ? "typing" : "here"));
   const open = useGridState((g) => mode !== "" && g.isAt(row, column) && g.open);
+  const notGiven = useGridState((g) => g.notGiven(row, column)) !== null;
   const col = grid.column(column);
   const who = grid.row(row);
   if (!col || !who) return <td />;
@@ -404,7 +407,7 @@ export function GradeBox({ row, column }: { row: string; column: string }) {
           cell.dropped ? "Dropped" : "",
         ].filter(Boolean)),
   ];
-  const label = cell ? lookText(look) : "not assigned, or not in the period then";
+  const label = cell ? lookText(look) : notGiven ? "Not given" : "not assigned, or not in the period then";
   return (
     <td
       role="gridcell"
@@ -413,10 +416,11 @@ export function GradeBox({ row, column }: { row: string; column: string }) {
       data-row={row}
       data-testid="grades-cell"
       data-status={look.status ?? undefined}
+      data-not-given={notGiven || undefined}
       tabIndex={mode ? 0 : -1}
       aria-selected={mode === "here" || mode === "typing"}
       aria-label={`${who.name}, ${col.title}: ${[label, ...notes].join(", ")}${look.entered ? ", entered by you" : ""}`}
-      title={cell ? undefined : "Not assigned, or not in the period then"}
+      title={cell || notGiven ? undefined : "Not assigned, or not in the period then"}
       className="grade-cell"
     >
       {mode === "typing" ? (
@@ -424,7 +428,7 @@ export function GradeBox({ row, column }: { row: string; column: string }) {
       ) : (
         <>
           <span className="grade-line" data-testid="grades-cell-text">
-            <span className={look.pct !== null || look.status ? "font-semibold" : "text-slate-600"}>{look.main}</span>
+            <span className={look.pct !== null || look.status ? "font-semibold" : "text-slate-600"}>{notGiven ? "Not given" : look.main}</span>
             {look.word && <span className="grade-word">{look.word}</span>}
           </span>
           {/* The space keeps a line's words apart from the one above, as in the cell's label. */}
@@ -435,7 +439,7 @@ export function GradeBox({ row, column }: { row: string; column: string }) {
             </span>
           ))}
           {look.entered && <i className="grade-mark" title="Entered by you" />}
-          {mode === "here" && cell && (
+          {mode === "here" && (cell || notGiven) && (
             <button type="button" tabIndex={-1} data-details="" aria-label="Details" aria-expanded={open} title="Details (Space)" className="grade-details">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinejoin="round" aria-hidden="true" className="size-4">
                 <path d="M4 5h16v14H4zM14 5v14" />

@@ -14,13 +14,14 @@ import { classGradesPath } from "@/lib/paths";
 // Export CSV show the same thing.
 
 type Choice = { id: string; label: string };
-type ListKey = "students" | "items" | "status" | "kind" | "category";
+type ListKey = "students" | "groups" | "items" | "status" | "kind" | "category";
 
 export function GradeFilterBar({
   courseId,
   view,
   filters: saved,
   students,
+  groups,
   items,
   categories,
   summary,
@@ -29,6 +30,8 @@ export function GradeFilterBar({
   view: { period: string | null; unit: string; all: boolean; semester: number | null };
   filters: GradeFilters;
   students: Choice[];
+  /** Lists, tables and teams, and work only some were given. */
+  groups: Choice[];
   items: Choice[];
   categories: Choice[];
   /** "3 of 29 students · 2 of 5 items", shown while a filter is on. */
@@ -46,6 +49,7 @@ export function GradeFilterBar({
     });
   const lists: { key: ListKey; label: string; choices: Choice[]; search?: string }[] = [
     { key: "students", label: "Students", choices: students, search: "Find a student" },
+    ...(groups.length > 0 ? [{ key: "groups" as const, label: "Groups", choices: groups, search: "Find a group" }] : []),
     { key: "items", label: "Items", choices: items, search: "Find a practice, lab or assessment" },
     { key: "status", label: "Status", choices: STATUS_FILTERS },
     { key: "kind", label: "Type", choices: KIND_FILTERS },

@@ -164,6 +164,7 @@ async function Grades({ courseId, query }: { courseId: string; query: GradesQuer
                 view={view}
                 filters={filters}
                 students={options.students}
+                groups={options.groups}
                 items={options.items}
                 categories={grades.setup.categories.map((c) => ({ id: c.id, label: c.name }))}
                 summary={`${shownStudents} of ${options.students.length} ${options.students.length === 1 ? "student" : "students"} · ${grades.columns.length} of ${options.items.length} ${options.items.length === 1 ? "item" : "items"}`}
@@ -182,7 +183,7 @@ async function Grades({ courseId, query }: { courseId: string; query: GradesQuer
               )}
               <p className="text-xs text-slate-500">
                 What you enter sits beside the student&rsquo;s own score, which is always kept. A score typed over theirs stays until you take it away; one typed where there was none gives way to their real score. A small corner mark means you entered it. To open a student&rsquo;s work, open the cell&rsquo;s details. <span className="max-sm:hidden sideways:hidden">Drag the right edge of a heading to make its column wider or narrower. </span>&ldquo;—&rdquo; means not assigned or not in the period
-                then. Columns follow the order of the unit. Filters hide rows and columns; they never change a grade or an average. Only this school year is shown.
+                then. &ldquo;Not given&rdquo; means you gave it to other students only: it never counts. Columns follow the order of the unit. Filters hide rows and columns; they never change a grade or an average. Only this school year is shown.
               </p>
             </>
           )}

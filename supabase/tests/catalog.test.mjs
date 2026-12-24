@@ -204,6 +204,10 @@ const RPCS = [
   // Admin › People (docs/admin-pages-design.md). check_sign_in runs before every request.
   'admin_people', 'admin_person', 'admin_set_sign_in', 'admin_sign_out_everywhere', 'admin_rename_person', 'admin_change_email', 'admin_set_admin',
   'check_sign_in',
+  // Who gets it, and student groups (docs/review/some-students.md).
+  'set_who_gets_it', 'change_who_gets_it', 'choose_who_next', 'set_dates_for_students', 'clear_dates_for_students',
+  'save_group_set', 'delete_group_set', 'save_groups', 'set_on_list', 'set_keep_apart', 'my_groups', 'pick_teams', 'pick_team',
+  'my_hand_in_group', 'set_group_member_score',
 ].sort();
 // The daily calendar sync has no session: anon, and each refuses without the sync key.
 // The hand-in phone (H2) has no session either: each refuses without a live code.
@@ -264,6 +268,8 @@ const RLS_HELPERS = [
   'can_see_hand_in', 'can_upload_hand_in', 'can_read_hand_in', 'can_remove_hand_in_file',
   // After a score: the points practice earned back (the student's own, or their teacher's view).
   'points_back',
+  // Who gets it: the student was given this work, and it's open for them.
+  'is_given', 'opens_for', 'open_to',
 ];
 // Called by the statistics views, which run as the signed-in teacher.
 const VIEW_HELPERS = [
@@ -302,14 +308,14 @@ after(async () => {
   await s.close();
 });
 
-test('155 tables, all with RLS enabled', async () => {
+test('167 tables, all with RLS enabled', async () => {
   const rows = await s.query(`select c.relname, c.relrowsecurity from pg_class c
     join pg_namespace n on n.oid = c.relnamespace where n.nspname = 'public' and c.relkind = 'r'`);
-  assert.equal(rows.length, 155);
+  assert.equal(rows.length, 167);
   assert.deepEqual(rows.filter((r) => !r.relrowsecurity).map((r) => r.relname), []);
 });
 
-test('RLS policies are SELECT-only and cover every table except the two wrong-code logs', async () => {
+test('RLS policies are SELECT-only and cover every table except the two wrong-code logs and what a teacher just chose', async () => {
   const nonSelect = await s.query(`select tablename, policyname, cmd from pg_policies
     where schemaname = 'public' and cmd <> 'SELECT'`);
   assert.deepEqual(nonSelect, []);
@@ -317,13 +323,13 @@ test('RLS policies are SELECT-only and cover every table except the two wrong-co
     where n.nspname = 'public' and c.relkind = 'r'
       and not exists (select 1 from pg_policies p where p.schemaname = 'public' and p.tablename = c.relname)
     order by 1`);
-  assert.deepEqual(uncovered.map((r) => r.relname), ['enrollment_code_attempts', 'hand_in_code_guesses']);
+  assert.deepEqual(uncovered.map((r) => r.relname), ['enrollment_code_attempts', 'hand_in_code_guesses', 'work_who_next']);
 });
 
-test('authenticated: SELECT on 148 tables (not calendar_feeds or parent_family_codes) + teacher_invitations without code_hash; no other table privilege', async () => {
+test('authenticated: SELECT on 159 tables (not calendar_feeds, parent_family_codes or work_who_next) + teacher_invitations without code_hash; no other table privilege', async () => {
   const full = await s.query(`select c.relname from pg_class c join pg_namespace n on n.oid = c.relnamespace
     where n.nspname = 'public' and c.relkind = 'r' and has_table_privilege('authenticated', c.oid, 'SELECT')`);
-  assert.equal(full.length, 148);
+  assert.equal(full.length, 159);
   assert.ok(!full.some((r) => ['calendar_feeds', 'enrollment_code_attempts', 'parent_family_codes', 'teacher_invitations'].includes(r.relname)));
   const cols = await s.query(`select column_name from information_schema.column_privileges
     where grantee = 'authenticated' and table_schema = 'public' and table_name = 'teacher_invitations'
@@ -360,7 +366,7 @@ test('anon and service_role: no table, column, sequence or private-schema access
   }
 });
 
-test('authenticated can execute exactly the 441 RPCs, 59 RLS helpers and 18 view helpers; no function is executable by PUBLIC', async () => {
+test('authenticated can execute exactly the 456 RPCs, 62 RLS helpers and 18 view helpers; no function is executable by PUBLIC', async () => {
   const rows = await s.query(`select n.nspname, p.proname from pg_proc p join pg_namespace n on n.oid = p.pronamespace
     where n.nspname in ('public', 'private') and has_function_privilege('authenticated', p.oid, 'EXECUTE')
     order by 1, 2`);
@@ -406,6 +412,9 @@ test('function security configuration', async () => {
     'private.log_grade_change',
     // Asked only inside can_see_content_item: what a linked parent may open.
     'private.family_can_read',
+    // Who gets it and groups: run inside a teacher's or a student's own change.
+    'private.hand_in_group', 'private.tg_group_work', 'private.tg_groups_follow_enrollment', 'private.tg_only_given',
+    'private.tg_member_score_worth', 'private.tg_share_grade', 'private.tg_share_stitch', 'private.tg_who_joins', 'private.tg_work_assigned', 'private.tg_work_unassigned',
     ...DEFERRED_TRIGGER_FUNCTIONS.map((n) => `private.${n}`),
   ].sort();
   assert.deepEqual(definers, expected);

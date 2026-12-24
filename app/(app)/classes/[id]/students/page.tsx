@@ -5,10 +5,15 @@ import { Suspense } from "react";
 import { ClassCodeCard } from "@/app/ui/class-code-card";
 import { ClassHeader, ClassSkeleton } from "@/app/ui/class-header";
 import { secondaryButtonClass } from "@/app/ui/form-styles";
+import { GroupsBoard } from "@/app/ui/groups-board";
 import { PeriodChips } from "@/app/ui/period-chips";
 import { StudentsRoster } from "@/app/ui/students-roster";
+import { ToastProvider } from "@/app/ui/toast";
 import { requireTeacher } from "@/lib/auth";
-import { classStudentsPath, managePeriodsPath, studentPath } from "@/lib/paths";
+import { getClassWork } from "@/lib/class-content";
+import { getGroups } from "@/lib/groups-data";
+import { workFor } from "@/lib/list-work";
+import { classGroupsPath, classStudentsPath, managePeriodsPath, studentPath } from "@/lib/paths";
 import { getClassStudents } from "@/lib/students";
 
 export const metadata: Metadata = {
@@ -23,10 +28,54 @@ export default function StudentsPage({ params, searchParams }: PageProps<"/class
     <main className="mx-auto max-w-7xl px-4 pb-8 sm:px-6 lg:px-10 lg:pb-10">
       <Suspense fallback={<ClassSkeleton />}>
         {Promise.all([params, searchParams]).then(([{ id }, query]) => (
-          <Students courseId={id} periodId={typeof query.period === "string" ? query.period : null} />
+          query.view === "groups" ? (
+            <Groups courseId={id} periodId={typeof query.period === "string" ? query.period : null} setId={typeof query.set === "string" ? query.set : null} />
+          ) : (
+            <Students courseId={id} periodId={typeof query.period === "string" ? query.period : null} />
+          )
         ))}
       </Suspense>
     </main>
+  );
+}
+
+/** The two sides of the tab. */
+function Views({ courseId, period, groups }: { courseId: string; period: string | null; groups: boolean }) {
+  return (
+    <nav className="segments" aria-label="Show">
+      <Link href={classStudentsPath(courseId, period)} aria-current={groups ? undefined : "page"} className="segment">
+        Class list
+      </Link>
+      <Link href={classGroupsPath(courseId, { period })} aria-current={groups ? "page" : undefined} className="segment">
+        Groups
+      </Link>
+    </nav>
+  );
+}
+
+/** Lab tables, project teams and the teacher's own lists, one period at a time (docs/some-students-design.md §4). */
+async function Groups({ courseId, periodId, setId }: { courseId: string; periodId: string | null; setId: string | null }) {
+  const user = await requireTeacher();
+  const content = await getClassWork(user.id, courseId);
+  if (!content) notFound();
+  const open = content.periods.filter((p) => !p.archived).map((p) => ({ id: p.id, label: p.label }));
+  const period = open.find((p) => p.id === periodId) ?? open[0] ?? null;
+  const data = period && (await getGroups(courseId, period.id));
+  const work = Object.fromEntries((data?.sets ?? []).filter((s) => s.kind === "list").map((s) => [s.id, s.groups[0]?.id ? workFor(content, period!.id, s.groups[0].id) : []]));
+  return (
+    <ToastProvider>
+      <div className="space-y-6">
+        <ClassHeader content={content} tab="students" />
+        {period && data ? (
+          <GroupsBoard views={<Views courseId={courseId} period={period.id} groups />} courseId={courseId} periods={open} period={period} data={data} selectedId={setId} work={work} now={new Date().getTime()} />
+        ) : (
+          <>
+            <Views courseId={courseId} period={null} groups />
+            <div className="empty-state px-5 py-6 text-sm">This class has no open periods. Add one from Manage periods first.</div>
+          </>
+        )}
+      </div>
+    </ToastProvider>
   );
 }
 
@@ -61,6 +110,7 @@ async function Students({ courseId, periodId }: { courseId: string; periodId: st
           />
         }
       />
+      <Views courseId={courseId} period={selected?.id ?? null} groups={false} />
 
       <section aria-labelledby="periods" className="space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-3">

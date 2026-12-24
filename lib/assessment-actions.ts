@@ -13,6 +13,7 @@ import { isSheetId } from "@/lib/reference-sheets/registry";
 import { isDate, meetingOn, nextDate, shortDate, zonesOf, type Meeting } from "@/lib/school-meetings";
 import { todayIn } from "@/lib/school-calendar";
 import { createClient } from "@/lib/supabase/server";
+import { assignTo, checkPeriodWho, type PeriodWho } from "@/lib/who-assign";
 
 // The assessment page (docs/one-page-builder-design.md §2–§5): making a
 // draft, its settings (saved as the teacher edits, so these don't refresh
@@ -259,7 +260,7 @@ export type PeriodRowInput = {
   rule: DueRule | null;
   /** This period's differences from the item (null: the item's settings). */
   settings: PeriodOverrides | null;
-};
+} & PeriodWho;
 
 const isIso = (v: unknown): v is string => typeof v === "string" && !Number.isNaN(Date.parse(v)) && /T.*(Z|[+-]\d\d:\d\d)$/.test(v);
 
@@ -300,32 +301,37 @@ function checkRow(r: PeriodRowInput): boolean {
  */
 export async function assignAssessment(courseId: string, testId: string, rows: PeriodRowInput[]): Promise<AssessmentResult & { assigned?: number; assignedIds?: string[] }> {
   await requireTeacher();
-  if (!isUuid(courseId) || !isUuid(testId) || !Array.isArray(rows) || rows.length === 0 || rows.length > 50 || !rows.every(checkRow)) return invalid;
+  if (!isUuid(courseId) || !isUuid(testId) || !Array.isArray(rows) || rows.length === 0 || rows.length > 50 || !rows.every((r) => checkRow(r) && checkPeriodWho(r))) return invalid;
   const supabase = await createClient();
   const { data: periods } = await supabase.from("classes").select("id, name, section").in("id", rows.map((r) => r.periodId));
   const labelFor = new Map((periods ?? []).map((p) => [p.id as string, (p.section as string | null) ?? (p.name as string)]));
   const failed: string[] = [];
+  const notes: string[] = [];
   const assignedIds: string[] = [];
   for (const r of rows) {
-    const { data: id, error } = await supabase.rpc("assign_assessment", {
-      p_assessment_id: testId,
-      p_class_id: r.periodId,
-      p_opens_at: r.opensAt,
-      p_due_at: r.dueAt,
-      p_grade_locks_at: r.locksAt,
-      p_after_lock: r.afterLock,
-      p_due_day: r.rule === "end_of_class" || r.rule === "start_of_class" ? r.dueDay : null,
-      p_due_rule: r.rule,
-      p_settings: r.settings,
-    });
+    const { id, error, datesError } = await assignTo(supabase, "test", testId, r.periodId, checkPeriodWho(r)!, () =>
+      supabase.rpc("assign_assessment", {
+        p_assessment_id: testId,
+        p_class_id: r.periodId,
+        p_opens_at: r.opensAt,
+        p_due_at: r.dueAt,
+        p_grade_locks_at: r.locksAt,
+        p_after_lock: r.afterLock,
+        p_due_day: r.rule === "end_of_class" || r.rule === "start_of_class" ? r.dueDay : null,
+        p_due_rule: r.rule,
+        p_settings: r.settings,
+      }),
+    );
     if (error) failed.push(`${labelFor.get(r.periodId) ?? "A period"}: ${saveError(error).error}`);
-    else if (typeof id === "string") assignedIds.push(id);
+    if (id) assignedIds.push(id);
+    if (datesError) notes.push(`${labelFor.get(r.periodId) ?? "A period"}: ${datesError}`);
   }
   refresh(courseId);
   const done = rows.length - failed.length;
   if (failed.length) {
     return { error: `${done > 0 ? `Assigned to ${done} of ${rows.length} periods. ` : ""}${failed.join(" ")}`, retry: false, assigned: done, assignedIds };
   }
+  if (notes.length) return { error: notes.join(" "), retry: false, assigned: done, assignedIds };
   return { ok: true, assigned: done, assignedIds, message: done === 1 ? "Assigned to 1 period" : `Assigned to ${done} periods` };
 }
 

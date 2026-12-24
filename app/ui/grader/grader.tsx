@@ -6,6 +6,7 @@ import type { PDFDocumentProxy } from "pdfjs-dist";
 import { ExcuseButton } from "@/app/ui/excuse-work";
 import { inputClass, primaryButtonClass, secondaryButtonClass, smallSecondaryButtonClass } from "@/app/ui/form-styles";
 import { GraderPage } from "@/app/ui/grader/grader-page";
+import { GroupScores } from "@/app/ui/grader/group-scores";
 import { useSaver, type SaveState } from "@/app/ui/grader/use-saver";
 import { OwnScore } from "@/app/ui/rubric/own-score";
 import { AllRows, RowsState, ScoreRows } from "@/app/ui/rubric/score-rows";
@@ -41,9 +42,11 @@ import {
   saveHandInGrade,
   saveHandInMark,
   saveTeacherComment,
+  setGroupMemberScore,
   teacherCopyDataAction,
 } from "@/lib/grader-actions";
 import { drawPage, firstPage, openPdf } from "@/lib/grader-pdf";
+import { setWorkExcused } from "@/lib/excuse-actions";
 import { setLateWaiver } from "@/lib/late-policy-actions";
 import { DOWNLOAD_FAILED, safeFileName, saveFile, teacherCopy } from "@/lib/hand-in/download";
 
@@ -353,6 +356,8 @@ export function Grader({
         if (newest) setRoster((r) => r.map((s) => (s.studentId === student ? { ...s, graded: done } : s)));
         // The kept score is gone, so this student has the new rubric now.
         if (was?.kept && !was.regrade && !next.done) void startOver(async () => ({ ok: true }));
+        // Graded again: a student's own score has moved to what the work is worth now.
+        if (was?.regrade && done && work.group?.members.some((m) => m.own !== null)) void startOver(async () => ({ ok: true }));
       },
       delay,
     );
@@ -362,6 +367,35 @@ export function Grader({
           { ...was, note: next.note, regrade: { points: next.points, comments: next.comments, own_total: next.own } }
         : { points: next.points, comments: next.comments, total: next.done ? next.total : null, own: next.own, note: next.note, gradedAt: was?.gradedAt ?? null, kept: was?.regrade || !next.done ? null : (was?.kept ?? null), regrade: null },
     });
+  };
+
+  // ---- One student in a group ----
+  const saveOwn = (id: string, own: number | null) => {
+    if (!work?.group) return;
+    const vid = work.version.id;
+    saver.save(
+      `member:${vid}:${id}`,
+      async () => {
+        const r = await setGroupMemberScore(vid, id, own);
+        if (!r.ok) throw new Error(r.error);
+      },
+      own === null ? 0 : 600,
+    );
+    remember({ group: { ...work.group, members: work.group.members.map((m) => (m.id === id ? { ...m, own } : m)) } });
+  };
+  const takeOut = async (id: string, out: boolean): Promise<string | null> => {
+    if (!work?.group) return null;
+    const { group, studentId } = work;
+    try {
+      const r = await setWorkExcused(courseId, activityId, id, out, true);
+      if (r.error) return r.error;
+    } catch {
+      return "Couldn't save. Check your connection and try again.";
+    }
+    const members = group.members.map((m) => (m.id === id ? { ...m, out } : m));
+    remember({ group: { ...group, members } });
+    setRoster((r) => r.map((s) => (s.studentId === studentId ? { ...s, excused: members.every((m) => m.out) } : s)));
+    return null;
   };
 
   // ---- Saved comments ----
@@ -660,6 +694,9 @@ export function Grader({
             courseId={courseId}
             assignmentId={assignmentOf(work.studentId)}
             excuse={{ activityId, title: handIn.title, name: name(work.studentId) }}
+            hide={hide}
+            onOwn={saveOwn}
+            onOut={takeOut}
             save={sendScore}
             startOver={async (change) => {
               const problem = await startOver(change);
@@ -846,7 +883,7 @@ export function Grader({
 
           {next && (
             <button type="button" className={`${primaryButtonClass} w-full justify-center`} onClick={() => step(1)} data-testid="grader-next-student">
-              Next student: {name(next.studentId)}
+              Next {next.group ? "group" : "student"}: {name(next.studentId)}
             </button>
           )}
         </aside>
@@ -955,17 +992,20 @@ function LateLine({
           className="text-xs font-medium text-brand-700 hover:underline disabled:cursor-not-allowed disabled:text-slate-500"
           onClick={() =>
             start(async () => {
-              const r = await setLateWaiver(courseId, "handin", assignmentId, work.studentId, !work.lateWaived);
-              if (r.error) {
-                setError(r.error);
-                return;
+              // A group's is one hand-in: everyone's, or nobody's.
+              for (const id of work.group?.members.map((m) => m.id) ?? [work.studentId]) {
+                const r = await setLateWaiver(courseId, "handin", assignmentId, id, !work.lateWaived);
+                if (r.error) {
+                  setError(r.error);
+                  return;
+                }
               }
               setError(null);
               onChange();
             })
           }
         >
-          {pending ? "Saving…" : work.lateWaived ? "Take the late points off again" : "Waive late deduction"}
+          {pending ? "Saving…" : work.lateWaived ? "Take the late points off again" : `Waive late deduction${work.group ? " for everyone in the group" : ""}`}
         </button>
       )}
       {error && (
@@ -988,6 +1028,9 @@ function ScorePanel({
   courseId,
   assignmentId,
   excuse,
+  hide,
+  onOwn,
+  onOut,
   save,
   reload,
   startOver,
@@ -998,6 +1041,10 @@ function ScorePanel({
   courseId: string;
   assignmentId: string;
   excuse: { activityId: string; title: string; name: string };
+  hide: boolean;
+  /** One student in a group: their own score, and "wasn't there". */
+  onOwn: (id: string, own: number | null) => void;
+  onOut: (id: string, out: boolean) => Promise<string | null>;
   save: ScoreSave;
   /** Loads the student again; excused: when that's what changed. */
   reload: (excused?: boolean) => void;
@@ -1067,7 +1114,8 @@ function ScorePanel({
   const sum = rowsSum(points);
   const every = rubric !== null && rowsLeft(rubric, points) === 0;
   const final = typed !== null && (every || older) ? typed : sum;
-  const first = excuse.name.split(" ")[0];
+  const group = work.group;
+  const first = group ? group.name : excuse.name.split(" ")[0];
   const box = (label: string) => (
     <div className="flex items-center gap-2">
       <label htmlFor="grader-total" className="text-sm font-medium text-slate-800">
@@ -1094,16 +1142,19 @@ function ScorePanel({
     <fieldset disabled={!ready || switching} className="min-w-0">
       <section className="space-y-3" aria-labelledby="score-heading">
         <div className="flex items-baseline justify-between gap-3">
-          <h2 id="score-heading" className="min-w-0 text-base font-semibold text-slate-900">
-            {rubric ? rubric.name || "Rubric" : "Score"}
-          </h2>
+          <div className="min-w-0">
+            <h2 id="score-heading" className="text-base font-semibold text-slate-900">
+              {rubric ? rubric.name || "Rubric" : group ? "Group’s score" : "Score"}
+            </h2>
+            {group && <p className="text-sm text-slate-600">{hide ? "One hand-in for the group" : `Handed in by ${group.by}`}</p>}
+          </div>
           <span className={`shrink-0 text-xs font-medium ${graded ? "text-emerald-700" : "text-slate-500"}`} data-testid="grader-graded">
             {graded ? "✓ Graded" : "Not graded yet"}
           </span>
         </div>
         {by.kept && handIn.rubric && (
           <div className="message message-info flex-wrap" data-testid="kept-rubric">
-            <p className="min-w-0 flex-1">You changed the rubric after this was graded. This student kept their score, out of {num(outOf)}.</p>
+            <p className="min-w-0 flex-1">You changed the rubric after this was graded. {group ? "This group" : "This student"} kept their score, out of {num(outOf)}.</p>
             <button type="button" className={smallSecondaryButtonClass} onClick={() => change(true)}>
               Use the new rubric
             </button>
@@ -1181,14 +1232,25 @@ function ScorePanel({
             {error}
           </p>
         )}
+        {group && (
+          <GroupScores
+            members={group.members}
+            nameOf={(m) => (hide ? `Student ${group.members.indexOf(m) + 1}` : m.name)}
+            total={byRubric ? (every || older ? final : null) : typed}
+            most={Math.max(outOf, (byRubric ? final : typed) ?? 0)}
+            outOf={outOf}
+            onOwn={onOwn}
+            onOut={onOut}
+          />
+        )}
         <LateLine work={work} courseId={courseId} assignmentId={assignmentId} onChange={() => reload()} />
-        <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-slate-700" data-testid="grader-excuse">
+        {!group && <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-slate-700" data-testid="grader-excuse">
           <span>{work.excused ? "Excused: this doesn't count toward their grade, whatever you score it." : ""}</span>
           <ExcuseButton courseId={courseId} {...excuse} studentId={work.studentId} excused={work.excused} onDone={reload} />
-        </div>
+        </div>}
         <div>
           <label htmlFor="grader-note" className="text-sm font-medium text-slate-800">
-            Note to the student
+            Note to the {group ? "group" : "student"}
           </label>
           <textarea
             id="grader-note"

@@ -29,6 +29,10 @@ export type TeacherHandIn = {
   /** What students can hand in, and what the class starts new hand-ins with. */
   fileTypes: FileType[];
   classFileTypes: FileType[];
+  /** The tables or teams that hand in together; null: each student hands in their own. */
+  groupSetId: string | null;
+  /** The class's tables and teams, to choose from. */
+  groupSets: { id: string; name: string }[];
   archived: boolean;
   /** "When do students see scores?": "class" follows the class's setting for tests. */
   resultsRelease: ResultsReleaseChoice;
@@ -56,6 +60,8 @@ export type HandInPeriodRow = {
 export type HandInStudentRow = {
   studentId: string;
   name: string;
+  /** The group it was handed in for. */
+  group: string | null;
   periodId: string;
   assignmentId: string;
   /** Their own later due time, if the teacher gave one. */
@@ -102,8 +108,8 @@ export async function getHandInPage(content: ClassContent, handInId: string): Pr
   const everyone = await createClient({ showTestStudent: true });
   const periodIds = placed.assignments.map((a) => a.periodId);
   const assignmentIds = placed.assignments.map((a) => a.id);
-  const [item, course, cells, own, anyPage, scores, released, defaults, use] = await Promise.all([
-    supabase.from("hand_ins").select("id, title, instructions, instructions_html, points, photo_sharpness, file_types, results_release, archived_at").eq("id", handInId).maybeSingle(),
+  const [item, course, cells, own, anyPage, scores, released, defaults, use, sets] = await Promise.all([
+    supabase.from("hand_ins").select("id, title, instructions, instructions_html, points, photo_sharpness, file_types, results_release, archived_at, group_set_id").eq("id", handInId).maybeSingle(),
     supabase.from("courses").select("photo_sharpness, hand_in_file_types").eq("id", content.course.id).maybeSingle(),
     assignmentIds.length
       ? supabase
@@ -130,8 +136,9 @@ export async function getHandInPage(content: ClassContent, handInId: string): Pr
       : Promise.resolve({ data: [], error: null }),
     supabase.rpc("course_defaults_of", { p_course_id: content.course.id }),
     supabase.from("hand_in_rubrics").select("rubric_id, rubric, sets_score, show_before, show_total, self_score").eq("hand_in_id", handInId).maybeSingle(),
+    supabase.from("student_group_sets").select("id, name").eq("course_id", content.course.id).neq("kind", "list").order("created_at").order("id"),
   ]);
-  if (item.error || course.error || cells.error || own.error || anyPage.error || scores.error || released.error || defaults.error || use.error || !item.data) {
+  if (item.error || course.error || cells.error || own.error || anyPage.error || scores.error || released.error || defaults.error || use.error || sets.error || !item.data) {
     throw new Error("Could not load this hand-in.");
   }
   const scoreOf = new Map(
@@ -157,16 +164,17 @@ export async function getHandInPage(content: ClassContent, handInId: string): Pr
   // The latest versions' files: the PDF once made, else the pages' photos.
   const versionIds = active.map((c) => c.version_id as string | null).filter((v): v is string => !!v);
   const [versions, pages, grades] = await Promise.all([
-    versionIds.length ? supabase.from("hand_in_versions").select("id, pdf_path").in("id", versionIds) : Promise.resolve({ data: [], error: null }),
+    versionIds.length ? supabase.from("hand_in_versions").select("id, pdf_path, group_name").in("id", versionIds) : Promise.resolve({ data: [], error: null }),
     versionIds.length
       ? supabase.from("hand_in_pages").select("version_id, path, position").in("version_id", versionIds).order("position")
       : Promise.resolve({ data: [], error: null }),
     versionIds.length
-      ? supabase.from("hand_in_grades").select("version_id, rubric_points, scored_with, total, own_total, graded_at").in("version_id", versionIds)
+      ? supabase.from("hand_in_grades").select("version_id, rubric_points, scored_with, total, own_total, member_total, graded_at").in("version_id", versionIds)
       : Promise.resolve({ data: [], error: null }),
   ]);
   if (versions.error || pages.error || grades.error) throw new Error("Could not load this hand-in's files.");
   const pdfFor = new Map((versions.data ?? []).filter((v) => v.pdf_path).map((v) => [v.id as string, v.pdf_path as string]));
+  const groupFor = new Map((versions.data ?? []).map((v) => [v.id as string, (v.group_name as string | null) ?? null]));
   const unstitched = new Set(versionIds.filter((v) => !pdfFor.has(v)));
   const pageRows = (pages.data ?? []).filter((p) => unstitched.has(p.version_id as string));
   const paths = [...pdfFor.values(), ...pageRows.map((p) => p.path as string)];
@@ -182,6 +190,8 @@ export async function getHandInPage(content: ClassContent, handInId: string): Pr
     const scored = g?.scored_with ? readRubric((g.scored_with as { rubric?: unknown }).rubric) : (rubric?.rubric ?? null);
     if (!g || !scored) return null;
     const points = rowPoints(scored, g.rubric_points);
+    // One student's own score instead of the group's.
+    if (g.member_total !== null) return { rubric: scored, points, gave: overridden(scored, points, Number(g.member_total)) };
     return { rubric: scored, points, gave: g.own_total === null || g.total === null ? null : overridden(scored, points, Number(g.total)) };
   };
   const ownDue = new Map((own.data ?? []).map((o) => [`${o.assignment_id}:${o.student_id}`, (o.due_at as string | null) ?? null]));
@@ -193,6 +203,7 @@ export async function getHandInPage(content: ClassContent, handInId: string): Pr
       return {
         studentId: c.student_id as string,
         name: names.get(c.student_id as string) ?? "A student",
+        group: vid ? (groupFor.get(vid) ?? null) : null,
         periodId: c.class_id as string,
         assignmentId: c.hand_in_assignment_id as string,
         ownDueAt: ownDue.get(`${c.hand_in_assignment_id}:${c.student_id}`) ?? null,
@@ -226,6 +237,8 @@ export async function getHandInPage(content: ClassContent, handInId: string): Pr
       classSharpness: ((course.data?.photo_sharpness as Sharpness | undefined) ?? "normal") as Sharpness,
       fileTypes: cleanFileTypes(item.data.file_types) ?? FIRST_FILE_TYPES,
       classFileTypes: cleanFileTypes(course.data?.hand_in_file_types) ?? FIRST_FILE_TYPES,
+      groupSetId: (item.data.group_set_id as string | null) ?? null,
+      groupSets: (sets.data ?? []).map((s) => ({ id: s.id as string, name: s.name as string })),
       archived: item.data.archived_at !== null,
       resultsRelease: ((item.data.results_release as HandInRelease | null) ?? "class") as ResultsReleaseChoice,
       classRelease,

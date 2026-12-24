@@ -1,3 +1,5 @@
+import { WhoProvider } from "@/app/ui/who";
+import { getWho } from "@/lib/who-data";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { OnlyTestStudent } from "@/app/ui/only-test-student";
@@ -53,7 +55,7 @@ async function HandIn({ courseId, handInId, tab, isNew }: { courseId: string; ha
   const semester = await getItemSemester(page.activityId);
   const now = new Date().getTime();
   const whenItOpens = whenOpen(periods, now);
-  const work = await getOpenWork("handin", handIn.id);
+  const [work, whoData] = await Promise.all([getOpenWork("handin", handIn.id), getWho(courseId, "handin", handIn.id, periods.map((p) => p.id))]);
   const unit = content.units.find((u) => u.id === page.unitId);
   const taken = new Set(periods.map((p) => p.periodId));
   const unassigned = content.periods.filter((p) => !p.archived && !taken.has(p.id)).map((p) => ({ id: p.id, label: p.label }));
@@ -111,38 +113,40 @@ async function HandIn({ courseId, handInId, tab, isNew }: { courseId: string; ha
         who={seenBy(periods.filter((r) => !r.archived && Date.parse(r.opensAt) <= now).map((r) => r.label))}
         work={work}
       >
-        <HandInBuilder
-          key={periods.map((p) => `${p.id}:${p.archived}`).join()}
-          courseId={courseId}
-          breadcrumb={
-            <nav aria-label="Breadcrumb" className="flex flex-wrap items-center gap-1.5 text-sm text-slate-600">
-              <Link href={classPath(courseId)} className="font-medium hover:text-slate-900">
-                {content.course.name}
-              </Link>
-              <span aria-hidden>/</span>
-              <Link href={classUnitsPath(courseId)} className="font-medium hover:text-slate-900">
-                {unit?.title ?? "No unit"}
-              </Link>
-              <span aria-hidden>/</span>
-              <span className="text-slate-900">Hand-in</span>
-            </nav>
-          }
-          handIn={handIn}
-          notice={started && !handIn.archived ? await OnlyTestStudent({ kind: "handin", itemId: handIn.id, periods: content.periods }) : null}
-          periods={periods}
-          unassigned={unassigned}
-          canvasDue={canvasDue}
-          students={students}
-          activityId={page.activityId}
-          semester={semester}
-          categories={grading.categories}
-          categoryId={grading.categoryId}
-          initialTab={parseHandInTab(tab, periods.length > 0)}
-          isNew={isNew}
-          showTip={!tutorials.has("autosave_tip")}
-          more={more}
-          rowActions={rowActions}
-        />
+        <WhoProvider kind="handin" title={handIn.title} data={whoData}>
+          <HandInBuilder
+            key={periods.map((p) => `${p.id}:${p.archived}`).join()}
+            courseId={courseId}
+            breadcrumb={
+              <nav aria-label="Breadcrumb" className="flex flex-wrap items-center gap-1.5 text-sm text-slate-600">
+                <Link href={classPath(courseId)} className="font-medium hover:text-slate-900">
+                  {content.course.name}
+                </Link>
+                <span aria-hidden>/</span>
+                <Link href={classUnitsPath(courseId)} className="font-medium hover:text-slate-900">
+                  {unit?.title ?? "No unit"}
+                </Link>
+                <span aria-hidden>/</span>
+                <span className="text-slate-900">Hand-in</span>
+              </nav>
+            }
+            handIn={handIn}
+            notice={started && !handIn.archived ? await OnlyTestStudent({ kind: "handin", itemId: handIn.id, periods: content.periods }) : null}
+            periods={periods}
+            unassigned={unassigned}
+            canvasDue={canvasDue}
+            students={students}
+            activityId={page.activityId}
+            semester={semester}
+            categories={grading.categories}
+            categoryId={grading.categoryId}
+            initialTab={parseHandInTab(tab, periods.length > 0)}
+            isNew={isNew}
+            showTip={!tutorials.has("autosave_tip")}
+            more={more}
+            rowActions={rowActions}
+          />
+        </WhoProvider>
       </SaveChanges>
     </ToastProvider>
   );

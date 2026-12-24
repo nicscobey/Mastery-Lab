@@ -2,7 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { Fragment, useMemo, useState, useTransition } from "react";
-import { DateTimeInput } from "@/app/ui/assessment-periods";
+import { DateTimeInput } from "@/app/ui/date-time-input";
 import { inputClass, secondaryButtonClass } from "@/app/ui/form-styles";
 import { LocalTime } from "@/app/ui/local-time";
 import { MessageStudents } from "@/app/ui/message-students";
@@ -44,6 +44,7 @@ export function ResultsPanel({
   watchCounts,
   now,
   teacherEmail,
+  notGiven,
 }: {
   courseId: string;
   video: TeacherVideo;
@@ -54,6 +55,8 @@ export function ResultsPanel({
   watchCounts: number[][];
   now: number;
   teacherEmail: string | null;
+  /** Who wasn't given it, by period. */
+  notGiven?: Record<string, React.ReactNode>;
 }) {
   const [period, setPeriod] = useState("all");
   const [openRow, setOpenRow] = useState<string | null>(null);
@@ -216,6 +219,7 @@ export function ResultsPanel({
           </div>
         </>
       )}
+      {notGiven && periods.filter((p) => period === "all" || p.periodId === period).map((p) => <Fragment key={p.id}>{notGiven[p.id]}</Fragment>)}
     </div>
   );
 }

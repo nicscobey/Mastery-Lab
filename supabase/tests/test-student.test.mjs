@@ -38,7 +38,12 @@ const READS_ENROLLMENTS = [
   'public.student_class_grade', 'public.student_emails', 'public.student_parents', 'public.student_star_weeks',
   'public.teacher_class_posts', 'public.teacher_dated_work', 'public.teacher_day', 'public.unassign_period',
   'public.work_to_grade',
-];
+  // Give the Test student everything, or are only about students in a group (20270801120000 on).
+  'private.hand_in_group', 'private.my_pick_period', 'private.tg_groups_follow_enrollment',
+  'private.tg_who_joins', 'private.tg_work_assigned', 'public.change_who_gets_it', 'public.choose_who_next',
+  'public.my_groups', 'public.my_hand_in_group', 'public.save_groups', 'public.set_dates_for_students',
+  'public.set_keep_apart', 'public.set_on_list', 'public.set_who_gets_it',
+].sort();
 
 let s;
 let admin;

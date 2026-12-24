@@ -27,6 +27,7 @@ import { KindTag } from "@/app/ui/kind-tag";
 import { getWatchList } from "@/lib/dashboard";
 import { getMyOverview } from "@/lib/class-overview-data";
 import { getCoursePeriodRace } from "@/lib/game-data";
+import { getMyGroups } from "@/lib/my-groups-data";
 import { NO_FILTERS } from "@/lib/grade-filters";
 import { getWorkToGrade } from "@/lib/needs-grading-data";
 import { leftText } from "@/lib/semester-close";
@@ -411,7 +412,7 @@ async function StudentClass({ userId, id, unit, view }: { userId: string; id: st
   if (found.kind === "period") redirect(classPath(found.courseId));
   if (found.status !== "active") return <StudentClassGone name={found.name} archived={found.status === "archived"} />;
   if (unit || view) redirect(classWorkPath(id, { unit, view }));
-  const [courses, overview, posts] = await Promise.all([getStudentCourses(userId), getMyOverview(id), getMyClassNews()]);
+  const [courses, overview, posts, groups] = await Promise.all([getStudentCourses(userId), getMyOverview(id), getMyClassNews(), getMyGroups()]);
   const course = courses.find((c) => c.id === id);
   if (!course || !overview) notFound();
   const news = posts.filter((p) => p.courseIds.includes(id));
@@ -426,7 +427,7 @@ async function StudentClass({ userId, id, unit, view }: { userId: string; id: st
           </div>
         )}
       </ToastProvider>
-      <StudentOverview course={course} overview={overview} />
+      <StudentOverview course={course} overview={overview} groups={groups.filter((g) => g.courseId === id)} />
     </>
   );
 }

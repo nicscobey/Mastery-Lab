@@ -211,8 +211,8 @@ Leave the year out of dates in the current school year.
   full rubrics (2026-12-23, item 2; **fourth in Nic's order**), part credit for
   units and sig figs (2026-12-18, item 5), and what's left of changing grades (Canvas course
   features, item 4; 2026-12-09, item 1).
-- [ ] **Give work to only some students,** and student groups ("Designed as one" ›
-  4).
+- [x] **Give work to only some students,** and student groups ("Designed as one" ›
+  4): built 2026-12-24 (`docs/some-students-design.md`).
 - [ ] **Co-teachers and private notes** (Canvas course features, item 6).
 - [x] **Help** ("Designed as one" › 7). Built 2026-12-24, not live yet:
   `docs/review/help-button.md`.
@@ -386,15 +386,15 @@ opens. Built separately, these could contradict each other.
 **Only some students, practice what you missed, and groups** (agreed with Nic
 2026-12-21; groups students make, Nic 2026-12-22)
 
-- Give work to only some students (make-up tests, other versions):
-  "Who gets it: Everyone in the period / Only these students".
+- Give work to only some students (make-up tests, other versions), with different
+  dates for some: **built 2026-12-24** (`docs/some-students-design.md`).
 - "Practice what you missed" after a quiz or test: **built 2026-12-24**
   (`docs/after-score-design.md`). The teacher chooses on each one, with a course
   default, whether it's on and whether it earns points back. Later: the same after
   practice, labs and typed-in scores, if teachers ask.
-- Student groups (lab tables), with one hand-in or lab per group.
-- **Student groups:** let students make their own (extends "Student groups"
-  under Canvas course features).
+- Student groups (lab tables, teams students pick, lists only the teacher sees),
+  with one hand-in for a group: **built 2026-12-24** (same design). Later, if teachers
+  ask: one 3D lab for a group.
 
 **Next steps: different next work depending on the score** (Nic, 2026-12-22, was
 item 5; Canvas calls it "Mastery Paths")

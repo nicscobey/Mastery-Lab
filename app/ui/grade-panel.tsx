@@ -10,12 +10,15 @@ import { AcceptLateWork } from "@/app/ui/lab-assignment-forms";
 import { LocalTime } from "@/app/ui/local-time";
 import { CloseIcon } from "@/app/ui/pop-up";
 import { RichContent } from "@/app/ui/rich-content";
+import { useToast } from "@/app/ui/toast";
+import { withTakeAway } from "@/app/ui/who";
 import { cellGrade } from "@/lib/class-grade";
 import { canEnter, cellLook, editText, latePointsFor, lookText, readTyped, STATUS_WORDS, wholeScore, type Status } from "@/lib/grade-entry";
 import { gradeDetails } from "@/lib/grade-entry-actions";
 import type { At } from "@/lib/grade-grid";
 import { percent, scoreText, type GradeCell, type ShownAs } from "@/lib/grades";
 import { markOf, noScore } from "@/lib/score-changes";
+import { giveWork } from "@/lib/who-actions";
 
 // The details of one grade, beside the gradebook (a sheet from the bottom on
 // phones): the score, the status, a note to the student, their work, and what
@@ -86,7 +89,11 @@ export function GradePanel({ at, onClose }: { at: At; onClose: () => void }) {
       <div className="grade-panel-body">
         <KindTag kind={column.kind} />
         {!cell ? (
-          <p className="text-sm text-slate-600">{row.name} wasn&rsquo;t given this.</p>
+          grid.notGiven(at.row, at.column) ? (
+            <NotGiven at={at} assignmentId={grid.notGiven(at.row, at.column)!} first={first} />
+          ) : (
+            <p className="text-sm text-slate-600">This isn&rsquo;t assigned to {first}&rsquo;s period, or {first} wasn&rsquo;t in it then.</p>
+          )
         ) : editable ? (
           <Entering at={at} cell={cell} show={show} first={first} />
         ) : (
@@ -107,9 +114,79 @@ export function GradePanel({ at, onClose }: { at: At; onClose: () => void }) {
           </Link>
         )}
         {editable && <NoteAndHistory at={at} show={show} first={first} status={status} />}
+        {cell && !row.isTest && <TakeAway at={at} cell={cell} first={first} />}
       </div>
     </aside>
   );
+}
+
+/** Work this student wasn't given: why it doesn't count, and a way to give it to them. */
+function NotGiven({ at, assignmentId, first }: { at: At; assignmentId: string; first: string }) {
+  const grid = useGrid();
+  const { busy, error, change } = useGiving(at, assignmentId);
+  return (
+    <div className="space-y-3 text-sm" data-testid="not-given">
+      <p className="text-base font-bold">Not given</p>
+      <p className="text-slate-600">
+        {first} wasn&rsquo;t given this, so it doesn&rsquo;t count in {first}&rsquo;s grade.
+      </p>
+      <button type="button" className={smallSecondaryButtonClass} disabled={busy} onClick={() => void change(true, `${grid.row(at.row).name} has it now.`)}>
+        {busy ? "Giving it…" : `Give it to ${first}`}
+      </button>
+      {error && (
+        <p role="alert" className="font-semibold text-red-800">
+          {error}
+        </p>
+      )}
+    </div>
+  );
+}
+
+function TakeAway({ at, cell, first }: { at: At; cell: GradeCell; first: string }) {
+  const grid = useGrid();
+  const { busy, error, change } = useGiving(at, cell.assignmentId);
+  return (
+    <div className="border-t border-slate-200 pt-3 text-sm">
+      <button type="button" className={smallSecondaryButtonClass} disabled={busy} onClick={() => void change(false, `${grid.row(at.row).name} doesn't have it any more.`)}>
+        {busy ? "Taking it away…" : `Take it away from ${first}`}
+      </button>
+      {error && (
+        <p role="alert" className="mt-2 font-semibold text-red-800">
+          {error}
+        </p>
+      )}
+    </div>
+  );
+}
+
+/** Gives one item to one student, or takes it away, with Undo. */
+function useGiving(at: At, assignmentId: string) {
+  const grid = useGrid();
+  const toast = useToast();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const { studentId } = grid.row(at.row);
+  const { kind, title } = grid.column(at.column);
+  const send = (give: boolean, take: boolean) => giveWork(grid.data.courseId, kind, assignmentId, [studentId], give, take);
+  async function change(give: boolean, said: string) {
+    setBusy(true);
+    setError(null);
+    const r = await withTakeAway((take) => send(give, take), title);
+    setBusy(false);
+    if (r.error) return setError(r.error);
+    if (!r.saved) return;
+    grid.reload();
+    toast({
+      message: said,
+      undo: () => {
+        void send(!give, true).then((back) => {
+          if (back.error) toast({ message: back.error });
+          grid.reload();
+        });
+      },
+    });
+  }
+  return { busy, error, change };
 }
 
 const STATUSES: Status[] = ["none", "late", "missing", "excused"];

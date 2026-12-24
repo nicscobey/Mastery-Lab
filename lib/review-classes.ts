@@ -1,6 +1,7 @@
 import { io } from "next/cache";
 import type { PlanClass } from "@/lib/apply-to-classes";
 import type { SyncClass } from "@/lib/objective-sync";
+import { notGivenIn } from "@/lib/not-given";
 import { classLabel } from "@/lib/paths";
 import { allowedSheets, type SheetId } from "@/lib/reference-sheets/registry";
 import type { AssignmentSummary, ReviewObjective } from "@/lib/reviews";
@@ -49,7 +50,7 @@ export async function getReviewClasses(
   const everyone = await createClient({ showTestStudent: true });
   const ids = assignments.map((a) => a.id);
   const classIds = [...new Set(assignments.map((a) => a.classId))];
-  const [settings, objectives, progress, enrollments, summary, deadlines, changes, results, watch, struggling, titles, ...attempts] =
+  const [settings, objectives, progress, enrollments, summary, deadlines, changes, results, watch, struggling, titles, notGiven, ...attempts] =
     await Promise.all([
       supabase.from("assignments").select("id, reference_sheet_ids, first_finalized_at, questions_per_attempt").in("id", ids),
       allRows(() =>
@@ -71,11 +72,12 @@ export async function getReviewClasses(
       supabase.from("student_struggling").select("assignment_id, student_id").in("assignment_id", ids),
       // Titles for class objectives that have since left the review (or been archived).
       allRows(() => supabase.from("learning_objectives").select("id, code, title").order("id")),
+      notGivenIn(supabase, ids),
       ...ids.map((id) =>
         everyone.from("practice_attempts").select("id", { count: "exact", head: true }).eq("assignment_id", id),
       ),
     ]);
-  for (const r of [settings, objectives, progress, enrollments, summary, deadlines, changes, results, watch, struggling, titles, ...attempts]) {
+  for (const r of [settings, objectives, progress, enrollments, summary, deadlines, changes, results, watch, struggling, titles, notGiven, ...attempts]) {
     if (r.error) throw new Error("Could not load this review's classes.");
   }
 
@@ -92,9 +94,9 @@ export async function getReviewClasses(
     const s = settingsFor.get(a.id);
     const links = (objectives.data ?? []).filter((o) => o.assignment_id === a.id);
     const objectiveIds = links.map((o) => o.objective_id);
-    const rows = (progress.data ?? []).filter((p) => p.assignment_id === a.id);
+    const rows = (progress.data ?? []).filter((p) => p.assignment_id === a.id && !notGiven.data.has(`${a.id}:${p.student_id}`));
     const pctFor = new Map(rows.map((p) => [p.student_id, Number(p.current_pct)]));
-    const students = studentsIn.get(a.classId) ?? [];
+    const students = (studentsIn.get(a.classId) ?? []).filter((s) => !notGiven.data.has(`${a.id}:${s}`));
     const started = students.map((st) => pctFor.get(st)).filter((p) => p !== undefined) as number[];
     const hasAttempts = (attempts[i].count ?? 0) > 0;
     const gradesFinalized = Boolean(s?.first_finalized_at);
