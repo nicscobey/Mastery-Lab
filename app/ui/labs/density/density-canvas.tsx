@@ -159,6 +159,7 @@ export function DensityCanvas(props: DensityCanvasProps) {
               at={props.readingAnchor.at === "balance" ? BALANCE_RIGHT : new THREE.Vector3(SPOTS.cylinder.x + CYLINDER_100.rOuter, cylinderLevelY(level), SPOTS.cylinder.z)}
               el={props.readingAnchor.el}
               dx={props.readingAnchor.at === "balance" ? 24 : 28}
+              elseBelow={props.readingAnchor.at === "cylinder"}
             />
           )}
           {props.choiceAnchor && <ScreenAnchor at={SPOTS.cylinder.clone().setY(HEIGHTS.cylinder)} el={props.choiceAnchor} dx={50} dy={-20} />}
