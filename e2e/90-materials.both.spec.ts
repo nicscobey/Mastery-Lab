@@ -232,6 +232,8 @@ test("9. Find: what changed last, names, words inside, other words, pages, stude
   await shot("find-open");
 
   await finder().fill("molar");
+  // Its questions come a moment later, and don't push the hand-in off the list.
+  await expect(found("Molar mass question").first()).toBeVisible();
   await expect(found("Molar mass hand-in")).toBeVisible();
   await expect(found("Molar forces practice")).toContainText(c.otherName);
   await shot("find-molar");
@@ -325,11 +327,11 @@ test("12. a helper finds the work they grade, and not what's for making the clas
   await h.context().close();
 });
 
-test("13. last year's closed class: Find says which year, and Materials only opens things", async () => {
+test("13. an earlier year's closed class: Find says which year, and Materials only opens things", async () => {
   await page.setViewportSize({ width: 1280, height: 900 });
   await page.goto(url("/units"));
   await finder().fill("sand");
-  await expect(found("Density of sand practice")).toContainText(`${c.courseName}, 2025–26`);
+  await expect(found("Density of sand practice")).toContainText(`${c.courseName}, 2024–25`);
   await page.goto(`/classes/${c.closedId}/materials`);
   await expect(page.getByTestId("closed-class-note").filter({ visible: true })).toContainText("Nothing here can change");
   await expect(rows()).toHaveCount(2);

@@ -106,10 +106,14 @@ export function matchScore(row: Pick<Material, "title" | "kind" | "inside">, que
   return 0;
 }
 
-/** What matches, best first; the same score, newest first. `inside`: ids found by their words inside. */
+/**
+ * What matches, best first; the same score, newest first. `inside`: ids found by their words inside.
+ * A skill's questions are named after it, so they come after everything else
+ * with the words in its name: a full skill would push the rest off the list.
+ */
 export function findRows<T extends Material>(rows: T[], query: string, inside: ReadonlySet<string> = new Set()): T[] {
   return rows
-    .map((row) => ({ row, score: Math.max(matchScore(row, query), inside.has(row.id) ? 2 : 0) }))
+    .map((row) => ({ row, score: Math.min(Math.max(matchScore(row, query), inside.has(row.id) ? 2 : 0), row.kind === "question" ? 2.5 : 5) }))
     .filter((x) => x.score > 0)
     .sort((a, b) => b.score - a.score || Date.parse(b.row.changedAt) - Date.parse(a.row.changedAt))
     .map((x) => x.row);

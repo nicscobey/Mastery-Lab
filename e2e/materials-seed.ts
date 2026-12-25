@@ -4,9 +4,9 @@ import { seed } from "./seed-data";
 
 // A class for the Materials and Find tests (docs/materials-design.md): one of
 // each kind of thing, some in no unit, hidden, not finished, scheduled or
-// archived; a helper; a second class; and last year's, closed. Local database only.
+// archived; a helper; a second class; and an earlier year's, closed. Local database only.
 
-export type MaterialsClass = { teacherEmail: string; helperEmail: string; courseId: string; courseName: string; otherName: string; studentName: string; /** The same class last year, closed. */ closedId: string; units: string[] };
+export type MaterialsClass = { teacherEmail: string; helperEmail: string; courseId: string; courseName: string; otherName: string; studentName: string; /** The same class two years ago, closed. */ closedId: string; units: string[] };
 
 export async function seedMaterialsClass(label: string): Promise<MaterialsClass> {
   process.env.DATABASE_URL = localSupabase().dbUrl;
@@ -104,7 +104,8 @@ export async function seedMaterialsClass(label: string): Promise<MaterialsClass>
 
     const forces = await skill("Molar forces", null, 10, other.courseId as string);
     await createPublishedReview(s, t, [forces], "Molar forces practice", other.courseId as never);
-    const last = await createCourse(s, t, courseName, ["Period 2"], "2025-26");
+    // Not last year: the school years test (95) closes and reopens that whole year.
+    const last = await createCourse(s, t, courseName, ["Period 2"], "2024-25");
     const sand = await skill("Density of sand", null, 10, last.courseId as string);
     await createPublishedReview(s, t, [sand], "Density of sand practice", last.courseId as never);
     await s.owner("select private.close_course($1)", [last.courseId]);

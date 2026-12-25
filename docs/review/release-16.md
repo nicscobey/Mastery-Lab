@@ -40,5 +40,14 @@ In the cloud, Dec 24, 2026:
 - **Types and lint** pass. **Unit tests:** 1,161 pass, and one needs the internet, which the cloud
   doesn't have.
 
+**Found by the first full run (GitHub and the Mac), and fixed:**
+
+- **Find:** a skill's questions are named after it and are newer, so once they loaded they
+  pushed a hand-in with the same words off the list of six. Questions now come after everything
+  else whose name matches.
+- **Two tests left things behind for later ones:** the Materials database test left a class
+  closed, and the Materials browser test's closed class was in the year the school years test
+  closes and reopens. Neither is a fault in the app.
+
 Not run yet: WebKit and the Mac-only tests. GitHub's checks and `npm run test:e2e -- --mac-only`
 cover those before a deploy.

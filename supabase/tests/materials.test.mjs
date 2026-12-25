@@ -121,6 +121,8 @@ test('a closed class: showing a test\'s questions works, and isn\'t a change to 
   const [row] = await s.owner('select show_questions_after_close as shown from public.assessments where id = $1', [quiz]);
   assert.equal(row.shown, true);
   await rejects(call(t, 'set_not_finished($1, true)', [act]), /this class is closed/);
+  // The files after this one share the database: a closed class holds its whole year.
+  await s.owner('update public.courses set closed_at = null where id = $1', [c.courseId]);
 });
 
 test('a class the school moved: its new teacher can, its old one can\'t', async () => {
