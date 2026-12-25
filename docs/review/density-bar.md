@@ -1,5 +1,8 @@
 # Review: the density lab, brought up to titration (Dec 24, 2026)
 
+**Live since Dec 24, 2026** (`94d46eed`), for a teacher's Preview. Students still see it as
+not open yet: it stays Coming soon until Nic says otherwise.
+
 Branch `claude/project-thread-lnge41`, from `main`. **No migration**, so
 there is no database step. Density stays Coming soon. Its chemistry,
 scoring, saving and answer keys are not changed.
@@ -65,6 +68,12 @@ All on the version with release 16 in it (`e44a2c37`):
 - An earlier online run had one failure, `86-admin-people` test 3 (signing
   out everywhere), which this branch doesn't touch. It passed in the runs
   before and after.
+- **The version that went live** (`94d46eed`, which only adds these results): every online job
+  green, 951 passed, 0 failed
+  (https://github.com/nicscobey/Mastery-Lab/actions/runs/51732269439). The database tests passed
+  on their second run. The first had one failure, in `passage-draw`: it draws 8 times at random
+  and expects both passages, so about 1 run in 128 fails by chance. It should draw until it has
+  seen both, with a limit (next batch).
 - New tests: the computer and "Your turn", phone width, where things stand
   on the bench, and the notebook opening at Calculations.
 

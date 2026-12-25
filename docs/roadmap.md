@@ -723,7 +723,7 @@ the curve at eye level.
 ### 3. Other errors Nic saw
 
 Nic noticed more problems in this hand test but didn't list them yet.
-**Built 2026-12-24, not live** (`docs/review/density-bar.md`): the lab was
+**Built and live in Preview 2026-12-24** (`docs/review/density-bar.md`): the lab was
 played beside titration and what fell short was fixed. Still open: Nic's
 own list, if the hand test there doesn't cover it. Density stays Coming
 soon until Nic says otherwise.

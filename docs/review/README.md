@@ -25,7 +25,7 @@ Each has a recommended answer in the place named.
 9. ~~Cleaning up unused picture files~~ **Answered Dec 20: clean up.**
    Built on `picture-cleanup` (below).
 
-# The density lab, brought up to titration (Dec 24, 2026): built, not live
+# The density lab, brought up to titration (Dec 24, 2026): live in Preview
 
 Branch `claude/project-thread-lnge41`. Review and hand test:
 `docs/review/density-bar.md`. No migration. Density stays Coming soon.
