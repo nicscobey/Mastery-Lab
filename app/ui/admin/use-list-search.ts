@@ -41,7 +41,17 @@ export function useListSearch<F extends string | null>({ search, filter: shownFi
   useEffect(() => {
     if (!waiting) return;
     const wait = setTimeout(lookUp, 250);
-    return () => clearTimeout(wait);
+    // Someone who opens a link before that is leaving: changing the address now
+    // would stop the page they chose from opening.
+    const leaving = (e: MouseEvent) => {
+      const newTab = e.metaKey || e.ctrlKey || e.shiftKey || e.altKey;
+      if (!newTab && e.target instanceof Element && e.target.closest("a[href]")) clearTimeout(wait);
+    };
+    document.addEventListener("click", leaving, true);
+    return () => {
+      clearTimeout(wait);
+      document.removeEventListener("click", leaving, true);
+    };
   }, [waiting, typed]);
   const type = (q: string) => {
     setTyped(q);

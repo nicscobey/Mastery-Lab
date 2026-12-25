@@ -12,7 +12,7 @@
 // (Chromium and WebKit). A cloud computer stops a lane at 30 minutes, so keep
 // them even: before adding a long spec, pick the shortest lane.
 //
-// Five lanes. The 3D lab specs share one lane ("labs"): each draws the lab
+// Six lanes. The 3D lab specs share one lane ("labs"): each draws the lab
 // in software (no graphics card in the test browser), which takes several
 // processor cores, so two at once slowed everything (load over 100 on this
 // 8-core Mac). The other lanes are pages and forms, which are light. Each
@@ -23,7 +23,8 @@ export const LANES = [
   { name: 'a', prefixes: [...range(0, 14), '32', '62', '67', '74', '78', '79', '84', '96', '97', '98', '99'] },
   { name: 'b', prefixes: [...range(15, 22), '52', '53', '54', '56', '65', '66', '70', '72', '73', '75', '77', '80', '85', '86', '94'] },
   { name: 'c', prefixes: [...range(23, 29), '31', '44', '45', '46', '47', '48', '49', '50', '51', '57', '58', '59', '60', '61', '63', '64', '68', '69', '71', '76', '82'] },
-  { name: 'd', prefixes: ['81', '83', '87', '88', '89', '90', '91', '92', '93', '95'] },
+  { name: 'd', prefixes: ['81', '83', '90', '91', '92', '93', '95'] },
+  { name: 'e', prefixes: ['87', '88', '89'] },
   { name: 'labs', prefixes: ['30', '33', '34', '35', '36', '37', '38', '39', '40'] },
 ];
 

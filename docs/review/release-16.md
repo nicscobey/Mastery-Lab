@@ -45,6 +45,11 @@ In the cloud, Dec 24, 2026:
 - **Find:** a skill's questions are named after it and are newer, so once they loaded they
   pushed a hand-in with the same words off the list of six. Questions now come after everything
   else whose name matches.
+- **Admin's search boxes** (People, already live, and Classes): opening a link within a quarter of
+  a second of typing did nothing, because the search then changed the address and stopped the page
+  from opening. Now the link wins, and the search is done if you come back.
+- **GitHub's tests:** one group had grown past its 45-minute limit, so it's now two groups
+  (`e2e/lanes.mjs`). Every test still runs. Two long tests have more time.
 - **Two tests left things behind for later ones:** the Materials database test left a class
   closed, and the Materials browser test's closed class was in the year the school years test
   closes and reopens. Neither is a fault in the app.

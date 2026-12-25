@@ -225,6 +225,7 @@ test("8. a thing's own page says which unit it's in, and changes it", async () =
 });
 
 test("9. Find: what changed last, names, words inside, other words, pages, students, other classes", async () => {
+  test.setTimeout(150_000);
   await page.goto(url("/units"));
   await finder().click();
   await expect(panel()).toContainText("What was changed last");

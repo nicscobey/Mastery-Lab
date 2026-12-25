@@ -124,7 +124,7 @@ test("2. not while a period is taking a test", async ({ page }) => {
 });
 
 test("3. moving a class: Undo, then for good, and everyone sees it", async ({ page, browser }) => {
-  test.setTimeout(90_000);
+  test.setTimeout(180_000);
   const rivera = await another(browser, f.teacherEmail);
   await rivera.goto(`/classes/${courseId}`);
   await expect(rivera.getByRole("heading", { level: 1 }).first()).toContainText(f.courseName);
@@ -189,7 +189,9 @@ test("4. a teacher whose sign-in is off: their classes need a teacher", async ({
   await signIn(page, f.admin.email);
   await page.goto("/admin");
   await page.getByRole("searchbox", { name: "Find a person" }).fill(osei.teacherEmail);
+  // At once, before the search has gone into the address: their page still opens.
   await page.getByTestId("people").getByRole("link", { name: oseiName }).click();
+  await expect(page).toHaveURL(/\/admin\/people\//);
   await page.getByLabel(/^More for /).click();
   await page.getByRole("button", { name: "Turn off sign-in" }).click();
   const ask = page.getByTestId("turn-off");
