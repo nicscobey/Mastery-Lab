@@ -14,6 +14,9 @@ scoring, saving and answer keys are not changed.
 3. **The computer shows the readings only.** Calculations stay in the
    notebook, as density has always had them.
 
+Pictures: `density-bar-before-after.jpg` and
+`density-bar-beside-titration.jpg`, in this folder.
+
 ## What was wrong, and what changed
 
 | In the density lab before | Now |
@@ -34,7 +37,7 @@ scoring, saving and answer keys are not changed.
 
 **Both labs, at phone width:** the save note lay over Back to bench, so it
 couldn't be pressed. It now sits under the task. The reading box goes
-under the level when there's no room beside it.
+under the water level in density when there's no room beside it.
 
 ## Decisions
 
@@ -44,3 +47,27 @@ under the level when there's no room beside it.
   offered:** nothing is left to measure. Free play keeps it.
 - **After Hand in the bench is for looking only**, with a button to open
   the report again.
+
+## Checks
+
+CHECKS_HERE
+
+## Hand test
+
+1. Preview the density lab (guided) and look at the first view. **Does
+   this feel like the same lab room as titration?**
+2. Put on the goggles, tare the boat, weigh sample 1. The number on the
+   rod is easy to read, and it's clear which sample is which.
+3. After recording the mass, press 4. The computer shows your reading, and
+   Back to bench says "Your turn".
+4. Read the cylinder, slide the sample in, and read it again. The water
+   rises as the sample goes in.
+5. Click the cylinder to pour it out. The water runs into the sink, and
+   the sample ends up on the paper towel. Is the small sink clear?
+6. Finish all three samples. The notebook opens at Calculations. Is it
+   clear what's left to do?
+7. Hand in. The report reads like titration's. "Back to the lab" shows the
+   bench, and "Your report" opens it again.
+8. Free play: pour, squirt and drop a sample. Does the water look right?
+9. Write down anything still wrong here: it's the list the roadmap is
+   waiting for.
