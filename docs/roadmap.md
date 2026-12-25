@@ -726,6 +726,13 @@ played beside titration and what fell short was fixed. Still open: Nic's
 own list, if the hand test there doesn't cover it. Density stays Coming
 soon until Nic says otherwise.
 
+### 4. The labs' speed test has no room to spare (found 2026-12-24)
+
+Both labs can draw about 40 pictures a second on this Mac at low graphics,
+but its screen then shows exactly 30, and the test's limit is also 30. One
+late picture fails it. Better: measure without the screen's limit, and
+separately make both labs lighter.
+
 ## Canvas course features, done better (agreed with Nic 2026-12-21)
 
 Nic said yes to all of these (Claude Doc "Canvas course features STEMwise

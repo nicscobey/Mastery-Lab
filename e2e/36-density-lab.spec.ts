@@ -325,7 +325,8 @@ test("at phone width, Back to bench can be pressed and the reading box sits unde
   const b = (await box.boundingBox())!;
   expect(b.x).toBeGreaterThanOrEqual(0);
   expect(b.x + b.width).toBeLessThanOrEqual(390);
-  // A real click: nothing lies over the button.
+  // A real click: nothing lies over the button (the test panel, which students never see, is closed first).
+  await page.getByTestId("toggle-panel").click();
   await page.getByTestId("view-back").click();
   await expect(page.getByTestId("view-back")).toHaveCount(0);
 });

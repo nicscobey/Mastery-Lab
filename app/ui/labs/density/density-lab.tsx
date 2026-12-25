@@ -715,8 +715,8 @@ export default function DensityLab({ access }: { access: LabAccess }) {
   const ring = useMemo(() => (markingBench ? ringFor(stepId ?? null, bench) : null), [markingBench, stepId, bench]);
   const tareMarked = marking && tareNext(stepId ?? null, bench);
   const backNext = marking && elsewhere(view, stepId, bench);
-  // Everything measured: the notebook is next, until it's filled in.
-  const notebookNext = marking && allMeasured && !(calcsDone && questionsDone);
+  // Everything measured: the notebook is next, until it's filled in (even with Salty's opening left unread).
+  const notebookNext = guided && started && !ended && !action && !heldNow && allMeasured && !(calcsDone && questionsDone);
   // Pouring out is offered once the sample in the cylinder has its reading (or splashed).
   const emptyLive = !ended && !(guided && allMeasured) && !action && view === "overview" && cylinderDone && check(bench, { type: "empty" }) === null;
   const controls = (heldNow || emptyLive) && (
