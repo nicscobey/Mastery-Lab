@@ -31,6 +31,8 @@ export async function seedCoClass(label: string): Promise<CoClass> {
   try {
     const admin = await createAdmin(s);
     const teacher = async (first: string, name: string): Promise<Person> => {
+      // The other browser's run made one too. One of each name, so the test adds its own.
+      await s.owner("update public.profiles set display_name = 'Earlier teacher' where display_name = $1", [name]);
       const email = `${first}-${tag}@stemwise.test`;
       const [{ id }] = await s.owner(
         `insert into auth.users (instance_id, id, aud, role, email, encrypted_password, email_confirmed_at, raw_app_meta_data, raw_user_meta_data,

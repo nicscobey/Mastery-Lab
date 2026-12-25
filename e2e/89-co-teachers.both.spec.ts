@@ -1,4 +1,4 @@
-import { expect, test, type Browser, type Page } from "@playwright/test";
+import { expect, test, type Browser, type BrowserContext, type Page } from "@playwright/test";
 import { seedCoClass, type CoClass } from "./co-teachers-seed";
 import { localSupabase } from "./local-supabase.mjs";
 import { seed } from "./seed-data";
@@ -23,9 +23,15 @@ async function signIn(page: Page, email: string) {
   await page.locator('form button[type="submit"]').click();
   await expect(page).not.toHaveURL(/\/login/);
 }
-/** Someone signed in on their own computer. */
+/** Someone signed in on their own computer, which is closed when the test ends: left open they pile up and slow WebKit down. */
+const open: BrowserContext[] = [];
+test.afterEach(async () => {
+  await Promise.all(open.splice(0).map((context) => context.close()));
+});
 async function as(browser: Browser, email: string) {
-  const page = await (await browser.newContext({ viewport: { width: 1280, height: 900 } })).newPage();
+  const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+  open.push(context);
+  const page = await context.newPage();
   await signIn(page, email);
   return page;
 }
@@ -40,7 +46,7 @@ async function addTeacher(page: Page, name: string, choose: (box: ReturnType<Pag
   await page.getByRole("button", { name: "Add a teacher" }).click();
   const box = page.getByRole("dialog");
   await box.getByRole("textbox").fill(name.split(" ")[1]);
-  await box.getByRole("button", { name, exact: true }).first().click();
+  await box.getByRole("button", { name, exact: true }).click();
   await choose(box);
   await shot(page, `co-add-${name.split(" ")[1].toLowerCase()}`);
   await box.getByRole("button", { name: /^Add/ }).click();
@@ -89,7 +95,7 @@ test("2. a co-teacher is told, and has the whole class but its teachers and arch
 });
 
 test("3. a helper has four tabs, every page opens, and nothing on them changes the class", async ({ browser }) => {
-  test.setTimeout(150_000);
+  test.setTimeout(300_000);
   const page = await as(browser, c.lindqvist.email);
   await page.goto(url());
   const tabs = page.getByRole("navigation", { name: "Class", exact: true }).getByRole("link");
@@ -119,10 +125,13 @@ test("3. a helper has four tabs, every page opens, and nothing on them changes t
     const main = page.getByRole("main").filter({ visible: true });
     await expect(main.getByRole("heading", { level: 1 }).first(), name).toBeVisible();
     await expect(main.getByText(/couldn.t load|something went wrong|not found/i), name).toHaveCount(0);
-    for (const word of [/^Archive/, /^Remove(?! this)/, /^Assign/, /^Unassign/, /^\+? ?Add(?! a comment| note)/, /^\+ /, /^New /, /^Give it/, /^Take it away/, /^Move/, /^Select$/, /in Settings/, /^Edit/, /^Rename/, /^Delete/, /^Show scores/, /^Release/, /^Extend/, /See as a student/]) {
-      await expect(main.getByRole("button", { name: word }).filter({ visible: true }), `${name}: ${word}`).toHaveCount(0);
-      await expect(main.getByRole("link", { name: word }).filter({ visible: true }), `${name}: ${word}`).toHaveCount(0);
-    }
+    // Together: one after another they take WebKit 12 seconds a page.
+    const words = [/^Archive/, /^Remove(?! this)/, /^Assign/, /^Unassign/, /^\+? ?Add(?! a comment| note)/, /^\+ /, /^New /, /^Give it/, /^Take it away/, /^Move/, /^Select$/, /in Settings/, /^Edit/, /^Rename/, /^Delete/, /^Show scores/, /^Release/, /^Extend/, /See as a student/];
+    await Promise.all(
+      words.flatMap((word) =>
+        (["button", "link"] as const).map((role) => expect(main.getByRole(role, { name: word }).filter({ visible: true }), `${name}: ${word}`).toHaveCount(0)),
+      ),
+    );
     await shot(page, `co-helper-${name}`);
   }
   // Student groups: to look at, for their period.
@@ -148,6 +157,7 @@ test("3. a helper has four tabs, every page opens, and nothing on them changes t
 });
 
 test("4. two people grade at once: who has which student, who gave each score, and every change", async ({ browser }) => {
+  test.setTimeout(120_000);
   const osei = await as(browser, c.osei.email);
   const helper = await as(browser, c.lindqvist.email);
   await osei.goto(grader(1));

@@ -216,7 +216,9 @@ Leave the year out of dates in the current school year.
 - [x] **Give work to only some students,** and student groups ("Designed as one" ›
   4): built 2026-12-24 (`docs/some-students-design.md`).
 - [x] **Co-teachers and private notes** (Canvas course features, item 6). Built
-  2026-12-24, not live yet: `docs/review/co-teachers.md`.
+  2026-12-24, live the same day: `docs/review/co-teachers.md`.
+- [x] **School years, new classes and past classes.** Built 2026-12-24, live the same day:
+  `docs/review/school-years.md`.
 - [x] **Help** ("Designed as one" › 7). Built 2026-12-24, live the same day:
   `docs/review/help-button.md`.
 - [ ] The rest of the admin pages and class settings (2026-12-22, items 7 and 8).
@@ -809,6 +811,12 @@ its own design doc before any code. Build in this order:
 
 Skipped on purpose: Canvas Inbox, Attendance, Conferences, Collaborations,
 separate Pages/Files/Outcomes areas, Blueprint courses, analytics charts.
+
+## New ideas (2026-12-24)
+
+- **Two teachers with the same name.** "Add a teacher" on a class lists names only, so a teacher
+  could add the wrong person, who would then see the class. Show the email under a name that more
+  than one teacher has. (Found while testing release 15.)
 
 ## New ideas (2026-12-24): Materials and Find
 
