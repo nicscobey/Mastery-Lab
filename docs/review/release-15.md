@@ -57,8 +57,14 @@ In the cloud, Dec 24, 2026, on this version:
   with several teachers and for a helper looking at groups.
 - **Types, lint and unit tests** pass, except one unit test that needs the internet.
 
-Not run yet: WebKit, the 3D labs and the Mac-only tests. GitHub's checks and
-`npm run test:e2e -- --mac-only` cover those before a deploy.
+**Live Dec 24, 2026** (`ff7b783c`, release 15): [GitHub, all jobs](https://github.com/nicscobey/Mastery-Lab/actions/runs/51683694157) passed (browser, Chromium and WebKit: 901 passed, 0 failed; database 977; unit 1,124), and Mac-only 72 passed, 0 failed.
+
+- Stored scores and grades were the same before and after the migrations. Functions, views, access
+  rules, triggers and table grants on the live database match a freshly built one. Two functions
+  differ (`loop_epoch`, `lab_is_available`); this release didn't change either.
+- No one was added to a class and no class was closed by the migrations (both counts 0).
+- Only tests changed after the cloud's checks: each browser's run adds its own teacher (both had a
+  "Mr. Osei"), looks only at what's on screen, and closes its windows.
 
 ## Hand test, for what's only here
 

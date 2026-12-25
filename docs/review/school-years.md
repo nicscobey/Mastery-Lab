@@ -63,9 +63,7 @@ tests expected the old pages or "past years show nothing"; they now expect the n
 and pass. New: `school-years.test.mjs`, `copy-class.test.mjs`, `school-years.test.ts`,
 `my-classes.test.ts`, `class-copy.test.ts` and `95-school-years.both`.
 
-**Not run yet:** Safari (WebKit), and `--mac-only` (the 3D labs and photo hand-ins). Both
-need the Mac before this goes live, and everything again once it's joined with the releases
-before it.
+**Live Dec 24, 2026** (`ff7b783c`, release 15): [GitHub, all jobs](https://github.com/nicscobey/Mastery-Lab/actions/runs/51683694157) passed (browser, Chromium and WebKit: 901 passed, 0 failed; database 977; unit 1,124), and Mac-only 72 passed, 0 failed.
 
 ## Hand test
 

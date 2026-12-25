@@ -45,7 +45,7 @@ Branch `hand-in-blur`, from release 14. No migration. Review:
 
 Branch `claude/admin-classes`, on co-teachers. Review and hand test: `docs/review/admin-classes.md`.
 
-# School years, new classes and past classes (Dec 24, 2026): tested, waiting for your OK
+# School years, new classes and past classes (Dec 24, 2026): live
 
 Branch `claude/school-years`. Review and hand test: `docs/review/school-years.md`. Four
 migrations, database first.
@@ -54,7 +54,7 @@ migrations, database first.
 - Teachers find classes from any year, and copy one into a new class.
 - Closed classes stay open to look at, for students and observers too.
 
-# Co-teachers, helpers and private notes (Dec 24, 2026): not live yet
+# Co-teachers, helpers and private notes (Dec 24, 2026): live
 
 Branch `claude/co-teachers`. Review and hand test: `docs/review/co-teachers.md`. Three
 migrations, database first.
