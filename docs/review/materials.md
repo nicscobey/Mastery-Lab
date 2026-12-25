@@ -1,6 +1,6 @@
 # Materials and Find (Nic, Dec 24, 2026)
 
-Branch `claude/materials-15`, on release 15 (`claude/release-15`: co-teachers and school years). How it works and
+In `claude/release-16` (`docs/review/release-16.md`), on release 15. How it works and
 why: `docs/materials-design.md`.
 
 - **Materials**, a tab beside Units: everything in the class in one list. Sort by last changed,
@@ -47,19 +47,8 @@ select count(*) from pg_proc where pronamespace = 'public'::regnamespace and pro
 
 ## Checks
 
-In the cloud, Dec 24, 2026:
-
-- **Database:** the whole suite passes, with `materials.test.mjs` (what counts as a change, who
-  can mark something, and where a deleted unit's things go).
-- **Browser, Chromium:** the whole suite but the Mac-only files, once: 654 passed. Nine older
-  tests failed: eight still expected the old Units page or one tab fewer, and one found Units
-  showing two messages at once (fixed). Then those files and every Units test on the final
-  version: 166 passed, none failed. `e2e/90-materials` has the twelve new ones.
-- **Unit tests, types and lint** pass (one address test needs the internet, which the cloud
-  doesn't have).
-
-Not run yet: WebKit and the Mac-only tests. GitHub's checks and `npm run test:e2e -- --mac-only`
-cover those before a deploy.
+It goes out in release 16, tested as a whole: `docs/review/release-16.md`. Its own tests are
+`e2e/90-materials.both` (13), `supabase/tests/materials.test.mjs` (5) and `lib/test/materials*`.
 
 ## Hand test
 

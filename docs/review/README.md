@@ -25,9 +25,14 @@ Each has a recommended answer in the place named.
 9. ~~Cleaning up unused picture files~~ **Answered Dec 20: clean up.**
    Built on `picture-cleanup` (below).
 
+# Release 16: five pieces joined (Dec 24, 2026): not live yet
+
+Branch `claude/release-16`. The order of its four migrations, and its checks:
+`docs/review/release-16.md`. The four entries below, and `co-teacher-fixes.md`, say what's in it.
+
 # Materials and Find (Dec 24, 2026): not live yet
 
-Branch `claude/materials-15`, on `claude/release-15`. Review and hand test: `docs/review/materials.md`.
+Review and hand test: `docs/review/materials.md`.
 One migration, database first.
 
 - A **Materials** tab lists everything in a class, in a unit or not, showing or not. Units
