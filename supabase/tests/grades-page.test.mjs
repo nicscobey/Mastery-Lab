@@ -293,3 +293,72 @@ test('last looked, and hiding comparisons: each person\'s own', async () => {
   const y = await setup();
   await rejects(s.as(a, 'select public.mark_grades_seen($1)', [y.course]), '42501');
 });
+
+test('over time: what the teacher changed, never on a score not shared, and never before the share', async () => {
+  const x = await setup('manual');
+  const a = await enrollStudent(s, x.p1.code, 'ana');
+  const b = await enrollStudent(s, x.p1.code, 'ben');
+  await x.sit(a, x.a1, 7);
+  await x.sit(b, x.a1, 2);
+  const o = await observe(a);
+  const change = (kind, student, percent) => s.as(x.t, 'select public.set_score_changes($1, $2, $3::jsonb)', [x.activity, kind, JSON.stringify([{ student_id: student, percent, allow_over: false }])]);
+  await change('curve', a, 5);
+  await change('curve', b, 9);
+  const hidden = (await page(a, x.course)).history[x.a1];
+  assert.ok(hidden.first_at, 'they know they handed it in');
+  assert.deepEqual(hidden.log, [], 'nothing says there is a score');
+  assert.deepEqual((await watched(o, a, x.course)).history[x.a1], hidden, 'an observer the same');
+
+  await s.as(x.t, 'select public.release_test_results($1)', [x.a1]);
+  let r = await page(a, x.course);
+  const [line, ...rest] = r.history[x.a1].log;
+  assert.deepEqual([line.kind, Number(line.value), rest.length], ['curve', 5, 0], 'only their own, and no name');
+  assert.deepEqual(Object.keys(line).sort(), ['at', 'kind', 'value']);
+  assert.equal(line.at, r.times[x.a1].counted_at, 'the first time they could see it');
+
+  // After the share, the time it was made; a note isn't in it.
+  await s.as(x.t, 'select public.set_grade_entries($1::jsonb)', [JSON.stringify([{ activity_id: x.activity, student_id: a, set: 90, note: '<p>Secret</p>' }])]);
+  r = await page(a, x.course);
+  assert.deepEqual(r.history[x.a1].log.map((l) => l.kind), ['curve', 'set']);
+  assert.ok(r.history[x.a1].log[1].at > r.times[x.a1].counted_at);
+  assert.deepEqual((await watched(o, a, x.course)).history, r.history);
+  // Hidden again: gone again.
+  await s.as(x.t, 'select public.set_scores_hidden($1, $2, true)', [x.activity, x.p1.id]);
+  assert.deepEqual((await page(a, x.course)).history[x.a1].log, []);
+});
+
+test('over time: practice at its due date, and what missing work counts as', async () => {
+  const x = await setup();
+  const a = await enrollStudent(s, x.p1.code, 'ana');
+  const { objectiveId } = await createObjective(s, x.t, 12, 'One', x.course);
+  const work = await createAssignment(s, x.t, { reviewId: await createPublishedReview(s, x.t, [objectiveId], 'Single', x.course), classId: x.p1.id });
+  await practice(s, a, work, 10);
+  const r = await page(a, x.course);
+  assert.equal(Number(r.history[work].at_due), 100);
+  assert.deepEqual([Number(r.missing_percent), Boolean(r.joined_at), r.extra_at], [0, true, {}]);
+});
+
+test('every class at once: the student\'s own, and nobody else\'s', async () => {
+  const [x, y] = [await setup(), await setup()];
+  const a = await enrollStudent(s, x.p1.code, 'ana');
+  await s.as(a, 'select public.join_class($1)', [y.p1.code]);
+  await x.sit(a, x.a1, 7);
+  const all = async (uid) => (await one(uid, 'select public.my_class_grades() as r')).r;
+  const mine = await all(a);
+  assert.deepEqual(Object.keys(mine).sort(), [x.course, y.course].sort());
+  assert.deepEqual(mine[x.course], await page(a, x.course));
+  assert.deepEqual(await all(await createUser(s, 'nobody')), {}, 'in no class');
+  // A class they left, and an archived period.
+  await s.as(y.t, 'select public.remove_student($1, $2)', [y.p1.id, a]);
+  assert.deepEqual(Object.keys(await all(a)), [x.course]);
+  // The Test student has only its own.
+  await s.as(x.t, 'select public.open_test_student($1)', [x.p1.id]);
+  const [{ student_id: tester }] = await s.owner('select student_id from public.test_students where teacher_id = $1', [x.t]);
+  const theirs = await all(tester);
+  assert.deepEqual(theirs[x.course].items.filter((i) => i.score_pct !== null), []);
+  // A teacher or an observer is in no class: nothing, whoever they teach or follow.
+  for (const who of [x.t, await observe(a)]) {
+    const got = await all(who).catch((e) => { assert.equal(e.code, '42501'); return {}; });
+    assert.deepEqual(got, {});
+  }
+});

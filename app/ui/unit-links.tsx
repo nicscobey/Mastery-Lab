@@ -91,11 +91,14 @@ export function AddLinkItem({
   unitId,
   position,
   onDone,
+  onAdded,
 }: {
   courseId: string;
   unitId: string | null;
   position: number | null;
   onDone: () => void;
+  /** Added, not canceled. */
+  onAdded?: (title: string) => void;
 }) {
   const [title, setTitle] = useState("");
   const [url, setUrl] = useState("");
@@ -108,7 +111,10 @@ export function AddLinkItem({
     start(async () => {
       const r = await newUnitLink(courseId, unitId, position, title, u.url);
       if (r.error) setError(r.error);
-      else onDone();
+      else {
+        onAdded?.(title.trim());
+        onDone();
+      }
     });
   };
   return (
@@ -135,11 +141,14 @@ export function AddFileItem({
   unitId,
   position,
   onDone,
+  onAdded,
 }: {
   courseId: string;
   unitId: string | null;
   position: number | null;
   onDone: () => void;
+  /** Added, not canceled. */
+  onAdded?: (title: string) => void;
 }) {
   const id = useId();
   const { upload, uploading } = useFileUploads();
@@ -167,7 +176,10 @@ export function AddFileItem({
     start(async () => {
       const r = await newUnitFile(courseId, unitId, position, file.id, title);
       if (r.error) setError(r.error);
-      else onDone();
+      else {
+        onAdded?.(title.trim());
+        onDone();
+      }
     });
   };
   return (

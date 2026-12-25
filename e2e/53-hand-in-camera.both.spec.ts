@@ -19,6 +19,7 @@ const chem = seed.chem;
 const p2 = chem.periods[0];
 const photo = path.join(__dirname, "..", "lib", "hand-in", "test", "fixtures", "sharp-1.jpg");
 const blurryDesk = path.join(__dirname, "..", "lib", "hand-in", "test", "fixtures", "blurry-desk.jpg");
+const paused = path.join(__dirname, "..", "lib", "hand-in", "test", "fixtures", "paused-1.jpg");
 let title = "";
 let studentUrl = "";
 
@@ -249,11 +250,16 @@ test("4. the phone: a short code, only the first name and title, a photo that sh
   await expect(phone.getByTestId("phone-shot").nth(1)).toContainText("Too blurry to read. Take it again.");
   await expect(phone.getByTestId("phone-tip")).toBeVisible();
 
+  // So is one taken while the hand moved, paused and moved.
+  await phone.getByTestId("phone-file-input").setInputFiles(paused);
+  await expect(phone.getByTestId("phone-shot").nth(2)).toHaveAttribute("data-state", "problem", { timeout: 30_000 });
+  await expect(phone.getByTestId("phone-shot").nth(2)).toContainText("Too blurry to read. Take it again.");
+
   // With cropping off, the whole photo goes.
   await phone.getByTestId("crop-photos").uncheck();
   await phone.getByTestId("phone-file-input").setInputFiles(photo);
-  await expect(phone.getByTestId("phone-shot").nth(2)).toHaveAttribute("data-state", "sent", { timeout: 30_000 });
-  await expect(phone.getByTestId("phone-shot").nth(2)).not.toContainText("cropped");
+  await expect(phone.getByTestId("phone-shot").nth(3)).toHaveAttribute("data-state", "sent", { timeout: 30_000 });
+  await expect(phone.getByTestId("phone-shot").nth(3)).not.toContainText("cropped");
 
   // On the computer: the pages arrive by themselves.
   await expect(page.getByTestId("phone-received")).toBeVisible({ timeout: 20_000 });

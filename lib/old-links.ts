@@ -1,14 +1,14 @@
 import { getClassChoices } from "@/lib/class-content";
-import { classUnitsPath, newPracticePath, newSkillPath, skillImportPath } from "@/lib/paths";
+import { classMaterialsPath, newPracticePath, newSkillPath, skillImportPath } from "@/lib/paths";
 
 // Where the retired Reviews and Question Bank addresses go now
 // (docs/redesign-phase-3-plan.md §3, decision 8). Kept for at least a school
 // year so bookmarks and old links keep working. Call after requireTeacher().
 
-/** /reviews and /question-bank: the only open class's Units tab on that filter, or My Classes. */
+/** /reviews and /question-bank: the only open class's Materials tab on that kind, or My Classes. */
 export async function oldListTarget(teacherId: string, show: "practice" | "skills"): Promise<string> {
   const classes = await getClassChoices(teacherId);
-  return classes.length === 1 ? classUnitsPath(classes[0].id, show) : "/classes";
+  return classes.length === 1 ? classMaterialsPath(classes[0].id, { kind: show }) : "/classes";
 }
 
 export type NewKind = "practice" | "skill" | "import";

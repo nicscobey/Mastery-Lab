@@ -17,7 +17,7 @@ const ClosedContext = createContext<ClosedInfo>(null);
 export const useClassClosed = () => useContext(ClosedContext) !== null;
 
 /** The class's own tabs say it's closed in their header. */
-const TAB = /^\/classes\/[^/]+(\/(units|overview|students|grades|syllabus|settings))?$/;
+const TAB = /^\/classes\/[^/]+(\/(units|materials|overview|students|grades|syllabus|settings))?$/;
 /** Pages that are all boxes and buttons for changing something. */
 const EDITS = /^\/classes\/[^/]+\/(skills|resources|rubrics|labs|import|copy|periods|practice\/(new|[^/]+\/edit)|tests\/new)(\/|$)/;
 

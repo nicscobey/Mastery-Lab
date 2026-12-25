@@ -1,11 +1,11 @@
 import { expect, test, type Page } from "@playwright/test";
-import { closeTour, unit } from "./helpers";
+import { closeTour, material, unit } from "./helpers";
 import { authFile, seed } from "./seed-data";
 
 // The Dec 20 release (docs/review/release-dec20.md): a hand-in in the units
 // line's world. In its own unit per browser, so Chromium and WebKit don't meet:
 // 1. A new hand-in starts hidden on the Units board, with the Hand-in tag; its
-//    eye shows it to every period, and the Hand-ins filter finds it.
+//    eye shows it to every period, and Hand-ins in Materials lists it.
 // 2. The student (Period 2) finds it in its unit on the class page, opens it
 //    and sees "← <unit>" back to it.
 // 3. The unit's eye hides the unit: the student no longer sees the hand-in,
@@ -34,7 +34,7 @@ async function asStudent(page: Page) {
   return { student: await context.newPage(), context };
 }
 
-test("1. a new hand-in starts hidden; its eye shows it to every period; the Hand-ins filter finds it", async ({ page, browserName }) => {
+test("1. a new hand-in starts hidden; its eye shows it to every period; Hand-ins in Materials lists it", async ({ page, browserName }) => {
   await page.goto(units);
   await closeTour(page);
   await page.locator("summary", { hasText: "+ New" }).click();
@@ -65,9 +65,10 @@ test("1. a new hand-in starts hidden; its eye shows it to every period; the Hand
   await expect(row).not.toContainText("Hidden from students");
   await expect(row.getByRole("button", { name: "Shown to students. Click to hide." })).toBeVisible();
 
+  await page.goto(`/classes/${chem.id}/materials`);
   await page.getByRole("button", { name: "Hand-ins", exact: true }).click();
-  await expect(page.getByRole("link", { name: title(browserName), exact: true })).toBeVisible();
-  await expect(page.getByTestId("unit-row").filter({ hasText: "Practice" })).toHaveCount(0);
+  await expect(material(page, title(browserName))).toContainText(unitName(browserName));
+  await expect(material(page, "Moles practice")).toHaveCount(0);
 });
 
 test("2. the student finds it in its unit and gets back to the unit from it", async ({ page, browserName }) => {

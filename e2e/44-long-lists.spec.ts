@@ -73,7 +73,9 @@ test("the Units page fills its long menus only when they're used, and they still
   await page.reload();
   await expect(rowMenu).toBeEnabled();
   // 251 rows and 2 units: before, over 500 options; now only each menu's own first line.
-  const filled = page.locator("main option:not([disabled])").filter({ hasText: /Skill \d{3}|Practice \d|Unit \d/ });
+  // + New has the class's units once ("Goes in"), however many rows there are.
+  await expect(page.getByTestId("goes-in").locator("option")).toHaveText(["Unit 1: Everything", "Unit 2: Empty", "No unit"]);
+  const filled = page.locator('main select:not([data-testid="goes-in"]) option:not([disabled])').filter({ hasText: /Skill \d{3}|Practice \d|Unit \d/ });
   await expect(filled).toHaveCount(0);
 
   // The unit's menu lists everything once it's open, moves one, and empties again.

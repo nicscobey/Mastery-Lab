@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { ClassCrumbs } from "@/app/ui/class-crumbs";
 import { Card } from "@/app/ui/card";
 import { secondaryButtonClass, smallPrimaryButtonClass, smallSecondaryButtonClass } from "@/app/ui/form-styles";
 import { KindTag } from "@/app/ui/kind-tag";
@@ -7,7 +8,6 @@ import { PageTop } from "@/app/ui/page-top";
 import { ToGradeCount } from "@/app/ui/to-grade-count";
 import type { ClassContent } from "@/lib/class-content";
 import { getWorkToGrade } from "@/lib/needs-grading-data";
-import { classPath, classUnitsPath } from "@/lib/paths";
 
 type Item = {
   kind: "practice" | "test" | "video" | "handin" | "resource";
@@ -43,27 +43,15 @@ export async function HelperItem({
   live?: (periodId: string) => string;
   children?: React.ReactNode;
 }) {
-  const { course } = content;
   const now = new Date().getTime();
   const toGrade = (await getWorkToGrade()) ?? [];
-  const unit = content.units.find((u) => u.id === item.unitId);
   const rows = content.periods
     .filter((p) => !p.archived)
     .map((p) => ({ period: p, a: item.assignments.find((x) => x.periodId === p.id && !x.archived) ?? null, waiting: toGrade.find((r) => r.activityId === item.activityId && r.periodId === p.id)?.waiting ?? 0 }));
   return (
     <>
       <PageTop>
-        <nav aria-label="Breadcrumb" className="flex flex-wrap items-center gap-1.5 text-sm text-slate-600">
-          <Link href={classPath(course.id)} className="font-medium hover:text-slate-900">
-            {course.name}
-          </Link>
-          <span aria-hidden>/</span>
-          <Link href={classUnitsPath(course.id)} className="font-medium hover:text-slate-900">
-            {unit?.title ?? "No unit"}
-          </Link>
-          <span aria-hidden>/</span>
-          <span className="text-slate-900">{item.title}</span>
-        </nav>
+        <ClassCrumbs content={content} unitId={item.unitId} here={item.title} />
         <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
           <div className="flex flex-wrap items-center gap-3">
             <KindTag kind={item.kind} />

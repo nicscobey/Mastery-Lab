@@ -11,7 +11,7 @@ const RPCS = [
   'close_test_period_now', 'complete_attempt', 'complete_tutorial', 'copy_skill', 'create_assignment', 'create_class',
   'create_course', 'create_lab_assignment', 'create_objective', 'create_question', 'create_review',
   'create_teacher_invite', 'create_test', 'create_test_question', 'create_unit', 'delete_assignment',
-  'delete_question', 'delete_unit', 'dismiss_attention', 'dismiss_watch', 'duplicate_question', 'duplicate_review',
+  'delete_question', 'delete_unit', 'delete_unit_into', 'dismiss_attention', 'dismiss_watch', 'duplicate_question', 'duplicate_review',
   'extend_deadline', 'extend_student_deadline', 'finalize_assignment', 'get_assessment_live', 'get_assessment_result',
   'get_attempt', 'get_lab_attempt', 'hand_in_lab_attempt', 'hide_past_due_items', 'join_class', 'make_calendar_feed',
   'merge_courses', 'move_activity', 'move_skill', 'move_student_period', 'my_calendar_feed', 'my_new_results', 'my_no_school_days', 'my_test_skills',
@@ -46,7 +46,7 @@ const RPCS = [
   'let_student_try_code_again', 'new_assessment', 'save_assessment_period', 'save_assessment_settings',
   'set_assessment_access_code',
   // Late and missing work (step 6).
-  'apply_late_policy', 'discard_late_policy_draft', 'late_policy_of', 'save_late_policy_draft', 'set_late_waiver',
+  'apply_late_policy', 'discard_late_policy_draft', 'late_policy_of', 'save_late_policy_draft', 'set_late_waiver', 'set_not_finished',
   // Class-wide attempts (step 7).
   'set_test_attempts',
   // Who has seen the right answers (builder-2 review).
@@ -217,6 +217,8 @@ const RPCS = [
   'set_who_gets_it', 'change_who_gets_it', 'choose_who_next', 'set_dates_for_students', 'clear_dates_for_students',
   'save_group_set', 'delete_group_set', 'save_groups', 'set_on_list', 'set_keep_apart', 'my_groups', 'pick_teams', 'pick_team',
   'my_hand_in_group', 'set_group_member_score',
+  // Admin › Classes: moving a class to another teacher.
+  'admin_classes', 'admin_teachers', 'admin_move_classes', 'admin_undo_move', 'my_moved_classes', 'set_moves_seen',
   // School years: making classes, copying one, closing (migrations 20271015120000 to 20271018120000)
   'admin_drop_planned_class', 'admin_give_planned_class', 'admin_make_classes', 'admin_planned_classes', 'admin_remind_teachers', 'admin_year_classes', 'admin_class_meets',
   'admin_set_meets', 'admin_start_list', 'admin_years', 'ask_to_change_grade',
@@ -236,6 +238,8 @@ const ANON_RPCS = [
   'record_school_calendar_sync_error_by_key', 'redeem_hand_in_phone_code', 'school_office_contact', 'sync_school_calendar_by_key', 'use_observer_sign_in_link',
 ];
 const RLS_HELPERS = [
+  // An owner's classes that the school office moved to another teacher.
+  'given_away_class_ids', 'given_away_course_ids', 'gave_away',
   // A picture sent with Help: its sender, and an admin.
   'help_picture_for_admin', 'help_picture_unused', 'help_picture_upload_ok',
   // A teacher's Test students, hidden from everything they read unless asked for.
@@ -327,10 +331,10 @@ after(async () => {
   await s.close();
 });
 
-test('184 tables, all with RLS enabled', async () => {
+test('186 tables, all with RLS enabled', async () => {
   const rows = await s.query(`select c.relname, c.relrowsecurity from pg_class c
     join pg_namespace n on n.oid = c.relnamespace where n.nspname = 'public' and c.relkind = 'r'`);
-  assert.equal(rows.length, 184);
+  assert.equal(rows.length, 186);
   assert.deepEqual(rows.filter((r) => !r.relrowsecurity).map((r) => r.relname), []);
 });
 
@@ -345,10 +349,10 @@ test('RLS policies are SELECT-only and cover every table except the two wrong-co
   assert.deepEqual(uncovered.map((r) => r.relname), ['enrollment_code_attempts', 'hand_in_code_guesses', 'hand_in_score_log', 'work_who_next']);
 });
 
-test('authenticated: SELECT on 165 tables (not calendar_feeds, parent_family_codes or work_who_next) + teacher_invitations without code_hash; no other table privilege', async () => {
+test('authenticated: SELECT on 167 tables (not calendar_feeds, parent_family_codes or work_who_next) + teacher_invitations without code_hash; no other table privilege', async () => {
   const full = await s.query(`select c.relname from pg_class c join pg_namespace n on n.oid = c.relnamespace
     where n.nspname = 'public' and c.relkind = 'r' and has_table_privilege('authenticated', c.oid, 'SELECT')`);
-  assert.equal(full.length, 165);
+  assert.equal(full.length, 167);
   assert.ok(!full.some((r) => ['calendar_feeds', 'enrollment_code_attempts', 'parent_family_codes', 'teacher_invitations'].includes(r.relname)));
   const cols = await s.query(`select column_name from information_schema.column_privileges
     where grantee = 'authenticated' and table_schema = 'public' and table_name = 'teacher_invitations'
@@ -385,7 +389,7 @@ test('anon and service_role: no table, column, sequence or private-schema access
   }
 });
 
-test('authenticated can execute exactly the 556 RPCs, 67 RLS helpers and 18 view helpers; no function is executable by PUBLIC', async () => {
+test('authenticated can execute exactly the 564 RPCs, 70 RLS helpers and 18 view helpers; no function is executable by PUBLIC', async () => {
   const rows = await s.query(`select n.nspname, p.proname from pg_proc p join pg_namespace n on n.oid = p.pronamespace
     where n.nspname in ('public', 'private') and has_function_privilege('authenticated', p.oid, 'EXECUTE')
     order by 1, 2`);
@@ -435,6 +439,8 @@ test('function security configuration', async () => {
     'private.tg_hand_in_score_log',
     // Asked only inside can_see_content_item: what a linked parent may open.
     'private.family_can_read',
+    // When a thing in Materials last changed: run inside a teacher's own change to what's kept beside it.
+    'private.tg_activity_changed', 'private.tg_skill_changed', 'private.tg_skill_question_changed',
     // Who gets it and groups: run inside a teacher's or a student's own change.
     'private.hand_in_group', 'private.tg_group_work', 'private.tg_groups_follow_enrollment', 'private.tg_only_given',
     'private.tg_member_score_worth', 'private.tg_share_grade', 'private.tg_share_stitch', 'private.tg_who_joins', 'private.tg_work_assigned', 'private.tg_work_unassigned',

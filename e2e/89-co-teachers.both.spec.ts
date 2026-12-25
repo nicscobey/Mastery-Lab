@@ -54,6 +54,33 @@ async function addTeacher(page: Page, name: string, choose: (box: ReturnType<Pag
   await expect(seen(page, "class-teachers")).toContainText(name);
 }
 
+test("0. two teachers with one name show their emails, to pick the right one", async ({ browser }) => {
+  process.env.DATABASE_URL = localSupabase().dbUrl;
+  const { Session } = await import("../supabase/tests/lib/db.mjs");
+  const s = await Session.open("e2e-co-names");
+  const name = (id: string, to: string) => s.owner("update public.profiles set display_name = $2 where id = $1", [id, to]);
+  try {
+    await name(c.adeyemi.id, c.lindqvist.name);
+    const page = await as(browser, c.teacherEmail);
+    await page.goto(url("/settings"));
+    await page.getByRole("button", { name: "Add a teacher" }).click();
+    const box = page.getByRole("dialog");
+    await box.getByRole("textbox").fill("lindqvist");
+    const rows = box.getByRole("button", { name: new RegExp(c.lindqvist.name) });
+    await expect(rows.filter({ hasText: c.lindqvist.email })).toHaveCount(1);
+    await shot(page, "co-same-name");
+    await rows.filter({ hasText: c.adeyemi.email }).click();
+    await expect(box).toContainText(c.adeyemi.email);
+    await box.getByRole("button", { name: "Pick someone else" }).click();
+    await box.getByRole("textbox").fill("osei");
+    await expect(box.getByRole("button", { name: "Mr. Osei" }).first()).toBeVisible();
+    await expect(box).not.toContainText(c.osei.email);
+  } finally {
+    await name(c.adeyemi.id, c.adeyemi.name);
+    await s.close();
+  }
+});
+
 test("1. the main teacher adds a co-teacher, and a helper for one period", async ({ browser }) => {
   const page = await as(browser, c.teacherEmail);
   await page.goto(url("/settings"));
@@ -80,7 +107,7 @@ test("2. a co-teacher is told, and has the whole class but its teachers and arch
   await seen(page, "added-notice").getByRole("link", { name: "Open the class" }).click();
   await expect(page.getByRole("heading", { level: 1, name: c.courseName })).toBeVisible();
   const tabs = page.getByRole("navigation", { name: "Class", exact: true });
-  for (const tab of ["Dashboard", "Overview", "Units", "Students", "Grades", "Settings"]) await expect(tabs.getByRole("link", { name: new RegExp(`^${tab}`) })).toBeVisible();
+  for (const tab of ["Dashboard", "Overview", "Units", "Materials", "Students", "Grades", "Settings"]) await expect(tabs.getByRole("link", { name: new RegExp(`^${tab}`) })).toBeVisible();
   await expect(seen(page, "helper-note")).toHaveCount(0);
   await page.goto(url("/settings"));
   await expect(seen(page, "class-teachers")).toContainText("Mr. Okafor");

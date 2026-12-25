@@ -48,7 +48,7 @@ test("the admin makes classes for a teacher, and one with no teacher yet", async
   await field(/^Periods of/).nth(2).fill("8");
   await page.getByRole("button", { name: "Make 3 classes" }).click();
   await expect(page).toHaveURL(/\/admin\/classes/);
-  await expect(seen(page, "waiting-class").filter({ hasText: `Creative Writing ${made.className}` })).toBeVisible();
+  await expect(seen(page, "planned-class").filter({ hasText: `Creative Writing ${made.className}` })).toBeVisible();
 });
 
 test("the teacher finds the new class on Home, copies last year's in, undoes it, and copies one unit", async ({ page }) => {
@@ -75,8 +75,8 @@ test("the teacher finds the new class on Home, copies last year's in, undoes it,
   await seen(page, "pick-units").getByRole("checkbox", { name: /Unit 1: Atoms/ }).check();
   await page.getByRole("button", { name: "Copy 1 unit" }).click();
   await expect(seen(page, "copied-note")).toBeVisible();
-  await expect(page.getByText("Unit 1: Atoms").first()).toBeVisible();
-  await expect(page.getByText("Unit 2: Moles")).toHaveCount(0);
+  await expect(page.getByRole("region", { name: "Unit 1: Atoms", exact: true })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Unit 2: Moles", exact: true })).toHaveCount(0);
 });
 
 test("My Classes has every year, and finds a class from any of them", async ({ page }) => {
@@ -194,6 +194,8 @@ test("the observer sees the same past class", async ({ page }) => {
   await past.getByRole("link", { name: made.className }).click();
   await expect(seen(page, "class-ended")).toContainText("Everything Ana did is here to look back at.");
   await expect(seen(page, "class-grade-number")).toHaveText("92%");
+  // The graph of grades over time is for classes going on now.
+  await expect(page.getByTestId("grades-over-time")).toHaveCount(0);
 });
 
 test("every page reads well, on a phone too", async ({ page, browserName }) => {
@@ -224,7 +226,7 @@ test("the admin reopens the year, and the class can change again", async ({ page
   await expect(seen(page, `year-${made.last}`)).toBeVisible();
   await signIn(page, "teacher");
   await page.goto(`/classes/${made.oldId}/units`);
-  await expect(page.getByTestId("closed-class-note")).toHaveCount(0);
+  await expect(page.getByRole("main").getByTestId("closed-class-note")).toHaveCount(0);
   await expect(page.getByRole("button", { name: /New/ }).first()).toBeVisible();
 });
 

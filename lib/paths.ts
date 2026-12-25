@@ -20,6 +20,8 @@ export const NEEDS_GRADING = "/needs-grading";
 export const COMING_UP = "/coming-up";
 /** All of a student's work, beyond what Home shows. */
 export const MY_WORK = "/my-work";
+/** A student's grade in every class over time, on one graph. `from`: the class they came from, for the way back. */
+export const gradesOverTimePath = (from?: string | null) => withQuery("/grades-over-time", { from });
 /** Class news: the teacher's posts, a student's or an observer's. `class` shows one class. */
 export const classNewsPath = (courseId?: string | null) => withQuery("/class-news", { class: courseId });
 export const newClassNewsPath = (courseId?: string | null) => withQuery("/class-news/new", { class: courseId });
@@ -38,9 +40,11 @@ export const classWorkPath = (courseId: string, options: { unit?: string | null;
   withQuery(`/classes/${courseId}/work`, { unit: options.unit, view: options.view }) + (options.unit ? `#unit-${options.unit}` : "");
 /** "Copy in a past class", into this one; `from` picks it, `unit` ticks one of its units. */
 export const copyInPath = (courseId: string, options: { from?: string | null; unit?: string | null } = {}) => withQuery(`/classes/${courseId}/copy`, options);
-/** The Units tab; `show` opens it on one filter (the old Reviews and Question Bank lists land here). */
-export const classUnitsPath = (courseId: string, show?: "practice" | "labs" | "tests" | "videos" | "handins" | "resources" | "skills") =>
-  withQuery(`/classes/${courseId}/units`, { show });
+/** The Units tab. */
+export const classUnitsPath = (courseId: string) => `/classes/${courseId}/units`;
+/** The Materials tab: everything in the class. `kind`, `show` and `unit` open it on a filter, `q` on what was found (lib/materials.ts). */
+export const classMaterialsPath = (courseId: string, view: { kind?: string; show?: string; unit?: string; sort?: string; q?: string } = {}) =>
+  withQuery(`/classes/${courseId}/materials`, { q: view.q, kind: view.kind, show: view.show, unit: view.unit, sort: view.sort });
 /** The old period page; it redirects to the Students tab with that period selected (phase 4). */
 export const periodPath = (courseId: string, periodId: string) => `/classes/${courseId}/periods/${periodId}`;
 /** The Students tab; `period` selects one period. */
@@ -171,13 +175,15 @@ export const testPaperPath = (courseId: string, testId: string, attemptId: strin
 export const testLivePath = (courseId: string, testId: string, periodId?: string | null) =>
   withQuery(`/classes/${courseId}/tests/${testId}/live`, { period: periodId });
 
+/** Admin › Classes, with one teacher's. */
+export const adminClassesOf = (teacherId: string) => `/admin/classes?teacher=${teacherId}`;
 /** One person, in Admin › People. */
 export const adminPersonPath = (personId: string) => `/admin/people/${personId}`;
 
 // An observer's pages for one student (docs/class-overview-design.md §4).
 export const familyStudentPath = (studentId: string) => `/family/${studentId}`;
 /** An observer's pages about one student, beside their Home: the same page of another student is one press away. */
-export type ObservedPage = "classes" | "skills" | "coming-up" | "news";
+export type ObservedPage = "classes" | "grades" | "skills" | "coming-up" | "news";
 export const observedPath = (studentId: string, page?: ObservedPage) => (page ? `${familyStudentPath(studentId)}/${page}` : familyStudentPath(studentId));
 /** The classes of the student they looked at last. */
 export const OBSERVED_CLASSES = "/family/classes";

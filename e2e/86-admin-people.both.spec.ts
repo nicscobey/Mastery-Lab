@@ -129,6 +129,8 @@ test("3. signing out everywhere, a new name and a new email", async ({ page, bro
   await expect(page.getByTestId("admin-changes")).toContainText("Signed out everywhere");
   await kim.goto("/profile");
   await expect(kim).toHaveURL(/\/login\?ended=1$/);
+  // Sign-ins are timed to the second: one made in the same second is ended with the others.
+  await page.waitForTimeout(1_100);
 
   await pick(page, "Change name");
   await page.getByLabel("Name", { exact: true }).fill("Kimberly Park");

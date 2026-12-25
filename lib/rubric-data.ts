@@ -21,7 +21,8 @@ export type LibraryRubric = {
   uses: RubricUseRow[];
 };
 export type SharedRubric = { id: string; rubric: Rubric; teacher: string };
-export type Teacher = { id: string; name: string };
+/** `email`: only when more than one teacher at the school has the name. */
+export type Teacher = { id: string; name: string; email: string | null };
 
 type Row = { id: string; course_id: string; rubric: unknown; shared: string; copied_from: string | null; archived_at: string | null };
 const COLUMNS = "id, course_id, rubric, shared, copied_from, archived_at";
@@ -56,7 +57,7 @@ async function sharedByOthers(supabase: Awaited<ReturnType<typeof createClient>>
 export async function otherTeachers(supabase: Awaited<ReturnType<typeof createClient>>): Promise<Teacher[]> {
   const { data, error } = await supabase.rpc("other_teachers");
   if (error) throw new Error("Could not load the other teachers.");
-  return ((data ?? []) as { id: string; name: string | null }[]).map((t) => ({ id: t.id, name: t.name || "A teacher" }));
+  return ((data ?? []) as { id: string; name: string | null; email?: string | null }[]).map((t) => ({ id: t.id, name: t.name || "A teacher", email: t.email ?? null }));
 }
 
 const myClasses = async (supabase: Awaited<ReturnType<typeof createClient>>, teacherId: string) => {

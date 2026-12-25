@@ -175,7 +175,7 @@ test("category weights: grades keep the old ones until the click, for the teache
   await page.getByRole("navigation", { name: "Class" }).getByRole("link", { name: "Units" }).click();
   await page.getByTestId("confirm-yes").click();
   await expect(page).toHaveURL(/\/units/);
-  await expect(page.getByPlaceholder("Search this class")).toBeVisible();
+  await expect(page.getByPlaceholder("Find anything in this class").filter({ visible: true })).toBeVisible();
   await page.goto(settings);
   await expect(page.getByLabel("Practice weight, percent")).toHaveValue("40");
   await expect(waiting).toHaveCount(0);

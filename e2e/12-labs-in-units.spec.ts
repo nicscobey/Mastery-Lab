@@ -1,7 +1,7 @@
 import path from "node:path";
 import { expect, test, type Page } from "@playwright/test";
 import { addPeriod } from "./add-period";
-import { acceptConfirm, card, closeTour, settled, unit } from "./helpers";
+import { acceptConfirm, card, closeTour, material, settled, unit } from "./helpers";
 import { authFile, screenshotDir, seed } from "./seed-data";
 
 // Phase 7: labs in units (docs/redesign-phase-7-plan.md). The teacher adds a
@@ -38,7 +38,7 @@ test.describe.configure({ mode: "serial" });
 test.describe("teacher", () => {
   test.use({ storageState: authFile("teacher") });
 
-  test("Units tab: the Labs filter, the lab picker, adding a lab and moving it", async ({ page }) => {
+  test("Units tab: the lab picker, adding a lab and moving it", async ({ page }) => {
     await page.goto(`${cls}/units`);
     await closeTour(page);
     await expect(unit(page, "Unit 3: Gases")).toContainText("1 lab");
@@ -46,11 +46,10 @@ test.describe("teacher", () => {
     await expect(labRow(page, "Unit 3: Gases")).toContainText("Lab");
     await expect(labRow(page, "Unit 3: Gases")).toContainText("P3");
 
-    const show = page.getByRole("group", { name: "Show" });
-    await show.getByRole("button", { name: "Labs", exact: true }).click();
-    await expect(unit(page, "Unit 3: Gases").getByRole("link", { name: LAB, exact: true })).toBeVisible();
-    await expect(page.getByRole("link", { name: "Moles practice", exact: true })).toHaveCount(0);
-    await show.getByRole("button", { name: "All", exact: true }).click();
+    await page.goto(`${cls}/materials?kind=labs`);
+    await expect(material(page, LAB)).toContainText("Unit 3: Gases");
+    await expect(material(page, "Moles practice")).toHaveCount(0);
+    await page.goto(`${cls}/units`);
 
     // + Add to unit → Lab here: the catalog for the class's subject.
     await unit(page, "Unit 2: Moles").getByText("+ Add to unit").click();

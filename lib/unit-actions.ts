@@ -56,9 +56,10 @@ export async function renameUnit(courseId: string, unitId: string, _previous: Un
   return { saved: true };
 }
 
-export async function deleteUnit(courseId: string, unitId: string): Promise<UnitState> {
-  if (!ok(courseId, unitId)) return invalid;
-  const { error } = await rpc("delete_unit", { p_unit_id: unitId });
+/** Its things move to the end of another unit, or to No unit (null). */
+export async function deleteUnit(courseId: string, unitId: string, intoUnitId: string | null): Promise<UnitState> {
+  if (!ok(courseId, unitId, intoUnitId)) return invalid;
+  const { error } = await rpc("delete_unit_into", { p_unit_id: unitId, p_into_unit_id: intoUnitId });
   if (error) return { error };
   refresh(courseId);
   return undefined;

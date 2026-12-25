@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { acceptConfirm, closeTour } from "./helpers";
+import { acceptConfirm, closeTour, material } from "./helpers";
 import { authFile, seed } from "./seed-data";
 
 // Resources in units (docs/resources-design.md §4, R3):
@@ -9,7 +9,7 @@ import { authFile, seed } from "./seed-data";
 // 2. "Show to students": the student sees it in the unit, beside Moles
 //    practice ("Stuck? Review:") on Home, the class page and the practice
 //    page, and reads it with a table of contents.
-// 3. "Search this class" finds it by a word in its text; Resources shows
+// 3. Find finds it by a word in its text; Resources shows
 //    only resources; Duplicate makes a draft copy, and Remove takes it away.
 // Lane b, last (it links a resource to Moles practice).
 const { chem } = seed;
@@ -30,6 +30,7 @@ test("1. a new resource: title, headings, shown with Moles practice; a draft stu
   await page.goto(`/classes/${chem.id}/units`);
   await closeTour(page);
   await page.locator("summary", { hasText: "+ New" }).click();
+  await page.getByTestId("goes-in").selectOption({ label: "No unit" });
   await page.getByTestId("new-resource").filter({ visible: true }).click();
   await expect(page).toHaveURL(/\/classes\/[^/]+\/resources\/[0-9a-f-]{36}\?new=1$/);
   resourceUrl = page.url().replace(/\?new=1$/, "");
@@ -134,14 +135,15 @@ test("3. search finds it by its text; Resources filter; Duplicate makes a draft 
   const name = titleOf(browserName);
   await page.goto(`/classes/${chem.id}/units`);
   await closeTour(page);
-  await page.getByRole("searchbox", { name: "Search this class" }).fill("avogadrium");
-  await expect(page.getByRole("link", { name })).toBeVisible();
-  await expect(page.getByRole("link", { name: "Moles practice" })).toHaveCount(0);
-  await page.getByRole("searchbox", { name: "Search this class" }).fill("");
+  await page.getByTestId("find").filter({ visible: true }).getByRole("combobox").fill("avogadrium");
+  const panel = page.getByTestId("find-panel");
+  await expect(panel.getByRole("listitem").filter({ hasText: name })).toBeVisible();
+  await expect(panel).not.toContainText("Moles practice");
 
+  await page.goto(`/classes/${chem.id}/materials`);
   await page.getByRole("button", { name: "Resources", exact: true }).click();
-  await expect(page.getByRole("link", { name })).toBeVisible();
-  await expect(page.getByRole("link", { name: "Moles practice" })).toHaveCount(0);
+  await expect(material(page, name)).toBeVisible();
+  await expect(material(page, "Moles practice")).toHaveCount(0);
 
   await page.goto(resourceUrl);
   await page.getByTestId("more-menu").locator("summary").click();
@@ -158,6 +160,7 @@ test("3. search finds it by its text; Resources filter; Duplicate makes a draft 
   await page.getByRole("button", { name: "Remove from class" }).filter({ visible: true }).click();
   await acceptConfirm(page);
   await expect(page).toHaveURL(new RegExp(`/classes/${chem.id}/units$`));
-  await expect(page.getByRole("link", { name: `Copy of ${name}` })).toHaveCount(0);
-  await expect(page.getByRole("link", { name, exact: true })).toBeVisible();
+  await page.goto(`/classes/${chem.id}/materials`);
+  await expect(material(page, name)).toBeVisible();
+  await expect(material(page, `Copy of ${name}`)).toHaveCount(0);
 });

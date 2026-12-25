@@ -7,7 +7,7 @@ import type { Words } from "@/lib/home-items";
 import { getLab, labPageHref } from "@/lib/labs/registry";
 import { NEWS_DAYS, dayIn, handedInText, helpNews, helpWaitingNews, newSince, newsList, workNews, type NewsDraft, type NewsItem, type NewsKind, type NewsState, type NewsWork } from "@/lib/news";
 import { termName, type Term } from "@/lib/semesters";
-import { PROBLEMS_AND_IDEAS, classGradesPath, classNewsPath, classUnitsPath, courseImportPath, gradeItemPath, needsAttentionPath, studentHandInPath, studentTestPath, studentVideoPath, testLivePath } from "@/lib/paths";
+import { PROBLEMS_AND_IDEAS, classGradesPath, classNewsPath, classPath, classUnitsPath, courseImportPath, gradeItemPath, needsAttentionPath, studentHandInPath, studentTestPath, studentVideoPath, testLivePath } from "@/lib/paths";
 import { getCalendarAttention } from "@/lib/school-calendar-data";
 import { getMyScores } from "@/lib/student-home-data";
 import { createClient } from "@/lib/supabase/server";
@@ -62,8 +62,16 @@ async function events(off: ReadonlySet<NewsKind>): Promise<NewsDraft[]> {
   const supabase = await createClient();
   const { data, error } = await supabase.rpc("teacher_news_events");
   if (error) throw new Error(error.message);
-  const { left, imports, reminders } = data as { left: Row[]; imports: Row[]; reminders: Row[] };
+  const { left, imports, moves, reminders } = data as { left: Row[]; imports: Row[]; moves: Row[]; reminders: Row[] };
   return [
+    ...moves.map((m): NewsDraft => ({
+      key: `move:${m.id}`,
+      icon: "class",
+      title: m.got ? `${m.course} is now yours` : `${m.course} is now ${m.other ? `${m.other}’s` : "another teacher’s"}`,
+      detail: m.got && m.other ? `The school office moved it from ${m.other}` : "Moved by the school office",
+      at: m.at as string,
+      href: m.course_id ? classPath(m.course_id as string) : "/classes",
+    })),
     ...(off.has("left") ? [] : left).map((l): NewsDraft => ({
       key: `left:${l.attempt_id}:${l.times}`,
       icon: "left",

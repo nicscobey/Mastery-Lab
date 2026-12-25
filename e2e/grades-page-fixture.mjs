@@ -6,12 +6,16 @@
 // Sam is in it too. Jo observes Kim and Sam; Lee observes Kim only.
 // Prints {"teacher","kim","jo","lee","kimId","samId","courseId","periodId","unit3"}.
 //   node e2e/grades-page-fixture.mjs <password>
+// With "classes" after the password, for the graph of grades over time
+// (docs/grades-page-design.md §4a), Kim is in three more: Spanish 2 (six quizzes,
+// 90 each until a 60 ten days ago, which became 72 four days ago), Art (three
+// scores) and Health (none). Also prints "spanishId".
 import { localSupabase } from './local-supabase.mjs';
 
 process.env.DATABASE_URL = localSupabase().dbUrl;
 const { Session } = await import('../supabase/tests/lib/db.mjs');
 const { createAdmin, createAssignment, createCourse, createObjective, createPublishedReview, enrollStudent, linkObserver, practice } = await import('../supabase/tests/lib/fixtures.mjs');
-const [password] = process.argv.slice(2);
+const [password, more] = process.argv.slice(2);
 const tag = Math.random().toString(36).slice(2, 7);
 const s = await Session.open('e2e-grades-page-fixture');
 try {
@@ -101,13 +105,43 @@ try {
   const bothId = await createAssignment(s, t, { reviewId: both, classId: p.id });
   await practice(s, kim, bothId, 3);
 
+  // Another class of Kim's: [points out of 100, days ago], or more of those when the teacher changed it later.
+  const another = async (name, quizzes) => {
+    const c = await createCourse(s, t, name, ['Period 5']);
+    await s.as(kim, 'select public.join_class($1)', [c.periods[0].code]);
+    await s.owner("update public.class_enrollments set joined_at = now() - interval '60 days' where class_id = $1", [c.periods[0].id]);
+    await s.owner('alter table public.class_enrollment_events disable trigger user');
+    await s.owner("update public.class_enrollment_events set occurred_at = now() - interval '60 days' where class_id = $1", [c.periods[0].id]);
+    await s.owner('alter table public.class_enrollment_events enable trigger user');
+    for (const [n, typed] of quizzes.entries()) {
+      const { id } = await one(t, "select public.create_test($1, null, $2, 'quiz') as id", [c.courseId, `Quiz ${n + 1}`]);
+      await s.as(t, 'select public.create_test_question($1, null, $2, $3, 1, null, 100)', [id, `Question ${n + 1}`, ['Right', 'W1', 'W2', 'W3']]);
+      await s.as(t, 'select public.publish_test($1)', [id]);
+      const { aa } = await one(t, "select public.assign_test($1, $2, now() - interval '1 hour', now() + interval '1 day', true, '{}', 'on_submit', false) as aa", [id, c.periods[0].id]);
+      const [{ id: act }] = await s.owner('select id from public.activities where assessment_id = $1', [id]);
+      await s.owner(`update public.assessment_assignments set opens_at = now() - make_interval(days => $2 + 1), closes_at = now() - make_interval(days => $2, secs => 60) where id = $1`, [aa, typed[0][1]]);
+      for (const [set, days] of typed) {
+        await s.as(t, 'select public.set_grade_entries($1::jsonb)', [JSON.stringify([{ activity_id: act, student_id: kim, set }])]);
+        await s.owner("update public.grade_log set logged_at = now() - make_interval(days => $2) where activity_id = $1 and logged_at > now() - interval '5 minutes'", [act, days]);
+        await s.owner('update public.score_changes set changed_at = now() - make_interval(days => $2) where activity_id = $1', [act, days]);
+      }
+    }
+    return c.courseId;
+  };
+  let spanishId = null;
+  if (more === 'classes') {
+    spanishId = await another('Spanish 2', [[[90, 40]], [[90, 35]], [[90, 30]], [[90, 25]], [[90, 20]], [[60, 10], [72, 4]]]);
+    await another('Art', [[[70, 12]], [[80, 9]], [[90, 6]]]);
+    await another('Health', []);
+  }
+
   const watch = async (who, name, students) => {
     const id = await account(who, name);
     for (const student of students) await linkObserver(s, id, student);
   };
   await watch('jo', 'Jo Park', [kim, sam]);
   await watch('lee', 'Lee Tutor', [kim]);
-  process.stdout.write(JSON.stringify({ teacher: email('teacher'), kim: email('kim'), jo: email('jo'), lee: email('lee'), kimId: kim, samId: sam, courseId, periodId: p.id, unit3 }));
+  process.stdout.write(JSON.stringify({ teacher: email('teacher'), kim: email('kim'), jo: email('jo'), lee: email('lee'), kimId: kim, samId: sam, courseId, periodId: p.id, unit3, spanishId }));
 } finally {
   await s.close();
 }

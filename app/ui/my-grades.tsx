@@ -38,6 +38,7 @@ export function MyGrades({
   missed,
   links,
   notes,
+  graph,
 }: {
   g: StudentClassGrade;
   courseId: string;
@@ -50,6 +51,8 @@ export function MyGrades({
   /** Each item's page, when it can be opened, and the teacher's note, by item. */
   links: Record<string, string>;
   notes: Record<string, React.ReactNode>;
+  /** Its grade over time; nothing before there's a grade. */
+  graph: React.ReactNode;
 }) {
   const w = wordsFor(observed?.name ?? null);
   const isStudent = observed === null;
@@ -72,7 +75,7 @@ export function MyGrades({
   return (
     <div className="space-y-4">
       {chips}
-      {nothing ? <Empty>Nothing in {termName(g.term!)} counts for a grade yet.</Empty> : <Page key={g.term} g={g} courseId={courseId} now={now} w={w} studentId={observed?.studentId ?? null} missed={missed} links={links} notes={notes} />}
+      {nothing ? <Empty>Nothing in {termName(g.term!)} counts for a grade yet.</Empty> : <Page key={g.term} g={g} courseId={courseId} now={now} w={w} studentId={observed?.studentId ?? null} missed={missed} links={links} notes={notes} graph={graph} />}
     </div>
   );
 }
@@ -86,6 +89,7 @@ function Page({
   missed,
   links,
   notes,
+  graph,
 }: {
   g: StudentClassGrade;
   courseId: string;
@@ -95,6 +99,8 @@ function Page({
   missed: MissedLeft[];
   links: Record<string, string>;
   notes: Record<string, React.ReactNode>;
+  /** Its grade over time; nothing before there's a grade. */
+  graph: React.ReactNode;
 }) {
   const [trying, setTrying] = useState(false);
   const [typed, setTyped] = useState<Record<string, string>>({});
@@ -127,6 +133,7 @@ function Page({
         </div>
         <div className="contents lg:block lg:space-y-4">
           <GradeNextSteps g={g} w={w} missed={missed} links={links} />
+          {graph && <div className="order-2 min-w-0">{graph}</div>}
           {!g.closed && <GradeWhatIf g={g} w={w} trying={trying} start={start} />}
           <div className="order-4 min-w-0 scroll-mt-28" ref={scores}>
             <MyScores

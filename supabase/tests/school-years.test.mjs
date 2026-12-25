@@ -357,7 +357,7 @@ test('every table that belongs to a class is either guarded, or listed here with
     lab_deadline_changes: 'a log', assignment_deadline_changes: 'a log', semester_closings: 'closed first; an admin’s', semester_grade_requests: 'asking is allowed',
     semester_grades: 'changed only by an admin’s approval', teacher_contacts: 'who to write to', test_students: 'nobody’s work',
     course_late_policy_applies: 'a log', practice_events: 'a log', star_events: 'a log', carried_progress: 'made with an attempt',
-    admin_changes: 'a log', class_staff: 'who teaches it can still change', class_staff_periods: 'who teaches it can still change',
+    admin_changes: 'a log', class_moves: 'the office’s', classes_given_away: 'the office’s', class_staff: 'who teaches it can still change', class_staff_periods: 'who teaches it can still change',
     student_notes: 'a teacher’s own notes', question_notes: 'reported while the class was open',
   };
   const rows = await s.owner(`

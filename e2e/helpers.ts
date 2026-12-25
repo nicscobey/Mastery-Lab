@@ -1,7 +1,14 @@
 import { expect, type Page } from "@playwright/test";
 
-/** A unit (or No unit) on the Units tab: a region named by its heading. */
+/** A unit on the Units tab: a region named by its heading. */
 export const unit = (page: Page, title: string) => page.getByRole("region", { name: title, exact: true });
+
+/** The unit the Unit box at the top of a thing's own page shows (app/ui/unit-choice.tsx). */
+export const unitChosen = (page: Page) => page.getByTestId("unit-box").filter({ visible: true }).locator("option:checked");
+
+/** A thing's row on the Materials tab. */
+export const material = (page: Page, title: string) =>
+  page.getByTestId("material").filter({ visible: true }).filter({ has: page.getByRole("rowheader", { name: title }) });
 
 /** Skill names in a unit, in order. */
 export const skillsIn = (page: Page, title: string) =>

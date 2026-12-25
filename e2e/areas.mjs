@@ -75,6 +75,7 @@ export const SPEC_PAGES = {
   '45-course-import.both': ['classes/*/import/**', 'classes/*/units/**', 'api/course-imports/**'],
   '98-home-news.both': ['', 'class-news/**', 'needs-grading', 'needs-attention', 'coming-up', 'my-work', 'profile/news', 'classes/*', 'api/news'],
   '99-canvas-grade-setup.both': ['classes/*/import/**', 'classes/*/units/**', 'classes/*/hand-ins/**', 'classes/*/settings/**', 'api/course-imports/**'],
+  '86-admin-classes.both': ['', 'login', 'classes', 'classes/*/**', 'admin/classes', 'admin/people/**', 'profile/news'],
   '86-admin-people.both': ['login', 'auth/**', 'admin', 'admin/people/**', 'profile'],
   '89-letter-grades.both': ['login', 'admin', 'classes/*/grades/**', 'classes/*/settings/**', 'classes/*/students/*/**'],
   '95-confirm-dates.both': ['login', 'classes/*/tests/**', 'classes/*/grades/**', 'classes/*/settings/**'],
@@ -87,6 +88,7 @@ export const SPEC_PAGES = {
   '86-admin.both': ['login', 'admin'],
   '86-observers.both': ['', 'login', 'join/**', 'joined', 'sign-in-link/**', 'new-password', 'observers/**', 'family/**', 'admin', 'profile', 'classes/*/students/*/**'],
   '87-grades-page.both': ['login', '', 'classes/*/grades/**', 'classes/*/settings/**', 'family/**'],
+  '87-grades-over-time.both': ['login', '', 'grades-over-time', 'classes/*/grades/**', 'family/**'],
   '87-some-students.both': ['login', '', 'classes/*', 'classes/*/overview/**', 'classes/*/work/**', 'classes/*/students', 'classes/*/teams/**', 'classes/*/grades/**', 'classes/*/tests/**', 'classes/*/practice/**', 'classes/*/labs/*', 'classes/*/videos/**', 'classes/*/hand-ins/**', 'hand-ins/*/**', 'print/groups/**'],
   '87-class-grade.both': ['login', 'classes/*', 'classes/*/grades/**', 'classes/*/students/*/**'],
   '83-rubrics.both': ['login', 'classes/*/rubrics/**', 'classes/*/hand-ins/**', 'hand-ins/*/**', 'print/**', 'classes/*/grades/**', 'family/**'],
@@ -96,6 +98,7 @@ export const SPEC_PAGES = {
   '88-class-overview.both': ['login', 'classes/*', 'classes/*/overview/**', 'classes/*/work/**', 'family/**', 'resources/*/**'],
   '89-co-teachers.both': ['', 'login', 'classes', 'classes/*/**', 'class-news/**', 'resources/*/**'],
   '88-look': ['', 'login', 'signup', 'classes', 'classes/*/**', 'assignments/*', 'labs/**', 'profile/**'],
+  '90-materials.both': ['', 'login', 'classes/*/materials/**', 'classes/*/units/**', 'classes/*/hand-ins/*/**', 'classes/*/resources/*/**', 'classes/*/settings/**', 'api/find/**'],
   '94-units-drag.both': ['classes/*/units/**'],
   '46-change-period.both': ['assignments/*/**', 'classes/*/grades/**', 'classes/*/students/**', 'login'],
 };

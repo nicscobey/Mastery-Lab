@@ -1,20 +1,22 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { Card } from "@/app/ui/card";
-import { MeetsCell, YearMenu } from "@/app/ui/admin-meets";
-import { WaitingClass } from "@/app/ui/admin-waiting-class";
+import { YearMenu } from "@/app/ui/admin-meets";
 import { AdminPageFrame, requireAdmin } from "@/app/ui/admin-top";
-import { ReopenClass } from "@/app/ui/admin-reopen-class";
+import { ClassesList } from "@/app/ui/admin/classes-list";
 import { primaryButtonClass } from "@/app/ui/form-styles";
 import { Message } from "@/app/ui/message";
-import { formatSchoolYear, normalizeSchoolYear } from "@/lib/school-year";
-import { classCount, meetsText, periodsText, yearAfter, yearLabel } from "@/lib/school-years";
-import { getPlannedClasses, getSchoolYears, getTeachers, getYearClasses } from "@/lib/school-years-data";
+import { getAdminClasses, getAdminTeachers } from "@/lib/admin-classes-data";
+import { isUuid } from "@/lib/classes";
+import { normalizeSchoolYear } from "@/lib/school-year";
+import { classCount, meetsText, yearAfter, yearLabel } from "@/lib/school-years";
+import { getPlannedClasses, getSchoolYears } from "@/lib/school-years-data";
 
 export const metadata: Metadata = {
   title: "Admin: Classes",
 };
 
+// A school year's classes and who teaches them (docs/admin-pages-design.md
+// §7). An admin can give a class to another teacher, and sees no one's work.
 // ?year= another school year; ?made= how many were just made.
 export default function AdminClassesPage({ searchParams }: PageProps<"/admin/classes">) {
   return (
@@ -26,81 +28,57 @@ export default function AdminClassesPage({ searchParams }: PageProps<"/admin/cla
         </Link>
       }
     >
-      {searchParams.then((q) => (
-        <Classes asked={typeof q.year === "string" ? normalizeSchoolYear(q.year) : null} made={Number(q.made) || 0} />
-      ))}
+      <Classes searchParams={searchParams} />
     </AdminPageFrame>
   );
 }
 
-async function Classes({ asked, made }: { asked: string | null; made: number }) {
+const text = (v: string | string[] | undefined) => (typeof v === "string" ? v.trim().slice(0, 200) : "");
+const PAGE = 50;
+
+async function Classes({ searchParams }: Pick<PageProps<"/admin/classes">, "searchParams">) {
   await requireAdmin();
+  const params = await searchParams;
+  const search = text(params.q);
+  const teacherId = isUuid(text(params.teacher)) ? text(params.teacher) : null;
+  const show = Math.min(500, Math.max(PAGE, Number.parseInt(text(params.show), 10) || PAGE));
+  const made = Number.parseInt(text(params.made), 10) || 0;
   const { current, years } = await getSchoolYears();
   const known = years.some((y) => y.year === yearAfter(current)) ? years : [{ year: yearAfter(current), closedAt: null }, ...years];
+  const asked = normalizeSchoolYear(text(params.year));
   const year = known.find((y) => y.year === asked)?.year ?? current;
-  const [classes, waiting] = await Promise.all([getYearClasses(year), getPlannedClasses(year)]);
-  const teachers = waiting.length > 0 ? await getTeachers() : [];
-  const closed = Boolean(known.find((y) => y.year === year)?.closedAt);
+  const [{ classes, total, teachers: filters, needTeacher }, teachers, waiting] = await Promise.all([
+    getAdminClasses({ year, search, teacherId, limit: show }),
+    getAdminTeachers(),
+    teacherId ? [] : getPlannedClasses(year),
+  ]);
+  const words = search.toLowerCase().split(/\s+/).filter(Boolean);
+  const planned = waiting
+    .filter((c) => words.every((w) => c.name.toLowerCase().includes(w)))
+    .map((c) => ({ id: c.id, name: c.name, periods: c.periods, meets: meetsText(c) }));
   return (
-    <div className="space-y-4">
+    <>
       {made > 0 && (
-        <Message kind="good" role="status">
+        <Message kind="good" role="status" className="mb-4">
           <p>
             <b>Made {classCount(made)}.</b> Each teacher sees theirs on their Home now.
           </p>
         </Message>
       )}
-      <YearMenu years={known.map((y) => [y.year, yearLabel(y, current)])} year={year} path="/admin/classes" />
-      <Card title={`Classes, ${formatSchoolYear(year)}`} count={<span className="font-semibold">{classes.length + waiting.length}</span>}>
-        {classes.length + waiting.length === 0 ? (
-          <p className="px-4 py-4 text-sm">No classes yet. Press + New classes to add them.</p>
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="site-table w-full min-w-[40rem] text-sm" data-testid="year-classes">
-              <thead>
-                <tr>
-                  {["Class", "Teacher", "Periods", "Students", "Meets"].map((h) => (
-                    <th key={h} className="px-3 py-2">
-                      {h}
-                    </th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {waiting.map((c) => (
-                  <tr key={c.id} data-testid="waiting-class">
-                    <td className="px-3 py-2 font-semibold">{c.name}</td>
-                    <td className="px-3 py-2">
-                      <WaitingClass id={c.id} name={c.name} teachers={teachers} />
-                    </td>
-                    <td className="px-3 py-2">{c.periods}</td>
-                    <td className="px-3 py-2">0</td>
-                    <td className="px-3 py-2">{meetsText(c)}</td>
-                  </tr>
-                ))}
-                {classes.map((c) => (
-                  <tr key={c.id} data-testid="year-class">
-                    <td className="px-3 py-2 font-semibold wrap-anywhere">{c.name}</td>
-                    <td className="px-3 py-2">{c.teacher}</td>
-                    <td className="px-3 py-2">{periodsText(c.periods)}</td>
-                    <td className="px-3 py-2 tabular-nums">{c.students}</td>
-                    <td className="px-3 py-2">
-                      {closed ? (
-                        <span className="flex flex-wrap items-center gap-x-3">
-                          {meetsText(c)}
-                          <ReopenClass courseId={c.id} name={c.name} closed={c.closed} />
-                        </span>
-                      ) : (
-                        <MeetsCell courseId={c.id} name={c.name} meets={c} closed={c.closed} />
-                      )}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </Card>
-    </div>
+      <ClassesList
+        key={year}
+        year={year === current ? null : year}
+        yearMenu={<YearMenu years={known.map((y) => [y.year, yearLabel(y, current)])} year={year} path="/admin/classes" />}
+        planned={planned}
+        classes={classes}
+        total={total}
+        filters={filters}
+        needTeacher={needTeacher}
+        teachers={teachers}
+        search={search}
+        teacherId={teacherId}
+        show={show}
+      />
+    </>
   );
 }

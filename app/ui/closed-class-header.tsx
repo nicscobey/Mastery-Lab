@@ -1,6 +1,7 @@
 import { CopyIntoButton } from "@/app/ui/copy-into";
 import { LockIcon } from "@/app/ui/closed-class";
 import { LocalTime } from "@/app/ui/local-time";
+import { FindBox } from "@/app/ui/find-box";
 import { PageTabs, PagePicker } from "@/app/ui/page-tabs";
 import { PageTop } from "@/app/ui/page-top";
 import { SchoolYearMenu } from "@/app/ui/school-year-menu";
@@ -12,7 +13,7 @@ import { getSharedClasses } from "@/lib/class-staff-data";
 import { asTeacherCourse } from "@/lib/my-classes";
 import { getTeacherCourses } from "@/lib/classes";
 import { periodsSentence } from "@/lib/class-units";
-import { classGradesPath, classSettingsPath, classStudentsPath, classSyllabusPath, classUnitsPath } from "@/lib/paths";
+import { classGradesPath, classMaterialsPath, classSettingsPath, classStudentsPath, classSyllabusPath, classUnitsPath } from "@/lib/paths";
 import { formatSchoolYear } from "@/lib/school-year";
 
 /** The top of a closed class's pages: the same class in other years, the tabs that still mean something, and what "closed" is. */
@@ -27,6 +28,7 @@ export async function ClosedClassHeader({ content, tab, aside }: { content: Clas
     .sort((a, b) => b.schoolYear.localeCompare(a.schoolYear));
   const tabs = [
     { id: "units", label: "Units", href: classUnitsPath(course.id) },
+    { id: "materials", label: "Materials", href: classMaterialsPath(course.id) },
     { id: "students", label: "Students", href: classStudentsPath(course.id) },
     { id: "grades", label: "Grades", href: classGradesPath(course.id) },
     { id: "syllabus", label: "Syllabus", href: classSyllabusPath(course.id) },
@@ -43,11 +45,13 @@ export async function ClosedClassHeader({ content, tab, aside }: { content: Clas
               {[periodsSentence(periods.map((p) => p.label)), `${students} ${students === 1 ? "student" : "students"}`].filter(Boolean).join(" · ")}
             </p>
           </div>
+          <FindBox courseId={course.id} helper={access?.canEdit === false} className="order-last w-full sm:order-none sm:w-80 sm:flex-initial sideways:hidden" />
           <PagePicker tabs={tabs} current={tab} label="Class" />
           {aside}
           <SchoolYearMenu current={course.id} classes={same.map((c) => ({ id: c.id, label: `${formatSchoolYear(c.schoolYear)}${c.closedAt ? " (closed)" : c.schoolYear === years.current ? " (this year)" : ""}` }))} />
         </div>
         <PageTabs tabs={tabs} current={tab} label="Class" />
+        <FindBox courseId={course.id} helper={access?.canEdit === false} className="hidden pb-2 sideways:block" />
       </PageTop>
       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-lg border border-slate-400 bg-weekgray px-4 py-3 text-sm" data-testid="closed-class-note">
         <p className="flex min-w-0 flex-1 basis-72 items-start gap-2.5">

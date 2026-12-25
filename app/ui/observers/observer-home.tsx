@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { ObservedNews } from "@/app/ui/class-news/observed-news";
 import { DismissItem, PutBackButton } from "@/app/ui/home/dismiss";
-import { EmptyLine, HomeColumns, HomePanel, RowList, SeeAll, rowLink } from "@/app/ui/home/panels";
+import { EmptyLine, HomeColumns, HomePanel, RowList, SeeAll, homeLink, rowLink } from "@/app/ui/home/panels";
 import { Today } from "@/app/ui/home/times";
 import { DateTile } from "@/app/ui/key-date";
 import { KindIcon } from "@/app/ui/kind-tag";
@@ -86,7 +86,16 @@ export async function ObservedStudentHome({ studentId }: { studentId: string }) 
               </HomePanel>
               <HomePanel title={`${whose(view.name)} classes`} order={2} testId="observed-classes">
                 <ObservedClasses studentId={studentId} classes={view.classes} grades={grades} missing={missing} now={now} />
-                {view.classes.length > 0 && <SeeAll href={observedPath(studentId, "skills")}>See {whose(view.name)} skills</SeeAll>}
+                {view.classes.length > 0 && (
+                  <p className="flex flex-wrap gap-x-6 gap-y-1 border-t border-itemline px-4 py-2.5 text-sm">
+                    <Link href={observedPath(studentId, "grades")} className={homeLink}>
+                      See {whose(view.name)} grades over time
+                    </Link>
+                    <Link href={observedPath(studentId, "skills")} className={homeLink}>
+                      See {whose(view.name)} skills
+                    </Link>
+                  </p>
+                )}
               </HomePanel>
               <HomePanel title="New scores" order={4} testId="new-scores">
                 {scores.length > 0 ? (

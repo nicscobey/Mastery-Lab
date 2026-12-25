@@ -219,7 +219,7 @@ test("4. Home: one student at a time, plain who it is, and how to change", async
   await expect(page.getByRole("heading", { level: 1, name: "Kim’s classes" })).toBeVisible();
   await expect(nav.getByRole("link", { name: "Classes" })).toHaveAttribute("aria-current", "page");
   await onPhone(page, "classes");
-  for (const [p, text] of [["skills", "Counting moles"], ["coming-up", "Moles practice"], ["news", "No class news yet."]] as const) {
+  for (const [p, text] of [["grades", "Every class"], ["skills", "Counting moles"], ["coming-up", "Moles practice"], ["news", "No class news yet."]] as const) {
     await page.goto(`/family/${f.student.id}/${p}`);
     await expect(page.getByTestId("observed-page").filter({ visible: true })).toContainText(text);
     await expect(strip(page).getByRole("link", { name: /Leo Park/ })).toHaveAttribute("href", `/family/${f.leo.id}/${p}`);
@@ -265,7 +265,7 @@ test("5. the student and their teacher see who follows; a stranger sees nothing"
   await expect(page.getByRole("list", { name: "Picked" })).toContainText("Kim Park");
 
   await signIn(page, f.stranger.email);
-  for (const p of ["", "/classes", "/skills", "/coming-up", "/news", `/classes/${f.courseId}`]) {
+  for (const p of ["", "/classes", "/grades", "/skills", "/coming-up", "/news", `/classes/${f.courseId}`]) {
     await page.goto(`/family/${f.student.id}${p}`);
     await expect(page.getByRole("heading", { name: "This page could not be found" })).toBeVisible();
   }

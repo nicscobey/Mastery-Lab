@@ -1,9 +1,11 @@
 import Link from "next/link";
 import { NewClasses } from "@/app/ui/home/new-classes";
 import { Card } from "@/app/ui/card";
+import { FindBox } from "@/app/ui/find-box";
 import { primaryButtonClass, secondaryButtonClass } from "@/app/ui/form-styles";
 import { GuidedTour } from "@/app/ui/guided-tour";
 import { NeedsAttention } from "@/app/ui/home/attention";
+import { MovedToYou } from "@/app/ui/home/moved-classes";
 import { EmptyLine, HomeColumns, HomePanel, SeeAll, rowLink } from "@/app/ui/home/panels";
 import { ComingUp, HappeningNow } from "@/app/ui/home/teacher-work";
 import { Greeting, PostedAt } from "@/app/ui/home/times";
@@ -15,13 +17,14 @@ import { SchoolCalendarAttention } from "@/app/ui/school-calendar-attention";
 import { ToastProvider } from "@/app/ui/toast";
 import { ShareToGrade, ToGradeCount } from "@/app/ui/to-grade-count";
 import { TEACHER_HOME_TOUR } from "@/app/ui/tutorial-steps";
+import { getMovedClasses } from "@/lib/admin-classes-data";
 import { andList, postClasses, type TeacherPost } from "@/lib/class-news";
 import { getTeacherPosts } from "@/lib/class-news-data";
 import { getTeacherSetup, type TeacherSetup } from "@/lib/dashboard";
 import { HOME_LIMITS, comingUp } from "@/lib/home-items";
 import { waitingBy } from "@/lib/needs-grading";
 import { getWorkToGrade } from "@/lib/needs-grading-data";
-import { NEEDS_GRADING, classNewsPath, classUnitsPath, editClassNewsPath, newClassNewsPath, newPracticePath } from "@/lib/paths";
+import { NEEDS_GRADING, classNewsPath, classMaterialsPath, editClassNewsPath, newClassNewsPath, newPracticePath } from "@/lib/paths";
 import { getReportedQuestions } from "@/lib/help-data";
 import { getDatedWork, getHomeGrading, getNeedsAttention, getTeacherDay, type GradingRow } from "@/lib/teacher-home-data";
 import { getCompletedTutorials } from "@/lib/tutorials";
@@ -30,7 +33,7 @@ import { getCompletedTutorials } from "@/lib/tutorials";
 // today, then what's waiting for them. Each group shows a few and "See all".
 // Rendered inside Home's <Suspense> boundary.
 export async function TeacherDashboard({ userId, displayName, note }: { userId: string; displayName: string; note?: React.ReactNode }) {
-  const [setup, tutorials, day, work, toGrade, grading, attention, news, reported] = await Promise.all([
+  const [setup, tutorials, day, work, toGrade, grading, attention, news, reported, moved] = await Promise.all([
     getTeacherSetup(userId),
     getCompletedTutorials(),
     getTeacherDay(),
@@ -40,6 +43,7 @@ export async function TeacherDashboard({ userId, displayName, note }: { userId: 
     getNeedsAttention(),
     getTeacherPosts(),
     getReportedQuestions(),
+    getMovedClasses(),
   ]);
   const showTour = !tutorials.has("teacher_home");
   // Practice and skills are made inside a class: with one class, go straight there.
@@ -60,6 +64,7 @@ export async function TeacherDashboard({ userId, displayName, note }: { userId: 
               <DayLine periods={day} />
             </p>
           </div>
+          {hasClass && <FindBox className="w-full sm:w-80 xl:w-96" />}
           <div className="flex flex-wrap gap-2">
             {hasClass && (
               <Link href={newClassNewsPath()} className={secondaryButtonClass}>
@@ -75,6 +80,7 @@ export async function TeacherDashboard({ userId, displayName, note }: { userId: 
       </PageTop>
 
       {note}
+      <MovedToYou moves={moved} waiting={toGrade && waitingBy(toGrade, "courseId")} />
       <NewClasses userId={userId} />
       {(setup.hasClass || !hasClass) && <GettingStarted setup={setup} onlyClass={onlyClass} />}
       {toGrade && <ShareToGrade byClass={waitingBy(toGrade, "courseId")} />}
@@ -144,7 +150,7 @@ function LatestNews({ posts }: { posts: TeacherPost[] }) {
 }
 
 function GettingStarted({ setup, onlyClass }: { setup: TeacherSetup; onlyClass: string | null }) {
-  const inClass = (show: "practice" | "skills") => (onlyClass ? classUnitsPath(onlyClass, show) : "/classes");
+  const inClass = (show: "practice" | "skills") => (onlyClass ? classMaterialsPath(onlyClass, { kind: show }) : "/classes");
   const steps = [
     { done: setup.hasClass, label: "Ask your school’s admin to add your classes", href: "/classes" },
     { done: setup.hasReadyObjective, label: "Add at least 10 active questions to a skill", href: inClass("skills") },

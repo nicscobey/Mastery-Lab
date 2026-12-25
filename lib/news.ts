@@ -12,7 +12,7 @@ export const NEWS_MOST = 50;
 const FIRST_DAYS = 3;
 const DAY_MS = 86_400_000;
 
-export type NewsIcon = "left" | "handin" | "person" | "calendar" | "file" | "news" | "score" | "note" | "practice" | "lab" | "test" | "video" | HelpKind;
+export type NewsIcon = "left" | "handin" | "person" | "calendar" | "file" | "class" | "news" | "score" | "note" | "practice" | "lab" | "test" | "video" | HelpKind;
 
 export type NewsItem = {
   /** What opening it remembers. A new thing about the same item has another key. */
@@ -40,6 +40,7 @@ export const TEACHER_CHOICES: NewsChoice[] = [
   { kind: "calendar", label: "School calendar changes", help: "When a change moves a due date." },
   { kind: "import", label: "Canvas imports", help: "When a course finishes importing." },
   HELP_CHOICE,
+  { kind: null, label: "Changes to who teaches your classes", help: "When the school office moves a class to you, or to another teacher. Always on." },
 ];
 /** Without a kind: always on. */
 export const STUDENT_CHOICES: NewsChoice[] = [

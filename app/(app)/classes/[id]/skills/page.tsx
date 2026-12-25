@@ -7,7 +7,7 @@ import { StudentClassGone, StudentClassHeader } from "@/app/ui/student-class";
 import { requireUser } from "@/lib/auth";
 import { findTeacherClass } from "@/lib/class-content";
 import { isUuid } from "@/lib/classes";
-import { classUnitsPath } from "@/lib/paths";
+import { classMaterialsPath } from "@/lib/paths";
 import { getTestStudy } from "@/lib/student-home-data";
 import { getStudentCourse, resolveStudentClass } from "@/lib/student-pages-data";
 
@@ -31,8 +31,8 @@ async function Skills({ id, test }: { id: string; test: string | null }) {
   const user = await requireUser();
   if (user.isTeacher) {
     const found = await findTeacherClass(id);
-    if (found?.kind === "course") redirect(classUnitsPath(id, "skills"));
-    if (found?.kind === "period") redirect(classUnitsPath(found.courseId, "skills"));
+    if (found?.kind === "course") redirect(classMaterialsPath(id, { kind: "skills" }));
+    if (found?.kind === "period") redirect(classMaterialsPath(found.courseId, { kind: "skills" }));
   }
   const found = await resolveStudentClass(user.id, id);
   if (!found) notFound();

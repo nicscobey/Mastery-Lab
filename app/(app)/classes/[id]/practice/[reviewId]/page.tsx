@@ -1,8 +1,8 @@
+import { ClassCrumbs } from "@/app/ui/class-crumbs";
 import { HelperItem } from "@/app/ui/helper-item";
 import { WhoProvider } from "@/app/ui/who";
 import { getWho } from "@/lib/who-data";
 import type { Metadata } from "next";
-import Link from "next/link";
 import { OnlyTestStudent } from "@/app/ui/only-test-student";
 import { notFound, redirect } from "next/navigation";
 import { Suspense } from "react";
@@ -14,7 +14,6 @@ import { PracticePeriodsTab } from "@/app/ui/practice-periods";
 import { PracticeSettingsTab } from "@/app/ui/practice-settings";
 import { PracticeShell } from "@/app/ui/practice-shell";
 import { PracticeSkills, type SkillChoice } from "@/app/ui/practice-skills";
-import { PracticeUnitMenu } from "@/app/ui/practice-unit";
 import { ReviewClasses } from "@/app/ui/review-classes";
 import { isUuid } from "@/lib/classes";
 import { questionPlace } from "@/lib/question-back";
@@ -24,7 +23,7 @@ import { getOpenWork } from "@/lib/open-work-data";
 import { getItemSemester } from "@/lib/semester-data";
 import { getCanvasDue } from "@/lib/canvas-due";
 import { getClassContent } from "@/lib/class-content";
-import { classPath, classUnitsPath, practicePath, practicePeriodPath, practicePreviewPath } from "@/lib/paths";
+import { practicePath, practicePeriodPath, practicePreviewPath } from "@/lib/paths";
 import { practiceSettingsSummary, parsePracticeTab, practiceStatusTag, skillBlockers, skillsStatus, type PracticeTab } from "@/lib/practice-page";
 import { getPracticePage } from "@/lib/practice-page-data";
 import type { TabStatus } from "@/lib/assessment-page";
@@ -79,7 +78,6 @@ async function Practice({ courseId, reviewId, tab: tabParam, isNew, added }: { c
   }
   const { review, settings } = page;
   const now = new Date().getTime();
-  const unit = content.units.find((u) => u.id === review.unitId) ?? null;
   const assignedCount = review.assignments.length;
   const semester = await getItemSemester(settings.activityId);
   const tab = parsePracticeTab(tabParam, assignedCount > 0);
@@ -152,25 +150,7 @@ async function Practice({ courseId, reviewId, tab: tabParam, isNew, added }: { c
         courseId={courseId}
         reviewId={review.id}
         breadcrumb={
-          <nav aria-label="Breadcrumb" className="flex flex-wrap items-center gap-1.5 text-sm text-slate-600">
-            <Link href={classPath(courseId)} className="font-medium hover:text-slate-900">
-              {content.course.name}
-            </Link>
-            <span aria-hidden>/</span>
-            <Link href={classUnitsPath(courseId)} className="font-medium hover:text-slate-900">
-              {unit?.title ?? "No unit"}
-            </Link>
-            {review.activityId && !review.archived && (
-              <PracticeUnitMenu
-                courseId={courseId}
-                activityId={review.activityId}
-                unitId={review.unitId}
-                units={content.units.map((u) => ({ id: u.id, title: u.title }))}
-              />
-            )}
-            <span aria-hidden>/</span>
-            <span className="text-slate-900">Practice</span>
-          </nav>
+          <ClassCrumbs content={content} unitId={review.unitId} item={review.activityId ? { id: review.activityId, refId: review.id, kind: "practice", title: settings.title } : undefined} archived={review.archived} here="Practice" />
         }
         title={settings.title}
         assigned={assignedCount}
