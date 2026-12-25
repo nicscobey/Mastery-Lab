@@ -1,5 +1,7 @@
 # Materials and Find (Nic, Dec 24, 2026)
 
+**Live since Dec 24, 2026** (release 16, `docs/review/release-16.md`).
+
 In `claude/release-16` (`docs/review/release-16.md`), on release 15. How it works and
 why: `docs/materials-design.md`.
 

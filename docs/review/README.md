@@ -25,12 +25,12 @@ Each has a recommended answer in the place named.
 9. ~~Cleaning up unused picture files~~ **Answered Dec 20: clean up.**
    Built on `picture-cleanup` (below).
 
-# Release 16: five pieces joined (Dec 24, 2026): not live yet
+# Release 16: five pieces joined (Dec 24, 2026): live
 
 Branch `claude/release-16`. The order of its four migrations, and its checks:
 `docs/review/release-16.md`. The four entries below, and `co-teacher-fixes.md`, say what's in it.
 
-# Materials and Find (Dec 24, 2026): not live yet
+# Materials and Find (Dec 24, 2026): live
 
 Review and hand test: `docs/review/materials.md`.
 One migration, database first.
@@ -40,7 +40,7 @@ One migration, database first.
 - A **Find** box on every class page and Home.
 - **+ New** starts with the unit being taught, and every thing's page says which unit it's in.
 
-# Grades over time (Dec 24, 2026): tested, goes live after release 15
+# Grades over time (Dec 24, 2026): live
 
 Branch `claude/grades-over-time`, on `claude/release-15`. Review and hand test:
 `docs/review/grades-over-time.md`. One migration, database first.
@@ -48,7 +48,7 @@ Branch `claude/grades-over-time`, on `claude/release-15`. Review and hand test:
 - One graph of every class for students and observers, with classes and dates to choose.
 - One class's own line on its Grades tab. Observers still open on Home.
 
-# Phone photos: a shake that pauses is blurry too (Dec 24, 2026)
+# Phone photos: a shake that pauses is blurry too (Dec 24, 2026): live
 
 Branch `hand-in-blur`, from release 14. No migration. Review:
 [`hand-in-blur.md`](hand-in-blur.md).
@@ -56,7 +56,7 @@ Branch `hand-in-blur`, from release 14. No migration. Review:
 - A phone photo smeared by a moving hand is refused even when part of it is
   sharp. The computer's camera is unchanged.
 
-# Admin › Classes: moving a class (Dec 24, 2026)
+# Admin › Classes: moving a class (Dec 24, 2026): live
 
 Branch `claude/admin-classes`, on co-teachers. Review and hand test: `docs/review/admin-classes.md`.
 

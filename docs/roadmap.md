@@ -136,7 +136,7 @@ stages in order.
   sends by email itself (needs an email sender).
 - [x] **Live (Dec 24, 2026): the grades view** for students and observers ("Designed as one" › 5).
 - [x] **Built Dec 24, 2026: a graph of grades over time** for students and observers, every
-  class on one graph (`docs/grades-page-design.md` §4a). Goes live with a coming release.
+  class on one graph (`docs/grades-page-design.md` §4a). Live since Dec 24 (release 16).
 - [ ] **Languages:** decide how other languages will work before the parent pages
   grow.
 
@@ -150,7 +150,7 @@ stages in order.
 - [ ] **Email for class news and notifications,** once there's an email sender
   ("Designed as one" › 2).
 - [x] **Admin: people first.** Built 2026-12-24 (`docs/admin-pages-design.md`).
-- [ ] **Admin: move a class to another teacher.** Approved, after co-teachers.
+- [x] **Admin: move a class to another teacher.** Live since Dec 24, 2026: `docs/review/admin-classes.md`.
 - [ ] **Google sign-in, and putting two accounts together.** Approved drawings,
   waiting for the school's IT.
 
@@ -815,7 +815,7 @@ separate Pages/Files/Outcomes areas, Blueprint courses, analytics charts.
 ## New ideas (2026-12-24)
 
 - [x] **Two teachers with the same name.** "Add a teacher" and sharing a rubric show the email under
-  a name more than one teacher has. Built 2026-12-24, not live yet (`docs/review/co-teacher-fixes.md`).
+  a name more than one teacher has. Built and live 2026-12-24 (`docs/review/co-teacher-fixes.md`).
 
 ## New ideas (2026-12-24): Materials and Find
 

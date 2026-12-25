@@ -1,5 +1,7 @@
 # Grades over time (Dec 24, 2026)
 
+**Live since Dec 24, 2026** (release 16, `docs/review/release-16.md`).
+
 Branch `claude/grades-over-time`, on `claude/release-15` (`4c7906d0`) with main
 `b57fe0c7`, so it needs release 15 first. How it works: `docs/grades-page-design.md` §4a. Asked for by Nic, who approved
 the drawings and going live as drawn (Dec 24).

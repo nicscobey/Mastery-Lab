@@ -1,5 +1,8 @@
 # Release 16: five pieces joined (Dec 24, 2026)
 
+**Live since Dec 24, 2026** (`e57e685c`). The database went first. Every stored score, grade and
+class was the same before and after, and the live database matches the tested one.
+
 Branch `claude/release-16`, on main with release 15 live (`11f1618e`). It joins:
 
 | Piece | Review and hand test | Nic's OK to go live |
@@ -7,7 +10,7 @@ Branch `claude/release-16`, on main with release 15 live (`11f1618e`). It joins:
 | Admin › Classes: moving a class | `docs/review/admin-classes.md` | Yes, Dec 24 |
 | Grades over time | `docs/review/grades-over-time.md` | Yes, Dec 24 |
 | Phone photos: a shake that pauses is blurry too | `docs/review/hand-in-blur.md` | Yes, Dec 24 |
-| Co-teachers: three fixes | `docs/review/co-teacher-fixes.md` | Not yet |
+| Co-teachers: three fixes | `docs/review/co-teacher-fixes.md` | Yes, Dec 24 |
 | Materials and Find | `docs/review/materials.md` | Yes, Dec 24 |
 
 ## Migrations, database first, in this order
@@ -54,5 +57,15 @@ In the cloud, Dec 24, 2026:
   closed, and the Materials browser test's closed class was in the year the school years test
   closes and reopens. Neither is a fault in the app.
 
-Not run yet: WebKit and the Mac-only tests. GitHub's checks and `npm run test:e2e -- --mac-only`
-cover those before a deploy.
+**On the exact version that went live:**
+
+- **GitHub's full checks:** every job green. Browser suite, Chromium and WebKit: 951 passed, 0 failed
+  (https://github.com/nicscobey/Mastery-Lab/actions/runs/51708010651).
+- **Mac-only tests:** 72 passed, 0 failed. An earlier run on the same version had one failure: the
+  density lab drew 29.4 frames a second, and the floor is 30. Both labs are close to that floor.
+
+**Two weak tests for the next batch** (both passed in GitHub's WebKit, and failed in an extra run on
+the Mac):
+
+- `86-admin-classes`, test 1: reloads before `teacher=` is in the address. It should wait for it.
+- `95-school-years`, "the teacher looks at the closed class": needs more than 60 seconds on the Mac.

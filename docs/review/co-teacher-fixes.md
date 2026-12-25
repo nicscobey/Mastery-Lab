@@ -1,5 +1,7 @@
 # Co-teachers: three fixes (Dec 24, 2026)
 
+**Live since Dec 24, 2026** (release 16, `docs/review/release-16.md`).
+
 Branch `claude/co-teacher-fixes`, on `main` (`11f1618e`, release 15), for release 16.
 
 1. **Only an admin changes a class's school year.** The database asked whether the class's

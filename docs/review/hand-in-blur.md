@@ -1,5 +1,7 @@
 # Phone photos: a shake that pauses is blurry too
 
+**Live since Dec 24, 2026** (release 16, `docs/review/release-16.md`).
+
 Branch `hand-in-blur`, from release 14 (`2a961236`). From Nic's hand test on
 Dec 24, 2026: a phone photo taken while moving wasn't called blurry. No
 migration; code only.

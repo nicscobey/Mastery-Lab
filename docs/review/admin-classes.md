@@ -1,5 +1,7 @@
 # Admin › Classes: moving a class to another teacher (Dec 24, 2026)
 
+**Live since Dec 24, 2026** (release 16, `docs/review/release-16.md`).
+
 Branch `claude/admin-classes`, on `claude/release-15` (co-teachers and school years) and main. How it works:
 `docs/admin-pages-design.md` §7. Build and deploy approved by Nic (Dec 24), once tested.
 
