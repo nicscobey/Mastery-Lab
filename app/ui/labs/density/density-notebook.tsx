@@ -87,7 +87,8 @@ export function DensityNotebook({
           Close <span className="text-xs opacity-70">N</span>
         </button>
       </div>
-      <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-4">
+      {/* Each tab opens at its top, wherever the last one was scrolled to. */}
+      <div key={tab} className="min-h-0 flex-1 space-y-4 overflow-y-auto p-4" data-testid="notebook-page">
         {tab === "data" && (
           <>
             <ReadingsTable rows={rows} where="notebook" />

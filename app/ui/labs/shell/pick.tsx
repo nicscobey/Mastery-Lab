@@ -25,7 +25,7 @@ const litOf = (id: string): Lit => {
   if (!picks.item(id)) return null;
   const s = picks.getState();
   // While carrying something, the places it can go glow (amber) until hovered.
-  return s.hovered === id ? "hover" : s.focused === id ? "focus" : picks.isPlace(id) ? "place" : null;
+  return picks.pointed() === id ? "hover" : s.focused === id ? "focus" : picks.isPlace(id) ? "place" : null;
 };
 
 /**
@@ -54,6 +54,11 @@ export function usePick(id: string, target: React.RefObject<THREE.Object3D | nul
       e.stopPropagation();
       picks.hover(id);
       if (picks.item(id)) document.body.style.cursor = "pointer";
+    },
+    // The pointer moved on it: after a click, that brings its label back.
+    onPointerMove: (e: ThreeEvent<PointerEvent>) => {
+      e.stopPropagation();
+      if (picks.getState().hovered === id) picks.hover(id);
     },
     onPointerOut: () => {
       document.body.style.cursor = "";
@@ -152,7 +157,7 @@ const ndc = new THREE.Vector3();
 export function PickLabel() {
   const id = useSyncExternalStore(
     picks.subscribe,
-    () => picks.getState().hovered ?? picks.getState().focused,
+    picks.labelled,
     () => null,
   );
   const lit = useSyncExternalStore(

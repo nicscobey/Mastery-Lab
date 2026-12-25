@@ -200,7 +200,7 @@ export const CALCULATIONS: { id: string; label: string; kind: Kind; hint: string
   ...[0, 1, 2].map((n) => ({ id: ANSWER_IDS.volume(n), label: `Volume of sample ${n + 1}`, kind: "volume" as Kind, hint: "Final minus initial, to 0.1 mL." })),
   ...[0, 1, 2].map((n) => ({ id: ANSWER_IDS.density(n), label: `Density of sample ${n + 1}`, kind: "density" as Kind, hint: "Mass ÷ volume, to 3 significant figures, with its unit." })),
   { id: ANSWER_IDS.average, label: "Average density", kind: "density", hint: "The mean of your three densities, to 3 significant figures." },
-  { id: ANSWER_IDS.percentError, label: "Percent error", kind: "percent", hint: "|yours − the table's| ÷ the table's × 100, for the metal you named." },
+  { id: ANSWER_IDS.percentError, label: "Percent error", kind: "percent", hint: "|yours − the table's| ÷ the table's × 100, for the metal you named, to 2 significant figures." },
 ];
 
 /**

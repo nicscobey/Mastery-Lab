@@ -244,6 +244,7 @@ const held = (id: string) => () => picks.getState().held === id;
 function Sample({ i, bench, action, wet }: { i: number; bench: Bench; action: DensityHandAction | null; wet: boolean }) {
   const ref = useRef<THREE.Group>(null);
   const first = useRef(true);
+  const letGo = useRef<DensityHandAction | null>(null);
   const id = `sample-${i + 1}`;
   const lifted = useSyncExternalStore(picks.subscribe, held(id), () => false);
   const to = sampleSpot(bench, i);
@@ -266,6 +267,23 @@ function Sample({ i, bench, action, wet }: { i: number; bench: Bench; action: De
       }
       g.visible = false;
       return;
+    }
+    // Just let go: it goes on from where the hand left it, even if a slow computer skipped the frames in between.
+    // Until the lab has moved it there too, it waits (its old place would draw it back toward the dish, past the glass).
+    if (k && action && t >= ACTION_TIMES[action.kind].carry[1]) {
+      const moved = !action.from || to.distanceTo(action.from) > 1e-4;
+      if (letGo.current !== action || !moved) {
+        const { a } = between(k, ACTION_TIMES[action.kind].carry[1]);
+        if (a.pose !== "idle") {
+          g.position.copy(a.pose.p);
+          g.quaternion.copy(a.pose.q);
+        }
+      }
+      letGo.current = action;
+      if (!moved) {
+        g.visible = true;
+        return;
+      }
     }
     // In the cylinder as it's lifted and poured out: it goes with the cylinder (the hand has a copy).
     if (inTheCylinder && shown?.kind === "empty" && t >= ACTION_TIMES.empty.carry[0]) {

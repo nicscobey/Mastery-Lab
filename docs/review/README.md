@@ -25,6 +25,19 @@ Each has a recommended answer in the place named.
 9. ~~Cleaning up unused picture files~~ **Answered Dec 20: clean up.**
    Built on `picture-cleanup` (below).
 
+10. **Density lab, percent error:** should an answer with one significant
+    figure (0.1 %) get full credit? `docs/review/density-hand-test.md`.
+
+# Density lab hand test and fixes (Dec 24, 2026): ready to look at
+
+Branch `claude/project-thread-lnge41`. Review: `docs/review/density-hand-test.md`.
+No migration, no scoring change.
+
+- Drying a sample, dropping one in, the notebook's tabs and leftover labels
+  are fixed. The label and sleeve fixes also apply to titration.
+- **One question:** full credit for a percent error with one significant
+  figure (0.1 %)? Recommended: yes, under 1 %.
+
 # The density lab, brought up to titration (Dec 24, 2026): live in Preview
 
 Branch `claude/project-thread-lnge41`. Review and hand test:

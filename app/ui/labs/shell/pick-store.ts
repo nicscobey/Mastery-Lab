@@ -10,11 +10,19 @@ import type * as THREE from "three";
 // Clicking it again puts it back.
 
 export type PickItem = { label: string; activate: () => void };
-type PickState = { hovered: string | null; focused: string | null; held: string | null };
+type PickState = {
+  hovered: string | null;
+  focused: string | null;
+  held: string | null;
+  /** The hovered thing was just clicked: its label and glow are over with until the pointer moves. */
+  hushed: boolean;
+  /** The hand is doing something (use-actions.ts): no label over it. */
+  busy: boolean;
+};
 type Carry = { id: string; name: string; places: Record<string, PickItem> };
 
 export function createPickStore() {
-  let state: PickState = { hovered: null, focused: null, held: null };
+  let state: PickState = { hovered: null, focused: null, held: null, hushed: false, busy: false };
   let items: Record<string, PickItem> = {};
   let carry: Carry | null = null;
   let labels = "";
@@ -24,7 +32,7 @@ export function createPickStore() {
   const notify = () => listeners.forEach((l) => l());
   const set = (patch: Partial<PickState>) => {
     const next = { ...state, ...patch };
-    if (next.hovered === state.hovered && next.focused === state.focused && next.held === state.held) return;
+    if ((Object.keys(next) as (keyof PickState)[]).every((k) => next[k] === state[k])) return;
     state = next;
     notify();
   };
@@ -80,12 +88,25 @@ export function createPickStore() {
     putDown,
     /** A place the carried thing can go (it glows until it's placed). */
     isPlace: (id: string) => carry !== null && id in carry.places,
-    hover: (id: string) => set({ hovered: id }),
+    /** The pointer is over it, or moved on it. */
+    hover: (id: string) => set({ hovered: id, hushed: false }),
+    /** The hovered thing that shows it (its glow and label), if any: not just after a click, until the pointer moves. */
+    pointed: () => (state.hushed ? null : state.hovered),
+    /** Whose label shows: none for the pointer while the hand works; the keyboard's focus always has its own. */
+    labelled: () => (state.busy || state.hushed ? null : state.hovered) ?? state.focused,
+    setBusy: (busy: boolean) => set({ busy }),
     unhover: (id: string) => {
       if (state.hovered === id) set({ hovered: null });
     },
     focus: (id: string | null) => set({ focused: id }),
-    activate: (id: string) => item(id)?.activate(),
+    activate(id: string) {
+      const i = item(id);
+      if (!i) return;
+      if (id === state.hovered) set({ hushed: true });
+      i.activate();
+      // Picked up: its label says how to put it back.
+      if (carry?.id === id) set({ hushed: false });
+    },
     register(id: string, object: THREE.Object3D) {
       objects.set(id, object);
       return () => {

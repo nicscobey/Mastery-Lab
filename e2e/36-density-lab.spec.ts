@@ -312,6 +312,42 @@ test("the computer shows the readings, and a close-up says when the next step is
   expect(await picks(page, "label", "computer")).toBe("Go to the computer: your readings");
 });
 
+test("a wet sample is dried from the marked towel, by the hand holding that sample; no label stays after a click", async ({ page }) => {
+  test.setTimeout(240_000);
+  await openLab(page, "free");
+  await act(page, { type: "goggles" });
+  expect(await picks(page, "label", "towel")).toBeNull();
+  await act(page, { type: "slide", sample: 1, tilted: true });
+  await act(page, { type: "empty" });
+  // The sample is on the towel, wet: the towel does what the sample does.
+  await expect.poll(() => picks(page, "label", "towel")).toBe("Dry sample 2 on the paper towel");
+  expect(await picks(page, "label", "sample-2")).toBe("Dry sample 2 on the paper towel");
+  // As a mouse does it: over the towel, its label shows; clicked, it goes while the hand works.
+  await page.evaluate(() => (window as unknown as { __labPicks: { hover(id: string): void } }).__labPicks.hover("towel"));
+  const label = page.getByTestId("pick-label");
+  await expect(label).toHaveText("Dry sample 2 on the paper towel");
+  await picks(page, "activate", "towel");
+  await expect.poll(async () => (await state(page) as unknown as { action: string | null; inHand: number | null }).inHand).toBe(1);
+  await expect(label).toHaveCount(0);
+  await expect.poll(() => picks(page, "label", "sample-2"), { timeout: 15_000 }).toBe("Pick up sample 2");
+  expect(await picks(page, "label", "towel")).toBeNull();
+});
+
+test("the notebook opens each tab at its top, and percent error says how many figures it wants", async ({ page }) => {
+  test.setTimeout(180_000);
+  await page.setViewportSize({ width: 1280, height: 600 });
+  await openLab(page, "free");
+  await page.getByTestId("notebook-toggle").click();
+  await page.getByTestId("notebook-tab-calculations").click();
+  await expect(page.getByTestId("notebook-page")).toContainText("for the metal you named, to 2 significant figures.");
+  await page.getByTestId("answer-percent_error").scrollIntoViewIfNeeded();
+  const scrolled = () => page.getByTestId("notebook-page").evaluate((el) => el.scrollTop);
+  expect(await scrolled()).toBeGreaterThan(0);
+  await page.getByTestId("notebook-tab-questions").click();
+  await expect(page.getByTestId("answer-q-slide-0")).toBeVisible();
+  expect(await scrolled()).toBe(0);
+});
+
 test("at phone width, Back to bench can be pressed and the reading box sits under the water level", async ({ page }) => {
   test.setTimeout(180_000);
   await page.setViewportSize({ width: 390, height: 844 });

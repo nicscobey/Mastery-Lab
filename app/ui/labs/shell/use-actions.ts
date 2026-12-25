@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { picks } from "./pick-store";
 
 /** When a hand action's change happens, and when the hand is free again (seconds from its start, at full length). */
 export type ActionTimes = { commit: number; end: number };
@@ -24,10 +25,17 @@ export function useHandActions<Kind extends string, Extra extends object = objec
   const timers = useRef<number[]>([]);
   const played = useRef(new Set<Kind>());
   const waiting = useRef<(() => void) | null>(null);
-  useEffect(() => () => timers.current.forEach((t) => window.clearTimeout(t)), []);
+  useEffect(
+    () => () => {
+      timers.current.forEach((t) => window.clearTimeout(t));
+      picks.setBusy(false);
+    },
+    [],
+  );
   const run = (kind: Kind, commit: () => void, extra: Partial<Extra> = {}, steps: [number, () => void][] = []) => {
     if (busy.current) return;
     busy.current = true;
+    picks.setBusy(true);
     const speed = played.current.has(kind) ? REPEAT_SPEED : 1;
     played.current.add(kind);
     setAction({ kind, startedAt: performance.now(), speed, ...extra });
@@ -37,6 +45,7 @@ export function useHandActions<Kind extends string, Extra extends object = objec
     for (const [s, f] of steps) at(s, f);
     at(t.end, () => {
       busy.current = false;
+      picks.setBusy(false);
       setAction(null);
       const next = waiting.current;
       waiting.current = null;
@@ -51,6 +60,7 @@ export function useHandActions<Kind extends string, Extra extends object = objec
     timers.current.forEach((t) => window.clearTimeout(t));
     timers.current = [];
     busy.current = false;
+    picks.setBusy(false);
     waiting.current = null;
     setAction(null);
   };

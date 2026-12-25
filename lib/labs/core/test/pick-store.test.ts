@@ -59,3 +59,33 @@ test("a thing with its own name goes back by that name, with no \"the\"", () => 
   picks.pickUp("sample-3", "sample 3", {});
   assert.equal(picks.item("sample-3")?.label, "Put sample 3 back");
 });
+
+test("a click ends the label until the pointer moves, and none shows while the hand works", () => {
+  const picks = createPickStore();
+  picks.setItems({ boat: { label: "Put the weigh boat on the balance", activate: () => {} } });
+  picks.hover("boat");
+  assert.equal(picks.labelled(), "boat");
+  picks.activate("boat");
+  assert.equal(picks.labelled(), null, "just clicked");
+  assert.equal(picks.pointed(), null, "no glow either");
+  picks.hover("boat");
+  assert.equal(picks.labelled(), "boat", "the pointer moved");
+  picks.setBusy(true);
+  assert.equal(picks.labelled(), null, "the hand is at work");
+  picks.focus("boat");
+  assert.equal(picks.labelled(), "boat", "the keyboard's focus always says what it's on");
+  picks.focus(null);
+  picks.setBusy(false);
+  assert.equal(picks.labelled(), "boat");
+});
+
+test("picking a thing up keeps its label: it says how to put it back", () => {
+  const picks = createPickStore();
+  picks.setItems({ beaker: { label: "Pick up the beaker", activate: () => picks.pickUp("beaker", "the beaker", { balance: { label: "On the balance", activate: () => {} } }) } });
+  picks.hover("beaker");
+  picks.activate("beaker");
+  assert.equal(picks.labelled(), "beaker");
+  assert.equal(picks.item("beaker")?.label, "Put the beaker back");
+  picks.activate("beaker");
+  assert.equal(picks.labelled(), null, "put back: over with until the pointer moves");
+});

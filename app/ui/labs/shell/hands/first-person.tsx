@@ -184,11 +184,12 @@ export function placeArm(arm: { upper: THREE.Mesh | null; elbow: THREE.Mesh | nu
   fade.value = 1;
   if (!hand || !arm.upper || !arm.elbow) return;
   const s = hand.scale.x;
-  const show = hand.visible && s > 0.6 && !offBody;
+  // Only once the hand is out at full size: any thinner, the arm shows as a stick behind the sleeve's open end.
+  const show = hand.visible && s > 0.9 && !offBody;
   arm.upper.visible = show;
   arm.elbow.visible = show;
   if (!show) return;
-  const r = 0.05 * Math.min(1, (s - 0.6) / 0.3) * s;
+  const r = 0.05 * s;
   const elbow = armTmp.elbow.copy(ELBOW).multiplyScalar(s).applyQuaternion(hand.quaternion).add(hand.position);
   camera.getWorldDirection(armTmp.forward);
   const heading = Math.atan2(-armTmp.forward.x, -armTmp.forward.z);

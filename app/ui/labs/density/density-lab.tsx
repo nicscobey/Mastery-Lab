@@ -407,7 +407,7 @@ export default function DensityLab({ access }: { access: LabAccess }) {
     if (!bench.goggles) items.goggles = { label: "Put on the safety goggles", activate: () => withHand("goggles", { type: "goggles" }) };
     bench.samples.forEach((s, i) => {
       const id = `sample-${i + 1}`;
-      if (s.wet) items[id] = { label: `Dry ${sampleName(i)} on the paper towel`, activate: () => withHand("dry", { type: "dry", sample: i }) };
+      if (s.wet) items[id] = { label: `Dry ${sampleName(i)} on the paper towel`, activate: () => withHand("dry", { type: "dry", sample: i }, i) };
       else if (s.at === "dish" || s.at === "towel") {
         const toBalance = { label: `Put ${sampleName(i)} on the balance`, activate: () => withHand("to_balance", { type: "to_balance", sample: i }, i) };
         const toCylinder = { label: `Put ${sampleName(i)} in the cylinder`, activate: () => offerCylinder(i) };
@@ -430,6 +430,9 @@ export default function DensityLab({ access }: { access: LabAccess }) {
     if (!bench.boat) items.boat = { label: "Put the weigh boat on the balance", activate: () => act({ type: "boat", on: true }) };
     else if (onBalance < 0) items.boat = { label: "Take the weigh boat off", activate: () => act({ type: "boat", on: false }) };
     else items.boat = items[`sample-${onBalance + 1}`];
+    // The towel is what's marked when a sample on it is wet: clicking it dries the sample, too.
+    const onTowel = bench.samples.findIndex((s) => s.at === "towel" && s.wet);
+    if (onTowel >= 0) items.towel = items[`sample-${onTowel + 1}`];
     items.tare = { label: "Press Tare", activate: () => act({ type: "tare" }) };
     items.cylinder = cylinderItem;
     items.beaker = { label: `Pour about ${level < 30 ? 45 : 5} mL of water into the cylinder`, activate: pour };
@@ -625,7 +628,7 @@ export default function DensityLab({ access }: { access: LabAccess }) {
       __labPicks: picks,
       __labState: () => {
         const b = store.get();
-        return { bench: b, answers, events, step: STEPS[stepOf(b)]?.id ?? "done", seed: draw.seed, level: levelML(b), balance: balanceShows(b), view, action: action?.kind ?? null, choice: choiceFor };
+        return { bench: b, answers, events, step: STEPS[stepOf(b)]?.id ?? "done", seed: draw.seed, level: levelML(b), balance: balanceShows(b), view, action: action?.kind ?? null, inHand: action?.sample ?? null, choice: choiceFor };
       },
     });
   }, [dev, act, goToView, answers, events, draw.seed, store, view, action, choiceFor]);
