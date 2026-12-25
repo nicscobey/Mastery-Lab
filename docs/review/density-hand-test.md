@@ -36,7 +36,16 @@ changes scoring, so it is not done.
 
 ## Checks
 
-(filled in below when they finish)
+On 8d921141 (only this file changed after it):
+
+- Online: [run 51741034397](https://github.com/nicscobey/mastery-lab/actions/runs/51741034397),
+  every job green, 951 passed, 0 failed.
+- On the Mac (the 3D labs, and the photo hand-ins in WebKit): 76 passed,
+  0 failed.
+- New tests: drying from the towel with the right rod in hand, labels
+  after a click, each notebook tab opening at its top.
+- The dropped rod was followed frame by frame, by hand, in three runs: it
+  falls straight down inside the glass. No automated test covers that.
 
 ## Hand test
 
