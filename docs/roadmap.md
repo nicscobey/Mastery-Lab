@@ -720,8 +720,11 @@ the curve at eye level.
 
 ### 3. Other errors Nic saw
 
-Nic noticed more problems in this hand test but didn't list them yet. Ask
-for the list before the next density batch.
+Nic noticed more problems in this hand test but didn't list them yet.
+**Built 2026-12-24, not live** (`docs/review/density-bar.md`): the lab was
+played beside titration and what fell short was fixed. Still open: Nic's
+own list, if the hand test there doesn't cover it. Density stays Coming
+soon until Nic says otherwise.
 
 ## Canvas course features, done better (agreed with Nic 2026-12-21)
 
@@ -1039,7 +1042,8 @@ None of these stops anyone; found while testing the live site.
 - **Periods & dates:** the "Last time to hand in" box sits a little higher
   than the others.
 - **Picture panel** stays open after a picture is added.
-- **Density lab:** the tooltip says "Put the sample 3 back".
+- ~~**Density lab:** the tooltip says "Put the sample 3 back".~~ Fixed
+  2026-12-24 (`docs/review/density-bar.md`).
 - **Student hand-in and video pages** show the type as a colored pill, not
   the gray icon and word used elsewhere.
 

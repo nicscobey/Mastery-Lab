@@ -25,6 +25,18 @@ Each has a recommended answer in the place named.
 9. ~~Cleaning up unused picture files~~ **Answered Dec 20: clean up.**
    Built on `picture-cleanup` (below).
 
+# The density lab, brought up to titration (Dec 24, 2026): built, not live
+
+Branch `claude/project-thread-lnge41`. Review and hand test:
+`docs/review/density-bar.md`. No migration. Density stays Coming soon.
+
+- The bench opens like titration's: Salty in view, numbered samples, a
+  sink, and the **computer** with your readings.
+- You see the water: pouring, emptying into the sink, the splash.
+- "Your turn" marks the way back to the bench and the notebook; the
+  report looks like titration's.
+- At phone width, in both labs, Back to bench can be pressed again.
+
 # School years, new classes and past classes (Dec 24, 2026): live
 
 Branch `claude/school-years`. Review and hand test: `docs/review/school-years.md`. Four

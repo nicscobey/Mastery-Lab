@@ -466,7 +466,10 @@ export default function DensityLab({ access }: { access: LabAccess }) {
     if (refused) return false;
     goToView("overview");
     // The last reading: on to the calculations, as titration's results sheet opens.
-    if (guided && stepOf(store.get()) >= STEPS.length) openNotebook();
+    if (guided && stepOf(store.get()) >= STEPS.length) {
+      setTab(calcsDone ? "questions" : "calculations");
+      setNotebookOpen(true);
+    }
     return true;
   };
 
@@ -715,7 +718,7 @@ export default function DensityLab({ access }: { access: LabAccess }) {
   // Everything measured: the notebook is next, until it's filled in.
   const notebookNext = marking && allMeasured && !(calcsDone && questionsDone);
   // Pouring out is offered once the sample in the cylinder has its reading (or splashed).
-  const emptyLive = !ended && !action && view === "overview" && cylinderDone && check(bench, { type: "empty" }) === null;
+  const emptyLive = !ended && !(guided && allMeasured) && !action && view === "overview" && cylinderDone && check(bench, { type: "empty" }) === null;
   const controls = (heldNow || emptyLive) && (
     <div className="flex flex-wrap items-center gap-2 rounded-xl bg-white/92 px-4 py-3 shadow-lg ring-1 ring-slate-200" data-testid="live-controls">
       {heldNow && (
@@ -843,13 +846,18 @@ export default function DensityLab({ access }: { access: LabAccess }) {
               <button
                 type="button"
                 onClick={openNotebook}
-                className={`rounded-l-xl bg-white/95 px-2 py-4 text-sm font-semibold text-slate-800 shadow-lg ring-1 ring-slate-200 [writing-mode:vertical-rl] hover:bg-white ${notebookNext ? HIGHLIGHT : ""}`}
+                className={`rounded-l-xl bg-white/95 px-2 py-4 text-sm font-semibold text-slate-800 shadow-lg [writing-mode:vertical-rl] hover:bg-white ${notebookNext ? HIGHLIGHT : "ring-1 ring-slate-200"}`}
                 aria-expanded={false}
                 data-testid="notebook-toggle"
               >
                 Notebook ({filled}/9) <span className="text-xs opacity-70">N</span>
               </button>
-              {notebookNext && <Nudge from="above" />}
+              {notebookNext && (
+                // The tag is wider than the tab: lined up with the screen's edge, so none of it is cut off.
+                <span className="absolute top-0 right-1 w-20">
+                  <Nudge from="above" />
+                </span>
+              )}
             </div>
           )}
           {notebookOpen && !ended && (

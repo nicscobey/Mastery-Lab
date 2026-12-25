@@ -312,6 +312,24 @@ test("the computer shows the readings, and a close-up says when the next step is
   expect(await picks(page, "label", "computer")).toBe("Go to the computer: your readings");
 });
 
+test("at phone width, Back to bench can be pressed and the reading box sits under the water level", async ({ page }) => {
+  test.setTimeout(180_000);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await openLab(page, "free");
+  await act(page, { type: "goggles" });
+  await view(page, "cylinder");
+  const box = page.getByTestId("reading-box");
+  await expect(box).toBeVisible();
+  // The level is at the middle of this view: once the camera is there, the box is all below it, on the screen.
+  await expect.poll(async () => (await box.boundingBox())!.y).toBeGreaterThan(844 / 2 - 5);
+  const b = (await box.boundingBox())!;
+  expect(b.x).toBeGreaterThanOrEqual(0);
+  expect(b.x + b.width).toBeLessThanOrEqual(390);
+  // A real click: nothing lies over the button.
+  await page.getByTestId("view-back").click();
+  await expect(page.getByTestId("view-back")).toHaveCount(0);
+});
+
 test("free play: no Salty, no score; the report shows the densities and the metal", async ({ page }) => {
   test.setTimeout(180_000);
   await openLab(page, "free");

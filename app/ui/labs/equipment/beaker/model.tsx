@@ -54,13 +54,13 @@ export function Beaker({ mL, quality, id = "beaker", label }: { mL: number; qual
 /** A paper label on the front, right of the markings. */
 function BeakerLabel({ lines: [first, second] }: { lines: readonly [string, string] }) {
   const tex = useMemo(
-    () => labelTexture([{ text: first, size: 62, weight: 800, color: "#1d4f91" }, { text: second, size: 62, weight: 800, color: "#1d4f91" }], { width: 440, height: 220, background: "#e9f2fb" }),
+    () => labelTexture([{ text: first, size: 66, weight: 800, color: "#1d4f91" }, { text: second, size: 66, weight: 800, color: "#1d4f91" }], { width: 400, height: 270, background: "#e9f2fb" }),
     [first, second],
   );
   useEffect(() => () => tex.dispose(), [tex]);
   return (
     <mesh position={[0, h * 0.42, 0]} renderOrder={3}>
-      <cylinderGeometry args={[rOuter + 0.0004, rOuter + 0.0004, 0.022, 32, 1, true, 0, 1.24]} />
+      <cylinderGeometry args={[rOuter + 0.0004, rOuter + 0.0004, 0.024, 32, 1, true, 0.02, 1.0]} />
       <meshStandardMaterial map={tex} roughness={0.8} />
     </mesh>
   );

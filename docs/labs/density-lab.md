@@ -35,7 +35,9 @@ water in the cylinder, random 40–50 mL, so the final level stays under
 Balance + weigh boat; 100 mL graduated cylinder; a beaker of water (to
 refill the cylinder); wash bottle (only to bring the level to a line);
 the sink (to pour the cylinder out); metal samples in a dish; paper
-towel; goggles. New in the library: **balance**, **graduated
+towel; goggles; the computer with the readings table (as in titration;
+key 4). The sink is a small cup sink set into the bench. Each sample has
+its number on it, and its place in the dish has the number too. New in the library: **balance**, **graduated
 cylinder**, **beaker**, **wash bottle**.
 
 ## 5. Guided steps (Salty)
@@ -103,7 +105,9 @@ Mass to 0.01 g; volumes to 0.1 mL.
 
 ## 10. Report / registry
 Report: each sample's mass, volume and density; the true metal and its
-density; percent error. Teacher summary: "Each attempt gets one of five
+density; percent error. Laid out like titration's report: the score, each
+part with what was lost, then the readings; Back to the lab and Leave lab.
+Teacher summary: "Each attempt gets one of five
 metals; three samples of different sizes. Scored on technique, readings,
 results and calculations."
 

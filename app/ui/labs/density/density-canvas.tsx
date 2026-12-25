@@ -6,7 +6,7 @@ import * as THREE from "three";
 import { balanceShows, levelML, type Bench } from "@/lib/labs/density/model";
 import { Balance, WeighBoat } from "../equipment/balance/model";
 import { SafetyGoggles } from "../equipment/goggles/model";
-import { cylinderLevelY } from "../equipment/graduated-cylinder/index";
+import { CYLINDER_100, cylinderLevelY } from "../equipment/graduated-cylinder/index";
 import { MetalSample } from "../equipment/metal-sample/model";
 import { SampleDish } from "../equipment/sample-dish/model";
 import { WashBottle } from "../equipment/wash-bottle/model";
@@ -22,7 +22,7 @@ import type { Quality } from "../shell/stage/quality";
 import { LabStage } from "../shell/stage/stage";
 import { BALANCE_RIGHT, BEAKER_START_ML, GOGGLES_YAW, HEIGHTS, PAN_TOP, SPOTS, WASH_BOTTLE_YAW, sampleSpot, type Ring } from "./bench-layout";
 import { CupSink, DensityMonitor, SampleSign } from "./bench-props";
-import { ACTION_TIMES, CARRIES, SINK_LIP, actionKeys, actionShot, shownAction, type Shot, type DensityHandAction } from "./density-actions";
+import { ACTION_TIMES, CARRIES, RUNNING, actionKeys, actionShot, shownAction, type Shot, type DensityHandAction } from "./density-actions";
 import { DensityHands } from "./density-hands";
 import { EasedBeaker, EasedCylinder, WATER_LABEL, WaterInMotion } from "./water";
 
@@ -75,7 +75,7 @@ export const SALTY_TARGETS: Record<string, THREE.Vector3> = {
 };
 
 /** As titration's bench view (Salty, the windows, the radio and the computer all in it), a step closer: density's things are smaller. */
-const OVERVIEW = { pos: new THREE.Vector3(0.02, 0.64, 1.76), target: new THREE.Vector3(0.02, 0.25, -0.08) };
+const OVERVIEW = { pos: new THREE.Vector3(0.02, 0.65, 1.86), target: new THREE.Vector3(0.02, 0.27, -0.08) };
 
 /** Each view's camera, given the cylinder's level (eye level follows the meniscus). */
 function viewFor(view: DensityView | Shot, mL: number): { pos: THREE.Vector3; target: THREE.Vector3 } {
@@ -94,9 +94,9 @@ function viewFor(view: DensityView | Shot, mL: number): { pos: THREE.Vector3; ta
     case "goggles":
       return { pos: new THREE.Vector3(SPOTS.goggles.x + 0.13, 0.42, SPOTS.goggles.z + 0.61), target: SPOTS.goggles.clone().setY(0.05) };
     case "samples":
-      return { pos: new THREE.Vector3(-0.08, 0.5, 1.12), target: new THREE.Vector3(-0.1, 0.13, 0) };
+      return { pos: new THREE.Vector3(-0.08, 0.54, 1.3), target: new THREE.Vector3(-0.1, 0.15, 0) };
     case "at_cylinder":
-      return { pos: new THREE.Vector3(0.1, 0.44, 0.98), target: new THREE.Vector3(0.08, 0.17, -0.04) };
+      return { pos: new THREE.Vector3(0.06, 0.52, 1.27), target: new THREE.Vector3(0.06, 0.19, -0.05) };
     default:
       return { pos: OVERVIEW.pos.clone(), target: OVERVIEW.target.clone() };
   }
@@ -154,10 +154,11 @@ export function DensityCanvas(props: DensityCanvasProps) {
           </Suspense>
           {props.readingAnchor && (
             <ScreenAnchor
-              // Past the balance's right edge, so the display and the Tare key stay in sight.
-              at={props.readingAnchor.at === "balance" ? BALANCE_RIGHT : new THREE.Vector3(SPOTS.cylinder.x, cylinderLevelY(level), SPOTS.cylinder.z)}
+              // Past the balance's right edge, so the display and the Tare key stay in sight; past the
+              // cylinder's, so the box never covers the scale or its numbers, however big the screen.
+              at={props.readingAnchor.at === "balance" ? BALANCE_RIGHT : new THREE.Vector3(SPOTS.cylinder.x + CYLINDER_100.rOuter, cylinderLevelY(level), SPOTS.cylinder.z)}
               el={props.readingAnchor.el}
-              dx={props.readingAnchor.at === "balance" ? 24 : 60}
+              dx={props.readingAnchor.at === "balance" ? 24 : 28}
             />
           )}
           {props.choiceAnchor && <ScreenAnchor at={SPOTS.cylinder.clone().setY(HEIGHTS.cylinder)} el={props.choiceAnchor} dx={50} dy={-20} />}
@@ -265,9 +266,14 @@ function Sample({ i, bench, action, wet }: { i: number; bench: Bench; action: De
       g.visible = false;
       return;
     }
-    // In the cylinder as it's lifted and poured out: it goes with the cylinder (the hand has a copy), and comes out at the sink.
+    // In the cylinder as it's lifted and poured out: it goes with the cylinder (the hand has a copy).
     if (inTheCylinder && shown?.kind === "empty" && t >= ACTION_TIMES.empty.carry[0]) {
-      g.position.copy(SINK_LIP);
+      g.visible = false;
+      return;
+    }
+    // Out with the water: it's on the towel once the cylinder has emptied.
+    if (at === "towel" && shown?.kind === "empty" && t < RUNNING.empty![0][1]) {
+      g.position.copy(to);
       g.visible = false;
       return;
     }

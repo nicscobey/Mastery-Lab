@@ -4,12 +4,12 @@ import { HIGHLIGHT, Nudge } from "../lab-dialog";
 
 /**
  * "← Back to bench" (or B), top center in any close-up, the same in every
- * lab. Esc is left alone: it leaves full screen. On a phone it sits top
- * left, clear of the Menu. `next`: it's the student's next step (nudged).
+ * lab. Esc is left alone: it leaves full screen. On a phone it sits on the
+ * left under the task, clear of the save note and the Menu. `next`: it's the student's next step (nudged).
  */
 export function BackToBench({ onClick, next }: { onClick: () => void; next: boolean }) {
   return (
-    <div className="absolute top-3 left-1/2 z-30 -translate-x-1/2 max-sm:left-3 max-sm:translate-x-0">
+    <div className="absolute top-3 left-1/2 z-30 -translate-x-1/2 max-sm:top-30 max-sm:left-3 max-sm:translate-x-0">
       <button
         type="button"
         onClick={onClick}
