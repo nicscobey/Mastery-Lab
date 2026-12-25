@@ -152,7 +152,9 @@ test("3. moving a class: Undo, then for good, and everyone sees it", async ({ pa
 
   // The old teacher, already signed in.
   await rivera.goto(`/classes/${courseId}`);
-  await expect(rivera.getByText(f.courseName)).toHaveCount(0);
+  await expect(rivera.getByRole("heading", { name: "This page could not be found" })).toBeVisible();
+  // News, closed in the menu, says whose class it is now (below).
+  await expect(rivera.getByText(f.courseName).filter({ visible: true })).toHaveCount(0);
   await rivera.goto("/classes");
   await expect(rivera.getByTestId("classes-archived")).toContainText(`${f.courseName} (copy)`);
   await expect(rivera.getByRole("link", { name: f.courseName, exact: true })).toHaveCount(0);

@@ -8,7 +8,8 @@ import { seed } from "./seed-data";
 // filtered; Units with only units; a Unit box on every thing's page; and Find,
 // which never ends at nothing. Its own class (e2e/materials-seed.ts).
 
-test.describe.configure({ mode: "serial" });
+// WebKit on a Mac can take two seconds for each click in these long lists.
+test.describe.configure({ mode: "serial", timeout: 150_000 });
 
 let c: MaterialsClass;
 let page: Page;
@@ -225,7 +226,6 @@ test("8. a thing's own page says which unit it's in, and changes it", async () =
 });
 
 test("9. Find: what changed last, names, words inside, other words, pages, students, other classes", async () => {
-  test.setTimeout(150_000);
   await page.goto(url("/units"));
   await finder().click();
   await expect(panel()).toContainText("What was changed last");
