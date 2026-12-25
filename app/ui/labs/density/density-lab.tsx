@@ -13,8 +13,8 @@ import { benchAtStep } from "@/lib/labs/density/jump";
 import { balanceShows, check, densityModel, initialBench, levelML, type Action, type Bench, type Refusal, type VolumeField } from "@/lib/labs/density/model";
 import { randomize, type BenchSetup } from "@/lib/labs/density/randomize";
 import { benchFrom, resumeOf, type LabEvent, type SavedDensityAttempt } from "@/lib/labs/density/saved";
-import { BRIEFING, DENSITY_BRIEFING, DROPPED_LINE, FILL_LEVEL_LINE, REPLIES, type Line } from "@/lib/labs/density/script";
-import { ANSWER_IDS, CALCULATIONS, QUESTIONS, checkAnswer, ownResults, scoreAttempt, type AnswerValue, type Score } from "@/lib/labs/density/scoring";
+import { BRIEFING, DENSITY_BRIEFING, DROPPED_LINE, FILL_LEVEL_LINE, REPLIES, WELCOME_BACK, type Line } from "@/lib/labs/density/script";
+import { ANSWER_IDS, CALCULATIONS, QUESTIONS, checkAnswer, scoreAttempt, type AnswerValue, type Score } from "@/lib/labs/density/scoring";
 import { STEPS, STEP_TASKS, stepOf } from "@/lib/labs/density/steps";
 import { labPageHref } from "@/lib/labs/registry";
 import type { AnswerCheck } from "../notebook/answer-box";
@@ -27,7 +27,7 @@ import { BottomDock } from "../shell/hud/bottom-dock";
 import { ObjectiveTracker, type TrialDot } from "../shell/hud/objective-tracker";
 import { ReadingBox } from "../shell/hud/reading-box";
 import { GogglesTint } from "../shell/hud/goggles-tint";
-import { ControlsDialog, LabDialog } from "../shell/lab-dialog";
+import { ControlsDialog, HIGHLIGHT, LabDialog, NUDGE_CSS, Nudge } from "../shell/lab-dialog";
 import { LabLoading } from "../shell/lab-loading";
 import { LabMenu } from "../shell/lab-menu";
 import { picks, type PickItem } from "../shell/pick";
@@ -46,7 +46,7 @@ import { BEAKER_START_ML, markFor, ringFor, sampleSpot, tareNext } from "./bench
 import { ACTION_TIMES, type DensityActionKind, type DensityHandAction } from "./density-actions";
 import { DensityCanvas, ORBIT_LIMITS, type DensityView } from "./density-canvas";
 import { DensityNotebook, MAX_CHECKS, NO_CHECK, type NotebookTab } from "./density-notebook";
-import { DensityReport } from "./density-report";
+import { DensityReportDialog } from "./density-report";
 
 // The density lab (docs/labs/density-lab.md) on the shared lab shell
 // (docs/labs/unified-lab-ux.md): the same room, camera, Salty, radio, Menu,
@@ -64,15 +64,15 @@ type Mode = LabMode;
 type RowId = "massG" | "initialML" | "finalML";
 type Cell = { sample: number; field: RowId };
 
-const VIEW_NAMES: Record<DensityView, string> = { overview: "the bench", balance: "the balance, close up", cylinder: "the cylinder, at eye level" };
-const VIEW_KEYS: Record<string, DensityView> = { "1": "overview", "2": "balance", "3": "cylinder" };
+const VIEW_NAMES: Record<DensityView, string> = { overview: "the bench", balance: "the balance, close up", cylinder: "the cylinder, at eye level", computer: "the computer: your readings" };
+const VIEW_KEYS: Record<string, DensityView> = { "1": "overview", "2": "balance", "3": "cylinder", "4": "computer" };
 const CONTROLS: [string, string][] = [
   ["Click an object", "Do what it's for now (point at it first to see what a click will do)"],
   ["Click a sample in the dish", "Pick it up; then click where it goes (the balance or the cylinder, glowing)"],
   ["Click the balance or the cylinder", "Read it close up, then type the reading in the box beside it and press Enter"],
   ["Tab, then Enter", "Move between the objects, and use the one outlined in blue"],
   ["B", "Back to the bench"],
-  ["1 2 3", "The bench, the balance, the cylinder at eye level"],
+  ["1 2 3 4", "The bench, the balance, the cylinder at eye level, the computer"],
   ["N", "Open or close the notebook"],
   ["Drag, or arrow keys", "Look around"],
   ["Pinch or scroll, or + and −", "Step closer or back"],
@@ -107,6 +107,20 @@ function targetOf(stepId: string | undefined): string {
   if (stepId.startsWith("tare") || stepId.startsWith("mass")) return "balance";
   if (stepId.startsWith("fill")) return "beaker";
   return "cylinder";
+}
+
+/**
+ * In a close-up, whether guided step `stepId` is done somewhere else, so the
+ * way back to the bench is next: the balance's steps are done at the
+ * balance once what they need is on it, the cylinder's readings at the
+ * cylinder.
+ */
+function elsewhere(view: DensityView, stepId: string | undefined, bench: Bench): boolean {
+  if (view === "overview" || !stepId) return false;
+  const kind = stepId.replace(/-\d+$/, "");
+  if (view === "balance") return !((kind === "tare" && bench.boat) || (kind === "mass" && bench.samples.some((s) => s.at === "balance")));
+  if (view === "cylinder") return !kind.startsWith("read");
+  return true;
 }
 
 /** A typed reading as a number (a comma works as the decimal point), or null. */
@@ -187,6 +201,7 @@ export default function DensityLab({ access }: { access: LabAccess }) {
   const [confirmHandIn, setConfirmHandIn] = useState(false);
   const [choiceFor, setChoiceFor] = useState<number | null>(null);
   const [ended, setEnded] = useState<{ score: Score | null; metal: MetalId } | null>(null);
+  const [reportOpen, setReportOpen] = useState(false);
   const [resumed, setResumed] = useState(false);
   const [panelOpen, setPanelOpen] = useState(true);
   const fpsRef = useRef<HTMLSpanElement>(null);
@@ -201,8 +216,13 @@ export default function DensityLab({ access }: { access: LabAccess }) {
   useEffect(() => () => window.clearTimeout(toastTimer.current), []);
 
   // The log: numbered from 1 with no gaps (the server checks), each with the time it happened.
+  // Once it's handed in, it no longer changes.
+  const over = useRef(false);
+  useEffect(() => {
+    over.current = ended !== null;
+  });
   const log = useCallback((evs: ModelEvent[]) => {
-    if (!evs.length) return;
+    if (!evs.length || over.current) return;
     const at = new Date().toISOString();
     setEvents((e) => {
       const last = e.at(-1)?.seq ?? 0;
@@ -375,6 +395,15 @@ export default function DensityLab({ access }: { access: LabAccess }) {
       : { label: bench.waterML > 0 ? "Read the level at eye level" : "Look at the cylinder (it's empty)", activate: () => goToView("cylinder") };
   useEffect(() => {
     const items: Record<string, PickItem> = {};
+    const computer: Record<string, PickItem> = view === "computer" ? {} : { computer: { label: "Go to the computer: your readings", activate: () => goToView("computer") } };
+    const radio = { label: `Change the radio station (now ${channel === "off" ? "off" : channelName})`, activate: () => showToast(tuneNext()) };
+    if (ended) {
+      // Handed in: the lab is only to look at.
+      if (view !== "balance") items.balance = { label: "Look at the balance", activate: () => goToView("balance") };
+      if (view !== "cylinder") items.cylinder = { label: "Look at the cylinder", activate: () => goToView("cylinder") };
+      picks.setItems({ ...items, ...computer, radio });
+      return;
+    }
     if (!bench.goggles) items.goggles = { label: "Put on the safety goggles", activate: () => withHand("goggles", { type: "goggles" }) };
     bench.samples.forEach((s, i) => {
       const id = `sample-${i + 1}`;
@@ -405,7 +434,7 @@ export default function DensityLab({ access }: { access: LabAccess }) {
     items.cylinder = cylinderItem;
     items.beaker = { label: `Pour about ${level < 30 ? 45 : 5} mL of water into the cylinder`, activate: pour };
     items["wash-bottle"] = { label: "Squeeze in a little water (about 0.5 mL)", activate: squeeze };
-    items.radio = { label: `Change the radio station (now ${channel === "off" ? "off" : channelName})`, activate: () => showToast(tuneNext()) };
+    Object.assign(items, computer, { radio });
     if (guided) items.salty = { label: "Ask Salty to say that again", activate: () => salty.replay() };
     picks.setItems(items);
   });
@@ -436,12 +465,27 @@ export default function DensityLab({ access }: { access: LabAccess }) {
       readingCell.field === "massG" ? act({ type: "record_mass", sample: n, typedG: value }) : act({ type: "record_volume", sample: n, field: readingCell.field as VolumeField, typedML: value });
     if (refused) return false;
     goToView("overview");
+    // The last reading: on to the calculations, as titration's results sheet opens.
+    if (guided && stepOf(store.get()) >= STEPS.length) openNotebook();
     return true;
   };
 
   // ---------------------------------------------------------------- the notebook
-  const own = ownResults(bench.rows);
   const filled = bench.rows.reduce((n, r) => n + (r.massG !== null ? 1 : 0) + (r.initialML !== null ? 1 : 0) + (r.finalML !== null ? 1 : 0), 0);
+  const checkable = CALCULATIONS.some((c) => {
+    const text = typeof answers[c.id] === "string" ? (answers[c.id] as string) : "";
+    const was = checks[c.id] ?? NO_CHECK;
+    return !was.locked && text.trim() !== "" && text !== was.lastText;
+  });
+  /** Opens the notebook: at what's still to fill in, once everything is measured. */
+  const openNotebook = () => {
+    if (guided && allMeasured && !(calcsDone && questionsDone)) setTab(calcsDone ? "questions" : "calculations");
+    setNotebookOpen(true);
+  };
+  const closeNotebook = () => {
+    setNotebookOpen(false);
+    labRef.current?.focus({ preventScroll: true });
+  };
   const checkAll = () => {
     const next = { ...checks };
     const evs: ModelEvent[] = [];
@@ -484,6 +528,7 @@ export default function DensityLab({ access }: { access: LabAccess }) {
     setBeakerML(BEAKER_START_ML);
     salty.resume({ ...store.get(), ...notebookDone({}) }, 0);
     setEnded(null);
+    setReportOpen(false);
     setResumed(false);
     setSavedRun(false);
   };
@@ -497,7 +542,10 @@ export default function DensityLab({ access }: { access: LabAccess }) {
     setChecks(saved.resume?.checks ?? {});
     setBeakerML(saved.resume?.beakerML ?? BEAKER_START_ML);
     salty.resume({ ...store.get(), ...notebookDone(saved.answers) }, saved.resume?.briefing ?? 0);
+    // Past the opening: Salty says hello again, then carries on from the step.
+    if (saved.events.length > 0 && (saved.resume?.briefing ?? 0) >= BRIEFING.length) salty.say([asLine(WELCOME_BACK)]);
     setEnded(null);
+    setReportOpen(false);
     setHandInError(null);
     setResumed(saved.events.length > 0);
     attemptId.current = saved.attemptId;
@@ -531,6 +579,7 @@ export default function DensityLab({ access }: { access: LabAccess }) {
     if (!syncRef.current) {
       // Drawn here (Preview): scored here, with the same module.
       setEnded({ score: guided ? scoreAttempt({ events, rows: bench.rows, answers }, { metal: draw.metal }) : null, metal: draw.metal });
+      setReportOpen(true);
       setConfirmHandIn(false);
       setNotebookOpen(false);
       return;
@@ -548,6 +597,7 @@ export default function DensityLab({ access }: { access: LabAccess }) {
     setConfirmHandIn(false);
     setNotebookOpen(false);
     setEnded({ score: r.score, metal: r.attempt.unknown.metal });
+    setReportOpen(true);
   };
 
   // ---------------------------------------------------------------- jump to a step (test panel)
@@ -582,7 +632,7 @@ export default function DensityLab({ access }: { access: LabAccess }) {
     const t = e.target as HTMLElement;
     if (t.closest("input, select, textarea")) return;
     if (t.closest("button") && (e.key === " " || e.key === "Enter" || e.key === "Tab")) return;
-    if ((helpOpen || confirmLeave || confirmHandIn) && e.key !== "?") return;
+    if ((helpOpen || confirmLeave || confirmHandIn || reportOpen) && e.key !== "?") return;
     if (e.key === "Escape") {
       if (choiceFor !== null) setChoiceFor(null);
       else if (picks.getState().held) picks.putDown();
@@ -615,7 +665,7 @@ export default function DensityLab({ access }: { access: LabAccess }) {
       return;
     }
     if (e.key === "b" || e.key === "B") return void (view !== "overview" && goToView("overview"));
-    if (e.key === "n" || e.key === "N") return setNotebookOpen((o) => !o);
+    if (e.key === "n" || e.key === "N") return ended ? undefined : notebookOpen ? setNotebookOpen(false) : openNotebook();
     if (VIEW_KEYS[e.key]) {
       // Not typed too: the view's reading box can take the focus while the key is still down.
       e.preventDefault();
@@ -655,12 +705,17 @@ export default function DensityLab({ access }: { access: LabAccess }) {
     state: bench.rows[n].finalML !== null && bench.rows[n].massG !== null ? "done" : stepSample === n ? "current" : "todo",
   }));
   const stage = !allMeasured ? (stepId === "goggles" ? "Safety" : `Sample ${stepSample + 1}`) : "Calculations";
-  const marking = guided && started && !inBriefing && !action && !heldNow;
-  const markAt = useMemo(() => (marking ? markFor(stepId ?? null, bench) : null), [marking, stepId, bench]);
-  const ring = useMemo(() => (marking ? ringFor(stepId ?? null, bench) : null), [marking, stepId, bench]);
+  // Marked from the bench only: close up, the reading box (or the Tare key) is what's next.
+  const marking = guided && started && !ended && !inBriefing && !action && !heldNow;
+  const markingBench = marking && view === "overview";
+  const markAt = useMemo(() => (markingBench ? markFor(stepId ?? null, bench) : null), [markingBench, stepId, bench]);
+  const ring = useMemo(() => (markingBench ? ringFor(stepId ?? null, bench) : null), [markingBench, stepId, bench]);
   const tareMarked = marking && tareNext(stepId ?? null, bench);
+  const backNext = marking && elsewhere(view, stepId, bench);
+  // Everything measured: the notebook is next, until it's filled in.
+  const notebookNext = marking && allMeasured && !(calcsDone && questionsDone);
   // Pouring out is offered once the sample in the cylinder has its reading (or splashed).
-  const emptyLive = !action && view === "overview" && cylinderDone && check(bench, { type: "empty" }) === null;
+  const emptyLive = !ended && !action && view === "overview" && cylinderDone && check(bench, { type: "empty" }) === null;
   const controls = (heldNow || emptyLive) && (
     <div className="flex flex-wrap items-center gap-2 rounded-xl bg-white/92 px-4 py-3 shadow-lg ring-1 ring-slate-200" data-testid="live-controls">
       {heldNow && (
@@ -734,6 +789,7 @@ export default function DensityLab({ access }: { access: LabAccess }) {
               }
             />
           </div>
+          <style>{NUDGE_CSS}</style>
           {bench.goggles && <GogglesTint />}
           {toast && (
             <div className="pointer-events-none absolute top-16 left-1/2 z-30 -translate-x-1/2" role="status">
@@ -742,12 +798,17 @@ export default function DensityLab({ access }: { access: LabAccess }) {
               </p>
             </div>
           )}
-          {view !== "overview" && <BackToBench onClick={() => goToView("overview")} next={false} />}
+          {view !== "overview" && <BackToBench onClick={() => goToView("overview")} next={backNext} />}
           <div className="absolute top-3 right-3 z-40 flex gap-2">
             {started && <SaveNote note={saveNote} status={syncStatus} />}
             {dev && (
               <button type="button" onClick={() => setPanelOpen((o) => !o)} className={secondaryButtonClass} data-testid="toggle-panel">
                 {panelOpen ? "Hide test panel" : "Test panel"}
+              </button>
+            )}
+            {ended && !reportOpen && (
+              <button type="button" onClick={() => setReportOpen(true)} className={primaryButtonClass} data-testid="open-report">
+                {guided ? "Your report" : "Your results"}
               </button>
             )}
             <LabMenu
@@ -757,18 +818,18 @@ export default function DensityLab({ access }: { access: LabAccess }) {
               channel={channel}
               onChannel={setChannel}
               items={(close) =>
-                !guided &&
-                !ended && (
+                !guided && (
                   <button
                     type="button"
                     onClick={() => {
                       close();
-                      setConfirmHandIn(true);
+                      if (ended) setReportOpen(true);
+                      else setConfirmHandIn(true);
                     }}
                     className={`${secondaryButtonClass} w-full`}
                     data-testid="finish-free-play"
                   >
-                    Finish free play
+                    {ended ? "Your results" : "Finish free play"}
                   </button>
                 )
               }
@@ -778,15 +839,18 @@ export default function DensityLab({ access }: { access: LabAccess }) {
           </div>
           {/* The notebook: a tab on the right edge; it slides open over the bench. */}
           {started && !ended && !notebookOpen && (
-            <button
-              type="button"
-              onClick={() => setNotebookOpen(true)}
-              className="absolute top-1/2 right-0 z-30 -translate-y-1/2 rounded-l-xl bg-white/95 px-2 py-4 text-sm font-semibold text-slate-800 shadow-lg ring-1 ring-slate-200 [writing-mode:vertical-rl] hover:bg-white"
-              aria-expanded={false}
-              data-testid="notebook-toggle"
-            >
-              Notebook ({filled}/9) <span className="text-xs opacity-70">N</span>
-            </button>
+            <div className="absolute top-1/2 right-0 z-30 -translate-y-1/2" data-testid="notebook-tab">
+              <button
+                type="button"
+                onClick={openNotebook}
+                className={`rounded-l-xl bg-white/95 px-2 py-4 text-sm font-semibold text-slate-800 shadow-lg ring-1 ring-slate-200 [writing-mode:vertical-rl] hover:bg-white ${notebookNext ? HIGHLIGHT : ""}`}
+                aria-expanded={false}
+                data-testid="notebook-toggle"
+              >
+                Notebook ({filled}/9) <span className="text-xs opacity-70">N</span>
+              </button>
+              {notebookNext && <Nudge from="above" />}
+            </div>
           )}
           {notebookOpen && !ended && (
             <DensityNotebook
@@ -797,10 +861,10 @@ export default function DensityLab({ access }: { access: LabAccess }) {
               onAnswer={(id, v) => setAnswers((a) => ({ ...a, [id]: v }))}
               checks={checks}
               onCheck={checkAll}
-              onClose={() => {
-                setNotebookOpen(false);
-                labRef.current?.focus({ preventScroll: true });
-              }}
+              checkable={checkable}
+              done={{ measured: allMeasured, calculations: calcsDone, questions: questionsDone, handIn: guided }}
+              onHandIn={() => setConfirmHandIn(true)}
+              onClose={closeNotebook}
             />
           )}
           {dev && panelOpen && (
@@ -912,10 +976,24 @@ export default function DensityLab({ access }: { access: LabAccess }) {
                 )
               }
               controls={controls}
-              handIn={guided && complete && <HandInButton onClick={() => setConfirmHandIn(true)} />}
+              handIn={guided && complete && !notebookOpen && <HandInButton onClick={() => setConfirmHandIn(true)} />}
             />
           )}
-          {ended && <DensityReport score={ended.score} metal={ended.metal} densities={own.densities} back={saver.saving ? labPageHref("density", assignmentId) : null} />}
+          {ended && reportOpen && (
+            <DensityReportDialog
+              score={ended.score}
+              metal={ended.metal}
+              rows={bench.rows}
+              onClose={() => {
+                setReportOpen(false);
+                labRef.current?.focus({ preventScroll: true });
+              }}
+              onLeave={() => {
+                setReportOpen(false);
+                leaveLab();
+              }}
+            />
+          )}
         </div>
       )}
     </div>

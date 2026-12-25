@@ -10,7 +10,6 @@ import { requireUser } from "@/lib/auth";
 import { DensityReport } from "@/app/ui/labs/density/density-report";
 import { getDensityAttempt } from "@/lib/density-attempt-actions";
 import { getLabAttempt } from "@/lib/lab-attempt-actions";
-import { ownResults } from "@/lib/labs/density/scoring";
 import { getLab, labPageHref, MODE_NAMES } from "@/lib/labs/registry";
 import { labActivityPath } from "@/lib/paths";
 import { LAB_VERSION } from "@/lib/labs/titration/constants";
@@ -54,7 +53,7 @@ async function AttemptReport({ labId, attemptId }: { labId: string; attemptId: s
       attempt.mode === "guided" && !score ? (
         <p className="text-sm text-slate-700">This attempt is still being scored. Check back in a minute.</p>
       ) : (
-        <DensityReport inline score={attempt.mode === "guided" ? score : null} metal={attempt.unknown.metal} densities={ownResults(attempt.rows).densities} />
+        <DensityReport score={attempt.mode === "guided" ? score : null} metal={attempt.unknown.metal} rows={attempt.rows} />
       );
   } else if ("trials" in attempt && "concentrationM" in attempt.unknown) {
     const score = result.score as Parameters<typeof Report>[0]["score"] | null;

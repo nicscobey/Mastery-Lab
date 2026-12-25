@@ -1,29 +1,13 @@
 "use client";
 
-import { Html, RoundedBox } from "@react-three/drei";
-import { useEffect, useMemo, useRef, useState } from "react";
-import * as THREE from "three";
+import { useEffect, useRef, useState } from "react";
 import { formatReading } from "@/lib/labs/titration/burette";
 import { trialVolumeML, type TrialData } from "@/lib/labs/titration/attempt";
 import { DataTable, type DataCell, type DataRow } from "../notebook/data-table";
-import { usePick } from "../shell/pick";
+import { LabMonitor, SCREEN_H, SCREEN_W, type ScreenTable } from "../shell/monitor";
 
-// A lab computer on the bench showing the results table. The table is real
-// HTML placed on the screen (crisp text, keyboard-usable). Columns: Rough,
+// Titration's results table on the room's computer (shell/monitor.tsx). Columns: Rough,
 // then trials 1–3 (attempt-record trials 1–4; the first is the rough one).
-
-export const MONITOR = {
-  position: new THREE.Vector3(0.6, 0, -0.24),
-  rotationY: -0.36,
-  screenW: 0.5,
-  screenH: 0.29,
-  screenY: 0.3,
-};
-
-const HTML_W = 760; // CSS px across the screen
-const HTML_H = Math.round((HTML_W * MONITOR.screenH) / MONITOR.screenW);
-// drei's <Html transform> renders 40 CSS px per world unit at scale 1.
-const HTML_SCALE = MONITOR.screenW / (HTML_W / 40);
 
 export const COLUMNS = ["Rough", "1", "2", "3"] as const;
 export type CellField = "initialReadingML" | "finalReadingML";
@@ -57,117 +41,26 @@ export function concordantMean(trials: TrialData[], calculated: number[]): numbe
 }
 
 export function Monitor({ show, results }: { show: boolean; results: ResultsProps }) {
-  const { screenW, screenH, screenY } = MONITOR;
-  const body = useRef<THREE.Group>(null);
-  const pick = usePick("computer", body);
-  return (
-    <group position={MONITOR.position} rotation={[0, MONITOR.rotationY, 0]}>
-      {/* Stand */}
-      <RoundedBox args={[0.22, 0.01, 0.17]} radius={0.004} position={[0, 0.005, 0.01]} castShadow receiveShadow>
-        <meshStandardMaterial color="#2a2d31" roughness={0.45} metalness={0.4} />
-      </RoundedBox>
-      <RoundedBox args={[0.05, 0.16, 0.018]} radius={0.006} position={[0, 0.09, -0.04]} rotation={[-0.08, 0, 0]} castShadow>
-        <meshStandardMaterial color="#2f3337" roughness={0.4} metalness={0.5} />
-      </RoundedBox>
-      {/* Body and thin bezel */}
-      <group
-        ref={body}
-        position={[0, screenY, -0.02]}
-        {...pick}
-      >
-        <RoundedBox args={[screenW + 0.016, screenH + 0.03, 0.022]} radius={0.006} castShadow>
-          <meshStandardMaterial color="#1b1d20" roughness={0.35} metalness={0.3} />
-        </RoundedBox>
-        <mesh position={[0, 0, 0.0112]}>
-          <planeGeometry args={[screenW, screenH]} />
-          <meshStandardMaterial color="#0b1220" emissive="#0b1220" roughness={0.2} />
-        </mesh>
-        <mesh position={[0, -screenH / 2 - 0.009, 0.0113]}>
-          <circleGeometry args={[0.0018, 12]} />
-          <meshBasicMaterial color="#7ce0a2" toneMapped={false} />
-        </mesh>
-        {show ? (
-          <Html transform position={[0, 0, 0.0116]} scale={HTML_SCALE} zIndexRange={[20, 0]}>
-            <ResultsScreen {...results} />
-          </Html>
-        ) : (
-          <ScreenImage trials={results.trials} calculated={results.calculated} />
-        )}
-      </group>
-    </group>
-  );
-}
-
-/**
- * The same table drawn into a texture, for views other than the computer
- * (the live HTML version always draws above the 3D scene, so it's only used
- * when looking straight at the screen).
- */
-function ScreenImage({ trials, calculated }: { trials: TrialData[]; calculated: number[] }) {
-  const tex = useMemo(() => {
-    const w = 2048;
-    const h = Math.round((w * MONITOR.screenH) / MONITOR.screenW);
-    const s = w / 1024; // drawn at 2× for a sharper screen from the bench
-    const c = document.createElement("canvas");
-    c.width = w;
-    c.height = h;
-    const ctx = c.getContext("2d")!;
-    ctx.scale(s, s);
-    const W = w / s;
-    ctx.fillStyle = "#ffffff";
-    ctx.fillRect(0, 0, W, h / s);
-    ctx.fillStyle = "#003260";
-    ctx.fillRect(0, 0, W, 64);
-    ctx.fillStyle = "#ffffff";
-    ctx.font = "600 30px ui-sans-serif, system-ui, Arial, sans-serif";
-    ctx.textBaseline = "middle";
-    ctx.fillText("Titration results", 28, 33);
-    const x0 = 28;
-    const labelW = 330;
-    const colW = (W - 56 - labelW) / COLUMNS.length;
-    const rowH = 58;
-    const y0 = 96;
-    const rows = ["Trial", "Initial burette reading (mL)", "Final burette reading (mL)", "Titre (mL)"];
-    ctx.strokeStyle = "#cbd5e1";
-    ctx.lineWidth = 2;
-    rows.forEach((label, r) => {
-      const y = y0 + r * rowH;
-      ctx.fillStyle = r === 0 ? "#f1f5f9" : "#f8fafc";
-      ctx.fillRect(x0, y, labelW, rowH);
-      ctx.strokeRect(x0, y, labelW, rowH);
-      ctx.fillStyle = "#0f172a";
-      ctx.font = `${r === 0 ? 600 : 500} 22px ui-sans-serif, system-ui, Arial, sans-serif`;
-      ctx.textAlign = "left";
-      ctx.fillText(label, x0 + 12, y + rowH / 2);
-      COLUMNS.forEach((col, ci) => {
-        const x = x0 + labelW + ci * colW;
-        if (r === 0) {
-          ctx.fillStyle = "#fffbeb";
-          ctx.fillRect(x, y, colW, rowH);
-        }
-        ctx.strokeRect(x, y, colW, rowH);
-        const t = trials.find((tr) => tr.trial === ci + 1);
-        let text = r === 0 ? col : "";
-        if (t && r === 1 && t.initialReadingML !== null) text = formatReading(t.initialReadingML);
-        if (t && r === 2 && t.finalReadingML !== null) text = formatReading(t.finalReadingML);
-        if (t && r === 3 && calculated.includes(ci + 1)) text = formatReading(trialVolumeML(t) ?? 0);
-        ctx.fillStyle = r === 3 ? "#002a52" : "#0f172a";
-        ctx.font = `${r === 0 || r === 3 ? 600 : 500} 24px ui-monospace, Menlo, monospace`;
-        ctx.textAlign = "center";
-        ctx.fillText(text, x + colW / 2, y + rowH / 2);
-      });
+  const { trials, calculated } = results;
+  const cells = (text: (t: TrialData, trial: number) => string) =>
+    COLUMNS.map((_, i) => {
+      const t = trials.find((tr) => tr.trial === i + 1);
+      return t ? text(t, i + 1) : "";
     });
-    const t = new THREE.CanvasTexture(c);
-    t.colorSpace = THREE.SRGBColorSpace;
-    t.anisotropy = 16;
-    return t;
-  }, [trials, calculated]);
-  useEffect(() => () => tex.dispose(), [tex]);
+  const table: ScreenTable = {
+    title: "Titration results",
+    corner: "Trial",
+    columns: COLUMNS,
+    rows: [
+      { label: "Initial burette reading (mL)", values: cells((t) => (t.initialReadingML === null ? "" : formatReading(t.initialReadingML))) },
+      { label: "Final burette reading (mL)", values: cells((t) => (t.finalReadingML === null ? "" : formatReading(t.finalReadingML))) },
+      { label: "Titre (mL)", values: cells((t, n) => (calculated.includes(n) ? formatReading(trialVolumeML(t) ?? 0) : "")), strong: true },
+    ],
+  };
   return (
-    <mesh position={[0, 0, 0.0114]}>
-      <planeGeometry args={[MONITOR.screenW, MONITOR.screenH]} />
-      <meshBasicMaterial map={tex} toneMapped={false} />
-    </mesh>
+    <LabMonitor live={show} table={table}>
+      <ResultsScreen {...results} />
+    </LabMonitor>
   );
 }
 
@@ -218,7 +111,7 @@ function ResultsScreen({ trials, calculated, selected, onSelect, onRecord, onCal
   const asCell = ({ row, column }: DataCell<CellField | "titre">): Cell => ({ column, field: row as CellField });
   return (
     <div
-      style={{ width: HTML_W, height: HTML_H }}
+      style={{ width: SCREEN_W, height: SCREEN_H }}
       className="flex flex-col overflow-hidden rounded-[3px] bg-white font-sans text-slate-900 select-none"
       data-testid="results-screen"
     >

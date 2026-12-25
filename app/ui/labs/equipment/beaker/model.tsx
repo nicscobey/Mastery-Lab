@@ -1,16 +1,17 @@
 "use client";
 
-import { useMemo, useRef } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
 import { useGlass } from "../../shell/stage/materials";
 import { usePick } from "../../shell/pick";
+import { labelTexture } from "../../shell/stage/textures";
 import type { Quality } from "../../shell/stage/quality";
 import { BEAKER_250, beakerLevelY } from "./index";
 
 const { rOuter, rInner, h, floor } = BEAKER_250;
 
-/** The beaker with `mL` of water (`id`: its pick id, so a lab can have two). */
-export function Beaker({ mL, quality, id = "beaker" }: { mL: number; quality: Quality; id?: string }) {
+/** The beaker with `mL` of water (`id`: its pick id, so a lab can have two), and a `label` of two short lines, if it has one. */
+export function Beaker({ mL, quality, id = "beaker", label }: { mL: number; quality: Quality; id?: string; label?: readonly [string, string] }) {
   const glass = useGlass(quality, 0.002);
   const ref = useRef<THREE.Group>(null);
   const pick = usePick(id, ref);
@@ -45,6 +46,22 @@ export function Beaker({ mL, quality, id = "beaker" }: { mL: number; quality: Qu
           <meshBasicMaterial color="#f8f8f6" />
         </mesh>
       ))}
+      {label && <BeakerLabel lines={label} />}
     </group>
+  );
+}
+
+/** A paper label on the front, right of the markings. */
+function BeakerLabel({ lines: [first, second] }: { lines: readonly [string, string] }) {
+  const tex = useMemo(
+    () => labelTexture([{ text: first, size: 62, weight: 800, color: "#1d4f91" }, { text: second, size: 62, weight: 800, color: "#1d4f91" }], { width: 440, height: 220, background: "#e9f2fb" }),
+    [first, second],
+  );
+  useEffect(() => () => tex.dispose(), [tex]);
+  return (
+    <mesh position={[0, h * 0.42, 0]} renderOrder={3}>
+      <cylinderGeometry args={[rOuter + 0.0004, rOuter + 0.0004, 0.022, 32, 1, true, 0, 1.24]} />
+      <meshStandardMaterial map={tex} roughness={0.8} />
+    </mesh>
   );
 }

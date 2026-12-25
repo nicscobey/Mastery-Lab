@@ -10,7 +10,7 @@ test("pick up, then place: only the places are clickable, then everything is aga
   const picks = createPickStore();
   const done: string[] = [];
   picks.setItems({
-    beaker: { label: "Pick up the beaker", activate: () => picks.pickUp("beaker", "beaker", { balance: { label: "Put the beaker on the balance", activate: () => done.push("on balance") } }) },
+    beaker: { label: "Pick up the beaker", activate: () => picks.pickUp("beaker", "the beaker", { balance: { label: "Put the beaker on the balance", activate: () => done.push("on balance") } }) },
     goggles: { label: "Put on the safety goggles", activate: () => done.push("goggles") },
   });
   assert.equal(picks.item("balance"), undefined, "the balance isn't a thing to click on its own");
@@ -32,7 +32,7 @@ test("pick up, then place: only the places are clickable, then everything is aga
 test("clicking the carried thing again puts it back, and nothing happens", () => {
   const picks = createPickStore();
   const done: string[] = [];
-  picks.setItems({ beaker: { label: "Pick up the beaker", activate: () => picks.pickUp("beaker", "beaker", { balance: { label: "On the balance", activate: () => done.push("placed") } }) } });
+  picks.setItems({ beaker: { label: "Pick up the beaker", activate: () => picks.pickUp("beaker", "the beaker", { balance: { label: "On the balance", activate: () => done.push("placed") } }) } });
   picks.activate("beaker");
   picks.activate("beaker");
   assert.equal(picks.getState().held, null);
@@ -46,10 +46,16 @@ test("Tab moves only through the carried thing and its places, while carrying", 
     picks.register(id, o);
     picks.onScreen.add(id);
   }
-  picks.setItems({ beaker: { label: "Pick up", activate: () => picks.pickUp("beaker", "beaker", { balance: { label: "On the balance", activate: () => {} } }) }, goggles: { label: "Goggles", activate: () => {} } });
+  picks.setItems({ beaker: { label: "Pick up", activate: () => picks.pickUp("beaker", "the beaker", { balance: { label: "On the balance", activate: () => {} } }) }, goggles: { label: "Goggles", activate: () => {} } });
   assert.deepEqual(picks.tabbable(), ["beaker", "goggles"]);
   picks.focus("goggles");
   picks.activate("beaker");
   assert.deepEqual(picks.tabbable(), ["beaker", "balance"]);
   assert.equal(picks.getState().focused, null, "the focus leaves what can't be clicked now");
+});
+
+test("a thing with its own name goes back by that name, with no \"the\"", () => {
+  const picks = createPickStore();
+  picks.pickUp("sample-3", "sample 3", {});
+  assert.equal(picks.item("sample-3")?.label, "Put sample 3 back");
 });

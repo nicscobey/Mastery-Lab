@@ -3,9 +3,7 @@
 import { useFrame, useThree } from "@react-three/fiber";
 import { useMemo, useRef } from "react";
 import * as THREE from "three";
-import { Beaker } from "../equipment/beaker/model";
 import { SafetyGoggles } from "../equipment/goggles/model";
-import { GraduatedCylinder } from "../equipment/graduated-cylinder/model";
 import { MetalSample } from "../equipment/metal-sample/model";
 import { WashBottle } from "../equipment/wash-bottle/model";
 import { Arm, HandModel, NEAR, REST_SIZE, placeArm, placement, type ArmSlots } from "../shell/hands/first-person";
@@ -13,6 +11,7 @@ import { aim } from "../shell/hands/hand-pose";
 import { actionElapsed, between, type Key } from "../shell/hands/keyframes";
 import type { Quality } from "../shell/stage/quality";
 import { ACTION_GRIPS, ACTION_TIMES, CARRIES, GRIPS, actionKeys, shownAction, type Carried, type DensityHandAction } from "./density-actions";
+import { EasedBeaker, EasedCylinder, WATER_LABEL } from "./water";
 
 // Density's first-person hands (the hands, sleeves and arms are the shell's:
 // shell/hands/first-person.tsx). Both rest at the bottom corners, riding with
@@ -21,11 +20,14 @@ import { ACTION_GRIPS, ACTION_TIMES, CARRIES, GRIPS, actionKeys, shownAction, ty
 // while the one on the bench is hidden (density-canvas.tsx).
 
 export type HeldThings = {
-  /** The volume of the sample in hand, mL (its rod's length). */
+  /** The sample in hand (0–2), and its volume, mL (its rod's length). */
+  sample: number;
   sampleML: number;
   /** The beaker's water and the cylinder's level now, mL. */
   beakerML: number;
   cylinderML: number;
+  /** The sample in the cylinder, if any: it goes with it when it's poured out. */
+  sunk: { sample: number; volumeML: number } | null;
 };
 
 export function DensityHands({ gloved, resting, action: liveAction, quality, held }: { gloved: boolean; resting: boolean; action: DensityHandAction | null; quality: Quality; held: HeldThings }) {
@@ -134,16 +136,18 @@ export function DensityHands({ gloved, resting, action: liveAction, quality, hel
           <SafetyGoggles x={0} z={0} />
         </group>
         <group ref={sampleRef} visible={false}>
-          <MetalSample id="held-sample" volumeML={held.sampleML} upright />
+          <MetalSample id="held-sample" volumeML={held.sampleML} upright number={held.sample + 1} />
         </group>
         <group ref={beakerRef} visible={false}>
-          <Beaker id="held-beaker" mL={held.beakerML} quality={quality} />
+          <EasedBeaker id="held-beaker" mL={held.beakerML} quality={quality} label={WATER_LABEL} />
         </group>
         <group ref={washBottleRef} visible={false}>
           <WashBottle id="held-wash-bottle" quality={quality} />
         </group>
         <group ref={cylinderRef} visible={false}>
-          <GraduatedCylinder id="held-cylinder" levelML={held.cylinderML} quality={quality} />
+          <EasedCylinder id="held-cylinder" levelML={held.cylinderML} quality={quality}>
+            {held.sunk && <MetalSample id="held-sunk" volumeML={held.sunk.volumeML} upright number={held.sunk.sample + 1} />}
+          </EasedCylinder>
         </group>
       </group>
       <Arm slots={arms.left} />

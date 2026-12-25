@@ -1,12 +1,12 @@
 "use client";
 
-import { secondaryButtonClass } from "@/app/ui/form-styles";
+import { primaryButtonClass, secondaryButtonClass } from "@/app/ui/form-styles";
 import { METALS } from "@/lib/labs/density/constants";
 import type { Row } from "@/lib/labs/density/model";
 import { ANSWER_IDS, CALCULATIONS, QUESTIONS, type AnswerValue } from "@/lib/labs/density/scoring";
 import { AnswerBox, type AnswerCheck } from "../notebook/answer-box";
 import { ChoiceQuestion } from "../notebook/choice-question";
-import { DataTable } from "../notebook/data-table";
+import { ReadingsTable } from "./bench-props";
 
 // Density's lab notebook (docs/labs/unified-lab-ux.md: "Right edge: Notebook
 // tab; slides open: Data, Calculations, Questions"). Readings are recorded
@@ -14,7 +14,6 @@ import { DataTable } from "../notebook/data-table";
 // it opens full width.
 
 export type NotebookTab = "data" | "calculations" | "questions";
-type RowId = "massG" | "initialML" | "finalML";
 export const MAX_CHECKS = 3;
 export const NO_CHECK: AnswerCheck = { tries: 0, right: false, locked: false, off: null, lastText: null };
 const TABS: [NotebookTab, string][] = [
@@ -31,6 +30,9 @@ export function DensityNotebook({
   onAnswer,
   checks,
   onCheck,
+  checkable,
+  done,
+  onHandIn,
   onClose,
 }: {
   tab: NotebookTab;
@@ -40,8 +42,15 @@ export function DensityNotebook({
   onAnswer: (id: string, v: AnswerValue) => void;
   checks: Record<string, AnswerCheck>;
   onCheck: () => void;
+  /** Something is filled in, changed since its last check, and can still be checked. */
+  checkable: boolean;
+  /** Which parts are filled in. `handIn`: this run is handed in (guided). */
+  done: { measured: boolean; calculations: boolean; questions: boolean; handIn: boolean };
+  onHandIn: () => void;
   onClose: () => void;
 }) {
+  const ticked: Record<NotebookTab, boolean> = { data: done.measured, calculations: done.calculations, questions: done.questions };
+  const missing = [!done.measured && "every reading", !done.calculations && "the calculations", !done.questions && "the questions"].filter((x) => x !== false);
   const text = (id: string) => (typeof answers[id] === "string" ? (answers[id] as string) : "");
   const choice = (id: string) => (typeof answers[id] === "number" ? (answers[id] as number) : null);
   const calc = (c: (typeof CALCULATIONS)[number], placeholder: string) => (
@@ -66,6 +75,11 @@ export function DensityNotebook({
             data-testid={`notebook-tab-${t}`}
           >
             {name}
+            {ticked[t] && (
+              <span className="ml-1 text-[#007a37]" aria-label="(filled in)">
+                ✓
+              </span>
+            )}
           </button>
         ))}
         <span className="flex-1" />
@@ -76,23 +90,7 @@ export function DensityNotebook({
       <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-4">
         {tab === "data" && (
           <>
-            <DataTable<RowId>
-              corner="Sample"
-              columns={["1", "2", "3"]}
-              rows={[
-                { id: "massG", label: "Mass (g)", computed: true },
-                { id: "initialML", label: "Initial volume (mL)", computed: true },
-                { id: "finalML", label: "Final volume (mL)", computed: true },
-              ]}
-              value={(c) => {
-                const v = rows[c.column][c.row];
-                return v === null ? null : c.row === "massG" ? v.toFixed(2) : v.toFixed(1);
-              }}
-              selected={null}
-              onSelect={() => {}}
-              cellLabel={(c) => `Sample ${c.column + 1} ${c.row === "massG" ? "mass" : c.row === "initialML" ? "initial volume" : "final volume"}`}
-              testId={(c) => `cell-${c.row}-${c.column + 1}`}
-            />
+            <ReadingsTable rows={rows} where="notebook" />
             <p className="text-sm text-slate-600">Readings go in where you take them: click the balance or the cylinder, and a box opens beside it.</p>
           </>
         )}
@@ -108,7 +106,7 @@ export function DensityNotebook({
               onChange={(i) => onAnswer(ANSWER_IDS.metal, i)}
             />
             {CALCULATIONS.filter((c) => c.id === ANSWER_IDS.percentError).map((c) => calc(c, "e.g. 1.4 %"))}
-            <button type="button" className={secondaryButtonClass} onClick={onCheck} data-testid="check-answers">
+            <button type="button" className={secondaryButtonClass} onClick={onCheck} disabled={!checkable} data-testid="check-answers">
               Check my answers
             </button>
             <p className="text-xs text-slate-500">Each answer can be checked {MAX_CHECKS} times. Checking never costs points.</p>
@@ -119,6 +117,23 @@ export function DensityNotebook({
             <ChoiceQuestion key={q.id} id={q.id} lead={`Question ${i + 1} of ${QUESTIONS.length}`} text={q.text} choices={q.choices} value={choice(q.id)} onChange={(c) => onAnswer(q.id, c)} />
           ))}
       </div>
+      {/* The end of the work, always in sight: what's left, then the next part, then Hand in. */}
+      {done.handIn && (
+        <div className="flex items-center justify-end gap-3 border-t border-slate-200 px-4 py-3" data-testid="notebook-footer">
+          {missing.length > 0 ? (
+            <p className="text-sm text-slate-600">To hand in, fill in {missing.length > 1 ? `${missing.slice(0, -1).join(", ")} and ${missing.at(-1)}` : missing[0]}.</p>
+          ) : (
+            <button type="button" onClick={onHandIn} className={primaryButtonClass} data-testid="notebook-hand-in">
+              Hand in
+            </button>
+          )}
+          {tab === "calculations" && done.calculations && !done.questions && (
+            <button type="button" onClick={() => onTab("questions")} className={primaryButtonClass} data-testid="notebook-next">
+              Next: questions
+            </button>
+          )}
+        </div>
+      )}
     </aside>
   );
 }

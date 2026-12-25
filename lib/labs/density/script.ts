@@ -63,4 +63,6 @@ export const FILL_LEVEL_LINE: Line = {
   mood: "worried",
 };
 export const DROPPED_LINE: Line = { text: "Whoa, a splash! Dropping it in throws water out of the cylinder, and can crack the glass. Tilt and slide next time.", mood: "worried" };
+/** Back to a saved run (as titration says it). */
+export const WELCOME_BACK: Line = { text: "Welcome back! Here's where we were.", mood: "happy" };
 export const DONE_LINE: Line = { text: "Nice work. Hand it in when you're ready.", mood: "happy" };

@@ -43,16 +43,14 @@ async function record(page: Page, at: "balance" | "cylinder", value: string) {
   await page.getByTestId("reading-box-input").press("Enter");
 }
 
-/** Every calculation and question answered (right or not): the notebook is complete. */
+/** Every calculation and question answered (right or not): the notebook (open since the last reading) is complete. */
 async function answerAll(page: Page) {
-  await page.getByTestId("notebook-toggle").click();
-  await page.getByTestId("notebook-tab-calculations").click();
+  await expect(page.getByTestId("notebook-tab-calculations")).toHaveAttribute("aria-selected", "true");
   for (const id of ["volume_1", "volume_2", "volume_3", "density_1", "density_2", "density_3", "average_density"]) await page.getByTestId(`answer-${id}`).fill("1");
   await page.getByTestId("answer-metal-0").check();
   await page.getByTestId("answer-percent_error").fill("1 %");
-  await page.getByTestId("notebook-tab-questions").click();
+  await page.getByTestId("notebook-next").click();
   for (const id of ["q-slide", "q-bubble", "q-intensive", "q-bigger"]) await page.getByTestId(`answer-${id}-0`).check();
-  await page.getByTestId("notebook-close").click();
 }
 
 /** Weighs a sample in the tared boat and records it. Returns the reading. */
@@ -146,21 +144,44 @@ test("a guided run: refusals in Salty's words, readings in the notebook, a score
     await record(page, "cylinder", (await state(page)).level.toFixed(1));
   }
   expect((await state(page)).step).toBe("done");
-  await expect(page.getByTestId("notebook-toggle")).toContainText("(9/9)");
-  await page.getByTestId("notebook-toggle").click();
+  // The last reading opens the notebook at the calculations (as titration's results sheet).
+  await expect(page.getByTestId("notebook")).toBeVisible();
+  await expect(page.getByTestId("notebook-tab-calculations")).toHaveAttribute("aria-selected", "true");
+  await expect(page.getByTestId("check-answers")).toBeDisabled();
+  await expect(page.getByTestId("notebook-footer")).toHaveText("To hand in, fill in the calculations and the questions.");
+  await page.getByTestId("notebook-tab-data").click();
   await expect(page.getByTestId("cell-massG-3")).not.toHaveText("");
   await page.getByTestId("notebook-close").click();
+  // Closed early: the tab says it's next, and opens at what's left.
+  await expect(page.getByTestId("notebook-toggle")).toContainText("(9/9)");
+  await expect(page.getByTestId("notebook-tab")).toContainText("Your turn");
+  await page.getByTestId("notebook-toggle").click();
 
   // Hand in once the notebook is complete (as titration): the report scores it and names the metal.
   await expect(page.getByTestId("hand-in-open")).toHaveCount(0);
+  await expect(page.getByTestId("notebook-hand-in")).toHaveCount(0);
   await answerAll(page);
+  await expect(page.getByTestId("notebook-hand-in")).toBeVisible();
+  await page.getByTestId("notebook-close").click();
   await page.getByTestId("hand-in-open").click();
   await page.getByTestId("hand-in-yes").click();
   const report = page.getByTestId("lab-report");
-  await expect(report).toContainText("Your score:");
+  await expect(report).toContainText("Your lab report");
+  await expect(report.getByTestId("report-total")).toContainText("/ 100");
   await expect(report).toContainText("The metal was");
-  await expect(report).toContainText("Technique: 30 / 30");
-  await expect(report).toContainText("Data: 30 / 30");
+  await expect(report.getByTestId("report-technique")).toContainText("30 / 30");
+  await expect(report.getByTestId("report-data")).toContainText("30 / 30");
+  await expect(report.getByTestId("report-sample-3")).not.toContainText("—");
+  await expect(report.getByTestId("report-average")).toContainText("from the true value");
+
+  // Back to the lab: only to look at now; the report opens again.
+  await page.getByTestId("report-close").click();
+  await expect(report).toHaveCount(0);
+  await expect(page.getByTestId("notebook-toggle")).toHaveCount(0);
+  await expect.poll(() => picks(page, "label", "beaker")).toBeNull();
+  await page.getByTestId("open-report").click();
+  await page.getByTestId("report-leave").click();
+  await expect(page).toHaveURL(/\/labs\/density$/);
 });
 
 test("the balance: Tare is marked when it's next, the reading shows large beside Record, and the boat counts as the balance", async ({ page }) => {
@@ -211,6 +232,7 @@ test("picking up a sample: guided, only the balance glows until it is weighed; f
   expect(await act(page, { type: "goggles" })).toBeNull();
   await picks(page, "activate", "sample-1");
   expect(await places()).toEqual({ balance: true, cylinder: false });
+  expect(await picks(page, "label", "sample-1")).toBe("Put sample 1 back");
 
   // Weighed, it goes straight on to the cylinder (no choice to make).
   await page.evaluate(() => (window as unknown as { __labPicks: { putDown(): void } }).__labPicks.putDown());
@@ -250,6 +272,46 @@ test("a sample dropped in, guided: Salty's splash warning shows and stays until 
   await expect(line).toContainText("Whoa, a splash!");
 });
 
+test("the computer shows the readings, and a close-up says when the next step is back at the bench", async ({ page }) => {
+  test.setTimeout(240_000);
+  await openLab(page, "guided");
+  await expect(page.getByTestId("salty-line")).toContainText("I'm Salty");
+  expect(await act(page, { type: "goggles" })).toBeNull();
+  for (const line of ["I'm Salty", "which metal"]) {
+    await expect(page.getByTestId("salty-line")).toContainText(line);
+    await page.getByTestId("lab-3d").focus();
+    // Once to finish the line, once to move on.
+    await page.keyboard.press("Enter");
+    await page.keyboard.press("Enter");
+  }
+  const back = page.getByTestId("view-back");
+  // The boat isn't on yet: from the cylinder, the way back is next.
+  await view(page, "cylinder");
+  await expect(back).toContainText("Your turn");
+  // On the balance, with the boat on: Tare is here, so it isn't.
+  await act(page, { type: "boat", on: true });
+  await view(page, "balance");
+  await expect(back).toBeVisible();
+  await expect(back).not.toContainText("Your turn");
+  await expect.poll(async () => (await state(page)).balance.steady).toBe(true);
+  await act(page, { type: "tare" });
+  await act(page, { type: "to_balance", sample: 0 });
+  await expect.poll(async () => (await state(page)).balance.steady).toBe(true);
+  const g = (await state(page)).balance.showing.toFixed(2);
+  await record(page, "balance", g);
+
+  // 4: the computer, as in titration, with what's been read.
+  await page.getByTestId("lab-3d").focus();
+  await page.keyboard.press("4");
+  await expect(page.getByTestId("results-screen")).toBeVisible();
+  await expect(page.getByTestId("screen-massG-1")).toHaveText(g);
+  await expect(page.getByTestId("screen-initialML-1")).toHaveText("");
+  await expect(back).toContainText("Your turn");
+  await back.click();
+  await expect(page.getByTestId("results-screen")).toHaveCount(0);
+  expect(await picks(page, "label", "computer")).toBe("Go to the computer: your readings");
+});
+
 test("free play: no Salty, no score; the report shows the densities and the metal", async ({ page }) => {
   test.setTimeout(180_000);
   await openLab(page, "free");
@@ -267,9 +329,14 @@ test("free play: no Salty, no score; the report shows the densities and the meta
   await page.getByTestId("finish-free-play").click();
   await page.getByTestId("finish-yes").click();
   const report = page.getByTestId("lab-report");
-  await expect(report).toContainText("Your results");
+  await expect(report).toContainText("Your free play results");
   await expect(report).toContainText("The metal was");
-  await expect(report).not.toContainText("Your score");
+  await expect(report).toContainText("Free play isn't scored.");
+  await expect(report.getByTestId("report-total")).toHaveCount(0);
+  await expect(report.getByTestId("report-sample-1")).toContainText("1.00");
+  await expect(report.getByTestId("report-average")).toHaveText("Measure all three samples to get an average density.");
+  await page.getByTestId("report-close").click();
+  await expect(page.getByTestId("open-report")).toHaveText("Your results");
 });
 
 test.describe("a student's saved attempt", () => {
@@ -340,14 +407,14 @@ test.describe("a student's saved attempt, with the lab opened", () => {
       await sink(page, n);
     }
     await answerAll(page);
-    await page.getByTestId("hand-in-open").click();
+    await page.getByTestId("notebook-hand-in").click();
     await page.getByTestId("hand-in-yes").click();
     const report = page.getByTestId("lab-report");
     await expect(report).toContainText("The metal was");
-    await expect(report).toContainText("Your score:");
+    await expect(report.getByTestId("report-total")).toBeVisible();
     // As titration: the note still says it all saved (the report is the end).
     await expect(page.getByTestId("save-status")).toContainText("All changes saved");
-    await page.getByTestId("back-to-lab-page").click();
+    await page.getByTestId("report-leave").click();
     await expect(page).toHaveURL(new RegExp(`/labs/density\\?assignment=${id}$`));
   });
 });

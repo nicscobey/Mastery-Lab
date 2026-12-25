@@ -35,7 +35,7 @@ export function createPickStore() {
   /** What clicking `id` does now: while carrying, only the places (and the thing itself, to put it back). */
   const item = (id: string): PickItem | undefined => {
     if (!carry) return items[id];
-    if (id === carry.id) return { label: `Put the ${carry.name} back`, activate: putDown };
+    if (id === carry.id) return { label: `Put ${carry.name} back`, activate: putDown };
     const place = carry.places[id];
     return (
       place && {
@@ -67,7 +67,7 @@ export function createPickStore() {
     },
     item,
     /**
-     * Picks up `id` (called `name`, as in "Put the beaker back"): until it's
+     * Picks up `id` (called `name`: "the beaker", "sample 3", as in "Put the beaker back"): until it's
      * placed, only `places` can be clicked, each with what putting it there does.
      */
     pickUp(id: string, name: string, places: Record<string, PickItem>) {

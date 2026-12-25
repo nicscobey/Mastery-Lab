@@ -13,7 +13,8 @@ import { BURETTE, TILE_TOP, flaskLiquidTop, meniscusY } from "./geometry";
 import { HCL_AT, NAOH_AT, beakerLevel } from "./bench-layout";
 import { GOGGLES_PICK, actionShot, shownAction, type HandAction, type Shot } from "./hand-actions";
 import { FillFunnel, PointerArrow, ReagentBottles, SetupDriver, WasteBeaker, useSetupLayout, type ReagentClicks } from "./setup-props";
-import { MONITOR, Monitor, type ResultsProps } from "./monitor";
+import { SCREEN_AT, SCREEN_TOP, monitorView } from "../shell/monitor";
+import { Monitor, type ResultsProps } from "./monitor";
 import type { Quality } from "../shell/stage/quality";
 import { RingStand } from "./ring-stand";
 import { LabStage } from "../shell/stage/stage";
@@ -92,7 +93,7 @@ export type ViewMark = "burette" | "flask" | "computer";
 const VIEW_MARKS: Record<ViewMark, { tip: THREE.Vector3; turn: number }> = {
   burette: { tip: new THREE.Vector3(0.014, 0.56, 0), turn: -Math.PI / 2 },
   flask: { tip: new THREE.Vector3(0.05, TILE_TOP + 0.105, 0.02), turn: -0.6 },
-  computer: { tip: new THREE.Vector3(MONITOR.position.x, MONITOR.screenY + MONITOR.screenH / 2 + 0.03, MONITOR.position.z), turn: 0 },
+  computer: { tip: SCREEN_TOP, turn: 0 },
 };
 const ORIGIN = new THREE.Vector3();
 
@@ -111,7 +112,7 @@ const SALTY_TARGETS: Record<Exclude<Target, "student">, THREE.Vector3> = {
   stopcock: new THREE.Vector3(0, BURETTE.stopcockY, 0),
   flask: new THREE.Vector3(0, TILE_TOP + 0.07, 0),
   goggles: GOGGLES_AT.clone().setY(0.03),
-  computer: new THREE.Vector3(MONITOR.position.x, MONITOR.screenY, MONITOR.position.z),
+  computer: SCREEN_AT,
   indicator: indicatorBottleAt("phenolphthalein" satisfies IndicatorId).setY(0.05),
   naoh: NAOH_AT.clone().setY(0.1),
   hcl: HCL_AT.clone().setY(0.1),
@@ -250,15 +251,8 @@ function viewFor(view: View | Shot, readingML: number): { pos: THREE.Vector3; ta
     }
     case "flask":
       return { pos: new THREE.Vector3(-0.04, 0.22, 0.5), target: new THREE.Vector3(0, TILE_TOP + 0.09, 0) };
-    case "monitor": {
-      // Square-on to the screen.
-      const center = new THREE.Vector3(MONITOR.position.x, MONITOR.screenY, MONITOR.position.z);
-      const normal = new THREE.Vector3(Math.sin(MONITOR.rotationY), 0, Math.cos(MONITOR.rotationY));
-      const right = new THREE.Vector3(Math.cos(MONITOR.rotationY), 0, -Math.sin(MONITOR.rotationY));
-      // The screen sits up and to the right, clear of Salty's panel (bottom left).
-      const target = center.clone().addScaledVector(right, -0.09).add(new THREE.Vector3(0, -0.04, 0));
-      return { pos: target.clone().addScaledVector(normal, 0.86), target };
-    }
+    case "monitor":
+      return monitorView();
     default:
       return { pos: OVERVIEW.pos.clone(), target: OVERVIEW.target.clone() };
   }

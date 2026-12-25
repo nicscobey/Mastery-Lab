@@ -5,15 +5,14 @@ import { Suspense, useCallback, useMemo, useRef, useSyncExternalStore } from "re
 import * as THREE from "three";
 import { balanceShows, levelML, type Bench } from "@/lib/labs/density/model";
 import { Balance, WeighBoat } from "../equipment/balance/model";
-import { Beaker } from "../equipment/beaker/model";
 import { SafetyGoggles } from "../equipment/goggles/model";
 import { cylinderLevelY } from "../equipment/graduated-cylinder/index";
-import { GraduatedCylinder } from "../equipment/graduated-cylinder/model";
 import { MetalSample } from "../equipment/metal-sample/model";
 import { SampleDish } from "../equipment/sample-dish/model";
 import { WashBottle } from "../equipment/wash-bottle/model";
 import type { CameraGoal, Orbit, OrbitLimits } from "../shell/camera-rig";
 import { actionElapsed, between } from "../shell/hands/keyframes";
+import { SCREEN_AT, monitorView } from "../shell/monitor";
 import { picks, usePick } from "../shell/pick";
 import { RadioProp } from "../shell/radio/radio-prop";
 import type { SaltyCue } from "../shell/salty/salty-on-stage";
@@ -22,8 +21,10 @@ import { PointerArrow, PulseRing } from "../shell/stage/pointer-arrow";
 import type { Quality } from "../shell/stage/quality";
 import { LabStage } from "../shell/stage/stage";
 import { BALANCE_RIGHT, BEAKER_START_ML, GOGGLES_YAW, HEIGHTS, PAN_TOP, SPOTS, WASH_BOTTLE_YAW, sampleSpot, type Ring } from "./bench-layout";
-import { ACTION_TIMES, CARRIES, actionKeys, shownAction, type DensityHandAction } from "./density-actions";
+import { CupSink, DensityMonitor, SampleSign } from "./bench-props";
+import { ACTION_TIMES, CARRIES, SINK_LIP, actionKeys, actionShot, shownAction, type Shot, type DensityHandAction } from "./density-actions";
 import { DensityHands } from "./density-hands";
+import { EasedBeaker, EasedCylinder, WATER_LABEL, WaterInMotion } from "./water";
 
 // Density on the shared lab stage (app/ui/labs/shell/stage/stage.tsx): the
 // same room, light, camera, look-around, Salty, radio and finishing effects
@@ -31,7 +32,7 @@ import { DensityHands } from "./density-hands";
 // the camera goes for each view, and where Salty can point. It draws the
 // bench as the model says it is; things glide to where the state puts them.
 
-export type DensityView = "overview" | "balance" | "cylinder";
+export type DensityView = "overview" | "balance" | "cylinder" | "computer";
 export { BEAKER_START_ML };
 
 export type DensityCanvasProps = {
@@ -70,12 +71,14 @@ export const SALTY_TARGETS: Record<string, THREE.Vector3> = {
   beaker: SPOTS.beaker.clone().setY(HEIGHTS.beaker),
   washBottle: SPOTS.washBottle.clone().setY(HEIGHTS.washBottle),
   towel: SPOTS.towel.clone().setY(0.02),
+  computer: SCREEN_AT,
 };
 
-const OVERVIEW = { pos: new THREE.Vector3(-0.02, 0.62, 1.32), target: new THREE.Vector3(-0.02, 0.1, -0.06) };
+/** As titration's bench view (Salty, the windows, the radio and the computer all in it), a step closer: density's things are smaller. */
+const OVERVIEW = { pos: new THREE.Vector3(0.02, 0.64, 1.76), target: new THREE.Vector3(0.02, 0.25, -0.08) };
 
 /** Each view's camera, given the cylinder's level (eye level follows the meniscus). */
-function viewFor(view: DensityView, mL: number): { pos: THREE.Vector3; target: THREE.Vector3 } {
+function viewFor(view: DensityView | Shot, mL: number): { pos: THREE.Vector3; target: THREE.Vector3 } {
   switch (view) {
     case "balance":
       // Close on the display, from in front and above, so the pan (and what's on it) shows over the console.
@@ -85,26 +88,43 @@ function viewFor(view: DensityView, mL: number): { pos: THREE.Vector3; target: T
       const y = cylinderLevelY(mL);
       return { pos: new THREE.Vector3(SPOTS.cylinder.x, y, SPOTS.cylinder.z + 0.2), target: new THREE.Vector3(SPOTS.cylinder.x, y, SPOTS.cylinder.z) };
     }
+    case "computer":
+      return monitorView();
+    // While a hand works (density-actions.ts, ACTION_SHOTS).
+    case "goggles":
+      return { pos: new THREE.Vector3(SPOTS.goggles.x + 0.13, 0.42, SPOTS.goggles.z + 0.61), target: SPOTS.goggles.clone().setY(0.05) };
+    case "samples":
+      return { pos: new THREE.Vector3(-0.08, 0.5, 1.12), target: new THREE.Vector3(-0.1, 0.13, 0) };
+    case "at_cylinder":
+      return { pos: new THREE.Vector3(0.1, 0.44, 0.98), target: new THREE.Vector3(0.08, 0.17, -0.04) };
     default:
       return { pos: OVERVIEW.pos.clone(), target: OVERVIEW.target.clone() };
   }
 }
 
 /** Depth of field: how many meters around the focus point stay sharp (none at the cylinder: the scale must be crisp). */
-const FOCUS_RANGE: Record<DensityView, number> = { overview: 3.5, balance: 0.5, cylinder: 6 };
+const SHOT_FOCUS_RANGE = 1.2;
+const FOCUS_RANGE: Record<DensityView, number> = { overview: 3.5, balance: 0.5, cylinder: 6, computer: 0.6 };
 
 /** How far each view lets the student turn, tilt and step in or out. */
 export const ORBIT_LIMITS: Record<DensityView, OrbitLimits> = {
-  overview: { yaw: 1.3, pitchMin: -0.2, pitchMax: 0.55, zoomMin: 0.55, zoomMax: 1.3 },
+  overview: { yaw: 1.3, pitchMin: -0.2, pitchMax: 0.55, zoomMin: 0.55, zoomMax: 1.25 },
   balance: { yaw: 0.6, pitchMin: -0.2, pitchMax: 0.4, zoomMin: 0.7, zoomMax: 1.4 },
   // Eye level is kept at the cylinder (no parallax error): turn only.
   cylinder: { yaw: 0.6, pitchMin: 0, pitchMax: 0, zoomMin: 0.75, zoomMax: 1.6 },
+  computer: { yaw: 0.35, pitchMin: -0.15, pitchMax: 0.15, zoomMin: 0.8, zoomMax: 1.4 },
 };
 
 export function DensityCanvas(props: DensityCanvasProps) {
   const { view, bench } = props;
   const level = levelML(bench);
-  const goal = useCallback((): CameraGoal => ({ ...viewFor(view, level), focusRange: FOCUS_RANGE[view] }), [view, level]);
+  const { action } = props;
+  // Read every frame by the camera: a hand action's shot, else the view.
+  const goal = useCallback((): CameraGoal => {
+    const shot = actionShot(shownAction(action));
+    return { ...viewFor(shot ?? view, level), focusRange: shot ? SHOT_FOCUS_RANGE : FOCUS_RANGE[view] };
+  }, [view, level, action]);
+  const sunk = bench.samples.findIndex((s) => s.at === "cylinder");
   const carriedSample = props.action?.sample;
   return (
     <LabStage
@@ -123,7 +143,13 @@ export function DensityCanvas(props: DensityCanvasProps) {
               resting={view === "overview"}
               action={props.action}
               quality={props.quality}
-              held={{ sampleML: carriedSample !== undefined ? bench.r.samples[carriedSample].volumeML : 15, beakerML: props.beakerML, cylinderML: level }}
+              held={{
+                sample: carriedSample ?? 0,
+                sampleML: carriedSample !== undefined ? bench.r.samples[carriedSample].volumeML : 15,
+                beakerML: props.beakerML,
+                cylinderML: level,
+                sunk: sunk >= 0 ? { sample: sunk, volumeML: bench.r.samples[sunk].volumeML } : null,
+              }}
             />
           </Suspense>
           {props.readingAnchor && (
@@ -176,12 +202,16 @@ function DensityBench(props: DensityCanvasProps) {
       <group position={SPOTS.dish}>
         <SampleDish />
       </group>
+      <SampleSign />
       <Towel />
+      <CupSink />
+      <DensityMonitor live={props.view === "computer"} rows={bench.rows} />
+      <WaterInMotion action={action} levelML={level} />
       <group ref={cylinder} position={SPOTS.cylinder}>
-        <GraduatedCylinder levelML={level} quality={props.quality} />
+        <EasedCylinder levelML={level} quality={props.quality} />
       </group>
       <group ref={beaker} position={SPOTS.beaker}>
-        <Beaker mL={props.beakerML} quality={props.quality} />
+        <EasedBeaker mL={props.beakerML} quality={props.quality} label={WATER_LABEL} />
       </group>
       <group ref={washBottle} position={SPOTS.washBottle} rotation={[0, WASH_BOTTLE_YAW, 0]}>
         <WashBottle quality={props.quality} />
@@ -215,6 +245,8 @@ function Sample({ i, bench, action, wet }: { i: number; bench: Bench; action: De
   const id = `sample-${i + 1}`;
   const lifted = useSyncExternalStore(picks.subscribe, held(id), () => false);
   const to = sampleSpot(bench, i);
+  const at = bench.samples[i].at;
+  const inTheCylinder = at === "cylinder";
   if (lifted) to.y += 0.03;
   // Each sample's in-hand path, computed once per action.
   const keys = useMemo(() => (action && action.sample === i && CARRIES[action.kind] === "sample" ? actionKeys(action) : null), [action, i]);
@@ -233,6 +265,12 @@ function Sample({ i, bench, action, wet }: { i: number; bench: Bench; action: De
       g.visible = false;
       return;
     }
+    // In the cylinder as it's lifted and poured out: it goes with the cylinder (the hand has a copy), and comes out at the sink.
+    if (inTheCylinder && shown?.kind === "empty" && t >= ACTION_TIMES.empty.carry[0]) {
+      g.position.copy(SINK_LIP);
+      g.visible = false;
+      return;
+    }
     g.visible = true;
     if (first.current) {
       g.position.copy(to);
@@ -245,7 +283,7 @@ function Sample({ i, bench, action, wet }: { i: number; bench: Bench; action: De
   });
   return (
     <group ref={ref}>
-      <MetalSample id={id} volumeML={bench.r.samples[i].volumeML} upright wet={wet} />
+      <MetalSample id={id} volumeML={bench.r.samples[i].volumeML} upright wet={wet} number={i + 1} easy={at === "dish" || at === "towel"} />
     </group>
   );
 }

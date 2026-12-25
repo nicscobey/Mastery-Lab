@@ -6,7 +6,7 @@ import { METAL_SAMPLE_POWER } from "../equipment/metal-sample/index";
 import { WASH_BOTTLE, WASH_BOTTLE_POWER } from "../equipment/wash-bottle/index";
 import { heldGrip, type FittedGrip } from "../shell/hands/grips";
 import { Q, actionElapsed, up, world, type Key, type PropPose } from "../shell/hands/keyframes";
-import { CYLINDER_MOUTH, GOGGLES_YAW, PAN_TOP, SPOTS, WASH_BOTTLE_YAW } from "./bench-layout";
+import { CYLINDER_MOUTH, GOGGLES_YAW, PAN_TOP, SPOTS, WASH_BOTTLE_YAW, dishSpot } from "./bench-layout";
 
 // The right hand's actions on the density bench (docs/labs/unified-lab-ux.md:
 // fitted hands for the cylinder, beaker, wash bottle and samples). Each is a
@@ -35,12 +35,54 @@ export const ACTION_TIMES: Record<DensityActionKind, { carry: [number, number]; 
   goggles: { carry: [0.75, 1.95], commit: 1.85, end: 2.6 },
   to_balance: { carry: [0.55, 2.0], commit: 2.0, end: 2.5 },
   slide: { carry: [0.55, 2.6], commit: 2.6, end: 3.1 },
-  drop: { carry: [0.55, 1.9], commit: 1.9, end: 2.4 },
-  pour: { carry: [0.55, 3.0], commit: 2.2, end: 3.4 },
+  drop: { carry: [0.55, 1.9], commit: 1.9, end: 2.9 },
+  pour: { carry: [0.55, 3.0], commit: 1.8, end: 3.4 },
   squeeze: { carry: [0.55, 2.7], commit: 1.75, end: 3.1 },
-  empty: { carry: [0.55, 3.3], commit: 2.1, end: 3.7 },
+  empty: { carry: [0.55, 3.3], commit: 1.7, end: 3.7 },
   dry: { carry: [0.55, 2.4], commit: 2.4, end: 2.9 },
 };
+
+/** When water is running out of what the hand holds, seconds from the start (water.tsx draws it). */
+export const RUNNING: Partial<Record<DensityActionKind, [number, number][]>> = {
+  pour: [[1.7, 2.45]],
+  squeeze: [
+    [1.5, 1.7],
+    [1.9, 2.1],
+  ],
+  empty: [[1.65, 2.4]],
+};
+
+/** Seconds after the sample is let go that it meets the water, and how long the drops fly. */
+export const SPLASH = { after: 0.12, lasts: 0.75 };
+
+/**
+ * Where the camera goes for part of an action (seconds from the start), as
+ * titration's (titration/hand-actions.ts): in close enough to see the hand
+ * do it, then back to the bench.
+ */
+export type Shot = "goggles" | "at_cylinder" | "samples";
+export const ACTION_SHOTS: Record<DensityActionKind, [number, number, Shot][]> = {
+  goggles: [[0, 1.05, "goggles"]],
+  to_balance: [[0, 2.2, "samples"]],
+  slide: [
+    [0, 0.8, "samples"],
+    [0.8, 2.9, "at_cylinder"],
+  ],
+  drop: [
+    [0, 0.8, "samples"],
+    [0.8, 2.75, "at_cylinder"],
+  ],
+  pour: [[0, 2.7, "at_cylinder"]],
+  squeeze: [[0, 2.4, "at_cylinder"]],
+  empty: [[0, 2.7, "at_cylinder"]],
+  dry: [],
+};
+/** The framing for this moment of an action, if any. */
+export function actionShot(a: DensityHandAction | null, now = performance.now()): Shot | null {
+  if (!a) return null;
+  const t = actionElapsed(a, now);
+  return ACTION_SHOTS[a.kind].find(([from, to]) => t >= from && t < to)?.[2] ?? null;
+}
 
 /** Each action's grip on what it carries (each tool's fitted grip, measured in hand-fit.test.ts). */
 export const ACTION_GRIPS: Record<DensityActionKind, FittedGrip> = {
@@ -93,6 +135,9 @@ export function shownAction(action: DensityHandAction | null, now = performance.
   hooked.action.startedAt = now - hook.at * 1000;
   return hooked.action;
 }
+
+/** Where the cylinder's lip is as it's poured out: over the sink. */
+export const SINK_LIP = SPOTS.sink.clone().setY(0.24);
 
 /** A thing tipped by `a` (toward −x, about z) so that its point `lip` (its own space) is at `at`. */
 function tipped(lip: THREE.Vector3, at: THREE.Vector3, a: number, yaw = 0): PropPose {
@@ -166,7 +211,7 @@ export function actionKeys(a: DensityHandAction): Key[] {
     }
     case "dry": {
       // Patted dry on the towel, then back into the dish.
-      const dish = SPOTS.dish.clone().add(new THREE.Vector3(0, 0.002, ((a.sample ?? 1) - 1) * 0.038));
+      const dish = dishSpot(a.sample ?? 1);
       const pat = (dx: number) => world(up(from, 0.004).add(new THREE.Vector3(dx, 0, 0)));
       return [
         { t: 0, pose: "idle", curl: 0 },
@@ -226,10 +271,10 @@ export function actionKeys(a: DensityHandAction): Key[] {
       ];
     }
     case "empty": {
-      // Lifted, and tipped out toward the back of the bench (the room's sink), then back.
+      // Lifted, and tipped out over the sink at the back of the bench, then back.
       const at = SPOTS.cylinder.clone();
       const lip = new THREE.Vector3(-CYLINDER_100.rOuter, CYLINDER_100.topY, 0);
-      const out = new THREE.Vector3(-0.06, 0.24, -0.3);
+      const out = SINK_LIP.clone();
       return [
         { t: 0, pose: "idle", curl: 0 },
         { t: 0.4, pose: world(up(at, 0.02)), curl: 0.2 },

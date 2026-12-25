@@ -1,8 +1,9 @@
 "use client";
 
-import { useMemo, useRef } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
 import { usePick } from "../../shell/pick";
+import { labelTexture } from "../../shell/stage/textures";
 import { isRich, type Quality } from "../../shell/stage/quality";
 import { WASH_BOTTLE } from "./index";
 
@@ -34,6 +35,11 @@ export function WashBottle({ quality, id = "wash-bottle" }: { quality: Quality; 
     ]);
     return new THREE.TubeGeometry(curve, 24, 0.0028, 10, false);
   }, []);
+  const label = useMemo(
+    () => labelTexture([{ text: "DISTILLED", size: 58, weight: 800, color: "#1d4f91" }, { text: "WATER", size: 58, weight: 800, color: "#1d4f91" }], { width: 440, height: 252, background: "#e9f2fb" }),
+    [],
+  );
+  useEffect(() => () => label.dispose(), [label]);
   return (
     <group ref={ref} {...pick}>
       <mesh castShadow>
@@ -52,10 +58,10 @@ export function WashBottle({ quality, id = "wash-bottle" }: { quality: Quality; 
       <mesh geometry={nozzle} castShadow>
         <meshStandardMaterial color="#e8ece9" roughness={0.5} />
       </mesh>
-      {/* Label band */}
+      {/* The label, a quarter turn from the nozzle, so it faces the student as the bottle stands. */}
       <mesh position={[0, h * 0.45, 0]}>
-        <cylinderGeometry args={[r + 0.0004, r + 0.0004, 0.035, 40, 1, true, -0.7, 1.4]} />
-        <meshStandardMaterial color="#1f7a4d" roughness={0.6} />
+        <cylinderGeometry args={[r + 0.0004, r + 0.0004, 0.035, 40, 1, true, 0.9 - 0.95, 1.9]} />
+        <meshStandardMaterial map={label} roughness={0.7} />
       </mesh>
     </group>
   );
