@@ -50,7 +50,23 @@ under the water level in density when there's no room beside it.
 
 ## Checks
 
-CHECKS_HERE
+All on the version with release 16 in it (`e44a2c37`):
+
+- **Online:** typecheck, lint, unit tests, build and database pass. Full
+  suite: 951 passed, 0 failed
+  (https://github.com/nicscobey/Mastery-Lab/actions/runs/51727187884).
+- **On the Mac** (the 3D labs, and the photo hand-ins in WebKit): 74
+  passed, 0 failed. Titration's comparison pictures are unchanged;
+  density's bench and notebook pictures were replaced with the new look.
+- **Speed**, start view, without the screen's limit, pictures a second at
+  low graphics: density 42 (main 40), titration 41 (main 40). High and
+  medium are the same as main. The roadmap has a note on the speed test's
+  thin margin.
+- An earlier online run had one failure, `86-admin-people` test 3 (signing
+  out everywhere), which this branch doesn't touch. It passed in the runs
+  before and after.
+- New tests: the computer and "Your turn", phone width, where things stand
+  on the bench, and the notebook opening at Calculations.
 
 ## Hand test
 
