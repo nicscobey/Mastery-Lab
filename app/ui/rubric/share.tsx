@@ -18,7 +18,12 @@ export function ShareRubric({ rubric, classes, teachers, onClose, onDone }: { ru
   const [pending, start] = useTransition();
   const toast = useToast();
   const id = useId();
-  const nameOf = (t: string) => teachers.find((x) => x.id === t)?.name ?? "A teacher";
+  // The email is there when two teachers have the same name.
+  const words = (t: Teacher) => (t.email ? `${t.name} (${t.email})` : t.name);
+  const nameOf = (id: string) => {
+    const t = teachers.find((x) => x.id === id);
+    return t ? words(t) : "A teacher";
+  };
   const sameTeachers = chosen.length === rubric.teachers.length && chosen.every((t) => rubric.teachers.includes(t));
   const sharing = shared !== rubric.shared || (shared === "some" && !sameTeachers);
   const missing = shared === "some" && chosen.length === 0;
@@ -108,7 +113,7 @@ export function ShareRubric({ rubric, classes, teachers, onClose, onDone }: { ru
                   </option>
                   {teachers.filter((t) => !chosen.includes(t.id)).map((t) => (
                     <option key={t.id} value={t.id}>
-                      {t.name}
+                      {words(t)}
                     </option>
                   ))}
                 </select>

@@ -812,9 +812,8 @@ separate Pages/Files/Outcomes areas, Blueprint courses, analytics charts.
 
 ## New ideas (2026-12-24)
 
-- **Two teachers with the same name.** "Add a teacher" on a class lists names only, so a teacher
-  could add the wrong person, who would then see the class. Show the email under a name that more
-  than one teacher has. (Found while testing release 15.)
+- [x] **Two teachers with the same name.** "Add a teacher" and sharing a rubric show the email under
+  a name more than one teacher has. Built 2026-12-24, not live yet (`docs/review/co-teacher-fixes.md`).
 
 ## New ideas (2026-12-23)
 

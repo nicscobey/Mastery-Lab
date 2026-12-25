@@ -15,7 +15,8 @@ import { periodsSentence } from "@/lib/class-units";
 // others see the list.
 
 type Period = { id: string; label: string };
-type Person = { id: string; name: string };
+/** `email`: only when more than one teacher has the name. */
+type Person = { id: string; name: string; email: string | null };
 
 /** What each role can do, as the table shows it. */
 const CAN: [what: string, main: boolean, co: boolean | string, helper: boolean][] = [
@@ -365,7 +366,10 @@ function AddTeacher({ courseId, periods, people, onClose }: { courseId: string; 
       {who ? (
         <>
           <div className="mb-5 flex items-center justify-between gap-3 rounded-lg border border-box px-3 py-2">
-            <p className="text-base font-bold text-navy">{who.name}</p>
+            <div className="min-w-0 [overflow-wrap:anywhere]">
+              <p className="text-base font-bold text-navy">{who.name}</p>
+              {who.email && <p className="text-slate-600">{who.email}</p>}
+            </div>
             <button type="button" className={smallSecondaryButtonClass} onClick={() => setWho(null)}>
               Pick someone else
             </button>
@@ -382,8 +386,9 @@ function AddTeacher({ courseId, periods, people, onClose }: { courseId: string; 
             <ul className="panel mt-2 max-h-72 divide-y divide-slate-200 overflow-y-auto" aria-label="Teachers at your school">
               {found.map((p) => (
                 <li key={p.id}>
-                  <button type="button" className="flex min-h-11 w-full items-center px-3 py-2 text-left font-semibold hover:bg-gray" onClick={() => setWho(p)}>
-                    {p.name}
+                  <button type="button" className="flex min-h-11 w-full flex-col justify-center px-3 py-2 text-left hover:bg-gray [overflow-wrap:anywhere]" onClick={() => setWho(p)}>
+                    <span className="font-semibold">{p.name}</span>
+                    {p.email && <span className="text-slate-600">{p.email}</span>}
                   </button>
                 </li>
               ))}

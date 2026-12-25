@@ -648,3 +648,54 @@ test('a hand-in score\'s history says who made each change', async () => {
   for (const who of [x.past, x.stranger, ana]) await rejects(history(who), '42501');
   await rejects(s.as(x.t, 'select * from public.hand_in_score_log'), '42501');
 });
+
+test('a class\'s school year: who asks counts, not whose class it is', async () => {
+  const boss = await createTeacher(s, admin);
+  const helped = await createTeacher(s, admin);
+  const c = await createCourse(s, boss, 'Marine Science', ['Period 1'], '2026-27');
+  await add(boss, c.courseId, helped, 'co_teacher');
+  const change = (uid, name, year) => s.as(uid, "select public.update_course($1, $2, 'biology', $3)", [c.courseId, name, year]);
+  const is = async () => (await s.owner('select name, school_year from public.courses where id = $1', [c.courseId]))[0];
+  const makeAdmin = (uid) => s.owner("insert into public.user_roles (user_id, role) values ($1, 'admin')", [uid]);
+  // The class's main teacher is an admin; the co-teacher isn't.
+  await makeAdmin(boss);
+  await rejects(change(helped, 'Marine Science', '2027-28'), '42501', /admin chooses/);
+  await change(helped, 'Oceans', '2026-27');
+  assert.deepEqual(await is(), { name: 'Oceans', school_year: '2026-27' });
+  await change(boss, 'Oceans', '2027-28');
+  assert.equal((await is()).school_year, '2027-28');
+  // The other way around: a co-teacher who is an admin, in a class of someone who isn't.
+  const plain = await createCourse(s, helped, 'Geology', ['Period 1'], '2026-27');
+  await add(helped, plain.courseId, boss, 'co_teacher');
+  await rejects(s.as(helped, "select public.update_course($1, 'Geology', 'biology', '2027-28')", [plain.courseId]), '42501', /admin chooses/);
+  await s.as(boss, "select public.update_course($1, 'Geology', 'biology', '2027-28')", [plain.courseId]);
+});
+
+test('who has seen class news: each teacher\'s own switch, and only their periods\' students', async () => {
+  const { chem } = x;
+  const [p1] = chem.periods.map((p) => p.id);
+  const periods = async (uid) => (await call(uid, 'class_post_unseen($1)', [chem.post])).map((p) => p.class_id);
+  const count = async (uid) => (await call(uid, 'teacher_class_posts()')).posts.find((p) => p.id === chem.post).students;
+  await call(x.t, 'set_show_seen(true)');
+  await rejects(periods(x.one), '42501');
+  await call(x.one, 'set_show_seen(true)');
+  await call(x.t, 'set_show_seen(false)');
+  assert.deepEqual(await periods(x.one), [p1]);
+  await rejects(periods(x.t), '42501');
+  await call(x.t, 'set_show_seen(true)');
+  assert.equal((await periods(x.t)).length, 2);
+  const inPeriods = async (ids) => (await s.owner("select count(distinct student_id)::int as n from public.class_enrollments where class_id = any ($1::uuid[]) and status = 'active' and not private.is_test_student(student_id)", [ids]))[0].n;
+  assert.deepEqual([await count(x.t), await count(x.one)], [await inPeriods(chem.periods.map((p) => p.id)), await inPeriods([p1])]);
+});
+
+test('teachers to add: the email is there only when two have the same name', async () => {
+  const [me, a, b, c] = [await createTeacher(s, admin), await createTeacher(s, admin), await createTeacher(s, admin), await createTeacher(s, admin)];
+  const tag = crypto.randomUUID().slice(0, 6);
+  for (const [id, name] of [[me, `Me ${tag}`], [a, `Sam Lee ${tag}`], [b, `sam  lee ${tag} `], [c, `Sam Leeds ${tag}`]]) await s.owner('update public.profiles set display_name = $2 where id = $1', [id, name]);
+  const people = new Map((await s.as(me, 'select * from public.other_teachers()')).map((r) => [r.id, r.email]));
+  const email = async (id) => (await s.owner('select lower(email) as e from auth.users where id = $1', [id]))[0].e;
+  assert.deepEqual([people.get(a), people.get(b), people.get(c)], [await email(a), await email(b), null]);
+  assert.equal(people.has(me), false);
+  // Someone with my name: theirs shows, so I don't take them for me.
+  assert.equal(new Map((await s.as(a, 'select * from public.other_teachers()')).map((r) => [r.id, r.email])).get(b), await email(b));
+});
