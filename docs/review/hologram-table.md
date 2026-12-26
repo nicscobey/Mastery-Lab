@@ -67,3 +67,20 @@ changed.
   lab by keyboard only; atomic structure again after the shared camera change.
 - Not checked: Safari, a real phone or iPad, real graphics speed, students, a
   screen reader, the app's full tests.
+
+## Ionic equations, gas laws and balancing (Dec 26)
+
+- All three are at the table. Chemistry, steps, questions and scoring are
+  unchanged; lines that named the window now name the light or the table.
+- Ionic: bottles, a spot plate, a crystal and water on the pads; the ions
+  drift in a round tank.
+- Gas: an upright cylinder whose piston is its lid (it was on its side), a
+  balloon on a bottle, and a can that crumples, all round.
+- Balancing: a model of each particle is dragged into the light to add one, or
+  dragged out to take one away. The two-pan scale still runs the reaction.
+- Checked: 355 lab unit tests; each lab played to the report by script, at
+  laptop and phone size, and as made-up students (ionic 3, gas 5, balancing 3);
+  mouse drags in all three, a finger drag in gas laws; parts of each by
+  keyboard only. No page errors.
+- Not checked: Safari, a real phone or iPad, real graphics speed, students, a
+  screen reader, the app's full tests.

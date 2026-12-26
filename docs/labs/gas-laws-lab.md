@@ -20,12 +20,12 @@ By the end students can:
 
 ## The bench
 
-The window shows a gas in a cylinder, down to its particles. They fly
+The light shows a gas in a cylinder, down to its particles. They fly
 straight, faster when it's hotter, and leave a yellow flash where they hit a
 wall. Three displays under it show pressure, volume and temperature, and what
 the last change did to each.
 
-| On the bench | The student | In the window |
+| On the pads | The student | In the light |
 | --- | --- | --- |
 | Heat, ice | Doubles or halves the kelvins | Particles speed up or slow down |
 | Piston | Squeezes to half, or pulls out to double | The walls come closer |
@@ -53,7 +53,7 @@ A miss or "Show me how" brings one more problem before the next part.
 Every state of the cylinder obeys PV = nRT with R = 0.0821. Salty's numbers
 are the displays' numbers, and a typed answer may be 2% off, for rounding.
 The bottle's and can's sizes are drawn for looks: 0.50 L and 0.35 L. Particles
-don't hit each other in the window, so the walls are what's watched.
+don't hit each other in the light, so the walls are what's watched.
 
 ## The code
 

@@ -3,8 +3,8 @@
 Where a lab shows what nobody can see (atoms, ions, molecules, electrons),
 students work it by hand in a beam of light over a dark, round table. Nic
 asked for it on Dec 25, 2026, liked the first version, and made it **the
-standard for every lab: use this one, never build another.** So far it's in
-one lab, atomic structure.
+standard for every lab: use this one, never build another.** It's in atomic
+structure, metals, redox, ionic equations, gas laws and balancing.
 
 ## The pieces (`app/ui/labs/shell/hologram/`)
 
@@ -15,6 +15,8 @@ one lab, atomic structure.
 | `workspace.tsx` | `useWorkspace` and `HologramSpace`: dragging pieces in and out, and turning. The lab says what putting one in means. |
 | `pad.tsx` | `HologramPad`: where pieces come from. `padPlaces(n)` sets them along the near edge. |
 | `particles.tsx` | `HoloParticles`: atoms, ions and electrons as balls of light with their symbols on them. The lab says where each is, every frame. |
+| `tank.tsx` | `HologramTank`: the lit edge of a tank, or any container shape; `glassMaterial` for other glass. |
+| `words.tsx`, `arrows.tsx` | `HoloWords` and `HoloArrows`: a few words, and pushes, beside what is in the light. |
 | `carried.tsx` | `Carried`: a real thing (a strip, a beaker) while it's in the student's hand. |
 | `camera.ts` | Where the student stands, and how the table makes room for cards and buttons. |
 | `hands.ts` | What's being held, for the model to draw. |
@@ -56,5 +58,9 @@ children), and the light shows them magnified. Draw figures with the inks in
 use `hologramGoal` for the camera, draw the model inside `HologramTable`, and
 wrap the page in `.lab-holo` with `HOLO_CSS`. The atomic structure lab's
 `builder.tsx` is the example.
+
+Other examples: `ions/` (a tank of drifting ions), `gas/` (containers whose
+walls move, streaks for speed) and `balancing/` (pieces dragged in and out).
+`guided/things.tsx` has the tank's sizes and the bottles and beakers.
 
 A flat model looks flat as soon as the table turns, so give it depth.
