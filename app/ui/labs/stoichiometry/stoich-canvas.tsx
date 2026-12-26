@@ -4,6 +4,7 @@ import { Suspense, useCallback, useMemo, useRef } from "react";
 import * as THREE from "three";
 import { balanceShows, variantOf, type Bench } from "@/lib/labs/stoichiometry/model";
 import { Balance } from "../equipment/balance/model";
+import { Goggles, gogglesReach } from "../equipment/goggles/put-on";
 import type { CameraGoal, Orbit, OrbitLimits } from "../shell/camera-rig";
 import { BenchHands } from "../shell/hands/bench-hands";
 import { LabMonitor, SCREEN_AT, monitorView, type ScreenTable } from "../shell/monitor";
@@ -14,7 +15,7 @@ import { PointerArrow, PulseRing } from "../shell/stage/pointer-arrow";
 import type { Quality } from "../shell/stage/quality";
 import { LabStage } from "../shell/stage/stage";
 import { ACID_BOTTLE, BALANCE_RIGHT, DISH, DISH_SPOTS, HOT_PLATE, SPOTS, type Mark } from "./bench-layout";
-import { AcidBottle, CoolingMat, EvaporatingDish, Goggles, HotPlate, PowderJar, onItsWay } from "./bench-props";
+import { AcidBottle, CoolingMat, EvaporatingDish, HotPlate, PowderJar, onItsWay } from "./bench-props";
 
 // Stoichiometry on the shared lab stage: the same room, light, camera, Salty
 // and radio as titration. This file brings its equipment, and says where the
@@ -75,7 +76,7 @@ export function StoichCanvas(props: {
   const seen = useRef(view);
   const goal = useCallback((): CameraGoal => {
     // It stays to see the hand take the dish or the goggles, then goes with them.
-    if (!onItsWay.reaching.dish && !onItsWay.reaching.goggles) seen.current = wanted;
+    if (!onItsWay.reaching && !gogglesReach.on) seen.current = wanted;
     const view = seen.current;
     const at = view === "computer" ? monitorView() : VIEWS[view];
     const shape = typeof window === "undefined" || view === "computer" ? 2 : window.innerWidth / window.innerHeight;
@@ -114,7 +115,7 @@ export function StoichCanvas(props: {
       onReady={props.onReady}
       afterCamera={
         <>
-          <Goggles worn={bench.goggles} onWorn={props.onGogglesOn} />
+          <Goggles at={SPOTS.goggles} yaw={Math.PI - 0.5} worn={bench.goggles} onWorn={props.onGogglesOn} />
           <Suspense fallback={null}>
             <BenchHands resting={view === "overview"} />
           </Suspense>

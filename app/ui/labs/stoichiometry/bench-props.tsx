@@ -1,15 +1,11 @@
 "use client";
 
-import { useFrame, useThree } from "@react-three/fiber";
+import { useFrame } from "@react-three/fiber";
 import { useEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
 import { ACID } from "@/lib/labs/stoichiometry/constants";
 import type { Bench, DishAt } from "@/lib/labs/stoichiometry/model";
-import { SafetyGoggles } from "../equipment/goggles/model";
-import { GOGGLES_PINCH } from "../equipment/goggles/index";
-import { NEAR } from "../shell/hands/first-person";
 import { hold } from "../shell/hands/holding";
-import { Q, between, up, world, type Key } from "../shell/hands/keyframes";
 import { usePick } from "../shell/pick";
 import { labelTexture } from "../shell/stage/textures";
 import { ACID_BOTTLE, DISH, DISH_SPOTS, HOT_PLATE, JAR, MAT, SPOTS } from "./bench-layout";
@@ -18,7 +14,7 @@ import { ACID_POWER, DISH_OUTLINE, DISH_PINCH, SCOOP_PINCH, TONGS_GRIP } from ".
 // The stoichiometry bench's own equipment: the evaporating dish and what's
 // in it, the hot plate, the jar and its scoop, the acid bottle, the tongs
 // and the cooling mat. Each is drawn from the bench as the model has it;
-// what moves (the dish, a scoop, a squeeze, the goggles) plays when the bench
+// what moves (the dish, a scoop, a squeeze) plays when the bench
 // changes, once the student's hand has hold of it (shell/hands/holding.ts).
 
 const v2 = (pts: [number, number][]) => pts.map(([x, y]) => new THREE.Vector2(x, y));
@@ -32,8 +28,8 @@ export const onItsWay = {
   powder: false,
   acid: false,
   dish: false,
-  /** The hand is reaching for the dish or the goggles: the camera waits to see them taken (stoich-canvas.tsx). */
-  reaching: { dish: false, goggles: false },
+  /** The hand is reaching for the dish: the camera waits to see it taken (stoich-canvas.tsx). */
+  reaching: false,
 };
 
 // ---------------------------------------------------------------- the dish
@@ -78,7 +74,7 @@ export function EvaporatingDish({ bench, byTongs }: { bench: Bench; /** The last
     if (ready && (carrying || fetched.current > 0)) fetched.current = THREE.MathUtils.clamp(fetched.current + (carrying ? step : -step) / FETCH_S, 0, 1);
     const lifting = moving && ready && (!now.byTongs || fetched.current === 1);
     onItsWay.dish = moving && (now.to === "balance" ? now.t < 0.95 : !lifting);
-    onItsWay.reaching.dish = moving && now.t === 0 && !lifting;
+    onItsWay.reaching = moving && now.t === 0 && !lifting;
     if (lifting) now.t = Math.min(1, now.t + step / MOVE_S);
     const k = ease(now.t);
     g.position.lerpVectors(now.from, DISH_SPOTS[now.to], k);
@@ -548,59 +544,5 @@ export function CoolingMat() {
       <boxGeometry args={[MAT.size, MAT.h, MAT.size]} />
       <meshStandardMaterial color="#5a6673" roughness={0.95} />
     </mesh>
-  );
-}
-
-const LYING = world(SPOTS.goggles, Q(0, Math.PI - 0.5));
-/** Off the bench, up in front of the face, and onto the eyes (camera space: the lens faces away). */
-const PUT_ON: Key[] = [
-  { t: 0, pose: LYING, curl: 1 },
-  { t: 0.25, pose: world(up(LYING.p, 0.1), LYING.q), curl: 1 },
-  { t: 0.75, pose: { p: new THREE.Vector3(0.01, -0.11, -0.42), q: Q(0, Math.PI), space: "camera" }, curl: 1 },
-  { t: 1.15, pose: { p: new THREE.Vector3(0, -0.035, -0.15), q: Q(0, Math.PI), space: "camera" }, curl: 1 },
-];
-/** The goggles: on the bench, then put on. Goes after the camera, which they ride with at the end. */
-export function Goggles({ worn, onWorn }: { worn: boolean; onWorn: () => void }) {
-  const camera = useThree((s) => s.camera);
-  const ref = useRef<THREE.Group>(null);
-  const pick = usePick("goggles", ref);
-  const t = useRef(worn ? PUT_ON[3].t : 0);
-  const a = useMemo(() => new THREE.Object3D(), []);
-  const b = useMemo(() => new THREE.Object3D(), []);
-  useFrame((_, dt) => {
-    const g = ref.current;
-    if (!g) return;
-    const end = PUT_ON[3].t;
-    if (!worn) t.current = 0;
-    else if (t.current < end) {
-      if (hold("goggles", GOGGLES_PINCH, g)) t.current += Math.min(dt, 0.1);
-      if (t.current >= end) onWorn();
-    }
-    onItsWay.reaching.goggles = worn && t.current < 0.25;
-    g.visible = t.current < end;
-    const at = between(PUT_ON, t.current);
-    for (const [key, out] of [[at.a, a], [at.b, b]] as const) {
-      const { p, q, space } = key.pose as Exclude<Key["pose"], "idle">;
-      if (space === "camera") {
-        out.position.copy(p).multiplyScalar(NEAR).applyQuaternion(camera.quaternion).add(camera.position);
-        out.quaternion.copy(camera.quaternion).multiply(q);
-      } else {
-        out.position.copy(p);
-        out.quaternion.copy(q);
-      }
-      out.scale.setScalar(space === "camera" ? NEAR : 1);
-    }
-    g.position.lerpVectors(a.position, b.position, at.k);
-    g.quaternion.slerpQuaternions(a.quaternion, b.quaternion, at.k);
-    g.scale.lerpVectors(a.scale, b.scale, at.k);
-  });
-  return (
-    <group ref={ref} {...(worn ? {} : pick)}>
-      <SafetyGoggles x={0} z={0} />
-      <mesh position={[0, 0.03, 0]}>
-        <boxGeometry args={[0.18, 0.06, 0.12]} />
-        {HIDDEN}
-      </mesh>
-    </group>
   );
 }

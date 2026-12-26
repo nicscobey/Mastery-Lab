@@ -8,6 +8,7 @@ import type { Card, PartId } from "@/lib/labs/ions/steps";
 import type { BenchApi } from "../guided/kit";
 import { Beaker, DropperBottle, READOUTS_AT, TANK_AT, TANK_REACH, glows } from "../guided/things";
 import { Carried } from "../shell/hologram/carried";
+import { BEAKER_HOLD, BOTTLE_HOLD, heldBy } from "../shell/hologram/grips";
 import { hands } from "../shell/hologram/hands";
 import { PROJECTOR } from "../shell/hologram/places";
 import { HologramPad, padPlaces } from "../shell/hologram/pad";
@@ -86,7 +87,7 @@ export function IonsScene({ api, act, on }: { api: IonsApi; act: (a: StageAction
               {thing}
             </HologramPad>
             {id !== "plate" && id !== "crystal" && (
-              <Carried what={id} pad={at}>
+              <Carried what={id} pad={at} grip={id === "switch" ? HOLD.beaker : HOLD.bottle}>
                 <group position={[0, -0.04, 0]}>{thing}</group>
               </Carried>
             )}
@@ -96,6 +97,9 @@ export function IonsScene({ api, act, on }: { api: IonsApi; act: (a: StageAction
     </HologramTable>
   );
 }
+
+/** How the hand holds each kind of thing. */
+const HOLD = { beaker: heldBy(BEAKER_HOLD, -0.04), bottle: heldBy(BOTTLE_HOLD, -0.04) };
 
 /** What a well holding these looks like from above. */
 function wellLook(drops: readonly SolutionId[]): { color: string | null; cloudy: boolean } {

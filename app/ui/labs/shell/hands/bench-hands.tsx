@@ -28,7 +28,7 @@ type Wrist = ReturnType<typeof wrist>;
 const sway = new THREE.Vector3();
 const spin = new THREE.Quaternion();
 
-export function BenchHands({ gloved = true, resting }: { gloved?: boolean; /** They show at rest (the whole bench is in view). */ resting: boolean }) {
+export function BenchHands({ gloved = true, plain, resting }: { gloved?: boolean; /** In a dim room (first-person.tsx). */ plain?: boolean; /** They show at rest (the whole bench is in view). */ resting: boolean }) {
   const camera = useThree((s) => s.camera);
   const left = useRef<THREE.Group>(null);
   const right = useRef<THREE.Group>(null);
@@ -122,10 +122,10 @@ export function BenchHands({ gloved = true, resting }: { gloved?: boolean; /** T
   return (
     <>
       <group ref={left}>
-        <HandModel side="left" arm={arms.left} gloved={gloved} />
+        <HandModel side="left" arm={arms.left} gloved={gloved} plain={plain} />
       </group>
       <group ref={right}>
-        <HandModel side="right" arm={arms.right} gloved={gloved} curl={curl} target={pose} />
+        <HandModel side="right" arm={arms.right} gloved={gloved} plain={plain} curl={curl} target={pose} />
       </group>
     </>
   );

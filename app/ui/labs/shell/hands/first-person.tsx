@@ -63,7 +63,7 @@ function dissolves(m: THREE.Material, near: { value: number }) {
 }
 
 /** `arm` is its forearm, aimed each frame by pointArm. `curl` (read each frame, 0…1) blends the fingers from relaxed to `target`. */
-export function HandModel({ side, gloved, arm, curl, target }: { side: "left" | "right"; gloved: boolean; arm: ArmSlots; curl?: () => number; target?: Pose | (() => Pose) }) {
+export function HandModel({ side, gloved, plain = false, arm, curl, target }: { side: "left" | "right"; gloved: boolean; /** A dim room, where the glove's fine shine wouldn't show: left out, it's quicker to draw. */ plain?: boolean; arm: ArmSlots; curl?: () => number; target?: Pose | (() => Pose) }) {
   const { scene } = useGLTF(`/labs/hands/${side}.glb`);
   const model = useMemo(() => {
     const m = cloneSkinned(scene);
@@ -73,13 +73,15 @@ export function HandModel({ side, gloved, arm, curl, target }: { side: "left" | 
   }, [scene]);
   const material = useMemo(
     () => {
-      const m = gloved
+      const m = gloved && plain
+        ? new THREE.MeshStandardMaterial({ color: "#4f6ad0", roughness: 0.5 })
+        : gloved
         ? new THREE.MeshPhysicalMaterial({ color: "#4f6ad0", roughness: 0.5, sheen: 0.7, sheenColor: new THREE.Color("#a8b8ff"), sheenRoughness: 0.45, clearcoat: 0.2, clearcoatRoughness: 0.4 })
         : new THREE.MeshPhysicalMaterial({ color: "#d8a487", roughness: 0.55, sheen: 0.35, sheenColor: new THREE.Color("#ffd2bf"), sheenRoughness: 0.6 });
       dissolves(m, arm.near);
       return m;
     },
-    [gloved, arm],
+    [gloved, plain, arm],
   );
   useEffect(() => {
     model.traverse((o) => {

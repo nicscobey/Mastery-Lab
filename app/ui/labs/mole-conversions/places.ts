@@ -15,6 +15,7 @@ export const GOGGLES_AT = last;
 export const jarId = (of: SubstanceId) => `jar-${of}`;
 /** How high over a pad's place a thing stands on it. */
 export const ON_PAD = 0.008;
+export const GOGGLES_ON_PAD = GOGGLES_AT.clone().setY(GOGGLES_AT.y + ON_PAD);
 
 /** The balance, and how much of its real size it's drawn. */
 export const BALANCE_SIZE = 0.74;

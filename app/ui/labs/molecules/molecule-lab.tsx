@@ -29,6 +29,7 @@ import { preloadStage } from "../shell/stage/stage";
 import { StartCard, type LabMode } from "../shell/start-card";
 import { useFullScreen } from "../shell/use-full-screen";
 import { useGraphics, useRadio } from "../shell/use-lab-settings";
+import { MODEL_SCALE, outerR } from "./places";
 import { ATOM_PAD, COLD, MoleculeScene, PAIR_PAD, displaysOf, targetsFor } from "./bench";
 import { AnswerCard, CheckCard, FreeCard, ShownCard } from "./cards";
 import { MoleculeControls } from "./controls";
@@ -505,6 +506,7 @@ export default function MoleculeLab({ onlyMode = null, keep = null, backHref = "
           <div className="absolute inset-0" data-testid="molecule-lab">
             <HologramCanvas
               view={view}
+              piece={outerR(null) * MODEL_SCALE}
               targets={targets}
               quality={quality}
               onDecline={onDecline}

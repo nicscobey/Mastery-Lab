@@ -11,6 +11,7 @@ import type { Card, PartId } from "@/lib/labs/balancing/steps";
 import type { BenchApi } from "../guided/kit";
 import { READOUTS_AT, TANK_AT, glows } from "../guided/things";
 import { Carried } from "../shell/hologram/carried";
+import { BASE_HOLD, ballGrip, heldBy } from "../shell/hologram/grips";
 import { hands } from "../shell/hologram/hands";
 import { PROJECTOR } from "../shell/hologram/places";
 import { HologramPad, padPlaces, padTop } from "../shell/hologram/pad";
@@ -68,7 +69,7 @@ export function BalanceScene({ api, act, on }: { api: BalanceApi; act: (a: Stage
               <HologramPad name="React" pickId="switch" what="switch" at={at} color="#ffc24a" onHold={work.pad}>
                 <PanScale tip={tip} />
               </HologramPad>
-              <Carried what="switch" pad={at}>
+              <Carried what="switch" pad={at} grip={SCALE_HOLD}>
                 <PanScale tip={tip} />
               </Carried>
             </group>
@@ -86,7 +87,7 @@ export function BalanceScene({ api, act, on }: { api: BalanceApi; act: (a: Stage
                 <Particle formula={formula} r={r} />
               </group>
             </HologramPad>
-            <Carried what={id} pad={at}>
+            <Carried what={id} pad={at} grip={MOLECULE_HOLD}>
               <Particle formula={formula} r={0.022} />
             </Carried>
           </group>
@@ -96,6 +97,9 @@ export function BalanceScene({ api, act, on }: { api: BalanceApi; act: (a: Stage
   );
 }
 
+const SCALE_HOLD = heldBy(BASE_HOLD);
+/** By its middle atom. */
+const MOLECULE_HOLD = heldBy(ballGrip(0.022));
 /** Mass in on the left pan, mass out on the right. `tip`: -1 to 1, positive when the left is heavier. */
 function PanScale({ tip }: { tip: number }) {
   const beam = useRef<THREE.Group>(null);

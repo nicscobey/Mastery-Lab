@@ -21,7 +21,9 @@ bench.) Real equipment can stand on the table too: `mole-conversions/table.tsx`.
 | `phone-displays.tsx` | `PhoneDisplays`: what the readouts say, over the buttons on a phone. |
 | `tank.tsx` | `HologramTank`: the lit edge of a tank, or any container shape; `glassMaterial` for other glass. |
 | `words.tsx`, `arrows.tsx` | `HoloWords` and `HoloArrows`: a few words, and pushes, beside what is in the light. |
-| `carried.tsx` | `Carried`: a real thing (a strip, a beaker) while it's in the student's hand. |
+| `carried.tsx` | `Carried`: a real thing (a strip, a beaker) while it's in the student's hand. Its `grip` says how the hand holds it. |
+| `hologram-hands.tsx` | `HologramHands`: the student's hands. `HologramCanvas` puts them in; whatever is dragged is in the right one. |
+| `grips.ts` | How each kind of thing is held: a ball, a strip, a beaker, a bottle, a can, a scoop. |
 | `camera.ts` | Where the student stands, and how the table makes room for cards and buttons. |
 | `hands.ts` | What's being held, for the model to draw. |
 | `readouts.tsx` | `Readouts`: the displays that float over the light. A null value is switched off, because it's the question. |
@@ -35,6 +37,10 @@ bench.) Real equipment can stand on the table too: `mole-conversions/table.tsx`.
 - **The thing is held, not only clicked.** Drag it in, drag it out. Clicking
   a pad or the buttons always works as well, for a keyboard, a small screen
   or a shaky hand.
+- **The student's hands show, the same in every lab.** They rest in the lower
+  corners, and the right one holds what's dragged. A click on a pad, or turning
+  the table, doesn't move them. Something new from a pad needs a grip in
+  `grips.ts`, checked by `lib/labs/shell/test/hologram-grips.test.ts`.
 - **The table turns, and the hologram goes round with it.** Drag its top, or
   Q and E. It stays where it's left. The pads and the rail stay put.
 - **Salty's paws are on the rail.** `STAND` in `room.tsx` is worked out from
