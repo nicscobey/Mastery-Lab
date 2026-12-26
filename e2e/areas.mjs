@@ -102,6 +102,8 @@ export const SPEC_PAGES = {
   '88-look': ['', 'login', 'signup', 'classes', 'classes/*/**', 'assignments/*', 'labs/**', 'profile/**'],
   '90-materials.both': ['', 'login', 'classes/*/materials/**', 'classes/*/units/**', 'classes/*/hand-ins/*/**', 'classes/*/resources/*/**', 'classes/*/settings/**', 'api/find/**'],
   '94-units-drag.both': ['classes/*/units/**'],
+  '99-lessons': ['', 'classes/*/units/**', 'classes/*/materials/**', 'classes/*/labs/*/**', 'classes/*/grades/**', 'labs/**'],
+  '99-lessons.webkit': ['labs/*/lab/**'],
   '46-change-period.both': ['assignments/*/**', 'classes/*/grades/**', 'classes/*/students/**', 'login'],
 };
 

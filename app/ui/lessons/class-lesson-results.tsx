@@ -12,7 +12,8 @@ import { labDone, labPeriodCounts, labStatusText } from "@/lib/lab-grades";
 import { reportHref } from "@/lib/labs/registry";
 import { deductionLabel } from "@/lib/late-policy";
 import { skillName, type LessonEntry } from "@/lib/lessons/catalog";
-import { getClassTries, skillResults, type ClassTry } from "@/lib/lessons/report";
+import { getClassTries, type ClassTry } from "@/lib/lessons/report";
+import { skillResults } from "@/lib/lessons/skill-results";
 import { FINAL_COUNT } from "@/lib/lessons/types";
 import { labActivityPath, studentPath } from "@/lib/paths";
 

@@ -91,6 +91,8 @@ export function LessonPlayer({ lessonId, title, run }: { lessonId: string; title
     const open = async () => {
       const [loaded, start] = await Promise.all([LOAD[setup.lessonId]?.(), begin()]);
       if (gone) return;
+      // Already explained, from an address opened again: there's nothing left but how they did.
+      if (run.kind === "explain" && start && "error" in start && start.error === "ended") return router.replace(reportHref(setup.lessonId, run.attemptId));
       if (!loaded || !start || "error" in start) return setFailed(true);
 
       const saved = "attemptId" in start ? start : null;
@@ -171,6 +173,8 @@ export function LessonPlayer({ lessonId, title, run }: { lessonId: string; title
             // The sixth hands it in: from here there's no place to save.
             await sync?.settle();
             sync?.stop();
+            // Reloading now comes back to the explanation, not to a new lesson.
+            window.history.replaceState(null, "", `${window.location.pathname}?mode=guided&attempt=${attemptId}`);
           }
           return r;
         } catch {
