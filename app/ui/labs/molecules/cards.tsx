@@ -249,7 +249,7 @@ const Tick = () => (
   </span>
 );
 
-/** Free play: what's in the viewer, in words. */
+/** Free play: what's in the light, in words. */
 export function FreeCard({ stage }: { stage: Stage }) {
   const facts = ((): { title: string; lines: string[] } => {
     if (stage.kind === "shape") {

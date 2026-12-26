@@ -81,9 +81,9 @@ export const balanceRules: Rules<Stage, StageAction, Refusal, Need> = {
       case "last_one":
         return "There has to be at least one. Without it, it would be a different reaction.";
       case "too_many":
-        return `${MOST} is all the window has room for. The smallest whole numbers are lower than that.`;
+        return `${MOST} is all the light has room for. The smallest whole numbers are lower than that.`;
       case "no_room":
-        return "Doubling that wouldn't fit in the window. Take some away first.";
+        return "Doubling that wouldn't fit in the light. Take some away first.";
       case "leave_it":
         return "Leave that one alone for now. The task at the top left says which number to change.";
       case "run_only":
@@ -96,7 +96,7 @@ export const balanceRules: Rules<Stage, StageAction, Refusal, Need> = {
 
 export type Shown = { title: string; value: string | null };
 const amu = (m: number) => `${m.toFixed(1)} amu`;
-/** What the displays under the window say. */
+/** What the displays over the light say. */
 export function displaysOf(stage: Stage, off: readonly string[], masses: readonly [number, number]): [Shown, Shown, Shown] {
   const hide = off.includes("counts") && !stage.ran;
   const done = isBalanced(stage.eq, stage.n);

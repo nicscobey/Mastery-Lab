@@ -4,10 +4,14 @@ import { useFrame } from "@react-three/fiber";
 import { useEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
 import type { El } from "@/lib/labs/molecules/chem";
-import { COLORS, PALE } from "./places";
+import { glows } from "../guided/things";
+import { HoloBall } from "../shell/hologram/ball";
+import { HOLO } from "../shell/hologram/light";
+import { COLORS } from "./places";
 
 // The small pieces every model is made of: balls with their symbol on them,
-// sticks, lone pairs, and signs that always face the student.
+// sticks, lone pairs, and signs that always face the student. All of them are
+// drawn in the hologram table's light (shell/hologram).
 
 export const reducedMotion = () => typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
@@ -42,7 +46,7 @@ const side = new THREE.Vector3();
  * A sign that faces the student from just in front of its ball, wherever the
  * model is turned. `offset`: moved to the right and up, as seen (for δ+ and δ−).
  */
-export function Sign({ text, color, halo = null, size, lift, offset, opacity }: { text: string; color: string; halo?: string | null; size: number; /** How far toward the student, from the ball's middle. */ lift: number; offset?: readonly [number, number]; opacity?: React.RefObject<number> }) {
+export function Sign({ text, color, halo = null, size, lift, offset }: { text: string; color: string; halo?: string | null; size: number; /** How far toward the student, from the ball's middle. */ lift: number; offset?: readonly [number, number] }) {
   const map = useMemo(() => signTexture(text, color, halo), [text, color, halo]);
   useEffect(() => () => map.dispose(), [map]);
   const ref = useRef<THREE.Sprite>(null);
@@ -51,14 +55,15 @@ export function Sign({ text, color, halo = null, size, lift, offset, opacity }: 
     const parent = s?.parent;
     if (!s || !parent) return;
     parent.getWorldPosition(here);
-    toCamera.copy(camera.position).sub(here).normalize().multiplyScalar(lift);
+    // Meters, whatever size the model is drawn.
+    const size = parent.matrixWorld.getMaxScaleOnAxis();
+    toCamera.copy(camera.position).sub(here).normalize().multiplyScalar(lift * size);
     here.add(toCamera);
     if (offset) {
-      here.add(side.setFromMatrixColumn(camera.matrixWorld, 0).multiplyScalar(offset[0]));
-      here.add(side.setFromMatrixColumn(camera.matrixWorld, 1).multiplyScalar(offset[1]));
+      here.add(side.setFromMatrixColumn(camera.matrixWorld, 0).multiplyScalar(offset[0] * size));
+      here.add(side.setFromMatrixColumn(camera.matrixWorld, 1).multiplyScalar(offset[1] * size));
     }
     s.position.copy(parent.worldToLocal(here));
-    if (opacity) s.material.opacity = opacity.current;
   });
   return (
     <sprite ref={ref} scale={[size * 2, size, 1]} raycast={() => {}} renderOrder={4}>
@@ -67,35 +72,34 @@ export function Sign({ text, color, halo = null, size, lift, offset, opacity }: 
   );
 }
 
+/** Behind every sign, so it reads on any color. */
+const DARK = "#0b1420";
 /** An atom: `el` null is the plain model ball of the shape builder. */
-export function Ball({ el, r, plain = "#c7ced6", mark }: { el: El | null; r: number; plain?: string; /** Written instead of the symbol (Cl⁻). */ mark?: string }) {
+export function Ball({ el, r, plain = "#9db4c4", mark }: { el: El | null; r: number; plain?: string; /** Written instead of the symbol (Cl⁻). */ mark?: string }) {
   return (
     <group>
-      <mesh castShadow>
-        <sphereGeometry args={[r, 32, 24]} />
-        <meshPhysicalMaterial color={el ? COLORS[el] : plain} roughness={0.36} clearcoat={0.5} clearcoatRoughness={0.25} />
-      </mesh>
-      {el && <Sign text={mark ?? el} color={PALE.includes(el) ? "#16202b" : "#ffffff"} size={r * 1.25} lift={r * 1.03} />}
+      <HoloBall r={r} color={el ? COLORS[el] : plain} />
+      {el && <Sign text={mark ?? el} color="#ffffff" halo={DARK} size={r * 1.25} lift={r * 1.03} />}
     </group>
   );
 }
 
-export const POSITIVE = "#1f5fd0";
-export const NEGATIVE = "#c02222";
+export const POSITIVE = "#8fbcff";
+export const NEGATIVE = "#ff9a90";
 /** δ+ or δ−, up and to the right of its atom. */
-export function Delta({ charge, r, opacity }: { charge: 1 | -1; r: number; opacity?: React.RefObject<number> }) {
-  return <Sign text={charge === 1 ? "δ+" : "δ−"} color={charge === 1 ? POSITIVE : NEGATIVE} halo="#ffffff" size={0.034} lift={r * 1.3} offset={[r * 0.9 + 0.008, r * 0.9 + 0.004]} opacity={opacity} />;
+export function Delta({ charge, r }: { charge: 1 | -1; r: number }) {
+  return <Sign text={charge === 1 ? "δ+" : "δ−"} color={charge === 1 ? POSITIVE : NEGATIVE} halo={DARK} size={0.034} lift={r * 1.3} offset={[r * 0.9 + 0.008, r * 0.9 + 0.004]} />;
 }
 
 /** Sticks for a bond, along +y from `from` to `to`: one, two or three. */
-export function Sticks({ order, from, to, color = "#e3e8ed" }: { order: 1 | 2 | 3; from: number; to: number; color?: string }) {
+export function Sticks({ order, from, to, color = "#a9c6d6" }: { order: 1 | 2 | 3; from: number; to: number; color?: string }) {
   const gap = 0.0125;
   return (
     <>
       {Array.from({ length: order }, (_, i) => (
-        <mesh key={i} position={[(i - (order - 1) / 2) * gap, (from + to) / 2, 0]} castShadow>
+        <mesh key={i} position={[(i - (order - 1) / 2) * gap, (from + to) / 2, 0]}>
           <cylinderGeometry args={[order === 1 ? 0.0058 : 0.0042, order === 1 ? 0.0058 : 0.0042, to - from, 16]} />
-          <meshStandardMaterial color={color} roughness={0.45} />
+          <meshStandardMaterial {...glows(color)} roughness={0.45} />
         </mesh>
       ))}
     </>
@@ -108,19 +112,18 @@ export function LonePair({ from }: { from: number }) {
     <group position={[0, from + 0.024, 0]}>
       <mesh scale={[0.021, 0.032, 0.021]} renderOrder={2}>
         <sphereGeometry args={[1, 28, 20]} />
-        <meshStandardMaterial color="#ffe08a" transparent opacity={0.5} roughness={0.5} depthWrite={false} />
+        <meshStandardMaterial {...glows("#ffcf5c")} transparent opacity={0.5} roughness={0.5} depthWrite={false} />
       </mesh>
       {[-1, 1].map((k) => (
-        <mesh key={k} position={[k * 0.0085, 0.006, 0]}>
-          <sphereGeometry args={[0.0048, 16, 12]} />
-          <meshStandardMaterial color="#5a3d00" roughness={0.4} />
-        </mesh>
+        <group key={k} position={[k * 0.0085, 0.006, 0]}>
+          <HoloBall r={0.0056} color="#ffffff" />
+        </group>
       ))}
     </group>
   );
 }
 
-const GOLD = "#ffc22e";
+const GOLD = HOLO.gold;
 /** A bond dipole, along +y between the balls and beside the bond: its tail crossed like a plus, its head at the δ− atom. */
 export function DipoleArrow({ from, to, flip }: { from: number; to: number; /** Points at the center atom. */ flip: boolean }) {
   const length = to - from;

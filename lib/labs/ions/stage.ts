@@ -2,7 +2,7 @@ import { SOLUTIONS, isSlight, mix, pairKey, solutionOf, type SolutionId } from "
 import type { Rules } from "../guided/engine";
 
 // What's on the bench: a crystal in water, or a well on the spot plate with
-// up to two solutions in it. The window shows it magnified, down to the ions.
+// up to two solutions in it. The hologram table shows it magnified, down to the ions.
 
 export type Stage =
   | { kind: "crystal"; id: SolutionId; dissolved: boolean }
@@ -75,13 +75,13 @@ export const ionRules: Rules<Stage, StageAction, Refusal, Need> = {
 };
 
 export type Shown = { title: string; value: string | null };
-/** What each display under the window says. A null value: it's switched off, because it's the question. */
+/** What each display over the hologram says. A null value: it's switched off, because it's the question. */
 export function displaysOf(stage: Stage, off: readonly string[]): [Shown, Shown, Shown] {
   const unless = (d: string, value: string) => (off.includes(d) ? null : value);
   if (stage.kind === "crystal") {
     const c = SOLUTIONS[stage.id];
     return [
-      { title: "In the window", value: `${c.formula}${stage.dissolved ? "(aq)" : "(s)"}` },
+      { title: "In the light", value: `${c.formula}${stage.dissolved ? "(aq)" : "(s)"}` },
       { title: "What it is", value: stage.dissolved ? "ions, drifting apart" : "a solid crystal" },
       { title: "In water?", value: stage.dissolved ? "yes" : "not yet" },
     ];

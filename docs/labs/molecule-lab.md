@@ -22,12 +22,12 @@ domains, and how size changes London dispersion.
 
 ## The bench
 
-One apparatus, the **molecule viewer**: a wide window with the model in it
-and three displays. Dragging the model turns it. It shows four things:
+The **hologram table** (`hologram-table.md`): the model floats in the light, with
+three displays over it, and turns with the table. It shows four things:
 
-| In the window | What the student does | What the displays say |
+| In the light | What the student does | What the displays say |
 | --- | --- | --- |
-| A center atom | Adds atoms and lone pairs from two dishes | Domains, shape, angle |
+| A center atom | Drags atoms and lone pairs in from two pads, or back out | Domains, shape, angle |
 | Two bonded atoms | Swaps one; the shared electrons move | Each EN, how they share |
 | One molecule | Draws the dipole arrows; turns on an electric field | Shape, whether it turns |
 | Two molecules | Turns one; warms the pair until it comes apart | Temperature, force |
@@ -74,8 +74,8 @@ For a student alone, or stuck:
 - `lib/labs/molecules/`: `chem.ts` (the chemistry), `steps.ts` (the run, as
   data), `model.ts` and `stage.ts` (the bench), `guide.ts` (Salty), tests.
 - `app/ui/labs/molecules/`: the scene, cards, notebook, report and
-  `molecule-lab.tsx`, the page. All on the shared shell; no shared file was
-  changed.
+  `molecule-lab.tsx`, the page. All on the shared shell and
+  the hologram table.
 
 ## Before it can go in the app
 

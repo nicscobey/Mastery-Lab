@@ -6,7 +6,7 @@ has no database part, and students can't open it (`docs/review/new-labs.md`). It
 
 ## What it's for
 
-Students build atoms from protons, neutrons and electrons on the lab bench
+Students build atoms from protons, neutrons and electrons on a hologram table
 and see what each particle decides. By the end they can:
 
 1. Give the charge, the mass (about 1 or about 0 amu) and the location of
@@ -27,12 +27,13 @@ day 2, which has its own mini-lab). It stops at calcium (element 20).
 
 ## The bench
 
-One apparatus, the **atom builder**: a round window with the model atom in
-it, and three displays, for mass, element and charge. In front of it are
-three dishes: protons, neutrons, electrons. Clicking a dish adds one;
-− and + under the builder add and take away. The displays show **in gold
-what the last particle changed**. The atom can be shown with shells (as in
-the class notes) or as an electron cloud.
+The atom floats in the light over a **hologram table** (`hologram-table.md`),
+under three displays: mass, element and charge. Along the front are three
+pads: protons, neutrons, electrons. Students drag a particle into the light,
+drag one out to take it away, and drag the space around the atom to turn it.
+The table turns too, and the atom with it. Clicking a pad, or − and +, does the same. The displays show **in gold what
+the last particle changed**. The atom can be shown with shells (as in the
+class notes) or as an electron cloud.
 
 Salty says out loud that the model is not to scale.
 
@@ -41,7 +42,7 @@ Salty says out loud that the model is not to scale.
 | Part | The student | Salty teaches |
 | --- | --- | --- |
 | Particles | Adds one of each; records charge, mass and place | Nucleus, electron cloud, neutral, size |
-| Which element? | Adds one of each to hydrogen, sees what renames it | Atomic number |
+| Which element? | Adds one of each to hydrogen, sees what renames it; finds elements on the periodic table | Atomic number, symbol, how to read a box |
 | Electron shells | Builds lithium and beryllium; counts valence electrons | Shells, valence electrons |
 | Element notation | Follows arrows from the counts to the symbol; builds ¹⁵N from its notation; writes aluminum's | Mass number, atomic number, charge left blank when neutral, neutrons = mass number − protons |
 | Isotopes | Makes carbon-13 and carbon-14; builds chlorine-37 from its name; follows chlorine's atomic mass with arrows; works out boron's | Isotope, names such as C-14, percent abundance, relative mass, atomic mass against mass number |
@@ -51,7 +52,8 @@ Salty says out loud that the model is not to scale.
 
 Rules it follows:
 
-- **Teach before asking.** Nothing is asked that hasn't been shown.
+- **Teach before asking.** Nothing is asked that hasn't been shown. The lab
+  assumes no chemistry at all, not even the periodic table.
 - **Help tells.** A wrong answer says what that mistake was and how to work
   out the right number; there is no limit on tries before the mystery part.
 - **A miss brings one new problem.** The help gives the answer, so it could
@@ -75,8 +77,7 @@ Rules it follows:
 - `lib/labs/atomic-structure/`: `atoms.ts` and `mass.ts` (the chemistry), `steps.ts` (the
   run, as data), `model.ts` (the bench), `guide.ts` (Salty's script), tests.
 - `app/ui/labs/atomic-structure/`: the scene, the cards, the notebook, the
-  report and `atom-lab.tsx`, the page. All on the shared shell; no shared
-  file was changed.
+  report and `atom-lab.tsx`, the page. All on the shared shell.
 
 ## Before it can go in the app
 

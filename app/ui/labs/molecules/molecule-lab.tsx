@@ -8,9 +8,13 @@ import { apply, caughtUp, initialBench, isLocked, refusalText, stepOf, type Acti
 import { PARTS, makeSteps, type PartId } from "@/lib/labs/molecules/steps";
 import { currentTask, openingSaid, resolve } from "@/lib/labs/core/guide";
 import { isRefused } from "@/lib/labs/core/model";
+import { HologramCanvas, hologramLimits } from "../guided/hologram-canvas";
+import type { View } from "../guided/kit";
 import { clampOrbit, type Orbit } from "../shell/camera-rig";
 import { createGuideStore } from "../shell/guide/guide-store";
 import { HandInButton, HandInDialog } from "../shell/hand-in";
+import { HOLO_CSS } from "../shell/hologram/screen";
+import { faceFront, nudge, resetTurntable } from "../shell/hologram/turntable";
 import { BackToBench } from "../shell/hud/back-to-bench";
 import { BottomDock } from "../shell/hud/bottom-dock";
 import { ObjectiveTracker, type TrialDot } from "../shell/hud/objective-tracker";
@@ -25,18 +29,17 @@ import { preloadStage } from "../shell/stage/stage";
 import { StartCard, type LabMode } from "../shell/start-card";
 import { useFullScreen } from "../shell/use-full-screen";
 import { useGraphics, useRadio } from "../shell/use-lab-settings";
-import { ATOM_DISH, COLD, PAIR_DISH, displaysOf } from "./bench";
-import { MoleculeCanvas, ORBIT_LIMITS, targetsFor, type MoleculeView } from "./canvas";
+import { ATOM_PAD, COLD, MoleculeScene, PAIR_PAD, displaysOf, targetsFor } from "./bench";
 import { AnswerCard, CheckCard, FreeCard, ShownCard } from "./cards";
 import { MoleculeControls } from "./controls";
-import { Turned } from "./models";
-import { ComputerPage, MoleculeNotebook, recordedCount, screenTable } from "./notebook";
+import { MoleculeNotebook, recordedCount } from "./notebook";
 import { reducedMotion } from "./parts";
 import { MoleculeReport } from "./report";
 
 // The molecule lab (docs/labs/molecule-lab.md) on the shared
-// lab shell (docs/labs/unified-lab-ux.md): the same room, camera, Salty,
-// radio, Menu, start card and hand-in as titration. The bench is the pure
+// lab shell (docs/labs/unified-lab-ux.md) and at the hologram table
+// (docs/labs/hologram-table.md): the same room, camera, Salty, radio, Menu,
+// start card and hand-in as the other labs. What it shows is the pure
 // model in lib/labs/molecules/model.ts; this page asks it and shows
 // what it says. A first version: a run is kept by whatever `keep` is given
 // (the playable demo keeps it in the browser), not yet on the server.
@@ -45,17 +48,17 @@ import { MoleculeReport } from "./report";
 export type SavedRun = { seed: number; bench: Bench; said: number; ended: boolean };
 export type KeepRun = { load: () => SavedRun | null; save: (run: SavedRun) => void; clear: () => void };
 
-const VIEW_NAMES: Record<MoleculeView, string> = { overview: "the bench", viewer: "the molecule viewer, close up", computer: "the computer: your results" };
-const VIEW_KEYS: Record<string, MoleculeView> = { "1": "overview", "2": "viewer", "3": "computer" };
+const VIEW_NAMES: Record<View, string> = { overview: "the hologram table", viewer: "the model, close up", computer: "" };
+const VIEW_KEYS: Record<string, View> = { "1": "overview", "2": "viewer" };
 const CONTROLS: [string, string][] = [
-  ["Click a dish", "Add an atom or a lone pair, or swap an atom in"],
+  ["Drag a piece into the light, or click its pad", "Add an atom or a lone pair, or swap an atom in"],
+  ["Drag an atom or a lone pair out", "Take it off"],
   ["Click a bond", "Draw its dipole arrow, flip it, or take it off"],
-  ["Drag the model", "Turn it"],
-  ["Click the switch", "Turn on the field, or warm up a pair"],
-  ["Click the window", "See the model close up"],
+  ["Drag the table or the model, or Q and E", "Turn the table and what's on it"],
+  ["Click the switch or the warmer", "Turn on the field, or warm up a pair"],
   ["Tab, then Enter", "Move between the objects, and use the one outlined in blue"],
-  ["B", "Back to the bench"],
-  ["1 2 3", "The bench, the model close up, the computer"],
+  ["B", "Back to the whole table"],
+  ["1 2", "The whole table, or a closer look"],
   ["N", "Open or close the notebook"],
   ["Drag the room, or arrow keys", "Look around"],
   ["Pinch or scroll, or + and −", "Step closer or back"],
@@ -80,7 +83,7 @@ function newRun(seed: number, bench: Bench, again: PartId | null = null) {
   const script = moleculeGuide(steps, again !== null);
   return { seed, steps, script, salty: createGuideStore(script, bench) };
 }
-/** The atoms on the bench in free play. */
+/** The atoms on the pads in free play. */
 const FREE_ATOMS: readonly El[] = ["H", "C", "F", "Cl", "K"];
 const NO_ATOMS: readonly El[] = [];
 const WARMING_MS = 2400;
@@ -105,8 +108,7 @@ export default function MoleculeLab({ onlyMode = null, keep = null, backHref = "
   const { steps, script, salty } = run;
   /** The run that was handed in, while one of its parts is practiced again. */
   const [scored, setScored] = useState<{ run: ReturnType<typeof newRun>; bench: Bench } | null>(null);
-  const [view, setView] = useState<MoleculeView>("overview");
-  const turned = useRef(new Turned());
+  const [view, setView] = useState<View>("overview");
   /** °C, while a pair is being warmed. */
   const [temp, setTemp] = useState<number | null>(null);
   const warmer = useRef<number | undefined>(undefined);
@@ -130,7 +132,7 @@ export default function MoleculeLab({ onlyMode = null, keep = null, backHref = "
     toastTimer.current = window.setTimeout(() => setToast(null), 3200);
   }, []);
   useEffect(() => () => window.clearTimeout(toastTimer.current), []);
-  const { channel, setChannel, channelName, nextChannel: tuneNext } = useRadio(immersive && started);
+  const { channel, setChannel } = useRadio(immersive && started);
   const focusLab = useCallback(() => labRef.current?.focus({ preventScroll: true }), [labRef]);
 
   // ---------------------------------------------------------------- Salty (guided)
@@ -205,7 +207,9 @@ export default function MoleculeLab({ onlyMode = null, keep = null, backHref = "
   // A step's own model goes in as Salty starts on it.
   const entering = guided && started && step?.load && step.id === benchStep?.id && !bench.loaded.includes(step.id);
   useLayoutEffect(() => {
-    if (entering) act({ type: "load" });
+    if (!entering) return;
+    act({ type: "load" });
+    faceFront();
   }, [entering, act]);
 
   /** Something done to the bench. Not while Salty is still explaining the last step: the next one starts from its own model. */
@@ -233,7 +237,7 @@ export default function MoleculeLab({ onlyMode = null, keep = null, backHref = "
       act({ type: "heat" });
     }, 90);
   };
-  const turnModel = (by: 1 | -1) => turned.current.turnBy((by * Math.PI) / 4);
+  const turnModel = (by: 1 | -1) => nudge(by, reducedMotion());
   const checkAnswers = (given: Record<string, string>) => {
     if (!step?.fields) return;
     setCardProblem(null);
@@ -254,7 +258,7 @@ export default function MoleculeLab({ onlyMode = null, keep = null, backHref = "
     if (step && next?.done.includes(step.id)) showToast("✓ Right!");
   };
   const goToView = useCallback(
-    (v: MoleculeView) => {
+    (v: View) => {
       setView(v);
       focusLab();
     },
@@ -264,7 +268,7 @@ export default function MoleculeLab({ onlyMode = null, keep = null, backHref = "
   // ---------------------------------------------------------------- what's on the bench
   const { stage } = bench;
   const dishes = stage.kind !== "bond" ? NO_ATOMS : guided ? (step?.dishes ?? NO_ATOMS) : FREE_ATOMS;
-  const targets = useMemo(() => targetsFor(dishes), [dishes]);
+  const targets = useMemo(() => targetsFor(bench, dishes), [bench, dishes]);
   const active = guided && step?.id === benchStep?.id && working ? step : undefined;
   const can = guided
     ? { arrows: active?.check?.what === "arrows", field: active?.need?.to === "field", face: active?.need?.to === "face", heat: active?.need?.to === "heat" }
@@ -275,8 +279,8 @@ export default function MoleculeLab({ onlyMode = null, keep = null, backHref = "
     const items: Record<string, PickItem> = {};
     const locked = ended || (guided && isLocked(benchStep));
     if (!locked && stage.kind === "shape") {
-      items[ATOM_DISH] = { label: "Join one atom", activate: () => void doIt({ type: "add", what: "atoms" }) };
-      items[PAIR_DISH] = { label: "Add one lone pair", activate: () => void doIt({ type: "add", what: "pairs" }) };
+      items[ATOM_PAD] = { label: "Join one atom", activate: () => void doIt({ type: "add", what: "atoms" }) };
+      items[PAIR_PAD] = { label: "Add one lone pair", activate: () => void doIt({ type: "add", what: "pairs" }) };
     }
     if (!locked) for (const el of dishes) items[el] = { label: `Swap in ${ELEMENTS[el].name}`, activate: () => void doIt({ type: "swap", to: el }) };
     if (!locked && stage.kind === "molecule" && can.arrows)
@@ -284,9 +288,7 @@ export default function MoleculeLab({ onlyMode = null, keep = null, backHref = "
     if (!locked && stage.kind === "molecule" && can.field) items.switch = { label: stage.field ? "Turn off the electric field" : "Turn on the electric field", activate: () => void doIt({ type: "field", on: !stage.field }) };
     if (!locked && stage.kind === "pair" && can.face) items.second = { label: "Turn this molecule", activate: () => void doIt({ type: "turn" }) };
     if (!locked && stage.kind === "pair" && can.heat && moleculeOf(stage.id).boils !== undefined) items.switch = { label: stage.heated ? "Cool them down" : "Warm them up", activate: warm };
-    if (view !== "viewer") items.viewer = { label: "See the model close up", activate: () => goToView("viewer") };
-    if (view !== "computer") items.computer = { label: "Go to the computer: your results", activate: () => goToView("computer") };
-    items.radio = { label: `Change the radio station (now ${channel === "off" ? "off" : channelName})`, activate: () => showToast(tuneNext()) };
+    if (view !== "viewer") items.viewer = { label: "Drag to turn, click for a closer look", activate: () => goToView("viewer") };
     if (guided && !ended) items.salty = { label: "Ask Salty to say that again", activate: () => salty.replay() };
     picks.setItems(items);
   });
@@ -298,6 +300,7 @@ export default function MoleculeLab({ onlyMode = null, keep = null, backHref = "
     keep.save({ seed: run.seed, bench, said: opened, ended });
   }, [keep, scored, guided, started, bench, opened, ended, run.seed]);
   const enterLab = async (chosen: LabMode) => {
+    resetTurntable();
     setScored(null);
     await screen.enter();
     setMode(chosen);
@@ -403,6 +406,11 @@ export default function MoleculeLab({ onlyMode = null, keep = null, backHref = "
       e.preventDefault();
       return goToView(VIEW_KEYS[e.key]);
     }
+    if (/^[qe]$/i.test(e.key)) {
+      e.preventDefault();
+      return nudge(e.key.toLowerCase() === "q" ? -1 : 1, reducedMotion());
+    }
+    if (e.key === "0") faceFront();
     const o = orbit.current;
     const look: Record<string, Partial<Orbit>> = {
       ArrowLeft: { yaw: o.yaw + 0.08 },
@@ -416,7 +424,7 @@ export default function MoleculeLab({ onlyMode = null, keep = null, backHref = "
     };
     if (look[e.key]) {
       e.preventDefault();
-      Object.assign(orbit.current, clampOrbit(ORBIT_LIMITS[view], { ...o, ...look[e.key] }));
+      Object.assign(orbit.current, clampOrbit(hologramLimits(view), { ...o, ...look[e.key] }));
     }
   };
   const keys = useRef(onKeyDown);
@@ -441,7 +449,7 @@ export default function MoleculeLab({ onlyMode = null, keep = null, backHref = "
     stage.kind === "bond" ? !off.includes("share") : stage.kind === "molecule" ? hasPolarBonds(moleculeOf(stage.id)) && dipolesOf(moleculeOf(stage.id)).every((d, i) => stage.arrows[i] === d) && !(active?.check?.what === "arrows") : true;
   const answers = step ? (bench.answers[step.id] ?? {}) : {};
   const card =
-    !live || notebookOpen || view === "computer" ? null : !guided ? (
+    !live || notebookOpen ? null : !guided ? (
       <FreeCard stage={stage} />
     ) : !step || inOpening || (step.load && !bench.loaded.includes(step.id)) ? null : step.fields ? (
       working ? (
@@ -456,7 +464,7 @@ export default function MoleculeLab({ onlyMode = null, keep = null, backHref = "
   const wide = useSyncExternalStore(onWide, () => window.matchMedia(WIDE).matches, () => true);
   const turnable = stage.kind === "molecule" || (stage.kind === "shape" && stage.domains.atoms + stage.domains.pairs > 0);
   // Below the wide layout, a card to answer needs the controls' room; the model can still be dragged.
-  const controls = live && !inOpening && view !== "computer" && !(answering && !wide) && (!guided || turnable || active?.need || active?.check) && (
+  const controls = live && !inOpening && !(answering && !wide) && (!guided || turnable || active?.need || active?.check) && (
     <MoleculeControls
       stage={stage}
       locked={guided && (!active || isLocked(step))}
@@ -469,15 +477,16 @@ export default function MoleculeLab({ onlyMode = null, keep = null, backHref = "
       onCheck={active?.check ? { what: active.check.what === "arrows" ? "arrows" : "shape", press: check } : null}
       onCloseUp={view === "viewer" ? null : () => goToView("viewer")}
       free={!guided}
+      displays={answering ? null : displaysOf(bench, off, temp)}
     />
   );
-  const description = `3D molecule viewer. ${displaysOf(bench, off, temp !== null ? COLD : null)
+  const description = `A hologram of a molecule. ${displaysOf(bench, off, temp !== null ? COLD : null)
     .map((d) => `${d.title}: ${d.value ?? "off"}`)
     .join(". ")}. Looking at ${VIEW_NAMES[view]}.`;
   const kept = keep && guided;
 
   return (
-    <div ref={shell} className={immersive ? `${fallback ? "fixed inset-0 z-[100]" : "h-full w-full"} isolate lab-scene bg-slate-900` : "flex min-h-0 flex-1 flex-col"} data-testid="lab-shell">
+    <div ref={shell} className={immersive ? `${fallback ? "fixed inset-0 z-[100]" : "h-full w-full"} isolate lab-scene lab-holo bg-slate-900` : "flex min-h-0 flex-1 flex-col"} data-testid="lab-shell">
       {!immersive ? (
         <StartCard title="Molecular shape, polarity and IMFs" briefing={MOLECULE_BRIEFING} onlyMode={onlyMode} freeHint="Any shape, bond, molecule or pair" backHref={backHref} onEnter={(m) => void enterLab(m)} />
       ) : (
@@ -485,7 +494,7 @@ export default function MoleculeLab({ onlyMode = null, keep = null, backHref = "
           ref={labRef}
           className="relative h-full w-full overflow-hidden"
           role="application"
-          aria-label={`${description} Tab moves between the things you can use, Enter uses one; B goes back to the bench; N opens the notebook; press ? for all the controls.`}
+          aria-label={`${description} Tab moves between the things you can use, Enter uses one; B goes back to the whole table; N opens the notebook; press ? for all the controls.`}
           tabIndex={0}
           onPointerDown={(e) => {
             picks.focus(null);
@@ -494,25 +503,15 @@ export default function MoleculeLab({ onlyMode = null, keep = null, backHref = "
           data-testid="lab-3d"
         >
           <div className="absolute inset-0" data-testid="molecule-lab">
-            <MoleculeCanvas
-              bench={bench}
+            <HologramCanvas
               view={view}
-              off={off}
-              dishes={dishes}
-              turned={turned}
-              temp={temp}
-              signs={signs}
-              drawing={live && can.arrows}
               targets={targets}
               quality={quality}
               onDecline={onDecline}
               fpsRef={fpsRef}
               onReady={onReady}
               orbit={orbit}
-              radio={{ channel: channelName, on: channel !== "off" }}
               mark={mark}
-              table={screenTable(written)}
-              screen={<ComputerPage bench={written} />}
               salty={
                 guided
                   ? {
@@ -530,9 +529,22 @@ export default function MoleculeLab({ onlyMode = null, keep = null, backHref = "
                     }
                   : null
               }
-            />
+            >
+              <MoleculeScene
+                bench={bench}
+                off={off}
+                atoms={dishes}
+                temp={temp}
+                signs={signs}
+                drawing={live && can.arrows}
+                locked={!live || (guided && isLocked(benchStep))}
+                on={started}
+                act={(a) => !!doIt(a)}
+                onWarm={warm}
+              />
+            </HologramCanvas>
           </div>
-          <style>{NUDGE_CSS}</style>
+          <style>{NUDGE_CSS + HOLO_CSS}</style>
           {toast && (
             <div className="pointer-events-none absolute top-16 left-1/2 z-40 -translate-x-1/2 max-sm:top-2" role="status">
               <p key={toast.id} className="rounded-full bg-slate-900/80 px-4 py-1.5 text-sm text-white shadow-lg" data-testid="lab-toast">
@@ -540,7 +552,7 @@ export default function MoleculeLab({ onlyMode = null, keep = null, backHref = "
               </p>
             </div>
           )}
-          {view !== "overview" && <BackToBench onClick={() => goToView("overview")} next={live && view === "computer" && task !== null} />}
+          {view !== "overview" && <BackToBench onClick={() => goToView("overview")} next={false} />}
           <div className="absolute top-3 right-3 z-40 flex gap-2">
             {started && <SaveNote note={kept ? null : "preview"} status="saved" />}
             {ended && !reportOpen && (
@@ -604,7 +616,7 @@ export default function MoleculeLab({ onlyMode = null, keep = null, backHref = "
                     slot={portraitSlot}
                   />
                 ) : (
-                  <p className="pointer-events-none inline-block max-w-56 rounded-md bg-white/80 px-2 py-1 text-xs text-slate-600">Choose what to look at below · drag the model to turn it · press ? for all the controls</p>
+                  <p className="pointer-events-none inline-block max-w-56 rounded-md bg-white/80 px-2 py-1 text-xs text-slate-600">Choose what to look at below · drag the table to turn it · press ? for all the controls</p>
                 )
               }
               controls={wide && controls}

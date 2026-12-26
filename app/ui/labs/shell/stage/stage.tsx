@@ -10,6 +10,7 @@ import { CameraRig, type CameraGoal, type Orbit, type OrbitLimits } from "../cam
 import { ReadyProbe } from "../lab-loading";
 import { PickLabel } from "../pick";
 import { Room, preloadRoom } from "../room/room";
+import type { SaltyStand } from "../salty/salty";
 import { SaltyOnStage, type SaltyCue } from "../salty/salty-on-stage";
 import { HANDS_LAYER, SALTY_LAYER } from "./layers";
 import { LeanEffects } from "./lean-effects";
@@ -70,6 +71,12 @@ export type LabStageProps = {
   afterCamera?: React.ReactNode;
   /** The room's own wash bottle on the bench (decor); off for a lab that has a wash bottle of its own there. */
   benchBottle?: boolean;
+  /**
+   * Somewhere other than the bright room (the hologram table's, with the
+   * lights down): its own surfaces, how bright the lights are (1: as usual),
+   * and the color past its walls. No shadows there: nothing would show them.
+   */
+  place?: { room: React.ReactNode; light: number; background: string; /** Where Salty stands there. */ stand?: SaltyStand };
 };
 
 export function LabStage(props: LabStageProps) {
@@ -105,15 +112,17 @@ function Scene(props: LabStageProps) {
   const rich = isRich(props.quality);
   const salty = props.salty;
   const keep = salty?.cue.keepClear;
+  const place = props.place;
+  const light = place?.light ?? 1;
   return (
     <>
-      <Environment files={LIGHTING} environmentIntensity={0.62} />
+      <Environment files={LIGHTING} environmentIntensity={0.62 * light} />
       <directionalLight
         // Nearly overhead, like the ceiling panels: shadows fall mostly
         // under things, short and soft, rather than raking across the bench.
         position={[-0.25, 2.4, 0.55]}
-        intensity={1.15}
-        castShadow
+        intensity={1.15 * light}
+        castShadow={!place}
         // Salty's portrait camera sees only his layer; it needs the lights too.
         ref={(l) => void l?.layers.enable(SALTY_LAYER)}
         shadow-mapSize={rich ? [2048, 2048] : [1024, 1024]}
@@ -124,26 +133,27 @@ function Scene(props: LabStageProps) {
         shadow-bias={-0.0004}
         shadow-normalBias={0.015}
       />
-      <color attach="background" args={["#dfe4ea"]} />
-      <hemisphereLight args={["#eef3f8", "#b9c2cb", 0.3]} ref={(l) => void l?.layers.enable(SALTY_LAYER)} />
+      <color attach="background" args={[place?.background ?? "#dfe4ea"]} />
+      <hemisphereLight args={["#eef3f8", "#b9c2cb", 0.3 * light]} ref={(l) => void l?.layers.enable(SALTY_LAYER)} />
       <Suspense fallback={null}>
-        <Room quality={props.quality} benchBottle={props.benchBottle ?? true} />
+        {place ? place.room : <Room quality={props.quality} benchBottle={props.benchBottle ?? true} />}
       </Suspense>
       {props.children}
-      <ContactShadows position={[0.02, 0.0004, -0.05]} scale={[2.8, 0.8]} far={0.3} blur={3} opacity={0.32} resolution={rich ? 1024 : 512} />
+      {!place && <ContactShadows position={[0.02, 0.0004, -0.05]} scale={[2.8, 0.8]} far={0.3} blur={3} opacity={0.32} resolution={rich ? 1024 : 512} />}
       <CameraRig {...props.camera} focus={focus} dof={dof} keepClear={keep ? (salty.targets[keep] ?? null) : null} />
       {props.afterCamera}
       <PickLabel />
-      {salty && <SaltyOnStage cue={salty.cue} quality={props.quality} rich={rich} targets={salty.targets} />}
+      {salty && <SaltyOnStage cue={salty.cue} quality={props.quality} rich={rich} targets={salty.targets} stand={place?.stand} />}
       <ShadowsOnce />
       <LeanEffects composer={composer} />
       <FpsMeter fpsRef={props.fpsRef} />
       <ReadyProbe onReady={props.onReady} />
       {rich && (
         <EffectComposer ref={composer} multisampling={high ? 4 : 2}>
-          <N8AO aoRadius={0.05} distanceFalloff={0.6} intensity={1.6} quality={high ? "medium" : "performance"} halfRes={!high} />
+          {place ? <></> : <N8AO aoRadius={0.05} distanceFalloff={0.6} intensity={1.6} quality={high ? "medium" : "performance"} halfRes={!high} />}
           {/* focusRange (meters in focus) is eased per view by CameraRig. */}
-          <DepthOfField ref={dof} target={focus} focusRange={1.4} bokehScale={1.6} />
+          {/* A hologram has no depth to blur by: it would take the wall's. */}
+          {place ? <></> : <DepthOfField ref={dof} target={focus} focusRange={1.4} bokehScale={1.6} />}
           <Vignette offset={0.3} darkness={0.45} />
         </EffectComposer>
       )}

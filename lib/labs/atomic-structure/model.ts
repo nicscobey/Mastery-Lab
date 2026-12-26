@@ -43,7 +43,7 @@ export type Action =
   /** Free play: empty the builder. */
   | { type: "clear" };
 
-export type Refusal = "full" | "none_left" | "card_first" | "blank" | "no_sign" | "not_a_number" | "nothing_to_check";
+export type Refusal = "full" | "none_left" | "card_first" | "blank" | "no_sign" | "not_a_number" | "not_a_symbol" | "nothing_to_check";
 
 export const initialBench = (): Bench => ({ counts: { p: 0, n: 0, e: 0 }, last: null, done: [], loaded: [], answers: {}, checks: {} });
 
@@ -145,7 +145,7 @@ export function apply(steps: readonly LabStep[], b: Bench, a: Action): Applied<B
         if (was[f.id]?.right) continue;
         const given = tidy(f, a.given[f.id] ?? "");
         if (given === "no_sign") return refuse("no_sign");
-        if (given === null) return refuse((a.given[f.id] ?? "").trim() === "" ? "blank" : "not_a_number");
+        if (given === null) return refuse((a.given[f.id] ?? "").trim() === "" ? "blank" : f.kind === "symbol" ? "not_a_symbol" : "not_a_number");
         const right = isRight(f, given);
         next[f.id] = { given, right, misses: (was[f.id]?.misses ?? 0) + (right ? 0 : 1), help: right ? null : f.help(given) };
         events.push({ type: "answer_checked", detail: { id: `${step.id}.${f.id}`, given, right } });
@@ -163,17 +163,19 @@ export function apply(steps: readonly LabStep[], b: Bench, a: Action): Applied<B
 export function refusalText(no: Refusal, what?: Particle): string {
   switch (no) {
     case "full":
-      return `That's all the ${what ? NAMES[what].many : "particles"} this builder holds. It stops at calcium, element 20.`;
+      return `That's all the ${what ? NAMES[what].many : "particles"} this table holds. It stops at calcium, element 20.`;
     case "none_left":
       return `There are no ${what ? NAMES[what].many : "particles"} left to take away.`;
     case "card_first":
-      return "Finish the card first. It's asking about the atom that's in the builder now.";
+      return "Finish the card first. It's asking about the atom that's on the table now.";
     case "blank":
       return "Fill in every part of the card first, then check it.";
     case "no_sign":
       return "Put the sign in too: + or −. A charge of 2 could be +2 or −2.";
     case "not_a_number":
       return "I can't read one of those. Use numbers, like 15 or 10.81, or a calculation, like 2 * 3.5. A charge needs its sign, like +2.";
+    case "not_a_symbol":
+      return "A symbol is just one or two letters, like He for helium. Find the element's box on the periodic table and copy its big letters.";
     case "nothing_to_check":
       return "There's nothing to check just now.";
   }

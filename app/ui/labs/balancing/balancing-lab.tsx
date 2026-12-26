@@ -10,8 +10,7 @@ import type { PickItem } from "../shell/pick";
 import type { LabMode } from "../shell/start-card";
 import { BalanceButtons, hasButtons } from "./buttons";
 import { BalanceFigure, Finished, FourSteps, balancedIn, screenRows } from "./figures";
-import { SWITCH_AT, at, standX } from "./places";
-import { BalanceScene, nextThing, type BalanceApi } from "./scene";
+import { BalanceScene, nextThing, padsOut, type BalanceApi } from "./scene";
 
 // The balancing equations lab (docs/labs/balancing-lab.md): build an equation
 // out of atoms, run it, and fix the ones where atoms have nowhere to go, on
@@ -26,7 +25,6 @@ const WORDS: Word[] = [
   { after: "magnesium-fix", word: "Subscript", means: "the small number in a formula: the ₂ in O₂. It says how many of that atom are in one particle. Never change it to balance." },
   { after: "silver", word: "Polyatomic ion", means: "a group of atoms that acts as one piece, like NO₃ or SO₄. If it's the same on both sides, count it as one thing." },
 ];
-const PHONE = { closer: 0.78, up: 0.25 };
 const EMPTY = "Each equation you balance is written down here.";
 
 function picksFor(api: BalanceApi, act: (a: StageAction) => void): Record<string, PickItem> {
@@ -39,19 +37,12 @@ function picksFor(api: BalanceApi, act: (a: StageAction) => void): Record<string
   if (need?.to !== "subscript" && need?.to !== "match") items.switch = { label: "React: run it and see where the atoms go", activate: () => act({ type: "run" }) };
   return items;
 }
-function targetsFor(api: BalanceApi): Record<string, Target> {
-  const { eq } = api.bench.stage;
-  const list = speciesOf(eq);
-  return {
-    switch: { at: SWITCH_AT.clone().setY(0.045), top: 0.085, ring: 0.05 },
-    ...Object.fromEntries(list.map((_, i) => [`s${i}`, { at: at(standX(i, leftCount(eq))).setY(0.05), top: 0.125, ring: 0.042 }])),
-  };
-}
+const targetsFor = (api: BalanceApi): Record<string, Target> => Object.fromEntries(padsOut(api).map(({ id, at }) => [id, { at: at.clone().setY(0.05), top: 0.15 }]));
 
 const KIT: LabKit<Stage, StageAction, Refusal, Need, Card, PartId> = {
   title: TITLE,
   freeHint: "Any of 38 equations, to balance your way",
-  freeTip: "Choose a reaction below, and change its coefficients",
+  freeTip: "Drag a model into the light, or one out of it · drag the table to turn it",
   briefing: BRIEFING,
   opening: OPENING,
   parts: PARTS,
@@ -59,11 +50,12 @@ const KIT: LabKit<Stage, StageAction, Refusal, Need, Card, PartId> = {
   rules: balanceRules,
   freeStart: onStage("propane"),
   viewerName: "the atoms",
-  phone: PHONE,
+  hologram: { displays: (stage, off) => displaysOf(stage, off, masses(stage.eq, stage.n)) },
   controls: [
-    ["Click a model", "Add one more of it"],
+    ["Drag a model into the light, or click it", "Add one more of it"],
+    ["Drag one out of the light", "Take it away"],
     ["Click the scale", "React: run the reaction"],
-    ["Click the window", "See the atoms close up"],
+    ["Click the table", "See the atoms close up"],
   ],
   picks: picksFor,
   targets: targetsFor,

@@ -40,6 +40,12 @@ export const ELEMENTS: readonly { symbol: string; name: string }[] = [
   { symbol: "Ca", name: "Calcium" },
 ];
 
+/** Each one's atomic mass as the periodic table prints it (index 0 is none). */
+export const TABLE_MASS = ["", "1.008", "4.003", "6.94", "9.012", "10.81", "12.01", "14.01", "16.00", "19.00", "20.18", "22.99", "24.31", "26.98", "28.09", "30.97", "32.06", "35.45", "39.95", "39.10", "40.08"] as const;
+/** Its row and column on the periodic table (18 columns). */
+export const placeOf = (p: number): { row: number; col: number } =>
+  p === 1 ? { row: 1, col: 1 } : p === 2 ? { row: 1, col: 18 } : p <= 10 ? { row: 2, col: p <= 4 ? p - 2 : p + 8 } : p <= 18 ? { row: 3, col: p <= 12 ? p - 10 : p } : { row: 4, col: p - 18 };
+
 export const massNumber = (c: Counts) => c.p + c.n;
 export const chargeOf = (c: Counts) => c.p - c.e;
 export const same = (a: Counts, b: Counts) => a.p === b.p && a.n === b.n && a.e === b.e;

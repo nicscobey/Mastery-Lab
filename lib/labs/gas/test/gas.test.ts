@@ -5,7 +5,7 @@ import { seededRandom } from "../../core/sim/random";
 import { apply, initialBench, partsToRepeat, results, stepOf, tidy, type Bench, type CardAction } from "../../guided/engine";
 import { R, bottle, bottleVolume, can, digits, free, gasRules, locked, pressureOf, readTrial, changeWith, type Cylinder, type Stage, type StageAction, type ToolId } from "../gas";
 import { PARTS, gasFacts, makeSteps, type LabStep } from "../steps";
-import { inside, settled, step, viewOf } from "../window";
+import { inside, settled, step, viewOf } from "../particles";
 
 const start = () => initialBench<Stage>(gasRules.start);
 const must = (steps: LabStep[], b: Bench<Stage>, a: StageAction | CardAction): Bench<Stage> => {
@@ -162,7 +162,7 @@ test("no particle ever leaves its container, even while the walls move", () => {
     const next = viewOf(to, v);
     for (let i = 0; i < 400; i += 1) {
       step(next, to, 1 / 60, random);
-      for (const p of next.particles) if (p.gas) assert.ok(inside(to, next.size * 1.02, p.x, p.y) || inside(to, next.size * 1.12, p.x * 0.98, p.y), `${to.scene} ${p.x} ${p.y} ${next.size}`);
+      for (const p of next.particles) if (p.gas) assert.ok(inside(to, next.size * 1.03, p) || inside(to, next.size * 1.12, { ...p, x: p.x * 0.97, z: p.z * 0.97 }), `${to.scene} ${p.x} ${p.y} ${next.size}`);
     }
   }
   assert.ok(settled(viewOf(free(), null), free()).particles.length === 24);

@@ -19,11 +19,11 @@ export const MOLE_BRIEFING: Briefing = {
 
 export const OPENING: Say[] = [
   { text: "Hey, I'm Salty, your lab partner today! We're going to count atoms, trillions and trillions of them, using nothing but a balance.", mood: "happy", gesture: "wave" },
-  { text: "Click things on the bench to use them. And grab a calculator, because we'll need one soon.", mood: "confident" },
+  { text: "Drag things on the table to use them, or click them. And grab a calculator, because we'll need one soon.", mood: "confident" },
 ];
 
 export const ALL_DONE: Say = { text: "That's everything! Hand in when you're ready, and you'll see how the challenge went.", mood: "excited", gesture: "cheer" };
-export const WELCOME_BACK: Say = { text: "Welcome back! The bench is just as you left it.", mood: "happy", gesture: "wave" };
+export const WELCOME_BACK: Say = { text: "Welcome back! Everything is just as you left it.", mood: "happy", gesture: "wave" };
 
 export const moleGuide = (steps: readonly LabStep[]): Script<Bench> => ({
   briefing: MOLE_BRIEFING,

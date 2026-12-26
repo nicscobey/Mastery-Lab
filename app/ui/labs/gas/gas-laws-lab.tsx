@@ -9,7 +9,7 @@ import { Table, Words, seen } from "../guided/notebook";
 import type { PickItem } from "../shell/pick";
 import type { LabMode } from "../shell/start-card";
 import { GasFigure, Pair, trialRows } from "./figures";
-import { GasScene, TOOLS, displaysOf, nextTool, toolAt, toolsOut, works, type GasApi } from "./scene";
+import { GasScene, TOOLS, displaysOf, nextTool, padsOut, toolsOut, works, type GasApi } from "./scene";
 
 // The gas laws lab (docs/labs/gas-laws-lab.md): Unit 8's kinetic theory and
 // gas laws, from one hot particle to PV = nRT, on the shared guided page.
@@ -42,10 +42,7 @@ function picksFor(api: GasApi, act: (a: StageAction) => void): Record<string, Pi
   if (api.locked || (api.guided && !api.need)) return {};
   return Object.fromEntries(toolsOut(api).map((id) => [id, { label: TOOLS[id].button, activate: () => act({ type: "use", id }) }]));
 }
-function targetsFor(api: GasApi): Record<string, Target> {
-  const tools = toolsOut(api);
-  return Object.fromEntries(tools.map((id, i) => [id, { at: toolAt(api, i, tools.length).setY(0.04), top: 0.1, ring: 0.044 }]));
-}
+const targetsFor = (api: GasApi): Record<string, Target> => Object.fromEntries(padsOut(api).map(({ id, at }) => [id, { at: at.clone().setY(0.05), top: 0.13 }]));
 
 const ring = "ring-1 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand-500";
 const button = (on: boolean) => `min-h-9 rounded-lg px-2.5 text-sm font-semibold ${ring} ${on ? "bg-brand-600 text-white ring-brand-600" : "bg-white text-slate-800 ring-slate-300 enabled:hover:bg-slate-50 disabled:text-slate-400"}`;
@@ -59,7 +56,7 @@ const nameOf = (id: ToolId, s: Stage) => {
   if (s.scene === "bottle") return id === "heat" ? "Into hot water" : "Into ice water";
   return s.scene === "can" ? "Flip it into ice water" : TOOLS[id].button;
 };
-function GasButtons({ api, act }: { api: GasApi; act: (a: StageAction) => void }) {
+function GasButtons({ api, act, also }: { api: GasApi; act: (a: StageAction) => void; also?: React.ReactNode }) {
   const { stage } = api.bench;
   return (
     <div className="space-y-2">
@@ -78,6 +75,7 @@ function GasButtons({ api, act }: { api: GasApi; act: (a: StageAction) => void }
             {nameOf(id, stage)}
           </button>
         ))}
+        {also}
       </div>
     </div>
   );
@@ -92,7 +90,7 @@ const EMPTY = "Each change you make is written down here.";
 const KIT: LabKit<Stage, StageAction, Refusal, Need, Card, PartId> = {
   title: TITLE,
   freeHint: "Change anything, in any order",
-  freeTip: "Use the buttons to change the gas",
+  freeTip: "Drag something into the light, or choose below · drag the table to turn it",
   briefing: BRIEFING,
   opening: OPENING,
   parts: PARTS,
@@ -100,15 +98,18 @@ const KIT: LabKit<Stage, StageAction, Refusal, Need, Card, PartId> = {
   rules: gasRules,
   freeStart: free(),
   viewerName: "the magnified gas",
+  hologram: { displays: displaysOf },
   controls: [
-    ["Click something on the bench", "Use it on the gas"],
-    ["Click the window", "See the particles close up"],
+    ["Drag something into the light, or click it", "Use it on the gas"],
+    ["Click the table", "See the particles close up"],
   ],
   picks: picksFor,
   targets: targetsFor,
   next: nextTool,
   Scene: GasScene,
   Buttons: GasButtons,
+  placesAlso: true,
+  freeCardHidden: true,
   hasButtons: (api) => !api.guided || api.need !== null,
   Figure: GasFigure,
   freeFacts: (stage) => ({ title: stage.scene === "cylinder" ? "Gas in a cylinder" : stage.scene === "bottle" ? "Balloon on a bottle" : "Hot can", lines: gasFacts(stage), card: { show: "trials", last: 4 } }),

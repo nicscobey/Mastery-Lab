@@ -1,31 +1,36 @@
 "use client";
 
-import { RoundedBox } from "@react-three/drei";
-import { useEffect, useMemo, useRef } from "react";
+import { RoundedBox } from "../shell/stage/rounded-box";
+import { useState } from "react";
 import * as THREE from "three";
 import { FREE_HALOGENS, alone, elementOf, forHalogens, halogenColor, pairKey, solutionOf, type ElementId, type SolutionId } from "@/lib/labs/metals/chem";
-import { displaysOf, elementsFor, onStage, solutionsFor, type Need, type Stage } from "@/lib/labs/metals/stage";
-import type { Card, PartId } from "@/lib/labs/metals/steps";
+import { displaysOf, elementsFor, onStage, solutionsFor, type Need, type Shown, type Stage, type StageAction } from "@/lib/labs/metals/stage";
 import type { BenchApi } from "../guided/kit";
-import { FRONT_Z } from "../guided/places";
-import { Label, Viewer } from "../guided/viewer";
-import { usePick } from "../shell/pick";
-import { labelTexture } from "../shell/stage/textures";
-import { BEAKER, beakerLook, beakerX, itemX, metalColor } from "./places";
-import { MagnifiedSurface } from "./window";
+import { Carried } from "../shell/hologram/carried";
+import { hands } from "../shell/hologram/hands";
+import { PROJECTOR } from "../shell/hologram/layout";
+import { HologramPad, padPlaces, padTop } from "../shell/hologram/pad";
+import { Readouts } from "../shell/hologram/readouts";
+import { HologramTable } from "../shell/hologram/table";
+import { HologramSpace, useWorkspace } from "../shell/hologram/workspace";
+import { DropperBottle, READOUTS_AT, TANK_AT, TANK_REACH, glows } from "../guided/things";
+import { BEAKER, beakerLook, metalColor } from "./places";
+import { MagnifiedSurface } from "./surface";
 
-// The activity series bench: the viewer with a magnified metal surface in it,
-// and in front a beaker or two, with metal strips (or halogens) beside them.
+// The activity series lab at the hologram table: the real beaker and the
+// real strips of metal stand on the pads, and the light shows the metal's
+// surface magnified. Drag a strip into the light and it's in the beaker.
 
-export type MetalsApi = BenchApi<Stage, Need, Card, PartId>;
+/** Whatever cards and parts the lab has: the redox lab is on this table too. */
+export type MetalsApi = BenchApi<Stage, Need, unknown, string>;
 
-const ON_SHOW: readonly ElementId[] = ["Mg", "Al", "Zn", "Ni", "Cu", "Ag"];
-/** The strips or bottles out on the bench. */
+const ON_SHOW: readonly ElementId[] = ["Mg", "Zn", "Cu", "Ag"];
+/** The strips or bottles out on the table. */
 export function itemsOut({ bench: { stage }, need, guided }: MetalsApi): readonly ElementId[] {
   if (guided) return need ? elementsFor(need) : stage.element ? [stage.element] : [];
   return forHalogens(stage.solution) ? FREE_HALOGENS : ON_SHOW;
 }
-/** The beakers out on the bench. */
+/** The beakers out on the table. */
 export const beakersOut = ({ bench: { stage }, need }: MetalsApi): readonly SolutionId[] => (need && solutionsFor(need).includes(stage.solution) ? solutionsFor(need) : [stage.solution]);
 /** The strip or beaker to use next. */
 export function nextThing({ bench: { stage, tried }, need }: MetalsApi): string | null {
@@ -35,151 +40,117 @@ export function nextThing({ bench: { stage, tried }, need }: MetalsApi): string 
   return left(stage.solution)[0] ?? need.solutions.find((s) => left(s).length) ?? null;
 }
 
-export function MetalsScene({ api }: { api: MetalsApi }) {
-  const { stage } = api.bench;
+/** Every pad: the beakers in the middle, the strips either side. */
+export function padsOut(api: MetalsApi): { id: ElementId | SolutionId; at: THREE.Vector3; beaker: boolean }[] {
   const items = itemsOut(api);
-  const beakers = beakersOut(api);
-  return (
-    <>
-      <Viewer shown={displaysOf(stage, api.off)} back="#5d8fbe">
-        <group position={[0, 0.243, 0.004]}>
-          <MagnifiedSurface stage={stage} />
-        </group>
-      </Viewer>
-      {beakers.map((id, i) => (
-        <Beaker key={id} stage={id === stage.solution ? stage : onStage(id)} x={beakerX(i, beakers.length)} now={beakers.length > 1 && id === stage.solution} />
-      ))}
-      {items.map((id, i) => {
-        const x = itemX(i, items.length, beakers.length);
-        return elementOf(id).kind === "halogen" ? <HalogenBottle key={id} id={id} x={x} /> : <MetalStrip key={id} id={id} x={x} />;
-      })}
-    </>
-  );
+  const half = Math.ceil(items.length / 2);
+  const ids = [...items.slice(0, half).map((id) => ({ id, beaker: false })), ...beakersOut(api).map((id) => ({ id, beaker: true })), ...items.slice(half).map((id) => ({ id, beaker: false }))];
+  const places = padPlaces(ids.length);
+  return ids.map((p, i) => ({ ...p, at: places[i] }));
 }
 
-function Beaker({ stage, x, now }: { stage: Stage; x: number; now: boolean }) {
-  const ref = useRef<THREE.Group>(null);
-  const pick = usePick(stage.solution, ref);
-  const { liquid, strip, coat } = beakerLook(stage, 1);
-  const { r, h } = BEAKER;
-  const { formula } = solutionOf(stage.solution);
+/** `shown`: what the displays over the light say. */
+export function MetalsScene({ api, act, on, shown }: { api: MetalsApi; act: (a: StageAction) => boolean; on: boolean; shown?: [Shown, Shown, Shown] }) {
+  const { stage } = api.bench;
+  const pads = padsOut(api);
+  const key = `${stage.solution} ${stage.element}`;
+  // How far the reaction is, for the beaker on its pad: it changes as the atoms do.
+  const [now, setNow] = useState({ key, along: 0 });
+  const along = now.key === key ? now.along : 0;
+  const work = useWorkspace({
+    at: TANK_AT,
+    reach: TANK_REACH,
+    locked: true,
+    change: (what) => {
+      const pad = pads.find((p) => p.id === what);
+      if (!pad || (pad.beaker && what === stage.solution)) return false;
+      return act(pad.beaker ? { type: "beaker", id: what as SolutionId } : { type: "dip", id: what as ElementId });
+    },
+  });
+  const [inIt, sees, free] = shown ?? displaysOf(stage, api.off);
+  const metal = pads.find((p) => p.id === stage.element);
   return (
-    <group position={[x, 0, FRONT_Z - 0.012]} {...pick}>
-      <group ref={ref}>
-        <mesh position={[0, 0.026, 0]} castShadow>
-          <cylinderGeometry args={[r * 0.95, r * 0.95, 0.05, 40]} />
-          <meshPhysicalMaterial color={liquid} transparent opacity={0.72} roughness={0.12} clearcoat={0.5} depthWrite={false} />
-        </mesh>
-        <mesh position={[0, h / 2, 0]} renderOrder={2}>
-          <cylinderGeometry args={[r, r, h, 40, 1, true]} />
-          <meshPhysicalMaterial color="#f2f8fc" transparent opacity={0.28} roughness={0.05} side={THREE.DoubleSide} depthWrite={false} />
-        </mesh>
-        <mesh position={[0, h, 0]} rotation={[Math.PI / 2, 0, 0]}>
-          <torusGeometry args={[r, 0.0011, 8, 48]} />
-          <meshStandardMaterial color="#c9d6df" roughness={0.2} />
-        </mesh>
-        {strip && (
-          <group position={[0, 0.045, 0]} rotation={[0, 0, 0.14]}>
-            <mesh castShadow>
-              <boxGeometry args={[0.018, 0.084, 0.0016]} />
-              <meshStandardMaterial color={strip} metalness={0.45} roughness={0.42} />
-            </mesh>
-            {coat && (
-              <mesh position={[0, -0.017, 0]}>
-                <boxGeometry args={[0.0195, 0.047, 0.003]} />
-                <meshStandardMaterial color={coat} roughness={0.95} />
-              </mesh>
+    <HologramTable on={on} pickId="viewer" live={hands.live}>
+      <MagnifiedSurface key={key} stage={stage} start={metal ? padTop(metal.at) : null} onAlong={(a) => setNow({ key, along: a })} />
+      <HologramSpace at={TANK_AT} reach={TANK_REACH} work={work} />
+      <group position={[0, 0, -PROJECTOR.z]}>
+        <Readouts at={READOUTS_AT} shown={[{ ...inIt, w: 0.2 }, { ...sees, w: 0.28 }, { ...free, w: 0.17 }]} />
+      </group>
+      {pads.map(({ id, at, beaker }) => {
+        const inUse = beaker ? id === stage.solution : id === stage.element;
+        const thing = beaker ? <Beaker stage={inUse ? stage : onStage(id as SolutionId)} along={inUse ? along : 0} /> : elementOf(id as ElementId).kind === "halogen" ? <DropperBottle color={halogenColor(id as ElementId)} /> : <MetalStrip id={id as ElementId} />;
+        return (
+          <group key={`${id} ${at.x.toFixed(3)} ${inUse}`}>
+            <HologramPad name={beaker ? solutionOf(id as SolutionId).formula : alone(id as ElementId)} pickId={id} what={id} at={at} color={inUse ? "#ffc24a" : "#59c8ff"} onHold={work.pad}>
+              {thing}
+            </HologramPad>
+            {!(beaker && inUse) && (
+              <Carried what={id} pad={at}>
+                <group position={[0, -0.04, 0]}>{thing}</group>
+              </Carried>
             )}
           </group>
-        )}
-      </group>
-      {now && (
-        <mesh position={[0, 0.0012, 0]} rotation={[-Math.PI / 2, 0, 0]}>
-          <ringGeometry args={[r + 0.003, r + 0.0065, 48]} />
-          <meshBasicMaterial color="#0a6ed1" toneMapped={false} />
-        </mesh>
+        );
+      })}
+    </HologramTable>
+  );
+}
+
+/** The beaker as your eyes would see it, `along` (0 to 1) through the reaction. */
+function Beaker({ stage, along }: { stage: Stage; along: number }) {
+  const { liquid, strip, coat, bubbles } = beakerLook(stage, along);
+  const { r, h } = BEAKER;
+  return (
+    <group>
+      <mesh position={[0, 0.026, 0]}>
+        <cylinderGeometry args={[r * 0.95, r * 0.95, 0.05, 40]} />
+        <meshStandardMaterial {...glows(liquid)} transparent opacity={0.8} roughness={0.15} depthWrite={false} />
+      </mesh>
+      <mesh position={[0, h / 2, 0]} renderOrder={2}>
+        <cylinderGeometry args={[r, r, h, 40, 1, true]} />
+        <meshStandardMaterial color="#cfeeff" emissive="#7fd4ff" emissiveIntensity={0.25} transparent opacity={0.2} roughness={0.05} side={THREE.DoubleSide} depthWrite={false} />
+      </mesh>
+      <mesh position={[0, h, 0]} rotation={[Math.PI / 2, 0, 0]}>
+        <torusGeometry args={[r, 0.0011, 8, 48]} />
+        <meshBasicMaterial color="#cfeeff" />
+      </mesh>
+      {strip && (
+        <group position={[0, 0.045, 0]} rotation={[0, 0, 0.14]}>
+          <mesh>
+            <boxGeometry args={[0.018, 0.084, 0.0016]} />
+            <meshStandardMaterial {...glows(strip)} metalness={0.3} roughness={0.42} />
+          </mesh>
+          {coat && (
+            <mesh position={[0, -0.017, 0]}>
+              <boxGeometry args={[0.0195, 0.047, 0.003]} />
+              <meshStandardMaterial {...glows(coat)} transparent opacity={0.35 + 0.65 * along} roughness={0.95} />
+            </mesh>
+          )}
+        </group>
       )}
-      <group position={[0, 0.012, 0.047]}>
-        <Label text={formula} width={0.076} size={formula.length > 7 ? 100 : 118} />
-      </group>
-      <mesh position={[0, 0.045, 0.01]}>
-        <boxGeometry args={[0.08, 0.1, 0.09]} />
-        <meshBasicMaterial visible={false} />
-      </mesh>
+      {bubbles &&
+        BUBBLES.map(([x, y, z, size], i) => (
+          <mesh key={i} position={[x, y, z]}>
+            <sphereGeometry args={[size, 10, 8]} />
+            <meshBasicMaterial color="#e6f8ff" />
+          </mesh>
+        ))}
     </group>
   );
 }
+const BUBBLES = [[-0.014, 0.016, 0.01, 0.0018], [-0.011, 0.034, 0.012, 0.0022], [0.013, 0.022, 0.012, 0.002], [0.014, 0.04, 0.01, 0.0018], [-0.016, 0.046, 0.008, 0.0022], [0.009, 0.049, 0.014, 0.0024], [0.017, 0.012, 0.01, 0.0016]];
 
-/** A nearly square sign, so one or two letters can be large. */
-function SymbolLabel({ text }: { text: string }) {
-  const sign = useMemo(() => labelTexture([{ text, size: 132, weight: 700, color: "#003260" }], { width: 256, height: 144 }), [text]);
-  useEffect(() => () => sign.dispose(), [sign]);
+/** A strip of the metal, standing on its pad. */
+function MetalStrip({ id }: { id: ElementId }) {
+  const color = metalColor(id);
   return (
-    <group rotation={[-0.75, 0, 0]}>
-      <mesh castShadow>
-        <boxGeometry args={[0.05, 0.029, 0.003]} />
-        <meshStandardMaterial color="#fbfaf6" roughness={0.7} />
-      </mesh>
-      <mesh position={[0, 0, 0.0017]}>
-        <planeGeometry args={[0.048, 0.027]} />
-        <meshBasicMaterial map={sign} />
-      </mesh>
-    </group>
-  );
-}
-
-function MetalStrip({ id, x }: { id: ElementId; x: number }) {
-  const ref = useRef<THREE.Group>(null);
-  const pick = usePick(id, ref);
-  return (
-    <group position={[x, 0, FRONT_Z]} {...pick}>
-      <group ref={ref}>
-        <RoundedBox args={[0.036, 0.014, 0.026]} radius={0.003} position={[0, 0.007, 0]} castShadow receiveShadow>
-          <meshStandardMaterial color="#46525f" roughness={0.6} />
-        </RoundedBox>
-        <mesh position={[0, 0.05, 0]} castShadow>
-          <boxGeometry args={[0.02, 0.078, 0.0018]} />
-          <meshStandardMaterial color={metalColor(id)} metalness={0.45} roughness={0.38} />
-        </mesh>
-      </group>
-      <group position={[0, 0.012, 0.03]}>
-        <SymbolLabel text={elementOf(id).symbol} />
-      </group>
-      <mesh position={[0, 0.045, 0.01]}>
-        <boxGeometry args={[0.06, 0.1, 0.08]} />
-        <meshBasicMaterial visible={false} />
-      </mesh>
-    </group>
-  );
-}
-
-const outline = [[0.0205, 0], [0.0215, 0.003], [0.0215, 0.044], [0.018, 0.051], [0.0105, 0.056], [0.0105, 0.061], [0, 0.061]].map(([x, y]) => new THREE.Vector2(x, y));
-/** A halogen dissolved in water, in a dropper bottle. */
-function HalogenBottle({ id, x }: { id: ElementId; x: number }) {
-  const ref = useRef<THREE.Group>(null);
-  const pick = usePick(id, ref);
-  return (
-    <group position={[x, 0, FRONT_Z]} {...pick}>
-      <group ref={ref}>
-        <mesh castShadow>
-          <latheGeometry args={[outline, 40]} />
-          <meshPhysicalMaterial color={halogenColor(id)} roughness={0.2} clearcoat={0.7} />
-        </mesh>
-        <mesh position={[0, 0.066, 0]} castShadow>
-          <cylinderGeometry args={[0.0115, 0.0125, 0.012, 28]} />
-          <meshStandardMaterial color="#28323d" roughness={0.6} />
-        </mesh>
-        <mesh position={[0, 0.082, 0]} castShadow>
-          <capsuleGeometry args={[0.0062, 0.014, 8, 20]} />
-          <meshStandardMaterial color="#39434e" roughness={0.75} />
-        </mesh>
-      </group>
-      <group position={[0, 0.012, 0.037]}>
-        <SymbolLabel text={alone(id)} />
-      </group>
-      <mesh position={[0, 0.045, 0.01]}>
-        <boxGeometry args={[0.06, 0.1, 0.09]} />
-        <meshBasicMaterial visible={false} />
+    <group rotation={[0, 0.45, 0]}>
+      <RoundedBox args={[0.036, 0.01, 0.026]} radius={0.003} position={[0, 0.005, 0]}>
+        <meshStandardMaterial color="#46525f" roughness={0.6} />
+      </RoundedBox>
+      <mesh position={[0, 0.048, 0]}>
+        <boxGeometry args={[0.024, 0.08, 0.002]} />
+        <meshStandardMaterial {...glows(color)} metalness={0.3} roughness={0.38} />
       </mesh>
     </group>
   );

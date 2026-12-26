@@ -2,6 +2,7 @@
 
 import { useEffect, useRef } from "react";
 import { primaryButtonClass, smallSecondaryButtonClass } from "@/app/ui/form-styles";
+import { PhoneDisplays } from "../shell/hologram/phone-displays";
 import { SIZES, balanceText, type Bench, type Size } from "@/lib/labs/mole-conversions/model";
 import { SUBSTANCES, formulaOf, type SubstanceId } from "@/lib/labs/mole-conversions/substances";
 
@@ -23,6 +24,7 @@ export function SampleControls({
   onEmpty,
   onCheck,
   onSwap,
+  displays,
 }: {
   bench: Bench;
   jars: readonly SubstanceId[];
@@ -35,10 +37,13 @@ export function SampleControls({
   onCheck: (() => void) | null;
   /** Free play: the other three jars. */
   onSwap: (() => void) | null;
+  /** What the counter says, for a phone. */
+  displays: readonly { title: string; value: string | null }[];
 }) {
   const names = SUBSTANCES[from].form === "liquid" ? DROPS : NAMES;
   return (
     <div className="rounded-xl bg-white/92 px-3 py-2.5 shadow-lg ring-1 ring-slate-200" data-testid="live-controls" data-lab-overlay>
+      <PhoneDisplays shown={displays} />
       <div className="flex items-center justify-between gap-3">
         <p className="text-sm font-medium text-slate-700">
           Balance{" "}
@@ -90,6 +95,17 @@ export function SampleControls({
           </button>
         )}
       </div>
+    </div>
+  );
+}
+
+/** The goggles and the Tare key, as a button too: they're small things to hit. */
+export function PressControls({ what, onPress }: { what: "goggles" | "tare"; onPress: () => void }) {
+  return (
+    <div className="rounded-xl bg-white/92 px-3 py-2.5 text-center shadow-lg ring-1 ring-slate-200" data-testid="live-controls" data-lab-overlay>
+      <button type="button" onClick={onPress} className={primaryButtonClass} data-testid={`press-${what}`}>
+        {what === "goggles" ? "Put on goggles" : "Press Tare"}
+      </button>
     </div>
   );
 }

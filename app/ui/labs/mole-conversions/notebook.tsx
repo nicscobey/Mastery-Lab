@@ -4,7 +4,6 @@ import { useState } from "react";
 import type { Factor } from "@/lib/labs/mole-conversions/chain";
 import type { Bench, Sample } from "@/lib/labs/mole-conversions/model";
 import { SUBSTANCES, capital, formulaOf, mass3, molarMass, molesOf, particlesOf, sci, three, type Substance, type SubstanceId } from "@/lib/labs/mole-conversions/substances";
-import { SCREEN_H, SCREEN_W, type ScreenTable } from "../shell/monitor";
 import { Fraction } from "./chain-view";
 
 // The lab notebook (right edge, as in every lab): the samples weighed so
@@ -57,22 +56,6 @@ const WORDS: { after: string; word: string; means: string }[] = [
   { after: "moles-mass", word: "Conversion factor", means: "two equal amounts written as a fraction. Multiplying by it changes the unit, not the amount." },
   { after: "moles-mass", word: "Cancel", means: "a unit on the top and on the bottom cancels, and is crossed out." },
 ];
-
-/** The computer's picture of the results. */
-export function screenTable(b: Bench): ScreenTable {
-  const kept = samplesKept(b).slice(-5);
-  const s = kept.map((k) => SUBSTANCES[k.of]);
-  return {
-    title: "Samples weighed",
-    corner: "Substance",
-    columns: kept.length ? s.map(formulaOf) : ["–", "–", "–"],
-    rows: [
-      { label: "Mass (g)", values: kept.map((k) => k.grams.toFixed(2)) },
-      { label: "Moles", values: kept.map((k, i) => three(molesOf(s[i], k.grams))), strong: true },
-      { label: "Particles (× 10²³)", values: kept.map((k, i) => (particlesOf(s[i], k.grams) / 1e23).toFixed(2)) },
-    ],
-  };
-}
 
 const th = "border border-slate-300 bg-slate-100 px-2 py-1.5 text-left font-semibold";
 const td = "border border-slate-300 px-2 py-1.5 whitespace-nowrap";
@@ -182,17 +165,5 @@ export function MoleNotebook({ bench, onClose }: { bench: Bench; onClose: () => 
         )}
       </div>
     </aside>
-  );
-}
-
-/** The room's computer, up close: the same table. */
-export function ComputerPage({ bench }: { bench: Bench }) {
-  return (
-    <div style={{ width: SCREEN_W, height: SCREEN_H }} className="flex flex-col overflow-hidden rounded-[3px] bg-white font-sans text-slate-900 select-none" data-testid="results-screen">
-      <p className="bg-brand-600 px-5 py-2.5 text-lg font-semibold tracking-wide text-white">Samples weighed</p>
-      <div className="flex-1 overflow-hidden px-5 pt-4">
-        <SampleTable samples={samplesKept(bench)} />
-      </div>
-    </div>
   );
 }

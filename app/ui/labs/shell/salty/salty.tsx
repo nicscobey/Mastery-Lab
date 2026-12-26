@@ -46,6 +46,9 @@ export { SALTY_LAYER };
 
 /** Where he stands (bench top is y = 0); he faces +z, toward the student. */
 export const SALTY_POSITION = new THREE.Vector3(-0.6, 0, -0.71);
+/** Somewhere else to stand, and how far he's turned there (radians, toward the student's right). */
+export type SaltyStand = { x: number; z: number; turn: number };
+const USUAL: SaltyStand = { x: SALTY_POSITION.x, z: SALTY_POSITION.z, turn: 0 };
 /** A little under life size, so he doesn't crowd the bench. */
 const SALTY_SCALE = 0.92;
 /** Head pivot (top of the neck) and head center, in his torso's space. */
@@ -73,6 +76,8 @@ export type SaltyProps = {
   watch: Target | null;
   /** Mouth opening for speech (0…1), written by the dialogue panel. */
   voice: React.RefObject<number>;
+  /** Where he stands, if not in his usual place. */
+  stand?: SaltyStand;
   /** World positions of the things he can point at (the student is the camera). */
   targets: Readonly<Record<string, THREE.Vector3>>;
   /** His head, for the portrait camera. */
@@ -444,6 +449,7 @@ const ease = (dt: number, rate: number) => 1 - Math.exp(-dt * rate);
 /** One frame of Salty: expression, gaze, blinking, speech, ears and arms. */
 function animate(rig: Rig, props: SaltyProps, camera: THREE.Camera, rawDt: number) {
   const held = props.held?.current ?? null;
+  const stand = props.stand ?? USUAL;
   const dt = held ? 0 : Math.min(rawDt, 0.05);
   const { life: L, tmp, morph } = rig;
   L.t += dt;
@@ -486,7 +492,7 @@ function animate(rig: Rig, props: SaltyProps, camera: THREE.Camera, rawDt: numbe
   worldOf(look, tmp.target);
   rig.neck?.getWorldPosition(tmp.pivot);
   tmp.local.copy(tmp.target).sub(tmp.pivot);
-  const yawAll = Math.atan2(tmp.local.x, tmp.local.z);
+  const yawAll = Math.atan2(tmp.local.x, tmp.local.z) - stand.turn;
   const pitchAll = Math.atan2(tmp.local.y, Math.hypot(tmp.local.x, tmp.local.z));
   L.torsoYaw += (THREE.MathUtils.clamp(yawAll * 0.3, -0.22, 0.22) - L.torsoYaw) * ease(dt, 1.6);
   const kh = ease(dt, 4.2);
@@ -568,7 +574,7 @@ function animate(rig: Rig, props: SaltyProps, camera: THREE.Camera, rawDt: numbe
   });
 
   // --- arms
-  const point = talking && props.at && props.at !== "student" ? worldOf(props.at, tmp.point).sub(SALTY_POSITION).divideScalar(SALTY_SCALE) : null;
+  const point = talking && props.at && props.at !== "student" ? worldOf(props.at, tmp.point).sub(tmp.pivot.set(stand.x, 0, stand.z)).applyAxisAngle(THREE.Object3D.DEFAULT_UP, -stand.turn).divideScalar(SALTY_SCALE) : null;
   const ka = ease(dt, 6.5);
   const kp = ease(dt, 9);
   const sk = rig.skeleton;
@@ -630,15 +636,17 @@ export type PortraitPose = {
   face(): void;
   /** Puts back the room pose. */
   restore(): void;
+  stand: SaltyStand;
 };
 
-function portraitPose(rig: Rig): PortraitPose {
+function portraitPose(rig: Rig, stand: SaltyStand): PortraitPose {
   const neckQ = new THREE.Quaternion();
   const eyes: THREE.Euler[] = [new THREE.Euler(), new THREE.Euler()];
   const parentQ = new THREE.Quaternion();
   const goal = new THREE.Quaternion();
   const e = new THREE.Euler(0, 0, 0, "YXZ");
   return {
+    stand,
     get head() {
       return rig.head!;
     },
@@ -652,9 +660,9 @@ function portraitPose(rig: Rig): PortraitPose {
       const pitch = 0.03 + Math.sin(t * 0.53) * 0.03 + Math.sin(t * 1.31 + 0.7) * 0.01 + L.voice * 0.03;
       const yaw = Math.sin(t * 0.29) * 0.08 + Math.sin(t * 0.77 + 1) * 0.025;
       const roll = L.headRoll * 0.7 + Math.sin(t * 0.41 + 2) * 0.03;
-      e.set(-pitch, yaw, roll, "YXZ");
+      e.set(-pitch, stand.turn + yaw, roll, "YXZ");
       goal.setFromEuler(e);
-      // He faces +z in the world (the portrait camera is in front of him).
+      // He faces the way he stands (the portrait camera is in front of him).
       neck.parent.updateWorldMatrix(true, false);
       neck.parent.getWorldQuaternion(parentQ);
       neck.quaternion.copy(parentQ.invert().multiply(goal));
@@ -760,7 +768,7 @@ export function Salty(props: SaltyProps) {
 }
 
 function SaltyModel(props: SaltyProps & { geo: SaltyGeometry }) {
-  const { quality, headRef, geo } = props;
+  const { quality, headRef, geo, stand = USUAL } = props;
   const camera = useThree((s) => s.camera);
   const fur = useFurMaterials(quality, props.furStyle);
   const mats = useSaltyMaterials(geo.layout);
@@ -769,7 +777,7 @@ function SaltyModel(props: SaltyProps & { geo: SaltyGeometry }) {
   const pick = usePick("salty", root);
   const rig = useMemo(() => newRig(), []);
   const onSkeleton = useMemo(() => slot(rig, "skeleton"), [rig]);
-  const portrait = useMemo(() => portraitPose(rig), [rig]);
+  const portrait = useMemo(() => portraitPose(rig, stand), [rig, stand]);
 
   useLayoutEffect(() => onSaltyLayer(root.current), [quality, props.furStyle]);
   useFrame((_, dt) => {
@@ -779,7 +787,7 @@ function SaltyModel(props: SaltyProps & { geo: SaltyGeometry }) {
 
   const sides = [-1, 1];
   return (
-    <group ref={root} position={SALTY_POSITION.toArray()} scale={SALTY_SCALE}>
+    <group ref={root} position={[stand.x, 0, stand.z]} rotation={[0, stand.turn, 0]} scale={SALTY_SCALE}>
       {/* Click him to hear his line again. */}
       <mesh
         geometry={geo.hit}

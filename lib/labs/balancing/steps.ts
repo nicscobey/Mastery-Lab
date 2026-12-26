@@ -10,7 +10,7 @@ import { onStage, type Need, type Stage } from "./stage";
 // The mystery questions use equations that are in neither the notes, the
 // problem set nor the lesson.
 
-/** The picture on the card beside the window. */
+/** The picture on the card beside the light. */
 export type Card =
   /** Each piece's count on both sides, as in the notes, for what's on the bench. */
   | { show: "counts" }
@@ -49,7 +49,7 @@ export const BRIEFING: Briefing = {
 };
 export const OPENING: Say[] = [
   { text: "Hey, I'm Salty, your lab partner today! We're going to build reactions out of atoms and find out why equations have to balance.", mood: "happy", gesture: "wave" },
-  { text: "This window shows a plan for a reaction. The solid balls on the left are the reactants, the atoms you start with. The empty outlines on the right are the products, what you want to make.", mood: "confident", gesture: "point", at: "viewer" },
+  { text: "This is a hologram table. In the light is a plan for a reaction. The solid balls on the left are the reactants, the atoms you start with. The empty outlines on the right are the products, what you want to make.", mood: "confident", gesture: "point", at: "viewer" },
 ];
 
 const rotate = <T,>(xs: readonly T[], by: number) => [...xs.slice(by % xs.length), ...xs.slice(0, by % xs.length)];
@@ -371,7 +371,7 @@ export function makeSteps(seed: number): LabStep[] {
       ask: equationText("propyne", null, true),
       fields: [equationField("propyne")],
       prove: onStage("propyne", solve("propyne"), true),
-      then: [happy("C₃H₄ + 4 O₂ → 3 CO₂ + 2 H₂O. There it is in the window, with a place for every atom."), happy("This is a good place for a break if you need one. Your place is saved, here and at every step.")],
+      then: [happy("C₃H₄ + 4 O₂ → 3 CO₂ + 2 H₂O. There it is in the light, with a place for every atom."), happy("This is a good place for a break if you need one. Your place is saved, here and at every step.")],
     },
     {
       id: "order-again",
@@ -473,7 +473,7 @@ export function makeSteps(seed: number): LabStep[] {
       id: "silver",
       part: "groups",
       say: [
-        show("Some atoms travel as a group. Nitrate, NO₃, stays in one piece through this whole reaction. So the window shows it as one big ball, and you can count it as one thing."),
+        show("Some atoms travel as a group. Nitrate, NO₃, stays in one piece through this whole reaction. So the light shows it as one big ball, and you can count it as one thing."),
         show("In Ca(NO₃)₂, the 2 outside the parentheses means two whole NO₃ groups.", "student"),
       ],
       load: onStage("silver"),

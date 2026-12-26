@@ -49,7 +49,7 @@ export type Field = {
   how?: string;
 } & ({ kind: "choice"; choices: readonly string[] } | { kind: "number" } | { kind: "decimal" });
 
-/** The picture on the card beside the viewer. */
+/** The picture on the card beside the table. */
 export type Card =
   /** A Lewis structure. */
   | { show: "lewis"; of: MoleculeId }
@@ -102,7 +102,7 @@ export type LabStep = {
   /** Salty's line while it's the task. */
   line: Say;
   then?: Say[];
-  /** What's put in the viewer as the step begins. */
+  /** What's put in the light as the step begins. */
   load?: Stage;
   need?: Need;
   check?: Check;
@@ -120,7 +120,7 @@ export type LabStep = {
   again?: readonly string[];
   /** A mystery's own part, to practice again. */
   tests?: PartId;
-  /** Once answered, the viewer shows the arrows and turns the field on. */
+  /** Once answered, the hologram shows the arrows and turns the field on. */
   prove?: boolean;
 };
 
@@ -444,7 +444,7 @@ export function makeSteps(seed: number): LabStep[] {
       load: onStage.shape(),
       need: { to: "build", domains: { atoms: 2, pairs: 0 } },
       task: "Join two atoms to the center atom",
-      line: show("Click the dish of atoms twice, to join two of them. Watch where they settle.", "atoms"),
+      line: show("Drag an atom from its pad into the light, or press + below. Then one more. Watch where they settle.", "atoms"),
       then: [
         show("They went to opposite sides, 180° apart. That shape is called linear."),
         show("Here's why. Each bond is made of electrons, electrons are all negative, and negatives repel. So the bonds push each other as far apart as they can."),

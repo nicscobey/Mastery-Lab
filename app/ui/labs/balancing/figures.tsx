@@ -4,6 +4,7 @@ import type { Bench } from "@/lib/labs/guided/engine";
 import { checkText, equationText, order, pieceText, solve, tally, type EqId } from "@/lib/labs/balancing/chem";
 import { nameOf, type Stage } from "@/lib/labs/balancing/stage";
 import type { Card } from "@/lib/labs/balancing/steps";
+import { ARROW as BLUE, INK, PANEL, UP as RUST } from "../guided/ink";
 import type { Rows } from "../guided/kit";
 
 // The pictures on the cards: the counts as in the notes, the four steps, and
@@ -82,13 +83,10 @@ export function FourSteps({ at }: { at?: number }) {
   );
 }
 
-const INK = "#1f2d3d";
-const BLUE = "#0a57b0";
-const RUST = "#a8481a";
 const Ball = ({ x, y, r, c, t, dark = false }: { x: number; y: number; r: number; c: string; t: string; dark?: boolean }) => (
   <g>
     <circle cx={x} cy={y} r={r} fill={c} stroke="#51606e" strokeWidth={1} />
-    <text x={x} y={y + r * 0.36} textAnchor="middle" fontSize={r * 1.05} fontWeight={700} fill={dark ? "#fff" : INK}>
+    <text x={x} y={y + r * 0.36} textAnchor="middle" fontSize={r * 1.05} fontWeight={700} fill={dark ? "#fff" : "#1f2d3d"}>
       {t}
     </text>
   </g>
@@ -174,7 +172,7 @@ function Groups() {
       <Ball x={58} y={68} r={19} c="#7ec8a0" t="Ca" />
       {[150, 244].map((x) => (
         <g key={x}>
-          <rect x={x - 42} y={46} width={84} height={44} rx={22} fill="#e6eefc" stroke="#5b8def" />
+          <rect x={x - 42} y={46} width={84} height={44} rx={22} fill={PANEL} stroke="#5b8def" />
           <Ball x={x - 24} y={68} r={12} c="#3f6fe0" t="N" dark />
           {[0, 1, 2].map((k) => (
             <Ball key={k} x={x + 1 + k * 13} y={k === 1 ? 62 : 74} r={9} c="#d23a30" t="O" dark />

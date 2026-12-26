@@ -11,8 +11,7 @@ import type { LabMode } from "../shell/start-card";
 import type { PickItem } from "../shell/pick";
 import { IonsButtons, hasButtons } from "./buttons";
 import { Chart, Equations, IonsFigure, mixRows } from "./figures";
-import { PLATE_AT, SWITCH_AT, bottleAt } from "./places";
-import { IonsScene, bottlesOut, type IonsApi } from "./scene";
+import { IonsScene, bottlesOut, padsOut, type IonsApi } from "./scene";
 
 // The ionic equations lab (docs/labs/ionic-equations-lab.md): Unit 6's
 // precipitates, from a dissolving crystal to a net ionic equation, on the
@@ -41,7 +40,7 @@ const EQUATIONS_AT: { after: string; pair: readonly [SolutionId, SolutionId] }[]
   { after: "fe-net", pair: ["FeCl3", "NaOH"] },
 ];
 
-function picksFor(api: IonsApi, act: (a: StageAction) => void): Record<string, PickItem> {
+function picksFor(api: IonsApi, act: (a: StageAction) => unknown): Record<string, PickItem> {
   const { stage } = api.bench;
   const items: Record<string, PickItem> = {};
   if (api.locked) return items;
@@ -49,15 +48,8 @@ function picksFor(api: IonsApi, act: (a: StageAction) => void): Record<string, P
   else for (const id of bottlesOut(api)) items[id] = { label: `Add two drops of ${SOLUTIONS[id].name}`, activate: () => act({ type: "drop", id }) };
   return items;
 }
-function targetsFor(api: IonsApi): Record<string, Target> {
-  const bottles = bottlesOut(api);
-  return {
-    plate: { at: PLATE_AT.clone().setY(0.02), top: 0.05, ring: 0.09 },
-    switch: { at: SWITCH_AT.clone().setY(0.04), top: 0.085, ring: 0.063 },
-    ...Object.fromEntries(bottles.map((id) => [id, { at: bottleAt(bottles, id).setY(0.05), top: 0.13, ring: 0.034 }])),
-  };
-}
-/** The bottle or switch to use next: which to mix with NaOH is the student's own choice. */
+const targetsFor = (api: IonsApi): Record<string, Target> => Object.fromEntries(padsOut(api).map(({ id, at }) => [id, { at: at.clone().setY(0.05), top: 0.13 }]));
+/** The bottle to use next, or the water: which to mix with NaOH is the student's own choice. */
 function next({ bench: { stage }, need }: IonsApi): string | null {
   if (need?.to === "dissolve") return "switch";
   if (need?.to === "mix" && stage.kind === "well") return need.pair.find((id) => stage.drops.length !== 1 || stage.drops[0] !== id) ?? null;
@@ -80,7 +72,7 @@ const done = (b: Bench<Stage>) => seen(b, EQUATIONS_AT);
 const KIT: LabKit<Stage, StageAction, Refusal, Need, Card, PartId> = {
   title: TITLE,
   freeHint: "Any two solutions, any crystal",
-  freeTip: "Choose what to mix below",
+  freeTip: "Drag a bottle into the light, or choose below · drag the table to turn it",
   briefing: BRIEFING,
   opening: OPENING,
   parts: PARTS,
@@ -88,16 +80,19 @@ const KIT: LabKit<Stage, StageAction, Refusal, Need, Card, PartId> = {
   rules: ionRules,
   freeStart: onStage.well(),
   viewerName: "the magnified drop",
+  hologram: { displays: displaysOf },
   controls: [
-    ["Click a bottle", "Add two drops to the well"],
-    ["Click the switch", "Put the crystal in water"],
-    ["Click the window", "See the ions close up"],
+    ["Drag a bottle into the light, or click it", "Add two drops to the well"],
+    ["Drag the water into the light, or click it", "Put the crystal in water"],
+    ["Click the table", "See the ions close up"],
   ],
   picks: picksFor,
   targets: targetsFor,
   next,
   Scene: IonsScene,
   Buttons: IonsButtons,
+  placesAlso: true,
+  freeCardHidden: true,
   hasButtons,
   Figure: IonsFigure,
   freeFacts,

@@ -1,36 +1,27 @@
 import * as THREE from "three";
 import type { Particle } from "@/lib/labs/atomic-structure/atoms";
+import { padPlaces } from "../shell/hologram/pad";
+import { PROJECTOR } from "../shell/hologram/layout";
 
-// Where everything stands on the atomic structure bench (bench top y = 0),
-// and the model atom's own sizes. Meters. No React.
+// Where everything is on the hologram table (its top is y = 0), and the
+// model atom's own sizes. Meters. No React.
 
-/** The atom builder: a console with three displays, and a round window over it that the atom floats in. */
-export const BUILDER = {
-  x: 0,
-  z: -0.1,
-  base: { w: 0.46, h: 0.05, d: 0.17 },
-  /** The displays' sloped panel. */
-  panel: { w: 0.43, h: 0.085, tilt: -0.72 },
-  /** The window's middle, over the bench, and its radius. */
-  middleY: 0.302,
-  windowR: 0.182,
-};
-/** The nucleus, in the room. */
-export const ATOM_AT = new THREE.Vector3(BUILDER.x, BUILDER.middleY, BUILDER.z + 0.03);
+/** The middle of the atom, in the light over the projector. */
+export const ATOM_AT = new THREE.Vector3(0, 0.29, PROJECTOR.z);
+/** The displays, over the atom. */
+export const READOUTS_AT: [number, number, number] = [0, 0.555, PROJECTOR.z - 0.03];
 
-/** The dishes of spare particles, in front of the builder. */
-export const DISH_R = 0.052;
-export const DISHES: Record<Particle, THREE.Vector3> = {
-  p: new THREE.Vector3(-0.15, 0, 0.16),
-  n: new THREE.Vector3(0, 0, 0.16),
-  e: new THREE.Vector3(0.15, 0, 0.16),
-};
-export const DISH_IDS: Record<Particle, string> = { p: "protons", n: "neutrons", e: "electrons" };
+/** The three pads that make particles, along the student's edge. */
+const [LEFT, MIDDLE, RIGHT] = padPlaces(3);
+export const PADS: Record<Particle, THREE.Vector3> = { p: LEFT, n: MIDDLE, e: RIGHT };
+export const PAD_IDS: Record<Particle, string> = { p: "protons", n: "neutrons", e: "electrons" };
 
-export const NUCLEON_R = 0.0105;
-export const ELECTRON_R = 0.0082;
+export const NUCLEON_R = 0.0138;
+export const ELECTRON_R = 0.0122;
 /** Each shell's radius, from the nucleus out. Not to scale: a real one would be thousands of times the nucleus's size. */
-export const SHELL_R = [0.062, 0.094, 0.126, 0.158] as const;
+export const SHELL_R = [0.08, 0.12, 0.16, 0.2] as const;
+/** Let go of a particle this near the atom's middle and it goes in. */
+export const CATCH_R = 0.24;
 
 /**
  * Where nucleons sit: spheres packed as closely as they go, nearest the

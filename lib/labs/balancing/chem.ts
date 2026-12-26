@@ -132,7 +132,7 @@ export const equationOf = (id: EqId): Equation => EQUATIONS[id];
 export const speciesOf = (id: EqId): readonly Species[] => [...equationOf(id).left, ...equationOf(id).right];
 export const leftCount = (id: EqId) => equationOf(id).left.length;
 export const ones = (id: EqId) => speciesOf(id).map(() => 1);
-/** The most of one substance the window has room for. */
+/** The most of one substance the light has room for. */
 export const MOST = 12;
 
 export type Tally = { piece: PieceId; left: number; right: number };

@@ -1,10 +1,11 @@
 "use client";
 
 import { HALOGENS, LEAST_REACTIVE, METALS, MOST_REACTIVE } from "@/lib/reference-sheets/activity-series";
-import { alone, chargeOf, elementOf, equationText, ion, lookOf, pairKey, pairOf, react, solutionOf, type ElementId, type PartId, type Reaction, type SolutionId } from "@/lib/labs/metals/chem";
+import { alone, elementOf, equationText, ion, lookOf, pairKey, pairOf, react, solutionOf, type ElementId, type PartId, type Reaction, type SolutionId } from "@/lib/labs/metals/chem";
 import type { Bench } from "@/lib/labs/guided/engine";
 import type { Stage } from "@/lib/labs/metals/stage";
-import type { Card } from "@/lib/labs/metals/steps";
+import { sharedOf, type Card } from "@/lib/labs/metals/steps";
+import { ARROW, EDGE, INK, PANEL, SOFT } from "../guided/ink";
 import type { Rows } from "../guided/kit";
 import { atomColor, ionColor } from "./places";
 
@@ -20,8 +21,8 @@ export function MetalsFigure({ card, bench }: { card: Card; bench: Bench<Stage> 
       return <Grid bench={bench} />;
     case "swap":
       return <Swap r={react(...card.pair)} />;
-    case "balance":
-      return <Balance r={react(...card.pair)} hide={!!card.hide} />;
+    case "count":
+      return <Count r={react(...card.pair)} hide={!!card.hide} />;
   }
 }
 
@@ -137,10 +138,7 @@ export function Series({ mark = [], only }: { mark?: readonly ElementId[]; only?
   );
 }
 
-const INK = "#1f2d3d";
-const ARROW = "#0a6ed1";
-const SOFT = "#5d6b7a";
-function Head({ id }: { id: string }) {
+export function Head({ id }: { id: string }) {
   return (
     <defs>
       <marker id={id} viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
@@ -149,11 +147,11 @@ function Head({ id }: { id: string }) {
     </defs>
   );
 }
-function Chip({ id, x, y, atom = false }: { id: PartId; x: number; y: number; atom?: boolean }) {
+export function Chip({ id, x, y, atom = false }: { id: PartId; x: number; y: number; atom?: boolean }) {
   return (
     <g>
       <rect x={x - 30} y={y} width={60} height={30} rx={15} fill={atom ? atomColor(id as ElementId) : ionColor(id)} stroke={atom ? "#5d6b7a" : "none"} />
-      <text x={x} y={y + 21} textAnchor="middle" fontSize={15.5} fontWeight={700} fill={atom ? INK : "#fff"}>
+      <text x={x} y={y + 21} textAnchor="middle" fontSize={15.5} fontWeight={700} fill={atom ? "#1f2d3d" : "#fff"}>
         {atom ? alone(id as ElementId) : ion(id)}
       </text>
     </g>
@@ -206,56 +204,70 @@ function Swap({ r }: { r: Reaction }) {
   );
 }
 
-/** Electrons given and taken, with an arrow from each count to its coefficient. `hide`: the counts are the question too. */
-function Balance({ r, hide }: { r: Reaction; hide: boolean }) {
-  const [g, t] = [Math.abs(chargeOf(r.element)), Math.abs(chargeOf(r.other))];
-  const [givers, takers] = [r.electrons / g, r.electrons / t];
+/** What's in both compounds, counted on each side, with an arrow from each count to its coefficient. `hide`: the counts are the question too. */
+function Count({ r, hide }: { r: Reaction; hide: boolean }) {
+  const s = sharedOf(r);
   const n = (x: number) => (hide ? "?" : String(x));
-  const products = hide ? "" : ` → ? ${r.made.formula} + ? ${alone(r.other)}`;
-  const side = (x: number, id: ElementId, atom: boolean, count: number, each: number, verb: string) => (
+  const side = (x: number, formula: string, count: number, each: number) => (
     <g>
-      <Chip id={id} x={x} y={8} atom={atom} />
+      <rect x={x - 48} y={8} width={96} height={30} rx={8} fill={PANEL} stroke={EDGE} />
+      <text x={x} y={29} textAnchor="middle" fontSize={15.5} fontWeight={700} fill={INK}>
+        {hide && formula === r.made.formula ? "?" : formula}
+      </text>
       <text x={x} y={56} textAnchor="middle" fontSize={12.5} fill={INK}>
-        each {verb} {each} e⁻
+        {hide && formula === r.made.formula ? `count its ${s.name}` : `each has ${each} ${s.name}`}
       </text>
       <text x={x} y={80} textAnchor="middle" fontSize={15} fontWeight={700} fill={INK}>
-        <tspan fill={ARROW}>{n(count)}</tspan> × {each} e⁻ = {n(r.electrons)} e⁻
+        <tspan fill={ARROW}>{n(count)}</tspan> × {hide && formula === r.made.formula ? "?" : each} = {n(s.total)} {s.name}
       </text>
     </g>
   );
   return (
-    <svg viewBox="0 0 320 172" className="mt-2 w-full max-sm:mx-auto max-sm:max-w-72" role="img" aria-label={`Each ${r.element} gives ${g} electrons. Each ${ion(r.other)} takes ${t}.${hide ? "" : ` ${givers} and ${takers} of them make ${r.electrons} each way.`}`} data-testid="balance-figure">
-      <Head id="balance-head" />
-      {side(76, r.element, true, givers, g, "gives")}
-      {side(244, r.other, false, takers, t, "takes")}
-      <text x={160} y={79} textAnchor="middle" fontSize={11.5} fontWeight={600} fill={SOFT}>
+    <svg viewBox="0 0 320 152" className="mt-2 w-full max-sm:mx-auto max-sm:max-w-80" role="img" aria-label={`Count ${s.name}. Each ${r.solution.formula} has ${s.left}.${hide ? "" : ` Each ${r.made.formula} has ${s.right}. ${r.n[1]} and ${r.n[2]} of them have ${s.total} ${s.name} on each side.`}`} data-testid="count-figure">
+      <Head id="count-head" />
+      {side(76, r.solution.formula, r.n[1], s.left)}
+      {side(244, r.made.formula, r.n[2], s.right)}
+      <text x={160} y={64} textAnchor="middle" fontSize={11.5} fontWeight={600} fill={SOFT}>
         same
       </text>
       <g stroke={ARROW} strokeWidth={2.2} fill="none">
-        <path d="M34 88 V118" markerEnd="url(#balance-head)" />
-        <path d="M200 88 C196 104 116 98 104 118" markerEnd="url(#balance-head)" />
+        <path d="M42 88 C44 104 60 108 65 122" markerEnd="url(#count-head)" />
+        <path d="M208 88 C206 104 184 108 179 122" markerEnd="url(#count-head)" />
       </g>
-      <text x={24} y={138} fontSize={15} fontWeight={700} fill={INK}>
-        <tspan fill={ARROW}>?</tspan> {alone(r.element)} + <tspan fill={ARROW}>?</tspan> {r.solution.formula}
-      </text>
-      <text x={24} y={162} fontSize={15} fontWeight={700} fill={INK}>
-        {products}
-      </text>
+      <g fontSize={13.5} fontWeight={700} fill={INK}>
+        <text x={54} y={142} textAnchor="end">
+          ? {alone(r.element)} +
+        </text>
+        <text x={60} y={142}>
+          <tspan fill={ARROW}>?</tspan> {r.solution.formula}
+        </text>
+        <text x={156} y={142} textAnchor="middle">
+          →
+        </text>
+        <text x={174} y={142}>
+          <tspan fill={ARROW}>?</tspan> {hide ? "?" : r.made.formula}
+        </text>
+        <text x={hide ? 204 : 258} y={142}>
+          + ? {alone(r.other)}
+        </text>
+      </g>
     </svg>
   );
 }
 
-/** An equation you've finished, and what it shows. */
+/** An equation you've finished, with its count. */
 export function Finished({ pair }: { pair: readonly [ElementId, SolutionId] }) {
   const r = react(...pair);
   const [left, right] = equationText(r).split(" → ");
+  const atoms = (id: ElementId, n: number) => `${id}: ${n * (elementOf(id).diatomic ? 2 : 1)}`;
+  const s = sharedOf(r);
   return (
     <div className="border-b border-slate-200 pb-3 text-sm last:border-0">
       <p className="font-semibold text-slate-900">
         <span className="whitespace-nowrap">{left}</span> <span className="whitespace-nowrap">→ {right}</span>
       </p>
       <p className="mt-0.5 text-slate-700">
-        {elementOf(r.element).kind === "halogen" ? `${r.electrons} ${ion(r.other)} give 1 e⁻ each, and ${alone(r.element)} takes ${r.electrons}.` : `${r.electrons} e⁻ change hands: each ${r.element} gives ${Math.abs(chargeOf(r.element))}, and each ${ion(r.other)} takes ${Math.abs(chargeOf(r.other))}.`}
+        On each side, {atoms(r.element, r.n[0])}, {atoms(r.other, r.n[3])}, {s.name}: {s.total}.
       </p>
     </div>
   );

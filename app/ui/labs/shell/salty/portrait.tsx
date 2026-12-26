@@ -3,7 +3,7 @@
 import { useFrame, useThree } from "@react-three/fiber";
 import { useEffect, useMemo } from "react";
 import * as THREE from "three";
-import { SALTY_LAYER, SALTY_POSITION, type PortraitPose } from "./salty";
+import { SALTY_LAYER, type PortraitPose } from "./salty";
 
 // Salty's live portrait in the dialogue panel. Every other frame, after the
 // lab is drawn, a second camera in front of his face renders just Salty (his own
@@ -157,13 +157,15 @@ function renderFace(gl: THREE.WebGLRenderer, scene: THREE.Scene, parts: Parts, p
   // In front of his face, square to his body.
   pose.head.getWorldPosition(at);
   // Far enough back for his whole head, ears to collar, with a little room round it.
-  camera.position.set(SALTY_POSITION.x + 0.03, at.y + 0.015, SALTY_POSITION.z + 1.3);
+  const { x, z, turn } = pose.stand;
+  camera.position.set(0.03, 0, 1.3).applyAxisAngle(THREE.Object3D.DEFAULT_UP, turn);
+  camera.position.set(x + camera.position.x, at.y + 0.015, z + camera.position.z);
   camera.lookAt(at.x, at.y - 0.03, at.z);
   camera.aspect = r.width / r.height;
   camera.updateProjectionMatrix();
-  key.position.set(at.x + 0.5, at.y + 0.6, at.z + 0.9);
+  key.position.set(0.5, 0.6, 0.9).applyAxisAngle(THREE.Object3D.DEFAULT_UP, turn).add(at);
   key.target.position.copy(at);
-  rim.position.set(at.x - 0.6, at.y + 0.3, at.z - 0.7);
+  rim.position.set(-0.6, 0.3, -0.7).applyAxisAngle(THREE.Object3D.DEFAULT_UP, turn).add(at);
   rim.target.position.copy(at);
 
   gl.setRenderTarget(target);
