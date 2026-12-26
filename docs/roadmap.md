@@ -1045,6 +1045,11 @@ Admins still don't see students' work in other teachers' classes
 
 None of these stops anyone; found while testing the live site.
 
+- **Canceled changes can come back** (found 2026-12-25 by `81-save-changes`, in WebKit): cancel
+  unsaved changes, then reload or reopen the page by its address within a moment, and it offers
+  them again as "we kept it". The kept copy is cleared just after leaving (`app/ui/save-changes.tsx`),
+  and a full page load can get there first. Students never see it. Leaving should wait until
+  the copy is cleared.
 - **Grader:** "/ 5" beside Total wraps onto a second line.
 - **Units:** after "+ Add to unit → File", the form opens at the bottom of
   the unit, often off screen. Scroll to it.
@@ -1799,7 +1804,7 @@ view and leave alerts.
 Students build an answer instead of typing one; randomized starting values;
 predictions locked before results; grade the steps, not just the result.
 
-**First versions are together on one branch, for teachers' Preview only:** `docs/review/new-labs.md`.
+**First versions are live, for teachers' Preview only:** `docs/review/new-labs.md`.
 
 - Atomic structure: atom/ion builder (first version: `docs/labs/atomic-structure-lab.md`), orbital diagram filler, spectral line matcher
 - Bonding: Lewis structure builder, 3D molecular shape builder and polarity/dipole marker (first version: `docs/labs/molecule-lab.md`)

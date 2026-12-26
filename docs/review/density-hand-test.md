@@ -1,7 +1,8 @@
 # Review: density lab, hand test and fixes (Dec 24, 2026)
 
 **Live since Dec 25, 2026** (`d163f52e`): the density lab in a teacher's Preview, and the label
-and sleeve fixes in titration too. The percent error answer below is built, not live yet.
+and sleeve fixes in titration too. The percent error answer below is live
+since Dec 25 too (`93ff920d`).
 
 Branch `claude/project-thread-lnge41`. No migration. No change to scoring
 or to saved attempts. Density stays Coming soon for students.
@@ -27,7 +28,7 @@ motion feels.
 ## Answered: one significant figure in a percent error
 
 Nic, Dec 25, 2026: **yes, full credit when the error is under 1 %.** Built
-on top of the eight new labs, not live yet. No migration.
+on top of the eight new labs, and live the same day. No migration.
 
 - This changes scoring, so new attempts get rubric 1.2.0. Attempts already
   started keep 1.1.0, in the score and in Check my answers. Stored scores
@@ -47,8 +48,8 @@ on top of the eight new labs, not live yet. No migration.
 ## Checks
 
 The percent error change: typecheck and lint clean, unit tests 1284 passed,
-0 failed (2 new). Its online run and the 3D lab tests on the Mac are still
-needed before it goes live.
+0 failed (2 new). Its online run and the 3D lab tests on the Mac passed
+(`docs/review/new-labs.md`, Checks).
 
 The hand test fixes:
 

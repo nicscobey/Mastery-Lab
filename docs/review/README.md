@@ -28,7 +28,7 @@ Each has a recommended answer in the place named.
 10. ~~Density lab, percent error~~ **Answered Dec 25: yes, under 1 %.**
     Built on `claude/project-thread-lnge41` (below).
 
-# Density: one figure is enough for a small percent error (Dec 25, 2026): not live
+# Density: one figure is enough for a small percent error (Dec 25, 2026): live
 
 Branch `claude/project-thread-lnge41`, on top of the eight new labs below.
 Review: `docs/review/density-hand-test.md`, "Answered". No migration.
@@ -36,7 +36,7 @@ Review: `docs/review/density-hand-test.md`, "Answered". No migration.
 - Scoring change: under 1 %, a percent error with one significant figure
   (0.1 %) gets full credit. Attempts already started keep the old marking.
 
-# The eight new labs together (Dec 25, 2026): not live, for a teacher's Preview only
+# The eight new labs together (Dec 25, 2026): live, for a teacher's Preview only
 
 Branch `claude/project-thread-bzq1ut`, which also has the teacher Home fix below.
 Review and hand test: `docs/review/new-labs.md`. No migration.
@@ -45,7 +45,7 @@ Review and hand test: `docs/review/new-labs.md`. No migration.
   equations, activity series, stoichiometry and gas laws, all Coming soon.
 - Students can't open them. Which to keep is Nic's choice.
 
-# Teacher Home holds still at weekends (Dec 25, 2026): not live yet
+# Teacher Home holds still at weekends (Dec 25, 2026): live
 
 Branch `claude/project-thread-en1ulm`. Review: `docs/review/home-weekend-jump.md`.
 No migration.
