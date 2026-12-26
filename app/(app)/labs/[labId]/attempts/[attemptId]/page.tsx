@@ -10,6 +10,8 @@ import { requireUser } from "@/lib/auth";
 import { DensityReport } from "@/app/ui/labs/density/density-report";
 import { getDensityAttempt } from "@/lib/density-attempt-actions";
 import { getLabAttempt } from "@/lib/lab-attempt-actions";
+import { LessonScorePage } from "@/app/ui/lessons/lesson-score";
+import { getLesson } from "@/lib/lessons/catalog";
 import { getLab, labPageHref, MODE_NAMES } from "@/lib/labs/registry";
 import { labActivityPath } from "@/lib/paths";
 import { LAB_VERSION } from "@/lib/labs/titration/constants";
@@ -24,15 +26,33 @@ export const metadata: Metadata = {
 // One lab attempt's report, for the student and their teachers: the same
 // report the lab shows at the end. Loading it through getLabAttempt also
 // stores a score that didn't get stored at hand-in (the retry).
-export default function LabReportPage({ params }: PageProps<"/labs/[labId]/attempts/[attemptId]">) {
+// A lesson's is its score page (app/ui/lessons/lesson-score.tsx).
+export default function LabReportPage({ params, searchParams }: PageProps<"/labs/[labId]/attempts/[attemptId]">) {
   return (
-    <main className="mx-auto max-w-3xl px-4 pb-8 sm:px-6 lg:px-10 lg:pb-10">
-      <Suspense fallback={<PageSkeleton />}>
-        {params.then(({ labId, attemptId }) => (
-          <AttemptReport labId={labId} attemptId={attemptId} />
-        ))}
-      </Suspense>
-    </main>
+    <Suspense
+      fallback={
+        <main className="mx-auto max-w-6xl px-4 pb-8 sm:px-6 lg:px-10 lg:pb-10">
+          <PageSkeleton />
+        </main>
+      }
+    >
+      {Promise.all([params, searchParams]).then(async ([{ labId, attemptId }, query]) => {
+        const lesson = getLesson(labId);
+        if (!lesson) {
+          return (
+            <main className="mx-auto max-w-3xl px-4 pb-8 sm:px-6 lg:px-10 lg:pb-10">
+              <AttemptReport labId={labId} attemptId={attemptId} />
+            </main>
+          );
+        }
+        const practiced = typeof query.practiced === "string" ? query.practiced.split(",").filter(Boolean) : [];
+        return (
+          <main className="mx-auto max-w-6xl px-4 pb-8 sm:px-6 lg:px-10 lg:pb-10">
+            <LessonScorePage lesson={lesson} attemptId={attemptId} practiced={practiced} user={await requireUser()} />
+          </main>
+        );
+      })}
+    </Suspense>
   );
 }
 

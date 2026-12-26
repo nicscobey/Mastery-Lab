@@ -35,7 +35,7 @@ export const findQuestion = (lessonId: string, number: number, id: string): Fina
   questionsFor(lessonId)?.[number - 1]?.find((q) => q.id === id) ?? null;
 
 export type SavedAnswer = { number: number; question: string; answer: Record<string, unknown> };
-export type AnswerResult = { number: number; id: string; skill: string; title: string; rightAnswer: string; right: boolean; missed: string[]; gave: string };
+export type AnswerResult = { number: number; id: string; skill: string; title: string; rightAnswer: string; right: boolean; missed: string[]; gave: string; /** Whose mistake it was about, if anyone's. */ who: string | null };
 
 /** Marks saved answers. An answer to a question that no longer exists counts as wrong, and says so. */
 export function markAnswers(lessonId: string, answers: readonly SavedAnswer[]): AnswerResult[] {
@@ -54,6 +54,7 @@ export function markAnswers(lessonId: string, answers: readonly SavedAnswer[]): 
         right: checked?.right ?? false,
         missed: checked?.missed ?? (q ? [q.skill] : []),
         gave: checked?.gave ?? "",
+        who: q?.why?.who ?? null,
       };
     });
 }

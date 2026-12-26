@@ -74,8 +74,8 @@ export default function LabRunPage({ params, searchParams }: PageProps<"/labs/[l
 /**
  * How a lesson opens. A student needs it assigned to them, like a lab, and
  * may come from their score page: ?new=1 for six new questions (?from=start
- * for all of it again), ?practice= one skill, ?explain= an attempt with
- * nothing written yet. Anyone else is trying it, and nothing is saved.
+ * for all of it again), ?practice= one skill of ?attempt=, or ?attempt= alone
+ * when nothing is written yet. Anyone else is trying it, and nothing is saved.
  */
 async function lessonRun(lessonId: string, query: Record<string, string | string[] | undefined>, access: LabAccess): Promise<LessonRun> {
   if (!access.saves) return { kind: "preview" };
@@ -84,7 +84,7 @@ async function lessonRun(lessonId: string, query: Record<string, string | string
   const attempt = one("attempt");
   if (attempt && isUuid(attempt)) {
     const practice = one("practice");
-    return practice ? { kind: "practice", skill: practice, attemptId: attempt } : { kind: "explain", attemptId: attempt };
+    return practice ? { kind: "practice", skill: practice, attemptId: attempt, practiced: one("practiced") ?? "" } : { kind: "explain", attemptId: attempt };
   }
   if (!assignment || !(await isAssigned(lessonId, assignment))) redirect(labPageHref(lessonId, assignment));
   return { kind: "student", assignment, startNew: query.new === "1", fromEnd: query.new === "1" && query.from !== "start" };

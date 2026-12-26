@@ -20,8 +20,8 @@ export type LessonRun =
   | { kind: "student"; assignment: string; startNew: boolean; fromEnd: boolean }
   /** Six answered, and only the explanation left to write. */
   | { kind: "explain"; attemptId: string }
-  /** One skill again, from the score page. Nothing is kept. */
-  | { kind: "practice"; skill: string; attemptId: string }
+  /** One skill again, from the score page. Nothing is kept; `practiced` lists the ones done before it. */
+  | { kind: "practice"; skill: string; attemptId: string; practiced: string }
   /** A teacher trying it. Nothing is kept. */
   | { kind: "preview" };
 
@@ -196,8 +196,8 @@ export function LessonPlayer({ lessonId, title, run }: { lessonId: string; title
       },
       done: (clean) => {
         if (run.kind === "practice") {
-          const practiced = clean ? `?practiced=${encodeURIComponent(run.skill)}` : "";
-          router.replace(reportHref(setup.lessonId, run.attemptId) + practiced);
+          const practiced = [...new Set([...run.practiced.split(","), clean ? run.skill : ""])].filter(Boolean).join(",");
+          router.replace(reportHref(setup.lessonId, run.attemptId) + (practiced && `?practiced=${encodeURIComponent(practiced)}`));
         } else if (run.kind !== "preview") router.replace(reportHref(setup.lessonId, attemptId));
         else back();
       },
