@@ -4,8 +4,7 @@ import { RoundedBox } from "@react-three/drei";
 import { useEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
 import { FREE_HALOGENS, alone, elementOf, forHalogens, halogenColor, pairKey, solutionOf, type ElementId, type SolutionId } from "@/lib/labs/metals/chem";
-import { displaysOf, elementsFor, onStage, solutionsFor, type Need, type Stage } from "@/lib/labs/metals/stage";
-import type { Card, PartId } from "@/lib/labs/metals/steps";
+import { displaysOf, elementsFor, onStage, solutionsFor, type Need, type Shown, type Stage } from "@/lib/labs/metals/stage";
 import type { BenchApi } from "../guided/kit";
 import { FRONT_Z } from "../guided/places";
 import { Label, Viewer } from "../guided/viewer";
@@ -17,7 +16,8 @@ import { MagnifiedSurface } from "./window";
 // The activity series bench: the viewer with a magnified metal surface in it,
 // and in front a beaker or two, with metal strips (or halogens) beside them.
 
-export type MetalsApi = BenchApi<Stage, Need, Card, PartId>;
+/** Whatever cards and parts the lab has: the redox lab is on this bench too. */
+export type MetalsApi = BenchApi<Stage, Need, unknown, string>;
 
 const ON_SHOW: readonly ElementId[] = ["Mg", "Al", "Zn", "Ni", "Cu", "Ag"];
 /** The strips or bottles out on the bench. */
@@ -35,13 +35,14 @@ export function nextThing({ bench: { stage, tried }, need }: MetalsApi): string 
   return left(stage.solution)[0] ?? need.solutions.find((s) => left(s).length) ?? null;
 }
 
-export function MetalsScene({ api }: { api: MetalsApi }) {
+/** `shown`: what the displays under the window say. */
+export function MetalsScene({ api, shown }: { api: MetalsApi; shown?: [Shown, Shown, Shown] }) {
   const { stage } = api.bench;
   const items = itemsOut(api);
   const beakers = beakersOut(api);
   return (
     <>
-      <Viewer shown={displaysOf(stage, api.off)} back="#5d8fbe">
+      <Viewer shown={shown ?? displaysOf(stage, api.off)} back="#5d8fbe">
         <group position={[0, 0.243, 0.004]}>
           <MagnifiedSurface stage={stage} />
         </group>

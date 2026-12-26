@@ -43,7 +43,7 @@ Ions are drawn in the balanced equation's amounts, so none is left over.
 | The activity series | Two predictions, then tests one | Replaces any below it, none above it |
 | Writing the equation | Al + Ni(NO₃)₂; balances Mg + AgNO₃ | Who takes whose place; count what both compounds share first, such as NO₃ |
 | Metals in acid | Mg and Ag in HCl | H is on the list too; diatomic elements |
-| Halogens | Cl₂ and I₂ in KBr; Br₂ + NaI | Electrons go the other way |
+| Halogens | Cl₂ and I₂ in KBr; Br₂ + NaI | The negative ion is replaced; halogens have their own list |
 | Mystery questions | Seven questions, 11 boxes, one check each | Explains each answer after the check |
 
 Teaching, help and practice work as in the ionic equations lab.

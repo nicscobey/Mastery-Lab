@@ -137,10 +137,10 @@ export function Series({ mark = [], only }: { mark?: readonly ElementId[]; only?
   );
 }
 
-const INK = "#1f2d3d";
-const ARROW = "#0a6ed1";
-const SOFT = "#5d6b7a";
-function Head({ id }: { id: string }) {
+export const INK = "#1f2d3d";
+export const ARROW = "#0a6ed1";
+export const SOFT = "#5d6b7a";
+export function Head({ id }: { id: string }) {
   return (
     <defs>
       <marker id={id} viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
@@ -149,7 +149,7 @@ function Head({ id }: { id: string }) {
     </defs>
   );
 }
-function Chip({ id, x, y, atom = false }: { id: PartId; x: number; y: number; atom?: boolean }) {
+export function Chip({ id, x, y, atom = false }: { id: PartId; x: number; y: number; atom?: boolean }) {
   return (
     <g>
       <rect x={x - 30} y={y} width={60} height={30} rx={15} fill={atom ? atomColor(id as ElementId) : ionColor(id)} stroke={atom ? "#5d6b7a" : "none"} />

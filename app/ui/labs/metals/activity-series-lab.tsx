@@ -1,18 +1,17 @@
 "use client";
 
-import { SOLUTIONS, alone, elementOf, forHalogens, solutionOf, type ElementId, type SolutionId } from "@/lib/labs/metals/chem";
+import { alone, forHalogens, solutionOf, type ElementId, type SolutionId } from "@/lib/labs/metals/chem";
 import { displaysOf, metalRules, onStage, type Need, type Refusal, type Stage, type StageAction } from "@/lib/labs/metals/stage";
 import { BRIEFING, OPENING, PARTS, TITLE, dipFacts, makeSteps, type Card, type PartId } from "@/lib/labs/metals/steps";
 import type { Bench } from "@/lib/labs/guided/engine";
 import { GuidedLab, type KeepRun, type SavedRun } from "../guided/guided-lab";
-import type { LabKit, Target, Word } from "../guided/kit";
+import type { LabKit, Word } from "../guided/kit";
 import { Table, Words, seen } from "../guided/notebook";
 import type { LabMode } from "../shell/start-card";
-import type { PickItem } from "../shell/pick";
 import { MetalsButtons, hasButtons } from "./buttons";
 import { Finished, MetalsFigure, Series, screenRows, testRows } from "./figures";
-import { at, beakerX, itemX } from "./places";
-import { MetalsScene, beakersOut, itemsOut, nextThing, type MetalsApi } from "./scene";
+import { picksFor, targetsFor } from "./reach";
+import { MetalsScene, nextThing } from "./scene";
 
 // The activity series lab (docs/labs/activity-series-lab.md): Unit 6's single
 // replacement, from a zinc strip in copper sulfate to a balanced equation, on
@@ -38,22 +37,6 @@ const EQUATIONS_AT: { after: string; pair: readonly [ElementId, SolutionId] }[] 
   { after: "chlorine-dip", pair: ["Cl", "KBr"] },
   { after: "halogen-card", pair: ["Br", "NaI"] },
 ];
-
-const dipText = (id: ElementId) => (elementOf(id).kind === "halogen" ? `Add ${elementOf(id).name}` : `Put in the ${elementOf(id).name} strip`);
-function picksFor(api: MetalsApi, act: (a: StageAction) => void): Record<string, PickItem> {
-  const items: Record<string, PickItem> = {};
-  if (api.locked) return items;
-  if (!api.guided || api.need) for (const id of itemsOut(api)) items[id] = { label: dipText(id), activate: () => act({ type: "dip", id }) };
-  for (const id of beakersOut(api)) if (id !== api.bench.stage.solution) items[id] = { label: `Use the ${SOLUTIONS[id].name} beaker`, activate: () => act({ type: "beaker", id }) };
-  return items;
-}
-function targetsFor(api: MetalsApi): Record<string, Target> {
-  const [items, beakers] = [itemsOut(api), beakersOut(api)];
-  return {
-    ...Object.fromEntries(beakers.map((id, i) => [id, { at: at(beakerX(i, beakers.length)).setY(0.045), top: 0.12, ring: 0.044 }])),
-    ...Object.fromEntries(items.map((id, i) => [id, { at: at(itemX(i, items.length, beakers.length)).setY(0.05), top: elementOf(id).kind === "halogen" ? 0.13 : 0.115, ring: 0.032 }])),
-  };
-}
 
 const EMPTY = "Each test you do is written down here.";
 const done = (b: Bench<Stage>) => seen(b, EQUATIONS_AT);

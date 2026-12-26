@@ -36,7 +36,7 @@ not. Made-up students find dead ends; they can't show that it teaches.
 
 ## Checks
 
-- Unit tests: 10 of 10 pass (`lib/labs/metals/test`), 200 seeds played
+- Unit tests: 11 of 11 pass (`lib/labs/metals/test`), 200 seeds played
   through; every equation balances, and every atom and charge in the window is
   accounted for. The ionic equations lab's 19 still pass.
 - Typecheck and lint: no problems in this lab's files. The whole app's test
