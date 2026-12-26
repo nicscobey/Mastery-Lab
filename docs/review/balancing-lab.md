@@ -56,7 +56,12 @@ build's typecheck failed. The Unit 6 branch needs the same rename.
 - Played in Chrome on Nic's Mac, start to hand in, at 1366 by 768, 1280 by
   720 and 375 by 720: no errors. Free play: all 38 equations.
 - Keyboard only: from the H₂O₂ step to the last question.
-- **Not checked:** the app's whole test suite, the Unit 6 labs with these
+- Cloud checks (run 51874242736): typecheck, lint, unit tests, build and the
+  database suite pass; browser suite 950 passed, **1 failed**, twice: the
+  teacher's Home moves as it loads (`42-page-jumps`, Home). This branch
+  doesn't touch Home. The first runs to fail were also the first on a
+  Saturday (UTC), so the day of the week is the likely cause; not confirmed.
+- **Not checked:** the Mac-only 3D lab tests, the Unit 6 labs with these
   shared changes, Safari, a real phone or Chromebook, real students, a screen
   reader.
 
