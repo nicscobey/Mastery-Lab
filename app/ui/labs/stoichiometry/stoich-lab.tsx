@@ -122,6 +122,8 @@ export default function StoichLab({ onlyMode = null, keep = null, backHref = "/"
   const [{ steps, script, salty }, setStory] = useState(() => newStory(run));
   const [view, setView] = useState<StoichView>("overview");
   const [byTongs, setByTongs] = useState(false);
+  /** They've reached the student's eyes (a moment after the click). */
+  const [gogglesOn, setGogglesOn] = useState(false);
   const [notebookOpen, setNotebookOpen] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
   const [confirmLeave, setConfirmLeave] = useState(false);
@@ -333,6 +335,7 @@ export default function StoichLab({ onlyMode = null, keep = null, backHref = "/"
     setReviewing(null);
     setCardProblem(null);
     setByTongs(false);
+    setGogglesOn(false);
     lastReply.current = null;
     picks.putDown();
     setView(viewFor(stepOf(story.steps, next), next.bench));
@@ -491,6 +494,7 @@ export default function StoichLab({ onlyMode = null, keep = null, backHref = "/"
               bench={bench}
               view={view}
               byTongs={byTongs}
+              onGogglesOn={() => setGogglesOn(true)}
               quality={quality}
               onDecline={onDecline}
               fpsRef={fpsRef}
@@ -520,7 +524,7 @@ export default function StoichLab({ onlyMode = null, keep = null, backHref = "/"
               }
             />
           </div>
-          {bench.goggles && <GogglesTint />}
+          {bench.goggles && gogglesOn && <GogglesTint />}
           <style>{NUDGE_CSS}</style>
           {toast && (
             <div className="pointer-events-none absolute top-16 left-1/2 z-40 max-sm:top-[63%] -translate-x-1/2" role="status">

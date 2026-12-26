@@ -262,6 +262,13 @@ forearm to the corner). A new grip on a round tool declares
 `turn: ALL_ROUND`; one that only fits one way leaves `turn` out and the wrist
 bends instead. `lib/labs/titration/test/reach.test.ts` checks it.
 
+**A lab whose things move themselves** (stoichiometry, and any new bench lab)
+needs no hands component of its own: it puts `BenchHands`
+(`shell/hands/bench-hands.tsx`) in the stage's `afterCamera`, and each thing
+that's about to move calls `hold(id, grip, itsGroup)` (`holding.ts`) every
+frame until it's back, moving only while that says the hand is there. The hand
+reaches, holds on, and goes back to rest by itself.
+
 **Checking grips** (required for every tool):
 - **Measured fit test** (the one that reliably caught the bad dropper
   grip): one table test over every tool × grip × key moment, using each

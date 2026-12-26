@@ -1,47 +1,44 @@
 "use client";
 
-import { useFrame } from "@react-three/fiber";
+import { useFrame, useThree } from "@react-three/fiber";
 import { useEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
+import { ACID } from "@/lib/labs/stoichiometry/constants";
 import type { Bench, DishAt } from "@/lib/labs/stoichiometry/model";
 import { SafetyGoggles } from "../equipment/goggles/model";
+import { GOGGLES_PINCH } from "../equipment/goggles/index";
+import { NEAR } from "../shell/hands/first-person";
+import { hold } from "../shell/hands/holding";
+import { Q, between, up, world, type Key } from "../shell/hands/keyframes";
 import { usePick } from "../shell/pick";
 import { labelTexture } from "../shell/stage/textures";
 import { ACID_BOTTLE, DISH, DISH_SPOTS, HOT_PLATE, JAR, MAT, SPOTS } from "./bench-layout";
+import { ACID_POWER, DISH_OUTLINE, DISH_PINCH, SCOOP_PINCH, TONGS_GRIP } from "./grips";
 
 // The stoichiometry bench's own equipment: the evaporating dish and what's
 // in it, the hot plate, the jar and its scoop, the acid bottle, the tongs
 // and the cooling mat. Each is drawn from the bench as the model has it;
-// what moves (the dish, a scoop, a squeeze) plays when the bench changes.
+// what moves (the dish, a scoop, a squeeze, the goggles) plays when the bench
+// changes, once the student's hand has hold of it (shell/hands/holding.ts).
 
 const v2 = (pts: [number, number][]) => pts.map(([x, y]) => new THREE.Vector2(x, y));
 const ease = (t: number) => t * t * (3 - 2 * t);
 const HIDDEN = <meshBasicMaterial visible={false} />;
 
-/** Seconds since `value` last changed (large at first). `went`: which way. */
-function useSince(value: number) {
-  const s = useRef({ value, at: -100, went: 0 });
-  const clock = useRef(0);
-  useFrame((_, dt) => {
-    clock.current += Math.min(dt, 0.1);
-    if (value !== s.current.value) s.current = { value, at: clock.current, went: Math.sign(value - s.current.value) };
-  }, -1);
-  return () => ({ t: clock.current - s.current.at, went: s.current.went });
-}
+const step01 = THREE.MathUtils.smoothstep;
+
+/** What the bench already has but the student can't see yet: the hand is still bringing it. */
+export const onItsWay = {
+  powder: false,
+  acid: false,
+  dish: false,
+  /** The hand is reaching for the dish or the goggles: the camera waits to see them taken (stoich-canvas.tsx). */
+  reaching: { dish: false, goggles: false },
+};
 
 // ---------------------------------------------------------------- the dish
 
-const DISH_PROFILE = v2([
-  [0, 0],
-  [DISH.foot, 0],
-  [DISH.foot + 0.004, 0.003],
-  [DISH.r * 0.82, DISH.h * 0.5],
-  [DISH.r, DISH.h],
-  [DISH.r - 0.0024, DISH.h],
-  [DISH.r * 0.82 - 0.003, DISH.h * 0.52],
-  [DISH.foot + 0.002, 0.0055],
-  [0, 0.004],
-]);
+const DISH_PROFILE = v2(DISH_OUTLINE);
 /** The glaze inside: blue, so white powder and salt show up in it. */
 const GLAZE_PROFILE = v2([
   [0, 0.0043],
@@ -54,6 +51,8 @@ const innerR = (y: number) => (y < DISH.h * 0.5 ? THREE.MathUtils.mapLinear(y, 0
 const levelOf = (mL: number) => 0.0062 + 0.0135 * Math.min(1, mL / 18);
 
 const MOVE_S = 1.1;
+/** The tongs, from where they lie to the dish (and back). */
+const FETCH_S = 0.55;
 /** How the dish goes from one place to another: up, over and down. */
 export function EvaporatingDish({ bench, byTongs }: { bench: Bench; /** The last move was with the tongs. */ byTongs: boolean }) {
   const ref = useRef<THREE.Group>(null);
@@ -61,26 +60,34 @@ export function EvaporatingDish({ bench, byTongs }: { bench: Bench; /** The last
   const tongs = useRef<THREE.Group>(null);
   const pick = usePick("dish", hit);
   const tongsPick = usePick("tongs", tongs);
-  const move = useRef<{ from: THREE.Vector3; to: DishAt; t: number }>({ from: DISH_SPOTS[bench.dishAt].clone(), to: bench.dishAt, t: 1 });
+  const move = useRef<{ from: THREE.Vector3; to: DishAt; t: number; byTongs: boolean }>({ from: DISH_SPOTS[bench.dishAt].clone(), to: bench.dishAt, t: 1, byTongs: false });
+  /** 0: the tongs lie on the bench … 1: on the dish. */
+  const fetched = useRef(0);
+  const at = useMemo(() => new THREE.Vector3(), []);
   useFrame((_, dt) => {
     const g = ref.current;
-    if (!g) return;
-    const m = move.current;
-    if (m.to !== bench.dishAt) move.current = { from: g.position.clone(), to: bench.dishAt, t: 0 };
+    const held = tongs.current;
+    if (!g || !held) return;
+    const step = Math.min(dt, 0.1);
+    if (move.current.to !== bench.dishAt) move.current = { from: g.position.clone(), to: bench.dishAt, t: 0, byTongs };
     const now = move.current;
-    now.t = Math.min(1, now.t + Math.min(dt, 0.1) / MOVE_S);
+    const moving = now.t < 1;
+    // The hand first; with the tongs, they go to the dish before it's lifted, and lie down again after.
+    const carrying = moving && now.byTongs;
+    const ready = carrying || fetched.current > 0 ? hold("tongs", TONGS_GRIP, held) : moving && hold("dish", DISH_PINCH, g);
+    if (ready && (carrying || fetched.current > 0)) fetched.current = THREE.MathUtils.clamp(fetched.current + (carrying ? step : -step) / FETCH_S, 0, 1);
+    const lifting = moving && ready && (!now.byTongs || fetched.current === 1);
+    onItsWay.dish = moving && (now.to === "balance" ? now.t < 0.95 : !lifting);
+    onItsWay.reaching.dish = moving && now.t === 0 && !lifting;
+    if (lifting) now.t = Math.min(1, now.t + step / MOVE_S);
     const k = ease(now.t);
     g.position.lerpVectors(now.from, DISH_SPOTS[now.to], k);
     g.position.y += Math.sin(Math.PI * k) * 0.09;
-    if (!tongs.current) return;
-    const carrying = byTongs && now.t < 0.98;
-    if (carrying) {
-      tongs.current.position.set(g.position.x + DISH.r + 0.004, g.position.y + DISH.h - 0.002, g.position.z + 0.012);
-      tongs.current.rotation.set(0, -0.35, 0.42);
-    } else {
-      tongs.current.position.lerp(TONGS_REST, 1 - Math.exp(-dt * 6));
-      tongs.current.rotation.set(0, TONGS_YAW, 0);
-    }
+    const f = ease(fetched.current);
+    at.set(g.position.x + DISH.r + 0.004, g.position.y + DISH.h - 0.002, g.position.z + 0.012);
+    held.position.lerpVectors(TONGS_REST, at, f);
+    held.position.y += Math.sin(Math.PI * f) * 0.05;
+    held.rotation.set(0, TONGS_YAW + (-0.35 - TONGS_YAW) * f, 0.42 * f);
   });
   return (
     <>
@@ -136,10 +143,10 @@ function Contents({ bench }: { bench: Bench }) {
   useFrame(({ clock }, dt) => {
     const k = 1 - Math.exp(-Math.min(dt, 0.1) * 6);
     const s = shown.current;
-    s.mL += (bench.liquidML - s.mL) * k;
-    s.powder += (bench.carbonateG - s.powder) * k;
+    if (!onItsWay.acid) s.mL += (bench.liquidML - s.mL) * k;
+    if (!onItsWay.powder && !onItsWay.acid) s.powder += (bench.carbonateG - s.powder) * k;
     const boiling = bench.dishAt === "hotplate" && bench.plate !== "off" && bench.liquidML > 0 && bench.tempC > 80;
-    const target = boiling ? (bench.plate === "high" ? 1 : 0.55) : Math.min(1, bench.fizz * 1.6);
+    const target = boiling ? (bench.plate === "high" ? 1 : 0.55) : onItsWay.acid ? 0 : Math.min(1, bench.fizz * 1.6);
     s.fizz += (target - s.fizz) * k;
     const y = levelOf(s.mL);
     const wet = s.mL > 0.05;
@@ -339,6 +346,8 @@ function Steam({ on, strong }: { on: boolean; strong: boolean }) {
 // ---------------------------------------------------------------- the jar and its scoop
 
 const SCOOP_REST = SPOTS.jar.clone().add(new THREE.Vector3(0.012, JAR.h * 0.72, 0));
+const SCOOP_OVER = new THREE.Vector3(0.012, DISH.h + 0.02, 0);
+const OVER_DISH = new THREE.Vector3();
 export function PowderJar({ formula, name, scoops, dishAt }: { formula: string; name: string; scoops: number; dishAt: DishAt }) {
   const ref = useRef<THREE.Group>(null);
   const pick = usePick("jar", ref);
@@ -356,22 +365,30 @@ export function PowderJar({ formula, name, scoops, dishAt }: { formula: string; 
   useEffect(() => () => tex.dispose(), [tex]);
   const scoop = useRef<THREE.Group>(null);
   const load = useRef<THREE.Mesh>(null);
-  const since = useSince(scoops);
-  useFrame(() => {
+  /** The scoops shown so far, and how far through the next one (0 … 1). */
+  const shown = useRef({ scoops, p: 0 });
+  useFrame((_, dt) => {
     const g = scoop.current;
     if (!g) return;
-    const { t, went } = since();
-    const over = DISH_SPOTS[dishAt].clone().add(new THREE.Vector3(0.012, DISH.h + 0.02, 0));
+    const s = shown.current;
+    // A run opened partway, or begun again, isn't scooped out in front of the student.
+    if (Math.abs(scoops - s.scoops) > 3) s.scoops = scoops;
+    const left = scoops - s.scoops;
+    if (left && hold("scoop", SCOOP_PINCH, g)) s.p += Math.min(dt, 0.1) / (Math.abs(left) > 1 ? 0.75 : 1.25);
+    if (s.p >= 1) {
+      s.p = 0;
+      s.scoops += Math.sign(left);
+    }
     // Out of the jar, over the dish, tip, and back (a scoop taken back runs the other way).
-    const T = 1.1;
-    const p = went < 0 ? 1 - Math.min(1, t / T) : Math.min(1, t / T);
-    const moving = t < T;
-    const there = !moving ? 0 : p < 0.45 ? ease(p / 0.45) : p < 0.65 ? 1 : 1 - ease((p - 0.65) / 0.35);
-    g.position.lerpVectors(SCOOP_REST, over, there);
+    const p = left < 0 ? 1 - s.p : s.p;
+    const moving = s.p > 0;
+    const over = DISH_SPOTS[dishAt];
+    const there = !moving ? 0 : p < 0.42 ? ease(p / 0.42) : p < 0.68 ? 1 : 1 - ease((p - 0.68) / 0.32);
+    g.position.lerpVectors(SCOOP_REST, OVER_DISH.copy(over).add(SCOOP_OVER), there);
     g.position.y += Math.sin(Math.PI * there) * 0.05 + there * 0.01;
-    const tip = moving && p > 0.42 && p < 0.7 ? 1.1 : 0;
-    g.rotation.set(tip, 0, THREE.MathUtils.lerp(1.05, 0.35, there));
-    if (load.current) load.current.visible = moving && p > 0.08 && p < 0.55;
+    g.rotation.set(moving ? 1.1 * step01(p, 0.42, 0.52) * (1 - step01(p, 0.62, 0.7)) : 0, 0, THREE.MathUtils.lerp(1.05, 0.35, there));
+    onItsWay.powder = left !== 0 && s.p < 0.5;
+    if (load.current) load.current.visible = moving && p > 0.08 && p < 0.5;
   });
   return (
     <>
@@ -419,12 +436,20 @@ export function PowderJar({ formula, name, scoops, dishAt }: { formula: string; 
 
 // ---------------------------------------------------------------- the acid
 
+const SQUEEZE_MOL = (ACID.squeezeML / 1000) * ACID.molar;
+/** It stays over the dish this long after a squeeze, in case there's another. */
+const LINGER_S = 0.9;
+/** Which way it tips: a little away from the student, so its tip and cap show beside the hand. */
+const POUR = { yaw: 0.4, lean: 1.95 };
+const DRIP = new THREE.Vector3(0.016, DISH.h + 0.022, 0);
+const TIP = new THREE.Vector3();
 export function AcidBottle({ acidMol, dishAt }: { acidMol: number; dishAt: DishAt }) {
   const ref = useRef<THREE.Group>(null);
   const pick = usePick("acid", ref);
   const body = useRef<THREE.Group>(null);
   const drops = useRef<(THREE.Mesh | null)[]>([]);
-  const since = useSince(acidMol);
+  /** How far over the dish it is (0 … 1), squeezes still to show, and seconds since the last one began and since it was last wanted. */
+  const shown = useRef({ acidMol, over: 0, due: 0, t: 9, idle: 9 });
   const tex = useMemo(
     () =>
       labelTexture(
@@ -438,27 +463,45 @@ export function AcidBottle({ acidMol, dishAt }: { acidMol: number; dishAt: DishA
     [],
   );
   useEffect(() => () => tex.dispose(), [tex]);
-  const near = useRef(0);
   useFrame((_, dt) => {
     const g = ref.current;
     if (!g) return;
-    const { t, went } = since();
-    const pouring = went > 0 && t < 1.3;
-    near.current += ((pouring ? 1 : 0) - near.current) * (1 - Math.exp(-Math.min(dt, 0.1) * (pouring ? 14 : 4)));
-    const k = near.current;
+    const step = Math.min(dt, 0.1);
+    const s = shown.current;
+    if (acidMol !== s.acidMol) {
+      const more = Math.round((acidMol - s.acidMol) / SQUEEZE_MOL);
+      s.acidMol = acidMol;
+      // One at a time, or a few from a held button; not a whole run opened partway.
+      if (more > 0 && more < 6) {
+        s.due = Math.min(2, s.due + more);
+        s.idle = 0;
+      }
+    }
+    const wanted = s.due > 0 || s.idle < LINGER_S;
+    const ready = (wanted || s.over > 0) && hold("acid", ACID_POWER, g);
+    if (ready) s.over = THREE.MathUtils.clamp(s.over + (wanted ? step : -step) / 0.5, 0, 1);
+    s.t += step;
+    if (s.over === 1 && s.due > 0 && s.t > 0.2) {
+      s.due -= 1;
+      s.t = 0;
+    }
+    s.idle = s.due > 0 || s.over < 1 ? Math.min(s.idle, 0) : s.idle + step;
+    if (!wanted) s.idle = LINGER_S;
+    onItsWay.acid = s.due > 0 && s.over < 1;
+    const { t } = s;
+    const k = ease(s.over);
+    const pouring = t < 0.5;
     // Tipped over the dish, its tip just above the rim.
-    const lean = 2.25 * k;
-    const tipAt = DISH_SPOTS[dishAt].clone().add(new THREE.Vector3(0.016, DISH.h + 0.022, 0));
-    const over = tipAt.add(new THREE.Vector3(Math.sin(lean) * ACID_BOTTLE.tip, -Math.cos(lean) * ACID_BOTTLE.tip, 0));
+    g.rotation.set(0, POUR.yaw * k, POUR.lean * k);
+    const over = TIP.set(0, -ACID_BOTTLE.tip, 0).applyEuler(g.rotation).add(DISH_SPOTS[dishAt]).add(DRIP);
     g.position.lerpVectors(SPOTS.acid, over, k);
     g.position.y += Math.sin(Math.PI * k) * 0.03;
-    g.rotation.z = lean;
-    const squeeze = pouring ? Math.max(0, Math.sin(Math.min(1, t / 0.35) * Math.PI)) : 0;
+    const squeeze = Math.sin(Math.min(1, t / 0.35) * Math.PI);
     if (body.current) body.current.scale.set(1 - 0.16 * squeeze, 1, 1 + 0.06 * squeeze);
     drops.current.forEach((d, i) => {
       if (!d) return;
       const f = (t - 0.08 - i * 0.07) / 0.16;
-      d.visible = pouring && k > 0.6 && f > 0 && f < 1;
+      d.visible = pouring && f > 0 && f < 1;
       const p = DISH_SPOTS[dishAt];
       d.position.set(p.x + 0.016, p.y + DISH.h + 0.02 - f * f * 0.036, p.z);
     });
@@ -508,13 +551,53 @@ export function CoolingMat() {
   );
 }
 
-export function Goggles() {
+const LYING = world(SPOTS.goggles, Q(0, Math.PI - 0.5));
+/** Off the bench, up in front of the face, and onto the eyes (camera space: the lens faces away). */
+const PUT_ON: Key[] = [
+  { t: 0, pose: LYING, curl: 1 },
+  { t: 0.25, pose: world(up(LYING.p, 0.1), LYING.q), curl: 1 },
+  { t: 0.75, pose: { p: new THREE.Vector3(0.01, -0.11, -0.42), q: Q(0, Math.PI), space: "camera" }, curl: 1 },
+  { t: 1.15, pose: { p: new THREE.Vector3(0, -0.035, -0.15), q: Q(0, Math.PI), space: "camera" }, curl: 1 },
+];
+/** The goggles: on the bench, then put on. Goes after the camera, which they ride with at the end. */
+export function Goggles({ worn, onWorn }: { worn: boolean; onWorn: () => void }) {
+  const camera = useThree((s) => s.camera);
   const ref = useRef<THREE.Group>(null);
   const pick = usePick("goggles", ref);
+  const t = useRef(worn ? PUT_ON[3].t : 0);
+  const a = useMemo(() => new THREE.Object3D(), []);
+  const b = useMemo(() => new THREE.Object3D(), []);
+  useFrame((_, dt) => {
+    const g = ref.current;
+    if (!g) return;
+    const end = PUT_ON[3].t;
+    if (!worn) t.current = 0;
+    else if (t.current < end) {
+      if (hold("goggles", GOGGLES_PINCH, g)) t.current += Math.min(dt, 0.1);
+      if (t.current >= end) onWorn();
+    }
+    onItsWay.reaching.goggles = worn && t.current < 0.25;
+    g.visible = t.current < end;
+    const at = between(PUT_ON, t.current);
+    for (const [key, out] of [[at.a, a], [at.b, b]] as const) {
+      const { p, q, space } = key.pose as Exclude<Key["pose"], "idle">;
+      if (space === "camera") {
+        out.position.copy(p).multiplyScalar(NEAR).applyQuaternion(camera.quaternion).add(camera.position);
+        out.quaternion.copy(camera.quaternion).multiply(q);
+      } else {
+        out.position.copy(p);
+        out.quaternion.copy(q);
+      }
+      out.scale.setScalar(space === "camera" ? NEAR : 1);
+    }
+    g.position.lerpVectors(a.position, b.position, at.k);
+    g.quaternion.slerpQuaternions(a.quaternion, b.quaternion, at.k);
+    g.scale.lerpVectors(a.scale, b.scale, at.k);
+  });
   return (
-    <group ref={ref} {...pick}>
-      <SafetyGoggles x={SPOTS.goggles.x} z={SPOTS.goggles.z} yaw={Math.PI - 0.5} />
-      <mesh position={[SPOTS.goggles.x, 0.03, SPOTS.goggles.z]}>
+    <group ref={ref} {...(worn ? {} : pick)}>
+      <SafetyGoggles x={0} z={0} />
+      <mesh position={[0, 0.03, 0]}>
         <boxGeometry args={[0.18, 0.06, 0.12]} />
         {HIDDEN}
       </mesh>
