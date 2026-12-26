@@ -225,6 +225,8 @@ const RPCS = [
   'class_copy_choices', 'my_class_years', 'close_school_year', 'copy_class', 'reopen_closed_class',
   'reopen_school_year', 'save_school_year', 'show_questions_after_close', 'show_test_questions_after_close',
   'undo_class_copy', 'my_class_grades', 'observed_class_years',
+  // Lessons: an answer to one of the six questions, or what they wrote after them.
+  'answer_lesson_question',
 ].sort();
 // The daily calendar sync has no session: anon, and each refuses without the sync key.
 // The hand-in phone (H2) has no session either: each refuses without a live code.
@@ -331,10 +333,10 @@ after(async () => {
   await s.close();
 });
 
-test('186 tables, all with RLS enabled', async () => {
+test('187 tables, all with RLS enabled', async () => {
   const rows = await s.query(`select c.relname, c.relrowsecurity from pg_class c
     join pg_namespace n on n.oid = c.relnamespace where n.nspname = 'public' and c.relkind = 'r'`);
-  assert.equal(rows.length, 186);
+  assert.equal(rows.length, 187);
   assert.deepEqual(rows.filter((r) => !r.relrowsecurity).map((r) => r.relname), []);
 });
 
@@ -349,10 +351,10 @@ test('RLS policies are SELECT-only and cover every table except the two wrong-co
   assert.deepEqual(uncovered.map((r) => r.relname), ['enrollment_code_attempts', 'hand_in_code_guesses', 'hand_in_score_log', 'work_who_next']);
 });
 
-test('authenticated: SELECT on 167 tables (not calendar_feeds, parent_family_codes or work_who_next) + teacher_invitations without code_hash; no other table privilege', async () => {
+test('authenticated: SELECT on 168 tables (not calendar_feeds, parent_family_codes or work_who_next) + teacher_invitations without code_hash; no other table privilege', async () => {
   const full = await s.query(`select c.relname from pg_class c join pg_namespace n on n.oid = c.relnamespace
     where n.nspname = 'public' and c.relkind = 'r' and has_table_privilege('authenticated', c.oid, 'SELECT')`);
-  assert.equal(full.length, 167);
+  assert.equal(full.length, 168);
   assert.ok(!full.some((r) => ['calendar_feeds', 'enrollment_code_attempts', 'parent_family_codes', 'teacher_invitations'].includes(r.relname)));
   const cols = await s.query(`select column_name from information_schema.column_privileges
     where grantee = 'authenticated' and table_schema = 'public' and table_name = 'teacher_invitations'

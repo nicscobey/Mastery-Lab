@@ -4,7 +4,9 @@
 //   node e2e/lab-gate.mjs open|close
 import { localSupabase } from './local-supabase.mjs';
 
-const labs = { open: "'titration', 'density'", close: "'titration'" }[process.argv[2]];
+// As the newest migration has it (lib/labs/titration/test/registry.test.ts compares that with the catalog).
+const LIVE = "'titration', 'lesson-mole-ratios', 'lesson-balancing-equations'";
+const labs = { open: `${LIVE}, 'density'`, close: LIVE }[process.argv[2]];
 if (!labs) throw new Error('Usage: node e2e/lab-gate.mjs open|close');
 process.env.DATABASE_URL = localSupabase().dbUrl;
 const { Session } = await import('../supabase/tests/lib/db.mjs');
