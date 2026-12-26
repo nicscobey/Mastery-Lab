@@ -66,11 +66,11 @@ lesson list.
 - **Typecheck, lint, build:** clean.
 - **Unit tests:** pass, except one in `safe-fetch.test.ts`, which this branch
   doesn't touch and which can't finish on the cloud computer used here.
-- **Database tests:** 998 of 999 on the full run. The other was this branch's
-  own test leaving a class closed; fixed, and it passes with the file it upset.
-- **Browser tests in Chromium,** everything the cloud can run: 712 passed, 1
-  failed. The one was a lessons test pressing a button once when a student would
-  press twice; fixed, and all the lessons tests pass.
+- **Database tests:** all 999 pass, with `main` merged in.
+- **Browser tests in Chromium,** everything the cloud can run, before merging
+  `main`: 712 passed, 1 failed. The one was a lessons test pressing a button
+  once when a student would press twice; fixed. After merging (a density scoring
+  change and notes), the lessons tests and the files nearest to them: 116 passed.
 - **Both lessons played from start to end** signed in, right and wrong answers,
   on a computer and at a phone's width, with leaving, reloading, a second tab,
   redo and practice.
