@@ -9,7 +9,7 @@ import { HOT_WATER, ICE_WATER, R, ROOM, bottle, can, digits, free, locked, press
 // was.
 
 export type Letter = "P" | "V" | "T" | "n";
-/** The picture on the card beside the window. */
+/** The picture on the card beside the light. */
 export type Card =
   /** What's been done so far, with P, V and T after each. `last`: only this many. */
   | { show: "trials"; last: number }
@@ -47,7 +47,7 @@ export const BRIEFING: Briefing = {
 };
 export const OPENING: Say[] = [
   { text: "Hey, I'm Salty, your lab partner today! We're going to push a gas around and see what it does.", mood: "happy", gesture: "wave" },
-  { text: "This window shows gas inside a cylinder, with its particles drawn huge. The displays under it say the gas's pressure, volume and temperature.", mood: "confident", gesture: "point", at: "viewer" },
+  { text: "This is a hologram table. In the light is a cylinder of gas, with its particles drawn huge. The displays over it say the gas's pressure, volume and temperature.", mood: "confident", gesture: "point", at: "viewer" },
 ];
 
 const rotate = <T,>(xs: T[], by: number) => [...xs.slice(by % xs.length), ...xs.slice(0, by % xs.length)];
@@ -275,7 +275,7 @@ export function makeSteps(seed: number): LabStep[] {
       id: "heat-locked",
       part: "heat",
       say: [
-        show("There are three things to keep track of, so we'll hold one still and change another. First, volume. The piston, on the right, is locked with a red pin, so the gas can't take up more space."),
+        show("There are three things to keep track of, so we'll hold one still and change another. First, volume. The piston, the lid on top, is locked with a red pin, so the gas can't take up more space."),
         show("Look at the displays before you start: 1.00 atm and 300 K."),
       ],
       ...does("heat", locked(), locked(1, 600)),

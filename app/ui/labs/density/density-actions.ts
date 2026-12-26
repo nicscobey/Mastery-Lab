@@ -145,6 +145,14 @@ function tipped(lip: THREE.Vector3, at: THREE.Vector3, a: number, yaw = 0): Prop
   return world(at.clone().sub(lip.clone().applyQuaternion(q)), q);
 }
 
+/**
+ * Which way a thing is tipped to pour (turned about the vertical from straight
+ * left, toward the student): square to an arm coming from the lower right, so
+ * the wrist stays close to straight.
+ */
+const POUR_YAW = 0.6;
+const EMPTY_YAW = 0.35;
+
 /** Over the cylinder's mouth, a sample's base `dy` above it (upright, or leaning toward the student by `lean`). */
 const overMouth = (dy: number, lean = 0) => world(up(CYLINDER_MOUTH, dy), Q(lean, 0, 0));
 
@@ -238,10 +246,10 @@ export function actionKeys(a: DensityHandAction): Key[] {
         { t: 0.4, pose: world(up(at, 0.02)), curl: 0.2 },
         { t: 0.55, pose: world(at), curl: hold },
         { t: 0.9, pose: world(up(at, 0.15)), curl: hold },
-        { t: 1.35, pose: tipped(lip, up(over, 0.04), 0.5), curl: hold },
-        { t: 1.75, pose: tipped(lip, over, 1.45), curl: hold },
-        { t: 2.35, pose: tipped(lip, over, 1.55), curl: hold },
-        { t: 2.65, pose: tipped(lip, up(over, 0.04), 0.4), curl: hold },
+        { t: 1.35, pose: tipped(lip, up(over, 0.04), 0.5, POUR_YAW), curl: hold },
+        { t: 1.75, pose: tipped(lip, over, 1.45, POUR_YAW), curl: hold },
+        { t: 2.35, pose: tipped(lip, over, 1.55, POUR_YAW), curl: hold },
+        { t: 2.65, pose: tipped(lip, up(over, 0.04), 0.4, POUR_YAW), curl: hold },
         { t: 2.95, pose: world(up(at, 0.02)), curl: hold },
         { t: 3.0, pose: world(at), curl: 0.2 },
         { t: 3.4, pose: "idle", curl: 0 },
@@ -280,9 +288,9 @@ export function actionKeys(a: DensityHandAction): Key[] {
         { t: 0.4, pose: world(up(at, 0.02)), curl: 0.2 },
         { t: 0.55, pose: world(at), curl: hold },
         { t: 0.95, pose: world(up(at, 0.12)), curl: hold },
-        { t: 1.45, pose: tipped(lip, up(out, 0.05), 0.6, -Math.PI / 2), curl: hold },
-        { t: 1.85, pose: tipped(lip, out, 2.0, -Math.PI / 2), curl: hold },
-        { t: 2.35, pose: tipped(lip, out, 2.1, -Math.PI / 2), curl: hold },
+        { t: 1.45, pose: tipped(lip, up(out, 0.05), 0.6, EMPTY_YAW), curl: hold },
+        { t: 1.85, pose: tipped(lip, out, 2.0, EMPTY_YAW), curl: hold },
+        { t: 2.35, pose: tipped(lip, out, 2.1, EMPTY_YAW), curl: hold },
         { t: 2.8, pose: world(up(at, 0.08)), curl: hold },
         { t: 3.25, pose: world(at), curl: hold },
         { t: 3.3, pose: world(at), curl: 0.2 },

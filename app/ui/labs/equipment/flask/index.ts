@@ -3,7 +3,7 @@ import type { ControlSpec } from "@/lib/labs/core/controls";
 import { FLASK_OUTER, FLASK_RIM_Y } from "../../titration/geometry";
 import { GRIP } from "../../shell/hands/hand-pose";
 import { latheDistance } from "../../shell/hands/fit";
-import type { FittedGrip } from "../../shell/hands/grips";
+import { ALL_ROUND, type FittedGrip } from "../../shell/hands/grips";
 import type { Equipment } from "../types";
 
 // The 250 mL Erlenmeyer flask (model.tsx). Origin at the center of its base
@@ -26,6 +26,7 @@ export const FLASK_POWER: FittedGrip = {
   side: "right",
   pose: GRIP,
   holdCurl: 1,
+  turn: ALL_ROUND,
   place: { kind: "on", anchor: new THREE.Vector3(0, FLASK_NECK_Y, 0), offset: new THREE.Vector3(0.1059, -0.01806, 0.02711), fingers: turned(0.12, -0.18, -0.993), back: turned(0.993, 0, 0.12) },
 };
 

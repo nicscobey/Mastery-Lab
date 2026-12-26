@@ -1,10 +1,10 @@
 "use client";
 
-import { RoundedBox } from "@react-three/drei";
 import { useEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
 import { usePick } from "../pick";
 import { labelTexture } from "../stage/textures";
+import { RoundedBox } from "../stage/rounded-box";
 
 // A small tabletop radio on the bench (Pacifica navy and green): its lit
 // display shows the channel, and clicking it tunes to the next one, like

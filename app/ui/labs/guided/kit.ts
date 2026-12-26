@@ -54,7 +54,13 @@ export type LabKit<S, A extends { type: string }, R extends string, N, C, P exte
   targets: (api: BenchApi<S, N, C, P>) => Record<string, Target>;
   /** The thing to use next. */
   next: (api: BenchApi<S, N, C, P>) => string | null;
-  Scene: React.ComponentType<{ api: BenchApi<S, N, C, P> }>;
+  /** `act` and `on` are for things worked by hand: do something on the bench (did it happen?), and whether the lab has started. */
+  Scene: React.ComponentType<{ api: BenchApi<S, N, C, P>; act: (a: A) => boolean; on: boolean }>;
+  /** At the hologram table (docs/labs/hologram-table.md): the standard for what can't be seen. Scene draws a HologramTable. */
+  hologram?: {
+    /** What its displays say: on a phone the card covers them, so they're over the buttons too. */
+    displays: (stage: S, off: readonly string[]) => readonly { title: string; value: string | null }[];
+  };
   /** `also`: the page's own "Look closer", for a kit that has room for it in a row of its own. */
   Buttons: React.ComponentType<{ api: BenchApi<S, N, C, P>; act: (a: A) => void; also?: React.ReactNode }>;
   /** The kit's buttons place `also` themselves, so the panel is shorter. */

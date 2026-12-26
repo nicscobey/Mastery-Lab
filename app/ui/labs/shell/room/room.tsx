@@ -1,13 +1,14 @@
 "use client";
 
-import { RoundedBox, useTexture } from "@react-three/drei";
+import { useTexture } from "@react-three/drei";
 import { useFrame } from "@react-three/fiber";
-import { useEffect, useMemo, useRef } from "react";
+import { createContext, memo, useContext, useEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
 import { RectAreaLightUniformsLib } from "three/examples/jsm/lights/RectAreaLightUniformsLib.js";
 import { useGlass, useMaterial } from "../stage/materials";
 import { bottleProfile } from "../../equipment/reagent-bottle/model";
 import { isRich, type Quality } from "../stage/quality";
+import { StaticGroup } from "../stage/static-group";
 import {
   ceilingTileTexture,
   clockFaceTexture,
@@ -17,6 +18,7 @@ import {
   safetySignTexture,
   windowViewTexture,
 } from "../stage/textures";
+import { RoundedBox } from "../stage/rounded-box";
 
 // A bright, modern teaching lab. The titration happens on a free-standing
 // island (bench top y = 0, front edge z = 0.35). Behind it: a window wall
@@ -126,7 +128,11 @@ function useSurfaceMaterials(res: "1k" | "2k") {
 }
 type Surfaces = ReturnType<typeof useSurfaceMaterials>;
 
-export function Room({ quality, benchBottle = true }: { quality: Quality; benchBottle?: boolean }) {
+/**
+ * The room. Only the clock's hands move: everything else is joined into a few
+ * pieces (StaticGroup), so nothing else in here may move, change or be clicked.
+ */
+export const Room = memo(function Room({ quality, benchBottle = true }: { quality: Quality; benchBottle?: boolean }) {
   const res = isRich(quality) ? "2k" : "1k";
   const m = useSurfaceMaterials(res);
   const floorPaths = useMemo(() => pbr(res).floor, [res]);
@@ -144,88 +150,113 @@ export function Room({ quality, benchBottle = true }: { quality: Quality; benchB
   const roomD = ROOM.z1 - ROOM.z0;
   const roomH = ROOM.ceiling - ROOM.floor;
   const wallY = (ROOM.floor + ROOM.ceiling) / 2;
+  // Joined again when the materials do (graphics changed).
+  const version = useMemo(() => ({ m, floorMaps, quality, benchBottle }), [m, floorMaps, quality, benchBottle]);
 
   return (
-    <group>
-      {/* Polished floor */}
-      <mesh position={[roomCx, ROOM.floor, roomCz]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
-        <planeGeometry args={[roomW, roomD]} />
-        <meshPhysicalMaterial
-          map={floorMaps.map}
-          normalMap={floorMaps.normalMap}
-          roughnessMap={floorMaps.roughnessMap}
-          color="#c4cad1"
-          roughness={0.85}
-          clearcoat={0.35}
-          clearcoatRoughness={0.3}
-        />
-      </mesh>
-      {/* Ceiling with light panels and sky-blue accents */}
-      <mesh position={[roomCx, ROOM.ceiling, roomCz]} rotation={[Math.PI / 2, 0, 0]}>
-        <planeGeometry args={[roomW, roomD]} />
-        <meshStandardMaterial map={ceiling} bumpMap={ceiling} bumpScale={0.3} roughness={0.95} />
-      </mesh>
-      {[-2.4, 0, 2.4].flatMap((x) =>
-        [-1.8, 0.2, 2.1].map((z) => (
-          <mesh key={`${x},${z}`} position={[x, ROOM.ceiling - 0.005, z]} rotation={[Math.PI / 2, 0, 0]}>
-            <planeGeometry args={[1.2, 0.6]} />
-            <meshStandardMaterial
-              color={(x + z) % 2 === 0 ? COLORS.sky : "#ffffff"}
-              emissive={(x + z) % 2 === 0 ? COLORS.sky : "#ffffff"}
-              emissiveIntensity={(x + z) % 2 === 0 ? 0.35 : 0.85}
-              toneMapped={false}
-            />
-          </mesh>
-        )),
-      )}
-      {/* Side and front walls */}
-      <mesh position={[ROOM.x0, wallY, roomCz]} rotation={[0, Math.PI / 2, 0]} material={m.wall} receiveShadow>
-        <planeGeometry args={[roomD, roomH]} />
-      </mesh>
-      <mesh position={[ROOM.x1, wallY, roomCz]} rotation={[0, -Math.PI / 2, 0]} material={m.wall} receiveShadow>
-        <planeGeometry args={[roomD, roomH]} />
-      </mesh>
-      <mesh position={[roomCx, wallY, ROOM.z1]} rotation={[0, Math.PI, 0]} material={m.wall}>
-        <planeGeometry args={[roomW, roomH]} />
-      </mesh>
-      <WindowWall wall={m.wall} />
-      {/* Sky-blue accent stripe around the room */}
-      <mesh position={[ROOM.x0 + 0.002, 1.25, roomCz]} rotation={[0, Math.PI / 2, 0]}>
-        <planeGeometry args={[roomD, 0.05]} />
-        <meshStandardMaterial color={COLORS.sky} roughness={0.5} />
-      </mesh>
-      <mesh position={[ROOM.x1 - 0.002, 1.25, roomCz]} rotation={[0, -Math.PI / 2, 0]}>
-        <planeGeometry args={[roomD, 0.05]} />
-        <meshStandardMaterial color={COLORS.sky} roughness={0.5} />
-      </mesh>
+    <>
+      <StaticGroup version={version}>
+        {/* Polished floor */}
+        <mesh position={[roomCx, ROOM.floor, roomCz]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
+          <planeGeometry args={[roomW, roomD]} />
+          <meshPhysicalMaterial
+            map={floorMaps.map}
+            normalMap={floorMaps.normalMap}
+            roughnessMap={floorMaps.roughnessMap}
+            color="#c4cad1"
+            roughness={0.85}
+            clearcoat={0.35}
+            clearcoatRoughness={0.3}
+          />
+        </mesh>
+        {/* Ceiling with light panels and sky-blue accents */}
+        <mesh position={[roomCx, ROOM.ceiling, roomCz]} rotation={[Math.PI / 2, 0, 0]}>
+          <planeGeometry args={[roomW, roomD]} />
+          <meshStandardMaterial map={ceiling} bumpMap={ceiling} bumpScale={0.3} roughness={0.95} />
+        </mesh>
+        {[-2.4, 0, 2.4].flatMap((x) =>
+          [-1.8, 0.2, 2.1].map((z) => (
+            <mesh key={`${x},${z}`} position={[x, ROOM.ceiling - 0.005, z]} rotation={[Math.PI / 2, 0, 0]}>
+              <planeGeometry args={[1.2, 0.6]} />
+              <meshStandardMaterial
+                color={(x + z) % 2 === 0 ? COLORS.sky : "#ffffff"}
+                emissive={(x + z) % 2 === 0 ? COLORS.sky : "#ffffff"}
+                emissiveIntensity={(x + z) % 2 === 0 ? 0.35 : 0.85}
+                toneMapped={false}
+              />
+            </mesh>
+          )),
+        )}
+        {/* Side and front walls */}
+        <mesh position={[ROOM.x0, wallY, roomCz]} rotation={[0, Math.PI / 2, 0]} material={m.wall} receiveShadow>
+          <planeGeometry args={[roomD, roomH]} />
+        </mesh>
+        <mesh position={[ROOM.x1, wallY, roomCz]} rotation={[0, -Math.PI / 2, 0]} material={m.wall} receiveShadow>
+          <planeGeometry args={[roomD, roomH]} />
+        </mesh>
+        <mesh position={[roomCx, wallY, ROOM.z1]} rotation={[0, Math.PI, 0]} material={m.wall}>
+          <planeGeometry args={[roomW, roomH]} />
+        </mesh>
+        <group userData={{ region: "back" }}>
+          <WindowWall wall={m.wall} />
+        </group>
+        {/* Sky-blue accent stripe around the room */}
+        <mesh position={[ROOM.x0 + 0.002, 1.25, roomCz]} rotation={[0, Math.PI / 2, 0]}>
+          <planeGeometry args={[roomD, 0.05]} />
+          <meshStandardMaterial color={COLORS.sky} roughness={0.5} />
+        </mesh>
+        <mesh position={[ROOM.x1 - 0.002, 1.25, roomCz]} rotation={[0, -Math.PI / 2, 0]}>
+          <planeGeometry args={[roomD, 0.05]} />
+          <meshStandardMaterial color={COLORS.sky} roughness={0.5} />
+        </mesh>
 
-      <Baseboards />
-      <WallDetails />
-      <Island m={m} quality={quality} />
-      <BackCounter m={m} />
-      <group position={[ROOM.x0, 0, -0.6]} rotation={[0, Math.PI / 2, 0]}>
-        <FumeHood quality={quality} />
-      </group>
-      <GlassCabinet />
-      <Poster />
-      {benchBottle && <BenchBottles />}
-    </group>
+        <Baseboards />
+        <group userData={{ region: "left" }}>
+          <LeftWallDetails />
+          <group position={[ROOM.x0, 0, -0.6]} rotation={[0, Math.PI / 2, 0]}>
+            <FumeHood quality={quality} />
+          </group>
+        </group>
+        <group userData={{ region: "island" }}>
+          <Island m={m} quality={quality} />
+          {benchBottle && <BenchBottles />}
+        </group>
+        <BottleLabels>
+          <group userData={{ region: "back" }}>
+            <BackCounter m={m} />
+          </group>
+          <group userData={{ region: "right" }}>
+            <GlassCabinet />
+            <PeriodicTable />
+            <Poster />
+          </group>
+        </BottleLabels>
+      </StaticGroup>
+      <WindowLight />
+      <ClockHands />
+    </>
   );
-}
+});
 
 // ---------------------------------------------------------------- shell
 
-function WindowWall({ wall }: { wall: THREE.Material }) {
+/** The window band: its ends, bottom and top. */
+const WINDOW = { x0: -3.6, x1: 3.6, sill: 0.35, head: 1.9 };
+
+/** A soft light from the window, so the room feels daylit. */
+function WindowLight() {
   useAreaLights();
+  const { x0, x1, sill, head } = WINDOW;
+  return <rectAreaLight position={[0, (sill + head) / 2, ROOM.z0 + 0.1]} width={x1 - x0} height={head - sill} intensity={1.1} color="#eaf4ff" />;
+}
+
+function WindowWall({ wall }: { wall: THREE.Material }) {
   const view = useMemo(() => windowViewTexture(), []);
   const steel = useMaterial("brushedSteel");
   useEffect(() => () => view.dispose(), [view]);
   const z = ROOM.z0;
-  const sill = 0.35;
-  const head = 1.9;
+  const { x0, x1, sill, head } = WINDOW;
   const panes = 6;
-  const x0 = -3.6;
-  const x1 = 3.6;
   const paneW = (x1 - x0) / panes;
   return (
     <group>
@@ -259,8 +290,6 @@ function WindowWall({ wall }: { wall: THREE.Material }) {
           <boxGeometry args={[x1 - x0 + 0.04, 0.05, 0.06]} />
         </mesh>
       ))}
-      {/* A soft window light so the room feels daylit */}
-      <rectAreaLight position={[0, (sill + head) / 2, z + 0.1]} width={x1 - x0} height={head - sill} intensity={1.1} color="#eaf4ff" />
     </group>
   );
 }
@@ -534,15 +563,29 @@ function WallShelf({ x }: { x: number }) {
   );
 }
 
+const Labels = createContext<ReadonlyMap<string, THREE.Texture>>(new Map());
+
+/** The shelf bottles' labels: one picture for each kind of bottle, shared by all of them. */
+function BottleLabels({ children }: { children: React.ReactNode }) {
+  const labels = useMemo(
+    () =>
+      new Map(
+        SHELF_BOTTLES.map(({ label }) => [
+          label.join("|"),
+          labelTexture([{ text: label[0], size: 46 }, { text: label[1], size: 46, weight: 700 }], { width: 512, height: 220, border: "#1f4fa8" }),
+        ]),
+      ),
+    [],
+  );
+  useEffect(() => () => labels.forEach((t) => t.dispose()), [labels]);
+  return <Labels.Provider value={labels}>{children}</Labels.Provider>;
+}
+
 /** Reagent bottle profile (radius, height) scaled to height h. */
 function ShelfBottle({ x, y, z, label, amber, h }: { x: number; y: number; z: number; label: [string, string]; amber: boolean; h: number }) {
   const r = 0.032;
   const profile = useMemo(() => v2(bottleProfile(h, r)), [h]);
-  const tex = useMemo(
-    () => labelTexture([{ text: label[0], size: 46 }, { text: label[1], size: 46, weight: 700 }], { width: 512, height: 220, border: "#1f4fa8" }),
-    [label],
-  );
-  useEffect(() => () => tex.dispose(), [tex]);
+  const tex = useContext(Labels).get(label.join("|"));
   return (
     <group position={[x, y, z]}>
       <mesh castShadow>
@@ -812,18 +855,10 @@ function ServiceSpine() {
   );
 }
 
-/** Signs, a periodic table, a working wall clock and a fire extinguisher. */
-function WallDetails() {
-  const table = useMemo(() => periodicTableTexture(), []);
-  const eyewash = useMemo(() => safetySignTexture("eyewash"), []);
-  const goggles = useMemo(() => safetySignTexture("goggles"), []);
-  const face = useMemo(() => clockFaceTexture(), []);
-  useEffect(
-    () => () => {
-      [table, eyewash, goggles, face].forEach((t) => t.dispose());
-    },
-    [table, eyewash, goggles, face],
-  );
+const CLOCK = { x: ROOM.x0 + 0.026, y: 1.7, z: 1.75 };
+
+/** The wall clock's hands, on the time. */
+function ClockHands() {
   const hour = useRef<THREE.Mesh>(null);
   const minute = useRef<THREE.Mesh>(null);
   useFrame(() => {
@@ -833,16 +868,45 @@ function WallDetails() {
     if (minute.current) minute.current.rotation.z = -(m / 60) * Math.PI * 2;
     if (hour.current) hour.current.rotation.z = -(h / 12) * Math.PI * 2;
   });
-  const right = ROOM.x1 - 0.006;
+  return (
+    <group position={[CLOCK.x, CLOCK.y, CLOCK.z]} rotation={[0, Math.PI / 2, 0]}>
+      <mesh ref={hour} position={[0, 0, 0.018]}>
+        <planeGeometry args={[0.012, 0.16]} />
+        <meshStandardMaterial color="#1b2430" />
+      </mesh>
+      <mesh ref={minute} position={[0, 0, 0.02]}>
+        <planeGeometry args={[0.008, 0.24]} />
+        <meshStandardMaterial color="#1b2430" />
+      </mesh>
+    </group>
+  );
+}
+
+function PeriodicTable() {
+  const table = useMemo(() => periodicTableTexture(), []);
+  useEffect(() => () => table.dispose(), [table]);
+  return (
+    <mesh position={[ROOM.x1 - 0.006, 1.2, -2.62]} rotation={[0, -Math.PI / 2, 0]}>
+      <planeGeometry args={[1.08, 0.675]} />
+      <meshStandardMaterial map={table} roughness={0.55} />
+    </mesh>
+  );
+}
+
+/** Left wall: safety signs, the clock's face and a fire extinguisher. */
+function LeftWallDetails() {
+  const eyewash = useMemo(() => safetySignTexture("eyewash"), []);
+  const goggles = useMemo(() => safetySignTexture("goggles"), []);
+  const face = useMemo(() => clockFaceTexture(), []);
+  useEffect(
+    () => () => {
+      [eyewash, goggles, face].forEach((t) => t.dispose());
+    },
+    [eyewash, goggles, face],
+  );
   const left = ROOM.x0 + 0.006;
   return (
     <group>
-      {/* Right wall: periodic table */}
-      <mesh position={[right, 1.2, -2.62]} rotation={[0, -Math.PI / 2, 0]}>
-        <planeGeometry args={[1.08, 0.675]} />
-        <meshStandardMaterial map={table} roughness={0.55} />
-      </mesh>
-      {/* Left wall: safety signs and the clock */}
       <mesh position={[left, 1.35, 0.55]} rotation={[0, Math.PI / 2, 0]}>
         <planeGeometry args={[0.28, 0.35]} />
         <meshStandardMaterial map={goggles} roughness={0.5} />
@@ -851,7 +915,7 @@ function WallDetails() {
         <planeGeometry args={[0.28, 0.35]} />
         <meshStandardMaterial map={eyewash} roughness={0.5} />
       </mesh>
-      <group position={[left + 0.02, 1.7, 1.75]} rotation={[0, Math.PI / 2, 0]}>
+      <group position={[CLOCK.x, CLOCK.y, CLOCK.z]} rotation={[0, Math.PI / 2, 0]}>
         <mesh rotation={[Math.PI / 2, 0, 0]}>
           <cylinderGeometry args={[0.165, 0.165, 0.03, 48]} />
           <meshStandardMaterial color="#1b2430" roughness={0.4} metalness={0.4} />
@@ -859,14 +923,6 @@ function WallDetails() {
         <mesh position={[0, 0, 0.0155]}>
           <circleGeometry args={[0.15, 48]} />
           <meshStandardMaterial map={face} roughness={0.3} />
-        </mesh>
-        <mesh ref={hour} position={[0, 0, 0.018]}>
-          <planeGeometry args={[0.012, 0.16]} />
-          <meshStandardMaterial color="#1b2430" />
-        </mesh>
-        <mesh ref={minute} position={[0, 0, 0.02]}>
-          <planeGeometry args={[0.008, 0.24]} />
-          <meshStandardMaterial color="#1b2430" />
         </mesh>
       </group>
       {/* Fire extinguisher on a bracket */}

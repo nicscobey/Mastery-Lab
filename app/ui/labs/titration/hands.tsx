@@ -14,8 +14,9 @@ import type { FittedGrip } from "../shell/hands/grips";
 import type { SwirlMotion } from "./flow";
 import { BURETTE, TILE_TOP } from "./geometry";
 import { aim, type Pose } from "../shell/hands/hand-pose";
-import { Arm, HandModel, NEAR, REST_SIZE, X_AXIS, placeArm, placement, slot } from "../shell/hands/first-person";
-import { ACTION_GRIPS, ACTION_TIMES, GRIPS, actionElapsed, smooth, actionShot, actionKeys, carrying, shownAction, type HandAction, type HandActionKind, type Key } from "./hand-actions";
+import { HandModel, NEAR, X_AXIS, noArm, placement, pointArm, restAt, slot } from "../shell/hands/first-person";
+import { reachRound } from "../shell/hands/reach";
+import { ACTION_GRIPS, ACTION_TIMES, GRIPS, actionElapsed, smooth, actionKeys, carrying, shownAction, type HandAction, type HandActionKind, type Key } from "./hand-actions";
 import type { Quality } from "../shell/stage/quality";
 import { HANDS_LAYER } from "../shell/stage/layers";
 import { CarriedBottle } from "./setup-props";
@@ -153,19 +154,16 @@ export function FirstPersonHands({
       Object.fromEntries(
         (Object.keys(GRIPS) as HandActionKind[]).map((k) => {
           const hand = aim(GRIPS[k].hand.fingers, GRIPS[k].hand.back);
-          return [k, { hand, inverse: hand.clone().invert(), offset: GRIPS[k].offset }];
+          return [k, { hand, offset: GRIPS[k].offset }];
         }),
-      ) as Record<HandActionKind, { hand: THREE.Quaternion; inverse: THREE.Quaternion; offset: THREE.Vector3 }>,
+      ) as Record<HandActionKind, { hand: THREE.Quaternion; offset: THREE.Vector3 }>,
     [],
   );
   // Scene objects moved every frame (filled in by ref callbacks).
   const carried = useMemo<Record<HandActionKind, THREE.Group | null>>(() => ({ goggles: null, indicator: null, naoh: null, hcl: null }), []);
   const pipetteFill = useRef(0);
   const dropperSqueeze = useRef(0);
-  const arms = useMemo<Record<"left" | "right", { upper: THREE.Mesh | null; elbow: THREE.Mesh | null }>>(
-    () => ({ left: { upper: null, elbow: null }, right: { upper: null, elbow: null } }),
-    [],
-  );
+  const arms = useMemo(() => ({ left: noArm(), right: noArm() }), []);
   const rightCurl = useMemo(() => () => Math.max(motion.grip, actionCurl.current), [motion]);
   useEffect(() => {
     (window as unknown as TuningHooks).__labHands = { right: right.current, motion };
@@ -180,12 +178,12 @@ export function FirstPersonHands({
     const hidden = drop.current > 0.98;
     // A slight idle sway, like breathing, plus the lowering (camera space).
     tmp.sway.set(0, Math.sin(t.current * 1.3) * 0.0012 - drop.current * 0.09, 0).applyQuaternion(camera.quaternion);
-    const restScale = NEAR * REST_SIZE;
 
     // Left: to the stopcock while it's being turned or is open.
     advanceStopcockHand(stop, stopcock.current ?? 0, t.current, step);
     if (left.current) {
-      tmp.idlePos.copy(place.left.wrist).multiplyScalar(NEAR).applyQuaternion(camera.quaternion).add(camera.position).add(tmp.sway);
+      const restScale = restAt(place.left, camera, tmp.idlePos);
+      tmp.idlePos.multiplyScalar(NEAR).applyQuaternion(camera.quaternion).add(camera.position).add(tmp.sway);
       tmp.idleQuat.copy(camera.quaternion).multiply(rotations.left);
       // The hand turns with the paddle, about the plug's axis (a little less, as a wrist would).
       tmp.twist.setFromAxisAngle(X_AXIS, -stop.angle * 0.8);
@@ -196,6 +194,7 @@ export function FirstPersonHands({
       left.current.quaternion.slerpQuaternions(tmp.idleQuat, tmp.taskQuat, k);
       left.current.scale.setScalar(restScale + (1 - restScale) * k);
       left.current.visible = !hidden || stop.hold > 0.01;
+      pointArm(arms.left, "left", left.current, k, camera);
     }
 
     // Right: to the flask neck while swirling, moving (and tipping) with the flask.
@@ -205,7 +204,8 @@ export function FirstPersonHands({
     const acting = action && keys ? actionElapsed(action) : -1;
     shownKind.current = action && acting >= 0 && acting < ACTION_TIMES[action.kind].end ? action.kind : null;
     if (right.current && action && keys && acting >= 0 && acting < ACTION_TIMES[action.kind].end) {
-      tmp.idlePos.copy(place.right.wrist).multiplyScalar(NEAR).applyQuaternion(camera.quaternion).add(camera.position).add(tmp.sway);
+      const restScale = restAt(place.right, camera, tmp.idlePos);
+      tmp.idlePos.multiplyScalar(NEAR).applyQuaternion(camera.quaternion).add(camera.position).add(tmp.sway);
       tmp.idleQuat.copy(camera.quaternion).multiply(rotations.right);
       const grip = grips[action.kind];
       const wristOf = (key: Key, out: { pos: THREE.Vector3; quat: THREE.Quaternion; scale: number }) => {
@@ -241,10 +241,16 @@ export function FirstPersonHands({
       // The pipette fills to the mark in the acid, and runs out into the flask.
       pipetteFill.current = action.kind === "hcl" ? (acting < 2.9 ? smooth(Math.max(0, Math.min(1, (acting - 0.75) / 0.7))) : 1 - smooth(Math.max(0, Math.min(1, (acting - 2.95) / 0.8)))) : 0;
       showCarried(carried, action);
+      // The hand turns round what it holds to come from the student's own side, and the arm runs back to the corner.
+      const out = (key: Key) => (key.pose === "idle" ? 0 : 1);
+      const working = out(a) + (out(b) - out(a)) * k;
+      reachRound(ACTION_GRIPS[action.kind], right.current, right.current.scale.x, working, camera as THREE.PerspectiveCamera, carried[action.kind]);
+      pointArm(arms.right, "right", right.current, working, camera);
     } else if (right.current) {
       actionCurl.current = 0;
       showCarried(carried, null);
-      tmp.idlePos.copy(place.right.wrist).multiplyScalar(NEAR).applyQuaternion(camera.quaternion).add(camera.position).add(tmp.sway);
+      const restScale = restAt(place.right, camera, tmp.idlePos);
+      tmp.idlePos.multiplyScalar(NEAR).applyQuaternion(camera.quaternion).add(camera.position).add(tmp.sway);
       tmp.idleQuat.copy(camera.quaternion).multiply(rotations.right);
       const live = (window as unknown as TuningHooks).__labGrip;
       const offset = live ? new THREE.Vector3(...live.offset) : grip.offset;
@@ -258,33 +264,25 @@ export function FirstPersonHands({
       right.current.quaternion.slerpQuaternions(tmp.idleQuat, tmp.taskQuat, k);
       right.current.scale.setScalar(restScale + (1 - restScale) * k);
       right.current.visible = !hidden || motion.grip > 0.01;
+      if (!live) reachRound(FLASK_POWER, right.current, right.current.scale.x, k, camera as THREE.PerspectiveCamera);
+      pointArm(arms.right, "right", right.current, k, camera);
     }
 
-    // Upper arms: from the elbow (the end of the forearm sleeve) back to the
-    // shoulder, beside and below the eye, whenever a hand is out at work.
-    // In an action's close-up the camera stands off to the side, where the
-    // student's own shoulder would be, so the upper arm would fill the shot.
-    // Putting on goggles, the elbow comes up close in front of the chest: no upper arm then either.
-    const offBody = actionShot(action) !== null || action?.kind === "goggles";
     const squeeze = action && shownKind.current ? ACTION_GRIPS[action.kind].squeeze : undefined;
     dropperSqueeze.current = squeeze ? squeeze(actionCurl.current) : 0;
-    placeArm(arms.left, left.current, -1, camera, offBody);
-    placeArm(arms.right, right.current, 1, camera, offBody);
   });
 
   const carry = (kind: HandActionKind) => ({
     ref: slot(carried, kind),
-    position: GRIPS[kind].offset,
-    quaternion: grips[kind].inverse,
     visible: false,
   });
   return (
     <>
       <group ref={left}>
-        <HandModel side="left" gloved={gloved} curl={leftCurl} target={STOPCOCK_PINCH.pose} />
+        <HandModel side="left" arm={arms.left} gloved={gloved} curl={leftCurl} target={STOPCOCK_PINCH.pose} />
       </group>
       <group ref={right}>
-        <HandModel side="right" gloved={gloved} curl={rightCurl} target={rightTarget} />
+        <HandModel side="right" arm={arms.right} gloved={gloved} curl={rightCurl} target={rightTarget} />
         {/* What the right hand carries in a bench action. */}
         <group {...carry("goggles")}>
           <SafetyGoggles x={0} z={0} />
@@ -299,8 +297,6 @@ export function FirstPersonHands({
           <Pipette fill={pipetteFill} />
         </group>
       </group>
-      <Arm slots={arms.left} />
-      <Arm slots={arms.right} />
     </>
   );
 }

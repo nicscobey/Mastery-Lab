@@ -21,6 +21,9 @@ can't open them, whatever address they type. Nic chooses which to keep.
 | Stoichiometry: making salt | 7 | `stoichiometry-lab-demo.md` |
 | Gas laws | 8 | `gas-laws-lab.md` |
 
+**Added after this branch was handed over:** redox, Unit 8 (`redox-lab.md`),
+and a change to the activity series lab (no redox in it).
+
 ## Different from titration (needs Nic's OK, for all eight)
 
 1. **No gloved hands.** Things move by themselves.

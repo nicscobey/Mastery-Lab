@@ -1,9 +1,10 @@
 "use client";
 
-import { Html, RoundedBox } from "@react-three/drei";
+import { Html } from "@react-three/drei";
 import { useEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
 import { usePick } from "./pick";
+import { RoundedBox } from "./stage/rounded-box";
 
 // The room's lab computer, the same in every lab (docs/labs/unified-lab-ux.md:
 // readings also appear on the room's computer). It shows the lab's results

@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { furAttributes } from "./fur-geometry";
-import { ellipsoid, meshSdf, mirrored, mix, roundCone, scaled, smax, smin, smoothstep, sphere, type Sdf, type V3 } from "./sdf";
+import { ellipsoid, length3, meshSdf, mirrored, mix, roundCone, scaled, smax, smin, smoothstep, sphere, type Sdf, type V3 } from "./sdf";
 
 // Salty's head, sculpted as a distance field (sdf.ts) in head space: meters,
 // origin at the middle of the skull, +z out along the muzzle, +y up. The
@@ -108,7 +108,7 @@ function paintHead(p: THREE.Vector3, n: THREE.Vector3) {
   const brow = 1 - smoothstep(0.7, 1.0, Math.hypot(bx / 0.016, by / 0.0048));
   color = blend(color, COLORS.dark, brow * smoothstep(0.05, 0.07, z) * 0.95);
   // Black eye rims, lips and the inside of the mouth: bare.
-  const toEye = Math.hypot(ax - EYE.x, y - EYE.y, z - EYE.z);
+  const toEye = length3(ax - EYE.x, y - EYE.y, z - EYE.z);
   const rim = 1 - smoothstep(EYE.r + 0.0026, EYE.r + 0.0045, toEye);
   // Only along the muzzle (the cheeks hang lower, but aren't mouth).
   const mouthBand = (1 - smoothstep(0.03, 0.04, ax)) * smoothstep(0.045, 0.065, z);

@@ -5,7 +5,8 @@ import { apply, initialBench, partsToRepeat, results, stepOf, type Bench, type C
 import { FREE_HALOGENS, FREE_METALS, SOLUTION_IDS, chargeOf, compound, elementOf, equationText, forHalogens, isAbove, pairKey, react, type ElementId, type SolutionId } from "../chem";
 import { displaysOf, metalRules, onStage, type Stage, type StageAction } from "../stage";
 import { PARTS, dipFacts, makeSteps, type LabStep } from "../steps";
-import { FACE, RADIUS, ZONE, settled, viewOf } from "../window";
+import { FACE, RADIUS, settled, viewOf } from "../surface";
+import { TANK } from "../../guided/tank";
 
 const PAIRS = SOLUTION_IDS.flatMap((s) => (forHalogens(s) ? FREE_HALOGENS : FREE_METALS).filter((e) => react(e, s).other !== e).map((e) => [e, s] as [ElementId, SolutionId]));
 const start = () => initialBench<Stage>(metalRules.start);
@@ -106,6 +107,11 @@ test("every wrong choice gets help that gives the right answer, and nothing read
     }
 });
 
+test("electrons are only in the picture: no question or help mentions them, since redox comes later", () => {
+  for (let seed = 1; seed <= 60; seed += 1)
+    for (const s of makeSteps(seed)) for (const f of s.fields ?? []) for (const t of [s.task, s.ask ?? "", s.line.text, f.label, ...("choices" in f ? f.choices : ["1", "3"]).flatMap((c) => [c, f.help(c)])]) assert.doesNotMatch(t, /electron|e⁻|oxid|redox/i, `${s.id}: ${t}`);
+});
+
 test("the right choice isn't always in the same place", () => {
   const at = new Set<number>();
   for (let seed = 1; seed <= 40; seed += 1) for (const f of makeSteps(seed).filter((s) => s.final).flatMap((s) => s.fields!)) if (f.kind === "choice" && f.choices.length === 3) at.add(f.choices.indexOf(f.right));
@@ -139,10 +145,10 @@ test("displays and free play say what happens", () => {
   for (const [e, s] of PAIRS) for (const f of dipFacts(onStage(s, e))) assert.doesNotMatch(f, /undefined|—/);
 });
 
-test("in the window, whole reactions happen: charges and atoms are all accounted for", () => {
+test("in the light, whole reactions happen: charges and atoms are all accounted for", () => {
   for (const [e, s] of PAIRS) {
     const r = react(e, s);
-    const before = viewOf(onStage(s, e), null);
+    const before = viewOf(onStage(s, e));
     const charge = (v: typeof before) => v.particles.filter((p) => p.charged).reduce((q, p) => q + chargeOf(p.id), 0);
     assert.equal(charge(before), 0, `${e} ${s} starts neutral`);
     const ions = before.particles.filter((p) => p.id === r.other && p.charged).length;
@@ -154,7 +160,7 @@ test("in the window, whole reactions happen: charges and atoms are all accounted
     const taken = v.trades.reduce((n, t) => n + t.takers.length, 0) * (elementOf(e).kind === "halogen" ? 1 : Math.abs(chargeOf(r.other)));
     assert.equal(given, taken);
     for (const p of v.particles) {
-      assert.ok(p.x > ZONE.left - 0.001 && p.x < ZONE.right + RADIUS && Math.abs(p.y) < 0.16, `${e} ${s} ${p.id} at ${p.x} ${p.y}`);
+      assert.ok(Math.hypot(p.x, p.z) < TANK.r + RADIUS && Math.abs(p.y) < 0.16, `${e} ${s} ${p.id} at ${p.x} ${p.y} ${p.z}`);
       if (p.id === e && p.charged && elementOf(e).kind !== "halogen") assert.ok(p.x > FACE, `${e} ${s}: a freed ion leaves the strip`);
     }
   }

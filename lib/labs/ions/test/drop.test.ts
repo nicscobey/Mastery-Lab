@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { FREE_BOTTLES, SOLUTIONS, mix, solutionOf, type SolutionId } from "../chem";
 import { onStage } from "../stage";
-import { ZONE, amounts, ionRadius, ionsFor, lattice, settled, type DrawnIon } from "../window";
+import { TANK } from "../../guided/tank";
+import { amounts, ionRadius, ionsFor, lattice, settled, type DrawnIon } from "../drop";
 
 const count = (ions: readonly DrawnIon[], id: string) => ions.filter((i) => i.id === id).length;
 
@@ -37,17 +38,17 @@ test("adding the second solution leaves the first one's ions where they are", ()
   assert.deepEqual(amounts(onStage.well("NaOH"), "MgSO4").a, [{ id: "Na", n: 4 }, { id: "OH", n: 4 }]);
 });
 
-test("ions stay in the window and don't pile up on each other", () => {
+test("ions stay in the tank and don't pile up on each other", () => {
   for (const [a, b] of [["NaCl", "AgNO3"], ["FeCl3", "NaOH"], ["MgCl2", "K3PO4"], ["KNO3", "CaCl2"], ["Na3PO4", "CaNO32"]] as [SolutionId, SolutionId][]) {
     const ions = settled(ionsFor(onStage.well(a, b), null, []));
     ions.forEach((i, n) => {
-      assert.ok(i.x > ZONE.left && i.x < ZONE.right && i.y > ZONE.bottom && i.y < ZONE.top, `${a} ${b} ${i.id}`);
-      if (i.place) assert.ok(Math.hypot(i.x - i.place.x, i.y - i.place.y) < 0.002);
-      for (const o of ions.slice(n + 1)) assert.ok(Math.hypot(i.x - o.x, i.y - o.y) > (ionRadius(i.id) + ionRadius(o.id)) * 0.7, `${a} ${b}: ${i.id} on ${o.id}`);
+      assert.ok(Math.hypot(i.x, i.z) < TANK.r && i.y > TANK.bottom && i.y < TANK.top, `${a} ${b} ${i.id}`);
+      if (i.place) assert.ok(Math.hypot(i.x - i.place.x, i.y - i.place.y, i.z - i.place.z) < 0.002);
+      for (const o of ions.slice(n + 1)) assert.ok(Math.hypot(i.x - o.x, i.y - o.y, i.z - o.z) > (ionRadius(i.id) + ionRadius(o.id)) * 0.7, `${a} ${b}: ${i.id} on ${o.id}`);
     });
   }
 });
 
 test("in a lattice, opposite charges are neighbors", () => {
-  assert.deepEqual(lattice({ id: "Ag", n: 4 }, { id: "Cl", n: 4 }, 4, 0, 0).map((p) => p.id), ["Cl", "Ag", "Cl", "Ag", "Ag", "Cl", "Ag", "Cl"]);
+  assert.deepEqual(lattice({ id: "Ag", n: 4 }, { id: "Cl", n: 4 }, 4, 1, 0).map((p) => p.id), ["Cl", "Ag", "Cl", "Ag", "Ag", "Cl", "Ag", "Cl"]);
 });

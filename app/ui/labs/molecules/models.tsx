@@ -1,14 +1,17 @@
 "use client";
 
-import { useFrame } from "@react-three/fiber";
+import { useFrame, useThree } from "@react-three/fiber";
 import { useEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
 import { ELEMENTS, bondDirections, bondType, canHydrogenBond, directions, facingOf, isPolar, moleculeOf, netDipole, partialCharges, puller, type Arrow, type Domains, type El, type Molecule, type MoleculeId, type Vec } from "@/lib/labs/molecules/chem";
 import { usePick } from "../shell/pick";
-import { BOND_L, CENTER_R, FRONT_Z, MODEL_AT, PAIR_SCALE, PAIR_X, centerR, dishX, outerR } from "./places";
+import { hands } from "../shell/hologram/hands";
+import { HOLO, globeMaterial, useMade } from "../shell/hologram/light";
+import { turnWithTable, turntable } from "../shell/hologram/turntable";
+import { BOND_L, CENTER_R, PAIR_SCALE, PAIR_X, centerR, outerR } from "./places";
 import { Ball, Delta, DipoleArrow, LonePair, Sticks, reducedMotion } from "./parts";
 
-// What floats in the viewer: a center atom being built on, two atoms sharing
+// What floats over the hologram table, and turns with it: a center atom being built on, two atoms sharing
 // electrons, one molecule in the electric field, or a pair of molecules.
 
 const UP = new THREE.Vector3(0, 1, 0);
@@ -21,110 +24,146 @@ const LEFT = new THREE.Vector3(-1, 0, 0);
 const pull = new THREE.Vector3();
 const goal = new THREE.Quaternion();
 
-/** How the student has turned the model. Shared with the page's Turn buttons. */
-export class Turned {
-  readonly q = new THREE.Quaternion();
-  dragging = false;
-  /** Where the Turn buttons are taking it. */
-  private toward: THREE.Quaternion | null = null;
+const base = new THREE.Quaternion();
+const shown = new THREE.Quaternion();
 
-  /** A new model: back to how it's first seen. */
-  reset(to: THREE.Quaternion) {
-    this.q.copy(to);
-    this.toward = null;
-  }
-  /** By a button: about the upright axis, from wherever it's already heading. */
-  turnBy(angle: number) {
-    this.toward = new THREE.Quaternion().setFromAxisAngle(UP, angle).multiply(this.toward ?? this.q);
-  }
-  grab() {
-    this.dragging = true;
-    this.toward = null;
-  }
-  letGo() {
-    this.dragging = false;
-  }
-  /** One frame. `lean`: which way its δ− end is, to swing to the positive plate. */
-  move(k: number, lean: THREE.Vector3 | null) {
-    if (this.dragging) return;
-    if (this.toward) {
-      this.q.slerp(this.toward, Math.min(1, k * 1.8));
-      if (this.q.angleTo(this.toward) < 0.01) this.toward = null;
-    } else if (lean) {
-      pull.copy(lean).normalize().applyQuaternion(this.q);
-      this.q.slerp(goal.setFromUnitVectors(pull, LEFT).multiply(this.q), k);
-    }
-  }
-}
-
-/** Holds a model at the turn the student has given it. `lean`: which way its δ− end is, to swing to the positive plate. */
-function Turning({ turned, rest, lean = null, children }: { turned: React.RefObject<Turned>; rest: number; lean?: THREE.Vector3 | null; children: React.ReactNode }) {
-  const ref = useRef<THREE.Group>(null);
+/**
+ * Holds a model as it's first seen, turned with the table. `field`: the
+ * electric field is on, and `lean` is which way its δ− end is: once the
+ * student lets go, that end swings to the positive plate. With no such end,
+ * the model stays exactly as it was left.
+ */
+function Turning({ rest, field = false, lean = null, sway = !field, group, children }: { rest: number; field?: boolean; lean?: THREE.Vector3 | null; /** A slow rock, so its depth shows. */ sway?: boolean; group?: React.RefObject<THREE.Group | null>; children: React.ReactNode }) {
+  const own = useRef<THREE.Group>(null);
+  const ref = group ?? own;
   const still = useMemo(() => reducedMotion(), []);
-  useEffect(() => turned.current.reset(restOf(rest)), [turned, rest]);
-  useFrame((_, dt) => {
-    turned.current.move(still ? 1 : 1 - Math.exp(-Math.min(dt, 0.05) * 3.6), lean);
-    ref.current?.quaternion.copy(turned.current.q);
+  const first = useMemo(() => restOf(rest), [rest]);
+  /** How far the field has turned it from where the table has it. */
+  const swung = useRef(new THREE.Quaternion());
+  useFrame(({ clock }, dt) => {
+    const g = ref.current;
+    if (!g) return;
+    shown.copy(g.quaternion);
+    turnWithTable(g, sway && !still ? Math.sin(clock.elapsedTime * 0.4) * 0.12 : 0);
+    base.copy(g.quaternion).multiply(first);
+    // The table settles back upright a while after it's let go. In the field, that isn't the field's doing, so it doesn't show.
+    if (field && !turntable.holding && !turntable.home && turntable.idle > 3) swung.current.copy(shown).multiply(base.clone().invert());
+    shown.copy(swung.current).multiply(base);
+    if (lean && !turntable.holding) {
+      pull.copy(lean).normalize().applyQuaternion(shown);
+      const k = still ? 1 : 1 - Math.exp(-Math.min(dt, 0.05) * 3.6);
+      shown.slerp(goal.setFromUnitVectors(pull, LEFT).multiply(shown), k);
+      swung.current.copy(shown).multiply(base.invert());
+    }
+    g.quaternion.copy(shown);
   });
   return <group ref={ref}>{children}</group>;
 }
 
 // ---------------------------------------------------------------- building a shape
 
-export function ShapeModel({ domains, turned }: { domains: Domains; turned: React.RefObject<Turned> }) {
+type Kind = keyof Domains;
+/** Where a domain is on its way to its place: its direction, and how much too far out. */
+type Place = { dir: THREE.Vector3; out: number };
+const KINDS: readonly Kind[] = ["atoms", "pairs"];
+/** How far out the middle of each is: what the student takes hold of. */
+const HOLD: Record<Kind, number> = { atoms: BOND_L, pairs: CENTER_R + 0.024 };
+const aim = new THREE.Vector3();
+const spot = new THREE.Vector3();
+
+/** `pads`: where each kind of domain comes from, in the room. */
+export function ShapeModel({ domains, pads }: { domains: Domains; pads: Record<Kind, THREE.Vector3> }) {
   const at = useMemo(() => directions(domains), [domains]);
+  const still = useMemo(() => reducedMotion(), []);
+  const turning = useRef<THREE.Group>(null);
+  const groups = useRef<Record<Kind, (THREE.Group | null)[]>>({ atoms: [], pairs: [] });
+  const now = useRef<Record<Kind, Place[]>>({ atoms: [], pairs: [] });
+  const first = useRef(true);
+  const camera = useThree((s) => s.camera);
+  const dom = useThree((s) => s.gl.domElement);
+
+  // Which domain is under the pointer, for taking one off.
+  useEffect(() => {
+    hands.nearest = (x, y, reach) => {
+      const g = turning.current;
+      if (!g) return null;
+      const box = dom.getBoundingClientRect();
+      let best: { what: Kind; index: number; at: THREE.Vector3; d: number } | null = null;
+      for (const what of KINDS)
+        at[what].forEach((dir, index) => {
+          const where = spot.set(...dir).multiplyScalar(HOLD[what]).applyMatrix4(g.matrixWorld).clone();
+          spot.copy(where).project(camera);
+          const d = Math.hypot(box.left + ((spot.x + 1) / 2) * box.width - x, box.top + ((1 - spot.y) / 2) * box.height - y);
+          if (d <= reach + 12 && (!best || d < best.d)) best = { what, index, at: where, d };
+        });
+      return best;
+    };
+    return () => {
+      hands.nearest = null;
+    };
+  }, [at, camera, dom]);
+
+  useFrame((_, dt) => {
+    const g = turning.current;
+    if (!g) return;
+    g.updateMatrixWorld();
+    const k = still ? 1 : 1 - Math.exp(-Math.min(dt, 0.05) * 5.5);
+    // One was pulled off: the others close up from where they are.
+    const { pulled, dropped, held } = hands;
+    if (pulled) now.current[pulled.what as Kind]?.splice(pulled.index, 1);
+    for (const what of KINDS) {
+      const places = now.current[what];
+      places.length = Math.min(places.length, at[what].length);
+      at[what].forEach((dir, i) => {
+        aim.set(...dir);
+        if (!places[i]) {
+          // A new one comes from the student's hand, or from its pad.
+          const from = g.worldToLocal((dropped?.what === what ? dropped.at : pads[what]).clone());
+          places[i] = first.current || still ? { dir: aim.clone(), out: 0 } : { dir: from.clone().normalize(), out: from.length() - HOLD[what] };
+        }
+        const n = places[i];
+        n.out += (0 - n.out) * k;
+        // Exactly opposite: nudged off the line, so it goes round rather than through.
+        if (n.dir.dot(aim) < -0.98) n.dir.x += 0.12;
+        n.dir.lerp(aim, k).normalize();
+        const m = groups.current[what][i];
+        if (!m) return;
+        m.visible = true;
+        if (held?.moved && held.index === i && held.what === what) {
+          // In the student's hand, still pointing away from the center.
+          g.worldToLocal(spot.copy(held.at));
+          m.quaternion.setFromUnitVectors(UP, aim.copy(spot).normalize());
+          m.position.copy(spot).addScaledVector(aim, -HOLD[what]);
+        } else {
+          m.quaternion.setFromUnitVectors(UP, n.dir);
+          m.position.copy(n.dir).multiplyScalar(n.out);
+        }
+      });
+    }
+    first.current = false;
+    hands.dropped = hands.pulled = null;
+  });
   return (
-    <Turning turned={turned} rest={4}>
-      <Ball el={null} r={CENTER_R} plain="#3a4652" />
-      {at.atoms.map((d, i) => (
-        <Domain key={`a${i}`} dir={d} what="atoms" />
-      ))}
-      {at.pairs.map((d, i) => (
-        <Domain key={`p${i}`} dir={d} what="pairs" />
-      ))}
+    <Turning rest={4} group={turning}>
+      <Ball el={null} r={CENTER_R} plain="#4c5f70" />
+      {KINDS.flatMap((what) =>
+        at[what].map((_, i) => (
+          <group key={`${what} ${i}`} visible={false} ref={(m) => void (groups.current[what][i] = m)}>
+            {what === "atoms" ? <JoinedAtom /> : <LonePair from={CENTER_R * 0.92} />}
+          </group>
+        )),
+      )}
     </Turning>
   );
 }
-
-const aim = new THREE.Vector3();
-/** One domain, flying in from its dish and pushed round to where it settles. */
-function Domain({ dir, what }: { dir: Vec; what: keyof Domains }) {
-  const ref = useRef<THREE.Group>(null);
-  const still = useMemo(() => reducedMotion(), []);
-  const now = useRef<{ dir: THREE.Vector3; out: number } | null>(null);
-  useFrame((_, dt) => {
-    const g = ref.current;
-    if (!g) return;
-    aim.set(...dir);
-    if (!now.current) {
-      const from = new THREE.Vector3(dishX(what === "atoms" ? 0 : 1, 2), 0.03, FRONT_Z).sub(MODEL_AT);
-      now.current = still ? { dir: aim.clone(), out: 0 } : { dir: from.clone().normalize(), out: from.length() - BOND_L };
-      g.visible = true;
-    }
-    const n = now.current;
-    const k = still ? 1 : 1 - Math.exp(-Math.min(dt, 0.05) * 5.5);
-    n.out += (0 - n.out) * k;
-    // Exactly opposite: nudged off the line, so it goes round rather than through.
-    if (n.dir.dot(aim) < -0.98) n.dir.x += 0.12;
-    n.dir.lerp(aim, k).normalize();
-    g.quaternion.setFromUnitVectors(UP, n.dir);
-    g.position.copy(n.dir).multiplyScalar(n.out);
-  });
-  return (
-    <group ref={ref} visible={false}>
-      {what === "atoms" ? (
-        <>
-          <Sticks order={1} from={CENTER_R * 0.9} to={BOND_L - 0.018} />
-          <group position={[0, BOND_L, 0]}>
-            <Ball el={null} r={outerR(null)} />
-          </group>
-        </>
-      ) : (
-        <LonePair from={CENTER_R * 0.92} />
-      )}
+const JoinedAtom = () => (
+  <>
+    <Sticks order={1} from={CENTER_R * 0.9} to={BOND_L - 0.018} />
+    <group position={[0, BOND_L, 0]}>
+      <Ball el={null} r={outerR(null)} />
     </group>
-  );
-}
+  </>
+);
 
 // ---------------------------------------------------------------- one molecule
 
@@ -180,11 +219,11 @@ function BondPick({ at, children }: { at: number; children: React.ReactNode }) {
   );
 }
 
-export function OneMolecule({ id, arrows, field, signs, clickable, turned }: { id: MoleculeId; arrows: readonly Arrow[]; field: boolean; signs: boolean; clickable: boolean; turned: React.RefObject<Turned> }) {
+export function OneMolecule({ id, arrows, field, signs, clickable }: { id: MoleculeId; arrows: readonly Arrow[]; field: boolean; signs: boolean; clickable: boolean }) {
   const m = moleculeOf(id);
   const lean = useMemo(() => (field && isPolar(m) ? v(netDipole(m)) : null), [field, m]);
   return (
-    <Turning turned={turned} rest={m.bonds.length + m.pairs} lean={lean}>
+    <Turning rest={m.bonds.length + m.pairs} field={field} lean={lean}>
       <MoleculeParts m={m} signs={signs} arrows={arrows} clickable={clickable} />
     </Turning>
   );
@@ -218,7 +257,31 @@ function cloudOf(left: El, right: El): Float32Array {
   return out;
 }
 
-export function BondModel({ left, right, signs }: { left: El; right: El; signs: boolean }) {
+/** The atom on the right, coming in from the student's hand or its pad when it's swapped. */
+function SwappedIn({ el, pad, children }: { el: El; pad: THREE.Vector3 | undefined; children: React.ReactNode }) {
+  const ref = useRef<THREE.Group>(null);
+  const was = useRef(el);
+  const still = useMemo(() => reducedMotion(), []);
+  useFrame((_, dt) => {
+    const g = ref.current;
+    if (!g?.parent) return;
+    if (was.current !== el) {
+      was.current = el;
+      const from = hands.dropped?.what === el ? hands.dropped.at : pad;
+      if (from && !still) g.position.copy(g.parent.worldToLocal(from.clone()));
+      hands.dropped = null;
+    }
+    g.position.lerp(aim.set(HALF, 0, 0), still ? 1 : 1 - Math.exp(-Math.min(dt, 0.05) * 5.5));
+  });
+  return (
+    <group ref={ref} position={[HALF, 0, 0]}>
+      {children}
+    </group>
+  );
+}
+
+/** `pad`: where the right atom came from. */
+export function BondModel({ left, right, signs, pad }: { left: El; right: El; signs: boolean; pad: THREE.Vector3 | undefined }) {
   const target = useMemo(() => cloudOf(left, right), [left, right]);
   const still = useMemo(() => reducedMotion(), []);
   const points = useRef<THREE.Points>(null);
@@ -235,24 +298,28 @@ export function BondModel({ left, right, signs }: { left: El; right: El; signs: 
   });
   const strong = puller(left, right);
   const ionic = bondType(left, right) === "ionic";
-  const atom = (el: El, x: number) => {
+  const atom = (el: El) => {
     const r = outerR(el) * 1.25;
     const charge = strong === null ? 0 : strong === el ? -1 : 1;
     return (
-      <group position={[x, 0, 0]}>
+      <>
         <Ball el={el} r={r} mark={ionic && signs ? `${el}${charge === 1 ? "⁺" : "⁻"}` : undefined} />
         {signs && !ionic && charge !== 0 && <Delta charge={charge as 1 | -1} r={r} />}
-      </group>
+      </>
     );
   };
   return (
-    <group scale={1.25}>
-      {atom(left, -HALF)}
-      {atom(right, HALF)}
-      <points ref={points} geometry={geometry} frustumCulled={false}>
-        <pointsMaterial color="#123a8c" size={0.0034} transparent opacity={0.75} depthWrite={false} toneMapped={false} />
-      </points>
-    </group>
+    <Turning rest={2}>
+      <group scale={1.25}>
+        <group position={[-HALF, 0, 0]}>{atom(left)}</group>
+        <SwappedIn el={right} pad={pad}>
+          {atom(right)}
+        </SwappedIn>
+        <points ref={points} geometry={geometry} frustumCulled={false} raycast={() => null}>
+          <pointsMaterial color={HOLO.light} size={0.0042} transparent opacity={0.6} depthWrite={false} blending={THREE.AdditiveBlending} toneMapped={false} />
+        </points>
+      </group>
+    </Turning>
   );
 }
 
@@ -285,6 +352,7 @@ export function PairModel({ id, turn, heated, temp }: { id: MoleculeId; turn: nu
   const body = useRef<THREE.Group>(null);
   const pick = usePick("second", body);
   const london = !isPolar(m);
+  const made = useMade(() => ({ cloud: new THREE.SphereGeometry(0.085, 40, 24), light: globeMaterial(HOLO.light, 1.1) }));
   // Where the force's dashes start and end: the skins of the two atoms facing each other.
   const single = m.bonds.find((_, i) => v(bondDirections(m).atoms[i]).dot(front) > 0.98);
   const reachLeft = (single ? BOND_L + outerR(single.to) : london ? 0.045 : 0.075) * PAIR_SCALE + 0.004;
@@ -322,7 +390,7 @@ export function PairModel({ id, turn, heated, temp }: { id: MoleculeId; turn: nu
     }
   });
   return (
-    <>
+    <Turning rest={2}>
       <group ref={left} quaternion={leftQ} scale={PAIR_SCALE}>
         <MoleculeParts m={m} signs={!london} />
       </group>
@@ -338,10 +406,7 @@ export function PairModel({ id, turn, heated, temp }: { id: MoleculeId; turn: nu
       {london && (
         <group ref={clouds}>
           {[-1, 1].map((k) => (
-            <mesh key={k} position={[k * PAIR_X.none, 0, 0]} renderOrder={3}>
-              <sphereGeometry args={[0.085, 32, 20]} />
-              <meshBasicMaterial color="#1b4fb0" transparent opacity={0.17} depthWrite={false} toneMapped={false} />
-            </mesh>
+            <mesh key={k} position={[k * PAIR_X.none, 0, 0]} geometry={made.cloud} material={made.light} renderOrder={3} raycast={() => null} />
           ))}
         </group>
       )}
@@ -349,10 +414,10 @@ export function PairModel({ id, turn, heated, temp }: { id: MoleculeId; turn: nu
         {Array.from({ length: 6 }, (_, i) => (
           <mesh key={i} rotation={[0, 0, Math.PI / 2]} renderOrder={5}>
             <capsuleGeometry args={[0.0022, 0.0035, 4, 10]} />
-            <meshBasicMaterial color="#ffc22e" transparent depthTest={false} toneMapped={false} />
+            <meshBasicMaterial color={HOLO.gold} transparent depthTest={false} toneMapped={false} />
           </mesh>
         ))}
       </group>
-    </>
+    </Turning>
   );
 }

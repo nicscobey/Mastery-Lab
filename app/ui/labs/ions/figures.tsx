@@ -1,5 +1,6 @@
 "use client";
 
+import { ARROW, EDGE, INK, PANEL, SOFT } from "../guided/ink";
 import { RULES, ionOf, ionText, ionsOf, isSoluble, lookOf, mix, netText, pairOf, solutionOf, spectators, times, type Compound, type IonCount, type IonId, type Mix, type SolutionId } from "@/lib/labs/ions/chem";
 import type { Bench } from "@/lib/labs/guided/engine";
 import type { Stage } from "@/lib/labs/ions/stage";
@@ -43,9 +44,6 @@ export const mixRows = (b: Bench<Stage>, keep: (p: readonly SolutionId[]) => boo
     }),
 });
 
-const INK = "#1f2d3d";
-const ARROW = "#0a6ed1";
-const SOFT = "#5d6b7a";
 function Head({ id }: { id: string }) {
   return (
     <defs>
@@ -70,7 +68,7 @@ function Split({ c, ask }: { c: Compound; ask: boolean }) {
       <Head id="split-head" />
       {sides.map(({ id, n, x, name }) => (
         <g key={id}>
-          <rect x={x - 58} y={8} width={116} height={46} rx={10} fill="#f1f5f9" stroke="#cbd5e1" />
+          <rect x={x - 58} y={8} width={116} height={46} rx={10} fill={PANEL} stroke={EDGE} />
           <text x={x} y={40} textAnchor="middle" fontSize={26} fontWeight={700} fill={INK}>
             {name}
             {n > 1 && (

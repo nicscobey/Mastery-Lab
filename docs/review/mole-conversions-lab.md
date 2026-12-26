@@ -10,7 +10,7 @@ Nothing in the app opens it, so nothing changes for anyone. The design is
 2. **The particle counter isn't a real instrument.** Salty says so.
 3. **Buttons as well as objects:** − and + for each size of scoop.
 4. **One run, no trials.** The dots at the top left are the six parts.
-5. **Answers are on a card beside the bench**, not in the notebook, which
+5. **Answers are on a card beside the table**, not in the notebook, which
    fills itself in.
 
 ## Decisions
@@ -66,7 +66,7 @@ The report shows both the first and the latest.
 
 ## Hand test
 
-1. Open it and choose **Guided, with Salty**. Fill the first frame with
+1. Open it and choose **Guided, with Salty**. Fill the first box with
    aluminum. Is it clear what one mole is?
 2. In part 2, do the arrows make water's molar mass clear?
 3. In part 3, choose the wrong conversion factor on purpose. Does seeing the

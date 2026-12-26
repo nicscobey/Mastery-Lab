@@ -8,20 +8,12 @@ import type { Equipment } from "../types";
 // and in the hand, the same model. Origin at its tip, y up its length.
 
 /**
- * The dropper grip was fitted with the pinch running front to back; the
- * dropper is round, so turning the grip about its axis keeps the fit. A
- * quarter turn puts the back of the hand toward the student, the thumb on
- * the right and the index finger on the left, so the bulb shows between
- * them from the bench, the bottles and the titration close-up.
- */
-export const DROPPER_GRIP_TURN = -Math.PI / 2;
-const aboutDropper = (v: THREE.Vector3) => v.applyAxisAngle(new THREE.Vector3(0, 1, 0), DROPPER_GRIP_TURN);
-
-/**
  * `dropper.pinch`: the bulb between the pads of the thumb and index finger,
  * from opposite sides (hand-pose.ts, DROPPER). Held at curl 0.8, the pads on
  * the rubber; a squeeze (curl 1) presses them in and the bulb squashes to
- * match (squeezeOf). Measured in lib/labs/titration/test/dropper-grip.test.ts
+ * match (squeezeOf). The hand comes in from the student's right, its back
+ * up and the other fingers tucked away behind the bulb, so the glass and its
+ * drops stay in sight below it. Measured in lib/labs/titration/test/dropper-grip.test.ts
  * and hand-fit.test.ts.
  */
 export const DROPPER_PINCH: FittedGrip = {
@@ -33,8 +25,8 @@ export const DROPPER_PINCH: FittedGrip = {
   squeeze: squeezeOf,
   place: {
     kind: "held",
-    hand: { fingers: aboutDropper(new THREE.Vector3(0.447, -0.887, 0.118)), back: aboutDropper(new THREE.Vector3(0.778, 0.627, 0.041)) },
-    offset: new THREE.Vector3(-0.1015, -0.1813, -0.0368),
+    hand: { fingers: new THREE.Vector3(-0.6841, -0.2420, -0.6881), back: new THREE.Vector3(-0.1694, 0.9703, -0.1728) },
+    offset: new THREE.Vector3(-0.1433, -0.1331, -0.031),
   },
 };
 

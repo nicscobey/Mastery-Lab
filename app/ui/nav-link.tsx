@@ -199,7 +199,8 @@ function CurrentNavItems(props: ItemsProps) {
 /**
  * What the navigation shows while the role is still loading: only what
  * everyone has (Home), then a grey bar where the classes link will go,
- * so nothing appears and then disappears.
+ * so nothing appears and then disappears. Slim: the square keeps to the top, as
+ * in menuItemClass: centered, it moved up 10px when the bar under it arrived.
  */
 export function NavPlaceholder({ slim = false }: { slim?: boolean }) {
   return (
@@ -208,7 +209,7 @@ export function NavPlaceholder({ slim = false }: { slim?: boolean }) {
       <span
         aria-hidden="true"
         data-testid="nav-placeholder"
-        className={slim ? "flex min-h-13 flex-col items-center justify-center gap-2" : "flex min-h-11 items-center gap-3 px-3"}
+        className={slim ? "flex min-h-13 flex-col items-center gap-2 py-1.5" : "flex min-h-11 items-center gap-3 px-3"}
       >
         <span className="size-5 shrink-0 rounded bg-white/20" />
         <span className={`h-3 ${slim ? "w-12" : "w-24"} rounded bg-white/20`} />

@@ -1,6 +1,5 @@
 "use client";
 
-import { RoundedBox } from "@react-three/drei";
 import { useFrame } from "@react-three/fiber";
 import { useEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
@@ -8,6 +7,7 @@ import { usePick } from "../shell/pick";
 import { useMaterial } from "../shell/stage/materials";
 import { labelTexture } from "../shell/stage/textures";
 import { VIEWER } from "./places";
+import { RoundedBox } from "../shell/stage/rounded-box";
 
 // The viewer every guided lab has: a wide window that shows what's too small
 // to see, and three displays under it that say what's in the window. And the

@@ -4,6 +4,7 @@ import { readTrial, type Stage } from "@/lib/labs/gas/gas";
 import type { Card, Letter } from "@/lib/labs/gas/steps";
 import type { Bench } from "@/lib/labs/guided/engine";
 import type { Rows } from "../guided/kit";
+import { ARROW as BLUE, GOOD, INK, PANEL, SOFT, UP as RED } from "../guided/ink";
 import { Table } from "../guided/notebook";
 
 // The pictures on the cards: what's been tried, what goes up and down
@@ -36,10 +37,6 @@ export function GasFigure({ card, bench }: { card: Card; bench: Bench<Stage> }) 
   }
 }
 
-const INK = "#1f2d3d";
-const BLUE = "#0a6ed1";
-const RED = "#b3261e";
-const SOFT = "#5d6b7a";
 const NAME: Record<Letter, string> = { P: "Pressure", V: "Volume", T: "Temperature", n: "Moles" };
 const LAW = { TP: "Gay-Lussac's law", TV: "Charles's law", VP: "Boyle's law" } as const;
 
@@ -52,7 +49,7 @@ export function Pair({ held, pairs }: { held: Letter; pairs: "TP" | "TV" | "VP" 
     const second = together ? up : !up;
     return (
       <g>
-        <rect x={6} y={y - 25} width={308} height={50} rx={10} fill="#f4f7fa" />
+        <rect x={6} y={y - 25} width={308} height={50} rx={10} fill={PANEL} />
         {arrow(28, y, up)}
         <text x={44} y={y + 5} fontSize={14.5} fontWeight={700} fill={INK}>
           {NAME[a]}
@@ -114,7 +111,7 @@ function Law({ card }: { card: Extract<Card, { show: "law" }> }) {
       </text>
       {known.map((l, i) => (
         <g key={l}>
-          <rect x={chipX(i) - 46} y={24} width={92} height={28} rx={14} fill="#fff4cf" stroke="#d9b13b" />
+          <rect x={chipX(i) - 46} y={24} width={92} height={28} rx={14} fill={PANEL} stroke="#d9b13b" />
           <text x={chipX(i)} y={43} textAnchor="middle" fontSize={14} fontWeight={700} fill={INK}>
             {l} = {given[l]}
           </text>
@@ -136,7 +133,7 @@ function Law({ card }: { card: Extract<Card, { show: "law" }> }) {
       {bottom.map(spot)}
       {between(bottom, 156)}
       {answer && (
-        <text x={188} y={183} textAnchor="middle" fontSize={16} fontWeight={700} fill="#006b30">
+        <text x={188} y={183} textAnchor="middle" fontSize={16} fontWeight={700} fill={GOOD}>
           = {answer}
         </text>
       )}
@@ -159,8 +156,8 @@ function CanPicture() {
       <text x={240} y={14} textAnchor="middle" fontSize={13} fontWeight={700} fill={INK}>
         After
       </text>
-      <rect x={52} y={26} width={56} height={76} rx={5} fill="#e8eef4" stroke={INK} strokeWidth={2} />
-      <path d="M222 26 L258 28 L248 46 L255 62 L246 80 L254 102 L226 102 L234 82 L226 62 L234 46 Z" fill="#e8eef4" stroke={INK} strokeWidth={2} strokeLinejoin="round" />
+      <rect x={52} y={26} width={56} height={76} rx={5} fill={PANEL} stroke={INK} strokeWidth={2} />
+      <path d="M222 26 L258 28 L248 46 L255 62 L246 80 L254 102 L226 102 L234 82 L226 62 L234 46 Z" fill={PANEL} stroke={INK} strokeWidth={2} strokeLinejoin="round" />
       {[44, 64, 84].flatMap((y) => [push(14, 46, y, BLUE), push(146, 114, y, BLUE), push(76, 58, y, RED), push(84, 102, y, RED), push(182, 216, y, BLUE), push(298, 264, y, BLUE)])}
       <text x={80} y={121} textAnchor="middle" fontSize={12} fill={SOFT}>
         The pushes match.
@@ -169,7 +166,7 @@ function CanPicture() {
         Only the air pushes.
       </text>
       <text x={160} y={139} textAnchor="middle" fontSize={11.5} fill={SOFT}>
-        <tspan fill={BLUE} fontWeight={700}>Blue:</tspan> air outside, 1 atm. <tspan fill={RED} fontWeight={700}>Red:</tspan> vapor inside.
+        <tspan fill={BLUE} fontWeight={700}>Blue:</tspan> air outside, 1 atm. <tspan fill={RED} fontWeight={700}>Orange:</tspan> vapor inside.
       </text>
     </svg>
   );

@@ -67,3 +67,58 @@ test("free play doesn't build Salty at all", async ({ page }) => {
   await expect(page.getByTestId("lab-start")).toBeEnabled({ timeout: 120_000 });
   expect(await builds(page)).toEqual({ count: 0, worker: 0, page: 0 });
 });
+
+const quality = (page: Page) => page.evaluate(() => (window as unknown as { __labState: { quality: string } }).__labState.quality);
+
+test("Auto picks its graphics behind the loading card, builds Salty once, and remembers the level", async ({ page }) => {
+  test.setTimeout(240_000);
+  await page.addInitScript(() => {
+    // A computer Auto thinks well of (8 cores), that then draws 15 frames a second.
+    Object.defineProperty(navigator, "hardwareConcurrency", { get: () => 8 });
+    Object.defineProperty(navigator, "deviceMemory", { get: () => 8 });
+    const next = window.requestAnimationFrame.bind(window);
+    window.requestAnimationFrame = (f) => next(() => void setTimeout(() => f(performance.now()), 50));
+    window.localStorage.setItem("lab.graphics", "auto");
+  });
+  await page.goto("/labs/titration/lab?mode=guided&preview=1&dev=1");
+  await expect(page.getByTestId("enter-lab")).toBeVisible({ timeout: 90_000 });
+  expect(await quality(page)).not.toBe("low");
+  await page.getByTestId("enter-lab").click();
+  await expect(page.getByTestId("lab-start")).toBeEnabled({ timeout: 180_000 });
+  expect(await quality(page)).toBe("low");
+  expect(await builds(page)).toEqual({ count: 1, worker: 1, page: 0 });
+  await page.getByTestId("lab-start").click();
+  await expect.poll(() => saltyInLab(page), { timeout: 30_000 }).toBe(true);
+  // The next lab starts there.
+  await page.reload();
+  await expect(page.getByTestId("enter-lab")).toBeVisible({ timeout: 90_000 });
+  expect(await quality(page)).toBe("low");
+});
+
+test("a level the student chose stays, however slow; the sound is made ready before Start, unless the radio is off", async ({ page }) => {
+  test.setTimeout(240_000);
+  await page.addInitScript(() => {
+    const next = window.requestAnimationFrame.bind(window);
+    window.requestAnimationFrame = (f) => next(() => void setTimeout(() => f(performance.now()), 50));
+    window.localStorage.setItem("lab.graphics", "medium");
+    const w = window as unknown as { __soundAsked: number };
+    w.__soundAsked = 0;
+    const ask = MediaDevices.prototype.enumerateDevices;
+    MediaDevices.prototype.enumerateDevices = function () {
+      w.__soundAsked += 1;
+      return ask.call(this);
+    };
+  });
+  const asked = () => page.evaluate(() => (window as unknown as { __soundAsked: number }).__soundAsked);
+  await page.goto("/labs/titration/lab?mode=guided&preview=1&dev=1");
+  await expect(page.getByTestId("enter-lab")).toBeVisible({ timeout: 90_000 });
+  await expect.poll(asked).toBeGreaterThan(0);
+  await page.getByTestId("enter-lab").click();
+  await expect(page.getByTestId("lab-start")).toBeEnabled({ timeout: 180_000 });
+  expect(await quality(page)).toBe("medium");
+  await page.evaluate(() => window.localStorage.setItem("lab.radio", "off"));
+  await page.goto("/labs/titration/lab?mode=guided&preview=1&dev=1");
+  await expect(page.getByTestId("enter-lab")).toBeVisible({ timeout: 90_000 });
+  await page.waitForTimeout(1000);
+  expect(await asked()).toBe(0);
+});

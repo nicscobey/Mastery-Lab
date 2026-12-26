@@ -56,6 +56,8 @@ A guided titration run has 8 readings. Each one means clicking the burette, goin
 
 ## The shared lab screen
 
+**The student's arms** (Nic, 2026-12-25): wherever a lab shows them, the left arm comes from the lower left corner and the right arm from the lower right, as from the student's own shoulders. Fading out along the arm is fine. How: `docs/labs/lab-framework.md` §9.
+
 Every lab opens full screen in the same room, and every control has one fixed home. Panels stay small and appear only when they're useful, so the bench fills the view.
 
 | Place | What's there |

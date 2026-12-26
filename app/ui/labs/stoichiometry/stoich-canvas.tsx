@@ -1,10 +1,12 @@
 "use client";
 
-import { useCallback, useMemo } from "react";
+import { Suspense, useCallback, useMemo, useRef } from "react";
 import * as THREE from "three";
 import { balanceShows, variantOf, type Bench } from "@/lib/labs/stoichiometry/model";
 import { Balance } from "../equipment/balance/model";
+import { Goggles, gogglesReach } from "../equipment/goggles/put-on";
 import type { CameraGoal, Orbit, OrbitLimits } from "../shell/camera-rig";
+import { BenchHands } from "../shell/hands/bench-hands";
 import { LabMonitor, SCREEN_AT, monitorView, type ScreenTable } from "../shell/monitor";
 import { RadioProp } from "../shell/radio/radio-prop";
 import type { SaltyCue } from "../shell/salty/salty-on-stage";
@@ -13,7 +15,7 @@ import { PointerArrow, PulseRing } from "../shell/stage/pointer-arrow";
 import type { Quality } from "../shell/stage/quality";
 import { LabStage } from "../shell/stage/stage";
 import { ACID_BOTTLE, BALANCE_RIGHT, DISH, DISH_SPOTS, HOT_PLATE, SPOTS, type Mark } from "./bench-layout";
-import { AcidBottle, CoolingMat, EvaporatingDish, Goggles, HotPlate, PowderJar } from "./bench-props";
+import { AcidBottle, CoolingMat, EvaporatingDish, HotPlate, PowderJar, onItsWay } from "./bench-props";
 
 // Stoichiometry on the shared lab stage: the same room, light, camera, Salty
 // and radio as titration. This file brings its equipment, and says where the
@@ -54,6 +56,8 @@ export function StoichCanvas(props: {
   bench: Bench;
   view: StoichView;
   byTongs: boolean;
+  /** The goggles are over the student's eyes. */
+  onGogglesOn: () => void;
   quality: Quality;
   onDecline: () => void;
   fpsRef: React.RefObject<HTMLSpanElement | null>;
@@ -67,8 +71,13 @@ export function StoichCanvas(props: {
   screen: React.ReactNode;
 }) {
   const { bench, view, mark } = props;
+  const wanted = view;
   const v = variantOf(bench);
+  const seen = useRef(view);
   const goal = useCallback((): CameraGoal => {
+    // It stays to see the hand take the dish or the goggles, then goes with them.
+    if (!onItsWay.reaching && !gogglesReach.on) seen.current = wanted;
+    const view = seen.current;
     const at = view === "computer" ? monitorView() : VIEWS[view];
     const shape = typeof window === "undefined" || view === "computer" ? 2 : window.innerWidth / window.innerHeight;
     // A narrow screen (a phone) steps back and looks straight at the thing: the cards are above it, not beside it.
@@ -82,10 +91,18 @@ export function StoichCanvas(props: {
     if (shape < 0.8 && view === "balance") target.x = SPOTS.balance.x + 0.05;
     const pos = at.pos.clone().sub(at.target).multiplyScalar(narrow).add(target);
     return { pos, target, focusRange: FOCUS_RANGE[view] };
-  }, [view]);
+  }, [wanted]);
   const shows = balanceShows(bench);
   const text = shows.showing.toFixed(2);
-  const reading = useMemo(() => () => ({ text, steady: shows.steady }), [text, shows.steady]);
+  // What's in the hand isn't on the pan yet.
+  const landed = useRef({ text, steady: shows.steady });
+  const reading = useMemo(
+    () => () => {
+      if (!onItsWay.dish && !onItsWay.powder) landed.current = { text, steady: shows.steady };
+      return landed.current;
+    },
+    [text, shows.steady],
+  );
   const targets = useMemo(() => targetsFor({ dishAt: bench.dishAt } as Bench), [bench.dishAt]);
   return (
     <LabStage
@@ -96,17 +113,25 @@ export function StoichCanvas(props: {
       onDecline={props.onDecline}
       fpsRef={props.fpsRef}
       onReady={props.onReady}
-      afterCamera={props.readingBox && <ScreenAnchor at={BALANCE_RIGHT} el={props.readingBox} dx={150} dy={60} />}
+      afterCamera={
+        <>
+          <Goggles at={SPOTS.goggles} yaw={Math.PI - 0.5} worn={bench.goggles} onWorn={props.onGogglesOn} />
+          <Suspense fallback={null}>
+            <BenchHands resting={view === "overview"} />
+          </Suspense>
+          {props.readingBox && <ScreenAnchor at={BALANCE_RIGHT} el={props.readingBox} dx={150} dy={60} />}
+        </>
+      }
     >
-      <group position={SPOTS.balance}>
-        <Balance x={0} z={0} reading={reading} boat={null} />
-      </group>
       <PowderJar formula={v.formula} name={v.name} scoops={bench.scoops} dishAt={bench.dishAt} />
       <HotPlate bench={bench} />
       <AcidBottle acidMol={bench.acidMol} dishAt={bench.dishAt} />
       <CoolingMat />
       <EvaporatingDish bench={bench} byTongs={props.byTongs} />
-      {!bench.goggles && <Goggles />}
+      {/* After what's put on it, which says when it's there. */}
+      <group position={SPOTS.balance}>
+        <Balance x={0} z={0} reading={reading} boat={null} />
+      </group>
       <LabMonitor live={view === "computer"} table={props.table}>
         {props.screen}
       </LabMonitor>

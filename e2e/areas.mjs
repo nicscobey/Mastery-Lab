@@ -67,6 +67,7 @@ export const SPEC_PAGES = {
   '36-density-lab': ['classes/*/units/**', 'labs/**', 'classes/*/labs/*/**'],
   '37-lab-fast-start': ['labs/*/lab/**'],
   '38-lab-controls': ['labs/*/lab/**'],
+  '38-lab-touch': ['labs/*/lab/**'],
   '39-first-version-labs': ['labs/**'],
   '39-every-lab': ['labs/*/lab/**'],
   '40-lab-screens': ['labs/*/lab/**'],

@@ -1,6 +1,6 @@
 # Many schools on one STEMwise (Dec 25, 2026)
 
-Branch `claude/many-schools`, with main `254e3d87` (the first two lessons) merged in. How it works: `docs/many-schools-design.md`.
+Branch `claude/many-schools`, with main `94e83b0c` (the faster labs) merged in. How it works: `docs/many-schools-design.md`.
 
 **Built, not live.** Nic said yes to building it from the drawings (Dec 25). Going live needs
 another yes (Dec 25: "not yet"). This prepares for more schools: no school is added, invited or emailed by it.

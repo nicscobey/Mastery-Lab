@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { isRefused } from "../../core/model";
-import { ELEMENTS, MOST, chargeMark, chargeOf, isotopeText, massNumber, same, shells, signed, valence, type Counts, type Particle } from "../atoms";
+import { ELEMENTS, MOST, TABLE_MASS, chargeMark, chargeOf, isotopeText, massNumber, placeOf, same, shells, signed, valence, type Counts, type Particle } from "../atoms";
 import { BORON, CHLORINE, COPPER, GALLIUM, LITHIUM, SILVER, atomicMass, relativeMass } from "../mass";
-import { apply, initialBench, results, secondTries, stepOf, stumbles, tidy, type Action, type Bench } from "../model";
+import { apply, initialBench, refusalText, results, secondTries, stepOf, stumbles, tidy, type Action, type Bench } from "../model";
 import { PARTS, lookBack, makeSteps, whatsOff, type Field, type LabStep } from "../steps";
 
 const must = (steps: LabStep[], b: Bench, a: Action): Bench => {
@@ -241,4 +241,14 @@ test("a sum typed in a box is worked out", () => {
   for (const t of ["10.01*0.199 + 11.01*0.801", "10.01 × 0.199 + 11.01 x 0.801", "(10.01*19.9+11.01*80.1)/100"]) assert.equal(tidy(f, t), "10.811", t);
   for (const t of ["10.01*", "ten", "5-9", ""]) assert.equal(tidy(f, t), null, t);
   assert.equal(atomicMass(SILVER), "107.87");
+});
+
+test("the periodic table's rows and columns, and a name typed for a symbol costs nothing", () => {
+  assert.deepEqual([1, 2, 3, 8, 11, 18, 19].map((p) => Object.values(placeOf(p)).join()), ["1,1", "1,18", "2,1", "2,16", "3,1", "3,18", "4,1"]);
+  assert.equal(TABLE_MASS.length, ELEMENTS.length);
+  const step = makeSteps(1).find((s) => s.id === "table-read")!;
+  const symbol = step.fields!.find((f) => f.id === "symbol")!;
+  assert.equal(tidy(symbol, "Oxygen"), null);
+  assert.equal(tidy(symbol, "o"), "O");
+  assert.match(refusalText("not_a_symbol"), /one or two letters/);
 });

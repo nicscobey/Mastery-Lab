@@ -3,7 +3,7 @@ import { MOST_DOMAINS, dipolesOf, facingOf, moleculeOf, sameDomains, type Arrow,
 import { onStage, type Stage } from "./stage";
 import { PARTS, arrowsOff, domainsOff, type Field, type LabStep, type PartId } from "./steps";
 
-// The molecule bench, as a pure model: what's in the viewer, what the
+// The molecule lab, as a pure model: what's in the light, what the
 // student has done to it and recorded, and which steps are done. The page
 // asks `apply`, then shows what it says. Steps are done for good, in order.
 
@@ -51,7 +51,7 @@ export type Action =
   | { type: "answer"; given: Record<string, string> }
   /** "Show me how": how to work out each box that isn't right yet. */
   | { type: "how" }
-  /** Free play: put something else in the viewer. */
+  /** Free play: put something else in the light. */
   | { type: "show"; stage: Stage };
 
 export type Refusal = "full" | "none_left" | "card_first" | "not_here" | "face_first" | "not_yet" | "blank" | "not_a_number";
@@ -65,7 +65,7 @@ export function caughtUp(steps: readonly LabStep[], b: Bench): Bench {
 }
 /** The step the bench is on (undefined: all done, or free play with no steps). */
 export const stepOf = (steps: readonly LabStep[], b: Bench): LabStep | undefined => steps.find((s) => !b.done.includes(s.id));
-/** Locked while a card is being filled in: what's in the viewer is what the card asks about. */
+/** Locked while a card is being filled in: what's in the light is what the card asks about. */
 export const isLocked = (step: LabStep | undefined) => !!step?.fields;
 
 const refuse = (refused: Refusal): Refused<Refusal> => ({ refused, events: [] });
@@ -194,7 +194,7 @@ export function apply(steps: readonly LabStep[], b: Bench, a: Action): Applied<B
       const over = step.final || step.fields.every((f) => next[f.id].right);
       let state: Bench = { ...b, answers: { ...b.answers, [step.id]: next } };
       if (over) state = finish(steps, state, step);
-      // Once it's answered, the viewer shows it: the arrows, and the molecule in the field.
+      // Once it's answered, the hologram shows it: the arrows, and the molecule in the field.
       if (over && step.prove && s.kind === "molecule") state = { ...state, stage: { ...s, arrows: dipolesOf(moleculeOf(s.id)), field: true } };
       return { state, events };
     }
@@ -221,7 +221,7 @@ export function refusalText(no: Refusal, a: Action): string {
     case "none_left":
       return `There are no ${"what" in a && a.what === "pairs" ? "lone pairs" : "atoms"} left to take away.`;
     case "card_first":
-      return "Finish the card first. It's asking about what's in the viewer now.";
+      return "Finish the card first. It's asking about what's in the light now.";
     case "face_first":
       return "They aren't holding on to each other yet. Turn the right molecule until opposite charges face.";
     case "not_yet":

@@ -53,7 +53,10 @@ export function SaveNote({ note, status }: { note: SaveNoteKind; status: SyncSta
       ) : status === "ended" ? (
         "This attempt has already been handed in, so changes here aren't saved."
       ) : note === "preview" ? (
-        "Preview: nothing is saved."
+        // One word on a phone, so it stays clear of the Notebook button.
+        <span className="whitespace-nowrap">
+          Preview<span className="max-sm:sr-only">: nothing is saved.</span>
+        </span>
       ) : (
         "Can't reach the server: your progress isn't being saved."
       )}

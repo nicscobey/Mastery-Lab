@@ -1,8 +1,8 @@
 import { dipolesOf, moleculeOf, type Arrow, type Domains, type El, type MoleculeId } from "./chem";
 
-// What the molecule viewer can hold: the four things the lab looks at.
+// What the hologram table can show: the four things the lab looks at.
 
-/** What's in the viewer. */
+/** What's in the light. */
 export type Stage =
   /** A center atom, to join atoms and lone pairs to. */
   | { kind: "shape"; domains: Domains }

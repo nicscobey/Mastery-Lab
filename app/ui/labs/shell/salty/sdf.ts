@@ -10,6 +10,9 @@ import * as THREE from "three";
 export type Sdf = (x: number, y: number, z: number) => number;
 export type V3 = [number, number, number];
 
+/** The length of a vector. Math.hypot does the same some ten times slower, and sculpting Salty asks for millions. */
+export const length3 = (x: number, y: number, z: number) => Math.sqrt(x * x + y * y + z * z);
+
 /** Ellipsoid (a close approximation of the true distance, after Inigo Quilez). */
 export function ellipsoid(c: V3, r: V3): Sdf {
   const [cx, cy, cz] = c;
@@ -18,8 +21,8 @@ export function ellipsoid(c: V3, r: V3): Sdf {
     const px = x - cx;
     const py = y - cy;
     const pz = z - cz;
-    const k0 = Math.hypot(px / rx, py / ry, pz / rz);
-    const k1 = Math.hypot(px / (rx * rx), py / (ry * ry), pz / (rz * rz));
+    const k0 = length3(px / rx, py / ry, pz / rz);
+    const k1 = length3(px / (rx * rx), py / (ry * ry), pz / (rz * rz));
     return k1 === 0 ? -Math.min(rx, ry, rz) : (k0 * (k0 - 1)) / k1;
   };
 }
@@ -52,7 +55,7 @@ export function roundCone(a: V3, b: V3, ra: number, rb: number): Sdf {
   };
 }
 
-export const sphere = (c: V3, r: number): Sdf => (x, y, z) => Math.hypot(x - c[0], y - c[1], z - c[2]) - r;
+export const sphere = (c: V3, r: number): Sdf => (x, y, z) => length3(x - c[0], y - c[1], z - c[2]) - r;
 
 /** Smooth union: blends within k of where the shapes meet. */
 export function smin(a: number, b: number, k: number) {
@@ -69,6 +72,24 @@ export function scaled(sdf: Sdf, c: V3, s: V3): Sdf {
 
 /** Mirrors a shape across x = 0 (both sides of a face). */
 export const mirrored = (sdf: Sdf): Sdf => (x, y, z) => sdf(Math.abs(x), y, z);
+
+/** How much of a field's distance is sure to be free (blends and squashed shapes make it a little wrong). */
+const SURE = 0.5;
+
+/**
+ * The first of `steps` equal steps out to `far` that is outside a shape, and
+ * the step before it. `inside(t)` is how deep the ray is at t. Deep inside,
+ * the surface is a way off, so the steps before it needn't be looked at.
+ */
+export function firstExit(inside: (t: number) => number, far: number, steps: number): [lo: number, hi: number] {
+  for (let s = 1; s <= steps; ) {
+    const t = (s / steps) * far;
+    const depth = inside(t);
+    if (depth < 0) return [((s - 1) / steps) * far, t];
+    s += Math.max(1, Math.floor((depth * SURE * steps) / far));
+  }
+  return [0, far];
+}
 
 export type Surface = {
   geometry: THREE.BufferGeometry;
@@ -111,24 +132,16 @@ export function meshSdf(sdf: Sdf, origin: V3, maxRadius: number, segments: numbe
         let dx = nAxis[0] + uAxis[0] * a + vAxis[0] * b;
         let dy = nAxis[1] + uAxis[1] * a + vAxis[1] * b;
         let dz = nAxis[2] + uAxis[2] * a + vAxis[2] * b;
-        const len = Math.hypot(dx, dy, dz);
+        const len = length3(dx, dy, dz);
         dx /= len;
         dy /= len;
         dz /= len;
         // March out to the first exit, then bisect.
-        let lo = 0;
-        let hi = maxRadius;
-        for (let s = 1; s <= steps; s += 1) {
-          const t = (s / steps) * maxRadius;
-          if (sdf(origin[0] + dx * t, origin[1] + dy * t, origin[2] + dz * t) > 0) {
-            hi = t;
-            lo = ((s - 1) / steps) * maxRadius;
-            break;
-          }
-        }
+        const inside = (t: number) => -sdf(origin[0] + dx * t, origin[1] + dy * t, origin[2] + dz * t);
+        let [lo, hi] = firstExit(inside, maxRadius, steps);
         for (let k = 0; k < 22; k += 1) {
           const mid = (lo + hi) / 2;
-          if (sdf(origin[0] + dx * mid, origin[1] + dy * mid, origin[2] + dz * mid) > 0) hi = mid;
+          if (inside(mid) < 0) hi = mid;
           else lo = mid;
         }
         const t = (lo + hi) / 2;
@@ -139,7 +152,7 @@ export function meshSdf(sdf: Sdf, origin: V3, maxRadius: number, segments: numbe
         let gx = sdf(px + e, py, pz) - sdf(px - e, py, pz);
         let gy = sdf(px, py + e, pz) - sdf(px, py - e, pz);
         let gz = sdf(px, py, pz + e) - sdf(px, py, pz - e);
-        const gl = Math.hypot(gx, gy, gz) || 1;
+        const gl = length3(gx, gy, gz) || 1;
         gx /= gl;
         gy /= gl;
         gz /= gl;

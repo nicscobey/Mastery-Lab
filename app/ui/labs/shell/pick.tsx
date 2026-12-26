@@ -196,7 +196,7 @@ export function PickLabel() {
   return (
     <group ref={group}>
       {labels && (
-        <Html center zIndexRange={[25, 21]} pointerEvents="none">
+        <Html center zIndexRange={[25, 21]} pointerEvents="none" wrapperClass="pointer-events-none">
           <span
             className={`block -translate-y-full rounded-full px-3 py-1 text-xs font-semibold whitespace-nowrap shadow-lg ${lit === "focus" ? "bg-brand-700 text-white ring-2 ring-sky-300" : "bg-slate-900/85 text-white"}`}
             data-testid="pick-label"

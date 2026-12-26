@@ -4,6 +4,7 @@ import { useProgress } from "@react-three/drei";
 import { useFrame } from "@react-three/fiber";
 import { useEffect, useRef } from "react";
 import { SALTY_ITEM } from "./salty/load";
+import type { Quality } from "./stage/quality";
 
 // The lab takes a few seconds to open: the room's lighting, textures and the
 // gloves download, then Salty is built and the shaders compile. Until it's all
@@ -11,25 +12,54 @@ import { SALTY_ITEM } from "./salty/load";
 // it says the lab is ready, and the student starts when they are.
 //
 // Ready means: nothing is downloading, everything that started has finished,
-// and the lab has drawn a run of frames since (so the first-frame shader
-// compiles and Salty's build are behind us).
+// and the lab has since drawn a run of frames without compiling a shader (so
+// the first-frame compiles and Salty's build are behind us).
 
-/** Frames to draw, with nothing loading, before the lab counts as ready. */
-const SETTLE_FRAMES = 24;
+/**
+ * Frames to draw, with nothing loading and no new shader compiled, before the
+ * lab counts as ready. (A plain count of 24 was over a second and a half's
+ * wait on a slow computer, after everything was done.)
+ */
+const SETTLE_FRAMES = 8;
 /** If nothing ever reports loading (all cached), ready after this long anyway. */
 const FALLBACK_SECONDS = 8;
 
 /** Inside the canvas: calls onReady once the lab has loaded and settled. */
-export function ReadyProbe({ onReady }: { onReady: () => void }) {
+/** The slowest a lab may be at its best (seconds a frame) before it's too much for this computer: 40 frames a second, as in stage.tsx. */
+const TOO_SLOW = 1 / 40;
+/** Frames in a row, with no shader compiled, that are enough to tell. */
+const TELLING_FRAMES = 6;
+
+/**
+ * Reports once the lab has loaded and drawn steadily for a few frames. On the
+ * way there, `onSlow` is asked once for each graphics level, if even the
+ * quickest of a few steady frames was too slow: on Auto, the graphics step
+ * down before the student sees the lab.
+ */
+export function ReadyProbe({ quality, onSlow, onReady }: { quality: Quality; onSlow: () => void; onReady: () => void }) {
   const calm = useRef(0);
   const elapsed = useRef(0);
+  const programs = useRef(0);
+  const steady = useRef(0);
+  const best = useRef(Infinity);
+  const asked = useRef<Quality | null>(null);
   const done = useRef(false);
-  useFrame((_, dt) => {
+  useFrame(({ gl }, dt) => {
     if (done.current) return;
     elapsed.current += dt;
     const { active, loaded, total } = useProgress.getState();
     const settled = !active && (total > 0 ? loaded >= total : elapsed.current > FALLBACK_SECONDS);
-    calm.current = settled ? calm.current + 1 : 0;
+    const compiled = gl.info.programs?.length ?? 0;
+    const same = compiled > 0 && compiled === programs.current;
+    programs.current = compiled;
+    calm.current = settled && same ? calm.current + 1 : 0;
+    steady.current = same ? steady.current + 1 : 0;
+    best.current = same ? Math.min(best.current, dt) : Infinity;
+    if (steady.current >= TELLING_FRAMES && best.current > TOO_SLOW && quality !== "low" && asked.current !== quality) {
+      asked.current = quality;
+      onSlow();
+      return;
+    }
     if (calm.current >= SETTLE_FRAMES) {
       done.current = true;
       onReady();

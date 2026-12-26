@@ -6,7 +6,7 @@ import { EQ_IDS, MOST, atomsOf, equationText, isBalanced, isSolved, masses, mist
 import { balanceRules, hintText, onStage, resultText, type Stage, type StageAction } from "../stage";
 import { PARTS, makeSteps, type LabStep } from "../steps";
 import { follow } from "./follow";
-import { ROOM, layoutOf, shapeOf, sizeOf } from "../window";
+import { ROOM, layoutOf, shapeOf, sizeOf } from "../plan";
 
 const act = (steps: LabStep[], b: Bench<Stage>, a: StageAction | CardAction) => apply(balanceRules, steps, b, a);
 const must = (steps: LabStep[], b: Bench<Stage>, a: StageAction | CardAction): Bench<Stage> => {
@@ -73,7 +73,7 @@ test("every shape has the formula's atoms", () => {
   for (const id of EQ_IDS) for (const { formula } of speciesOf(id)) assert.deepEqual(shapeOf(formula).spots.map((s) => s.piece).sort(), piecesOf(formula).sort(), formula);
 });
 
-test("balls stay in the window, don't pile up, and go to their own kind", () => {
+test("balls stay in the light, don't pile up, and go to their own kind", () => {
   for (const id of EQ_IDS)
     for (const n of [speciesOf(id).map(() => 1), solve(id), speciesOf(id).map(() => MOST)]) {
       const { r, balls, outlines } = layoutOf(id, n);

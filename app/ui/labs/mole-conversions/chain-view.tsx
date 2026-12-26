@@ -1,5 +1,6 @@
 "use client";
 
+import { EDGE, GOOD, INK } from "../guided/ink";
 import { amountIn, bottomOf, cancel, nameOf, topOf, unitLeft, unitText, type Chain, type Factor, type Unit } from "@/lib/labs/mole-conversions/chain";
 import { ATOMIC_MASS, capital, formulaOf, mass3, molarMass, partMass, type Formula, type Substance } from "@/lib/labs/mole-conversions/substances";
 
@@ -8,6 +9,8 @@ import { ATOMIC_MASS, capital, formulaOf, mass3, molarMass, partMass, type Formu
 // mass, added up from its formula with the same arrows.
 
 const ORANGE = "#e08a00";
+/** A subscript, and the number it becomes. */
+const COUNT = "var(--fig-count, #7c3aed)";
 
 function Quantity({ amount, unit, crossed, strong = false }: { amount: string; unit: string; crossed: boolean; strong?: boolean }) {
   return (
@@ -112,7 +115,7 @@ export function MolarView({ of, totals, sum }: { of: Formula; totals: readonly s
   const col = w / n;
   const mid = (i: number) => col * i + col / 2;
   const said = of.parts.map(([e, k], i) => `${k} ${e}, ${k} times ${mass3(ATOMIC_MASS[e])}${totals[i] ? ` is ${totals[i]}` : ""}.`).join(" ");
-  const box = (x: number, y: number, wide: number) => <rect x={x - wide / 2} y={y - 16} width={wide} height="22" rx="4" fill="none" stroke="#94a3b8" strokeWidth="1.5" strokeDasharray="4 3" />;
+  const box = (x: number, y: number, wide: number) => <rect x={x - wide / 2} y={y - 16} width={wide} height="22" rx="4" fill="none" stroke={EDGE} strokeWidth="1.5" strokeDasharray="4 3" />;
   return (
     <svg viewBox={`0 0 ${w} 196`} className="mt-2 block h-auto w-full rounded-lg bg-slate-50 ring-1 ring-slate-200" role="img" aria-label={`Molar mass of ${formulaOf(of)}. ${said} ${sum ? `Molar mass: ${sum} grams per mole.` : "Add them for the molar mass."}`} data-testid="molar-view">
       <defs>
@@ -123,18 +126,18 @@ export function MolarView({ of, totals, sum }: { of: Formula; totals: readonly s
       {of.parts.map(([e, k], i) => {
         const x = mid(i);
         return (
-          <g key={e} textAnchor="middle" fill="#0f172a" fontWeight="600">
+          <g key={e} textAnchor="middle" fill={INK} fontWeight="600">
             <text x={x} y="38" fontSize="30" fontWeight="700">
               {e}
               {k > 1 && (
-                <tspan fontSize="20" dy="7" fill="#7c3aed">
+                <tspan fontSize="20" dy="7" fill={COUNT}>
                   {k}
                 </tspan>
               )}
             </text>
             <path d={`M${x} 50 V66`} stroke={ORANGE} strokeWidth="2.25" fill="none" markerEnd="url(#molar-arrow)" />
             <text x={x} y="86" fontSize="16">
-              <tspan fill="#7c3aed">{k}</tspan> × {mass3(ATOMIC_MASS[e])}
+              <tspan fill={COUNT}>{k}</tspan> × {mass3(ATOMIC_MASS[e])}
             </text>
             <path d={`M${x} 93 V108`} stroke={ORANGE} strokeWidth="2.25" fill="none" markerEnd="url(#molar-arrow)" />
             {totals[i] ? (
@@ -155,13 +158,13 @@ export function MolarView({ of, totals, sum }: { of: Formula; totals: readonly s
       })}
       {n > 1 && <path d={`M${w / 2} 145 V160`} stroke={ORANGE} strokeWidth="2.25" fill="none" markerEnd="url(#molar-arrow)" />}
       {sum ? (
-        <text x={w / 2} y="182" textAnchor="middle" fontSize="19" fontWeight="700" fill="#006b30">
+        <text x={w / 2} y="182" textAnchor="middle" fontSize="19" fontWeight="700" fill={GOOD}>
           {sum} g/mol
         </text>
       ) : (
         <>
           {box(w / 2 - 22, 181, 84)}
-          <text x={w / 2 + 28} y="182" fontSize="16" fontWeight="600" fill="#0f172a">
+          <text x={w / 2 + 28} y="182" fontSize="16" fontWeight="600" fill={INK}>
             g/mol
           </text>
         </>

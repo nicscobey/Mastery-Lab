@@ -1,17 +1,21 @@
 "use client";
 
 import { ContactShadows, Environment, PerformanceMonitor } from "@react-three/drei";
-import { Canvas, useFrame } from "@react-three/fiber";
+import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { DepthOfField, EffectComposer, N8AO, Vignette } from "@react-three/postprocessing";
-import type { DepthOfFieldEffect } from "postprocessing";
-import { Suspense, useMemo, useRef } from "react";
+import type { DepthOfFieldEffect, EffectComposer as Composer } from "postprocessing";
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
 import { CameraRig, type CameraGoal, type Orbit, type OrbitLimits } from "../camera-rig";
 import { ReadyProbe } from "../lab-loading";
 import { PickLabel } from "../pick";
 import { Room, preloadRoom } from "../room/room";
+import type { SaltyStand } from "../salty/salty";
 import { SaltyOnStage, type SaltyCue } from "../salty/salty-on-stage";
+import { CompileAhead } from "./compile-ahead";
+import { GlassArea } from "./glass-area";
 import { HANDS_LAYER, SALTY_LAYER } from "./layers";
+import { LeanEffects } from "./lean-effects";
 import { isRich, type Quality } from "./quality";
 
 // The stage every lab is played on (docs/labs/unified-lab-ux.md): the
@@ -69,16 +73,38 @@ export type LabStageProps = {
   afterCamera?: React.ReactNode;
   /** The room's own wash bottle on the bench (decor); off for a lab that has a wash bottle of its own there. */
   benchBottle?: boolean;
+  /**
+   * Somewhere other than the bright room (the hologram table's, with the
+   * lights down): its own surfaces, how bright the lights are (1: as usual),
+   * and the color past its walls. No shadows there: nothing would show them.
+   * No finishing effects either: they'd add its light up differently, and
+   * a hologram would be a third dimmer on High than on Low.
+   */
+  place?: { room: React.ReactNode; light: number; background: string; /** Where Salty stands there. */ stand?: SaltyStand };
 };
 
 export function LabStage(props: LabStageProps) {
-  const { quality } = props;
+  const { quality, onReady } = props;
+  // Edges can only be smoothed on the canvas itself (Low) if it was made for
+  // it, so when Auto steps down behind the loading card, it's made again.
+  const wanted = quality === "low" || !!props.place;
+  const [smooth, setSmooth] = useState(wanted);
+  const [settled, setSettled] = useState(false);
+  if (!settled && smooth !== wanted) setSmooth(wanted);
+  const ready = useCallback(() => {
+    setSettled(true);
+    onReady();
+  }, [onReady]);
   return (
     <Canvas
-      shadows="soft"
+      key={smooth ? "smooth" : "plain"}
+      // What "soft" turns into in three.js on the first frame; named from the start, so no shader is made twice.
+      shadows="percentage"
       dpr={quality === "high" ? [1, 2] : quality === "medium" ? [1, 1.35] : 1}
       // Opaque canvas: nothing on the page behind can show through.
-      gl={{ alpha: false, antialias: quality === "low", powerPreference: "high-performance", preserveDrawingBuffer: true }}
+      gl={{ alpha: false, antialias: smooth, powerPreference: "high-performance", preserveDrawingBuffer: true }}
+      // A finger on the canvas is the lab's: without this the browser takes a drag for a scroll partway, and cancels it.
+      style={{ touchAction: "none" }}
       camera={{ fov: 32, near: 0.01, far: 30, position: props.camera.start.pos.toArray() }}
       onCreated={({ gl, camera }) => {
         camera.layers.enable(HANDS_LAYER);
@@ -88,8 +114,8 @@ export function LabStage(props: LabStageProps) {
       }}
     >
       {/* Sustained frames under ~40 fps (over about 3 s) count as a decline. */}
-      <PerformanceMonitor onDecline={props.onDecline} bounds={() => [40, 58]} ms={300} iterations={10} flipflops={3} />
-      <Scene {...props} />
+      <PerformanceMonitor onDecline={() => settled && props.onDecline()} bounds={() => [40, 58]} ms={300} iterations={10} flipflops={3} />
+      <Scene {...props} onReady={ready} />
     </Canvas>
   );
 }
@@ -97,19 +123,23 @@ export function LabStage(props: LabStageProps) {
 function Scene(props: LabStageProps) {
   const focus = useMemo(() => new THREE.Vector3(0, 0.38, 0), []);
   const dof = useRef<DepthOfFieldEffect>(null);
+  const composer = useRef<Composer | null>(null);
   const high = props.quality === "high";
   const rich = isRich(props.quality);
+  const finish = rich && !props.place;
   const salty = props.salty;
   const keep = salty?.cue.keepClear;
+  const place = props.place;
+  const light = place?.light ?? 1;
   return (
     <>
-      <Environment files={LIGHTING} environmentIntensity={0.62} />
+      <Environment files={LIGHTING} environmentIntensity={0.62 * light} />
       <directionalLight
         // Nearly overhead, like the ceiling panels: shadows fall mostly
         // under things, short and soft, rather than raking across the bench.
         position={[-0.25, 2.4, 0.55]}
-        intensity={1.15}
-        castShadow
+        intensity={1.15 * light}
+        castShadow={!place}
         // Salty's portrait camera sees only his layer; it needs the lights too.
         ref={(l) => void l?.layers.enable(SALTY_LAYER)}
         shadow-mapSize={rich ? [2048, 2048] : [1024, 1024]}
@@ -120,21 +150,25 @@ function Scene(props: LabStageProps) {
         shadow-bias={-0.0004}
         shadow-normalBias={0.015}
       />
-      <color attach="background" args={["#dfe4ea"]} />
-      <hemisphereLight args={["#eef3f8", "#b9c2cb", 0.3]} ref={(l) => void l?.layers.enable(SALTY_LAYER)} />
+      <color attach="background" args={[place?.background ?? "#dfe4ea"]} />
+      <hemisphereLight args={["#eef3f8", "#b9c2cb", 0.3 * light]} ref={(l) => void l?.layers.enable(SALTY_LAYER)} />
       <Suspense fallback={null}>
-        <Room quality={props.quality} benchBottle={props.benchBottle ?? true} />
+        {place ? place.room : <Room quality={props.quality} benchBottle={props.benchBottle ?? true} />}
       </Suspense>
       {props.children}
-      <ContactShadows position={[0.02, 0.0004, -0.05]} scale={[2.8, 0.8]} far={0.3} blur={3} opacity={0.32} resolution={rich ? 1024 : 512} />
+      {!place && <ContactShadows position={[0.02, 0.0004, -0.05]} scale={[2.8, 0.8]} far={0.3} blur={3} opacity={0.32} resolution={rich ? 1024 : 512} />}
       <CameraRig {...props.camera} focus={focus} dof={dof} keepClear={keep ? (salty.targets[keep] ?? null) : null} />
       {props.afterCamera}
       <PickLabel />
-      {salty && <SaltyOnStage cue={salty.cue} quality={props.quality} rich={rich} targets={salty.targets} />}
+      {salty && <SaltyOnStage cue={salty.cue} quality={props.quality} rich={rich} targets={salty.targets} stand={place?.stand} />}
+      <ShadowsOnce />
+      <LeanEffects composer={composer} />
       <FpsMeter fpsRef={props.fpsRef} />
-      <ReadyProbe onReady={props.onReady} />
-      {rich && (
-        <EffectComposer multisampling={high ? 4 : 2}>
+      <CompileAhead quality={props.quality} composer={composer} />
+      {finish && <GlassArea />}
+      <ReadyProbe quality={props.quality} onSlow={props.onDecline} onReady={props.onReady} />
+      {finish && (
+        <EffectComposer ref={composer} multisampling={high ? 4 : 2}>
           <N8AO aoRadius={0.05} distanceFalloff={0.6} intensity={1.6} quality={high ? "medium" : "performance"} halfRes={!high} />
           {/* focusRange (meters in focus) is eased per view by CameraRig. */}
           <DepthOfField ref={dof} target={focus} focusRange={1.4} bokehScale={1.6} />
@@ -143,6 +177,43 @@ function Scene(props: LabStageProps) {
       )}
     </>
   );
+}
+
+/**
+ * Shadows are drawn once a frame, with the lab itself. three.js would draw
+ * them again for every extra drawing of the scene (the soft shadow under
+ * things, the corner shading's own passes), which show no shadows.
+ */
+function shadowsWith(gl: THREE.WebGLRenderer, scene: THREE.Scene, due: (camera: THREE.Camera) => boolean) {
+  const before = scene.onBeforeRender;
+  gl.shadowMap.autoUpdate = false;
+  scene.onBeforeRender = (_gl, _scene, camera) => {
+    if (due(camera)) gl.shadowMap.needsUpdate = true;
+  };
+  return () => {
+    scene.onBeforeRender = before;
+    gl.shadowMap.autoUpdate = true;
+  };
+}
+
+function ShadowsOnce() {
+  const gl = useThree((s) => s.gl);
+  const scene = useThree((s) => s.scene);
+  const get = useThree((s) => s.get);
+  const due = useRef(true);
+  useFrame(() => {
+    due.current = true;
+  });
+  useEffect(
+    () =>
+      shadowsWith(gl, scene, (camera) => {
+        const first = due.current && camera === get().camera;
+        if (first) due.current = false;
+        return first;
+      }),
+    [gl, scene, get],
+  );
+  return null;
 }
 
 // ---------------------------------------------------------------- frame rate

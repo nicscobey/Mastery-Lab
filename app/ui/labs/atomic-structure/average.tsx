@@ -5,7 +5,7 @@ import { atomicMass, decimalOf, labelOf, relativeMass, type Mixture } from "@/li
 // An element's atomic mass, worked out with arrows: percent to decimal, and
 // each relative mass down to the sum. One color for each isotope.
 
-const COLORS = ["#0f766e", "#7c3aed"] as const;
+const COLORS = ["#5fd9c6", "#c9adff"] as const;
 
 /** Just the data, as a problem gives it. */
 export function MassData({ of }: { of: Mixture }) {
@@ -43,20 +43,20 @@ export function MassArrows({ of, decimals, relative, total }: { of: Mixture; dec
     <svg viewBox="-14 0 352 220" className="mt-3 block h-auto w-full" role="img" aria-label={`${said} ${total ? `Atomic mass: ${total} amu.` : "Add the relative masses for the atomic mass."}`} data-testid="mass-arrows">
       <defs>
         <marker id="mass-arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto">
-          <path d="M0 0 10 5 0 10z" fill="#e08a00" />
+          <path d="M0 0 10 5 0 10z" fill="#ffb52e" />
         </marker>
       </defs>
       {of.isotopes.map((i, k) => {
         const y = 16 + k * 76;
         const color = COLORS[k];
         return (
-          <g key={i.massNumber} fill="#0f172a" fontSize="16" fontWeight="600">
+          <g key={i.massNumber} fill="#eefaff" fontSize="16" fontWeight="600">
             <text x="4" y={y} fill={color} fontWeight="700">
               {labelOf(of, i)}
             </text>
             <text x="78" y={y} fontSize="14">
               {i.percent}%
-              <tspan fill="#475569" fontWeight="500">
+              <tspan fill="#a6c9da" fontWeight="500">
                 {" "}
                 of {of.name} atoms
               </tspan>
@@ -84,18 +84,18 @@ export function MassArrows({ of, decimals, relative, total }: { of: Mixture; dec
             ) : (
               box(166, y + 42, 56)
             )}
-            <text x="228" y={y + 42} fontSize="12" fill="#475569" fontWeight="500">
+            <text x="228" y={y + 42} fontSize="12" fill="#a6c9da" fontWeight="500">
               relative mass
             </text>
-            <path d={`M100 ${y + 6} V${y + 24}`} fill="none" stroke="#e08a00" strokeWidth="2.25" markerEnd="url(#mass-arrow)" />
+            <path d={`M100 ${y + 6} V${y + 24}`} fill="none" stroke="#ffb52e" strokeWidth="2.25" markerEnd="url(#mass-arrow)" />
           </g>
         );
       })}
-      <g fill="none" stroke="#e08a00" strokeWidth="2.25" markerEnd="url(#mass-arrow)">
+      <g fill="none" stroke="#ffb52e" strokeWidth="2.25" markerEnd="url(#mass-arrow)">
         <path d="M192 65 V66 Q192 71 186 71 H0 Q-8 71 -8 79 V197 Q-8 205 0 205 H4" />
         <path d="M192 141 V158 Q192 166 184 166 H120 Q112 166 112 174 V190" />
       </g>
-      <g fill="#0f172a" fontSize="16" fontWeight="600">
+      <g fill="#eefaff" fontSize="16" fontWeight="600">
         {relative[0] ? (
           <text x="10" y="210" fill={COLORS[0]}>
             {relative[0]}
@@ -123,7 +123,7 @@ export function MassArrows({ of, decimals, relative, total }: { of: Mixture; dec
         ) : (
           box(168, 210, 60)
         )}
-        <text x="334" y="210" textAnchor="end" fontSize="12" fill="#475569" fontWeight="500">
+        <text x="334" y="210" textAnchor="end" fontSize="12" fill="#a6c9da" fontWeight="500">
           atomic mass
         </text>
       </g>

@@ -50,6 +50,8 @@ export type GroupId = keyof typeof GROUPS;
 export type PartId = ElementId | GroupId;
 const isGroup = (id: PartId): id is GroupId => id in GROUPS;
 const partOf = (id: PartId): { symbol: string; name: string; charge: number } => (isGroup(id) ? GROUPS[id] : ELEMENTS[id]);
+/** Without its charge: Zn, NO₃ */
+export const symbolOf = (id: PartId) => partOf(id).symbol;
 export const chargeOf = (id: PartId) => partOf(id).charge;
 /** Zn²⁺, SO₄²⁻ */
 export const ion = (id: PartId) => partOf(id).symbol + chargeText(partOf(id).charge);

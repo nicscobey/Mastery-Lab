@@ -12,10 +12,12 @@ By the end students can:
 2. Rank metals from their own tests.
 3. Use the class's activity series to predict a reaction, or No Rxn.
 4. Write a single replacement's products, with balanced charges.
-5. Balance its equation, and see why: electrons given equal electrons taken.
+5. Balance its equation by counting atoms on both sides, as in the notes.
 6. Do the same for metals in acid, and for halogens.
 
-**Not here:** the words oxidation and reduction, and metals in water.
+**Not here:** redox. Electrons are drawn crossing over, to show why an atom
+becomes an ion, but nothing asks about them (`redox-lab.md` does). Also not
+here: metals in water.
 
 ## The bench
 
@@ -36,12 +38,12 @@ Ions are drawn in the balanced equation's amounts, so none is left over.
 
 | Part | The student | Salty teaches |
 | --- | --- | --- |
-| A metal meets a solution | Zn in CuSO₄, Cu in ZnSO₄ | Who gives electrons; more reactive |
+| A metal meets a solution | Zn in CuSO₄, Cu in ZnSO₄ | Atoms and ions trade places; more reactive |
 | Ranking five metals | Mg, Ni and Ag in ZnSO₄ and CuSO₄ | They've made an activity series |
 | The activity series | Two predictions, then tests one | Replaces any below it, none above it |
-| Writing the equation | Al + Ni(NO₃)₂; balances Mg + AgNO₃ | Who takes whose place; numbers from electrons |
+| Writing the equation | Al + Ni(NO₃)₂; balances Mg + AgNO₃ | Who takes whose place; count what both compounds share first, such as NO₃ |
 | Metals in acid | Mg and Ag in HCl | H is on the list too; diatomic elements |
-| Halogens | Cl₂ and I₂ in KBr; Br₂ + NaI | Electrons go the other way |
+| Halogens | Cl₂ and I₂ in KBr; Br₂ + NaI | The negative ion is replaced; halogens have their own list |
 | Mystery questions | Seven questions, 11 boxes, one check each | Explains each answer after the check |
 
 Teaching, help and practice work as in the ionic equations lab.

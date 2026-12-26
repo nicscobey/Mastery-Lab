@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { PIPETTE_HOLD } from "../../shell/hands/hand-pose";
 import { latheDistance } from "../../shell/hands/fit";
-import type { FittedGrip } from "../../shell/hands/grips";
+import { ALL_ROUND, type FittedGrip } from "../../shell/hands/grips";
 import type { Equipment } from "../types";
 
 // The 25 mL volumetric pipette with its filler (model.tsx). Origin at its tip.
@@ -20,10 +20,11 @@ export const PIPETTE_POWER: FittedGrip = {
   side: "right",
   pose: PIPETTE_HOLD,
   holdCurl: 0.8,
+  turn: ALL_ROUND,
   place: {
     kind: "held",
     hand: { fingers: new THREE.Vector3(-0.35, 0, -0.94), back: new THREE.Vector3(0.94, 0, -0.35) },
-    offset: new THREE.Vector3(-0.018, -0.065, 0.35),
+    offset: new THREE.Vector3(-0.058, -0.1, 0.35),
   },
 };
 

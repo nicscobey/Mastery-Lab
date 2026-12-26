@@ -72,6 +72,16 @@ export function prepareSalty(quality: Quality, furStyle: FurStyle): Promise<Salt
   return job;
 }
 
+/**
+ * Which shape he comes in with: one that's been built for higher graphics (or
+ * is being built) if there is one, so stepping down behind the loading card
+ * doesn't mean waiting for him twice.
+ */
+export function openingShape(quality: Quality, furStyle: FurStyle): Quality {
+  const upward: Quality[] = quality === "low" ? ["low", "medium", "high"] : quality === "medium" ? ["medium", "high"] : ["high"];
+  return upward.find((q) => builds.has(keyOf(q, furStyle))) ?? quality;
+}
+
 /** Salty's geometry once it's built (null until then). */
 export function useSaltyGeometry(quality: Quality, furStyle: FurStyle): SaltyGeometry | null {
   const key = keyOf(quality, furStyle);
