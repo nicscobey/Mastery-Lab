@@ -53,8 +53,9 @@ there's no "before" for it.
 | Longest freeze after Start | 1.4–2.3 s | under 0.1 s |
 
 **The arms in every lab** (`docs/review/first-person-arms.md`) were measured
-in all 11 labs, with and without: about the same, at most 6% slower or faster on Low, which is
-within what two runs of the same lab differ by.
+in all 11 labs, two runs with and two without. Medium is the same. On Low the
+averages went from 5% faster to 8% slower, and two runs of the same lab often
+differ by as much.
 
 **High is still slow in titration and density: about 5 frames a second.**
 It isn't new. The first round's notes said 15–26, which was for a screen of
@@ -81,7 +82,19 @@ doesn't choose High on a Retina screen.
 
 ## Checks
 
-CHECKS
+- Typecheck clean; lint clean on every changed file; 1,346 unit tests pass.
+- New browser tests (`e2e/37`): Auto settles before Start, Salty is built once,
+  a chosen level stays, and the sound is made ready early.
+- Mac-only tests (3D labs, and hand-ins in WebKit), on a95f3926: 107 passed,
+  0 failed.
+- [Cloud checks](https://github.com/nicscobey/Mastery-Lab/actions/runs/52001101076)
+  on a95f3926: every job green. Full suite (without the Mac-only tests): 981
+  passed, 0 failed, 24 skipped.
+- **The speed check can still trip on titration.** It wants 30 frames a second
+  on Low. On an earlier version of this branch it got 29.5, 43 and 27 in three runs; on
+  a95f3926 it got 44. Opened on its own, titration held 45 to 50 in 9 runs out of 10. The test
+  records the page while it measures, which costs about 15%, and other work on
+  the Mac causes short dips. The limit is unchanged.
 
 The database isn't touched, so there's nothing to put live before the code.
 
