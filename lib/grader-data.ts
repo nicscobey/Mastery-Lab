@@ -104,6 +104,13 @@ async function loadGroup(supabase: SupabaseClient, assignmentId: string, root: s
 
 const n = (v: unknown) => (v === null || v === undefined ? null : Number(v));
 
+/** A version's PDF: a link to it, and its size. The file is looked up by its name: listing its folder took longer than everything else here. */
+async function pdfFile(supabase: SupabaseClient, path: string): Promise<{ url: string | null; bytes: number | null }> {
+  const files = supabase.storage.from(BUCKET);
+  const [signed, info] = await Promise.all([files.createSignedUrl(path, LINK_SECONDS), files.info(path)]);
+  return { url: signed.data?.signedUrl ?? null, bytes: info.data?.size ?? null };
+}
+
 /** One student's work on one period's hand-in. Null when they haven't handed in (or it isn't theirs to see). */
 export async function loadGraderStudent(
   supabase: SupabaseClient,
@@ -124,7 +131,8 @@ export async function loadGraderStudent(
   // A group's score and marks are kept with the version that was handed in.
   const root = (v.source_version_id as string | null) ?? (v.id as string);
 
-  const [grade, marks, cell, pages, word, self, group] = await Promise.all([
+  const pdfPath = v.pdf_path as string | null;
+  const [grade, marks, cell, pages, word, self, group, pdf] = await Promise.all([
     supabase.from("hand_in_grades").select("rubric_points, rubric_comments, total, own_total, note, graded_at, out_of, scored_with, regrade").eq("version_id", root).maybeSingle(),
     supabase.from("hand_in_marks").select("id, page, kind, color, shape, body, number").eq("version_id", root).order("created_at"),
     supabase
@@ -133,34 +141,21 @@ export async function loadGraderStudent(
       .eq("hand_in_assignment_id", assignmentId)
       .eq("student_id", studentId)
       .maybeSingle(),
-    v.pdf_path
+    pdfPath
       ? Promise.resolve({ data: [] as { path: string }[], error: null })
       : supabase.from("hand_in_pages").select("path").eq("version_id", v.id).order("position"),
     supabase.from("hand_in_pages").select("original_path, original_name").eq("version_id", v.id).not("original_path", "is", null).order("position"),
     supabase.from("hand_in_self_scores").select("points").eq("version_id", root).maybeSingle(),
     v.group_name ? loadGroup(supabase, assignmentId, root, v.group_name as string) : null,
+    pdfPath ? pdfFile(supabase, pdfPath) : null,
   ]);
   if (grade.error || marks.error || cell.error || pages.error || word.error || self.error) throw new Error("Could not load this student's work.");
 
-  let pdfUrl: string | null = null;
+  const paths = (pages.data ?? []).map((p) => p.path as string);
   let pageUrls: string[] = [];
-  let fileBytes: number | null = null;
-  const pdfPath = v.pdf_path as string | null;
-  if (pdfPath) {
-    const slash = pdfPath.lastIndexOf("/");
-    const [signed, listed] = await Promise.all([
-      supabase.storage.from(BUCKET).createSignedUrl(pdfPath, LINK_SECONDS),
-      supabase.storage.from(BUCKET).list(pdfPath.slice(0, slash), { search: pdfPath.slice(slash + 1), limit: 1 }),
-    ]);
-    pdfUrl = signed.data?.signedUrl ?? null;
-    const size = listed.data?.[0]?.metadata?.size;
-    fileBytes = typeof size === "number" ? size : null;
-  } else {
-    const paths = (pages.data ?? []).map((p) => p.path as string);
-    if (paths.length) {
-      const { data } = await supabase.storage.from(BUCKET).createSignedUrls(paths, LINK_SECONDS);
-      pageUrls = (data ?? []).map((d) => d.signedUrl ?? "").filter(Boolean);
-    }
+  if (paths.length) {
+    const { data } = await supabase.storage.from(BUCKET).createSignedUrls(paths, LINK_SECONDS);
+    pageUrls = (data ?? []).map((d) => d.signedUrl ?? "").filter(Boolean);
   }
 
   const files = new Map((word.data ?? []).map((p) => [p.original_path as string, p.original_name as string]));
@@ -186,9 +181,9 @@ export async function loadGraderStudent(
     versions: versions.map(toVersion),
     dueAt: (v.due_at as string | null) ?? null,
     pageCount: v.page_count as number,
-    pdfUrl,
+    pdfUrl: pdf?.url ?? null,
     pageUrls,
-    fileBytes,
+    fileBytes: pdf?.bytes ?? null,
     originals,
     grade: grade.data
       ? {
@@ -243,21 +238,53 @@ export type GraderSetup = {
   notHandedIn: number;
 };
 
+/** One period the hand-in is assigned to. */
+export type GraderPeriod = { assignmentId: string; periodId: string; label: string };
+
+export type GraderItem = {
+  activityId: string;
+  handIn: GraderSetup["handIn"];
+  /** The periods this teacher may grade, by name. */
+  periods: GraderPeriod[];
+};
+
+/**
+ * The hand-in, its rubric and its periods; null when it isn't in this class.
+ * Asked for on its own instead of with everything else in the class, so the
+ * grader opens as fast in a big class as in a small one.
+ */
+export async function loadGraderItem(supabase: SupabaseClient, courseId: string, handInId: string): Promise<GraderItem | null> {
+  const [placed, item, use, assignments] = await Promise.all([
+    supabase.from("activities").select("id").eq("course_id", courseId).eq("hand_in_id", handInId).maybeSingle(),
+    supabase.from("hand_ins").select("id, title, points").eq("id", handInId).maybeSingle(),
+    supabase.from("hand_in_rubrics").select("rubric_id, rubric, sets_score, show_before, show_total, self_score").eq("hand_in_id", handInId).maybeSingle(),
+    supabase.from("hand_in_assignments").select("id, class_id, classes(name, section)").eq("hand_in_id", handInId),
+  ]);
+  if (placed.error || item.error || use.error || assignments.error) throw new Error("Could not load this hand-in.");
+  if (!placed.data || !item.data) return null;
+  return {
+    activityId: placed.data.id as string,
+    handIn: {
+      id: item.data.id as string,
+      title: item.data.title as string,
+      points: Number(item.data.points),
+      rubric: readRubricUse(use.data),
+    },
+    periods: assignments.data
+      .map((a) => {
+        const period = a.classes as unknown as { name: string; section: string | null } | null;
+        return { assignmentId: a.id as string, periodId: a.class_id as string, label: period?.section?.trim() || period?.name || "" };
+      })
+      .sort((a, b) => a.label.localeCompare(b.label, undefined, { numeric: true })),
+  };
+}
+
 /** The period's students for the switcher, in name order. */
 export async function loadGraderSetup(
   supabase: SupabaseClient,
-  handInId: string,
-  periodId: string,
-  periodLabel: string,
-): Promise<GraderSetup | null> {
-  const [item, assignment, use] = await Promise.all([
-    supabase.from("hand_ins").select("id, title, points").eq("id", handInId).maybeSingle(),
-    supabase.from("hand_in_assignments").select("id").eq("hand_in_id", handInId).eq("class_id", periodId).maybeSingle(),
-    supabase.from("hand_in_rubrics").select("rubric_id, rubric, sets_score, show_before, show_total, self_score").eq("hand_in_id", handInId).maybeSingle(),
-  ]);
-  if (item.error || assignment.error || use.error) throw new Error("Could not load this hand-in.");
-  if (!item.data || !assignment.data) return null;
-  const assignmentId = assignment.data.id as string;
+  handIn: GraderSetup["handIn"],
+  { assignmentId, periodId, label: periodLabel }: GraderPeriod,
+): Promise<GraderSetup> {
   const [{ data: cells, error }, testIds] = await Promise.all([
     supabase
       .from("hand_in_gradebook_cells")
@@ -270,19 +297,19 @@ export async function loadGraderSetup(
   // The Test student only once it has handed in.
   const active = (cells ?? []).filter((c) => c.enrollment_status === "active" && (c.version_id !== null || !testIds.has(c.student_id as string)));
   const ids = active.map((c) => c.student_id as string);
-  const names = new Map<string, string>();
-  if (ids.length) {
-    const { data, error: e } = await supabase.from("profiles").select("id, display_name").in("id", ids);
-    if (e) throw new Error("Could not load student names.");
-    for (const p of data ?? []) names.set(p.id as string, (p.display_name as string) || "A student");
-  }
   // Groups that handed in together: which version, and whether this student pressed the button.
   const versionIds = active.map((c) => c.version_id as string | null).filter((v) => v !== null);
-  const { data: together, error: noGroups } = versionIds.length
-    ? await supabase.from("hand_in_versions").select("id, group_name, source_version_id").in("id", versionIds).not("group_name", "is", null)
-    : { data: [], error: null };
-  if (noGroups) throw new Error("Could not load this period's groups.");
-  const sameAs = new Map((together ?? []).map((v) => [v.id as string, { id: ((v.source_version_id ?? v.id) as string), group: v.group_name as string, by: v.source_version_id === null }]));
+  const none = { data: [], error: null };
+  const [profiles, together] = await Promise.all([
+    ids.length ? supabase.from("profiles").select("id, display_name").in("id", ids) : none,
+    versionIds.length
+      ? supabase.from("hand_in_versions").select("id, group_name, source_version_id").in("id", versionIds).not("group_name", "is", null)
+      : none,
+  ]);
+  if (profiles.error) throw new Error("Could not load student names.");
+  if (together.error) throw new Error("Could not load this period's groups.");
+  const names = new Map((profiles.data ?? []).map((p) => [p.id as string, (p.display_name as string) || "A student"]));
+  const sameAs = new Map((together.data ?? []).map((v) => [v.id as string, { id: ((v.source_version_id ?? v.id) as string), group: v.group_name as string, by: v.source_version_id === null }]));
   const students = active
     .map((c) => ({
       studentId: c.student_id as string,
@@ -297,12 +324,7 @@ export async function loadGraderSetup(
     .sort((a, b) => testLast(a, b) || a.name.localeCompare(b.name) || a.studentId.localeCompare(b.studentId));
   const roster = groupRoster(students);
   return {
-    handIn: {
-      id: item.data.id as string,
-      title: item.data.title as string,
-      points: Number(item.data.points),
-      rubric: readRubricUse(use.data),
-    },
+    handIn,
     assignmentId,
     periodId,
     periodLabel,
@@ -316,9 +338,8 @@ export async function loadGraderSetup(
  * period by period, where each student carries their own period's assignment.
  * The Test student is left out: it is graded from its period.
  */
-export async function loadGraderSetupAll(supabase: SupabaseClient, handInId: string, periods: { periodId: string; label: string }[]): Promise<GraderSetup | null> {
-  const each = (await Promise.all(periods.map((p) => loadGraderSetup(supabase, handInId, p.periodId, p.label)))).filter((s) => s !== null);
-  if (each.length === 0) return null;
+export async function loadGraderSetupAll(supabase: SupabaseClient, { handIn, periods }: GraderItem): Promise<GraderSetup> {
+  const each = await Promise.all(periods.map((p) => loadGraderSetup(supabase, handIn, p)));
   const roster = new Map<string, RosterStudent>();
   for (const s of each) {
     for (const r of s.roster) {

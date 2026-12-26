@@ -1,6 +1,6 @@
 "use client";
 
-import type { PDFDocumentProxy } from "pdfjs-dist";
+import type { PDFDocumentProxy, PDFWorker } from "pdfjs-dist";
 import { loadPdfJs } from "@/lib/hand-in/image";
 
 // The grader's PDFs, kept open by version (docs/review/grader.md, speed):
@@ -10,6 +10,15 @@ import { loadPdfJs } from "@/lib/hand-in/image";
 type Entry = { url: string; doc: Promise<PDFDocumentProxy>; destroy: () => void; first: Map<number, Promise<HTMLCanvasElement>> };
 const open = new Map<string, Entry>();
 const KEEP = 4;
+
+let ready: Promise<PDFWorker> | null = null;
+
+/** Gets PDF.js and its worker ready before there's a PDF to open, for a page that is about to show one. */
+export function warmPdf() {
+  ready ??= loadPdfJs().then(({ PDFWorker }) => new PDFWorker());
+  // openPdf tries again, and says so when it fails.
+  ready.catch(() => (ready = null));
+}
 
 /** The PDF for a version, opened once. */
 export function openPdf(key: string, url: string): Promise<PDFDocumentProxy> {
@@ -21,9 +30,13 @@ export function openPdf(key: string, url: string): Promise<PDFDocumentProxy> {
     return had.doc;
   }
   let destroy = () => {};
-  const doc = loadPdfJs().then(({ getDocument }) => {
-    const task = getDocument({ url });
-    destroy = () => void task.destroy();
+  // The first PDF takes the worker that is waiting; the others start their own.
+  const waiting = ready;
+  ready = null;
+  const doc = Promise.all([loadPdfJs(), waiting]).then(([{ getDocument }, worker]) => {
+    const task = getDocument({ url, ...(worker && { worker }) });
+    // PDF.js leaves a worker it was given running.
+    destroy = () => void task.destroy().finally(() => worker?.destroy());
     return task.promise;
   });
   doc.catch(() => open.delete(key));

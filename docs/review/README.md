@@ -46,6 +46,15 @@ Branch `claude/project-thread-l0fwt2`. Review and hand test:
   Low and Medium (not the first time). No graphics setting was lowered.
 - Finger drags on phones and tablets no longer stop partway.
 
+# The menu holds still, and grading opens faster (Dec 26, 2026): not live
+
+Branch `claude/steadier-checks`, on the lessons release. Review and hand test:
+`docs/review/steadier-checks.md`. No migration.
+
+- The menu's gray placeholder no longer moves 10 pixels while a page loads.
+- The grading view asks for one hand-in instead of the whole class, and gets the
+  first PDF ready while it waits.
+
 # Lessons: the first two (Dec 26, 2026): live
 
 **Live since Dec 26, 2026** (`a4140368`), for Nic to try with made-up classes. One migration, applied

@@ -1,8 +1,9 @@
 # Labs open faster, and Auto is smooth from Start (Dec 26, 2026)
 
 Branch `claude/project-thread-l0fwt2`: the second round of
-`docs/review/lab-efficiency.md`, on top of the first-person arms and the
-hologram table. No migration. No scores, attempts or saved work are read
+`docs/review/lab-efficiency.md`, joined with the first-person arms in every
+lab, the hologram table, and the steadier menu and faster grading view
+(`docs/review/steadier-checks.md`), on top of the live lessons. No migration. No scores, attempts or saved work are read
 differently.
 
 ## What changed
@@ -50,6 +51,10 @@ there's no "before" for it.
 | Titration, opening | 8.3 s | 5.6–6.1 s the first time in a day, 2.3–2.4 s when it already knows Low |
 | Density, opening | 6.7 s | 5.6 s the first time in a day |
 | Longest freeze after Start | 1.4–2.3 s | under 0.1 s |
+
+**The arms in every lab** (`docs/review/first-person-arms.md`) were measured
+in all 11 labs, with and without: about the same, at most 6% slower or faster on Low, which is
+within what two runs of the same lab differ by.
 
 **High is still slow in titration and density: about 5 frames a second.**
 It isn't new. The first round's notes said 15–26, which was for a screen of
