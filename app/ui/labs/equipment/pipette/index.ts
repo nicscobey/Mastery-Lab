@@ -24,7 +24,7 @@ export const PIPETTE_POWER: FittedGrip = {
   place: {
     kind: "held",
     hand: { fingers: new THREE.Vector3(-0.35, 0, -0.94), back: new THREE.Vector3(0.94, 0, -0.35) },
-    offset: new THREE.Vector3(-0.018, -0.065, 0.35),
+    offset: new THREE.Vector3(-0.058, -0.1, 0.35),
   },
 };
 

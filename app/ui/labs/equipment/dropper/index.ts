@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { DROPPER, DROPPER_PINCH_YAW, squeezeOf } from "../../shell/hands/hand-pose";
+import { DROPPER, squeezeOf } from "../../shell/hands/hand-pose";
 import { dropperDistance } from "../../shell/hands/fit";
 import type { FittedGrip } from "../../shell/hands/grips";
 import type { Equipment } from "../types";
@@ -8,23 +8,12 @@ import type { Equipment } from "../types";
 // and in the hand, the same model. Origin at its tip, y up its length.
 
 /**
- * The dropper grip was fitted with the pinch running front to back; the
- * dropper is round, so turning the grip about its axis keeps the fit. A
- * turn brings the hand in from the student's right, a little in front, the
- * thumb nearest them (DROPPER_PINCH_YAW, hand-pose.ts, is the line between
- * the pads that goes with it).
- */
-export const DROPPER_GRIP_TURN = -Math.PI / 2 - DROPPER_PINCH_YAW;
-const aboutDropper = (v: THREE.Vector3) => v.applyAxisAngle(new THREE.Vector3(0, 1, 0), DROPPER_GRIP_TURN);
-
-/** The line the hand tips about, measured so the pads press in least all the way down (reach.test.ts). */
-const PADS_YAW = -1.4;
-
-/**
  * `dropper.pinch`: the bulb between the pads of the thumb and index finger,
  * from opposite sides (hand-pose.ts, DROPPER). Held at curl 0.8, the pads on
  * the rubber; a squeeze (curl 1) presses them in and the bulb squashes to
- * match (squeezeOf). Measured in lib/labs/titration/test/dropper-grip.test.ts
+ * match (squeezeOf). The hand comes in from the student's right, its back
+ * up and the other fingers tucked away behind the bulb, so the glass and its
+ * drops stay in sight below it. Measured in lib/labs/titration/test/dropper-grip.test.ts
  * and hand-fit.test.ts.
  */
 export const DROPPER_PINCH: FittedGrip = {
@@ -34,12 +23,10 @@ export const DROPPER_PINCH: FittedGrip = {
   pose: DROPPER,
   holdCurl: 0.8,
   squeeze: squeezeOf,
-  // Tipped about the line between the pads: they stay on the rubber while the hand comes down from above to the student's side.
-  turn: { axis: new THREE.Vector3(Math.cos(PADS_YAW), 0, Math.sin(PADS_YAW)), through: new THREE.Vector3(0, 0.082, 0), min: 0, max: 1.1 },
   place: {
     kind: "held",
-    hand: { fingers: aboutDropper(new THREE.Vector3(0.447, -0.887, 0.118)), back: aboutDropper(new THREE.Vector3(0.778, 0.627, 0.041)) },
-    offset: new THREE.Vector3(-0.1015, -0.1813, -0.0368),
+    hand: { fingers: new THREE.Vector3(-0.6841, -0.2420, -0.6881), back: new THREE.Vector3(-0.1694, 0.9703, -0.1728) },
+    offset: new THREE.Vector3(-0.1433, -0.1331, -0.031),
   },
 };
 

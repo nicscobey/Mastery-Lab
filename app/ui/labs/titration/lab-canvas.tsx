@@ -9,6 +9,7 @@ import { Burette, type View } from "../equipment/burette/model";
 import { Flask } from "../equipment/flask/model";
 import { FlowSystem, SwirlDriver, useSwirlMotion, type SwirlMotion } from "./flow";
 import { FirstPersonHands } from "./hands";
+import { IndicatorDrops } from "./indicator-drops";
 import { BURETTE, TILE_TOP, flaskLiquidTop, meniscusY } from "./geometry";
 import { HCL_AT, NAOH_AT, beakerLevel } from "./bench-layout";
 import { GOGGLES_PICK, actionShot, shownAction, type HandAction, type Shot } from "./hand-actions";
@@ -188,6 +189,7 @@ function Bench(props: LabCanvasProps & { motion: SwirlMotion }) {
       <FillFunnel action={props.action} quality={props.quality} />
       <SwirlDriver swirling={props.swirling} motion={motion} />
       <Monitor show={props.view === "monitor"} results={props.results} />
+      <IndicatorDrops action={props.action} live={drops} />
       <FlowSystem
         stopcock={props.stopcock}
         live={drops}
@@ -235,6 +237,12 @@ function viewFor(view: View | Shot, readingML: number): { pos: THREE.Vector3; ta
     case "goggles":
       // Leaning in to pick up the goggles.
       return { pos: new THREE.Vector3(GOGGLES_PICK.x + 0.13, 0.42, GOGGLES_PICK.z + 0.61), target: GOGGLES_PICK.clone().setY(0.05) };
+    case "droppers":
+      // The indicator bottles, close enough to see the dropper taken out.
+      return { pos: new THREE.Vector3(0.12, 0.34, 0.86), target: new THREE.Vector3(0.17, 0.11, 0.18) };
+    case "drops":
+      // The dropper over the flask, from the left, so the hand (coming from the right) leaves its tip and the drops in sight.
+      return { pos: new THREE.Vector3(-0.16, 0.3, 0.6), target: new THREE.Vector3(0.03, 0.17, 0) };
     case "bottles":
       // The reagent bottles.
       return { pos: new THREE.Vector3(-0.18, 0.46, 0.62), target: new THREE.Vector3(-0.36, 0.1, -0.2) };

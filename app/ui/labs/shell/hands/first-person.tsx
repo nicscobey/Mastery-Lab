@@ -48,6 +48,20 @@ function tuckGloveEnd(root: THREE.Object3D) {
   });
 }
 
+/** Lets the glove dissolve as it comes right up to the eyes (`near` 1 … 0), pixel by pixel, still drawn as a solid. */
+function dissolves(m: THREE.Material, near: { value: number }) {
+  m.onBeforeCompile = (shader) => {
+    shader.uniforms.uNear = near;
+    shader.fragmentShader =
+      "uniform float uNear;\n" +
+      shader.fragmentShader.replace(
+        "#include <color_fragment>",
+        "#include <color_fragment>\nif (uNear < 0.999 && fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) >= uNear) discard;",
+      );
+  };
+  m.customProgramCacheKey = () => "lab-glove";
+}
+
 /** `arm` is its forearm, aimed each frame by pointArm. `curl` (read each frame, 0…1) blends the fingers from relaxed to `target`. */
 export function HandModel({ side, gloved, arm, curl, target }: { side: "left" | "right"; gloved: boolean; arm: ArmSlots; curl?: () => number; target?: Pose | (() => Pose) }) {
   const { scene } = useGLTF(`/labs/hands/${side}.glb`);
@@ -58,11 +72,14 @@ export function HandModel({ side, gloved, arm, curl, target }: { side: "left" | 
     return m;
   }, [scene]);
   const material = useMemo(
-    () =>
-      gloved
+    () => {
+      const m = gloved
         ? new THREE.MeshPhysicalMaterial({ color: "#4f6ad0", roughness: 0.5, sheen: 0.7, sheenColor: new THREE.Color("#a8b8ff"), sheenRoughness: 0.45, clearcoat: 0.2, clearcoatRoughness: 0.4 })
-        : new THREE.MeshPhysicalMaterial({ color: "#d8a487", roughness: 0.55, sheen: 0.35, sheenColor: new THREE.Color("#ffd2bf"), sheenRoughness: 0.6 }),
-    [gloved],
+        : new THREE.MeshPhysicalMaterial({ color: "#d8a487", roughness: 0.55, sheen: 0.35, sheenColor: new THREE.Color("#ffd2bf"), sheenRoughness: 0.6 });
+      dissolves(m, arm.near);
+      return m;
+    },
+    [gloved, arm],
   );
   useEffect(() => {
     model.traverse((o) => {
@@ -107,9 +124,13 @@ export function HandModel({ side, gloved, arm, curl, target }: { side: "left" | 
       {/* The gloved forearm and lab-coat sleeve, running back from the wrist (+y until pointArm bends the wrist).
           Centered on the glove's wrist, which sits a little toward the thumb side (mirrored left and right). */}
       <group position={wrist.clone().add(new THREE.Vector3(side === "left" ? 0.0007 : -0.0007, 0, 0.001))}>
-        <group ref={slot(arm, "forearm")}>
-          {gloved && <mesh scale={[0.0187, 1, 0.0266]} geometry={FOREARM} material={material} />}
-          <mesh ref={slot(arm, "sleeve")} position={[0.004, SLEEVE_FROM, 0]} geometry={SLEEVE} material={SLEEVES[side]} />
+        {/* The wrist bends in two places, half at each, so it curves instead of folding. */}
+        <group ref={slot(arm, "wrist")}>
+          {gloved && <mesh scale={[0.0187, 1, 0.0266]} geometry={WRIST_PART} material={material} />}
+          <group ref={slot(arm, "forearm")} position={[0, WRIST_LENGTH, 0]}>
+            {gloved && <mesh scale={[0.0195, 1, 0.0275]} geometry={FOREARM} material={material} />}
+            <mesh ref={slot(arm, "sleeve")} position={[0.002, SLEEVE_FROM, 0]} geometry={SLEEVE} material={SLEEVES[side]} />
+          </group>
         </group>
       </group>
     </group>
@@ -117,7 +138,7 @@ export function HandModel({ side, gloved, arm, curl, target }: { side: "left" | 
 }
 
 /** Where the sleeve starts, past the wrist (hand space). */
-const SLEEVE_FROM = 0.045;
+const SLEEVE_FROM = 0.03;
 /** The sleeve, one unit long (stretched to the arm's length by pointArm), widening toward the elbow. */
 const SLEEVE = new THREE.CylinderGeometry(0.05, 0.036, 1, 32).translate(0, 0.5, 0);
 /** How far each sleeve fades out on its way to the corner (0: solid, 1: faded), set each frame by pointArm. */
@@ -125,8 +146,8 @@ const SLEEVE_FADE = { left: { value: 0 }, right: { value: 0 } };
 /** And how much of the whole sleeve shows (0: hidden, 1: all of it). */
 const SLEEVE_SHOW = { left: { value: 1 }, right: { value: 1 } };
 /** Shares of the sleeve's length: solid up to FROM, then a smooth fade, gone by TO (short of its end). */
-const FADE_FROM = 0.3;
-const FADE_TO = 0.95;
+const FADE_FROM = 0.2;
+const FADE_TO = 0.97;
 function sleeveMaterial(fade: { value: number }, show: { value: number }) {
   // alphaTest: where it's faded away it's not drawn at all (no depth either).
   const m = new THREE.MeshStandardMaterial({ color: "#eef1f4", roughness: 0.85, transparent: true, alphaTest: 0.01 });
@@ -172,19 +193,22 @@ export function placement(): Record<"left" | "right", Placement> {
   };
 }
 
-/** A hand's forearm, bent at the wrist, and its sleeve. */
-export type ArmSlots = { forearm: THREE.Group | null; sleeve: THREE.Mesh | null };
-export const noArm = (): ArmSlots => ({ forearm: null, sleeve: null });
-const aimed = { q: new THREE.Quaternion(), length: 0, fade: 0, show: 1 };
+/** A hand's wrist and forearm (each bent half of the way), its sleeve, and how much of the glove shows (0 … 1). */
+export type ArmSlots = { wrist: THREE.Group | null; forearm: THREE.Group | null; sleeve: THREE.Mesh | null; near: { value: number } };
+export const noArm = (): ArmSlots => ({ wrist: null, forearm: null, sleeve: null, near: { value: 1 } });
+const aimed = { q: new THREE.Quaternion(), length: 0, fade: 0, show: 1, near: 1 };
+const STRAIGHT = new THREE.Quaternion();
 /**
  * Runs a hand's forearm toward its own lower corner of the screen (reach.ts).
  * Call it each frame, once the hand is placed; `working` is 0 for a hand at
  * rest … 1 out at work.
  */
 export function pointArm(arm: ArmSlots, side: Side, hand: THREE.Group | null, working: number, camera: THREE.Camera) {
-  if (!hand || !arm.forearm || !arm.sleeve) return;
+  if (!hand || !arm.wrist || !arm.forearm || !arm.sleeve) return;
   forearm(side, hand, hand.scale.x, working, camera as THREE.PerspectiveCamera, aimed);
-  arm.forearm.quaternion.copy(aimed.q);
+  arm.wrist.quaternion.slerpQuaternions(STRAIGHT, aimed.q, 0.5);
+  arm.forearm.quaternion.copy(arm.wrist.quaternion);
+  arm.near.value = aimed.near;
   arm.sleeve.scale.y = aimed.length;
   arm.sleeve.visible = aimed.show > 0.01;
   SLEEVE_FADE[side].value = aimed.fade;
@@ -215,18 +239,21 @@ export const X_AXIS = new THREE.Vector3(1, 0, 0);
  * round cap centered on the wrist joint, so whichever way the wrist bends
  * there's only smooth blue where it meets the glove, never an open edge.
  */
-const FOREARM = new THREE.LatheGeometry(
+const armPart = (past: [number, number][]) => new THREE.LatheGeometry(
   [
     [0, -0.024],
     [0.38, -0.0222],
     [0.71, -0.0172],
     [0.93, -0.0092],
     [1.03, 0],
-    [1.08, 0.012],
-    [1.14, 0.04],
-    [1.24, 0.08],
+    ...past,
   ].map(([r, y]) => new THREE.Vector2(r, y)),
   40,
 );
+/** From the wrist joint to where the forearm bends the rest of the way. */
+const WRIST_LENGTH = 0.034;
+const WRIST_PART = armPart([[1.04, 0.014], [1.05, WRIST_LENGTH]]);
+/** The forearm, closed at its far end too, so it never shows as an open pipe. */
+const FOREARM = armPart([[1.06, 0.012], [1.12, 0.04], [1.2, 0.07], [0.8, 0.076], [0, 0.078]]);
 useGLTF.preload("/labs/hands/right.glb");
 useGLTF.preload("/labs/hands/left.glb");

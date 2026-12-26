@@ -32,7 +32,7 @@ const tmp = { q: new THREE.Quaternion(), axis: new THREE.Vector3(), arm: new THR
 const clamp = THREE.MathUtils.clamp;
 
 /** The hand stops turning this far short (radians) and the wrist bends the rest, as a person's would: what it holds stays in sight beside it, not behind it. */
-const WRIST = 0.6;
+const WRIST = 0.35;
 
 /**
  * How far (radians) the hand turns about its grip's `turn` axis so the
@@ -93,32 +93,33 @@ export function reachRound(grip: FittedGrip, hand: Placed, scale: number, workin
   }
 }
 
-/** The forearm's longest, meters: it's gone (faded away) by then when the corner is further off. */
-const REACH = 0.52;
+/** Further than this (meters) from its corner, an arm is longer than a real one: it fades out little by little on the way there. */
+const REACH = 0.4;
 
 /**
  * The forearm for a hand: which way it runs (in the hand's space), how long
  * it is, and how far it fades (0 solid all the way: it leaves the screen; 1
  * fades out on the way to the corner). `show` is 0 when the sleeve would only
  * be in the way: with the hand itself out of the picture (the arm would cross
- * a close-up, such as the burette's scale), or right at the face (putting on
- * goggles). `working` is 0 for a hand at rest
+ * a close-up, such as the burette's scale). `near` is 0 … 1 for how much of
+ * the whole hand and arm shows as it comes right up to the eyes (putting on
+ * goggles), where it would fill the screen. `working` is 0 for a hand at rest
  * (the arm runs straight back from it, off the screen) … 1 out at work.
  */
-export function forearm(side: Side, hand: Placed, scale: number, working: number, camera: THREE.PerspectiveCamera, out: { q: THREE.Quaternion; length: number; fade: number; show: number }) {
+export function forearm(side: Side, hand: Placed, scale: number, working: number, camera: THREE.PerspectiveCamera, out: { q: THREE.Quaternion; length: number; fade: number; show: number; near: number }) {
   const to = cornerFor(side, hand.position, camera, tmp.to).sub(hand.position);
   const far = to.length() / scale;
   to.normalize().applyQuaternion(tmp.q.copy(hand.quaternion).invert());
   out.q.setFromUnitVectors(UP, to);
   out.q.slerp(IDENTITY, 1 - working);
-  out.length = Math.min(REACH, far + 0.12);
-  out.fade = THREE.MathUtils.smoothstep(far, REACH - 0.22, REACH - 0.12);
+  out.length = far + 0.12;
+  out.fade = THREE.MathUtils.smoothstep(far, REACH - 0.1, REACH);
   const seen = tmp.axis.copy(hand.position).sub(camera.position).applyQuaternion(tmp.q.copy(camera.quaternion).invert());
   const depth = -seen.z;
   const up = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * Math.max(depth, 1e-3);
   const off = Math.max(Math.abs(seen.x) / (up * camera.aspect), Math.abs(seen.y) / up);
-  const inTheWay = Math.max(THREE.MathUtils.smoothstep(off, 1, 1.25), 1 - THREE.MathUtils.smoothstep(depth / scale, 0.3, 0.4));
-  out.show = 1 - working * inTheWay;
+  out.near = THREE.MathUtils.smoothstep(depth / scale, 0.3, 0.42);
+  out.show = (1 - working * THREE.MathUtils.smoothstep(off, 1, 1.25)) * out.near;
   return out;
 }
 const UP = new THREE.Vector3(0, 1, 0);

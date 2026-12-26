@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { PIPETTE_HOLD } from "../../shell/hands/hand-pose";
+import { ROD_HOLD } from "../../shell/hands/hand-pose";
 import { latheDistance } from "../../shell/hands/fit";
 import { ALL_ROUND, type FittedGrip } from "../../shell/hands/grips";
 import type { Equipment } from "../types";
@@ -15,8 +15,8 @@ export const rodLength = (volumeML: number) => (volumeML * 1e-6) / (Math.PI * RO
 const SHORTEST = rodLength(15);
 
 /**
- * `metal-sample.power`: held near its top, upright, palm facing left, as
- * the pipette is held (hand-pose.ts, PIPETTE_HOLD). The hand takes every
+ * `metal-sample.power`: held near its top, upright, palm facing left, the fingers
+ * closed round it (hand-pose.ts, ROD_HOLD). The hand takes every
  * rod at the same height above its base, the top of the shortest rod, so
  * it always clears the bench. Fitted on the shortest rod: hand-fit.test.ts.
  */
@@ -24,13 +24,13 @@ export const METAL_SAMPLE_POWER: FittedGrip = {
   tool: "metal-sample",
   family: "power",
   side: "right",
-  pose: PIPETTE_HOLD,
+  pose: ROD_HOLD,
   holdCurl: 0.8,
   turn: ALL_ROUND,
   place: {
     kind: "held",
     hand: { fingers: new THREE.Vector3(-0.35, 0, -0.94), back: new THREE.Vector3(0.94, 0, -0.35) },
-    offset: new THREE.Vector3(-0.03639, -0.065, -0.014 + SHORTEST),
+    offset: new THREE.Vector3(-0.05, -0.078, -0.014 + SHORTEST),
   },
 };
 

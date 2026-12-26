@@ -33,10 +33,14 @@ export const ACTION_TIMES: Record<HandActionKind, { carry: [number, number]; com
 };
 
 /** Camera framings an action uses: [from, to, shot] in seconds (otherwise the current view). */
-export type Shot = "goggles" | "bottles" | "fill" | "pipette";
+export type Shot = "goggles" | "droppers" | "drops" | "bottles" | "fill" | "pipette";
 export const ACTION_SHOTS: Record<HandActionKind, [number, number, Shot][]> = {
   goggles: [[0, 1.05, "goggles"]],
-  indicator: [],
+  indicator: [
+    [0, 1.15, "droppers"],
+    [1.15, 2.95, "drops"],
+    [2.95, 3.8, "droppers"],
+  ],
   naoh: [
     [0, 1.15, "bottles"],
     [1.15, 3.6, "fill"],
@@ -181,6 +185,9 @@ export function actionKeys(a: HandAction, indicatorAt: THREE.Vector3): Key[] {
   }
 }
 
+/** When each of the two drops lets go of the dropper's tip: as the bulb is squeezed. */
+export const INDICATOR_DROPS = [2.05, 2.4];
+
 /** The dropper's seat, lift and lean (equipment/dropper: `squeeze-dropper`'s parameters). */
 export const DROPPER_SEAT = SQUEEZE_DROPPER.seat;
 export const DROPPER_LIFT = SQUEEZE_DROPPER.lift;
@@ -194,8 +201,6 @@ export const DROPPER_LEAN = OVER_FLASK.lean;
 export const GOGGLES_PICK = new THREE.Vector3(-0.47, 0, -0.06);
 /** How they lie there: lens away from the student (as they're worn), turned a little so the arms read in three-quarter view. */
 export const GOGGLES_YAW = Math.PI - 0.5;
-
-export { DROPPER_GRIP_TURN } from "../equipment/dropper/index";
 
 /**
  * How each thing sits in the hand (hand space): each tool's fitted grip

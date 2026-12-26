@@ -247,7 +247,7 @@ hand's direction, and (for pinch) a squeeze curve. One generic pose per
 family doesn't work: the dropper needed its own fitted pose, squeeze curve
 and turn about its axis. An action chooses which of the tool's grips it
 uses. The dropper's current values (`DROPPER`, `squeezeOf`,
-`DROPPER_GRIP_TURN`, `DROPPER_SEAT`, `DROPPER_LIFT`, `DROPPER_LEAN`) become
+`DROPPER_SEAT`, `DROPPER_LIFT`, `DROPPER_LEAN`) become
 its fitted grip and its `squeeze-dropper` parameters; `DROPPER_OVER` is
 replaced by the flask's declared `mouth` port.
 

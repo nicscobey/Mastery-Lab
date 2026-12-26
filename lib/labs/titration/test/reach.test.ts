@@ -40,7 +40,7 @@ const turned = (yaw: number) => {
 // The bench, looked at from each side, and each action's own shot (lab-canvas.tsx, viewFor).
 const CAMERAS: Record<HandActionKind, THREE.PerspectiveCamera[]> = {
   goggles: [turned(0), turned(1.3), turned(-1.3), cameraAt([-0.34, 0.42, 0.55], [-0.47, 0.05, -0.06])],
-  indicator: [turned(0), turned(1.3), turned(-1.3), cameraAt([0.19, 0.15, 0.6], [0.17, 0.07, 0.2])],
+  indicator: [turned(0), turned(1.3), turned(-1.3), cameraAt([0.12, 0.34, 0.86], [0.17, 0.11, 0.18]), cameraAt([-0.16, 0.3, 0.6], [0.03, 0.17, 0])],
   naoh: [turned(0), turned(1.3), turned(-1.3), cameraAt([-0.18, 0.46, 0.62], [-0.36, 0.1, -0.2]), cameraAt([0.2, 1.24, 0.84], [0.02, 0.85, 0])],
   hcl: [turned(0), turned(1.3), turned(-1.3), cameraAt([-1, 0.82, 0.5], [-0.3, 0.33, -0.12])],
 };
@@ -51,7 +51,7 @@ const placed = (g: FittedGrip, at: THREE.Vector3, q: THREE.Quaternion) => {
 };
 
 test("arms: each runs from its hand to its own lower corner of the screen, whichever way the hand faces", () => {
-  const out = { q: new THREE.Quaternion(), length: 0, fade: 0, show: 1 };
+  const out = { q: new THREE.Quaternion(), length: 0, fade: 0, show: 1, near: 1 };
   for (const aspect of [0.5, 1.6, 2.4]) {
     for (const camera of [cameraAt([0.02, 0.66, 1.92], [0.02, 0.3, -0.08], aspect), cameraAt([0, 0.27, 0.6], [-0.02, 0.15, 0], aspect)]) {
       for (const side of ["left", "right"] as Side[]) {

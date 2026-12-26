@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { BOTTLE } from "../../shell/hands/hand-pose";
+import { CYLINDER_HOLD } from "../../shell/hands/hand-pose";
 import { latheDistance } from "../../shell/hands/fit";
 import { ALL_ROUND, type FittedGrip } from "../../shell/hands/grips";
 import type { Equipment } from "../types";
@@ -29,20 +29,20 @@ const OUTLINE: [number, number][] = [[0, 0], [foot.r, 0], [foot.r, foot.h], [rOu
 
 
 /**
- * `graduated-cylinder.power`: held round its middle, palm facing left, the fingers closed further round the narrow glass (hand-pose.ts, BOTTLE at 0.9). Fitted: hand-fit.test.ts measures it against the
+ * `graduated-cylinder.power`: held round its middle, palm facing left, the fingers closed further round the narrow glass (hand-pose.ts, CYLINDER_HOLD). Fitted: hand-fit.test.ts measures it against the
  * graduated cylinder.
  */
 export const CYLINDER_POWER: FittedGrip = {
   tool: "graduated-cylinder",
   family: "power",
   side: "right",
-  pose: BOTTLE,
+  pose: CYLINDER_HOLD,
   holdCurl: 0.9,
   turn: ALL_ROUND,
   place: {
     kind: "held",
     hand: { fingers: new THREE.Vector3(-0.35, 0, -0.94), back: new THREE.Vector3(0.94, 0, -0.35) },
-    offset: new THREE.Vector3(-0.04204, -0.077, 0.1179),
+    offset: new THREE.Vector3(-0.046, -0.083, 0.1179),
   },
 };
 

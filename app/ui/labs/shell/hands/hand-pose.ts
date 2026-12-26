@@ -80,20 +80,53 @@ export const BOTTLE: Pose = {
   pinky: [0, 0.068, 0.47, 0.26],
 };
 
-/**
- * Holding the pipette (7 mm across, 22 mm at the bulb) upright: thumb,
- * index and middle fingers round the stem, the others clear of it. Fitted
- * with PIPETTE_POWER (equipment/pipette) by measuring the glove against
- * the pipette (lib/labs/titration/test/hand-fit.test.ts).
- */
-export const PIPETTE_HOLD: Pose = {
-  thumb: [0.648, 0.32, 0.34],
-  thumbSwing: [1.617, 1.004, -0.353],
-  index: [0, 0.84, 0.92, 0.5],
-  middle: [0, 0.8, 0.88, 0.48],
-  ring: [0, 0.66, 0.73, 0.4],
-  pinky: [0, 0.43, 0.47, 0.26],
+/** The pose that is `fitted` when the hand is closed to `curl` (poses are reached from RELAXED). */
+const heldAt = (curl: number, fitted: Pose): Pose => {
+  const out = (base: number[], fit: number[]) => fit.map((v, i) => base[i] + (v - base[i]) / curl);
+  return {
+    thumb: out(RELAXED.thumb, fitted.thumb),
+    index: out([...RELAXED.index], fitted.index),
+    middle: out([...RELAXED.middle], fitted.middle),
+    ring: out([...RELAXED.ring], fitted.ring),
+    pinky: out([...RELAXED.pinky], fitted.pinky),
+    thumbSwing: fitted.thumbSwing!.map((v) => v / curl) as [number, number, number],
+  };
 };
+/** A finger closed on something thin: bent at the knuckle and middle joint, the last joint following. */
+const closed = (knuckle: number, middle: number) => [0, knuckle, middle, middle * 0.6];
+
+/**
+ * Three upright things held the same way, the four fingers closed round the
+ * far side with their pads on it and the thumb closed on the near side: the
+ * pipette (7 mm across where it's held), a metal rod (18 mm) and the
+ * graduated cylinder (30 mm). Each fitted by measuring the glove against it:
+ * every pad touching, nothing more than 0.3 mm in, the thumb clear of the
+ * fingers (lib/labs/titration/test/hand-fit.test.ts).
+ */
+export const PIPETTE_HOLD = heldAt(0.8, {
+  thumb: [0.664, 0.375, 0.705],
+  thumbSwing: [0.699, 1.356, -0.439],
+  index: closed(0.787, 1.121),
+  middle: closed(0.805, 1.153),
+  ring: closed(0.693, 1.016),
+  pinky: closed(0.632, 1.255),
+});
+export const ROD_HOLD = heldAt(0.8, {
+  thumb: [0.794, 0.877, 0.876],
+  thumbSwing: [0.962, 2.402, -1.863],
+  index: closed(1.074, 1.266),
+  middle: closed(1.083, 1.245),
+  ring: closed(1.011, 1.185),
+  pinky: closed(0.769, 1.04),
+});
+export const CYLINDER_HOLD = heldAt(0.9, {
+  thumb: [0.171, 0.87, 0.802],
+  thumbSwing: [1.063, 3.064, -0.746],
+  index: closed(0.942, 1.245),
+  middle: closed(0.957, 1.235),
+  ring: closed(0.804, 1.177),
+  pinky: closed(0.425, 1.076),
+});
 
 /**
  * Thumb and index pinching the stopcock paddle, the other fingers tucked.
@@ -111,23 +144,23 @@ export const PINCH: Pose = {
 
 /**
  * Holding the indicator dropper: the bulb pinched between the pads of the
- * thumb and index finger, from opposite sides, the middle finger beside the
- * index and the ring and little fingers tucked. At curl 0.8 (holding) the
+ * thumb and index finger, from opposite sides, the other fingers curled
+ * behind the index. At curl 0.8 (holding) the
  * pads rest on the rubber; at 1 (a squeeze) they press 1.3–1.6 mm in and the
- * bulb squashes to match (squeezeOf). Fitted with the grip in hand-actions.ts
- * (GRIPS.indicator) by measuring the glove against the dropper and the bench
+ * bulb squashes to match (squeezeOf). Fitted with DROPPER_PINCH
+ * (equipment/dropper) by measuring the glove against the dropper and the bench
  * (hands/fit.ts); lib/labs/titration/test/dropper-grip.test.ts checks it.
  */
 export const DROPPER: Pose = {
-  thumb: [0.783, 0.377, 0.432],
-  thumbSwing: [1.1, 0.926, -0.254],
-  index: [0, 0.75, 1.047, 0.842],
-  middle: [0, 0.931, 0.982, 0.272],
-  ring: [0, 0.993, 1.04, 0.885],
-  pinky: [0, 1.356, 0.808, 0.628],
+  thumb: [0.72, 0.461, 0.59],
+  thumbSwing: [1.052, 0.94, -0.247],
+  index: [0, 0.469, 1.286, 0.908],
+  middle: [0, 0.642, 1.08, 0.54],
+  ring: [0, 0.802, 1.062, 0.637],
+  pinky: [0, 0.899, 0.939, 0.563],
 };
-/** The line between the pads (dropper space: from x toward z; across, left to right, with the grip's turn in hand-actions.ts): the bulb squashes along it. */
-export const DROPPER_PINCH_YAW = -1.07;
+/** The line between the pads (dropper space: from x toward z; front to back, with the hand coming in from the right): the bulb squashes along it. */
+export const DROPPER_PINCH_YAW = -1.51;
 /** How far the bulb is squashed (0…1) at a curl: from the hold (0.8) to a full squeeze (1). */
 export const squeezeOf = (curl: number) => Math.max(0, Math.min(1, (curl - 0.7) / 0.3));
 
