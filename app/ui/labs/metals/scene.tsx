@@ -13,7 +13,8 @@ import { HologramPad, padPlaces, padTop } from "../shell/hologram/pad";
 import { Readouts } from "../shell/hologram/readouts";
 import { HologramTable } from "../shell/hologram/table";
 import { HologramSpace, useWorkspace } from "../shell/hologram/workspace";
-import { BEAKER, CATCH_R, READOUTS_AT, SURFACE_AT, beakerLook, metalColor } from "./places";
+import { DropperBottle, READOUTS_AT, TANK_AT, TANK_REACH, glows } from "../guided/things";
+import { BEAKER, beakerLook, metalColor } from "./places";
 import { MagnifiedSurface } from "./surface";
 
 // The activity series lab at the hologram table: the real beaker and the
@@ -57,8 +58,8 @@ export function MetalsScene({ api, act, on, shown }: { api: MetalsApi; act: (a: 
   const [now, setNow] = useState({ key, along: 0 });
   const along = now.key === key ? now.along : 0;
   const work = useWorkspace({
-    at: SURFACE_AT,
-    reach: CATCH_R,
+    at: TANK_AT,
+    reach: TANK_REACH,
     locked: true,
     change: (what) => {
       const pad = pads.find((p) => p.id === what);
@@ -71,13 +72,13 @@ export function MetalsScene({ api, act, on, shown }: { api: MetalsApi; act: (a: 
   return (
     <HologramTable on={on} pickId="viewer" live={hands.live}>
       <MagnifiedSurface key={key} stage={stage} start={metal ? padTop(metal.at) : null} onAlong={(a) => setNow({ key, along: a })} />
-      <HologramSpace at={SURFACE_AT} reach={CATCH_R} work={work} />
+      <HologramSpace at={TANK_AT} reach={TANK_REACH} work={work} />
       <group position={[0, 0, -PROJECTOR.z]}>
         <Readouts at={READOUTS_AT} shown={[{ ...inIt, w: 0.2 }, { ...sees, w: 0.28 }, { ...free, w: 0.17 }]} />
       </group>
       {pads.map(({ id, at, beaker }) => {
         const inUse = beaker ? id === stage.solution : id === stage.element;
-        const thing = beaker ? <Beaker stage={inUse ? stage : onStage(id as SolutionId)} along={inUse ? along : 0} /> : elementOf(id as ElementId).kind === "halogen" ? <HalogenBottle id={id as ElementId} /> : <MetalStrip id={id as ElementId} />;
+        const thing = beaker ? <Beaker stage={inUse ? stage : onStage(id as SolutionId)} along={inUse ? along : 0} /> : elementOf(id as ElementId).kind === "halogen" ? <DropperBottle color={halogenColor(id as ElementId)} /> : <MetalStrip id={id as ElementId} />;
         return (
           <group key={`${id} ${at.x.toFixed(3)} ${inUse}`}>
             <HologramPad name={beaker ? solutionOf(id as SolutionId).formula : alone(id as ElementId)} pickId={id} what={id} at={at} color={inUse ? "#ffc24a" : "#59c8ff"} onHold={work.pad}>
@@ -94,9 +95,6 @@ export function MetalsScene({ api, act, on, shown }: { api: MetalsApi; act: (a: 
     </HologramTable>
   );
 }
-
-/** A real thing's own color, lit enough to tell in the dark room. */
-const glows = (color: string) => ({ color, emissive: color, emissiveIntensity: 0.5, toneMapped: false });
 
 /** The beaker as your eyes would see it, `along` (0 to 1) through the reaction. */
 function Beaker({ stage, along }: { stage: Stage; along: number }) {
@@ -153,28 +151,6 @@ function MetalStrip({ id }: { id: ElementId }) {
       <mesh position={[0, 0.048, 0]}>
         <boxGeometry args={[0.024, 0.08, 0.002]} />
         <meshStandardMaterial {...glows(color)} metalness={0.3} roughness={0.38} />
-      </mesh>
-    </group>
-  );
-}
-
-const outline = [[0.0205, 0], [0.0215, 0.003], [0.0215, 0.044], [0.018, 0.051], [0.0105, 0.056], [0.0105, 0.061], [0, 0.061]].map(([x, y]) => new THREE.Vector2(x, y));
-/** A halogen dissolved in water, in a dropper bottle. */
-function HalogenBottle({ id }: { id: ElementId }) {
-  const color = halogenColor(id);
-  return (
-    <group>
-      <mesh>
-        <latheGeometry args={[outline, 40]} />
-        <meshStandardMaterial {...glows(color)} roughness={0.2} />
-      </mesh>
-      <mesh position={[0, 0.066, 0]}>
-        <cylinderGeometry args={[0.0115, 0.0125, 0.012, 28]} />
-        <meshStandardMaterial color="#28323d" roughness={0.6} />
-      </mesh>
-      <mesh position={[0, 0.082, 0]}>
-        <capsuleGeometry args={[0.0062, 0.014, 8, 20]} />
-        <meshStandardMaterial color="#39434e" roughness={0.75} />
       </mesh>
     </group>
   );

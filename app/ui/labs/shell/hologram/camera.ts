@@ -32,8 +32,8 @@ function dockTop(phone: boolean) {
   return dock.top;
 }
 
-/** `card`: how much of the right side the lab's card takes, px. */
-export function hologramGoal(view: HologramView, card: number): CameraGoal {
+/** `card`: how much of the right side the lab's card takes, px. `half`: how far right of the middle there's something to see, m. */
+export function hologramGoal(view: HologramView, card: number, half = 0.3): CameraGoal {
   const v = view === "close" ? CLOSE : TABLE_VIEW;
   const target = v.target.clone();
   const pos = v.pos.clone();
@@ -50,7 +50,7 @@ export function hologramGoal(view: HologramView, card: number): CameraGoal {
     } else {
       // A small laptop or tablet: over to the left, so the card on the right doesn't cover the displays.
       const perMeter = perMeterAt(LIGHT);
-      const over = Math.min(0.42, Math.max(0, w / 2 + 0.3 * perMeter - (w - card)) / perMeter);
+      const over = Math.min(0.42, Math.max(0, w / 2 + half * perMeter - (w - card)) / perMeter);
       pos.x += over;
       target.x += over;
       // A short window, or a lot of buttons: the table a little higher, so the pads' names stay clear of them.

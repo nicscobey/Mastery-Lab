@@ -1,16 +1,9 @@
 import * as THREE from "three";
 import { colorOf, elementOf, halogenColor, react, solutionOf, type ElementId, type PartId } from "@/lib/labs/metals/chem";
 import type { Stage } from "@/lib/labs/metals/stage";
-import { PROJECTOR } from "../shell/hologram/layout";
 
 // Where things are on the activity series lab's hologram table, and their colors.
 
-/** The magnified surface: its middle, in the light, and how much larger than its own units (lib/labs/metals/surface.ts) it's drawn. */
-export const SURFACE_AT = new THREE.Vector3(0, 0.262, PROJECTOR.z);
-export const SCALE = 1.3;
-/** Let go of a strip this near the middle and it goes in. */
-export const CATCH_R = 0.27;
-export const READOUTS_AT: [number, number, number] = [0, 0.555, PROJECTOR.z - 0.03];
 export const BEAKER = { r: 0.031, h: 0.074 };
 
 /** The metal itself: strips, coats and atoms. */

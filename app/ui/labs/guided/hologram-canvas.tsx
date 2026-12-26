@@ -35,7 +35,9 @@ export function HologramCanvas(props: {
   mark: string | null;
 }) {
   const { view, mark, targets } = props;
-  const goal = useCallback(() => hologramGoal(VIEWS[view], CARD), [view]);
+  // Its displays, or its outermost pad.
+  const half = Math.max(0.33, ...Object.values(targets).map((t) => t.at.x + 0.07));
+  const goal = useCallback(() => hologramGoal(VIEWS[view], CARD, half), [view, half]);
   const at = mark ? targets[mark] : null;
   const places = Object.fromEntries(Object.entries(targets).map(([id, t]) => [id, t.at]));
   return (

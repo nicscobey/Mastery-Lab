@@ -13,7 +13,7 @@ export const hasButtons = (api: IonsApi) => !api.guided || api.need !== null;
 const ring = "ring-1 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand-500";
 const tab = (on: boolean) => `min-h-9 rounded-lg px-2.5 text-sm font-semibold ${ring} ${on ? "bg-brand-600 text-white ring-brand-600" : "bg-white text-slate-800 ring-slate-300 hover:bg-slate-50"}`;
 
-export function IonsButtons({ api, act }: { api: IonsApi; act: (a: StageAction) => void }) {
+export function IonsButtons({ api, act, also }: { api: IonsApi; act: (a: StageAction) => void; also?: React.ReactNode }) {
   const { guided } = api;
   const { stage } = api.bench;
   const bottles = guided ? bottlesOut(api) : FREE_BOTTLES;
@@ -39,10 +39,11 @@ export function IonsButtons({ api, act }: { api: IonsApi; act: (a: StageAction) 
         </div>
       )}
       {stage.kind === "crystal" ? (
-        <div className="flex justify-center">
+        <div className="flex items-center justify-center gap-2">
           <button type="button" role="switch" aria-checked={stage.dissolved} onClick={() => act({ type: "dissolve" })} className={stage.dissolved ? smallSecondaryButtonClass : primaryButtonClass} data-testid="dissolve">
             {stage.dissolved ? "Take the water away" : "Add water"}
           </button>
+          {also}
         </div>
       ) : (
         <div className="flex flex-wrap items-center justify-center gap-1.5" role="group" aria-label="Add two drops">
@@ -55,6 +56,7 @@ export function IonsButtons({ api, act }: { api: IonsApi; act: (a: StageAction) 
               </button>
             );
           })}
+          {also}
         </div>
       )}
     </div>

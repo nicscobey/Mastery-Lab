@@ -10,7 +10,7 @@ import { onStage, type Need, type Stage } from "./stage";
 // (docs/labs/ionic-equations-lab.md). The mystery questions use reactions
 // that aren't in the notes or the problem set, so answers aren't given away.
 
-/** The picture on the card beside the window. */
+/** The picture on the card beside the hologram. */
 export type Card =
   /** A formula splitting into its ions. `ask`: the numbers are the question. */
   | { show: "split"; of: SolutionId; ask?: boolean }
@@ -51,7 +51,7 @@ export const BRIEFING: Briefing = {
 };
 export const OPENING: Say[] = [
   { text: "Hey, I'm Salty, your lab partner today! We're going to mix solutions and find out what their ions do.", mood: "happy", gesture: "wave" },
-  { text: "Ions are far too small to see, so this window shows a magnified view of whatever is on the bench. The displays under it say what you're looking at.", mood: "confident", gesture: "point", at: "viewer" },
+  { text: "Ions are far too small to see, so this hologram table shows whatever you put on it magnified. The displays over it say what you're looking at. Drag the table to turn it!", mood: "confident", gesture: "point", at: "viewer" },
 ];
 
 const list = (xs: readonly string[]) => (xs.length < 2 ? xs.join("") : `${xs.slice(0, -1).join(", ")} and ${xs[xs.length - 1]}`);
@@ -291,7 +291,7 @@ function mysterySteps(seed: number): LabStep[] {
       say: [],
       load: onStage.well(...nothing),
       task: "Mystery 4 of 7: explain what you see",
-      line: focused("Look in the window. These two are already mixed."),
+      line: focused("Look at the hologram. These two are already mixed."),
       ask: `${both(nothing)} are mixed, and nothing seems to happen.`,
       fields: [
         {
@@ -380,7 +380,7 @@ export function makeSteps(seed: number): LabStep[] {
       load: onStage.crystal("NaCl"),
       need: { to: "dissolve" },
       task: "Put the salt crystal in water",
-      line: show("This is a tiny piece of table salt, NaCl. It's made of sodium ions, Na⁺, and chloride ions, Cl⁻, held together by their opposite charges. Click the switch to add water.", "switch"),
+      line: show("This is a tiny piece of table salt, NaCl. It's made of sodium ions, Na⁺, and chloride ions, Cl⁻, held together by their opposite charges. Drag the water into the light, or just click it.", "switch"),
       then: [
         show("The crystal came apart! When an ionic compound dissolves, it dissociates: it separates into its ions, and each ion drifts through the water by itself."),
         show("Chemists write (aq) for aqueous, which means dissolved in water, and (s) for solid. So NaCl(aq) really means Na⁺(aq) and Cl⁻(aq). There's water all around these ions. It isn't drawn, so you can see them."),
@@ -476,10 +476,10 @@ export function makeSteps(seed: number): LabStep[] {
       load: onStage.well(),
       need: { to: "mix", pair: FIRST },
       task: "Mix NaCl and AgNO₃ in a well",
-      line: show("Click the sodium chloride bottle, then the silver nitrate bottle. Each adds two drops. Watch the window when they meet.", "NaCl"),
+      line: show("Drag the sodium chloride bottle into the light, then the silver nitrate bottle. Clicking them works too. Each adds two drops. Watch what happens when they meet.", "NaCl"),
       then: [
         show("Two clear solutions, and now it's cloudy white! A solid that forms when solutions mix is called a precipitate."),
-        show("Look at the window. Every Ag⁺ found a Cl⁻, and they locked together as solid silver chloride, AgCl(s). It doesn't dissolve, so it sinks."),
+        show("Look in the light. Every Ag⁺ found a Cl⁻, and they locked together as solid silver chloride, AgCl(s). It doesn't dissolve, so it sinks."),
         show("Now find Na⁺ and NO₃⁻. They're still drifting, the same as before. Hold on to that. It'll matter soon."),
       ],
     },
@@ -639,11 +639,11 @@ export function makeSteps(seed: number): LabStep[] {
       load: onStage.well(...FIRST),
       card: { show: "equations", pair: FIRST, upTo: "complete" },
       task: "Find the spectator ions",
-      line: focused("Which ions are the same on both sides? There's more than one. The window can help: which ones are still drifting?"),
+      line: focused("Which ions are the same on both sides? There's more than one. The hologram can help: which ones are still drifting?"),
       ask: "Sodium chloride and silver nitrate",
       fields: [spectatorField(m1)],
       prove: onStage.lit(...FIRST),
-      then: [show("Those are the ones. I've circled them in the window. They drifted before we mixed, and they're still drifting now.")],
+      then: [show("Those are the ones. I've circled them in the light. They drifted before we mixed, and they're still drifting now.")],
     },
     {
       id: "net-card",
@@ -655,7 +655,7 @@ export function makeSteps(seed: number): LabStep[] {
       ask: "Sodium chloride and silver nitrate",
       fields: [netField(m1, 1)],
       then: [
-        happy("Ag⁺(aq) + Cl⁻(aq) → AgCl(s). It says exactly what you saw in the window, and nothing else."),
+        happy("Ag⁺(aq) + Cl⁻(aq) → AgCl(s). It says exactly what you saw in the light, and nothing else."),
         happy("Check the charges too. On the left, 1+ and 1− add up to 0. On the right, the solid has no charge. Both sides match, and they always have to."),
       ],
     },

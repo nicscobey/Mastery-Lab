@@ -1,4 +1,5 @@
 import { seededRandom } from "../core/sim/random";
+import { TANK, keepInside, scatter, type Spot } from "../guided/tank";
 import { chargeOf, elementOf, react, solutionOf, type PartId, type Reaction } from "./chem";
 import type { Stage } from "./stage";
 
@@ -10,7 +11,6 @@ import type { Stage } from "./stage";
 // units, from the middle of the light (the lab draws it larger). Not to
 // scale, and the water isn't drawn.
 
-type Spot = { x: number; y: number; z: number };
 export type Particle = {
   key: number;
   id: PartId;
@@ -32,8 +32,6 @@ export type Particle = {
 export type Trade = { at: number; givers: number[]; takers: number[]; /** Electrons each giver gives. */ gives: number; done: boolean };
 export type View = { t: number; particles: Particle[]; trades: Trade[] };
 
-/** A round tank of it: its radius, its bottom and its top. */
-export const ZONE = { r: 0.215, bottom: -0.149, top: 0.149 };
 export const RADIUS = 0.022;
 export const GAP = 0.047;
 /** The strip: atoms across, up, and toward the student. */
@@ -41,7 +39,7 @@ const COLUMNS = 2;
 const ROWS = 6;
 const LAYERS = 3;
 const stripX = (column: number) => -0.165 + column * GAP;
-const stripY = (row: number) => ZONE.bottom + 0.03 + row * GAP;
+const stripY = (row: number) => TANK.bottom + 0.03 + row * GAP;
 const stripZ = (layer: number) => (layer - (LAYERS - 1) / 2) * GAP;
 /** The strip's face, where the solution begins. */
 export const FACE = stripX(COLUMNS - 1) + RADIUS;
@@ -52,20 +50,6 @@ export const ARRIVE = 1.1;
 export const CROSS = 1.4;
 const PAIR = RADIUS * 0.82;
 
-/** Places in the solution, none too near another; each has room for a pair. */
-function scatter(count: number, left: number, seed: number): Spot[] {
-  const random = seededRandom(seed);
-  const spots: Spot[] = [];
-  const reach = ZONE.r - RADIUS * 1.2;
-  for (let tries = 0; spots.length < count; tries += 1) {
-    const at = { x: left + RADIUS + random() * (reach - PAIR * 2 - left - RADIUS), y: ZONE.bottom + 0.03 + random() * (ZONE.top - ZONE.bottom - 0.06), z: (random() * 2 - 1) * reach };
-    if (Math.hypot(at.x + PAIR * 2, at.z) > reach || Math.hypot(at.x, at.z) > reach) continue;
-    // A little closer together, if it's too full for this.
-    const near = RADIUS * 3.4 * 0.998 ** tries;
-    if (spots.every((o) => Math.hypot(o.x - at.x, o.y - at.y, o.z - at.z) > near)) spots.push(at);
-  }
-  return spots;
-}
 /** How many times over the balanced equation is drawn. */
 export function setsOf(r: Reaction): number {
   const ions = r.n[1] * (r.solution.cations + r.solution.anions);
@@ -79,7 +63,7 @@ export function viewOf(stage: Stage): View {
   const k = r ? setsOf(r) * r.n[1] : Math.max(2, Math.min(4, Math.floor(9 / (s.cations + s.anions))));
   const isHalogen = r !== null && elementOf(r.element).kind === "halogen";
   const strip = r !== null && !isHalogen;
-  const left = strip ? FACE : -ZONE.r;
+  const left = strip ? FACE : -TANK.r;
   const particles: Particle[] = [];
   let key = 0;
   const add = (id: PartId, charged: boolean, at: Spot, place = false): Particle => {
@@ -89,7 +73,7 @@ export function viewOf(stage: Stage): View {
   };
   if (strip) for (let c = 0; c < COLUMNS; c += 1) for (let l = 0; l < LAYERS; l += 1) for (let row = 0; row < ROWS; row += 1) add(r.element, false, { x: stripX(c), y: stripY(row), z: stripZ(l) }, true);
   const molecules = isHalogen && r ? r.n[0] * setsOf(r) : 0;
-  const spots = scatter(k * (s.cations + s.anions) + molecules, left, 11);
+  const spots = scatter(k * (s.cations + s.anions) + molecules, 11, RADIUS, { left, pair: PAIR * 2 });
   for (let i = 0; i < k * s.cations; i += 1) add(s.cation, true, spots.pop()!);
   for (let i = 0; i < k * s.anions; i += 1) add(s.anion, true, spots.pop()!);
   for (let i = 0; i < molecules; i += 1) {
@@ -133,14 +117,14 @@ export function step(v: View, dt: number, random: () => number = Math.random): v
     const isHalogen = elementOf(takers[0].id as never).kind === "halogen";
     if (isHalogen) {
       // The two ions come up beside the pair.
-      const mid = { x: Math.min(0.09, Math.max(-0.12, takers[0].x)), y: Math.min(ZONE.top - 0.08, takers[0].y), z: Math.min(0.1, Math.max(-0.06, takers[0].z)) };
+      const mid = { x: Math.min(0.09, Math.max(-0.12, takers[0].x)), y: Math.min(TANK.top - 0.08, takers[0].y), z: Math.min(0.1, Math.max(-0.06, takers[0].z)) };
       if (!takers[0].place) takers[0].place = mid;
       givers.forEach((p, i) => (p.place ??= { x: mid.x + PAIR * 2 * i, y: mid.y + RADIUS * 2.3, z: mid.z }));
     } else
       takers.forEach((p, i) => {
         const g = givers[Math.min(i, givers.length - 1)];
         const beside = i >= givers.length ? i - givers.length + 1 : 0;
-        p.place ??= { x: FACE + RADIUS * 1.05, y: Math.max(ZONE.bottom + RADIUS, Math.min(ZONE.top - RADIUS, g.y + (beside ? (g.y < 0 ? 1 : -1) * beside * RADIUS * 2.1 : 0))), z: g.z };
+        p.place ??= { x: FACE + RADIUS * 1.05, y: Math.max(TANK.bottom + RADIUS, Math.min(TANK.top - RADIUS, g.y + (beside ? (g.y < 0 ? 1 : -1) * beside * RADIUS * 2.1 : 0))), z: g.z };
       });
     if (v.t < trade.at + ARRIVE + CROSS) continue;
     trade.done = true;
@@ -182,7 +166,7 @@ export function step(v: View, dt: number, random: () => number = Math.random): v
     p.vx += (random() - 0.5) * 0.25 * dt;
     p.vy += ((random() - 0.5) * 0.25 + (gas ? 0.12 : 0)) * dt;
     p.vz += (random() - 0.5) * 0.25 * dt;
-    const left = (strip ? FACE + 0.004 : -ZONE.r) + RADIUS;
+    const left = (strip ? FACE + 0.004 : -TANK.r) + RADIUS;
     // Just freed from the strip: it goes straight out, past whatever took its place.
     const leaving = p.x < left;
     if (leaving) p.vx = Math.max(p.vx, 0.05);
@@ -208,19 +192,9 @@ export function step(v: View, dt: number, random: () => number = Math.random): v
     p.y += p.vy * dt;
     p.z += p.vz * dt;
     if (p.x < left && !leaving) [p.x, p.vx] = [left, Math.abs(p.vx)];
-    // Back in from the tank's round side: whichever half of a pair is farther out.
-    const out = pairs.has(p.key) && p.x + PAIR > 0 ? p.x + PAIR * 2 : p.x;
-    const far = Math.hypot(out, p.z);
-    if (far > ZONE.r - RADIUS) {
-      const [nx, nz] = [out / far, p.z / far];
-      const over = far - (ZONE.r - RADIUS);
-      const outward = p.vx * nx + p.vz * nz;
-      p.x -= nx * over;
-      p.z -= nz * over;
-      if (outward > 0) [p.vx, p.vz] = [p.vx - 2 * outward * nx, p.vz - 2 * outward * nz];
-    }
-    if (p.y < ZONE.bottom + RADIUS) [p.y, p.vy] = [ZONE.bottom + RADIUS, Math.abs(p.vy)];
-    if (p.y > ZONE.top - RADIUS) [p.y, p.vy] = [ZONE.top - RADIUS, gas ? 0 : -Math.abs(p.vy)];
+    keepInside(p, RADIUS, pairs.has(p.key) ? PAIR * 2 : 0);
+    if (p.y < TANK.bottom + RADIUS) [p.y, p.vy] = [TANK.bottom + RADIUS, Math.abs(p.vy)];
+    if (p.y > TANK.top - RADIUS) [p.y, p.vy] = [TANK.top - RADIUS, gas ? 0 : -Math.abs(p.vy)];
   }
 }
 function release(givers: Particle[]) {

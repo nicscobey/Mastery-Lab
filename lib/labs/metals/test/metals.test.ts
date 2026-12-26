@@ -5,7 +5,8 @@ import { apply, initialBench, partsToRepeat, results, stepOf, type Bench, type C
 import { FREE_HALOGENS, FREE_METALS, SOLUTION_IDS, chargeOf, compound, elementOf, equationText, forHalogens, isAbove, pairKey, react, type ElementId, type SolutionId } from "../chem";
 import { displaysOf, metalRules, onStage, type Stage, type StageAction } from "../stage";
 import { PARTS, dipFacts, makeSteps, type LabStep } from "../steps";
-import { FACE, RADIUS, ZONE, settled, viewOf } from "../surface";
+import { FACE, RADIUS, settled, viewOf } from "../surface";
+import { TANK } from "../../guided/tank";
 
 const PAIRS = SOLUTION_IDS.flatMap((s) => (forHalogens(s) ? FREE_HALOGENS : FREE_METALS).filter((e) => react(e, s).other !== e).map((e) => [e, s] as [ElementId, SolutionId]));
 const start = () => initialBench<Stage>(metalRules.start);
@@ -159,7 +160,7 @@ test("in the light, whole reactions happen: charges and atoms are all accounted 
     const taken = v.trades.reduce((n, t) => n + t.takers.length, 0) * (elementOf(e).kind === "halogen" ? 1 : Math.abs(chargeOf(r.other)));
     assert.equal(given, taken);
     for (const p of v.particles) {
-      assert.ok(Math.hypot(p.x, p.z) < ZONE.r + RADIUS && Math.abs(p.y) < 0.16, `${e} ${s} ${p.id} at ${p.x} ${p.y} ${p.z}`);
+      assert.ok(Math.hypot(p.x, p.z) < TANK.r + RADIUS && Math.abs(p.y) < 0.16, `${e} ${s} ${p.id} at ${p.x} ${p.y} ${p.z}`);
       if (p.id === e && p.charged && elementOf(e).kind !== "halogen") assert.ok(p.x > FACE, `${e} ${s}: a freed ion leaves the strip`);
     }
   }

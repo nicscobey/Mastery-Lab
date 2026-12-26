@@ -10,7 +10,7 @@ import { ballMaterial, holoClock, useMade } from "./light";
 // for each different symbol. The lab says where they are, every frame.
 
 /** What's written on a ball: always toward the student, whichever way the table is turned. */
-export type Mark = { text: string; color: string; halo?: string };
+export type Mark = { text: string; color: string; halo?: string } | /** A circle round it, as high as its size. */ { ring: string };
 export type Pen = {
   ball: (x: number, y: number, z: number, r: number, color: string) => void;
   /** `mark`: which of the marks. `lift`: how far toward the student, from the ball's middle. */
@@ -30,11 +30,20 @@ function lit(hex: string) {
   return c;
 }
 
-function markTexture({ text, color, halo }: Mark) {
+function markTexture(mark: Mark) {
   const c = document.createElement("canvas");
   c.width = 256;
   c.height = 128;
   const ctx = c.getContext("2d")!;
+  if ("ring" in mark) {
+    ctx.strokeStyle = mark.ring;
+    ctx.lineWidth = 9;
+    ctx.beginPath();
+    ctx.arc(128, 64, 56, 0, Math.PI * 2);
+    ctx.stroke();
+    return asTexture(c);
+  }
+  const { text, color, halo } = mark;
   ctx.font = "700 92px ui-sans-serif, system-ui, Arial, sans-serif";
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
@@ -46,6 +55,9 @@ function markTexture({ text, color, halo }: Mark) {
   }
   ctx.fillStyle = color;
   ctx.fillText(text, 128, 68, 230);
+  return asTexture(c);
+}
+function asTexture(c: HTMLCanvasElement) {
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.anisotropy = 4;
