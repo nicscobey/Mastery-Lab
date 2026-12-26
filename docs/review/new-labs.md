@@ -1,5 +1,8 @@
 # Review: the eight new labs together (Dec 25, 2026)
 
+**Live since Dec 25, 2026** (`93ff920d`), for a teacher's Preview only. Students can't open
+any of them.
+
 Branch `claude/project-thread-bzq1ut`, from `main` (`3c00da3a`) with the
 teacher Home fix (`claude/project-thread-en1ulm`). **No migration**, so there
 is no database step, and no stored score is touched.
@@ -76,9 +79,14 @@ None of these is built yet:
   before (`c5f13ca0`): 99 passed, 1 failed. The gas laws description said
   "Boyle's laws", so a density test found two Boyle's law labs. Reworded; that
   file and the student checks then passed (35 of 35). **The whole Mac-only set
-  has to run again before a deploy.**
+  has to run again before a deploy.** It did, below.
 - **Students:** for each lab, a student gets "page not found" at its page and
   at its lab address, with and without the preview address.
+- **On the exact version that went live** (`93ff920d`): Mac-only tests, 100 passed, 0 failed.
+  Online, every job green, 964 passed, 0 failed
+  (https://github.com/nicscobey/Mastery-Lab/actions/runs/51904564196), with one group of browser
+  tests on its second run. The first time, `81-save-changes` in WebKit met a small bug that was
+  already on the live site (`docs/roadmap.md`, "Canceled changes can come back").
 - **Speed on Nic's Mac:** all eight load in 3.8 to 4.5 seconds and draw 36 to 39
   pictures a second (titration 38, the floor is 30). Not measured on a Chromebook.
 - **Not checked here:** playing each lab to the end inside STEMwise. That was

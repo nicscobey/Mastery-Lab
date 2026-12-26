@@ -25,12 +25,12 @@ Each has a recommended answer in the place named.
 9. ~~Cleaning up unused picture files~~ **Answered Dec 20: clean up.**
    Built on `picture-cleanup` (below).
 
-10. **Density lab, percent error:** should an answer with one significant
-    figure (0.1 %) get full credit? `docs/review/density-hand-test.md`.
+10. ~~Density lab, percent error~~ **Answered Dec 25: yes, under 1 %.**
+    Built on `claude/project-thread-lnge41` (below).
 
 # Lessons: the first two (Dec 26, 2026): not live
 
-Branch `claude/lessons`, after the eight new labs. One migration, database first
+Branch `claude/lessons`, on the live site's code. One migration, database first
 (`docs/review/lessons.md`, with a 10-step hand test).
 
 - A new kind of assignment that teaches, practices, then asks six questions:
@@ -39,7 +39,15 @@ Branch `claude/lessons`, after the eight new labs. One migration, database first
 - Before students use them: two balancing shortcuts and the balancing order to
   check against how it's taught.
 
-# The eight new labs together (Dec 25, 2026): not live, for a teacher's Preview only
+# Density: one figure is enough for a small percent error (Dec 25, 2026): live
+
+Branch `claude/project-thread-lnge41`, on top of the eight new labs below.
+Review: `docs/review/density-hand-test.md`, "Answered". No migration.
+
+- Scoring change: under 1 %, a percent error with one significant figure
+  (0.1 %) gets full credit. Attempts already started keep the old marking.
+
+# The eight new labs together (Dec 25, 2026): live, for a teacher's Preview only
 
 Branch `claude/project-thread-bzq1ut`, which also has the teacher Home fix below.
 Review and hand test: `docs/review/new-labs.md`. No migration.
@@ -48,7 +56,7 @@ Review and hand test: `docs/review/new-labs.md`. No migration.
   equations, activity series, stoichiometry and gas laws, all Coming soon.
 - Students can't open them. Which to keep is Nic's choice.
 
-# Teacher Home holds still at weekends (Dec 25, 2026): not live yet
+# Teacher Home holds still at weekends (Dec 25, 2026): live
 
 Branch `claude/project-thread-en1ulm`. Review: `docs/review/home-weekend-jump.md`.
 No migration.
@@ -63,8 +71,8 @@ No migration, no scoring change.
 
 - Drying a sample, dropping one in, the notebook's tabs and leftover labels
   are fixed. The label and sleeve fixes also apply to titration.
-- **One question:** full credit for a percent error with one significant
-  figure (0.1 %)? Recommended: yes, under 1 %.
+- One significant figure in a percent error: answered yes, under 1 %
+  (above).
 
 # The density lab, brought up to titration (Dec 24, 2026): live in Preview
 
