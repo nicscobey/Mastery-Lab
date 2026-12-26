@@ -44,7 +44,9 @@ That page is the Unit 6 labs' and isn't merged yet, so these need carrying
 over: an answer that is an equation with boxes; an optional camera position
 for phones; "Look closer" beside the lab's buttons; no free play card on a
 phone; the room's computer shows fewer columns when equations are long. All
-but the last only happen when a lab asks for them.
+but the last only happen when a lab asks for them. Also, `layout.ts` there is
+now `places.ts`: Next treats any file called layout as a page's layout, so the
+build's typecheck failed. The Unit 6 branch needs the same rename.
 
 ## Checks
 

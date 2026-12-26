@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import type { PieceId } from "@/lib/labs/balancing/chem";
-import { FRONT_Z } from "../guided/layout";
+import { FRONT_Z } from "../guided/places";
 
 // Where things stand on the balancing lab's bench, and the atoms' colors.
 

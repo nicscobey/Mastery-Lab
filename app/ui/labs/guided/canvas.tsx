@@ -10,7 +10,7 @@ import { PointerArrow, PulseRing } from "../shell/stage/pointer-arrow";
 import type { Quality } from "../shell/stage/quality";
 import { LabStage } from "../shell/stage/stage";
 import type { PhoneView, Target, View } from "./kit";
-import { MODEL_AT, VIEWER } from "./layout";
+import { MODEL_AT, VIEWER } from "./places";
 
 // A guided lab on the shared lab stage (app/ui/labs/shell/stage/stage.tsx):
 // the same room, light, camera, Salty and radio as titration, and where the

@@ -7,7 +7,7 @@ import * as THREE from "three";
 import { usePick } from "../shell/pick";
 import { useMaterial } from "../shell/stage/materials";
 import { labelTexture } from "../shell/stage/textures";
-import { VIEWER } from "./layout";
+import { VIEWER } from "./places";
 
 // The viewer every guided lab has: a wide window that shows what's too small
 // to see, and three displays under it that say what's in the window. And the

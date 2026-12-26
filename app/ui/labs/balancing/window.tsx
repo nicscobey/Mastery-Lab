@@ -7,7 +7,7 @@ import { pieceText, pretty, speciesOf, type PieceId } from "@/lib/labs/balancing
 import type { Stage } from "@/lib/labs/balancing/stage";
 import { CAPTION_Y, layoutOf, sizeOf, type Ball, type Layout } from "@/lib/labs/balancing/window";
 import { reducedMotion } from "../guided/parts";
-import { colorOf, inkOf } from "./layout";
+import { colorOf, inkOf } from "./places";
 
 // The plan in the viewer's window: solid atoms on the left, outlines on the
 // right, written like the equation. lib/labs/balancing/window.ts says where

@@ -10,7 +10,7 @@ import type { PickItem } from "../shell/pick";
 import type { LabMode } from "../shell/start-card";
 import { BalanceButtons, hasButtons } from "./buttons";
 import { BalanceFigure, Finished, FourSteps, balancedIn, screenRows } from "./figures";
-import { SWITCH_AT, at, standX } from "./layout";
+import { SWITCH_AT, at, standX } from "./places";
 import { BalanceScene, nextThing, type BalanceApi } from "./scene";
 
 // The balancing equations lab (docs/labs/balancing-lab.md): build an equation

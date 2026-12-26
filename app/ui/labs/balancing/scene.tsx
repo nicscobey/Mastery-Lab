@@ -9,10 +9,10 @@ import { canChange, displaysOf, type Need, type Stage } from "@/lib/labs/balanci
 import type { Card, PartId } from "@/lib/labs/balancing/steps";
 import { shapeOf } from "@/lib/labs/balancing/window";
 import type { BenchApi } from "../guided/kit";
-import { FRONT_Z } from "../guided/layout";
+import { FRONT_Z } from "../guided/places";
 import { Label, Viewer } from "../guided/viewer";
 import { usePick } from "../shell/pick";
-import { SCALE_AT, standX } from "./layout";
+import { SCALE_AT, standX } from "./places";
 import { Atom, PlanWindow } from "./window";
 
 // The balancing lab's bench: the plan in the viewer's window, and in front of
