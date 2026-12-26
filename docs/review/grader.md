@@ -185,6 +185,10 @@ production build on this computer (quiet). Medians of 3 and 10:
 | First page on screen (from starting to load the grader) | under 1 s | 0.85 s (0.76, 0.87, 0.85) |
 | Next student (J to their page 1 drawn) | under 0.3 s | 0.01 s |
 
+**Dec 26, 2026:** the first page had crept up to about 1 s. It asks the server for
+far less now, and gets the PDF ready while it waits
+(`docs/review/steadier-checks.md`).
+
 The spec fails if a median misses its target. It runs in the quiet lane,
 after everything else.
 

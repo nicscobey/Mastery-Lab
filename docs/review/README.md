@@ -28,6 +28,15 @@ Each has a recommended answer in the place named.
 10. ~~Density lab, percent error~~ **Answered Dec 25: yes, under 1 %.**
     Built on `claude/project-thread-lnge41` (below).
 
+# The menu holds still, and grading opens faster (Dec 26, 2026): not live
+
+Branch `claude/steadier-checks`, on the lessons release. Review and hand test:
+`docs/review/steadier-checks.md`. No migration.
+
+- The menu's gray placeholder no longer moves 10 pixels while a page loads.
+- The grading view asks for one hand-in instead of the whole class, and gets the
+  first PDF ready while it waits.
+
 # Lessons: the first two (Dec 26, 2026): not live
 
 Branch `claude/lessons`, on the live site's code. One migration, database first

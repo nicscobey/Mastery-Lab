@@ -15,9 +15,9 @@ test.beforeAll(async ({ browserName }) => {
   g = await seedGraderClass({ students: 3, pages: 1, label: `g98-${browserName}` });
 });
 
-async function signIn(page: Page) {
+async function signIn(page: Page, email = g.teacherEmail) {
   await page.goto("/login");
-  await page.getByLabel("Email").fill(g.teacherEmail);
+  await page.getByLabel("Email").fill(email);
   await page.getByLabel("Password").fill(seed.password);
   await page.locator('form button[type="submit"]').click();
   await expect(page).not.toHaveURL(/\/login/);
@@ -88,4 +88,24 @@ test("3. on a phone nothing runs off the side; once all is graded it says so and
     await expect(list(page)).toContainText("Nothing to grade right now.");
   }
   await expect(gradesTab(page)).toHaveAccessibleName("Grades");
+});
+
+test("4. work from two periods is graded together, period by period, each score kept", async ({ page, browserName }) => {
+  test.setTimeout(120_000);
+  const two = await seedGraderClass({ students: 3, pages: 1, label: `g98two-${browserName}`, rubric: false, periods: ["Period 10", "Period 4"] });
+  await signIn(page, two.teacherEmail);
+  await list(page).getByRole("link", { name: "Grade Cell diagram, 3 waiting" }).click();
+  await expect(page.getByTestId("grader-count")).toHaveText("Period 4 · 1 of 3 · 3 left to grade");
+  await expect(page.locator("optgroup").first()).toHaveAttribute("label", "Period 4");
+  await expect(page.locator("optgroup").nth(1)).toHaveAttribute("label", "Period 10");
+  await expect(page.locator("optgroup").nth(1).locator("option")).toHaveCount(2);
+  await expect(page.locator('[data-testid="grader-page"][data-page="1"]')).toHaveAttribute("data-drawn", "true");
+  await page.getByTestId("grader-total").fill("7");
+  await page.getByTestId("grader-total").press("Tab");
+  await expect(page.getByTestId("grader-save")).toHaveAttribute("data-state", "saved");
+  await page.reload();
+  await expect(page.getByTestId("grader-total")).toHaveValue("7");
+  // Opened again, it starts with someone still to grade, in the other period.
+  await page.goto(`/classes/${two.courseId}/hand-ins/${two.handInId}/grade?period=all`);
+  await expect(page.getByTestId("grader-count")).toHaveText("Period 10 · 2 of 3 · 2 left to grade");
 });

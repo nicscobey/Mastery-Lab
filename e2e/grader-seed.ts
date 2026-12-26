@@ -77,7 +77,7 @@ export async function seedObserver(studentId: string): Promise<{ email: string }
   }
 }
 
-export async function seedGraderClass({ students: count, pages, label, rubric = true }: { students: number; pages: number; label: string; /** Off: scored with one box, out of 10. */ rubric?: boolean }): Promise<GraderClass> {
+export async function seedGraderClass({ students: count, pages, label, rubric = true, periods = ["Period 4"] }: { students: number; pages: number; label: string; /** Off: scored with one box, out of 10. */ rubric?: boolean; /** Several: the students take turns; the ids returned are the first one's. */ periods?: string[] }): Promise<GraderClass> {
   const local = localSupabase();
   process.env.DATABASE_URL = local.dbUrl;
   const { Session } = await import("../supabase/tests/lib/db.mjs");
@@ -93,8 +93,7 @@ export async function seedGraderClass({ students: count, pages, label, rubric = 
     const [{ code: invite }] = await s.as(admin, "select public.create_teacher_invite($1) as code", [teacher.email]);
     await s.as(teacher.id, "select public.redeem_teacher_invite($1)", [invite]);
     await s.owner("update public.profiles set display_name = $2 where id = $1", [teacher.id, "Mr. Okafor"]);
-    const course = await createCourse(s, teacher.id, `Biology ${tag}`, ["Period 4"]);
-    const period = course.periods[0];
+    const course = await createCourse(s, teacher.id, `Biology ${tag}`, periods);
     const { id: unit } = await one(teacher.id, "select public.create_unit($1, $2) as id", [course.courseId, "Unit 1: Cells"]);
     const { id: handInId } = await one(teacher.id, "select public.new_hand_in($1, $2, null, $3) as id", [course.courseId, unit, "Cell diagram"]);
     await s.as(teacher.id, "select public.save_hand_in($1, $2::jsonb)", [
@@ -102,20 +101,25 @@ export async function seedGraderClass({ students: count, pages, label, rubric = 
       JSON.stringify({ instructions: "Label every part.", ...(rubric ? { rubric: [{ title: "Labels", points: 4 }, { title: "Drawing", points: 6 }] } : { points: 10 }) }),
     ]);
     const now = Date.now();
-    const { id: assignmentId } = await one(teacher.id, "select public.assign_hand_in($1, $2, $3, $4) as id", [
-      handInId,
-      period.id,
-      new Date(now - 3600_000).toISOString(),
-      new Date(now + 3 * 24 * 3600_000).toISOString(),
-    ]);
+    const assigned: { id: string; code: string; assignmentId: string }[] = [];
+    for (const period of course.periods) {
+      const { id: assignmentId } = await one(teacher.id, "select public.assign_hand_in($1, $2, $3, $4) as id", [
+        handInId,
+        period.id,
+        new Date(now - 3600_000).toISOString(),
+        new Date(now + 3 * 24 * 3600_000).toISOString(),
+      ]);
+      assigned.push({ id: period.id, code: period.code, assignmentId });
+    }
 
     const pdf = await handInPdf(pages);
     const people: GraderClass["students"] = [];
     for (let i = 0; i < count; i++) {
+      const { code, assignmentId } = assigned[i % assigned.length];
       const st = await loginUser(`grader-student-${i + 1}`);
       const name = `${String.fromCharCode(65 + (i % 26))}${i >= 26 ? "z" : ""}ndi Student${i + 1}`;
       await s.owner("update public.profiles set display_name = $2 where id = $1", [st.id, name]);
-      await s.as(st.id, "select public.join_class($1)", [period.code]);
+      await s.as(st.id, "select public.join_class($1)", [code]);
       for (let p = 0; p < pages; p++) {
         const draft = `${st.id}/${assignmentId}/draft/${randomUUID()}.jpg`;
         await s.as(st.id, "insert into storage.objects (bucket_id, name) values ('hand-ins', $1)", [draft]);
@@ -143,8 +147,8 @@ export async function seedGraderClass({ students: count, pages, label, rubric = 
       teacherId: teacher.id,
       courseId: course.courseId,
       handInId,
-      periodId: period.id,
-      assignmentId,
+      periodId: assigned[0].id,
+      assignmentId: assigned[0].assignmentId,
       students: people.sort((a, b) => a.name.localeCompare(b.name)),
       pdfBytes: pdf.length,
     };
