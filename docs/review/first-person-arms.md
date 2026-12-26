@@ -64,3 +64,42 @@ High). **Not checked:** Safari, a real graphics card, `e2e/30-lab-grips`,
 - **Checked:** all lab unit tests, types, lint, pictures of both shots, and
   the real bubble and controls measured at eight screen sizes (390 to 1920
   wide) in Chrome. **Not checked:** Safari and the browser tests.
+
+## Fourth round (2026-12-26): arms in every lab
+
+Nic asked for arms in the labs that had none.
+
+- **Titration:** the NaOH bottle stays in sight beside the hand as it pours.
+- **Stoichiometry:** the right hand picks up the goggles, dish, scoop, tongs and
+  acid bottle. The balance and the powder wait until the hand gets there.
+- **Hologram labs (all eight):** one shared pair of hands
+  (`shell/hologram/hologram-hands.tsx`). In mole conversions the hand also
+  scoops and puts the goggles on, by a click too. Clicking a pad in the other
+  labs, and turning the table, don't move the hand.
+- **"Preview: nothing is saved."** is just "Preview" on a phone, clear of the
+  Notebook button. A screen reader still gets all of it.
+
+**Speed:** in Chrome drawing without a graphics card (Low, 1280 x 800),
+stoichiometry is no slower. In the hologram labs the hands first made a picture
+take 10 to 13% longer, nearly all of it for the light on each pixel of the
+gloves and sleeve. There it's now worked out at the corners of the shapes
+instead (`shell/hands/dim-light.ts`), and looks the same: about 4% longer, at
+rest (atomic structure, 128 ms without hands, 134 with) and while holding
+something (metals, 145 and 151). **To measure on a real graphics card before release.**
+
+**Checked:** 389 lab unit tests, types, lint, pictures in all the labs on a
+laptop shape and some on a phone shape. **Not checked:** Safari, a real
+graphics card, the browser tests; pictures of the labs will differ on purpose.
+
+## Fifth round (2026-12-26): short arms
+
+Nic found the arm "awkwardly long" at the hologram table, and asked for a simple
+gradient that fades it out from the wrist. That replaces the long sleeve of the
+second and third rounds, in every lab. The arm still points to its own corner.
+
+- The fade is measured across the picture, so the arm is as short on a phone,
+  where it comes toward the student, as on a laptop.
+- What's behind the fading sleeve (the light, glass, water) shows through it.
+- **Checked:** every hand action in titration, density and stoichiometry on a
+  laptop shape, titration and density on a phone shape, five hologram labs, and
+  389 lab unit tests. **Not checked:** as in the fourth round.

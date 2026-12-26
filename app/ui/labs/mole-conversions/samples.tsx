@@ -6,6 +6,8 @@ import * as THREE from "three";
 import type { Bench } from "@/lib/labs/mole-conversions/model";
 import { SUBSTANCES, formulaOf, type Substance, type SubstanceId } from "@/lib/labs/mole-conversions/substances";
 import { glows } from "../guided/things";
+import { hold } from "../shell/hands/holding";
+import { SCOOP_HOLD } from "../shell/hologram/grips";
 import { hands } from "../shell/hologram/hands";
 import { useGlass } from "../shell/stage/materials";
 import type { Quality } from "../shell/stage/quality";
@@ -173,14 +175,16 @@ export function Jar({ of, quality }: { of: Substance; quality: Quality }) {
 // ---------------------------------------------------------------- the scoop
 
 const TRIP_S = 0.55;
-const SCALE = { scoop: 0.9, spoon: 0.6, pinch: 0.36 } as const;
+/** How big a bowl each size has. */
+const BOWL = { scoop: 0.9, spoon: 0.6, pinch: 0.36 } as const;
 
-/** Carries what was just added from its jar to the boat (or back). Adding faster than it can go, it finishes the trip it's on. */
+/** Carries (in the student's hand) what was just added from its jar to the boat (or back). Adding faster than it can go, it finishes the trip it's on. */
 export function Scoop({ bench, jars }: { bench: Bench; jars: readonly SubstanceId[] }) {
   const group = useRef<THREE.Group>(null);
-  const trip = useRef<{ from: THREE.Vector3; to: THREE.Vector3; scale: number; at: number } | null>(null);
+  const trip = useRef<{ from: THREE.Vector3; to: THREE.Vector3; bowl: number; at: number } | null>(null);
   const seen = useRef(bench.moves);
   const load = useRef<THREE.MeshStandardMaterial>(null);
+  const bowl = useRef<THREE.Group>(null);
   useFrame((_, dt) => {
     const { last, moves } = bench;
     if (moves !== seen.current) {
@@ -192,7 +196,7 @@ export function Scoop({ bench, jars }: { bench: Bench; jars: readonly SubstanceI
       if (last && i >= 0 && !trip.current && !byHand) {
         const jar = JAR_SPOTS[i].clone().setY(JAR_SPOTS[i].y + ON_PAD + JAR.h + 0.012);
         const boat = PAN.clone().setY(PAN.y + 0.045 * BALANCE_SIZE);
-        trip.current = { from: last.by === 1 ? jar : boat, to: last.by === 1 ? boat : jar, scale: SCALE[last.size], at: 0 };
+        trip.current = { from: last.by === 1 ? jar : boat, to: last.by === 1 ? boat : jar, bowl: BOWL[last.size], at: 0 };
         load.current?.color.set(SUBSTANCES[last.of].color);
       }
     }
@@ -201,19 +205,19 @@ export function Scoop({ bench, jars }: { bench: Bench; jars: readonly SubstanceI
     if (!g) return;
     g.visible = t !== null;
     if (!t) return;
-    t.at += Math.min(dt, 0.1) / TRIP_S;
+    if (hold("scoop", SCOOP_HOLD, g)) t.at += Math.min(dt, 0.1) / TRIP_S;
     const k = Math.min(1, t.at);
     const e = k * k * (3 - 2 * k);
     g.position.lerpVectors(t.from, t.to, e);
     g.position.y += Math.sin(Math.PI * e) * 0.05;
     // Level on the way, tipped at the end.
-    g.rotation.set(0, 0.5, -Math.max(0, k - 0.75) * 4.4);
-    g.scale.setScalar(t.scale);
+    g.rotation.set(-Math.max(0, k - 0.75) * 4.4, 0, 0);
+    sizeBowl(bowl.current, t.bowl);
     if (k >= 1) trip.current = null;
   });
   return (
     <group ref={group} visible={false}>
-      <ScoopShape load={<meshStandardMaterial ref={load} roughness={0.8} />} />
+      <ScoopShape bowl={bowl} load={<meshStandardMaterial ref={load} roughness={0.8} />} />
     </group>
   );
 }
@@ -221,19 +225,28 @@ export function Scoop({ bench, jars }: { bench: Bench; jars: readonly SubstanceI
 /** The scoop in the student's hand, with some in it. */
 export const LoadedScoop = ({ color }: { color: string }) => <ScoopShape load={<meshStandardMaterial {...glows(color)} emissiveIntensity={0.3} roughness={0.8} />} />;
 
-function ScoopShape({ load }: { load: React.ReactNode }) {
+/** A smaller bowl, still on the end of the same handle. */
+function sizeBowl(g: THREE.Group | null, size: number) {
+  g?.scale.setScalar(size);
+  g?.position.set(0.016 * (1 - size), 0, 0);
+}
+
+function ScoopShape({ load, bowl }: { load: React.ReactNode; bowl?: React.Ref<THREE.Group> }) {
   const steel = <meshStandardMaterial {...glows("#c3c8cc")} emissiveIntensity={0.25} metalness={0.6} roughness={0.3} side={THREE.DoubleSide} />;
   return (
     <>
-      <mesh>
-        <sphereGeometry args={[0.017, 24, 12, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2]} />
-        {steel}
-      </mesh>
-      <mesh position={[0, -0.001, 0]} scale={[1, 0.4, 1]}>
-        <sphereGeometry args={[0.0162, 24, 10, 0, Math.PI * 2, 0, Math.PI / 2]} />
-        {load}
-      </mesh>
-      <mesh position={[-0.05, 0.007, 0]} rotation={[0, 0, Math.PI / 2 - 0.2]}>
+      <group ref={bowl}>
+        <mesh>
+          <sphereGeometry args={[0.017, 24, 12, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2]} />
+          {steel}
+        </mesh>
+        <mesh position={[0, -0.001, 0]} scale={[1, 0.4, 1]}>
+          <sphereGeometry args={[0.0162, 24, 10, 0, Math.PI * 2, 0, Math.PI / 2]} />
+          {load}
+        </mesh>
+      </group>
+      {/* The handle, to the right: the student's right hand has it. */}
+      <mesh position={[0.05, 0.007, 0]} rotation={[0, 0, Math.PI / 2 + 0.2]}>
         <capsuleGeometry args={[0.0028, 0.07, 6, 12]} />
         {steel}
       </mesh>

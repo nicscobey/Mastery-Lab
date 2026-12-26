@@ -75,9 +75,9 @@ export const BOTTLE: Pose = {
   thumb: [0.01, 0.32, 0.34],
   thumbSwing: [2.847, 0.918, -0.314],
   index: [0, 0.71, 0.92, 0.5],
-  middle: [0, 0.792, 0.823, 0.481],
+  middle: [0, 0.785, 0.82, 0.478],
   ring: [0, 0.532, 0.747, 0.476],
-  pinky: [0, 0.068, 0.47, 0.26],
+  pinky: [0, 0.1, 0.49, 0.27],
 };
 
 /** The pose that is `fitted` when the hand is closed to `curl` (poses are reached from RELAXED). */

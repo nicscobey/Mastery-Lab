@@ -8,6 +8,7 @@ import { PARTS, makeSteps, type Say } from "@/lib/labs/mole-conversions/steps";
 import { CLASS_JARS, NEW_JARS, SUBSTANCES, molesOf, particlesOf, sci, three, type SubstanceId } from "@/lib/labs/mole-conversions/substances";
 import { currentTask, openingSaid, resolve } from "@/lib/labs/core/guide";
 import { isRefused } from "@/lib/labs/core/model";
+import { Goggles } from "../equipment/goggles/put-on";
 import { HologramCanvas, hologramLimits } from "../guided/hologram-canvas";
 import type { View } from "../guided/kit";
 import { reducedMotion } from "../guided/parts";
@@ -34,7 +35,7 @@ import { useGraphics, useRadio } from "../shell/use-lab-settings";
 import { AnswerCard, ShowCard, WeighCard, WeighReview } from "./cards";
 import { PressControls, SampleControls } from "./controls";
 import { readoutsOf, type CounterShows } from "./counter";
-import { jarId } from "./places";
+import { GOGGLES_ON_PAD, jarId } from "./places";
 import { MoleNotebook, samplesKept } from "./notebook";
 import { MoleReport } from "./report";
 import { MoleScene, targetsFor } from "./table";
@@ -123,6 +124,8 @@ export default function MoleLab({ onlyMode = null, keep = null, backHref = "/", 
   const [resumed, setResumed] = useState(false);
   /** A challenge just checked: its answers stay up, explained, until Next. */
   const [reviewing, setReviewing] = useState<string | null>(null);
+  /** They've reached the student's eyes (a moment after the click). */
+  const [gogglesOn, setGogglesOn] = useState(false);
   const [cardProblem, setCardProblem] = useState<string | null>(null);
   const fpsRef = useRef<HTMLSpanElement>(null);
   const orbit = useRef<Orbit>({ yaw: 0, pitch: 0, zoom: 1 });
@@ -476,6 +479,7 @@ export default function MoleLab({ onlyMode = null, keep = null, backHref = "/", 
           <div className="absolute inset-0" data-testid="mole-lab">
             <HologramCanvas
               view={view}
+              afterCamera={<Goggles at={GOGGLES_ON_PAD} yaw={Math.PI - 0.3} size={0.6} worn={bench.goggles} onWorn={() => setGogglesOn(true)} />}
               targets={targets}
               quality={quality}
               onDecline={onDecline}
@@ -505,7 +509,7 @@ export default function MoleLab({ onlyMode = null, keep = null, backHref = "/", 
             </HologramCanvas>
           </div>
           <style>{NUDGE_CSS + HOLO_CSS}</style>
-          {bench.goggles && guided && <GogglesTint />}
+          {bench.goggles && gogglesOn && guided && <GogglesTint />}
           {toast && (
             <div className="pointer-events-none absolute top-16 left-1/2 z-40 max-sm:top-1/2 -translate-x-1/2" role="status">
               <p key={toast.id} className="rounded-full bg-slate-900/80 px-4 py-1.5 text-sm text-white shadow-lg" data-testid="lab-toast">

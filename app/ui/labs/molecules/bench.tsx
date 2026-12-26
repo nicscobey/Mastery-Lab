@@ -9,6 +9,7 @@ import type { OffDisplay } from "@/lib/labs/molecules/steps";
 import type { Target } from "../guided/kit";
 import { HotPlate, READOUTS_AT, TANK_AT, glows } from "../guided/things";
 import { Carried } from "../shell/hologram/carried";
+import { BASE_HOLD, ballGrip, heldBy } from "../shell/hologram/grips";
 import { hands } from "../shell/hologram/hands";
 import { PROJECTOR } from "../shell/hologram/places";
 import { HologramPad, padPlaces, padTop } from "../shell/hologram/pad";
@@ -117,6 +118,9 @@ export function MoleculeScene({
   );
 }
 
+const SWITCH_HOLD = heldBy(BASE_HOLD);
+/** About how big a lone pair is to hold. */
+const PAIR_R = 0.034;
 function Pad({ id, at, warmer, on, onHold }: { id: string; at: THREE.Vector3; warmer: boolean; on: boolean; onHold: (e: ThreeEvent<PointerEvent>, what: string, at: THREE.Vector3) => void }) {
   const el = id in COLORS ? (id as El) : null;
   const name = id === ATOM_PAD ? "atoms" : id === PAIR_PAD ? "lone pairs" : el ? ELEMENTS[el].name : warmer ? "warmer" : "field";
@@ -149,7 +153,7 @@ function Pad({ id, at, warmer, on, onHold }: { id: string; at: THREE.Vector3; wa
       <HologramPad name={name} pickId={id} what={id} at={at} color={id === "switch" ? "#ffc24a" : "#59c8ff"} onHold={onHold}>
         {things}
       </HologramPad>
-      <Carried what={id} pad={at}>
+      <Carried what={id} pad={at} grip={id === "switch" ? SWITCH_HOLD : heldBy(ballGrip(id === PAIR_PAD ? PAIR_R : outerR(el) * MODEL_SCALE))}>
         <group scale={id === "switch" ? 1 : MODEL_SCALE}>
           {id === "switch" ? (
             things

@@ -80,6 +80,7 @@ export function useWorkspace(space: Workspace) {
         },
       );
       hands.held = held;
+      hands.grip = null;
     };
     const near = (e: PointerEvent) => (e.pointerType === "mouse" ? 15 : 26);
     return {

@@ -8,6 +8,7 @@ import type { BenchApi } from "../guided/kit";
 import { Beaker, HotPlate, READOUTS_AT, TANK_AT, TANK_REACH, glows } from "../guided/things";
 import type { Shown } from "../guided/viewer";
 import { Carried } from "../shell/hologram/carried";
+import { BASE_HOLD, BEAKER_HOLD, CAN_HOLD, ballGrip, heldBy, type HeldBy } from "../shell/hologram/grips";
 import { hands } from "../shell/hologram/hands";
 import { PROJECTOR } from "../shell/hologram/places";
 import { HologramPad, padPlaces } from "../shell/hologram/pad";
@@ -78,7 +79,7 @@ export function GasScene({ api, act, on }: { api: GasApi; act: (a: StageAction) 
               {thing}
             </HologramPad>
             {id !== "demo" && (
-              <Carried what={id} pad={at}>
+              <Carried what={id} pad={at} grip={inWater ? HOLD.cool : HOLD[id]}>
                 <group position={[0, -0.03, 0]}>{thing}</group>
               </Carried>
             )}
@@ -89,6 +90,16 @@ export function GasScene({ api, act, on }: { api: GasApi; act: (a: StageAction) 
   );
 }
 
+/** How the hand holds each tool. */
+const HOLD: Record<ToolId, HeldBy> = {
+  heat: heldBy(BASE_HOLD, -0.03),
+  cool: heldBy(BEAKER_HOLD, -0.03),
+  squeeze: heldBy(ballGrip(0.018), -0.006, -0.008),
+  release: heldBy(ballGrip(0.018), -0.006, -0.008),
+  gas: heldBy(CAN_HOLD, -0.03),
+  vent: heldBy(CAN_HOLD, -0.03),
+  pin: heldBy(ballGrip(0.007), -0.004),
+};
 const Steel = ({ color = "#9fb0bf" }: { color?: string }) => <meshStandardMaterial {...glows(color)} emissiveIntensity={0.35} metalness={0.4} roughness={0.4} />;
 function Shape({ id }: { id: ToolId }) {
   switch (id) {

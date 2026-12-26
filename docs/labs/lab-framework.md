@@ -253,14 +253,22 @@ replaced by the flask's declared `mouth` port.
 
 **Where the arms come from** (Nic, 2026-12-25; every lab): the student is
 looking through their own eyes, so the left arm always comes from the lower
-left corner of the screen and the right arm from the lower right. An arm may
-fade out on the way when its hand is far off. A lab never aims an arm
+left corner of the screen and the right arm from the lower right. Only a short
+piece of arm shows: it fades out from the wrist in a simple gradient, the same
+in every lab (Nic, 2026-12-26; `FADE_TO` in `first-person.tsx`). A lab never aims an arm
 itself: each frame, once the hand is placed, its hands component calls
 `reachRound` (`shell/hands/reach.ts`: turns the hand round what it holds, as
 far as the grip's `turn` allows) and `pointArm` (`first-person.tsx`: runs the
 forearm to the corner). A new grip on a round tool declares
 `turn: ALL_ROUND`; one that only fits one way leaves `turn` out and the wrist
 bends instead. `lib/labs/titration/test/reach.test.ts` checks it.
+
+**A lab whose things move themselves** (stoichiometry, and any new bench lab)
+needs no hands component of its own: it puts `BenchHands`
+(`shell/hands/bench-hands.tsx`) in the stage's `afterCamera`, and each thing
+that's about to move calls `hold(id, grip, itsGroup)` (`holding.ts`) every
+frame until it's back, moving only while that says the hand is there. The hand
+reaches, holds on, and goes back to rest by itself.
 
 **Checking grips** (required for every tool):
 - **Measured fit test** (the one that reliably caught the bad dropper

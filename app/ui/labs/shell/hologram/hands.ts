@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import type { HeldBy } from "./grips";
 
 // What the student's pointer is holding over the hologram, frame by frame.
 // Not React state: it changes with every pointer move, and only the drawing
@@ -14,6 +15,8 @@ export type Held = Piece & {
 /** One table per page, so one pair of hands (as with shell/pick.tsx). */
 export const hands = {
   held: null as Held | null,
+  /** How the hand holds a thing carried from its pad (carried.tsx). */
+  grip: null as HeldBy | null,
   /** Over the hologram: let go here and it goes in (or stays in). */
   over: false,
   /** 0 to 1: how much the projector wakes up. */
@@ -31,6 +34,7 @@ export const hands = {
 /** A fresh start (the lab was opened, or begun again). */
 export function emptyHands() {
   hands.held = hands.dropped = hands.pulled = hands.returned = null;
+  hands.grip = null;
   hands.over = false;
   hands.live.current = 0;
 }

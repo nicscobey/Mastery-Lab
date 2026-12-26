@@ -14,7 +14,8 @@ const OUTLINE: [number, number][] = [[0, 0], [r - 0.003, 0], [r, 0.004], [r, h *
 
 /**
  * `reagent-bottle.power`: held upright in a palm that faces left, fingers
- * forward, wrapped round the body (hand-pose.ts, BOTTLE). Fitted:
+ * forward, wrapped round the lower half of the body (hand-pose.ts, BOTTLE), so the
+ * neck and mouth show above it as it pours. Fitted:
  * hand-fit.test.ts measures it against the bottle.
  */
 export const REAGENT_BOTTLE_POWER: FittedGrip = {
@@ -27,7 +28,7 @@ export const REAGENT_BOTTLE_POWER: FittedGrip = {
   place: {
     kind: "held",
     hand: { fingers: new THREE.Vector3(-0.35, 0, -0.94), back: new THREE.Vector3(0.94, 0, -0.35) },
-    offset: new THREE.Vector3(-0.06961, -0.077, 0.0979),
+    offset: new THREE.Vector3(-0.07186, -0.0769, 0.0529),
   },
 };
 

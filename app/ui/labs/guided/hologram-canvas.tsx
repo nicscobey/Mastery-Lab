@@ -1,8 +1,9 @@
 "use client";
 
-import { useCallback } from "react";
+import { Suspense, useCallback } from "react";
 import type { Orbit } from "../shell/camera-rig";
 import { HOLOGRAM_LIMITS, TABLE_VIEW, hologramGoal } from "../shell/hologram/camera";
+import { HologramHands } from "../shell/hologram/hologram-hands";
 import { PAD_R } from "../shell/hologram/pad";
 import { HOLOGRAM_PLACE } from "../shell/hologram/room";
 import type { SaltyCue } from "../shell/salty/salty-on-stage";
@@ -33,6 +34,10 @@ export function HologramCanvas(props: {
   targets: Record<string, Target>;
   /** The thing to use next (guided). */
   mark: string | null;
+  /** How big one piece of its hologram is (its radius), for the hand that holds it. */
+  piece?: number;
+  /** The lab's own things that ride with the camera. */
+  afterCamera?: React.ReactNode;
 }) {
   const { view, mark, targets } = props;
   // Its displays, or its outermost pad.
@@ -49,6 +54,14 @@ export function HologramCanvas(props: {
       onDecline={props.onDecline}
       fpsRef={props.fpsRef}
       onReady={props.onReady}
+      afterCamera={
+        <>
+          {props.afterCamera}
+          <Suspense fallback={null}>
+            <HologramHands resting={view === "overview"} piece={props.piece} />
+          </Suspense>
+        </>
+      }
     >
       {props.children}
       {at && <PointerArrow at={at.at.clone().setY(at.top ?? 0.099)} size={1} />}

@@ -1,10 +1,11 @@
 "use client";
 
-import { useCallback } from "react";
+import { Suspense, useCallback } from "react";
 import type * as THREE from "three";
 import type { Bench } from "@/lib/labs/atomic-structure/model";
 import type { Orbit, OrbitLimits } from "../shell/camera-rig";
 import { HOLOGRAM_LIMITS, TABLE_VIEW, hologramGoal, type HologramView } from "../shell/hologram/camera";
+import { HologramHands } from "../shell/hologram/hologram-hands";
 import { PAD_R, padTop } from "../shell/hologram/pad";
 import { HOLOGRAM_PLACE } from "../shell/hologram/room";
 import type { SaltyCue } from "../shell/salty/salty-on-stage";
@@ -12,7 +13,7 @@ import { PointerArrow, PulseRing } from "../shell/stage/pointer-arrow";
 import type { Quality } from "../shell/stage/quality";
 import { LabStage } from "../shell/stage/stage";
 import { AtomBuilder, type Change, type Off } from "./builder";
-import { ATOM_AT, PADS } from "./places";
+import { ATOM_AT, NUCLEON_R, PADS } from "./places";
 
 // Atomic structure on the shared lab stage (app/ui/labs/shell/stage/stage.tsx),
 // at the hologram table: the room, the camera and Salty are every lab's. This
@@ -63,6 +64,11 @@ export function AtomCanvas(props: {
       onDecline={props.onDecline}
       fpsRef={props.fpsRef}
       onReady={props.onReady}
+      afterCamera={
+        <Suspense fallback={null}>
+          <HologramHands resting={view === "overview"} piece={NUCLEON_R} loose />
+        </Suspense>
+      }
     >
       <AtomBuilder bench={props.bench} cloud={props.cloud} gold={props.gold} off={props.off} on={props.on} locked={props.locked} change={props.change} />
       {mark && <PointerArrow at={PADS[mark].clone().setY(0.099)} size={1} />}

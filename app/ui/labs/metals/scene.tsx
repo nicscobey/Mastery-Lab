@@ -7,6 +7,7 @@ import { FREE_HALOGENS, alone, elementOf, forHalogens, halogenColor, pairKey, so
 import { displaysOf, elementsFor, onStage, solutionsFor, type Need, type Shown, type Stage, type StageAction } from "@/lib/labs/metals/stage";
 import type { BenchApi } from "../guided/kit";
 import { Carried } from "../shell/hologram/carried";
+import { BEAKER_HOLD, BOTTLE_HOLD, STRIP_HOLD, heldBy } from "../shell/hologram/grips";
 import { hands } from "../shell/hologram/hands";
 import { PROJECTOR } from "../shell/hologram/places";
 import { HologramPad, padPlaces, padTop } from "../shell/hologram/pad";
@@ -49,6 +50,9 @@ export function padsOut(api: MetalsApi): { id: ElementId | SolutionId; at: THREE
   return ids.map((p, i) => ({ ...p, at: places[i] }));
 }
 
+/** How the hand holds each kind of thing. */
+const HOLD = { beaker: heldBy(BEAKER_HOLD, -0.04), bottle: heldBy(BOTTLE_HOLD, -0.04), strip: heldBy(STRIP_HOLD, -0.04) };
+
 /** `shown`: what the displays over the light say. */
 export function MetalsScene({ api, act, on, shown }: { api: MetalsApi; act: (a: StageAction) => boolean; on: boolean; shown?: [Shown, Shown, Shown] }) {
   const { stage } = api.bench;
@@ -85,7 +89,7 @@ export function MetalsScene({ api, act, on, shown }: { api: MetalsApi; act: (a: 
               {thing}
             </HologramPad>
             {!(beaker && inUse) && (
-              <Carried what={id} pad={at}>
+              <Carried what={id} pad={at} grip={beaker ? HOLD.beaker : elementOf(id as ElementId).kind === "halogen" ? HOLD.bottle : HOLD.strip}>
                 <group position={[0, -0.04, 0]}>{thing}</group>
               </Carried>
             )}
