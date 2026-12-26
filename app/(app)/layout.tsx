@@ -3,6 +3,7 @@ import { SchoolColor, SchoolColorFirst } from "@/app/ui/school-color";
 import { Sidebar } from "@/app/ui/sidebar";
 import { StudentViewHost } from "@/app/ui/student-view-bar";
 import { getCurrentUser } from "@/lib/auth";
+import { lookFor } from "@/lib/schools";
 import { getStudentView } from "@/lib/student-view-server";
 
 // Signed-in area. The proxy redirects anonymous visitors to /login; pages
@@ -30,8 +31,8 @@ async function StudentViewLoader() {
   return <StudentViewHost view={await getStudentView()} />;
 }
 
-/** The school's color, for everyone at it. */
+/** The school's color, for everyone at it but observers. */
 async function Color() {
   const user = await getCurrentUser();
-  return <SchoolColor color={user?.school?.color ?? null} />;
+  return <SchoolColor color={(user && lookFor(user))?.color ?? null} />;
 }

@@ -16,7 +16,7 @@ import { STAFF } from "@/lib/paths";
 import { waitingBy } from "@/lib/needs-grading";
 import { getWorkToGrade } from "@/lib/needs-grading-data";
 import { getMenuClasses } from "@/lib/class-staff-data";
-import { hasSchoolMenu } from "@/lib/schools";
+import { hasSchoolMenu, lookFor } from "@/lib/schools";
 import { getMySchools } from "@/lib/schools-data";
 import { getStudentCourses } from "@/lib/student-pages-data";
 import { formatSchoolYear, schoolYearFor } from "@/lib/school-year";
@@ -143,7 +143,7 @@ async function Top({ slim, staff }: { slim: boolean; staff: boolean }) {
   if (!user) return <Logo onDark mark={slim} />;
   const mine = await getMySchools();
   if (hasSchoolMenu(mine) && !user.isTestStudent) return <SchoolsMenu schools={mine.schools} staff={mine.staff} here={staff ? "staff" : (mine.school?.id ?? null)} slim={slim} />;
-  const { school } = mine;
+  const school = lookFor(user);
   if (!school || !(school.logo || school.color)) return <Logo onDark mark={slim} />;
   return (
     <Link href="/" className="flex min-h-11 min-w-0 items-center gap-2.5 text-white">

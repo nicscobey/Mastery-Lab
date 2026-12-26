@@ -55,6 +55,9 @@ export function roleThere(s: { teacher: boolean; admin: boolean; office: boolean
   return "School office";
 }
 
+/** Whose look the pages have. An observer keeps STEMwise's: the students they follow can be at different schools. */
+export const lookFor = (u: { school: SchoolLook | null; isParent: boolean; isTeacher: boolean; isAdmin: boolean; isOffice: boolean }) => (u.isParent && !u.isTeacher && !u.isAdmin && !u.isOffice ? null : u.school);
+
 /** The menu is only for people with somewhere else to go. */
 export const hasSchoolMenu = (m: MySchools) => m.schools.length + (m.staff ? 1 : 0) > 1;
 

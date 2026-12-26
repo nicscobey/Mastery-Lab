@@ -1,7 +1,7 @@
 // Schools: the menu, the color, the choices (lib/schools.ts), and what STEMwise staff read (lib/staff.ts).
 import test from "node:test";
 import assert from "node:assert/strict";
-import { SCHOOL_COLORS, STEMWISE_NAVY, choiceChanges, classesText, colorFrom, fileSpace, firstLetter, hasSchoolMenu, lateFor, lateKind, lateText, roleThere, toMySchools, usedColor, whiteOn, type SchoolChoices } from "../schools";
+import { SCHOOL_COLORS, STEMWISE_NAVY, choiceChanges, classesText, colorFrom, fileSpace, firstLetter, hasSchoolMenu, lateFor, lateKind, lateText, lookFor, roleThere, toMySchools, usedColor, whiteOn, type SchoolChoices } from "../schools";
 import { adminsText, domainsFrom, domainsText, helpFrom, recordText, schoolNeeds, schoolStatus, spaceUsed, type StaffSchool } from "../staff";
 
 const school = { id: "a", name: "Oakridge High School", short: "", color: null, logo: null, practice: false };
@@ -13,6 +13,10 @@ test("the Schools menu is only for people with somewhere else to go", () => {
   assert.equal(hasSchoolMenu({ ...one, staff: true }), true);
   assert.equal(hasSchoolMenu({ ...one, schools: [...one.schools, { ...one.schools[0], id: "b" }] }), true);
   assert.equal(hasSchoolMenu(toMySchools(null)), false);
+  const at = { school, isParent: false, isTeacher: false, isAdmin: false, isOffice: false };
+  assert.equal(lookFor(at), school);
+  assert.equal(lookFor({ ...at, isParent: true }), null);
+  assert.equal(lookFor({ ...at, isParent: true, isTeacher: true }), school);
   assert.equal(roleThere({ teacher: true, admin: true, office: false }), "Teacher and admin");
   assert.equal(roleThere({ teacher: false, admin: false, office: true }), "School office");
 });

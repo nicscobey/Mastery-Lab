@@ -56,6 +56,7 @@ Admin › Your school › Name and look. A name, a short name for phones, a logo
   in the app). It's saved as picked, and made darker on screen until white words stand out
   at least 7 to 1. The browser remembers it, so a page doesn't start out navy.
 - Red, green and yellow messages keep their own colors at every school.
+- Observers keep STEMwise's navy, since the students they follow can be at different schools.
 - The browser makes the logo a PNG of 256 pixels before it's sent.
 - A school with no logo and no color keeps STEMwise's S.
 - `/at/<address>` is a school's own sign-in page. `/login` works for everyone.
