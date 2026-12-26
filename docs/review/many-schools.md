@@ -73,7 +73,15 @@ In the cloud, Dec 25, 2026:
   and checks that none answers, changes anything, or says it exists.
 - **Types and lint** pass. **Unit tests:** 1,176 pass, and one needs the internet, which the cloud
   does not have.
-BROWSER
+- **Browser, in Chrome only:** every test the cloud can run, 703 pass and 1 fails. The one is
+  `42-page-jumps`, teacher Home: "Coming up" and "Needs grading" jump 354 pixels as the page loads.
+  It fails the same way on main's code, and it's being fixed on its own. **It blocks any release.**
+- After that run, observers' pages went back to STEMwise's navy. The schools, observer and sidebar tests
+  ran again: 36 pass.
+- **Main's app on the new database:** 96 tests of the pages people use most pass, and the same one fails.
+  So the database can go first.
+- **Not run:** Safari, the Mac-only tests (3D labs and others), and GitHub's full checks. Not tried
+  on a copy of the live data.
 
 ## Hand test (about 10 minutes, after it's live)
 
