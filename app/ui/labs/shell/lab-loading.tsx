@@ -11,11 +11,15 @@ import { SALTY_ITEM } from "./salty/load";
 // it says the lab is ready, and the student starts when they are.
 //
 // Ready means: nothing is downloading, everything that started has finished,
-// and the lab has drawn a run of frames since (so the first-frame shader
-// compiles and Salty's build are behind us).
+// and the lab has since drawn a run of frames without compiling a shader (so
+// the first-frame compiles and Salty's build are behind us).
 
-/** Frames to draw, with nothing loading, before the lab counts as ready. */
-const SETTLE_FRAMES = 24;
+/**
+ * Frames to draw, with nothing loading and no new shader compiled, before the
+ * lab counts as ready. (A plain count of 24 was over a second and a half's
+ * wait on a slow computer, after everything was done.)
+ */
+const SETTLE_FRAMES = 8;
 /** If nothing ever reports loading (all cached), ready after this long anyway. */
 const FALLBACK_SECONDS = 8;
 
@@ -23,13 +27,16 @@ const FALLBACK_SECONDS = 8;
 export function ReadyProbe({ onReady }: { onReady: () => void }) {
   const calm = useRef(0);
   const elapsed = useRef(0);
+  const programs = useRef(0);
   const done = useRef(false);
-  useFrame((_, dt) => {
+  useFrame(({ gl }, dt) => {
     if (done.current) return;
     elapsed.current += dt;
     const { active, loaded, total } = useProgress.getState();
     const settled = !active && (total > 0 ? loaded >= total : elapsed.current > FALLBACK_SECONDS);
-    calm.current = settled ? calm.current + 1 : 0;
+    const compiled = gl.info.programs?.length ?? 0;
+    calm.current = settled && compiled === programs.current ? calm.current + 1 : 0;
+    programs.current = compiled;
     if (calm.current >= SETTLE_FRAMES) {
       done.current = true;
       onReady();

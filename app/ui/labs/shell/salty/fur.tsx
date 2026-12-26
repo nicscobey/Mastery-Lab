@@ -125,7 +125,8 @@ const FRAGMENT_FUR = /* glsl */ `
 #elif defined( FUR_PLUSH )
   // Darker in the fur's grain and between its clumps; bare skin (nose, lips)
   // keeps its color. Shade between tufts too, so they read as separate locks.
-  diffuseColor.rgb *= mix( 1.0, furShade( vFurPos, vFurFlow ) * mix( 0.8, 1.0, vFurTooth ), smoothstep( 0.0, 0.003, vFurLen ) );
+  furGrain( vFurPos, vFurFlow );
+  diffuseColor.rgb *= mix( 1.0, furShade() * mix( 0.8, 1.0, vFurTooth ), furCover );
 #else
   // The undercoat, seen between strands; bare skin (no fur) keeps its color.
   diffuseColor.rgb *= mix( 1.0, 0.66, smoothstep( 0.0, 0.004, vFurLen ) );
@@ -171,16 +172,30 @@ float furStreak( vec3 pos, vec3 flow, float density, float squash ) {
 }
 /** Clumps: about 5 per centimeter across the flow, long along it. */
 const float FUR_CLUMPS = 0.2;
-float furShade( vec3 pos, vec3 flow ) {
-  float fine = furFade( pos, furDensity ) * ( 1.0 - furStreak( pos, flow, furDensity, 0.95 ) );
-  float clump = furFade( pos, furDensity * FUR_CLUMPS ) * ( 1.0 - furStreak( pos + 3.7, flow, furDensity * FUR_CLUMPS, 0.92 ) );
-  return 1.0 - 0.07 * fine - 0.12 * clump;
+// How strongly each scale shows here, its streaks, and how furry the skin is
+// (0 on bare skin). Worked out once for the color and the relief below, and
+// only where they show: from across the bench the fine fibers have faded out,
+// and the noise is most of what drawing him costs.
+float furFineFade = 0.0;
+float furClumpFade = 0.0;
+float furFineStreak = 0.0;
+float furClumpStreak = 0.0;
+float furCover = 0.0;
+void furGrain( vec3 pos, vec3 flow ) {
+  furFineFade = furFade( pos, furDensity );
+  furClumpFade = furFade( pos, furDensity * FUR_CLUMPS );
+  furCover = smoothstep( 0.0, 0.003, vFurLen );
+  if ( furCover > 0.0 ) {
+    if ( furFineFade > 0.0 ) furFineStreak = furStreak( pos, flow, furDensity, 0.95 );
+    if ( furClumpFade > 0.0 ) furClumpStreak = furStreak( pos + 3.7, flow, furDensity * FUR_CLUMPS, 0.92 );
+  }
+}
+float furShade() {
+  return 1.0 - 0.07 * furFineFade * ( 1.0 - furFineStreak ) - 0.12 * furClumpFade * ( 1.0 - furClumpStreak );
 }
 /** Height of the fur's surface relief (meters), for the bump. */
-float furRelief( vec3 pos, vec3 flow ) {
-  float fine = 0.00025 * furFade( pos, furDensity ) * furStreak( pos, flow, furDensity, 0.95 );
-  float clump = 0.0006 * furFade( pos, furDensity * FUR_CLUMPS ) * furStreak( pos + 3.7, flow, furDensity * FUR_CLUMPS, 0.92 );
-  return fine + clump;
+float furRelief() {
+  return 0.00025 * furFineFade * furFineStreak + 0.0006 * furClumpFade * furClumpStreak;
 }
 `;
 
@@ -189,7 +204,7 @@ const PLUSH_NORMAL = /* glsl */ `
 #ifdef FUR_PLUSH
 {
   // Fibers a fraction of a millimeter deep, clumps a little more (none on bare skin).
-  float h = furRelief( vFurPos, vFurFlow ) * smoothstep( 0.0, 0.003, vFurLen );
+  float h = furRelief() * furCover;
   vec2 dh = vec2( dFdx( h ), dFdy( h ) );
   // As three.js's bump mapping (perturbNormalArb).
   vec3 vSigmaX = dFdx( - vViewPosition );

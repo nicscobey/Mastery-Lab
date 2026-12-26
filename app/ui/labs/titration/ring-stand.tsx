@@ -1,11 +1,11 @@
 "use client";
 
-import { RoundedBox } from "@react-three/drei";
 import { useEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
 import { BASE_PLATE, ROD, TILE } from "./geometry";
 import { useMaterial } from "../shell/stage/materials";
 import { noiseTexture } from "../shell/stage/textures";
+import { RoundedBox } from "../shell/stage/rounded-box";
 
 export const CLAMP_Y = 0.62;
 

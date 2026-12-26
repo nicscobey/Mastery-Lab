@@ -1,6 +1,5 @@
 "use client";
 
-import { RoundedBox } from "@react-three/drei";
 import { useEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
 import { ELEMENTS, NAMES, PARTICLES, chargeOf, massNumber, signed, type Particle } from "@/lib/labs/atomic-structure/atoms";
@@ -10,6 +9,7 @@ import { useMaterial } from "../shell/stage/materials";
 import { labelTexture } from "../shell/stage/textures";
 import { AtomModel, COLORS, useParticles, type ParticleKit } from "./atom-model";
 import { BUILDER, DISHES, DISH_IDS, DISH_R, ELECTRON_R, NUCLEON_R } from "./places";
+import { RoundedBox } from "../shell/stage/rounded-box";
 
 // The atom builder and its dishes of particles. The builder's three displays
 // (mass, element, charge) are what the student reads: they show the atom as

@@ -1,10 +1,10 @@
 "use client";
 
 import { ContactShadows, Environment, PerformanceMonitor } from "@react-three/drei";
-import { Canvas, useFrame } from "@react-three/fiber";
+import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { DepthOfField, EffectComposer, N8AO, Vignette } from "@react-three/postprocessing";
-import type { DepthOfFieldEffect } from "postprocessing";
-import { Suspense, useMemo, useRef } from "react";
+import type { DepthOfFieldEffect, EffectComposer as Composer } from "postprocessing";
+import { Suspense, useEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
 import { CameraRig, type CameraGoal, type Orbit, type OrbitLimits } from "../camera-rig";
 import { ReadyProbe } from "../lab-loading";
@@ -12,6 +12,7 @@ import { PickLabel } from "../pick";
 import { Room, preloadRoom } from "../room/room";
 import { SaltyOnStage, type SaltyCue } from "../salty/salty-on-stage";
 import { HANDS_LAYER, SALTY_LAYER } from "./layers";
+import { LeanEffects } from "./lean-effects";
 import { isRich, type Quality } from "./quality";
 
 // The stage every lab is played on (docs/labs/unified-lab-ux.md): the
@@ -79,6 +80,8 @@ export function LabStage(props: LabStageProps) {
       dpr={quality === "high" ? [1, 2] : quality === "medium" ? [1, 1.35] : 1}
       // Opaque canvas: nothing on the page behind can show through.
       gl={{ alpha: false, antialias: quality === "low", powerPreference: "high-performance", preserveDrawingBuffer: true }}
+      // A finger on the canvas is the lab's: without this the browser takes a drag for a scroll partway, and cancels it.
+      style={{ touchAction: "none" }}
       camera={{ fov: 32, near: 0.01, far: 30, position: props.camera.start.pos.toArray() }}
       onCreated={({ gl, camera }) => {
         camera.layers.enable(HANDS_LAYER);
@@ -97,6 +100,7 @@ export function LabStage(props: LabStageProps) {
 function Scene(props: LabStageProps) {
   const focus = useMemo(() => new THREE.Vector3(0, 0.38, 0), []);
   const dof = useRef<DepthOfFieldEffect>(null);
+  const composer = useRef<Composer | null>(null);
   const high = props.quality === "high";
   const rich = isRich(props.quality);
   const salty = props.salty;
@@ -131,10 +135,12 @@ function Scene(props: LabStageProps) {
       {props.afterCamera}
       <PickLabel />
       {salty && <SaltyOnStage cue={salty.cue} quality={props.quality} rich={rich} targets={salty.targets} />}
+      <ShadowsOnce />
+      <LeanEffects composer={composer} />
       <FpsMeter fpsRef={props.fpsRef} />
       <ReadyProbe onReady={props.onReady} />
       {rich && (
-        <EffectComposer multisampling={high ? 4 : 2}>
+        <EffectComposer ref={composer} multisampling={high ? 4 : 2}>
           <N8AO aoRadius={0.05} distanceFalloff={0.6} intensity={1.6} quality={high ? "medium" : "performance"} halfRes={!high} />
           {/* focusRange (meters in focus) is eased per view by CameraRig. */}
           <DepthOfField ref={dof} target={focus} focusRange={1.4} bokehScale={1.6} />
@@ -143,6 +149,43 @@ function Scene(props: LabStageProps) {
       )}
     </>
   );
+}
+
+/**
+ * Shadows are drawn once a frame, with the lab itself. three.js would draw
+ * them again for every extra drawing of the scene (the soft shadow under
+ * things, the corner shading's own passes), which show no shadows.
+ */
+function shadowsWith(gl: THREE.WebGLRenderer, scene: THREE.Scene, due: (camera: THREE.Camera) => boolean) {
+  const before = scene.onBeforeRender;
+  gl.shadowMap.autoUpdate = false;
+  scene.onBeforeRender = (_gl, _scene, camera) => {
+    if (due(camera)) gl.shadowMap.needsUpdate = true;
+  };
+  return () => {
+    scene.onBeforeRender = before;
+    gl.shadowMap.autoUpdate = true;
+  };
+}
+
+function ShadowsOnce() {
+  const gl = useThree((s) => s.gl);
+  const scene = useThree((s) => s.scene);
+  const get = useThree((s) => s.get);
+  const due = useRef(true);
+  useFrame(() => {
+    due.current = true;
+  });
+  useEffect(
+    () =>
+      shadowsWith(gl, scene, (camera) => {
+        const first = due.current && camera === get().camera;
+        if (first) due.current = false;
+        return first;
+      }),
+    [gl, scene, get],
+  );
+  return null;
 }
 
 // ---------------------------------------------------------------- frame rate

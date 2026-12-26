@@ -28,6 +28,15 @@ Each has a recommended answer in the place named.
 10. ~~Density lab, percent error~~ **Answered Dec 25: yes, under 1 %.**
     Built on `claude/project-thread-lnge41` (below).
 
+# Labs run more efficiently, same picture (Dec 26, 2026): not live
+
+Branch `claude/project-thread-l0fwt2`. Review and hand test:
+`docs/review/lab-efficiency.md`. No migration, no scoring change.
+
+- All ten labs: smoother at every graphics level, and quicker to reopen on
+  Low and Medium (not the first time). No graphics setting was lowered.
+- Finger drags on phones and tablets no longer stop partway.
+
 # Density: one figure is enough for a small percent error (Dec 25, 2026): live
 
 Branch `claude/project-thread-lnge41`, on top of the eight new labs below.

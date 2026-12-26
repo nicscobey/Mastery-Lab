@@ -1,6 +1,5 @@
 "use client";
 
-import { RoundedBox } from "@react-three/drei";
 import { useFrame, useThree } from "@react-three/fiber";
 import { useEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
@@ -10,6 +9,7 @@ import { useGlass, useMaterial } from "../../shell/stage/materials";
 import { usePick } from "../../shell/pick";
 import type { Quality } from "../../shell/stage/quality";
 import { cuspTexture, schellbachTexture } from "../../shell/stage/textures";
+import { RoundedBox } from "../../shell/stage/rounded-box";
 
 /** "titrate": the close-up the bench eases to while the stopcock is open; "indicators": the dropper bottles, close up. */
 export type View = "overview" | "burette" | "flask" | "monitor" | "titrate" | "indicators";

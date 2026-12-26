@@ -1,12 +1,12 @@
 "use client";
 
-import { RoundedBox } from "@react-three/drei";
 import { useEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
 import { SUBSTANCES, molesOf, particlesOf, sci, three, type ParticleKind, type SubstanceId } from "@/lib/labs/mole-conversions/substances";
 import { usePick } from "../shell/pick";
 import { useMaterial } from "../shell/stage/materials";
 import { COUNTER } from "./places";
+import { RoundedBox } from "../shell/stage/rounded-box";
 
 // The particle counter: a board that shows how many particles are in the
 // boat. Each dot is about 10²² of them, and each white frame holds one mole,

@@ -1,6 +1,5 @@
 "use client";
 
-import { RoundedBox } from "@react-three/drei";
 import { useFrame, type ThreeEvent } from "@react-three/fiber";
 import { useEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
@@ -14,6 +13,7 @@ import { labelTexture } from "../shell/stage/textures";
 import { COLORS, DISH_R, FRONT_Z, MODEL_AT, PLATE_X, SWITCH_AT, VIEWER, dishX, outerR } from "./places";
 import { BondModel, OneMolecule, PairModel, ShapeModel, type Turned } from "./models";
 import { Ball, LonePair } from "./parts";
+import { RoundedBox } from "../shell/stage/rounded-box";
 
 // The molecule viewer: a wide window the model floats in, with a charged
 // plate at each side for the electric field, and three displays under it

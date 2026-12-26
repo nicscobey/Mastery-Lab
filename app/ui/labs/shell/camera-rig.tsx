@@ -110,11 +110,14 @@ export function CameraRig({
     dom.addEventListener("pointerdown", down);
     window.addEventListener("pointermove", move);
     window.addEventListener("pointerup", up);
+    // The browser took the finger over (a call, a system gesture): the drag is over.
+    window.addEventListener("pointercancel", up);
     dom.addEventListener("wheel", wheel, { passive: false });
     return () => {
       dom.removeEventListener("pointerdown", down);
       window.removeEventListener("pointermove", move);
       window.removeEventListener("pointerup", up);
+      window.removeEventListener("pointercancel", up);
       dom.removeEventListener("wheel", wheel);
     };
   }, [dom, orbit]);
