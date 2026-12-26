@@ -66,7 +66,8 @@ test("1. finds people by name, email, class or student, and by kind", async ({ p
   await page.getByRole("button", { name: "Observers", exact: true }).click();
   await search.fill(`${f.parent.email} `);
   await expect(people).toContainText("Follows Kim Park");
-  // In the address: a reload keeps it.
+  // In the address, once the list has caught up: a reload keeps it.
+  await expect(page).toHaveURL((url) => url.searchParams.get("kind") === "observer" && url.searchParams.get("q") === f.parent.email);
   await page.reload();
   await expect(search).toHaveValue(f.parent.email);
   await expect(page.getByTestId("people-count")).toHaveText("1 match");
