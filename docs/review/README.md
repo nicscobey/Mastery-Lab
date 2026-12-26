@@ -28,6 +28,14 @@ Each has a recommended answer in the place named.
 10. ~~Density lab, percent error~~ **Answered Dec 25: yes, under 1 %.**
     Built on `claude/project-thread-lnge41` (below).
 
+# Canceled changes stay canceled (Dec 26, 2026): not live
+
+Branch `claude/canceled-changes`. Review and hand test: `docs/review/canceled-changes.md`.
+No migration.
+
+- Cancel now clears the kept copy before the changes leave the page, so a quick
+  reload can't bring them back.
+
 # Density: one figure is enough for a small percent error (Dec 25, 2026): live
 
 Branch `claude/project-thread-lnge41`, on top of the eight new labs below.
