@@ -2,7 +2,7 @@ import * as THREE from "three";
 import { FORE, SHOULDER, UPPER, deltoidSdf, forearmSdf, paintBody, trunkSdf, upperShaftSdf } from "./body";
 import { furAttributes } from "./fur-geometry";
 import { COLORS } from "./head";
-import { ellipsoid, mix, roundCone, smin, smoothstep, type Sdf } from "./sdf";
+import { ellipsoid, length3, mix, roundCone, smin, smoothstep, type Sdf } from "./sdf";
 import { skinnedSdfGeometry, toBone, type BonedSdf } from "./skin";
 
 // Salty's arms and paws: the pose math (two-bone IK for the arms, how the
@@ -224,7 +224,7 @@ function segment(px: number, py: number, pz: number, a: THREE.Vector3, b: THREE.
   const aby = b.y - a.y;
   const abz = b.z - a.z;
   const t = THREE.MathUtils.clamp(((px - a.x) * abx + (py - a.y) * aby + (pz - a.z) * abz) / (abx * abx + aby * aby + abz * abz), 0, 1);
-  return Math.hypot(px - a.x - abx * t, py - a.y - aby * t, pz - a.z - abz * t);
+  return length3(px - a.x - abx * t, py - a.y - aby * t, pz - a.z - abz * t);
 }
 
 /**
@@ -268,7 +268,7 @@ export function plushBodySdf(rest: THREE.Matrix4[]) {
       const df = fore(q[0], q[1], q[2]);
       const limb = smin(smin(du, df, 0.03), ds, 0.04);
       // A wide blend where the arm meets the shoulder; elsewhere they barely merge.
-      const k = 0.008 + 0.05 * smoothstep(0.17, 0.07, Math.hypot(x - a.joint.x, y - a.joint.y, z - a.joint.z));
+      const k = 0.008 + 0.05 * smoothstep(0.17, 0.07, length3(x - a.joint.x, y - a.joint.y, z - a.joint.z));
       d = smin(d, limb, k);
       if (out) {
         out[boneOf(arm, ARM_BONE.shoulder)] = ds;

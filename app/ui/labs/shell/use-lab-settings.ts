@@ -1,8 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { CHANNELS, LabRadio, isChannel, type ChannelId } from "./radio/radio";
-import { initialQuality, stepDown, type GraphicsSetting, type Quality } from "./stage/quality";
+import { CHANNELS, LabRadio, isChannel, warmSound, type ChannelId } from "./radio/radio";
+import { initialQuality, rememberAuto, stepDown, type GraphicsSetting, type Quality } from "./stage/quality";
 
 // The student's settings, the same in every lab and remembered between
 // labs: graphics and the radio.
@@ -10,8 +10,9 @@ import { initialQuality, stepDown, type GraphicsSetting, type Quality } from "./
 /**
  * Graphics: Auto (starts from the device, steps down if frames are slow)
  * or a fixed level (remembered). `forced` (the test tools' ?quality=) wins.
- * The step-down ignores the loading stutter: never while loading, or in the
- * first 6 seconds after (`since` is when the student came in).
+ * The step-down ignores the loading stutter: before Start the stage only
+ * asks once everything has settled (lab-loading.tsx), and it never happens in
+ * the first 6 seconds after (`since` is when the student came in).
  */
 export function useGraphics(forced: Quality | null, started: boolean, since: React.RefObject<number>) {
   const [graphics, setGraphics] = useState<GraphicsSetting>(() => {
@@ -25,13 +26,17 @@ export function useGraphics(forced: Quality | null, started: boolean, since: Rea
   }, [graphics]);
   const choose = (v: GraphicsSetting) => {
     setGraphics(v);
-    if (v === "auto") setAutoQuality(initialQuality());
+    if (v === "auto") {
+      rememberAuto(null);
+      setAutoQuality(initialQuality());
+    }
   };
   const onDecline = useCallback(() => {
-    if (forced || graphics !== "auto" || !started) return;
-    if (performance.now() - since.current < 6000) return;
-    setAutoQuality((q) => stepDown(q));
-  }, [forced, graphics, started, since]);
+    if (forced || graphics !== "auto") return;
+    if (started && performance.now() - since.current < 6000) return;
+    setAutoQuality(stepDown(quality));
+    rememberAuto(stepDown(quality));
+  }, [forced, graphics, started, since, quality]);
   return { graphics, quality, choose, onDecline };
 }
 
@@ -51,6 +56,10 @@ export function useRadio(playing: boolean) {
   useEffect(() => {
     window.localStorage.setItem("lab.radio", channel);
   }, [channel]);
+  const silent = channel === "off";
+  useEffect(() => {
+    if (!silent) warmSound();
+  }, [silent]);
   useEffect(() => {
     if (playing) radio.tune(channel);
     else radio.stop();

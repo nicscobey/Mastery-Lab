@@ -1273,6 +1273,17 @@ function play(ctx: BaseAudioContext, shared: ReturnType<typeof output>, id: Excl
   };
 }
 
+/**
+ * Gets the browser's sound ready ahead of time. The first sound in a browser
+ * starts its audio system, and the page stands still for nearly a second
+ * while it does: right after Start, before this. Asking which speakers there
+ * are starts it in the background. It needs no permission, and the answer
+ * isn't looked at.
+ */
+export function warmSound() {
+  navigator.mediaDevices?.enumerateDevices?.().catch(() => undefined);
+}
+
 export class LabRadio {
   private ctx: AudioContext | null = null;
   private shared: ReturnType<typeof output> | null = null;
