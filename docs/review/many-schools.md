@@ -94,6 +94,9 @@ In the cloud, Dec 25, 2026:
   So the database can go first.
 - **On the Mac:** the Mac-only tests (3D labs, photo hand-ins in Safari), 76 pass.
 - **On GitHub:** the full checks, Safari included, must be green on the last commit before this goes live.
+- **With lessons merged in (Dec 26):** every database test, 1,010 pass, with a new one that lesson answers
+  stay at their school. In Chrome, lessons, schools, observers, Admin › Classes, labs and Save changes:
+  64 pass. The Mac-only tests and GitHub's checks have to run again on this version.
 - **Not tried** on a copy of the live data.
 
 ## Hand test (about 10 minutes, after it's live)
