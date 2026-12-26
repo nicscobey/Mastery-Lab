@@ -1,5 +1,7 @@
 # Admin, Classes: a choice made right after a search (Dec 26, 2026)
 
+**Live since Dec 26, 2026** (`a4140368`).
+
 Branch `claude/canceled-changes`, second commit. No migration. Code only.
 
 ## What was wrong
