@@ -1,5 +1,5 @@
 import type { FinalQuestion, LessonQuestions } from "../types";
-import { amount, both, cells, given, guess, modelWhy, num0, plain, questionText, recipeOf, ROW_NAMES, same, subOf, wrongNumbers, type Problem, type RecipeId, type Row } from "./chem";
+import { amount, both, cells, given, guess, num0, plain, questionText, recipeOf, ROW_NAMES, same, subOf, whyPrompt, type Problem, type RecipeId, type Row } from "./chem";
 
 // The six end questions of the mole ratios lesson, with every version of
 // each. Answers are worked out here, on the server.
@@ -50,16 +50,6 @@ function ratio(r: RecipeId, i: number, j: number): FinalQuestion {
 /** One number: how many moles. */
 function moles(id: string, skill: string, p: Problem): FinalQuestion {
   const [, W] = both(p);
-  const why: FinalQuestion["why"] = p.who
-    ? {
-        who: p.who,
-        did: `For ${p.n} mol of ${both(p)[0][2]}, ${p.who} did ${p.n} ÷ ${wrongNumbers(p)[0]}, then × ${wrongNumbers(p)[1]}. It should be ÷ ${both(p)[0][0]}, then × ${W[0]}.`,
-        model: modelWhy(p),
-        key: "divi|multipl|batch|coef|switch|swap|flip|revers|backward|order|wrong|know|want|first",
-        nudge: `Say which number ${p.who} divided by, and which one it should be.`,
-        start: `${p.who} divided by ...`,
-      }
-    : undefined;
   return {
     id,
     skill,
@@ -74,7 +64,7 @@ function moles(id: string, skill: string, p: Problem): FinalQuestion {
       const slips = right ? [] : guess(p, v);
       return { right, missed: right ? [] : slips.length ? slips : [skill], gave: `${given} mol ${W[1]}`, reveal: { slip: slips.length === 1 ? slips[0] : null } };
     },
-    why,
+    why: p.who ? whyPrompt({ ...p, who: p.who }) : undefined,
   };
 }
 

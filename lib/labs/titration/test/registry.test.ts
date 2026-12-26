@@ -3,6 +3,7 @@ import { readFileSync, readdirSync } from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
 import { LABS, getLab, labRunHref } from "../../registry";
+import { LESSONS } from "../../../lessons/catalog";
 import { LAB_ID } from "../constants";
 
 test("registry: ids are unique and valid lab_attempts.lab_id values", () => {
@@ -17,7 +18,7 @@ test("registry: the density lab is Coming soon, with a teacher's Preview", () =>
   assert.equal(getLab("density")?.preview, true);
 });
 
-test("registry: the database opens exactly the labs that are available here", () => {
+test("registry: the database opens exactly the labs and lessons that are available here", () => {
   // private.lab_is_available decides who can start an attempt or add a lab to
   // a unit, whatever the page shows. Opening a lab takes both: its status
   // here, and a migration that replaces that function.
@@ -27,7 +28,7 @@ test("registry: the database opens exactly the labs that are available here", ()
     .sort()
     .flatMap((f) => [...readFileSync(path.join(dir, f), "utf8").matchAll(/create (?:or replace )?function private\.lab_is_available\(p_lab_id text\)[\s\S]*?as \$\$([\s\S]*?)\$\$/g)].map((m) => m[1]));
   const open = [...(bodies.at(-1) ?? "").matchAll(/'([^']+)'/g)].map((m) => m[1]);
-  assert.deepEqual(open.sort(), LABS.filter((l) => l.status === "available").map((l) => l.id).sort());
+  assert.deepEqual(open.sort(), [...LABS, ...LESSONS].filter((l) => l.status === "available").map((l) => l.id).sort());
 });
 
 test("registry: an available lab has what its page needs", () => {

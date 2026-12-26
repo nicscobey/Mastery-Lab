@@ -81,10 +81,10 @@ function balance(id: string, skill: string, equation: string, answer: number[], 
 }
 
 /** A subscript was changed to make the atoms match. Find the right equation, then say why the other one is wrong. */
-function changedSubscript(o: { id: string; who: string; wrong: string; made: string; product: string; options: [string, string][]; right: number; why: string }): FinalQuestion {
+function changedSubscript(o: { id: string; who: string; wrong: string; made: string; product: string; name: string; options: [string, string][]; right: number; why: string }): FinalQuestion {
   const small = (f: string) => f.replace(/\d/g, (d) => String.fromCharCode(0x2080 + Number(d)));
   const names = [o.made, o.product].flatMap((f) => [f, small(f)]).map((f) => f.toLowerCase());
-  return choice(`subscript.${o.id}`, "sub", `${o.who} wrote {${o.wrong}}, but the real product is {${o.product}}`, null, "Which one is balanced the right way?", o.options.map(([x]) => `{${x}}`), o.right, o.why, `{${o.options[o.right][0]}}`, o.options.map(([, note]) => note), {
+  const q = choice(`subscript.${o.id}`, "sub", `${o.who} wrote {${o.wrong}}, but the real product is {${o.product}}`, null, "Which one is balanced the right way?", o.options.map(([x]) => `{${x}}`), o.right, o.why, `{${o.options[o.right][0]}}`, o.options.map(([, note]) => note), {
     who: o.who,
     did: `The product is {${o.product}}. ${o.who} changed it to {${o.made}}, so that {${o.wrong}} would match.`,
     model: `${o.who} changed a subscript, and that makes a different substance. The product has to stay {${o.product}}. You can only change coefficients, because they change how much there is, not what it is.`,
@@ -92,6 +92,8 @@ function changedSubscript(o: { id: string; who: string; wrong: string; made: str
     nudge: `Say which number ${o.who} changed, or what that does to the product.`,
     start: `${o.who} can't do that because ...`,
   });
+  const say = `${o.who}'s atoms match, but the real product is ${o.name}. Which equation is balanced the right way?`;
+  return { ...q, view: { ...q.view, say } };
 }
 
 export const BALANCING_QUESTIONS: LessonQuestions = [
@@ -132,27 +134,27 @@ export const BALANCING_QUESTIONS: LessonQuestions = [
   ],
   [
     changedSubscript({
-      id: "li2o", who: "Leo", wrong: "Li + O2 -> LiO2", made: "LiO2", product: "Li2O", right: 2,
+      id: "li2o", who: "Leo", wrong: "Li + O2 -> LiO2", made: "LiO2", product: "Li2O", name: "lithium oxide", right: 2,
       options: [["2Li + O2 -> Li2O", "Count O: there are 2 on the left and 1 on the right."], ["2Li + O2 -> Li2O2", "The atoms match, but {Li2O2} is a different substance."], ["4Li + O2 -> 2Li2O", ""]],
       why: "{4Li + O2 -> 2Li2O} has 4 Li and 2 O on both sides, and the product is still {Li2O}.",
     }),
     changedSubscript({
-      id: "hbr", who: "Noah", wrong: "H2 + Br2 -> H2Br2", made: "H2Br2", product: "HBr", right: 1,
+      id: "hbr", who: "Noah", wrong: "H2 + Br2 -> H2Br2", made: "H2Br2", product: "HBr", name: "hydrogen bromide", right: 1,
       options: [["H2 + Br2 -> HBr", "Count H: there are 2 on the left and 1 on the right."], ["H2 + Br2 -> 2HBr", ""], ["2H2 + Br2 -> 2HBr", "Count H: there are 4 on the left and 2 on the right."]],
       why: "{H2 + Br2 -> 2HBr} has 2 H and 2 Br on both sides, and the product is still {HBr}.",
     }),
     changedSubscript({
-      id: "zno", who: "Eva", wrong: "Zn + O2 -> ZnO2", made: "ZnO2", product: "ZnO", right: 0,
+      id: "zno", who: "Eva", wrong: "Zn + O2 -> ZnO2", made: "ZnO2", product: "ZnO", name: "zinc oxide", right: 0,
       options: [["2Zn + O2 -> 2ZnO", ""], ["Zn + O2 -> 2ZnO", "Count Zn: there is 1 on the left and 2 on the right."], ["2Zn + O2 -> Zn2O2", "The atoms match, but {Zn2O2} isn't the real product."]],
       why: "{2Zn + O2 -> 2ZnO} has 2 Zn and 2 O on both sides, and the product is still {ZnO}.",
     }),
     changedSubscript({
-      id: "ali3", who: "Rosa", wrong: "Al + I2 -> AlI2", made: "AlI2", product: "AlI3", right: 2,
+      id: "ali3", who: "Rosa", wrong: "Al + I2 -> AlI2", made: "AlI2", product: "AlI3", name: "aluminum iodide", right: 2,
       options: [["Al + I2 -> AlI3", "Count I: there are 2 on the left and 3 on the right."], ["Al + 3I2 -> 2AlI3", "Count Al: there is 1 on the left and 2 on the right."], ["2Al + 3I2 -> 2AlI3", ""]],
       why: "{2Al + 3I2 -> 2AlI3} has 2 Al and 6 I on both sides, and the product is still {AlI3}.",
     }),
     changedSubscript({
-      id: "agcl", who: "Omar", wrong: "Ag + Cl2 -> AgCl2", made: "AgCl2", product: "AgCl", right: 1,
+      id: "agcl", who: "Omar", wrong: "Ag + Cl2 -> AgCl2", made: "AgCl2", product: "AgCl", name: "silver chloride", right: 1,
       options: [["Ag + Cl2 -> 2AgCl", "Count Ag: there is 1 on the left and 2 on the right."], ["2Ag + Cl2 -> 2AgCl", ""], ["2Ag + Cl2 -> Ag2Cl2", "The atoms match, but {Ag2Cl2} isn't the real product."]],
       why: "{2Ag + Cl2 -> 2AgCl} has 2 Ag and 2 Cl on both sides, and the product is still {AgCl}.",
     }),

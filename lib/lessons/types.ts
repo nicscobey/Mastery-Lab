@@ -49,6 +49,8 @@ export type WhyPrompt = {
   key: string;
   nudge: string;
   start: string;
+  /** What the page needs to draw a picture beside it. */
+  picture?: Record<string, unknown>;
 };
 
 /** One version of one end question. */

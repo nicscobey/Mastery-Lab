@@ -1,0 +1,251 @@
+"use client";
+
+import { useRouter } from "next/navigation";
+import { useEffect, useRef, useState } from "react";
+import { createAttemptSync, type AttemptSync, type SyncStatus } from "@/app/ui/labs/shell/attempt-sync";
+import { secondaryButtonClass } from "@/app/ui/form-styles";
+import { answerLesson, explainLesson, openLessonAttempt, openLessonToExplain, previewLessonFinal, type AnswerReply, type LessonError, type OpenLesson } from "@/lib/lesson-actions";
+import type { LessonEvent, LessonFinal, LessonPlace } from "@/lib/lessons/attempt";
+import { labPageHref, reportHref } from "@/lib/labs/registry";
+
+/**
+ * A lesson, full screen (docs/lessons-design.md). The lesson itself is plain
+ * browser code (lib/lessons/play), in its own shadow root so its styles and
+ * the site's never mix. This opens the student's attempt, keeps their place
+ * with the save loop labs use, and passes each end question's answer to the
+ * server, which checks it.
+ */
+export type LessonRun =
+  /** A student's own: kept, and scored after the sixth question. */
+  | { kind: "student"; assignment: string; startNew: boolean; fromEnd: boolean }
+  /** Six answered, and only the explanation left to write. */
+  | { kind: "explain"; attemptId: string }
+  /** One skill again, from the score page. Nothing is kept. */
+  | { kind: "practice"; skill: string; attemptId: string }
+  /** A teacher trying it. Nothing is kept. */
+  | { kind: "preview" };
+
+type Host = {
+  title: string;
+  preview: boolean;
+  practice: string | null;
+  startAtEnd: boolean;
+  place: LessonPlace | null;
+  final: LessonFinal;
+  put: (place: LessonPlace) => void;
+  event: (type: string, detail: Record<string, unknown>) => void;
+  answer: (number: number, value: Record<string, unknown>) => Promise<{ result: AnswerReply["result"]; final: LessonFinal } | null>;
+  explain: (text: string, help: boolean) => Promise<boolean>;
+  /** Six new ones in a preview: gives back whether they loaded. */
+  again: () => Promise<boolean>;
+  leave: () => void;
+  done: (clean: boolean) => void;
+};
+type OpenedLesson = { note: (text: string) => void; stopWith: (title: string, text: string) => void; close: () => void };
+type LessonModule = { css: string };
+type Loaded = { lesson: LessonModule; openLesson: (into: ShadowRoot, lesson: LessonModule, host: Host) => OpenedLesson };
+
+const LOAD: Record<string, () => Promise<Loaded>> = {
+  "lesson-mole-ratios": async () => {
+    const [{ lesson }, { openLesson }] = await Promise.all([import("@/lib/lessons/play/mole-ratios"), import("@/lib/lessons/play/shell")]);
+    return { lesson, openLesson } as unknown as Loaded;
+  },
+  "lesson-balancing-equations": async () => {
+    const [{ lesson }, { openLesson }] = await Promise.all([import("@/lib/lessons/play/balancing"), import("@/lib/lessons/play/shell")]);
+    return { lesson, openLesson } as unknown as Loaded;
+  },
+};
+
+const NO_QUESTIONS: LessonFinal = { answered: [], next: null, why: null };
+/** Saved at once, not within ten seconds. */
+const AT_ONCE = new Set(["part_started"]);
+
+const STOPPED: Partial<Record<SyncStatus, [string, string]>> = {
+  elsewhere: ["This lesson is open in another tab", "Your work is saved there. Go to that tab to keep going, or leave this one and open the lesson again."],
+  ended: ["This lesson has ended", "Your work so far is saved."],
+};
+
+export function LessonPlayer({ lessonId, title, run }: { lessonId: string; title: string; run: LessonRun }) {
+  const router = useRouter();
+  const box = useRef<HTMLDivElement>(null);
+  const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+  // The page's own details never change while it's open; a lesson started twice would lose their place.
+  const [setup] = useState({ lessonId, title, run });
+
+  useEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    let gone = false;
+    let lesson: OpenedLesson | null = null;
+    let sync: AttemptSync | null = null;
+    let place: LessonPlace | null = null;
+    let events: LessonEvent[] = [];
+    const { run } = setup;
+
+    const back = () => {
+      if (window.history.length > 1) router.back();
+      else router.push(labPageHref(setup.lessonId, run.kind === "student" ? run.assignment : null));
+    };
+
+    const open = async () => {
+      const [loaded, start] = await Promise.all([LOAD[setup.lessonId]?.(), begin()]);
+      if (gone) return;
+      if (!loaded || !start || "error" in start) return setFailed(true);
+
+      const saved = "attemptId" in start ? start : null;
+      if (saved && run.kind === "student") {
+        // Opening this address again must resume, not start over once more.
+        if (run.startNew) window.history.replaceState(null, "", withoutNew());
+        attemptId = saved.attemptId;
+        let seq = saved.lastEventSeq;
+        place = saved.place;
+        sync = createAttemptSync({
+          attemptId: saved.attemptId,
+          revision: saved.revision,
+          lastSeq: saved.lastEventSeq,
+          read: () => ({ events, trials: [], answers: {}, resume: place ?? {} }),
+          onStatus: (status) => {
+            const stop = STOPPED[status];
+            if (stop) lesson?.stopWith(...stop);
+            else lesson?.note(status === "retrying" ? "Not saved yet. Trying again." : "");
+          },
+        });
+        host.event = (type, detail) => {
+          events = [...events.slice(-400), { seq: ++seq, at: new Date().toISOString(), type, detail }];
+          if (AT_ONCE.has(type)) void sync?.saveNow();
+          else sync?.changed();
+        };
+      }
+      host.final = start.final;
+      host.place = place;
+
+      const root = el.shadowRoot ?? el.attachShadow({ mode: "open" });
+      const style = document.createElement("style");
+      style.textContent = loaded.lesson.css;
+      root.replaceChildren(style);
+      lesson = loaded.openLesson(root, loaded.lesson, host);
+      if (run.kind === "preview") lesson.note("Preview");
+      if (run.kind === "practice") lesson.note("Practice");
+    };
+
+    const preview = { draw: Math.floor(Math.random() * 1000), answers: [] as Record<string, unknown>[] };
+
+    /** What the lesson opens with: the student's attempt, or, in a preview, the first question. */
+    const begin = async (): Promise<OpenLesson | { final: LessonFinal } | LessonError | null> => {
+      try {
+        if (run.kind === "student") return await openLessonAttempt(setup.lessonId, run.assignment, run.startNew);
+        if (run.kind === "explain") return await openLessonToExplain(setup.lessonId, run.attemptId);
+        if (run.kind === "preview") return await previewLessonFinal(setup.lessonId, preview.draw, []);
+        return { final: NO_QUESTIONS };
+      } catch {
+        return null;
+      }
+    };
+
+    let attemptId = run.kind === "explain" ? run.attemptId : "";
+
+    const host: Host = {
+      title: setup.title,
+      preview: run.kind === "preview",
+      practice: run.kind === "practice" ? run.skill : null,
+      startAtEnd: run.kind === "explain" || (run.kind === "student" && run.fromEnd),
+      place: null,
+      final: NO_QUESTIONS,
+      put: (next) => {
+        place = next;
+        sync?.changed();
+      },
+      event: () => {},
+      answer: async (number, value) => {
+        try {
+          if (run.kind === "preview") {
+            const r = await previewLessonFinal(setup.lessonId, preview.draw, [...preview.answers, value]);
+            if ("error" in r || !r.result) return null;
+            preview.answers.push(value);
+            return { result: r.result, final: r.final };
+          }
+          const r = await answerLesson(setup.lessonId, attemptId, number, value);
+          if ("error" in r) return null;
+          if (!r.final.next) {
+            // The sixth hands it in: from here there's no place to save.
+            await sync?.settle();
+            sync?.stop();
+          }
+          return r;
+        } catch {
+          return null;
+        }
+      },
+      explain: async (text, help) => {
+        if (run.kind === "preview") return true;
+        const r = await explainLesson(setup.lessonId, attemptId, text, help).catch(() => null);
+        return r !== null && "ok" in r;
+      },
+      again: async () => {
+        preview.draw++;
+        preview.answers = [];
+        const r = await previewLessonFinal(setup.lessonId, preview.draw, []).catch(() => null);
+        if (!r || "error" in r) return false;
+        host.final = r.final;
+        return true;
+      },
+      leave: () => {
+        void sync?.saveOnLeave();
+        back();
+      },
+      done: (clean) => {
+        if (run.kind === "practice") {
+          const practiced = clean ? `?practiced=${encodeURIComponent(run.skill)}` : "";
+          router.replace(reportHref(setup.lessonId, run.attemptId) + practiced);
+        } else if (run.kind !== "preview") router.replace(reportHref(setup.lessonId, attemptId));
+        else back();
+      },
+    };
+
+    const away = () => {
+      if (document.visibilityState === "hidden") void sync?.saveOnLeave();
+    };
+    const leaving = () => void sync?.saveOnLeave();
+    document.addEventListener("visibilitychange", away);
+    window.addEventListener("pagehide", leaving);
+    void open();
+    return () => {
+      gone = true;
+      void sync?.saveOnLeave().then(() => sync?.stop());
+      lesson?.close();
+      document.removeEventListener("visibilitychange", away);
+      window.removeEventListener("pagehide", leaving);
+    };
+  }, [setup, router, attempt]);
+
+  return (
+    <div className="min-h-0 flex-1">
+      <div ref={box} data-testid="lesson-player" />
+      {failed && (
+        <div className="mx-auto mt-16 max-w-md text-center">
+          <h1 className="page-title">This lesson didn’t open</h1>
+          <p className="mt-3 text-slate-700">Check your connection and try again. Any work you did before is saved.</p>
+          <button
+            type="button"
+            className={`${secondaryButtonClass} mt-5`}
+            onClick={() => {
+              setFailed(false);
+              setAttempt((n) => n + 1);
+            }}
+          >
+            Try again
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** This address without the parts that start over. */
+function withoutNew() {
+  const url = new URL(window.location.href);
+  url.searchParams.delete("new");
+  url.searchParams.delete("from");
+  return `${url.pathname}${url.search}`;
+}

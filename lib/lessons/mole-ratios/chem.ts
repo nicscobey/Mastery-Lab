@@ -1,3 +1,5 @@
+import type { WhyPrompt } from "../types";
+
 // The chemistry of the mole ratios lesson: its reactions, the two steps, and
 // the BCA table. Used by the lesson on the page and by the checking on the
 // server.
@@ -106,3 +108,19 @@ export function questionText(p: Problem): string {
   return `You want to make ${have}${other ? `, with excess ${other[2]}` : ""}. How much ${W[2]}, ${W[1]}, do you need?`;
 }
 export const isProduct = (r: RecipeId, j: number) => j >= recipeOf(r).cut;
+
+/** Asking a student to explain what someone did wrong. */
+export function whyPrompt(p: Problem & { who: string }): WhyPrompt {
+  const [K, W] = both(p);
+  const [k, w] = wrongNumbers(p);
+  const flip = p.err === "flip";
+  return {
+    who: p.who,
+    did: `For ${p.n} mol of ${K[2]}, ${p.who} did ${p.n} ÷ ${k}, then × ${w}. It should be ÷ ${K[0]}, then × ${W[0]}.`,
+    model: modelWhy(p),
+    key: flip ? "divi|multipl|batch|coef|switch|swap|flip|revers|backward|order|wrong|know|want|first" : "subs|coef|atom|molec|small|little|tiny|low|big|front",
+    nudge: flip ? `Say which number ${p.who} divided by, and which one it should be.` : `Say which kind of number ${p.who} used, and which kind it should be.`,
+    picture: { r: p.r, know: p.know, want: p.want },
+    start: `${p.who} ${flip ? "divided by" : "used the"} ...`,
+  };
+}
