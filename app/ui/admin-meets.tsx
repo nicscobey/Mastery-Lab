@@ -14,14 +14,14 @@ import { termName } from "@/lib/semesters";
 
 // Admin › Classes: when a class meets, and changing it (docs/school-years-design.md §4).
 
-export function MeetsCell({ courseId, name, meets, closed }: { courseId: string; name: string; meets: Meets; closed: boolean }) {
-  const ready = useInBrowser();
+/** `settled`: the list it's in isn't about to change. */
+export function MeetsCell({ courseId, name, meets, closed, settled }: { courseId: string; name: string; meets: Meets; closed: boolean; settled: boolean }) {
   const [open, setOpen] = useState(false);
   return (
     <span className="flex flex-wrap items-center gap-x-3">
       {meetsText(meets)}
       {!closed && (
-        <button type="button" className="font-semibold text-navy underline disabled:opacity-60" disabled={!ready} aria-label={`Change when ${name} meets`} onClick={() => setOpen(true)}>
+        <button type="button" className="font-semibold text-navy underline disabled:opacity-60" disabled={!settled} aria-label={`Change when ${name} meets`} onClick={() => setOpen(true)}>
           Change
         </button>
       )}

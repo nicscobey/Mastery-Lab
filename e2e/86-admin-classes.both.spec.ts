@@ -91,6 +91,33 @@ test("1. finds a class by its name or its teacher", async ({ page }) => {
   await expect(page.getByLabel("Teacher", { exact: true })).toHaveValue("");
 });
 
+test("1b. what a class's row opens waits for the search, so a choice in it is never lost", async ({ page }) => {
+  await signIn(page, f.admin.email);
+  await page.goto("/admin/classes");
+  const change = page.getByRole("button", { name: `Change when ${f.courseName} meets` });
+  // A slow connection: the list changes a while after the typing.
+  await page.route(/\/admin\/classes\?q=/, async (route) => {
+    await new Promise((go) => setTimeout(go, 1_500));
+    await route.continue().catch(() => {});
+  });
+  const find = page.getByRole("searchbox", { name: "Find a class" });
+  await find.fill(f.courseName);
+  await expect(page.getByTestId("classes-count")).toHaveText("1 class");
+  await expect(change).toBeEnabled();
+
+  // Its row is still there, and about to go.
+  await find.fill("nothing like this");
+  await expect(change).toBeDisabled();
+  await expect(page.getByTestId("no-class")).toBeVisible();
+  await find.fill(f.courseName);
+  await change.click();
+  const meets = page.getByTestId("meets");
+  await meets.getByRole("radio", { name: /^Semester 1 only/ }).check();
+  await expect(page).toHaveURL(new RegExp(`q=${f.courseName.split(" ")[0]}`));
+  await expect(meets.getByRole("radio", { name: /^Semester 1 only/ })).toBeChecked();
+  await meets.getByRole("button", { name: "Cancel" }).click();
+});
+
 test("2. not while a period is taking a test", async ({ page }) => {
   await database(async (s) => {
     const [{ teacher }] = await s.owner("select teacher_id as teacher from public.courses where id = $1", [courseId]);

@@ -28,6 +28,13 @@ Each has a recommended answer in the place named.
 10. ~~Density lab, percent error~~ **Answered Dec 25: yes, under 1 %.**
     Built on `claude/project-thread-lnge41` (below).
 
+# Admin, Classes: a choice right after a search is kept (Dec 26, 2026): not live
+
+Branch `claude/canceled-changes`. Review: `docs/review/admin-search-click.md`.
+No migration.
+
+- A row's Change, Reopen and other buttons wait until the search has caught up.
+
 # Canceled changes stay canceled (Dec 26, 2026): not live
 
 Branch `claude/canceled-changes`. Review and hand test: `docs/review/canceled-changes.md`.
