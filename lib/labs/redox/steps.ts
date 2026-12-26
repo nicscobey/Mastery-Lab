@@ -7,11 +7,11 @@ import { onStage, type Need, type Shown, type Stage } from "../metals/stage";
 import { SORT, centerState, electronsText, formulaOf, halfOf, halfText, ionicText, oxyanion, oxygenTotal, redoxOf, signed, type Half, type OxyanionId, type Pair, type Redox, type SortId } from "./chem";
 
 // The guided run, as data: Unit 8's two days of redox notes, in their order
-// and with their steps, on the activity series lab's bench. Every step shows
+// and with their steps, on the activity series lab's table. Every step shows
 // or teaches before it asks, and a wrong answer is met with what the mistake
 // was (docs/labs/redox-lab.md). Scored questions avoid the notes' examples.
 
-/** The picture on the card beside the window. */
+/** The picture on the card beside the hologram. */
 export type Card =
   /** Who loses electrons and who gains them. */
   | { show: "trade"; pair: Pair }
@@ -55,7 +55,7 @@ export const BRIEFING: Briefing = {
 };
 export const OPENING: Say[] = [
   { text: "Hey, I'm Salty, your lab partner today! You've put metals in solutions before. This time we're following the electrons.", mood: "happy", gesture: "wave" },
-  { text: "This window shows a magnified view: the metal's surface on the left, down to its atoms, and the solution's ions beside it. The water isn't drawn. The displays under it say what's happening.", mood: "confident", gesture: "point", at: "viewer" },
+  { text: "This hologram table takes what's in a beaker and shows it magnified, down to the atoms and ions. The water isn't drawn. The displays over it say what's happening. Drag the table to turn it!", mood: "confident", gesture: "point", at: "viewer" },
 ];
 
 const rotate = <T,>(xs: readonly T[], by: number) => [...xs.slice(by % xs.length), ...xs.slice(0, by % xs.length)];
@@ -352,7 +352,7 @@ export function makeSteps(seed: number): LabStep[] {
       say: [show("You've seen this one: zinc replaces copper. The solution is CuSO₄, so it's Cu²⁺ ions and SO₄²⁻ ions in water. This time, watch only the yellow dots. They're electrons.")],
       ...dip(ZN_CU),
       task: "Put the zinc strip in the CuSO₄",
-      line: show("Click the zinc strip to put it in the beaker. Where do the electrons start, and where do they end up?", "Zn"),
+      line: show("Drag the zinc strip into the light to put it in the beaker, or just click it. Where do the electrons start, and where do they end up?", "Zn"),
       then: [
         show("Each zinc atom lost 2 electrons. Electrons are negative, so losing 2 of them left it with a 2+ charge: Zn²⁺. Losing electrons is called oxidation. The zinc was oxidized."),
         show("Each Cu²⁺ ion gained those 2 electrons, and they canceled its charge. Now it's a copper atom, Cu. Gaining electrons is called reduction. The Cu²⁺ was reduced."),
@@ -563,7 +563,7 @@ export function makeSteps(seed: number): LabStep[] {
       off: FATES,
       card: { show: "halves", pair: ZN_CU },
       task: "Write both halves of Mg + Sn²⁺",
-      line: focused("Watch the window: magnesium, in tin(II) chloride. Mg becomes Mg²⁺, and Sn²⁺ becomes Sn."),
+      line: focused("Watch the hologram: magnesium, in tin(II) chloride. Mg becomes Mg²⁺, and Sn²⁺ becomes Sn."),
       ask: "Now you: Mg + SnCl₂ → MgCl₂ + Sn",
       fields: [halfField(mgSn.ox, 1), halfField(mgSn.red, 2)],
     },
@@ -652,7 +652,7 @@ export function makeSteps(seed: number): LabStep[] {
 
 // ---------------------------------------------------------------- the displays, and free play
 
-/** What each display under the window says. A null value: it's switched off, because it's the question. */
+/** What each display over the hologram says. A null value: it's switched off, because it's the question. */
 export function displaysOf({ solution, element }: Stage, off: readonly string[]): [Shown, Shown, Shown] {
   const s = solutionOf(solution);
   const pair = element && react(element, solution).reacts && element !== react(element, solution).other ? redoxOf([element, solution]) : null;

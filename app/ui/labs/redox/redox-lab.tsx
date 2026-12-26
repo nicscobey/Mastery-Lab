@@ -55,13 +55,13 @@ const rowsOf = (b: Bench<Stage>): Rows => ({
     }),
 });
 
-const Scene = ({ api }: { api: MetalsApi }) => <MetalsScene api={api} shown={displaysOf(api.bench.stage, api.off)} />;
+const Scene = (props: { api: MetalsApi; act: (a: StageAction) => boolean; on: boolean }) => <MetalsScene {...props} shown={displaysOf(props.api.bench.stage, props.api.off)} />;
 const halves = (b: Bench<Stage>) => seen(b, HALVES_AT);
 
 const KIT: LabKit<Stage, StageAction, Refusal, Need, Card, PartId> = {
   title: TITLE,
   freeHint: "Any metal, any solution",
-  freeTip: "Choose a beaker and a metal below",
+  freeTip: "Drag a metal into the light, or choose below · drag the table to turn it",
   briefing: BRIEFING,
   opening: OPENING,
   parts: PARTS,
@@ -69,16 +69,19 @@ const KIT: LabKit<Stage, StageAction, Refusal, Need, Card, PartId> = {
   rules: metalRules,
   freeStart: onStage("CuSO4"),
   viewerName: "the magnified metal",
+  hologram: { displays: displaysOf },
   controls: [
-    ["Click a metal strip", "Put it in the beaker"],
-    ["Click a beaker", "Switch to that solution"],
-    ["Click the window", "See the atoms close up"],
+    ["Drag a metal strip into the light, or click it", "Put it in the beaker"],
+    ["Drag a beaker into the light, or click it", "Switch to that solution"],
+    ["Click the table", "See the atoms close up"],
   ],
   picks: picksFor,
   targets: targetsFor,
   next: nextThing,
   Scene,
   Buttons: MetalsButtons,
+  placesAlso: true,
+  freeCardHidden: true,
   hasButtons,
   Figure: RedoxFigure,
   freeFacts: (stage) => {

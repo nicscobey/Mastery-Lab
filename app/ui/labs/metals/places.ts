@@ -1,20 +1,17 @@
 import * as THREE from "three";
 import { colorOf, elementOf, halogenColor, react, solutionOf, type ElementId, type PartId } from "@/lib/labs/metals/chem";
 import type { Stage } from "@/lib/labs/metals/stage";
-import { FRONT_Z } from "../guided/places";
+import { PROJECTOR } from "../shell/hologram/layout";
 
-// Where things stand on the activity series bench, and their colors.
+// Where things are on the activity series lab's hologram table, and their colors.
 
-/** The beakers stand in the middle: one, or two side by side. */
-export const beakerX = (i: number, count: number) => (i - (count - 1) / 2) * 0.104;
+/** The magnified surface: its middle, in the light, and how much larger than its own units (lib/labs/metals/surface.ts) it's drawn. */
+export const SURFACE_AT = new THREE.Vector3(0, 0.262, PROJECTOR.z);
+export const SCALE = 1.3;
+/** Let go of a strip this near the middle and it goes in. */
+export const CATCH_R = 0.27;
+export const READOUTS_AT: [number, number, number] = [0, 0.555, PROJECTOR.z - 0.03];
 export const BEAKER = { r: 0.031, h: 0.074 };
-/** Metal strips and dropper bottles stand either side of the beakers. */
-export function itemX(i: number, count: number, beakers: number): number {
-  const left = Math.ceil(count / 2);
-  const start = beakers > 1 ? 0.132 : 0.09;
-  return i < left ? -start - (left - 1 - i) * 0.066 : start + (i - left) * 0.066;
-}
-export const at = (x: number) => new THREE.Vector3(x, 0, FRONT_Z);
 
 /** The metal itself: strips, coats and atoms. */
 const METAL: Partial<Record<ElementId, string>> = { Mg: "#c6cbc4", Al: "#d3d8dd", Zn: "#aeb9c6", Fe: "#a49c96", Ni: "#c9c3ae", Sn: "#cfd2d4", Pb: "#8b919b", Cu: "#c8703f", Ag: "#e3e6ea", Au: "#e6b93a" };

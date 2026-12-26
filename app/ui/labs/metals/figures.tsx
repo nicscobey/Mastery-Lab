@@ -5,6 +5,7 @@ import { alone, elementOf, equationText, ion, lookOf, pairKey, pairOf, react, so
 import type { Bench } from "@/lib/labs/guided/engine";
 import type { Stage } from "@/lib/labs/metals/stage";
 import { sharedOf, type Card } from "@/lib/labs/metals/steps";
+import { ARROW, EDGE, INK, PANEL, SOFT } from "../guided/ink";
 import type { Rows } from "../guided/kit";
 import { atomColor, ionColor } from "./places";
 
@@ -137,9 +138,6 @@ export function Series({ mark = [], only }: { mark?: readonly ElementId[]; only?
   );
 }
 
-export const INK = "#1f2d3d";
-export const ARROW = "#0a6ed1";
-export const SOFT = "#5d6b7a";
 export function Head({ id }: { id: string }) {
   return (
     <defs>
@@ -153,7 +151,7 @@ export function Chip({ id, x, y, atom = false }: { id: PartId; x: number; y: num
   return (
     <g>
       <rect x={x - 30} y={y} width={60} height={30} rx={15} fill={atom ? atomColor(id as ElementId) : ionColor(id)} stroke={atom ? "#5d6b7a" : "none"} />
-      <text x={x} y={y + 21} textAnchor="middle" fontSize={15.5} fontWeight={700} fill={atom ? INK : "#fff"}>
+      <text x={x} y={y + 21} textAnchor="middle" fontSize={15.5} fontWeight={700} fill={atom ? "#1f2d3d" : "#fff"}>
         {atom ? alone(id as ElementId) : ion(id)}
       </text>
     </g>
@@ -212,7 +210,7 @@ function Count({ r, hide }: { r: Reaction; hide: boolean }) {
   const n = (x: number) => (hide ? "?" : String(x));
   const side = (x: number, formula: string, count: number, each: number) => (
     <g>
-      <rect x={x - 48} y={8} width={96} height={30} rx={8} fill="#f1f5f9" stroke="#94a3b8" />
+      <rect x={x - 48} y={8} width={96} height={30} rx={8} fill={PANEL} stroke={EDGE} />
       <text x={x} y={29} textAnchor="middle" fontSize={15.5} fontWeight={700} fill={INK}>
         {hide && formula === r.made.formula ? "?" : formula}
       </text>

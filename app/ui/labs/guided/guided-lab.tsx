@@ -8,10 +8,13 @@ import { isRefused } from "@/lib/labs/core/model";
 import { clampOrbit, type Orbit } from "../shell/camera-rig";
 import { createGuideStore } from "../shell/guide/guide-store";
 import { HandInButton, HandInDialog } from "../shell/hand-in";
+import type { SaltyCue } from "../shell/salty/salty-on-stage";
 import { BackToBench } from "../shell/hud/back-to-bench";
 import { BottomDock } from "../shell/hud/bottom-dock";
 import { ObjectiveTracker, type TrialDot } from "../shell/hud/objective-tracker";
 import { ControlsDialog, NUDGE_CSS } from "../shell/lab-dialog";
+import { HOLO_CSS } from "../shell/hologram/screen";
+import { faceFront, nudge, resetTurntable } from "../shell/hologram/turntable";
 import { LabLoading } from "../shell/lab-loading";
 import { LabMenu } from "../shell/lab-menu";
 import { picks, type PickItem } from "../shell/pick";
@@ -23,6 +26,7 @@ import { StartCard, type LabMode } from "../shell/start-card";
 import { useFullScreen } from "../shell/use-full-screen";
 import { useGraphics, useRadio } from "../shell/use-lab-settings";
 import { GuidedCanvas, ORBIT_LIMITS } from "./canvas";
+import { HologramCanvas, hologramLimits } from "./hologram-canvas";
 import { AnswerCard, CardFrame, ShownCard } from "./cards";
 import type { BenchApi, LabKit, View } from "./kit";
 import { ComputerPage, GuidedNotebook, screenTable } from "./notebook";
@@ -40,10 +44,12 @@ export type SavedRun<S> = { seed: number; bench: Bench<S>; said: number; ended: 
 export type KeepRun<S> = { load: () => SavedRun<S> | null; save: (run: SavedRun<S>) => void; clear: () => void };
 
 const VIEW_KEYS: Record<string, View> = { "1": "overview", "2": "viewer", "3": "computer" };
-const CONTROLS: [string, string][] = [
+/** `hologram`: at the hologram table, which turns, and has no computer beside it. */
+const controlsFor = (hologram: boolean): [string, string][] => [
   ["Tab, then Enter", "Move between the objects, and use the one outlined in blue"],
-  ["B", "Back to the bench"],
-  ["1 2 3", "The bench, the window close up, the computer"],
+  ...((hologram
+    ? [["Drag the table, or Q and E", "Turn the table and what's on it"], ["B", "Back to the whole table"], ["1 2", "The whole table, or a closer look"]]
+    : [["B", "Back to the bench"], ["1 2 3", "The bench, the window close up, the computer"]]) as [string, string][]),
   ["N", "Open or close the notebook"],
   ["Drag the room, or arrow keys", "Look around"],
   ["Pinch or scroll, or + and −", "Step closer or back"],
@@ -73,6 +79,7 @@ function newRun<S, A extends { type: string }, R extends string, N, C, P extends
 export function GuidedLab<S, A extends { type: string }, R extends string, N, C, P extends string>({ kit, onlyMode = null, keep = null, backHref = "/", onLeave, seed }: { kit: LabKit<S, A, R, N, C, P>; onlyMode?: LabMode | null; keep?: KeepRun<S> | null; backHref?: string; onLeave?: () => void; seed?: number }) {
   type Action = A | CardAction;
   const { parts: PARTS, opening: OPENING, makeSteps } = kit;
+  const table = kit.hologram;
   const onExit = useRef(() => {});
   const screen = useFullScreen(onExit);
   const { shell, labRef, immersive, fallback, ready, started, onReady } = screen;
@@ -182,7 +189,9 @@ export function GuidedLab<S, A extends { type: string }, R extends string, N, C,
   // A step's own stage is set as Salty starts on it.
   const entering = guided && started && step?.load && step.id === benchStep?.id && !bench.loaded.includes(step.id);
   useLayoutEffect(() => {
-    if (entering) act({ type: "load" });
+    if (!entering) return;
+    act({ type: "load" });
+    faceFront();
   }, [entering, act]);
 
   /** Something done to the bench. Not while Salty is still explaining the last step: the next one starts from its own stage. */
@@ -190,7 +199,10 @@ export function GuidedLab<S, A extends { type: string }, R extends string, N, C,
     if (ended) return;
     // On this step already, the student may be ahead of his words: let them.
     if (guided && (inOpening || step?.id !== benchStep?.id)) return showToast(benchStep ? "Press Next first: Salty will say what comes next." : "You're done with the bench. Hand in when you're ready.");
-    return act(a);
+    const next = act(a);
+    // Something new in the light: seen from the front.
+    if (next) faceFront();
+    return next;
   };
   const checkAnswers = (given: Record<string, string>) => {
     if (!step?.fields) return;
@@ -226,9 +238,9 @@ export function GuidedLab<S, A extends { type: string }, R extends string, N, C,
     // Something to do on the bench can be clicked a little early, while Salty is still saying what it's for.
     const early = guided && !active && benchStep?.need && step?.id === benchStep.id && !ended;
     const items: Record<string, PickItem> = kit.picks(early ? { ...api, need: benchStep.need!, locked: false } : api, doIt);
-    if (view !== "viewer") items.viewer = { label: "Look at the window close up", activate: () => goToView("viewer") };
-    if (view !== "computer") items.computer = { label: "Go to the computer: your results", activate: () => goToView("computer") };
-    items.radio = { label: `Change the radio station (now ${channel === "off" ? "off" : channelName})`, activate: () => showToast(tuneNext()) };
+    if (view !== "viewer") items.viewer = { label: table ? "Drag to turn, click for a closer look" : "Look at the window close up", activate: () => goToView("viewer") };
+    if (!table && view !== "computer") items.computer = { label: "Go to the computer: your results", activate: () => goToView("computer") };
+    if (!table) items.radio = { label: `Change the radio station (now ${channel === "off" ? "off" : channelName})`, activate: () => showToast(tuneNext()) };
     if (guided && !ended) items.salty = { label: "Ask Salty to say that again", activate: () => salty.replay() };
     picks.setItems(items);
   });
@@ -242,6 +254,7 @@ export function GuidedLab<S, A extends { type: string }, R extends string, N, C,
   const enterLab = async (chosen: LabMode) => {
     setScored(null);
     await screen.enter();
+    resetTurntable();
     setMode(chosen);
     setView("overview");
     setNotebookOpen(false);
@@ -344,10 +357,15 @@ export function GuidedLab<S, A extends { type: string }, R extends string, N, C,
     }
     if (e.key === "b" || e.key === "B") return view !== "overview" ? goToView("overview") : undefined;
     if (e.key === "n" || e.key === "N") return ended || !guided ? undefined : setNotebookOpen((o) => !o);
-    if (VIEW_KEYS[e.key]) {
+    if (VIEW_KEYS[e.key] && !(table && e.key === "3")) {
       e.preventDefault();
       return goToView(VIEW_KEYS[e.key]);
     }
+    if (table && /^[qe]$/i.test(e.key)) {
+      e.preventDefault();
+      return nudge(e.key.toLowerCase() === "q" ? -1 : 1, window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+    }
+    if (table && e.key === "0") faceFront();
     const o = orbit.current;
     const look: Record<string, Partial<Orbit>> = {
       ArrowLeft: { yaw: o.yaw + 0.08 },
@@ -361,7 +379,7 @@ export function GuidedLab<S, A extends { type: string }, R extends string, N, C,
     };
     if (look[e.key]) {
       e.preventDefault();
-      Object.assign(orbit.current, clampOrbit(ORBIT_LIMITS[view], { ...o, ...look[e.key] }));
+      Object.assign(orbit.current, clampOrbit(table ? hologramLimits(view) : ORBIT_LIMITS[view], { ...o, ...look[e.key] }));
     }
   };
   const keys = useRef(onKeyDown);
@@ -408,17 +426,55 @@ export function GuidedLab<S, A extends { type: string }, R extends string, N, C,
   // Below the wide layout, a card to answer needs the buttons' room.
   const controls = live && !inOpening && view !== "computer" && !(answering && !wide) && (view !== "viewer" || kit.hasButtons(api)) && (
     <div className="max-w-[34rem] rounded-xl max-sm:w-full bg-white/92 px-3 py-2.5 shadow-lg ring-1 ring-slate-200" data-testid="live-controls" data-lab-overlay>
+      {table && !answering && (
+        <dl className="mb-2 grid grid-cols-3 gap-1 rounded-lg bg-slate-50 px-2 py-1 text-center text-xs sm:hidden" data-testid="phone-displays">
+          {table.displays(stage, off).map((d) => (
+            <div key={d.title}>
+              <dt className="text-slate-600">{d.title}</dt>
+              <dd className="font-semibold text-slate-900">{d.value ?? "off"}</dd>
+            </div>
+          ))}
+        </dl>
+      )}
       {kit.hasButtons(api) && <kit.Buttons api={api} act={doIt} also={kit.placesAlso ? lookCloser : null} />}
       {lookCloser && !(kit.placesAlso && kit.hasButtons(api)) && <div className="mt-2 flex justify-center first:mt-0">{lookCloser}</div>}
     </div>
   );
-  const views: Record<View, string> = { overview: "the bench", viewer: `${kit.viewerName}, close up`, computer: "the computer: your results" };
+  const views: Record<View, string> = { overview: table ? "the hologram table" : "the bench", viewer: `${kit.viewerName}, close up`, computer: "the computer: your results" };
   const description = `${kit.describe(stage, off)} Looking at ${views[view]}.`;
   const newest = kit.notebook.latest(written);
   const kept = keep && guided;
 
+  const scene = <kit.Scene api={api} act={(a) => !!doIt(a)} on={started} />;
+  const cue: SaltyCue | null = guided
+    ? {
+      furStyle: "plush",
+      mood: said?.line.mood ?? "happy",
+      gesture: said?.line.gesture ?? "rest",
+      at: target,
+      speaking: replying || !working,
+      lineKey: said?.seq ?? 0,
+      watch: target === "student" ? null : target,
+      voice,
+      slot: portraitSlot,
+      onVisible: setSaltyVisible,
+      keepClear: task ? target : null,
+    }
+    : null;
+  const stageProps = {
+    view,
+    targets: kit.targets(api),
+    quality,
+    onDecline,
+    fpsRef,
+    onReady,
+    orbit,
+    mark,
+    salty: cue,
+  };
+
   return (
-    <div ref={shell} className={immersive ? `${fallback ? "fixed inset-0 z-[100]" : "h-full w-full"} isolate lab-scene bg-slate-900` : "flex min-h-0 flex-1 flex-col"} data-testid="lab-shell">
+    <div ref={shell} className={immersive ? `${fallback ? "fixed inset-0 z-[100]" : "h-full w-full"} isolate lab-scene ${table ? "lab-holo" : ""} bg-slate-900` : "flex min-h-0 flex-1 flex-col"} data-testid="lab-shell">
       {!immersive ? (
         <StartCard title={kit.title} briefing={kit.briefing} onlyMode={onlyMode} freeHint={kit.freeHint} backHref={backHref} onEnter={(m) => void enterLab(m)} />
       ) : (
@@ -435,41 +491,15 @@ export function GuidedLab<S, A extends { type: string }, R extends string, N, C,
           data-testid="lab-3d"
         >
           <div className="absolute inset-0" data-testid="guided-lab">
-            <GuidedCanvas
-              view={view}
-              targets={kit.targets(api)}
-              quality={quality}
-              onDecline={onDecline}
-              fpsRef={fpsRef}
-              onReady={onReady}
-              orbit={orbit}
-              radio={{ channel: channelName, on: channel !== "off" }}
-              mark={mark}
-              phone={kit.phone}
-              table={screenTable(newest)}
-              screen={<ComputerPage {...newest} />}
-              salty={
-                guided
-                  ? {
-                      furStyle: "plush",
-                      mood: said?.line.mood ?? "happy",
-                      gesture: said?.line.gesture ?? "rest",
-                      at: target,
-                      speaking: replying || !working,
-                      lineKey: said?.seq ?? 0,
-                      watch: target === "student" ? null : target,
-                      voice,
-                      slot: portraitSlot,
-                      onVisible: setSaltyVisible,
-                      keepClear: task ? target : null,
-                    }
-                  : null
-              }
-            >
-              <kit.Scene api={api} />
-            </GuidedCanvas>
+            {table ? (
+              <HologramCanvas {...stageProps}>{scene}</HologramCanvas>
+            ) : (
+              <GuidedCanvas {...stageProps} radio={{ channel: channelName, on: channel !== "off" }} phone={kit.phone} table={screenTable(newest)} screen={<ComputerPage {...newest} />}>
+                {scene}
+              </GuidedCanvas>
+            )}
           </div>
-          <style>{NUDGE_CSS}</style>
+          <style>{NUDGE_CSS + (table ? HOLO_CSS : "")}</style>
           {toast && (
             <div className="pointer-events-none absolute top-16 left-1/2 z-40 -translate-x-1/2 max-sm:top-2" role="status">
               <p key={toast.id} className="rounded-full bg-slate-900/80 px-4 py-1.5 text-sm text-white shadow-lg" data-testid="lab-toast">
@@ -516,7 +546,7 @@ export function GuidedLab<S, A extends { type: string }, R extends string, N, C,
               }}
             />
           )}
-          {helpOpen && <ControlsDialog controls={[...kit.controls, ...CONTROLS]} onClose={() => setHelpOpen(false)} />}
+          {helpOpen && <ControlsDialog controls={[...kit.controls, ...controlsFor(!!table)]} onClose={() => setHelpOpen(false)} />}
           {confirmLeave && <LeaveDialog note={kept ? null : "preview"} status="saved" ended={ended} onStay={() => setConfirmLeave(false)} onLeave={leaveLab} />}
           {confirmHandIn && <HandInDialog busy={false} error={null} onStay={() => setConfirmHandIn(false)} onHandIn={handIn} />}
           {!started && <LabLoading ready={ready} guided={guided} onStart={screen.start} resumed={resumed} onStartNew={startAgain} />}

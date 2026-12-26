@@ -40,7 +40,10 @@ function picture(d: Readout, h: number) {
   ctx.font = `600 38px ${font}`;
   ctx.fillText(d.title, W / 2, 36);
   ctx.fillStyle = d.value === null ? "rgb(143 214 238 / 0.55)" : "#eafaff";
-  ctx.font = `700 ${d.value === null ? 62 : 92}px ${font}`;
+  // Long words are drawn smaller, not squeezed.
+  let size = d.value === null ? 62 : 92;
+  do ctx.font = `700 ${size}px ${font}`;
+  while (ctx.measureText(d.value ?? "off").width > W - 44 && (size -= 4) > 52);
   ctx.fillText(d.value ?? "off", W / 2, d.change ? 122 : H * 0.6, W - 44);
   if (d.change && d.value !== null) {
     ctx.fillStyle = "#ffc24a";

@@ -11,7 +11,7 @@ import { onStage, type Need, type Stage } from "./stage";
 // that aren't in the notes or the problem set, so answers aren't given away.
 
 type Pair = readonly [ElementId, SolutionId];
-/** The picture on the card beside the window. */
+/** The picture on the card beside the hologram. */
 export type Card =
   /** The class's activity series. `mark`: these are pointed out. */
   | { show: "series"; mark?: readonly ElementId[]; halogens?: boolean }
@@ -49,7 +49,7 @@ export const BRIEFING: Briefing = {
 };
 export const OPENING: Say[] = [
   { text: "Hey, I'm Salty, your lab partner today! We're going to put metals in solutions and see which ones react.", mood: "happy", gesture: "wave" },
-  { text: "This window shows a magnified view: the metal's surface on the left, down to its atoms, and the solution's ions beside it. The displays under it say what you're looking at.", mood: "confident", gesture: "point", at: "viewer" },
+  { text: "This is a hologram table. It takes what's in a beaker and shows it magnified, down to the atoms and ions. The displays over it say what you're looking at. Drag the table to turn it!", mood: "confident", gesture: "point", at: "viewer" },
 ];
 
 const list = (xs: readonly string[]) => (xs.length < 2 ? xs.join("") : `${xs.slice(0, -1).join(", ")} and ${xs[xs.length - 1]}`);
@@ -183,7 +183,7 @@ function mysterySteps(seed: number): LabStep[] {
       say: [],
       load: onStage(no[1], no[0]),
       task: "Mystery 2 of 7: explain what you see",
-      line: focused("Look in the window. The metal is already in the solution."),
+      line: focused("Look at the hologram. The metal is already in the solution."),
       ask: `A strip of ${words(no[0])} has been in ${solutionOf(no[1]).formula}(aq) for an hour. Nothing happened.`,
       fields: [
         {
@@ -321,10 +321,10 @@ export function makeSteps(seed: number): LabStep[] {
       say: [show("This blue solution is copper(II) sulfate, CuSO₄. It's dissolved, so it's really Cu²⁺ ions and SO₄²⁻ ions drifting in water. The water isn't drawn, so you can see them.")],
       ...dip("Zn", "CuSO4"),
       task: "Put the zinc strip in the CuSO₄",
-      line: show("Click the zinc strip to put it in the beaker. Then watch the surface of the zinc in the window.", "Zn"),
+      line: show("Drag the zinc strip into the light to put it in the beaker, or just click it. Then watch the zinc's atoms.", "Zn"),
       then: [
-        show("The strip is getting a brown-red coat, and the blue is fading. That coat is copper, the metal!"),
-        show("Watch the window. The yellow dots are electrons. Each Cu²⁺ ion takes 2 of them from a zinc atom. Its charge is gone, so now it's a copper atom, Cu, and it sticks to the strip."),
+        show("Look at the beaker in front of you. The strip is getting a brown-red coat, and the blue is fading. That coat is copper, the metal!"),
+        show("Now look in the light. The yellow dots are electrons. Each Cu²⁺ ion takes 2 of them from a zinc atom. Its charge is gone, so now it's a copper atom, Cu, and it sticks to the strip."),
         show("The zinc atom lost 2 negative electrons, so now it's a positive ion, Zn²⁺. It leaves the strip and drifts away in the water. Meanwhile the SO₄²⁻ didn't change at all."),
         happy("Zinc took copper's place in the solution. When one element replaces another in a compound, it's a single-replacement reaction."),
       ],
@@ -363,8 +363,8 @@ export function makeSteps(seed: number): LabStep[] {
       need: { to: "grid", elements: ["Mg", "Ni", "Ag"], solutions: ["ZnSO4", "CuSO4"] },
       card: { show: "grid" },
       task: "Test Mg, Ni and Ag in both beakers",
-      line: show("Put each strip in this beaker, then click the other beaker and do it again. Each strip gets a fresh start.", "Mg"),
-      then: [happy("Six tests done! In a real lab, some of these take minutes to show. The window speeds them up. With magnesium you'd see some bubbles too, because it also reacts with water a little.")],
+      line: show("Drag each strip into the light, then drag the other beaker in and do it again. Clicking them works too. Each strip gets a fresh start.", "Mg"),
+      then: [happy("Six tests done! In a real lab, some of these take minutes to show. The hologram speeds them up. With magnesium you'd see some bubbles too, because it also reacts with water a little.")],
     },
     {
       id: "rank-card",

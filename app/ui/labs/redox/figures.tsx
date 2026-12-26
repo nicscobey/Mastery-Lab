@@ -4,15 +4,14 @@ import { chargeText, sub } from "@/lib/labs/ions/chem";
 import { alone, symbolOf } from "@/lib/labs/metals/chem";
 import { centerState, electronsText, halfText, ionicText, oxyanion, oxygenTotal, redoxOf, signed, type Half, type OxyanionId, type Pair } from "@/lib/labs/redox/chem";
 import type { Card } from "@/lib/labs/redox/steps";
-import { ARROW, Chip, Head, INK, SOFT } from "../metals/figures";
+import { ARROW, DOWN, EDGE, INK, PANEL, PAPER, SOFT, UP } from "../guided/ink";
+import { Chip, Head } from "../metals/figures";
 
 // The pictures on the redox lab's cards: who loses and gains electrons, the
 // rules, oxidation states over an equation, and half-reactions being added.
 // An arrow goes from each number to where it's used next.
 
 /** Oxidation is warm and reduction cool, everywhere; the words are always there too. */
-const UP = "#b3470f";
-const DOWN = "#0b6e6e";
 const colorOf = (h: Half) => (h.kind === "oxidation" ? UP : DOWN);
 const E = "#ffd54a";
 
@@ -44,7 +43,7 @@ const T = ({ x, y, size = 13, bold = false, fill = INK, anchor = "middle", child
 const Electron = ({ x, y }: { x: number; y: number }) => (
   <g>
     <circle cx={x} cy={y} r={8.5} fill={E} stroke="#a37b00" strokeWidth={0.8} />
-    <T x={x} y={y + 3.8} size={10.5} bold>
+    <T x={x} y={y + 3.8} size={10.5} bold fill="#1f2d3d">
       e⁻
     </T>
   </g>
@@ -200,7 +199,7 @@ export function States({ pair, hide = false }: { pair: Pair; hide?: boolean }) {
     return (
       <g>
         <path d={`M${from} ${above ? 44 : 93} V${y} H${to} V${above ? 43 : 95}`} fill="none" stroke={c} strokeWidth={2} markerEnd={`url(#states-${h.kind})`} />
-        <rect x={mid - 101} y={y - 10} width={202} height={20} rx={10} fill="#fff" stroke={c} />
+        <rect x={mid - 101} y={y - 10} width={202} height={20} rx={10} fill={PAPER} stroke={c} />
         <T x={mid} y={y + 4.5} size={12} bold fill={c}>
           {symbolOf(h.id)}: {signed(h.states[0])} to {signed(h.states[1])}
           {hide ? ". What happened?" : h.kind === "oxidation" ? ", goes up: oxidized" : ", goes down: reduced"}
@@ -253,7 +252,7 @@ function Agents({ pair }: { pair: Pair }) {
   const { ox, red } = redoxOf(pair);
   const box = (h: Half, x: number, lines: [string, string, string]) => (
     <g>
-      <rect x={x - 62} y={6} width={124} height={118} rx={12} fill="#f8fafc" stroke={colorOf(h)} strokeWidth={1.6} />
+      <rect x={x - 62} y={6} width={124} height={118} rx={12} fill={PANEL} stroke={colorOf(h)} strokeWidth={1.6} />
       <Chip id={h.id} x={x} y={16} atom={h.charges[0] === 0} />
       <T x={x} y={66} size={12}>
         {lines[0]}
@@ -312,7 +311,7 @@ function Halves({ pair }: { pair: Pair }) {
   return (
     <svg viewBox="0 0 320 136" className={svg} role="img" aria-label={`Example. Oxidation: ${halfText(ox)}. Reduction: ${halfText(red)}. The charge is the same on both sides of each.`} data-testid="halves-figure">
       {row(ox, 16)}
-      <path d="M8 70 H312" stroke="#cbd5e1" />
+      <path d="M8 70 H312" stroke={EDGE} />
       {row(red, 88)}
     </svg>
   );

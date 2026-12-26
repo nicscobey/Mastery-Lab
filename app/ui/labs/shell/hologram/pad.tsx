@@ -18,7 +18,7 @@ const FLOAT = 0.014;
 /** Places for `n` pads along the student's edge, all as near the middle. */
 export function padPlaces(n: number): THREE.Vector3[] {
   const far = 0.485;
-  const apart = Math.min(0.42, 1.7 / Math.max(1, n));
+  const apart = Math.min(0.42, 2 / Math.max(1, n - 1));
   return Array.from({ length: n }, (_, i) => {
     const a = (i - (n - 1) / 2) * apart;
     return new THREE.Vector3(Math.sin(a) * far, FLOAT, PROJECTOR.z + Math.cos(a) * far);
@@ -63,11 +63,13 @@ export type PadProps = {
   at: THREE.Vector3;
   color: string;
   /** One piece: its shape and size (a ball's radius), and its material (light.ts: ballMaterial). */
-  piece: { shape: THREE.BufferGeometry; r: number; material: THREE.Material };
+  piece?: { shape: THREE.BufferGeometry; r: number; material: THREE.Material };
+  /** Or a real thing standing on it (a beaker, a strip of metal), from the pad's top. */
+  children?: React.ReactNode;
   onHold: (e: ThreeEvent<PointerEvent>, what: string, at: THREE.Vector3) => void;
 };
 
-export function HologramPad({ name, pickId, what, at, color, piece, onHold }: PadProps) {
+export function HologramPad({ name, pickId, what, at, color, piece, children, onHold }: PadProps) {
   const plate = useRef<THREE.Group>(null);
   const cluster = useRef<THREE.InstancedMesh>(null);
   const still = useMemo(() => window.matchMedia("(prefers-reduced-motion: reduce)").matches, []);
@@ -83,7 +85,7 @@ export function HologramPad({ name, pickId, what, at, color, piece, onHold }: Pa
       plateM: new THREE.MeshStandardMaterial({ color: "#0c131b", roughness: 0.4, metalness: 0.5 }),
     };
   });
-  const { r } = piece;
+  const r = piece?.r ?? 0;
   useEffect(() => {
     const m = cluster.current;
     if (!m) return;
@@ -112,17 +114,20 @@ export function HologramPad({ name, pickId, what, at, color, piece, onHold }: Pa
         </mesh>
       </group>
       <mesh geometry={made.ring} material={made.ringM} position={[0, 0.0078, 0]} rotation={[-Math.PI / 2, 0, 0]} renderOrder={2} raycast={() => null} />
-      <instancedMesh
-        ref={(m) => {
-          // The colors are made at once, so the shader is built with them.
-          if (m && !m.instanceColor) m.setColorAt(0, new THREE.Color(color));
-          cluster.current = m;
-        }}
-        args={[piece.shape, piece.material, CLUSTER.length]}
-        position={[0, 0.036, 0]}
-        frustumCulled={false}
-        raycast={() => null}
-      />
+      {piece && (
+        <instancedMesh
+          ref={(m) => {
+            // The colors are made at once, so the shader is built with them.
+            if (m && !m.instanceColor) m.setColorAt(0, new THREE.Color(color));
+            cluster.current = m;
+          }}
+          args={[piece.shape, piece.material, CLUSTER.length]}
+          position={[0, 0.036, 0]}
+          frustumCulled={false}
+          raycast={() => null}
+        />
+      )}
+      {children && <group position={[0, 0.008, 0]}>{children}</group>}
       <mesh material={made.name} position={[0, 0.012, PAD_R + 0.026]} rotation={[-0.95, 0, 0]} renderOrder={4} raycast={() => null}>
         <planeGeometry args={[0.155, 0.034]} />
       </mesh>

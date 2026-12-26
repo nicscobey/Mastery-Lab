@@ -50,3 +50,20 @@ changed.
 - **Not checked:** Safari, a real phone or iPad, speed on a real graphics
   card, students, a screen reader, the other labs after the shared changes,
   the app's full tests.
+
+## Metals and redox (Dec 26)
+
+- The activity series and redox labs are at the table. Their chemistry, steps,
+  questions and scoring are unchanged; Salty's lines that named the window now
+  name the table.
+- The magnified metal was flat. It's now a block of atoms with ions round it in
+  all three directions, so it can be looked at from any side.
+- Students drag a strip (or a beaker) into the light, or click it, or use the
+  buttons. Electrons still cross by themselves.
+- The room's computer and radio aren't in these two labs any more; results are
+  in the notebook, and music is still in the Menu.
+- Checked: 355 lab unit tests; both labs played to the report by script as four
+  made-up students with no page errors; mouse and finger drags; parts of each
+  lab by keyboard only; atomic structure again after the shared camera change.
+- Not checked: Safari, a real phone or iPad, real graphics speed, students, a
+  screen reader, the app's full tests.

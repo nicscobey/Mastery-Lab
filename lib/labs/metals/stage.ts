@@ -2,8 +2,8 @@ import type { Rules } from "../guided/engine";
 import { alone, elementOf, forHalogens, lookOf, pairKey, react, solutionOf, type ElementId, type SolutionId } from "./chem";
 
 // What's on the bench: one beaker of a solution, and what's been put in it
-// (a strip of metal, or some of a halogen). The window shows the metal's
-// surface magnified, down to the atoms.
+// (a strip of metal, or some of a halogen). The hologram table shows
+// the metal's surface magnified, down to the atoms.
 
 export type Stage = { solution: SolutionId; element: ElementId | null };
 export const onStage = (solution: SolutionId, element: ElementId | null = null): Stage => ({ solution, element });
@@ -58,7 +58,7 @@ export const metalRules: Rules<Stage, StageAction, Refusal, Need> = {
 };
 
 export type Shown = { title: string; value: string | null };
-/** What each display under the window says. A null value: it's switched off, because it's the question. */
+/** What each display over the hologram says. A null value: it's switched off, because it's the question. */
 export function displaysOf(stage: Stage, off: readonly string[]): [Shown, Shown, Shown] {
   const s = solutionOf(stage.solution);
   if (!stage.element)

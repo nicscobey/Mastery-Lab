@@ -14,7 +14,7 @@ const tab = (on: boolean) => `min-h-9 rounded-lg px-2.5 text-sm font-semibold ${
 const FOR_METALS = SOLUTION_IDS.filter((s) => !forHalogens(s));
 const FOR_HALOGENS = SOLUTION_IDS.filter(forHalogens);
 
-export function MetalsButtons({ api, act }: { api: MetalsApi; act: (a: StageAction) => void }) {
+export function MetalsButtons({ api, act, also }: { api: MetalsApi; act: (a: StageAction) => void; also?: React.ReactNode }) {
   const { guided } = api;
   const { stage, tried } = api.bench;
   const beakers = beakersOut(api);
@@ -57,6 +57,7 @@ export function MetalsButtons({ api, act }: { api: MetalsApi; act: (a: StageActi
             </button>
           );
         })}
+        {also}
       </div>
     </div>
   );

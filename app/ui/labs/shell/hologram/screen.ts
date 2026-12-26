@@ -40,6 +40,21 @@ export const HOLO_CSS = `
   --border-color-brand-100: #2a6786;
   --background-color-amber-50: #38290a;
   --background-color-red-50: #3a1517;
+  --background-color-amber-100: #4d3a0c;
+  --color-amber-200: #6a4f0e;
+  --color-amber-300: #8a6a1c;
+  --background-color-sky-50: #102f45;
+  --color-sky-200: #2a6786;
+  --color-sky-950: #dff1f8;
+  /* The cards' drawings (guided/ink.ts). */
+  --fig-ink: #e6f5fc;
+  --fig-arrow: #6cc8ff;
+  --fig-soft: #a9cddd;
+  --fig-paper: #0b1a28;
+  --fig-panel: #12293c;
+  --fig-edge: #4f8dab;
+  --fig-up: #ffb27a;
+  --fig-down: #6fe3d6;
 }
 .lab-holo .text-white { color: #fff; }
 .lab-holo .bg-brand-600, .lab-holo .bg-brand-700 { background-color: #0b6ea6; }

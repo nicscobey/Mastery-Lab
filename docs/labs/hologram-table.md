@@ -14,6 +14,9 @@ one lab, atomic structure.
 | `turntable.ts` | The table turning. `turnWithTable(group)` makes a lab's model go round with it; `faceFront()` brings it back when something new is on it. |
 | `workspace.tsx` | `useWorkspace` and `HologramSpace`: dragging pieces in and out, and turning. The lab says what putting one in means. |
 | `pad.tsx` | `HologramPad`: where pieces come from. `padPlaces(n)` sets them along the near edge. |
+| `particles.tsx` | `HoloParticles`: atoms, ions and electrons as balls of light with their symbols on them. The lab says where each is, every frame. |
+| `carried.tsx` | `Carried`: a real thing (a strip, a beaker) while it's in the student's hand. |
+| `camera.ts` | Where the student stands, and how the table makes room for cards and buttons. |
 | `hands.ts` | What's being held, for the model to draw. |
 | `readouts.tsx` | `Readouts`: the displays that float over the light. A null value is switched off, because it's the question. |
 | `room.tsx` | `HOLOGRAM_PLACE`: the dark room, and where Salty stands. Pass it to `LabStage` as `place`. |
@@ -41,6 +44,17 @@ one lab, atomic structure.
 
 ## To put another lab on it
 
-Pass `place={HOLOGRAM_PLACE}` to its `LabStage`, draw the model inside
-`HologramTable`, and wrap the page in `.lab-holo` with `HOLO_CSS`. The
-atomic structure lab's `builder.tsx` is the example: about 60 lines.
+**A lab on the shared guided page** (`guided/`): give its kit
+`hologram: { displays }`, and have its `Scene` draw a `HologramTable`. The page
+brings the dark room, the camera, the keys (Q, E, 0) and the dark cards.
+`metals/scene.tsx` is the example, with `metals/surface.tsx` for what's in the
+light: beakers and strips stand on the pads as real things (`HologramPad`'s
+children), and the light shows them magnified. Draw figures with the inks in
+`guided/ink.ts`, so they can be read on dark cards.
+
+**A lab with its own page**: pass `place={HOLOGRAM_PLACE}` to its `LabStage`,
+use `hologramGoal` for the camera, draw the model inside `HologramTable`, and
+wrap the page in `.lab-holo` with `HOLO_CSS`. The atomic structure lab's
+`builder.tsx` is the example.
+
+A flat model looks flat as soon as the table turns, so give it depth.
