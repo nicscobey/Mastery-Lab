@@ -90,7 +90,9 @@ Mass to 0.01 g; volumes to 0.1 mL.
 - **Calculations and questions 25:** volumes 3 (1 each), densities 6
   (2 each), average 3, percent error 4, each checked against the
   student's own data (Check my answers ×3); sig figs and units 4;
-  questions 5 (1.25 each). (Decided 2026-12-13.)
+  questions 5 (1.25 each). (Decided 2026-12-13.) Percent error takes 2 or
+  3 significant figures; under 1 %, one is enough (rubric 1.2.0, decided
+  2026-12-25; attempts started before keep rubric 1.1.0).
 - **Percent error is marked against the metal the student named.** A
   wrong identification loses only the identification's 5 points.
   (Decided 2026-12-13.)

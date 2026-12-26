@@ -5,7 +5,9 @@ export const LAB_ID = "density";
 // 1.1.0 (2026-12-15): reading at eye level is one click, so its technique
 // check became "Fill to a readable level" (scoring.ts). Attempts started
 // before keep the 1.0.0 rubric.
-export const LAB_VERSION = "1.1.0";
+// 1.2.0 (2026-12-25): a percent error under 1 % may have one significant
+// figure (scoring.ts). Attempts started before keep the 1.1.0 rubric.
+export const LAB_VERSION = "1.2.0";
 
 export const METALS = [
   { id: "aluminum", name: "Aluminum", density: 2.7 },

@@ -1,7 +1,7 @@
 # Review: density lab, hand test and fixes (Dec 24, 2026)
 
 **Live since Dec 25, 2026** (`d163f52e`): the density lab in a teacher's Preview, and the label
-and sleeve fixes in titration too. The percent error question below is still open.
+and sleeve fixes in titration too. The percent error answer below is built, not live yet.
 
 Branch `claude/project-thread-lnge41`. No migration. No change to scoring
 or to saved attempts. Density stays Coming soon for students.
@@ -24,12 +24,19 @@ motion feels.
 | "0.1 %" was marked for significant figures, but nothing said how many | The percent error box says "to 2 significant figures" |
 | Labels stayed after a click: over the pouring, or "Take the weigh boat off" when Tare was next (titration too: the labels are shared) | A label goes when you click and comes back when the pointer moves; none shows for the pointer while a hand works. The keyboard's label always shows |
 
-## Waiting for Nic
+## Answered: one significant figure in a percent error
 
-**Should a percent error with one significant figure get full credit?** The
-marking takes 2 or 3 figures, so 0.1 % loses a point, though the report
-itself writes "0.1%". Recommended: yes, when the error is under 1 %. It
-changes scoring, so it is not done.
+Nic, Dec 25, 2026: **yes, full credit when the error is under 1 %.** Built
+on top of the eight new labs, not live yet. No migration.
+
+- This changes scoring, so new attempts get rubric 1.2.0. Attempts already
+  started keep 1.1.0, in the score and in Check my answers. Stored scores
+  don't change.
+- "Under 1 %" is the error worked out from the student's own data. At 1 %
+  or more, it still takes 2 or 3 figures.
+- The figure must be close on its own: 0.1 % for 0.12 % counts, 1 % for
+  0.6 % doesn't.
+- The box now says "to 2 significant figures. Under 1 %, one is enough."
 
 ## Decisions
 
@@ -38,6 +45,12 @@ changes scoring, so it is not done.
 - The hint asks for 2 figures; 3 are still accepted, as before.
 
 ## Checks
+
+The percent error change: typecheck and lint clean, unit tests 1284 passed,
+0 failed (2 new). Its online run and the 3D lab tests on the Mac are still
+needed before it goes live.
+
+The hand test fixes:
 
 On 8d921141 (only this file changed after it):
 
