@@ -28,6 +28,15 @@ Each has a recommended answer in the place named.
 10. ~~Density lab, percent error~~ **Answered Dec 25: yes, under 1 %.**
     Built on `claude/project-thread-lnge41` (below).
 
+# Labs open faster, and Auto is smooth from Start (Dec 26, 2026): not live
+
+Branch `claude/project-thread-l0fwt2`, with the arms and the hologram table.
+Review: `docs/review/lab-first-opening.md`. No migration, no scoring change.
+
+- The first opening is about 2 seconds quicker, the pause after Start is
+  gone, and Auto picks its graphics before Start.
+- Glass is lighter to draw on Medium and High, and looks the same.
+
 # Labs run more efficiently, same picture (Dec 26, 2026): not live
 
 Branch `claude/project-thread-l0fwt2`. Review and hand test:

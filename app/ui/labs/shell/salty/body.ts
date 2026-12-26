@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { furAttributes, furryPart } from "./fur-geometry";
 import { COLORS } from "./head";
-import { ellipsoid, meshSdf, mirrored, mix, roundCone, smax, smin, smoothstep, sphere, type Sdf } from "./sdf";
+import { ellipsoid, firstExit, meshSdf, mirrored, mix, roundCone, smax, smin, smoothstep, sphere, type Sdf } from "./sdf";
 
 // Salty's build, after the mascot sheet: an athlete's torso (broad shoulders,
 // a deep chest with pecs, lats that taper to the waist, heavy traps up to a
@@ -156,16 +156,7 @@ export function jerseyGeometry(under?: Sdf) {
   const outline = (y: number, a: number) => {
     const dx = Math.sin(a);
     const dz = Math.cos(a);
-    let lo = 0;
-    let hi = 0.4;
-    for (let s = 1; s <= 40; s += 1) {
-      const t = (s / 40) * 0.4;
-      if (trunk(dx * t, y, dz * t) > 0) {
-        hi = t;
-        lo = ((s - 1) / 40) * 0.4;
-        break;
-      }
-    }
+    let [lo, hi] = firstExit((t) => -trunk(dx * t, y, dz * t), 0.4, 40);
     for (let i = 0; i < 18; i += 1) {
       const mid = (lo + hi) / 2;
       if (trunk(dx * mid, y, dz * mid) > 0) hi = mid;

@@ -4,7 +4,7 @@ import { ContactShadows, Environment, PerformanceMonitor } from "@react-three/dr
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { DepthOfField, EffectComposer, N8AO, Vignette } from "@react-three/postprocessing";
 import type { DepthOfFieldEffect, EffectComposer as Composer } from "postprocessing";
-import { Suspense, useEffect, useMemo, useRef } from "react";
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
 import { CameraRig, type CameraGoal, type Orbit, type OrbitLimits } from "../camera-rig";
 import { ReadyProbe } from "../lab-loading";
@@ -12,6 +12,8 @@ import { PickLabel } from "../pick";
 import { Room, preloadRoom } from "../room/room";
 import type { SaltyStand } from "../salty/salty";
 import { SaltyOnStage, type SaltyCue } from "../salty/salty-on-stage";
+import { CompileAhead } from "./compile-ahead";
+import { GlassArea } from "./glass-area";
 import { HANDS_LAYER, SALTY_LAYER } from "./layers";
 import { LeanEffects } from "./lean-effects";
 import { isRich, type Quality } from "./quality";
@@ -82,13 +84,25 @@ export type LabStageProps = {
 };
 
 export function LabStage(props: LabStageProps) {
-  const { quality } = props;
+  const { quality, onReady } = props;
+  // Edges can only be smoothed on the canvas itself (Low) if it was made for
+  // it, so when Auto steps down behind the loading card, it's made again.
+  const wanted = quality === "low" || !!props.place;
+  const [smooth, setSmooth] = useState(wanted);
+  const [settled, setSettled] = useState(false);
+  if (!settled && smooth !== wanted) setSmooth(wanted);
+  const ready = useCallback(() => {
+    setSettled(true);
+    onReady();
+  }, [onReady]);
   return (
     <Canvas
-      shadows="soft"
+      key={smooth ? "smooth" : "plain"}
+      // What "soft" turns into in three.js on the first frame; named from the start, so no shader is made twice.
+      shadows="percentage"
       dpr={quality === "high" ? [1, 2] : quality === "medium" ? [1, 1.35] : 1}
       // Opaque canvas: nothing on the page behind can show through.
-      gl={{ alpha: false, antialias: quality === "low" || !!props.place, powerPreference: "high-performance", preserveDrawingBuffer: true }}
+      gl={{ alpha: false, antialias: smooth, powerPreference: "high-performance", preserveDrawingBuffer: true }}
       // A finger on the canvas is the lab's: without this the browser takes a drag for a scroll partway, and cancels it.
       style={{ touchAction: "none" }}
       camera={{ fov: 32, near: 0.01, far: 30, position: props.camera.start.pos.toArray() }}
@@ -100,8 +114,8 @@ export function LabStage(props: LabStageProps) {
       }}
     >
       {/* Sustained frames under ~40 fps (over about 3 s) count as a decline. */}
-      <PerformanceMonitor onDecline={props.onDecline} bounds={() => [40, 58]} ms={300} iterations={10} flipflops={3} />
-      <Scene {...props} />
+      <PerformanceMonitor onDecline={() => settled && props.onDecline()} bounds={() => [40, 58]} ms={300} iterations={10} flipflops={3} />
+      <Scene {...props} onReady={ready} />
     </Canvas>
   );
 }
@@ -150,7 +164,9 @@ function Scene(props: LabStageProps) {
       <ShadowsOnce />
       <LeanEffects composer={composer} />
       <FpsMeter fpsRef={props.fpsRef} />
-      <ReadyProbe onReady={props.onReady} />
+      <CompileAhead quality={props.quality} composer={composer} />
+      {finish && <GlassArea />}
+      <ReadyProbe quality={props.quality} onSlow={props.onDecline} onReady={props.onReady} />
       {finish && (
         <EffectComposer ref={composer} multisampling={high ? 4 : 2}>
           <N8AO aoRadius={0.05} distanceFalloff={0.6} intensity={1.6} quality={high ? "medium" : "performance"} halfRes={!high} />

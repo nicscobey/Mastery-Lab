@@ -30,7 +30,10 @@ differently. All ten labs get this, because it's all in the parts they share.
 
 This Mac (Intel Iris Plus graphics, 4 cores), 1280×800, with the browser's
 60-a-second limit off so gains show. One run of each lab, so allow a few
-frames either way. Auto picks Low on this Mac.
+frames either way. **These are for a screen of ordinary sharpness.** At this
+Mac's Retina sharpness High draws four times the dots: about 5 frames a second in
+titration and density (`docs/review/lab-first-opening.md`). Auto picks Low
+in Chrome on this Mac; in Safari it started at Medium.
 
 | Lab | Low, frames a second | Medium | High | Low, loading, labs opened before (s) |
 | --- | --- | --- | --- | --- |
@@ -51,7 +54,8 @@ frames either way. Auto picks Low on this Mac.
   already opened labs, where Low and Medium are clearly quicker; High was
   mixed (5.7–8.4 s before, 5.6–7.7 s after).
 - **Titration still pauses for about a second just after Start** (0.9–1.0 s
-  before, 0.9–1.1 s after). `main` does it too; not fixed here.
+  before, 0.9–1.1 s after). `main` does it too; fixed in
+  `docs/review/lab-first-opening.md`.
 - **Titration, density and mole conversions gain least on High and Medium.**
   I looked at titration: it has real glass on the bench, and showing what's
   behind glass means drawing the lab a second time.

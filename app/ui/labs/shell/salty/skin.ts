@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import type { V3 } from "./sdf";
+import { length3, type V3 } from "./sdf";
 
 // Skinned, sculpted parts. A part made of several bones (Salty's torso and
 // arms, or a paw and its fingers) is sculpted as one distance field in its
@@ -25,15 +25,13 @@ export function surfaceNets(f: (x: number, y: number, z: number) => number, min:
   const nx = Math.ceil((max[0] - min[0]) / h) + 1;
   const ny = Math.ceil((max[1] - min[1]) / h) + 1;
   const nz = Math.ceil((max[2] - min[2]) / h) + 1;
-  const values = new Map<number, number>();
+  // NaN: not worked out yet.
+  const values = new Float64Array(nx * ny * nz).fill(NaN);
   const key = (i: number, j: number, k: number) => i + nx * (j + ny * k);
   const at = (i: number, j: number, k: number) => {
     const kk = key(i, j, k);
-    let v = values.get(kk);
-    if (v === undefined) {
-      v = f(min[0] + i * h, min[1] + j * h, min[2] + k * h);
-      values.set(kk, v);
-    }
+    let v = values[kk];
+    if (v !== v) values[kk] = v = f(min[0] + i * h, min[1] + j * h, min[2] + k * h);
     return v;
   };
 
@@ -125,7 +123,7 @@ function gradientNormals(f: (x: number, y: number, z: number) => number, positio
     const nx = a - b - c + d;
     const ny = -a - b + c + d;
     const nz = -a + b - c + d;
-    const l = Math.hypot(nx, ny, nz) || 1;
+    const l = length3(nx, ny, nz) || 1;
     normals[i] = nx / l;
     normals[i + 1] = ny / l;
     normals[i + 2] = nz / l;
