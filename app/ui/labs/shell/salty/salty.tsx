@@ -9,7 +9,7 @@ import { SALTY_LAYER } from "../stage/layers";
 import type { Quality } from "../stage/quality";
 import type { SaltyGeometry } from "./build";
 import { FurMesh, useFurMaterials, type FurMaterials, type FurStyle } from "./fur";
-import { useSaltyGeometry } from "./load";
+import { openingShape, useSaltyGeometry } from "./load";
 import { EYE, HINGE, MORPHS, mz } from "./head";
 import { SHOULDER, type JerseyLayout } from "./body";
 import {
@@ -762,7 +762,7 @@ export function Salty(props: SaltyProps) {
   // His shape is built once, at the quality the lab opened with, in a worker
   // (load.ts). Stepping the graphics down later changes his materials, not
   // his shape: rebuilding him froze the lab for seconds.
-  const [shape] = useState(props.quality);
+  const [shape] = useState(() => openingShape(props.quality, props.furStyle));
   const geo = useSaltyGeometry(shape, props.furStyle);
   return geo ? <SaltyModel {...props} geo={geo} /> : null;
 }
