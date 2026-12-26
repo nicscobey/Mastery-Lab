@@ -72,6 +72,11 @@ lesson list.
   `main`: 712 passed, 1 failed. The one was a lessons test pressing a button
   once when a student would press twice; fixed. After merging (a density scoring
   change and notes), the lessons tests and the files nearest to them: 116 passed.
+- **After merging the canceled changes fix:** the files that use the Save changes
+  bar, 176 passed, 1 failed. The failure was a real lessons bug: a routine save
+  arriving just as the sixth answer handed the lesson in showed "This lesson has
+  ended" in place of the explanation (the answers were kept). Fixed, with a test
+  that fails on the old code; all the lessons tests pass.
 - **Both lessons played from start to end** signed in, right and wrong answers,
   on a computer and at a phone's width, with leaving, reloading, a second tab,
   redo and practice.

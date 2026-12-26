@@ -117,17 +117,33 @@ test.describe("student", () => {
     test.setTimeout(120_000);
     await openPage(page);
     const assignment = new URL(page.url()).searchParams.get("assignment")!;
+    // Every save fails until the sixth question, so there's certain to be one waiting there.
+    let saves: "fail" | "slow" = "fail";
+    let slowed = 0;
+    await page.route("**/api/labs/attempts/*/save", async (route) => {
+      if (saves === "fail") return route.abort();
+      slowed++;
+      await new Promise((r) => setTimeout(r, 1_500));
+      await route.continue();
+    });
     // Straight to the six, as "Try six new questions" does.
     await page.goto(`/labs/lesson-mole-ratios/lab?mode=guided&assignment=${assignment}&new=1`);
     const s = stage(page);
     for (let q = 1; q <= 6; q++) {
       await expect(s).toContainText(`Question ${q} of 6`);
       for (const box of await s.locator("input").all()) await box.fill("9");
+      if (q === 6) {
+        // A routine save still on its way as the sixth answer hands the lesson in must not end it early.
+        saves = "slow";
+        await page.evaluate(() => window.dispatchEvent(new Event("pagehide")));
+      }
       await s.locator("button.main").first().click();
       await onward(page, () =>
         q < 6 ? expect(s).toContainText(`Question ${q + 1} of 6`, { timeout: 2_000 }) : expect(s.locator("textarea")).toBeVisible({ timeout: 2_000 }),
       );
     }
+    expect(slowed).toBeGreaterThan(0);
+    await page.unroute("**/api/labs/attempts/*/save");
     // Reloading comes back to the explanation, not to a new lesson.
     await page.reload();
     await s.locator("textarea").fill("Kai divided by the number that goes with the one he wanted.");

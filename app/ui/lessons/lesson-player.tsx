@@ -6,6 +6,7 @@ import { createAttemptSync, type AttemptSync, type SyncStatus } from "@/app/ui/l
 import { secondaryButtonClass } from "@/app/ui/form-styles";
 import { answerLesson, explainLesson, openLessonAttempt, openLessonToExplain, previewLessonFinal, type AnswerReply, type LessonError, type OpenLesson } from "@/lib/lesson-actions";
 import type { LessonEvent, LessonFinal, LessonPlace } from "@/lib/lessons/attempt";
+import { FINAL_COUNT } from "@/lib/lessons/types";
 import { labPageHref, reportHref } from "@/lib/labs/registry";
 
 /**
@@ -81,6 +82,7 @@ export function LessonPlayer({ lessonId, title, run }: { lessonId: string; title
     let sync: AttemptSync | null = null;
     let place: LessonPlace | null = null;
     let events: LessonEvent[] = [];
+    let handingIn = false;
     const { run } = setup;
 
     const back = () => {
@@ -109,6 +111,8 @@ export function LessonPlayer({ lessonId, title, run }: { lessonId: string; title
           read: () => ({ events, trials: [], answers: {}, resume: place ?? {} }),
           onStatus: (status) => {
             const stop = STOPPED[status];
+            // A save that met the sixth answer: this page ended the lesson, and still has the explanation to ask for.
+            if (status === "ended" && handingIn) return;
             if (stop) lesson?.stopWith(...stop);
             else lesson?.note(status === "retrying" ? "Not saved yet. Trying again." : "");
           },
@@ -167,11 +171,16 @@ export function LessonPlayer({ lessonId, title, run }: { lessonId: string; title
             preview.answers.push(value);
             return { result: r.result, final: r.final };
           }
+          if (number === FINAL_COUNT) {
+            // The sixth hands it in, and nothing can be saved after that: save what's waiting first.
+            handingIn = true;
+            await sync?.saveOnLeave();
+            await sync?.settle();
+          }
           const r = await answerLesson(setup.lessonId, attemptId, number, value);
           if ("error" in r) return null;
           if (!r.final.next) {
-            // The sixth hands it in: from here there's no place to save.
-            await sync?.settle();
+            // Handed in: from here there's no place to save.
             sync?.stop();
             // Reloading now comes back to the explanation, not to a new lesson.
             window.history.replaceState(null, "", `${window.location.pathname}?mode=guided&attempt=${attemptId}`);
