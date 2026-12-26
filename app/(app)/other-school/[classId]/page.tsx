@@ -32,10 +32,10 @@ async function Elsewhere({ classId }: { classId: string }) {
   return (
     <>
       <PageTop>
-        <h1 className="page-title">{found.className} is at {found.school.name}</h1>
+        <h1 className="page-title">{found.className} is at {found.school.name || "your other school"}</h1>
       </PageTop>
-      <p className="text-slate-600">{user.school ? `You’re in ${user.school.name} now. ` : ""}Change schools to open it.</p>
-      <GoToSchool schoolId={found.school.id} name={found.school.name} to={classPath(classId)} />
+      <p className="text-slate-600">{user.school?.name ? `You’re in ${user.school.name} now. ` : ""}Change schools to open it.</p>
+      <GoToSchool schoolId={found.school.id} name={found.school.name || "your other school"} to={classPath(classId)} />
     </>
   );
 }

@@ -55,6 +55,7 @@ test("1. an admin adds office staff and how to reach the office; nobody else can
 
   await signIn(page, f.admin.email);
   await page.goto("/admin/office");
+  await expect(page).toHaveURL(/\/admin\/school\/office$/);
   const office = page.getByTestId("admin-school-office");
   await office.getByLabel("Add office staff").fill("not an email");
   await office.getByRole("button", { name: "Add", exact: true }).click();
@@ -62,13 +63,17 @@ test("1. an admin adds office staff and how to reach the office; nobody else can
   await office.getByLabel("Add office staff").fill(f.office.email);
   await office.getByRole("button", { name: "Add", exact: true }).click();
   await expect(office.getByRole("list", { name: "Office staff" })).toContainText("Pat Office");
-  await office.getByLabel("School name").fill("Lakeside High School");
   await office.getByLabel("Office phone").fill("555-0100");
   await office.getByLabel("Office email").fill("office@lakeside.test");
   await office.getByRole("button", { name: "Save" }).click();
   await expect(office.getByRole("status").filter({ hasText: "Saved" })).toBeVisible();
   await shot(page, "admin");
   await onPhone(page, "admin");
+  // The letter to observers has the school's name.
+  await page.goto("/admin/school/look");
+  await page.getByTestId("school-look").getByLabel("School name").fill("Lakeside High School");
+  await page.getByRole("button", { name: /^Save/ }).click();
+  await expect(page).toHaveURL(/\/admin\/school$/);
 });
 
 test("2. the office sees one page, and invites someone to follow two students", async ({ page }) => {

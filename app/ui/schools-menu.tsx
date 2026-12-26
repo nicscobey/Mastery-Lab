@@ -24,7 +24,7 @@ export function SchoolsMenu({ schools, staff, here, slim }: { schools: MySchool[
   const [error, setError] = useState<string | null>(null);
   const [pending, start] = useTransition();
   const current = schools.find((s) => s.id === here);
-  const name = here === "staff" ? "STEMwise staff" : (current?.name ?? "Your schools");
+  const name = here === "staff" ? "STEMwise staff" : (current?.name || "Your school");
   const go = (id: string) => {
     setGoing(id);
     setError(null);
@@ -70,7 +70,7 @@ export function SchoolsMenu({ schools, staff, here, slim }: { schools: MySchool[
           <span className="flex items-center text-[13px] leading-tight font-medium">Schools{chevron("size-3.5")}</span>
         ) : (
           <>
-            <span className="min-w-0 truncate text-base font-bold">{here === "staff" ? name : (current?.short ?? name)}</span>
+            <span className="min-w-0 truncate text-base font-bold">{here === "staff" ? name : (current?.short || name)}</span>
             {chevron("size-4 shrink-0")}
           </>
         )}
@@ -78,7 +78,7 @@ export function SchoolsMenu({ schools, staff, here, slim }: { schools: MySchool[
       <div className={`menu paper absolute z-40 text-left ${slim ? "top-0 left-[calc(100%+0.75rem)] w-80" : "inset-x-3 top-[3.25rem]"}`}>
         <p className="px-3 pt-1 pb-1.5 text-sm font-bold text-navy">Your schools</p>
         <ul>
-          {schools.map((s) => row(s.id, <SchoolMark look={s} />, s.name, roleThere(s)))}
+          {schools.map((s) => row(s.id, <SchoolMark look={s} />, s.name || "Your school", roleThere(s)))}
           {staff && row("staff", <StemwiseMark />, "STEMwise staff", "Add and manage schools")}
         </ul>
         {error && (

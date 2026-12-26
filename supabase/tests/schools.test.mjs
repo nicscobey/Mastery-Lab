@@ -237,9 +237,12 @@ test('a teacher at two schools works in one at a time, and changes between them'
   assert.equal((await call(osei, 'class_elsewhere($1)', [lake.courseId])).name, `Lakeside${tag} High School`);
   assert.equal(await call(osei, 'class_elsewhere($1)', [oak.courseId]), null);
   assert.equal(await call(osei, 'class_elsewhere($1)', [B.course.courseId]), null, 'not theirs');
+  assert.equal(await call(osei, 'class_access($1)', [lake.courseId]), null, 'out of sight until they change to it');
   await call(osei, 'choose_school($1)', [B.school]);
   assert.deepEqual(await seen(), [lake.courseId]);
+  assert.equal((await call(osei, 'class_access($1)', [lake.courseId])).role, 'main');
   const list = (await call(osei, 'my_schools()')).schools;
+  assert.equal((await call(osei, 'my_schools()')).staff, false);
   assert.deepEqual(list.map((x) => [x.id, x.teacher, x.admin]).sort(), [[A.school, true, false], [B.school, true, false]].sort());
   assert.deepEqual(await call(osei, 'schools_waiting()'), { [A.school]: 0, [B.school]: 0 });
   assert.equal(await at(), B.school, 'counting doesn’t change where they are');
@@ -273,6 +276,7 @@ test('a student at two schools sees both classes together; an observer sees all 
   await linkObserver(s, dana, A.student);
   await linkObserver(s, dana, B.student);
   assert.equal((await call(dana, 'my_linked_students()')).length, 2);
+  assert.deepEqual((await call(dana, 'my_linked_students()')).map((x) => x.schools.length), [1, 1]);
   // Each office sees the observer with its own student only, and can't make a sign-in link that opens both.
   for (const [x, o] of [[A, B], [B, A]]) {
     const office = JSON.stringify(await call(x.admin, 'office_observers()'));
@@ -384,7 +388,9 @@ test('one calendar for the whole school: every teacher’s is the same as it, an
   // Someone who joins later has it too.
   const late = await createTeacher(s, A.admin);
   assert.equal((await mine(late)).from_id, school);
-  assert.equal((await call(A.admin, 'school_calendar_use($1)', [school])).teachers, 4 + (await s.owner("select count(*)::int as n from public.school_members m join public.profiles p on p.id = m.user_id where m.school_id = $1 and m.teacher and p.display_name like 'Osei%'", [A.school]))[0].n - 1);
+  // Every teacher at the school, other tests' among them, and nobody else.
+  const [{ n: teachers }] = await s.owner('select count(*)::int as n from public.school_members m where m.school_id = $1 and m.teacher', [A.school]);
+  assert.equal((await call(A.admin, 'school_calendar_use($1)', [school])).teachers, teachers);
 
   // Back to each keeping their own, as it is now.
   await call(A.admin, 'stop_school_calendar($1)', [school]);
@@ -434,6 +440,10 @@ test('choices: usual for new classes, or the same for every class, with one Undo
   assert.deepEqual((await call(A.teacher, 'teacher_news_events()')).choices, []);
   await rejects(call(A.admin, 'undo_school_choices()'), 'P0001');
   await save({});
+  // No credit until the teacher changes it is the same as no late rule at all; full credit isn't.
+  const plain = await createCourse(s, A.teacher, `Plain ${tag}`, ['Period 8'], y);
+  assert.ok(!(await call(A.admin, 'check_school_choices($1::jsonb)', [JSON.stringify({ ...CHOICES, late: null, late_fixed: true })])).some((t) => t.course_id === plain.courseId));
+  assert.ok((await call(A.admin, 'check_school_choices($1::jsonb)', [JSON.stringify({ ...CHOICES, late: { late_percent: 0, late_interval: 'day', lowest_percent: 0 }, late_fixed: true })])).some((t) => t.course_id === plain.courseId));
 
   // Who makes classes.
   await rejects(call(A.teacher, "create_course($1, 'chemistry', $2, array['Period 7'])", [`Mine ${tag}`, y]), '42501');
@@ -478,6 +488,13 @@ test('a school that isn’t open takes no students; one turned off can’t be si
   const code = await call(staff, 'staff_invite_admin($1, $2)', [id, `first-${tag}@school.test`]);
   const first = await signUp(`first-${tag}@school.test`);
   await call(first, 'redeem_teacher_invite($1)', [code]);
+  // A teacher at one school who is invited as another's first admin is an admin only there.
+  const taught = await createTeacher(s, A.admin);
+  await call(taught, 'redeem_teacher_invite($1)', [await call(staff, 'staff_invite_admin($1, $2)', [id, await emailOf(taught)])]);
+  assert.deepEqual((await call(taught, 'my_schools()')).schools.map((x) => [x.id, x.teacher, x.admin]).sort(), [[A.school, true, false], [id, true, true]].sort());
+  await call(taught, 'choose_school($1)', [A.school]);
+  await rejects(call(taught, 'admin_people(null, null, 10, 0)'), '42501');
+
   const early = await createCourse(s, first, `Early ${tag}`, ['Period 1'], await year());
   await assert.rejects(enrollStudent(s, early.periods[0].code, 'early'), (e) => e.message.includes('isn\'t open yet'));
 

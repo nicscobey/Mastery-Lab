@@ -6,7 +6,8 @@ import { ROLE_WORD, type HelpKind, type HelpRole } from "@/lib/help";
 import { count, fileSpace, type SchoolLook } from "@/lib/schools";
 
 export type StaffSchool = SchoolLook & {
-  slug: string;
+  /** Null: no sign-in page of its own yet. */
+  slug: string | null;
   timeZone: string;
   emailDomains: string[];
   agreement: { on: string; file: string | null } | null;

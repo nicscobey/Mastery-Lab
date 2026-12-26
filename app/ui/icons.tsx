@@ -54,6 +54,14 @@ export function ObserversIcon(props: IconProps) {
   );
 }
 
+export function SchoolIcon(props: IconProps) {
+  return (
+    <Svg {...props}>
+      <path d="M12 3.5v3M12 3.5h4v2.5h-4M5.5 11 12 6.5l6.5 4.5M2.5 20.5h19M4 20.5v-7l1.5-2.5h13L20 13.5v7M10 20.5v-4.5h4v4.5" />
+    </Svg>
+  );
+}
+
 export function ReviewsIcon(props: IconProps) {
   return (
     <Svg {...props}>

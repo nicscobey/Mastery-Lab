@@ -82,7 +82,7 @@ function ChangeForm({ school: s, onClose }: { school: StaffSchool; onClose: () =
   const id = useId();
   const toast = useToast();
   const [name, setName] = useState(s.name);
-  const [slug, setSlug] = useState(s.slug);
+  const [slug, setSlug] = useState(s.slug ?? "");
   const [domains, setDomains] = useState(domainsText(s.emailDomains));
   const [timeZone, setTimeZone] = useState(s.timeZone);
   const { error, pending, run } = useChange();
@@ -106,7 +106,7 @@ function ChangeForm({ school: s, onClose }: { school: StaffSchool; onClose: () =
       }
     >
       <Field id={`${id}-name`} label="School name" required maxLength={120} value={name} onChange={(e) => setName(e.target.value)} />
-      <Field id={`${id}-slug`} label="Sign-in page’s address" hint={slug === s.slug ? `People open it at /at/${s.slug}` : "Links to the old address stop working."} required maxLength={60} spellCheck={false} value={slug} onChange={(e) => setSlug(e.target.value)} />
+      <Field id={`${id}-slug`} label="Sign-in page’s address (optional)" hint={slug && slug === s.slug ? `People open it at /at/${s.slug}` : s.slug ? "Links to the old address stop working." : "Small letters, numbers and dashes, such as lakeside-high. Without one, people sign in at the usual page."} maxLength={40} spellCheck={false} value={slug} onChange={(e) => setSlug(e.target.value)} />
       <div className="grid gap-4 sm:grid-cols-2">
         <Field id={`${id}-domains`} label="School email ends in (optional)" placeholder="@oakridge.org" hint="With more than one, put a comma between them." value={domains} onChange={(e) => setDomains(e.target.value)} />
         <ZoneField id={`${id}-zone`} value={timeZone} onChange={setTimeZone} />

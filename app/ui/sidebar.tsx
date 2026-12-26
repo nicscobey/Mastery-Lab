@@ -11,7 +11,7 @@ import { HelpRow } from "@/app/ui/help/help-row";
 import { NewsButton } from "@/app/ui/news/news-button";
 import { PersonButton } from "@/app/ui/slim-menu";
 import { getCurrentUser, type CurrentUser } from "@/lib/auth";
-import { ObserversIcon } from "@/app/ui/icons";
+import { SchoolIcon } from "@/app/ui/icons";
 import { STAFF } from "@/lib/paths";
 import { waitingBy } from "@/lib/needs-grading";
 import { getWorkToGrade } from "@/lib/needs-grading-data";
@@ -160,7 +160,7 @@ function Menu({ slim = false, staff }: { slim?: boolean; staff: boolean }) {
       <nav aria-label="Main" className={`flex flex-1 flex-col overflow-y-auto ${slim ? "gap-2 px-1.5 py-1" : "gap-1 px-3 py-3"}`}>
         {staff ? (
           <Link href={STAFF} className={menuItemClass(slim, true)}>
-            <ObserversIcon className="size-5 shrink-0" />
+            <SchoolIcon className="size-5 shrink-0" />
             Schools
           </Link>
         ) : (

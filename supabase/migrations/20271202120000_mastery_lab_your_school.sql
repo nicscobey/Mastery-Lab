@@ -124,6 +124,39 @@ as $$
      and exists (select 1 from public.schools s where s.id = co.school_id and s.off_at is null);
 $$;
 
+create or replace function public.class_access(p_course_id uuid)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+declare
+  v_uid   uuid := private.require_role('teacher');
+  v_owner uuid := (select co.teacher_id from public.courses co where co.id = p_course_id);
+  v_main  uuid;
+  v_s     record;
+begin
+  -- At their other school: out of sight until they change to it (class_elsewhere).
+  if (select co.school_id from public.courses co where co.id = p_course_id) = any (private.schools_aside()) then
+    return null;
+  end if;
+  if v_owner = v_uid then
+    v_main := private.main_teacher(p_course_id);
+    return jsonb_build_object('owner_id', v_owner, 'role', case when v_main = v_uid then 'main' else 'co_teacher' end, 'all_periods', true,
+                              'main', case when v_main <> v_uid then (select p.display_name from public.profiles p where p.id = v_main) end,
+                              'shared', exists (select 1 from public.class_staff s where s.course_id = p_course_id and s.ended_at is null));
+  end if;
+  select p.role, p.all_periods, array_agg(p.class_id) filter (where p.class_id is not null) as class_ids into v_s
+    from private.staff_periods(v_uid) p where p.course_id = p_course_id group by p.role, p.all_periods;
+  if v_s.role is null then
+    return null;
+  end if;
+  return jsonb_build_object('owner_id', v_owner, 'role', v_s.role, 'all_periods', v_s.all_periods, 'class_ids', coalesce(to_jsonb(v_s.class_ids), '[]'::jsonb),
+                            'main', (select p.display_name from public.profiles p where p.id = private.main_teacher(p_course_id)), 'shared', true);
+end;
+$$;
+
 create or replace function private.school_in_use(p_user_id uuid)
 returns uuid
 language sql

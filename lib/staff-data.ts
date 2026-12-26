@@ -14,7 +14,7 @@ function toStaffSchool(r: Row): StaffSchool | null {
   if (!look) return null;
   return {
     ...look,
-    slug: r.slug as string,
+    slug: (r.slug as string | null) ?? null,
     timeZone: r.time_zone as string,
     emailDomains: (r.email_domains as string[] | null) ?? [],
     agreement: r.agreement_on ? { on: r.agreement_on as string, file: (r.agreement_file as string | null) ?? null } : null,

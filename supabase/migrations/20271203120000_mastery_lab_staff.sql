@@ -205,6 +205,29 @@ end;
 $$;
 
 -- An empty school. Nobody is invited or emailed.
+-- "Lakeside Middle School" at /at/lakeside-middle-school; with a number when that's taken.
+create function private.free_slug(p_name text)
+returns text
+language plpgsql
+stable
+set search_path = ''
+as $$
+declare
+  v_base text := btrim(left(btrim(regexp_replace(lower(p_name), '[^a-z0-9]+', '-', 'g'), '-'), 36), '-');
+  v_slug text;
+begin
+  if char_length(v_base) < 2 then
+    v_base := 'school';
+  end if;
+  v_slug := v_base;
+  for n in 2..999 loop
+    exit when not exists (select 1 from public.schools s where s.slug = v_slug);
+    v_slug := v_base || '-' || n;
+  end loop;
+  return v_slug;
+end;
+$$;
+
 create function public.staff_add_school(p_name text, p_email_domains text[], p_time_zone text, p_choices_from uuid default null, p_practice boolean default false)
 returns uuid
 language plpgsql
@@ -226,8 +249,8 @@ begin
     raise exception 'mastery_lab: unknown time zone' using errcode = '22023';
   end if;
   perform private.check_domains_free(null, v_domains);
-  insert into public.schools (name, email_domains, time_zone, practice, opened_at)
-  values (btrim(p_name), v_domains, p_time_zone, coalesce(p_practice, false), case when p_practice then now() end)
+  insert into public.schools (name, slug, email_domains, time_zone, practice, opened_at)
+  values (btrim(p_name), private.free_slug(p_name), v_domains, p_time_zone, coalesce(p_practice, false), case when p_practice then now() end)
   returning id into v_id;
   -- Settings only: choices, and how grades are given. Never people, classes or questions.
   if p_choices_from is not null then
@@ -448,12 +471,14 @@ begin
   values (v_uid, 'teacher', v_inv.created_by, v_inv.id)
   on conflict do nothing;                                            -- a teacher at another school already
   perform private.join_school(v_inv.school_id, v_uid, true);
+  -- They came for this school, so it's the one that opens. Before the admin
+  -- role: becoming an admin happens at the school in use (tg_role_school), and
+  -- never at one they already taught at.
+  perform private.use_school(v_uid, v_inv.school_id);
   if v_inv.as_admin then
     insert into public.user_roles (user_id, role, granted_by) values (v_uid, 'admin', v_inv.created_by) on conflict do nothing;
     perform private.join_school(v_inv.school_id, v_uid, true, true);
   end if;
-  -- They came for this school, so it's the one that opens.
-  perform private.use_school(v_uid, v_inv.school_id);
   insert into public.enrollment_code_attempts (user_id, kind, succeeded) values (v_uid, 'teacher_invite', true);
   return jsonb_build_object('status', 'redeemed');
 end;
@@ -689,6 +714,7 @@ revoke all on function
   private.is_staff(uuid),
   private.require_staff(),
   private.note_staff(uuid, text, jsonb),
+  private.free_slug(text),
   public.am_i_staff(),
   private.school_bytes(),
   private.staff_school(public.schools),

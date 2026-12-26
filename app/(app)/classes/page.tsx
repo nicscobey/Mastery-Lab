@@ -56,7 +56,7 @@ async function WaitingElsewhere({ schools }: { schools: MySchool[] }) {
     .filter((s) => waiting[s.id] > 0)
     .map((s) => (
       <p key={s.id} className="mb-4 rounded-lg border border-itemline bg-white px-4 py-3 text-sm" data-testid="waiting-elsewhere">
-        {count(waiting[s.id], "hand-in")} to grade at {s.name}. Change schools with “Schools” in the menu.
+        {count(waiting[s.id], "hand-in")} to grade at {s.name || "your other school"}. Change schools with “Schools” in the menu.
       </p>
     ));
 }

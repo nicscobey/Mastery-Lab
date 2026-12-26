@@ -70,7 +70,7 @@ async function School({ id }: { id: string }) {
               <Facts
                 rows={[
                   ["School", name],
-                  ["Sign-in page", <Link key="at" href={signInPath(s.slug)} prefetch={false} className="font-medium text-brand-700 underline underline-offset-2">{signInPath(s.slug)}</Link>],
+                  ["Sign-in page", !s.slug ? "Not set" : <Link key="at" href={signInPath(s.slug)} prefetch={false} className="font-medium text-brand-700 underline underline-offset-2">{signInPath(s.slug)}</Link>],
                   ["School email", s.emailDomains.length ? `Ends in ${domainsText(s.emailDomains)}` : "Not set"],
                   ["Time zone", zoneName(s.timeZone)],
                   ["Privacy agreement", s.practice && !s.agreement ? "Not needed for a practice school" : <Agreement key="paper" schoolId={s.id} name={name} agreement={s.agreement} />],
