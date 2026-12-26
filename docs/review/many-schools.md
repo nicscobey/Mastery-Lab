@@ -64,6 +64,9 @@ Where the drawings left a question, or something had to be different:
 - Someone whose school was turned off could still sign in, to an empty Home, when their name
   was also on another school's list.
 - A link to a class at someone's other school said "This page could not be found".
+- In Safari, School office's old address said "This page could not be found". The page that sends
+  people on was built ahead of time, and Next.js then sends the new address twice. It checks who's
+  signed in first now, as the other old addresses do. Found by GitHub's Safari tests.
 
 ## Checks
 
@@ -71,6 +74,8 @@ In the cloud, Dec 25, 2026:
 
 - **Database:** every test, 1,001 passed. One calls every function with the ids of another school,
   and checks that none answers, changes anything, or says it exists.
+  One exception, kept: removing another teacher's mark on a hand-in is refused, while a mark that's
+  gone is not. It shows nothing, and the id can't be guessed.
 - **Types and lint** pass. **Unit tests:** 1,176 pass, and one needs the internet, which the cloud
   does not have.
 - **Browser, in Chrome only:** every test the cloud can run, 703 pass and 1 fails. The one is
@@ -81,8 +86,9 @@ In the cloud, Dec 25, 2026:
   ran again: 36 pass.
 - **Main's app on the new database:** 96 tests of the pages people use most pass, and the same one fails.
   So the database can go first.
-- **Not run:** Safari, the Mac-only tests (3D labs and others), and GitHub's full checks. Not tried
-  on a copy of the live data.
+- **On the Mac:** the Mac-only tests (3D labs, photo hand-ins in Safari), 76 pass.
+- **On GitHub:** the full checks, Safari included, must be green on the last commit before this goes live.
+- **Not tried** on a copy of the live data.
 
 ## Hand test (about 10 minutes, after it's live)
 

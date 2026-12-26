@@ -168,7 +168,11 @@ const TRY_EACH = `
   end $$`;
 
 // Different for a real id of another school's, and right that it is.
-const KNOWN = new Set([]);
+const KNOWN = new Set([
+  // Removing a mark that's gone is fine (an Undo after a remove). Someone else's is refused, so a
+  // teacher who has just left a class isn't told a mark was removed when it's still there.
+  'remove_hand_in_mark',
+]);
 
 test('no function, given any id of the other school, shows or changes anything of theirs, or says it exists', async () => {
   const fns = await s.owner(`select p.proname as name,

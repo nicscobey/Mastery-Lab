@@ -55,7 +55,8 @@ test("1. an admin adds office staff and how to reach the office; nobody else can
 
   await signIn(page, f.admin.email);
   await page.goto("/admin/office");
-  await expect(page).toHaveURL(/\/admin\/school\/office$/);
+  // The whole address: Safari once went to "…/office, /admin/school/office", which isn't a page.
+  await expect.poll(() => new URL(page.url()).pathname).toBe("/admin/school/office");
   const office = page.getByTestId("admin-school-office");
   await office.getByLabel("Add office staff").fill("not an email");
   await office.getByRole("button", { name: "Add", exact: true }).click();
