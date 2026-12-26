@@ -1,20 +1,24 @@
 import { leftCount, piecesOf, speciesOf, isGroup, type EqId, type PieceId } from "./chem";
 
-// Where every ball in the window is: the plan's particles on the left, and on
+// Where every ball in the light is: the plan's particles on the left, and on
 // the right an outline for every atom the plan says will be in the products.
 // When the reaction runs, each atom goes to an outline of its own kind; what's
-// left over stays, and so do empty outlines. Flat drawings, not to scale. Pure.
+// left over stays, and so do empty outlines. Not to scale. Pure.
+//
+// Counting is the point, so from the front no atom hides another: `x` and `y`
+// alone keep them apart. `z`, toward the student, is only for the round.
 
-export type Spot = { piece: PieceId; x: number; y: number };
+export type Spot = { piece: PieceId; x: number; y: number; z: number };
+type Flat = Omit<Spot, "z">;
 /** A ball's radius, where an ordinary atom's is 1. */
 export const sizeOf = (p: PieceId) => (p === "H" ? 0.74 : isGroup(p) ? 1.42 : 1);
 
 const polar = (d: number, deg: number) => ({ x: d * Math.cos((deg * Math.PI) / 180), y: d * Math.sin((deg * Math.PI) / 180) });
-const around = (center: PieceId, piece: PieceId, degrees: readonly number[], d = 1.45): Spot[] => [{ piece: center, x: 0, y: 0 }, ...degrees.map((a) => ({ piece, ...polar(d, a) }))];
-const shift = (s: Spot[], x: number, y: number) => s.map((a) => ({ ...a, x: a.x + x, y: a.y + y }));
+const around = (center: PieceId, piece: PieceId, degrees: readonly number[], d = 1.45): Flat[] => [{ piece: center, x: 0, y: 0 }, ...degrees.map((a) => ({ piece, ...polar(d, a) }))];
+const shift = (s: Flat[], x: number, y: number) => s.map((a) => ({ ...a, x: a.x + x, y: a.y + y }));
 
 /** Carbons in a row, with how many hydrogens each has. */
-function chain(hydrogens: readonly number[]): Spot[] {
+function chain(hydrogens: readonly number[]): Flat[] {
   const last = hydrogens.length - 1;
   return hydrogens.flatMap((h, i) => {
     const [x, y] = [i * 1.6, last === 0 ? 0 : i % 2 ? 0.4 : -0.4];
@@ -25,7 +29,7 @@ function chain(hydrogens: readonly number[]): Spot[] {
   });
 }
 const RING = [0, 60, 120, 180, 240, 300];
-const DRAWN: Record<string, Spot[]> = {
+const DRAWN: Record<string, Flat[]> = {
   H2O: around("O", "H", [-38, 218], 1.4),
   H2S: around("S", "H", [-44, 224], 1.4),
   H2O2: [{ piece: "O", x: -0.75, y: 0 }, { piece: "O", x: 0.75, y: 0 }, { piece: "H", x: -1.6, y: 1.1 }, { piece: "H", x: 1.6, y: -1.1 }],
@@ -52,7 +56,7 @@ const DRAWN: Record<string, Spot[]> = {
   C6H12: RING.flatMap((a) => [{ piece: "C" as const, ...polar(1.75, a) }, { piece: "H" as const, ...polar(3, a - 15) }, { piece: "H" as const, ...polar(3, a + 15) }]),
 };
 /** Two rows, side by side, with unlike pieces next to each other where they can be. */
-function cluster(pieces: PieceId[]): Spot[] {
+function cluster(pieces: PieceId[]): Flat[] {
   const kinds = [...new Set(pieces)].sort((a, b) => pieces.filter((p) => p === b).length - pieces.filter((p) => p === a).length);
   const left = kinds.map((k) => pieces.filter((p) => p === k));
   const mixed: PieceId[] = [];
@@ -70,22 +74,32 @@ export function shapeOf(formula: string): Shape {
   const raw = DRAWN[formula] ?? cluster(piecesOf(formula));
   const edge = (k: "x" | "y", s: 1 | -1) => s * Math.max(...raw.map((a) => s * a[k] + sizeOf(a.piece)));
   const [l, r, b, t] = [edge("x", -1), edge("x", 1), edge("y", -1), edge("y", 1)];
-  const made = { spots: shift(raw, -(l + r) / 2, -(b + t) / 2), w: r - l, h: t - b };
+  // Hydrogens toward the student and away by turns, and heavier ones a little.
+  const turns = new Map<PieceId, number>();
+  const depth = (p: PieceId) => {
+    const i = turns.get(p) ?? 0;
+    turns.set(p, i + 1);
+    return raw.length < 3 ? 0 : (i % 2 ? -1 : 1) * (p === "H" ? 0.85 : 0.4);
+  };
+  const made = { spots: shift(raw, -(l + r) / 2, -(b + t) / 2).map((a) => ({ ...a, z: depth(a.piece) })), w: r - l, h: t - b };
   shapes.set(formula, made);
   return made;
 }
 
-// ---------------------------------------------------------------- the window
+// ---------------------------------------------------------------- the plan
 
-/** Half the window: each side has this much room, in meters. */
-export const ROOM = { near: 0.026, far: 0.262, bottom: -0.146, top: 0.092 };
+/** Half the light: each side has this much room, in meters, from the light's middle. */
+export const ROOM = { near: 0.03, far: 0.3, bottom: -0.172, top: 0.112 };
 /** Where the captions go: "2 Mg", "+", "→". */
-export const CAPTION_Y = 0.124;
-export const BIGGEST = 0.027;
+export const CAPTION_Y = 0.152;
+export const BIGGEST = 0.04;
 const GAP = 0.55;
+/** The two sides bend round the student, as the displays over them do. */
+export const bend = (x: number) => x * x * 0.55;
 
-export type Ball = { key: string; piece: PieceId; x: number; y: number; /** Which outline it goes to. Null: nowhere to go. */ to: number | null };
-export type Outline = { piece: PieceId; x: number; y: number; filled: boolean };
+/** `key`: which substance, which one of them, and which atom in it: "0-2-1". */
+export type Ball = { key: string; piece: PieceId; x: number; y: number; z: number; /** Which outline it goes to. Null: nowhere to go. */ to: number | null };
+export type Outline = { key: string; piece: PieceId; x: number; y: number; z: number; filled: boolean };
 export type Layout = {
   r: number;
   balls: Ball[];
@@ -120,7 +134,7 @@ export function layoutOf(id: EqId, n: readonly number[]): Layout {
   const columns: number[] = [];
   const pluses: number[] = [];
   const placed: Spot[][] = [[], []];
-  const keys: string[] = [];
+  const keys: string[][] = [[], []];
   sides.forEach((list, side) => {
     const room = ROOM.far - ROOM.near;
     const spare = (room - fit[side]!.reduce((s, c) => s + c.w, 0)) / list.length;
@@ -141,18 +155,18 @@ export function layoutOf(id: EqId, n: readonly number[]): Layout {
         const inRow = row === rows - 1 ? count - row * cols : cols;
         const [cx, cy] = [middle + ((k % cols) - (inRow - 1) / 2) * dx, midY + ((rows - 1) / 2 - row) * dy];
         shape.spots.forEach((s, j) => {
-          placed[side].push({ piece: s.piece, x: cx + s.x * r, y: cy + s.y * r });
-          if (side === 0) keys.push(`${i}-${k}-${j}`);
+          placed[side].push({ piece: s.piece, x: cx + s.x * r, y: cy + s.y * r, z: bend(cx) + s.z * r });
+          keys[side].push(`${side ? split + i : i}-${k}-${j}`);
         });
       }
       x += cell.w;
     });
   });
-  const outlines: Outline[] = placed[1].map((s) => ({ ...s, filled: false }));
+  const outlines: Outline[] = placed[1].map((s, i) => ({ key: keys[1][i], ...s, filled: false }));
   const balls = placed[0].map((s, i): Ball => {
     const to = outlines.findIndex((o) => o.piece === s.piece && !o.filled);
     if (to >= 0) outlines[to].filled = true;
-    return { key: keys[i], ...s, to: to < 0 ? null : to };
+    return { key: keys[0][i], ...s, to: to < 0 ? null : to };
   });
   return { r, balls, outlines, columns, pluses };
 }

@@ -44,7 +44,7 @@ export function hologramGoal(view: HologramView, card: number, half = 0.3): Came
     const narrow = Math.min(1.6, Math.max(1, 0.95 / (w / h)));
     pos.sub(target).multiplyScalar(narrow).add(target);
     if (w < 640) {
-      const up = 0.075 + Math.min(0.2, Math.max(0, PADS_AT * h - dockTop(true)) / perMeterAt(NEAR_EDGE));
+      const up = 0.075 + Math.min(0.27, Math.max(0, PADS_AT * h - dockTop(true)) / perMeterAt(NEAR_EDGE));
       pos.y -= up;
       target.y -= up;
     } else {
