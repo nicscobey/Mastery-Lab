@@ -70,7 +70,7 @@ export function BalanceButtons({ api, act, also }: { api: BalanceApi; act: (a: S
         {list.flatMap((_, i) => [...(i === split ? [sign("→", "arrow")] : i > 0 ? [sign("+", `plus-${i}`)] : []), cell(i)])}
       </div>
       {steppers && !hidden && (
-        <div className={`flex flex-wrap items-center justify-center gap-1.5 text-xs ${guided ? "sm:hidden" : ""}`} data-testid="count-chips">
+        <div className="flex flex-wrap items-center justify-center gap-1.5 text-xs sm:hidden" data-testid="count-chips">
           <span className="font-semibold text-slate-600">left | right:</span>
           {counts.map((t) => (
             <span key={t.piece} className={`rounded-md px-1.5 py-0.5 font-semibold ring-1 ${t.left === t.right ? "bg-green-50 text-[#006b30] ring-green-300" : "bg-amber-50 text-amber-900 ring-amber-300"}`}>
@@ -85,7 +85,7 @@ export function BalanceButtons({ api, act, also }: { api: BalanceApi; act: (a: S
         </p>
       )}
       <div className="flex flex-wrap items-center justify-center gap-2">
-        {steppers && guided && (
+        {steppers && guided && stage.hint < 2 && (
           <button type="button" onClick={() => act({ type: "hint" })} className="min-h-9 px-1 text-sm font-medium text-brand-700 underline underline-offset-2 hover:text-brand-900" data-testid="bench-how">
             {stage.hint === 1 ? "Show me more" : "Show me how"}
           </button>

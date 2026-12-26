@@ -5,6 +5,7 @@ import { apply, initialBench, partsToRepeat, results, stepOf, written, type Benc
 import { EQ_IDS, MOST, atomsOf, equationText, isBalanced, isSolved, masses, mistake, order, piecesOf, solve, speciesOf, tally, type EqId } from "../chem";
 import { balanceRules, hintText, onStage, resultText, type Stage, type StageAction } from "../stage";
 import { PARTS, makeSteps, type LabStep } from "../steps";
+import { follow } from "./follow";
 import { ROOM, layoutOf, shapeOf, sizeOf } from "../window";
 
 const act = (steps: LabStep[], b: Bench<Stage>, a: StageAction | CardAction) => apply(balanceRules, steps, b, a);
@@ -19,17 +20,15 @@ function byHints(steps: LabStep[], b0: Bench<Stage>): Bench<Stage> {
   const step = stepOf(steps, b)!;
   for (let i = 0; i < 60 && stepOf(steps, b)?.id === step.id; i += 1) {
     const { eq, n } = b.stage;
-    const text = hintText({ ...b.stage, hint: 2 })!;
-    if (/press React/i.test(text) && !/divided/.test(text)) b = must(steps, b, { type: "run" });
-    else if (/divided/.test(text)) {
-      const goal = solve(eq);
-      const k = n.findIndex((x, j) => x > goal[j]);
-      b = must(steps, b, { type: "less", i: k });
-    } else {
-      const m = /Make it (\d+) (.+?)( \(|\.$)/.exec(text)!;
-      const k = speciesOf(eq).findIndex((s, j) => equationText(eq, n).length > 0 && m[2] === s.formula.replace(/\d+/g, (d) => [...d].map((c) => "₀₁₂₃₄₅₆₇₈₉"[+c]).join("")) && n[j] !== Number(m[1]));
-      b = must(steps, b, { type: n[k] < Number(m[1]) ? "more" : "less", i: k });
+    if (isSolved(eq, n)) {
+      b = must(steps, b, { type: "run" });
+      continue;
     }
+    const goal = follow(eq, n);
+    if (/Double/.test(hintText({ ...b.stage, hint: 2 })!)) b = must(steps, b, { type: "double" });
+    else goal.forEach((k, j) => {
+      for (let x = n[j]; x !== k; x += x < k ? 1 : -1) b = must(steps, b, { type: x < k ? "more" : "less", i: j });
+    });
   }
   assert.notEqual(stepOf(steps, b)?.id, step.id, `hints never finish ${step.id}`);
   return b;

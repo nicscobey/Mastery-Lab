@@ -25,6 +25,11 @@ Each has a recommended answer in the place named.
 9. ~~Cleaning up unused picture files~~ **Answered Dec 20: clean up.**
    Built on `picture-cleanup` (below).
 
+# Balancing equations lab, first version (Dec 25, 2026): to try, not in the app
+
+Branch `claude/project-thread-122qdm`. Review and hand test:
+`docs/review/balancing-lab.md`.
+
 # The density lab, brought up to titration (Dec 24, 2026): live in Preview
 
 Branch `claude/project-thread-lnge41`. Review and hand test:

@@ -1802,6 +1802,7 @@ predictions locked before results; grade the steps, not just the result.
 - Atomic structure: atom/ion builder, orbital diagram filler, spectral line matcher
 - Bonding: Lewis structure builder, 3D molecular shape builder, polarity/dipole marker
 - Reactions: before/after particle diagrams, equation balancer with atom counters, beaker ion sorter (net ionic)
+  (**equation balancer: first version built 2026-12-25** as a lab, to try, not in the app: `docs/labs/balancing-lab.md`)
 - Stoichiometry: dimensional analysis chain builder, make-a-solution (molarity) sim
 - Gases: piston P/V/T sim, plot-and-fit (extrapolate to absolute zero)
 - Energy: heating curve sketcher, energy diagram builder (with catalyst path)

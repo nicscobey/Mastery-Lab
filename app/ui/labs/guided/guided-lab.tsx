@@ -496,7 +496,7 @@ export function GuidedLab<S, A extends { type: string }, R extends string, N, C,
             />
           </div>
           {/* On a phone the close-up's Back to bench is under the task, so the card goes under that. */}
-          {card && <div className={view === "overview" ? undefined : "max-sm:[&>section]:top-42"}>{card}</div>}
+          {card && <div className={facts && kit.freeCardHidden ? "max-sm:hidden" : view === "overview" ? undefined : "max-sm:[&>section]:top-42"}>{card}</div>}
           {live && guided && !notebookOpen && (
             <div className={`absolute top-1/2 right-0 z-30 -translate-y-1/2 max-sm:right-auto max-sm:left-3 max-sm:translate-y-0 ${view === "overview" ? "max-sm:top-3" : "max-sm:hidden"}`} data-testid="notebook-tab">
               <button type="button" onClick={() => setNotebookOpen(true)} className="rounded-l-xl bg-white/95 px-2 py-4 text-sm font-semibold text-slate-800 shadow-lg ring-1 ring-slate-200 [writing-mode:vertical-rl] hover:bg-white max-sm:min-h-11 max-sm:rounded-lg max-sm:px-3 max-sm:py-1 max-sm:[writing-mode:horizontal-tb]" aria-expanded={false} data-testid="notebook-toggle">

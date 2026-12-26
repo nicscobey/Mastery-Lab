@@ -63,7 +63,7 @@ function Counts({ stage: { eq, n } }: { stage: Stage }) {
 
 const STEPS = [
   ["Count", "the atoms of each element on each side."],
-  ["Choose where to start:", "the element in the fewest substances. Leave H and O for last. Count a group like NO₃ as one piece if it stays together."],
+  ["Choose where to start:", "the element in the fewest substances. Save H, O and anything by itself for last. Count a group like NO₃ as one piece if it stays together."],
   ["Change one coefficient", "at a time, never a subscript. Then count again."],
   ["Check", "every atom. Use the smallest whole numbers."],
 ] as const;
@@ -193,7 +193,7 @@ function Groups() {
 
 // ---------------------------------------------------------------- the notebook
 
-const ON_CARDS: Record<string, EqId> = { "order-card": "propyne", "order-again": "cyclohexane", "odd-card": "chlorate", "odd-again": "phosphorus", "group-again": "barium" };
+const ON_CARDS: Record<string, EqId> = { "order-card": "propyne", "order-again": "cyclohexane", "double-card": "ethane", "odd-card": "chlorate", "odd-again": "phosphorus", "group-again": "barium" };
 /** Every equation balanced so far, in the order they were done. */
 export function balancedIn(b: Bench<Stage>): EqId[] {
   const cards = Object.entries(ON_CARDS).flatMap(([step, eq]) => (b.answers[step]?.equation?.right ? [eq] : []));

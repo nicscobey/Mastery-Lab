@@ -118,21 +118,44 @@ export function resultText({ eq, n }: Stage): string {
   return [extra.length ? `${list(extra)} ${one(extra, "has", "have")} nowhere to go.` : "", empty.length ? `The products still need ${list(empty)}.` : ""].filter(Boolean).join(" ");
 }
 
-/** "Show me how", for whatever numbers are there now: first where to look, then what to do. */
+/** "Show me how", for whatever numbers are there now: first where to look, then what to do, always with the reason. */
 export function hintText({ eq, n, hint }: Stage): string | null {
   if (!hint) return null;
   if (isBalanced(eq, n)) return common(n) > 1 ? `Everything matches, but all the numbers can be divided by ${common(n)}. Do that, then press React.` : "Everything matches. Press React to test it.";
-  const rows = tally(eq, n);
+  const more = hint === 2;
   const goal = solve(eq);
-  const piece = order(eq).find((p) => rows.some((t) => t.piece === p && t.left !== t.right))!;
-  const { left, right } = rows.find((t) => t.piece === piece)!;
-  const look = `Look at ${pieceText(piece)}: ${left} on the left, ${right} on the right.`;
-  const has = speciesOf(eq).flatMap((s, i) => (piecesOf(s.formula).includes(piece) && n[i] !== goal[i] ? [i] : []));
-  // The side that's short first: adding is what a student would try.
-  const short = has.filter((i) => i < leftCount(eq) === left < right && n[i] < goal[i]);
-  const i = short[0] ?? has[0];
-  if (hint === 1) return `${look} The ${left < right ? "left" : "right"} needs more.`;
-  return `${look} Make it ${goal[i]} ${pretty(speciesOf(eq)[i].formula)}${goal[i] === 1 ? " (a 1 isn't written)" : ""}.`;
+  const list = speciesOf(eq);
+  const split = leftCount(eq);
+  const name = (i: number) => `${goal[i]} ${pretty(list[i].formula)}`;
+  const each = (i: number, p: PieceId) => piecesOf(list[i].formula).filter((x) => x === p).length;
+  const count = (m: readonly number[], p: PieceId) => tally(eq, m).find((t) => t.piece === p)!;
+  const off = order(eq).filter((p) => count(n, p).left !== count(n, p).right);
+  const look = (p: PieceId) => `Look at ${pieceText(p)}: ${count(n, p).left} on the left, ${count(n, p).right} on the right.`;
+  // One number to change, and a piece matches. Adding is what a student would try first.
+  const single = off.flatMap((p) =>
+    list.flatMap((_, i) => {
+      const m = n.map((k, j) => (j === i ? goal[i] : k));
+      return each(i, p) && n[i] !== goal[i] && count(m, p).left === count(m, p).right ? [{ p, i, then: count(m, p).left }] : [];
+    }),
+  );
+  const one = single.find((x) => n[x.i] < goal[x.i]) ?? single[0];
+  if (one) {
+    const where = one.i < split ? "left" : "right";
+    if (!more) return `${look(one.p)} The ${where} needs ${n[one.i] < goal[one.i] ? "more" : "fewer"}.`;
+    return `${look(one.p)} Make it ${goal[one.i] === 1 ? `just one ${pretty(list[one.i].formula)}` : name(one.i)}. Then ${pieceText(one.p)} is ${one.then} on each side.`;
+  }
+  // Two counts that both have to change: 2 at a time and 3 at a time.
+  for (const p of off) {
+    const [a, b, ...rest] = list.flatMap((_, i) => (each(i, p) ? [i] : []));
+    const [x, y] = [each(a, p), each(b, p)];
+    if (rest.length || x % y === 0 || y % x === 0) continue;
+    const meet = goal[a] * x;
+    const steps = (k: number) => Array.from({ length: meet / k }, (_, i) => k * (i + 1)).join(", ");
+    return `Look at ${pieceText(p)}: it comes ${x} at a time on the left (${steps(x)}) and ${y} at a time on the right (${steps(y)}). ${more ? `Both reach ${meet} with ${name(a)} and ${name(b)}.` : "Which number do both reach?"}`;
+  }
+  if (n.every((k, i) => k * 2 <= goal[i])) return `${look(off[0])} You can't make that match without half a molecule. ${more ? "Press “Double everything” first. Then look again." : "What could you do to every number to get rid of the half?"}`;
+  const i = n.findIndex((k, j) => k !== goal[j]);
+  return `${look(off[0])} ${more ? `Make it ${name(i)}, then look again.` : `Try changing ${pretty(list[i].formula)}.`}`;
 }
 
 export const nameOf = (eq: EqId) => equationOf(eq).name;

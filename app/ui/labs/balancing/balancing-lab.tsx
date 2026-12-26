@@ -26,7 +26,7 @@ const WORDS: Word[] = [
   { after: "magnesium-fix", word: "Subscript", means: "the small number in a formula: the ₂ in O₂. It says how many of that atom are in one particle. Never change it to balance." },
   { after: "silver", word: "Polyatomic ion", means: "a group of atoms that acts as one piece, like NO₃ or SO₄. If it's the same on both sides, count it as one thing." },
 ];
-const PHONE = { closer: 0.78, up: 0.27 };
+const PHONE = { closer: 0.78, up: 0.25 };
 const EMPTY = "Each equation you balance is written down here.";
 
 function picksFor(api: BalanceApi, act: (a: StageAction) => void): Record<string, PickItem> {
@@ -73,6 +73,7 @@ const KIT: LabKit<Stage, StageAction, Refusal, Need, Card, PartId> = {
   hasButtons,
   placesAlso: true,
   Figure: BalanceFigure,
+  freeCardHidden: true,
   freeFacts: (stage) => ({ title: nameOf(stage.eq), lines: freeFacts(stage), card: { show: "counts" } }),
   describe: (stage, off) =>
     `The equation now: ${speciesOf(stage.eq)

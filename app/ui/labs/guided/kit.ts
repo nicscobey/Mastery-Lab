@@ -62,6 +62,8 @@ export type LabKit<S, A extends { type: string }, R extends string, N, C, P exte
   /** Whether there's a button to show at all. */
   hasButtons: (api: BenchApi<S, N, C, P>) => boolean;
   Figure: React.ComponentType<{ card: C; bench: Bench<S> }>;
+  /** Free play on a phone: no card, so the viewer shows (the buttons say enough). */
+  freeCardHidden?: boolean;
   freeFacts: (stage: S) => { title: string; lines: string[]; card?: C };
   /** The displays, read aloud. */
   describe: (stage: S, off: readonly string[]) => string;
