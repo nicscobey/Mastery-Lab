@@ -4,7 +4,9 @@ Where a lab shows what nobody can see (atoms, ions, molecules, electrons),
 students work it by hand in a beam of light over a dark, round table. Nic
 asked for it on Dec 25, 2026, liked the first version, and made it **the
 standard for every lab: use this one, never build another.** It's in atomic
-structure, metals, redox, ionic equations, gas laws, balancing and molecules.
+structure, metals, redox, ionic equations, gas laws, balancing, molecules and
+mole conversions. (Stoichiometry shows only real equipment, so it stays on the
+bench.) Real equipment can stand on the table too: `mole-conversions/table.tsx`.
 
 ## The pieces (`app/ui/labs/shell/hologram/`)
 

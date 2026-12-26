@@ -19,23 +19,27 @@ By the end students can:
 7. Explain why equal moles have different masses, and equal masses have
    different numbers of particles.
 
-## The bench
+## The table
+
+It happens at the hologram table (`hologram-table.md`). The real things stand
+along its near edge, and what nobody can see floats over it.
 
 - A **balance** with a weigh boat (tared first), and three jars: aluminum,
   sodium chloride and water, as in the class's Mole Measurements lab. The
   challenge has three new ones: copper, sodium bicarbonate and citric acid.
 - Scoop (about 10 g), spoonful (1 g) and pinch (0.1 g), each with − and +.
-  Clicking a jar adds the size last used. Within 0.1 g is close enough.
-- A **particle counter** behind it: two frames of 60 dots, each frame one
-  mole, each dot about 10²² particles, with the moles and the number of
-  particles below. Salty says no real lab has one. It's off when it would
+  Dragging from a jar to the balance, or clicking it, adds the size last used. Within 0.1 g is close enough.
+- A **particle counter** in the light: two boxes of 60 particles, each box one
+  mole, each particle drawn standing for about 10²² of them, with the mass,
+  the moles and the number of particles above. They rise from the boat into
+  their places, and turn with the table. Salty says no real lab has one. It's off when it would
   give the answer away, and comes on afterward to confirm it.
 
 ## The guided run
 
 | Part | The student | Taught first |
 | --- | --- | --- |
-| The mole | Fills one frame with aluminum, then sodium chloride; names particles | A mole as a counted group; representative particles |
+| The mole | Fills one box with aluminum, then sodium chloride; names particles | A mole as a counted group; representative particles |
 | Molar mass | Works out water's, then weighs 1 mol | Sodium chloride's, with arrows |
 | Moles and mass | Converts, weighs out 0.400 mol, converts a sample's mass back | An example each way |
 | Moles and particles | Converts each way; first says if an answer should be more or less than 1 mol | An example each way |

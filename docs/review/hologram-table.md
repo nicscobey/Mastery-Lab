@@ -104,3 +104,18 @@ changed.
   errors.
 - Not checked: finger drags in this lab, Safari, a real phone or iPad, real
   graphics speed, students, a screen reader, the app's full tests.
+
+## Mole conversions (Dec 26)
+
+- The jars and the real balance stand on the table. Drag from a jar to the
+  balance, or click the jar, or use + and −.
+- The flat counter is gone. Each mole is a box in the light, and the particles
+  rise into it from what's on the balance: atoms, molecules or formula units,
+  drawn as such. The box turns gold when it's exactly full.
+- The questions, amounts and scoring didn't change. The computer page is gone;
+  the notebook has the same table.
+- Checked in Chrome: whole runs at laptop and phone size, with mistakes, with
+  "Show me how", and with the challenge failed and redone; the first two parts
+  and moles to mass by keyboard; dragging a scoop, and turning the table.
+- **Not checked:** dragging with a finger, Safari, a real phone or iPad, speed
+  on a real computer, real students, a screen reader.

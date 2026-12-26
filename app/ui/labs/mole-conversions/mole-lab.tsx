@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { primaryButtonClass } from "@/app/ui/form-styles";
 import { MOLE_BRIEFING, OPENING, WELCOME_BACK, moleGuide } from "@/lib/labs/mole-conversions/guide";
 import { apply, balanceText, gramsIn, initialBench, canShow, isDone as isStepDone, redoChallenge, refusalText, results, stepOf, type Action, type Bench, type Size } from "@/lib/labs/mole-conversions/model";
@@ -8,9 +8,14 @@ import { PARTS, makeSteps, type Say } from "@/lib/labs/mole-conversions/steps";
 import { CLASS_JARS, NEW_JARS, SUBSTANCES, molesOf, particlesOf, sci, three, type SubstanceId } from "@/lib/labs/mole-conversions/substances";
 import { currentTask, openingSaid, resolve } from "@/lib/labs/core/guide";
 import { isRefused } from "@/lib/labs/core/model";
+import { HologramCanvas, hologramLimits } from "../guided/hologram-canvas";
+import type { View } from "../guided/kit";
+import { reducedMotion } from "../guided/parts";
 import { clampOrbit, type Orbit } from "../shell/camera-rig";
 import { createGuideStore } from "../shell/guide/guide-store";
 import { HandInButton, HandInDialog } from "../shell/hand-in";
+import { HOLO_CSS } from "../shell/hologram/screen";
+import { faceFront, nudge, resetTurntable } from "../shell/hologram/turntable";
 import { BackToBench } from "../shell/hud/back-to-bench";
 import { BottomDock } from "../shell/hud/bottom-dock";
 import { GogglesTint } from "../shell/hud/goggles-tint";
@@ -27,16 +32,17 @@ import { StartCard, type LabMode } from "../shell/start-card";
 import { useFullScreen } from "../shell/use-full-screen";
 import { useGraphics, useRadio } from "../shell/use-lab-settings";
 import { AnswerCard, ShowCard, WeighCard, WeighReview } from "./cards";
-import { SampleControls } from "./controls";
-import type { CounterShows } from "./counter";
+import { PressControls, SampleControls } from "./controls";
+import { readoutsOf, type CounterShows } from "./counter";
 import { jarId } from "./places";
-import { MoleCanvas, ORBIT_LIMITS, type MoleView } from "./mole-canvas";
-import { ComputerPage, MoleNotebook, samplesKept, screenTable } from "./notebook";
+import { MoleNotebook, samplesKept } from "./notebook";
 import { MoleReport } from "./report";
+import { MoleScene, targetsFor } from "./table";
 
 // The mole conversions lab (docs/labs/mole-conversions-lab.md) on the shared
-// lab shell (docs/labs/unified-lab-ux.md): the same room, camera, Salty,
-// radio, Menu, start card and hand-in as titration. The bench is the pure
+// lab shell (docs/labs/unified-lab-ux.md) and at the hologram table
+// (docs/labs/hologram-table.md): the same room, camera, Salty, radio, Menu,
+// start card and hand-in as the other labs. The bench is the pure
 // model in lib/labs/mole-conversions/model.ts; this page asks it and shows
 // what it says. A first version: a run is kept by whatever `keep` is given
 // (the playable demo keeps it in the browser), not yet on the server.
@@ -53,17 +59,17 @@ export type SavedRun = {
 };
 export type KeepRun = { load: () => SavedRun | null; save: (run: SavedRun) => void; clear: () => void };
 
-const VIEW_NAMES: Record<MoleView, string> = { overview: "the bench", balance: "the balance, close up", counter: "the particle counter, close up", computer: "the computer: your results" };
-const VIEW_KEYS: Record<string, MoleView> = { "1": "overview", "2": "balance", "3": "counter", "4": "computer" };
+const VIEW_NAMES: Record<View, string> = { overview: "the hologram table", viewer: "the particles, close up", computer: "" };
+const VIEW_KEYS: Record<string, View> = { "1": "overview", "2": "viewer" };
 const CONTROLS: [string, string][] = [
-  ["Click a jar", "Add some of it to the weigh boat"],
-  ["+ and − under the bench", "Add some or take some out (hold to go faster)"],
-  ["Click the balance or the counter", "See it close up"],
+  ["Drag from a jar to the balance, or click the jar", "Add some of it to the weigh boat"],
+  ["+ and − under the table", "Add some or take some out (hold to go faster)"],
+  ["Drag the table, or Q and E", "Turn the table and the particles over it"],
   ["Tab, then Enter", "Move between the objects, and use the one outlined in blue"],
-  ["B", "Back to the bench"],
-  ["1 2 3 4", "The bench, the balance, the particle counter, the computer"],
+  ["B", "Back to the whole table"],
+  ["1 2", "The whole table, or a closer look"],
   ["N", "Open or close the notebook"],
-  ["Drag, or arrow keys", "Look around"],
+  ["Drag the room, or arrow keys", "Look around"],
   ["Pinch or scroll, or + and −", "Step closer or back"],
   ["0", "Look straight ahead again"],
   ["Enter", "Salty's next line (guided)"],
@@ -103,7 +109,7 @@ export default function MoleLab({ onlyMode = null, keep = null, backHref = "/", 
   const benchNow = useRef(bench);
   const [run, setRun] = useState(() => newRun(seed ?? newSeed(), bench));
   const { steps, script, salty } = run;
-  const [view, setView] = useState<MoleView>("overview");
+  const [view, setView] = useState<View>("overview");
   /** The jar and size last used, so a click on a jar adds what the student is adding. */
   const [chosen, setChosen] = useState<{ step: string | null; of: SubstanceId } | null>(null);
   const [size, setSize] = useState<Size>("scoop");
@@ -128,7 +134,7 @@ export default function MoleLab({ onlyMode = null, keep = null, backHref = "/", 
     toastTimer.current = window.setTimeout(() => setToast(null), 3200);
   }, []);
   useEffect(() => () => window.clearTimeout(toastTimer.current), []);
-  const { channel, setChannel, channelName, nextChannel: tuneNext } = useRadio(immersive && started);
+  const { channel, setChannel } = useRadio(immersive && started);
   const focusLab = useCallback(() => labRef.current?.focus({ preventScroll: true }), [labRef]);
 
   // ---------------------------------------------------------------- Salty (guided)
@@ -197,7 +203,9 @@ export default function MoleLab({ onlyMode = null, keep = null, backHref = "/", 
   // A step's own sample goes in as Salty starts on it.
   const entering = guided && started && step?.load && step.id === benchStep?.id && !bench.loaded.includes(step.id);
   useLayoutEffect(() => {
-    if (entering) act({ type: "load" });
+    if (!entering) return;
+    act({ type: "load" });
+    faceFront();
   }, [entering, act]);
 
   const jars = guided ? (step?.jars ?? (bench.done.length ? NEW_JARS : CLASS_JARS)) : freeJars;
@@ -243,7 +251,7 @@ export default function MoleLab({ onlyMode = null, keep = null, backHref = "/", 
     else showToast("✓ Right!");
   };
   const goToView = useCallback(
-    (v: MoleView) => {
+    (v: View) => {
       setView(v);
       focusLab();
     },
@@ -257,10 +265,7 @@ export default function MoleLab({ onlyMode = null, keep = null, backHref = "/", 
     if (!ended && !bench.goggles) items.goggles = { label: "Put on your goggles", activate: () => press("goggles") };
     if (!ended && !bench.tared) items.tare = { label: "Tare: set the balance to zero", activate: () => press("tare") };
     if (!ended) for (const of of jars) items[jarId(of)] = { label: `Add ${SUBSTANCES[of].form === "liquid" ? "some" : `${amount} of`} ${SUBSTANCES[of].name}`, activate: () => void move(of, size, 1) };
-    if (view !== "balance") items.balance = { label: "See the balance close up", activate: () => goToView("balance") };
-    if (view !== "counter") items.counter = { label: "See the particle counter close up", activate: () => goToView("counter") };
-    if (view !== "computer") items.computer = { label: "Go to the computer: your results", activate: () => goToView("computer") };
-    items.radio = { label: `Change the radio station (now ${channel === "off" ? "off" : channelName})`, activate: () => showToast(tuneNext()) };
+    if (view !== "viewer") items.viewer = { label: "Drag to turn, click for a closer look", activate: () => goToView("viewer") };
     if (guided && !ended) items.salty = { label: "Ask Salty to say that again", activate: () => salty.replay() };
     picks.setItems(items);
   });
@@ -272,6 +277,7 @@ export default function MoleLab({ onlyMode = null, keep = null, backHref = "/", 
     keep.save({ seed: run.seed, bench, said: opened, ended, round: run.round, first: run.first });
   }, [keep, guided, started, bench, opened, ended, run.seed, run.round, run.first]);
   const enterLab = async (chosen: LabMode) => {
+    resetTurntable();
     await screen.enter();
     setMode(chosen);
     setView("overview");
@@ -362,6 +368,11 @@ export default function MoleLab({ onlyMode = null, keep = null, backHref = "/", 
       e.preventDefault();
       return goToView(VIEW_KEYS[e.key]);
     }
+    if (/^[qe]$/i.test(e.key)) {
+      e.preventDefault();
+      return nudge(e.key.toLowerCase() === "q" ? -1 : 1, reducedMotion());
+    }
+    if (e.key === "0") faceFront();
     const o = orbit.current;
     const look: Record<string, Partial<Orbit>> = {
       ArrowLeft: { yaw: o.yaw + 0.08 },
@@ -375,7 +386,7 @@ export default function MoleLab({ onlyMode = null, keep = null, backHref = "/", 
     };
     if (look[e.key]) {
       e.preventDefault();
-      Object.assign(orbit.current, clampOrbit(ORBIT_LIMITS[view], { ...o, ...look[e.key] }));
+      Object.assign(orbit.current, clampOrbit(hologramLimits(view), { ...o, ...look[e.key] }));
     }
   };
   const keys = useRef(onKeyDown);
@@ -399,7 +410,7 @@ export default function MoleLab({ onlyMode = null, keep = null, backHref = "/", 
   const counter: CounterShows = counterOff ? "off" : (bench.boat ?? "empty");
   const isDone = step ? isStepDone(step, bench) : false;
   const card =
-    !live || notebookOpen || view === "computer" ? null : !guided ? (
+    !live || notebookOpen ? null : !guided ? (
       <ShowCard card={{ show: "live" }} bench={bench} free={from} />
     ) : !step || (step.load && !bench.loaded.includes(step.id)) ? null : step.weigh ? (
       reviewing === step.id ? (
@@ -418,7 +429,7 @@ export default function MoleLab({ onlyMode = null, keep = null, backHref = "/", 
       <ShowCard card={step.card?.(bench) ?? null} bench={bench} />
     );
   const wide = useSyncExternalStore(onWide, () => window.matchMedia(WIDE).matches, () => true);
-  const controls = live && view !== "computer" && bench.goggles && bench.tared && (!guided || (doing && (step.weigh !== undefined || step.fill !== undefined))) && (
+  const controls = doing && step.press ? <PressControls what={step.press} onPress={() => press(step.press!)} /> : live && bench.goggles && bench.tared && (!guided || (doing && (step.weigh !== undefined || step.fill !== undefined))) && (
     <SampleControls
       bench={bench}
       jars={jars}
@@ -427,6 +438,7 @@ export default function MoleLab({ onlyMode = null, keep = null, backHref = "/", 
       onMove={(much, by) => move(from, much, by)}
       onEmpty={() => void act({ type: "empty" })}
       onCheck={guided && step?.weigh ? checkSample : null}
+      displays={readoutsOf(counter, balanceText(bench)).slice(1)}
       onSwap={
         guided
           ? null
@@ -437,14 +449,15 @@ export default function MoleLab({ onlyMode = null, keep = null, backHref = "/", 
       }
     />
   );
+  const targets = useMemo(() => targetsFor(jars), [jars]);
   const inBoat = bench.boat && SUBSTANCES[bench.boat.of];
-  const description = `3D lab bench with a balance, three jars and a particle counter. Balance: ${balanceText(bench)} grams. ${
+  const description = `Hologram table with a balance, three jars and a particle counter. Balance: ${balanceText(bench)} grams. ${
     inBoat ? `${inBoat.name} in the boat${counterOff ? "" : `: ${three(molesOf(inBoat, gramsIn(bench)))} moles, ${sci(particlesOf(inBoat, gramsIn(bench)))} ${inBoat.particles}`}` : "The boat is empty"
   }. Looking at ${VIEW_NAMES[view]}.`;
   const kept = keep && guided;
 
   return (
-    <div ref={shell} className={immersive ? `${fallback ? "fixed inset-0 z-[100]" : "h-full w-full"} isolate lab-scene bg-slate-900` : "flex min-h-0 flex-1 flex-col"} data-testid="lab-shell">
+    <div ref={shell} className={immersive ? `${fallback ? "fixed inset-0 z-[100]" : "h-full w-full"} isolate lab-scene lab-holo bg-slate-900` : "flex min-h-0 flex-1 flex-col"} data-testid="lab-shell">
       {!immersive ? (
         <StartCard title="Moles, particles and mass" briefing={MOLE_BRIEFING} onlyMode={onlyMode} freeHint="Weigh anything, and see its moles and particles" backHref={backHref} onEnter={(m) => void enterLab(m)} />
       ) : (
@@ -452,7 +465,7 @@ export default function MoleLab({ onlyMode = null, keep = null, backHref = "/", 
           ref={labRef}
           className="relative h-full w-full overflow-hidden"
           role="application"
-          aria-label={`${description} Tab moves between the things you can use, Enter uses one; B goes back to the bench; N opens the notebook; press ? for all the controls.`}
+          aria-label={`${description} Tab moves between the things you can use, Enter uses one; B goes back to the whole table; N opens the notebook; press ? for all the controls.`}
           tabIndex={0}
           onPointerDown={(e) => {
             picks.focus(null);
@@ -461,20 +474,15 @@ export default function MoleLab({ onlyMode = null, keep = null, backHref = "/", 
           data-testid="lab-3d"
         >
           <div className="absolute inset-0" data-testid="mole-lab">
-            <MoleCanvas
-              bench={bench}
+            <HologramCanvas
               view={view}
-              jars={jars}
-              counter={counter}
+              targets={targets}
               quality={quality}
               onDecline={onDecline}
               fpsRef={fpsRef}
               onReady={onReady}
               orbit={orbit}
-              radio={{ channel: channelName, on: channel !== "off" }}
-              mark={mark}
-              table={screenTable(bench)}
-              screen={<ComputerPage bench={bench} />}
+              mark={mark === "tare" || mark === null ? null : mark === "goggles" ? mark : jarId(mark)}
               salty={
                 guided
                   ? {
@@ -492,9 +500,11 @@ export default function MoleLab({ onlyMode = null, keep = null, backHref = "/", 
                     }
                   : null
               }
-            />
+            >
+              <MoleScene bench={bench} jars={jars} counter={counter} quality={quality} on={started} tareNext={mark === "tare"} onAdd={(of) => move(of, size, 1)} />
+            </HologramCanvas>
           </div>
-          <style>{NUDGE_CSS}</style>
+          <style>{NUDGE_CSS + HOLO_CSS}</style>
           {bench.goggles && guided && <GogglesTint />}
           {toast && (
             <div className="pointer-events-none absolute top-16 left-1/2 z-40 max-sm:top-1/2 -translate-x-1/2" role="status">
@@ -503,7 +513,7 @@ export default function MoleLab({ onlyMode = null, keep = null, backHref = "/", 
               </p>
             </div>
           )}
-          {view !== "overview" && <BackToBench onClick={() => goToView("overview")} next={live && view === "computer" && task !== null} />}
+          {view !== "overview" && <BackToBench onClick={() => goToView("overview")} next={false} />}
           <div className="absolute top-3 right-3 z-40 flex gap-2">
             {started && <SaveNote note={kept ? null : "preview"} status="saved" />}
             {ended && !reportOpen && (
@@ -567,7 +577,7 @@ export default function MoleLab({ onlyMode = null, keep = null, backHref = "/", 
                     slot={portraitSlot}
                   />
                 ) : (
-                  <p className="pointer-events-none inline-block max-w-56 rounded-md bg-white/80 px-2 py-1 text-xs text-slate-600">Click a jar to add some to the boat · drag to look around · press ? for all the controls</p>
+                  <p className="pointer-events-none inline-block max-w-56 rounded-md bg-white/80 px-2 py-1 text-xs text-slate-600">Drag from a jar to the balance, or click it · drag the table to turn it · press ? for all the controls</p>
                 )
               }
               controls={wide && controls}

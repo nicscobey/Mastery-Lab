@@ -104,12 +104,12 @@ const middle = new THREE.Vector3();
 const wide = new THREE.Vector3();
 const turn = new THREE.Quaternion();
 
-/** `max`: the most balls (and the most of one mark) there can be. `streaks`: the lab draws those too. `draw` is called every frame. Give it a new `key` when `marks` change. */
-export function HoloParticles({ marks, max, streaks = false, draw }: { marks: readonly Mark[]; max: number; streaks?: boolean; draw: (pen: Pen) => void }) {
+/** `max`: the most balls (and the most of one mark) there can be. `streaks`: the lab draws those too. `coarse`: hundreds of tiny balls, so each is made of less. `draw` is called every frame. Give it a new `key` when `marks` change. */
+export function HoloParticles({ marks, max, streaks = false, coarse = false, draw }: { marks: readonly Mark[]; max: number; streaks?: boolean; coarse?: boolean; draw: (pen: Pen) => void }) {
   const balls = useRef<THREE.InstancedMesh>(null);
   const trails = useRef<THREE.InstancedMesh>(null);
   const signs = useRef<(THREE.InstancedMesh | null)[]>([]);
-  const made = useMade(() => ({ ball: new THREE.SphereGeometry(1, 24, 16), light: ballMaterial(null), plate: new THREE.PlaneGeometry(1, 1), cone: new THREE.ConeGeometry(1, 1, 10, 1, true), trail: new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.55, depthWrite: false, toneMapped: false }) }));
+  const made = useMade(() => ({ ball: new THREE.SphereGeometry(1, coarse ? 14 : 24, coarse ? 10 : 16), light: ballMaterial(null), plate: new THREE.PlaneGeometry(1, 1), cone: new THREE.ConeGeometry(1, 1, 10, 1, true), trail: new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.55, depthWrite: false, toneMapped: false }) }));
   const maps = useMade(() => Object.fromEntries(marks.map((m, i) => [i, markTexture(m)])));
   const materials = useMade(() => Object.fromEntries(marks.map((_, i) => [i, markMaterial(maps[i])])));
   const pen = useMemo<Pen>(

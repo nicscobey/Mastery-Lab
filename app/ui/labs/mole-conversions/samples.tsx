@@ -5,11 +5,12 @@ import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
 import type { Bench } from "@/lib/labs/mole-conversions/model";
 import { SUBSTANCES, formulaOf, type Substance, type SubstanceId } from "@/lib/labs/mole-conversions/substances";
-import { usePick } from "../shell/pick";
+import { glows } from "../guided/things";
+import { hands } from "../shell/hologram/hands";
 import { useGlass } from "../shell/stage/materials";
 import type { Quality } from "../shell/stage/quality";
 import { labelTexture } from "../shell/stage/textures";
-import { BOAT, BOAT_AREA, JAR, JAR_SPOTS, PAN, heapOf, jarId } from "./places";
+import { BALANCE_SIZE, BOAT, BOAT_AREA, JAR, JAR_SPOTS, ON_PAD, PAN, heapOf } from "./places";
 
 // The jars, the weigh boat, what's in it, and the scoop that carries it.
 
@@ -30,13 +31,13 @@ export function Boat({ children }: { children: React.ReactNode }) {
   }, []);
   useEffect(() => () => walls.dispose(), [walls]);
   return (
-    <group position={PAN}>
+    <group>
       <mesh geometry={walls} castShadow receiveShadow>
-        <meshStandardMaterial color="#e3ebf3" roughness={0.45} side={THREE.DoubleSide} />
+        <meshStandardMaterial {...glows("#e3ebf3")} emissiveIntensity={0.25} roughness={0.45} side={THREE.DoubleSide} />
       </mesh>
       <mesh position={[0, 0.0008, 0]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
         <planeGeometry args={[BOAT.bottom, BOAT.bottom]} />
-        <meshStandardMaterial color="#d8e2ec" roughness={0.5} />
+        <meshStandardMaterial {...glows("#d8e2ec")} emissiveIntensity={0.2} roughness={0.5} />
       </mesh>
       {children}
     </group>
@@ -97,7 +98,7 @@ function Heap({ of, mL }: { of: Substance; mL: number }) {
   return (
     <group>
       <mesh geometry={surface.g} castShadow receiveShadow>
-        <meshStandardMaterial color={of.color} roughness={pellets ? 0.6 : 0.95} metalness={pellets ? 0.4 : 0} />
+        <meshStandardMaterial {...glows(of.color)} emissiveIntensity={0.3} roughness={pellets ? 0.6 : 0.95} metalness={pellets ? 0.4 : 0} />
       </mesh>
       {pellets && <Grains spots={surface.spots} size={surface.grain} color={of.color} />}
     </group>
@@ -125,7 +126,7 @@ function Grains({ spots, size, color }: { spots: THREE.Vector3[]; size: number; 
   return (
     <instancedMesh ref={ref} args={[undefined, undefined, MOST_GRAINS]} castShadow frustumCulled={false}>
       <sphereGeometry args={[1, 10, 8]} />
-      <meshStandardMaterial color={color} roughness={0.32} metalness={0.85} />
+      <meshStandardMaterial {...glows(color)} emissiveIntensity={0.3} roughness={0.32} metalness={0.6} />
     </instancedMesh>
   );
 }
@@ -135,13 +136,8 @@ function Grains({ spots, size, color }: { spots: THREE.Vector3[]; size: number; 
 const v2 = (pts: [number, number][]) => pts.map(([x, y]) => new THREE.Vector2(x, y));
 const FULL = JAR.h * 0.68;
 
-export function Jars({ jars, quality }: { jars: readonly SubstanceId[]; quality: Quality }) {
-  return jars.map((id, i) => <Jar key={id} of={SUBSTANCES[id]} at={JAR_SPOTS[i]} quality={quality} />);
-}
-
-function Jar({ of, at, quality }: { of: Substance; at: THREE.Vector3; quality: Quality }) {
-  const ref = useRef<THREE.Group>(null);
-  const pick = usePick(jarId(of.id), ref);
+/** One jar, standing on its pad. */
+export function Jar({ of, quality }: { of: Substance; quality: Quality }) {
   const glass = useGlass(quality, 0.003);
   const { r, h } = JAR;
   const profile = useMemo(() => v2([[r - 0.003, 0], [r, 0.003], [r, h * 0.84], [r * 0.88, h * 0.92], [r * 0.88, h], [r * 0.83, h], [r * 0.83, h * 0.92]]), [r, h]);
@@ -155,11 +151,11 @@ function Jar({ of, at, quality }: { of: Substance; at: THREE.Vector3; quality: Q
     [of.form, r],
   );
   return (
-    <group position={at} {...pick}>
-      <group ref={ref}>
+    <group>
+      <group>
         <mesh position={[0, 0.003 + (FULL - 0.003) / 2, 0]} renderOrder={of.form === "liquid" ? 1 : 0} castShadow={of.form !== "liquid"}>
           <cylinderGeometry args={[r - 0.0032, r - 0.0032, FULL - 0.003, 40]} />
-          {of.form === "liquid" ? <meshPhysicalMaterial color="#8cc8ee" transparent opacity={0.45} roughness={0.04} depthWrite={false} /> : <meshStandardMaterial color={of.color} roughness={0.9} metalness={of.form === "pellets" ? 0.3 : 0} />}
+          {of.form === "liquid" ? <meshPhysicalMaterial color="#8cc8ee" transparent opacity={0.45} roughness={0.04} depthWrite={false} /> : <meshStandardMaterial {...glows(of.color)} emissiveIntensity={0.3} roughness={0.9} metalness={of.form === "pellets" ? 0.3 : 0} />}
         </mesh>
         {of.form === "pellets" && <Grains spots={top} size={0.0024} color={of.color} />}
         <mesh material={glass} castShadow>
@@ -168,12 +164,7 @@ function Jar({ of, at, quality }: { of: Substance; at: THREE.Vector3; quality: Q
       </group>
       <mesh position={[0, h * 0.4, 0]} renderOrder={2}>
         <cylinderGeometry args={[r + 0.0006, r + 0.0006, h * 0.52, 48, 1, true, -0.78, 1.56]} />
-        <meshStandardMaterial map={label} roughness={0.75} />
-      </mesh>
-      {/* A generous, invisible hit area. */}
-      <mesh position={[0, h / 2, 0]}>
-        <cylinderGeometry args={[r + 0.01, r + 0.01, h + 0.02, 12]} />
-        <meshBasicMaterial visible={false} />
+        <meshBasicMaterial map={label} toneMapped={false} />
       </mesh>
     </group>
   );
@@ -182,7 +173,7 @@ function Jar({ of, at, quality }: { of: Substance; at: THREE.Vector3; quality: Q
 // ---------------------------------------------------------------- the scoop
 
 const TRIP_S = 0.55;
-const SCALE = { scoop: 1, spoon: 0.62, pinch: 0.36 } as const;
+const SCALE = { scoop: 0.9, spoon: 0.6, pinch: 0.36 } as const;
 
 /** Carries what was just added from its jar to the boat (or back). Adding faster than it can go, it finishes the trip it's on. */
 export function Scoop({ bench, jars }: { bench: Bench; jars: readonly SubstanceId[] }) {
@@ -194,10 +185,13 @@ export function Scoop({ bench, jars }: { bench: Bench; jars: readonly SubstanceI
     const { last, moves } = bench;
     if (moves !== seen.current) {
       seen.current = moves;
+      // Carried there by hand already.
+      const byHand = hands.dropped !== null;
+      hands.dropped = null;
       const i = last ? jars.indexOf(last.of) : -1;
-      if (last && i >= 0 && !trip.current) {
-        const jar = JAR_SPOTS[i].clone().setY(JAR.h + 0.012);
-        const boat = PAN.clone().setY(PAN.y + 0.045);
+      if (last && i >= 0 && !trip.current && !byHand) {
+        const jar = JAR_SPOTS[i].clone().setY(JAR_SPOTS[i].y + ON_PAD + JAR.h + 0.012);
+        const boat = PAN.clone().setY(PAN.y + 0.045 * BALANCE_SIZE);
         trip.current = { from: last.by === 1 ? jar : boat, to: last.by === 1 ? boat : jar, scale: SCALE[last.size], at: 0 };
         load.current?.color.set(SUBSTANCES[last.of].color);
       }
@@ -219,18 +213,30 @@ export function Scoop({ bench, jars }: { bench: Bench; jars: readonly SubstanceI
   });
   return (
     <group ref={group} visible={false}>
-      <mesh castShadow>
+      <ScoopShape load={<meshStandardMaterial ref={load} roughness={0.8} />} />
+    </group>
+  );
+}
+
+/** The scoop in the student's hand, with some in it. */
+export const LoadedScoop = ({ color }: { color: string }) => <ScoopShape load={<meshStandardMaterial {...glows(color)} emissiveIntensity={0.3} roughness={0.8} />} />;
+
+function ScoopShape({ load }: { load: React.ReactNode }) {
+  const steel = <meshStandardMaterial {...glows("#c3c8cc")} emissiveIntensity={0.25} metalness={0.6} roughness={0.3} side={THREE.DoubleSide} />;
+  return (
+    <>
+      <mesh>
         <sphereGeometry args={[0.017, 24, 12, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2]} />
-        <meshStandardMaterial color="#c3c8cc" metalness={0.9} roughness={0.3} side={THREE.DoubleSide} />
+        {steel}
       </mesh>
       <mesh position={[0, -0.001, 0]} scale={[1, 0.4, 1]}>
         <sphereGeometry args={[0.0162, 24, 10, 0, Math.PI * 2, 0, Math.PI / 2]} />
-        <meshStandardMaterial ref={load} roughness={0.8} />
+        {load}
       </mesh>
-      <mesh position={[-0.05, 0.007, 0]} rotation={[0, 0, Math.PI / 2 - 0.2]} castShadow>
+      <mesh position={[-0.05, 0.007, 0]} rotation={[0, 0, Math.PI / 2 - 0.2]}>
         <capsuleGeometry args={[0.0028, 0.07, 6, 12]} />
-        <meshStandardMaterial color="#c3c8cc" metalness={0.9} roughness={0.3} />
+        {steel}
       </mesh>
-    </group>
+    </>
   );
 }

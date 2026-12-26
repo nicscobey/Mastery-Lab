@@ -1,186 +1,132 @@
 "use client";
 
-import { RoundedBox } from "@react-three/drei";
-import { useEffect, useMemo, useRef } from "react";
+import { useFrame } from "@react-three/fiber";
+import { useMemo, useRef } from "react";
 import * as THREE from "three";
-import { SUBSTANCES, molesOf, particlesOf, sci, three, type ParticleKind, type SubstanceId } from "@/lib/labs/mole-conversions/substances";
-import { usePick } from "../shell/pick";
-import { useMaterial } from "../shell/stage/materials";
-import { COUNTER } from "./places";
+import { molesOf, particlesOf, sci, three, SUBSTANCES, type SubstanceId } from "@/lib/labs/mole-conversions/substances";
+import { reducedMotion } from "../guided/parts";
+import { TANK_AT } from "../guided/things";
+import { HOLO, useMade } from "../shell/hologram/light";
+import { PROJECTOR } from "../shell/hologram/layout";
+import { HoloParticles, type Pen } from "../shell/hologram/particles";
+import type { Readout } from "../shell/hologram/readouts";
+import { glassMaterial } from "../shell/hologram/tank";
+import { turnWithTable } from "../shell/hologram/turntable";
+import { HoloWords } from "../shell/hologram/words";
+import { PAN } from "./places";
 
-// The particle counter: a board that shows how many particles are in the
-// boat. Each dot is about 10²² of them, and each white frame holds one mole,
-// 60 dots. It isn't a real instrument, and Salty says so.
+// The particle counter: what's in the boat, as particles in the light. Each
+// one drawn stands for about 10²² of them, and each box holds one mole, 60 of
+// those. It isn't a real instrument, and Salty says so.
 
 export const DOTS_PER_MOLE = 60;
-const COLS = 10;
-const ROWS = 6;
-
 export type CounterShows = { of: SubstanceId; grams: number } | "empty" | "off";
 
-const FONT = "ui-sans-serif, system-ui, Arial, sans-serif";
-type Ctx = CanvasRenderingContext2D;
+/** A box: this many across, deep and up, each this far from the next. */
+const N = { x: 5, z: 3, y: 4 };
+const STEP = 0.039;
+const SIZE = [N.x * STEP + 0.01, N.y * STEP + 0.01, N.z * STEP + 0.01] as const;
+const BOX_X = [-0.11, 0.11];
 
-function ball(ctx: Ctx, x: number, y: number, r: number, color: string) {
-  const g = ctx.createRadialGradient(x - r * 0.35, y - r * 0.4, r * 0.1, x, y, r);
-  g.addColorStop(0, "#ffffff");
-  g.addColorStop(0.35, color);
-  g.addColorStop(1, color);
-  ctx.fillStyle = g;
-  ctx.beginPath();
-  ctx.arc(x, y, r, 0, Math.PI * 2);
-  ctx.fill();
+const RED = "#e0453a";
+const WHITE = "#f3f5f7";
+const GRAY = "#7a8896";
+const VIOLET = "#a77be8";
+const GREEN = "#4fc15a";
+type Piece = readonly [x: number, y: number, z: number, r: number, color: string];
+/** One representative particle: each ball is an atom or ion. In units of its own size. */
+const PARTICLES: Record<SubstanceId, readonly Piece[]> = {
+  al: [[0, 0, 0, 0.72, "#b9c4cf"]],
+  cu: [[0, 0, 0, 0.72, "#d98247"]],
+  nacl: [[-0.42, 0, 0, 0.44, VIOLET], [0.36, 0, 0, 0.6, GREEN]],
+  water: [[0, 0.12, 0, 0.58, RED], [-0.52, -0.4, 0.1, 0.36, WHITE], [0.52, -0.4, 0.1, 0.36, WHITE]],
+  nahco3: [[0.18, 0, 0, 0.32, GRAY], [0.05, 0.55, 0, 0.36, RED], [0.62, -0.38, 0, 0.36, RED], [-0.2, -0.32, 0, 0.36, RED], [0.86, -0.02, 0.1, 0.2, WHITE], [-0.62, -0.42, 0.2, 0.36, VIOLET]],
+  citric: [[0, 0, 0, 0.32, GRAY], [-0.62, 0, 0.15, 0.32, GRAY], [0.62, 0, 0.15, 0.32, GRAY], [0, -0.55, 0, 0.32, GRAY], [-0.8, 0.42, 0.2, 0.27, RED], [-0.74, -0.42, 0.2, 0.27, RED], [0.8, 0.42, 0.2, 0.27, RED], [0.74, -0.42, 0.2, 0.27, RED], [0.3, -0.8, 0.1, 0.27, RED], [-0.3, -0.8, 0.1, 0.27, RED], [0, 0.5, 0.1, 0.27, RED]],
+};
+const MOST_PIECES = Math.max(...Object.values(PARTICLES).map((p) => p.length));
+const R = STEP * 0.46;
+
+/** Where the `i`th particle goes: each box fills from the bottom up. */
+function cellOf(i: number): [number, number, number] {
+  const k = i % DOTS_PER_MOLE;
+  const at = (n: number, of: number) => (n - (of - 1) / 2) * STEP;
+  return [BOX_X[Math.floor(i / DOTS_PER_MOLE)] + at(k % N.x, N.x), at(Math.floor(k / (N.x * N.z)), N.y), at(N.z - 1 - (Math.floor(k / N.x) % N.z), N.z)];
 }
+const CELLS = Array.from({ length: DOTS_PER_MOLE * 2 }, (_, i) => cellOf(i));
 
-const RED = "#ef5350";
-const WHITE = "#dfe7ef";
-const GRAY = "#8d99a6";
-const VIOLET = "#a97bea";
-const GREEN = "#4fc46a";
-/** One representative particle, drawn `r` in radius: each ball is an atom or ion. */
-export function drawParticle(ctx: Ctx, of: SubstanceId, x: number, y: number, r: number) {
-  const at = (dx: number, dy: number, size: number, color: string) => ball(ctx, x + dx * r, y + dy * r, size * r, color);
-  switch (of) {
-    case "al":
-      return at(0, 0, 0.72, "#b9c4cf");
-    case "cu":
-      return at(0, 0, 0.72, "#d98247");
-    case "nacl":
-      at(-0.42, 0, 0.44, VIOLET);
-      return at(0.36, 0, 0.6, GREEN);
-    case "water":
-      at(-0.52, 0.4, 0.36, WHITE);
-      at(0.52, 0.4, 0.36, WHITE);
-      return at(0, -0.12, 0.58, RED);
-    case "nahco3":
-      at(-0.62, 0.42, 0.36, VIOLET);
-      at(0.05, -0.55, 0.36, RED);
-      at(0.62, 0.38, 0.36, RED);
-      at(-0.2, 0.32, 0.36, RED);
-      at(0.86, 0.02, 0.2, WHITE);
-      return at(0.18, 0, 0.32, GRAY);
-    case "citric":
-      for (const [dx, dy, s, c] of [[-0.62, 0, 0.32, GRAY], [-0.8, -0.42, 0.27, RED], [-0.74, 0.42, 0.27, RED], [0.62, 0, 0.32, GRAY], [0.8, -0.42, 0.27, RED], [0.74, 0.42, 0.27, RED], [0, 0.55, 0.32, GRAY], [0.3, 0.8, 0.25, RED], [-0.28, 0.82, 0.25, RED], [0, -0.55, 0.28, RED], [-0.32, 0.02, 0.3, GRAY], [0.32, 0.02, 0.3, GRAY]] as [number, number, number, string][]) at(dx, dy, s, c);
-      return at(0, 0, 0.32, GRAY);
-  }
-}
-
-/** The board's picture: drawn afresh each time what it shows changes. */
-function counterTexture(shows: CounterShows) {
-  const c = document.createElement("canvas");
-  c.width = 2000;
-  c.height = 1000;
-  const ctx = c.getContext("2d")!;
-  ctx.fillStyle = "#0c1c30";
-  ctx.fillRect(0, 0, 2000, 1000);
-  ctx.textBaseline = "middle";
+/** What the displays over it say. */
+export function readoutsOf(shows: CounterShows, reads: string): Readout[] {
+  const s = typeof shows === "object" ? SUBSTANCES[shows.of] : null;
+  const grams = typeof shows === "object" ? shows.grams : 0;
   const off = shows === "off";
-  const sample = typeof shows === "object" ? shows : null;
-  const s = sample ? SUBSTANCES[sample.of] : null;
-  const moles = sample && s ? molesOf(s, sample.grams) : 0;
-  const dots = moles * DOTS_PER_MOLE;
-  const cell = 88;
-  const left = [70, 1050];
-  const top = 110;
-  left.forEach((x0, frame) => {
-    ctx.strokeStyle = off ? "rgb(255 255 255 / 0.3)" : "#ffffff";
-    ctx.lineWidth = 7;
-    ctx.beginPath();
-    ctx.roundRect(x0, top, COLS * cell, ROWS * cell + 14, 22);
-    ctx.stroke();
-    ctx.fillStyle = off ? "rgb(255 255 255 / 0.45)" : "#ffffff";
-    ctx.font = `700 58px ${FONT}`;
-    ctx.textAlign = "left";
-    ctx.fillText("1 mol", x0 + 8, 58);
-    // How full this frame is, once something's in it.
-    const part = Math.min(1, Math.max(0, moles - frame));
-    if (part >= 0.9985) {
-      ctx.fillStyle = "#ffcf6b";
-      ctx.textAlign = "right";
-      ctx.fillText("full ✓", x0 + COLS * cell - 8, 58);
-    }
-    for (let i = 0; i < DOTS_PER_MOLE; i += 1) {
-      const x = x0 + (i % COLS) * cell + cell / 2;
-      const y = top + 7 + Math.floor(i / COLS) * cell + cell / 2;
-      // A dot that isn't all there is drawn part way across.
-      const share = Math.min(1, Math.max(0, dots - frame * DOTS_PER_MOLE - i));
-      if (share < 0.95) {
-        ctx.fillStyle = "rgb(255 255 255 / 0.13)";
-        ctx.beginPath();
-        ctx.arc(x, y, 9, 0, Math.PI * 2);
-        ctx.fill();
-      }
-      if (share > 0.04 && sample) {
-        ctx.save();
-        ctx.beginPath();
-        ctx.rect(x - cell / 2, y - cell / 2, cell * (share > 0.95 ? 1 : share), cell);
-        ctx.clip();
-        drawParticle(ctx, sample.of, x, y, 37);
-        ctx.restore();
-      }
-    }
-  });
-  const show = (x: number, w: number, title: string, value: string, size: number) => {
-    ctx.textAlign = "center";
-    ctx.fillStyle = "rgb(184 245 196 / 0.85)";
-    ctx.font = `600 52px ${FONT}`;
-    ctx.fillText(title, x + w / 2, 742);
-    ctx.fillStyle = "#b8f5c4";
-    ctx.font = `700 ${size}px ${FONT}`;
-    ctx.fillText(value, x + w / 2, 838, w - 40);
-  };
-  ctx.fillStyle = "#1d2a22";
-  ctx.fillRect(0, 700, 2000, 300);
-  if (off) {
-    ctx.textAlign = "center";
-    ctx.fillStyle = "rgb(184 245 196 / 0.75)";
-    ctx.font = `700 92px ${FONT}`;
-    ctx.fillText("Counter off", 1000, 850);
-  } else {
-    const kind: ParticleKind | "particles" = s?.particles ?? "particles";
-    show(0, 800, "Moles", `${three(moles)} mol`, 118);
-    show(800, 1200, `Number of ${kind}`, sample && s ? sci(particlesOf(s, sample.grams)) : "0", 118);
-    ctx.fillStyle = "rgb(184 245 196 / 0.25)";
-    ctx.fillRect(800, 725, 4, 165);
-    ctx.textAlign = "center";
-    ctx.fillStyle = "#ffffff";
-    ctx.font = `500 46px ${FONT}`;
-    ctx.fillText(moles > 2 ? "More than 2 mol: the rest doesn’t fit on the board" : "Each dot stands for about 10²² particles", 1000, 945);
-  }
-  const tex = new THREE.CanvasTexture(c);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.anisotropy = 16;
-  return tex;
+  return [
+    { title: "On the balance", value: `${reads} g`, w: 0.19 },
+    { title: "Moles", value: off ? null : `${three(s ? molesOf(s, grams) : 0)} mol`, w: 0.19 },
+    { title: `Number of ${off || !s ? "particles" : s.particles}`, value: off ? null : s ? sci(particlesOf(s, grams)) : "0", w: 0.25 },
+  ];
 }
 
+const start = new THREE.Vector3();
 export function ParticleCounter({ shows }: { shows: CounterShows }) {
-  const body = useRef<THREE.Group>(null);
-  const pick = usePick("counter", body);
-  const steel = useMaterial("brushedSteel");
-  const says = JSON.stringify(shows);
-  const picture = useMemo(() => counterTexture(JSON.parse(says) as CounterShows), [says]);
-  useEffect(() => () => picture.dispose(), [picture]);
-  const { w, h, x, y, z } = COUNTER;
-  const foot = y - h / 2;
+  const turning = useRef<THREE.Group>(null);
+  const still = useMemo(() => reducedMotion(), []);
+  const off = shows === "off";
+  const of = typeof shows === "object" ? shows.of : null;
+  const moles = typeof shows === "object" ? molesOf(SUBSTANCES[shows.of], shows.grams) : 0;
+  const made = useMade(() => {
+    const box = new THREE.BoxGeometry(...SIZE);
+    return { box, edges: new THREE.EdgesGeometry(box), glass: glassMaterial(HOLO.light, 0.02), line: new THREE.LineBasicMaterial({ color: HOLO.pale, transparent: true, opacity: 0.75, toneMapped: false }), full: new THREE.LineBasicMaterial({ color: HOLO.gold, toneMapped: false }) };
+  });
+  /** How much of each particle is there now: 0 in the boat, 1 in its place. */
+  const there = useRef<number[]>(CELLS.map(() => 0));
+  const last = useRef<SubstanceId | null>(of);
+  useFrame((_, dt) => {
+    const g = turning.current;
+    if (!g) return;
+    turnWithTable(g);
+    g.updateMatrixWorld();
+    if (of) last.current = of;
+    const want = off ? 0 : moles * DOTS_PER_MOLE;
+    const k = still ? 1 : 1 - Math.exp(-Math.min(dt, 0.05) * 7);
+    there.current = there.current.map((t, i) => {
+      const to = Math.min(1, Math.max(0, want - i));
+      return Math.abs(to - t) < 0.004 ? to : t + (to - t) * k;
+    });
+  });
+  const draw = (pen: Pen) => {
+    const g = turning.current;
+    if (!g || off) return;
+    // They rise from the boat to their places.
+    g.worldToLocal(start.copy(PAN)).setY(start.y + 0.02);
+    CELLS.forEach(([x, y, z], i) => {
+      const t = there.current[i];
+      const share = Math.min(1, Math.max(0, moles * DOTS_PER_MOLE - i));
+      if (t < 0.04 || !last.current) return pen.ball(x, y, z, 0.0021, "#3d84a3");
+      // Part of one is drawn smaller. One on its way comes up from the boat.
+      const e = share > 0 ? Math.min(1, t / share) : 1;
+      const size = R * Math.cbrt(share > 0 ? share : t) * (share > 0 ? 0.35 + 0.65 * e : 1);
+      const [px, py, pz] = [start.x + (x - start.x) * e, start.y + (y - start.y) * e, start.z + (z - start.z) * e];
+      for (const [dx, dy, dz, r, color] of PARTICLES[last.current]) pen.ball(px + dx * size, py + dy * size, pz + dz * size, r * size, color);
+    });
+  };
+  const words = SIZE[1] / 2 + 0.024;
   return (
-    <group position={[x, 0, z]} {...pick}>
-      <group ref={body}>
-        <RoundedBox args={[w + 0.024, h + 0.024, 0.024]} radius={0.01} position={[0, y, -0.0125]} castShadow receiveShadow>
-          <meshStandardMaterial color="#e4e8ec" roughness={0.5} />
-        </RoundedBox>
+    <group position={[TANK_AT.x, TANK_AT.y + 0.012, TANK_AT.z - PROJECTOR.z]}>
+      <group ref={turning}>
+        <HoloParticles marks={[]} max={CELLS.length * MOST_PIECES} coarse draw={draw} />
+        {BOX_X.map((x, i) => {
+          const full = moles - i >= 0.9985;
+          return (
+            <group key={x} position={[x, 0, 0]}>
+              <mesh geometry={made.box} material={made.glass} renderOrder={3} raycast={() => null} />
+              <lineSegments geometry={made.edges} material={full ? made.full : made.line} renderOrder={3} raycast={() => null} />
+              <HoloWords text={full ? "1 mol, full ✓" : "1 mol"} at={[0, words, 0]} size={0.034} color={full ? HOLO.gold : undefined} />
+            </group>
+          );
+        })}
+        {off && <HoloWords text="Counter off" at={[0, 0, SIZE[2] / 2 + 0.02]} size={0.05} />}
+        {!off && <HoloWords text={moles > 2 ? "More than 2 mol: the rest doesn’t fit" : "each one stands for about 10²² particles"} at={[0, -words - 0.012, SIZE[2] / 2]} size={0.028} color="#a9d9ee" />}
       </group>
-      <mesh position={[0, y, 0.0006]}>
-        <planeGeometry args={[w, h]} />
-        <meshBasicMaterial map={picture} toneMapped={false} />
-      </mesh>
-      {[-0.2, 0.2].map((dx) => (
-        <mesh key={dx} position={[dx, foot / 2, -0.012]} material={steel} castShadow>
-          <cylinderGeometry args={[0.007, 0.007, foot, 20]} />
-        </mesh>
-      ))}
-      <RoundedBox args={[0.46, 0.012, 0.09]} radius={0.005} position={[0, 0.006, -0.012]} castShadow receiveShadow>
-        <meshStandardMaterial color="#c9d0d7" roughness={0.45} metalness={0.3} />
-      </RoundedBox>
     </group>
   );
 }
