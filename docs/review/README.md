@@ -28,6 +28,16 @@ Each has a recommended answer in the place named.
 10. **Density lab, percent error:** should an answer with one significant
     figure (0.1 %) get full credit? `docs/review/density-hand-test.md`.
 
+# Many schools on one STEMwise (Dec 25, 2026): built, not live
+
+Branch `claude/many-schools`. Review and hand test: `docs/review/many-schools.md`; how it works:
+`docs/many-schools-design.md`. Three migrations, database first. Take a backup before.
+
+- Each school has its own admins, teachers, name, logo, color, calendar and choices. "STEMwise
+  staff" adds and looks after schools, and never sees students.
+- For today's school nothing changes, except "Your school" in Admin.
+- **Needs your yes to go live.** No school is added or invited by it.
+
 # Density lab hand test and fixes (Dec 24, 2026): live
 
 Branch `claude/project-thread-lnge41`. Review: `docs/review/density-hand-test.md`.

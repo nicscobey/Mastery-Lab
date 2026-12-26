@@ -1,0 +1,92 @@
+# Many schools on one STEMwise (Dec 25, 2026)
+
+Branch `claude/many-schools`, on main `3c00da3a`. How it works: `docs/many-schools-design.md`.
+
+**Built, not live.** Nic said yes to building it from the drawings (Dec 25). Going live needs
+another yes. This prepares for more schools: no school is added, invited or emailed by it.
+
+## What people notice
+
+- **Teachers, students, observers:** nothing changes until an admin picks a name, color or logo.
+- **Admins:** in Admin, "Your school" takes the place of "School office". It has the name and
+  look, the calendar and bell schedule, choices for classes, and the office's phone and email.
+  Old links to School office still work.
+- **Nic:** a "Schools" menu at the top left, with "STEMwise staff".
+
+## Migrations, database first, in this order
+
+1. `20271201120000_mastery_lab_schools.sql`: schools, who is at which, and every school-wide
+   answer kept to one school. Everyone and everything there today goes to one school.
+2. `20271202120000_mastery_lab_your_school.sql`: look, school calendar, choices, changing schools.
+3. `20271203120000_mastery_lab_staff.sql`: STEMwise staff.
+
+The database goes first and the app right after. New columns default to how it works today.
+No score, grade or date is changed. **Take a backup first:** the first migration touches
+nearly every function that answers for the school.
+
+**Check right after:**
+
+```sql
+select name, practice, opened_at is not null as open from public.schools;            -- one row, open
+select count(*) from public.courses where school_id is null;                         -- 0
+select count(*) filter (where teacher), count(*) filter (where admin) from public.school_members;
+select role, count(*) from public.user_roles where role in ('teacher', 'admin') group by role;  -- the same two numbers
+select count(*) from public.stemwise_staff;                                          -- 1
+```
+
+## Decisions made while building
+
+Where the drawings left a question, or something had to be different:
+
+- **Not built yet:** "Look inside a school" and "Download everything". Neither is needed until
+  there's a second real school. Both are in `docs/roadmap.md`.
+- **Who is staff first:** the oldest admin when the migration runs. **Check it's Nic** in
+  Staff right after going live.
+- **Late work starts as "No credit until the teacher changes it",** because that's what a
+  new class does today. The drawing showed "Full credit".
+- **Making late work the same for every class** works the points off out again in those classes,
+  and one Undo puts it back. A score a teacher typed stays.
+- **A school calendar never moves a due time by itself.** Each teacher says yes, as now.
+- **The school calendar page** is the one teachers know, instead of a second design. An
+  admin can also stop having one calendar.
+- **A practice school** is a box to tick when adding a school. It doesn't come with made-up people.
+- **A school with no logo and no color** keeps STEMwise's S, so nothing looks different on the
+  day it goes live.
+- **Someone at two schools:** one school can't change their name, email or sign-in. The page
+  says to ask STEMwise staff.
+- **A turned-off school's admins aren't told by STEMwise.** There's no email sender. Its people
+  see "Your school's STEMwise is turned off" when they sign in.
+- **An invitation is a message with a code,** as it is for teachers now, not a link.
+
+## Found by the tests, and fixed
+
+- A teacher invited to be the first admin of a second school also became an admin at their first.
+- Someone whose school was turned off could still sign in, to an empty Home, when their name
+  was also on another school's list.
+- A link to a class at someone's other school said "This page could not be found".
+
+## Checks
+
+In the cloud, Dec 25, 2026:
+
+- **Database:** every test, 1,001 passed. One calls every function with the ids of another school,
+  and checks that none answers, changes anything, or says it exists.
+- **Types and lint** pass. **Unit tests:** 1,176 pass, and one needs the internet, which the cloud
+  does not have.
+BROWSER
+
+## Hand test (about 10 minutes, after it's live)
+
+1. Open Home as yourself. It looks the same as before. The top left now says **Schools**.
+2. Open **Schools**. Your school has the check mark. Pick **STEMwise staff**.
+3. Open the **Staff** tab. Only you are there.
+4. Back in **Schools**, press **+ Add a school**. Name it "Practice", tick **This is a practice
+   school**, and add it. Press **Open its page**, then **+ Invite an admin** with your own email.
+   Press **Copy**.
+5. Open the invitation page in the message, and enter the code. You're in Practice now, with no classes.
+6. Go to **Admin › Your school › Name and look**. Pick **Maroon**, add any picture as the logo,
+   and save. The menu and the headings turn maroon.
+7. Open the address after **Sign-in page** in a private window. It has the name, logo and color.
+8. In **Choices for classes**, set **Stars** to Off and save. Then press **Undo the last change**.
+9. Open **Schools** and pick your own school. It's navy again, with all your classes.
+10. On your phone, open Home and Admin › Your school in both schools. Nothing runs off the side.

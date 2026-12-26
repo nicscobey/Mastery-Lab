@@ -127,6 +127,17 @@ stages in order.
 - [ ] **Try it for real:** practice and a quiz on a real iPhone, a screen reader,
   and 20 minutes each with about three students, two teachers and two parents.
 
+### More than one school
+
+Built, not live: `docs/many-schools-design.md`. Before a second real school starts:
+
+- [ ] **Look inside a school:** staff ask, an admin says yes, for a few hours, to look and not
+  change anything, with every page on the school's record.
+- [ ] **Everything that's theirs:** when a school leaves, one file with its classes, work and
+  grades, for its admins.
+- [ ] **A paid plan.** The free one holds about a week of photos from 150 students.
+- [ ] **A district admin** who sees several schools. Only when a district asks.
+
 ### Stage 2. Families and grades
 
 - [x] **Built Dec 24, 2026: an observer's own way in and first screen**
