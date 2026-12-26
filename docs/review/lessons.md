@@ -1,6 +1,9 @@
 # Lessons: the first two (Dec 26, 2026)
 
-**Not live.** Branch `claude/lessons`, with `main` (`d84ecd5e`, the eight new
+**Live since Dec 26, 2026** (`a4140368`), for Nic to try with made-up classes only.
+Settle the list below ("To settle before students use them") before real students get one.
+
+Branch `claude/lessons`, with `main` (`d84ecd5e`, the eight new
 labs) and two small fixes merged in, neither with a migration:
 `docs/review/canceled-changes.md` and `docs/review/admin-search-click.md`.
 
@@ -86,7 +89,14 @@ lesson list.
   answer that's right for a few versions of the questions (fixed, a test-only
   change), and `91-semesters` in WebKit, the Admin, Classes bug fixed since.
 
-**Not checked:** a real phone, Safari itself (only its engine), a Chromebook, the voice by ear, real students.
+- **At release** (`a4140368`): GitHub run 51962840705 green, 978 browser tests
+  passed, 0 failed. Mac-only 100 passed, 0 failed; titration drew 36 frames a
+  second on Low (the limit is 30), with one 879 ms freeze after Start.
+- **On the live database:** the migration was the only one waiting. Stored
+  scores, grades and lab attempts were the same before and after. Its functions,
+  rules and permissions match the tested database.
+
+**Not checked:** the lessons signed in on the live site (the hand test below), a real phone, Safari itself (only its engine), a Chromebook, the voice by ear, real students.
 
 ## Hand test
 

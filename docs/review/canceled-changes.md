@@ -1,5 +1,7 @@
 # Canceled changes stay canceled (Dec 26, 2026)
 
+**Live since Dec 26, 2026** (`a4140368`).
+
 Branch `claude/canceled-changes`, from main `d84ecd5e`. No migration, nothing
 about scores. Code only, so it can go live with any release.
 

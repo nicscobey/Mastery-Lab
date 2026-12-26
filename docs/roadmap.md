@@ -1046,7 +1046,7 @@ Admins still don't see students' work in other teachers' classes
 None of these stops anyone; found while testing the live site.
 
 - ~~**Canceled changes can come back** after an immediate reload.~~ Fixed
-  2026-12-26, not live yet (`docs/review/canceled-changes.md`).
+  2026-12-26, live (`docs/review/canceled-changes.md`).
 - **Grader:** "/ 5" beside Total wraps onto a second line.
 - **Units:** after "+ Add to unit → File", the form opens at the bottom of
   the unit, often off screen. Scroll to it.

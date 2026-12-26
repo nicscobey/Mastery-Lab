@@ -37,9 +37,9 @@ Branch `claude/steadier-checks`, on the lessons release. Review and hand test:
 - The grading view asks for one hand-in instead of the whole class, and gets the
   first PDF ready while it waits.
 
-# Lessons: the first two (Dec 26, 2026): not live
+# Lessons: the first two (Dec 26, 2026): live
 
-Branch `claude/lessons`, on the live site's code. One migration, database first
+**Live since Dec 26, 2026** (`a4140368`), for Nic to try with made-up classes. One migration, applied
 (`docs/review/lessons.md`, with a 10-step hand test).
 
 - A new kind of assignment that teaches, practices, then asks six questions:
@@ -48,14 +48,14 @@ Branch `claude/lessons`, on the live site's code. One migration, database first
 - Before students use them: two balancing shortcuts and the balancing order to
   check against how it's taught.
 
-# Admin, Classes: a choice right after a search is kept (Dec 26, 2026): not live
+# Admin, Classes: a choice right after a search is kept (Dec 26, 2026): live
 
-Branch `claude/canceled-changes`. Review: `docs/review/admin-search-click.md`.
+**Live since Dec 26, 2026** (`a4140368`). Review: `docs/review/admin-search-click.md`.
 No migration.
 
 - A row's Change, Reopen and other buttons wait until the search has caught up.
 
-# Canceled changes stay canceled (Dec 26, 2026): not live
+# Canceled changes stay canceled (Dec 26, 2026): live
 
 Branch `claude/canceled-changes`. Review and hand test: `docs/review/canceled-changes.md`.
 No migration.
