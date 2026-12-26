@@ -49,3 +49,18 @@ held upright, the pipette is mostly out of the picture.
 action (software-drawn Chrome; laptop, wide and phone shapes; Low, a few on
 High). **Not checked:** Safari, a real graphics card, `e2e/30-lab-grips`,
 `e2e/36-density-lab`; their pictures will differ and need a look.
+
+## Third round (2026-12-26, after the Mac play-through)
+
+- **Sleeve:** the arm's line now runs through the lower corner itself from
+  wherever the hand is (`cornerFor`), in every shot of both labs. Before, a hand
+  high on the right had its sleeve leave by the side. The dropper and pipette
+  shots stand a little differently so the hand has room.
+- **Drops landing:** a small splash and two blue rings that spread to the glass,
+  with the flask clear of Salty's bubble and the Stopcock bar.
+- **Bottom of the screen (`bottom-dock.tsx`, every lab):** the controls sit in
+  the middle when there's room, move over when Salty's bubble needs it, and go
+  above it when there's none. They can't cover "Click to continue".
+- **Checked:** all lab unit tests, types, lint, pictures of both shots, and
+  the real bubble and controls measured at eight screen sizes (390 to 1920
+  wide) in Chrome. **Not checked:** Safari and the browser tests.
