@@ -28,6 +28,17 @@ Each has a recommended answer in the place named.
 10. **Density lab, percent error:** should an answer with one significant
     figure (0.1 %) get full credit? `docs/review/density-hand-test.md`.
 
+# Lessons: the first two (Dec 26, 2026): not live
+
+Branch `claude/lessons`, after the eight new labs. One migration, database first
+(`docs/review/lessons.md`, with a 10-step hand test).
+
+- A new kind of assignment that teaches, practices, then asks six questions:
+  Mole ratios and Balancing equations.
+- Finishing gives full points, or a teacher can grade the best score.
+- Before students use them: two balancing shortcuts and the balancing order to
+  check against how it's taught.
+
 # The eight new labs together (Dec 25, 2026): not live, for a teacher's Preview only
 
 Branch `claude/project-thread-bzq1ut`, which also has the teacher Home fix below.

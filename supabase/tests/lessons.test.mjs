@@ -146,6 +146,8 @@ test('closed, excused and not given: refused', async () => {
   await answer(c.student, id, 1);
   await s.owner('update public.courses set closed_at = now() where id = $1', [c.courseId]);
   await rejects(answer(c.student, id, 2), '55000');
+  // Open again: other files read every class of this school year.
+  await s.owner('update public.courses set closed_at = null where id = $1', [c.courseId]);
   const d = await lessonClass();
   await s.as(d.teacher, 'select public.set_work_excused($1, $2, true)', [d.activityId, d.student]);
   await rejects(start(d), '55000');

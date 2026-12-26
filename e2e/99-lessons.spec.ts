@@ -21,6 +21,13 @@ function inThreeDays() {
 const lessonLink = (page: Page) => page.getByRole("link", { name: LESSON, exact: true });
 /** The lesson draws itself inside its own box; Playwright looks through it. */
 const stage = (page: Page) => page.getByTestId("lesson-player").locator("#stage");
+/** The button that goes on. While words are still below the screen, it scrolls to them first ("Keep reading"). */
+const onward = (page: Page, arrived: () => Promise<void>) =>
+  expect(async () => {
+    const next = stage(page).locator(".next");
+    if (await next.count()) await next.click({ timeout: 2_000 });
+    await arrived();
+  }).toPass({ timeout: 20_000 });
 
 test.describe.configure({ mode: "serial" });
 
@@ -117,15 +124,15 @@ test.describe("student", () => {
       await expect(s).toContainText(`Question ${q} of 6`);
       for (const box of await s.locator("input").all()) await box.fill("9");
       await s.locator("button.main").first().click();
-      await s.locator(".next").click();
+      await onward(page, () =>
+        q < 6 ? expect(s).toContainText(`Question ${q + 1} of 6`, { timeout: 2_000 }) : expect(s.locator("textarea")).toBeVisible({ timeout: 2_000 }),
+      );
     }
     // Reloading comes back to the explanation, not to a new lesson.
-    await expect(s.locator("textarea")).toBeVisible();
     await page.reload();
     await s.locator("textarea").fill("Kai divided by the number that goes with the one he wanted.");
     await s.locator("button.main").first().click();
-    await s.locator(".next").click();
-    await expect(page).toHaveURL(/\/labs\/lesson-mole-ratios\/attempts\//);
+    await onward(page, () => expect(page).toHaveURL(/\/labs\/lesson-mole-ratios\/attempts\//, { timeout: 4_000 }));
     await expect(page.getByRole("heading", { name: "Finished! 10 of 10 points" })).toBeVisible();
     await expect(page.getByTestId("lesson-score")).toContainText("You got 0 of 6 questions right");
     await expect(page.getByTestId("lesson-questions").getByRole("listitem")).toHaveCount(6);
