@@ -36,7 +36,7 @@ export function nearly(a: string, b: string): boolean {
 const OTHER_WORDS: Record<string, { kinds: MaterialKind[]; note?: string }> = {
   worksheet: { kinds: ["handin"], note: "Worksheets are called hand-ins here." },
   homework: { kinds: ["practice", "handin"], note: "Homework is called practice here, or a hand-in if students turn it in." },
-  assignment: { kinds: ["practice", "handin", "test", "lab"], note: "Assignments are called practice, hand-ins, assessments or labs here." },
+  assignment: { kinds: ["practice", "handin", "test", "lesson", "lab"], note: "Assignments are called practice, hand-ins, assessments, lessons or labs here." },
   essay: { kinds: ["handin"], note: "Essays are called hand-ins here." },
   project: { kinds: ["handin"], note: "Projects are called hand-ins here." },
   exam: { kinds: ["test"], note: "Exams are called assessments here." },
@@ -46,6 +46,8 @@ const OTHER_WORDS: Record<string, { kinds: MaterialKind[]; note?: string }> = {
   assessment: { kinds: ["test"] },
   practice: { kinds: ["practice"] },
   handin: { kinds: ["handin"] },
+  lesson: { kinds: ["lesson"] },
+  tutorial: { kinds: ["lesson", "video"], note: "Tutorials are called lessons or videos here." },
   lab: { kinds: ["lab"] },
   simulation: { kinds: ["lab"], note: "Simulations are called labs here." },
   video: { kinds: ["video"] },

@@ -25,6 +25,7 @@ import { allRows, rowsByPeriod, rowsFor } from "@/lib/supabase/rows";
 import { getStarExtraCredit, getStarExtraCreditGrades } from "@/lib/star-extra-credit-data";
 import { createClient } from "@/lib/supabase/server";
 import { testLast, testStudentIds } from "@/lib/test-students-data";
+import { lessonMark } from "@/lib/lessons/kind";
 
 // The Grades tab and its CSV (docs/redesign-phase-5-plan.md §1–2; labs:
 // docs/redesign-phase-7-plan.md §3; tests: docs/redesign-phase-8-plan.md).
@@ -601,6 +602,7 @@ export async function getClassGrades(courseId: string, query: GradesQuery, { tes
     const list = byKey.get(key) ?? [];
     list.push({
       kind: "lab",
+      ...lessonMark(columns.find((c) => c.activityId === r.activity_id)?.labId),
       assignmentId: r.lab_assignment_id,
       periodId: r.class_id,
       reviewId: null,

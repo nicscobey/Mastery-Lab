@@ -46,6 +46,32 @@ Branch `claude/project-thread-l0fwt2`. Review and hand test:
   Low and Medium (not the first time). No graphics setting was lowered.
 - Finger drags on phones and tablets no longer stop partway.
 
+# Lessons: the first two (Dec 26, 2026): live
+
+**Live since Dec 26, 2026** (`a4140368`), for Nic to try with made-up classes. One migration, applied
+(`docs/review/lessons.md`, with a 10-step hand test).
+
+- A new kind of assignment that teaches, practices, then asks six questions:
+  Mole ratios and Balancing equations.
+- Finishing gives full points, or a teacher can grade the best score.
+- Before students use them: two balancing shortcuts and the balancing order to
+  check against how it's taught.
+
+# Admin, Classes: a choice right after a search is kept (Dec 26, 2026): live
+
+**Live since Dec 26, 2026** (`a4140368`). Review: `docs/review/admin-search-click.md`.
+No migration.
+
+- A row's Change, Reopen and other buttons wait until the search has caught up.
+
+# Canceled changes stay canceled (Dec 26, 2026): live
+
+Branch `claude/canceled-changes`. Review and hand test: `docs/review/canceled-changes.md`.
+No migration.
+
+- Cancel now clears the kept copy before the changes leave the page, so a quick
+  reload can't bring them back.
+
 # Density: one figure is enough for a small percent error (Dec 25, 2026): live
 
 Branch `claude/project-thread-lnge41`, on top of the eight new labs below.

@@ -23,17 +23,23 @@ const GRADING_CHOICES: [LabGrading, string, string][] = [
   ["completion", "Completion", "Needs a due date. Handing in a guided run by then gets full credit, whatever the score. Students still get their full report."],
   ["none", "Not graded", "A warm-up or practice run. Students see their score; it doesn't count in averages."],
 ];
+/** A lesson's choices: finishing it is the usual grade, and only its six end questions make a score. */
+const LESSON_CHOICES: typeof GRADING_CHOICES = [
+  ["completion", "Completion", "Finishing by the due date earns full points, whatever the score. You still see every score."],
+  ["score", "Score", "The six questions at the end. The best score by the due date counts. Mistakes in practice never do."],
+  ["none", "Not graded", "Extra practice. You still see how everyone did."],
+];
 export const gradingOf = (graded: boolean, completion: boolean): LabGrading => (!graded ? "none" : completion ? "completion" : "score");
 
 /** Score / Completion / Not graded (also in Assign now, app/ui/assign-now.tsx). */
-export function LabGradingChoice({ grading, onChange, locked = false }: { grading: LabGrading; onChange: (g: LabGrading) => void; locked?: boolean }) {
+export function LabGradingChoice({ grading, onChange, locked = false, lesson = false }: { grading: LabGrading; onChange: (g: LabGrading) => void; locked?: boolean; lesson?: boolean }) {
   const id = useId();
   return (
     <fieldset data-testid="lab-grading">
       <legend className="text-sm font-medium text-slate-700">Grade</legend>
       <input type="hidden" name="graded" value={GRADED_VALUE[grading]} />
       <div className="mt-2 grid gap-3 sm:grid-cols-3">
-        {GRADING_CHOICES.map(([value, title, text]) => (
+        {(lesson ? LESSON_CHOICES : GRADING_CHOICES).map(([value, title, text]) => (
           <label
             key={value}
             className={`flex gap-3 rounded-lg border p-3 text-sm ${grading === value ? "border-brand-500 bg-brand-50" : "border-slate-200"} ${
@@ -56,7 +62,7 @@ export function LabGradingChoice({ grading, onChange, locked = false }: { gradin
           </label>
         ))}
       </div>
-      {locked && <p className="mt-2 text-sm text-slate-500">Students have started this lab, so this can&rsquo;t change.</p>}
+      {locked && <p className="mt-2 text-sm text-slate-500">Students have started this {lesson ? "lesson" : "lab"}, so this can&rsquo;t change.</p>}
     </fieldset>
   );
 }
@@ -78,6 +84,7 @@ export function LabAssignForm(props: {
   defaultGrading?: "score" | "completion";
   /** The class has gradebook categories and the lab isn't in one: it can't be graded yet. */
   needsCategory?: boolean;
+  lesson?: boolean;
 }) {
   const { generation, markSubmitted } = useFreshAfterSubmit();
   return (
@@ -93,6 +100,7 @@ function LabAssignFields({
   periods,
   defaultGrading,
   needsCategory = false,
+  lesson = false,
   onSubmit,
 }: {
   courseId: string;
@@ -100,6 +108,7 @@ function LabAssignFields({
   periods: { id: string; label: string }[];
   defaultGrading?: "score" | "completion";
   needsCategory?: boolean;
+  lesson?: boolean;
   onSubmit: () => void;
 }) {
   const id = useId();
@@ -109,7 +118,7 @@ function LabAssignFields({
   // Nothing ticked in advance: the teacher picks who gets it.
   const who = useWhoPlan("lab");
   const [chosen, setChosen] = useState<string[]>(() => periods.flatMap((p) => (p.id === who.start ? [p.id] : [])));
-  const [grading, setGrading] = useState<LabGrading>(defaultGrading ?? "score");
+  const [grading, setGrading] = useState<LabGrading>(lesson ? "completion" : (defaultGrading ?? "score"));
   const graded = grading !== "none";
   const [opensNow, setOpensNow] = useState(true);
   const [opensAt, setOpensAt] = useState<string | null>(null);
@@ -155,7 +164,7 @@ function LabAssignFields({
         </div>
       </fieldset>
 
-      <LabGradingChoice grading={grading} onChange={setGrading} />
+      <LabGradingChoice grading={grading} onChange={setGrading} lesson={lesson} />
 
       <fieldset>
         <legend className="text-sm font-medium text-slate-700">Opens</legend>
@@ -182,7 +191,7 @@ function LabAssignFields({
 
       <WhoTable plan={who} periods={picked} />
       {rows.length > 0 && <NeverSeeIt plan={who} />}
-      <p className="text-sm text-slate-500">Students do an assigned lab in Guided mode.</p>
+      <p className="text-sm text-slate-500">{lesson ? "Late work follows your class’s late policy. Students can redo the six questions, with new ones, as often as they want." : "Students do an assigned lab in Guided mode."}</p>
       {graded && needsCategory && <CategoryFirst />}
       <MissingDue rows={rows} now={now} />
       <ErrorText state={state} />
@@ -209,6 +218,7 @@ export function LabAssignmentEditForm({
   completion: initialCompletion,
   started,
   needsCategory = false,
+  lesson = false,
 }: {
   courseId: string;
   labAssignmentId: string;
@@ -218,6 +228,7 @@ export function LabAssignmentEditForm({
   completion: boolean;
   started: boolean;
   needsCategory?: boolean;
+  lesson?: boolean;
 }) {
   const [state, action, pending] = useActionState(updateLabAssignment.bind(null, courseId, labAssignmentId), undefined);
   const [grading, setGrading] = useState<LabGrading>(() => gradingOf(initialGraded, initialCompletion));
@@ -227,7 +238,7 @@ export function LabAssignmentEditForm({
   return (
     <BrowserOnly>
       <form action={action} className="space-y-4" data-testid="lab-edit-form">
-        <LabGradingChoice grading={grading} onChange={setGrading} locked={started} />
+        <LabGradingChoice grading={grading} onChange={setGrading} locked={started} lesson={lesson} />
         <div className="flex flex-wrap gap-4">
           <DateTimeField name="opensAt" label="Opens" initial={opensAt} required />
           <DateTimeField name="dueAt" label={graded ? "Due" : "Due (optional)"} initial={dueAt} required={graded} />

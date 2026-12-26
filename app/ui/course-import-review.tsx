@@ -584,7 +584,7 @@ function PageRow({ page, change, units = [] }: { page: ImportItem; change: Chang
                     value={page.target ?? "resource"}
                     onChange={(e) => change([{ ids: [page.id], set: { target: e.target.value as "hand_in" | "resource" | "video" } }])}
                   >
-                    {page.studio ? <option value="video">Video lesson</option> : <option value="hand_in">Hand-in</option>}
+                    {page.studio ? <option value="video">Video</option> : <option value="hand_in">Hand-in</option>}
                     <option value="resource">Resource</option>
                   </select>
                 </label>

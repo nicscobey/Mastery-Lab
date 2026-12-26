@@ -16,6 +16,7 @@ import { formatSchoolYear, schoolYearFor } from "@/lib/school-year";
 import { allRows, rowsFor } from "@/lib/supabase/rows";
 import { createClient } from "@/lib/supabase/server";
 import { unitFilePath } from "@/lib/unit-links";
+import { isLesson } from "@/lib/lessons/kind";
 
 // What the Find box looks through (docs/materials-design.md §3). Everything is
 // read as the signed-in teacher: row security decides what can be found, and a
@@ -139,7 +140,7 @@ async function namesIn(classes: Class[]): Promise<FindRow[]> {
       const kind = a.kind as MaterialKind;
       const course = a.course_id as string;
       const rest = { id: a.id as string, kind, courseId: course, unitId: a.unit_id as string | null, changedAt: a.changed_at as string };
-      if (kind === "lab") return [row({ ...rest, title: getLab(a.lab_id as string)?.name ?? String(a.lab_id), href: labActivityPath(course, a.id), archived: a.archived_at !== null })];
+      if (kind === "lab") return [row({ ...rest, kind: isLesson(a.lab_id as string) ? "lesson" : "lab", title: getLab(a.lab_id as string)?.name ?? String(a.lab_id), href: labActivityPath(course, a.id), archived: a.archived_at !== null })];
       const one = (a.reviews ?? a.assessments ?? a.videos ?? a.hand_ins ?? a.resources ?? a.unit_notes) as unknown as One | null;
       if (!one) return [];
       const href = kind === "link" ? (one.url ?? null) : kind === "file" ? unitFilePath(one.id) : (paths[kind]?.(course, one.id) ?? null);

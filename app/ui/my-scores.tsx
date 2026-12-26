@@ -12,13 +12,14 @@ import { ScoreRubric } from "@/app/ui/score-rubric";
 import { gradeText, itemGrade, itemWords, type ClassGradeItem } from "@/lib/class-grade";
 import type { StudentClassGrade } from "@/lib/student-class-grade";
 import { aboutStudent, canCount, groupOf, isNew, scoreGroups, SORTS, typedIn, typedPoints, type ScoreSort } from "@/lib/what-if";
+import { isLesson } from "@/lib/lessons/kind";
 
 // All scores: missing, waiting, scored and still to come. Each row opens to
 // the teacher's note, how the class did, and what the score counts for.
 
 const points = (n: number) => String(Math.round(n * 100) / 100);
 const TONE = { grade: "text-slate-900", missing: "text-red-800", late: "words-late", waiting: "font-medium text-slate-600" };
-const KIND = { practice: "practice", lab: "lab", test: "test", video: "video", handin: "hand-in" } as const;
+const KIND = { lesson: "lesson", practice: "practice", lab: "lab", test: "test", video: "video", handin: "hand-in" } as const;
 const TEST_IDS: Record<string, string> = { missing: "missing-items", scored: "graded-items" };
 
 export function MyScores({
@@ -150,8 +151,8 @@ function Row({
   return (
     <li data-testid="grade-item">
       <div className="flex items-center gap-3 px-4 py-2.5">
-        <span title={i.kind === "test" ? (i.testKind ?? "test") : KIND[i.kind]}>
-          <KindIcon kind={i.kind} className="size-5 text-navy" />
+        <span title={i.kind === "test" ? (i.testKind ?? "test") : KIND[isLesson(i.labId) ? "lesson" : i.kind]}>
+          <KindIcon kind={isLesson(i.labId) ? "lesson" : i.kind} className="size-5 text-navy" />
         </span>
         <button type="button" className="grid min-w-0 flex-1 items-center gap-x-4 text-left text-sm sm:grid-cols-[minmax(0,1fr)_13rem]" onClick={toggle} aria-expanded={open}>
           <span className="min-w-0">
@@ -269,7 +270,7 @@ function Details({
   const grade = itemGrade(i);
   const category = g.grade.categories.find((c) => c.id === i.categoryId);
   const counted = grade !== null && category && category.possible > 0 && !g.grade.dropped.includes(i.activityId);
-  const kind = i.kind === "test" ? (i.testKind ?? "test") : KIND[i.kind];
+  const kind = i.kind === "test" ? (i.testKind ?? "test") : KIND[isLesson(i.labId) ? "lesson" : i.kind];
   return (
     <>
       {why && <p className="text-slate-900">{why}</p>}

@@ -190,6 +190,85 @@ test.describe("teacher", () => {
     await expect(bar(back)).toHaveCount(0);
   });
 
+  test("canceled changes are gone for good: a reload at once doesn't offer them again", async ({ page }) => {
+    // Every request to keep or clear the copy takes a while, as on a slow connection.
+    const slow = 1_500;
+    const actions = (url: URL) => url.pathname.endsWith(`/tests/${open.test}`);
+    await page.route(actions, async (route) => {
+      if (route.request().method() === "POST") await new Promise((go) => setTimeout(go, slow));
+      await route.continue().catch(() => {});
+    });
+    const yes = page.getByTestId("cancel-yes");
+    const shuffle = page.getByLabel("Shuffle questions");
+    await page.goto(testUrl(open.test));
+    await expect(shuffle).toBeChecked();
+
+    // Canceled on the page.
+    await keptThen(page, () => shuffle.uncheck());
+    await bar(page).getByTestId("cancel-changes").click();
+    await yes.click();
+    await expect(yes).toHaveText("Canceling…");
+    await expect(yes).toBeDisabled();
+    await expect(bar(page)).toHaveCount(0);
+    await page.reload();
+    await expect(shuffle).toBeChecked();
+    await expect(bar(page)).toHaveCount(0);
+
+    // Canceled while the copy is still on its way there.
+    const sent = page.waitForRequest((r) => r.method() === "POST" && (r.postData() ?? "").includes('"lines"'));
+    await shuffle.uncheck();
+    await sent;
+    await bar(page).getByTestId("cancel-changes").click();
+    await yes.click();
+    await expect(bar(page)).toHaveCount(0);
+    await page.reload();
+    await expect(shuffle).toBeChecked();
+    await expect(bar(page)).toHaveCount(0);
+
+    // Canceled on the way out, then opened again by its address.
+    await keptThen(page, () => shuffle.uncheck());
+    await page.getByRole("navigation", { name: "Breadcrumb" }).getByRole("link").nth(1).click();
+    await page.getByTestId("leave-cancel").click();
+    await yes.click();
+    await expect(page).toHaveURL(/\/units/);
+    await page.goto(testUrl(open.test));
+    await expect(shuffle).toBeChecked();
+    await expect(bar(page)).toHaveCount(0);
+
+    // No connection: nothing looks canceled that could come back.
+    await keptThen(page, () => shuffle.uncheck());
+    await page.unroute(actions);
+    await page.route(actions, (route) => (route.request().method() === "POST" ? route.abort() : route.continue()));
+    await bar(page).getByTestId("cancel-changes").click();
+    await yes.click();
+    await expect(page.getByTestId("cancel-problem")).toContainText("nothing was canceled");
+    await expect(count(page)).toHaveText("1 unsaved change");
+    await page.unroute(actions);
+    await yes.click();
+    await expect(bar(page)).toHaveCount(0);
+    await page.reload();
+    await expect(shuffle).toBeChecked();
+    await expect(bar(page)).toHaveCount(0);
+  });
+
+  test("kept changes that are canceled don't come back with the browser's Back button", async ({ page, context }) => {
+    await page.goto(testUrl(open.test));
+    await keptThen(page, () => page.getByLabel("Shuffle questions").uncheck());
+    await page.close();
+    const back = await context.newPage();
+    await back.goto(testUrl(open.test));
+    await expect(count(back)).toContainText("1 unsaved change from");
+    await bar(back).getByTestId("cancel-changes").click();
+    await back.getByTestId("cancel-yes").click();
+    await expect(bar(back)).toHaveCount(0);
+    await back.getByRole("navigation", { name: "Breadcrumb" }).getByRole("link").nth(1).click();
+    await expect(back).toHaveURL(/\/units/);
+    await back.goBack();
+    await expect(back).toHaveURL(/\/tests\//);
+    await expect(back.getByLabel("Shuffle questions")).toBeChecked();
+    await expect(bar(back)).toHaveCount(0);
+  });
+
   test("on a phone the bar fits, covers nothing at the end of the page, and is one line while typing", async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto(testUrl(open.test));

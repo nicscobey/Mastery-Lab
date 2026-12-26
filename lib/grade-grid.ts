@@ -9,7 +9,7 @@ import type { LatePolicy } from "@/lib/late-policy";
 // itself, so typing in a class of 63 redraws one cell, not the table.
 
 export type GridRow = { key: string; studentId: string; name: string; isTest: boolean; hrefs: (string | null)[]; cells: (GradeCell | null)[]; /** Per column: the assignment they weren't given. */ notGiven?: (string | null)[] };
-export type GridColumn = { id: string; title: string; kind: GradeCell["kind"]; as: ShownAs["as"]; worth: number };
+export type GridColumn = { id: string; title: string; kind: GradeCell["kind"]; lesson?: true; as: ShownAs["as"]; worth: number };
 export type GridData = { courseId: string; rows: GridRow[]; columns: GridColumn[]; policy: LatePolicy | null; /** The closed semester's name. */ closed: string | null; /** The whole class is closed: look, no typing. */ locked?: boolean };
 
 export type At = { row: string; column: string };

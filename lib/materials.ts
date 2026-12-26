@@ -5,7 +5,7 @@
 import type { ItemVisibility, UnitVisibility } from "@/lib/visibility";
 
 export type MaterialKind =
-  | "test" | "practice" | "handin" | "lab" | "video" | "resource" | "link" | "file" | "heading" | "text"
+  | "test" | "practice" | "handin" | "lesson" | "lab" | "video" | "resource" | "link" | "file" | "heading" | "text"
   | "skill" | "question" | "rubric" | "news";
 
 /** What each is called, one of them. */
@@ -13,6 +13,7 @@ export const KIND_NAMES: Record<MaterialKind, string> = {
   test: "Assessment",
   practice: "Practice",
   handin: "Hand-in",
+  lesson: "Lesson",
   lab: "Lab",
   video: "Video",
   resource: "Resource",
@@ -31,6 +32,7 @@ export const KIND_GROUPS = [
   { id: "tests", label: "Assessments", kinds: ["test"] },
   { id: "practice", label: "Practice", kinds: ["practice"] },
   { id: "handins", label: "Hand-ins", kinds: ["handin"] },
+  { id: "lessons", label: "Lessons", kinds: ["lesson"] },
   { id: "labs", label: "Labs", kinds: ["lab"] },
   { id: "videos", label: "Videos", kinds: ["video"] },
   { id: "resources", label: "Resources", kinds: ["resource"] },

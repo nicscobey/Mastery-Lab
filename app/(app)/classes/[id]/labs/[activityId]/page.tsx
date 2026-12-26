@@ -34,10 +34,18 @@ import { getItemGrading } from "@/lib/class-grade-data";
 import { getCourseDefaults } from "@/lib/gradebook-data";
 import { getItemSemester } from "@/lib/semester-data";
 import { GradeCategoryRow, PointsRow, SemesterRow } from "@/app/ui/item-grading";
+import { getLesson } from "@/lib/lessons/catalog";
+import { isLesson, labWord } from "@/lib/lessons/kind";
+import { PageTabs } from "@/app/ui/page-tabs";
+import { ClassLessonResults } from "@/app/ui/lessons/class-lesson-results";
+import { LessonInside, lessonLine } from "@/app/ui/lessons/lesson-info";
 
-export const metadata: Metadata = {
-  title: "Lab",
-};
+export async function generateMetadata({ params }: PageProps<"/classes/[id]/labs/[activityId]">): Promise<Metadata> {
+  const { id, activityId } = await params;
+  const { teacherId } = await requireClassTeacher(id, "see");
+  const lab = (await getClassContent(teacherId, id))?.labs.find((l) => l.activityId === activityId);
+  return { title: labWord(lab?.labId) };
+}
 
 // A lab in its class (docs/redesign-phase-7-plan.md §2): one row per period
 // (assign, dates, progress), then one period's results. Addressed by the
@@ -47,14 +55,14 @@ export default function ClassLabPage({ params, searchParams }: PageProps<"/class
     <main className="mx-auto max-w-7xl px-4 pb-8 sm:px-6 lg:px-10 lg:pb-10">
       <Suspense fallback={<ClassSkeleton />}>
         {Promise.all([params, searchParams]).then(([{ id, activityId }, query]) => (
-          <ClassLab courseId={id} activityId={activityId} periodId={typeof query.period === "string" ? query.period : null} />
+          <ClassLab courseId={id} activityId={activityId} periodId={typeof query.period === "string" ? query.period : null} tab={typeof query.tab === "string" ? query.tab : typeof query.for === "string" ? "periods" : null} />
         ))}
       </Suspense>
     </main>
   );
 }
 
-async function ClassLab({ courseId, activityId, periodId }: { courseId: string; activityId: string; periodId: string | null }) {
+async function ClassLab({ courseId, activityId, periodId, tab: asked }: { courseId: string; activityId: string; periodId: string | null; tab: string | null }) {
   const { teacherId } = await requireClassTeacher(courseId, "see");
   const [content, defaults] = await Promise.all([getClassContent(teacherId, courseId), getCourseDefaults(courseId)]);
   if (!content) notFound();
@@ -68,6 +76,11 @@ async function ClassLab({ courseId, activityId, periodId }: { courseId: string; 
     getWho(courseId, "lab", lab.activityId, periods.flatMap((p) => (p.assignment ? [p.assignment.id] : []))),
   ]);
   const needsCategory = grading.categories.length > 0 && grading.categoryId === null;
+  const lesson = getLesson(lab.labId);
+  const what = lesson ? "lesson" : "lab";
+  // A lesson's page has tabs. An address with a period, from Grades or Home, opens its results.
+  const tab = asked === "periods" || asked === "results" ? asked : periodId ? "results" : "lesson";
+  const page = labActivityPath(courseId, lab.activityId);
   const unassigned = periods.filter((p) => !p.assignment && !p.period.archived);
 
   return (
@@ -78,19 +91,19 @@ async function ClassLab({ courseId, activityId, periodId }: { courseId: string; 
         <div className="mt-4 flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-3">
-              <KindTag kind="lab" />
+              <KindTag kind={what} />
               <h1 className="page-title">{name}</h1>
               {lab.archived && <StatusBadge tone="slate">Archived</StatusBadge>}
             </div>
             <p className="mt-1 text-sm text-slate-600">
-              {[unit?.title ?? "No unit", info ? labSourceLine(info) : "From STEMwise"].join(" · ")}
+              {[unit?.title ?? "No unit", lesson ? `From STEMwise · ${lessonLine(lesson)}` : info ? labSourceLine(info) : "From STEMwise"].join(" · ")}
             </p>
             {info && <p className="mt-2 max-w-2xl text-slate-600">{info.teacherSummary}</p>}
           </div>
           <div className="flex shrink-0 flex-wrap items-center gap-2">
             {info?.status === "available" && (
               <a href={labRunHref(lab.labId, "guided", { preview: true })} className={secondaryButtonClass} data-testid="lab-preview">
-                Preview
+                {lesson ? "Play it" : "Preview"}
               </a>
             )}
             {!lab.archived && <SeeAsStudent />}
@@ -112,12 +125,24 @@ async function ClassLab({ courseId, activityId, periodId }: { courseId: string; 
             )}</EditorsOnly>
           </div>
         </div>
+        {lesson && (
+          <PageTabs
+            label="Lesson"
+            current={tab}
+            shared
+            tabs={[
+              { id: "lesson", label: "Lesson", href: page },
+              { id: "periods", label: "Periods & dates", href: `${page}?tab=periods` },
+              { id: "results", label: "Results", href: `${page}?tab=results` },
+            ]}
+          />
+        )}
       </PageTop>
       {lab.started && !lab.archived && <OnlyTestStudent kind="lab" itemId={lab.activityId} periods={content.periods} />}
 
       {lab.archived && (
         <div className="mt-6 flex flex-wrap items-center gap-3 rounded-lg border border-slate-200 bg-slate-100 px-4 py-3 text-sm text-slate-700">
-          <span>This lab is archived. Students don&rsquo;t see it; their work stays in Grades.</span>
+          <span>This {what} is archived. Students don&rsquo;t see it; their work stays in Grades.</span>
           <EditorsOnly>
           <ActionButton
             action={setLabActivityArchived.bind(null, courseId, lab.activityId, false)}
@@ -129,6 +154,30 @@ async function ClassLab({ courseId, activityId, periodId }: { courseId: string; 
         </div>
       )}
 
+      {lesson && tab === "lesson" && (
+        <div className="mt-6">
+          <LessonInside lesson={lesson} />
+        </div>
+      )}
+      {lesson && tab === "results" && (
+        <div className="mt-6">
+          {selected?.assignment ? (
+            <ClassLessonResults courseId={courseId} lesson={lesson} detail={detail} row={selected} points={grading.points} />
+          ) : (
+            <Card title="Results">
+              <p className="px-5 py-4 text-sm text-slate-600">
+                No period has this lesson yet.{" "}
+                <Link href={`${page}?tab=periods`} className="font-medium text-brand-700 underline underline-offset-2">
+                  Assign it
+                </Link>{" "}
+                to see how students do.
+              </p>
+            </Card>
+          )}
+        </div>
+      )}
+
+      {(!lesson || tab === "periods") && (
       <div className="mt-8 space-y-6">
         <EditorsOnly>
         <Card title="In the class grade" description="The same for every period where it’s graded.">
@@ -148,7 +197,7 @@ async function ClassLab({ courseId, activityId, periodId }: { courseId: string; 
         </Card>
         </EditorsOnly>
         <WhoProvider kind="lab" title={name} data={whoData}>
-          <Card title="Periods" description="Each period has its own dates. Students do an assigned lab in Guided mode.">
+          <Card title="Periods" description={lesson ? "Each period has its own dates." : "Each period has its own dates. Students do an assigned lab in Guided mode."}>
             <ul className="divide-y divide-slate-100">
               {periods.map((row) => (
                 <PeriodRow key={row.period.id} courseId={courseId} detail={detail} row={row} selected={selected?.period.id === row.period.id} needsCategory={needsCategory} />
@@ -167,6 +216,7 @@ async function ClassLab({ courseId, activityId, periodId }: { courseId: string; 
                     periods={unassigned.map((p) => ({ id: p.period.id, label: p.period.label }))}
                     defaultGrading={defaults?.lab.lab_grading}
                     needsCategory={needsCategory}
+                    lesson={lesson !== null}
                   />
                 </div>
               </div>
@@ -175,8 +225,9 @@ async function ClassLab({ courseId, activityId, periodId }: { courseId: string; 
           </Card>
         </WhoProvider>
 
-        {selected?.assignment && <Results courseId={courseId} detail={detail} row={selected} />}
+        {!lesson && selected?.assignment && <Results courseId={courseId} detail={detail} row={selected} />}
       </div>
+      )}
     </ToastProvider>
   );
 }
@@ -195,6 +246,7 @@ function PeriodRow({
   needsCategory: boolean;
 }) {
   const a = row.assignment;
+  const lesson = isLesson(detail.lab.labId);
   return (
     <li className="px-5 py-4 text-sm" data-testid="lab-period-row">
       <div className="flex flex-wrap items-start justify-between gap-3">
@@ -206,7 +258,7 @@ function PeriodRow({
           {a ? (
             <>
               <p className="mt-0.5 text-slate-600">
-                {a.graded ? (a.completion ? "Graded on completion" : "Graded on the score") : "Not graded"} · opens <LocalTime value={a.opensAt} dateOnly />
+                {a.graded ? (a.completion ? (lesson ? "Full points for finishing" : "Graded on completion") : "Graded on the score") : "Not graded"} · opens <LocalTime value={a.opensAt} dateOnly />
                 {a.dueAt ? (
                   <>
                     {" "}
@@ -224,7 +276,7 @@ function PeriodRow({
         </div>
         {a && (
           <div className="flex shrink-0 flex-wrap items-center gap-1">
-            {!selected && (
+            {(!selected || lesson) && (
               <Link
                 href={labActivityPath(courseId, detail.lab.activityId, row.period.id)}
                 className="rounded-md px-2 py-1 font-medium text-brand-700 hover:bg-brand-50"
@@ -240,7 +292,7 @@ function PeriodRow({
               action={setLabAssignmentArchived.bind(null, courseId, a.id, !a.archived)}
               label={a.archived ? "Unarchive" : "Archive"}
               pendingLabel="Saving…"
-              confirmMessage={a.archived ? undefined : `Archive this lab for ${row.period.label}? Students there stop seeing it.`}
+              confirmMessage={a.archived ? undefined : `Archive this ${lesson ? "lesson" : "lab"} for ${row.period.label}? Students there stop seeing it.`}
             />
             </EditorsOnly>
           </div>
@@ -265,6 +317,7 @@ function PeriodRow({
               completion={a.completion}
               started={detail.lab.started}
               needsCategory={needsCategory}
+              lesson={lesson}
             />
           </div>
         </details>

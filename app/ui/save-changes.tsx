@@ -18,6 +18,7 @@ import type { OpenWorkState } from "@/lib/open-work-data";
 const KEEP_AFTER = 700;
 const NOTICE_FOR = 6_000;
 const NO_ANSWER = "Couldn't reach STEMwise. Your changes are still here. Check your connection, then save again.";
+const NOT_CANCELED = "Couldn't reach STEMwise, so nothing was canceled. Check your connection, then try again.";
 /** setTimeout can't wait longer than this. */
 const LONGEST = 2 ** 31 - 1;
 
@@ -67,6 +68,9 @@ export function SaveChanges({
   const [round, setRound] = useState(0);
   const [dialog, setDialog] = useState<Dialog>(null);
   const [saving, setSaving] = useState(false);
+  const [canceling, setCanceling] = useState(false);
+  /** Why the changes couldn't be canceled. */
+  const [stuck, setStuck] = useState<string | null>(null);
   const [problem, setProblem] = useState<Problem | null>(null);
   const [done, setDone] = useState<Done | null>(null);
   const dirty = edits.length > 0;
@@ -98,25 +102,34 @@ export function SaveChanges({
   const queue = useRef<Promise<unknown>>(Promise.resolve());
   const waiting = useRef<HeldEdit[] | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  /** What the kept copy may hold: changes count from when they're sent, none only once the server says so. */
   const onServer = useRef(edits);
-  const keepNow = useCallback(() => {
-    if (timer.current) clearTimeout(timer.current);
-    const next = waiting.current;
-    waiting.current = null;
-    if (!next) return;
-    queue.current = queue.current
-      .then(async () => {
-        const r = await keepUnsavedEdits(kind, itemId, next, await currentVersion());
-        if (!r.error) onServer.current = next;
-      })
+  /** Keeps these in place of the last ones (none: clears the copy). Says what went wrong, if anything did. */
+  const keep = useCallback(
+    (next: HeldEdit[]) => {
+      if (timer.current) clearTimeout(timer.current);
+      waiting.current = null;
+      if (next.length > 0) onServer.current = next;
+      const sent = queue.current.then(async () => {
+        const r = await keepUnsavedEdits(kind, itemId, next, next.length > 0 ? await currentVersion() : "");
+        if (!r.error && next.length === 0) onServer.current = next;
+        return r.error ?? null;
+      });
       // Kept again with the next change; leaving asks meanwhile.
-      .catch(() => {});
-  }, [kind, itemId, currentVersion]);
+      queue.current = sent.catch(() => {});
+      return sent;
+    },
+    [kind, itemId, currentVersion],
+  );
+  const keepNow = useCallback(() => {
+    if (waiting.current) void keep(waiting.current).catch(() => {});
+  }, [keep]);
   useEffect(() => {
     if (edits === onServer.current || (edits.length === 0 && onServer.current.length === 0 && !waiting.current)) return;
     if (edits.length > 0) void currentVersion().catch(() => {});
     waiting.current = edits;
-    timer.current = setTimeout(keepNow, KEEP_AFTER);
+    // None left (put back by hand): nothing warns before a reload now, so the copy goes at once.
+    timer.current = setTimeout(keepNow, edits.length > 0 ? KEEP_AFTER : 0);
     return () => {
       if (timer.current) clearTimeout(timer.current);
     };
@@ -149,7 +162,27 @@ export function SaveChanges({
   useLeaving(dirty, askToLeave);
 
   // The three things to do with them ------------------------------------------------------
-  const cancelAll = () => {
+  /**
+   * Canceled changes leave the kept copy before they leave the page: once they
+   * look canceled, a reload can't offer them again. Says why it couldn't.
+   */
+  const letGo = async (rest: HeldEdit[]) => {
+    setCanceling(true);
+    // Nothing of them was ever sent: there's no copy to wait for.
+    const none = rest.length === 0 && onServer.current.length === 0;
+    if (none) {
+      if (timer.current) clearTimeout(timer.current);
+      waiting.current = null;
+    }
+    const why = none ? null : await keep(rest).catch(() => NOT_CANCELED);
+    setCanceling(false);
+    return why;
+  };
+  const cancelAll = async () => {
+    if (canceling || saving) return;
+    setStuck(null);
+    const why = await letGo([]);
+    if (why) return setStuck(why);
     setEdits([]);
     setKeptAt(null);
     setProblem(null);
@@ -157,13 +190,16 @@ export function SaveChanges({
     setRound((n) => n + 1);
     settle(true);
   };
-  const cancelOne = (key: string) => {
+  const cancelOne = async (key: string) => {
+    if (canceling || saving) return;
+    const why = await letGo(withEdit(edits, key, null));
+    if (why) return setProblem((cur) => cur && { ...cur, text: why });
     setEdits((cur) => withEdit(cur, key, null));
     setProblem(null);
     setRound((n) => n + 1);
   };
   const save = async (anyway = false) => {
-    if (saving || edits.length === 0) return;
+    if (saving || canceling || edits.length === 0) return;
     const sent = edits;
     setSaving(true);
     setProblem(null);
@@ -228,27 +264,28 @@ export function SaveChanges({
   const words = changesText(count);
   const noun = WORK_NOUN[kind];
   const saveButton = (
-    <button type="button" className="btn btn-main" disabled={saving} aria-busy={saving} onClick={() => void save()} data-testid="save-changes">
+    <button type="button" className="btn btn-main" disabled={saving || canceling} aria-busy={saving} onClick={() => void save()} data-testid="save-changes">
       {saving ? "Saving…" : "Save changes"}
     </button>
   );
+  const close = () => {
+    // It's being canceled: the answer is a moment away.
+    if (canceling) return;
+    setStuck(null);
+    setDialog(null);
+    settle(false);
+  };
   const keepEditing = (label = "Keep editing") => (
     <button
       type="button"
       className="btn btn-plain"
-      onClick={() => {
-        setDialog(null);
-        settle(false);
-      }}
+      disabled={canceling}
+      onClick={close}
       data-testid="keep-editing"
     >
       {label}
     </button>
   );
-  const close = () => {
-    setDialog(null);
-    settle(false);
-  };
 
   return (
     <OpenWorkContext.Provider value={context}>
@@ -274,14 +311,14 @@ export function SaveChanges({
           </div>
           <div className="save-bar-buttons">
             {problem?.key && (
-              <button type="button" className="btn btn-plain save-bar-more" onClick={() => cancelOne(problem.key!)} data-testid="cancel-one">
+              <button type="button" className="btn btn-plain save-bar-more" disabled={saving || canceling} aria-busy={canceling} onClick={() => void cancelOne(problem.key!)} data-testid="cancel-one">
                 Cancel just that one
               </button>
             )}
-            <button type="button" className="btn btn-plain save-bar-more" disabled={saving} onClick={() => setDialog("changes")} data-testid="see-changes">
+            <button type="button" className="btn btn-plain save-bar-more" disabled={saving || canceling} onClick={() => setDialog("changes")} data-testid="see-changes">
               See changes
             </button>
-            <button type="button" className="btn btn-plain save-bar-more" disabled={saving} onClick={() => setDialog("cancel")} data-testid="cancel-changes">
+            <button type="button" className="btn btn-plain save-bar-more" disabled={saving || canceling} onClick={() => setDialog("cancel")} data-testid="cancel-changes">
               Cancel {words}
             </button>
             {saveButton}
@@ -357,13 +394,18 @@ export function SaveChanges({
           strip={
             <>
               {keepEditing()}
-              <button type="button" className="btn btn-danger" onClick={cancelAll} data-testid="cancel-yes">
-                Cancel {words}
+              <button type="button" className="btn btn-danger" disabled={canceling} aria-busy={canceling} onClick={() => void cancelAll()} data-testid="cancel-yes">
+                {canceling ? "Canceling…" : `Cancel ${words}`}
               </button>
             </>
           }
         >
           <p>The {noun} goes back to what students see now.</p>
+          {stuck && (
+            <p className="save-bar-problem" role="alert" data-testid="cancel-problem">
+              {stuck}
+            </p>
+          )}
         </PopUp>
       )}
       {dialog === "newer" && dirty && (

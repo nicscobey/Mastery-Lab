@@ -34,6 +34,7 @@ import { markHelped } from "@/lib/student-actions";
 import { SKILL_STATUS_LABEL, lastAnswersLabel, neighbors } from "@/lib/student-labels";
 import { getClassStudent, getClassStudents, type StudentSkillRow, type StudentWorkItem } from "@/lib/students";
 import { getStudentObservers } from "@/lib/family";
+import { isLesson } from "@/lib/lessons/kind";
 
 export const metadata: Metadata = {
   title: "Student",
@@ -287,7 +288,7 @@ function LabWorkRow({ item, href, student }: { item: StudentWorkItem; href: stri
         href={href}
         className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 px-5 py-3 text-sm hover:bg-slate-50"
       >
-        <KindTag kind="lab" />
+        <KindTag kind={isLesson(lab.labId) ? "lesson" : "lab"} />
         <span className="min-w-0">
           <span className="font-semibold text-slate-900">{item.title}</span>
           <span className="block text-xs text-slate-600">
@@ -296,7 +297,7 @@ function LabWorkRow({ item, href, student }: { item: StudentWorkItem; href: stri
             ) : item.late ? (
               lateTag
             ) : (
-              labStatusText(lab.status)
+              labStatusText(lab.status, isLesson(lab.labId))
             )}
             {item.dueAt && (
               <>

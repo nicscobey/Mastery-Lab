@@ -5,6 +5,7 @@ export type LinkedStudent = { id: string; name: string };
 
 export type FamilyDueItem = {
   kind: "practice" | "lab" | "video" | "handin" | "quiz" | "test";
+  lesson?: true;
   id: string;
   title: string;
   courseId: string;

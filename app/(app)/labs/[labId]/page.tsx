@@ -22,11 +22,14 @@ import { formatScore } from "@/lib/lab-grades";
 import type { EndedClass } from "@/lib/student-pages-data";
 import { createClient } from "@/lib/supabase/server";
 import { getMyLabAttempts, type LabAttemptRow } from "@/lib/labs/attempts";
+import { LessonInside, lessonLine } from "@/app/ui/lessons/lesson-info";
+import { LessonStart, LessonTries } from "@/app/ui/lessons/lesson-start";
+import { getLesson, isLesson } from "@/lib/lessons/catalog";
 import { getLab, labRunHref, MODE_NAMES, reportHref } from "@/lib/labs/registry";
 
-export const metadata: Metadata = {
-  title: "Lab",
-};
+export async function generateMetadata({ params }: PageProps<"/labs/[labId]">): Promise<Metadata> {
+  return { title: getLesson((await params).labId)?.name ?? "Lab" };
+}
 
 // A lab's page (docs/labs-dashboard-design.md): about the lab, the start
 // panel, and the student's own attempts. The lab opens full screen from here.
@@ -54,6 +57,8 @@ type AssignedLab = {
   dueAt: string | null;
   status: string;
   excused: boolean;
+  /** What it's worth in the class grade. */
+  points: number | null;
   /** Its semester is closed to late work. */
   lateClosed: boolean;
   bestPct: number | null;
@@ -74,11 +79,12 @@ async function assignedLab(labId: string, id: string): Promise<AssignedLab | nul
     .maybeSingle();
   if (error) throw new Error("Could not load this lab.");
   if (!data) return null;
-  const [course, resources, lateClosed, ended] = await Promise.all([
+  const [course, resources, lateClosed, ended, worth] = await Promise.all([
     supabase.from("courses").select("name").eq("id", data.course_id).maybeSingle(),
     resourcesBeside(supabase, "id", data.activity_id as string),
     data.graded ? isLateClosed(id) : false,
     endedClassOf({ kind: "lab", id }),
+    isLesson(labId) && data.graded ? supabase.from("activities").select("points").eq("id", data.activity_id).maybeSingle() : null,
   ]);
   return {
     id: data.lab_assignment_id as string,
@@ -89,6 +95,7 @@ async function assignedLab(labId: string, id: string): Promise<AssignedLab | nul
     dueAt: (data.effective_due_at as string | null) ?? null,
     status: data.status as string,
     excused: data.excused === true,
+    points: worth?.data ? Number(worth.data.points) : null,
     lateClosed: lateClosed || ended !== null,
     ended,
     bestPct: data.best_pct === null ? null : Number(data.best_pct),
@@ -145,6 +152,29 @@ async function LabDetail({ labId, assignmentParam }: { labId: string; assignment
   }
   // The assigned lab lists that assignment's attempts.
   const attempts = assignment ? ofLab.filter((a) => a.assignmentId === assignment.id) : ofLab;
+  const lesson = getLesson(lab.id);
+  if (lesson && assignment) return <LessonStart lesson={lesson} assignment={assignment} attempts={attempts} />;
+  if (lesson) {
+    return (
+      <>
+        <PageTop>
+          <Link href="/classes" className="text-sm font-medium text-slate-600 hover:text-slate-900">
+            &larr; My Classes
+          </Link>
+          <div className="mt-1 flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h1 className="page-title">{lesson.name}</h1>
+              <p className="mt-1 text-sm text-slate-600">Lesson · {lessonLine(lesson)}</p>
+            </div>
+            <a href={labRunHref(lesson.id, "guided", { preview: true })} className={secondaryButtonClass} data-testid="lab-preview">
+              Play it
+            </a>
+          </div>
+        </PageTop>
+        <LessonInside lesson={lesson} />
+      </>
+    );
+  }
   const resumable = assignment ? attempts : attempts.filter((a) => a.assignmentId === null);
   const inProgress: InProgress = {};
   for (const a of resumable) {
@@ -270,6 +300,7 @@ async function LabDetail({ labId, assignmentParam }: { labId: string; assignment
 
 /** A student at a lab their teacher hasn't assigned them, or not any more. */
 function NotAssigned({ name, labId, closed, attempts }: { name: string; labId: string; closed: boolean; attempts: LabAttemptRow[] }) {
+  const what = isLesson(labId) ? "lesson" : "lab";
   return (
     <>
       <PageTop>
@@ -281,11 +312,18 @@ function NotAssigned({ name, labId, closed, attempts }: { name: string; labId: s
       <Card className="mt-6 p-5">
         <p className="text-slate-700" data-testid="lab-not-assigned">
           {closed
-            ? "This lab isn’t open to you right now. If you still need to do it, ask your teacher."
-            : "Your teacher hasn’t opened this lab for you. Labs your teacher assigns are on Home and in your class."}
+            ? `This ${what} isn’t open to you right now. If you still need to do it, ask your teacher.`
+            : `Your teacher hasn’t opened this ${what} for you. The ${what}s your teacher assigns are on Home and in your class.`}
         </p>
       </Card>
-      {attempts.length > 0 && <YourAttempts labId={labId} attempts={attempts} showAssigned />}
+      {attempts.length > 0 &&
+        (isLesson(labId) ? (
+          <div className="mt-6">
+            <LessonTries lessonId={labId} done={attempts} />
+          </div>
+        ) : (
+          <YourAttempts labId={labId} attempts={attempts} showAssigned />
+        ))}
     </>
   );
 }

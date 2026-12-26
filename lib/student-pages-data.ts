@@ -21,6 +21,7 @@ import { getHomeDismissals, stillDismissed } from "@/lib/home-dismissals";
 import { createClient } from "@/lib/supabase/server";
 import { isNoteKind } from "@/lib/unit-notes";
 import { distinctClassColors } from "@/lib/student-home";
+import { lessonMark } from "@/lib/lessons/kind";
 
 // Reads for the student pages (docs/redesign-phase-6-plan.md). RLS limits
 // everything to the signed-in student: their periods, their classes'
@@ -146,6 +147,7 @@ export type StudentUpcomingItem = {
   /** The class item (activities row). */
   id: string;
   kind: "practice" | "lab";
+  lesson?: true;
   title: string;
   opensAt: string;
   unitId: string | null;
@@ -664,6 +666,7 @@ async function loadCourses(studentId: string, only: string | null): Promise<Stud
     item: {
       id: r.activity_id as string,
       kind: r.kind as "practice" | "lab",
+      ...lessonMark(r.lab_id as string | null),
       title: r.kind === "lab" ? (getLab(r.lab_id as string)?.name ?? "Lab") : String(r.title ?? ""),
       opensAt: r.opens_at as string,
       unitId: (r.unit_id as string | null) ?? null,

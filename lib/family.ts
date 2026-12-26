@@ -5,6 +5,7 @@ import { getLab } from "@/lib/labs/registry";
 import { createClient } from "@/lib/supabase/server";
 import type { FamilyClass, FamilyDueItem, FamilySkill, FamilyStudentView, LinkedStudent, MyFamily, StudentObservers } from "@/lib/family-view";
 import type { ObservedWork } from "@/lib/observer-home";
+import { lessonMark } from "@/lib/lessons/kind";
 
 export type { FamilyClass, FamilyDueItem, FamilySkill, FamilyStudentView, LinkedStudent, MyFamily };
 export { familyKindWord, splitDue } from "@/lib/family-view";
@@ -65,6 +66,7 @@ export const getFamilyStudent = cache(async (studentId: string): Promise<FamilyS
     past: all.filter((c) => !now(c.courseId)).map((c) => ({ ...c, schoolYear: years[c.courseId].school_year, closedAt: years[c.courseId].closed_at })),
     due: v.due.map((e) => ({
       kind: e.kind,
+      ...lessonMark(e.lab_id),
       id: e.id,
       title: e.kind === "lab" ? (getLab(e.lab_id ?? "")?.name ?? "Lab") : (e.title ?? ""),
       courseId: e.course_id,
@@ -89,6 +91,7 @@ export const getObservedWork = cache(async (studentId: string): Promise<Observed
   return ((data ?? []) as RawWork[]).map((w) => ({
     courseId: w.course_id,
     kind: w.kind,
+    ...lessonMark(w.lab_id),
     id: w.id,
     title: w.kind === "lab" ? (getLab(w.lab_id ?? "")?.name ?? "Lab") : (w.title ?? ""),
     dueAt: w.due_at,

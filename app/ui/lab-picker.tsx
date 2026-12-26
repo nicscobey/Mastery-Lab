@@ -10,6 +10,7 @@ import { assignWords, type AssignRow } from "@/lib/assign-words";
 import { addLabToUnit } from "@/lib/lab-actions";
 import { labRunHref, labsForPicker, labSourceLine, type LabInfo } from "@/lib/labs/registry";
 import { subjectLabel } from "@/lib/school-year";
+import { KindIcon } from "@/app/ui/kind-tag";
 
 // The lab picker (docs/redesign-phase-7-plan.md §1, decision 9): the STEMwise
 // catalog filtered to the class's subject, with Show all labs. Preview opens
@@ -20,6 +21,7 @@ import { subjectLabel } from "@/lib/school-year";
 // the ticked periods in the same step.
 
 export function LabPicker({
+  lessons = false,
   courseId,
   unitId,
   unitTitle,
@@ -30,6 +32,8 @@ export function LabPicker({
   onDone,
   onAdded,
 }: {
+  /** Lessons in place of labs. */
+  lessons?: boolean;
   courseId: string;
   /** Null = No unit. */
   unitId: string | null;
@@ -43,6 +47,7 @@ export function LabPicker({
   /** Added without assigning it (assigning says so itself). */
   onAdded?: (name: string) => void;
 }) {
+  const what = lessons ? "lesson" : "lab";
   const ofSubject = labsForPicker(subject, false, catalog);
   // With no lab in the class's subject yet, start with every lab.
   const [showAll, setShowAll] = useState(ofSubject.length === 0);
@@ -69,10 +74,10 @@ export function LabPicker({
       const result = await addLabToUnit(courseId, unitId, formData);
       setAdding(null);
       const ids = result?.assignedIds ?? [];
-      if (ids.length) assigned(`Lab added and assigned to ${ids.length} ${ids.length === 1 ? "period" : "periods"}`, ids);
+      if (ids.length) assigned(`${lessons ? "Lesson" : "Lab"} added and assigned to ${ids.length} ${ids.length === 1 ? "period" : "periods"}`, ids);
       if (result?.error) setError(result.error);
       else {
-        if (!ids.length) onAdded?.(catalog.find((l) => l.id === formData.get("labId"))?.name ?? "The lab");
+        if (!ids.length) onAdded?.(catalog.find((l) => l.id === formData.get("labId"))?.name ?? `The ${what}`);
         onDone();
       }
     });
@@ -90,11 +95,16 @@ export function LabPicker({
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h2 id="lab-picker-title" className="text-base font-semibold text-slate-900">
-            Add a lab to {unitTitle}
+            Add a {what} to {unitTitle}
           </h2>
           <p className="mt-0.5 text-sm text-slate-600">
-            {showAll ? "Every STEMwise lab." : `STEMwise labs for ${subjectLabel(subject)}.`} Preview one to see it as a
-            student does; nothing is saved.
+            {lessons ? (
+              "Each one teaches a topic, practices it with the student, then asks six questions. Play it yourself first; nothing is saved."
+            ) : (
+              <>
+                {showAll ? "Every STEMwise lab." : `STEMwise labs for ${subjectLabel(subject)}.`} Preview one to see it as a student does; nothing is saved.
+              </>
+            )}
           </p>
         </div>
         <div className="flex items-center gap-4">
@@ -106,7 +116,7 @@ export function LabPicker({
               className="accent-brand-600"
               data-testid="lab-picker-show-all"
             />
-            Show all labs
+            Show all {what}s
           </label>
           <button type="button" onClick={onDone} className={secondaryButtonClass}>
             Close
@@ -117,6 +127,7 @@ export function LabPicker({
       <div className="mt-4">
         <AssignNow
           kind="lab"
+          lesson={lessons}
           periods={periods}
           assign={assign}
           onAssignChange={setAssign}
@@ -134,7 +145,7 @@ export function LabPicker({
 
       {labs.length === 0 ? (
         <p className="mt-4 empty-state px-4 py-5 text-sm">
-          No STEMwise labs for {subjectLabel(subject)} yet. Turn on Show all labs to see the others.
+          No STEMwise {what}s for {subjectLabel(subject)} yet. Turn on Show all {what}s to see the others.
         </p>
       ) : (
         <ul className="mt-4 grid gap-4 md:grid-cols-2">
@@ -148,7 +159,13 @@ export function LabPicker({
                 data-testid="lab-picker-card"
                 data-available={ready}
               >
-                <LabPicture lab={lab} className="w-24 shrink-0" />
+                {lessons ? (
+                  <span className="flex w-24 shrink-0 items-center justify-center bg-brand-600 text-white">
+                    <KindIcon kind="lesson" className="size-10" />
+                  </span>
+                ) : (
+                  <LabPicture lab={lab} className="w-24 shrink-0" />
+                )}
                 <div className="flex min-w-0 flex-1 flex-col gap-2 p-4">
                   <div>
                     <p className="flex flex-wrap items-center gap-2 font-semibold text-slate-900">
@@ -156,7 +173,7 @@ export function LabPicker({
                       {!ready && <StatusBadge tone="slate">Coming soon</StatusBadge>}
                     </p>
                     <p className="text-xs text-slate-500">
-                      {lab.unit} · {labSourceLine(lab)}
+                      {lab.unit} · {lessons ? `about ${lab.minutes} min` : labSourceLine(lab)}
                       {showAll && lab.subject !== subject ? ` · ${subjectLabel(lab.subject)}` : ""}
                     </p>
                   </div>
@@ -169,7 +186,7 @@ export function LabPicker({
                         rel="noopener"
                         className={secondaryButtonClass}
                       >
-                        Preview
+                        {lessons ? "Play it" : "Preview"}
                       </a>
                       {ready && (
                         <button

@@ -11,6 +11,7 @@ import type { GroupSet } from "@/lib/groups";
 import type { ListWork } from "@/lib/list-work";
 import { giveWork } from "@/lib/who-actions";
 import { shortNames, students as count, type Kid } from "@/lib/who";
+import { shownKind } from "@/lib/lessons/kind";
 
 // "Give these 5 some work" on a list (docs/some-students-design.md §4). Work
 // the period has already goes to them at once. Work it doesn't have yet opens
@@ -64,12 +65,12 @@ export function GiveListWork({ courseId, set, period, kids, work, onClose }: { c
           </p>
         )}
         {work.length === 0 ? (
-          <p className="text-slate-600">This class has no practice, assessments, hand-ins, videos or labs yet. Add some in Units.</p>
+          <p className="text-slate-600">This class has no practice, assessments, hand-ins, videos, lessons or labs yet. Add some in Units.</p>
         ) : (
           <ul className="divide-y divide-itemline border-y border-itemline">
             {shown.map((w) => (
               <li key={w.key} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2">
-                <KindTag kind={w.kind} testKind={w.testKind} />
+                <KindTag kind={shownKind(w)} testKind={w.testKind} />
                 <span className="min-w-0 flex-1 font-semibold [overflow-wrap:anywhere]">{w.title}</span>
                 {w.assignmentId ? (
                   <button type="button" className={smallPrimaryButtonClass} disabled={busy !== null} aria-busy={busy === w.key} aria-label={`Give ${w.title}`} onClick={() => void give(w)}>

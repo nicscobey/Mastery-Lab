@@ -29,6 +29,7 @@ const DEFAULT_QUESTIONS_PER_ATTEMPT = 10;
 
 export function AssignNow({
   kind,
+  lesson = false,
   periods,
   assign,
   onAssignChange,
@@ -37,6 +38,8 @@ export function AssignNow({
   defaultCategoryId = null,
 }: {
   kind: "lab" | "practice";
+  /** Of the labs, a lesson: finishing it is the usual grade. */
+  lesson?: boolean;
   /** The periods that can have it (live ones that don't yet). */
   periods: { id: string; label: string }[];
   assign: boolean;
@@ -50,7 +53,7 @@ export function AssignNow({
   const id = useId();
   const [chosen, setChosen] = useState<string[]>([]);
   const [practiceGraded, setGraded] = useState(true);
-  const [grading, setGrading] = useState<LabGrading>("score");
+  const [grading, setGrading] = useState<LabGrading>(lesson ? "completion" : "score");
   const graded = kind === "lab" ? grading !== "none" : practiceGraded;
   const [opensNow, setOpensNow] = useState(true);
   const [dates, setDates] = useState<{ opensAt: string | null; dueAt: string | null }>({ opensAt: null, dueAt: null });
@@ -122,7 +125,7 @@ export function AssignNow({
 
           {kind === "lab" ? (
             <>
-              <LabGradingChoice grading={grading} onChange={setGrading} />
+              <LabGradingChoice grading={grading} onChange={setGrading} lesson={lesson} />
               {graded && categories.length > 0 && (
                 <label className="block text-sm font-medium text-slate-700">
                   Grade category

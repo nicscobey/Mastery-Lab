@@ -151,7 +151,7 @@ function LookRow({ l, studentId, action }: { l: Look; studentId: string; action:
   return (
     <li className="flex items-start justify-between gap-3 px-4 py-3" data-testid="look">
       <div className="flex min-w-0 gap-3">
-        <span className="pt-0.5 text-navy">{l.type === "drop" ? <DownIcon /> : <KindIcon kind={l.kind === "quiz" ? "test" : l.kind} />}</span>
+        <span className="pt-0.5 text-navy">{l.type === "drop" ? <DownIcon /> : <KindIcon kind={l.lesson ? "lesson" : l.kind === "quiz" ? "test" : l.kind} />}</span>
         <div className="min-w-0">
           <Link href={l.type === "drop" || l.graded ? grades : familyClassPath(studentId, l.courseId)} className={rowLink}>
             {l.type === "drop" ? `${l.course} grade went down ${l.by}%` : l.title}
@@ -174,7 +174,7 @@ function LookRow({ l, studentId, action }: { l: Look; studentId: string; action:
                   </>
                 )}
               </p>
-              {l.canHandIn !== null && <p className="mt-0.5 text-slate-900">{l.canHandIn ? "Can still be handed in" : "Can’t be handed in anymore"}</p>}
+              {l.canHandIn !== null && <p className="mt-0.5 text-slate-900">{l.canHandIn ? (l.lesson ? "Can still be finished" : "Can still be handed in") : l.lesson ? "Can’t be finished anymore" : "Can’t be handed in anymore"}</p>}
             </>
           )}
         </div>
