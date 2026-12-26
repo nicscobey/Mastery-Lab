@@ -82,7 +82,8 @@ test("1. finds a class by its name or its teacher", async ({ page }) => {
   await page.getByRole("searchbox", { name: "Find a class" }).fill("");
   await page.getByLabel("Teacher", { exact: true }).selectOption({ label: oseiName });
   await expect(page.getByTestId("classes-count")).toHaveText("1 class");
-  // In the address: a reload keeps it.
+  // In the address, once the list has caught up: a reload keeps it.
+  await expect(page).toHaveURL(/[?&]teacher=/);
   await page.reload();
   await expect(list).toContainText(osei.courseName);
   await page.getByRole("searchbox", { name: "Find a class" }).fill("nothing like this");

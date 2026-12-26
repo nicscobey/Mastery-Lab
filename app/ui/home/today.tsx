@@ -34,7 +34,7 @@ export function TodayPanel({ periods, work, order }: { periods: DayPeriod[]; wor
       {shown.length === 0 ? (
         <EmptyLine>No classes today.</EmptyLine>
       ) : (
-        <RowList>
+        <RowList drawing={!now}>
           {shown.map((p) => {
             const on = Boolean(now && p.startsAt && p.endsAt && Date.parse(p.startsAt) <= t && t < Date.parse(p.endsAt));
             const items = now ? worksToday(work, p.periodId, now) : [];

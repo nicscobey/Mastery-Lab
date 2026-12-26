@@ -59,9 +59,18 @@ export function SubHead({ children }: { children: React.ReactNode }) {
   return <h3 className="border-b border-itemline bg-weekgray px-4 py-1.5 text-sm font-bold text-navy shadow-[inset_0_-2px_0_var(--color-greenline)]">{children}</h3>;
 }
 
-export function RowList({ children, testId }: { children: React.ReactNode; testId?: string }) {
+export function RowList({
+  children,
+  testId,
+  drawing,
+}: {
+  children: React.ReactNode;
+  testId?: string;
+  /** Its rows depend on the viewer's day and may still change: what's below waits (app/globals.css, data-drawing). */
+  drawing?: boolean;
+}) {
   return (
-    <ul className="divide-y divide-slate-200 text-sm" data-testid={testId}>
+    <ul className="divide-y divide-slate-200 text-sm" data-testid={testId} data-drawing={drawing ? "" : undefined}>
       {children}
     </ul>
   );

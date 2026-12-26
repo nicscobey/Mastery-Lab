@@ -38,6 +38,14 @@ Branch `claude/many-schools`. Review and hand test: `docs/review/many-schools.md
 - For today's school nothing changes, except "Your school" in Admin.
 - **Needs your yes to go live.** No school is added or invited by it.
 
+# Teacher Home holds still at weekends (Dec 25, 2026): not live yet
+
+Branch `claude/project-thread-en1ulm`. Review: `docs/review/home-weekend-jump.md`.
+No migration.
+
+- At a weekend, what's below "Today" jumped as the page loaded. It doesn't now.
+- The two unreliable tests from release 16 are steadier.
+
 # Density lab hand test and fixes (Dec 24, 2026): live
 
 Branch `claude/project-thread-lnge41`. Review: `docs/review/density-hand-test.md`.

@@ -10,7 +10,9 @@ import { seed } from "./seed-data";
 // a student and their observer looking back at one that has ended, on accounts
 // of its own (e2e/school-years-fixture.mjs). Only LAST year is closed: every
 // other spec's classes are this year's.
-test.describe.configure({ mode: "serial" });
+// Most of these sign in two or three times, which alone can pass the usual
+// minute on a busy Mac.
+test.describe.configure({ mode: "serial", timeout: 120_000 });
 
 type Who = "admin" | "teacher" | "student" | "observer";
 type Made = Record<Who, string> & { anaId: string; teacherName: string; className: string; year: string; last: string; oldId: string; newId: string; quizId: string; quizGiven: string; handInId: string };

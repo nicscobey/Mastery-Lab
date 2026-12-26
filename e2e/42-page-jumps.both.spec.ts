@@ -74,6 +74,31 @@ for (const who of ["teacher", "student"] as const)
       });
   });
 
+// Teacher Home's "Today" depends on the day: with no bell times, every class
+// shows on a weekday and none at a weekend. Both, whatever day this runs. The
+// day is a past one, so the sign-in hasn't run out.
+const lastDay = (weekday: number) => {
+  const d = new Date();
+  d.setDate(d.getDate() - (((d.getDay() - weekday + 7) % 7) || 7));
+  d.setHours(12, 0, 0, 0);
+  return d;
+};
+test.describe("teacher Home on any day", () => {
+  for (const [day, weekday, width] of [["Saturday", 6, 1280], ["Saturday", 6, 390], ["Wednesday", 3, 1280]] as const)
+    test.describe(`${width} wide`, () => {
+      test.use({ storageState: authFile("teacher"), viewport: { width, height: 3000 } });
+      test(`${day}: nothing moves while the page wakes up on a slow computer`, async ({ page, context, browserName }) => {
+        test.skip(browserName !== "chromium", "only Chromium reports page jumps and can be slowed down");
+        test.setTimeout(120_000);
+        await page.clock.setFixedTime(lastDay(weekday));
+        await holdsStill(page, context, "/");
+        const today = page.getByTestId("home-today");
+        if (day === "Saturday") await expect(today).toContainText("No classes today.");
+        else await expect(today.getByTestId("today-period").first()).toBeVisible();
+      });
+    });
+});
+
 // Dates come in late too, and lines wrap most on a phone: a blank of the date's width holds their place (app/ui/local-time.tsx).
 test.describe("phone width", () => {
   for (const [who, name, url] of [
