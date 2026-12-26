@@ -36,7 +36,7 @@ uniform float uRoughness;
 uniform float uSheen;
 // centroid: never carried on past the shape's edge, which left dark specks there.
 centroid varying vec3 vLit;
-varying float vAlong;
+varying vec3 vSeen;
 ${SURROUNDINGS}
 // The same soft highlight as MeshStandardMaterial's.
 vec3 lit(IncidentLight light, vec3 n, vec3 toEye) {
@@ -58,7 +58,7 @@ void main() {
   #include <begin_vertex>
   #include <skinning_vertex>
   #include <project_vertex>
-  vAlong = position.y;
+  vSeen = -mvPosition.xyz;
   vec3 n = normalize(transformedNormal);
   vec3 toEye = normalize(-mvPosition.xyz);
   vec3 world = normalize((vec4(n, 0.0) * viewMatrix).xyz);
@@ -81,7 +81,7 @@ void main() {
   #endif
 }`;
 
-/** `pixel` sets `alpha`, or discards; `vAlong` is how far up the shape it is (y). */
+/** `pixel` sets `alpha`, or discards; `vSeen` is the way from there to the eye, seen by the camera (z: how deep it is). */
 export function dimMaterial(look: { color: string; roughness: number; sheen: number }, uniforms: Record<string, THREE.IUniform>, pars: string, pixel: string, options: THREE.ShaderMaterialParameters = {}) {
   return new THREE.ShaderMaterial({
     ...options,
@@ -91,7 +91,7 @@ export function dimMaterial(look: { color: string; roughness: number; sheen: num
     vertexShader: VERTEX,
     fragmentShader: /* glsl */ `
 centroid varying vec3 vLit;
-varying float vAlong;
+varying vec3 vSeen;
 ${pars}
 void main() {
   float alpha = 1.0;

@@ -253,8 +253,9 @@ replaced by the flask's declared `mouth` port.
 
 **Where the arms come from** (Nic, 2026-12-25; every lab): the student is
 looking through their own eyes, so the left arm always comes from the lower
-left corner of the screen and the right arm from the lower right. An arm may
-fade out on the way when its hand is far off. A lab never aims an arm
+left corner of the screen and the right arm from the lower right. Only a short
+piece of arm shows: it fades out from the wrist in a simple gradient, the same
+in every lab (Nic, 2026-12-26; `FADE_TO` in `first-person.tsx`). A lab never aims an arm
 itself: each frame, once the hand is placed, its hands component calls
 `reachRound` (`shell/hands/reach.ts`: turns the hand round what it holds, as
 far as the grip's `turn` allows) and `pointArm` (`first-person.tsx`: runs the

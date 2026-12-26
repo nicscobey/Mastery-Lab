@@ -51,7 +51,7 @@ const placed = (g: FittedGrip, at: THREE.Vector3, q: THREE.Quaternion) => {
 };
 
 test("arms: each runs from its hand to its own lower corner of the screen, whichever way the hand faces", () => {
-  const out = { q: new THREE.Quaternion(), length: 0, fade: 0, show: 1, near: 1 };
+  const out = { q: new THREE.Quaternion(), length: 0, seen: new THREE.Vector3(), show: 1, near: 1 };
   for (const aspect of [0.5, 1.6, 2.4]) {
     for (const camera of [cameraAt([0.02, 0.66, 1.92], [0.02, 0.3, -0.08], aspect), cameraAt([0, 0.27, 0.6], [-0.02, 0.15, 0], aspect)]) {
       for (const side of ["left", "right"] as Side[]) {

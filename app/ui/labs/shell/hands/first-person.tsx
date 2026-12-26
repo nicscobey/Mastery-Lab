@@ -132,7 +132,7 @@ export function HandModel({ side, gloved, plain = false, arm, curl, target }: { 
           {gloved && <mesh scale={[0.0187, 1, 0.0266]} geometry={WRIST_PART} material={material} />}
           <group ref={slot(arm, "forearm")} position={[0, WRIST_LENGTH, 0]}>
             {gloved && <mesh scale={[0.0195, 1, 0.0275]} geometry={FOREARM} material={material} />}
-            <mesh ref={slot(arm, "sleeve")} position={[0.002, SLEEVE_FROM, 0]} geometry={plain ? DIM_SLEEVE : SLEEVE} material={(plain ? DIM_SLEEVES : SLEEVES)[side]} />
+            <mesh ref={slot(arm, "sleeve")} position={[0.002, SLEEVE_FROM, 0]} geometry={SLEEVE} material={(plain ? DIM_SLEEVES : SLEEVES)[side]} renderOrder={SLEEVE_ORDER} />
           </group>
         </group>
       </group>
@@ -142,39 +142,39 @@ export function HandModel({ side, gloved, plain = false, arm, curl, target }: { 
 
 /** Where the sleeve starts, past the wrist (hand space). */
 const SLEEVE_FROM = 0.03;
-/** The sleeve, one unit long (stretched to the arm's length by pointArm), widening toward the elbow. */
-const SLEEVE = new THREE.CylinderGeometry(0.05, 0.036, 1, 32).translate(0, 0.5, 0);
-/** The same, with rings along it for the light to be worked out at (dim-light.ts). */
-const DIM_SLEEVE = new THREE.CylinderGeometry(0.05, 0.036, 1, 32, 16).translate(0, 0.5, 0);
-/** How far each sleeve fades out on its way to the corner (0: solid, 1: faded), set each frame by pointArm. */
-const SLEEVE_FADE = { left: { value: 0 }, right: { value: 0 } };
-/** And how much of the whole sleeve shows (0: hidden, 1: all of it). */
-const SLEEVE_SHOW = { left: { value: 1 }, right: { value: 1 } };
-/** Shares of the sleeve's length: solid up to FROM, then a smooth fade, gone by TO (short of its end). */
-const FADE_FROM = 0.2;
-const FADE_TO = 0.97;
-const sleeveAlpha = (along: string) => `uSleeveShow * mix(1.0, 1.0 - smoothstep(${FADE_FROM.toFixed(2)}, ${FADE_TO.toFixed(2)}, ${along}), uSleeveFade)`;
-function sleeveMaterial(fade: { value: number }, show: { value: number }) {
+/** The sleeve, one unit long (stretched to the arm's length by pointArm), widening toward the elbow, with rings along it for its light to be worked out at (dim-light.ts). */
+const SLEEVE = new THREE.CylinderGeometry(0.05, 0.036, 1, 32, 16).translate(0, 0.5, 0);
+/** Drawn after everything else that's see-through: the light, glass and water behind it show through as it fades. */
+const SLEEVE_ORDER = 8;
+/**
+ * How much of the arm shows (Nic, 2026-12-26): a simple gradient from the
+ * wrist, in every lab; a whole arm drawn to its corner looked far too long.
+ * It's solid up to FROM, just past the cuff, and gone by TO, a hand's length
+ * on. They're measured across the picture from the wrist (in hand space
+ * meters), so it's as short when it comes toward the student as from the side.
+ */
+const FADE_FROM = 0.06;
+const FADE_TO = 0.2;
+/** For each arm: where its wrist is in the picture (x and y over depth) and its depth in hand space, then how much of the sleeve shows (0 … 1). Set each frame by pointArm. */
+const SLEEVE_AT = { left: { value: new THREE.Vector4(0, 0, 1, 1) }, right: { value: new THREE.Vector4(0, 0, 1, 1) } };
+/** `seen` is the pixel's place from the camera (z: its depth). */
+const sleeveAlpha = (seen: string) => `uSleeve.w * (1.0 - smoothstep(${FADE_FROM.toFixed(3)}, ${FADE_TO.toFixed(3)}, distance(${seen}.xy / ${seen}.z, uSleeve.xy) * uSleeve.z))`;
+function sleeveMaterial(at: { value: THREE.Vector4 }) {
   // alphaTest: where it's faded away it's not drawn at all (no depth either).
   const m = new THREE.MeshStandardMaterial({ color: "#eef1f4", roughness: 0.85, transparent: true, alphaTest: 0.01 });
   m.onBeforeCompile = (shader) => {
-    shader.uniforms.uSleeveFade = fade;
-    shader.uniforms.uSleeveShow = show;
-    shader.vertexShader = "varying float vSleeveY;\n" + shader.vertexShader.replace("#include <begin_vertex>", "#include <begin_vertex>\nvSleeveY = position.y;");
+    shader.uniforms.uSleeve = at;
     shader.fragmentShader =
-      "uniform float uSleeveFade;\nuniform float uSleeveShow;\nvarying float vSleeveY;\n" +
-      shader.fragmentShader.replace(
-        "#include <color_fragment>",
-        `#include <color_fragment>\ndiffuseColor.a *= ${sleeveAlpha("vSleeveY")};`,
-      );
+      "uniform vec4 uSleeve;\n" +
+      shader.fragmentShader.replace("#include <color_fragment>", `#include <color_fragment>\ndiffuseColor.a *= ${sleeveAlpha("vViewPosition")};`);
   };
   m.customProgramCacheKey = () => "lab-sleeve";
   return m;
 }
-const SLEEVES = { left: sleeveMaterial(SLEEVE_FADE.left, SLEEVE_SHOW.left), right: sleeveMaterial(SLEEVE_FADE.right, SLEEVE_SHOW.right) };
-const dimSleeve = (side: Side) =>
-  dimMaterial({ color: "#eef1f4", roughness: 0.85, sheen: 0.022 }, { uSleeveFade: SLEEVE_FADE[side], uSleeveShow: SLEEVE_SHOW[side] }, "uniform float uSleeveFade;\nuniform float uSleeveShow;", `alpha = ${sleeveAlpha("vAlong")};\nif (alpha < 0.01) discard;`, { transparent: true });
-const DIM_SLEEVES = { left: dimSleeve("left"), right: dimSleeve("right") };
+const SLEEVES = { left: sleeveMaterial(SLEEVE_AT.left), right: sleeveMaterial(SLEEVE_AT.right) };
+const dimSleeve = (at: { value: THREE.Vector4 }) =>
+  dimMaterial({ color: "#eef1f4", roughness: 0.85, sheen: 0.022 }, { uSleeve: at }, "uniform vec4 uSleeve;", `alpha = ${sleeveAlpha("vSeen")};\nif (alpha < 0.01) discard;`, { transparent: true });
+const DIM_SLEEVES = { left: dimSleeve(SLEEVE_AT.left), right: dimSleeve(SLEEVE_AT.right) };
 
 // Where the hands sit in front of the camera (camera space: x right, y up,
 // −z forward). They're drawn small and close so they stay in front of
@@ -205,7 +205,7 @@ export function placement(): Record<"left" | "right", Placement> {
 /** A hand's wrist and forearm (each bent half of the way), its sleeve, and how much of the glove shows (0 … 1). */
 export type ArmSlots = { wrist: THREE.Group | null; forearm: THREE.Group | null; sleeve: THREE.Mesh | null; near: { value: number } };
 export const noArm = (): ArmSlots => ({ wrist: null, forearm: null, sleeve: null, near: { value: 1 } });
-const aimed = { q: new THREE.Quaternion(), length: 0, fade: 0, show: 1, near: 1 };
+const aimed = { q: new THREE.Quaternion(), length: 0, seen: new THREE.Vector3(), show: 1, near: 1 };
 const STRAIGHT = new THREE.Quaternion();
 /**
  * Runs a hand's forearm toward its own lower corner of the screen (reach.ts).
@@ -220,8 +220,9 @@ export function pointArm(arm: ArmSlots, side: Side, hand: THREE.Group | null, wo
   arm.near.value = aimed.near;
   arm.sleeve.scale.y = aimed.length;
   arm.sleeve.visible = aimed.show > 0.01;
-  SLEEVE_FADE[side].value = aimed.fade;
-  SLEEVE_SHOW[side].value = aimed.show;
+  // (−x: the shader looks from the pixel to the eye.)
+  const depth = Math.max(-aimed.seen.z, 1e-3);
+  SLEEVE_AT[side].value.set(-aimed.seen.x / depth, -aimed.seen.y / depth, depth / hand.scale.x, aimed.show);
 }
 
 /** Where a hand rests now: in its lower corner whatever the shape of the screen, and smaller on a narrow one (camera space). */
@@ -262,7 +263,7 @@ const armPart = (past: [number, number][]) => new THREE.LatheGeometry(
 /** From the wrist joint to where the forearm bends the rest of the way. */
 const WRIST_LENGTH = 0.034;
 const WRIST_PART = armPart([[1.04, 0.014], [1.05, WRIST_LENGTH]]);
-/** The forearm, closed at its far end too, so it never shows as an open pipe. */
-const FOREARM = armPart([[1.06, 0.012], [1.12, 0.04], [1.2, 0.07], [0.8, 0.076], [0, 0.078]]);
+/** The end of the glove, closed, just inside the cuff: short, so it doesn't show through the sleeve as that fades. */
+const FOREARM = armPart([[1.06, 0.006], [1.08, 0.014], [0.8, 0.02], [0, 0.022]]);
 useGLTF.preload("/labs/hands/right.glb");
 useGLTF.preload("/labs/hands/left.glb");

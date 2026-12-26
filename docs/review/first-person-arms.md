@@ -83,10 +83,23 @@ Nic asked for arms in the labs that had none.
 stoichiometry is no slower. In the hologram labs the hands first made a picture
 take 10 to 13% longer, nearly all of it for the light on each pixel of the
 gloves and sleeve. There it's now worked out at the corners of the shapes
-instead (`shell/hands/dim-light.ts`), and looks the same: 4% longer at rest
-(atomic structure, 128 ms without hands, 134 with), 5 to 7% while holding
-something (metals). **To measure on a real graphics card before release.**
+instead (`shell/hands/dim-light.ts`), and looks the same: about 4% longer, at
+rest (atomic structure, 128 ms without hands, 134 with) and while holding
+something (metals, 145 and 151). **To measure on a real graphics card before release.**
 
 **Checked:** 389 lab unit tests, types, lint, pictures in all the labs on a
 laptop shape and some on a phone shape. **Not checked:** Safari, a real
 graphics card, the browser tests; pictures of the labs will differ on purpose.
+
+## Fifth round (2026-12-26): short arms
+
+Nic found the arm "awkwardly long" at the hologram table, and asked for a simple
+gradient that fades it out from the wrist. That replaces the long sleeve of the
+second and third rounds, in every lab. The arm still points to its own corner.
+
+- The fade is measured across the picture, so the arm is as short on a phone,
+  where it comes toward the student, as on a laptop.
+- What's behind the fading sleeve (the light, glass, water) shows through it.
+- **Checked:** every hand action in titration, density and stoichiometry on a
+  laptop shape, titration and density on a phone shape, five hologram labs, and
+  389 lab unit tests. **Not checked:** as in the fourth round.
