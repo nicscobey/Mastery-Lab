@@ -9,6 +9,7 @@ import { RELAXED, lerpPose, poseHand, type Pose } from "./hand-pose";
 import { HANDS_LAYER } from "../stage/layers";
 import type { Side } from "./grips";
 import { forearm } from "./reach";
+import { dimMaterial } from "./dim-light";
 
 // First-person hands, for every lab: the MIT-licensed WebXR "generic-hand"
 // models (public/labs/hands, see CREDITS.md), posed by bending the finger
@@ -48,7 +49,8 @@ function tuckGloveEnd(root: THREE.Object3D) {
   });
 }
 
-/** Lets the glove dissolve as it comes right up to the eyes (`near` 1 … 0), pixel by pixel, still drawn as a solid. */
+/** Lets the glove dissolve as it comes right up to the eyes (`uNear` 1 … 0), pixel by pixel, still drawn as a solid. */
+const DISSOLVE = "if (uNear < 0.999 && fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) >= uNear) discard;";
 function dissolves(m: THREE.Material, near: { value: number }) {
   m.onBeforeCompile = (shader) => {
     shader.uniforms.uNear = near;
@@ -56,14 +58,14 @@ function dissolves(m: THREE.Material, near: { value: number }) {
       "uniform float uNear;\n" +
       shader.fragmentShader.replace(
         "#include <color_fragment>",
-        "#include <color_fragment>\nif (uNear < 0.999 && fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) >= uNear) discard;",
+        `#include <color_fragment>\n${DISSOLVE}`,
       );
   };
   m.customProgramCacheKey = () => "lab-glove";
 }
 
 /** `arm` is its forearm, aimed each frame by pointArm. `curl` (read each frame, 0…1) blends the fingers from relaxed to `target`. */
-export function HandModel({ side, gloved, plain = false, arm, curl, target }: { side: "left" | "right"; gloved: boolean; /** A dim room, where the glove's fine shine wouldn't show: left out, it's quicker to draw. */ plain?: boolean; arm: ArmSlots; curl?: () => number; target?: Pose | (() => Pose) }) {
+export function HandModel({ side, gloved, plain = false, arm, curl, target }: { side: "left" | "right"; gloved: boolean; /** Gloved, in the hologram labs' dark room: lit in a quicker way that looks the same there (dim-light.ts). */ plain?: boolean; arm: ArmSlots; curl?: () => number; target?: Pose | (() => Pose) }) {
   const { scene } = useGLTF(`/labs/hands/${side}.glb`);
   const model = useMemo(() => {
     const m = cloneSkinned(scene);
@@ -73,9 +75,8 @@ export function HandModel({ side, gloved, plain = false, arm, curl, target }: { 
   }, [scene]);
   const material = useMemo(
     () => {
-      const m = gloved && plain
-        ? new THREE.MeshStandardMaterial({ color: "#4f6ad0", roughness: 0.5 })
-        : gloved
+      if (gloved && plain) return dimMaterial({ color: "#4f6ad0", roughness: 0.5, sheen: 0.037 }, { uNear: arm.near }, "uniform float uNear;", DISSOLVE);
+      const m = gloved
         ? new THREE.MeshPhysicalMaterial({ color: "#4f6ad0", roughness: 0.5, sheen: 0.7, sheenColor: new THREE.Color("#a8b8ff"), sheenRoughness: 0.45, clearcoat: 0.2, clearcoatRoughness: 0.4 })
         : new THREE.MeshPhysicalMaterial({ color: "#d8a487", roughness: 0.55, sheen: 0.35, sheenColor: new THREE.Color("#ffd2bf"), sheenRoughness: 0.6 });
       dissolves(m, arm.near);
@@ -131,7 +132,7 @@ export function HandModel({ side, gloved, plain = false, arm, curl, target }: { 
           {gloved && <mesh scale={[0.0187, 1, 0.0266]} geometry={WRIST_PART} material={material} />}
           <group ref={slot(arm, "forearm")} position={[0, WRIST_LENGTH, 0]}>
             {gloved && <mesh scale={[0.0195, 1, 0.0275]} geometry={FOREARM} material={material} />}
-            <mesh ref={slot(arm, "sleeve")} position={[0.002, SLEEVE_FROM, 0]} geometry={SLEEVE} material={SLEEVES[side]} />
+            <mesh ref={slot(arm, "sleeve")} position={[0.002, SLEEVE_FROM, 0]} geometry={plain ? DIM_SLEEVE : SLEEVE} material={(plain ? DIM_SLEEVES : SLEEVES)[side]} />
           </group>
         </group>
       </group>
@@ -143,6 +144,8 @@ export function HandModel({ side, gloved, plain = false, arm, curl, target }: { 
 const SLEEVE_FROM = 0.03;
 /** The sleeve, one unit long (stretched to the arm's length by pointArm), widening toward the elbow. */
 const SLEEVE = new THREE.CylinderGeometry(0.05, 0.036, 1, 32).translate(0, 0.5, 0);
+/** The same, with rings along it for the light to be worked out at (dim-light.ts). */
+const DIM_SLEEVE = new THREE.CylinderGeometry(0.05, 0.036, 1, 32, 16).translate(0, 0.5, 0);
 /** How far each sleeve fades out on its way to the corner (0: solid, 1: faded), set each frame by pointArm. */
 const SLEEVE_FADE = { left: { value: 0 }, right: { value: 0 } };
 /** And how much of the whole sleeve shows (0: hidden, 1: all of it). */
@@ -150,6 +153,7 @@ const SLEEVE_SHOW = { left: { value: 1 }, right: { value: 1 } };
 /** Shares of the sleeve's length: solid up to FROM, then a smooth fade, gone by TO (short of its end). */
 const FADE_FROM = 0.2;
 const FADE_TO = 0.97;
+const sleeveAlpha = (along: string) => `uSleeveShow * mix(1.0, 1.0 - smoothstep(${FADE_FROM.toFixed(2)}, ${FADE_TO.toFixed(2)}, ${along}), uSleeveFade)`;
 function sleeveMaterial(fade: { value: number }, show: { value: number }) {
   // alphaTest: where it's faded away it's not drawn at all (no depth either).
   const m = new THREE.MeshStandardMaterial({ color: "#eef1f4", roughness: 0.85, transparent: true, alphaTest: 0.01 });
@@ -161,13 +165,16 @@ function sleeveMaterial(fade: { value: number }, show: { value: number }) {
       "uniform float uSleeveFade;\nuniform float uSleeveShow;\nvarying float vSleeveY;\n" +
       shader.fragmentShader.replace(
         "#include <color_fragment>",
-        `#include <color_fragment>\ndiffuseColor.a *= uSleeveShow * mix(1.0, 1.0 - smoothstep(${FADE_FROM.toFixed(2)}, ${FADE_TO.toFixed(2)}, vSleeveY), uSleeveFade);`,
+        `#include <color_fragment>\ndiffuseColor.a *= ${sleeveAlpha("vSleeveY")};`,
       );
   };
   m.customProgramCacheKey = () => "lab-sleeve";
   return m;
 }
 const SLEEVES = { left: sleeveMaterial(SLEEVE_FADE.left, SLEEVE_SHOW.left), right: sleeveMaterial(SLEEVE_FADE.right, SLEEVE_SHOW.right) };
+const dimSleeve = (side: Side) =>
+  dimMaterial({ color: "#eef1f4", roughness: 0.85, sheen: 0.022 }, { uSleeveFade: SLEEVE_FADE[side], uSleeveShow: SLEEVE_SHOW[side] }, "uniform float uSleeveFade;\nuniform float uSleeveShow;", `alpha = ${sleeveAlpha("vAlong")};\nif (alpha < 0.01) discard;`, { transparent: true });
+const DIM_SLEEVES = { left: dimSleeve("left"), right: dimSleeve("right") };
 
 // Where the hands sit in front of the camera (camera space: x right, y up,
 // −z forward). They're drawn small and close so they stay in front of

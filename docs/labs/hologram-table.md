@@ -41,6 +41,8 @@ bench.) Real equipment can stand on the table too: `mole-conversions/table.tsx`.
   corners, and the right one holds what's dragged. A click on a pad, or turning
   the table, doesn't move them. Something new from a pad needs a grip in
   `grips.ts`, checked by `lib/labs/shell/test/hologram-grips.test.ts`.
+- **The hands are lit in a quicker way** (`shell/hands/dim-light.ts`), made for
+  this room's light. If the room's light changes, measure it again.
 - **The table turns, and the hologram goes round with it.** Drag its top, or
   Q and E. It stays where it's left. The pads and the rail stay put.
 - **Salty's paws are on the rail.** `STAND` in `room.tsx` is worked out from

@@ -80,10 +80,12 @@ Nic asked for arms in the labs that had none.
   Notebook button. A screen reader still gets all of it.
 
 **Speed:** in Chrome drawing without a graphics card (Low, 1280 x 800),
-stoichiometry is no slower. The hologram labs take about 10 to 15% longer a
-frame (atomic structure 135 ms before, 150 after). The gloves there leave out
-their fine shine, which doesn't show in the dark room. **To measure on a real
-graphics card before release.**
+stoichiometry is no slower. In the hologram labs the hands first made a picture
+take 10 to 13% longer, nearly all of it for the light on each pixel of the
+gloves and sleeve. There it's now worked out at the corners of the shapes
+instead (`shell/hands/dim-light.ts`), and looks the same: 4% longer at rest
+(atomic structure, 128 ms without hands, 134 with), 5 to 7% while holding
+something (metals). **To measure on a real graphics card before release.**
 
 **Checked:** 389 lab unit tests, types, lint, pictures in all the labs on a
 laptop shape and some on a phone shape. **Not checked:** Safari, a real
