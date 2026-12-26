@@ -102,7 +102,7 @@ function newStory(start: Run) {
   return { steps, script, salty: createGuideStore(script, start) };
 }
 
-export default function StoichLab({ onlyMode = null, keep = null, backHref = "/", seed }: { onlyMode?: LabMode | null; keep?: KeepRun | null; backHref?: string; seed?: number }) {
+export default function StoichLab({ onlyMode = null, keep = null, backHref = "/", onLeave, seed }: { onlyMode?: LabMode | null; keep?: KeepRun | null; backHref?: string; onLeave?: () => void; seed?: number }) {
   const onExit = useRef(() => {});
   const screen = useFullScreen(onExit);
   const { shell, labRef, immersive, fallback, ready, started, onReady } = screen;
@@ -352,6 +352,7 @@ export default function StoichLab({ onlyMode = null, keep = null, backHref = "/"
     begin(newRun(seed ?? newSeed(), mode), null);
   };
   const leaveLab = () => {
+    if (onlyMode) onLeave?.();
     setConfirmLeave(false);
     setReportOpen(false);
     screen.exit();

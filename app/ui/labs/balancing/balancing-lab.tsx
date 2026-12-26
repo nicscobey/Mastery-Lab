@@ -94,6 +94,6 @@ const KIT: LabKit<Stage, StageAction, Refusal, Need, Card, PartId> = {
 };
 
 export type BalancingRun = SavedRun<Stage>;
-export default function BalancingLab(props: { onlyMode?: LabMode | null; keep?: KeepRun<Stage> | null; backHref?: string; seed?: number }) {
+export default function BalancingLab(props: { onlyMode?: LabMode | null; keep?: KeepRun<Stage> | null; backHref?: string; onLeave?: () => void; seed?: number }) {
   return <GuidedLab kit={KIT} {...props} />;
 }

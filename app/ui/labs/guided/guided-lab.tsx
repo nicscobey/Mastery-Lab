@@ -70,7 +70,7 @@ function newRun<S, A extends { type: string }, R extends string, N, C, P extends
   return { seed, steps, script, salty: createGuideStore(script, bench) };
 }
 
-export function GuidedLab<S, A extends { type: string }, R extends string, N, C, P extends string>({ kit, onlyMode = null, keep = null, backHref = "/", seed }: { kit: LabKit<S, A, R, N, C, P>; onlyMode?: LabMode | null; keep?: KeepRun<S> | null; backHref?: string; seed?: number }) {
+export function GuidedLab<S, A extends { type: string }, R extends string, N, C, P extends string>({ kit, onlyMode = null, keep = null, backHref = "/", onLeave, seed }: { kit: LabKit<S, A, R, N, C, P>; onlyMode?: LabMode | null; keep?: KeepRun<S> | null; backHref?: string; onLeave?: () => void; seed?: number }) {
   type Action = A | CardAction;
   const { parts: PARTS, opening: OPENING, makeSteps } = kit;
   const onExit = useRef(() => {});
@@ -273,6 +273,7 @@ export function GuidedLab<S, A extends { type: string }, R extends string, N, C,
     setReportOpen(false);
   };
   const leaveLab = () => {
+    if (onlyMode) onLeave?.();
     setConfirmLeave(false);
     setReportOpen(false);
     screen.exit();

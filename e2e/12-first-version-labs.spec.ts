@@ -17,7 +17,7 @@ test.describe("teacher", () => {
     await unit(page, "Unit 2: Moles").getByText("+ Add to unit").click();
     await page.getByRole("button", { name: /^Lab here/ }).click();
     for (const lab of FIRST_VERSIONS) {
-      const card = page.getByTestId("lab-picker-card").filter({ has: page.getByText(lab.name, { exact: true }) });
+      const card = page.getByTestId("lab-picker-card").filter({ hasText: lab.name });
       await expect(card.getByText("Coming soon"), lab.id).toBeVisible();
       await expect(card.getByRole("link", { name: "Preview" })).toHaveAttribute("href", `/labs/${lab.id}/lab?mode=guided&preview=1`);
       await expect(card.getByTestId("lab-picker-add")).toHaveCount(0);

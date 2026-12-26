@@ -1,9 +1,8 @@
 # The molecule lab
 
 A lab for Unit 3: molecular shapes, bond polarity, molecular polarity and
-intermolecular forces (IMFs), in one run. **A first version to try, not in
-the app:** it isn't in the lab list, has no database part, and nobody can
-open it from STEMwise. It follows `unified-lab-ux.md`.
+intermolecular forces (IMFs), in one run. **A first version, for a teacher's Preview only:** it's Coming soon in the lab list,
+has no database part, and students can't open it (`docs/review/new-labs.md`). It follows `unified-lab-ux.md`.
 
 ## What it's for
 

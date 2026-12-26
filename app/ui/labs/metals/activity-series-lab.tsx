@@ -103,6 +103,6 @@ const KIT: LabKit<Stage, StageAction, Refusal, Need, Card, PartId> = {
 };
 
 export type MetalsRun = SavedRun<Stage>;
-export default function ActivitySeriesLab(props: { onlyMode?: LabMode | null; keep?: KeepRun<Stage> | null; backHref?: string; seed?: number }) {
+export default function ActivitySeriesLab(props: { onlyMode?: LabMode | null; keep?: KeepRun<Stage> | null; backHref?: string; onLeave?: () => void; seed?: number }) {
   return <GuidedLab kit={KIT} {...props} />;
 }

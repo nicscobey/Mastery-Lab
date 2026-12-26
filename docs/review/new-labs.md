@@ -1,0 +1,83 @@
+# Review: the eight new labs together (Dec 25, 2026)
+
+Branch `claude/project-thread-bzq1ut`, from `main` (`3c00da3a`) with the
+teacher Home fix (`claude/project-thread-en1ulm`). **No migration**, so there
+is no database step, and no stored score is touched.
+
+All eight are **Coming soon with a teacher's Preview**, as density is. Students
+can't open them, whatever address they type. Nic chooses which to keep.
+
+| Lab | Unit | Its own review and hand test |
+| --- | --- | --- |
+| Atomic structure | 2 | `atomic-structure-lab.md` |
+| Molecular shape, polarity and IMFs | 3 | `molecule-lab.md` |
+| Moles, particles and mass | 4 | `mole-conversions-lab.md` |
+| Balancing equations | 5 | `balancing-lab.md` |
+| Ionic equations (precipitates) | 6 | `ionic-equations-lab.md` |
+| Metals and the activity series | 6 | `activity-series-lab.md` |
+| Stoichiometry: making salt | 7 | `stoichiometry-lab-demo.md` |
+| Gas laws | 8 | `gas-laws-lab.md` |
+
+## Different from titration (needs Nic's OK, for all eight)
+
+1. **No gloved hands.** Things move by themselves.
+2. **No goggles step**, except mole conversions and stoichiometry.
+3. **Buttons as well as objects**, for everything on the bench.
+4. **Answers are on a card beside the bench**, not in the notebook, which
+   fills itself in.
+5. **One run, no trials.**
+6. **The score is the questions at the end**, not technique.
+
+Anything else a lab does differently is at the top of its own review.
+
+## To leave a lab out
+
+Take its entry out of `lib/labs/first-versions.ts` and
+`app/ui/labs/first-version-loader.tsx`. Balancing, ionic equations, activity
+series and gas laws share one page (`app/ui/labs/guided/`).
+
+## What putting them together changed
+
+- **The shared guided page had two versions**, balancing's and gas laws'. They
+  are now one, with everything each lab needs: equations with boxes, decimal
+  answers, the phone camera.
+- **Three labs had a file named `layout.ts`** (atomic structure, molecules,
+  mole conversions). Next takes that for a page's layout. Now `places.ts`.
+- **Three labs' tests** didn't know about balancing's new kind of answer.
+- **Leave lab** goes back to the lab's page, as in titration. It went to the
+  start card.
+- New: the catalog entries, one loader, and the Preview route.
+
+## Before students can use one
+
+None of these is built yet:
+
+1. Saving a student's work, and coming back to it.
+2. A migration that lets the database start it, and a score worked out by the
+   server.
+3. The score in Grades, and the report a teacher opens.
+4. Its place in the every-lab test (saving, wrong moves, finishing).
+5. Nic's hand test.
+
+## Decisions
+
+- **Units and minutes in the catalog are my guesses**, not measured.
+- **"Boyle's law" stays in the list** as a planned lab. Gas laws covers it, so
+  it could go if gas laws is kept.
+- The new Preview is stricter than density's: a student can't open one in a
+  development build either.
+
+## Checks
+
+RESULTS
+
+## Hand test
+
+1. As a teacher, open a class's Units, **+ Add to unit**, then **Lab here**.
+   The eight labs say Coming soon, each with a Preview and no Add. Is the list
+   too long?
+2. Press **Preview** on Gas laws. Does it feel like the same lab room as
+   titration?
+3. Open the Menu and choose **Leave lab**. You land on the lab's page.
+4. Do the same for the other labs you're thinking of keeping, with each one's
+   own hand test.

@@ -1,8 +1,7 @@
 # Balancing equations, the lab
 
-A lab for Unit 5's balancing notes, in one run. **A first version to try, not
-in the app:** it isn't in the lab list, has no database part, and nobody can
-open it from STEMwise. It follows `unified-lab-ux.md`, on the guided page made
+A lab for Unit 5's balancing notes, in one run. **A first version, for a teacher's Preview only:** it's Coming soon in the lab list,
+has no database part, and students can't open it (`docs/review/new-labs.md`). It follows `unified-lab-ux.md`, on the guided page made
 for the Unit 6 labs (branch `unit-6-labs`).
 
 ## What it's for

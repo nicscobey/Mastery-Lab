@@ -266,7 +266,7 @@ Built on the pure core above, in the shared room. It follows Nic's Unit 7
 notes (mole tables, limiting reactants, percent yield) and the rules from
 Nic's lessons: show it, do it together, then alone; help tells and names the
 actual mistake; arrows run from each number to where it's used next. It's
-playable on its own page, not in the app.
+Coming soon in the lab list, for a teacher's Preview only.
 
 | Part | At the bench | On the card |
 |---|---|---|

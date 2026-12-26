@@ -28,6 +28,15 @@ Each has a recommended answer in the place named.
 10. **Density lab, percent error:** should an answer with one significant
     figure (0.1 %) get full credit? `docs/review/density-hand-test.md`.
 
+# The eight new labs together (Dec 25, 2026): not live, for a teacher's Preview only
+
+Branch `claude/project-thread-bzq1ut`, which also has the teacher Home fix below.
+Review and hand test: `docs/review/new-labs.md`. No migration.
+
+- Atomic structure, polarity and IMFs, mole conversions, balancing, ionic
+  equations, activity series, stoichiometry and gas laws, all Coming soon.
+- Students can't open them. Which to keep is Nic's choice.
+
 # Teacher Home holds still at weekends (Dec 25, 2026): not live yet
 
 Branch `claude/project-thread-en1ulm`. Review: `docs/review/home-weekend-jump.md`.
@@ -45,11 +54,6 @@ No migration, no scoring change.
   are fixed. The label and sleeve fixes also apply to titration.
 - **One question:** full credit for a percent error with one significant
   figure (0.1 %)? Recommended: yes, under 1 %.
-
-# Balancing equations lab, first version (Dec 25, 2026): to try, not in the app
-
-Branch `claude/project-thread-122qdm`. Review and hand test:
-`docs/review/balancing-lab.md`.
 
 # The density lab, brought up to titration (Dec 24, 2026): live in Preview
 

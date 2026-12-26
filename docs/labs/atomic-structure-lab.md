@@ -1,9 +1,8 @@
 # The atomic structure lab
 
 A third lab, for Unit 2, day 1 (Atomic Structure) and day 2's isotopes and
-atomic mass. **A first version to try,
-not in the app:** it isn't in the lab list, has no database part, and nobody
-can open it from STEMwise. It follows `unified-lab-ux.md`.
+atomic mass. **A first version, for a teacher's Preview only:** it's Coming soon in the lab list,
+has no database part, and students can't open it (`docs/review/new-labs.md`). It follows `unified-lab-ux.md`.
 
 ## What it's for
 

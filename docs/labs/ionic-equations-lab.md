@@ -1,8 +1,7 @@
 # The ionic equations lab
 
-A lab for Unit 6: precipitates and net ionic equations, in one run. **A
-first version to try, not in the app:** it isn't in the lab list, has no
-database part, and nobody can open it from STEMwise. It follows
+A lab for Unit 6: precipitates and net ionic equations, in one run. **A first version, for a teacher's Preview only:** it's Coming soon in the lab list,
+has no database part, and students can't open it (`docs/review/new-labs.md`). It follows
 `unified-lab-ux.md`. `reaction-types-lab.md` is an older plan for a
 different lab (telling reaction types apart).
 

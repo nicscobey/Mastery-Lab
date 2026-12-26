@@ -1,6 +1,7 @@
 "use client";
 
 import dynamic from "next/dynamic";
+import { useRouter } from "next/navigation";
 import type { ComponentType } from "react";
 import type { FirstVersionId } from "@/lib/labs/first-versions";
 import { labPageHref, type LabMode } from "@/lib/labs/registry";
@@ -9,7 +10,7 @@ import { labPageHref, type LabMode } from "@/lib/labs/registry";
 // Preview only, so nothing is saved (`keep` is left out). Each is fetched when
 // it's opened, and runs in the browser only (WebGL).
 
-type Lab = ComponentType<{ onlyMode?: LabMode | null; backHref?: string }>;
+type Lab = ComponentType<{ onlyMode?: LabMode | null; backHref?: string; onLeave?: () => void }>;
 
 const Loading = () => (
   <div className="flex min-h-0 flex-1 items-center justify-center rounded-xl border border-slate-200 bg-slate-900 text-sm text-slate-300">
@@ -31,5 +32,6 @@ const LABS: Record<FirstVersionId, Lab> = {
 
 export function FirstVersionLoader({ id, mode }: { id: FirstVersionId; mode: LabMode | null }) {
   const Lab = LABS[id];
-  return <Lab onlyMode={mode} backHref={labPageHref(id)} />;
+  const router = useRouter();
+  return <Lab onlyMode={mode} backHref={labPageHref(id)} onLeave={() => router.push(labPageHref(id))} />;
 }

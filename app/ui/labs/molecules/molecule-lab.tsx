@@ -85,7 +85,7 @@ const FREE_ATOMS: readonly El[] = ["H", "C", "F", "Cl", "K"];
 const NO_ATOMS: readonly El[] = [];
 const WARMING_MS = 2400;
 
-export default function MoleculeLab({ onlyMode = null, keep = null, backHref = "/", seed }: { onlyMode?: LabMode | null; keep?: KeepRun | null; backHref?: string; seed?: number }) {
+export default function MoleculeLab({ onlyMode = null, keep = null, backHref = "/", onLeave, seed }: { onlyMode?: LabMode | null; keep?: KeepRun | null; backHref?: string; onLeave?: () => void; seed?: number }) {
   const onExit = useRef(() => {});
   const screen = useFullScreen(onExit);
   const { shell, labRef, immersive, fallback, ready, started, onReady } = screen;
@@ -329,6 +329,7 @@ export default function MoleculeLab({ onlyMode = null, keep = null, backHref = "
     setReportOpen(false);
   };
   const leaveLab = () => {
+    if (onlyMode) onLeave?.();
     setConfirmLeave(false);
     setReportOpen(false);
     screen.exit();

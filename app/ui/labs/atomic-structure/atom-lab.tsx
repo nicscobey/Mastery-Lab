@@ -77,7 +77,7 @@ function newRun(seed: number, bench: Bench) {
 }
 const dishOf = (at: string | undefined): Particle | null => PARTICLES.find((p) => DISH_IDS[p] === at) ?? null;
 
-export default function AtomLab({ onlyMode = null, keep = null, backHref = "/", seed }: { onlyMode?: LabMode | null; keep?: KeepRun | null; backHref?: string; seed?: number }) {
+export default function AtomLab({ onlyMode = null, keep = null, backHref = "/", onLeave, seed }: { onlyMode?: LabMode | null; keep?: KeepRun | null; backHref?: string; onLeave?: () => void; seed?: number }) {
   const onExit = useRef(() => {});
   const screen = useFullScreen(onExit);
   const { shell, labRef, immersive, fallback, ready, started, onReady } = screen;
@@ -271,6 +271,7 @@ export default function AtomLab({ onlyMode = null, keep = null, backHref = "/", 
     setReportOpen(false);
   };
   const leaveLab = () => {
+    if (onlyMode) onLeave?.();
     setConfirmLeave(false);
     setReportOpen(false);
     screen.exit();
