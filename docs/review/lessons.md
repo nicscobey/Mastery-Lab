@@ -1,7 +1,8 @@
 # Lessons: the first two (Dec 26, 2026)
 
 **Not live.** Branch `claude/lessons`, with `main` (`d84ecd5e`, the eight new
-labs) merged in.
+labs) and the canceled changes fix (`docs/review/canceled-changes.md`, no
+migration) merged in.
 
 A new kind of assignment that teaches, practices and then checks. The first two
 are **Mole ratios** and **Balancing equations**. How it's built:

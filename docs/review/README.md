@@ -39,6 +39,14 @@ Branch `claude/lessons`, on the live site's code. One migration, database first
 - Before students use them: two balancing shortcuts and the balancing order to
   check against how it's taught.
 
+# Canceled changes stay canceled (Dec 26, 2026): not live
+
+Branch `claude/canceled-changes`. Review and hand test: `docs/review/canceled-changes.md`.
+No migration.
+
+- Cancel now clears the kept copy before the changes leave the page, so a quick
+  reload can't bring them back.
+
 # Density: one figure is enough for a small percent error (Dec 25, 2026): live
 
 Branch `claude/project-thread-lnge41`, on top of the eight new labs below.
