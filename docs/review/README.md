@@ -28,7 +28,7 @@ Each has a recommended answer in the place named.
 10. **Density lab, percent error:** should an answer with one significant
     figure (0.1 %) get full credit? `docs/review/density-hand-test.md`.
 
-# Density lab hand test and fixes (Dec 24, 2026): ready to look at
+# Density lab hand test and fixes (Dec 24, 2026): live
 
 Branch `claude/project-thread-lnge41`. Review: `docs/review/density-hand-test.md`.
 No migration, no scoring change.

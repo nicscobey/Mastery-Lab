@@ -1,5 +1,8 @@
 # Review: density lab, hand test and fixes (Dec 24, 2026)
 
+**Live since Dec 25, 2026** (`d163f52e`): the density lab in a teacher's Preview, and the label
+and sleeve fixes in titration too. The percent error question below is still open.
+
 Branch `claude/project-thread-lnge41`. No migration. No change to scoring
 or to saved attempts. Density stays Coming soon for students.
 
@@ -39,6 +42,9 @@ changes scoring, so it is not done.
 On 8d921141 (only this file changed after it):
 
 - Online: [run 51741034397](https://github.com/nicscobey/mastery-lab/actions/runs/51741034397),
+  every job green, 951 passed, 0 failed.
+- Online, on the version that went live (`d163f52e`):
+  [run 51746309697](https://github.com/nicscobey/mastery-lab/actions/runs/51746309697),
   every job green, 951 passed, 0 failed.
 - On the Mac (the 3D labs, and the photo hand-ins in WebKit): 76 passed,
   0 failed.
