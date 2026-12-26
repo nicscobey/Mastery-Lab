@@ -1,8 +1,8 @@
 # Lessons: the first two (Dec 26, 2026)
 
 **Not live.** Branch `claude/lessons`, with `main` (`d84ecd5e`, the eight new
-labs) and the canceled changes fix (`docs/review/canceled-changes.md`, no
-migration) merged in.
+labs) and two small fixes merged in, neither with a migration:
+`docs/review/canceled-changes.md` and `docs/review/admin-search-click.md`.
 
 A new kind of assignment that teaches, practices and then checks. The first two
 are **Mole ratios** and **Balancing equations**. How it's built:
@@ -80,10 +80,13 @@ lesson list.
 - **Both lessons played from start to end** signed in, right and wrong answers,
   on a computer and at a phone's width, with leaving, reloading, a second tab,
   redo and practice.
-- **Still to run:** GitHub's checks (WebKit too), and the Mac-only tests.
+- **On the Mac** (`f1b5e4c2`): Mac-only 100 passed, 0 failed; the lessons tests in
+  Chromium and WebKit, 14 of 14; `81-save-changes` in WebKit, 14 of 14.
+- **GitHub's first run** (`f1b5e4c2`) had two failures: a lessons test typed an
+  answer that's right for a few versions of the questions (fixed, a test-only
+  change), and `91-semesters` in WebKit, the Admin, Classes bug fixed since.
 
-**Not checked:** a real phone, Safari on a Mac (`99-lessons.webkit` is written for
-it), a Chromebook, the voice by ear, real students.
+**Not checked:** a real phone, Safari itself (only its engine), a Chromebook, the voice by ear, real students.
 
 ## Hand test
 

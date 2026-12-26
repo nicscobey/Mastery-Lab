@@ -57,5 +57,8 @@ export function useListSearch<F extends string | null>({ search, filter: shownFi
     setTyped(q);
     setWaiting(true);
   };
-  return { typed, type, filter, go, pending, ready };
+  // Not while the list is about to change. What a row opens would go with the row,
+  // and in Safari a click that's under way as the page gets shorter is lost.
+  const settled = ready && !waiting && !pending;
+  return { typed, type, filter, go, pending, ready, settled };
 }

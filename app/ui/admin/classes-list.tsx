@@ -51,7 +51,7 @@ export function ClassesList({ year, yearMenu, planned, classes, total, filters, 
   teacherId: string | null;
   show: number;
 }) {
-  const { typed, type, filter, go, pending, ready } = useListSearch({ search, filter: teacherId, page: CLASS_PAGE, addressOf: (q, t, n) => addressOf(year, q, t, n) });
+  const { typed, type, filter, go, pending, ready, settled } = useListSearch({ search, filter: teacherId, page: CLASS_PAGE, addressOf: (q, t, n) => addressOf(year, q, t, n) });
   const toast = useToast();
   const [adding, setAdding] = useState<PlannedRow | null>(null);
   const [chosen, setChosen] = useState<AdminClass[]>([]);
@@ -110,7 +110,7 @@ export function ClassesList({ year, yearMenu, planned, classes, total, filters, 
             <button
               type="button"
               className={smallSecondaryButtonClass}
-              disabled={!ready}
+              disabled={!settled}
               onClick={() => {
                 setMoved(null);
                 setChosen(needTeacher);
@@ -156,14 +156,14 @@ export function ClassesList({ year, yearMenu, planned, classes, total, filters, 
                     <td className="px-3 py-2.5 align-top">
                       No teacher yet
                       <span className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1">
-                        <button type="button" className={smallSecondaryButtonClass} aria-label={`Add a teacher to ${c.name}`} disabled={!ready} onClick={() => setAdding(c)}>
+                        <button type="button" className={smallSecondaryButtonClass} aria-label={`Add a teacher to ${c.name}`} disabled={!settled} onClick={() => setAdding(c)}>
                           Add a teacher
                         </button>
                         <button
                           type="button"
                           className="font-semibold text-navy underline disabled:opacity-60"
                           aria-label={`Remove ${c.name}`}
-                          disabled={!ready}
+                          disabled={!settled}
                           onClick={async () => {
                             if (!(await askConfirm({ message: `Remove ${c.name}? It has no teacher, students or work yet.`, action: "Remove" }))) return;
                             const r = await dropPlannedClass(c.id);
@@ -202,13 +202,13 @@ export function ClassesList({ year, yearMenu, planned, classes, total, filters, 
                       {c.teacher}
                       {c.teacherOff && <strong className="words-late block">Sign-in is off</strong>}
                       <span className="block sm:hidden">
-                        <Meeting c={c} />
+                        <Meeting c={c} settled={settled} />
                       </span>
                     </td>
                     <td className="px-3 py-2.5 align-top wrap-anywhere max-sm:hidden">{periodList(c.periods) || "None"}</td>
                     <td className="px-3 py-2.5 align-top max-sm:hidden">{c.students}</td>
                     <td className="px-3 py-2.5 align-top max-sm:hidden">
-                      <Meeting c={c} />
+                      <Meeting c={c} settled={settled} />
                     </td>
                     <td className="px-3 py-2.5 align-top max-sm:hidden">
                       <RelativeDay value={c.lastUsed} />
@@ -237,7 +237,7 @@ export function ClassesList({ year, yearMenu, planned, classes, total, filters, 
           <button type="button" className={smallSecondaryButtonClass} onClick={() => setChosen([])}>
             Clear
           </button>
-          <button type="button" className={smallPrimaryButtonClass} onClick={() => setMoving(true)}>
+          <button type="button" className={smallPrimaryButtonClass} disabled={!settled} onClick={() => setMoving(true)}>
             Choose a teacher
           </button>
         </div>
@@ -271,12 +271,12 @@ export function ClassesList({ year, yearMenu, planned, classes, total, filters, 
 }
 
 /** When it meets; a class of a closed year can be opened again. */
-function Meeting({ c }: { c: AdminClass }) {
-  if (!c.closed) return <MeetsCell courseId={c.id} name={c.name} meets={c.meets} closed={false} />;
+function Meeting({ c, settled }: { c: AdminClass; settled: boolean }) {
+  if (!c.closed) return <MeetsCell courseId={c.id} name={c.name} meets={c.meets} closed={false} settled={settled} />;
   return (
     <span className="flex flex-wrap items-center gap-x-3">
       {meetsText(c.meets)}
-      <ReopenClass courseId={c.id} name={c.name} closed />
+      <ReopenClass courseId={c.id} name={c.name} closed settled={settled} />
     </span>
   );
 }

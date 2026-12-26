@@ -39,6 +39,13 @@ Branch `claude/lessons`, on the live site's code. One migration, database first
 - Before students use them: two balancing shortcuts and the balancing order to
   check against how it's taught.
 
+# Admin, Classes: a choice right after a search is kept (Dec 26, 2026): not live
+
+Branch `claude/canceled-changes`. Review: `docs/review/admin-search-click.md`.
+No migration.
+
+- A row's Change, Reopen and other buttons wait until the search has caught up.
+
 # Canceled changes stay canceled (Dec 26, 2026): not live
 
 Branch `claude/canceled-changes`. Review and hand test: `docs/review/canceled-changes.md`.
