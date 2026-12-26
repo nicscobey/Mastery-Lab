@@ -6,7 +6,7 @@ import { mix, pairKey, pairOf, solidColor, solutionColor, solutionOf, SIX, type 
 import { bottlesFor, displaysOf, type Need, type Stage, type StageAction } from "@/lib/labs/ions/stage";
 import type { Card, PartId } from "@/lib/labs/ions/steps";
 import type { BenchApi } from "../guided/kit";
-import { DropperBottle, READOUTS_AT, TANK_AT, TANK_REACH, glows } from "../guided/things";
+import { Beaker, DropperBottle, READOUTS_AT, TANK_AT, TANK_REACH, glows } from "../guided/things";
 import { Carried } from "../shell/hologram/carried";
 import { hands } from "../shell/hologram/hands";
 import { PROJECTOR } from "../shell/hologram/layout";
@@ -76,7 +76,7 @@ export function IonsScene({ api, act, on }: { api: IonsApi; act: (a: StageAction
           ) : id === "crystal" ? (
             <Crystals color={stage.kind === "crystal" ? (solutionColor(solutionOf(stage.id)) ?? "#f4f7fa") : "#f4f7fa"} dissolved={stage.kind === "crystal" && stage.dissolved} />
           ) : id === "switch" ? (
-            <Water />
+            <Beaker color="#8fcfee" />
           ) : (
             <DropperBottle color={solutionColor(solutionOf(id)) ?? CLEAR} />
           );
@@ -167,26 +167,6 @@ function Crystals({ color, dissolved }: { color: string; dissolved: boolean }) {
           </mesh>
         ))
       )}
-    </group>
-  );
-}
-
-/** A little beaker of water. */
-function Water() {
-  return (
-    <group>
-      <mesh position={[0, 0.024, 0]}>
-        <cylinderGeometry args={[0.028, 0.028, 0.046, 40]} />
-        <meshStandardMaterial {...glows("#8fcfee")} transparent opacity={0.55} depthWrite={false} />
-      </mesh>
-      <mesh position={[0, 0.066, 0]} rotation={[Math.PI / 2, 0, 0]}>
-        <torusGeometry args={[0.03, 0.0011, 8, 48]} />
-        <meshBasicMaterial color="#cfeeff" />
-      </mesh>
-      <mesh position={[0, 0.033, 0]} renderOrder={2}>
-        <cylinderGeometry args={[0.03, 0.03, 0.066, 40, 1, true]} />
-        <meshBasicMaterial color="#cfeeff" transparent opacity={0.16} depthWrite={false} side={2} />
-      </mesh>
     </group>
   );
 }

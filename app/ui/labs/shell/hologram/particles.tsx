@@ -15,6 +15,8 @@ export type Pen = {
   ball: (x: number, y: number, z: number, r: number, color: string) => void;
   /** `mark`: which of the marks. `lift`: how far toward the student, from the ball's middle. */
   mark: (mark: number, x: number, y: number, z: number, size: number, lift: number) => void;
+  /** The light a fast one leaves behind it: from (x, y, z), narrowing to nothing at the other end. Needs `streaks`. */
+  streak: (x: number, y: number, z: number, dx: number, dy: number, dz: number, r: number, color: string) => void;
 };
 
 const colors = new Map<string, THREE.Color>();
@@ -96,11 +98,18 @@ function place(x: number, y: number, z: number, sx: number, sy: number, sz: numb
   return m4;
 }
 
-/** `max`: the most balls (and the most of one mark) there can be. `draw` is called every frame. Give it a new `key` when `marks` change. */
-export function HoloParticles({ marks, max, draw }: { marks: readonly Mark[]; max: number; draw: (pen: Pen) => void }) {
+const up = new THREE.Vector3(0, 1, 0);
+const along = new THREE.Vector3();
+const middle = new THREE.Vector3();
+const wide = new THREE.Vector3();
+const turn = new THREE.Quaternion();
+
+/** `max`: the most balls (and the most of one mark) there can be. `streaks`: the lab draws those too. `draw` is called every frame. Give it a new `key` when `marks` change. */
+export function HoloParticles({ marks, max, streaks = false, draw }: { marks: readonly Mark[]; max: number; streaks?: boolean; draw: (pen: Pen) => void }) {
   const balls = useRef<THREE.InstancedMesh>(null);
+  const trails = useRef<THREE.InstancedMesh>(null);
   const signs = useRef<(THREE.InstancedMesh | null)[]>([]);
-  const made = useMade(() => ({ ball: new THREE.SphereGeometry(1, 24, 16), light: ballMaterial(null), plate: new THREE.PlaneGeometry(1, 1) }));
+  const made = useMade(() => ({ ball: new THREE.SphereGeometry(1, 24, 16), light: ballMaterial(null), plate: new THREE.PlaneGeometry(1, 1), cone: new THREE.ConeGeometry(1, 1, 10, 1, true), trail: new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.55, depthWrite: false, toneMapped: false }) }));
   const maps = useMade(() => Object.fromEntries(marks.map((m, i) => [i, markTexture(m)])));
   const materials = useMade(() => Object.fromEntries(marks.map((_, i) => [i, markMaterial(maps[i])])));
   const pen = useMemo<Pen>(
@@ -115,6 +124,14 @@ export function HoloParticles({ marks, max, draw }: { marks: readonly Mark[]; ma
         const m = signs.current[mark];
         if (m && m.count < max) m.setMatrixAt(m.count++, place(x, y, z, size, size, lift));
       },
+      streak(x, y, z, dx, dy, dz, r, color) {
+        const m = trails.current;
+        const long = along.set(dx, dy, dz).length();
+        if (!m || m.count >= max || long < r) return;
+        turn.setFromUnitVectors(up, along.divideScalar(long));
+        m.setColorAt(m.count, lit(color));
+        m.setMatrixAt(m.count++, m4.compose(middle.set(x + dx / 2, y + dy / 2, z + dz / 2), turn, wide.set(r, long, r)));
+      },
     }),
     [max],
   );
@@ -122,10 +139,14 @@ export function HoloParticles({ marks, max, draw }: { marks: readonly Mark[]; ma
     const m = balls.current;
     if (!m) return;
     m.count = 0;
+    const t = trails.current;
+    if (t) t.count = 0;
     for (const s of signs.current) if (s) s.count = 0;
     draw(pen);
     m.instanceMatrix.needsUpdate = true;
     if (m.instanceColor) m.instanceColor.needsUpdate = true;
+    if (t) t.instanceMatrix.needsUpdate = true;
+    if (t?.instanceColor) t.instanceColor.needsUpdate = true;
     for (const s of signs.current) if (s) s.instanceMatrix.needsUpdate = true;
   });
   return (
@@ -140,6 +161,17 @@ export function HoloParticles({ marks, max, draw }: { marks: readonly Mark[]; ma
         frustumCulled={false}
         raycast={() => null}
       />
+      {streaks && (
+        <instancedMesh
+          ref={(m) => {
+            if (m && !m.instanceColor) m.setColorAt(0, lit("#ffffff"));
+            trails.current = m;
+          }}
+          args={[made.cone, made.trail, max]}
+          frustumCulled={false}
+          raycast={() => null}
+        />
+      )}
       {marks.map((_, i) => (
         <instancedMesh key={i} ref={(m) => void (signs.current[i] = m)} args={[made.plate, materials[i], max]} frustumCulled={false} renderOrder={4} raycast={() => null} />
       ))}

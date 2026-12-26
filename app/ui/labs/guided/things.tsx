@@ -59,3 +59,30 @@ export function DropperBottle({ color }: { color: string }) {
     </group>
   );
 }
+
+/** A little beaker of water, with ice in it or not. */
+export function Beaker({ color, ice = false }: { color: string; ice?: boolean }) {
+  return (
+    <group>
+      <mesh position={[0, 0.024, 0]}>
+        <cylinderGeometry args={[0.028, 0.028, 0.046, 40]} />
+        <meshStandardMaterial {...glows(color)} transparent opacity={0.55} depthWrite={false} />
+      </mesh>
+      {ice &&
+        [[-0.011, 0.004], [0.011, 0.007], [0.001, -0.012]].map(([x, z], i) => (
+          <mesh key={i} position={[x, 0.044 + i * 0.002, z]} rotation={[0.3 * i, 0.6 * i, 0.2]}>
+            <boxGeometry args={[0.017, 0.017, 0.017]} />
+            <meshStandardMaterial {...glows("#eaf6ff")} roughness={0.2} />
+          </mesh>
+        ))}
+      <mesh position={[0, 0.066, 0]} rotation={[Math.PI / 2, 0, 0]}>
+        <torusGeometry args={[0.03, 0.0011, 8, 48]} />
+        <meshBasicMaterial color="#cfeeff" />
+      </mesh>
+      <mesh position={[0, 0.033, 0]} renderOrder={2}>
+        <cylinderGeometry args={[0.03, 0.03, 0.066, 40, 1, true]} />
+        <meshBasicMaterial color="#cfeeff" transparent opacity={0.16} depthWrite={false} side={2} />
+      </mesh>
+    </group>
+  );
+}

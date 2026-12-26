@@ -55,6 +55,7 @@ export const HOLO_CSS = `
   --fig-edge: #4f8dab;
   --fig-up: #ffb27a;
   --fig-down: #6fe3d6;
+  --fig-good: #6fe9ab;
 }
 .lab-holo .text-white { color: #fff; }
 .lab-holo .bg-brand-600, .lab-holo .bg-brand-700 { background-color: #0b6ea6; }

@@ -12,3 +12,5 @@ export const EDGE = "var(--fig-edge, #94a3b8)";
 /** Oxidized (up) and reduced (down). */
 export const UP = "var(--fig-up, #b3470f)";
 export const DOWN = "var(--fig-down, #0b6e6e)";
+/** The answer. */
+export const GOOD = "var(--fig-good, #006b30)";
