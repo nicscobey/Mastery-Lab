@@ -548,10 +548,13 @@ begin
   ) then
     raise exception 'mastery_lab: authentication required' using errcode = 'PT401';
   end if;
-  -- Every school they're at is off.
-  if (select bool_and(s.off_at is not null) from public.school_members m join public.schools s on s.id = m.school_id
-       where m.user_id = (v_claims ->> 'sub')::uuid) and not private.is_staff((v_claims ->> 'sub')::uuid) then
-    raise exception 'mastery_lab: authentication required' using errcode = 'PT401';
+  -- Their school is off, and they teach, study or work at no other. Being on
+  -- another's list with nothing to do there (everyone who signs up while there's
+  -- one school is on its list) doesn't count.
+  if exists (select 1 from public.school_members m join public.schools s on s.id = m.school_id and s.off_at is not null
+              where m.user_id = (v_claims ->> 'sub')::uuid)
+     and private.active_schools((v_claims ->> 'sub')::uuid) = 0 and not private.is_staff((v_claims ->> 'sub')::uuid) then
+    raise exception 'mastery_lab: your school''s STEMwise is turned off' using errcode = 'PT401';
   end if;
 end;
 $$;

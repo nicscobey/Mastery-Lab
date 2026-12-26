@@ -141,7 +141,7 @@ begin
   if (select co.school_id from public.courses co where co.id = p_course_id) = any (private.schools_aside()) then
     return null;
   end if;
-  if v_owner = v_uid then
+  if v_owner = v_uid and p_course_id <> all (private.given_away_course_ids()) then
     v_main := private.main_teacher(p_course_id);
     return jsonb_build_object('owner_id', v_owner, 'role', case when v_main = v_uid then 'main' else 'co_teacher' end, 'all_periods', true,
                               'main', case when v_main <> v_uid then (select p.display_name from public.profiles p where p.id = v_main) end,

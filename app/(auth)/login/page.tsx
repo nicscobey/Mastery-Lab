@@ -27,8 +27,8 @@ export default function LoginPage({ searchParams }: PageProps<"/login">) {
         {searchParams.then(
           (q) =>
             q.ended && (
-              <Message kind="info" title="You’ve been signed out" className="text-sm">
-                <p>Sign in again to keep going. If that doesn’t work, ask the school office.</p>
+              <Message kind="info" title={q.ended === "school" ? "Your school’s STEMwise is turned off" : "You’ve been signed out"} className="text-sm">
+                <p>{q.ended === "school" ? "Nothing is deleted. Ask the school office when it will be back." : "Sign in again to keep going. If that doesn’t work, ask the school office."}</p>
               </Message>
             ),
         )}

@@ -511,10 +511,13 @@ test('a school that isn’t open takes no students; one turned off can’t be si
   };
   await rejects(call(staff, 'staff_turn_off($1, $2, $3)', [B.school, 'Lakeside', 'Left']), '22023', 'exactly');
   await call(staff, 'staff_turn_off($1, $2, $3)', [B.school, `Lakeside${tag} High School`, 'Left']);
+  // On another school's list with nothing to do there isn't being at it.
+  await s.owner('insert into public.school_members (school_id, user_id) values ($1, $2)', [A.school, B.student]);
   assert.deepEqual([await request(B.admin), await request(B.student), await request(A.student), await request(staff)], ['PT401', 'PT401', 'ok', 'ok']);
   await rejects(call(B.admin, 'admin_people(null, null, 10, 0)'), '42501');
   await call(staff, 'staff_turn_on($1)', [B.school]);
   assert.equal(await request(B.student), 'ok');
+  await s.owner('delete from public.school_members where school_id = $1 and user_id = $2', [A.school, B.student]);
   assert.ok((await call(B.admin, 'admin_people($1, null, 50, 0)', [tag])).people.length > 3);
   await s.owner('update public.schools set practice = true where id = $1', [id]);
 });

@@ -246,7 +246,7 @@ test("8. turned off, nobody at the school alone can sign in; on again, they can"
   await other.getByLabel("Email").fill(f.first.email);
   await other.getByLabel("Password").fill(seed.password);
   await other.locator('form button[type="submit"]').click();
-  await expect(other.locator("body")).toContainText(/turned off|office|sign/i);
+  await expect(other.getByText("Your school’s STEMwise is turned off")).toBeVisible();
   await expect(other.getByRole("navigation", { name: "Main" })).toHaveCount(0);
   await shot(other, "signed-out");
   await other.context().close();
