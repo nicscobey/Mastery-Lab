@@ -69,7 +69,7 @@ export function turnWithTable(g: THREE.Object3D, sway = 0) {
 
 const flick = (by: number, ms: number) => THREE.MathUtils.clamp(by / Math.max(0.008, ms / 1000), -6, 6);
 
-/** Dragging the table's top: the spot under the pointer stays under it. */
+/** Dragging the table's top: the spot under the pointer stays under it. From near the middle, where a long drag would hardly turn it, it turns as the hologram does. */
 export function useTurnTable() {
   const camera = useThree((s) => s.camera);
   const dom = useThree((s) => s.gl.domElement);
@@ -79,21 +79,25 @@ export function useTurnTable() {
     const top = new THREE.Plane(Y, 0);
     const ndc = new THREE.Vector2();
     const p = new THREE.Vector3();
-    /** Which way round the pointer is from the middle; null too near it to say. */
-    const angle = (e: PointerEvent) => {
+    /** Where the pointer is on the top, from the middle: how far, and which way round. */
+    const spot = (e: PointerEvent) => {
       const box = dom.getBoundingClientRect();
       ndc.set(((e.clientX - box.left) / box.width) * 2 - 1, 1 - ((e.clientY - box.top) / box.height) * 2);
       ray.setFromCamera(ndc, camera);
       if (!ray.ray.intersectPlane(top, p)) return null;
       const z = p.z - PROJECTOR.z;
-      return Math.hypot(p.x, z) < 0.1 ? null : Math.atan2(p.x, z);
+      return { r: Math.hypot(p.x, z), angle: Math.atan2(p.x, z) };
     };
     return (e: ThreeEvent<PointerEvent>) => {
       if (e.button !== 0) return;
       e.stopPropagation();
-      let was = angle(e.nativeEvent);
+      const from = spot(e.nativeEvent);
+      if (!from || from.r < PROJECTOR.r) return turnByHand(e.nativeEvent);
+      let was: number | null = from.angle;
       hold(e.nativeEvent, (m) => {
-        const now = angle(m);
+        const to = spot(m);
+        // Too near the middle to say which way round.
+        const now = to && to.r > 0.1 ? to.angle : null;
         const by = was === null || now === null ? 0 : Math.atan2(Math.sin(now - was), Math.cos(now - was));
         was = now;
         return by;

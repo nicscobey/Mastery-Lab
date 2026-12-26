@@ -138,3 +138,16 @@ changed.
 - **Not run:** the app's own browser tests (they need a local Supabase, which
   the cloud couldn't download) and the database suite. GitHub runs both on a
   push, except the 3D lab specs, which need the Mac.
+
+## After the MacBook Pro run (Dec 26)
+
+- GitHub: 965 browser tests passed, 0 failed. Mac-only: 105 passed, 0 failed.
+  All eight hologram labs open and work in Safari's engine, and run at 60
+  frames a second on Low in Chrome.
+- **Fixed since that run:** on Medium and High the glow was about a third
+  dimmer than on Low, in every browser, because the finishing effects add
+  light up differently. The hologram table no longer uses them, so every
+  setting now looks the same.
+- **Fixed since that run:** a drag that started near the middle of the table
+  barely turned it. It now turns as the hologram does.
+- Those two fixes are checked in the cloud's Chrome only.

@@ -75,6 +75,8 @@ export type LabStageProps = {
    * Somewhere other than the bright room (the hologram table's, with the
    * lights down): its own surfaces, how bright the lights are (1: as usual),
    * and the color past its walls. No shadows there: nothing would show them.
+   * No finishing effects either: they'd add its light up differently, and
+   * a hologram would be a third dimmer on High than on Low.
    */
   place?: { room: React.ReactNode; light: number; background: string; /** Where Salty stands there. */ stand?: SaltyStand };
 };
@@ -86,7 +88,7 @@ export function LabStage(props: LabStageProps) {
       shadows="soft"
       dpr={quality === "high" ? [1, 2] : quality === "medium" ? [1, 1.35] : 1}
       // Opaque canvas: nothing on the page behind can show through.
-      gl={{ alpha: false, antialias: quality === "low", powerPreference: "high-performance", preserveDrawingBuffer: true }}
+      gl={{ alpha: false, antialias: quality === "low" || !!props.place, powerPreference: "high-performance", preserveDrawingBuffer: true }}
       // A finger on the canvas is the lab's: without this the browser takes a drag for a scroll partway, and cancels it.
       style={{ touchAction: "none" }}
       camera={{ fov: 32, near: 0.01, far: 30, position: props.camera.start.pos.toArray() }}
@@ -110,6 +112,7 @@ function Scene(props: LabStageProps) {
   const composer = useRef<Composer | null>(null);
   const high = props.quality === "high";
   const rich = isRich(props.quality);
+  const finish = rich && !props.place;
   const salty = props.salty;
   const keep = salty?.cue.keepClear;
   const place = props.place;
@@ -148,12 +151,11 @@ function Scene(props: LabStageProps) {
       <LeanEffects composer={composer} />
       <FpsMeter fpsRef={props.fpsRef} />
       <ReadyProbe onReady={props.onReady} />
-      {rich && (
+      {finish && (
         <EffectComposer ref={composer} multisampling={high ? 4 : 2}>
-          {place ? <></> : <N8AO aoRadius={0.05} distanceFalloff={0.6} intensity={1.6} quality={high ? "medium" : "performance"} halfRes={!high} />}
+          <N8AO aoRadius={0.05} distanceFalloff={0.6} intensity={1.6} quality={high ? "medium" : "performance"} halfRes={!high} />
           {/* focusRange (meters in focus) is eased per view by CameraRig. */}
-          {/* A hologram has no depth to blur by: it would take the wall's. */}
-          {place ? <></> : <DepthOfField ref={dof} target={focus} focusRange={1.4} bokehScale={1.6} />}
+          <DepthOfField ref={dof} target={focus} focusRange={1.4} bokehScale={1.6} />
           <Vignette offset={0.3} darkness={0.45} />
         </EffectComposer>
       )}
