@@ -84,3 +84,23 @@ changed.
   keyboard only. No page errors.
 - Not checked: Safari, a real phone or iPad, real graphics speed, students, a
   screen reader, the app's full tests.
+
+## Molecules (Dec 26)
+
+- The flat window is gone. Shapes, bonds, single molecules and pairs float over
+  the table and turn with it. Chemistry, steps, questions and scoring are
+  unchanged; Salty's lines about the viewer and the dishes now say the table and
+  the pads.
+- Atoms and lone pairs are dragged in, and can be dragged out again. The two
+  charged plates stand beside the light and don't turn with the table, so + is
+  always on the left. A polar molecule swings back once it's let go; a nonpolar
+  one stays exactly where it was left.
+- The room's computer and radio aren't in this lab any more, as at the other
+  tables.
+- Checked: played to the report by script four ways (wrong first, "Show me
+  how", first answer every time, and at phone size); mouse drags in and out, on
+  a bond and on the table with the field on; two stretches by keyboard only.
+  355 lab unit tests. Gas laws played again, since they share pieces. No page
+  errors.
+- Not checked: finger drags in this lab, Safari, a real phone or iPad, real
+  graphics speed, students, a screen reader, the app's full tests.

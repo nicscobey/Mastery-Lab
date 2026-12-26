@@ -77,7 +77,7 @@ export function Readouts({ shown, at, h = 0.096, tilt = -0.12 }: { shown: readon
       {shown.map((d, i) => {
         const x = shown.slice(0, i).reduce((s, b) => s + b.w + gap, -total / 2) + d.w / 2;
         return (
-          <group key={d.title} position={[x, 0, Math.abs(x) * 0.18]} rotation={[0, -x * 1.3, 0]}>
+          <group key={i} position={[x, 0, Math.abs(x) * 0.18]} rotation={[0, -x * 1.3, 0]}>
             <Panel d={d} h={h} />
           </group>
         );

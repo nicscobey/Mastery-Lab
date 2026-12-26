@@ -3,7 +3,6 @@
 import { useState } from "react";
 import { BOND_TYPES, bondType, deltaEN, domainsOf, hasPolarBonds, isPolar, moleculeOf, shapeOf, shapeOfMolecule, strongestForce, type Domains, type El, type MoleculeId } from "@/lib/labs/molecules/chem";
 import type { Bench } from "@/lib/labs/molecules/model";
-import { SCREEN_H, SCREEN_W, type ScreenTable } from "../shell/monitor";
 import { degrees } from "./bench";
 
 // The lab notebook (right edge, as in every lab): the shapes built, the
@@ -94,24 +93,6 @@ const forceRows = (b: Bench): Rows => ({
   }),
 });
 
-/** The newest table with something in it, for the room's computer. */
-function latest(b: Bench): { title: string; table: Rows } {
-  const forces = forceRows(b);
-  if (forces.rows.length) return { title: "Forces between molecules", table: forces };
-  const molecules = moleculeRows(b);
-  if (molecules.rows.length) return { title: "Molecules in the field", table: molecules };
-  return { title: "Molecular shapes", table: shapeRows(b) };
-}
-/** Shorter words, to fit the screen's narrow columns. */
-const short = (s: string) => s.replace("trigonal", "trig.").replace("London dispersion", "London").replace("hydrogen bonding", "H-bonding");
-/** The computer's picture of the results: the last three, a column each. */
-export function screenTable(b: Bench): ScreenTable {
-  const { title, table } = latest(b);
-  const rows = table.rows.slice(-3);
-  const columns = rows.length ? rows : [["", "", "", "", ""]];
-  return { title, corner: table.head[0], columns: columns.map((r) => r[0]), rows: table.head.slice(1).map((label, i) => ({ label, values: columns.map((r) => short(r[i + 1] ?? "")), strong: i === table.head.length - 2 })) };
-}
-
 function Table({ of, empty, testId }: { of: Rows; empty: string; testId: string }) {
   if (!of.rows.length) return <p className="text-sm text-slate-600">{empty}</p>;
   const cell = "border border-slate-300 px-2 py-1.5 max-sm:px-1";
@@ -184,18 +165,5 @@ export function MoleculeNotebook({ bench, onClose }: { bench: Bench; onClose: ()
         )}
       </div>
     </aside>
-  );
-}
-
-/** The room's computer, up close: the newest table. */
-export function ComputerPage({ bench }: { bench: Bench }) {
-  const { title, table } = latest(bench);
-  return (
-    <div style={{ width: SCREEN_W, height: SCREEN_H }} className="flex flex-col overflow-hidden rounded-[3px] bg-white font-sans text-slate-900 select-none" data-testid="results-screen">
-      <p className="bg-brand-600 px-5 py-2.5 text-lg font-semibold tracking-wide text-white">{title}</p>
-      <div className="flex-1 overflow-hidden px-5 pt-4">
-        <Table of={table} empty="Each shape you make is written down here." testId="screen-table" />
-      </div>
-    </div>
   );
 }

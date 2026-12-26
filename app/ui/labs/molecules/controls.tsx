@@ -3,9 +3,10 @@
 import { primaryButtonClass, smallSecondaryButtonClass } from "@/app/ui/form-styles";
 import { ELEMENTS, MOLECULE_IDS, MOST_DOMAINS, bondEnds, facingOf, moleculeOf, type Domains, type El, type MoleculeId } from "@/lib/labs/molecules/chem";
 import type { Action } from "@/lib/labs/molecules/model";
+import { PhoneDisplays } from "../shell/hologram/phone-displays";
 import { onStage, type Stage } from "@/lib/labs/molecules/stage";
 
-// Under the viewer: everything the bench can do, as buttons, so nothing has
+// Under the table: everything it can do, as buttons, so nothing has
 // to be done by clicking a small 3D thing. Only what works right now shows.
 
 export type ControlsProps = {
@@ -13,7 +14,7 @@ export type ControlsProps = {
   /** A card is being answered, or Salty is explaining: look, but don't change anything. */
   locked: boolean;
   onAct: (a: Action) => void;
-  /** Turns the model, in quarters of a half turn (left, right). Null: it doesn't turn. */
+  /** Turns the table and the model on it (left, right). Null: there's nothing to turn. */
   onTurnModel: ((by: 1 | -1) => void) | null;
   onWarm: () => void;
   warming: boolean;
@@ -24,8 +25,10 @@ export type ControlsProps = {
   /** `what`: "arrows" or "shape", for the button's words. */
   onCheck: { what: string; press: () => void } | null;
   onCloseUp: (() => void) | null;
-  /** Free play: choose what's in the viewer. */
+  /** Free play: choose what's in the light. */
   free: boolean;
+  /** What the hologram's displays say. Null while a card is asking. */
+  displays: readonly { title: string; value: string | null }[] | null;
 };
 
 const ring = "ring-1 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand-500";
@@ -37,6 +40,7 @@ export function MoleculeControls(props: ControlsProps) {
   const warmable = changing && stage.kind === "pair" && can.heat && moleculeOf(stage.id).boils !== undefined;
   return (
     <div className="max-w-[31rem] rounded-xl bg-white/92 px-3 py-2.5 shadow-lg ring-1 ring-slate-200" data-testid="live-controls" data-lab-overlay>
+      {props.displays && <PhoneDisplays shown={props.displays} />}
       {free && <Chooser stage={stage} onAct={onAct} disabled={props.warming} />}
       {stage.kind === "shape" && (
         <div className="flex items-start justify-center gap-6">
@@ -64,7 +68,7 @@ export function MoleculeControls(props: ControlsProps) {
                 {by === -1 ? "↺" : "↻"}
               </button>
             ))}
-            <span className="text-xs text-slate-600 max-lg:hidden">Turn (or drag it)</span>
+            <span className="text-xs text-slate-600 max-2xl:hidden">Turn (or drag the table)</span>
           </span>
         )}
         {stage.kind === "molecule" && changing && can.field && (

@@ -5,7 +5,7 @@ import * as THREE from "three";
 import { ICE_WATER, bottleVolume, changeOf, changeWith, valuesOf, type Need, type Stage, type StageAction, type ToolId } from "@/lib/labs/gas/gas";
 import type { Card, PartId } from "@/lib/labs/gas/steps";
 import type { BenchApi } from "../guided/kit";
-import { Beaker, READOUTS_AT, TANK_AT, TANK_REACH, glows } from "../guided/things";
+import { Beaker, HotPlate, READOUTS_AT, TANK_AT, TANK_REACH, glows } from "../guided/things";
 import type { Shown } from "../guided/viewer";
 import { Carried } from "../shell/hologram/carried";
 import { hands } from "../shell/hologram/hands";
@@ -93,17 +93,7 @@ const Steel = ({ color = "#9fb0bf" }: { color?: string }) => <meshStandardMateri
 function Shape({ id }: { id: ToolId }) {
   switch (id) {
     case "heat":
-      return (
-        <>
-          <RoundedBox args={[0.068, 0.02, 0.06]} radius={0.004} position={[0, 0.01, 0]}>
-            <meshStandardMaterial {...glows("#e4e8ec")} roughness={0.5} />
-          </RoundedBox>
-          <mesh position={[0, 0.0235, 0]}>
-            <cylinderGeometry args={[0.026, 0.026, 0.007, 36]} />
-            <meshStandardMaterial {...glows("#e4572e")} roughness={0.6} />
-          </mesh>
-        </>
-      );
+      return <HotPlate />;
     case "cool":
       return (
         <>

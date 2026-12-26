@@ -112,12 +112,12 @@ function hover(e: ThreeEvent<PointerEvent>) {
   if (!grab.on) document.body.style.cursor = "grab";
 }
 
-/** The space the hologram is in, inside HologramTable: a press here takes hold of a piece, or of the whole hologram. */
-export function HologramSpace({ at, reach, work }: { at: THREE.Vector3; reach: number; work: ReturnType<typeof useWorkspace> }) {
+/** The space the hologram is in, inside HologramTable: a press here takes hold of a piece, or of the whole hologram. `behind`: parts of the hologram are clicked themselves (shell/pick.tsx), so they come first. */
+export function HologramSpace({ at, reach, work, behind = false }: { at: THREE.Vector3; reach: number; work: ReturnType<typeof useWorkspace>; behind?: boolean }) {
   return (
     <mesh position={[at.x, at.y, at.z - PROJECTOR.z]} {...work.space}>
       <sphereGeometry args={[reach - 0.02, 20, 14]} />
-      <meshBasicMaterial visible={false} />
+      <meshBasicMaterial visible={false} side={behind ? THREE.BackSide : THREE.FrontSide} />
     </mesh>
   );
 }

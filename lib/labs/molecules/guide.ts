@@ -18,8 +18,8 @@ export const MOLECULE_BRIEFING: Briefing = {
 };
 
 export const OPENING: Say[] = [
-  { text: "Hey, I'm Salty, your lab partner today! Molecules are far too small to see, so this viewer shows big models of them.", mood: "happy", gesture: "wave" },
-  { text: "That ball is the center atom of a molecule. We'll join other atoms to it and see where they go. Click things on the bench to use them.", mood: "confident", gesture: "point", at: "viewer" },
+  { text: "Hey, I'm Salty, your lab partner today! Molecules are far too small to see, so this table shows big holograms of them.", mood: "happy", gesture: "wave" },
+  { text: "That ball is the center atom of a molecule. We'll join other atoms to it and see where they go. Pieces go into the light from the pads along the front edge.", mood: "confident", gesture: "point", at: "viewer" },
 ];
 
 export const ALL_DONE: Say = { text: "That's everything! Hand in when you're ready, and you'll see how the mystery questions went.", mood: "excited", gesture: "cheer" };

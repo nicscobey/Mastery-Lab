@@ -13,6 +13,7 @@ import { BackToBench } from "../shell/hud/back-to-bench";
 import { BottomDock } from "../shell/hud/bottom-dock";
 import { ObjectiveTracker, type TrialDot } from "../shell/hud/objective-tracker";
 import { ControlsDialog, NUDGE_CSS } from "../shell/lab-dialog";
+import { PhoneDisplays } from "../shell/hologram/phone-displays";
 import { HOLO_CSS } from "../shell/hologram/screen";
 import { faceFront, nudge, resetTurntable } from "../shell/hologram/turntable";
 import { LabLoading } from "../shell/lab-loading";
@@ -426,16 +427,7 @@ export function GuidedLab<S, A extends { type: string }, R extends string, N, C,
   // Below the wide layout, a card to answer needs the buttons' room.
   const controls = live && !inOpening && view !== "computer" && !(answering && !wide) && (view !== "viewer" || kit.hasButtons(api)) && (
     <div className="max-w-[34rem] rounded-xl max-sm:w-full bg-white/92 px-3 py-2.5 shadow-lg ring-1 ring-slate-200" data-testid="live-controls" data-lab-overlay>
-      {table && !answering && (
-        <dl className="mb-2 grid grid-cols-3 gap-1 rounded-lg bg-slate-50 px-2 py-1 text-center text-xs sm:hidden" data-testid="phone-displays">
-          {table.displays(stage, off).map((d) => (
-            <div key={d.title}>
-              <dt className="text-slate-600">{d.title}</dt>
-              <dd className="font-semibold text-slate-900">{d.value ?? "off"}</dd>
-            </div>
-          ))}
-        </dl>
-      )}
+      {table && !answering && <PhoneDisplays shown={table.displays(stage, off)} />}
       {kit.hasButtons(api) && <kit.Buttons api={api} act={doIt} also={kit.placesAlso ? lookCloser : null} />}
       {lookCloser && !(kit.placesAlso && kit.hasButtons(api)) && <div className="mt-2 flex justify-center first:mt-0">{lookCloser}</div>}
     </div>

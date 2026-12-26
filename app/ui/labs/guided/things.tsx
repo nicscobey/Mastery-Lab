@@ -1,5 +1,6 @@
 "use client";
 
+import { RoundedBox } from "@react-three/drei";
 import * as THREE from "three";
 import { TANK } from "@/lib/labs/guided/tank";
 import { PROJECTOR } from "../shell/hologram/layout";
@@ -84,5 +85,20 @@ export function Beaker({ color, ice = false }: { color: string; ice?: boolean })
         <meshBasicMaterial color="#cfeeff" transparent opacity={0.16} depthWrite={false} side={2} />
       </mesh>
     </group>
+  );
+}
+
+/** A small hot plate, standing on its pad. */
+export function HotPlate() {
+  return (
+    <>
+      <RoundedBox args={[0.068, 0.02, 0.06]} radius={0.004} position={[0, 0.01, 0]}>
+        <meshStandardMaterial {...glows("#e4e8ec")} roughness={0.5} />
+      </RoundedBox>
+      <mesh position={[0, 0.0235, 0]}>
+        <cylinderGeometry args={[0.026, 0.026, 0.007, 36]} />
+        <meshStandardMaterial {...glows("#e4572e")} roughness={0.6} />
+      </mesh>
+    </>
   );
 }

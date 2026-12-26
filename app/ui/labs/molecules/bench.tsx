@@ -5,164 +5,226 @@ import { useFrame, type ThreeEvent } from "@react-three/fiber";
 import { useEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
 import { bondType, facingOf, isPolar, moleculeOf, puller, shapeOf, shapeOfMolecule, strongestForce, ELEMENTS, type El } from "@/lib/labs/molecules/chem";
-import type { Bench } from "@/lib/labs/molecules/model";
+import type { Action, Bench } from "@/lib/labs/molecules/model";
 import type { OffDisplay } from "@/lib/labs/molecules/steps";
-import type { Orbit } from "../shell/camera-rig";
-import { usePick } from "../shell/pick";
-import { useMaterial } from "../shell/stage/materials";
-import { labelTexture } from "../shell/stage/textures";
-import { COLORS, DISH_R, FRONT_Z, MODEL_AT, PLATE_X, SWITCH_AT, VIEWER, dishX, outerR } from "./places";
-import { BondModel, OneMolecule, PairModel, ShapeModel, type Turned } from "./models";
+import type { Target } from "../guided/kit";
+import { HotPlate, READOUTS_AT, TANK_AT, glows } from "../guided/things";
+import { Carried } from "../shell/hologram/carried";
+import { hands } from "../shell/hologram/hands";
+import { PROJECTOR } from "../shell/hologram/layout";
+import { HologramPad, padPlaces, padTop } from "../shell/hologram/pad";
+import { Readouts } from "../shell/hologram/readouts";
+import { HologramTable } from "../shell/hologram/table";
+import { HologramTank } from "../shell/hologram/tank";
+import { HologramSpace, useWorkspace } from "../shell/hologram/workspace";
+import { COLORS, MODEL_REACH, MODEL_SCALE, PLATE_X, outerR } from "./places";
+import { BondModel, OneMolecule, PairModel, ShapeModel } from "./models";
 import { Ball, LonePair } from "./parts";
 
-// The molecule viewer: a wide window the model floats in, with a charged
-// plate at each side for the electric field, and three displays under it
-// that say what's in the window. On the bench in front are the dishes of
-// parts, or the switch, whichever this part of the lab uses.
+// The molecule lab at the hologram table (docs/labs/hologram-table.md): the
+// model floats in the light and turns with the table, with a charged plate
+// at each side for the electric field and the displays over it. The pads
+// hold parts to drag in, or the switch, whichever this part of the lab uses.
 
 export type Off = readonly OffDisplay[];
-export const ATOM_DISH = "atoms";
-export const PAIR_DISH = "pairs";
+export const ATOM_PAD = "atoms";
+export const PAIR_PAD = "pairs";
+const NO_ATOMS: readonly El[] = [];
 
-export function MoleculeBench({
+/** What's on the pads. `atoms`: the ones to swap in, while a bond is in the light. */
+function padsFor({ stage }: Bench, atoms: readonly El[]): string[] {
+  if (stage.kind === "shape") return [ATOM_PAD, PAIR_PAD];
+  if (stage.kind === "bond") return [...atoms];
+  if (stage.kind === "pair" && moleculeOf(stage.id).boils === undefined) return [];
+  return ["switch"];
+}
+/** Where each pad is, for Salty to point at and the marker to stand over. */
+export function targetsFor(bench: Bench, atoms: readonly El[]): Record<string, Target> {
+  const ids = padsFor(bench, atoms);
+  const places = padPlaces(ids.length);
+  return Object.fromEntries(ids.map((id, i) => [id, { at: places[i] }]));
+}
+
+export function MoleculeScene({
   bench,
   off,
-  dishes,
-  turned,
-  orbit,
+  atoms = NO_ATOMS,
   temp,
   signs,
   drawing,
+  locked,
+  on,
+  act,
+  onWarm,
 }: {
   bench: Bench;
   off: Off;
-  /** The atoms to swap in, while a bond is in the window. */
-  dishes: readonly El[];
-  turned: React.RefObject<Turned>;
-  orbit: React.RefObject<Orbit>;
+  atoms?: readonly El[];
+  /** °C, while a pair is being warmed. */
   temp: number | null;
   /** δ+ and δ− are shown. */
   signs: boolean;
   /** The bonds can be clicked, to draw arrows. */
   drawing: boolean;
+  /** A card is asking about it: turn it, but take nothing off. */
+  locked: boolean;
+  /** The lab has started. */
+  on: boolean;
+  act: (a: Action) => boolean;
+  onWarm: () => void;
 }) {
   const { stage } = bench;
+  const pads = targetsFor(bench, atoms);
+  const work = useWorkspace({
+    at: TANK_AT,
+    reach: MODEL_REACH,
+    locked: locked || stage.kind !== "shape",
+    change: (what, by) => {
+      if (what === ATOM_PAD || what === PAIR_PAD) return act({ type: by > 0 ? "add" : "remove", what });
+      if (what !== "switch") return act({ type: "swap", to: what as El });
+      if (stage.kind === "molecule") return act({ type: "field", on: !stage.field });
+      onWarm();
+      return true;
+    },
+  });
+  const shown = displaysOf(bench, off, temp);
+  const widths = stage.kind === "shape" ? [0.2, 0.26, 0.17] : stage.kind === "bond" ? [0.15, 0.3, 0.15] : [0.18, 0.24, 0.2];
+  return (
+    <HologramTable on={on} pickId="viewer" live={hands.live}>
+      <group position={[TANK_AT.x, TANK_AT.y, TANK_AT.z - PROJECTOR.z]}>
+        {(stage.kind === "shape" || stage.kind === "bond") && <HologramTank r={MODEL_REACH} tall={0.42} />}
+        <group scale={MODEL_SCALE}>
+          {stage.kind === "shape" && <ShapeModel domains={stage.domains} pads={{ atoms: padTop(pads[ATOM_PAD].at), pairs: padTop(pads[PAIR_PAD].at) }} />}
+          {stage.kind === "bond" && <BondModel left={stage.left} right={stage.right} signs={signs} pad={pads[stage.right] && padTop(pads[stage.right].at)} />}
+          {stage.kind === "molecule" && <OneMolecule key={stage.id} id={stage.id} arrows={stage.arrows} field={stage.field} signs={signs} clickable={drawing} />}
+          {stage.kind === "pair" && <PairModel key={stage.id} id={stage.id} turn={stage.turn} heated={stage.heated} temp={temp} />}
+        </group>
+        {stage.kind === "molecule" && (
+          <>
+            <Plate side={-1} on={stage.field} />
+            <Plate side={1} on={stage.field} />
+          </>
+        )}
+      </group>
+      <HologramSpace at={TANK_AT} reach={MODEL_REACH} work={work} behind={stage.kind === "molecule" || stage.kind === "pair"} />
+      <group position={[0, 0, -PROJECTOR.z]}>
+        <Readouts at={READOUTS_AT} shown={shown.map((d, i) => ({ ...d, w: widths[i] }))} />
+      </group>
+      {Object.entries(pads).map(([id, { at }]) => (
+        <Pad key={`${stage.kind} ${id} ${at.x.toFixed(3)}`} id={id} at={at} warmer={stage.kind === "pair"} on={stage.kind === "molecule" ? stage.field : stage.kind === "pair" && (stage.heated || temp !== null)} onHold={work.pad} />
+      ))}
+    </HologramTable>
+  );
+}
+
+function Pad({ id, at, warmer, on, onHold }: { id: string; at: THREE.Vector3; warmer: boolean; on: boolean; onHold: (e: ThreeEvent<PointerEvent>, what: string, at: THREE.Vector3) => void }) {
+  const el = id in COLORS ? (id as El) : null;
+  const name = id === ATOM_PAD ? "atoms" : id === PAIR_PAD ? "lone pairs" : el ? ELEMENTS[el].name : warmer ? "warmer" : "field";
+  const things =
+    id === "switch" ? (
+      warmer ? (
+        <HotPlate />
+      ) : (
+        <Lever on={on} />
+      )
+    ) : id === ATOM_PAD ? (
+      [[-0.021, 0.016], [0.021, 0.016], [0, -0.02]].map(([x, z]) => (
+        <group key={x} position={[x, 0.024, z]}>
+          <Ball el={null} r={0.0185} />
+        </group>
+      ))
+    ) : id === PAIR_PAD ? (
+      [-0.02, 0.02].map((x) => (
+        <group key={x} position={[x, -0.012, 0]}>
+          <LonePair from={0.014} />
+        </group>
+      ))
+    ) : (
+      <group position={[0, 0.036, 0]}>
+        <Ball el={el} r={outerR(el) * 1.2} />
+      </group>
+    );
   return (
     <>
-      <Viewer bench={bench} off={off} temp={temp} field={stage.kind === "molecule" && stage.field} />
-      <group position={MODEL_AT}>
-        {stage.kind === "shape" && <ShapeModel domains={stage.domains} turned={turned} />}
-        {stage.kind === "bond" && <BondModel left={stage.left} right={stage.right} signs={signs} />}
-        {stage.kind === "molecule" && <OneMolecule key={stage.id} id={stage.id} arrows={stage.arrows} field={stage.field} signs={signs} clickable={drawing} turned={turned} />}
-        {stage.kind === "pair" && <PairModel key={stage.id} id={stage.id} turn={stage.turn} heated={stage.heated} temp={temp} />}
-      </group>
-      {(stage.kind === "shape" || stage.kind === "molecule") && <DragToTurn turned={turned} orbit={orbit} />}
-      {stage.kind === "shape" && (
-        <>
-          <Dish id={ATOM_DISH} label="atoms" x={dishX(0, 2)}>
-            {[[-0.021, 0.02], [0.021, 0.02], [0, -0.018]].map(([x, z]) => (
-              <group key={x} position={[x, 0.008 + outerR(null) * 0.8, z]} scale={0.8}>
-                <Ball el={null} r={outerR(null)} />
-              </group>
-            ))}
-          </Dish>
-          <Dish id={PAIR_DISH} label="lone pairs" x={dishX(1, 2)}>
-            {[-0.02, 0.02].map((x) => (
-              <group key={x} position={[x, -0.004, 0]} scale={0.8}>
-                <LonePair from={0.02} />
-              </group>
-            ))}
-          </Dish>
-        </>
-      )}
-      {stage.kind === "bond" &&
-        dishes.map((el, i) => (
-          <Dish key={el} id={el} label={ELEMENTS[el].name} x={dishX(i, dishes.length)}>
-            <group position={[0, 0.008 + outerR(el) * 1.15, 0]} scale={1.15}>
-              <Ball el={el} r={outerR(el)} />
+      <HologramPad name={name} pickId={id} what={id} at={at} color={id === "switch" ? "#ffc24a" : "#59c8ff"} onHold={onHold}>
+        {things}
+      </HologramPad>
+      <Carried what={id} pad={at}>
+        <group scale={id === "switch" ? 1 : MODEL_SCALE}>
+          {id === "switch" ? (
+            things
+          ) : id === PAIR_PAD ? (
+            <group position={[0, -0.024, 0]}>
+              <LonePair from={0} />
             </group>
-          </Dish>
-        ))}
-      {(stage.kind === "molecule" || (stage.kind === "pair" && moleculeOf(stage.id).boils !== undefined)) && <Switch label={stage.kind === "pair" ? "warmer" : "field"} on={stage.kind === "molecule" ? stage.field : temp !== null || stage.heated} />}
+          ) : (
+            <Ball el={el} r={outerR(el)} />
+          )}
+        </group>
+      </Carried>
     </>
   );
 }
 
-// ---------------------------------------------------------------- the viewer
-
-function Viewer({ bench, off, temp, field }: { bench: Bench; off: Off; temp: number | null; field: boolean }) {
-  const body = useRef<THREE.Group>(null);
-  const pick = usePick("viewer", body);
-  const steel = useMaterial("brushedSteel");
-  const { base, window: w } = VIEWER;
-  const bar = 0.012;
-  return (
-    <group position={[VIEWER.x, 0, VIEWER.z]}>
-      <group {...pick}>
-        <group ref={body}>
-          <RoundedBox args={[base.w, base.h, base.d]} radius={0.008} position={[0, base.h / 2, 0]} castShadow receiveShadow>
-            <meshStandardMaterial color="#e4e8ec" roughness={0.5} />
-          </RoundedBox>
-        </group>
-        {/* The window's back: mid blue, so white, black and colored balls all stand out from it. */}
-        <mesh position={[0, w.middleY, -0.03]} castShadow receiveShadow>
-          <boxGeometry args={[w.w, w.h, 0.008]} />
-          <meshStandardMaterial color="#6d8cae" roughness={0.95} />
-        </mesh>
-        {[-1, 1].map((k) => (
-          <group key={k}>
-            <mesh position={[(k * (w.w + bar)) / 2, w.middleY, -0.026]} material={steel} castShadow>
-              <boxGeometry args={[bar, w.h + bar * 2, 0.03]} />
-            </mesh>
-            <mesh position={[0, w.middleY + (k * (w.h + bar)) / 2, -0.026]} material={steel} castShadow>
-              <boxGeometry args={[w.w, bar, 0.03]} />
-            </mesh>
-          </group>
-        ))}
-        <Displays bench={bench} off={off} temp={temp} />
-      </group>
-      {bench.stage.kind === "molecule" && (
-        <>
-          <Plate side={-1} on={field} />
-          <Plate side={1} on={field} />
-        </>
-      )}
-    </group>
-  );
-}
-
-/** A charged plate: + on the left, − on the right. Gray until the field is on. */
+const PLATE = { w: 0.05, h: 0.36 };
+/** A charged plate, standing beside the light: + on the left, − on the right. Dim until the field is on. It doesn't turn with the table. */
 function Plate({ side, on }: { side: -1 | 1; on: boolean }) {
   const sign = side === -1 ? "+" : "−";
-  const color = side === -1 ? "#2f6fe0" : "#d0342c";
+  const color = side === -1 ? "#3d83f5" : "#e5483f";
   const map = useMemo(() => {
     const c = document.createElement("canvas");
-    c.width = 96;
-    c.height = 960;
+    c.width = 128;
+    c.height = 922;
     const ctx = c.getContext("2d")!;
-    ctx.fillStyle = on ? color : "#aab4bf";
-    ctx.fillRect(0, 0, 96, 960);
-    ctx.fillStyle = on ? "#ffffff" : "#e3e8ed";
-    ctx.font = "700 110px ui-sans-serif, system-ui, Arial, sans-serif";
+    ctx.fillStyle = on ? color : "#24465a";
+    ctx.globalAlpha = on ? 0.9 : 0.6;
+    ctx.fillRect(0, 0, 128, 922);
+    ctx.globalAlpha = 1;
+    ctx.strokeStyle = on ? "#ffffff" : "#6fa3bb";
+    ctx.lineWidth = 6;
+    ctx.strokeRect(3, 3, 122, 916);
+    ctx.fillStyle = on ? "#ffffff" : "#9cc6d8";
+    ctx.font = "700 130px ui-sans-serif, system-ui, Arial, sans-serif";
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
-    for (let i = 0; i < 5; i += 1) ctx.fillText(sign, 48, 110 + i * 186);
+    for (let i = 0; i < 5; i += 1) ctx.fillText(sign, 64, 105 + i * 180);
     const tex = new THREE.CanvasTexture(c);
     tex.colorSpace = THREE.SRGBColorSpace;
+    tex.anisotropy = 8;
     return tex;
   }, [on, color, sign]);
   useEffect(() => () => map.dispose(), [map]);
   return (
-    <group position={[side * PLATE_X, VIEWER.window.middleY, 0.045]}>
-      <mesh castShadow>
-        <boxGeometry args={[0.026, 0.27, 0.012]} />
-        <meshStandardMaterial color={on ? color : "#aab4bf"} roughness={0.4} metalness={0.2} />
-      </mesh>
-      <mesh position={[0, 0, 0.0065]}>
-        <planeGeometry args={[0.026, 0.268]} />
-        <meshBasicMaterial map={map} toneMapped={false} />
-      </mesh>
-    </group>
+    <mesh position={[side * PLATE_X, 0, 0]} rotation={[0, side * -0.45, 0]} renderOrder={3} raycast={() => null}>
+      <planeGeometry args={[PLATE.w, PLATE.h]} />
+      <meshBasicMaterial map={map} transparent side={THREE.DoubleSide} depthWrite={false} toneMapped={false} />
+    </mesh>
+  );
+}
+
+/** The field's switch. */
+function Lever({ on }: { on: boolean }) {
+  const lever = useRef<THREE.Group>(null);
+  useFrame((_, dt) => {
+    const l = lever.current;
+    if (l) l.rotation.z += ((on ? -0.5 : 0.5) - l.rotation.z) * (1 - Math.exp(-Math.min(dt, 0.05) * 14));
+  });
+  return (
+    <>
+      <RoundedBox args={[0.076, 0.022, 0.05]} radius={0.005} position={[0, 0.011, 0]}>
+        <meshStandardMaterial {...glows("#e4e8ec")} roughness={0.5} />
+      </RoundedBox>
+      <group ref={lever} position={[0, 0.02, 0]} rotation={[0, 0, 0.5]}>
+        <mesh position={[0, 0.017, 0]}>
+          <cylinderGeometry args={[0.0045, 0.0045, 0.034, 16]} />
+          <meshStandardMaterial {...glows("#8d99a5")} roughness={0.35} metalness={0.6} />
+        </mesh>
+        <mesh position={[0, 0.036, 0]}>
+          <sphereGeometry args={[0.01, 24, 16]} />
+          <meshStandardMaterial {...glows(on ? "#ffb020" : "#5b6672")} roughness={0.4} />
+        </mesh>
+      </group>
+    </>
   );
 }
 
@@ -208,203 +270,4 @@ export function displaysOf(bench: Bench, off: Off, temp: number | null): [Shown,
     { title: "The two molecules", value: s.heated ? "came apart" : temp !== null ? "warming" : held ? "attract" : facing === "alike" ? "push apart" : "barely attract" },
     { title: "Strongest force", value: unless("force", held ? strongestForce(m).replace("London dispersion", "London") : "turn one first") },
   ];
-}
-
-const COLUMNS = [
-  { x: 0, w: 560 },
-  { x: 560, w: 960 },
-  { x: 1520, w: 560 },
-];
-function displayTexture(shown: readonly Shown[]) {
-  const c = document.createElement("canvas");
-  c.width = 2080;
-  c.height = 340;
-  const ctx = c.getContext("2d")!;
-  ctx.fillStyle = "#1d2a22";
-  ctx.fillRect(0, 0, 2080, 340);
-  const font = "ui-sans-serif, system-ui, Arial, sans-serif";
-  ctx.textAlign = "center";
-  ctx.textBaseline = "middle";
-  shown.forEach((d, i) => {
-    const { x, w } = COLUMNS[i];
-    ctx.fillStyle = "rgb(184 245 196 / 0.85)";
-    ctx.font = `600 52px ${font}`;
-    ctx.fillText(d.title, x + w / 2, 56, w - 40);
-    ctx.fillStyle = d.value === null ? "rgb(184 245 196 / 0.45)" : "#b8f5c4";
-    ctx.font = `700 ${d.value === null ? 76 : d.value.length > 11 ? 96 : 120}px ${font}`;
-    ctx.fillText(d.value ?? "off", x + w / 2, d.change ? 170 : 200, w - 50);
-    if (d.change && d.value !== null) {
-      ctx.fillStyle = "#ffcf6b";
-      ctx.font = `700 72px ${font}`;
-      ctx.fillText(d.change, x + w / 2, 284);
-    }
-    if (i > 0) {
-      ctx.fillStyle = "rgb(184 245 196 / 0.25)";
-      ctx.fillRect(x, 30, 4, 280);
-    }
-  });
-  const tex = new THREE.CanvasTexture(c);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.anisotropy = 16;
-  return tex;
-}
-
-function Displays({ bench, off, temp }: { bench: Bench; off: Off; temp: number | null }) {
-  const { panel, base } = VIEWER;
-  const says = JSON.stringify(displaysOf(bench, off, temp));
-  const picture = useMemo(() => displayTexture(JSON.parse(says)), [says]);
-  useEffect(() => () => picture.dispose(), [picture]);
-  return (
-    <group position={[0, base.h + 0.017, base.d / 2 - 0.012]} rotation={[panel.tilt, 0, 0]}>
-      <RoundedBox args={[panel.w + 0.014, panel.h + 0.014, 0.014]} radius={0.004} position={[0, 0, -0.0075]} castShadow>
-        <meshStandardMaterial color="#3b4652" roughness={0.6} />
-      </RoundedBox>
-      <mesh position={[0, 0, 0.0004]}>
-        <planeGeometry args={[panel.w, panel.h]} />
-        <meshBasicMaterial map={picture} toneMapped={false} />
-      </mesh>
-    </group>
-  );
-}
-
-// ---------------------------------------------------------------- turning the model by hand
-
-const X = new THREE.Vector3(1, 0, 0);
-const Y = new THREE.Vector3(0, 1, 0);
-const by = new THREE.Quaternion();
-
-/** Dragging inside the window turns the model instead of looking around the room. */
-function DragToTurn({ turned, orbit }: { turned: React.RefObject<Turned>; orbit: React.RefObject<Orbit> }) {
-  const from = useRef<{ x: number; y: number; orbit: Orbit } | null>(null);
-  useEffect(() => {
-    const move = (e: PointerEvent) => {
-      const f = from.current;
-      if (!f) return;
-      const t = turned.current;
-      t.q.premultiply(by.setFromAxisAngle(Y, (e.clientX - f.x) * 0.01)).premultiply(by.setFromAxisAngle(X, (e.clientY - f.y) * 0.01));
-      f.x = e.clientX;
-      f.y = e.clientY;
-      Object.assign(orbit.current, f.orbit);
-    };
-    const up = () => {
-      from.current = null;
-      turned.current?.letGo();
-    };
-    window.addEventListener("pointermove", move);
-    window.addEventListener("pointerup", up);
-    window.addEventListener("pointercancel", up);
-    return () => {
-      window.removeEventListener("pointermove", move);
-      window.removeEventListener("pointerup", up);
-      window.removeEventListener("pointercancel", up);
-    };
-  }, [turned, orbit]);
-  // The room's own drag hears the same moves: whatever it did is put back before the camera reads it.
-  useFrame(() => {
-    if (from.current) Object.assign(orbit.current, from.current.orbit);
-  });
-  const { window: w } = VIEWER;
-  return (
-    <mesh
-      position={[VIEWER.x, w.middleY, VIEWER.z - 0.02]}
-      onPointerDown={(e: ThreeEvent<PointerEvent>) => {
-        from.current = { x: e.clientX, y: e.clientY, orbit: { ...orbit.current } };
-        turned.current.grab();
-      }}
-      onPointerOver={() => (document.body.style.cursor = "grab")}
-      onPointerOut={() => (document.body.style.cursor = "")}
-    >
-      <planeGeometry args={[w.w, w.h]} />
-      <meshBasicMaterial visible={false} />
-    </mesh>
-  );
-}
-
-// ---------------------------------------------------------------- on the bench in front
-
-function Label({ text, width = 0.1 }: { text: string; width?: number }) {
-  const sign = useMemo(() => labelTexture([{ text, size: 84, weight: 700, color: "#003260" }], { width: 512, height: 128 }), [text]);
-  useEffect(() => () => sign.dispose(), [sign]);
-  return (
-    <group rotation={[-0.75, 0, 0]}>
-      <mesh castShadow>
-        <boxGeometry args={[width + 0.004, 0.029, 0.003]} />
-        <meshStandardMaterial color="#fbfaf6" roughness={0.7} />
-      </mesh>
-      <mesh position={[0, 0, 0.0017]}>
-        <planeGeometry args={[width, width / 4]} />
-        <meshBasicMaterial map={sign} />
-      </mesh>
-    </group>
-  );
-}
-
-function Dish({ id, label, x, children }: { id: string; label: string; x: number; children: React.ReactNode }) {
-  const ref = useRef<THREE.Group>(null);
-  const pick = usePick(id, ref);
-  const rim = id in COLORS ? COLORS[id as El] : "#5d7186";
-  return (
-    <group position={[x, 0, FRONT_Z]} {...pick}>
-      <group ref={ref}>
-        <mesh position={[0, 0.004, 0]} castShadow receiveShadow>
-          <cylinderGeometry args={[DISH_R, DISH_R * 0.9, 0.008, 48]} />
-          <meshStandardMaterial color="#f4f5f4" roughness={0.4} />
-        </mesh>
-        <mesh position={[0, 0.011, 0]} rotation={[Math.PI / 2, 0, 0]} castShadow>
-          <torusGeometry args={[DISH_R - 0.002, 0.004, 12, 64]} />
-          <meshStandardMaterial color={rim} roughness={0.5} />
-        </mesh>
-        {children}
-      </group>
-      <group position={[0, 0.013, DISH_R + 0.02]}>
-        <Label text={label} />
-      </group>
-      {/* A generous, invisible hit area. */}
-      <mesh position={[0, 0.03, 0.01]}>
-        <boxGeometry args={[0.115, 0.07, 0.14]} />
-        <meshBasicMaterial visible={false} />
-      </mesh>
-    </group>
-  );
-}
-
-/** One big switch: the electric field, or the warmer. */
-function Switch({ label, on }: { label: string; on: boolean }) {
-  const ref = useRef<THREE.Group>(null);
-  const lever = useRef<THREE.Group>(null);
-  const pick = usePick("switch", ref);
-  useFrame((_, dt) => {
-    const l = lever.current;
-    if (l) l.rotation.z += ((on ? -0.5 : 0.5) - l.rotation.z) * (1 - Math.exp(-Math.min(dt, 0.05) * 14));
-  });
-  return (
-    <group position={SWITCH_AT} {...pick}>
-      <group ref={ref}>
-        <RoundedBox args={[0.1, 0.03, 0.062]} radius={0.006} position={[0, 0.015, 0]} castShadow receiveShadow>
-          <meshStandardMaterial color="#e4e8ec" roughness={0.5} />
-        </RoundedBox>
-        <group ref={lever} position={[0, 0.028, 0]} rotation={[0, 0, 0.5]}>
-          <mesh position={[0, 0.02, 0]} castShadow>
-            <cylinderGeometry args={[0.0055, 0.0055, 0.04, 16]} />
-            <meshStandardMaterial color="#8d99a5" roughness={0.35} metalness={0.6} />
-          </mesh>
-          <mesh position={[0, 0.042, 0]} castShadow>
-            <sphereGeometry args={[0.011, 24, 16]} />
-            <meshStandardMaterial color={on ? "#e08a00" : "#3b4652"} roughness={0.4} />
-          </mesh>
-        </group>
-        <mesh position={[0.036, 0.032, 0.016]}>
-          <sphereGeometry args={[0.005, 16, 12]} />
-          <meshBasicMaterial color={on ? "#ffb020" : "#5b6672"} toneMapped={false} />
-        </mesh>
-      </group>
-      <group position={[0, 0.013, 0.05]}>
-        <Label text={label} width={0.092} />
-      </group>
-      <mesh position={[0, 0.035, 0.005]}>
-        <boxGeometry args={[0.12, 0.08, 0.11]} />
-        <meshBasicMaterial visible={false} />
-      </mesh>
-    </group>
-  );
 }
