@@ -1,32 +1,41 @@
 # The hologram table
 
 Where a lab shows what nobody can see (atoms, ions, molecules, electrons),
-students work it by hand in a beam of light over a dark table. Nic asked for
-it on Dec 25, 2026, in place of the flat window labs used until then. **Tried
-in one lab so far: atomic structure.** Other labs change only after Nic
-likes it.
+students work it by hand in a beam of light over a dark, round table. Nic
+asked for it on Dec 25, 2026, liked the first version, and made it **the
+standard for every lab: use this one, never build another.** So far it's in
+one lab, atomic structure.
 
 ## The pieces (`app/ui/labs/shell/hologram/`)
 
 | File | What it is |
 | --- | --- |
-| `table.tsx` | `HologramTable`: the table, projector and beam. Children are drawn in the light, measured from the projector. `on` powers it up. |
-| `room.tsx` | `HOLOGRAM_PLACE`: the dark room. Pass it to `LabStage` as `place`. |
+| `table.tsx` | `HologramTable`: the table, projector, beam and rail. Children are drawn in the light, measured from the projector. `on` powers it up. |
+| `turntable.ts` | The table turning. `turnWithTable(group)` makes a lab's model go round with it; `faceFront()` brings it back when something new is on it. |
+| `workspace.tsx` | `useWorkspace` and `HologramSpace`: dragging pieces in and out, and turning. The lab says what putting one in means. |
+| `pad.tsx` | `HologramPad`: where pieces come from. `padPlaces(n)` sets them along the near edge. |
+| `hands.ts` | What's being held, for the model to draw. |
 | `readouts.tsx` | `Readouts`: the displays that float over the light. A null value is switched off, because it's the question. |
+| `room.tsx` | `HOLOGRAM_PLACE`: the dark room, and where Salty stands. Pass it to `LabStage` as `place`. |
 | `light.ts` | The glowing materials and their shared clock. |
+| `layout.ts` | Sizes and places. |
 | `screen.ts` | `HOLO_CSS`: dark glass cards and buttons, for anything inside `.lab-holo`. |
-
-`stage/grab.ts` says when something is held, so the camera doesn't turn too.
 
 ## Rules
 
-- **The thing is held, not only clicked.** Drag it in, drag it out, drag the
-  space around it to turn it. Clicking or the buttons always work as well,
-  for a keyboard, a small screen or a shaky hand.
+- **The thing is held, not only clicked.** Drag it in, drag it out. Clicking
+  a pad or the buttons always works as well, for a keyboard, a small screen
+  or a shaky hand.
+- **The table turns, and the hologram goes round with it.** Drag its top, or
+  Q and E. It stays where it's left. The pads and the rail stay put.
+- **Salty's paws are on the rail.** `STAND` in `room.tsx` is worked out from
+  the rail's radius, so both paws meet it.
 - **The light is cheap.** The glow is in the materials. No bloom, no
-  shadows, no see-through glass, one point light, and repeated particles are
+  shadows, no see-through glass, one point light, and repeated pieces are
   one instanced mesh.
 - **Reduced motion** stops the drifting and spinning.
+- **Check colors on dark.** A drawing with its own dark ink can't be seen
+  here (`demo/persona.mjs` lists text that's hard to read).
 - On a phone the card covers the floating displays, so the lab repeats them
   above the buttons.
 
@@ -34,4 +43,4 @@ likes it.
 
 Pass `place={HOLOGRAM_PLACE}` to its `LabStage`, draw the model inside
 `HologramTable`, and wrap the page in `.lab-holo` with `HOLO_CSS`. The
-atomic structure lab's `builder.tsx` shows the dragging.
+atomic structure lab's `builder.tsx` is the example: about 60 lines.

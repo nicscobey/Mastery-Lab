@@ -8,7 +8,7 @@ import { pagePoint, overlayRects } from "../stage/screen";
 import type { Quality } from "../stage/quality";
 import type { FurStyle } from "./fur";
 import { MainRender, Portrait } from "./portrait";
-import { Salty, type PortraitPose, type Target } from "./salty";
+import { Salty, type PortraitPose, type SaltyStand, type Target } from "./salty";
 
 /** What Salty is doing now, from the guide (guided mode only). */
 export type SaltyCue = {
@@ -33,7 +33,7 @@ export type SaltyCue = {
  * the check that shows that portrait only while he's out of view. `targets`
  * are where the lab's things are, by the names its script uses.
  */
-export function SaltyOnStage({ cue, quality, rich, targets }: { cue: SaltyCue; quality: Quality; rich: boolean; targets: Readonly<Record<string, THREE.Vector3>> }) {
+export function SaltyOnStage({ cue, quality, rich, targets, stand }: { cue: SaltyCue; quality: Quality; rich: boolean; targets: Readonly<Record<string, THREE.Vector3>>; stand?: SaltyStand }) {
   const head = useRef<PortraitPose | null>(null);
   return (
     <Suspense fallback={null}>
@@ -48,6 +48,7 @@ export function SaltyOnStage({ cue, quality, rich, targets }: { cue: SaltyCue; q
         watch={cue.watch}
         voice={cue.voice}
         targets={targets}
+        stand={stand}
         headRef={head}
       />
       <Portrait slot={cue.slot} head={head} />

@@ -8,16 +8,17 @@ import { tidy, type Answer } from "@/lib/labs/atomic-structure/model";
 import type { Field, LabStep } from "@/lib/labs/atomic-structure/steps";
 import { MassArrows, MassData, MassWorked } from "./average";
 import { BigNotation, NotationArrows } from "./notation";
+import { PeriodicTable } from "./periodic-table";
 
 // The card beside the builder: the notation with its arrows, a notation to
 // build, or something to record. One card at a time, always in the same
 // place. A wrong answer says, under its own box, what went wrong.
 
-export function CardFrame({ title, children, testId, tall = false }: { title: string; children: React.ReactNode; testId: string; /** A long card: the particle controls make room for it. */ tall?: boolean }) {
+export function CardFrame({ title, children, testId, tall = false, wide = false }: { title: string; children: React.ReactNode; testId: string; /** A long card: the particle controls make room for it. */ tall?: boolean; /** Room for the periodic table with its names. */ wide?: boolean }) {
   return (
     <section
       aria-label={title}
-      className={`pointer-events-auto absolute top-16 right-12 z-30 ${tall ? "max-h-[calc(100%-5rem)] max-sm:max-h-[58%]" : "max-h-[calc(100%-15rem)] max-sm:max-h-[38%] xl:max-h-[calc(100%-11rem)]"} w-[21.5rem] overflow-y-auto rounded-xl bg-white/95 p-4 shadow-xl ring-1 ring-slate-200 max-sm:inset-x-3 max-sm:top-30 max-sm:right-3 max-sm:w-auto max-sm:p-3`}
+      className={`pointer-events-auto absolute top-16 right-12 z-30 ${tall ? "max-h-[calc(100%-5rem)] max-sm:max-h-[58%]" : "max-h-[calc(100%-15rem)] max-sm:max-h-[38%] xl:max-h-[calc(100%-11rem)]"} ${wide ? "w-[31rem]" : "w-[21.5rem]"} overflow-y-auto rounded-xl bg-white/95 p-4 shadow-xl ring-1 ring-slate-200 max-sm:inset-x-3 max-sm:top-30 max-sm:right-3 max-sm:w-auto max-sm:p-3`}
       data-lab-overlay
       data-lab-panel
       data-testid={testId}
@@ -103,6 +104,17 @@ export function WorkedCard({ of }: { of: Mixture }) {
   );
 }
 
+/** Reading the periodic table, while Salty explains it. */
+export function TableCard({ box }: { box: number }) {
+  return (
+    <CardFrame title="The periodic table" testId="table-card" tall wide>
+      <div className="mt-2">
+        <PeriodicTable box={box} names />
+      </div>
+    </CardFrame>
+  );
+}
+
 /** Something to record: choices, or boxes to type in. `review`: a mystery that's been checked, with its answers explained. */
 export function AnswerCard({
   step,
@@ -143,7 +155,12 @@ export function AnswerCard({
   const done = (id: string) => (answers[id]?.right ? answers[id].given : "");
   const score = fields.filter((f) => answers[f.id]?.right).length;
   return (
-    <CardFrame title={step.ask ?? step.task} testId="answer-card" tall={tall}>
+    <CardFrame title={step.ask ?? step.task} testId="answer-card" tall={tall} wide={step.card?.show === "table"}>
+      {step.card?.show === "table" && (
+        <div className="mt-2">
+          <PeriodicTable box={step.card.box} names />
+        </div>
+      )}
       {step.card?.show === "target" && <BigNotation atom={step.card.atom} />}
       {step.card?.show === "average" && step.card.how === "worked" && <MassWorked of={step.card.of} />}
       {step.card?.show === "average" && step.card.how === "data" && <MassData of={step.card.of} />}
@@ -162,7 +179,7 @@ export function AnswerCard({
         {fields.map((f, i) => (
           <FieldRow lead={i === 0 || !!answers[f.id]?.given || fields.slice(0, i).every((x) => answers[x.id]?.right)} key={f.id} id={`${step.id}-${f.id}`} field={f} value={given[f.id] ?? ""} answer={answers[f.id]} onChange={(v) => set(f.id, v)} review={review} />
         ))}
-        {fields.some((f) => f.kind === "symbol") && <ElementList />}
+        {fields.some((f) => f.kind === "symbol") && step.card?.show !== "table" && <PeriodicTable />}
         {problem && !review && (
           <p className="text-sm font-medium text-red-700" role="alert" data-testid="card-problem">
             {problem}
@@ -256,7 +273,7 @@ function FieldRow({ lead, id, field, value, answer, onChange, review }: { /** Th
             autoComplete="off"
             autoCapitalize="off"
             spellCheck={false}
-            maxLength={field.kind === "decimal" ? 60 : 4}
+            maxLength={field.kind === "decimal" ? 60 : field.kind === "symbol" ? 12 : 4}
             placeholder={field.kind === "decimal" ? "A number, or a calculation" : undefined}
             aria-invalid={note !== null}
             aria-describedby={note ? `${id}-note` : undefined}
@@ -285,20 +302,3 @@ const Tick = () => (
     <span aria-hidden>✓ </span>Right
   </span>
 );
-
-/** The first 20 elements, by atomic number: a periodic table's worth for this lab. */
-function ElementList() {
-  return (
-    <div className="rounded-lg bg-slate-50 p-2">
-      <p className="text-xs font-medium text-slate-600">Elements 1 to 20, by atomic number</p>
-      <ol className="mt-1 grid grid-cols-10 gap-0.5 text-center">
-        {ELEMENTS.slice(1).map((e, i) => (
-          <li key={e.symbol} className="rounded bg-white py-0.5 leading-tight ring-1 ring-slate-200" title={e.name}>
-            <span className="block text-[10px] text-slate-600">{i + 1}</span>
-            <span className="block text-sm font-semibold text-slate-900">{e.symbol}</span>
-          </li>
-        ))}
-      </ol>
-    </div>
-  );
-}

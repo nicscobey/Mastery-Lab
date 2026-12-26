@@ -3,6 +3,7 @@
 import * as THREE from "three";
 import { periodicTableTexture } from "../stage/textures";
 import { HOLO, beamMaterial, useMade } from "./light";
+import { PROJECTOR, RAIL } from "./layout";
 
 // Where the hologram table stands: the lab with its lights down, so light is
 // what you see. A few flat, unlit surfaces, far cheaper than the bright room.
@@ -104,12 +105,23 @@ export function HologramRoom() {
       ))}
       {/* A ring light overhead, like the table's own shape. */}
       <mesh position={[0, 1.75, -0.6]} rotation={[Math.PI / 2, 0, 0]}>
-        <ringGeometry args={[0.95, 0.985, 8, 1, Math.PI / 8]} />
+        <ringGeometry args={[0.95, 0.985, 96]} />
         <meshBasicMaterial color={HOLO.light} toneMapped={false} />
       </mesh>
     </group>
   );
 }
 
+/**
+ * Where Salty stands: round to the student's left, facing the middle of the
+ * table, close enough that both paws lie on the rail. Turned that way, his
+ * two paws are the same distance from the middle, so a round rail meets both.
+ */
+const ROUND = 0.76;
+/** His paws at rest, from where he stands: out to each side, and forward to the rail's near edge (rig.ts: restGoal, at his size). */
+const PAWS = { side: 0.189, ahead: 0.335 };
+const BACK_OFF = Math.sqrt(RAIL.r ** 2 - PAWS.side ** 2) + PAWS.ahead;
+const STAND = { x: -Math.sin(ROUND) * BACK_OFF, z: PROJECTOR.z - Math.cos(ROUND) * BACK_OFF, turn: ROUND };
+
 /** What the shared stage needs to be this place (stage.tsx: `place`). */
-export const HOLOGRAM_PLACE = { room: <HologramRoom />, light: 0.3, background: "#05090f" };
+export const HOLOGRAM_PLACE = { room: <HologramRoom />, light: 0.3, background: "#05090f", stand: STAND };

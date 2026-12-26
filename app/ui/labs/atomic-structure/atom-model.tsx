@@ -5,8 +5,10 @@ import { useEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
 import { MOST, PARTICLES, shells, type Counts, type Particle } from "@/lib/labs/atomic-structure/atoms";
 import { ballMaterial, globeMaterial, haloMaterial, setLight, useMade } from "../shell/hologram/light";
-import { hands } from "./held";
-import { ATOM_AT, ELECTRON_R, NUCLEON_R, NUCLEUS_SLOTS, SHELL_R, nucleusOrder, padTop } from "./places";
+import { hands } from "../shell/hologram/hands";
+import { padTop } from "../shell/hologram/pad";
+import { turnWithTable } from "../shell/hologram/turntable";
+import { ATOM_AT, ELECTRON_R, NUCLEON_R, NUCLEUS_SLOTS, PADS, SHELL_R, nucleusOrder } from "./places";
 
 // The atom as a hologram: a packed nucleus, and its electrons on tilted
 // rings (the shells) or as a cloud. All of it turns when it's dragged. One
@@ -45,7 +47,6 @@ type Ghost = { what: Particle; at: THREE.Vector3; scale: number };
 const m4 = new THREE.Matrix4();
 const v = new THREE.Vector3();
 const w = new THREE.Vector3();
-const q = new THREE.Quaternion();
 const scale = new THREE.Vector3();
 const color = new THREE.Color();
 const noTurn = new THREE.Quaternion();
@@ -96,11 +97,12 @@ export function AtomModel({ counts, kit, cloud, gold }: { counts: Counts; kit: P
     const g = turning.current;
     if (!g) return;
     const d = Math.min(dt, 0.05);
-    turn(g, d, still, clock.elapsedTime);
+    // It sways a little, so its depth shows.
+    turnWithTable(g, still ? 0 : Math.sin(clock.elapsedTime * 0.45) * 0.16);
     g.updateMatrixWorld();
     const { held } = hands;
     if (hands.returned) {
-      ghosts.current.push({ ...hands.returned, scale: 1 });
+      ghosts.current.push({ what: hands.returned.what as Particle, at: hands.returned.at, scale: 1 });
       hands.returned = null;
     }
     const k = still ? 1 : 1 - Math.exp(-d * 7.5);
@@ -122,7 +124,7 @@ export function AtomModel({ counts, kit, cloud, gold }: { counts: Counts; kit: P
       for (let i = 0; list.length < want; i += 1) {
         const by = hands.dropped?.what === what ? hands.dropped.at : null;
         hands.dropped = by ? null : hands.dropped;
-        const from = by ? by.clone() : many ? new THREE.Vector3(Math.sin(i * 2.4) * 0.12, 0.01, ATOM_AT.z + Math.cos(i * 2.4) * 0.12) : padTop(what);
+        const from = by ? by.clone() : many ? new THREE.Vector3(Math.sin(i * 2.4) * 0.12, 0.01, ATOM_AT.z + Math.cos(i * 2.4) * 0.12) : padTop(PADS[what]);
         list.push({ at: g.worldToLocal(from), wait: many && !still ? i * 0.035 : 0 });
       }
       list.forEach((b, i) => {
@@ -150,7 +152,7 @@ export function AtomModel({ counts, kit, cloud, gold }: { counts: Counts; kit: P
       if (held?.moved && held.what === what && held.index === null) extra(held.at, 1.15);
       for (const gh of ghosts.current) {
         if (gh.what !== what || n >= mesh.instanceMatrix.count) continue;
-        v.copy(padTop(what));
+        v.copy(padTop(PADS[what]));
         gh.at.lerp(v, still ? 1 : 1 - Math.exp(-d * 6));
         gh.scale = Math.min(1, gh.at.distanceTo(v) * 25);
         extra(gh.at, gh.scale);
@@ -184,25 +186,6 @@ export function AtomModel({ counts, kit, cloud, gold }: { counts: Counts; kit: P
       <Welcome counts={counts} cloud={cloud} />
     </group>
   );
-}
-
-/** Turns with the student's drag and coasts; left alone, it drifts back to face them, and sways a little so its depth shows. */
-function turn(g: THREE.Group, d: number, still: boolean, t: number) {
-  const { spin } = hands;
-  if (!spin.holding) {
-    spin.idle += d;
-    spin.yaw += spin.vYaw * d;
-    spin.vYaw *= Math.exp(-d * 2.2);
-    if (spin.idle > 3) {
-      const back = still ? 1 : 1 - Math.exp(-d * 1.6);
-      // The short way round.
-      spin.yaw = Math.atan2(Math.sin(spin.yaw), Math.cos(spin.yaw));
-      spin.yaw -= spin.yaw * back;
-      spin.pitch -= spin.pitch * back;
-    }
-  } else spin.idle = 0;
-  const sway = still ? 0 : Math.sin(t * 0.45) * 0.16;
-  g.quaternion.setFromAxisAngle(v.set(1, 0, 0), spin.pitch).multiply(q.setFromAxisAngle(w.set(0, 1, 0), spin.yaw + sway));
 }
 
 function Ring({ shell, gold }: { shell: number; gold: boolean }) {

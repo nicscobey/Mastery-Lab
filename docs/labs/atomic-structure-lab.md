@@ -31,7 +31,7 @@ The atom floats in the light over a **hologram table** (`hologram-table.md`),
 under three displays: mass, element and charge. Along the front are three
 pads: protons, neutrons, electrons. Students drag a particle into the light,
 drag one out to take it away, and drag the space around the atom to turn it.
-Clicking a pad, or − and +, does the same. The displays show **in gold what
+The table turns too, and the atom with it. Clicking a pad, or − and +, does the same. The displays show **in gold what
 the last particle changed**. The atom can be shown with shells (as in the
 class notes) or as an electron cloud.
 
@@ -42,7 +42,7 @@ Salty says out loud that the model is not to scale.
 | Part | The student | Salty teaches |
 | --- | --- | --- |
 | Particles | Adds one of each; records charge, mass and place | Nucleus, electron cloud, neutral, size |
-| Which element? | Adds one of each to hydrogen, sees what renames it | Atomic number |
+| Which element? | Adds one of each to hydrogen, sees what renames it; finds elements on the periodic table | Atomic number, symbol, how to read a box |
 | Electron shells | Builds lithium and beryllium; counts valence electrons | Shells, valence electrons |
 | Element notation | Follows arrows from the counts to the symbol; builds ¹⁵N from its notation; writes aluminum's | Mass number, atomic number, charge left blank when neutral, neutrons = mass number − protons |
 | Isotopes | Makes carbon-13 and carbon-14; builds chlorine-37 from its name; follows chlorine's atomic mass with arrows; works out boron's | Isotope, names such as C-14, percent abundance, relative mass, atomic mass against mass number |
@@ -52,7 +52,8 @@ Salty says out loud that the model is not to scale.
 
 Rules it follows:
 
-- **Teach before asking.** Nothing is asked that hasn't been shown.
+- **Teach before asking.** Nothing is asked that hasn't been shown. The lab
+  assumes no chemistry at all, not even the periodic table.
 - **Help tells.** A wrong answer says what that mistake was and how to work
   out the right number; there is no limit on tries before the mystery part.
 - **A miss brings one new problem.** The help gives the answer, so it could

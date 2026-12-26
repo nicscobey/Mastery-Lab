@@ -11,6 +11,7 @@ import { isRefused } from "@/lib/labs/core/model";
 import { clampOrbit, type Orbit } from "../shell/camera-rig";
 import { createGuideStore } from "../shell/guide/guide-store";
 import { HOLO_CSS } from "../shell/hologram/screen";
+import { faceFront, nudge, resetTurntable } from "../shell/hologram/turntable";
 import { HandInButton, HandInDialog } from "../shell/hand-in";
 import { BackToBench } from "../shell/hud/back-to-bench";
 import { BottomDock } from "../shell/hud/bottom-dock";
@@ -27,7 +28,7 @@ import { StartCard, type LabMode } from "../shell/start-card";
 import { useFullScreen } from "../shell/use-full-screen";
 import { useGraphics, useRadio } from "../shell/use-lab-settings";
 import { AtomCanvas, ORBIT_LIMITS, type AtomView } from "./atom-canvas";
-import { AnswerCard, LiveCard, TargetCard, WorkedCard } from "./cards";
+import { AnswerCard, LiveCard, TableCard, TargetCard, WorkedCard } from "./cards";
 import { ParticleControls } from "./controls";
 import { PAD_IDS } from "./places";
 import { displaysOf } from "./builder";
@@ -51,7 +52,8 @@ const VIEW_KEYS: Record<string, AtomView> = { "1": "overview", "2": "builder" };
 const CONTROLS: [string, string][] = [
   ["Drag a particle from its pad into the light", "Add it to the atom"],
   ["Drag a particle out of the atom", "Take it away"],
-  ["Drag the space around the atom", "Turn it (it comes back by itself)"],
+  ["Drag the table, or Q and E", "Turn the table and the atom on it"],
+  ["Drag the space around the atom", "Turn it, or tilt it to see it from above"],
   ["Click a pad", "Add one of that particle"],
   ["+ and − at the bottom", "Add one or take one away (hold to go faster)"],
   ["Click the table", "See the atom close up"],
@@ -61,7 +63,7 @@ const CONTROLS: [string, string][] = [
   ["N", "Open or close the notebook"],
   ["Drag anywhere else, or arrow keys", "Look around"],
   ["Pinch or scroll, or + and −", "Step closer or back"],
-  ["0", "Look straight ahead again"],
+  ["0", "Turn the table and yourself back to the front"],
   ["Enter", "Salty's next line (guided)"],
   ["Esc", "Close the notebook"],
   ["?", "This list"],
@@ -192,7 +194,9 @@ export default function AtomLab({ onlyMode = null, keep = null, backHref = "/", 
   // A step's own atom goes in as Salty starts on it.
   const entering = guided && started && step?.load && step.id === benchStep?.id && !bench.loaded.includes(step.id);
   useLayoutEffect(() => {
-    if (entering) act({ type: "load" });
+    if (!entering) return;
+    act({ type: "load" });
+    faceFront();
   }, [entering, act]);
 
   /** One particle in or out. Not while Salty is still explaining the last step: the next one starts from its own atom. */
@@ -235,7 +239,7 @@ export default function AtomLab({ onlyMode = null, keep = null, backHref = "/", 
   useEffect(() => {
     const items: Record<string, PickItem> = {};
     if (!ended) for (const what of PARTICLES) items[PAD_IDS[what]] = { label: `Add one ${PAD_IDS[what].slice(0, -1)}`, activate: () => void change(what, 1) };
-    if (view !== "builder") items.builder = { label: "See the atom close up", activate: () => goToView("builder") };
+    if (view !== "builder") items.builder = { label: "Drag to turn, click for a closer look", activate: () => goToView("builder") };
     if (guided && !ended) items.salty = { label: "Ask Salty to say that again", activate: () => salty.replay() };
     picks.setItems(items);
   });
@@ -248,6 +252,7 @@ export default function AtomLab({ onlyMode = null, keep = null, backHref = "/", 
   }, [keep, guided, started, bench, opened, ended, run.seed]);
   const enterLab = async (chosen: LabMode) => {
     await screen.enter();
+    resetTurntable();
     setMode(chosen);
     setView("overview");
     setNotebookOpen(false);
@@ -325,6 +330,11 @@ export default function AtomLab({ onlyMode = null, keep = null, backHref = "/", 
       e.preventDefault();
       return goToView(VIEW_KEYS[e.key]);
     }
+    if (e.key === "q" || e.key === "Q" || e.key === "e" || e.key === "E") {
+      e.preventDefault();
+      return nudge(e.key.toLowerCase() === "q" ? -1 : 1, window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+    }
+    if (e.key === "0") faceFront();
     const o = orbit.current;
     const look: Record<string, Partial<Orbit>> = {
       ArrowLeft: { yaw: o.yaw + 0.08 },
@@ -362,18 +372,18 @@ export default function AtomLab({ onlyMode = null, keep = null, backHref = "/", 
   const answers = step ? (bench.answers[step.id] ?? {}) : {};
   const q = chargeOf(bench.counts);
   // Some questions are worked out on the card alone (an atomic mass, a hidden ion), which needs the room.
-  const cardOnly = step?.card?.show === "average" || (working && !!step?.fields && PARTICLES.every((k) => bench.counts[k] === 0));
+  const cardOnly = step?.card?.show === "average" || step?.card?.show === "table" || (working && !!step?.fields && PARTICLES.every((k) => bench.counts[k] === 0));
   const card =
     !live || notebookOpen ? null : !guided ? (
       <LiveCard counts={bench.counts}>
         <p className="mt-2 text-sm text-slate-700" data-testid="free-facts">
           {bench.counts.p === 0
             ? "Add a proton to make an element."
-            : `${ELEMENTS[bench.counts.p].name}, ${q === 0 ? "a neutral atom" : q > 0 ? "a cation" : "an anion"}, with ${valence(bench.counts.e)} electron${valence(bench.counts.e) === 1 ? "" : "s"} in its outermost shell.${Math.abs(q) > 4 ? " Real ions of these elements never have this much charge." : ""}`}
+            : `${ELEMENTS[bench.counts.p].name}, ${q === 0 ? "a neutral atom" : q > 0 ? "a cation" : "an anion"}, with ${bench.counts.e === 0 ? "no electrons" : `${valence(bench.counts.e)} electron${valence(bench.counts.e) === 1 ? "" : "s"} in its outermost shell`}.${Math.abs(q) > 4 ? " Real ions of these elements never have this much charge." : ""}`}
         </p>
       </LiveCard>
     ) : !step || (step.load && !bench.loaded.includes(step.id)) ? null : step.fields ? (
-      !working && step.card?.show === "average" && step.card.how === "worked" ? <WorkedCard of={step.card.of} /> : working && <AnswerCard key={step.id} tall={cardOnly} step={step} answers={answers} problem={cardProblem} onCheck={checkAnswers} back={lookBack(steps, step)} onShow={step.final || step.again ? null : () => void act({ type: "show" })} review={reviewing === step.id} onNext={nextMystery} />
+      !working && step.card?.show === "average" && step.card.how === "worked" ? <WorkedCard of={step.card.of} /> : !working && step.card?.show === "table" && !step.again && !bench.done.includes(step.id) ? <TableCard box={step.card.box} /> : working && <AnswerCard key={step.id} tall={cardOnly} step={step} answers={answers} problem={cardProblem} onCheck={checkAnswers} back={lookBack(steps, step)} onShow={step.final || step.again ? null : () => void act({ type: "show" })} review={reviewing === step.id} onNext={nextMystery} />
     ) : step.card?.show === "live" ? (
       <LiveCard counts={bench.counts} />
     ) : step.card?.show === "target" || step.card?.show === "named" ? (
@@ -432,6 +442,8 @@ export default function AtomLab({ onlyMode = null, keep = null, backHref = "/", 
               locked={locked || !live}
               change={change}
               mark={mark}
+              // The periodic table's card is wider than the rest.
+              card={step?.card?.show === "table" ? 545 : 400}
               salty={
                 guided
                   ? {
@@ -524,7 +536,7 @@ export default function AtomLab({ onlyMode = null, keep = null, backHref = "/", 
                     slot={portraitSlot}
                   />
                 ) : (
-                  <p className="pointer-events-none inline-block max-w-56 rounded-md bg-white/80 px-2 py-1 text-xs text-slate-600">Drag a particle into the light, or click its pad · drag the atom to turn it · press ? for all the controls</p>
+                  <p className="pointer-events-none inline-block max-w-56 rounded-md bg-white/80 px-2 py-1 text-xs text-slate-600">Drag a particle into the light, or click its pad · drag the table to turn it · press ? for all the controls</p>
                 )
               }
               controls={wide && controls}

@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import type { Particle } from "@/lib/labs/atomic-structure/atoms";
-import { PROJECTOR } from "../shell/hologram/table";
+import { padPlaces } from "../shell/hologram/pad";
+import { PROJECTOR } from "../shell/hologram/layout";
 
 // Where everything is on the hologram table (its top is y = 0), and the
 // model atom's own sizes. Meters. No React.
@@ -11,15 +12,9 @@ export const ATOM_AT = new THREE.Vector3(0, 0.29, PROJECTOR.z);
 export const READOUTS_AT: [number, number, number] = [0, 0.555, PROJECTOR.z - 0.03];
 
 /** The three pads that make particles, along the student's edge. */
-export const PAD_R = 0.056;
-export const PADS: Record<Particle, THREE.Vector3> = {
-  p: new THREE.Vector3(-0.19, 0, 0.32),
-  n: new THREE.Vector3(0, 0, 0.335),
-  e: new THREE.Vector3(0.19, 0, 0.32),
-};
+const [LEFT, MIDDLE, RIGHT] = padPlaces(3);
+export const PADS: Record<Particle, THREE.Vector3> = { p: LEFT, n: MIDDLE, e: RIGHT };
 export const PAD_IDS: Record<Particle, string> = { p: "protons", n: "neutrons", e: "electrons" };
-/** Where a pad's particles float. */
-export const padTop = (what: Particle) => PADS[what].clone().setY(0.05);
 
 export const NUCLEON_R = 0.0138;
 export const ELECTRON_R = 0.0122;

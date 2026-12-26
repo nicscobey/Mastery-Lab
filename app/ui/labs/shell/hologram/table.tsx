@@ -3,68 +3,55 @@
 import { useFrame } from "@react-three/fiber";
 import { useMemo, useRef } from "react";
 import * as THREE from "three";
-import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 import { usePick } from "../pick";
 import { SALTY_LAYER } from "../stage/layers";
 import { HOLO, beamMaterial, haloMaterial, holoClock, setLight, useMade } from "./light";
+import { PROJECTOR, RAIL, TABLE } from "./layout";
+import { runTurntable, turntable, useTurnTable } from "./turntable";
 
 // The hologram table: where every lab shows what's too small to see (atoms,
 // ions, molecules, electrons), and where students work with it by hand. The
 // table, its projector and the light over it are here; what floats in that
 // light is the lab's (children, from the middle of the projector, table top
-// y = 0). It turns on when `on` does.
+// y = 0). It turns on when `on` does. The top is round and turns: students
+// drag it, and the hologram goes round with it (turntable.ts). The pads they
+// take things from float over it, and the rail behind it stands on its own,
+// so those stay where they are.
 
-/** The top: an eight-sided slab, its edges in the room. Salty rests his paws on the far one. */
-export const TABLE = { x: 0.92, back: -0.46, front: 0.47, cut: 0.2, thick: 0.05, floor: -0.9 };
-/** The projector set into the top. */
-export const PROJECTOR = { z: -0.075, r: 0.23 };
-
-function outline(grow: number) {
-  const { x, back, front, cut } = TABLE;
-  const X = x + grow;
-  const b = -back + grow;
-  const f = -front - grow;
-  // Drawn flat, then laid down: up the page is away from the student.
-  return new THREE.Shape([
-    [-X + cut, f],
-    [X - cut, f],
-    [X, f + cut],
-    [X, b - cut * 0.7],
-    [X - cut * 0.7, b],
-    [-X + cut * 0.7, b],
-    [-X, b - cut * 0.7],
-    [-X, f + cut],
-  ].map(([px, py]) => new THREE.Vector2(px, py)));
-}
-const slab = (grow: number, depth: number, bevel = 0) => {
-  const g = new THREE.ExtrudeGeometry(outline(grow - bevel), { depth: depth - bevel * 2, bevelEnabled: bevel > 0, bevelSize: bevel, bevelThickness: bevel, bevelSegments: 3 });
-  g.translate(0, 0, bevel - depth);
-  g.rotateX(-Math.PI / 2);
-  return g;
-};
-
-/** Light lines let into the top: from the projector out to the edges, and vents either side. */
+/** Light lines let into the top, and arrows round its rim: it turns. */
 function inlayTexture() {
+  const S = 2048;
   const c = document.createElement("canvas");
-  c.width = 2048;
-  c.height = 1024;
+  c.width = c.height = S;
   const ctx = c.getContext("2d")!;
-  const at = (x: number, z: number): [number, number] => [((x + 1) / 2) * 2048, ((z + 0.5) / 1) * 1024];
+  const px = S / 2 / TABLE.r;
+  ctx.translate(S / 2, S / 2);
   ctx.lineCap = "round";
-  const line = (points: [number, number][], width: number, color: string) => {
-    ctx.strokeStyle = color;
-    ctx.lineWidth = width;
-    ctx.beginPath();
-    points.forEach((p, i) => (i ? ctx.lineTo(...at(...p)) : ctx.moveTo(...at(...p))));
-    ctx.stroke();
-  };
-  for (const [w, color] of [[16, "rgb(20 90 140 / 0.35)"], [4, "rgb(110 225 255 / 0.9)"]] as const) {
-    for (const s of [-1, 1]) {
-      line([[s * 0.275, -0.075], [s * 0.42, -0.075], [s * 0.5, -0.12], [s * 0.84, -0.12]], w, color);
-      line([[s * 0.24, 0.08], [s * 0.36, 0.2], [s * 0.36, 0.3]], w, color);
-      for (let i = 0; i < 5; i += 1) line([[s * (0.52 + i * 0.05), 0.12], [s * (0.6 + i * 0.05), 0.02]], w, color);
-      line([[s * 0.5, 0.4], [s * 0.7, 0.4], [s * 0.85, 0.25], [s * 0.85, -0.02]], w, color);
+  ctx.lineJoin = "round";
+  const at = (r: number, a: number): [number, number] => [r * px * Math.cos(a), r * px * Math.sin(a)];
+  const draw = (path: () => void) => {
+    for (const [w, color] of [[15, "rgb(20 90 140 / 0.35)"], [4.5, "rgb(110 225 255 / 0.9)"]] as const) {
+      ctx.strokeStyle = color;
+      ctx.lineWidth = w;
+      ctx.beginPath();
+      path();
+      ctx.stroke();
     }
+  };
+  const line = (points: [number, number][]) => draw(() => points.forEach(([r, a], i) => (i ? ctx.lineTo(...at(r, a)) : ctx.moveTo(...at(r, a)))));
+  const sixth = Math.PI / 3;
+  for (let i = 0; i < 6; i += 1) {
+    const a = i * sixth;
+    // Out from the projector, then along.
+    line([[0.275, a - 0.12], [0.36, a - 0.12], [0.41, a - 0.03], [0.5, a - 0.03]]);
+    line([[0.275, a + 0.12], [0.33, a + 0.12], [0.38, a + 0.24], [0.44, a + 0.24]]);
+    draw(() => ctx.arc(0, 0, 0.44 * px, a + 0.24, a + 0.62));
+    for (let k = 0; k < 4; k += 1) line([[0.33, a + 0.4 + k * 0.07], [0.375, a + 0.44 + k * 0.07]]);
+    // An arrow each way.
+    const r = 0.553;
+    draw(() => ctx.arc(0, 0, r * px, a + 0.2, a + 0.85));
+    line([[r - 0.017, a + 0.245], [r, a + 0.2], [r + 0.017, a + 0.245]]);
+    line([[r - 0.017, a + 0.805], [r, a + 0.85], [r + 0.017, a + 0.805]]);
   }
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
@@ -72,15 +59,28 @@ function inlayTexture() {
   return tex;
 }
 
+/** Part of a ring lying flat: from angle -half to half round the far side, `wide` across, `tall` down from `top`. */
+function arc(r: number, wide: number, top: number, tall: number, half: number, bevel = 0) {
+  const shape = new THREE.Shape();
+  // Drawn flat, then laid down: up the page is away from the student.
+  shape.absarc(0, 0, r + wide - bevel, Math.PI / 2 - half, Math.PI / 2 + half, false);
+  shape.absarc(0, 0, r + bevel, Math.PI / 2 + half, Math.PI / 2 - half, true);
+  const g = new THREE.ExtrudeGeometry(shape, { depth: tall - bevel * 2, bevelEnabled: bevel > 0, bevelSize: bevel, bevelThickness: bevel, bevelSegments: 3, curveSegments: 72 });
+  g.translate(0, 0, top - tall + bevel);
+  g.rotateX(-Math.PI / 2);
+  return g;
+}
 export function HologramTable({ on, pickId, live, children }: { on: boolean; /** What clicking the table is (shell/pick.tsx). */ pickId: string; /** Something is being held over it: the projector brightens. */ live?: React.RefObject<number>; children?: React.ReactNode }) {
   const body = useRef<THREE.Group>(null);
   const pick = usePick(pickId, body);
   const lamp = useRef<THREE.PointLight>(null);
   const inlay = useRef<THREE.Mesh>(null);
+  const top = useRef<THREE.Group>(null);
+  const turn = useTurnTable();
   const still = useMemo(() => window.matchMedia("(prefers-reduced-motion: reduce)").matches, []);
   const made = useMade(() => {
     const map = inlayTexture();
-    const inlay = new THREE.PlaneGeometry(2, 1);
+    const inlay = new THREE.PlaneGeometry(TABLE.r * 2, TABLE.r * 2);
     inlay.rotateX(-Math.PI / 2);
     const tall = 0.56;
     const beam = new THREE.CylinderGeometry(PROJECTOR.r * 1.22, PROJECTOR.r * 0.9, tall, 64, 1, true);
@@ -89,29 +89,43 @@ export function HologramTable({ on, pickId, live, children }: { on: boolean; /**
       map,
       inlay,
       beam,
-      top: slab(0, TABLE.thick, 0.006),
-      edge: slab(0.004, 0.009),
-      ledge: new RoundedBoxGeometry(1.36, 0.1, 0.055, 3, 0.012),
-      strip: new THREE.BoxGeometry(1.24, 0.004, 0.002),
-      skirt: slab(-0.1, 0.76),
-      foot: slab(-0.03, 0.05),
+      top: new THREE.CylinderGeometry(TABLE.r, TABLE.r - 0.014, TABLE.thick, 96),
+      edge: new THREE.CylinderGeometry(TABLE.r + 0.003, TABLE.r + 0.003, 0.014, 96, 1, true),
+      ledge: arc(RAIL.r, RAIL.wide, RAIL.top, RAIL.tall, RAIL.half, 0.008),
+      strip: arc(RAIL.r - 0.0015, 0.003, RAIL.top - 0.024, 0.004, RAIL.half - 0.03),
+      // Down to the floor: it holds the rail up, and Salty stands behind it.
+      wall: arc(RAIL.r + 0.012, 0.024, RAIL.top - RAIL.tall, RAIL.top - RAIL.tall - TABLE.floor, RAIL.half - 0.02),
+      skirt: new THREE.CylinderGeometry(0.46, 0.36, 0.76, 64, 1, true),
+      foot: new THREE.CylinderGeometry(0.44, 0.46, 0.05, 64),
       disc: new THREE.CircleGeometry(PROJECTOR.r, 72),
       rim: new THREE.RingGeometry(PROJECTOR.r - 0.012, PROJECTOR.r + 0.022, 96),
       topM: new THREE.MeshStandardMaterial({ color: "#34424f", roughness: 0.46, metalness: 0.35 }),
       footM: new THREE.MeshStandardMaterial({ color: "#10161e", roughness: 0.5, metalness: 0.4 }),
-      edgeM: new THREE.MeshBasicMaterial({ color: "#9deaff", toneMapped: false }),
+      stripM: new THREE.MeshBasicMaterial({ color: "#9deaff", toneMapped: false }),
+      // The rim's light, in lengths with gaps between, so it's seen to turn.
+      edgeM: new THREE.ShaderMaterial({
+        uniforms: { ...holoClock },
+        vertexShader: "varying vec2 vUv;\nvoid main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }",
+        fragmentShader: `varying vec2 vUv;\nuniform float uPower;
+          void main() {
+            float lit = step(abs(fract(vUv.x * 12.0) - 0.5), 0.455);
+            float grip = step(abs(fract(vUv.x * 12.0) - 0.5), 0.13) * step(0.5, fract(vUv.x * 168.0));
+            gl_FragColor = vec4(mix(vec3(0.03, 0.08, 0.12), vec3(0.34, 0.82, 1.0) * (0.25 + 0.75 * uPower), lit * (1.0 - grip)), 1.0);
+            #include <colorspace_fragment>
+          }`,
+        toneMapped: false,
+      }),
       inlayM: new THREE.MeshBasicMaterial({ map, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false }),
       rimM: haloMaterial(HOLO.pale, PROJECTOR.r - 0.012, PROJECTOR.r + 0.022, 1.1),
       // The edge's light running down the sides, over dark panels.
       skirtM: new THREE.ShaderMaterial({
         uniforms: { ...holoClock },
-        vertexShader: "varying vec3 vPos;\nvarying vec3 vWn;\nvoid main() { vPos = position; vWn = normal; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }",
-        fragmentShader: `varying vec3 vPos;\nvarying vec3 vWn;\nuniform float uPower;
+        vertexShader: "varying vec3 vPos;\nvoid main() { vPos = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }",
+        fragmentShader: `varying vec3 vPos;\nuniform float uPower;
           void main() {
-            float down = clamp(-vPos.y / 0.76, 0.0, 1.0);
+            float down = clamp(0.5 - vPos.y / 0.76, 0.0, 1.0);
             vec3 glow = mix(vec3(0.02, 0.24, 0.62), vec3(0.1, 0.05, 0.42), down) * pow(1.0 - down, 2.6) * 0.8;
-            float along = abs(vWn.x) > 0.9 ? vPos.z : vPos.x;
-            float seam = smoothstep(0.0, 0.008, abs(fract(along / 0.36 + 0.5) - 0.5) * 0.36);
+            float seam = smoothstep(0.0, 0.02, abs(fract(atan(vPos.x, vPos.z) * 1.90986 + 0.5) - 0.5));
             vec3 c = vec3(0.012, 0.018, 0.028) + glow * (0.15 + 0.85 * uPower) * (0.35 + 0.65 * seam);
             gl_FragColor = vec4(c, 1.0);
             #include <tonemapping_fragment>
@@ -167,22 +181,28 @@ export function HologramTable({ on, pickId, live, children }: { on: boolean; /**
     setLight(made.discM, "uLive", lit.current);
     setLight(made.beamM, "uLive", lit.current);
     if (lamp.current) lamp.current.intensity = 0.12 + 0.55 * p.value;
+    runTurntable(d, still);
+    if (top.current) top.current.rotation.y = turntable.yaw;
     if (inlay.current) (inlay.current.material as THREE.MeshBasicMaterial).opacity = 0.12 + 0.5 * p.value;
   });
   return (
     <>
-      <group {...pick}>
-        <group ref={body}>
-          <mesh geometry={made.top} material={made.topM} />
-          {/* A raised back edge, where Salty rests his paws. */}
-          <mesh geometry={made.ledge} material={made.topM} position={[0, 0.045, TABLE.back + 0.045]} />
+      <group position={[0, 0, PROJECTOR.z]}>
+        <group {...pick} onPointerDown={turn}>
+          <group ref={top}>
+            <group ref={body}>
+              <mesh geometry={made.top} material={made.topM} position={[0, -TABLE.thick / 2, 0]} />
+            </group>
+            <mesh geometry={made.edge} material={made.edgeM} position={[0, -0.016, 0]} />
+            <mesh ref={inlay} geometry={made.inlay} material={made.inlayM} position={[0, 0.0008, 0]} renderOrder={1} raycast={() => null} />
+          </group>
+          <mesh geometry={made.skirt} material={made.skirtM} position={[0, -TABLE.thick - 0.38, 0]} />
+          <mesh geometry={made.foot} material={made.footM} position={[0, -TABLE.thick - 0.785, 0]} />
         </group>
-        <mesh geometry={made.edge} material={made.edgeM} position={[0, -0.02, 0]} />
-        <mesh geometry={made.skirt} material={made.skirtM} position={[0, -TABLE.thick, 0]} />
-        <mesh geometry={made.foot} material={made.footM} position={[0, -TABLE.thick - 0.76, 0]} />
+        <mesh geometry={made.ledge} material={made.topM} />
+        <mesh geometry={made.wall} material={made.footM} raycast={() => null} />
+        <mesh geometry={made.strip} material={made.stripM} raycast={() => null} />
       </group>
-      <mesh geometry={made.strip} material={made.edgeM} position={[0, 0.022, TABLE.back + 0.0735]} raycast={() => null} />
-      <mesh ref={inlay} geometry={made.inlay} material={made.inlayM} position={[0, 0.0008, 0]} renderOrder={1} raycast={() => null} />
       <group position={[0, 0, PROJECTOR.z]}>
         <group rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.0016, 0]}>
           <mesh geometry={made.disc} material={made.discM} renderOrder={1} raycast={() => null} />

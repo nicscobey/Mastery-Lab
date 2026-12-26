@@ -36,6 +36,8 @@ export type Card =
   | { show: "named"; atom: Counts }
   /** An element's isotopes and its atomic mass: worked out, set up to fill in, or just the data. */
   | { show: "average"; of: Mixture; how: "worked" | "fill" | "data" }
+  /** The top of the periodic table, one element's box shown large. */
+  | { show: "table"; box: number }
   | null;
 
 export type PartId = "particles" | "element" | "shells" | "notation" | "isotopes" | "ions" | "isoelectronic" | "mystery";
@@ -454,12 +456,16 @@ export function makeSteps(seed: number): LabStep[] {
     {
       id: "proton",
       part: "particles",
-      say: [show("Three displays float over the light: mass, element and charge. Mass is in amu, atomic mass units, because grams are far too big for one particle.")],
+      say: [
+        show("Three displays float over the light: mass, element and charge."),
+        show("Mass is how much matter there is. It's in amu, atomic mass units, because grams are far too big for one particle."),
+        show("Charge is electric, like the ends of a battery. It can be positive (+), negative (−) or zero."),
+      ],
       load: { p: 0, n: 0, e: 0 },
       goal: { p: 1, n: 0, e: 0 },
       task: "Add one proton",
       line: show("Take a proton from its pad, drag it into the light and let go. Then read the displays.", "protons"),
-      then: [show("The proton went to the center of the atom, called the nucleus. The region around the nucleus is the electron cloud.")],
+      then: [show("The mass display says ≈ 1 amu. That sign means about."), show("The proton went to the center of the atom, called the nucleus. The region around the nucleus is the electron cloud.")],
     },
     { id: "proton-card", part: "particles", say: [], task: "Record what the proton did", line: focused("Fill in the card. The gold on the displays shows what that one proton changed."), ask: "What did the proton do?", fields: particleFields("p") },
     { id: "neutron", part: "particles", say: [], goal: { p: 1, n: 1, e: 0 }, task: "Add one neutron", line: show("Now add one neutron, and watch the displays again.", "neutrons") },
@@ -504,6 +510,52 @@ export function makeSteps(seed: number): LabStep[] {
       ],
       then: [show("The number of protons is the atomic number, and every element has its own. Hydrogen is 1 and helium is 2. Change the protons and you have a different element.")],
     },
+    {
+      id: "table-read",
+      part: "element",
+      say: [
+        show("All the elements are listed on one chart, the periodic table. It's on the wall behind me, and the first 20 are on this card. Each box is one element.", "student"),
+        show("Here's helium's box, shown large. The whole number at the top is the atomic number: 2, so every helium atom has 2 protons.", "student"),
+        show("The big letters are its symbol, a short way to write its name: He. The first letter is a capital, and a second one is always lowercase.", "student"),
+        show("The number at the bottom is about mass. It's an average, and we'll come back to it, so skip it for now.", "student"),
+        show("The boxes go in order of atomic number: read across a row, then start the next one, like lines in a book.", "student"),
+      ],
+      card: { show: "table", box: 2 },
+      task: "Find two elements on the periodic table",
+      line: focused("Your turn. Find each box, then use its atomic number and its symbol. Press any box to see it large."),
+      ask: "Use the periodic table",
+      fields: [
+        {
+          id: "protons",
+          label: "How many protons does every carbon atom have?",
+          kind: "number",
+          right: "6",
+          help: (g) => `${Number(g) === 12 ? "12.01 is the mass at the bottom of the box. " : ""}Find the box named carbon, symbol C. The whole number at the top is its atomic number, 6, so every carbon atom has 6 protons.`,
+        },
+        {
+          id: "symbol",
+          label: "Symbol of the element with 8 protons",
+          kind: "symbol",
+          right: "O",
+          help: () => "8 protons means atomic number 8. Find the box with 8 at the top: that's oxygen, and its symbol is O.",
+        },
+      ],
+      then: [show("From now on, the periodic table is in your notebook, on its own page. Open it any time, even on the questions that count.", "student")],
+    },
+    {
+      id: "table-read-again",
+      again: "table-read",
+      part: "element",
+      say: [happy(ANOTHER)],
+      card: { show: "table", box: 2 },
+      task: "Find two more elements",
+      line: focused("Two new ones. Careful: a few symbols come from old Latin names, so they don't match the English name."),
+      ask: "Use the periodic table",
+      fields: [
+        { id: "protons", label: "How many protons does every sodium atom have?", kind: "number", right: "11", help: () => "Find the box named sodium. Its symbol is Na, from its Latin name, natrium. The whole number at the top is 11, so it has 11 protons." },
+        { id: "symbol", label: "Symbol of the element with 12 protons", kind: "symbol", right: "Mg", help: () => "12 protons means atomic number 12. Find the box with 12 at the top: that's magnesium, and its symbol is Mg." },
+      ],
+    },
     // ------------------------------------------------ shells
     {
       id: "lithium",
@@ -542,8 +594,8 @@ export function makeSteps(seed: number): LabStep[] {
       id: "arrows",
       part: "notation",
       say: [
-        show("Chemists write all of this in one symbol, called element notation. The card shows beryllium's. Follow the arrows to see where each number comes from.", "student"),
-        show("Bottom left is the atomic number: the protons. Top left is the mass number: protons plus neutrons.", "student"),
+        show("Chemists write all of this around the element's symbol. It's called element notation. The card shows beryllium's, with its symbol Be. Follow the arrows to see where each number comes from.", "student"),
+        show("Bottom left is the atomic number: the protons, just like on the periodic table. Top left is the mass number: protons plus neutrons.", "student"),
         show("The charge goes at the top right. This atom is neutral, so we leave that corner empty.", "student"),
       ],
       goal: { p: 5, n: 6, e: 5 },
@@ -680,11 +732,12 @@ export function makeSteps(seed: number): LabStep[] {
       id: "atomic-mass",
       part: "isotopes",
       say: [
-        show("The periodic table gives chlorine's atomic mass as 35.45 amu. But no single chlorine atom has that mass. In nature, chlorine is a mix of Cl-35 and Cl-37.", "student"),
+        show("Now for the number at the bottom of each box on the periodic table. It's the atomic mass, and chlorine's is 35.45 amu. But no single chlorine atom has that mass. In nature, chlorine is a mix of Cl-35 and Cl-37.", "student"),
         show("Atomic mass is a weighted average: the average mass of an element's isotopes, where the more common ones count more. The percent of each isotope found in nature is its percent abundance.", "student"),
-        show("Follow the arrows. Write each percent as a decimal, and multiply it by that isotope's mass. That gives its relative mass.", "student"),
+        show("Follow the arrows. Write each percent as a decimal by dividing it by 100, and multiply it by that isotope's mass. That gives its relative mass.", "student"),
         show("Then add the relative masses. 26.49 + 8.962 = 35.45 amu, just like the periodic table says.", "student"),
       ],
+      load: CL,
       card: { show: "average", of: CHLORINE, how: "worked" },
       task: "Explain chlorine's atomic mass",
       line: focused("Look at the two percents, then answer the question below them."),
@@ -801,9 +854,10 @@ export function makeSteps(seed: number): LabStep[] {
       card: LIVE,
       gold: true,
       task: "Take away aluminum's 3 valence electrons",
-      line: focused("Take away aluminum's 3 valence electrons with the − button. Watch the charge."),
+      line: focused("Take away aluminum's 3 valence electrons: pull them out of the light, or use the − button. Watch the charge."),
       then: [
         show("13 protons − 10 electrons = +3. Losing electrons makes a positive ion: a cation. The t in cation looks like a plus sign.", "student"),
+        show("The display says +3. In notation, chemists write the number first: 3+. They mean the same thing.", "student"),
         show("Look at the outermost shell now. It has 8 electrons, so it's full. Atoms are more stable with a full outermost shell."),
       ],
     },
@@ -897,7 +951,7 @@ export function makeSteps(seed: number): LabStep[] {
       part: "ions",
       say: [
         show("Charge = protons − electrons, so it works backward too: protons = electrons + charge.", "student"),
-        show("Say an ion has 18 electrons and a charge of −1. It has 18 + (−1) = 17 protons, so it's chlorine.", "student"),
+        show("Say an ion has 18 electrons and a charge of −1. It has 18 + (−1) = 17 protons. Box 17 on the periodic table is chlorine.", "student"),
       ],
       load: { p: 0, n: 0, e: 0 },
       task: "Work out which element a hidden ion is",

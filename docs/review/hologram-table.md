@@ -14,20 +14,39 @@ changed.
    − and + buttons still work.
 4. Still no gloves and no goggles step.
 
+## Second version (Dec 25, 11:15 PM), from Nic's notes
+
+- The table is round and turns by hand. The pads float over it and stay in
+  front, so they never end up behind the atom.
+- Salty stands round to the left, facing the middle, with both paws on the
+  rail.
+- Everything but the atom itself is shared (`shell/hologram/`).
+- The lab no longer assumes any chemistry. New: what an element, a charge,
+  the three particles and the ≈ sign are; how to read a box on the periodic
+  table, with two boxes to find; a Table page in the notebook; why 3+ and +3
+  mean the same.
+- Fixed: the atomic mass card had dark words on the dark card.
+
 ## Shared files changed
 
 - `shell/stage/stage.tsx`: an optional `place` (room, light, background).
   Labs that don't pass it are drawn as before.
 - `shell/camera-rig.tsx`: looking around waits while something is held.
+- `shell/salty/`: an optional `stand` (where he stands and how he is turned).
+  Without it he is where he was.
 - `shell/pick.tsx`: a hover label no longer blocks a press on what's under it.
 
 ## Checks
 
-- Unit tests: 19 of 19 pass. Typecheck and lint: no problems in the labs.
-- Played in Chrome start to finish with a mouse (11 of 12, one wrong on
-  purpose), the first three parts with only a keyboard, coming back later,
-  free play, dragging in and out with a mouse, and dragging in with a finger
-  at phone size. No errors.
+- Unit tests: all 343 of the labs' pass, 20 of them this lab's. Typecheck and
+  lint: no problems in the labs.
+- Played in Chrome start to hand in as two made-up students. One has never
+  seen any of it and makes a beginner's mistake at each new idea: 10 of 12,
+  about 59 minutes. One rushes: 3 of 12, about 22. The minutes are guesses
+  from reading speeds, and the mistakes were planned ahead.
+- By mouse: dragging in and out, and turning the table. By finger at phone
+  size: dragging in. By keyboard only: the first three parts' start, with the
+  periodic table. Coming back later, and free play. No errors.
 - **Not checked:** Safari, a real phone or iPad, speed on a real graphics
   card, students, a screen reader, the other labs after the shared changes,
   the app's full tests.

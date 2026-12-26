@@ -4,15 +4,17 @@ import { useState } from "react";
 import { NAMES, chargeOf, isotopeText, signed, valence, type Counts } from "@/lib/labs/atomic-structure/atoms";
 import type { Bench } from "@/lib/labs/atomic-structure/model";
 import type { LabStep } from "@/lib/labs/atomic-structure/steps";
+import { PeriodicTable } from "./periodic-table";
 
 // The lab notebook (right edge, as in every lab): what each particle did,
 // the atoms built so far, and the words. It fills itself in from what the
 // student has recorded, and only once they have.
 
-type Tab = "particles" | "atoms" | "words" | "why";
+type Tab = "particles" | "atoms" | "table" | "words" | "why";
 const TABS: [Tab, string][] = [
   ["particles", "Particles"],
   ["atoms", "Atoms"],
+  ["table", "Table"],
   ["words", "Words"],
   ["why", "Why"],
 ];
@@ -34,13 +36,17 @@ const recorded = (b: Bench) =>
   });
 
 const WORDS: { after: string; word: string; means: string }[] = [
-  { after: "", word: "Atom", means: "the smallest unit of an element." },
+  { after: "", word: "Atom", means: "the smallest piece of an element." },
+  { after: "", word: "Element", means: "a substance made of only one kind of atom." },
   { after: "", word: "Subatomic particles", means: "protons, neutrons and electrons: what atoms are made of." },
   { after: "proton", word: "Nucleus", means: "the center of the atom, with the protons and neutrons." },
   { after: "proton", word: "amu", means: "atomic mass unit, a unit small enough for particles. A proton or a neutron is about 1 amu." },
   { after: "proton", word: "Electron cloud", means: "the region around the nucleus, with the electrons." },
+  { after: "proton-card", word: "Charge", means: "electric: positive (+), negative (−) or zero. Opposite charges attract." },
   { after: "electron-card", word: "Neutral", means: "no charge: as many electrons as protons." },
   { after: "identity", word: "Atomic number", means: "the number of protons. Every element has its own." },
+  { after: "table-read", word: "Periodic table", means: "the chart of all the elements, in order of atomic number." },
+  { after: "table-read", word: "Symbol", means: "one or two letters for an element. The first is a capital." },
   { after: "lithium", word: "Shell", means: "a layer of electrons. The first three hold 2, 8 and 8." },
   { after: "lithium", word: "Valence electrons", means: "the electrons in the outermost shell." },
   { after: "arrows", word: "Mass number", means: "protons + neutrons." },
@@ -156,6 +162,7 @@ export function AtomNotebook({ steps, bench, onClose }: { steps: readonly LabSte
             <p className="text-sm text-slate-600">What you record on the cards is written down here.</p>
           </>
         )}
+        {tab === "table" && (bench.done.includes("identity") ? <PeriodicTable box={1} names /> : <p className="text-sm text-slate-600">The periodic table goes here once you know what an atomic number is.</p>)}
         {tab === "atoms" && <AtomTable atoms={atoms} />}
         {tab === "why" &&
           (bench.done.includes(WHYS[0].after) ? (

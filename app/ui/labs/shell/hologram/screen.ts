@@ -43,6 +43,9 @@ export const HOLO_CSS = `
 }
 .lab-holo .text-white { color: #fff; }
 .lab-holo .bg-brand-600, .lab-holo .bg-brand-700 { background-color: #0b6ea6; }
+/* A new task's flash (objective-tracker.tsx), dark enough for light words. */
+@keyframes holo-task-flash { from { background-color: #14618c; } to { background-color: transparent; } }
+.lab-holo [class*="lab-task-flash"] { animation-name: holo-task-flash; }
 .lab-holo .ring-brand-600 { --tw-ring-color: #4fd2ff; }
 .lab-holo [class*="bg-slate-900"] { background-color: rgb(2 8 15 / 0.82); }
 .lab-holo [class*="text-[#007a37]"], .lab-holo [class*="text-[#006b30]"] { color: #6fe9ab; }

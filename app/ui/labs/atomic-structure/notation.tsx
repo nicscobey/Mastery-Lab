@@ -67,7 +67,7 @@ export function NotationArrows({ counts }: { counts: Counts }) {
           Atomic number
         </text>
         <text x="4" y="184" fontSize="17" fontWeight="600">
-          <tspan fill={P}>{p}</tspan> protons
+          <tspan fill={P}>{p}</tspan> {p === 1 ? "proton" : "protons"}
         </text>
         {/* The symbol */}
         <text x={left} y="112" fontSize="24" fontWeight="700" textAnchor="end">

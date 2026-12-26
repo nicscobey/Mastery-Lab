@@ -10,6 +10,7 @@ import { CameraRig, type CameraGoal, type Orbit, type OrbitLimits } from "../cam
 import { ReadyProbe } from "../lab-loading";
 import { PickLabel } from "../pick";
 import { Room, preloadRoom } from "../room/room";
+import type { SaltyStand } from "../salty/salty";
 import { SaltyOnStage, type SaltyCue } from "../salty/salty-on-stage";
 import { HANDS_LAYER, SALTY_LAYER } from "./layers";
 import { isRich, type Quality } from "./quality";
@@ -74,7 +75,7 @@ export type LabStageProps = {
    * lights down): its own surfaces, how bright the lights are (1: as usual),
    * and the color past its walls. No shadows there: nothing would show them.
    */
-  place?: { room: React.ReactNode; light: number; background: string };
+  place?: { room: React.ReactNode; light: number; background: string; /** Where Salty stands there. */ stand?: SaltyStand };
 };
 
 export function LabStage(props: LabStageProps) {
@@ -138,7 +139,7 @@ function Scene(props: LabStageProps) {
       <CameraRig {...props.camera} focus={focus} dof={dof} keepClear={keep ? (salty.targets[keep] ?? null) : null} />
       {props.afterCamera}
       <PickLabel />
-      {salty && <SaltyOnStage cue={salty.cue} quality={props.quality} rich={rich} targets={salty.targets} />}
+      {salty && <SaltyOnStage cue={salty.cue} quality={props.quality} rich={rich} targets={salty.targets} stand={place?.stand} />}
       <FpsMeter fpsRef={props.fpsRef} />
       <ReadyProbe onReady={props.onReady} />
       {rich && (
