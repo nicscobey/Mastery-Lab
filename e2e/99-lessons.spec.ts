@@ -131,7 +131,8 @@ test.describe("student", () => {
     const s = stage(page);
     for (let q = 1; q <= 6; q++) {
       await expect(s).toContainText(`Question ${q} of 6`);
-      for (const box of await s.locator("input").all()) await box.fill("9");
+      // 97 is wrong in every version of every question, whichever ones this student gets.
+      for (const box of await s.locator("input").all()) await box.fill("97");
       if (q === 6) {
         // A routine save still on its way as the sixth answer hands the lesson in must not end it early.
         saves = "slow";
