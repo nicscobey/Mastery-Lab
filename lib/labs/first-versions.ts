@@ -81,7 +81,7 @@ export const FIRST_VERSIONS: LabInfo[] = [
     teacherSummary: "First version. Students rank metals from their own tests, use the activity series to predict single replacement, and balance the equations.",
     minutes: 30,
     standards: ["HS-PS1-2"],
-    keywords: ["single replacement", "activity series", "metals", "halogens", "acid", "electrons"],
+    keywords: ["single replacement", "activity series", "metals", "halogens", "acid", "balancing"],
     picture: { from: "from-slate-500", to: "to-orange-400", emoji: "🔩" },
   }),
   lab("stoichiometry", {

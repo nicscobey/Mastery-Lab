@@ -20,13 +20,13 @@ import { MetalsScene, beakersOut, itemsOut, nextThing, type MetalsApi } from "./
 
 const WORDS: Word[] = [
   { after: "", word: "Ion", means: "an atom, or a group of atoms, with a charge." },
-  { after: "", word: "Electron, e⁻", means: "a tiny particle with a 1− charge. An atom that loses electrons becomes a positive ion." },
+  { after: "zinc-copper", word: "Electron, e⁻", means: "a tiny particle with a 1− charge. An atom that loses electrons becomes a positive ion." },
   { after: "zinc-copper", word: "Single replacement", means: "a reaction in which one element replaces another in a compound." },
   { after: "copper-zinc", word: "No Rxn", means: "no reaction." },
-  { after: "copper-zinc", word: "Reactive", means: "reacts easily. A more reactive metal gives away its electrons more easily." },
+  { after: "copper-zinc", word: "Reactive", means: "reacts easily. A more reactive metal takes the place of a less reactive one." },
   { after: "rank-card", word: "Activity series", means: "a list of elements from most reactive to least reactive. An element replaces any element below it." },
   { after: "products-card", word: "Subscript", means: "the small number in a formula. It makes the charges add up to zero: Mg(NO₃)₂." },
-  { after: "silver-numbers", word: "Coefficient", means: "the number in front of a formula: 2 AgNO₃. Changing it balances an equation." },
+  { after: "silver-numbers", word: "Coefficient", means: "the number in front of a formula: 2 AgNO₃. It counts everything in the formula. Changing it balances an equation." },
   { after: "acid-dip", word: "Diatomic element", means: "an element whose atoms go in pairs when it's by itself: H₂, N₂, O₂, F₂, Cl₂, Br₂, I₂." },
   { after: "chlorine-dip", word: "Halogen", means: "an element in the periodic table's second-to-last column: F, Cl, Br, I, At. Its ion is 1−." },
 ];

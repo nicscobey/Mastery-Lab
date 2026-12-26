@@ -1,7 +1,7 @@
 import type { Briefing } from "../core/guide";
 import { seededRandom } from "../core/sim/random";
 import { excited, focused, happy, show, thinking, type Field, type Say, type Step } from "../guided/engine";
-import { alone, cap, chargeOf, compound, elementOf, equationText, ion, isAbove, isSolid, productsText, react, solutionOf, whyText, type ElementId, type Reaction, type SolutionId } from "./chem";
+import { alone, cap, compound, elementOf, equationText, ion, isAbove, isSolid, productsText, react, solutionOf, symbolOf, whyText, type ElementId, type Reaction, type SolutionId } from "./chem";
 import { onStage, type Need, type Stage } from "./stage";
 
 // The guided run, as data: Unit 6's notes on single replacement, with the
@@ -19,8 +19,8 @@ export type Card =
   | { show: "grid" }
   /** One element taking another's place in a compound. */
   | { show: "swap"; pair: Pair }
-  /** The electrons that decide an equation's numbers. `hide`: how many of each is the question too. */
-  | { show: "balance"; pair: Pair; hide?: boolean }
+  /** Counting what both compounds share, which decides an equation's numbers. `hide`: how many of each is the question too. */
+  | { show: "count"; pair: Pair; hide?: boolean }
   | null;
 
 export type PartId = "meet" | "rank" | "series" | "equations" | "acids" | "halogens" | "mystery";
@@ -37,7 +37,7 @@ export type LabStep = Step<Stage, Need, Card, PartId>;
 
 export const TITLE = "Metals and the activity series";
 export const BRIEFING: Briefing = {
-  goal: { text: "Put metals in solutions, watch electrons change hands, and find out which element replaces which." },
+  goal: { text: "Put metals in solutions, watch atoms and ions trade places, and find out which element replaces which." },
   why: [{ text: "Some metals react the moment they touch a solution, and some never do. By the end you'll be able to say which, and write the equation, before anything touches." }],
   ideas: [
     { term: "Ion", text: "an atom, or a group of atoms, with a charge." },
@@ -90,21 +90,26 @@ function productsField(r: Reaction, turn: number): Field {
   };
 }
 const SPOTS = ["element", "solution", "made", "freed"] as const;
-/** The equation's numbers. */
+/** What the two compounds share, counted as one piece: how many are in each formula, and how many there are once it's balanced. */
+export function sharedOf(r: Reaction) {
+  const side = elementOf(r.element).kind === "halogen" ? "cation" : "anion";
+  const many = side === "cation" ? "cations" : "anions";
+  return { name: symbolOf(r.solution[side]), left: r.solution[many], right: r.made[many], total: r.n[1] * r.solution[many] };
+}
+/** The equation's numbers, by counting atoms on both sides, as in the notes. */
 function numberFields(r: Reaction, which: readonly (0 | 1 | 2 | 3)[]): Field[] {
   const what = [alone(r.element), r.solution.formula, r.made.formula, alone(r.other)];
   const isHalogen = elementOf(r.element).kind === "halogen";
-  const [g, t] = [Math.abs(chargeOf(r.element)), Math.abs(chargeOf(r.other))];
   const pair = (id: ElementId) => (elementOf(id).diatomic ? 2 : 1);
   const [elementAtoms, otherAtoms] = [r.n[0] * pair(r.element), r.n[3] * pair(r.other)];
   const [E, O] = [elementOf(r.element).symbol, elementOf(r.other).symbol];
-  const from = isHalogen ? r.solution.anions : r.solution.cations;
-  const into = isHalogen ? r.made.anions : r.made.cations;
+  const s = sharedOf(r);
+  const count = `Count ${s.name} first. Each ${what[1]} has ${s.left}, and each ${what[2]} has ${s.right}. The smallest number both ${s.left} and ${s.right} go into is ${s.total}.`;
   const why = [
-    `${isHalogen ? `Each ${E} atom takes 1 electron, e⁻, and each ${ion(r.other)} gives 1` : `Each ${E} gives ${g} e⁻, and each ${ion(r.other)} takes ${t}`}. ${g === t ? "" : `The smallest number both ${g} and ${t} go into is ${r.electrons}, so `}${r.electrons} e⁻ change hands in all${g === t ? ", so" : `. ${r.electrons} ÷ ${g} = ${elementAtoms}, so`} it takes ${elementAtoms} ${E}${pair(r.element) === 2 ? ` atoms, which is ${r.n[0]} ${alone(r.element)}` : ""}.`,
-    `${r.electrons} e⁻ change hands, and each ${ion(r.other)} ${isHalogen ? "gives" : "takes"} ${t}, so ${otherAtoms} ${ion(r.other)} are needed: ${r.electrons} ÷ ${t} = ${otherAtoms}. Each ${r.solution.formula} has ${from} ${ion(r.other)}, so that's ${r.n[1]} ${r.solution.formula}.`,
-    `There are ${elementAtoms} ${E} on the left, and each ${r.made.formula} has ${into}. So it's ${r.n[2]} ${r.made.formula}.`,
-    `There are ${otherAtoms} ${O} on the left, so there are ${otherAtoms} on the right${pair(r.other) === 2 ? `. They leave in pairs, so that's ${r.n[3]} ${alone(r.other)}` : `: ${r.n[3]} ${alone(r.other)}`}.`,
+    `There are ${elementAtoms} ${E} on the right, in ${r.n[2]} ${what[2]}. So it's ${r.n[0]} ${what[0]} on the left.`,
+    isHalogen ? `${r.n[2]} ${what[2]} have ${s.total} ${s.name}, and each ${what[1]} has ${s.left}. So it's ${r.n[1]} ${what[1]}.` : `${count} ${s.total} ÷ ${s.left} = ${r.n[1]}, so it's ${r.n[1]} ${what[1]}.`,
+    isHalogen ? `There are ${elementAtoms} ${E} on the left, in ${what[0]}, and each ${what[2]} has ${r.made.anions}. So it's ${r.n[2]} ${what[2]}.` : `${count} ${s.total} ÷ ${s.right} = ${r.n[2]}, so it's ${r.n[2]} ${what[2]}.`,
+    `There are ${otherAtoms} ${O} on the left, in ${r.n[1]} ${what[1]}, so there are ${otherAtoms} on the right${pair(r.other) === 2 ? `. They go in pairs, so that's ${r.n[3]} ${what[3]}` : `: ${r.n[3]} ${what[3]}`}.`,
   ];
   return which.map((i) => ({ id: SPOTS[i], label: `Coefficient of ${what[i]}`, kind: "number", right: String(r.n[i]), help: () => why[i] }));
 }
@@ -187,7 +192,7 @@ function mysterySteps(seed: number): LabStep[] {
           kind: "choice",
           choices: rotate([`${cap(words(no[0]))} is less reactive than ${words(rn.other)}.`, `${cap(words(no[0]))} is more reactive than ${words(rn.other)}.`, "The strip was too small."], turn()),
           right: `${cap(words(no[0]))} is less reactive than ${words(rn.other)}.`,
-          help: () => `${whyText(rn)} That means it's less reactive, so it keeps its electrons and ${ion(rn.other)} stays dissolved.`,
+          help: () => `${whyText(rn)} That means it's less reactive, so its atoms stay on the strip and ${ion(rn.other)} stays dissolved.`,
         },
       ],
       final: true,
@@ -319,8 +324,8 @@ export function makeSteps(seed: number): LabStep[] {
       line: show("Click the zinc strip to put it in the beaker. Then watch the surface of the zinc in the window.", "Zn"),
       then: [
         show("The strip is getting a brown-red coat, and the blue is fading. That coat is copper, the metal!"),
-        show("Watch the window. Each Cu²⁺ that reaches the zinc takes 2 electrons, e⁻, from a zinc atom. Its charge is gone, so now it's a copper atom, Cu, and it sticks to the strip."),
-        show("The zinc atom lost 2 electrons, so now it's Zn²⁺. It leaves the strip and drifts away in the water. Meanwhile the SO₄²⁻ didn't change at all."),
+        show("Watch the window. The yellow dots are electrons. Each Cu²⁺ ion takes 2 of them from a zinc atom. Its charge is gone, so now it's a copper atom, Cu, and it sticks to the strip."),
+        show("The zinc atom lost 2 negative electrons, so now it's a positive ion, Zn²⁺. It leaves the strip and drifts away in the water. Meanwhile the SO₄²⁻ didn't change at all."),
         happy("Zinc took copper's place in the solution. When one element replaces another in a compound, it's a single-replacement reaction."),
       ],
     },
@@ -332,8 +337,8 @@ export function makeSteps(seed: number): LabStep[] {
       task: "Put the copper strip in the ZnSO₄",
       line: show("Now the other way around: copper metal, in a solution of zinc sulfate. Will they trade places?", "Cu"),
       then: [
-        show("Nothing happens. The Zn²⁺ ions bump into the copper, but copper atoms don't give them any electrons. No reaction, which your notes write as “No Rxn.”"),
-        happy("So zinc gives its electrons to copper, but copper doesn't give its electrons to zinc. We say zinc is more reactive than copper."),
+        show("Nothing happens. The Zn²⁺ ions bump into the copper, but they don't trade places with it. No reaction, which your notes write as “No Rxn.”"),
+        happy("So zinc can take copper's place, but copper can't take zinc's. We say zinc is more reactive than copper."),
       ],
     },
     {
@@ -344,8 +349,8 @@ export function makeSteps(seed: number): LabStep[] {
       line: focused("Three quick questions about those two strips."),
       ask: "Zinc in CuSO₄, then copper in ZnSO₄",
       fields: [
-        { id: "coat", label: "What was the coat on the zinc strip?", kind: "choice", choices: ["Zinc sulfate", "Copper metal", "Rust"], right: "Copper metal", help: (g) => `${g === "Zinc sulfate" ? "Zinc sulfate is there, but it's dissolved in the water. " : g === "Rust" ? "Rust needs iron, and there isn't any here. " : ""}Cu²⁺ ions took electrons from the zinc and became copper atoms, Cu. Those atoms are the coat.` },
-        { id: "gave", label: "Which gave away electrons?", kind: "choice", choices: ["Zn atoms", "Cu²⁺ ions", "SO₄²⁻ ions"], right: "Zn atoms", help: (g) => `${g.startsWith("SO") ? "SO₄²⁻ didn't change at all. " : g.startsWith("Cu") ? "Cu²⁺ took electrons. " : ""}Each zinc atom gave away 2 electrons. That's why it became Zn²⁺: it lost 2 negative charges.` },
+        { id: "coat", label: "What was the coat on the zinc strip?", kind: "choice", choices: ["Zinc sulfate", "Copper metal", "Rust"], right: "Copper metal", help: (g) => `${g === "Zinc sulfate" ? "Zinc sulfate is there, but it's dissolved in the water. " : g === "Rust" ? "Rust needs iron, and there isn't any here. " : ""}Cu²⁺ ions left the solution and became copper atoms, Cu. Those atoms are the coat.` },
+        { id: "became", label: "What did the zinc atoms become?", kind: "choice", choices: ["Copper atoms", "Zn²⁺ ions in the water", "They disappeared"], right: "Zn²⁺ ions in the water", help: (g) => `${g === "Copper atoms" ? "One element can't turn into another here. The copper came from the Cu²⁺ ions. " : g === "They disappeared" ? "Atoms never disappear in a reaction. " : ""}The zinc atoms left the strip as Zn²⁺ ions, and now they're dissolved in the water.` },
         { id: "reactive", label: "Which metal is more reactive?", kind: "choice", choices: ["Copper", "Zinc", "They're the same"], right: "Zinc", help: () => "Zinc replaced copper, but copper couldn't replace zinc. The one that does the replacing is more reactive, so it's zinc." },
       ],
     },
@@ -433,34 +438,37 @@ export function makeSteps(seed: number): LabStep[] {
     {
       id: "silver-dip",
       part: "equations",
-      say: [thinking("What about the numbers in front, the coefficients? They come from the electrons. Let's watch one.")],
+      say: [thinking("What about the numbers in front, the coefficients? Do this one first, so you can see what's made.")],
       ...dip("Mg", "AgNO3"),
       task: "Put the magnesium strip in the AgNO₃",
-      line: show("Magnesium in silver nitrate. Count how many Ag⁺ ions come to each magnesium atom.", "Mg"),
-      then: [show("Two! Each Mg gives away 2 electrons, but each Ag⁺ takes only 1. So one magnesium atom needs two silver ions.")],
+      line: show("Magnesium in silver nitrate. Watch how many Ag⁺ ions it takes to replace each magnesium atom.", "Mg"),
+      then: [show("Two Ag⁺ for each Mg! So the products are Mg(NO₃)₂ and silver, Ag. Now let's see if counting atoms gives you the same 2.")],
     },
     {
       id: "silver-numbers",
       part: "equations",
-      say: [show("Follow the electrons on the card. One Mg gives 2 e⁻, and 2 Ag⁺ take 1 e⁻ each. The electrons given always equal the electrons taken.", "student")],
-      card: { show: "balance", pair: ["Mg", "AgNO3"] },
+      say: [
+        show("Balancing means the same number of each kind of atom on both sides. Change only coefficients, never subscripts. The nitrate stays in one piece, so count NO₃ as one thing.", "student"),
+        show("Start with NO₃, because it's in both compounds. AgNO₃ has 1, but Mg(NO₃)₂ has 2. So you need 2 AgNO₃ to have 2 on each side. Follow the arrow on the card.", "student"),
+      ],
+      card: { show: "count", pair: ["Mg", "AgNO3"] },
       task: "Balance Mg + AgNO₃",
-      line: focused("Use what you saw. How many AgNO₃ bring 2 Ag⁺, and how many Ag does that leave?"),
+      line: focused("NO₃ first. Then count the Ag that brings along, and match it on the right."),
       ask: equationText(silver, false).replace("2 AgNO₃", "? AgNO₃").replace("2 Ag(s)", "? Ag(s)"),
       fields: numberFields(silver, [1, 3]),
-      then: [happy("Mg(s) + 2 AgNO₃(aq) → Mg(NO₃)₂(aq) + 2 Ag(s). Check the nitrates too: 2 on the left, and 2 on the right.")],
+      then: [happy("Mg(s) + 2 AgNO₃(aq) → Mg(NO₃)₂(aq) + 2 Ag(s). Mg: 1 and 1. Ag: 2 and 2. NO₃: 2 and 2. Balanced, and it matches what you saw!")],
     },
     {
       id: "nickel-numbers",
       part: "equations",
       say: [
-        happy("Now the aluminum one. Each Al gives 3 electrons, and each Ni²⁺ takes 2. Those don't match, so you need more of each."),
-        show("Find the smallest number that both 3 and 2 go into. That's 6. So 2 Al give 6 electrons, and 3 Ni²⁺ take 6. Those are your first two coefficients.", "student"),
+        happy("Now the aluminum one. Start with NO₃ again. Ni(NO₃)₂ has 2, and Al(NO₃)₃ has 3, so you'll need more than one of each."),
+        show("Count up by 2s: 2, 4, 6. Count up by 3s: 3, 6. They meet at 6. That's 3 Ni(NO₃)₂ and 2 Al(NO₃)₃. Then match the metals that are by themselves.", "student"),
       ],
       load: onStage("NiNO32", "Al"),
-      card: { show: "balance", pair: ["Al", "NiNO32"] },
+      card: { show: "count", pair: ["Al", "NiNO32"] },
       task: "Balance Al + Ni(NO₃)₂",
-      line: focused("Fill in all four numbers. Then count each kind of atom on both sides."),
+      line: focused("Do the two compounds first. Then count Al and Ni on both sides."),
       ask: equationText(nickel, true),
       fields: numberFields(nickel, [0, 1, 2, 3]),
       then: [excited("2 Al(s) + 3 Ni(NO₃)₂(aq) → 2 Al(NO₃)₃(aq) + 3 Ni(s). That's a hard one, and you balanced it!"), happy("This is a good place for a break if you need one. Your place is saved, here and at every step.")],
@@ -471,7 +479,7 @@ export function makeSteps(seed: number): LabStep[] {
       again: ["products-card", "silver-numbers", "nickel-numbers"],
       say: [happy("Here's one more equation, for extra practice.")],
       load: onStage("AgNO3"),
-      card: { show: "balance", pair: ["Zn", "AgNO3"], hide: true },
+      card: { show: "count", pair: ["Zn", "AgNO3"], hide: true },
       task: "Write the equation for Zn + AgNO₃",
       line: focused("Zinc's ion is Zn²⁺, and silver's is Ag⁺. Products first, then the numbers."),
       ask: "Zn(s) + ? AgNO₃(aq)",
@@ -487,7 +495,7 @@ export function makeSteps(seed: number): LabStep[] {
       task: "Put the magnesium strip in the HCl",
       line: show("Magnesium is far above hydrogen. Dip it in.", "Mg"),
       then: [
-        show("Bubbles! Each H⁺ took 1 electron and became a hydrogen atom. Then the atoms joined in pairs, and H₂ gas floated up."),
+        show("Bubbles! Magnesium took hydrogen's place. The H⁺ ions became hydrogen atoms, the atoms joined in pairs, and H₂ gas floated up."),
         happy("Hydrogen goes in pairs whenever it's by itself. It's one of the diatomic elements: H₂, N₂, O₂, F₂, Cl₂, Br₂ and I₂. So write H₂, never just H."),
       ],
     },
@@ -522,8 +530,8 @@ export function makeSteps(seed: number): LabStep[] {
       task: "Add chlorine, Cl₂, to the KBr",
       line: show("Click the bottle of chlorine water to add some. Watch the Br⁻ ions.", "Cl"),
       then: [
-        show("It turned orange. That's bromine, Br₂. This time the electrons went the other way: each Br⁻ gave 1 electron to a chlorine atom."),
-        show("So chlorine became Cl⁻, and the bromine atoms joined in pairs as Br₂. Chlorine is above bromine, so it took its place: Cl₂ + 2 KBr → 2 KCl + Br₂."),
+        show("It turned orange. That's bromine, Br₂. The chlorine atoms became Cl⁻ ions, and the Br⁻ ions became bromine atoms."),
+        show("The bromine atoms joined in pairs, as Br₂. Chlorine is above bromine, so it took its place: Cl₂ + 2 KBr → 2 KCl + Br₂."),
       ],
     },
     {

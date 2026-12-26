@@ -12,9 +12,10 @@ on a card**, and **one run, no trials**.
 
 ## Decisions
 
-- Electrons are drawn crossing over, and equations are balanced from them.
-  The notes balance by counting atoms. Tell me if you'd rather keep to that.
-- The words oxidation and reduction aren't used, since the notes don't.
+- **Changed Dec 25 (Nic):** equations are balanced by counting atoms in full
+  formulas, as in the notes. Electrons crossing over stay as a picture only;
+  no question, help or table uses them. The electron balancing moved to its
+  own redox lab.
 - Mystery questions avoid the notes', the problem set's and the lab's own
   reactions. The activity series is on the card for four of the seven, as on
   the class's sheet.
@@ -24,7 +25,7 @@ on a card**, and **one run, no trials**.
 
 | Student | Score | What got in the way | Now |
 | --- | --- | --- | --- |
-| Ari, has gaps | 4 of 11 | "6 electrons change hands" didn't say where 6 comes from | It shows it: the smallest number 3 and 2 both go into |
+| Ari, has gaps | 4 of 11 | The balancing help didn't say where 6 comes from | It shows it: the smallest number 3 and 2 both go into |
 | Jules, rushes, on a phone | 3 of 11 | The results table covered the window while testing metals | On phones it stays in the notebook |
 | Sol, learning English | 10 of 11 | "Zinc sulfate" as the coat wasn't answered | The note says where the zinc sulfate is |
 | Wren, afraid of being wrong | 10 of 11 | Nothing: Show me how covers every practice card | |
@@ -50,7 +51,7 @@ not. Made-up students find dead ends; they can't show that it teaches.
 ## Hand test
 
 1. Choose **Guided, with Salty** and put the zinc in the copper sulfate.
-   Choose **Look closer**. Is it clear that electrons cross over?
+   Choose **Look closer**. Does the picture help, with electrons only shown?
 2. Rank the five metals. Is the table enough to do it?
 3. On the balancing cards, do the arrows help?
 4. Answer a card wrong. Does the help make sense to a student?
