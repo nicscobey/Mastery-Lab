@@ -69,7 +69,28 @@ None of these is built yet:
 
 ## Checks
 
-RESULTS
+- **Online, on the final code** (`fa3f23e3`): typecheck, lint, unit tests,
+  build and database pass. Browser suite: 964 passed, 0 failed
+  (https://github.com/nicscobey/Mastery-Lab/actions/runs/51897412237).
+- **On the Mac** (3D labs, and photo hand-ins in WebKit), on the version
+  before (`c5f13ca0`): 99 passed, 1 failed. The gas laws description said
+  "Boyle's laws", so a density test found two Boyle's law labs. Reworded; that
+  file and the student checks then passed (35 of 35). **The whole Mac-only set
+  has to run again before a deploy.**
+- **Students:** for each lab, a student gets "page not found" at its page and
+  at its lab address, with and without the preview address.
+- **Speed on Nic's Mac:** all eight load in 3.8 to 4.5 seconds and draw 36 to 39
+  pictures a second (titration 38, the floor is 30). Not measured on a Chromebook.
+- **Not checked here:** playing each lab to the end inside STEMwise. That was
+  done on the private demos, before the labs were joined.
+
+**One real, small problem the first online run found, not from the labs and not
+fixed:** Admin, Classes, in WebKit. If you search for a class and change when it
+meets within about half a second, the search's refresh arrives and drops the
+choice, so you have to pick it again (`91-semesters`, last test). It passed
+in the next run. It should wait for the search, or keep what was picked.
+
+`93-quarters` passed in both online runs.
 
 ## Hand test
 
