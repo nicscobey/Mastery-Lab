@@ -1,5 +1,7 @@
 # Review: the hologram table, tried in the atomic structure lab (Dec 25, 2026)
 
+**Live since Dec 26, 2026** (`059cd535`).
+
 Branch `hologram-table`, from `93ff920d`. **No migration.** The design is
 `docs/labs/hologram-table.md`. The questions, answers and scoring are the
 same; only the place, the way atoms are handled and a few of Salty's lines

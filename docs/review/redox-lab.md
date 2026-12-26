@@ -1,5 +1,7 @@
 # Review: redox lab (Dec 25, 2026)
 
+**Live since Dec 26, 2026** (`059cd535`), for a teacher's Preview only.
+
 Nic asked for it: "let's separately have a redox version of that, which focuses
 on redox." A first version, teachers' Preview only. **No migration.** What it
 teaches: `docs/labs/redox-lab.md`.

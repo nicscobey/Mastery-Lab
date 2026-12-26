@@ -28,7 +28,7 @@ Each has a recommended answer in the place named.
 10. ~~Density lab, percent error~~ **Answered Dec 25: yes, under 1 %.**
     Built on `claude/project-thread-lnge41` (below).
 
-# Labs open faster, and Auto is smooth from Start (Dec 26, 2026): not live
+# Labs open faster, and Auto is smooth from Start (Dec 26, 2026): live
 
 Branch `claude/project-thread-l0fwt2`, with the arms and the hologram table.
 Review: `docs/review/lab-first-opening.md`. No migration, no scoring change.
@@ -37,7 +37,7 @@ Review: `docs/review/lab-first-opening.md`. No migration, no scoring change.
   gone, and Auto picks its graphics before Start.
 - Glass is lighter to draw on Medium and High, and looks the same.
 
-# Labs run more efficiently, same picture (Dec 26, 2026): not live
+# Labs run more efficiently, same picture (Dec 26, 2026): live
 
 Branch `claude/project-thread-l0fwt2`. Review and hand test:
 `docs/review/lab-efficiency.md`. No migration, no scoring change.
@@ -46,7 +46,7 @@ Branch `claude/project-thread-l0fwt2`. Review and hand test:
   Low and Medium (not the first time). No graphics setting was lowered.
 - Finger drags on phones and tablets no longer stop partway.
 
-# The menu holds still, and grading opens faster (Dec 26, 2026): not live
+# The menu holds still, and grading opens faster (Dec 26, 2026): live
 
 Branch `claude/steadier-checks`, on the lessons release. Review and hand test:
 `docs/review/steadier-checks.md`. No migration.

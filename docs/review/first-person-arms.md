@@ -1,5 +1,7 @@
 # Lab arms from the student's own point of view (branch `first-person-arms`)
 
+**Live since Dec 26, 2026** (`059cd535`).
+
 Nic, 2026-12-25: the left arm always comes from the lower left corner and the
 right arm from the lower right; the fade-out can stay.
 

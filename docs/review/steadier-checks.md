@@ -1,5 +1,7 @@
 # The menu holds still, and the grading view opens faster (Dec 26, 2026)
 
+**Live since Dec 26, 2026** (`059cd535`).
+
 Branch `claude/steadier-checks`, two commits on the lessons release. No
 migration. Code only.
 

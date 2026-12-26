@@ -1,5 +1,7 @@
 # Labs open faster, and Auto is smooth from Start (Dec 26, 2026)
 
+**Live since Dec 26, 2026** (`059cd535`).
+
 Branch `claude/project-thread-l0fwt2`: the second round of
 `docs/review/lab-efficiency.md`, joined with the first-person arms in every
 lab, the hologram table, and the steadier menu and faster grading view

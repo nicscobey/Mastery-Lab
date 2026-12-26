@@ -1,5 +1,7 @@
 # Labs run more efficiently, with the same picture (Dec 26, 2026)
 
+**Live since Dec 26, 2026** (`059cd535`).
+
 Branch `claude/project-thread-l0fwt2`, from `main` at d84ecd5e. No migration.
 Nothing stored changes: no scores, attempts or saved work are read
 differently. All ten labs get this, because it's all in the parts they share.
