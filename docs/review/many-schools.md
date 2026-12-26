@@ -75,7 +75,8 @@ In the cloud, Dec 25, 2026:
   does not have.
 - **Browser, in Chrome only:** every test the cloud can run, 703 pass and 1 fails. The one is
   `42-page-jumps`, teacher Home: "Coming up" and "Needs grading" jump 354 pixels as the page loads.
-  It fails the same way on main's code, and it's being fixed on its own. **It blocks any release.**
+  It fails the same way on main's code. Its fix (`docs/review/home-weekend-jump.md`) is now
+  merged into this branch, and that test and the others the fix touches pass: 57.
 - After that run, observers' pages went back to STEMwise's navy. The schools, observer and sidebar tests
   ran again: 36 pass.
 - **Main's app on the new database:** 96 tests of the pages people use most pass, and the same one fails.
