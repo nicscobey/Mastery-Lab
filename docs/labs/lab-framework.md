@@ -251,6 +251,17 @@ uses. The dropper's current values (`DROPPER`, `squeezeOf`,
 its fitted grip and its `squeeze-dropper` parameters; `DROPPER_OVER` is
 replaced by the flask's declared `mouth` port.
 
+**Where the arms come from** (Nic, 2026-12-25; every lab): the student is
+looking through their own eyes, so the left arm always comes from the lower
+left corner of the screen and the right arm from the lower right. An arm may
+fade out on the way when its hand is far off. A lab never aims an arm
+itself: each frame, once the hand is placed, its hands component calls
+`reachRound` (`shell/hands/reach.ts`: turns the hand round what it holds, as
+far as the grip's `turn` allows) and `pointArm` (`first-person.tsx`: runs the
+forearm to the corner). A new grip on a round tool declares
+`turn: ALL_ROUND`; one that only fits one way leaves `turn` out and the wrist
+bends instead. `lib/labs/titration/test/reach.test.ts` checks it.
+
 **Checking grips** (required for every tool):
 - **Measured fit test** (the one that reliably caught the bad dropper
   grip): one table test over every tool × grip × key moment, using each

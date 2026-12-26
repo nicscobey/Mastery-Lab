@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { BOTTLE } from "../../shell/hands/hand-pose";
 import { latheDistance } from "../../shell/hands/fit";
-import type { FittedGrip } from "../../shell/hands/grips";
+import { ALL_ROUND, type FittedGrip } from "../../shell/hands/grips";
 import type { Equipment } from "../types";
 
 // A glass reagent bottle (model.tsx): the 0.100 M NaOH and the unknown HCl.
@@ -23,6 +23,7 @@ export const REAGENT_BOTTLE_POWER: FittedGrip = {
   side: "right",
   pose: BOTTLE,
   holdCurl: 0.7,
+  turn: ALL_ROUND,
   place: {
     kind: "held",
     hand: { fingers: new THREE.Vector3(-0.35, 0, -0.94), back: new THREE.Vector3(0.94, 0, -0.35) },

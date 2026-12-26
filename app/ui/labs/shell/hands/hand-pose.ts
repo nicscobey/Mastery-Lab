@@ -127,7 +127,7 @@ export const DROPPER: Pose = {
   pinky: [0, 1.356, 0.808, 0.628],
 };
 /** The line between the pads (dropper space: from x toward z; across, left to right, with the grip's turn in hand-actions.ts): the bulb squashes along it. */
-export const DROPPER_PINCH_YAW = 0;
+export const DROPPER_PINCH_YAW = -1.07;
 /** How far the bulb is squashed (0…1) at a curl: from the hold (0.8) to a full squeeze (1). */
 export const squeezeOf = (curl: number) => Math.max(0, Math.min(1, (curl - 0.7) / 0.3));
 

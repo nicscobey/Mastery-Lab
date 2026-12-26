@@ -148,11 +148,13 @@ export function actionKeys(a: HandAction, indicatorAt: THREE.Vector3): Key[] {
         { t: 0.8, pose: world(from), curl: 0.7 },
         { t: 1.1, pose: world(up(from, 0.12)), curl: 0.7 },
         // In front of the burette on the way over, so the wrist doesn't pass through its tube.
-        { t: 1.5, pose: world(new THREE.Vector3(0.03, mouth.y - 0.12, 0.12)), curl: 0.7 },
+        { t: 1.5, pose: world(new THREE.Vector3(0, mouth.y - 0.12, 0.2)), curl: 0.7 },
         { t: 1.9, pose: pouring(mouth.clone().add(new THREE.Vector3(0.05, 0.06, 0)), h, 0.3), curl: 0.7 },
         { t: 2.3, pose: pouring(mouth, h, 1.85), curl: 0.7 },
         { t: 3.1, pose: pouring(mouth, h, 1.95), curl: 0.7 },
         { t: 3.45, pose: pouring(mouth.clone().add(new THREE.Vector3(0.05, 0.05, 0)), h, 0.4), curl: 0.7 },
+        // And in front of it again on the way back.
+        { t: 3.8, pose: world(new THREE.Vector3(0, mouth.y - 0.12, 0.16)), curl: 0.7 },
         { t: 4.1, pose: world(up(from, 0.05)), curl: 0.7 },
         { t: 4.3, pose: world(from), curl: 0.7 },
         { t: 4.45, pose: world(up(from, 0.01).add(new THREE.Vector3(0.03, 0, 0.03))), curl: 0.1 },

@@ -29,10 +29,21 @@ export type FittedGrip = {
   holdCurl: number;
   /** For a pinch that squeezes: how far the tool gives (0…1) at a curl. */
   squeeze?: (curl: number) => number;
+  /**
+   * The ways the hand can move on the tool and still fit: turned about
+   * `axis` (the tool's space), through its origin or `through`, between `min`
+   * and `max` radians (all the way round if they're left out). A round tool
+   * turns about its own axis. The hand uses it to bring the arm in from the
+   * student's own side (reach.ts). Left out: it only fits one way.
+   */
+  turn?: { axis: THREE.Vector3; through?: THREE.Vector3; min?: number; max?: number };
   place:
     | { kind: "held"; hand: { fingers: THREE.Vector3; back: THREE.Vector3 }; offset: THREE.Vector3 }
     | { kind: "on"; anchor: THREE.Vector3; offset: THREE.Vector3; fingers: THREE.Vector3; back: THREE.Vector3 };
 };
+
+/** A round, upright tool: the hand fits it from any side. */
+export const ALL_ROUND = { axis: new THREE.Vector3(0, 1, 0) };
 
 export const gripKey = (g: FittedGrip) => `${g.tool}.${g.family}`;
 
