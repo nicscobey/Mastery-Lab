@@ -28,6 +28,17 @@ Each has a recommended answer in the place named.
 10. **Density lab, percent error:** should an answer with one significant
     figure (0.1 %) get full credit? `docs/review/density-hand-test.md`.
 
+# Safari check of the new labs and lessons (Dec 25, 2026): notes only
+
+Branch `claude/project-thread-ecv42b`. Review: `docs/review/safari-check.md`.
+No app code changed, nothing to deploy.
+
+- The demo lessons and the unlabeled jar no longer hide the answer box
+  behind the iPhone keyboard. `keyboard.js` must come along when the lessons
+  move into the app.
+- **To look at:** 3D labs may be slow for the first seconds in Safari on a
+  Mac.
+
 # Density lab hand test and fixes (Dec 24, 2026): live
 
 Branch `claude/project-thread-lnge41`. Review: `docs/review/density-hand-test.md`.
