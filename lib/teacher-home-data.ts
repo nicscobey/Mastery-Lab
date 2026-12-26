@@ -11,6 +11,7 @@ import { toGradeItems, type ToGradeItem } from "@/lib/needs-grading";
 import { getWorkToGrade } from "@/lib/needs-grading-data";
 import { studentPath } from "@/lib/paths";
 import { createClient } from "@/lib/supabase/server";
+import { lessonMark } from "@/lib/lessons/kind";
 
 // Reads for the teacher's Home, its "See all" pages and the News list
 // (docs/home-news-design.md). Each is read once per page.
@@ -52,6 +53,7 @@ export const getDatedWork = cache(async (): Promise<DatedWork[]> => {
   if (error) throw new Error("Could not load your coming work.");
   return ((data ?? []) as Row[]).map((r) => ({
     kind: r.kind as DatedWork["kind"],
+    ...lessonMark(r.lab_id as string | null),
     activityId: r.activity_id as string,
     itemId: r.item_id as string,
     assignmentId: r.assignment_id as string,

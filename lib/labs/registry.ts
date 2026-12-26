@@ -6,6 +6,8 @@
 // per-class switch yet). Coming-soon labs are shown to teachers only.
 
 import type { SubjectId } from "@/lib/school-year";
+import { LESSONS } from "@/lib/lessons/catalog";
+import type { LessonInfo } from "@/lib/lessons/types";
 import { FIRST_VERSIONS } from "./first-versions";
 
 export type LabStatus = "available" | "coming_soon";
@@ -36,6 +38,8 @@ export type LabInfo = {
   steps: string[];
   /** The card picture: a gradient and an emoji (no image files yet). */
   picture: { from: string; to: string; emoji: string };
+  /** Set when it's a lesson, not a lab (lib/lessons/catalog.ts). */
+  lesson?: LessonInfo;
 };
 
 export const LABS: LabInfo[] = [
@@ -127,8 +131,9 @@ export const LABS: LabInfo[] = [
   },
 ];
 
+/** A lab or a lesson by its id. LABS itself holds only labs. */
 export function getLab(id: string): LabInfo | undefined {
-  return LABS.find((lab) => lab.id === id);
+  return LABS.find((lab) => lab.id === id) ?? LESSONS.find((lesson) => lesson.id === id);
 }
 
 /**

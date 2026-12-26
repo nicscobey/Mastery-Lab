@@ -31,6 +31,7 @@ import {
   setCurrentUnit,
   type UnitState,
 } from "@/lib/unit-actions";
+import { shownKind } from "@/lib/lessons/kind";
 
 // The Units tab (docs/navigation-redesign-tech.md, phase 2): units in order,
 // each with its practice and labs (one shared order, phase 7) and its skills.
@@ -43,6 +44,8 @@ export type BoardActivity = {
   /** Its own row: a practice's, assessment's, video's, hand-in's, resource's or note's id; a lab's is its activity. */
   refId: string;
   kind: "practice" | "lab" | "test" | "video" | "handin" | "resource" | "heading" | "text" | "link" | "file";
+  /** Kept as a lab, and called a lesson. */
+  lesson?: true;
   /** A test's type, for its tag. */
   testKind?: "quiz" | "test";
   href: string;
@@ -511,6 +514,10 @@ export function UnitsBoard({
                   setAdding({ what: "lab", unitId: section.id });
                   window.scrollTo({ top: 0, behavior: "smooth" });
                 }}
+                onAddLesson={() => {
+                  setAdding({ what: "lesson", unitId: section.id });
+                  window.scrollTo({ top: 0, behavior: "smooth" });
+                }}
                 onAddVideo={() => {
                   setAdding({ what: "video", unitId: section.id });
                   window.scrollTo({ top: 0, behavior: "smooth" });
@@ -558,6 +565,7 @@ type SectionProps = {
   onStepUnit: (direction: "up" | "down") => void;
   onRun: (action: () => Promise<UnitState>) => void;
   onAddLab: () => void;
+  onAddLesson: () => void;
   onAddVideo: () => void;
   newPracticeHref: string;
   newSkillHref: string;
@@ -894,7 +902,7 @@ function ActivityRow(
           )}
           <DragHandle />
           <span>
-            <KindTag kind={a.kind} testKind={a.testKind} tile={a.kind !== "heading"} />
+            <KindTag kind={shownKind(a)} testKind={a.testKind} tile={a.kind !== "heading"} />
           </span>
         </span>
         {/* On a phone or a tablet a heading's dates go on the first line and its name below, with the whole width. */}
@@ -1219,7 +1227,7 @@ function WeekItem(props: SectionProps & { activity: BoardActivity }) {
         <span className="min-w-0 flex-1">
           {a.kind !== "text" && (
             <span className="mr-1.5">
-              <KindTag kind={a.kind} testKind={a.testKind} />
+              <KindTag kind={shownKind(a)} testKind={a.testKind} />
             </span>
           )}
           {title}
@@ -1513,7 +1521,7 @@ function MoveControls({
 // ---------------------------------------------------------------------------
 
 /** "+ Add to unit": new practice, a lab or a skill here, or move something here from elsewhere in the class. */
-function AddToUnit({ courseId, section, others, newPracticeHref, newSkillHref, onMove, onAddLab, onAddVideo, onAddNote }: SectionProps & { onAddNote: (kind: AddKind) => void }) {
+function AddToUnit({ courseId, section, others, newPracticeHref, newSkillHref, onMove, onAddLab, onAddLesson, onAddVideo, onAddNote }: SectionProps & { onAddNote: (kind: AddKind) => void }) {
   const ref = useRef<HTMLDetailsElement>(null);
   // Every item in the class is listed here, in every unit's menu, so the list
   // is only made while the menu is open (a big imported class froze otherwise).
@@ -1522,12 +1530,12 @@ function AddToUnit({ courseId, section, others, newPracticeHref, newSkillHref, o
   const elsewhere = !open ? [] : others.flatMap((o) => [
     ...o.activities.map((a) => ({
       value: `activity:${a.activityId}`,
-      label: `${{ lab: "Lab", test: "Assessment", practice: "Practice", video: "Video", handin: "Hand-in", resource: "Resource", heading: "Heading", text: "Text", link: "Link", file: "File" }[a.kind]} · ${a.title} (${o.title})`,
+      label: `${{ lab: "Lab", test: "Assessment", practice: "Practice", video: "Video", handin: "Hand-in", resource: "Resource", heading: "Heading", text: "Text", link: "Link", file: "File", lesson: "Lesson" }[shownKind(a)]} · ${a.title} (${o.title})`,
     })),
     ...o.skills.map((k) => ({ value: `skill:${k.id}`, label: `Skill · ${k.title} (${o.title})` })),
   ]);
   const close = () => ref.current?.removeAttribute("open");
-  const button = (kind: BoardActivity["kind"], label: string, hint: string | null, onClick: () => void, testId?: string) => (
+  const button = (kind: BoardActivity["kind"] | "lesson", label: string, hint: string | null, onClick: () => void, testId?: string) => (
     <button
       type="button"
       onClick={() => {
@@ -1559,6 +1567,7 @@ function AddToUnit({ courseId, section, others, newPracticeHref, newSkillHref, o
         <MenuLink icon={<KindIcon kind="practice" />} href={newPracticeHref} label="New practice here" />
         <NewAssessmentItem courseId={courseId} unitId={section.id} label="New assessment here" hint="a timed quiz or test" />
         <NewHandInItem courseId={courseId} unitId={section.id} label="Hand-in here" />
+        {button("lesson", "Lesson here", "teaches, practices and checks a topic", onAddLesson)}
         {button("lab", "Lab here", "from the STEMwise catalog", onAddLab)}
         <MenuLine />
         <MenuLink icon={<MaterialIcon kind="skill" />} href={newSkillHref} label="New skill here" />

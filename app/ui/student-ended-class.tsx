@@ -17,6 +17,7 @@ import type { EndedClass, StudentAssignment, StudentCourse } from "@/lib/student
 import { unitGroups, type UnitGroup } from "@/lib/student-units";
 import { siteName, unitFilePath } from "@/lib/unit-links";
 import { headingDates } from "@/lib/unit-notes";
+import { isLesson } from "@/lib/lessons/kind";
 
 // A class an admin closed, for the student who was in it
 // (docs/school-years-design.md §7): everything opens, nothing can be handed
@@ -150,7 +151,7 @@ function Work({ a, got, teacher }: { a: StudentAssignment; got?: { percent: numb
       <Thing
         href={assignmentAction(a).page}
         title={a.title}
-        detail={[a.kind === "test" && a.test?.kind === "quiz" ? "Quiz" : WORDS[a.kind], got?.note && `A note from ${teacher ?? "your teacher"}`].filter(Boolean).join(" · ")}
+        detail={[a.kind === "test" && a.test?.kind === "quiz" ? "Quiz" : isLesson(a.lab?.labId) ? "Lesson" : WORDS[a.kind], got?.note && `A note from ${teacher ?? "your teacher"}`].filter(Boolean).join(" · ")}
       />
       {line ? (
         <span className="shrink-0 text-right text-slate-600">{line}</span>

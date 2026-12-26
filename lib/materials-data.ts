@@ -9,6 +9,7 @@ import { editClassNewsPath, questionEditPath, rubricPath, skillPath, testPath, v
 import { readRubric } from "@/lib/rubric";
 import { rowsFor } from "@/lib/supabase/rows";
 import { createClient } from "@/lib/supabase/server";
+import { shownKind } from "@/lib/lessons/kind";
 
 // Everything in a class for Materials and the Find box (docs/materials-design.md).
 // Every query runs as the signed-in teacher, so row security decides. A helper
@@ -36,7 +37,7 @@ export async function getMaterials(content: ClassContent, access: Pick<ClassAcce
       return {
         id: a.activityId,
         refId: a.refId,
-        kind: a.kind,
+        kind: shownKind(a),
         title: a.title,
         href: a.href || null,
         outside: a.kind === "link",

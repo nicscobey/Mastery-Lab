@@ -1,5 +1,5 @@
-// Many schools (docs/many-schools-design.md; migrations 20271201120000 to
-// 20271203120000). Two full schools side by side: nobody at one can see or
+// Many schools (docs/many-schools-design.md; migrations 20271215120000 to
+// 20271217120000). Two full schools side by side: nobody at one can see or
 // change anything of the other's, whatever function they call with whatever id.
 import test, { after, before } from 'node:test';
 import assert from 'node:assert/strict';
@@ -47,6 +47,11 @@ async function fill(school, admin, word) {
   const skill = await createObjective(s, x.teacher, 10, `Skill ${word}`, x.course.courseId);
   x.review = await createPublishedReview(s, x.teacher, [skill.objectiveId], `Practice ${word}`, x.course.courseId);
   x.assignment = await createAssignment(s, x.teacher, { reviewId: x.review, classId: x.course.periods[0].id });
+  // A lesson, with an answer only this school's people may read.
+  const lesson = (await s.as(x.teacher, "select public.add_lab_activity($1, null, 'lesson-mole-ratios') as id", [x.course.courseId]))[0].id;
+  x.lesson = (await s.as(x.teacher, "select public.create_lab_assignment($1, $2, now() - interval '1 day', now() + interval '1 day', true, true) as id", [lesson, x.course.periods[0].id]))[0].id;
+  x.attempt = (await call(x.student, "start_lab_attempt('lesson-mole-ratios', '1.0.0', 'guided', false, $1)", [x.lesson])).attempt_id;
+  await call(x.student, "answer_lesson_question($1, 1, 'q1.a', $2::jsonb)", [x.attempt, JSON.stringify({ given: [word] })]);
   x.invite = await call(admin, 'create_teacher_invite($1)', [`newteacher-${word}@school.test`]);
   await call(admin, 'admin_make_classes($1, $2::jsonb)', [y, JSON.stringify([{ name: `Planned ${word}`, periods: ['Period 3'] }])]);
   await call(admin, 'add_office_staff($1)', [`office-${word}@school.test`]);
@@ -105,6 +110,17 @@ test('everyone is at their own school, and an admin sees only theirs', async () 
   }
 });
 
+test('lesson answers stay at their school', async () => {
+  for (const [me, other] of [[A, B], [B, A]]) {
+    for (const uid of [me.admin, me.teacher, me.both, me.student, me.observer]) {
+      assert.deepEqual(await s.as(uid, 'select 1 from public.lesson_answers where attempt_id = $1', [other.attempt]), []);
+    }
+    const own = await s.as(me.teacher, 'select answer from public.lesson_answers where attempt_id = $1', [me.attempt]);
+    assert.deepEqual(own.map((r) => r.answer), [{ given: [me.word] }]);
+    await assert.rejects(call(other.student, "answer_lesson_question($1, 2, 'q2.a', '{\"given\": [\"1\"]}')", [me.attempt]), (e) => e.code === '42501');
+  }
+});
+
 /** Everything of a school's that has an id, by table. */
 async function idsOf(x) {
   const tables = (await s.owner(`select t.table_name as name,
@@ -121,7 +137,7 @@ async function idsOf(x) {
   }
   for (const r of await s.owner('select distinct on (kind) kind, id::text as id from private.refs where teacher_id = $1 order by kind, id', [x.teacher])) ids.set(`ref ${r.kind}`, r.id);
   ids.set('course', x.course.courseId).set('old course', x.old.courseId).set('period', x.course.periods[0].id).set('teacher', x.teacher).set('student', x.student)
-    .set('observer', x.observer).set('admin', x.admin).set('review', x.review).set('assignment', x.assignment).set('school', x.school);
+    .set('lesson', x.lesson).set('lesson attempt', x.attempt).set('observer', x.observer).set('admin', x.admin).set('review', x.review).set('assignment', x.assignment).set('school', x.school);
   return ids;
 }
 

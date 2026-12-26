@@ -60,6 +60,7 @@ import { getClassElsewhere } from "@/lib/schools-data";
 import { getStudentCourse, resolveStudentClass } from "@/lib/student-pages-data";
 import type { UnitView } from "@/lib/unit-weeks";
 import { dismissFlag, dismissWatch } from "@/lib/watch-actions";
+import { isLesson, lessonMark } from "@/lib/lessons/kind";
 
 export const metadata: Metadata = {
   title: "Class",
@@ -144,7 +145,9 @@ async function Dashboard({ teacherId, canEdit, courseId, periodId }: { teacherId
         context:
           f.kind === "missing"
             ? f.work.kind === "lab"
-              ? "Graded lab"
+              ? isLesson(f.work.labId)
+                ? "Graded lesson"
+                : "Graded lab"
               : f.work.kind === "test"
                 ? f.paused
                   ? "Their time has closed; a day after, it's submitted automatically"
@@ -193,6 +196,7 @@ async function Dashboard({ teacherId, canEdit, courseId, periodId }: { teacherId
     ...content.labs.filter((l) => !l.archived).map((l) => ({
       key: l.activityId,
       kind: "lab" as const,
+      ...lessonMark(l.labId),
       title: getLab(l.labId)?.name ?? l.labId,
       href: labActivityPath(courseId, l.activityId),
       due: dueSoon(l.assignments),
@@ -340,7 +344,7 @@ async function Dashboard({ teacherId, canEdit, courseId, periodId }: { teacherId
                 <li key={key} data-testid="coming-up">
                   <Link href={href} className="flex items-center justify-between gap-3 px-5 py-3 text-sm hover:bg-slate-50">
                     <span className="flex min-w-0 items-center gap-2">
-                      <KindTag kind={kind} testKind={"testKind" in rest ? rest.testKind : undefined} />
+                      <KindTag kind={"lesson" in rest ? "lesson" : kind} testKind={"testKind" in rest ? rest.testKind : undefined} />
                       <span className="truncate font-medium text-slate-900">{title}</span>
                     </span>
                     <span className="shrink-0 text-slate-500">

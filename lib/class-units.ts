@@ -46,12 +46,13 @@ const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? o
 
 /** "Done · 2 practice · 1 lab · 1 test · 1 video · 6 skills", "2 practice · 1 skill · not started", "Empty". */
 export function unitSummary(
-  counts: { practice: number; labs?: number; tests?: number; videos?: number; handIns?: number; resources?: number; skills: number },
+  counts: { practice: number; labs?: number; lessons?: number; tests?: number; videos?: number; handIns?: number; resources?: number; skills: number },
   state: UnitState,
 ): string {
   const parts = [
     counts.practice > 0 && `${counts.practice} practice`,
     (counts.labs ?? 0) > 0 && plural(counts.labs ?? 0, "lab"),
+    (counts.lessons ?? 0) > 0 && plural(counts.lessons ?? 0, "lesson"),
     (counts.tests ?? 0) > 0 && plural(counts.tests ?? 0, "test"),
     (counts.videos ?? 0) > 0 && plural(counts.videos ?? 0, "video"),
     (counts.handIns ?? 0) > 0 && plural(counts.handIns ?? 0, "hand-in"),

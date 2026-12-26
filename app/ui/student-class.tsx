@@ -23,6 +23,7 @@ import { fileKindText, fileSizeText } from "@/lib/rich-render";
 import { siteName, unitFilePath } from "@/lib/unit-links";
 import { headingDates } from "@/lib/unit-notes";
 import { leadRowLabel, WEEK_COLUMNS, weekRows, type UnitView } from "@/lib/unit-weeks";
+import { isLesson, labWord, shownKind } from "@/lib/lessons/kind";
 
 // A student's class page and its tabs ("Student — Class page" and "Student —
 // My skills", docs/redesign-phase-6-plan.md §2, §3).
@@ -409,7 +410,7 @@ function WeekCell({ t }: { t: WeekThing }) {
         {a.title}
       </Link>
       <span className="block text-xs text-slate-500">
-        {a.kind === "practice" ? "Practice" : a.kind === "lab" ? "Lab" : a.kind === "video" ? "Video" : a.test?.kind === "quiz" ? "Quiz" : "Test"}
+        {a.kind === "practice" ? "Practice" : a.kind === "lab" ? labWord(a.lab?.labId) : a.kind === "video" ? "Video" : a.test?.kind === "quiz" ? "Quiz" : "Test"}
         {a.dueAt && (
           <>
             {" · due "}
@@ -488,7 +489,7 @@ function NoteRow({ n }: { n: StudentNoteItem }) {
 function UpcomingRow({ u }: { u: StudentUpcomingItem }) {
   return (
     <li className="flex flex-wrap items-center gap-x-4 gap-y-2 px-5 py-3.5 text-slate-500" data-testid="student-upcoming">
-      <KindLabel kind={u.kind} />
+      <KindLabel kind={shownKind(u)} />
       <span className="min-w-0 flex-1 basis-48 truncate font-medium">{u.title}</span>
       <span className="text-sm">
         Opens <LocalTime value={u.opensAt} weekday />
@@ -527,7 +528,7 @@ function UpNextRow({ a }: { a: StudentAssignment }) {
   const word = statusWord(a);
   return (
     <li className="relative flex flex-wrap items-center gap-x-4 gap-y-1 py-2.5" data-testid="up-next-item">
-      <KindLabel kind={a.kind} testKind={a.test?.kind} />
+      <KindLabel kind={isLesson(a.lab?.labId) ? "lesson" : a.kind} testKind={a.test?.kind} />
       <div className="min-w-0 flex-1 basis-48">
         <Link href={action.page} className={ROW_LINK}>
           {a.title}

@@ -234,6 +234,8 @@ const RPCS = [
   'am_i_staff', 'staff_schools', 'staff_add_school', 'staff_save_school', 'staff_set_agreement', 'staff_agreement', 'staff_invite_admin',
   'staff_cancel_invite', 'staff_turn_off', 'staff_turn_on', 'staff_list', 'staff_add', 'staff_remove', 'staff_record_list', 'staff_help',
   'staff_help_done', 'pass_help_on',
+  // Lessons: an answer to one of the six questions, or what they wrote after them.
+  'answer_lesson_question',
 ].sort();
 // The daily calendar sync has no session: anon, and each refuses without the sync key.
 // The hand-in phone (H2) has no session either: each refuses without a live code.
@@ -342,10 +344,10 @@ after(async () => {
   await s.close();
 });
 
-test('194 tables, all with RLS enabled', async () => {
+test('195 tables, all with RLS enabled', async () => {
   const rows = await s.query(`select c.relname, c.relrowsecurity from pg_class c
     join pg_namespace n on n.oid = c.relnamespace where n.nspname = 'public' and c.relkind = 'r'`);
-  assert.equal(rows.length, 194);
+  assert.equal(rows.length, 195);
   assert.deepEqual(rows.filter((r) => !r.relrowsecurity).map((r) => r.relname), []);
 });
 
@@ -361,10 +363,10 @@ test('RLS policies are SELECT-only and cover every table except the two wrong-co
     'school_papers', 'schools', 'staff_record', 'stemwise_staff', 'work_who_next']);
 });
 
-test('authenticated: SELECT on 167 tables (not calendar_feeds, parent_family_codes or work_who_next) + teacher_invitations without code_hash; no other table privilege', async () => {
+test('authenticated: SELECT on 168 tables (not calendar_feeds, parent_family_codes or work_who_next) + teacher_invitations without code_hash; no other table privilege', async () => {
   const full = await s.query(`select c.relname from pg_class c join pg_namespace n on n.oid = c.relnamespace
     where n.nspname = 'public' and c.relkind = 'r' and has_table_privilege('authenticated', c.oid, 'SELECT')`);
-  assert.equal(full.length, 167);
+  assert.equal(full.length, 168);
   assert.ok(!full.some((r) => ['calendar_feeds', 'enrollment_code_attempts', 'parent_family_codes', 'teacher_invitations'].includes(r.relname)));
   const cols = await s.query(`select column_name from information_schema.column_privileges
     where grantee = 'authenticated' and table_schema = 'public' and table_name = 'teacher_invitations'

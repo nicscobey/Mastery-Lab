@@ -1,6 +1,6 @@
 # Many schools on one STEMwise (Dec 25, 2026)
 
-Branch `claude/many-schools`, with main `d84ecd5e` (the eight new labs) merged in. How it works: `docs/many-schools-design.md`.
+Branch `claude/many-schools`, with main `254e3d87` (the first two lessons) merged in. How it works: `docs/many-schools-design.md`.
 
 **Built, not live.** Nic said yes to building it from the drawings (Dec 25). Going live needs
 another yes (Dec 25: "not yet"). This prepares for more schools: no school is added, invited or emailed by it.
@@ -15,14 +15,20 @@ another yes (Dec 25: "not yet"). This prepares for more schools: no school is ad
 
 ## Migrations, database first, in this order
 
-1. `20271201120000_mastery_lab_schools.sql`: schools, who is at which, and every school-wide
+1. `20271215120000_mastery_lab_schools.sql`: schools, who is at which, and every school-wide
    answer kept to one school. Everyone and everything there today goes to one school.
-2. `20271202120000_mastery_lab_your_school.sql`: look, school calendar, choices, changing schools.
-3. `20271203120000_mastery_lab_staff.sql`: STEMwise staff.
+2. `20271216120000_mastery_lab_your_school.sql`: look, school calendar, choices, changing schools.
+3. `20271217120000_mastery_lab_staff.sql`: STEMwise staff.
 
 The database goes first and the app right after. New columns default to how it works today.
 No score, grade or date is changed. **Take a backup first:** the first migration touches
 nearly every function that answers for the school.
+
+These were dated December 1 to 3, 2027. Lessons' migration, December 10, went live first, so they were
+moved to December 15 to 17 (Dec 26, 2026). They now come last everywhere, so the live database gets them
+in the order the tests do, and the push doesn't need `--include-all`. If another release goes live
+first, check that they're still last: `supabase migration list`, then `supabase db push --dry-run`
+should name these three only.
 
 **Check right after:**
 

@@ -1,3 +1,4 @@
+import { isLesson, sixText } from "./lessons/kind";
 // Labs in a class (docs/redesign-phase-7-plan.md): what a lab's status and
 // score say on the teacher's and the student's screens. Pure, so it's unit
 // tested (lib/test/lab-grades.test.ts) and safe to import anywhere. The rules
@@ -41,7 +42,7 @@ export const LATE_SCORE_PENDING = "Handed in late · score pending";
 export const scorePending = (status: string) => status === "score_pending" || status === "late_score_pending";
 
 /** The teacher's words for one student's lab status (a period's results). */
-export function labStatusText(status: LabCellStatus): string {
+export function labStatusText(status: LabCellStatus, lesson = false): string {
   switch (status) {
     case "excused":
       return "Excused";
@@ -57,7 +58,7 @@ export function labStatusText(status: LabCellStatus): string {
       return LATE_SCORE_PENDING;
     case "graded":
     case "handed_in":
-      return "Handed in";
+      return lesson ? "Finished" : "Handed in";
     case "in_progress":
       return "In progress";
     default:
@@ -104,24 +105,27 @@ export function labCountsText(c: LabPeriodCounts): string {
   return parts.join(" · ");
 }
 
+/** A lesson's score is how many of the six; a lab's is a percent. */
+const bestText = (lab: { bestPct: number | null; labId?: string }) => (isLesson(lab.labId) ? sixText(lab.bestPct!) : formatScore(lab.bestPct!));
+
 /**
  * The student's row (Home, Unit work): what the button or status says.
  * Done shows the best score; Resume shows how far the attempt in progress is.
  */
-export function myLabAction(lab: { status: MyLabStatus; bestPct: number | null; inProgressLabel: string | null; completion?: boolean }): {
+export function myLabAction(lab: { status: MyLabStatus; bestPct: number | null; inProgressLabel: string | null; completion?: boolean; labId?: string }): {
   kind: "button" | "done" | "past_due";
   text: string;
 } {
   switch (lab.status) {
     case "done":
       // Graded on completion: no % (the score isn't the grade; it's in the report).
-      return { kind: "done", text: lab.bestPct === null || lab.completion ? "Done" : `Done · ${formatScore(lab.bestPct)}` };
+      return { kind: "done", text: lab.bestPct === null || lab.completion ? "Done" : `Done · ${bestText(lab)}` };
     case "score_pending":
       return { kind: "done", text: SCORE_PENDING };
     case "late_score_pending":
       return { kind: "done", text: LATE_SCORE_PENDING };
     case "late":
-      return { kind: "done", text: lab.bestPct === null || lab.completion ? "Handed in late" : `Late · ${formatScore(lab.bestPct)}` };
+      return { kind: "done", text: lab.bestPct === null || lab.completion ? (isLesson(lab.labId) ? "Finished late" : "Handed in late") : `Late · ${bestText(lab)}` };
     case "missing":
       return { kind: "past_due", text: "Past due" };
     case "in_progress":
@@ -132,9 +136,9 @@ export function myLabAction(lab: { status: MyLabStatus; bestPct: number | null; 
 }
 
 /** The line under a lab's name: "Trial 2 of 3", "Best score 86%", or nothing yet. */
-export function myLabProgressText(lab: { status: MyLabStatus; bestPct: number | null; inProgressLabel: string | null }): string | null {
+export function myLabProgressText(lab: { status: MyLabStatus; bestPct: number | null; inProgressLabel: string | null; labId?: string }): string | null {
   if (lab.inProgressLabel) return lab.inProgressLabel;
   if (scorePending(lab.status)) return "Your score will show soon";
-  if (lab.bestPct !== null) return `Best score ${formatScore(lab.bestPct)}`;
+  if (lab.bestPct !== null) return isLesson(lab.labId) ? `Best ${sixText(lab.bestPct)}` : `Best score ${formatScore(lab.bestPct)}`;
   return null;
 }

@@ -3,6 +3,7 @@ import type { FamilyClass, FamilyDueItem } from "@/lib/family-view";
 import { oneDecimal } from "@/lib/letters";
 import type { StudentClassGrade } from "@/lib/student-class-grade";
 import { groupOf, weekChange } from "@/lib/what-if";
+import { lessonMark } from "@/lib/lessons/kind";
 
 // An observer's Home (docs/observers-design.md): one student at a time, what
 // needs a look first. Pure functions, so they're tested without a page.
@@ -15,6 +16,7 @@ export const HOME_MOST = { scores: 3, coming: 5 } as const;
 export type ObservedWork = {
   courseId: string;
   kind: FamilyDueItem["kind"];
+  lesson?: true;
   id: string;
   title: string;
   dueAt: string | null;
@@ -23,7 +25,7 @@ export type ObservedWork = {
   excused: boolean;
 };
 
-export type MissingWork = { type: "missing"; key: string; courseId: string; course: string; kind: FamilyDueItem["kind"]; title: string; dueAt: string | null; canHandIn: boolean | null; graded: boolean };
+export type MissingWork = { type: "missing"; key: string; courseId: string; course: string; kind: FamilyDueItem["kind"]; lesson?: true; title: string; dueAt: string | null; canHandIn: boolean | null; graded: boolean };
 export type GradeDrop = { type: "drop"; key: string; courseId: string; course: string; by: number; now: string; from: string | null; latest: string | null };
 export type Look = MissingWork | GradeDrop;
 
@@ -48,10 +50,10 @@ export function missingWork(classes: FamilyClass[], work: ObservedWork[], grades
       if (w.courseId !== courseId || w.state !== "past_due") continue;
       const i = items.get(w.id);
       if (i && groupOf(i) === "scored") continue;
-      add(w.id, { kind: w.kind, title: w.title, dueAt: w.dueAt, canHandIn: g?.times.get(w.id)?.canHandIn ?? null, graded: Boolean(i) });
+      add(w.id, { kind: w.kind, ...(w.lesson && { lesson: true }), title: w.title, dueAt: w.dueAt, canHandIn: g?.times.get(w.id)?.canHandIn ?? null, graded: Boolean(i) });
     }
     for (const i of items.values()) {
-      if (groupOf(i) === "missing") add(i.itemId, { kind: kindOf(i), title: i.title, dueAt: i.dueAt, canHandIn: g!.times.get(i.itemId)?.canHandIn ?? null, graded: true });
+      if (groupOf(i) === "missing") add(i.itemId, { kind: kindOf(i), ...lessonMark(i.labId), title: i.title, dueAt: i.dueAt, canHandIn: g!.times.get(i.itemId)?.canHandIn ?? null, graded: true });
     }
   }
   const due = (m: MissingWork) => (m.dueAt ? Date.parse(m.dueAt) : 0);
@@ -112,11 +114,11 @@ export function newScores(classes: FamilyClass[], grades: ReadonlyMap<string, St
 }
 
 /** How the student is doing on something that's coming, in a word or two; null when it isn't known. */
-export function progressWord(d: Pick<FamilyDueItem, "kind" | "id" | "excused">, work: ReadonlyMap<string, ObservedWork>): string | null {
+export function progressWord(d: Pick<FamilyDueItem, "kind" | "lesson" | "id" | "excused">, work: ReadonlyMap<string, ObservedWork>): string | null {
   if (d.excused) return "Excused";
   const w = work.get(d.id);
   if (w?.excused) return "Excused";
-  if (w?.state === "done") return d.kind === "handin" || d.kind === "lab" ? "Handed in" : "Finished";
+  if (w?.state === "done") return d.kind === "handin" || (d.kind === "lab" && !d.lesson) ? "Handed in" : "Finished";
   if (w?.started) return "Started";
   if (d.kind === "quiz") return "Quiz";
   if (d.kind === "test") return "Test";

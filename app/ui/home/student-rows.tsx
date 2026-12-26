@@ -9,6 +9,7 @@ import { LinkedResourceLine } from "@/app/ui/linked-resources";
 import { hidePastDue, showOnHome } from "@/lib/student-home-actions";
 import type { HomeItem, HomeTestItem } from "@/lib/student-home-data";
 import { classColorHex, dayTimeText, lengthText, studyLabel, testSkillsText, type WorkRow } from "@/lib/student-home";
+import { shownKind } from "@/lib/lessons/kind";
 
 // The rows of a student's work on Home and on "All my work".
 
@@ -35,7 +36,7 @@ export function HomeworkRow({ h, now, past = false, done = false }: { h: HomeIte
     <li className={frame} data-testid="student-assignment" data-kind={h.kind}>
       <div className="flex min-w-0 flex-1 basis-52 gap-3">
         <span className="pt-0.5 text-navy">
-          <KindIcon kind={h.kind} />
+          <KindIcon kind={shownKind(h)} />
         </span>
         <div className="min-w-0">
           <Link href={h.page} className={rowLink}>

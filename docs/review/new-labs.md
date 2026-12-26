@@ -96,7 +96,7 @@ None of these is built yet:
 fixed:** Admin, Classes, in WebKit. If you search for a class and change when it
 meets within about half a second, the search's refresh arrives and drops the
 choice, so you have to pick it again (`91-semesters`, last test). It passed
-in the next run. It should wait for the search, or keep what was picked.
+in the next run. Fixed 2026-12-26, not live yet (`admin-search-click.md`).
 
 `93-quarters` passed in both online runs.
 

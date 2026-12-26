@@ -7,6 +7,7 @@ import { getItemCourse, type EndedClass, type ItemKind, type StudentCourse } fro
 import { formatSchoolYear } from "@/lib/school-year";
 import { unitFilePath } from "@/lib/unit-links";
 import { classStops, neighbors, type Stop } from "@/lib/student-unit-page";
+import { isLesson } from "@/lib/lessons/kind";
 
 // Next / Previous at the bottom of every item a student opens, in the
 // teacher's order (crossing units, skipping headings, text and links), and "‹ Unit"
@@ -23,7 +24,7 @@ function stopsOf(course: StudentCourse): Stop[] {
     ...course.assignments.map((a) => ({
       key: `${a.kind}:${a.id}`,
       title: a.title,
-      kind: a.kind === "test" && a.test?.kind === "quiz" ? "Quiz" : KIND_WORDS[a.kind],
+      kind: a.kind === "test" && a.test?.kind === "quiz" ? "Quiz" : isLesson(a.lab?.labId) ? "Lesson" : KIND_WORDS[a.kind],
       href: assignmentAction(a).page,
       unitId: a.unitId,
       position: a.position,
