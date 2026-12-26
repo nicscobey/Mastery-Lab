@@ -13,6 +13,8 @@ import { observedPath, type ObservedPage } from "@/lib/paths";
  */
 export function StudentStrip({ students, current, page }: { students: LinkedStudent[]; current: string; /** The same page of another student; from a class, their Home. */ page?: ObservedPage }) {
   if (students.length < 2) return null;
+  // Which school, only when they aren't all at the same one.
+  const apart = new Set(students.flatMap((s) => s.schools)).size > 1;
   return (
     <nav aria-label="Choose a student" className="student-strip print:hidden" data-testid="student-strip">
       {/* One row however many there are, so it never takes over the screen: the rest are a swipe away. */}
@@ -31,6 +33,7 @@ export function StudentStrip({ students, current, page }: { students: LinkedStud
                 </span>
                 <span className="min-w-0 flex-1">
                   <span className="block leading-tight font-bold wrap-anywhere">{s.name}</span>
+                  {apart && s.schools.length > 0 && <span className="block text-[13px] leading-tight wrap-anywhere">{s.schools.join(", ")}</span>}
                   <span className="mt-0.5 block text-[13px] leading-tight">
                     {on ? (
                       "Viewing now"

@@ -46,6 +46,8 @@ export async function getHelpInbox(): Promise<HelpNote[]> {
     status: r.status as HelpStatus,
     reply: r.reply as string,
     sentAt: r.created_at as string,
+    passedAt: (r.passed_at as string | null) ?? null,
+    staffDoneAt: (r.staff_done_at as string | null) ?? null,
     same: (r.same as Row[]).map((o) => ({
       id: o.id as string,
       from: o.from as string,

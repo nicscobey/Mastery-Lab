@@ -309,6 +309,7 @@ test('privileges: anon may call the feed and nothing new besides', async () => {
     'observer_sign_in_link_name',
     'record_school_calendar_sync_error_by_key',
     'redeem_hand_in_phone_code',
+    'school_logo',
     'school_office_contact',
     'sync_school_calendar_by_key',
     'use_observer_sign_in_link',

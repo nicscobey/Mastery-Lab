@@ -22,7 +22,7 @@ export default function NewClassesPage({ searchParams }: PageProps<"/admin/class
 }
 
 async function NewClasses({ asked }: { asked: string | null }) {
-  await requireAdmin();
+  const user = await requireAdmin();
   const { current, years } = await getSchoolYears();
   // This year or next: the others are over, or too far off.
   const choices = [current, yearAfter(current)].map((year) => years.find((y) => y.year === year) ?? { year, closedAt: null, terms: "semesters" as const }).filter((y) => !y.closedAt);
@@ -40,7 +40,7 @@ async function NewClasses({ asked }: { asked: string | null }) {
           <YearMenu years={choices.map((y) => [y.year, yearLabel(y, current)])} year={found.year} path="/admin/classes/new" />
         </div>
       </PageTop>
-      <p className="mb-4 text-sm">Only admins can make classes. A teacher sees a class on their Home as soon as you add them to it, and fills it themselves.</p>
+      <p className="mb-4 text-sm">{user.teachersMakeClasses ? "Teachers here can also make their own." : "Only admins can make classes."} A teacher sees a class on their Home as soon as you add them to it, and fills it themselves.</p>
       <NewClassesTable
         key={found.year}
         year={found.year}

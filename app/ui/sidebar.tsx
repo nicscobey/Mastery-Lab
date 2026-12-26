@@ -1,6 +1,8 @@
 import Link from "next/link";
 import { Suspense } from "react";
 import { Logo } from "@/app/ui/logo";
+import { SchoolMark } from "@/app/ui/school-mark";
+import { SchoolsMenu } from "@/app/ui/schools-menu";
 import { PhoneMenu } from "@/app/ui/phone-menu";
 import { NavLinks, NavPlaceholder } from "@/app/ui/nav-link";
 import { menuItemClass } from "@/app/ui/nav-item-class";
@@ -9,9 +11,13 @@ import { HelpRow } from "@/app/ui/help/help-row";
 import { NewsButton } from "@/app/ui/news/news-button";
 import { PersonButton } from "@/app/ui/slim-menu";
 import { getCurrentUser, type CurrentUser } from "@/lib/auth";
+import { ObserversIcon } from "@/app/ui/icons";
+import { STAFF } from "@/lib/paths";
 import { waitingBy } from "@/lib/needs-grading";
 import { getWorkToGrade } from "@/lib/needs-grading-data";
 import { getMenuClasses } from "@/lib/class-staff-data";
+import { hasSchoolMenu } from "@/lib/schools";
+import { getMySchools } from "@/lib/schools-data";
 import { getStudentCourses } from "@/lib/student-pages-data";
 import { formatSchoolYear, schoolYearFor } from "@/lib/school-year";
 import { SignOutButton } from "@/app/ui/sign-out-button";
@@ -25,13 +31,13 @@ function roleLabel(user: { isAdmin: boolean; isTeacher: boolean; isParent: boole
 }
 
 // Reads the session, so it always renders inside <Suspense>.
-async function UserCard({ slim }: { slim: boolean }) {
+async function UserCard({ slim, staff }: { slim: boolean; staff: boolean }) {
   const user = await getCurrentUser();
   if (!user) return null;
   if (slim) {
     return (
       <div className="mx-1.5 border-t border-white py-2">
-        <PersonButton name={user.displayName} role={roleLabel(user)}>
+        <PersonButton name={user.displayName} role={staff ? "STEMwise staff" : roleLabel(user)}>
           <SignOutButton className="min-h-11 w-full px-4.5 text-left text-ink hover:bg-gray" />
         </PersonButton>
       </div>
@@ -57,7 +63,7 @@ async function UserCard({ slim }: { slim: boolean }) {
           <p className="truncate text-sm font-semibold text-white">
             {user.displayName}
           </p>
-          <p className="truncate text-xs text-white">{roleLabel(user)}</p>
+          <p className="truncate text-xs text-white">{staff ? "STEMwise staff" : roleLabel(user)}</p>
         </div>
       </Link>
       <SignOutButton className="mt-1 min-h-11 w-full rounded-lg px-3 text-left text-white hover:bg-white/14" />
@@ -128,20 +134,46 @@ function UserCardSkeleton() {
   );
 }
 
+/**
+ * What's at the top of the menu: the school's logo, or its list of schools for
+ * someone with two or more. A school that hasn't set its look yet has STEMwise's S.
+ */
+async function Top({ slim, staff }: { slim: boolean; staff: boolean }) {
+  const user = await getCurrentUser();
+  if (!user) return <Logo onDark mark={slim} />;
+  const mine = await getMySchools();
+  if (hasSchoolMenu(mine) && !user.isTestStudent) return <SchoolsMenu schools={mine.schools} staff={mine.staff} here={staff ? "staff" : (mine.school?.id ?? null)} slim={slim} />;
+  const { school } = mine;
+  if (!school || !(school.logo || school.color)) return <Logo onDark mark={slim} />;
+  return (
+    <Link href="/" className="flex min-h-11 min-w-0 items-center gap-2.5 text-white">
+      <SchoolMark look={school} size={slim ? 40 : 32} />
+      <span className={slim ? "sr-only" : "min-w-0 truncate text-base font-bold"}>{slim ? school.name : school.short}</span>
+    </Link>
+  );
+}
+
 /** `slim`: the narrow menu on computers, an icon above each word. */
-function Menu({ slim = false }: { slim?: boolean }) {
+function Menu({ slim = false, staff }: { slim?: boolean; staff: boolean }) {
   return (
     <>
       <nav aria-label="Main" className={`flex flex-1 flex-col overflow-y-auto ${slim ? "gap-2 px-1.5 py-1" : "gap-1 px-3 py-3"}`}>
-        <Suspense fallback={<NavPlaceholder slim={slim} />}>
-          <RoleNav slim={slim} />
-        </Suspense>
+        {staff ? (
+          <Link href={STAFF} className={menuItemClass(slim, true)}>
+            <ObserversIcon className="size-5 shrink-0" />
+            Schools
+          </Link>
+        ) : (
+          <Suspense fallback={<NavPlaceholder slim={slim} />}>
+            <RoleNav slim={slim} />
+          </Suspense>
+        )}
       </nav>
-      {!slim && <HelpRow />}
+      {!slim && !staff && <HelpRow />}
       {/* Help and the name arrive together: apart, the name coming second pushed Help up. */}
       <Suspense fallback={slim ? null : <UserCardSkeleton />}>
-        {slim && <Help bar={false} />}
-        <UserCard slim={slim} />
+        {slim && !staff && <Help bar={false} />}
+        <UserCard slim={slim} staff={staff} />
       </Suspense>
     </>
   );
@@ -150,37 +182,44 @@ function Menu({ slim = false }: { slim?: boolean }) {
 /**
  * App navigation (docs/ux-principles.md §11): a slim navy menu at the left on
  * computers; on smaller screens a navy bar whose menu button opens the same
- * menu. Hidden in practice and assessments (data-focus-page).
+ * menu. Hidden in practice and assessments (data-focus-page). `staff`: on
+ * STEMwise's own pages, which have only Schools.
  */
-export function Sidebar() {
+export function Sidebar({ staff = false }: { staff?: boolean }) {
   return (
     <>
       {/* Small screens: the bar */}
       <header className="app-nav border-b border-white/35 bg-navy lg:hidden sideways:h-0 sideways:border-0 print:hidden">
         <div className="flex h-14 items-center gap-1 px-2 sm:px-4">
           <PhoneMenu>
-            <Menu />
+            <Menu staff={staff} />
           </PhoneMenu>
-          <div className="sideways:hidden">
-            <Logo onDark />
+          <div className="min-w-0 sideways:hidden">
+            <Suspense fallback={<div className="h-11" />}>
+              <Top slim={false} staff={staff} />
+            </Suspense>
           </div>
           <div className="ml-auto flex items-center">
-            <Suspense fallback={null}>
-              <Help bar />
-              <div className="sideways:hidden">
-                <PhoneNews />
-              </div>
-            </Suspense>
+            {!staff && (
+              <Suspense fallback={null}>
+                <Help bar />
+                <div className="sideways:hidden">
+                  <PhoneNews />
+                </div>
+              </Suspense>
+            )}
           </div>
         </div>
       </header>
 
       {/* Computers: always there */}
       <aside className="app-nav hidden bg-navy lg:fixed lg:inset-y-0 lg:z-30 lg:flex lg:w-20 lg:flex-col print:hidden">
-        <div className="flex justify-center py-3.5">
-          <Logo onDark mark />
+        <div className="flex min-h-18 justify-center px-1.5 py-3.5">
+          <Suspense fallback={null}>
+            <Top slim staff={staff} />
+          </Suspense>
         </div>
-        <Menu slim />
+        <Menu slim staff={staff} />
       </aside>
     </>
   );

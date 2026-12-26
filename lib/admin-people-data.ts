@@ -21,7 +21,7 @@ export async function getPeople(options: { search: string; kind: PersonKind | nu
 }
 
 type PersonJson = {
-  id: string; name: string; email: string | null; confirmed: boolean; me: boolean; roles: string[] | null; last_here: string | null;
+  id: string; name: string; email: string | null; confirmed: boolean; me: boolean; roles: string[] | null; elsewhere: boolean; last_here: string | null;
   off: { at: string; by: string | null } | null;
   in_classes: { course_id: string; class: string; period: string; teacher: string }[];
   teaches: { course_id: string; class: string; periods: string[]; students: number }[];
@@ -40,7 +40,7 @@ export async function getPerson(id: string): Promise<Person | null> {
   const isTeacher = roles.includes("teacher");
   const isAdmin = roles.includes("admin");
   return {
-    id: p.id, name: p.name, email: p.email, confirmed: p.confirmed, me: p.me, isTeacher, isAdmin,
+    id: p.id, name: p.name, email: p.email, confirmed: p.confirmed, me: p.me, elsewhere: p.elsewhere, isTeacher, isAdmin,
     kind: isTeacher ? "teacher" : roles.includes("parent") && p.in_classes.length === 0 ? "observer" : isAdmin ? "teacher" : "student",
     lastHere: p.last_here, off: p.off,
     inClasses: p.in_classes.map((c) => ({ courseId: c.course_id, name: c.class, period: c.period, teacher: c.teacher })),

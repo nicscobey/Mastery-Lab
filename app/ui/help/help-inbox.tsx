@@ -24,7 +24,7 @@ import {
   type HelpNote,
   type HelpStatus,
 } from "@/lib/help";
-import { helpPicture, joinHelp, setHelpStatus, splitHelp, undoHelpStatus } from "@/lib/help-actions";
+import { helpPicture, joinHelp, passHelpOn, setHelpStatus, splitHelp, undoHelpStatus } from "@/lib/help-actions";
 
 // Admin › Problems and ideas (docs/help-design.md §5): the list, and the one
 // that's open beside it (on a phone: the list, then the one you open).
@@ -361,6 +361,25 @@ function Detail({ note: n, others, onGone, ref }: { note: HelpNote; others: Help
         >
           {step.label}
         </button>
+        <div className="border-t border-itemline pt-3" data-testid="pass-on">
+          {n.passedAt ? (
+            <p className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+              <span>{n.staffDoneAt ? "STEMwise staff marked this done." : "STEMwise staff have this."}</span>
+              {!n.staffDoneAt && (
+                <button type="button" className="btn btn-small btn-plain" disabled={pending} onClick={() => act(() => passHelpOn(n.id, false), "Taken back from STEMwise staff.", () => passHelpOn(n.id, true), false)}>
+                  Take it back
+                </button>
+              )}
+            </p>
+          ) : (
+            <>
+              <button type="button" className="btn btn-plain" disabled={pending} onClick={() => act(() => passHelpOn(n.id, true), "Sent to STEMwise staff.", () => passHelpOn(n.id, false), false)}>
+                Send to STEMwise staff
+              </button>
+              <p className="mt-1 text-slate-600">For something only STEMwise can fix. They see the message, but not the name or the picture.</p>
+            </>
+          )}
+        </div>
         {others.length > 0 && (
           <div className="border-t border-itemline pt-3">
             <label htmlFor={`${id}-same`} className="text-slate-900">

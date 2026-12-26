@@ -3,6 +3,7 @@
 import { useId, useState } from "react";
 import { Card } from "@/app/ui/card";
 import { inputClass, primaryButtonClass, secondaryButtonClass } from "@/app/ui/form-styles";
+import { SchoolSets } from "@/app/ui/school-sets";
 import { SavedCheck, useAutosave } from "@/app/ui/save-status";
 import { useInBrowser } from "@/app/ui/local-time";
 import { useToast } from "@/app/ui/toast";
@@ -25,7 +26,7 @@ const textsOf = (p: LatePolicy): Texts => ({
 
 const dateText = (iso: string) => new Date(iso).toLocaleDateString("en-US", { month: "short", day: "numeric" });
 
-export function LatePolicyCard({ courseId, initial }: { courseId: string; initial: LatePolicyState }) {
+export function LatePolicyCard({ courseId, initial, fixed = false }: { courseId: string; initial: LatePolicyState; /** The school decides what happens to late work in every class. */ fixed?: boolean }) {
   const toast = useToast();
   const [state, setState] = useState(initial);
   const [form, setForm] = useState<LatePolicy>(initial.form);
@@ -40,6 +41,8 @@ export function LatePolicyCard({ courseId, initial }: { courseId: string; initia
 
   const missingOk = parsePercent(texts.missing_percent) !== null;
   const choice = lateChoiceOf(form);
+  // The school's "no credit" is 100% off, so it holds beside a grade for missing work.
+  const noCredit = fixed && form.late_on && form.late_percent >= 100;
   const lateOk = choice !== "off" || parsePercent(texts.late_percent, { aboveMin: true }) !== null;
   const lowestOk = parsePercent(texts.lowest_percent) !== null;
 
@@ -80,8 +83,9 @@ export function LatePolicyCard({ courseId, initial }: { courseId: string; initia
           aren&rsquo;t late.
         </p>
 
-        <LateChoiceField value={choice} disabled={!ready} onChange={choose}>
-          {choice === "off" && (
+        {fixed && <SchoolSets>A grade for missing work is still yours to choose.</SchoolSets>}
+        <LateChoiceField value={noCredit ? "none" : choice} disabled={!ready || fixed} onChange={choose}>
+          {choice === "off" && !noCredit && (
             <div className="space-y-2 text-sm text-slate-700">
               <div className="flex flex-wrap items-center gap-2">
                 <label htmlFor={ids.latePct} className="sr-only">
@@ -142,7 +146,7 @@ export function LatePolicyCard({ courseId, initial }: { courseId: string; initia
               checked={form.missing_on}
               // A grade for missing work goes with full credit or points off, never with "No credit":
               // the choice above moves to full credit, and stays there when this is turned off again.
-              onChange={(e) => change({ ...withLateChoice(form, choice === "none" ? "full" : choice), missing_on: e.target.checked }, undefined, true)}
+              onChange={(e) => change({ ...withLateChoice(form, choice === "none" && !fixed ? "full" : choice), missing_on: e.target.checked }, undefined, true)}
               data-testid="missing-on"
             />
             <label htmlFor={ids.missing} className="text-sm font-medium text-slate-800">

@@ -75,6 +75,31 @@ security definer
 set search_path = ''
 as $$ select coalesce(private.is_staff((select auth.uid())), false); $$;
 
+-- The same answer for every page, with whether the person works for STEMwise.
+create or replace function public.my_schools()
+returns jsonb
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  with here as (select private.my_school() as id),
+  mine as (
+    select s.id, coalesce(nullif(s.short_name, ''), s.name) as short, m.teacher, m.admin,
+           exists (select 1 from public.office_staff o where o.school_id = s.id and o.email = private.proven_email(m.user_id)) as office
+      from public.school_members m join public.schools s on s.id = m.school_id and s.off_at is null
+     where m.user_id = (select auth.uid()))
+  select jsonb_build_object(
+    'school', (select private.school_look(h.id) from here h),
+    'teacher', coalesce((select m.teacher from mine m join here h on h.id = m.id), false),
+    'admin', coalesce((select private.is_admin()), false),
+    'teachers_make_classes', coalesce((select s.teachers_make_classes from public.schools s join here h on h.id = s.id), false),
+    'observers_on', coalesce((select s.observers_on from public.schools s join here h on h.id = s.id), true),
+    'staff', (select public.am_i_staff()),
+    'schools', coalesce((select jsonb_agg(private.school_look(m.id) || jsonb_build_object('teacher', m.teacher, 'admin', m.admin, 'office', m.office) order by m.short, m.id)
+                           from mine m where m.teacher or m.admin or m.office), '[]'::jsonb));
+$$;
+
 -- Bytes of files kept for a school: what its people put there.
 create function private.school_bytes()
 returns table (school_id uuid, bytes bigint)
@@ -610,7 +635,7 @@ set search_path = ''
 as $$
 begin
   perform private.require_staff();
-  return coalesce((select jsonb_agg(jsonb_build_object('id', n.id, 'school', s.name, 'role', n.sender_role, 'kind', n.kind, 'body', n.body, 'page', n.page_title,
+  return coalesce((select jsonb_agg(jsonb_build_object('id', n.id, 'school', s.name, 'role', n.sender_role, 'kind', n.kind, 'body', n.body, 'page', regexp_replace(regexp_replace(n.page_path, '[0-9a-f]{8}-([0-9a-f]{4}-){3}[0-9a-f]{12}', '…', 'gi'), '\?.*$', ''),
                                                        'browser', n.browser, 'screen', n.screen, 'passed_at', n.passed_at, 'passed_by', p.display_name, 'done_at', n.staff_done_at)
                                     order by (n.staff_done_at is not null), n.passed_at desc, n.id)
                      from (select * from public.help_notes x where x.passed_at is not null order by x.passed_at desc limit 500) n

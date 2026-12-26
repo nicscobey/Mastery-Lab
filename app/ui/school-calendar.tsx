@@ -1,7 +1,7 @@
 "use client";
 
 import { askConfirm } from "@/app/ui/confirm";
-import { useActionState, useState, useTransition } from "react";
+import { createContext, use, useActionState, useState, useTransition } from "react";
 import { inputClass, primaryButtonClass, secondaryButtonClass } from "@/app/ui/form-styles";
 import {
   bellTimeLabel,
@@ -51,6 +51,10 @@ import { classColorHex } from "@/lib/student-home";
 
 const ZONES = ["America/Los_Angeles", "America/Denver", "America/Phoenix", "America/Chicago", "America/New_York", "America/Anchorage", "Pacific/Honolulu"];
 
+/** Whose calendar this is: a teacher's own, one that comes from their school, or the school's. */
+type Whose = "own" | "follows" | "school";
+const WhoseCalendar = createContext<Whose>("own");
+
 function Message({ result, testId }: { result: CalendarActionResult | null | undefined; testId?: string }) {
   if (!result || (!result.error && !result.message)) return null;
   return (
@@ -91,7 +95,7 @@ function ZoneSelect({ name, value }: { name: string; value?: string }) {
 
 // Setup -------------------------------------------------------------------------
 
-export function SchoolCalendarSetup({ schoolYear, canCopyLastYear }: { schoolYear: string; canCopyLastYear: boolean }) {
+export function SchoolCalendarSetup({ schoolYear, canCopyLastYear, forSchool = false }: { schoolYear: string; canCopyLastYear: boolean; /** Admin › Your school: one calendar for every teacher. */ forSchool?: boolean }) {
   const [google, connect, connecting] = useActionState(connectGoogleCalendar, {});
   const [manual, start, starting] = useActionState(startManualCalendar, {});
   const [byHand, setByHand] = useState(false);
@@ -101,7 +105,7 @@ export function SchoolCalendarSetup({ schoolYear, canCopyLastYear }: { schoolYea
     <div className="mt-6 space-y-6" data-testid="calendar-setup">
       <p className="max-w-2xl text-slate-600">
         Set up your school&apos;s calendar once. Then STEMwise knows which days are school days, what kind of day each one is,
-        and when each of your periods meets.
+        and when each {forSchool ? "period meets, in every class" : "of your periods meets"}.
       </p>
       {canCopyLastYear && (
         <Section title="Copy last year's times" description="The Calendar ID, school periods and bell times from last year. Days come from the new year's calendar.">
@@ -109,7 +113,7 @@ export function SchoolCalendarSetup({ schoolYear, canCopyLastYear }: { schoolYea
             type="button"
             className={secondaryButtonClass}
             disabled={copying}
-            onClick={() => startCopy(async () => setCopied(await copyLastYear(schoolYear)))}
+            onClick={() => startCopy(async () => setCopied(await copyLastYear(schoolYear, forSchool)))}
           >
             {copying ? "Copying…" : "Copy last year's times"}
           </button>
@@ -120,6 +124,7 @@ export function SchoolCalendarSetup({ schoolYear, canCopyLastYear }: { schoolYea
         <Section title="1. Paste the Calendar ID or link" description="Your school's schedule as a shared Google Calendar or a calendar link from the school's website, with one event per school day (Day A, Day B, …).">
           <form action={connect} className="space-y-4">
             <input type="hidden" name="year" value={schoolYear} />
+            {forSchool && <input type="hidden" name="forSchool" value="yes" />}
             <label className="block text-sm font-medium text-slate-700">
               Calendar ID or link
               <input
@@ -155,6 +160,7 @@ export function SchoolCalendarSetup({ schoolYear, canCopyLastYear }: { schoolYea
         <Section title="Mark your days by hand" description="Make your kinds of day, then fill the year from your usual week and mark the days off.">
           <form action={start} className="grid gap-4 sm:grid-cols-3">
             <input type="hidden" name="year" value={schoolYear} />
+            {forSchool && <input type="hidden" name="forSchool" value="yes" />}
             <label className="block text-sm font-medium text-slate-700">
               First day of school
               <input type="date" name="firstDay" required className={inputClass} />
@@ -187,26 +193,96 @@ export function SchoolCalendarSetup({ schoolYear, canCopyLastYear }: { schoolYea
 
 // The page once set up ------------------------------------------------------------
 
-export function SchoolCalendarView({ page, calendar, today }: { page: SchoolCalendarPage; calendar: SchoolCalendar; today: string }) {
+export function SchoolCalendarView({ page, calendar, today, forSchool = false }: { page: SchoolCalendarPage; calendar: SchoolCalendar; today: string; forSchool?: boolean }) {
   const doubles = Object.entries(page.days).filter(([, d]) => d.otherTitles.length > 0);
-  return (
-    <div className="mt-2" data-testid="school-calendar">
-      <SyncStatus calendar={calendar} />
-      <Moves page={page} calendar={calendar} />
-      {doubles.length > 0 && (
-        <div className="mt-4 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900" data-testid="double-days">
-          {doubles.map(([date, d]) => (
-            <p key={date}>
-              Two day events on {dateLabel(date)}: {[d.eventTitle, ...d.otherTitles].join(", ")}. Using {d.eventTitle}. Mark the day to settle it.
-            </p>
-          ))}
+  const whose: Whose = forSchool ? "school" : calendar.fromSchool ? "follows" : "own";
+  const hasMarks = Object.values(page.days).some((d) => d.marked);
+  if (whose === "follows") {
+    return (
+      <WhoseCalendar value="follows">
+        <div className="mt-2" data-testid="school-calendar">
+          <p className="rounded-lg border border-box bg-gray px-4 py-2.5 text-sm" role="status" data-testid="from-school">
+            <strong>This comes from your school.</strong> {calendar.keeper ?? "An admin"} keeps the days and bell times up to date. You can still mark a day for your own classes, such as a field trip.
+          </p>
+          <Moves page={page} calendar={calendar} />
+          <LinkPeriods page={page} />
+          <YearView page={page} calendar={calendar} today={today} />
+          <BellTimes page={page} />
+          {hasMarks && <ClearMarks calendar={calendar} />}
         </div>
-      )}
-      <DayTypes page={page} calendar={calendar} />
-      <LinkPeriods page={page} />
-      <YearView page={page} calendar={calendar} today={today} />
-      {calendar.source === "manual" && <UsualWeek page={page} calendar={calendar} />}
-      <Settings calendar={calendar} hasMarks={Object.values(page.days).some((d) => d.marked)} />
+      </WhoseCalendar>
+    );
+  }
+  return (
+    <WhoseCalendar value={whose}>
+      <div className="mt-2" data-testid="school-calendar">
+        <SyncStatus calendar={calendar} />
+        {!forSchool && <Moves page={page} calendar={calendar} />}
+        {doubles.length > 0 && (
+          <div className="mt-4 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900" data-testid="double-days">
+            {doubles.map(([date, d]) => (
+              <p key={date}>
+                Two day events on {dateLabel(date)}: {[d.eventTitle, ...d.otherTitles].join(", ")}. Using {d.eventTitle}. Mark the day to settle it.
+              </p>
+            ))}
+          </div>
+        )}
+        <DayTypes page={page} calendar={calendar} />
+        {!forSchool && <LinkPeriods page={page} />}
+        <YearView page={page} calendar={calendar} today={today} />
+        {calendar.source === "manual" && <UsualWeek page={page} calendar={calendar} />}
+        <Settings calendar={calendar} hasMarks={hasMarks} />
+      </div>
+    </WhoseCalendar>
+  );
+}
+
+/** The school's bell times, to read. */
+function BellTimes({ page }: { page: SchoolCalendarPage }) {
+  const nameOf = new Map(page.schoolPeriods.map((p) => [p.id, p.name]));
+  const shown = page.dayTypes.filter((d) => d.days > 0 && d.sets.length > 0);
+  if (shown.length === 0) return null;
+  return (
+    <Section title="Bell times" testId="bell-times">
+      <div className="grid gap-x-8 gap-y-4 sm:grid-cols-2 lg:grid-cols-3">
+        {shown.flatMap((d) =>
+          d.sets.map((set) => (
+            <div key={`${d.id}:${set.weekdays.join()}`}>
+              <h3 className="text-sm font-semibold text-slate-900">{d.sets.length === 1 && set.weekdays.length === 0 ? d.title : `${d.title}, ${weekdaysLabel(set.weekdays)}`}</h3>
+              <ul className="mt-1 space-y-0.5 text-sm text-slate-700">
+                {[...set.times]
+                  .sort((a, b) => a.startsAt.localeCompare(b.startsAt))
+                  .map((t) => (
+                    <li key={t.schoolPeriodId}>
+                      {nameOf.get(t.schoolPeriodId)}: {bellTimeLabel(t.startsAt)} to {bellTimeLabel(t.endsAt)}
+                    </li>
+                  ))}
+              </ul>
+            </div>
+          )),
+        )}
+      </div>
+    </Section>
+  );
+}
+
+function ClearMarks({ calendar }: { calendar: SchoolCalendar }) {
+  const [cleared, setCleared] = useState<CalendarActionResult | null>(null);
+  const [pending, start] = useTransition();
+  return (
+    <div className="mt-4">
+      <button
+        type="button"
+        className={secondaryButtonClass}
+        disabled={pending}
+        aria-busy={pending}
+        onClick={async () => {
+          if (await askConfirm({ message: "Clear every day you marked by hand and use the school calendar?", action: "Clear my marks", danger: true })) start(async () => setCleared(await clearMarks(calendar.id, null, null)));
+        }}
+      >
+        Clear my marks and use the school calendar
+      </button>
+      <Message result={cleared} />
     </div>
   );
 }
@@ -959,6 +1035,7 @@ function LinkPeriods({ page }: { page: SchoolCalendarPage }) {
 // The year at a glance -----------------------------------------------------------------
 
 function YearView({ page, calendar, today }: { page: SchoolCalendarPage; calendar: SchoolCalendar; today: string }) {
+  const byWhom = use(WhoseCalendar) === "school" ? "by hand" : "by you";
   const first = calendar.firstDay ?? `${calendar.schoolYear.slice(0, 4)}-08-01`;
   const last = calendar.lastDay ?? `${Number(calendar.schoolYear.slice(0, 4)) + 1}-06-30`;
   const months = yearMonths(first, last);
@@ -972,7 +1049,7 @@ function YearView({ page, calendar, today }: { page: SchoolCalendarPage; calenda
     const d = page.days[date];
     const type = d?.dayTypeId ? typeOf.get(d.dayTypeId) : null;
     const inRange = picked && date >= picked.from && date <= picked.to;
-    const label = `${dateLabel(date, { weekday: "long", month: "long", day: "numeric" })}, ${type ? type.title : "no school"}${d?.marked ? ", marked by you" : ""}`;
+    const label = `${dateLabel(date, { weekday: "long", month: "long", day: "numeric" })}, ${type ? type.title : "no school"}${d?.marked ? `, marked ${byWhom}` : ""}`;
     return (
       <button
         key={date}
@@ -1016,7 +1093,7 @@ function YearView({ page, calendar, today }: { page: SchoolCalendarPage; calenda
             {coming.map(([date, d]) => (
               <li key={date}>
                 {dateLabel(date)} · {d.dayTypeId ? typeOf.get(d.dayTypeId)?.title : "No school"}
-                {d.marked ? " (marked by you)" : ""}
+                {d.marked ? ` (marked ${byWhom})` : ""}
               </li>
             ))}
           </ul>
@@ -1027,6 +1104,7 @@ function YearView({ page, calendar, today }: { page: SchoolCalendarPage; calenda
 }
 
 function DayPanel({ picked, page, calendar, onClose }: { picked: { from: string; to: string }; page: SchoolCalendarPage; calendar: SchoolCalendar; onClose: () => void }) {
+  const whose = use(WhoseCalendar);
   const single = picked.from === picked.to;
   const d = page.days[picked.from];
   const type = d?.dayTypeId ? page.dayTypes.find((x) => x.id === d.dayTypeId) : null;
@@ -1055,7 +1133,7 @@ function DayPanel({ picked, page, calendar, onClose }: { picked: { from: string;
         <div className="mt-1 space-y-1 text-sm text-slate-700">
           <p>
             {type ? type.title : "No school"}
-            {d?.marked && " · Marked by you"}
+            {d?.marked && (whose === "school" ? " · Marked by hand" : " · Marked by you")}
             {d?.eventTitle && d.marked ? ` (the school calendar says ${d.eventTitle})` : ""}
           </p>
           {meets.length > 0 ? (
@@ -1065,13 +1143,13 @@ function DayPanel({ picked, page, calendar, onClose }: { picked: { from: string;
               ))}
             </ul>
           ) : (
-            type && <p className="text-slate-500">None of your linked periods meet.</p>
+            type && whose !== "school" && <p className="text-slate-500">None of your linked periods meet.</p>
           )}
         </div>
       )}
       <div className="mt-3 flex flex-wrap items-end gap-3">
         <label className="block text-sm font-medium text-slate-700">
-          Mark {single ? "this day" : "these days"}…
+          Mark {single ? "this day" : "these days"}{whose === "follows" ? " for my classes" : ""}…
           <select value={choice} onChange={(e) => setChoice(e.target.value)} className={inputClass}>
             {page.dayTypes.map((t) => (
               <option key={t.id} value={t.id}>
@@ -1089,14 +1167,14 @@ function DayPanel({ picked, page, calendar, onClose }: { picked: { from: string;
         >
           Mark
         </button>
-        {(d?.marked || !single) && calendar.source === "google" && (
+        {(d?.marked || !single) && (calendar.source === "google" || whose === "follows") && (
           <button
             type="button"
             className={secondaryButtonClass}
             disabled={pending} aria-busy={pending}
             onClick={() => start(async () => setResult(await clearMarks(calendar.id, picked.from, picked.to)))}
           >
-            Go back to the school calendar
+            {whose === "follows" && single ? "Undo my mark" : "Go back to the school calendar"}
           </button>
         )}
       </div>

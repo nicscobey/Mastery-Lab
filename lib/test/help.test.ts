@@ -7,7 +7,7 @@ import { OPENS_HELP, helpNews, helpWaitingNews } from "../news";
 const ID = "0b1c2d3e-4f50-4617-8829-3a4b5c6d7e8f";
 const note = (over: Partial<HelpNote> = {}): HelpNote => ({
   id: ID, from: "Kim Park", role: "student", studentView: false, kind: "broken", body: "The calculator covers the question", pagePath: `/classes/${ID}/grades?period=${ID}&q=Ana`, pageTitle: "Ana Ruiz",
-  browser: "Chrome 142 on a Chromebook", screen: "1366 × 768", picture: `${ID}/x.webp`, status: "new", reply: "", sentAt: "2026-12-20T18:00:00Z", same: [], ...over,
+  browser: "Chrome 142 on a Chromebook", screen: "1366 × 768", picture: `${ID}/x.webp`, status: "new", reply: "", sentAt: "2026-12-20T18:00:00Z", passedAt: null, staffDoneAt: null, same: [], ...over,
 });
 const other = (body: string) => ({ id: ID, from: "Ben Ito", role: "student" as const, body, picture: null, sentAt: "2026-12-20T18:00:00Z" });
 

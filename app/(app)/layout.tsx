@@ -1,6 +1,8 @@
 import { Suspense } from "react";
+import { SchoolColor, SchoolColorFirst } from "@/app/ui/school-color";
 import { Sidebar } from "@/app/ui/sidebar";
 import { StudentViewHost } from "@/app/ui/student-view-bar";
+import { getCurrentUser } from "@/lib/auth";
 import { getStudentView } from "@/lib/student-view-server";
 
 // Signed-in area. The proxy redirects anonymous visitors to /login; pages
@@ -8,6 +10,10 @@ import { getStudentView } from "@/lib/student-view-server";
 export default function AppLayout({ children }: LayoutProps<"/">) {
   return (
     <>
+      <SchoolColorFirst />
+      <Suspense fallback={null}>
+        <Color />
+      </Suspense>
       {/* First on the page, so Tab reaches student view's bar first. */}
       <div>
         <Suspense fallback={null}>
@@ -22,4 +28,10 @@ export default function AppLayout({ children }: LayoutProps<"/">) {
 
 async function StudentViewLoader() {
   return <StudentViewHost view={await getStudentView()} />;
+}
+
+/** The school's color, for everyone at it. */
+async function Color() {
+  const user = await getCurrentUser();
+  return <SchoolColor color={user?.school?.color ?? null} />;
 }

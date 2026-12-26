@@ -20,6 +20,10 @@ export type SchoolCalendar = {
   syncedAt: string | null;
   syncError: string | null;
   syncFailedSince: string | null;
+  /** A teacher's, kept the same as the school's (docs/many-schools-design.md): they can only mark days. */
+  fromSchool: boolean;
+  /** Who keeps the school's calendar, when it comes from the school. */
+  keeper: string | null;
 };
 
 export type DayType = DayTypeInfo & {
@@ -72,18 +76,21 @@ export type SchoolCalendarPage = {
 
 const hhmm = (t: string) => t.slice(0, 5);
 
-export async function getSchoolCalendarPage(teacherId: string, year?: string): Promise<SchoolCalendarPage> {
+/** `owner`: a teacher's own, or the school's (admins only). */
+export async function getSchoolCalendarPage(owner: { teacherId: string } | "school", year?: string): Promise<SchoolCalendarPage> {
   await io();
   const supabase = await createClient();
   const schoolYear = year && /^\d{4}-\d{2}$/.test(year) ? year : schoolYearOf(new Date());
   const [cals, classes] = await Promise.all([
-    supabase.from("school_calendars").select("*").eq("teacher_id", teacherId),
-    supabase
-      .from("classes")
-      .select("id, section, course_id, school_period_id")
-      .eq("teacher_id", teacherId)
-      .eq("school_year", schoolYear)
-      .is("archived_at", null),
+    owner === "school" ? supabase.from("school_calendars").select("*").is("teacher_id", null) : supabase.from("school_calendars").select("*").eq("teacher_id", owner.teacherId),
+    owner === "school"
+      ? { data: [], error: null }
+      : supabase
+          .from("classes")
+          .select("id, section, course_id, school_period_id")
+          .eq("teacher_id", owner.teacherId)
+          .eq("school_year", schoolYear)
+          .is("archived_at", null),
   ]);
   if (cals.error || classes.error) throw new Error("Could not load your school calendar.");
   const row = (cals.data ?? []).find((c) => c.school_year === schoolYear);
@@ -119,6 +126,8 @@ export async function getSchoolCalendarPage(teacherId: string, year?: string): P
     syncedAt: row.synced_at,
     syncError: row.sync_error,
     syncFailedSince: row.sync_failed_since,
+    fromSchool: row.from_id !== null,
+    keeper: row.from_id ? (((await supabase.rpc("school_calendar_keeper")).data as string | null) ?? null) : null,
   };
   const [types, sps, days, changes, moves] = await Promise.all([
     supabase
@@ -204,34 +213,82 @@ export type CalendarAttention = {
   doubleDays: number;
 };
 
+/** One a teacher made, that the school could use for everyone. */
+export type TeachersCalendar = { id: string; teacher: string; source: "google" | "manual"; feed: string | null; kinds: number; withTimes: number; lastDay: string | null };
+
+export async function getTeachersCalendars(year: string): Promise<TeachersCalendar[]> {
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("teachers_calendars", { p_school_year: year });
+  if (error) throw new Error("Could not load the teachers' calendars.");
+  return ((data ?? []) as { id: string; teacher: string; source: "google" | "manual"; feed: string | null; kinds: number; with_times: number; last_day: string | null }[]).map((c) => ({
+    id: c.id, teacher: c.teacher, source: c.source, feed: c.feed, kinds: c.kinds, withTimes: c.with_times, lastDay: c.last_day,
+  }));
+}
+
+/** Who uses the school's calendar, who keeps it, and how many due times wait for a teacher's yes. */
+export async function getCalendarUse(calendarId: string): Promise<{ teachers: number; keeper: string | null; moves: number }> {
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("school_calendar_use", { p_calendar_id: calendarId });
+  if (error) throw new Error("Could not load your school calendar.");
+  return data as { teachers: number; keeper: string | null; moves: number };
+}
+
+export type SchoolCalendarSummary = { source: "google" | "manual"; syncedAt: string | null; syncError: string | null; timeZone: string; kinds: string[]; noTimes: string[]; periods: string[] };
+
+/** The school's calendar on Admin › Your school. Null: there isn't one this year. */
+export async function getSchoolCalendarSummary(): Promise<SchoolCalendarSummary | null> {
+  await io();
+  const supabase = await createClient();
+  const { data: cal, error } = await supabase
+    .from("school_calendars")
+    .select("id, source, synced_at, sync_error, time_zone")
+    .is("teacher_id", null)
+    .eq("school_year", schoolYearOf(new Date()))
+    .maybeSingle();
+  if (error) throw new Error("Could not load your school calendar.");
+  if (!cal) return null;
+  const [types, periods] = await Promise.all([
+    supabase.from("day_types").select("title, times_set_at").eq("school_calendar_id", cal.id).eq("in_use", true).order("title"),
+    supabase.from("school_periods").select("name").eq("school_calendar_id", cal.id).order("position"),
+  ]);
+  if (types.error || periods.error) throw new Error("Could not load your school calendar.");
+  return {
+    source: cal.source, syncedAt: cal.synced_at, syncError: cal.sync_error, timeZone: cal.time_zone,
+    kinds: types.data.map((t) => t.title as string),
+    noTimes: types.data.filter((t) => t.times_set_at === null).map((t) => t.title as string),
+    periods: periods.data.map((x) => x.name as string),
+  };
+}
+
 /** Needs attention on Home: one line per thing the school calendar needs. Null when nothing. */
 export async function getCalendarAttention(teacherId: string): Promise<CalendarAttention | null> {
   await io();
   const supabase = await createClient();
   const { data: cal, error } = await supabase
     .from("school_calendars")
-    .select("id, sync_failed_since")
+    .select("id, sync_failed_since, from_id")
     .eq("teacher_id", teacherId)
     .eq("school_year", schoolYearOf(new Date()))
     .maybeSingle();
   if (error) throw new Error("Could not load your school calendar.");
   if (!cal) return null;
   const [types, doubles, moves, change] = await Promise.all([
-    supabase.from("day_types").select("title").eq("school_calendar_id", cal.id).eq("in_use", true).is("times_set_at", null),
+    // The school's own calendar: its admin sets the times.
+    cal.from_id ? { data: [], error: null } : supabase.from("day_types").select("title").eq("school_calendar_id", cal.id).eq("in_use", true).is("times_set_at", null),
     supabase.from("school_days").select("date", { count: "exact", head: true }).eq("school_calendar_id", cal.id).eq("source", "calendar").neq("other_titles", "{}"),
     supabase.rpc("calendar_moves", { p_calendar_id: cal.id }),
     supabase.from("calendar_changes").select("detected_at").eq("school_calendar_id", cal.id).eq("status", "pending").maybeSingle(),
   ]);
   if (types.error || doubles.error || moves.error || change.error) throw new Error("Could not load your school calendar.");
   const failingSince =
-    cal.sync_failed_since && Date.parse(cal.sync_failed_since) <= Date.now() - 3 * 86_400_000 ? (cal.sync_failed_since as string) : null;
+    !cal.from_id && cal.sync_failed_since && Date.parse(cal.sync_failed_since) <= Date.now() - 3 * 86_400_000 ? (cal.sync_failed_since as string) : null;
   const n = ((moves.data ?? []) as { state: string }[]).filter((m) => m.state === "move" || m.state === "earlier").length;
   const result: CalendarAttention = {
     moves: n,
     pendingSince: (change.data?.detected_at as string | undefined) ?? null,
     newDayTypes: (types.data ?? []).map((t) => t.title as string).sort(),
     failingSince,
-    doubleDays: doubles.count ?? 0,
+    doubleDays: cal.from_id ? 0 : (doubles.count ?? 0),
   };
   return result.moves || result.newDayTypes.length || result.failingSince || result.doubleDays ? result : null;
 }

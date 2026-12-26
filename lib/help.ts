@@ -55,6 +55,9 @@ export type HelpNote = {
   status: HelpStatus;
   reply: string;
   sentAt: string;
+  /** When an admin sent it on to STEMwise staff, and when they marked it done. */
+  passedAt: string | null;
+  staffDoneAt: string | null;
   same: { id: string; from: string; role: HelpRole; body: string; picture: string | null; sentAt: string }[];
 };
 

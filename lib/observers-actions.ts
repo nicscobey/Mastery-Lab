@@ -19,7 +19,7 @@ async function call(fn: string, args: Record<string, unknown>): Promise<Done> {
   const { error } = await supabase.rpc(fn, args);
   if (error) return { error: explain(error) };
   revalidatePath("/observers");
-  // The same people are in Admin, on a person's page and under School office.
+  // The same people are in Admin, on a person's page and under Your school.
   revalidatePath("/admin", "layout");
   return {};
 }
@@ -99,7 +99,7 @@ export async function makeSignInLink(observerId: string): Promise<{ token: strin
   return r ? { token: r.token, expiresAt: r.expires_at } : { error: TRY_AGAIN };
 }
 
-// Admin › School office -------------------------------------------------------
+// Admin › Your school › School office -------------------------------------------------------
 
 export async function addOfficeStaff(_prev: Done & { added?: string }, form: FormData): Promise<Done & { added?: string }> {
   const email = String(form.get("email") ?? "").trim().toLowerCase();
@@ -116,6 +116,6 @@ export async function saveSchoolOffice(_prev: Done & { saved?: boolean }, form: 
   const get = (k: string, most: number) => String(form.get(k) ?? "").trim().slice(0, most);
   const email = get("email", 320);
   if (email && !isEmail(email)) return { error: "That email address doesn't look right." };
-  const r = await call("save_school_office", { p_school_name: get("schoolName", 120), p_phone: get("phone", 60), p_email: email });
+  const r = await call("save_school_office", { p_school_name: null, p_phone: get("phone", 60), p_email: email });
   return r.error ? r : { saved: true };
 }

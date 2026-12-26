@@ -4,7 +4,8 @@ import { notFound, redirect } from "next/navigation";
 import { requireTeacher, type CurrentUser } from "@/lib/auth";
 import type { StaffRole } from "@/lib/class-staff";
 import { isUuid } from "@/lib/classes";
-import { classPath } from "@/lib/paths";
+import { classPath, otherSchoolPath } from "@/lib/paths";
+import { getClassElsewhere } from "@/lib/schools-data";
 import { createClient } from "@/lib/supabase/server";
 
 // What the signed-in teacher may do in a class: its main teacher, a co-teacher
@@ -48,6 +49,12 @@ export const getClassAccess = cache(async (courseId: string): Promise<ClassAcces
   };
 });
 
+/** Not a class of theirs here: at their other school, or not at all. */
+export async function classMissing(user: CurrentUser, id: string): Promise<never> {
+  if (user.schools.length > 1 && isUuid(id) && (await getClassElsewhere(id))) redirect(otherSchoolPath(id));
+  notFound();
+}
+
 /**
  * A teacher of this class. `teacherId` is the id on the class's rows, which
  * isn't always theirs: use it for the class's data, and `user.id` for what's
@@ -60,7 +67,7 @@ export async function requireClassTeacher(
 ): Promise<{ user: CurrentUser; teacherId: string; access: ClassAccess }> {
   const user = await requireTeacher();
   const access = await getClassAccess(courseId);
-  if (!access) notFound();
+  if (!access) return classMissing(user, courseId);
   if ((need === "edit" && !access.canEdit) || (need === "settings" && !access.canChangeSettings) || (need === "main" && !access.isMain)) {
     redirect(classPath(courseId));
   }

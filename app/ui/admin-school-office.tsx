@@ -15,7 +15,7 @@ const said = (text: string | undefined) =>
     </p>
   );
 
-/** Admin › School office: who may invite observers, and how people reach them (docs/observers-design.md). */
+/** Admin › Your school › School office: who may invite observers, and how people reach them (docs/observers-design.md). */
 export function AdminSchoolOffice({ staff, office }: { staff: OfficeStaff[]; office: SchoolOffice }) {
   return (
     <div className="text-sm" data-testid="admin-school-office">
@@ -84,7 +84,7 @@ function Staff({ staff }: { staff: OfficeStaff[] }) {
 function Reach({ office }: { office: SchoolOffice }) {
   const id = useId();
   const [state, action, pending] = useActionState(saveSchoolOffice, {});
-  const field = (name: "schoolName" | "phone" | "email", label: string, type: string, max: number) => (
+  const field = (name: "phone" | "email", label: string, type: string, max: number) => (
     <div>
       <label htmlFor={`${id}-${name}`} className="block font-semibold">
         {label}
@@ -96,8 +96,7 @@ function Reach({ office }: { office: SchoolOffice }) {
     <form action={action} className="space-y-3 border-t border-itemline px-4 py-4" noValidate>
       <h3 className="text-base font-bold">How people reach the office</h3>
       <p className="text-slate-600">Shown on the invitation letter, and on the sign-in page under “I can’t get in”.</p>
-      <div className="grid gap-4 sm:grid-cols-3">
-        {field("schoolName", "School name", "text", 120)}
+      <div className="grid gap-4 sm:grid-cols-2">
         {field("phone", "Office phone", "tel", 60)}
         {field("email", "Office email", "email", 320)}
       </div>

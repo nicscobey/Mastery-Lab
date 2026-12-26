@@ -16,6 +16,8 @@ import { getStudentClasses, getTeacherCourses } from "@/lib/classes";
 import { asTeacherCourse } from "@/lib/my-classes";
 import { classPath } from "@/lib/paths";
 import { formatSchoolYear, schoolYearFor } from "@/lib/school-year";
+import { schoolsWaiting } from "@/lib/school-actions";
+import { count, type MySchool } from "@/lib/schools";
 import { inUse } from "@/lib/student-pages-data";
 
 export const metadata: Metadata = {
@@ -44,10 +46,22 @@ export default function ClassesPage({ searchParams }: PageProps<"/classes">) {
 
 async function Classes({ choose }: { choose: string | null }) {
   const user = await requireUser();
-  return user.isTeacher ? <TeacherClasses userId={user.id} isAdmin={user.isAdmin} choose={choose} /> : <StudentClasses userId={user.id} testStudent={user.isTestStudent} />;
+  return user.isTeacher ? <TeacherClasses userId={user.id} other={user.schools.length > 1 ? user.schools.filter((s) => s.id !== user.school?.id) : []} isAdmin={user.isAdmin} canMake={user.teachersMakeClasses} choose={choose} /> : <StudentClasses userId={user.id} testStudent={user.isTestStudent} />;
 }
 
-async function TeacherClasses({ userId, isAdmin, choose }: { userId: string; isAdmin: boolean; choose: string | null }) {
+/** Work waiting where they aren't right now, so changing schools never hides it. */
+async function WaitingElsewhere({ schools }: { schools: MySchool[] }) {
+  const waiting = await schoolsWaiting();
+  return schools
+    .filter((s) => waiting[s.id] > 0)
+    .map((s) => (
+      <p key={s.id} className="mb-4 rounded-lg border border-itemline bg-white px-4 py-3 text-sm" data-testid="waiting-elsewhere">
+        {count(waiting[s.id], "hand-in")} to grade at {s.name}. Change schools with “Schools” in the menu.
+      </p>
+    ));
+}
+
+async function TeacherClasses({ userId, other, isAdmin, canMake, choose }: { userId: string; other: MySchool[]; isAdmin: boolean; canMake: boolean; choose: string | null }) {
   const [courses, years, shared] = await Promise.all([getTeacherCourses(userId), getClassYears(), getSharedClasses()]);
   // Past ones are with the other past classes.
   const sharedNow = shared.filter((c) => !c.closedAt && c.schoolYear >= years.current);
@@ -56,6 +70,11 @@ async function TeacherClasses({ userId, isAdmin, choose }: { userId: string; isA
       <PageTop>
         <h1 className="page-title">My Classes</h1>
       </PageTop>
+      {other.length > 0 && (
+        <Suspense>
+          <WaitingElsewhere schools={other} />
+        </Suspense>
+      )}
       {choose && (
         <p role="status" className="mb-4 rounded-lg border border-brand-200 bg-brand-50 px-4 py-3 text-sm text-brand-900">
           {choose}
@@ -68,7 +87,7 @@ async function TeacherClasses({ userId, isAdmin, choose }: { userId: string; isA
             <AddedNotice course={c} />
           </div>
         ))}
-      <MyClasses courses={[...courses, ...shared.map(asTeacherCourse)]} years={years} isAdmin={isAdmin}>
+      <MyClasses courses={[...courses, ...shared.map(asTeacherCourse)]} years={years} isAdmin={isAdmin} canMake={canMake}>
         {sharedNow.length > 0 && (
           <section className="space-y-4">
             <h2 className="text-base font-bold text-navy">Classes you share</h2>

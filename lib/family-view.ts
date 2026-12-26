@@ -1,7 +1,12 @@
 // Parents' pages (docs/roles-design.md §3): shapes and helpers with no
 // database or framework imports, so unit tests can load them.
 
-export type LinkedStudent = { id: string; name: string };
+export type LinkedStudent = {
+  id: string;
+  name: string;
+  /** The short names of the schools they have classes at. */
+  schools: string[];
+};
 
 export type FamilyDueItem = {
   kind: "practice" | "lab" | "video" | "handin" | "quiz" | "test";

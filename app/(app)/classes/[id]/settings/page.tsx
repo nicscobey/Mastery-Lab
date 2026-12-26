@@ -10,6 +10,7 @@ import { ClassTeachers } from "@/app/ui/class-teachers";
 import { Message } from "@/app/ui/message";
 import { requireClassTeacher } from "@/lib/class-access";
 import { getClassTeachers } from "@/lib/class-staff-data";
+import { getFixedChoices } from "@/lib/schools-data";
 import { otherTeachers } from "@/lib/rubric-data";
 import { getClassFrame, getPublishedPractice } from "@/lib/class-content";
 import { toCourseGradeView } from "@/lib/grade-view";
@@ -45,7 +46,7 @@ async function Settings({ courseId }: { courseId: string }) {
   const content = await getClassFrame(teacherId, courseId);
   if (!content) notFound();
   const supabase = await createClient();
-  const [teachers, people] = await Promise.all([getClassTeachers(courseId), access.isMain ? otherTeachers(supabase) : null]);
+  const [teachers, people, fixed] = await Promise.all([getClassTeachers(courseId), access.isMain ? otherTeachers(supabase) : null, getFixedChoices(courseId)]);
   const teachersPanel = (
     <ClassTeachers
       courseId={courseId}
@@ -60,7 +61,7 @@ async function Settings({ courseId }: { courseId: string }) {
     return (
       <div className="space-y-6">
         <ClassHeader content={content} tab="settings" />
-        {access.canChangeSettings && <AfterCloseCard courseId={courseId} show={data.show_questions_after_close === true} closed />}
+        {access.canChangeSettings && <AfterCloseCard courseId={courseId} show={data.show_questions_after_close === true} closed fixed={fixed.after_close} />}
         <p className="text-sm">The class’s other settings are put away with it. They come along when you copy the whole class.</p>
         {teachersPanel}
       </div>
@@ -107,6 +108,7 @@ async function Settings({ courseId }: { courseId: string }) {
       {teachersPanel}
       <ClassSettings
         courseId={courseId}
+        fixed={fixed}
         settings={settings}
         dropChanges={dropChanges}
         weightChanges={weightChanges}
@@ -123,7 +125,7 @@ async function Settings({ courseId }: { courseId: string }) {
         fileTypes={cleanFileTypes(photo.data?.hand_in_file_types) ?? FIRST_FILE_TYPES}
         photoCheck={((photo.data?.photo_sharpness as Sharpness | undefined) ?? "normal") as Sharpness}
       />
-      <AfterCloseCard courseId={courseId} show={unitViewRow.data?.show_questions_after_close === true} />
+      <AfterCloseCard courseId={courseId} show={unitViewRow.data?.show_questions_after_close === true} fixed={fixed.after_close} />
       <StarExtraCredit
         courseId={courseId}
         initial={extraCredit}

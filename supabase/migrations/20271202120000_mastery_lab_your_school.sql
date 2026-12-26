@@ -1216,16 +1216,27 @@ as $$
     'observers_on', s.observers_on, 'teachers_make_classes', s.teachers_make_classes);
 $$;
 
--- Late work as a class has it, only the part that a school decides.
+-- Late work as a class has it, only the part that a school decides. No policy is
+-- no credit until the teacher changes it; one with only a grade for missing work
+-- leaves late work at full credit.
 create function private.late_part(lp public.course_late_policy)
 returns jsonb
 language sql
 immutable
 set search_path = ''
 as $$
-  select case when lp.applied_at is not null and lp.late_on
-              then jsonb_build_object('late_percent', lp.late_percent, 'late_interval', lp.late_interval, 'lowest_percent', lp.lowest_percent) end;
+  select case when lp.applied_at is null or not (lp.late_on or lp.missing_on) then null
+              when lp.late_on then jsonb_build_object('late_percent', lp.late_percent, 'late_interval', lp.late_interval, 'lowest_percent', lp.lowest_percent)
+              else '{"late_percent": 0, "late_interval": "day", "lowest_percent": 0}'::jsonb end;
 $$;
+
+-- No credit until the teacher changes it.
+create function private.no_late_credit()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$ select '{"late_percent": 100, "late_interval": "day", "lowest_percent": 0}'::jsonb; $$;
 
 create function private.clean_choices(p jsonb)
 returns jsonb
@@ -1244,6 +1255,9 @@ begin
   end loop;
   if v_l is not null and jsonb_typeof(v_l) <> 'null' then
     v_l := private.clean_late_policy(private.late_policy_defaults() || v_l || jsonb_build_object('late_on', true)) - 'missing_on' - 'missing_percent' - 'late_on';
+  elsif (p ->> 'late_fixed')::boolean then
+    -- The same in every class, also where the teacher gives a grade for missing work.
+    v_l := private.no_late_credit();
   else
     v_l := null;
   end if;
@@ -1585,7 +1599,7 @@ as $$
       from public.courses co left join public.course_late_policy lp on lp.course_id = co.id
      where co.school_id = p_school_id and co.archived_at is null and co.closed_at is null and co.school_year >= private.current_school_year())
   select x.id, 'late', jsonb_build_object('late', x.late) from open_ones x
-   where (p ->> 'late_fixed')::boolean and x.late is distinct from nullif(p -> 'late', 'null'::jsonb)
+   where (p ->> 'late_fixed')::boolean and coalesce(x.late, private.no_late_credit()) is distinct from p -> 'late'
   union all
   select x.id, 'comparison', jsonb_build_object('on', x.show_score_comparison) from open_ones x
    where (p ->> 'comparison_fixed')::boolean and x.show_score_comparison <> (p ->> 'comparison_on')::boolean
@@ -1879,6 +1893,19 @@ begin
 end;
 $$;
 
+-- The schools a student has classes at, by their short names.
+create function private.observed_schools(p_student_id uuid)
+returns jsonb
+language sql
+stable
+set search_path = ''
+as $$
+  select coalesce(jsonb_agg(x.short order by x.short), '[]'::jsonb)
+    from (select distinct coalesce(nullif(s.short_name, ''), s.name) as short
+            from public.school_members m join public.schools s on s.id = m.school_id and s.off_at is null and s.observers_on
+           where m.user_id = p_student_id) x;
+$$;
+
 create or replace function public.my_linked_students()
 returns jsonb
 language sql
@@ -1886,7 +1913,7 @@ stable
 security definer
 set search_path = ''
 as $$
-  select coalesce(jsonb_agg(jsonb_build_object('id', l.student_id, 'name', p.display_name) order by p.display_name, l.student_id), '[]'::jsonb)
+  select coalesce(jsonb_agg(jsonb_build_object('id', l.student_id, 'name', p.display_name, 'schools', private.observed_schools(l.student_id)) order by p.display_name, l.student_id), '[]'::jsonb)
     from private.open_parent_links l
     join public.profiles p on p.id = l.student_id
    where l.parent_id = (select auth.uid());
@@ -2110,6 +2137,7 @@ $$;
 
 revoke all on function
   private.school_look(uuid),
+  private.observed_schools(uuid),
   public.my_schools(),
   public.choose_school(uuid),
   public.schools_waiting(),
@@ -2135,6 +2163,7 @@ revoke all on function
   public.school_calendar_keeper(),
   private.choices_of(public.schools),
   private.late_part(public.course_late_policy),
+  private.no_late_credit(),
   private.clean_choices(jsonb),
   private.choice_fixed(uuid, text),
   private.check_choice(uuid, text),

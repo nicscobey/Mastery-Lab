@@ -7,7 +7,8 @@ import type { Words } from "@/lib/home-items";
 import { getLab, labPageHref } from "@/lib/labs/registry";
 import { NEWS_DAYS, dayIn, handedInText, helpNews, helpWaitingNews, newSince, newsList, workNews, type NewsDraft, type NewsItem, type NewsKind, type NewsState, type NewsWork } from "@/lib/news";
 import { termName, type Term } from "@/lib/semesters";
-import { PROBLEMS_AND_IDEAS, classGradesPath, classNewsPath, classPath, classUnitsPath, courseImportPath, gradeItemPath, needsAttentionPath, studentHandInPath, studentTestPath, studentVideoPath, testLivePath } from "@/lib/paths";
+import { PROBLEMS_AND_IDEAS, classGradesPath, classNewsPath, classPath, classSettingsPath, classUnitsPath, courseImportPath, gradeItemPath, needsAttentionPath, studentHandInPath, studentTestPath, studentVideoPath, testLivePath } from "@/lib/paths";
+import { CHOICE_NAMES, type ClassChoice } from "@/lib/schools";
 import { getCalendarAttention } from "@/lib/school-calendar-data";
 import { getMyScores } from "@/lib/student-home-data";
 import { createClient } from "@/lib/supabase/server";
@@ -62,7 +63,7 @@ async function events(off: ReadonlySet<NewsKind>): Promise<NewsDraft[]> {
   const supabase = await createClient();
   const { data, error } = await supabase.rpc("teacher_news_events");
   if (error) throw new Error(error.message);
-  const { left, imports, moves, reminders } = data as { left: Row[]; imports: Row[]; moves: Row[]; reminders: Row[] };
+  const { left, imports, moves, reminders, choices } = data as { left: Row[]; imports: Row[]; moves: Row[]; reminders: Row[]; choices?: Row[] };
   return [
     ...moves.map((m): NewsDraft => ({
       key: `move:${m.id}`,
@@ -88,6 +89,17 @@ async function events(off: ReadonlySet<NewsKind>): Promise<NewsDraft[]> {
       at: i.at as string,
       href: i.status === "done" ? classUnitsPath(i.course_id as string) : courseImportPath(i.course_id as string, i.id as string),
     })),
+    ...(choices ?? []).map((c): NewsDraft => {
+      const courses = c.courses as { id: string; name: string }[];
+      return {
+        key: `choice:${c.id}:${c.choice}`,
+        icon: "class",
+        title: `Your school made “${CHOICE_NAMES[c.choice as ClassChoice]}” the same for every class`,
+        detail: `It changed in ${courses.map((x) => x.name).join(", ")}`,
+        at: c.at as string,
+        href: courses.length === 1 ? classSettingsPath(courses[0].id) : "/classes",
+      };
+    }),
     // An admin asked. It can't be turned off: the school is waiting for it.
     ...reminders.map((r): NewsDraft => ({
       key: `ready:${r.course_id}:${r.term}:${r.at}`,

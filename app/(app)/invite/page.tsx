@@ -14,7 +14,7 @@ export default function InvitePage() {
     <main className="mx-auto max-w-xl px-4 pb-8 sm:px-6 lg:px-10 lg:pb-10">
       <PageTop>
         <h1 className="page-title">
-          Redeem a teacher invitation
+          Redeem an invitation
         </h1>
         <p className="mt-2 text-slate-600">
           Enter the code from your invitation. It only works for the email

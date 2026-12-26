@@ -1,6 +1,8 @@
 import { cache } from "react";
 import { io } from "next/cache";
 import { redirect } from "next/navigation";
+import { getMySchools } from "@/lib/schools-data";
+import type { MySchool, SchoolLook } from "@/lib/schools";
 import { createClient } from "@/lib/supabase/server";
 import { endedByAdmin } from "@/lib/supabase/signed-out";
 
@@ -13,8 +15,18 @@ export type CurrentUser = {
   /** Still the name sign-up derived from the email address. */
   hasDefaultName: boolean;
   roles: AppRole[];
+  /** The school being used (docs/many-schools-design.md). Null for someone at none, such as an observer. */
+  school: SchoolLook | null;
+  /** Every school they work at. */
+  schools: MySchool[];
+  /** A teacher, and at the school being used. */
   isTeacher: boolean;
+  /** An admin of the school being used. */
   isAdmin: boolean;
+  /** Works for STEMwise: looks after the schools, never sees students. */
+  isStaff: boolean;
+  /** Their school lets teachers make classes too. */
+  teachersMakeClasses: boolean;
   /** An observer: joined with the school office's invitation (docs/observers-design.md). */
   isParent: boolean;
   /** The school office: may invite observers and see who follows whom (admins may too). */
@@ -45,10 +57,11 @@ export const getCurrentUser = cache(async (): Promise<CurrentUser | null> => {
     return null;
   }
 
-  const [profile, roles, office] = await Promise.all([
+  const [profile, roles, office, mine] = await Promise.all([
     supabase.from("profiles").select("display_name").eq("id", claims.sub).maybeSingle(),
     supabase.from("user_roles").select("role").eq("user_id", claims.sub),
     supabase.rpc("am_i_office"),
+    getMySchools(),
   ]);
   // An admin ended this sign-in: forget it, then to Sign in.
   if (endedByAdmin(profile.error) || endedByAdmin(roles.error)) redirect("/auth/signed-out");
@@ -64,8 +77,12 @@ export const getCurrentUser = cache(async (): Promise<CurrentUser | null> => {
     // Mirrors private.handle_new_user: the part of the email before "@".
     hasDefaultName: email !== null && displayName === email.split("@")[0].trim().slice(0, 80),
     roles: roleList,
-    isTeacher: roleList.includes("teacher"),
-    isAdmin: roleList.includes("admin"),
+    school: mine.school,
+    schools: mine.schools,
+    isTeacher: roleList.includes("teacher") && (mine.teacher || mine.school === null),
+    isAdmin: mine.admin,
+    isStaff: mine.staff,
+    teachersMakeClasses: mine.teachersMakeClasses,
     isParent: roleList.includes("parent"),
     isOffice: office.data === true,
     isTestStudent: claims.app_metadata?.test_student === true,
@@ -87,6 +104,13 @@ export async function requireTeacher(): Promise<CurrentUser> {
   if (!user.isTeacher) {
     redirect("/");
   }
+  return user;
+}
+
+/** Someone who works for STEMwise; others are sent Home. */
+export async function requireStaff(): Promise<CurrentUser> {
+  const user = await requireUser();
+  if (!user.isStaff) redirect("/");
   return user;
 }
 

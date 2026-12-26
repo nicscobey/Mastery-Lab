@@ -32,7 +32,7 @@ export const getLinkedStudents = cache(async (): Promise<LinkedStudent[]> => {
   const supabase = await createClient();
   const { data, error } = await supabase.rpc("my_linked_students");
   if (error) throw new Error(error.message);
-  return ((data ?? []) as { id: string; name: string }[]).map((s) => ({ id: s.id, name: s.name }));
+  return ((data ?? []) as LinkedStudent[]).map((s) => ({ id: s.id, name: s.name, schools: s.schools }));
 });
 
 /** Which year each of a linked student's classes is from, and when it was closed; empty without a link. */

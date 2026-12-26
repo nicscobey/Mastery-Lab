@@ -3,6 +3,7 @@
 import { useId, useState } from "react";
 import { Card } from "@/app/ui/card";
 import { NotDefault } from "@/app/ui/assessment-settings";
+import { SchoolSets } from "@/app/ui/school-sets";
 import { SavedCheck, useAutosave } from "@/app/ui/save-status";
 import { saveGameSettings } from "@/lib/game-actions";
 import { DAILY_GOAL_MAX, DAILY_GOAL_MIN, GAME_DEFAULTS, type GameSettings } from "@/lib/game-settings";
@@ -11,16 +12,22 @@ import { DAILY_GOAL_MAX, DAILY_GOAL_MIN, GAME_DEFAULTS, type GameSettings } from
 // Quizzes, tests, labs and videos never use any of it. Saves as the teacher
 // edits, like the rest of the page.
 
-export function GameModeSettings({ courseId, initial }: { courseId: string; initial: GameSettings }) {
+export function GameModeSettings({ courseId, initial, fixed = false }: { courseId: string; initial: GameSettings; /** The school decides stars and the race for every class. */ fixed?: boolean }) {
   return (
     <Card title="Game mode (practice only)">
       <div className="divide-y divide-slate-100 px-5" data-testid="game-mode-settings">
+        {fixed && (
+          <div className="py-3">
+            <SchoolSets />
+          </div>
+        )}
         <GameSwitch
           courseId={courseId}
           setting="quest"
           label="Quest look and stars"
           help="Practice as a mission, with Salty, a start screen and a results screen. Each student can switch to the plain look."
           initial={initial.quest}
+          fixed={fixed}
         />
         <DailyGoal courseId={courseId} initial={initial.dailyGoal} />
         <GameSwitch
@@ -29,6 +36,7 @@ export function GameModeSettings({ courseId, initial }: { courseId: string; init
           label="Period race"
           help="Students see each period's share of the unit's skills at Proficient: never stars, never names. Shown only when 2 or more periods have 5 or more students."
           initial={initial.race}
+          fixed={fixed}
         />
         <ComingLater
           label="Power-ups"
@@ -49,12 +57,14 @@ function GameSwitch({
   label,
   help,
   initial,
+  fixed,
 }: {
   courseId: string;
   setting: "quest" | "race";
   label: string;
   help: string;
   initial: boolean;
+  fixed: boolean;
 }) {
   const id = useId();
   const [on, setOn] = useState(initial);
@@ -71,6 +81,7 @@ function GameSwitch({
             type="checkbox"
             role="switch"
             checked={on}
+            disabled={fixed}
             aria-describedby={`${id}-help`}
             onChange={(e) => {
               setOn(e.target.checked);
@@ -80,7 +91,7 @@ function GameSwitch({
             data-testid={`game-${setting}`}
           />
           <span className="text-sm text-slate-600">{on ? "On" : "Off"}</span>
-          {on !== GAME_DEFAULTS[setting] && <NotDefault />}
+          {on !== GAME_DEFAULTS[setting] && !fixed && <NotDefault />}
           <SavedCheck state={save.state} error={save.error} />
         </div>
         <p id={`${id}-help`} className="text-sm text-slate-500">

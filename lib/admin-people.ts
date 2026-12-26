@@ -27,6 +27,8 @@ export type Person = {
   confirmed: boolean;
   /** The admin looking at the page. */
   me: boolean;
+  /** Also at another school, so one school can't change the account itself. */
+  elsewhere: boolean;
   kind: PersonKind;
   isTeacher: boolean;
   isAdmin: boolean;

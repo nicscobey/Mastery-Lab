@@ -1,10 +1,11 @@
+import Link from "next/link";
 import { Suspense } from "react";
 import { redirect } from "next/navigation";
 import { PageTabs } from "@/app/ui/page-tabs";
-import { PageTop } from "@/app/ui/page-top";
+import { PageSkeleton, PageTop, backLinkClass } from "@/app/ui/page-top";
 import { ToastProvider } from "@/app/ui/toast";
 import { requireUser } from "@/lib/auth";
-import { PROBLEMS_AND_IDEAS } from "@/lib/paths";
+import { PROBLEMS_AND_IDEAS, YOUR_SCHOOL } from "@/lib/paths";
 
 // Admin's parts (docs/admin-pages-design.md): the same top on each.
 const TABS = [
@@ -12,10 +13,10 @@ const TABS = [
   { id: "classes", label: "Classes", href: "/admin/classes" },
   { id: "years", label: "School years", href: "/admin/years" },
   { id: "grading", label: "Grading", href: "/admin/grading" },
-  { id: "office", label: "School office", href: "/admin/office" },
+  { id: "school", label: "Your school", href: YOUR_SCHOOL },
   { id: "help", label: "Problems and ideas", href: PROBLEMS_AND_IDEAS },
 ];
-export type AdminTab = "people" | "classes" | "years" | "grading" | "office" | "help";
+export type AdminTab = "people" | "classes" | "years" | "grading" | "school" | "help";
 
 /** One of Admin's tabs. `actions` is the page's main button, top right. */
 export function AdminPageFrame({ tab, actions, children }: { tab: AdminTab; actions?: React.ReactNode; children: React.ReactNode }) {
@@ -40,4 +41,21 @@ export async function requireAdmin() {
   const user = await requireUser();
   if (!user.isAdmin) redirect("/");
   return user;
+}
+
+/** A page inside Your school, with the way back to it. */
+export function YourSchoolFrame({ title, children }: { title: string; children: React.ReactNode }) {
+  return (
+    <main data-testid="admin-page" className="mx-auto max-w-7xl px-4 pb-8 sm:px-6 lg:px-10 lg:pb-10">
+      <PageTop>
+        <Link href={YOUR_SCHOOL} className={backLinkClass}>
+          ← Your school
+        </Link>
+        <h1 className="page-title">{title}</h1>
+      </PageTop>
+      <Suspense fallback={<PageSkeleton />}>
+        <ToastProvider>{children}</ToastProvider>
+      </Suspense>
+    </main>
+  );
 }

@@ -29,6 +29,20 @@ export const editClassNewsPath = (postId: string) => `/class-news/${postId}`;
 export const NEWS_SETTINGS = "/profile/news";
 /** Admin › Problems and ideas: what people sent with Help (docs/help-design.md). */
 export const PROBLEMS_AND_IDEAS = "/admin/problems-and-ideas";
+/** Admin › Your school, and its pages (docs/many-schools-design.md). */
+export const YOUR_SCHOOL = "/admin/school";
+export const SCHOOL_LOOK = "/admin/school/look";
+export const SCHOOL_CALENDAR = "/admin/school/calendar";
+export const SCHOOL_CHOICES = "/admin/school/choices";
+export const SCHOOL_OFFICE = "/admin/school/office";
+/** STEMwise staff: every school. */
+export const STAFF = "/staff";
+export const staffSchoolPath = (id: string) => `/staff/schools/${id}`;
+/** A class of theirs at the school they aren't in right now. */
+export const otherSchoolPath = (classId: string) => `/other-school/${classId}`;
+export const STAFF_HELP = "/staff/problems-and-ideas";
+export const STAFF_PEOPLE = "/staff/people";
+export const STAFF_RECORD = "/staff/record";
 
 // A class and its tabs.
 /** Its first tab: a teacher's Dashboard, a student's Overview. */

@@ -1,8 +1,10 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
 import { isUuid } from "@/lib/classes";
 import { RELOAD, TRY_AGAIN, explain } from "@/lib/db-errors";
+import { classPath } from "@/lib/paths";
 import { isSubject, normalizeSchoolYear } from "@/lib/school-year";
 import { createClient } from "@/lib/supabase/server";
 
@@ -42,6 +44,27 @@ function refreshClasses(...periodIds: string[]) {
   revalidatePath("/classes", "layout");
   revalidatePath("/");
   for (const id of periodIds) revalidatePath(`/classes/${id}`);
+}
+
+export type MakeClassState = { error: string; values: { name: string; subject: string; schoolYear: string; periods: string } } | undefined;
+
+/** A teacher's own new class, where the school lets teachers make them; the database checks that. */
+export async function makeClass(_previous: MakeClassState, formData: FormData): Promise<MakeClassState> {
+  const fields = readCourseFields(formData);
+  const values = { ...fields, periods: String(formData.get("periods") ?? "") };
+  const periods = values.periods.split(",").map((p) => p.trim()).filter(Boolean);
+  const problem = checkCourseFields(fields) ?? (periods.length === 0 ? "Enter at least one period, like Period 1." : null);
+  if (problem) return { error: problem, values };
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("create_course", {
+    p_name: fields.name,
+    p_subject: fields.subject,
+    p_school_year: normalizeSchoolYear(fields.schoolYear),
+    p_period_labels: periods,
+  });
+  if (error) return { error: explain(error), values };
+  refreshClasses();
+  redirect(classPath(data as string));
 }
 
 export async function updateCourse(

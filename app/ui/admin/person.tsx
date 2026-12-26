@@ -47,13 +47,13 @@ export function SigningIn({ person }: { person: Person }) {
     <section className="panel" data-testid="signing-in">
       <header className="bar flex items-center justify-between gap-4 rounded-t-[inherit] px-4 py-2">
         <h2 className="text-lg font-bold">Signing in</h2>
-        <PersonMenu
+        {!person.elsewhere && <PersonMenu
           person={person}
           onName={() => setOpen("name")}
           onEmail={() => setOpen("email")}
           onSignOut={signOut}
           onOff={() => setOpen("off")}
-        />
+        />}
       </header>
       <div className="space-y-3 p-4 text-sm">
         <Status person={person} called={called} pending={pending} onTurnOn={() => run(() => setSignIn(person.id, true), () => toast({ message: `${called} can sign in again.` }))} />
@@ -63,6 +63,11 @@ export function SigningIn({ person }: { person: Person }) {
           </p>
         )}
       </div>
+      {person.elsewhere && (
+        <p className="border-t border-itemline px-4 py-2.5 text-sm text-slate-600" data-testid="also-elsewhere">
+          {called} is also at another school, so one school can&rsquo;t change this name, email or sign-in. To change them, send STEMwise staff a message with Help.
+        </p>
+      )}
       <dl className="divide-y divide-slate-200 border-t border-itemline text-sm">
         <Fact name="Signs in with">{person.email ?? "No email"}</Fact>
         <Fact name="Last here">{person.lastHere ? <LocalTime value={person.lastHere} /> : "Not yet"}</Fact>

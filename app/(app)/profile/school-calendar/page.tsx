@@ -28,7 +28,7 @@ export default function SchoolCalendarPage({ searchParams }: PageProps<"/profile
 
 async function Calendar({ year }: { year?: string }) {
   const user = await requireTeacher();
-  const page = await getSchoolCalendarPage(user.id, year);
+  const page = await getSchoolCalendarPage({ teacherId: user.id }, year);
   const today = todayIn(page.calendar?.timeZone ?? "America/Los_Angeles", new Date());
   return (
     <>

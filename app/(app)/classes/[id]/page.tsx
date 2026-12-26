@@ -45,6 +45,7 @@ import {
   handInPath,
   labActivityPath,
   newClassNewsPath,
+  otherSchoolPath,
   practicePath,
   practiceStudentPath,
   skillPath,
@@ -54,6 +55,8 @@ import {
   testResultsPath,
   videoPath,
 } from "@/lib/paths";
+import { isUuid } from "@/lib/classes";
+import { getClassElsewhere } from "@/lib/schools-data";
 import { getStudentCourse, resolveStudentClass } from "@/lib/student-pages-data";
 import type { UnitView } from "@/lib/unit-weeks";
 import { dismissFlag, dismissWatch } from "@/lib/watch-actions";
@@ -90,6 +93,7 @@ async function ClassOrPeriod({ id, period, unit, view }: { id: string; period: s
     const found = await findTeacherClass(id);
     if (found?.kind === "period") redirect(classStudentsPath(found.courseId, id));
     if (found?.kind === "course") return <Dashboard teacherId={found.access.ownerId} canEdit={found.access.canEdit} courseId={id} periodId={period} />;
+    if (user.schools.length > 1 && isUuid(id) && (await getClassElsewhere(id))) redirect(otherSchoolPath(id));
   }
   // A teacher can also be enrolled as a student in someone else's class.
   return <StudentClass userId={user.id} id={id} unit={unit} view={view} />;

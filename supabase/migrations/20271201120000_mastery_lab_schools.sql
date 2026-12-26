@@ -2486,7 +2486,8 @@ begin
   update public.school_office o
      set phone = btrim(coalesce(p_phone, '')), email = btrim(coalesce(p_email, '')), updated_at = now()
    where o.school_id = private.my_school();
-  update public.schools s set name = btrim(coalesce(p_school_name, '')), updated_at = now() where s.id = private.my_school();
+  -- The name is kept with the school's look; null leaves it as it is.
+  update public.schools s set name = btrim(p_school_name), updated_at = now() where s.id = private.my_school() and p_school_name is not null;
 end;
 $$;
 

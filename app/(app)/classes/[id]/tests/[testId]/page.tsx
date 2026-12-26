@@ -46,6 +46,7 @@ import {
   releaseConfirmText,
   totalPoints,
 } from "@/lib/test-rules";
+import { getFixedChoices } from "@/lib/schools-data";
 import { createClient } from "@/lib/supabase/server";
 import { getCompletedTutorials } from "@/lib/tutorials";
 import { instructionsHasContent } from "@/lib/instructions";
@@ -116,7 +117,7 @@ async function AssessmentBuilder({ courseId, testId, tab: tabParam, isNew }: { c
   const blocker = assignBlocker(items, pools, drafts);
   const n = questionCount(items);
   const whenItOpens = whenOpen(page.rows, now);
-  const [work, whoData] = await Promise.all([getOpenWork("test", test.id), getWho(courseId, "test", test.id, page.rows.map((r) => r.id))]);
+  const [work, whoData, fixed] = await Promise.all([getOpenWork("test", test.id), getWho(courseId, "test", test.id, page.rows.map((r) => r.id)), getFixedChoices(courseId)]);
   const { data: course } = await (await createClient()).from("courses").select("answer_feedback, show_questions_after_close").eq("id", courseId).maybeSingle();
 
   const categoryName = page.categories.find((c) => c.id === settings.categoryId)?.name ?? null;
@@ -256,7 +257,7 @@ async function AssessmentBuilder({ courseId, testId, tab: tabParam, isNew }: { c
           </>
         }
         primary={primary}
-        above={{ settings: <TestAfterClose courseId={courseId} testId={test.id} title={settings.title} own={page.showAfterClose} course={course?.show_questions_after_close === true} /> }}
+        above={{ settings: <TestAfterClose fixed={fixed.after_close} courseId={courseId} testId={test.id} title={settings.title} own={page.showAfterClose} course={course?.show_questions_after_close === true} /> }}
         panels={{
           questions: (
             <TestQuestions

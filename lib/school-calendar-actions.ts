@@ -1,7 +1,8 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { requireTeacher } from "@/lib/auth";
+import { redirect } from "next/navigation";
+import { requireUser } from "@/lib/auth";
 import { isUuid } from "@/lib/classes";
 import { NOT_ALLOWED, RELOAD, explain } from "@/lib/db-errors";
 import { calendarSourceFrom, type BellRow, type ParsedFeed } from "@/lib/school-calendar";
@@ -15,11 +16,20 @@ import { createClient } from "@/lib/supabase/server";
 export type CalendarActionResult = { error?: string; ok?: boolean; message?: string };
 
 const PAGE = "/profile/school-calendar";
+const SCHOOL_PAGE = "/admin/school/calendar";
 const YEAR = /^\d{4}-\d{2}$/;
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 
+/** A teacher, for their own calendar, or an admin, for the school's (docs/many-schools-design.md). The database checks which. */
+async function requireKeeper() {
+  const user = await requireUser();
+  if (!user.isTeacher && !user.isAdmin) redirect("/");
+}
+
 function refresh() {
   revalidatePath(PAGE);
+  revalidatePath(SCHOOL_PAGE);
+  revalidatePath("/admin/school");
   revalidatePath("/");
 }
 
@@ -64,7 +74,7 @@ async function syncCalendar(calendarId: string, googleId: string, schoolYear: st
  * saved, so setup stays open with the error and "My school doesn't have one".
  */
 export async function connectGoogleCalendar(_: CalendarActionResult, formData: FormData): Promise<CalendarActionResult> {
-  await requireTeacher();
+  await requireKeeper();
   const raw = String(formData.get("calendar") ?? "");
   const year = String(formData.get("year") ?? "");
   const zone = String(formData.get("timeZone") ?? "") || "America/Los_Angeles";
@@ -80,6 +90,7 @@ export async function connectGoogleCalendar(_: CalendarActionResult, formData: F
     p_source: "google",
     p_google_calendar_id: id,
     p_time_zone: zone,
+    p_for_school: formData.get("forSchool") === "yes",
   });
   if (error) return { error: explain(error) };
   const r = await storeFeed(data as string, feed.feed);
@@ -87,14 +98,14 @@ export async function connectGoogleCalendar(_: CalendarActionResult, formData: F
   return r;
 }
 
-type CalendarRow = { school_year: string; source: string; time_zone: string; first_day: string | null; last_day: string | null };
+type CalendarRow = { teacher_id: string | null; school_year: string; source: string; time_zone: string; first_day: string | null; last_day: string | null };
 
 async function readCalendar(calendarId: string): Promise<CalendarRow | null> {
   if (!isUuid(calendarId)) return null;
   const supabase = await createClient();
   const { data } = await supabase
     .from("school_calendars")
-    .select("school_year, source, time_zone, first_day, last_day")
+    .select("teacher_id, school_year, source, time_zone, first_day, last_day")
     .eq("id", calendarId)
     .maybeSingle();
   return (data as CalendarRow | null) ?? null;
@@ -107,7 +118,7 @@ async function readCalendar(calendarId: string): Promise<CalendarRow | null> {
  * day of school if Google never gave them.
  */
 export async function switchToManual(_: CalendarActionResult, formData: FormData): Promise<CalendarActionResult> {
-  await requireTeacher();
+  await requireKeeper();
   const cal = await readCalendar(String(formData.get("calendarId") ?? ""));
   if (!cal) return { error: NOT_ALLOWED };
   if (cal.source === "manual") return { ok: true, message: "This calendar is already marked by hand." };
@@ -122,6 +133,7 @@ export async function switchToManual(_: CalendarActionResult, formData: FormData
     p_time_zone: cal.time_zone,
     p_first_day: first,
     p_last_day: last,
+    p_for_school: cal.teacher_id === null,
   });
   if (error) return { error: explain(error) };
   refresh();
@@ -134,7 +146,7 @@ export async function switchToManual(_: CalendarActionResult, formData: FormData
  * stay, and still win over the Google Calendar until the teacher clears them.
  */
 export async function switchToGoogle(_: CalendarActionResult, formData: FormData): Promise<CalendarActionResult> {
-  await requireTeacher();
+  await requireKeeper();
   const calendarId = String(formData.get("calendarId") ?? "");
   const cal = await readCalendar(calendarId);
   if (!cal) return { error: NOT_ALLOWED };
@@ -149,6 +161,7 @@ export async function switchToGoogle(_: CalendarActionResult, formData: FormData
     p_source: "google",
     p_google_calendar_id: id,
     p_time_zone: cal.time_zone,
+    p_for_school: cal.teacher_id === null,
   });
   if (error) return { error: explain(error) };
   const r = await storeFeed(calendarId, feed.feed);
@@ -171,7 +184,7 @@ export async function switchToGoogle(_: CalendarActionResult, formData: FormData
 
 /** "My school doesn't have one": mark days by hand. */
 export async function startManualCalendar(_: CalendarActionResult, formData: FormData): Promise<CalendarActionResult> {
-  await requireTeacher();
+  await requireKeeper();
   const year = String(formData.get("year") ?? "");
   const zone = String(formData.get("timeZone") ?? "") || "America/Los_Angeles";
   const first = String(formData.get("firstDay") ?? "");
@@ -186,6 +199,7 @@ export async function startManualCalendar(_: CalendarActionResult, formData: For
     p_time_zone: zone,
     p_first_day: first,
     p_last_day: last,
+    p_for_school: formData.get("forSchool") === "yes",
   });
   if (error) return { error: explain(error) };
   refresh();
@@ -194,13 +208,13 @@ export async function startManualCalendar(_: CalendarActionResult, formData: For
 
 /** Time zone and first/last day of school (step 2, editable later). */
 export async function saveCalendarSettings(_: CalendarActionResult, formData: FormData): Promise<CalendarActionResult> {
-  await requireTeacher();
+  await requireKeeper();
   const calendarId = String(formData.get("calendarId") ?? "");
   if (!isUuid(calendarId)) return { error: RELOAD };
   const supabase = await createClient();
   const { data: cal, error: readError } = await supabase
     .from("school_calendars")
-    .select("school_year, source, google_calendar_id")
+    .select("teacher_id, school_year, source, google_calendar_id")
     .eq("id", calendarId)
     .maybeSingle();
   if (readError || !cal) return { error: NOT_ALLOWED };
@@ -213,6 +227,7 @@ export async function saveCalendarSettings(_: CalendarActionResult, formData: Fo
     p_time_zone: String(formData.get("timeZone") ?? ""),
     p_first_day: DATE.test(first) ? first : null,
     p_last_day: DATE.test(last) ? last : null,
+    p_for_school: cal.teacher_id === null,
   });
   if (error) return { error: explain(error) };
   refresh();
@@ -221,7 +236,7 @@ export async function saveCalendarSettings(_: CalendarActionResult, formData: Fo
 
 /** "Sync now". */
 export async function syncNow(calendarId: string): Promise<CalendarActionResult> {
-  await requireTeacher();
+  await requireKeeper();
   if (!isUuid(calendarId)) return { error: RELOAD };
   const supabase = await createClient();
   const { data: cal } = await supabase.from("school_calendars").select("google_calendar_id, school_year, source").eq("id", calendarId).maybeSingle();
@@ -232,11 +247,11 @@ export async function syncNow(calendarId: string): Promise<CalendarActionResult>
 }
 
 /** "Copy last year's times" into this school year. */
-export async function copyLastYear(year: string): Promise<CalendarActionResult> {
-  await requireTeacher();
+export async function copyLastYear(year: string, forSchool = false): Promise<CalendarActionResult> {
+  await requireKeeper();
   if (!YEAR.test(year)) return { error: RELOAD };
   const supabase = await createClient();
-  const { data, error } = await supabase.rpc("copy_last_year_calendar", { p_school_year: year });
+  const { data, error } = await supabase.rpc("copy_last_year_calendar", { p_school_year: year, p_for_school: forSchool });
   if (error) return { error: explain(error) };
   const { data: cal } = await supabase.from("school_calendars").select("google_calendar_id, source").eq("id", data as string).maybeSingle();
   const r = cal?.source === "google" && cal.google_calendar_id ? await syncCalendar(data as string, cal.google_calendar_id, year) : { ok: true };
@@ -259,7 +274,7 @@ export async function saveDayTypeTimes(
   weekdays: number[] = [],
   replaces: number[] | null = null,
 ): Promise<CalendarActionResult> {
-  await requireTeacher();
+  await requireKeeper();
   if (!isUuid(dayTypeId) || (copiedFromId !== null && !isUuid(copiedFromId))) return { error: RELOAD };
   if (!weekdaysOk(weekdays) || (replaces !== null && !weekdaysOk(replaces))) return { error: RELOAD };
   if (!Array.isArray(rows) || rows.length > 30) return { error: "At most 30 periods." };
@@ -278,7 +293,7 @@ export async function saveDayTypeTimes(
 
 /** Remove one set of a kind of day's times ("Every weekday" too). */
 export async function deleteTimeSet(dayTypeId: string, weekdays: number[]): Promise<CalendarActionResult> {
-  await requireTeacher();
+  await requireKeeper();
   if (!isUuid(dayTypeId) || !weekdaysOk(weekdays)) return { error: RELOAD };
   const supabase = await createClient();
   const { error } = await supabase.rpc("delete_day_type_time_set", { p_day_type_id: dayTypeId, p_weekdays: weekdays });
@@ -289,7 +304,7 @@ export async function deleteTimeSet(dayTypeId: string, weekdays: number[]): Prom
 
 /** "Add a kind of day" (by hand), or "Use as a kind of day" for one of the other events. */
 export async function addDayType(calendarId: string, title: string): Promise<CalendarActionResult> {
-  await requireTeacher();
+  await requireKeeper();
   if (!isUuid(calendarId) || typeof title !== "string" || !title.trim()) return { error: "Name the kind of day." };
   const supabase = await createClient();
   const { error } = await supabase.rpc("add_day_type", { p_calendar_id: calendarId, p_title: title.slice(0, 200) });
@@ -301,7 +316,7 @@ export async function addDayType(calendarId: string, title: string): Promise<Cal
 }
 
 export async function deleteDayType(dayTypeId: string): Promise<CalendarActionResult> {
-  await requireTeacher();
+  await requireKeeper();
   if (!isUuid(dayTypeId)) return { error: RELOAD };
   const supabase = await createClient();
   const { error } = await supabase.rpc("delete_day_type", { p_day_type_id: dayTypeId });
@@ -312,7 +327,7 @@ export async function deleteDayType(dayTypeId: string): Promise<CalendarActionRe
 
 /** Setup step 5: a STEMwise period's school period (null: not linked). */
 export async function linkSchoolPeriod(periodId: string, schoolPeriodId: string | null): Promise<CalendarActionResult> {
-  await requireTeacher();
+  await requireKeeper();
   if (!isUuid(periodId) || (schoolPeriodId !== null && !isUuid(schoolPeriodId))) return { error: RELOAD };
   const supabase = await createClient();
   const { error } = await supabase.rpc("link_school_period", { p_class_id: periodId, p_school_period_id: schoolPeriodId });
@@ -323,7 +338,7 @@ export async function linkSchoolPeriod(periodId: string, schoolPeriodId: string 
 
 /** "Link all N as guessed": several links, then one refresh. */
 export async function linkSchoolPeriods(links: { periodId: string; schoolPeriodId: string }[]): Promise<CalendarActionResult> {
-  await requireTeacher();
+  await requireKeeper();
   if (!Array.isArray(links) || links.length > 50 || links.some((l) => !isUuid(l.periodId) || !isUuid(l.schoolPeriodId))) {
     return { error: RELOAD };
   }
@@ -341,7 +356,7 @@ export async function linkSchoolPeriods(links: { periodId: string; schoolPeriodI
 
 /** "Mark this day…" for a date or a range: a kind of day, or "none" for no school. */
 export async function markDays(calendarId: string, from: string, to: string, dayTypeId: string | "none"): Promise<CalendarActionResult> {
-  await requireTeacher();
+  await requireKeeper();
   if (!isUuid(calendarId) || !DATE.test(from) || !DATE.test(to) || (dayTypeId !== "none" && !isUuid(dayTypeId))) {
     return { error: RELOAD };
   }
@@ -359,7 +374,7 @@ export async function markDays(calendarId: string, from: string, to: string, day
 
 /** "Go back to the school calendar" for a date or range; both null clears every mark. */
 export async function clearMarks(calendarId: string, from: string | null, to: string | null): Promise<CalendarActionResult> {
-  await requireTeacher();
+  await requireKeeper();
   if (!isUuid(calendarId) || (from !== null && !DATE.test(from)) || (to !== null && !DATE.test(to))) return { error: RELOAD };
   const supabase = await createClient();
   const { data, error } = await supabase.rpc("clear_school_day_marks", { p_calendar_id: calendarId, p_from: from, p_to: to });
@@ -370,7 +385,7 @@ export async function clearMarks(calendarId: string, from: string | null, to: st
 
 /** "The usual week" (5 choices, Monday to Friday) and "Alternate A and B". */
 export async function fillYear(calendarId: string, weekdays: (string | null)[], alternate: [string, string] | null): Promise<CalendarActionResult> {
-  await requireTeacher();
+  await requireKeeper();
   const ok = (v: string | null) => v === null || isUuid(v);
   if (!isUuid(calendarId) || !Array.isArray(weekdays) || weekdays.length !== 5 || !weekdays.every(ok)) return { error: RELOAD };
   if (alternate && !(alternate.length === 2 && alternate.every((v) => isUuid(v)))) return { error: "Pick two kinds of day to alternate." };
@@ -383,7 +398,7 @@ export async function fillYear(calendarId: string, weekdays: (string | null)[], 
 
 /** "Move N": the ticked rows move; the others keep their times for good. */
 export async function applyMoves(calendarId: string, items: { kind: string; id: string }[]): Promise<CalendarActionResult> {
-  await requireTeacher();
+  await requireKeeper();
   if (!isUuid(calendarId) || !Array.isArray(items) || items.length > 500) return { error: RELOAD };
   if (!items.every((i) => ["practice", "lab", "quiz", "test"].includes(i?.kind) && isUuid(i?.id))) return { error: RELOAD };
   const supabase = await createClient();
@@ -396,7 +411,7 @@ export async function applyMoves(calendarId: string, items: { kind: string; id: 
 
 /** "Keep the old times". */
 export async function keepTimes(calendarId: string): Promise<CalendarActionResult> {
-  await requireTeacher();
+  await requireKeeper();
   if (!isUuid(calendarId)) return { error: RELOAD };
   const supabase = await createClient();
   const { error } = await supabase.rpc("keep_calendar_times", { p_calendar_id: calendarId });
@@ -405,3 +420,27 @@ export async function keepTimes(calendarId: string): Promise<CalendarActionResul
   return { ok: true, message: "Kept the old times." };
 }
 
+
+// One calendar for the whole school (docs/many-schools-design.md) ----------------------
+
+/** "Use Ms. Rivera's for the school": a copy the admins keep, and every teacher's follows it. */
+export async function takeForSchool(calendarId: string): Promise<CalendarActionResult> {
+  await requireKeeper();
+  if (!isUuid(calendarId)) return { error: RELOAD };
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("use_calendar_for_school", { p_calendar_id: calendarId });
+  if (error) return { error: explain(error) };
+  refresh();
+  return { ok: true };
+}
+
+/** Every teacher keeps their copy, and can change it again. */
+export async function stopSchoolCalendar(calendarId: string): Promise<CalendarActionResult> {
+  await requireKeeper();
+  if (!isUuid(calendarId)) return { error: RELOAD };
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("stop_school_calendar", { p_calendar_id: calendarId });
+  if (error) return { error: explain(error) };
+  refresh();
+  return { ok: true };
+}

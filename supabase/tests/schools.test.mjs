@@ -344,7 +344,8 @@ test('one calendar for the whole school: every teacher’s is the same as it, an
   const boClass = await createCourse(s, bo, `Bo ${tag}`, ['Per. 2'], y);
 
   const offered = await call(A.admin, 'teachers_calendars($1)', [y]);
-  assert.deepEqual(offered.map((c) => [c.id, c.kinds, c.with_times]), [[own, 1, 1]]);
+  // Other tests' calendars are at the same school.
+  assert.deepEqual(offered.filter((c) => c.id === own).map((c) => [c.id, c.kinds, c.with_times]), [[own, 1, 1]]);
   assert.deepEqual(await call(B.admin, 'teachers_calendars($1)', [y]), []);
   await rejects(call(B.admin, 'use_calendar_for_school($1)', [own]), '42501');
   const school = await call(A.admin, 'use_calendar_for_school($1)', [own]);

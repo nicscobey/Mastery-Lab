@@ -77,6 +77,13 @@ export async function undoHelpStatus(id: string): Promise<Done> {
   return done((await supabase.rpc("undo_help_status", { p_id: id })).error);
 }
 
+/** To STEMwise staff, without who sent it; or back. */
+export async function passHelpOn(id: string, on: boolean): Promise<Done> {
+  if (!isUuid(id)) return { error: RELOAD };
+  const supabase = await createClient();
+  return done((await supabase.rpc("pass_help_on", { p_id: id, p_on: on === true })).error);
+}
+
 /** `id` is the same as `main`. `moved`: the ones that came with it, for Undo. */
 export async function joinHelp(id: string, main: string): Promise<Done & { moved?: string[] }> {
   if (!isUuid(id) || !isUuid(main)) return { error: RELOAD };

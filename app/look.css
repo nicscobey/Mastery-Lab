@@ -5,6 +5,7 @@
   their high-contrast shade here, in one place.
 */
 @theme {
+  /* A school's own color takes its place on the whole page (app/ui/school-color.tsx), so use it, never the number. */
   --color-navy: #003260;
   --color-ink: #1a1f26;
   --color-muted: #3a424c;
@@ -39,10 +40,10 @@
   --text-color-slate-700: #262d36;
   --text-color-slate-800: #1f252d;
   --text-color-slate-900: #1a1f26;
-  --text-color-brand-600: #003260;
-  --text-color-brand-700: #003260;
-  --text-color-brand-800: #003260;
-  --text-color-brand-900: #003260;
+  --text-color-brand-600: var(--color-navy);
+  --text-color-brand-700: var(--color-navy);
+  --text-color-brand-800: var(--color-navy);
+  --text-color-brand-900: var(--color-navy);
   --text-color-accent-600: #00572a;
   --text-color-accent-700: #00572a;
   --text-color-accent-800: #004a22;
@@ -59,16 +60,16 @@
   --text-color-amber-800: #573a00;
   --text-color-amber-900: #573a00;
   --text-color-orange-700: #6b4700;
-  --text-color-sky-700: #003260;
-  --text-color-sky-800: #003260;
-  --text-color-sky-900: #003260;
-  --text-color-violet-800: #003260;
-  --text-color-violet-900: #003260;
+  --text-color-sky-700: var(--color-navy);
+  --text-color-sky-800: var(--color-navy);
+  --text-color-sky-900: var(--color-navy);
+  --text-color-violet-800: var(--color-navy);
+  --text-color-violet-900: var(--color-navy);
   --border-color-slate-100: #dde1e6;
   --border-color-slate-200: #c9cfd6;
   --border-color-slate-300: #7c8794;
   --border-color-slate-400: #7c8794;
-  --border-color-slate-500: #003260;
+  --border-color-slate-500: var(--color-navy);
   --border-color-brand-100: #9aa4af;
   --border-color-brand-200: #7c8794;
   --border-color-brand-300: #7c8794;
@@ -126,10 +127,10 @@
   --text-color-slate-700: #262d36;
   --text-color-slate-800: #1f252d;
   --text-color-slate-900: #1a1f26;
-  --text-color-brand-600: #003260;
-  --text-color-brand-700: #003260;
-  --text-color-brand-800: #003260;
-  --text-color-brand-900: #003260;
+  --text-color-brand-600: var(--color-navy);
+  --text-color-brand-700: var(--color-navy);
+  --text-color-brand-800: var(--color-navy);
+  --text-color-brand-900: var(--color-navy);
   --text-color-accent-600: #00572a;
   --text-color-accent-700: #00572a;
   --text-color-accent-800: #004a22;
@@ -146,16 +147,16 @@
   --text-color-amber-800: #573a00;
   --text-color-amber-900: #573a00;
   --text-color-orange-700: #6b4700;
-  --text-color-sky-700: #003260;
-  --text-color-sky-800: #003260;
-  --text-color-sky-900: #003260;
-  --text-color-violet-800: #003260;
-  --text-color-violet-900: #003260;
+  --text-color-sky-700: var(--color-navy);
+  --text-color-sky-800: var(--color-navy);
+  --text-color-sky-900: var(--color-navy);
+  --text-color-violet-800: var(--color-navy);
+  --text-color-violet-900: var(--color-navy);
   --border-color-slate-100: #dde1e6;
   --border-color-slate-200: #c9cfd6;
   --border-color-slate-300: #7c8794;
   --border-color-slate-400: #7c8794;
-  --border-color-slate-500: #003260;
+  --border-color-slate-500: var(--color-navy);
   --border-color-brand-100: #9aa4af;
   --border-color-brand-200: #7c8794;
   --border-color-brand-300: #7c8794;
@@ -253,7 +254,7 @@
   --text-color-slate-700: #334155;
   --text-color-slate-800: #1e293b;
   --text-color-slate-900: #0f172a;
-  --text-color-brand-600: #003260;
+  --text-color-brand-600: var(--color-navy);
   --text-color-brand-700: #002a52;
   --text-color-brand-800: #002345;
   --text-color-brand-900: #001c38;
@@ -345,7 +346,7 @@
     --text-color-slate-700: #334155;
     --text-color-slate-800: #1e293b;
     --text-color-slate-900: #0f172a;
-    --text-color-brand-600: #003260;
+    --text-color-brand-600: var(--color-navy);
     --text-color-brand-700: #002a52;
     --text-color-brand-800: #002345;
     --text-color-brand-900: #001c38;
@@ -944,7 +945,7 @@ dialog.pop-up::backdrop {
   color: var(--color-navy);
 }
 .pop-up-close:hover {
-  background: rgb(0 50 96 / 0.12);
+  background: color-mix(in srgb, var(--color-navy) 12%, transparent);
 }
 .side-menu .pop-up-close {
   color: #fff;

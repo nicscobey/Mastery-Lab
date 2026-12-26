@@ -20,7 +20,7 @@ import { classColorHex } from "@/lib/student-home";
 // and one box that finds a class from any year.
 
 /** `children`: this year's classes that somebody else shares, which have cards of their own. */
-export function MyClasses({ courses, years, isAdmin, children }: { courses: TeacherCourse[]; years: ClassYears; isAdmin: boolean; children?: React.ReactNode }) {
+export function MyClasses({ courses, years, isAdmin, canMake = false, children }: { courses: TeacherCourse[]; years: ClassYears; isAdmin: boolean; /** Their school lets teachers make classes. */ canMake?: boolean; children?: React.ReactNode }) {
   const id = useId();
   const ready = useInBrowser();
   const [typed, setTyped] = useState("");
@@ -76,6 +76,13 @@ export function MyClasses({ courses, years, isAdmin, children }: { courses: Teac
                   Need another class?{" "}
                   <Link href="/admin/classes/new" className="font-semibold text-navy underline">
                     Make it in Admin
+                  </Link>
+                </>
+              ) : canMake ? (
+                <>
+                  Need another class?{" "}
+                  <Link href="/classes/new" className="font-semibold text-navy underline">
+                    Make a new one
                   </Link>
                 </>
               ) : (

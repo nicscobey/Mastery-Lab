@@ -1,8 +1,10 @@
 import { Logo } from "@/app/ui/logo";
+import { SchoolColor } from "@/app/ui/school-color";
 
 export default function AuthLayout({ children }: LayoutProps<"/">) {
   return (
     <div className="flex min-h-dvh flex-col">
+      <SchoolColor color={null} />
       <header className="bg-navy px-4 py-1.5 sm:px-6">
         <Logo onDark />
       </header>
