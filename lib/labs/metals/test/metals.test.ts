@@ -106,6 +106,11 @@ test("every wrong choice gets help that gives the right answer, and nothing read
     }
 });
 
+test("electrons are only in the picture: no question or help mentions them, since redox comes later", () => {
+  for (let seed = 1; seed <= 60; seed += 1)
+    for (const s of makeSteps(seed)) for (const f of s.fields ?? []) for (const t of [s.task, s.ask ?? "", s.line.text, f.label, ...("choices" in f ? f.choices : ["1", "3"]).flatMap((c) => [c, f.help(c)])]) assert.doesNotMatch(t, /electron|e⁻|oxid|redox/i, `${s.id}: ${t}`);
+});
+
 test("the right choice isn't always in the same place", () => {
   const at = new Set<number>();
   for (let seed = 1; seed <= 40; seed += 1) for (const f of makeSteps(seed).filter((s) => s.final).flatMap((s) => s.fields!)) if (f.kind === "choice" && f.choices.length === 3) at.add(f.choices.indexOf(f.right));

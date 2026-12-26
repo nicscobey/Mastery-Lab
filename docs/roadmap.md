@@ -1805,7 +1805,8 @@ predictions locked before results; grade the steps, not just the result.
 - Bonding: Lewis structure builder, 3D molecular shape builder and polarity/dipole marker (first version: `docs/labs/molecule-lab.md`)
 - Reactions: before/after particle diagrams, equation balancer with atom counters (first version: `docs/labs/balancing-lab.md`),
   beaker ion sorter, net ionic (first version: `docs/labs/ionic-equations-lab.md`), single replacement and the
-  activity series (first version: `docs/labs/activity-series-lab.md`)
+  activity series (first version: `docs/labs/activity-series-lab.md`), redox
+  (first version: `docs/labs/redox-lab.md`)
 - Stoichiometry: dimensional analysis chain builder (moles, particles and mass, first version:
   `docs/labs/mole-conversions-lab.md`), making salt (first version: `docs/labs/stoichiometry-lab.md`),
   make-a-solution (molarity) sim

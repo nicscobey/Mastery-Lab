@@ -28,6 +28,7 @@ const LABS: Record<FirstVersionId, Lab> = {
   "activity-series": dynamic(() => import("./metals/activity-series-lab"), { ssr: false, loading: Loading }),
   stoichiometry: dynamic(() => import("./stoichiometry/stoich-lab"), { ssr: false, loading: Loading }),
   "gas-laws": dynamic(() => import("./gas/gas-laws-lab"), { ssr: false, loading: Loading }),
+  redox: dynamic(() => import("./redox/redox-lab"), { ssr: false, loading: Loading }),
 };
 
 export function FirstVersionLoader({ id, mode }: { id: FirstVersionId; mode: LabMode | null }) {
