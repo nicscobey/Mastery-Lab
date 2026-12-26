@@ -90,7 +90,10 @@ already sat in exactly the same place and flickered.
 - Typecheck clean; lint clean on every changed file; 1,291 unit tests pass.
 - New touch tests (`e2e/38-lab-touch`): fail on the old code, pass now.
 - Speed check for all ten labs: passes.
-- Mac-only lab tests and the cloud checks: running, results to be added.
+- Mac-only tests (3D labs, and hand-ins in WebKit): 102 passed, 0 failed.
+- [Cloud checks](https://github.com/nicscobey/Mastery-Lab/actions/runs/51939411434):
+  every job green. Full suite (without the Mac-only tests): 964 passed,
+  0 failed, 24 skipped.
 
 The database isn't touched, so there's nothing to put live before the code.
 
