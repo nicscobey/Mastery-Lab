@@ -101,7 +101,7 @@ test("one person's page: classes, observers, and never a score", async () => {
   assert.deepEqual(kim.in_classes, [{ course_id: f.course.courseId, class: `Chemistry ${tag}`, period: 'Period 2', teacher: `Elena Rivera${tag}` }]);
   assert.deepEqual(kim.observers.map((o) => o.id), [f.alex]);
   assert.deepEqual(kim.teaches, []);
-  assert.deepEqual(Object.keys(kim).sort(), ['changes', 'confirmed', 'email', 'follows', 'id', 'in_classes', 'last_here', 'me', 'name', 'observers', 'off', 'roles', 'since', 'teaches']);
+  assert.deepEqual(Object.keys(kim).sort(), ['changes', 'confirmed', 'elsewhere', 'email', 'follows', 'id', 'in_classes', 'last_here', 'me', 'name', 'observers', 'off', 'roles', 'since', 'teaches']);
   const teacher = await person(f.teacher);
   assert.deepEqual(teacher.teaches, [{ course_id: f.course.courseId, class: `Chemistry ${tag}`, periods: ['Period 2', 'Period 3'], students: 2 }]);
   assert.equal(teacher.changes.at(-1).kind, 'invited');

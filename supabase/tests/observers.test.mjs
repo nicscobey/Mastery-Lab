@@ -406,5 +406,8 @@ test('Home: new scores and Dismiss are for a linked observer only', async () => 
 
 test('the office\'s phone and email: anyone reads them, an admin sets them', async () => {
   await call(admin, "save_school_office('Test School', ' 555-0100 ', 'office@school.test')");
-  assert.deepEqual(await anon('school_office_contact()'), { school_name: 'Test School', phone: '555-0100', email: 'office@school.test' });
+  const { look, ...office } = await anon('school_office_contact()');
+  assert.deepEqual(office, { school_name: 'Test School', phone: '555-0100', email: 'office@school.test' });
+  // No color or logo yet: it looks as STEMwise does.
+  assert.deepEqual([look.name, look.color, look.logo], ['Test School', null, null]);
 });

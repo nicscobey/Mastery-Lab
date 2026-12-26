@@ -19,7 +19,7 @@ const reset = async () => {
   await s.owner('delete from public.semester_grades where id is not null');
   await s.owner('delete from public.semester_grade_requests where id is not null');
   await s.owner('delete from public.term_dates where id is not null');
-  await s.owner("update public.school_grading set semesters = '{}', semesters_draft = null where only_row");
+  await s.owner("update public.school_grading set semesters = '{}', semesters_draft = null");
 };
 beforeEach(reset);
 after(async () => {

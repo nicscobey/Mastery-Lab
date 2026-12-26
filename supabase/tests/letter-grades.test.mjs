@@ -16,7 +16,7 @@ after(async () => {
   await s.close();
 });
 // One school, one row: each test starts from the defaults.
-beforeEach(() => s.owner('update public.school_grading set settings = private.default_grading(), draft = null where only_row'));
+beforeEach(() => s.owner('update public.school_grading set settings = private.default_grading(), draft = null'));
 
 const rejects = (promise, code, message) =>
   assert.rejects(promise, (e) => e.code === code && (!message || message.test(e.message)), `expected ${code} ${message ?? ''}`);

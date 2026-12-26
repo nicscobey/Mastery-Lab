@@ -359,6 +359,7 @@ test('every table that belongs to a class is either guarded, or listed here with
     course_late_policy_applies: 'a log', practice_events: 'a log', star_events: 'a log', carried_progress: 'made with an attempt',
     admin_changes: 'a log', class_moves: 'the office’s', classes_given_away: 'the office’s', class_staff: 'who teaches it can still change', class_staff_periods: 'who teaches it can still change',
     student_notes: 'a teacher’s own notes', question_notes: 'reported while the class was open',
+    school_choice_changes: 'a log',
   };
   const rows = await s.owner(`
     select c.relname as t from pg_class c join pg_namespace n on n.oid = c.relnamespace

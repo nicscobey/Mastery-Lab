@@ -225,6 +225,15 @@ const RPCS = [
   'class_copy_choices', 'my_class_years', 'close_school_year', 'copy_class', 'reopen_closed_class',
   'reopen_school_year', 'save_school_year', 'show_questions_after_close', 'show_test_questions_after_close',
   'undo_class_copy', 'my_class_grades', 'observed_class_years',
+  // Many schools (docs/many-schools-design.md): the school being used, and changing it.
+  'my_schools', 'choose_school', 'schools_waiting', 'class_elsewhere', 'school_logo',
+  // Admin › Your school: name and look, the school's calendar, and choices for classes.
+  'school_settings', 'save_school_look', 'check_school_choices', 'save_school_choices', 'undo_school_choices', 'class_choices_fixed',
+  'teachers_calendars', 'use_calendar_for_school', 'stop_school_calendar', 'school_calendar_use', 'school_calendar_keeper',
+  // STEMwise staff.
+  'am_i_staff', 'staff_schools', 'staff_add_school', 'staff_save_school', 'staff_set_agreement', 'staff_agreement', 'staff_invite_admin',
+  'staff_cancel_invite', 'staff_turn_off', 'staff_turn_on', 'staff_list', 'staff_add', 'staff_remove', 'staff_record_list', 'staff_help',
+  'staff_help_done', 'pass_help_on',
 ].sort();
 // The daily calendar sync has no session: anon, and each refuses without the sync key.
 // The hand-in phone (H2) has no session either: each refuses without a live code.
@@ -235,7 +244,7 @@ const ANON_RPCS = [
   'finish_file_cleanup', 'hand_in_phone_info', 'join_as_observer', 'keep_alive',
   // Joining as an observer, or a one-time sign-in link: the code or link is what they have. And the office's phone and email.
   'observer_invitation_info', 'observer_sign_in_link_name',
-  'record_school_calendar_sync_error_by_key', 'redeem_hand_in_phone_code', 'school_office_contact', 'sync_school_calendar_by_key', 'use_observer_sign_in_link',
+  'record_school_calendar_sync_error_by_key', 'redeem_hand_in_phone_code', 'school_logo', 'school_office_contact', 'sync_school_calendar_by_key', 'use_observer_sign_in_link',
 ];
 const RLS_HELPERS = [
   // An owner's classes that the school office moved to another teacher.
@@ -291,6 +300,8 @@ const RLS_HELPERS = [
   'points_back',
   // Co-teachers and helpers: the classes, periods, students and owners they've been given, and whether one thing is in them.
   'shared_class_ids', 'shared_course_ids', 'shared_student_ids', 'shared_teacher_ids', 'shares',
+  // Many schools: an admin's own school, its people and classes, and a teacher's classes at another school.
+  'my_school', 'my_school_people', 'my_school_courses', 'my_school_calendar_ids', 'schools_aside', 'classes_aside',
   // Who gets it: the student was given this work, and it's open for them.
   'is_given', 'opens_for', 'open_to',
 ];
@@ -331,14 +342,14 @@ after(async () => {
   await s.close();
 });
 
-test('186 tables, all with RLS enabled', async () => {
+test('194 tables, all with RLS enabled', async () => {
   const rows = await s.query(`select c.relname, c.relrowsecurity from pg_class c
     join pg_namespace n on n.oid = c.relnamespace where n.nspname = 'public' and c.relkind = 'r'`);
-  assert.equal(rows.length, 186);
+  assert.equal(rows.length, 194);
   assert.deepEqual(rows.filter((r) => !r.relrowsecurity).map((r) => r.relname), []);
 });
 
-test('RLS policies are SELECT-only and cover every table except the two wrong-code logs, the log of hand-in scores and what a teacher just chose', async () => {
+test('RLS policies are SELECT-only and cover every table except the two wrong-code logs, the log of hand-in scores, what a teacher just chose, and what only functions read about schools', async () => {
   const nonSelect = await s.query(`select tablename, policyname, cmd from pg_policies
     where schemaname = 'public' and cmd <> 'SELECT'`);
   assert.deepEqual(nonSelect, []);
@@ -346,7 +357,8 @@ test('RLS policies are SELECT-only and cover every table except the two wrong-co
     where n.nspname = 'public' and c.relkind = 'r'
       and not exists (select 1 from pg_policies p where p.schemaname = 'public' and p.tablename = c.relname)
     order by 1`);
-  assert.deepEqual(uncovered.map((r) => r.relname), ['enrollment_code_attempts', 'hand_in_code_guesses', 'hand_in_score_log', 'work_who_next']);
+  assert.deepEqual(uncovered.map((r) => r.relname), ['enrollment_code_attempts', 'hand_in_code_guesses', 'hand_in_score_log', 'school_choice_changes', 'school_choice_undo', 'school_logos', 'school_members',
+    'school_papers', 'schools', 'staff_record', 'stemwise_staff', 'work_who_next']);
 });
 
 test('authenticated: SELECT on 167 tables (not calendar_feeds, parent_family_codes or work_who_next) + teacher_invitations without code_hash; no other table privilege', async () => {
@@ -389,7 +401,7 @@ test('anon and service_role: no table, column, sequence or private-schema access
   }
 });
 
-test('authenticated can execute exactly the 564 RPCs, 70 RLS helpers and 18 view helpers; no function is executable by PUBLIC', async () => {
+test('authenticated can execute exactly the 597 RPCs, 76 RLS helpers and 18 view helpers; no function is executable by PUBLIC', async () => {
   const rows = await s.query(`select n.nspname, p.proname from pg_proc p join pg_namespace n on n.oid = p.pronamespace
     where n.nspname in ('public', 'private') and has_function_privilege('authenticated', p.oid, 'EXECUTE')
     order by 1, 2`);

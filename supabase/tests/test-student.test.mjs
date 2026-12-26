@@ -13,7 +13,7 @@ import {
 // either asks about one student, or leaves Test students out. A new one must
 // do the same (public.test_students) and be added here.
 const READS_ENROLLMENTS = [
-  'private.act_teacher', 'private.answer_photos_until', 'private.any_given_away', 'private.can_read_assignment',
+  'private.act_teacher', 'private.active_schools', 'private.answer_photos_until', 'private.any_given_away', 'private.can_read_assignment',
   'private.can_read_post', 'private.can_read_test', 'private.can_see_hand_in', 'private.can_see_video_question_picture',
   'private.can_upload_hand_in', 'private.can_watch_video', 'private.check_semester_grade', 'private.class_grade_of',
   'private.extra_part', 'private.extra_term', 'private.family_can_read', 'private.finalize_student_core',
@@ -22,7 +22,7 @@ const READS_ENROLLMENTS = [
   'private.lock_student_settings', 'private.may_see_student', 'private.my_item_due_at', 'private.my_missed_attempt',
   'private.my_open_video', 'private.my_pick_period', 'private.only_observes', 'private.period_race_rows',
   'private.practice_available', 'private.require_student_teacher', 'private.shared_student_ids',
-  'private.star_extra_credit_rows', 'private.student_due_events', 'private.student_periods', 'private.student_posts',
+  'private.staff_school', 'private.star_extra_credit_rows', 'private.student_due_events', 'private.student_periods', 'private.student_posts',
   'private.teaches_student', 'private.term_left', 'private.test_period_closes_for_all', 'private.test_results_close',
   'private.tg_deadline_changes_before_insert', 'private.tg_groups_follow_enrollment', 'private.tg_who_joins',
   'private.tg_work_assigned', 'public.admin_classes', 'public.admin_grading', 'public.admin_people', 'public.admin_person',

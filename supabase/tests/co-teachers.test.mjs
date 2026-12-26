@@ -136,7 +136,7 @@ test('every kind of thing with an id is known, so nothing can be named that isn\
     office_staff: 'the office\'s', observer_invitations: 'the office\'s', observer_invitation_students: 'the office\'s', observer_sign_in_links: 'the office\'s',
     observer_events: 'the office\'s',
     class_copies: 'undo_class_copy asks for the class it was copied into', planned_classes: 'the office\'s',
-    help_notes: 'the sender\'s own, and the office\'s', question_notes: 'its functions ask for each one\'s class',
+    help_notes: 'the sender\'s own, and the office\'s', question_notes: 'its functions ask for each one\'s class', schools: 'its functions ask who is there', school_logos: 'a school\'s logo isn\'t private',
   };
   const tables = await s.owner(`select c.table_name as name from information_schema.columns c join information_schema.tables t using (table_schema, table_name)
     where table_schema = 'public' and table_type = 'BASE TABLE' and c.column_name = 'id' and c.data_type = 'uuid' order by 1`);
@@ -151,8 +151,9 @@ test('every teacher function asks who the caller acts for with every id it is gi
     'Canvas course import: the class\'s owner only': ['begin_course_import', 'cancel_course_import', 'claim_course_import', 'course_import_uploaded', 'fail_course_import',
       'fail_course_item', 'fill_course_page', 'finish_course_import', 'import_course_item', 'import_course_news', 'import_course_note', 'import_course_page', 'import_course_rubric', 'save_course_import_choices',
       'save_course_import_files', 'save_course_import_grades', 'save_course_import_options', 'save_course_import_pictures', 'stage_course_import', 'start_course_import'],
-    'Their own calendar': ['copy_last_year_calendar', 'link_school_period', 'save_school_calendar'],
+    'Their own calendar': ['link_school_period'],
     'Their own files, comments and choices': ['forget_content_file', 'my_file_cleanups', 'my_storage', 'register_content_file', 'remove_teacher_comment', 'save_teacher_comment', 'set_show_seen'],
+    'Counts their own, at each of their schools': ['schools_waiting'],
     'Asks inside, for each class': ['class_copy_choices', 'copy_class', 'my_class_years', 'undo_class_copy', 'student_observers', 'dismiss_question_notes', 'dismiss_student_from_home', 'save_teacher_contact', 'student_emails', 'student_parents', 'teacher_class_posts', 'teacher_dated_work',
       'teacher_day', 'teacher_news_events', 'teacher_question_notes', 'work_to_grade'],
     'Rubrics shared with the school': ['other_teachers', 'share_rubric', 'shared_rubrics'],
