@@ -82,10 +82,13 @@ export const carrying = (a: HandAction | null, kind: HandActionKind, now = perfo
 
 export type { PropPose, Key };
 
-/** A bottle tipped by `a` (toward −x) with its mouth, `h` above its base, at `mouth`. */
+/** Which way the NaOH bottle is tipped (turned about the vertical from straight left): its neck stays in sight beside the hand, its base clear of the stand's rod. */
+const POUR_YAW = 0.3;
+
+/** A bottle tipped by `a` (to the left) with its mouth, `h` above its base, at `mouth`. */
 function pouring(mouth: THREE.Vector3, h: number, a: number): PropPose {
-  const axis = new THREE.Vector3(-Math.sin(a), Math.cos(a), 0);
-  return world(mouth.clone().addScaledVector(axis, -h), Q(0, 0, a));
+  const q = Q(0, POUR_YAW * Math.min(1, a), 0).multiply(Q(0, 0, a));
+  return world(mouth.clone().sub(new THREE.Vector3(0, h, 0).applyQuaternion(q)), q);
 }
 
 /** The grip: where the thing sits in the hand (hand space; the hand's back is +x, fingers −y) and how it's turned. */

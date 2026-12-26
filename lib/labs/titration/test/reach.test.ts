@@ -41,7 +41,7 @@ const turned = (yaw: number) => {
 const CAMERAS: Record<HandActionKind, THREE.PerspectiveCamera[]> = {
   goggles: [turned(0), turned(1.3), turned(-1.3), cameraAt([-0.34, 0.42, 0.55], [-0.47, 0.05, -0.06])],
   indicator: [turned(0), turned(1.3), turned(-1.3), cameraAt([0.12, 0.34, 0.86], [0.17, 0.11, 0.18]), cameraAt([-0.15, 0.37, 0.61], [0.05, 0.162, 0])],
-  naoh: [turned(0), turned(1.3), turned(-1.3), cameraAt([-0.18, 0.46, 0.62], [-0.36, 0.1, -0.2]), cameraAt([0.2, 1.24, 0.84], [0.02, 0.85, 0])],
+  naoh: [turned(0), turned(1.3), turned(-1.3), cameraAt([-0.18, 0.46, 0.62], [-0.36, 0.1, -0.2]), cameraAt([-0.13, 1.18, 0.79], [0.05, 0.865, 0])],
   hcl: [turned(0), turned(1.3), turned(-1.3), cameraAt([-1.04, 0.87, 0.6], [-0.25, 0.34, -0.12])],
 };
 

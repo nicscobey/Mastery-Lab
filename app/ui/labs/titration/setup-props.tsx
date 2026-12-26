@@ -8,7 +8,7 @@ import { ASIDE, BEAKER, FUNNEL, FUNNEL_TOP, HCL_AT, NAOH_AT, UNDER, beakerLevel 
 import { useGlass } from "../shell/stage/materials";
 import { usePick } from "../shell/pick";
 import type { Quality } from "../shell/stage/quality";
-import { ACTION_TIMES, actionElapsed, carrying, type HandAction } from "./hand-actions";
+import { ACTION_TIMES, actionElapsed, carrying, shownAction, type HandAction } from "./hand-actions";
 import { REAGENT_BOTTLE, ReagentBottle } from "../equipment/reagent-bottle/model";
 
 // Setting up the rough trial by hand: the NaOH and unknown HCl bottles (the
@@ -165,7 +165,8 @@ export function FillFunnel({ action, quality }: { action: HandAction | null; qua
     [],
   );
   useFrame(() => {
-    const t = action?.kind === "naoh" ? actionElapsed(action) : -1;
+    const shown = shownAction(action);
+    const t = shown?.kind === "naoh" ? actionElapsed(shown) : -1;
     if (funnel.current) funnel.current.visible = t >= 0 && t < ACTION_TIMES.naoh.end;
     if (stream.current) stream.current.visible = t > 2.3 && t < 3.15;
   });
