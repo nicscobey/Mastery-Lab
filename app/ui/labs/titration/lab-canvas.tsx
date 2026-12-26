@@ -239,8 +239,8 @@ function viewFor(view: View | Shot, readingML: number): { pos: THREE.Vector3; ta
       // The reagent bottles.
       return { pos: new THREE.Vector3(-0.18, 0.46, 0.62), target: new THREE.Vector3(-0.36, 0.1, -0.2) };
     case "fill":
-      // The top of the burette, where the NaOH is poured in (from above, so the arm comes in from below).
-      return { pos: new THREE.Vector3(0.26, 1.14, 0.56), target: new THREE.Vector3(0.03, 0.86, 0) };
+      // The top of the burette, where the NaOH is poured in (from above and a step back, so the arm coming in from the corner leaves the bottle in sight).
+      return { pos: new THREE.Vector3(0.2, 1.24, 0.84), target: new THREE.Vector3(0.02, 0.85, 0) };
     case "pipette":
       // The HCl bottle and the flask beside the stand, from the left, so the forearm is seen from the side.
       return { pos: new THREE.Vector3(-1.0, 0.82, 0.5), target: new THREE.Vector3(-0.3, 0.33, -0.12) };

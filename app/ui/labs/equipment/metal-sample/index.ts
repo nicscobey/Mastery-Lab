@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { PIPETTE_HOLD } from "../../shell/hands/hand-pose";
 import { latheDistance } from "../../shell/hands/fit";
-import type { FittedGrip } from "../../shell/hands/grips";
+import { ALL_ROUND, type FittedGrip } from "../../shell/hands/grips";
 import type { Equipment } from "../types";
 
 // A metal sample (model.tsx): a plated rod 18 mm across, as long as its
@@ -26,6 +26,7 @@ export const METAL_SAMPLE_POWER: FittedGrip = {
   side: "right",
   pose: PIPETTE_HOLD,
   holdCurl: 0.8,
+  turn: ALL_ROUND,
   place: {
     kind: "held",
     hand: { fingers: new THREE.Vector3(-0.35, 0, -0.94), back: new THREE.Vector3(0.94, 0, -0.35) },

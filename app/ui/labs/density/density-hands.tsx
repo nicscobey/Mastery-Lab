@@ -6,8 +6,9 @@ import * as THREE from "three";
 import { SafetyGoggles } from "../equipment/goggles/model";
 import { MetalSample } from "../equipment/metal-sample/model";
 import { WashBottle } from "../equipment/wash-bottle/model";
-import { Arm, HandModel, NEAR, REST_SIZE, placeArm, placement, type ArmSlots } from "../shell/hands/first-person";
+import { HandModel, NEAR, noArm, placement, pointArm, restAt } from "../shell/hands/first-person";
 import { aim } from "../shell/hands/hand-pose";
+import { reachRound } from "../shell/hands/reach";
 import { actionElapsed, between, type Key } from "../shell/hands/keyframes";
 import type { Quality } from "../shell/stage/quality";
 import { ACTION_GRIPS, ACTION_TIMES, CARRIES, GRIPS, actionKeys, shownAction, type Carried, type DensityHandAction } from "./density-actions";
@@ -43,9 +44,9 @@ export function DensityHands({ gloved, resting, action: liveAction, quality, hel
       Object.fromEntries(
         Object.entries(GRIPS).map(([k, g]) => {
           const hand = aim(g.hand.fingers, g.hand.back);
-          return [k, { hand, inverse: hand.clone().invert(), offset: g.offset }];
+          return [k, { hand, offset: g.offset }];
         }),
-      ) as Record<keyof typeof GRIPS, { hand: THREE.Quaternion; inverse: THREE.Quaternion; offset: THREE.Vector3 }>,
+      ) as Record<keyof typeof GRIPS, { hand: THREE.Quaternion; offset: THREE.Vector3 }>,
     [],
   );
   const tmp = useMemo(() => ({ idlePos: new THREE.Vector3(), idleQuat: new THREE.Quaternion(), sway: new THREE.Vector3(), pa: wristPose(), pb: wristPose() }), []);
@@ -65,7 +66,7 @@ export function DensityHands({ gloved, resting, action: liveAction, quality, hel
   const beakerRef = useRef<THREE.Group>(null);
   const washBottleRef = useRef<THREE.Group>(null);
   const cylinderRef = useRef<THREE.Group>(null);
-  const arms = useMemo<Record<"left" | "right", ArmSlots>>(() => ({ left: { upper: null, elbow: null }, right: { upper: null, elbow: null } }), []);
+  const arms = useMemo(() => ({ left: noArm(), right: noArm() }), []);
 
   useFrame((_, dt) => {
     const carried: Record<Carried, THREE.Group | null> = { goggles: gogglesRef.current, sample: sampleRef.current, beaker: beakerRef.current, washBottle: washBottleRef.current, cylinder: cylinderRef.current };
@@ -74,9 +75,10 @@ export function DensityHands({ gloved, resting, action: liveAction, quality, hel
     drop.current += ((resting ? 0 : 1) - drop.current) * (1 - Math.exp(-step * 6));
     const hidden = drop.current > 0.98;
     tmp.sway.set(0, Math.sin(t.current * 1.3) * 0.0012 - drop.current * 0.09, 0).applyQuaternion(camera.quaternion);
-    const restScale = NEAR * REST_SIZE;
+    let restScale = 1;
     const idle = (side: "left" | "right") => {
-      tmp.idlePos.copy(place[side].wrist).multiplyScalar(NEAR).applyQuaternion(camera.quaternion).add(camera.position).add(tmp.sway);
+      restScale = restAt(place[side], camera, tmp.idlePos);
+      tmp.idlePos.multiplyScalar(NEAR).applyQuaternion(camera.quaternion).add(camera.position).add(tmp.sway);
       tmp.idleQuat.copy(camera.quaternion).multiply(rotations[side]);
     };
     if (left.current) {
@@ -85,6 +87,7 @@ export function DensityHands({ gloved, resting, action: liveAction, quality, hel
       left.current.quaternion.copy(tmp.idleQuat);
       left.current.scale.setScalar(restScale);
       left.current.visible = !hidden;
+      pointArm(arms.left, "left", left.current, 0, camera);
     }
     const action = shownAction(liveAction);
     const acting = action ? actionElapsed(action) : -1;
@@ -106,32 +109,28 @@ export function DensityHands({ gloved, resting, action: liveAction, quality, hel
       right.current.scale.setScalar(tmp.pa.scale + (tmp.pb.scale - tmp.pa.scale) * k);
       right.current.visible = true;
       curl.current = a.curl + (b.curl - a.curl) * k;
-      // Each carried thing sits in the hand as its grip places it.
-      const c = carried[CARRIES[action.kind]];
-      if (c) {
-        c.position.copy(grip.offset);
-        c.quaternion.copy(grip.inverse);
-      }
+      // The hand turns round what it holds to come from the student's own side, and the arm runs back to the corner.
+      const out = (key: Key) => (key.pose === "idle" ? 0 : 1);
+      const working = out(a) + (out(b) - out(a)) * k;
+      reachRound(ACTION_GRIPS[action.kind], right.current, right.current.scale.x, working, camera as THREE.PerspectiveCamera, carried[CARRIES[action.kind]]);
+      pointArm(arms.right, "right", right.current, working, camera);
     } else {
       curl.current = 0;
       right.current.position.copy(tmp.idlePos);
       right.current.quaternion.copy(tmp.idleQuat);
       right.current.scale.setScalar(restScale);
       right.current.visible = !hidden;
+      pointArm(arms.right, "right", right.current, 0, camera);
     }
-    // Upper arms whenever a hand is out at work (not putting on goggles: the elbow's in front of the chest).
-    const offBody = action?.kind === "goggles";
-    placeArm(arms.left, left.current, -1, camera, offBody);
-    placeArm(arms.right, right.current, 1, camera, offBody);
   });
 
   return (
     <>
       <group ref={left}>
-        <HandModel side="left" gloved={gloved} curl={leftCurl} target={ACTION_GRIPS.to_balance.pose} />
+        <HandModel side="left" arm={arms.left} gloved={gloved} curl={leftCurl} target={ACTION_GRIPS.to_balance.pose} />
       </group>
       <group ref={right}>
-        <HandModel side="right" gloved={gloved} curl={rightCurl} target={rightTarget} />
+        <HandModel side="right" arm={arms.right} gloved={gloved} curl={rightCurl} target={rightTarget} />
         <group ref={gogglesRef} visible={false}>
           <SafetyGoggles x={0} z={0} />
         </group>
@@ -150,8 +149,6 @@ export function DensityHands({ gloved, resting, action: liveAction, quality, hel
           </EasedCylinder>
         </group>
       </group>
-      <Arm slots={arms.left} />
-      <Arm slots={arms.right} />
     </>
   );
 }
