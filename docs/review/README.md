@@ -28,6 +28,14 @@ Each has a recommended answer in the place named.
 10. ~~Density lab, percent error~~ **Answered Dec 25: yes, under 1 %.**
     Built on `claude/project-thread-lnge41` (below).
 
+# Fix: hologram labs were black on Medium and High (Dec 26, 2026)
+
+Branch `claude/project-thread-l0fwt2`. Review:
+`docs/review/hologram-black-screen.md`. No migration, no scoring change.
+
+- Guided labs at the hologram table show their picture on every graphics
+  level again. A new test looks at the picture itself, in all 11 labs.
+
 # Labs open faster, and Auto is smooth from Start (Dec 26, 2026): live
 
 Branch `claude/project-thread-l0fwt2`, with the arms and the hologram table.

@@ -181,8 +181,9 @@ function renderFace(gl: THREE.WebGLRenderer, scene: THREE.Scene, parts: Parts, p
 }
 
 /**
- * Draws the lab when there's no effect composer (low quality): once any
- * frame callback has a priority, the canvas stops rendering by itself.
+ * Draws the lab when there's no effect composer (low quality, and the
+ * hologram table): once any frame callback has a priority, the canvas stops
+ * rendering by itself.
  */
 export function MainRender() {
   useFrame(({ gl, scene, camera }) => {
