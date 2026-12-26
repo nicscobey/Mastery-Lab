@@ -4,6 +4,7 @@ import { useFrame, useThree } from "@react-three/fiber";
 import type { DepthOfFieldEffect } from "postprocessing";
 import { useEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
+import { grab } from "./stage/grab";
 import { overlayRects, pagePoint } from "./stage/screen";
 
 // The camera, the same in every lab (docs/labs/unified-lab-ux.md): it eases
@@ -96,6 +97,7 @@ export function CameraRig({
       const dx = e.clientX - dragging.x;
       const dy = e.clientY - dragging.y;
       dragging = { x: e.clientX, y: e.clientY };
+      if (grab.on) return;
       const o = orbit.current;
       setOrbit(orbit, clampOrbit(limitsRef.current, { yaw: o.yaw - dx * 0.005, pitch: o.pitch + dy * 0.004, zoom: o.zoom }));
     };

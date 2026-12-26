@@ -20,11 +20,11 @@ export const ATOMIC_BRIEFING: Briefing = {
 
 export const OPENING: Say[] = [
   { text: "Hey, I'm Salty, your lab partner today! An atom is the smallest unit of an element, and real ones are far too small to see.", mood: "happy", gesture: "wave" },
-  { text: "So we have this atom builder. It makes a big model of an atom that we can add to and take apart. Click things on the bench to use them.", mood: "confident", gesture: "point", at: "builder" },
+  { text: "So we have this hologram table. It shows an atom big enough to work on with your hands: drag particles in, pull them out, and turn it around.", mood: "confident", gesture: "point", at: "builder" },
 ];
 
 export const ALL_DONE: Say = { text: "That's everything! Hand in when you're ready, and you'll see how the mystery questions went.", mood: "excited", gesture: "cheer" };
-export const WELCOME_BACK: Say = { text: "Welcome back! The builder is just as you left it.", mood: "happy", gesture: "wave" };
+export const WELCOME_BACK: Say = { text: "Welcome back! The table is just as you left it.", mood: "happy", gesture: "wave" };
 
 export const asLine = (l: Say): Line<Bench> => ({ ...l });
 

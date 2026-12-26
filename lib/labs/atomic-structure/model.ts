@@ -163,11 +163,11 @@ export function apply(steps: readonly LabStep[], b: Bench, a: Action): Applied<B
 export function refusalText(no: Refusal, what?: Particle): string {
   switch (no) {
     case "full":
-      return `That's all the ${what ? NAMES[what].many : "particles"} this builder holds. It stops at calcium, element 20.`;
+      return `That's all the ${what ? NAMES[what].many : "particles"} this table holds. It stops at calcium, element 20.`;
     case "none_left":
       return `There are no ${what ? NAMES[what].many : "particles"} left to take away.`;
     case "card_first":
-      return "Finish the card first. It's asking about the atom that's in the builder now.";
+      return "Finish the card first. It's asking about the atom that's on the table now.";
     case "blank":
       return "Fill in every part of the card first, then check it.";
     case "no_sign":

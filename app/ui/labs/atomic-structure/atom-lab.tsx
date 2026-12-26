@@ -10,6 +10,7 @@ import { currentTask, openingSaid, resolve } from "@/lib/labs/core/guide";
 import { isRefused } from "@/lib/labs/core/model";
 import { clampOrbit, type Orbit } from "../shell/camera-rig";
 import { createGuideStore } from "../shell/guide/guide-store";
+import { HOLO_CSS } from "../shell/hologram/screen";
 import { HandInButton, HandInDialog } from "../shell/hand-in";
 import { BackToBench } from "../shell/hud/back-to-bench";
 import { BottomDock } from "../shell/hud/bottom-dock";
@@ -28,13 +29,15 @@ import { useGraphics, useRadio } from "../shell/use-lab-settings";
 import { AtomCanvas, ORBIT_LIMITS, type AtomView } from "./atom-canvas";
 import { AnswerCard, LiveCard, TargetCard, WorkedCard } from "./cards";
 import { ParticleControls } from "./controls";
-import { DISH_IDS } from "./places";
-import { AtomNotebook, ComputerPage, atomsBuilt, screenTable } from "./notebook";
+import { PAD_IDS } from "./places";
+import { displaysOf } from "./builder";
+import { AtomNotebook, atomsBuilt } from "./notebook";
 import { AtomReport } from "./report";
 
 // The atomic structure lab (docs/labs/atomic-structure-lab.md) on the shared
-// lab shell (docs/labs/unified-lab-ux.md): the same room, camera, Salty,
-// radio, Menu, start card and hand-in as titration. The bench is the pure
+// lab shell (docs/labs/unified-lab-ux.md): the same camera, Salty, radio,
+// Menu, start card and hand-in as titration, at the hologram table
+// (docs/labs/hologram-table.md). The bench is the pure
 // model in lib/labs/atomic-structure/model.ts; this page asks it and shows
 // what it says. A first version: a run is kept by whatever `keep` is given
 // (the playable demo keeps it in the browser), not yet on the server.
@@ -43,17 +46,20 @@ import { AtomReport } from "./report";
 export type SavedRun = { seed: number; bench: Bench; said: number; ended: boolean };
 export type KeepRun = { load: () => SavedRun | null; save: (run: SavedRun) => void; clear: () => void };
 
-const VIEW_NAMES: Record<AtomView, string> = { overview: "the bench", builder: "the atom builder, close up", computer: "the computer: your results" };
-const VIEW_KEYS: Record<string, AtomView> = { "1": "overview", "2": "builder", "3": "computer" };
+const VIEW_NAMES: Record<AtomView, string> = { overview: "the hologram table", builder: "the atom, close up" };
+const VIEW_KEYS: Record<string, AtomView> = { "1": "overview", "2": "builder" };
 const CONTROLS: [string, string][] = [
-  ["Click a dish", "Add one of that particle to the atom"],
-  ["+ and − under the builder", "Add one or take one away (hold to go faster)"],
-  ["Click the builder", "See the atom close up"],
+  ["Drag a particle from its pad into the light", "Add it to the atom"],
+  ["Drag a particle out of the atom", "Take it away"],
+  ["Drag the space around the atom", "Turn it (it comes back by itself)"],
+  ["Click a pad", "Add one of that particle"],
+  ["+ and − at the bottom", "Add one or take one away (hold to go faster)"],
+  ["Click the table", "See the atom close up"],
   ["Tab, then Enter", "Move between the objects, and use the one outlined in blue"],
-  ["B", "Back to the bench"],
-  ["1 2 3", "The bench, the builder close up, the computer"],
+  ["B", "Back to the whole table"],
+  ["1 2", "The whole table, the atom close up"],
   ["N", "Open or close the notebook"],
-  ["Drag, or arrow keys", "Look around"],
+  ["Drag anywhere else, or arrow keys", "Look around"],
   ["Pinch or scroll, or + and −", "Step closer or back"],
   ["0", "Look straight ahead again"],
   ["Enter", "Salty's next line (guided)"],
@@ -75,7 +81,7 @@ function newRun(seed: number, bench: Bench) {
   const script = atomicGuide(steps);
   return { seed, steps, script, salty: createGuideStore(script, bench) };
 }
-const dishOf = (at: string | undefined): Particle | null => PARTICLES.find((p) => DISH_IDS[p] === at) ?? null;
+const dishOf = (at: string | undefined): Particle | null => PARTICLES.find((p) => PAD_IDS[p] === at) ?? null;
 
 export default function AtomLab({ onlyMode = null, keep = null, backHref = "/", onLeave, seed }: { onlyMode?: LabMode | null; keep?: KeepRun | null; backHref?: string; onLeave?: () => void; seed?: number }) {
   const onExit = useRef(() => {});
@@ -117,7 +123,7 @@ export default function AtomLab({ onlyMode = null, keep = null, backHref = "/", 
     toastTimer.current = window.setTimeout(() => setToast(null), 3200);
   }, []);
   useEffect(() => () => window.clearTimeout(toastTimer.current), []);
-  const { channel, setChannel, channelName, nextChannel: tuneNext } = useRadio(immersive && started);
+  const { channel, setChannel } = useRadio(immersive && started);
   const focusLab = useCallback(() => labRef.current?.focus({ preventScroll: true }), [labRef]);
 
   // ---------------------------------------------------------------- Salty (guided)
@@ -228,10 +234,8 @@ export default function AtomLab({ onlyMode = null, keep = null, backHref = "/", 
   // ---------------------------------------------------------------- what a click does (shell/pick.tsx)
   useEffect(() => {
     const items: Record<string, PickItem> = {};
-    if (!ended) for (const what of PARTICLES) items[DISH_IDS[what]] = { label: `Add one ${DISH_IDS[what].slice(0, -1)}`, activate: () => void change(what, 1) };
+    if (!ended) for (const what of PARTICLES) items[PAD_IDS[what]] = { label: `Add one ${PAD_IDS[what].slice(0, -1)}`, activate: () => void change(what, 1) };
     if (view !== "builder") items.builder = { label: "See the atom close up", activate: () => goToView("builder") };
-    if (view !== "computer") items.computer = { label: "Go to the computer: your results", activate: () => goToView("computer") };
-    items.radio = { label: `Change the radio station (now ${channel === "off" ? "off" : channelName})`, activate: () => showToast(tuneNext()) };
     if (guided && !ended) items.salty = { label: "Ask Salty to say that again", activate: () => salty.replay() };
     picks.setItems(items);
   });
@@ -360,7 +364,7 @@ export default function AtomLab({ onlyMode = null, keep = null, backHref = "/", 
   // Some questions are worked out on the card alone (an atomic mass, a hidden ion), which needs the room.
   const cardOnly = step?.card?.show === "average" || (working && !!step?.fields && PARTICLES.every((k) => bench.counts[k] === 0));
   const card =
-    !live || notebookOpen || view === "computer" ? null : !guided ? (
+    !live || notebookOpen ? null : !guided ? (
       <LiveCard counts={bench.counts}>
         <p className="mt-2 text-sm text-slate-700" data-testid="free-facts">
           {bench.counts.p === 0
@@ -377,12 +381,13 @@ export default function AtomLab({ onlyMode = null, keep = null, backHref = "/", 
     ) : null;
   const locked = guided && (isLocked(step) || !working);
   const wide = useSyncExternalStore(onWide, () => window.matchMedia(WIDE).matches, () => true);
-  const controls = !cardOnly && live && !inOpening && view !== "computer" && (
+  const controls = !cardOnly && live && !inOpening && (
     <ParticleControls
       counts={bench.counts}
       // One particle to add is marked on the bench; a whole atom gets its counts.
       goal={working && !dishOf(step?.line.at) ? (step?.goal ?? null) : null}
       locked={locked}
+      displays={displaysOf(bench, off)}
       onChange={change}
       cloud={cloud}
       onCloud={() => setCloud((c) => !c)}
@@ -391,11 +396,11 @@ export default function AtomLab({ onlyMode = null, keep = null, backHref = "/", 
       onClear={guided ? null : () => void act({ type: "clear" })}
     />
   );
-  const description = `3D atom builder. ${bench.counts.p ? spoken(bench.counts) : "No element yet"}. ${bench.counts.p} protons, ${bench.counts.n} neutrons, ${bench.counts.e} electrons${off.includes("charge") ? "" : `, charge ${signed(q)}`}. Looking at ${VIEW_NAMES[view]}.`;
+  const description = `An atom on a 3D hologram table. ${bench.counts.p ? spoken(bench.counts) : "No element yet"}. ${bench.counts.p} protons, ${bench.counts.n} neutrons, ${bench.counts.e} electrons${off.includes("charge") ? "" : `, charge ${signed(q)}`}. Looking at ${VIEW_NAMES[view]}.`;
   const kept = keep && guided;
 
   return (
-    <div ref={shell} className={immersive ? `${fallback ? "fixed inset-0 z-[100]" : "h-full w-full"} isolate lab-scene bg-slate-900` : "flex min-h-0 flex-1 flex-col"} data-testid="lab-shell">
+    <div ref={shell} className={immersive ? `${fallback ? "fixed inset-0 z-[100]" : "h-full w-full"} isolate lab-scene lab-holo bg-slate-900` : "flex min-h-0 flex-1 flex-col"} data-testid="lab-shell">
       {!immersive ? (
         <StartCard title="Atomic structure" briefing={ATOMIC_BRIEFING} onlyMode={onlyMode} freeHint="Build any atom or ion up to calcium" backHref={backHref} onEnter={(m) => void enterLab(m)} />
       ) : (
@@ -403,7 +408,7 @@ export default function AtomLab({ onlyMode = null, keep = null, backHref = "/", 
           ref={labRef}
           className="relative h-full w-full overflow-hidden"
           role="application"
-          aria-label={`${off.length ? "3D atom builder, with its displays off." : description} Tab moves between the things you can use, Enter uses one; B goes back to the bench; N opens the notebook; press ? for all the controls.`}
+          aria-label={`${off.length ? "An atom on a 3D hologram table, with its displays off." : description} Tab moves between the things you can use, Enter uses one; B goes back to the whole table; N opens the notebook; press ? for all the controls.`}
           tabIndex={0}
           onPointerDown={(e) => {
             picks.focus(null);
@@ -423,10 +428,10 @@ export default function AtomLab({ onlyMode = null, keep = null, backHref = "/", 
               fpsRef={fpsRef}
               onReady={onReady}
               orbit={orbit}
-              radio={{ channel: channelName, on: channel !== "off" }}
+              on={started}
+              locked={locked || !live}
+              change={change}
               mark={mark}
-              table={screenTable(steps, bench)}
-              screen={<ComputerPage steps={steps} bench={bench} />}
               salty={
                 guided
                   ? {
@@ -446,7 +451,7 @@ export default function AtomLab({ onlyMode = null, keep = null, backHref = "/", 
               }
             />
           </div>
-          <style>{NUDGE_CSS}</style>
+          <style>{NUDGE_CSS + HOLO_CSS}</style>
           {toast && (
             <div className="pointer-events-none absolute top-16 left-1/2 z-40 max-sm:top-1/2 -translate-x-1/2" role="status">
               <p key={toast.id} className="rounded-full bg-slate-900/80 px-4 py-1.5 text-sm text-white shadow-lg" data-testid="lab-toast">
@@ -454,7 +459,7 @@ export default function AtomLab({ onlyMode = null, keep = null, backHref = "/", 
               </p>
             </div>
           )}
-          {view !== "overview" && <BackToBench onClick={() => goToView("overview")} next={live && view === "computer" && task !== null} />}
+          {view !== "overview" && <BackToBench onClick={() => goToView("overview")} next={false} />}
           <div className="absolute top-3 right-3 z-40 flex gap-2">
             {started && <SaveNote note={kept ? null : "preview"} status="saved" />}
             {ended && !reportOpen && (
@@ -519,7 +524,7 @@ export default function AtomLab({ onlyMode = null, keep = null, backHref = "/", 
                     slot={portraitSlot}
                   />
                 ) : (
-                  <p className="pointer-events-none inline-block max-w-56 rounded-md bg-white/80 px-2 py-1 text-xs text-slate-600">Click a dish to add a particle · drag to look around · press ? for all the controls</p>
+                  <p className="pointer-events-none inline-block max-w-56 rounded-md bg-white/80 px-2 py-1 text-xs text-slate-600">Drag a particle into the light, or click its pad · drag the atom to turn it · press ? for all the controls</p>
                 )
               }
               controls={wide && controls}

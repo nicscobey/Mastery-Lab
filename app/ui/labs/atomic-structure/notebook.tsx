@@ -4,7 +4,6 @@ import { useState } from "react";
 import { NAMES, chargeOf, isotopeText, signed, valence, type Counts } from "@/lib/labs/atomic-structure/atoms";
 import type { Bench } from "@/lib/labs/atomic-structure/model";
 import type { LabStep } from "@/lib/labs/atomic-structure/steps";
-import { SCREEN_H, SCREEN_W, type ScreenTable } from "../shell/monitor";
 
 // The lab notebook (right edge, as in every lab): what each particle did,
 // the atoms built so far, and the words. It fills itself in from what the
@@ -66,35 +65,6 @@ const WHYS: { after: string; ask: string; answer: string }[] = [
   { after: "cation", ask: "Why do atoms form ions?", answer: "A full outermost shell is a low-energy, stable arrangement. For atoms like aluminum, losing a few electrons to something that takes them is the easiest way there. Eight outer electrons are called an octet." },
   { after: "calcium", ask: "Ar, K⁺ and Ca²⁺ have the same electrons. Are they the same size?", answer: "No. Calcium's 20 protons pull on the same 18 electrons harder than argon's 18 protons do, so Ca²⁺ is the smallest of the three." },
 ];
-
-/** The computer's picture of the results. */
-export function screenTable(steps: readonly LabStep[], b: Bench): ScreenTable {
-  const atoms = atomsBuilt(steps, b).slice(-6);
-  if (!b.done.includes("identity") || atoms.length === 0) {
-    const r = recorded(b);
-    return {
-      title: "Subatomic particles",
-      corner: "Particle",
-      columns: ["proton", "neutron", "electron"],
-      rows: [
-        { label: "Charge", values: r.map((x) => x.charge) },
-        { label: "Mass", values: r.map((x) => x.mass) },
-        { label: "Location", values: r.map((x) => x.where.replace("electron cloud", "cloud")) },
-      ],
-    };
-  }
-  return {
-    title: "Atoms and ions built",
-    corner: "Atom or ion",
-    columns: atoms.map(isotopeText),
-    rows: [
-      { label: "Protons", values: atoms.map((c) => String(c.p)) },
-      { label: "Neutrons", values: atoms.map((c) => String(c.n)) },
-      { label: "Electrons", values: atoms.map((c) => String(c.e)) },
-      { label: "Charge", values: atoms.map((c) => signed(chargeOf(c))), strong: true },
-    ],
-  };
-}
 
 const th = "border border-slate-300 bg-slate-100 px-2 py-1.5 text-left font-semibold";
 const td = "border border-slate-300 px-2 py-1.5";
@@ -212,17 +182,5 @@ export function AtomNotebook({ steps, bench, onClose }: { steps: readonly LabSte
         )}
       </div>
     </aside>
-  );
-}
-
-/** The room's computer, up close: the same tables. */
-export function ComputerPage({ steps, bench }: { steps: readonly LabStep[]; bench: Bench }) {
-  const atoms = atomsBuilt(steps, bench);
-  const second = bench.done.includes("identity");
-  return (
-    <div style={{ width: SCREEN_W, height: SCREEN_H }} className="flex flex-col overflow-hidden rounded-[3px] bg-white font-sans text-slate-900 select-none" data-testid="results-screen">
-      <p className="bg-brand-600 px-5 py-2.5 text-lg font-semibold tracking-wide text-white">{second ? "Atoms and ions built" : "Subatomic particles"}</p>
-      <div className="flex-1 overflow-hidden px-5 pt-4">{second ? <AtomTable atoms={atoms.slice(-8)} /> : <ParticleTable bench={bench} />}</div>
-    </div>
   );
 }

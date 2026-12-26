@@ -4,16 +4,18 @@ import { useEffect, useRef } from "react";
 import { primaryButtonClass, smallSecondaryButtonClass } from "@/app/ui/form-styles";
 import { MOST, NAMES, PARTICLES, type Counts, type Particle } from "@/lib/labs/atomic-structure/atoms";
 import { COLORS } from "./atom-model";
+import type { displaysOf } from "./builder";
 
 /**
- * Under the builder: how many of each particle there are, with − and + for
- * each (hold one down to go faster). Clicking a dish on the bench adds one
- * too. `goal`: what the task asks for, shown under each count.
+ * Under the atom: how many of each particle there are, with − and + for
+ * each (hold one down to go faster). Dragging one from
+ * its pad, or clicking the pad, adds one too. `goal`: what the task asks for, shown under each count.
  */
 export function ParticleControls({
   counts,
   goal,
   locked,
+  displays,
   onChange,
   cloud,
   onCloud,
@@ -24,6 +26,8 @@ export function ParticleControls({
   counts: Counts;
   goal: Counts | null;
   locked: boolean;
+  /** What the hologram's displays say: on a phone the open card covers them, so they're here too. */
+  displays: ReturnType<typeof displaysOf>;
   /** Says whether it happened (holding a button stops when it doesn't). */
   onChange: (what: Particle, by: 1 | -1) => boolean;
   cloud: boolean;
@@ -34,7 +38,7 @@ export function ParticleControls({
   onClear: (() => void) | null;
 }) {
   return (
-    <div className="rounded-xl bg-white/92 px-3 py-2.5 shadow-lg ring-1 ring-slate-200" data-testid="live-controls" data-lab-overlay>
+    <div className="rounded-xl bg-white/92 px-3 py-2.5 max-sm:py-2 shadow-lg ring-1 ring-slate-200" data-testid="live-controls" data-lab-overlay>
       <div className="flex items-start justify-center gap-4 max-sm:justify-between max-sm:gap-1">
         {PARTICLES.map((what) => (
           <div key={what} className="text-center" role="group" aria-label={NAMES[what].many}>
@@ -59,18 +63,31 @@ export function ParticleControls({
           </div>
         ))}
       </div>
-      <div className="mt-2 flex flex-wrap items-center justify-center gap-2">
+      {locked && (
+        <dl className="mt-1.5 grid grid-cols-[1fr_1.5fr_1fr] gap-1 rounded-lg bg-slate-50 px-2 py-1 text-center text-xs sm:hidden" data-testid="phone-displays">
+          {(["mass", "name", "charge"] as const).map((k) => (
+            <div key={k}>
+              <dt className="text-slate-600">{{ mass: "Mass", name: "Element", charge: "Charge" }[k]}</dt>
+              <dd className="text-sm font-semibold text-slate-900">
+                {displays[k] ? `${displays[k].value}${k === "mass" ? " amu" : ""}` : "off"}
+                {displays[k]?.change && <span className="text-amber-900"> ({displays[k].change})</span>}
+              </dd>
+            </div>
+          ))}
+        </dl>
+      )}
+      <div className={`mt-2 flex flex-wrap items-center justify-center gap-2 ${locked ? "max-sm:hidden" : ""}`}>
         <button type="button" onClick={onCloud} className={smallSecondaryButtonClass} data-testid="toggle-cloud">
           {cloud ? "Show shells" : "Show cloud"}
         </button>
         {onCloseUp && (
-          <button type="button" onClick={onCloseUp} className={smallSecondaryButtonClass} data-testid="close-up">
+          <button type="button" onClick={onCloseUp} className={`${smallSecondaryButtonClass} max-sm:hidden`} data-testid="close-up">
             Look closer
           </button>
         )}
         {onClear && (
           <button type="button" onClick={onClear} className={smallSecondaryButtonClass} data-testid="clear">
-            Empty the builder
+            Clear the table
           </button>
         )}
         {onCheck && (

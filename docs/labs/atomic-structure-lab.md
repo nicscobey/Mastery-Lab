@@ -6,7 +6,7 @@ has no database part, and students can't open it (`docs/review/new-labs.md`). It
 
 ## What it's for
 
-Students build atoms from protons, neutrons and electrons on the lab bench
+Students build atoms from protons, neutrons and electrons on a hologram table
 and see what each particle decides. By the end they can:
 
 1. Give the charge, the mass (about 1 or about 0 amu) and the location of
@@ -27,12 +27,13 @@ day 2, which has its own mini-lab). It stops at calcium (element 20).
 
 ## The bench
 
-One apparatus, the **atom builder**: a round window with the model atom in
-it, and three displays, for mass, element and charge. In front of it are
-three dishes: protons, neutrons, electrons. Clicking a dish adds one;
-− and + under the builder add and take away. The displays show **in gold
-what the last particle changed**. The atom can be shown with shells (as in
-the class notes) or as an electron cloud.
+The atom floats in the light over a **hologram table** (`hologram-table.md`),
+under three displays: mass, element and charge. Along the front are three
+pads: protons, neutrons, electrons. Students drag a particle into the light,
+drag one out to take it away, and drag the space around the atom to turn it.
+Clicking a pad, or − and +, does the same. The displays show **in gold what
+the last particle changed**. The atom can be shown with shells (as in the
+class notes) or as an electron cloud.
 
 Salty says out loud that the model is not to scale.
 
@@ -75,8 +76,7 @@ Rules it follows:
 - `lib/labs/atomic-structure/`: `atoms.ts` and `mass.ts` (the chemistry), `steps.ts` (the
   run, as data), `model.ts` (the bench), `guide.ts` (Salty's script), tests.
 - `app/ui/labs/atomic-structure/`: the scene, the cards, the notebook, the
-  report and `atom-lab.tsx`, the page. All on the shared shell; no shared
-  file was changed.
+  report and `atom-lab.tsx`, the page. All on the shared shell.
 
 ## Before it can go in the app
 

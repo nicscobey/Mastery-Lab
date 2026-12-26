@@ -329,7 +329,7 @@ function mysterySteps(seed: number): LabStep[] {
       say: [],
       load: write,
       task: "Mystery 2 of 7: write the notation",
-      line: focused("The displays are off. Use the particle counts under the builder."),
+      line: focused("The displays are off. Use the particle counts at the bottom."),
       ask: "Write this atom's notation.",
       card: { show: "write" },
       off: ["mass", "name", "charge"],
@@ -354,7 +354,7 @@ function mysterySteps(seed: number): LabStep[] {
       load: atom,
       task: "Mystery 4 of 7: find the isotope",
       line,
-      ask: `Neutral ${atomName}-${massNumber(atom)} is in the builder.`,
+      ask: `Neutral ${atomName}-${massNumber(atom)} is on the table.`,
       fields: [
         {
           id: "isotope",
@@ -387,7 +387,7 @@ function mysterySteps(seed: number): LabStep[] {
       load: { p: 10, n: 10, e: 10 },
       task: "Mystery 6 of 7: find the isoelectronic one",
       line,
-      ask: "Neutral neon is in the builder.",
+      ask: "Neutral neon is on the table.",
       fields: [
         {
           id: "same",
@@ -410,7 +410,7 @@ function mysterySteps(seed: number): LabStep[] {
       load: { p: 9, n: 10, e: 9 },
       task: "Mystery 7 of 7: predict what changes",
       line,
-      ask: "Neutral fluorine is in the builder.",
+      ask: "Neutral fluorine is on the table.",
       fields: [
         {
           id: "why",
@@ -454,14 +454,14 @@ export function makeSteps(seed: number): LabStep[] {
     {
       id: "proton",
       part: "particles",
-      say: [],
+      say: [show("Three displays float over the light: mass, element and charge. Mass is in amu, atomic mass units, because grams are far too big for one particle.")],
       load: { p: 0, n: 0, e: 0 },
       goal: { p: 1, n: 0, e: 0 },
       task: "Add one proton",
-      line: show("Click the dish of protons to add one. Then watch the three displays: mass, element and charge. Mass is in amu, atomic mass units, because grams are far too big for one particle.", "protons"),
+      line: show("Take a proton from its pad, drag it into the light and let go. Then read the displays.", "protons"),
       then: [show("The proton went to the center of the atom, called the nucleus. The region around the nucleus is the electron cloud.")],
     },
-    { id: "proton-card", part: "particles", say: [], task: "Record what the proton did", line: focused("Fill in the card. The gold numbers on the displays show what that one proton changed."), ask: "What did the proton do?", fields: particleFields("p") },
+    { id: "proton-card", part: "particles", say: [], task: "Record what the proton did", line: focused("Fill in the card. The gold on the displays shows what that one proton changed."), ask: "What did the proton do?", fields: particleFields("p") },
     { id: "neutron", part: "particles", say: [], goal: { p: 1, n: 1, e: 0 }, task: "Add one neutron", line: show("Now add one neutron, and watch the displays again.", "neutrons") },
     { id: "neutron-card", part: "particles", say: [], task: "Record what the neutron did", line: focused("Record only what the neutron changed."), ask: "What did the neutron do?", fields: particleFields("n") },
     { id: "electron", part: "particles", say: [], goal: { p: 1, n: 1, e: 1 }, task: "Add one electron", line: show("Now one electron. See where it goes this time.", "electrons") },
@@ -482,7 +482,7 @@ export function makeSteps(seed: number): LabStep[] {
       ],
     },
     // ------------------------------------------------ which element
-    { id: "same-neutron", part: "element", say: [], goal: { p: 1, n: 2, e: 1 }, task: "Add one neutron and watch the element's name", line: show("The builder says this is hydrogen. What decides that? Try one more neutron.", "neutrons") },
+    { id: "same-neutron", part: "element", say: [], goal: { p: 1, n: 2, e: 1 }, task: "Add one neutron and watch the element's name", line: show("The display says this is hydrogen. What decides that? Try one more neutron.", "neutrons") },
     { id: "same-electron", part: "element", say: [], goal: { p: 1, n: 2, e: 2 }, task: "Add one electron and watch the name", line: show("Heavier, but still hydrogen. Now try one more electron.", "electrons") },
     { id: "new-proton", part: "element", say: [], goal: { p: 2, n: 2, e: 2 }, task: "Add one proton and watch the name", line: show("Still hydrogen, with a charge now. Last try: one more proton.", "protons") },
     {
@@ -513,7 +513,7 @@ export function makeSteps(seed: number): LabStep[] {
       gold: true,
       task: "Build neutral lithium: 3 protons, 4 neutrons, 3 electrons",
       line: focused("Build neutral lithium. Watch where the third electron goes."),
-      then: [show("The first shell was full with 2, so the third electron started a second shell."), show("The electrons in the outermost shell are the valence electrons. They're glowing gold: lithium has 1."), show("The rings are for counting. Real electrons don't travel in circles, so press Show cloud any time for a truer picture.")],
+      then: [show("The first shell was full with 2, so the third electron started a second shell."), show("The electrons in the outermost shell are the valence electrons. They're glowing gold: lithium has 1."), show("The rings are for counting. Drag the space around the atom to turn it. Real electrons don't travel in circles, so press Show cloud any time for a truer picture.")],
     },
     { id: "beryllium", part: "shells", say: [], goal: BE, task: "Build neutral beryllium: 4 protons, 5 neutrons, 4 electrons", line: focused("One of each more, and you have beryllium. I've turned the gold off.") },
     {
@@ -583,7 +583,7 @@ export function makeSteps(seed: number): LabStep[] {
       card: { show: "write" },
       off: ["mass", "charge"],
       task: "Write aluminum's notation",
-      line: focused("Now the other way around. Here's an atom of aluminum. Use the counts under the builder to write its notation."),
+      line: focused("Now the other way around. Here's an atom of aluminum. Use the counts at the bottom to write its notation."),
       ask: "Fill in the numbers for this atom.",
       fields: notationFields(AL, false),
     },
@@ -596,7 +596,7 @@ export function makeSteps(seed: number): LabStep[] {
       card: { show: "write" },
       off: ["mass", "charge"],
       task: "Write argon's notation",
-      line: focused("This is an atom of argon. Write its notation from the counts under the builder."),
+      line: focused("This is an atom of argon. Write its notation from the counts at the bottom."),
       ask: "Fill in the numbers for this atom.",
       fields: notationFields(AR40, false),
     },
@@ -630,7 +630,7 @@ export function makeSteps(seed: number): LabStep[] {
       part: "isotopes",
       say: [],
       task: "Compare carbon-12 and carbon-14",
-      line: focused("Carbon-12 had 6 neutrons. Carbon-14 is in the builder now. Compare them."),
+      line: focused("Carbon-12 had 6 neutrons. Carbon-14 is on the table now. Compare them."),
       ask: "Compare neutral C-12 and C-14.",
       fields: [
         {
@@ -755,7 +755,7 @@ export function makeSteps(seed: number): LabStep[] {
       part: "isotopes",
       say: [],
       task: "Tell mass number and atomic mass apart",
-      line: focused("The builder has one atom of boron-11. Its mass number is 11."),
+      line: focused("The table has one atom of boron-11. Its mass number is 11."),
       ask: "Boron-11's mass number is 11. Boron's atomic mass is 10.81 amu.",
       fields: [
         {
@@ -778,7 +778,7 @@ export function makeSteps(seed: number): LabStep[] {
       say: [happy(ANOTHER)],
       load: CL37,
       task: "Find an atom's mass number",
-      line: focused("One atom of chlorine-37 is in the builder."),
+      line: focused("One atom of chlorine-37 is on the table."),
       ask: "Chlorine's atomic mass is 35.45 amu.",
       fields: [
         {
