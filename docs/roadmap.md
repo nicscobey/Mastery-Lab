@@ -1799,11 +1799,17 @@ view and leave alerts.
 Students build an answer instead of typing one; randomized starting values;
 predictions locked before results; grade the steps, not just the result.
 
-- Atomic structure: atom/ion builder, orbital diagram filler, spectral line matcher
-- Bonding: Lewis structure builder, 3D molecular shape builder, polarity/dipole marker
-- Reactions: before/after particle diagrams, equation balancer with atom counters, beaker ion sorter (net ionic)
-- Stoichiometry: dimensional analysis chain builder, make-a-solution (molarity) sim
-- Gases: piston P/V/T sim, plot-and-fit (extrapolate to absolute zero)
+**First versions are together on one branch, for teachers' Preview only:** `docs/review/new-labs.md`.
+
+- Atomic structure: atom/ion builder (first version: `docs/labs/atomic-structure-lab.md`), orbital diagram filler, spectral line matcher
+- Bonding: Lewis structure builder, 3D molecular shape builder and polarity/dipole marker (first version: `docs/labs/molecule-lab.md`)
+- Reactions: before/after particle diagrams, equation balancer with atom counters (first version: `docs/labs/balancing-lab.md`),
+  beaker ion sorter, net ionic (first version: `docs/labs/ionic-equations-lab.md`), single replacement and the
+  activity series (first version: `docs/labs/activity-series-lab.md`)
+- Stoichiometry: dimensional analysis chain builder (moles, particles and mass, first version:
+  `docs/labs/mole-conversions-lab.md`), making salt (first version: `docs/labs/stoichiometry-lab.md`),
+  make-a-solution (molarity) sim
+- Gases: piston P/V/T sim (first version: `docs/labs/gas-laws-lab.md`), plot-and-fit (extrapolate to absolute zero)
 - Energy: heating curve sketcher, energy diagram builder (with catalyst path)
 - Equilibrium/acids-bases: Le Chatelier predict-then-watch, ICE table builder, titration curve sketcher
 - Lab skills: read-the-glassware (meniscus/balance readings with sig figs)

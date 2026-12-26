@@ -6,6 +6,7 @@
 // per-class switch yet). Coming-soon labs are shown to teachers only.
 
 import type { SubjectId } from "@/lib/school-year";
+import { FIRST_VERSIONS } from "./first-versions";
 
 export type LabStatus = "available" | "coming_soon";
 export type LabMode = "guided" | "free_play";
@@ -89,6 +90,7 @@ export const LABS: LabInfo[] = [
     ],
     picture: { from: "from-amber-500", to: "to-slate-500", emoji: "⚖️" },
   },
+  ...FIRST_VERSIONS,
   {
     id: "boyles-law",
     subject: "chemistry",

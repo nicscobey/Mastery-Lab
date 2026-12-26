@@ -46,6 +46,11 @@ No migration, no scoring change.
 - **One question:** full credit for a percent error with one significant
   figure (0.1 %)? Recommended: yes, under 1 %.
 
+# Balancing equations lab, first version (Dec 25, 2026): to try, not in the app
+
+Branch `claude/project-thread-122qdm`. Review and hand test:
+`docs/review/balancing-lab.md`.
+
 # The density lab, brought up to titration (Dec 24, 2026): live in Preview
 
 Branch `claude/project-thread-lnge41`. Review and hand test:
