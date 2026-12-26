@@ -3,7 +3,7 @@
 import { RoundedBox } from "../shell/stage/rounded-box";
 import * as THREE from "three";
 import { TANK } from "@/lib/labs/guided/tank";
-import { PROJECTOR } from "../shell/hologram/layout";
+import { PROJECTOR } from "../shell/hologram/places";
 import type { Pen } from "../shell/hologram/particles";
 
 // What the labs with a solution in the light share: where the tank is, the

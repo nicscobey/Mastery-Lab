@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import type { Particle } from "@/lib/labs/atomic-structure/atoms";
 import { padPlaces } from "../shell/hologram/pad";
-import { PROJECTOR } from "../shell/hologram/layout";
+import { PROJECTOR } from "../shell/hologram/places";
 
 // Where everything is on the hologram table (its top is y = 0), and the
 // model atom's own sizes. Meters. No React.

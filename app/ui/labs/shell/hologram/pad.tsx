@@ -5,7 +5,7 @@ import { useEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
 import { usePick } from "../pick";
 import { haloMaterial, useMade } from "./light";
-import { PROJECTOR } from "./layout";
+import { PROJECTOR } from "./places";
 
 // A pad: where a hologram's pieces come from. It floats just over the
 // table's near edge, a few of its pieces drifting over it, its name in

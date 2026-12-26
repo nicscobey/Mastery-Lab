@@ -7,7 +7,7 @@ import { grab } from "../stage/grab";
 import { follow } from "./follow";
 import { emptyHands, hands } from "./hands";
 import { padTop } from "./pad";
-import { PROJECTOR } from "./layout";
+import { PROJECTOR } from "./places";
 import { turnByHand } from "./turntable";
 
 // Working on a hologram by hand, the same in every lab: drag a piece from

@@ -4,7 +4,7 @@ import { useFrame } from "@react-three/fiber";
 import { useRef } from "react";
 import * as THREE from "three";
 import { hands } from "./hands";
-import { PROJECTOR } from "./layout";
+import { PROJECTOR } from "./places";
 import { padTop } from "./pad";
 
 /** A thing from a pad (a strip of metal, a beaker) while it's in the student's hand, and on its way home if it's let go too soon. Goes inside HologramTable. */

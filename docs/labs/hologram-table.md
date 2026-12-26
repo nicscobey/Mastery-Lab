@@ -27,7 +27,7 @@ bench.) Real equipment can stand on the table too: `mole-conversions/table.tsx`.
 | `readouts.tsx` | `Readouts`: the displays that float over the light. A null value is switched off, because it's the question. |
 | `room.tsx` | `HOLOGRAM_PLACE`: the dark room, and where Salty stands. Pass it to `LabStage` as `place`. |
 | `light.ts` | The glowing materials and their shared clock. |
-| `layout.ts` | Sizes and places. |
+| `places.ts` | Sizes and places. |
 | `screen.ts` | `HOLO_CSS`: dark glass cards and buttons, for anything inside `.lab-holo`. |
 
 ## Rules

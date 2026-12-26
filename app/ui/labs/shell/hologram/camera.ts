@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import type { CameraGoal, OrbitLimits } from "../camera-rig";
-import { PROJECTOR } from "./layout";
+import { PROJECTOR } from "./places";
 import { padPlaces } from "./pad";
 
 // Where the student stands at the hologram table, the same in every lab: the

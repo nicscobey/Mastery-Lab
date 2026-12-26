@@ -9,7 +9,7 @@ import type { Stage } from "@/lib/labs/ions/stage";
 import { reducedMotion } from "../guided/parts";
 import { TANK_AT, TANK_SCALE, TANK_SIZE, drawIon, isJoined } from "../guided/things";
 import { hands } from "../shell/hologram/hands";
-import { PROJECTOR } from "../shell/hologram/layout";
+import { PROJECTOR } from "../shell/hologram/places";
 import { HoloParticles, type Mark, type Pen } from "../shell/hologram/particles";
 import { HologramTank } from "../shell/hologram/tank";
 import { turnWithTable } from "../shell/hologram/turntable";

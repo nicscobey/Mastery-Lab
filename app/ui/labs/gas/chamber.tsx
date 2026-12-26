@@ -9,7 +9,7 @@ import { reducedMotion } from "../guided/parts";
 import { TANK_AT, TANK_SIZE, glows } from "../guided/things";
 import { HoloArrows, type Arrow } from "../shell/hologram/arrows";
 import { hands } from "../shell/hologram/hands";
-import { PROJECTOR } from "../shell/hologram/layout";
+import { PROJECTOR } from "../shell/hologram/places";
 import { useMade } from "../shell/hologram/light";
 import { HoloParticles, type Mark, type Pen } from "../shell/hologram/particles";
 import { HologramTank, glassMaterial } from "../shell/hologram/tank";

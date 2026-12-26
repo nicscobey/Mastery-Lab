@@ -8,7 +8,7 @@ import type { Stage } from "@/lib/labs/metals/stage";
 import { RADIUS, crossing, settled, step, viewOf, type Particle, type Trade } from "@/lib/labs/metals/surface";
 import { reducedMotion } from "../guided/parts";
 import { hands } from "../shell/hologram/hands";
-import { PROJECTOR } from "../shell/hologram/layout";
+import { PROJECTOR } from "../shell/hologram/places";
 import { HoloParticles, type Mark, type Pen } from "../shell/hologram/particles";
 import { HologramTank } from "../shell/hologram/tank";
 import { turnWithTable } from "../shell/hologram/turntable";

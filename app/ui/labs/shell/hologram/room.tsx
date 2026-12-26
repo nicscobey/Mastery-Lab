@@ -3,7 +3,7 @@
 import * as THREE from "three";
 import { periodicTableTexture } from "../stage/textures";
 import { HOLO, beamMaterial, useMade } from "./light";
-import { PROJECTOR, RAIL } from "./layout";
+import { PROJECTOR, RAIL } from "./places";
 
 // Where the hologram table stands: the lab with its lights down, so light is
 // what you see. A few flat, unlit surfaces, far cheaper than the bright room.

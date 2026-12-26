@@ -10,7 +10,7 @@ import type { Target } from "../guided/kit";
 import { HotPlate, READOUTS_AT, TANK_AT, glows } from "../guided/things";
 import { Carried } from "../shell/hologram/carried";
 import { hands } from "../shell/hologram/hands";
-import { PROJECTOR } from "../shell/hologram/layout";
+import { PROJECTOR } from "../shell/hologram/places";
 import { HologramPad, padPlaces, padTop } from "../shell/hologram/pad";
 import { Readouts } from "../shell/hologram/readouts";
 import { HologramTable } from "../shell/hologram/table";

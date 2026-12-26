@@ -5,7 +5,7 @@ import type { Bench } from "@/lib/labs/atomic-structure/model";
 import { hands } from "../shell/hologram/hands";
 import { HologramPad } from "../shell/hologram/pad";
 import { Readouts } from "../shell/hologram/readouts";
-import { PROJECTOR } from "../shell/hologram/layout";
+import { PROJECTOR } from "../shell/hologram/places";
 import { HologramTable } from "../shell/hologram/table";
 import { HologramSpace, useWorkspace } from "../shell/hologram/workspace";
 import { AtomModel, COLORS, shapeOf, useParticles } from "./atom-model";

@@ -2,7 +2,7 @@ import { useThree, type ThreeEvent } from "@react-three/fiber";
 import { useEffect, useMemo } from "react";
 import * as THREE from "three";
 import { follow, letGo } from "./follow";
-import { PROJECTOR } from "./layout";
+import { PROJECTOR } from "./places";
 
 // The table turning, and the hologram over it: one turn for both, so what's
 // drawn always goes round with the table. Students drag the table's top or

@@ -6,7 +6,7 @@ import * as THREE from "three";
 import { usePick } from "../pick";
 import { SALTY_LAYER } from "../stage/layers";
 import { HOLO, beamMaterial, haloMaterial, holoClock, setLight, useMade } from "./light";
-import { PROJECTOR, RAIL, TABLE } from "./layout";
+import { PROJECTOR, RAIL, TABLE } from "./places";
 import { runTurntable, turntable, useTurnTable } from "./turntable";
 
 // The hologram table: where every lab shows what's too small to see (atoms,

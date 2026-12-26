@@ -7,7 +7,7 @@ import { molesOf, particlesOf, sci, three, SUBSTANCES, type SubstanceId } from "
 import { reducedMotion } from "../guided/parts";
 import { TANK_AT } from "../guided/things";
 import { HOLO, useMade } from "../shell/hologram/light";
-import { PROJECTOR } from "../shell/hologram/layout";
+import { PROJECTOR } from "../shell/hologram/places";
 import { HoloParticles, type Pen } from "../shell/hologram/particles";
 import type { Readout } from "../shell/hologram/readouts";
 import { glassMaterial } from "../shell/hologram/tank";
