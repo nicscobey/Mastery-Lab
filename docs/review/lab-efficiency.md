@@ -80,9 +80,7 @@ already sat in exactly the same place and flickered.
 
 - Nothing inside `StaticGroup` may move, change or be clicked, and lights go
   outside it (it refuses them).
-- Use `RoundedBox` from `shell/stage/rounded-box`, not drei's. The gas,
-  balancing, ionic equations and activity series scenes still use drei's:
-  their files are being changed for the hologram table.
+- Use `RoundedBox` from `shell/stage/rounded-box`, not drei's. Every lab does now.
 - Props of `LabStage` and `Room` are unchanged.
 
 ## Checks

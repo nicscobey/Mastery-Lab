@@ -119,3 +119,22 @@ changed.
   and moles to mass by keyboard; dragging a scoop, and turning the table.
 - **Not checked:** dragging with a finger, Safari, a real phone or iPad, speed
   on a real computer, real students, a screen reader.
+
+## Joined with the faster labs and the new arms (Dec 26)
+
+- Branch `labs-joined`: `claude/project-thread-l0fwt2` (42ca01c9), then
+  `first-person-arms`, then `hologram-guided`. No migration.
+- The moved labs use the shared `RoundedBox`. The hologram table's room is a
+  few flat surfaces of its own, so it doesn't use `StaticGroup`.
+- `shell/hologram/layout.ts` is now `places.ts`: Next.js took the name for a
+  page layout, which failed the typecheck.
+- Pieces drawn a frame on Low (the limit in `e2e/41` is 500): atomic
+  structure 71, metals 70, redox 70, molecules 76, ionic equations 80, gas
+  laws 84, balancing 104, mole conversions 113. Stoichiometry, on its bench, 275.
+- Checked in the cloud: typecheck, lint, 1,309 unit tests, the production
+  build; whole guided runs of all eight labs in Chrome; the checks of
+  `e2e/39-first-version-labs`, on the demo page; dragging with a finger in
+  metals and atomic structure; pictures of titration's and density's arms.
+- **Not run:** the app's own browser tests (they need a local Supabase, which
+  the cloud couldn't download) and the database suite. GitHub runs both on a
+  push, except the 3D lab specs, which need the Mac.
