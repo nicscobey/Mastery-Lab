@@ -1,5 +1,7 @@
 # Teacher Home holds still at weekends, and two steadier tests
 
+**Live since Dec 25, 2026** (`93ff920d`).
+
 Branch `claude/project-thread-en1ulm`, from `main` (`3c00da3a`). No migration,
 no change to scores or permissions.
 

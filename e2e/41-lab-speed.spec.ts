@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { FIRST_VERSIONS } from "../lib/labs/first-versions";
 import { authFile } from "./seed-data";
 
 // A speed check for every lab (docs/labs/unified-lab-ux.md: load time and
@@ -9,7 +10,7 @@ import { authFile } from "./seed-data";
 // a lab that got much slower, not to grade this computer: a busy machine
 // makes them fail (then rerun when it's quiet).
 
-const LABS = ["titration", "density"];
+const LABS = ["titration", "density", ...FIRST_VERSIONS.map((l) => l.id)];
 /** Enter → Start ready (the test server builds pages as they're first opened, so it's slower than the real site). */
 const LOAD_LIMIT_MS = 60_000;
 const FREEZE_LIMIT_MS = 1500;

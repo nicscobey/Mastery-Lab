@@ -7,7 +7,7 @@ import { getDensityAttempt, handInDensityAttempt, startDensityAttempt, type Dens
 import type { LabAccess } from "@/lib/labs/access";
 import { currentTask, openingSaid, resolve } from "@/lib/labs/core/guide";
 import { isRefused, type ModelEvent } from "@/lib/labs/core/model";
-import { BALANCE, CYLINDER, type MetalId } from "@/lib/labs/density/constants";
+import { BALANCE, CYLINDER, LAB_VERSION, type MetalId } from "@/lib/labs/density/constants";
 import { DENSITY_GUIDE, asLine, type DensitySnapshot } from "@/lib/labs/density/guide";
 import { benchAtStep } from "@/lib/labs/density/jump";
 import { balanceShows, check, densityModel, initialBench, levelML, type Action, type Bench, type Refusal, type VolumeField } from "@/lib/labs/density/model";
@@ -499,7 +499,7 @@ export default function DensityLab({ access }: { access: LabAccess }) {
       const text = typeof answers[c.id] === "string" ? (answers[c.id] as string) : "";
       const was = next[c.id] ?? NO_CHECK;
       if (was.locked || text.trim() === "" || text === was.lastText) continue;
-      const found = checkAnswer(c.id, bench.rows, answers);
+      const found = checkAnswer(c.id, bench.rows, answers, labVersion.current);
       const tries = was.tries + 1;
       next[c.id] = { tries, right: found.right, locked: found.right || tries >= MAX_CHECKS, off: found.off, lastText: text };
       evs.push({ type: "answer_checked", detail: { id: c.id, right: found.right } });
@@ -511,6 +511,8 @@ export default function DensityLab({ access }: { access: LabAccess }) {
   // ---------------------------------------------------------------- saving and resuming
   const syncNow = useRef<SyncSnapshot | null>(null);
   const attemptId = useRef<string | null>(null);
+  // A resumed attempt is checked by the rubric it will be scored with.
+  const labVersion = useRef<string>(LAB_VERSION);
   useEffect(() => {
     syncNow.current = { events, trials: bench.rows, answers, resume: resumeOf(bench, { beakerML, briefing, checks }) };
   });
@@ -537,6 +539,7 @@ export default function DensityLab({ access }: { access: LabAccess }) {
     setReportOpen(false);
     setResumed(false);
     setSavedRun(false);
+    labVersion.current = LAB_VERSION;
   };
   /** A saved attempt from the server: the bench, the table, the answers and the log as they were left. */
   const applySaved = (saved: SavedDensityAttempt) => {
@@ -555,6 +558,7 @@ export default function DensityLab({ access }: { access: LabAccess }) {
     setHandInError(null);
     setResumed(saved.events.length > 0);
     attemptId.current = saved.attemptId;
+    labVersion.current = saved.labVersion;
     setSavedRun(true);
     saver.connect(saved, () => syncNow.current!);
   };

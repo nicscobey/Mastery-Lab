@@ -259,3 +259,34 @@ It stays **Coming soon** to students until Nic has hand-tested it.
    limiting-reactant question is the heart of the lab.
 6. **Squeezes are over the click budget** on purpose (adding slowly is
    the skill), softened by press-and-hold.
+
+## The playable version (Dec 25, 2026)
+
+Built on the pure core above, in the shared room. It follows Nic's Unit 7
+notes (mole tables, limiting reactants, percent yield) and the rules from
+Nic's lessons: show it, do it together, then alone; help tells and names the
+actual mistake; arrows run from each number to where it's used next. It's
+Coming soon in the lab list, for a teacher's Preview only.
+
+| Part | At the bench | On the card |
+|---|---|---|
+| 1 Weigh | goggles, empty dish, 1.5 to 2.5 g of powder | mass of the powder |
+| 2 Predict | | worked example (5.60 g N₂ to 6.81 g NH₃) in a Before, Change, After table, one step at a time, each followed by the same step with the student's own numbers: the theoretical yield; then why the two masses differ |
+| 3 React | add acid until the fizzing stops, then two squeezes more | a live mole table; what would more of each one do? |
+| 4 Limiting reactant | | worked example (0.200 mol N₂, 0.450 mol H₂); then the student's own, and the HCl left over |
+| 5 Dry | heat, cool, weigh, and again until two weighings agree | |
+| 6 Percent yield | | actual yield, worked example, percent yield; what damp or spattered salt does to it |
+| 7 On your own | | three problems with new reactions, eight answers, one check each; after a miss, another one like it, and the better one counts |
+
+- The powder is NaHCO₃ (1 : 1) or Na₂CO₃ (1 : 2), by seed. The three
+  problems at the end also vary by seed.
+- **Different from the design above:** the prediction comes before the
+  reaction, not after the last weighing. The score is the eight answers in
+  part 7, not the rubric out of 100 (`scoring.ts` is unused here). No
+  technique points.
+- Heating and cooling run at 10 times real speed, and the screen says so.
+- The dish is glazed blue inside, so white powder and salt show up.
+- Files: `lib/labs/stoichiometry/{chem,lesson,run,lab-guide}.ts` and
+  `app/ui/labs/stoichiometry/`. No shared lab file changed.
+- Before it goes in the app: Nic's changes, saving to the server, points,
+  the lab list, teacher results.

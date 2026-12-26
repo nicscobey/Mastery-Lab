@@ -11,10 +11,14 @@ import type { Row } from "./model";
 // 1.1.0 (2026-12-15): "Eye level" (5 points) became "Fill level": reading
 // at eye level is now one click, so it can't be missed. Attempts started on
 // lab version 1.0.0 are still scored by 1.0.0 (only new attempts change).
-export const SCORING_VERSION = "1.1.0";
+// 1.2.0 (2026-12-25, Nic): a percent error under 1 % gets full credit with
+// one significant figure (0.1 %). Attempts started on 1.1.0 keep 1.1.0.
+export const SCORING_VERSION = "1.2.0";
 
 /** The rubric version for an attempt, from the lab version it was started on. */
-export const scoringVersionFor = (labVersion: string) => (labVersion === "1.0.0" ? "1.0.0" : SCORING_VERSION);
+export const scoringVersionFor = (labVersion: string) => (["1.0.0", "1.1.0"].includes(labVersion) ? labVersion : SCORING_VERSION);
+/** From 1.2.0, one significant figure is enough for a percent error under 1 %. */
+const oneFigureCounts = (labVersion: string) => !["1.0.0", "1.1.0"].includes(scoringVersionFor(labVersion));
 
 export type AnswerValue = string | number | null;
 /** What scoring reads: the log, the data table, and the answers by id. */
@@ -89,7 +93,7 @@ export type Kind = "volume" | "density" | "percent";
 const UNITS: Record<Kind, string[]> = { volume: VOLUME_UNITS, density: DENSITY_UNITS, percent: PERCENT_UNITS };
 
 /** Is a typed answer right against the expected value: the number, the unit, and the precision. */
-export function judge(text: AnswerValue, expected: number | null, kind: Kind): { number: boolean; unit: boolean; precision: boolean } {
+export function judge(text: AnswerValue, expected: number | null, kind: Kind, labVersion: string = LAB_VERSION): { number: boolean; unit: boolean; precision: boolean } {
   const a = typeof text === "string" ? parseAnswer(text) : null;
   if (!a || expected === null) return { number: false, unit: false, precision: false };
   // Right within the lab's leeway, or right as rounded to the precision the
@@ -98,7 +102,9 @@ export function judge(text: AnswerValue, expected: number | null, kind: Kind): {
   const rounding = 0.5 * 10 ** -decimals(a.digits);
   const number = Math.abs(a.value - expected) <= Math.max(leeway, rounding) + 1e-9;
   const unit = UNITS[kind].includes(a.unit);
-  const precision = kind === "volume" ? decimals(a.digits) === 1 : kind === "density" ? sigFigs(a.digits) === 3 : [2, 3].includes(sigFigs(a.digits));
+  // Close enough itself, not only once rounded: "1 %" isn't one good figure for 0.6 %.
+  const oneFigure = kind === "percent" && oneFigureCounts(labVersion) && expected < 1 && sigFigs(a.digits) === 1 && Math.abs(a.value - expected) <= leeway + 1e-9;
+  const precision = kind === "volume" ? decimals(a.digits) === 1 : kind === "density" ? sigFigs(a.digits) === 3 : oneFigure || [2, 3].includes(sigFigs(a.digits));
   return { number, unit, precision };
 }
 
@@ -174,7 +180,7 @@ export function scoreAttempt(record: DensityRecord, r: { metal: MetalId }, labVe
   let style = 0;
   const mark = (id: string, expected: number | null, kind: Kind, points: number, name: string) => {
     const text = record.answers[id] ?? null;
-    const j = judge(text, expected, kind);
+    const j = judge(text, expected, kind, labVersion);
     if (!j.number) calc.push({ why: `${name}: ${typeof text === "string" && parseAnswer(text) ? "the number is off" : "no answer"}`, points });
     // Units and sig figs are earned by an answer that has them: a blank has neither.
     if (!j.unit || !j.precision) style += 1;
@@ -200,7 +206,7 @@ export const CALCULATIONS: { id: string; label: string; kind: Kind; hint: string
   ...[0, 1, 2].map((n) => ({ id: ANSWER_IDS.volume(n), label: `Volume of sample ${n + 1}`, kind: "volume" as Kind, hint: "Final minus initial, to 0.1 mL." })),
   ...[0, 1, 2].map((n) => ({ id: ANSWER_IDS.density(n), label: `Density of sample ${n + 1}`, kind: "density" as Kind, hint: "Mass ÷ volume, to 3 significant figures, with its unit." })),
   { id: ANSWER_IDS.average, label: "Average density", kind: "density", hint: "The mean of your three densities, to 3 significant figures." },
-  { id: ANSWER_IDS.percentError, label: "Percent error", kind: "percent", hint: "|yours − the table's| ÷ the table's × 100, for the metal you named, to 2 significant figures." },
+  { id: ANSWER_IDS.percentError, label: "Percent error", kind: "percent", hint: "|yours − the table's| ÷ the table's × 100, for the metal you named, to 2 significant figures. Under 1 %, one is enough." },
 ];
 
 /**
@@ -208,7 +214,7 @@ export const CALCULATIONS: { id: string; label: string; kind: Kind; hint: string
  * data (and, for percent error, the metal they named). The screens show
  * this; only scoreAttempt gives points.
  */
-export function checkAnswer(id: string, rows: Row[], answers: Record<string, AnswerValue>): { right: boolean; off: "number" | "unit" | "sigfigs" | null } {
+export function checkAnswer(id: string, rows: Row[], answers: Record<string, AnswerValue>, labVersion: string = LAB_VERSION): { right: boolean; off: "number" | "unit" | "sigfigs" | null } {
   const calc = CALCULATIONS.find((c) => c.id === id);
   if (!calc) return { right: false, off: "number" };
   const own = ownResults(rows);
@@ -224,7 +230,7 @@ export function checkAnswer(id: string, rows: Row[], answers: Record<string, Ans
         : calc.kind === "volume"
           ? own.volumes[n]
           : own.densities[n];
-  const j = judge(answers[id] ?? null, expected, calc.kind);
+  const j = judge(answers[id] ?? null, expected, calc.kind, labVersion);
   if (!j.number) return { right: false, off: "number" };
   if (!j.unit) return { right: false, off: "unit" };
   if (!j.precision) return { right: false, off: "sigfigs" };

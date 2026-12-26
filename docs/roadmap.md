@@ -1056,6 +1056,11 @@ Admins still don't see students' work in other teachers' classes
 
 None of these stops anyone; found while testing the live site.
 
+- **Canceled changes can come back** (found 2026-12-25 by `81-save-changes`, in WebKit): cancel
+  unsaved changes, then reload or reopen the page by its address within a moment, and it offers
+  them again as "we kept it". The kept copy is cleared just after leaving (`app/ui/save-changes.tsx`),
+  and a full page load can get there first. Students never see it. Leaving should wait until
+  the copy is cleared.
 - **Grader:** "/ 5" beside Total wraps onto a second line.
 - **Units:** after "+ Add to unit → File", the form opens at the bottom of
   the unit, often off screen. Scroll to it.
@@ -1810,11 +1815,17 @@ view and leave alerts.
 Students build an answer instead of typing one; randomized starting values;
 predictions locked before results; grade the steps, not just the result.
 
-- Atomic structure: atom/ion builder, orbital diagram filler, spectral line matcher
-- Bonding: Lewis structure builder, 3D molecular shape builder, polarity/dipole marker
-- Reactions: before/after particle diagrams, equation balancer with atom counters, beaker ion sorter (net ionic)
-- Stoichiometry: dimensional analysis chain builder, make-a-solution (molarity) sim
-- Gases: piston P/V/T sim, plot-and-fit (extrapolate to absolute zero)
+**First versions are live, for teachers' Preview only:** `docs/review/new-labs.md`.
+
+- Atomic structure: atom/ion builder (first version: `docs/labs/atomic-structure-lab.md`), orbital diagram filler, spectral line matcher
+- Bonding: Lewis structure builder, 3D molecular shape builder and polarity/dipole marker (first version: `docs/labs/molecule-lab.md`)
+- Reactions: before/after particle diagrams, equation balancer with atom counters (first version: `docs/labs/balancing-lab.md`),
+  beaker ion sorter, net ionic (first version: `docs/labs/ionic-equations-lab.md`), single replacement and the
+  activity series (first version: `docs/labs/activity-series-lab.md`)
+- Stoichiometry: dimensional analysis chain builder (moles, particles and mass, first version:
+  `docs/labs/mole-conversions-lab.md`), making salt (first version: `docs/labs/stoichiometry-lab.md`),
+  make-a-solution (molarity) sim
+- Gases: piston P/V/T sim (first version: `docs/labs/gas-laws-lab.md`), plot-and-fit (extrapolate to absolute zero)
 - Energy: heating curve sketcher, energy diagram builder (with catalyst path)
 - Equilibrium/acids-bases: Le Chatelier predict-then-watch, ICE table builder, titration curve sketcher
 - Lab skills: read-the-glassware (meniscus/balance readings with sig figs)
