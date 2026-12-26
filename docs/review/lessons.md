@@ -37,8 +37,8 @@ select count(*) from public.lesson_answers;
 Two things to watch when branches join:
 - It replaces `private.lab_is_available`, `private.lab_attempt_payload` and
   `public.start_lab_attempt`. A later branch that changes one starts from here.
-- The schools branch's migrations are dated earlier (December 1 to 3, 2027). If
-  lessons go first, those need "include all" when they're applied.
+- The schools branch's migrations were dated earlier, and have been moved to come after this one
+  (`docs/review/many-schools.md`).
 
 ## Decisions to look at
 
