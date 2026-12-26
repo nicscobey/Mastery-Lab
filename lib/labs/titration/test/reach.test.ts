@@ -40,9 +40,9 @@ const turned = (yaw: number) => {
 // The bench, looked at from each side, and each action's own shot (lab-canvas.tsx, viewFor).
 const CAMERAS: Record<HandActionKind, THREE.PerspectiveCamera[]> = {
   goggles: [turned(0), turned(1.3), turned(-1.3), cameraAt([-0.34, 0.42, 0.55], [-0.47, 0.05, -0.06])],
-  indicator: [turned(0), turned(1.3), turned(-1.3), cameraAt([0.12, 0.34, 0.86], [0.17, 0.11, 0.18]), cameraAt([-0.16, 0.3, 0.6], [0.03, 0.17, 0])],
+  indicator: [turned(0), turned(1.3), turned(-1.3), cameraAt([0.12, 0.34, 0.86], [0.17, 0.11, 0.18]), cameraAt([-0.15, 0.37, 0.61], [0.05, 0.162, 0])],
   naoh: [turned(0), turned(1.3), turned(-1.3), cameraAt([-0.18, 0.46, 0.62], [-0.36, 0.1, -0.2]), cameraAt([0.2, 1.24, 0.84], [0.02, 0.85, 0])],
-  hcl: [turned(0), turned(1.3), turned(-1.3), cameraAt([-1, 0.82, 0.5], [-0.3, 0.33, -0.12])],
+  hcl: [turned(0), turned(1.3), turned(-1.3), cameraAt([-1.04, 0.87, 0.6], [-0.25, 0.34, -0.12])],
 };
 
 const placed = (g: FittedGrip, at: THREE.Vector3, q: THREE.Quaternion) => {
@@ -69,7 +69,7 @@ test("arms: each runs from its hand to its own lower corner of the screen, which
             const dy = to.y - from.y;
             assert.ok(dx > 0 && dy < 0, `${side} arm at ${x}, ${y} runs down and out to its own side`);
             const k = Math.min((1 - from.x * s) / dx, (-1 - from.y) / dy);
-            assert.ok(from.x * s + dx * k > 0.6 && from.y + dy * k < -0.4, `${side} arm at ${x}, ${y} leaves by its lower corner (${(from.x * s + dx * k).toFixed(2)}, ${(from.y + dy * k).toFixed(2)})`);
+            assert.ok(from.x * s + dx * k > 0.8 && from.y + dy * k < -0.95, `${side} arm at ${x}, ${y} leaves by its lower corner (${(from.x * s + dx * k).toFixed(2)}, ${(from.y + dy * k).toFixed(2)})`);
           }
         }
       }

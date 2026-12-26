@@ -14,18 +14,30 @@ import { handInTool, type FittedGrip, type Side } from "./grips";
 // 2. The wrist bends the rest of the way: the forearm always runs from the
 //    wrist toward the corner, whichever way the hand faces.
 
-/** Where each arm comes from on the screen (−1…1 across and up, right arm): just past the lower corner, so its end never shows. */
-const CORNER = { x: 1.4, y: -1.4 };
+/** Where the middle of each arm leaves the screen, wherever its hand is (−1…1 across, at the bottom edge): just inside the lower corner, as its upper side spreads wider, coming nearer. */
+const LEAVES = 0.88;
+/** It goes on this far past there (−1…1 units), so its end never shows. */
+const PAST = 0.55;
+/** A hand nearer the edges than this (−1…1) still gets an arm that runs down and out to its own side. */
+const INSIDE = 0.8;
 /** And how far away that is, as a share of the hand's distance: the arm comes toward the student without being seen end on. */
-const NEARNESS = 0.5;
+const NEARNESS = 0.6;
 
 const sideSign = (side: Side) => (side === "left" ? -1 : 1);
 
 /** The point in the room, just off the lower corner of the screen, that the arm runs to from a hand at `wrist`. */
 export function cornerFor(side: Side, wrist: THREE.Vector3, camera: THREE.PerspectiveCamera, out = new THREE.Vector3()): THREE.Vector3 {
-  const depth = Math.max(0.05, -out.copy(wrist).sub(camera.position).applyQuaternion(tmp.q.copy(camera.quaternion).invert()).z) * NEARNESS;
-  const up = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * depth;
-  return out.set(sideSign(side) * CORNER.x * up * camera.aspect, CORNER.y * up, -depth).applyQuaternion(camera.quaternion).add(camera.position);
+  const s = sideSign(side);
+  const tan = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
+  // The wrist in the picture (−1…1, its own side positive), and on from it through the corner.
+  out.copy(wrist).sub(camera.position).applyQuaternion(tmp.q.copy(camera.quaternion).invert());
+  const from = Math.max(0.05, -out.z);
+  const dx = LEAVES - Math.min(INSIDE, (out.x * s) / (from * tan * camera.aspect));
+  const dy = -1 - Math.max(-INSIDE, out.y / (from * tan));
+  const past = PAST / Math.hypot(dx, dy);
+  const depth = from * NEARNESS;
+  const up = tan * depth;
+  return out.set(s * (LEAVES + dx * past) * up * camera.aspect, (-1 + dy * past) * up, -depth).applyQuaternion(camera.quaternion).add(camera.position);
 }
 
 const tmp = { q: new THREE.Quaternion(), axis: new THREE.Vector3(), arm: new THREE.Vector3(), to: new THREE.Vector3(), cross: new THREE.Vector3() };

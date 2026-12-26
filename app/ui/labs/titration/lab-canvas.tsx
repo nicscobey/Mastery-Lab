@@ -242,7 +242,7 @@ function viewFor(view: View | Shot, readingML: number): { pos: THREE.Vector3; ta
       return { pos: new THREE.Vector3(0.12, 0.34, 0.86), target: new THREE.Vector3(0.17, 0.11, 0.18) };
     case "drops":
       // The dropper over the flask, from the left, so the hand (coming from the right) leaves its tip and the drops in sight.
-      return { pos: new THREE.Vector3(-0.16, 0.3, 0.6), target: new THREE.Vector3(0.03, 0.17, 0) };
+      return { pos: new THREE.Vector3(-0.15, 0.37, 0.61), target: new THREE.Vector3(0.05, 0.162, 0) };
     case "bottles":
       // The reagent bottles.
       return { pos: new THREE.Vector3(-0.18, 0.46, 0.62), target: new THREE.Vector3(-0.36, 0.1, -0.2) };
@@ -251,7 +251,7 @@ function viewFor(view: View | Shot, readingML: number): { pos: THREE.Vector3; ta
       return { pos: new THREE.Vector3(0.2, 1.24, 0.84), target: new THREE.Vector3(0.02, 0.85, 0) };
     case "pipette":
       // The HCl bottle and the flask beside the stand, from the left, so the forearm is seen from the side.
-      return { pos: new THREE.Vector3(-1.0, 0.82, 0.5), target: new THREE.Vector3(-0.3, 0.33, -0.12) };
+      return { pos: new THREE.Vector3(-1.04, 0.87, 0.6), target: new THREE.Vector3(-0.25, 0.34, -0.12) };
     case "burette": {
       // Eye level with the bottom of the meniscus: no parallax error.
       const y = meniscusY(readingML);
