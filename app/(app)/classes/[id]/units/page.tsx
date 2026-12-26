@@ -22,6 +22,7 @@ import { LABS } from "@/lib/labs/registry";
 import { KIND_GROUPS, type KindGroup } from "@/lib/materials";
 import { classMaterialsPath } from "@/lib/paths";
 import { unitView, type UnitView } from "@/lib/unit-weeks";
+import { LESSONS } from "@/lib/lessons/catalog";
 
 export const metadata: Metadata = {
   title: "Units",
@@ -87,7 +88,7 @@ async function Units({ courseId, kind, view }: { courseId: string; kind: KindGro
           setup={{
             courseId,
             units: content.units.map((u) => ({ id: u.id, title: u.title, current: u.id === content.course.currentUnitId })),
-            catalog: LABS,
+            catalog: [...LABS, ...LESSONS],
             subject: content.course.subject,
             periods: content.periods.filter((p) => !p.archived).map((p) => ({ id: p.id, label: p.label })),
             gradeCategories,

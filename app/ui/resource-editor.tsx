@@ -12,6 +12,7 @@ import { primaryButtonClass, secondaryButtonClass } from "@/app/ui/form-styles";
 import { saveResource, setResourceLinks, setResourcePinned, setResourceVisible } from "@/lib/resource-actions";
 import type { FileMap } from "@/lib/rich-render";
 import type { LinkableItem } from "@/lib/resources-data";
+import { shownKind } from "@/lib/lessons/kind";
 
 // One resource's page for its teacher (docs/resources-design.md §4): title,
 // "Resource · Draft / Visible", the saved pill and who can see it, the Full
@@ -19,7 +20,7 @@ import type { LinkableItem } from "@/lib/resources-data";
 // beside). A draft saves as it changes; once students can see it, changes
 // wait for Save changes (app/ui/save-changes.tsx).
 
-const KIND_LABEL: Record<LinkableItem["kind"], string> = { practice: "Practice", test: "Assessment", lab: "Lab", video: "Video" };
+const KIND_LABEL: Record<LinkableItem["kind"] | "lesson", string> = { lesson: "Lesson", practice: "Practice", test: "Assessment", lab: "Lab", video: "Video" };
 
 export function ResourceEditor({
   courseId,
@@ -261,7 +262,7 @@ function ShowWith({
         </p>
       </div>
       {groups.length === 0 ? (
-        <p className="px-5 py-4 text-sm text-slate-600">This class has no practice, assessments, labs or videos yet.</p>
+        <p className="px-5 py-4 text-sm text-slate-600">This class has no practice, assessments, lessons, labs or videos yet.</p>
       ) : (
         <div className="divide-y divide-slate-100">
           {groups.map((g) => (
@@ -284,7 +285,7 @@ function ShowWith({
                       />
                       <span className="min-w-0 flex-1 truncate text-slate-900">{i.title}</span>
                       <span className="shrink-0 text-xs text-slate-500">
-                        {KIND_LABEL[i.kind]}
+                        {KIND_LABEL[shownKind(i)]}
                         {i.archived ? " · Archived" : ""}
                       </span>
                     </label>

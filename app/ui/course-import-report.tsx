@@ -10,7 +10,7 @@ import { classSettingsPath, classSyllabusPath, handInPath, classUnitsPath, editC
 
 // The report: what came over, what needs the teacher, what stays in Canvas.
 
-const KIND = { unit: "Unit", skill: "Skill", practice: "Practice", assessment: "Assessment", hand_in: "Hand-in", video: "Video lesson", resource: "Resource", rubric: "Rubric", news: "Class news draft", syllabus: "Syllabus" } as const;
+const KIND = { unit: "Unit", skill: "Skill", practice: "Practice", assessment: "Assessment", hand_in: "Hand-in", video: "Video", resource: "Resource", rubric: "Rubric", news: "Class news draft", syllabus: "Syllabus" } as const;
 
 function hrefOf(courseId: string, item: ImportItem): string | null {
   if (!item.resultId) return null;

@@ -8,6 +8,7 @@ import { UnitDescription } from "@/app/ui/unit-description";
 import type { ClassPeriod } from "@/lib/class-content";
 import type { OverviewSetup, SetupDate } from "@/lib/class-overview";
 import { classSyllabusPath, classUnitsPath, labActivityPath, resourcePath, testPath } from "@/lib/paths";
+import { shownKind } from "@/lib/lessons/kind";
 
 // The teacher's Overview tab (docs/class-overview-design.md): the page their
 // students and observers open, panel by panel. What isn't in STEMwise already is
@@ -43,7 +44,7 @@ export function TeacherOverview({ courseId, own, setup, periods }: { courseId: s
                 action={open.length > 0 ? <CourseDateButton courseId={courseId} unit={{ id: unit.id, title: unit.title }} periods={open} /> : undefined}
               >
                 {setup.dates.length === 0 ? (
-                  <p className="px-5 py-4 text-sm text-slate-600">No quizzes, tests or labs assigned in this unit yet.</p>
+                  <p className="px-5 py-4 text-sm text-slate-600">No quizzes, tests, lessons or labs assigned in this unit yet.</p>
                 ) : (
                   <ul className="divide-y divide-slate-200" data-testid="key-dates">
                     {setup.dates.map((d) => (
@@ -87,7 +88,7 @@ export function TeacherOverview({ courseId, own, setup, periods }: { courseId: s
   );
 }
 
-const WORD = { quiz: "Quiz", test: "Test", lab: "Lab", added: "Class date" } as const;
+const WORD = { quiz: "Quiz", test: "Test", lab: "Lab", lesson: "Lesson", added: "Class date" } as const;
 
 function SetupDateRow({ d, courseId, unit, periods }: { d: SetupDate; courseId: string; unit: { id: string; title: string }; periods: { id: string; label: string; day: string | null }[] }) {
   const labelOf = new Map(periods.map((p) => [p.id, p.label]));
@@ -98,8 +99,8 @@ function SetupDateRow({ d, courseId, unit, periods }: { d: SetupDate; courseId: 
       tile={first ? <DateTile at={first.at} on={first.on} strong={d.kind === "quiz" || d.kind === "test"} /> : null}
       title={d.title}
       href={d.kind === "lab" ? labActivityPath(courseId, d.id) : d.kind === "added" ? undefined : testPath(courseId, d.id)}
-      kind={d.kind}
-      word={WORD[d.kind]}
+      kind={shownKind(d)}
+      word={WORD[shownKind(d)]}
       state={d.note || undefined}
       action={
         d.kind === "added" ? (

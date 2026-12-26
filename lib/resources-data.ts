@@ -6,6 +6,7 @@ import { createClient } from "@/lib/supabase/server";
 import type { CurrentUser } from "@/lib/auth";
 import { getClassAccess } from "@/lib/class-access";
 import { isUuid } from "@/lib/classes";
+import { lessonMark } from "@/lib/lessons/kind";
 
 // Resources (docs/resources-design.md §4, R3): what the teacher's page, the
 // student's page, and the items a resource shows beside need. Students read
@@ -15,7 +16,7 @@ import { isUuid } from "@/lib/classes";
 type Supabase = Awaited<ReturnType<typeof createClient>>;
 
 /** An item of the class a resource can show beside ("Show it with"). */
-export type LinkableItem = { activityId: string; kind: "practice" | "test" | "lab" | "video"; title: string; unitId: string | null; archived: boolean };
+export type LinkableItem = { activityId: string; kind: "practice" | "test" | "lab" | "video"; lesson?: true; title: string; unitId: string | null; archived: boolean };
 
 export type TeacherResourcePage = {
   resource: ClassResource & { html: string; updatedAt: string };
@@ -29,7 +30,7 @@ export function linkableItems(content: ClassContent): LinkableItem[] {
   const all: (LinkableItem & { position: number })[] = [
     ...content.activities.map((a) => ({ activityId: a.activityId, kind: "practice" as const, title: a.title, unitId: a.unitId, archived: a.archived, position: a.position })),
     ...content.tests.map((t) => ({ activityId: t.activityId, kind: "test" as const, title: t.title, unitId: t.unitId, archived: t.archived, position: t.position })),
-    ...content.labs.map((l) => ({ activityId: l.activityId, kind: "lab" as const, title: getLab(l.labId)?.name ?? l.labId, unitId: l.unitId, archived: l.archived, position: l.position })),
+    ...content.labs.map((l) => ({ activityId: l.activityId, kind: "lab" as const, ...lessonMark(l.labId), title: getLab(l.labId)?.name ?? l.labId, unitId: l.unitId, archived: l.archived, position: l.position })),
     ...content.videos.map((v) => ({ activityId: v.activityId, kind: "video" as const, title: v.title, unitId: v.unitId, archived: v.archived, position: v.position })),
   ];
   const rank = (u: string | null) => (u === null ? Number.MAX_SAFE_INTEGER : (unitOrder.get(u) ?? Number.MAX_SAFE_INTEGER - 1));

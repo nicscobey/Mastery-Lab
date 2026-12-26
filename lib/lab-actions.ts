@@ -66,7 +66,7 @@ function readDates(formData: FormData): Dates {
   const dueAt = String(formData.get("dueAt") ?? "");
   if (opensAt !== "" && !isIso(opensAt)) return { error: "Enter a valid opening time." };
   if (dueAt !== "" && !isIso(dueAt)) return { error: "Enter a valid due date." };
-  if (graded && dueAt === "") return { error: "A graded lab needs a due date." };
+  if (graded && dueAt === "") return { error: "Graded work needs a due date." };
   const opens = opensAt || new Date().toISOString();
   if (dueAt !== "" && Date.parse(dueAt) <= Date.parse(opens)) return { error: "The due date must be after the opening time." };
   return { opensAt: opens, dueAt: dueAt || null, graded, completion };

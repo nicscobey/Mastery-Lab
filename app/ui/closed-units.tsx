@@ -8,6 +8,7 @@ import { requireTeacher } from "@/lib/auth";
 import { things } from "@/lib/class-copy";
 import { getIntoClasses } from "@/lib/class-copy-data";
 import { formatSchoolYear } from "@/lib/school-year";
+import { shownKind } from "@/lib/lessons/kind";
 
 /** A closed class's units: open anything, and copy a unit or one thing into a class of this year. */
 export async function ClosedUnits({ course, sections, canCopy }: { course: { id: string; name: string; schoolYear: string }; sections: BoardSection[]; canCopy: boolean }) {
@@ -45,7 +46,7 @@ function Unit({ s, open, copy }: { s: BoardSection; open: boolean; copy: { from:
           {s.activities.map((a) => (
             <li key={a.activityId} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 px-4 py-2.5" data-testid="closed-item">
               <div className="flex min-w-0 flex-1 basis-60 flex-wrap items-center gap-x-3 gap-y-1">
-                {a.kind !== "heading" && a.kind !== "text" && <KindTag kind={a.kind} testKind={"testKind" in a ? a.testKind : undefined} />}
+                {a.kind !== "heading" && a.kind !== "text" && <KindTag kind={shownKind(a)} testKind={"testKind" in a ? a.testKind : undefined} />}
                 {a.href ? (
                   a.kind === "link" ? (
                     <a href={a.href} target="_blank" rel="noopener noreferrer" className="font-semibold underline underline-offset-2">

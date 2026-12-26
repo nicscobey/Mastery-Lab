@@ -16,6 +16,7 @@ import { KindTag } from "@/app/ui/kind-tag";
 import { Gradebook, GradeBox } from "@/app/ui/gradebook-grid";
 import type { GridData } from "@/lib/grade-grid";
 import type { LatePolicy } from "@/lib/late-policy";
+import { isLesson, lessonMark } from "@/lib/lessons/kind";
 
 /**
  * The gradebook (docs/redesign-phase-5-plan.md §1): one row per student, one
@@ -38,7 +39,7 @@ export function GradesTable({ grades, courseId, policy }: { grades: ClassGrades;
     policy,
     locked: grades.content.course.closedAt !== null,
     closed: grades.closing?.closedAt ? (grades.closing.term ? termName(grades.closing.term) : "This class") : null,
-    columns: columns.map((c) => ({ id: c.activityId, title: c.title, kind: c.kind, as: shownAs(c).as, worth: c.worth })),
+    columns: columns.map((c) => ({ id: c.activityId, title: c.title, kind: c.kind, ...lessonMark(c.labId), as: shownAs(c).as, worth: c.worth })),
     rows: groups.flatMap((g) =>
       g.rows.map((r) => ({
         key: rowKey(r),
@@ -75,7 +76,7 @@ export function GradesTable({ grades, courseId, policy }: { grades: ClassGrades;
                 className="min-w-36 sideways:min-w-32" data-column={c.activityId}
                 data-testid="grades-column"
               >
-                <KindTag kind={c.kind} testKind={c.testKind} width="max-w-full flex-wrap" />
+                <KindTag kind={isLesson(c.labId) ? "lesson" : c.kind} testKind={c.testKind} width="max-w-full flex-wrap" />
                 <Link href={itemHref(courseId, c)} className="mt-1 block font-semibold underline underline-offset-2 hover:decoration-2">
                   {c.title}
                 </Link>
@@ -323,7 +324,9 @@ function AverageRow({
           </span>
           {c.of > 0 && (
             <span className="grades-note">
-              {columns[i].kind === "lab" || columns[i].kind === "handin"
+              {isLesson(columns[i].labId)
+                ? `${c.handedIn} of ${c.of} finished`
+                : columns[i].kind === "lab" || columns[i].kind === "handin"
                 ? `${c.handedIn} of ${c.of} handed in`
                 : columns[i].kind === "test"
                   ? `${c.submitted} of ${c.of} submitted`

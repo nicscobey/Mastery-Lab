@@ -3,6 +3,7 @@ import { KindTag } from "@/app/ui/kind-tag";
 import { LocalTime } from "@/app/ui/local-time";
 import { RichContent } from "@/app/ui/rich-content";
 import type { BoardActivity, BoardSection } from "@/app/ui/units-board";
+import { shownKind } from "@/lib/lessons/kind";
 
 // Units for a helper (docs/co-teachers-design.md §4): the class's work in
 // order, to open and grade. The teachers' page for the same list is where
@@ -61,7 +62,7 @@ function Row({ a }: { a: BoardActivity }) {
   const facts = [a.archived ? "Archived" : a.visibility.hidden ? "Hidden from students" : null, a.visibility.only && !a.visibility.hidden ? `Only ${a.visibility.only}` : null, a.detail || null].filter(Boolean).join(" · ");
   return (
     <li className="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-2.5 text-sm" data-testid="unit-row">
-      <KindTag kind={a.kind} testKind={a.testKind} />
+      <KindTag kind={shownKind(a)} testKind={a.testKind} />
       <span className="min-w-0 flex-1 basis-48">
         {outside ? (
           <a href={a.href} target="_blank" rel="noopener noreferrer" className={name}>

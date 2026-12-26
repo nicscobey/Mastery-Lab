@@ -11,6 +11,7 @@ import { getCopyChoices } from "@/lib/class-copy-data";
 import { getLabPickerCategories } from "@/lib/class-grade-data";
 import { LABS } from "@/lib/labs/registry";
 import { getMaterials } from "@/lib/materials-data";
+import { LESSONS } from "@/lib/lessons/catalog";
 
 export const metadata: Metadata = {
   title: "Materials",
@@ -55,7 +56,7 @@ async function ClassMaterials({ courseId }: { courseId: string }) {
           setup={{
             courseId,
             units: content.units.map((u) => ({ id: u.id, title: u.title, current: u.id === content.course.currentUnitId })),
-            catalog: LABS,
+            catalog: [...LABS, ...LESSONS],
             subject: content.course.subject,
             periods: content.periods.filter((p) => !p.archived).map((p) => ({ id: p.id, label: p.label })),
             gradeCategories,

@@ -20,6 +20,7 @@ import type { At } from "@/lib/grade-grid";
 import { percent, scoreText, type GradeCell, type ShownAs } from "@/lib/grades";
 import { markOf, noScore } from "@/lib/score-changes";
 import { giveWork } from "@/lib/who-actions";
+import { shownKind } from "@/lib/lessons/kind";
 
 // The details of one grade, beside the gradebook (a sheet from the bottom on
 // phones): the score, the status, a note to the student, their work, and what
@@ -88,7 +89,7 @@ export function GradePanel({ at, onClose }: { at: At; onClose: () => void }) {
         </div>
       </div>
       <div className="grade-panel-body">
-        <KindTag kind={column.kind} />
+        <KindTag kind={shownKind(column)} />
         {!cell ? (
           grid.notGiven(at.row, at.column) ? (
             <NotGiven at={at} assignmentId={grid.notGiven(at.row, at.column)!} first={first} />

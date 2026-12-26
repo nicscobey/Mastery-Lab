@@ -6,9 +6,10 @@ import { KindIcon } from "@/app/ui/kind-tag";
 import { periodNames } from "@/lib/class-overview";
 import { HOME_LIMITS, isLive, type ComingItem, type DatedWork } from "@/lib/home-items";
 import { COMING_UP, handInPath, labActivityPath, practicePath, testLivePath, testPath, videoPath } from "@/lib/paths";
+import { shownKind } from "@/lib/lessons/kind";
 
-const kindWord = (i: { kind: DatedWork["kind"]; testKind: "quiz" | "test" | null }) =>
-  ({ practice: "Practice", lab: "Lab", handin: "Hand-in", video: "Video", test: i.testKind === "test" ? "Test" : "Quiz" })[i.kind];
+const kindWord = (i: { kind: DatedWork["kind"]; lesson?: true; testKind: "quiz" | "test" | null }) =>
+  ({ lesson: "Lesson", practice: "Practice", lab: "Lab", handin: "Hand-in", video: "Video", test: i.testKind === "test" ? "Test" : "Quiz" })[shownKind(i)];
 
 /** Quizzes and tests open now, or with someone still working. */
 export function HappeningNow({ work, now, order }: { work: DatedWork[]; now: number; order?: number }) {

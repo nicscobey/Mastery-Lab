@@ -8,6 +8,7 @@ import type { HomeHomework, HomeTest } from "@/lib/student-home";
 import type { StudentAssignment, StudentCourse } from "@/lib/student-pages-data";
 import { rowsFor } from "@/lib/supabase/rows";
 import { createClient } from "@/lib/supabase/server";
+import { lessonMark } from "@/lib/lessons/kind";
 
 // Reads for the student's Home (docs/due-days-design.md §5), on top of
 // getStudentCourses (which Continue and My classes share). RLS and the RPCs'
@@ -15,6 +16,7 @@ import { createClient } from "@/lib/supabase/server";
 
 /** A homework row, ready to show (the browser sorts it into lists by its local day). */
 export type HomeItem = HomeHomework & {
+  lesson?: true;
   period: string | null;
   /** "1 of 3 skills proficient", "Trial 2 of 3", "Not started". */
   progress: string;
@@ -75,6 +77,7 @@ export async function getStudentHome(studentId: string, courses: StudentCourse[]
         const progress = a.kind === "practice" && !a.answered && !a.excused ? "Not started" : workLine(a);
         return {
           kind: a.kind as "practice" | "lab" | "video" | "handin",
+          ...lessonMark(a.lab?.labId),
           id: a.id,
           title: a.title,
           courseId: c.id,

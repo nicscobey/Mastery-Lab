@@ -8,7 +8,11 @@ import type { BoardActivity } from "@/app/ui/units-board";
  */
 const KIND_LOOK: "quiet" | "pill" = "quiet";
 
-const KIND_WORD: Record<BoardActivity["kind"], string> = {
+/** A lesson is kept as a lab, and has its own word and icon. */
+type Kind = BoardActivity["kind"] | "lesson";
+
+const KIND_WORD: Record<Kind, string> = {
+  lesson: "Lesson",
   practice: "Practice",
   lab: "Lab",
   test: "Assessment",
@@ -21,7 +25,8 @@ const KIND_WORD: Record<BoardActivity["kind"], string> = {
   text: "Text",
 };
 
-const PILL: Record<BoardActivity["kind"], string> = {
+const PILL: Record<Kind, string> = {
+  lesson: "bg-brand-50 text-brand-700",
   practice: "bg-accent-50 text-accent-700",
   lab: "bg-brand-50 text-brand-700",
   test: "bg-amber-50 text-amber-800",
@@ -35,7 +40,9 @@ const PILL: Record<BoardActivity["kind"], string> = {
 };
 
 /** 16 px line icons, one per kind (stroke only, in the text's color). */
-const KIND_ICON: Record<BoardActivity["kind"], React.ReactNode> = {
+const KIND_ICON: Record<Kind, React.ReactNode> = {
+  // A graduation cap.
+  lesson: <path d="M1.5 6 8 3l6.5 3L8 9zM4 7.3v3.4c1 1 2.5 1.5 4 1.5s3-.5 4-1.5V7.3M14.5 6v4" />,
   // A target: practice until proficient.
   practice: (
     <>
@@ -67,7 +74,7 @@ const KIND_ICON: Record<BoardActivity["kind"], React.ReactNode> = {
 };
 
 /** A kind's icon by itself (menus). */
-export function KindIcon({ kind, className = "size-5" }: { kind: BoardActivity["kind"]; className?: string }) {
+export function KindIcon({ kind, className = "size-5" }: { kind: Kind; className?: string }) {
   return (
     <svg
       aria-hidden="true"
@@ -90,7 +97,7 @@ export function KindTag({
   width = "sm:w-24",
   word: own,
 }: {
-  kind: BoardActivity["kind"];
+  kind: Kind;
   testKind?: "quiz" | "test";
   /** In a list of work: the icon in navy. */
   tile?: boolean;

@@ -12,6 +12,7 @@ import { questionsLabel, scoreText } from "@/lib/video-questions";
 import { formatTime, lengthLabel, VIDEO_STATUS_LABELS } from "@/lib/videos";
 import { SKILL_STATE_WORDS, skillsWord } from "@/lib/student-pages";
 import { statusWord } from "@/lib/student-unit-page";
+import { isLesson } from "@/lib/lessons/kind";
 
 // Pieces shared by the student's Home, class page and My skills
 // (docs/redesign-phase-6-plan.md).
@@ -24,7 +25,7 @@ export const studentSkillsPath = (courseId: string) => `/classes/${courseId}/ski
  * "Practice", "Lab", "Quiz", "Test", "Video", "Hand-in" or "Read", in the
  * same quiet look as the teacher's units page (app/ui/kind-tag.tsx).
  */
-export function KindLabel({ kind = "practice", testKind }: { kind?: "practice" | "lab" | "test" | "video" | "handin" | "resource"; testKind?: "quiz" | "test" }) {
+export function KindLabel({ kind = "practice", testKind }: { kind?: "practice" | "lab" | "lesson" | "test" | "video" | "handin" | "resource"; testKind?: "quiz" | "test" }) {
   const word = kind === "test" ? (testKind === "quiz" ? "Quiz" : "Test") : kind === "resource" ? "Read" : undefined;
   return <KindTag kind={kind} word={word} tile />;
 }
@@ -190,7 +191,7 @@ export function AssignmentRow({ a, showClass = true }: { a: StudentAssignment; s
 function ExcusedRow({ a, href, showClass }: { a: StudentAssignment; href: string; showClass: boolean }) {
   return (
     <li className="relative flex flex-wrap items-center gap-x-4 gap-y-2 px-5 py-3.5 hover:bg-slate-50" data-testid="student-assignment" data-kind={a.kind} data-excused="">
-      <KindLabel kind={a.kind} testKind={a.test?.kind} />
+      <KindLabel kind={isLesson(a.lab?.labId) ? "lesson" : a.kind} testKind={a.test?.kind} />
       <div className="min-w-0 flex-1 basis-48">
         <Link href={href} className={ROW_LINK}>
           {a.title}
@@ -218,13 +219,13 @@ function LabRow({
   const shown = myLabAction(lab);
   return (
     <li className="relative flex flex-wrap items-center gap-x-4 gap-y-2 px-5 py-3.5 hover:bg-slate-50" data-testid="student-assignment" data-kind="lab">
-      <KindLabel kind="lab" />
+      <KindLabel kind={isLesson(lab.labId) ? "lesson" : "lab"} />
       <div className="min-w-0 flex-1 basis-48">
         <Link href={action.page} className={ROW_LINK}>
           {a.title}
         </Link>
         <p className="mt-0.5 truncate text-sm text-slate-500">
-          {[showClass ? a.className : null, a.mode === "graded" ? (lab.completion ? "Graded on completion" : "Graded") : null].filter(Boolean).join(" · ")}
+          {[showClass ? a.className : null, a.mode === "graded" ? (lab.completion ? (isLesson(lab.labId) ? "Full points for finishing" : "Graded on completion") : "Graded") : null].filter(Boolean).join(" · ")}
           {a.dueAt && (
             <>
               {showClass || a.mode === "graded" ? " · " : ""}due <LocalTime value={a.dueAt} monthDay />

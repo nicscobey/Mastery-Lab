@@ -34,6 +34,8 @@ export type CellStatus =
 /** One student's work on one practice, lab, test, video or hand-in in one period (a gradebook_cells, lab_gradebook_cells, test_gradebook_cells, video_gradebook_cells or hand_in_gradebook_cells row). */
 export type GradeCell = {
   kind: "practice" | "lab" | "test" | "video" | "handin";
+  /** Kept as a lab, and called a lesson: scored by how many of its six end questions were right. */
+  lesson?: true;
   /** The practice's or the lab's assignment in that period. */
   assignmentId: string;
   periodId: string;

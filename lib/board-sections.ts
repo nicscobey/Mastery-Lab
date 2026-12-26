@@ -8,6 +8,7 @@ import { fileKindText, fileSizeText } from "@/lib/rich-render";
 import { siteName, unitFilePath } from "@/lib/unit-links";
 import { lengthLabel, SOURCE_LABELS } from "@/lib/videos";
 import { HIDDEN, itemVisibility, SHOWN, unitVisibility } from "@/lib/visibility";
+import { lessonMark } from "@/lib/lessons/kind";
 
 /** A class's things as Units and Materials show them: each unit in order, then what's in no unit. */
 export function boardSections(content: ClassContent, now: Date, toGrade: Record<string, number>, dues: Map<string, string>): BoardSection[] {
@@ -65,6 +66,7 @@ export function boardSections(content: ClassContent, now: Date, toGrade: Record<
       activityId: l.activityId,
       refId: l.activityId,
       kind: "lab" as const,
+      ...lessonMark(l.labId),
       position: l.position,
       href: labActivityPath(course.id, l.activityId),
       title: info?.name ?? l.labId,
@@ -224,7 +226,8 @@ export function boardSections(content: ClassContent, now: Date, toGrade: Record<
       summary: unitSummary(
         {
           practice: acts.filter((a) => a.kind === "practice").length,
-          labs: acts.filter((a) => a.kind === "lab").length,
+          labs: acts.filter((a) => a.kind === "lab" && !("lesson" in a)).length,
+          lessons: acts.filter((a) => "lesson" in a).length,
           tests: acts.filter((a) => a.kind === "test").length,
           videos: acts.filter((a) => a.kind === "video").length,
           handIns: acts.filter((a) => a.kind === "handin").length,

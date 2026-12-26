@@ -119,8 +119,5 @@ export const LESSONS: LessonEntry[] = [
 ];
 
 export const getLesson = (id: string | null | undefined): LessonEntry | null => LESSONS.find((l) => l.id === id) ?? null;
-/** Whether something kept as a lab is a lesson. The database's functions use the same rule: the id starts "lesson-". */
-export const isLesson = (labId: string | null | undefined): boolean => typeof labId === "string" && labId.startsWith("lesson-");
-/** "Lesson" or "Lab", for what's kept as a lab. */
-export const labWord = (labId: string | null | undefined): "Lesson" | "Lab" => (isLesson(labId) ? "Lesson" : "Lab");
+export { isLesson, labWord } from "./kind";
 export const skillName = (lesson: LessonEntry, skill: string) => lesson.lesson.skills.find((s) => s.id === skill)?.name ?? skill;

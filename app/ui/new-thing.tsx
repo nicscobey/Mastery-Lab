@@ -17,6 +17,7 @@ import type { LabInfo } from "@/lib/labs/registry";
 import { copyInPath, courseImportPath, newClassNewsPath, newPracticePath, newSkillPath, rubricsPath } from "@/lib/paths";
 import { newResource } from "@/lib/resource-actions";
 import { createUnit, type UnitState } from "@/lib/unit-actions";
+import { isLesson } from "@/lib/lessons/kind";
 
 // "+ New" on Units and Materials (docs/materials-design.md §4): the same menu
 // in both. "Goes in" starts with the unit being taught, so a new thing isn't
@@ -27,7 +28,7 @@ export type NewSetup = {
   courseId: string;
   /** In order; `current` is the one being taught. */
   units: { id: string; title: string; current: boolean }[];
-  /** The STEMwise lab catalog, for the lab picker. */
+  /** The STEMwise labs and lessons, for the lab picker. */
   catalog: LabInfo[];
   /** The class's subject: the picker shows its labs first (decision 9). */
   subject: string;
@@ -40,7 +41,7 @@ export type NewSetup = {
 };
 
 /** What's being added on this page, and to which unit (null = No unit). The rest open on a page of their own. */
-export type Adding = { what: "lab" | "video" | "file" | "link" | "unit"; unitId: string | null };
+export type Adding = { what: "lesson" | "lab" | "video" | "file" | "link" | "unit"; unitId: string | null };
 
 const NONE = "none";
 
@@ -89,6 +90,7 @@ export function NewThingMenu({ setup, onAdd }: { setup: NewSetup; onAdd: (adding
           <MenuLink icon={<KindIcon kind="practice" />} href={newPracticePath(courseId, unitId)} label="Practice" hint="until proficient" />
           <NewAssessmentItem courseId={courseId} unitId={unitId} label="Assessment" hint="a timed quiz or test" />
           <NewHandInItem courseId={courseId} unitId={unitId} label="Hand-in" />
+          {here("lesson", <KindIcon kind="lesson" />, "Lesson", "teaches, practices and checks a topic")}
           {here("lab", <KindIcon kind="lab" />, "Lab", "from the STEMwise catalog")}
           {here("video", <KindIcon kind="video" />, "Video", "a YouTube, Vimeo or video link", "new-video")}
           <NewResourceItem courseId={courseId} unitId={unitId} label="Resource" hint="notes, a study guide, a how-to" />
@@ -132,8 +134,8 @@ export function AddPanel({
   const spot = { courseId, unitId, onDone };
   const key = `${what}-${unitId ?? NONE}`;
   if (what === "unit") return <NewUnitForm courseId={courseId} onDone={onDone} onAdded={(title) => say(`Added ${title} to Units.`)} />;
-  if (what === "lab") {
-    return <LabPicker key={key} {...spot} unitTitle={unitTitle} catalog={setup.catalog} subject={setup.subject} periods={setup.periods} gradeCategories={setup.gradeCategories} onAdded={added} />;
+  if (what === "lab" || what === "lesson") {
+    return <LabPicker key={key} {...spot} lessons={what === "lesson"} unitTitle={unitTitle} catalog={setup.catalog.filter((l) => isLesson(l.id) === (what === "lesson"))} subject={setup.subject} periods={setup.periods} gradeCategories={setup.gradeCategories} onAdded={added} />;
   }
   if (what === "video") return <AddVideoPanel key={key} {...spot} unitTitle={unitTitle} items={itemsIn(unitId)} />;
   return (

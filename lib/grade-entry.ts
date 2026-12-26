@@ -2,6 +2,7 @@ import { cellChanged, cellGrade } from "@/lib/class-grade";
 import { byHand, cellText, isLate, isMissing, scoreText, type GradeCell, type ShownAs } from "@/lib/grades";
 import { lateScore, type LatePolicy } from "@/lib/late-policy";
 import { markOf, noScore, typedScore, type GradeMark, type ScoreChange } from "@/lib/score-changes";
+import { sixText } from "@/lib/lessons/kind";
 
 // Typing grades and statuses in the gradebook (docs/gradebook-typing-design.md):
 // what a cell shows, what typed text means, and what to save for it. Pure
@@ -27,6 +28,8 @@ export type CellLook = {
   /** The teacher typed the score or picked the status. */
   entered: boolean;
 };
+
+const LESSON_DONE: ReadonlySet<GradeCell["status"]> = new Set(["complete", "graded", "handed_in", "late"]);
 
 const points = (n: number) => String(Math.round(n * 100) / 100);
 
@@ -54,6 +57,8 @@ export function cellLook(cell: GradeCell | null, show?: ShownAs): CellLook {
     else if (mark?.is === "none" && cell.status === "missing") main = "No score";
     else if (cell.status === "missing" || cell.status === "not_started") main = status ? STATUS_WORDS[status] : main;
   }
+  // How many of a lesson's six they got, also when finishing it is the grade.
+  if (cell.lesson && LESSON_DONE.has(cell.status)) notes.push(`Got ${sixText(cell.currentPct)}`);
   const off = !status || status !== "late" ? 0 : mark ? mark.percent : typedScore(cell.status, cell.change) === null ? (cell.lateDeduction ?? 0) : 0;
   const word = !status || main === STATUS_WORDS[status] ? null : off > 0 ? `Late −${points(show?.as === "points" && show.worth > 0 ? (off * show.worth) / 100 : off)}` : STATUS_WORDS[status];
   return { main, pct, status, word, notes, entered };
@@ -79,6 +84,8 @@ function ownLook(cell: GradeCell, show?: ShownAs): { main: string; pct: number |
     case "handed_in":
       return score(cell.currentPct);
     case "complete":
+      if (cell.lesson) return score(100);
+      return { main: cellText(cell, show).main, pct: 100, notes: [] };
     case "proficient":
       return { main: cellText(cell, show).main, pct: 100, notes: [] };
     case "in_progress":

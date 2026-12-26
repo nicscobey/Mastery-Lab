@@ -50,7 +50,7 @@ export function GradeFilterBar({
   const lists: { key: ListKey; label: string; choices: Choice[]; search?: string }[] = [
     { key: "students", label: "Students", choices: students, search: "Find a student" },
     ...(groups.length > 0 ? [{ key: "groups" as const, label: "Groups", choices: groups, search: "Find a group" }] : []),
-    { key: "items", label: "Items", choices: items, search: "Find a practice, lab or assessment" },
+    { key: "items", label: "Items", choices: items, search: "Find a practice, lesson, lab or assessment" },
     { key: "status", label: "Status", choices: STATUS_FILTERS },
     { key: "kind", label: "Type", choices: KIND_FILTERS },
     ...(categories.length > 0 ? [{ key: "category" as const, label: "Category", choices: categories }] : []),

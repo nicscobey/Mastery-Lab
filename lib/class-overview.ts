@@ -1,5 +1,6 @@
 import { getLab } from "@/lib/labs/registry";
 import type { WorkLike } from "@/lib/student-unit-page";
+import { lessonMark } from "@/lib/lessons/kind";
 
 // The class's Overview page (docs/class-overview-design.md): the shapes its
 // three readers share (a student, their parent, the teacher's own tab), and
@@ -24,6 +25,7 @@ export type OverviewUnit = { id: string; title: string; overviewHtml: string; st
 /** A key date: a quiz or test (when it opens), a lab (when it's due), or a day the teacher added. */
 export type KeyDate = {
   kind: "quiz" | "test" | "lab" | "added";
+  lesson?: true;
   id: string;
   title: string;
   /** A moment (work), or a plain day (added). One of the two. */
@@ -129,6 +131,7 @@ export function toOverview(raw: unknown): ClassOverview | null {
     unit: r.unit ? toUnit(r.unit as Raw) : null,
     dates: list(r.dates).map((d) => ({
       kind: d.kind as KeyDate["kind"],
+      ...lessonMark(text(d.lab_id)),
       id: text(d.id),
       title: titleOf(d),
       at: maybe(d.at),
@@ -155,6 +158,7 @@ export function toFamilyOverview(raw: unknown): FamilyClassOverview | null {
       id: text(w.id),
       kind: w.kind === "quiz" || w.kind === "test" ? "test" : (w.kind as FamilyWork["kind"]),
       test: w.kind === "quiz" || w.kind === "test" ? w.kind : null,
+      ...lessonMark(text(w.lab_id)),
       title: titleOf(w),
       dueAt: maybe(w.due_at),
       state: w.state as FamilyWork["state"],
@@ -184,6 +188,7 @@ export function toSetup(raw: unknown): OverviewSetup {
     dates: list(r.dates)
       .map((d) => ({
         kind: d.kind as KeyDate["kind"],
+        ...lessonMark(text(d.lab_id)),
         id: text(d.id),
         title: titleOf(d),
         minutes: typeof d.minutes === "number" ? d.minutes : null,

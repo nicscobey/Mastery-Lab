@@ -6,6 +6,7 @@
 export type WorkLike = {
   id: string;
   kind: "practice" | "lab" | "test" | "video" | "handin";
+  lesson?: true;
   title: string;
   dueAt: string | null;
   state: "open" | "done" | "past_due";

@@ -29,6 +29,7 @@ import { SKILL_STATE_WORDS, skillsWord } from "@/lib/student-pages";
 import type { StudentAssignment, StudentCourse } from "@/lib/student-pages-data";
 import { statusWord } from "@/lib/student-unit-page";
 import { siteName, unitFilePath } from "@/lib/unit-links";
+import { isLesson, shownKind } from "@/lib/lessons/kind";
 
 // The class's Overview page (docs/class-overview-design.md): the first page a
 // student opens in a class, and the same page read-only for their parent. The
@@ -283,17 +284,17 @@ function NoUnit({ children }: { children?: React.ReactNode }) {
 
 /* ---- Dates and work ---- */
 
-const DATE_WORD: Record<KeyDate["kind"], string> = { quiz: "Quiz", test: "Test", lab: "Lab", added: "Class date" };
+const DATE_WORD: Record<KeyDate["kind"] | "lesson", string> = { lesson: "Lesson", quiz: "Quiz", test: "Test", lab: "Lab", added: "Class date" };
 
 function KeyDates({ dates, inUnit, children }: { dates: KeyDate[]; inUnit: boolean; children?: React.ReactNode }) {
   return (
     <Card title="Key dates">
       {dates.length === 0 ? (
-        <p className={empty}>{inUnit ? "No quizzes, tests or labs still to come in this unit." : "No quizzes, tests or labs coming up."}</p>
+        <p className={empty}>{inUnit ? "No quizzes, tests, lessons or labs still to come in this unit." : "No quizzes, tests, lessons or labs coming up."}</p>
       ) : (
         <ul className="divide-y divide-slate-200" data-testid="key-dates">
           {dates.map((d) => (
-            <DateRow key={`${d.kind}:${d.id}`} tile={<DateTile at={d.at} on={d.on} strong={d.kind === "quiz" || d.kind === "test"} />} title={d.title} kind={d.kind} word={DATE_WORD[d.kind]}>
+            <DateRow key={`${d.kind}:${d.id}`} tile={<DateTile at={d.at} on={d.on} strong={d.kind === "quiz" || d.kind === "test"} />} title={d.title} kind={shownKind(d)} word={DATE_WORD[shownKind(d)]}>
               {d.excused ? "Excused" : d.kind === "added" ? d.note : <DateDetail d={d} />}
             </DateRow>
           ))}
@@ -335,7 +336,7 @@ export function DateRow({
   tile: React.ReactNode;
   title: string;
   href?: string;
-  kind: "quiz" | "test" | "lab" | "added" | StudentAssignment["kind"];
+  kind: "quiz" | "test" | "lab" | "lesson" | "added" | StudentAssignment["kind"];
   word: string;
   state?: React.ReactNode;
   behind?: boolean;
@@ -375,7 +376,7 @@ export function DateRow({
   );
 }
 
-const WORK_WORD: Record<StudentAssignment["kind"], string> = { practice: "Practice", lab: "Lab", video: "Video", handin: "Hand-in", test: "Test" };
+const WORK_WORD: Record<StudentAssignment["kind"] | "lesson", string> = { lesson: "Lesson", practice: "Practice", lab: "Lab", video: "Video", handin: "Hand-in", test: "Test" };
 
 const DueText = ({ dueAt, past }: { dueAt: string | null; past: boolean }) =>
   dueAt ? (
@@ -394,8 +395,8 @@ function NextRow({ a }: { a: StudentAssignment }) {
       tile={a.dueAt ? <DateTile at={a.dueAt} on={null} /> : <NoDateTile />}
       title={a.title}
       href={action.page}
-      kind={a.kind}
-      word={a.test?.kind === "quiz" ? "Quiz" : WORK_WORD[a.kind]}
+      kind={isLesson(a.lab?.labId) ? "lesson" : a.kind}
+      word={a.test?.kind === "quiz" ? "Quiz" : WORK_WORD[isLesson(a.lab?.labId) ? "lesson" : a.kind]}
       state={
         <>
           {statusWord(a) ?? workLine(a)}
@@ -423,8 +424,8 @@ function WorkRow({ w }: { w: FamilyWork }) {
     <DateRow
       tile={w.dueAt ? <DateTile at={w.dueAt} on={null} /> : <NoDateTile />}
       title={w.title}
-      kind={w.kind}
-      word={w.test === "quiz" ? "Quiz" : WORK_WORD[w.kind]}
+      kind={shownKind(w)}
+      word={w.test === "quiz" ? "Quiz" : WORK_WORD[shownKind(w)]}
       state={statusWord(w) ?? "Started"}
       behind={behind}
     >

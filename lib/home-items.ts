@@ -134,6 +134,7 @@ export function attentionRows(
 
 export type DatedWork = {
   kind: "practice" | "lab" | "test" | "handin" | "video";
+  lesson?: true;
   activityId: string;
   itemId: string;
   assignmentId: string;

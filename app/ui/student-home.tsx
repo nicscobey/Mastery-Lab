@@ -25,6 +25,7 @@ import { getMyGroups } from "@/lib/my-groups-data";
 import { pickTeamPath } from "@/lib/paths";
 import { createClient } from "@/lib/supabase/server";
 import { getCompletedTutorials } from "@/lib/tutorials";
+import { isLesson } from "@/lib/lessons/kind";
 
 // The student's Home (docs/home-news-design.md §5): what's open now and due
 // next, then new scores, class news and their classes. Rendered inside the
@@ -116,7 +117,7 @@ function KeepPracticing({ items }: { items: StudentAssignment[] }) {
           <li key={keepKey(a)} className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3">
             <div className="flex min-w-0 flex-1 basis-52 gap-3">
               <span className="pt-0.5 text-navy">
-                <KindIcon kind={a.kind} />
+                <KindIcon kind={isLesson(a.lab?.labId) ? "lesson" : a.kind} />
               </span>
               <div className="min-w-0">
                 <Link href={assignmentAction(a).page} className={rowLink}>

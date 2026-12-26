@@ -2,6 +2,7 @@ import type { ClassGrades } from "@/lib/grades-data";
 import { anyLate, isMissing, type GradeCell } from "@/lib/grades";
 import { markOf, typedScore } from "@/lib/score-changes";
 import { cellGrade } from "@/lib/class-grade";
+import { isLesson } from "@/lib/lessons/kind";
 
 // The Grades page's filters (docs/class-grade-design.md, "Filters"). They
 // live in the address, so the page, a reload and Export CSV agree. Students
@@ -9,7 +10,7 @@ import { cellGrade } from "@/lib/class-grade";
 // every grade and average is worked out before them. Pure functions.
 
 export type StatusFilter = "missing" | "late" | "to_grade" | "not_shared" | "graded" | "in_progress" | "not_started" | "excused";
-export type KindFilter = "practice" | "lab" | "quiz" | "test" | "video" | "handin";
+export type KindFilter = "practice" | "lesson" | "lab" | "quiz" | "test" | "video" | "handin";
 
 export const STATUS_FILTERS: { id: StatusFilter; label: string }[] = [
   { id: "missing", label: "Missing" },
@@ -23,6 +24,7 @@ export const STATUS_FILTERS: { id: StatusFilter; label: string }[] = [
 ];
 export const KIND_FILTERS: { id: KindFilter; label: string }[] = [
   { id: "practice", label: "Practice" },
+  { id: "lesson", label: "Lessons" },
   { id: "lab", label: "Labs" },
   { id: "quiz", label: "Quizzes" },
   { id: "test", label: "Tests" },
@@ -186,7 +188,7 @@ export function applyFilters<T extends Shown>(grades: T, asked: GradeFilters): {
   const to = filters.dueTo ? Date.parse(filters.dueTo) : Infinity;
   const byDue = filters.dueFrom !== null || filters.dueTo !== null;
   let shown = grades.columns.flatMap((c, i) => {
-    const kind: KindFilter = c.kind === "test" ? (c.testKind ?? "test") : c.kind;
+    const kind: KindFilter = c.kind === "test" ? (c.testKind ?? "test") : isLesson(c.labId) ? "lesson" : c.kind;
     const ok =
       (filters.items.length === 0 || filters.items.includes(c.activityId)) &&
       (filters.kind.length === 0 || filters.kind.includes(kind)) &&

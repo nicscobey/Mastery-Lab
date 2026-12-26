@@ -249,7 +249,7 @@ async function ForTeacher({ lesson, placed, tries, studentId }: { lesson: Lesson
     <>
       <PageTop>
         <Link href={back} className={backLinkClass} data-testid="report-back">
-          &larr; {lesson.name}
+          &larr; {lesson.name} results
         </Link>
         <h1 className="mt-1 page-title">{name}</h1>
         <p className="mt-1 text-sm text-slate-600" data-testid="lesson-student-line">
@@ -261,7 +261,8 @@ async function ForTeacher({ lesson, placed, tries, studentId }: { lesson: Lesson
           ].join(" · ")}
         </p>
       </PageTop>
-      <div className="mt-6 grid items-start gap-5 xl:grid-cols-[1.6fr_1fr]">
+      {/* Three tries or more need the whole width. */}
+      <div className={`mt-6 grid items-start gap-5 ${done.length < 3 ? "xl:grid-cols-[1.6fr_1fr]" : ""}`}>
         <Card title="The six questions" description={done.length > 1 ? "Every try, with new questions each time." : undefined}>
           {latest === null ? (
             <p className="px-5 py-4 text-sm text-slate-700">{name} hasn’t answered all six questions yet.</p>
