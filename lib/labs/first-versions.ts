@@ -98,7 +98,7 @@ export const FIRST_VERSIONS: LabInfo[] = [
     name: "Gas laws",
     unit: "Gases",
     summary: "Heat, squeeze and cool a trapped gas, find the gas laws, and use PV = nRT.",
-    teacherSummary: "First version. Students explain pressure with particles, find Gay-Lussac's, Charles's and Boyle's laws, change Celsius to kelvins and solve PV = nRT.",
+    teacherSummary: "First version. Students explain pressure with particles, find the laws of Gay-Lussac, Charles and Boyle, change Celsius to kelvins and solve PV = nRT.",
     minutes: 25,
     standards: ["HS-PS3-2", "AP Chemistry 3.4"],
     keywords: ["pressure", "volume", "temperature", "kelvin", "ideal gas", "Boyle", "Charles", "Gay-Lussac"],
