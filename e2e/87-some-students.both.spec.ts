@@ -250,6 +250,9 @@ test("one hand-in for a whole table: one score, changed for one of them, and one
   await page.goto(`${at}/hand-ins/${c.handInId}?tab=periods`);
   await page.getByRole("checkbox", { name: "Period 2" }).check();
   await assign(page, "Open to Period 2 now");
+  // Before anyone hands in, Results already says each student's table.
+  await page.goto(`${at}/hand-ins/${c.handInId}?tab=results`);
+  await expect(page.getByTestId("hand-in-result-row").filter({ hasText: "Kim Park" })).toContainText(/Table \d/);
 
   await signIn(page, "kim");
   await page.goto(`${at}/work`);

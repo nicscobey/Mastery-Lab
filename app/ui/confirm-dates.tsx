@@ -1,10 +1,11 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { primaryButtonClass, secondaryButtonClass } from "@/app/ui/form-styles";
 import { Message } from "@/app/ui/message";
 import { useReportSaving, type SaveResult, type SaveState } from "@/app/ui/save-status";
 import { changedDates, confirmWords, type WorkDates } from "@/lib/confirm-dates";
+import { DATES_CHANGED } from "@/lib/keep-newer";
 
 // Dates on assigned work (docs/ux-principles.md §5): changing one doesn't
 // save it. The period keeps its dates until the teacher clicks a button that
@@ -16,6 +17,8 @@ export function useWorkDates<T extends WorkDates>(fromServer: T, save: (dates: T
   const [draft, setDraft] = useState<{ dates: T; at: number } | null>(null);
   const [saving, setSaving] = useState<SaveState>("idle");
   const [error, setError] = useState<string | null>(null);
+  // Sent without an answer: any of these may be the dates now.
+  const unanswered = useRef<T[]>([]);
   // Changed somewhere else (Shift all dates, Close now): those are the dates
   // now, and a change typed over the old ones is let go.
   const key = JSON.stringify(fromServer);
@@ -54,7 +57,11 @@ export function useWorkDates<T extends WorkDates>(fromServer: T, save: (dates: T
       let problem: string | null = null;
       try {
         problem = (await save(draft.dates, saved))?.error ?? null;
+        // Changed "somewhere else" by this page's own last try, whose answer got lost.
+        while (problem === DATES_CHANGED && unanswered.current.length) problem = (await save(draft.dates, unanswered.current.pop()!))?.error ?? null;
+        unanswered.current = [];
       } catch {
+        unanswered.current = [...unanswered.current.slice(-4), draft.dates];
         problem = "Couldn't reach STEMwise. Check your connection, then try again.";
       }
       if (problem) {

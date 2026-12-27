@@ -9,6 +9,12 @@ import { textMark } from "@/lib/text-mark";
 
 const KEPT_OUT = "This was changed in another window. Copy what you need from here, then reload the page to see the newer version.";
 
+/** The first few and the last few: the ones that can have arrived when a connection drops and comes back. */
+const keepSome = <T,>(sent: T[]): T[] => {
+  const different = sent.filter((v, i) => i === 0 || textMark(v) !== textMark(sent[i - 1]));
+  return different.length > 8 ? [...different.slice(0, 4), ...different.slice(-4)] : different;
+};
+
 /**
  * A save for useAutosave that won't quietly save over a newer version from
  * another window or teacher: it asks. `start`: the text as the page got
@@ -18,16 +24,21 @@ export function useCarefulSave<T extends string | Rubric>(kind: CarefulKind, cou
   const mark = useRef<string | null>(null);
   const keptOut = useRef(false);
   const first = useRef(start);
+  // Sent, with no answer yet: any of these may be what's saved now.
+  const unanswered = useRef<T[]>([]);
   useEffect(() => {
     if (open) return;
     first.current = start;
     mark.current = null;
+    unanswered.current = [];
     keptOut.current = false;
   }, [open, start]);
   return useCallback(
     async (value: T): Promise<SaveResult> => {
       if (keptOut.current) return { error: KEPT_OUT, retry: false };
-      let r = await saveCarefully(kind, courseId, id, value, (mark.current ??= textMark(first.current)));
+      const before = unanswered.current;
+      unanswered.current = keepSome([...before, value]);
+      let r = await saveCarefully(kind, courseId, id, value, (mark.current ??= textMark(first.current)), before);
       if (r.newer) {
         const mine = await askConfirm({
           message: "Save over the newer version? This was changed in another window, or by another teacher, after you opened it here.",
@@ -41,7 +52,10 @@ export function useCarefulSave<T extends string | Rubric>(kind: CarefulKind, cou
         }
         r = await saveCarefully(kind, courseId, id, value, null);
       }
-      if (r.mark) mark.current = r.mark;
+      if (r.mark) {
+        mark.current = r.mark;
+        unanswered.current = [];
+      }
       return r.error ? { error: r.error, retry: r.retry } : undefined;
     },
     [kind, courseId, id],

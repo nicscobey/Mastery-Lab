@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { classPlaces, findPlaces, findRows, findStudents, homePlaces, matchScore, nearly, pieceOf, wordNote } from "@/lib/find";
+import { classPlaces, findPlaces, findRows, findStudents, homePlaces, matchScore, namesStudent, nearly, pieceOf, wordNote } from "@/lib/find";
 import type { Material, MaterialKind } from "@/lib/materials";
 
 const m = (title: string, kind: MaterialKind = "practice", inside: string | null = null, changedAt = "2026-12-01T00:00:00Z") => ({ id: title, title, kind, inside, changedAt }) as Material;
@@ -74,4 +74,7 @@ test("students by either name", () => {
   assert.equal(findStudents(list, "stud").length, 1);
   assert.equal(findStudents(list, "avery st").length, 1);
   assert.equal(findStudents(list, "very").length, 0);
+  // Spelled as the name is: students come first. A near miss is found, further down.
+  assert.equal(namesStudent(list, "ave"), true);
+  assert.equal(namesStudent(list, "avrey"), false);
 });

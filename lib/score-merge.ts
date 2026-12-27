@@ -84,6 +84,15 @@ export function mergeScores(was: ScoreInput, mine: ScoreInput, now: ScoreInput):
 
 const same = (a: ScoreInput, b: ScoreInput) => a.typed === b.typed && a.points.every((p, i) => p === (b.points[i] ?? null));
 
+/** Whether two are saved as the same score. */
+export function sameScore(rules: ScoreRules, a: ScoreInput, b: ScoreInput): boolean {
+  const saved = (i: ScoreInput) => {
+    const s = finishScore(rules, i);
+    return JSON.stringify([s.points, s.comments.map((c) => c.trim()), s.total, s.own, s.note.trim()]);
+  };
+  return saved(a) === saved(b);
+}
+
 /** What's in the panel after a merge: anything typed since `sent` stays. */
 export function takeMerged(here: ScoreInput, sent: ScoreInput, merged: ScoreInput): ScoreInput {
   return {

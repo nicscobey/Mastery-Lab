@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 import { isUuid } from "@/lib/classes";
 import { RELOAD, TRY_AGAIN, explain } from "@/lib/db-errors";
 import { skillPath } from "@/lib/paths";
+import { madeBefore, sentBefore } from "@/lib/sent-before";
 import { createClient } from "@/lib/supabase/server";
 
 // Units, placing practice and skills, and sharing and copying skills
@@ -40,8 +41,12 @@ export async function createUnit(courseId: string, _previous: UnitState, formDat
   if (!ok(courseId)) return invalid;
   const title = readTitle(formData);
   if (typeof title !== "string") return title;
-  const { error } = await rpc("create_unit", { p_course_id: courseId, p_title: title });
-  if (error) return { error };
+  // Try again, after the first try made it and its answer got lost.
+  const made = sentBefore(formData) && (await madeBefore(await createClient(), "units", { course_id: courseId, title }));
+  if (!made) {
+    const { error } = await rpc("create_unit", { p_course_id: courseId, p_title: title });
+    if (error) return { error };
+  }
   refresh(courseId);
   return { saved: true };
 }

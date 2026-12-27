@@ -252,6 +252,8 @@ test("9. Find: what changed last, names, words inside, other words, pages, stude
   await expect(found("Late work")).toBeVisible();
   await finder().fill("avery");
   await expect(found(c.studentName)).toContainText("Period 2");
+  // A name brings students first.
+  await expect(page.getByTestId("find-panel").getByRole("heading", { level: 3 }).first()).toHaveText("Students");
   await finder().fill("zzyzx");
   await expect(panel().getByTestId("find-nothing")).toContainText("Nothing has “zzyzx” in it");
   await expect(panel().getByRole("link", { name: "Everything" })).toBeVisible();

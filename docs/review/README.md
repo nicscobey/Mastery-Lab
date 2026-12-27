@@ -28,6 +28,16 @@ Each has a recommended answer in the place named.
 10. ~~Density lab, percent error~~ **Answered Dec 25: yes, under 1 %.**
     Built on `claude/project-thread-lnge41` (below).
 
+# Saves whose answer got lost, typing before the page is ready, and small fixes (Dec 26, 2026): not live
+
+Branch `claude/live-site-fixes-3`, on main. Review and hand test:
+`docs/review/live-site-fixes-3.md`. No migration, no scoring change.
+
+- A save that went through but lost its answer no longer asks "changed in another window",
+  leaves an extra category, or makes a second copy on Try again.
+- What's typed, chosen or ticked before a slow page is ready counts, and no longer disappears.
+- The small numbers in formulas are a third larger. Three small fixes in Results, Find and Unit work.
+
 # More bugs found on the live site (Dec 26, 2026): live
 
 Branch `claude/live-site-fixes-2`, on `claude/quiz-saving`. Review and hand test:

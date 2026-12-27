@@ -8,6 +8,7 @@ import { RELOAD, explain } from "@/lib/db-errors";
 import type { DismissResult } from "@/lib/home-actions";
 import { richToPlain, sanitizeRich } from "@/lib/rich-text-levels";
 import { getStudentEmails } from "@/lib/student-emails";
+import { madeBefore } from "@/lib/sent-before";
 import { createClient } from "@/lib/supabase/server";
 
 // Class news (docs/home-news-design.md §4). Every write is an RPC that checks
@@ -28,12 +29,14 @@ export type PostInput = {
   when: "draft" | "now" | "later" | "keep";
   appearsAt: string | null;
   showsFor: ShowsFor;
+  /** The title of a new post sent before whose answer got lost: it may be there already, and is changed instead of posted twice. */
+  sentBefore?: string | null;
 };
 
 export async function saveClassPost(input: PostInput): Promise<{ id?: string; error?: string }> {
-  await requireTeacher();
+  const me = await requireTeacher();
   if (!input || typeof input !== "object" || (input.id !== null && !isUuid(input.id))) return { error: RELOAD };
-  const { title, html, classIds, when, appearsAt, showsFor } = input;
+  const { title, html, classIds, when, appearsAt, showsFor, sentBefore } = input;
   if (typeof title !== "string" || typeof html !== "string" || !Array.isArray(classIds) || classIds.length > 100 || !classIds.every(isUuid)) return { error: RELOAD };
   if (!["draft", "now", "later", "keep"].includes(when) || !["1", "7", "14", "unit"].includes(showsFor)) return { error: RELOAD };
   const at = when === "later" ? Date.parse(appearsAt ?? "") : null;
@@ -46,12 +49,17 @@ export async function saveClassPost(input: PostInput): Promise<{ id?: string; er
   // Nothing but empty lines is no message.
   const empty = richToPlain(clean, "full").trim() === "" && !/<(img|iframe|figure|div data-|span data-)/.test(clean) && !/data-file/.test(clean);
   const supabase = await createClient();
+  const before = input.id === null && typeof sentBefore === "string" ? await madeBefore(supabase, "class_posts", { teacher_id: me.id, title: sentBefore.trim() }) : null;
+  const id = input.id ?? before;
+  // "Post" pressed again on one that did get posted: it keeps its time.
+  const { data: there } = before && when === "now" ? await supabase.from("class_posts").select("appears_at").eq("id", before).maybeSingle() : { data: null };
+  const showing = there?.appears_at != null && Date.parse(there.appears_at) <= Date.now();
   const { data, error } = await supabase.rpc("save_class_post", {
-    p_id: input.id,
+    p_id: id,
     p_title: t,
     p_body_html: empty ? "" : clean,
     p_class_ids: classIds,
-    p_when: when,
+    p_when: showing ? "keep" : when,
     p_appears_at: at === null ? null : new Date(at).toISOString(),
     p_shows_for: showsFor,
   });

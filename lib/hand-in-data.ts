@@ -62,7 +62,7 @@ export type HandInPeriodRow = {
 export type HandInStudentRow = {
   studentId: string;
   name: string;
-  /** The group it was handed in for. */
+  /** The group it was handed in for; before that, the group they're in. */
   group: string | null;
   periodId: string;
   assignmentId: string;
@@ -170,7 +170,7 @@ export async function getHandInPage(content: ClassWork, handInId: string): Promi
 
   // The latest versions' files: the PDF once made, else the pages' photos.
   const versionIds = active.map((c) => c.version_id as string | null).filter((v): v is string => !!v);
-  const [versions, pages, grades] = await Promise.all([
+  const [versions, pages, grades, groups] = await Promise.all([
     versionIds.length ? supabase.from("hand_in_versions").select("id, pdf_path, group_name").in("id", versionIds) : Promise.resolve({ data: [], error: null }),
     versionIds.length
       ? supabase.from("hand_in_pages").select("version_id, path, position").in("version_id", versionIds).order("position")
@@ -178,10 +178,18 @@ export async function getHandInPage(content: ClassWork, handInId: string): Promi
     versionIds.length
       ? supabase.from("hand_in_grades").select("version_id, rubric_points, scored_with, total, own_total, member_total, graded_at, done_by, teacher_id").in("version_id", versionIds)
       : Promise.resolve({ data: [], error: null }),
+    item.data.group_set_id
+      ? supabase.from("student_groups").select("class_id, name, student_group_members(student_id)").eq("set_id", item.data.group_set_id).order("position")
+      : Promise.resolve({ data: [], error: null }),
   ]);
-  if (versions.error || pages.error || grades.error) throw new Error("Could not load this hand-in's files.");
+  if (versions.error || pages.error || grades.error || groups.error) throw new Error("Could not load this hand-in's files.");
   const pdfFor = new Map((versions.data ?? []).filter((v) => v.pdf_path).map((v) => [v.id as string, v.pdf_path as string]));
   const groupFor = new Map((versions.data ?? []).map((v) => [v.id as string, (v.group_name as string | null) ?? null]));
+  const groupNow = new Map(
+    ((groups.data ?? []) as { class_id: string; name: string; student_group_members: { student_id: string }[] }[]).flatMap((g) =>
+      g.student_group_members.map((m) => [`${g.class_id}:${m.student_id}`, g.name] as const),
+    ),
+  );
   const unstitched = new Set(versionIds.filter((v) => !pdfFor.has(v)));
   const pageRows = (pages.data ?? []).filter((p) => unstitched.has(p.version_id as string));
   const paths = [...pdfFor.values(), ...pageRows.map((p) => p.path as string)];
@@ -214,7 +222,7 @@ export async function getHandInPage(content: ClassWork, handInId: string): Promi
       return {
         studentId: c.student_id as string,
         name: names.get(c.student_id as string) ?? "A student",
-        group: vid ? (groupFor.get(vid) ?? null) : null,
+        group: vid ? (groupFor.get(vid) ?? null) : (groupNow.get(`${c.class_id}:${c.student_id}`) ?? null),
         periodId: c.class_id as string,
         assignmentId: c.hand_in_assignment_id as string,
         ownDueAt: ownDue.get(`${c.hand_in_assignment_id}:${c.student_id}`) ?? null,
@@ -235,7 +243,7 @@ export async function getHandInPage(content: ClassWork, handInId: string): Promi
         toGrade: scoreOf.get(`${c.hand_in_assignment_id}:${c.student_id}`)?.toGrade ?? false,
       };
     })
-    .sort((a, b) => (labelFor.get(a.periodId) ?? "").localeCompare(labelFor.get(b.periodId) ?? "", undefined, { numeric: true }) || a.name.localeCompare(b.name));
+    .sort((a, b) => (labelFor.get(a.periodId) ?? "").localeCompare(labelFor.get(b.periodId) ?? "", undefined, { numeric: true }) || (item.data!.group_set_id ? (a.group ?? "\uffff").localeCompare(b.group ?? "\uffff", undefined, { numeric: true }) : 0) || a.name.localeCompare(b.name));
 
   return {
     handIn: {
