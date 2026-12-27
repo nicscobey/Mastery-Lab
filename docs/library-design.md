@@ -23,8 +23,9 @@ marked "Preview only", with no Add. When a lab becomes available in
 
 - Search reads plain words (`lib/library/search.ts`, no AI): names, topics,
   goals, common mistakes, words taught and standards; slips in spelling; and
-  "lab", "under 30 min" or "chem" as filters. It says what it read, and what it
-  left out: unit numbers and grades.
+  "lab", "under 30 min", "short", "1 hour" or "chem" as filters. It says what
+  it read, and what it left out: unit numbers, grades and how hard things are.
+  When nothing has every word, it shows what has at least half.
 - Before a search: "Recommended for you", then browsing by part of the subject
   and by kind.
 - **Recommended for you** compares the words in the name of the unit being
@@ -65,7 +66,8 @@ same step.
 ## 6. Adding a lesson or lab to it
 
 One entry in `lib/library/notes.ts`: its part, topics, the words teachers use,
-and when to use it. `lib/test/library.test.ts` fails until it's there.
+and when to use it. `lib/test/library.test.ts` fails until it's there, and until it has a list of the
+ordinary words a teacher would type for it, each of which must find it.
 
 ## 7. Later
 

@@ -68,25 +68,42 @@ export async function addFromLibrary(itemId: string, places: Place[]): Promise<A
       problem(error ? explain(error) : TRY_AGAIN);
       continue;
     }
+    // Added from two pages in the same moment: the first one stays.
+    const both = await supabase.from("activities").select("id").eq("kind", "lab").eq("lab_id", itemId).eq("course_id", p.courseId).is("archived_at", null).order("created_at").order("id");
+    if (both.data && both.data.length > 1 && both.data[0].id !== data) {
+      const { error: kept } = await supabase.rpc("remove_lab_activity", { p_activity_id: data });
+      if (!kept) {
+        if (madeUnitId) await supabase.rpc("delete_unit_into", { p_unit_id: madeUnitId, p_into_unit_id: null });
+        problem("It’s in this class already.");
+        continue;
+      }
+    }
     result.added.push({ courseId: p.courseId, activityId: data, madeUnitId });
   }
   refresh(places.map((p) => p.courseId));
   return result;
 }
 
-/** Undo: takes out what was just added, and a unit made for it. Not once a student has started it: the database refuses. */
+/** Undo: takes out what was just added, and a unit made for it. Not once a student has started it: the database refuses. Safe to ask twice: what's gone is done. */
 export async function undoFromLibrary(added: Added[]): Promise<{ error?: string }> {
   await requireTeacher();
   if (!Array.isArray(added) || added.length === 0 || added.length > MOST || !added.every((a) => a && isUuid(a.courseId) && isUuid(a.activityId) && (a.madeUnitId === null || isUuid(a.madeUnitId)))) return { error: RELOAD };
   const supabase = await createClient();
+  const [there, units] = await Promise.all([
+    supabase.from("activities").select("id").in("id", added.map((a) => a.activityId)),
+    supabase.from("units").select("id").in("id", added.flatMap((a) => a.madeUnitId ?? [])),
+  ]);
+  const failed = there.error ?? units.error;
+  if (failed) return { error: explain(failed) };
+  const left = new Set([...there.data!, ...units.data!].map((r) => r.id as string));
   let problem: string | null = null;
   for (const a of added) {
-    const { error } = await supabase.rpc("remove_lab_activity", { p_activity_id: a.activityId });
+    const { error } = left.has(a.activityId) ? await supabase.rpc("remove_lab_activity", { p_activity_id: a.activityId }) : { error: null };
     if (error) {
       problem ??= explain(error);
       continue;
     }
-    if (!a.madeUnitId) continue;
+    if (!a.madeUnitId || !left.has(a.madeUnitId)) continue;
     // Anything put in the unit since then moves to No unit.
     const unit = await supabase.rpc("delete_unit_into", { p_unit_id: a.madeUnitId, p_into_unit_id: null });
     if (unit.error) problem ??= explain(unit.error);

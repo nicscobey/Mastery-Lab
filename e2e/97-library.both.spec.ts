@@ -150,6 +150,63 @@ test("4. add to two classes: the unit whose name fits is filled in, a new unit i
   await expect(box()).toHaveCount(0);
 });
 
+test("4b. a unit deleted meanwhile, an Undo whose answer is lost, and two pages adding at once", async () => {
+  // The unit picked is deleted in another tab: the box says so, picks again, and Add then works.
+  const other = await page.context().newPage();
+  await page.goto("/library/lesson-balancing-equations");
+  await see(page, "library-add").click();
+  await inBox(c.otherName).getByRole("checkbox").check();
+  await inBox(c.otherName).getByRole("combobox").selectOption({ label: "A new unit" });
+  await inBox(c.otherName).getByLabel("Name of the new unit").fill("Short lived");
+  await box().getByTestId("library-add-go").click();
+  await expect(toast()).toContainText("Short lived in");
+  await other.goto("/library/lesson-mole-ratios");
+  await see(other, "library-add").click();
+  const there = other.getByTestId("library-add-class").filter({ hasText: c.otherName, visible: true });
+  await there.getByRole("checkbox").check();
+  await there.getByRole("combobox").selectOption({ label: "Short lived" });
+  await toast().getByRole("button", { name: "Undo" }).click();
+  await expect(toast()).toContainText("Undone.");
+  await see(other, "library-add-go").click();
+  await expect(there.getByRole("alert")).toHaveText("The unit you picked was deleted. Check where it goes now, then choose Add again.");
+  await expect(there.getByRole("combobox").locator("option:checked")).toHaveText("No unit. Keep it in Materials");
+  await see(other, "library-add-go").click();
+  await expect(see(other, "library-add-box")).toHaveCount(0);
+  await expect(see(other, "library-in-classes")).toContainText(c.otherName);
+
+  // Undo works, but its answer never arrives: the page still ends up right.
+  let lost = 0;
+  await other.route("**/*", async (route) => {
+    const r = route.request();
+    if (lost === 0 && r.method() === "POST" && r.headers()["next-action"] && (r.postData() ?? "").includes("madeUnitId")) {
+      lost++;
+      await route.fetch();
+      return route.abort();
+    }
+    return route.fallback();
+  });
+  await see(other, "toast").getByRole("button", { name: "Undo" }).click();
+  await expect(see(other, "toast")).toContainText("Undone.");
+  expect(lost).toBe(1);
+  await expect(see(other, "library-in-classes")).toHaveCount(0);
+
+  // Two pages at the same moment: it goes in once.
+  await page.goto("/library/lesson-mole-ratios");
+  const pages = [page, other];
+  for (const p of pages) {
+    await see(p, "library-add").click();
+    await p.getByTestId("library-add-class").filter({ hasText: c.otherName, visible: true }).getByRole("checkbox").check();
+  }
+  await Promise.all(pages.map((p) => see(p, "library-add-go").click()));
+  // One says it added it; the other, that it's there already.
+  for (const p of pages) await expect(see(p, "toast").filter({ hasText: "Added" }).or(see(p, "library-add-class").filter({ hasText: "Already in Materials" })).first()).toBeVisible();
+  const added = await Promise.all(pages.map((p) => see(p, "toast").filter({ hasText: "Added" }).count()));
+  expect(added[0] + added[1]).toBe(1);
+  await see(pages[added.indexOf(1)], "toast").getByRole("button", { name: "Undo" }).click();
+  await expect(see(pages[added.indexOf(1)], "library-in-classes")).toHaveCount(0);
+  await other.close();
+});
+
 test("5. from a unit: the library knows where it goes, Add asks nothing, and it arrives hidden", async () => {
   await page.goto(`/classes/${c.courseId}/units`);
   await closeTour(page);

@@ -12,12 +12,15 @@ const norm = (s: string) =>
     .normalize("NFKD")
     .replace(/[\u0300-\u036f’']/g, "")
     .replace(/[^a-z0-9.+ ]/g, " ");
-const singular = (w: string) => (w === "gases" ? "gas" : w.length > 3 ? w.replace(/(ss|x|ch|sh)es$/, "$1").replace(/([^s])s$/, "$1") : w);
+// "Kinetics" is about rates; kinetic theory is about gases.
+const singular = (w: string) => (w === "gases" ? "gas" : w === "kinetics" ? w : w.length > 3 ? w.replace(/(ss|x|ch|sh)es$/, "$1").replace(/([^s])s$/, "$1") : w);
 /** "changing", "changed" and "change" are one word; so are "bonding" and "bond". */
 export const stem = (w: string) => {
   const s = w.replace(/(ing|ed|e)$/, "");
   return s.length >= 4 ? s : w;
 };
+/** With no doubled letters. */
+const once = (w: string) => w.replace(/(.)\1/g, "$1");
 /** The words of a text, as they're compared. */
 export const wordsIn = (s: string) =>
   norm(s)
@@ -27,7 +30,7 @@ export const wordsIn = (s: string) =>
 
 /** Words that say nothing about a topic. */
 const EMPTY = new Set(
-  "a an the of to for and or in on with my how do does i we is are about from who that need some student kid find finding show me what teach teaching learn learning help can cant dont why it get vs versus between understand understanding know confused stuck still something thing stuff good fun one struggling reteach".split(" "),
+  "a an the of to for and or in on with my how do does i we is are about from who that need some student kid find finding show me what teach teaching learn learning help can cant dont why it get vs versus between understand understanding know confused stuck still something thing stuff good fun one struggling reteach many much rule using use doing calculate calculating calculation solve solving problem intro introduction basic".split(" "),
 );
 
 const KIND_WORDS: Record<string, LibraryKind> = {
@@ -40,6 +43,12 @@ const KIND_WORDS: Record<string, LibraryKind> = {
   experiment: "lab",
   gizmo: "lab",
 };
+/** How hard things are isn't something the library knows. */
+const HOW_HARD = new Set(["easy", "easier", "hard", "harder", "simple", "beginner", "advanced", "honor", "remedial", "challenging"]);
+/** Chemistry's geometry is a shape, not a subject. */
+const SHAPES = /\b(molec|electron|vsepr|shape|bond|lewis|polar)/;
+/** Words that are a different topic from one they look like, though we have nothing on them yet. */
+const NOT_YET = ["kinetics"];
 /** Kinds the library doesn't have, and where a teacher makes them. */
 const NOT_HERE = new Set(["practice", "worksheet", "homework", "quiz", "quizze", "test", "exam", "assessment"]);
 
@@ -73,6 +82,13 @@ export function readQuery(query: string): Asked {
     asked.read.push(`${n} minutes or less`);
     return " ";
   });
+  const time = (minutes: number) => {
+    if (asked.within === null) asked.read.push(`${minutes} minutes or less`);
+    asked.within ??= minutes;
+    return " ";
+  };
+  s = s.replace(/\b(?:under |less than |max |within |up to )?(?:(?:a )?half (?:an |a )?|(an?|one|\d+(?:\.\d+)?) )?(?:hour|hours|hr|hrs)(?: long)?\b/g, (all, n?: string) => time(/half/.test(all) ? 30 : 60 * (Number(n) || 1)));
+  s = s.replace(/\b(?:short|shorter|quick|brief)\b/g, () => time(30));
   s = s.replace(/\b(?:unit|chapter|module) ?\d+\b/g, () => {
     asked.notes = ["Every class numbers its units differently, so we left the number out. Type what the unit is about."];
     return " ";
@@ -83,16 +99,21 @@ export function readQuery(query: string): Asked {
   });
   // "AP Chemistry 4.8" is a standard; "chem" alone is a subject.
   if (!/\d/.test(s))
-    for (const [re, id] of SUBJECT_WORDS)
+    for (const [re, id] of SUBJECT_WORDS) {
+      if (id === "math" && SHAPES.test(s)) continue;
       s = s.replace(re, () => {
         if (!asked.subject) asked.read.push(subjectLabel(id));
         asked.subject ??= id;
         return " ";
       });
+    }
   for (const w of wordsIn(s)) {
     if (KIND_WORDS[w]) {
       if (!asked.kind) asked.read.push(KIND_WORDS[w] === "lab" ? "Labs" : "Lessons");
       asked.kind ??= KIND_WORDS[w];
+    } else if (HOW_HARD.has(w)) {
+      const note = "We don’t rate how hard things are, so we left that out.";
+      if (!asked.notes.includes(note)) asked.notes.push(note);
     } else if (NOT_HERE.has(w)) {
       const note = "The library has lessons and labs so far. Practice and assessments are made in your class, with + New.";
       if (!asked.notes.includes(note)) asked.notes.push(note);
@@ -121,7 +142,7 @@ const fieldsOf = (x: LibraryItem): Field[] => {
 export type Found = { item: LibraryItem; /** Why it's here, when its name doesn't say. */ why: string | null };
 export type Searched = Asked & {
   found: Found[];
-  /** Nothing had every word: these have most of them. */
+  /** Nothing had every word: these have at least half of them. */
   loose: boolean;
 };
 
@@ -134,14 +155,16 @@ export function searchLibrary(query: string, items: LibraryItem[], mine: string[
   const asked = readQuery(query);
   const { words } = asked;
   const fields = new Map(items.map((x) => [x, fieldsOf(x)]));
-  const known = new Set([...fields.values()].flatMap((fs) => fs.flatMap((f) => f.words)));
+  const known = new Set([...fields.values()].flatMap((fs) => fs.flatMap((f) => f.words)).concat(NOT_YET));
   // Another ending of a word counts almost as much, but a word we know
-  // has to be in the name, a topic or a mistake ("balancing" isn't a balance). A half-typed word matches what it starts, and a slip in spelling still
-  // finds it; a word we know matches only itself ("mass" isn't "gas").
-  const fit = (typed: string, word: string, f: Field) => (typed === word ? 1 : stem(typed) === stem(word) && (f.weight >= 6 || f.label === MISTAKE || !known.has(typed)) ? 0.9 : known.has(typed) ? 0 : typed.length > 2 && word.startsWith(typed) ? 0.8 : nearly(typed, word) ? 0.6 : 0);
+  // has to be in the name, a topic or a mistake ("balancing" isn't a balance).
+  // A half-typed word matches what it starts, and a slip in spelling or a
+  // doubled letter ("gass") still finds it; a word we know matches only itself
+  // ("mass" isn't "gas").
+  const fit = (typed: string, word: string, f: Field) => (typed === word ? 1 : stem(typed) === stem(word) && (f.weight >= 6 || f.label === MISTAKE || !known.has(typed)) ? 0.9 : known.has(typed) ? 0 : typed.length > 2 && word.startsWith(typed) ? 0.8 : nearly(typed, word) || once(typed) === once(word) ? 0.6 : 0);
 
   const scored = items
-    .filter((x) => (!asked.kind || x.kind === asked.kind) && (!asked.subject || x.subject === asked.subject) && (!asked.within || x.minutes <= asked.within))
+    .filter((x) => (!asked.kind || x.kind === asked.kind) && (!asked.subject || x.subject === asked.subject))
     .map((item) => {
       const fs = fields.get(item)!;
       let score = 0;
@@ -164,6 +187,15 @@ export function searchLibrary(query: string, items: LibraryItem[], mine: string[
     });
   const all = scored.filter((o) => o.hits === words.length);
   const loose = all.length === 0 && words.length > 1;
-  const kept = loose ? scored.filter((o) => o.hits > words.length / 2) : all;
-  return { ...asked, loose: loose && kept.length > 0, found: kept.sort((a, b) => b.score - a.score).map(({ item, why }) => ({ item, why })) };
+  const kept = loose ? scored.filter((o) => o.hits >= words.length / 2) : all;
+  kept.sort((a, b) => b.score - a.score);
+  // Nothing that short: what fits otherwise, shortest first, is better than nothing.
+  const { within } = asked;
+  const inTime = within ? kept.filter((o) => o.item.minutes <= within) : kept;
+  if (inTime.length === 0 && kept.length > 0) {
+    asked.read = asked.read.filter((r) => !r.endsWith("minutes or less"));
+    asked.notes.push(`Nothing for that takes ${within} minutes or less, so here’s the shortest first.`);
+    inTime.push(...kept.sort((a, b) => a.item.minutes - b.item.minutes));
+  }
+  return { ...asked, loose: loose && kept.length > 0, found: inTime.map(({ item, why }) => ({ item, why })) };
 }

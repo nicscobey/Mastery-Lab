@@ -21,13 +21,18 @@ export type LibraryClass = {
 };
 
 /** Words unit names use whatever they're about. */
-const NOT = new Set("unit chapter module part what how why our we like look do does get is the and for with intro introduction review chemical chemistry science lab lesson test final week day semester quarter".split(" "));
+const NOT = new Set("unit chapter module part what how why our we like look do does get is the and for with intro introduction review chemical chemistry science lab lesson test final week day semester quarter theory law structure percent type ionic nonionic".split(" "));
+/** Words that turn "reactions" into a topic of its own: a unit on nuclear reactions isn't about balancing. */
+const OTHER = new Set("nuclear radioactive radioactivity organic kinetics rate equilibrium reversible energy enthalpy thermochemistry thermodynamic heat".split(" ").map(stem));
+const WIDE = new Set(["reaction", "equation"].map(stem));
 const unitWords = (s: string) => wordsIn(s).filter((w) => w.length > 2 && !NOT.has(w) && !/^\d+$/.test(w)).map(stem);
 
 /** How many of a unit's words are about this thing. */
 export function fits(unitTitle: string, x: LibraryItem): number {
   const about = new Set(unitWords([x.name, ...x.topics, x.group, ...x.unitWords].join(" ")));
-  return new Set(unitWords(unitTitle).filter((w) => about.has(w))).size;
+  const unit = unitWords(unitTitle);
+  const other = unit.some((w) => OTHER.has(w) && !about.has(w));
+  return new Set(unit.filter((w) => about.has(w) && !(other && WIDE.has(w)))).size;
 }
 
 export type Guess = { unitId: string | null; why: string };

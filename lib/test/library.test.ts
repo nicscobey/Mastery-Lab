@@ -128,3 +128,69 @@ test("recommended: about the unit being taught, else what's ready, else nothing"
   const has = ["titration", "lesson-mole-ratios", "lesson-balancing-equations"].map((itemId) => ({ itemId, activityId: itemId, unitId: null }));
   assert.equal(recommend(cls({ units: [], has }), LIBRARY), null);
 });
+
+// What a chemistry teacher would type for each, and one that has to be among the first three.
+const TYPED: Record<string, string[]> = {
+  density: ["density", "sig figs", "significant figures", "measurement", "measuring volume", "water displacement", "graduated cylinder", "mass and volume", "percent error", "accuracy and precision"],
+  "atomic-structure": ["atoms", "isotopes", "ions", "atomic structure", "protons neutrons electrons", "valence electrons", "average atomic mass", "subatomic particles", "periodic table", "bohr model", "electron configuration", "atomic number"],
+  "molecular-polarity": ["molecular geometry", "electron geometry", "lewis dots", "lewis structures", "polarity", "vsepr", "hydrogen bonding", "covalent bonds", "intermolecular forces", "london dispersion", "electronegativity", "molecule shapes", "bond angles", "polar or nonpolar"],
+  "mole-conversions": ["molar mass", "how many grams", "grams to moles", "moles to grams", "avogadros number", "Avogadro's number", "mole conversions", "moles", "dimensional analysis", "molecular weight", "formula mass"],
+  "balancing-equations": ["balancing equations", "balance chemical equations", "conservation of mass", "chemical reactions", "coefficients"],
+  "lesson-balancing-equations": ["balancing equations", "balance chemical equations", "conservation of mass", "law of conservation of mass", "coefficients", "balencing equations"],
+  "ionic-equations": ["solubility rules", "solubility", "precipitation", "precipitation reactions", "precipitates", "net ionic equations", "spectator ions", "double replacement", "soluble or insoluble", "solubility chart"],
+  "activity-series": ["single replacement", "single displacement", "activity series", "reactivity series", "types of reactions", "predicting products"],
+  redox: ["redox", "redox reactions", "oxidation", "oxidation numbers", "oxidation states", "half reactions", "leo ger", "electrochemistry", "oxidizing agent"],
+  "lesson-mole-ratios": ["mole ratio", "mole ratios", "mole to mole", "intro to stoichiometry", "stoichiometry", "bca table", "ice table"],
+  stoichiometry: ["limiting reactant", "limiting reagent", "percent yield", "theoretical yield", "excess reactant", "stoichiometry", "gram to gram", "mass to mass"],
+  titration: ["titration", "acids and bases", "acid base", "molarity", "neutralization", "ph", "indicators", "phenolphthalein", "concentration", "buret", "equivalence point"],
+  "gas-laws": ["gass laws", "gas laws", "ideal gas law", "boyles law", "Boyle's law", "charles law", "pv=nrt", "kinetic molecular theory", "pressure and volume", "combined gas law", "pressure"],
+};
+
+test("the ordinary words for every lab and lesson find it", () => {
+  assert.deepEqual(Object.keys(TYPED).sort(), LIBRARY.map((x) => x.id).sort(), "words for each");
+  const missed = Object.entries(TYPED).flatMap(([id, typed]) => typed.filter((q) => !ids(q).slice(0, 3).includes(id) || searchLibrary(q, LIBRARY).loose).map((q) => `${q}: ${ids(q).join(", ") || "nothing"}, not ${id}`));
+  assert.deepEqual(missed, []);
+});
+
+test("geometry is a shape beside molecules, and a subject by itself", () => {
+  assert.equal(readQuery("molecular geometry").subject, null);
+  assert.equal(readQuery("geometry").subject, "math");
+  assert.deepEqual(ids("geometry"), []);
+});
+
+test("short, quick, half an hour and 1 hour are times, and how hard is left out", () => {
+  for (const q of ["short lab", "quick lab", "half hour lab", "half an hour lab", "a half hour lab", "lab under half an hour", "lab 30 min"]) {
+    assert.deepEqual([readQuery(q).within, readQuery(q).words, readQuery(q).read.length], [30, [], 2], q);
+    assert.ok(ids(q).length > 0, q);
+  }
+  for (const q of ["1 hour", "an hour", "one hour", "hour long", "1 hr"]) assert.deepEqual([readQuery(q).within, readQuery(q).words], [60, []], q);
+  assert.equal(readQuery("1.5 hours").within, 90);
+  const none = searchLibrary("a short lesson on moles", LIBRARY);
+  assert.equal(none.found[0].item.id, "lesson-mole-ratios");
+  assert.match(none.notes[0], /takes 30 minutes or less/);
+  assert.deepEqual(none.read, ["Lessons"]);
+  assert.equal(ids("easy").length, LIBRARY.length);
+  assert.match(readQuery("easy lab").notes[0], /don’t rate how hard/);
+});
+
+test("half the words is close enough to show, and says so", () => {
+  const s = searchLibrary("titration volcano", LIBRARY);
+  assert.ok(s.loose);
+  assert.equal(s.found[0].item.id, "titration");
+  assert.deepEqual(ids("kinetics"), [], "rates aren't kinetic theory");
+});
+
+test("one shared word isn't enough when the unit is about something else", () => {
+  const about = (title: string) => recommend(cls({ units: [{ id: "u", title }], currentUnitId: "u" }), LIBRARY)!;
+  for (const title of ["Kinetics", "Unit 9: Nuclear Reactions", "Reaction Rates", "Energy of Reactions", "Organic Reactions", "Quantum Theory", "Ionic Compounds", "Thermodynamics", "Chemical Equilibrium"]) assert.equal(about(title).unit, null, title);
+  const first = (title: string) => about(title).items.map((x) => x.id);
+  assert.ok(first("Chemical Reactions").includes("lesson-balancing-equations"));
+  assert.ok(first("Reactions and Equations").includes("lesson-balancing-equations"));
+  assert.deepEqual(first("Redox Reactions"), ["redox"]);
+  assert.deepEqual(first("Kinetic Molecular Theory"), ["gas-laws"]);
+  assert.deepEqual(first("Net Ionic Equations"), ["ionic-equations"]);
+  assert.deepEqual(first("Gas Laws"), ["gas-laws"]);
+  assert.ok(first("Acids and Bases").includes("titration"));
+  assert.ok(first("Atomic Structure").includes("atomic-structure"));
+  assert.ok(first("Chemical Composition").includes("mole-conversions"));
+});

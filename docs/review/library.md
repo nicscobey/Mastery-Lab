@@ -13,6 +13,11 @@ scoring change.** The app can go live by itself, and going back is safe.
 - **Students, observers and admins who don't teach** can't open it or see it in
   the menu. A teacher seeing the site as a student can't either.
 
+- **After the retest:** the search knows the ordinary words for every lab and lesson
+  ("molecular geometry", "solubility rules", "short lab"); a unit like Kinetics no longer
+  gets gas laws; Add recovers when the unit was deleted; Undo ends right when its answer
+  is lost; two pages adding at the same moment add it once.
+
 ## Decisions to look at
 
 1. **No class level yet.** Every class is high school, so it would change

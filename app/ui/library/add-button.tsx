@@ -3,7 +3,7 @@
 import { useId, useState } from "react";
 import { primaryButtonClass, secondaryButtonClass, smallSecondaryButtonClass } from "@/app/ui/form-styles";
 import { PopUp } from "@/app/ui/pop-up";
-import { reach } from "@/app/ui/reach";
+import { NOT_REACHED, reach } from "@/app/ui/reach";
 import { useToast } from "@/app/ui/toast";
 import { useTransition } from "@/app/ui/use-transition";
 import { useInBrowser } from "@/app/ui/local-time";
@@ -31,7 +31,11 @@ function useAdd(item: LibraryItem, classes: LibraryClass[]) {
       toast({
         message: `Added “${item.name}” to ${where}. Students can’t see it yet.`,
         link: only ? { href: labActivityPath(only.courseId, added[0].activityId), label: "See it" } : undefined,
-        undo: async () => reach(undoFromLibrary(added)),
+        // Lost on the way: it may have been undone. Asking again is safe, and brings the page up to date.
+        undo: async () => {
+          const r = await reach(undoFromLibrary(added));
+          return r.error === NOT_REACHED ? reach(undoFromLibrary(added)) : r;
+        },
       });
     }
     return { error: r.error ?? null, problems: Object.fromEntries((r.problems ?? []).map((p) => [p.courseId, p.error])), added: added.map((a) => a.courseId) };
@@ -79,10 +83,9 @@ type Row = { on: boolean; unit: string; name: string };
 
 function AddBox({ item, classes, add, onClose }: { item: LibraryItem; classes: LibraryClass[]; add: ReturnType<typeof useAdd>; onClose: () => void }) {
   const id = useId();
-  const [guesses] = useState(() => new Map(classes.map((c) => [c.id, guessUnit(c, item)])));
   const [rows, setRows] = useState<Record<string, Row>>(() => {
     const ticked = firstTicked(classes, item);
-    return Object.fromEntries(classes.map((c) => [c.id, { on: ticked.includes(c.id), unit: guesses.get(c.id)!.unitId ?? NONE, name: "" }]));
+    return Object.fromEntries(classes.map((c) => [c.id, { on: ticked.includes(c.id), unit: guessUnit(c, item).unitId ?? NONE, name: "" }]));
   });
   const [problems, setProblems] = useState<Record<string, string>>({});
   const [error, setError] = useState<string | null>(null);
@@ -91,6 +94,9 @@ function AddBox({ item, classes, add, onClose }: { item: LibraryItem; classes: L
     setRows((r) => ({ ...r, [classId]: { ...r[classId], ...next } }));
     setProblems((p) => ({ ...p, [classId]: "" }));
   };
+  // A unit deleted since this opened can't be picked: it's guessed again.
+  const gone = (c: LibraryClass) => ![NONE, NEW].includes(rows[c.id].unit) && !c.units.some((u) => u.id === rows[c.id].unit);
+  const unitOf = (c: LibraryClass) => (gone(c) ? (guessUnit(c, item).unitId ?? NONE) : rows[c.id].unit);
   const inClass = (c: LibraryClass) => c.has.find((h) => h.itemId === item.id);
   const chosen = classes.filter((c) => rows[c.id]?.on && !inClass(c));
   const one = classes.length === 1;
@@ -108,7 +114,7 @@ function AddBox({ item, classes, add, onClose }: { item: LibraryItem; classes: L
     if (unnamed.length > 0) return setProblems(Object.fromEntries(unnamed.map((c) => [c.id, "Enter a name for the new unit."])));
     start(async () => {
       setError(null);
-      const r = await add(chosen.map((c) => ({ courseId: c.id, unitId: [NONE, NEW].includes(rows[c.id].unit) ? null : rows[c.id].unit, ...(rows[c.id].unit === NEW && { newUnit: rows[c.id].name }) })));
+      const r = await add(chosen.map((c) => ({ courseId: c.id, unitId: [NONE, NEW].includes(unitOf(c)) ? null : unitOf(c), ...(rows[c.id].unit === NEW && { newUnit: rows[c.id].name }) })));
       if (!r.error && Object.keys(r.problems).length === 0) return onClose();
       setError(r.error);
       setProblems(r.problems);
@@ -156,7 +162,7 @@ function AddBox({ item, classes, add, onClose }: { item: LibraryItem; classes: L
                 ) : (
                   row.on && (
                     <>
-                      <select aria-label={`Unit in ${c.name}`} value={row.unit} onChange={(e) => change(c.id, { unit: e.target.value })} className="box-input mt-1 block w-full px-2">
+                      <select aria-label={`Unit in ${c.name}`} value={unitOf(c)} onChange={(e) => change(c.id, { unit: e.target.value })} className="box-input mt-1 block w-full px-2">
                         {c.units.map((u) => (
                           <option key={u.id} value={u.id}>
                             {u.title}
@@ -171,14 +177,14 @@ function AddBox({ item, classes, add, onClose }: { item: LibraryItem; classes: L
                           <input id={`${id}-${c.id}`} value={row.name} maxLength={120} onChange={(e) => change(c.id, { name: e.target.value })} className="box-input mt-1 block w-full px-3 py-2 font-normal" />
                         </label>
                       ) : (
-                        row.unit === (guesses.get(c.id)?.unitId ?? NONE) && <p className="mt-1 text-sm text-slate-600">{guesses.get(c.id)?.why}</p>
+                        unitOf(c) === (guessUnit(c, item).unitId ?? NONE) && <p className="mt-1 text-sm text-slate-600">{guessUnit(c, item).why}</p>
                       )}
                     </>
                   )
                 )}
                 {problems[c.id] && !there && (
                   <p role="alert" className="mt-1 text-sm text-red-700">
-                    {problems[c.id]}
+                    {gone(c) ? "The unit you picked was deleted. Check where it goes now, then choose Add again." : problems[c.id]}
                   </p>
                 )}
               </div>
