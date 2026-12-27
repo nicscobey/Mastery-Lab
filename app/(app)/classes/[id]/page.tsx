@@ -108,7 +108,8 @@ async function Dashboard({ teacherId, canEdit, courseId, periodId }: { teacherId
 
   const [currentSkills, watch, flags, proficiency, race, semesters, toGrade, pinned] = await Promise.all([
     skillsRead,
-    getWatchList(teacherId),
+    // The flag across classes shows on Students and Home, not here.
+    getWatchList(teacherId, { periodIds: [...inView], speed: false }),
     getAttentionFlags(teacherId, courseId),
     skillsRead.then((skills) => getClassProficiency(courseId, skills.map((s) => s.id))),
     getCoursePeriodRace(courseId),

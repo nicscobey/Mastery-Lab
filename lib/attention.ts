@@ -85,24 +85,21 @@ export async function countMissingTest(courseId: string, activityId: string): Pr
   return new Set((data ?? []).map((r) => r.student_id as string)).size;
 }
 
-/** Missing and inactive flags for one teacher's classes (one class with `courseId`), or (null) every class they teach or help with; only one student's with `studentId`. */
-export async function getAttentionFlags(teacherId: string | null, courseId?: string, studentId?: string): Promise<AttentionFlag[]> {
+/** Missing and inactive flags for one teacher's classes (one class with `courseId`), or (null) every class they teach or help with. */
+export async function getAttentionFlags(teacherId: string | null, courseId?: string): Promise<AttentionFlag[]> {
   await io();
   const supabase = await createClient();
-  const theirs = studentId ? { student_id: studentId } : {};
   const missingQuery = () => {
     const rows = supabase
       .from("student_missing_work")
-      .select("kind, assignment_id, lab_assignment_id, assessment_assignment_id, hand_in_assignment_id, activity_id, class_id, course_id, student_id, review_id, effective_due_at, late, paused")
-      .match(theirs);
+      .select("kind, assignment_id, lab_assignment_id, assessment_assignment_id, hand_in_assignment_id, activity_id, class_id, course_id, student_id, review_id, effective_due_at, late, paused");
     const mine = teacherId ? rows.eq("teacher_id", teacherId) : rows;
     return (courseId ? mine.eq("course_id", courseId) : mine).order("activity_id").order("class_id").order("student_id");
   };
   const inactiveQuery = () => {
     const rows = supabase
       .from("student_inactive")
-      .select("class_id, course_id, student_id, quiet_since")
-      .match(theirs);
+      .select("class_id, course_id, student_id, quiet_since");
     const mine = teacherId ? rows.eq("teacher_id", teacherId) : rows;
     return (courseId ? mine.eq("course_id", courseId) : mine).order("class_id").order("student_id");
   };

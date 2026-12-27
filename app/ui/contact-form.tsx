@@ -2,7 +2,7 @@
 
 import { useId, useState } from "react";
 import { Card } from "@/app/ui/card";
-import { FullEditor } from "@/app/ui/editor/full-editor";
+import { FullEditor } from "@/app/ui/editor/full-editor-later";
 import { inputClass, primaryButtonClass, secondaryButtonClass } from "@/app/ui/form-styles";
 import { saveContact, type OverviewResult } from "@/lib/class-overview-actions";
 import { OFFICE_HOURS_MAX, ROOM_MAX, type Contact, type ContactFields } from "@/lib/class-overview";

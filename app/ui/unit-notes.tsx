@@ -3,7 +3,7 @@
 import { useId, useState } from "react";
 import { useTransition } from "@/app/ui/use-transition";
 import { useCarefulSave } from "@/app/ui/careful-save";
-import { FullEditor } from "@/app/ui/editor/full-editor";
+import { FullEditor } from "@/app/ui/editor/full-editor-later";
 import { inputClass, primaryButtonClass, secondaryButtonClass } from "@/app/ui/form-styles";
 import { RichContent } from "@/app/ui/rich-content";
 import { SavedCheck, useAutosave } from "@/app/ui/save-status";

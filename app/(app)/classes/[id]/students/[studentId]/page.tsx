@@ -32,7 +32,7 @@ import { reportHref } from "@/lib/labs/registry";
 import { classPath, classStudentsPath, labActivityPath, practiceStudentPath, studentPath } from "@/lib/paths";
 import { markHelped } from "@/lib/student-actions";
 import { SKILL_STATUS_LABEL, lastAnswersLabel, neighbors } from "@/lib/student-labels";
-import { getClassStudent, getClassStudents, type StudentSkillRow, type StudentWorkItem } from "@/lib/students";
+import { getClassStudent, type StudentSkillRow, type StudentWorkItem } from "@/lib/students";
 import { getStudentObservers } from "@/lib/family";
 import { isLesson } from "@/lib/lessons/kind";
 
@@ -78,15 +78,13 @@ async function Student({
   // First: the class grade is only for a student of this teacher's class.
   const student = await getClassStudent(teacherId, courseId, studentId);
   if (!student) notFound();
-  const [grade, roster, observers, notes, teachers] = await Promise.all([
+  const [grade, observers, notes, teachers] = await Promise.all([
     getStudentClassGrade(courseId, studentId, semester),
-    getClassStudents(teacherId, courseId),
     getStudentObservers(studentId),
     getStudentNotes(courseId, studentId),
     getClassTeachers(courseId),
   ]);
-  if (!roster) notFound();
-  const { content } = student;
+  const { content, roster } = student;
 
   // Which unit: the one asked for, else the current unit, else all units.
   const unitIds = new Set(content.units.map((u) => u.id));
@@ -97,8 +95,8 @@ async function Student({
     chosen === "all" ? "All units" : chosen === "none" ? "No unit" : (content.units.find((u) => u.id === chosen)?.title ?? "");
 
   // Previous / Next: the roster as the teacher saw it (the period they picked, needs attention first, then name).
-  const scope = roster.periods.some((p) => p.id === period) ? period : null;
-  const list = roster.active.filter((r) => !scope || r.periodId === scope);
+  const scope = content.periods.some((p) => p.id === period) ? period : null;
+  const list = roster.filter((r) => !scope || r.periodId === scope);
   const { previous, next } = neighbors(list, (r) => r.studentId === studentId);
   const keep = { period: scope, unit: unit && chosen === unit ? unit : null };
   const href = (id: string) => studentPath(courseId, id, keep);

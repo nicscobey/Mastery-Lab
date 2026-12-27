@@ -10,7 +10,7 @@ import { useLiveSettings, useSetTabStatus } from "@/app/ui/assessment-shell";
 import { Card } from "@/app/ui/card";
 import { CodeLockControl } from "@/app/ui/code-lock-control";
 import { inputClass, primaryButtonClass, secondaryButtonClass } from "@/app/ui/form-styles";
-import { FullEditor } from "@/app/ui/editor/full-editor";
+import { FullEditor } from "@/app/ui/editor/full-editor-later";
 import { holdFor, onOff, plainSpec, settingSpec, useHold, useOpenWork, type FieldSpec, type Hold } from "@/app/ui/open-work";
 import { PointsBackField } from "@/app/ui/points-back";
 import { SavedCheck, useAutosave, type SaveResult } from "@/app/ui/save-status";

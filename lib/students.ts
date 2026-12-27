@@ -94,7 +94,7 @@ export async function getClassStudents(teacherId: string, courseId: string): Pro
     periodIds.length
       ? supabase.from("practice_attempts").select("student_id, started_at").in("class_id", periodIds).order("started_at", { ascending: false })
       : empty(),
-    getWatchList(teacherId),
+    getWatchList(teacherId, { periodIds, speed: true }),
     getAttentionFlags(teacherId, courseId),
     // Optional: if it can't be read, the two columns show a dash.
     supabase.rpc("class_star_activity", { p_course_id: courseId }),
@@ -220,6 +220,8 @@ export type ClassStudent = {
   enrollments: { periodId: string; label: string; status: "active" | "removed" }[];
   lastActiveAt: string | null;
   extraTime: number | null;
+  /** The class's active students in roster order, one for each period they're in (Previous / Next). */
+  roster: { studentId: string; periodId: string; name: string }[];
   /** Reasons in words, and the flags Dismiss clears. */
   attention: AttentionNote[];
   work: StudentWorkItem[];
@@ -240,12 +242,8 @@ export async function getClassStudent(teacherId: string, courseId: string, stude
   const periodIds = content.periods.map((p) => p.id);
   if (periodIds.length === 0) return null;
 
-  const [enrollments, extra, statuses, attempts, assignments, watch, profile, flags, starWeeks] = await Promise.all([
-    supabase
-      .from("class_enrollments")
-      .select("class_id, student_id, status, joined_at, removed_at")
-      .in("class_id", periodIds)
-      .eq("student_id", studentId),
+  const [classmates, extra, statuses, attempts, assignments, watch, profile, flags, starWeeks] = await Promise.all([
+    supabase.from("class_enrollments").select("class_id, student_id, status, joined_at, removed_at").in("class_id", periodIds),
     supabase.from("student_accommodations").select("time_multiplier").eq("course_id", courseId).eq("student_id", studentId).maybeSingle(),
     supabase
       .from("student_skill_status")
@@ -254,16 +252,17 @@ export async function getClassStudent(teacherId: string, courseId: string, stude
       .eq("student_id", studentId),
     supabase.from("practice_attempts").select("student_id, started_at").in("class_id", periodIds).eq("student_id", studentId),
     supabase.from("assignments").select("id, review_id, class_id, due_at, archived_at").in("class_id", periodIds),
-    getWatchList(teacherId, studentId),
+    getWatchList(teacherId, { periodIds, speed: true }),
     supabase.from("profiles").select("display_name").eq("id", studentId).maybeSingle(),
-    getAttentionFlags(teacherId, courseId, studentId),
+    getAttentionFlags(teacherId, courseId),
     // Optional: if it can't be read, the page says so in that one section.
     supabase.rpc("student_star_weeks", { p_course_id: courseId, p_student_id: studentId }),
   ]);
-  if (enrollments.error || extra.error || statuses.error || attempts.error || assignments.error) {
+  if (classmates.error || extra.error || statuses.error || attempts.error || assignments.error) {
     throw new Error("Could not load this student.");
   }
-  const [labSaves, labCells, notGiven] = await Promise.all([
+  const [names, labSaves, labCells, notGiven] = await Promise.all([
+    displayNames(supabase, [...new Set((classmates.data ?? []).filter((e) => e.status === "active").map((e) => e.student_id as string))]),
     labActivity(supabase, periodIds, studentId),
     supabase
       .from("lab_gradebook_cells")
@@ -273,7 +272,8 @@ export async function getClassStudent(teacherId: string, courseId: string, stude
     supabase.from("work_not_given").select("assignment_id").eq("student_id", studentId).in("class_id", periodIds),
   ]);
   if (labCells.error || notGiven.error) throw new Error("Could not load this student.");
-  const mine = (enrollments.data ?? []) as Enrollment[];
+  const everyone = (classmates.data ?? []) as Enrollment[];
+  const mine = everyone.filter((e) => e.student_id === studentId);
   if (mine.length === 0) return null;
 
   const labelFor = new Map(content.periods.map((p) => [p.id, p.label]));
@@ -409,14 +409,27 @@ export async function getClassStudent(teacherId: string, courseId: string, stude
       };
     });
 
+  const attentionFor = attentionByStudent(watch, flags, new Set(periodIds), new Set(everyone.map((e) => e.student_id)));
+  // The Students tab's order: a period's flag counts in that period, one across classes in each.
+  const roster = rosterOrder(
+    everyone
+      .filter((e) => e.status === "active")
+      .map((e) => ({
+        studentId: e.student_id,
+        periodId: e.class_id,
+        name: names.get(e.student_id) ?? "Unknown student",
+        attention: (attentionFor.get(e.student_id) ?? []).filter((a) => a.periodId === null || a.periodId === e.class_id),
+      })),
+  ).map(({ studentId, periodId, name }) => ({ studentId, periodId, name }));
   const attention: AttentionNote[] = active(mine)
-    ? (attentionByStudent(watch, flags, new Set(periodIds), new Set([studentId])).get(studentId) ?? []).map(
+    ? (attentionFor.get(studentId) ?? []).map(
         ({ text, dueAt, target }) => ({ text, dueAt, target }),
       )
     : [];
 
   return {
     content,
+    roster,
     studentId,
     name: profile.data?.display_name ?? "Unknown student",
     activePeriods: [...activeIds].map((id) => ({ id, label: labelFor.get(id) ?? "Period" })),

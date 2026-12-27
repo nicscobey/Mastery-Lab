@@ -7,6 +7,7 @@ import { passagesFor } from "@/lib/passages";
 import { allowedSheets, type SheetId } from "@/lib/reference-sheets/registry";
 import { rowsFor } from "@/lib/supabase/rows";
 import { createClient } from "@/lib/supabase/server";
+import { readAssessment } from "@/lib/tests";
 import { numberKeySummary, shownAnswerText, shownOf } from "@/lib/number-answer";
 import { printOptionsOf, type PrintedQuestion, type PrintMode, type PrintOptions } from "@/lib/print";
 import { isGraded, writtenAsk } from "@/lib/graded-answers";
@@ -31,27 +32,19 @@ export type PrintInfo = {
 };
 
 export async function getPrintInfo(testId: string): Promise<PrintInfo> {
-  await io();
-  const supabase = await createClient();
-  const [sets, items] = await Promise.all([
-    supabase.from("print_sets").select("id, created_at, mode, count, options").eq("assessment_id", testId).order("created_at", { ascending: false }).limit(20),
-    supabase.from("assessment_items").select("kind, draw_count, questions(status)").eq("assessment_id", testId),
-  ]);
-  if (sets.error || items.error) throw new Error("Could not load printing.");
+  const test = await readAssessment(testId);
+  if (!test) throw new Error("Could not load printing.");
   return {
-    sets: (sets.data ?? []).map((s) => ({
+    sets: test.sets.map((s) => ({
       id: s.id,
       createdAt: s.created_at,
       mode: s.mode === "versions" ? "versions" : "same",
       count: s.count,
       options: printOptionsOf(s.options),
     })),
-    hasRandomBlocks: (items.data ?? []).some((i) => i.kind === "random"),
-    questionCount: (items.data ?? []).reduce((n, i) => n + (i.kind === "random" ? (i.draw_count ?? 0) : 1), 0),
-    draftCount: (items.data ?? []).filter((i) => {
-      const q = i.questions as { status?: string } | { status?: string }[] | null;
-      return (Array.isArray(q) ? q[0]?.status : q?.status) === "draft";
-    }).length,
+    hasRandomBlocks: test.items.some((i) => i.kind === "random"),
+    questionCount: test.items.reduce((n, i) => n + (i.kind === "random" ? (i.draw_count ?? 0) : 1), 0),
+    draftCount: test.items.filter((i) => i.question?.status === "draft").length,
   };
 }
 
