@@ -17,7 +17,7 @@ export type LibraryClass = {
   /** The unit being taught now. */
   currentUnitId: string | null;
   /** Library things already in it. */
-  has: { itemId: string; activityId: string; unitId: string | null }[];
+  has: { itemId: string; /** Its place in the class; for practice, the practice itself (its page's address). */ activityId: string; unitId: string | null }[];
 };
 
 /** Words unit names use whatever they're about. */
@@ -72,7 +72,9 @@ export function recommend(c: LibraryClass, items: LibraryItem[], unitId: string 
   // A class made without choosing a subject can be saved as Chemistry.
   const named = guessSubject(c.name);
   if (named && named !== c.subject) return null;
-  const pool = items.filter((x) => x.subject === c.subject && !c.has.some((h) => h.itemId === x.id));
+  const inIt = (id: string | null) => c.has.some((h) => h.itemId === id);
+  // Practice comes with its lesson: by itself, only for a class that has the lesson.
+  const pool = items.filter((x) => x.subject === c.subject && !inIt(x.id) && (x.kind !== "practice" || inIt(x.goesWith)));
   const unit = c.units.find((u) => u.id === unitId);
   if (unit) {
     const scores = pool.map((x) => fits(unit.title, x));

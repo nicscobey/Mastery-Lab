@@ -10,6 +10,7 @@ import { LocalTime } from "@/app/ui/local-time";
 import { classPlaces, findPlaces, findRows, findStudents, namesStudent, homePlaces, pieceOf, wordNote, type FindIndex, type FindRow, type InsideHit } from "@/lib/find";
 import { KIND_NAMES } from "@/lib/materials";
 import { archiveMaterials } from "@/lib/materials-actions";
+import { KINDS } from "@/lib/library/kinds";
 import type { Found as LibraryFound } from "@/lib/library/search";
 import { classMaterialsPath, libraryItemPath, libraryPath, studentPath } from "@/lib/paths";
 
@@ -257,7 +258,7 @@ export function FindBox({ courseId = null, helper = false, className = "" }: { /
                     <>
                       <Group title="In the library">
                         {inLibrary.slice(0, SHOWN.library).map(({ item }) => (
-                          <Found key={item.id} href={libraryItemPath(item.id, new URLSearchParams({ q, ...inClass }).toString())} onGo={close} name={item.name} line={`${item.kind === "lesson" ? "Lesson" : "Lab"} from STEMwise${item.ready ? "" : " · Preview only"}`} />
+                          <Found key={item.id} href={libraryItemPath(item.id, new URLSearchParams({ q, ...inClass }).toString())} onGo={close} name={item.name} line={`${KINDS[item.kind].one} from STEMwise${item.ready ? "" : " · Preview only"}`} />
                         ))}
                       </Group>
                       {inLibrary.length > SHOWN.library && (

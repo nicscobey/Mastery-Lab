@@ -1,10 +1,12 @@
 // A library thing's shape and kinds, apart from the things themselves
 // (./items.ts): the browser's code uses these without loading every lab.
 
-export type LibraryKind = "lesson" | "lab";
+import type { PracticeSkill } from "./practice";
+
+export type LibraryKind = "lesson" | "lab" | "practice";
 
 export type LibraryItem = {
-  /** The lab's or lesson's id (lib/labs/registry.ts). */
+  /** The lab's or lesson's id (lib/labs/registry.ts), or the practice's (./practice.ts). */
   id: string;
   kind: LibraryKind;
   name: string;
@@ -25,11 +27,16 @@ export type LibraryItem = {
   skip: string | null;
   /** Can be added to a class. Otherwise it's only a preview so far. */
   ready: boolean;
-  /** Opens it as a student sees it, with nothing saved. */
-  preview: string;
+  /** Opens it as a student sees it, with nothing saved. Null for practice: its questions are on its page. */
+  preview: string | null;
+  /** A lesson's practice, and a practice's lesson. */
+  goesWith: string | null;
+  /** Practice only. */
+  skills: PracticeSkill[];
 };
 
 export const KINDS: Record<LibraryKind, { one: string; many: string; about: string }> = {
   lesson: { one: "Lesson", many: "Lessons", about: "Teaches a topic to a student working alone" },
   lab: { one: "Lab", many: "Labs", about: "Done on screen, in 3D" },
+  practice: { one: "Practice", many: "Practice", about: "Questions on each skill, checked right away" },
 };

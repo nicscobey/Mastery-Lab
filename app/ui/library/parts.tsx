@@ -3,8 +3,9 @@ import { KindIcon } from "@/app/ui/kind-tag";
 import { Message } from "@/app/ui/message";
 import { StatusBadge } from "@/app/ui/student-class-list";
 import { KINDS, type LibraryItem } from "@/lib/library/kinds";
+import { practiceSize } from "@/lib/library/practice";
 import type { LibraryClass } from "@/lib/library/place";
-import { labActivityPath } from "@/lib/paths";
+import { labActivityPath, practicePath } from "@/lib/paths";
 import { subjectLabel } from "@/lib/school-year";
 
 /** "Lab · about 40 min · Chemistry, Stoichiometry", and "Preview only" when it can't be added yet. */
@@ -14,7 +15,8 @@ export function KindLine({ item, place = true }: { item: LibraryItem; place?: bo
       <span className="flex min-w-0 items-center gap-2">
         <KindIcon kind={item.kind} className="size-4" />
         <span>
-          {KINDS[item.kind].one} · about {item.minutes} min
+          {KINDS[item.kind].one} · {item.kind === "practice" ? practiceSize(item.skills) : `about ${item.minutes} min`}
+          {item.kind === "lesson" && item.goesWith && " · comes with practice"}
           {place && ` · ${subjectLabel(item.subject)}, ${item.group}`}
         </span>
       </span>
@@ -47,7 +49,7 @@ export function InClasses({ item, classes }: { item: LibraryItem; classes: Libra
       {places.map((p, i) => (
         <span key={p.id}>
           {i > 0 && "; "}
-          <Link href={labActivityPath(p.courseId, p.id)} className="font-medium text-brand-700 underline hover:text-brand-800">
+          <Link href={(item.kind === "practice" ? practicePath : labActivityPath)(p.courseId, p.id)} className="font-medium text-brand-700 underline hover:text-brand-800">
             {p.words}
           </Link>
         </span>

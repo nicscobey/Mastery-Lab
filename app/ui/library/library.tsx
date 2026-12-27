@@ -153,7 +153,7 @@ function First({ items, classes, into, onBrowse }: { items: LibraryItem[]; class
             <h2 className="mb-3 text-lg font-bold text-navy">Browse {subjectLabel(s).toLowerCase()}</h2>
             <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
               {groups.map((g) => {
-                const inIt = items.filter((x) => x.subject === s && x.group === g);
+                const inIt = items.filter((x) => x.subject === s && x.group === g && x.kind !== "practice");
                 return <Tile key={g} name={g} line={[...new Set(inIt.map((x) => x.topics[0]))].join(", ")} count={inIt.length} onClick={() => onBrowse({ subject: s, part: g })} />;
               })}
             </ul>
@@ -217,9 +217,9 @@ function Results({ items, classes, into, text, heading, kind, subject, group, sh
     ready: (x: LibraryItem) => !ready || x.ready,
   };
   /** What's left when every filter but one is on: what each choice would show. */
-  const without = (skip: keyof typeof tests | null) => s.found.filter((f) => (Object.keys(tests) as (keyof typeof tests)[]).every((k) => k === skip || tests[k](f.item)));
+  const pool = (k: string | null) => (k === "practice" && s.kind !== "practice" ? s.practice : s.found);
+  const without = (skip: keyof typeof tests | null, k = kind) => pool(k).filter((f) => (Object.keys(tests) as (keyof typeof tests)[]).every((k) => k === skip || tests[k](f.item)));
   const found = without(null);
-  const byKind = without("kind");
   const subjects = [...new Set(items.map((x) => x.subject))];
   const narrowed = Boolean(kind || subject || group || short || ready);
   const count = `${found.length} ${found.length === 1 ? "result" : "results"}`;
@@ -240,7 +240,7 @@ function Results({ items, classes, into, text, heading, kind, subject, group, sh
         )}
         <div role="group" aria-label="Kind" className="flex flex-wrap gap-1.5">
           {chip("Every kind", null, !kind, { kind: null })}
-          {(Object.keys(KINDS) as LibraryKind[]).map((k) => chip(KINDS[k].many, byKind.filter((f) => f.item.kind === k).length, kind === k, { kind: k }))}
+          {(Object.keys(KINDS) as LibraryKind[]).map((k) => chip(KINDS[k].many, without("kind", k).filter((f) => f.item.kind === k).length, kind === k, { kind: k }))}
         </div>
         <div role="group" aria-label="More filters" className="flex flex-wrap gap-1.5">
           {chip(`${SHORT} min or less`, null, short, { time: short ? null : "short" })}
@@ -317,9 +317,15 @@ function ItemList({ items, classes, into }: { items: { item: LibraryItem; why: s
             <InClasses item={item} classes={classes} />
           </div>
           <div className="flex flex-wrap items-center justify-end gap-2 max-sm:w-full max-sm:justify-start">
-            <a href={item.preview} className={smallSecondaryButtonClass} aria-label={`${item.kind === "lesson" ? "Play it" : "Preview"}: ${item.name}`}>
-              {item.kind === "lesson" ? "Play it" : "Preview"}
-            </a>
+            {item.preview ? (
+              <a href={item.preview} className={smallSecondaryButtonClass} aria-label={`${item.kind === "lesson" ? "Play it" : "Preview"}: ${item.name}`}>
+                {item.kind === "lesson" ? "Play it" : "Preview"}
+              </a>
+            ) : (
+              <Link href={libraryItemPath(item.id, query)} className={smallSecondaryButtonClass} aria-label={`See the questions: ${item.name}`}>
+                See the questions
+              </Link>
+            )}
             {item.ready && <AddButton item={item} classes={classes} into={into} />}
           </div>
         </li>

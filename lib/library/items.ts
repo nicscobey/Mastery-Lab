@@ -1,11 +1,12 @@
 // Everything in the library (docs/library-design.md): the lessons and labs
-// STEMwise really has. A lab that's only planned isn't here; one a teacher can
+// STEMwise really has, and the practice that goes with them. A lab that's only planned isn't here; one a teacher can
 // preview but not give to students yet is, and says so.
 
 import { LABS, labRunHref, type LabInfo } from "@/lib/labs/registry";
 import { LESSONS } from "@/lib/lessons/catalog";
-import type { LibraryItem } from "./kinds";
+import type { LibraryItem, LibraryKind } from "./kinds";
 import { GROUPS, NOTES } from "./notes";
+import { PRACTICE } from "./practice";
 
 const item = (lab: LabInfo): LibraryItem | null => {
   const note = NOTES[lab.id];
@@ -29,14 +30,23 @@ const item = (lab: LabInfo): LibraryItem | null => {
     skip: note.skip ?? null,
     ready: lab.status === "available",
     preview: labRunHref(lab.id, "guided", { preview: true }),
+    goesWith: PRACTICE.find((p) => p.with === lab.id)?.id ?? null,
+    skills: [],
   };
 };
 
+const WHOLE = [...LESSONS, ...LABS.filter((l) => l.status === "available" || l.preview)].map(item).filter((x) => x !== null);
+
+/** Practice is about what its lesson is about, and is found by the same words. */
+const practice = PRACTICE.flatMap((p): LibraryItem[] => {
+  const lesson = WHOLE.find((x) => x.id === p.with);
+  return lesson ? [{ ...lesson, id: p.id, kind: "practice", name: p.name, summary: p.summary, minutes: 15, goals: p.skills.map((s) => s.about), mistakes: [], teaches: [], use: p.use, skip: null, ready: true, preview: null, goesWith: p.with, skills: p.skills }] : [];
+});
+
+const ORDER: LibraryKind[] = ["lesson", "practice", "lab"];
+
 /** In the order the library lists them: by group, then what can be added first, lessons before labs. */
-export const LIBRARY: LibraryItem[] = [...LESSONS, ...LABS.filter((l) => l.status === "available" || l.preview)]
-  .map(item)
-  .filter((x) => x !== null)
-  .sort((a, b) => place(a) - place(b) || Number(b.ready) - Number(a.ready) || Number(a.kind === "lab") - Number(b.kind === "lab"));
+export const LIBRARY: LibraryItem[] = [...WHOLE, ...practice].sort((a, b) => place(a) - place(b) || Number(b.ready) - Number(a.ready) || ORDER.indexOf(a.kind) - ORDER.indexOf(b.kind));
 
 function place(x: LibraryItem) {
   const at = (GROUPS[x.subject] ?? []).indexOf(x.group);

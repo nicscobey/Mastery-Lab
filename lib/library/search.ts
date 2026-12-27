@@ -4,7 +4,7 @@
 
 import { nearly } from "@/lib/find";
 import { subjectLabel } from "@/lib/school-year";
-import type { LibraryItem, LibraryKind } from "./kinds";
+import { KINDS, type LibraryItem, type LibraryKind } from "./kinds";
 
 const norm = (s: string) =>
   s
@@ -42,6 +42,11 @@ const KIND_WORDS: Record<string, LibraryKind> = {
   virtual: "lab",
   experiment: "lab",
   gizmo: "lab",
+  practice: "practice",
+  practise: "practice",
+  worksheet: "practice",
+  homework: "practice",
+  drill: "practice",
 };
 /** How hard things are isn't something the library knows. */
 const HOW_HARD = new Set(["easy", "easier", "hard", "harder", "simple", "beginner", "advanced", "honor", "remedial", "challenging"]);
@@ -50,7 +55,7 @@ const SHAPES = /\b(molec|electron|vsepr|shape|bond|lewis|polar)/;
 /** Words that are a different topic from one they look like, though we have nothing on them yet. */
 const NOT_YET = ["kinetics"];
 /** Kinds the library doesn't have, and where a teacher makes them. */
-const NOT_HERE = new Set(["practice", "worksheet", "homework", "quiz", "quizze", "test", "exam", "assessment"]);
+const NOT_HERE = new Set(["quiz", "quizze", "test", "exam", "assessment"]);
 
 const SUBJECT_WORDS: [RegExp, string][] = [
   [/\bchem(istry)?\b/g, "chemistry"],
@@ -109,13 +114,13 @@ export function readQuery(query: string): Asked {
     }
   for (const w of wordsIn(s)) {
     if (KIND_WORDS[w]) {
-      if (!asked.kind) asked.read.push(KIND_WORDS[w] === "lab" ? "Labs" : "Lessons");
+      if (!asked.kind) asked.read.push(KINDS[KIND_WORDS[w]].many);
       asked.kind ??= KIND_WORDS[w];
     } else if (HOW_HARD.has(w)) {
       const note = "We don’t rate how hard things are, so we left that out.";
       if (!asked.notes.includes(note)) asked.notes.push(note);
     } else if (NOT_HERE.has(w)) {
-      const note = "The library has lessons and labs so far. Practice and assessments are made in your class, with + New.";
+      const note = "The library has lessons, labs and practice so far. Assessments are made in your class, with + New.";
       if (!asked.notes.includes(note)) asked.notes.push(note);
     } else if (!EMPTY.has(w) && (w.length > 1 || /\d/.test(w)) && !asked.words.includes(w)) asked.words.push(w);
   }
@@ -141,7 +146,10 @@ const fieldsOf = (x: LibraryItem): Field[] => {
 
 export type Found = { item: LibraryItem; /** Why it's here, when its name doesn't say. */ why: string | null };
 export type Searched = Asked & {
+  /** Practice is in it only when it's asked for: otherwise its lesson says it comes with some. */
   found: Found[];
+  /** The practice that fits, asked for or not. */
+  practice: Found[];
   /** Nothing had every word: these have at least half of them. */
   loose: boolean;
 };
@@ -191,11 +199,13 @@ export function searchLibrary(query: string, items: LibraryItem[], mine: string[
   kept.sort((a, b) => b.score - a.score);
   // Nothing that short: what fits otherwise, shortest first, is better than nothing.
   const { within } = asked;
-  const inTime = within ? kept.filter((o) => o.item.minutes <= within) : kept;
-  if (inTime.length === 0 && kept.length > 0) {
+  const found = ({ item, why }: Found) => ({ item, why });
+  const shown = kept.filter((o) => asked.kind === "practice" || o.item.kind !== "practice");
+  const inTime = within ? shown.filter((o) => o.item.minutes <= within) : shown;
+  if (inTime.length === 0 && shown.length > 0) {
     asked.read = asked.read.filter((r) => !r.endsWith("minutes or less"));
     asked.notes.push(`Nothing for that takes ${within} minutes or less, so here’s the shortest first.`);
-    inTime.push(...kept.sort((a, b) => a.item.minutes - b.item.minutes));
+    inTime.push(...shown.sort((a, b) => a.item.minutes - b.item.minutes));
   }
-  return { ...asked, loose: loose && kept.length > 0, found: inTime.map(({ item, why }) => ({ item, why })) };
+  return { ...asked, loose: loose && kept.length > 0, found: inTime.map(found), practice: kept.filter((o) => o.item.kind === "practice").map(found) };
 }

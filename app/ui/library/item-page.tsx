@@ -31,9 +31,11 @@ export function ItemActions({ item, classes }: { item: LibraryItem; classes: Lib
   const into = useInto(classes);
   return (
     <div className="flex flex-wrap items-center justify-end gap-2 max-sm:w-full max-sm:justify-start">
-      <a href={item.preview} className={item.ready ? secondaryButtonClass : primaryButtonClass} data-testid="library-preview">
-        {item.kind === "lesson" ? "Play it" : "Preview"}
-      </a>
+      {item.preview && (
+        <a href={item.preview} className={item.ready ? secondaryButtonClass : primaryButtonClass} data-testid="library-preview">
+          {item.kind === "lesson" ? "Play it" : "Preview"}
+        </a>
+      )}
       {item.ready && <AddButton item={item} classes={classes} into={into} main />}
       {into && item.ready && (
         <p className="basis-full text-right text-sm text-slate-600 max-sm:text-left">

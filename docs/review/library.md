@@ -20,6 +20,38 @@ scoring change.** The app can go live by itself, and going back is safe.
   gets gas laws; Add recovers when the unit was deleted; Undo ends right when its answer
   is lost; two pages adding at the same moment add it once.
 
+## Practice with each lesson (not live)
+
+Branch `claude/library-practice`, on `main` (`ee40a96b`). How: `docs/library-design.md` §6.
+**Needs Nic's yes to the questions, and to going live.**
+
+- Mole ratios and Balancing equations each come with practice: 4 skills and 58
+  questions, and 5 skills and 115. Ticked when the lesson is added.
+- One migration, `20271214130000`: two tables (`private.library_practice`,
+  `private.library_practice_added`), a column
+  (`reviews.library_id`) and three new functions (`library_practice_content`,
+  `add_library_practice`, `undo_library_practice`), and a private one they use
+  (`library_practice_state`). **One existing function
+  changed: `private.tg_no_delete`**, so Undo can take out exactly what it added.
+- **Order: the migration, then the questions' SQL file (`library-practice.sql`, not
+  in this repository), then the app.**
+- Decisions to look at: search shows practice on its lesson, not as a result of
+  its own, unless it's asked for; the skills arrive with the unit; Undo refuses
+  once the practice is assigned, changed or used.
+- Checks: `supabase/tests/library-practice.test.mjs`, `lib/test/library.test.ts`,
+  and `e2e/97-library.both.spec.ts` in Chromium and WebKit.
+
+Hand test:
+
+1. In the library, open **Balancing equations** and choose **Add to a class**.
+   "Add its practice too" is ticked. Add it.
+2. In the class's Units, the practice is right after the lesson, hidden, and its
+   skills are in the unit. Open it and change a question.
+3. In the library, type `balancing practice`, open it, and read a few questions
+   and answers.
+4. Add **Mole ratios** with the practice unticked. Only the lesson arrives.
+5. Choose **Try it as a student** on the practice and do a round.
+
 ## Added once, even from two pages (live since Dec 27, `66317962`)
 
 Branch `claude/library-add-once`, on `claude/live-site-release-4` (`210d25a3`).

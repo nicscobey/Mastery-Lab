@@ -10,7 +10,7 @@ export const metadata: Metadata = {
   title: "Library",
 };
 
-// The library (docs/library-design.md): STEMwise's lessons and labs, for
+// The library (docs/library-design.md): STEMwise's lessons, labs and practice, for
 // teachers only. A search page, not a list of units: units are each teacher's.
 export default function LibraryPage() {
   return (
@@ -29,7 +29,7 @@ async function LibraryHome() {
     <>
       <PageTop>
         <h1 className="page-title">Library</h1>
-        <p className="mt-1 text-sm text-slate-600">Lessons and labs to teach with. Nothing reaches students until you add it to a class and assign it.</p>
+        <p className="mt-1 text-sm text-slate-600">Lessons, labs and practice to teach with. Nothing reaches students until you add it to a class and assign it.</p>
       </PageTop>
       <Library items={LIBRARY} classes={classes} />
     </>
