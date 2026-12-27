@@ -1,5 +1,7 @@
 # "Is this question held for a quiz?" stays quick (Dec 27, 2026)
 
+**Live since Dec 27, 2026** (`66317962`).
+
 Branch `claude/faster-held-questions`, on main `15eeea66`. One migration,
 `20271212120000` (December 12, 2027). No app change, and no answer changes: which
 questions students can practice, and who sees what, stay as they are.

@@ -1,6 +1,6 @@
 # A save whose answer got lost, on open work (Dec 27, 2026)
 
-**Not live.** Branch `claude/live-site-fixes-5`, on top of `claude/live-site-fixes-4`. No
+**Live since Dec 27, 2026** (`66317962`). Branch `claude/live-site-fixes-5`, on top of `claude/live-site-fixes-4`. No
 migration, no scoring change.
 
 ## What was wrong, and what it does now

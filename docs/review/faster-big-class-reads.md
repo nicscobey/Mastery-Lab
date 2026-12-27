@@ -1,5 +1,7 @@
 # A big class with many quizzes stays quick (Dec 27, 2026)
 
+**Live since Dec 27, 2026** (`66317962`).
+
 Branch `claude/faster-big-class-reads`, on `claude/faster-held-questions`. Two
 migrations, no app change. No grade, score or permission changes.
 

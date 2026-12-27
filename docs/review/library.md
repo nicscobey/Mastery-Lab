@@ -20,7 +20,7 @@ scoring change.** The app can go live by itself, and going back is safe.
   gets gas laws; Add recovers when the unit was deleted; Undo ends right when its answer
   is lost; two pages adding at the same moment add it once.
 
-## Added once, even from two pages (Dec 27, not live yet)
+## Added once, even from two pages (live since Dec 27, `66317962`)
 
 Branch `claude/library-add-once`, on `claude/live-site-release-4` (`210d25a3`).
 

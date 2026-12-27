@@ -1,6 +1,6 @@
 # Two tabs on one open quiz, and a small label (Dec 26, 2026)
 
-**Not live.** Branch `claude/live-site-fixes-4`, on main (15eeea66) with
+**Live since Dec 27, 2026** (`66317962`). Branch `claude/live-site-fixes-4`, on main (15eeea66) with
 `claude/lighter-quiz-page` merged in, so both are tested together. No migration, no
 scoring change.
 

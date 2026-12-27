@@ -1,5 +1,7 @@
 # Safari shows a page's outline sooner (Dec 27, 2026)
 
+**Live since Dec 27, 2026** (`66317962`).
+
 Branch `claude/safari-shows-sooner`, on main `15eeea66`. No migration.
 
 Safari draws nothing of a page that's still arriving until it has about 200 letters, or

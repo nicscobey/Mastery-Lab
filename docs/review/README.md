@@ -37,7 +37,7 @@ No migration, no database function changed, no scoring change.
   the left menu or from Units, Materials and Find. Students can't reach it.
 - Labs that don't save work yet can be previewed and not added.
 
-# A big class with many quizzes stays quick (Dec 27, 2026): not live
+# A big class with many quizzes stays quick (Dec 27, 2026): live
 
 Branch `claude/faster-big-class-reads`. Review: `docs/review/faster-big-class-reads.md`.
 Two migrations, `20271213120000` and `20271213130000`. No grade or permission changes.
@@ -45,14 +45,14 @@ Two migrations, `20271213120000` and `20271213130000`. No grade or permission ch
 - With 30 quizzes for 150 students, a teacher's Home and Students no longer run into the
   database's 8 second limit.
 
-# "Is this question held for a quiz?" stays quick (Dec 27, 2026): not live
+# "Is this question held for a quiz?" stays quick (Dec 27, 2026): live
 
 Branch `claude/faster-held-questions`. Review: `docs/review/faster-held-questions.md`.
 One migration, `20271212120000`. No answer changes.
 
 - Units, practice, skill and quiz pages no longer slow down with every quiz of the year.
 
-# Safari shows a page's outline sooner (Dec 27, 2026): not live
+# Safari shows a page's outline sooner (Dec 27, 2026): live
 
 Branch `claude/safari-shows-sooner`. Review: `docs/review/safari-shows-sooner.md`.
 No migration.
@@ -60,7 +60,7 @@ No migration.
 - In Safari, a page opened fresh shows its menu and outline in 0.3 seconds. A big
   class's Units stayed white for 5.
 
-# A save whose answer got lost, on open work (Dec 27, 2026): not live
+# A save whose answer got lost, on open work (Dec 27, 2026): live
 
 Branch `claude/live-site-fixes-5`, on `claude/live-site-fixes-4` (below). Review:
 `docs/review/live-site-fixes-5.md`. No migration, no scoring change.
@@ -69,7 +69,7 @@ Branch `claude/live-site-fixes-5`, on `claude/live-site-fixes-4` (below). Review
   the page shows what students have.
 - A change made while a save is on its way is the only one still counted as unsaved.
 
-# Two tabs on one open quiz (Dec 26, 2026): not live
+# Two tabs on one open quiz (Dec 26, 2026): live
 
 Branch `claude/live-site-fixes-4`, with `claude/lighter-quiz-page` (below) merged in.
 Review and hand test: `docs/review/live-site-fixes-4.md`. No migration, no scoring change.
@@ -78,7 +78,7 @@ Review and hand test: `docs/review/live-site-fixes-4.md`. No migration, no scori
   The same for a practice's skills and what a resource is shown with.
 - A practice score in a student's Work list says "now".
 
-# A quiz's page without every question of the class (Dec 26, 2026): not live
+# A quiz's page without every question of the class (Dec 26, 2026): live
 
 Branch `claude/lighter-quiz-page`. Review and hand test:
 `docs/review/lighter-quiz-page.md`. No migration, no scoring change.

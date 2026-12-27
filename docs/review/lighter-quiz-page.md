@@ -1,5 +1,7 @@
 # A quiz's page without every question of the class (Dec 26, 2026)
 
+**Live since Dec 27, 2026** (`66317962`).
+
 Branch `claude/lighter-quiz-page`, on `claude/live-site-release-3` at `dbd6f16f`.
 No migration. No scoring, grade or permission change.
 
