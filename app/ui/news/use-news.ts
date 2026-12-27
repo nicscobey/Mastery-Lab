@@ -41,7 +41,8 @@ function read(): Promise<void> {
   readAt = Date.now();
   const zone = encodeURIComponent(Intl.DateTimeFormat().resolvedOptions().timeZone);
   document.cookie = `${ZONE_COOKIE}=${zone}; path=/; max-age=31536000; samesite=lax`;
-  reading = fetch(`/api/news?tz=${zone}`)
+  // Signed out everywhere, the server sends it to the address that ends the sign-in. Only the page goes there: it says why.
+  reading = fetch(`/api/news?tz=${zone}`, { redirect: "manual" })
     .then(async (r) => {
       if (!r.ok) throw new Error("news");
       const news = (await r.json()) as News;

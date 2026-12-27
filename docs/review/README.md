@@ -28,6 +28,15 @@ Each has a recommended answer in the place named.
 10. ~~Density lab, percent error~~ **Answered Dec 25: yes, under 1 %.**
     Built on `claude/project-thread-lnge41` (below).
 
+# A quiz's page without every question of the class (Dec 26, 2026)
+
+Branch `claude/lighter-quiz-page`. Review and hand test:
+`docs/review/lighter-quiz-page.md`. No migration, no scoring change.
+
+- "Pick from a skill" and "Random from a skill" read a skill's questions when it's
+  chosen, so a quiz opens with about a fifth of the data in a big class.
+- After "Sign out everywhere", the person's next page always says why.
+
 # Needs attention stays quick with many practice answers (Dec 26, 2026): live
 
 Branch `claude/faster-practice-flags`. Review:

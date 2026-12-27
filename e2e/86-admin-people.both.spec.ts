@@ -123,11 +123,23 @@ test("2. turning off sign-in ends it everywhere, and back on lets them in", asyn
 test("3. signing out everywhere, a new name and a new email", async ({ page, browser }) => {
   test.setTimeout(60_000);
   const kim = await another(browser, f.student.email);
+  // Kim's page asks for news just after the sign-out: only the next page Kim opens ends the sign-in, and says why.
+  let signedOut = () => {};
+  const until = new Promise<void>((done) => (signedOut = done));
+  await kim.route("**/api/news?*", async (route) => {
+    await until;
+    await route.continue();
+  });
+  const news = kim.waitForRequest("**/api/news?*");
+  await kim.reload();
+  await news;
   await signIn(page, f.admin.email);
   await openPerson(page, "Kim Park");
   await pick(page, "Sign out everywhere");
   await page.getByTestId("confirm-yes").click();
   await expect(page.getByTestId("admin-changes")).toContainText("Signed out everywhere");
+  signedOut();
+  await kim.waitForTimeout(1_000);
   await kim.goto("/profile");
   await expect(kim).toHaveURL(/\/login\?ended=1$/);
   // Sign-ins are timed to the second: one made in the same second is ended with the others.
