@@ -28,7 +28,7 @@ Each has a recommended answer in the place named.
 10. ~~Density lab, percent error~~ **Answered Dec 25: yes, under 1 %.**
     Built on `claude/project-thread-lnge41` (below).
 
-# The library, first version (Dec 27, 2026)
+# The library, first version (Dec 27, 2026): live
 
 Branch `claude/library`, on main. Review and hand test: `docs/review/library.md`.
 No migration, no database function changed, no scoring change.

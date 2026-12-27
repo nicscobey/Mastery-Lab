@@ -1,5 +1,7 @@
 # The library, first version (Dec 27, 2026)
 
+**Live since Dec 27, 2026** (`8a85b914`).
+
 Branch `claude/library`, on `main` (`15eeea66`). How it works:
 `docs/library-design.md`. **No migration, no database function changed, no
 scoring change.** The app can go live by itself, and going back is safe.
