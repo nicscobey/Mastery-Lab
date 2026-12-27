@@ -28,6 +28,15 @@ Each has a recommended answer in the place named.
 10. ~~Density lab, percent error~~ **Answered Dec 25: yes, under 1 %.**
     Built on `claude/project-thread-lnge41` (below).
 
+# Two tabs on one open quiz (Dec 26, 2026): not live
+
+Branch `claude/live-site-fixes-4`, with `claude/lighter-quiz-page` (below) merged in.
+Review and hand test: `docs/review/live-site-fixes-4.md`. No migration, no scoring change.
+
+- Questions another tab or teacher added to an open quiz stay when an older page saves.
+  The same for a practice's skills and what a resource is shown with.
+- A practice score in a student's Work list says "now".
+
 # A quiz's page without every question of the class (Dec 26, 2026)
 
 Branch `claude/lighter-quiz-page`. Review and hand test:
