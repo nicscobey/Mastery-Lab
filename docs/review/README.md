@@ -28,6 +28,13 @@ Each has a recommended answer in the place named.
 10. ~~Density lab, percent error~~ **Answered Dec 25: yes, under 1 %.**
     Built on `claude/project-thread-lnge41` (below).
 
+# "Is this question held for a quiz?" stays quick (Dec 27, 2026): not live
+
+Branch `claude/faster-held-questions`. Review: `docs/review/faster-held-questions.md`.
+One migration, `20271212120000`. No answer changes.
+
+- Units, practice, skill and quiz pages no longer slow down with every quiz of the year.
+
 # Needs attention stays quick with many practice answers (Dec 26, 2026): live
 
 Branch `claude/faster-practice-flags`. Review:
