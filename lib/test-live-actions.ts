@@ -4,6 +4,7 @@ import { isUuid } from "@/lib/classes";
 import { RELOAD, TRY_AGAIN, explain } from "@/lib/db-errors";
 import { createClient } from "@/lib/supabase/server";
 import type { AttemptClock } from "@/lib/test-live";
+import { stillTakingCount, type OwnDate, type TestStudentStatus } from "@/lib/test-rules";
 
 // The live view (docs/redesign-phase-8-plan.md §8b): "lost connection" (its
 // full state is read in the browser: app/ui/test-live.tsx);
@@ -19,6 +20,44 @@ export async function recordConnectionLost(attemptId: string): Promise<Result<bo
   const { data, error } = await supabase.rpc("record_connection_lost", { p_attempt_id: attemptId });
   if (error) return { ok: false, error: explain(error) };
   return { ok: true, value: Boolean(data) };
+}
+
+/** Who can still take it after "Close now": students with a later date of their own. */
+export async function ownLaterDates(assignmentId: string): Promise<OwnDate[] | null> {
+  if (!isUuid(assignmentId)) return null;
+  const supabase = await createClient();
+  const { data: own, error } = await supabase
+    .from("assessment_student_settings")
+    .select("student_id")
+    .eq("assignment_id", assignmentId)
+    .gt("closes_at", new Date().toISOString());
+  if (error) return null;
+  const ids = (own ?? []).map((s) => s.student_id as string);
+  if (ids.length === 0) return [];
+  const [cells, names] = await Promise.all([
+    supabase
+      .from("test_gradebook_cells")
+      .select("student_id, enrollment_status, status, past_close, attempts_used, attempts_allowed, effective_close_at")
+      .eq("assessment_assignment_id", assignmentId)
+      .in("student_id", ids),
+    supabase.from("profiles").select("id, display_name").in("id", ids),
+  ]);
+  if (cells.error || names.error) return null;
+  const nameOf = new Map((names.data ?? []).map((p) => [p.id as string, p.display_name as string]));
+  return (cells.data ?? [])
+    .filter((c) =>
+      stillTakingCount([
+        {
+          removed: c.enrollment_status !== "active",
+          status: c.status as TestStudentStatus,
+          pastClose: Boolean(c.past_close),
+          attemptsUsed: Number(c.attempts_used ?? 0),
+          attemptsAllowed: c.attempts_allowed === null ? null : Number(c.attempts_allowed),
+        },
+      ]),
+    )
+    .map((c) => ({ name: nameOf.get(c.student_id as string) ?? "A student", until: c.effective_close_at as string, taking: c.status === "in_progress" }))
+    .sort((a, b) => a.name.localeCompare(b.name));
 }
 
 async function control(fn: string, args: Record<string, unknown>): Promise<Result<AttemptClock>> {

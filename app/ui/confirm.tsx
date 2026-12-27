@@ -22,6 +22,8 @@ type Ask = {
   notice?: boolean;
   /** What will happen, one line each, under the message. */
   points?: string[];
+  /** One more line, under the points. */
+  after?: string;
 };
 type Open = Ask & { id: number; answer: (yes: boolean) => void };
 
@@ -110,6 +112,7 @@ function ConfirmPopUp({ ask, onAnswer }: { ask: Open; onAnswer: (yes: boolean) =
           ))}
         </ul>
       )}
+      {ask.after && <p className="mt-3 text-base">{ask.after}</p>}
     </PopUp>
   );
 }

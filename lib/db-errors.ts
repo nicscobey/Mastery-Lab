@@ -270,7 +270,8 @@ export function describe(error: DbError): string | null {
   if (own === undefined) return null;
   if (FOR_DEVELOPERS.test(own)) return RELOAD;
   // "Test" is a kind of assessment; on screen it's an assessment.
-  const text = own.replace(/\b(this|the) test\b/g, "$1 assessment");
+  // The Test student is a name, and keeps it.
+  const text = own.replace(/\bthe test student\b/g, "the Test student").replace(/\b(this|the) test\b/g, "$1 assessment");
   return `${text.charAt(0).toUpperCase()}${text.slice(1)}.`;
 }
 

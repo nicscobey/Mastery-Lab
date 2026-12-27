@@ -10,8 +10,9 @@ import { LetTryAgain } from "@/app/ui/let-try-again";
 import { LocalTime } from "@/app/ui/local-time";
 import { TestAlertsSetup } from "@/app/ui/test-alerts";
 import { createClient } from "@/lib/supabase/client";
+import { askCloseNow } from "@/app/ui/close-now";
 import { closeTestPeriodNow } from "@/lib/test-actions";
-import { canCloseNow, closeNowConfirmText } from "@/lib/test-rules";
+import { canCloseNow } from "@/lib/test-rules";
 import {
   addStudentTime,
   pauseStudent,
@@ -909,9 +910,9 @@ function CloseNowBar({
   if (periods.length === 0 || !canEdit) return null;
   async function close(p: LivePeriod) {
     const label = periodLabels[p.periodId] ?? "this period";
-    if (!(await askConfirm({ message: closeNowConfirmText(label, kindWord, inProgress(p.id)), action: "Close now" }))) return;
-    setBusy(p.id);
     setError(null);
+    if (!(await askCloseNow(p.id, label, kindWord, inProgress(p.id)))) return;
+    setBusy(p.id);
     const r = await closeTestPeriodNow(courseId, p.id);
     setBusy(null);
     if (r?.error) setError(r.error);

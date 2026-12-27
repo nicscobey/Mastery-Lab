@@ -237,11 +237,40 @@ export function releaseConfirmText(periodLabel: string, kindWord: string, showAn
   return `Release results in ${periodLabel}? Students who have submitted see their scores${showAnswers ? " and the answers" : ""} now.`;
 }
 
+/** A student whose own later date outlasts "Close now", and whether they're taking it. */
+export type OwnDate = { name: string; until: string; taking: boolean };
+
 /**
  * "Close now" confirm: who is taking it now ends as if time ran out; extra
- * time keeps only its extra minutes after the close.
+ * time keeps only its extra minutes after the close. Students with a date of
+ * their own keep it (docs/redesign-phase-8-plan.md, D), so it names them.
+ * `own`: null when they couldn't be read. `inProgress` counts everyone taking
+ * it. `when` writes a date.
  */
-export function closeNowConfirmText(periodLabel: string, kindWord: string, inProgress: number): string {
+export function closeNowAsk(periodLabel: string, kindWord: string, inProgress: number, own: OwnDate[] | null, when: (iso: string) => string): { message: string; points?: string[]; after?: string } {
+  const ending = Math.max(0, inProgress - (own ?? []).filter((s) => s.taking).length);
+  if (own?.length === 0) return { message: closeNowConfirmText(periodLabel, kindWord, ending) };
+  const [question, ...rest] = closeNowConfirmText(periodLabel, kindWord, ending).split("? ");
+  const others = rest.join("? ").replace("Nobody can start it after this.", "").trim();
+  const change = "remove their different dates under Periods & results.";
+  if (own === null) {
+    return {
+      message: `${question}? Nobody can start it after this, unless you gave them a later date of their own.${others && ` ${others}`}`,
+      after: `To close it for them too, ${change}`,
+    };
+  }
+  const shown = own.length > NAMED + 1 ? own.slice(0, NAMED) : own;
+  const more = own.length - shown.length;
+  const one = own.length === 1;
+  return {
+    message: `${question}? ${others && `${others} `}Nobody can start it after this, except ${one ? "a student with their own later date" : `${own.length} students with their own later dates`}:`,
+    points: [...shown.map((s) => `${s.name}: until ${when(s.until)}${s.taking ? " (taking it now)" : ""}`), ...(more > 0 ? [`and ${more} more`] : [])],
+    after: `To close it for ${one ? "them" : "any of them"} too, ${change}`,
+  };
+}
+const NAMED = 6;
+
+function closeNowConfirmText(periodLabel: string, kindWord: string, inProgress: number): string {
   const taking =
     inProgress > 0
       ? ` ${inProgress} ${inProgress === 1 ? "student is" : "students are"} taking it: their answers are submitted now, as if time ran out (students with extra time get only their extra minutes).`

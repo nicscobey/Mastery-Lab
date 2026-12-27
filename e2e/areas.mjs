@@ -88,6 +88,7 @@ export const SPEC_PAGES = {
   '91-semesters.both': ['login', 'admin', 'classes', 'classes/*/grades/**', 'classes/*/students/*/**', 'classes/*/practice/**'],
   '92-close-semester.both': ['login', 'admin', 'classes/*', 'classes/*/grades/**'],
   '93-quarters.both': ['login', 'admin', 'classes/*/grades/**', 'classes/*/settings/**', 'classes/*/practice/**'],
+  '85-kept-pages.both': ['login', 'classes/*/resources/*/**', 'classes/*/syllabus/**', 'classes/*/tests/**', 'classes/*/practice/**', 'classes/*/skills/**', 'classes/*/units/**', 'resources/*/**'],
   '86-admin.both': ['login', 'admin'],
   '86-observers.both': ['', 'login', 'join/**', 'joined', 'sign-in-link/**', 'new-password', 'observers/**', 'family/**', 'admin', 'profile', 'classes/*/students/*/**'],
   '87-grades-page.both': ['login', '', 'classes/*/grades/**', 'classes/*/settings/**', 'family/**'],

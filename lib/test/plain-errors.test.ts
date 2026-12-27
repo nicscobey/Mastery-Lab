@@ -30,6 +30,7 @@ test("what someone can put right is said, not hidden behind 'reload'", () => {
   assert.equal(say("review is archived"), "This practice is archived. Unarchive it first.");
   assert.equal(say("this test hasn't opened yet"), "This assessment hasn't opened yet.");
   assert.equal(say("your teacher has paused this test"), "Your teacher has paused this assessment.");
+  assert.equal(say("the test student can look, but not join a team"), "The Test student can look, but not join a team.");
   assert.equal(say("practice is not available for this assignment", "55000"), "This practice isn't open right now.");
   assert.equal(say("the assessment has opened, so its close time can only move later"), "The assessment has opened, so its close time can only move later.");
   assert.equal(say("that doesn't look like a Calendar ID or a calendar link"), "That doesn't look like a Calendar ID or a calendar link.");

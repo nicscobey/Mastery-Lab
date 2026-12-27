@@ -28,6 +28,15 @@ Each has a recommended answer in the place named.
 10. ~~Density lab, percent error~~ **Answered Dec 25: yes, under 1 %.**
     Built on `claude/project-thread-lnge41` (below).
 
+# Four bugs found on the live site (Dec 26, 2026)
+
+Branch `claude/live-site-fixes`. Review and hand test:
+`docs/review/live-site-fixes.md`. No migration, no scoring change.
+
+- Words written before a student preview are still there after it, everywhere.
+- "Close now" names the students whose own later date still lets them in.
+- Student view's bar no longer covers a lesson's sound and replay buttons.
+
 # Fix: hologram labs were black on Medium and High (Dec 26, 2026)
 
 Branch `claude/project-thread-l0fwt2`. Review:

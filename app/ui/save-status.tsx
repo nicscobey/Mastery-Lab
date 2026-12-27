@@ -214,9 +214,13 @@ export function useAutosave<T>(save: (value: T) => Promise<SaveResult>, { delay 
     };
   });
 
+  // Leaving the page before the pause is over: save it now.
   useEffect(
     () => () => {
-      if (timer.current) clearTimeout(timer.current);
+      if (!timer.current) return;
+      clearTimeout(timer.current);
+      timer.current = null;
+      void run.current();
     },
     [],
   );

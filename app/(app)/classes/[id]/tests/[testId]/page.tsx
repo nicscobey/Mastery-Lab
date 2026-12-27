@@ -6,6 +6,7 @@ import type { Metadata } from "next";
 import { OnlyTestStudent } from "@/app/ui/only-test-student";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
+import { CloseNowButton } from "@/app/ui/close-now";
 import { SaveChanges } from "@/app/ui/save-changes";
 import { ActionButton } from "@/app/ui/action-button";
 import { UnassignButton } from "@/app/ui/assign-button";
@@ -34,11 +35,10 @@ import { getCanvasDue } from "@/lib/canvas-due";
 import { getClassContent } from "@/lib/class-content";
 import { testGradePath, testLivePath, testPreviewPath, testResultsPath } from "@/lib/paths";
 import { SHEETS } from "@/lib/reference-sheets/registry";
-import { closeTestPeriodNow, releaseTestResults, removeTest, setTestArchived, setTestPeriodArchived } from "@/lib/test-actions";
+import { releaseTestResults, removeTest, setTestArchived, setTestPeriodArchived } from "@/lib/test-actions";
 import {
   kindLabel,
   canCloseNow,
-  closeNowConfirmText,
   periodCountsText,
   pointsLabel,
   questionCount,
@@ -368,12 +368,7 @@ function RowActions({
   return (
     <>
       {!testArchived && canCloseNow(p.opensAt, p.closesAt, p.archived, now) && (
-        <ActionButton
-          action={closeTestPeriodNow.bind(null, courseId, p.id)}
-          label="Close now"
-          pendingLabel="Closing…"
-          confirmMessage={closeNowConfirmText(label, "assessment", p.counts.inProgress)}
-        />
+        <CloseNowButton courseId={courseId} assignmentId={p.id} label={label} inProgress={p.counts.inProgress} />
       )}
       {canRelease && (
         <ActionButton
