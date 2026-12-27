@@ -1,5 +1,7 @@
 # Four bugs found on the live site (Dec 26, 2026)
 
+**Live since Dec 26, 2026** (`df565964`).
+
 Branch `claude/live-site-fixes`, from main `6a9d13c4`. No migration, nothing about
 scores. Code only, so it can go live by itself.
 
@@ -46,7 +48,9 @@ Run in the cloud, in Chromium:
 - "Close now" was tried on a throwaway database first: the student with a later date
   could still start, and a classmate couldn't.
 
-Still to run: GitHub's full checks (Safari's engine too) and `--mac-only` on the Mac.
+**At release** (`df565964`, both branches together): GitHub run 52040622137 green, 996
+browser tests passed, 0 failed (Safari's engine and the database suite too). Mac-only: 143
+passed, 0 failed.
 
 ## Hand test
 
