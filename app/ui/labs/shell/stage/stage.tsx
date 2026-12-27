@@ -125,6 +125,8 @@ function Scene(props: LabStageProps) {
   const dof = useRef<DepthOfFieldEffect>(null);
   const composer = useRef<Composer | null>(null);
   const high = props.quality === "high";
+  // On a Retina screen, half of High's size is already an ordinary screen's full detail.
+  const retina = useThree((s) => s.viewport.dpr) >= 2;
   const rich = isRich(props.quality);
   const finish = rich && !props.place;
   const salty = props.salty;
@@ -165,11 +167,11 @@ function Scene(props: LabStageProps) {
       <LeanEffects composer={composer} />
       <FpsMeter fpsRef={props.fpsRef} />
       <CompileAhead quality={props.quality} composer={composer} />
-      {finish && <GlassArea />}
+      {rich && <GlassArea composer={composer} />}
       <ReadyProbe quality={props.quality} onSlow={props.onDecline} onReady={props.onReady} />
       {finish && (
         <EffectComposer ref={composer} multisampling={high ? 4 : 2}>
-          <N8AO aoRadius={0.05} distanceFalloff={0.6} intensity={1.6} quality={high ? "medium" : "performance"} halfRes={!high} />
+          <N8AO aoRadius={0.05} distanceFalloff={0.6} intensity={1.6} quality={high ? "medium" : "performance"} halfRes={!high || retina} />
           {/* focusRange (meters in focus) is eased per view by CameraRig. */}
           <DepthOfField ref={dof} target={focus} focusRange={1.4} bokehScale={1.6} />
           <Vignette offset={0.3} darkness={0.45} />

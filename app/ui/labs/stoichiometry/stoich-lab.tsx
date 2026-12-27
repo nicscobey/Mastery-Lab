@@ -106,7 +106,7 @@ export default function StoichLab({ onlyMode = null, keep = null, backHref = "/"
   const onExit = useRef(() => {});
   const screen = useFullScreen(onExit);
   const { shell, labRef, immersive, fallback, ready, started, onReady } = screen;
-  const { graphics, quality, choose: chooseGraphics, onDecline } = useGraphics(null, started, screen.enteredAt);
+  const { graphics, quality, choose: chooseGraphics, onDecline } = useGraphics(null, started, screen.enteredAt, true);
   useEffect(() => {
     preloadStage(quality);
     if (onlyMode !== "free_play") prepareSalty(quality, "plush");

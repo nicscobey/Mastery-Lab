@@ -1,7 +1,8 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { CHANNELS, LabRadio, isChannel, warmSound, type ChannelId } from "./radio/radio";
+import { graphicsSpeed, tooSlowForMedium } from "./stage/speed-check";
 import { initialQuality, rememberAuto, stepDown, type GraphicsSetting, type Quality } from "./stage/quality";
 
 // The student's settings, the same in every lab and remembered between
@@ -13,8 +14,11 @@ import { initialQuality, rememberAuto, stepDown, type GraphicsSetting, type Qual
  * The step-down ignores the loading stutter: before Start the stage only
  * asks once everything has settled (lab-loading.tsx), and it never happens in
  * the first 6 seconds after (`since` is when the student came in).
+ * `brightRoom`: the lab is in the bright room, much more work to draw than the
+ * hologram table. Auto then tests the graphics' speed while the student reads
+ * the start card, and doesn't open on a level that's sure to be too slow.
  */
-export function useGraphics(forced: Quality | null, started: boolean, since: React.RefObject<number>) {
+export function useGraphics(forced: Quality | null, started: boolean, since: React.RefObject<number>, brightRoom = false) {
   const [graphics, setGraphics] = useState<GraphicsSetting>(() => {
     const saved = typeof window === "undefined" ? null : window.localStorage.getItem("lab.graphics");
     return saved === "high" || saved === "medium" || saved === "low" ? saved : "auto";
@@ -24,6 +28,21 @@ export function useGraphics(forced: Quality | null, started: boolean, since: Rea
   useEffect(() => {
     window.localStorage.setItem("lab.graphics", graphics);
   }, [graphics]);
+  const guess = brightRoom && !forced && graphics === "auto" && autoQuality !== "low" && !started;
+  const settled = useRef(false);
+  useEffect(() => {
+    if (!guess || settled.current) return;
+    let here = true;
+    void graphicsSpeed().then((ms) => {
+      if (!here) return;
+      settled.current = true;
+      // Not remembered: it's a guess, and quick to make again.
+      if (tooSlowForMedium(ms) && since.current === 0) setAutoQuality("low");
+    });
+    return () => {
+      here = false;
+    };
+  }, [guess, since]);
   const choose = (v: GraphicsSetting) => {
     setGraphics(v);
     if (v === "auto") {

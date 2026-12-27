@@ -1,6 +1,6 @@
 # Fix: hologram labs were black on Medium and High (Dec 26, 2026)
 
-Branch `claude/project-thread-l0fwt2`, on top of `main` (94e83b0c). A fix by
+**Live since Dec 26, 2026** (`6a9d13c4`), on top of `main` at 94e83b0c. A fix by
 itself: no migration, no scoring change, nothing else in it.
 
 ## What was wrong
