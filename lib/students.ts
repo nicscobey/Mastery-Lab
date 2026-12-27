@@ -1,7 +1,7 @@
 import { io } from "next/cache";
 import { flagText, getAttentionFlags, targetOf, type AttentionFlag, type AttentionTarget } from "@/lib/attention";
 import { carryCounts, type CarryCount } from "@/lib/carry-progress";
-import { getClassContent, getClassFrame, getUnitSkills, type ClassContent, type ClassFrame } from "@/lib/class-content";
+import { getClassOutline, getClassFrame, getUnitSkills, type ClassOutline, type ClassFrame } from "@/lib/class-content";
 import { isUuid } from "@/lib/classes";
 import { getWatchList, type WatchItem } from "@/lib/dashboard";
 import type { LabCellStatus } from "@/lib/lab-grades";
@@ -211,7 +211,7 @@ export type StudentSkillRow = {
 };
 
 export type ClassStudent = {
-  content: ClassContent;
+  content: ClassOutline;
   studentId: string;
   name: string;
   /** Their active period(s) in this class; empty when removed from the class. */
@@ -233,7 +233,7 @@ export type ClassStudent = {
 /** One student's page in a class, or null if they've never been in one of its periods. */
 export async function getClassStudent(teacherId: string, courseId: string, studentId: string): Promise<ClassStudent | null> {
   if (!isUuid(studentId)) return null;
-  const content = await getClassContent(teacherId, courseId);
+  const content = await getClassOutline(teacherId, courseId);
   if (!content) return null;
   await io();
   const supabase = await createClient();
@@ -254,9 +254,9 @@ export async function getClassStudent(teacherId: string, courseId: string, stude
       .eq("student_id", studentId),
     supabase.from("practice_attempts").select("student_id, started_at").in("class_id", periodIds).eq("student_id", studentId),
     supabase.from("assignments").select("id, review_id, class_id, due_at, archived_at").in("class_id", periodIds),
-    getWatchList(teacherId),
+    getWatchList(teacherId, studentId),
     supabase.from("profiles").select("display_name").eq("id", studentId).maybeSingle(),
-    getAttentionFlags(teacherId, courseId),
+    getAttentionFlags(teacherId, courseId, studentId),
     // Optional: if it can't be read, the page says so in that one section.
     supabase.rpc("student_star_weeks", { p_course_id: courseId, p_student_id: studentId }),
   ]);

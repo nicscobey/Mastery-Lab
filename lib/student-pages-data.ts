@@ -16,7 +16,7 @@ import {
   type SkillState,
 } from "@/lib/student-pages";
 import { linkedResources, type LinkedResource } from "@/lib/resources-data";
-import { allRows, rowsFor } from "@/lib/supabase/rows";
+import { allRows } from "@/lib/supabase/rows";
 import { getHomeDismissals, stillDismissed } from "@/lib/home-dismissals";
 import { createClient } from "@/lib/supabase/server";
 import { isNoteKind } from "@/lib/unit-notes";
@@ -229,7 +229,8 @@ type Supabase = Awaited<ReturnType<typeof createClient>>;
 const num = (v: unknown) => (v === null || v === undefined ? 0 : Number(v));
 
 /** The student's periods (any status), each with its class's id. */
-async function enrollments(supabase: Supabase, studentId: string) {
+const enrollments = cache(async (studentId: string) => {
+  const supabase = await createClient();
   const { data, error } = await supabase
     .from("class_enrollments")
     .select("status, classes(id, name, section, archived_at, course_id, courses(school_year, closed_at))")
@@ -250,7 +251,7 @@ async function enrollments(supabase: Supabase, studentId: string) {
       active: r.status === "active",
       now: inUse(r.classes!.courses?.school_year ?? null, r.classes!.courses?.closed_at ?? null),
     }));
-}
+});
 
 /** This school year's class (or a later one's), and still open: what Home, the menu and "Up next" are about. The others are looked back at. */
 export const inUse = (schoolYear: string | null, closedAt: string | null) => closedAt === null && (schoolYear === null || schoolYear >= schoolYearFor(new Date()));
@@ -264,8 +265,7 @@ export async function resolveStudentClass(
 > {
   if (!isUuid(id)) return null;
   await io();
-  const supabase = await createClient();
-  const rows = await enrollments(supabase, studentId);
+  const rows = await enrollments(studentId);
   const period = rows.find((r) => r.periodId === id);
   if (period) return { kind: "period", courseId: period.courseId };
   const mine = rows.filter((r) => r.courseId === id);
@@ -299,7 +299,7 @@ export const getItemCourse = cache(async (studentId: string, kind: ItemKind, id:
   const [table, column] = ITEM_TABLES[kind];
   const { data } = await supabase.from(table).select(kind === "practice" ? "class_id" : "course_id").eq(column, id).limit(1);
   const row = ((data ?? []) as unknown as { course_id?: string; class_id?: string }[])[0];
-  const courseId = row?.class_id ? (await enrollments(supabase, studentId)).find((p) => p.periodId === row.class_id)?.courseId : row?.course_id;
+  const courseId = row?.class_id ? (await enrollments(studentId)).find((p) => p.periodId === row.class_id)?.courseId : row?.course_id;
   const course = courseId ? await getStudentCourse(studentId, courseId) : null;
   return course && has(course) ? course : null;
 });
@@ -315,22 +315,105 @@ const ITEM_TABLES: Record<ItemKind, [string, string]> = {
   file: ["activities", "note_id"],
 };
 
+/** Everything about a class that doesn't depend on the student, in one request. RLS leaves out what isn't shown to them. */
+const COURSE = `id, name, color, current_unit_id, student_unit_view, student_unit_view_switch, school_year, closed_at, teacher_id,
+  units!units_course_fk(id, title, position, overview_html),
+  activities(id, kind, course_id, review_id, resource_id, note_id, unit_id, position,
+    resources!activities_resource_id_fkey(title, pinned_at, visible, resource_opens(resource_id)),
+    unit_notes(id, kind, title, body_html, starts_on, ends_on, url, visible, content_files(mime, bytes))),
+  course_shared_skills(objective_id, unit_id),
+  course_syllabi(visible)`;
+
+type CourseRow = {
+  id: string;
+  name: string;
+  color: string | null;
+  current_unit_id: string | null;
+  student_unit_view: string | null;
+  student_unit_view_switch: boolean | null;
+  school_year: string;
+  closed_at: string | null;
+  teacher_id: string;
+  units: { id: string; title: string; position: number; overview_html: string | null }[];
+  activities: {
+    id: string;
+    kind: string;
+    course_id: string;
+    review_id: string | null;
+    resource_id: string | null;
+    note_id: string | null;
+    unit_id: string | null;
+    position: number;
+    resources: { title: string; pinned_at: string | null; visible: boolean; resource_opens: { resource_id: string }[] } | null;
+    unit_notes: {
+      id: string;
+      kind: StudentNoteItem["kind"];
+      title: string | null;
+      body_html: string | null;
+      starts_on: string | null;
+      ends_on: string | null;
+      url: string | null;
+      visible: boolean;
+      content_files: { mime: string; bytes: number } | null;
+    } | null;
+  }[];
+  course_shared_skills: { objective_id: string; unit_id: string | null }[];
+  course_syllabi: { visible: boolean } | null;
+};
+
+type AssignmentRow = {
+  id: string;
+  review_id: string;
+  assignment_objectives: {
+    objective_id: string;
+    learning_objectives: { id: string; title: string; course_id: string; unit_id: string | null; archived_at: string | null } | null;
+  }[];
+};
+
+/** Practice sessions they haven't finished, the latest first. */
+const getPracticeInProgress = cache(async () => {
+  const supabase = await createClient();
+  const { data, error } = await supabase.from("my_attempt_history").select("attempt_id, assignment_id, started_at").eq("status", "in_progress").order("started_at", { ascending: false });
+  if (error) throw new Error("Could not load your practice.");
+  return (data ?? []).map((r) => ({ attemptId: r.attempt_id as string, assignmentId: r.assignment_id as string, at: r.started_at as string }));
+});
+
+const testsOf = cache(async (courses: string) => {
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("my_tests")
+    .select(
+      "assessment_assignment_id, activity_id, class_id, course_id, unit_id, activity_position, title, kind, my_time_limit_minutes, graded, opens_at, my_close_at, status, released, score_percent, points_earned, points_possible, attempts_used, another_attempt, late_deduction, excused",
+    )
+    .in("course_id", courses.split(","));
+  if (error) throw new Error("Could not load your classes.");
+  return data ?? [];
+});
+
+/** Their assessments in these classes: worked out one by one in the database, so read once for the class pages and Home's calendar. */
+export const getMyTests = (courseIds: string[]) => testsOf([...courseIds].sort().join(","));
+
 /** This year's classes, or the one class asked for. */
 async function loadCourses(studentId: string, only: string | null): Promise<StudentCourse[]> {
   await io();
   const supabase = await createClient();
-  const periods = (await enrollments(supabase, studentId)).filter((p) => p.active && !p.archived && (only ? p.courseId === only : p.now));
+  const periods = (await enrollments(studentId)).filter((p) => p.active && !p.archived && (only ? p.courseId === only : p.now));
   const courseIds = [...new Set(periods.map((p) => p.courseId))];
   if (courseIds.length === 0) return [];
   const periodIds = periods.map((p) => p.periodId);
 
-  const [courses, units, activities, mine, links, inProgress, statuses, progress, recent, shared, myLabs, labAttempts, myTests, myVideos, myHandIns] = await Promise.all([
-    supabase.from("courses").select("id, name, color, current_unit_id, student_unit_view, student_unit_view_switch, school_year, closed_at, teacher_id").in("id", courseIds),
-    supabase.from("units").select("id, course_id, title, position, overview_html").in("course_id", courseIds).order("position"),
-    supabase.from("activities").select("id, kind, course_id, review_id, resource_id, note_id, unit_id, position").in("course_id", courseIds),
+  const [courses, mine, links, inProgress, statuses, progress, recent, myLabs, labAttempts, myTests, myVideos, myHandIns, upcomingRows] = await Promise.all([
+    supabase.from("courses").select(COURSE).in("id", courseIds).order("position", { referencedTable: "units" }),
     supabase.from("my_assignments").select("*").in("class_id", periodIds),
-    supabase.from("assignments").select("id, review_id").in("class_id", periodIds),
-    supabase.from("my_attempt_history").select("attempt_id, assignment_id").eq("status", "in_progress"),
+    allRows(() =>
+      supabase
+        .from("assignments")
+        .select("id, review_id, assignment_objectives(objective_id, learning_objectives(id, title, course_id, unit_id, archived_at))")
+        .in("class_id", periodIds)
+        .order("id")
+        .order("objective_id", { referencedTable: "assignment_objectives" }),
+    ),
+    getPracticeInProgress(),
     supabase.from("student_skill_status").select("course_id, objective_id, status").eq("student_id", studentId).in("course_id", courseIds),
     supabase
       .from("student_objective_progress")
@@ -344,15 +427,9 @@ async function loadCourses(studentId: string, only: string | null): Promise<Stud
         .order("objective_id")
         .order("recency"),
     ),
-    supabase.from("course_shared_skills").select("course_id, objective_id, unit_id").in("course_id", courseIds),
     supabase.from("my_lab_assignments").select("*").in("class_id", periodIds),
     getMyLabAttempts(studentId),
-    supabase
-      .from("my_tests")
-      .select(
-        "assessment_assignment_id, activity_id, class_id, course_id, unit_id, activity_position, title, kind, my_time_limit_minutes, graded, opens_at, my_close_at, status, released, score_percent, points_earned, points_possible, attempts_used, another_attempt, late_deduction, excused",
-      )
-      .in("class_id", periodIds),
+    getMyTests(courseIds),
     supabase
       .from("my_video_assignments")
       .select("video_assignment_id, activity_id, class_id, course_id, unit_id, activity_position, title, duration_seconds, start_seconds, end_seconds, effective_due_at, position_seconds, status, questions_total, questions_done, points_earned, points_possible, finished_at, graded, excused")
@@ -361,42 +438,26 @@ async function loadCourses(studentId: string, only: string | null): Promise<Stud
       .from("my_hand_ins")
       .select("hand_in_assignment_id, activity_id, class_id, course_id, unit_id, activity_position, title, effective_due_at, close_at, status, draft_pages, page_count, late, excused")
       .in("class_id", periodIds),
+    // U4: what opens later. Never stops the page.
+    supabase.rpc("my_upcoming_work"),
   ]);
-  for (const r of [courses, units, activities, mine, links, inProgress, statuses, progress, recent, shared, myLabs, myTests, myVideos, myHandIns]) {
+  for (const r of [courses, mine, links, statuses, progress, recent, myLabs, myVideos, myHandIns]) {
     if (r.error) throw new Error("Could not load your classes.");
   }
-
-  const assignmentIds = (mine.data ?? []).map((a) => a.assignment_id as string);
-  const skillLinks = await rowsFor(assignmentIds, (ids) =>
-    supabase
-      .from("assignment_objectives")
-      .select("assignment_id, objective_id")
-      .in("assignment_id", ids)
-      .order("assignment_id")
-      .order("objective_id"),
-  );
-  if (skillLinks.error) throw new Error("Could not load your classes.");
-  const skillIds = [...new Set((skillLinks.data ?? []).map((l) => l.objective_id as string))];
-  const skillRows = await rowsFor(skillIds, (ids) =>
-    supabase.from("learning_objectives").select("id, title, course_id, unit_id, archived_at").in("id", ids).order("id"),
-  );
-  if (skillRows.error) throw new Error("Could not load your classes.");
+  const courseRows = (courses.data ?? []) as unknown as CourseRow[];
+  const activities = courseRows.flatMap((c) => c.activities);
+  const linkRows = (links.data ?? []) as unknown as AssignmentRow[];
 
   const now = new Date();
-  const reviewOf = new Map((links.data ?? []).map((l) => [l.id as string, l.review_id as string]));
-  const attemptOf = new Map((inProgress.data ?? []).map((r) => [r.assignment_id as string, r.attempt_id as string]));
+  const reviewOf = new Map(linkRows.map((l) => [l.id, l.review_id]));
+  const attemptOf = new Map(inProgress.map((r) => [r.assignmentId, r.attemptId]));
   const courseOfPeriod = new Map(periods.map((p) => [p.periodId, p.courseId]));
   const placeOf = new Map(
-    (activities.data ?? [])
-      .filter((a) => a.kind === "practice")
-      .map((a) => [`${a.course_id}:${a.review_id}`, { id: a.id as string, unitId: a.unit_id as string | null, position: a.position as number }]),
+    activities.filter((a) => a.kind === "practice").map((a) => [`${a.course_id}:${a.review_id}`, { id: a.id, unitId: a.unit_id, position: a.position }]),
   );
-  const skillsOf = new Map<string, string[]>();
-  for (const l of skillLinks.data ?? []) {
-    const list = skillsOf.get(l.assignment_id as string) ?? [];
-    list.push(l.objective_id as string);
-    skillsOf.set(l.assignment_id as string, list);
-  }
+  const given = new Set((mine.data ?? []).map((a) => a.assignment_id as string));
+  const skillLinks = linkRows.filter((l) => given.has(l.id));
+  const skillsOf = new Map(skillLinks.map((l) => [l.id, l.assignment_objectives.map((o) => o.objective_id)]));
   const distinctOf = new Map(
     (progress.data ?? []).map((p) => [`${p.assignment_id}:${p.objective_id}`, num(p.distinct_answered)]),
   );
@@ -411,8 +472,8 @@ async function loadCourses(studentId: string, only: string | null): Promise<Stud
   const statusOf = new Map(
     (statuses.data ?? []).map((s) => [`${s.course_id}:${s.objective_id}`, s.status as "proficient" | "developing"]),
   );
-  const skillInfo = new Map((skillRows.data ?? []).map((s) => [s.id as string, s]));
-  const sharedUnit = new Map((shared.data ?? []).map((s) => [`${s.course_id}:${s.objective_id}`, s.unit_id as string | null]));
+  const skillInfo = new Map(skillLinks.flatMap((l) => l.assignment_objectives.flatMap((o) => (o.learning_objectives ? [[o.objective_id, o.learning_objectives] as const] : []))));
+  const sharedUnit = new Map(courseRows.flatMap((c) => c.course_shared_skills.map((s) => [`${c.id}:${s.objective_id}`, s.unit_id] as const)));
 
   const assignments: StudentAssignment[] = (mine.data ?? []).map((row) => {
     const id = row.assignment_id as string;
@@ -590,7 +651,9 @@ async function loadCourses(studentId: string, only: string | null): Promise<Stud
   // Tests (phase 8): listed from a week before they open; Start, Resume,
   // Submitted, or Closed with the score once released.
   const weekAhead = now.getTime() + 7 * 24 * 3600 * 1000;
-  for (const row of myTests.data ?? []) {
+  const inPeriods = new Set(periodIds);
+  for (const row of myTests) {
+    if (!inPeriods.has(row.class_id as string)) continue;
     const status = row.status as StudentTest["status"];
     if (status === "upcoming" && Date.parse(row.opens_at as string) > weekAhead) continue;
     const released = Boolean(row.released);
@@ -638,29 +701,10 @@ async function loadCourses(studentId: string, only: string | null): Promise<Stud
   // Resources (R3): the visible ones in the class (RLS shows students no
   // drafts), and those shown beside each item. Never stops the page: without
   // them, the work still shows.
-  const resourceActs = (activities.data ?? []).filter((a) => a.kind === "resource" && a.resource_id);
+  const resourceActs = activities.filter((a) => a.kind === "resource" && a.resources?.visible);
   // Headings and text (U2): RLS gives students only shown ones in shown units.
-  const noteActs = (activities.data ?? []).filter((a) => isNoteKind(a.kind as string) && a.note_id);
-  const [resourceRows, linked, syllabi, noteRows, upcomingRows, openedRows] = await Promise.all([
-    resourceActs.length
-      ? supabase.from("resources").select("id, title, pinned_at").in("id", resourceActs.map((a) => a.resource_id as string)).eq("visible", true)
-      : Promise.resolve({ data: [] as { id: string; title: string; pinned_at: string | null }[] }),
-    linkedResources(supabase, assignments.map((a) => a.activityId ?? "").filter(Boolean)),
-    supabase.from("course_syllabi").select("course_id").in("course_id", courseIds).eq("visible", true),
-    noteActs.length
-      ? supabase
-          .from("unit_notes")
-          .select("id, kind, title, body_html, starts_on, ends_on, url, file_id")
-          .in("id", noteActs.map((a) => a.note_id as string))
-          .eq("visible", true)
-      : Promise.resolve({ data: [] as Record<string, unknown>[] }),
-    // U4: what opens later, and the resources this student has opened.
-    supabase.rpc("my_upcoming_work"),
-    resourceActs.length
-      ? supabase.from("resource_opens").select("resource_id").in("resource_id", resourceActs.map((a) => a.resource_id as string))
-      : Promise.resolve({ data: [] as { resource_id: string }[] }),
-  ]);
-  const opened = new Set(((openedRows.data ?? []) as { resource_id: string }[]).map((r) => r.resource_id));
+  const noteActs = activities.filter((a) => isNoteKind(a.kind) && a.unit_notes?.visible);
+  const linked = await linkedResources(supabase, assignments.map((a) => a.activityId ?? "").filter(Boolean));
   const upcomingAll = ((upcomingRows.data ?? []) as Record<string, unknown>[]).map((r) => ({
     courseId: r.course_id as string,
     item: {
@@ -673,23 +717,13 @@ async function loadCourses(studentId: string, only: string | null): Promise<Stud
       position: Number(r.item_position ?? 0),
     } satisfies StudentUpcomingItem,
   }));
-  const noteFor = new Map((noteRows.data ?? []).map((n) => [n.id as string, n]));
-  // File items' files (U3): RLS gives a student only those of items they can read.
-  const noteFileIds = (noteRows.data ?? []).map((n) => n.file_id as string | null).filter((x): x is string => Boolean(x));
-  const noteFiles = noteFileIds.length
-    ? await supabase.from("content_files").select("id, mime, bytes").in("id", noteFileIds)
-    : { data: [] as Record<string, unknown>[] };
-  const noteFileFor = new Map((noteFiles.data ?? []).map((f) => [f.id as string, { mime: String(f.mime), bytes: Number(f.bytes) }]));
-  const resourceTitle = new Map((resourceRows.data ?? []).map((r) => [r.id as string, r.title as string]));
-  const pinnedAt = new Map((resourceRows.data ?? []).filter((r) => r.pinned_at).map((r) => [r.id as string, r.pinned_at as string]));
-  const withSyllabus = new Set((syllabi.data ?? []).map((r) => r.course_id as string));
   for (const a of assignments) a.resources = a.activityId ? (linked.get(a.activityId) ?? []) : [];
 
-  const shut = (courses.data ?? []).filter((c) => c.closed_at !== null);
-  const teachers = await displayNames(supabase, shut.map((c) => c.teacher_id as string));
-  const sorted = (courses.data ?? [])
+  const shut = courseRows.filter((c) => c.closed_at !== null);
+  const teachers = await displayNames(supabase, shut.map((c) => c.teacher_id));
+  const sorted = courseRows
     .map((c) => {
-      const courseId = c.id as string;
+      const courseId = c.id;
       const mineHere = assignments.filter((a) => a.courseId === courseId);
       const period = periods.find((p) => p.courseId === courseId)!;
       const ids = [...new Set(mineHere.flatMap((a) => skillsOf.get(a.id) ?? []))];
@@ -730,44 +764,43 @@ async function loadCourses(studentId: string, only: string | null): Promise<Stud
         unitView: unitView(c.student_unit_view),
         canSwitchUnitView: c.student_unit_view_switch === true,
         units: unitOrder(
-          (units.data ?? [])
-            .filter((u) => u.course_id === courseId)
-            .map((u) => ({ id: u.id as string, title: u.title as string, position: u.position as number, overviewHtml: String(u.overview_html ?? "") })),
+          c.units.map((u) => ({ id: u.id, title: u.title, position: u.position, overviewHtml: String(u.overview_html ?? "") })),
           (c.current_unit_id as string | null) ?? null,
         ),
         assignments: mineHere,
         skills,
         resources: resourceActs
-          .filter((a) => a.course_id === courseId && resourceTitle.has(a.resource_id as string))
+          .filter((a) => a.course_id === courseId)
           .map((a) => ({
-            id: a.resource_id as string,
-            title: resourceTitle.get(a.resource_id as string)!,
-            unitId: (a.unit_id as string | null) ?? null,
-            position: a.position as number,
-            opened: opened.has(a.resource_id as string),
+            id: a.resource_id!,
+            title: a.resources!.title,
+            unitId: a.unit_id,
+            position: a.position,
+            opened: a.resources!.resource_opens.length > 0,
           })),
         upcoming: upcomingAll.filter((u) => u.courseId === courseId).map((u) => u.item),
         pinned: resourceActs
-          .filter((a) => a.course_id === courseId && pinnedAt.has(a.resource_id as string))
-          .sort((x, y) => pinnedAt.get(x.resource_id as string)!.localeCompare(pinnedAt.get(y.resource_id as string)!))
-          .map((a) => ({ id: a.resource_id as string, title: resourceTitle.get(a.resource_id as string)! })),
-        hasSyllabus: withSyllabus.has(courseId),
+          .filter((a) => a.course_id === courseId && a.resources!.pinned_at)
+          .sort((x, y) => x.resources!.pinned_at!.localeCompare(y.resources!.pinned_at!))
+          .map((a) => ({ id: a.resource_id!, title: a.resources!.title })),
+        hasSyllabus: c.course_syllabi?.visible === true,
         ended: c.closed_at ? { closedAt: c.closed_at as string, schoolYear: c.school_year as string, teacher: teachers.get(c.teacher_id as string) ?? null } : null,
         notes: noteActs
-          .filter((a) => a.course_id === courseId && noteFor.has(a.note_id as string))
+          .filter((a) => a.course_id === courseId)
           .map((a) => {
-            const n = noteFor.get(a.note_id as string)!;
+            const n = a.unit_notes!;
             return {
-              id: n.id as string,
-              kind: n.kind as StudentNoteItem["kind"],
+              id: n.id,
+              kind: n.kind,
               title: String(n.title ?? ""),
-              url: (n.url as string | null) ?? null,
-              file: n.file_id ? (noteFileFor.get(n.file_id as string) ?? null) : null,
+              url: n.url,
+              // RLS gives a student only the files of items they can read (U3).
+              file: n.content_files ? { mime: String(n.content_files.mime), bytes: Number(n.content_files.bytes) } : null,
               html: String(n.body_html ?? ""),
-              startsOn: (n.starts_on as string | null) ?? null,
-              endsOn: (n.ends_on as string | null) ?? null,
-              unitId: (a.unit_id as string | null) ?? null,
-              position: a.position as number,
+              startsOn: n.starts_on,
+              endsOn: n.ends_on,
+              unitId: a.unit_id,
+              position: a.position,
             };
           }),
       };
@@ -784,15 +817,14 @@ async function loadCourses(studentId: string, only: string | null): Promise<Stud
 export async function getKeepPracticing(studentId: string): Promise<StudentAssignment[]> {
   await io();
   const supabase = await createClient();
-  const [{ data, error }, courses, dismissals] = await Promise.all([
-    supabase.from("my_attempt_history").select("attempt_id, assignment_id, started_at").eq("status", "in_progress").order("started_at", { ascending: false }).limit(50),
+  const [inProgress, courses, dismissals] = await Promise.all([
+    getPracticeInProgress(),
     getStudentCourses(studentId),
     getHomeDismissals(),
   ]);
-  if (error) throw new Error("Could not load your practice.");
   const all = courses.flatMap((c) => c.assignments);
   const started = new Map<string, { at: string; attemptId: string }>();
-  for (const r of data ?? []) if (!started.has(r.assignment_id as string)) started.set(r.assignment_id as string, { at: r.started_at as string, attemptId: r.attempt_id as string });
+  for (const r of inProgress.slice(0, 50)) if (!started.has(r.assignmentId)) started.set(r.assignmentId, r);
   const rows = [
     ...all.filter((a) => a.kind === "practice" && started.has(a.id)).map((a) => ({ a, at: started.get(a.id)!.at })),
     ...all.filter((a) => a.kind === "lab" && a.lab?.inProgressAttemptId && a.state === "open").map((a) => ({ a, at: a.lab!.lastActivityAt ?? "" })),

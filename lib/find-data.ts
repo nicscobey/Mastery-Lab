@@ -1,7 +1,7 @@
 import "server-only";
 import { getCanvasDues } from "@/lib/canvas-due";
 import { getClassAccess, type ClassAccess } from "@/lib/class-access";
-import { getClassContent, type ClassContent } from "@/lib/class-content";
+import { getClassContent, getClassOutline, type ClassContent } from "@/lib/class-content";
 import { getSharedClasses } from "@/lib/class-staff-data";
 import { getTeacherCourses } from "@/lib/classes";
 import type { FindIndex, FindRow, FindStudent, InsideHit } from "@/lib/find";
@@ -63,7 +63,7 @@ export async function getFindIndex(userId: string, courseId: string | null): Pro
 /** The class's questions, for Materials. */
 export async function getFindQuestions(access: ClassAccess, courseId: string): Promise<Material[] | null> {
   if (!access.canEdit) return [];
-  const content = await getClassContent(access.ownerId, courseId);
+  const content = await getClassOutline(access.ownerId, courseId);
   return content && getClassQuestions(content);
 }
 

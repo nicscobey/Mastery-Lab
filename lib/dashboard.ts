@@ -161,18 +161,21 @@ export type WatchItem = {
 };
 
 /** Students on watch, of one teacher or (null) in every class they teach or help with (design §4.4): integrity events since dismissal, plus consistently fast students. */
-export async function getWatchList(teacherId: string | null): Promise<WatchItem[]> {
+export async function getWatchList(teacherId: string | null, studentId?: string): Promise<WatchItem[]> {
   await io();
   const supabase = await createClient();
+  // One student's page asks for that student only.
+  const theirs = studentId ? { student_id: studentId } : {};
   const eventRows = supabase
     .from("student_watch_list")
     .select("assignment_id, student_id, voided_cards, copy_attempts, page_modifications, latest_event_at")
+    .match(theirs)
     .order("latest_event_at", { ascending: false });
   // Last 20 answers on an assignment under 50% correct (migration 18).
-  const strugglingRows = supabase.from("student_struggling").select("assignment_id, student_id, recent_answers, recent_correct, latest_answer_at");
+  const strugglingRows = supabase.from("student_struggling").select("assignment_id, student_id, recent_answers, recent_correct, latest_answer_at").match(theirs);
   const [events, speed, struggling] = await Promise.all([
     teacherId ? eventRows.eq("teacher_id", teacherId) : eventRows,
-    supabase.from("student_speed_flags").select("student_id, answers, assignments, median_ratio"),
+    supabase.from("student_speed_flags").select("student_id, answers, assignments, median_ratio").match(theirs),
     teacherId ? strugglingRows.eq("teacher_id", teacherId) : strugglingRows,
   ]);
   if (events.error || speed.error || struggling.error) throw new Error("Could not load the watch list.");

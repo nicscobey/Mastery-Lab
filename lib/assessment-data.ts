@@ -3,7 +3,7 @@ import { io } from "next/cache";
 import { isCalculator, settingsFromDefaults, type AfterLock, type Calculator, type DueRule, type ItemSettings } from "@/lib/assessment-page";
 import { filesFor } from "@/lib/content-files-data";
 import type { FileMap } from "@/lib/rich-render";
-import type { ClassContent } from "@/lib/class-content";
+import type { ClassOutline } from "@/lib/class-content";
 import { toAttemptsAllowed, toAttemptWait, type CourseDefaults, type ResultsRelease } from "@/lib/gradebook";
 import { allowedSheets } from "@/lib/reference-sheets/registry";
 import { paperAsk } from "@/lib/graded-answers";
@@ -17,7 +17,7 @@ import { getTestBuilder, type TestBuilder, type TestPeriod } from "@/lib/tests";
 // settings, the access code, the class's categories and course defaults, each
 // period's school period and zone, and the school days ahead for "In class
 // on…". Runs as the signed-in teacher (RLS: their own rows). Call after
-// requireTeacher() and getClassContent(), inside <Suspense>.
+// requireTeacher() and getClassWork(), inside <Suspense>.
 
 export type AssessmentSettings = ItemSettings & { title: string; instructionsHtml: string; instructionsFiles: FileMap; accessCode: string | null };
 
@@ -57,7 +57,7 @@ export type AssessmentPage = {
   version: string;
 };
 
-export async function getAssessmentPage(content: ClassContent, testId: string): Promise<AssessmentPage | null> {
+export async function getAssessmentPage(content: ClassOutline, testId: string): Promise<AssessmentPage | null> {
   const builder = await getTestBuilder(content, testId);
   if (!builder) return null;
   await io();

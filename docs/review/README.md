@@ -46,6 +46,15 @@ Branch `claude/live-site-fixes`. Review and hand test:
 - "Close now" names the students whose own later date still lets them in.
 - Student view's bar no longer covers a lesson's sound and replay buttons.
 
+# Lighter pages, second batch (Dec 26, 2026): not live
+
+Branch `claude/lighter-pages-2`. Review and hand test:
+`docs/review/lighter-pages-2.md`. No migration, no scoring change.
+
+- Student pages, live view, results, grading and the pages for one item read
+  much less, and show the same things.
+- Moving between a class's tabs makes about 40 % fewer requests.
+
 # Pages ask the database for less (Dec 26, 2026): not live
 
 Branch `claude/lighter-pages`. Review and hand test:

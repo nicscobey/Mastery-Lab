@@ -1,4 +1,5 @@
 import { createServerClient } from "@supabase/ssr";
+import { AsyncLocalStorage } from "node:async_hooks";
 import { cookies } from "next/headers";
 import { cache } from "react";
 import { authCookieFor, SHOW_TEST_STUDENT, TEST_AUTH_COOKIE } from "@/lib/student-view";
@@ -6,7 +7,12 @@ import { askedOnce } from "@/lib/supabase/busy";
 import { getSupabaseEnv } from "@/lib/supabase/env";
 
 /** What one page has asked so far. Outside a page (saving, /api), React keeps nothing, so every read is a fresh one. */
-const askedByPage = cache(() => new Map<string, Promise<Response>>());
+const perPage = cache(() => new Map<string, Promise<Response>>());
+const reading = new AsyncLocalStorage<Map<string, Promise<Response>>>();
+const askedByPage = () => reading.getStore() ?? perPage();
+
+/** For an /api answer that only reads: the same read is sent once, as on a page. */
+export const asOnePage = <T>(read: () => Promise<T>): Promise<T> => reading.run(new Map(), read);
 
 /**
  * Supabase client for Server Components, Server Functions and Route Handlers.

@@ -82,7 +82,7 @@ what was dismissed. A score says it's ready and never what it is.
   day after, in the reader's own time zone.
 - Profile › News turns kinds off. Class news and scores are always on for students.
 - The count is read just after a page opens (1.5 seconds, so the page goes first), after a
-  change, and at most every 2 minutes. Opening the site at Home brings the list with the page.
+  change, and at most every 5 minutes. Opening the site at Home brings the list with the page.
 
 ## Later
 

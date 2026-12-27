@@ -12,7 +12,7 @@ import { createClient } from "@/lib/supabase/server";
 export const getSharedClasses = cache(async (): Promise<SharedClass[]> => {
   await io();
   const supabase = await createClient();
-  const { data, error } = await supabase.rpc("my_shared_classes");
+  const { data, error } = await supabase.rpc("my_shared_classes", {}, { get: true });
   if (error) throw new Error("Could not load your classes.");
   const ids = ((data ?? []) as { course_id: string }[]).map((r) => r.course_id);
   if (ids.length === 0) return [];
