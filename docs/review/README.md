@@ -28,6 +28,14 @@ Each has a recommended answer in the place named.
 10. ~~Density lab, percent error~~ **Answered Dec 25: yes, under 1 %.**
     Built on `claude/project-thread-lnge41` (below).
 
+# Needs attention stays quick with many practice answers (Dec 26, 2026)
+
+Branch `claude/faster-practice-flags`. Review:
+`docs/review/faster-practice-flags.md`. One migration, `20271211120000`.
+
+- Two lists behind Needs attention are worked out a faster way, with the same
+  rows. Before, class pages would have stopped opening at about 14,000 answers.
+
 # More bugs found on the live site (Dec 26, 2026): live
 
 Branch `claude/live-site-fixes-2`, on `claude/quiz-saving`. Review and hand test:
