@@ -176,7 +176,7 @@ export default function DensityLab({ access }: { access: LabAccess }) {
   const onExit = useRef(() => {});
   const screen = useFullScreen(onExit);
   const { shell, labRef, immersive, fallback, ready, started, onReady } = screen;
-  const { graphics, quality, choose: chooseGraphics, onDecline } = useGraphics(forced, started, screen.enteredAt);
+  const { graphics, quality, choose: chooseGraphics, onDecline } = useGraphics(forced, started, screen.enteredAt, true);
   useEffect(() => {
     preloadStage(quality);
     if (onlyMode !== "free_play") prepareSalty(quality, furStyle);

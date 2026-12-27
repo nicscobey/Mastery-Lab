@@ -28,9 +28,18 @@ Each has a recommended answer in the place named.
 10. ~~Density lab, percent error~~ **Answered Dec 25: yes, under 1 %.**
     Built on `claude/project-thread-lnge41` (below).
 
-# Fix: hologram labs were black on Medium and High (Dec 26, 2026)
+# Labs: High and Medium are quicker, and Safari opens on Auto sooner (Dec 26, 2026)
 
 Branch `claude/project-thread-l0fwt2`. Review:
+`docs/review/lab-high-medium.md`. No migration, no scoring change.
+
+- High is about 20% faster in titration and density in Chrome, and about a
+  third faster in Safari's engine. Mole conversions is about 45% faster.
+- On Auto in Safari, titration and density open in 2 to 3 seconds, not 6.
+
+# Fix: hologram labs were black on Medium and High (Dec 26, 2026)
+
+**Live since Dec 26, 2026** (`6a9d13c4`). Review:
 `docs/review/hologram-black-screen.md`. No migration, no scoring change.
 
 - Guided labs at the hologram table show their picture on every graphics

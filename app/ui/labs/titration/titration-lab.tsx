@@ -187,7 +187,7 @@ export default function TitrationLab({ access }: { access: LabAccess }) {
   const screen = useFullScreen(onExit);
   const { shell, labRef, immersive, fallback, ready, started, onReady } = screen;
   // Graphics: Auto (starts from the device, steps down if frames are slow) or a fixed level (remembered).
-  const { graphics, quality, choose: chooseGraphics, onDecline } = useGraphics(forced, started, screen.enteredAt);
+  const { graphics, quality, choose: chooseGraphics, onDecline } = useGraphics(forced, started, screen.enteredAt, true);
   const [view, setView] = useState<View>("overview");
   const [indicator, setIndicator] = useState<IndicatorChoice>("none");
   // The unknown: the server's for a saved attempt (docs/lab-attempts-design.md §5.1);

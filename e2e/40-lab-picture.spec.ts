@@ -16,7 +16,10 @@ test.use({
   launchOptions: { args: ["--use-angle=metal", "--enable-gpu", "--ignore-gpu-blocklist"] },
 });
 
-/** How many different colors the lab's picture has, seen small, and whether it's being drawn again. */
+/** Colors: the plainest lab (titration on Low) shows 344. With the black screen it was 35, from Salty's small portrait. */
+const PICTURE = 150;
+
+/** How many different colors the lab's picture has, seen small. */
 const picture = (page: Page) =>
   page.evaluate(() => {
     const lab = document.querySelector<HTMLCanvasElement>('[data-testid="lab-3d"] canvas');
@@ -51,8 +54,7 @@ for (const slug of [...BRIGHT_ROOM, ...HOLOGRAM_TABLE])
     test(`${slug} shows its picture on ${level}`, async ({ page }, info) => {
       test.setTimeout(240_000);
       await open(page, slug, "guided", level);
-      // A black screen is one color; the plainest lab has well over a hundred.
-      await expect.poll(() => picture(page), { timeout: 20_000 }).toBeGreaterThan(60);
+      await expect.poll(() => picture(page), { timeout: 20_000 }).toBeGreaterThan(PICTURE);
       await info.attach("picture", { body: await page.screenshot(), contentType: "image/png" });
     });
 
@@ -60,5 +62,5 @@ for (const level of LEVELS)
   test(`free play at the hologram table shows its picture on ${level}`, async ({ page }) => {
     test.setTimeout(240_000);
     await open(page, "redox", "free", level);
-    await expect.poll(() => picture(page), { timeout: 20_000 }).toBeGreaterThan(60);
+    await expect.poll(() => picture(page), { timeout: 20_000 }).toBeGreaterThan(PICTURE);
   });

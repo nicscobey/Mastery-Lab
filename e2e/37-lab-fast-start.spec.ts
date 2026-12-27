@@ -70,12 +70,58 @@ test("free play doesn't build Salty at all", async ({ page }) => {
 
 const quality = (page: Page) => page.evaluate(() => (window as unknown as { __labState: { quality: string } }).__labState.quality);
 
-test("Auto picks its graphics behind the loading card, builds Salty once, and remembers the level", async ({ page }) => {
-  test.setTimeout(240_000);
-  await page.addInitScript(() => {
-    // A computer Auto thinks well of (8 cores), that then draws 15 frames a second.
+/** What the speed test on the start card (shell/stage/speed-check.ts) finds: graphics that take this long for each try. */
+const graphicsTake = (page: Page, ms: number) =>
+  page.addInitScript((ms) => {
     Object.defineProperty(navigator, "hardwareConcurrency", { get: () => 8 });
     Object.defineProperty(navigator, "deviceMemory", { get: () => 8 });
+    if (window.localStorage.getItem("lab.graphics") === null) window.localStorage.setItem("lab.graphics", "auto");
+    const gl = WebGL2RenderingContext.prototype;
+    const asked = new WeakMap<WebGLSync, number>();
+    const w = window as unknown as { __speedTests: number };
+    w.__speedTests = 0;
+    const fence = gl.fenceSync;
+    gl.fenceSync = function (...a) {
+      const sync = fence.apply(this, a);
+      if (sync) asked.set(sync, performance.now());
+      w.__speedTests += 1;
+      return sync;
+    };
+    gl.getSyncParameter = function (sync) {
+      return performance.now() - (asked.get(sync) ?? 0) >= ms ? this.SIGNALED : this.UNSIGNALED;
+    };
+  }, ms);
+
+test("graphics that are clearly too slow: Auto opens the bright room on Low, and never sets it up on Medium first", async ({ page }) => {
+  test.setTimeout(240_000);
+  await graphicsTake(page, 40);
+  await page.goto("/labs/titration/lab?mode=guided&preview=1&dev=1");
+  await expect(page.getByTestId("enter-lab")).toBeVisible({ timeout: 90_000 });
+  await expect.poll(() => quality(page), { timeout: 20_000 }).toBe("low");
+  // Only a guess, so it isn't kept for the next lab.
+  expect(await page.evaluate(() => window.localStorage.getItem("lab.graphics.auto"))).toBeNull();
+  await page.getByTestId("enter-lab").click();
+  await expect(page.getByTestId("lab-start")).toBeEnabled({ timeout: 180_000 });
+  expect(await quality(page)).toBe("low");
+});
+
+test("a level the student chose isn't tested, and stays", async ({ page }) => {
+  test.setTimeout(120_000);
+  await page.addInitScript(() => window.localStorage.setItem("lab.graphics", "medium"));
+  await graphicsTake(page, 40);
+  await page.goto("/labs/titration/lab?mode=guided&preview=1&dev=1");
+  await expect(page.getByTestId("enter-lab")).toBeVisible({ timeout: 90_000 });
+  await page.waitForTimeout(1500);
+  expect(await page.evaluate(() => (window as unknown as { __speedTests: number }).__speedTests)).toBe(0);
+  expect(await quality(page)).toBe("medium");
+});
+
+test("Auto picks its graphics behind the loading card, builds Salty once, and remembers the level", async ({ page }) => {
+  test.setTimeout(240_000);
+  // The speed test on the start card finds nothing wrong: this is about finding out as the lab opens.
+  await graphicsTake(page, 0);
+  await page.addInitScript(() => {
+    // A computer Auto thinks well of (graphicsTake gives it 8 cores), that then draws 15 frames a second.
     const next = window.requestAnimationFrame.bind(window);
     window.requestAnimationFrame = (f) => next(() => void setTimeout(() => f(performance.now()), 50));
     window.localStorage.setItem("lab.graphics", "auto");
