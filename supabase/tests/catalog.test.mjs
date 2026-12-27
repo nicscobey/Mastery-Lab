@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { Session } from './lib/db.mjs';
 
 const RPCS = [
-  'acknowledge_result_discrepancy', 'activate_question', 'add_assignment_objectives', 'add_lab_activity',
+  'acknowledge_result_discrepancy', 'activate_question', 'add_assignment_objectives', 'add_lab_activity', 'add_library_activity',
   'add_student_time', 'allow_another_attempt', 'archive_assignment', 'archive_class', 'archive_objective',
   'archive_question', 'archive_review', 'assessment_heartbeat', 'assign_test', 'calendar_feed',
   'close_test_period_now', 'complete_attempt', 'complete_tutorial', 'copy_skill', 'create_assignment', 'create_class',
@@ -391,7 +391,7 @@ test('anon and service_role: no table, column, sequence or private-schema access
   }
 });
 
-test('authenticated can execute exactly the 564 RPCs, 70 RLS helpers and 18 view helpers; no function is executable by PUBLIC', async () => {
+test('authenticated can execute exactly the 565 RPCs, 70 RLS helpers and 18 view helpers; no function is executable by PUBLIC', async () => {
   const rows = await s.query(`select n.nspname, p.proname from pg_proc p join pg_namespace n on n.oid = p.pronamespace
     where n.nspname in ('public', 'private') and has_function_privilege('authenticated', p.oid, 'EXECUTE')
     order by 1, 2`);

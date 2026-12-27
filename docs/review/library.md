@@ -20,6 +20,19 @@ scoring change.** The app can go live by itself, and going back is safe.
   gets gas laws; Add recovers when the unit was deleted; Undo ends right when its answer
   is lost; two pages adding at the same moment add it once.
 
+## Added once, even from two pages (Dec 27, not live yet)
+
+Branch `claude/library-add-once`, on `claude/live-site-release-4` (`210d25a3`).
+
+- Two pages adding the same thing at the same moment could both add it. The copy
+  with the earlier `created_at` was kept, but that's when a page's request started,
+  and the one that started first can be added second.
+- One migration, `20271214120000`: a new function, `add_library_activity`, looks for
+  the item while the class is locked. **No existing function changed.** Database
+  first, then the app. Adding again on purpose from Units works as before.
+- `supabase/tests/library-add.test.mjs`: 20 pages at once, 45 times over, in one
+  unit, two units and none. Test 4b, 40 times in a row in each browser engine.
+
 ## Decisions to look at
 
 1. **No class level yet.** Every class is high school, so it would change
