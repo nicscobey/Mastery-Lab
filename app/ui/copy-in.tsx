@@ -1,7 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useState, useTransition } from "react";
+import { useState } from "react";
+import { useTransition } from "@/app/ui/use-transition";
 import { ChoiceList } from "@/app/ui/choice-list";
 import { primaryButtonClass, secondaryButtonClass, smallSecondaryButtonClass } from "@/app/ui/form-styles";
 import { useInBrowser } from "@/app/ui/local-time";

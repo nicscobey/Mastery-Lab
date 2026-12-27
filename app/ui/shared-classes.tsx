@@ -1,7 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useState, useTransition } from "react";
+import { useState } from "react";
+import { useTransition } from "@/app/ui/use-transition";
 import { Card } from "@/app/ui/card";
 import { LeaveClass } from "@/app/ui/class-teachers";
 import { smallSecondaryButtonClass } from "@/app/ui/form-styles";

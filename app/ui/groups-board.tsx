@@ -3,7 +3,8 @@
 import Link from "next/link";
 import { useClassRole } from "@/app/ui/class-role";
 import { useRouter } from "next/navigation";
-import { startTransition, useEffect, useOptimistic, useRef, useState, useTransition } from "react";
+import { startTransition, useEffect, useOptimistic, useRef, useState } from "react";
+import { useTransition } from "@/app/ui/use-transition";
 import { askConfirm } from "@/app/ui/confirm";
 import { primaryButtonClass, smallPrimaryButtonClass, smallSecondaryButtonClass } from "@/app/ui/form-styles";
 import { GiveListWork } from "@/app/ui/give-list-work";

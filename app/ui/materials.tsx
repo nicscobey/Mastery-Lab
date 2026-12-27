@@ -2,8 +2,10 @@
 
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { useEffect, useRef, useState, useTransition } from "react";
+import { useEffect, useRef, useState } from "react";
+import { useTransition } from "@/app/ui/use-transition";
 import { EmptyClass } from "@/app/ui/class-start";
+import { BoardProblem } from "@/app/ui/board-problem";
 import { askConfirm } from "@/app/ui/confirm";
 import { primaryButtonClass, secondaryButtonClass, smallPrimaryButtonClass, smallSecondaryButtonClass } from "@/app/ui/form-styles";
 import { LocalTime, useInBrowser } from "@/app/ui/local-time";
@@ -310,11 +312,7 @@ export function Materials({ rows, setup, closed = false }: { rows: Material[]; s
           Couldn&rsquo;t look inside questions and instructions. Check your connection and reload the page.
         </p>
       )}
-      {error && (
-        <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">
-          {error}
-        </p>
-      )}
+      {error && <BoardProblem onClose={() => setError(null)}>{error}</BoardProblem>}
 
       {found.length === 0 && !waiting && (
         <div className="panel px-5 py-6 text-sm" data-testid="nothing-matches">

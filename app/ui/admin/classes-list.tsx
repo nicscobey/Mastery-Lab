@@ -1,5 +1,6 @@
 "use client";
 
+import { reach } from "@/app/ui/reach";
 import { useState } from "react";
 import { AddTeacher, MoveClasses } from "@/app/ui/admin/move-classes";
 import { MeetsCell } from "@/app/ui/admin-meets";
@@ -166,7 +167,7 @@ export function ClassesList({ year, yearMenu, planned, classes, total, filters, 
                           disabled={!settled}
                           onClick={async () => {
                             if (!(await askConfirm({ message: `Remove ${c.name}? It has no teacher, students or work yet.`, action: "Remove" }))) return;
-                            const r = await dropPlannedClass(c.id);
+                            const r = await reach(dropPlannedClass(c.id));
                             toast({ message: r.error ?? `${c.name} is removed.` });
                           }}
                         >

@@ -1,6 +1,8 @@
 "use client";
 
-import { useActionState, useState, useTransition } from "react";
+import { useState } from "react";
+import { useActionState } from "@/app/ui/use-action-state";
+import { useTransition } from "@/app/ui/use-transition";
 import { PasswordField } from "@/app/ui/password-field";
 import { chooseNewPassword, openSignInLink, skipNewPassword } from "@/lib/join-actions";
 

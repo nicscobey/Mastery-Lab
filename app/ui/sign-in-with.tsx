@@ -1,6 +1,7 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useState } from "react";
+import { useTransition } from "@/app/ui/use-transition";
 import { signInWith } from "@/lib/join-actions";
 import { PROVIDER_NAMES, type SignInProvider } from "@/lib/sign-in-with";
 

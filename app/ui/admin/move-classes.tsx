@@ -1,7 +1,9 @@
 "use client";
 
+import { reach } from "@/app/ui/reach";
 import { useRouter } from "next/navigation";
-import { useEffect, useState, useTransition } from "react";
+import { useEffect, useState } from "react";
+import { useTransition } from "@/app/ui/use-transition";
 import { SearchIcon } from "@/app/ui/admin/people-list";
 import { primaryButtonClass, secondaryButtonClass } from "@/app/ui/form-styles";
 import { Closes } from "@/app/ui/home/times";
@@ -77,7 +79,7 @@ export function MoveClasses({ classes, teachers, onOnly, onClose, onMoved }: {
       says={(to) => moveSays(classes.length, from, to)}
       onClose={onClose}
       onPick={async (to) => {
-        const r = await moveClasses(classes.map((c) => c.id), to.id);
+        const r = await reach(moveClasses(classes.map((c) => c.id), to.id));
         if (r.batch) onMoved(r.batch, to.name);
         return r;
       }}
@@ -113,7 +115,7 @@ export function AddTeacher({ planned, teachers, onClose, onAdded }: {
       says={(to) => [`${to} sees this class in My Classes right away.`, `${to} can copy in a past class or a Canvas course.`]}
       onClose={onClose}
       onPick={async (to) => {
-        const r = await givePlannedClass(planned.id, to.id);
+        const r = await reach(givePlannedClass(planned.id, to.id));
         if (!r.error) onAdded(to.name);
         return r;
       }}

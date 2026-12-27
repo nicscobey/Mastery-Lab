@@ -1,7 +1,9 @@
 "use client";
 
+import { browserZone } from "@/lib/day-later";
 import { DetailsCaret } from "@/app/ui/caret";
-import { useState, useTransition } from "react";
+import { useState } from "react";
+import { useTransition } from "@/app/ui/use-transition";
 import { secondaryButtonClass } from "@/app/ui/form-styles";
 import { shiftAssessmentDates } from "@/lib/assessment-actions";
 
@@ -64,7 +66,7 @@ export function ShiftDates({ courseId, testId, calendar }: { courseId: string; t
         disabled={!valid || pending}
         onClick={() =>
           start(async () => {
-            const r = await shiftAssessmentDates(courseId, testId, n);
+            const r = await shiftAssessmentDates(courseId, testId, n, browserZone());
             setResult(r);
             if (!r.error) setOpen(false);
           })

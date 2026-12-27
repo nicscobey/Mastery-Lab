@@ -2,7 +2,8 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useRef, useState, useTransition } from "react";
+import { useRef, useState } from "react";
+import { useTransition } from "@/app/ui/use-transition";
 import { askConfirm } from "@/app/ui/confirm";
 import { primaryButtonClass, secondaryButtonClass, smallSecondaryButtonClass } from "@/app/ui/form-styles";
 import { MenuLine } from "@/app/ui/menu";

@@ -2,7 +2,8 @@
 
 import { CloseIcon } from "@/app/ui/pop-up";
 import { askConfirm } from "@/app/ui/confirm";
-import { useEffect, useRef, useState, useTransition } from "react";
+import { useEffect, useRef, useState } from "react";
+import { useTransition } from "@/app/ui/use-transition";
 import { primaryButtonClass, secondaryButtonClass } from "@/app/ui/form-styles";
 import { makeCalendarLink, turnOffCalendarLink } from "@/lib/student-home-actions";
 

@@ -2,7 +2,8 @@
 
 import { askConfirm, tell } from "@/app/ui/confirm";
 import Link from "next/link";
-import { useActionState, useCallback, useId, useRef, useState } from "react";
+import { useCallback, useId, useRef, useState } from "react";
+import { useActionState } from "@/app/ui/use-action-state";
 import { KindField } from "@/app/ui/question-types";
 import { useFreshAfterSubmit } from "@/app/ui/use-fresh-after-submit";
 import { questionBackPath, skillPath } from "@/lib/paths";
@@ -18,6 +19,7 @@ import { FullEditor } from "@/app/ui/editor/full-editor";
 import { GradedAnswerFields } from "@/app/ui/graded-answer-fields";
 import { PlacedAnswerFields } from "@/app/ui/placed-answer-fields";
 import { PictureCard } from "@/app/ui/picture-text-field";
+import { useLeaving } from "@/app/ui/save-changes";
 import { QuestionRichField } from "@/app/ui/question-rich-field";
 import { usePictureUploads } from "@/app/ui/use-picture-uploads";
 import type { NumberSpec } from "@/lib/number-answer";
@@ -26,12 +28,15 @@ import { choicePlainFromRich, richFromPlain } from "@/lib/question-rich";
 import type { ChoiceFeedback } from "@/lib/choice-feedback";
 import { CHOICE_LETTERS, LONG_CHOICE_LIST, MAX_CHOICES } from "@/lib/choice-letters";
 import { NO_FORM } from "@/lib/choices-answer";
-import { isGraded, type GradedSpec } from "@/lib/graded-answers";
-import { askedPicture, isPlaced, type PlacedSpec } from "@/lib/placed-answers";
+import { isGraded, type GradedSpec, type GradedType } from "@/lib/graded-answers";
+import { askedPicture, isPlaced, type PlacedSpec, type PlacedType } from "@/lib/placed-answers";
 import { backParam, isTrueFalse, KIND_LABEL, TRUE_FALSE, type AnswerType, type QuestionBack, type QuestionKind } from "@/lib/question-types";
 import { writeTestQuestion } from "@/lib/test-actions";
 
 const MIN_CHOICES = 2;
+/** Answer types whose fields hold what's typed themselves. */
+type OwnFields = "number" | GradedType | PlacedType;
+const keepsItsOwn = (kind: QuestionKind): kind is OwnFields => kind === "number" || isGraded(kind) || isPlaced(kind);
 const letters = CHOICE_LETTERS;
 
 /** A choice's words, and its picture (shown above the words) if it has one. */
@@ -116,7 +121,7 @@ type EditorProps = {
 
 export function QuestionEditor(props: EditorProps) {
   const { generation, markSubmitted } = useFreshAfterSubmit();
-  return <EditorFields key={generation} {...props} onSubmit={markSubmitted} />;
+  return <EditorFields key={generation} {...props} onSubmit={markSubmitted} onLeave={markSubmitted} />;
 }
 
 function EditorFields({
@@ -137,7 +142,8 @@ function EditorFields({
   back = null,
   test,
   onSubmit,
-}: EditorProps & { onSubmit: () => void }) {
+  onLeave,
+}: EditorProps & { onSubmit: () => void; onLeave: () => void }) {
   const id = useId();
   const pictures = usePictureUploads(initialPictures, teacherId);
   const choicePictureInput = useRef<HTMLInputElement>(null);
@@ -180,6 +186,7 @@ function EditorFields({
   const [kind, setKind] = useState<QuestionKind>(() =>
     initial?.answerType === "choice" && !initial.shuffleChoices && isTrueFalse(initial.choices) ? "truefalse" : (initial?.answerType ?? firstKind ?? "choice"),
   );
+  const [opened, setOpened] = useState(() => [kind].filter(keepsItsOwn));
   // How it's saved: True or false is One answer with its two choices ready made.
   // Click the picture: its picture.
   const [worth, setWorth] = useState<number | null>(null);
@@ -209,6 +216,7 @@ function EditorFields({
       setCorrect(first < 0 ? null : first);
     }
     setKind(next);
+    if (keepsItsOwn(next)) setOpened((all) => (all.includes(next) ? all : [...all, next]));
   }
   // Index into `choices`. A new question starts with A marked correct: choices
   // are shuffled for students by default, so A is as good a place as any.
@@ -274,6 +282,20 @@ function EditorFields({
       }),
     );
 
+  // Leaving another way: the back link, the menu, Back. (Cancel in an assessment asks for itself.)
+  const [written, setWritten] = useState(false);
+  const askToLeave = useCallback(async () => {
+    const go = await askConfirm({
+      message: questionId ? "Leave without saving? What you changed in this question is lost." : "Leave without adding this question? What you wrote is lost.",
+      action: "Leave",
+      stay: "Keep writing",
+    });
+    // Lost, as it said: coming back to this page starts over.
+    if (go) onLeave();
+    return go;
+  }, [questionId, onLeave]);
+  useLeaving(written && !pending && !test, askToLeave);
+
   /** Cancel, asking first when there's something written. */
   async function leave() {
     const started = prompt.trim() !== "" || choices.some((c) => c.body.trim());
@@ -284,7 +306,7 @@ function EditorFields({
   return (
     <>
     {draft !== null && <DraftAsStudent question={draft} onClose={() => setDraft(null)} />}
-    <form ref={form} action={action} onSubmit={onSubmit} className="space-y-6" data-testid={test ? "write-question" : undefined}>
+    <form ref={form} action={action} onSubmit={onSubmit} onInput={() => setWritten(true)} className="space-y-6" data-testid={test ? "write-question" : undefined}>
       <input type="hidden" name="back" value={backParam(back) ?? ""} />
       <input type="hidden" name="pictures" value={JSON.stringify(pictures.saved(inUse))} />
       {picturesFailed && (
@@ -390,13 +412,7 @@ function EditorFields({
         />
         <PartialPoints initial={initial?.partPoints ?? true} {...BLANKS_PARTS} />
         </>
-      ) : answerType === "number" ? (
-        <NumberAnswerFields initial={initial?.number ?? null} />
-      ) : isGraded(kind) ? (
-        <GradedAnswerFields key={kind} onWorth={setWorth} courseId={courseId} type={kind} initial={(initial?.spec as GradedSpec | null | undefined) ?? null} />
-      ) : isPlaced(kind) ? (
-        <PlacedAnswerFields key={kind} type={kind} initial={initial?.answerType === kind ? (initial.spec as PlacedSpec | null) : null} partPoints={initial?.partPoints ?? true} pictures={pictures} onPicture={setClickPicture} />
-      ) : kind === "truefalse" ? (
+      ) : keepsItsOwn(kind) ? null : kind === "truefalse" ? (
         <fieldset data-testid="true-false">
           <legend className="text-sm font-medium text-slate-700">Select the correct answer</legend>
           <div className="mt-3 space-y-2">
@@ -598,6 +614,19 @@ function EditorFields({
         )}
       </fieldset>
       )}
+
+      {/* These hold what's typed themselves. A type left for another stays here, hidden and out of the form, so changing back finds it. */}
+      {opened.map((k) => (
+        <fieldset key={k} hidden={k !== kind} disabled={k !== kind} className="min-w-0">
+          {k === "number" ? (
+            <NumberAnswerFields initial={initial?.number ?? null} />
+          ) : isGraded(k) ? (
+            <GradedAnswerFields onWorth={setWorth} courseId={courseId} type={k} initial={initial?.answerType === k ? (initial.spec as GradedSpec | null | undefined) ?? null : null} />
+          ) : (
+            <PlacedAnswerFields type={k} initial={initial?.answerType === k ? (initial.spec as PlacedSpec | null) : null} partPoints={initial?.partPoints ?? true} pictures={pictures} onPicture={setClickPicture} />
+          )}
+        </fieldset>
+      ))}
 
       {/* Students never see it on a question you grade. What's written is kept. */}
       <div hidden={isGraded(kind)}>

@@ -1,6 +1,7 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useState } from "react";
+import { useTransition } from "@/app/ui/use-transition";
 import { primaryButtonClass, secondaryButtonClass } from "@/app/ui/form-styles";
 import { ResultList } from "@/app/ui/review-classes";
 import { syncObjectivesToClasses, type ClassResult } from "@/lib/assignment-actions";

@@ -28,6 +28,17 @@ Each has a recommended answer in the place named.
 10. ~~Density lab, percent error~~ **Answered Dec 25: yes, under 1 %.**
     Built on `claude/project-thread-lnge41` (below).
 
+# More bugs found on the live site (Dec 26, 2026): not live
+
+Branch `claude/live-site-fixes-2`, on `claude/quiz-saving`. Review and hand test:
+`docs/review/live-site-fixes-2.md`. No migration, no scoring change.
+
+- Two teachers, or two tabs, no longer lose each other's scores, comments, categories,
+  questions, dates or text. The same thing changed twice: it asks, or says so.
+- A dropped connection keeps the page and what was typed on it, on about 110 buttons
+  and forms. Saves load the page once instead of twice.
+- "+1 day" keeps the time of day when the clocks change, and about 12 smaller fixes.
+
 # A quiz keeps saving when the connection drops (Dec 26, 2026): not live
 
 Branch `claude/quiz-saving`, on `claude/live-site-fixes`. Review and hand test:

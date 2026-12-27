@@ -1,10 +1,12 @@
 "use client";
 
+import { reach } from "@/app/ui/reach";
 import Link from "next/link";
 import { useFileUploads } from "@/app/ui/use-file-uploads";
 import type { FileMap } from "@/lib/rich-render";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { useCarefulSave } from "@/app/ui/careful-save";
 import { useSetTabStatus } from "@/app/ui/builder-shell";
 import { CategoryField, categorySpec, ChoiceField, instructionsSpec, labelOf, NotDefault, SheetsField, sheetNames } from "@/app/ui/assessment-settings";
 import { holdFor, settingSpec, useHold, useOpenWork } from "@/app/ui/open-work";
@@ -241,12 +243,12 @@ function DefaultsBar({
                 return onReset();
               }
               setPending(true);
-              const a = await savePracticeSettings(courseId, reviewId, {
+              const a = await reach(savePracticeSettings(courseId, reviewId, {
                 calculator: defaults.calculator,
                 reference_sheet_ids: defaults.sheets,
                 full_screen: defaults.fullScreen,
-              });
-              const b = a.error ? a : await savePracticeCategory(courseId, reviewId, defaults.categoryId);
+              }));
+              const b = a.error ? a : await reach(savePracticeCategory(courseId, reviewId, defaults.categoryId));
               setPending(false);
               if (b.error) return setError(b.error);
               setAsking(false);
@@ -275,7 +277,7 @@ function InstructionsField({ courseId, reviewId, initial, files, disabled }: { c
   const uploads = useFileUploads(files);
   const hold = useHold(instructionsSpec(initial));
   const [start] = useState(hold.start);
-  const save = useAutosave((html: string) => savePracticeSettings(courseId, reviewId, { instructions_html: html }), { delay: 1000, hold });
+  const save = useAutosave(useCarefulSave("practice", courseId, reviewId, initial), { delay: 1000, hold });
   return (
     <div className="py-4" data-testid="instructions-field">
       {disabled ? (

@@ -196,12 +196,12 @@ function SortFields({ initial, partPoints }: { initial: SortSpec | null; partPoi
               <div className="flex items-center gap-1.5">
                 <input
                   aria-label={`Name of group ${n + 1}`}
-                  placeholder={`Group ${n + 1}`}
+                  placeholder="Name this group"
                   form={NO_FORM}
                   value={g.name}
                   maxLength={LIMITS.word}
                   onChange={(e) => change(g.key, (x) => ({ ...x, name: e.target.value }))}
-                  className={`${inputClass} !mt-0 min-w-0 flex-1 font-semibold`}
+                  className={`${inputClass} !mt-0 min-w-0 flex-1 font-semibold placeholder:font-normal`}
                 />
                 <Remove label={`Remove group ${n + 1}`} disabled={groups.length <= 2} onClick={() => setGroups((all) => all.filter((x) => x.key !== g.key))} />
               </div>

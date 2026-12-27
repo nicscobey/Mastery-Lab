@@ -48,7 +48,6 @@ export function SaveChanges({
   work: OpenWorkState;
   children: React.ReactNode;
 }) {
-  const router = useRouter();
   // It can open while the page is up.
   const [openedAt, setOpenedAt] = useState<string | null>(null);
   useEffect(() => {
@@ -231,7 +230,6 @@ export function SaveChanges({
     setDialog(null);
     setDone({ text: who, note: result.note });
     settle(true);
-    router.refresh();
   };
   useEffect(() => {
     // It goes away by itself, unless it says something to read.

@@ -1,7 +1,7 @@
 "use client";
 
-import { useRouter } from "next/navigation";
-import { useState, useTransition } from "react";
+import { useState } from "react";
+import { useTransition } from "@/app/ui/use-transition";
 import { inputClass, primaryButtonClass, secondaryButtonClass } from "@/app/ui/form-styles";
 import { LocalTime } from "@/app/ui/local-time";
 import { TRY_AGAIN } from "@/lib/db-errors";
@@ -48,19 +48,22 @@ export function StudentNotes({
   sharedWith: string;
 }) {
   const first = name.split(" ")[0];
-  const router = useRouter();
   const [draft, setDraft] = useState("");
   const [shared, setShared] = useState(false);
   const [gone, setGone] = useState<StudentNote | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [pending, start] = useTransition();
+  const [adding, setAdding] = useState(false);
   const run = (change: () => Promise<NoteResult>, then: () => void) =>
     start(async () => {
       setError(null);
       const r = await change().catch(() => ({ error: TRY_AGAIN }));
-      if (r.error) return setError(r.error);
-      then();
-      router.refresh();
+      if (r.error) {
+        setAdding(false);
+        return setError(r.error);
+      }
+      // Its answer brings the page with the new list. A transition, so the box empties when the note is there, not before.
+      start(then);
     });
 
   return (
@@ -78,9 +81,11 @@ export function StudentNotes({
         className="px-4 py-3 text-sm"
         onSubmit={(e) => {
           e.preventDefault();
+          setAdding(true);
           run(
             () => addNote(courseId, studentId, draft, shared),
             () => {
+              setAdding(false);
               setDraft("");
               // Each note starts as "Only me", so none is shared by accident.
               setShared(false);
@@ -107,7 +112,7 @@ export function StudentNotes({
             </select>
           </label>
           <button type="submit" className={primaryButtonClass} disabled={pending || !draft.trim()} aria-busy={pending}>
-            Add note
+            {adding ? "Adding…" : "Add note"}
           </button>
         </div>
         {shared && <p className="mt-2 text-slate-700">{sharedWith} A family can ask the school to show them shared notes about their child.</p>}

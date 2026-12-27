@@ -2,7 +2,8 @@
 
 import { askConfirm } from "@/app/ui/confirm";
 import Link from "next/link";
-import { useState, useTransition } from "react";
+import { useState } from "react";
+import { useTransition } from "@/app/ui/use-transition";
 import { primaryButtonClass, secondaryButtonClass } from "@/app/ui/form-styles";
 import { LocalTime } from "@/app/ui/local-time";
 import { addAssignmentObjectives, removeAssignmentObjective } from "@/lib/assignment-actions";

@@ -8,7 +8,9 @@ import { RELOAD, TRY_AGAIN, explain } from "@/lib/db-errors";
 import { classUnitsPath } from "@/lib/paths";
 import { createClient } from "@/lib/supabase/server";
 import { readRichQuestion } from "@/lib/question-rich";
-import { itemsPayload, pointsProblem, readItems } from "@/lib/test-rules";
+import { sameGrade, type Grade } from "@/lib/test-grading";
+import { keepNewerItems } from "@/lib/keep-newer";
+import { itemsPayload, pointsProblem, readItems, type BuilderItem } from "@/lib/test-rules";
 import { isGraded, readGradedSpec } from "@/lib/graded-answers";
 import { isPlaced, readPlacedSpec } from "@/lib/placed-answers";
 import { feedbackArgs, feedbackProblem, readChoiceFeedback } from "@/lib/choice-feedback";
@@ -40,11 +42,20 @@ async function rpc(fn: string, args: Record<string, unknown>) {
 }
 
 /** Replaces the test's questions (picked questions and random blocks, in order). */
-export async function saveTestItems(courseId: string, testId: string, items: unknown): Promise<TestFormState> {
+export async function saveTestItems(courseId: string, testId: string, items: unknown, was: unknown): Promise<TestFormState> {
   if (!isUuid(courseId) || !isUuid(testId)) return invalid;
   const checked = readItems(items, isUuid);
-  if (!checked) return invalid;
-  const { error } = await rpc("set_test_items", { p_assessment_id: testId, p_items: itemsPayload(checked) });
+  const known = readItems(was, isUuid);
+  if (!checked || !known) return invalid;
+  const supabase = await createClient();
+  const { data, error: unread } = await supabase.from("assessment_items").select("kind, question_id, objective_id, draw_count, points").eq("assessment_id", testId).order("position");
+  if (unread) return { error: explain(unread) };
+  const now: BuilderItem[] = data.map((i) =>
+    i.kind === "question"
+      ? { kind: "question", questionId: i.question_id as string, points: Number(i.points) }
+      : { kind: "random", objectiveId: i.objective_id as string, count: Number(i.draw_count), points: Number(i.points) },
+  );
+  const { error } = await rpc("set_test_items", { p_assessment_id: testId, p_items: itemsPayload(keepNewerItems(known, checked, now)) });
   if (error) return { error };
   refresh(courseId);
   return { saved: true };
@@ -367,12 +378,39 @@ export async function overrideTestScore(courseId: string, attemptId: string, _pr
 // ---------------------------------------------------------------------------
 // Grading typed and paper answers
 
-export type GradeReply = { error?: string; toGrade?: number };
+/** `now`: someone else changed it since `was`, so nothing is saved, and this is the score as it is. */
+export type GradeReply = { error?: string; toGrade?: number; now?: Grade };
+
+const isGrade = (g: Grade) => typeof g === "object" && g !== null && typeof g.comment === "string" && Array.isArray(g.rows) && Array.isArray(g.rowComments);
+
+/** The score as it is now, if it isn't `was` any more. The look and the save are two steps, so two saves in the same moment can still pass each other. */
+async function changedSince(attemptId: string, questionId: string, was: Grade): Promise<GradeReply | null> {
+  const supabase = await createClient();
+  const { data: g, error } = await supabase
+    .from("assessment_answer_grades")
+    .select("points, comment, rubric_points, rubric_comments, own_points")
+    .eq("attempt_id", attemptId)
+    .eq("question_id", questionId)
+    .maybeSingle();
+  if (error) return { error: "Couldn't save. Check your connection and try again." };
+  const list = (v: unknown) => (Array.isArray(v) ? v : []);
+  const now: Grade = {
+    points: g?.points == null ? null : Number(g.points),
+    comment: (g?.comment as string | null | undefined) ?? "",
+    rows: list(g?.rubric_points).map((p) => (typeof p === "number" ? p : null)),
+    rowComments: list(g?.rubric_comments).map((c) => (typeof c === "string" ? c : "")),
+    own: g?.own_points == null ? null : Number(g.own_points),
+  };
+  return sameGrade(was, now) ? null : { now };
+}
 
 /** One answer scored with its rubric. Its points are the rows' share of what the question is worth, or the teacher's own, once every row is scored. */
-export async function gradeTestAnswerRubric(attemptId: string, questionId: string, rows: (number | null)[], rowComments: string[], comment: string, own: number | null): Promise<GradeReply & { points?: number | null }> {
+export async function gradeTestAnswerRubric(attemptId: string, questionId: string, rows: (number | null)[], rowComments: string[], comment: string, own: number | null, was: Grade): Promise<GradeReply & { points?: number | null }> {
   if (!isUuid(attemptId) || !isUuid(questionId) || typeof comment !== "string" || !Array.isArray(rows) || !rows.every((p) => p === null || (typeof p === "number" && Number.isFinite(p)))) return invalid;
   if (!Array.isArray(rowComments) || !rowComments.every((c) => typeof c === "string") || (own !== null && (typeof own !== "number" || !Number.isFinite(own)))) return invalid;
+  if (!isGrade(was)) return invalid;
+  const changed = await changedSince(attemptId, questionId, was);
+  if (changed) return changed;
   const { data, error } = await rpc("grade_test_answer_rubric", { p_attempt_id: attemptId, p_question_id: questionId, p_rubric_points: rows, p_row_comments: rowComments, p_comment: comment, p_own_points: own });
   if (error) return { error };
   const r = data as { to_grade?: number; points?: number | string | null } | null;
@@ -380,10 +418,13 @@ export async function gradeTestAnswerRubric(attemptId: string, questionId: strin
 }
 
 /** One answer's points and comment (points null: back to "to grade"). */
-export async function gradeTestAnswer(attemptId: string, questionId: string, points: number | null, comment: string): Promise<GradeReply> {
+export async function gradeTestAnswer(attemptId: string, questionId: string, points: number | null, comment: string, was: Grade): Promise<GradeReply> {
   if (!isUuid(attemptId) || !isUuid(questionId) || typeof comment !== "string" || (points !== null && (typeof points !== "number" || !Number.isFinite(points)))) {
     return invalid;
   }
+  if (!isGrade(was)) return invalid;
+  const changed = await changedSince(attemptId, questionId, was);
+  if (changed) return changed;
   // Nothing is refreshed: the page keeps its own points, and every other page reads them when it opens.
   const { data, error } = await rpc("grade_test_answer", { p_attempt_id: attemptId, p_question_id: questionId, p_points: points, p_comment: comment });
   if (error) return { error };

@@ -27,6 +27,8 @@ export type GraderGrade = {
   own: number | null;
   note: string;
   gradedAt: string | null;
+  /** When it was last saved, by anyone. */
+  updatedAt: string | null;
   /** Scored before the rubric changed: the rubric and what it was out of then. */
   kept: { outOf: number; rubric: Rubric | null; setsScore: boolean } | null;
   /** Being graded again with the new rubric: what's filled in. The score above stands until it's finished. */
@@ -55,6 +57,8 @@ export type GraderStudent = {
   studentId: string;
   /** A group's hand-in: its name, who handed it in, and everyone in it. */
   group: { name: string; by: string; members: GroupMember[] } | null;
+  /** The version its score and marks are kept with: a group's, the one handed in. */
+  root: string;
   /** The version shown (the newest unless the teacher picked an earlier one). */
   version: GraderVersion;
   /** Every version, newest first. */
@@ -111,6 +115,30 @@ async function pdfFile(supabase: SupabaseClient, path: string): Promise<{ url: s
   return { url: signed.data?.signedUrl ?? null, bytes: info.data?.size ?? null };
 }
 
+const GRADE = "rubric_points, rubric_comments, total, own_total, note, graded_at, updated_at, out_of, scored_with, regrade";
+
+function readGrade(g: Record<string, unknown> | null): GraderGrade | null {
+  if (!g) return null;
+  return {
+    points: g.rubric_points,
+    comments: g.rubric_comments,
+    total: n(g.total),
+    own: n(g.own_total),
+    note: (g.note as string) ?? "",
+    gradedAt: (g.graded_at as string | null) ?? null,
+    updatedAt: (g.updated_at as string | null) ?? null,
+    kept: g.out_of === null ? null : readKept(Number(g.out_of), g.scored_with),
+    regrade: (g.regrade as GraderGrade["regrade"]) ?? null,
+  };
+}
+
+/** A version's score as it is now; null when it hasn't been given one. `root`: GraderStudent's. */
+export async function loadGrade(supabase: SupabaseClient, root: string): Promise<GraderGrade | null> {
+  const { data, error } = await supabase.from("hand_in_grades").select(GRADE).eq("version_id", root).maybeSingle();
+  if (error) throw new Error("Could not load this score.");
+  return readGrade(data);
+}
+
 /** One student's work on one period's hand-in. Null when they haven't handed in (or it isn't theirs to see). */
 export async function loadGraderStudent(
   supabase: SupabaseClient,
@@ -133,7 +161,7 @@ export async function loadGraderStudent(
 
   const pdfPath = v.pdf_path as string | null;
   const [grade, marks, cell, pages, word, self, group, pdf] = await Promise.all([
-    supabase.from("hand_in_grades").select("rubric_points, rubric_comments, total, own_total, note, graded_at, out_of, scored_with, regrade").eq("version_id", root).maybeSingle(),
+    supabase.from("hand_in_grades").select(GRADE).eq("version_id", root).maybeSingle(),
     supabase.from("hand_in_marks").select("id, page, kind, color, shape, body, number").eq("version_id", root).order("created_at"),
     supabase
       .from("hand_in_gradebook_cells")
@@ -176,6 +204,7 @@ export async function loadGraderStudent(
   });
   return {
     studentId,
+    root,
     group,
     version: toVersion(v),
     versions: versions.map(toVersion),
@@ -185,18 +214,7 @@ export async function loadGraderStudent(
     pageUrls,
     fileBytes: pdf?.bytes ?? null,
     originals,
-    grade: grade.data
-      ? {
-          points: grade.data.rubric_points,
-          comments: grade.data.rubric_comments,
-          total: n(grade.data.total),
-          own: n(grade.data.own_total),
-          note: (grade.data.note as string) ?? "",
-          gradedAt: (grade.data.graded_at as string | null) ?? null,
-          kept: grade.data.out_of === null ? null : readKept(Number(grade.data.out_of), grade.data.scored_with),
-          regrade: (grade.data.regrade as GraderGrade["regrade"]) ?? null,
-        }
-      : null,
+    grade: readGrade(grade.data),
     selfScore: self.data?.points ?? null,
     marks: (marks.data ?? []).map((m) => ({
       id: m.id as string,

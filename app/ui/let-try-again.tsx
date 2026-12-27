@@ -1,5 +1,6 @@
 "use client";
 
+import { reach } from "@/app/ui/reach";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { letStudentTryAgain } from "@/lib/test-live-actions";
@@ -23,7 +24,7 @@ export function LetTryAgain({ periodTestId, studentId, name, reload = false }: {
         onClick={async () => {
           setBusy(true);
           setError(null);
-          const r = await letStudentTryAgain(periodTestId, studentId);
+          const r = await reach(letStudentTryAgain(periodTestId, studentId));
           setBusy(false);
           if (!r.ok) setError(r.error);
           else if (reload) router.refresh();

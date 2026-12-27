@@ -1,9 +1,12 @@
 "use client";
 
+import { browserZone, daysLater } from "@/lib/day-later";
+import { reach } from "@/app/ui/reach";
 import { CanvasDueNote } from "@/app/ui/canvas-due-note";
 import { Caret } from "@/app/ui/caret";
 import Link from "next/link";
 import { Fragment, useId, useMemo, useState } from "react";
+import { useFollow } from "@/app/ui/use-follow";
 import { DateTimeInput } from "@/app/ui/date-time-input";
 import { GoToTab, useLiveSettings } from "@/app/ui/assessment-shell";
 import { secondaryButtonClass } from "@/app/ui/form-styles";
@@ -292,7 +295,7 @@ function AssignPlanner({
         ...who.payload(p.id, plan),
       };
     });
-    const r = await assignAssessment(courseId, testId, input);
+    const r = await reach(assignAssessment(courseId, testId, input));
     setBusy(null);
     if (r.error) return setError(r.error);
     assigned(r.message ?? "Assigned.", r.assignedIds ?? []);
@@ -341,7 +344,7 @@ function AssignPlanner({
       );
       return;
     }
-    const day = (iso: string | null) => (iso ? new Date(Date.parse(iso) + 86_400_000).toISOString() : null);
+    const day = (iso: string | null) => (iso ? daysLater(iso, 1, browserZone()) : null);
     update([pid], (x) => ({ ...x, opensAt: day(x.opensAt), dueAt: day(x.dueAt), locksAt: day(x.locksAt), meeting: null }));
   }
 
@@ -845,17 +848,27 @@ function AssignedRow({
   const [settings, setSettings] = useState(row.settings);
   const [note, setNote] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const send = (d: RowDates, s: PeriodSettings) =>
-    saveAssessmentPeriod(courseId, row.id, {
-      ...d,
-      settings: { reference_sheet_ids: s.sheets, calculator: s.calculator, results_release: s.release, show_answers: s.showAnswers },
+  // The settings as last saved here.
+  const [seenSettings, setSeenSettings] = useState(row.settings);
+  const send = async (d: RowDates, s: PeriodSettings, was: RowDates) => {
+    const whole = (dates: RowDates, x: PeriodSettings) => ({
+      ...dates,
+      settings: { reference_sheet_ids: x.sheets, calculator: x.calculator, results_release: x.release, show_answers: x.showAnswers },
     });
+    const r = await saveAssessmentPeriod(courseId, row.id, whole(d, s), whole(was, seenSettings));
+    if (!r.error) setSeenSettings(s);
+    return r;
+  };
   // Dates wait for a click; the Settings pop-up saves as it changes, with the dates students have.
   const work = useWorkDates<RowDates>(
     { opensAt: row.opensAt, dueAt: row.dueAt, locksAt: row.locksAt, afterLock: row.afterLock, dueDay: row.dueDay, rule: row.rule },
-    (d) => send(d, settings),
+    (d, was) => send(d, settings, was),
   );
-  const save = useAutosave((s: PeriodSettings) => send(work.saved, s));
+  const save = useAutosave((s: PeriodSettings) => send(work.saved, s, work.saved));
+  useFollow(row.settings, (s) => {
+    setSettings(s);
+    setSeenSettings(s);
+  }, save.state === "saving");
   const value = work.dates;
   const problem = work.waiting ? datesProblem(value, now, { assigned: true }) : null;
   const readOnly = row.archived || testArchived;
@@ -879,7 +892,7 @@ function AssignedRow({
       change({ ...value, opensAt: value.rule === "end_of_class" && !row.opened ? m.startsAt : value.opensAt, dueAt: to, dueDay: m.meetsOn, locksAt });
       return;
     }
-    const day = (iso: string | null) => (iso ? new Date(Date.parse(iso) + 86_400_000).toISOString() : null);
+    const day = (iso: string | null) => (iso ? daysLater(iso, 1, browserZone()) : null);
     change({ ...value, opensAt: row.opened ? value.opensAt : day(value.opensAt), dueAt: day(value.dueAt), locksAt: day(value.locksAt) });
   }
 

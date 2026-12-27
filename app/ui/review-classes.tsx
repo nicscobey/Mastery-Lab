@@ -1,7 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useId, useState, useTransition } from "react";
+import { useId, useState } from "react";
+import { useTransition } from "@/app/ui/use-transition";
 import { ActionButton } from "@/app/ui/action-button";
 import {
   AssignmentSettingsForm,
@@ -88,7 +89,7 @@ function ProgressLine({ r }: { r: ClassRow }) {
   const p = r.progress;
   if (p.activeStudents === 0) return <>No students yet</>;
   const parts = [
-    `Average ${Math.round(p.averagePct)}%`,
+    `Average score now ${Math.round(p.averagePct)}%`,
     `${p.fullyMastered} of ${p.activeStudents} fully proficient`,
     p.notStarted > 0 ? `${p.notStarted} not started` : null,
     r.grades ? `${r.grades.finalized} of ${r.grades.eligible} grades finalized` : null,

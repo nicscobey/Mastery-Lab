@@ -1,6 +1,7 @@
 "use client";
 
-import { useState, useTransition, type FormEvent } from "react";
+import { useState, type FormEvent } from "react";
+import { useTransition } from "@/app/ui/use-transition";
 import { okToAssign, useAssignedToast } from "@/app/ui/assign-button";
 import { AssignNow } from "@/app/ui/assign-now";
 import { primaryButtonClass, secondaryButtonClass } from "@/app/ui/form-styles";

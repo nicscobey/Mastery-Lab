@@ -1,6 +1,7 @@
 "use client";
 
-import { useId, useRef, useState, useTransition } from "react";
+import { useId, useRef, useState } from "react";
+import { useTransition } from "@/app/ui/use-transition";
 import { inputClass, secondaryButtonClass } from "@/app/ui/form-styles";
 import { checkVideoLink } from "@/lib/video-actions";
 import type { VideoLookup } from "@/lib/video-lookup";

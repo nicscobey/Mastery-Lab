@@ -1,6 +1,7 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useState } from "react";
+import { useTransition } from "@/app/ui/use-transition";
 import { secondaryButtonClass } from "@/app/ui/form-styles";
 import { forgetFinishedTours } from "@/app/ui/guided-tour";
 import { resetTutorials } from "@/lib/tutorial-actions";

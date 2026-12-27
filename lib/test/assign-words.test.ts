@@ -2,7 +2,7 @@
 // the question and the missing-due note say.
 import assert from "node:assert/strict";
 import test from "node:test";
-import { assignWords, periodNames } from "../assign-words";
+import { periodByPeriod, assignWords, periodNames } from "../assign-words";
 import { confirmWords } from "../confirm-text";
 
 const now = Date.parse("2026-12-08T18:00:00Z");
@@ -55,4 +55,18 @@ test("only some students: how many, and where", () => {
   assert.equal(assignWords([row("Period 2")], now, { zone, students: 3 }).button, "Open to 3 students in Period 2 now");
   assert.equal(assignWords([row("Period 2", thu)], now, { zone, students: 1 }).button, "Open to 1 student in Period 2 on Thu, Dec 10");
   assert.equal(assignWords([row("Period 2"), row("Period 3")], now, { zone, students: 30 }).button, "Open to 30 students in 2 periods now");
+});
+
+test("showing or hiding period by period: which it did, and which it didn't and why", () => {
+  const why = "Students have started it.";
+  const all = ["Period 2", "Period 3", "Period 5"];
+  assert.equal(periodByPeriod("Hidden from", all, []), null);
+  assert.equal(periodByPeriod("Hidden from", all, [{ label: "Period 3", why }]), "Hidden from Periods 2 and 5. Still shown to Period 3: Students have started it.");
+  assert.equal(periodByPeriod("Shown to", all.slice(0, 2), [{ label: "Period 3", why }]), "Shown to Period 2. Not shown to Period 3: Students have started it.");
+  // All of them, for one reason: the reason says it.
+  assert.equal(periodByPeriod("Hidden from", ["Period 3"], [{ label: "Period 3", why }]), why);
+  assert.equal(
+    periodByPeriod("Hidden from", all.slice(0, 2), [{ label: "Period 2", why }, { label: "Period 3", why: "Something else." }]),
+    "Still shown to Period 2: Students have started it. Still shown to Period 3: Something else.",
+  );
 });

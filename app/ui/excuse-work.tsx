@@ -1,7 +1,8 @@
 "use client";
 
 import { askConfirm } from "@/app/ui/confirm";
-import { useState, useTransition } from "react";
+import { useState } from "react";
+import { useTransition } from "@/app/ui/use-transition";
 import { useInBrowser } from "@/app/ui/local-time";
 import { useToast } from "@/app/ui/toast";
 import { setWorkExcused } from "@/lib/excuse-actions";

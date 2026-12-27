@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { createContext, startTransition, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 
 // Toasts, only for bigger actions (docs/ux-principles.md §5): "Assigned to 4
 // periods", "Category removed · Undo". Never for each small save: that's the
@@ -64,15 +64,16 @@ function Toasts({ children }: { children: React.ReactNode }) {
                 className="inline-flex min-h-9 items-center rounded-lg border-[1.5px] border-white px-3 font-semibold text-white hover:bg-white/14 max-sm:min-h-11"
                 disabled={undoing}
                 aria-busy={undoing}
-                onClick={async () => {
+                onClick={() => {
                   setUndoing(true);
-                  const result = await toast.undo?.();
-                  if (result && result.error) {
-                    setUndoing(false);
-                    setToast({ id: next.current++, message: result.error });
-                    return;
-                  }
-                  setToast({ id: next.current++, message: "Undone." });
+                  // A transition, so "Undone." shows together with the page as it is again, not before it.
+                  startTransition(async () => {
+                    const result = await toast.undo?.();
+                    startTransition(() => {
+                      setUndoing(false);
+                      setToast({ id: next.current++, message: (result && result.error) || "Undone." });
+                    });
+                  });
                 }}
               >
                 {undoing ? "Undoing…" : "Undo"}

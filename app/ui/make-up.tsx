@@ -1,6 +1,5 @@
 "use client";
 
-import { useRouter } from "next/navigation";
 import { useId, useState } from "react";
 import { DateTimeInput } from "@/app/ui/date-time-input";
 import { primaryButtonClass, secondaryButtonClass } from "@/app/ui/form-styles";
@@ -47,7 +46,6 @@ function MakeUpPopUp({
   onClose: () => void;
 }) {
   const id = useId();
-  const router = useRouter();
   const toast = useToast();
   const [other, setOther] = useState(false);
   const [version, setVersion] = useState(versions[0]?.id ?? COPY);
@@ -83,7 +81,6 @@ function MakeUpPopUp({
       if (!r.saved) return;
       toast({ message: other ? `${versionTitle} is given to ${count(n)}.` : `It opens again for ${count(n)}.` });
       onClose();
-      router.refresh();
     } finally {
       setBusy(false);
     }

@@ -1,8 +1,11 @@
 "use client";
 
+import { reach } from "@/app/ui/reach";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState, useTransition } from "react";
+import { useState } from "react";
+import { useTransition } from "@/app/ui/use-transition";
+import { useCarefulSave } from "@/app/ui/careful-save";
 import { primaryButtonClass, secondaryButtonClass, smallSecondaryButtonClass } from "@/app/ui/form-styles";
 import { Message } from "@/app/ui/message";
 import { PageTop, backLinkClass } from "@/app/ui/page-top";
@@ -14,9 +17,9 @@ import { RubricToRead } from "@/app/ui/rubric/view";
 import { SaveStatusPill, SaveStatusProvider, useAutosave } from "@/app/ui/save-status";
 import { ToastProvider, useToast } from "@/app/ui/toast";
 import { rubricPath, rubricsPath } from "@/lib/paths";
-import { createRubric, saveRubric, updateRubricUses } from "@/lib/rubric-actions";
+import { createRubric, updateRubricUses } from "@/lib/rubric-actions";
 import type { LibraryRubric, Teacher } from "@/lib/rubric-data";
-import { fromDraft, rubricLine, toDraft, type RubricDraft, type RubricStart } from "@/lib/rubric";
+import { fromDraft, rubricLine, toDraft, type Rubric, type RubricDraft, type RubricStart } from "@/lib/rubric";
 
 /** A rubric's own page: saves as the teacher edits. Work that uses it has its own copy. */
 export function RubricPage(props: { courseId: string; rubric: LibraryRubric; classes: { id: string; name: string }[]; teachers: Teacher[] }) {
@@ -29,6 +32,9 @@ export function RubricPage(props: { courseId: string; rubric: LibraryRubric; cla
   );
 }
 
+/** As a save stores it. */
+const checked = (r: Rubric): Rubric => fromDraft(toDraft(r)).rubric ?? r;
+
 function Editor({ courseId, rubric: item, classes, teachers }: { courseId: string; rubric: LibraryRubric; classes: { id: string; name: string }[]; teachers: Teacher[] }) {
   const [draft, setDraft] = useState<RubricDraft>(() => toDraft(item.rubric));
   const [open, setOpen] = useState<"share" | "see" | null>(null);
@@ -36,11 +42,13 @@ function Editor({ courseId, rubric: item, classes, teachers }: { courseId: strin
   const [updating, startUpdate] = useTransition();
   const toast = useToast();
   const router = useRouter();
+  const [first] = useState(() => checked(item.rubric));
+  const send = useCarefulSave("rubric", courseId, item.id, first);
   const save = useAutosave(async (d: RubricDraft) => {
     const made = fromDraft(d);
     if (made.problem !== undefined) return { error: made.problem, retry: false };
-    const r = await saveRubric(courseId, item.id, made.rubric);
-    if (!r.error) setChanged(true);
+    const r = await send(made.rubric);
+    if (!r?.error) setChanged(true);
     return r;
   });
   const now = fromDraft(draft);
@@ -142,7 +150,7 @@ export function NewRubricPage({ courseId, start }: { courseId: string; start: Ru
     if (!made.rubric) return setError(newRubricProblem(made));
     setError(null);
     begin(async () => {
-      const r = await createRubric(courseId, made.rubric, form.keep ? form.start : null);
+      const r = await reach(createRubric(courseId, made.rubric, form.keep ? form.start : null));
       if (r.error !== undefined) setError(r.error);
       else router.push(rubricPath(courseId, r.value));
     });

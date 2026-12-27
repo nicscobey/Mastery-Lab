@@ -7,7 +7,9 @@ import { passageBreaks } from "@/lib/passages";
 import { PickedFeedback } from "@/app/ui/picked-feedback";
 import { QuestionText } from "@/app/ui/question-text";
 import Link from "next/link";
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useTransition } from "@/app/ui/use-transition";
+import { Message } from "@/app/ui/message";
 import { inputClass, primaryButtonClass, secondaryButtonClass } from "@/app/ui/form-styles";
 import { QuestionHelp } from "@/app/ui/help/question-help";
 import { useInBrowser } from "@/app/ui/local-time";
@@ -125,6 +127,8 @@ export function TestTaker({
   const [pending, startTransition] = useTransition();
   const [result, setResult] = useState<MyResult | null>(null);
   const [byTimer, setByTimer] = useState(false);
+  // Questions whose last answer reached the server after the end.
+  const [late, setLate] = useState<string[]>([]);
   const [answers, setAnswers] = useState<Record<string, Answer>>(() => answersOf(initial));
 
   // What goes full screen: around the rules and the paper, so Start can open
@@ -258,6 +262,8 @@ export function TestTaker({
       setResult={setResult}
       byTimer={byTimer}
       setByTimer={setByTimer}
+      late={late}
+      setLate={setLate}
       exitHref={exitHref}
       back={back}
     />
@@ -312,6 +318,8 @@ function Sitting({
   setResult,
   byTimer,
   setByTimer,
+  late,
+  setLate,
   exitHref,
   back,
 }: {
@@ -331,6 +339,8 @@ function Sitting({
   setResult: (r: MyResult | null) => void;
   byTimer: boolean;
   setByTimer: (b: boolean) => void;
+  late: string[];
+  setLate: React.Dispatch<React.SetStateAction<string[]>>;
   exitHref: string;
   back: React.ReactNode;
 }) {
@@ -379,6 +389,8 @@ function Sitting({
     [state.paper],
   );
   const flushing = useRef<Promise<void> | null>(null);
+  // The last save didn't get through: closing the page would lose what waits.
+  const failing = useRef(false);
   // Told when a save doesn't get through (Submit waits for the answers, but not forever).
   const onFailure = useRef<((why: string) => void) | null>(null);
   // The server refused an answer, and the student has been told: the next Submit goes without it.
@@ -396,12 +408,20 @@ function Sitting({
   const [clockOffsetMs, setClockOffsetMs] = useState(offset);
   // Ended by the teacher (Submit for student) or the timer while the page was
   // open: nothing left to save; show the result.
+  // It ended with these still waiting: the last page says so.
+  const tooLate = useCallback(
+    (ids: string[]) => {
+      if (ids.length > 0) setLate((before) => [...new Set([...before, ...ids])]);
+    },
+    [setLate],
+  );
   const endElsewhere = useCallback(() => {
+    tooLate([...queue.current.keys()]);
     queue.current.clear();
     setPausedAt(null);
     setPhase("done");
     if (document.fullscreenElement) void document.exitFullscreen().catch(() => {});
-  }, [setPhase]);
+  }, [setPhase, tooLate]);
   useEffect(() => {
     unsupportedRef.current = unsupported;
   }, [unsupported]);
@@ -525,6 +545,7 @@ function Sitting({
         const r = await sendAnswer(saveOf(questionId, value));
         if (r.ok) {
           setFailingSince(null);
+          failing.current = false;
           if (!r.value.saved && r.value.status === "in_progress" && r.value.paused_at) {
             // Paused: keep the answer and send it after Resume.
             setPausedAt(r.value.paused_at);
@@ -532,11 +553,13 @@ function Sitting({
           }
           if (queue.current.get(questionId) === value) queue.current.delete(questionId);
           if (!r.value.saved || r.value.status !== "in_progress") {
+            tooLate([...(r.value.saved ? [] : [questionId]), ...queue.current.keys()]);
             queue.current.clear();
             break;
           }
         } else {
           setFailingSince((f) => f ?? Date.now());
+          failing.current = true;
           onFailure.current?.(r.error);
           // To the back of the line, so one that's refused doesn't hold up the others.
           const newest = queue.current.get(questionId);
@@ -552,7 +575,7 @@ function Sitting({
     })();
     flushing.current = run;
     return run;
-  }, [live, saveOf]);
+  }, [live, saveOf, tooLate]);
 
   // Resumed: send what waited.
   useEffect(() => {
@@ -786,12 +809,17 @@ function Sitting({
       if (live) for (const [id, value] of queue.current) void sendAnswer(saveOf(id, value), { keepalive: true });
       if (!g.disturbed("page_left")) depart("page_left", true);
     };
+    const onBeforeUnload = (e: BeforeUnloadEvent) => {
+      if (live && failing.current && queue.current.size > 0) e.preventDefault();
+    };
+    window.addEventListener("beforeunload", onBeforeUnload);
     document.addEventListener("visibilitychange", onVisibility);
     window.addEventListener("blur", onBlur);
     window.addEventListener("focus", onFocus);
     document.addEventListener("fullscreenchange", onFullscreen);
     window.addEventListener("pagehide", onPageHide);
     return () => {
+      window.removeEventListener("beforeunload", onBeforeUnload);
       document.removeEventListener("visibilitychange", onVisibility);
       window.removeEventListener("blur", onBlur);
       window.removeEventListener("focus", onFocus);
@@ -879,6 +907,7 @@ function Sitting({
           <Done
             title={state.title}
             byTimer={byTimer}
+            late={paper.flatMap((q, i) => (late.includes(q.question_id) ? [i + 1] : []))}
             status={result?.status ?? (state.status === "in_progress" ? null : state.status)}
             result={result}
             release={release}
@@ -1300,6 +1329,7 @@ function previewPoints(q: PaperQuestion, a: Answer | undefined, key: PreviewKey 
 function Done({
   title,
   byTimer,
+  late,
   status,
   result,
   release,
@@ -1313,6 +1343,8 @@ function Done({
 }: {
   title: string;
   byTimer: boolean;
+  /** Numbers of the questions whose last answer came too late to save. */
+  late: number[];
   status: string | null;
   result: MyResult | null;
   release: "after_close" | "on_submit" | "manual";
@@ -1355,6 +1387,11 @@ function Done({
         </h1>
         <p className="mt-1 text-sm text-slate-600">{title}</p>
       </PageTop>
+      {late.length > 0 && (
+        <Message kind="warn" testId="late-answers">
+          Your last {late.length === 1 ? "answer to question" : "answers to questions"} {new Intl.ListFormat("en-US").format(late.map(String))} may not have saved before it ended. Tell your teacher.
+        </Message>
+      )}
       {/* Once it's submitted for sure: there's a result. */}
       {photosOf && result && <PaperPhotos attemptId={photosOf} />}
       <div className="panel p-6">

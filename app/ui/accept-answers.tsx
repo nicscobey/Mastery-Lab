@@ -1,6 +1,7 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useState } from "react";
+import { useTransition } from "@/app/ui/use-transition";
 import { Card } from "@/app/ui/card";
 import { acceptTestAnswer } from "@/lib/test-actions";
 import { acceptedLine } from "@/lib/accepted-line";

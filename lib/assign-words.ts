@@ -58,3 +58,19 @@ export function assignWords(rows: AssignRow[], now: number, { unitHidden = false
     missingDue,
   };
 }
+
+/**
+ * Showing or hiding an item goes period by period, and one can refuse: which
+ * periods it did, and which it didn't and why. Null when none refused.
+ */
+export function periodByPeriod(done: "Hidden from" | "Shown to", labels: string[], refused: { label: string; why: string }[]): string | null {
+  if (refused.length === 0) return null;
+  const reasons = [...new Set(refused.map((r) => r.why))];
+  const went = labels.filter((l) => !refused.some((r) => r.label === l));
+  if (went.length === 0 && reasons.length === 1) return reasons[0];
+  const not = done === "Hidden from" ? "Still shown to" : "Not shown to";
+  return [
+    ...(went.length ? [`${done} ${periodNames(went)}.`] : []),
+    ...reasons.map((why) => `${not} ${periodNames(refused.filter((r) => r.why === why).map((r) => r.label))}: ${why}`),
+  ].join(" ");
+}

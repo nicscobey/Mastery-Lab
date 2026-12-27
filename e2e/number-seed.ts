@@ -133,3 +133,49 @@ export async function closeNumberQuiz(periodQuizId: string): Promise<void> {
     await s.close();
   }
 }
+
+/** Runs `work` as the class's teacher, straight in the database: what another tab, or a co-teacher, did meanwhile. */
+async function asTeacher<T>(c: NumberClass, work: (as: (sql: string, values: unknown[]) => Promise<{ id: string }[]>) => Promise<T>): Promise<T> {
+  const local = localSupabase();
+  process.env.DATABASE_URL = local.dbUrl;
+  const { Session } = await import("../supabase/tests/lib/db.mjs");
+  const s = await Session.open(`e2e-number-as-${Math.random().toString(36).slice(2, 7)}`);
+  try {
+    const [{ id }] = await s.owner("select id from auth.users where email = $1", [c.teacherEmail]);
+    return await work((sql, values) => s.as(id, sql, values));
+  } finally {
+    await s.close();
+  }
+}
+
+/** One more choice question (1 point) at the end of the draft quiz. */
+export const addDraftQuestion = (c: NumberClass, prompt: string) =>
+  asTeacher(c, (as) => as("select public.create_test_question($1, null, $2, $3, 1, null, 1)", [c.draftQuizId, prompt, ["A", "B", "C", "D"]]));
+
+/** A quiz that opens tomorrow and is due in three days, for the class's period: its id. */
+export const scheduledQuiz = (c: NumberClass) =>
+  asTeacher(c, async (as) => {
+    const [{ id }] = await as("select public.create_test($1, null, 'Later quiz', 'quiz') as id", [c.courseId]);
+    await as("select public.create_test_question($1, null, 'Later question', $2, 1, null, 1)", [id, ["A", "B", "C", "D"]]);
+    await as("select public.publish_test($1)", [id]);
+    await as("select public.assign_test($1, $2, now() + interval '1 day', now() + interval '3 days', true, '{}', 'on_submit', true) as id", [id, c.periodId]);
+    return id;
+  });
+
+/** The quiz's attempts ran out of time a minute ago. */
+export const runOutOfTime = async (periodQuizId: string): Promise<void> => {
+  const local = localSupabase();
+  process.env.DATABASE_URL = local.dbUrl;
+  const { Session } = await import("../supabase/tests/lib/db.mjs");
+  const s = await Session.open(`e2e-number-time-${Math.random().toString(36).slice(2, 7)}`);
+  try {
+    // The update trigger only lets a deadline move later: off for this one change.
+    await s.begin();
+    await s.query("alter table public.assessment_attempts disable trigger assessment_attempts_update");
+    await s.query("update public.assessment_attempts set started_at = now() - interval '2 hours', deadline_at = now() - interval '1 minute' where assignment_id = $1", [periodQuizId]);
+    await s.query("alter table public.assessment_attempts enable trigger assessment_attempts_update");
+    await s.commit();
+  } finally {
+    await s.close();
+  }
+};

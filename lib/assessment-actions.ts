@@ -1,5 +1,8 @@
 "use server";
 
+import { DATES_CHANGED, keepNewer } from "@/lib/keep-newer";
+import { daysLater } from "@/lib/day-later";
+import { zoneOr } from "@/lib/news";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { requireTeacher } from "@/lib/auth";
@@ -339,10 +342,40 @@ export async function assignAssessment(courseId: string, testId: string, rows: P
 }
 
 /** One assigned period's row, edited in place. */
-export async function saveAssessmentPeriod(courseId: string, assignmentId: string, row: Omit<PeriodRowInput, "periodId">): Promise<AssessmentResult> {
+export async function saveAssessmentPeriod(courseId: string, assignmentId: string, typed: Omit<PeriodRowInput, "periodId">, was: Omit<PeriodRowInput, "periodId">): Promise<AssessmentResult> {
   await requireTeacher();
-  if (!isUuid(courseId) || !isUuid(assignmentId) || !row || !checkRow({ ...row, periodId: assignmentId }) || row.opensAt === null) return invalid;
+  if (!isUuid(courseId) || !isUuid(assignmentId) || !typed || !checkRow({ ...typed, periodId: assignmentId }) || typed.opensAt === null || !was || !checkRow({ ...was, periodId: assignmentId })) return invalid;
   const supabase = await createClient();
+  const { data: now, error: unread } = await supabase
+    .from("assessment_assignments")
+    .select("opens_at, due_at, grade_locks_at, after_lock, due_day, due_rule, reference_sheet_ids, calculator, results_release, show_answers")
+    .eq("id", assignmentId)
+    .maybeSingle();
+  if (unread || !now) return unread ? saveError(unread) : invalid;
+  const row = keepNewer(
+    was,
+    typed,
+    {
+      opensAt: now.opens_at as string,
+      dueAt: now.due_at as string | null,
+      locksAt: now.grade_locks_at as string | null,
+      afterLock: now.after_lock as AfterLock,
+      dueDay: now.due_day as string | null,
+      rule: now.due_rule as DueRule | null,
+      settings: typed.settings,
+    },
+    [["dueAt", "dueDay", "rule"]],
+  );
+  const settings = keepNewer(was.settings ?? {}, typed.settings ?? {}, {
+    reference_sheet_ids: now.reference_sheet_ids as string[],
+    calculator: now.calculator as string,
+    results_release: now.results_release as string,
+    show_answers: now.show_answers as boolean,
+  });
+  if (!row || !settings) {
+    refresh(courseId);
+    return { error: DATES_CHANGED, retry: false };
+  }
   const { error } = await supabase.rpc("save_assessment_period", {
     p_assignment_id: assignmentId,
     p_opens_at: row.opensAt,
@@ -351,7 +384,7 @@ export async function saveAssessmentPeriod(courseId: string, assignmentId: strin
     p_after_lock: row.afterLock,
     p_due_day: row.rule === "end_of_class" || row.rule === "start_of_class" ? row.dueDay : null,
     p_due_rule: row.rule,
-    p_settings: row.settings,
+    p_settings: settings,
   });
   if (error) return saveError(error);
   refresh(courseId);
@@ -378,7 +411,7 @@ export async function duplicateAssessment(courseId: string, testId: string): Pro
  * move when set. Each period is saved on its own (the same checks as
  * editing it); the message says which couldn't move.
  */
-export async function shiftAssessmentDates(courseId: string, testId: string, count: number): Promise<AssessmentResult> {
+export async function shiftAssessmentDates(courseId: string, testId: string, count: number, timeZone: string): Promise<AssessmentResult> {
   await requireTeacher();
   if (!isUuid(courseId) || !isUuid(testId) || !Number.isInteger(count) || count < 1 || count > 10) return invalid;
   const supabase = await createClient();
@@ -389,6 +422,7 @@ export async function shiftAssessmentDates(courseId: string, testId: string, cou
     .is("archived_at", null);
   if (error) return saveError(error);
   const now = Date.now();
+  const zone = zoneOr(timeZone);
   const failed: string[] = [];
   let moved = 0;
   for (const r of rows ?? []) {
@@ -419,7 +453,7 @@ export async function shiftAssessmentDates(courseId: string, testId: string, cou
         dueAt = to;
         dueDay = meeting.meetsOn;
       } else {
-        const later = (iso: string | null) => (iso ? new Date(Date.parse(iso) + count * 86_400_000).toISOString() : null);
+        const later = (iso: string | null) => (iso ? daysLater(iso, count, zone) : null);
         if (!opened) opensAt = later(opensAt) as string;
         dueAt = later(dueAt);
         locksAt = later(locksAt);

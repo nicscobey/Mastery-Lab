@@ -33,7 +33,7 @@ function Playground() {
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="page-title">Rich text (test page)</h1>
-        <SaveStatusPill audience="Only you can see this draft" />
+        <SaveStatusPill audience="Students can’t see this draft" />
       </div>
       <div>
         <RichTextEditor label="Instructions" value="" placeholder="What students should know before they start" onChange={(html) => save.schedule(html)} testId="editor" />

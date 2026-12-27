@@ -1,6 +1,7 @@
 "use client";
 
-import { useActionState, useId, useState } from "react";
+import { useId, useState } from "react";
+import { useActionState } from "@/app/ui/use-action-state";
 import { inputClass, primaryButtonClass } from "@/app/ui/form-styles";
 import { updateDisplayName } from "@/lib/auth-actions";
 

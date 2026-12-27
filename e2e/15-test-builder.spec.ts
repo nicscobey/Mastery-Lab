@@ -76,7 +76,7 @@ test.describe("teacher", () => {
     await expect(name).toHaveValue(QUIZ);
     await expect(page.getByTestId("saved-check").first()).toHaveAttribute("data-visible", "true");
     await expect(page.getByTestId("save-status")).toContainText("✓ Saved automatically");
-    await expect(page.getByTestId("save-status")).toContainText("Only you can see this draft");
+    await expect(page.getByTestId("save-status")).toContainText("Students can’t see this draft");
     await expect(page.getByTestId("assessment-status")).toHaveText("Draft");
     await expect(page.getByTestId("assessment-header").getByText("Chemistry", { exact: false })).toBeVisible();
     await expect(unitChosen(page)).toHaveText("Unit 2: Moles");

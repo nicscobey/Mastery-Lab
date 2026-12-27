@@ -1,5 +1,6 @@
 "use client";
 
+import { reach } from "@/app/ui/reach";
 import { useId, useState } from "react";
 import { inputClass, primaryButtonClass, secondaryButtonClass, smallSecondaryButtonClass } from "@/app/ui/form-styles";
 import { Message } from "@/app/ui/message";
@@ -223,7 +224,7 @@ export function QuarterDatesForm({ courseId, dates, quarters, schoolYear }: { sc
             const problem = quartersProblem(dates, q1, q3);
             if (problem) return setError(problem);
             setBusy(true);
-            const r = await saveQuarterDates(courseId, dates, q1, q3, schoolYear);
+            const r = await reach(saveQuarterDates(courseId, dates, q1, q3, schoolYear));
             setBusy(false);
             setError(r.error ?? null);
           }}
