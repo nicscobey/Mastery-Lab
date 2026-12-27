@@ -37,7 +37,7 @@ Branch `claude/quiz-saving`, on `claude/live-site-fixes`. Review and hand test:
   answer is tried again until it's saved, and Submit never leaves one out.
 - Practice and Hand in keep their page when the connection drops.
 
-# Four bugs found on the live site (Dec 26, 2026): not live
+# Four bugs found on the live site (Dec 26, 2026): live
 
 Branch `claude/live-site-fixes`. Review and hand test:
 `docs/review/live-site-fixes.md`. No migration, no scoring change.
@@ -55,7 +55,7 @@ Branch `claude/lighter-pages-2`. Review and hand test:
   much less, and show the same things.
 - Moving between a class's tabs makes about 40 % fewer requests.
 
-# Pages ask the database for less (Dec 26, 2026): not live
+# Pages ask the database for less (Dec 26, 2026): live
 
 Branch `claude/lighter-pages`. Review and hand test:
 `docs/review/lighter-pages.md`. No migration, no scoring change.

@@ -1,5 +1,7 @@
 # Lighter pages (Dec 26, 2026)
 
+**Live since Dec 26, 2026** (`df565964`).
+
 Branch `claude/lighter-pages`, on `main` at `6a9d13c4`. No migration. No
 scoring, grade or permission change: every page shows what it showed before.
 
@@ -66,6 +68,10 @@ When the database stops answering: before, still blank after 75 seconds; now
   touches the 3D labs) was merged in: 719 passed, 0 failed. Chromium only, and
   without the 3D labs. Still to run: GitHub's full checks (Safari's engine and
   the database suite) and the Mac-only ones.
+
+**At release** (`df565964`, both branches together): GitHub run 52040622137 green, 996
+browser tests passed, 0 failed (Safari's engine and the database suite too). Mac-only: 143
+passed, 0 failed.
 
 ## Hand test
 
