@@ -1,7 +1,7 @@
 import "server-only";
 import { boardSections } from "@/lib/board-sections";
 import type { ClassAccess } from "@/lib/class-access";
-import type { ClassContent } from "@/lib/class-content";
+import type { ClassContent, ClassOutline } from "@/lib/class-content";
 import { getTeacherPosts } from "@/lib/class-news-data";
 import { postState, type TeacherPost } from "@/lib/class-news";
 import { plainText, questionText, seenWords, skillWords, type Material } from "@/lib/materials";
@@ -154,7 +154,7 @@ function newsRow(p: TeacherPost, content: ClassContent, now: Date): Material[] {
 }
 
 /** Every question in the class: in its skills, and those made on one assessment or video. */
-export async function getClassQuestions(content: ClassContent): Promise<Material[]> {
+export async function getClassQuestions(content: ClassOutline): Promise<Material[]> {
   const supabase = await createClient();
   const courseId = content.course.id;
   const skills = new Map(content.skills.map((k) => [k.id, k]));

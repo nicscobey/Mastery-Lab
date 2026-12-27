@@ -6,7 +6,7 @@ import { KindTag } from "@/app/ui/kind-tag";
 import { LocalTime } from "@/app/ui/local-time";
 import { PageTop } from "@/app/ui/page-top";
 import { ToGradeCount } from "@/app/ui/to-grade-count";
-import type { ClassContent } from "@/lib/class-content";
+import type { ClassWork } from "@/lib/class-content";
 import { getWorkToGrade } from "@/lib/needs-grading-data";
 
 type Item = {
@@ -31,7 +31,7 @@ export async function HelperItem({
   live,
   children,
 }: {
-  content: ClassContent;
+  content: ClassWork;
   item: Item;
   /** What a student sees, if there's a page for that. */
   previewHref?: string | null;

@@ -20,7 +20,7 @@ import { requireClassTeacher } from "@/lib/class-access";
 import { seenBy, whenOpen } from "@/lib/open-work";
 import { getOpenWork } from "@/lib/open-work-data";
 import { getItemSemester } from "@/lib/semester-data";
-import { getClassContent } from "@/lib/class-content";
+import { getClassOutline } from "@/lib/class-content";
 import { getCompletedTutorials } from "@/lib/tutorials";
 import { duplicateVideo, removeVideo, setVideoArchived, setVideoPeriodArchived } from "@/lib/video-actions";
 import { getVideoPage } from "@/lib/video-data";
@@ -47,7 +47,7 @@ export default function VideoPage({ params, searchParams }: PageProps<"/classes/
 
 async function Video({ courseId, videoId, tab, isNew }: { courseId: string; videoId: string; tab: unknown; isNew: boolean }) {
   const { user, teacherId, access } = await requireClassTeacher(courseId, "see");
-  const [content, tutorials] = await Promise.all([getClassContent(teacherId, courseId), getCompletedTutorials()]);
+  const [content, tutorials] = await Promise.all([getClassOutline(teacherId, courseId), getCompletedTutorials()]);
   if (!content) notFound();
   const page = await getVideoPage(content, videoId);
   if (!page) notFound();

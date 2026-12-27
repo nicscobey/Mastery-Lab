@@ -188,19 +188,19 @@ async function myWork(studentId: string, now: number): Promise<NewsWork[]> {
   const since = new Date(now - (NEWS_DAYS + 1) * 86_400_000).toISOString();
   // Given lately, or due lately.
   const recent = (due: string) => `opens_at.gt.${since},${due}.gt.${since}`;
-  const [practice, labs, videos, handIns, tests, hidden, courses, periods] = await Promise.all([
+  const [practice, labs, videos, handIns, tests, hidden, periods] = await Promise.all([
     supabase.from("my_assignments").select("assignment_id, review_title, opens_at, due_at, current_pct, effective_pct, finalized, excused, class_id").or(recent("due_at")),
     supabase.from("my_lab_assignments").select("lab_assignment_id, lab_id, course_id, opens_at, effective_due_at, status, excused").or(recent("effective_due_at")),
     supabase.from("my_video_assignments").select("video_assignment_id, course_id, title, opens_at, effective_due_at, status, questions_total, finished_at, excused").or(recent("effective_due_at")),
     supabase.from("my_hand_ins").select("hand_in_assignment_id, course_id, title, opens_at, effective_due_at, status, excused").or(recent("effective_due_at")),
     supabase.from("my_tests").select("assessment_assignment_id, course_id, title, opens_at, my_close_at, status, excused").or(`${recent("my_close_at")},my_close_at.is.null`),
     supabase.from("student_hidden_items").select("item_kind, item_id, hidden_at"),
-    supabase.from("courses").select("id, name"),
-    supabase.from("class_enrollments").select("class_id, classes(course_id)").eq("student_id", studentId),
+    supabase.from("class_enrollments").select("class_id, classes(course_id, courses(name))").eq("student_id", studentId),
   ]);
-  for (const r of [practice, labs, videos, handIns, tests, hidden, courses, periods]) if (r.error) throw new Error(r.error.message);
-  const names = new Map(((courses.data ?? []) as Row[]).map((c) => [c.id as string, c.name as string]));
-  const courseOf = new Map(((periods.data ?? []) as unknown as { class_id: string; classes: { course_id: string } | null }[]).map((p) => [p.class_id, p.classes?.course_id]));
+  for (const r of [practice, labs, videos, handIns, tests, hidden, periods]) if (r.error) throw new Error(r.error.message);
+  const classRows = (periods.data ?? []) as unknown as { class_id: string; classes: { course_id: string; courses: { name: string } | null } | null }[];
+  const names = new Map(classRows.flatMap((p) => (p.classes?.courses ? [[p.classes.course_id, p.classes.courses.name] as const] : [])));
+  const courseOf = new Map(classRows.map((p) => [p.class_id, p.classes?.course_id]));
   const hiddenAt = new Map((hidden.data ?? []).map((h) => [`${h.item_kind}:${h.item_id}`, h.hidden_at as string]));
   const row = (r: Row, kind: NewsWork["kind"], id: string, title: string, course: string, due: string | null, finished: boolean, href: string): NewsWork => {
     const gone = hiddenAt.get(`${kind}:${id}`);

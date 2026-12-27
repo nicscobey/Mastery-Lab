@@ -1,5 +1,5 @@
 import { isUuid } from "@/lib/classes";
-import type { ClassContent } from "@/lib/class-content";
+import type { ClassWork } from "@/lib/class-content";
 import { createClient } from "@/lib/supabase/server";
 import type { TestResults } from "@/lib/test-results";
 
@@ -13,7 +13,7 @@ export type MakeUp = {
 };
 
 /** Null when nobody missed it. */
-export async function getMakeUp(content: ClassContent, results: TestResults): Promise<MakeUp | null> {
+export async function getMakeUp(content: ClassWork, results: TestResults): Promise<MakeUp | null> {
   const missing = results.rows.filter((r) => r.status === "missing" && !r.isTest && !r.removed);
   if (missing.length === 0 || !isUuid(content.course.id)) return null;
   const supabase = await createClient();

@@ -205,6 +205,12 @@ export type ClassFrame = Pick<ClassContent, "course" | "periods" | "units">;
 /** The class's frame and what can be assigned: no skills, resources, headings or text. */
 export type ClassWork = Omit<ClassContent, "skills" | "resources" | "notes" | "otherClasses">;
 
+/** A skill's name and place, without its questions counted or its other classes looked up. */
+export type PlainSkill = Omit<ClassSkill, "activeQuestions" | "heldQuestions" | "otherClasses">;
+
+/** What's in the class by name and place, without counting every skill's questions or reading every page's words. */
+export type ClassOutline = Omit<ClassContent, "skills" | "resources" | "notes"> & { skills: PlainSkill[]; resources: Omit<ClassResource, "text">[] };
+
 /** What an id names, for a teacher: a class they teach or help with, or one of its periods (with its class). */
 export async function findTeacherClass(id: string): Promise<{ kind: "course"; access: ClassAccess } | { kind: "period"; courseId: string } | null> {
   if (!isUuid(id)) return null;
@@ -342,11 +348,17 @@ export async function getPinnedResources(courseId: string): Promise<{ id: string
     .map((r) => ({ id: r.id as string, title: r.title as string, visible: Boolean(r.visible) }));
 }
 
+// Three sizes: a page asks for the smallest that has what it shows.
+type Size = "all" | "outline" | "work";
+
 /** Everything the Units tab needs, or null if it isn't the teacher's class. */
-export const getClassContent = (teacherId: string, courseId: string): Promise<ClassContent | null> => load(teacherId, courseId, true);
+export const getClassContent = (teacherId: string, courseId: string): Promise<ClassContent | null> => load(teacherId, courseId, "all");
+
+/** Names and places only: in a big class, its questions are thousands of rows and its pages' words most of what's sent. */
+export const getClassOutline = (teacherId: string, courseId: string): Promise<ClassOutline | null> => load(teacherId, courseId, "outline");
 
 /** What can be assigned, without skills, resources or text (Grades, Overview): far less to read in a big class. */
-export const getClassWork = (teacherId: string, courseId: string): Promise<ClassWork | null> => load(teacherId, courseId, false);
+export const getClassWork = (teacherId: string, courseId: string): Promise<ClassWork | null> => load(teacherId, courseId, "work");
 
 const none = Promise.resolve({ data: [], error: null });
 
@@ -360,8 +372,9 @@ const ITEM = `id, kind, lab_id, unit_id, position, archived_at, changed_at, not_
   assessments(id, title, kind, status, time_limit_minutes, archived_at, assessment_items(id), assessment_assignments(${ASSIGNED}, closes_at, graded)),
   videos(id, title, source, duration_seconds, archived_at, video_questions(kind, graded), video_assignments(${ASSIGNED}, due_at)),
   hand_ins(id, title, points, archived_at, hand_in_assignments(${ASSIGNED}, due_at, closes_at))`;
-const RESOURCE_OR_NOTE = `,
-  resources!activities_resource_id_fkey(id, title, visible, body_text, pinned_at, resource_links(activity_id, position)),
+const RESOURCE = "id, title, visible, pinned_at, resource_links(activity_id, position)";
+const RESOURCE_NAMES = `, resources!activities_resource_id_fkey(${RESOURCE})`;
+const RESOURCE_OR_NOTE = `, resources!activities_resource_id_fkey(${RESOURCE}, body_text),
   unit_notes(id, kind, title, body_html, body_text, starts_on, ends_on, visible, url, content_files(id, name, mime, bytes))`;
 
 type Assigned = { id: string; class_id: string; opens_at: string; archived_at: string | null };
@@ -412,7 +425,7 @@ type ItemRow = {
     hand_in_assignments: (Assigned & { due_at: string | null; closes_at: string | null })[];
   } | null;
   /** Only when asked for (getClassContent). */
-  resources?: { id: string; title: string; visible: boolean; body_text: string | null; pinned_at: string | null; resource_links: { activity_id: string }[] } | null;
+  resources?: { id: string; title: string; visible: boolean; body_text?: string | null; pinned_at: string | null; resource_links: { activity_id: string }[] } | null;
   unit_notes?: {
     id: string;
     kind: ClassNote["kind"];
@@ -428,11 +441,11 @@ type ItemRow = {
 };
 
 /** Every item in a class, in the Units tab's order, each with its own lists in a fixed order. */
-const classItems = (supabase: Db, courseId: string, everything: boolean) =>
+const classItems = (supabase: Db, courseId: string, size: Size) =>
   allRows<ItemRow>(() => {
     const items = supabase
       .from("activities")
-      .select((everything ? ITEM + RESOURCE_OR_NOTE : ITEM) as string)
+      .select((ITEM + (size === "all" ? RESOURCE_OR_NOTE : size === "outline" ? RESOURCE_NAMES : "")) as string)
       .eq("course_id", courseId)
       .order("position")
       .order("id")
@@ -442,17 +455,18 @@ const classItems = (supabase: Db, courseId: string, everything: boolean) =>
       .order("id", { referencedTable: "assessments.assessment_assignments" })
       .order("id", { referencedTable: "videos.video_assignments" })
       .order("id", { referencedTable: "hand_ins.hand_in_assignments" });
-    return (everything ? items.order("position", { referencedTable: "resources.resource_links" }) : items) as unknown as RowQuery<ItemRow>;
+    return (size !== "work" ? items.order("position", { referencedTable: "resources.resource_links" }) : items) as unknown as RowQuery<ItemRow>;
   });
 
-async function load(teacherId: string, courseId: string, everything: boolean): Promise<ClassContent | null> {
+async function load(teacherId: string, courseId: string, size: Size): Promise<ClassContent | null> {
   if (!isUuid(courseId)) return null;
   await io();
   const supabase = await createClient();
+  const everything = size !== "work";
 
   const [courses, periods, units, activities, homeSkills, sharedIn] = await Promise.all([
     ...frameQueries(supabase, teacherId, courseId),
-    classItems(supabase, courseId, everything),
+    classItems(supabase, courseId, size),
     everything
       ? allRows(() =>
           supabase
@@ -480,7 +494,8 @@ async function load(teacherId: string, courseId: string, everything: boolean): P
   const labAssignments = items.flatMap((a) => (a.kind === "lab" ? a.lab_assignments : []));
   const sharedIds = (sharedIn.data ?? []).map((s) => s.objective_id);
   const homeIds = (homeSkills.data ?? []).map((s) => s.id);
-  const skillIds = [...homeIds, ...sharedIds];
+  // Only these need each skill's questions and classes.
+  const skillIds = size === "all" ? [...homeIds, ...sharedIds] : [];
 
   // The Test student's work locks an item too, until it's reset.
   const everyone = await createClient({ showTestStudent: true });

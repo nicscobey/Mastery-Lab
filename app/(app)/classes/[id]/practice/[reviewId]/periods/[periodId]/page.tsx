@@ -17,7 +17,7 @@ import { assignmentAction } from "@/lib/assignment-actions";
 import { SHEETS } from "@/lib/reference-sheets/registry";
 import { secondaryButtonClass } from "@/app/ui/form-styles";
 import { requireClassTeacher } from "@/lib/class-access";
-import { getClassContent } from "@/lib/class-content";
+import { getClassWork } from "@/lib/class-content";
 import {
   classPath,
   classUnitsPath,
@@ -71,7 +71,7 @@ async function ClassReview({ courseId, reviewId, classId }: { courseId: string; 
   if (!a || !home) notFound();
   if (home !== courseId) redirect(practicePeriodPath(home, reviewId, classId));
   const [content, students, gradebook, siblings] = await Promise.all([
-    getClassContent(teacherId, courseId),
+    getClassWork(teacherId, courseId),
     getAssignmentStudents(a.id, a.classId),
     a.mode === "graded" ? getGradebook(a.id, a.classId) : Promise.resolve(null),
     getAssignments(teacherId, { reviewId }),

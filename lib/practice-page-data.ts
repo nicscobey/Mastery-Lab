@@ -3,7 +3,7 @@ import { isCalculator, type AfterLock, type Calculator, type DueRule } from "@/l
 import { filesFor } from "@/lib/content-files-data";
 import type { FileMap } from "@/lib/rich-render";
 import { linksOf, schoolDaysAhead, type PagePeriod, type SchoolDays } from "@/lib/assessment-data";
-import type { ClassContent } from "@/lib/class-content";
+import type { ClassWork } from "@/lib/class-content";
 import { notGivenIn } from "@/lib/not-given";
 import { classLabel } from "@/lib/paths";
 import type { ProgressCounts } from "@/lib/practice-page";
@@ -18,7 +18,7 @@ import { createClient } from "@/lib/supabase/server";
 // categories and course defaults, each assigned period's dates, lock and
 // progress, each period's school period and zone, and the school days ahead
 // for "Due on…". Runs as the signed-in teacher (RLS: their own rows). Call
-// after requireTeacher() and getClassContent(), inside <Suspense>.
+// after requireTeacher() and getClassWork(), inside <Suspense>.
 
 export type PracticeSettings = {
   title: string;
@@ -63,7 +63,7 @@ export type PracticePage = {
   schoolDays: SchoolDays | null;
 };
 
-export async function getPracticePage(teacherId: string, content: ClassContent, reviewId: string): Promise<PracticePage | null> {
+export async function getPracticePage(teacherId: string, content: ClassWork, reviewId: string): Promise<PracticePage | null> {
   const review = await getReview(teacherId, reviewId);
   if (!review || review.courseId !== content.course.id) return null;
   await io();

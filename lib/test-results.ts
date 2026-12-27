@@ -4,7 +4,7 @@ import { hasPictures, type PictureMap } from "@/lib/question-pictures";
 import { picturesFor } from "@/lib/question-pictures-data";
 import { passagesFor, type ShownPassage } from "@/lib/passages";
 import { isUuid } from "@/lib/classes";
-import type { ClassContent, ClassTest } from "@/lib/class-content";
+import type { ClassWork, ClassTest } from "@/lib/class-content";
 import { attemptLabel, countedNote, countingIds, type CountedAttempt } from "@/lib/attempt-counting";
 import { toAttemptCounts, type AttemptCounts } from "@/lib/gradebook";
 import { createClient } from "@/lib/supabase/server";
@@ -23,7 +23,7 @@ import type { ReleaseRule, TestStudentStatus } from "@/lib/test-rules";
 // student's score, time used and departures; item analysis (hardest first)
 // and the share right by skill; and one student's paper with its timeline.
 // Teacher reads (RLS: their own rows). Call after requireTeacher() and
-// getClassContent(), inside a <Suspense> boundary.
+// getClassWork(), inside a <Suspense> boundary.
 
 export type ResultRow = {
   /** Student view's Test student: last, in no count. */
@@ -163,7 +163,7 @@ async function departuresFor(supabase: Awaited<ReturnType<typeof createClient>>,
   return out;
 }
 
-export async function getTestResults(content: ClassContent, testId: string, periodId: string): Promise<TestResults | null> {
+export async function getTestResults(content: ClassWork, testId: string, periodId: string): Promise<TestResults | null> {
   if (!isUuid(testId) || !isUuid(periodId)) return null;
   const test = content.tests.find((t) => t.testId === testId);
   const placed = test?.assignments.find((a) => a.periodId === periodId);
@@ -368,7 +368,7 @@ export type WrongAnswersView = {
 };
 
 /** A blanks or number question's answers marked wrong in this assessment, every period together. */
-export async function getWrongAnswers(content: ClassContent, testId: string, periodId: string, questionId: string): Promise<WrongAnswersView | null> {
+export async function getWrongAnswers(content: ClassWork, testId: string, periodId: string, questionId: string): Promise<WrongAnswersView | null> {
   if (!isUuid(testId) || !isUuid(periodId) || !isUuid(questionId)) return null;
   const test = content.tests.find((t) => t.testId === testId);
   const placed = test?.assignments.find((a) => a.periodId === periodId);
@@ -493,7 +493,7 @@ export type PaperView = {
 };
 
 /** One student's paper: their answers with right and wrong, and the event timeline. */
-export async function getTestPaper(content: ClassContent, testId: string, attemptId: string): Promise<PaperView | null> {
+export async function getTestPaper(content: ClassWork, testId: string, attemptId: string): Promise<PaperView | null> {
   if (!isUuid(testId) || !isUuid(attemptId)) return null;
   const test = content.tests.find((t) => t.testId === testId);
   if (!test) return null;

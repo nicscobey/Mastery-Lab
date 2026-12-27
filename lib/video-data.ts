@@ -1,5 +1,5 @@
 import { io } from "next/cache";
-import type { ClassContent } from "@/lib/class-content";
+import type { ClassOutline } from "@/lib/class-content";
 import { isUuid } from "@/lib/classes";
 import { notGivenIn } from "@/lib/not-given";
 import { hasPictures, plainText } from "@/lib/question-pictures";
@@ -114,7 +114,7 @@ export type VideoPage = {
   now: number;
 };
 
-export async function getVideoPage(content: ClassContent, videoId: string): Promise<VideoPage | null> {
+export async function getVideoPage(content: ClassOutline, videoId: string): Promise<VideoPage | null> {
   if (!isUuid(videoId)) return null;
   const placed = content.videos.find((v) => v.videoId === videoId);
   if (!placed) return null;

@@ -7,11 +7,11 @@ import type { News } from "@/lib/news-data";
 
 // The News list, shared by the menu's button and the phone bar's bell. It's
 // read after the page is there, so no page waits for it, and again at most
-// every two minutes: on going to another page, or coming back to the tab.
+// every five minutes: on going to another page, or coming back to the tab.
 // The first read waits a moment, so the page's own reads go first. Home reads
 // the same things as the list, so it hands the list over (news-from-page.tsx).
 
-const EVERY = 120_000;
+const EVERY = 300_000;
 const AFTER_THE_PAGE = 1_500;
 /** Home's list is waited for this long, then read as on any page. */
 const AFTER_HOME = 15_000;

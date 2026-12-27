@@ -1,7 +1,7 @@
 import { getTogether } from "@/lib/grading-together-data";
 import type { Together } from "@/lib/grading-together";
 import { io } from "next/cache";
-import type { ClassContent } from "@/lib/class-content";
+import type { ClassWork } from "@/lib/class-content";
 import { isUuid } from "@/lib/classes";
 import { cleanFileTypes, FIRST_FILE_TYPES, type FileType, type Sharpness, type SharpnessChoice } from "@/lib/hand-in/settings";
 import { BUCKET } from "@/lib/hand-in/stitch-run";
@@ -104,7 +104,7 @@ export type HandInPage = {
   started: boolean;
 };
 
-export async function getHandInPage(content: ClassContent, handInId: string): Promise<HandInPage | null> {
+export async function getHandInPage(content: ClassWork, handInId: string): Promise<HandInPage | null> {
   if (!isUuid(handInId)) return null;
   const placed = content.handIns.find((h) => h.handInId === handInId);
   if (!placed) return null;

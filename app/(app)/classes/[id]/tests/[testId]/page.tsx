@@ -26,12 +26,12 @@ import { getAssessmentPage, type AssignedRow } from "@/lib/assessment-data";
 import { duplicateAssessment } from "@/lib/assessment-actions";
 import { drawGroups } from "@/lib/passage-draw";
 import { assignBlocker, headerPrimary, parseTab, periodStage, settingsSummary, statusTag, type AssessmentTab, type TabStatus } from "@/lib/assessment-page";
-import { getAttentionFlags } from "@/lib/attention";
+import { countMissingTest } from "@/lib/attention";
 import { requireClassTeacher } from "@/lib/class-access";
 import { seenBy, whenOpen } from "@/lib/open-work";
 import { getOpenWork } from "@/lib/open-work-data";
 import { getCanvasDue } from "@/lib/canvas-due";
-import { getClassContent } from "@/lib/class-content";
+import { getClassOutline, getClassWork } from "@/lib/class-content";
 import { testGradePath, testLivePath, testPreviewPath, testResultsPath } from "@/lib/paths";
 import { SHEETS } from "@/lib/reference-sheets/registry";
 import { closeTestPeriodNow, releaseTestResults, removeTest, setTestArchived, setTestPeriodArchived } from "@/lib/test-actions";
@@ -71,7 +71,7 @@ export default function AssessmentPage({ params, searchParams }: PageProps<"/cla
 
 /** For a helper: the periods, with results, grading and the live view. */
 async function HelperTest({ courseId, teacherId, testId }: { courseId: string; teacherId: string; testId: string }) {
-  const content = await getClassContent(teacherId, courseId);
+  const content = await getClassWork(teacherId, courseId);
   const test = content?.tests.find((t) => t.testId === testId);
   if (!content || !test) notFound();
   return (
@@ -89,9 +89,14 @@ async function HelperTest({ courseId, teacherId, testId }: { courseId: string; t
 async function AssessmentBuilder({ courseId, testId, tab: tabParam, isNew }: { courseId: string; testId: string; tab: unknown; isNew: boolean }) {
   const { user, teacherId, access } = await requireClassTeacher(courseId, "see");
   if (!access.canEdit) return <HelperTest courseId={courseId} teacherId={teacherId} testId={testId} />;
-  const [content, tutorials, flags] = await Promise.all([getClassContent(teacherId, courseId), getCompletedTutorials(), getAttentionFlags(teacherId, courseId)]);
+  const [content, tutorials] = await Promise.all([getClassOutline(teacherId, courseId), getCompletedTutorials()]);
   if (!content) notFound();
-  const [page, canvasDue] = await Promise.all([getAssessmentPage(content, testId), getCanvasDue(content.course.id, "assessment", testId)]);
+  const placedAt = content.tests.find((t) => t.testId === testId);
+  const [page, canvasDue, attention] = await Promise.all([
+    getAssessmentPage(content, testId),
+    getCanvasDue(content.course.id, "assessment", testId),
+    placedAt && placedAt.assignments.length > 0 ? countMissingTest(courseId, placedAt.activityId) : 0,
+  ]);
   if (!page) notFound();
   const { builder, settings } = page;
   const { test, placed, items } = builder;
@@ -177,9 +182,6 @@ async function AssessmentBuilder({ courseId, testId, tab: tabParam, isNew }: { c
     showAnswers: r.showAnswers,
   }));
   const live = results.filter((r) => periodStage(r, now).stage === "live").map((r) => ({ periodId: r.periodId, label: r.label }));
-  const attention = new Set(
-    flags.flatMap((f) => (f.kind === "missing" && f.work.kind === "test" && f.work.testId === test.id ? [f.studentId] : [])),
-  ).size;
   const primary = headerPrimary(live, attention, !test.archived && unassigned.length > 0);
 
   const duplicate = <ActionButton action={duplicateAssessment.bind(null, courseId, test.id)} label="Duplicate" pendingLabel="Duplicating…" />;

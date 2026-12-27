@@ -9,7 +9,7 @@ import { MoreMenu } from "@/app/ui/assessment-after";
 import { ResourceEditor } from "@/app/ui/resource-editor";
 import { requireClassTeacher } from "@/lib/class-access";
 import { getOpenWork } from "@/lib/open-work-data";
-import { getClassContent } from "@/lib/class-content";
+import { getClassOutline } from "@/lib/class-content";
 import { studentResourcePath } from "@/lib/paths";
 import { duplicateResource, removeResource } from "@/lib/resource-actions";
 import { getTeacherResource } from "@/lib/resources-data";
@@ -33,7 +33,7 @@ export default function ResourcePage({ params, searchParams }: PageProps<"/class
 async function Resource({ courseId, resourceId, isNew }: { courseId: string; resourceId: string; isNew: boolean }) {
   const { teacherId, access } = await requireClassTeacher(courseId, "see");
   if (!access.canEdit) redirect(studentResourcePath(resourceId));
-  const content = await getClassContent(teacherId, courseId);
+  const content = await getClassOutline(teacherId, courseId);
   if (!content) notFound();
   const page = await getTeacherResource(content, resourceId);
   if (!page) notFound();

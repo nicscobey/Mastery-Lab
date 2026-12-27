@@ -5,7 +5,7 @@ import { assignmentAction, handInLine, videoLine, workLine } from "@/app/ui/stud
 import { myLabAction } from "@/lib/lab-grades";
 import { studentHandInPath, studentTestPath } from "@/lib/paths";
 import type { HomeHomework, HomeTest } from "@/lib/student-home";
-import type { StudentAssignment, StudentCourse } from "@/lib/student-pages-data";
+import { getMyTests, type StudentAssignment, type StudentCourse } from "@/lib/student-pages-data";
 import { rowsFor } from "@/lib/supabase/rows";
 import { createClient } from "@/lib/supabase/server";
 import { lessonMark } from "@/lib/lessons/kind";
@@ -106,14 +106,9 @@ export async function getStudentHome(studentId: string, courses: StudentCourse[]
   const [hidden, feed, myTests] = await Promise.all([
     supabase.from("student_hidden_items").select("item_kind, item_id, hidden_at"),
     supabase.rpc("my_calendar_feed"),
-    courses.length
-      ? supabase
-          .from("my_tests")
-          .select("assessment_assignment_id, class_id, course_id, title, kind, time_limit_minutes, my_time_limit_minutes, opens_at, my_close_at, status, excused")
-          .in("course_id", courses.map((c) => c.id))
-      : Promise.resolve({ data: [], error: null }),
+    courses.length ? getMyTests(courses.map((c) => c.id)) : [],
   ]);
-  if (hidden.error || feed.error || myTests.error) throw new Error("Could not load your Home.");
+  if (hidden.error || feed.error) throw new Error("Could not load your Home.");
 
   // Dismissed while past due; with a new due time since, it's back.
   const hiddenAt = new Map((hidden.data ?? []).map((h) => [`${h.item_kind}:${h.item_id}`, h.hidden_at as string]));
@@ -124,7 +119,7 @@ export async function getStudentHome(studentId: string, courses: StudentCourse[]
 
   // Every quiz and test (the calendar shows past ones too); "Study N skills"
   // is only for the ones still to take (the List's card).
-  const rows = (myTests.data ?? []).filter((r) => byCourse.has(r.course_id as string));
+  const rows = myTests.filter((r) => byCourse.has(r.course_id as string));
   const toTake = new Set(["upcoming", "open", "in_progress"]);
   const testIds = rows
     .filter((r) => toTake.has(r.status as string) && r.excused !== true)

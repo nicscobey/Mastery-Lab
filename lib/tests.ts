@@ -7,7 +7,7 @@ import { io } from "next/cache";
 import { BLANK_KEY_COLUMNS, shuffledLayout, specFromKey, type BlankKey, type BlankSpec } from "@/lib/blanks-answer";
 import { toAnswerType, type AnswerType } from "@/lib/question-types";
 import { isUuid } from "@/lib/classes";
-import type { ClassContent, ClassTest } from "@/lib/class-content";
+import type { ClassOutline, ClassTest } from "@/lib/class-content";
 import { toAttemptCounts, type AttemptCounts } from "@/lib/gradebook";
 import type { NumberSpec } from "@/lib/number-answer";
 import { loadNumberSpecs } from "@/lib/question-bank";
@@ -19,7 +19,7 @@ import type { PaperQuestion } from "@/lib/test-sitting";
 
 // Read-only queries for the test builder (docs/redesign-phase-8-plan.md, 8a).
 // They run as the signed-in teacher, so RLS returns only their own rows. Call
-// after requireTeacher() and getClassContent(), inside a <Suspense> boundary.
+// after requireTeacher() and getClassWork(), inside a <Suspense> boundary.
 
 export type BuilderQuestion = {
   id: string;
@@ -100,7 +100,7 @@ export type TestBuilder = {
 };
 
 /** The builder for a test in this class, or null if it isn't one. */
-export async function getTestBuilder(content: ClassContent, testId: string): Promise<TestBuilder | null> {
+export async function getTestBuilder(content: ClassOutline, testId: string): Promise<TestBuilder | null> {
   if (!isUuid(testId)) return null;
   const placed = content.tests.find((t) => t.testId === testId);
   if (!placed) return null;
