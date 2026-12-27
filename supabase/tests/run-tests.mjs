@@ -41,8 +41,9 @@ const files = (requested.length
 
 const exitCode = await new Promise((resolve) => {
   // A test that never finishes fails after 3 minutes (the longest takes about
-  // 25 s), so the run can't hang with no output.
-  const child = spawn(process.execPath, ['--test', '--test-concurrency=1', '--test-timeout=180000', ...files], {
+  // 25 s), so the run can't hang with no output. stopped-tests.mjs keeps it from
+  // spoiling the tests after it.
+  const child = spawn(process.execPath, ['--import', new URL('./lib/stopped-tests.mjs', import.meta.url).href, '--test', '--test-concurrency=1', '--test-timeout=180000', ...files], {
     stdio: 'inherit',
     env: process.env,
   });

@@ -13,8 +13,7 @@ import { Session } from './lib/db.mjs';
 import { createAdmin, createCourse, createObjective, createTeacher, createUser, enrollStudent, linkObserver } from './lib/fixtures.mjs';
 import { before as asBefore, readable, relationsOf } from './lib/same-rows.mjs';
 
-// `s` makes the classes below, and ends other tests' connections. Every test
-// asks on its own (`connect`).
+// `s` makes the classes below. Every test asks on its own connection (`connect`).
 let s;
 let w;
 const call = async (uid, sql, params = []) => (await s.as(uid, `select public.${sql} as r`, params))[0].r;
@@ -25,19 +24,10 @@ before(async () => {
 });
 after(() => s.close());
 
-/**
- * A connection for one test, ended with it. A test that runs out of time is
- * reported, but its code carries on: on a shared connection, the next test's
- * commit would keep its half-done work, triggers switched off included. The
- * database is told to end this one, and undoes what it had open.
- */
+/** A connection for one test (lib/stopped-tests.mjs says what happens to it if time runs out). */
 async function connect(t, name) {
   const mine = await Session.open(`faster-big-class-${name}`);
-  mine.client.on('error', () => {}); // ended below, perhaps in the middle of a question
-  t.after(async () => {
-    await s.query('select pg_terminate_backend($1, 10000)', [mine.pid]);
-    await mine.close().catch(() => {});
-  });
+  t.after(() => mine.close());
   return mine;
 }
 

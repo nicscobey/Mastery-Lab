@@ -6,13 +6,27 @@ import { assertLocalDatabaseUrl } from './env.mjs';
 export const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 export class Session {
-  constructor(client, name, pid) {
+  // The open ones, and (in the database tests only, lib/stopped-tests.mjs) the
+  // test that is asking: it throws for a test that has run out of time.
+  static all = new Set();
+  static asker = () => undefined;
+
+  constructor(client, name, pid, openedBy) {
     this.client = client;
     this.name = name;
     this.pid = pid;
+    this.openedBy = openedBy;
   }
 
   static async open(name) {
+    const openedBy = Session.asker();
+    const { client, pid } = await Session.connect(name);
+    const session = new Session(client, name, pid, openedBy);
+    Session.all.add(session);
+    return session;
+  }
+
+  static async connect(name) {
     // Only ever a database on this machine (embedded, or local Supabase).
     assertLocalDatabaseUrl(process.env.DATABASE_URL);
     const client = new pg.Client({
@@ -32,16 +46,39 @@ export class Session {
       `set lock_timeout = '20s'; set statement_timeout = '60s'; set idle_in_transaction_session_timeout = '30s'`,
     );
     const { rows } = await client.query('select pg_backend_pid() as pid');
-    return new Session(client, name, rows[0].pid);
+    return { client, pid: rows[0].pid };
+  }
+
+  // Has the database end this connection now, whatever it is doing, and undo
+  // what it had open.
+  async end() {
+    Session.all.delete(this);
+    const { client, pid } = this;
+    client.on('error', () => {}); // told that it was ended
+    const other = await Session.connect(`${this.name}-ends`);
+    await other.client.query('select pg_terminate_backend($1, 10000)', [pid]);
+    await Promise.allSettled([client.end(), other.client.end()]);
+  }
+
+  // The same, and opens it again for the tests after this one.
+  async renew() {
+    await this.end();
+    Object.assign(this, await Session.connect(this.name));
+    Session.all.add(this);
+  }
+
+  async ask(sql, params) {
+    Session.asker();
+    return this.client.query(sql, params);
   }
 
   // Starts a transaction. With a user id, the rest of the transaction runs as
   // the "authenticated" role with Supabase-style JWT claims (auth.uid()).
   async begin(uid) {
-    await this.client.query('begin');
+    await this.ask('begin');
     if (uid) {
-      await this.client.query('set local role authenticated');
-      await this.client.query(
+      await this.ask('set local role authenticated');
+      await this.ask(
         `select set_config('request.jwt.claims', $1, true), set_config('request.jwt.claim.sub', $2, true)`,
         [JSON.stringify({ sub: uid, role: 'authenticated' }), uid],
       );
@@ -49,15 +86,15 @@ export class Session {
   }
 
   async query(sql, params = []) {
-    return (await this.client.query(sql, params)).rows;
+    return (await this.ask(sql, params)).rows;
   }
 
   commit() {
-    return this.client.query('commit');
+    return this.ask('commit');
   }
 
   rollback() {
-    return this.client.query('rollback');
+    return this.ask('rollback');
   }
 
   // One complete transaction as an authenticated user.
@@ -79,8 +116,8 @@ export class Session {
     return this.as(null, sql, params);
   }
 
-  close() {
-    return this.client.end();
+  async close() {
+    if (Session.all.delete(this)) await this.client.end();
   }
 }
 
