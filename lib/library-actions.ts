@@ -61,22 +61,13 @@ export async function addFromLibrary(itemId: string, places: Place[]): Promise<A
       }
       unitId = madeUnitId = made.data;
     }
-    const { data, error } = await supabase.rpc("add_lab_activity", { p_course_id: p.courseId, p_unit_id: unitId, p_lab_id: itemId });
+    const { data, error } = await supabase.rpc("add_library_activity", { p_course_id: p.courseId, p_unit_id: unitId, p_lab_id: itemId });
     if (error || typeof data !== "string") {
       // The new unit would be left with nothing in it.
       if (madeUnitId) await supabase.rpc("delete_unit_into", { p_unit_id: madeUnitId, p_into_unit_id: null });
-      problem(error ? explain(error) : TRY_AGAIN);
+      // No error and no id: another page added it in the same moment.
+      problem(error ? explain(error) : "It’s in this class already.");
       continue;
-    }
-    // Added from two pages in the same moment: the first one stays.
-    const both = await supabase.from("activities").select("id").eq("kind", "lab").eq("lab_id", itemId).eq("course_id", p.courseId).is("archived_at", null).order("created_at").order("id");
-    if (both.data && both.data.length > 1 && both.data[0].id !== data) {
-      const { error: kept } = await supabase.rpc("remove_lab_activity", { p_activity_id: data });
-      if (!kept) {
-        if (madeUnitId) await supabase.rpc("delete_unit_into", { p_unit_id: madeUnitId, p_into_unit_id: null });
-        problem("It’s in this class already.");
-        continue;
-      }
     }
     result.added.push({ courseId: p.courseId, activityId: data, madeUnitId });
   }

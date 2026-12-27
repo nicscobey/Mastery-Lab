@@ -48,9 +48,11 @@ can't be added. `/labs/[labId]` stays: leaving a preview goes there.
 - It lists classes the teacher teaches or co-teaches, open, this year's or next's.
 - It arrives as from "Lab here": last in the unit, hidden until it's assigned.
   A message has "See it" and "Undo". Undo also removes a unit made for it.
-- Something already in a class isn't added twice from here.
-- The database checks everything again. No function changed: it uses
-  `create_unit`, `add_lab_activity`, `remove_lab_activity` and `delete_unit_into`.
+- Something already in a class isn't added twice from here, even by two pages in
+  the same moment: `add_library_activity` looks for it while the class is locked.
+  From Units ("Lab here") it can still go in again on purpose.
+- The database checks everything again. The rest uses `create_unit`,
+  `remove_lab_activity` and `delete_unit_into`.
 
 ## 5. The way in from a class
 
