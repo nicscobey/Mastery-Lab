@@ -160,7 +160,7 @@ function Scene(props: LabStageProps) {
       <CameraRig {...props.camera} focus={focus} dof={dof} keepClear={keep ? (salty.targets[keep] ?? null) : null} />
       {props.afterCamera}
       <PickLabel />
-      {salty && <SaltyOnStage cue={salty.cue} quality={props.quality} rich={rich} targets={salty.targets} stand={place?.stand} />}
+      {salty && <SaltyOnStage cue={salty.cue} quality={props.quality} effects={finish} targets={salty.targets} stand={place?.stand} />}
       <ShadowsOnce />
       <LeanEffects composer={composer} />
       <FpsMeter fpsRef={props.fpsRef} />

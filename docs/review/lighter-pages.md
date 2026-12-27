@@ -1,6 +1,6 @@
 # Lighter pages (Dec 26, 2026)
 
-Branch `claude/lighter-pages`, on `main` at `94e83b0c`. No migration. No
+Branch `claude/lighter-pages`, on `main` at `6a9d13c4`. No migration. No
 scoring, grade or permission change: every page shows what it showed before.
 
 The database is small, and pages asked it for the same things many times over,
@@ -62,7 +62,10 @@ When the database stops answering: before, still blank after 75 seconds; now
 - Typecheck and lint: no errors. Unit tests: all pass but "too big, not found,
   and no answer" (`lib/test/safe-fetch.test.ts`), which can't finish on the
   cloud computer's Node 22, on `main` either.
-- Browser checks: CHECKS_HERE
+- Browser checks on a cloud computer, before the newest `main` (which only
+  touches the 3D labs) was merged in: 719 passed, 0 failed. Chromium only, and
+  without the 3D labs. Still to run: GitHub's full checks (Safari's engine and
+  the database suite) and the Mac-only ones.
 
 ## Hand test
 
