@@ -1,6 +1,5 @@
 "use client";
 
-import { useRouter } from "next/navigation";
 import { useId, useState } from "react";
 import { Card } from "@/app/ui/card";
 import { FullEditor } from "@/app/ui/editor/full-editor";
@@ -15,7 +14,6 @@ import { TRY_AGAIN } from "@/lib/db-errors";
  */
 export function ContactForm({ courseId, contact, everywhere, ownDetails, own }: { courseId: string; contact: Contact; everywhere: boolean; ownDetails: string[]; /** Off: a class someone else made, where one set of details serves everywhere. */ own: boolean }) {
   const id = useId();
-  const router = useRouter();
   const [saved, setSaved] = useState<ContactFields>({
     email: contact.email ?? "",
     room: contact.room,
@@ -47,7 +45,6 @@ export function ContactForm({ courseId, contact, everywhere, ownDetails, own }: 
     if ("error" in result) return setProblem(result);
     setSaved(now);
     setDone(true);
-    router.refresh();
   }
   const field = (name: "email" | "room" | "officeHours" | "bookingUrl", label: string, more: React.InputHTMLAttributes<HTMLInputElement> & { hint?: string } = {}) => {
     const { hint, ...rest } = more;

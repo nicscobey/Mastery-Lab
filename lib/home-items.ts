@@ -163,6 +163,7 @@ export const workDate = (w: DatedWork) => (w.kind === "test" ? w.opensAt : w.due
 export type ComingItem = {
   key: string;
   kind: DatedWork["kind"];
+  lesson?: true;
   title: string;
   courseId: string;
   course: string;
@@ -188,7 +189,7 @@ export function comingUp(work: DatedWork[], now: number): ComingItem[] {
     const i = items.get(w.activityId);
     if (!i) {
       items.set(w.activityId, {
-        key: w.activityId, kind: w.kind, title: w.title, courseId: w.courseId, course: w.course, activityId: w.activityId, itemId: w.itemId, testKind: w.testKind,
+        key: w.activityId, kind: w.kind, ...(w.lesson && { lesson: w.lesson }), title: w.title, courseId: w.courseId, course: w.course, activityId: w.activityId, itemId: w.itemId, testKind: w.testKind,
         at, varies: false, periods: [w.period], questions: w.questions, total: w.total, done: w.done,
       });
       continue;

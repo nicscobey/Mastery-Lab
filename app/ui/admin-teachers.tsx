@@ -1,6 +1,8 @@
 "use client";
 
-import { useActionState, useId, useState, useTransition } from "react";
+import { useId, useState } from "react";
+import { useActionState } from "@/app/ui/use-action-state";
+import { useTransition } from "@/app/ui/use-transition";
 import { LocalTime } from "@/app/ui/local-time";
 import { inputClass, primaryButtonClass, secondaryButtonClass } from "@/app/ui/form-styles";
 import { cancelInvite, inviteTeacher, type InviteResult } from "@/lib/admin-actions";

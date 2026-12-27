@@ -1,6 +1,5 @@
 "use client";
 
-import { useRouter } from "next/navigation";
 import { useId, useRef, useState } from "react";
 import { dangerButtonClass, inputClass, primaryButtonClass, secondaryButtonClass, smallSecondaryButtonClass } from "@/app/ui/form-styles";
 import { PopUp } from "@/app/ui/pop-up";
@@ -30,7 +29,6 @@ export function CourseDateButton(props: { courseId: string; unit: { id: string; 
  */
 function DatePopUp({ courseId, unit, periods, date, onClose }: Parameters<typeof CourseDateButton>[0] & { onClose: () => void }) {
   const id = useId();
-  const router = useRouter();
   const [title, setTitle] = useState(date?.title ?? "");
   const [note, setNote] = useState(date?.note ?? "");
   const [days, setDays] = useState<Record<string, string>>(date?.days ?? {});
@@ -68,7 +66,6 @@ function DatePopUp({ courseId, unit, periods, date, onClose }: Parameters<typeof
     const result = await go().catch((): OverviewResult => ({ error: TRY_AGAIN }));
     setBusy(null);
     if ("error" in result) return setProblem(result);
-    router.refresh();
     onClose();
   }
   const save = () => run("save", () => saveCourseDate(courseId, unit.id, date?.id ?? null, { title, note, days: chosen.map((p) => ({ classId: p.id, on: days[p.id] })) }));

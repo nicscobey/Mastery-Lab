@@ -1,12 +1,15 @@
 "use client";
 
 import { EmptyClass } from "@/app/ui/class-start";
+import { BoardProblem } from "@/app/ui/board-problem";
 import { askConfirm } from "@/app/ui/confirm";
 import { KindIcon, KindTag } from "@/app/ui/kind-tag";
 import { MenuLine, MenuWords } from "@/app/ui/menu";
 import { DetailsCaret } from "@/app/ui/caret";
 import Link from "next/link";
-import { useActionState, useId, useOptimistic, useRef, useState, useTransition } from "react";
+import { useId, useOptimistic, useRef, useState } from "react";
+import { useActionState } from "@/app/ui/use-action-state";
+import { useTransition } from "@/app/ui/use-transition";
 import { dangerButtonClass, inputClass, primaryButtonClass, secondaryButtonClass } from "@/app/ui/form-styles";
 import { LocalTime, localInputToIso, useInBrowser } from "@/app/ui/local-time";
 import { MaterialIcon } from "@/app/ui/material-icon";
@@ -458,11 +461,7 @@ export function UnitsBoard({
 
       {adding && <AddPanel setup={setup} adding={adding} itemsIn={(unitId) => (sections.find((x) => x.id === unitId)?.activities ?? []).map((a) => ({ title: a.title }))} onDone={() => setAdding(null)} onSay={(text) => setToast({ text })} />}
 
-      {error && (
-        <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">
-          {error}
-        </p>
-      )}
+      {error && <BoardProblem onClose={() => setError(null)}>{error}</BoardProblem>}
 
       {empty ? (
         !adding && <EmptyClass courseId={courseId} canCopy={setup.canCopy} onNewUnit={() => setAdding({ what: "unit", unitId: null })} />

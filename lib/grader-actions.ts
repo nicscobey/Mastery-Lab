@@ -2,7 +2,7 @@
 
 import { isUuid } from "@/lib/classes";
 import { RELOAD, describe, type DbError } from "@/lib/db-errors";
-import { loadGraderStudent, type GraderStudent } from "@/lib/grader-data";
+import { loadGrade, loadGraderStudent, type GraderGrade, type GraderStudent } from "@/lib/grader-data";
 import { periodZipData, teacherCopyData, type CopyData, type ZipRow } from "@/lib/hand-in/download";
 import { createClient } from "@/lib/supabase/server";
 
@@ -58,15 +58,29 @@ export async function removeHandInMark(id: string): Promise<GraderResult> {
   return error ? { ok: false, error: plain(error) } : { ok: true, value: null };
 }
 
+/**
+ * Saves a score, unless someone else saved it since: then nothing is saved,
+ * and `changed` is the score as it is now. `was`: the version it's kept with,
+ * and when it was last saved as far as this window knows. The look and the save
+ * are two steps, so two saves in the same moment can still pass each other.
+ */
 export async function saveHandInGrade(
   versionId: string,
   rubricPoints: (number | null)[],
   rowComments: string[],
   total: number | null,
   note: string,
-): Promise<GraderResult<{ gradedAt: string | null; /** Grading again isn't finished: the earlier score still stands. */ waiting: boolean }>> {
-  if (!isUuid(versionId)) return { ok: false, error: RELOAD };
+  was: { root: string; at: string | null },
+): Promise<GraderResult<{ gradedAt: string | null; /** Grading again isn't finished: the earlier score still stands. */ waiting: boolean; updatedAt: string | null } | { changed: GraderGrade | null }>> {
+  if (!isUuid(versionId) || !isUuid(was?.root)) return { ok: false, error: RELOAD };
   const supabase = await createClient();
+  let now: GraderGrade | null;
+  try {
+    now = await loadGrade(supabase, was.root);
+  } catch {
+    return { ok: false, error: SAVE_FAILED };
+  }
+  if ((now?.updatedAt ?? null) !== was.at) return { ok: true, value: { changed: now } };
   const { data, error } = await supabase.rpc("grade_hand_in", {
     p_version_id: versionId,
     p_rubric_points: rubricPoints,
@@ -75,8 +89,8 @@ export async function saveHandInGrade(
     p_note: note,
   });
   if (error) return { ok: false, error: plain(error) };
-  const saved = data as { graded_at: string | null; waiting?: boolean };
-  return { ok: true, value: { gradedAt: saved.graded_at, waiting: saved.waiting === true } };
+  const saved = data as { graded_at: string | null; updated_at: string | null; waiting?: boolean };
+  return { ok: true, value: { gradedAt: saved.graded_at, waiting: saved.waiting === true, updatedAt: saved.updated_at ?? null } };
 }
 
 /** One student's own score instead of their group's; null: the group's again. */

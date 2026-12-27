@@ -1,6 +1,7 @@
 "use client";
 
-import { useId, useState, useTransition } from "react";
+import { useId, useState } from "react";
+import { useTransition } from "@/app/ui/use-transition";
 import { newsChanged } from "@/app/ui/news/use-news";
 import type { NewsChoice, NewsKind } from "@/lib/news";
 import { setNewsKind } from "@/lib/news-actions";

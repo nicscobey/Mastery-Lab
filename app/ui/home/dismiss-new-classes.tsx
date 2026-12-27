@@ -1,6 +1,6 @@
 "use client";
 
-import { useTransition } from "react";
+import { useTransition } from "@/app/ui/use-transition";
 import { useInBrowser } from "@/app/ui/local-time";
 import { useToast } from "@/app/ui/toast";
 import { putAwayNote } from "@/lib/class-copy-actions";

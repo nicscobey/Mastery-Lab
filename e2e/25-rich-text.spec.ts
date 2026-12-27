@@ -51,7 +51,7 @@ test("before the page is awake the box can't be typed in, so nothing typed is lo
 test("typing, bold, a list and a link save as you go; students see the same", async ({ page }) => {
   await page.goto("/dev/rich-text");
   await expect(pill(page)).toContainText("✓ Saved automatically");
-  await expect(pill(page)).toContainText("Only you can see this draft");
+  await expect(pill(page)).toContainText("Students can’t see this draft");
   // Typing only works once the page is awake (the box says so with a busy cursor till then).
   await expect(box(page)).toBeEditable();
   await box(page).click();

@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { requireTeacher } from "@/lib/auth";
 import { isUuid } from "@/lib/classes";
 import { RELOAD, saveError } from "@/lib/db-errors";
+import { sameCategories, type KnownCategories } from "@/lib/category-merge";
 import { countGradeChanges } from "@/lib/drop-data";
 import { DEFAULTS_KINDS, MAX_CATEGORIES, type DefaultsKind } from "@/lib/gradebook";
 import { classSettingsPath } from "@/lib/paths";
@@ -31,12 +32,15 @@ export async function saveCategories(
   courseId: string,
   weighted: boolean,
   categories: { id: string | null; name: string; weight: number; start?: number }[],
+  /** The list as this window last knew it: if it changed since, nothing is saved, and `now` is the list as it is. */
+  known: KnownCategories,
   moves: Record<string, string | null> = {},
-): Promise<GradebookResult & { categories?: SavedCategory[]; changes?: number }> {
+): Promise<GradebookResult & { categories?: SavedCategory[]; changes?: number; now?: KnownCategories }> {
   await requireTeacher();
   if (
     !isUuid(courseId) ||
     typeof weighted !== "boolean" ||
+    !Array.isArray(known?.list) ||
     !Array.isArray(categories) ||
     categories.length > MAX_CATEGORIES ||
     categories.some(
@@ -51,6 +55,9 @@ export async function saveCategories(
     return { error: RELOAD, retry: false };
   }
   const supabase = await createClient();
+  const now = await categoriesNow(supabase, courseId);
+  if (!now) return saveError({ message: "" });
+  if (!sameCategories(known, now)) return { now };
   const { data, error } = await supabase.rpc("save_categories", {
     p_course_id: courseId,
     p_weighted: weighted,
@@ -67,6 +74,26 @@ export async function saveCategories(
   }));
   const weights = Object.fromEntries(saved.flatMap((c) => (c.draft === null ? [] : [[c.id, c.draft]])));
   return { ok: true, categories: saved, changes: await weightChanges(supabase, courseId, weights, weighted) };
+}
+
+async function categoriesNow(supabase: Awaited<ReturnType<typeof createClient>>, courseId: string): Promise<KnownCategories | null> {
+  const [course, draft, list, items] = await Promise.all([
+    supabase.from("courses").select("weighted_categories").eq("id", courseId).maybeSingle(),
+    supabase.from("course_weight_drafts").select("weighted").eq("course_id", courseId).maybeSingle(),
+    supabase.from("gradebook_categories").select("id, name, weight, weight_draft").eq("course_id", courseId).order("position"),
+    supabase.from("activities").select("category_id").eq("course_id", courseId).not("category_id", "is", null).limit(5000),
+  ]);
+  if (course.error || draft.error || list.error || items.error || !course.data) return null;
+  return {
+    weighted: Boolean(draft.data?.weighted ?? course.data.weighted_categories),
+    list: list.data.map((c) => ({
+      id: c.id as string,
+      name: c.name as string,
+      weight: Number(c.weight_draft ?? c.weight),
+      used: Number(c.weight),
+      items: items.data.filter((i) => i.category_id === c.id).length,
+    })),
+  };
 }
 
 /** The list is saved by now: a count that can't be made says 0 rather than "Not saved". */

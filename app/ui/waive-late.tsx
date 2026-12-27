@@ -1,6 +1,7 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useState } from "react";
+import { useTransition } from "@/app/ui/use-transition";
 import { setLateWaiver, type WaiverKind } from "@/lib/late-policy-actions";
 
 // Waive the class's late deduction for one student on one item (§8.1), or

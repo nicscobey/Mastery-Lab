@@ -3,7 +3,8 @@
 import { useClassRole } from "@/app/ui/class-role";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useEffect, useId, useLayoutEffect, useRef, useState, useTransition } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import { useTransition } from "@/app/ui/use-transition";
 import { createPortal } from "react-dom";
 import { Caret } from "@/app/ui/caret";
 import { LocalTime, useInBrowser } from "@/app/ui/local-time";

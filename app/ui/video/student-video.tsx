@@ -3,7 +3,8 @@
 import { TextWithLinks } from "@/app/ui/text-with-links";
 import { PageTop } from "@/app/ui/page-top";
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState, useTransition } from "react";
+import { useEffect, useRef, useState } from "react";
+import { useTransition } from "@/app/ui/use-transition";
 import { primaryButtonClass, secondaryButtonClass } from "@/app/ui/form-styles";
 import { LocalTime } from "@/app/ui/local-time";
 import { StudentQuestionPanel, type AnswerState } from "@/app/ui/video/student-question";

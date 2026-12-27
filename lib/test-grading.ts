@@ -61,6 +61,12 @@ export type GradingAnswer = {
 
 export type Grade = { points: number | null; comment: string; rows: RowPoints; rowComments: string[]; own: number | null };
 export type Grades = Record<string, Grade>;
+
+/** The same score, whatever shape its empty rows are kept in. */
+export function sameGrade(a: Grade, b: Grade): boolean {
+  const plain = (g: Grade) => [g.points, g.own, g.comment.trim(), g.rows.some((p) => p !== null) ? g.rows : [], g.rowComments.some((c) => c.trim()) ? g.rowComments.map((c) => c.trim()) : []];
+  return JSON.stringify(plain(a)) === JSON.stringify(plain(b));
+}
 export const gradeKey = (attemptId: string, questionId: string) => `${attemptId}.${questionId}`;
 
 /** Nothing typed, or no file: worth 0 without waiting for the teacher (they can still give points). */

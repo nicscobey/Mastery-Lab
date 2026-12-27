@@ -1,6 +1,7 @@
 "use client";
 
-import { useId, useState, useTransition } from "react";
+import { useId, useState } from "react";
+import { useTransition } from "@/app/ui/use-transition";
 import { primaryButtonClass, secondaryButtonClass } from "@/app/ui/form-styles";
 import { Message } from "@/app/ui/message";
 import { CloseIcon, PopUp } from "@/app/ui/pop-up";

@@ -1,5 +1,6 @@
 "use client";
 
+import { reach } from "@/app/ui/reach";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useId, useRef, useState } from "react";
@@ -81,7 +82,7 @@ export function FindBox({ courseId = null, helper = false, className = "" }: { /
 
   const bringBack = async (row: FindRow) => {
     setBack((b) => ({ ...b, [row.id]: "busy" }));
-    const r = await archiveMaterials(row.courseId, [{ id: row.id, refId: row.refId, kind: row.kind, title: row.title }], false);
+    const r = await reach(archiveMaterials(row.courseId, [{ id: row.id, refId: row.refId, kind: row.kind, title: row.title }], false));
     setBack((b) => ({ ...b, [row.id]: r.error ?? "done" }));
     if (!r.error) load();
   };

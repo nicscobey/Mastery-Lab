@@ -180,6 +180,13 @@ test("6. Dismiss takes work off Home; See all has it, with Put back", async ({ p
   const item = page.getByTestId("to-grade-item").filter({ hasText: "Cell diagram" });
   await item.getByRole("button", { name: "Dismiss Cell diagram" }).click();
   await expect(item).toHaveCount(0);
+  // Undo: back on the page, without a reload.
+  await page.getByTestId("toast").getByRole("button", { name: "Undo" }).click();
+  await expect(page.getByTestId("toast")).toContainText("Undone.");
+  // Not said before the row is there.
+  expect(await item.isVisible()).toBe(true);
+  await item.getByRole("button", { name: "Dismiss Cell diagram" }).click();
+  await expect(item).toHaveCount(0);
   await page.goto("/needs-grading");
   await item.getByRole("button", { name: "Put Cell diagram back" }).click();
   await expect(item.getByRole("button", { name: "Dismiss Cell diagram" })).toBeVisible();

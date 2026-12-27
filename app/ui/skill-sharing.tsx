@@ -1,6 +1,7 @@
 "use client";
 
-import { useActionState, useId } from "react";
+import { useId } from "react";
+import { useActionState } from "@/app/ui/use-action-state";
 import { inputClass, secondaryButtonClass } from "@/app/ui/form-styles";
 import { copySkill, shareSkill, type UnitState } from "@/lib/unit-actions";
 

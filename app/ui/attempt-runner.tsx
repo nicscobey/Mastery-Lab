@@ -3,7 +3,8 @@
 import { ALREADY_ANSWERED } from "@/lib/db-errors";
 import { PageTop } from "@/app/ui/page-top";
 import Link from "next/link";
-import { useCallback, useEffect, useRef, useState, useTransition } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { useTransition } from "@/app/ui/use-transition";
 import { Card as Panel } from "@/app/ui/card";
 import { primaryButtonClass, secondaryButtonClass } from "@/app/ui/form-styles";
 import { QuestionHelp } from "@/app/ui/help/question-help";

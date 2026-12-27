@@ -7,16 +7,19 @@ import { NotesWhileGrading } from "@/app/ui/student-notes";
 import { Message } from "@/app/ui/message";
 import { useGradingNow } from "@/app/ui/grading-now";
 import Link from "next/link";
-import { useCallback, useEffect, useRef, useState, useTransition } from "react";
+import { useCallback, useEffect, useEffectEvent, useRef, useState } from "react";
+import { useTransition } from "@/app/ui/use-transition";
 import type { PDFDocumentProxy } from "pdfjs-dist";
 import { ExcuseButton } from "@/app/ui/excuse-work";
 import { inputClass, primaryButtonClass, secondaryButtonClass, smallSecondaryButtonClass } from "@/app/ui/form-styles";
 import { GraderPage } from "@/app/ui/grader/grader-page";
 import { GroupScores } from "@/app/ui/grader/group-scores";
+import { askConfirm, tell } from "@/app/ui/confirm";
+import { useFollow } from "@/app/ui/use-follow";
 import { useSaver, type SaveState } from "@/app/ui/grader/use-saver";
 import { OwnScore } from "@/app/ui/rubric/own-score";
 import { AllRows, RowsState, ScoreRows } from "@/app/ui/rubric/score-rows";
-import { rowPoints, rowsLeft, rowsSum, takesScore } from "@/lib/rubric";
+import { rowPoints, rowsLeft, rowsSum } from "@/lib/rubric";
 import { LocalTime, useInBrowser } from "@/app/ui/local-time";
 import {
   COLOR_HEX,
@@ -39,7 +42,8 @@ import {
   type RosterStudent,
   type Tool,
 } from "@/lib/grader";
-import { gradedBy, type GraderSetup, type GraderStudent, type SavedComment } from "@/lib/grader-data";
+import type { GraderGrade, GraderSetup, GraderStudent, SavedComment } from "@/lib/grader-data";
+import { finishScore, mergeScores, openScore, takeMerged, type Clash, type Score, type ScoreInput, type ScoreRules } from "@/lib/score-merge";
 import {
   loadGraderStudentAction,
   regradeHandIn,
@@ -65,6 +69,8 @@ import { DOWNLOAD_FAILED, safeFileName, saveFile, teacherCopy } from "@/lib/hand
 const TOOLS: Tool[] = ["select", "comment", "highlight", "draw", "text", "box", "check", "cross"];
 const ZOOMS = [1, 1.25, 1.5, 2];
 type Rotation = 0 | 90 | 180 | 270;
+/** What the score panel holds, to save. `take`: puts in what someone else changed. */
+type Typed = { input: ScoreInput; rules: ScoreRules; take: (sent: ScoreInput, merged: ScoreInput, rules: ScoreRules) => void };
 type Undo = { before: Mark | null; after: Mark | null };
 
 /** The roster in its periods; one group with no name when it's a single period. */
@@ -112,8 +118,15 @@ export function Grader({
   const [turns, setTurns] = useState<Record<number, Rotation>>({});
   const [selected, setSelected] = useState<string | null>(null);
   const [undo, setUndo] = useState<Undo[]>([]);
+  // The score panel starts from what's saved again each time this goes up.
+  const [loads, setLoads] = useState(0);
   const [comments, setComments] = useState<SavedComment[]>(initialComments);
   const { state: saveState, saver } = useSaver();
+  // Back on a page that was left: the list as it is now.
+  useFollow(setup.roster, setRoster, saveState.kind !== "saved");
+  // By hand-in version: the score as it was opened (or last saved) here, and what the panel holds now.
+  const opened = useRef(new Map<string, { at: string | null; input: ScoreInput }>());
+  const typed = useRef(new Map<string, Typed>());
   // Loaded students; a copy older than 45 minutes loads again (its file links last an hour).
   const cache = useRef(new Map<string, { at: number; p: Promise<GraderStudent | null> }>());
   const switchedAt = useRef<number | null>(null);
@@ -133,6 +146,10 @@ export function Grader({
   }, []);
   const pageWidth = Math.round(colWidth * zoom);
 
+  const shownVersion = useRef<string | null>(null);
+  useEffect(() => {
+    shownVersion.current = work?.version.id ?? null;
+  }, [work?.version.id]);
   const docKey = work ? work.version.id : "";
   const [doc, setDoc] = useState<{ key: string; doc: PDFDocumentProxy } | null>(null);
   const [pdfFailed, setPdfFailed] = useState(false);
@@ -174,7 +191,10 @@ export function Grader({
       const had = cache.current.get(key);
       if (had && Date.now() - had.at < 45 * 60_000) return had.p;
       const p = loadGraderStudentAction(assignmentOf(studentId), studentId, versionId);
-      p.catch(() => cache.current.delete(key));
+      p.then(
+        (w) => w && opened.current.delete(w.version.id),
+        () => cache.current.delete(key),
+      );
       cache.current.set(key, { at: Date.now(), p });
       return p;
     },
@@ -245,6 +265,26 @@ export function Grader({
     const key = isNewest ? work.studentId : `${work.studentId}:${work.version.id}`;
     cache.current.set(key, { at: cache.current.get(key)?.at ?? Date.now(), p: Promise.resolve({ ...work, marks }) });
   }, [marks, work]);
+
+  // Next.js keeps this page as it was when it's left. Coming back shows the
+  // student as they're graded now, not as they were then.
+  const left = useRef(false);
+  const comeBack = useEffectEvent(async () => {
+    if (!work || !(await saver.settled())) return;
+    const newest = work.version.id === work.versions[0].id;
+    cache.current.clear();
+    const now = await fetchStudent(work.studentId, newest ? undefined : work.version.id).catch(() => null);
+    if (!now || saver.busy) return;
+    setWork((w) => (w?.studentId === now.studentId ? now : w));
+    setMarks(now.marks);
+    setLoads((n) => n + 1);
+  });
+  useEffect(() => {
+    if (left.current) void comeBack();
+    return () => {
+      left.current = true;
+    };
+  }, []);
 
   const step = useCallback(
     (by: 1 | -1) => {
@@ -341,8 +381,6 @@ export function Grader({
   }, [apply]);
 
   // ---- Score ----
-  // The score panel starts from what's saved again each time this goes up.
-  const [loads, setLoads] = useState(0);
   const startOver = async (change: () => Promise<{ ok: boolean; error?: string }>): Promise<string | null> => {
     if (!work) return null;
     if (!(await saver.settled())) return "Some changes aren't saved yet. Wait for “Saved”, then try again.";
@@ -354,32 +392,71 @@ export function Grader({
     setLoads((n) => n + 1);
     return null;
   };
-  const sendScore: ScoreSave = (next, delay) => {
+  /** A score in `vid`, saved so that only what was changed here goes over what's there. Null: the newer one was kept. */
+  const saveScore = async (vid: string, root: string, whose: string): Promise<{ next: Score; done: boolean } | null> => {
+    for (let tries = 0; tries < 5; tries++) {
+      const sent = typed.current.get(vid)!;
+      const was = opened.current.get(vid)!;
+      const next = finishScore(sent.rules, sent.input);
+      const r = await saveHandInGrade(vid, next.points, next.comments, next.total, next.note, { root, at: was.at });
+      if (!r.ok) throw new Error(r.error);
+      if (!("changed" in r.value)) {
+        opened.current.set(vid, { at: r.value.updatedAt, input: sent.input });
+        return { next, done: r.value.gradedAt !== null && !r.value.waiting };
+      }
+      // Someone else saved this score since it was opened here.
+      const grade = r.value.changed;
+      const now = openScore(grade, handIn);
+      if (now.input.points.length !== sent.input.points.length || now.by.kept !== sent.rules.kept || now.rules.again !== sent.rules.again) {
+        void tell(`${whose} is graded with a changed rubric now, so your last change wasn’t saved. The newest score is on the screen.`);
+        return null;
+      }
+      const { merged, clash } = mergeScores(was.input, sent.input, now.input);
+      if (clash.length && !(await askConfirm({ message: `${clashText(clash, whose)} It was changed in another window, or by another teacher, after you opened it here.`, action: "Save mine over it", stay: "Keep the newer one", danger: true }))) return null;
+      opened.current.set(vid, { at: grade?.updatedAt ?? null, input: now.input });
+      const rules = { ...sent.rules, older: now.rules.older };
+      const here = typed.current.get(vid)!;
+      typed.current.set(vid, { ...here, rules, input: takeMerged(here.input, sent.input, merged) });
+      here.take(sent.input, merged, rules);
+      const after = finishScore(rules, merged);
+      setWork((w) => (w?.version.id === vid ? { ...w, grade: gradeAfter(grade, after) } : w));
+    }
+    throw new Error("Couldn't save. Trying again.");
+  };
+  const sendScore: ScoreSave = (now, delay) => {
     if (!work) return;
     const vid = work.version.id;
     const student = work.studentId;
+    const root = work.root;
     const newest = work.version.id === work.versions[0].id;
     const was = work.grade;
+    const whose = `${name(student)}’s work`;
+    const next = finishScore(now.rules, now.input);
+    if (!opened.current.has(vid)) opened.current.set(vid, { at: was?.updatedAt ?? null, input: openScore(was, handIn).input });
+    typed.current.set(vid, now);
     saver.save(
       `grade:${vid}`,
       async () => {
-        const r = await saveHandInGrade(vid, next.points, next.comments, next.total, next.note);
-        if (!r.ok) throw new Error(r.error);
-        const done = r.value.gradedAt !== null && !r.value.waiting;
+        const saved = await saveScore(vid, root, whose);
+        if (!saved) {
+          // The newer score was kept: this student opens again with it.
+          cache.current.delete(newest ? student : `${student}:${vid}`);
+          opened.current.delete(vid);
+          if (shownVersion.current !== vid) return;
+          await show(student, newest ? undefined : vid);
+          setLoads((n) => n + 1);
+          return;
+        }
+        const { done } = saved;
         if (newest) setRoster((r) => r.map((s) => (s.studentId === student ? { ...s, graded: done } : s)));
         // The kept score is gone, so this student has the new rubric now.
-        if (was?.kept && !was.regrade && !next.done) void startOver(async () => ({ ok: true }));
+        if (was?.kept && !was.regrade && !saved.next.done) void startOver(async () => ({ ok: true }));
         // Graded again: a student's own score has moved to what the work is worth now.
         if (was?.regrade && done && work.group?.members.some((m) => m.own !== null)) void startOver(async () => ({ ok: true }));
       },
       delay,
     );
-    remember({
-      grade: was?.regrade && !next.done
-        ? // Until it's finished, the earlier score is still the one that counts.
-          { ...was, note: next.note, regrade: { points: next.points, comments: next.comments, own_total: next.own } }
-        : { points: next.points, comments: next.comments, total: next.done ? next.total : null, own: next.own, note: next.note, gradedAt: was?.gradedAt ?? null, kept: was?.regrade || !next.done ? null : (was?.kept ?? null), regrade: null },
-    });
+    remember({ grade: gradeAfter(was, next) });
   };
 
   // ---- One student in a group ----
@@ -1089,8 +1166,31 @@ function LateLine({
   );
 }
 
-type Score = { points: (number | null)[]; comments: string[]; total: number | null; /** The teacher's own, over a rubric's. */ own: number | null; note: string; /** Scored all the way: the student is graded. */ done: boolean };
-type ScoreSave = (next: Score, delay: number) => void;
+type ScoreSave = (now: Typed, delay: number) => void;
+
+/** A grade on the screen once `next` is saved. */
+function gradeAfter(was: GraderGrade | null, next: Score): GraderGrade {
+  const updatedAt = was?.updatedAt ?? null;
+  // Until it's finished, the earlier score is still the one that counts.
+  if (was?.regrade && !next.done) return { ...was, note: next.note, regrade: { points: next.points, comments: next.comments, own_total: next.own } };
+  return {
+    points: next.points,
+    comments: next.comments,
+    total: next.done ? next.total : null,
+    own: next.own,
+    note: next.note,
+    gradedAt: was?.gradedAt ?? null,
+    updatedAt,
+    kept: was?.regrade || !next.done ? null : (was?.kept ?? null),
+    regrade: null,
+  };
+}
+
+/** What the teacher is asked about when both changed the same thing. */
+function clashText(clash: Clash[], whose: string): string {
+  const what = clash.includes("score") ? "score" : clash.includes("note") ? "note" : "rubric comments";
+  return `Save over the newer ${what} on ${whose}?`;
+}
 
 /** The score for the version shown: a rubric's rows (number keys work), or one box; then the note. Starts from what's saved. */
 function ScorePanel({
@@ -1123,23 +1223,19 @@ function ScorePanel({
   /** Changes which rubric this student is scored with, then opens them again. */
   startOver: (change: () => Promise<{ ok: boolean; error?: string }>) => Promise<string | null>;
 }) {
-  const [by] = useState(() => gradedBy(work.grade, handIn));
+  const [start] = useState(() => openScore(work.grade, handIn));
+  const { by } = start;
   const { rubric, setsScore, outOf } = by;
-  const [points, setPoints] = useState(by.points);
-  const [comments, setComments] = useState(by.comments);
+  const [points, setPoints] = useState(start.input.points);
+  const [comments, setComments] = useState(start.input.comments);
   const again = work.grade?.regrade != null;
   const byRubric = rubric !== null && setsScore;
   // The teacher's own total: the score itself without a rubric that sets it, else what they gave instead of the rubric's.
-  const [typed, setTyped] = useState<number | null>(() => {
-    if (!work.grade) return null;
-    const { total, own, regrade } = work.grade;
-    if (!byRubric) return total;
-    return regrade ? (regrade.own_total ?? null) : (own ?? (rowsSum(by.points) === total ? null : total));
-  });
+  const [typed, setTyped] = useState(start.input.typed);
   // A total typed over unfinished rows before every row was needed keeps counting, until it's taken back or the rows are done.
-  const [older, setOlder] = useState(() => byRubric && !again && work.grade?.total != null && rowsLeft(rubric, by.points) > 0);
+  const [older, setOlder] = useState(start.rules.older);
   const [totalText, setTotalText] = useState(() => (typed === null ? "" : num(typed)));
-  const [note, setNote] = useState(work.grade?.note ?? "");
+  const [note, setNote] = useState(start.input.note);
   const [error, setError] = useState<string | null>(null);
   const [showAll, setShowAll] = useState(false);
   const [showSelf, setShowSelf] = useState(false);
@@ -1148,16 +1244,21 @@ function ScorePanel({
   const ready = useInBrowser();
   const self = rubric && !by.kept && work.selfScore ? rowPoints(rubric, work.selfScore) : null;
 
-  const send = (part: Partial<{ points: (number | null)[]; comments: string[]; typed: number | null; note: string }>, delay: number) => {
-    const next = { points, comments, typed, note, ...part };
-    const all = rubric !== null && rowsLeft(rubric, next.points) === 0 && (rubric.rows.some((r) => takesScore(rubric, r)) || next.comments.some((c) => c.trim()));
-    const sum = rowsSum(next.points);
-    const total = next.typed ?? (byRubric && all ? sum : null);
-    const still = older && next.typed !== null;
-    if (older && (all || !still)) setOlder(false);
-    // Grading again is finished once every row is scored.
-    const done = byRubric ? all || still : again ? all : total !== null || all;
-    save({ points: next.points, comments: next.comments, total, own: byRubric && !(all && next.typed === sum) ? next.typed : null, note: next.note, done }, delay);
+  const send = (part: Partial<ScoreInput>, delay: number) => {
+    const input = { points, comments, typed, note, ...part };
+    const rules = { rubric, setsScore, older, again, kept: by.kept };
+    if (older && (input.typed === null || (rubric !== null && rowsLeft(rubric, input.points) === 0))) setOlder(false);
+    save({ input, rules, take }, delay);
+  };
+  // Someone else changed this score since it was opened: what they changed shows, and what's typed here stays.
+  const take: Typed["take"] = (sent, merged, rules) => {
+    setPoints((v) => v.map((p, i) => (p === sent.points[i] ? merged.points[i] : p)));
+    setComments((v) => v.map((c, i) => (c === sent.comments[i] ? merged.comments[i] : c)));
+    setNote((v) => (v === sent.note ? merged.note : v));
+    setOlder(rules.older);
+    if (merged.typed === sent.typed) return;
+    setTyped((v) => (v === sent.typed ? merged.typed : v));
+    setTotalText((v) => (v === (sent.typed === null ? "" : num(sent.typed)) ? (merged.typed === null ? "" : num(merged.typed)) : v));
   };
   const setRows = (next: (number | null)[]) => {
     setPoints(next);

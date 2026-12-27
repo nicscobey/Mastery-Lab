@@ -1,6 +1,7 @@
 "use client";
 
-import { useActionState, useId } from "react";
+import { useId } from "react";
+import { useActionState } from "@/app/ui/use-action-state";
 import { redeemInvite } from "@/lib/auth-actions";
 import { useFreshAfterSubmit } from "@/app/ui/use-fresh-after-submit";
 

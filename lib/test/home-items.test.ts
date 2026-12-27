@@ -41,6 +41,11 @@ test("coming up: one row for each item, on its soonest day", () => {
   ]);
 });
 
+test("coming up: a lesson stays a lesson, though its row says lab", () => {
+  const rows = comingUp([work({ activityId: "lesson", kind: "lab", lesson: true, dueAt: iso(20) }), work({ activityId: "lab", kind: "lab", dueAt: iso(21) })], now.getTime());
+  assert.deepEqual(rows.map((r) => [r.key, r.lesson]), [["lesson", true], ["lab", undefined]]);
+});
+
 test("today: periods that meet, and each one's own work", () => {
   const all = [period({}), period({ periodId: "p2", meets: false }), period({ periodId: "p3", hasTimes: false, meets: false })];
   assert.deepEqual(todaysPeriods(all, now).map((p) => p.periodId), ["p1", "p3"]);

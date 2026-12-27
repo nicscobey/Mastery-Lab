@@ -1,10 +1,11 @@
 "use client";
 
+import { reach } from "@/app/ui/reach";
 import Link from "next/link";
 import { useFileUploads } from "@/app/ui/use-file-uploads";
 import type { FileMap } from "@/lib/rich-render";
-import { useRouter } from "next/navigation";
 import { useEffect, useId, useRef, useState } from "react";
+import { useCarefulSave } from "@/app/ui/careful-save";
 import { useLiveSettings, useSetTabStatus } from "@/app/ui/assessment-shell";
 import { Card } from "@/app/ui/card";
 import { CodeLockControl } from "@/app/ui/code-lock-control";
@@ -599,7 +600,6 @@ function DefaultsBar({
   /** On open work: puts the defaults with the changes that wait. */
   hold?: () => void;
 }) {
-  const router = useRouter();
   const toast = useToast();
   const [asking, setAsking] = useState(false);
   const [pending, setPending] = useState(false);
@@ -625,13 +625,12 @@ function DefaultsBar({
             onClick={async () => {
               if (hold) return hold();
               setPending(true);
-              const r = await resetToDefaults(courseId, testId, started);
+              const r = await reach(resetToDefaults(courseId, testId, started));
               setPending(false);
               if (r.error) return setError(r.error);
               setAsking(false);
               setError(null);
               toast({ message: r.message ?? "Back to your course defaults." });
-              router.refresh();
             }}
           >
             {pending ? "Resetting…" : "Reset"}
@@ -664,7 +663,7 @@ function AlsoChange({ courseId, testId, periods, onDone }: { courseId: string; t
         disabled={pending} aria-busy={pending}
         onClick={async () => {
           setPending(true);
-          const r = await copySettingsToPeriods(courseId, testId, periods.map((p) => p.id));
+          const r = await reach(copySettingsToPeriods(courseId, testId, periods.map((p) => p.id)));
           setPending(false);
           if (r.error) return setError(r.error);
           toast({ message: r.message ?? "Updated." });
@@ -709,7 +708,7 @@ function InstructionsField({ courseId, testId, initial, files, disabled }: { cou
   const uploads = useFileUploads(files);
   const hold = useHold(instructionsSpec(initial));
   const [start] = useState(hold.start);
-  const save = useAutosave((html: string) => saveAssessmentSettings(courseId, testId, { instructions_html: html }), { delay: 1000, hold });
+  const save = useAutosave(useCarefulSave("test", courseId, testId, initial), { delay: 1000, hold });
   return (
     <div className="py-4" data-testid="instructions-field">
       {disabled ? (

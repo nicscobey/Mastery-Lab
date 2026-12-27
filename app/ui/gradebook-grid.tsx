@@ -1,13 +1,14 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, useTransition } from "react";
+import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useTransition } from "@/app/ui/use-transition";
 import { askConfirm } from "@/app/ui/confirm";
 import { smallSecondaryButtonClass } from "@/app/ui/form-styles";
 import { GradePanel } from "@/app/ui/grade-panel";
 import { PopUp } from "@/app/ui/pop-up";
 import { useToast } from "@/app/ui/toast";
-import { cellLook, editText, lookText, readTyped, statusFor, STATUS_WORDS, type CellStatusWord } from "@/lib/grade-entry";
+import { cellLook, editText, lookText, percentHint, readTyped, statusFor, STATUS_WORDS, type CellStatusWord } from "@/lib/grade-entry";
 import { enterGrades } from "@/lib/grade-entry-actions";
 import { GradeGrid, type At, type GridData } from "@/lib/grade-grid";
 import { termName } from "@/lib/semesters";
@@ -341,7 +342,7 @@ function Choices({ onPick }: { onPick: (status: CellStatusWord) => void }) {
   return (
     <div ref={box} className="grade-choices" data-testid="grade-choices" onMouseDown={(e) => e.preventDefault()}>
       <p id="grade-help" role={editing.problem ? "alert" : undefined} className={editing.problem ? "font-semibold text-red-800" : "text-slate-600"}>
-        {editing.problem ?? (show.as === "points" && show.worth > 0 ? `Points out of ${Number(show.worth.toFixed(2))}, or a percent like 80%` : "A percent, such as 80")}
+        {editing.problem ?? (show.as === "points" && show.worth > 0 ? `Points out of ${Number(show.worth.toFixed(2))}, or a percent like 80%` : percentHint(editing.text, show.worth))}
       </p>
       {(["excused", "missing", "late"] as const).map((s) => (
         <button key={s} type="button" tabIndex={-1} data-meant={meant === s || undefined} onClick={() => onPick(s)}>
@@ -354,7 +355,7 @@ function Choices({ onPick }: { onPick: (status: CellStatusWord) => void }) {
 }
 
 const SHORTCUTS: [string[], string][] = [
-  [["0–9"], "Type a score, such as 8, 8/10 or 80%"],
+  [["0–9"], "Type a score, such as 8/10 or 80%. A number alone is in what Grades shows: points, or percents"],
   [["EX", "MI", "LA"], "Excused, Missing, Late"],
   [["Enter"], "Change the score; again to save and go down"],
   [["Tab"], "Save and go right"],

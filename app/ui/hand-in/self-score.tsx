@@ -1,7 +1,8 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState, useTransition } from "react";
+import { useState } from "react";
+import { useTransition } from "@/app/ui/use-transition";
 import { primaryButtonClass, smallSecondaryButtonClass } from "@/app/ui/form-styles";
 import { Tick, RubricToPick } from "@/app/ui/rubric/view";
 import { sendSelfScore } from "@/lib/hand-in-student-actions";

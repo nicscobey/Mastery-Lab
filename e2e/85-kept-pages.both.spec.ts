@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { closeTour, saveChanges } from "./helpers";
+import { acceptConfirm, closeTour, saveChanges } from "./helpers";
 import { seedNumberClass, type NumberClass } from "./number-seed";
 import { seed } from "./seed-data";
 
@@ -133,7 +133,7 @@ test("5. a box ticked just before leaving is saved too", async ({ page }) => {
   await expect(page.getByTestId("show-with").getByRole("checkbox", { name: /Molarity practice/ })).toBeChecked();
 });
 
-test("6. a passage: left by accident it comes back; saved, the next new one starts empty", async ({ page }) => {
+test("6. a passage: leaving asks; left, or saved, the next new one starts empty", async ({ page }) => {
   const skill = `/classes/${c.courseId}/skills/${c.skillId}`;
   await page.goto(skill);
   await closeTour(page);
@@ -141,16 +141,28 @@ test("6. a passage: left by accident it comes back; saved, the next new one star
     await page.getByRole("link", { name: /passage/i }).first().click();
     await expect(page.getByTestId("passage-form").filter({ visible: true })).toBeVisible();
   };
+  const title = page.getByLabel("Title").filter({ visible: true });
+  const cancel = page.getByRole("link", { name: "Cancel" }).filter({ visible: true });
   await open();
   await add(page, "passage-editor", "A table of reaction rates.");
-  await page.getByRole("link", { name: "Cancel" }).filter({ visible: true }).click();
+  await cancel.click();
+  await expect(page.getByTestId("confirm")).toContainText("What you wrote is lost.");
+  await page.getByTestId("confirm").getByRole("button", { name: "Keep writing" }).click();
+  await expect(editor(page, "passage-editor")).toContainText("A table of reaction rates.");
+  await cancel.click();
+  await acceptConfirm(page, /^Leave without saving this passage\?/);
   await expect(page).toHaveURL(new RegExp(`${skill}$`));
   await open();
-  await expect(editor(page, "passage-editor")).toContainText("A table of reaction rates.");
-  await page.getByLabel("Title").filter({ visible: true }).fill("Rates");
+  await expect(editor(page, "passage-editor")).toHaveText("");
+  // Nothing written: nothing asked.
+  await cancel.click();
+  await expect(page).toHaveURL(new RegExp(`${skill}$`));
+  await open();
+  await add(page, "passage-editor", "A table of reaction rates.");
+  await title.fill("Rates");
   await page.getByRole("button", { name: "Save passage" }).filter({ visible: true }).click();
   await expect(page).toHaveURL(/#passage-/);
   await open();
-  await expect(page.getByLabel("Title").filter({ visible: true })).toHaveValue("");
+  await expect(title).toHaveValue("");
   await expect(editor(page, "passage-editor")).toHaveText("");
 });

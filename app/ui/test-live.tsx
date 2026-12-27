@@ -1,5 +1,6 @@
 "use client";
 
+import { reach } from "@/app/ui/reach";
 import { useClassRole } from "@/app/ui/class-role";
 import { askConfirm } from "@/app/ui/confirm";
 import Link from "next/link";
@@ -913,7 +914,7 @@ function CloseNowBar({
     setError(null);
     if (!(await askCloseNow(p.id, label, kindWord, inProgress(p.id)))) return;
     setBusy(p.id);
-    const r = await closeTestPeriodNow(courseId, p.id);
+    const r = await reach(closeTestPeriodNow(courseId, p.id));
     setBusy(null);
     if (r?.error) setError(r.error);
     else onClosed();

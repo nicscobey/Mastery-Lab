@@ -1,8 +1,10 @@
 "use client";
 
+import { reach } from "@/app/ui/reach";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useId, useRef, useState, useTransition } from "react";
+import { useId, useRef, useState } from "react";
+import { useTransition } from "@/app/ui/use-transition";
 import { inputClass, primaryButtonClass, secondaryButtonClass } from "@/app/ui/form-styles";
 import { useInBrowser } from "@/app/ui/local-time";
 import { Message } from "@/app/ui/message";
@@ -41,7 +43,7 @@ export function NewClassesTable({ year, teachers, start, quarters, checking }: {
       return;
     }
     go(async () => {
-      const r = await makeClasses(year, lines.map(({ name, teacherId, periods, meets, subject }) => ({ name, teacherId, periods, meets, subject })));
+      const r = await reach(makeClasses(year, lines.map(({ name, teacherId, periods, meets, subject }) => ({ name, teacherId, periods, meets, subject }))));
       if (r.error) return setError(r.error);
       router.push(`/admin/classes?year=${year}&made=${r.data?.made ?? 0}`);
     });

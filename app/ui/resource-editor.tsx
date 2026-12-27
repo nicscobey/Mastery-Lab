@@ -2,7 +2,10 @@
 
 import { SeeAsStudent } from "@/app/ui/see-as-student";
 import Link from "next/link";
-import { useId, useState, useTransition, type ReactNode } from "react";
+import { useId, useState, type ReactNode } from "react";
+import { useTransition } from "@/app/ui/use-transition";
+import { useFollow } from "@/app/ui/use-follow";
+import { useCarefulSave } from "@/app/ui/careful-save";
 import { FullEditor } from "@/app/ui/editor/full-editor";
 import { plainSpec, useHold, type FieldSpec } from "@/app/ui/open-work";
 import { textChange } from "@/lib/open-work";
@@ -81,11 +84,13 @@ function Inner(props: Parameters<typeof ResourceEditor>[0]) {
   const [shown, setShown] = useState(props.visible);
   const [visibleError, setVisibleError] = useState<string | null>(null);
   const [pending, start] = useTransition();
+  // It can be shown or hidden on Units and Materials too.
+  useFollow(props.visible, setShown, pending);
   const uploads = useFileUploads(props.files);
   const holdTitle = useHold(textSpec("title", props.title));
   const holdBody = useHold(textSpec("html", props.html));
   const titleSave = useAutosave((t: string) => saveResource(courseId, resourceId, { title: t }), { delay: 600, hold: holdTitle });
-  const bodySave = useAutosave((h: string) => saveResource(courseId, resourceId, { html: h }), { delay: 1000, hold: holdBody });
+  const bodySave = useAutosave(useCarefulSave("resource", courseId, resourceId, props.html), { delay: 1000, hold: holdBody });
   const [titleText, setTitleText] = useState(holdTitle.start);
   const [startHtml] = useState(holdBody.start);
   const titleId = useId();
@@ -129,7 +134,7 @@ function Inner(props: Parameters<typeof ResourceEditor>[0]) {
             >
               Resource · {shown ? "Visible" : "Draft"}
             </span>
-            <SaveStatusPill audience={"Only you can see this draft"} />
+            <SaveStatusPill audience={"Students can’t see this draft"} />
           </div>
           <div className="flex shrink-0 flex-wrap items-center gap-2">
             <Link href={previewHref} className={secondaryButtonClass} data-testid="resource-preview">

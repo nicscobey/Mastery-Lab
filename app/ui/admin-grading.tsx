@@ -1,5 +1,6 @@
 "use client";
 
+import { reach } from "@/app/ui/reach";
 import { useId, useRef, useState } from "react";
 import { Card } from "@/app/ui/card";
 import { inputClass, primaryButtonClass, secondaryButtonClass, smallSecondaryButtonClass } from "@/app/ui/form-styles";
@@ -72,7 +73,7 @@ export function AdminGradingSection({ grading, rules }: { grading: AdminGrading;
                 disabled={!ready || !adding || busy}
                 onClick={async () => {
                   setBusy(true);
-                  const r = await saveGradingDraft(adding, {});
+                  const r = await reach(saveGradingDraft(adding, {}));
                   setBusy(false);
                   setError(r.error ?? null);
                   if (!r.error) setAdding("");
@@ -111,7 +112,7 @@ function OwnClass({ cls, school, rules }: { cls: GradingClass; school: Letters; 
           disabled={busy}
           onClick={async () => {
             setBusy(true);
-            const r = await clearCourseGrading(cls.id);
+            const r = await reach(clearCourseGrading(cls.id));
             setBusy(false);
             setError(r.error ?? null);
           }}

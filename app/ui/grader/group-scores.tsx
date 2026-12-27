@@ -1,6 +1,7 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useState } from "react";
+import { useTransition } from "@/app/ui/use-transition";
 import { smallSecondaryButtonClass } from "@/app/ui/form-styles";
 import { num, parseScore } from "@/lib/grader";
 import type { GroupMember } from "@/lib/grader-data";

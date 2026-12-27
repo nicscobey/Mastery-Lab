@@ -1,7 +1,9 @@
 "use client";
 
+import { reach } from "@/app/ui/reach";
 import Link from "next/link";
 import { useCallback, useId, useRef, useState } from "react";
+import { useFollow } from "@/app/ui/use-follow";
 import { Card } from "@/app/ui/card";
 import { DropInput, DropsWaiting, useDrops } from "@/app/ui/drop-lowest";
 import { CodeLockControl } from "@/app/ui/code-lock-control";
@@ -42,6 +44,7 @@ import { PointsBackField } from "@/app/ui/points-back";
 import { toDays, toShare, type PointsBackDays, type PointsBackShare } from "@/lib/after-score";
 import { CALCULATOR_CHOICES } from "@/lib/assessment-page";
 import { applyDefaultsToDrafts, applyWeights, saveCategories, saveCourseDefaults, undoWeights, type SavedCategory } from "@/lib/gradebook-actions";
+import { mergeCategories, type CategoryRow, type KnownCategories } from "@/lib/category-merge";
 import type { GameSettings } from "@/lib/game-settings";
 import type { GradebookSettings } from "@/lib/gradebook-data";
 import type { LatePolicyState } from "@/lib/late-policy";
@@ -178,7 +181,12 @@ export function ClassSettings({
 // Gradebook categories (§9.1) ----------------------------------------------------
 
 /** `weight`: as typed. `used`: the one grades use; a row not saved yet starts at it. */
-type Row = { key: number; id: string | null; name: string; weight: string; used: number; items: number };
+type Row = CategoryRow;
+
+const knownFrom = (s: GradebookSettings): KnownCategories => ({
+  weighted: s.weightedDraft ?? s.weighted,
+  list: s.categories.map((c) => ({ id: c.id, name: c.name, weight: c.weightDraft ?? c.weight, used: c.weight, items: c.items })),
+});
 
 const toSave = (rows: Row[]) =>
   rows.map((r) => ({ id: r.id, name: r.name.trim().replace(/\s+/g, " "), weight: parseWeight(r.weight) ?? 0, ...(r.id === null ? { start: r.used } : {}) }));
@@ -210,9 +218,33 @@ function Categories({
   const [removing, setRemoving] = useState<Row | null>(null);
   const [focusKey, setFocusKey] = useState<number | null>(null);
 
-  const autosave = useAutosave(async ({ rows: sent, weighted: w }: { rows: Row[]; weighted: boolean }) => {
-    const result = await saveCategories(courseId, w, toSave(sent));
+  // The list as this window last knew it to be saved.
+  const known = useRef(knownFrom(settings));
+  const isNow = (w: boolean, saved: SavedCategory[]) => {
+    known.current = { weighted: w, list: saved.map((c) => ({ id: c.id, name: c.name, weight: c.draft ?? c.weight, used: c.weight, items: 0 })) };
+  };
+  /** It changed in another window: that shows here too, under what was typed here. */
+  const putIn = (sent: Row[], w: boolean, now: KnownCategories) => {
+    const was = known.current;
+    known.current = now;
+    const keys = Object.fromEntries(now.list.map((c) => [c.id, nextKey.current++]));
+    const switched = w === was.weighted ? now.weighted : w;
+    setRows((cur) => mergeCategories(was.list, cur, now.list, keys));
+    setWeighted((cur) => (cur === w ? switched : cur));
+    onSaved(now.list.map((c) => ({ id: c.id, name: c.name, weight: c.used, draft: c.weight === c.used ? null : c.weight })));
+    toast({ message: "The categories were changed in another window. Those changes are here now too." });
+    return { rows: mergeCategories(was.list, sent, now.list, keys), weighted: switched };
+  };
+
+  const autosave = useAutosave(async (typed: { rows: Row[]; weighted: boolean }) => {
+    let { rows: sent, weighted: w } = typed;
+    let result = await reach(saveCategories(courseId, w, toSave(sent), known.current));
+    for (let tries = 0; result.now && tries < 4; tries++) {
+      ({ rows: sent, weighted: w } = putIn(sent, w, result.now));
+      result = await reach(saveCategories(courseId, w, toSave(sent), result.now));
+    }
     if (result.error || !result.categories) return { error: result.error ?? "Couldn't save.", retry: result.retry };
+    isNow(w, result.categories);
     // New rows get their ids, by position in what was sent.
     const ids = new Map(sent.map((r, i) => [r.key, result.categories![i]?.id]));
     setRows((cur) => cur.map((r) => (r.id === null && ids.get(r.key) ? { ...r, id: ids.get(r.key)! } : r)));
@@ -222,12 +254,30 @@ function Categories({
     onSaved(result.categories);
   });
 
+  // Back on this page after categories came or went elsewhere (a Canvas import): the
+  // whole list saves together, so an old one would undo that.
+  const fromServer = settings.categories.map((c) => c.id).sort();
+  useFollow(
+    fromServer,
+    () => {
+      known.current = knownFrom(settings);
+      const start = nextKey.current;
+      nextKey.current += settings.categories.length;
+      setRows(settings.categories.map((c, i) => ({ key: start + i, id: c.id, name: c.name, weight: String(c.weightDraft ?? c.weight), used: c.weight, items: c.items })));
+    },
+    autosave.state === "saving" || autosave.state === "error" || autosave.state === "failed" || rows.some((r) => r.id === null) || fromServer.join() === rows.map((r) => r.id).sort().join(),
+  );
+
   const drops = useDrops(courseId, settings.categories, dropChanges, rows.flatMap((r) => (r.id ? [r.id] : [])));
   const problem = categoryProblem(rows);
   const newWeight = (r: Row) => parseWeight(r.weight) !== null && parseWeight(r.weight) !== r.used;
   const waiting = rows.length > 0 && (weighted !== usedWeighted || rows.some(newWeight));
   // Leaving without using them lets them go; if the browser closes first, they're here next time.
-  const letGo = useCallback(() => void undoWeights(courseId).catch(() => {}), [courseId]);
+  const letGo = useCallback(() => {
+    void undoWeights(courseId).then((r) => {
+      if (!r.error) known.current = { weighted: usedWeighted, list: known.current.list.map((c) => ({ ...c, weight: c.used })) };
+    }, () => {});
+  }, [courseId, usedWeighted]);
   useReportSaving(waiting ? "waiting" : "idle", waiting ? letGo : undefined);
   /** "Use these weights", or Cancel. Every change is saved by then, so this is only about which weights grades use. */
   const settle = async (which: "apply" | "undo") => {
@@ -236,6 +286,10 @@ function Categories({
     const r = await (which === "apply" ? applyWeights(courseId) : undoWeights(courseId)).catch(() => ({ error: "Couldn't reach STEMwise. Check your connection, then try again." }));
     setSettling(null);
     if (r.error) return setSettleError(r.error);
+    known.current =
+      which === "apply"
+        ? { ...known.current, list: known.current.list.map((c) => ({ ...c, used: c.weight })) }
+        : { weighted: usedWeighted, list: known.current.list.map((c) => ({ ...c, weight: c.used })) };
     if (which === "apply") {
       setRows((cur) => cur.map((x) => ({ ...x, used: parseWeight(x.weight) ?? x.used })));
       setUsedWeighted(weighted);
@@ -490,12 +544,17 @@ function Categories({
             onCancel={() => setRemoving(null)}
             onRemove={async (target) => {
               const keep = rows.filter((r) => r.key !== removing.key);
-              const result = await saveCategories(
+              const result = await reach(saveCategories(
                 courseId,
                 weighted,
                 toSave(keep),
+                known.current,
                 { [removing.id!]: target },
-              );
+              ));
+              if (result.now) {
+                putIn(rows, weighted, result.now);
+                return "The categories were just changed in another window. Look at the list, then try again.";
+              }
               if (result.error || !result.categories) return result.error ?? "Couldn't remove it.";
               const moved = target ? keep.find((r) => r.id === target) : null;
               setRows(
@@ -505,6 +564,7 @@ function Categories({
                   items: r.key === moved?.key ? r.items + removing.items : r.items,
                 })),
               );
+              isNow(weighted, result.categories);
               setChanges(result.changes ?? 0);
               onSaved(result.categories);
               setRemoving(null);
@@ -1169,7 +1229,7 @@ function ApplyToDrafts({ courseId, kind, count }: { courseId: string; kind: Defa
             disabled={pending} aria-busy={pending}
             onClick={async () => {
               setPending(true);
-              const result = await applyDefaultsToDrafts(courseId, kind);
+              const result = await reach(applyDefaultsToDrafts(courseId, kind));
               setPending(false);
               if (result.error) return setError(result.error);
               setAsking(false);

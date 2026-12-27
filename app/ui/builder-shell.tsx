@@ -154,7 +154,7 @@ export function BuilderShell({
     if (url.search !== before) window.history.replaceState(window.history.state, "", url);
   }, [tab, statuses]);
 
-  const audience = assigned > 0 ? "Students can't open it yet" : "Only you can see this draft";
+  const audience = assigned > 0 ? "Students can't open it yet" : "Students can’t see this draft";
   const index = tabs.indexOf(tab);
 
   return (

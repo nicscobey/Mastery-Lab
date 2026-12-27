@@ -1,7 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useId, useMemo, useRef, useState, useTransition } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { useTransition } from "@/app/ui/use-transition";
 import { Card } from "@/app/ui/card";
 import { useImportPictures } from "@/app/ui/course-import-pictures";
 import { inputClass, primaryButtonClass, secondaryButtonClass } from "@/app/ui/form-styles";

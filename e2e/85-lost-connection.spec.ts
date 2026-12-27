@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { closeTour } from "./helpers";
-import { seedNumberClass, type NumberClass } from "./number-seed";
+import { runOutOfTime, seedNumberClass, type NumberClass } from "./number-seed";
 import { authFile, seed } from "./seed-data";
 
 // The connection drops for a moment, or the server doesn't answer, while a
@@ -97,6 +97,26 @@ test("3. Submit with an answer that hasn't saved: it says so, hands nothing in, 
   await page.context().setOffline(false);
   await submit(page);
   await expect(page.getByTestId("test-done")).toBeVisible();
+});
+
+test("5. time runs out while the connection is down: the last page says which answer may not have saved; closing before that asks", async ({ page }) => {
+  await start(page, "late");
+  await paperDone(page);
+  await expect(status(page)).toHaveText("Saved · 1 of 4 answered");
+  await page.context().setOffline(true);
+  await pick(page, "mol/L");
+  const number = (await question(page, "Which unit").getByRole("heading").innerText()).match(/\d+/)![0];
+  await expect(page.getByTestId("save-failing")).toBeVisible({ timeout: 20_000 });
+  const asked = page.waitForEvent("dialog");
+  await page.close({ runBeforeUnload: true });
+  const dialog = await asked;
+  expect(dialog.type()).toBe("beforeunload");
+  await dialog.dismiss();
+
+  await runOutOfTime(quiz.late.periodQuizId!);
+  await page.context().setOffline(false);
+  await expect(page.getByTestId("test-done")).toBeVisible({ timeout: 45_000 });
+  await expect(page.getByTestId("late-answers")).toContainText(`Your last answer to question ${number} may not have saved`);
 });
 
 test.describe("practice", () => {

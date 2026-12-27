@@ -1,7 +1,9 @@
 "use client";
 
 import Link from "next/link";
-import { useState, useTransition } from "react";
+import { useState } from "react";
+import { useTransition } from "@/app/ui/use-transition";
+import { useCarefulSave } from "@/app/ui/careful-save";
 import { FullEditor } from "@/app/ui/editor/full-editor";
 import { primaryButtonClass, secondaryButtonClass } from "@/app/ui/form-styles";
 import { holdFor, onOff, useHold, useOpenWork, type FieldSpec } from "@/app/ui/open-work";
@@ -11,7 +13,7 @@ import { useFileUploads } from "@/app/ui/use-file-uploads";
 import { SyllabusBlocks } from "@/app/ui/syllabus-blocks";
 import type { FileMap } from "@/lib/rich-render";
 import type { Syllabus } from "@/lib/syllabus";
-import { saveSyllabus, setSyllabusOptions, type SyllabusOptions } from "@/lib/syllabus-actions";
+import { setSyllabusOptions, type SyllabusOptions } from "@/lib/syllabus-actions";
 
 // The Syllabus tab for the teacher (R4): the text in the Full editor, Show
 // to students, and switches for the blocks STEMwise fills in. The blocks
@@ -58,7 +60,7 @@ function Inner(props: Parameters<typeof SyllabusEditor>[0]) {
     lines: (was, now) => textChange("Text", was, now),
   });
   const [startHtml] = useState(holdBody.start);
-  const body = useAutosave((h: string) => saveSyllabus(courseId, h), { delay: 1000, hold: holdBody });
+  const body = useAutosave(useCarefulSave("syllabus", courseId, courseId, syllabus.html), { delay: 1000, hold: holdBody });
 
   const toggle = () => {
     const next = !shown;
@@ -80,7 +82,7 @@ function Inner(props: Parameters<typeof SyllabusEditor>[0]) {
           >
             Syllabus · {shown ? "Visible" : "Draft"}
           </span>
-          <SaveStatusPill audience={"Only you can see this draft"} />
+          <SaveStatusPill audience={"Students can’t see this draft"} />
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <Link href={props.printHref} className={secondaryButtonClass} data-testid="syllabus-preview">

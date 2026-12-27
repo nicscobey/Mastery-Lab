@@ -1,6 +1,7 @@
 "use client";
 
-import { useActionState, useId } from "react";
+import { useId } from "react";
+import { useActionState } from "@/app/ui/use-action-state";
 import { inputClass, primaryButtonClass } from "@/app/ui/form-styles";
 import { redeemHandInPhoneCode } from "@/lib/hand-in-phone-actions";
 

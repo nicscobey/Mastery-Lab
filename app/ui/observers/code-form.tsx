@@ -1,6 +1,7 @@
 "use client";
 
-import { useActionState, useId } from "react";
+import { useId } from "react";
+import { useActionState } from "@/app/ui/use-action-state";
 import { addWithCode, openCode, type CodeState } from "@/lib/join-actions";
 
 /** Types the code from a letter or message: on /join it opens the invitation; `add` puts its students on the account that's signed in. */

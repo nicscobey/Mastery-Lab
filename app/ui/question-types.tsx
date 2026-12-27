@@ -112,7 +112,7 @@ export function KindField({ kind, onChange, startOpen = false, practice = false 
           {KIND_LABEL[kind]}
           <Caret />
         </button>
-        <span className="text-sm text-slate-600">Changing it keeps your question.</span>
+        <span className="text-sm text-slate-600">Changing it keeps your question. Until you save, you can change it back and your answers are still there.</span>
       </div>
       {open && (
         <KindChooser

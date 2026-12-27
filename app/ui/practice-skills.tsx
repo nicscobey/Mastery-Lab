@@ -1,5 +1,6 @@
 "use client";
 
+import { reach } from "@/app/ui/reach";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useId, useState } from "react";
@@ -99,7 +100,7 @@ export function PracticeSkills({
     toast({
       message: added.draft ? `Draft saved in ${skill?.title ?? "the skill"}.` : `Added to ${skill?.title ?? "the skill"}.`,
       undo: async () => {
-        const gone = await questionAction("delete", added.questionId, added.skillId, courseId);
+        const gone = await reach(questionAction("delete", added.questionId, added.skillId, courseId));
         // Already given to a student: it leaves practice instead.
         return gone?.error ? questionAction("archive", added.questionId, added.skillId, courseId) : gone;
       },

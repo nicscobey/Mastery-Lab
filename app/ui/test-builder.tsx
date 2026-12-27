@@ -2,7 +2,8 @@
 
 import { plainText } from "@/lib/question-pictures";
 import Link from "next/link";
-import { useEffect, useId, useRef, useState, useTransition } from "react";
+import { useEffect, useId, useRef, useState } from "react";
+import { useTransition } from "@/app/ui/use-transition";
 import { inputClass, primaryButtonClass, secondaryButtonClass } from "@/app/ui/form-styles";
 import { PopUp } from "@/app/ui/pop-up";
 import { QuestionEditor } from "@/app/ui/question-editor";
@@ -117,12 +118,19 @@ export function TestQuestions({
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
 
+  // The list on screen now, for an Undo pressed later too.
+  const latest = useRef(items);
+  useEffect(() => {
+    latest.current = items;
+  });
   const save = (next: BuilderItem[]) => {
+    // The list this change was made on. One added elsewhere since stays (lib/keep-newer.ts).
+    const was = latest.current;
     setItems(next);
     setError(null);
     if (hold.put(next)) return;
     startTransition(async () => {
-      const result = await saveTestItems(courseId, testId, next);
+      const result = await saveTestItems(courseId, testId, next, was);
       if (result?.error) {
         setError(result.error);
         setItems(base);
@@ -153,11 +161,6 @@ export function TestQuestions({
     setAdding(null);
     setFresh(more.map(itemKey));
   };
-  // Undo for a question just written: off the list, whatever the list is by then.
-  const latest = useRef(items);
-  useEffect(() => {
-    latest.current = items;
-  });
   const onMade = (question: { id: string; prompt: string; points: number }, again: boolean, problem?: string) => {
     written.current = question;
     setJustWritten(question);

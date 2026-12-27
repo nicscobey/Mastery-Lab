@@ -1,9 +1,13 @@
 "use client";
 
 import Link from "next/link";
-import { useActionState, useId, useState } from "react";
+import { useCallback, useId, useState } from "react";
+import { useActionState } from "@/app/ui/use-action-state";
+import { askConfirm } from "@/app/ui/confirm";
 import { FullEditor } from "@/app/ui/editor/full-editor";
 import { inputClass, primaryButtonClass, secondaryButtonClass } from "@/app/ui/form-styles";
+import { useLeaving } from "@/app/ui/save-changes";
+import { useFreshAfterSubmit } from "@/app/ui/use-fresh-after-submit";
 import { savePassage } from "@/lib/passage-actions";
 import { skillPath } from "@/lib/paths";
 
@@ -13,23 +17,39 @@ import { skillPath } from "@/lib/paths";
  * §1a). A passage students have been given keeps its text for them: saving a
  * change makes a new version for the questions nobody has been given yet.
  */
-export function PassageEditor({
-  courseId,
-  objectiveId,
-  passage,
-}: {
+export function PassageEditor(props: PassageProps) {
+  const { generation, markSubmitted } = useFreshAfterSubmit();
+  return <PassageFields key={generation} {...props} onSubmit={markSubmitted} onLeave={markSubmitted} />;
+}
+
+type PassageProps = {
   courseId: string;
   objectiveId: string;
   passage: { id: string; title: string; html: string; frozen: boolean } | null;
-}) {
+};
+
+function PassageFields({ courseId, objectiveId, passage, onSubmit, onLeave }: PassageProps & { onSubmit: () => void; onLeave: () => void }) {
   const id = useId();
   const [state, action, pending] = useActionState(savePassage, undefined);
   const [html, setHtml] = useState(passage?.html ?? "");
   // Kept in state: a refused save resets the form, and the title must stay.
   const [title, setTitle] = useState(passage?.title ?? "");
+  const [written, setWritten] = useState(false);
+  const isNew = passage === null;
+  const ask = useCallback(async () => {
+    const go = await askConfirm({
+      message: isNew ? "Leave without saving this passage? What you wrote is lost." : "Leave without saving? What you changed in this passage is lost.",
+      action: "Leave",
+      stay: "Keep writing",
+    });
+    // Lost, as it said: coming back to this page starts over.
+    if (go) onLeave();
+    return go;
+  }, [isNew, onLeave]);
+  useLeaving(written && !pending, ask);
 
   return (
-    <form action={action} className="space-y-5" data-testid="passage-form">
+    <form action={action} onSubmit={onSubmit} onInput={() => setWritten(true)} className="space-y-5" data-testid="passage-form">
       <input type="hidden" name="course" value={courseId} />
       <input type="hidden" name="objectiveId" value={objectiveId} />
       <input type="hidden" name="passageId" value={passage?.id ?? ""} />

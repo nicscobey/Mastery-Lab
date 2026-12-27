@@ -3,7 +3,8 @@
 import type { EndedClass } from "@/lib/student-pages-data";
 import { PageTop } from "@/app/ui/page-top";
 import { useRouter } from "next/navigation";
-import { useEffect, useId, useRef, useState, useTransition } from "react";
+import { useEffect, useId, useRef, useState } from "react";
+import { useTransition } from "@/app/ui/use-transition";
 import { primaryButtonClass, secondaryButtonClass } from "@/app/ui/form-styles";
 import { FeedbackView, scoreText } from "@/app/ui/hand-in/feedback";
 import { SelfScore } from "@/app/ui/hand-in/self-score";
@@ -494,7 +495,6 @@ function Draft({ handIn, studentId, handedInBefore }: { handIn: MyHandIn; studen
         lost.current = r.error === LOST;
         return;
       }
-      router.refresh();
     });
   };
 
@@ -845,7 +845,6 @@ function Receipt({ handIn, version, closed, earlier }: { handIn: MyHandIn; versi
                 setError(null);
                 const r = await startHandInAgain(handIn.assignmentId).catch(() => ({ error: LOST }));
                 if (r.error) setError(r.error);
-                else router.refresh();
               })
             }
             data-testid="hand-in-again"
