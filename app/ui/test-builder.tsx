@@ -28,7 +28,7 @@ import {
   totalPoints,
   type BuilderItem,
 } from "@/lib/test-rules";
-import { getSkillQuestions } from "@/lib/skill-questions-actions";
+import { RELOAD, SIGNED_OUT } from "@/lib/db-errors";
 import type { BuilderQuestion, BuilderSkill, PoolQuestion, SkillQuestion } from "@/lib/tests";
 import { canDraw, drawGroups, poolSize } from "@/lib/passage-draw";
 
@@ -554,6 +554,20 @@ function SkillSelect({
 type OnSkill = (skillId: string, questions: SkillQuestion[]) => void;
 
 /** The skill chosen in a pop-up, and its questions: read each time it's chosen, since they can change in another tab. */
+/** Read with fetch, not a server action: those wait in line, and a slow list would hold up saving. */
+async function readSkill(courseId: string, skillId: string): Promise<{ questions?: SkillQuestion[]; error?: string }> {
+  try {
+    const r = await fetch(`/api/skill-questions?${new URLSearchParams({ class: courseId, skill: skillId })}`, { redirect: "manual" });
+    // Signed out, every address sends you to Sign in.
+    if (r.type === "opaqueredirect" || r.status === 401) return { error: SIGNED_OUT };
+    if (r.status === 404) return { error: RELOAD };
+    if (!r.ok) return { error: "Couldn’t load this skill’s questions. Try again." };
+    return (await r.json()) as { questions: SkillQuestion[] };
+  } catch {
+    return { error: NOT_REACHED };
+  }
+}
+
 function useSkill(courseId: string, onSkill: OnSkill) {
   const [skillId, setSkillId] = useState("");
   const [questions, setQuestions] = useState<SkillQuestion[] | null>(null);
@@ -566,7 +580,7 @@ function useSkill(courseId: string, onSkill: OnSkill) {
     setQuestions(null);
     setError(null);
     if (!id) return;
-    const result = await reach(getSkillQuestions(courseId, id));
+    const result = await readSkill(courseId, id);
     if (mine !== asked.current) return;
     if (!result.questions) {
       setError(result.error ?? NOT_REACHED);

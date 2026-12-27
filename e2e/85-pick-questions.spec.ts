@@ -81,3 +81,29 @@ test("the connection drops as a skill is chosen: it says so, and Try again bring
     await expect(box).toHaveCount(0);
   }
 });
+
+test("a slow list doesn't hold up saving; signed out in another tab, it says so", async ({ page }) => {
+  await page.goto(url(quiz("Pick slow", [])));
+  await closeTour(page);
+  let answer = () => {};
+  const until = new Promise<void>((done) => (answer = done));
+  await page.route("**/api/skill-questions?*", async (route) => {
+    await until;
+    await route.continue();
+  });
+  await from(page, "Pick from a skill");
+  await skill(page).selectOption({ label: "Mole conversions" });
+  await expect(page.getByTestId("pick-questions")).toContainText("Loading…");
+  await page.keyboard.press("Escape");
+  // Saved while the list is still on its way.
+  const saved = page.waitForResponse((r) => r.request().method() === "POST" && "next-action" in r.request().headers());
+  await rows(page).first().getByRole("button", { name: /^Remove / }).click();
+  await expect(rows(page)).toHaveCount(0);
+  await saved;
+  answer();
+
+  await page.context().clearCookies();
+  await from(page, "Pick from a skill");
+  await skill(page).selectOption({ label: "Mole conversions" });
+  await expect(page.getByTestId("pick-questions").getByRole("alert")).toContainText("You've been signed out. Sign in again, then try again.");
+});
