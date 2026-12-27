@@ -1,5 +1,7 @@
 # Needs attention stays quick with many practice answers (Dec 26, 2026)
 
+**Live since Dec 26, 2026** (`36a1a272`).
+
 Branch `claude/faster-practice-flags`, on `main` at `d5c979df`. One migration, no
 change to the app's code. Nothing looks different.
 

@@ -1,5 +1,7 @@
 # Saves whose answer got lost, typing before the page is ready, and small fixes (Dec 26, 2026)
 
+**Live since Dec 26, 2026** (`36a1a272`).
+
 Branch `claude/live-site-fixes-3`, on main (d5c979df). No migration, no scoring change.
 
 ## What was wrong, and what it does now
