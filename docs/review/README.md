@@ -37,6 +37,14 @@ No migration, no database function changed, no scoring change.
   the left menu or from Units, Materials and Find. Students can't reach it.
 - Labs that don't save work yet can be previewed and not added.
 
+# A big class with many quizzes stays quick (Dec 27, 2026): not live
+
+Branch `claude/faster-big-class-reads`. Review: `docs/review/faster-big-class-reads.md`.
+Two migrations, `20271213120000` and `20271213130000`. No grade or permission changes.
+
+- With 30 quizzes for 150 students, a teacher's Home and Students no longer run into the
+  database's 8 second limit.
+
 # "Is this question held for a quiz?" stays quick (Dec 27, 2026): not live
 
 Branch `claude/faster-held-questions`. Review: `docs/review/faster-held-questions.md`.
