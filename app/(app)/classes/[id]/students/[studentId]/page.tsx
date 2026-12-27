@@ -358,7 +358,14 @@ function WorkRow({ item, href, student }: { item: StudentWorkItem; href: string;
           </span>
         </span>
         <span className={`text-right font-semibold ${item.started ? "text-slate-900" : "text-slate-400"}`}>
-          {item.started ? `${pct}%` : "—"}
+          {/* Grades keeps the best one by the due date, so the two can differ. */}
+          {item.started ? (
+            <>
+              {pct}% <span className="text-xs font-normal text-slate-600">now</span>
+            </>
+          ) : (
+            "—"
+          )}
         </span>
       </Link>
     </li>

@@ -32,18 +32,39 @@ export function keepNewer<T extends object>(was: T, mine: T, now: T, together: (
 
 const key = (i: BuilderItem) => (i.kind === "question" ? i.questionId : `random:${i.objectiveId}`);
 
-/** An assessment's questions: `mine` in its order, with what was added elsewhere at the end and what was removed elsewhere gone. */
-export function keepNewerItems(was: BuilderItem[], mine: BuilderItem[], now: BuilderItem[]): BuilderItem[] {
+/**
+ * A list: what was added, taken off or changed on the page goes in, and so does
+ * what was added, taken off or changed elsewhere. In the page's order if the
+ * page moved anything, or else in the order it's saved in now.
+ */
+function keepNewerList<T>(was: T[], mine: T[], now: T[], key: (item: T) => string, alike: (a: T, b: T) => boolean): T[] {
   const known = new Map(was.map((i) => [key(i), i]));
   const saved = new Map(now.map((i) => [key(i), i]));
-  const here = new Set(mine.map(key));
-  return [
-    ...mine.flatMap((i) => {
-      const before = known.get(key(i));
-      const after = saved.get(key(i));
-      if (before && !after) return [];
-      return [before && after && same(itemsPayload([before]), itemsPayload([i])) ? after : i];
-    }),
-    ...now.filter((i) => !known.has(key(i)) && !here.has(key(i))),
-  ];
+  const here = new Map(mine.map((i) => [key(i), i]));
+  const gone = (id: string) => known.has(id) && !saved.has(id);
+  const pick = (i: T) => {
+    const before = known.get(key(i));
+    const after = saved.get(key(i));
+    return before && after && alike(before, i) ? after : i;
+  };
+  const left = mine.filter((i) => !gone(key(i)));
+  const added = now.filter((i) => !known.has(key(i)) && !here.has(key(i)));
+  const order = (list: T[], other: Map<string, T>) => list.map(key).filter((id) => known.has(id) && other.has(id)).join();
+  if (order(was, here) !== order(mine, known)) return [...left.map(pick), ...added];
+  const list = now.filter((i) => !known.has(key(i)) || here.has(key(i))).map((i) => pick(here.get(key(i)) ?? i));
+  left.forEach((i, at) => {
+    if (saved.has(key(i))) return;
+    // Before the one it was put in front of, or at the end.
+    const after = left.slice(at + 1).find((x) => saved.has(key(x)));
+    const spot = after ? list.findIndex((x) => key(x) === key(after)) : list.length;
+    list.splice(spot, 0, i);
+  });
+  return list;
 }
+
+/** An assessment's questions. */
+export const keepNewerItems = (was: BuilderItem[], mine: BuilderItem[], now: BuilderItem[]): BuilderItem[] =>
+  keepNewerList(was, mine, now, key, (a, b) => same(itemsPayload([a]), itemsPayload([b])));
+
+/** A practice's skills, or what a resource is shown with. */
+export const keepNewerIds = (was: string[], mine: string[], now: string[]): string[] => keepNewerList(was, mine, now, (id) => id, () => true);

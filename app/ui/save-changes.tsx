@@ -208,7 +208,7 @@ export function SaveChanges({
     let result: Awaited<ReturnType<typeof saveOpenWork>>;
     try {
       await queue.current;
-      result = await saveOpenWork(courseId, kind, itemId, sent.map(({ op, value }) => ({ op, value })), await currentVersion(), anyway);
+      result = await saveOpenWork(courseId, kind, itemId, sent.map(({ op, value, was }) => ({ op, value, ...(was !== undefined && { was }) })), await currentVersion(), anyway);
     } catch {
       result = { error: NO_ANSWER, at: null };
     }
@@ -220,12 +220,20 @@ export function SaveChanges({
       settle(false);
       return setProblem({ text: result.error, key: at?.key ?? null, label: at?.lines[0]?.label ?? null });
     }
+    const { kept } = result;
     version.current = result.version;
     newest.current = result.version;
     onServer.current = [];
-    setSince((cur) => ({ ...cur, ...Object.fromEntries(sent.map((e) => [e.key, e.value])) }));
-    // Typed again while it saved: that one still waits.
-    setEdits((cur) => cur.filter((e) => !sent.some((s) => s.key === e.key && sameValue(s.value, e.value))));
+    const now = sent.map((e, at) => ({ key: e.key, sent: e.value, value: kept.find((k) => k.at === at)?.value ?? e.value }));
+    setSince((cur) => ({ ...cur, ...Object.fromEntries(now.map((e) => [e.key, e.value])) }));
+    // Typed again while it saved: that one still waits, on top of what was sent.
+    setEdits((cur) =>
+      cur.flatMap((e) => {
+        const s = now.find((x) => x.key === e.key);
+        if (!s) return [e];
+        return sameValue(s.sent, e.value) ? [] : [e.was === undefined ? e : { ...e, was: s.sent }];
+      }),
+    );
     setKeptAt(null);
     setDialog(null);
     setDone({ text: who, note: result.note });

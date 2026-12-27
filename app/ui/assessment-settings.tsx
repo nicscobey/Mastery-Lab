@@ -123,7 +123,8 @@ export function AssessmentSettingsTab({
     setOfferHere(next);
     work?.remember("offer", () => next);
   };
-  const heldAttempts = (of: (v: string) => Attempts): Hold<string> => ({ ...hold.attempts, start: "", base: "", put: (v) => hold.attempts.put(of(v)), saved: (v) => hold.attempts.saved(of(v)) });
+  const attemptsShown: Attempts = { allowed: values.attemptsAllowed, wait: values.attemptWait };
+  const heldAttempts = (of: (v: string) => Attempts): Hold<string> => ({ ...hold.attempts, start: "", base: "", put: (v) => hold.attempts.put(of(v), attemptsShown), saved: (v) => hold.attempts.saved(of(v)) });
   const different = new Set(differentFromDefaults(values, defaults));
 
   // A copied setting changed: offer the periods that haven't opened and now differ.
@@ -169,7 +170,7 @@ export function AssessmentSettingsTab({
     hold.pointsBackDays.put(defaults.pointsBackDays);
     hold.codeLockAfter.put(defaults.codeLockAfter);
     hold.attemptCounts.put(defaults.attemptCounts);
-    hold.attempts.put({ allowed: defaults.attemptsAllowed, wait: defaults.attemptWait });
+    hold.attempts.put({ allowed: defaults.attemptsAllowed, wait: defaults.attemptWait }, attemptsShown);
     hold.categoryId.put(defaults.categoryId);
     if (paper) {
       hold.timeLimitMinutes.put(defaults.timeLimitMinutes);
@@ -535,6 +536,7 @@ function settingHolds(work: ReturnType<typeof useOpenWork>, saved: ItemSettings,
   const attempts: FieldSpec<Attempts> = {
     key: "attempts",
     op: "attempts",
+    parts: true,
     saved: { allowed: saved.attemptsAllowed, wait: saved.attemptWait },
     send: (v) => v,
     read: (sent) => sent as Attempts,

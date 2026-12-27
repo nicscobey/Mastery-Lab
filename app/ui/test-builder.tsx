@@ -101,6 +101,7 @@ export function TestQuestions({
   const hold = useHold<BuilderItem[]>({
     key: "items",
     op: "items",
+    parts: true,
     saved: savedItems,
     send: (v) => v,
     read: (sent) => sent as BuilderItem[],
@@ -121,9 +122,10 @@ export function TestQuestions({
   // The list as last saved, and as shown (ahead of the server while saving, or with changes that wait).
   const [items, setItems] = useState(hold.start);
   const [base, setBase] = useState(savedItems);
-  if (savedItems !== base) {
+  // While changes wait, the list stays as it is here. Once they're saved, it shows another window's too.
+  if (savedItems !== base && !hold.edit) {
     setBase(savedItems);
-    if (!hold.edit) setItems(savedItems);
+    setItems(savedItems);
   }
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
@@ -138,7 +140,7 @@ export function TestQuestions({
     const was = latest.current;
     setItems(next);
     setError(null);
-    if (hold.put(next)) return;
+    if (hold.put(next, was)) return;
     startTransition(async () => {
       const result = await reach(saveTestItems(courseId, testId, next, was));
       if (result?.error) {

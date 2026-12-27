@@ -162,6 +162,22 @@ export const scheduledQuiz = (c: NumberClass) =>
     return id;
   });
 
+/** A resource students can see, and two more skills with enough questions for a practice: "Moles question 1" to 10, "Gases question 1" to 10. */
+export const openLists = (c: NumberClass) =>
+  asTeacher(c, async (as) => {
+    for (const title of ["Moles", "Gases"]) {
+      const [{ id }] = await as("select public.create_objective($1, null, null, $2, null) as id", [c.courseId, title]);
+      for (let i = 1; i <= 10; i += 1) {
+        const [{ id: q }] = await as("select public.create_question($1, $2, $3, 1, null) as id", [id, `${title} question ${i}`, ["A", "B", "C", "D"]]);
+        await as("select public.activate_question($1)", [q]);
+      }
+    }
+    const [{ id }] = await as("select public.new_resource($1, null, null, 'Notes') as id", [c.courseId]);
+    await as("select public.save_resource($1, null, '<p>Notes.</p>', 'Notes.')", [id]);
+    await as("select public.set_resource_visible($1, true)", [id]);
+    return id;
+  });
+
 /** The quiz's attempts ran out of time a minute ago. */
 export const runOutOfTime = async (periodQuizId: string): Promise<void> => {
   const local = localSupabase();

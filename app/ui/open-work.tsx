@@ -47,6 +47,8 @@ export type FieldSpec<V> = {
   read: (sent: unknown) => V;
   /** How the change reads in See changes. */
   lines: (was: V, now: V) => ChangeLine[];
+  /** It's several things in one (a list): what another window changed in it stays (lib/open-work-actions.ts). */
+  parts?: boolean;
 };
 
 export type Hold<V> = {
@@ -55,8 +57,8 @@ export type Hold<V> = {
   /** What students see now. */
   base: V;
   edit: HeldEdit | undefined;
-  /** Holds the change. False: nothing is held here, so save it. */
-  put: (value: V) => boolean;
+  /** Holds the change. False: nothing is held here, so save it. `shown`: what it was made on, if the page may be behind `base`. */
+  put: (value: V, shown?: V) => boolean;
   /** It saved by itself. */
   saved: (value: V) => void;
 };
@@ -69,10 +71,13 @@ export function holdFor<V>(work: OpenWork | null, spec: FieldSpec<V>): Hold<V> {
     start: edit ? spec.read(edit.value) : base,
     base,
     edit,
-    put: (value) => {
+    put: (value, shown = base) => {
       if (!work?.holding) return false;
       const sent = spec.send(value);
-      work.put(spec.key, sameValue(sent, spec.send(base)) ? null : { key: spec.key, op: spec.op, value: sent, lines: spec.lines(base, value) });
+      // Every change since the first counts from what that one was made on.
+      const from = !spec.parts ? base : edit ? (edit.was === undefined ? base : spec.read(edit.was)) : shown;
+      const known = spec.parts && !(edit && edit.was === undefined) && { was: spec.send(from) };
+      work.put(spec.key, sameValue(sent, spec.send(from)) ? null : { key: spec.key, op: spec.op, value: sent, ...known, lines: spec.lines(from, value) });
       return true;
     },
     saved: (value) => work?.savedSince(spec.key, spec.send(value)),

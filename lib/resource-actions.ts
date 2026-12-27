@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 import { requireTeacher } from "@/lib/auth";
 import { isUuid } from "@/lib/classes";
 import { cleanResourceText } from "@/lib/clean-settings";
+import { keepNewerIds } from "@/lib/keep-newer";
 import { classUnitsPath, resourcePath } from "@/lib/paths";
 import { createClient } from "@/lib/supabase/server";
 
@@ -84,12 +85,14 @@ export async function setResourcePinned(courseId: string, resourceId: string, pi
 }
 
 /** "Show it with": the items (activity ids) it shows beside, in order. */
-export async function setResourceLinks(courseId: string, resourceId: string, activityIds: string[]): Promise<ResourceResult> {
+export async function setResourceLinks(courseId: string, resourceId: string, ticked: string[], was: string[]): Promise<ResourceResult> {
   await requireTeacher();
-  if (!isUuid(courseId) || !isUuid(resourceId) || !Array.isArray(activityIds) || activityIds.length > 200 || !activityIds.every(isUuid)) {
-    return { error: OUT_OF_DATE, retry: false };
-  }
+  const isList = (v: unknown) => Array.isArray(v) && v.length <= 200 && v.every(isUuid);
+  if (!isUuid(courseId) || !isUuid(resourceId) || !isList(ticked) || !isList(was)) return { error: OUT_OF_DATE, retry: false };
   const supabase = await createClient();
+  const { data: now, error: unread } = await supabase.from("resource_links").select("activity_id").eq("resource_id", resourceId).order("position").order("activity_id");
+  if (unread) return plain(unread);
+  const activityIds = keepNewerIds(was, ticked, now.map((x) => x.activity_id as string));
   const { error } = await supabase.rpc("set_resource_links", { p_resource_id: resourceId, p_activity_ids: activityIds });
   if (error) return plain(error);
   refresh(courseId);
