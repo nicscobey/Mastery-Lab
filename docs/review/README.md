@@ -358,6 +358,11 @@ Three migrations, database first.
 
 # Overriding a rubric's score, and Canvas rubrics and announcements (Dec 24, 2026): live
 
+# Free weekly backups (Dec 24, 2026)
+
+Branch `database-backup`: documentation only. Review:
+`docs/review/database-backup.md`; how it works: `docs/backups.md`.
+
 Branch `claude/rubric-override`, on `claude/rubrics-news-import`. Review and hand test: `docs/review/rubric-override.md`.
 One migration, database first.
 
