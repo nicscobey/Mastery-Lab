@@ -22,14 +22,14 @@ const signIn = async (page: Page, email: string) => {
   await page.locator('form button[type="submit"]').click();
   await expect(page).not.toHaveURL(/\/login/);
 };
-/** The next save reaches the server, and its answer never comes back. */
-const loseNextReply = async (page: Page) => {
+/** The next save reaches the server, and its answer never comes back. `arrives` false: it never gets there either. */
+const loseNextReply = async (page: Page, arrives = true) => {
   const state = { lost: false };
   await page.route("**/*", async (route) => {
     const request = route.request();
     if (state.lost || request.method() !== "POST" || !request.headers()["next-action"]) return route.fallback();
     state.lost = true;
-    await route.fetch({ maxRedirects: 0 });
+    if (arrives) await route.fetch({ maxRedirects: 0 });
     await route.abort();
   });
   return state;
@@ -102,30 +102,53 @@ test("3. a score changed after its answer is lost: the newest one is saved, with
   await expect(points("Drawing")).toHaveValue("6");
 });
 
-test("4. a new question, then Try again: one question", async ({ page }) => {
-  const skill = `/classes/${chem.id}/skills/${chem.skills.sigFigs}`;
-  const name = `Lost question ${Date.now()}?`;
-  await page.goto(skill);
+const newQuestion = async (page: Page, name: string, words: string, right: string) => {
+  await page.goto(`/classes/${chem.id}/skills/${chem.skills.sigFigs}/questions/new`);
   await closeTour(page);
-  await page.getByRole("button", { name: /New question/ }).or(page.getByRole("link", { name: /New question/ })).filter({ visible: true }).first().click();
   const prompt = page.getByRole("textbox", { name: "Question", exact: true }).filter({ visible: true });
   const kind = seen(page, "answer-type-choice").first();
   await expect(prompt.or(kind).first()).toBeVisible();
   if (!(await prompt.isVisible())) await kind.click();
   await prompt.fill(name);
-  for (const l of ["A", "B", "C", "D"]) await page.getByLabel(`Choice ${l}`, { exact: true }).filter({ visible: true }).fill(`${l} words`);
-  await page.getByLabel("Choice B is correct").filter({ visible: true }).check();
-  const reply = await loseNextReply(page);
-  await page.getByRole("button", { name: /^(Save|Add|Create)/ }).filter({ visible: true }).last().click();
+  for (const l of ["A", "B", "C", "D"]) await page.getByLabel(`Choice ${l}`, { exact: true }).filter({ visible: true }).fill(`${words} ${l}`);
+  await page.getByLabel(`Choice ${right} is correct`).filter({ visible: true }).check();
+};
+const saveDraft = (page: Page) => page.getByRole("button", { name: /^(Save|Add|Create)/ }).filter({ visible: true }).last().click();
+const tryAgain = async (page: Page) => {
   await expect(asked(page)).toContainText("Couldn’t reach STEMwise");
-  expect(reply.lost).toBe(true);
-  await expect(asked(page)).not.toContainText("Nothing here is saved");
   await asked(page).getByRole("button", { name: "Try again" }).click();
   await expect(asked(page)).toHaveCount(0);
-  await expect(page).not.toHaveURL(/new/, { timeout: 20_000 });
-  await page.goto(skill);
+};
+/** The drafts with this question on the skill's page. */
+const drafts = async (page: Page, name: string) => {
+  await page.goto(`/classes/${chem.id}/skills/${chem.skills.sigFigs}`);
   await page.getByRole("link", { name: /^Drafts/ }).or(page.getByRole("button", { name: /^Drafts/ })).filter({ visible: true }).click();
-  await expect(page.locator("main summary").filter({ hasText: name, visible: true })).toHaveCount(1);
+  return page.locator("main summary").filter({ hasText: name, visible: true });
+};
+
+test("4. a new question, then Try again: one question, unless the first try never arrived and it's another one", async ({ page }) => {
+  const name = `Lost question ${Date.now()}?`;
+  await newQuestion(page, name, "first", "B");
+  const reply = await loseNextReply(page);
+  await saveDraft(page);
+  await expect(asked(page)).not.toContainText("Nothing here is saved");
+  await tryAgain(page);
+  expect(reply.lost).toBe(true);
+  await expect(page).not.toHaveURL(/new/, { timeout: 20_000 });
+  await expect(await drafts(page, name)).toHaveCount(1);
+
+  // The same words with other choices, just after: it's a second question, and the first keeps its own.
+  await newQuestion(page, name, "second", "D");
+  const never = await loseNextReply(page, false);
+  await saveDraft(page);
+  await tryAgain(page);
+  expect(never.lost).toBe(true);
+  await expect(page).not.toHaveURL(/new/, { timeout: 20_000 });
+  const both = await drafts(page, name);
+  await expect(both).toHaveCount(2);
+  for (const n of [0, 1]) await both.nth(n).click();
+  await expect(page.locator("main").getByText("first B").filter({ visible: true })).toHaveCount(1);
+  await expect(page.locator("main").getByText("second D").filter({ visible: true })).toHaveCount(1);
 });
 
 test("5. a new unit, then Try again: one unit", async ({ page }) => {
@@ -149,13 +172,16 @@ test("6. class news posted again after its answer is lost: students get it once"
   const title = `Lost news ${Date.now()}`;
   const c = await seedNumberClass("lost-news", { quiz: false });
   await signIn(page, c.teacherEmail);
-  await page.goto("/class-news/new");
-  await closeTour(page);
-  const periods = page.locator("main").getByRole("checkbox").filter({ visible: true });
-  if (!(await periods.first().isChecked())) await periods.first().check();
-  await page.getByLabel("Title").filter({ visible: true }).fill(title);
-  await page.locator('[contenteditable="true"]').filter({ visible: true }).first().click();
-  await page.keyboard.type("Words here.");
+  const write = async (words: string) => {
+    await page.goto("/class-news/new");
+    await closeTour(page);
+    const periods = page.locator("main").getByRole("checkbox").filter({ visible: true });
+    if (!(await periods.first().isChecked())) await periods.first().check();
+    await page.getByLabel("Title").filter({ visible: true }).fill(title);
+    await page.locator('[contenteditable="true"]').filter({ visible: true }).first().click();
+    await page.keyboard.type(words);
+  };
+  await write("Words here.");
   const reply = await loseNextReply(page);
   const post = page.locator("main button:visible").filter({ hasText: /^Post/ }).last();
   await post.click();
@@ -165,6 +191,16 @@ test("6. class news posted again after its answer is lost: students get it once"
   await expect(seen(page, "post-done")).toBeVisible();
   await page.goto("/class-news");
   await expect(page.locator("main").getByText(title).filter({ visible: true })).toHaveCount(1);
+
+  // Another post with the same title, that never arrived: the first one stays as it is.
+  await write("Other words.");
+  await loseNextReply(page, false);
+  await post.click();
+  await expect(page.getByText("That didn’t go through").filter({ visible: true })).toBeVisible();
+  await post.click();
+  await expect(seen(page, "post-done")).toBeVisible();
+  await page.goto("/class-news");
+  await expect(page.locator("main").getByText(title).filter({ visible: true })).toHaveCount(2);
 });
 
 test("7. a draft question's points that couldn't be saved go back, and say so", async ({ page }) => {
@@ -200,7 +236,7 @@ test("8. a new skill, then Try again: one skill", async ({ page }) => {
   await page.getByLabel("Title").filter({ visible: true }).fill(title);
   const reply = await loseNextReply(page);
   await page.locator('main button[type="submit"]').filter({ hasText: /^(Create|Add)/, visible: true }).click();
-  await asked(page).getByRole("button", { name: "Try again" }).click();
+  await tryAgain(page);
   expect(reply.lost).toBe(true);
   await expect(page).not.toHaveURL(/\/new/, { timeout: 20_000 });
   await page.goto(`/classes/${c.courseId}/materials`);
@@ -228,4 +264,24 @@ test("9. a due date changed again after its answer got lost: the newest one is s
   await expect(due).toHaveValue(`${day(12)}T15:00`);
   await page.reload();
   await expect(due).toHaveValue(`${day(12)}T15:00`);
+});
+
+test("10. a new passage, then Try again: one passage, unless its words are others", async ({ page }) => {
+  const c = await seedNumberClass("lost-passage", { quiz: false });
+  await signIn(page, c.teacherEmail);
+  const skill = `/classes/${c.courseId}/skills/${c.otherSkillId}`;
+  for (const [words, arrives, count] of [["Words of the first.", true, 1], ["Another text.", false, 2]] as const) {
+    await page.goto(`${skill}/passages/new`);
+    await closeTour(page);
+    await page.getByLabel("Title").filter({ visible: true }).fill("Lost passage");
+    await seen(page, "passage-editor-box").click();
+    await page.keyboard.type(words);
+    const reply = await loseNextReply(page, arrives);
+    await page.getByRole("button", { name: "Save passage" }).filter({ visible: true }).click();
+    await tryAgain(page);
+    expect(reply.lost).toBe(true);
+    await expect(page).not.toHaveURL(/passages\/new/, { timeout: 20_000 });
+    await page.goto(skill);
+    await expect(page.locator("main").getByText("Lost passage", { exact: true }).filter({ visible: true })).toHaveCount(count);
+  }
 });

@@ -6,7 +6,7 @@ import { isUuid } from "@/lib/classes";
 import { RELOAD, explain } from "@/lib/db-errors";
 import { newQuestionPath, skillPath } from "@/lib/paths";
 import { richToPlain, sanitizeRich } from "@/lib/rich-text-levels";
-import { madeBefore, sentBefore } from "@/lib/sent-before";
+import { madeWith, sentBefore } from "@/lib/sent-before";
 import { createClient } from "@/lib/supabase/server";
 
 // Shared passages (K5): written once, shown with each of their questions.
@@ -43,7 +43,8 @@ export async function savePassage(_prev: PassageFormState, formData: FormData): 
   const supabase = await createClient();
   let id = passageId;
   if (!id) {
-    const made = sentBefore(formData) ? await madeBefore(supabase, "question_passages", { objective_id: objectiveId, title }) : null;
+    const since = sentBefore(formData);
+    const [made] = since ? await madeWith(supabase, "question_passages", { objective_id: objectiveId, title, body_html: html }, since) : [];
     const { data, error } = made ? { data: made, error: null } : await supabase.rpc("create_passage", { p_objective_id: objectiveId, p_title: title, p_body_html: html, p_body_text: text.slice(0, 100_000) });
     if (error || !data) return { error: error ? explain(error) : RELOAD };
     id = data as string;

@@ -21,12 +21,14 @@ export function useActionState<State, Payload = FormData>(
   action: (state: Awaited<State>, payload: Payload) => State | Promise<State>,
   initial: Awaited<State>,
 ): [Awaited<State>, (payload: Payload) => void, boolean] {
-  const unanswered = useRef(new Set<string>());
+  const unanswered = useRef(new Map<string, number>());
   return useReactActionState<State, Payload>(async (state, payload) => {
     const form = payload instanceof FormData ? payload : null;
     const sent = form && written(form);
     for (;;) {
-      if (form && sent && unanswered.current.has(sent)) form.set(SENT_BEFORE, "1");
+      const start = Date.now();
+      const first = sent ? unanswered.current.get(sent) : undefined;
+      if (form && first !== undefined) form.set(SENT_BEFORE, String(start - first));
       try {
         const answer = await action(state, payload);
         unanswered.current.clear();
@@ -40,7 +42,7 @@ export function useActionState<State, Payload = FormData>(
           throw going;
         }
         console.error(e);
-        if (sent) unanswered.current.add(sent);
+        if (sent) unanswered.current.set(sent, first ?? start);
         if (!(await askConfirm({ message: "Couldn’t reach STEMwise. Check your connection, then press Try again. What you typed is still here.", action: "Try again" }))) return state;
       }
     }

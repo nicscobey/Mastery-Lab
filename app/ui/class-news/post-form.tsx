@@ -71,8 +71,8 @@ function Form({ post, periods, chosen, teacher, files }: Props) {
   const [done, setDone] = useState<{ title: string; more: string } | null>(null);
   const [dirty, setDirty] = useState(false);
   const [pending, start] = useTransition();
-  // The title of a post sent without an answer: it may be posted.
-  const unanswered = useRef<string | null>(null);
+  // Sent without an answer: any of these may be posted.
+  const unanswered = useRef<{ title: string; html: string; classIds: string[]; at: number }[]>([]);
   const uploads = useFileUploads(files);
   const doneTitle = useRef<HTMLHeadingElement>(null);
   const change = <T,>(set: (v: T) => void) => (v: T) => {
@@ -101,12 +101,14 @@ function Form({ post, periods, chosen, teacher, files }: Props) {
     if (when === "later" && (!appears || Number.isNaN(appears.getTime()))) return setError("Choose the day and time it appears.");
     if (uploads.uploading.length > 0) return setError("Wait for the file to finish uploading.");
     start(async () => {
-      const r = await saveClassPost({ id: postId, title, html, classIds: picked.map((p) => p.classId), when, appearsAt: when === "later" ? localInputToIso(at) : null, showsFor, sentBefore: unanswered.current }).catch(() => {
-        unanswered.current ??= title;
+      const classIds = picked.map((p) => p.classId);
+      const started = Date.now();
+      const r = await saveClassPost({ id: postId, title, html, classIds, when, appearsAt: when === "later" ? localInputToIso(at) : null, showsFor, sentBefore: unanswered.current.map(({ at: sentAt, ...sent }) => ({ ...sent, ago: started - sentAt })) }).catch(() => {
+        unanswered.current = [...unanswered.current.slice(-4), { title, html, classIds, at: started }];
         return { id: undefined, error: "That didn’t go through. Check your connection, then try again." };
       });
       if (r.error !== undefined || !r.id) return setError(r.error ?? "That didn’t go through. Try again.");
-      unanswered.current = null;
+      unanswered.current = [];
       setPostId(r.id);
       setDirty(false);
       setStartHtml(html);

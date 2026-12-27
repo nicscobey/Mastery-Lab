@@ -6,7 +6,8 @@ import { redirect } from "next/navigation";
 import { isUuid } from "@/lib/classes";
 import { RELOAD, TRY_AGAIN, explain } from "@/lib/db-errors";
 import { classUnitsPath } from "@/lib/paths";
-import { justNow, madeBefore, sentBefore } from "@/lib/sent-before";
+import { questionMade, type SentQuestion } from "@/lib/question-made";
+import { madeWith, sentBefore } from "@/lib/sent-before";
 import { createClient } from "@/lib/supabase/server";
 import { readRichQuestion } from "@/lib/question-rich";
 import { sameGrade, type Grade } from "@/lib/test-grading";
@@ -63,10 +64,9 @@ export async function saveTestItems(courseId: string, testId: string, items: unk
 }
 
 /** The question a first try already wrote in this assessment: in its list, or waiting with changes not saved yet. */
-async function questionMade(testId: string, prompt: string): Promise<string | null> {
+async function alreadyWritten(testId: string, since: string, sent: SentQuestion): Promise<string | null> {
   const supabase = await createClient();
-  const { data } = await supabase.from("questions").select("id").eq("prompt", prompt).gte("created_at", justNow()).order("created_at", { ascending: false });
-  const ids = (data ?? []).map((q) => q.id as string);
+  const ids = await questionMade(supabase, since, sent);
   if (!ids.length) return null;
   const [{ data: listed }, { data: held }] = await Promise.all([
     supabase.from("assessment_items").select("question_id").eq("assessment_id", testId).in("question_id", ids),
@@ -160,7 +160,20 @@ export async function writeTestQuestion(courseId: string, testId: string, held: 
   if (pointsError) return { error: pointsError };
 
   // Try again, after the first try made it and its answer got lost: only what comes after is done again.
-  const before = sentBefore(formData) ? await questionMade(testId, prompt) : null;
+  const since = sentBefore(formData);
+  const before = since
+    ? await alreadyWritten(testId, since, {
+        prompt,
+        explanation,
+        ...(isBlanks
+          ? { type: "blanks", key: blanks }
+          : settings
+            ? { type: settings.type, key: settings.spec }
+            : isNumber
+              ? { type: "number", key: spec }
+              : { type: isMulti ? "choices" : "choice", choices, correct: isMulti ? correctSet : [correct] }),
+      })
+    : null;
   let objectiveId: string | null = null;
   if (before) {
     // It has its skill.
@@ -173,7 +186,7 @@ export async function writeTestQuestion(courseId: string, testId: string, held: 
     if (!name) return { error: "Name the new skill." };
     if (name.length > 200) return { error: "Keep the skill's name to 200 characters or fewer." };
     if (unit !== "" && !isUuid(unit)) return invalid;
-    const already = sentBefore(formData) ? await madeBefore(await createClient(), "learning_objectives", { course_id: courseId, title: name }, "changed_at") : null;
+    const [already] = since ? await madeWith(await createClient(), "learning_objectives", { course_id: courseId, unit_id: unit || null, title: name, code: null, description: null }, since, "changed_at") : [];
     const made = already ? { data: already, error: null } : await rpc("create_objective", {
       p_course_id: courseId,
       p_unit_id: unit || null,
@@ -347,19 +360,6 @@ export async function allowAnotherAttempt(
   const opensAt = readIso(formData.get("opensAt"));
   const closesAt = readIso(formData.get("closesAt"));
   if ((opensAt === null) !== (closesAt === null)) return { error: "Give both the open and close time, or neither." };
-  if (sentBefore(formData)) {
-    // Try again, after the first try gave it and its answer got lost: one attempt, not two.
-    const { data } = await (await createClient())
-      .from("assessment_assignment_changes")
-      .select("id")
-      .match({ assignment_id: assignmentId, student_id: studentId, kind: "another_attempt" })
-      .gte("changed_at", justNow())
-      .limit(1);
-    if (data?.length) {
-      refresh(courseId);
-      return { saved: true };
-    }
-  }
   const { error } = await rpc("allow_another_attempt", {
     p_assignment_id: assignmentId,
     p_student_id: studentId,

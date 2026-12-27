@@ -14,9 +14,11 @@ only its answer is lost. The page then couldn't tell its own save from someone e
 2. **A new grade category could be left there twice** ("Lost one" and "Lost one more"). It's
    one now. Categories no longer say another window changed them when none did.
 3. **Try again could make a second copy**, and the pop-up said "Nothing here is saved yet"
-   when it might be. Sending the very same thing again within 15 minutes now finds what
-   the first try made: questions, passages, skills, units and periods. A student
-   given another attempt gets one, not two. Class news posted again shows once.
+   when it might be. Sending the very same thing again now finds what the first try made:
+   questions, passages, skills, units and periods. Class news posted again shows once. It
+   has to be that very thing (`lib/sent-before.ts`): made after the first try was sent, with
+   the same words, choices, right answers and periods. Anything else is made as new, so an
+   older thing with the same title is never touched.
 4. **A draft assessment's points could show a number that wasn't saved**, beside "Saved
    automatically". They go back, and a message says so. The same for "Can students still
    see the questions" in a class's settings.
@@ -58,13 +60,19 @@ In the cloud container, in Chromium, 3D labs left out:
 - Items 6 to 10, before the lost answers were added: 132 files, 715 tests, all pass.
 - Everything together: the 52 files these changes touch, 317 tests, all pass. The finished
   version again on 10 of them: 68 of 68.
-- New: `e2e/85-lost-reply` (9 tests), one in `e2e/82-typed-and-paper-answers`,
-  `e2e/85-early-typing`, and unit tests for categories and Find. The ten tests for lost
-  answers and the early typing one all fail on the code before this.
+- New: `e2e/85-lost-reply` (10 tests), one in `e2e/82-typed-and-paper-answers`,
+  `e2e/85-early-typing`, and unit tests for categories and Find. The tests for lost
+  answers and the early typing one fail on the code before this.
+- A retest found that Try again could take an older question, post or passage with the same
+  title for the first try, when the first try never arrived. Fixed in the second commit;
+  tests 4, 6 and 10 cover it. On that version, the 34 files it
+  touches: 227 tests, all pass.
+- The tests for every kind of question also ran with each new question's answer lost on
+  purpose: 24 of 24 pass, and no second copy in the database.
 - Unit tests: 811 of 812. The other needs a network the container doesn't have. Types and
   lint are clean.
-- Not run: Safari, the 3D labs, Mac-only tests. Not tried on their own: Try again on a new
-  passage, a new period, and another attempt.
+- Not run: Safari, the 3D labs, Mac-only tests. Try again on a new period was tried by hand
+  in the retest; it has no test of its own.
 
 ## Hand test
 

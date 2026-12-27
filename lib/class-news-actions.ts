@@ -8,7 +8,7 @@ import { RELOAD, explain } from "@/lib/db-errors";
 import type { DismissResult } from "@/lib/home-actions";
 import { richToPlain, sanitizeRich } from "@/lib/rich-text-levels";
 import { getStudentEmails } from "@/lib/student-emails";
-import { madeBefore } from "@/lib/sent-before";
+import { madeSince, madeWith } from "@/lib/sent-before";
 import { createClient } from "@/lib/supabase/server";
 
 // Class news (docs/home-news-design.md §4). Every write is an RPC that checks
@@ -29,9 +29,28 @@ export type PostInput = {
   when: "draft" | "now" | "later" | "keep";
   appearsAt: string | null;
   showsFor: ShowsFor;
-  /** The title of a new post sent before whose answer got lost: it may be there already, and is changed instead of posted twice. */
-  sentBefore?: string | null;
+  /** A new post sent before whose answers got lost, `ago` ms back: if one is there, it's changed instead of posted twice. */
+  sentBefore?: { title: string; html: string; classIds: string[]; ago: number }[];
 };
+
+/** The message as it's stored. Nothing but empty lines is no message. */
+function cleanMessage(html: string): string {
+  const clean = sanitizeRich(html, "full");
+  const empty = richToPlain(clean, "full").trim() === "" && !/<(img|iframe|figure|div data-|span data-)/.test(clean) && !/data-file/.test(clean);
+  return empty ? "" : clean;
+}
+
+/** The post an earlier try made, with only its answer lost: the same words, to the same periods. */
+async function postedBefore(supabase: Awaited<ReturnType<typeof createClient>>, teacherId: string, sent: NonNullable<PostInput["sentBefore"]>[number]): Promise<string | null> {
+  const since = madeSince(sent?.ago);
+  if (!since || typeof sent.title !== "string" || typeof sent.html !== "string" || !Array.isArray(sent.classIds)) return null;
+  const ids = await madeWith(supabase, "class_posts", { teacher_id: teacherId, title: sent.title.trim(), body_html: cleanMessage(sent.html) }, since);
+  if (!ids.length) return null;
+  const { data } = await supabase.from("class_post_periods").select("post_id, class_id").in("post_id", ids);
+  const to = (id: string) => (data ?? []).filter((r) => r.post_id === id).map((r) => r.class_id as string);
+  const periods = [...new Set(sent.classIds)].sort().join();
+  return ids.find((id) => to(id).sort().join() === periods) ?? null;
+}
 
 export async function saveClassPost(input: PostInput): Promise<{ id?: string; error?: string }> {
   const me = await requireTeacher();
@@ -44,12 +63,11 @@ export async function saveClassPost(input: PostInput): Promise<{ id?: string; er
   const t = title.trim();
   if (!t && when !== "draft") return { error: "Add a title." };
   if (t.length > TITLE_MOST) return { error: `Keep the title to ${TITLE_MOST} letters or fewer.` };
-  const clean = sanitizeRich(html, "full");
+  const clean = cleanMessage(html);
   if (clean.length > BODY_MOST) return { error: "This message is too long. Put some of it in a resource and link to it." };
-  // Nothing but empty lines is no message.
-  const empty = richToPlain(clean, "full").trim() === "" && !/<(img|iframe|figure|div data-|span data-)/.test(clean) && !/data-file/.test(clean);
   const supabase = await createClient();
-  const before = input.id === null && typeof sentBefore === "string" ? await madeBefore(supabase, "class_posts", { teacher_id: me.id, title: sentBefore.trim() }) : null;
+  let before: string | null = null;
+  if (input.id === null && Array.isArray(sentBefore)) for (const sent of sentBefore.slice(0, 5)) before ??= await postedBefore(supabase, me.id, sent);
   const id = input.id ?? before;
   // "Post" pressed again on one that did get posted: it keeps its time.
   const { data: there } = before && when === "now" ? await supabase.from("class_posts").select("appears_at").eq("id", before).maybeSingle() : { data: null };
@@ -57,7 +75,7 @@ export async function saveClassPost(input: PostInput): Promise<{ id?: string; er
   const { data, error } = await supabase.rpc("save_class_post", {
     p_id: id,
     p_title: t,
-    p_body_html: empty ? "" : clean,
+    p_body_html: clean,
     p_class_ids: classIds,
     p_when: showing ? "keep" : when,
     p_appears_at: at === null ? null : new Date(at).toISOString(),
