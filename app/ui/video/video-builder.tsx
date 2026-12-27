@@ -10,7 +10,7 @@ import { DateTimeInput } from "@/app/ui/date-time-input";
 import { AssignedWho, NeverSeeIt, useWhoPlan, WhoTable } from "@/app/ui/who";
 import { categorySpec, ChoiceField, labelOf, NotDefault, Row, SwitchField } from "@/app/ui/assessment-settings";
 import { BuilderShell } from "@/app/ui/builder-shell";
-import { holdFor, onOff, settingSpec, useHold, useOpenWork, type FieldSpec } from "@/app/ui/open-work";
+import { holdFor, onOff, settingSpec, useHold, useOpenWork, useSettled, type FieldSpec } from "@/app/ui/open-work";
 import { inputClass, primaryButtonClass, secondaryButtonClass } from "@/app/ui/form-styles";
 import { ConfirmDatesRow, useWorkDates } from "@/app/ui/confirm-dates";
 import { SavedCheck, useAutosave } from "@/app/ui/save-status";
@@ -553,6 +553,7 @@ function SettingsPanel({
     rewatch: holdFor(work, settingSpec("rewatch_with_answers", "Rewatch with answers after finishing", video.rewatchWithAnswers, onOff)),
     category: holdFor(work, categorySpec(savedCategory, categories)),
   };
+  useSettled(Object.values(hold));
   const [values, setValues] = useState(() => ({
     skipMode: hold.skipMode.start,
     maxSpeed: hold.maxSpeed.start,

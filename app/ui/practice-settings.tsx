@@ -9,7 +9,7 @@ import { useState } from "react";
 import { useCarefulSave } from "@/app/ui/careful-save";
 import { useSetTabStatus } from "@/app/ui/builder-shell";
 import { CategoryField, categorySpec, ChoiceField, instructionsSpec, labelOf, NotDefault, SheetsField, sheetNames } from "@/app/ui/assessment-settings";
-import { holdFor, settingSpec, useHold, useOpenWork } from "@/app/ui/open-work";
+import { holdFor, settingSpec, useHold, useOpenWork, useSettled } from "@/app/ui/open-work";
 import { Card } from "@/app/ui/card";
 import { primaryButtonClass, secondaryButtonClass } from "@/app/ui/form-styles";
 import { usePracticeCategory } from "@/app/ui/practice-shell";
@@ -64,6 +64,7 @@ export function PracticeSettingsTab({
     fullScreen: holdFor(work, settingSpec<boolean>("full_screen", "Full screen", initial.fullScreen, (v) => labelOf(FULL_SCREEN_CHOICES, v ? "required" : "not_required"))),
     categoryId: holdFor(work, categorySpec(initial.categoryId, categories)),
   };
+  useSettled(Object.values(hold));
   const [values, setValues] = useState<Values>(() => ({
     calculator: hold.calculator.start,
     sheets: hold.sheets.start,

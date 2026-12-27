@@ -33,7 +33,7 @@ export type ChangeLine = {
  * brings the list it was made on (`was`), so what another window added to it
  * since isn't taken off.
  */
-export type HeldEdit = { key: string; op: string; value: unknown; was?: unknown; lines: ChangeLine[] };
+export type HeldEdit = { key: string; op: string; value: unknown; was?: unknown; lines: ChangeLine[]; /** What it was made on has just been saved: its lines are to be worked out again. */ recount?: true };
 
 export const LINE_LENGTH = 240;
 

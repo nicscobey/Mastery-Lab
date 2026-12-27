@@ -28,6 +28,15 @@ Each has a recommended answer in the place named.
 10. ~~Density lab, percent error~~ **Answered Dec 25: yes, under 1 %.**
     Built on `claude/project-thread-lnge41` (below).
 
+# A save whose answer got lost, on open work (Dec 27, 2026): not live
+
+Branch `claude/live-site-fixes-5`, on `claude/live-site-fixes-4` (below). Review:
+`docs/review/live-site-fixes-5.md`. No migration, no scoring change.
+
+- Save changes no longer says "Nothing saved yet" when it can't tell. It finds out, and
+  the page shows what students have.
+- A change made while a save is on its way is the only one still counted as unsaved.
+
 # Two tabs on one open quiz (Dec 26, 2026): not live
 
 Branch `claude/live-site-fixes-4`, with `claude/lighter-quiz-page` (below) merged in.

@@ -1,4 +1,4 @@
-import { expect, test, type Locator, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page, type Request } from "@playwright/test";
 import { closeTour } from "./helpers";
 import { openLists, seedNumberClass, type NumberClass } from "./number-seed";
 import { seed } from "./seed-data";
@@ -122,4 +122,102 @@ test("3. a resource: both tabs' ticks stay, shown to students or still a draft",
   await expect(tick(second, "Molarity quiz")).toBeChecked();
   await expect(tick(second, "Draft quiz")).toBeChecked();
   await expect(tick(second, "Molarity practice")).not.toBeChecked();
+});
+
+// A save whose answer is lost, and one that takes a while (docs/review/live-site-fixes-5.md).
+const isSave = (r: Request) => r.method() === "POST" && Boolean(r.headers()["next-action"]) && /"(items|settings)"/.test(r.postData() ?? "") && !(r.postData() ?? "").includes('"lines"');
+/** The next Save changes gets no answer; then nothing gets through until `back`. `arrives`: it's saved all the same. */
+const dropSave = async (page: Page, arrives: boolean) => {
+  const state = { down: false };
+  await page.route("**/*", async (route) => {
+    const request = route.request();
+    if (state.down && request.method() === "POST") return route.abort();
+    if (!isSave(request) || state.down) return route.fallback();
+    state.down = true;
+    if (arrives) await route.fetch({ maxRedirects: 0 });
+    return route.abort();
+  });
+  return { back: () => page.unrouteAll({ behavior: "ignoreErrors" }) };
+};
+const problem = (p: Page) => p.getByTestId("save-problem");
+const through = (p: Page) => expect(p.getByTestId("saved-bar")).toContainText("Your last save did go through", { timeout: 20_000 });
+
+test("4. a save with its answer lost: not called unsaved, and it's found to be saved", async ({ page }) => {
+  await page.goto(`/classes/${c.courseId}/tests/${c.quizId}?tab=questions`);
+  await closeTour(page);
+  const drop = await dropSave(page, true);
+  await pick(page, "Moles question 7");
+  await page.getByTestId("save-changes").click();
+  await expect(problem(page)).toContainText("tell if that saved");
+  await expect(problem(page)).not.toContainText("Nothing saved yet");
+  await drop.back();
+  await through(page);
+  await expect(page.getByTestId("save-bar")).toHaveCount(0);
+  await expect(items(page).filter({ hasText: "Moles question 7" })).toHaveCount(1);
+
+  // Taken off by hand before that's known: the page shows what students have, and taking it off again works.
+  const again = await dropSave(page, true);
+  await pick(page, "Moles question 8");
+  await page.getByTestId("save-changes").click();
+  await expect(problem(page)).toBeVisible();
+  await page.getByRole("button", { name: "Remove Moles question 8" }).click();
+  await expect(page.getByTestId("save-bar")).toHaveCount(0);
+  await again.back();
+  await through(page);
+  await expect(items(page).filter({ hasText: "Moles question 8" })).toHaveCount(1);
+  await page.getByRole("button", { name: "Remove Moles question 8" }).click();
+  await save(page);
+  await page.reload();
+  await expect(items(page).filter({ hasText: "Moles question 7" })).toHaveCount(1);
+  await expect(items(page).filter({ hasText: "Moles question 8" })).toHaveCount(0);
+});
+
+test("5. a setting saved with its answer lost; and a save that never got there", async ({ page }) => {
+  await page.goto(`/classes/${c.courseId}/tests/${c.quizId}?tab=settings`);
+  await closeTour(page);
+  const name = page.getByTestId("assessment-name");
+  const drop = await dropSave(page, true);
+  await name.fill("Molarity quiz A");
+  await page.getByTestId("save-changes").click();
+  await expect(problem(page)).toContainText("tell if that saved");
+  await drop.back();
+  await through(page);
+  await expect(name).toHaveValue("Molarity quiz A");
+
+  const lost = await dropSave(page, false);
+  await name.fill("Molarity quiz B");
+  await page.getByTestId("save-changes").click();
+  await expect(problem(page)).toContainText("tell if that saved");
+  await lost.back();
+  await expect(problem(page)).toContainText("Nothing saved yet", { timeout: 20_000 });
+  await save(page);
+  await page.reload();
+  await expect(name).toHaveValue("Molarity quiz B");
+});
+
+test("6. a question added while a save is on its way: only that one is still unsaved", async ({ page }) => {
+  await page.goto(`/classes/${c.courseId}/tests/${c.quizId}?tab=questions`);
+  await closeTour(page);
+  let go = () => {};
+  const held = new Promise<void>((resolve) => (go = resolve));
+  await page.route("**/*", async (route) => {
+    if (!isSave(route.request())) return route.fallback();
+    const answer = await route.fetch({ maxRedirects: 0 });
+    await held;
+    await route.fulfill({ response: answer });
+  });
+  await pick(page, "Moles question 9");
+  await page.getByTestId("save-changes").click();
+  await expect(page.getByTestId("save-changes")).toBeDisabled();
+  await pick(page, "Moles question 10");
+  await expect(page.getByTestId("unsaved-count")).toHaveText(/^2 /);
+  go();
+  await expect(page.getByTestId("unsaved-count")).toHaveText(/^1 unsaved change$/);
+  await page.getByTestId("see-changes").click();
+  await expect(page.getByTestId("change-list").getByRole("listitem")).toHaveCount(1);
+  await expect(page.getByTestId("change-list")).toContainText("Moles question 10");
+  await page.getByTestId("keep-editing").click();
+  await save(page);
+  await page.reload();
+  await expect(items(page).filter({ hasText: /Moles question (9|10)/ })).toHaveCount(2);
 });

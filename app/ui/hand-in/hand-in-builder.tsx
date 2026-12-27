@@ -16,7 +16,7 @@ import { ChoiceField, instructionsSpec, NotDefault, Row } from "@/app/ui/assessm
 import { BuilderShell } from "@/app/ui/builder-shell";
 import { WhoHandsIn } from "@/app/ui/hand-in/who-hands-in";
 import { FileTypesField } from "@/app/ui/hand-in/file-types-field";
-import { holdFor, plainSpec, settingSpec, useHold, useOpenWork } from "@/app/ui/open-work";
+import { holdFor, plainSpec, settingSpec, useHold, useOpenWork, useSettled } from "@/app/ui/open-work";
 import { inputClass, primaryButtonClass, secondaryButtonClass } from "@/app/ui/form-styles";
 import { ClassRubricResults } from "@/app/ui/rubric/class-results";
 import { RubricOnHandIn, rubricSpec } from "@/app/ui/rubric/on-hand-in";
@@ -103,6 +103,7 @@ export function HandInBuilder({
 }) {
   const work = useOpenWork();
   const holds = handInHolds(work, handIn);
+  useSettled(Object.values(holds));
   const [rubric, setRubric] = useState<RubricUse | null>(holds.rubric.start);
   // A rubric that sets the score sets the points too.
   const [points, setPoints] = useState(holds.rubric.edit && holds.rubric.start?.sets_score ? rubricTotal(holds.rubric.start.rubric) : holds.points.start);

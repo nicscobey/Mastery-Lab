@@ -11,7 +11,7 @@ import { Card } from "@/app/ui/card";
 import { CodeLockControl } from "@/app/ui/code-lock-control";
 import { inputClass, primaryButtonClass, secondaryButtonClass } from "@/app/ui/form-styles";
 import { FullEditor } from "@/app/ui/editor/full-editor-later";
-import { holdFor, onOff, plainSpec, settingSpec, useHold, useOpenWork, type FieldSpec, type Hold } from "@/app/ui/open-work";
+import { holdFor, onOff, plainSpec, settingSpec, useHold, useOpenWork, useSettled, type FieldSpec, type Hold } from "@/app/ui/open-work";
 import { PointsBackField } from "@/app/ui/points-back";
 import { SavedCheck, useAutosave, type SaveResult } from "@/app/ui/save-status";
 import { useToast } from "@/app/ui/toast";
@@ -98,6 +98,7 @@ export function AssessmentSettingsTab({
 }) {
   const work = useOpenWork();
   const hold = settingHolds(work, initial, sheets, categories);
+  useSettled(Object.values(hold));
   const [values, setValues] = useState<ItemSettings>(() => ({
     timeLimitMinutes: hold.timeLimitMinutes.start,
     shuffleQuestions: hold.shuffleQuestions.start,
@@ -462,6 +463,7 @@ function PaperAnswersCard({ courseId, testId, numbers, initial, disabled }: { co
     work,
     settingSpec<number | null>("paper_upload_minutes", "Paper answers", initial, (v) => (v === null ? "Students hand in the paper" : `Students upload photos, ${v} ${v === 1 ? "minute" : "minutes"}`)),
   );
+  useSettled([hold]);
   const id = useId();
   const [value, setValue] = useState(hold.start);
   const [text, setText] = useState(String(hold.start ?? PAPER_MINUTES));

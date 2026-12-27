@@ -5,7 +5,7 @@ import { useCallback, useId, useRef, useState } from "react";
 import { useTransition } from "@/app/ui/use-transition";
 import { inputClass, primaryButtonClass, secondaryButtonClass } from "@/app/ui/form-styles";
 import { NumberAnswerFields } from "@/app/ui/number-answer-fields";
-import { holdFor, useOpenWork, type FieldSpec } from "@/app/ui/open-work";
+import { holdFor, useOpenWork, useSettled, type FieldSpec } from "@/app/ui/open-work";
 import { useAutosave } from "@/app/ui/save-status";
 import { useToast } from "@/app/ui/toast";
 import type { VideoSkill } from "@/lib/video-data";
@@ -86,6 +86,7 @@ export function QuestionTimeline({
   const [moved, setMoved] = useState<Record<string, { at: number; base: number }>>(() =>
     Object.fromEntries(questions.map((q, i) => [q.id, { at: holdFor(work, timeSpec(q, i)).start, base: q.at }])),
   );
+  useSettled(questions.map((q, i) => holdFor(work, timeSpec(q, i))));
   const pending = useRef<Record<string, number>>({});
   const mover = useAutosave(
     async (moves: Record<string, number>) => {
