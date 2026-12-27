@@ -1,5 +1,7 @@
 # Lighter pages, third batch (Dec 26, 2026)
 
+**Live since Dec 26, 2026** (`36a1a272`).
+
 Branch `claude/lighter-pages-3`, on `main` at `d5c979df`. No migration. No
 scoring, grade or permission change: every page shows what it showed before.
 

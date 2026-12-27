@@ -1,5 +1,7 @@
 # Saves whose answer got lost, typing before the page is ready, and small fixes (Dec 26, 2026)
 
+**Live since Dec 26, 2026** (`36a1a272`).
+
 Branch `claude/live-site-fixes-3`, on main (d5c979df). No migration, no scoring change.
 
 ## What was wrong, and what it does now
@@ -53,6 +55,10 @@ Item 6 uses two names React keeps on the page's elements. If a React update rena
 them, boxes go back to how they were before, and `e2e/85-early-typing` fails. A button
 pressed before the page is ready still does nothing.
 
+Safari doesn't draw a page with little text on it while any of its code is on its way, so
+there it's mostly pages with more text that can be typed in early. Words typed that early
+were lost in Safari's engine too, and now stay.
+
 ## Checks
 
 In the cloud container, in Chromium, 3D labs left out:
@@ -71,7 +77,10 @@ In the cloud container, in Chromium, 3D labs left out:
   purpose: 24 of 24 pass, and no second copy in the database.
 - Unit tests: 811 of 812. The other needs a network the container doesn't have. Types and
   lint are clean.
-- Not run: Safari, the 3D labs, Mac-only tests. Try again on a new period was tried by hand
+- `e2e/85-early-typing` in Safari's engine (Playwright's WebKit) and in Chromium: passes, 6 and
+  5 times in a row. It held the page's code back, which in Safari's engine shows nothing;
+  now the code arrives and starts late. Only the test changed.
+- Not run here: the rest in Safari, the 3D labs, Mac-only tests. Try again on a new period was tried by hand
   in the retest; it has no test of its own.
 
 ## Hand test

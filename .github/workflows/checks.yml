@@ -173,7 +173,9 @@ jobs:
   browser-report:
     name: Browser suite (all lanes)
     needs: browser
-    if: always() && needs.browser.result != 'skipped'
+    # Also when a lane failed or ran out of time, so the run says so; not when
+    # the whole run was canceled (a newer push), which isn't a failure.
+    if: ${{ !cancelled() && needs.browser.result != 'skipped' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:

@@ -37,7 +37,7 @@ Branch `claude/lighter-quiz-page`. Review and hand test:
   chosen, so a quiz opens with about a fifth of the data in a big class.
 - After "Sign out everywhere", the person's next page always says why.
 
-# Needs attention stays quick with many practice answers (Dec 26, 2026): not live
+# Needs attention stays quick with many practice answers (Dec 26, 2026): live
 
 Branch `claude/faster-practice-flags`. Review:
 `docs/review/faster-practice-flags.md`. One migration, `20271211120000`.
@@ -45,7 +45,7 @@ Branch `claude/faster-practice-flags`. Review:
 - Two lists behind Needs attention are worked out a faster way, with the same
   rows. Before, class pages would have stopped opening at about 14,000 answers.
 
-# Lighter pages, third batch (Dec 26, 2026): not live
+# Lighter pages, third batch (Dec 26, 2026): live
 
 Branch `claude/lighter-pages-3`. Review and hand test:
 `docs/review/lighter-pages-3.md`. No migration, no scoring change.
@@ -53,7 +53,7 @@ Branch `claude/lighter-pages-3`. Review and hand test:
 - One student's page, an assessment's page and practice pages ask the database for less.
 - Grades, Units and Materials send a quarter less code: the text editor comes when it's shown.
 
-# Saves whose answer got lost, typing before the page is ready, and small fixes (Dec 26, 2026): not live
+# Saves whose answer got lost, typing before the page is ready, and small fixes (Dec 26, 2026): live
 
 Branch `claude/live-site-fixes-3`, on main. Review and hand test:
 `docs/review/live-site-fixes-3.md`. No migration, no scoring change.
