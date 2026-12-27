@@ -28,6 +28,14 @@ Each has a recommended answer in the place named.
 10. ~~Density lab, percent error~~ **Answered Dec 25: yes, under 1 %.**
     Built on `claude/project-thread-lnge41` (below).
 
+# A big class with many quizzes stays quick (Dec 27, 2026): not live
+
+Branch `claude/faster-big-class-reads`. Review: `docs/review/faster-big-class-reads.md`.
+Two migrations, `20271213120000` and `20271213130000`. No grade or permission changes.
+
+- With 30 quizzes for 150 students, a teacher's Home and Students no longer run into the
+  database's 8 second limit.
+
 # "Is this question held for a quiz?" stays quick (Dec 27, 2026): not live
 
 Branch `claude/faster-held-questions`. Review: `docs/review/faster-held-questions.md`.
