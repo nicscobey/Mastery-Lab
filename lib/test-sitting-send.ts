@@ -1,0 +1,46 @@
+import { BUSY, TRY_AGAIN } from "@/lib/db-errors";
+import type { MyResult } from "@/lib/student-tests";
+import type { SaveReply } from "@/lib/test-sitting-actions";
+
+// What the sitting's page sends (app/api/test-sitting). It always answers: a
+// lost connection, a server that failed, and one that never replies all come
+// back as "didn't get through", so whoever asked can try again.
+
+type Save = { attemptId: string; questionId: string; flagged: boolean; at: string };
+export type SittingSave = Save &
+  (
+    | { do: "choice"; choice: string | null }
+    | { do: "choices"; ticks: string[] }
+    | { do: "blanks"; fills: string[] }
+    | { do: "given"; given: unknown }
+    | { do: "number"; typed: string | null; unit: string | null }
+  );
+export type SittingCall = SittingSave | { do: "submit"; attemptId: string };
+
+type Reply<T> = { ok: true; value: T } | { ok: false; error: string };
+
+/** Longer than the database works on anything (8 seconds), so one given up on can't land after the next try. */
+export const GIVE_UP_MS = 20_000;
+export const NO_ANSWER = "Couldn't reach STEMwise. Check your connection, then try again.";
+
+/** It didn't get through, or the server was too busy; anything else is the server refusing it. */
+export const worthRetrying = (error: string) => [NO_ANSWER, TRY_AGAIN, BUSY].includes(error);
+
+async function send<T>(call: SittingCall, { keepalive = false, fetcher = fetch, giveUpMs = GIVE_UP_MS }: { keepalive?: boolean; fetcher?: typeof fetch; giveUpMs?: number } = {}): Promise<Reply<T>> {
+  try {
+    const r = await fetcher("/api/test-sitting", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(call),
+      keepalive,
+      signal: AbortSignal.timeout(giveUpMs),
+    });
+    const reply = r.ok ? ((await r.json()) as Reply<T> | null) : null;
+    return typeof reply?.ok === "boolean" ? reply : { ok: false, error: NO_ANSWER };
+  } catch {
+    return { ok: false, error: NO_ANSWER };
+  }
+}
+
+export const sendAnswer = (save: SittingSave, options?: Parameters<typeof send>[1]) => send<SaveReply>(save, options);
+export const sendSubmit = (attemptId: string, options?: Parameters<typeof send>[1]) => send<MyResult>({ do: "submit", attemptId }, options);

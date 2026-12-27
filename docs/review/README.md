@@ -28,6 +28,15 @@ Each has a recommended answer in the place named.
 10. ~~Density lab, percent error~~ **Answered Dec 25: yes, under 1 %.**
     Built on `claude/project-thread-lnge41` (below).
 
+# A quiz keeps saving when the connection drops (Dec 26, 2026)
+
+Branch `claude/quiz-saving`, on `claude/live-site-fixes`. Review and hand test:
+`docs/review/quiz-saving.md`. No migration, no scoring change.
+
+- One short Wi-Fi drop stopped every later answer from saving, and Submit hung. Now each
+  answer is tried again until it's saved, and Submit never leaves one out.
+- Practice and Hand in keep their page when the connection drops.
+
 # Four bugs found on the live site (Dec 26, 2026)
 
 Branch `claude/live-site-fixes`. Review and hand test:

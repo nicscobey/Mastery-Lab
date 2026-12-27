@@ -168,6 +168,11 @@ test("3. the student hands in, sees what the teacher sees, and hands in again", 
   const ctx = await browser.newContext({ storageState: authFile("student") });
   const page = await ctx.newPage();
   await page.goto(studentUrl);
+  // The connection drops as they press it: the page stays, and says so.
+  await ctx.setOffline(true);
+  await page.getByTestId("hand-in-submit").click();
+  await expect(page.getByText("Couldn't reach STEMwise. Check your connection, then try again.")).toBeVisible();
+  await ctx.setOffline(false);
   await page.getByTestId("hand-in-submit").click();
 
   const receipt = page.getByTestId("hand-in-receipt");

@@ -13,7 +13,9 @@ export const RELOAD = "This page is out of date. Reload it, then try again.";
 /** Not theirs, or gone: the database never says which. */
 export const NOT_ALLOWED = "You can't do that here. It may have been removed, or you may be signed in to another account. Reload the page to check.";
 export const SIGNED_OUT = "You've been signed out. Sign in again, then try again.";
-const BUSY = "STEMwise is busy right now. Wait a moment, then try again.";
+export const ALREADY_ANSWERED = "You've already answered this question. Go on to the next one.";
+
+export const BUSY = "STEMwise is busy right now. Wait a moment, then try again.";
 
 /** Due moved past the period's Grade locks (assignments_lock_after_due). */
 export const LOCK_AFTER_DUE =
@@ -85,7 +87,7 @@ const SAY: [part: string, text: string][] = [
   // Students practicing.
   ["this practice has closed", "This practice has closed: its grade lock has passed."],
   ["practice is not available", "This practice isn't open right now."],
-  ["already been answered", "You've already answered this question. Go on to the next one."],
+  ["already been answered", ALREADY_ANSWERED],
   ["was voided", "You left the practice while this question was on screen, so it won't count. Go on to the next one."],
   ["no questions to practice", "There aren't any questions to practice right now. Ask your teacher."],
   ["attempt has ended", "This practice session has ended. Start a new one from the practice's page."],
