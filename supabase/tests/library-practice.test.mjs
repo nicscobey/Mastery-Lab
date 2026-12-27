@@ -144,6 +144,75 @@ test('undo refuses once anything of the teacher\'s is in it, or something else u
   await rejects(undo(t, act), '42501');
 });
 
+test('undo refuses after any change to what it brought, and the change stays', async () => {
+  const c = await classOf();
+  let last = null;
+  const fresh = async () => {
+    if (last) await s.as(t, 'select public.archive_review($1)', [last]);
+    const id = await add(t, c.courseId, c.unit);
+    const { review } = await inside(id);
+    last = review;
+    const skills = (await s.owner('select objective_id as id from public.review_objectives where review_id = $1 order by position', [review])).map((r) => r.id);
+    const of = async (type) => (await s.owner('select id, objective_id as skill, prompt from public.questions where objective_id = any ($1::uuid[]) and answer_type = $2 order by created_at', [skills, type]))[0];
+    return { id, review, skills, choice: await of('choice'), number: await of('number'), blanks: await of('blanks') };
+  };
+  const call = (sql, args) => s.as(t, `select public.${sql}`, args);
+  const one = choice(1);
+  const reword = (x, prompt, choices, correct, note, shuffle = false) => call('update_question($1, $2, $3, $4, $5, $6, $7)', [x.choice.id, x.choice.skill, prompt, choices, correct, note, shuffle]);
+  const changes = {
+    'a question reworded': (x) => reword(x, 'Mine now', one.choices, 1, one.note),
+    'only a choice': (x) => reword(x, one.prompt, ['yes', 'no', 'never'], 1, one.note),
+    'only which is right': (x) => reword(x, one.prompt, one.choices, 2, one.note),
+    'only the explanation': (x) => reword(x, one.prompt, one.choices, 1, 'My note'),
+    'only the shuffle': (x) => reword(x, one.prompt, one.choices, 1, one.note, true),
+    'bold in a question': (x) => call('set_question_rich_text($1, $2, null, null)', [x.choice.id, '<p><strong>Choose</strong> 1</p>']),
+    'a number\'s answer': (x) => call('update_number_question($1, $2, $3, $4::jsonb, $5)', [x.number.id, x.number.skill, x.number.prompt, JSON.stringify({ ...number(1).number, answers: [{ kind: 'exact', written: '9.0' }] }), 'Count.']),
+    'a blank\'s answer': (x) => call('update_blanks_question($1, $2, $3, $4::jsonb, $5)', [x.blanks.id, x.blanks.skill, x.blanks.prompt, JSON.stringify([{ kind: 'typed', answers: ['1'] }, { kind: 'typed', answers: ['+6.0'] }]), 'Both sides.']),
+    'a question marked hard': (x) => call('set_question_difficulty($1, $2)', [x.choice.id, 'hard']),
+    'a question turned off': (x) => call('archive_question($1)', [x.number.id]),
+    'a question moved to another of its skills': (x) => call('update_question($1, $2, $3, $4, $5, $6, $7)', [x.choice.id, x.skills[1], one.prompt, one.choices, 1, one.note, false]),
+    'a skill renamed': (x) => call('update_objective($1, null, $2, $3)', [x.skills[0], 'My name', 'Choose.']),
+    'a skill\'s description': (x) => call('update_objective($1, null, $2, $3)', [x.skills[0], 'Choosing', 'My words']),
+    'the skills\' order': (x) => call('set_review_objectives($1, $2)', [x.review, [...x.skills].reverse()]),
+    'the practice renamed': (x) => call('update_review($1, $2, null)', [x.review, 'My practice']),
+    'its description': (x) => call('update_review($1, $2, $3)', [x.review, CONTENT.title, 'Do this']),
+    'a picture': (x) => s.owner('insert into public.question_pictures (id, question_id, teacher_id, place, path, width, height, bytes) values ($1, $2, $3, $4, $5, 10, 10, 10)', [newId(), x.choice.id, t, 'prompt', `${t}/x.webp`]),
+    'changes waiting to be saved': (x) => s.owner("insert into public.unsaved_edits (teacher_id, kind, item_id, edits, version) values ($1, 'practice', $2, '[{}]', '1')", [t, x.review]),
+    'points': (x) => s.owner('update public.activities set points = 25 where id = $1', [x.id]),
+    'a resource put with it': async (x) => {
+      const [{ id }] = await s.as(t, 'select public.new_resource($1, $2, null, $3) as id', [c.courseId, c.unit, 'Read me']);
+      await call('set_resource_links($1, $2)', [id, [x.id]]);
+    },
+  };
+  for (const [what, change] of Object.entries(changes)) {
+    const x = await fresh();
+    await change(x);
+    const before = await left(c.courseId);
+    await assert.rejects(undo(t, x.id), (e) => e.code === '55000' && /archive it instead/.test(e.message), what);
+    assert.deepEqual(await left(c.courseId), before, what);
+  }
+  // Moving it, or its skills, changes nothing in it.
+  const x = await fresh();
+  await call('move_activity($1, null, 1)', [x.id]);
+  await call('move_skill($1, $2, null, 1)', [x.skills[1], c.courseId]);
+  await undo(t, x.id);
+  assert.equal((await s.owner('select count(*)::int as n from public.reviews where id = $1', [x.review]))[0].n, 0);
+});
+
+test('a change being saved while undo is pressed stays', async () => {
+  const c = await classOf();
+  const id = await add(t, c.courseId, c.unit);
+  const [q] = await s.owner('select q.id from public.questions q join public.learning_objectives lo on lo.id = q.objective_id where lo.course_id = $1 order by q.created_at limit 1', [c.courseId]);
+  const [a, b] = pages;
+  await a.query('begin');
+  await a.query('update public.questions set prompt = $2 where id = $1', [q.id, 'Being saved']);
+  const undone = assert.rejects(b.as(t, 'select public.undo_library_practice($1)', [id]), (e) => e.code === '55000');
+  await new Promise((r) => setTimeout(r, 300));
+  await a.query('commit');
+  await undone;
+  assert.equal((await s.owner('select prompt from public.questions where id = $1', [q.id]))[0].prompt, 'Being saved');
+});
+
 test('a class copied with it knows it\'s there, and that copy can\'t be undone here', async () => {
   const c = await classOf();
   await add(t, c.courseId, c.unit);

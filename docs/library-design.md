@@ -80,7 +80,9 @@ same step.
   after the lesson. It can also be added alone, from its own page.
 - `add_library_practice` does it all in one step, and only if the class doesn't
   have it. `undo_library_practice` takes it all out again, but not once it's
-  assigned, changed or used.
+  assigned or used, or anything in it is changed or added: a word in a question, an
+  answer, a name, a picture, a resource. It compares all of it with how it arrived.
+  Moving it or its skills to another unit is fine.
 - In search it isn't a result of its own ("comes with practice" is on the
   lesson) unless "practice", "worksheet" or "homework" is typed or Practice is
   picked. It's recommended only to a class that has the lesson without it.

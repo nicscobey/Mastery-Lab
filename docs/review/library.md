@@ -27,9 +27,11 @@ Branch `claude/library-practice`, on `main` (`ee40a96b`). How: `docs/library-des
 
 - Mole ratios and Balancing equations each come with practice: 4 skills and 58
   questions, and 5 skills and 115. Ticked when the lesson is added.
-- One migration, `20271214130000`: a table (`private.library_practice`), a column
+- One migration, `20271214130000`: two tables (`private.library_practice`,
+  `private.library_practice_added`), a column
   (`reviews.library_id`) and three new functions (`library_practice_content`,
-  `add_library_practice`, `undo_library_practice`). **One existing function
+  `add_library_practice`, `undo_library_practice`), and a private one they use
+  (`library_practice_state`). **One existing function
   changed: `private.tg_no_delete`**, so Undo can take out exactly what it added.
 - **Order: the migration, then the questions' SQL file (`library-practice.sql`, not
   in this repository), then the app.**

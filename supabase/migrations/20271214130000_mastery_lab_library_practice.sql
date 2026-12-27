@@ -12,13 +12,17 @@
 --                              class already. Otherwise makes the skills, their
 --                              questions and the practice, ready to assign, last
 --                              in the unit. Students see nothing until then.
---   undo_library_practice      takes back what the last one made, while nothing
---                              in it has been changed, assigned or used.
+--   library_practice_state     everything in a practice that a teacher can change
+--                              or add to, as one short value.
+--   library_practice_added     that value as it was when it was added.
+--   undo_library_practice      takes back what add_library_practice made, while
+--                              the value is the same: nothing in it has been
+--                              changed, added, assigned or used.
 --
 -- Also changed: private.tg_no_delete lets undo_library_practice delete what it
 -- names, as it does undo_class_copy.
 --
--- Undo: drop the three functions, the column and the table, and put back
+-- Undo: drop the four functions, the column and the two tables, and put back
 -- private.tg_no_delete from 20271017120000.
 
 create table private.library_practice (
@@ -28,6 +32,50 @@ create table private.library_practice (
 revoke all on table private.library_practice from public, anon, authenticated, service_role;
 
 alter table public.reviews add column library_id text check (library_id ~ '^practice-[a-z0-9-]{1,60}$');
+
+create table private.library_practice_added (
+  review_id  uuid primary key references public.reviews (id) on delete cascade,
+  state      text not null
+);
+revoke all on table private.library_practice_added from public, anon, authenticated, service_role;
+
+-- Whole rows, so a column added later counts too. Not where it is in the class:
+-- moving a unit's things around loses nothing. Nor when a row was last saved,
+-- since saving with no changes is no change.
+create function private.library_practice_state(p_review_id uuid)
+returns text
+language sql
+stable
+set search_path = ''
+as $$
+  with a as (select x.* from public.activities x where x.review_id = p_review_id),
+       k as (select lo.* from public.review_objectives ro join public.learning_objectives lo on lo.id = ro.objective_id where ro.review_id = p_review_id),
+       q as (select x.* from public.questions x where x.objective_id in (select k.id from k)),
+       parts (part, row_) as (
+         select 'practice', to_jsonb(r) from public.reviews r where r.id = p_review_id
+         union all select 'place', to_jsonb(a) - '{unit_id,position,changed_at}'::text[] from a
+         union all select 'order', to_jsonb(ro) from public.review_objectives ro where ro.review_id = p_review_id
+         union all select 'skill', to_jsonb(k) - '{unit_id,position,changed_at}'::text[] from k
+         union all select 'question', to_jsonb(q) - 'updated_at' from q
+         union all select 'choice', to_jsonb(x) from public.question_choices x where x.question_id in (select q.id from q)
+         union all select 'answer', to_jsonb(x) from public.question_answer_keys x where x.question_id in (select q.id from q)
+         union all select 'accepted', to_jsonb(x) from public.question_accepted_answers x where x.question_id in (select q.id from q)
+         union all select 'choices', to_jsonb(x) from public.question_choice_keys x where x.question_id in (select q.id from q)
+         union all select 'number', to_jsonb(x) from public.question_number_keys x where x.question_id in (select q.id from q)
+         union all select 'rule', to_jsonb(x) from public.question_number_rules x where x.question_id in (select q.id from q)
+         union all select 'blank', to_jsonb(x) from public.question_blank_keys x where x.question_id in (select q.id from q)
+         union all select 'spec', to_jsonb(x) from public.question_specs x where x.question_id in (select q.id from q)
+         union all select 'picture', to_jsonb(x) from public.question_pictures x where x.question_id in (select q.id from q)
+         union all select 'note', to_jsonb(x) from public.question_notes x where x.question_id in (select q.id from q)
+         union all select 'video', to_jsonb(x.id) from public.video_questions x where x.bank_question_id in (select q.id from q)
+         union all select 'passage', to_jsonb(x) from public.question_passages x where x.objective_id in (select k.id from k)
+         union all select 'resource', to_jsonb(x) from public.resource_links x where x.activity_id in (select a.id from a)
+         union all select 'unsaved', to_jsonb(x) from public.unsaved_edits x
+                    where x.item_id = p_review_id or x.item_id in (select a.id from a) or x.item_id in (select k.id from k) or x.item_id in (select q.id from q)
+       )
+  select md5(string_agg(part || row_::text, E'\n' order by part collate "C", row_::text collate "C")) from parts;
+$$;
+revoke all on function private.library_practice_state(uuid) from public, anon, authenticated, service_role;
 
 create or replace function private.tg_no_delete()
 returns trigger
@@ -135,6 +183,7 @@ begin
     end loop;
   end loop;
   perform public.publish_review(v_review);
+  insert into private.library_practice_added (review_id, state) values (v_review, private.library_practice_state(v_review));
   return v_activity;
 end;
 $$;
@@ -160,15 +209,11 @@ begin
   perform 1 from public.reviews r where r.id = v_act.review_id for update;
   v_skills := array(select ro.objective_id from public.review_objectives ro where ro.review_id = v_act.review_id);
   perform 1 from public.learning_objectives lo where lo.id = any (v_skills) order by lo.id for update;
-  -- What add_library_practice makes is all made within a few milliseconds. A practice that came with a
-  -- copied class, or one with a skill or question of the teacher's own in it, stays.
+  perform 1 from public.questions q where q.objective_id = any (v_skills) order by q.id for update;
+  perform 1 from public.activities a where a.id = v_act.id for update;
+  -- In a statement after the locks: it sees whatever was being saved. A practice that came with a copied class was never added here.
   if exists (select 1 from public.assignments x where x.review_id = v_act.review_id)
-     or exists (select 1 from public.learning_objectives lo where lo.id = any (v_skills) and lo.course_id is distinct from v_act.course_id)
-     or exists (select 1 from unnest(v_skills) k
-                 where not exists (select 1 from public.questions q where q.objective_id = k and q.created_at between v_act.created_at and v_act.created_at + interval '10 milliseconds'))
-     or exists (select 1 from public.questions q
-                 where q.objective_id = any (v_skills)
-                   and (q.created_at not between v_act.created_at and v_act.created_at + interval '10 milliseconds' or q.copied_from_id is not null or q.first_issued_at is not null)) then
+     or not exists (select 1 from private.library_practice_added l where l.review_id = v_act.review_id and l.state = private.library_practice_state(v_act.review_id)) then
     raise exception 'mastery_lab: this practice has been changed or assigned since, so it can''t be undone; archive it instead' using errcode = '55000';
   end if;
   v_ids := array(select q.id from public.questions q where q.objective_id = any (v_skills));

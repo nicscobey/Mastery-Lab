@@ -28,6 +28,17 @@ Each has a recommended answer in the place named.
 10. ~~Density lab, percent error~~ **Answered Dec 25: yes, under 1 %.**
     Built on `claude/project-thread-lnge41` (below).
 
+# Practice in the library (Dec 27, 2026): not live
+
+Branch `claude/library-practice`. Review and hand test: `docs/review/library.md`.
+One migration, `20271214130000`. **Needs your yes to the 46 new questions, and to going live.**
+
+- Mole ratios and Balancing equations each come with practice, ticked when you add the
+  lesson. It arrives hidden, as the class's own copy.
+- Undo takes it back only while nothing in it has been changed, assigned or used.
+- Going live has an extra step: the questions are loaded from a file that isn't in this
+  repository, after the migration and before the app.
+
 # The library, first version (Dec 27, 2026): live
 
 Branch `claude/library`, on main. Review and hand test: `docs/review/library.md`.
