@@ -10,6 +10,7 @@ import { termName, type Term } from "@/lib/semesters";
 import { PROBLEMS_AND_IDEAS, classGradesPath, classNewsPath, classPath, classUnitsPath, courseImportPath, gradeItemPath, needsAttentionPath, studentHandInPath, studentTestPath, studentVideoPath, testLivePath } from "@/lib/paths";
 import { getCalendarAttention } from "@/lib/school-calendar-data";
 import { getMyScores } from "@/lib/student-home-data";
+import { atMost } from "@/lib/supabase/rows";
 import { createClient } from "@/lib/supabase/server";
 import { getHomeGrading, getNeedsAttention } from "@/lib/teacher-home-data";
 
@@ -33,11 +34,15 @@ export async function getNews(user: { id: string; isTeacher: boolean; isAdmin: b
   const state = await getNewsState();
   const now = Date.now();
   const off = new Set(state.off);
-  const parts = await Promise.allSettled([
-    ...(user.isTeacher ? teacherNews(user.id, state, off, tz) : studentNews(user.id, off, now, tz)),
-    getMyHelp().then(helpNews),
-    user.isAdmin ? getHelpWaiting().then((w) => helpWaitingNews(w, PROBLEMS_AND_IDEAS)) : none(),
-  ]);
+  // Nobody waits for this list, and it looks at every class's work: two reads at a time, so it doesn't crowd out the pages.
+  const gently = atMost(2);
+  const parts = await Promise.allSettled(
+    [
+      ...(user.isTeacher ? teacherNews(user.id, state, off, tz) : studentNews(user.id, off, now, tz)),
+      () => getMyHelp().then(helpNews),
+      ...(user.isAdmin ? [() => getHelpWaiting().then((w) => helpWaitingNews(w, PROBLEMS_AND_IDEAS))] : []),
+    ].map((part) => gently(part)),
+  );
   for (const p of parts) if (p.status === "rejected") console.error("News:", p.reason);
   return {
     items: newsList(parts.flatMap((p) => (p.status === "fulfilled" ? p.value : [])), state, now),
@@ -45,18 +50,18 @@ export async function getNews(user: { id: string; isTeacher: boolean; isAdmin: b
   };
 }
 
+type Part = () => Promise<NewsDraft[]>;
+
 const said = (why: Words[], tz: string) => why.map((w) => w.map((p) => (typeof p === "string" ? p : dayIn(p.day, tz))).join("")).join(" · ");
 
-function teacherNews(teacherId: string, state: NewsState, off: ReadonlySet<NewsKind>, tz: string): Promise<NewsDraft[]>[] {
+function teacherNews(teacherId: string, state: NewsState, off: ReadonlySet<NewsKind>, tz: string): Part[] {
   return [
-    events(off),
-    off.has("grading") ? none() : grading(state),
-    off.has("attention") ? none() : attention(tz),
-    off.has("attention") ? none() : reported(),
-    off.has("calendar") ? none() : calendar(teacherId),
+    () => events(off),
+    ...(off.has("grading") ? [] : [() => grading(state)]),
+    ...(off.has("attention") ? [] : [() => attention(tz), () => reported()]),
+    ...(off.has("calendar") ? [] : [() => calendar(teacherId)]),
   ];
 }
-const none = async (): Promise<NewsDraft[]> => [];
 
 async function events(off: ReadonlySet<NewsKind>): Promise<NewsDraft[]> {
   const supabase = await createClient();
@@ -152,9 +157,9 @@ async function calendar(teacherId: string): Promise<NewsDraft[]> {
   ];
 }
 
-function studentNews(studentId: string, off: ReadonlySet<NewsKind>, now: number, tz: string): Promise<NewsDraft[]>[] {
-  const work = off.has("work") && off.has("tomorrow") && off.has("pastdue") ? none() : myWork(studentId, now).then((w) => workNews(w, off, now, tz));
-  return [posts(), scores(), work];
+function studentNews(studentId: string, off: ReadonlySet<NewsKind>, now: number, tz: string): Part[] {
+  const noWork = off.has("work") && off.has("tomorrow") && off.has("pastdue");
+  return [posts, scores, ...(noWork ? [] : [() => myWork(studentId, now).then((w) => workNews(w, off, now, tz))])];
 }
 
 async function posts(): Promise<NewsDraft[]> {

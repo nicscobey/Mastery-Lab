@@ -3,7 +3,7 @@ import { ClosedClass, type ClosedInfo } from "@/app/ui/closed-class";
 import { getCurrentUser } from "@/lib/auth";
 import { getClassAccess } from "@/lib/class-access";
 import { isUuid } from "@/lib/classes";
-import { createClient } from "@/lib/supabase/server";
+import { getOwnCourses } from "@/lib/own-courses";
 
 // Around every page of a class: what the teacher may change there, for the
 // buttons inside (docs/co-teachers-design.md §4), and whether the class is
@@ -30,7 +30,8 @@ async function rightsIn(courseId: string, closed: boolean) {
 async function closedInfo(id: string): Promise<ClosedInfo> {
   if (!isUuid(id)) return null;
   const user = await getCurrentUser();
-  if (!user?.isTeacher || !(await getClassAccess(id).catch(() => null))) return null;
-  const { data } = await (await createClient()).from("courses").select("id, name, closed_at").eq("id", id).not("closed_at", "is", null).maybeSingle();
-  return data && { id: data.id as string, name: data.name as string, closedAt: data.closed_at as string };
+  const access = user?.isTeacher ? await getClassAccess(id).catch(() => null) : null;
+  if (!access) return null;
+  const course = (await getOwnCourses(access.ownerId)).data?.find((c) => c.id === id);
+  return course?.closed_at ? { id: course.id, name: course.name, closedAt: course.closed_at } : null;
 }

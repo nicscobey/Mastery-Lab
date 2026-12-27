@@ -1,12 +1,16 @@
 import { PageSkeleton } from "@/app/ui/page-top";
 import type { Metadata } from "next";
 import { Suspense } from "react";
+import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
+import { NewsFromPage } from "@/app/ui/news/news-from-page";
 import { ObserverHome } from "@/app/ui/observers/observer-home";
 import { StudentHome } from "@/app/ui/student-home";
 import { TeacherDashboard } from "@/app/ui/teacher-dashboard";
 import Link from "next/link";
-import { requireUser } from "@/lib/auth";
+import { getCurrentUser, requireUser } from "@/lib/auth";
+import { ZONE_COOKIE, zoneOr } from "@/lib/news";
+import { getNews } from "@/lib/news-data";
 import { OBSERVERS } from "@/lib/paths";
 import { getStudentCourses } from "@/lib/student-pages-data";
 
@@ -20,7 +24,32 @@ export default function DashboardPage() {
       <Suspense fallback={<PageSkeleton />}>
         <Dashboard />
       </Suspense>
+      <Suspense fallback={null}>
+        <HomeNews />
+      </Suspense>
     </main>
+  );
+}
+
+/**
+ * Opening the site on Home reads nearly everything the News list needs, so the
+ * list comes with it. Going to Home from another page doesn't read it again
+ * (use-news.ts), and neither does a browser whose time zone isn't known yet.
+ */
+async function HomeNews() {
+  if ((await headers()).get("sec-fetch-dest") !== "document") return null;
+  const zone = (await cookies()).get(ZONE_COOKIE)?.value;
+  const user = zone ? await getCurrentUser() : null;
+  if (!zone || !user) return null;
+  // They have no News button (app/ui/sidebar.tsx).
+  if ((user.isParent || user.isOffice) && !user.isTeacher && !user.isAdmin && (await getStudentCourses(user.id)).length === 0) return null;
+  return (
+    <NewsFromPage
+      news={getNews(user, zoneOr(zone)).catch((e) => {
+        console.error("News:", e);
+        return null;
+      })}
+    />
   );
 }
 

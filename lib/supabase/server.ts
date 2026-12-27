@@ -1,8 +1,12 @@
 import { createServerClient } from "@supabase/ssr";
 import { cookies } from "next/headers";
+import { cache } from "react";
 import { authCookieFor, SHOW_TEST_STUDENT, TEST_AUTH_COOKIE } from "@/lib/student-view";
-import { supabaseFetch } from "@/lib/supabase/busy";
+import { askedOnce } from "@/lib/supabase/busy";
 import { getSupabaseEnv } from "@/lib/supabase/env";
+
+/** What one page has asked so far. Outside a page (saving, /api), React keeps nothing, so every read is a fresh one. */
+const askedByPage = cache(() => new Map<string, Promise<Response>>());
 
 /**
  * Supabase client for Server Components, Server Functions and Route Handlers.
@@ -35,7 +39,7 @@ async function clientFor(who: { name: string; value: string }[] | "test", showTe
   const cookieStore = await cookies();
 
   return createServerClient(url, publishableKey, {
-    global: { fetch: supabaseFetch, ...(showTestStudent && { headers: SHOW_TEST_STUDENT }) },
+    global: { fetch: (input, init) => askedOnce(askedByPage(), input as RequestInfo | URL, init), ...(showTestStudent && { headers: SHOW_TEST_STUDENT }) },
     cookieOptions: who === "test" ? { name: TEST_AUTH_COOKIE } : authCookieFor(who),
     cookies: {
       getAll() {

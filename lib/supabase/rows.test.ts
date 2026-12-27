@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { allRows, IDS_PER_REQUEST, PAGE_ROWS, rowsByPeriod, rowsFor } from "@/lib/supabase/rows";
+import { allRows, atMost, IDS_PER_REQUEST, PAGE_ROWS, rowsByPeriod, rowsFor } from "@/lib/supabase/rows";
 
 /** A pretend table behind the database's own rule: at most 1,000 rows per request. */
 function table(rows: string[]) {
@@ -96,4 +96,22 @@ test("one period that can't be read is an error, never part of a class", async (
     range: async () => (ids[0] === "p2" ? { data: null, error: "no" } : { data: [{ item: "a" }], error: null }),
   }));
   assert.deepEqual(got, { data: null, error: "no" });
+});
+
+test("jobs run a few at a time, and one that fails lets the next one in", async () => {
+  const gently = atMost(2);
+  let now = 0;
+  let most = 0;
+  const job = (i: number) => async () => {
+    now += 1;
+    most = Math.max(most, now);
+    await new Promise((r) => setTimeout(r, 2));
+    now -= 1;
+    if (i === 1) throw new Error("one");
+    return i;
+  };
+  const got = await Promise.allSettled([0, 1, 2, 3, 4, 5].map((i) => gently(job(i))));
+  assert.deepEqual(got.map((g) => (g.status === "fulfilled" ? g.value : "failed")), [0, "failed", 2, 3, 4, 5]);
+  assert.equal(most, 2);
+  assert.equal(await gently(job(7)), 7);
 });

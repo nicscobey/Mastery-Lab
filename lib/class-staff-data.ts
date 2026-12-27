@@ -1,6 +1,7 @@
 import { cache } from "react";
 import { io } from "next/cache";
 import type { ClassTeacher, SharedClass } from "@/lib/class-staff";
+import { getOwnCourses } from "@/lib/own-courses";
 import { toRuns } from "@/lib/course-form";
 import { toQuarters } from "@/lib/school-years";
 import { createClient } from "@/lib/supabase/server";
@@ -94,14 +95,10 @@ export async function getClassTeachers(courseId: string): Promise<ClassTeacher[]
 
 /** The open classes the signed-in teacher teaches or helps with, for the menu. */
 export async function getMenuClasses(userId: string): Promise<{ id: string; name: string; schoolYear: string }[]> {
-  const supabase = await createClient();
-  const [own, shared] = await Promise.all([
-    supabase.from("courses").select("id, name, school_year").eq("teacher_id", userId).is("archived_at", null).is("closed_at", null),
-    getSharedClasses(),
-  ]);
-  if (own.error) throw new Error("Could not load your classes.");
+  const [own, shared] = await Promise.all([getOwnCourses(userId), getSharedClasses()]);
+  if (own.data === null) throw new Error("Could not load your classes.");
   return [
-    ...(own.data ?? []).map((c) => ({ id: c.id as string, name: c.name as string, schoolYear: c.school_year as string })),
+    ...own.data.filter((c) => !c.archived_at && !c.closed_at).map((c) => ({ id: c.id, name: c.name, schoolYear: c.school_year })),
     ...shared.filter((c) => !c.archived && !c.closedAt).map((c) => ({ id: c.id, name: c.name, schoolYear: c.schoolYear })),
   ];
 }

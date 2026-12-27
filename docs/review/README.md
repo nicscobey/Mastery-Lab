@@ -28,7 +28,7 @@ Each has a recommended answer in the place named.
 10. ~~Density lab, percent error~~ **Answered Dec 25: yes, under 1 %.**
     Built on `claude/project-thread-lnge41` (below).
 
-# Four bugs found on the live site (Dec 26, 2026)
+# Four bugs found on the live site (Dec 26, 2026): not live
 
 Branch `claude/live-site-fixes`. Review and hand test:
 `docs/review/live-site-fixes.md`. No migration, no scoring change.
@@ -36,6 +36,15 @@ Branch `claude/live-site-fixes`. Review and hand test:
 - Words written before a student preview are still there after it, everywhere.
 - "Close now" names the students whose own later date still lets them in.
 - Student view's bar no longer covers a lesson's sound and replay buttons.
+
+# Pages ask the database for less (Dec 26, 2026): not live
+
+Branch `claude/lighter-pages`. Review and hand test:
+`docs/review/lighter-pages.md`. No migration, no scoring change.
+
+- Home, Grades, Units and the other class pages make about a third fewer
+  requests, and show the same things.
+- When the database doesn't answer, a page says so after 12 seconds.
 
 # Fix: hologram labs were black on Medium and High (Dec 26, 2026)
 
