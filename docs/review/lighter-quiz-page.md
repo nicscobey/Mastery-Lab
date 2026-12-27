@@ -19,6 +19,7 @@ change that waits for Save changes never says "A question".
 
 If the questions can't be read, the list says so, with **Try again**. They're read
 again each time a skill is chosen, since another tab can add or archive some.
+Signed out in another tab, choosing a skill says that instead.
 
 ## Numbers
 
@@ -31,7 +32,9 @@ On a private copy, before (`dbd6f16f`) and now:
 | Database requests, small class | 61 | 59 |
 | Database requests, class with 1,000 questions | 50 | 46 |
 
-Choosing a skill is one more call, for that skill only.
+Choosing a skill is one more call, for that skill only. It's a read of its own
+(`/api/skill-questions`), not a server action: those wait in line, so a slow list would
+hold up saving.
 
 ## A small older bug, fixed here
 
@@ -46,11 +49,13 @@ longer follows that redirect (`app/ui/news/use-news.ts`).
   and "Random from a skill" for up to 13 skills in four classes, all the same. The
   made-up questions had passages, practice results, and ones held for another test.
 - New: `e2e/85-pick-questions.spec.ts`. A picked question and a random block wait
-  for Save changes, survive a closed browser and are saved; and a connection that
-  drops as a skill is chosen.
+  for Save changes, survive a closed browser and are saved; a connection that drops as a
+  skill is chosen; saving while a list is slow; and signed out in another tab.
 - Every Chromium browser test: 762 passed, one failed (the bug above). Its test now
   makes that moment happen every time; it fails without the fix and passes with it.
   Only its file and the news ones ran again after the fix.
+- After the list became its own read, with release 3 (now live) merged in: the 61 tests
+  about quiz editing passed.
 - Unit tests: 1,386 passed. One can't finish in the cloud ("too big, not found, and
   no answer"), as before.
 

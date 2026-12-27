@@ -92,7 +92,7 @@ export const SPEC_PAGES = {
   '85-early-typing.both': ['login', 'classes/*/materials/**', 'classes/*/grades/**'],
   '85-lost-reply.both': ['login', 'classes/*/resources/*/**', 'classes/*/settings/**', 'classes/*/hand-ins/**', 'classes/*/skills/**', 'classes/*/units/**', 'class-news/**', 'classes/*/tests/**'],
   '85-open-lists.both': ['login', 'classes/*/tests/**', 'classes/*/practice/**', 'classes/*/resources/*/**'],
-  '85-pick-questions': ['login', 'classes/*/tests/**'],
+  '85-pick-questions': ['login', 'classes/*/tests/**', 'api/skill-questions/**'],
   '85-kept-pages.both': ['login', 'classes/*/resources/*/**', 'classes/*/syllabus/**', 'classes/*/tests/**', 'classes/*/practice/**', 'classes/*/skills/**', 'classes/*/units/**', 'resources/*/**'],
   '85-second-look.both': ['login', 'classes/*/skills/**', 'classes/*/materials/**'],
   '85-two-graders.both': ['login', 'classes/*/hand-ins/**', 'classes/*/grades/**'],
