@@ -81,7 +81,8 @@ what was dismissed. A score says it's ready and never what it is.
 - "Due tomorrow" starts at 7 AM the day before, and "Past due" is said once, at 7 AM the
   day after, in the reader's own time zone.
 - Profile › News turns kinds off. Class news and scores are always on for students.
-- The count is read when a page opens, after a change, and at most every 2 minutes.
+- The count is read just after a page opens (1.5 seconds, so the page goes first), after a
+  change, and at most every 2 minutes. Opening the site at Home brings the list with the page.
 
 ## Later
 

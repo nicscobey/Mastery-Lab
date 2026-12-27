@@ -80,6 +80,9 @@ export function handedInText(title: string, waiting: number, fresh: number): str
 // Days, in the reader's own time zone ---------------------------------------------
 
 /** The browser's time zone, or Pacific when it sent something else. */
+/** The cookie that remembers this browser's time zone, so Home can read the News list along with itself. */
+export const ZONE_COOKIE = "news-zone";
+
 export function zoneOr(tz: string | null): string {
   try {
     if (tz) return new Intl.DateTimeFormat("en-US", { timeZone: tz }).resolvedOptions().timeZone;

@@ -28,6 +28,15 @@ Each has a recommended answer in the place named.
 10. ~~Density lab, percent error~~ **Answered Dec 25: yes, under 1 %.**
     Built on `claude/project-thread-lnge41` (below).
 
+# Pages ask the database for less (Dec 26, 2026): not live
+
+Branch `claude/lighter-pages`. Review and hand test:
+`docs/review/lighter-pages.md`. No migration, no scoring change.
+
+- Home, Grades, Units and the other class pages make about a third fewer
+  requests, and show the same things.
+- When the database doesn't answer, a page says so after 12 seconds.
+
 # Labs open faster, and Auto is smooth from Start (Dec 26, 2026): live
 
 Branch `claude/project-thread-l0fwt2`, with the arms and the hologram table.

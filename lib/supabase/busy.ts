@@ -53,3 +53,55 @@ function isRenewal(input: RequestInfo | URL): boolean {
 
 /** The library's fetch takes two arguments only. */
 export const supabaseFetch: typeof fetch = (input, init) => keepSessionFetch(input as RequestInfo | URL, init);
+
+/** The database itself stops any one question after 8 seconds, and refuses one it can't start within 10. */
+export const READ_LIMIT_MS = 12_000;
+/** A function call can also be a change: it gets the time to be answered, so "it didn't save" isn't said too early. */
+export const CALL_LIMIT_MS = 20_000;
+
+/**
+ * fetch for STEMwise's own server. When the database stalls, a request can wait
+ * for minutes, and the page with it. Past the limit it's given up, so the page
+ * says it couldn't load and offers to try again. The error is an "abort",
+ * which Supabase's library doesn't answer by asking three more times.
+ * Files (storage) and signing in are left alone: they have reasons to be slow.
+ */
+export async function serverFetch(
+  input: RequestInfo | URL,
+  init?: RequestInit,
+  { send = supabaseFetch, readMs = READ_LIMIT_MS, callMs = CALL_LIMIT_MS }: { send?: typeof fetch; readMs?: number; callMs?: number } = {},
+): Promise<Response> {
+  const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+  if (!url.includes("/rest/v1/")) return send(input, init);
+  const method = (init?.method ?? "GET").toUpperCase();
+  const limit = new AbortController();
+  const timer = setTimeout(() => limit.abort(new DOMException("The database took too long to answer.", "AbortError")), method === "GET" || method === "HEAD" ? readMs : callMs);
+  try {
+    const response = await send(input, { ...init, signal: init?.signal ? AbortSignal.any([init.signal, limit.signal]) : limit.signal });
+    // Its rows count too: read them while the clock runs.
+    const body = response.body === null ? null : await response.arrayBuffer();
+    return new Response(body, { status: response.status, statusText: response.statusText, headers: response.headers });
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/**
+ * The same read asked twice while making one page is sent once. React does
+ * this for fetch by itself, but not for a request that can be given up, so
+ * it's done here. `asked` lives as long as one page; one that failed is
+ * forgotten, so it can be asked again.
+ */
+export async function askedOnce(asked: Map<string, Promise<Response>>, input: RequestInfo | URL, init: RequestInit | undefined, send: typeof fetch = serverFetch): Promise<Response> {
+  const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+  if ((init?.method ?? "GET").toUpperCase() !== "GET" || init?.signal || !url.includes("/rest/v1/")) return send(input, init);
+  const key = JSON.stringify([url, [...new Headers(init?.headers)]]);
+  let answer = asked.get(key);
+  if (!answer) {
+    answer = send(input, init);
+    asked.set(key, answer);
+    const forget = () => void asked.delete(key);
+    answer.then((r) => r.ok || forget(), forget);
+  }
+  return (await answer).clone();
+}

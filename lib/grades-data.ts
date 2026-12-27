@@ -21,8 +21,9 @@ import { applyFilters, hasStatus, oneList, readGradeFilters, sortRows, type Grad
 import { itemGradeView, toCourseGradeView, toItemGradeView, type GradeView } from "@/lib/grade-view";
 import { getClassGradeSetup } from "@/lib/class-grade-data";
 import { getLab } from "@/lib/labs/registry";
-import { allRows, rowsByPeriod, rowsFor } from "@/lib/supabase/rows";
+import { allRows, atMost, rowsByPeriod, rowsFor, type RowQuery, type Rows } from "@/lib/supabase/rows";
 import { getStarExtraCredit, getStarExtraCreditGrades } from "@/lib/star-extra-credit-data";
+import { getOwnCourses } from "@/lib/own-courses";
 import { createClient } from "@/lib/supabase/server";
 import { testLast, testStudentIds } from "@/lib/test-students-data";
 import { lessonMark } from "@/lib/lessons/kind";
@@ -316,7 +317,7 @@ export async function getClassGrades(courseId: string, query: GradesQuery, { tes
     title: string;
     unitId: string | null;
     position: number;
-    assigned: { id: string; periodId: string; mode: "formative" | "graded" | null; dueAt: string | null }[];
+    assigned: { id: string; periodId: string; mode: "formative" | "graded"; dueAt: string | null }[];
   };
   const items: Item[] = [
     ...content.activities
@@ -329,7 +330,7 @@ export async function getClassGrades(courseId: string, query: GradesQuery, { tes
         title: a.title,
         unitId: a.unitId,
         position: a.position,
-        assigned: liveIn(a).map((x) => ({ id: x.id, periodId: x.periodId, mode: null, dueAt: x.dueAt })),
+        assigned: liveIn(a).map((x) => ({ id: x.id, periodId: x.periodId, mode: x.mode, dueAt: x.dueAt })),
       })),
     ...content.labs
       .filter((l) => !l.archived)
@@ -423,10 +424,16 @@ export async function getClassGrades(courseId: string, query: GradesQuery, { tes
   // A big class's cells are asked for one period at a time (lib/supabase/rows.ts).
   const everyPeriod = content.periods.map((p) => p.id);
   const assigned = (kind: { assignments: unknown[] }[]) => kind.reduce((n, a) => n + a.assignments.length, 0);
+  // A kind of work the class has none of has no cells to ask for, and only two kinds are asked for at once.
+  const heavy = atMost(2);
+  const cellsOf = async <T>(kind: { assignments: unknown[] }[], itemId: keyof T, query: (periodIds: string[]) => RowQuery<T>): Promise<Rows<T>> => {
+    const n = assigned(kind);
+    return n === 0 ? { data: [], error: null } : heavy(() => rowsByPeriod(everyPeriod, n, itemId, query));
+  };
   const supabase = await createClient({ showTestStudent: testStudents });
-  const [testIds, cellsRes, labCellsRes, testCellsRes, videoCellsRes, handInCellsRes, enrollmentsRes, modesRes, setup, state, courseView, itemViews, changesRes, marksRes, notGivenRes, groupsRes] = await Promise.all([
+  const [testIds, cellsRes, labCellsRes, testCellsRes, videoCellsRes, handInCellsRes, enrollmentsRes, setup, state, courses, starItems, changesRes, marksRes, notGivenRes, groupsRes] = await Promise.all([
     testStudents ? testStudentIds(supabase) : new Set<string>(),
-    rowsByPeriod(everyPeriod, assigned(content.activities), "assignment_id", (ids) =>
+    cellsOf(content.activities, "assignment_id", (ids) =>
       supabase
         .from("gradebook_cells")
         .select(
@@ -437,7 +444,7 @@ export async function getClassGrades(courseId: string, query: GradesQuery, { tes
         .order("assignment_id")
         .order("student_id"),
     ),
-    rowsByPeriod(everyPeriod, assigned(content.labs), "lab_assignment_id", (ids) =>
+    cellsOf(content.labs, "lab_assignment_id", (ids) =>
       supabase
         .from("lab_gradebook_cells")
         .select(
@@ -448,7 +455,7 @@ export async function getClassGrades(courseId: string, query: GradesQuery, { tes
         .order("lab_assignment_id")
         .order("student_id"),
     ),
-    rowsByPeriod(everyPeriod, assigned(content.tests), "assessment_assignment_id", (ids) =>
+    cellsOf(content.tests, "assessment_assignment_id", (ids) =>
       supabase
         .from("test_gradebook_cells")
         .select(
@@ -460,7 +467,7 @@ export async function getClassGrades(courseId: string, query: GradesQuery, { tes
         .order("assessment_assignment_id")
         .order("student_id"),
     ),
-    rowsByPeriod(everyPeriod, assigned(content.videos), "video_assignment_id", (ids) =>
+    cellsOf(content.videos, "video_assignment_id", (ids) =>
       supabase
         .from("video_gradebook_cells")
         .select(
@@ -472,7 +479,7 @@ export async function getClassGrades(courseId: string, query: GradesQuery, { tes
         .order("video_assignment_id")
         .order("student_id"),
     ),
-    rowsByPeriod(everyPeriod, assigned(content.handIns), "hand_in_assignment_id", (ids) =>
+    cellsOf(content.handIns, "hand_in_assignment_id", (ids) =>
       supabase
         .from("hand_in_gradebook_cells")
         .select(
@@ -493,11 +500,10 @@ export async function getClassGrades(courseId: string, query: GradesQuery, { tes
         .order("class_id")
         .order("student_id"),
     ),
-    allRows(() => supabase.from("assignments").select("id, mode").in("class_id", [...shownIds]).order("id")),
     getClassGradeSetup(courseId),
     getSemesterState(courseId),
-    supabase.from("courses").select("grade_view, grades_by_period").eq("id", courseId).single(),
-    allRows(() => supabase.from("activities").select("id, grade_view").eq("course_id", courseId).not("grade_view", "is", null).order("id")),
+    getOwnCourses(access.ownerId),
+    getStarExtraCredit(courseId),
     allRows(() =>
       supabase
         .from("score_changes")
@@ -519,13 +525,14 @@ export async function getClassGrades(courseId: string, query: GradesQuery, { tes
     allRows(() => supabase.from("work_not_given").select("assignment_id, student_id").in("class_id", [...shownIds]).order("assignment_id").order("student_id")),
     groupsOf(supabase, courseId, [...shownIds]),
   ]);
-  if (cellsRes.error || labCellsRes.error || testCellsRes.error || videoCellsRes.error || handInCellsRes.error || enrollmentsRes.error || modesRes.error || courseView.error || itemViews.error || changesRes.error || marksRes.error || notGivenRes.error) {
+  if (cellsRes.error || labCellsRes.error || testCellsRes.error || videoCellsRes.error || handInCellsRes.error || enrollmentsRes.error || courses.error || changesRes.error || marksRes.error || notGivenRes.error) {
     throw new Error("Could not load this class's grades.");
   }
 
-  const modeOf = new Map((modesRes.data ?? []).map((a) => [a.id as string, a.mode as "formative" | "graded"]));
-  const classView = toCourseGradeView(courseView.data.grade_view);
-  const ownView = new Map((itemViews.data ?? []).map((a) => [a.id as string, toItemGradeView(a.grade_view)]));
+  const course = courses.data?.find((c) => c.id === courseId);
+  if (!course) return null;
+  const classView = toCourseGradeView(course.grade_view);
+  const ownView = new Map(Object.entries(content.gradeViews).map(([id, view]) => [id, toItemGradeView(view)]));
   const semester = shownTerm(setup.terms, query.semester);
   const inTerm = (v: Place | null, term: Place | null, part: Place | null) => (v !== null && v > 20 ? part === v : countsIn(setup.terms, v as Term | null, term, part));
   const inSemester = (assignmentId: string, t: Place | null = semester) => {
@@ -535,7 +542,7 @@ export async function getClassGrades(courseId: string, query: GradesQuery, { tes
   const columns: GradesColumn[] = inUnit
     .filter((a) => a.assigned.some((x) => inSemester(x.id)))
     .map((a) => {
-      const assigned = a.assigned.map((x) => ({ mode: x.mode ?? modeOf.get(x.id) ?? "formative", dueAt: x.dueAt }));
+      const assigned = a.assigned.map((x) => ({ mode: x.mode, dueAt: x.dueAt }));
       return {
         activityId: a.activityId,
         kind: a.kind,
@@ -740,13 +747,10 @@ export async function getClassGrades(courseId: string, query: GradesQuery, { tes
 
   // Extra credit for stars in what's shown: a unit's item with that unit, a
   // practice's item with the practice's unit.
-  const [starItems, extraPoints, categories] = await Promise.all([
-    getStarExtraCredit(courseId),
-    getStarExtraCreditGrades(courseId),
-    supabase.from("gradebook_categories").select("id, name").eq("course_id", courseId),
-  ]);
+  // Points come only from items that are switched on.
+  const extraPoints: Awaited<ReturnType<typeof getStarExtraCreditGrades>> = starItems.some((i) => i.enabled) ? await getStarExtraCreditGrades(courseId) : new Map();
   const unitOfReview = new Map(content.activities.map((a) => [a.reviewId, a.unitId]));
-  const categoryName = new Map((categories.data ?? []).map((c) => [c.id as string, c.name as string]));
+  const categoryName = new Map(setup.categories.map((c) => [c.id, c.name]));
   const inShownUnit = (u: string | null) => unit === "all" || (unit === "none" ? u === null : u === unit);
   const extraCredit = starItems
     .filter((i) => i.enabled && (i.unitId ? inShownUnit(i.unitId) : inShownUnit(unitOfReview.get(i.reviewId ?? "") ?? null)))
@@ -922,7 +926,7 @@ export async function getClassGrades(courseId: string, query: GradesQuery, { tes
   };
   // Last, so a filter never changes a grade or an average.
   const { grades, filters } = applyFilters({ columns, extraCredit, groups, averages }, query.filters);
-  const byPeriod = courseView.data.grades_by_period !== false;
+  const byPeriod = course.grades_by_period !== false;
   const sorted = sortRows(byPeriod || selected ? grades : oneList(grades), filters.sort);
   // An item that isn't shown (another unit, a filter) sorts nothing: don't say it does.
   if (!grades.columns.some((c) => c.activityId === filters.sort?.item)) filters.sort = null;
@@ -931,24 +935,28 @@ export async function getClassGrades(courseId: string, query: GradesQuery, { tes
 
 /** The class's lists, tables and teams, for the Groups filter. A list is one choice for every period. */
 async function groupsOf(supabase: Awaited<ReturnType<typeof createClient>>, courseId: string, classIds: string[]) {
-  const [sets, groups, members] = await Promise.all([
-    supabase.from("student_group_sets").select("id, name, kind").eq("course_id", courseId).order("created_at").order("id"),
-    supabase.from("student_groups").select("id, set_id, class_id, name").in("class_id", classIds).order("position").order("id"),
-    allRows(() => supabase.from("student_group_members").select("group_id, student_id").in("class_id", classIds).order("group_id").order("student_id")),
-  ]);
+  const { data, error } = await supabase
+    .from("student_group_sets")
+    .select("id, name, kind, student_groups(id, name, student_group_members(student_id))")
+    .eq("course_id", courseId)
+    .in("student_groups.class_id", classIds)
+    .order("created_at")
+    .order("id")
+    .order("position", { referencedTable: "student_groups" })
+    .order("id", { referencedTable: "student_groups" })
+    .order("student_id", { referencedTable: "student_groups.student_group_members" });
   const of = new Map<string, string[]>();
   const choices: { id: string; label: string }[] = [];
   // Only a filter: the grades still show without it.
-  if (sets.error || groups.error || members.error) return { of, choices };
-  const byGroup = new Map<string, string[]>();
-  for (const m of members.data ?? []) byGroup.set(m.group_id as string, [...(byGroup.get(m.group_id as string) ?? []), m.student_id as string]);
-  for (const s of [...sets.data].sort((a, b) => Number(b.kind === "list") - Number(a.kind === "list"))) {
-    const mine = groups.data.filter((g) => g.set_id === s.id && (byGroup.get(g.id as string)?.length ?? 0) > 0);
-    if (s.kind === "list" && mine.length > 0) choices.push({ id: s.id as string, label: s.name as string });
+  if (error) return { of, choices };
+  const sets = data as unknown as { id: string; name: string; kind: string; student_groups: { id: string; name: string; student_group_members: { student_id: string }[] }[] }[];
+  for (const s of sets.sort((a, b) => Number(b.kind === "list") - Number(a.kind === "list"))) {
+    const mine = s.student_groups.filter((g) => g.student_group_members.length > 0);
+    if (s.kind === "list" && mine.length > 0) choices.push({ id: s.id, label: s.name });
     for (const g of mine) {
-      const id = (s.kind === "list" ? s.id : g.id) as string;
+      const id = s.kind === "list" ? s.id : g.id;
       if (s.kind !== "list") choices.push({ id, label: `${s.name}: ${g.name}` });
-      for (const student of byGroup.get(g.id as string)!) of.set(student, [...(of.get(student) ?? []), id]);
+      for (const { student_id } of g.student_group_members) of.set(student_id, [...(of.get(student_id) ?? []), id]);
     }
   }
   return { of, choices };
