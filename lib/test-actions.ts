@@ -12,7 +12,7 @@ import { createClient } from "@/lib/supabase/server";
 import { readRichQuestion } from "@/lib/question-rich";
 import { sameGrade, type Grade } from "@/lib/test-grading";
 import { keepNewerItems } from "@/lib/keep-newer";
-import { itemsPayload, pointsProblem, readItems, type BuilderItem } from "@/lib/test-rules";
+import { itemRows, itemsPayload, pointsProblem, readItems, type ItemRow } from "@/lib/test-rules";
 import { isGraded, readGradedSpec } from "@/lib/graded-answers";
 import { isPlaced, readPlacedSpec } from "@/lib/placed-answers";
 import { feedbackArgs, feedbackProblem, readChoiceFeedback } from "@/lib/choice-feedback";
@@ -52,12 +52,7 @@ export async function saveTestItems(courseId: string, testId: string, items: unk
   const supabase = await createClient();
   const { data, error: unread } = await supabase.from("assessment_items").select("kind, question_id, objective_id, draw_count, points").eq("assessment_id", testId).order("position");
   if (unread) return { error: explain(unread) };
-  const now: BuilderItem[] = data.map((i) =>
-    i.kind === "question"
-      ? { kind: "question", questionId: i.question_id as string, points: Number(i.points) }
-      : { kind: "random", objectiveId: i.objective_id as string, count: Number(i.draw_count), points: Number(i.points) },
-  );
-  const { error } = await rpc("set_test_items", { p_assessment_id: testId, p_items: itemsPayload(keepNewerItems(known, checked, now)) });
+  const { error } = await rpc("set_test_items", { p_assessment_id: testId, p_items: itemsPayload(keepNewerItems(known, checked, itemRows(data as ItemRow[]))) });
   if (error) return { error };
   refresh(courseId);
   return { saved: true };

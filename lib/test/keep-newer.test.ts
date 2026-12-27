@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { daysLater } from "../day-later";
-import { keepNewer, keepNewerItems } from "../keep-newer";
+import { keepNewer, keepNewerIds, keepNewerItems } from "../keep-newer";
 import type { BuilderItem } from "../test-rules";
 
 const q = (id: string, points = 1): BuilderItem => ({ kind: "question", questionId: id, points });
@@ -22,6 +22,19 @@ test("a question written in another tab stays when this one moves, removes or re
   assert.equal(ids(keepNewerItems([q("a"), q("b")], [q("a")], [q("a"), q("b"), q("n")])), "an");
   assert.equal(ids(keepNewerItems([q("a"), q("b")], [q("b"), q("a")], [q("a")])), "a");
   assert.deepEqual(keepNewerItems([q("a"), q("b")], [q("a", 3), q("b")], [q("a"), q("b", 5)]), [q("a", 3), q("b", 5)]);
+});
+test("two tabs' lists: both added, one taken off in each, and the order of whoever moved something", () => {
+  const list = (was: string, mine: string, now: string) => keepNewerIds([...was], [...mine], [...now]).join("");
+  assert.equal(list("ab", "abx", "abn"), "abnx");
+  assert.equal(list("ab", "axb", "abn"), "axbn");
+  assert.equal(list("abc", "bcx", "ab"), "bx");
+  assert.equal(list("abc", "abcx", "cba"), "cbax"); // moved there
+  assert.equal(list("abc", "cab", "abcn"), "cabn"); // moved here
+  assert.equal(list("ab", "abx", "abx"), "abx"); // both added the same one, or the answer was lost
+  assert.equal(list("ab", "ba", "ba"), "ba");
+  assert.equal(list("ab", "abxy", "b"), "bxy");
+  assert.equal(list("", "x", "n"), "nx");
+  assert.equal(list("ab", "", "ab"), "");
 });
 test("a day later is the same time on the clock when the clocks change", () => {
   const la = "America/Los_Angeles";

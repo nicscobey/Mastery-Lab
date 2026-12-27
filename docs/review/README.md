@@ -52,6 +52,33 @@ No migration.
 - In Safari, a page opened fresh shows its menu and outline in 0.3 seconds. A big
   class's Units stayed white for 5.
 
+# A save whose answer got lost, on open work (Dec 27, 2026): not live
+
+Branch `claude/live-site-fixes-5`, on `claude/live-site-fixes-4` (below). Review:
+`docs/review/live-site-fixes-5.md`. No migration, no scoring change.
+
+- Save changes no longer says "Nothing saved yet" when it can't tell. It finds out, and
+  the page shows what students have.
+- A change made while a save is on its way is the only one still counted as unsaved.
+
+# Two tabs on one open quiz (Dec 26, 2026): not live
+
+Branch `claude/live-site-fixes-4`, with `claude/lighter-quiz-page` (below) merged in.
+Review and hand test: `docs/review/live-site-fixes-4.md`. No migration, no scoring change.
+
+- Questions another tab or teacher added to an open quiz stay when an older page saves.
+  The same for a practice's skills and what a resource is shown with.
+- A practice score in a student's Work list says "now".
+
+# A quiz's page without every question of the class (Dec 26, 2026): not live
+
+Branch `claude/lighter-quiz-page`. Review and hand test:
+`docs/review/lighter-quiz-page.md`. No migration, no scoring change.
+
+- "Pick from a skill" and "Random from a skill" read a skill's questions when it's
+  chosen, so a quiz opens with about a fifth of the data in a big class.
+- After "Sign out everywhere", the person's next page always says why.
+
 # Needs attention stays quick with many practice answers (Dec 26, 2026): live
 
 Branch `claude/faster-practice-flags`. Review:

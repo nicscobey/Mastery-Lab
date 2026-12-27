@@ -15,3 +15,12 @@ export function useFollow<T>(server: T, take: (value: T) => void, busy = false) 
   setSeen(now);
   if (!busy) take(server);
 }
+
+/** The same, for a list saved with what another window put in it: a change that comes while `busy` is shown after. */
+export function useFollowAfter<T>(server: T, take: (value: T) => void, busy: boolean) {
+  const now = JSON.stringify(server);
+  const [seen, setSeen] = useState(now);
+  if (busy || now === seen) return;
+  setSeen(now);
+  take(server);
+}

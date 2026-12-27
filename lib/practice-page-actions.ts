@@ -7,6 +7,7 @@ import { type AfterLock, type DueRule } from "@/lib/assessment-page";
 import { isUuid } from "@/lib/classes";
 import { cleanPracticeSettings } from "@/lib/clean-settings";
 import { RELOAD, TRY_AGAIN, saveError } from "@/lib/db-errors";
+import { keepNewerIds } from "@/lib/keep-newer";
 import { classLabel, practicePath } from "@/lib/paths";
 import type { PracticeFill } from "@/lib/practice-page";
 import { todayIn } from "@/lib/school-calendar";
@@ -86,11 +87,15 @@ export async function savePracticeCategory(courseId: string, reviewId: string, c
  * period where nobody has practiced yet. A period where students have
  * practiced keeps it; the message says so.
  */
-export async function savePracticeSkills(courseId: string, reviewId: string, objectiveIds: string[]): Promise<PracticeResult> {
+export async function savePracticeSkills(courseId: string, reviewId: string, skills: string[], was: string[]): Promise<PracticeResult> {
   await requireTeacher();
-  if (!isUuid(courseId) || !isUuid(reviewId) || !Array.isArray(objectiveIds) || objectiveIds.length > 100 || !objectiveIds.every(isUuid)) return invalid;
-  if (new Set(objectiveIds).size !== objectiveIds.length) return { error: "Each skill can be added once.", retry: false };
+  const isList = (v: unknown) => Array.isArray(v) && v.length <= 100 && v.every(isUuid);
+  if (!isUuid(courseId) || !isUuid(reviewId) || !isList(skills) || !isList(was)) return invalid;
+  if (new Set(skills).size !== skills.length) return { error: "Each skill can be added once.", retry: false };
   const supabase = await createClient();
+  const { data: now, error: unread } = await supabase.from("review_objectives").select("objective_id").eq("review_id", reviewId).order("position");
+  if (unread) return saveError(unread);
+  const objectiveIds = keepNewerIds(was, skills, now.map((x) => x.objective_id as string));
   const { error } = await supabase.rpc("set_review_objectives", { p_review_id: reviewId, p_objective_ids: objectiveIds });
   if (error) return saveError(error);
 

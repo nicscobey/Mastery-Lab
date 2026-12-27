@@ -116,6 +116,17 @@ export const itemsPayload = (items: BuilderItem[]) =>
       : { kind: "random", objective_id: i.objectiveId, count: i.count, points: i.points },
   );
 
+/** A row of assessment_items. */
+export type ItemRow = { kind: string; question_id: string | null; objective_id: string | null; draw_count: number | null; points: number };
+
+/** The items as saved now. */
+export const itemRows = (rows: ItemRow[]): BuilderItem[] =>
+  rows.map((i) =>
+    i.kind === "question"
+      ? { kind: "question", questionId: i.question_id as string, points: Number(i.points) }
+      : { kind: "random", objectiveId: i.objective_id as string, count: Number(i.draw_count), points: Number(i.points) },
+  );
+
 /** Reads and checks the items a browser sent (null = malformed). */
 export function readItems(value: unknown, isId: (v: string) => boolean): BuilderItem[] | null {
   if (!Array.isArray(value) || value.length > MAX_ITEMS) return null;

@@ -12,6 +12,7 @@ import type { ClassOutline, ClassTest } from "@/lib/class-content";
 import { toAttemptCounts, type AttemptCounts } from "@/lib/gradebook";
 import type { NumberSpec } from "@/lib/number-answer";
 import { loadNumberSpecs } from "@/lib/question-bank";
+import { QUESTION_COLUMNS, readPools, toBuilderQuestions } from "@/lib/skill-questions";
 import { allRows, rowsFor } from "@/lib/supabase/rows";
 import { createClient } from "@/lib/supabase/server";
 import { allowedSheets, type SheetId } from "@/lib/reference-sheets/registry";
@@ -38,14 +39,19 @@ export type BuilderSkill = {
   id: string;
   title: string;
   unitId: string | null;
-  /** Active questions, newest last, with how the class does on them in practice. */
-  questions: (BuilderQuestion & {
-    /** "Correct in practice" this school year (all periods). */
-    answers: number;
-    correct: number;
-    topWrong: string | null;
-    held: boolean;
-  })[];
+  /** Its active questions, when a random block here draws from it; else null, and they come when the teacher chooses the skill. */
+  pool: PoolQuestion[] | null;
+};
+
+/** What a random block's draw goes by. */
+export type PoolQuestion = { id: string; passageId: string | null; held: boolean };
+
+/** One of a skill's active questions to pick from, with how the class does on it in practice. */
+export type SkillQuestion = BuilderQuestion & PoolQuestion & {
+  /** "Correct in practice" this school year (all periods). */
+  answers: number;
+  correct: number;
+  topWrong: string | null;
 };
 
 /** The test in one period: its dates, settings and how far students are. */
@@ -102,7 +108,6 @@ export type TestBuilder = {
   periods: TestPeriod[];
 };
 
-const QUESTION_COLUMNS = "id, objective_id, prompt, answer_type, status, passage_id";
 type QuestionRow = { id: string; objective_id: string; prompt: string; answer_type: string; status: string; passage_id: string | null };
 
 /** An assessment with everything kept on it, in one read: its items and their questions, its periods, access code and print sets. */
@@ -153,28 +158,16 @@ export async function getTestBuilder(content: ClassOutline, testId: string): Pro
   if (!test) return null;
   const ownSkillId = test.test_only_objective_id as string;
   const picked = test.items.flatMap((i) => (i.kind === "question" && i.question ? [i.question] : []));
-  const skillIds = skills.map((s) => s.id);
+  // Only a random block needs a whole skill's questions here (lib/skill-questions.ts).
+  const drawn = new Set(test.items.flatMap((i) => (i.kind === "random" ? [i.objective_id as string] : [])));
   const assignmentIds = placed.assignments.map((a) => a.id);
-  const [bank, own, stats, held, attempts, cells] = await Promise.all([
-    rowsFor(skillIds, (ids) =>
-      supabase
-        .from("questions")
-        .select("id, objective_id, prompt, answer_type, status, passage_id, created_at")
-        .in("objective_id", ids)
-        .eq("status", "active")
-        .order("created_at")
-        .order("id"),
+  const [pools, own, heldHere, attempts, cells] = await Promise.all([
+    readPools(
+      supabase,
+      skills.flatMap((s) => (drawn.has(s.id) ? [s.id] : [])),
     ),
     allRows(() => supabase.from("questions").select(QUESTION_COLUMNS).eq("objective_id", ownSkillId).order("id")),
-    allRows(() =>
-      supabase
-        .from("skill_question_stats")
-        .select("question_id, answers, correct, top_wrong_choice_id")
-        .eq("course_id", content.course.id)
-        .is("class_id", null)
-        .order("question_id"),
-    ),
-    allRows(() => supabase.from("held_questions").select("question_id, assessment_id").order("question_id").order("assessment_id")),
+    allRows(() => supabase.from("held_questions").select("question_id").eq("assessment_id", testId).order("question_id")),
     assignmentIds.length
       ? // One attempt of each period, if there is any.
         everyone.from("assessment_assignments").select("id, attempts:assessment_attempts(id)").eq("assessment_id", testId).limit(1, { referencedTable: "attempts" })
@@ -190,40 +183,16 @@ export async function getTestBuilder(content: ClassOutline, testId: string): Pro
     ),
   ]);
   if (
-    bank.error ||
     own.error ||
-    stats.error ||
-    held.error ||
+    heldHere.error ||
     attempts.error ||
     cells.error
   ) {
     throw new Error("Could not load this test.");
   }
 
-  const wrongIds = [...new Set((stats.data ?? []).map((r) => r.top_wrong_choice_id as string | null).filter(Boolean))] as string[];
-  const choices = await rowsFor(wrongIds, (ids) => supabase.from("question_choices").select("id, body").in("id", ids).order("id"));
-  if (choices.error) throw new Error("Could not load this test.");
-  const choiceBody = new Map((choices.data ?? []).map((c) => [c.id as string, c.body as string]));
-  const statFor = new Map((stats.data ?? []).map((r) => [r.question_id as string, r]));
-  const heldIds = new Set((held.data ?? []).map((h) => h.question_id as string));
-
-  const passageIds = [
-    ...new Set([...(bank.data ?? []), ...(own.data ?? []), ...picked].map((q) => q.passage_id as string | null).filter(Boolean)),
-  ] as string[];
-  const passageRows = await rowsFor(passageIds, (ids) => supabase.from("question_passages").select("id, title").in("id", ids).order("id"));
-  const passageTitle = new Map((passageRows.data ?? []).map((p) => [p.id as string, p.title as string]));
-  const toQuestion = (q: { id: string; objective_id: string; prompt: string; answer_type: string; status: string; passage_id?: string | null }): BuilderQuestion => ({
-    id: q.id,
-    objectiveId: q.objective_id,
-    prompt: q.prompt,
-    answerType: toAnswerType(q.answer_type),
-    status: q.status as BuilderQuestion["status"],
-    passage: q.passage_id ? (passageTitle.get(q.passage_id) ?? null) : null,
-    passageId: q.passage_id ?? null,
-  });
-  const questions = new Map<string, BuilderQuestion>();
+  const questions = await toBuilderQuestions(supabase, [...new Map([...((own.data ?? []) as QuestionRow[]), ...picked].map((q) => [q.id, q])).values()]);
   const started = new Set((attempts.data ?? []).filter((a) => a.attempts.length > 0).map((a) => a.id as string));
-  for (const q of [...(own.data ?? []), ...picked]) questions.set(q.id, toQuestion(q));
 
   return {
     test: {
@@ -246,25 +215,9 @@ export async function getTestBuilder(content: ClassOutline, testId: string): Pro
         ? { kind: "question" as const, questionId: i.question_id as string, points: Number(i.points) }
         : { kind: "random" as const, objectiveId: i.objective_id as string, count: i.draw_count as number, points: Number(i.points) },
     ),
-    questions: [...questions.values()],
-    skills: skills.map((s) => ({
-      id: s.id,
-      title: s.title,
-      unitId: s.unitId,
-      questions: (bank.data ?? [])
-        .filter((q) => q.objective_id === s.id)
-        .map((q) => {
-          const stat = statFor.get(q.id);
-          return {
-            ...toQuestion(q),
-            answers: Number(stat?.answers ?? 0),
-            correct: Number(stat?.correct ?? 0),
-            topWrong: stat?.top_wrong_choice_id ? (choiceBody.get(stat.top_wrong_choice_id) ?? null) : null,
-            held: heldIds.has(q.id),
-          };
-        }),
-    })),
-    heldHere: (held.data ?? []).filter((h) => h.assessment_id === testId).map((h) => h.question_id as string),
+    questions,
+    skills: skills.map((s) => ({ id: s.id, title: s.title, unitId: s.unitId, pool: pools.get(s.id) ?? null })),
+    heldHere: (heldHere.data ?? []).map((h) => h.question_id as string),
     started: started.size > 0,
     periods: test.periods.map((p) => {
       const mine = (cells.data ?? []).filter((c) => c.assessment_assignment_id === p.id);
@@ -320,7 +273,7 @@ export async function getTestPreview(builder: TestBuilder): Promise<{
     }
     // As on a real paper (private.random_draw): a passage's questions come
     // together, in the skill's order, and count as that many of the N.
-    const pool = (builder.skills.find((s) => s.id === item.objectiveId)?.questions ?? []).filter((q) => !q.held && !used.has(q.id));
+    const pool = (builder.skills.find((s) => s.id === item.objectiveId)?.pool ?? []).filter((q) => !q.held && !used.has(q.id));
     const groups = drawGroups(pool, (q) => q.passageId ?? null);
     // N that can't be made exactly (the builder says so): whole groups while they fit.
     const drawn = drawExactly(groups, item.count) ?? fitWhole(shuffle(groups), item.count);

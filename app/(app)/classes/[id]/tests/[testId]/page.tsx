@@ -44,8 +44,11 @@ import {
   questionCount,
   questionsLabel,
   releaseConfirmText,
+  readItems,
   totalPoints,
 } from "@/lib/test-rules";
+import { isUuid } from "@/lib/classes";
+import { readPools, readQuestions } from "@/lib/skill-questions";
 import { createClient } from "@/lib/supabase/server";
 import { readAssessment } from "@/lib/tests";
 import { getCompletedTutorials } from "@/lib/tutorials";
@@ -119,7 +122,7 @@ async function AssessmentBuilder({ courseId, testId, tab: tabParam, isNew }: { c
   const pools = new Map(
     builder.skills.map((s) => [
       s.id,
-      drawGroups(s.questions.filter((q) => !picked.has(q.id) && (!q.held || heldHere.has(q.id))), (q) => q.passageId ?? null).map((g) => g.length),
+      drawGroups((s.pool ?? []).filter((q) => !picked.has(q.id) && (!q.held || heldHere.has(q.id))), (q) => q.passageId).map((g) => g.length),
     ]),
   );
   const drafts = new Set(builder.questions.filter((q) => q.status === "draft").map((q) => q.id));
@@ -134,6 +137,15 @@ async function AssessmentBuilder({ courseId, testId, tab: tabParam, isNew }: { c
     getItemSemester(page.activityId),
     supabase.from("courses").select("answer_feedback, show_questions_after_close").eq("id", courseId).maybeSingle(),
   ]);
+
+  // Changes kept from a closed browser can have questions and random blocks the saved list doesn't.
+  const kept = readItems(work.kept?.edits.find((e) => e.op === "items")?.value, isUuid) ?? [];
+  const here = new Set(builder.questions.map((q) => q.id));
+  const [keptQuestions, keptPools] = await Promise.all([
+    readQuestions(supabase, kept.flatMap((i) => (i.kind === "question" && !here.has(i.questionId) ? [i.questionId] : []))),
+    readPools(supabase, builder.skills.flatMap((s) => (!s.pool && kept.some((i) => i.kind === "random" && i.objectiveId === s.id) ? [s.id] : []))),
+  ]);
+  const skills = builder.skills.map((s) => ({ ...s, pool: s.pool ?? keptPools.get(s.id) ?? null }));
 
   const categoryName = page.categories.find((c) => c.id === settings.categoryId)?.name ?? null;
   const assignedCount = builder.periods.length;
@@ -277,8 +289,8 @@ async function AssessmentBuilder({ courseId, testId, tab: tabParam, isNew }: { c
               testId={test.id}
               ownSkillId={test.ownSkillId}
               items={items}
-              questions={builder.questions}
-              skills={builder.skills}
+              questions={[...builder.questions, ...keptQuestions]}
+              skills={skills}
               units={content.units.map((u) => ({ id: u.id, title: u.title }))}
               heldHere={builder.heldHere}
               locked={started || test.archived}

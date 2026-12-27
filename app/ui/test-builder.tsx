@@ -3,7 +3,7 @@
 import { plainText } from "@/lib/question-pictures";
 import Link from "next/link";
 import { useEffect, useId, useRef, useState } from "react";
-import { reach } from "@/app/ui/reach";
+import { NOT_REACHED, reach } from "@/app/ui/reach";
 import { useTransition } from "@/app/ui/use-transition";
 import { inputClass, primaryButtonClass, secondaryButtonClass } from "@/app/ui/form-styles";
 import { PopUp } from "@/app/ui/pop-up";
@@ -28,7 +28,8 @@ import {
   totalPoints,
   type BuilderItem,
 } from "@/lib/test-rules";
-import type { BuilderQuestion, BuilderSkill } from "@/lib/tests";
+import { RELOAD, SIGNED_OUT } from "@/lib/db-errors";
+import type { BuilderQuestion, BuilderSkill, PoolQuestion, SkillQuestion } from "@/lib/tests";
 import { canDraw, drawGroups, poolSize } from "@/lib/passage-draw";
 
 // The assessment's Questions tab: its questions in order, and "+ Add
@@ -80,9 +81,17 @@ export function TestQuestions({
   /** The class starts new questions with feedback for each answer on. */
   feedbackDefault: boolean;
 }) {
-  const questionFor = new Map<string, BuilderQuestion>();
-  for (const q of questions) questionFor.set(q.id, q);
-  for (const s of skills) for (const q of s.questions) if (!questionFor.has(q.id)) questionFor.set(q.id, q);
+  // The page brings the questions on its list, and what its random blocks draw from. All it has brought is kept, with the
+  // skills chosen under "+ Add question": an Undo, or a change that waits, can name a question the page's list no longer has.
+  const [seen, setSeen] = useState(() => withPage(NOTHING_SEEN, questions, skills));
+  const [seenOn, setSeenOn] = useState(questions);
+  if (questions !== seenOn) {
+    setSeenOn(questions);
+    setSeen(withPage(seen, questions, skills));
+  }
+  const questionFor = seen.questions;
+  const onSkill = (skillId: string, list: SkillQuestion[]) =>
+    setSeen((was) => ({ questions: new Map([...was.questions, ...list.map((q) => [q.id, q] as const)]), pools: new Map(was.pools).set(skillId, list) }));
   const skillTitle = new Map(skills.map((s) => [s.id, s.title]));
   skillTitle.set(ownSkillId, OWN);
   // Once students can open it, the list waits for Save changes. `written`: a question made just now, not on this page's list yet.
@@ -92,6 +101,7 @@ export function TestQuestions({
   const hold = useHold<BuilderItem[]>({
     key: "items",
     op: "items",
+    parts: true,
     saved: savedItems,
     send: (v) => v,
     read: (sent) => sent as BuilderItem[],
@@ -112,9 +122,10 @@ export function TestQuestions({
   // The list as last saved, and as shown (ahead of the server while saving, or with changes that wait).
   const [items, setItems] = useState(hold.start);
   const [base, setBase] = useState(savedItems);
-  if (savedItems !== base) {
+  // While changes wait, the list stays as it is here. Once they're saved, it shows another window's too.
+  if (savedItems !== base && !hold.edit) {
     setBase(savedItems);
-    if (!hold.edit) setItems(savedItems);
+    setItems(savedItems);
   }
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
@@ -129,7 +140,7 @@ export function TestQuestions({
     const was = latest.current;
     setItems(next);
     setError(null);
-    if (hold.put(next)) return;
+    if (hold.put(next, was)) return;
     startTransition(async () => {
       const result = await reach(saveTestItems(courseId, testId, next, was));
       if (result?.error) {
@@ -143,10 +154,8 @@ export function TestQuestions({
   const picked = new Set(items.filter((i) => i.kind === "question").map((i) => i.questionId));
   const blocks = new Set(items.filter((i) => i.kind === "random").map((i) => i.objectiveId));
   // Each group's size: a passage's questions are drawn together (passage-draw).
-  const pool = (skillId: string): number[] =>
-    drawGroups(skills.find((s) => s.id === skillId)?.questions.filter((q) => !q.held && !picked.has(q.id)) ?? [], (q) => q.passageId ?? null).map(
-      (g) => g.length,
-    );
+  const sizes = (from: PoolQuestion[]): number[] =>
+    drawGroups(from.filter((q) => !q.held && !picked.has(q.id)), (q) => q.passageId).map((g) => g.length);
   const toast = useToast();
   // The questions just added: highlighted until the next change.
   const [fresh, setFresh] = useState<string[]>([]);
@@ -249,7 +258,7 @@ export function TestQuestions({
                   question={question}
                   skillTitle={skillTitle.get(skillId) ?? ""}
                   editHref={question ? questionEditPath(courseId, question.objectiveId, question.id, `test.${testId}`) : null}
-                  pool={item.kind === "random" ? pool(item.objectiveId) : []}
+                  pool={item.kind === "random" ? sizes(seen.pools.get(item.objectiveId) ?? []) : []}
                   held={item.kind === "question" && held.has(item.questionId)}
                   locked={locked}
                   fresh={fresh.includes(itemKey(item))}
@@ -296,12 +305,12 @@ export function TestQuestions({
       )}
       {adding === "pick" && (
         <PopUp title="Pick from a skill" onClose={() => setAdding(null)} testId="pick-questions">
-          <PickQuestions courseId={courseId} skills={skills} picked={picked} onAdd={add} />
+          <PickQuestions courseId={courseId} skills={skills} picked={picked} onSkill={onSkill} onAdd={add} />
         </PopUp>
       )}
       {adding === "random" && (
         <PopUp title="Random from a skill" onClose={() => setAdding(null)} testId="random-questions">
-          <RandomBlock skills={skills} blocks={blocks} pool={pool} onAdd={add} />
+          <RandomBlock courseId={courseId} skills={skills} blocks={blocks} sizes={sizes} onSkill={onSkill} onAdd={add} />
         </PopUp>
       )}
       {adding === "points" && (
@@ -315,6 +324,17 @@ export function TestQuestions({
       )}
     </div>
   );
+}
+
+type Seen = { questions: Map<string, BuilderQuestion>; pools: Map<string, PoolQuestion[]> };
+const NOTHING_SEEN: Seen = { questions: new Map(), pools: new Map() };
+
+/** What's been seen, with what the page has now. */
+function withPage(seen: Seen, questions: BuilderQuestion[], skills: BuilderSkill[]): Seen {
+  return {
+    questions: new Map([...seen.questions, ...questions.map((q) => [q.id, q] as const)]),
+    pools: new Map([...seen.pools, ...skills.flatMap((s) => (s.pool ? [[s.id, s.pool] as const] : []))]),
+  };
 }
 
 const itemKey = (i: BuilderItem) => (i.kind === "question" ? i.questionId : `random:${i.objectiveId}`);
@@ -533,18 +553,80 @@ function SkillSelect({
   );
 }
 
+type OnSkill = (skillId: string, questions: SkillQuestion[]) => void;
+
+/** The skill chosen in a pop-up, and its questions: read each time it's chosen, since they can change in another tab. */
+/** Read with fetch, not a server action: those wait in line, and a slow list would hold up saving. */
+async function readSkill(courseId: string, skillId: string): Promise<{ questions?: SkillQuestion[]; error?: string }> {
+  try {
+    const r = await fetch(`/api/skill-questions?${new URLSearchParams({ class: courseId, skill: skillId })}`, { redirect: "manual" });
+    // Signed out, every address sends you to Sign in.
+    if (r.type === "opaqueredirect" || r.status === 401) return { error: SIGNED_OUT };
+    if (r.status === 404) return { error: RELOAD };
+    if (!r.ok) return { error: "Couldn’t load this skill’s questions. Try again." };
+    return (await r.json()) as { questions: SkillQuestion[] };
+  } catch {
+    return { error: NOT_REACHED };
+  }
+}
+
+function useSkill(courseId: string, onSkill: OnSkill) {
+  const [skillId, setSkillId] = useState("");
+  const [questions, setQuestions] = useState<SkillQuestion[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  // Only the last one asked for counts.
+  const asked = useRef(0);
+  const choose = async (id: string) => {
+    const mine = ++asked.current;
+    setSkillId(id);
+    setQuestions(null);
+    setError(null);
+    if (!id) return;
+    const result = await readSkill(courseId, id);
+    if (mine !== asked.current) return;
+    if (!result.questions) {
+      setError(result.error ?? NOT_REACHED);
+      return;
+    }
+    onSkill(id, result.questions);
+    setQuestions(result.questions);
+  };
+  return { skillId, questions, error, choose };
+}
+
+/** While a skill's questions are on their way, or when they couldn't be read. */
+function SkillWait({ error, onRetry }: { error: string | null; onRetry: () => void }) {
+  if (!error) {
+    return (
+      <p role="status" className="text-sm text-slate-500">
+        Loading…
+      </p>
+    );
+  }
+  return (
+    <div className="space-y-3">
+      <Alert>{error}</Alert>
+      <button type="button" className={secondaryButtonClass} onClick={onRetry}>
+        Try again
+      </button>
+    </div>
+  );
+}
+
 function PickQuestions({
   courseId,
   skills,
   picked,
+  onSkill,
   onAdd,
 }: {
   courseId: string;
   skills: BuilderSkill[];
   picked: Set<string>;
+  onSkill: OnSkill;
   onAdd: (items: BuilderItem[]) => void;
 }) {
-  const [skillId, setSkillId] = useState("");
+  const { skillId, questions, error, choose } = useSkill(courseId, onSkill);
   const [ticked, setTicked] = useState<string[]>([]);
   const skill = skills.find((s) => s.id === skillId);
   if (skills.length === 0) {
@@ -556,13 +638,14 @@ function PickQuestions({
         skills={skills}
         value={skillId}
         onChange={(id) => {
-          setSkillId(id);
           setTicked([]);
+          void choose(id);
         }}
       />
-      {skill && (
+      {skill && !questions && <SkillWait error={error} onRetry={() => void choose(skillId)} />}
+      {skill && questions && (
         <>
-          {skill.questions.length === 0 ? (
+          {questions.length === 0 ? (
             <p className="text-sm text-slate-500">
               This skill has no active questions.{" "}
               <Link href={skillPath(courseId, skill.id)} className="font-medium text-brand-700 hover:underline">
@@ -571,7 +654,7 @@ function PickQuestions({
             </p>
           ) : (
             <ul className="max-h-96 space-y-1.5 overflow-y-auto">
-              {skill.questions.map((q) => {
+              {questions.map((q) => {
                 const already = picked.has(q.id);
                 const correct = correctLabel(q.answers, q.correct);
                 return (
@@ -623,34 +706,39 @@ function PickQuestions({
 }
 
 function RandomBlock({
+  courseId,
   skills,
   blocks,
-  pool,
+  sizes,
+  onSkill,
   onAdd,
 }: {
+  courseId: string;
   skills: BuilderSkill[];
   blocks: Set<string>;
-  pool: (skillId: string) => number[];
+  /** Each passage group's size, of these questions that could be drawn. */
+  sizes: (from: PoolQuestion[]) => number[];
+  onSkill: OnSkill;
   onAdd: (items: BuilderItem[]) => void;
 }) {
   const id = useId();
   const choices = skills.filter((s) => !blocks.has(s.id));
-  const [skillId, setSkillId] = useState("");
+  const { skillId, questions, error, choose } = useSkill(courseId, onSkill);
   const [count, setCount] = useState("3");
   const [points, setPoints] = useState("1");
   if (choices.length === 0) {
     return <p className="text-sm text-slate-500">Every skill in this class already has a random block on this assessment.</p>;
   }
-  const groups = skillId ? pool(skillId) : [];
+  const groups = questions ? sizes(questions) : [];
   const size = poolSize(groups);
-  const problem = skillId ? (randomBlockProblem(Number(count), groups) ?? pointsProblem(Number(points))) : null;
+  const problem = questions ? (randomBlockProblem(Number(count), groups) ?? pointsProblem(Number(points))) : null;
   return (
     <div className="space-y-3">
       <p className="text-sm text-slate-600">
         Each student gets different questions drawn from the skill&rsquo;s active questions (not ones already picked on this
         test).
       </p>
-      <SkillSelect skills={choices} value={skillId} onChange={setSkillId} />
+      <SkillSelect skills={choices} value={skillId} onChange={(id) => void choose(id)} />
       <div className="flex flex-wrap items-end gap-3">
         <div>
           <label htmlFor={`${id}-count`} className="block text-sm font-medium text-slate-700">
@@ -683,7 +771,8 @@ function RandomBlock({
           />
         </div>
       </div>
-      {skillId && (
+      {skillId && !questions && <SkillWait error={error} onRetry={() => void choose(skillId)} />}
+      {questions && (
         <p className="text-sm text-slate-600">
           {questionsLabel(size)} to draw from.
           {groups.some((g) => g > 1) && " A passage’s questions come together and count toward the number."}
@@ -692,10 +781,10 @@ function RandomBlock({
       {problem && <Alert>{problem}</Alert>}
       <button
         type="button"
-        disabled={!skillId || problem !== null}
+        disabled={!questions || problem !== null}
         onClick={() => {
           onAdd([{ kind: "random", objectiveId: skillId, count: Number(count), points: Number(points) }]);
-          setSkillId("");
+          void choose("");
         }}
         className={primaryButtonClass}
       >

@@ -17,13 +17,17 @@ import type { OpenWorkState } from "@/lib/open-work-data";
 
 const KEEP_AFTER = 700;
 const NOTICE_FOR = 6_000;
-const NO_ANSWER = "Couldn't reach STEMwise. Your changes are still here. Check your connection, then save again.";
+const NO_ANSWER = "The connection dropped. Your changes are still here. Save again.";
+const UNSURE = "We couldn\u2019t tell if that saved. Check your connection, then save again.";
+const WENT_THROUGH = "Your last save did go through before the connection dropped. This page shows what students see now.";
+/** After a save with no answer: asking what's saved, until something answers. */
+const LOOK_AGAIN = [1_000, 3_000, 5_000, 10_000, 20_000];
 const NOT_CANCELED = "Couldn't reach STEMwise, so nothing was canceled. Check your connection, then try again.";
 /** setTimeout can't wait longer than this. */
 const LONGEST = 2 ** 31 - 1;
 
 type Dialog = "changes" | "cancel" | "leave" | "newer" | null;
-type Problem = { text: string; key: string | null; label: string | null };
+type Problem = { text: string; key: string | null; label: string | null; unsure?: boolean };
 type Done = { text: string; note: string | null };
 
 export function SaveChanges({
@@ -59,6 +63,7 @@ export function SaveChanges({
   }, [opensAt]);
   const open = openNow || (opensAt !== null && openedAt === opensAt);
 
+  const router = useRouter();
   const [edits, setEdits] = useState<HeldEdit[]>(work.kept?.edits ?? []);
   /** The changes on this page were here before it opened (null: made, or saved, since). */
   const [keptAt, setKeptAt] = useState(work.kept?.at ?? null);
@@ -205,12 +210,18 @@ export function SaveChanges({
     if (dialog === "newer") setDialog(null);
     if (timer.current) clearTimeout(timer.current);
     waiting.current = null;
+    setUnsure(false);
+    setWentThrough(false);
     let result: Awaited<ReturnType<typeof saveOpenWork>>;
     try {
       await queue.current;
-      result = await saveOpenWork(courseId, kind, itemId, sent.map(({ op, value }) => ({ op, value })), await currentVersion(), anyway);
+      result = await saveOpenWork(courseId, kind, itemId, sent.map(({ op, value, was }) => ({ op, value, ...(was !== undefined && { was }) })), await currentVersion(), anyway);
     } catch {
-      result = { error: NO_ANSWER, at: null };
+      setSaving(false);
+      setDialog(null);
+      settle(false);
+      setUnsure(true);
+      return setProblem({ text: UNSURE, key: null, label: null, unsure: true });
     }
     setSaving(false);
     if ("changed" in result) return setDialog("newer");
@@ -220,17 +231,66 @@ export function SaveChanges({
       settle(false);
       return setProblem({ text: result.error, key: at?.key ?? null, label: at?.lines[0]?.label ?? null });
     }
+    const { kept } = result;
     version.current = result.version;
     newest.current = result.version;
     onServer.current = [];
-    setSince((cur) => ({ ...cur, ...Object.fromEntries(sent.map((e) => [e.key, e.value])) }));
-    // Typed again while it saved: that one still waits.
-    setEdits((cur) => cur.filter((e) => !sent.some((s) => s.key === e.key && sameValue(s.value, e.value))));
+    const now = sent.map((e, at) => ({ key: e.key, sent: e.value, value: kept.find((k) => k.at === at)?.value ?? e.value }));
+    setSince((cur) => ({ ...cur, ...Object.fromEntries(now.map((e) => [e.key, e.value])) }));
+    // Typed again while it saved: that one still waits, on top of what was sent.
+    setEdits((cur) =>
+      cur.flatMap((e) => {
+        const s = now.find((x) => x.key === e.key);
+        if (!s) return [e];
+        return sameValue(s.sent, e.value) ? [] : [{ ...e, ...(e.was !== undefined && { was: s.sent }), recount: true as const }];
+      }),
+    );
     setKeptAt(null);
     setDialog(null);
     setDone({ text: who, note: result.note });
     settle(true);
   };
+  // No answer to a save: it may have gone through. Until that's known, nothing says it didn't. Then the page
+  // gets what's saved now, so canceling, or putting something back by hand, starts from what students have.
+  const [unsure, setUnsure] = useState(false);
+  const [stale, setStale] = useState<string | null>(null);
+  const here = work.version;
+  useEffect(() => {
+    if (!unsure) return;
+    let next: ReturnType<typeof setTimeout>;
+    let over = false;
+    const look = async (tries: number) => {
+      const now = await openWorkVersion(kind, itemId).catch(() => null);
+      if (over) return;
+      if (now === null) {
+        next = setTimeout(() => void look(tries + 1), LOOK_AGAIN[Math.min(tries, LOOK_AGAIN.length - 1)]);
+        return;
+      }
+      setUnsure(false);
+      if (now === here) return setProblem((cur) => (cur?.unsure ? { ...cur, text: NO_ANSWER, unsure: false } : cur));
+      setStale(here);
+      router.refresh();
+    };
+    next = setTimeout(() => void look(1), LOOK_AGAIN[0]);
+    return () => {
+      over = true;
+      clearTimeout(next);
+    };
+  }, [unsure, here, kind, itemId, router]);
+  /** It did change: what's on the page is what's saved now, less whatever still waits. */
+  const [wentThrough, setWentThrough] = useState(false);
+  if (stale !== null && stale !== here) {
+    setStale(null);
+    setWentThrough(true);
+    // Canceled, or put back by hand, before it was known.
+    if (!dirty) setRound((n) => n + 1);
+  }
+  // Fields drop a change that turns out to be saved (useSettled in app/ui/open-work.tsx).
+  if (wentThrough && !dirty) {
+    setWentThrough(false);
+    setProblem(null);
+    setDone({ text: WENT_THROUGH, note: null });
+  }
   useEffect(() => {
     // It goes away by itself, unless it says something to read.
     if (!done || done.note) return;
@@ -254,8 +314,8 @@ export function SaveChanges({
   const startOver = useCallback(() => setRound((n) => n + 1), []);
   const remember = useCallback((key: string, next: (was: unknown) => unknown) => setRemembered((cur) => ({ ...cur, [key]: next(cur[key]) })), []);
   const context = useMemo<OpenWork>(
-    () => ({ holding, edits, put, since, savedSince, touched, startOver, askToLeave, remember, remembered, files: work.files }),
-    [holding, edits, put, since, savedSince, touched, startOver, askToLeave, remember, remembered, work.files],
+    () => ({ holding, edits, saving, put, since, savedSince, touched, startOver, askToLeave, remember, remembered, files: work.files }),
+    [holding, edits, saving, put, since, savedSince, touched, startOver, askToLeave, remember, remembered, work.files],
   );
 
   const count = countChanges(edits);
@@ -298,7 +358,8 @@ export function SaveChanges({
             </strong>
             {problem ? (
               <p className="save-bar-problem" role="alert" data-testid="save-problem">
-                Nothing saved yet. {problem.label && <b>{problem.label}: </b>}
+                {!problem.unsure && "Nothing saved yet. "}
+                {problem.label && <b>{problem.label}: </b>}
                 {problem.text}
               </p>
             ) : (

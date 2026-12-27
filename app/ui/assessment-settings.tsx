@@ -11,7 +11,7 @@ import { Card } from "@/app/ui/card";
 import { CodeLockControl } from "@/app/ui/code-lock-control";
 import { inputClass, primaryButtonClass, secondaryButtonClass } from "@/app/ui/form-styles";
 import { FullEditor } from "@/app/ui/editor/full-editor-later";
-import { holdFor, onOff, plainSpec, settingSpec, useHold, useOpenWork, type FieldSpec, type Hold } from "@/app/ui/open-work";
+import { holdFor, onOff, plainSpec, settingSpec, useHold, useOpenWork, useSettled, type FieldSpec, type Hold } from "@/app/ui/open-work";
 import { PointsBackField } from "@/app/ui/points-back";
 import { SavedCheck, useAutosave, type SaveResult } from "@/app/ui/save-status";
 import { useToast } from "@/app/ui/toast";
@@ -98,6 +98,7 @@ export function AssessmentSettingsTab({
 }) {
   const work = useOpenWork();
   const hold = settingHolds(work, initial, sheets, categories);
+  useSettled(Object.values(hold));
   const [values, setValues] = useState<ItemSettings>(() => ({
     timeLimitMinutes: hold.timeLimitMinutes.start,
     shuffleQuestions: hold.shuffleQuestions.start,
@@ -123,7 +124,8 @@ export function AssessmentSettingsTab({
     setOfferHere(next);
     work?.remember("offer", () => next);
   };
-  const heldAttempts = (of: (v: string) => Attempts): Hold<string> => ({ ...hold.attempts, start: "", base: "", put: (v) => hold.attempts.put(of(v)), saved: (v) => hold.attempts.saved(of(v)) });
+  const attemptsShown: Attempts = { allowed: values.attemptsAllowed, wait: values.attemptWait };
+  const heldAttempts = (of: (v: string) => Attempts): Hold<string> => ({ ...hold.attempts, start: "", base: "", put: (v) => hold.attempts.put(of(v), attemptsShown), saved: (v) => hold.attempts.saved(of(v)) });
   const different = new Set(differentFromDefaults(values, defaults));
 
   // A copied setting changed: offer the periods that haven't opened and now differ.
@@ -169,7 +171,7 @@ export function AssessmentSettingsTab({
     hold.pointsBackDays.put(defaults.pointsBackDays);
     hold.codeLockAfter.put(defaults.codeLockAfter);
     hold.attemptCounts.put(defaults.attemptCounts);
-    hold.attempts.put({ allowed: defaults.attemptsAllowed, wait: defaults.attemptWait });
+    hold.attempts.put({ allowed: defaults.attemptsAllowed, wait: defaults.attemptWait }, attemptsShown);
     hold.categoryId.put(defaults.categoryId);
     if (paper) {
       hold.timeLimitMinutes.put(defaults.timeLimitMinutes);
@@ -461,6 +463,7 @@ function PaperAnswersCard({ courseId, testId, numbers, initial, disabled }: { co
     work,
     settingSpec<number | null>("paper_upload_minutes", "Paper answers", initial, (v) => (v === null ? "Students hand in the paper" : `Students upload photos, ${v} ${v === 1 ? "minute" : "minutes"}`)),
   );
+  useSettled([hold]);
   const id = useId();
   const [value, setValue] = useState(hold.start);
   const [text, setText] = useState(String(hold.start ?? PAPER_MINUTES));
@@ -535,6 +538,7 @@ function settingHolds(work: ReturnType<typeof useOpenWork>, saved: ItemSettings,
   const attempts: FieldSpec<Attempts> = {
     key: "attempts",
     op: "attempts",
+    parts: true,
     saved: { allowed: saved.attemptsAllowed, wait: saved.attemptWait },
     send: (v) => v,
     read: (sent) => sent as Attempts,

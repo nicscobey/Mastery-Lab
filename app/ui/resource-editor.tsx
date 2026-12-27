@@ -2,9 +2,9 @@
 
 import { SeeAsStudent } from "@/app/ui/see-as-student";
 import Link from "next/link";
-import { useId, useState, type ReactNode } from "react";
+import { useId, useRef, useState, type ReactNode } from "react";
 import { useTransition } from "@/app/ui/use-transition";
-import { useFollow } from "@/app/ui/use-follow";
+import { useFollow, useFollowAfter } from "@/app/ui/use-follow";
 import { useCarefulSave } from "@/app/ui/careful-save";
 import { FullEditor } from "@/app/ui/editor/full-editor";
 import { plainSpec, useHold, type FieldSpec } from "@/app/ui/open-work";
@@ -247,9 +247,16 @@ function ShowWith({
   units: { id: string; title: string }[];
 }) {
   const names = (ids: string[]) => ids.map((x) => items.find((i) => i.activityId === x)?.title ?? "Another item").join(", ") || "Nothing";
-  const hold = useHold(plainSpec<string[]>("links", "Show it with", initial, names));
+  const hold = useHold({ ...plainSpec<string[]>("links", "Show it with", initial, names), parts: true });
   const [chosen, setChosen] = useState<string[]>(hold.start);
-  const save = useAutosave((ids: string[]) => setResourceLinks(courseId, resourceId, ids), { delay: 300, hold });
+  // The list the ticks not saved yet were made on: what another window ticked since stays.
+  const madeOn = useRef(chosen);
+  const save = useAutosave((ids: string[]) => setResourceLinks(courseId, resourceId, ids, madeOn.current), {
+    delay: 300,
+    hold: { ...hold, put: (ids) => hold.put(ids, madeOn.current) },
+  });
+  const settled = save.state === "idle" || save.state === "saved";
+  useFollowAfter(initial, setChosen, !settled || hold.edit !== undefined);
   const live = items.filter((i) => !i.archived || initial.includes(i.activityId));
   const groups = [...units.map((u) => ({ id: u.id as string | null, title: u.title })), { id: null, title: "No unit" }]
     .map((g) => ({ ...g, items: live.filter((i) => i.unitId === g.id) }))
@@ -283,6 +290,7 @@ function ShowWith({
                         checked={chosen.includes(i.activityId)}
                         onChange={(e) => {
                           const next = e.target.checked ? [...chosen, i.activityId] : chosen.filter((x) => x !== i.activityId);
+                          if (settled) madeOn.current = chosen;
                           setChosen(next);
                           save.schedule(next);
                         }}
