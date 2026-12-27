@@ -37,6 +37,13 @@ No migration, no database function changed, no scoring change.
   the left menu or from Units, Materials and Find. Students can't reach it.
 - Labs that don't save work yet can be previewed and not added.
 
+# "Is this question held for a quiz?" stays quick (Dec 27, 2026): not live
+
+Branch `claude/faster-held-questions`. Review: `docs/review/faster-held-questions.md`.
+One migration, `20271212120000`. No answer changes.
+
+- Units, practice, skill and quiz pages no longer slow down with every quiz of the year.
+
 # Needs attention stays quick with many practice answers (Dec 26, 2026): live
 
 Branch `claude/faster-practice-flags`. Review:
