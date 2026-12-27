@@ -5,6 +5,8 @@ import { LESSONS } from "@/lib/lessons/catalog";
 import { getLibraryItem, LIBRARY } from "@/lib/library/items";
 import { GROUPS, NOTES } from "@/lib/library/notes";
 import { firstTicked, guessUnit, recommend, type LibraryClass } from "@/lib/library/place";
+import { PRACTICE, practiceSize } from "@/lib/library/practice";
+import { answersInPlace, readPracticeContent } from "@/lib/library/practice-content";
 import { readQuery, searchLibrary } from "@/lib/library/search";
 
 const ids = (q: string) => searchLibrary(q, LIBRARY).found.map((f) => f.item.id);
@@ -25,13 +27,13 @@ const item = (id: string) => getLibraryItem(id)!;
 
 test("the library lists every lab and lesson there is to see, and nothing that's only planned", () => {
   const real = [...LESSONS, ...LABS.filter((l) => l.status === "available" || l.preview)].map((l) => l.id);
-  assert.deepEqual([...LIBRARY.map((x) => x.id)].sort(), real.sort());
+  assert.deepEqual(LIBRARY.filter((x) => x.kind !== "practice").map((x) => x.id).sort(), real.sort());
   assert.deepEqual(Object.keys(NOTES).sort(), real, "a note for each, and none left over");
   assert.ok(!getLibraryItem("boyles-law"));
   for (const x of LIBRARY) {
     assert.ok(GROUPS[x.subject]?.includes(x.group), `${x.id}'s group is listed`);
     assert.ok(x.goals.length > 0, `${x.id} says what students can do`);
-    assert.equal(x.ready, [...LABS, ...LESSONS].find((l) => l.id === x.id)!.status === "available");
+    if (x.kind !== "practice") assert.equal(x.ready, [...LABS, ...LESSONS].find((l) => l.id === x.id)!.status === "available");
   }
 });
 
@@ -80,7 +82,7 @@ test("what's left out is said: unit numbers, grades, and kinds it doesn't have",
   assert.match(readQuery("unit 6 redox").notes[0], /numbers its units differently/);
   assert.deepEqual(readQuery("unit 6 redox").words, ["redox"]);
   assert.match(readQuery("10th grade atoms").notes[0], /high school for now/);
-  assert.match(readQuery("stoichiometry quiz").notes[0], /lessons and labs so far/);
+  assert.match(readQuery("stoichiometry quiz").notes[0], /lessons, labs and practice so far/);
   assert.ok(ids("stoichiometry quiz").length > 0);
 });
 
@@ -125,7 +127,7 @@ test("recommended: about the unit being taught, else what's ready, else nothing"
 
   assert.equal(recommend(cls({ subject: "biology", name: "Biology" }), LIBRARY), null);
   assert.equal(recommend(cls({ name: "AP Bio" }), LIBRARY), null, "its name says another subject");
-  const has = ["titration", "lesson-mole-ratios", "lesson-balancing-equations"].map((itemId) => ({ itemId, activityId: itemId, unitId: null }));
+  const has = ["titration", "lesson-mole-ratios", "lesson-balancing-equations", "practice-mole-ratios", "practice-balancing-equations"].map((itemId) => ({ itemId, activityId: itemId, unitId: null }));
   assert.equal(recommend(cls({ units: [], has }), LIBRARY), null);
 });
 
@@ -147,7 +149,7 @@ const TYPED: Record<string, string[]> = {
 };
 
 test("the ordinary words for every lab and lesson find it", () => {
-  assert.deepEqual(Object.keys(TYPED).sort(), LIBRARY.map((x) => x.id).sort(), "words for each");
+  assert.deepEqual(Object.keys(TYPED).sort(), LIBRARY.filter((x) => x.kind !== "practice").map((x) => x.id).sort(), "words for each");
   const missed = Object.entries(TYPED).flatMap(([id, typed]) => typed.filter((q) => !ids(q).slice(0, 3).includes(id) || searchLibrary(q, LIBRARY).loose).map((q) => `${q}: ${ids(q).join(", ") || "nothing"}, not ${id}`));
   assert.deepEqual(missed, []);
 });
@@ -169,7 +171,7 @@ test("short, quick, half an hour and 1 hour are times, and how hard is left out"
   assert.equal(none.found[0].item.id, "lesson-mole-ratios");
   assert.match(none.notes[0], /takes 30 minutes or less/);
   assert.deepEqual(none.read, ["Lessons"]);
-  assert.equal(ids("easy").length, LIBRARY.length);
+  assert.equal(ids("easy").length, LIBRARY.filter((x) => x.kind !== "practice").length);
   assert.match(readQuery("easy lab").notes[0], /don’t rate how hard/);
 });
 
@@ -193,4 +195,48 @@ test("one shared word isn't enough when the unit is about something else", () =>
   assert.ok(first("Acids and Bases").includes("titration"));
   assert.ok(first("Atomic Structure").includes("atomic-structure"));
   assert.ok(first("Chemical Composition").includes("mole-conversions"));
+});
+
+test("practice goes with its lesson, is about the same things, and each skill has the 10 questions practice needs", () => {
+  for (const p of PRACTICE) {
+    const x = item(p.id);
+    const lesson = item(p.with);
+    assert.equal(lesson.kind, "lesson");
+    assert.deepEqual([x.kind, x.ready, x.goesWith, lesson.goesWith], ["practice", true, lesson.id, x.id]);
+    assert.deepEqual([x.topics, x.group, x.subject], [lesson.topics, lesson.group, lesson.subject]);
+    assert.equal(x.preview, null);
+    assert.ok(p.skills.every((s) => s.questions >= 10), p.id);
+  }
+  assert.equal(practiceSize(item("practice-mole-ratios").skills), "4 skills, 58 questions");
+});
+
+test("a search shows practice only when it's asked for, and always counts it", () => {
+  assert.ok(!ids("mole ratios").includes("practice-mole-ratios"));
+  assert.deepEqual(searchLibrary("mole ratios", LIBRARY).practice.map((f) => f.item.id), ["practice-mole-ratios"]);
+  for (const q of ["mole ratio practice", "stoichiometry worksheet", "bca table homework"]) assert.deepEqual(ids(q), ["practice-mole-ratios"], q);
+  assert.deepEqual(readQuery("balancing practice").read, ["Practice"]);
+  assert.deepEqual(ids("balancing practice"), ["practice-balancing-equations"]);
+  assert.deepEqual(ids("practice").sort(), PRACTICE.map((p) => p.id).sort());
+  assert.deepEqual(ids("titration practice"), []);
+});
+
+test("practice is recommended by itself only to a class that has its lesson without it", () => {
+  const shown = (has: string[]) => recommend(cls({ units: [], has: has.map((itemId) => ({ itemId, activityId: itemId, unitId: null })) }), LIBRARY)?.items.map((x) => x.id) ?? [];
+  assert.ok(!shown([]).some((id) => id.startsWith("practice-")));
+  assert.ok(shown(["lesson-mole-ratios"]).includes("practice-mole-ratios"));
+  assert.ok(!shown(["lesson-mole-ratios", "practice-mole-ratios"]).includes("practice-mole-ratios"));
+});
+
+test("a practice's questions are read with what's right in them", () => {
+  assert.equal(readPracticeContent(null), null);
+  const [skill] = readPracticeContent({
+    title: "x",
+    skills: [{ title: "One", questions: [
+      { type: "choice", prompt: "a", choices: ["no", "yes"], correct: 2, note: "n" },
+      { type: "number", prompt: "b", number: { answers: [{ kind: "exact", written: "4.0" }] } },
+      { type: "blanks", prompt: "[blank 1]", prompt_html: '<p><span data-blank="1"></span> Na</p>', blanks: [{ kind: "typed", answers: ["4"] }] },
+    ] }],
+  })!;
+  assert.deepEqual(skill.questions.map((q) => [q.choices.find((c) => c.right)?.text, q.number, q.blanks, q.note]), [["yes", null, [], "n"], [undefined, "4.0", [], null], [undefined, null, ["4"], null]]);
+  assert.equal(answersInPlace(skill.questions[2].html!, skill.questions[2].blanks), "<p><u>4</u> Na</p>");
 });

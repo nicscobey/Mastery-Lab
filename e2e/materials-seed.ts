@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { PRACTICE } from "../lib/library/practice";
 import { localSupabase } from "./local-supabase.mjs";
 import { seed } from "./seed-data";
 
@@ -8,6 +9,23 @@ import { seed } from "./seed-data";
 
 export type MaterialsClass = { teacherEmail: string; helperEmail: string; courseId: string; courseName: string; otherName: string; studentName: string; /** The same class two years ago, closed. */ closedId: string; units: string[] };
 
+/** The library's practice with made-up questions: the real ones come with their answers, so they aren't in this repository. */
+async function seedLibraryPractice(s: { owner: (sql: string, params: unknown[]) => Promise<unknown> }) {
+  const table = '<p>2 A + B → 3 C</p><table><tbody><tr><th></th><th><p>A</p></th><th><p>C</p></th></tr><tr><th><p>Change</p></th><td><p><span data-blank="1"></span></p></td><td><p><span data-blank="2"></span></p></td></tr></tbody></table>';
+  for (const p of PRACTICE) {
+    const skills = p.skills.map((k) => ({
+      title: k.title,
+      description: k.about,
+      questions: Array.from({ length: k.questions }, (_, i) =>
+        k.title === "Fill in a BCA table"
+          ? { type: "blanks", prompt: `Table ${i + 1}\n[blank 1] | [blank 2]`, prompt_html: `<p>Table ${i + 1}</p>${table}`, blanks: [{ kind: "typed", answers: ["−4.0"] }, { kind: "typed", answers: ["+6.0"] }], note: "Use the coefficients." }
+          : { type: "choice", prompt: `${k.title}: question ${i + 1}`, choices: ["the right one", "a wrong one", "another"], correct: 1, note: "Because it is." },
+      ),
+    }));
+    await s.owner("insert into private.library_practice (id, content) values ($1, $2) on conflict (id) do nothing", [p.id, JSON.stringify({ title: p.name, skills })]);
+  }
+}
+
 export async function seedMaterialsClass(label: string): Promise<MaterialsClass> {
   process.env.DATABASE_URL = localSupabase().dbUrl;
   const { Session } = await import("../supabase/tests/lib/db.mjs");
@@ -15,6 +33,7 @@ export async function seedMaterialsClass(label: string): Promise<MaterialsClass>
   const s = await Session.open(`e2e-materials-${randomUUID().slice(0, 8)}`);
   const tag = randomUUID().slice(0, 5);
   try {
+    await seedLibraryPractice(s);
     const admin = await createAdmin(s);
     const person = async (first: string, name: string, isTeacher: boolean) => {
       const email = `${first}-${label}-${tag}@stemwise.test`;

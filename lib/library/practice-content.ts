@@ -1,0 +1,37 @@
+// A library practice as the database holds it (private.library_practice), read
+// for its page: each question's words, what's right, and the note after it.
+// Pure: unit-tested in lib/test/library.test.ts.
+
+export type PracticeQuestion = {
+  prompt: string;
+  html: string | null;
+  /** One answer, or true or false. */
+  choices: { text: string; right: boolean }[];
+  /** Fill in the blanks: what goes in each. */
+  blanks: string[];
+  /** A number to type. */
+  number: string | null;
+  note: string | null;
+};
+export type PracticeContent = { title: string; questions: PracticeQuestion[] }[];
+
+type Raw = { prompt: string; prompt_html?: string; choices?: string[]; correct?: number; blanks?: { answers: string[] }[]; number?: { answers: { written: string }[] }; note?: string };
+
+export function readPracticeContent(data: unknown): PracticeContent | null {
+  const skills = (data as { skills?: { title: string; questions: Raw[] }[] } | null)?.skills;
+  if (!Array.isArray(skills)) return null;
+  return skills.map((s) => ({
+    title: s.title,
+    questions: s.questions.map((q) => ({
+      prompt: q.prompt,
+      html: q.prompt_html ?? null,
+      choices: (q.choices ?? []).map((text, i) => ({ text, right: i + 1 === q.correct })),
+      blanks: (q.blanks ?? []).map((b) => b.answers[0]),
+      number: q.number?.answers[0].written ?? null,
+      note: q.note ?? null,
+    })),
+  }));
+}
+
+/** Fill in the blanks as a teacher reads it: each blank's answer in its place, underlined. */
+export const answersInPlace = (html: string, answers: string[]) => html.replace(/<span data-blank="(\d+)"><\/span>/g, (_, n: string) => `<u>${answers[Number(n) - 1] ?? ""}</u>`);

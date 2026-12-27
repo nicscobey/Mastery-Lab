@@ -2,7 +2,7 @@
 
 Nic, Dec 26, 2026: "build and deploy the library." This is the first version:
 a search page, a page for each lesson and lab, adding to a class, and
-recommendations. Practice, checks and test drafts come later (§7).
+recommendations. Checks and test drafts come later (§8).
 
 ## 1. What it is
 
@@ -65,15 +65,35 @@ matches after the class's own things.
 "Lab here" and "Lesson here" stay for now, because they can also assign in the
 same step.
 
-## 6. Adding a lesson or lab to it
+## 6. Practice
+
+- Each lesson that can be added has practice: a set of skills with at least 10
+  questions each. It's in `lib/library/practice.ts` (names, skills, counts).
+- **The questions aren't in this repository, because it's public and they come
+  with their answers.** They're in `private.library_practice`, loaded by a SQL
+  file kept with the project's own files. Until that's run, the practice's page
+  says it isn't ready and adding it says so too. The browser tests make up their own.
+- **It becomes the class's own copy**: ordinary skills, questions and practice,
+  hidden and not assigned. The teacher changes, turns off or adds to them, and
+  picks the points and dates. A later change to the library doesn't reach it.
+- Adding a lesson has "Add its practice too", ticked. The practice goes right
+  after the lesson. It can also be added alone, from its own page.
+- `add_library_practice` does it all in one step, and only if the class doesn't
+  have it. `undo_library_practice` takes it all out again, but not once it's
+  assigned, changed or used.
+- In search it isn't a result of its own ("comes with practice" is on the
+  lesson) unless "practice", "worksheet" or "homework" is typed or Practice is
+  picked. It's recommended only to a class that has the lesson without it.
+
+## 7. Adding a lesson or lab to it
 
 One entry in `lib/library/notes.ts`: its part, topics, the words teachers use,
 and when to use it. `lib/test/library.test.ts` fails until it's there, and until it has a list of the
 ordinary words a teacher would type for it, each of which must find it.
 
-## 7. Later
+## 8. Later
 
-- Practice with each lesson, then short checks, then test drafts.
+- Short checks, then test drafts.
 - A level for classes. Everything is high school for now, so no class has one
   yet and nothing would show it. It comes with the first content for another level.
 - Pathways, "Save for later" (it needs a table), other subjects.
