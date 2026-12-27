@@ -312,7 +312,8 @@ test("5c. practice is found when it's asked for; its page shows every question a
   expect(lost).toBe(1);
   await page.unroute("**/*", drop);
   await see(page, "library-add-go").click();
-  await expect(inBox(c.otherName)).toContainText("in this class already");
+  // The refusal, or the refreshed list right after it.
+  await expect(inBox(c.otherName)).toContainText(/in this class already|Already in Materials/);
   await page.goto("/library/practice-balancing-equations");
   await expect(see(page, "library-in-classes").getByRole("link").filter({ hasText: c.otherName })).toHaveCount(1);
 });

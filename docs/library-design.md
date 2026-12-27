@@ -72,7 +72,7 @@ same step.
 - **The questions aren't in this repository, because it's public and they come
   with their answers.** They're in `private.library_practice`, loaded by a SQL
   file kept with the project's own files. Until that's run, the practice's page
-  says it isn't ready and adding it says so too. The browser tests make up their own.
+  says the questions couldn't load, and adding it says it isn't available yet. The browser tests make up their own.
 - **It becomes the class's own copy**: ordinary skills, questions and practice,
   hidden and not assigned. The teacher changes, turns off or adds to them, and
   picks the points and dates. A later change to the library doesn't reach it.

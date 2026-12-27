@@ -34,7 +34,7 @@ export function PracticeInside({ skills, content }: { skills: PracticeSkill[]; c
                     ))}
                   </ol>
                 ) : (
-                  <p className="px-5 pb-3 text-sm text-slate-700">We couldn’t load the questions. Reload the page to try again.</p>
+                  <p className="px-5 py-3 text-sm text-slate-700">We couldn’t load the questions. Reload the page to try again.</p>
                 )}
               </details>
             </li>
