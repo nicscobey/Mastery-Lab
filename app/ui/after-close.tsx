@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { reach } from "@/app/ui/reach";
 import { useTransition } from "@/app/ui/use-transition";
 import { Card } from "@/app/ui/card";
 import { ChoiceList } from "@/app/ui/choice-list";
@@ -30,7 +31,7 @@ export function AfterCloseCard({ courseId, show, closed = false }: { courseId: s
             const was = value;
             setValue(v);
             start(async () => {
-              const r = await showQuestionsAfterClose(courseId, v === "yes");
+              const r = await reach(showQuestionsAfterClose(courseId, v === "yes"));
               if (r.error) setValue(was);
               setSaid(r);
             });

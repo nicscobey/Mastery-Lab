@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { isUuid } from "@/lib/classes";
 import { RELOAD, TRY_AGAIN, explain } from "@/lib/db-errors";
 import { isSubject, normalizeSchoolYear } from "@/lib/school-year";
+import { sentBefore } from "@/lib/sent-before";
 import { createClient } from "@/lib/supabase/server";
 
 // Every write goes through a database RPC, which checks the caller's role,
@@ -87,10 +88,16 @@ export async function addPeriod(courseId: string, _previous: SimpleState, formDa
   const supabase = await createClient();
   const [{ data: course }, { data: existing }] = await Promise.all([
     supabase.from("courses").select("name, school_year").eq("id", courseId).maybeSingle(),
-    supabase.from("classes").select("name, section").eq("course_id", courseId),
+    supabase.from("classes").select("name, section, created_at").eq("course_id", courseId),
   ]);
   if (!course) return { error: RELOAD };
-  const taken = (existing ?? []).some((p) => (p.section?.trim() || p.name).toLowerCase() === label.toLowerCase());
+  const taken = (existing ?? []).find((p) => (p.section?.trim() || p.name).toLowerCase() === label.toLowerCase());
+  // Try again, after the first try made it and its answer got lost.
+  const since = sentBefore(formData);
+  if (taken && since && Date.parse(taken.created_at) >= Date.parse(since)) {
+    refreshClasses();
+    return { saved: true };
+  }
   if (taken) return { error: `${course.name} already has a period called "${label}".` };
   const { error } = await supabase.rpc("create_class", {
     p_name: course.name,

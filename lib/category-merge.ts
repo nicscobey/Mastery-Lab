@@ -27,6 +27,40 @@ export function mergeCategories(known: KnownCategory[], rows: CategoryRow[], now
   ];
 }
 
+/** A list this window sent without getting an answer, as it was sent. */
+export type SentCategories = { weighted: boolean; rows: { key: number; id: string | null; name: string; weight: number }[] };
+
+/**
+ * It's another list now (`now`), but this window may have saved it itself,
+ * with only the answer lost (`unanswered`). `known`: what this window knew,
+ * with its own saves put in, so only what's left was changed elsewhere.
+ * `ids`: what became of its new rows, by key.
+ */
+export function ownCategories(known: KnownCategories, unanswered: SentCategories[], now: KnownCategories): { known: KnownCategories; ids: Map<number, string> } {
+  const was = new Set(known.list.map((c) => c.id));
+  const ids = new Map<number, string>();
+  const own = new Set<string>();
+  for (const c of now.list) {
+    for (const sent of unanswered) {
+      const r = sent.rows.find((x) => x.name === c.name && x.weight === c.weight && (x.id === c.id || (x.id === null && !was.has(c.id) && !ids.has(x.key))));
+      if (!r) continue;
+      own.add(c.id);
+      if (r.id === null) ids.set(r.key, c.id);
+      break;
+    }
+  }
+  const is = new Map(now.list.map((c) => [c.id, c]));
+  // One that's gone was removed here if a list was sent without it.
+  const stays = known.list.filter((c) => is.has(c.id) || !unanswered.some((s) => !s.rows.some((r) => r.id === c.id)));
+  return {
+    known: {
+      weighted: unanswered.some((s) => s.weighted === now.weighted) ? now.weighted : known.weighted,
+      list: [...stays.map((c) => (own.has(c.id) ? is.get(c.id)! : c)), ...now.list.filter((c) => own.has(c.id) && !was.has(c.id))],
+    },
+    ids,
+  };
+}
+
 /** The same list, whatever its items count. */
 export const sameCategories = (a: KnownCategories, b: KnownCategories) =>
   JSON.stringify([a.weighted, a.list.map((c) => [c.id, c.name, c.weight])]) === JSON.stringify([b.weighted, b.list.map((c) => [c.id, c.name, c.weight])]);

@@ -9,6 +9,9 @@ import { useEffect, useState } from "react";
 
 export type SaveState = { kind: "saved" } | { kind: "saving" } | { kind: "error"; message: string };
 
+/** A save that was answered with a problem to show. Anything else that goes wrong is the connection. */
+export class SaveProblem extends Error {}
+
 type Job = { run: () => Promise<void>; timer: ReturnType<typeof setTimeout> | null };
 
 class Saver {
@@ -43,7 +46,7 @@ class Saver {
       },
       (e: unknown) => {
         this.running.delete(key);
-        this.failed.set(key, e instanceof Error ? e.message : "Couldn't save. Check your connection; trying again.");
+        this.failed.set(key, e instanceof SaveProblem ? e.message : "Couldn't save. Check your connection; trying again.");
         // Try again later, unless a newer change came in meanwhile.
         const again = this.jobs.get(key) ?? { run: job.run, timer: null };
         this.jobs.set(key, again);

@@ -16,7 +16,7 @@ import { GraderPage } from "@/app/ui/grader/grader-page";
 import { GroupScores } from "@/app/ui/grader/group-scores";
 import { askConfirm, tell } from "@/app/ui/confirm";
 import { useFollow } from "@/app/ui/use-follow";
-import { useSaver, type SaveState } from "@/app/ui/grader/use-saver";
+import { SaveProblem, useSaver, type SaveState } from "@/app/ui/grader/use-saver";
 import { OwnScore } from "@/app/ui/rubric/own-score";
 import { AllRows, RowsState, ScoreRows } from "@/app/ui/rubric/score-rows";
 import { rowPoints, rowsLeft, rowsSum } from "@/lib/rubric";
@@ -43,7 +43,7 @@ import {
   type Tool,
 } from "@/lib/grader";
 import type { GraderGrade, GraderSetup, GraderStudent, SavedComment } from "@/lib/grader-data";
-import { finishScore, mergeScores, openScore, takeMerged, type Clash, type Score, type ScoreInput, type ScoreRules } from "@/lib/score-merge";
+import { finishScore, mergeScores, openScore, sameScore, takeMerged, type Clash, type Score, type ScoreInput, type ScoreRules } from "@/lib/score-merge";
 import {
   loadGraderStudentAction,
   regradeHandIn,
@@ -127,6 +127,8 @@ export function Grader({
   // By hand-in version: the score as it was opened (or last saved) here, and what the panel holds now.
   const opened = useRef(new Map<string, { at: string | null; input: ScoreInput }>());
   const typed = useRef(new Map<string, Typed>());
+  // Sent since then without an answer: any of these may be saved.
+  const unanswered = useRef(new Map<string, ScoreInput[]>());
   // Loaded students; a copy older than 45 minutes loads again (its file links last an hour).
   const cache = useRef(new Map<string, { at: number; p: Promise<GraderStudent | null> }>());
   const switchedAt = useRef<number | null>(null);
@@ -305,7 +307,7 @@ export function Grader({
         `mark:${m.id}`,
         async () => {
           const r = await saveHandInMark(vid, { id: m.id, page: m.page, kind: m.kind, color: m.color, shape: m.shape, body: m.body, number: m.number });
-          if (!r.ok) throw new Error(r.error);
+          if (!r.ok) throw new SaveProblem(r.error);
         },
         m.kind === "comment" || m.kind === "text" ? 400 : 0,
       );
@@ -316,7 +318,7 @@ export function Grader({
     (id: string) => {
       saver.save(`mark:${id}`, async () => {
         const r = await removeHandInMark(id);
-        if (!r.ok) throw new Error(r.error);
+        if (!r.ok) throw new SaveProblem(r.error);
       });
     },
     [saver],
@@ -398,8 +400,11 @@ export function Grader({
       const sent = typed.current.get(vid)!;
       const was = opened.current.get(vid)!;
       const next = finishScore(sent.rules, sent.input);
+      const before = unanswered.current.get(vid) ?? [];
+      unanswered.current.set(vid, [...before.slice(-9), sent.input]);
       const r = await saveHandInGrade(vid, next.points, next.comments, next.total, next.note, { root, at: was.at });
-      if (!r.ok) throw new Error(r.error);
+      if (!r.ok) throw new SaveProblem(r.error);
+      unanswered.current.delete(vid);
       if (!("changed" in r.value)) {
         opened.current.set(vid, { at: r.value.updatedAt, input: sent.input });
         return { next, done: r.value.gradedAt !== null && !r.value.waiting };
@@ -411,7 +416,9 @@ export function Grader({
         void tell(`${whose} is graded with a changed rubric now, so your last change wasn’t saved. The newest score is on the screen.`);
         return null;
       }
-      const { merged, clash } = mergeScores(was.input, sent.input, now.input);
+      // Or this window did, and its answer got lost: then what's typed here since is just the newest.
+      const own = before.some((input) => sameScore(now.rules, input, now.input));
+      const { merged, clash } = mergeScores(own ? now.input : was.input, sent.input, now.input);
       if (clash.length && !(await askConfirm({ message: `${clashText(clash, whose)} It was changed in another window, or by another teacher, after you opened it here.`, action: "Save mine over it", stay: "Keep the newer one", danger: true }))) return null;
       opened.current.set(vid, { at: grade?.updatedAt ?? null, input: now.input });
       const rules = { ...sent.rules, older: now.rules.older };
@@ -421,7 +428,7 @@ export function Grader({
       const after = finishScore(rules, merged);
       setWork((w) => (w?.version.id === vid ? { ...w, grade: gradeAfter(grade, after) } : w));
     }
-    throw new Error("Couldn't save. Trying again.");
+    throw new SaveProblem("Couldn't save. Trying again.");
   };
   const sendScore: ScoreSave = (now, delay) => {
     if (!work) return;
@@ -467,7 +474,7 @@ export function Grader({
       `member:${vid}:${id}`,
       async () => {
         const r = await setGroupMemberScore(vid, id, own);
-        if (!r.ok) throw new Error(r.error);
+        if (!r.ok) throw new SaveProblem(r.error);
       },
       own === null ? 0 : 600,
     );

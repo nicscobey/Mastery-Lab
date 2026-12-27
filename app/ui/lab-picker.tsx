@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
+import { reach } from "@/app/ui/reach";
 import { useTransition } from "@/app/ui/use-transition";
 import { okToAssign, useAssignedToast } from "@/app/ui/assign-button";
 import { AssignNow } from "@/app/ui/assign-now";
@@ -72,7 +73,7 @@ export function LabPicker({
     setAdding(String(formData.get("labId") ?? ""));
     setError(null);
     startTransition(async () => {
-      const result = await addLabToUnit(courseId, unitId, formData);
+      const result = await reach(addLabToUnit(courseId, unitId, formData));
       setAdding(null);
       const ids = result?.assignedIds ?? [];
       if (ids.length) assigned(`${lessons ? "Lesson" : "Lab"} added and assigned to ${ids.length} ${ids.length === 1 ? "period" : "periods"}`, ids);

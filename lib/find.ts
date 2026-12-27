@@ -143,6 +143,12 @@ export const findStudents = (students: FindStudent[], query: string) => {
   return words.length === 0 ? [] : students.filter((s) => words.every((w) => wordsOf(s.name).some((n) => n.startsWith(w) || nearly(w, n))));
 };
 
+/** The words are the start of a student's name as it's spelled: they're who's looked for, so they come first. */
+export const namesStudent = (students: FindStudent[], query: string) => {
+  const words = wordsOf(query);
+  return words.length > 0 && students.some((s) => words.every((w) => wordsOf(s.name).some((n) => n.startsWith(w))));
+};
+
 // Pages and settings --------------------------------------------------------------
 
 export type FindPlace = { name: string; about: string; href: string };

@@ -7,7 +7,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import { MaterialIcon } from "@/app/ui/material-icon";
 import { smallSecondaryButtonClass } from "@/app/ui/form-styles";
 import { LocalTime } from "@/app/ui/local-time";
-import { classPlaces, findPlaces, findRows, findStudents, homePlaces, pieceOf, wordNote, type FindIndex, type FindRow, type InsideHit } from "@/lib/find";
+import { classPlaces, findPlaces, findRows, findStudents, namesStudent, homePlaces, pieceOf, wordNote, type FindIndex, type FindRow, type InsideHit } from "@/lib/find";
 import { KIND_NAMES } from "@/lib/materials";
 import { archiveMaterials } from "@/lib/materials-actions";
 import { classMaterialsPath, studentPath } from "@/lib/paths";
@@ -140,6 +140,14 @@ export function FindBox({ courseId = null, helper = false, className = "" }: { /
   const row = (r: FindRow, where: "class" | "course") => (
     <FoundRow key={`${r.kind}-${r.id}`} r={r} q={q} hit={hits.get(r.id)} place={where === "class" ? (r.unit ?? (r.takesUnit ? "No unit" : null)) : r.course} onGo={close} back={r.state === "archived" && r.canArchive ? (back[r.id] ?? "") : null} onBack={() => void bringBack(r)} />
   );
+  const studentsFirst = namesStudent(students, q);
+  const studentRows = students.length > 0 && (
+    <Group title="Students">
+      {students.slice(0, SHOWN.students).map((s) => (
+        <Found key={`${s.id}-${s.courseId}-${s.place}`} href={studentPath(s.courseId, s.id)} onGo={close} name={s.name} line={s.place} />
+      ))}
+    </Group>
+  );
   const placeholder = courseId ? "Find anything in this class" : "Find anything in your classes";
 
   return (
@@ -211,6 +219,7 @@ export function FindBox({ courseId = null, helper = false, className = "" }: { /
                       {note}
                     </p>
                   )}
+                  {studentsFirst && studentRows}
                   {live.length > 0 && <Group title="In this class">{live.slice(0, SHOWN.here).map((r) => row(r, "class"))}</Group>}
                   {courseId && !helper && live.length > SHOWN.here && (
                     <div className="px-4 py-2.5">
@@ -226,13 +235,7 @@ export function FindBox({ courseId = null, helper = false, className = "" }: { /
                       ))}
                     </Group>
                   )}
-                  {students.length > 0 && (
-                    <Group title="Students">
-                      {students.slice(0, SHOWN.students).map((s) => (
-                        <Found key={`${s.id}-${s.courseId}-${s.place}`} href={studentPath(s.courseId, s.id)} onGo={close} name={s.name} line={s.place} />
-                      ))}
-                    </Group>
-                  )}
+                  {!studentsFirst && studentRows}
                   {otherLive.length > 0 && <Group title={courseId ? "In your other classes" : "In your classes"}>{otherLive.slice(0, courseId ? SHOWN.elsewhere : SHOWN.home).map((r) => row(r, "course"))}</Group>}
                   {archived.length > 0 && <Group title="Archived">{archived.slice(0, SHOWN.archived).map((r) => row(r, r.courseId === courseId ? "class" : "course"))}</Group>}
                   {!answered && (

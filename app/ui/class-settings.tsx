@@ -1,6 +1,6 @@
 "use client";
 
-import { reach } from "@/app/ui/reach";
+import { NOT_REACHED, reach } from "@/app/ui/reach";
 import Link from "next/link";
 import { useCallback, useId, useRef, useState } from "react";
 import { useFollow } from "@/app/ui/use-follow";
@@ -44,7 +44,7 @@ import { PointsBackField } from "@/app/ui/points-back";
 import { toDays, toShare, type PointsBackDays, type PointsBackShare } from "@/lib/after-score";
 import { CALCULATOR_CHOICES } from "@/lib/assessment-page";
 import { applyDefaultsToDrafts, applyWeights, saveCategories, saveCourseDefaults, undoWeights, type SavedCategory } from "@/lib/gradebook-actions";
-import { mergeCategories, type CategoryRow, type KnownCategories } from "@/lib/category-merge";
+import { mergeCategories, ownCategories, sameCategories, type CategoryRow, type KnownCategories, type SentCategories } from "@/lib/category-merge";
 import type { GameSettings } from "@/lib/game-settings";
 import type { GradebookSettings } from "@/lib/gradebook-data";
 import type { LatePolicyState } from "@/lib/late-policy";
@@ -188,6 +188,8 @@ const knownFrom = (s: GradebookSettings): KnownCategories => ({
   list: s.categories.map((c) => ({ id: c.id, name: c.name, weight: c.weightDraft ?? c.weight, used: c.weight, items: c.items })),
 });
 
+const byId = (c: KnownCategories) => [...c.list].sort((a, b) => (a.id < b.id ? -1 : 1));
+
 const toSave = (rows: Row[]) =>
   rows.map((r) => ({ id: r.id, name: r.name.trim().replace(/\s+/g, " "), weight: parseWeight(r.weight) ?? 0, ...(r.id === null ? { start: r.used } : {}) }));
 
@@ -220,28 +222,42 @@ function Categories({
 
   // The list as this window last knew it to be saved.
   const known = useRef(knownFrom(settings));
+  // Lists sent since then without an answer: any of these may be saved.
+  const unanswered = useRef<SentCategories[]>([]);
   const isNow = (w: boolean, saved: SavedCategory[]) => {
     known.current = { weighted: w, list: saved.map((c) => ({ id: c.id, name: c.name, weight: c.draft ?? c.weight, used: c.weight, items: 0 })) };
   };
   /** It changed in another window: that shows here too, under what was typed here. */
   const putIn = (sent: Row[], w: boolean, now: KnownCategories) => {
-    const was = known.current;
+    // What this window saved itself, with the answer lost, isn't news.
+    const { known: was, ids } = ownCategories(known.current, unanswered.current, now);
+    const theirs = !sameCategories({ ...was, list: byId(was) }, { ...now, list: byId(now) });
     known.current = now;
+    unanswered.current = [];
+    const named = (list: Row[]) => list.map((r) => (r.id === null && ids.has(r.key) ? { ...r, id: ids.get(r.key)! } : r));
     const keys = Object.fromEntries(now.list.map((c) => [c.id, nextKey.current++]));
     const switched = w === was.weighted ? now.weighted : w;
-    setRows((cur) => mergeCategories(was.list, cur, now.list, keys));
+    setRows((cur) => mergeCategories(was.list, named(cur), now.list, keys));
     setWeighted((cur) => (cur === w ? switched : cur));
     onSaved(now.list.map((c) => ({ id: c.id, name: c.name, weight: c.used, draft: c.weight === c.used ? null : c.weight })));
-    toast({ message: "The categories were changed in another window. Those changes are here now too." });
-    return { rows: mergeCategories(was.list, sent, now.list, keys), weighted: switched };
+    if (theirs) toast({ message: "The categories were changed in another window. Those changes are here now too." });
+    return { rows: mergeCategories(was.list, named(sent), now.list, keys), weighted: switched, theirs };
+  };
+  /** Sends the whole list, and remembers it if no answer comes back. */
+  const send = async (sent: Row[], w: boolean, moves?: Record<string, string | null>) => {
+    const list = toSave(sent);
+    const result = await reach(saveCategories(courseId, w, list, known.current, moves));
+    if (result.error === NOT_REACHED) unanswered.current = [...unanswered.current.slice(-9), { weighted: w, rows: list.map((c, i) => ({ key: sent[i].key, id: c.id, name: c.name, weight: c.weight })) }];
+    else if (result.categories) unanswered.current = [];
+    return result;
   };
 
   const autosave = useAutosave(async (typed: { rows: Row[]; weighted: boolean }) => {
     let { rows: sent, weighted: w } = typed;
-    let result = await reach(saveCategories(courseId, w, toSave(sent), known.current));
+    let result = await send(sent, w);
     for (let tries = 0; result.now && tries < 4; tries++) {
       ({ rows: sent, weighted: w } = putIn(sent, w, result.now));
-      result = await reach(saveCategories(courseId, w, toSave(sent), result.now));
+      result = await send(sent, w);
     }
     if (result.error || !result.categories) return { error: result.error ?? "Couldn't save.", retry: result.retry };
     isNow(w, result.categories);
@@ -543,16 +559,18 @@ function Categories({
             others={rows.filter((r) => r.key !== removing.key && r.id)}
             onCancel={() => setRemoving(null)}
             onRemove={async (target) => {
-              const keep = rows.filter((r) => r.key !== removing.key);
-              const result = await reach(saveCategories(
-                courseId,
-                weighted,
-                toSave(keep),
-                known.current,
-                { [removing.id!]: target },
-              ));
+              const moves = { [removing.id!]: target };
+              let keep = rows.filter((r) => r.key !== removing.key);
+              let result = await send(keep, weighted, moves);
               if (result.now) {
-                putIn(rows, weighted, result.now);
+                const merged = putIn(rows, weighted, result.now);
+                // Only this window's own last save, whose answer got lost: carry on.
+                if (!merged.theirs) {
+                  keep = merged.rows.filter((r) => r.id !== removing.id);
+                  result = await send(keep, merged.weighted, merged.rows.some((r) => r.id === removing.id) ? moves : undefined);
+                }
+              }
+              if (result.now) {
                 return "The categories were just changed in another window. Look at the list, then try again.";
               }
               if (result.error || !result.categories) return result.error ?? "Couldn't remove it.";

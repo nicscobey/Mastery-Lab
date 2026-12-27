@@ -267,6 +267,8 @@ function Card({
   const seen = useRef<Grade>(grade);
   const next = useRef<Grade | null>(null);
   const busy = useRef(false);
+  // Sent without an answer: any of these may be saved.
+  const unanswered = useRef<Grade[]>([]);
   // Typed, and not sent yet.
   const waitingToSend = useRef<Grade | null>(null);
   const later = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -307,11 +309,13 @@ function Card({
         if ("points" in r) points = (r.points as number | null | undefined) ?? null;
       } catch {
         problem = "Couldn't save. Check your connection and try again.";
+        unanswered.current = [...unanswered.current.slice(-9), now];
       }
       if (elsewhere) await putIn(now, elsewhere);
       else if (!problem) {
         kept.current = now;
         seen.current = { ...now, points };
+        unanswered.current = [];
       }
       else if (!next.current) {
         // Back to what's saved, so the page never shows points that aren't.
@@ -341,7 +345,11 @@ function Card({
       const g = { points: rubric ? null : i.typed, comment: i.note, rows: i.points, rowComments: i.comments, own: rubric ? i.typed : null };
       return rubric ? withRubric(g) : g;
     };
-    const { merged, clash } = mergeScores(input(kept.current), input(sent), input(now));
+    const changed = mergeScores(input(kept.current), input(sent), input(now));
+    // This window's own save, whose answer got lost: what's given now is just the newest.
+    const own = unanswered.current.some((g) => sameGrade(rubric ? { ...now, points: g.points } : now, g));
+    unanswered.current = [];
+    const { merged, clash } = changed.clash.length && own ? { merged: input(sent), clash: [] } : changed;
     const mine =
       clash.length === 0 ||
       (await askConfirm({

@@ -57,8 +57,8 @@ const WORK = {
 export type CarefulKind = keyof typeof WORK;
 export type CarefulResult = { error?: string; retry?: boolean; /** Changed since this window last saw it. Nothing saved. */ newer?: true; /** What it is now, for the next save. */ mark?: string };
 
-/** Saves, unless it changed since `was` (null: save it anyway). `id`: the class's, for a syllabus. */
-export async function saveCarefully(kind: CarefulKind, courseId: string, id: string, value: string | Rubric, was: string | null): Promise<CarefulResult> {
+/** Saves, unless it changed since `was` (null: save it anyway). `unanswered`: what this window sent since then without an answer. `id`: the class's, for a syllabus. */
+export async function saveCarefully(kind: CarefulKind, courseId: string, id: string, value: string | Rubric, was: string | null, unanswered: (string | Rubric)[] = []): Promise<CarefulResult> {
   await requireTeacher();
   const work = (Object.hasOwn(WORK, kind) ? WORK[kind] : null) as Work | null;
   if (!work || !isUuid(courseId) || !isUuid(id) || (kind === "rubric") !== (typeof value === "object") || value === null || (was !== null && typeof was !== "string")) return { error: RELOAD, retry: false };
@@ -66,9 +66,10 @@ export async function saveCarefully(kind: CarefulKind, courseId: string, id: str
   if (was !== null) {
     const { data, error } = await (await createClient()).from(work.table).select(work.columns).eq(work.key, id).maybeSingle();
     if (error) return { error: "Couldn't save. Check your connection.", retry: true };
-    // The same as what's being saved: this window's own save, whose answer got lost.
+    // The same as what this window sent: its own save, whose answer got lost.
     const now = data ? textMark(work.read(data as unknown as Row)) : was;
-    if (now !== was && now !== next) return { newer: true };
+    const own = (v: string | Rubric) => (kind === "rubric") === (typeof v === "object") && v !== null && textMark(work.stored(v as never)) === now;
+    if (now !== was && now !== next && !(Array.isArray(unanswered) && unanswered.slice(0, 10).some(own))) return { newer: true };
   }
   const saved = await work.save(courseId, id, value as never);
   return saved.error ? { error: saved.error, retry: saved.retry } : { mark: next };
