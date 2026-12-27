@@ -83,6 +83,15 @@ export function ReportsIcon(props: IconProps) {
   );
 }
 
+/** Books on a shelf. */
+export function LibraryIcon(props: IconProps) {
+  return (
+    <Svg {...props}>
+      <path d="M4 4.5h4v15H4zM8 7.5h4v12H8zM13.2 7.3l3.9-1 3.4 12.9-3.9 1z" />
+    </Svg>
+  );
+}
+
 export function PlusIcon(props: IconProps) {
   return (
     <Svg {...props}>

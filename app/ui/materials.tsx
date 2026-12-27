@@ -11,7 +11,7 @@ import { primaryButtonClass, secondaryButtonClass, smallPrimaryButtonClass, smal
 import { LocalTime, useInBrowser } from "@/app/ui/local-time";
 import { MaterialIcon } from "@/app/ui/material-icon";
 import { MenuLine } from "@/app/ui/menu";
-import { AddPanel, NewThingMenu, type Adding, type NewSetup } from "@/app/ui/new-thing";
+import { AddPanel, LibraryButton, NewThingMenu, type Adding, type NewSetup } from "@/app/ui/new-thing";
 import { PopUp } from "@/app/ui/pop-up";
 import { ShowPanel } from "@/app/ui/show-panel";
 import { useToast } from "@/app/ui/toast";
@@ -244,12 +244,13 @@ export function Materials({ rows, setup, closed = false }: { rows: Material[]; s
   if (rows.length === 0) {
     return (
       <div className="space-y-4">
-        <div className="flex justify-end">
+        <div className="flex justify-end gap-2">
+          <LibraryButton setup={setup} />
           <NewThingMenu setup={setup} onAdd={setAdding} />
         </div>
         {adding && <AddPanel setup={setup} adding={adding} itemsIn={() => []} onDone={() => setAdding(null)} />}
         <p className="text-sm">Everything you make for this class is listed here, whether or not it&rsquo;s in a unit or students can see it.</p>
-        {!adding && <EmptyClass courseId={courseId} canCopy={setup.canCopy} onNewUnit={() => setAdding({ what: "unit", unitId: null })} />}
+        {!adding && <EmptyClass courseId={courseId} tab="materials" canCopy={setup.canCopy} onNewUnit={() => setAdding({ what: "unit", unitId: null })} />}
       </div>
     );
   }
@@ -281,7 +282,8 @@ export function Materials({ rows, setup, closed = false }: { rows: Material[]; s
           </button>}
         </div>
         {!closed && (
-          <div className="max-sm:ml-auto">
+          <div className="flex flex-wrap gap-2 max-sm:ml-auto">
+            <LibraryButton setup={setup} />
             <NewThingMenu setup={setup} onAdd={setAdding} />
           </div>
         )}

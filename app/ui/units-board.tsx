@@ -13,7 +13,7 @@ import { useTransition } from "@/app/ui/use-transition";
 import { dangerButtonClass, inputClass, primaryButtonClass, secondaryButtonClass } from "@/app/ui/form-styles";
 import { LocalTime, localInputToIso, useInBrowser } from "@/app/ui/local-time";
 import { MaterialIcon } from "@/app/ui/material-icon";
-import { AddPanel, MenuLink, NewAssessmentItem, NewHandInItem, NewResourceItem, NewThingMenu, type Adding, type NewSetup } from "@/app/ui/new-thing";
+import { AddPanel, MenuLink, NewAssessmentItem, NewHandInItem, NewResourceItem, LibraryButton, LibraryMenuLink, NewThingMenu, type Adding, type NewSetup } from "@/app/ui/new-thing";
 import { PopUp } from "@/app/ui/pop-up";
 import { EyeButton, ShowPanel, type Blocked } from "@/app/ui/show-panel";
 import { AddFileItem, AddLinkItem, EditLinkItem } from "@/app/ui/unit-links";
@@ -22,7 +22,7 @@ import { removeUnitNote } from "@/lib/unit-note-actions";
 import { leadRowLabel, WEEK_COLUMNS, weekRows, type UnitView } from "@/lib/unit-weeks";
 import { headingDates } from "@/lib/unit-notes";
 import { applyMove, besideRow, dropSide, startOpen, startsExpanded, stepAmong, type BoardMove, type DropSide, type UnitState as Standing } from "@/lib/class-units";
-import { classMaterialsPath } from "@/lib/paths";
+import { classMaterialsPath, libraryPath } from "@/lib/paths";
 import { eyeLabel, type ItemVisibility, type UnitVisibility } from "@/lib/visibility";
 import { hideItems, setUnitVisibility, showItems, showUnitAndEverything, type ShowInput, type VisibilityResult } from "@/lib/visibility-actions";
 import {
@@ -406,6 +406,7 @@ export function UnitsBoard({
           >
             Select
           </button>
+          <LibraryButton setup={setup} />
           <NewThingMenu setup={setup} onAdd={setAdding} />
         </div>
       </div>
@@ -464,7 +465,7 @@ export function UnitsBoard({
       {error && <BoardProblem onClose={() => setError(null)}>{error}</BoardProblem>}
 
       {empty ? (
-        !adding && <EmptyClass courseId={courseId} canCopy={setup.canCopy} onNewUnit={() => setAdding({ what: "unit", unitId: null })} />
+        !adding && <EmptyClass courseId={courseId} tab="units" canCopy={setup.canCopy} onNewUnit={() => setAdding({ what: "unit", unitId: null })} />
       ) : (
         <>
           {units.length === 0 && adding?.what !== "unit" && (
@@ -759,7 +760,11 @@ function UnitSection(props: SectionProps) {
           )}
           {shown.activities.length === 0 && shown.skills.length === 0 && !adding && (
             <p className="px-5 py-4 text-sm text-slate-500">
-              Nothing here yet. Add a heading, or add work from + Add to unit.
+              Nothing here yet. Add a heading, or add work from + Add to unit. You can also{" "}
+              <Link href={libraryPath({ courseId: props.courseId, unit: section.id, from: "units" })} className="font-medium text-brand-700 underline hover:text-brand-800">
+                look in the library
+              </Link>
+              .
             </p>
           )}
           {props.view === "week" && shown.activities.length > 0 && (
@@ -1554,6 +1559,7 @@ function AddToUnit({ courseId, section, others, newPracticeHref, newSkillHref, o
         + Add to unit <DetailsCaret className="group-open/add:rotate-180" />
       </summary>
       <div className="menu menu-sheet paper absolute right-0 z-40 mt-2 w-80">
+        <LibraryMenuLink courseId={courseId} unitId={section.id} from="units" />
         {group("Organize")}
         {button("heading", "Heading", "a title for part of the unit", () => onAddNote("heading"), "add-heading-here")}
         {button("text", "Text", "a short note in the list", () => onAddNote("text"), "add-text-here")}

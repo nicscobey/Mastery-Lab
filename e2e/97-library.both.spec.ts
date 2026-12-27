@@ -1,0 +1,251 @@
+import { expect, test, type Browser, type Page } from "@playwright/test";
+import { seedFamily } from "./family-seed";
+import { closeTour, settled, unit } from "./helpers";
+import { seedMaterialsClass, type MaterialsClass } from "./materials-seed";
+import { seed } from "./seed-data";
+
+// The library (docs/library-design.md; docs/review/library.md): search, item
+// pages, adding to classes with a guess at the unit, Undo, the way in from
+// Units, Materials and Find, and that only teachers can get to it. Its own
+// classes (e2e/materials-seed.ts): Honors Chemistry, teaching "Unit 4:
+// Chemical Composition" now, with a titration lab in no unit; and Physics.
+test.describe.configure({ mode: "serial", timeout: 150_000 });
+
+const RATIOS = "Mole ratios";
+const BALANCING = "Balancing equations";
+let c: MaterialsClass;
+let page: Page;
+test.beforeAll(async ({ browser, browserName }) => {
+  test.setTimeout(120_000);
+  c = await seedMaterialsClass(`m97-${browserName}`);
+  page = await as(browser, c.teacherEmail);
+});
+
+async function as(browser: Browser, email: string) {
+  const p = await (await browser.newContext({ viewport: { width: 1280, height: 900 } })).newPage();
+  await p.goto("/login");
+  await p.getByLabel("Email").fill(email);
+  await p.getByLabel("Password").fill(seed.password);
+  await p.locator('form button[type="submit"]').click();
+  await expect(p).not.toHaveURL(/\/login/);
+  return p;
+}
+// The app keeps the page before this one, hidden.
+const see = (p: Page, testId: string) => p.getByTestId(testId).filter({ visible: true });
+const items = (p: Page = page) => see(p, "library-item");
+const item = (name: string, p: Page = page) => items(p).filter({ has: p.getByRole("link", { name, exact: true }) });
+const names = () => items().getByRole("heading", { level: 3 }).allTextContents();
+const search = (p: Page = page) => p.getByRole("searchbox", { name: "Search the library" }).filter({ visible: true });
+const box = () => see(page, "library-add-box");
+const inBox = (name: string) => box().getByTestId("library-add-class").filter({ hasText: name });
+const toast = () => see(page, "toast");
+const button = (name: string | RegExp, p: Page = page) => p.getByRole("button", { name }).filter({ visible: true });
+// `whole`: not with a pop-up open. Chromium stretches the page for it, and once stood still for good.
+const shot = (name: string, p: Page = page, whole = true) => p.screenshot({ path: `test-results/${name}.png`, fullPage: whole });
+const noSideways = async (p: Page = page) => expect(await p.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(1);
+const plainWords = async (p: Page = page) => {
+  await expect(p.locator("main").filter({ visible: true })).not.toContainText(/master|assignment/i);
+};
+
+test("1. Library is in the menu; its first page says what fits the unit being taught, and only what's real", async () => {
+  await page.goto("/");
+  await closeTour(page);
+  await page.getByRole("navigation", { name: "Main" }).filter({ visible: true }).getByRole("link", { name: "Library", exact: true }).click();
+  await expect(page).toHaveURL(/\/library$/);
+  await expect(page.getByRole("heading", { level: 1 }).filter({ visible: true })).toHaveText("Library");
+  const rec = see(page, "library-recommended");
+  await expect(rec).toContainText(`Because ${c.courseName} is on “Unit 4: Chemical Composition”.`);
+  await expect(rec.getByTestId("library-item")).toHaveCount(1);
+  await expect(rec).toContainText("Moles, particles and mass");
+  // A class whose name says physics isn't guessed at.
+  await expect(rec.getByRole("button", { name: c.otherName })).toHaveCount(0);
+  await expect(button(/^Lessons/)).toContainText("2");
+  await expect(button(/^Labs/)).toContainText("11");
+  await plainWords();
+  await noSideways();
+  await shot("library");
+});
+
+test("2. search: plain words, slips, mistakes and minutes; Back from an item comes back to it", async () => {
+  await search().fill("titation");
+  await expect(items()).toHaveCount(1);
+  await expect(item("Acid–base titration")).toContainText(`In ${c.courseName}, no unit`);
+  await search().fill("balancing");
+  await expect.poll(async () => (await names()).slice(0, 2)).toEqual([BALANCING, BALANCING]);
+  await search().fill("students flip the ratio");
+  await expect(items().first()).toContainText("Goal: Write the mole ratio");
+  await search().fill("lab under 30 min");
+  await expect(page.getByText("We read that as: 30 minutes or less, Labs.")).toBeVisible();
+  await search().fill("unit 6 gases");
+  await expect(page.getByText(/numbers its units differently/)).toBeVisible();
+  await expect(items().first()).toContainText("Gas laws");
+  await shot("library-search");
+
+  await items().first().getByRole("link", { name: "Gas laws", exact: true }).click();
+  await expect(page.getByRole("heading", { level: 1 }).filter({ visible: true })).toHaveText("Gas laws");
+  await page.getByRole("link", { name: "← Library" }).filter({ visible: true }).click();
+  await expect(search()).toHaveValue("unit 6 gases");
+  await expect(items().first()).toContainText("Gas laws");
+
+  await search().fill("photosynthesis");
+  await expect(see(page, "library-nothing")).toContainText("The library has chemistry so far.");
+  await button("Browse the library").click();
+  await expect(search()).toHaveValue("");
+
+  // A part of the subject, then the browser's Back.
+  await button(/^Reactions/).click();
+  await expect(see(page, "library-count")).toHaveText("5 results");
+  await button("Can be added now").click();
+  await expect.poll(names).toEqual([BALANCING]);
+  await page.goBack();
+  await expect(see(page, "library-recommended")).toBeVisible();
+});
+
+test("3. a lab that's only a preview can be tried and not added", async () => {
+  await search().fill("vsepr");
+  const lab = item("Molecular shape, polarity and IMFs");
+  await expect(lab).toContainText("Preview only");
+  await expect(lab.getByTestId("library-add")).toHaveCount(0);
+  await expect(lab.getByRole("link", { name: /^Preview/ })).toHaveAttribute("href", "/labs/molecular-polarity/lab?mode=guided&preview=1");
+  await lab.getByRole("link", { name: "Molecular shape, polarity and IMFs", exact: true }).click();
+  await expect(page.getByText("You can try this one, but not add it to a class yet.").filter({ visible: true })).toBeVisible();
+  await expect(see(page, "library-add")).toHaveCount(0);
+  await expect(see(page, "library-preview")).toBeVisible();
+  await plainWords();
+  await noSideways();
+  await shot("library-preview-only");
+  // Only planned: not here at all.
+  await page.goto("/library/boyles-law");
+  await expect(page.getByText("This page could not be found").filter({ visible: true })).toBeVisible();
+});
+
+test("4. add to two classes: the unit whose name fits is filled in, a new unit is made, and Undo takes both back", async () => {
+  await page.goto("/library/lesson-balancing-equations");
+  await expect(page.getByTestId("lesson-inside")).toBeVisible();
+  await shot("library-lesson");
+  await see(page, "library-add").click();
+  // Both classes are saved as chemistry, so neither is ticked for them.
+  await expect(box().getByTestId("library-add-go")).toHaveText("Choose a class");
+  await inBox(c.courseName).getByRole("checkbox").check();
+  await expect(inBox(c.courseName).getByRole("combobox").locator("option:checked")).toHaveText("Unit 5: Chemical Reactions");
+  await expect(inBox(c.courseName)).toContainText("Picked because the unit’s name fits.");
+  await inBox(c.otherName).getByRole("checkbox").check();
+  await inBox(c.otherName).getByRole("combobox").selectOption({ label: "A new unit" });
+  await box().getByRole("button", { name: "Add to 2 classes" }).click();
+  await expect(inBox(c.otherName).getByRole("alert")).toHaveText("Enter a name for the new unit.");
+  await inBox(c.otherName).getByLabel("Name of the new unit").fill("Extra chemistry");
+  await shot("library-add", page, false);
+  await box().getByRole("button", { name: "Add to 2 classes" }).click();
+  await expect(box()).toHaveCount(0);
+  await expect(toast()).toContainText(`Added “${BALANCING}” to 2 classes. Students can’t see it yet.`);
+  await expect(see(page, "library-in-classes")).toContainText(`${c.courseName}, Unit 5: Chemical Reactions; ${c.otherName}, Extra chemistry`);
+
+  await toast().getByRole("button", { name: "Undo" }).click();
+  await expect(toast()).toContainText("Undone.");
+  await expect(see(page, "library-in-classes")).toHaveCount(0);
+  await see(page, "library-add").click();
+  await inBox(c.otherName).getByRole("checkbox").check();
+  await expect(inBox(c.otherName).getByRole("combobox").locator("option", { hasText: "Extra chemistry" })).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await expect(box()).toHaveCount(0);
+});
+
+test("5. from a unit: the library knows where it goes, Add asks nothing, and it arrives hidden", async () => {
+  await page.goto(`/classes/${c.courseId}/units`);
+  await closeTour(page);
+  const five = unit(page, "Unit 5: Chemical Reactions");
+  await five.getByText("+ Add to unit").click();
+  await expect(five.getByRole("menuitem", { name: /^Look in the library/ })).toBeVisible();
+  await shot("library-from-units");
+  await five.getByRole("menuitem", { name: /^Look in the library/ }).click();
+  const into = see(page, "library-into");
+  await expect(into).toContainText(`Adding to ${c.courseName}`);
+  await expect(into.getByRole("combobox").locator("option:checked")).toHaveText("Unit 5: Chemical Reactions");
+  await expect(see(page, "library-recommended")).toContainText("Because " + c.courseName + " is on “Unit 5: Chemical Reactions”.");
+  await search().fill("mole ratios lesson");
+  await item(RATIOS).getByTestId("library-add").click();
+  await expect(toast()).toContainText(`Added “${RATIOS}” to Unit 5: Chemical Reactions in ${c.courseName}.`);
+  await expect(item(RATIOS).getByRole("button", { name: "In this class" })).toBeDisabled();
+  await shot("library-into");
+  // The class stays known on an item's page.
+  await item(RATIOS).getByRole("link", { name: RATIOS, exact: true }).click();
+  await expect(button("In this class")).toBeDisabled();
+  await page.getByRole("link", { name: "← Library" }).filter({ visible: true }).click();
+  await into.getByRole("link", { name: "Done, back to the class" }).click();
+  await expect(page).toHaveURL(new RegExp(`/classes/${c.courseId}/units$`));
+  const row = five.getByTestId("unit-row").filter({ hasText: RATIOS });
+  await expect(async () => {
+    if (!(await row.isVisible())) await five.locator('button[aria-expanded="false"]').first().click({ timeout: 1_000 });
+    await expect(row).toBeVisible({ timeout: 1_000 });
+  }).toPass();
+  await expect(row).toContainText("Hidden from students");
+});
+
+test("6. the ways in: beside + New and first in it, on Materials too, and in Find after the class's own things", async () => {
+  await page.goto(`/classes/${c.courseId}/materials`);
+  await page.locator("summary", { hasText: "+ New" }).filter({ visible: true }).click();
+  await expect(page.getByRole("menuitem").filter({ visible: true }).first()).toContainText("Look in the library");
+  await page.keyboard.press("Escape");
+  await page.getByRole("link", { name: "Look in the library", exact: true }).filter({ visible: true }).click();
+  await expect(see(page, "library-into").getByRole("combobox").locator("option:checked")).toHaveText("Unit 4: Chemical Composition");
+  await see(page, "library-into").getByRole("link", { name: "Done, back to the class" }).click();
+  await expect(page).toHaveURL(new RegExp(`/classes/${c.courseId}/materials$`));
+
+  const find = see(page, "find").getByRole("combobox");
+  await find.click();
+  await find.fill("gas laws");
+  const panel = see(page, "find-panel");
+  await expect(panel.getByRole("heading", { name: "In the library" })).toBeVisible();
+  await panel.getByRole("link", { name: /Gas laws/ }).click();
+  await expect(page).toHaveURL(/\/library\/gas-laws\?/);
+  await settled(page);
+});
+
+test("7. at phone width", async () => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  for (const address of ["/library", "/library?q=balancing", "/library/lesson-mole-ratios", "/library/redox", `/library?class=${c.courseId}`]) {
+    await page.goto(address);
+    await expect(page.getByRole("heading", { level: 1 }).filter({ visible: true })).toBeVisible();
+    await noSideways();
+  }
+  await page.goto("/library?q=balancing");
+  await item(BALANCING).first().getByTestId("library-add").click();
+  await expect(box()).toBeInViewport({ ratio: 1 });
+  await shot("library-phone-add", page, false);
+  await page.keyboard.press("Escape");
+  await page.goto("/library");
+  await expect(search()).toBeVisible();
+  await shot("library-phone");
+  await page.setViewportSize({ width: 1280, height: 900 });
+});
+
+test("8. a teacher who only helps in a class is told they have none to add to", async ({ browser }) => {
+  const p = await as(browser, c.helperEmail);
+  await p.goto("/library");
+  await expect(see(p, "library-recommended")).toHaveCount(0);
+  await search(p).fill("titration");
+  await item("Acid–base titration", p).getByTestId("library-add").click();
+  await expect(p.getByTestId("library-add-box")).toContainText("You don’t have a class to add it to yet.");
+  await p.context().close();
+});
+
+test("9. students, observers and admins who don't teach can't get to it", async ({ browser, browserName }) => {
+  const f = await seedFamily(`m97-${browserName}`, true);
+  for (const email of [f.student.email, f.parent.email, f.admin.email]) {
+    const p = await as(browser, email);
+    for (const address of ["/library", "/library/lesson-mole-ratios", "/library?q=titration"]) {
+      await p.goto(address);
+      await expect(p, `${email} at ${address}`).not.toHaveURL(/\/library/);
+      await expect(p.getByRole("searchbox", { name: "Search the library" })).toHaveCount(0);
+    }
+    await expect(p.getByRole("link", { name: "Library", exact: true })).toHaveCount(0);
+    await p.context().close();
+  }
+  // The teacher as the Test student.
+  await page.goto(`/classes/${c.courseId}/units`);
+  await page.getByTestId("see-as-student").click();
+  await expect(page.getByTestId("student-view-bar")).toBeVisible();
+  await expect(page.getByRole("link", { name: "Library", exact: true })).toHaveCount(0);
+  await page.goto("/library");
+  await expect(page).not.toHaveURL(/\/library/);
+});

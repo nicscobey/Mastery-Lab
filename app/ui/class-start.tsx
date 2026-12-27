@@ -9,16 +9,17 @@ import { useInBrowser } from "@/app/ui/local-time";
 import { Message } from "@/app/ui/message";
 import { copiedText, type LastCopy } from "@/lib/class-copy";
 import { putAwayCopyNote, undoCopy } from "@/lib/class-copy-actions";
-import { copyInPath, courseImportPath } from "@/lib/paths";
+import { copyInPath, courseImportPath, libraryPath } from "@/lib/paths";
 import { formatSchoolYear } from "@/lib/school-year";
 
 /** An empty class: the ways to fill it. "+ New unit" is the board's own button. */
-export function EmptyClass({ courseId, canCopy, onNewUnit }: { courseId: string; /** The teacher has another class with something in it. */ canCopy: boolean; onNewUnit: () => void }) {
+export function EmptyClass({ courseId, tab, canCopy, onNewUnit }: { courseId: string; tab: "units" | "materials"; /** The teacher has another class with something in it. */ canCopy: boolean; onNewUnit: () => void }) {
   const rows = [
     ...(canCopy
       ? [{ title: "Copy in a past class", says: "Brings its units, questions, dates and settings. No students or scores.", go: <Link href={copyInPath(courseId)} className={smallPrimaryButtonClass}>Copy in a past class</Link> }]
       : []),
     { title: "Bring in a course from Canvas", says: "Uses the file you save from Canvas.", go: <Link href={courseImportPath(courseId)} className={smallSecondaryButtonClass}>Choose a Canvas file</Link> },
+    { title: "Look in the library", says: "Lessons and labs from STEMwise.", go: <Link href={libraryPath({ courseId, unit: null, from: tab })} className={smallSecondaryButtonClass}>Open the library</Link> },
     { title: "Start from scratch", says: "Make your first unit.", go: <button type="button" className={smallSecondaryButtonClass} onClick={onNewUnit}>+ New unit</button> },
   ];
   return (

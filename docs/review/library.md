@@ -1,0 +1,53 @@
+# The library, first version (Dec 27, 2026)
+
+Branch `claude/library`, on `main` (`15eeea66`). How it works:
+`docs/library-design.md`. **No migration, no database function changed, no
+scoring change.** The app can go live by itself, and going back is safe.
+
+- **Library** is in teachers' left menu: search the 2 lessons and 11 labs, open
+  one to see if it fits, try it, and add it to one or more classes.
+- **Only 3 can be added today**: the two lessons and the titration lab. The
+  other 10 labs say "Preview only", because they don't save work or score yet.
+- **From a class**: "Look in the library" on Units and Materials. It remembers
+  the class and unit, so Add asks nothing.
+- **Students, observers and admins who don't teach** can't open it or see it in
+  the menu. A teacher seeing the site as a student can't either.
+
+## Decisions to look at
+
+1. **No class level yet.** Every class is high school, so it would change
+   nothing. It comes with the first content for another level.
+2. **"Lab here" and "Lesson here" stay** in the menus. The plan had the library
+   replace them, but they can assign in the same step and the library can't yet.
+3. **No "Save for later" yet.** It needs a new table.
+4. **Recommendations include preview-only labs** when they fit the unit being
+   taught, with what can be added first.
+5. **On a lab's or lesson's own page, a teacher's way back is now Library**, not My Classes.
+
+## Checks
+
+- Unit tests for the search, the unit guess and the recommendations:
+  `lib/test/library.test.ts`.
+- `e2e/97-library.both.spec.ts`, in Chromium and WebKit: everything above, at
+  computer and phone width.
+- The specs for the pages around it, on this code: Units, showing and hiding, headings,
+  dragging, Materials and Find in both browsers; the menu, labs in units, lessons,
+  co-teachers, long lists and the look of every page in Chromium. Unit tests, types and lint.
+  One unit test (`safe-fetch`, "too big") can't finish on the cloud computer; its file isn't changed here.
+- Not run here: the full browser suite, and the 3D lab specs, which need a Mac.
+  Of those, `e2e/36-density-lab.spec.ts` opens the "+ Add to unit" menu.
+
+## Hand test
+
+1. In the left menu, choose **Library**. "Recommended for you" names one of your
+   classes and its current unit, or isn't there if we can't tell.
+2. Type `balancing`, then a word with a slip, like `titation`. Both find something.
+3. Type `students flip the ratio`. Mole ratios comes up and says why.
+4. Open a lab marked **Preview only**. It has Preview, and no Add.
+5. Open **Mole ratios** and choose **Add to a class**. Is the unit it picked right?
+6. Add it, then choose **Undo** in the message. It's gone from the class.
+7. In a class's Units, open **+ Add to unit**, then **Look in the library**. The bar names
+   the class and unit. Add something, then **Done, back to the class**: it's
+   there, hidden from students.
+8. In Find, type `gas laws`. The library's match is under your class's own things.
+9. Choose **See as a student**. There's no Library in the menu.

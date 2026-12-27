@@ -28,6 +28,15 @@ Each has a recommended answer in the place named.
 10. ~~Density lab, percent error~~ **Answered Dec 25: yes, under 1 %.**
     Built on `claude/project-thread-lnge41` (below).
 
+# The library, first version (Dec 27, 2026)
+
+Branch `claude/library`, on main. Review and hand test: `docs/review/library.md`.
+No migration, no database function changed, no scoring change.
+
+- Teachers search STEMwise's lessons and labs, try them and add them to classes, from
+  the left menu or from Units, Materials and Find. Students can't reach it.
+- Labs that don't save work yet can be previewed and not added.
+
 # Needs attention stays quick with many practice answers (Dec 26, 2026): live
 
 Branch `claude/faster-practice-flags`. Review:

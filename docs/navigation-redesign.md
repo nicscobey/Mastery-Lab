@@ -20,7 +20,8 @@ object types; teachers think in classes and units.
   code. Today's `classes` rows become periods inside a class.
 - A class's content lives **inside the class**, grouped by **unit**
   (Unit 3: Stoichiometry). There is no global library at the root, so the
-  app works the same for any STEM subject.
+  app works the same for any STEM subject. *(Since Dec 27, 2026 teachers have one
+  to find STEMwise's own lessons and labs: `docs/library-design.md`. What they add still lives in a class.)*
 - Content:
   - **Skill**: one skill and its pool of questions. Questions always live
     inside a skill.

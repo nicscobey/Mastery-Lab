@@ -61,6 +61,7 @@ async function ClassMaterials({ courseId }: { courseId: string }) {
             periods: content.periods.filter((p) => !p.archived).map((p) => ({ id: p.id, label: p.label })),
             gradeCategories,
             canCopy: sources.length > 0,
+            tab: "materials",
           }}
         />
       </ToastProvider>

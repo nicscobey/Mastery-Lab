@@ -158,8 +158,8 @@ async function LabDetail({ labId, assignmentParam }: { labId: string; assignment
     return (
       <>
         <PageTop>
-          <Link href="/classes" className="text-sm font-medium text-slate-600 hover:text-slate-900">
-            &larr; My Classes
+          <Link href="/library" className="text-sm font-medium text-slate-600 hover:text-slate-900">
+            &larr; Library
           </Link>
           <div className="mt-1 flex flex-wrap items-center justify-between gap-3">
             <div>
@@ -191,8 +191,8 @@ async function LabDetail({ labId, assignmentParam }: { labId: string; assignment
             &larr; {assignment.className}
           </Link>
         ) : (
-          <Link href="/classes" className="text-sm font-medium text-slate-600 hover:text-slate-900">
-            &larr; {user.isTeacher ? "My Classes" : "Classes"}
+          <Link href={user.isTeacher ? "/library" : "/classes"} className="text-sm font-medium text-slate-600 hover:text-slate-900">
+            &larr; {user.isTeacher ? "Library" : "Classes"}
           </Link>
         )}
         <p className="mt-2 flex items-center gap-2 text-xs font-medium text-brand-700">

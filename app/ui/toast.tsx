@@ -1,13 +1,14 @@
 "use client";
 
+import Link from "next/link";
 import { createContext, startTransition, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 
 // Toasts, only for bigger actions (docs/ux-principles.md §5): "Assigned to 4
 // periods", "Category removed · Undo". Never for each small save: that's the
 // save-status pill's job. One toast at a time; a new one replaces it. With
-// Undo it stays 10 seconds, otherwise 5; hovering or focusing it keeps it.
+// Undo or a link it stays 10 seconds, otherwise 5; hovering or focusing it keeps it.
 
-type Toast = { id: number; message: string; undo?: () => Promise<{ error?: string } | void> | void };
+type Toast = { id: number; message: string; /** Where to see what was done. */ link?: { href: string; label: string }; undo?: () => Promise<{ error?: string } | void> | void };
 
 const ToastContext = createContext<((toast: Omit<Toast, "id">) => void) | null>(null);
 
@@ -34,7 +35,7 @@ function Toasts({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     if (!toast || held || undoing) return;
-    const timer = setTimeout(() => setToast(null), toast.undo ? 10_000 : 5_000);
+    const timer = setTimeout(() => setToast(null), toast.undo || toast.link ? 10_000 : 5_000);
     return () => clearTimeout(timer);
   }, [toast, held, undoing]);
 
@@ -58,6 +59,11 @@ function Toasts({ children }: { children: React.ReactNode }) {
             onBlur={() => setHeld(false)}
           >
             <span>{toast.message}</span>
+            {toast.link && (
+              <Link href={toast.link.href} className="inline-flex min-h-9 shrink-0 items-center rounded-lg border-[1.5px] border-white px-3 font-semibold text-white hover:bg-white/14 max-sm:min-h-11">
+                {toast.link.label}
+              </Link>
+            )}
             {toast.undo && (
               <button
                 type="button"

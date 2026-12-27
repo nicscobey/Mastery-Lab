@@ -10,16 +10,28 @@ import { LocalTime } from "@/app/ui/local-time";
 import { classPlaces, findPlaces, findRows, findStudents, namesStudent, homePlaces, pieceOf, wordNote, type FindIndex, type FindRow, type InsideHit } from "@/lib/find";
 import { KIND_NAMES } from "@/lib/materials";
 import { archiveMaterials } from "@/lib/materials-actions";
-import { classMaterialsPath, studentPath } from "@/lib/paths";
+import type { Found as LibraryFound } from "@/lib/library/search";
+import { classMaterialsPath, libraryItemPath, libraryPath, studentPath } from "@/lib/paths";
 
 // The Find box (docs/materials-design.md §3), at the top of a class's pages and
 // on Home. It opens with what was changed last, looks everywhere at once (this
 // class, inside questions and instructions, pages and settings, students, other
 // classes, archived things), and always ends with somewhere to go.
 
-const SHOWN = { here: 6, elsewhere: 4, home: 8, students: 4, archived: 3, recent: 5 };
+const SHOWN = { here: 6, elsewhere: 4, home: 8, students: 4, archived: 3, recent: 5, library: 3 };
 /** After typing stops this long, the server looks inside things. */
 const PAUSE_MS = 250;
+
+/** Looks in the library: loaded with everything in it the first time the box opens. */
+type LookInLibrary = (query: string) => LibraryFound[];
+const loadLibrary = async (): Promise<LookInLibrary> => {
+  const [{ LIBRARY }, { searchLibrary }] = await Promise.all([import("@/lib/library/items"), import("@/lib/library/search")]);
+  return (query) => {
+    const s = searchLibrary(query, LIBRARY);
+    // Only what has every word: a kind alone ("lab") would bring everything.
+    return s.words.length === 0 || s.loose ? [] : s.found;
+  };
+};
 
 type Inside = { q: string; hits: InsideHit[]; questions: FindRow[]; failed: boolean };
 
@@ -40,6 +52,7 @@ export function FindBox({ courseId = null, helper = false, className = "" }: { /
   const [failed, setFailed] = useState(false);
   const [inside, setInside] = useState<Inside | null>(null);
   const [back, setBack] = useState<Record<string, "busy" | "done" | string>>({});
+  const [library, setLibrary] = useState<LookInLibrary | null>(null);
   const q = text.trim();
   const inClass: Record<string, string> = courseId ? { class: courseId } : {};
 
@@ -52,6 +65,8 @@ export function FindBox({ courseId = null, helper = false, className = "" }: { /
     setOpen(true);
     // Read again each time it opens: something may have been made since.
     load();
+    // Without it, everything else is still found.
+    if (!helper && !library) loadLibrary().then((look) => setLibrary(() => look), () => {});
   };
   const close = () => setOpen(false);
 
@@ -120,7 +135,8 @@ export function FindBox({ courseId = null, helper = false, className = "" }: { /
   const places = findPlaces(courseId ? [...classPlaces(courseId, helper), ...homePlaces] : homePlaces, q);
   const students = findStudents(index?.students ?? [], q);
   const note = wordNote(q);
-  const nothing = q !== "" && live.length + otherLive.length + archived.length + places.length + students.length === 0;
+  const inLibrary = q && library ? library(q) : [];
+  const nothing = q !== "" && inLibrary.length + live.length + otherLive.length + archived.length + places.length + students.length === 0;
   const recent = [...(index ? (courseId ? index.here : index.elsewhere) : [])]
     .filter((r) => r.state !== "archived" && r.kind !== "heading" && r.kind !== "text")
     .sort((a, b) => Date.parse(b.changedAt) - Date.parse(a.changedAt))
@@ -237,6 +253,22 @@ export function FindBox({ courseId = null, helper = false, className = "" }: { /
                   )}
                   {!studentsFirst && studentRows}
                   {otherLive.length > 0 && <Group title={courseId ? "In your other classes" : "In your classes"}>{otherLive.slice(0, courseId ? SHOWN.elsewhere : SHOWN.home).map((r) => row(r, "course"))}</Group>}
+                  {inLibrary.length > 0 && (
+                    <>
+                      <Group title="In the library">
+                        {inLibrary.slice(0, SHOWN.library).map(({ item }) => (
+                          <Found key={item.id} href={libraryItemPath(item.id, new URLSearchParams({ q, ...inClass }).toString())} onGo={close} name={item.name} line={`${item.kind === "lesson" ? "Lesson" : "Lab"} from STEMwise${item.ready ? "" : " · Preview only"}`} />
+                        ))}
+                      </Group>
+                      {inLibrary.length > SHOWN.library && (
+                        <div className="px-4 py-2.5">
+                          <Link href={libraryPath(courseId ? { courseId } : null, { q })} onClick={close} data-found className={smallSecondaryButtonClass}>
+                            See all {inLibrary.length} in the library
+                          </Link>
+                        </div>
+                      )}
+                    </>
+                  )}
                   {archived.length > 0 && <Group title="Archived">{archived.slice(0, SHOWN.archived).map((r) => row(r, r.courseId === courseId ? "class" : "course"))}</Group>}
                   {!answered && (
                     <p role="status" className="px-4 py-3 text-slate-600">
