@@ -107,6 +107,7 @@ export const SPEC_PAGES = {
   '84-help.both': ['', 'login', 'tests/*/**', 'needs-attention', 'admin/**', 'family/**', 'api/help', 'api/news'],
   '88-class-overview.both': ['login', 'classes/*', 'classes/*/overview/**', 'classes/*/work/**', 'family/**', 'resources/*/**'],
   '89-co-teachers.both': ['', 'login', 'classes', 'classes/*/**', 'class-news/**', 'resources/*/**'],
+  '88-shows-sooner': ['classes/*/units/**'],
   '88-look': ['', 'login', 'signup', 'classes', 'classes/*/**', 'assignments/*', 'labs/**', 'profile/**'],
   '90-materials.both': ['', 'login', 'classes/*/materials/**', 'classes/*/units/**', 'classes/*/hand-ins/*/**', 'classes/*/resources/*/**', 'classes/*/settings/**', 'api/find/**'],
   '94-units-drag.both': ['classes/*/units/**'],

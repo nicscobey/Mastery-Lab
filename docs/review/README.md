@@ -28,6 +28,14 @@ Each has a recommended answer in the place named.
 10. ~~Density lab, percent error~~ **Answered Dec 25: yes, under 1 %.**
     Built on `claude/project-thread-lnge41` (below).
 
+# Safari shows a page's outline sooner (Dec 27, 2026): not live
+
+Branch `claude/safari-shows-sooner`. Review: `docs/review/safari-shows-sooner.md`.
+No migration.
+
+- In Safari, a page opened fresh shows its menu and outline in 0.3 seconds. A big
+  class's Units stayed white for 5.
+
 # Needs attention stays quick with many practice answers (Dec 26, 2026): live
 
 Branch `claude/faster-practice-flags`. Review:

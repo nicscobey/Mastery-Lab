@@ -30,6 +30,8 @@ const geistMono = Geist_Mono({
   subsets: ["latin"],
 });
 
+const BLANK = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='40' height='40'/%3E";
+
 export const metadata: Metadata = {
   title: {
     default: "STEMwise",
@@ -46,6 +48,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       className={`${smallNumbers.variable} ${geistSans.variable} ${geistMono.variable} h-full antialiased`}
     >
       <body className="min-h-full bg-white font-sans text-slate-900">
+        <ShowsSooner />
         <EarlyTyping />
         {children}
         <ConfirmHost />
@@ -53,4 +56,15 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       </body>
     </html>
   );
+}
+
+/**
+ * Safari draws nothing of a page that's still arriving until it has about 200
+ * letters or a picture of 32 by 32, so a page that only says "Loading" stayed
+ * white until its data came. This blank picture is enough. Nobody sees it, and
+ * screen readers skip it (docs/review/safari-shows-sooner.md).
+ */
+function ShowsSooner() {
+  // eslint-disable-next-line @next/next/no-img-element -- blank, and it can't wait for another request
+  return <img alt="" aria-hidden="true" width={40} height={40} src={BLANK} className="pointer-events-none fixed left-0 top-0 opacity-0 print:hidden" />;
 }
