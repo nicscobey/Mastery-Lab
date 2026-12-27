@@ -4,6 +4,7 @@ import { passagesFor } from "@/lib/passages";
 import { withPaperPictures } from "@/lib/question-pictures-data";
 import { drawExactly, drawGroups } from "@/lib/passage-draw";
 import { io } from "next/cache";
+import { cache } from "react";
 import { BLANK_KEY_COLUMNS, shuffledLayout, specFromKey, type BlankKey, type BlankSpec } from "@/lib/blanks-answer";
 import { toAnswerType, type AnswerType } from "@/lib/question-types";
 import { isUuid } from "@/lib/classes";
@@ -62,6 +63,8 @@ export type TestPeriod = {
   /** The teacher hid the scores (Grades, "Hide scores"): nobody sees one until they're shared again. */
   hidden: boolean;
   archived: boolean;
+  /** A student, or the Test student, has started it. */
+  started: boolean;
   counts: { notStarted: number; inProgress: number; submitted: number; missing: number };
   /** Students who can still take it (working, or before their own close with an attempt left). */
   stillTaking: number;
@@ -99,6 +102,42 @@ export type TestBuilder = {
   periods: TestPeriod[];
 };
 
+const QUESTION_COLUMNS = "id, objective_id, prompt, answer_type, status, passage_id";
+type QuestionRow = { id: string; objective_id: string; prompt: string; answer_type: string; status: string; passage_id: string | null };
+
+/** An assessment with everything kept on it, in one read: its items and their questions, its periods, access code and print sets. */
+export const readAssessment = cache(async (testId: string) => {
+  if (!isUuid(testId)) return null;
+  await io();
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("assessments")
+    .select(
+      `id, title, kind, instructions, instructions_html, status, time_limit_minutes, shuffle_questions, shuffle_choices, attempt_counts, archived_at,
+       test_only_objective_id, paper_upload_minutes, one_at_a_time, allow_back, calculator, reference_sheet_ids, results_release, show_answers,
+       practice_missed, points_back, points_back_days, code_lock_after, attempts_allowed, attempt_wait, show_questions_after_close, updated_at,
+       items:assessment_items(kind, question_id, objective_id, draw_count, points, question:questions(${QUESTION_COLUMNS})),
+       periods:assessment_assignments(id, class_id, opens_at, closes_at, graded, reference_sheet_ids, results_release, show_answers, results_released_at,
+         results_hidden_at, archived_at, due_at, grade_locks_at, after_lock, due_day, due_rule, calculator),
+       code:assessment_access_codes(code), activity:activities(id, category_id), sets:print_sets(id, created_at, mode, count, options)`,
+    )
+    .eq("id", testId)
+    .order("position", { referencedTable: "items" })
+    .order("created_at", { referencedTable: "sets", ascending: false })
+    .limit(20, { referencedTable: "sets" })
+    .maybeSingle();
+  if (error) throw new Error("Could not load this test.");
+  if (!data) return null;
+  // One row or a list of one, as the link between the tables allows.
+  const one = <T,>(x: unknown) => ((Array.isArray(x) ? x[0] : x) ?? null) as T | null;
+  return {
+    ...data,
+    items: data.items.map((i) => ({ ...i, question: one<QuestionRow>(i.question) })),
+    code: one<{ code: string }>(data.code)?.code ?? null,
+    activity: one<{ id: string; category_id: string | null }>(data.activity),
+  };
+});
+
 /** The builder for a test in this class, or null if it isn't one. */
 export async function getTestBuilder(content: ClassOutline, testId: string): Promise<TestBuilder | null> {
   if (!isUuid(testId)) return null;
@@ -110,26 +149,13 @@ export async function getTestBuilder(content: ClassOutline, testId: string): Pro
   const everyone = await createClient({ showTestStudent: true });
 
   const skills = content.skills.filter((s) => !s.archived);
-  const [test, items] = await Promise.all([
-    supabase
-      .from("assessments")
-      .select("id, title, kind, instructions, status, time_limit_minutes, shuffle_questions, shuffle_choices, attempt_counts, archived_at, test_only_objective_id, paper_upload_minutes")
-      .eq("id", testId)
-      .maybeSingle(),
-    supabase
-      .from("assessment_items")
-      .select("kind, question_id, objective_id, draw_count, points")
-      .eq("assessment_id", testId)
-      .order("position"),
-  ]);
-  if (test.error || items.error) throw new Error("Could not load this test.");
-  if (!test.data) return null;
-  const ownSkillId = test.data.test_only_objective_id as string;
-
-  const pickedIds = (items.data ?? []).filter((i) => i.kind === "question").map((i) => i.question_id as string);
+  const test = await readAssessment(testId);
+  if (!test) return null;
+  const ownSkillId = test.test_only_objective_id as string;
+  const picked = test.items.flatMap((i) => (i.kind === "question" && i.question ? [i.question] : []));
   const skillIds = skills.map((s) => s.id);
   const assignmentIds = placed.assignments.map((a) => a.id);
-  const [bank, own, picked, stats, held, attempts, periods, cells] = await Promise.all([
+  const [bank, own, stats, held, attempts, cells] = await Promise.all([
     rowsFor(skillIds, (ids) =>
       supabase
         .from("questions")
@@ -139,8 +165,7 @@ export async function getTestBuilder(content: ClassOutline, testId: string): Pro
         .order("created_at")
         .order("id"),
     ),
-    allRows(() => supabase.from("questions").select("id, objective_id, prompt, answer_type, status, passage_id").eq("objective_id", ownSkillId).order("id")),
-    rowsFor(pickedIds, (ids) => supabase.from("questions").select("id, objective_id, prompt, answer_type, status, passage_id").in("id", ids).order("id")),
+    allRows(() => supabase.from("questions").select(QUESTION_COLUMNS).eq("objective_id", ownSkillId).order("id")),
     allRows(() =>
       supabase
         .from("skill_question_stats")
@@ -151,12 +176,9 @@ export async function getTestBuilder(content: ClassOutline, testId: string): Pro
     ),
     allRows(() => supabase.from("held_questions").select("question_id, assessment_id").order("question_id").order("assessment_id")),
     assignmentIds.length
-      ? everyone.from("assessment_attempts").select("id").in("assignment_id", assignmentIds).limit(1)
+      ? // One attempt of each period, if there is any.
+        everyone.from("assessment_assignments").select("id, attempts:assessment_attempts(id)").eq("assessment_id", testId).limit(1, { referencedTable: "attempts" })
       : empty(),
-    supabase
-      .from("assessment_assignments")
-      .select("id, class_id, opens_at, closes_at, graded, reference_sheet_ids, results_release, show_answers, results_released_at, results_hidden_at, archived_at")
-      .eq("assessment_id", testId),
     rowsFor(assignmentIds, (ids) =>
       supabase
         .from("test_gradebook_cells")
@@ -170,11 +192,9 @@ export async function getTestBuilder(content: ClassOutline, testId: string): Pro
   if (
     bank.error ||
     own.error ||
-    picked.error ||
     stats.error ||
     held.error ||
     attempts.error ||
-    periods.error ||
     cells.error
   ) {
     throw new Error("Could not load this test.");
@@ -188,7 +208,7 @@ export async function getTestBuilder(content: ClassOutline, testId: string): Pro
   const heldIds = new Set((held.data ?? []).map((h) => h.question_id as string));
 
   const passageIds = [
-    ...new Set([...(bank.data ?? []), ...(own.data ?? []), ...(picked.data ?? [])].map((q) => q.passage_id as string | null).filter(Boolean)),
+    ...new Set([...(bank.data ?? []), ...(own.data ?? []), ...picked].map((q) => q.passage_id as string | null).filter(Boolean)),
   ] as string[];
   const passageRows = await rowsFor(passageIds, (ids) => supabase.from("question_passages").select("id, title").in("id", ids).order("id"));
   const passageTitle = new Map((passageRows.data ?? []).map((p) => [p.id as string, p.title as string]));
@@ -202,25 +222,26 @@ export async function getTestBuilder(content: ClassOutline, testId: string): Pro
     passageId: q.passage_id ?? null,
   });
   const questions = new Map<string, BuilderQuestion>();
-  for (const q of [...(own.data ?? []), ...(picked.data ?? [])]) questions.set(q.id, toQuestion(q));
+  const started = new Set((attempts.data ?? []).filter((a) => a.attempts.length > 0).map((a) => a.id as string));
+  for (const q of [...(own.data ?? []), ...picked]) questions.set(q.id, toQuestion(q));
 
   return {
     test: {
-      id: test.data.id as string,
-      title: test.data.title as string,
-      kind: test.data.kind as TestKind,
-      instructions: test.data.instructions as string | null,
-      status: test.data.status as "draft" | "published",
-      timeLimitMinutes: test.data.time_limit_minutes as number,
-      shuffleQuestions: Boolean(test.data.shuffle_questions),
-      shuffleChoices: Boolean(test.data.shuffle_choices),
-      attemptCounts: toAttemptCounts(test.data.attempt_counts),
-      paperUploadMinutes: (test.data.paper_upload_minutes as number | null) ?? null,
-      archived: test.data.archived_at !== null,
+      id: test.id as string,
+      title: test.title as string,
+      kind: test.kind as TestKind,
+      instructions: test.instructions as string | null,
+      status: test.status as "draft" | "published",
+      timeLimitMinutes: test.time_limit_minutes as number,
+      shuffleQuestions: Boolean(test.shuffle_questions),
+      shuffleChoices: Boolean(test.shuffle_choices),
+      attemptCounts: toAttemptCounts(test.attempt_counts),
+      paperUploadMinutes: (test.paper_upload_minutes as number | null) ?? null,
+      archived: test.archived_at !== null,
       ownSkillId,
     },
     placed,
-    items: (items.data ?? []).map((i) =>
+    items: test.items.map((i) =>
       i.kind === "question"
         ? { kind: "question" as const, questionId: i.question_id as string, points: Number(i.points) }
         : { kind: "random" as const, objectiveId: i.objective_id as string, count: i.draw_count as number, points: Number(i.points) },
@@ -244,8 +265,8 @@ export async function getTestBuilder(content: ClassOutline, testId: string): Pro
         }),
     })),
     heldHere: (held.data ?? []).filter((h) => h.assessment_id === testId).map((h) => h.question_id as string),
-    started: (attempts.data ?? []).length > 0,
-    periods: (periods.data ?? []).map((p) => {
+    started: started.size > 0,
+    periods: test.periods.map((p) => {
       const mine = (cells.data ?? []).filter((c) => c.assessment_assignment_id === p.id);
       const n = (status: string) => mine.filter((c) => c.status === status).length;
       return {
@@ -260,6 +281,7 @@ export async function getTestBuilder(content: ClassOutline, testId: string): Pro
         releasedAt: p.results_hidden_at ? null : (p.results_released_at as string | null),
         hidden: p.results_hidden_at !== null,
         archived: p.archived_at !== null,
+        started: started.has(p.id),
         counts: { notStarted: n("not_started"), inProgress: n("in_progress"), submitted: n("submitted"), missing: n("missing") },
         stillTaking: stillTakingCount(
           mine.map((c) => ({

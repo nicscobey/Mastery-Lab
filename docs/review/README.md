@@ -36,6 +36,14 @@ Branch `claude/faster-practice-flags`. Review:
 - Two lists behind Needs attention are worked out a faster way, with the same
   rows. Before, class pages would have stopped opening at about 14,000 answers.
 
+# Lighter pages, third batch (Dec 26, 2026)
+
+Branch `claude/lighter-pages-3`. Review and hand test:
+`docs/review/lighter-pages-3.md`. No migration, no scoring change.
+
+- One student's page, an assessment's page and practice pages ask the database for less.
+- Grades, Units and Materials send a quarter less code: the text editor comes when it's shown.
+
 # More bugs found on the live site (Dec 26, 2026): live
 
 Branch `claude/live-site-fixes-2`, on `claude/quiz-saving`. Review and hand test:

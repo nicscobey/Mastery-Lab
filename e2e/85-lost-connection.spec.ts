@@ -162,3 +162,29 @@ test.describe("practice", () => {
     await expect(check).toBeVisible();
   });
 });
+
+// The editor's code is fetched when it's first shown (app/ui/editor/full-editor-later.tsx).
+test.describe("a teacher", () => {
+  test.use({ storageState: authFile("teacher") });
+
+  test("the text editor opens after a drop, and one that can't be fetched leaves the rest of the page", async ({ page }) => {
+    const open = async () => {
+      await page.goto(`/classes/${seed.chem.id}/units`);
+      await closeTour(page);
+      await page.waitForLoadState("networkidle");
+      await page.route("**/_next/static/**", (route) => route.abort());
+      await page.getByLabel(/^Options for /).first().click();
+      await page.getByRole("menuitem", { name: /(Write|Edit) an overview|Edit overview/ }).click();
+      await expect(page.getByTestId("unit-overview-editor")).toContainText("Loading…");
+    };
+    const editor = page.getByTestId("unit-overview-editor");
+    await open();
+    await page.unroute("**/_next/static/**");
+    await expect(page.getByTestId("unit-overview-box-box")).toBeVisible({ timeout: 15_000 });
+
+    await open();
+    await expect(editor.getByRole("alert")).toContainText("The editor didn't load.", { timeout: 30_000 });
+    await expect(page.getByLabel(/^Options for /).first()).toBeVisible();
+    await page.unroute("**/_next/static/**");
+  });
+});

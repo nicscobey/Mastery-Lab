@@ -47,6 +47,7 @@ import {
   totalPoints,
 } from "@/lib/test-rules";
 import { createClient } from "@/lib/supabase/server";
+import { readAssessment } from "@/lib/tests";
 import { getCompletedTutorials } from "@/lib/tutorials";
 import { instructionsHasContent } from "@/lib/instructions";
 
@@ -89,7 +90,12 @@ async function HelperTest({ courseId, teacherId, testId }: { courseId: string; t
 async function AssessmentBuilder({ courseId, testId, tab: tabParam, isNew }: { courseId: string; testId: string; tab: unknown; isNew: boolean }) {
   const { user, teacherId, access } = await requireClassTeacher(courseId, "see");
   if (!access.canEdit) return <HelperTest courseId={courseId} teacherId={teacherId} testId={testId} />;
-  const [content, tutorials] = await Promise.all([getClassOutline(teacherId, courseId), getCompletedTutorials()]);
+  const [content, tutorials] = await Promise.all([
+    getClassOutline(teacherId, courseId),
+    getCompletedTutorials(),
+    // Read once for the page, started early: the builder, settings and printing below use it.
+    readAssessment(testId),
+  ]);
   if (!content) notFound();
   const placedAt = content.tests.find((t) => t.testId === testId);
   const [page, canvasDue, attention] = await Promise.all([
@@ -100,7 +106,6 @@ async function AssessmentBuilder({ courseId, testId, tab: tabParam, isNew }: { c
   if (!page) notFound();
   const { builder, settings } = page;
   const { test, placed, items } = builder;
-  const printing = await getPrintInfo(test.id);
   const now = new Date().getTime();
   const labelFor = new Map(content.periods.map((p) => [p.id, p.label]));
   const started = builder.started;
@@ -121,8 +126,14 @@ async function AssessmentBuilder({ courseId, testId, tab: tabParam, isNew }: { c
   const blocker = assignBlocker(items, pools, drafts);
   const n = questionCount(items);
   const whenItOpens = whenOpen(page.rows, now);
-  const [work, whoData] = await Promise.all([getOpenWork("test", test.id), getWho(courseId, "test", test.id, page.rows.map((r) => r.id))]);
-  const { data: course } = await (await createClient()).from("courses").select("answer_feedback, show_questions_after_close").eq("id", courseId).maybeSingle();
+  const supabase = await createClient();
+  const [printing, work, whoData, semester, { data: course }] = await Promise.all([
+    getPrintInfo(test.id),
+    getOpenWork("test", test.id),
+    getWho(courseId, "test", test.id, page.rows.map((r) => r.id)),
+    getItemSemester(page.activityId),
+    supabase.from("courses").select("answer_feedback, show_questions_after_close").eq("id", courseId).maybeSingle(),
+  ]);
 
   const categoryName = page.categories.find((c) => c.id === settings.categoryId)?.name ?? null;
   const assignedCount = builder.periods.length;
@@ -135,7 +146,6 @@ async function AssessmentBuilder({ courseId, testId, tab: tabParam, isNew }: { c
     periods: assignedCount === 0 ? { tone: "todo", text: "Not assigned yet" } : { tone: "done", text: statusTag(assignedCount) },
   };
 
-  const semester = await getItemSemester(page.activityId);
   const taken = new Set(builder.periods.map((p) => p.periodId));
   const unassigned = page.periods
     .filter((p) => !p.archived && !taken.has(p.id))

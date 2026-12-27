@@ -50,13 +50,22 @@ export async function getReviewClasses(
   const everyone = await createClient({ showTestStudent: true });
   const ids = assignments.map((a) => a.id);
   const classIds = [...new Set(assignments.map((a) => a.classId))];
-  const [settings, objectives, progress, enrollments, summary, deadlines, changes, results, watch, struggling, titles, notGiven, ...attempts] =
+  const [settings, objectives, progress, enrollments, summary, watch, struggling, notGiven, ...attempts] =
     await Promise.all([
-      supabase.from("assignments").select("id, reference_sheet_ids, first_finalized_at, questions_per_attempt").in("id", ids),
+      // With one row, if there is any, of what only counts as "has a history".
+      supabase
+        .from("assignments")
+        .select(
+          "id, reference_sheet_ids, first_finalized_at, questions_per_attempt, deadlines:assignment_student_deadlines!assignment_student_deadlines_assignment_fk(assignment_id), changes:assignment_deadline_changes!assignment_deadline_changes_assignment_fk(assignment_id), results:assignment_results!assignment_results_assignment_fk(assignment_id)",
+        )
+        .in("id", ids)
+        .limit(1, { referencedTable: "deadlines" })
+        .limit(1, { referencedTable: "changes" })
+        .limit(1, { referencedTable: "results" }),
       allRows(() =>
         supabase
           .from("assignment_objectives")
-          .select("assignment_id, objective_id, position, added_at")
+          .select("assignment_id, objective_id, position, added_at, skill:learning_objectives!assignment_objectives_objective_fk(id, code, title)")
           .in("assignment_id", ids)
           .order("position")
           .order("assignment_id")
@@ -65,26 +74,19 @@ export async function getReviewClasses(
       supabase.from("assignment_progress").select("assignment_id, student_id, current_pct").in("assignment_id", ids),
       supabase.from("class_enrollments").select("class_id, student_id").eq("status", "active").in("class_id", classIds),
       supabase.from("assignment_summary").select("assignment_id, eligible_count, finalized_count").in("assignment_id", ids),
-      supabase.from("assignment_student_deadlines").select("assignment_id").in("assignment_id", ids),
-      supabase.from("assignment_deadline_changes").select("assignment_id").in("assignment_id", ids),
-      supabase.from("assignment_results").select("assignment_id").in("assignment_id", ids),
       supabase.from("student_watch_list").select("assignment_id, student_id").in("assignment_id", ids),
       supabase.from("student_struggling").select("assignment_id, student_id").in("assignment_id", ids),
-      // Titles for class objectives that have since left the review (or been archived).
-      allRows(() => supabase.from("learning_objectives").select("id, code, title").order("id")),
       notGivenIn(supabase, ids),
       ...ids.map((id) =>
         everyone.from("practice_attempts").select("id", { count: "exact", head: true }).eq("assignment_id", id),
       ),
     ]);
-  for (const r of [settings, objectives, progress, enrollments, summary, deadlines, changes, results, watch, struggling, titles, notGiven, ...attempts]) {
+  for (const r of [settings, objectives, progress, enrollments, summary, watch, struggling, notGiven, ...attempts]) {
     if (r.error) throw new Error("Could not load this review's classes.");
   }
 
-  const has = (rows: { assignment_id: string }[] | null, id: string) => (rows ?? []).some((r) => r.assignment_id === id);
   const settingsFor = new Map((settings.data ?? []).map((s) => [s.id, s]));
   const summaryFor = new Map((summary.data ?? []).map((s) => [s.assignment_id, s]));
-  const titleFor = new Map((titles.data ?? []).map((o) => [o.id, o]));
   const reviewIds = review.objectives.map((o) => o.id);
   const ready = [...review.objectives, ...review.available].filter((o) => o.ready && !o.archived);
   const studentsIn = new Map<string, string[]>();
@@ -111,7 +113,7 @@ export async function getReviewClasses(
       questionsPerAttempt: Number(s?.questions_per_attempt ?? 10),
       objectiveIds,
       objectives: links.flatMap((l) => {
-        const o = titleFor.get(l.objective_id);
+        const o = l.skill as unknown as { id: string; code: string | null; title: string } | null;
         return o ? [{ id: o.id, code: o.code, title: o.title, addedAt: (l.added_at as string | null) ?? null }] : [];
       }),
       addable: ready
@@ -121,8 +123,7 @@ export async function getReviewClasses(
       missing: review.objectives.filter((o) => !objectiveIds.includes(o.id)).map((o) => ({ id: o.id, title: o.title })),
       hasAttempts,
       hasHistory:
-        hasAttempts || rows.length > 0 || gradesFinalized || has(deadlines.data, a.id) || has(changes.data, a.id) ||
-        has(results.data, a.id),
+        hasAttempts || rows.length > 0 || gradesFinalized || Boolean(s?.deadlines.length || s?.changes.length || s?.results.length),
       gradesFinalized,
       studentsWithProgress: rows.length,
       progress: {
