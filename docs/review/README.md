@@ -44,6 +44,14 @@ One migration, `20271212120000`. No answer changes.
 
 - Units, practice, skill and quiz pages no longer slow down with every quiz of the year.
 
+# Safari shows a page's outline sooner (Dec 27, 2026): not live
+
+Branch `claude/safari-shows-sooner`. Review: `docs/review/safari-shows-sooner.md`.
+No migration.
+
+- In Safari, a page opened fresh shows its menu and outline in 0.3 seconds. A big
+  class's Units stayed white for 5.
+
 # Needs attention stays quick with many practice answers (Dec 26, 2026): live
 
 Branch `claude/faster-practice-flags`. Review:
