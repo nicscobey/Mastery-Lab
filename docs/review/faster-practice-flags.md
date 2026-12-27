@@ -35,6 +35,11 @@ put the two earlier views back.
   last day has passed, a teacher of another class, an admin, students and an
   observer. It covers ties, zero and missing times, dismissed flags, the Test
   student, and a student who wasn't given the work.
+- "Struggling" now starts from the progress rows (`assignment_progress`), not the
+  answers. No one is left out: an answer can't be saved without its card, a card
+  without its session, or a session without a progress row, and none of those can
+  be deleted while an answer needs it. Leaving, coming back or moving period keeps
+  the row. The test does all three, and checks those links are there.
 - 18 more made-up sets, up to 21,600 answers, compared outside the tests: the same.
 - Every database test passes, on `main` and on `claude/many-schools` (`d9d256ff`)
   with this migration in place. That branch's own migrations don't touch these views.
