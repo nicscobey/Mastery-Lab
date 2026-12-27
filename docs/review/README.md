@@ -28,7 +28,7 @@ Each has a recommended answer in the place named.
 10. ~~Density lab, percent error~~ **Answered Dec 25: yes, under 1 %.**
     Built on `claude/project-thread-lnge41` (below).
 
-# More bugs found on the live site (Dec 26, 2026): not live
+# More bugs found on the live site (Dec 26, 2026): live
 
 Branch `claude/live-site-fixes-2`, on `claude/quiz-saving`. Review and hand test:
 `docs/review/live-site-fixes-2.md`. No migration, no scoring change.
@@ -39,7 +39,7 @@ Branch `claude/live-site-fixes-2`, on `claude/quiz-saving`. Review and hand test
   and forms. Saves load the page once instead of twice.
 - "+1 day" keeps the time of day when the clocks change, and about 12 smaller fixes.
 
-# A quiz keeps saving when the connection drops (Dec 26, 2026): not live
+# A quiz keeps saving when the connection drops (Dec 26, 2026): live
 
 Branch `claude/quiz-saving`, on `claude/live-site-fixes`. Review and hand test:
 `docs/review/quiz-saving.md`. No migration, no scoring change.
@@ -57,7 +57,7 @@ Branch `claude/live-site-fixes`. Review and hand test:
 - "Close now" names the students whose own later date still lets them in.
 - Student view's bar no longer covers a lesson's sound and replay buttons.
 
-# Lighter pages, second batch (Dec 26, 2026): not live
+# Lighter pages, second batch (Dec 26, 2026): live
 
 Branch `claude/lighter-pages-2`. Review and hand test:
 `docs/review/lighter-pages-2.md`. No migration, no scoring change.
@@ -75,7 +75,7 @@ Branch `claude/lighter-pages`. Review and hand test:
   requests, and show the same things.
 - When the database doesn't answer, a page says so after 12 seconds.
 
-# Labs: High and Medium are quicker, and Safari opens on Auto sooner (Dec 26, 2026): not live
+# Labs: High and Medium are quicker, and Safari opens on Auto sooner (Dec 26, 2026): live
 
 Branch `claude/project-thread-l0fwt2`. Review:
 `docs/review/lab-high-medium.md`. No migration, no scoring change.

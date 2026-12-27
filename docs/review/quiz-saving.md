@@ -1,5 +1,7 @@
 # A quiz keeps saving when the connection drops (Dec 26, 2026)
 
+**Live since Dec 26, 2026** (`586927c1`).
+
 Branch `claude/quiz-saving`, on top of `claude/live-site-fixes`. No migration, no
 scoring change.
 

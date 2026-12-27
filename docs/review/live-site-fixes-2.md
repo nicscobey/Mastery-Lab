@@ -1,5 +1,7 @@
 # More bugs found on the live site (Dec 26, 2026)
 
+**Live since Dec 26, 2026** (`586927c1`).
+
 Branch `claude/live-site-fixes-2`, on top of `claude/quiz-saving`. No migration. How
 scores are worked out doesn't change; items 1 to 3 stop a given score from being lost.
 

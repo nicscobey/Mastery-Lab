@@ -1,5 +1,7 @@
 # Labs: High and Medium are quicker, and Safari opens on Auto sooner (Dec 26, 2026)
 
+**Live since Dec 26, 2026** (`586927c1`).
+
 Branch `claude/project-thread-l0fwt2`, on top of `main` at 6a9d13c4 (the
 black-screen fix). No migration. No scores, attempts or saved work are read
 differently.

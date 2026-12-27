@@ -1,5 +1,7 @@
 # Lighter pages, second batch (Dec 26, 2026)
 
+**Live since Dec 26, 2026** (`586927c1`).
+
 Branch `claude/lighter-pages-2`, on `claude/lighter-pages`
 (`docs/review/lighter-pages.md`). No migration. No scoring, grade or permission
 change: every page shows what it showed before.
