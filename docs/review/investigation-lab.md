@@ -43,11 +43,22 @@ Still so-so: the sleeve is see-through where it fades (shared by every lab, as N
 screen the cupboards under the bench still show in the first view.
 Waiting for Nic's own list.
 
+## When work isn't saved
+As in the other labs (live-site-fixes-10, merged in here): the notebook says so, "Leave the lab" tells
+the truth, a student who's been signed out signs in on the same page, and "Start a new attempt instead" asks
+first. On a phone the note has a line of its own under the buttons.
+
+## After the first retest
+- A redo waiting to be read took the read score out of Grades and My work. It keeps counting now.
+- Two teachers, or two tabs, with one proof: the second is told someone read it already, not "busy".
+- A teacher who's been signed out is told so when a reading can't save; the note stays on the page.
+- A student can find the powder's name with the browser's developer tools (docs/labs/investigation-lab.md §3). Left as it is.
+
 ## Checked
-- Database: every test, with 11 new ones (who can read, points, two teachers at once, redo, late work, co-teachers).
+- Database: this lab's 12 tests; every test before the retest's fixes.
 - Unit tests, types and lint. `lib/test/safe-fetch.test.ts` has one failure in the cloud, with or without this branch.
-- Browser, in the cloud: `89-investigation-lab` (steps 2 to 8 above, one student at phone width),
-  `39-investigation-bench` (a test done by clicking the 3D bench), `12`, `13` and `97-library`.
+- Browser, in the cloud: `89-investigation-lab` (steps 2 to 8 above, one student at phone width, no connection,
+  signed out, two tabs), `39-investigation-bench` (a test done by clicking the 3D bench), `12`, `13` and `97-library`.
 
 ## Not checked
 Safari, a real phone, a real graphics card (speed and looks), the other 3D labs' browser tests
@@ -55,7 +66,7 @@ Safari, a real phone, a real graphics card (speed and looks), the other 3D labs'
 
 ## Before it's live
 - Full checks on GitHub and the Mac.
-- `claude/live-site-fixes-10` changes how the other labs say that work isn't saved. Whichever goes
-  second needs this lab's notebook to do the same.
-- The many-schools change needs to cover `lab_readings` and `jar_secrets`.
+- `claude/live-site-fixes-10` is merged in here: if it changes after its retest, merge it again.
+- The many-schools change needs to cover `lab_readings` and `jar_secrets`, and its own copies of the views
+  `lab_gradebook_cells` and `my_lab_assignments` need the change in this migration (part 6).
 - Migration first, then the app.

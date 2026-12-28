@@ -128,6 +128,8 @@ export function describe(error: DbError): string | null {
   // Said on purpose, though it's about who's asking: there's someone to go to.
   if (error.message.includes("your school's admin")) return "Your school's admin makes the classes and chooses their year. Ask them to add or change it.";
   if (error.code === "42501") return NOT_ALLOWED;
+  // A colleague's reading of a lab's proof (save_lab_reading): trying again wouldn't help.
+  if (error.message.includes("someone else read this")) return "Someone else already read this proof, so yours wasn't saved. Reload the page to see their points and note. Copy your note first if you want to keep it.";
   // Ran out of time, or two saves at once.
   if (["57014", "40001", "40P01", "55P03"].includes(error.code ?? "") || error.message.includes("pool changed concurrently")) return BUSY;
   // Archiving and reopening a period (archive_class / unarchive_class).

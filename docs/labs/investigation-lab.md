@@ -25,9 +25,12 @@ The notebook has a button for everything on the bench, so the lab works by
 keyboard, on a phone, and with no 3D at all.
 
 ## 3. The jar
-The database draws it (`private.jar_draw`) and keeps it where no student can read it;
-the page gets the jar only because the bench has to show what it does, never by
-name on the screen. A **first jar** is always Na₂CO₃ or NaHCO₃, which only
+The database draws it (`private.jar_draw`) and keeps it in a table no student can read.
+The page never shows its name before the end, but the student's browser is sent it when the
+lab opens, because the bench works out there what each test shows (as titration's unknown is).
+So a student who opens the browser's developer tools can find it. They'd still have to make the
+predictions and write the proof. Sending only what each test shows would make it harder to
+find, not impossible: those results name the powder too. A **first jar** is always Na₂CO₃ or NaHCO₃, which only
 the mass of the gas can tell apart. A redo is one they haven't had, until
 they've had all six.
 
@@ -45,6 +48,9 @@ The server works the score out from the events, never from what the page says.
 | Naming the substance | 1 |
 | The written proof, read by the teacher | 2, in halves |
 | Each test after the fourth | −1 |
+
+A read score keeps counting while a redo waits to be read (it still waits in Needs grading);
+the better one counts after that.
 
 Quick checks and misread results are explained and don't cost points.
 **There's no grade until a teacher reads the proof.** Until then the student

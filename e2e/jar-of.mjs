@@ -1,5 +1,5 @@
 // What's in a student's newest jar in the unlabeled jar lab, from the LOCAL
-// database, as JSON (the page never has it, so a browser test can't look).
+// database, as JSON (the page doesn't show it).
 //   node e2e/jar-of.mjs <studentId>
 import { localSupabase } from './local-supabase.mjs';
 

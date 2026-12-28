@@ -19,6 +19,14 @@ const WORTH: Record<string, string> = {
   "2": "Says what the other substance would do, and what they saw instead",
 };
 
+/** A save with no answer: signed out (the server sends every address to the Sign in page), or no connection. */
+const whyNot = () =>
+  fetch("/needs-grading", { redirect: "manual", cache: "no-store" }).then(
+    (r) =>
+      r.type === "opaqueredirect" || r.status === 401 ? "You’ve been signed out, so this isn’t saved. Sign in again in another tab, then come back here and save." : NOT_REACHED,
+    () => NOT_REACHED,
+  );
+
 export function ReadProof({
   attemptId,
   activityId,
@@ -58,7 +66,7 @@ export function ReadProof({
     if (points === null) return setMessage({ kind: "wrong", text: "Choose how many points the proof earned." });
     start(async () => {
       setMessage(null);
-      const r = await saveLabReading(attemptId, activityId, base?.version ?? 0, points, note).catch(() => ({ error: NOT_REACHED }));
+      const r = (await saveLabReading(attemptId, activityId, base?.version ?? 0, points, note).catch(() => null)) ?? { error: await whyNot() };
       if ("error" in r) return setMessage({ kind: "wrong", text: r.error });
       setBase({ points: r.points, note: r.note, version: r.version, readAt: "" });
       setNote(r.note);

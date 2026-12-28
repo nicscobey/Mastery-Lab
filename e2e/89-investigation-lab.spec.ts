@@ -32,6 +32,8 @@ const no3D = (page: Page) =>
   });
 
 let assignment = { p2: "", p3: "" };
+/** The lab's page in the class, for its teacher. */
+let labPage = "";
 
 /** Tests in this order until one substance is left. Returns the last one ruled out, and by which test. */
 async function solve(page: Page, jar: Jar, tests: TestId[], wrongFirst = false) {
@@ -154,6 +156,7 @@ test.describe("the teacher", () => {
     await reading.getByText("2", { exact: true }).first().click();
     await show("save-next").click();
     await expect(page).toHaveURL(/\/classes\/[^/]+\/labs\//);
+    labPage = page.url();
     await expect(show("lab-result-row").filter({ hasText: students.lena.name })).toContainText("100%");
 
     await page.goto(`/classes/${chem.id}/grades?period=${p3.id}&unit=all`);
@@ -184,6 +187,111 @@ test.describe("afterwards", () => {
     await page.getByTestId("lab-enter").click();
     await enterInvestigation(page);
     await expect.poll(() => jarOf(students.avery.id).jar).not.toBe(first.jar);
+    await expect(page.getByTestId("check-molecular")).toBeVisible();
+  });
+});
+
+test.describe("when work can't save", () => {
+  test.use({ storageState: authFile("student") });
+  test.beforeEach(({ page }) => no3D(page));
+  const saves = "**/api/labs/attempts/*/save";
+  const open = async (page: Page) => {
+    await page.goto(`/labs/unlabeled-jar/lab?mode=guided&assignment=${assignment.p2}`);
+    await enterInvestigation(page);
+  };
+  const askToLeave = async (page: Page) => {
+    await page.getByTestId("menu").click();
+    await page.getByTestId("leave-lab").click();
+    return page.getByTestId("leave-confirm");
+  };
+
+  test("no connection: Leave lab says it isn't saved, then that it is", async ({ page }) => {
+    await open(page);
+    await expect(page.getByTestId("save-status")).toContainText("All changes saved");
+    await page.route(saves, (r) => r.abort());
     await answerCheck(page, "molecular");
+    const leave = await askToLeave(page);
+    await expect(leave).toContainText("Your latest work isn't saved yet.");
+    await expect(leave.getByTestId("leave-yes")).toHaveText("Leave anyway");
+    await page.unroute(saves);
+    await expect(leave).toContainText("Your progress is saved.", { timeout: 20_000 });
+  });
+
+  test("signed out: signs in on the same page, and the work is kept", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 780 });
+    await open(page);
+    await expect(page.getByTestId("check-molecular")).toHaveAttribute("data-right", "true");
+    await answerCheck(page, "carbonates");
+    await page.context().clearCookies();
+    await page.getByTestId("start-case").click();
+    const box = page.getByTestId("sign-in-again");
+    await expect(box).toBeVisible({ timeout: 20_000 });
+    // Not now: the lab goes on, and says why nothing saves, with nothing off the side.
+    await box.getByRole("button", { name: "Not now" }).click();
+    const note = page.getByTestId("save-note");
+    await expect(note).toContainText("You've been signed out");
+    for (const x of [note, page.getByTestId("open-reference"), page.getByTestId("menu")]) {
+      const at = (await x.boundingBox())!;
+      expect(at.x).toBeGreaterThanOrEqual(0);
+      expect(at.x + at.width).toBeLessThanOrEqual(390);
+    }
+    await note.getByRole("button", { name: "Sign in" }).click();
+    await box.getByLabel("Password").fill(seed.password);
+    await box.getByRole("button", { name: "Sign in" }).click();
+    await expect(box).toHaveCount(0);
+    await expect(note).toHaveCount(0, { timeout: 20_000 });
+    await open(page);
+    await expect(page.getByTestId("notebook")).toHaveAttribute("data-stage", "pick");
+  });
+
+  test("another jar while one is in progress asks first", async ({ page }) => {
+    const jar = jarOf(students.avery.id);
+    await page.goto(`/labs/unlabeled-jar?assignment=${assignment.p2}`);
+    await page.getByTestId("lab-start-new").click();
+    const ask = page.getByTestId("start-new-confirm");
+    await expect(ask).toContainText("This ends the attempt you have in progress.");
+    await ask.getByRole("button", { name: "Keep my attempt" }).click();
+    await expect(ask).toHaveCount(0);
+    expect(jarOf(students.avery.id)).toEqual(jar);
+  });
+});
+
+test.describe("a teacher signed out", () => {
+  test.use({ storageState: authFile("teacher") });
+
+  test("reading a proof: it says so, and the note stays", async ({ page }) => {
+    await page.goto(labPage);
+    await page
+      .getByTestId("lab-result-row")
+      .filter({ hasText: students.lena.name })
+      .getByRole("link", { name: /proof|report/i })
+      .click();
+    await page.getByTestId("proof-note").fill("Clear proof.");
+    await page.context().clearCookies();
+    await page.getByTestId("save-reading").click();
+    await expect(page.getByTestId("reading-message")).toContainText("You’ve been signed out");
+    await expect(page.getByTestId("proof-note")).toHaveValue("Clear proof.");
+  });
+
+  test("a proof a colleague read since the page opened: it says so, and nothing is written over", async ({ page }) => {
+    await page.goto(labPage);
+    await page
+      .getByTestId("lab-result-row")
+      .filter({ hasText: students.lena.name })
+      .getByRole("link", { name: /proof|report/i })
+      .click();
+    await expect(page.getByTestId("read-proof")).toBeVisible();
+    const other = await page.context().newPage();
+    await other.goto(page.url());
+    await other.getByTestId("read-proof").getByText("1", { exact: true }).first().click();
+    await other.getByTestId("save-reading").click();
+    await expect(other.getByTestId("reading-message")).toContainText("Saved.");
+    await page.getByTestId("read-proof").getByText("0", { exact: true }).first().click();
+    await page.getByTestId("proof-note").fill("Mine.");
+    await page.getByTestId("save-reading").click();
+    await expect(page.getByTestId("reading-message")).toContainText("Someone else already read this proof");
+    await expect(page.getByTestId("proof-note")).toHaveValue("Mine.");
+    await other.reload();
+    await expect(other.getByTestId("points-1")).toBeChecked();
   });
 });

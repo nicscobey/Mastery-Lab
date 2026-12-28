@@ -231,6 +231,33 @@ test('Needs grading: one entry a period, by student, until every proof is read',
   assert.deepEqual(await toGrade(await createTeacher(s, admin), x.activity), []);
 });
 
+test('a redo waiting to be read leaves the read score in the grade, before and after the due date', async () => {
+  const x = await setup();
+  const grade = async (student = x.ana) => {
+    const c = await one(x.t, 'select status, best_pct, grade_pct from public.lab_gradebook_cells where lab_assignment_id = $1 and student_id = $2', [x.a1, student]);
+    const m = await mine(student, x.a1);
+    return [c.status, Number(c.best_pct), c.grade_pct === null ? null : Number(c.grade_pct), m.status, Number(m.best_pct)];
+  };
+  const due = (when) => s.owner(`update public.lab_assignments set due_at = ${when} where id = $1`, [x.a1]);
+  await read(x.t, (await handIn(x.ana, x.a1)).attempt_id, 0, 2);
+  const redo = (await handIn(x.ana, x.a1)).attempt_id;
+  assert.deepEqual(await grade(), ['handed_in', 90, null, 'done', 90]);
+  assert.equal((await toGrade(x.t, x.activity))[0].waiting, 1, 'the redo still waits');
+  await due('clock_timestamp()');
+  assert.deepEqual(await grade(), ['graded', 90, 90, 'done', 90]);
+  // Read, the better one counts: a worse redo changes nothing.
+  await read(x.t, redo, 0, 0);
+  assert.deepEqual(await grade(), ['graded', 90, 90, 'done', 90]);
+
+  // Late the first time, and the late one read: a second late one waits, and the first counts.
+  await due("(select max(occurred_at) from public.class_enrollment_events where class_id = lab_assignments.class_id)");
+  await read(x.t, (await handIn(x.ben, x.a1)).attempt_id, 0, 1);
+  const before = await grade(x.ben);
+  assert.deepEqual([before[0], before[1], before[3]], ['late', 80, 'late']);
+  await handIn(x.ben, x.a1);
+  assert.deepEqual(await grade(x.ben), before);
+});
+
 test('late, on completion, not graded, and the Test student', async () => {
   const late = await setup();
   const id = (await handIn(late.ana, late.a1)).attempt_id;

@@ -310,6 +310,8 @@ const VIEW_HELPERS = [
   'test_attempts_allowed', 'test_attempts_used', 'test_counted_score',
   // Step 9: when a practice grade locks, and the score it locked at.
   'practice_lock_at', 'practice_pct_at_lock',
+  // Labs a teacher reads: a redo waiting to be read leaves the score in the grade.
+  'lab_is_read',
   // A practice's % over time, with work carried from another period.
   'practice_steps',
   // Hand-ins: a student's own due time and last time to hand in.
@@ -394,7 +396,7 @@ test('anon and service_role: no table, column, sequence or private-schema access
   }
 });
 
-test('authenticated can execute exactly the 580 RPCs, 70 RLS helpers and 18 view helpers; no function is executable by PUBLIC', async () => {
+test('authenticated can execute exactly the 580 RPCs, 70 RLS helpers and 19 view helpers; no function is executable by PUBLIC', async () => {
   const rows = await s.query(`select n.nspname, p.proname from pg_proc p join pg_namespace n on n.oid = p.pronamespace
     where n.nspname in ('public', 'private') and has_function_privilege('authenticated', p.oid, 'EXECUTE')
     order by 1, 2`);
