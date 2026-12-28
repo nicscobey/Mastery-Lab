@@ -13,6 +13,7 @@ import {
 } from "@/lib/paths";
 import { safePath, VIEW_COOKIE, viewFrom, writeView, type TestStudentWork, type ViewTarget } from "@/lib/student-view";
 import { endStudentView } from "@/lib/student-view-server";
+import { unitVisibility } from "@/lib/visibility";
 import { createTeacherClient, createTestStudentClient } from "@/lib/supabase/server";
 
 // Opening, resetting and leaving student view (docs/student-view-design.md).
@@ -40,6 +41,20 @@ async function periodsWith(teacher: Awaited<ReturnType<typeof createTeacherClien
   const [table, item] = GIVEN[target.page as keyof typeof GIVEN];
   const { data } = await teacher.from(table).select("class_id").eq(item, target.itemId).is("archived_at", null);
   return new Set((data ?? []).map((r) => r.class_id as string));
+}
+
+/** The item's column in activities. */
+const ITEM = { practice: "review_id", tests: "assessment_id", labs: "id", videos: "video_id", "hand-ins": "hand_in_id", resources: "resource_id" } as const;
+
+/** Why no student can open the item: its unit isn't shown to them. Null: that isn't in the way. */
+async function unitNotShown(teacher: Awaited<ReturnType<typeof createTeacherClient>>, target: ViewTarget): Promise<string | null> {
+  if (!target.itemId || !(target.page in ITEM)) return null;
+  const { data } = await teacher.from("activities").select("units(title, hidden, shows_at)").eq("course_id", target.courseId).eq(ITEM[target.page as keyof typeof ITEM], target.itemId).limit(1).maybeSingle();
+  const unit = data?.units as unknown as { title: string; hidden: boolean; shows_at: string | null } | null | undefined;
+  if (!unit) return null;
+  const state = unitVisibility({ hidden: unit.hidden, showsAt: unit.shows_at }, new Date());
+  if (state === "shown") return null;
+  return state === "hidden" ? `Students can’t see this: its unit, “${unit.title}”, is hidden. Show the unit first.` : `Students can’t see this yet: its unit, “${unit.title}”, shows on a later date.`;
 }
 
 type TestClient = Awaited<ReturnType<typeof createTestStudentClient>>;
@@ -99,6 +114,8 @@ export async function openStudentView(target: ViewTarget, back: string): Promise
     .map((p) => ({ id: p.id as string, label: ((p.section as string | null) ?? "").trim() || (p.name as string) }))
     .sort((a, b) => a.label.localeCompare(b.label, undefined, { numeric: true }));
   if (periods.length === 0) return { error: "Add a period first." };
+  const notShown = await unitNotShown(teacher, target);
+  if (notShown) return { error: notShown };
   const given = target.periodId ? new Set<string>() : await periodsWith(teacher, target);
   const period = periods.find((p) => p.id === target.periodId) ?? periods.find((p) => given.has(p.id)) ?? periods[0];
 

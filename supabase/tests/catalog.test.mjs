@@ -224,7 +224,7 @@ const RPCS = [
   'admin_set_meets', 'admin_start_list', 'admin_years', 'ask_to_change_grade',
   'class_copy_choices', 'my_class_years', 'close_school_year', 'copy_class', 'reopen_closed_class',
   'reopen_school_year', 'save_school_year', 'show_questions_after_close', 'show_test_questions_after_close',
-  'undo_class_copy', 'undo_library_practice', 'library_practice_content', 'my_class_grades', 'observed_class_years',
+  'undo_class_copy', 'undo_library_practice', 'library_practice_content', 'add_library_check', 'undo_library_check', 'library_check_content', 'my_class_grades', 'observed_class_years',
   // Lessons: an answer to one of the six questions, or what they wrote after them.
   'answer_lesson_question',
 ].sort();
@@ -391,7 +391,7 @@ test('anon and service_role: no table, column, sequence or private-schema access
   }
 });
 
-test('authenticated can execute exactly the 568 RPCs, 70 RLS helpers and 18 view helpers; no function is executable by PUBLIC', async () => {
+test('authenticated can execute exactly the 572 RPCs, 70 RLS helpers and 18 view helpers; no function is executable by PUBLIC', async () => {
   const rows = await s.query(`select n.nspname, p.proname from pg_proc p join pg_namespace n on n.oid = p.pronamespace
     where n.nspname in ('public', 'private') and has_function_privilege('authenticated', p.oid, 'EXECUTE')
     order by 1, 2`);

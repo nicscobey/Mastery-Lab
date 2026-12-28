@@ -22,7 +22,7 @@ const call = async (uid, sql, params = []) => (await s.as(uid, `select public.${
 
 before(async () => {
   s = await Session.open('faster-practice-flags');
-  await s.client.query(readFileSync(new URL('./lib/practice-flags-before.sql', import.meta.url), 'utf8'));
+  await s.query(readFileSync(new URL('./lib/practice-flags-before.sql', import.meta.url), 'utf8'));
   w = await world();
 });
 after(async () => {

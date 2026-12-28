@@ -9,20 +9,33 @@ import { useTransition } from "@/app/ui/use-transition";
 import { useInBrowser } from "@/app/ui/local-time";
 import type { LibraryItem } from "@/lib/library/kinds";
 import { firstTicked, guessUnit, type LibraryClass } from "@/lib/library/place";
-import { addFromLibrary, undoFromLibrary, type Added, type Place } from "@/lib/library-actions";
-import { labActivityPath, practicePath } from "@/lib/paths";
+import { addFromLibrary, undoFromLibrary, type Added, type Bring, type Place } from "@/lib/library-actions";
+import { labActivityPath, practicePath, testPath } from "@/lib/paths";
 import type { Into } from "./into";
 
 const NONE = "none";
 const NEW = "new";
 
-const seeIt = (a: Added) => (a.activityId ? labActivityPath(a.courseId, a.activityId) : practicePath(a.courseId, a.practice!.reviewId));
+const seeIt = (a: Added) => (a.activityId ? labActivityPath(a.courseId, a.activityId) : a.practice ? practicePath(a.courseId, a.practice.id) : testPath(a.courseId, a.check!.id));
+
+/** What goes with a lesson, and what's said of it. Practice starts ticked, a check doesn't: not every class wants one. */
+const EXTRAS: Record<Bring, { ticked: boolean; box: string; about: string; short: string }> = {
+  practice: { ticked: true, box: "Add its practice too", about: "Questions on each skill, as your own copy to change. It goes right after the lesson.", short: "With its practice" },
+  check: { ticked: false, box: "Add its check too", about: "A quiz of five questions, to see who’s ready to move on. It’s your own copy to change, and it goes last.", short: "With its check" },
+};
+/** What a lesson can bring to a class that may have some of it already, and which of it is ticked. */
+function useBring(item: LibraryItem, cls?: LibraryClass) {
+  const [ticked, setTicked] = useState<Record<Bring, boolean>>({ practice: EXTRAS.practice.ticked, check: EXTRAS.check.ticked });
+  const ids = { practice: item.goesWith, check: item.check };
+  const offered = item.kind === "lesson" ? (["practice", "check"] as const).filter((k) => ids[k] && !cls?.has.some((h) => h.itemId === ids[k])) : [];
+  return { offered, ticked, tick: (k: Bring, on: boolean) => setTicked((t) => ({ ...t, [k]: on })), bring: offered.filter((k) => ticked[k]) };
+}
 
 /** Adds, then says where it went, with a way there and Undo. Answers what went wrong, by class. */
 function useAdd(item: LibraryItem, classes: LibraryClass[]) {
   const toast = useToast();
-  return async (places: Place[], withPractice = false): Promise<{ error: string | null; problems: Record<string, string>; added: string[] }> => {
-    const r = await reach(addFromLibrary(item.id, places, withPractice));
+  return async (places: Place[], bring: Bring[] = []): Promise<{ error: string | null; problems: Record<string, string>; added: string[] }> => {
+    const r = await reach(addFromLibrary(item.id, places, bring));
     // Couldn't reach the server: only an error came back.
     const added = r.added ?? [];
     if (added.length > 0) {
@@ -30,8 +43,9 @@ function useAdd(item: LibraryItem, classes: LibraryClass[]) {
       const cls = only && classes.find((c) => c.id === only.courseId);
       const unit = only && (only.newUnit?.trim() ?? cls?.units.find((u) => u.id === only.unitId)?.title);
       const where = !only ? `${added.length} classes` : unit ? `${unit} in ${cls?.name}` : `Materials in ${cls?.name}`;
+      const came = (["practice", "check"] as const).filter((k) => added.some((a) => a.activityId && a[k]));
       toast({
-        message: `Added “${item.name}”${added.some((a) => a.activityId && a.practice) ? " and its practice" : ""} to ${where}. Students can’t see it yet.`,
+        message: `Added “${item.name}”${came.length > 0 ? `${came.length > 1 ? ", its " : " and its "}${came.join(" and ")}` : ""} to ${where}. Students can’t see it yet.`,
         link: only ? { href: seeIt(added[0]), label: "See it" } : undefined,
         // Lost on the way: it may have been undone. Asking again is safe, and brings the page up to date.
         undo: async () => {
@@ -48,10 +62,10 @@ function useAdd(item: LibraryItem, classes: LibraryClass[]) {
 export function AddButton({ item, classes, into, main = false }: { item: LibraryItem; classes: LibraryClass[]; into: Into | null; /** The page's one main button. */ main?: boolean }) {
   const [open, setOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [withPractice, setWithPractice] = useState(true);
   const [busy, start] = useTransition();
   const ready = useInBrowser();
   const add = useAdd(item, classes);
+  const { offered, ticked, tick, bring } = useBring(item, into?.cls);
   const look = main ? primaryButtonClass : smallSecondaryButtonClass;
   if (into?.cls.has.some((h) => h.itemId === item.id)) {
     return (
@@ -60,12 +74,10 @@ export function AddButton({ item, classes, into, main = false }: { item: Library
       </button>
     );
   }
-  // Its practice is there already, or it has none: nothing to tick.
-  const comes = item.kind === "lesson" && item.goesWith !== null && !into?.cls.has.some((h) => h.itemId === item.goesWith);
   const go = () => {
     if (!into) return setOpen(true);
     start(async () => {
-      const r = await add([{ courseId: into.cls.id, unitId: into.unitId }], comes && withPractice);
+      const r = await add([{ courseId: into.cls.id, unitId: into.unitId }], bring);
       setError(r.error ?? r.problems[into.cls.id] ?? null);
     });
   };
@@ -74,12 +86,14 @@ export function AddButton({ item, classes, into, main = false }: { item: Library
       <button type="button" className={look} onClick={go} disabled={!ready || busy} aria-busy={busy} aria-label={`${into ? "Add" : "Add to a class"}: ${item.name}`} data-testid="library-add">
         {busy ? "Adding…" : into ? "Add" : "Add to a class"}
       </button>
-      {main && into && comes && (
-        <label className="order-first flex items-center gap-2 text-sm text-slate-900">
-          <input type="checkbox" checked={withPractice} onChange={(e) => setWithPractice(e.target.checked)} className="size-5 shrink-0" />
-          With its practice
-        </label>
-      )}
+      {main &&
+        into &&
+        offered.map((k) => (
+          <label key={k} className="order-first flex items-center gap-2 text-sm text-slate-900">
+            <input type="checkbox" checked={ticked[k]} onChange={(e) => tick(k, e.target.checked)} className="size-5 shrink-0" />
+            {EXTRAS[k].short}
+          </label>
+        ))}
       {error && (
         <p role="alert" className="basis-full text-sm text-red-700">
           {error}
@@ -98,7 +112,7 @@ function AddBox({ item, classes, add, onClose }: { item: LibraryItem; classes: L
     const ticked = firstTicked(classes, item);
     return Object.fromEntries(classes.map((c) => [c.id, { on: ticked.includes(c.id), unit: guessUnit(c, item).unitId ?? NONE, name: "" }]));
   });
-  const [withPractice, setWithPractice] = useState(true);
+  const { offered, ticked, tick, bring } = useBring(item);
   const [problems, setProblems] = useState<Record<string, string>>({});
   const [error, setError] = useState<string | null>(null);
   const [busy, start] = useTransition();
@@ -112,7 +126,6 @@ function AddBox({ item, classes, add, onClose }: { item: LibraryItem; classes: L
   const inClass = (c: LibraryClass) => c.has.find((h) => h.itemId === item.id);
   const chosen = classes.filter((c) => rows[c.id]?.on && !inClass(c));
   const one = classes.length === 1;
-  const comes = item.kind === "lesson" && item.goesWith !== null;
 
   if (classes.length === 0) {
     return (
@@ -127,7 +140,7 @@ function AddBox({ item, classes, add, onClose }: { item: LibraryItem; classes: L
     if (unnamed.length > 0) return setProblems(Object.fromEntries(unnamed.map((c) => [c.id, "Enter a name for the new unit."])));
     start(async () => {
       setError(null);
-      const r = await add(chosen.map((c) => ({ courseId: c.id, unitId: [NONE, NEW].includes(unitOf(c)) ? null : unitOf(c), ...(rows[c.id].unit === NEW && { newUnit: rows[c.id].name }) })), comes && withPractice);
+      const r = await add(chosen.map((c) => ({ courseId: c.id, unitId: [NONE, NEW].includes(unitOf(c)) ? null : unitOf(c), ...(rows[c.id].unit === NEW && { newUnit: rows[c.id].name }) })), bring);
       if (!r.error && Object.keys(r.problems).length === 0) return onClose();
       setError(r.error);
       setProblems(r.problems);
@@ -205,15 +218,15 @@ function AddBox({ item, classes, add, onClose }: { item: LibraryItem; classes: L
           );
         })}
       </ul>
-      {comes && (
-        <label className="mt-1 flex items-start gap-3 border-t border-slate-300 pt-3">
-          <input type="checkbox" checked={withPractice} onChange={(e) => setWithPractice(e.target.checked)} className="mt-0.5 size-5 shrink-0" />
+      {offered.map((k) => (
+        <label key={k} className="mt-1 flex items-start gap-3 border-t border-slate-300 pt-3 pb-2">
+          <input type="checkbox" checked={ticked[k]} onChange={(e) => tick(k, e.target.checked)} className="mt-0.5 size-5 shrink-0" />
           <span>
-            <b className="text-navy">Add its practice too</b>
-            <span className="block text-sm text-slate-600">Questions on each skill, as your own copy to change. It goes right after the lesson.</span>
+            <b className="text-navy">{EXTRAS[k].box}</b>
+            <span className="block text-sm text-slate-600">{EXTRAS[k].about}</span>
           </span>
         </label>
-      )}
+      ))}
       {error && (
         <p role="alert" className="mt-2 text-sm text-red-700">
           {error}

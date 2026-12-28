@@ -40,7 +40,10 @@ export async function archiveMaterials(courseId: string, items: Item[], archived
   await requireTeacher();
   if (!isUuid(courseId) || !Array.isArray(items) || items.length === 0 || items.length > 200 || !items.every(goodItem) || typeof archived !== "boolean") return invalid;
   const supabase = await createClient();
-  return each(items, courseId, async (i) => {
+  // A practice can't be without its skills: it's archived before them, and comes back after them.
+  const skillsAt = archived ? 1 : -1;
+  const inOrder = items.toSorted((a, b) => skillsAt * (Number(a.kind === "skill") - Number(b.kind === "skill")));
+  return each(inOrder, courseId, async (i) => {
     const call =
       i.kind === "practice"
         ? supabase.rpc(archived ? "archive_review" : "unarchive_review", { p_review_id: i.refId })

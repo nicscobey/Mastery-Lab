@@ -28,6 +28,24 @@ Each has a recommended answer in the place named.
 10. ~~Density lab, percent error~~ **Answered Dec 25: yes, under 1 %.**
     Built on `claude/project-thread-lnge41` (below).
 
+# Short checks in the library (Dec 27, 2026): live
+
+Branch `claude/library-checks`. Review and hand test: `docs/review/library.md`.
+One migration, `20271214140000`. Live since Dec 27, `853e00e1`.
+
+- Mole ratios and Balancing equations each have a five-question quiz, offered and not
+  ticked when you add the lesson. It arrives hidden, as the class's own copy.
+- The questions load from a file that isn't in this repository, after the migration
+  and before the app.
+
+# Two small fixes from the live site (Dec 27, 2026): live
+
+Branch `claude/live-site-fixes-6`. Review and hand test:
+`docs/review/live-site-fixes-6.md`. No migration, no scoring change. Live since Dec 27, `853e00e1`.
+
+- Materials archives a practice and its skills together, in any order.
+- See as a student on work in a hidden unit says that the unit is hidden.
+
 # Practice in the library (Dec 27, 2026): live
 
 Branch `claude/library-practice`. Review and hand test: `docs/review/library.md`.

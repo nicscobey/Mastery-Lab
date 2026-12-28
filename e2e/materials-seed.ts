@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { CHECKS } from "../lib/library/checks";
 import { PRACTICE } from "../lib/library/practice";
 import { localSupabase } from "./local-supabase.mjs";
 import { seed } from "./seed-data";
@@ -7,9 +8,9 @@ import { seed } from "./seed-data";
 // each kind of thing, some in no unit, hidden, not finished, scheduled or
 // archived; a helper; a second class; and an earlier year's, closed. Local database only.
 
-export type MaterialsClass = { teacherEmail: string; helperEmail: string; courseId: string; courseName: string; otherName: string; studentName: string; /** The same class two years ago, closed. */ closedId: string; units: string[] };
+export type MaterialsClass = { teacherEmail: string; helperEmail: string; courseId: string; courseName: string; otherName: string; otherId: string; studentName: string; /** The same class two years ago, closed. */ closedId: string; units: string[] };
 
-/** The library's practice with made-up questions: the real ones come with their answers, so they aren't in this repository. */
+/** The library's practice and checks with made-up questions: the real ones come with their answers, so they aren't in this repository. */
 async function seedLibraryPractice(s: { owner: (sql: string, params: unknown[]) => Promise<unknown> }) {
   const table = '<p>2 A + B → 3 C</p><table><tbody><tr><th></th><th><p>A</p></th><th><p>C</p></th></tr><tr><th><p>Change</p></th><td><p><span data-blank="1"></span></p></td><td><p><span data-blank="2"></span></p></td></tr></tbody></table>';
   for (const p of PRACTICE) {
@@ -23,6 +24,13 @@ async function seedLibraryPractice(s: { owner: (sql: string, params: unknown[]) 
       ),
     }));
     await s.owner("insert into private.library_practice (id, content) values ($1, $2) on conflict (id) do nothing", [p.id, JSON.stringify({ title: p.name, skills })]);
+  }
+  for (const c of CHECKS) {
+    const questions = [
+      { type: "blanks", prompt: "The table\n[blank 1] | [blank 2]", prompt_html: `<p>The table</p>${table}`, blanks: [{ kind: "typed", answers: ["−4.0"] }, { kind: "typed", answers: ["+6.0"] }], note: "Use the coefficients." },
+      ...Array.from({ length: c.questions - 1 }, (_, i) => ({ type: "choice", prompt: `${c.name}, question ${i + 2}`, choices: ["the right one", "a wrong one", "another"], correct: 1, note: "Because it is." })),
+    ];
+    await s.owner("insert into private.library_checks (id, content) values ($1, $2) on conflict (id) do nothing", [c.id, JSON.stringify({ title: c.name, minutes: c.minutes, questions })]);
   }
 }
 
@@ -131,7 +139,7 @@ export async function seedMaterialsClass(label: string): Promise<MaterialsClass>
     await call("add_class_teacher($1, $2, 'helper', null, null, true)", [id, helper.id]);
     // Changed at different times, so "Last changed" has an order: the quiz last.
     await s.owner("update public.activities set changed_at = now() - interval '2 days' where course_id = $1 and assessment_id is distinct from (select id from public.assessments where title = 'Unit 5 quiz: Balancing' and id in (select assessment_id from public.activities where course_id = $1))", [id]);
-    return { teacherEmail: teacher.email, helperEmail: helper.email, courseId: id, courseName, otherName, studentName: "Avery Quinn", closedId: last.courseId as string, units };
+    return { teacherEmail: teacher.email, helperEmail: helper.email, courseId: id, courseName, otherName, otherId: other.courseId as string, studentName: "Avery Quinn", closedId: last.courseId as string, units };
   } finally {
     await s.close();
   }
