@@ -38,8 +38,14 @@ export type Region = {
   bones: string[];
   /** What the parts under the layers, and the bones, are called when pointed at. */
   called: Record<string, string>;
+  /** How far round it the view goes (radians). */
+  around: number;
+  /** Whether other parts of the body can stand in front of it, and are cleared away. */
+  clear: boolean;
   /** How far round its middle the region reaches, mm: nothing else of the body is drawn in front of that. */
   wide: number;
+  /** And how far up and down from its middle, mm. */
+  long: number;
   /** Some of the places are on the back. */
   back?: boolean;
   layers: Layer[]; muscles: Muscle[];
@@ -55,7 +61,7 @@ export const ABS: Region = {
   id: "abs", name: "The abs", file: "abs",
   hello: "Here are the abs. Take the gold handle and peel back the skin. The other side stays whole, so you can compare.",
   scale: 0.48 / 480, center: [0, 1000, 120], on: { at: [0, 1000, 120], tilt: 0 },
-  wide: 170, under: ["smallintestine", "largeintestine", "liver", "stomach"],
+  around: 0.8, clear: false, wide: 170, long: 230, under: ["smallintestine", "largeintestine", "liver", "stomach"],
   whole: ["at linea"],
   bones: ["ribs", "cartilage", "sternum", "spine", "disks", "pelvis", "sacrum"],
   called: { ribs: "Ribs", cartilage: "Rib cartilage", sternum: "Sternum", spine: "Spine", disks: "Disks of the spine", pelvis: "Hip bone", sacrum: "Sacrum", smallintestine: "Small intestine", largeintestine: "Large intestine", liver: "Liver", stomach: "Stomach" },
@@ -135,7 +141,7 @@ const NONE = { ...ELBOW, by: 0 };
 export const ARM: Region = {
   id: "arm", name: "The upper arm", file: "arm", scale: 0.95 / 1000, center: [0, 0, 0], on: { at: [192, 1165, 74], tilt: 0.187 },
   hello: "This is the left upper arm. Take the gold handle and peel back the skin.",
-  wide: 70, under: ["artery", "vein"], whole: [],
+  around: 1.2, clear: true, wide: 70, long: 150, under: ["artery", "vein"], whole: [],
   bones: ["humerus", "scapula", "clavicle", "radius", "ulna"],
   called: { humerus: "Humerus", scapula: "Scapula", clavicle: "Clavicle", radius: "Radius", ulna: "Ulna", artery: "Brachial artery", vein: "Brachial vein" },
   back: true,
@@ -231,7 +237,7 @@ const PRONATE: Turn = { axis: [0.118, 0.993, 0.017], at: [12, 110, 4], low: 92, 
 export const FOREARM: Region = {
   id: "forearm", name: "The forearm", file: "forearm", scale: 0.95 / 1000, center: [0, 0, 0], on: { at: [235, 925, 92], tilt: 0.1776, pitch: 0.2154 },
   hello: "This is the left forearm, palm up. Take the gold handle and peel back the skin.",
-  wide: 60, under: ["deep front", "deep back", "artery"], whole: [],
+  around: 1.2, clear: true, wide: 60, long: 125, under: ["deep front", "deep back", "artery"], whole: [],
   bones: ["humerus", "radius", "ulna", "hand", "fingers", "tips"],
   called: { humerus: "Humerus", radius: "Radius", ulna: "Ulna", hand: "Wrist and palm bones", fingers: "Finger bones", tips: "Finger bones", "deep front": "Deep flexors", "deep back": "Deep extensors", artery: "Radial and ulnar arteries" },
   back: true,

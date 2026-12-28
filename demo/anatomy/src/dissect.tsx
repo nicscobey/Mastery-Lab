@@ -87,6 +87,13 @@ export function Dissect({ model, at, region, look, zoomed, open, onOpen, work, o
   }, [region]);
   useEffect(() => { resetOpened(region.layers.length); return () => { setMotion(null, 0, region); for (const m of [made.back, ...made.layer, ...Object.values(made.mats), ...made.own.values(), ...made.under.values()]) m.dispose(); }; }, [made, region]);
 
+  // The room and the hologram table let the pointer through: a drag here moves the view, and doesn't turn the table underneath.
+  useEffect(() => {
+    const quiet: THREE.Object3D[] = [];
+    for (let o: THREE.Object3D | null = spin.current; o?.parent; o = o.parent) for (const x of o.parent.children) if (x !== o) x.traverse((y) => { if (!Object.hasOwn(y, "raycast")) { y.raycast = () => {}; quiet.push(y); } });
+    return () => { for (const o of quiet) delete (o as Partial<THREE.Object3D>).raycast; };
+  }, []);
+
   const layers = look.view === "layers";
   const top = Math.min(open, region.layers.length - 1), done = open >= region.layers.length;
   const near = look.view === "alone" ? shapeOf(region.layers.find((l) => l.muscle === look.muscle)!) : null;
@@ -137,6 +144,7 @@ export function Dissect({ model, at, region, look, zoomed, open, onOpen, work, o
     if (!sight.free) { const k = ease(3.2); sight.yaw += (goalYaw - sight.yaw) * k; sight.pitch += -sight.pitch * k; }
     v.yaw += (sight.yaw - v.yaw) * ease(16); v.pitch += (sight.pitch - v.pitch) * ease(16);
 
+    if (Math.abs(sight.around - region.around) > 0.001) sight.around = region.around;
     // The flight: from the whole body on the table to this region, which ends upright and close.
     if (model) flight.t = still() ? (zoomed ? 1 : 0) : THREE.MathUtils.clamp(flight.t + (zoomed ? slow : -slow) / 1.7, 0, 1);
     const z = s(flight.t), b = near && model ? model.geo.get(near)!.boundingBox! : null, k = b ? THREE.MathUtils.clamp(0.4 / Math.max(b.max.y - b.min.y, b.max.x - b.min.x), 1, 1.25) : 1;
@@ -170,7 +178,7 @@ export function Dissect({ model, at, region, look, zoomed, open, onOpen, work, o
       // Nothing of the rest of the body stands in front of the region.
       f.updateMatrixWorld();
       spot.set(0, 0, 0).applyMatrix4(f.matrixWorld).applyMatrix4(state.camera.matrixWorldInverse);
-      setClear(spot, face.copy(UP).transformDirection(f.matrixWorld).transformDirection(state.camera.matrixWorldInverse), z > 0.5 && layers ? region.wide * region.scale * grow : 0);
+      setClear(spot, face.copy(UP).transformDirection(f.matrixWorld).transformDirection(state.camera.matrixWorldInverse), z > 0.5 && layers && region.clear ? region.wide * region.scale * grow : 0, region.long * region.scale * grow);
     }
     glow(made.mats.muscle, pulled * 0.4);
     glow(made.mats.faint, pulled * 0.5);

@@ -207,15 +207,15 @@ function App() {
       const t = e.target as HTMLElement;
       if (t.closest("input, select, textarea") || e.metaKey || e.ctrlKey || e.altKey) return;
       if (e.key === "Escape") { setHelp(false); setCredits(false); setAsking(null); return; }
-      if (e.key === "Tab" && t === lab.current) {
-        const list = picks.tabbable(), f = picks.getState().focused, i = (f ? list.indexOf(f) : -1) + (e.shiftKey ? -1 : 1);
-        if (i >= 0 && i < list.length) { e.preventDefault(); picks.focus(list[i]); } else picks.focus(null);
-        return;
-      }
       if (mode === "dissect" && zoomed && !practicing && t === lab.current && (e.key === "Tab" || (e.key === "Enter" && pointed))) {
         if (e.key === "Enter") { const m = region.layers.find((l) => l.id === pointed)?.muscle; if (m && !alone) { e.preventDefault(); lookAt(m); } return; }
         const list = alone ? [] : inSight(region, layers), i = (pointed ? list.indexOf(pointed) : e.shiftKey ? list.length : -1) + (e.shiftKey ? -1 : 1);
         if (i >= 0 && i < list.length) { e.preventDefault(); setPointed(list[i]); } else setPointed(null);
+        return;
+      }
+      if (e.key === "Tab" && t === lab.current) {
+        const list = picks.tabbable(), f = picks.getState().focused, i = (f ? list.indexOf(f) : -1) + (e.shiftKey ? -1 : 1);
+        if (i >= 0 && i < list.length) { e.preventDefault(); picks.focus(list[i]); } else picks.focus(null);
         return;
       }
       if (e.key === "Enter" && picks.getState().focused && t === lab.current) { e.preventDefault(); return picks.activate(picks.getState().focused!); }

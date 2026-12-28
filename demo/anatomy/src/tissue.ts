@@ -71,8 +71,8 @@ export function setMotion(m: Motion | null, t: number, region: Region) {
 const light = { uKey: { value: new THREE.Vector3(-0.45, 0.65, 0.62) }, uFill: { value: new THREE.Vector3(0.7, 0.1, 0.5) } };
 export function setLight(q: THREE.Quaternion) { light.uKey.value.set(-0.45, 0.65, 0.62).applyQuaternion(q); light.uFill.value.set(0.7, 0.1, 0.5).applyQuaternion(q); }
 /** The region, as the camera sees it: its middle, the line it lies along, and how far round that line stays clear (0: nothing is cleared). The rest of the body isn't drawn where it would stand in front. */
-const clear = { uMid: { value: new THREE.Vector3() }, uLine: { value: new THREE.Vector3(0, 1, 0) }, uClear: { value: 0 } };
-export function setClear(mid: THREE.Vector3, line: THREE.Vector3, r: number) { clear.uMid.value.copy(mid); clear.uLine.value.copy(line); clear.uClear.value = r; }
+const clear = { uMid: { value: new THREE.Vector3() }, uLine: { value: new THREE.Vector3(0, 1, 0) }, uClear: { value: 0 }, uLong: { value: 1 } };
+export function setClear(mid: THREE.Vector3, line: THREE.Vector3, r: number, long: number) { clear.uLong.value = long; clear.uMid.value.copy(mid); clear.uLine.value.copy(line); clear.uClear.value = r; }
 
 const VERTEX = `attribute vec2 grain; attribute float ends;
   uniform vec3 uH; uniform vec3 uU; uniform vec3 uN; uniform float uOpen; uniform float uBend; uniform float uBehind; uniform vec4 uRound; uniform float uWay;
@@ -115,17 +115,24 @@ const VERTEX = `attribute vec2 grain; attribute float ends;
     gl_Position.z = far.z / far.w * gl_Position.w;
   }`;
 const FRAGMENT = `varying vec3 vN; varying vec3 vV; varying vec3 vP; varying vec2 vG; varying float vE; uniform float uEnds; uniform float uInside; uniform float uFat;
-  uniform vec3 uKey; uniform vec3 uFill; uniform vec3 uMid; uniform vec3 uLine; uniform float uClear; uniform float uRest; uniform float uGone; uniform float uDim; uniform float uLit;
+  uniform vec3 uKey; uniform vec3 uFill; uniform vec3 uMid; uniform vec3 uLine; uniform float uClear; uniform float uLong; uniform float uRest; uniform float uGone; uniform float uDim; uniform float uLit;
   uniform vec3 uColor; uniform vec3 uTendon; uniform float uFiber; uniform float uGlow; uniform float uWet; uniform float uAlpha;
   float hash(float x) { return fract(sin(x * 127.1) * 43758.5453); }
   float noise(float x) { float i = floor(x), f = fract(x); return mix(hash(i), hash(i + 1.0), f * f * (3.0 - 2.0 * f)); }
   void main() {
-    float gone = uGone;
+    float gone = uGone, shadow = 0.0;
     if (uRest > 0.5 && uClear > 0.0) {
-      // How near this line of sight passes to the region's own line, and how far in front of it this is.
-      vec3 sight = normalize(-vV), side = cross(sight, uLine);
-      float off = abs(dot(uMid, side)) / max(length(side), 0.05);
-      gone = max(gone, smoothstep(uClear * 0.55, uClear * 0.9, -vV.z - uMid.z) * (1.0 - smoothstep(uClear * 1.35, uClear * 1.75, off)));
+      // Where this line of sight passes nearest to the region's own line: how near, how far along it, and how far in front of that this is.
+      vec3 sight = normalize(-vV), from = -vV - uMid;
+      float b = dot(sight, uLine), d = -dot(sight, uMid), e = -dot(uLine, uMid), under = max(1.0 - b * b, 0.02);
+      float s = (b * e - d) / under, t = (e - b * d) / under, off = length(vec2(length(sight * s - uMid - uLine * t), max(abs(t) - uLong, 0.0)));
+      // Round the hips the skin always goes before the cloth over it does, and further out.
+      float hips = uRest < 1.5 && vP.y > -0.066 && vP.y < 0.084 && abs(vP.x) < 0.083 ? 1.0 : 0.0;
+      // The limb itself always stays: only what's clear of its line can go.
+      float away = length(cross(from, uLine));
+      gone = max(gone, smoothstep(uClear * 1.3, uClear * 1.45, s - length(vV) + hips * uClear) * smoothstep(1.05, 1.2, away / uClear + hips) * (1.0 - smoothstep(uClear * 1.15, uClear * 1.2, off - hips * uClear * 0.5)));
+      // The inside of the body is in shadow, except at the region's own edges.
+      if (uRest < 1.5 && !gl_FrontFacing) shadow = smoothstep(1.1, 1.6, away / uClear);
     }
     if (gone > 0.001 && fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) < gone) discard;
     vec3 n = normalize(vN) * (gl_FrontFacing ? 1.0 : -1.0), v = normalize(vV);
@@ -147,6 +154,7 @@ const FRAGMENT = `varying vec3 vN; varying vec3 vV; varying vec3 vP; varying vec
     c += vec3(1.0, 0.94, 0.9) * uWet * (1.0 - 0.7 * uDim) * pow(clamp(dot(n, half_), 0.0, 1.0), 38.0) * (0.75 + streak * uFiber);
     c += vec3(0.05, 0.2, 0.28) * pow(1.0 - facing, 3.0);
     c += uColor * uGlow + base * 0.22 * uEnds * min(1.0, abs(vE));
+    c = mix(c, vec3(0.035, 0.022, 0.018), shadow);
     c = c * (1.0 + 0.45 * uLit) + vec3(1.0, 0.78, 0.36) * uLit * (0.07 + 0.75 * pow(1.0 - facing, 1.8));
     gl_FragColor = vec4(c, uAlpha);
     #include <tonemapping_fragment>
@@ -175,7 +183,7 @@ const LOOKS: Record<Kind, { color: string; tendon?: string; fiber?: number; glow
 export function tissue(kind: Kind, fold: FoldNow = flat()) {
   const l = LOOKS[kind], color = new THREE.Color(l.color), through = (l.alpha ?? 1) < 1, spot = ["origin", "insertion", "place", "chosen"].includes(kind);
   return new THREE.ShaderMaterial({
-    uniforms: { ...fold, ...moves, ...light, ...clear, uRest: { value: kind === "body" || kind === "cloth" ? 1 : 0 }, uGone: { value: 0 }, uDim: { value: 0 }, uLit: { value: 0 }, /** For each turn of a movement: 1 all of it, 0 none, -1 by height. */ uMoves: { value: new THREE.Vector2(-1, -1) }, uColor: { value: color }, uTendon: { value: new THREE.Color(l.tendon ?? l.color) }, uFiber: { value: l.fiber ?? 0 }, uGlow: { value: l.glow ?? 0 }, uEnds: { value: 0 }, uInside: { value: kind === "body" ? 1 : 0 }, uFat: { value: 1 }, uWet: { value: l.wet ?? 0 }, uAlpha: { value: l.alpha ?? 1 } },
+    uniforms: { ...fold, ...moves, ...light, ...clear, uRest: { value: kind === "body" ? 1 : kind === "cloth" ? 2 : 0 }, uGone: { value: 0 }, uDim: { value: 0 }, uLit: { value: 0 }, /** For each turn of a movement: 1 all of it, 0 none, -1 by height. */ uMoves: { value: new THREE.Vector2(-1, -1) }, uColor: { value: color }, uTendon: { value: new THREE.Color(l.tendon ?? l.color) }, uFiber: { value: l.fiber ?? 0 }, uGlow: { value: l.glow ?? 0 }, uEnds: { value: 0 }, uInside: { value: kind === "body" ? 1 : 0 }, uFat: { value: 1 }, uWet: { value: l.wet ?? 0 }, uAlpha: { value: l.alpha ?? 1 } },
     vertexShader: VERTEX, fragmentShader: FRAGMENT, side: THREE.DoubleSide, toneMapped: false, transparent: true, forceSinglePass: true, depthWrite: !through,
     polygonOffset: spot, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
   });

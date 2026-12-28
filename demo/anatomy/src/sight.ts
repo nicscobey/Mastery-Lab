@@ -13,12 +13,14 @@ export const sight = {
   /** The student has moved it: it stays there until the next layer, or "Best view". */
   free: false,
   holding: false,
+  /** How far round this region the view goes. */
+  around: 1.2,
 };
-const AROUND = 1.2, TO_FEET = -0.5, TO_HEAD = 0.8;
+const TO_HEAD = -0.5, TO_FEET = 0.55;
 export function move(yaw: number, pitch: number) {
   sight.free = true;
-  sight.yaw = THREE.MathUtils.clamp(sight.yaw + yaw, -AROUND, AROUND);
-  sight.pitch = THREE.MathUtils.clamp(sight.pitch + pitch, TO_FEET, TO_HEAD);
+  sight.yaw = THREE.MathUtils.clamp(sight.yaw + yaw, -sight.around, sight.around);
+  sight.pitch = THREE.MathUtils.clamp(sight.pitch + pitch, TO_HEAD, TO_FEET);
 }
 export const bestView = () => { sight.free = false; };
 /** Dragging anything that isn't the gold handle. */
