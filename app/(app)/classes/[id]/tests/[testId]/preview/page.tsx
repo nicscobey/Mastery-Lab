@@ -23,7 +23,7 @@ export const metadata: Metadata = {
 // saved and nothing is reported.
 export default function TestPreviewPage({ params }: PageProps<"/classes/[id]/tests/[testId]/preview">) {
   return (
-    <main className="mx-auto max-w-5xl px-4 pb-8 sm:px-6 lg:px-10 lg:pb-10">
+    <main data-fills-screen className="mx-auto max-w-5xl px-4 pb-8 sm:px-6 lg:px-10 lg:pb-10">
       <Suspense fallback={<ClassSkeleton />}>
         {params.then(({ id, testId }) => (
           <Preview courseId={id} testId={testId} />

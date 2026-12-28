@@ -52,7 +52,7 @@ test.describe("a teacher with classes", () => {
     await page.goto(`/question-bank/import?class=${chem.id}`);
     await expect(page).toHaveURL(`/classes/${chem.id}/skills/import`);
     await expect(page.getByRole("heading", { level: 1 })).toHaveText("Import from Canvas");
-    await expect(page.getByRole("main").getByRole("link", { name: chem.name })).toHaveAttribute("href", `/classes/${chem.id}/units`);
+    await expect(page.getByTestId("way-back").filter({ visible: true })).toHaveAttribute("href", `/classes/${chem.id}/units`);
   });
 });
 

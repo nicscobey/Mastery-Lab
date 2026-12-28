@@ -1,3 +1,5 @@
+import { skillPath } from "@/lib/paths";
+import { WayBack } from "@/app/ui/way";
 import { PageTop } from "@/app/ui/page-top";
 import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
@@ -19,6 +21,11 @@ export default function EditSkillPage({ params }: PageProps<"/classes/[id]/skill
   return (
     <main className="mx-auto max-w-xl px-4 pb-8 sm:px-6 lg:px-10 lg:pb-10">
       <PageTop>
+        <Suspense fallback={<div className="way-back" />}>
+          {params.then(({ id, skillId }) => (
+            <WayBack href={skillPath(id, skillId)} label="Skill" />
+          ))}
+        </Suspense>
         <h1 className="page-title">Edit skill</h1>
         <p className="mt-2 text-slate-600">
           These are labels only; changing them doesn&rsquo;t affect any progress or grades.

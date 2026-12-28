@@ -15,7 +15,7 @@ export const metadata: Metadata = {
 // also offers that period's reference sheets, and Exit goes back there.
 export default function PracticePreviewPage({ params, searchParams }: PageProps<"/classes/[id]/practice/[reviewId]/preview">) {
   return (
-    <main className="mx-auto max-w-3xl px-4 pb-8 sm:px-6 lg:px-10 lg:pb-10">
+    <main data-fills-screen className="mx-auto max-w-3xl px-4 pb-8 sm:px-6 lg:px-10 lg:pb-10">
       <Suspense fallback={<PageSkeleton />}>
         {Promise.all([params, searchParams]).then(([{ id, reviewId }, query]) => (
           <Preview

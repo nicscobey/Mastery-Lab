@@ -44,6 +44,15 @@ Branch `investigation-lab`, on `claude/library-test-drafts`. Review and hand tes
 - Students pick the tests, rule substances out, and write a proof. It works on a phone.
 - You read the proof (2 of the 10 points). Needs grading lists the ones waiting.
 
+# Finding your way (Dec 28, 2026): not live
+
+Branch `claude/wayfinding`, on `claude/library-test-drafts`. How it works:
+`docs/wayfinding-design.md`. Review and hand test: `docs/review/wayfinding.md`. No migration.
+
+- A class's tabs are on every page in it, and one link goes back to the page you came from,
+  where you were on it.
+- Headings, browser tabs and the menu agree, and the menu has a Recent list.
+
 # Test drafts in the library (Dec 28, 2026): not live
 
 Branch `claude/library-test-drafts`, with `claude/live-site-fixes-7` to `-10` merged in. Review and hand

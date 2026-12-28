@@ -1,8 +1,8 @@
+import { WayBack } from "@/app/ui/way";
 import type { Metadata } from "next";
-import Link from "next/link";
 import { Suspense } from "react";
 import { ImportObservers } from "@/app/ui/observers/import-list";
-import { PageSkeleton, PageTop, backLinkClass } from "@/app/ui/page-top";
+import { PageSkeleton, PageTop } from "@/app/ui/page-top";
 import { requireOffice } from "@/lib/auth";
 import { getOfficeObservers, getOfficeStudents, getSchoolOffice } from "@/lib/observers-data";
 import { OBSERVERS } from "@/lib/paths";
@@ -25,9 +25,7 @@ async function Import() {
   return (
     <>
       <PageTop className="print:hidden">
-        <Link href={OBSERVERS} className={backLinkClass}>
-          ← Observers
-        </Link>
+        <WayBack href={OBSERVERS} label="Observers" />
         <h1 className="page-title">Add many from a list</h1>
         <p className="mt-1 text-sm text-slate-600">
           A spreadsheet saved as a .csv, with each student’s school email, the observer’s name, the observer’s email and who they are (parent, guardian or tutor). One line for each student and observer.

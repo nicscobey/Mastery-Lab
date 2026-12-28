@@ -1,6 +1,6 @@
-import { PageTop, backLinkClass, PageSkeleton } from "@/app/ui/page-top";
+import { WayBack } from "@/app/ui/way";
+import { PageTop, PageSkeleton } from "@/app/ui/page-top";
 import type { Metadata } from "next";
-import Link from "next/link";
 import { Suspense } from "react";
 import { SchoolCalendarSetup, SchoolCalendarView } from "@/app/ui/school-calendar";
 import { requireTeacher } from "@/lib/auth";
@@ -33,10 +33,8 @@ async function Calendar({ year }: { year?: string }) {
   return (
     <>
       <PageTop>
-        <Link href="/profile" className={backLinkClass}>
-          ← Profile
-        </Link>
-        <h1 className="mt-1 page-title">School calendar {page.schoolYear}</h1>
+        <WayBack href="/profile" label="Profile" />
+        <h1 className="page-title">School calendar {page.schoolYear}</h1>
       </PageTop>
       {page.calendar ? (
         <SchoolCalendarView page={page} calendar={page.calendar} today={today} />

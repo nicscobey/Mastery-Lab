@@ -1,7 +1,7 @@
-import { PageTop, backLinkClass } from "@/app/ui/page-top";
+import Link from "next/link";
+import { PageTop } from "@/app/ui/page-top";
 import "katex/dist/katex.min.css";
 import type { Metadata } from "next";
-import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { Suspense } from "react";
 import { ClassHeader, ClassSkeleton } from "@/app/ui/class-header";
@@ -51,8 +51,8 @@ async function SyllabusTab({ id, preview }: { id: string; preview: boolean }) {
       return (
         <>
           <PageTop className="print:hidden">
-            <Link href={classSyllabusPath(id)} className={backLinkClass}>
-              &larr; Back to editing
+            <Link href={classSyllabusPath(id)} className="way-back">
+              ← Back to editing
             </Link>
             <p className="page-title">{content.course.name}</p>
           </PageTop>

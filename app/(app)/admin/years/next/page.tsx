@@ -1,9 +1,9 @@
+import { WayBack } from "@/app/ui/way";
 import type { Metadata } from "next";
-import Link from "next/link";
 import { Suspense } from "react";
 import { NextYearForm, type NextYearStart } from "@/app/ui/admin-next-year";
 import { requireAdmin } from "@/app/ui/admin-top";
-import { PageSkeleton, PageTop, backLinkClass } from "@/app/ui/page-top";
+import { PageSkeleton, PageTop } from "@/app/ui/page-top";
 import { formatSchoolYear } from "@/lib/school-year";
 import { laterDates, yearAfter } from "@/lib/school-years";
 import { getSchoolYears } from "@/lib/school-years-data";
@@ -43,9 +43,7 @@ async function NextYear() {
   return (
     <>
       <PageTop>
-        <Link href="/admin/years" className={backLinkClass}>
-          ← School years
-        </Link>
+        <WayBack href="/admin/years" label="School years" />
         <h1 className="page-title">Set up {formatSchoolYear(year)}</h1>
       </PageTop>
       <NextYearForm year={year} terms={(found?.dates ? found : thisYear)?.terms ?? "semesters"} start={startFrom(next, now)} thisYear={current} classes={thisYear?.classes ?? 0} />

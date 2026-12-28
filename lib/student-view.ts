@@ -74,6 +74,29 @@ export function viewFrom(all: Cookie[]): StudentView | null {
 /** Supabase's cookie settings for whoever this browser is now: undefined is the person's own sign-in. */
 export const authCookieFor = (all: Cookie[]) => (viewFrom(all) ? { name: TEST_AUTH_COOKIE } : undefined);
 
+/**
+ * Whose sign-in this browser has right now, read from its cookies: another tab
+ * can change it while a page stays open. Null when there's none, or it can't be
+ * read. Only for the browser's own upkeep: it isn't checked, so it proves nothing.
+ */
+export function signedInAs(all: Cookie[]): string | null {
+  const mine = viewFrom(all) ? isTestAuth : (name: string) => /^sb-.+-auth-token(\.\d+)?$/.test(name);
+  const part = (name: string) => Number(/\.(\d+)$/.exec(name)?.[1] ?? 0);
+  const text = all
+    .filter((c) => mine(c.name))
+    .sort((a, b) => part(a.name) - part(b.name))
+    .map((c) => c.value)
+    .join("");
+  const plain = (value: string) => atob(value.replaceAll("-", "+").replaceAll("_", "/"));
+  try {
+    const session = JSON.parse(text.startsWith("base64-") ? plain(text.slice(7)) : (tryDecode(text) ?? "")) as { access_token: string };
+    const { sub } = JSON.parse(plain(session.access_token.split(".")[1])) as { sub?: unknown };
+    return typeof sub === "string" ? sub : null;
+  } catch {
+    return null;
+  }
+}
+
 /** document.cookie as name and value pairs. */
 export const parseCookies = (text: string): Cookie[] =>
   text.split("; ").flatMap((pair) => {

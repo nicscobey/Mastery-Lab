@@ -1,4 +1,5 @@
 import { isReadLab } from "@/lib/labs/read";
+import { WayBack } from "@/app/ui/way";
 import { getStudentNotes } from "@/lib/student-notes-data";
 import { whoSeesShared } from "@/lib/student-notes";
 import { getClassTeachers } from "@/lib/class-staff-data";
@@ -30,7 +31,7 @@ import { formatScore, labStatusText } from "@/lib/lab-grades";
 import { toTerm, type Term } from "@/lib/semesters";
 import { getStudentClassGrade } from "@/lib/class-grade-data";
 import { reportHref } from "@/lib/labs/registry";
-import { classPath, classStudentsPath, labActivityPath, practiceStudentPath, studentPath } from "@/lib/paths";
+import { classStudentsPath, labActivityPath, practiceStudentPath, studentPath } from "@/lib/paths";
 import { markHelped } from "@/lib/student-actions";
 import { SKILL_STATUS_LABEL, lastAnswersLabel, neighbors } from "@/lib/student-labels";
 import { getClassStudent, type StudentSkillRow, type StudentWorkItem } from "@/lib/students";
@@ -113,17 +114,7 @@ async function Student({
   return (
     <div className="space-y-6">
       <PageTop>
-        <nav aria-label="Breadcrumb" className="text-sm text-slate-500">
-          <Link href={classPath(courseId)} className="font-medium text-slate-600 hover:text-slate-900">
-            {content.course.name}
-          </Link>
-          {" / "}
-          <Link href={classStudentsPath(courseId, scope)} className="font-medium text-slate-600 hover:text-slate-900">
-            Students
-          </Link>
-          {" / "}
-          <span className="text-slate-700">{student.name}</span>
-        </nav>
+        <WayBack href={classStudentsPath(courseId, scope)} label="Students" />
 
         <header className="flex flex-wrap items-end justify-between gap-4">
           <div className="min-w-0">
@@ -137,7 +128,7 @@ async function Student({
               <RelativeDay value={student.lastActiveAt} lowercase />
             </p>
           </div>
-          <div className="flex flex-wrap gap-2">
+          <div className="flex flex-wrap gap-2" data-way="same">
             <SeeAsStudent />
             {previous ? (
               <Link href={href(previous.studentId)} className={secondaryButtonClass}>

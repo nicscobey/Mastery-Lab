@@ -7,7 +7,7 @@ import { authFile, seed } from "./seed-data";
 // 1. A new hand-in starts hidden on the Units board, with the Hand-in tag; its
 //    eye shows it to every period, and Hand-ins in Materials lists it.
 // 2. The student (Period 2) finds it in its unit on the class page, opens it
-//    and sees "← <unit>" back to it.
+//    and gets back to the page they came from.
 // 3. The unit's eye hides the unit: the student no longer sees the hand-in,
 //    nor opens it by its link. Shown again, it's back.
 // Lane b.
@@ -85,7 +85,11 @@ test("2. the student finds it in its unit and gets back to the unit from it", as
   await link.click();
   await expect(student.getByRole("heading", { level: 1, name: title(browserName) })).toBeVisible();
   studentUrl = new URL(student.url()).pathname;
-  await expect(student.getByTestId("item-unit-link")).toContainText(unitName(browserName));
+  // The page they came from, with the unit still open.
+  await student.getByTestId("item-unit-link").filter({ visible: true }).click();
+  await expect(student).toHaveURL(new RegExp(`/classes/${chem.id}/work`));
+  await expect(group).toHaveAttribute("open", "");
+  await expect(link).toBeVisible();
   await context.close();
 });
 

@@ -119,6 +119,7 @@ export const SPEC_PAGES = {
   '88-shows-sooner': ['classes/*/units/**'],
   '90-materials.both': ['', 'login', 'classes/*/materials/**', 'classes/*/units/**', 'classes/*/hand-ins/*/**', 'classes/*/resources/*/**', 'classes/*/settings/**', 'classes/*/practice/**', 'api/find/**', 'api/student-view/**'],
   '94-units-drag.both': ['classes/*/units/**'],
+  '96-wayfinding.both': ['', 'login', 'needs-attention', 'classes/*/**', 'hand-ins/*/**', 'tests/*', 'family/**', 'profile'],
   '97-library.both': ['', 'login', 'library/**', 'classes/*/units/**', 'classes/*/materials/**', 'labs/*'],
   '97-library-tests.both': ['login', 'library/**', 'classes/*/units/**', 'classes/*/tests/**', 'classes/*/skills/*/questions/**', 'classes/*/practice/*/preview', 'tests/*'],
   '99-lessons': ['', 'classes/*/units/**', 'classes/*/materials/**', 'classes/*/labs/*/**', 'classes/*/grades/**', 'labs/**'],

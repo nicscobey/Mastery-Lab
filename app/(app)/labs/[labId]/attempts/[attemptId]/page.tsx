@@ -1,11 +1,13 @@
+import { WayBack } from "@/app/ui/way";
 import { PageTop, PageSkeleton } from "@/app/ui/page-top";
 import type { Metadata } from "next";
-import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense, type ReactNode } from "react";
 import { Card } from "@/app/ui/card";
 import { LocalTime } from "@/app/ui/local-time";
 import { FreePlayResults, Report } from "@/app/ui/labs/titration/lab-report";
+import { ClassStripPlace } from "@/app/ui/class-strip";
+import { ReportStrip } from "@/app/ui/class-strip-for";
 import { requireUser } from "@/lib/auth";
 import { DensityReport } from "@/app/ui/labs/density/density-report";
 import { getDensityAttempt } from "@/lib/density-attempt-actions";
@@ -30,37 +32,42 @@ export const metadata: Metadata = {
 // A lesson's is its score page (app/ui/lessons/lesson-score.tsx).
 export default function LabReportPage({ params, searchParams }: PageProps<"/labs/[labId]/attempts/[attemptId]">) {
   return (
-    <Suspense
-      fallback={
-        <main className="mx-auto max-w-6xl px-4 pb-8 sm:px-6 lg:px-10 lg:pb-10">
-          <PageSkeleton />
-        </main>
-      }
-    >
-      {Promise.all([params, searchParams]).then(async ([{ labId, attemptId }, query]) => {
-        const lesson = getLesson(labId);
-        if (labId === JAR) {
+    <>
+      <Suspense fallback={<ClassStripPlace />}>{params.then(({ attemptId }) => (
+        <ReportStrip attemptId={attemptId} />
+      ))}</Suspense>
+      <Suspense
+        fallback={
+          <main className="mx-auto max-w-6xl px-4 pb-8 sm:px-6 lg:px-10 lg:pb-10">
+            <PageSkeleton />
+          </main>
+        }
+      >
+        {Promise.all([params, searchParams]).then(async ([{ labId, attemptId }, query]) => {
+          const lesson = getLesson(labId);
+          if (labId === JAR) {
+            return (
+              <main className="mx-auto max-w-6xl px-4 pb-8 sm:px-6 lg:px-10 lg:pb-10">
+                <InvestigationAttempt attemptId={attemptId} />
+              </main>
+            );
+          }
+          if (!lesson) {
+            return (
+              <main className="mx-auto max-w-3xl px-4 pb-8 sm:px-6 lg:px-10 lg:pb-10">
+                <AttemptReport labId={labId} attemptId={attemptId} />
+              </main>
+            );
+          }
+          const practiced = typeof query.practiced === "string" ? query.practiced.split(",").filter(Boolean) : [];
           return (
             <main className="mx-auto max-w-6xl px-4 pb-8 sm:px-6 lg:px-10 lg:pb-10">
-              <InvestigationAttempt attemptId={attemptId} />
+              <LessonScorePage lesson={lesson} attemptId={attemptId} practiced={practiced} user={await requireUser()} />
             </main>
           );
-        }
-        if (!lesson) {
-          return (
-            <main className="mx-auto max-w-3xl px-4 pb-8 sm:px-6 lg:px-10 lg:pb-10">
-              <AttemptReport labId={labId} attemptId={attemptId} />
-            </main>
-          );
-        }
-        const practiced = typeof query.practiced === "string" ? query.practiced.split(",").filter(Boolean) : [];
-        return (
-          <main className="mx-auto max-w-6xl px-4 pb-8 sm:px-6 lg:px-10 lg:pb-10">
-            <LessonScorePage lesson={lesson} attemptId={attemptId} practiced={practiced} user={await requireUser()} />
-          </main>
-        );
-      })}
-    </Suspense>
+        })}
+      </Suspense>
+    </>
   );
 }
 
@@ -100,10 +107,8 @@ async function AttemptReport({ labId, attemptId }: { labId: string; attemptId: s
   return (
     <>
       <PageTop>
-        <Link href={back.href} className="text-sm font-medium text-slate-600 hover:text-slate-900" data-testid="report-back">
-          &larr; {back.text}
-        </Link>
-        <h1 className="mt-1 page-title">
+        <WayBack href={back.href} label={back.text} testId="report-back" />
+        <h1 className="page-title">
           {studentName ? `${studentName}: ` : ""}
           {lab.name}
         </h1>

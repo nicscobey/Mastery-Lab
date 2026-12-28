@@ -233,7 +233,7 @@ test("4. Home: one student at a time, plain who it is, and how to change", async
   // Inside a class: whose it is, and the way back.
   await page.goto(`/family/${f.student.id}/classes/${f.courseId}`);
   await expect(strip(page).getByRole("link", { name: /Kim Park/ })).toContainText("Viewing now");
-  await expect(page.getByRole("link", { name: "← Kim Park" })).toBeVisible();
+  await expect(page.getByTestId("way-back").filter({ visible: true })).toHaveText(/^← /);
   await shot(page, "class");
   await onPhone(page, "class");
   // The addresses from before.

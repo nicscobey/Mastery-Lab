@@ -1,3 +1,6 @@
+import { ItemStrip } from "@/app/ui/class-strip-for";
+import { ClassStripPlace } from "@/app/ui/class-strip";
+import { WayBack } from "@/app/ui/way";
 import { PageTop, PageSkeleton } from "@/app/ui/page-top";
 import "katex/dist/katex.min.css";
 import type { Metadata } from "next";
@@ -29,9 +32,14 @@ const CONTENTS_FROM = 3;
 // as a preview, with a way back to editing.
 export default function ReadResourcePage({ params }: PageProps<"/resources/[resourceId]">) {
   return (
-    <main className="mx-auto max-w-3xl px-4 pb-8 sm:px-6 lg:pb-10 print:max-w-none print:p-0">
-      <Suspense fallback={<PageSkeleton />}>{params.then(({ resourceId }) => <Read resourceId={resourceId} />)}</Suspense>
-    </main>
+    <>
+      <Suspense fallback={<ClassStripPlace />}>{params.then(({ resourceId }) => (
+        <ItemStrip kind="resource" id={resourceId} />
+      ))}</Suspense>
+      <main className="mx-auto max-w-3xl px-4 pb-8 sm:px-6 lg:pb-10 print:max-w-none print:p-0">
+        <Suspense fallback={<PageSkeleton />}>{params.then(({ resourceId }) => <Read resourceId={resourceId} />)}</Suspense>
+      </main>
+    </>
   );
 }
 
@@ -50,24 +58,7 @@ async function Read({ resourceId }: { resourceId: string }) {
       {!r.isTeacher && <MarkOpened resourceId={r.id} />}
       <PageTop>
         <header className="space-y-1">
-          {!r.isTeacher && <UnitBackLink here={{ kind: "resource", id: r.id }} />}
-          <nav aria-label="Breadcrumb" className="text-sm text-slate-600 print:hidden">
-            <Link href="/" className="font-medium hover:text-slate-900">
-              Home
-            </Link>
-            {r.courseName && (
-              <>
-                <span aria-hidden> / </span>
-                <span>{r.courseName}</span>
-              </>
-            )}
-            {r.unitTitle && (
-              <>
-                <span aria-hidden> / </span>
-                <span>{r.unitTitle}</span>
-              </>
-            )}
-          </nav>
+          {r.isTeacher ? <WayBack href={resourcePath(r.courseId, r.id)} label="Editing" /> : <UnitBackLink here={{ kind: "resource", id: r.id }} />}
           <div className="flex flex-wrap items-start justify-between gap-3">
             <h1 className="page-title" data-testid="resource-read-title">
               {r.title}

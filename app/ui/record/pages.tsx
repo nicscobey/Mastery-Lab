@@ -1,7 +1,7 @@
-import Link from "next/link";
+import { WayBack } from "@/app/ui/way";
 import { notFound } from "next/navigation";
 import { ObservedSubPage } from "@/app/ui/observers/observed-page";
-import { PageTop, backLinkClass } from "@/app/ui/page-top";
+import { PageTop } from "@/app/ui/page-top";
 import { AttendanceDates, ConductDates } from "@/app/ui/record/dates";
 import { RecordFrom } from "@/app/ui/record/record-note";
 import { requireUser } from "@/lib/auth";
@@ -75,9 +75,7 @@ export async function MyRecordPage({ kind, search }: { kind: Kind; search: Searc
   return (
     <div data-testid="my-record">
       <PageTop>
-        <Link href="/" className={backLinkClass}>
-          ← Home
-        </Link>
+        <WayBack href="/" label="Home" />
         <h1 className="page-title">My {titles[kind]}</h1>
         <p className="mt-1 text-sm text-slate-600">
           <Say r={r} kind={kind} />

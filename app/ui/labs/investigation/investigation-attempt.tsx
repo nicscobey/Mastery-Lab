@@ -1,7 +1,7 @@
-import Link from "next/link";
 import { notFound } from "next/navigation";
 import { LocalTime } from "@/app/ui/local-time";
 import { PageTop } from "@/app/ui/page-top";
+import { WayBack } from "@/app/ui/way";
 import { requireUser } from "@/lib/auth";
 import { getInvestigation } from "@/lib/investigation-attempt-actions";
 import { attemptPlace } from "@/lib/labs/attempt-place";
@@ -33,10 +33,8 @@ export async function InvestigationAttempt({ attemptId }: { attemptId: string })
   return (
     <>
       <PageTop>
-        <Link href={back.href} className="text-sm font-medium text-slate-600 hover:text-slate-900" data-testid="report-back">
-          &larr; {back.text}
-        </Link>
-        <h1 className="mt-1 page-title">
+        <WayBack href={back.href} label={back.text} testId="report-back" />
+        <h1 className="page-title">
           {studentName ? `${studentName}: ` : ""}
           {lab.name}
         </h1>

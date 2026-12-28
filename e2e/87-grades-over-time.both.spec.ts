@@ -51,7 +51,7 @@ test("a student: one class on its Grades tab, then every class on one graph", as
   await graph(page).getByRole("link", { name: "See all my classes on one graph" }).click();
   await expect(page.getByRole("heading", { level: 1, name: "My grades over time" })).toBeVisible();
   await settled(page);
-  await expect(page.getByRole("link", { name: "← Spanish 2 grades" })).toHaveAttribute("href", `/classes/${made.spanishId}/grades`);
+  await expect(page.getByTestId("way-back").filter({ visible: true })).toHaveText(/^← Grades/);
   await expect(graph(page).getByTestId("graph-row")).toHaveCount(3);
   await expect(graph(page).locator("[data-line]")).toHaveCount(2);
   await expect(row(page, "Art")).toContainText("3 scores so far. The line starts at 5.");

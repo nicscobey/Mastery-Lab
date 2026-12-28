@@ -212,12 +212,12 @@ test("7. deleting a unit asks where its things go", async () => {
 
 test("8. a thing's own page says which unit it's in, and changes it", async () => {
   await row("Acid–base titration").getByRole("link", { name: "Acid–base titration" }).click();
-  await expect(page.getByRole("navigation", { name: "Breadcrumb" }).filter({ visible: true }).getByRole("link", { name: "Materials" })).toBeVisible();
+  await expect(page.getByTestId("way-back").filter({ visible: true })).toHaveText("← Materials");
   const box = page.getByTestId("unit-box").filter({ visible: true });
   await expect(box.locator("option:checked")).toHaveText("No unit");
   await box.selectOption({ label: "Unit 4: Chemical Composition" });
   await expect(page.getByText("Moved", { exact: true })).toBeVisible();
-  await expect(page.getByRole("navigation", { name: "Breadcrumb" }).filter({ visible: true }).getByRole("link", { name: "Units" })).toBeVisible();
+  await expect(page.getByTestId("way-back").filter({ visible: true })).toHaveText("← Materials");
   await shot("item-page");
   await page.goto(url("/materials"));
   await row("Molar mass hand-in").getByRole("link").click();
@@ -348,7 +348,7 @@ test("13. an earlier year's closed class: Find says which year, and Materials on
   await finder().fill("density");
   await found("Density of sand practice").getByRole("link").click();
   await expect(page).toHaveURL(new RegExp(`/classes/${c.closedId}/practice/`));
-  await expect(page.getByRole("navigation", { name: "Breadcrumb" }).filter({ visible: true })).toContainText("Materials");
+  await expect(page.getByTestId("way-back").filter({ visible: true })).toHaveText("← Materials");
   await expect(page.getByTestId("unit-box").filter({ visible: true })).toHaveCount(0);
 });
 

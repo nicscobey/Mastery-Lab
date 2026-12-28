@@ -87,9 +87,8 @@ async function ClassLab({ courseId, activityId, periodId, tab: asked }: { course
   return (
     <ToastProvider>
       <PageTop>
-        <ClassCrumbs content={content} unitId={lab.unitId} item={{ id: lab.activityId, refId: lab.activityId, kind: "lab", title: name }} archived={lab.archived} here={name} />
-
-        <div className="mt-4 flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+        <ClassCrumbs content={content} unitId={lab.unitId} item={{ id: lab.activityId, refId: lab.activityId, kind: "lab", title: name }} archived={lab.archived} />
+        <div className="mt-1 flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-3">
               <KindTag kind={what} />
