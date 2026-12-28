@@ -35,6 +35,10 @@ Not live. Needs a "deploy".
 - adds the five labs to the list of labs that can be added and started;
 - a dissection has no hidden value to draw (as for lessons).
 
+Both functions it replaces are built on the investigation lab's
+(`20271214170000`), so that migration must be in the database first. Without
+it, starting "The unlabeled jar" would fail.
+
 No table, column, grant or stored score changes. **The database can go live
 before the code.** Spot check after it:
 
@@ -45,6 +49,10 @@ select private.lab_is_available('dissection-arm') as open, private.lab_is_availa
 
 ## Decisions
 
+- Joined with the next release (`claude/next-release`, 4f08e528). A student who
+  gets signed out signs in again on the same page, as in the other labs.
+- Each region has a page in the teacher library, under Biology, Muscles. Every
+  muscle's name finds its region. Biology classes now get suggestions there.
 - Her leg muscles are fitted to her body like her arms, and not taken from the
   University of Denver scans: those have no tendons, so students couldn't see
   where the muscles end (`docs/labs/anatomy-models.md`).

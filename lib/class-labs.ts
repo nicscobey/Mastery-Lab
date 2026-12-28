@@ -148,3 +148,10 @@ export async function getClassLab(content: ClassWork, activityId: string, period
     results,
   };
 }
+
+/** Which lab an activity is, or null. */
+export async function getActivityLabId(activityId: string): Promise<string | null> {
+  const supabase = await createClient();
+  const { data } = await supabase.from("activities").select("lab_id").eq("id", activityId).maybeSingle();
+  return (data?.lab_id as string | null | undefined) ?? null;
+}

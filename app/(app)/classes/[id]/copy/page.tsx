@@ -1,15 +1,14 @@
+import { WayBack } from "@/app/ui/way";
 import type { Metadata } from "next";
-import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { CopyInForm } from "@/app/ui/copy-in";
-import { PageSkeleton, PageTop, backLinkClass } from "@/app/ui/page-top";
+import { PageSkeleton, PageTop } from "@/app/ui/page-top";
 import { requireClassTeacher } from "@/lib/class-access";
 import { getClassFrame } from "@/lib/class-content";
 import { sortSources } from "@/lib/class-copy";
 import { getClassYears, getCopyChoices } from "@/lib/class-copy-data";
 import { classUnitsPath } from "@/lib/paths";
-import { formatSchoolYear } from "@/lib/school-year";
 
 export const metadata: Metadata = {
   title: "Copy in a past class",
@@ -37,9 +36,7 @@ async function CopyIn({ courseId, from, unit }: { courseId: string; from: string
   return (
     <>
       <PageTop>
-        <Link href={classUnitsPath(courseId)} className={backLinkClass}>
-          ← {name}, {formatSchoolYear(schoolYear)}
-        </Link>
+        <WayBack href={classUnitsPath(courseId)} label="Units" />
         <h1 className="page-title">Copy in a past class</h1>
       </PageTop>
       <CopyInForm course={{ id: courseId, name, schoolYear, empty: years.empty.includes(courseId) }} sources={sortSources(classes, name)} from={from} unit={unit} />

@@ -1,3 +1,4 @@
+import { WayBack } from "@/app/ui/way";
 import { EditorsOnly } from "@/app/ui/class-role";
 import { SeeAsStudent } from "@/app/ui/see-as-student";
 import { PageTop } from "@/app/ui/page-top";
@@ -21,7 +22,7 @@ import { WaiveLate } from "@/app/ui/waive-late";
 import { requireClassTeacher } from "@/lib/class-access";
 import { getClassWork } from "@/lib/class-content";
 import { ToGradeCount } from "@/app/ui/to-grade-count";
-import { classPath, studentPath, testGradePath, testPaperPath, testPath, testWrongAnswersPath } from "@/lib/paths";
+import { studentPath, testGradePath, testPaperPath, testPath, testWrongAnswersPath } from "@/lib/paths";
 import { deductionLabel } from "@/lib/late-policy";
 import { pts } from "@/lib/after-score";
 import { setPracticeMissed } from "@/lib/assessment-actions";
@@ -86,19 +87,8 @@ async function Results({ courseId, testId, periodId }: { courseId: string; testI
   return (
     <ToastProvider>
       <PageTop>
-        <nav aria-label="Breadcrumb" className="flex flex-wrap items-center gap-1.5 text-sm text-slate-600">
-          <Link href={classPath(courseId)} className="font-medium hover:text-slate-900">
-            {content.course.name}
-          </Link>
-          <span aria-hidden>/</span>
-          <Link href={testPath(courseId, testId)} className="font-medium hover:text-slate-900">
-            {test.title}
-          </Link>
-          <span aria-hidden>/</span>
-          <span className="text-slate-900">{results.periodLabel}</span>
-        </nav>
-
-        <div className="mt-4 flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+        <WayBack href={testPath(courseId, testId)} label={test.title} />
+        <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
           <div>
             <h1 className="page-title">
               {test.title}: {results.periodLabel}

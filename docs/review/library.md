@@ -83,6 +83,44 @@ Hand test:
    **Preview as student**.
 3. In the library, type `balancing exit ticket`. The check comes up. Read its questions.
 
+## Test drafts
+
+**Not live.** It needs Nic's yes to going live.
+
+Branch `claude/library-test-drafts`, on `claude/live-site-fixes-7` (`daa79647`, on main
+`8ff8c112`), so it holds those fixes too. How: `docs/library-design.md` §8. Nic said yes
+to the drawings and the 78 questions on Dec 27.
+
+- Mole ratios and Balancing equations each have a test in the library. Adding it makes
+  a hidden 10-question draft, or puts the questions in a draft the teacher has started.
+- The teacher reads the questions before the test can be assigned.
+- One migration, `20271214150000`: two tables (`private.library_tests`,
+  `private.library_tests_added`), two columns (`assessments.library_unread`,
+  `questions.library_key`), three triggers, six new functions (`library_test_content`,
+  `add_library_test`, `draw_library_question`, `swap_library_question`,
+  `confirm_library_questions`, `undo_library_test`) and private ones. **Two existing
+  functions changed, `library_question_parts` and `library_check_state`**: they leave
+  the new columns out, so Undo for practice and checks works as before.
+- **Order: the migration, then the questions' SQL file (`library-tests.sql`, not in this
+  repository), then the app.**
+- Decisions to look at: a point a question and 30 minutes; the teacher's own questions
+  can be edited only after ours are read; tests are never offered when a lesson is added.
+- Tables inside questions, everywhere: on a phone, a word or formula in a narrow cell is
+  no longer cut in two. The table scrolls sideways instead, also in tests, students' answers,
+  grading and videos, where a wide one used to run off the edge.
+- Checks: `supabase/tests/library-tests.test.mjs`, `lib/test/library.test.ts`, and
+  `e2e/97-library-tests.both.spec.ts` in Chromium and WebKit.
+
+Hand test:
+
+1. In the library, type `balancing test`. Open the one result. Does "What it asks" tell
+   you enough to know if it fits?
+2. Add it to a class. In Units, it's hidden and says "10 questions to check".
+3. Open it. Read the questions, swap one, and use − and + on a skill. **Assign** is off.
+4. Choose **The questions look good**. Now **Assign** works, and it's an ordinary test.
+5. Start a test of your own with one question. Add the **Mole ratios** test and pick your
+   draft under "Put the questions in". Yours is still there, first.
+
 ## Added once, even from two pages (live since Dec 27, `66317962`)
 
 Branch `claude/library-add-once`, on `claude/live-site-release-4` (`210d25a3`).

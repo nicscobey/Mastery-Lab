@@ -83,14 +83,14 @@ test("2. turning off sign-in ends it everywhere, and back on lets them in", asyn
   const kim = await another(browser, f.student.email);
   await signIn(page, f.admin.email);
   await openPerson(page, "Kim Park");
-  // The way back starts over; the browser's Back keeps the search.
+  // The browser's Back and the way back both keep the search.
   await page.goBack();
   await expect(page.getByRole("searchbox", { name: "Find a person" })).toHaveValue(tag);
   await expect(page.getByTestId("people-count")).toHaveText(/ matches$/);
   await page.getByTestId("people").getByRole("link", { name: "Kim Park" }).click();
   await page.getByRole("link", { name: "← People" }).click();
-  await expect(page.getByRole("searchbox", { name: "Find a person" })).toHaveValue("");
-  await expect(page.getByTestId("people-count")).toHaveText(/ people$/);
+  await expect(page.getByRole("searchbox", { name: "Find a person" })).toHaveValue(tag);
+  await expect(page.getByTestId("people-count")).toHaveText(/ matches$/);
   await openPerson(page, "Kim Park");
   await expect(page.getByTestId("sign-in-status")).toContainText("Kim can sign in.");
   await expect(page.getByTestId("admin-person")).toContainText("Admins don’t see them here.");

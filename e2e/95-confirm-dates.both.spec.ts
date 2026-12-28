@@ -80,7 +80,7 @@ test.describe("dates", () => {
 
     // So does a link inside the app: Keep editing stays, Leave lets the change go.
     await due.fill(local(6, 15));
-    const units = page.getByRole("navigation", { name: "Breadcrumb" }).getByRole("link").first();
+    const units = page.getByTestId("way-back").filter({ visible: true });
     await units.click();
     await expect(page.getByTestId("confirm")).toContainText("Leave without saving?");
     await page.getByTestId("confirm-cancel").click();

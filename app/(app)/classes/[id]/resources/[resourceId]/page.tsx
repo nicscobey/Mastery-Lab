@@ -57,7 +57,7 @@ async function Resource({ courseId, resourceId, isNew }: { courseId: string; res
         pinned={resource.pinnedAt !== null}
         previewHref={studentResourcePath(resource.resourceId)}
         breadcrumb={
-          <ClassCrumbs content={content} unitId={resource.unitId} item={{ id: resource.activityId, refId: resource.resourceId, kind: "resource", title: resource.title }} here="Resource" />
+          <ClassCrumbs content={content} unitId={resource.unitId} item={{ id: resource.activityId, refId: resource.resourceId, kind: "resource", title: resource.title }} />
         }
         more={
           <MoreMenu>

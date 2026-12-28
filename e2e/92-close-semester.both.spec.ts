@@ -36,7 +36,7 @@ const term1 = (page: Page) => page.getByTestId("term-1").first();
 test("the semester ends: the class's Dashboard says what's left, and the teacher says their grades are ready", async ({ page, browser }) => {
   await signIn(page, made.teacher);
   await page.goto(`/classes/${made.courseId}`);
-  courseName = (await page.getByRole("heading", { level: 1 }).innerText()).trim();
+  courseName = (await page.locator(".class-strip-name").innerText()).trim();
   await expect(page.getByTestId("semester-ended")).toHaveCount(0);
 
   const theirs = await browser.newContext();

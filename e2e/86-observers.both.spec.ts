@@ -96,6 +96,10 @@ test("2. the office sees one page, and invites someone to follow two students", 
   await expect(form.getByRole("list", { name: "Picked" })).toContainText("Kim Park");
   await form.getByLabel("Observer’s name").fill("Dana Park");
   await form.getByLabel("Email", { exact: false }).last().fill(mail("dana"));
+  // Who they are decides what they see, so it's never guessed.
+  await form.getByRole("button", { name: "Make the invitation" }).click();
+  await expect(alert(page, "Choose who they are to Kim and Leo.")).toBeVisible();
+  await form.getByRole("group", { name: "Who are they to Kim and Leo?" }).getByRole("radio", { name: /Parent or guardian/ }).check();
   await shot(page, "invite");
   await onPhone(page, "invite");
   await form.getByRole("button", { name: "Make the invitation" }).click();
@@ -229,7 +233,7 @@ test("4. Home: one student at a time, plain who it is, and how to change", async
   // Inside a class: whose it is, and the way back.
   await page.goto(`/family/${f.student.id}/classes/${f.courseId}`);
   await expect(strip(page).getByRole("link", { name: /Kim Park/ })).toContainText("Viewing now");
-  await expect(page.getByRole("link", { name: "← Kim Park" })).toBeVisible();
+  await expect(page.getByTestId("way-back").filter({ visible: true })).toHaveText(/^← /);
   await shot(page, "class");
   await onPhone(page, "class");
   // The addresses from before.
@@ -311,10 +315,15 @@ test("7. the office takes a student off, puts them back, and takes both off", as
   await signIn(page, f.office.email);
   const dana = person(page, mail("dana"));
   await dana.getByRole("button", { name: "Open Dana Park" }).click();
+  const who = dana.getByRole("combobox", { name: "Who Dana Park is to Leo Park" });
+  await expect(who).toHaveValue("guardian");
+  await who.selectOption({ label: "Tutor or someone else" });
+  await expect(page.getByText("Saved. Dana Park is Leo Park’s tutor, or someone else.")).toBeVisible();
   await dana.getByRole("button", { name: "Remove Leo Park from Dana Park" }).click();
   await expect(page.getByText("Dana Park can’t see Leo Park anymore.")).toBeVisible();
   await page.getByRole("button", { name: "Undo" }).click();
   await expect(dana.getByRole("button", { name: "Remove Leo Park from Dana Park" })).toBeVisible();
+  await expect(who).toHaveValue("tutor");
   await dana.getByRole("button", { name: "Remove Leo Park from Dana Park" }).click();
   await expect(dana.getByRole("button", { name: "Remove Leo Park from Dana Park" })).toHaveCount(0);
 
@@ -343,12 +352,12 @@ test("8. many from a list: checked, fixed, made; one is used by an account that'
   await expect(alert(page, "headings")).toBeVisible();
   const slip = f.leo.email.replace("@stemwise", "x@stemwise");
   const csv = [
-    "Student email,Observer name,Observer email",
-    `${f.student.email},Rob Hall,${mail("rob")}`,
-    `${f.leo.email},Rob Hall,${mail("rob")}`,
-    `${slip},Luis Ruiz,${mail("luis")}`,
-    `brand.new.student-${f.tag}@elsewhere.test,Sara Marsh,${mail("sara")}`,
-    `${f.leo.email},Dana Park,${mail("dana")}`,
+    "Student email,Observer name,Observer email,Relationship",
+    `${f.student.email},Rob Hall,${mail("rob")},`,
+    `${f.leo.email},Rob Hall,${mail("rob")},`,
+    `${slip},Luis Ruiz,${mail("luis")},Father`,
+    `brand.new.student-${f.tag}@elsewhere.test,Sara Marsh,${mail("sara")},Aunt`,
+    `${f.leo.email},Dana Park,${mail("dana")},Parent`,
   ].join("\n");
   await page.getByLabel("Choose the list").setInputFiles({ name: "fall-observers.csv", mimeType: "text/csv", buffer: Buffer.from(csv) });
   const check = page.getByTestId("import-check");
@@ -358,7 +367,12 @@ test("8. many from a list: checked, fixed, made; one is used by an account that'
   await expect(check.getByRole("button", { name: /^Make/ })).toBeDisabled();
   await check.getByRole("button", { name: "Use Leo Park" }).click();
   await check.getByRole("button", { name: "Line 5: keep, they haven’t signed in yet" }).click();
+  await check.getByRole("button", { name: "Line 5: Tutor or someone else" }).click();
   await expect(check.getByTestId("import-fix")).toContainText("All lines are ready.");
+  await expect(check.getByRole("button", { name: "Make 3 invitations" })).toBeDisabled();
+  await expect(check.getByTestId("import-relation")).toContainText("1 observer has no answer in the list.");
+  await shot(page, "import-relation");
+  await check.getByTestId("import-relation").getByRole("radio", { name: /Parent or guardian/ }).check();
   await check.getByRole("button", { name: "Make 3 invitations" }).click();
   const ready = page.getByTestId("import-ready");
   await expect(ready).toContainText("3 invitations are ready");

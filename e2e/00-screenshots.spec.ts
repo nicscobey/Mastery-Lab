@@ -11,11 +11,11 @@ const practice = `/classes/${chem.id}/practice/${chem.practice.molesPractice}`;
 
 const pages: [string, string, string | RegExp][] = [
   ["01-my-classes", "/classes", "My Classes"],
-  ["02-class-overview", `/classes/${chem.id}`, chem.name],
-  ["03-units", `/classes/${chem.id}/units`, chem.name],
+  ["02-class-overview", `/classes/${chem.id}`, "Dashboard"],
+  ["03-units", `/classes/${chem.id}/units`, "Units"],
   ["04-skill", `/classes/${chem.id}/skills/${chem.skills.moleConv}`, "Mole conversions"],
-  ["05-students", `/classes/${chem.id}/students`, chem.name],
-  ["05b-students-one-period", `/classes/${chem.id}/students?period=${chem.periods[1].id}`, chem.name],
+  ["05-students", `/classes/${chem.id}/students`, "Students"],
+  ["05b-students-one-period", `/classes/${chem.id}/students?period=${chem.periods[1].id}`, "Students"],
   ["05c-student", `/classes/${chem.id}/students/${seed.students.lena.id}`, seed.students.lena.name],
   ["05d-student-all-units", `/classes/${chem.id}/students/${seed.studentId}?unit=all`, seed.students.avery.name],
   ["05e-manage-periods", `/classes/${chem.id}/periods`, "Manage periods"],
@@ -25,11 +25,11 @@ const pages: [string, string, string | RegExp][] = [
   ["10-home", "/", /^Good (morning|afternoon|evening)/],
   ["11-skill-edit", `/classes/${chem.id}/skills/${chem.skills.moleConv}/edit`, "Edit skill"],
   ["12-canvas-import", `/classes/${chem.id}/skills/import`, "Import from Canvas"],
-  ["13-grades", `/classes/${earth.id}/grades`, earth.name],
-  ["13b-grades-one-period", `/classes/${earth.id}/grades?period=${earth.periods[0].id}`, earth.name],
-  ["13c-grades-all-practice", `/classes/${earth.id}/grades?period=${earth.periods[0].id}&all=1`, earth.name],
-  ["14-attention-overview", `/classes/${earth.id}`, earth.name],
-  ["14b-attention-students", `/classes/${earth.id}/students`, earth.name],
+  ["13-grades", `/classes/${earth.id}/grades`, "Grades"],
+  ["13b-grades-one-period", `/classes/${earth.id}/grades?period=${earth.periods[0].id}`, "Grades"],
+  ["13c-grades-all-practice", `/classes/${earth.id}/grades?period=${earth.periods[0].id}&all=1`, "Grades"],
+  ["14-attention-overview", `/classes/${earth.id}`, "Dashboard"],
+  ["14b-attention-students", `/classes/${earth.id}/students`, "Students"],
   ["14c-attention-student", `/classes/${earth.id}/students/${earth.students.mo.id}`, earth.students.mo.name],
 ];
 
@@ -68,7 +68,7 @@ test.describe("student", () => {
   });
   test("screenshot: student Unit work", async ({ page }) => {
     await page.goto(`/classes/${alg.id}`);
-    await expect(page.getByRole("heading", { level: 1 })).toHaveText(alg.name);
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText("Overview");
     await settled(page);
     await page.screenshot({ path: path.join(screenshotDir, "16-student-unit-work.png"), fullPage: true });
   });

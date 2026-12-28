@@ -15,19 +15,23 @@ import {
   confirmObserverEmail,
   makeSignInLink,
   remakeInvitation,
+  setInvitedRelation,
   setInvitedStudent,
+  setObserverRelation,
   setObserverStudent,
 } from "@/lib/observers-actions";
 import {
   filterObservers,
   inviteMessage,
   joinPath,
+  RELATIONS,
   signInLinkPath,
   spacedCode,
   statusOf,
   STATUS_WORDS,
   type FollowedStudent,
   type MadeInvitation,
+  type Relation,
   type ObserverFilter,
   type ObserverStatus,
   type OfficeObserver,
@@ -161,12 +165,26 @@ function Follows({ o }: { o: OfficeObserver }) {
   const [pending, start] = useTransition();
   const set = (s: FollowedStudent, on: boolean) => (s.studentId && !s.lineId ? setObserverStudent(o.id, s.studentId, on) : setInvitedStudent(s.lineId!, on)).catch(() => OFFLINE);
 
+  const relate = (s: FollowedStudent, r: Relation) => (s.studentId && !s.lineId ? setObserverRelation(o.id, s.studentId, r) : setInvitedRelation(s.lineId!, r)).catch(() => OFFLINE);
+  // Back as they were, also who they are to the student.
+  const putBack = async (s: FollowedStudent) => {
+    const r = await set(s, true);
+    return !r.error && s.relation && !s.lineId ? relate(s, s.relation) : r;
+  };
+  const choose = (s: FollowedStudent, r: Relation) =>
+    start(async () => {
+      setError(null);
+      const done = await relate(s, r);
+      if (done.error) setError(done.error);
+      else toast({ message: `Saved. ${o.name} is ${s.name}’s ${r === "guardian" ? "parent or guardian" : "tutor, or someone else"}.` });
+    });
+
   const remove = (s: FollowedStudent) =>
     start(async () => {
       setError(null);
       const r = await set(s, false);
       if (r.error) setError(r.error);
-      else toast({ message: o.kind === "joined" ? `${o.name} can’t see ${s.name} anymore.` : `${s.name} is off ${o.name}’s invitation.`, undo: () => set(s, true) });
+      else toast({ message: o.kind === "joined" ? `${o.name} can’t see ${s.name} anymore.` : `${s.name} is off ${o.name}’s invitation.`, undo: () => putBack(s) });
     });
   const add = (s: { id: string; name: string }) =>
     start(async () => {
@@ -183,8 +201,20 @@ function Follows({ o }: { o: OfficeObserver }) {
       {o.students.length > 0 ? (
         <ul className="mt-1.5 space-y-1.5">
           {o.students.map((s) => (
-            <li key={s.studentId ?? s.lineId} className="flex items-center justify-between gap-3 rounded-lg border border-itemline bg-white px-3 py-1.5">
-              <span className="min-w-0 wrap-anywhere">{s.name}</span>
+            <li key={s.studentId ?? s.lineId} className="flex flex-wrap items-center gap-x-3 gap-y-1.5 rounded-lg border border-itemline bg-white px-3 py-1.5">
+              <span className="min-w-0 flex-1 basis-32 wrap-anywhere">{s.name}</span>
+              <select className="box-input max-w-full px-2" aria-label={`Who ${o.name} is to ${s.name}`} value={s.relation ?? ""} disabled={pending} onChange={(e) => choose(s, e.target.value as Relation)}>
+                {!s.relation && (
+                  <option value="" disabled>
+                    Who are they?
+                  </option>
+                )}
+                {RELATIONS.map((r) => (
+                  <option key={r.value} value={r.value}>
+                    {r.name}
+                  </option>
+                ))}
+              </select>
               <button type="button" className="btn btn-small btn-plain" aria-label={`Remove ${s.name} from ${o.name}`} disabled={pending} onClick={() => remove(s)}>
                 Remove
               </button>
@@ -193,6 +223,11 @@ function Follows({ o }: { o: OfficeObserver }) {
         </ul>
       ) : (
         <p className="mt-1.5 text-slate-600">No students. They can still sign in, and see nothing.</p>
+      )}
+      {o.students.length > 0 && (
+        <p className="mt-1.5 text-slate-600">
+          Only a parent or guardian sees conduct, and the reasons for absences.{o.students.some((s) => !s.relation) && " Until you choose, they don’t."}
+        </p>
       )}
       <div className="mt-2">
         {adding ? (

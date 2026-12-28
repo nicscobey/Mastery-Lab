@@ -13,3 +13,11 @@ export async function isAssigned(labId: string, assignmentId: string): Promise<b
     .maybeSingle();
   return !error && data !== null;
 }
+
+/** Whether this is an attempt of the student's own at this lab: work they were assigned. False if it can't be checked. */
+export async function isOwnAttempt(labId: string, attemptId: string, studentId: string): Promise<boolean> {
+  if (!isUuid(attemptId)) return false;
+  const supabase = await createClient();
+  const { data, error } = await supabase.from("lab_attempts").select("id").eq("id", attemptId).eq("student_id", studentId).eq("lab_id", labId).maybeSingle();
+  return !error && data !== null;
+}

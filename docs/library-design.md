@@ -2,7 +2,7 @@
 
 Nic, Dec 26, 2026: "build and deploy the library." This is the first version:
 a search page, a page for each lesson and lab, adding to a class, and
-recommendations. Practice (§6) and short checks (§7) came next; test drafts come later (§9).
+recommendations. Practice (§6), short checks (§7) and test drafts (§8) came next.
 
 ## 1. What it is
 
@@ -103,19 +103,49 @@ same step.
 - `add_library_check` and `undo_library_check` work as practice's do: once in a
   class, and Undo refuses after any change or once it's assigned. When some of what
   was added goes and some stays, the message says which.
-- In search it's on its lesson ("comes with practice and a check"), and a result of
+- In search it's on its lesson ("comes with practice, and you can add a check"), and a result of
   its own when "quiz", "check", "exit ticket", "assessment" or "formative" is typed or
-  Checks is picked. "Test" and "exam" say there are no tests here yet.
+  Checks is picked.
+- When practice, a check or a test is asked for and there's none on the topic, the
+  search says so and shows what else fits.
 
-## 8. Adding a lesson or lab to it
+## 8. Test drafts
+
+- Each lesson that has practice has a test: a plan of 10 questions, some from each
+  skill, picked from 36 or 42 that are kept for tests. The plan is in
+  `lib/library/tests.ts`. **The questions aren't in this repository**, as for
+  practice: they're in `private.library_tests`, loaded by a SQL file kept with the
+  project's own files. Its page says what it asks, how many it picks from, and an
+  example like the practice's. It never shows the questions.
+- **Adding makes a hidden draft, or puts the questions in a draft the teacher has
+  started.** Theirs stay first and don't change. The questions become the class's own
+  copies, a point each, and practice never shows them.
+- **Two classes of a teacher get different questions** while there are enough: the
+  ones that teacher has been given least are picked first. Every student in a class
+  gets the same ones.
+- **The teacher reads them first.** Until "The questions look good", the Questions
+  tab shows them by skill with their answers, to swap, edit, or have more or fewer of,
+  and the test can't be assigned. The database refuses it too
+  (`assessment_assignments_library_unread`). `assessments.library_unread` lists the
+  library tests still waiting there, and `questions.library_key` says what a question
+  was picked as; both follow a copied class or a duplicated test. Saying yes counts only for the questions
+  that were on the page. After that it's an ordinary test.
+- A swap or one more never repeats a question the test has. Asked for twice because
+  an answer got lost, one more adds one.
+- Undo takes a new draft out, or only our questions from the teacher's own, and
+  refuses after any change.
+- In search it's a result of its own, only when "test" or "exam" is typed or Tests is
+  picked. It's recommended only to a class that has the lesson.
+
+## 9. Adding a lesson or lab to it
 
 One entry in `lib/library/notes.ts`: its part, topics, the words teachers use,
 and when to use it. `lib/test/library.test.ts` fails until it's there, and until it has a list of the
 ordinary words a teacher would type for it, each of which must find it.
 
-## 9. Later
+## 10. Later
 
-- Test drafts.
+- Tests on a whole unit, and make-up versions.
 - A level for classes. Everything is high school for now, so no class has one
   yet and nothing would show it. It comes with the first content for another level.
 - Pathways, "Save for later" (it needs a table), other subjects.

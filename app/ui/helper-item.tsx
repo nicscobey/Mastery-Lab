@@ -51,8 +51,8 @@ export async function HelperItem({
   return (
     <>
       <PageTop>
-        <ClassCrumbs content={content} unitId={item.unitId} here={item.title} />
-        <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
+        <ClassCrumbs content={content} unitId={item.unitId} />
+        <div className="mt-1 flex flex-wrap items-center justify-between gap-3">
           <div className="flex flex-wrap items-center gap-3">
             <KindTag kind={item.kind} />
             <h1 className="page-title">{item.title}</h1>

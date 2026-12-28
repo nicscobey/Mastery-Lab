@@ -13,12 +13,12 @@ import { createClient } from "@/lib/supabase/server";
 // that's in it) is the database's; these check the input's shape and turn
 // errors into sentences.
 
-export type Place = { courseId: string; /** Null: No unit. */ unitId: string | null; /** Makes this unit first, and puts it there. */ newUnit?: string };
+export type Place = { courseId: string; /** Null: No unit. */ unitId: string | null; /** Makes this unit first, and puts it there. */ newUnit?: string; /** A library test's questions go in this draft of the teacher's own. */ into?: string };
 type Extra = { activityId: string; id: string };
 /** What a lesson can bring with it. */
 export type Bring = "practice" | "check";
 /** What was added, for the message and Undo. */
-export type Added = { courseId: string; /** The lab or lesson. */ activityId: string | null; /** The practice and the check: each one's place in the class, and itself. */ practice: Extra | null; check: Extra | null; /** The unit made for it. */ madeUnitId: string | null };
+export type Added = { courseId: string; /** The lab or lesson. */ activityId: string | null; /** The practice, the check and the test: each one's place in the class, and itself. */ practice: Extra | null; check: Extra | null; test: Extra | null; /** The library's test, to undo it by. */ testId: string | null; /** The unit made for it. */ madeUnitId: string | null };
 export type AddResult = { added: Added[]; /** Classes it couldn't go in, and why. */ problems: { courseId: string; error: string }[]; error?: string };
 
 const MOST = 40;
@@ -33,18 +33,23 @@ function refresh(courseIds: string[]) {
 export async function addFromLibrary(itemId: string, places: Place[], bring: Bring[] = []): Promise<AddResult> {
   await requireTeacher();
   const item = getLibraryItem(itemId);
-  const ok = (p: Place) => p && isUuid(p.courseId) && (p.unitId === null || isUuid(p.unitId)) && (p.newUnit === undefined || typeof p.newUnit === "string");
+  const ok = (p: Place) => p && isUuid(p.courseId) && (p.unitId === null || isUuid(p.unitId)) && (p.newUnit === undefined || typeof p.newUnit === "string") && (p.into === undefined || (isUuid(p.into) && p.newUnit === undefined && item?.kind === "test"));
   if (!item || !Array.isArray(places) || places.length === 0 || places.length > MOST || !places.every(ok) || !Array.isArray(bring)) return { added: [], problems: [], error: RELOAD };
   if (!item.ready) return { added: [], problems: [], error: `${item.name} is only a preview so far, so it can’t be added yet.` };
   const supabase = await createClient();
-  const addExtra = async (kind: Bring, id: string, courseId: string, unitId: string | null): Promise<{ extra: Extra | null; error: string | null }> => {
+  const addExtra = async (kind: Bring | "test", id: string, courseId: string, unitId: string | null, into?: string): Promise<{ extra: Extra | null; error: string | null }> => {
     const place = { p_course_id: courseId, p_unit_id: unitId };
-    const { data, error } = kind === "practice" ? await supabase.rpc("add_library_practice", { ...place, p_practice_id: id }) : await supabase.rpc("add_library_check", { ...place, p_check_id: id });
+    const { data, error } =
+      kind === "practice"
+        ? await supabase.rpc("add_library_practice", { ...place, p_practice_id: id })
+        : kind === "check"
+          ? await supabase.rpc("add_library_check", { ...place, p_check_id: id })
+          : await supabase.rpc("add_library_test", { ...place, p_test_id: id, p_into: into ?? null });
     if (error || typeof data !== "string") return { extra: null, error: error ? explain(error) : null };
     const row = await supabase.from("activities").select("review_id, assessment_id").eq("id", data).maybeSingle();
     return { extra: { activityId: data, id: ((row.data?.review_id ?? row.data?.assessment_id) as string | undefined) ?? "" }, error: null };
   };
-  // Practice and checks look for themselves, in the database.
+  // Practice, checks and tests look for themselves, in the database.
   const there = await supabase.from("activities").select("course_id").eq("kind", "lab").eq("lab_id", itemId).is("archived_at", null).in("course_id", places.map((p) => p.courseId));
   if (there.error) return { added: [], problems: [], error: explain(there.error) };
   const has = new Set(there.data.map((r) => r.course_id as string));
@@ -74,10 +79,10 @@ export async function addFromLibrary(itemId: string, places: Place[], bring: Bri
       unitId = madeUnitId = made.data;
     }
     let activityId: string | null = null;
-    const extras: Pick<Added, Bring> = { practice: null, check: null };
+    const extras: Pick<Added, Bring | "test"> = { practice: null, check: null, test: null };
     let failed: string | null = null;
-    if (item.kind === "practice" || item.kind === "check") {
-      const r = await addExtra(item.kind, itemId, p.courseId, unitId);
+    if (item.kind === "practice" || item.kind === "check" || item.kind === "test") {
+      const r = await addExtra(item.kind, itemId, p.courseId, unitId, p.into);
       extras[item.kind] = r.extra;
       failed = r.error;
     } else {
@@ -85,7 +90,7 @@ export async function addFromLibrary(itemId: string, places: Place[], bring: Bri
       if (typeof data === "string") activityId = data;
       failed = error ? explain(error) : null;
     }
-    if (!activityId && !extras.practice && !extras.check) {
+    if (!activityId && !extras.practice && !extras.check && !extras.test) {
       // The new unit would be left with nothing in it.
       if (madeUnitId) await supabase.rpc("delete_unit_into", { p_unit_id: madeUnitId, p_into_unit_id: null });
       // No error and no id: another page added it in the same moment.
@@ -98,7 +103,7 @@ export async function addFromLibrary(itemId: string, places: Place[], bring: Bri
       extras[kind] = r.extra;
       if (r.error) problem(`The lesson was added, but not its ${kind}: ${r.error}`);
     }
-    result.added.push({ courseId: p.courseId, activityId, ...extras, madeUnitId });
+    result.added.push({ courseId: p.courseId, activityId, ...extras, testId: extras.test ? itemId : null, madeUnitId });
   }
   refresh(places.map((p) => p.courseId));
   return result;
@@ -123,10 +128,10 @@ function undoProblem(parts: { word: string; error: DbError }[]): string {
 /** Undo: takes out what was just added, and a unit made for it. Not once a student has started it: the database refuses. Safe to ask twice: what's gone is done. */
 export async function undoFromLibrary(added: Added[]): Promise<{ error?: string }> {
   await requireTeacher();
-  if (!Array.isArray(added) || added.length === 0 || added.length > MOST || !added.every((a) => a && isUuid(a.courseId) && (a.activityId === null || isUuid(a.activityId)) && [a.practice, a.check].every((x) => x === null || isUuid(x?.activityId)) && (a.madeUnitId === null || isUuid(a.madeUnitId)))) return { error: RELOAD };
+  if (!Array.isArray(added) || added.length === 0 || added.length > MOST || !added.every((a) => a && isUuid(a.courseId) && (a.activityId === null || isUuid(a.activityId)) && [a.practice, a.check, a.test].every((x) => x === null || isUuid(x?.activityId)) && (a.test === null || typeof a.testId === "string") && (a.madeUnitId === null || isUuid(a.madeUnitId)))) return { error: RELOAD };
   const supabase = await createClient();
   const [there, units] = await Promise.all([
-    supabase.from("activities").select("id").in("id", added.flatMap((a) => [a.activityId ?? [], a.practice?.activityId ?? [], a.check?.activityId ?? []].flat())),
+    supabase.from("activities").select("id").in("id", added.flatMap((a) => [a.activityId ?? [], a.practice?.activityId ?? [], a.check?.activityId ?? [], a.test?.activityId ?? []].flat())),
     supabase.from("units").select("id").in("id", added.flatMap((a) => a.madeUnitId ?? [])),
   ]);
   const failed = there.error ?? units.error;
@@ -138,6 +143,7 @@ export async function undoFromLibrary(added: Added[]): Promise<{ error?: string 
     const take = async (word: string, id: string | undefined | null, undo: "undo_library_practice" | "undo_library_check" | "remove_lab_activity") => {
       if (id) parts.push({ word, error: left.has(id) ? (await supabase.rpc(undo, { p_activity_id: id })).error : null });
     };
+    if (a.test) parts.push({ word: "test", error: left.has(a.test.activityId) ? (await supabase.rpc("undo_library_test", { p_activity_id: a.test.activityId, p_test_id: a.testId })).error : null });
     await take("check", a.check?.activityId, "undo_library_check");
     await take("practice", a.practice?.activityId, "undo_library_practice");
     await take("lesson", a.activityId, "remove_lab_activity");

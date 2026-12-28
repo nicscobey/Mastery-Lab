@@ -1,3 +1,5 @@
+import { ItemStrip } from "@/app/ui/class-strip-for";
+import { ClassStripPlace } from "@/app/ui/class-strip";
 import { Card } from "@/app/ui/card";
 import { PageSkeleton, PageTop } from "@/app/ui/page-top";
 import type { Metadata } from "next";
@@ -34,19 +36,24 @@ export const metadata: Metadata = {
 
 export default function StudentTestPage({ params, searchParams }: PageProps<"/tests/[periodTestId]">) {
   return (
-    <main className="mx-auto max-w-5xl px-4 pb-8 sm:px-6 lg:px-10 lg:pb-10">
-      <Suspense fallback={<PageSkeleton />}>
-        {Promise.all([params, searchParams]).then(([{ periodTestId }, query]) => (
-          <>
-            <StudentTest
-              periodTestId={periodTestId}
-              back={<UnitBackLink here={{ kind: "test", id: periodTestId }} />}
-              wants={query.attempt === "next" || query.attempt === "practice" ? query.attempt : null} />
-            <ItemSteps here={{ kind: "test", id: periodTestId }} />
-          </>
-        ))}
-      </Suspense>
-    </main>
+    <>
+      <Suspense fallback={<ClassStripPlace />}>{params.then(({ periodTestId }) => (
+        <ItemStrip kind="test" id={periodTestId} />
+      ))}</Suspense>
+      <main className="mx-auto max-w-5xl px-4 pb-8 sm:px-6 lg:px-10 lg:pb-10">
+        <Suspense fallback={<PageSkeleton />}>
+          {Promise.all([params, searchParams]).then(([{ periodTestId }, query]) => (
+            <>
+              <StudentTest
+                periodTestId={periodTestId}
+                back={<UnitBackLink here={{ kind: "test", id: periodTestId }} />}
+                wants={query.attempt === "next" || query.attempt === "practice" ? query.attempt : null} />
+              <ItemSteps here={{ kind: "test", id: periodTestId }} />
+            </>
+          ))}
+        </Suspense>
+      </main>
+    </>
   );
 }
 

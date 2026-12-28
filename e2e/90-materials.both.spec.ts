@@ -212,12 +212,12 @@ test("7. deleting a unit asks where its things go", async () => {
 
 test("8. a thing's own page says which unit it's in, and changes it", async () => {
   await row("Acid–base titration").getByRole("link", { name: "Acid–base titration" }).click();
-  await expect(page.getByRole("navigation", { name: "Breadcrumb" }).filter({ visible: true }).getByRole("link", { name: "Materials" })).toBeVisible();
+  await expect(page.getByTestId("way-back").filter({ visible: true })).toHaveText("← Materials");
   const box = page.getByTestId("unit-box").filter({ visible: true });
   await expect(box.locator("option:checked")).toHaveText("No unit");
   await box.selectOption({ label: "Unit 4: Chemical Composition" });
   await expect(page.getByText("Moved", { exact: true })).toBeVisible();
-  await expect(page.getByRole("navigation", { name: "Breadcrumb" }).filter({ visible: true }).getByRole("link", { name: "Units" })).toBeVisible();
+  await expect(page.getByTestId("way-back").filter({ visible: true })).toHaveText("← Materials");
   await shot("item-page");
   await page.goto(url("/materials"));
   await row("Molar mass hand-in").getByRole("link").click();
@@ -348,7 +348,7 @@ test("13. an earlier year's closed class: Find says which year, and Materials on
   await finder().fill("density");
   await found("Density of sand practice").getByRole("link").click();
   await expect(page).toHaveURL(new RegExp(`/classes/${c.closedId}/practice/`));
-  await expect(page.getByRole("navigation", { name: "Breadcrumb" }).filter({ visible: true })).toContainText("Materials");
+  await expect(page.getByTestId("way-back").filter({ visible: true })).toHaveText("← Materials");
   await expect(page.getByTestId("unit-box").filter({ visible: true })).toHaveCount(0);
 });
 
@@ -367,6 +367,44 @@ test("14. See as a student on work in a hidden unit says why it can't open", asy
     await expect(page.getByTestId("see-as-student-error").filter({ visible: true })).toHaveText("Students can’t see this: its unit, “Unit 5: Chemical Reactions”, is hidden. Show the unit first.");
     await expect(page.getByTestId("student-view-bar")).toHaveCount(0);
   }
+});
+
+test("14b. however long the unit's name, that message moves nothing on the page, at any width", async () => {
+  const name = `Unit 5: Chemical Reactions, ${"with predicting products and net ionic equations ".repeat(2)}${"x".repeat(18)}`.slice(0, 120).trim();
+  await page.goto(url("/units"));
+  await unitMenu(page, "Unit 5: Chemical Reactions", "Rename");
+  await page.getByLabel("Unit name").fill(name);
+  await page.getByRole("button", { name: "Save", exact: true }).filter({ visible: true }).click();
+  await expect(unit(page, name)).toBeVisible();
+  await page.goto(url("/materials"));
+  // Not assigned yet: its page has Assign… beside the button.
+  await row("Unit 5 quiz: Balancing").getByRole("link", { name: "Unit 5 quiz: Balancing" }).click();
+  await expect(page).toHaveURL(/\/tests\//);
+  const assign = page.getByTestId("header-assign").filter({ visible: true });
+  const status = page.getByTestId("save-status").filter({ visible: true });
+  const press = page.getByTestId("see-as-student").filter({ visible: true });
+  const box = page.getByRole("alertdialog", { name: "Student view didn’t open" });
+  for (const width of [320, 390, 768, 1024, 1200, 1280, 1600]) {
+    await page.setViewportSize({ width, height: 900 });
+    await expect(press).toBeEnabled();
+    const places = async () => [await assign.boundingBox(), await status.boundingBox()];
+    await settled(page);
+    const before = await places();
+    await press.click();
+    await expect(box).toContainText(`its unit, “${name}”, is hidden`);
+    expect(await places(), `at ${width}`).toEqual(before);
+    const at = (await assign.boundingBox())!;
+    expect(at.x + at.width, `Assign at ${width}`).toBeLessThanOrEqual(width);
+    const over = (await box.boundingBox())!;
+    expect(over.x).toBeGreaterThanOrEqual(0);
+    expect(over.x + over.width).toBeLessThanOrEqual(width);
+    await noSideways();
+    if (width === 390 || width === 1024) await page.screenshot({ path: `test-results/student-view-hidden-${width}.png` });
+    await box.getByRole("button", { name: "OK" }).click();
+    await expect(box).toHaveCount(0);
+    await expect(press).toBeFocused();
+  }
+  await page.setViewportSize({ width: 1280, height: 900 });
 });
 
 test("15. a practice and its skill archived together, and brought back together, whichever is first in the list", async () => {

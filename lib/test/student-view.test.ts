@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
-  authCookieFor, isTestEmail, parseCookies, pathAfterSwitch, readView, resetSentence, safePath, TEST_AUTH_COOKIE, VIEW_COOKIE, viewFrom, viewTarget, writeView,
+  authCookieFor, isTestEmail, parseCookies, pathAfterSwitch, readView, resetSentence, safePath, signedInAs, TEST_AUTH_COOKIE, VIEW_COOKIE, viewFrom, viewTarget, writeView,
 } from "@/lib/student-view";
 
 const C = "11111111-1111-4111-8111-111111111111";
@@ -60,4 +60,22 @@ test("Reset says what it removes", () => {
 test("Test students' addresses are told apart", () => {
   assert.equal(isTestEmail("test-student-x@test-student.invalid"), true);
   assert.equal(isTestEmail("ana@school.example"), false);
+});
+
+test("whose sign-in the browser has: whole or in parts, the Test student's in student view, null when it can't be read", () => {
+  const url = (text: string) => Buffer.from(text).toString("base64url");
+  const session = (sub: string) => `base64-${url(JSON.stringify({ access_token: `h.${url(JSON.stringify({ sub, name: "Zoë" }))}.s`, user: { name: "Zoë" } }))}`;
+  const teacher = session("teacher-1");
+  const own = { name: "sb-abc-auth-token", value: teacher };
+  assert.equal(signedInAs([own]), "teacher-1");
+  // Out of order, and past nine parts.
+  const size = Math.ceil(teacher.length / 11);
+  const parts = Array.from({ length: 11 }, (_, i) => ({ name: `sb-abc-auth-token.${i}`, value: teacher.slice(i * size, (i + 1) * size) }));
+  assert.equal(signedInAs([...parts].sort((a, b) => a.name.localeCompare(b.name))), "teacher-1");
+  const c = "11111111-1111-4111-8111-111111111111";
+  const view = { name: VIEW_COOKIE, value: writeView({ courseId: c, periodId: c, periods: [], back: "/" }) };
+  const test1 = { name: TEST_AUTH_COOKIE, value: session("test-1") };
+  assert.equal(signedInAs([own, test1, view]), "test-1");
+  assert.equal(signedInAs([own, test1]), "teacher-1");
+  for (const bad of [[], [{ ...own, value: "" }], [{ ...own, value: "base64-!!" }], [{ name: "sb-abc-auth-token-code-verifier", value: teacher }]]) assert.equal(signedInAs(bad), null);
 });

@@ -1,5 +1,5 @@
+import { WayBack } from "@/app/ui/way";
 import type { Metadata } from "next";
-import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { Suspense } from "react";
 import { PageSkeleton, PageTop } from "@/app/ui/page-top";
@@ -29,9 +29,7 @@ async function Teams({ courseId, setId }: { courseId: string; setId: string }) {
   return (
     <>
       <PageTop>
-        <Link href={classPath(courseId)} className="inline-flex min-h-8 items-center text-sm font-medium text-slate-600 hover:text-slate-900">
-          ← {data.course}
-        </Link>
+        <WayBack href={classPath(courseId)} label="Overview" />
         <h1 className="page-title">{data.open ? "Pick your team" : data.name}</h1>
         <p className="mt-1 text-sm text-slate-600">
           {data.open && `${data.name} · `}Up to {data.max} on each

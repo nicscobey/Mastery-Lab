@@ -32,6 +32,7 @@ export function AssessmentShell({
   above,
   more,
   primary,
+  assignOff,
 }: {
   courseId: string;
   testId: string;
@@ -55,6 +56,8 @@ export function AssessmentShell({
   more: React.ReactNode;
   /** Once assigned: the header's primary slot (null: nothing urgent). A draft always shows Assign…. */
   primary?: HeaderPrimary;
+  /** Why Assign… is off, on a draft. */
+  assignOff?: string;
 }) {
   const tabs = tabOrder(assigned > 0);
   const slot = primary ?? null;
@@ -86,6 +89,7 @@ export function AssessmentShell({
       panels={panels}
       above={above}
       more={more}
+      assignOff={assignOff}
       primary={
         slot?.kind === "live" ? (
           <Link

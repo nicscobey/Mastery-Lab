@@ -1,5 +1,6 @@
 "use client";
 
+import { WayBack } from "@/app/ui/way";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
@@ -7,7 +8,7 @@ import { useTransition } from "@/app/ui/use-transition";
 import { askConfirm } from "@/app/ui/confirm";
 import { primaryButtonClass, secondaryButtonClass, smallSecondaryButtonClass } from "@/app/ui/form-styles";
 import { MenuLine } from "@/app/ui/menu";
-import { PageTop, backLinkClass, pageTitleClass } from "@/app/ui/page-top";
+import { PageTop, pageTitleClass } from "@/app/ui/page-top";
 import { PopUp } from "@/app/ui/pop-up";
 import { DotsIcon, Segments } from "@/app/ui/rubric/editor";
 import { ShareRubric } from "@/app/ui/rubric/share";
@@ -58,9 +59,7 @@ function Library({ courseId, className, rubrics, shared, teachers, classes }: Pr
   return (
     <>
       <PageTop>
-        <Link href={classPath(courseId)} className={backLinkClass}>
-          &larr; {className}
-        </Link>
+        <WayBack href={classPath(courseId)} label="Dashboard" />
         <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2">
           <h1 className={pageTitleClass}>Rubrics</h1>
           <div className="flex flex-wrap items-center gap-2">

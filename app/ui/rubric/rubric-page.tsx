@@ -1,5 +1,6 @@
 "use client";
 
+import { WayBack } from "@/app/ui/way";
 import { reach } from "@/app/ui/reach";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -8,7 +9,7 @@ import { useTransition } from "@/app/ui/use-transition";
 import { useCarefulSave } from "@/app/ui/careful-save";
 import { primaryButtonClass, secondaryButtonClass, smallSecondaryButtonClass } from "@/app/ui/form-styles";
 import { Message } from "@/app/ui/message";
-import { PageTop, backLinkClass } from "@/app/ui/page-top";
+import { PageTop } from "@/app/ui/page-top";
 import { PopUp } from "@/app/ui/pop-up";
 import { RubricEditor } from "@/app/ui/rubric/editor";
 import { NewRubricFields, newRubricProblem, useNewRubric } from "@/app/ui/rubric/new-rubric";
@@ -65,9 +66,7 @@ function Editor({ courseId, rubric: item, classes, teachers }: { courseId: strin
   return (
     <>
       <PageTop>
-        <Link href={rubricsPath(courseId)} className={backLinkClass}>
-          &larr; Rubrics
-        </Link>
+        <WayBack href={rubricsPath(courseId)} label="Rubrics" />
         <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2">
           <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-1">
             <h1 className="sr-only">{draft.name.trim() || "Rubric"}</h1>
@@ -158,9 +157,7 @@ export function NewRubricPage({ courseId, start }: { courseId: string; start: Ru
   return (
     <>
       <PageTop>
-        <Link href={rubricsPath(courseId)} className={backLinkClass}>
-          &larr; Rubrics
-        </Link>
+        <WayBack href={rubricsPath(courseId)} label="Rubrics" />
         <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2">
           <h1 className="page-title">New rubric</h1>
           <div className="flex flex-wrap items-center gap-2">

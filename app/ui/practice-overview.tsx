@@ -84,12 +84,12 @@ export function PracticeOverview({ overview: a, ended = false, back }: { overvie
     <>
       <PageTop>
         {back}
-        <p className="text-sm text-slate-600">{a.classSection ? `${a.className} · ${a.classSection}` : a.className}</p>
-        <div className="mt-1 flex flex-wrap items-center gap-3">
+        <div className="flex flex-wrap items-center gap-3">
           <h1 className="page-title">{a.reviewTitle}</h1>
           <ModeBadge mode={a.mode} />
         </div>
         <p className="mt-1 text-slate-600">
+          {a.classSection && `${a.classSection} · `}
           {a.dueAt ? (
             <>
               Due <LocalTime value={a.dueAt} />

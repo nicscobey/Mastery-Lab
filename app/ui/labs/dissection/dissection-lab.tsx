@@ -35,7 +35,7 @@ import { LabMenu } from "../shell/lab-menu";
 import { picks, type PickItem } from "../shell/pick";
 import { prepareSalty } from "../shell/salty/load";
 import { SaltyPanel } from "../shell/salty/salty-panel";
-import { LeaveDialog, SaveNote } from "../shell/save-note";
+import { LabSignIn, LeaveDialog, SaveNote } from "../shell/save-note";
 import { preloadStage } from "../shell/stage/stage";
 import { StartCard, type LabMode } from "../shell/start-card";
 import { StepJump } from "../shell/step-jump";
@@ -655,7 +655,7 @@ export default function DissectionLab({ labId, title, access }: { labId: string;
           <p className="sr-only" role="status" data-testid="pointed">{pointedName}</p>
           {zoomed && !inPractical && started && <BackToBench label="Whole body" onClick={wholeBody} next={false} />}
           <div className="absolute top-3 right-3 z-40 flex gap-2">
-            {started && <SaveNote note={saveNote} status={syncStatus} />}
+            {started && <SaveNote note={saveNote} status={syncStatus} onSignIn={saver.signIn.ask} />}
             {ended && !reportOpen && (
               <button type="button" onClick={() => setReportOpen(true)} className={primaryButtonClass} data-testid="open-report">
                 {guided ? "Your report" : "Your results"}
@@ -741,7 +741,8 @@ export default function DissectionLab({ labId, title, access }: { labId: string;
 
           {helpOpen && <ControlsDialog controls={CONTROLS} onClose={() => setHelpOpen(false)} />}
           {credits && <CreditsDialog regions={offered} onClose={() => setCredits(false)} />}
-          {confirmLeave && <LeaveDialog note={saveNote} status={syncStatus} ended={ended !== null} onStay={() => setConfirmLeave(false)} onLeave={leaveLab} />}
+          <LabSignIn signIn={saver.signIn} />
+          {confirmLeave && <LeaveDialog note={saveNote} status={syncStatus} ended={ended !== null} onOpen={saver.beforeLeaving} onStay={() => setConfirmLeave(false)} onLeave={leaveLab} />}
           {confirmHandIn &&
             (guided ? (
               <HandInDialog busy={scoring} error={handInError} onStay={() => setConfirmHandIn(false)} onHandIn={() => void handIn()} />

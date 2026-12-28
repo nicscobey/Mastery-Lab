@@ -75,6 +75,8 @@ const SAY: [part: string, text: string][] = [
   ["only the class teacher can", "Only this class's teacher can do that."],
   ["results are finalized by the class teacher", "Only this class's teacher can finalize grades."],
   // Labs and assessments.
+  ["read the questions picked from the library", "Read the questions we picked first. Open it, and choose “The questions look good”. Then you can assign it."],
+  ["that test isn't a draft anymore", "That draft was assigned or archived since this page loaded. Reload the page, then pick where the questions go again."],
   ["an open date and graded or not are required", "Choose when it opens, and whether it's graded."],
   ["this lab assignment is archived", "This lab is archived in that period."],
   ["that assignment is a different lab", "That link is for a different lab. Open the lab from your class page."],
@@ -126,6 +128,8 @@ export function describe(error: DbError): string | null {
   // Said on purpose, though it's about who's asking: there's someone to go to.
   if (error.message.includes("your school's admin")) return "Your school's admin makes the classes and chooses their year. Ask them to add or change it.";
   if (error.code === "42501") return NOT_ALLOWED;
+  // A colleague's reading of a lab's proof (save_lab_reading): trying again wouldn't help.
+  if (error.message.includes("someone else read this")) return "Someone else already read this proof, so yours wasn't saved. Reload the page to see their points and note. Copy your note first if you want to keep it.";
   // Ran out of time, or two saves at once.
   if (["57014", "40001", "40P01", "55P03"].includes(error.code ?? "") || error.message.includes("pool changed concurrently")) return BUSY;
   // Archiving and reopening a period (archive_class / unarchive_class).

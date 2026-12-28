@@ -3,7 +3,8 @@ import { expect, test, type Download, type Page } from "@playwright/test";
 import { unzipSync } from "fflate";
 import { PDFDocument } from "pdf-lib";
 import { gradeInDb, seedGraderClass, setReleaseInDb, type GraderClass } from "./grader-seed";
-import { acceptConfirm } from "./helpers";
+import { acceptConfirm, closeTour } from "./helpers";
+import { localSupabase } from "./local-supabase.mjs";
 import { seed } from "./seed-data";
 
 // G2, what the student sees (docs/review/grader-student-view.md): before
@@ -40,6 +41,19 @@ async function signIn(page: Page, email: string) {
   await page.getByLabel("Password").fill(seed.password);
   await page.locator('form button[type="submit"]').click();
   await expect(page).not.toHaveURL(/\/login/);
+}
+
+/** How many computers they're signed in on; `end` signs them out of all of them, as the sign-in service sees it. */
+async function sessionsOf(userId: string, end = false): Promise<number> {
+  process.env.DATABASE_URL = localSupabase().dbUrl;
+  const { Session } = await import("../supabase/tests/lib/db.mjs");
+  const s = await Session.open("e2e-56-sessions");
+  try {
+    if (end) await s.owner("delete from auth.sessions where user_id = $1", [userId]);
+    return (await s.owner("select count(*)::int as n from auth.sessions where user_id = $1", [userId]))[0].n;
+  } finally {
+    await s.close();
+  }
 }
 
 async function pdfPages(d: Download): Promise<number> {
@@ -150,4 +164,30 @@ test("5. handing in again keeps the scored version's feedback under “Handed in
   await page.goto(`/hand-ins/${g.assignmentId}`);
   await expect(page.getByTestId("receipt-score")).toContainText("Not scored yet");
   await expect(page.getByTestId("feedback")).toHaveCount(0);
+});
+
+test("6. signing out on one computer leaves the other signed in, and its hand-in open", async ({ page, browser }) => {
+  const { email, id } = g.students[1];
+  const path = `/hand-ins/${g.assignmentId}`;
+  await signIn(page, email);
+  const other = await (await browser.newContext()).newPage();
+  await signIn(other, email);
+  await closeTour(other);
+  const before = await sessionsOf(id);
+  const menu = other.getByTestId("person-menu").filter({ visible: true });
+  await expect(async () => {
+    if (!(await menu.isVisible())) await other.locator("aside [data-tour='nav-profile']").click();
+    await expect(menu).toBeVisible({ timeout: 1000 });
+  }).toPass();
+  await menu.getByRole("button", { name: "Sign out" }).click();
+  await expect(other).toHaveURL(/\/login/);
+  await other.context().close();
+  expect(await sessionsOf(id)).toBe(before - 1);
+  await page.goto(path);
+  await expect(page.getByTestId("receipt-score")).toBeVisible();
+
+  // The sign-in service no longer answers for them: their page still opens until the hourly check.
+  await sessionsOf(id, true);
+  await page.goto(path);
+  await expect(page.getByTestId("receipt-score")).toBeVisible();
 });

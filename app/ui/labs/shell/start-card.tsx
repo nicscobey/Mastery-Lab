@@ -14,6 +14,7 @@ export function StartCard({
   title,
   briefing,
   onlyMode,
+  guided = { button: "Guided, with Salty", hint: "Step by step with your lab partner" },
   freeHint,
   backHref,
   onEnter,
@@ -21,6 +22,8 @@ export function StartCard({
   title: string;
   briefing: Briefing;
   onlyMode: LabMode | null;
+  /** What the guided button says, for a lab without Salty. */
+  guided?: { button: string; hint: string };
   /** Under Free play: what the student gets to choose. */
   freeHint: string;
   /** Back to the lab page (when the student came from it). */
@@ -54,8 +57,8 @@ export function StartCard({
               className="inline-flex flex-col items-center justify-center rounded-lg bg-white px-6 py-3 text-base font-semibold text-brand-700 shadow-md transition-colors hover:bg-brand-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
               data-testid="enter-lab"
             >
-              Guided, with Salty
-              <span className="text-xs font-normal text-slate-500">Step by step with your lab partner</span>
+              {guided.button}
+              <span className="text-xs font-normal text-slate-500">{guided.hint}</span>
             </button>
           )}
           {onlyMode !== "guided" && (

@@ -9,9 +9,9 @@ import type { BuilderQuestion, PoolQuestion, SkillQuestion } from "@/lib/tests";
 // A class can have a thousand questions. As the signed-in teacher (RLS).
 
 type Supabase = Awaited<ReturnType<typeof createClient>>;
-type Row = { id: string; objective_id: string; prompt: string; answer_type: string; status: string; passage_id: string | null };
+type Row = { id: string; objective_id: string; prompt: string; answer_type: string; status: string; passage_id: string | null; library_key?: string | null };
 
-export const QUESTION_COLUMNS = "id, objective_id, prompt, answer_type, status, passage_id";
+export const QUESTION_COLUMNS = "id, objective_id, prompt, answer_type, status, passage_id, library_key";
 
 /** Rows as the builder shows them, with their passages' titles. */
 export async function toBuilderQuestions(supabase: Supabase, rows: Row[]): Promise<BuilderQuestion[]> {
@@ -26,6 +26,7 @@ export async function toBuilderQuestions(supabase: Supabase, rows: Row[]): Promi
     status: q.status as BuilderQuestion["status"],
     passage: q.passage_id ? (title.get(q.passage_id) ?? null) : null,
     passageId: q.passage_id,
+    libraryKey: q.library_key ?? null,
   }));
 }
 

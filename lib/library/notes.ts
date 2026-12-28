@@ -23,9 +23,27 @@ export type LibraryNote = {
 /** A subject's groups, in the order the library lists them. */
 export const GROUPS: Record<string, string[]> = {
   chemistry: ["Measuring", "Atoms", "Bonding", "Moles", "Reactions", "Stoichiometry", "Solutions, acids and bases", "Gases"],
+  biology: ["Muscles"],
 };
 
+/** One region on the dissection table (lib/labs/dissection/labs.ts). */
+const muscles = (what: string, words: string[], goal: string): LibraryNote => ({
+  group: "Muscles",
+  topics: [`Muscles of the ${what}`, "Origins and insertions"],
+  unitWords: ["muscular", "muscles", "musculoskeletal", "anatomy"],
+  words: ["dissection", "cadaver", "virtual dissection", "peel", "layers", "tendon", "contraction", "movement", "anatomy and physiology", "A&P", "lab practical", ...words],
+  goals: [`Name the muscles of the ${what}, and say how they lie over each other`, "Say what each muscle does", "Find each muscle’s origin and insertion", goal],
+  mistakes: ["Thinking a muscle can push", "Mixing up origin and insertion"],
+  use: "When you teach the muscular system. It works as practice before or after a real dissection.",
+  skip: "Your course doesn’t ask for origins and insertions.",
+});
+
 export const NOTES: Record<string, LibraryNote> = {
+  "dissection-abs": muscles("abs", ["external oblique", "internal oblique", "rectus abdominis", "transversus abdominis", "core", "six pack", "stomach", "obliques", "trunk"], "Tell the layers apart by which way their fibers run"),
+  "dissection-arm": muscles("upper arm", ["deltoid", "biceps brachii", "coracobrachialis", "brachialis", "triceps brachii", "elbow", "shoulder", "flexor", "extensor", "antagonist", "opposing muscles"], "Say which muscles bend the elbow and which straighten it"),
+  "dissection-forearm": muscles("forearm", ["brachioradialis", "flexor carpi ulnaris", "flexor carpi radialis", "pronator teres", "flexor digitorum superficialis", "extensor carpi radialis", "extensor digitorum", "extensor carpi ulnaris", "wrist", "fingers", "hand", "grip", "flexor", "extensor"], "Tell the muscles that bend the wrist from the ones that bend it back"),
+  "dissection-thigh": muscles("thigh", ["sartorius", "rectus femoris", "vastus lateralis", "vastus medialis", "adductor longus", "gracilis", "biceps femoris", "semitendinosus", "semimembranosus", "quads", "quadriceps", "hamstrings", "knee", "hip", "leg", "adductors"], "Say which muscles straighten the knee and which bend it"),
+  "dissection-leg": muscles("lower leg", ["tibialis anterior", "extensor digitorum longus", "fibularis longus", "peroneus longus", "gastrocnemius", "soleus", "calf", "shin", "ankle", "foot", "Achilles tendon"], "Say which muscles point the foot and which lift it"),
   density: {
     group: "Measuring",
     topics: ["Density", "Measuring"],
@@ -34,6 +52,16 @@ export const NOTES: Record<string, LibraryNote> = {
     goals: ["Read a balance and a graduated cylinder", "Find a volume by water displacement", "Calculate a density, and use it to name a metal"],
     use: "When you teach measuring, density or significant figures.",
     skip: "You do a density lab with real metals.",
+  },
+  "unlabeled-jar": {
+    group: "Reactions",
+    topics: ["Identifying a substance", "Evidence"],
+    unitWords: ["reactions", "properties", "lab skills"],
+    words: ["investigation", "unknown", "mystery", "white powder", "claim evidence reasoning", "CER", "flame test", "precipitate", "conductivity", "indicator", "CO2", "carbon dioxide", "carbonate", "bicarbonate", "baking soda", "washing soda", "table salt", "Epsom salt", "chalk", "sugar", "qualitative analysis"],
+    goals: ["Predict what a test would show before doing it", "Rule a substance out with evidence, and say which test shows it", "Use the mass of a gas to tell two compounds apart", "Write a proof that something can’t be true"],
+    mistakes: ["Thinking one test proves what a substance is", "Thinking mass is lost for good when a gas leaves"],
+    use: "Near the end of reactions and stoichiometry, once students can work out a mass of gas.",
+    skip: "Your students haven’t worked with molar mass yet.",
   },
   "atomic-structure": {
     group: "Atoms",

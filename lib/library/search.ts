@@ -52,6 +52,8 @@ const KIND_WORDS: Record<string, LibraryKind> = {
   quizze: "check",
   assessment: "check",
   formative: "check",
+  test: "test",
+  exam: "test",
 };
 /** How hard things are isn't something the library knows. */
 const HOW_HARD = new Set(["easy", "easier", "hard", "harder", "simple", "beginner", "advanced", "honor", "remedial", "challenging"]);
@@ -59,8 +61,6 @@ const HOW_HARD = new Set(["easy", "easier", "hard", "harder", "simple", "beginne
 const SHAPES = /\b(molec|electron|vsepr|shape|bond|lewis|polar)/;
 /** Words that are a different topic from one they look like, though we have nothing on them yet. */
 const NOT_YET = ["kinetics"];
-/** A kind the library doesn't have, and where a teacher makes one. */
-const NOT_HERE = new Set(["test", "exam"]);
 
 const SUBJECT_WORDS: [RegExp, string][] = [
   [/\bchem(istry)?\b/g, "chemistry"],
@@ -107,6 +107,7 @@ export function readQuery(query: string): Asked {
     asked.notes.push("Everything here is for high school for now, so we left the grade out.");
     return " ";
   });
+  s = s.replace(/\bunit (?=tests?\b|exams?\b)/g, "");
   s = s.replace(/\b(?:exit|entrance) (?:ticket|slip)s?\b/g, " quiz ");
   // "AP Chemistry 4.8" is a standard; "chem" alone is a subject.
   if (!/\d/.test(s))
@@ -124,9 +125,6 @@ export function readQuery(query: string): Asked {
       asked.kind ??= KIND_WORDS[w];
     } else if (HOW_HARD.has(w)) {
       const note = "We don’t rate how hard things are, so we left that out.";
-      if (!asked.notes.includes(note)) asked.notes.push(note);
-    } else if (NOT_HERE.has(w)) {
-      const note = "The library has short checks, but no tests yet. You make a test in your class, with + New.";
       if (!asked.notes.includes(note)) asked.notes.push(note);
     } else if (!EMPTY.has(w) && (w.length > 1 || /\d/.test(w)) && !asked.words.includes(w)) asked.words.push(w);
   }
@@ -152,9 +150,9 @@ const fieldsOf = (x: LibraryItem): Field[] => {
 
 export type Found = { item: LibraryItem; /** Why it's here, when its name doesn't say. */ why: string | null };
 export type Searched = Asked & {
-  /** Practice and checks are in it only when they're asked for: otherwise their lesson says it comes with them. */
+  /** Practice, checks and tests are in it only when they're asked for: otherwise their lesson says it comes with them. */
   found: Found[];
-  /** The practice and checks that fit, asked for or not. */
+  /** The practice, checks and tests that fit, asked for or not. */
   extras: Found[];
   /** Nothing had every word: these have at least half of them. */
   loose: boolean;
@@ -178,7 +176,7 @@ export function searchLibrary(query: string, items: LibraryItem[], mine: string[
   const fit = (typed: string, word: string, f: Field) => (typed === word ? 1 : stem(typed) === stem(word) && (f.weight >= 6 || f.label === MISTAKE || !known.has(typed)) ? 0.9 : known.has(typed) ? 0 : typed.length > 2 && word.startsWith(typed) ? 0.8 : nearly(typed, word) || once(typed) === once(word) ? 0.6 : 0);
 
   const scored = items
-    .filter((x) => (!asked.kind || x.kind === asked.kind) && (!asked.subject || x.subject === asked.subject))
+    .filter((x) => !asked.subject || x.subject === asked.subject)
     .map((item) => {
       const fs = fields.get(item)!;
       let score = 0;
@@ -199,9 +197,23 @@ export function searchLibrary(query: string, items: LibraryItem[], mine: string[
       if (words.every((w) => fs[0].words.some((x) => fit(w, x, fs[0]) > 0))) why = null;
       return { item, why, hits, score: (score + most * 2) * (mine.includes(item.subject) ? 1.5 : 1) + (item.ready ? 0.5 : 0) };
     });
-  const all = scored.filter((o) => o.hits === words.length);
-  const loose = all.length === 0 && words.length > 1;
-  const kept = loose ? scored.filter((o) => o.hits >= words.length / 2) : all;
+  const best = (from: typeof scored) => {
+    const all = from.filter((o) => o.hits === words.length);
+    const loose = all.length === 0 && words.length > 1;
+    return { loose, kept: loose ? from.filter((o) => o.hits >= words.length / 2) : all };
+  };
+  let { loose, kept } = best(scored.filter((o) => !asked.kind || o.item.kind === asked.kind));
+  // Only some lessons have practice, a check or a test: what else there is on it is better than nothing.
+  if (asked.kind && isExtra(asked.kind) && kept.length === 0) {
+    const { many } = KINDS[asked.kind];
+    const others = best(scored.filter((o) => !isExtra(o.item.kind)));
+    if (others.kept.length > 0) {
+      ({ loose, kept } = others);
+      asked.kind = null;
+      asked.read = asked.read.filter((r) => r !== many);
+      asked.notes.push(`The library has no ${many.toLowerCase()} on that yet, so here’s what else fits.`);
+    }
+  }
   kept.sort((a, b) => b.score - a.score);
   // Nothing that short: what fits otherwise, shortest first, is better than nothing.
   const { within } = asked;

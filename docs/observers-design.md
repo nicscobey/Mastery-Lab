@@ -5,7 +5,8 @@ always says "observer". In the code and the database the role is still `parent`,
 addresses still start with `/family`.
 
 **Decided by Nic:** only the school office invites. One observer can follow several
-students. They see everything the student sees and change nothing. Their Home shows **one
+students. They see everything the student sees and change nothing. (Attendance and conduct
+depend on who they are to the student: `docs/attendance-conduct-design.md`.) Their Home shows **one
 student at a time**, plain who it is and how to change. A weekly summary by email is on the
 roadmap. No password reset.
 

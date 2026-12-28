@@ -132,7 +132,7 @@ test.describe("teacher", () => {
     await page.getByRole("link", { name: `${title} renamed` }).first().click();
     await page.getByTestId("tab-settings").click();
     await page.getByLabel("Shuffle questions").check();
-    const units = page.getByRole("navigation", { name: "Breadcrumb" }).getByRole("link").nth(1);
+    const units = page.getByTestId("way-back").filter({ visible: true });
     const leave = page.getByTestId("leave-dialog");
     await units.click();
     await expect(leave).toContainText("Save your 1 change?");
@@ -227,7 +227,7 @@ test.describe("teacher", () => {
 
     // Canceled on the way out, then opened again by its address.
     await keptThen(page, () => shuffle.uncheck());
-    await page.getByRole("navigation", { name: "Breadcrumb" }).getByRole("link").nth(1).click();
+    await page.getByTestId("way-back").filter({ visible: true }).click();
     await page.getByTestId("leave-cancel").click();
     await yes.click();
     await expect(page).toHaveURL(/\/units/);
@@ -261,7 +261,7 @@ test.describe("teacher", () => {
     await bar(back).getByTestId("cancel-changes").click();
     await back.getByTestId("cancel-yes").click();
     await expect(bar(back)).toHaveCount(0);
-    await back.getByRole("navigation", { name: "Breadcrumb" }).getByRole("link").nth(1).click();
+    await back.getByTestId("way-back").filter({ visible: true }).click();
     await expect(back).toHaveURL(/\/units/);
     await back.goBack();
     await expect(back).toHaveURL(/\/tests\//);

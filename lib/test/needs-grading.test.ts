@@ -3,7 +3,7 @@ import test from "node:test";
 import { toGradeItems, waitingBy, waitingIn, type ToGradeRow } from "../needs-grading";
 
 const row = (over: Partial<ToGradeRow>): ToGradeRow => ({
-  courseId: "c1", courseName: "Chemistry", periodId: "p1", period: "Period 1", handInId: "h1", assessmentId: null, activityId: "a1",
+  courseId: "c1", courseName: "Chemistry", periodId: "p1", period: "Period 1", handInId: "h1", assessmentId: null, labId: null, activityId: "a1",
   title: "Worksheet", waiting: 1, late: 0, again: 0, oldestAt: "2027-01-10T10:00:00Z", handedInAt: ["2027-01-10T10:00:00Z"], ...over,
 });
 

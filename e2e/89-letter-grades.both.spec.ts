@@ -46,7 +46,7 @@ test("the teacher sees it, and can turn it off and on for the class, but not cha
   await signIn(page, made.teacher);
   await page.goto(`/classes/${made.courseId}/grades?unit=all`);
   await closeTour(page);
-  courseName = (await page.getByRole("heading", { level: 1 }).innerText()).trim();
+  courseName = (await page.locator(".class-strip-name").innerText()).trim();
   const row = page.getByTestId("grades-row").filter({ hasText: "Ana Ortiz" });
   await expect(row.getByTestId("letter")).toHaveText("B");
   const csv = await (await page.request.get(`/classes/${made.courseId}/grades/export?unit=all`)).text();
