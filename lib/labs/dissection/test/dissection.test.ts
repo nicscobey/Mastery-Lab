@@ -91,6 +91,14 @@ test("answers: a small slip in spelling counts, another muscle's name never does
   const r = REGIONS.find((x) => x.id === "arm")!, name = { id: "name:biceps", skill: "name" as const, muscle: "biceps" };
   for (const yes of ["Biceps brachii", "biceps", "the bicep", "bicepts brachi"]) assert.equal(isRight(r, name, yes), true, yes);
   for (const no of ["triceps", "brachialis", "", "muscle", undefined]) assert.equal(isRight(r, name, no), false, String(no));
+  // "muscle" at the end is no mistake, for any muscle; by itself it's no answer.
+  for (const x of REGIONS) for (const m of x.muscles) assert.equal(near(`${m.name} muscle`, [m.name, ...m.also], []), "right", m.name);
+  // A letter or two is only an answer if it's a short form, letter for letter.
+  for (const x of REGIONS) for (const m of x.muscles) for (const few of ["e", "d", "as", "ta", "a", "ab", "xx"]) if (!m.also.some((a) => a.toLowerCase() === few)) assert.equal(near(few, [m.name, ...m.also], []), "wrong", `${few} / ${m.name}`);
+  assert.equal(near("ED", ["Extensor digitorum", "ED"], []), "right");
+  // Words that mean something else, often the opposite, are never slips of each other.
+  for (const [no, name] of [["abductor longus", "Adductor longus"], ["abducter longus", "Adductor longus"], ["external oblique", "Internal oblique"], ["triceps femoris", "Biceps femoris"], ["tarsals", "Carpals"], ["tarsal", "Carpals"], ["metatarsals", "Metacarpals"], ["coronoid process", "Coracoid process"]]) assert.equal(near(no, [name], []), "wrong", no);
+  for (const [yes, name] of [["aductor longus", "Adductor longus"], ["adducter longus", "Adductor longus"], ["bicep femoris", "Biceps femoris"], ["carpels", "Carpals"], ["corocoid process", "Coracoid process"], ["extenser digitorum", "Extensor digitorum"], ["rectusfemoris", "Rectus femoris"]]) assert.notEqual(near(yes, [name], []), "wrong", yes);
   // No muscle's own name is taken for another's.
   for (const x of REGIONS) for (const a of x.muscles) for (const b of x.muscles) if (a !== b) assert.equal(near(a.name, [b.name, ...b.also], [a.name, ...a.also]), "wrong", `${a.name} / ${b.name}`);
   const origin = { id: "origin:biceps", skill: "origin" as const, muscle: "biceps" };
@@ -147,6 +155,9 @@ test("a set of bones: names, slips, and what's at a part", () => {
   for (const yes of ["head", "radial head", "Head of the radius"]) assert.ok(isRight(BONES, ask("part", "radius head"), yes), yes);
   assert.ok(!isRight(BONES, ask("part", "radius head"), "humeral head"));
   assert.ok(isRight(BONES, ask("bone", "scapula"), "scapula") && !isRight(BONES, ask("bone", "carpals"), "metacarpals"));
+  // The foot's bones aren't a misspelling of the hand's, nor the ulna's coronoid process of the scapula's coracoid.
+  for (const [skill, id, no] of [["bone", "carpals", "tarsals"], ["bone", "metacarpals", "metatarsals"], ["part", "scapula coracoid", "coronoid process"], ["part", "humerus medial", "lateral epicondyle"]] as const) assert.ok(!isRight(BONES, ask(skill, id), no), no);
+  for (const b of BONES.set!) assert.ok(isRight(BONES, ask("bone", b.id), `the ${b.name} bone`), b.name);
   // No bone's or part's own name is taken for another's.
   const things = [...BONES.set!, ...partsOf(BONES)];
   for (const a of things) for (const b of things) if (a !== b) assert.ok(!isRight(BONES, ask(BONES.set!.includes(b as never) ? "bone" : "part", b.id), a.name), `${a.name} / ${b.name}`);

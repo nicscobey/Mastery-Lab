@@ -67,6 +67,8 @@ select private.lab_is_available('dissection-arm-bones') as open;
 - The wrist, palm and finger bones are three groups, not 27 single bones.
 - The bones practical is 3 bones, 4 key parts and 3 "What's true of" questions.
 
+- "Abductor longus" is wrong for the adductor longus, though it's one letter
+  off: the two words mean opposite movements. Nic can change this.
 - Joined with the next release (`claude/next-release`, 4f08e528). A student who
   gets signed out signs in again on the same page, as in the other labs.
 - Each region has a page in the teacher library, under Biology, Muscles. Every
