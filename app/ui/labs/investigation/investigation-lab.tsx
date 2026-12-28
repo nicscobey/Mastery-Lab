@@ -20,7 +20,7 @@ import { ControlsDialog } from "../shell/lab-dialog";
 import { LabLoading } from "../shell/lab-loading";
 import { LabMenu } from "../shell/lab-menu";
 import { picks } from "../shell/pick";
-import { LeaveDialog, SaveNote } from "../shell/save-note";
+import { LabSignIn, LeaveDialog, SaveNote } from "../shell/save-note";
 import { preloadStage } from "../shell/stage/stage";
 import { StartCard } from "../shell/start-card";
 import { useAttempt } from "../shell/use-attempt";
@@ -316,12 +316,12 @@ export default function InvestigationLab({ access }: { access: LabAccess }) {
         />
       ) : (
         <div ref={labRef} className="relative flex h-full w-full flex-col overflow-hidden outline-none" tabIndex={-1} data-testid="lab-3d">
-          <div className="relative z-40 flex min-h-14 shrink-0 items-center gap-2 bg-navy px-3 py-1.5 sm:gap-3 sm:px-4">
+          <div className="relative z-40 flex min-h-14 shrink-0 items-center gap-2 bg-navy max-sm:flex-wrap px-3 py-1.5 sm:gap-3 sm:px-4">
             <h1 className="mr-auto min-w-0 leading-tight text-white max-sm:sr-only">
               <span className="block truncate text-base font-bold">{TITLE}</span>
               <span className="block text-xs font-medium">Investigation</span>
             </h1>
-            {started && <SaveNote note={saveNote} status={syncStatus} />}
+            {started && <SaveNote note={saveNote} status={syncStatus} onSignIn={saver.signIn.ask} phone />}
             {started && (
               <button type="button" onClick={() => setSheetOpen(true)} className={`${secondaryButtonClass} max-sm:mr-auto`} data-testid="open-reference">
                 Reference<span className="max-sm:sr-only"> sheet</span>
@@ -393,7 +393,8 @@ export default function InvestigationLab({ access }: { access: LabAccess }) {
           )}
           {sheetOpen && <ReferenceSheet onClose={() => setSheetOpen(false)} />}
           {helpOpen && <ControlsDialog controls={CONTROLS} onClose={() => setHelpOpen(false)} />}
-          {confirmLeave && <LeaveDialog note={saveNote} status={syncStatus} ended={done} onStay={() => setConfirmLeave(false)} onLeave={leaveLab} />}
+          <LabSignIn signIn={saver.signIn} />
+          {confirmLeave && <LeaveDialog note={saveNote} status={syncStatus} ended={done} onOpen={saver.beforeLeaving} onStay={() => setConfirmLeave(false)} onLeave={leaveLab} />}
           {confirmHandIn && <HandInDialog busy={scoring} error={handInError} onStay={() => setConfirmHandIn(false)} onHandIn={() => void handIn()} />}
           {!started && <LabLoading ready={(ready || noBench) && !connecting} guided={false} onStart={screen.start} resumed={resumed} onStartNew={() => void begin(true)} />}
         </div>
