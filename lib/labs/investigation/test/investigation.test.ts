@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { massAfter, massBefore, reading, use, cleanBench } from "../bench";
+import { massAfter, massBefore, reading, applyTool, cleanBench } from "../bench";
 import { SUB, fewestTests, fits, gasMistake, gasOf, isRightGas, lostOf, typedGrams } from "../chem";
 import { ALL_CHECKS } from "../checks";
 import { SUBSTANCES, TEST_IDS, type Jar, type SubId, type TestId } from "../constants";
@@ -57,8 +57,8 @@ test("quick checks: one right answer each, a reason for every wrong one, and nev
 
 test("the bench refuses what wouldn't work, and says why", () => {
   const b = cleanBench();
-  const why = (t: TestId, log: typeof b.log, tool: Parameters<typeof use>[3], jar: SubId = "NaCl", beforeOk = false) => {
-    const r = use(t, { ...b, log, beforeOk }, jar, tool);
+  const why = (t: TestId, log: typeof b.log, tool: Parameters<typeof applyTool>[3], jar: SubId = "NaCl", beforeOk = false) => {
+    const r = applyTool(t, { ...b, log, beforeOk }, jar, tool);
     return "why" in r ? r.why : "ok";
   };
   assert.match(why("water", [], "rod"), /Both still have/);

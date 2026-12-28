@@ -1,4 +1,4 @@
-import { cleanBench, isTool, massAfter, massBefore, use, type Bench } from "./bench";
+import { cleanBench, isTool, massAfter, massBefore, applyTool, type Bench } from "./bench";
 import { SUB, TESTS, fits, gasMistake, isRightGas, listed, lostOf, saw, shows, typedGrams, would } from "./chem";
 import { ALL_CHECKS, CASE_CHECK, INTRO_CHECKS, TEST_CHECKS, isRight } from "./checks";
 import { SUBSTANCES, isSub, isTest, type Jar, type SubId, type TestId } from "./constants";
@@ -163,7 +163,7 @@ export function act(before: State, a: Action, j: Jar): { state: State; did: bool
 
     case "tool_used": {
       if (stage !== "do" || !cur || !isTool(a.tool)) return stay;
-      const r = use(cur, s.bench, j.jar, a.tool);
+      const r = applyTool(cur, s.bench, j.jar, a.tool);
       return "why" in r ? no(r.why) : yes({ bench: r.bench });
     }
 

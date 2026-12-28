@@ -73,7 +73,7 @@ export const massBefore = (j: Jar) => j.baseG + j.powderG;
 export const massAfter = (j: Jar) => massBefore(j) - lostOf(j.jar, j.powderG);
 
 /** Using tool `a` in test `t`: the bench after it, or the reason it has to wait. */
-export function use(t: TestId, b: Bench, jar: SubId, a: ToolId): { bench: Bench } | { why: string } {
+export function applyTool(t: TestId, b: Bench, jar: SubId, a: ToolId): { bench: Bench } | { why: string } {
   const did = (x: ToolId) => b.log.includes(x);
   const no = (why: string) => ({ why });
   if (b.done) return no("You have your result. Write it down below, or do the test again with a clean beaker.");
