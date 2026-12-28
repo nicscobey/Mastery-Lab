@@ -130,6 +130,36 @@ create trigger parent_links_relation
   before insert on public.parent_links
   for each row execute function private.tg_link_relation();
 
+-- An invitation someone uses can name a student they follow already by a school
+-- email that isn't confirmed yet. That makes no link, but the answer counts.
+create function private.tg_invitation_relation()
+returns trigger
+language plpgsql
+set search_path = ''
+as $$
+declare
+  v_student  uuid;
+  v_relation text;
+begin
+  for v_student in
+    select l.student_id from public.parent_links l
+     where l.parent_id = new.accepted_by
+       and exists (select 1 from public.observer_invitation_students x
+                    where x.invitation_id = new.id and private.line_is_about(x.student_id, x.student_email, l.student_id))
+     order by l.student_id
+  loop
+    v_relation := private.settle_relation(new.accepted_by, v_student);
+    update public.parent_links l set relation = v_relation
+     where l.parent_id = new.accepted_by and l.student_id = v_student and v_relation is not null and l.relation is distinct from v_relation;
+  end loop;
+  return null;
+end;
+$$;
+create trigger observer_invitations_relation
+  after update of accepted_by on public.observer_invitations
+  for each row when (new.accepted_by is not null and new.accepted_by is distinct from old.accepted_by)
+  execute function private.tg_invitation_relation();
+
 -- -----------------------------------------------------------------------------
 -- 2. The records
 -- -----------------------------------------------------------------------------
@@ -432,7 +462,8 @@ begin
 end;
 $$;
 
--- A student, by account or school email, in a row the office sent.
+-- A student, by account or school email, in a row the office sent. The email
+-- counts before it's confirmed too, as in line_is_about.
 create function private.is_one_of(p_student_id uuid, p_email text, p_students uuid[], p_waiting text[])
 returns boolean
 language sql
@@ -440,7 +471,8 @@ stable
 set search_path = ''
 as $$
   select coalesce(p_student_id = any (p_students), false) or coalesce(p_email = any (p_waiting), false)
-      or (p_student_id is not null and cardinality(p_waiting) > 0 and coalesce(private.proven_email(p_student_id) = any (p_waiting), false));
+      or (p_student_id is not null and cardinality(p_waiting) > 0 and exists (
+            select 1 from auth.users u where u.id = p_student_id and lower(u.email::text) = any (p_waiting)));
 $$;
 
 -- The office's answer about someone who has joined, from now on. Two answers
@@ -614,7 +646,7 @@ $$;
 
 revoke all on public.observer_answers, public.student_records, public.attendance_records, public.conduct_reports from public, anon, authenticated, service_role;
 revoke all on function
-  private.tg_link_relation(), private.line_is_about(uuid, text, uuid), private.settle_relation(uuid, uuid), private.say_relation(uuid, uuid, text),
+  private.tg_link_relation(), private.tg_invitation_relation(), private.line_is_about(uuid, text, uuid), private.settle_relation(uuid, uuid), private.say_relation(uuid, uuid, text),
   private.record_reader(uuid), private.record_classes(uuid), private.record_days(uuid),
   private.is_one_of(uuid, text, uuid[], text[]), private.make_up_records(uuid, text),
   public.student_record(uuid), public.student_missed_days(uuid), public.invite_observers(jsonb),

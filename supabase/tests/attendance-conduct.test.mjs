@@ -34,7 +34,7 @@ async function school() {
   const kim = await enrollStudent(s, chem.periods[0].code, 'kim');
   await s.as(kim, 'select public.join_class($1)', [art.periods[0].code]);
   const leo = await enrollStudent(s, chem.periods[0].code, 'leo');
-  await s.as(kim, "select public.update_my_profile('Kim Park')");
+  await s.as(kim, "select public.update_my_profile('Kim Poole')");
   await s.as(leo, "select public.update_my_profile('Leo Park')");
   const follow = async (rel, student = kim) => {
     const id = await createUser(s, 'observer');
@@ -100,7 +100,7 @@ test('nobody else sees anything, and nobody reads the tables', async () => {
       await rejects(s.as(who, `select 1 from public.${t}`), '42501');
       await rejects(s.as(who, `delete from public.${t}`), '42501');
     }
-    await rejects(s.as(who, "select private.make_up_records($1, 'Kim Park')", [x.kim]), '42501');
+    await rejects(s.as(who, "select private.make_up_records($1, 'Kim Poole')", [x.kim]), '42501');
     await rejects(s.as(who, 'select private.record_reader($1)', [x.kim]), '42501');
   }
   // An observer can't make themselves a guardian.
@@ -207,7 +207,7 @@ test('the office says who an observer is: on the invitation, and later', async (
   // Kim's guardian and, on a newer invitation that takes over from it, Leo's tutor.
   await invite({ name: 'Dana Park', email, students: [x.kim], relation: 'guardian' });
   const [made] = await invite({ name: 'Dana Park', email, students: [x.leo], waiting: [`later-${email}`], relation: 'tutor' });
-  assert.deepEqual([made.status, made.replaced, made.students], ['invited', true, ['Kim Park', 'Leo Park']]);
+  assert.deepEqual([made.status, made.replaced, made.students], ['invited', true, ['Kim Poole', 'Leo Park']]);
   const dana = await createUser(s, 'dana');
   assert.equal((await call(dana, 'accept_observer_invitation($1)', [made.code])).status, 'joined');
   assert.deepEqual([await relation(dana, x.kim), await relation(dana, x.leo)], ['guardian', 'tutor']);
@@ -261,7 +261,7 @@ test('a student who hasn\'t signed in yet: what the office said is kept for when
 test('made-up records: one named student, starts over, never on top of real ones', async () => {
   const x = await school();
   const fill = (id, name) => s.owner('select private.make_up_records($1, $2)', [id, name]);
-  await rejects(fill(x.kim, 'Kim Park'), '22023', /only for a test student/);
+  await rejects(fill(x.kim, 'Kim Poole'), '22023', /only for a test student/);
   await s.as(x.kim, "select public.update_my_profile('Kim Test')");
   await s.as(x.leo, "select public.update_my_profile('Leo Test')");
   await rejects(fill(x.kim, 'Leo Test'), '22023');
@@ -371,6 +371,20 @@ test('one student on an invitation twice, by account and by email: one answer', 
     // Their first class tidies the two lines into one.
     await s.as(mia, 'select public.join_class($1)', [x.chem.periods[0].code]);
     await offAndOn(x, dana, mia);
+    assert.equal(await relation(dana, mia), 'tutor', how);
+  }
+});
+
+test("an answer by a school email that isn't confirmed yet counts for a student they follow already", async () => {
+  const x = await school();
+  for (const how of ['invited again', 'another invitation']) {
+    const { mia, email } = await unproven();
+    const dana = await createUser(s, 'dana');
+    await accept(dana, await inviteTo(x, { students: [mia], relation: 'guardian' }));
+    assert.equal(await relation(dana, mia), 'guardian');
+    const tutor = { waiting: [email], relation: 'tutor' };
+    if (how === 'invited again') await inviteTo(x, { ...tutor, email: await emailOf(dana) });
+    else await accept(dana, await inviteTo(x, tutor));
     assert.equal(await relation(dana, mia), 'tutor', how);
   }
 });

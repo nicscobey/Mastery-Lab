@@ -8,7 +8,7 @@ drawings on Dec 27; going live is its own question.
 
 `20271214160000_mastery_lab_attendance_conduct.sql`. **The database can go first**: it adds
 four tables, a column on `parent_links` and two on `observer_invitation_students`, a trigger
-on `parent_links`, and new functions. No existing function changes, and no stored data changes.
+on `parent_links` and one on `observer_invitations`, and new functions. No existing function changes, and no stored data changes.
 The code needs it, so never the code first.
 
 On release day, after the app: fill in the made-up test student, on the database:
