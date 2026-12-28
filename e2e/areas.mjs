@@ -47,6 +47,7 @@ export const SPEC_PAGES = {
   '19-test-alerts.webkit': ['profile', 'classes/*/tests/**'],
   '20-reference-sheets.both': ['classes/*/tests/**', 'tests/*/**'],
   '21-tests-controls': ['tests/*/**', 'classes/*/units/**', 'classes/*/tests/**'],
+  '22-full-credit': ['', 'my-work', 'classes/*', 'classes/*/work/**', 'family/**'],
   '22-student-home': ['', 'classes', 'cal/**', 'assignments/*/**'],
   '23-school-calendar-switch': ['profile/school-calendar/**'],
   '23-school-calendar-weekdays': ['profile/school-calendar/**'],

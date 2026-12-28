@@ -28,6 +28,16 @@ Each has a recommended answer in the place named.
 10. ~~Density lab, percent error~~ **Answered Dec 25: yes, under 1 %.**
     Built on `claude/project-thread-lnge41` (below).
 
+# Signing out, and what counts as missing (Dec 28, 2026): not live
+
+Branch `claude/live-site-fixes-8`. Review and hand test:
+`docs/review/live-site-fixes-8.md`. No migration, no scoring change.
+
+- Sign out ends the sign-in on that computer only, and a hand-in's page opens even when the
+  sign-in service is busy.
+- Practice that reached 100% by its due time is Done, not Missing; a lab nobody handed in is
+  Missing everywhere, not Late.
+
 # A message that moved the page, and two library leftovers (Dec 27, 2026): not live
 
 Branch `claude/live-site-fixes-7`. Review and hand test:

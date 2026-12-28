@@ -7,6 +7,7 @@ import {
   byMostNeeded,
   closest,
   goalText,
+  hasFullCredit,
   howCloseText,
   improving,
   meetsRule,
@@ -102,6 +103,10 @@ test("assignment state: done, past due or open", () => {
   assert.equal(assignmentState({ ...base, mode: "graded", dueAt: "2026-12-01T00:00:00Z" }, now), "past_due");
   assert.equal(assignmentState({ ...base, mode: "graded", dueAt: "2026-12-10T00:00:00Z" }, now), "open");
   assert.equal(assignmentState({ ...base, mode: "graded", finalized: true }, now), "done");
+  // 100% by the deadline is the grade: done once it's past, and still open until then.
+  assert.equal(assignmentState({ ...base, mode: "graded", fullCredit: true, dueAt: "2026-12-01T00:00:00Z" }, now), "done");
+  assert.equal(assignmentState({ ...base, mode: "graded", fullCredit: true, dueAt: "2026-12-10T00:00:00Z" }, now), "open");
+  assert.deepEqual([hasFullCredit("graded", "100.00"), hasFullCredit("graded", 99.5), hasFullCredit("graded", null), hasFullCredit("formative", 100)], [true, false, false, false]);
   // Graded and all proficient but no grade yet: still open until it's due.
   assert.equal(assignmentState({ ...base, mode: "graded", skillsProficient: 3, dueAt: "2026-12-10T00:00:00Z" }, now), "open");
 });
