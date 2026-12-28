@@ -1,0 +1,58 @@
+# The dissection table
+
+One lab for each region of the body, on the shared lab shell. Built so far:
+the abs, the upper arm and the forearm (`dissection-abs`, `dissection-arm`,
+`dissection-forearm`), on a male and a female body. The plan for the rest of
+a college course is in the Claude Doc "Anatomy lab: plan for a full college
+course" (https://claude.ai/artifact/5gwWkescSG8sQXLGjAMeEg).
+
+## What a student does
+
+1. A whole body lies on the table. They can turn, tilt and zoom freely, flip
+   it over, and switch between male and female.
+2. They go in to the assigned region. The room fades and the region fills
+   the screen.
+3. They peel the layers back one at a time. Pointing at a part lights it and
+   names it. Some layers have a quick check.
+4. They can look closer at any muscle (watch it work, see its origin and
+   insertion) and practice. Practice isn't scored.
+5. Once every layer is open they can start the **lab practical**: 10
+   questions, with no labels and no hints. Answers can be changed until they
+   hand in. Starting it closes the way back to the layers.
+6. They hand in and see the report.
+
+Free play has every region in any order. It isn't saved or scored, and only
+teachers reach it, through Preview, as in the other labs.
+
+## The score (out of 100)
+
+| Area | Points | How |
+| --- | --- | --- |
+| Dissection | 20 | Shared equally by the layers opened |
+| Quick checks | 20 | Shared equally; half on the second try, none after |
+| Lab practical | 60 | 6 a question |
+
+- The practical is drawn from the attempt's own id: 4 names, 2 actions, 2
+  origins, 2 insertions. Every muscle comes up before any comes up twice. A
+  new attempt gets different questions.
+- A typed name may have one or two letters wrong. Another muscle's name is
+  never taken as a misspelling.
+- If a muscle has more than one origin or insertion, any of them counts.
+- The server scores what was handed in (`lib/dissection-attempt-actions.ts`).
+
+## Adding a region
+
+1. `lib/labs/dissection/regions/<id>.ts`: layers, muscles, places, labels.
+2. Its line in `regions.ts`, and its lab in `labs.ts`.
+3. Its models: an entry in `demo/anatomy/regions.mjs`, which writes
+   `public/labs/dissection/<id>.bin` and `<id>-f.bin` and `placed.ts`.
+4. A migration that adds its id to `private.lab_is_available`.
+
+No screen code changes. `lib/labs/dissection/test` checks every region's
+facts fit together.
+
+## Models and speed
+
+Each file is about 0.6 to 1.1 MB. A student downloads the body and the one
+region they open; the other body only if they choose it. Where the models
+come from and how they're credited: `docs/labs/anatomy-models.md`.

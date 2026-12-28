@@ -252,9 +252,11 @@ export default function DissectionLab({ labId, title, access }: { labId: string;
     picks.focus(null);
   };
   const goTo = (id: string) => {
-    if (inPractical || inOpening) return;
+    if (inPractical) return;
     if (!offered.some((r) => r.id === id)) return say(`That’s another part. Today’s lab is ${lower(region.name)}.`, "worried");
     const same = id === region.id;
+    // Going in ends Salty's opening.
+    if (inOpening) salty.resume({ zoomed: true, most, station }, OPENING.length);
     settle();
     if (!same) {
       setRegionId(id);
@@ -475,7 +477,7 @@ export default function DissectionLab({ labId, title, access }: { labId: string;
   const next = region.layers[open];
   useEffect(() => {
     const items: Record<string, PickItem> = {};
-    if (!zoomed && !inOpening) for (const r of offered) items[`region-${r.id}`] = { label: `Go in: ${lower(r.name)}`, activate: () => goTo(r.id) };
+    if (!zoomed && !ended) for (const r of offered) items[`region-${r.id}`] = { label: `Go in: ${lower(r.name)}`, activate: () => goTo(r.id) };
     if (zoomed && layersUp && next) items.peel = { label: `Peel back: ${lower(next.name)}`, activate: () => openTo(open + 1) };
     if (guided && !ended) items.salty = { label: "Ask Salty to say that again", activate: () => salty.replay() };
     picks.setItems(items);
@@ -566,6 +568,7 @@ export default function DissectionLab({ labId, title, access }: { labId: string;
     { label: "P", state: station === null ? (most >= region.layers.length ? "current" : "todo") : station >= STATIONS ? "done" : "current" },
   ];
   const focusLab = () => labRef.current?.focus({ preventScroll: true });
+  const stepJump = <StepJump steps={stepNames} currentStep={guide.step ? guide.step - 1 : null} onJump={jump} />;
   const viewButtons = (
     <div className="pointer-events-auto flex gap-2" role="group" aria-label="The view">
       <button type="button" title="Press F" className={`${secondaryButtonClass} shadow-lg max-sm:px-2.5 max-sm:text-sm`} onClick={turnOver}>
@@ -724,8 +727,14 @@ export default function DissectionLab({ labId, title, access }: { labId: string;
           )}
 
           {dev && live && guided && !saver.saving && (
-            <section aria-label="Test panel" data-testid="dev-panel" className="absolute top-28 left-3 z-30 w-96 rounded-xl border border-amber-300 bg-amber-50 px-4 py-2.5 text-sm">
-              <StepJump steps={stepNames} currentStep={guide.step ? guide.step - 1 : null} onJump={jump} />
+            <section aria-label="Test panel" data-testid="dev-panel" className="absolute top-28 left-3 z-30 w-96 rounded-xl border border-amber-300 bg-amber-50 px-4 py-2.5 text-sm max-sm:top-44 max-sm:z-40 max-sm:w-auto max-sm:max-w-[calc(100%-1.5rem)]">
+              {phone ? (
+                // Folded away on a phone, where it would cover the body and its buttons.
+                <details>
+                  <summary className="cursor-pointer font-medium">Jump to step</summary>
+                  <div className="mt-2">{stepJump}</div>
+                </details>
+              ) : stepJump}
             </section>
           )}
           <span ref={fpsRef} className="hidden" data-testid="dev-fps" />
@@ -751,7 +760,7 @@ export default function DissectionLab({ labId, title, access }: { labId: string;
               <button type="button" className={`${secondaryButtonClass} mt-3`} onClick={cadaver.again}>Try again</button>
             </div>
           )}
-          {live && guided && !inOpening && <ObjectiveTracker stage={station !== null ? "Lab practical" : region.name} dots={dots} task={task} />}
+          {live && guided && !inOpening && <ObjectiveTracker stage={station !== null ? "Lab practical" : region.name} dots={dots} dotsAre="Layers, then the practical" task={task} />}
           {live && phone && <div className="absolute top-30 right-3 z-30">{viewButtons}</div>}
           {live && (
             // Beside the card on a computer, above it on a phone.

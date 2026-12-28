@@ -822,6 +822,11 @@ its own design doc before any code. Build in this order:
 Skipped on purpose: Canvas Inbox, Attendance, Conferences, Collaborations,
 separate Pages/Files/Outcomes areas, Blueprint courses, analytics charts.
 
+## New ideas (2026-12-28): Anatomy for a whole college course
+
+- [ ] **Every major part of a college human anatomy course** (Nic, 2026-12-28) on the dissection
+  table. Order, free models and gaps: https://claude.ai/artifact/5gwWkescSG8sQXLGjAMeEg
+
 ## New ideas (2026-12-27): Virtual anatomy lab
 
 - [ ] **A virtual human anatomy lab** (Nic, 2026-12-27) at the hologram table: explore a body in
@@ -832,6 +837,8 @@ separate Pages/Files/Outcomes areas, Blueprint courses, analytics charts.
   Nic's direction (2026-12-27): it should feel like a dissection table. Zoom in on one region
   (abs, upper arm, forearm, legs), peel its muscles back layer by layer, and practice each one's
   name, action, origin and insertion. The demo now does this for the abs.
+  **Built 2026-12-28, not live yet:** the dissection table with the abs, upper arm and forearm
+  (`docs/labs/dissection-lab.md`). Legs are next.
 
 ## New ideas (2026-12-24)
 

@@ -1,6 +1,6 @@
 import { execFileSync } from "node:child_process";
 import path from "node:path";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 import { drawPractical, type Station } from "../lib/labs/dissection/practical";
 import type { Region } from "../lib/labs/dissection/region";
 import { regionOn } from "../lib/labs/dissection/regions";
@@ -40,7 +40,9 @@ async function hearSalty(page: Page) {
 async function use(page: Page, label: RegExp) {
   const shown = page.getByTestId("pick-label");
   await lab3d(page).focus();
-  for (let i = 0; i < 8; i += 1) {
+  // It's only there to use once it's in view: the view may still be on its way back to the whole body.
+  for (let i = 0; i < 40; i += 1) {
+    await page.waitForTimeout(150);
     await page.keyboard.press("Tab");
     if ((await shown.count()) && label.test((await shown.first().textContent()) ?? "")) return page.keyboard.press("Enter");
     if (!(await lab3d(page).evaluate((el) => el === document.activeElement))) await lab3d(page).focus();
@@ -191,15 +193,24 @@ test.describe("as a teacher's preview", () => {
   test("phone width: the body, Salty, the Menu and the card fit without overlapping", async ({ page }) => {
     test.setTimeout(240_000);
     await page.setViewportSize({ width: 390, height: 844 });
-    await page.goto("/labs/dissection-abs/lab?mode=guided&preview=1");
+    await page.goto("/labs/dissection-abs/lab?mode=guided&preview=1&dev=1");
     await enter(page, "guided");
     await hearSalty(page);
-    const boxes = await Promise.all(["salty-panel", "menu", "live-controls", "objective-tracker"].map(async (id) => ({ id, box: (await page.getByTestId(id).boundingBox())! })));
-    for (const { id, box } of boxes) {
-      expect(box.x, id).toBeGreaterThanOrEqual(0);
-      expect(box.x + box.width, id).toBeLessThanOrEqual(391);
-    }
-    for (const a of boxes) for (const b of boxes) if (a.id < b.id) expect(a.box.y + a.box.height <= b.box.y + 1 || b.box.y + b.box.height <= a.box.y + 1, `${a.id} and ${b.id} apart`).toBe(true);
+    const apart = async (extra: Record<string, Locator>) => {
+      const all = { ...Object.fromEntries(["salty-panel", "menu", "live-controls", "objective-tracker", "dev-panel"].map((id) => [id, page.getByTestId(id)])), "Flip the body": page.getByRole("button", { name: "Flip the body" }), ...extra };
+      const boxes = await Promise.all(Object.entries(all).map(async ([id, at]) => ({ id, box: (await at.boundingBox())! })));
+      for (const { id, box } of boxes) {
+        expect(box.x, id).toBeGreaterThanOrEqual(0);
+        expect(box.x + box.width, id).toBeLessThanOrEqual(391);
+      }
+      const clear = (a: number, b: number, c: number, d: number) => a + b <= c + 1 || c + d <= a + 1;
+      for (const a of boxes) for (const b of boxes) if (a.id < b.id) expect(clear(a.box.y, a.box.height, b.box.y, b.box.height) || clear(a.box.x, a.box.width, b.box.x, b.box.width), `${a.id} and ${b.id} apart`).toBe(true);
+    };
+    await apart({});
+    await page.getByTestId("live-controls").getByRole("button", { name: "The abs" }).click();
+    await expect(page.getByRole("button", { name: "Best view" })).toBeVisible({ timeout: 60_000 });
+    await expect(page.getByTestId("live-controls").getByRole("button", { name: "Peel back: skin and fat" })).toBeVisible({ timeout: 60_000 });
+    await apart({ "Whole body": page.getByTestId("view-back"), "Best view": page.getByRole("button", { name: "Best view" }) });
     expect(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth)).toBe(false);
   });
 });

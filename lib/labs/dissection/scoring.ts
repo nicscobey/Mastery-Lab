@@ -44,7 +44,7 @@ export function scoreAttempt(record: DissectionRecord, region: Region): Score {
     const answer = record.answers[s.id];
     if (isRight(region, s, answer)) return [];
     const gave = gaveInWords(region, s, answer);
-    return [{ why: `${askedInWords(region, s)}: ${gave === null ? "not answered" : `you put "${gave}"`}. ${s.skill === "name" ? "" : `The answer is "${answerInWords(region, s)}".`}`.trim(), points: OUT_OF.practical / STATIONS }];
+    return [{ why: `${askedInWords(region, s)}: ${gave === null ? "not answered" : `you put "${gave.replace(/\.$/, "")}"`}. ${s.skill === "name" ? "" : `The answer is "${answerInWords(region, s).replace(/\.$/, "")}".`}`.trim(), points: OUT_OF.practical / STATIONS }];
   });
 
   const areas = [area("dissection", "Dissection", OUT_OF.dissection, dissection), area("checks", "Quick checks", OUT_OF.checks, checks), area("practical", "Lab practical", OUT_OF.practical, practical)];

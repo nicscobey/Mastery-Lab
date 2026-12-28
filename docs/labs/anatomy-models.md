@@ -1,7 +1,8 @@
 # Anatomy lab: where the 3D models come from
 
 Our own record. The lab itself shows only the credit line in its Menu.
-Review only: the lab is a demo (`demo/anatomy`), not in the app.
+The dissection table is in the app (`docs/labs/dissection-lab.md`, not live yet);
+`demo/anatomy` packs its models and holds four other ideas.
 
 ## What the lab may and may not say
 
@@ -38,7 +39,7 @@ together:
 | Abs, upper arm and forearm muscles, and upper body bones | the male model, fitted to the female body |
 | Hip and leg muscles and bones (not built yet) | University of Denver, female |
 
-`demo/anatomy/src/fit.ts` holds the fitting: height by height, how wide, how
+`lib/labs/dissection/fit.ts` holds the fitting: height by height, how wide, how
 deep and how far over each region sits on the female body, and how the fingers
 spread. `regions.mjs` uses it for the models; the lab uses the same numbers for
 the folds, handles, names and joints, so nothing is written down twice.
@@ -47,7 +48,7 @@ Both models were made standing. `demo/anatomy/pose.mjs` lays the arms down:
 each arm is turned at the shoulder, elbow and wrist until it rests on the
 table, and the hand is opened flat. When the body is turned over the arms turn
 at the shoulder, so the hands rest on the table that way up too. The numbers
-end up in `src/placed.ts`, which `regions.mjs` writes.
+end up in `lib/labs/dissection/placed.ts`, which `regions.mjs` writes.
 
 Measured 2026-12-28: the Atlas pelvis and the Denver pelvis are the same size
 (both come from the Visible Human Female), so Denver's millimeters turn into

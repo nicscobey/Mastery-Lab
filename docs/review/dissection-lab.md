@@ -1,0 +1,86 @@
+# Review: the dissection table (abs, upper arm, forearm)
+
+Branch `claude/project-thread-6dtsej`. Design: `docs/labs/dissection-lab.md`.
+Not live. Needs a "deploy".
+
+## Different from titration (needs Nic's OK)
+
+1. **It zooms in until the room fades.** The body starts on the hologram
+   table, and a region fills the screen (asked for by Nic, Dec 27).
+2. **The view turns freely**, even underneath, and never moves by itself
+   except when going in, coming back, or on "Best view" (Nic, Dec 28).
+3. **"Whole body" takes the place of "Back to bench"** (same key, B).
+4. **A card beside the body takes the place of the notebook.** It has the
+   layers, quick checks, practice and the lab practical. On a phone it sits
+   under the picture.
+5. **No goggles, no gloved hands, no trials.** The gold handle peels a layer.
+6. **Nothing refuses a move.** The one limit: the lab practical opens once
+   every layer has been peeled, and starting it closes the way back.
+7. **The score is mostly the practical** (60 of 100). See the design doc.
+
+## Before students use it
+
+- **Nic checks the muscle facts:** each action, origin and insertion, in
+  `lib/labs/dissection/regions/`. They were checked against one university's
+  tables, and three abdominal muscles are drawn, not scanned.
+- Students only get a region when a teacher assigns it.
+- To go live for teachers' Preview only, change `status` in
+  `lib/labs/dissection/labs.ts` to `coming_soon` with `preview: true`, and
+  leave the three ids out of the migration.
+
+## Migration
+
+`20271214180000_mastery_lab_dissections.sql`:
+
+- adds the three labs to the list of labs that can be added and started;
+- a dissection has no hidden value to draw (as for lessons).
+
+No table, column, grant or stored score changes. **The database can go live
+before the code.** Spot check after it:
+
+```sql
+select private.lab_is_available('dissection-arm') as open, private.lab_is_available('dissection-leg') as closed;
+-- true, false
+```
+
+## Decisions
+
+- One lab for each region, so each is assigned and scored by itself.
+- Each attempt has its own 10 practical questions. An attempt that's carried
+  on has the same ones.
+- The body (male or female) is saved with the attempt and doesn't change the
+  questions or the score.
+- **The answers are in the page.** The lab teaches them, and it has to draw
+  the places on the bones, so a student who reads the page's code could find
+  them. The score itself is worked out and signed on the server, from what
+  was handed in.
+- Practice isn't scored. The report shows how many rounds, and the best one.
+- Preview’s "Jump to step" panel is folded up on a phone.
+- Pictures for the look test (`e2e/40`) wait until Nic has seen the lab.
+
+## Hand test
+
+Open Labs, then "Dissection: the upper arm", then Preview.
+
+1. **Does this feel like the same lab room as titration?** Salty, the table,
+   the Menu and the start card should look the same.
+2. Read the start card. Is it clear what the lab is about?
+3. Drag around the whole body, look underneath, and flip it over. Switch to
+   Female and back.
+4. Click the upper arm. You should go in close, and the room should fade.
+5. Peel the layers with the gold handle, then with the button on the card.
+   Point at parts: each lights up with its name. Answer the quick checks.
+6. Click the biceps. Try "Watch it work", "Origin and insertion" and "See
+   through".
+7. Do one round of practice. Are the questions fair for high school?
+8. Start the lab practical. No names should show anywhere. Skip one question
+   on purpose, then find it again on "Your answers".
+9. Hand in and read the report. Is it clear why each point was lost?
+10. Do steps 4 and 5 again on your phone.
+
+## Checks so far (Dec 28, 2026)
+
+Typecheck and lint clean. Unit tests 10 of 10, database tests 5 of 5 (run as
+the student). Browser tests on this Mac: student run from start to score,
+teacher Preview by keyboard, a model that fails to load, phone width: all
+passed. The full cloud checks have not been run yet.

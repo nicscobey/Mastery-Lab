@@ -69,6 +69,7 @@ export const SPEC_PAGES = {
   '38-lab-controls': ['labs/*/lab/**'],
   '38-lab-touch': ['labs/*/lab/**'],
   '39-first-version-labs': ['labs/**'],
+  '39-dissection-lab': ['labs/**'],
   '39-every-lab': ['labs/*/lab/**'],
   '40-lab-screens': ['labs/*/lab/**'],
   '41-lab-speed': ['labs/*/lab/**'],

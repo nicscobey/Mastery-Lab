@@ -12,7 +12,7 @@ export type TrialDot = { label: string; state: "done" | "current" | "todo" };
 
 const FLASH_CSS = `@keyframes lab-task-flash { from { background-color: rgb(253 230 138 / 0.95); } to { background-color: rgb(253 230 138 / 0); } }`;
 
-export function ObjectiveTracker({ stage, dots, task }: { stage: string; dots: TrialDot[]; task: string | null }) {
+export function ObjectiveTracker({ stage, dots, task, dotsAre = "Trials" }: { stage: string; dots: TrialDot[]; task: string | null; /** What the dots are, for screen readers. */ dotsAre?: string }) {
   return (
     <div
       className="pointer-events-none absolute top-3 left-3 z-30 w-[22rem] max-w-[calc(50vw-8rem)] rounded-xl max-sm:top-14 max-sm:right-3 max-sm:w-auto max-sm:max-w-none bg-white/70 px-3 py-2 shadow-md ring-1 ring-white/60 backdrop-blur-sm"
@@ -24,7 +24,7 @@ export function ObjectiveTracker({ stage, dots, task }: { stage: string; dots: T
         <span className="text-xs font-semibold tracking-wide text-brand-700 uppercase" data-testid="tracker-stage">
           {stage}
         </span>
-        <ol className="ml-auto flex items-center gap-1.5" aria-label="Trials">
+        <ol className="ml-auto flex items-center gap-1.5" aria-label={dotsAre}>
           {dots.map((d) => (
             <li key={d.label} className="flex items-center gap-1 text-[10px] font-medium text-slate-600" title={`${d.label}: ${d.state === "todo" ? "to do" : d.state}`}>
               <span

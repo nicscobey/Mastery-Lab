@@ -65,7 +65,7 @@ export function askedInWords(region: Region, s: Station): string {
 }
 export function answerInWords(region: Region, s: Station): string {
   const m = muscleOf(region, s);
-  return s.skill === "name" ? m.name : s.skill === "action" ? m.action : m[s.skill].map((id) => region.places.find((p) => p.id === id)!.name).join(", or ");
+  return s.skill === "name" ? m.name : s.skill === "action" ? m.action : m[s.skill].map((id) => region.places.find((p) => p.id === id)!.name).map((n, i) => (i ? n[0].toLowerCase() + n.slice(1) : n)).join(", or ");
 }
 /** What the student put, in words; null if nothing. */
 export function gaveInWords(region: Region, s: Station, answer: string | undefined): string | null {
