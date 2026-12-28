@@ -143,12 +143,17 @@ Open Labs, then "Dissection: the upper arm", then Preview.
     turn the body over. "Watch it work" on the biceps femoris and the
     gastrocnemius: does the leg move the way you'd teach it?
 11. Do steps 4 and 5 again on your phone.
+12. Open "Bones: the skull". Pick up the temporal and occipital bones: can you see
+    each gold part, and is it where you'd point? Then the other three bone labs.
 
 ## Checks so far: the bones (Dec 28, 2026)
 
-Typecheck and lint clean. All 1,472 unit tests pass, and the dissection labs'
-database tests. Browser tests on this Mac: 13 of 13, with a student's whole run
-on the bones (pick up all 8, reload, practical, score) and a teacher's Preview.
+Typecheck and lint clean. All 1,476 unit tests passed with all four sets in; after a
+last change to views and labels, the dissection and library ones again (43). The
+dissection labs' database tests: 5 of 5. Browser tests on this Mac: all 11 of the
+dissection labs' own, with a student's whole run on the arm's bones (pick up all 8,
+reload, practical, score) and each set in a teacher's Preview. (Earlier counts here
+include the sign-in steps.) The skull was also played to a score in the demo.
 Looked at on both bodies, at phone width, and once in WebKit. On a phone,
 Salty's bubble can cover the tip of a long bone or a name until it's folded.
 
@@ -168,7 +173,10 @@ The library's browser tests (`e2e/97`) pass in Chromium. In WebKit on this Mac
 a different one timed out from run to run, on steps this branch doesn't change;
 the separate retest passed them. The causes were in the tests, now fixed: Undo
 stays 10 seconds; two steps gave a click 1 second when it takes 2 in WebKit here;
-and one pressed Add before the next page had come.
+and one pressed Add before the next page had come. With those fixed, one test still
+runs out of its 150 seconds in WebKit here, a different one each run (7b, then 5e),
+because each step gets slow partway through. The cause isn't known, and the limit
+isn't loosened. The cloud run has to show it.
 
 After the retest: a name cut short ("vastus medial") and two swapped letters
 ("solues") count as small slips, and still never as another part's name. On a
