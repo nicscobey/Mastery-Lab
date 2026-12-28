@@ -17,28 +17,33 @@ import { SaltyPanel } from "@/app/ui/labs/shell/salty/salty-panel";
 import { preloadStage } from "@/app/ui/labs/shell/stage/stage";
 import { useGraphics, useRadio } from "@/app/ui/labs/shell/use-lab-settings";
 import { EFFORT, HINTS, INFO, PHASES, PINS, SYSTEMS, TRAYS, judge, outputOf, phaseAt, strokeOf, volumeAt, type Sys } from "./content";
+import { LayersCard, MuscleCard, PracticeCard, usePractice } from "./dissect-card";
+import type { Look } from "./dissect";
 import { beat } from "./heart";
 import { useModel, type Part } from "./model";
+import { ABS } from "./regions";
 import { AnatomyScene, type Frame, type Mode } from "./scene";
 
-// A demo for review, not part of the app: four things a virtual anatomy lab
+// A demo for review, not part of the app: five things a virtual anatomy lab
 // could do, at the shared hologram table. Nothing is saved.
 
 const MODES: { id: Mode; name: string; short: string }[] = [
+  { id: "dissect", name: "Dissection table", short: "Dissect" },
   { id: "explore", name: "Explore the body", short: "Explore" },
   { id: "build", name: "Put it together", short: "Build" },
   { id: "heart", name: "Heart at work", short: "Heart" },
-  { id: "name", name: "Name the part", short: "Name it" },
+  { id: "name", name: "Name the part", short: "Name" },
 ];
 const CONTROLS: [string, string][] = [
   ["Drag the table or the model, or Q and E", "Turn it"],
   ["Click a part", "See its name and its job"],
+  ["Drag the gold handle", "Peel back a layer"],
   ["Drag an organ, or click its pad", "Put it in the body"],
   ["Drag the room, or arrow keys", "Look around"],
   ["Pinch or scroll, or + and −", "Step closer or back"],
   ["0", "Look straight ahead again"],
   ["Tab, then Enter", "Move between the pads and use one"],
-  ["1 to 4", "Go to an activity"],
+  ["1 to 5", "Go to an activity"],
   ["?", "This list"],
 ];
 const PLACES: Record<string, string> = {
@@ -53,7 +58,7 @@ const PLACES: Record<string, string> = {
   bladder: "Low, in the bowl of the hip bones",
 };
 /** How close each activity starts: the closer view, and a step in from there. Putting organs back needs the pads in sight. */
-const ZOOM: Record<Mode, number> = window.innerWidth < 640 ? { explore: 1.16, build: 1, heart: 1.08, name: 1.16 } : { explore: 0.84, build: 1, heart: 0.88, name: 0.84 };
+const ZOOM: Record<Mode, number> = window.innerWidth < 640 ? { dissect: 1, explore: 1.16, build: 1, heart: 1.08, name: 1.16 } : { dissect: 0.74, explore: 0.84, build: 1, heart: 0.88, name: 0.84 };
 const still = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 const small = "min-h-11 rounded-lg border-[1.5px] px-3 py-1.5 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500";
 const Toggle = ({ on, children, ...p }: { on: boolean } & React.ButtonHTMLAttributes<HTMLButtonElement>) => (
@@ -62,7 +67,7 @@ const Toggle = ({ on, children, ...p }: { on: boolean } & React.ButtonHTMLAttrib
 const inputLook = "min-h-11 w-full rounded-lg border-[1.5px] border-[#4f93b3] bg-[#071420] px-3 text-base text-[#eefaff] placeholder:text-[#8fb4c6] focus-visible:outline-2 focus-visible:outline-[#4fd2ff]";
 
 function App() {
-  const [mode, setMode] = useState<Mode>(() => (MODES.find((m) => `#${m.id}` === location.hash)?.id ?? "explore"));
+  const [mode, setMode] = useState<Mode>(() => (MODES.find((m) => `#${m.id}` === location.hash)?.id ?? "dissect"));
   const [ready, setReady] = useState(false);
   const [started, setStarted] = useState(false);
   const since = useRef(0);
@@ -75,13 +80,14 @@ function App() {
   const lab = useRef<HTMLDivElement>(null);
   const body = useModel("body");
   const heart = useModel("heart");
+  const close = useModel(ABS.file);
   useEffect(() => { preloadStage(quality); prepareSalty(quality, "plush"); resetTurntable(); emptyHands(); /* once */ }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   // ---- explore
   const [on, setOn] = useState<ReadonlySet<Sys>>(() => new Set<Sys>(["bone", "lungs", "gut", "heart", "urinary", "nerve"]));
   const [skin, setSkin] = useState(true);
   const [picked, setPicked] = useState<string | null>(null);
-  const [alone, setAlone] = useState(false);
+  const [faded, setFaded] = useState(false);
   const [frame, setFrame] = useState<Frame>("whole");
   const [hovered, setHovered] = useState<string | null>(null);
   const [find, setFind] = useState("");
@@ -106,6 +112,21 @@ function App() {
   const voice = useRef(0);
   const slot = useRef<HTMLButtonElement>(null);
 
+  // ---- the dissection table
+  const [layers, setLayers] = useState(0);
+  const [alone, setAloneMuscle] = useState<{ muscle: string; ends: boolean } | null>(null);
+  const [practicing, setPracticing] = useState(false);
+  const [work, setWork] = useState<{ muscle: string; seq: number } | null>(null);
+  const plays = useRef(0);
+  const play = useCallback((muscle: string) => { plays.current += 1; setWork({ muscle, seq: plays.current }); }, []);
+  const practice = usePractice(ABS, say, play);
+  const openTo = useCallback((n: number) => { setWork(null); setLayers((was) => { if (n > was) say(ABS.layers[n - 1].says, n === ABS.layers.length ? "excited" : "happy"); return n; }); }, [say]);
+  const lookAt = useCallback((muscle: string) => { setWork(null); setAloneMuscle({ muscle, ends: true }); }, []);
+  // It starts at the table, then goes in: the room fades out and the body fills the screen.
+  const [zoomed, setZoomed] = useState(false);
+  useEffect(() => { if (!started || mode !== "dissect") return; const id = window.setTimeout(() => setZoomed(true), 1500); return () => { window.clearTimeout(id); setZoomed(false); }; }, [started, mode]);
+  const look = useMemo<Look>(() => (practicing ? practice.look ?? { view: "layers" } : alone ? { view: "alone", ...alone } : { view: "layers" }), [practicing, practice.look, alone]);
+
   const go = useCallback((m: Mode) => {
     setMode(m);
     setAsking(null);
@@ -113,7 +134,8 @@ function App() {
     faceFront();
     orbit.current = Object.assign(orbit.current, { yaw: 0, pitch: 0, zoom: ZOOM[m] });
     say(
-      m === "explore" ? "This is a body in layers. Click any part to see its name and what it does. Drag the table to look from behind."
+      m === "dissect" ? "This is the dissection table. Take the gold handle and peel back the skin. The other side stays whole, so you can compare."
+        : m === "explore" ? "This is a body in layers. Click any part to see its name and what it does. Drag the table to look from behind."
         : m === "build" ? "Someone took this body apart! Drag each organ to where it belongs. Or click its pad and tell me where it goes."
         : m === "heart" ? "Here’s a heart, opened up. Blue blood is on its way to the lungs. Red blood has been there, and goes out to the body."
         : "One part is lit. Type its name. Turn the table if you can’t see it well.",
@@ -167,7 +189,7 @@ function App() {
         return;
       }
       if (e.key === "Enter" && picks.getState().focused && t === lab.current) { e.preventDefault(); return picks.activate(picks.getState().focused!); }
-      if (/^[1-4]$/.test(e.key)) return go(MODES[Number(e.key) - 1].id);
+      if (/^[1-5]$/.test(e.key)) return go(MODES[Number(e.key) - 1].id);
       if (e.key === "?") return setHelp((h) => !h);
       if (/^[qe]$/i.test(e.key)) return nudge(e.key.toLowerCase() === "q" ? -1 : 1, still());
       if (e.key === "0") faceFront();
@@ -186,7 +208,7 @@ function App() {
   }, [mode, tray]);
   const view: View = mode === "build" ? "overview" : "viewer";
   const pinned = PINS[at];
-  const failed = body.failed || (mode === "heart" && heart.failed);
+  const failed = body.failed || close.failed || (mode === "heart" && heart.failed);
 
   return (
     <div className="isolate lab-scene lab-holo fixed inset-0 bg-slate-900" data-testid="lab-shell">
@@ -198,8 +220,9 @@ function App() {
         >
           {body.model && (
             <AnatomyScene
-              on={started} mode={mode} body={body.model} heart={heart.model}
-              explore={{ on, skin, picked, alone, frame, pick, hover: (p) => setHovered(p ? (p.key ?? p.name) : null) }}
+              on={started} mode={mode} body={body.model} heart={heart.model} close={close.model}
+              dissect={{ region: ABS, look, zoomed, open: layers, onOpen: openTo, work, onPick: (id) => { const m = ABS.layers.find((l) => l.id === id)?.muscle; if (m) lookAt(m); }, onPlace: practice.placed }}
+              explore={{ on, skin, picked, alone: faded, frame, pick, hover: (p) => setHovered(p ? (p.key ?? p.name) : null) }}
               build={{ placed, tray, try: attempt }}
               beat={{ inside, words: inside }}
               pin={pinned ? { part: pinned.key, done: marks[at] !== null } : null}
@@ -208,22 +231,28 @@ function App() {
         </HologramCanvas>
         <span ref={fps} className="hidden" />
 
-        {!started && <LabLoading ready={ready && !!body.model} guided onStart={start} />}
+        {!started && <LabLoading ready={ready && !!body.model && !!close.model} guided onStart={start} />}
         {failed && <p role="alert" className="absolute inset-x-4 top-20 z-[60] mx-auto max-w-md rounded-xl bg-[#3a1517] p-4 text-[#ffd9d5]">The 3D model didn’t load. Check the connection, then reload the page.</p>}
 
         <nav aria-label="Activities" className="absolute top-3 left-3 sm:right-32 sm:left-auto z-40 flex gap-1 rounded-xl bg-[#071420]/90 p-1 ring-1 ring-[#24516c]">
           {MODES.map((m, i) => (
-            <button key={m.id} type="button" aria-current={mode === m.id ? "page" : undefined} onClick={() => go(m.id)} title={`Press ${i + 1}`} className={`min-h-11 rounded-lg px-3 text-sm font-semibold max-sm:px-2 ${mode === m.id ? "bg-[#0b6ea6] text-white" : "text-[#cfe6f0] hover:bg-[#153047]"}`}>
+            <button key={m.id} type="button" aria-current={mode === m.id ? "page" : undefined} onClick={() => go(m.id)} title={`Press ${i + 1}`} className={`min-h-11 rounded-lg px-3 text-sm font-semibold max-sm:px-1 max-sm:text-[13px] ${mode === m.id ? "bg-[#0b6ea6] text-white" : "text-[#cfe6f0] hover:bg-[#153047]"}`}>
               <span className="max-lg:hidden">{m.name}</span><span className="lg:hidden">{m.short}</span>
             </button>
           ))}
         </nav>
+        {started && mode === "dissect" && <button type="button" className={`${secondaryButtonClass} absolute top-20 left-3 z-40 sm:top-3`} onClick={() => setZoomed((z) => !z)}>{zoomed ? <span><span className="max-sm:sr-only">Back to the </span><span className="max-sm:capitalize">table</span></span> : "Zoom in"}</button>}
         <div className="absolute top-3 right-3 z-50">
           <LabMenu graphics={graphics} quality={quality} onGraphics={choose} channel={channel} onChannel={setChannel} items={(close) => <button type="button" className={`${secondaryButtonClass} w-full`} onClick={() => { close(); setCredits(true); }}>About the 3D models</button>} onControls={() => setHelp(true)} onLeave={() => say("This is a demo, so there’s nowhere to leave to. Close the page when you’re done.")} />
         </div>
 
         {started && (
           <section aria-label={MODES.find((m) => m.id === mode)!.name} data-testid="live-controls" className="absolute z-30 overflow-auto rounded-2xl bg-[#0b1a28]/95 p-4 text-[#dff1f8] shadow-xl ring-1 ring-[#24516c] max-sm:inset-x-2 max-sm:bottom-2 max-sm:h-[36%] sm:top-20 sm:right-3 sm:max-h-[calc(100%-6rem)] sm:w-[340px]">
+            {mode === "dissect" && (
+              practicing ? <PracticeCard region={ABS} p={practice} onBack={() => { setPracticing(false); setWork(null); }} />
+                : alone ? <MuscleCard m={ABS.muscles.find((m) => m.id === alone.muscle)!} ends={alone.ends} onEnds={() => setAloneMuscle((a) => a && { ...a, ends: !a.ends })} onWork={() => play(alone.muscle)} onBack={() => { setAloneMuscle(null); setWork(null); }} />
+                : <LayersCard region={ABS} open={layers} onOpen={openTo} onLook={lookAt} onPractice={() => setPracticing(true)} />
+            )}
             {mode === "explore" && (
               <>
                 {picked && names.has(picked) ? (
@@ -232,8 +261,8 @@ function App() {
                     <h2 className="text-2xl font-bold text-white">{names.get(picked)!.name}</h2>
                     <p className="mt-1 text-[15px] leading-snug">{INFO[picked]?.job ?? "A smaller part. In the real lab, the teacher chooses which of these come with a description."}</p>
                     <div className="mt-3 flex flex-wrap gap-2">
-                      <Toggle on={alone} onClick={() => setAlone((a) => !a)}>Fade the rest</Toggle>
-                      <button type="button" className={`${small} border-transparent text-[#8fe4ff]`} onClick={() => { setPicked(null); setAlone(false); }}>Clear</button>
+                      <Toggle on={faded} onClick={() => setFaded((a) => !a)}>Fade the rest</Toggle>
+                      <button type="button" className={`${small} border-transparent text-[#8fe4ff]`} onClick={() => { setPicked(null); setFaded(false); }}>Clear</button>
                     </div>
                   </div>
                 ) : <p className="border-b border-[#24516c] pb-3 text-[15px]">{hovered && names.has(hovered) ? <b className="text-white">{names.get(hovered)!.name}</b> : "Click a part of the body."}</p>}
@@ -242,7 +271,7 @@ function App() {
                 </label>
                 {find.trim() && (
                   <ul className="mt-1">
-                    {hits.map((h) => <li key={h.id}><button type="button" className="flex min-h-11 w-full items-center gap-2 rounded-lg px-2 text-left hover:bg-[#153047]" onClick={() => { setPicked(h.id); setAlone(true); setFind(""); }}><Dot sys={h.sys} />{h.name}</button></li>)}
+                    {hits.map((h) => <li key={h.id}><button type="button" className="flex min-h-11 w-full items-center gap-2 rounded-lg px-2 text-left hover:bg-[#153047]" onClick={() => { setPicked(h.id); setFaded(true); setFind(""); }}><Dot sys={h.sys} />{h.name}</button></li>)}
                     {!hits.length && <li className="px-2 py-2 text-sm">Nothing here by that name. Try a shorter word.</li>}
                   </ul>
                 )}
@@ -298,7 +327,7 @@ function App() {
 
         {started && (
           <div className="pointer-events-none absolute bottom-4 left-3 z-20 max-sm:bottom-[calc(36%+1rem)] max-sm:left-2" data-testid="bottom-dock"><div data-lab-overlay>
-            <SaltyPanel text={heard === line.seq ? null : line.text} lastText={line.text} seq={line.seq} task={null} portrait={!saltyVisible} finished={false} onNext={() => setHeard(line.seq)} onReplay={() => { setHeard(0); setLine((l) => ({ ...l, seq: l.seq + 1 })); }} enterTaken={false} onKeysBack={() => lab.current?.focus()} voice={voice} slot={slot} />
+            <SaltyPanel text={heard === line.seq ? null : line.text} lastText={line.text} seq={line.seq} task={null} portrait={!saltyVisible || (mode === "dissect" && zoomed)} finished={false} onNext={() => setHeard(line.seq)} onReplay={() => { setHeard(0); setLine((l) => ({ ...l, seq: l.seq + 1 })); }} enterTaken={false} onKeysBack={() => lab.current?.focus()} voice={voice} slot={slot} />
           </div></div>
         )}
         {help && <ControlsDialog controls={CONTROLS} onClose={() => setHelp(false)} />}
@@ -308,6 +337,7 @@ function App() {
               <p><b>The body:</b> BodyParts3D, © The Database Center for Life Science, licensed under CC Attribution 4.0 International. <a className="underline" href="https://dbarchive.biosciencedbc.jp/en/bodyparts3d/lic.html">Source and license</a></p>
               <p><b>The heart{LUNGS ? " and the lungs" : ""}:</b> Human Reference Atlas 3D Reference Object Library, HuBMAP, licensed under CC BY 4.0. <a className="underline" href="https://lod.humanatlas.io/ref-organ/heart-male/v1.3">Source and license</a></p>
               <p>Changed for this lab: simplified, recolored and resized. The vessels around the beating heart are drawn simply, not to scale.{LUNGS ? " The lungs come from a different body and were fitted to this one." : ""}</p>
+              <p><b>The abs:</b> {ABS.note} Their fibers are drawn on.</p>
               <p>The heart’s numbers are typical, rounded values for a healthy teenager, not measurements of one person.</p>
             </div>
           </LabDialog>

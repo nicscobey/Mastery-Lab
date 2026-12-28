@@ -1,7 +1,7 @@
 // What the anatomy demo teaches: each part's name and job in plain words, for
 // high school. `key` is the part's name in the model file (convert.mjs).
 
-export type Sys = "bone" | "muscle" | "heart" | "lungs" | "gut" | "urinary" | "nerve" | "other" | "skin";
+export type Sys = "bone" | "muscle" | "heart" | "lungs" | "gut" | "urinary" | "nerve" | "other" | "skin" | "spot";
 export const SYSTEMS: { id: Sys; name: string; color: string }[] = [
   { id: "muscle", name: "Muscles", color: "#e0604f" },
   { id: "bone", name: "Skeleton", color: "#efe4c8" },
@@ -109,12 +109,15 @@ function slips(a: string, b: string) {
 }
 /** Right, right but misspelled, or not it. A real name for another part is never "misspelled". */
 export function judge(key: string, typed: string): "right" | "spelling" | "wrong" {
-  const t = plain(typed);
+  const names = (k: string) => [INFO[k].name, ...(INFO[k].also ?? [])];
+  return near(typed, names(key), Object.keys(INFO).filter((k) => k !== key).flatMap(names));
+}
+export function near(typed: string, mine: string[], others: string[]): "right" | "spelling" | "wrong" {
+  const t = plain(typed), names = mine.map(plain);
   if (!t) return "wrong";
-  const names = (k: string) => [INFO[k].name, ...(INFO[k].also ?? [])].map(plain);
-  if (names(key).includes(t)) return "right";
-  if (Object.keys(INFO).some((k) => k !== key && names(k).includes(t))) return "wrong";
-  return names(key).some((n) => slips(t, n) <= (n.length > 6 ? 2 : 1)) ? "spelling" : "wrong";
+  if (names.includes(t)) return "right";
+  if (others.map(plain).includes(t)) return "wrong";
+  return names.some((n) => slips(t, n) <= (n.length > 6 ? 2 : 1)) ? "spelling" : "wrong";
 }
 
 /** Typical numbers for a healthy teenager, rounded so they multiply out: mL left in the ventricle, mL when full, beats a minute. */

@@ -11,21 +11,25 @@ import { HologramTable } from "@/app/ui/labs/shell/hologram/table";
 import { turnWithTable, turntable } from "@/app/ui/labs/shell/hologram/turntable";
 import { HologramSpace, useWorkspace } from "@/app/ui/labs/shell/hologram/workspace";
 import { Body } from "./body";
+import { Dissect, type DissectProps } from "./dissect";
 import { INFO, TRAYS, type Sys } from "./content";
 import { Heart } from "./heart";
 import { boxOf, lookOf, type Look, type Model, type Part } from "./model";
 
 const AT: [number, number, number] = [TANK_AT.x, TANK_AT.y, TANK_AT.z - PROJECTOR.z];
 const AT_LOW: [number, number, number] = [AT[0], 0.255, AT[2]];
+const AT_TABLE: [number, number, number] = [AT[0] - 0.045, 0.285, AT[2]];
 export const FRAMES = { whole: { scale: 1.12, middle: 0.205 }, upper: { scale: 1.72, middle: 0.335 } } as const;
 export type Frame = keyof typeof FRAMES;
 
-export type Mode = "explore" | "build" | "heart" | "name";
+export type Mode = "dissect" | "explore" | "build" | "heart" | "name";
 export type SceneProps = {
   on: boolean;
   mode: Mode;
   body: Model;
   heart: Model | null;
+  close: Model | null;
+  dissect: DissectProps;
   explore: { on: ReadonlySet<Sys>; skin: boolean; picked: string | null; alone: boolean; frame: Frame; pick: (p: Part) => void; hover: (p: Part | null) => void };
   build: { placed: readonly string[]; tray: number; try: (key: string, right: boolean) => boolean };
   beat: { inside: boolean; words: boolean };
@@ -35,7 +39,8 @@ export type SceneProps = {
 export function AnatomyScene(p: SceneProps) {
   const { mode, body } = p;
   return (
-    <HologramTable on={p.on} pickId="table" live={hands.live}>
+    <HologramTable on={p.on && mode !== "dissect"} pickId="table" live={hands.live}>
+      {mode === "dissect" && p.close && <Dissect model={p.close} at={AT_TABLE} {...p.dissect} />}
       {mode === "explore" && <Explore body={body} {...p.explore} />}
       {mode === "build" && <Build body={body} {...p.build} />}
       {mode === "heart" && p.heart && <Heart model={p.heart} inside={p.beat.inside} words={p.beat.words} />}

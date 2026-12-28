@@ -829,6 +829,9 @@ separate Pages/Files/Outcomes areas, Blueprint courses, analytics charts.
   `demo/anatomy` (not part of the app). Still to choose: which activities come first, and whether
   a credit for the free 3D models can sit in the lab's Menu. Later: breathing, muscles in pairs,
   digestion, body detective. Needs its own design and Nic's OK before any code.
+  Nic's direction (2026-12-27): it should feel like a dissection table. Zoom in on one region
+  (abs, upper arm, forearm, legs), peel its muscles back layer by layer, and practice each one's
+  name, action, origin and insertion. The demo now does this for the abs.
 
 ## New ideas (2026-12-24)
 

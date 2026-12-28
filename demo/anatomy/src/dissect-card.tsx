@@ -1,0 +1,179 @@
+import { useMemo, useState } from "react";
+import { primaryButtonClass } from "@/app/ui/form-styles";
+import type { Look } from "./dissect";
+import type { Muscle, Region } from "./regions";
+import { near } from "./content";
+
+// The dissection table's card: peel the layers, look at one muscle, and
+// practice names, actions, origins and insertions.
+
+const small = "min-h-11 rounded-lg border-[1.5px] px-3 py-1.5 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500";
+const quiet = `${small} border-[#4f93b3] bg-[#0b1a28] text-[#dcf0f8] hover:bg-[#153047]`;
+const lit = `${small} border-[#4fd2ff] bg-[#0b6ea6] text-white`;
+const link = `${small} border-transparent text-[#8fe4ff]`;
+const inputLook = "min-h-11 w-full rounded-lg border-[1.5px] border-[#4f93b3] bg-[#071420] px-3 text-base text-[#eefaff] placeholder:text-[#8fb4c6] focus-visible:outline-2 focus-visible:outline-[#4fd2ff]";
+export type Mood = "happy" | "worried" | "excited" | "thinking";
+type Say = (t: string, m?: Mood) => void;
+
+/** One muscle: what it's called, what it does, where it starts and ends. */
+export function MuscleCard({ m, ends, onEnds, onWork, onBack }: { m: Muscle; ends: boolean; onEnds: () => void; onWork: () => void; onBack: () => void }) {
+  return (
+    <div data-testid="muscle-card">
+      <button type="button" className={`${link} -ml-3`} onClick={onBack}>‹ Back to the layers</button>
+      <h2 className="text-2xl font-bold text-white">{m.name}</h2>
+      <p className="mt-1 text-[15px] leading-snug">{m.fibers}</p>
+      <dl className="mt-3 space-y-2 text-[15px] leading-snug">
+        <div><dt className="text-sm font-semibold text-[#a9cddd]">Action</dt><dd>{m.action}</dd></div>
+        <div><dt className="flex items-center gap-2 text-sm font-semibold text-[#ff9a90]"><Dot c="#ff4a3d" />Origin (where it starts)</dt><dd>{m.originSays}</dd></div>
+        <div><dt className="flex items-center gap-2 text-sm font-semibold text-[#9cc3ff]"><Dot c="#3f8bff" />Insertion (where it ends)</dt><dd>{m.insertionSays}</dd></div>
+      </dl>
+      <div className="mt-3 flex flex-wrap gap-2">
+        <button type="button" className={quiet} onClick={onWork}>Watch it work</button>
+        <button type="button" aria-pressed={ends} className={ends ? lit : quiet} onClick={onEnds}>Show where it attaches</button>
+      </div>
+    </div>
+  );
+}
+const Dot = ({ c }: { c: string }) => <span aria-hidden className="inline-block h-3 w-3 shrink-0 rounded-full" style={{ background: c }} />;
+
+export function LayersCard({ region, open, onOpen, onLook, onPractice }: { region: Region; open: number; onOpen: (n: number) => void; onLook: (muscle: string) => void; onPractice: () => void }) {
+  const next = region.layers[open];
+  return (
+    <div>
+      <h2 className="text-xl font-bold text-white">{next ? "Peel back the layers" : "Every layer is open"}</h2>
+      <p className="mt-1 text-[15px] leading-snug">{next ? "Drag the gold handle out to the side, or use the button." : region.bottom}</p>
+      <div className="mt-3 flex flex-wrap gap-2">
+        {next && <button type="button" className={primaryButtonClass} onClick={() => onOpen(open + 1)}>Peel back: {next.name.toLowerCase()}</button>}
+        {open > 0 && <button type="button" className={quiet} onClick={() => onOpen(open - 1)}>Lay it back</button>}
+      </div>
+      <p className="mt-4 text-sm font-semibold">Layers, from the outside in</p>
+      <ol className="mt-1 grid gap-1.5">
+        {region.layers.map((l, i) => (
+          <li key={l.id} className={`flex min-h-11 items-center justify-between gap-2 rounded-lg px-3 ${i === open ? "bg-[#12293c]" : ""}`}>
+            <span className={i < open ? "text-[#8fb4c6]" : "font-semibold text-white"}>{i + 1}. {l.name}{i < open && <span className="text-sm"> (open)</span>}</span>
+            {l.muscle && <button type="button" className={`${link} -mr-3 whitespace-nowrap`} aria-label={`Look closer at the ${l.name}`} onClick={() => onLook(l.muscle!)}>Look closer</button>}
+          </li>
+        ))}
+      </ol>
+      <button type="button" className={`${quiet} mt-3 w-full`} onClick={onPractice}>Practice these muscles</button>
+    </div>
+  );
+}
+
+type Skill = "name" | "action" | "origin" | "insertion";
+const SKILLS: { id: Skill; name: string }[] = [{ id: "name", name: "Names" }, { id: "action", name: "Actions" }, { id: "origin", name: "Origins" }, { id: "insertion", name: "Insertions" }];
+type Ask = { skill: Skill; muscle: string };
+type Mark = "first" | "second" | "told";
+
+/** Practice, one question at a time. What's on the table follows the question. */
+export function usePractice(region: Region, say: Say, work: (muscle: string) => void) {
+  const [on, setOn] = useState<Skill[]>(SKILLS.map((s) => s.id));
+  const [asks, setAsks] = useState<Ask[] | null>(null);
+  const [at, setAt] = useState(0);
+  const [round, setRound] = useState(1);
+  const [marks, setMarks] = useState<Mark[]>([]);
+  const [missed, setMissed] = useState(false);
+  const [note, setNote] = useState<string | null>(null);
+  const [done, setDone] = useState<Mark | null>(null);
+  const ask = asks?.[at] ?? null, m = ask && region.muscles.find((x) => x.id === ask.muscle)!;
+  const begin = () => {
+    // Each muscle in turn, starting with another one each time, and never in the order of the layers.
+    const turned = region.muscles.map((_, i) => region.muscles[(i * 3 + round) % region.muscles.length]);
+    const list = turned.flatMap((x) => SKILLS.filter((s) => on.includes(s.id)).map((s) => ({ skill: s.id, muscle: x.id })));
+    setRound((n) => n + 1); setAsks(list); setAt(0); setMarks([]); clear();
+  };
+  const clear = () => { setMissed(false); setNote(null); setDone(null); };
+  const finish = (mark: Mark, why: string) => { setDone(mark); setNote(null); setMarks((l) => [...l, mark]); say(why, mark === "told" ? "thinking" : "excited"); };
+  const right = (mark: Mark) => {
+    if (!ask || !m) return;
+    const yes = mark === "told" ? "Here it is. " : "Right! ";
+    if (ask.skill === "name") finish(mark, `${yes}${m.name}. ${m.fibers}`);
+    if (ask.skill === "action") { work(m.id); finish(mark, `${yes}${m.action}`); }
+    if (ask.skill === "origin") finish(mark, `${yes}It starts at: ${low(m.originSays)}.`);
+    if (ask.skill === "insertion") finish(mark, `${yes}It ends at: ${low(m.insertionSays)}.`);
+  };
+  const wrong = (clue: string) => { if (missed) return right("told"); setMissed(true); setNote(`Not quite. ${clue}`); };
+  const mark = (): Mark => (missed ? "second" : "first");
+  const typed = (t: string) => {
+    if (!m || done) return;
+    if (!t.trim()) return setNote("Type a name first.");
+    const r = near(t, [m.name, ...m.also], region.muscles.filter((x) => x.id !== m.id).flatMap((x) => [x.name, ...x.also]));
+    if (r === "right") return right(mark());
+    if (r === "spelling") return setNote("So close: check the spelling. This doesn’t count as a try.");
+    wrong(m.fibers);
+  };
+  const acted = (id: string) => { if (!m || done) return; if (id === m.id) right(mark()); else wrong("Think about which way its fibers run, and what they pull closer."); };
+  const placed = (id: string) => {
+    if (!m || !ask || done || (ask.skill !== "origin" && ask.skill !== "insertion")) return;
+    const mine = ask.skill === "origin" ? m.origin : m.insertion, other = ask.skill === "origin" ? m.insertion : m.origin;
+    if (mine.includes(id)) return right(mark());
+    wrong(other.includes(id) ? `That’s where it ${ask.skill === "origin" ? "ends. The origin is the end that stays put" : "starts. The insertion is the end that gets pulled"}.` : m.fibers);
+  };
+  const look: Look | null = !m || !ask ? null
+    : ask.skill === "name" || ask.skill === "action" ? { view: "alone", muscle: m.id, ends: false }
+    : { view: "places", origin: ask.skill === "origin", chosen: done ? (ask.skill === "origin" ? m.origin : m.insertion) : [] };
+  return { on, setOn, asks, at, ask, m, marks, note, setNote, done, look, begin, typed, acted, placed, next: () => { setAt((i) => i + 1); clear(); }, stop: () => { setAsks(null); clear(); } };
+}
+const low = (s: string) => s[0].toLowerCase() + s.slice(1);
+
+export function PracticeCard({ region, p, onBack }: { region: Region; p: ReturnType<typeof usePractice>; onBack: () => void }) {
+  const [text, setText] = useState("");
+  const actions = useMemo(() => [...region.muscles].sort((a, b) => a.action.localeCompare(b.action)), [region]);
+  const back = <button type="button" className={`${link} -ml-3`} onClick={() => { setText(""); p.stop(); onBack(); }}>‹ Back to the layers</button>;
+  if (!p.asks) return (
+    <div>
+      {back}
+      <h2 className="text-xl font-bold text-white">Practice</h2>
+      <p className="mt-1 text-[15px]">Choose what to practice. You get two tries at each question.</p>
+      <div className="mt-3 flex flex-wrap gap-2">{SKILLS.map((s) => <button key={s.id} type="button" aria-pressed={p.on.includes(s.id)} className={p.on.includes(s.id) ? lit : quiet} onClick={() => p.setOn((l) => (l.includes(s.id) ? l.filter((x) => x !== s.id) : [...l, s.id]))}>{s.name}</button>)}</div>
+      <button type="button" disabled={!p.on.length} className={`${primaryButtonClass} mt-4`} onClick={p.begin}>{p.on.length ? `Start: ${p.on.length * region.muscles.length} questions` : "Choose at least one"}</button>
+    </div>
+  );
+  if (!p.ask || !p.m) {
+    const good = p.marks.filter((x) => x !== "told").length;
+    return (
+      <div aria-live="polite">
+        <h2 className="text-2xl font-bold text-white">{good} of {p.asks.length} right</h2>
+        <ul className="mt-3 grid gap-3">{region.muscles.map((m) => (
+          <li key={m.id}><p className="font-semibold text-white">{m.name}</p>
+            {p.asks!.map((a, i) => a.muscle === m.id && <p key={a.skill} className="flex justify-between gap-3 text-[15px]"><span>{{ name: "Name", action: "Action", origin: "Origin", insertion: "Insertion" }[a.skill]}</span><span className={p.marks[i] === "told" ? "text-[#ffb27a]" : "text-[#6fe9ab]"}>{{ first: "first try", second: "second try", told: "practice this" }[p.marks[i]]}</span></p>)}
+          </li>))}</ul>
+        <button type="button" className={`${primaryButtonClass} mt-4`} onClick={p.begin}>Practice again</button>
+        <div>{back}</div>
+      </div>
+    );
+  }
+  const { ask, m } = p;
+  const answer = { name: m.name, action: m.action, origin: m.originSays, insertion: m.insertionSays }[ask.skill];
+  const title = { name: "What is this muscle called?", action: `What does the ${low(m.name)} do?`, origin: `Where does the ${low(m.name)} start?`, insertion: `Where does the ${low(m.name)} end?` }[ask.skill];
+  return (
+    <div data-testid="question" data-skill={ask.skill} data-muscle={ask.muscle}>
+      <p className="text-sm text-[#a9cddd]">Question {p.at + 1} of {p.asks.length}{ask.skill === "origin" ? ": origin" : ask.skill === "insertion" ? ": insertion" : ""}</p>
+      <h2 className="text-xl font-bold text-white" id="ask">{title}</h2>
+      {p.done ? (
+        <div aria-live="polite">
+          <p className={`mt-2 text-lg font-bold leading-snug ${p.done === "told" ? "text-[#ffb27a]" : "text-[#6fe9ab]"}`}>{p.done === "told" ? "" : "✓ "}{answer}</p>
+          <button type="button" autoFocus className={`${primaryButtonClass} mt-4`} onClick={() => { setText(""); p.next(); }}>{p.at + 1 < p.asks.length ? "Next question" : "See how it went"}</button>
+        </div>
+      ) : (
+        <>
+          <p role="status" className="mt-1 min-h-6 text-[15px] leading-snug text-[#ffd98a]">{p.note}</p>
+          {ask.skill === "name" && (
+            <form onSubmit={(e) => { e.preventDefault(); p.typed(text); }}>
+              <input id="muscle" aria-labelledby="ask" className={inputLook} value={text} onChange={(e) => { setText(e.target.value); p.setNote(null); }} autoComplete="off" autoCapitalize="off" spellCheck={false} />
+              <button type="submit" className={`${primaryButtonClass} mt-2`}>Check</button>
+            </form>
+          )}
+          {ask.skill === "action" && <div className="mt-1 grid gap-2">{actions.map((x) => <button key={x.id} type="button" data-answer={x.id} className={`${quiet} text-left`} onClick={() => p.acted(x.id)}>{x.action}</button>)}</div>}
+          {(ask.skill === "origin" || ask.skill === "insertion") && (
+            <>
+              <p className="text-[15px]">Click a gold place on the bones, or choose it here. If it has more than one, any of them counts.</p>
+              <div className="mt-2 flex flex-wrap gap-2">{region.places.map((x) => <button key={x.id} type="button" data-answer={x.id} className={quiet} onClick={() => p.placed(x.id)}>{x.name}</button>)}</div>
+            </>
+          )}
+        </>
+      )}
+      {!p.done && <button type="button" className={`${link} -ml-3 mt-2`} onClick={() => { setText(""); p.stop(); }}>Stop practicing</button>}
+    </div>
+  );
+}
