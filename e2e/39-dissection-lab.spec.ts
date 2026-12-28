@@ -345,6 +345,36 @@ test.describe("as a teacher's preview", () => {
     for (const b of [page.getByTestId("view-back"), page.getByRole("button", { name: "Flip the body" }), page.getByRole("button", { name: "Best view" })]) expect((await b.boundingBox())!.y).toBeGreaterThanOrEqual(task.y + task.height);
   });
 
+  test("the arm's bones: names stay clear of the view's buttons, and on a narrow phone so does the task", async ({ page }) => {
+    test.setTimeout(300_000);
+    const region = regionOn("male", "arm-bones"), boxOf = async (l: Locator) => (await l.boundingBox())!;
+    await page.setViewportSize({ width: 1000, height: 700 });
+    await page.goto("/labs/dissection-arm-bones/lab?mode=guided&preview=1");
+    await enter(page, "guided");
+    await hearSalty(page);
+    await card(page).getByRole("button", { name: "The shoulder and arm bones" }).click();
+    for (const b of region.set!) {
+      await page.getByTestId("bones-card").getByRole("button", { name: new RegExp(`^${b.name}`) }).click({ timeout: 60_000 });
+      await expect(page.getByTestId("bone-card")).toBeVisible();
+      if (b.parts.length) {
+        await expect(page.locator("[data-label]:visible").first()).toBeVisible({ timeout: 30_000 });
+        // The bone has come to rest.
+        await page.waitForTimeout(1500);
+        await expect.poll(async () => {
+          const v = await boxOf(page.getByTestId("view-buttons")), over: string[] = [];
+          for (const l of await page.locator("[data-label]:visible").all()) { const q = await l.boundingBox(); if (q && q.x < v.x + v.width && q.x + q.width > v.x && q.y < v.y + v.height && q.y + q.height > v.y) over.push((await l.textContent())!); }
+          return over.join();
+        }, { message: b.name }).toBe("");
+      }
+      await page.getByTestId("bone-card").getByRole("button", { name: /Put it back/ }).click();
+    }
+    await page.setViewportSize({ width: 360, height: 740 });
+    await page.getByTestId("practical-start").click();
+    await expect(page.getByTestId("tracker-stage")).toHaveText("Lab practical");
+    const task = await boxOf(page.getByTestId("objective-tracker"));
+    expect((await boxOf(page.getByTestId("view-buttons"))).y).toBeGreaterThanOrEqual(task.y + task.height);
+  });
+
   test("the skull on the other body: a bone with no key parts, then a seam", async ({ page }) => {
     test.setTimeout(240_000);
     await page.goto("/labs/dissection-skull-bones/lab?mode=guided&preview=1");

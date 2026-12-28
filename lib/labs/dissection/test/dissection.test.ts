@@ -181,6 +181,18 @@ test("a set of bones: names, slips, and what's at a part", () => {
   assert.equal(gaveInWords(BONES, ask("job", "ulna olecranon"), "nonsense"), null);
 });
 
+test("bones: everyday names, small words left out, and one slip in a short name", () => {
+  const ok = (set: string, skill: "bone" | "part", muscle: string, typed: string) => isRight(SETS.find((r) => r.id === `${set}-bones`)!, { id: `${skill}:${muscle}`, skill, muscle }, typed);
+  for (const [set, skill, id, yes] of [
+    ["arm", "part", "humerus head", "head of humerus"], ["arm", "part", "scapula spine", "spine of scapula"], ["trunk", "part", "lumbar body", "body of the vertebra"], ["trunk", "part", "lumbar body", "body of vertebra"], ["leg", "bone", "hip", "hipbone"], ["leg", "bone", "hip", "hib bone"],
+    ["arm", "bone", "clavicle", "collarbone"], ["arm", "bone", "clavicle", "collar bone"], ["arm", "bone", "scapula", "shoulder blade"], ["arm", "bone", "scapula", "shoulderblade"], ["arm", "bone", "carpals", "wrist bones"], ["arm", "bone", "phalanges", "finger bones"], ["leg", "bone", "tarsals", "ankle bones"], ["leg", "part", "tarsals talus", "ankle bone"], ["leg", "bone", "tibia", "shinbone"], ["leg", "bone", "femur", "thighbone"],
+    ["arm", "bone", "ulna", "unla"], ["arm", "bone", "ulna", "ulnna"], ["arm", "bone", "ulna", "ulnar"], ["trunk", "bone", "ribs", "ribbs"], ["trunk", "part", "cervical axis", "axes"], ["trunk", "part", "cervical dens", "denz"],
+  ] as const) assert.ok(ok(set, skill, id, yes), `${yes}: ${id}`);
+  for (const [set, skill, id, no] of [
+    ["arm", "bone", "ulna", "una bone x"], ["arm", "bone", "ulna", "radius"], ["arm", "bone", "ulna", "un"], ["trunk", "part", "cervical axis", "atlas"], ["trunk", "part", "cervical dens", "de"], ["leg", "bone", "hip", "rib bone"], ["leg", "bone", "hip", "lip"], ["leg", "bone", "hip", "bone"], ["arm", "part", "humerus head", "head of radius"], ["arm", "part", "radius head", "head of humerus"], ["arm", "bone", "carpals", "ankle bones"], ["trunk", "part", "sternum body", "body of the vertebra"], ["trunk", "part", "lumbar body", "body of sternum"],
+  ] as const) assert.ok(!ok(set, skill, id, no), `${no}: ${id}`);
+});
+
 test("the leg's bones: names that are close to others", () => {
   const LEGS = SETS.find((r) => r.id === "leg-bones")!, ask = (skill: "bone" | "part", muscle: string) => ({ id: `${skill}:${muscle}`, skill, muscle });
   for (const [skill, id, yes] of [["bone", "hip", "hip bone"], ["bone", "patella", "kneecap"], ["bone", "femur", "thigh bone"], ["part", "hip ilium", "illium"], ["part", "tarsals calcaneus", "heel bone"], ["part", "femur greater", "greater trocanter"], ["part", "tibia malleolus", "medial maleolus"]] as const) assert.ok(isRight(LEGS, ask(skill, id), yes), yes);

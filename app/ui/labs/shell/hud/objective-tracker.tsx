@@ -6,7 +6,7 @@
 // fix-it task while a mistake is put right). Small and see-through, so the
 // lab shows behind it. A new task flashes briefly (not with reduced motion).
 // Screen readers hear the task from Salty's bubble, so it isn't announced
-// twice. A lab with many dots (a dissection with 11 layers) numbers only the
+// twice. A lab with many dots (more than 8, as they need two lines on a phone) numbers only the
 // one that's current, and dots that don't fit beside the name go under it.
 
 export type TrialDot = { label: string; state: "done" | "current" | "todo" };
@@ -35,7 +35,7 @@ export function ObjectiveTracker({ stage, dots, task, dotsAre = "Trials" }: { st
                 aria-hidden
               />
               <span className="sr-only">{`${d.label}: ${d.state === "todo" ? "to do" : d.state}`}</span>
-              {(dots.length <= 9 || d.state === "current") && <span aria-hidden>{d.label === "Rough" ? "R" : d.label}</span>}
+              {(dots.length <= 8 || d.state === "current") && <span aria-hidden>{d.label === "Rough" ? "R" : d.label}</span>}
             </li>
           ))}
         </ol>

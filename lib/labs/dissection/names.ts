@@ -3,11 +3,13 @@
 /** Words after a name that change nothing: a slip in one costs nothing either. */
 const EXTRA = ["muscle", "muscles", "bone", "bones"];
 const swapped = (a: string, b: string) => a.length === b.length && slips(a, b) === 1 && slips(a, b, false) === 2;
-/** A name in its words: no "the", "left" or "right" in front, no "muscle" or "bone" at the end. */
+const everyWord = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim().split(" ").filter((x) => x && !["the", "a", "an"].includes(x));
+/** A name in its words: no "the" or "a", no "left" or "right" in front, no "muscle" or "bone" at the end, also written as one word ("hipbone"). */
 const wordsOf = (s: string) => {
-  const w = s.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim().split(" ").filter(Boolean);
-  while (["the", "left", "right"].includes(w[0])) w.shift();
+  const w = everyWord(s);
+  while (["left", "right"].includes(w[0])) w.shift();
   while (w.length > 1 ? EXTRA.some((x) => slips(w[w.length - 1], x) <= (x.length > 4 ? 1 : 0) || swapped(w[w.length - 1], x)) : EXTRA.includes(w[0])) w.pop();
+  if (w.length) w[w.length - 1] = w[w.length - 1].replace(/(?<=.{3})bones?$/, "");
   return w;
 };
 const plain = (s: string) => wordsOf(s).join("");
@@ -38,7 +40,11 @@ export function near(typed: string, mine: string[], others: string[]): "right" |
   if (!t) return "wrong";
   if (names.includes(t)) return "right";
   if (rest.includes(t)) return "wrong";
-  // A short form ("ed", "abs") has no room for a slip.
+  // A name of three or four letters ("ulna", "hip bone"): one slip, unless it's as near to another part's name. Not for its other names: "nech" may be anything.
+  const short = names[0], whole = everyWord(typed).join("");
+  if (short.length === 4 && slips(t, short) === 1 && rest.every((n) => slips(t, n) > 1)) return "spelling";
+  if (short.length === 3 && slips(whole, everyWord(mine[0]).join("")) === 1 && whole.length > 5 && rest.every((n) => slips(t, n) > 1)) return "spelling";
+  // Any other short form ("ed", "abs") has no room for a slip.
   const off = (swaps: boolean) => Math.min(...names.filter((n) => n.length > 4).map((n) => slips(t, n, swaps) - (n.length > 6 ? 2 : 1)));
   if (off(true) > 0) return "wrong";
   if (wordsOf(typed).some((w) => isAnother(w, mine.flatMap(wordsOf)))) return "wrong";

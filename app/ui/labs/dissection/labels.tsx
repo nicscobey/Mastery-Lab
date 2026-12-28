@@ -15,13 +15,13 @@ export function Labels({ clear }: { /** What the names stay clear of. */ clear: 
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const host = box.current!, svg = host.querySelector("g")!, arrow = host.querySelector<SVGGElement>("[data-pull]")!, words: HTMLElement[] = [], lines: SVGLineElement[] = [], dots: SVGCircleElement[] = [];
-    let id = 0, right = 0, tick = 0, salty: DOMRect | undefined;
+    let id = 0, right = 0, tick = 0, taken: DOMRect[] = [];
     const draw = () => {
       id = requestAnimationFrame(draw);
       const w = host.clientWidth, h = host.clientHeight, small = w < 640, all = marks.now, pull = marks.pull;
       arrow.style.display = pull ? "" : "none";
       if (pull) { arrow.setAttribute("transform", `translate(${pull.x.toFixed(1)} ${pull.y.toFixed(1)}) rotate(${((Math.atan2(pull.dy, pull.dx) * 180) / Math.PI).toFixed(1)}) scale(${small ? 0.68 : 1})`); arrow.dataset.pull = [pull.x, pull.y, pull.dx, pull.dy].map((n) => n.toFixed(2)).join(); }
-      if (tick++ % 20 === 0) { const c = document.querySelector(clear)?.getBoundingClientRect(); right = c && !small ? c.left - 10 : w - 6; salty = document.querySelector("[data-testid=salty-bubble]")?.getBoundingClientRect(); }
+      if (tick++ % 20 === 0) { const c = document.querySelector(clear)?.getBoundingClientRect(); right = c && !small ? c.left - 10 : w - 6; taken = ["salty-bubble", "view-buttons"].flatMap((id) => document.querySelector(`[data-testid=${id}]`)?.getBoundingClientRect() ?? []); }
       while (words.length < all.length) {
         const b = document.createElement("button"); b.type = "button"; b.dataset.label = "";
         b.className = "absolute top-0 left-0 whitespace-nowrap rounded-md bg-[#071760]/85 px-2 py-0.5 text-sm font-semibold max-sm:px-1.5 max-sm:text-xs";
@@ -41,8 +41,8 @@ export function Labels({ clear }: { /** What the names stay clear of. */ clear: 
         const keep = marks.keep, out = keep ? (small ? 12 : 36) : small ? 30 : 74, edge = side ? Math.max(middle, keep?.[1] ?? 0, ...list.map((s) => s.m.x)) + out : Math.min(middle, keep?.[0] ?? w, ...list.map((s) => s.m.x)) - out;
         const tall = (list.length - 1) * gap, from = list.length ? Math.min(list[0].m.y, h - tall - 40) : 0;
         const places = list.map(({ m, wide }, k) => { y = Math.max(y + gap, k ? m.y : from, small ? 176 : 72); return { y, x: side ? Math.min(edge, right - wide) : Math.max(edge - wide, 6) }; });
-        // None behind what Salty says: a column over his box ends above it.
-        if (salty && places.some((p) => p.x < salty!.right + 6 && p.y > salty!.top - 20)) for (let k = places.length - 1, low = salty.top - 20; k >= 0; k -= 1, low -= gap) places[k].y = Math.min(places[k].y, low);
+        // None behind what Salty says or the view's buttons: a column over one of them ends above it.
+        for (const t of taken) if (places.some((p, k) => p.x < t.right + 6 && p.x + list[k].wide > t.left - 6 && p.y > t.top - 20 && p.y < t.bottom + 20)) for (let k = places.length - 1, low = t.top - 20; k >= 0; k -= 1, low -= gap) places[k].y = Math.min(places[k].y, low);
         list.forEach(({ m, i, wide }, k) => {
           const { x, y } = places[k], tone = COLOR[m.tone ?? "plain"];
           words[i].style.transform = `translate(${x.toFixed(1)}px, ${(y - 13).toFixed(1)}px)`; words[i].style.color = tone;

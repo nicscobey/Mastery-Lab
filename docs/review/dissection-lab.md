@@ -88,6 +88,13 @@ for the skull, last (`dissection-skull-bones`, also true).
   mouth aren't shown. The lab says so.
 - A hole, such as the obturator foramen, is marked with a thin sheet across it,
   so it can be clicked.
+- Everyday names count: collarbone, shoulder blade, wrist, finger and ankle bones.
+  "Ankle" alone counts for both the tarsals and the talus. "The" can be left out.
+- A 3- or 4-letter name (Ulna, Ribs, Axis, Dens, Hip bone) may have one slip, if
+  that isn't as close to another name in the lab: "atlas" is never "axis".
+- The female body's coccyx looks very different from the male one. It's her own
+  scan, unchanged: one whole piece that curves forward, a common shape. His is
+  straighter, and joined to the sacrum.
 - "Ileum" (part of the gut) isn't taken as a misspelling of "ilium".
 - The bones practical is 3 bones, 4 key parts and 3 "What's true of" questions.
 
@@ -157,6 +164,13 @@ include the sign-in steps.) The skull was also played to a score in the demo.
 Looked at on both bodies, at phone width, and once in WebKit. On a phone,
 Salty's bubble can cover the tip of a long bone or a name until it's folded.
 
+After the separate retest (it passed), these are fixed: the names above; Salty
+speaking of key parts on bones with none; the view's buttons touching the task on a
+360 wide phone; names behind those buttons in a window about 1000 wide (looked at on
+every bone, both sides, at 1000 and 860); and the bone leaving the view when the window
+changes from wide to narrow. All 1,477 unit tests, the 5 database tests, and the
+lab's browser tests, now 12, pass.
+
 **Not done:** the full cloud checks, the real Safari app, and Nic's look at the
 facts.
 
@@ -174,9 +188,10 @@ a different one timed out from run to run, on steps this branch doesn't change;
 the separate retest passed them. The causes were in the tests, now fixed: Undo
 stays 10 seconds; two steps gave a click 1 second when it takes 2 in WebKit here;
 and one pressed Add before the next page had come. With those fixed, one test still
-runs out of its 150 seconds in WebKit here, a different one each run (7b, then 5e),
-because each step gets slow partway through. The cause isn't known, and the limit
-isn't loosened. The cloud run has to show it.
+ran out of its 150 seconds, a different one each run (7b, then 5e). The cause is
+Playwright's recorder ("trace"), not STEMwise: in WebKit on this Mac it slows the
+page more with every step, from 45 frames a second to 3. With `--trace off`,
+the whole file passed in WebKit, 68 to 71 frames a second from start to end.
 
 After the retest: a name cut short ("vastus medial") and two swapped letters
 ("solues") count as small slips, and still never as another part's name. On a

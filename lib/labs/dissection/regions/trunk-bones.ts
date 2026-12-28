@@ -22,7 +22,7 @@ export const TRUNK_BONES = boneSet({
       check: { ask: "You shake your head “no.” Where does most of that turning happen?", choices: ["Between the atlas and the axis", "Between the skull and the atlas", "Between the lowest neck bone and the chest"], right: "Right! The atlas turns around the peg of the axis. Nodding “yes” happens one joint higher, at the skull.", clue: "Look for the peg. What turns around it?" },
     },
     {
-      id: "thoracic", name: "Thoracic vertebrae", also: ["thoracic", "thoracic vertebra"], many: true,
+      id: "thoracic", name: "Thoracic vertebrae", also: ["thoracic", "thoracic vertebra", "upper back"], many: true,
       says: "Twelve bones in the upper and middle back. Many have a long point that slants down over the next one.",
       parts: [],
       check: { ask: "What do the thoracic vertebrae do that no other vertebrae do?", choices: ["They hold the ribs", "They carry the skull", "They join the hip bones"], right: "Right! Twelve thoracic vertebrae, and twelve pairs of ribs.", clue: "Look at what’s attached to them on both sides." },

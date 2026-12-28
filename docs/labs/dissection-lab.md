@@ -63,7 +63,8 @@ and keeps the best spot from each. A part that's hidden from a side has no label
   origins, 2 insertions. Every muscle comes up before any comes up twice. A
   new attempt gets different questions.
 - A typed name may have one or two letters wrong, and "muscle" or "bone" at the
-  end is fine. A short form ("ED") must be exact. Another part's name is never
+  end is fine. A name of 3 or 4 letters ("ulna") may have one wrong; a short form
+  ("ED") must be exact. Another part's name is never
   taken as a misspelling, and neither is a word that means something else:
   "abductor" for adductor, "tarsals" for carpals (`names.ts`).
 - If a muscle has more than one origin or insertion, any of them counts.

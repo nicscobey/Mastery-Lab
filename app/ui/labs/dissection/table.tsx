@@ -98,6 +98,7 @@ export function Dissect({ model, at, region, look, zoomed, open, onOpen, work, o
   })), [model, set, region]);
   const sideNow = useRef(-1);
   const [close, setClose] = useState(flight.t > 0.02);
+  const lastShape = useRef(""), refit = useRef(0);
   const played = useRef({ seq: 0, t: 99 });
   const made = useMemo(() => {
     const folds = region.layers.map(() => flat());
@@ -189,6 +190,12 @@ export function Dissect({ model, at, region, look, zoomed, open, onOpen, work, o
     sight.q.slerp(sight.to, ease(sight.home ? 4 : 18));
     sight.right.setFromMatrixColumn(camera.matrixWorld, 0); sight.up.setFromMatrixColumn(camera.matrixWorld, 1); sight.out.setFromMatrixColumn(camera.matrixWorld, 2);
     wear(camera, state.size.width, state.size.height, ease(sight.home ? 5 : 16));
+    // The window changed size (a phone turned on its side): the best view is worked out again until the camera has come to rest, unless the student has moved it.
+    const shapeNow = `${phone} ${(state.size.width / state.size.height).toFixed(2)}`;
+    if (lastShape.current && lastShape.current !== shapeNow) refit.current = 2;
+    refit.current = Math.max(0, refit.current - slow);
+    if (refit.current && sight.home) sight.ask = true;
+    lastShape.current = shapeNow;
     const f = fly.current;
     if (spin.current && f && steel.current && around.current) {
       spin.current.position.set(at[0] * (phone ? 0 : 1), at[1], at[2]);

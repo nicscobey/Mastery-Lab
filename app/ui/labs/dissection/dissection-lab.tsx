@@ -604,6 +604,8 @@ export default function DissectionLab({ labId, title, access }: { labId: string;
 
   // ---------------------------------------------------------------- what's on screen
   const phone = useSyncExternalStore(onPhone, () => window.matchMedia(PHONE).matches, () => false);
+  // How far off the camera stands, when a narrow window becomes a wide one or the other way round.
+  useEffect(() => { orbit.current.zoom = startZoom(); }, [phone]);
   const live = started && !ended;
   const dots: TrialDot[] = [
     ...stepsOf(region).map((l, i): TrialDot => ({ label: String(i + 1), state: i < most ? "done" : i === most ? "current" : "todo" })),
@@ -612,7 +614,7 @@ export default function DissectionLab({ labId, title, access }: { labId: string;
   const focusLab = () => labRef.current?.focus({ preventScroll: true });
   const stepJump = <StepJump steps={stepNames} currentStep={guide.step ? guide.step - 1 : null} onJump={jump} />;
   const viewButtons = (
-    <div className="pointer-events-auto flex gap-2" role="group" aria-label="The view">
+    <div className="pointer-events-auto flex gap-2" role="group" aria-label="The view" data-testid="view-buttons">
       <button type="button" title="Press F" className={`${secondaryButtonClass} shadow-lg max-sm:px-2.5 max-sm:text-sm`} onClick={turnOver}>
         {look.view === "bone" ? "Turn it over" : "Flip the body"}
       </button>

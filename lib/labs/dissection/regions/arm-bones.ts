@@ -13,7 +13,7 @@ export const ARM_BONES = boneSet({
   note: "Every bone comes from BodyParts3D. The smaller bones are smoothed. The key parts are marked on them by hand.",
   set: [
     {
-      id: "clavicle", name: "Clavicle", also: [],
+      id: "clavicle", name: "Clavicle", also: ["collarbone"],
       says: "The collarbone. It’s the only bone that ties the arm to the trunk, and one of the bones people break most.",
       parts: [
         { id: "clavicle sternal", name: "Sternal end", also: ["sternal end of the clavicle", "medial end"], job: "The rounded end, which meets the breastbone", level: "college" },
@@ -21,7 +21,7 @@ export const ARM_BONES = boneSet({
       ],
     },
     {
-      id: "scapula", name: "Scapula", also: [],
+      id: "scapula", name: "Scapula", also: ["shoulder blade", "scapular"],
       says: "The shoulder blade. Muscles hold it against the ribs, and it slides over them so your arm can reach further.",
       parts: [
         { id: "scapula glenoid", name: "Glenoid cavity", also: ["glenoid", "glenoid fossa"], job: "The shoulder socket, where the ball of the humerus sits" },
@@ -36,7 +36,7 @@ export const ARM_BONES = boneSet({
       check: { ask: "The shoulder socket is shallow. What does that mean for the joint?", choices: ["It moves a lot, but slips out more easily", "It’s very steady, but moves less", "It moves a lot, and can’t slip out"], right: "Right! The shoulder trades some safety for movement, and it’s the big joint that slips out most often.", clue: "Think of a golf ball on a tee." },
     },
     {
-      id: "humerus", name: "Humerus", also: [],
+      id: "humerus", name: "Humerus", also: ["upper arm"],
       says: "The one bone of the upper arm. The ball at the top is for the shoulder, and the two knobs at the bottom are for the elbow.",
       parts: [
         { id: "humerus head", name: "Head of the humerus", also: ["head", "humeral head", "humerus head"], job: "A smooth ball that turns in the shoulder socket" },
@@ -52,7 +52,7 @@ export const ARM_BONES = boneSet({
       check: { ask: "You bend your elbow. Which part of the humerus does the ulna turn around?", choices: ["The trochlea", "The capitulum", "The head"], right: "Right! The ulna grips the trochlea and swings round it, like a hinge.", clue: "Look for the part shaped like a spool." },
     },
     {
-      id: "radius", name: "Radius", also: [],
+      id: "radius", name: "Radius", also: ["radial"],
       says: "The forearm bone on the thumb side. It rolls over the ulna when you turn your palm down.",
       parts: [
         { id: "radius head", name: "Head of the radius", also: ["head", "radial head", "radius head"], job: "A flat, round top that spins when you turn your palm over" },
@@ -62,7 +62,7 @@ export const ARM_BONES = boneSet({
       check: { ask: "Turn your palm down, then up again. Which forearm bone rolls over the other?", choices: ["The radius", "The ulna", "Neither one"], right: "Right! The round head of the radius spins in place, and its lower end swings over the ulna.", clue: "One of them has a round top that’s made for spinning." },
     },
     {
-      id: "ulna", name: "Ulna", also: [],
+      id: "ulna", name: "Ulna", also: ["ulnar"],
       says: "The forearm bone on the little finger side. Its deep notch makes the hinge of the elbow.",
       parts: [
         { id: "ulna olecranon", name: "Olecranon", also: ["olecranon process"], job: "The point of the elbow, where the triceps pulls" },
@@ -73,17 +73,17 @@ export const ARM_BONES = boneSet({
       check: { ask: "Rest your elbow on a table. What are you leaning on?", choices: ["The olecranon", "The head of the radius", "The medial epicondyle"], right: "Right! It’s the end of the ulna, with only skin over it.", clue: "It’s the point of the elbow, and it’s on the ulna." },
     },
     {
-      id: "carpals", name: "Carpals", also: ["carpal", "carpal bones"], many: true,
+      id: "carpals", name: "Carpals", also: ["carpal", "carpal bones", "wrist"], many: true,
       says: "Eight small wrist bones in two rows. They slide a little on each other, so the wrist can bend in many directions.",
       parts: [],
     },
     {
-      id: "metacarpals", name: "Metacarpals", also: ["metacarpal", "metacarpal bones"], many: true,
+      id: "metacarpals", name: "Metacarpals", also: ["metacarpal", "metacarpal bones", "palm"], many: true,
       says: "Five bones in the palm, one for each finger and one for the thumb. Make a fist: your knuckles are their ends.",
       parts: [],
     },
     {
-      id: "phalanges", name: "Phalanges", also: ["phalanx", "phalange", "phalanges of the hand"], many: true,
+      id: "phalanges", name: "Phalanges", also: ["phalanx", "phalange", "phalanges of the hand", "finger", "fingers"], many: true,
       says: "The bones of the fingers. There are 14 in each hand.",
       parts: [],
       check: { ask: "Each finger has three phalanges. How many does the thumb have?", choices: ["Two", "Three", "Four"], right: "Right! Four fingers with three each, and two in the thumb, make 14.", clue: "Bend your thumb and count its joints. There are 14 phalanges in the hand." },

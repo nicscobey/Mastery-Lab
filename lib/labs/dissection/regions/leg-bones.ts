@@ -71,10 +71,10 @@ export const LEG_BONES = boneSet({
       check: { ask: "Feel the bumps on both sides of your ankle. Which bone is the outer one part of?", choices: ["The fibula", "The tibia", "The talus"], right: "Right! The bump on the outer side is the end of the fibula, and the one on the inner side is the end of the tibia.", clue: "The tibia is on the big toe side of the leg." },
     },
     {
-      id: "tarsals", name: "Tarsals", also: ["tarsal", "tarsal bones"], many: true,
+      id: "tarsals", name: "Tarsals", also: ["tarsal", "tarsal bones", "ankle"], many: true,
       says: "Seven bones in the ankle and the back half of the foot. With the metatarsals they make the arches, which spring a little at every step.",
       parts: [
-        { id: "tarsals talus", name: "Talus", also: ["ankle"], job: "The bone that sits under the tibia and takes your weight from it" },
+        { id: "tarsals talus", name: "Talus", also: ["ankle bone"], job: "The bone that sits under the tibia and takes your weight from it" },
         { id: "tarsals calcaneus", name: "Calcaneus", also: ["heel"], job: "The heel bone, where the Achilles tendon pulls" },
         { id: "tarsals navicular", name: "Navicular", also: [], job: "The bone at the top of the inner arch, in front of the talus", level: "college" },
         { id: "tarsals cuboid", name: "Cuboid", also: [], job: "The bone on the outer side of the foot, in front of the heel bone", level: "college" },
