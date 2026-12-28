@@ -160,6 +160,41 @@ test("2. every date: by kind, by class, with what was missed", async ({ page }) 
   await expect(reports(page)).toHaveText([/Running in the hallway/]);
 });
 
+test("2b. the strip never leads to a page that isn't there: that student's Home instead", async ({ page }) => {
+  const strip = page.getByTestId("student-strip").filter({ visible: true });
+  const choose = async (from: string, name: "Kim" | "Leo", to: string) => {
+    await page.goto(from);
+    await strip.getByRole("link", { name: new RegExp(`${name} Park`) }).click();
+    await expect(page).toHaveURL(new RegExp(`${to}$`));
+    await expect(page.getByRole("heading", { level: 1 }).filter({ visible: true })).toContainText(name);
+    await expect(strip).toBeVisible();
+  };
+  const [kim, leo] = [`/family/${f.student.id}`, `/family/${f.leo.id}`];
+  await signIn(page, people.guardian);
+  // Leo has no records.
+  for (const p of ["attendance", "conduct"]) await choose(`${kim}/${p}`, "Leo", leo);
+  // Now Leo has records, and this person is his tutor: attendance, but no conduct page.
+  const asLeo = (relation: string) => onDatabase((s) => s.owner("update public.parent_links set relation = $2 where student_id = $1", [f.leo.id, relation]));
+  await onDatabase(async (s) => {
+    await s.owner("update public.profiles set display_name = 'Leo Test' where id = $1", [f.leo.id]);
+    await s.owner("select private.make_up_records($1, 'Leo Test')", [f.leo.id]);
+    await s.owner("update public.profiles set display_name = 'Leo Park' where id = $1", [f.leo.id]);
+  });
+  try {
+    await asLeo("tutor");
+    await choose(`${kim}/attendance`, "Leo", `${leo}/attendance`);
+    await choose(`${leo}/attendance`, "Kim", `${kim}/attendance`);
+    await choose(`${kim}/conduct`, "Leo", leo);
+    await page.goto(`${leo}/conduct`);
+    await notFound(page);
+    await asLeo("guardian");
+    await choose(`${kim}/conduct`, "Leo", `${leo}/conduct`);
+  } finally {
+    await asLeo("guardian");
+    await onDatabase((s) => s.owner("delete from public.student_records where student_id = $1", [f.leo.id]));
+  }
+});
+
 test("3. a tutor: attendance to help with, no reasons, and conduct isn't there", async ({ page }) => {
   await signIn(page, people.tutor);
   const attendance = box(page, "attendance");

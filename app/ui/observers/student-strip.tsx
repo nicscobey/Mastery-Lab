@@ -5,16 +5,21 @@ import { getObservedGrades } from "@/lib/class-grade-data";
 import { getFamilyStudent, getObservedWork, type LinkedStudent } from "@/lib/family";
 import { gradeDrops, initials, missingWork, studentLine } from "@/lib/observer-home";
 import { recordLooks } from "@/lib/student-record";
-import { getStudentRecord } from "@/lib/student-record-data";
+import { getStudentRecord, hasRecordPage } from "@/lib/student-record-data";
 import { observedPath, type ObservedPage } from "@/lib/paths";
 
 /**
  * At the top of every page about a student, and staying there: everyone this
  * observer follows, with the one on screen in navy, "Viewing now". The others
  * say what's missing. Nothing at all with one student (docs/observers-design.md).
+ * From attendance or conduct, a student without that page opens on their Home.
  */
-export function StudentStrip({ students, current, page }: { students: LinkedStudent[]; current: string; /** The same page of another student; from a class, their Home. */ page?: ObservedPage }) {
+export async function StudentStrip({ students, current, page }: { students: LinkedStudent[]; current: string; /** The same page of another student; from a class, their Home. */ page?: ObservedPage }) {
   if (students.length < 2) return null;
+  const without = new Set<string>();
+  if (page === "attendance" || page === "conduct") {
+    await Promise.all(students.map(async (s) => (await hasRecordPage(s.id, page)) || without.add(s.id)));
+  }
   return (
     <nav aria-label="Choose a student" className="student-strip print:hidden" data-testid="student-strip">
       {/* One row however many there are, so it never takes over the screen: the rest are a swipe away. */}
@@ -24,7 +29,7 @@ export function StudentStrip({ students, current, page }: { students: LinkedStud
           return (
             <li key={s.id} className={`shrink-0 sm:w-60 ${students.length === 2 ? "w-[calc(50%-0.25rem)] min-w-0" : "w-[43%]"}`}>
               <Link
-                href={observedPath(s.id, page)}
+                href={observedPath(s.id, without.has(s.id) ? undefined : page)}
                 aria-current={on ? "true" : undefined}
                 className={`flex h-full min-h-14 items-center gap-2.5 rounded-lg border px-2.5 py-1.5 sm:px-3 ${on ? "border-navy bg-navy text-white" : "border-box bg-white text-slate-900 hover:bg-slate-50"}`}
               >
