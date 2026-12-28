@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { createRoot } from "react-dom/client";
 import { primaryButtonClass } from "@/app/ui/form-styles";
 import { HologramCanvas, hologramLimits } from "@/app/ui/labs/guided/hologram-canvas";
 import type { View } from "@/app/ui/labs/guided/kit";
@@ -20,12 +19,13 @@ import { EFFORT, HINTS, INFO, PHASES, PINS, SYSTEMS, TRAYS, judge, outputOf, pha
 import { beat } from "./heart";
 import { useModel, type Part } from "./model";
 import { AnatomyScene, type Frame, type Mode } from "./scene";
+import { goTo, HOME } from "./stand-ins/navigation";
 
 // A demo for review, not part of the app: four more things a virtual anatomy
 // lab could do, at the shared hologram table. Nothing is saved. The fifth, the
-// dissection table, is in the app now (app/ui/labs/dissection).
+// dissection table, is in the app now, and start.tsx opens it.
 
-const MODES: { id: Mode; name: string; short: string }[] = [
+export const MODES: { id: Mode; name: string; short: string }[] = [
   { id: "explore", name: "Explore the body", short: "Explore" },
   { id: "build", name: "Put it together", short: "Build" },
   { id: "heart", name: "Heart at work", short: "Heart" },
@@ -62,7 +62,7 @@ const Toggle = ({ on, children, ...p }: { on: boolean } & React.ButtonHTMLAttrib
 );
 const inputLook = "min-h-11 w-full rounded-lg border-[1.5px] border-[#4f93b3] bg-[#071420] px-3 text-base text-[#eefaff] placeholder:text-[#8fb4c6] focus-visible:outline-2 focus-visible:outline-[#4fd2ff]";
 
-function App() {
+export function App() {
   const [mode, setMode] = useState<Mode>(() => (MODES.find((m) => `#${m.id}` === location.hash)?.id ?? "explore"));
   const [ready, setReady] = useState(false);
   const [started, setStarted] = useState(false);
@@ -225,7 +225,7 @@ m === "explore" ? "This is a body in layers. Click any part to see its name and 
               3D models: BodyParts3D, © The Database Center for Life Science licensed under <a className="underline" href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noreferrer">CC Attribution 4.0 International</a>. Heart and lungs: Human Reference Atlas, HuBMAP, <a className="underline" href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noreferrer">CC BY 4.0</a>. Changed for this lab.{" "}
               <button type="button" className="underline" onClick={() => { close(); setCredits(true); }}>More</button>
             </p>
-          )} onControls={() => setHelp(true)} onLeave={() => say("This is a demo, so there’s nowhere to leave to. Close the page when you’re done.")} />
+          )} onControls={() => setHelp(true)} onLeave={() => goTo(HOME)} />
         </div>
 
         {started && (
@@ -445,4 +445,4 @@ function NameCard({ at, marks, onMark, onNext, onAgain }: { at: number; marks: (
   );
 }
 
-createRoot(document.getElementById("root")!).render(<App />);
+

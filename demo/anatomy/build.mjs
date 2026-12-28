@@ -15,8 +15,20 @@ const shell = { name: "shell", setup(b) {
     loader: p.endsWith("x") ? "tsx" : "ts",
   }));
 } };
-const common = { bundle: true, minify: true, format: "iife", target: "es2022", jsx: "automatic", define: { "process.env.NODE_ENV": '"production"' }, alias: { "@": repo }, plugins: [shell], logLevel: "warning" };
-await build({ ...common, entryPoints: [path.join(here, "src/main.tsx")], outfile: out + "/lab.js" });
+// What needs the app's server isn't here: its actions say "unavailable", and going to another page goes to the demo's start page.
+const standIns = { name: "stand-ins", setup(b) {
+  b.onResolve({ filter: /^next\/(navigation|link)$/ }, ({ path: p }) => ({ path: path.join(here, "src/stand-ins", p === "next/link" ? "link.tsx" : "navigation.ts") }));
+  // Nobody signs in here.
+  b.onLoad({ filter: /\/app\/ui\/sign-in-again\.tsx$/ }, () => ({ loader: "tsx", contents: "export const SignInAgain = () => null;" }));
+  b.onLoad({ filter: /\/app\/ui\/use-who\.tsx?$/ }, () => ({ loader: "ts", contents: "export const useWho = () => null;" }));
+  b.onLoad({ filter: /\/lib\/.*\.ts$/ }, ({ path: p }) => {
+    const text = readFileSync(p, "utf8");
+    if (!/^["']use server["']/.test(text)) return null;
+    return { loader: "ts", contents: [...text.matchAll(/^export async function (\w+)/gm)].map(([, n]) => `export const ${n} = async () => ({ error: "unavailable" });`).join("\n") };
+  });
+} };
+const common = { bundle: true, minify: true, format: "iife", target: "es2022", jsx: "automatic", define: { "process.env.NODE_ENV": '"production"' }, alias: { "@": repo }, plugins: [shell, standIns], logLevel: "warning" };
+await build({ ...common, entryPoints: [path.join(here, "src/start.tsx")], outfile: out + "/lab.js" });
 await build({ ...common, entryPoints: [repo + "/app/ui/labs/shell/salty/build.worker.ts"], outfile: out + "/build.worker.js" });
 // The app's own styles, made by its own Tailwind.
 const { compile } = require("@tailwindcss/node"), { Scanner } = require("@tailwindcss/oxide");
