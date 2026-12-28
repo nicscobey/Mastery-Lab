@@ -65,8 +65,10 @@ export function pack(file, parts, place) {
   if (Math.max(...[0]) || ints.some((x) => Math.abs(x) > 32767)) throw new Error("out of range");
   const ends = parts.some((p) => p.e) ? parts.flatMap((p) => p.e ?? new Array(p.v.length / 3).fill(0)) : [];
   if (ends.length % 2) ends.push(0);
+  const arms = parts.some((p) => p.a) ? parts.flatMap((p) => p.a ?? new Array(p.v.length / 3).fill(0)) : [];
+  if (arms.length % 2) arms.push(0);
   const grain = parts.some((p) => p.g) ? parts.flatMap((p) => p.g ?? new Array((p.v.length / 3) * 2).fill(0)) : [];
-  writeFileSync(`${here}/models/${file}.bin`, Buffer.concat([Buffer.from(new Int16Array(ints).buffer), Buffer.from(new Int16Array(grain).buffer), Buffer.from(new Int16Array(ends).buffer), Buffer.from(new Uint16Array(idx).buffer)]));
-  writeFileSync(`${here}/models/${file}.json`, JSON.stringify({ step, grainAt: grain.length ? ints.length * 2 : undefined, endsAt: ends.length ? (ints.length + grain.length) * 2 : undefined, indexAt: (ints.length + grain.length + ends.length) * 2, parts: info }));
+  writeFileSync(`${here}/models/${file}.bin`, Buffer.concat([Buffer.from(new Int16Array(ints).buffer), Buffer.from(new Int16Array(grain).buffer), Buffer.from(new Int16Array(ends).buffer), Buffer.from(new Int16Array(arms).buffer), Buffer.from(new Uint16Array(idx).buffer)]));
+  writeFileSync(`${here}/models/${file}.json`, JSON.stringify({ step, grainAt: grain.length ? ints.length * 2 : undefined, endsAt: ends.length ? (ints.length + grain.length) * 2 : undefined, armAt: arms.length ? (ints.length + grain.length + ends.length) * 2 : undefined, indexAt: (ints.length + grain.length + ends.length + arms.length) * 2, parts: info }));
   console.log(file, info.length, "parts", idx.length / 3, "triangles", ((ints.length + idx.length) * 2 / 1e6).toFixed(2), "MB");
 }

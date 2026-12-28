@@ -31,7 +31,7 @@ export function Show({ labels, onLabels, colors, onColors, through, onThrough, d
   );
 }
 
-export function MuscleCard({ m, onWork, onBack }: { m: Muscle; onWork: () => void; onBack: () => void }) {
+export function MuscleCard({ m, working, onWork, onBack }: { m: Muscle; working: boolean; onWork: () => void; onBack: () => void }) {
   return (
     <div data-testid="muscle-card">
       <button type="button" className={`${link} -ml-3`} onClick={onBack}>‹ Back to the layers</button>
@@ -43,14 +43,15 @@ export function MuscleCard({ m, onWork, onBack }: { m: Muscle; onWork: () => voi
         <div><dt className="flex items-center gap-2 text-sm font-semibold text-[#9cc3ff]"><Dot c="#3f8bff" />Insertion (where it ends)</dt><dd>{m.insertionSays}</dd></div>
       </dl>
       <div className="mt-3 flex flex-wrap gap-2">
-        <button type="button" className={quiet} onClick={onWork}>Watch it work</button>
+        <button type="button" aria-pressed={working} className={working ? lit : quiet} onClick={onWork}>{working ? "Stop" : "Watch it work"}</button>
       </div>
+      {working && <p className="mt-2 text-sm text-[#a9cddd]">Drag to look from any side while it moves.</p>}
     </div>
   );
 }
 const Dot = ({ c }: { c: string }) => <span aria-hidden className="inline-block h-3 w-3 shrink-0 rounded-full" style={{ background: c }} />;
 
-export function LayersCard({ region, open, onOpen, onLook, onPractice, onBody, say }: { region: Region; onBody: () => void; say: Say; open: number; onOpen: (n: number) => void; onLook: (muscle: string) => void; onPractice: () => void }) {
+export function LayersCard({ region, open, onOpen, onLook, onPractice, onBody, say, far, onShow }: { far: boolean; onShow: () => void; region: Region; onBody: () => void; say: Say; open: number; onOpen: (n: number) => void; onLook: (muscle: string) => void; onPractice: () => void }) {
   const next = region.layers[open], check = open > 0 ? region.layers[open - 1].check : undefined;
   return (
     <div>
@@ -62,6 +63,7 @@ export function LayersCard({ region, open, onOpen, onLook, onPractice, onBody, s
         {next && <button type="button" title="Press N" className={primaryButtonClass} onClick={() => onOpen(open + 1)}>Peel back: {next.name.toLowerCase()}</button>}
         {open > 0 && <button type="button" title="Press B" className={quiet} onClick={() => onOpen(open - 1)}>Lay it back</button>}
       </div>
+      {next && far && <FarSide onShow={onShow} />}
       {check && <QuickCheck key={`${region.id} ${open}`} check={check} say={say} />}
       <p className="mt-4 text-sm font-semibold">Layers, from the outside in</p>
       <ol className="mt-1 grid gap-1.5">
@@ -76,6 +78,9 @@ export function LayersCard({ region, open, onOpen, onLook, onPractice, onBody, s
     </div>
   );
 }
+
+/** What's asked about is on the side that isn't seen now. The view only moves when the student says so. */
+const FarSide = ({ onShow }: { onShow: () => void }) => <p className="mt-3 flex flex-wrap items-center gap-x-2 rounded-lg bg-[#12293c] px-3 py-1 text-[15px]">It’s on the other side.<button type="button" className={`${link} -mx-1`} onClick={onShow}>Show me</button></p>;
 
 /** One quick question on the way. It never stands in the way: the next layer can be peeled without it. */
 const answered = new Set<string>();
@@ -166,7 +171,7 @@ export function usePractice(region: Region, say: Say, work: (muscle: string) => 
 }
 const low = (s: string) => s[0].toLowerCase() + s.slice(1);
 
-export function PracticeCard({ region, p, onBack }: { region: Region; p: ReturnType<typeof usePractice>; onBack: () => void }) {
+export function PracticeCard({ region, p, onBack, far, onShow }: { far: boolean; onShow: () => void; region: Region; p: ReturnType<typeof usePractice>; onBack: () => void }) {
   const [text, setText] = useState("");
   const actions = useMemo(() => [...region.muscles].sort((a, b) => a.action.localeCompare(b.action)), [region]);
   const back = <button type="button" className={`${link} -ml-3`} onClick={() => { setText(""); p.stop(); onBack(); }}>‹ Back to the layers</button>;
@@ -200,6 +205,7 @@ export function PracticeCard({ region, p, onBack }: { region: Region; p: ReturnT
     <div data-testid="question" data-skill={ask.skill} data-muscle={ask.muscle}>
       <p className="text-sm text-[#a9cddd]">Question {p.at + 1} of {p.asks.length}{ask.skill === "origin" ? ": origin" : ask.skill === "insertion" ? ": insertion" : ""}</p>
       <h2 className="text-xl font-bold text-white" id="ask">{title}</h2>
+      {far && <FarSide onShow={onShow} />}
       {p.done ? (
         <div aria-live="polite">
           <p className={`mt-2 text-lg font-bold leading-snug ${p.done === "told" ? "text-[#ffb27a]" : "text-[#6fe9ab]"}`}>{p.done === "told" ? "" : "✓ "}{answer}</p>

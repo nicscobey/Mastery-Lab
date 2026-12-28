@@ -1,3 +1,5 @@
+import { PLACED } from "./placed.ts";
+
 // The dissection table's regions. The table, its cards and its practice are
 // the same for all of them: a region is its layers, from the outside in, and
 // what each muscle does and where it attaches. A new one (the upper arm, the
@@ -9,7 +11,7 @@ export type Fold =
   | { kind: "round"; /** Degrees from the front: the free edge, and where it stays joined. */ from: number; to: number; /** How far forward the line it goes round is. */ middle: number; r: number; open: number; bend: number }
   | { kind: "flat"; from: [number, number, number]; to: [number, number, number]; /** From the join to the free edge, and out of the body. */ along: [number, number, number]; out: [number, number, number]; open: number; bend: number };
 /** What the body does when a muscle shortens: turns about a point (degrees), a little more at each height from `low` to `high`; and the belly drawn in. */
-export type Motion = { turns: { axis: [number, number, number]; at: [number, number, number]; low: number; high: number; by: number; /** Bones, and places on them, turn as one piece or not at all, whatever their height. */ whole?: string[]; none?: string[] }[]; squeeze?: number; /** Rests bent, and the muscle straightens it. */ undo?: boolean; /** Turns the table this far meanwhile (degrees), when the movement shows best from the side. */ from?: number };
+export type Motion = { turns: { axis: [number, number, number]; at: [number, number, number]; low: number; high: number; by: number; /** Bones, and places on them, turn as one piece or not at all, whatever their height. */ whole?: string[]; none?: string[] }[]; squeeze?: number; /** Rests bent, and the muscle straightens it. */ undo?: boolean };
 export type Muscle = {
   id: string; name: string; also: string[];
   /** One plain line: which way its fibers run, and how to remember it. */
@@ -38,9 +40,9 @@ export type Region = {
   bones: string[];
   /** What the parts under the layers, and the bones, are called when pointed at. */
   called: Record<string, string>;
-  /** How far round it the view goes (radians). */
-  around: number;
-  /** Whether other parts of the body can stand in front of it, and are cleared away. */
+  /** It goes with the left arm when the body is turned over. */
+  onArm?: boolean;
+  /** Whether other parts of the body can stand in front of it from any side, and are cleared away; if not, only from behind. */
   clear: boolean;
   /** How far round its middle the region reaches, mm: nothing else of the body is drawn in front of that. */
   wide: number;
@@ -61,7 +63,7 @@ export const ABS: Region = {
   id: "abs", name: "The abs", file: "abs",
   hello: "Here are the abs. Take the gold handle and peel back the skin. The other side stays whole, so you can compare.",
   scale: 0.48 / 480, center: [0, 1000, 120], on: { at: [0, 1000, 120], tilt: 0 },
-  around: 0.8, clear: false, wide: 170, long: 230, under: ["smallintestine", "largeintestine", "liver", "stomach"],
+  clear: false, wide: 95, long: 230, under: ["smallintestine", "largeintestine", "liver", "stomach"],
   whole: ["at linea"],
   bones: ["ribs", "cartilage", "sternum", "spine", "disks", "pelvis", "sacrum"],
   called: { ribs: "Ribs", cartilage: "Rib cartilage", sternum: "Sternum", spine: "Spine", disks: "Disks of the spine", pelvis: "Hip bone", sacrum: "Sacrum", smallintestine: "Small intestine", largeintestine: "Large intestine", liver: "Liver", stomach: "Stomach" },
@@ -87,7 +89,7 @@ export const ABS: Region = {
       action: "Bends the trunk forward, as in a sit-up.",
       originSays: "Pubic crest and pubic symphysis", insertionSays: "Cartilage of ribs 5 to 7, and the xiphoid process",
       origin: ["at pubis"], insertion: ["at cartilage"],
-      motion: { turns: [{ ...WAIST, by: 34 }, { ...WAIST, axis: [0, 1, 0], by: 0 }], from: -52 },
+      motion: { turns: [{ ...WAIST, by: 34 }, { ...WAIST, axis: [0, 1, 0], by: 0 }] },
     },
     {
       id: "io", name: "Internal oblique", also: ["oblique internus", "internal abdominal oblique", "obliquus internus"],
@@ -103,7 +105,7 @@ export const ABS: Region = {
       action: "Pulls the belly in and squeezes what’s inside, as in a hard breath out.",
       originSays: "Inside of cartilages 7 to 12, iliac crest and thoracolumbar fascia", insertionSays: "Linea alba and pubic crest",
       origin: ["at low ribs", "at crest", "at fascia"], insertion: ["at linea", "at pubis"],
-      motion: { turns: [{ ...WAIST, by: 0 }, { ...WAIST, by: 0 }], squeeze: 1, from: -52 },
+      motion: { turns: [{ ...WAIST, by: 0 }, { ...WAIST, by: 0 }], squeeze: 1 },
     },
   ],
   places: [
@@ -138,10 +140,11 @@ const SCAPULA = ["scapula", "clavicle", "at rim", "at coracoid", "at above socke
 const ELBOW: Motion["turns"][number] = { axis: [1, 0, 0], at: [6, -134, -10], low: -112, high: -158, by: 0, whole: FORE, none: [...SCAPULA, ...HUMERUS] };
 const SHOULDER: Motion["turns"][number] = { axis: [0, 0, 1], at: [-22, 146, 4], low: 158, high: 112, by: 0, whole: [...HUMERUS, ...FORE], none: SCAPULA };
 const NONE = { ...ELBOW, by: 0 };
+const laid = (p: { at: number[]; tilt: number; pitch: number }): Region["on"] => ({ ...p, at: p.at as [number, number, number] });
 export const ARM: Region = {
-  id: "arm", name: "The upper arm", file: "arm", scale: 0.95 / 1000, center: [0, 0, 0], on: { at: [192, 1165, 74], tilt: 0.187 },
+  id: "arm", name: "The upper arm", file: "arm", scale: 0.95 / 1000, center: [0, 0, 0], on: laid(PLACED.male.arm),
   hello: "This is the left upper arm. Take the gold handle and peel back the skin.",
-  around: 1.2, clear: true, wide: 70, long: 150, under: ["artery", "vein"], whole: [],
+  onArm: true, clear: true, wide: 70, long: 150, under: ["artery", "vein"], whole: [],
   bones: ["humerus", "scapula", "clavicle", "radius", "ulna"],
   called: { humerus: "Humerus", scapula: "Scapula", clavicle: "Clavicle", radius: "Radius", ulna: "Ulna", artery: "Brachial artery", vein: "Brachial vein" },
   back: true,
@@ -169,7 +172,7 @@ export const ARM: Region = {
       action: "Bends the elbow and turns the palm up.",
       originSays: "Coracoid process (short head), and just above the shoulder socket (long head)", insertionSays: "Radial tuberosity",
       origin: ["at coracoid", "at above socket"], insertion: ["at radius"],
-      motion: { turns: [{ ...ELBOW, by: -88 }, NONE], from: -50 },
+      motion: { turns: [{ ...ELBOW, by: -88 }, NONE] },
     },
     {
       id: "cb", name: "Coracobrachialis", also: ["coraco brachialis"],
@@ -177,7 +180,7 @@ export const ARM: Region = {
       action: "Swings the arm forward and in toward the body.",
       originSays: "Coracoid process", insertionSays: "Inner side of the humerus, halfway down",
       origin: ["at coracoid"], insertion: ["at inner humerus"],
-      motion: { turns: [{ ...SHOULDER, axis: [1, 0, 0], by: -34 }, { ...SHOULDER, by: -16 }], from: -38 },
+      motion: { turns: [{ ...SHOULDER, axis: [1, 0, 0], by: -34 }, { ...SHOULDER, by: -16 }] },
     },
     {
       id: "brachialis", name: "Brachialis", also: [],
@@ -185,7 +188,7 @@ export const ARM: Region = {
       action: "Bends the elbow, whichever way the palm faces.",
       originSays: "Front of the lower half of the humerus", insertionSays: "Front of the ulna, just below the elbow (coronoid process and ulnar tuberosity)",
       origin: ["at front humerus"], insertion: ["at ulna"],
-      motion: { turns: [{ ...ELBOW, by: -88 }, NONE], from: -50 },
+      motion: { turns: [{ ...ELBOW, by: -88 }, NONE] },
     },
     {
       id: "triceps", name: "Triceps brachii", also: ["triceps", "tricep", "tricep brachii"],
@@ -193,7 +196,7 @@ export const ARM: Region = {
       action: "Straightens the elbow. It works against the biceps.",
       originSays: "Just below the shoulder socket (long head), and the back of the humerus (the other two)", insertionSays: "Olecranon of the ulna, the point of the elbow",
       origin: ["at below socket", "at back humerus"], insertion: ["at olecranon"],
-      motion: { turns: [{ ...ELBOW, by: -88 }, NONE], from: 62, undo: true },
+      motion: { turns: [{ ...ELBOW, by: -88 }, NONE], undo: true },
     },
   ],
   places: [
@@ -235,9 +238,9 @@ const BEND: Turn = { axis: [1, 0, 0], at: [2, 126, 0], low: 146, high: 106, by: 
 /** The radius turns round the ulna, and the hand goes with it. */
 const PRONATE: Turn = { axis: [0.118, 0.993, 0.017], at: [12, 110, 4], low: 92, high: 14, by: 0, whole: [...RADIUS, ...PALM, ...KNUCKLE, ...TIPS], none: [...UPPER, ...LOWER] };
 export const FOREARM: Region = {
-  id: "forearm", name: "The forearm", file: "forearm", scale: 0.95 / 1000, center: [0, 0, 0], on: { at: [235, 925, 92], tilt: 0.1776, pitch: 0.2154 },
+  id: "forearm", name: "The forearm", file: "forearm", scale: 0.95 / 1000, center: [0, 0, 0], on: laid(PLACED.male.forearm),
   hello: "This is the left forearm, palm up. Take the gold handle and peel back the skin.",
-  around: 1.2, clear: true, wide: 60, long: 125, under: ["deep front", "deep back", "artery"], whole: [],
+  onArm: true, clear: true, wide: 60, long: 125, under: ["deep front", "deep back", "artery"], whole: [],
   bones: ["humerus", "radius", "ulna", "hand", "fingers", "tips"],
   called: { humerus: "Humerus", radius: "Radius", ulna: "Ulna", hand: "Wrist and palm bones", fingers: "Finger bones", tips: "Finger bones", "deep front": "Deep flexors", "deep back": "Deep extensors", artery: "Radial and ulnar arteries" },
   back: true,
@@ -254,14 +257,14 @@ export const FOREARM: Region = {
     { id: "ecu", name: "Extensor carpi ulnaris", part: "ecu", full: "ecu all", muscle: "ecu", turn: 180, fold: { kind: "flat", from: [14, 0, -16], to: [-21, 0, -14], along: [1, 0, 0], out: [0, 0, -1], open: 140, bend: 7 }, grip: [-6, 0, -23], says: "That’s the last one here. What’s left are the deep muscles, mostly for the thumb." },
   ],
   muscles: [
-    { id: "br", name: "Brachioradialis", also: ["brachio radialis"], fibers: "A long muscle down the thumb side of the forearm.", action: "Bends the elbow, best with the thumb up.", originSays: "Ridge above the lateral epicondyle of the humerus", insertionSays: "Lower end of the radius, on the thumb side (styloid process)", origin: ["at ridge"], insertion: ["at styloid"], motion: { turns: [{ ...BEND, by: -80 }, { ...BEND, by: 0 }], from: -50 } },
-    { id: "fcu", name: "Flexor carpi ulnaris", also: ["fcu"], fibers: "It runs down the little-finger side.", action: "Bends the wrist and tilts it toward the little finger.", originSays: "Medial epicondyle of the humerus, and the back of the ulna", insertionSays: "Pisiform, and on to the hamate and the 5th metacarpal", origin: ["at medial"], insertion: ["at pisiform"], motion: { turns: [{ ...WRIST, by: -42 }, { ...TILT, by: -20 }], from: -35 } },
-    { id: "fcr", name: "Flexor carpi radialis", also: ["fcr"], fibers: "It slants from the inner elbow toward the thumb side of the wrist.", action: "Bends the wrist and tilts it toward the thumb.", originSays: "Medial epicondyle of the humerus", insertionSays: "Bases of the 2nd and 3rd metacarpals, on the palm side", origin: ["at medial"], insertion: ["at second front"], motion: { turns: [{ ...WRIST, by: -42 }, { ...TILT, by: 14 }], from: -35 } },
+    { id: "br", name: "Brachioradialis", also: ["brachio radialis"], fibers: "A long muscle down the thumb side of the forearm.", action: "Bends the elbow, best with the thumb up.", originSays: "Ridge above the lateral epicondyle of the humerus", insertionSays: "Lower end of the radius, on the thumb side (styloid process)", origin: ["at ridge"], insertion: ["at styloid"], motion: { turns: [{ ...BEND, by: -80 }, { ...BEND, by: 0 }] } },
+    { id: "fcu", name: "Flexor carpi ulnaris", also: ["fcu"], fibers: "It runs down the little-finger side.", action: "Bends the wrist and tilts it toward the little finger.", originSays: "Medial epicondyle of the humerus, and the back of the ulna", insertionSays: "Pisiform, and on to the hamate and the 5th metacarpal", origin: ["at medial"], insertion: ["at pisiform"], motion: { turns: [{ ...WRIST, by: -42 }, { ...TILT, by: -20 }] } },
+    { id: "fcr", name: "Flexor carpi radialis", also: ["fcr"], fibers: "It slants from the inner elbow toward the thumb side of the wrist.", action: "Bends the wrist and tilts it toward the thumb.", originSays: "Medial epicondyle of the humerus", insertionSays: "Bases of the 2nd and 3rd metacarpals, on the palm side", origin: ["at medial"], insertion: ["at second front"], motion: { turns: [{ ...WRIST, by: -42 }, { ...TILT, by: 14 }] } },
     { id: "pt", name: "Pronator teres", also: ["pronator"], fibers: "Short, and slanted across the top of the forearm.", action: "Turns the palm down, and helps bend the elbow.", originSays: "Medial epicondyle of the humerus, and the coronoid process of the ulna", insertionSays: "Outer side of the radius, halfway down", origin: ["at medial"], insertion: ["at mid radius"], motion: { turns: [{ ...PRONATE, by: -120 }, { ...PRONATE, by: 0 }] } },
-    { id: "fds", name: "Flexor digitorum superficialis", also: ["fds", "flexor digitorum"], fibers: "A wide muscle that splits into four tendons.", action: "Bends the four fingers at their middle joints.", originSays: "Medial epicondyle of the humerus, the coronoid process of the ulna, and the radius", insertionSays: "Middle bones (phalanges) of the four fingers", origin: ["at medial"], insertion: ["at finger fronts"], motion: { turns: [{ ...FINGERTIPS, by: -62 }, { ...FINGERS, by: -45 }], from: -45 } },
-    { id: "ecr", name: "Extensor carpi radialis", also: ["ecr", "extensor carpi radialis longus", "extensor carpi radialis brevis"], fibers: "Two muscles, longus and brevis, side by side.", action: "Bends the wrist back and tilts it toward the thumb.", originSays: "Ridge above the lateral epicondyle (longus), and the lateral epicondyle (brevis)", insertionSays: "Bases of the 2nd (longus) and 3rd (brevis) metacarpals, on the back", origin: ["at lateral"], insertion: ["at second back"], motion: { turns: [{ ...WRIST, by: 42 }, { ...TILT, by: 12 }], from: 40 } },
-    { id: "ed", name: "Extensor digitorum", also: ["ed", "extensor digitorum communis"], fibers: "One belly with four tendons, one for each finger.", action: "Straightens the four fingers, and helps bend the wrist back.", originSays: "Lateral epicondyle of the humerus", insertionSays: "Middle and end bones (phalanges) of the four fingers, on the back", origin: ["at lateral"], insertion: ["at finger backs"], motion: { turns: [{ ...FINGERTIPS, by: -58 }, { ...FINGERS, by: -55 }], from: 50, undo: true } },
-    { id: "ecu", name: "Extensor carpi ulnaris", also: ["ecu"], fibers: "It runs down the back, on the little-finger side.", action: "Bends the wrist back and tilts it toward the little finger.", originSays: "Lateral epicondyle of the humerus, and the back of the ulna", insertionSays: "Base of the 5th metacarpal", origin: ["at lateral"], insertion: ["at fifth"], motion: { turns: [{ ...WRIST, by: 42 }, { ...TILT, by: -18 }], from: 40 } },
+    { id: "fds", name: "Flexor digitorum superficialis", also: ["fds", "flexor digitorum"], fibers: "A wide muscle that splits into four tendons.", action: "Bends the four fingers at their middle joints.", originSays: "Medial epicondyle of the humerus, the coronoid process of the ulna, and the radius", insertionSays: "Middle bones (phalanges) of the four fingers", origin: ["at medial"], insertion: ["at finger fronts"], motion: { turns: [{ ...FINGERTIPS, by: -62 }, { ...FINGERS, by: -45 }] } },
+    { id: "ecr", name: "Extensor carpi radialis", also: ["ecr", "extensor carpi radialis longus", "extensor carpi radialis brevis"], fibers: "Two muscles, longus and brevis, side by side.", action: "Bends the wrist back and tilts it toward the thumb.", originSays: "Ridge above the lateral epicondyle (longus), and the lateral epicondyle (brevis)", insertionSays: "Bases of the 2nd (longus) and 3rd (brevis) metacarpals, on the back", origin: ["at lateral"], insertion: ["at second back"], motion: { turns: [{ ...WRIST, by: 42 }, { ...TILT, by: 12 }] } },
+    { id: "ed", name: "Extensor digitorum", also: ["ed", "extensor digitorum communis"], fibers: "One belly with four tendons, one for each finger.", action: "Straightens the four fingers, and helps bend the wrist back.", originSays: "Lateral epicondyle of the humerus", insertionSays: "Middle and end bones (phalanges) of the four fingers, on the back", origin: ["at lateral"], insertion: ["at finger backs"], motion: { turns: [{ ...FINGERTIPS, by: -58 }, { ...FINGERS, by: -55 }], undo: true } },
+    { id: "ecu", name: "Extensor carpi ulnaris", also: ["ecu"], fibers: "It runs down the back, on the little-finger side.", action: "Bends the wrist back and tilts it toward the little finger.", originSays: "Lateral epicondyle of the humerus, and the back of the ulna", insertionSays: "Base of the 5th metacarpal", origin: ["at lateral"], insertion: ["at fifth"], motion: { turns: [{ ...WRIST, by: 42 }, { ...TILT, by: -18 }] } },
   ],
   places: [
     { id: "at medial", name: "Medial epicondyle" }, { id: "at lateral", name: "Lateral epicondyle" }, { id: "at ridge", name: "Ridge above the lateral epicondyle" },

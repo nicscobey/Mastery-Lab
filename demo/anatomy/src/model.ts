@@ -12,7 +12,7 @@ export type Model = { parts: Part[]; geo: Map<string, THREE.BufferGeometry>; mid
 
 async function load(name: string): Promise<Model> {
   const [info, bin] = await Promise.all([
-    fetch(`./models/${name}.json`).then((r) => r.json() as Promise<{ step: number; grainAt?: number; endsAt?: number; indexAt: number; parts: Part[] }>),
+    fetch(`./models/${name}.json`).then((r) => r.json() as Promise<{ step: number; grainAt?: number; endsAt?: number; armAt?: number; indexAt: number; parts: Part[] }>),
     fetch(`./models/${name}.bin`).then((r) => r.arrayBuffer()),
   ]);
   const geo = new Map<string, THREE.BufferGeometry>();
@@ -32,6 +32,11 @@ async function load(name: string): Promise<Model> {
       const ends = new Int16Array(bin, info.endsAt + p.v[0] * 2, p.v[1]), one = new Float32Array(ends.length);
       for (let k = 0; k < one.length; k += 1) one[k] = ends[k] / 1000;
       g.setAttribute("ends", new THREE.BufferAttribute(one, 1));
+    }
+    if (info.armAt) {
+      const arm = new Int16Array(bin, info.armAt + p.v[0] * 2, p.v[1]), one = new Float32Array(arm.length);
+      for (let k = 0; k < one.length; k += 1) one[k] = arm[k] / 1000;
+      g.setAttribute("arm", new THREE.BufferAttribute(one, 1));
     }
     g.setIndex(new THREE.BufferAttribute(new Uint16Array(bin, info.indexAt + p.i[0] * 2, p.i[1]), 1));
     g.computeVertexNormals();

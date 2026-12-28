@@ -67,22 +67,30 @@ export function setMotion(m: Motion | null, t: number, region: Region) {
   moves.uSqueeze.value = (m.squeeze ?? 0) * t;
 }
 
-/** Where the light comes from, as the student sees it: it stays with the table when the view moves. */
+/** Where the light comes from, as the student sees it: it moves with them, so the underside is lit too. */
 const light = { uKey: { value: new THREE.Vector3(-0.45, 0.65, 0.62) }, uFill: { value: new THREE.Vector3(0.7, 0.1, 0.5) } };
-export function setLight(q: THREE.Quaternion) { light.uKey.value.set(-0.45, 0.65, 0.62).applyQuaternion(q); light.uFill.value.set(0.7, 0.1, 0.5).applyQuaternion(q); }
 /** The region, as the camera sees it: its middle, the line it lies along, and how far round that line stays clear (0: nothing is cleared). The rest of the body isn't drawn where it would stand in front. */
 const clear = { uMid: { value: new THREE.Vector3() }, uLine: { value: new THREE.Vector3(0, 1, 0) }, uClear: { value: 0 }, uLong: { value: 1 } };
 export function setClear(mid: THREE.Vector3, line: THREE.Vector3, r: number, long: number) { clear.uLong.value = long; clear.uMid.value.copy(mid); clear.uLine.value.copy(line); clear.uClear.value = r; }
 
-const VERTEX = `attribute vec2 grain; attribute float ends;
+/** The body's arms, turned at the shoulder when it lies face down: how far, about what. The right arm mirrors the left. */
+const arms = { uArm: { value: 0 }, uShoulder: { value: new THREE.Vector3() }, uHinge: { value: new THREE.Vector3(1, 0, 0) } };
+export function setArms(by: number, shoulder: THREE.Vector3, hinge: THREE.Vector3) { arms.uArm.value = by; arms.uShoulder.value.copy(shoulder); arms.uHinge.value.copy(hinge); }
+const REACH = `attribute float arm; uniform float uArm; uniform vec3 uShoulder; uniform vec3 uHinge;
+  vec3 turn(vec3 p, vec3 k, float a) { return p * cos(a) + cross(k, p) * sin(a) + k * dot(k, p) * (1.0 - cos(a)); }
+  void reach(inout vec3 p, inout vec3 n) {
+    if (arm == 0.0) return;
+    float s = sign(arm), a = uArm * abs(arm); vec3 at = vec3(uShoulder.x * s, uShoulder.yz), k = vec3(uHinge.x, uHinge.yz * s);
+    p = turn(p - at, k, a) + at; n = turn(n, k, a);
+  }`;
+const VERTEX = `attribute vec2 grain; attribute float ends; ${REACH}
   uniform vec3 uH; uniform vec3 uU; uniform vec3 uN; uniform float uOpen; uniform float uBend; uniform float uBehind; uniform vec4 uRound; uniform float uWay;
   uniform vec3 uAt[2]; uniform vec3 uAxis[2]; uniform vec2 uBy; uniform vec2 uFrom; uniform vec2 uTo; uniform float uSqueeze; uniform vec2 uMoves;
   varying vec3 vN; varying vec3 vV; varying vec3 vP; varying vec2 vG; varying float vE;
-  vec3 turn(vec3 p, vec3 k, float a) { return p * cos(a) + cross(k, p) * sin(a) + k * dot(k, p) * (1.0 - cos(a)); }
   float ease(float x) { float c = clamp(x, 0.0, 1.0); return c * c * (3.0 - 2.0 * c); }
   void main() {
     vec3 p = position, n = normal;
-    vP = position; vG = grain; vE = ends;
+    vP = position; vG = grain; vE = ends; reach(p, n);
     vec3 rel = p - uH;
     float d = dot(rel, uU), h = dot(rel, uN);
     float back = 0.0, more = 0.0;
@@ -183,7 +191,7 @@ const LOOKS: Record<Kind, { color: string; tendon?: string; fiber?: number; glow
 export function tissue(kind: Kind, fold: FoldNow = flat()) {
   const l = LOOKS[kind], color = new THREE.Color(l.color), through = (l.alpha ?? 1) < 1, spot = ["origin", "insertion", "place", "chosen"].includes(kind);
   return new THREE.ShaderMaterial({
-    uniforms: { ...fold, ...moves, ...light, ...clear, uRest: { value: kind === "body" ? 1 : kind === "cloth" ? 2 : 0 }, uGone: { value: 0 }, uDim: { value: 0 }, uLit: { value: 0 }, /** For each turn of a movement: 1 all of it, 0 none, -1 by height. */ uMoves: { value: new THREE.Vector2(-1, -1) }, uColor: { value: color }, uTendon: { value: new THREE.Color(l.tendon ?? l.color) }, uFiber: { value: l.fiber ?? 0 }, uGlow: { value: l.glow ?? 0 }, uEnds: { value: 0 }, uInside: { value: kind === "body" ? 1 : 0 }, uFat: { value: 1 }, uWet: { value: l.wet ?? 0 }, uAlpha: { value: l.alpha ?? 1 } },
+    uniforms: { ...fold, ...moves, ...arms, ...light, ...clear, uRest: { value: kind === "body" ? 1 : kind === "cloth" ? 2 : 0 }, uGone: { value: 0 }, uDim: { value: 0 }, uLit: { value: 0 }, /** For each turn of a movement: 1 all of it, 0 none, -1 by height. */ uMoves: { value: new THREE.Vector2(-1, -1) }, uColor: { value: color }, uTendon: { value: new THREE.Color(l.tendon ?? l.color) }, uFiber: { value: l.fiber ?? 0 }, uGlow: { value: l.glow ?? 0 }, uEnds: { value: 0 }, uInside: { value: kind === "body" ? 1 : 0 }, uFat: { value: 1 }, uWet: { value: l.wet ?? 0 }, uAlpha: { value: l.alpha ?? 1 } },
     vertexShader: VERTEX, fragmentShader: FRAGMENT, side: THREE.DoubleSide, toneMapped: false, transparent: true, forceSinglePass: true, depthWrite: !through,
     polygonOffset: spot, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
   });
@@ -196,8 +204,8 @@ export const showInside = (m: THREE.ShaderMaterial, by: number) => { m.uniforms.
 /** Only the body's outline, faint, round a muscle looked at by itself. */
 /** `bare`: skin, which isn't drawn under the hip cloth. */
 export const outline = (bare: boolean) => new THREE.ShaderMaterial({
-  uniforms: { uHow: { value: 1 }, uBare: { value: bare ? 1 : 0 } },
-  vertexShader: "varying vec3 vN; varying vec3 vV; varying vec3 vP; void main() { vP = position; vec4 mv = modelViewMatrix * vec4(position, 1.0); vN = normalMatrix * normal; vV = -mv.xyz; gl_Position = projectionMatrix * mv; }",
+  uniforms: { ...arms, uHow: { value: 1 }, uBare: { value: bare ? 1 : 0 } },
+  vertexShader: `${REACH} varying vec3 vN; varying vec3 vV; varying vec3 vP; void main() { vP = position; vec3 p = position, n = normal; reach(p, n); vec4 mv = modelViewMatrix * vec4(p, 1.0); vN = normalMatrix * n; vV = -mv.xyz; gl_Position = projectionMatrix * mv; }`,
   fragmentShader: `varying vec3 vN; varying vec3 vV; varying vec3 vP; uniform float uHow; uniform float uBare;
     void main() {
       if (uBare > 0.5 && vP.y > -0.066 && vP.y < 0.075 && abs(vP.x) < 0.09) discard;
