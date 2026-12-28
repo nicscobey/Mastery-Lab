@@ -28,6 +28,15 @@ Each has a recommended answer in the place named.
 10. ~~Density lab, percent error~~ **Answered Dec 25: yes, under 1 %.**
     Built on `claude/project-thread-lnge41` (below).
 
+# Signed out during a quiz, and a covered button (Dec 28, 2026): not live
+
+Branch `claude/live-site-fixes-9`. Review and hand test:
+`docs/review/live-site-fixes-9.md`. No migration, no scoring change.
+
+- A student whose sign-in ends during a quiz is told, and signs in on the same page without
+  losing an answer.
+- "Submit now" is above a docked periodic table.
+
 # Signing out, and what counts as missing (Dec 28, 2026): not live
 
 Branch `claude/live-site-fixes-8`. Review and hand test:
