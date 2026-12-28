@@ -2,21 +2,25 @@ import Link from "next/link";
 import { KindIcon } from "@/app/ui/kind-tag";
 import { Message } from "@/app/ui/message";
 import { StatusBadge } from "@/app/ui/student-class-list";
-import { KINDS, type LibraryItem } from "@/lib/library/kinds";
+import { KINDS, type LibraryItem, type LibraryKind } from "@/lib/library/kinds";
 import { practiceSize } from "@/lib/library/practice";
 import type { LibraryClass } from "@/lib/library/place";
-import { labActivityPath, practicePath } from "@/lib/paths";
+import { labActivityPath, practicePath, testPath } from "@/lib/paths";
 import { subjectLabel } from "@/lib/school-year";
+
+/** A check is a quiz once it's in a class. */
+export const iconOf = (kind: LibraryKind) => (kind === "check" ? "test" : kind);
+const pathOf = (kind: LibraryKind) => (kind === "practice" ? practicePath : kind === "check" ? (courseId: string, id: string) => testPath(courseId, id) : labActivityPath);
 
 /** "Lab · about 40 min · Chemistry, Stoichiometry", and "Preview only" when it can't be added yet. */
 export function KindLine({ item, place = true }: { item: LibraryItem; place?: boolean }) {
   return (
     <span className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-slate-600">
       <span className="flex min-w-0 items-center gap-2">
-        <KindIcon kind={item.kind} className="size-4" />
+        <KindIcon kind={iconOf(item.kind)} className="size-4" />
         <span>
-          {KINDS[item.kind].one} · {item.kind === "practice" ? practiceSize(item.skills) : `about ${item.minutes} min`}
-          {item.kind === "lesson" && item.goesWith && " · comes with practice"}
+          {KINDS[item.kind].one} · {item.kind === "practice" ? practiceSize(item.skills) : item.kind === "check" ? `${item.questions} questions` : `about ${item.minutes} min`}
+          {item.kind === "lesson" && item.goesWith && ` · comes with practice${item.check ? " and a check" : ""}`}
           {place && ` · ${subjectLabel(item.subject)}, ${item.group}`}
         </span>
       </span>
@@ -49,7 +53,7 @@ export function InClasses({ item, classes }: { item: LibraryItem; classes: Libra
       {places.map((p, i) => (
         <span key={p.id}>
           {i > 0 && "; "}
-          <Link href={(item.kind === "practice" ? practicePath : labActivityPath)(p.courseId, p.id)} className="font-medium text-brand-700 underline hover:text-brand-800">
+          <Link href={pathOf(item.kind)(p.courseId, p.id)} className="font-medium text-brand-700 underline hover:text-brand-800">
             {p.words}
           </Link>
         </span>

@@ -3,7 +3,7 @@ import { io } from "next/cache";
 import { getSharedClasses } from "@/lib/class-staff-data";
 import { getLibraryItem } from "@/lib/library/items";
 import type { LibraryClass } from "@/lib/library/place";
-import { readPracticeContent, type PracticeContent } from "@/lib/library/practice-content";
+import { readCheckContent, readPracticeContent, type PracticeContent, type PracticeQuestion } from "@/lib/library/practice-content";
 import { getOwnCourses } from "@/lib/own-courses";
 import { formatSchoolYear, schoolYearFor } from "@/lib/school-year";
 import { createClient } from "@/lib/supabase/server";
@@ -33,13 +33,14 @@ export async function getLibraryClasses(userId: string): Promise<LibraryClass[]>
   if (classes.length === 0) return [];
 
   const ids = classes.map((c) => c.id);
-  const [courses, units, labs, practice] = await Promise.all([
+  const [courses, units, labs, practice, checks] = await Promise.all([
     supabase.from("courses").select("id, current_unit_id").in("id", ids),
     supabase.from("units").select("id, course_id, title").in("course_id", ids).order("position"),
     supabase.from("activities").select("id, course_id, unit_id, lab_id").in("course_id", ids).eq("kind", "lab").is("archived_at", null).order("position"),
     supabase.from("activities").select("course_id, unit_id, review_id, reviews!inner(library_id)").in("course_id", ids).eq("kind", "practice").is("archived_at", null).not("reviews.library_id", "is", null).is("reviews.archived_at", null).order("position"),
+    supabase.from("activities").select("course_id, unit_id, assessment_id, assessments!inner(library_id)").in("course_id", ids).eq("kind", "test").is("archived_at", null).not("assessments.library_id", "is", null).is("assessments.archived_at", null).order("position"),
   ]);
-  if (courses.error || units.error || labs.error || practice.error) throw new Error("Could not load your classes.");
+  if (courses.error || units.error || labs.error || practice.error || checks.error) throw new Error("Could not load your classes.");
   const current = new Map(courses.data.map((c) => [c.id as string, c.current_unit_id as string | null]));
   return classes
     .sort((a, b) => a.year.localeCompare(b.year) || a.name.localeCompare(b.name))
@@ -53,6 +54,7 @@ export async function getLibraryClasses(userId: string): Promise<LibraryClass[]>
       has: [
         ...labs.data.map((l) => ({ courseId: l.course_id, itemId: l.lab_id as string, activityId: l.id as string, unitId: l.unit_id as string | null })),
         ...practice.data.map((p) => ({ courseId: p.course_id, itemId: (p.reviews as unknown as { library_id: string }).library_id, activityId: p.review_id as string, unitId: p.unit_id as string | null })),
+        ...checks.data.map((k) => ({ courseId: k.course_id, itemId: (k.assessments as unknown as { library_id: string }).library_id, activityId: k.assessment_id as string, unitId: k.unit_id as string | null })),
       ].filter((h) => h.courseId === c.id && getLibraryItem(h.itemId)).map(({ itemId, activityId, unitId }) => ({ itemId, activityId, unitId })),
     }));
 }
@@ -63,4 +65,12 @@ export async function getLibraryPractice(id: string): Promise<PracticeContent | 
   const { data, error } = await supabase.rpc("library_practice_content", { p_practice_id: id });
   if (error) throw new Error("Could not load the questions.");
   return readPracticeContent(data);
+}
+
+/** The same for a check. */
+export async function getLibraryCheck(id: string): Promise<PracticeQuestion[] | null> {
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("library_check_content", { p_check_id: id });
+  if (error) throw new Error("Could not load the questions.");
+  return readCheckContent(data);
 }

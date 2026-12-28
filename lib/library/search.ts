@@ -4,7 +4,7 @@
 
 import { nearly } from "@/lib/find";
 import { subjectLabel } from "@/lib/school-year";
-import { KINDS, type LibraryItem, type LibraryKind } from "./kinds";
+import { isExtra, KINDS, type LibraryItem, type LibraryKind } from "./kinds";
 
 const norm = (s: string) =>
   s
@@ -47,6 +47,11 @@ const KIND_WORDS: Record<string, LibraryKind> = {
   worksheet: "practice",
   homework: "practice",
   drill: "practice",
+  check: "check",
+  quiz: "check",
+  quizze: "check",
+  assessment: "check",
+  formative: "check",
 };
 /** How hard things are isn't something the library knows. */
 const HOW_HARD = new Set(["easy", "easier", "hard", "harder", "simple", "beginner", "advanced", "honor", "remedial", "challenging"]);
@@ -54,8 +59,8 @@ const HOW_HARD = new Set(["easy", "easier", "hard", "harder", "simple", "beginne
 const SHAPES = /\b(molec|electron|vsepr|shape|bond|lewis|polar)/;
 /** Words that are a different topic from one they look like, though we have nothing on them yet. */
 const NOT_YET = ["kinetics"];
-/** Kinds the library doesn't have, and where a teacher makes them. */
-const NOT_HERE = new Set(["quiz", "quizze", "test", "exam", "assessment"]);
+/** A kind the library doesn't have, and where a teacher makes one. */
+const NOT_HERE = new Set(["test", "exam"]);
 
 const SUBJECT_WORDS: [RegExp, string][] = [
   [/\bchem(istry)?\b/g, "chemistry"],
@@ -102,6 +107,7 @@ export function readQuery(query: string): Asked {
     asked.notes.push("Everything here is for high school for now, so we left the grade out.");
     return " ";
   });
+  s = s.replace(/\b(?:exit|entrance) (?:ticket|slip)s?\b/g, " quiz ");
   // "AP Chemistry 4.8" is a standard; "chem" alone is a subject.
   if (!/\d/.test(s))
     for (const [re, id] of SUBJECT_WORDS) {
@@ -120,7 +126,7 @@ export function readQuery(query: string): Asked {
       const note = "We don’t rate how hard things are, so we left that out.";
       if (!asked.notes.includes(note)) asked.notes.push(note);
     } else if (NOT_HERE.has(w)) {
-      const note = "The library has lessons, labs and practice so far. Assessments are made in your class, with + New.";
+      const note = "The library has short checks, but no tests yet. You make a test in your class, with + New.";
       if (!asked.notes.includes(note)) asked.notes.push(note);
     } else if (!EMPTY.has(w) && (w.length > 1 || /\d/.test(w)) && !asked.words.includes(w)) asked.words.push(w);
   }
@@ -146,10 +152,10 @@ const fieldsOf = (x: LibraryItem): Field[] => {
 
 export type Found = { item: LibraryItem; /** Why it's here, when its name doesn't say. */ why: string | null };
 export type Searched = Asked & {
-  /** Practice is in it only when it's asked for: otherwise its lesson says it comes with some. */
+  /** Practice and checks are in it only when they're asked for: otherwise their lesson says it comes with them. */
   found: Found[];
-  /** The practice that fits, asked for or not. */
-  practice: Found[];
+  /** The practice and checks that fit, asked for or not. */
+  extras: Found[];
   /** Nothing had every word: these have at least half of them. */
   loose: boolean;
 };
@@ -200,12 +206,12 @@ export function searchLibrary(query: string, items: LibraryItem[], mine: string[
   // Nothing that short: what fits otherwise, shortest first, is better than nothing.
   const { within } = asked;
   const found = ({ item, why }: Found) => ({ item, why });
-  const shown = kept.filter((o) => asked.kind === "practice" || o.item.kind !== "practice");
+  const shown = kept.filter((o) => asked.kind === o.item.kind || !isExtra(o.item.kind));
   const inTime = within ? shown.filter((o) => o.item.minutes <= within) : shown;
   if (inTime.length === 0 && shown.length > 0) {
     asked.read = asked.read.filter((r) => !r.endsWith("minutes or less"));
     asked.notes.push(`Nothing for that takes ${within} minutes or less, so here’s the shortest first.`);
     inTime.push(...shown.sort((a, b) => a.item.minutes - b.item.minutes));
   }
-  return { ...asked, loose: loose && kept.length > 0, found: inTime.map(found), practice: kept.filter((o) => o.item.kind === "practice").map(found) };
+  return { ...asked, loose: loose && kept.length > 0, found: inTime.map(found), extras: kept.filter((o) => isExtra(o.item.kind)).map(found) };
 }

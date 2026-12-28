@@ -54,6 +54,35 @@ Hand test:
 4. Add **Mole ratios** with the practice unticked. Only the lesson arrives.
 5. Choose **Try it as a student** on the practice and do a round.
 
+## Short checks with each lesson
+
+**Not live. It waits for Nic to read the ten questions, and then for a yes to go live.**
+
+Branch `claude/library-checks`, on `claude/library-undo-message` (`4b8f8ca4`, on main
+`cc63a395`), so it holds that fix too. How: `docs/library-design.md` §7.
+
+- Mole ratios and Balancing equations each have a check: a quiz of five questions,
+  offered and not ticked when the lesson is added.
+- One migration, `20271214140000`: two tables (`private.library_checks`,
+  `private.library_checks_added`), a column (`assessments.library_id`), three new
+  functions (`library_check_content`, `add_library_check`, `undo_library_check`) and three
+  private ones. **Two existing functions changed, `add_library_practice` and
+  `library_practice_state`**: they now share code with checks and do what they did.
+- **Order: the migration, then the questions' SQL file (`library-checks.sql`, not in
+  this repository), then the app.**
+- Decisions to look at: not ticked; 15 minutes and a point each; the same five
+  questions for every student and on a retake.
+- Checks: `supabase/tests/library-checks.test.mjs`, `lib/test/library.test.ts`, and
+  `e2e/97-library.both.spec.ts` in Chromium and WebKit.
+
+Hand test:
+
+1. In the library, open **Mole ratios** and choose **Add to a class**. "Add its check
+   too" is there and not ticked. Tick it and add.
+2. In the class's Units, the check is last in the unit and hidden. Open it, and choose
+   **Preview as student**.
+3. In the library, type `balancing exit ticket`. The check comes up. Read its questions.
+
 ## Added once, even from two pages (live since Dec 27, `66317962`)
 
 Branch `claude/library-add-once`, on `claude/live-site-release-4` (`210d25a3`).
