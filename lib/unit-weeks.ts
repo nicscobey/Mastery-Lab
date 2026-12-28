@@ -7,7 +7,7 @@
 //   In class: the text written under the heading;
 //   Homework and work due: practice, labs, quizzes and tests, and videos with
 //     questions (graded work);
-//   Read, watch, use: resources, files, links and videos with no questions.
+//   Read, watch, use: resources, notes, files, links and videos with no questions.
 // What comes before the first heading gets its own row, so nothing
 // disappears; a unit with no headings is one row for the whole unit.
 
@@ -37,6 +37,7 @@ export function weekColumn(e: WeekEntry): WeekColumn | null {
     case "resource":
     case "link":
     case "file":
+    case "notes":
       return "read";
     case "video":
       return e.ungraded ? "read" : "work";

@@ -20,7 +20,8 @@ import { linkedResources, type LinkedResource } from "@/lib/resources-data";
 import { allRows } from "@/lib/supabase/rows";
 import { getHomeDismissals, stillDismissed } from "@/lib/home-dismissals";
 import { createClient } from "@/lib/supabase/server";
-import { isNoteKind } from "@/lib/unit-notes";
+import type { PartName } from "@/lib/notes";
+import { isNoteKind, type NoteKind } from "@/lib/unit-notes";
 import { distinctClassColors } from "@/lib/student-home";
 import { lessonMark } from "@/lib/lessons/kind";
 
@@ -157,11 +158,14 @@ export type StudentUpcomingItem = {
   position: number;
 };
 
-/** A shown heading, text (U2), link or file (U3) in a class's unit, placed among the work by position. */
+/** A shown heading, text (U2), link, file (U3) or notes in a class's unit, placed among the work by position. */
 export type StudentNoteItem = {
   id: string;
-  kind: "heading" | "text" | "link" | "file";
-  /** A heading's, link's or file's title ("" for text). */
+  kind: NoteKind;
+  /** The finished page is there to read (their period has it), and whether there's a page to fill in. */
+  finished?: boolean;
+  toFill?: boolean;
+  /** A heading's, link's, file's or notes' title ("" for text). */
   title: string;
   /** A link's web address (opens in a new tab); null otherwise. */
   url?: string | null;
@@ -295,7 +299,7 @@ export const getStudentCourse = cache(async (studentId: string, courseId: string
 /** The class one of the student's items is in, whatever the year: this year's first. */
 export const getItemCourse = cache(async (studentId: string, kind: ItemKind, id: string): Promise<StudentCourse | null> => {
   const has = (c: StudentCourse) =>
-    kind === "resource" ? (c.resources ?? []).some((r) => r.id === id) : kind === "file" ? (c.notes ?? []).some((n) => n.kind === "file" && n.id === id) : c.assignments.some((a) => a.kind === kind && a.id === id);
+    kind === "resource" ? (c.resources ?? []).some((r) => r.id === id) : kind === "file" || kind === "notes" ? (c.notes ?? []).some((n) => n.kind === kind && n.id === id) : c.assignments.some((a) => a.kind === kind && a.id === id);
   const now = (await getStudentCourses(studentId)).find(has);
   if (now || !isUuid(id)) return now ?? null;
   const supabase = await createClient();
@@ -307,7 +311,7 @@ export const getItemCourse = cache(async (studentId: string, kind: ItemKind, id:
   return course && has(course) ? course : null;
 });
 
-export type ItemKind = "practice" | "lab" | "test" | "video" | "handin" | "resource" | "file";
+export type ItemKind = "practice" | "lab" | "test" | "video" | "handin" | "resource" | "file" | "notes";
 const ITEM_TABLES: Record<ItemKind, [string, string]> = {
   practice: ["my_assignments", "assignment_id"],
   lab: ["my_lab_assignments", "lab_assignment_id"],
@@ -316,6 +320,7 @@ const ITEM_TABLES: Record<ItemKind, [string, string]> = {
   handin: ["my_hand_ins", "hand_in_assignment_id"],
   resource: ["activities", "resource_id"],
   file: ["activities", "note_id"],
+  notes: ["activities", "note_id"],
 };
 
 /** Everything about a class that doesn't depend on the student, in one request. RLS leaves out what isn't shown to them. */
@@ -323,7 +328,7 @@ const COURSE = `id, name, color, current_unit_id, student_unit_view, student_uni
   units!units_course_fk(id, title, position, overview_html),
   activities(id, kind, course_id, review_id, resource_id, note_id, unit_id, position,
     resources!activities_resource_id_fkey(title, pinned_at, visible, resource_opens(resource_id)),
-    unit_notes(id, kind, title, body_html, starts_on, ends_on, url, visible, content_files(mime, bytes))),
+    unit_notes(id, kind, title, body_html, starts_on, ends_on, url, visible, content_files(mime, bytes), note_parts(part))),
   course_shared_skills(objective_id, unit_id),
   course_syllabi(visible)`;
 
@@ -358,6 +363,7 @@ type CourseRow = {
       url: string | null;
       visible: boolean;
       content_files: { mime: string; bytes: number } | null;
+      note_parts: { part: PartName }[];
     } | null;
   }[];
   course_shared_skills: { objective_id: string; unit_id: string | null }[];
@@ -707,8 +713,9 @@ async function loadCourses(studentId: string, only: string | null): Promise<Stud
   // drafts), and those shown beside each item. Never stops the page: without
   // them, the work still shows.
   const resourceActs = activities.filter((a) => a.kind === "resource" && a.resources?.visible);
-  // Headings and text (U2): RLS gives students only shown ones in shown units.
-  const noteActs = activities.filter((a) => isNoteKind(a.kind) && a.unit_notes?.visible);
+  // Headings and text (U2): RLS gives students only shown ones in shown units, and only the parts of notes
+  // they may open: with none (only slides, or a finished page still to come), there's nothing to list.
+  const noteActs = activities.filter((a) => isNoteKind(a.kind) && a.unit_notes?.visible && (a.kind !== "notes" || a.unit_notes.note_parts.some((p) => p.part !== "slides")));
   const linked = await linkedResources(supabase, assignments.map((a) => a.activityId ?? "").filter(Boolean));
   const upcomingAll = ((upcomingRows.data ?? []) as Record<string, unknown>[]).map((r) => ({
     courseId: r.course_id as string,
@@ -802,6 +809,8 @@ async function loadCourses(studentId: string, only: string | null): Promise<Stud
               // RLS gives a student only the files of items they can read (U3).
               file: n.content_files ? { mime: String(n.content_files.mime), bytes: Number(n.content_files.bytes) } : null,
               html: String(n.body_html ?? ""),
+              finished: n.note_parts.some((p) => p.part === "finished"),
+              toFill: n.note_parts.some((p) => p.part === "student"),
               startsOn: n.starts_on,
               endsOn: n.ends_on,
               unitId: a.unit_id,

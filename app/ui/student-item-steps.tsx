@@ -3,7 +3,7 @@ import { LockIcon } from "@/app/ui/closed-class";
 import { assignmentAction } from "@/app/ui/student-work";
 import { WayBack } from "@/app/ui/way";
 import { requireUser } from "@/lib/auth";
-import { classWorkPath, studentResourcePath } from "@/lib/paths";
+import { classWorkPath, studentNotesPath, studentResourcePath } from "@/lib/paths";
 import { getItemCourse, type EndedClass, type ItemKind, type StudentCourse } from "@/lib/student-pages-data";
 import { formatSchoolYear } from "@/lib/school-year";
 import { unitFilePath } from "@/lib/unit-links";
@@ -38,11 +38,11 @@ function stopsOf(course: StudentCourse): Stop[] {
       unitId: r.unitId,
       position: r.position,
     })),
-    // File items (U3) have a page here; links open another site in a new
+    // File items (U3) and notes have a page here; links open another site in a new
     // tab, so they stay on the class page and aren't stops.
     ...(course.notes ?? [])
-      .filter((n) => n.kind === "file")
-      .map((n) => ({ key: `file:${n.id}`, title: n.title, kind: "File", href: unitFilePath(n.id), unitId: n.unitId, position: n.position })),
+      .filter((n) => n.kind === "file" || n.kind === "notes")
+      .map((n) => ({ key: `${n.kind}:${n.id}`, title: n.title, kind: n.kind === "notes" ? "Notes" : "File", href: n.kind === "notes" ? studentNotesPath(n.id) : unitFilePath(n.id), unitId: n.unitId, position: n.position })),
   ]);
 }
 

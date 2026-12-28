@@ -28,6 +28,13 @@ Each has a recommended answer in the place named.
 10. ~~Density lab, percent error~~ **Answered Dec 25: yes, under 1 %.**
     Built on `claude/project-thread-lnge41` (below).
 
+# Notes from a teacher's own files (Dec 28, 2026): not live
+
+A new kind in Units, "Notes": slides, a student page and a finished page, each a Google link or an
+upload. Present opens the slides, then asks which periods get the finished page. How it works:
+`docs/notes-design.md`. Review and hand test: `docs/review/own-notes.md`. Migration
+`20271214190000_mastery_lab_notes.sql`.
+
 # Attendance and conduct for observers (Dec 28, 2026): not live
 
 Branch `claude/observer-attendance`, on `claude/library-test-drafts`. Review and hand test:

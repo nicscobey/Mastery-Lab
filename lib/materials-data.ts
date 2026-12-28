@@ -9,6 +9,7 @@ import { editClassNewsPath, questionEditPath, rubricPath, skillPath, testPath, v
 import { readRubric } from "@/lib/rubric";
 import { rowsFor } from "@/lib/supabase/rows";
 import { createClient } from "@/lib/supabase/server";
+import { isNoteKind } from "@/lib/unit-notes";
 import { shownKind } from "@/lib/lessons/kind";
 
 // Everything in a class for Materials and the Find box (docs/materials-design.md).
@@ -18,7 +19,7 @@ import { shownKind } from "@/lib/lessons/kind";
 const count = (n: number, one: string) => `${n} ${n === 1 ? one : `${one}s`}`;
 
 /** Why a thing can't be shown yet, in a few words. */
-const MISSING: Partial<Record<Material["kind"], string>> = { test: "No questions yet", video: "Needs its video" };
+const MISSING: Partial<Record<Material["kind"], string>> = { test: "No questions yet", video: "Needs its video", notes: "No page for students" };
 
 /** Everything but questions, which there can be thousands of (getClassQuestions). */
 export async function getMaterials(content: ClassContent, access: Pick<ClassAccess, "canEdit">, dues: Map<string, string>): Promise<Material[]> {
@@ -31,7 +32,7 @@ export async function getMaterials(content: ClassContent, access: Pick<ClassAcce
 
   const rows = boardSections(content, now, {}, dues).flatMap((s): Material[] => [
     ...s.activities.map((a): Material => {
-      const flagged = a.kind === "resource" || a.kind === "heading" || a.kind === "text" || a.kind === "link" || a.kind === "file";
+      const flagged = a.kind === "resource" || isNoteKind(a.kind);
       const mark = content.marks[a.activityId];
       const only = a.visibility.only && a.shownTo.length === 1 ? (label.get(a.shownTo[0]) ?? a.visibility.only) : a.visibility.only;
       return {

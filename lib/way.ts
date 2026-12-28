@@ -82,7 +82,7 @@ export function menuUnder(path: string, teacher: boolean): string | null {
   if (/^\/(needs-attention|needs-grading|coming-up|my-work|class-news|grades-over-time|attendance|conduct)(\/|$)/.test(path)) return "/";
   if (/^\/labs\/[^/]+\/attempts\//.test(path)) return "/classes";
   if (/^\/labs(\/|$)/.test(path)) return teacher ? "/library" : "/classes";
-  if (/^\/(assignments|attempts|tests|hand-ins|videos|resources|files)(\/|$)/.test(path)) return "/classes";
+  if (/^\/(assignments|attempts|tests|hand-ins|videos|resources|files|notes)(\/|$)/.test(path)) return "/classes";
   return null;
 }
 
@@ -107,6 +107,7 @@ const KINDS: [RegExp, string][] = [
   [/^\/(classes\/[^/]+\/)?hand-ins\/[^/]+$/, "Hand-in"],
   [/^\/(classes\/[^/]+\/)?videos\/[^/]+$/, "Video"],
   [/^\/(classes\/[^/]+\/)?resources\/[^/]+$/, "Resource"],
+  [/^\/(classes\/[^/]+\/)?notes\/[^/]+$/, "Notes"],
   [/^\/files\/[^/]+$/, "File"],
   [/^\/classes\/[^/]+\/skills\/[^/]+$/, "Skill"],
   [/^\/classes\/[^/]+\/rubrics\/[^/]+$/, "Rubric"],

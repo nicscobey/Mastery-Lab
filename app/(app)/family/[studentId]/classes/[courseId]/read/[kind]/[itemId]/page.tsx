@@ -7,31 +7,32 @@ import { Suspense } from "react";
 import { FileView } from "@/app/ui/file-view";
 import { StudentStrip } from "@/app/ui/observers/student-strip";
 import { PageTop, PageSkeleton } from "@/app/ui/page-top";
+import { NotesReader } from "@/app/ui/notes-reader";
 import { PrintNow } from "@/app/ui/print-now";
 import { RichContent } from "@/app/ui/rich-content";
 import { requireUser } from "@/lib/auth";
 import { getFamilyOverview, getFamilyReading } from "@/lib/class-overview-data";
 import { getLinkedStudents } from "@/lib/family";
-import { familyClassPath } from "@/lib/paths";
+import { familyClassPath, familyReadPath } from "@/lib/paths";
 
 export const metadata: Metadata = {
   title: "Reading",
 };
 
-/** A resource or file from the class, for an observer: what their student can open, to read. */
-export default function FamilyReadingPage({ params }: PageProps<"/family/[studentId]/classes/[courseId]/read/[kind]/[itemId]">) {
+/** A resource, file or notes from the class, for an observer: what their student can open, to read. */
+export default function FamilyReadingPage({ params, searchParams }: PageProps<"/family/[studentId]/classes/[courseId]/read/[kind]/[itemId]">) {
   return (
     <main className="mx-auto max-w-5xl px-4 pb-8 sm:px-6 lg:px-10 lg:pb-10 print:max-w-none print:p-0">
       <Suspense fallback={<PageSkeleton />}>
-        {params.then((p) => (
-          <Reading {...p} />
+        {Promise.all([params, searchParams]).then(([p, { show }]) => (
+          <Reading {...p} show={typeof show === "string" ? show : null} />
         ))}
       </Suspense>
     </main>
   );
 }
 
-async function Reading({ studentId, courseId, kind, itemId }: { studentId: string; courseId: string; kind: string; itemId: string }) {
+async function Reading({ studentId, courseId, kind, itemId, show }: { studentId: string; courseId: string; kind: string; itemId: string; show: string | null }) {
   await requireUser();
   const [overview, r, students] = await Promise.all([getFamilyOverview(studentId, courseId), getFamilyReading(studentId, courseId, kind, itemId), getLinkedStudents()]);
   if (!overview || !r) notFound();
@@ -50,7 +51,9 @@ async function Reading({ studentId, courseId, kind, itemId }: { studentId: strin
           )}
         </div>
       </PageTop>
-      {kind === "file" ? (
+      {kind === "notes" ? (
+        <NotesReader title={r.title} pages={r.pages} show={show} hrefOf={(part) => `${familyReadPath(studentId, courseId, "notes", itemId)}${part === "finished" ? "?show=finished" : ""}`} />
+      ) : kind === "file" ? (
         <FileView title={r.title} file={r.file ?? { mime: "", url: null, downloadUrl: null }} />
       ) : r.html.trim() ? (
         <>

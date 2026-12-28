@@ -38,7 +38,7 @@ export type KeyDate = {
 };
 
 export type Objective = { id: string; title: string; status: "proficient" | "developing" | "not_started" };
-export type StudyItem = { kind: "practice" | "resource" | "link" | "file"; id: string; title: string; url: string | null };
+export type StudyItem = { kind: "practice" | "resource" | "link" | "file" | "notes"; id: string; title: string; url: string | null };
 export type PinnedItem = { id: string; title: string };
 
 export type ClassOverview = {

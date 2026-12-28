@@ -9,7 +9,9 @@ import {
   type OverviewSetup,
 } from "@/lib/class-overview";
 import { isUuid } from "@/lib/classes";
-import { CONTENT_FILES_BUCKET, filesFor } from "@/lib/content-files-data";
+import { filesFor } from "@/lib/content-files-data";
+import { PARTS, type GoogleFile, type PartName } from "@/lib/notes";
+import { fileLinks, type NotesPageToRead } from "@/lib/notes-data";
 import type { FileMap } from "@/lib/rich-render";
 import { createClient } from "@/lib/supabase/server";
 import { toSyllabus, type Syllabus } from "@/lib/syllabus";
@@ -57,26 +59,27 @@ export type FamilyReading = {
   files: FileMap;
   /** A file item's file; null for a resource, or a file that can't be reached. */
   file: { name: string; mime: string; bytes: number; url: string | null; downloadUrl: string | null } | null;
+  /** Notes: the pages the student can open; empty for anything else. */
+  pages: NotesPageToRead[];
 };
 
-/** Long enough to read it. */
-const LINK_SECONDS = 4 * 60 * 60;
-
-/** A resource or a file from that class that the student can open. */
+/** A resource, a file or notes from that class that the student can open. */
 export async function getFamilyReading(studentId: string, courseId: string, kind: string, itemId: string): Promise<FamilyReading | null> {
-  if (![studentId, courseId, itemId].every(isUuid) || (kind !== "resource" && kind !== "file")) return null;
+  if (![studentId, courseId, itemId].every(isUuid) || !["resource", "file", "notes"].includes(kind)) return null;
   const { supabase, data } = await ask("family_reading", { p_student_id: studentId, p_course_id: courseId, p_kind: kind, p_id: itemId });
   if (!data) return null;
-  const r = data as { title: string; body_html: string; file_id: string | null };
-  const base = { title: r.title, html: r.body_html, files: await filesFor(supabase, r.body_html), file: null };
+  const r = data as { title: string; body_html: string; file_id: string | null; parts?: { part: PartName; provider: GoogleFile["provider"] | null; google_id: string | null; file_id: string | null }[] };
+  const base = { title: r.title, html: r.body_html, files: await filesFor(supabase, r.body_html), file: null, pages: [] };
+  if (r.parts) {
+    const pages = await Promise.all(
+      PARTS.flatMap((p) => r.parts!.filter((x) => x.part === p.id)).map(async (p) => ({
+        part: p.part,
+        google: p.provider && p.google_id ? { provider: p.provider, id: p.google_id } : null,
+        file: p.file_id ? await fileLinks(supabase, p.file_id) : null,
+      })),
+    );
+    return { ...base, pages };
+  }
   if (!r.file_id) return base;
-  const { data: f } = await supabase.from("content_files").select("path, name, mime, bytes").eq("id", r.file_id).maybeSingle();
-  if (!f) return base;
-  const bucket = supabase.storage.from(CONTENT_FILES_BUCKET);
-  const name = String(f.name);
-  const [open, download] = await Promise.all([
-    bucket.createSignedUrl(String(f.path), LINK_SECONDS),
-    bucket.createSignedUrl(String(f.path), LINK_SECONDS, { download: name }),
-  ]);
-  return { ...base, file: { name, mime: String(f.mime), bytes: Number(f.bytes), url: open.data?.signedUrl ?? null, downloadUrl: download.data?.signedUrl ?? null } };
+  return { ...base, file: await fileLinks(supabase, r.file_id) };
 }

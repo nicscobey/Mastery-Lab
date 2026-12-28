@@ -1,0 +1,44 @@
+import type { Metadata } from "next";
+import { notFound } from "next/navigation";
+import { Suspense } from "react";
+import { ClassCrumbs } from "@/app/ui/class-crumbs";
+import { NotesEditor } from "@/app/ui/notes-editor";
+import { PageSkeleton } from "@/app/ui/page-top";
+import { requireClassTeacher } from "@/lib/class-access";
+import { getClassOutline } from "@/lib/class-content";
+import { getNotesToOpen } from "@/lib/notes-data";
+
+export const metadata: Metadata = {
+  title: "Notes",
+};
+
+// Notes in their class (docs/notes-design.md): present the slides, see that
+// students can open their page, and give out the finished one.
+export default function NotesPage({ params }: PageProps<"/classes/[id]/notes/[noteId]">) {
+  return (
+    <main className="mx-auto max-w-7xl px-4 pb-8 sm:px-6 lg:px-10 lg:pb-10">
+      <Suspense fallback={<PageSkeleton label="Loading the notes" />}>{params.then(({ id, noteId }) => <Notes courseId={id} noteId={noteId} />)}</Suspense>
+    </main>
+  );
+}
+
+async function Notes({ courseId, noteId }: { courseId: string; noteId: string }) {
+  const { user, teacherId, access } = await requireClassTeacher(courseId, "see");
+  const [content, n] = await Promise.all([getClassOutline(teacherId, courseId), getNotesToOpen(noteId, user)]);
+  if (!content || !n || n.courseId !== courseId) notFound();
+  return (
+    <NotesEditor
+      key={n.id}
+      courseId={courseId}
+      noteId={n.id}
+      activityId={n.activityId}
+      title={n.title}
+      visible={n.visible}
+      parts={n.parts}
+      given={n.given}
+      periods={content.periods.filter((p) => !p.archived).map((p) => ({ id: p.id, label: p.label }))}
+      canEdit={access.canEdit && content.course.closedAt === null}
+      crumbs={<ClassCrumbs content={content} unitId={n.unitId} item={{ id: n.activityId, refId: n.id, kind: "notes", title: n.title }} />}
+    />
+  );
+}
