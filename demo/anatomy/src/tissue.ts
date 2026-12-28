@@ -70,8 +70,9 @@ export function setMotion(m: Motion | null, t: number, region: Region) {
 /** Where the light comes from, as the student sees it: it moves with them, so the underside is lit too. */
 const light = { uKey: { value: new THREE.Vector3(-0.45, 0.65, 0.62) }, uFill: { value: new THREE.Vector3(0.7, 0.1, 0.5) } };
 /** The region, as the camera sees it: its middle, the line it lies along, and how far round that line stays clear (0: nothing is cleared). The rest of the body isn't drawn where it would stand in front. */
-const clear = { uMid: { value: new THREE.Vector3() }, uLine: { value: new THREE.Vector3(0, 1, 0) }, uClear: { value: 0 }, uLong: { value: 1 } };
-export function setClear(mid: THREE.Vector3, line: THREE.Vector3, r: number, long: number) { clear.uLong.value = long; clear.uMid.value.copy(mid); clear.uLine.value.copy(line); clear.uClear.value = r; }
+const clear = { uMid: { value: new THREE.Vector3() }, uLine: { value: new THREE.Vector3(0, 1, 0) }, uClear: { value: 0 }, uLong: { value: 1 }, uKeep: { value: 0 } };
+/** `keep`: the cloth stays, whatever it covers. */
+export function setClear(mid: THREE.Vector3, line: THREE.Vector3, r: number, long: number, keep: boolean) { clear.uKeep.value = keep ? 1 : 0; clear.uLong.value = long; clear.uMid.value.copy(mid); clear.uLine.value.copy(line); clear.uClear.value = r; }
 
 /** The body's arms, turned at the shoulder when it lies face down: how far, about what. The right arm mirrors the left. */
 const arms = { uArm: { value: 0 }, uShoulder: { value: new THREE.Vector3() }, uHinge: { value: new THREE.Vector3(1, 0, 0) } };
@@ -123,13 +124,13 @@ const VERTEX = `attribute vec2 grain; attribute float ends; ${REACH}
     gl_Position.z = far.z / far.w * gl_Position.w;
   }`;
 const FRAGMENT = `varying vec3 vN; varying vec3 vV; varying vec3 vP; varying vec2 vG; varying float vE; uniform float uEnds; uniform float uInside; uniform float uFat;
-  uniform vec3 uKey; uniform vec3 uFill; uniform vec3 uMid; uniform vec3 uLine; uniform float uClear; uniform float uLong; uniform float uRest; uniform float uGone; uniform float uDim; uniform float uLit;
+  uniform vec3 uKey; uniform vec3 uFill; uniform vec3 uMid; uniform vec3 uLine; uniform float uClear; uniform float uLong; uniform float uKeep; uniform float uRest; uniform float uGone; uniform float uDim; uniform float uLit;
   uniform vec3 uColor; uniform vec3 uTendon; uniform float uFiber; uniform float uGlow; uniform float uWet; uniform float uAlpha;
   float hash(float x) { return fract(sin(x * 127.1) * 43758.5453); }
   float noise(float x) { float i = floor(x), f = fract(x); return mix(hash(i), hash(i + 1.0), f * f * (3.0 - 2.0 * f)); }
   void main() {
     float gone = uGone, shadow = 0.0;
-    if (uRest > 0.5 && uClear > 0.0) {
+    if (uRest > 0.5 && uClear > 0.0 && !(uRest > 1.5 && uKeep > 0.5)) {
       // Where this line of sight passes nearest to the region's own line: how near, how far along it, and how far in front of that this is.
       vec3 sight = normalize(-vV), from = -vV - uMid;
       float b = dot(sight, uLine), d = -dot(sight, uMid), e = -dot(uLine, uMid), under = max(1.0 - b * b, 0.02);

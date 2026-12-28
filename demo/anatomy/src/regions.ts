@@ -232,8 +232,8 @@ const LOWER = ["ulna"], RADIUS = ["radius", "at styloid", "at mid radius"], PALM
 type Turn = Motion["turns"][number];
 const WRIST: Turn = { axis: [1, 0, 0], at: [0, -124, 1], low: -108, high: -138, by: 0, whole: [...PALM, ...KNUCKLE, ...TIPS], none: [...UPPER, ...LOWER, ...RADIUS] };
 const TILT: Turn = { ...WRIST, axis: [0, 0, 1] };
-const FINGERTIPS: Turn = { axis: [1, 0, 0], at: [-10, -240, 10], low: -232, high: -248, by: 0, whole: TIPS, none: [...UPPER, ...LOWER, ...RADIUS, ...PALM, ...KNUCKLE] };
-const FINGERS: Turn = { axis: [1, 0, 0], at: [-10, -205, 0], low: -196, high: -214, by: 0, whole: [...KNUCKLE, ...TIPS], none: [...UPPER, ...LOWER, ...RADIUS, ...PALM] };
+const FINGERTIPS: Turn = { axis: [1, 0, 0], at: [-10, -240, 7], low: -232, high: -248, by: 0, whole: TIPS, none: [...UPPER, ...LOWER, ...RADIUS, ...PALM, ...KNUCKLE] };
+const FINGERS: Turn = { axis: [1, 0, 0], at: [-10, -205, 5], low: -196, high: -214, by: 0, whole: [...KNUCKLE, ...TIPS], none: [...UPPER, ...LOWER, ...RADIUS, ...PALM] };
 const BEND: Turn = { axis: [1, 0, 0], at: [2, 126, 0], low: 146, high: 106, by: 0, whole: [...LOWER, ...RADIUS, ...PALM, ...KNUCKLE, ...TIPS], none: UPPER };
 /** The radius turns round the ulna, and the hand goes with it. */
 const PRONATE: Turn = { axis: [0.118, 0.993, 0.017], at: [12, 110, 4], low: 92, high: 14, by: 0, whole: [...RADIUS, ...PALM, ...KNUCKLE, ...TIPS], none: [...UPPER, ...LOWER] };

@@ -200,7 +200,7 @@ export function Dissect({ model, at, region, look, zoomed, open, onOpen, work, o
       // Nothing of the rest of the body stands in front of the region. The belly only needs it from behind.
       const front = face.set(0, 0, 1).transformDirection(f.matrixWorld).dot(eye), open_ = region.clear ? 1 : s((0.2 - front) / 0.35);
       spot.set(0, 0, 0).applyMatrix4(f.matrixWorld).applyMatrix4(state.camera.matrixWorldInverse);
-      setClear(spot, face.copy(UP).transformDirection(f.matrixWorld).transformDirection(state.camera.matrixWorldInverse), z > 0.5 && layers ? region.wide * region.scale * grow * open_ : 0, region.long * region.scale * grow);
+      setClear(spot, face.copy(UP).transformDirection(f.matrixWorld).transformDirection(state.camera.matrixWorldInverse), z > 0.5 && layers ? region.wide * region.scale * grow * open_ : 0, region.long * region.scale * grow, !region.clear);
     }
     glow(made.mats.muscle, pulled * 0.4);
     glow(made.mats.faint, pulled * 0.5);
@@ -221,7 +221,7 @@ export function Dissect({ model, at, region, look, zoomed, open, onOpen, work, o
       face.copy(out ?? p).setY(0).transformDirection(f.matrixWorld);
       const away = out !== null && face.dot(spot.copy(state.camera.position).sub(aim.copy(p).applyMatrix4(f.matrixWorld)).normalize()) < 0.05;
       spot.copy(p).applyMatrix4(f.matrixWorld).project(state.camera);
-      list.push({ text, x: ((spot.x + 1) / 2) * dom.clientWidth, y: ((1 - spot.y) / 2) * dom.clientHeight, hidden: away || spot.z > 1, ...more });
+      list.push({ text, x: ((spot.x + 1) / 2) * dom.clientWidth, y: ((1 - spot.y) / 2) * dom.clientHeight, hidden: away || spot.z > 1 || Math.max(Math.abs(spot.x), Math.abs(spot.y)) > 1.02, ...more });
     };
     const over = pointed && naming && flight.t > 0.98 ? nameOf(region, pointed) : null;
     if (flight.t < 0.02) for (const r of regions) put(r.name, new THREE.Vector3(...r.on.at).add(aim.set(0, 0, r.id === "abs" ? 110 : 50)).applyMatrix4(r.onArm ? reachOf(lies, rolledBy) : ONE).applyMatrix4(around.current!.matrix), null, { onClick: () => onRegion(r.id, r.name) });
@@ -241,8 +241,9 @@ export function Dissect({ model, at, region, look, zoomed, open, onOpen, work, o
     marks.now = list; marks.pull = null;
     // Is the layer to work on, on the side that's seen? The card says so if not.
     if (flight.t > 0.98 && Math.abs(Math.sin(v.turned)) < 0.3) {
-      const way = face.set(Math.sin(round[v.facing]), 0, Math.cos(round[v.facing])).transformDirection(f.matrixWorld).dot(spot.copy(camera.position).sub(aim.copy(sight.pivot).applyMatrix4(f.matrixWorld)).normalize());
-      const is = way < (far.current ? 0.1 : -0.08); if (is !== far.current) { far.current = is; onFar(is); }
+      const g = layer.grip, c = region.center, a = layers ? Math.atan2(g[0] - c[0], g[2] - c[2]) : round[v.facing];
+      const way = face.set(Math.sin(a), 0, Math.cos(a)).transformDirection(f.matrixWorld).dot(spot.copy(camera.position).sub(layers ? aim.set(g[0] - c[0], g[1] - c[1], g[2] - c[2]).multiplyScalar(region.scale).applyMatrix4(f.matrixWorld) : aim.copy(sight.pivot).applyMatrix4(f.matrixWorld)).normalize());
+      const is = way < (far.current ? 0.06 : 0.02); if (is !== far.current) { far.current = is; onFar(is); }
     }
     const h = handle.current;
     if (h && !done) {

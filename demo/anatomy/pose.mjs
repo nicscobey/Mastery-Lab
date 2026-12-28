@@ -47,6 +47,25 @@ export function pose(skin, { was, tilts, joints, back, front }) {
     for (let r = 0; r < 500; r += 1) { const n = w.slice(); for (const i of free) { let s = 0; for (const [j, k] of near.get(i)) s += w[j] * k; n[i] = s; } w = n; }
     return { side, own, w, low, is };
   });
+  // The hand, opened flat: how far the middle of it (between its back and its palm) stands off the palm's own line, smoothed, is taken out of everything in it.
+  const CELL = 3, line = (g, y) => g.p + g.q * y;
+  const flats = arms.map(({ low, is }) => {
+    const zs = new Map(), put = (x, y, z) => { const k = `${Math.round(x / CELL)},${Math.round(y / CELL)}`, c = zs.get(k); if (!c) zs.set(k, [z, z]); else { c[0] = Math.min(c[0], z); c[1] = Math.max(c[1], z); } };
+    for (let i = 0; i < skin.f.length; i += 3) {
+      const [a, b, c] = [0, 1, 2].map((k) => low[skin.f[i + k]]); if (!is[skin.f[i]] || Math.min(a[1], b[1], c[1]) > joints.wrist + 10) continue;
+      const n = Math.ceil(Math.max(Math.hypot(...sub(a, b)), Math.hypot(...sub(b, c)), Math.hypot(...sub(a, c))) / 2) + 1;
+      for (let u = 0; u <= n; u += 1) for (let v = 0; v <= n - u; v += 1) { const p = u / n, q = v / n, t = 1 - p - q; put(a[0] * t + b[0] * p + c[0] * q, a[1] * t + b[1] * p + c[1] * q, a[2] * t + b[2] * p + c[2] * q); }
+    }
+    const mid = [...zs].map(([k, [lo, hi]]) => { const [x, y] = k.split(",").map(Number); return [x * CELL, y * CELL, (lo + hi) / 2]; });
+    const palm = mid.filter(([, y]) => y < joints.wrist - 5 && y > joints.wrist - 75), n = palm.length, my = palm.reduce((s, p) => s + p[1], 0) / n, mz = palm.reduce((s, p) => s + p[2], 0) / n;
+    const q = palm.reduce((s, p) => s + (p[1] - my) * (p[2] - mz), 0) / palm.reduce((s, p) => s + (p[1] - my) ** 2, 0), g = { p: mz - q * my, q };
+    const cells = new Map(mid.map(([x, y, z]) => [`${Math.round(x / CELL)},${Math.round(y / CELL)}`, z - line(g, y)]));
+    const near = (x, y, wide) => { let s = 0, w = 0; const X = Math.round(x / CELL), Y = Math.round(y / CELL), R = Math.ceil((wide * 2.5) / CELL); for (let i = -R; i <= R; i += 1) for (let j = -R; j <= R; j += 1) { const c = cells.get(`${X + i},${Y + j}`); if (c === undefined) continue; const e = Math.exp(-((x - (X + i) * CELL) ** 2 + (y - (Y + j) * CELL) ** 2) / (2 * wide * wide)); s += c * e; w += e; } return w > 1e-6 ? s / w : 0; };
+    return (x, y) => (y > joints.wrist - 8 ? 0 : step(joints.wrist - 8, joints.wrist - 50, y) * 0.9 * near(x, y, 5));
+  });
+  const depth = turned(Ff).map((r) => r[2]);
+  const flat = (p, y, side = 0) => { if (y > joints.wrist - 8) return p; const [x] = inFore(p), d = flats[side](x, y); return p.map((v, k) => v - depth[k] * d); };
+  arms.forEach((a, k) => { a.low.forEach((q, i) => { if (a.is[i]) a.own[i] = flat(a.own[i], q[1], k); }); });
   let turns;
   const move = (p, w1, w2, w3) => {
     const { Qa, Qf, Qh, E1, W1 } = turns;
@@ -78,6 +97,6 @@ export function pose(skin, { was, tilts, joints, back, front }) {
   let lo = -1.5, hi = 0; for (let i = 0; i < 40; i += 1) { const m = (lo + hi) / 2; if (highest(m) > front - 2) lo = m; else hi = m; }
   const place = { arm: { at: add(S, dot(turns.Qa, sub(was.arm.at, S))), tilt: tilts[0], pitch: a }, forearm: { at: add(turns.E1, dot(turns.Qf, sub(was.forearm.at, E))), tilt: tilts[1], pitch: f } };
   /** Something inside the left arm: a bone is stiff, the rest bends with the joints. */
-  const inside = (m, stiff = null) => { const o = []; for (let i = 0; i < m.v.length; i += 3) { const p = m.v.slice(i, i + 3), y = inFore(p)[1]; o.push(...move(p, stiff ? 1 : step(178, 118, inArm(p)[1]), stiff ? +(stiff !== "humerus") : atElbow(y), stiff ? +(stiff === "hand") : atWrist(y))); } return { ...m, v: o }; };
-  return { skin: { v, f: skin.f }, arm, inside, shoulder: S, axis, prone: (lo + hi) / 2, place };
+  const inside = (m, stiff = null) => { const o = []; for (let i = 0; i < m.v.length; i += 3) { const q = m.v.slice(i, i + 3), y = inFore(q)[1], p = flat(q, y); o.push(...move(p, stiff ? 1 : step(178, 118, inArm(p)[1]), stiff ? +(stiff !== "humerus") : atElbow(y), stiff ? +(stiff === "hand") : atWrist(y))); } return { ...m, v: o }; };
+  return { skin: { v, f: skin.f }, arm, inside, flat: flats[0], shoulder: S, axis, prone: (lo + hi) / 2, place };
 }
