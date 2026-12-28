@@ -471,8 +471,8 @@ const interjections: Interjection[] = [
     id: "stream-near-end",
     during: ACCURATE.map((t) => `titrate-${t}`),
     once: false,
-    when: (s) => s.stopcockOpen && pastEquivalence(s) > -0.6 && pastEquivalence(s) < 0,
-    relevant: (s) => s.stopcockOpen && pastEquivalence(s) < 0,
+    when: (s) => s.stopcockOpen && pastEquivalence(s) > -0.6 && !atEndpoint(s),
+    relevant: (s) => s.stopcockOpen && !atEndpoint(s),
     say: [{ text: "You're getting close. Slow down to single drops now.", mood: "focused", at: "stopcock" }],
   },
 ];

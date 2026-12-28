@@ -77,7 +77,7 @@ function complete(b: BenchAt, stepId: string, equivalenceML: number): BenchAt {
       return { ...b, indicator: "phenolphthalein" };
     case "titrate": {
       // To the endpoint: the first drop that turns it lasting pink.
-      const drops = Math.ceil(equivalenceML / DROP_ML - 1e-9);
+      const drops = Math.floor(equivalenceML / DROP_ML + 1e-9) + 1;
       return { ...b, dispensedDrops: b.dispensedDrops + drops, landedDrops: b.landedDrops + drops };
     }
     case "final":

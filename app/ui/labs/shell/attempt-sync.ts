@@ -6,8 +6,10 @@
 // Each save sends the events after the last saved one; a failed save is
 // retried with the same events (the server skips any it already has).
 // "elsewhere": another tab has saved since; this one stops and says so.
+// "signed-out": their sign-in has ended. It keeps trying, so signing in again
+// (sign-in-again.tsx, on the same page) is enough.
 
-export type SyncStatus = "saved" | "saving" | "retrying" | "elsewhere" | "ended";
+export type SyncStatus = "saved" | "saving" | "retrying" | "signed-out" | "elsewhere" | "ended";
 
 /** What a save sends, in any lab: its events (numbered), its results table, the answers so far, and the bench to resume from. */
 export type SyncSnapshot = {
@@ -62,7 +64,8 @@ export function createAttemptSync(options: {
 
   async function once(keepalive: boolean) {
     dirty = false;
-    setStatus("saving");
+    // Trying again: still not saved until a save goes through.
+    if (status !== "retrying" && status !== "signed-out") setStatus("saving");
     let response: Response;
     try {
       response = await send(`/api/labs/attempts/${options.attemptId}/save`, {
@@ -70,11 +73,18 @@ export function createAttemptSync(options: {
         headers: { "Content-Type": "application/json" },
         body: body(),
         keepalive,
+        // Signed out, the server answers with the Sign in page: seen here, not followed.
+        redirect: "manual",
         signal: AbortSignal.timeout(GIVE_UP_MS),
       });
     } catch {
       dirty = true;
       setStatus("retrying");
+      return;
+    }
+    if (response.type === "opaqueredirect" || response.status === 401) {
+      dirty = true;
+      setStatus("signed-out");
       return;
     }
     if (response.ok) {
@@ -92,7 +102,7 @@ export function createAttemptSync(options: {
       setStatus(reason === "elsewhere" ? "elsewhere" : "ended");
       return;
     }
-    // Refused for another reason (signed out, invalid): keep it, try again later.
+    // Refused for another reason (too busy, invalid): keep it, try again later.
     dirty = true;
     setStatus("retrying");
   }

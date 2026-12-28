@@ -2,6 +2,7 @@ import Link from "next/link";
 import { Card } from "@/app/ui/card";
 import { ExcusedNote, LateClosedNote } from "@/app/ui/excused-note";
 import { primaryButtonClass, secondaryButtonClass } from "@/app/ui/form-styles";
+import { FreshOnReturn } from "@/app/ui/fresh-on-return";
 import { LinkedResourceLine } from "@/app/ui/linked-resources";
 import { LocalTime } from "@/app/ui/local-time";
 import { PageTop } from "@/app/ui/page-top";
@@ -53,6 +54,7 @@ export function LessonStart({ lesson, assignment: a, attempts }: { lesson: Lesso
   const again = labRunHref(lesson.id, "guided", { assignment: a.id, startNew: true });
   return (
     <>
+      <FreshOnReturn />
       <PageTop>
         <UnitBackLink here={{ kind: "lab", id: a.id }} />
         <h1 className="mt-1 page-title">{lesson.name}</h1>

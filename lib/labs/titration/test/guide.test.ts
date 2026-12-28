@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { TrialData } from "../attempt";
-import { BRIEFING_STEP, advance, currentLine, currentTask, enqueue, observe, resolve, restartAt, startGuide, type GuideState, type LabSnapshot, type Script } from "../guide";
+import { BRIEFING_STEP, advance, atEndpoint, currentLine, currentTask, enqueue, observe, resolve, restartAt, startGuide, type GuideState, type LabSnapshot, type Script } from "../guide";
+import { indicatorColor } from "../indicators";
+import { flaskPH } from "../ph";
 import { LOOK_STEP, RECORD_STEP, SALTY_SCRIPT, STOPCOCK_NOT_YET, STOPCOCK_TRIAL_DONE, restartStep, restarted, stopcockReply } from "../salty-script";
 
 const base: LabSnapshot = {
@@ -145,6 +147,11 @@ test("salty script: a student who follows along reaches the end", () => {
       set({ stopcockOpen: true, swirling: true, landedML: 23 });
       set({ landedML: 24, readingML: start + 24 });
       set({ stopcockOpen: false });
+      // Exactly neutral: still colorless, so Salty waits for the drop that turns it.
+      assert.equal(g.phase, "task", "not done at equivalence");
+      set({ stopcockOpen: true });
+      set({ landedML: 24.05, readingML: start + 24.05 });
+      set({ stopcockOpen: false });
     } else if (id.startsWith("final")) {
       set({ view: "monitor" });
       setRow(trial, { finalReadingML: s.readingML });
@@ -168,11 +175,11 @@ test("salty script: a student who follows along reaches the end", () => {
     }
   }
   assert.equal(g.phase, "end");
-  assert.ok(said.some((t) => t.includes("rough titre is 24.00 mL")));
+  assert.ok(said.some((t) => t.includes("rough titre is 24.05 mL")));
   assert.ok(said.some((t) => t.includes("waste beaker")), "the setup is explained");
   assert.ok(!g.fired.includes("too-early"), "draining into the waste beaker isn't a mistake");
   assert.ok(said.some((t) => t.includes("Spot on")));
-  assert.ok(said.some((t) => t.includes("24.00, 24.00, 24.00 mL")));
+  assert.ok(said.some((t) => t.includes("24.05, 24.05, 24.05 mL")));
   assert.ok(said.every((t) => !/colour|behaviour|centre|metre|litre/i.test(t)), "US spelling");
 });
 
@@ -585,5 +592,18 @@ test("stopcock: opens only to drain the rough trial's burette and to titrate", (
   for (const id of SALTY_SCRIPT.steps.map((st) => st.id)) {
     if (id.startsWith("titrate-") || id === "drain-1" || id === "wrap-up") continue;
     assert.notEqual(stopcockReply(id, 0), null, id);
+  }
+});
+
+test("salty script: the endpoint is the drop that turns the flask pink, for every unknown", () => {
+  for (let thousandths = 80; thousandths <= 120; thousandths += 1) {
+    const equivalenceML = (thousandths / 1000) * 25 / 0.1;
+    for (const drops of [-1, 0, 1]) {
+      const landedML = (Math.round(equivalenceML / 0.05) + drops) * 0.05;
+      const pH = flaskPH({ acidConcentrationM: thousandths / 1000, baseVolumeML: landedML });
+      const pink = indicatorColor("phenolphthalein", pH).a > 0;
+      assert.equal(atEndpoint({ ...base, indicator: "phenolphthalein", landedML, equivalenceML }), pink, `${thousandths / 1000} M, ${drops} drops past`);
+      assert.equal(pink, drops > 0);
+    }
   }
 });

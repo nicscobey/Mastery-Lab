@@ -6,7 +6,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 import { primaryButtonClass, secondaryButtonClass } from "@/app/ui/form-styles";
 import { ControlsDialog, HIGHLIGHT, LabDialog, NUDGE_CSS, Nudge } from "../shell/lab-dialog";
 import { LabMenu } from "../shell/lab-menu";
-import { LeaveDialog, SaveNote } from "../shell/save-note";
+import { LabSignIn, LeaveDialog, SaveNote } from "../shell/save-note";
 import { StartCard, type LabMode } from "../shell/start-card";
 import { useFullScreen } from "../shell/use-full-screen";
 import { useGraphics, useRadio } from "../shell/use-lab-settings";
@@ -904,6 +904,8 @@ export default function TitrationLab({ access }: { access: LabAccess }) {
     if (!done) return;
     commit(done);
     showToast("Fresh 25.00 mL sample in a clean flask; burette refilled to 0.00 mL.");
+    // The keys go back to the lab: Enter is Salty's next line, not New trial again.
+    labRef.current?.focus({ preventScroll: true });
   };
 
   const onGoggles = () => {
@@ -1043,7 +1045,11 @@ export default function TitrationLab({ access }: { access: LabAccess }) {
   const onKeyDown = (e: KeyboardEvent) => {
     const target = e.target as HTMLElement;
     // Typing goes to the field; on a button, Space, Enter and Tab do what they do there.
-    if (target.closest("input, select, textarea")) return;
+    if (target.closest("input, select, textarea")) {
+      // The stopcock's slider keeps the keys that move it (and Tab); the lab's own still work, \ to close it above all.
+      const slider = target instanceof HTMLInputElement && target.type === "range";
+      if (!slider || /^(Arrow|Page|Home|End|Tab|Enter| )/.test(e.key)) return;
+    }
     if (target.closest("button") && (e.key === " " || e.key === "Enter" || e.key === "Tab")) return;
     // A dialog is open: only ? (to close the controls) gets through.
     if ((helpOpen || confirmLeave || reportOpen || confirmRestart !== null) && e.key !== "?") return;
@@ -1269,7 +1275,7 @@ export default function TitrationLab({ access }: { access: LabAccess }) {
           {view !== "overview" && <BackToBench onClick={() => goToView("overview")} next={backNext} />}
           <div className="absolute top-3 right-3 z-40 flex gap-2">
             {/* Next to the menu, not top center: there it covered "Back to bench" in a close-up. */}
-            {started && <SaveNote note={saveNote} status={syncStatus} />}
+            {started && <SaveNote note={saveNote} status={syncStatus} onSignIn={saver.signIn.ask} />}
             {dev && (
               <button type="button" onClick={() => setPanelOpen((o) => !o)} className={secondaryButtonClass} data-testid="toggle-panel">
                 {panelOpen ? "Hide test panel" : "Test panel"}
@@ -1345,7 +1351,8 @@ export default function TitrationLab({ access }: { access: LabAccess }) {
             />
           )}
           {helpOpen && <ControlsDialog controls={CONTROLS} onClose={() => setHelpOpen(false)} />}
-          {confirmLeave && <LeaveDialog note={saveNote} status={syncStatus} ended={attempt.header.endedAt !== null} onStay={() => setConfirmLeave(false)} onLeave={leaveLab} />}
+          <LabSignIn signIn={saver.signIn} />
+          {confirmLeave && <LeaveDialog note={saveNote} status={syncStatus} ended={attempt.header.endedAt !== null} onOpen={saver.beforeLeaving} onStay={() => setConfirmLeave(false)} onLeave={leaveLab} />}
           {confirmRestart !== null && (
             <LabDialog title={`Start ${trialTitle(confirmRestart)} over?`} onClose={() => setConfirmRestart(null)} testId="restart-confirm" closeLabel="Keep going">
               <p className="text-sm text-slate-700">

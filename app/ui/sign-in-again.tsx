@@ -3,11 +3,9 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { inputClass, primaryButtonClass, secondaryButtonClass } from "@/app/ui/form-styles";
 import { PopUp } from "@/app/ui/pop-up";
+import type { Who } from "@/app/ui/use-who";
 import { createClient } from "@/lib/supabase/client";
 import { isTestEmail } from "@/lib/student-view";
-
-/** Who was signed in. `password`: their account has one (not Google or Microsoft only). */
-export type Who = { email: string; password: boolean };
 
 /** What to say, from the sign-in service's answer. */
 function trouble(error: { code?: string; status?: number }): string {
@@ -18,7 +16,7 @@ function trouble(error: { code?: string; status?: number }): string {
 }
 
 /**
- * Signed out in the middle of a quiz or test: signing in here, without leaving
+ * Signed out in the middle of a quiz, a lab or a lesson: signing in here, without leaving
  * the page, so nothing on it is lost. It signs in from the browser: the page's
  * own address can't be used, since the server answers it with the Sign in page.
  */

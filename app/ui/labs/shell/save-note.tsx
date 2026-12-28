@@ -1,11 +1,17 @@
 "use client";
 
-import { primaryButtonClass } from "@/app/ui/form-styles";
+import dynamic from "next/dynamic";
+import { useEffect, useRef } from "react";
+import { primaryButtonClass, secondaryButtonClass } from "@/app/ui/form-styles";
+import type { Who } from "@/app/ui/use-who";
 import { LabDialog } from "./lab-dialog";
 import type { SyncStatus } from "./attempt-sync";
 
 /** Why the lab isn't saving: a teacher's Preview (or the test tools), or no server. */
 export type SaveNoteKind = "preview" | "unsaved" | null;
+
+// Only when it's needed: it brings the sign-in code with it.
+const SignInAgain = dynamic(() => import("@/app/ui/sign-in-again").then((m) => m.SignInAgain), { ssr: false });
 
 /** What saving is doing, beside the Menu while it's working: "All changes saved" when all is well. */
 const SAVED: Partial<Record<SyncStatus, string>> = { saved: "All changes saved", saving: "Saving…", retrying: "Not saved yet: trying again…" };
@@ -15,8 +21,8 @@ const SAVED: Partial<Record<SyncStatus, string>> = { saved: "All changes saved",
  * a quiet "All changes saved" (or "Saving…"); when it doesn't, a note
  * saying why.
  */
-export function SaveNote({ note, status }: { note: SaveNoteKind; status: SyncStatus }) {
-  if (!note && status !== "elsewhere" && status !== "ended") {
+export function SaveNote({ note, status, onSignIn }: { note: SaveNoteKind; status: SyncStatus; onSignIn?: () => void }) {
+  if (!note && status !== "signed-out" && status !== "elsewhere" && status !== "ended") {
     const text = SAVED[status];
     return text ? (
       <p
@@ -50,6 +56,13 @@ export function SaveNote({ note, status }: { note: SaveNoteKind; status: SyncSta
             Continue here
           </button>
         </>
+      ) : status === "signed-out" ? (
+        <>
+          You&apos;ve been signed out, so your latest work isn&apos;t saved.
+          <button type="button" onClick={onSignIn} className="shrink-0 font-semibold underline">
+            Sign in
+          </button>
+        </>
       ) : status === "ended" ? (
         "This attempt has already been handed in, so changes here aren't saved."
       ) : note === "preview" ? (
@@ -64,22 +77,55 @@ export function SaveNote({ note, status }: { note: SaveNoteKind; status: SyncSta
   );
 }
 
-/** Leave lab's confirmation, saying what happens to the student's work. */
-export function LeaveDialog({ note, status, ended, onStay, onLeave }: { note: SaveNoteKind; status: SyncStatus; ended: boolean; onStay: () => void; onLeave: () => void }) {
+/** Signed out in the middle of a lab: signing in again on the same page, so nothing on the bench is lost. */
+export function LabSignIn({ signIn }: { signIn: { asking: boolean; who: Who | null; close: () => void; done: () => void } }) {
+  if (!signIn.asking) return null;
+  return (
+    // The lab's own keys (1 to 6, Enter for Salty) stay out of the box.
+    <div onKeyDown={(e) => e.stopPropagation()}>
+      <SignInAgain who={signIn.who} work="lab" clock={false} onSignedIn={signIn.done} onClose={signIn.close} />
+    </div>
+  );
+}
+
+/** What happens to their work if they leave now. */
+function leaving(note: SaveNoteKind, status: SyncStatus, ended: boolean): string {
+  if (note === "preview") return "This is a preview, so nothing is saved.";
+  if (note === "unsaved" || status === "elsewhere") return "Your progress isn't being saved right now.";
+  if (ended) return "You've finished this lab.";
+  if (status === "signed-out") return "You've been signed out, so your latest work isn't saved. Stay and sign in to keep it.";
+  if (status === "retrying") return "Your latest work isn't saved yet. Check your connection, and stay until it says “All changes saved”. If you leave now, you could lose it.";
+  if (status === "saving") return "Saving your progress…";
+  return "Your progress is saved. You'll come back to where you left off.";
+}
+
+/** Leave lab's confirmation, saying what happens to the student's work. `onOpen` saves what's waiting first. */
+export function LeaveDialog({
+  note,
+  status,
+  ended,
+  onOpen,
+  onStay,
+  onLeave,
+}: {
+  note: SaveNoteKind;
+  status: SyncStatus;
+  ended: boolean;
+  onOpen?: () => void;
+  onStay: () => void;
+  onLeave: () => void;
+}) {
+  const open = useRef(onOpen);
+  useEffect(() => open.current?.(), []);
+  const atRisk = !note && !ended && (status === "retrying" || status === "signed-out");
   return (
     <LabDialog title="Leave the lab?" onClose={onStay} testId="leave-confirm" closeLabel="Stay">
-      <p className="text-sm text-slate-700">
-        {note === "preview"
-          ? "This is a preview, so nothing is saved."
-          : note === "unsaved" || status === "elsewhere"
-            ? "Your progress isn't being saved right now."
-            : ended
-              ? "You've finished this lab."
-              : "Your progress is saved. You'll come back to where you left off."}
+      <p className="text-sm text-slate-700" role="status">
+        {leaving(note, status, ended)}
       </p>
       <div className="mt-4 flex justify-end">
-        <button type="button" onClick={onLeave} className={primaryButtonClass} data-testid="leave-yes">
-          Leave lab
+        <button type="button" onClick={onLeave} className={atRisk ? secondaryButtonClass : primaryButtonClass} data-testid="leave-yes">
+          {atRisk ? "Leave anyway" : "Leave lab"}
         </button>
       </div>
     </LabDialog>

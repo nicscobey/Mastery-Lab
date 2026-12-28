@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { useWho } from "@/app/ui/use-who";
 import type { AttemptError, HandIn } from "@/lib/labs/core/attempt-server";
 import { createAttemptSync, type AttemptSync, type SyncSnapshot, type SyncStatus } from "./attempt-sync";
 import type { SaveNoteKind } from "./save-note";
@@ -19,6 +20,13 @@ export function useAttempt({ saves, events, atOnce }: { saves: boolean; events: 
   const syncRef = useRef<AttemptSync | null>(null);
   const [note, setNote] = useState<SaveNoteKind>(saves ? null : "preview");
   const [status, setStatus] = useState<SyncStatus>("saved");
+  // Their sign-in ended: the sign-in box opens once; closed, the note beside the Menu opens it again.
+  const [asking, setAsking] = useState(false);
+  const who = useWho(saves);
+  const onStatus = (s: SyncStatus) => {
+    setStatus(s);
+    setAsking(s === "signed-out");
+  };
   const [connecting, setConnecting] = useState(false);
   const [scoring, setScoring] = useState(false);
   const [handInError, setHandInError] = useState<string | null>(null);
@@ -47,6 +55,15 @@ export function useAttempt({ saves, events, atOnce }: { saves: boolean; events: 
     };
   }, []);
 
+  // Closing or reloading the page with work that hasn't saved: the browser asks first.
+  const unsaved = status === "retrying" || status === "signed-out";
+  useEffect(() => {
+    if (!unsaved) return;
+    const ask = (e: BeforeUnloadEvent) => e.preventDefault();
+    window.addEventListener("beforeunload", ask);
+    return () => window.removeEventListener("beforeunload", ask);
+  }, [unsaved]);
+
   /**
    * The student's attempt from the server (`request`): opened with `onSaved`,
    * or, if it can't be (not a student, no server), run unsaved with `onLocal`.
@@ -62,6 +79,12 @@ export function useAttempt({ saves, events, atOnce }: { saves: boolean; events: 
     } else {
       setNote(null);
       onSaved(r.attempt);
+      // Reloading this address must come back to this attempt, not start over once more.
+      const url = new URL(window.location.href);
+      if (url.searchParams.has("new")) {
+        url.searchParams.delete("new");
+        window.history.replaceState(null, "", `${url.pathname}${url.search}`);
+      }
     }
     setConnecting(false);
   };
@@ -69,8 +92,8 @@ export function useAttempt({ saves, events, atOnce }: { saves: boolean; events: 
   /** Starts saving an attempt the server has opened; `read` is the lab as it is now. */
   const connect = (saved: { attemptId: string; revision: number; lastEventSeq: number }, read: () => SyncSnapshot) => {
     seen.current = 0;
-    syncRef.current = createAttemptSync({ attemptId: saved.attemptId, revision: saved.revision, lastSeq: saved.lastEventSeq, read, onStatus: setStatus });
-    setStatus("saved");
+    syncRef.current = createAttemptSync({ attemptId: saved.attemptId, revision: saved.revision, lastSeq: saved.lastEventSeq, read, onStatus });
+    onStatus("saved");
   };
 
   /**
@@ -91,12 +114,24 @@ export function useAttempt({ saves, events, atOnce }: { saves: boolean; events: 
     await sync.settle();
     const input = make(sync);
     const failed: AttemptError = { error: "unavailable" };
-    let r = await send(input).catch(() => failed);
-    if ("error" in r && r.error === "ended") r = await get(input.attemptId).catch(() => failed);
+    // Signed out, an action can come back with nothing at all.
+    let r = (await send(input).catch(() => failed)) ?? failed;
+    if ("error" in r && r.error === "unavailable") {
+      // Why not? A save finds out: signed out, or handed in after all with only the reply lost.
+      await sync.saveNow();
+      if (sync.status === "ended") r = { error: "ended" };
+    }
+    if ("error" in r && r.error === "ended") r = (await get(input.attemptId).catch(() => failed)) ?? failed;
     setScoring(false);
     if ("error" in r) {
+      const out = sync.status === "signed-out";
+      setAsking(out);
       setHandInError(
-        r.error === "elsewhere" ? "This lab is open in another tab or window, so it can't be handed in here." : "That didn't go through. Check your connection and try again.",
+        r.error === "elsewhere"
+          ? "This lab is open in another tab or window, so it can't be handed in here."
+          : out
+            ? "You've been signed out. Sign in, then hand it in again."
+            : "That didn't go through. Check your connection and try again.",
       );
       return null;
     }
@@ -107,5 +142,19 @@ export function useAttempt({ saves, events, atOnce }: { saves: boolean; events: 
     return r;
   };
 
-  return { syncRef, saving: saves, note, status, connecting, scoring, handInError, setHandInError, begin, connect, handIn };
+  /** Signing in again without leaving the lab (LabSignIn, save-note.tsx). */
+  const signIn = {
+    asking,
+    who,
+    ask: () => setAsking(true),
+    close: () => setAsking(false),
+    done: () => {
+      setAsking(false);
+      void syncRef.current?.saveNow();
+    },
+  };
+  /** Leave lab was pressed: saves what's waiting, so its question can say whether the work is safe. */
+  const beforeLeaving = () => void syncRef.current?.saveOnLeave();
+
+  return { signIn, beforeLeaving, syncRef, saving: saves, note, status, connecting, scoring, handInError, setHandInError, begin, connect, handIn };
 }
