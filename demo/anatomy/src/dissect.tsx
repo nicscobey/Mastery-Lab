@@ -2,16 +2,16 @@ import { useFrame, type ThreeEvent } from "@react-three/fiber";
 import { useEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
 import { follow } from "@/app/ui/labs/shell/hologram/follow";
-import { turnByHand, turnWithTable } from "@/app/ui/labs/shell/hologram/turntable";
 import { BACK, Cadaver, placeOf, Steel } from "./cadaver";
 import { marks, type Mark } from "./labels";
 import type { Model } from "./model";
-import type { Region } from "./regions";
-import { backdrop, fade, flat, folded, glow, setFold, setMotion, setPart, showEnds, showFat, tissue, type Kind } from "./tissue";
+import { nameOf, type Fold, type Region } from "./regions";
+import { lookByHand, sight } from "./sight";
+import { attend, backdrop, fade, flat, folded, glow, goAway, setClear, setFold, setLight, setMotion, setPart, showEnds, showFat, tissue, type Kind } from "./tissue";
 
 // The body on the table, and one region of it close up: its layers fold back one at a time by
-// their handle, one muscle can be looked at by itself with its attachments on
-// the bones, and it can be seen working.
+// their handle and go out of the way, one muscle can be looked at by itself with its attachments on
+// the bones, and it can be seen working. The body lies still and the view goes round it (sight.ts).
 
 export type Look = { view: "layers"; } | { view: "alone"; muscle: string; ends: boolean; through: boolean; names?: boolean } | { view: "places"; chosen: string[]; origin: boolean };
 export type DissectProps = {
@@ -32,6 +32,14 @@ export type DissectProps = {
   work: { muscle: string; seq: number } | null;
   onPick: (layer: string) => void;
   onPlace: (id: string) => void;
+  /** Turned over by the student: its back up, its front up, or as the layer needs (null). */
+  flip: boolean | null;
+  /** Everything but the layer to peel next goes quiet. */
+  dim: boolean;
+  /** What's pointed at, by the mouse, a tap or Tab; and whether its name may be shown. */
+  pointed: string | null;
+  onPoint: (id: string | null) => void;
+  naming: boolean;
 };
 /** How far each layer is open now, for the picture and for tests. */
 export const opened = { now: [] as number[] };
@@ -40,21 +48,29 @@ const resetOpened = (n: number) => { opened.now = new Array(n).fill(0); };
 const shapeOf = (l: Region["layers"][number]) => l.full ?? l.part;
 /** Where the flight between the whole body and a region is, 0 to 1: kept when the region changes. */
 export const flight = { t: 0 };
-const aim = new THREE.Vector3(), one = new THREE.Vector3(1, 1, 1), UP = new THREE.Vector3(0, 1, 0);
+const aim = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0);
 const A = { p: new THREE.Vector3(), q: new THREE.Quaternion(), s: new THREE.Vector3() }, B = { p: new THREE.Vector3(), q: new THREE.Quaternion(), s: new THREE.Vector3() };
-const m0 = new THREE.Matrix4(), m1 = new THREE.Matrix4(), euler = new THREE.Euler(0, 0, 0, "YXZ"), turn = new THREE.Quaternion(), spot = new THREE.Vector3(), face = new THREE.Vector3();
+const m0 = new THREE.Matrix4(), m1 = new THREE.Matrix4(), euler = new THREE.Euler(0, 0, 0, "YXZ"), turn = new THREE.Quaternion(), spun = new THREE.Quaternion(), spot = new THREE.Vector3(), face = new THREE.Vector3();
 /** The body lying across the table, head to the right, its left arm nearest the student: from its millimeters to the room. */
 const LYING = 0.00058, lying = new THREE.Matrix4().makeBasis(new THREE.Vector3(0, 0, 1), new THREE.Vector3(1, 0, 0), new THREE.Vector3(0, 1, 0)).scale(new THREE.Vector3(LYING, LYING, LYING)).multiply(new THREE.Matrix4().makeTranslation(0, -780, -BACK));
 /** Moves the whole of `lying` to where it rests: just over the hologram table. */
 const REST_AT = new THREE.Vector3(0, -0.2, 0);
-const LEAN = -0.62, still = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+const LEAN = -0.62, ROUND = new THREE.Vector3(0, 0, (256 + BACK) / 2), still = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-export function Dissect({ model, at, region, look, zoomed, open, onOpen, work, onPick, onPlace, body, labels, colors, onRegion, regions }: { model: Model | null; at: [number, number, number] } & DissectProps) {
+/** From the handle toward where the layer stays joined, a little way, in the region's own units. */
+function wayOf(fold: Fold, at: THREE.Vector3, region: Region) {
+  if (fold.kind === "flat") return new THREE.Vector3(...fold.along).multiplyScalar(-0.03);
+  const z = (fold.middle - region.center[2]) * region.scale, way = Math.sign(fold.to - fold.from);
+  return new THREE.Vector3(at.z - z, 0, -(at.x + region.center[0] * region.scale)).setLength(0.03 * way);
+}
+
+export function Dissect({ model, at, region, look, zoomed, open, onOpen, work, onPick, onPlace, body, labels, colors, onRegion, regions, flip, dim, pointed, onPoint, naming }: { model: Model | null; at: [number, number, number] } & DissectProps) {
   const spin = useRef<THREE.Group>(null), handle = useRef<THREE.Group>(null), ring = useRef<THREE.Mesh>(null);
   const held = useRef<{ layer: number; p: number } | null>(null);
+  const pull = useRef(new THREE.Vector2(1, 0)), tapped = useRef<string | null>(null), shapes = useRef<(THREE.Mesh | null)[]>([]), gone = useRef<number[]>([]);
   const behind = useRef<THREE.Mesh>(null), fly = useRef<THREE.Group>(null), steel = useRef<THREE.Group>(null), deck = useRef<THREE.Group>(null), inside = useRef<THREE.Group>(null), skin = useRef<THREE.Group>(null);
   /** Where the close view has eased to: how big, how far round, its middle, and the turn to the side. */
-  const near_ = useRef({ k: 1, turned: 0, at: new THREE.Vector3(), side: 0 });
+  const near_ = useRef({ k: 1, turned: 0, at: new THREE.Vector3(), yaw: 0, pitch: 0, facing: -1, key: "" });
   const [close, setClose] = useState(flight.t > 0.02);
   const played = useRef({ seq: 0, t: 99 });
   const made = useMemo(() => {
@@ -63,105 +79,178 @@ export function Dissect({ model, at, region, look, zoomed, open, onOpen, work, o
     // Bones and the places on them move as whole pieces, so each has its own.
     const own = new Map<string, THREE.ShaderMaterial>();
     for (const id of region.bones) own.set(`bone ${id}`, tissue("bone"));
+    const under = new Map(region.under.map((id) => [id, tissue(id.startsWith("deep") ? "muscle" : id === "liver" || id === "artery" || id === "vein" ? id : "gut")]));
     for (const { id } of region.places) for (const k of ["origin", "insertion", "place"] as const) own.set(`${k} ${id}`, tissue(k));
     // Places that touch each other are told apart by a lighter and a darker gold.
     region.places.forEach(({ id }, i) => { if (region.back && i % 2) glow(own.get(`place ${id}`)!, -0.02); });
-    return { folds, mats, own, place: placeOf(region), back: backdrop(), layer: region.layers.map((l, i) => tissue(l.muscle ? "muscle" : "skin", folds[i])) };
+    return { folds, mats, own, under, place: placeOf(region), back: backdrop(), layer: region.layers.map((l, i) => tissue(l.muscle ? "muscle" : "skin", folds[i])) };
   }, [region]);
-  useEffect(() => { resetOpened(region.layers.length); return () => { setMotion(null, 0, region); for (const m of [made.back, ...made.layer, ...Object.values(made.mats), ...made.own.values()]) m.dispose(); }; }, [made, region]);
+  useEffect(() => { resetOpened(region.layers.length); return () => { setMotion(null, 0, region); for (const m of [made.back, ...made.layer, ...Object.values(made.mats), ...made.own.values(), ...made.under.values()]) m.dispose(); }; }, [made, region]);
 
   const layers = look.view === "layers";
   const top = Math.min(open, region.layers.length - 1), done = open >= region.layers.length;
   const near = look.view === "alone" ? shapeOf(region.layers.find((l) => l.muscle === look.muscle)!) : null;
-  const turned = (look.view === "alone" ? region.layers.find((l) => l.muscle === look.muscle)!.turn : layers ? region.layers[top].turn : 0) ?? 0;
+  const alone = look.view === "alone" ? region.layers.findIndex((l) => l.muscle === look.muscle) : -1;
+  /** How far round the limb each layer lies (radians from the front). */
+  const round = useMemo(() => region.layers.map((l) => {
+    const p = model?.geo.get(l.part)?.attributes.position, mid = l.fold.kind === "round" ? l.fold : region.layers.map((x) => x.fold).find((f) => f.kind === "round"), z = ((mid?.kind === "round" ? mid.middle : 0) - region.center[2]) * region.scale;
+    const sum = new THREE.Vector2(), one = new THREE.Vector2();
+    for (let i = 0; p && i < p.count; i += 7) sum.add(one.set(p.getX(i), p.getZ(i) - z).normalize());
+    return Math.atan2(sum.x, sum.y);
+  }), [model, region]);
   useFrame((state, dt) => {
+    const slow = Math.min(dt, 0.05), v = near_.current, phone = window.innerWidth < 640, ease = (r: number) => (still() ? 1 : 1 - Math.exp(-slow * r));
     region.layers.forEach((l, i) => {
       const goal = held.current?.layer === i ? held.current.p : i < open ? 1 : 0, was = opened.now[i] ?? 0;
-      const p = still() ? goal : was + (goal - was) * (1 - Math.exp(-Math.min(dt, 0.05) * (held.current?.layer === i ? 22 : 3.4)));
+      const p = still() ? goal : was + (goal - was) * (1 - Math.exp(-slow * (held.current?.layer === i ? 22 : 3.4)));
       opened.now[i] = Math.abs(p - goal) < 0.002 ? goal : p;
       if (!l.muscle) showFat(made.layer[i], Math.min(1, opened.now[i] * 12));
       setFold(made.folds[i], l.fold, opened.now[i], region, l.fold.kind === "round" ? (region.layers.length - 1 - i) * 0.014 : 0);
+      // Folded back, it leaves: nothing hangs beside the region while the next one is worked on.
+      const g = gone.current[i] ?? 0, away = i < open && opened.now[i] > 0.93 ? 1 : 0;
+      gone.current[i] = still() ? away : THREE.MathUtils.clamp(g + (away ? slow : -slow * 2) / 0.45, 0, 1);
+      goAway(made.layer[i], gone.current[i]);
+      const shape = shapes.current[i]; if (shape) shape.visible = gone.current[i] < 1;
     });
     // A muscle working: it shortens, holds, and lets go.
     const w = played.current;
-    if (work && work.seq !== w.seq) { w.seq = work.seq; w.t = 0; }
-    w.t += Math.min(dt, 0.05);
+    if (work && work.seq !== w.seq) { w.seq = work.seq; w.t = 0; sight.free = false; }
+    w.t += slow;
     const s = (x: number) => { const c = Math.min(1, Math.max(0, x)); return c * c * (3 - 2 * c); };
     const motion = work ? region.muscles.find((m) => m.id === work.muscle)!.motion : null;
-    const pull = !motion ? 0 : motion.undo ? s((w.t - 1.5) / 0.9) * (1 - s((w.t - 2.9) / 0.6)) : s((w.t - 0.35) / 1.1) * (1 - s((w.t - 2.5) / 1.1));
-    const bent = motion?.undo ? s((w.t - 0.2) / 0.9) * (1 - s((w.t - 1.5) / 0.9)) : pull;
+    const pulled = !motion ? 0 : motion.undo ? s((w.t - 1.5) / 0.9) * (1 - s((w.t - 2.9) / 0.6)) : s((w.t - 0.35) / 1.1) * (1 - s((w.t - 2.5) / 1.1));
+    const bent = motion?.undo ? s((w.t - 0.2) / 0.9) * (1 - s((w.t - 1.5) / 0.9)) : pulled;
     setMotion(motion, bent, region);
     for (const [id, m] of made.own) setPart(m, id.slice(id.indexOf(" ") + 1), motion);
+
+    // The layer to face: the one just peeled until it has come away, then the next.
+    if (alone >= 0) v.facing = alone;
+    else if (!layers) v.facing = 0;
+    else if (v.facing > top || v.facing < 0 || open === 0 || opened.now[open - 1] > 0.9) v.facing = top;
+    const layer = region.layers[v.facing], ownBack = layers || alone >= 0 ? layer.turn === 180 : false;
+    const backUp = zoomed ? flip ?? ownBack : flip ?? false;
+    const key = `${region.id} ${look.view} ${v.facing} ${backUp} ${look.view === "places" ? "" : done}`;
+    if (key !== v.key) { v.key = key; sight.free = false; }
+    // The best view: the layer's own side of the limb, a little toward the front, or the side its movement shows from.
+    const around = round[v.facing] - (backUp ? Math.PI : 0), best = !zoomed || backUp !== ownBack || (!layers && alone < 0) || (layers && done) ? 0 : THREE.MathUtils.clamp(-Math.atan2(Math.sin(around), Math.cos(around)) * 0.6, -0.8, 0.8);
+    const goalYaw = motion?.from && w.t < 2.9 ? THREE.MathUtils.degToRad(motion.from) : best;
+    if (!sight.free) { const k = ease(3.2); sight.yaw += (goalYaw - sight.yaw) * k; sight.pitch += -sight.pitch * k; }
+    v.yaw += (sight.yaw - v.yaw) * ease(16); v.pitch += (sight.pitch - v.pitch) * ease(16);
+
     // The flight: from the whole body on the table to this region, which ends upright and close.
-    const slow = Math.min(dt, 0.05), v = near_.current, w0 = window.innerWidth < 640, ease = (r: number) => (still() ? 1 : 1 - Math.exp(-slow * r));
     if (model) flight.t = still() ? (zoomed ? 1 : 0) : THREE.MathUtils.clamp(flight.t + (zoomed ? slow : -slow) / 1.7, 0, 1);
     const z = s(flight.t), b = near && model ? model.geo.get(near)!.boundingBox! : null, k = b ? THREE.MathUtils.clamp(0.4 / Math.max(b.max.y - b.min.y, b.max.x - b.min.x), 1, 1.25) : 1;
-    v.k += (k - v.k) * ease(4); v.turned += (THREE.MathUtils.degToRad(turned) - v.turned) * ease(4);
-    v.at.lerp(aim.set(b ? -((b.min.x + b.max.x) / 2) * k * 0.6 : 0, b ? -((b.min.y + b.max.y) / 2) * k - 0.02 : -0.028, 0), ease(4));
-    v.side += ((motion?.from && w.t < 2.9 ? THREE.MathUtils.degToRad(motion.from) : 0) - v.side) * ease(3.4);
-    if (spin.current && fly.current && steel.current) {
-      turnWithTable(spin.current); spin.current.position.set(at[0] * (w0 ? 0 : 1), at[1], at[2]);
-      const big = w0 ? 1.12 : 1.24;
-      turn.setFromEuler(euler.set(LEAN, v.side, 0));
-      // Close up: leaned back, a step nearer, and turned over when it's the back's turn.
-      B.p.copy(v.at).multiplyScalar(big).applyQuaternion(turn).add(aim.set(w0 ? 0 : -0.045, w0 ? 0 : -0.055, 0));
-      B.q.copy(turn).multiply(A.q.setFromAxisAngle(UP, v.turned)); B.s.copy(one).multiplyScalar(v.k * big);
+    v.k += (k - v.k) * ease(4); v.turned += ((backUp ? Math.PI : 0) - v.turned) * ease(3.6);
+    v.at.lerp(b ? b.getCenter(aim) : aim.set(0, 0.024, 0), ease(4));
+    const f = fly.current, st = steel.current;
+    if (spin.current && f && st) {
+      spin.current.position.set(at[0] * (phone ? 0 : 1), at[1], at[2]);
+      const big = (phone ? 1.12 : 1.24) * v.k;
+      turn.setFromEuler(euler.set(LEAN + v.pitch, 0, 0)).multiply(A.q.setFromAxisAngle(UP, v.yaw));
+      setLight(A.q.copy(turn).premultiply(spun.setFromEuler(euler.set(-LEAN, 0, 0))));
+      // The table, as it lies in the room and as it's seen close up. Turning the body over leaves it where it is.
       m0.copy(lying).multiply(m1.copy(made.place).invert()).decompose(A.p, A.q, A.s);
-      A.p.add(REST_AT); if (w0) { A.s.multiplyScalar(0.62); A.p.sub(REST_AT).multiplyScalar(0.62).add(REST_AT); }
-      const f = fly.current, grow = Math.exp(THREE.MathUtils.lerp(Math.log(A.s.x), Math.log(B.s.x), z));
+      const low = (p: THREE.Vector3) => { p.add(REST_AT); if (phone) p.sub(REST_AT).multiplyScalar(0.62).add(REST_AT); };
+      low(A.p); if (phone) A.s.multiplyScalar(0.62);
+      const grow = Math.exp(THREE.MathUtils.lerp(Math.log(A.s.x), Math.log(big), z)), over = (1 - Math.cos(v.turned)) / 2;
+      const middle = (p: THREE.Vector3, q: THREE.Quaternion) => p.copy(v.at).multiplyScalar(-big).applyQuaternion(q).add(aim.set(phone ? 0 : -0.045, phone ? 0 : -0.055, 0));
+      B.q.copy(turn).multiply(spun.setFromAxisAngle(UP, v.turned)); middle(B.p, B.q);
+      // Where the region's upright line is now: the table hangs on it, not on the muscle.
+      st.position.lerpVectors(A.p, B.p, z); st.quaternion.slerpQuaternions(A.q, turn, z); st.scale.setScalar(grow);
+      deck.current?.position.set(0, 0, THREE.MathUtils.lerp(BACK, 2 * region.on.at[2] - 256, over * z));
+      // The body: rolled over about its own long line, lifted clear of the table on the way.
+      m0.copy(lying).multiply(m1.makeTranslation(0, 0, ROUND.z + 210 * Math.sin(v.turned))).multiply(m1.makeRotationY(v.turned)).multiply(m1.makeTranslation(0, 0, -ROUND.z)).multiply(m1.copy(made.place).invert()).decompose(A.p, A.q, A.s);
+      low(A.p);
       f.position.lerpVectors(A.p, B.p, z); f.quaternion.slerpQuaternions(A.q, B.q, z); f.scale.setScalar(grow);
-      // The table stays under the body, also when it's turned over.
-      const over = (1 - Math.cos(v.turned)) / 2;
-      steel.current.rotation.y = -v.turned * (z > 0 ? 1 : 0);
-      steel.current.position.set(0, 0, 0);
-      deck.current?.position.set(0, 0, THREE.MathUtils.lerp(BACK, 2 * region.on.at[2] - 256, over));
       fade(made.back, Math.min(1, z * 1.3));
       if (behind.current) behind.current.visible = z > 0.004;
       if (inside.current) inside.current.visible = z > 0.02;
       if (z > 0.02 !== close) setClose(z > 0.02);
-      if (skin.current) skin.current.visible = pull + bent < 0.02 || layers;
+      if (skin.current) skin.current.visible = pulled + bent < 0.02 || layers;
+      // Nothing of the rest of the body stands in front of the region.
+      f.updateMatrixWorld();
+      spot.set(0, 0, 0).applyMatrix4(f.matrixWorld).applyMatrix4(state.camera.matrixWorldInverse);
+      setClear(spot, face.copy(UP).transformDirection(f.matrixWorld).transformDirection(state.camera.matrixWorldInverse), z > 0.5 && layers ? region.wide * region.scale * grow : 0);
     }
-    glow(made.mats.muscle, pull * 0.4);
-    glow(made.mats.faint, pull * 0.5);
+    glow(made.mats.muscle, pulled * 0.4);
+    glow(made.mats.faint, pulled * 0.5);
     const tint = look.view === "alone" ? look.ends : layers && colors;
     for (const m of [made.mats.muscle, made.mats.faint, ...made.layer]) showEnds(m, THREE.MathUtils.lerp(m.uniforms.uEnds.value as number, tint ? 1 : 0, ease(9)));
+    // One thing at a time: the layer to peel next in full color, the rest quiet, and what's pointed at lit.
+    const hush = layers && dim && !done && !!region.layers[top].muscle, e9 = ease(9), quiet = (id: string, by: number) => (hush && pointed !== id ? by : 0), on = (id: string) => (pointed === id ? 1 : 0);
+    region.layers.forEach((l, i) => attend(made.layer[i], i === top || i < open ? 0 : quiet(l.id, 0.85), i < open ? 0 : on(l.id), e9));
+    for (const [id, m] of made.under) attend(m, quiet(id, 0.85), on(id), e9);
+    for (const id of region.bones) attend(made.own.get(`bone ${id}`)!, quiet(id, 0.55), on(id), e9);
+    for (const { id } of region.places) for (const kind of ["origin", "insertion", "place"] as const) attend(made.own.get(`${kind} ${id}`)!, 0, on(id), e9);
+    for (const m of [made.mats.muscle, made.mats.faint]) attend(m, 0, alone >= 0 ? on(region.layers[alone].id) : 0, e9);
+
     // Where each name's place is on the screen now.
-    if (!fly.current) return;
-    const list: Mark[] = [], dom = state.gl.domElement, put = (text: string, p: THREE.Vector3, out: THREE.Vector3 | null, more: Partial<Mark> = {}) => {
-      face.copy(out ?? p).setY(0).transformDirection(fly.current!.matrixWorld);
-      const away = out !== null && face.dot(spot.copy(state.camera.position).sub(aim.copy(p).applyMatrix4(fly.current!.matrixWorld)).normalize()) < 0.05;
-      spot.copy(p).applyMatrix4(fly.current!.matrixWorld).project(state.camera);
+    if (!f) return;
+    const list: Mark[] = [], dom = state.gl.domElement;
+    const put = (text: string, p: THREE.Vector3, out: THREE.Vector3 | null, more: Partial<Mark> = {}) => {
+      face.copy(out ?? p).setY(0).transformDirection(f.matrixWorld);
+      const away = out !== null && face.dot(spot.copy(state.camera.position).sub(aim.copy(p).applyMatrix4(f.matrixWorld)).normalize()) < 0.05;
+      spot.copy(p).applyMatrix4(f.matrixWorld).project(state.camera);
       list.push({ text, x: ((spot.x + 1) / 2) * dom.clientWidth, y: ((1 - spot.y) / 2) * dom.clientHeight, hidden: away || spot.z > 1, ...more });
     };
+    const over = pointed && naming && flight.t > 0.98 ? nameOf(region, pointed) : null;
     if (flight.t < 0.02) for (const r of regions) put(r.name, new THREE.Vector3(...r.on.at).add(aim.set(0, 0, r.id === "abs" ? 110 : 50)).applyMatrix4(made.place), null, { onClick: () => onRegion(r.id, r.name) });
-    else if (labels && flight.t > 0.98 && pull + bent < 0.02) {
-      if (layers) for (const l of region.labels) { if (open < l.from || open > l.to || held.current) continue; const p = new THREE.Vector3(...l.at).sub(new THREE.Vector3(...region.center)).multiplyScalar(region.scale); put(l.text, p, p.clone()); }
+    else if (labels && flight.t > 0.98 && pulled + bent < 0.02) {
+      if (layers) for (const l of region.labels) { if (open < l.from || open > l.to || held.current || l.text === over) continue; const p = new THREE.Vector3(...l.at).sub(new THREE.Vector3(...region.center)).multiplyScalar(region.scale); put(l.text, p, p.clone(), { quiet: hush && l.text !== region.layers[top].name }); }
       if (look.view === "alone") {
         const m = region.muscles.find((x) => x.id === look.muscle)!;
         if (look.names !== false) put(m.name, model!.middle.get(near!)!, null);
         if (look.ends && look.names !== false) for (const [ids, tone] of [[m.origin, "origin"], [m.insertion, "insertion"]] as const) for (const id of ids) put(region.places.find((x) => x.id === id)!.name, model!.middle.get(id)!, null, { tone });
       }
     }
-    marks.now = list;
-    if (handle.current && !done) {
-      const l = region.layers[top], c = region.center;
-      handle.current.position.copy(folded(new THREE.Vector3(...l.grip).sub(new THREE.Vector3(...c)).multiplyScalar(region.scale), made.folds[top]));
-      handle.current.position.addScaledVector(made.folds[top].uN.value, 0.006);
+    if (over && model && !sight.holding && pulled + bent < 0.02 && !list.some((m) => m.text === over)) {
+      const l = region.layers.find((x) => x.id === pointed), written = layers ? region.labels.find((x) => x.text === over && open >= x.from && open <= x.to) : undefined;
+      const p = written ? new THREE.Vector3(...written.at).sub(new THREE.Vector3(...region.center)).multiplyScalar(region.scale) : model.middle.get(l ? (layers ? l.part : shapeOf(l)) : pointed!);
+      if (p) put(over, p, null, { over: true });
+    }
+    marks.now = list; marks.pull = null;
+    const h = handle.current;
+    if (h && !done) {
+      const l = region.layers[top], fold = made.folds[top], start = new THREE.Vector3(...l.grip).sub(new THREE.Vector3(...region.center)).multiplyScalar(region.scale);
+      h.position.copy(folded(start.clone(), fold)).addScaledVector(fold.uN.value, 0.006);
       ring.current?.scale.setScalar(held.current ? 1 : 1 + 0.12 * Math.sin(state.clock.elapsedTime * 3.4));
+      // Only when its side is up and the last layer is out of the way.
+      h.visible = flight.t > 0.98 && v.facing === top && backUp === (l.turn === 180) && Math.abs(Math.cos(v.turned)) > 0.9;
+      if (h.visible && !held.current) {
+        // Which way to pull: toward where it stays joined, as it looks from here.
+        const from = aim.copy(h.position).applyMatrix4(f.matrixWorld).project(state.camera).clone(), to = spot.copy(h.position).add(wayOf(l.fold, start, region)).applyMatrix4(f.matrixWorld).project(state.camera);
+        const W = dom.clientWidth / 2, H = dom.clientHeight / 2; pull.current.set((to.x - from.x) * W, (from.y - to.y) * H).normalize();
+        marks.pull = { x: (from.x + 1) * W, y: (1 - from.y) * H, dx: pull.current.x, dy: pull.current.y };
+      }
     }
   });
   const take = (e: ThreeEvent<PointerEvent>) => {
     if (e.button !== 0) return;
-    e.stopPropagation();
-    const x = e.nativeEvent.clientX, y = e.nativeEvent.clientY, far = Math.min(230, window.innerWidth * 0.42), layer = top;
-    // Toward where it's joined, as it looks on the screen.
-    const fold = region.layers[layer].fold, facing = Math.cos(THREE.MathUtils.degToRad(turned)), side = (deg: number) => Math.sin(THREE.MathUtils.degToRad(deg)), wx = fold.kind === "round" ? facing * Math.sign(side(fold.to) - side(fold.from)) : -fold.along[0] * facing, wy = fold.kind === "round" ? 0 : fold.along[1];
+    e.stopPropagation(); onPoint(null);
+    const x = e.nativeEvent.clientX, y = e.nativeEvent.clientY, far = Math.min(200, window.innerWidth * 0.36), layer = top, way = pull.current.clone();
+    let moved = 0;
     held.current = { layer, p: 0 };
-    follow(e.nativeEvent, (m) => { held.current = { layer, p: Math.min(1, Math.max(0, ((m.clientX - x) * wx + (m.clientY - y) * wy + (wy ? 0 : Math.max(0, y - m.clientY) * 0.25)) / far)) }; }, () => {
+    follow(e.nativeEvent, (m, gone) => {
+      // It needn't be a straight pull: anything that isn't the wrong way counts.
+      const dx = m.clientX - x, dy = m.clientY - y, along = dx * way.x + dy * way.y;
+      moved = Math.max(moved, gone);
+      held.current = { layer, p: along < -0.35 * gone ? 0 : Math.min(1, Math.max(along, 0.7 * gone) / far) };
+    }, (kept) => {
       const p = held.current?.p ?? 0;
       held.current = null;
-      if (p > 0.45) onOpen(layer + 1);
+      // A short pull is enough, and so is a click: it goes the rest of the way by itself.
+      if (kept && (p > 0.2 || moved < 5)) onOpen(layer + 1);
     });
+  };
+  /** Pointing: the mouse lights what it's over; on a touch screen the first tap does, and a second goes closer. */
+  const point = (e: ThreeEvent<PointerEvent>) => { e.stopPropagation(); if (e.nativeEvent.pointerType === "touch" || sight.holding || held.current) return; const id = (e.object.userData.id as string | undefined) ?? null; if (id !== pointed) { onPoint(id); document.body.style.cursor = e.object.userData.pick ? "pointer" : ""; } };
+  const unpoint = (e: ThreeEvent<PointerEvent>) => { if (e.nativeEvent.pointerType !== "touch") { onPoint(null); document.body.style.cursor = ""; } };
+  const click = (e: ThreeEvent<MouseEvent>) => {
+    e.stopPropagation(); if (e.delta > 5) return;
+    const id = e.object.userData.id as string | undefined, pick = e.object.userData.pick as string | undefined, touch = (e.nativeEvent as PointerEvent).pointerType === "touch";
+    if (touch && look.view !== "places" && id && (tapped.current !== id || pointed !== id)) { tapped.current = id; return onPoint(id); }
+    if (!pick) return;
+    if (look.view === "places") onPlace(pick); else onPick(pick);
   };
 
   const geo = (id: string) => model!.geo.get(id);
@@ -172,26 +261,28 @@ export function Dissect({ model, at, region, look, zoomed, open, onOpen, work, o
     <group ref={spin} renderOrder={50}>
       {/* Every group says 50: a group inside starts over at 0, which would put it behind the backdrop. */}
       <mesh ref={behind} material={made.back} renderOrder={-10} frustumCulled={false} raycast={() => null}><planeGeometry args={[2, 2]} /></mesh>
+      {/* Close up, dragging beside the body moves the view too. */}
+      {zoomed && <mesh position={[0, 0, -1.4]} onPointerDown={(e) => { if (e.button === 0) { e.stopPropagation(); onPoint(null); lookByHand(e.nativeEvent); } }}><planeGeometry args={[9, 9]} /><meshBasicMaterial transparent opacity={0} depthWrite={false} colorWrite={false} /></mesh>}
+      <group ref={steel} renderOrder={50}><group renderOrder={50} matrixAutoUpdate={false} matrix={made.place}><group ref={deck} renderOrder={50}><Steel /></group></group></group>
       <group ref={fly} renderOrder={50}>
-        <group ref={steel} renderOrder={50}><group renderOrder={50} matrixAutoUpdate={false} matrix={made.place}><group ref={deck} renderOrder={50}><Steel /></group></group></group>
-        <group ref={skin} renderOrder={50} onPointerDown={(e) => { if (e.button === 0) { e.stopPropagation(); turnByHand(e.nativeEvent); } }}>
+        <group ref={skin} renderOrder={50}>
           <group renderOrder={50} matrixAutoUpdate={false} matrix={made.place}><Cadaver model={body} region={region} open={close && !!model} cut={open > 0} only={layers ? "body" : "outline"} pick={close || zoomed ? null : (id) => onRegion(id, regions.find((r) => r.id === id)!.name)} /></group>
         </group>
         {model && <group
           ref={inside}
           renderOrder={50}
-          onPointerDown={(e) => { if (e.button === 0) { e.stopPropagation(); turnByHand(e.nativeEvent); } }}
-          onClick={(e) => { e.stopPropagation(); const id = e.object.userData.pick as string | undefined; if (!id || e.delta > 5) return; if (look.view === "places") { if (id.startsWith("at ")) onPlace(id); } else onPick(id); }}
+          onPointerDown={(e) => { if (zoomed && e.button === 0) { e.stopPropagation(); lookByHand(e.nativeEvent); } }}
+          onPointerMove={point} onPointerOut={unpoint} onClick={click}
         >
-          {region.bones.map((k) => <mesh key={k} geometry={geo(k)} material={mat("bone", k)} />)}
-          {layers && region.under.map((k) => <mesh key={k} geometry={geo(k)} material={k.startsWith("deep") ? made.mats.muscle : k === "liver" || k === "artery" || k === "vein" ? made.mats[k] : made.mats.gut} />)}
+          {region.bones.map((k) => <mesh key={k} geometry={geo(k)} material={mat("bone", k)} userData={{ id: k }} />)}
+          {layers && region.under.map((k) => <mesh key={k} geometry={geo(k)} material={made.under.get(k)} userData={{ id: k }} />)}
           {layers && region.whole.map((k) => <mesh key={k} geometry={geo(k)} material={k.startsWith("skin") ? made.mats.skin : k.startsWith("at ") ? made.mats.tendon : made.mats.muscle} raycast={through} />)}
           {layers && colors && region.layers[top].muscle && !done && (() => { const m = region.muscles.find((x) => x.id === region.layers[top].muscle)!; return [...m.origin.map((id) => [id, "origin"] as const), ...m.insertion.map((id) => [id, "insertion"] as const)].map(([id, k]) => <mesh key={`${k} ${id}`} geometry={geo(id)} material={mat(k, id)} raycast={through} />); })()}
           {/* A folded layer is drawn where it went, but a click tests where it was: so it lets clicks through. */}
-          {layers && region.layers.map((l, i) => <mesh key={l.id} geometry={geo(l.part)} material={made.layer[i]} userData={{ pick: l.id }} raycast={i < open ? through : THREE.Mesh.prototype.raycast} />)}
-          {picked && <mesh geometry={geo(shapeOf(region.layers.find((l) => l.muscle === picked.id)!))} material={look.view === "alone" && look.through ? made.mats.faint : made.mats.muscle} renderOrder={2} />}
-          {picked && look.view === "alone" && look.ends && [...picked.origin.map((id) => [id, "origin"] as const), ...picked.insertion.map((id) => [id, "insertion"] as const)].map(([id, k]) => <mesh key={id} geometry={geo(id)} material={mat(k, id)} />)}
-          {look.view === "places" && region.places.map(({ id }) => <mesh key={id} geometry={geo(id)} material={look.chosen.includes(id) ? mat(look.origin ? "origin" : "insertion", id) : mat("place", id)} userData={{ pick: id }} onPointerOver={() => { document.body.style.cursor = "pointer"; }} onPointerOut={() => { document.body.style.cursor = ""; }} />)}
+          {layers && region.layers.map((l, i) => <mesh key={l.id} geometry={geo(l.part)} material={made.layer[i]} ref={(m) => { shapes.current[i] = m; }} userData={{ id: l.id, pick: l.muscle && l.id }} raycast={i < open ? through : THREE.Mesh.prototype.raycast} />)}
+          {picked && <mesh geometry={geo(shapeOf(region.layers.find((l) => l.muscle === picked.id)!))} material={look.view === "alone" && look.through ? made.mats.faint : made.mats.muscle} renderOrder={2} userData={{ id: region.layers[alone].id }} />}
+          {picked && look.view === "alone" && look.ends && [...picked.origin.map((id) => [id, "origin"] as const), ...picked.insertion.map((id) => [id, "insertion"] as const)].map(([id, k]) => <mesh key={id} geometry={geo(id)} material={mat(k, id)} userData={{ id }} />)}
+          {look.view === "places" && region.places.map(({ id }) => <mesh key={id} geometry={geo(id)} material={look.chosen.includes(id) ? mat(look.origin ? "origin" : "insertion", id) : mat("place", id)} userData={{ id, pick: id }} />)}
         {layers && close && !done && (
           <group ref={handle} renderOrder={50} onPointerDown={take} onPointerOver={() => { document.body.style.cursor = "grab"; }} onPointerOut={() => { document.body.style.cursor = ""; }}>
             <mesh renderOrder={8}><sphereGeometry args={[0.0085, 20, 14]} /><meshBasicMaterial color="#ffc24a" depthTest={false} transparent toneMapped={false} /></mesh>

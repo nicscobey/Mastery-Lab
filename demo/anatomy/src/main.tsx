@@ -22,7 +22,8 @@ import type { Look } from "./dissect";
 import { beat } from "./heart";
 import { Labels } from "./labels";
 import { useModel, type Part } from "./model";
-import { ABS, REGIONS } from "./regions";
+import { ABS, inSight, nameOf, REGIONS } from "./regions";
+import { bestView, move as moveView } from "./sight";
 import { AnatomyScene, type Frame, type Mode } from "./scene";
 
 // A demo for review, not part of the app: five things a virtual anatomy lab
@@ -36,15 +37,20 @@ const MODES: { id: Mode; name: string; short: string }[] = [
   { id: "name", name: "Name the part", short: "Name" },
 ];
 const CONTROLS: [string, string][] = [
-  ["Drag the table or the model, or Q and E", "Turn it"],
+  ["Drag beside or on the body, or arrow keys", "Look round it and over it (dissection table)"],
+  ["F", "Flip the body over (dissection table)"],
+  ["Point at a part, tap it, or Tab", "Light it and see its name (dissection table)"],
+  ["N and B", "Peel back the next layer, or lay it back (dissection table)"],
+  ["Drag the table or the model, or Q and E", "Turn it (the other activities)"],
   ["Click a part", "See its name and its job"],
-  ["Drag the gold handle", "Peel back a layer"],
+  ["Click or pull the gold handle", "Peel back a layer"],
   ["Drag an organ, or click its pad", "Put it in the body"],
   ["Drag the room, or arrow keys", "Look around"],
   ["Pinch or scroll, or + and −", "Step closer or back"],
-  ["0", "Look straight ahead again"],
-  ["Tab, then Enter", "Move between the pads and use one"],
+  ["0", "Back to the best view"],
+  ["Tab, then Enter", "Move between the parts or pads, and use one"],
   ["L", "Names on or off (dissection table)"],
+  ["D", "Dim the rest, on or off (dissection table)"],
   ["O", "Origin and insertion colors on or off (dissection table)"],
   ["1 to 5", "Go to an activity"],
   ["?", "This list"],
@@ -123,28 +129,36 @@ function App() {
   const [alone, setAloneMuscle] = useState<string | null>(null);
   const [labels, setLabels] = useState(true), [colors, setColors] = useState(false), [through, setThrough] = useState(false);
   const [practicing, setPracticing] = useState(false);
+  const [flip, setFlip] = useState<boolean | null>(null), [dim, setDim] = useState(true), [pointed, setPointed] = useState<string | null>(null);
   const [work, setWork] = useState<{ muscle: string; seq: number } | null>(null);
   const plays = useRef(0);
   const play = useCallback((muscle: string) => { plays.current += 1; setWork({ muscle, seq: plays.current }); }, []);
   const practice = usePractice(region, say, play);
-  const openTo = useCallback((n: number) => { setWork(null); setLayers((was) => { if (n > was) say(region.layers[n - 1].says, n === region.layers.length ? "excited" : "happy"); return n; }); }, [say, region]);
-  const goTo = (id: string) => { const r = REGIONS.find((x) => x.id === id)!; if (r !== region) { setRegion(r); setLayers(0); } setWork(null); setAloneMuscle(null); setPracticing(false); practice.stop(); faceFront(); setZoomed(true); say(r === region && layers ? "Back in. Your layers are how you left them." : r.hello); };
-  const wholeBody = () => { setZoomed(false); setWork(null); setAloneMuscle(null); setPracticing(false); practice.stop(); faceFront(); say("Here’s the whole body again. Choose where to look next."); };
-  const lookAt = useCallback((muscle: string) => { setWork(null); setAloneMuscle(muscle); setColors(true); }, []);
+  const openTo = useCallback((n: number) => { setWork(null); setFlip(null); setPointed(null); setLayers((was) => { if (n > was) say(region.layers[n - 1].says, n === region.layers.length ? "excited" : "happy"); return n; }); }, [say, region]);
+  const goTo = (id: string) => { const r = REGIONS.find((x) => x.id === id)!; if (r !== region) { setRegion(r); setLayers(0); } setFlip(null); setPointed(null); Object.assign(orbit.current, { yaw: 0, pitch: 0 }); setWork(null); setAloneMuscle(null); setPracticing(false); practice.stop(); faceFront(); setZoomed(true); say(r === region && layers ? "Back in. Your layers are how you left them." : r.hello); };
+  const wholeBody = () => { setFlip(null); setPointed(null); setZoomed(false); setWork(null); setAloneMuscle(null); setPracticing(false); practice.stop(); faceFront(); say("Here’s the whole body again. Choose where to look next."); };
+  const lookAt = useCallback((muscle: string) => { setWork(null); setFlip(null); setPointed(null); setAloneMuscle(muscle); setColors(true); }, []);
   // It starts with the whole body on the table. Choosing a region goes in: the room fades out and that part fills the screen.
   const [zoomed, setZoomed] = useState(false);
   const look = useMemo<Look>(() => (practicing ? practice.look ?? { view: "layers" } : alone ? { view: "alone", muscle: alone, ends: colors, through } : { view: "layers" }), [practicing, practice.look, alone, colors, through]);
   /** Names and colors would give a question's answer away: off until it's answered. */
   const asking_ = practicing && !!practice.ask && !practice.done;
+  /** The back is up now: turned over by the student, or because the layer is on it. */
+  const facing = alone ? region.layers.find((l) => l.muscle === alone) : practicing ? (practice.ask && practice.ask.skill !== "origin" && practice.ask.skill !== "insertion" ? region.layers.find((l) => l.muscle === practice.ask!.muscle) : undefined) : region.layers[Math.min(layers, region.layers.length - 1)];
+  const backUp = flip ?? (zoomed && facing?.turn === 180);
+  const turnOver = useCallback(() => { setPointed(null); setFlip(!backUp); }, [backUp]);
+  // A new question starts from its own best view.
+  const [seen, setSeen] = useState(""), asked = `${practicing} ${practice.at}`;
+  if (seen !== asked) { setSeen(asked); setFlip(null); setPointed(null); }
 
   const go = useCallback((m: Mode) => {
     setMode(m);
-    setAsking(null); setZoomed(false); setWork(null); setAloneMuscle(null); setPracticing(false);
+    setAsking(null); setZoomed(false); setFlip(null); setPointed(null); setWork(null); setAloneMuscle(null); setPracticing(false);
     history.replaceState(null, "", `#${m}`);
     faceFront();
     orbit.current = Object.assign(orbit.current, { yaw: 0, pitch: 0, zoom: ZOOM[m] });
     say(
-      m === "dissect" ? "This is the dissection table. In a real lab, someone gave their body so that others could learn, so we work with care. Click a part of the body to go in."
+      m === "dissect" ? "This is the dissection table. In a real lab, someone gave their body so that others could learn, so we work with care. Click a part of the body to go in. Drag to look round it."
         : m === "explore" ? "This is a body in layers. Click any part to see its name and what it does. Drag the table to look from behind."
         : m === "build" ? "Someone took this body apart! Drag each organ to where it belongs. Or click its pad and tell me where it goes."
         : m === "heart" ? "Here’s a heart, opened up. Blue blood is on its way to the lungs. Red blood has been there, and goes out to the body."
@@ -198,11 +212,27 @@ function App() {
         if (i >= 0 && i < list.length) { e.preventDefault(); picks.focus(list[i]); } else picks.focus(null);
         return;
       }
+      if (mode === "dissect" && zoomed && !practicing && t === lab.current && (e.key === "Tab" || (e.key === "Enter" && pointed))) {
+        if (e.key === "Enter") { const m = region.layers.find((l) => l.id === pointed)?.muscle; if (m && !alone) { e.preventDefault(); lookAt(m); } return; }
+        const list = alone ? [] : inSight(region, layers), i = (pointed ? list.indexOf(pointed) : e.shiftKey ? list.length : -1) + (e.shiftKey ? -1 : 1);
+        if (i >= 0 && i < list.length) { e.preventDefault(); setPointed(list[i]); } else setPointed(null);
+        return;
+      }
       if (e.key === "Enter" && picks.getState().focused && t === lab.current) { e.preventDefault(); return picks.activate(picks.getState().focused!); }
       if (/^[1-5]$/.test(e.key)) return go(MODES[Number(e.key) - 1].id);
       if (mode === "dissect" && !practicing && /^l$/i.test(e.key)) return setLabels((v) => !v);
       if (mode === "dissect" && !practicing && /^o$/i.test(e.key)) return setColors((v) => !v);
       if (e.key === "?") return setHelp((h) => !h);
+      if (mode === "dissect" && /^f$/i.test(e.key)) return turnOver();
+      if (mode === "dissect" && zoomed && !practicing && /^d$/i.test(e.key)) return setDim((v) => !v);
+      if (mode === "dissect" && zoomed && !practicing && !alone && /^n$/i.test(e.key)) { if (layers < region.layers.length) openTo(layers + 1); return; }
+      if (mode === "dissect" && zoomed && !practicing && !alone && /^b$/i.test(e.key)) { if (layers) openTo(layers - 1); return; }
+      if (mode === "dissect" && e.key === "0") { bestView(); setFlip(null); }
+      if (mode === "dissect" && zoomed) {
+        const by = ({ ArrowLeft: [0.16, 0], ArrowRight: [-0.16, 0], ArrowUp: [0, 0.12], ArrowDown: [0, -0.12], q: [0.16, 0], e: [-0.16, 0] } as Record<string, [number, number]>)[e.key.length === 1 ? e.key.toLowerCase() : e.key];
+        if (by && !t.closest("[role=dialog]")) { e.preventDefault(); return moveView(...by); }
+      }
+      if (mode === "dissect" && /^[qe]$/i.test(e.key)) { Object.assign(orbit.current, clampOrbit(hologramLimits("viewer"), { ...orbit.current, yaw: orbit.current.yaw + (e.key.toLowerCase() === "q" ? -0.2 : 0.2) })); return; }
       if (/^[qe]$/i.test(e.key)) return nudge(e.key.toLowerCase() === "q" ? -1 : 1, still());
       if (e.key === "0") faceFront();
       const o = orbit.current;
@@ -211,7 +241,7 @@ function App() {
     };
     window.addEventListener("keydown", key);
     return () => window.removeEventListener("keydown", key);
-  }, [started, go, mode, practicing]);
+  }, [started, go, mode, practicing, zoomed, pointed, region, layers, alone, openTo, lookAt, turnOver]);
 
   const targets = useMemo(() => {
     const l = mode === "build" ? (TRAYS[tray] ?? []) : [];
@@ -233,7 +263,7 @@ function App() {
           {body.model && (
             <AnatomyScene
               on={started} mode={mode} body={body.model} heart={heart.model} close={close.model} cadaver={cadaver.model}
-              dissect={{ labels: labels && !asking_, colors, regions: REGIONS, onRegion: goTo, region, look, zoomed, open: layers, onOpen: openTo, work, onPick: (id) => { const m = region.layers.find((l) => l.id === id)?.muscle; if (m) lookAt(m); }, onPlace: practice.placed }}
+              dissect={{ flip, dim, pointed, onPoint: setPointed, naming: !asking_, labels: labels && !asking_, colors, regions: REGIONS, onRegion: goTo, region, look, zoomed, open: layers, onOpen: openTo, work, onPick: (id) => { const m = region.layers.find((l) => l.id === id)?.muscle; if (m) lookAt(m); }, onPlace: practice.placed }}
               explore={{ on, skin, picked, alone: faded, frame, pick, hover: (p) => setHovered(p ? (p.key ?? p.name) : null) }}
               build={{ placed, tray, try: attempt }}
               beat={{ inside, words: inside }}
@@ -254,7 +284,14 @@ function App() {
             </button>
           ))}
         </nav>
-        {started && mode === "dissect" && zoomed && <button type="button" className={`${secondaryButtonClass} absolute top-20 left-3 z-40 sm:top-3`} onClick={wholeBody}>Whole body</button>}
+        {started && mode === "dissect" && (
+          <div className="absolute top-20 left-3 z-40 flex gap-2 sm:top-3 lg:max-w-[30rem]" role="group" aria-label="The view">
+            {zoomed && <button type="button" className={`${secondaryButtonClass} max-sm:px-2.5 max-sm:text-sm`} onClick={wholeBody}>Whole body</button>}
+            <button type="button" title="Press F" className={`${secondaryButtonClass} max-sm:px-2.5 max-sm:text-sm`} onClick={turnOver}>Flip the body</button>
+            {zoomed && <button type="button" title="Press 0" className={`${secondaryButtonClass} max-sm:px-2.5 max-sm:text-sm`} onClick={() => { bestView(); setFlip(null); }}>Best view</button>}
+          </div>
+        )}
+        {started && mode === "dissect" && <p className="sr-only" role="status" data-testid="pointed">{pointed && !asking_ ? nameOf(region, pointed) : ""}</p>}
         <div className="absolute top-3 right-3 z-50">
           <LabMenu graphics={graphics} quality={quality} onGraphics={choose} channel={channel} onChannel={setChannel} items={(close) => (
             <p className="text-xs leading-snug text-slate-600" data-testid="credit-line">
@@ -268,7 +305,7 @@ function App() {
           <section aria-label={MODES.find((m) => m.id === mode)!.name} data-testid="live-controls" className="absolute z-30 overflow-auto rounded-2xl bg-[#0b1a28]/95 p-4 text-[#dff1f8] shadow-xl ring-1 ring-[#24516c] max-sm:inset-x-2 max-sm:bottom-2 max-sm:h-[36%] sm:top-20 sm:right-3 sm:max-h-[calc(100%-6rem)] sm:w-[340px]">
             {mode === "dissect" && (
               !zoomed ? <BodyCard onRegion={goTo} /> : <>
-                {!practicing && <Show labels={labels} onLabels={() => setLabels((v) => !v)} colors={colors} onColors={() => setColors((v) => !v)} {...(alone ? { through, onThrough: () => setThrough((v) => !v) } : {})} />}
+                {!practicing && <Show labels={labels} onLabels={() => setLabels((v) => !v)} colors={colors} onColors={() => setColors((v) => !v)} {...(alone ? { through, onThrough: () => setThrough((v) => !v) } : { dim, onDim: () => setDim((v) => !v) })} />}
                 {practicing ? <PracticeCard region={region} p={practice} onBack={() => { setPracticing(false); setWork(null); }} />
                 : alone ? <MuscleCard m={region.muscles.find((m) => m.id === alone)!} onWork={() => play(alone)} onBack={() => { setAloneMuscle(null); setWork(null); }} />
                 : <LayersCard region={region} open={layers} onOpen={openTo} onLook={lookAt} onPractice={() => setPracticing(true)} onBody={wholeBody} say={say} />}</>

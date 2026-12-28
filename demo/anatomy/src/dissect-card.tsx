@@ -17,12 +17,13 @@ type Say = (t: string, m?: Mood) => void;
 
 /** One muscle: what it's called, what it does, where it starts and ends. */
 /** What to show over the model: the same switches wherever the student is. */
-export function Show({ labels, onLabels, colors, onColors, through, onThrough }: { labels: boolean; onLabels: () => void; colors: boolean; onColors: () => void; through?: boolean; onThrough?: () => void }) {
+export function Show({ labels, onLabels, colors, onColors, through, onThrough, dim, onDim }: { labels: boolean; onLabels: () => void; colors: boolean; onColors: () => void; through?: boolean; onThrough?: () => void; dim?: boolean; onDim?: () => void }) {
   return (
     <div className="mb-3 border-b border-[#24516c] pb-3">
       <div className="flex flex-wrap gap-2" role="group" aria-label="Show">
         <button type="button" aria-pressed={labels} className={labels ? lit : quiet} title="Press L" onClick={onLabels}>Labels</button>
         <button type="button" aria-pressed={colors} className={colors ? lit : quiet} title="Press O" onClick={onColors}>Origin and insertion</button>
+        {onDim && <button type="button" aria-pressed={dim} className={dim ? lit : quiet} title="Press D" onClick={onDim}>Dim the rest</button>}
         {onThrough && <button type="button" aria-pressed={through} className={through ? lit : quiet} onClick={onThrough}>See through</button>}
       </div>
       {colors && <p className="mt-2 flex flex-wrap gap-x-4 text-sm"><span className="flex items-center gap-2"><Dot c="#ff4a3d" />Origin</span><span className="flex items-center gap-2"><Dot c="#3f8bff" />Insertion</span></p>}
@@ -56,10 +57,10 @@ export function LayersCard({ region, open, onOpen, onLook, onPractice, onBody, s
       <button type="button" className={`${link} -ml-3`} onClick={onBody}>‹ Back to the whole body</button>
       <p className="text-sm text-[#a9cddd]">{region.name}</p>
       <h2 className="text-xl font-bold text-white">{next ? "Peel back the layers" : "Every layer is open"}</h2>
-      <p className="mt-1 text-[15px] leading-snug">{next ? "Drag the gold handle, or use the button." : region.bottom}</p>
+      <p className="mt-1 text-[15px] leading-snug">{next ? "Click the gold handle, or pull it the way the arrow points. The next layer to come off is in full color." : region.bottom}</p>
       <div className="mt-3 flex flex-wrap gap-2">
-        {next && <button type="button" className={primaryButtonClass} onClick={() => onOpen(open + 1)}>Peel back: {next.name.toLowerCase()}</button>}
-        {open > 0 && <button type="button" className={quiet} onClick={() => onOpen(open - 1)}>Lay it back</button>}
+        {next && <button type="button" title="Press N" className={primaryButtonClass} onClick={() => onOpen(open + 1)}>Peel back: {next.name.toLowerCase()}</button>}
+        {open > 0 && <button type="button" title="Press B" className={quiet} onClick={() => onOpen(open - 1)}>Lay it back</button>}
       </div>
       {check && <QuickCheck key={`${region.id} ${open}`} check={check} say={say} />}
       <p className="mt-4 text-sm font-semibold">Layers, from the outside in</p>
@@ -216,7 +217,7 @@ export function PracticeCard({ region, p, onBack }: { region: Region; p: ReturnT
           {ask.skill === "action" && <div className="mt-1 grid gap-2">{actions.map((x) => <button key={x.id} type="button" data-answer={x.id} className={`${quiet} text-left`} onClick={() => p.acted(x.id)}>{x.action}</button>)}</div>}
           {(ask.skill === "origin" || ask.skill === "insertion") && (
             <>
-              <p className="text-[15px]">Click a gold place on the bones, or choose it here. If it has more than one, any of them counts.{region.back ? " Drag the body to see its back." : ""}</p>
+              <p className="text-[15px]">Click a gold place on the bones, or choose it here. If it has more than one, any of them counts.{region.back ? " “Flip the body” shows its back." : ""}</p>
               <div className="mt-2 flex flex-wrap gap-2">{region.places.map((x) => <button key={x.id} type="button" data-answer={x.id} className={quiet} onClick={() => p.placed(x.id)}>{x.name}</button>)}</div>
             </>
           )}

@@ -3,7 +3,8 @@ import { useEffect, useMemo, useState } from "react";
 import * as THREE from "three";
 import type { Model } from "./model";
 import type { Region } from "./regions";
-import { glow, outline, showInside, tissue } from "./tissue";
+import { useFrame } from "@react-three/fiber";
+import { attend, glow, outline, showInside, tissue } from "./tissue";
 
 // The whole body, lying on a steel table. It's what a student sees first, and
 // what stays round every region: only that region's own piece of skin is taken
@@ -39,17 +40,19 @@ export function Cadaver({ model, region, open, cut, only, pick }: {
   // The cloth and the skin stay put while a muscle moves the bones.
   useEffect(() => { for (const m of [made.body, made.lit, made.cloth]) (m.uniforms.uMoves.value as THREE.Vector2).set(0, 0); }, [made]);
   const line = only === "outline";
+  // Close up, the rest of the body goes quiet.
+  useFrame((_, dt) => { for (const m of [made.body, made.cloth]) attend(m, pick ? 0 : 0.5, 0, 1 - Math.exp(-Math.min(dt, 0.05) * 3)); });
   return (
     <group renderOrder={50} position={MIDDLE} scale={PACKED}>
       {model.parts.map((p) => {
-        if (p.id.startsWith("cloth")) return line ? null : <mesh key={p.id} geometry={model.geo.get(p.id)} material={made.cloth} />;
+        if (p.id.startsWith("cloth")) return line ? null : <mesh key={p.id} geometry={model.geo.get(p.id)} material={made.cloth} raycast={() => null} />;
         const of = p.key?.split(" ") ?? [], mine = of.includes(region.id);
         if (open && mine && !line) return null;
         const chosen = pick && p.key;
         return (
           <mesh
             key={p.id} geometry={model.geo.get(p.id)} material={line ? made.line : pick && over && of.includes(over) ? made.lit : made.body} renderOrder={line ? 3 : 0}
-            raycast={line ? () => null : THREE.Mesh.prototype.raycast}
+            raycast={line || !pick ? () => null : THREE.Mesh.prototype.raycast}
             {...(chosen ? {
               onClick: (e: ThreeEvent<MouseEvent>) => { if (e.delta > 5) return; e.stopPropagation(); document.body.style.cursor = ""; setOver(null); pick(of[0]); },
               onPointerOver: () => { setOver(of[0]); document.body.style.cursor = "pointer"; },
