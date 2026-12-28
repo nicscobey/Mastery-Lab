@@ -351,3 +351,51 @@ test("13. an earlier year's closed class: Find says which year, and Materials on
   await expect(page.getByRole("navigation", { name: "Breadcrumb" }).filter({ visible: true })).toContainText("Materials");
   await expect(page.getByTestId("unit-box").filter({ visible: true })).toHaveCount(0);
 });
+
+test("14. See as a student on work in a hidden unit says why it can't open", async () => {
+  await page.goto(url("/materials"));
+  await rowMenu("Mole conversions practice", "Move to another unit…");
+  const box = page.getByTestId("move-to");
+  await box.getByLabel(/^Where does/).selectOption({ label: "Unit 5: Chemical Reactions" });
+  await box.getByRole("button", { name: "Move", exact: true }).click();
+  await expect(row("Mole conversions practice")).toContainText("Unit 5 is hidden");
+  for (const title of ["Mole conversions practice", "Reactions packet"]) {
+    await page.goto(url("/materials"));
+    await row(title).getByRole("link", { name: title }).click();
+    await expect(page).not.toHaveURL(/\/materials/);
+    await page.getByTestId("see-as-student").filter({ visible: true }).click();
+    await expect(page.getByTestId("see-as-student-error").filter({ visible: true })).toHaveText("Students can’t see this: its unit, “Unit 5: Chemical Reactions”, is hidden. Show the unit first.");
+    await expect(page.getByTestId("student-view-bar")).toHaveCount(0);
+  }
+});
+
+test("15. a practice and its skill archived together, and brought back together, whichever is first in the list", async () => {
+  // Not assigned: a skill a period is practicing stays.
+  const list = `/classes/${c.otherId}/materials`;
+  const both = ["Molar forces", "Molar forces practice"];
+  const listed = (n: number) => expect.poll(async () => (await names()).filter((x) => both.includes(x)).length).toBe(n);
+  const tick = async () => {
+    await page.getByRole("button", { name: "Select", exact: true }).filter({ visible: true }).click();
+    for (const title of both) await page.getByLabel(`Select ${title}`, { exact: true }).filter({ visible: true }).check();
+    return page.getByRole("region", { name: "Selected things" });
+  };
+  const order = async (direction: "ascending" | "descending") => {
+    const heading = page.getByRole("columnheader", { name: "Name" });
+    await expect(async () => {
+      if ((await heading.getAttribute("aria-sort")) !== direction) await page.getByRole("button", { name: "Name", exact: true }).click();
+      await expect(heading).toHaveAttribute("aria-sort", direction, { timeout: 1_000 });
+    }).toPass();
+  };
+  await page.goto(list);
+  await order("ascending"); // the skill first
+  await (await tick()).getByRole("button", { name: "Archive", exact: true }).click();
+  await acceptConfirm(page);
+  await listed(0);
+
+  await page.goto(`${list}?show=archived`);
+  await order("descending"); // the practice first
+  await (await tick()).getByRole("button", { name: "Bring back", exact: true }).click();
+  await listed(0);
+  await page.goto(list);
+  await listed(2);
+});
