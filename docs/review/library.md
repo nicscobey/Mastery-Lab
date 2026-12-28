@@ -20,10 +20,12 @@ scoring change.** The app can go live by itself, and going back is safe.
   gets gas laws; Add recovers when the unit was deleted; Undo ends right when its answer
   is lost; two pages adding at the same moment add it once.
 
-## Practice with each lesson (not live)
+## Practice with each lesson
+
+**Live since Dec 27, 2026** (`eb81220c`).
 
 Branch `claude/library-practice`, on `main` (`ee40a96b`). How: `docs/library-design.md` §6.
-**Needs Nic's yes to the questions, and to going live.**
+Nic said yes to the questions on Dec 27.
 
 - Mole ratios and Balancing equations each come with practice: 4 skills and 58
   questions, and 5 skills and 115. Ticked when the lesson is added.
