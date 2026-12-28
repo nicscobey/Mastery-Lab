@@ -1027,7 +1027,7 @@ function Sitting({
                 </button>
               </div>
             ) : (
-              <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_12rem]">
+              <div className="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,1fr)_12rem]">
                 {oneAtATime ? (
                   <div className="space-y-4">
                     {paper[position - 1]?.passage && (

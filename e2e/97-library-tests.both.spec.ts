@@ -1,7 +1,9 @@
 import { expect, test, type Browser, type Page, type Route } from "@playwright/test";
 import { unit } from "./helpers";
+import { localSupabase } from "./local-supabase.mjs";
 import { seedMaterialsClass, type MaterialsClass } from "./materials-seed";
 import { seed } from "./seed-data";
+import { withTriggersOff } from "./triggers-off.mjs";
 
 // Test drafts from the library (docs/library-design.md §8; docs/review/library.md):
 // found by "test", added as a draft or into one the teacher has started, then
@@ -231,4 +233,55 @@ test("6. into a test the teacher has started: theirs stay as they were, and it c
   await see("picked-good").first().click();
   await expect(see("picked-questions")).toHaveCount(0);
   await expect(see("test-item").first()).toBeVisible();
+});
+
+test("7. on a phone, a wide table in a question scrolls by itself wherever it's shown", async ({ browser, browserName }) => {
+  const w = await seedMaterialsClass(`m97w-${browserName}`);
+  process.env.DATABASE_URL = localSupabase().dbUrl;
+  const { Session } = await import("../supabase/tests/lib/db.mjs");
+  const s = await Session.open(`wide-tables-${browserName}`);
+  const one = async (sql: string, params: unknown[]) => (await s.owner(sql, params))[0];
+  const { id: t } = await one("select id from auth.users where email = $1", [w.teacherEmail]);
+  const kid = await one("select u.id, u.email, e.class_id as period from public.class_enrollments e join auth.users u on u.id = e.student_id join public.classes k on k.id = e.class_id where k.course_id = $1 and e.status = 'active' and u.email like 'avery%' limit 1", [w.courseId]);
+  const as_ = async (uid: string, call: string, params: unknown[]) => (await s.as(uid, `select public.${call} as r`, params))[0].r;
+  const practice = await one("select review_id as id from public.activities where id = $1", [await as_(t, "add_library_practice($1, null, 'practice-mole-ratios')", [w.courseId])]);
+  const quiz = await one("select assessment_id as id from public.activities where id = $1", [await as_(t, "add_library_test($1, null, 'test-mole-ratios', null)", [w.courseId])]);
+  const wide = "Al₂(SO₄)₃·18H₂O";
+  const row = (tag: string) => `<tr>${Array.from({ length: 4 }, () => `<${tag}><p>${wide}</p></${tag}>`).join("")}</tr>`;
+  await withTriggersOff(s, ["questions"], () => s.query("update public.questions set prompt_html = $2 where teacher_id = $1 and answer_type = 'choice'", [t, `<p>Which one?</p><table><tbody>${row("th")}${row("td")}</tbody></table>`]));
+  await s.owner("update public.assessment_items i set position = i.position + 1000 where i.assessment_id = $1", [quiz.id]);
+  await s.owner("update public.assessment_items i set position = x.n from (select i.id, row_number() over (order by q.answer_type <> 'choice', i.position) as n from public.assessment_items i join public.questions q on q.id = i.question_id where i.assessment_id = $1) x where x.id = i.id", [quiz.id]);
+  await as_(t, "confirm_library_questions($1, array(select i.question_id from public.assessment_items i where i.assessment_id = $1))", [quiz.id]);
+  await as_(t, "save_assessment_settings($1, $2::jsonb)", [quiz.id, JSON.stringify({ show_answers: true })]);
+  await as_(t, "publish_test($1)", [quiz.id]);
+  const assigned = await as_(t, "assign_test($1, $2, now() - interval '1 hour', now() + interval '1 day', true, '{}', 'on_submit', true)", [quiz.id, kid.period]);
+  const { attempt_id: attempt } = await as_(kid.id, "start_assessment_attempt($1, null)", [assigned]);
+  await as_(kid.id, "submit_assessment_attempt($1)", [attempt]);
+  await as_(t, "close_test_period_now($1)", [assigned]);
+  await s.close();
+
+  const scrolls = async (p: Page, where: string) => {
+    const table = p.locator("table").filter({ hasText: wide, visible: true }).first();
+    await expect(table, where).toBeVisible();
+    const r = await table.evaluate((x) => ({ right: x.getBoundingClientRect().right, inside: x.scrollWidth > x.clientWidth, screen: innerWidth }));
+    expect(r.right, `${where}: ${JSON.stringify(r)}`).toBeLessThanOrEqual(r.screen);
+    expect(r.inside, where).toBe(true);
+    await p.screenshot({ path: `test-results/library-wide-${where.replace(/\W+/g, "-")}.png` });
+  };
+  const teacher = await as(browser, w.teacherEmail);
+  await teacher.setViewportSize({ width: 390, height: 844 });
+  for (const [where, address] of [["test preview", `/classes/${w.courseId}/tests/${quiz.id}/preview`], ["practice preview", `/classes/${w.courseId}/practice/${practice.id}/preview`], ["student's answers", `/classes/${w.courseId}/tests/${quiz.id}/attempts/${attempt}`]]) {
+    await teacher.goto(address);
+    const start = button(/^Start/, teacher).first();
+    const table = teacher.locator("table").filter({ hasText: wide, visible: true }).first();
+    await expect(start.or(table).first()).toBeVisible();
+    if (!(await table.isVisible())) await start.click();
+    await scrolls(teacher, where);
+  }
+  await teacher.context().close();
+  const student = await as(browser, kid.email);
+  await student.setViewportSize({ width: 390, height: 844 });
+  await student.goto(`/tests/${assigned}`);
+  await scrolls(student, "student's results");
+  await student.context().close();
 });
