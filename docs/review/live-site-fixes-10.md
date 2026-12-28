@@ -34,8 +34,18 @@ Smaller:
 11. **Lessons in a short window:** the button that goes on could be half under the voice bar. It
     now scrolls into view, with the answer above it when both fit.
 
-Left alone: if the lab can't reach the server at the moment it's opened, it still runs unsaved,
+Left alone: if a signed-in student's lab can't reach the server at the moment it's opened, it still runs unsaved,
 with a note saying so (`docs/lab-attempts-design.md`).
+
+Added after the retest:
+
+12. **Closing or reloading a lesson with unsaved work** asked nothing, and the work was lost. The
+    browser now asks first, as it does in a lab.
+13. **A lab opened after the student's sign-in had ended** said "Loading the 3D lab…" for good.
+    The labs' own files (the room's lighting numbers, the gloves) now load without a sign-in, and
+    the lab asks the student to sign in, then opens their work. "Not now" runs it unsaved, with the note.
+14. **A lesson's last explanation, signed out,** said to check the connection. It asks them to
+    sign in, then sends it.
 
 ## Checked
 
@@ -51,3 +61,4 @@ with a note saying so (`docs/lab-attempts-design.md`).
 3. Titrate one drop at a time. Closed while colorless, Salty says nothing; the first pink drop
    gets "Spot on".
 4. Start a lesson, press X, and its page offers "Pick up where you left off".
+5. In a lesson, turn Wi-Fi off, press a tool, and reload the page: the browser asks before leaving.

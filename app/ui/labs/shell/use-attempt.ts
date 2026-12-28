@@ -5,6 +5,7 @@ import { useWho } from "@/app/ui/use-who";
 import type { AttemptError, HandIn } from "@/lib/labs/core/attempt-server";
 import { createAttemptSync, type AttemptSync, type SyncSnapshot, type SyncStatus } from "./attempt-sync";
 import type { SaveNoteKind } from "./save-note";
+import { isSignedOut } from "./signed-out";
 
 /**
  * Saving a student's attempt, the same in every lab
@@ -23,6 +24,8 @@ export function useAttempt({ saves, events, atOnce }: { saves: boolean; events: 
   // Their sign-in ended: the sign-in box opens once; closed, the note beside the Menu opens it again.
   const [asking, setAsking] = useState(false);
   const who = useWho(saves);
+  // Signed out as the lab opened: it waits for the sign-in box, then opens (or, closed, runs unsaved).
+  const waiting = useRef<{ again: () => void; local: () => void } | null>(null);
   const onStatus = (s: SyncStatus) => {
     setStatus(s);
     setAsking(s === "signed-out");
@@ -72,8 +75,22 @@ export function useAttempt({ saves, events, atOnce }: { saves: boolean; events: 
     setConnecting(true);
     syncRef.current?.stop();
     syncRef.current = null;
-    const r = await request().catch(() => ({ error: "unavailable" as const }));
+    const failed: AttemptError = { error: "unavailable" };
+    // Signed out, an action can come back with nothing at all.
+    const r = (await request().catch(() => failed)) ?? failed;
     if ("error" in r) {
+      if (r.error === "unavailable" && (await isSignedOut())) {
+        waiting.current = {
+          again: () => void begin(request, onSaved, onLocal),
+          local: () => {
+            setNote("unsaved");
+            onLocal();
+            setConnecting(false);
+          },
+        };
+        setAsking(true);
+        return;
+      }
       setNote(r.error === "not_student" ? "preview" : "unsaved");
       onLocal();
     } else {
@@ -147,9 +164,15 @@ export function useAttempt({ saves, events, atOnce }: { saves: boolean; events: 
     asking,
     who,
     ask: () => setAsking(true),
-    close: () => setAsking(false),
+    close: () => {
+      setAsking(false);
+      waiting.current?.local();
+      waiting.current = null;
+    },
     done: () => {
       setAsking(false);
+      waiting.current?.again();
+      waiting.current = null;
       void syncRef.current?.saveNow();
     },
   };
