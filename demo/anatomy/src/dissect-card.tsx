@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { primaryButtonClass } from "@/app/ui/form-styles";
 import type { Look } from "./dissect";
-import { REGIONS, type Muscle, type Region } from "./regions";
+import { REGIONS, type Check, type Muscle, type Region } from "./regions";
 import { near } from "./content";
 
 // The dissection table's card: peel the layers, look at one muscle, and
@@ -16,7 +16,21 @@ export type Mood = "happy" | "worried" | "excited" | "thinking";
 type Say = (t: string, m?: Mood) => void;
 
 /** One muscle: what it's called, what it does, where it starts and ends. */
-export function MuscleCard({ m, ends, onEnds, onWork, onBack }: { m: Muscle; ends: boolean; onEnds: () => void; onWork: () => void; onBack: () => void }) {
+/** What to show over the model: the same switches wherever the student is. */
+export function Show({ labels, onLabels, colors, onColors, through, onThrough }: { labels: boolean; onLabels: () => void; colors: boolean; onColors: () => void; through?: boolean; onThrough?: () => void }) {
+  return (
+    <div className="mb-3 border-b border-[#24516c] pb-3">
+      <div className="flex flex-wrap gap-2" role="group" aria-label="Show">
+        <button type="button" aria-pressed={labels} className={labels ? lit : quiet} title="Press L" onClick={onLabels}>Labels</button>
+        <button type="button" aria-pressed={colors} className={colors ? lit : quiet} title="Press O" onClick={onColors}>Origin and insertion</button>
+        {onThrough && <button type="button" aria-pressed={through} className={through ? lit : quiet} onClick={onThrough}>See through</button>}
+      </div>
+      {colors && <p className="mt-2 flex flex-wrap gap-x-4 text-sm"><span className="flex items-center gap-2"><Dot c="#ff4a3d" />Origin</span><span className="flex items-center gap-2"><Dot c="#3f8bff" />Insertion</span></p>}
+    </div>
+  );
+}
+
+export function MuscleCard({ m, onWork, onBack }: { m: Muscle; onWork: () => void; onBack: () => void }) {
   return (
     <div data-testid="muscle-card">
       <button type="button" className={`${link} -ml-3`} onClick={onBack}>‹ Back to the layers</button>
@@ -29,24 +43,25 @@ export function MuscleCard({ m, ends, onEnds, onWork, onBack }: { m: Muscle; end
       </dl>
       <div className="mt-3 flex flex-wrap gap-2">
         <button type="button" className={quiet} onClick={onWork}>Watch it work</button>
-        <button type="button" aria-pressed={ends} className={ends ? lit : quiet} onClick={onEnds}>Show where it attaches</button>
       </div>
     </div>
   );
 }
 const Dot = ({ c }: { c: string }) => <span aria-hidden className="inline-block h-3 w-3 shrink-0 rounded-full" style={{ background: c }} />;
 
-export function LayersCard({ region, open, onOpen, onLook, onPractice, onRegion }: { region: Region; onRegion: (id: string) => void; open: number; onOpen: (n: number) => void; onLook: (muscle: string) => void; onPractice: () => void }) {
-  const next = region.layers[open];
+export function LayersCard({ region, open, onOpen, onLook, onPractice, onBody, say }: { region: Region; onBody: () => void; say: Say; open: number; onOpen: (n: number) => void; onLook: (muscle: string) => void; onPractice: () => void }) {
+  const next = region.layers[open], check = open > 0 ? region.layers[open - 1].check : undefined;
   return (
     <div>
-      <div className="mb-3 flex gap-2" role="group" aria-label="Region">{REGIONS.map((r) => <button key={r.id} type="button" aria-pressed={r.id === region.id} className={r.id === region.id ? lit : quiet} onClick={() => onRegion(r.id)}>{r.name}</button>)}</div>
+      <button type="button" className={`${link} -ml-3`} onClick={onBody}>‹ Back to the whole body</button>
+      <p className="text-sm text-[#a9cddd]">{region.name}</p>
       <h2 className="text-xl font-bold text-white">{next ? "Peel back the layers" : "Every layer is open"}</h2>
       <p className="mt-1 text-[15px] leading-snug">{next ? "Drag the gold handle, or use the button." : region.bottom}</p>
       <div className="mt-3 flex flex-wrap gap-2">
         {next && <button type="button" className={primaryButtonClass} onClick={() => onOpen(open + 1)}>Peel back: {next.name.toLowerCase()}</button>}
         {open > 0 && <button type="button" className={quiet} onClick={() => onOpen(open - 1)}>Lay it back</button>}
       </div>
+      {check && <QuickCheck key={`${region.id} ${open}`} check={check} say={say} />}
       <p className="mt-4 text-sm font-semibold">Layers, from the outside in</p>
       <ol className="mt-1 grid gap-1.5">
         {region.layers.map((l, i) => (
@@ -57,6 +72,38 @@ export function LayersCard({ region, open, onOpen, onLook, onPractice, onRegion 
         ))}
       </ol>
       <button type="button" className={`${quiet} mt-3 w-full`} onClick={onPractice}>Practice these muscles</button>
+    </div>
+  );
+}
+
+/** One quick question on the way. It never stands in the way: the next layer can be peeled without it. */
+const answered = new Set<string>();
+function QuickCheck({ check, say }: { check: Check; say: Say }) {
+  const [wrong, setWrong] = useState<string[]>([]), [done, setDone] = useState(() => answered.has(check.ask));
+  const order = useMemo(() => [...check.choices].sort((a, b) => a.localeCompare(b)), [check]);
+  const right = check.choices[0];
+  const choose = (c: string) => {
+    if (c !== right && !wrong.length) { setWrong([c]); return say(`Not quite. ${check.clue}`, "worried"); }
+    answered.add(check.ask); setDone(true);
+    say(c === right ? check.right : check.right.replace("Right!", `It’s “${right.toLowerCase()}”.`), c === right ? "excited" : "thinking");
+  };
+  return (
+    <section aria-label="Quick check" data-testid="quick-check" className="mt-4 rounded-xl bg-[#12293c] p-3">
+      <p className="text-sm font-semibold text-[#ffd98a]">Quick check</p>
+      <p className="mt-0.5 text-[15px] font-semibold leading-snug text-white">{check.ask}</p>
+      {done ? <p aria-live="polite" className="mt-2 font-semibold text-[#6fe9ab]">✓ {right}</p>
+        : <div className="mt-2 grid gap-2">{order.map((c) => <button key={c} type="button" disabled={wrong.includes(c)} className={`${quiet} text-left disabled:line-through disabled:opacity-60`} onClick={() => choose(c)}>{c}</button>)}</div>}
+    </section>
+  );
+}
+
+/** The whole body on the table: where to go in. */
+export function BodyCard({ onRegion }: { onRegion: (id: string) => void }) {
+  return (
+    <div>
+      <h2 className="text-xl font-bold text-white">Choose where to look</h2>
+      <p className="mt-1 text-[15px] leading-snug">Click a part of the body, or choose it here. You can come back to the whole body at any time.</p>
+      <div className="mt-3 grid gap-2">{REGIONS.map((r) => <button key={r.id} type="button" className={`${quiet} text-left`} onClick={() => onRegion(r.id)}>{r.name}</button>)}</div>
     </div>
   );
 }
@@ -112,7 +159,7 @@ export function usePractice(region: Region, say: Say, work: (muscle: string) => 
     wrong(other.includes(id) ? `That’s where it ${ask.skill === "origin" ? "ends. The origin is the end that stays put" : "starts. The insertion is the end that gets pulled"}.` : m.fibers);
   };
   const look: Look | null = !m || !ask ? null
-    : ask.skill === "name" || ask.skill === "action" ? { view: "alone", muscle: m.id, ends: false }
+    : ask.skill === "name" || ask.skill === "action" ? { view: "alone", muscle: m.id, ends: false, through: false, names: !!done || ask.skill !== "name" }
     : { view: "places", origin: ask.skill === "origin", chosen: done ? (ask.skill === "origin" ? m.origin : m.insertion) : [] };
   return { on, setOn, asks, at, ask, m, marks, note, setNote, done, look, begin, typed, acted, placed, next: () => { setAt((i) => i + 1); clear(); }, stop: () => { setAsks(null); clear(); } };
 }

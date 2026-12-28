@@ -29,7 +29,8 @@ export type SceneProps = {
   body: Model;
   heart: Model | null;
   close: Model | null;
-  dissect: DissectProps;
+  cadaver: Model | null;
+  dissect: Omit<DissectProps, "body">;
   explore: { on: ReadonlySet<Sys>; skin: boolean; picked: string | null; alone: boolean; frame: Frame; pick: (p: Part) => void; hover: (p: Part | null) => void };
   build: { placed: readonly string[]; tray: number; try: (key: string, right: boolean) => boolean };
   beat: { inside: boolean; words: boolean };
@@ -40,7 +41,7 @@ export function AnatomyScene(p: SceneProps) {
   const { mode, body } = p;
   return (
     <HologramTable on={p.on && mode !== "dissect"} pickId="table" live={hands.live}>
-      {mode === "dissect" && p.close && <Dissect key={p.dissect.region.id} model={p.close} at={AT_TABLE} {...p.dissect} />}
+      {mode === "dissect" && p.cadaver && <Dissect key={p.dissect.region.id} model={p.close} body={p.cadaver} at={AT_TABLE} {...p.dissect} />}
       {mode === "explore" && <Explore body={body} {...p.explore} />}
       {mode === "build" && <Build body={body} {...p.build} />}
       {mode === "heart" && p.heart && <Heart model={p.heart} inside={p.beat.inside} words={p.beat.words} />}

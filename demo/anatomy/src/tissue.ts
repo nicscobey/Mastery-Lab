@@ -8,8 +8,8 @@ import type { Fold, Motion, Region } from "./regions";
 const V = (p: readonly [number, number, number]) => new THREE.Vector3(...p);
 const smooth = (x: number) => { const c = Math.min(1, Math.max(0, x)); return c * c * (3 - 2 * c); };
 
-export type FoldNow = { uH: { value: THREE.Vector3 }; uU: { value: THREE.Vector3 }; uN: { value: THREE.Vector3 }; uOpen: { value: number }; uBend: { value: number }; /** An open layer lies behind the ones opened after it, however close: this far, in meters. */ uBehind: { value: number } };
-export const flat = (): FoldNow => ({ uH: { value: new THREE.Vector3() }, uU: { value: new THREE.Vector3(1, 0, 0) }, uN: { value: new THREE.Vector3(0, 0, 1) }, uOpen: { value: 0 }, uBend: { value: 0.01 }, uBehind: { value: 0 } });
+export type FoldNow = { /** Round folds: the upright line it goes round (x, z), how far out, and where on it the fold is now (radians). It is unrolled flat as it opens. */ uRound: { value: THREE.Vector4 }; uWay: { value: number }; uH: { value: THREE.Vector3 }; uU: { value: THREE.Vector3 }; uN: { value: THREE.Vector3 }; uOpen: { value: number }; uBend: { value: number }; /** An open layer lies behind the ones opened after it, however close: this far, in meters. */ uBehind: { value: number } };
+export const flat = (): FoldNow => ({ uRound: { value: new THREE.Vector4() }, uWay: { value: 1 }, uH: { value: new THREE.Vector3() }, uU: { value: new THREE.Vector3(1, 0, 0) }, uN: { value: new THREE.Vector3(0, 0, 1) }, uOpen: { value: 0 }, uBend: { value: 0.01 }, uBehind: { value: 0 } });
 /** Sets a fold `p` of the way open, 0 to 1. In the region's own units. */
 export function setFold(now: FoldNow, fold: Fold, p: number, region: Region, behind = 0) {
   now.uBehind.value = behind * smooth(p);
@@ -19,7 +19,10 @@ export function setFold(now: FoldNow, fold: Fold, p: number, region: Region, beh
   if (fold.kind === "round") {
     const a = THREE.MathUtils.degToRad(fold.from + (fold.to - fold.from) * t), s = Math.sin(a), q = Math.cos(a);
     now.uH.value.set((s * fold.r - c[0]) * k, 0, (fold.middle + q * fold.r - c[2]) * k);
-    now.uU.value.set(-q, 0, s);
+    const way = fold.to < fold.from ? -1 : 1;
+    now.uU.value.set(-q * way, 0, s * way);
+    now.uWay.value = Math.max(fold.from, fold.to) > 180 ? way * 2 : way;
+    now.uRound.value.set(-c[0] * k, (fold.middle - c[2]) * k, fold.r * k, a);
     now.uN.value.set(s, 0, q);
   } else {
     now.uH.value.copy(V(fold.from)).lerp(V(fold.to), t).sub(V(c)).multiplyScalar(k);
@@ -30,6 +33,15 @@ export function setFold(now: FoldNow, fold: Fold, p: number, region: Region, beh
 /** The same fold as the shader's, for one point: where the handle is. */
 export function folded(p: THREE.Vector3, now: FoldNow) {
   const H = now.uH.value, U = now.uU.value, N = now.uN.value, open = now.uOpen.value, bend = now.uBend.value;
+  const R = now.uRound.value;
+  if (R.z > 0) {
+    let at = Math.atan2(p.x - R.x, p.z - R.y); if (Math.abs(now.uWay.value) > 1.5 && at < 0) at += Math.PI * 2;
+    const d = (R.w - at) * R.z * Math.sign(now.uWay.value), h = Math.hypot(p.x - R.x, p.z - R.y) - R.z;
+    if (d <= 0 || open < 1e-4) return p;
+    const a = Math.min(d / bend, open), on = d - bend * a, y = p.y;
+    p.copy(H).addScaledVector(U, (bend - h) * Math.sin(a) + on * Math.cos(a)).addScaledVector(N, bend - (bend - h) * Math.cos(a) + on * Math.sin(a)).setY(y);
+    return p;
+  }
   const rel = p.clone().sub(H), d = rel.dot(U), h = rel.dot(N);
   if (d <= 0 || open < 1e-4) return p;
   const a = Math.min(d / bend, open), on = d - bend * a;
@@ -55,22 +67,30 @@ export function setMotion(m: Motion | null, t: number, region: Region) {
   moves.uSqueeze.value = (m.squeeze ?? 0) * t;
 }
 
-const VERTEX = `attribute vec2 grain;
-  uniform vec3 uH; uniform vec3 uU; uniform vec3 uN; uniform float uOpen; uniform float uBend; uniform float uBehind;
+const VERTEX = `attribute vec2 grain; attribute float ends;
+  uniform vec3 uH; uniform vec3 uU; uniform vec3 uN; uniform float uOpen; uniform float uBend; uniform float uBehind; uniform vec4 uRound; uniform float uWay;
   uniform vec3 uAt[2]; uniform vec3 uAxis[2]; uniform vec2 uBy; uniform vec2 uFrom; uniform vec2 uTo; uniform float uSqueeze; uniform vec2 uMoves;
-  varying vec3 vN; varying vec3 vV; varying vec3 vP; varying vec2 vG;
+  varying vec3 vN; varying vec3 vV; varying vec3 vP; varying vec2 vG; varying float vE;
   vec3 turn(vec3 p, vec3 k, float a) { return p * cos(a) + cross(k, p) * sin(a) + k * dot(k, p) * (1.0 - cos(a)); }
   float ease(float x) { float c = clamp(x, 0.0, 1.0); return c * c * (3.0 - 2.0 * c); }
   void main() {
     vec3 p = position, n = normal;
-    vP = position; vG = grain;
+    vP = position; vG = grain; vE = ends;
     vec3 rel = p - uH;
     float d = dot(rel, uU), h = dot(rel, uN);
-    float back = 0.0;
+    float back = 0.0, more = 0.0;
+    if (uRound.z > 0.0) {
+      vec2 o = p.xz - uRound.xy;
+      float at = atan(o.x, o.y); if (abs(uWay) > 1.5 && at < 0.0) at += 6.2831853;
+      more = uRound.w - at; d = more * uRound.z * sign(uWay); h = length(o) - uRound.z;
+    }
     if (d > 0.0 && uOpen > 0.0001) {
       back = uBehind * min(1.0, d / uBend);
       float a = min(d / uBend, uOpen), on = d - uBend * a, s = sin(a), c = cos(a);
-      p += uU * ((uBend - h) * s + on * c - d) + uN * (uBend - (uBend - h) * c + on * s - h);
+      if (uRound.z > 0.0) {
+        n = vec3(n.x * cos(more) + n.z * sin(more), n.y, n.z * cos(more) - n.x * sin(more));
+        p = vec3(uH.x, p.y, uH.z) + uU * ((uBend - h) * s + on * c) + uN * (uBend - (uBend - h) * c + on * s);
+      } else p += uU * ((uBend - h) * s + on * c - d) + uN * (uBend - (uBend - h) * c + on * s - h);
       float nu = dot(n, uU), nn = dot(n, uN);
       n += uU * (nu * c - nn * s - nu) + uN * (nu * s + nn * c - nn);
     }
@@ -87,7 +107,7 @@ const VERTEX = `attribute vec2 grain;
     vec4 far = projectionMatrix * vec4(mv.xy, mv.z - back, 1.0);
     gl_Position.z = far.z / far.w * gl_Position.w;
   }`;
-const FRAGMENT = `varying vec3 vN; varying vec3 vV; varying vec3 vP; varying vec2 vG;
+const FRAGMENT = `varying vec3 vN; varying vec3 vV; varying vec3 vP; varying vec2 vG; varying float vE; uniform float uEnds; uniform float uInside; uniform float uFat;
   uniform vec3 uColor; uniform vec3 uTendon; uniform float uFiber; uniform float uGlow; uniform float uWet; uniform float uAlpha;
   float hash(float x) { return fract(sin(x * 127.1) * 43758.5453); }
   float noise(float x) { float i = floor(x), f = fract(x); return mix(hash(i), hash(i + 1.0), f * f * (3.0 - 2.0 * f)); }
@@ -99,19 +119,22 @@ const FRAGMENT = `varying vec3 vN; varying vec3 vV; varying vec3 vP; varying vec
     float near = clamp(1.5 - fwidth(across) * 0.9, 0.0, 1.0);
     float streak = (noise(across * 0.42) - 0.5) * 0.6 + (noise(across * 1.3 + 7.0) - 0.5) * 0.6 * near;
     float groove = smoothstep(0.32, 0.0, abs(fract(across * 0.16 + noise(across * 0.05) * 0.8) - 0.5)) ;
-    vec3 base = mix(uColor * (1.0 + uFiber * (streak * 0.75 - groove * 0.28)), uTendon * (1.0 + uFiber * streak * 0.22), clamp(vG.y, 0.0, 1.0));
+    vec3 base = mix(uColor * (1.0 + uFiber * (streak * 0.75 - groove * 0.28)), uTendon * (1.0 + uFiber * streak * 0.22), clamp(vG.y, 0.0, 1.0) * uFat);
+    if (!gl_FrontFacing) base = mix(base, vP.y > 0.27 ? uColor * 0.5 : uTendon * 0.62, uInside);
+    // Where a muscle starts, red; where it ends, blue: its fibers still show.
+    base = mix(base, (vE > 0.0 ? vec3(1.0, 0.09, 0.05) : vec3(0.06, 0.26, 1.0)) * (1.0 + 0.45 * streak * uFiber), min(1.0, abs(vE)) * 0.86 * uEnds);
     float key = clamp(dot(n, normalize(vec3(-0.45, 0.65, 0.62))), 0.0, 1.0);
     float fill = clamp(dot(n, normalize(vec3(0.7, 0.1, 0.5))), 0.0, 1.0);
     vec3 c = base * (0.2 + 0.72 * key + 0.16 * fill);
     vec3 half_ = normalize(normalize(vec3(-0.45, 0.65, 0.62)) + v);
     c += vec3(1.0, 0.94, 0.9) * uWet * pow(clamp(dot(n, half_), 0.0, 1.0), 38.0) * (0.75 + streak * uFiber);
     c += vec3(0.05, 0.2, 0.28) * pow(1.0 - facing, 3.0);
-    c += uColor * uGlow;
+    c += uColor * uGlow + base * 0.22 * uEnds * min(1.0, abs(vE));
     gl_FragColor = vec4(c, uAlpha);
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
   }`;
-export type Kind = "skin" | "muscle" | "bone" | "gut" | "liver" | "origin" | "insertion" | "place" | "chosen" | "faint" | "tendon" | "artery" | "vein";
+export type Kind = "skin" | "muscle" | "bone" | "gut" | "liver" | "origin" | "insertion" | "place" | "chosen" | "faint" | "tendon" | "artery" | "vein" | "body" | "cloth";
 const LOOKS: Record<Kind, { color: string; tendon?: string; fiber?: number; glow?: number; wet?: number; alpha?: number }> = {
   skin: { color: "#c98e6d", tendon: "#e8bf62", wet: 0.05 },
   muscle: { color: "#b23a34", tendon: "#d3c6b2", fiber: 1, wet: 0.2 },
@@ -125,6 +148,8 @@ const LOOKS: Record<Kind, { color: string; tendon?: string; fiber?: number; glow
   tendon: { color: "#d3c6b2", wet: 0.1 },
   artery: { color: "#d8232f", wet: 0.3 },
   vein: { color: "#3d62c9", wet: 0.3 },
+  body: { color: "#c98e6d", tendon: "#e8bf62", wet: 0.05 },
+  cloth: { color: "#9fc3cc", wet: 0 },
   faint: { color: "#a8413a", tendon: "#cfc6b8", fiber: 0.6, alpha: 0.34 },
 };
 // All of them are drawn in the later, see-through pass, though most are solid: so they come after the backdrop (dissect.tsx).
@@ -132,11 +157,28 @@ const LOOKS: Record<Kind, { color: string; tendon?: string; fiber?: number; glow
 export function tissue(kind: Kind, fold: FoldNow = flat()) {
   const l = LOOKS[kind], color = new THREE.Color(l.color), through = (l.alpha ?? 1) < 1, spot = ["origin", "insertion", "place", "chosen"].includes(kind);
   return new THREE.ShaderMaterial({
-    uniforms: { ...fold, ...moves, /** For each turn of a movement: 1 all of it, 0 none, -1 by height. */ uMoves: { value: new THREE.Vector2(-1, -1) }, uColor: { value: color }, uTendon: { value: new THREE.Color(l.tendon ?? l.color) }, uFiber: { value: l.fiber ?? 0 }, uGlow: { value: l.glow ?? 0 }, uWet: { value: l.wet ?? 0 }, uAlpha: { value: l.alpha ?? 1 } },
+    uniforms: { ...fold, ...moves, /** For each turn of a movement: 1 all of it, 0 none, -1 by height. */ uMoves: { value: new THREE.Vector2(-1, -1) }, uColor: { value: color }, uTendon: { value: new THREE.Color(l.tendon ?? l.color) }, uFiber: { value: l.fiber ?? 0 }, uGlow: { value: l.glow ?? 0 }, uEnds: { value: 0 }, uInside: { value: kind === "body" ? 1 : 0 }, uFat: { value: 1 }, uWet: { value: l.wet ?? 0 }, uAlpha: { value: l.alpha ?? 1 } },
     vertexShader: VERTEX, fragmentShader: FRAGMENT, side: THREE.DoubleSide, toneMapped: false, transparent: true, forceSinglePass: true, depthWrite: !through,
     polygonOffset: spot, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
   });
 }
+/** The colors of a muscle's two ends, on or off. */
+export const showEnds = (m: THREE.ShaderMaterial, by: number) => { m.uniforms.uEnds.value = by; };
+/** The fat under the skin shows once the skin is opened: closed, its thin edge is skin. */
+export const showFat = (m: THREE.ShaderMaterial, by: number) => { m.uniforms.uFat.value = by; };
+export const showInside = (m: THREE.ShaderMaterial, by: number) => { m.uniforms.uInside.value = by; };
+/** Only the body's outline, faint, round a muscle looked at by itself. */
+export const outline = () => new THREE.ShaderMaterial({
+  uniforms: { uHow: { value: 1 } },
+  vertexShader: "varying vec3 vN; varying vec3 vV; void main() { vec4 mv = modelViewMatrix * vec4(position, 1.0); vN = normalMatrix * normal; vV = -mv.xyz; gl_Position = projectionMatrix * mv; }",
+  fragmentShader: `varying vec3 vN; varying vec3 vV; uniform float uHow;
+    void main() {
+      float rim = pow(1.0 - abs(dot(normalize(vN), normalize(vV))), 2.6);
+      gl_FragColor = vec4(vec3(0.16, 0.42, 0.52) * rim * 0.5 * uHow, 1.0);
+      #include <colorspace_fragment>
+    }`,
+  transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false,
+});
 export const glow = (m: THREE.ShaderMaterial, by: number) => { m.uniforms.uGlow.value = by; };
 
 /** What's behind the body once the student has zoomed in: a dark, quiet space in place of the room. It covers everything drawn before it, and resets the depth so nothing of the room shows through. */

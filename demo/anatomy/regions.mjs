@@ -6,6 +6,8 @@
 import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { pack, readObj, thin, weld } from "./pack.mjs";
+import { clearOf, cloth, cut, flap, joined, outside, smoothed, whole } from "./skin.mjs";
+import { REGIONS } from "./src/regions.ts";
 const objs = process.argv[2];
 const wanted = new Map();
 for (const f of readdirSync(objs).filter((x) => x.endsWith(".obj"))) {
@@ -75,12 +77,43 @@ const sheet = ({ from, to, edge, out, thick, na = 60, ny = 70, fiber, mid = 90 }
   return { v, f, g };
 };
 
+/** How much of each point of a muscle is by its origin (above 0) or its insertion (below 0): the colors on a solid muscle. */
+const ends = (PARTS, id) => {
+  const region = REGIONS.find((r) => r.id === id), CELL = 12, key = (a, b, c) => ((Math.floor(a / CELL) + 500) * 1000 + Math.floor(b / CELL) + 500) * 1000 + Math.floor(c / CELL) + 500;
+  const far = (list) => {
+    const grid = new Map(); for (const k of list) { const v = PARTS.find((p) => p.id === k).v; for (let i = 0; i < v.length; i += 3) { const c = key(v[i], v[i + 1], v[i + 2]); if (!grid.has(c)) grid.set(c, []); grid.get(c).push(v[i], v[i + 1], v[i + 2]); } }
+    return (x, y, z) => { let d = 400; for (let a = -1; a <= 1; a += 1) for (let b = -1; b <= 1; b += 1) for (let c = -1; c <= 1; c += 1) { const l = grid.get(key(x + a * CELL, y + b * CELL, z + c * CELL)); if (l) for (let i = 0; i < l.length; i += 3) d = Math.min(d, (l[i] - x) ** 2 + (l[i + 1] - y) ** 2 + (l[i + 2] - z) ** 2); } return Math.sqrt(d); };
+  };
+  for (const l of region.layers) {
+    if (!l.muscle) continue;
+    const m = region.muscles.find((x) => x.id === l.muscle), p = PARTS.find((x) => x.id === l.part), o = far(m.origin), i = far(m.insertion), near = m.near ?? 9;
+    p.e = Array.from({ length: p.v.length / 3 }, (_, k) => { const at = [p.v[k * 3], p.v[k * 3 + 1], p.v[k * 3 + 2]], a = o(...at), b = i(...at); return Math.round(1000 * (a <= b ? 1 - step(near, near + 4, a) : step(near, near + 4, b) - 1)); });
+  }
+};
+// The body's skin, whole. Each region lifts it clear of its muscles, then cuts its own piece out of it.
+let SKIN = (() => {
+  const s = outside(get("skin"));
+  // For a school: nothing is modeled at the groin, and a cloth lies over the hips.
+  console.log("outside of the skin", s.f.length / 3);
+  const t = smoothed(whole(thin(s, 80000), 2000), (x, y, z) => Math.abs(x) < 66 && y > 610 && y < 868 && z > 30, 900);
+  return smoothed(t, (x, y, z) => Math.hypot(x, y - 958) < 18 && z > 100, 12);
+})();
+const WINDOWS = [];
+/** Cuts a region's piece of skin: inside where every one of `sides` is above 0. */
+const lift = (id, name, under, sides, near = () => true) => {
+  const box = [1e9, 1e9, 1e9, -1e9, -1e9, -1e9]; under.forEach((x, i) => { const k = i % 3; box[k] = Math.min(box[k], x); box[k + 3] = Math.max(box[k + 3], x); });
+  SKIN = clearOf(SKIN, under, (x, y, z) => [x, y, z].every((c, k) => c > box[k] - 30 && c < box[k + 3] + 30) && near(x, y, z), 7);
+  WINDOWS.push({ id, name, sides });
+};
+const PIECES = {}, FINISH = [];
+const carve = () => { let rest = SKIN; for (const w of WINDOWS) { let mine = rest, left = null; for (const d of w.sides) { const [a, b] = cut(mine, d); mine = a; left = left ? joined(left, b) : b; } rest = left; PIECES[w.id] = mine; console.log("skin of", w.id, mine.f.length / 3); } return rest; };
+
 // ---------------------------------------------------------------- the belly wall
 {
   // Everything here goes round an upright line inside the trunk: an angle from the front (0) to the side (90), a height, and a distance out. Drawn for the body's left (+x), mirrored for the right.
   const MID = 90;
-  const eo = get("left external oblique"), skin = get("skin");
-  const wall = reach(eo, () => 999, 14), skinAt = reach(skin, (a) => (a < 60 ? 172 : 164), 5), outside = (a, y) => Math.max(skinAt(a, y), wall(a, y) + 8);
+  const eo = get("left external oblique");
+  const wall = reach(eo, () => 999, 14);
   const mirror = (m) => ({ v: m.v.map((x, i) => (i % 3 ? x : -x)), f: m.f.map((_, i) => m.f[i - (i % 3) + [0, 2, 1][i % 3]]), g: m.g });
   // Measured on this body: the lowest edge of the ribs, and the top of the hip bone with the groin line down to the pubis.
   const margin = curve([[0, 1168], [10, 1140], [22, 1112], [45, 1100], [60, 1075], [70, 1050], [80, 1024], [92, 1010], [125, 1014]]);
@@ -91,15 +124,12 @@ const sheet = ({ from, to, edge, out, thick, na = 60, ny = 70, fiber, mid = 90 }
   const PARTS = [];
   const add = (key, name, sys, m) => PARTS.push({ id: key, key, name, sys, ...m });
 
-  // The skin, its fat on the inside.
-  const cover = sheet({ from: 0, to: 112, edge: (a) => [Math.max(834, crest(a) - 22), 1212], out: outside, thick: () => 5, na: 74, ny: 84, fiber: (a, y, inner) => [0, inner] });
-  add("skin left", "Skin and fat", "skin", cover); add("skin right", "Skin and fat", "skin", mirror(cover));
   // The one belly muscle in BodyParts3D. Its fibers run down and in; in front of the seam it is a flat tendon.
   const real = grain(thin(eo, 11000), (x, y, z) => { const a = Math.atan2(x, z - MID) * D, low = step(925, 885, y) * 34; return [S(a) * 0.62 - y * 0.78, 1 - step(-5, 7, a - seam(y) - low)]; });
-  add("eo left", "External oblique", "muscle", real); add("eo right", "External oblique", "muscle", mirror(real));
+  add("eo left", "External oblique", "muscle", real);
   add("io left", "Internal oblique", "muscle", sheet({ from: (y) => seam(y) + 0.5, to: 118, edge: (a) => [crest(a) + 1, margin(a) + 5], out: (a, y) => wall(a, y) - 5, thick: () => 4.5, fiber: (a, y) => [S(a) * 0.64 + y * 0.77, 1 - step(0, 7, a - seam(y))] }));
   const across = sheet({ from: 0.6, to: 118, edge: (a) => [crest(a) + 2, margin(a) + 12], out: (a, y) => wall(a, y) - 11, thick: () => 3, na: 60, ny: 44, fiber: (a, y) => [y, 1 - step(-2, 8, a - seam(y) - 3)] });
-  add("ta left", "Transversus abdominis", "muscle", across); add("ta right", "Transversus abdominis", "muscle", mirror(across));
+  add("ta left", "Transversus abdominis", "muscle", across);
   // Rectus: a strap each side of the middle, with bands of tendon across it.
   const bands = [1000, 1056, 1112], dip = (a, y) => Math.max(...bands.map((b) => Math.exp(-(((y - b + Math.sin(a * 0.55) * 2.5) / 4.6) ** 2))));
   const wide = curve([[800, 13], [860, 21], [960, 27], [1060, 30], [1130, 33], [1170, 33]]);
@@ -152,9 +182,9 @@ const sheet = ({ from, to, edge, out, thick, na = 60, ny = 70, fiber, mid = 90 }
   spot("at linea", "Linea alba", join([half, (({ v, f }) => ({ v, f }))(mirror({ ...half, g: [] }))]));
   spot("at fascia", "Thoracolumbar fascia", strip(121, 158, 962, 1060, (a, y) => mix(wall(118, y), 78, step(118, 150, a))));
 
-  const K = 0.48 / 480;
-  pack("abs", PARTS, (x, y, z) => [x * K, (y - 1000) * K, (z - 120) * K]);
-  console.log(PARTS.map((p) => `${p.id}:${p.f.length / 3}`).join(" | "));
+  const K = 0.48 / 480, angle = (x, z) => Math.atan2(x, z - MID) * D, muscles = PARTS.filter((p) => p.sys === "muscle" || ["sternum", "cartilage"].includes(p.id)).flatMap((p) => [...p.v]);
+  lift("abs", "The abs", muscles, [(x, y, z) => z - MID + 75, (x, y, z) => 176 - Math.hypot(x, z - MID), (x) => x, (x, y, z) => 112 - angle(x, z), (x, y, z) => y - Math.max(850, crest(Math.max(0, angle(x, z))) - 22), (x, y) => 1212 - y], (x, y, z) => Math.hypot(x, z - MID) < 178);
+  FINISH.push(() => { add("skin left", "Skin and fat", "skin", flap(PIECES.abs, 5)); ends(PARTS, "abs"); pack("abs", PARTS, (x, y, z) => [x * K, (y - 1000) * K, (z - 120) * K]); console.log(PARTS.map((p) => `${p.id}:${p.f.length / 3}`).join(" | ")); });
 }
 
 // ---------------------------------------------------------------- the upper arm, the body's left
@@ -187,11 +217,6 @@ const sheet = ({ from, to, edge, out, thick, na = 60, ny = 70, fiber, mid = 90 }
   bone("radius", "Radius", /^left radius$/, 900); bone("ulna", "Ulna", /^left ulna$/, 900);
   add("artery", "Brachial artery", "heart", thin(arm(/^left brachial artery$/), 1600)); add("vein", "Brachial vein", "heart", thin(arm(/^left medial brachial vein$/), 1400));
 
-  // The skin of the front of the arm, never closer than the muscles under it.
-  const opts = { mid: 0, a0: -100, y0: -200, NA: 140, NY: 130 };
-  const skinAt = reach(up(get("skin")), (a) => (a < -20 ? 50 : 66), 26, opts), under = reach(join([L.biceps, L.brachialis, L.cb, L.deltoid, L.triceps].flat().map((re) => { const { v, f } = arm(re); return { v, f }; })), (a) => (a < -40 ? 52 : 90), 10, opts);
-  add("skin", "Skin and fat", "skin", sheet({ from: -62, to: 98, mid: 0, edge: () => [-150, 128], out: (a, y) => Math.max(skinAt(a, y), under(a, y) + 5), thick: () => 4, na: 54, ny: 80, fiber: (a, y, inner) => [0, inner] }));
-
   // Where each muscle meets its bone: the bone within a few millimeters of that end of it.
   const fine = new Map(), boneOf = (re) => { if (!fine.has(re.source)) { let m = arm(re); while (m.f.length / 3 < 12000) m = finer(m); fine.set(re.source, m); } return fine.get(re.source); };
   const touch = (key, name, bones, muscles, pass, near, not = () => false, lift = 0.9) => {
@@ -200,25 +225,37 @@ const sheet = ({ from, to, edge, out, thick, na = 60, ny = 70, fiber, mid = 90 }
     if (!PARTS.at(-1).f.length) throw new Error("nothing touches at " + key);
   };
   const H = [/^left humerus$/], S = [/^left scapula$/];
-  const ends = (re) => { const m = arm(re).v.filter((_, i) => i % 3 === 1); return [Math.min(...m), Math.max(...m)]; };
-  for (const [k, list] of Object.entries(L)) for (const re of list) console.log(k, re.source, ends(re).map(Math.round).join(" to "));
+  const span = (re) => { const m = arm(re).v.filter((_, i) => i % 3 === 1); return [Math.min(...m), Math.max(...m)]; };
+  for (const [k, list] of Object.entries(L)) for (const re of list) console.log(k, re.source, span(re).map(Math.round).join(" to "));
   // The deltoid passes in front of the coracoid process without joining it.
   const tip = (() => { const m = arm(L.cb[0]); let b = 0; for (let i = 0; i < m.v.length; i += 3) if (m.v[i + 1] > m.v[b + 1]) b = i; return m.v.slice(b, b + 3); })();
   const nearCoracoid = (x, y, z) => Math.hypot(x - tip[0], z - tip[2]) < 26 && y < tip[1] + 9;
   console.log("coracoid tip", tip.map(Math.round));
   touch("at rim", "Clavicle, acromion and spine of the scapula", [/^left clavicle$/, ...S], L.deltoid, (x, y) => y > 118, 5, nearCoracoid);
   touch("at tuberosity", "Deltoid tuberosity", H, L.deltoid, (x, y) => y < low + 38, 9);
-  touch("at coracoid", "Coracoid process", S, [L.cb[0], L.biceps[1]], (x, y) => y > ends(L.cb[0])[1] - 14, 9);
-  touch("at above socket", "Just above the shoulder socket", S, [L.biceps[0]], (x, y) => y > ends(L.biceps[0])[1] - 26, 9);
-  touch("at radius", "Radial tuberosity", [/^left radius$/], [L.biceps[0]], (x, y) => y < ends(L.biceps[0])[0] + 16, 8);
-  touch("at inner humerus", "Inner side of the humerus, halfway down", H, L.cb, (x, y) => y < ends(L.cb[0])[0] + 30, 7);
+  touch("at coracoid", "Coracoid process", S, [L.cb[0], L.biceps[1]], (x, y) => y > span(L.cb[0])[1] - 14, 9);
+  touch("at above socket", "Just above the shoulder socket", S, [L.biceps[0]], (x, y) => y > span(L.biceps[0])[1] - 26, 9);
+  touch("at radius", "Radial tuberosity", [/^left radius$/], [L.biceps[0]], (x, y) => y < span(L.biceps[0])[0] + 16, 8);
+  touch("at inner humerus", "Inner side of the humerus, halfway down", H, L.cb, (x, y) => y < span(L.cb[0])[0] + 30, 7);
   touch("at front humerus", "Front of the humerus, lower half", H, L.brachialis, (x, y) => y > -118, 7);
-  touch("at ulna", "Front of the ulna, just below the elbow", [/^left ulna$/], L.brachialis, (x, y) => y < ends(L.brachialis[0])[0] + 26, 9);
-  touch("at below socket", "Just below the shoulder socket", S, [L.triceps[0]], (x, y) => y > ends(L.triceps[0])[1] - 22, 9);
+  touch("at ulna", "Front of the ulna, just below the elbow", [/^left ulna$/], L.brachialis, (x, y) => y < span(L.brachialis[0])[0] + 26, 9);
+  touch("at below socket", "Just below the shoulder socket", S, [L.triceps[0]], (x, y) => y > span(L.triceps[0])[1] - 22, 9);
   touch("at back humerus", "Back of the humerus", H, [L.triceps[1], L.triceps[2]], (x, y) => y > -112, 7);
   touch("at olecranon", "Olecranon, the point of the elbow", [/^left ulna$/], L.triceps, (x, y) => y < -104, 9);
 
-  const K = 0.95 / 1000;
-  pack("arm", PARTS, (x, y, z) => [x * K, y * K, z * K]);
-  console.log(PARTS.map((p) => `${p.id}:${p.f.length / 3}`).join(" | "));
+  const K = 0.95 / 1000, back = (x, y, z) => [x * cos - y * sin + MID[0], y * cos + x * sin + MID[1], z + MID[2]];
+  const local = (fn) => (x, y, z) => fn((x - MID[0]) * cos + (y - MID[1]) * sin, (y - MID[1]) * cos - (x - MID[0]) * sin, z - MID[2]), angle = (x, z) => Math.atan2(x, z) * D;
+  const flesh = PARTS.filter((p) => p.sys === "muscle").flatMap((p) => { const o = []; for (let i = 0; i < p.v.length; i += 3) o.push(...back(p.v[i], p.v[i + 1], p.v[i + 2])); return o; });
+  // The front and outside of the arm, over the top of the shoulder; the trunk beside it stays.
+  const trunk = (x, y, z) => { const a = angle(x, z); return mix((a < -20 && a > -170 ? 54 : 96) - Math.hypot(x, z), x + 96, step(84, 112, y)); }, round_ = (x, y, z) => { const a = angle(x, z); return Math.min(a + 62, 132 - a) * (Math.hypot(x, z) / 57); };
+  lift("arm", "The upper arm", flesh, [(x, y) => y + 150, (x, y) => 214 - y, trunk, round_].map(local), local((x, y, z) => trunk(x, y, z) > -4));
+  // The back of the arm is a second piece, up to the armpit.
+  WINDOWS.push({ id: "arm back", name: "The upper arm", sides: [(x, y) => y + 150, (x, y) => 96 - y, trunk, (x, y, z) => -round_(x, y, z)].map(local) });
+  FINISH.push(() => { add("skin", "Skin and fat", "skin", flap(up(PIECES.arm), 4)); add("skin back", "Skin and fat", "skin", flap(up(PIECES["arm back"]), 4)); ends(PARTS, "arm"); pack("arm", PARTS, (x, y, z) => [x * K, y * K, z * K]); console.log(PARTS.map((p) => `${p.id}:${p.f.length / 3}`).join(" | ")); });
 }
+
+// ---------------------------------------------------------------- the whole body, with each region's piece of skin by itself
+const REST = carve();
+for (const f of FINISH) f();
+const PLACE = 0.00045;
+pack("cadaver", [{ id: "rest", key: null, name: "Skin", sys: "skin", ...REST }, ...WINDOWS.map((w) => ({ id: `over ${w.id}`, key: w.id.split(" ")[0], name: w.name, sys: "skin", ...PIECES[w.id] })), { id: "cloth", key: null, name: "Cloth", sys: "skin", ...cloth(SKIN, { wide: 190, low: 590, high: 844, table: -52 }) }, { id: "cloth back", key: null, name: "Cloth", sys: "skin", ...cloth(SKIN, { wide: 186, low: 590, high: 850, table: 0, back: true }) }], (x, y, z) => [x * PLACE, (y - 780) * PLACE, (z - 100) * PLACE]);
