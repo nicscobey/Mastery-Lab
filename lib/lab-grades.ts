@@ -1,3 +1,4 @@
+import { isReadLab } from "./labs/read";
 import { isLesson, sixText } from "./lessons/kind";
 // Labs in a class (docs/redesign-phase-7-plan.md): what a lab's status and
 // score say on the teacher's and the student's screens. Pure, so it's unit
@@ -38,11 +39,15 @@ export const SCORE_PENDING = "Handed in · score pending";
 /** The same, handed in after the deadline. */
 export const LATE_SCORE_PENDING = "Handed in late · score pending";
 
+/** The same, for a lab whose proof the teacher reads: what the student is told. */
+const WAITS_FOR_TEACHER = "Handed in · your teacher reads it next";
+const LATE_WAITS_FOR_TEACHER = "Handed in late · your teacher reads it next";
+
 /** Either kind of pending score: out of averages until it's stored. */
 export const scorePending = (status: string) => status === "score_pending" || status === "late_score_pending";
 
 /** The teacher's words for one student's lab status (a period's results). */
-export function labStatusText(status: LabCellStatus, lesson = false): string {
+export function labStatusText(status: LabCellStatus, lesson = false, read = false): string {
   switch (status) {
     case "excused":
       return "Excused";
@@ -53,9 +58,9 @@ export function labStatusText(status: LabCellStatus, lesson = false): string {
     case "complete":
       return "Complete";
     case "score_pending":
-      return SCORE_PENDING;
+      return read ? "Handed in · proof to read" : SCORE_PENDING;
     case "late_score_pending":
-      return LATE_SCORE_PENDING;
+      return read ? "Handed in late · proof to read" : LATE_SCORE_PENDING;
     case "graded":
     case "handed_in":
       return lesson ? "Finished" : "Handed in";
@@ -121,9 +126,9 @@ export function myLabAction(lab: { status: MyLabStatus; bestPct: number | null; 
       // Graded on completion: no % (the score isn't the grade; it's in the report).
       return { kind: "done", text: lab.bestPct === null || lab.completion ? "Done" : `Done · ${bestText(lab)}` };
     case "score_pending":
-      return { kind: "done", text: SCORE_PENDING };
+      return { kind: "done", text: isReadLab(lab.labId) ? WAITS_FOR_TEACHER : SCORE_PENDING };
     case "late_score_pending":
-      return { kind: "done", text: LATE_SCORE_PENDING };
+      return { kind: "done", text: isReadLab(lab.labId) ? LATE_WAITS_FOR_TEACHER : LATE_SCORE_PENDING };
     case "late":
       return { kind: "done", text: lab.bestPct === null || lab.completion ? (isLesson(lab.labId) ? "Finished late" : "Handed in late") : `Late · ${bestText(lab)}` };
     case "missing":
@@ -138,7 +143,7 @@ export function myLabAction(lab: { status: MyLabStatus; bestPct: number | null; 
 /** The line under a lab's name: "Trial 2 of 3", "Best score 86%", or nothing yet. */
 export function myLabProgressText(lab: { status: MyLabStatus; bestPct: number | null; inProgressLabel: string | null; labId?: string }): string | null {
   if (lab.inProgressLabel) return lab.inProgressLabel;
-  if (scorePending(lab.status)) return "Your score will show soon";
+  if (scorePending(lab.status)) return isReadLab(lab.labId) ? "Your score comes once your teacher has read it" : "Your score will show soon";
   if (lab.bestPct !== null) return isLesson(lab.labId) ? `Best ${sixText(lab.bestPct)}` : `Best score ${formatScore(lab.bestPct)}`;
   return null;
 }

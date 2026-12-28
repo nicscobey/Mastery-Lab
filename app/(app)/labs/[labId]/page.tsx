@@ -25,6 +25,7 @@ import { getMyLabAttempts, type LabAttemptRow } from "@/lib/labs/attempts";
 import { LessonInside, lessonLine } from "@/app/ui/lessons/lesson-info";
 import { LessonStart, LessonTries } from "@/app/ui/lessons/lesson-start";
 import { getLesson, isLesson } from "@/lib/lessons/catalog";
+import { isReadLab } from "@/lib/labs/read";
 import { getLab, labRunHref, MODE_NAMES, reportHref } from "@/lib/labs/registry";
 
 export async function generateMetadata({ params }: PageProps<"/labs/[labId]">): Promise<Metadata> {
@@ -104,7 +105,7 @@ async function assignedLab(labId: string, id: string): Promise<AssignedLab | nul
 }
 
 /** What the assignment banner tells the student (lab MVP: completion labs, and Late instead of Missing). */
-function bannerText(a: AssignedLab): string {
+function bannerText(a: AssignedLab, read: boolean): string {
   if (a.excused) return "Your teacher excused you from this lab: it won't count toward your grade, and there's nothing to hand in.";
   const late = "Your teacher will see it was late and decide how it counts.";
   if (a.ended) {
@@ -113,9 +114,11 @@ function bannerText(a: AssignedLab): string {
   }
   switch (a.status) {
     case "score_pending":
-      return "You've handed it in. Your score will show here soon.";
+      return read ? "You've handed it in. Your score will show here once your teacher has read your proof." : "You've handed it in. Your score will show here soon.";
     case "late_score_pending":
-      return `You handed it in after the due date. Your score will show here soon. ${late}`;
+      return read
+        ? `You handed it in after the due date. Your score will show here once your teacher has read your proof. ${late}`
+        : `You handed it in after the due date. Your score will show here soon. ${late}`;
     case "late":
       return `You handed it in after the due date. ${late}`;
     case "missing":
@@ -129,6 +132,11 @@ function bannerText(a: AssignedLab): string {
       : "Graded on completion: hand it in by the due date for full credit.";
   }
   if (a.bestPct !== null) return `You've handed it in. Your best score is ${formatScore(a.bestPct)}. You can try again to improve it.`;
+  if (read) {
+    return a.graded
+      ? "Solve the case and hand in your proof. Your teacher reads it, and your best score counts."
+      : "Solve the case and hand in your proof for your teacher to read. It doesn't count for a grade.";
+  }
   return a.graded
     ? "Do it in guided mode and hand in your results sheet. Your best score counts."
     : "Do it in guided mode and hand in your results sheet. It doesn't count for a grade.";
@@ -213,7 +221,7 @@ async function LabDetail({ labId, assignmentParam }: { labId: string; assignment
               </>
             )}
           </p>
-          <p className="mt-1">{bannerText(assignment)}</p>
+          <p className="mt-1">{bannerText(assignment, isReadLab(lab.id))}</p>
           <LinkedResourceLine kind="lab" resources={assignment.resources} className="mt-1" />
         </div>
       )}
@@ -270,6 +278,8 @@ async function LabDetail({ labId, assignmentParam }: { labId: string; assignment
                 inProgress={inProgress}
                 initialMode={initialMode}
                 assignment={assignment?.id ?? null}
+                phone={lab.phone}
+                guidedText={lab.guidedText}
               />
             </Card>
           ) : (
@@ -341,7 +351,7 @@ function YourAttempts({ labId, attempts, showAssigned }: { labId: string; attemp
               <li key={a.id} className="flex flex-wrap items-center justify-between gap-3 px-5 py-3 text-sm">
                 <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
                   <span className="font-semibold text-slate-900">Attempt {a.number}</span>
-                  <span className="text-slate-600">{MODE_NAMES[a.mode]}</span>
+                  {!isReadLab(a.labId) && <span className="text-slate-600">{MODE_NAMES[a.mode]}</span>}
                   <span className="text-slate-600">
                     <LocalTime value={a.startedAt} dateOnly />
                   </span>

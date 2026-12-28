@@ -2,15 +2,16 @@
 // Units rows (docs/review/needs-grading.md). Pure functions; the rows come from
 // lib/needs-grading-data.ts.
 
-/** One hand-in or assessment in one period, with work waiting for a score. */
+/** One hand-in, assessment or lab in one period, with work waiting for a score. */
 export type ToGradeRow = {
   courseId: string;
   courseName: string;
   periodId: string;
   period: string;
-  /** One of the two: a hand-in, or an assessment with answers to grade. */
+  /** One of the three: a hand-in, an assessment with answers to grade, or a lab (its id in lib/labs/registry.ts) with proofs to read. */
   handInId: string | null;
   assessmentId: string | null;
+  labId: string | null;
   activityId: string;
   title: string;
   waiting: number;
@@ -28,6 +29,7 @@ export type ToGradeItem = {
   courseName: string;
   handInId: string | null;
   assessmentId: string | null;
+  labId: string | null;
   title: string;
   late: number;
   again: number;
@@ -47,6 +49,7 @@ export function toGradeItems(rows: ToGradeRow[]): ToGradeItem[] {
       courseName: r.courseName,
       handInId: r.handInId,
       assessmentId: r.assessmentId,
+      labId: r.labId,
       title: r.title,
       late: 0,
       again: 0,

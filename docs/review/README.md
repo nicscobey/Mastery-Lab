@@ -36,6 +36,14 @@ Branch `claude/observer-attendance`, on `claude/library-test-drafts`. Review and
 - Two boxes on an observer's Home, with totals, each class and every date. Made-up records.
 - The office says who an observer is. Tutors see attendance without reasons, never conduct.
 
+# The unlabeled jar, the first investigation lab (Dec 28, 2026): not live
+
+Branch `investigation-lab`, on `claude/library-test-drafts`. Review and hand test:
+`docs/review/investigation-lab.md`. One migration, `20271214170000`.
+
+- Students pick the tests, rule substances out, and write a proof. It works on a phone.
+- You read the proof (2 of the 10 points). Needs grading lists the ones waiting.
+
 # Test drafts in the library (Dec 28, 2026): not live
 
 Branch `claude/library-test-drafts`, with `claude/live-site-fixes-7` to `-10` merged in. Review and hand

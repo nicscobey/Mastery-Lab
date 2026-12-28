@@ -21,12 +21,13 @@ const SAVED: Partial<Record<SyncStatus, string>> = { saved: "All changes saved",
  * a quiet "All changes saved" (or "Saving…"); when it doesn't, a note
  * saying why.
  */
-export function SaveNote({ note, status, onSignIn }: { note: SaveNoteKind; status: SyncStatus; onSignIn?: () => void }) {
+export function SaveNote({ note, status, onSignIn, phone }: { note: SaveNoteKind; status: SyncStatus; onSignIn?: () => void; /** The lab works on a phone: there, bad news gets a line of its own under the buttons (the bar wraps). */ phone?: boolean }) {
+  const ownLine = phone ? " max-sm:order-last max-sm:max-w-none max-sm:basis-full max-sm:rounded-lg" : "";
   if (!note && status !== "signed-out" && status !== "elsewhere" && status !== "ended") {
     const text = SAVED[status];
     return text ? (
       <p
-        className={`self-center rounded-full px-3 py-1 text-xs font-medium shadow ring-1 ${status === "retrying" ? "bg-amber-50 text-amber-900 ring-amber-200" : "bg-white/90 text-slate-600 ring-slate-200"}`}
+        className={`self-center rounded-full px-3 py-1 text-xs font-medium shadow ring-1 ${status === "retrying" ? `bg-amber-50 text-amber-900 ring-amber-200${ownLine}` : "bg-white/90 text-slate-600 ring-slate-200"}`}
         role="status"
         data-testid="save-status"
       >
@@ -48,7 +49,7 @@ export function SaveNote({ note, status, onSignIn }: { note: SaveNoteKind; statu
     ) : null;
   }
   return (
-    <div className="flex max-w-md items-center self-center gap-3 rounded-full bg-amber-50 px-4 py-1.5 text-sm text-amber-900 shadow ring-1 ring-amber-200" role="status" data-testid="save-note">
+    <div className={`flex max-w-md items-center self-center gap-3 rounded-full bg-amber-50 px-4 py-1.5 text-sm text-amber-900 shadow ring-1 ring-amber-200${note === "preview" ? "" : ownLine}`} role="status" data-testid="save-note">
       {status === "elsewhere" ? (
         <>
           This lab is open in another tab or window, so this one has stopped saving.

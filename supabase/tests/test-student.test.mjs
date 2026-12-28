@@ -21,7 +21,7 @@ const READS_ENROLLMENTS = [
   'private.is_course_student', 'private.is_followable', 'private.live_hand_in_phone_code', 'private.lock_my_hand_in',
   'private.lock_student_settings', 'private.may_see_student', 'private.my_item_due_at', 'private.my_missed_attempt',
   'private.my_open_video', 'private.my_pick_period', 'private.only_observes', 'private.period_race_rows',
-  'private.practice_available', 'private.record_classes', 'private.require_student_teacher', 'private.shared_student_ids',
+  'private.practice_available', 'private.proofs_waiting', 'private.record_classes', 'private.require_student_teacher', 'private.shared_student_ids',
   'private.star_extra_credit_rows', 'private.student_due_events', 'private.student_periods', 'private.student_posts',
   'private.teaches_student', 'private.term_left', 'private.test_period_closes_for_all', 'private.test_results_close',
   'private.tg_deadline_changes_before_insert', 'private.tg_groups_follow_enrollment', 'private.tg_who_joins',

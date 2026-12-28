@@ -36,6 +36,8 @@ export type GradeCell = {
   kind: "practice" | "lab" | "test" | "video" | "handin";
   /** Kept as a lab, and called a lesson: scored by how many of its six end questions were right. */
   lesson?: true;
+  /** A lab with a written part that the teacher reads for its last points. */
+  read?: true;
   /** The practice's or the lab's assignment in that period. */
   assignmentId: string;
   periodId: string;
@@ -87,7 +89,7 @@ export type GradeCell = {
 export type ShownAs = { as: GradeView; worth: number };
 
 /** The teacher gives these their points: "To grade", not "score pending". */
-export const byHand = (cell: Pick<GradeCell, "kind">) => cell.kind === "handin" || cell.kind === "test";
+export const byHand = (cell: Pick<GradeCell, "kind" | "read">) => cell.kind === "handin" || cell.kind === "test" || cell.read === true;
 
 const num2 = (n: number) => String(Math.round(n * 100) / 100);
 

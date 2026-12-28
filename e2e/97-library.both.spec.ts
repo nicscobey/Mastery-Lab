@@ -60,7 +60,7 @@ test("1. Library is in the menu; its first page says what fits the unit being ta
   // A class whose name says physics isn't guessed at.
   await expect(rec.getByRole("button", { name: c.otherName })).toHaveCount(0);
   await expect(button(/^Lessons/)).toContainText("2");
-  await expect(button(/^Labs/)).toContainText("11");
+  await expect(button(/^Labs/)).toContainText("12");
   await expect(button(/^Practice/)).toContainText("2");
   await expect(button(/^Checks/)).toContainText("2");
   await plainWords();
@@ -96,9 +96,9 @@ test("2. search: plain words, slips, mistakes and minutes; Back from an item com
 
   // A part of the subject, then the browser's Back.
   await button(/^Reactions/).click();
-  await expect(see(page, "library-count")).toHaveText("5 results");
+  await expect(see(page, "library-count")).toHaveText("6 results");
   await button("Can be added now").click();
-  await expect.poll(names).toEqual([BALANCING]);
+  await expect.poll(names).toEqual([BALANCING, "The unlabeled jar"]);
   await page.goBack();
   await expect(see(page, "library-recommended")).toBeVisible();
 });
