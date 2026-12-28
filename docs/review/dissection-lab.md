@@ -158,7 +158,13 @@ progress dots at four widths, phone width).
 
 The library's browser tests (`e2e/97`) pass in Chromium. In WebKit on this Mac
 a different one timed out from run to run, on steps this branch doesn't change;
-the separate retest passed them. One was a race in the test (Undo stays 10
-seconds), now fixed.
+the separate retest passed them. The causes were in the tests, now fixed: Undo
+stays 10 seconds; two steps gave a click 1 second when it takes 2 in WebKit here;
+and one pressed Add before the next page had come.
+
+After the retest: a name cut short ("vastus medial") and two swapped letters
+("solues") count as small slips, and still never as another part's name. On a
+phone 360 wide the task fits on one line, so it covers no button. The table's own
+browser tests: 12 of 12.
 
 **Not done:** the full cloud checks, and a look in the real Safari app.
