@@ -6,7 +6,8 @@
 // fix-it task while a mistake is put right). Small and see-through, so the
 // lab shows behind it. A new task flashes briefly (not with reduced motion).
 // Screen readers hear the task from Salty's bubble, so it isn't announced
-// twice.
+// twice. A lab with many dots (a dissection with 11 layers) numbers only the
+// one that's current, and dots that don't fit beside the name go under it.
 
 export type TrialDot = { label: string; state: "done" | "current" | "todo" };
 
@@ -20,7 +21,7 @@ export function ObjectiveTracker({ stage, dots, task, dotsAre = "Trials" }: { st
       data-lab-overlay
     >
       <style>{FLASH_CSS}</style>
-      <div className="flex items-center gap-2">
+      <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
         <span className="text-xs font-semibold tracking-wide text-brand-700 uppercase" data-testid="tracker-stage">
           {stage}
         </span>
@@ -34,7 +35,7 @@ export function ObjectiveTracker({ stage, dots, task, dotsAre = "Trials" }: { st
                 aria-hidden
               />
               <span className="sr-only">{`${d.label}: ${d.state === "todo" ? "to do" : d.state}`}</span>
-              <span aria-hidden>{d.label === "Rough" ? "R" : d.label}</span>
+              {(dots.length <= 9 || d.state === "current") && <span aria-hidden>{d.label === "Rough" ? "R" : d.label}</span>}
             </li>
           ))}
         </ol>

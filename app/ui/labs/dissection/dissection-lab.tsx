@@ -745,7 +745,7 @@ export default function DissectionLab({ labId, title, access }: { labId: string;
           {confirmLeave && <LeaveDialog note={saveNote} status={syncStatus} ended={ended !== null} onOpen={saver.beforeLeaving} onStay={() => setConfirmLeave(false)} onLeave={leaveLab} />}
           {confirmHandIn &&
             (guided ? (
-              <HandInDialog busy={scoring} error={handInError} onStay={() => setConfirmHandIn(false)} onHandIn={() => void handIn()} />
+              <HandInDialog work="answers" busy={scoring} error={handInError} onStay={() => setConfirmHandIn(false)} onHandIn={() => void handIn()} />
             ) : (
               <LabDialog title="Finish free play?" onClose={() => setConfirmHandIn(false)} testId="finish-confirm" closeLabel="Keep going">
                 <p className="text-sm text-slate-700">You&apos;ll see which layers you opened. Free play isn&apos;t scored.</p>

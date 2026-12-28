@@ -36,8 +36,10 @@ teachers reach it, through Preview, as in the other labs.
 - The practical is drawn from the attempt's own id: 4 names, 2 actions, 2
   origins, 2 insertions. Every muscle comes up before any comes up twice. A
   new attempt gets different questions.
-- A typed name may have one or two letters wrong. Another muscle's name is
-  never taken as a misspelling.
+- A typed name may have one or two letters wrong, and "muscle" or "bone" at the
+  end is fine. A short form ("ED") must be exact. Another part's name is never
+  taken as a misspelling, and neither is a word that means something else:
+  "abductor" for adductor, "tarsals" for carpals (`names.ts`).
 - If a muscle has more than one origin or insertion, any of them counts.
 - The server scores what was handed in (`lib/dissection-attempt-actions.ts`).
 

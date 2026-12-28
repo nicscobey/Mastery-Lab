@@ -119,6 +119,7 @@ test.describe("as a student", () => {
 
     // Handing in asks first; then the report, scored by the server.
     await page.getByTestId("hand-in-open").click();
+    await expect(page.getByTestId("hand-in-confirm")).not.toContainText("readings");
     await page.getByTestId("hand-in-yes").click();
     await expect(page.getByTestId("report-total")).toHaveText("100 / 100", { timeout: 30_000 });
     await page.getByTestId("report-leave").click();
@@ -189,6 +190,12 @@ test.describe("as a teacher's preview", () => {
     await peelAll(page, regionOn("female", "thigh"));
     await page.getByTestId("practical-start").click();
     await expect(page.getByTestId("station")).toHaveAttribute("data-station", "1");
+    // Twelve dots, and they stay in their box.
+    for (const width of [1280, 1024, 800, 390]) {
+      await page.setViewportSize({ width, height: 844 });
+      const over = await page.getByTestId("objective-tracker").evaluate((el) => { const r = el.getBoundingClientRect(); return Math.max(...[...el.querySelectorAll("li")].map((d) => d.getBoundingClientRect().right - r.right)); });
+      expect(over, `dots at ${width}`).toBeLessThanOrEqual(0);
+    }
   });
 
   test("a model that doesn't load says so, and Try again gets it", async ({ page }) => {
