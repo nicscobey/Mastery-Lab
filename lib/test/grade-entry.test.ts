@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { cellChanged, cellGrade, itemWords, realScore, type ClassGradeItem } from "@/lib/class-grade";
-import { canEnter, cellLook, editText, entryFor, latePointsFor, lookText, readTyped, statusFor, undoOf, withEntry, type Entry, type Pick } from "@/lib/grade-entry";
+import { canEnter, cellLook, editText, entryFor, latePointsFor, lookText, percentHint, readTyped, statusFor, undoOf, withEntry, type Entry, type Pick } from "@/lib/grade-entry";
 import { hasStatus } from "@/lib/grade-filters";
 import { gradesCsv, isLate, isMissing, type GradeCell } from "@/lib/grades";
 import { DEFAULT_LATE_POLICY, type LatePolicy } from "@/lib/late-policy";
@@ -215,4 +215,13 @@ test("practice under way: the score so far, its skills under it, and no score to
   assert.equal(editText(practice, { as: "percent", worth: 10 }), "");
   // Other work under way has no score so far.
   assert.deepEqual([cellLook(cell({ kind: "lab", status: "in_progress" })).main, cellLook(cell({ kind: "lab", status: "in_progress" })).notes], ["In progress", []]);
+});
+
+test("under a percent cell: a number that could be points says what it will be", () => {
+  assert.equal(percentHint("", 10), "A percent, such as 80, or points, such as 8/10");
+  assert.equal(percentHint("8", 10), "8 is 8%. For points, type 8/10");
+  assert.equal(percentHint("80", 10), "A percent, such as 80, or points, such as 8/10");
+  assert.equal(percentHint("8/10", 10), "A percent, such as 80, or points, such as 8/10");
+  assert.equal(percentHint("80", 100), "A percent, such as 80, or points, such as 80/100");
+  assert.equal(percentHint("8", 0), "A percent, such as 80");
 });

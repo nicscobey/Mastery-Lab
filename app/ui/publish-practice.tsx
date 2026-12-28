@@ -1,6 +1,7 @@
 "use client";
 
-import { useActionState, useState } from "react";
+import { useState } from "react";
+import { useActionState } from "@/app/ui/use-action-state";
 import { ActionButton } from "@/app/ui/action-button";
 import { AssignNow } from "@/app/ui/assign-now";
 import { BrowserOnly } from "@/app/ui/assignment-forms";

@@ -38,6 +38,166 @@ Branch `claude/many-schools`. Review and hand test: `docs/review/many-schools.md
 - For today's school nothing changes, except "Your school" in Admin.
 - **Needs your yes to go live** (Dec 25: "not yet"). No school is added or invited by it.
 
+# Practice in the library (Dec 27, 2026): live
+
+Branch `claude/library-practice`. Review and hand test: `docs/review/library.md`.
+One migration, `20271214130000`. Nic said yes to the questions on Dec 27.
+
+- Mole ratios and Balancing equations each come with practice, ticked when you add the
+  lesson. It arrives hidden, as the class's own copy.
+- Undo takes it back only while nothing in it has been changed, assigned or used.
+- The questions were loaded from a file that isn't in this repository, after the
+  migration and before the app. Changing them means loading that file again.
+
+# The library, first version (Dec 27, 2026): live
+
+Branch `claude/library`, on main. Review and hand test: `docs/review/library.md`.
+No migration, no database function changed, no scoring change.
+
+- Teachers search STEMwise's lessons and labs, try them and add them to classes, from
+  the left menu or from Units, Materials and Find. Students can't reach it.
+- Labs that don't save work yet can be previewed and not added.
+
+# A big class with many quizzes stays quick (Dec 27, 2026): live
+
+Branch `claude/faster-big-class-reads`. Review: `docs/review/faster-big-class-reads.md`.
+Two migrations, `20271213120000` and `20271213130000`. No grade or permission changes.
+
+- With 30 quizzes for 150 students, a teacher's Home and Students no longer run into the
+  database's 8 second limit.
+
+# "Is this question held for a quiz?" stays quick (Dec 27, 2026): live
+
+Branch `claude/faster-held-questions`. Review: `docs/review/faster-held-questions.md`.
+One migration, `20271212120000`. No answer changes.
+
+- Units, practice, skill and quiz pages no longer slow down with every quiz of the year.
+
+# Safari shows a page's outline sooner (Dec 27, 2026): live
+
+Branch `claude/safari-shows-sooner`. Review: `docs/review/safari-shows-sooner.md`.
+No migration.
+
+- In Safari, a page opened fresh shows its menu and outline in 0.3 seconds. A big
+  class's Units stayed white for 5.
+
+# A save whose answer got lost, on open work (Dec 27, 2026): live
+
+Branch `claude/live-site-fixes-5`, on `claude/live-site-fixes-4` (below). Review:
+`docs/review/live-site-fixes-5.md`. No migration, no scoring change.
+
+- Save changes no longer says "Nothing saved yet" when it can't tell. It finds out, and
+  the page shows what students have.
+- A change made while a save is on its way is the only one still counted as unsaved.
+
+# Two tabs on one open quiz (Dec 26, 2026): live
+
+Branch `claude/live-site-fixes-4`, with `claude/lighter-quiz-page` (below) merged in.
+Review and hand test: `docs/review/live-site-fixes-4.md`. No migration, no scoring change.
+
+- Questions another tab or teacher added to an open quiz stay when an older page saves.
+  The same for a practice's skills and what a resource is shown with.
+- A practice score in a student's Work list says "now".
+
+# A quiz's page without every question of the class (Dec 26, 2026): live
+
+Branch `claude/lighter-quiz-page`. Review and hand test:
+`docs/review/lighter-quiz-page.md`. No migration, no scoring change.
+
+- "Pick from a skill" and "Random from a skill" read a skill's questions when it's
+  chosen, so a quiz opens with about a fifth of the data in a big class.
+- After "Sign out everywhere", the person's next page always says why.
+
+# Needs attention stays quick with many practice answers (Dec 26, 2026): live
+
+Branch `claude/faster-practice-flags`. Review:
+`docs/review/faster-practice-flags.md`. One migration, `20271211120000`.
+
+- Two lists behind Needs attention are worked out a faster way, with the same
+  rows. Before, class pages would have stopped opening at about 14,000 answers.
+
+# Lighter pages, third batch (Dec 26, 2026): live
+
+Branch `claude/lighter-pages-3`. Review and hand test:
+`docs/review/lighter-pages-3.md`. No migration, no scoring change.
+
+- One student's page, an assessment's page and practice pages ask the database for less.
+- Grades, Units and Materials send a quarter less code: the text editor comes when it's shown.
+
+# Saves whose answer got lost, typing before the page is ready, and small fixes (Dec 26, 2026): live
+
+Branch `claude/live-site-fixes-3`, on main. Review and hand test:
+`docs/review/live-site-fixes-3.md`. No migration, no scoring change.
+
+- A save that went through but lost its answer no longer asks "changed in another window",
+  leaves an extra category, or makes a second copy on Try again.
+- What's typed, chosen or ticked before a slow page is ready counts, and no longer disappears.
+- The small numbers in formulas are a third larger. Three small fixes in Results, Find and Unit work.
+
+# More bugs found on the live site (Dec 26, 2026): live
+
+Branch `claude/live-site-fixes-2`, on `claude/quiz-saving`. Review and hand test:
+`docs/review/live-site-fixes-2.md`. No migration, no scoring change.
+
+- Two teachers, or two tabs, no longer lose each other's scores, comments, categories,
+  questions, dates or text. The same thing changed twice: it asks, or says so.
+- A dropped connection keeps the page and what was typed on it, on about 110 buttons
+  and forms. Saves load the page once instead of twice.
+- "+1 day" keeps the time of day when the clocks change, and about 12 smaller fixes.
+
+# A quiz keeps saving when the connection drops (Dec 26, 2026): live
+
+Branch `claude/quiz-saving`, on `claude/live-site-fixes`. Review and hand test:
+`docs/review/quiz-saving.md`. No migration, no scoring change.
+
+- One short Wi-Fi drop stopped every later answer from saving, and Submit hung. Now each
+  answer is tried again until it's saved, and Submit never leaves one out.
+- Practice and Hand in keep their page when the connection drops.
+
+# Four bugs found on the live site (Dec 26, 2026): live
+
+Branch `claude/live-site-fixes`. Review and hand test:
+`docs/review/live-site-fixes.md`. No migration, no scoring change.
+
+- Words written before a student preview are still there after it, everywhere.
+- "Close now" names the students whose own later date still lets them in.
+- Student view's bar no longer covers a lesson's sound and replay buttons.
+
+# Lighter pages, second batch (Dec 26, 2026): live
+
+Branch `claude/lighter-pages-2`. Review and hand test:
+`docs/review/lighter-pages-2.md`. No migration, no scoring change.
+
+- Student pages, live view, results, grading and the pages for one item read
+  much less, and show the same things.
+- Moving between a class's tabs makes about 40 % fewer requests.
+
+# Pages ask the database for less (Dec 26, 2026): live
+
+Branch `claude/lighter-pages`. Review and hand test:
+`docs/review/lighter-pages.md`. No migration, no scoring change.
+
+- Home, Grades, Units and the other class pages make about a third fewer
+  requests, and show the same things.
+- When the database doesn't answer, a page says so after 12 seconds.
+
+# Labs: High and Medium are quicker, and Safari opens on Auto sooner (Dec 26, 2026): live
+
+Branch `claude/project-thread-l0fwt2`. Review:
+`docs/review/lab-high-medium.md`. No migration, no scoring change.
+
+- High is about 20% faster in titration and density in Chrome, and about a
+  third faster in Safari's engine. Mole conversions is about 45% faster.
+- On Auto in Safari, titration and density open in 2 to 3 seconds, not 6.
+
+# Fix: hologram labs were black on Medium and High (Dec 26, 2026): live
+
+**Live since Dec 26, 2026** (`6a9d13c4`). Review:
+`docs/review/hologram-black-screen.md`. No migration, no scoring change.
+
+- Guided labs at the hologram table show their picture on every graphics
+  level again. A new test looks at the picture itself, in all 11 labs.
+
 # Labs open faster, and Auto is smooth from Start (Dec 26, 2026): live
 
 Branch `claude/project-thread-l0fwt2`, with the arms and the hologram table.
@@ -207,6 +367,11 @@ Three migrations, database first.
 - Lab tables, teams students pick, lists only you see, and one hand-in for a whole group.
 
 # Overriding a rubric's score, and Canvas rubrics and announcements (Dec 24, 2026): live
+
+# Free weekly backups (Dec 24, 2026)
+
+Branch `database-backup`: documentation only. Review:
+`docs/review/database-backup.md`; how it works: `docs/backups.md`.
 
 Branch `claude/rubric-override`, on `claude/rubrics-news-import`. Review and hand test: `docs/review/rubric-override.md`.
 One migration, database first.

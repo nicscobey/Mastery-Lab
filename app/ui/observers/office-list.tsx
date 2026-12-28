@@ -1,7 +1,8 @@
 "use client";
 
 import QRCode from "qrcode";
-import { useId, useState, useTransition } from "react";
+import { useId, useState } from "react";
+import { useTransition } from "@/app/ui/use-transition";
 import { askConfirm } from "@/app/ui/confirm";
 import { CopyButton } from "@/app/ui/copy-button";
 import { LocalTime } from "@/app/ui/local-time";

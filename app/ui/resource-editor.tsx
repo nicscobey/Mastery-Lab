@@ -2,7 +2,10 @@
 
 import { SeeAsStudent } from "@/app/ui/see-as-student";
 import Link from "next/link";
-import { useId, useState, useTransition, type ReactNode } from "react";
+import { useId, useRef, useState, type ReactNode } from "react";
+import { useTransition } from "@/app/ui/use-transition";
+import { useFollow, useFollowAfter } from "@/app/ui/use-follow";
+import { useCarefulSave } from "@/app/ui/careful-save";
 import { FullEditor } from "@/app/ui/editor/full-editor";
 import { plainSpec, useHold, type FieldSpec } from "@/app/ui/open-work";
 import { textChange } from "@/lib/open-work";
@@ -81,11 +84,13 @@ function Inner(props: Parameters<typeof ResourceEditor>[0]) {
   const [shown, setShown] = useState(props.visible);
   const [visibleError, setVisibleError] = useState<string | null>(null);
   const [pending, start] = useTransition();
+  // It can be shown or hidden on Units and Materials too.
+  useFollow(props.visible, setShown, pending);
   const uploads = useFileUploads(props.files);
   const holdTitle = useHold(textSpec("title", props.title));
   const holdBody = useHold(textSpec("html", props.html));
   const titleSave = useAutosave((t: string) => saveResource(courseId, resourceId, { title: t }), { delay: 600, hold: holdTitle });
-  const bodySave = useAutosave((h: string) => saveResource(courseId, resourceId, { html: h }), { delay: 1000, hold: holdBody });
+  const bodySave = useAutosave(useCarefulSave("resource", courseId, resourceId, props.html), { delay: 1000, hold: holdBody });
   const [titleText, setTitleText] = useState(holdTitle.start);
   const [startHtml] = useState(holdBody.start);
   const titleId = useId();
@@ -129,7 +134,7 @@ function Inner(props: Parameters<typeof ResourceEditor>[0]) {
             >
               Resource · {shown ? "Visible" : "Draft"}
             </span>
-            <SaveStatusPill audience={"Only you can see this draft"} />
+            <SaveStatusPill audience={"Students can’t see this draft"} />
           </div>
           <div className="flex shrink-0 flex-wrap items-center gap-2">
             <Link href={previewHref} className={secondaryButtonClass} data-testid="resource-preview">
@@ -242,9 +247,16 @@ function ShowWith({
   units: { id: string; title: string }[];
 }) {
   const names = (ids: string[]) => ids.map((x) => items.find((i) => i.activityId === x)?.title ?? "Another item").join(", ") || "Nothing";
-  const hold = useHold(plainSpec<string[]>("links", "Show it with", initial, names));
+  const hold = useHold({ ...plainSpec<string[]>("links", "Show it with", initial, names), parts: true });
   const [chosen, setChosen] = useState<string[]>(hold.start);
-  const save = useAutosave((ids: string[]) => setResourceLinks(courseId, resourceId, ids), { delay: 300, hold });
+  // The list the ticks not saved yet were made on: what another window ticked since stays.
+  const madeOn = useRef(chosen);
+  const save = useAutosave((ids: string[]) => setResourceLinks(courseId, resourceId, ids, madeOn.current), {
+    delay: 300,
+    hold: { ...hold, put: (ids) => hold.put(ids, madeOn.current) },
+  });
+  const settled = save.state === "idle" || save.state === "saved";
+  useFollowAfter(initial, setChosen, !settled || hold.edit !== undefined);
   const live = items.filter((i) => !i.archived || initial.includes(i.activityId));
   const groups = [...units.map((u) => ({ id: u.id as string | null, title: u.title })), { id: null, title: "No unit" }]
     .map((g) => ({ ...g, items: live.filter((i) => i.unitId === g.id) }))
@@ -278,6 +290,7 @@ function ShowWith({
                         checked={chosen.includes(i.activityId)}
                         onChange={(e) => {
                           const next = e.target.checked ? [...chosen, i.activityId] : chosen.filter((x) => x !== i.activityId);
+                          if (settled) madeOn.current = chosen;
                           setChosen(next);
                           save.schedule(next);
                         }}

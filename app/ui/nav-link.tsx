@@ -7,7 +7,7 @@ import { NewsButton } from "@/app/ui/news/news-button";
 import { ClassesButton } from "@/app/ui/slim-menu";
 import { ToGradeCount, useToGrade } from "@/app/ui/to-grade-count";
 import { menuItemClass } from "@/app/ui/nav-item-class";
-import { ClassesIcon, DashboardIcon, ObserversIcon, ReportsIcon } from "@/app/ui/icons";
+import { ClassesIcon, DashboardIcon, LibraryIcon, ObserversIcon, ReportsIcon } from "@/app/ui/icons";
 import { OBSERVED_CLASSES, OBSERVERS } from "@/lib/paths";
 
 type NavItem = {
@@ -26,6 +26,8 @@ type NavItem = {
 const navItems: NavItem[] = [
   { label: "Home", href: "/", icon: DashboardIcon },
   { label: "My Classes", studentLabel: "Classes", href: "/classes", icon: ClassesIcon },
+  // Lessons and labs to add to a class (docs/library-design.md). Never for students.
+  { label: "Library", href: "/library", icon: LibraryIcon, teacherOnly: true },
   { label: "Reports", icon: ReportsIcon, teacherOnly: true },
 ];
 

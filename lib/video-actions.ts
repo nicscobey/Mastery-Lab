@@ -1,5 +1,6 @@
 "use server";
 
+import { DATES_CHANGED, keepNewer } from "@/lib/keep-newer";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { requireTeacher } from "@/lib/auth";
@@ -233,13 +234,18 @@ export async function assignVideo(courseId: string, videoId: string, rows: Video
 }
 
 /** One period's dates, saved as the teacher edits. */
-export async function saveVideoPeriod(courseId: string, assignmentId: string, row: { opensAt: string; dueAt: string | null }): Promise<VideoResult> {
+export async function saveVideoPeriod(courseId: string, assignmentId: string, typed: { opensAt: string; dueAt: string | null }, was: { opensAt: string; dueAt: string | null }): Promise<VideoResult> {
   await requireTeacher();
-  if (!isUuid(courseId) || !isUuid(assignmentId) || !row || !isIso(row.opensAt) || (row.dueAt !== null && !isIso(row.dueAt))) return invalid;
+  if (!isUuid(courseId) || !isUuid(assignmentId) || !typed || !isIso(typed.opensAt) || (typed.dueAt !== null && !isIso(typed.dueAt)) || !was) return invalid;
+  const supabase = await createClient();
+  const { data: now, error: unread } = await supabase.from("video_assignments").select("opens_at, due_at").eq("id", assignmentId).maybeSingle();
+  if (unread || !now) return unread ? plain(unread) : invalid;
+  const row = keepNewer(was, typed, { opensAt: now.opens_at as string, dueAt: now.due_at as string | null });
+  if (JSON.stringify(row) !== JSON.stringify(typed)) refresh(courseId);
+  if (!row) return { error: DATES_CHANGED, retry: false };
   if (row.dueAt !== null && Date.parse(row.dueAt) <= Date.parse(row.opensAt)) {
     return { error: "The due time has to be after it opens.", retry: false };
   }
-  const supabase = await createClient();
   const { error } = await supabase.rpc("update_video_assignment", {
     p_assignment_id: assignmentId,
     p_opens_at: row.opensAt,

@@ -13,17 +13,18 @@ import {
   type Cleaned,
 } from "@/lib/clean-settings";
 import { RELOAD, saveError } from "@/lib/db-errors";
+import { keepNewer, keepNewerIds, keepNewerItems } from "@/lib/keep-newer";
 import { toAttemptCounts, toAttemptsAllowed, toAttemptWait } from "@/lib/gradebook";
-import { OPEN_WORK_KINDS, type HeldEdit, type OpenWorkKind } from "@/lib/open-work";
+import { OPEN_WORK_KINDS, sameValue, type HeldEdit, type OpenWorkKind } from "@/lib/open-work";
 import { toPlace } from "@/lib/semesters";
 import { createClient } from "@/lib/supabase/server";
-import { itemsPayload, readItems } from "@/lib/test-rules";
+import { itemRows, itemsPayload, readItems, type BuilderItem, type ItemRow } from "@/lib/test-rules";
 
 // Save changes (docs/ux-principles.md §5): every waiting edit on open work,
 // checked here as its own autosave checks it, then saved in one transaction
 // (save_open_work, migration 20270411120000): all of them or none.
 
-type Edit = { op: string; value: unknown };
+type Edit = { op: string; value: unknown; was?: unknown };
 type Ready = { value: unknown; error?: undefined } | { error: string; value?: undefined };
 
 const outOfDate = { error: RELOAD };
@@ -80,12 +81,52 @@ function ready(kind: OpenWorkKind, { op, value }: Edit): Ready {
 }
 
 export type SaveChangesResult =
-  /** Saved. `note`: what about it students don't see yet, or in some periods never. */
-  | { ok: true; version: string; note: string | null }
+  /**
+   * Saved. `note`: what about it students don't see yet, or in some periods never.
+   * `kept`: edits saved with another window's part in them, as they are now.
+   */
+  | { ok: true; version: string; note: string | null; kept: { at: number; value: unknown }[] }
   /** Changed in another window since this page loaded it. Nothing saved. */
   | { changed: true }
   /** Nothing saved. `at`: the edit that stopped it. */
   | { error: string; at: number | null };
+
+type Client = Awaited<ReturnType<typeof createClient>>;
+type Attempts = { allowed: number | null; wait: string };
+
+/**
+ * An edit of several things in one (a list, or attempts and their wait), with
+ * what another window changed in it since `was`. The value as the page has it.
+ */
+async function withNewer(supabase: Client, kind: OpenWorkKind, itemId: string, { op, value, was }: Edit): Promise<Ready> {
+  if (was === undefined) return { value };
+  if (op === "items" && kind === "test") {
+    const known = readItems(was, isUuid);
+    if (!known) return outOfDate;
+    const { data, error } = await supabase.from("assessment_items").select("kind, question_id, objective_id, draw_count, points").eq("assessment_id", itemId).order("position");
+    return error ? saveError(error) : { value: keepNewerItems(known, value as BuilderItem[], itemRows(data as ItemRow[])) };
+  }
+  if (op === "skills" && kind === "practice") {
+    if (!isIds(was, 100)) return outOfDate;
+    const { data, error } = await supabase.from("review_objectives").select("objective_id").eq("review_id", itemId).order("position");
+    return error ? saveError(error) : { value: keepNewerIds(was, value as string[], data.map((x) => x.objective_id as string)) };
+  }
+  if (op === "links" && kind === "resource") {
+    if (!isIds(was, 200)) return outOfDate;
+    const { data, error } = await supabase.from("resource_links").select("activity_id").eq("resource_id", itemId).order("position").order("activity_id");
+    return error ? saveError(error) : { value: keepNewerIds(was, value as string[], data.map((x) => x.activity_id as string)) };
+  }
+  if (op === "attempts" && kind === "test") {
+    const { data, error } = await supabase.from("assessments").select("attempts_allowed, attempt_wait").eq("id", itemId).single();
+    if (error) return saveError(error);
+    // Both changed the same one: this page's replaces it, as the page says.
+    return { value: keepNewer(was as Attempts, value as Attempts, { allowed: data.attempts_allowed, wait: data.attempt_wait }) ?? value };
+  }
+  return { value };
+}
+
+/** Another window can save between reading its part and saving over it. */
+const TRIES = 4;
 
 /** "Save changes". `version`: the work as this page first saw it; `anyway`: save over a change from another window. */
 export async function saveOpenWork(courseId: string, kind: OpenWorkKind, itemId: string, edits: Edit[], version: string, anyway: boolean): Promise<SaveChangesResult> {
@@ -93,34 +134,57 @@ export async function saveOpenWork(courseId: string, kind: OpenWorkKind, itemId:
   if (!isUuid(courseId) || !isKind(kind) || !isUuid(itemId) || !Array.isArray(edits) || edits.length === 0 || edits.length > 300 || typeof version !== "string" || typeof anyway !== "boolean") {
     return { error: RELOAD, at: null };
   }
-  const send: Edit[] = [];
   for (const [at, edit] of edits.entries()) {
     if (!edit || typeof edit.op !== "string") return { error: RELOAD, at };
     const r = ready(kind, edit);
     if (r.error !== undefined) return { error: r.error, at };
-    send.push({ op: edit.op, value: r.value });
   }
   const supabase = await createClient();
-  const { data, error } = await supabase.rpc("save_open_work", { p_kind: kind, p_item_id: itemId, p_edits: send, p_version: version, p_anyway: anyway });
-  if (error) {
-    const at = /^edit (\d+)$/.exec(error.details ?? "")?.[1];
-    return { error: saveError(error).error, at: at === undefined ? null : Number(at) };
+  const parts = edits.some((e) => e.was !== undefined);
+  let result: { changed?: boolean; version?: string; kept?: string[] } = {};
+  let kept: { at: number; value: unknown }[] = [];
+  for (let tries = 1; tries <= TRIES; tries++) {
+    // The version first, then the lists: the save below goes through only if
+    // the work is still that version, so nothing newer than what was read is lost.
+    let over = version;
+    if (parts) {
+      const { data, error } = await supabase.rpc("open_work_version", { p_kind: kind, p_item_id: itemId });
+      if (error) return { error: saveError(error).error, at: null };
+      if (data !== version && !anyway) return { changed: true };
+      over = data as string;
+    }
+    const send: Edit[] = [];
+    kept = [];
+    for (const [at, edit] of edits.entries()) {
+      const merged = await withNewer(supabase, kind, itemId, edit);
+      if (merged.error !== undefined) return { error: merged.error, at };
+      if (!sameValue(merged.value, edit.value)) kept.push({ at, value: merged.value });
+      const r = ready(kind, { op: edit.op, value: merged.value });
+      if (r.error !== undefined) return { error: r.error, at };
+      send.push({ op: edit.op, value: r.value });
+    }
+    const { data, error } = await supabase.rpc("save_open_work", { p_kind: kind, p_item_id: itemId, p_edits: send, p_version: over, p_anyway: anyway && !parts });
+    if (error) {
+      const at = /^edit (\d+)$/.exec(error.details ?? "")?.[1];
+      return { error: saveError(error).error, at: at === undefined ? null : Number(at) };
+    }
+    result = data as typeof result;
+    if (!result.changed || !anyway) break;
   }
-  const result = data as { changed?: boolean; version?: string; kept?: string[] };
   if (result.changed) return { changed: true };
   // Its name and points show on the unit board and Grades, and all of it to students.
   revalidatePath(`/classes/${courseId}`, "layout");
   revalidatePath("/classes", "layout");
   revalidatePath("/resources", "layout");
   revalidatePath("/");
-  const kept = result.kept ?? [];
-  let note = kept.length > 0 ? `${kept.join(", ")} ${kept.length === 1 ? "keeps" : "keep"} the removed skill: students there have practiced it.` : null;
+  const stays = result.kept ?? [];
+  let note = stays.length > 0 ? `${stays.join(", ")} ${stays.length === 1 ? "keeps" : "keep"} the removed skill: students there have practiced it.` : null;
   // Once students have answered, what a later try earns changes scores they already have: that has its own question.
-  if (kind === "video" && send.some((e) => e.op === "settings" && "later_try_credit" in (e.value as object))) {
+  if (kind === "video" && edits.some((e) => e.op === "settings" && "later_try_credit" in (e.value as object))) {
     const { data: pending } = await supabase.rpc("video_pending_of", { p_video_id: itemId });
     if (((pending as { waiting?: number } | null)?.waiting ?? 0) > 0) note = "What a later try earns would change scores students already have. Choose at the top of the page whether to apply it.";
   }
-  return { ok: true, version: result.version ?? "", note };
+  return { ok: true, version: result.version ?? "", note, kept };
 }
 
 /** Keeps the page's waiting edits, in case the browser closes (an empty list: there are none now). */

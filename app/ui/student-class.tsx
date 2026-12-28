@@ -133,7 +133,7 @@ export function UnitWork({
           </span>
           {/* On a phone an open unit's details go on a line of their own, under its name. */}
           <span className="text-sm max-sm:group-open:basis-full max-sm:group-open:pl-[1.375rem]">
-            {g.skills.length > 0 && `Proficient in ${proficient} of ${g.skills.length} ${skillsWord(g.skills.length)} · `}
+            {g.skills.length > 0 && `Proficient in ${proficient} of ${g.skills.length} ${skillsWord(g.skills.length)} in this work · `}
             {g.assignments.length > 0
               ? done === g.assignments.length
                 ? `All ${done} done`

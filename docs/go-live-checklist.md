@@ -168,7 +168,9 @@ Back as the teacher:
   day: Vercel → your project → **Settings → Cron Jobs** lists
   `/api/keep-alive`, and its logs show status 200.
 - **Before real classes, upgrade Supabase to Pro** anyway: the free plan has
-  no restorable backups, and real grades will live there.
+  no restorable backups, and real grades will live there. Until then,
+  a weekly locked copy is kept in a separate private repository
+  (`docs/backups.md`).
 - Local development keeps using your local Supabase (`.env.development.local`
   overrides `.env.local`).
 - **Next:** the Canvas integration (`docs/canvas-integration-design.md`). Its

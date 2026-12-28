@@ -1,6 +1,7 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useState } from "react";
+import { useTransition } from "@/app/ui/use-transition";
 import { SchoolMark, StemwiseMark } from "@/app/ui/school-mark";
 import { chooseSchool, schoolsWaiting } from "@/lib/school-actions";
 import { count, roleThere, type MySchool } from "@/lib/schools";

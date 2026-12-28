@@ -11,6 +11,7 @@ import { PROBLEMS_AND_IDEAS, classGradesPath, classNewsPath, classPath, classSet
 import { CHOICE_NAMES, type ClassChoice } from "@/lib/schools";
 import { getCalendarAttention } from "@/lib/school-calendar-data";
 import { getMyScores } from "@/lib/student-home-data";
+import { atMost } from "@/lib/supabase/rows";
 import { createClient } from "@/lib/supabase/server";
 import { getHomeGrading, getNeedsAttention } from "@/lib/teacher-home-data";
 
@@ -34,11 +35,15 @@ export async function getNews(user: { id: string; isTeacher: boolean; isAdmin: b
   const state = await getNewsState();
   const now = Date.now();
   const off = new Set(state.off);
-  const parts = await Promise.allSettled([
-    ...(user.isTeacher ? teacherNews(user.id, state, off, tz) : studentNews(user.id, off, now, tz)),
-    getMyHelp().then(helpNews),
-    user.isAdmin ? getHelpWaiting().then((w) => helpWaitingNews(w, PROBLEMS_AND_IDEAS)) : none(),
-  ]);
+  // Nobody waits for this list, and it looks at every class's work: two reads at a time, so it doesn't crowd out the pages.
+  const gently = atMost(2);
+  const parts = await Promise.allSettled(
+    [
+      ...(user.isTeacher ? teacherNews(user.id, state, off, tz) : studentNews(user.id, off, now, tz)),
+      () => getMyHelp().then(helpNews),
+      ...(user.isAdmin ? [() => getHelpWaiting().then((w) => helpWaitingNews(w, PROBLEMS_AND_IDEAS))] : []),
+    ].map((part) => gently(part)),
+  );
   for (const p of parts) if (p.status === "rejected") console.error("News:", p.reason);
   return {
     items: newsList(parts.flatMap((p) => (p.status === "fulfilled" ? p.value : [])), state, now),
@@ -46,18 +51,18 @@ export async function getNews(user: { id: string; isTeacher: boolean; isAdmin: b
   };
 }
 
+type Part = () => Promise<NewsDraft[]>;
+
 const said = (why: Words[], tz: string) => why.map((w) => w.map((p) => (typeof p === "string" ? p : dayIn(p.day, tz))).join("")).join(" · ");
 
-function teacherNews(teacherId: string, state: NewsState, off: ReadonlySet<NewsKind>, tz: string): Promise<NewsDraft[]>[] {
+function teacherNews(teacherId: string, state: NewsState, off: ReadonlySet<NewsKind>, tz: string): Part[] {
   return [
-    events(off),
-    off.has("grading") ? none() : grading(state),
-    off.has("attention") ? none() : attention(tz),
-    off.has("attention") ? none() : reported(),
-    off.has("calendar") ? none() : calendar(teacherId),
+    () => events(off),
+    ...(off.has("grading") ? [] : [() => grading(state)]),
+    ...(off.has("attention") ? [] : [() => attention(tz), () => reported()]),
+    ...(off.has("calendar") ? [] : [() => calendar(teacherId)]),
   ];
 }
-const none = async (): Promise<NewsDraft[]> => [];
 
 async function events(off: ReadonlySet<NewsKind>): Promise<NewsDraft[]> {
   const supabase = await createClient();
@@ -164,9 +169,9 @@ async function calendar(teacherId: string): Promise<NewsDraft[]> {
   ];
 }
 
-function studentNews(studentId: string, off: ReadonlySet<NewsKind>, now: number, tz: string): Promise<NewsDraft[]>[] {
-  const work = off.has("work") && off.has("tomorrow") && off.has("pastdue") ? none() : myWork(studentId, now).then((w) => workNews(w, off, now, tz));
-  return [posts(), scores(), work];
+function studentNews(studentId: string, off: ReadonlySet<NewsKind>, now: number, tz: string): Part[] {
+  const noWork = off.has("work") && off.has("tomorrow") && off.has("pastdue");
+  return [posts, scores, ...(noWork ? [] : [() => myWork(studentId, now).then((w) => workNews(w, off, now, tz))])];
 }
 
 async function posts(): Promise<NewsDraft[]> {
@@ -195,19 +200,19 @@ async function myWork(studentId: string, now: number): Promise<NewsWork[]> {
   const since = new Date(now - (NEWS_DAYS + 1) * 86_400_000).toISOString();
   // Given lately, or due lately.
   const recent = (due: string) => `opens_at.gt.${since},${due}.gt.${since}`;
-  const [practice, labs, videos, handIns, tests, hidden, courses, periods] = await Promise.all([
+  const [practice, labs, videos, handIns, tests, hidden, periods] = await Promise.all([
     supabase.from("my_assignments").select("assignment_id, review_title, opens_at, due_at, current_pct, effective_pct, finalized, excused, class_id").or(recent("due_at")),
     supabase.from("my_lab_assignments").select("lab_assignment_id, lab_id, course_id, opens_at, effective_due_at, status, excused").or(recent("effective_due_at")),
     supabase.from("my_video_assignments").select("video_assignment_id, course_id, title, opens_at, effective_due_at, status, questions_total, finished_at, excused").or(recent("effective_due_at")),
     supabase.from("my_hand_ins").select("hand_in_assignment_id, course_id, title, opens_at, effective_due_at, status, excused").or(recent("effective_due_at")),
     supabase.from("my_tests").select("assessment_assignment_id, course_id, title, opens_at, my_close_at, status, excused").or(`${recent("my_close_at")},my_close_at.is.null`),
     supabase.from("student_hidden_items").select("item_kind, item_id, hidden_at"),
-    supabase.from("courses").select("id, name"),
-    supabase.from("class_enrollments").select("class_id, classes(course_id)").eq("student_id", studentId),
+    supabase.from("class_enrollments").select("class_id, classes(course_id, courses(name))").eq("student_id", studentId),
   ]);
-  for (const r of [practice, labs, videos, handIns, tests, hidden, courses, periods]) if (r.error) throw new Error(r.error.message);
-  const names = new Map(((courses.data ?? []) as Row[]).map((c) => [c.id as string, c.name as string]));
-  const courseOf = new Map(((periods.data ?? []) as unknown as { class_id: string; classes: { course_id: string } | null }[]).map((p) => [p.class_id, p.classes?.course_id]));
+  for (const r of [practice, labs, videos, handIns, tests, hidden, periods]) if (r.error) throw new Error(r.error.message);
+  const classRows = (periods.data ?? []) as unknown as { class_id: string; classes: { course_id: string; courses: { name: string } | null } | null }[];
+  const names = new Map(classRows.flatMap((p) => (p.classes?.courses ? [[p.classes.course_id, p.classes.courses.name] as const] : [])));
+  const courseOf = new Map(classRows.map((p) => [p.class_id, p.classes?.course_id]));
   const hiddenAt = new Map((hidden.data ?? []).map((h) => [`${h.item_kind}:${h.item_id}`, h.hidden_at as string]));
   const row = (r: Row, kind: NewsWork["kind"], id: string, title: string, course: string, due: string | null, finished: boolean, href: string): NewsWork => {
     const gone = hiddenAt.get(`${kind}:${id}`);

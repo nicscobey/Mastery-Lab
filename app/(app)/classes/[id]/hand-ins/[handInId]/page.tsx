@@ -20,7 +20,7 @@ import { getOpenWork } from "@/lib/open-work-data";
 import { getItemGrading } from "@/lib/class-grade-data";
 import { getItemSemester } from "@/lib/semester-data";
 import { getCanvasDue } from "@/lib/canvas-due";
-import { getClassContent } from "@/lib/class-content";
+import { getClassWork } from "@/lib/class-content";
 import { removeHandIn, setHandInArchived, setHandInPeriodArchived } from "@/lib/hand-in-actions";
 import { getHandInPage } from "@/lib/hand-in-data";
 import { parseHandInTab } from "@/lib/hand-in/settings";
@@ -48,7 +48,7 @@ export default function HandInPage({ params, searchParams }: PageProps<"/classes
 
 async function HandIn({ courseId, handInId, tab, isNew }: { courseId: string; handInId: string; tab: unknown; isNew: boolean }) {
   const { teacherId, access } = await requireClassTeacher(courseId, "see");
-  const [content, tutorials] = await Promise.all([getClassContent(teacherId, courseId), getCompletedTutorials()]);
+  const [content, tutorials] = await Promise.all([getClassWork(teacherId, courseId), getCompletedTutorials()]);
   if (!content) notFound();
   if (!access.canEdit) {
     const placed = content.handIns.find((h) => h.handInId === handInId);

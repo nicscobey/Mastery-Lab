@@ -8,7 +8,7 @@ import { ClassSkeleton } from "@/app/ui/class-header";
 import { GradeAnswers } from "@/app/ui/grade-answers";
 import { PageTop } from "@/app/ui/page-top";
 import { requireClassTeacher } from "@/lib/class-access";
-import { getClassContent } from "@/lib/class-content";
+import { getClassWork } from "@/lib/class-content";
 import { ALL_PERIODS, classPath, testPath, testResultsPath } from "@/lib/paths";
 import { getGrading, getGradingAll } from "@/lib/test-grading-data";
 
@@ -33,7 +33,7 @@ export default function GradeAnswersPage({ params, searchParams }: PageProps<"/c
 
 async function Grade({ courseId, testId, periodId, student }: { courseId: string; testId: string; periodId: string; student: string | null }) {
   const { teacherId } = await requireClassTeacher(courseId, "see");
-  const content = await getClassContent(teacherId, courseId);
+  const content = await getClassWork(teacherId, courseId);
   if (!content) notFound();
   const all = periodId === ALL_PERIODS;
   const [grading, together, notes] = await Promise.all([

@@ -1,8 +1,9 @@
 "use client";
 
+import { reach } from "@/app/ui/reach";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { AddQuestionButton } from "@/app/ui/question-types";
 import { questionAction } from "@/lib/question-bank-actions";
 import { useSetTabStatus } from "@/app/ui/builder-shell";
@@ -11,6 +12,7 @@ import { ChangeTag, useHold } from "@/app/ui/open-work";
 import { listChanges } from "@/lib/open-work";
 import { SavedCheck, useAutosave } from "@/app/ui/save-status";
 import { useToast } from "@/app/ui/toast";
+import { useFollowAfter } from "@/app/ui/use-follow";
 import { newSkillPath, practicePath, skillPath } from "@/lib/paths";
 import { addQuestionsLabel, questionsNeeded, readinessText, skillsStatus, type SkillReadiness } from "@/lib/practice-page";
 import { savePracticeSkills } from "@/lib/practice-page-actions";
@@ -63,6 +65,7 @@ export function PracticeSkills({
   const hold = useHold<string[]>({
     key: "skills",
     op: "skills",
+    parts: true,
     saved: selected.map((s) => s.id),
     send: (v) => v,
     read: (sent) => sent as string[],
@@ -71,13 +74,19 @@ export function PracticeSkills({
   const [ids, setIds] = useState(hold.start);
   const chosen = ids.map((x) => byId.get(x)).filter((s) => s !== undefined);
 
+  // The list the changes not saved yet were made on: a skill another window added since stays.
+  const madeOn = useRef(ids);
   const save = useAutosave(async (next: string[]) => {
-    const r = await savePracticeSkills(courseId, reviewId, next);
+    const r = await savePracticeSkills(courseId, reviewId, next, madeOn.current);
     if (r.message) toast({ message: r.message });
     return r;
-  }, { delay: 600, hold });
+  }, { delay: 600, hold: { ...hold, put: (next) => hold.put(next, madeOn.current) } });
+
+  const settled = save.state === "idle" || save.state === "saved";
+  useFollowAfter(selected.map((s) => s.id), setIds, !settled || hold.edit !== undefined);
 
   const change = (next: string[]) => {
+    if (settled) madeOn.current = ids;
     setIds(next);
     setStatus("skills", skillsStatus(next.map((x) => byId.get(x)).filter((s) => s !== undefined)));
     save.schedule(next);
@@ -99,7 +108,7 @@ export function PracticeSkills({
     toast({
       message: added.draft ? `Draft saved in ${skill?.title ?? "the skill"}.` : `Added to ${skill?.title ?? "the skill"}.`,
       undo: async () => {
-        const gone = await questionAction("delete", added.questionId, added.skillId, courseId);
+        const gone = await reach(questionAction("delete", added.questionId, added.skillId, courseId));
         // Already given to a student: it leaves practice instead.
         return gone?.error ? questionAction("archive", added.questionId, added.skillId, courseId) : gone;
       },

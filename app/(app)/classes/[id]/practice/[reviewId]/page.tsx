@@ -22,7 +22,7 @@ import { seenBy, whenOpen } from "@/lib/open-work";
 import { getOpenWork } from "@/lib/open-work-data";
 import { getItemSemester } from "@/lib/semester-data";
 import { getCanvasDue } from "@/lib/canvas-due";
-import { getClassContent } from "@/lib/class-content";
+import { getClassOutline } from "@/lib/class-content";
 import { practicePath, practicePeriodPath, practicePreviewPath } from "@/lib/paths";
 import { practiceSettingsSummary, parsePracticeTab, practiceStatusTag, skillBlockers, skillsStatus, type PracticeTab } from "@/lib/practice-page";
 import { getPracticePage } from "@/lib/practice-page-data";
@@ -55,7 +55,7 @@ export default function PracticePage({ params, searchParams }: PageProps<"/class
 
 async function Practice({ courseId, reviewId, tab: tabParam, isNew, added }: { courseId: string; reviewId: string; tab: unknown; isNew: boolean; added: string | null }) {
   const { teacherId, access } = await requireClassTeacher(courseId, "see");
-  const [content, tutorials] = await Promise.all([getClassContent(teacherId, courseId), getCompletedTutorials()]);
+  const [content, tutorials] = await Promise.all([getClassOutline(teacherId, courseId), getCompletedTutorials()]);
   if (!content) notFound();
   if (!access.canEdit) {
     const placed = content.activities.find((a) => a.reviewId === reviewId);

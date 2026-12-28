@@ -6,6 +6,7 @@ import { isUuid } from "@/lib/classes";
 import { RELOAD, TRY_AGAIN, explain } from "@/lib/db-errors";
 import { classPath } from "@/lib/paths";
 import { isSubject, normalizeSchoolYear } from "@/lib/school-year";
+import { madeWith, sentBefore } from "@/lib/sent-before";
 import { createClient } from "@/lib/supabase/server";
 
 // Every write goes through a database RPC, which checks the caller's role,
@@ -56,10 +57,18 @@ export async function makeClass(_previous: MakeClassState, formData: FormData): 
   const problem = checkCourseFields(fields) ?? (periods.length === 0 ? "Enter at least one period, like Period 1." : null);
   if (problem) return { error: problem, values };
   const supabase = await createClient();
+  const year = normalizeSchoolYear(fields.schoolYear);
+  // Try again, after the first try made it and its answer got lost.
+  const since = sentBefore(formData);
+  const made = since ? await madeWith(supabase, "courses", { name: fields.name, subject: fields.subject, school_year: year }, since) : [];
+  if (made.length > 0) {
+    refreshClasses();
+    redirect(classPath(made[0]));
+  }
   const { data, error } = await supabase.rpc("create_course", {
     p_name: fields.name,
     p_subject: fields.subject,
-    p_school_year: normalizeSchoolYear(fields.schoolYear),
+    p_school_year: year,
     p_period_labels: periods,
   });
   if (error) return { error: explain(error), values };
@@ -110,10 +119,16 @@ export async function addPeriod(courseId: string, _previous: SimpleState, formDa
   const supabase = await createClient();
   const [{ data: course }, { data: existing }] = await Promise.all([
     supabase.from("courses").select("name, school_year").eq("id", courseId).maybeSingle(),
-    supabase.from("classes").select("name, section").eq("course_id", courseId),
+    supabase.from("classes").select("name, section, created_at").eq("course_id", courseId),
   ]);
   if (!course) return { error: RELOAD };
-  const taken = (existing ?? []).some((p) => (p.section?.trim() || p.name).toLowerCase() === label.toLowerCase());
+  const taken = (existing ?? []).find((p) => (p.section?.trim() || p.name).toLowerCase() === label.toLowerCase());
+  // Try again, after the first try made it and its answer got lost.
+  const since = sentBefore(formData);
+  if (taken && since && Date.parse(taken.created_at) >= Date.parse(since)) {
+    refreshClasses();
+    return { saved: true };
+  }
   if (taken) return { error: `${course.name} already has a period called "${label}".` };
   const { error } = await supabase.rpc("create_class", {
     p_name: course.name,

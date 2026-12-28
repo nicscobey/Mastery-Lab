@@ -1,5 +1,5 @@
 import { io } from "next/cache";
-import type { ClassContent, ClassTest } from "@/lib/class-content";
+import type { ClassWork, ClassTest } from "@/lib/class-content";
 import { answerPagesOf } from "@/lib/answer-files-data";
 import { isUuid } from "@/lib/classes";
 import { isGraded, paperAsk, questionRubric, writtenAsk, type Given } from "@/lib/graded-answers";
@@ -19,7 +19,7 @@ export type Grading = { test: ClassTest; periodLabel: string; questions: Grading
  * the period now, not excused, and not the Test student. Null when it isn't
  * in this class.
  */
-export async function getGrading(content: ClassContent, testId: string, periodId: string): Promise<Grading | null> {
+export async function getGrading(content: ClassWork, testId: string, periodId: string): Promise<Grading | null> {
   if (!isUuid(testId) || !isUuid(periodId)) return null;
   const test = content.tests.find((t) => t.testId === testId);
   const placed = test?.assignments.find((a) => a.periodId === periodId);
@@ -137,7 +137,7 @@ export async function getGrading(content: ClassContent, testId: string, periodId
  * Every period of an assessment, to grade together ("Grade" on Home): the
  * same questions, with each period's papers after the last one's.
  */
-export async function getGradingAll(content: ClassContent, testId: string): Promise<Grading | null> {
+export async function getGradingAll(content: ClassWork, testId: string): Promise<Grading | null> {
   const test = content.tests.find((t) => t.testId === testId);
   if (!test) return null;
   const open = content.periods

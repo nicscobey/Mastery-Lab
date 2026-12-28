@@ -1,5 +1,6 @@
 "use client";
 
+import { reach } from "@/app/ui/reach";
 import { useRouter } from "next/navigation";
 import { useMemo, useRef, useState } from "react";
 import { Card } from "@/app/ui/card";
@@ -510,7 +511,7 @@ function Review({ courseId, importId, courseTitle, initial, contents, units, ski
               className={secondaryButtonClass}
               onClick={async () => {
                 setBusy("cancel");
-                const result = await cancelCourseImport(courseId, importId);
+                const result = await reach(cancelCourseImport(courseId, importId));
                 if ("error" in result) {
                   setError(result.error);
                   setBusy(null);

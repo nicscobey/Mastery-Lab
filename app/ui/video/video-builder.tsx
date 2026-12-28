@@ -4,12 +4,13 @@ import { CanvasDueNote } from "@/app/ui/canvas-due-note";
 import { AssignButton, MissingDue, useAssignedToast } from "@/app/ui/assign-button";
 import { GradeCategoryRow, PICK_CATEGORY, SemesterRow, type CategoryChoice } from "@/app/ui/item-grading";
 import { useRouter } from "next/navigation";
-import { useId, useRef, useState, useTransition } from "react";
+import { useId, useRef, useState } from "react";
+import { useTransition } from "@/app/ui/use-transition";
 import { DateTimeInput } from "@/app/ui/date-time-input";
 import { AssignedWho, NeverSeeIt, useWhoPlan, WhoTable } from "@/app/ui/who";
 import { categorySpec, ChoiceField, labelOf, NotDefault, Row, SwitchField } from "@/app/ui/assessment-settings";
 import { BuilderShell } from "@/app/ui/builder-shell";
-import { holdFor, onOff, settingSpec, useHold, useOpenWork, type FieldSpec } from "@/app/ui/open-work";
+import { holdFor, onOff, settingSpec, useHold, useOpenWork, useSettled, type FieldSpec } from "@/app/ui/open-work";
 import { inputClass, primaryButtonClass, secondaryButtonClass } from "@/app/ui/form-styles";
 import { ConfirmDatesRow, useWorkDates } from "@/app/ui/confirm-dates";
 import { SavedCheck, useAutosave } from "@/app/ui/save-status";
@@ -552,6 +553,7 @@ function SettingsPanel({
     rewatch: holdFor(work, settingSpec("rewatch_with_answers", "Rewatch with answers after finishing", video.rewatchWithAnswers, onOff)),
     category: holdFor(work, categorySpec(savedCategory, categories)),
   };
+  useSettled(Object.values(hold));
   const [values, setValues] = useState(() => ({
     skipMode: hold.skipMode.start,
     maxSpeed: hold.maxSpeed.start,
@@ -799,7 +801,7 @@ function PeriodsPanel({
 
 function AssignedRow({ courseId, row, disabled, actions }: { courseId: string; row: VideoPeriodRow; disabled: boolean; actions: React.ReactNode }) {
   const [noOpens, setNoOpens] = useState(false);
-  const work = useWorkDates({ opensAt: row.opensAt, dueAt: row.dueAt }, (d) => saveVideoPeriod(courseId, row.id, d));
+  const work = useWorkDates({ opensAt: row.opensAt, dueAt: row.dueAt }, (d, was) => saveVideoPeriod(courseId, row.id, d, was));
   const { opensAt, dueAt } = work.dates;
   const problem = dueAt && Date.parse(dueAt) <= Date.parse(opensAt) ? "The due time has to be after it opens." : null;
   const change = (next: { opensAt: string | null; dueAt: string | null }) => {
@@ -874,7 +876,6 @@ function AssignPlanner({
   // Asked for here when it had none; it stays so the pick can be seen and changed.
   const [asked, setAsked] = useState(false);
   if (needsCategory && !asked) setAsked(true);
-  const router = useRouter();
   const assigned = useAssignedToast(courseId, "video");
   const [now] = useState(() => Date.now());
   // Nothing ticked in advance: the teacher picks who gets it.
@@ -904,7 +905,6 @@ function AssignPlanner({
       if (r.error) setError(r.error);
       if (r.assigned) {
         assigned(r.message ?? `Assigned to ${r.assigned} ${r.assigned === 1 ? "period" : "periods"}`, r.assignedIds ?? []);
-        router.refresh();
       }
     });
   };

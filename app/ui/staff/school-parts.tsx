@@ -1,6 +1,7 @@
 "use client";
 
-import { useId, useState, useTransition } from "react";
+import { useId, useState } from "react";
+import { useTransition } from "@/app/ui/use-transition";
 import { askConfirm } from "@/app/ui/confirm";
 import { inputClass } from "@/app/ui/form-styles";
 import { LocalTime, useInBrowser } from "@/app/ui/local-time";

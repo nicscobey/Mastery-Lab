@@ -106,3 +106,12 @@ Nothing to push: no migrations.
    test).
 5. Set a spending limit (see the PR, or the steps below) and check the
    Billing page shows Actions minutes used this month.
+
+## Changed Dec 26, 2026
+
+- **Lane f.** Lane b had grown to the 45 minutes a lane may take. Its eight `85-`
+  files, about 17 minutes, have a lane of their own (`e2e/lanes.mjs`). Every test
+  still runs.
+- **A canceled run isn't a failure.** "Browser suite (all lanes)" no longer runs
+  when the whole run is canceled, for example by a newer push. When a lane fails or
+  runs out of time, it still runs and fails.

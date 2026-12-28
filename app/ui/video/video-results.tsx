@@ -2,7 +2,8 @@
 
 import { EditorsOnly, useClassRole } from "@/app/ui/class-role";
 import { useRouter } from "next/navigation";
-import { Fragment, useMemo, useState, useTransition } from "react";
+import { Fragment, useMemo, useState } from "react";
+import { useTransition } from "@/app/ui/use-transition";
 import { DateTimeInput } from "@/app/ui/date-time-input";
 import { inputClass, secondaryButtonClass } from "@/app/ui/form-styles";
 import { LocalTime } from "@/app/ui/local-time";

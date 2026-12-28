@@ -1,7 +1,8 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState, useTransition } from "react";
+import { useState } from "react";
+import { useTransition } from "@/app/ui/use-transition";
 import { askConfirm } from "@/app/ui/confirm";
 import { smallSecondaryButtonClass } from "@/app/ui/form-styles";
 import { askStudentView } from "@/app/ui/student-view-link";

@@ -2,7 +2,8 @@
 
 import { useClassRole } from "@/app/ui/class-role";
 import { confirmSubmit } from "@/app/ui/confirm";
-import { useActionState, useId, useState } from "react";
+import { useId, useState } from "react";
+import { useActionState } from "@/app/ui/use-action-state";
 import { BrowserOnly, ErrorText } from "@/app/ui/assignment-forms";
 import { inputClass, secondaryButtonClass } from "@/app/ui/form-styles";
 import { isoToLocalInput, localInputToIso } from "@/app/ui/local-time";

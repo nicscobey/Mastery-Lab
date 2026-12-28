@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useTransition } from "react";
+import { useTransition } from "@/app/ui/use-transition";
 
 /** Picks one class's part of a page: "?class=". */
 export function ClassFilter({ path, classes, selected }: { path: string; classes: { id: string; name: string }[]; selected: string | null }) {

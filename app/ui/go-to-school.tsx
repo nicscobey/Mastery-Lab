@@ -1,6 +1,7 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useState } from "react";
+import { useTransition } from "@/app/ui/use-transition";
 import { chooseSchool } from "@/lib/school-actions";
 
 /** Changes to one of their schools and opens a page there. A full page load: nothing from the other school stays behind. */

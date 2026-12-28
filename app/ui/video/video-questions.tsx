@@ -1,11 +1,11 @@
 "use client";
 
 import { askConfirm } from "@/app/ui/confirm";
-import { useRouter } from "next/navigation";
-import { useCallback, useId, useRef, useState, useTransition } from "react";
+import { useCallback, useId, useRef, useState } from "react";
+import { useTransition } from "@/app/ui/use-transition";
 import { inputClass, primaryButtonClass, secondaryButtonClass } from "@/app/ui/form-styles";
 import { NumberAnswerFields } from "@/app/ui/number-answer-fields";
-import { holdFor, useOpenWork, type FieldSpec } from "@/app/ui/open-work";
+import { holdFor, useOpenWork, useSettled, type FieldSpec } from "@/app/ui/open-work";
 import { useAutosave } from "@/app/ui/save-status";
 import { useToast } from "@/app/ui/toast";
 import type { VideoSkill } from "@/lib/video-data";
@@ -75,7 +75,6 @@ export function QuestionTimeline({
   onSelect: (id: string) => void;
   disabled: boolean;
 }) {
-  const router = useRouter();
   const bar = useRef<HTMLDivElement>(null);
   // Times moved here but not saved yet (dragging, or arrows before the pause).
   // They save together through the page's autosave, so the header pill says
@@ -87,6 +86,7 @@ export function QuestionTimeline({
   const [moved, setMoved] = useState<Record<string, { at: number; base: number }>>(() =>
     Object.fromEntries(questions.map((q, i) => [q.id, { at: holdFor(work, timeSpec(q, i)).start, base: q.at }])),
   );
+  useSettled(questions.map((q, i) => holdFor(work, timeSpec(q, i))));
   const pending = useRef<Record<string, number>>({});
   const mover = useAutosave(
     async (moves: Record<string, number>) => {
@@ -95,7 +95,6 @@ export function QuestionTimeline({
         if (r.error) return r;
       }
       pending.current = Object.fromEntries(Object.entries(pending.current).filter(([id, at]) => moves[id] !== at));
-      router.refresh();
       return { ok: true };
     },
     { delay: 700 },
@@ -301,7 +300,6 @@ export function QuestionEditor({
   justAdded?: boolean;
 }) {
   const id = useId();
-  const router = useRouter();
   const toast = useToast();
   const [d, setD] = useState<Draft>(() =>
     question
@@ -410,7 +408,6 @@ export function QuestionEditor({
         const r = await addVideoQuestion(courseId, videoId, d.kind, atSec, fields);
         if (r.error) return setError(r.error);
         toast({ message: r.message ?? "Question added" });
-        router.refresh();
         if (r.id) onSaved(r.id);
         return;
       }
@@ -423,7 +420,6 @@ export function QuestionEditor({
       const r = await updateVideoQuestion(courseId, question.id, fields);
       if (r.error) return setError(r.error);
       setSaved(true);
-      router.refresh();
     });
   };
 
@@ -699,7 +695,6 @@ export function QuestionEditor({
 /** "Save to question bank" and "Remove question". */
 function QuestionExtras({ courseId, question, skillId, onRemoved }: { courseId: string; question: TeacherQuestion; skillId: string | null; onRemoved: () => void }) {
   const work = useOpenWork();
-  const router = useRouter();
   const toast = useToast();
   const [error, setError] = useState<string | null>(null);
   const [pending, start] = useTransition();
@@ -722,7 +717,6 @@ function QuestionExtras({ courseId, question, skillId, onRemoved }: { courseId: 
                   else {
                     setError(null);
                     toast({ message: r.message ?? "Saved to the question bank" });
-                    router.refresh();
                   }
                 });
               }}
@@ -745,7 +739,6 @@ function QuestionExtras({ courseId, question, skillId, onRemoved }: { courseId: 
                 toast({ message: r.message ?? "Question removed" });
                 work?.put(`time.${question.id}`, null);
                 onRemoved();
-                router.refresh();
               }
             });
           }}
@@ -778,7 +771,6 @@ export function PickFromBank({
   onDone: () => void;
 }) {
   const id = useId();
-  const router = useRouter();
   const toast = useToast();
   const [skillId, setSkillId] = useState(skills.find((s) => s.questions.length > 0)?.id ?? "");
   const [ticked, setTicked] = useState<string[]>([]);
@@ -854,7 +846,6 @@ export function PickFromBank({
             if (r.error) setError(r.error);
             else {
               toast({ message: r.message ?? "Questions added" });
-              router.refresh();
               onDone();
             }
           })

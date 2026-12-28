@@ -1,7 +1,9 @@
 "use client";
 
+import { reach } from "@/app/ui/reach";
 import Link from "next/link";
-import { useEffect, useId, useRef, useState, useTransition } from "react";
+import { useEffect, useId, useRef, useState } from "react";
+import { useTransition } from "@/app/ui/use-transition";
 import { HelpKindIcon, HelpTag } from "@/app/ui/help/note-parts";
 import { homeLink } from "@/app/ui/home/panels";
 import { PostedAt } from "@/app/ui/home/times";
@@ -190,7 +192,7 @@ function Detail({ note: n, others, onGone, ref }: { note: HelpNote; others: Help
     let moved: string[] = [];
     act(
       async () => {
-        const r = await joinHelp(n.id, main.id);
+        const r = await reach(joinHelp(n.id, main.id));
         moved = r.moved ?? [];
         return r;
       },

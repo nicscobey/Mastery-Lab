@@ -20,6 +20,8 @@ export type SyncSnapshot = {
 export type AttemptSync = ReturnType<typeof createAttemptSync>;
 
 export const SAVE_EVERY_MS = 10_000;
+/** A save with no reply by then is tried again: longer than the database works on anything (8 seconds). */
+export const GIVE_UP_MS = 20_000;
 
 export function createAttemptSync(options: {
   attemptId: string;
@@ -68,6 +70,7 @@ export function createAttemptSync(options: {
         headers: { "Content-Type": "application/json" },
         body: body(),
         keepalive,
+        signal: AbortSignal.timeout(GIVE_UP_MS),
       });
     } catch {
       dirty = true;

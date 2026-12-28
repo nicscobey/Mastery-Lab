@@ -1,5 +1,6 @@
 "use client";
 
+import { reach } from "@/app/ui/reach";
 import { useId, useState } from "react";
 import { Card } from "@/app/ui/card";
 import { inputClass, primaryButtonClass, secondaryButtonClass } from "@/app/ui/form-styles";
@@ -202,7 +203,7 @@ export function LatePolicyCard({ courseId, initial, fixed = false }: { courseId:
               data-testid="late-policy-undo"
               onClick={async () => {
                 setBusy("undo");
-                const result = await discardLatePolicyDraft(courseId);
+                const result = await reach(discardLatePolicyDraft(courseId));
                 setBusy(null);
                 if (result.error || !result.state) return setActionError(result.error ?? "Couldn't undo.");
                 setActionError(null);
@@ -220,7 +221,7 @@ export function LatePolicyCard({ courseId, initial, fixed = false }: { courseId:
               data-testid="late-policy-apply"
               onClick={async () => {
                 setBusy("apply");
-                const result = await applyLatePolicy(courseId);
+                const result = await reach(applyLatePolicy(courseId));
                 setBusy(null);
                 if (result.error || !result.state) return setActionError(result.error ?? "Couldn't apply.");
                 setActionError(null);

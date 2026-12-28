@@ -1,5 +1,6 @@
 "use client";
 
+import { reach } from "@/app/ui/reach";
 import { CanvasDueNote } from "@/app/ui/canvas-due-note";
 import { Caret } from "@/app/ui/caret";
 import Link from "next/link";
@@ -326,7 +327,7 @@ function AssignPlanner({
   async function assign() {
     setBusy("assign");
     setError(null);
-    const r = await assignPractice(
+    const r = await reach(assignPractice(
       courseId,
       reviewId,
       graded,
@@ -334,7 +335,7 @@ function AssignPlanner({
         const plan = plans[p.id];
         return { periodId: p.id, opensAt: plan.opensAt, dueAt: plan.dueAt, locksAt: plan.locksAt, afterLock, dueDay: plan.dueDay, rule: plan.rule, ...who.payload(p.id, plan) };
       }),
-    );
+    ));
     setBusy(null);
     if (r.error) return setError(r.error);
     assigned(r.message ?? "Assigned.", r.assignedIds ?? []);

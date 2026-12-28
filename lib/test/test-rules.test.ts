@@ -6,7 +6,7 @@ import {
   departuresLabel,
   durationLabel,
   canCloseNow,
-  closeNowConfirmText,
+  closeNowAsk,
   eventText,
   pausedLabel,
   releaseConfirmText,
@@ -176,11 +176,26 @@ test("Close now: offered once open and until closed; the confirm says who is tak
   assert.equal(canCloseNow("2026-12-10T11:00:00Z", "2026-12-10T11:30:00Z", false, now), false);
   assert.equal(canCloseNow("2026-12-10T13:00:00Z", null, false, now), false);
   assert.equal(canCloseNow("2026-12-10T11:00:00Z", null, true, now), false);
-  assert.equal(closeNowConfirmText("Period 2", "quiz", 0), "Close this quiz in Period 2 now? Nobody can start it after this.");
+  const ask = (n: number, own: Parameters<typeof closeNowAsk>[3] = []) => closeNowAsk("Period 2", "quiz", n, own, (iso) => iso.slice(5, 10));
+  assert.equal(ask(0).message, "Close this quiz in Period 2 now? Nobody can start it after this.");
   assert.equal(
-    closeNowConfirmText("Period 2", "test", 1),
-    "Close this test in Period 2 now? Nobody can start it after this. 1 student is taking it: their answers are submitted now, as if time ran out (students with extra time get only their extra minutes).",
+    ask(1).message,
+    "Close this quiz in Period 2 now? Nobody can start it after this. 1 student is taking it: their answers are submitted now, as if time ran out (students with extra time get only their extra minutes).",
   );
+  // A later date of their own outlasts it: they're named, and not counted among those whose answers go in now.
+  const avery = { name: "Avery Test", until: "2026-12-30T23:00:00Z", taking: false };
+  assert.deepEqual(ask(0, [avery]), {
+    message: "Close this quiz in Period 2 now? Nobody can start it after this, except a student with their own later date:",
+    points: ["Avery Test: until 12-30"],
+    after: "To close it for them too, remove their different dates under Periods & results.",
+  });
+  const two = ask(2, [{ ...avery, taking: true }, { ...avery, name: "Blake Test" }]);
+  assert.match(two.message, /now\? 1 student is taking it: .* Nobody can start it after this, except 2 students with their own later dates:$/);
+  assert.deepEqual(two.points, ["Avery Test: until 12-30 (taking it now)", "Blake Test: until 12-30"]);
+  assert.doesNotMatch(ask(1, [{ ...avery, taking: true }]).message, /answers are submitted now/);
+  assert.equal(ask(0, Array(9).fill(avery)).points?.at(-1), "and 3 more");
+  // They couldn't be read: it doesn't promise that nobody can.
+  assert.match(ask(0, null).message, /unless you gave them a later date of their own\.$/);
   assert.equal(eventText("submitted", { by: "timer", reason: "closed" }), "Submitted when you closed the test");
 });
 

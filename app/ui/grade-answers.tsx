@@ -13,17 +13,23 @@ import { AnswerPages } from "@/app/ui/answer-pages";
 import { GivenAnswer } from "@/app/ui/written-answer";
 import { OwnScore } from "@/app/ui/rubric/own-score";
 import { AllRows, RowsState, ScoreRows } from "@/app/ui/rubric/score-rows";
-import { rowsSum, rubricShare, rubricTotal } from "@/lib/rubric";
+import { rowComments, rowPoints, rowsSum, rubricShare, rubricTotal } from "@/lib/rubric";
+import { mergeScores, takeMerged, type ScoreInput } from "@/lib/score-merge";
+import { askConfirm } from "@/app/ui/confirm";
+import { useFollow } from "@/app/ui/use-follow";
 import { KIND_LABEL } from "@/lib/question-types";
 import { num, parseScore, pointChoices } from "@/lib/grader";
 import { plainText } from "@/lib/question-pictures";
-import { gradeKey, gradingCards, isEmpty, leftOverall, leftText, questionName, type Grade, type Grades, type GradingCard, type GradingPaper, type GradingQuestion } from "@/lib/test-grading";
+import { gradeKey, gradingCards, isEmpty, leftOverall, leftText, questionName, sameGrade, type Grade, type Grades, type GradingCard, type GradingPaper, type GradingQuestion } from "@/lib/test-grading";
 import { gradeTestAnswer, gradeTestAnswerRubric } from "@/lib/test-actions";
 
 // "Grade answers" (docs/review/question-types.md, part 5): every answer to one
 // question, or everything by one student; points save as they're clicked.
 
 type By = "question" | "student";
+
+const gradesOf = (papers: GradingPaper[]): Grades =>
+  Object.fromEntries(papers.flatMap((p) => p.answers.map((a) => [gradeKey(p.attemptId, a.questionId), { points: a.points, comment: a.comment, rows: a.rows, rowComments: a.rowComments, own: a.own }])));
 
 export function GradeAnswers({
   courseId,
@@ -45,8 +51,19 @@ export function GradeAnswers({
   /** My notes to see while I grade, by student. */
   notes: Record<string, StudentNote[]>;
 }) {
-  const [grades, setGrades] = useState<Grades>(() =>
-    Object.fromEntries(papers.flatMap((p) => p.answers.map((a) => [gradeKey(p.attemptId, a.questionId), { points: a.points, comment: a.comment, rows: a.rows, rowComments: a.rowComments, own: a.own }]))),
+  const [grades, setGrades] = useState<Grades>(() => gradesOf(papers));
+  // Cards with a save on its way.
+  const [saving, setSaving] = useState<Record<string, boolean>>({});
+  // Back on this page after a score changed somewhere else: that card starts over from the new one.
+  const [starts, setStarts] = useState<Record<string, number>>({});
+  useFollow(
+    gradesOf(papers),
+    (now) => {
+      const changed = Object.keys(now).filter((k) => !saving[k] && !(k in grades && sameGrade(grades[k], now[k])));
+      if (!changed.length) return;
+      setGrades((all) => ({ ...all, ...Object.fromEntries(changed.map((k) => [k, now[k]])) }));
+      setStarts((all) => ({ ...all, ...Object.fromEntries(changed.map((k) => [k, (all[k] ?? 0) + 1])) }));
+    },
   );
   const startStudent = papers.findIndex((p) => p.studentId === student);
   const [by, setBy] = useState<By>(startStudent >= 0 ? "student" : "question");
@@ -153,7 +170,11 @@ export function GradeAnswers({
           <ul className="divide-y divide-slate-200">
             {shown.map((c) => (
               <Card
-                key={gradeKey(c.paper.attemptId, c.question.id)}
+                key={`${gradeKey(c.paper.attemptId, c.question.id)}:${starts[gradeKey(c.paper.attemptId, c.question.id)] ?? 0}`}
+                onSaving={(on) => {
+                  const key = gradeKey(c.paper.attemptId, c.question.id);
+                  setSaving((all) => ({ ...all, [key]: on }));
+                }}
                 card={c}
                 head={question ? nameOf(c.paper) : titleOf(c.question)}
                 asked={!question}
@@ -215,6 +236,7 @@ function Card({
   keys,
   grade,
   onGrade,
+  onSaving,
 }: {
   card: GradingCard;
   head: string;
@@ -228,6 +250,7 @@ function Card({
   keys: boolean;
   grade: Grade;
   onGrade: (g: Grade) => void;
+  onSaving: (on: boolean) => void;
 }) {
   const choices = pointChoices(answer.max);
   const [typed, setTyped] = useState(grade.points === null ? "" : num(grade.points));
@@ -240,18 +263,30 @@ function Card({
   const [resets, setResets] = useState(0);
   // Saves go one at a time, the newest last; `kept` is what the database has.
   const kept = useRef<Grade>(grade);
+  // The same as the database gave it, to notice when it changes there.
+  const seen = useRef<Grade>(grade);
   const next = useRef<Grade | null>(null);
   const busy = useRef(false);
+  // Sent without an answer: any of these may be saved.
+  const unanswered = useRef<Grade[]>([]);
+  // Typed, and not sent yet.
+  const waitingToSend = useRef<Grade | null>(null);
   const later = useRef<ReturnType<typeof setTimeout> | null>(null);
   const rubric = question.rubric;
 
   /** `wait`: typing, so it's saved a moment after the last letter. */
   function save(g: Grade, wait = false) {
     onGrade(g);
+    onSaving(true);
     if (later.current) clearTimeout(later.current);
     later.current = null;
-    if (wait) later.current = setTimeout(() => void store(g), 600);
-    else void store(g);
+    waitingToSend.current = wait ? g : null;
+    if (!wait) return void store(g);
+    later.current = setTimeout(() => {
+      const typed = waitingToSend.current;
+      waitingToSend.current = null;
+      if (typed) void store(typed);
+    }, 600);
   }
   async function store(g: Grade) {
     next.current = g;
@@ -263,12 +298,25 @@ function Card({
       const now: Grade = next.current;
       next.current = null;
       let problem: string | undefined;
+      let elsewhere: Grade | undefined;
+      let points: number | null = now.points;
       try {
-        problem = (rubric ? await gradeTestAnswerRubric(paper.attemptId, question.id, now.rows, now.rowComments, now.comment, now.own) : await gradeTestAnswer(paper.attemptId, question.id, now.points, now.comment)).error;
+        const r = rubric
+          ? await gradeTestAnswerRubric(paper.attemptId, question.id, now.rows, now.rowComments, now.comment, now.own, seen.current)
+          : await gradeTestAnswer(paper.attemptId, question.id, now.points, now.comment, seen.current);
+        problem = r.error;
+        elsewhere = r.now;
+        if ("points" in r) points = (r.points as number | null | undefined) ?? null;
       } catch {
         problem = "Couldn't save. Check your connection and try again.";
+        unanswered.current = [...unanswered.current.slice(-9), now];
       }
-      if (!problem) kept.current = now;
+      if (elsewhere) await putIn(now, elsewhere);
+      else if (!problem) {
+        kept.current = now;
+        seen.current = { ...now, points };
+        unanswered.current = [];
+      }
       else if (!next.current) {
         // Back to what's saved, so the page never shows points that aren't.
         onGrade({ ...kept.current });
@@ -277,11 +325,49 @@ function Card({
         setError(problem);
         setState("failed");
         busy.current = false;
+        onSaving(false);
         return;
       }
     }
     busy.current = false;
+    onSaving(false);
     setState("saved");
+  }
+  /**
+   * Changed in another window, or by another teacher, since it was opened
+   * here: what they changed goes in, and only what was changed here is saved
+   * over it. Both changed the same thing: the teacher says which.
+   */
+  async function putIn(sent: Grade, elsewhere: Grade) {
+    const now: Grade = rubric ? { ...elsewhere, rows: rowPoints(rubric, elsewhere.rows), rowComments: rowComments(rubric, elsewhere.rowComments) } : { ...elsewhere, rows: [], rowComments: [], own: null };
+    const input = (g: Grade): ScoreInput => ({ points: g.rows, comments: g.rowComments, typed: rubric ? g.own : g.points, note: g.comment });
+    const output = (i: ScoreInput): Grade => {
+      const g = { points: rubric ? null : i.typed, comment: i.note, rows: i.points, rowComments: i.comments, own: rubric ? i.typed : null };
+      return rubric ? withRubric(g) : g;
+    };
+    const changed = mergeScores(input(kept.current), input(sent), input(now));
+    // This window's own save, whose answer got lost: what's given now is just the newest.
+    const own = unanswered.current.some((g) => sameGrade(rubric ? { ...now, points: g.points } : now, g));
+    unanswered.current = [];
+    const { merged, clash } = changed.clash.length && own ? { merged: input(sent), clash: [] } : changed;
+    const mine =
+      clash.length === 0 ||
+      (await askConfirm({
+        message: `Save over the newer ${clash.includes("score") ? "score" : clash.includes("note") ? "comment" : "rubric comments"} for ${head}? It was changed in another window, or by another teacher, after you opened it here.`,
+        action: "Save mine over it",
+        stay: "Keep the newer one",
+        danger: true,
+      }));
+    kept.current = now;
+    seen.current = elsewhere;
+    const here = !mine ? now : output(takeMerged(input(waitingToSend.current ?? next.current ?? sent), input(sent), merged));
+    next.current = mine ? here : null;
+    waitingToSend.current = null;
+    onGrade(here);
+    setTyped(here.points === null ? "" : num(here.points));
+    if (here.comment) setOpen(true);
+    setComment((c) => (!mine || c.trim() === sent.comment ? here.comment : c));
+    setResets((n) => n + 1);
   }
   const give = (points: number | null) => {
     setTyped(points === null ? "" : num(points));

@@ -1,6 +1,6 @@
 "use client";
 
-import { useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useLayoutEffect, useRef, useState } from "react";
 
 /**
  * With Cache Components, Next.js keeps visited pages mounted but hidden
@@ -28,10 +28,8 @@ export function useFreshAfterSubmit() {
     };
   }, []);
 
-  return {
-    generation,
-    markSubmitted: () => {
-      submitted.current = true;
-    },
-  };
+  const markSubmitted = useCallback(() => {
+    submitted.current = true;
+  }, []);
+  return { generation, markSubmitted };
 }

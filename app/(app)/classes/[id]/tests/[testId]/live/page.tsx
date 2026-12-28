@@ -7,7 +7,7 @@ import { Suspense } from "react";
 import { ClassSkeleton } from "@/app/ui/class-header";
 import { LiveView } from "@/app/ui/test-live";
 import { requireClassTeacher } from "@/lib/class-access";
-import { getClassContent } from "@/lib/class-content";
+import { getClassWork } from "@/lib/class-content";
 import { classPath, testPath } from "@/lib/paths";
 import { getAccessCode } from "@/lib/assessment-data";
 import { getLiveState, getTestBuilder } from "@/lib/tests";
@@ -32,10 +32,10 @@ export default function TestLivePage({ params, searchParams }: PageProps<"/class
 
 async function Live({ courseId, testId, period }: { courseId: string; testId: string; period: string | null }) {
   const { teacherId } = await requireClassTeacher(courseId, "see");
-  const content = await getClassContent(teacherId, courseId);
+  const content = await getClassWork(teacherId, courseId);
   if (!content) notFound();
-  const builder = await getTestBuilder(content, testId);
-  if (!builder) notFound();
+  const test = content.tests.find((t) => t.testId === testId);
+  if (!test) notFound();
   const [initial, accessCode] = await Promise.all([getLiveState(testId), getAccessCode(testId)]);
   if (!initial) notFound();
   const periodLabels = Object.fromEntries(content.periods.map((p) => [p.id, p.label]));
@@ -48,13 +48,13 @@ async function Live({ courseId, testId, period }: { courseId: string; testId: st
           </Link>
           <span aria-hidden>/</span>
           <Link href={testPath(courseId, testId)} className="font-medium hover:text-slate-900">
-            {builder.test.title}
+            {test.title}
           </Link>
           <span aria-hidden>/</span>
           <span className="text-slate-900">Live view</span>
         </nav>
         <div className="mt-1 flex flex-wrap items-center justify-between gap-3">
-          <h1 className="page-title">Live: {builder.test.title}</h1>
+          <h1 className="page-title">Live: {test.title}</h1>
           <SeeAsStudent />
         </div>
         {accessCode && (

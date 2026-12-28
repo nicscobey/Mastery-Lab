@@ -146,6 +146,18 @@ export function readTyped(text: string, show: ShownAs): Typed {
   return { is: "score", pct: Math.round(pct * 1e6) / 1e6 };
 }
 
+/**
+ * Under a cell that shows percents: a number alone is a percent, also under a
+ * heading that says "10 points", so one that could be points says what it will be.
+ */
+export function percentHint(text: string, worth: number): string {
+  if (worth <= 0) return "A percent, such as 80";
+  const n = text.trim();
+  const of = points(worth);
+  if (/^(\d+(\.\d+)?|\.\d+)$/.test(n) && Number(n) > 0 && Number(n) <= worth && worth < 100) return `${n} is ${n}%. For points, type ${n}/${of}`;
+  return `A percent, such as 80, or points, such as ${points(worth * 0.8)}/${of}`;
+}
+
 // ---------------------------------------------------------------------------
 // What to save
 

@@ -5,7 +5,7 @@ import type { GradeWords } from "@/app/ui/my-grades";
 import { gradeText } from "@/lib/class-grade";
 import { termName } from "@/lib/semesters";
 import type { StudentClassGrade } from "@/lib/student-class-grade";
-import { allItems, firstGoal, goalsFor, groupOf, missingAtMost, need, pointsAt, stillToCome } from "@/lib/what-if";
+import { allItems, canCount, firstGoal, goalsFor, groupOf, missingAtMost, need, pointsAt, stillToCome } from "@/lib/what-if";
 
 /**
  * "What if?": a grade to finish with, and what that takes on everything still
@@ -29,6 +29,7 @@ export function GradeWhatIf({ g, w, trying, start }: { g: StudentClassGrade; w: 
   const what = missing.items.length === 1 ? missing.items[0].title : `the ${missing.items.length} missing items`;
   const span = g.term === null ? "in this class" : g.term === 20 ? "this year" : `in ${termName(g.term)}`;
   const waiting = allItems(g).filter((i) => groupOf(i) === "waiting").length;
+  const uncounted = allItems(g).some((i) => groupOf(i) === "later" && !canCount(g, i));
   const fill = () =>
     start(
       Object.fromEntries([
@@ -44,7 +45,7 @@ export function GradeWhatIf({ g, w, trying, start }: { g: StudentClassGrade; w: 
       </h2>
       <div className="px-4 py-4 text-sm">
         {alone === null ? (
-          <p className="text-slate-900">Nothing is still to come {span} yet. {w.observed ? "Try" : "You can still try"} other scores on the work that’s here.</p>
+          <p className="text-slate-900">{uncounted ? `What’s still to come ${span} doesn’t count toward the grade yet.` : `Nothing is still to come ${span} yet.`} {w.observed ? "Try" : "You can still try"} other scores on the work that’s here.</p>
         ) : (
           <>
             <div className="flex flex-wrap items-center gap-x-3 gap-y-2">

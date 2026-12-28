@@ -1,0 +1,224 @@
+"use client";
+
+import { useId, useState } from "react";
+import { primaryButtonClass, secondaryButtonClass, smallSecondaryButtonClass } from "@/app/ui/form-styles";
+import { PopUp } from "@/app/ui/pop-up";
+import { NOT_REACHED, reach } from "@/app/ui/reach";
+import { useToast } from "@/app/ui/toast";
+import { useTransition } from "@/app/ui/use-transition";
+import { useInBrowser } from "@/app/ui/local-time";
+import type { LibraryItem } from "@/lib/library/kinds";
+import { firstTicked, guessUnit, type LibraryClass } from "@/lib/library/place";
+import { addFromLibrary, undoFromLibrary, type Added, type Place } from "@/lib/library-actions";
+import { labActivityPath, practicePath } from "@/lib/paths";
+import type { Into } from "./into";
+
+const NONE = "none";
+const NEW = "new";
+
+const seeIt = (a: Added) => (a.activityId ? labActivityPath(a.courseId, a.activityId) : practicePath(a.courseId, a.practice!.reviewId));
+
+/** Adds, then says where it went, with a way there and Undo. Answers what went wrong, by class. */
+function useAdd(item: LibraryItem, classes: LibraryClass[]) {
+  const toast = useToast();
+  return async (places: Place[], withPractice = false): Promise<{ error: string | null; problems: Record<string, string>; added: string[] }> => {
+    const r = await reach(addFromLibrary(item.id, places, withPractice));
+    // Couldn't reach the server: only an error came back.
+    const added = r.added ?? [];
+    if (added.length > 0) {
+      const only = added.length === 1 ? places.find((p) => p.courseId === added[0].courseId)! : null;
+      const cls = only && classes.find((c) => c.id === only.courseId);
+      const unit = only && (only.newUnit?.trim() ?? cls?.units.find((u) => u.id === only.unitId)?.title);
+      const where = !only ? `${added.length} classes` : unit ? `${unit} in ${cls?.name}` : `Materials in ${cls?.name}`;
+      toast({
+        message: `Added “${item.name}”${added.some((a) => a.activityId && a.practice) ? " and its practice" : ""} to ${where}. Students can’t see it yet.`,
+        link: only ? { href: seeIt(added[0]), label: "See it" } : undefined,
+        // Lost on the way: it may have been undone. Asking again is safe, and brings the page up to date.
+        undo: async () => {
+          const r = await reach(undoFromLibrary(added));
+          return r.error === NOT_REACHED ? reach(undoFromLibrary(added)) : r;
+        },
+      });
+    }
+    return { error: r.error ?? null, problems: Object.fromEntries((r.problems ?? []).map((p) => [p.courseId, p.error])), added: added.map((a) => a.courseId) };
+  };
+}
+
+/** Add: straight into the class the teacher came from, or a box that asks which class and unit. */
+export function AddButton({ item, classes, into, main = false }: { item: LibraryItem; classes: LibraryClass[]; into: Into | null; /** The page's one main button. */ main?: boolean }) {
+  const [open, setOpen] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [withPractice, setWithPractice] = useState(true);
+  const [busy, start] = useTransition();
+  const ready = useInBrowser();
+  const add = useAdd(item, classes);
+  const look = main ? primaryButtonClass : smallSecondaryButtonClass;
+  if (into?.cls.has.some((h) => h.itemId === item.id)) {
+    return (
+      <button type="button" disabled className={main ? secondaryButtonClass : look}>
+        In this class
+      </button>
+    );
+  }
+  // Its practice is there already, or it has none: nothing to tick.
+  const comes = item.kind === "lesson" && item.goesWith !== null && !into?.cls.has.some((h) => h.itemId === item.goesWith);
+  const go = () => {
+    if (!into) return setOpen(true);
+    start(async () => {
+      const r = await add([{ courseId: into.cls.id, unitId: into.unitId }], comes && withPractice);
+      setError(r.error ?? r.problems[into.cls.id] ?? null);
+    });
+  };
+  return (
+    <>
+      <button type="button" className={look} onClick={go} disabled={!ready || busy} aria-busy={busy} aria-label={`${into ? "Add" : "Add to a class"}: ${item.name}`} data-testid="library-add">
+        {busy ? "Adding…" : into ? "Add" : "Add to a class"}
+      </button>
+      {main && into && comes && (
+        <label className="order-first flex items-center gap-2 text-sm text-slate-900">
+          <input type="checkbox" checked={withPractice} onChange={(e) => setWithPractice(e.target.checked)} className="size-5 shrink-0" />
+          With its practice
+        </label>
+      )}
+      {error && (
+        <p role="alert" className="basis-full text-sm text-red-700">
+          {error}
+        </p>
+      )}
+      {open && <AddBox item={item} classes={classes} add={add} onClose={() => setOpen(false)} />}
+    </>
+  );
+}
+
+type Row = { on: boolean; unit: string; name: string };
+
+function AddBox({ item, classes, add, onClose }: { item: LibraryItem; classes: LibraryClass[]; add: ReturnType<typeof useAdd>; onClose: () => void }) {
+  const id = useId();
+  const [rows, setRows] = useState<Record<string, Row>>(() => {
+    const ticked = firstTicked(classes, item);
+    return Object.fromEntries(classes.map((c) => [c.id, { on: ticked.includes(c.id), unit: guessUnit(c, item).unitId ?? NONE, name: "" }]));
+  });
+  const [withPractice, setWithPractice] = useState(true);
+  const [problems, setProblems] = useState<Record<string, string>>({});
+  const [error, setError] = useState<string | null>(null);
+  const [busy, start] = useTransition();
+  const change = (classId: string, next: Partial<Row>) => {
+    setRows((r) => ({ ...r, [classId]: { ...r[classId], ...next } }));
+    setProblems((p) => ({ ...p, [classId]: "" }));
+  };
+  // A unit deleted since this opened can't be picked: it's guessed again.
+  const gone = (c: LibraryClass) => ![NONE, NEW].includes(rows[c.id].unit) && !c.units.some((u) => u.id === rows[c.id].unit);
+  const unitOf = (c: LibraryClass) => (gone(c) ? (guessUnit(c, item).unitId ?? NONE) : rows[c.id].unit);
+  const inClass = (c: LibraryClass) => c.has.find((h) => h.itemId === item.id);
+  const chosen = classes.filter((c) => rows[c.id]?.on && !inClass(c));
+  const one = classes.length === 1;
+  const comes = item.kind === "lesson" && item.goesWith !== null;
+
+  if (classes.length === 0) {
+    return (
+      <PopUp title={`Add “${item.name}”`} onClose={onClose} size="question" testId="library-add-box" strip={<button type="button" className={primaryButtonClass} onClick={onClose}>OK</button>}>
+        <p>You don’t have a class to add it to yet. An admin makes classes and adds you to them. The library will be here when you have one.</p>
+      </PopUp>
+    );
+  }
+
+  const submit = () => {
+    const unnamed = chosen.filter((c) => rows[c.id].unit === NEW && !rows[c.id].name.trim());
+    if (unnamed.length > 0) return setProblems(Object.fromEntries(unnamed.map((c) => [c.id, "Enter a name for the new unit."])));
+    start(async () => {
+      setError(null);
+      const r = await add(chosen.map((c) => ({ courseId: c.id, unitId: [NONE, NEW].includes(unitOf(c)) ? null : unitOf(c), ...(rows[c.id].unit === NEW && { newUnit: rows[c.id].name }) })), comes && withPractice);
+      if (!r.error && Object.keys(r.problems).length === 0) return onClose();
+      setError(r.error);
+      setProblems(r.problems);
+      // What did go in isn't tried again.
+      setRows((now) => Object.fromEntries(Object.entries(now).map(([k, v]) => [k, r.added.includes(k) ? { ...v, on: false } : v])));
+    });
+  };
+
+  return (
+    <PopUp
+      title={`Add “${item.name}”`}
+      onClose={onClose}
+      size="question"
+      testId="library-add-box"
+      strip={
+        <>
+          <button type="button" className={secondaryButtonClass} onClick={onClose}>
+            Cancel
+          </button>
+          <button type="button" className={primaryButtonClass} onClick={submit} disabled={busy || chosen.length === 0} aria-busy={busy} data-testid="library-add-go">
+            {busy ? "Adding…" : chosen.length > 1 ? `Add to ${chosen.length} classes` : chosen.length === 1 ? "Add" : "Choose a class"}
+          </button>
+        </>
+      }
+    >
+      <p className="mb-2 text-sm text-slate-600">{one ? "Where does it go?" : "Which classes, and where?"} Students can’t see it until you assign it.</p>
+      <ul className="divide-y divide-slate-300">
+        {classes.map((c) => {
+          const row = rows[c.id];
+          const there = inClass(c);
+          if (!row) return null;
+          return (
+            <li key={c.id} className="py-3" data-testid="library-add-class">
+              {one ? (
+                <p className="font-semibold text-navy">{c.name}</p>
+              ) : (
+                <label className="flex min-h-9 items-center gap-3 font-semibold text-navy">
+                  <input type="checkbox" checked={row.on && !there} disabled={Boolean(there)} onChange={(e) => change(c.id, { on: e.target.checked })} className="size-5 shrink-0" />
+                  <span className="min-w-0 [overflow-wrap:anywhere]">{c.name}</span>
+                </label>
+              )}
+              <div className={one ? "" : "pl-8"}>
+                {there ? (
+                  <p className="text-sm text-slate-700">Already in {c.units.find((u) => u.id === there.unitId)?.title ?? "Materials, in no unit"}.</p>
+                ) : (
+                  row.on && (
+                    <>
+                      <select aria-label={`Unit in ${c.name}`} value={unitOf(c)} onChange={(e) => change(c.id, { unit: e.target.value })} className="box-input mt-1 block w-full px-2">
+                        {c.units.map((u) => (
+                          <option key={u.id} value={u.id}>
+                            {u.title}
+                          </option>
+                        ))}
+                        <option value={NEW}>A new unit</option>
+                        <option value={NONE}>No unit. Keep it in Materials</option>
+                      </select>
+                      {row.unit === NEW ? (
+                        <label htmlFor={`${id}-${c.id}`} className="mt-2 block text-sm font-semibold text-slate-900">
+                          Name of the new unit
+                          <input id={`${id}-${c.id}`} value={row.name} maxLength={120} onChange={(e) => change(c.id, { name: e.target.value })} className="box-input mt-1 block w-full px-3 py-2 font-normal" />
+                        </label>
+                      ) : (
+                        unitOf(c) === (guessUnit(c, item).unitId ?? NONE) && <p className="mt-1 text-sm text-slate-600">{guessUnit(c, item).why}</p>
+                      )}
+                    </>
+                  )
+                )}
+                {problems[c.id] && !there && (
+                  <p role="alert" className="mt-1 text-sm text-red-700">
+                    {gone(c) ? "The unit you picked was deleted. Check where it goes now, then choose Add again." : problems[c.id]}
+                  </p>
+                )}
+              </div>
+            </li>
+          );
+        })}
+      </ul>
+      {comes && (
+        <label className="mt-1 flex items-start gap-3 border-t border-slate-300 pt-3">
+          <input type="checkbox" checked={withPractice} onChange={(e) => setWithPractice(e.target.checked)} className="mt-0.5 size-5 shrink-0" />
+          <span>
+            <b className="text-navy">Add its practice too</b>
+            <span className="block text-sm text-slate-600">Questions on each skill, as your own copy to change. It goes right after the lesson.</span>
+          </span>
+        </label>
+      )}
+      {error && (
+        <p role="alert" className="mt-2 text-sm text-red-700">
+          {error}
+        </p>
+      )}
+    </PopUp>
+  );
+}

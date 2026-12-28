@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { requireTeacher } from "@/lib/auth";
+import { periodByPeriod } from "@/lib/assign-words";
 import { isUuid } from "@/lib/classes";
 import { RELOAD, TRY_AGAIN, explain, type DbError } from "@/lib/db-errors";
 import { getLab } from "@/lib/labs/registry";
@@ -124,6 +125,17 @@ async function rowsOf(supabase: Supabase, item: Item): Promise<{ id: string; per
   return (data ?? []).map((r) => ({ id: r.id as string, periodId: r.class_id as string, archived: r.archived_at !== null }));
 }
 
+type Refused = { periodId: string; why: string }[];
+
+/** What happened in each period, when one refused; null when none did. */
+async function perPeriod(supabase: Supabase, done: "Hidden from" | "Shown to", periodIds: string[], refused: Refused): Promise<string | null> {
+  if (refused.length === 0) return null;
+  const { data } = await supabase.from("classes").select("id, name, section").in("id", periodIds);
+  const labels = new Map((data ?? []).map((c) => [c.id as string, (c.section as string | null) ?? (c.name as string)]));
+  const label = (id: string) => labels.get(id) ?? "a period";
+  return periodByPeriod(done, periodIds.map(label), refused.map((r) => ({ label: label(r.periodId), why: r.why })));
+}
+
 /** Shows one item to the given periods. Returns what went wrong, or null. */
 async function showOne(supabase: Supabase, item: Item, input: ShowInput): Promise<string | null> {
   if (flagged(item.kind)) return setFlag(supabase, item, true);
@@ -137,6 +149,7 @@ async function showOne(supabase: Supabase, item: Item, input: ShowInput): Promis
     }
   }
   const opensAt = input.opensAt ?? new Date().toISOString();
+  const refused: Refused = [];
   for (const periodId of input.periodIds) {
     const row = rows.find((r) => r.periodId === periodId);
     if (row && !row.archived) continue; // already shown there
@@ -199,9 +212,9 @@ async function showOne(supabase: Supabase, item: Item, input: ShowInput): Promis
         p_due_at: input.dueAt,
       }));
     }
-    if (error) return say(error);
+    if (error) refused.push({ periodId, why: say(error) });
   }
-  return null;
+  return perPeriod(supabase, "Shown to", input.periodIds, refused);
 }
 
 /** How many students have work in an item's live rows (hiding asks first when any have). */
@@ -226,7 +239,9 @@ async function hideOne(supabase: Supabase, item: Item): Promise<string | null> {
   if (flagged(item.kind)) return setFlag(supabase, item, false);
   const rows = await rowsOf(supabase, item);
   if (!rows) return TRY_AGAIN;
-  for (const row of rows.filter((r) => !r.archived)) {
+  const live = rows.filter((r) => !r.archived);
+  const refused: Refused = [];
+  for (const row of live) {
     const { error } =
       item.kind === "practice"
         ? await supabase.rpc("archive_assignment", { p_assignment_id: row.id })
@@ -237,9 +252,9 @@ async function hideOne(supabase: Supabase, item: Item): Promise<string | null> {
             : item.kind === "handin"
               ? await supabase.rpc("set_hand_in_assignment_archived", { p_assignment_id: row.id, p_archived: true })
               : await supabase.rpc("set_video_assignment_archived", { p_assignment_id: row.id, p_archived: true });
-    if (error) return say(error);
+    if (error) refused.push({ periodId: row.periodId, why: say(error) });
   }
-  return null;
+  return perPeriod(supabase, "Hidden from", live.map((r) => r.periodId), refused);
 }
 
 function checkShow(input: ShowInput): string | null {

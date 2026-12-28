@@ -7,12 +7,15 @@ import { createClient } from "@/lib/supabase/server";
 // What pages read about the school (docs/many-schools-design.md). Every
 // function in the database answers only for the school being used.
 
-export const getMySchools = cache(async (): Promise<MySchools> => {
+export const getMySchools = cache(async (): Promise<MySchools | null> => {
   await io();
   const supabase = await createClient();
   const { data, error } = await supabase.rpc("my_schools");
-  // The page still works without its school's look and menu.
-  if (error) console.error("my_schools failed", error.code, error.message);
+  // Null: no answer. Not "no school", which would take an admin's pages away.
+  if (error) {
+    console.error("my_schools failed", error.code, error.message);
+    return null;
+  }
   return data ? toMySchools(data) : NO_SCHOOL;
 });
 

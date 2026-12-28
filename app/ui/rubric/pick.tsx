@@ -1,6 +1,8 @@
 "use client";
 
-import { useEffect, useState, useTransition } from "react";
+import { reach } from "@/app/ui/reach";
+import { useEffect, useState } from "react";
+import { useTransition } from "@/app/ui/use-transition";
 import { createPortal } from "react-dom";
 import { primaryButtonClass, secondaryButtonClass, smallSecondaryButtonClass } from "@/app/ui/form-styles";
 import { Message } from "@/app/ui/message";
@@ -188,7 +190,7 @@ function MakeRubric({ courseId, start, onBack, onClose, onMade }: { courseId: st
     if (!made.rubric) return setError(newRubricProblem(made));
     setError(null);
     begin(async () => {
-      const r = await createRubric(courseId, made.rubric, form.keep ? form.start : null);
+      const r = await reach(createRubric(courseId, made.rubric, form.keep ? form.start : null));
       if (r.error !== undefined) setError(r.error);
       else onMade({ rubric: made.rubric, id: r.value });
     });

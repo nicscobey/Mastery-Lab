@@ -5,7 +5,7 @@ import { specFromKey, type BlankSpec } from "@/lib/blanks-answer";
 import type { PictureMap } from "@/lib/question-pictures";
 import { getClassAccess } from "@/lib/class-access";
 import { isUuid } from "@/lib/classes";
-import { allRows } from "@/lib/supabase/rows";
+import { allRows, rowsFor } from "@/lib/supabase/rows";
 import { createClient } from "@/lib/supabase/server";
 import type { NumberSpec } from "@/lib/number-answer";
 import { MIN_ACTIVE_QUESTIONS, getObjective } from "@/lib/question-bank";
@@ -107,7 +107,7 @@ export async function getReview(teacherId: string, reviewId: string): Promise<Re
   if (!isUuid(reviewId)) return null;
   await io();
   const supabase = await createClient();
-  const [review, links, objectives, questions, assignments, classes, place, shares, held] = await Promise.all([
+  const [review, links, objectives, assignments, classes, place, shares] = await Promise.all([
     supabase
       .from("reviews")
       .select("id, title, description, status, archived_at")
@@ -123,16 +123,13 @@ export async function getReview(teacherId: string, reviewId: string): Promise<Re
         .order("title")
         .order("id"),
     ),
-    allRows(() => supabase.from("questions").select("id, objective_id").eq("teacher_id", teacherId).eq("status", "active").not("answer_type", "in", GRADED_TYPES).order("id")),
     loadAssignments(supabase, teacherId, { reviewId }),
     supabase.from("classes").select("id, name, section, archived_at, course_id").eq("teacher_id", teacherId).order("name"),
     // The practice's class: only its skills (own or shared in) and its periods can be used.
     supabase.from("activities").select("id, course_id, unit_id").eq("review_id", reviewId).maybeSingle(),
     allRows(() => supabase.from("course_shared_skills").select("course_id, objective_id").order("course_id").order("objective_id")),
-    // Held out of practice for a test (phase 8): not counted.
-    allRows(() => supabase.from("held_questions").select("question_id").order("question_id").order("assessment_id")),
   ]);
-  if (review.error || links.error || objectives.error || questions.error || classes.error || place.error || shares.error || held.error) {
+  if (review.error || links.error || objectives.error || classes.error || place.error || shares.error) {
     throw new Error("Could not load this review.");
   }
   if (!review.data) return null;
@@ -142,6 +139,17 @@ export async function getReview(teacherId: string, reviewId: string): Promise<Re
     ...(shares.data ?? []).filter((x) => x.course_id === courseId).map((x) => x.objective_id),
   ]);
 
+  // Only these skills are shown, so only their questions are counted: a teacher can have thousands.
+  const linked = new Set((links.data ?? []).map((l) => l.objective_id));
+  const shown = (objectives.data ?? []).filter((o) => linked.has(o.id) || (!o.archived_at && inClass.has(o.id))).map((o) => o.id);
+  const [questions, held] = await Promise.all([
+    rowsFor(shown, (some) =>
+      supabase.from("questions").select("id, objective_id").eq("teacher_id", teacherId).in("objective_id", some).eq("status", "active").not("answer_type", "in", GRADED_TYPES).order("id"),
+    ),
+    // Held out of practice for a test (phase 8): not counted.
+    rowsFor(shown, (some) => supabase.from("held_questions").select("question_id").in("objective_id", some).order("question_id").order("assessment_id")),
+  ]);
+  if (questions.error || held.error) throw new Error("Could not load this review.");
   const active = new Map<string, number>();
   const heldIds = new Set((held.data ?? []).map((h) => h.question_id as string));
   for (const q of questions.data ?? []) {
@@ -339,26 +347,29 @@ export async function getAssignment(teacherId: string, assignmentId: string): Pr
   const notAssigned = (reviewLinks ?? []).map((r) => r.objective_id).filter((id) => !ids.includes(id));
   // All the teacher's skills (for titles), and the period's class: only its
   // skills (own or shared in) can be added (the database refuses others).
-  const [{ data: titles, error: titlesError }, { data: active, error: activeError }, period, shares] = await Promise.all([
+  const [{ data: titles, error: titlesError }, period, shares] = await Promise.all([
     allRows(() =>
       supabase.from("learning_objectives").select("id, code, title, archived_at, course_id").eq("teacher_id", teacherId).order("id"),
     ),
-    allRows(() => supabase.from("questions").select("objective_id").eq("teacher_id", teacherId).eq("status", "active").not("answer_type", "in", GRADED_TYPES).order("id")),
     supabase.from("classes").select("course_id").eq("id", summary.data.class_id).maybeSingle(),
     allRows(() => supabase.from("course_shared_skills").select("course_id, objective_id").order("course_id").order("objective_id")),
   ]);
-  if (titlesError || activeError || period.error || shares.error) throw new Error("Could not load this assignment.");
+  if (titlesError || period.error || shares.error) throw new Error("Could not load this assignment.");
   const courseId = period.data?.course_id ?? null;
   const sharedHere = new Set((shares.data ?? []).filter((x) => x.course_id === courseId).map((x) => x.objective_id));
   const inClass = (t: { id: string; course_id: string }) => t.course_id === courseId || sharedHere.has(t.id);
+  const couldAdd = (titles ?? []).filter((t) => inClass(t) && !t.archived_at && !ids.includes(t.id));
+  const { data: active, error: activeError } = await rowsFor(
+    couldAdd.map((t) => t.id),
+    (some) => supabase.from("questions").select("objective_id").eq("teacher_id", teacherId).in("objective_id", some).eq("status", "active").not("answer_type", "in", GRADED_TYPES).order("id"),
+  );
+  if (activeError) throw new Error("Could not load this assignment.");
   const titleFor = new Map((titles ?? []).map((t) => [t.id, { id: t.id, code: t.code, title: t.title }]));
   const activeCount = new Map<string, number>();
   for (const q of active ?? []) activeCount.set(q.objective_id, (activeCount.get(q.objective_id) ?? 0) + 1);
   const addedAtFor = new Map((objectives.data ?? []).map((o) => [o.objective_id, o.added_at as string | null]));
-  const addableObjectives = (titles ?? [])
-    .filter(
-      (t) => inClass(t) && !t.archived_at && !ids.includes(t.id) && (activeCount.get(t.id) ?? 0) >= MIN_ACTIVE_QUESTIONS,
-    )
+  const addableObjectives = couldAdd
+    .filter((t) => (activeCount.get(t.id) ?? 0) >= MIN_ACTIVE_QUESTIONS)
     .map((t) => ({ id: t.id, code: t.code, title: t.title, inReview: notAssigned.includes(t.id) }))
     .sort((a, b) => Number(b.inReview) - Number(a.inReview) || a.title.localeCompare(b.title));
 

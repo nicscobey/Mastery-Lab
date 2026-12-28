@@ -24,7 +24,7 @@ import { LocalTime } from "@/app/ui/local-time";
 import { StatusBadge } from "@/app/ui/student-class-list";
 import { KindTag } from "@/app/ui/kind-tag";
 import { requireClassTeacher } from "@/lib/class-access";
-import { getClassContent } from "@/lib/class-content";
+import { getClassWork } from "@/lib/class-content";
 import { getClassLab, type ClassLabDetail, type LabPeriodRow, type LabResultRow } from "@/lib/class-labs";
 import { formatScore, labCountsText, labPeriodCounts, labStatusText, scorePending } from "@/lib/lab-grades";
 import { removeLabActivity, setLabActivityArchived, setLabAssignmentArchived } from "@/lib/lab-actions";
@@ -43,7 +43,7 @@ import { LessonInside, lessonLine } from "@/app/ui/lessons/lesson-info";
 export async function generateMetadata({ params }: PageProps<"/classes/[id]/labs/[activityId]">): Promise<Metadata> {
   const { id, activityId } = await params;
   const { teacherId } = await requireClassTeacher(id, "see");
-  const lab = (await getClassContent(teacherId, id))?.labs.find((l) => l.activityId === activityId);
+  const lab = (await getClassWork(teacherId, id))?.labs.find((l) => l.activityId === activityId);
   return { title: labWord(lab?.labId) };
 }
 
@@ -64,7 +64,7 @@ export default function ClassLabPage({ params, searchParams }: PageProps<"/class
 
 async function ClassLab({ courseId, activityId, periodId, tab: asked }: { courseId: string; activityId: string; periodId: string | null; tab: string | null }) {
   const { teacherId } = await requireClassTeacher(courseId, "see");
-  const [content, defaults] = await Promise.all([getClassContent(teacherId, courseId), getCourseDefaults(courseId)]);
+  const [content, defaults] = await Promise.all([getClassWork(teacherId, courseId), getCourseDefaults(courseId)]);
   if (!content) notFound();
   const detail = await getClassLab(content, activityId, periodId);
   if (!detail) notFound();

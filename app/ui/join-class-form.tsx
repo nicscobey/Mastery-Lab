@@ -1,6 +1,7 @@
 "use client";
 
-import { useActionState, useId } from "react";
+import { useId } from "react";
+import { useActionState } from "@/app/ui/use-action-state";
 import { joinClass } from "@/lib/class-actions";
 import { inputClass, primaryButtonClass } from "@/app/ui/form-styles";
 import { useFreshAfterSubmit } from "@/app/ui/use-fresh-after-submit";

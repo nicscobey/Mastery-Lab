@@ -143,6 +143,12 @@ export const findStudents = (students: FindStudent[], query: string) => {
   return words.length === 0 ? [] : students.filter((s) => words.every((w) => wordsOf(s.name).some((n) => n.startsWith(w) || nearly(w, n))));
 };
 
+/** The words are the start of a student's name as it's spelled: they're who's looked for, so they come first. */
+export const namesStudent = (students: FindStudent[], query: string) => {
+  const words = wordsOf(query);
+  return words.length > 0 && students.some((s) => words.every((w) => wordsOf(s.name).some((n) => n.startsWith(w))));
+};
+
 // Pages and settings --------------------------------------------------------------
 
 export type FindPlace = { name: string; about: string; href: string };
@@ -172,6 +178,7 @@ export function classPlaces(courseId: string, helper: boolean): Place[] {
 
 export const homePlaces: Place[] = [
   { name: "My Classes", about: "All your classes", href: "/classes", words: "classes courses class archived past" },
+  { name: "Library", about: "Lessons, labs and practice to add to a class", href: "/library", words: "library lesson lessons lab labs practice questions stemwise catalog browse resources ready made" },
   { name: "Needs grading", about: "Work to grade in every class", href: "/needs-grading", words: "grading grade ungraded" },
   { name: "Class news", about: "All posts and drafts", href: "/class-news", words: "class news announcements announcement messages message post" },
   { name: "School calendar", about: "Your profile", href: "/profile/school-calendar", words: "school calendar bell schedule days off holidays" },

@@ -1,5 +1,6 @@
 "use server";
 
+import { DATES_CHANGED, keepNewer } from "@/lib/keep-newer";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { requireTeacher } from "@/lib/auth";
@@ -174,12 +175,18 @@ export async function assignHandIn(
 }
 
 /** One period's dates, saved as the teacher edits. */
-export async function saveHandInPeriod(courseId: string, assignmentId: string, row: HandInDates): Promise<HandInResult> {
+export async function saveHandInPeriod(courseId: string, assignmentId: string, typed: HandInDates, was: HandInDates): Promise<HandInResult> {
   await requireTeacher();
-  if (!isUuid(courseId) || !isUuid(assignmentId) || !datesOk(row)) return invalid;
+  if (!isUuid(courseId) || !isUuid(assignmentId) || !datesOk(typed) || !datesOk(was)) return invalid;
+  const supabase = await createClient();
+  const { data: now, error: unread } = await supabase.from("hand_in_assignments").select("opens_at, due_at, closes_at").eq("id", assignmentId).maybeSingle();
+  if (unread || !now) return unread ? plainError(unread) : invalid;
+  const current: HandInDates = { opensAt: now.opens_at as string, dueAt: now.due_at as string | null, closesAt: now.closes_at as string | null };
+  const row = keepNewer(was, typed, current);
+  if (JSON.stringify(row) !== JSON.stringify(typed)) refresh(courseId);
+  if (!row) return { error: DATES_CHANGED, retry: false };
   const problem = datesProblem(row);
   if (problem) return { error: problem, retry: false };
-  const supabase = await createClient();
   const { error } = await supabase.rpc("update_hand_in_assignment", {
     p_assignment_id: assignmentId,
     p_opens_at: row.opensAt,

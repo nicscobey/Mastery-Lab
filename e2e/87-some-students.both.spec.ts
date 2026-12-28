@@ -2,7 +2,7 @@ import { execFileSync } from "node:child_process";
 import path from "node:path";
 import { expect, test, type Page } from "@playwright/test";
 import { graderDrawn, settled } from "./helpers";
-import { seed } from "./seed-data";
+import { screenshotDir, seed } from "./seed-data";
 
 // Work for only some students, and student groups
 // (docs/some-students-design.md): who gets it while assigning, taking it away
@@ -250,6 +250,9 @@ test("one hand-in for a whole table: one score, changed for one of them, and one
   await page.goto(`${at}/hand-ins/${c.handInId}?tab=periods`);
   await page.getByRole("checkbox", { name: "Period 2" }).check();
   await assign(page, "Open to Period 2 now");
+  // Before anyone hands in, Results already says each student's table.
+  await page.goto(`${at}/hand-ins/${c.handInId}?tab=results`);
+  await expect(page.getByTestId("hand-in-result-row").filter({ hasText: "Kim Park" })).toContainText(/Table \d/);
 
   await signIn(page, "kim");
   await page.goto(`${at}/work`);
@@ -285,4 +288,34 @@ test("one hand-in for a whole table: one score, changed for one of them, and one
   await signIn(page, "leo");
   await page.goto(url);
   await expect(page.getByText(/\b6\s*(of|\/)\s*10/).first()).toBeVisible();
+});
+
+test("Close now names the student whose own later date outlasts it, and says how to close it for them", async ({ page }) => {
+  const kimCan = async (yes: boolean) => {
+    await signIn(page, "kim");
+    await page.goto(`${at}/work`);
+    await page.getByRole("link", { name: /Unit 4 quiz/ }).first().click();
+    await expect(page.getByRole("button", { name: /^Start/ })).toHaveCount(yes ? 1 : 0);
+    if (!yes) await expect(page.getByRole("main")).toContainText(/closed/i);
+  };
+  await signIn(page, "teacher");
+  await page.goto(`${at}/tests/${c.quizId}?tab=periods`);
+  const row = page.getByTestId("test-period-row").filter({ hasText: "Period 2" });
+  await row.getByRole("button", { name: "Close now" }).click();
+  const ask = page.getByTestId("confirm");
+  await expect(ask).toContainText("Nobody can start it after this, except a student with their own later date:");
+  await expect(ask.getByRole("listitem")).toHaveText([/^Kim Park: until \w+, \w+ \d+/]);
+  await expect(ask).toContainText("To close it for them too, remove their different dates under Periods & results.");
+  await page.screenshot({ path: path.join(screenshotDir, `87-close-now-${test.info().project.name}.png`) });
+  await fitsPhone(page);
+  await ask.getByTestId("confirm-yes").click();
+  await expect(row.getByTestId("row-closed")).toHaveText("Closed");
+  await kimCan(true);
+
+  // What the pop-up says to do.
+  await signIn(page, "teacher");
+  await page.goto(`${at}/tests/${c.quizId}?tab=periods`);
+  await row.getByRole("button", { name: "Remove the different dates in Period 2" }).click();
+  await expect(page.getByTestId("assigned-dates")).toHaveCount(0);
+  await kimCan(false);
 });

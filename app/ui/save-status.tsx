@@ -125,6 +125,12 @@ export function bothSaves(a: { state: SaveState; error: string | null }, b: { st
   return a;
 }
 
+/** Closing the tab asks first until `done`: for a save whose own page is already left. */
+function warnUntil(done: () => boolean) {
+  const warn = (e: BeforeUnloadEvent) => (done() ? window.removeEventListener("beforeunload", warn) : e.preventDefault());
+  window.addEventListener("beforeunload", warn);
+}
+
 const RETRY_MS = [2_000, 5_000, 10_000, 20_000];
 
 /**
@@ -162,6 +168,7 @@ export function useAutosave<T>(save: (value: T) => Promise<SaveResult>, { delay 
         return;
       }
       const pending = latest.current;
+      timer.current = null;
       if (!pending) return;
       running.current = true;
       setState("saving");
@@ -214,9 +221,17 @@ export function useAutosave<T>(save: (value: T) => Promise<SaveResult>, { delay 
     };
   });
 
+  // Leaving the page before the pause is over, or between two tries: save it
+  // now. It keeps trying from the next page, and until it's through, closing
+  // the tab asks first.
   useEffect(
     () => () => {
-      if (timer.current) clearTimeout(timer.current);
+      if (timer.current) {
+        clearTimeout(timer.current);
+        timer.current = null;
+        void run.current();
+      }
+      if (running.current) warnUntil(() => latest.current === null || !(running.current || timer.current));
     },
     [],
   );

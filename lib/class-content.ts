@@ -1,8 +1,9 @@
 import { GRADED_TYPES } from "@/lib/graded-answers";
 import { io } from "next/cache";
 import { getClassAccess, type ClassAccess } from "@/lib/class-access";
+import { getOwnCourses } from "@/lib/own-courses";
 import { isUuid } from "@/lib/classes";
-import { allRows, rowsFor } from "@/lib/supabase/rows";
+import { allRows, rowsFor, type RowQuery } from "@/lib/supabase/rows";
 import { isNoteKind } from "@/lib/unit-notes";
 import { createClient } from "@/lib/supabase/server";
 
@@ -37,7 +38,7 @@ export type ClassActivity = {
   /** Its skills, for "can't show yet" (U1). */
   skillIds: string[];
   /** One per period it's assigned to. */
-  assignments: { id: string; periodId: string; opensAt: string; dueAt: string | null; archived: boolean }[];
+  assignments: { id: string; periodId: string; opensAt: string; dueAt: string | null; mode: "formative" | "graded"; archived: boolean }[];
 };
 
 /** A lab from the catalog placed in this class (an `activities` row of kind lab). */
@@ -192,6 +193,8 @@ export type ClassContent = {
   skills: ClassSkill[];
   /** By activity: when it last changed, and whether a teacher marked it as not finished (Materials). */
   marks: Record<string, { changedAt: string; notFinished: boolean }>;
+  /** By activity: scores as points or percent, where it isn't the class's way (Grades reads it with toItemGradeView). */
+  gradeViews: Record<string, unknown>;
   /** The teacher's other classes (for Share and Copy). */
   otherClasses: OtherClass[];
 };
@@ -201,6 +204,12 @@ export type ClassFrame = Pick<ClassContent, "course" | "periods" | "units">;
 
 /** The class's frame and what can be assigned: no skills, resources, headings or text. */
 export type ClassWork = Omit<ClassContent, "skills" | "resources" | "notes" | "otherClasses">;
+
+/** A skill's name and place, without its questions counted or its other classes looked up. */
+export type PlainSkill = Omit<ClassSkill, "activeQuestions" | "heldQuestions" | "otherClasses">;
+
+/** What's in the class by name and place, without counting every skill's questions or reading every page's words. */
+export type ClassOutline = Omit<ClassContent, "skills" | "resources" | "notes"> & { skills: PlainSkill[]; resources: Omit<ClassResource, "text">[] };
 
 /** What an id names, for a teacher: a class they teach or help with, or one of its periods (with its class). */
 export async function findTeacherClass(id: string): Promise<{ kind: "course"; access: ClassAccess } | { kind: "period"; courseId: string } | null> {
@@ -219,7 +228,7 @@ type Db = Awaited<ReturnType<typeof createClient>>;
 /** The frame's three queries: the teacher's classes, this one's periods, and its units. */
 const frameQueries = (supabase: Db, teacherId: string, courseId: string) =>
   [
-    supabase.from("courses").select("id, name, subject, school_year, archived_at, closed_at, current_unit_id").eq("teacher_id", teacherId),
+    getOwnCourses(teacherId),
     supabase
       .from("class_progress_summary")
       .select("class_id, name, section, archived, active_students")
@@ -339,29 +348,125 @@ export async function getPinnedResources(courseId: string): Promise<{ id: string
     .map((r) => ({ id: r.id as string, title: r.title as string, visible: Boolean(r.visible) }));
 }
 
+// Three sizes: a page asks for the smallest that has what it shows.
+type Size = "all" | "outline" | "work";
+
 /** Everything the Units tab needs, or null if it isn't the teacher's class. */
-export const getClassContent = (teacherId: string, courseId: string): Promise<ClassContent | null> => load(teacherId, courseId, true);
+export const getClassContent = (teacherId: string, courseId: string): Promise<ClassContent | null> => load(teacherId, courseId, "all");
+
+/** Names and places only: in a big class, its questions are thousands of rows and its pages' words most of what's sent. */
+export const getClassOutline = (teacherId: string, courseId: string): Promise<ClassOutline | null> => load(teacherId, courseId, "outline");
 
 /** What can be assigned, without skills, resources or text (Grades, Overview): far less to read in a big class. */
-export const getClassWork = (teacherId: string, courseId: string): Promise<ClassWork | null> => load(teacherId, courseId, false);
+export const getClassWork = (teacherId: string, courseId: string): Promise<ClassWork | null> => load(teacherId, courseId, "work");
 
 const none = Promise.resolve({ data: [], error: null });
 
-async function load(teacherId: string, courseId: string, everything: boolean): Promise<ClassContent | null> {
+// An item with what it is and where it's assigned, in one request: read apart,
+// a class's items took 15. The database hands out at most 1,000 rows of each
+// inner list per item, far more than an item has.
+const ASSIGNED = "id, class_id, opens_at, archived_at";
+const ITEM = `id, kind, lab_id, unit_id, position, archived_at, changed_at, not_finished, grade_view,
+  reviews(id, title, status, archived_at, review_objectives(objective_id), assignments(${ASSIGNED}, due_at, mode)),
+  lab_assignments(${ASSIGNED}, due_at, graded, completion),
+  assessments(id, title, kind, status, time_limit_minutes, archived_at, assessment_items(id), assessment_assignments(${ASSIGNED}, closes_at, graded)),
+  videos(id, title, source, duration_seconds, archived_at, video_questions(kind, graded), video_assignments(${ASSIGNED}, due_at)),
+  hand_ins(id, title, points, archived_at, hand_in_assignments(${ASSIGNED}, due_at, closes_at))`;
+const RESOURCE = "id, title, visible, pinned_at, resource_links(activity_id, position)";
+const RESOURCE_NAMES = `, resources!activities_resource_id_fkey(${RESOURCE})`;
+const RESOURCE_OR_NOTE = `, resources!activities_resource_id_fkey(${RESOURCE}, body_text),
+  unit_notes(id, kind, title, body_html, body_text, starts_on, ends_on, visible, url, content_files(id, name, mime, bytes))`;
+
+type Assigned = { id: string; class_id: string; opens_at: string; archived_at: string | null };
+type ItemRow = {
+  id: string;
+  kind: string;
+  lab_id: string | null;
+  unit_id: string | null;
+  position: number;
+  archived_at: string | null;
+  changed_at: string;
+  not_finished: boolean | null;
+  grade_view: unknown;
+  // Null: another kind of item, or one that can't be read.
+  reviews: {
+    id: string;
+    title: string;
+    status: "draft" | "published";
+    archived_at: string | null;
+    review_objectives: { objective_id: string }[];
+    assignments: (Assigned & { due_at: string | null; mode: "formative" | "graded" })[];
+  } | null;
+  lab_assignments: (Assigned & { due_at: string | null; graded: boolean; completion: boolean })[];
+  assessments: {
+    id: string;
+    title: string;
+    kind: "quiz" | "test";
+    status: "draft" | "published";
+    time_limit_minutes: number;
+    archived_at: string | null;
+    assessment_items: { id: string }[];
+    assessment_assignments: (Assigned & { closes_at: string | null; graded: boolean })[];
+  } | null;
+  videos: {
+    id: string;
+    title: string;
+    source: ClassVideo["source"];
+    duration_seconds: number | null;
+    archived_at: string | null;
+    video_questions: { kind: string; graded: boolean }[];
+    video_assignments: (Assigned & { due_at: string | null })[];
+  } | null;
+  hand_ins: {
+    id: string;
+    title: string;
+    points: number | string;
+    archived_at: string | null;
+    hand_in_assignments: (Assigned & { due_at: string | null; closes_at: string | null })[];
+  } | null;
+  /** Only when asked for (getClassContent). */
+  resources?: { id: string; title: string; visible: boolean; body_text?: string | null; pinned_at: string | null; resource_links: { activity_id: string }[] } | null;
+  unit_notes?: {
+    id: string;
+    kind: ClassNote["kind"];
+    title: string | null;
+    body_html: string | null;
+    body_text: string | null;
+    starts_on: string | null;
+    ends_on: string | null;
+    visible: boolean;
+    url: string | null;
+    content_files: { id: string; name: string; mime: string; bytes: number | string } | null;
+  } | null;
+};
+
+/** Every item in a class, in the Units tab's order, each with its own lists in a fixed order. */
+const classItems = (supabase: Db, courseId: string, size: Size) =>
+  allRows<ItemRow>(() => {
+    const items = supabase
+      .from("activities")
+      .select((ITEM + (size === "all" ? RESOURCE_OR_NOTE : size === "outline" ? RESOURCE_NAMES : "")) as string)
+      .eq("course_id", courseId)
+      .order("position")
+      .order("id")
+      .order("objective_id", { referencedTable: "reviews.review_objectives" })
+      .order("id", { referencedTable: "reviews.assignments" })
+      .order("id", { referencedTable: "lab_assignments" })
+      .order("id", { referencedTable: "assessments.assessment_assignments" })
+      .order("id", { referencedTable: "videos.video_assignments" })
+      .order("id", { referencedTable: "hand_ins.hand_in_assignments" });
+    return (size !== "work" ? items.order("position", { referencedTable: "resources.resource_links" }) : items) as unknown as RowQuery<ItemRow>;
+  });
+
+async function load(teacherId: string, courseId: string, size: Size): Promise<ClassContent | null> {
   if (!isUuid(courseId)) return null;
   await io();
   const supabase = await createClient();
+  const everything = size !== "work";
 
   const [courses, periods, units, activities, homeSkills, sharedIn] = await Promise.all([
     ...frameQueries(supabase, teacherId, courseId),
-    allRows(() =>
-      supabase
-        .from("activities")
-        .select("id, kind, review_id, lab_id, assessment_id, video_id, hand_in_id, resource_id, note_id, unit_id, position, archived_at, changed_at, not_finished")
-        .eq("course_id", courseId)
-        .order("position")
-        .order("id"),
-    ),
+    classItems(supabase, courseId, size),
     everything
       ? allRows(() =>
           supabase
@@ -385,24 +490,16 @@ async function load(teacherId: string, courseId: string, everything: boolean): P
   if (!course) return null;
   const courseName = new Map((courses.data ?? []).map((c) => [c.id, c.name]));
 
-  const reviewIds = (activities.data ?? []).filter((a) => a.kind === "practice").map((a) => a.review_id as string);
-  const labActivityIds = (activities.data ?? []).filter((a) => a.kind === "lab").map((a) => a.id as string);
-  const testIds = (activities.data ?? []).filter((a) => a.kind === "test").map((a) => a.assessment_id as string);
-  const videoIds = (activities.data ?? []).filter((a) => a.kind === "video").map((a) => a.video_id as string);
-  const resourceIds = (activities.data ?? []).filter((a) => everything && a.kind === "resource").map((a) => a.resource_id as string);
-  const handInIds = (activities.data ?? []).filter((a) => a.kind === "handin").map((a) => a.hand_in_id as string);
+  const items = activities.data ?? [];
+  const labAssignments = items.flatMap((a) => (a.kind === "lab" ? a.lab_assignments : []));
   const sharedIds = (sharedIn.data ?? []).map((s) => s.objective_id);
   const homeIds = (homeSkills.data ?? []).map((s) => s.id);
-  const skillIds = [...homeIds, ...sharedIds];
+  // Only these need each skill's questions and classes.
+  const skillIds = size === "all" ? [...homeIds, ...sharedIds] : [];
 
-  const [reviews, reviewSkills, assignments, sharedSkills, shares, questions, labAssignments, tests, testAssignments, held, videos, videoAssignments, videoQuestions, resources, testItems, resourceLinks, handIns, handInAssignments] = await Promise.all([
-    rowsFor(reviewIds, (ids) => supabase.from("reviews").select("id, title, status, archived_at").in("id", ids).order("id")),
-    rowsFor(reviewIds, (ids) =>
-      supabase.from("review_objectives").select("review_id, objective_id").in("review_id", ids).order("review_id").order("objective_id"),
-    ),
-    rowsFor(reviewIds, (ids) =>
-      supabase.from("assignments").select("id, review_id, class_id, opens_at, due_at, archived_at").in("review_id", ids).order("id"),
-    ),
+  // The Test student's work locks an item too, until it's reset.
+  const everyone = await createClient({ showTestStudent: true });
+  const [sharedSkills, shares, questions, held, labAttempts] = await Promise.all([
     rowsFor(sharedIds, (ids) =>
       supabase.from("learning_objectives").select("id, title, code, description, archived_at, course_id, changed_at").in("id", ids).order("id"),
     ),
@@ -417,108 +514,17 @@ async function load(teacherId: string, courseId: string, everything: boolean): P
     rowsFor(skillIds, (ids) =>
       supabase.from("questions").select("id, objective_id").in("objective_id", ids).eq("status", "active").not("answer_type", "in", GRADED_TYPES).order("id"),
     ),
-    rowsFor(labActivityIds, (ids) =>
-      supabase
-        .from("lab_assignments")
-        .select("id, activity_id, class_id, opens_at, due_at, graded, completion, archived_at")
-        .in("activity_id", ids)
-        .order("id"),
-    ),
-    rowsFor(testIds, (ids) =>
-      supabase.from("assessments").select("id, title, kind, status, time_limit_minutes, archived_at").in("id", ids).order("id"),
-    ),
-    rowsFor(testIds, (ids) =>
-      supabase
-        .from("assessment_assignments")
-        .select("id, assessment_id, class_id, opens_at, closes_at, archived_at, graded")
-        .in("assessment_id", ids)
-        .order("id"),
-    ),
     rowsFor(skillIds, (ids) =>
       supabase.from("held_questions").select("question_id").in("objective_id", ids).order("question_id").order("assessment_id"),
     ),
-    rowsFor(videoIds, (ids) =>
-      supabase.from("videos").select("id, title, source, duration_seconds, archived_at").in("id", ids).order("id"),
-    ),
-    rowsFor(videoIds, (ids) =>
-      supabase
-        .from("video_assignments")
-        .select("id, video_id, class_id, opens_at, due_at, archived_at")
-        .in("video_id", ids)
-        .order("id"),
-    ),
-    rowsFor(videoIds, (ids) =>
-      supabase.from("video_questions").select("id, video_id, kind, graded").in("video_id", ids).order("id"),
-    ),
-    rowsFor(resourceIds, (ids) => supabase.from("resources").select("id, title, visible, body_text, pinned_at").in("id", ids).order("id")),
-    rowsFor(testIds, (ids) => supabase.from("assessment_items").select("id, assessment_id").in("assessment_id", ids).order("id")),
-    rowsFor(resourceIds, (ids) =>
-      supabase.from("resource_links").select("resource_id, activity_id, position").in("resource_id", ids).order("resource_id").order("position"),
-    ),
-    rowsFor(handInIds, (ids) => supabase.from("hand_ins").select("id, title, points, archived_at").in("id", ids).order("id")),
-    rowsFor(handInIds, (ids) =>
-      supabase
-        .from("hand_in_assignments")
-        .select("id, hand_in_id, class_id, opens_at, due_at, closes_at, archived_at")
-        .in("hand_in_id", ids)
-        .order("id"),
-    ),
+    rowsFor(labAssignments.map((a) => a.id), (ids) => everyone.from("lab_attempts").select("assignment_id").in("assignment_id", ids).order("id")),
   ]);
-  if (
-    reviews.error ||
-    reviewSkills.error ||
-    assignments.error ||
-    sharedSkills.error ||
-    shares.error ||
-    questions.error ||
-    labAssignments.error ||
-    tests.error ||
-    testAssignments.error ||
-    held.error ||
-    videos.error ||
-    videoAssignments.error ||
-    videoQuestions.error ||
-    resources.error ||
-    testItems.error ||
-    resourceLinks.error ||
-    handIns.error ||
-    handInAssignments.error
-  ) {
-    throw new Error("Could not load this class.");
-  }
-  const labAssignmentIds = (labAssignments.data ?? []).map((a) => a.id as string);
-  const noteIds = (activities.data ?? []).filter((a) => everything && isNoteKind(a.kind as string)).map((a) => a.note_id as string);
-  // The Test student's work locks an item too, until it's reset.
-  const everyone = await createClient({ showTestStudent: true });
-  const [labAttempts, notes] = await Promise.all([
-    rowsFor(labAssignmentIds, (ids) => everyone.from("lab_attempts").select("assignment_id").in("assignment_id", ids).order("id")),
-    rowsFor(noteIds, (ids) =>
-      supabase.from("unit_notes").select("id, kind, title, body_html, body_text, starts_on, ends_on, visible, url, file_id").in("id", ids).order("id"),
-    ),
-  ]);
-  if (labAttempts.error || notes.error) throw new Error("Could not load this class.");
-  const noteFor = new Map((notes.data ?? []).map((n) => [n.id as string, n]));
-  // A File item's file (U3): its name, kind and size for the list.
-  const noteFileIds = (notes.data ?? []).map((n) => n.file_id as string | null).filter((x): x is string => Boolean(x));
-  const noteFiles = await rowsFor(noteFileIds, (ids) => supabase.from("content_files").select("id, name, mime, bytes").in("id", ids).order("id"));
-  const fileFor = new Map((noteFiles.data ?? []).map((f) => [f.id as string, f]));
+  if (sharedSkills.error || shares.error || questions.error || held.error || labAttempts.error) throw new Error("Could not load this class.");
   const startedAssignments = new Set((labAttempts.data ?? []).map((a) => a.assignment_id as string));
 
-  const reviewFor = new Map((reviews.data ?? []).map((r) => [r.id, r]));
-  const testFor = new Map((tests.data ?? []).map((t) => [t.id as string, t]));
-  const videoFor = new Map((videos.data ?? []).map((v) => [v.id as string, v]));
-  const resourceFor = new Map((resources.data ?? []).map((r) => [r.id as string, r]));
-  const handInFor = new Map((handIns.data ?? []).map((h) => [h.id as string, h]));
-  const skillCount = countBy((reviewSkills.data ?? []).map((r) => r.review_id));
   const heldIds = new Set((held.data ?? []).map((h) => h.question_id as string));
   const activeCount = countBy((questions.data ?? []).filter((q) => !heldIds.has(q.id)).map((q) => q.objective_id));
   const heldCount = countBy((questions.data ?? []).filter((q) => heldIds.has(q.id)).map((q) => q.objective_id));
-  const assignmentsFor = new Map<string, ClassActivity["assignments"]>();
-  for (const a of assignments.data ?? []) {
-    const list = assignmentsFor.get(a.review_id) ?? [];
-    list.push({ id: a.id, periodId: a.class_id, opensAt: a.opens_at, dueAt: a.due_at, archived: a.archived_at !== null });
-    assignmentsFor.set(a.review_id, list);
-  }
   // Every class that has a skill: its home and the classes it's shared with.
   const classesWith = new Map<string, Set<string>>();
   const addClass = (skill: string, course: string) => {
@@ -566,160 +572,116 @@ async function load(teacherId: string, courseId: string, everything: boolean): P
 
   return {
     ...toFrame({ course, periods: periods.data ?? [], units: units.data ?? [] }),
-    marks: Object.fromEntries((activities.data ?? []).map((a) => [a.id as string, { changedAt: a.changed_at as string, notFinished: Boolean(a.not_finished) }])),
-    notes: (activities.data ?? [])
-      .filter((a) => isNoteKind(a.kind as string) && noteFor.has(a.note_id as string))
-      .map((a) => {
-        const n = noteFor.get(a.note_id as string)!;
-        const f = n.file_id ? fileFor.get(n.file_id as string) : undefined;
-        return {
-          activityId: a.id as string,
-          noteId: n.id as string,
-          kind: n.kind as ClassNote["kind"],
+    marks: Object.fromEntries(items.map((a) => [a.id, { changedAt: a.changed_at, notFinished: Boolean(a.not_finished) }])),
+    gradeViews: Object.fromEntries(items.flatMap((a) => (a.grade_view === null ? [] : [[a.id, a.grade_view]]))),
+    notes: items.flatMap((a): ClassNote[] => {
+      const n = a.unit_notes;
+      if (!isNoteKind(a.kind) || !n) return [];
+      const f = n.content_files;
+      return [
+        {
+          ...placeOf(a),
+          noteId: n.id,
+          kind: n.kind,
           title: String(n.title ?? ""),
-          url: (n.url as string | null) ?? null,
-          file: f ? { id: f.id as string, name: String(f.name), mime: String(f.mime), bytes: Number(f.bytes) } : null,
+          url: n.url ?? null,
+          file: f ? { id: f.id, name: String(f.name), mime: String(f.mime), bytes: Number(f.bytes) } : null,
           html: String(n.body_html ?? ""),
           text: String(n.body_text ?? ""),
-          startsOn: (n.starts_on as string | null) ?? null,
-          endsOn: (n.ends_on as string | null) ?? null,
+          startsOn: n.starts_on ?? null,
+          endsOn: n.ends_on ?? null,
           visible: Boolean(n.visible),
-          unitId: (a.unit_id as string | null) ?? null,
-          position: a.position as number,
-        };
-      }),
-    labs: (activities.data ?? [])
+        },
+      ];
+    }),
+    labs: items
       .filter((a) => a.kind === "lab")
-      .map((a) => {
-        const mine = (labAssignments.data ?? []).filter((x) => x.activity_id === a.id);
-        return {
-          activityId: a.id as string,
-          labId: a.lab_id as string,
-          archived: a.archived_at !== null,
-          unitId: a.unit_id as string | null,
-          position: a.position as number,
-          started: mine.some((x) => startedAssignments.has(x.id as string)),
-          assignments: mine.map((x) => ({
-            id: x.id as string,
-            periodId: x.class_id as string,
-            opensAt: x.opens_at as string,
-            dueAt: x.due_at as string | null,
-            graded: Boolean(x.graded),
-            completion: Boolean(x.completion),
-            archived: x.archived_at !== null,
-          })),
-        };
-      }),
-    tests: (activities.data ?? [])
-      .filter((a) => a.kind === "test" && testFor.has(a.assessment_id as string))
-      .map((a) => {
-        const t = testFor.get(a.assessment_id as string)!;
-        return {
-          activityId: a.id as string,
-          testId: t.id as string,
-          title: t.title as string,
-          kind: t.kind as "quiz" | "test",
-          status: t.status as "draft" | "published",
+      .map((a) => ({
+        ...placeOf(a),
+        labId: a.lab_id as string,
+        archived: a.archived_at !== null,
+        started: a.lab_assignments.some((x) => startedAssignments.has(x.id)),
+        assignments: a.lab_assignments.map((x) => ({ ...assignedOf(x), dueAt: x.due_at, graded: Boolean(x.graded), completion: Boolean(x.completion) })),
+      })),
+    tests: items.flatMap((a): ClassTest[] => {
+      const t = a.assessments;
+      if (a.kind !== "test" || !t) return [];
+      return [
+        {
+          ...placeOf(a),
+          testId: t.id,
+          title: t.title,
+          kind: t.kind,
+          status: t.status,
           archived: t.archived_at !== null,
-          unitId: a.unit_id as string | null,
-          position: a.position as number,
-          timeLimitMinutes: t.time_limit_minutes as number,
-          itemCount: (testItems.data ?? []).filter((x) => x.assessment_id === t.id).length,
-          assignments: (testAssignments.data ?? [])
-            .filter((x) => x.assessment_id === t.id)
-            .map((x) => ({
-              id: x.id as string,
-              periodId: x.class_id as string,
-              opensAt: x.opens_at as string,
-              closesAt: (x.closes_at as string | null) ?? null,
-              archived: x.archived_at !== null,
-              graded: Boolean(x.graded),
-            })),
-        };
-      }),
-    videos: (activities.data ?? [])
-      .filter((a) => a.kind === "video" && videoFor.has(a.video_id as string))
-      .map((a) => {
-        const v = videoFor.get(a.video_id as string)!;
-        return {
-          activityId: a.id as string,
-          videoId: v.id as string,
-          title: v.title as string,
-          source: v.source as ClassVideo["source"],
-          durationSeconds: (v.duration_seconds as number | null) ?? null,
+          timeLimitMinutes: t.time_limit_minutes,
+          itemCount: t.assessment_items.length,
+          assignments: t.assessment_assignments.map((x) => ({ ...assignedOf(x), closesAt: x.closes_at ?? null, graded: Boolean(x.graded) })),
+        },
+      ];
+    }),
+    videos: items.flatMap((a): ClassVideo[] => {
+      const v = a.videos;
+      if (a.kind !== "video" || !v) return [];
+      return [
+        {
+          ...placeOf(a),
+          videoId: v.id,
+          title: v.title,
+          source: v.source,
+          durationSeconds: v.duration_seconds ?? null,
           archived: v.archived_at !== null,
-          unitId: a.unit_id as string | null,
-          position: a.position as number,
-          assignments: (videoAssignments.data ?? [])
-            .filter((x) => x.video_id === v.id)
-            .map((x) => ({
-              id: x.id as string,
-              periodId: x.class_id as string,
-              opensAt: x.opens_at as string,
-              dueAt: (x.due_at as string | null) ?? null,
-              archived: x.archived_at !== null,
-            })),
-          questions: (videoQuestions.data ?? []).filter((q) => q.video_id === v.id).length,
-          gradedQuestions: (videoQuestions.data ?? []).filter((q) => q.video_id === v.id && q.kind !== "reflection" && q.graded).length,
-        };
-      }),
-    resources: (activities.data ?? [])
-      .filter((a) => a.kind === "resource" && resourceFor.has(a.resource_id as string))
-      .map((a) => {
-        const r = resourceFor.get(a.resource_id as string)!;
-        return {
-          activityId: a.id as string,
-          resourceId: r.id as string,
-          title: r.title as string,
+          assignments: v.video_assignments.map((x) => ({ ...assignedOf(x), dueAt: x.due_at ?? null })),
+          questions: v.video_questions.length,
+          gradedQuestions: v.video_questions.filter((q) => q.kind !== "reflection" && q.graded).length,
+        },
+      ];
+    }),
+    resources: items.flatMap((a): ClassResource[] => {
+      const r = a.resources;
+      if (a.kind !== "resource" || !r) return [];
+      return [
+        {
+          ...placeOf(a),
+          resourceId: r.id,
+          title: r.title,
           visible: Boolean(r.visible),
-          unitId: a.unit_id as string | null,
-          position: a.position as number,
           text: String(r.body_text ?? "").slice(0, 20000),
-          linkedTo: (resourceLinks.data ?? []).filter((l) => l.resource_id === r.id).map((l) => l.activity_id as string),
-          pinnedAt: (r.pinned_at as string | null) ?? null,
-        };
-      }),
-    handIns: (activities.data ?? [])
-      .filter((a) => a.kind === "handin" && handInFor.has(a.hand_in_id as string))
-      .map((a) => {
-        const h = handInFor.get(a.hand_in_id as string)!;
-        return {
-          activityId: a.id as string,
-          handInId: h.id as string,
-          title: h.title as string,
+          linkedTo: r.resource_links.map((l) => l.activity_id),
+          pinnedAt: r.pinned_at ?? null,
+        },
+      ];
+    }),
+    handIns: items.flatMap((a): ClassHandIn[] => {
+      const h = a.hand_ins;
+      if (a.kind !== "handin" || !h) return [];
+      return [
+        {
+          ...placeOf(a),
+          handInId: h.id,
+          title: h.title,
           points: Number(h.points),
           archived: h.archived_at !== null,
-          unitId: a.unit_id as string | null,
-          position: a.position as number,
-          assignments: (handInAssignments.data ?? [])
-            .filter((x) => x.hand_in_id === h.id)
-            .map((x) => ({
-              id: x.id as string,
-              periodId: x.class_id as string,
-              opensAt: x.opens_at as string,
-              dueAt: (x.due_at as string | null) ?? null,
-              closesAt: (x.closes_at as string | null) ?? null,
-              archived: x.archived_at !== null,
-            })),
-        };
-      }),
-    activities: (activities.data ?? [])
-      .filter((a) => a.kind === "practice" && reviewFor.has(a.review_id))
-      .map((a) => {
-        const r = reviewFor.get(a.review_id)!;
-        return {
-          activityId: a.id,
+          assignments: h.hand_in_assignments.map((x) => ({ ...assignedOf(x), dueAt: x.due_at ?? null, closesAt: x.closes_at ?? null })),
+        },
+      ];
+    }),
+    activities: items.flatMap((a): ClassActivity[] => {
+      const r = a.reviews;
+      if (a.kind !== "practice" || !r) return [];
+      return [
+        {
+          ...placeOf(a),
           reviewId: r.id,
           title: r.title,
           status: r.status,
           archived: r.archived_at !== null,
-          unitId: a.unit_id,
-          position: a.position,
-          skillCount: skillCount.get(r.id) ?? 0,
-          skillIds: (reviewSkills.data ?? []).filter((x) => x.review_id === r.id).map((x) => x.objective_id as string),
-          assignments: assignmentsFor.get(r.id) ?? [],
-        };
-      }),
+          skillCount: r.review_objectives.length,
+          skillIds: r.review_objectives.map((x) => x.objective_id),
+          assignments: r.assignments.map((x) => ({ ...assignedOf(x), dueAt: x.due_at, mode: x.mode })),
+        },
+      ];
+    }),
     skills,
     otherClasses: (courses.data ?? [])
       .filter((c) => c.id !== courseId)
@@ -727,6 +689,9 @@ async function load(teacherId: string, courseId: string, everything: boolean): P
       .sort((a, b) => Number(a.archived) - Number(b.archived) || b.schoolYear.localeCompare(a.schoolYear) || a.name.localeCompare(b.name)),
   };
 }
+
+const placeOf = (a: ItemRow) => ({ activityId: a.id, unitId: a.unit_id, position: a.position });
+const assignedOf = (x: Assigned) => ({ id: x.id, periodId: x.class_id, opensAt: x.opens_at, archived: x.archived_at !== null });
 
 /** Per-skill proficiency rows for a class: the whole class (periodId null) and each period. */
 export async function getClassProficiency(

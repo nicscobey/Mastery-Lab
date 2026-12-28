@@ -3,21 +3,21 @@ import { io } from "next/cache";
 import { isCalculator, settingsFromDefaults, type AfterLock, type Calculator, type DueRule, type ItemSettings } from "@/lib/assessment-page";
 import { filesFor } from "@/lib/content-files-data";
 import type { FileMap } from "@/lib/rich-render";
-import type { ClassContent } from "@/lib/class-content";
+import type { ClassOutline } from "@/lib/class-content";
 import { toAttemptsAllowed, toAttemptWait, type CourseDefaults, type ResultsRelease } from "@/lib/gradebook";
 import { allowedSheets } from "@/lib/reference-sheets/registry";
 import { paperAsk } from "@/lib/graded-answers";
 import { plainToRichText } from "@/lib/rich-text";
 import { shortLabel, todayIn } from "@/lib/school-calendar";
 import { createClient } from "@/lib/supabase/server";
-import { getTestBuilder, type TestBuilder, type TestPeriod } from "@/lib/tests";
+import { getTestBuilder, readAssessment, type TestBuilder, type TestPeriod } from "@/lib/tests";
 
 // Reads for the assessment page (docs/one-page-builder-design.md §3–§5): the
 // builder (questions, periods and counts, lib/tests.ts) plus the new item
 // settings, the access code, the class's categories and course defaults, each
 // period's school period and zone, and the school days ahead for "In class
 // on…". Runs as the signed-in teacher (RLS: their own rows). Call after
-// requireTeacher() and getClassContent(), inside <Suspense>.
+// requireTeacher() and getClassWork(), inside <Suspense>.
 
 export type AssessmentSettings = ItemSettings & { title: string; instructionsHtml: string; instructionsFiles: FileMap; accessCode: string | null };
 
@@ -29,7 +29,6 @@ export type AssignedRow = TestPeriod & {
   dueDay: string | null;
   rule: DueRule | null;
   calculator: Calculator;
-  started: boolean;
 };
 
 /** A period of the class, as the Periods & dates tab lists it. */
@@ -57,43 +56,24 @@ export type AssessmentPage = {
   version: string;
 };
 
-export async function getAssessmentPage(content: ClassContent, testId: string): Promise<AssessmentPage | null> {
-  const builder = await getTestBuilder(content, testId);
-  if (!builder) return null;
+export async function getAssessmentPage(content: ClassOutline, testId: string): Promise<AssessmentPage | null> {
   await io();
   const supabase = await createClient();
-  // The Test student's work locks an item too, until it's reset.
-  const everyone = await createClient({ showTestStudent: true });
   const periodIds = content.periods.map((p) => p.id);
-  const [test, code, activity, categories, defaults, rows, attempts, classes, earners] = await Promise.all([
-    supabase
-      .from("assessments")
-      .select("title, instructions, instructions_html, one_at_a_time, allow_back, calculator, reference_sheet_ids, results_release, show_answers, practice_missed, points_back, points_back_days, code_lock_after, attempts_allowed, attempt_wait, show_questions_after_close, updated_at")
-      .eq("id", testId)
-      .single(),
-    supabase.from("assessment_access_codes").select("code").eq("assessment_id", testId).maybeSingle(),
-    supabase.from("activities").select("id, category_id").eq("assessment_id", testId).single(),
+  const [builder, t, categories, defaults, classes, earners] = await Promise.all([
+    getTestBuilder(content, testId),
+    readAssessment(testId),
     supabase.from("gradebook_categories").select("id, name, weight").eq("course_id", content.course.id).order("position"),
     supabase.rpc("course_defaults_of", { p_course_id: content.course.id }),
-    supabase
-      .from("assessment_assignments")
-      .select("id, due_at, grade_locks_at, after_lock, due_day, due_rule, calculator")
-      .eq("assessment_id", testId),
-    builder.periods.length
-      ? everyone.from("assessment_attempts").select("assignment_id").in("assignment_id", builder.periods.map((p) => p.id)).limit(5000)
-      : Promise.resolve({ data: [] as { assignment_id: string }[], error: null }),
     periodIds.length
       ? supabase.from("classes").select("id, school_period_id, school_periods(school_calendar_id, school_calendars(time_zone))").in("id", periodIds)
       : Promise.resolve({ data: [] as never[], error: null }),
     supabase.rpc("points_back_earners", { p_assessment_id: testId }),
   ]);
-  if (test.error || code.error || activity.error || categories.error || defaults.error || rows.error || attempts.error || classes.error || earners.error) {
-    throw new Error("Could not load this assessment.");
-  }
+  if (!builder || !t) return null;
+  if (!t.activity || categories.error || defaults.error || classes.error || earners.error) throw new Error("Could not load this assessment.");
 
-  const t = test.data;
-  const startedIds = new Set((attempts.data ?? []).map((a) => a.assignment_id as string));
-  const extra = new Map((rows.data ?? []).map((r) => [r.id as string, r]));
+  const extra = new Map(t.periods.map((r) => [r.id as string, r]));
   const link = linksOf(classes.data ?? []);
 
   const course = defaults.data as CourseDefaults;
@@ -101,7 +81,7 @@ export async function getAssessmentPage(content: ClassContent, testId: string): 
     title: t.title as string,
     instructionsHtml: (t.instructions_html as string | null) ?? plainToRichText(t.instructions as string | null),
     instructionsFiles: await filesFor(supabase, t.instructions_html as string | null),
-    accessCode: (code.data?.code as string | undefined) ?? null,
+    accessCode: t.code,
     timeLimitMinutes: builder.test.timeLimitMinutes,
     shuffleQuestions: builder.test.shuffleQuestions,
     shuffleChoices: builder.test.shuffleChoices,
@@ -118,7 +98,7 @@ export async function getAssessmentPage(content: ClassContent, testId: string): 
     attemptCounts: builder.test.attemptCounts,
     attemptsAllowed: toAttemptsAllowed(t.attempts_allowed),
     attemptWait: toAttemptWait(t.attempt_wait),
-    categoryId: (activity.data.category_id as string | null) ?? null,
+    categoryId: t.activity.category_id,
   };
 
   const paperIds = builder.questions.filter((q) => q.answerType === "paper").map((q) => q.id);
@@ -136,7 +116,7 @@ export async function getAssessmentPage(content: ClassContent, testId: string): 
     onPaper,
     settings,
     defaults: settingsFromDefaults(course.assessment),
-    activityId: activity.data.id as string,
+    activityId: t.activity.id,
     backEarners: Number(earners.data ?? 0),
     categories: (categories.data ?? []).map((c) => ({ id: c.id as string, name: c.name as string, weight: Number(c.weight) })),
     periods: content.periods.map((p) => ({
@@ -156,7 +136,6 @@ export async function getAssessmentPage(content: ClassContent, testId: string): 
         dueDay: (x?.due_day as string | null) ?? null,
         rule: (x?.due_rule as DueRule | null) ?? null,
         calculator: isCalculator(x?.calculator) ? x.calculator : "off",
-        started: startedIds.has(p.id),
       };
     }),
     schoolDays: await schoolDaysAhead(supabase, [...new Set([...link.values()].filter(Boolean).map((l) => l!.calendarId))], [...link.values()].find(Boolean)?.timeZone ?? null),

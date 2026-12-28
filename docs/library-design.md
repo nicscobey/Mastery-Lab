@@ -1,0 +1,102 @@
+# The library: design
+
+Nic, Dec 26, 2026: "build and deploy the library." This is the first version:
+a search page, a page for each lesson and lab, adding to a class, and
+recommendations. Checks and test drafts come later (§8).
+
+## 1. What it is
+
+STEMwise's own lessons and labs, for teachers to find, try and add to a class.
+It's in the left menu, for teachers only. `docs/ux-principles.md` §2 says not to
+add a top-level area for content. Nic decided this one: the library isn't class
+content, and what's added from it lives in a unit like everything else.
+
+Nothing in it belongs to a unit. Units are each teacher's own, so the library
+has subjects, parts of a subject ("Reactions") and topics.
+
+It lists only what's real (`lib/library/items.ts`): a lab that's only planned
+isn't there. A lab that can be previewed but not given to students is there,
+marked "Preview only", with no Add. When a lab becomes available in
+`lib/labs/registry.ts` it can be added from here too, with nothing to change.
+
+## 2. The first page and search
+
+- Search reads plain words (`lib/library/search.ts`, no AI): names, topics,
+  goals, common mistakes, words taught and standards; slips in spelling; and
+  "lab", "under 30 min", "short", "1 hour" or "chem" as filters. It says what
+  it read, and what it left out: unit numbers, grades and how hard things are.
+  When nothing has every word, it shows what has at least half.
+- Before a search: "Recommended for you", then browsing by part of the subject
+  and by kind.
+- **Recommended for you** compares the words in the name of the unit being
+  taught with each thing's topics (`lib/library/place.ts`). No match: what can
+  be added now in the class's subject. It's hidden when there's no class, when
+  nothing's left, or when a class's name says another subject than it's set to.
+- The search is in the address, so Back returns to it.
+
+## 3. One thing's page (`/library/[itemId]`)
+
+What it is, when to use it or skip it, time, standards, what students do, and
+what goes with it. "Add to a class" is the main button, or "Preview" when it
+can't be added. `/labs/[labId]` stays: leaving a preview goes there.
+
+## 4. Adding
+
+- A box asks which classes and which unit. The class is ticked when it's clear
+  which. The unit is the one whose name fits, else the one being taught, and
+  the box says which reason. A new unit, or no unit, can be picked.
+- It lists classes the teacher teaches or co-teaches, open, this year's or next's.
+- It arrives as from "Lab here": last in the unit, hidden until it's assigned.
+  A message has "See it" and "Undo". Undo also removes a unit made for it.
+- Something already in a class isn't added twice from here, even by two pages in
+  the same moment: `add_library_activity` looks for it while the class is locked.
+  From Units ("Lab here") it can still go in again on purpose.
+- The database checks everything again. The rest uses `create_unit`,
+  `remove_lab_activity` and `delete_unit_into`.
+
+## 5. The way in from a class
+
+"Look in the library" is beside "+ New" on Units and Materials (on a phone, only
+in the menu), first in "+ New" and "+ Add to unit", in an empty unit and an
+empty class. The library then says "Adding to <class>" with the unit, Add asks
+nothing, and "Done, back to the class" returns. Find lists up to three library
+matches after the class's own things.
+
+"Lab here" and "Lesson here" stay for now, because they can also assign in the
+same step.
+
+## 6. Practice
+
+- Each lesson that can be added has practice: a set of skills with at least 10
+  questions each. It's in `lib/library/practice.ts` (names, skills, counts).
+- **The questions aren't in this repository, because it's public and they come
+  with their answers.** They're in `private.library_practice`, loaded by a SQL
+  file kept with the project's own files. Until that's run, the practice's page
+  says the questions couldn't load, and adding it says it isn't available yet. The browser tests make up their own.
+- **It becomes the class's own copy**: ordinary skills, questions and practice,
+  hidden and not assigned. The teacher changes, turns off or adds to them, and
+  picks the points and dates. A later change to the library doesn't reach it.
+- Adding a lesson has "Add its practice too", ticked. The practice goes right
+  after the lesson. It can also be added alone, from its own page.
+- `add_library_practice` does it all in one step, and only if the class doesn't
+  have it. `undo_library_practice` takes it all out again, but not once it's
+  assigned or used, or anything in it is changed or added: a word in a question, an
+  answer, a name, a picture, a resource. It compares all of it with how it arrived.
+  Moving it or its skills to another unit is fine.
+- In search it isn't a result of its own ("comes with practice" is on the
+  lesson) unless "practice", "worksheet" or "homework" is typed or Practice is
+  picked. It's recommended only to a class that has the lesson without it.
+
+## 7. Adding a lesson or lab to it
+
+One entry in `lib/library/notes.ts`: its part, topics, the words teachers use,
+and when to use it. `lib/test/library.test.ts` fails until it's there, and until it has a list of the
+ordinary words a teacher would type for it, each of which must find it.
+
+## 8. Later
+
+- Short checks, then test drafts.
+- A level for classes. Everything is high school for now, so no class has one
+  yet and nothing would show it. It comes with the first content for another level.
+- Pathways, "Save for later" (it needs a table), other subjects.
+- Replacing "Lab here" and "Lesson here", once the library can assign too.

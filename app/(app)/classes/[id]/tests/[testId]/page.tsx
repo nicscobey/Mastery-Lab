@@ -6,6 +6,7 @@ import type { Metadata } from "next";
 import { OnlyTestStudent } from "@/app/ui/only-test-student";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
+import { CloseNowButton } from "@/app/ui/close-now";
 import { SaveChanges } from "@/app/ui/save-changes";
 import { ActionButton } from "@/app/ui/action-button";
 import { UnassignButton } from "@/app/ui/assign-button";
@@ -26,28 +27,31 @@ import { getAssessmentPage, type AssignedRow } from "@/lib/assessment-data";
 import { duplicateAssessment } from "@/lib/assessment-actions";
 import { drawGroups } from "@/lib/passage-draw";
 import { assignBlocker, headerPrimary, parseTab, periodStage, settingsSummary, statusTag, type AssessmentTab, type TabStatus } from "@/lib/assessment-page";
-import { getAttentionFlags } from "@/lib/attention";
+import { countMissingTest } from "@/lib/attention";
 import { requireClassTeacher } from "@/lib/class-access";
 import { seenBy, whenOpen } from "@/lib/open-work";
 import { getOpenWork } from "@/lib/open-work-data";
 import { getCanvasDue } from "@/lib/canvas-due";
-import { getClassContent } from "@/lib/class-content";
+import { getClassOutline, getClassWork } from "@/lib/class-content";
 import { testGradePath, testLivePath, testPreviewPath, testResultsPath } from "@/lib/paths";
 import { SHEETS } from "@/lib/reference-sheets/registry";
-import { closeTestPeriodNow, releaseTestResults, removeTest, setTestArchived, setTestPeriodArchived } from "@/lib/test-actions";
+import { releaseTestResults, removeTest, setTestArchived, setTestPeriodArchived } from "@/lib/test-actions";
 import {
   kindLabel,
   canCloseNow,
-  closeNowConfirmText,
   periodCountsText,
   pointsLabel,
   questionCount,
   questionsLabel,
   releaseConfirmText,
+  readItems,
   totalPoints,
 } from "@/lib/test-rules";
 import { getFixedChoices } from "@/lib/schools-data";
+import { isUuid } from "@/lib/classes";
+import { readPools, readQuestions } from "@/lib/skill-questions";
 import { createClient } from "@/lib/supabase/server";
+import { readAssessment } from "@/lib/tests";
 import { getCompletedTutorials } from "@/lib/tutorials";
 import { instructionsHasContent } from "@/lib/instructions";
 
@@ -72,7 +76,7 @@ export default function AssessmentPage({ params, searchParams }: PageProps<"/cla
 
 /** For a helper: the periods, with results, grading and the live view. */
 async function HelperTest({ courseId, teacherId, testId }: { courseId: string; teacherId: string; testId: string }) {
-  const content = await getClassContent(teacherId, courseId);
+  const content = await getClassWork(teacherId, courseId);
   const test = content?.tests.find((t) => t.testId === testId);
   if (!content || !test) notFound();
   return (
@@ -90,13 +94,22 @@ async function HelperTest({ courseId, teacherId, testId }: { courseId: string; t
 async function AssessmentBuilder({ courseId, testId, tab: tabParam, isNew }: { courseId: string; testId: string; tab: unknown; isNew: boolean }) {
   const { user, teacherId, access } = await requireClassTeacher(courseId, "see");
   if (!access.canEdit) return <HelperTest courseId={courseId} teacherId={teacherId} testId={testId} />;
-  const [content, tutorials, flags] = await Promise.all([getClassContent(teacherId, courseId), getCompletedTutorials(), getAttentionFlags(teacherId, courseId)]);
+  const [content, tutorials] = await Promise.all([
+    getClassOutline(teacherId, courseId),
+    getCompletedTutorials(),
+    // Read once for the page, started early: the builder, settings and printing below use it.
+    readAssessment(testId),
+  ]);
   if (!content) notFound();
-  const [page, canvasDue] = await Promise.all([getAssessmentPage(content, testId), getCanvasDue(content.course.id, "assessment", testId)]);
+  const placedAt = content.tests.find((t) => t.testId === testId);
+  const [page, canvasDue, attention] = await Promise.all([
+    getAssessmentPage(content, testId),
+    getCanvasDue(content.course.id, "assessment", testId),
+    placedAt && placedAt.assignments.length > 0 ? countMissingTest(courseId, placedAt.activityId) : 0,
+  ]);
   if (!page) notFound();
   const { builder, settings } = page;
   const { test, placed, items } = builder;
-  const printing = await getPrintInfo(test.id);
   const now = new Date().getTime();
   const labelFor = new Map(content.periods.map((p) => [p.id, p.label]));
   const started = builder.started;
@@ -110,15 +123,31 @@ async function AssessmentBuilder({ courseId, testId, tab: tabParam, isNew }: { c
   const pools = new Map(
     builder.skills.map((s) => [
       s.id,
-      drawGroups(s.questions.filter((q) => !picked.has(q.id) && (!q.held || heldHere.has(q.id))), (q) => q.passageId ?? null).map((g) => g.length),
+      drawGroups((s.pool ?? []).filter((q) => !picked.has(q.id) && (!q.held || heldHere.has(q.id))), (q) => q.passageId).map((g) => g.length),
     ]),
   );
   const drafts = new Set(builder.questions.filter((q) => q.status === "draft").map((q) => q.id));
   const blocker = assignBlocker(items, pools, drafts);
   const n = questionCount(items);
   const whenItOpens = whenOpen(page.rows, now);
-  const [work, whoData, fixed] = await Promise.all([getOpenWork("test", test.id), getWho(courseId, "test", test.id, page.rows.map((r) => r.id)), getFixedChoices(courseId)]);
-  const { data: course } = await (await createClient()).from("courses").select("answer_feedback, show_questions_after_close").eq("id", courseId).maybeSingle();
+  const supabase = await createClient();
+  const [printing, work, whoData, semester, { data: course }, fixed] = await Promise.all([
+    getPrintInfo(test.id),
+    getOpenWork("test", test.id),
+    getWho(courseId, "test", test.id, page.rows.map((r) => r.id)),
+    getItemSemester(page.activityId),
+    supabase.from("courses").select("answer_feedback, show_questions_after_close").eq("id", courseId).maybeSingle(),
+    getFixedChoices(courseId),
+  ]);
+
+  // Changes kept from a closed browser can have questions and random blocks the saved list doesn't.
+  const kept = readItems(work.kept?.edits.find((e) => e.op === "items")?.value, isUuid) ?? [];
+  const here = new Set(builder.questions.map((q) => q.id));
+  const [keptQuestions, keptPools] = await Promise.all([
+    readQuestions(supabase, kept.flatMap((i) => (i.kind === "question" && !here.has(i.questionId) ? [i.questionId] : []))),
+    readPools(supabase, builder.skills.flatMap((s) => (!s.pool && kept.some((i) => i.kind === "random" && i.objectiveId === s.id) ? [s.id] : []))),
+  ]);
+  const skills = builder.skills.map((s) => ({ ...s, pool: s.pool ?? keptPools.get(s.id) ?? null }));
 
   const categoryName = page.categories.find((c) => c.id === settings.categoryId)?.name ?? null;
   const assignedCount = builder.periods.length;
@@ -131,7 +160,6 @@ async function AssessmentBuilder({ courseId, testId, tab: tabParam, isNew }: { c
     periods: assignedCount === 0 ? { tone: "todo", text: "Not assigned yet" } : { tone: "done", text: statusTag(assignedCount) },
   };
 
-  const semester = await getItemSemester(page.activityId);
   const taken = new Set(builder.periods.map((p) => p.periodId));
   const unassigned = page.periods
     .filter((p) => !p.archived && !taken.has(p.id))
@@ -178,9 +206,6 @@ async function AssessmentBuilder({ courseId, testId, tab: tabParam, isNew }: { c
     showAnswers: r.showAnswers,
   }));
   const live = results.filter((r) => periodStage(r, now).stage === "live").map((r) => ({ periodId: r.periodId, label: r.label }));
-  const attention = new Set(
-    flags.flatMap((f) => (f.kind === "missing" && f.work.kind === "test" && f.work.testId === test.id ? [f.studentId] : [])),
-  ).size;
   const primary = headerPrimary(live, attention, !test.archived && unassigned.length > 0);
 
   const duplicate = <ActionButton action={duplicateAssessment.bind(null, courseId, test.id)} label="Duplicate" pendingLabel="Duplicating…" />;
@@ -266,8 +291,8 @@ async function AssessmentBuilder({ courseId, testId, tab: tabParam, isNew }: { c
               testId={test.id}
               ownSkillId={test.ownSkillId}
               items={items}
-              questions={builder.questions}
-              skills={builder.skills}
+              questions={[...builder.questions, ...keptQuestions]}
+              skills={skills}
               units={content.units.map((u) => ({ id: u.id, title: u.title }))}
               heldHere={builder.heldHere}
               locked={started || test.archived}
@@ -369,12 +394,7 @@ function RowActions({
   return (
     <>
       {!testArchived && canCloseNow(p.opensAt, p.closesAt, p.archived, now) && (
-        <ActionButton
-          action={closeTestPeriodNow.bind(null, courseId, p.id)}
-          label="Close now"
-          pendingLabel="Closing…"
-          confirmMessage={closeNowConfirmText(label, "assessment", p.counts.inProgress)}
-        />
+        <CloseNowButton courseId={courseId} assignmentId={p.id} label={label} inProgress={p.counts.inProgress} />
       )}
       {canRelease && (
         <ActionButton

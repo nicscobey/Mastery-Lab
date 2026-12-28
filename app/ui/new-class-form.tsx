@@ -1,7 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useActionState, useId } from "react";
+import { useId } from "react";
+import { useActionState } from "@/app/ui/use-action-state";
 import { Card } from "@/app/ui/card";
 import { inputClass } from "@/app/ui/form-styles";
 import { makeClass } from "@/lib/class-actions";

@@ -7,15 +7,16 @@ import { CanvasDueNote } from "@/app/ui/canvas-due-note";
 import { AssignButton, MissingDue, useAssignedToast } from "@/app/ui/assign-button";
 import { askConfirm } from "@/app/ui/confirm";
 import { GradeCategoryRow, PICK_CATEGORY, SemesterRow, type CategoryChoice } from "@/app/ui/item-grading";
-import { useRouter } from "next/navigation";
-import { useId, useState, useTransition } from "react";
+import { useId, useState } from "react";
+import { useTransition } from "@/app/ui/use-transition";
+import { useCarefulSave } from "@/app/ui/careful-save";
 import { DateTimeInput } from "@/app/ui/date-time-input";
 import { AssignedWho, NeverSeeIt, useWhoPlan, WhoTable } from "@/app/ui/who";
 import { ChoiceField, instructionsSpec, NotDefault, Row } from "@/app/ui/assessment-settings";
 import { BuilderShell } from "@/app/ui/builder-shell";
 import { WhoHandsIn } from "@/app/ui/hand-in/who-hands-in";
 import { FileTypesField } from "@/app/ui/hand-in/file-types-field";
-import { holdFor, plainSpec, settingSpec, useHold, useOpenWork } from "@/app/ui/open-work";
+import { holdFor, plainSpec, settingSpec, useHold, useOpenWork, useSettled } from "@/app/ui/open-work";
 import { inputClass, primaryButtonClass, secondaryButtonClass } from "@/app/ui/form-styles";
 import { ClassRubricResults } from "@/app/ui/rubric/class-results";
 import { RubricOnHandIn, rubricSpec } from "@/app/ui/rubric/on-hand-in";
@@ -102,6 +103,7 @@ export function HandInBuilder({
 }) {
   const work = useOpenWork();
   const holds = handInHolds(work, handIn);
+  useSettled(Object.values(holds));
   const [rubric, setRubric] = useState<RubricUse | null>(holds.rubric.start);
   // A rubric that sets the score sets the points too.
   const [points, setPoints] = useState(holds.rubric.edit && holds.rubric.start?.sets_score ? rubricTotal(holds.rubric.start.rubric) : holds.points.start);
@@ -186,7 +188,7 @@ function InstructionsPanel({ courseId, handIn }: { courseId: string; handIn: Tea
   const uploads = useFileUploads(handIn.instructionsFiles);
   const hold = useHold(instructionsSpec(handIn.instructionsHtml));
   const [start] = useState(hold.start);
-  const save = useAutosave((html: string) => saveHandIn(courseId, handIn.id, { instructions_html: html }), { delay: 1000, hold });
+  const save = useAutosave(useCarefulSave("handin", courseId, handIn.id, handIn.instructionsHtml), { delay: 1000, hold });
   return (
     <div className="max-w-3xl space-y-2" data-testid="hand-in-instructions-field">
       <div className="flex items-center gap-2">
@@ -487,7 +489,7 @@ function datesProblem(d: { opensAt: string; dueAt: string | null; closesAt: stri
 
 function AssignedRow({ courseId, row, disabled, actions }: { courseId: string; row: HandInPeriodRow; disabled: boolean; actions: React.ReactNode }) {
   const [noOpens, setNoOpens] = useState(false);
-  const work = useWorkDates({ opensAt: row.opensAt, dueAt: row.dueAt, closesAt: row.closesAt }, (d) => saveHandInPeriod(courseId, row.id, d));
+  const work = useWorkDates({ opensAt: row.opensAt, dueAt: row.dueAt, closesAt: row.closesAt }, (d, was) => saveHandInPeriod(courseId, row.id, d, was));
   const dates = work.dates;
   const change = (next: { opensAt: string | null; dueAt: string | null; closesAt: string | null }) => {
     setNoOpens(!next.opensAt);
@@ -561,7 +563,6 @@ function AssignPlanner({
   const needsCategory = category.categories.length > 0 && category.value === null;
   // Asked for here when it had none; it stays so the pick can be seen and changed.
   const [askCategory] = useState(needsCategory);
-  const router = useRouter();
   const assigned = useAssignedToast(courseId, "handin");
   const [now] = useState(() => Date.now());
   // Nothing ticked in advance: the teacher picks who gets it.
@@ -593,7 +594,6 @@ function AssignPlanner({
       if (r.error) setError(r.error);
       if (r.assigned) {
         assigned(r.message ?? `Assigned to ${r.assigned} ${r.assigned === 1 ? "period" : "periods"}`, r.assignedIds ?? []);
-        router.refresh();
       }
     });
   };
@@ -778,7 +778,8 @@ export function ResultsPanel({
           </label>
         )}
         <p className="text-sm text-slate-700" role="status" data-testid="hand-in-results-count">
-          {handedIn} of {counted.length} handed in · {toGrade === 0 ? "all graded" : `${toGrade} to grade`}
+          {handedIn} of {counted.length} handed in{handedIn === 0 ? "" : " · "}
+          {handedIn === 0 ? "" : toGrade === 0 ? "all graded" : `${toGrade} to grade`}
         </p>
       </div>
       {gradable.length > 0 && (
@@ -909,7 +910,6 @@ export function ResultsPanel({
 function ShowScores({ courseId, period, many }: { courseId: string; period: HandInPeriodRow; many: boolean }) {
   const [pending, start] = useTransition();
   const [error, setError] = useState<string | null>(null);
-  const router = useRouter();
   return (
     <span className="inline-flex flex-col">
       <button
@@ -921,7 +921,6 @@ function ShowScores({ courseId, period, many }: { courseId: string; period: Hand
           start(async () => {
             const r = await releaseHandInResults(courseId, period.id);
             setError(r?.error ?? null);
-            if (!r?.error) router.refresh();
           });
         }}
         data-testid="hand-in-show-scores"
@@ -963,7 +962,6 @@ function WorkLink({ row }: { row: HandInStudentRow }) {
 /** The student's due time, and a later one just for them. */
 function StudentDue({ courseId, row }: { courseId: string; row: HandInStudentRow }) {
   const { canEdit } = useClassRole();
-  const router = useRouter();
   const toast = useToast();
   const [editing, setEditing] = useState(false);
   const [value, setValue] = useState<string | null>(row.ownDueAt ?? row.effectiveDueAt);
@@ -977,7 +975,6 @@ function StudentDue({ courseId, row }: { courseId: string; row: HandInStudentRow
       else {
         toast({ message: r.message ?? "Saved" });
         setEditing(false);
-        router.refresh();
       }
     });
   if (!editing) {

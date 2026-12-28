@@ -1,7 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useState, useTransition } from "react";
+import { useState } from "react";
+import { useTransition } from "@/app/ui/use-transition";
 import { primaryButtonClass } from "@/app/ui/form-styles";
 import { ObjectiveSyncPrompt } from "@/app/ui/objective-sync-prompt";
 import { additionOptions, removalOptions, type SyncClass, type SyncOption } from "@/lib/objective-sync";

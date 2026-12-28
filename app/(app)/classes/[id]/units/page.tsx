@@ -93,6 +93,7 @@ async function Units({ courseId, kind, view }: { courseId: string; kind: KindGro
             periods: content.periods.filter((p) => !p.archived).map((p) => ({ id: p.id, label: p.label })),
             gradeCategories,
             canCopy: sources.length > 0,
+            tab: "units",
           }}
         />
       </ToastProvider>

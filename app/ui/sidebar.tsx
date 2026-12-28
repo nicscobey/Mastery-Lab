@@ -142,7 +142,7 @@ async function Top({ slim, staff }: { slim: boolean; staff: boolean }) {
   const user = await getCurrentUser();
   if (!user) return <Logo onDark mark={slim} />;
   const mine = await getMySchools();
-  if (hasSchoolMenu(mine) && !user.isTestStudent) return <SchoolsMenu schools={mine.schools} staff={mine.staff} here={staff ? "staff" : (mine.school?.id ?? null)} slim={slim} />;
+  if (mine && hasSchoolMenu(mine) && !user.isTestStudent) return <SchoolsMenu schools={mine.schools} staff={mine.staff} here={staff ? "staff" : (mine.school?.id ?? null)} slim={slim} />;
   const school = lookFor(user);
   if (!school || !(school.logo || school.color)) return <Logo onDark mark={slim} />;
   return (

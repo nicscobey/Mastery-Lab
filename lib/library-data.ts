@@ -1,0 +1,66 @@
+import "server-only";
+import { io } from "next/cache";
+import { getSharedClasses } from "@/lib/class-staff-data";
+import { getLibraryItem } from "@/lib/library/items";
+import type { LibraryClass } from "@/lib/library/place";
+import { readPracticeContent, type PracticeContent } from "@/lib/library/practice-content";
+import { getOwnCourses } from "@/lib/own-courses";
+import { formatSchoolYear, schoolYearFor } from "@/lib/school-year";
+import { createClient } from "@/lib/supabase/server";
+
+/**
+ * The classes the signed-in teacher can add library things to, with their
+ * units and what's already there: their own and the ones they co-teach, open,
+ * this school year's or next's. A class they only help in isn't one: helpers
+ * don't add work. Read as the teacher, so row security has the last word.
+ */
+export async function getLibraryClasses(userId: string): Promise<LibraryClass[]> {
+  await io();
+  const supabase = await createClient();
+  const [own, shared, handed] = await Promise.all([
+    getOwnCourses(userId),
+    getSharedClasses(),
+    supabase.from("class_staff").select("course_id").eq("role", "main").is("ended_at", null),
+  ]);
+  if (own.data === null || handed.error) throw new Error("Could not load your classes.");
+  const now = schoolYearFor(new Date());
+  const passedOn = new Set(handed.data.map((h) => h.course_id as string));
+  const classes = [
+    // A class handed over to another teacher comes back with the shared ones, if at all.
+    ...own.data.filter((c) => !c.archived_at && !c.closed_at && !passedOn.has(c.id)).map((c) => ({ id: c.id, name: c.name, subject: c.subject, year: c.school_year })),
+    ...shared.filter((c) => !c.archived && !c.closedAt && c.role !== "helper").map((c) => ({ id: c.id, name: c.name, subject: c.subject, year: c.schoolYear })),
+  ].filter((c) => c.year >= now);
+  if (classes.length === 0) return [];
+
+  const ids = classes.map((c) => c.id);
+  const [courses, units, labs, practice] = await Promise.all([
+    supabase.from("courses").select("id, current_unit_id").in("id", ids),
+    supabase.from("units").select("id, course_id, title").in("course_id", ids).order("position"),
+    supabase.from("activities").select("id, course_id, unit_id, lab_id").in("course_id", ids).eq("kind", "lab").is("archived_at", null).order("position"),
+    supabase.from("activities").select("course_id, unit_id, review_id, reviews!inner(library_id)").in("course_id", ids).eq("kind", "practice").is("archived_at", null).not("reviews.library_id", "is", null).is("reviews.archived_at", null).order("position"),
+  ]);
+  if (courses.error || units.error || labs.error || practice.error) throw new Error("Could not load your classes.");
+  const current = new Map(courses.data.map((c) => [c.id as string, c.current_unit_id as string | null]));
+  return classes
+    .sort((a, b) => a.year.localeCompare(b.year) || a.name.localeCompare(b.name))
+    .map((c) => ({
+      id: c.id,
+      // The same class comes back every year, so another year's says which.
+      name: c.year === now ? c.name : `${c.name}, ${formatSchoolYear(c.year)}`,
+      subject: c.subject,
+      units: units.data.filter((u) => u.course_id === c.id).map((u) => ({ id: u.id as string, title: u.title as string })),
+      currentUnitId: current.get(c.id) ?? null,
+      has: [
+        ...labs.data.map((l) => ({ courseId: l.course_id, itemId: l.lab_id as string, activityId: l.id as string, unitId: l.unit_id as string | null })),
+        ...practice.data.map((p) => ({ courseId: p.course_id, itemId: (p.reviews as unknown as { library_id: string }).library_id, activityId: p.review_id as string, unitId: p.unit_id as string | null })),
+      ].filter((h) => h.courseId === c.id && getLibraryItem(h.itemId)).map(({ itemId, activityId, unitId }) => ({ itemId, activityId, unitId })),
+    }));
+}
+
+/** A practice's questions with their answers, to look over before adding it. Null: not there yet. */
+export async function getLibraryPractice(id: string): Promise<PracticeContent | null> {
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("library_practice_content", { p_practice_id: id });
+  if (error) throw new Error("Could not load the questions.");
+  return readPracticeContent(data);
+}

@@ -95,6 +95,14 @@ export const classSyllabusPath = (courseId: string) => `/classes/${courseId}/syl
 /** Manage periods: add, rename, archive and reopen. */
 export const managePeriodsPath = (courseId: string) => `/classes/${courseId}/periods`;
 
+/** Arriving in the library from a class: what's added goes straight there. `unit` is a unit id, or null for No unit; `from` is the tab Done goes back to. */
+export type LibraryInto = { courseId: string; unit?: string | null; from?: "units" | "materials" };
+const intoQuery = (into?: LibraryInto | null) => (into ? { class: into.courseId, unit: into.unit === null ? "none" : into.unit, from: into.from === "materials" ? "materials" : null } : {});
+/** The library (docs/library-design.md): teachers only. */
+export const libraryPath = (into?: LibraryInto | null, view: { q?: string } = {}) => withQuery("/library", { q: view.q, ...intoQuery(into) });
+/** One lesson or lab in the library. `query` keeps the search it was found with, for the way back. */
+export const libraryItemPath = (itemId: string, query = "") => `/library/${itemId}${query ? `?${query}` : ""}`;
+
 /** A class's rubrics (docs/rubrics-design.md): the list, a new one, and one to change. */
 export const rubricsPath = (courseId: string) => `/classes/${courseId}/rubrics`;
 export const newRubricPath = (courseId: string) => `${rubricsPath(courseId)}/new`;

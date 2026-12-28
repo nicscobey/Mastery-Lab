@@ -1,7 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useActionState, useId, useState } from "react";
+import { useId, useState } from "react";
+import { useActionState } from "@/app/ui/use-action-state";
 import { ClassChoice, type ClassChoiceOption } from "@/app/ui/class-choice";
 import { inputClass, primaryButtonClass } from "@/app/ui/form-styles";
 import { useFreshAfterSubmit } from "@/app/ui/use-fresh-after-submit";

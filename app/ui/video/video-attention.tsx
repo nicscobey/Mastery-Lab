@@ -1,7 +1,8 @@
 "use client";
 
-import { useRouter } from "next/navigation";
-import { useState, useTransition } from "react";
+import { reach } from "@/app/ui/reach";
+import { useState } from "react";
+import { useTransition } from "@/app/ui/use-transition";
 import { useOpenWork } from "@/app/ui/open-work";
 import { primaryButtonClass, secondaryButtonClass } from "@/app/ui/form-styles";
 import { LocalTime } from "@/app/ui/local-time";
@@ -36,7 +37,6 @@ export function ReplaceVideo({
   /** Google Drive videos can't have questions, so say so before it's used. */
   wantsQuestions?: boolean;
 }) {
-  const router = useRouter();
   const toast = useToast();
   const work = useOpenWork();
   const [replacing, setReplacing] = useState(startOpen);
@@ -86,7 +86,6 @@ export function ReplaceVideo({
                 work?.touched();
                 onDone?.();
                 toast({ message: first ? "Video added" : (r.message ?? "Video replaced") });
-                router.refresh();
               }
             })
           }
@@ -145,20 +144,18 @@ export function VideoNeeded({ courseId, videoId, quiz, points, questions }: { co
 
 /** "Not applied yet": changes to right answers, points or later-try credit after students answered. */
 export function PendingChanges({ courseId, videoId, students }: { courseId: string; videoId: string; students: number }) {
-  const router = useRouter();
   const toast = useToast();
   const work = useOpenWork();
   const [busy, setBusy] = useState<"undo" | "apply" | null>(null);
   const [error, setError] = useState<string | null>(null);
   const run = async (which: "undo" | "apply") => {
     setBusy(which);
-    const r = which === "apply" ? await applyVideoChanges(courseId, videoId) : await undoVideoChanges(courseId, videoId);
+    const r = which === "apply" ? await reach(applyVideoChanges(courseId, videoId)) : await reach(undoVideoChanges(courseId, videoId));
     setBusy(null);
     if (r.error) return setError(r.error);
     work?.touched();
     setError(null);
     toast({ message: r.message ?? "Done" });
-    router.refresh();
   };
   return (
     <div className="mt-4 space-y-2 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900" role="status" data-testid="video-pending">
@@ -184,7 +181,6 @@ export function PendingChanges({ courseId, videoId, students }: { courseId: stri
 
 /** A student's player couldn't play the video: Replace the video · Excuse it · It plays now. */
 export function LinkProblem({ courseId, videoId, since, excused }: { courseId: string; videoId: string; since: string; excused: boolean }) {
-  const router = useRouter();
   const toast = useToast();
   const [replacing, setReplacing] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -196,7 +192,6 @@ export function LinkProblem({ courseId, videoId, since, excused }: { courseId: s
     if (r.error) return setError(r.error);
     setError(null);
     toast({ message: r.message ?? "Done" });
-    router.refresh();
   };
   return (
     <div className="mt-4 space-y-3 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-900" role="status" data-testid="video-problem">

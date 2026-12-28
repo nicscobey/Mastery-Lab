@@ -2,7 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { getCurrentUser } from "@/lib/auth";
 import { zoneOr } from "@/lib/news";
 import { getNews } from "@/lib/news-data";
-import { createClient } from "@/lib/supabase/server";
+import { asOnePage, createClient } from "@/lib/supabase/server";
 
 // The News list (app/ui/news). A Route Handler, not Server Actions: those run
 // one at a time per page, so a refresh would wait behind, and hold up, the
@@ -14,7 +14,7 @@ export async function GET(request: NextRequest) {
   const user = await getCurrentUser();
   if (!user) return NextResponse.json({ error: "signed-out" }, { status: 401, ...noStore });
   try {
-    return NextResponse.json(await getNews(user, zoneOr(request.nextUrl.searchParams.get("tz"))), noStore);
+    return NextResponse.json(await asOnePage(() => getNews(user, zoneOr(request.nextUrl.searchParams.get("tz")))), noStore);
   } catch {
     return NextResponse.json({ error: "failed" }, { status: 503, ...noStore });
   }

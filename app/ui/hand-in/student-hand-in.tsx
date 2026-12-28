@@ -3,7 +3,8 @@
 import type { EndedClass } from "@/lib/student-pages-data";
 import { PageTop } from "@/app/ui/page-top";
 import { useRouter } from "next/navigation";
-import { useEffect, useId, useRef, useState, useTransition } from "react";
+import { useEffect, useId, useRef, useState } from "react";
+import { useTransition } from "@/app/ui/use-transition";
 import { primaryButtonClass, secondaryButtonClass } from "@/app/ui/form-styles";
 import { FeedbackView, scoreText } from "@/app/ui/hand-in/feedback";
 import { SelfScore } from "@/app/ui/hand-in/self-score";
@@ -63,6 +64,8 @@ const SOURCE_LABELS: Record<Card["source"], string> = { file: "chosen file", cam
 
 /** Its Word file, uploaded once for all its pages. */
 type Original = { path: string; name: string; failed: boolean };
+
+const LOST = "Couldn't reach STEMwise. Check your connection, then try again.";
 
 function uuid() {
   return crypto.randomUUID();
@@ -480,15 +483,18 @@ function Draft({ handIn, studentId, handedInBefore }: { handIn: MyHandIn; studen
     }
   };
 
+  const lost = useRef(false);
   const handIn_ = () => {
     setHandInError(null);
     startHandIn(async () => {
-      const r = await handInWork(handIn.assignmentId);
+      const r = await handInWork(handIn.assignmentId).catch(() => ({ error: LOST }));
       if (r.error) {
         setHandInError(r.error);
+        // It may have got through before the connection dropped: then the page shows the receipt.
+        if (lost.current && r.error !== LOST) router.refresh();
+        lost.current = r.error === LOST;
         return;
       }
-      router.refresh();
     });
   };
 
@@ -789,9 +795,12 @@ function Receipt({ handIn, version, closed, earlier }: { handIn: MyHandIn; versi
   useEffect(() => {
     if (version.stitch === "done" || version.stitchTries >= 5 || asked.current) return;
     asked.current = true;
-    void retryHandInStitch(version.id).then((r) => {
-      if (r.done) router.refresh();
-    });
+    void retryHandInStitch(version.id).then(
+      (r) => {
+        if (r.done) router.refresh();
+      },
+      () => {},
+    );
   }, [version, router]);
 
   return (
@@ -834,9 +843,8 @@ function Receipt({ handIn, version, closed, earlier }: { handIn: MyHandIn; versi
             onClick={() =>
               startAgain(async () => {
                 setError(null);
-                const r = await startHandInAgain(handIn.assignmentId);
+                const r = await startHandInAgain(handIn.assignmentId).catch(() => ({ error: LOST }));
                 if (r.error) setError(r.error);
-                else router.refresh();
               })
             }
             data-testid="hand-in-again"

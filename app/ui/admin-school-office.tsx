@@ -1,7 +1,9 @@
 "use client";
 
 import Link from "next/link";
-import { useActionState, useId, useState, useTransition } from "react";
+import { useId, useState } from "react";
+import { useActionState } from "@/app/ui/use-action-state";
+import { useTransition } from "@/app/ui/use-transition";
 import { askConfirm } from "@/app/ui/confirm";
 import { inputClass } from "@/app/ui/form-styles";
 import { addOfficeStaff, removeOfficeStaff, saveSchoolOffice } from "@/lib/observers-actions";

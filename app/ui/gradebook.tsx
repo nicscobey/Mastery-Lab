@@ -1,7 +1,9 @@
 "use client";
 
 import { useClassRole } from "@/app/ui/class-role";
-import { Fragment, useActionState, useId, useState, useTransition } from "react";
+import { Fragment, useId, useState } from "react";
+import { useActionState } from "@/app/ui/use-action-state";
+import { useTransition } from "@/app/ui/use-transition";
 import { inputClass, primaryButtonClass, secondaryButtonClass } from "@/app/ui/form-styles";
 import { LocalTime, isoToLocalInput, localInputToIso, useInBrowser } from "@/app/ui/local-time";
 import { StatusBadge } from "@/app/ui/student-class-list";

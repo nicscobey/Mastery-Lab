@@ -19,12 +19,13 @@ export const IDS_PER_REQUEST = 100;
 const AT_ONCE = 4;
 
 type Answer<T> = { data: T[] | null; error: unknown };
-type Query<T> = { range(from: number, to: number): PromiseLike<Answer<T>> };
+/** A query allRows can page through. */
+export type RowQuery<T> = { range(from: number, to: number): PromiseLike<Answer<T>> };
 /** Everything, or the first error and no rows: never part of a list. */
 export type Rows<T> = { data: T[]; error: null } | { data: null; error: NonNullable<unknown> };
 
 /** Every row of a query. `query` makes a fresh, ordered query each time it's called. */
-export async function allRows<T>(query: () => Query<T>): Promise<Rows<T>> {
+export async function allRows<T>(query: () => RowQuery<T>): Promise<Rows<T>> {
   const page = (n: number) => query().range(n * PAGE_ROWS, (n + 1) * PAGE_ROWS - 1);
   const rows: T[] = [];
   // Most lists fit in the first page; only a full one is worth asking ahead for.
@@ -41,7 +42,7 @@ export async function allRows<T>(query: () => Query<T>): Promise<Rows<T>> {
 }
 
 /** Every row for a list of ids, however long. The rows come back grouped by request, so sort them if order matters. */
-export async function rowsFor<T>(ids: Iterable<string>, query: (ids: string[]) => Query<T>): Promise<Rows<T>> {
+export async function rowsFor<T>(ids: Iterable<string>, query: (ids: string[]) => RowQuery<T>): Promise<Rows<T>> {
   const all = [...new Set(ids)];
   const chunks: string[][] = [];
   for (let i = 0; i < all.length; i += IDS_PER_REQUEST) chunks.push(all.slice(i, i + IDS_PER_REQUEST));
@@ -66,7 +67,7 @@ const ITEMS_IN_ONE_LIST = 20;
  * about once. `items` is how many are assigned, counting each period. The rows
  * come back in the order of `itemId` either way (an item is in one period).
  */
-export async function rowsByPeriod<T>(periodIds: string[], items: number, itemId: keyof T, query: (periodIds: string[]) => Query<T>): Promise<Rows<T>> {
+export async function rowsByPeriod<T>(periodIds: string[], items: number, itemId: keyof T, query: (periodIds: string[]) => RowQuery<T>): Promise<Rows<T>> {
   if (items <= ITEMS_IN_ONE_LIST) return allRows(() => query(periodIds));
   const rows: T[] = [];
   for (let i = 0; i < periodIds.length; i += 2) {
@@ -79,4 +80,25 @@ export async function rowsByPeriod<T>(periodIds: string[], items: number, itemId
   const id = (row: T) => String(row[itemId]);
   rows.sort((a, b) => (id(a) < id(b) ? -1 : id(a) > id(b) ? 1 : 0));
   return { data: rows, error: null };
+}
+
+/**
+ * Runs jobs at most `n` at a time. For a page's heaviest reads: each one that
+ * runs at the same moment needs its own share of the database's memory, and
+ * a small database that runs out of it stalls for everyone.
+ */
+export function atMost(n: number) {
+  let free = n;
+  const waiting: (() => void)[] = [];
+  return async <T>(job: () => PromiseLike<T>): Promise<T> => {
+    if (free > 0) free -= 1;
+    else await new Promise<void>((go) => waiting.push(go));
+    try {
+      return await job();
+    } finally {
+      const next = waiting.shift();
+      if (next) next();
+      else free += 1;
+    }
+  };
 }

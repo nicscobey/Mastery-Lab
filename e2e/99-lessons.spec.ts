@@ -91,6 +91,38 @@ test.describe("teacher", () => {
   });
 });
 
+test.describe("student view", () => {
+  test.use({ storageState: authFile("teacher") });
+
+  test("the bar at the bottom doesn't cover the lesson's sound and replay buttons", async ({ page }) => {
+    await page.goto(`${cls}/materials?kind=lessons`);
+    await closeTour(page);
+    await material(page, LESSON).getByRole("link", { name: LESSON }).click();
+    await expect(page).toHaveURL(/\/labs\/[0-9a-f-]{36}/);
+    await page.getByTestId("see-as-student").filter({ visible: true }).click();
+    const bar = page.getByTestId("student-view-bar");
+    await expect(bar).toBeVisible();
+    await page.getByTestId("lesson-start").click();
+    await expect(stage(page)).toContainText(/waffles|eggs/i);
+    const player = page.getByTestId("lesson-player");
+    for (const size of [{ width: 1280, height: 720 }, { width: 375, height: 812 }]) {
+      await page.setViewportSize(size);
+      const top = (await bar.boundingBox())!.y;
+      for (const name of ["Hear it again", /sound|voice|mute/i]) {
+        const button = player.locator("#pv").getByRole("button", { name }).last();
+        const box = (await button.boundingBox())!;
+        expect(box.y + box.height).toBeLessThanOrEqual(top);
+      }
+    }
+    await page.setViewportSize({ width: 1280, height: 720 });
+    await shot(page, "60-lesson-student-view");
+    // Really under the pointer, not only above the bar.
+    await player.locator("#pv .mute").click({ timeout: 5_000 });
+    await bar.getByRole("button", { name: "Leave student view" }).click();
+    await expect(page.getByTestId("student-view")).toHaveCount(0);
+  });
+});
+
 test.describe("student", () => {
   test.use({ storageState: authFile("student") });
 

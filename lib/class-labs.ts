@@ -1,5 +1,5 @@
 import { io } from "next/cache";
-import type { ClassContent, ClassLab, ClassPeriod, ClassUnit } from "@/lib/class-content";
+import type { ClassWork, ClassLab, ClassPeriod, ClassUnit } from "@/lib/class-content";
 import { labPeriodCounts, type LabCellStatus, type LabPeriodCounts } from "@/lib/lab-grades";
 import { getLab, type LabInfo } from "@/lib/labs/registry";
 import { createClient } from "@/lib/supabase/server";
@@ -68,7 +68,7 @@ type CellRow = {
 const num = (v: number | string | null) => (v === null ? null : Number(v));
 
 /** The lab's page, or null if the activity isn't a lab of this class. */
-export async function getClassLab(content: ClassContent, activityId: string, periodId: string | null): Promise<ClassLabDetail | null> {
+export async function getClassLab(content: ClassWork, activityId: string, periodId: string | null): Promise<ClassLabDetail | null> {
   const lab = content.labs.find((l) => l.activityId === activityId);
   if (!lab) return null;
   await io();

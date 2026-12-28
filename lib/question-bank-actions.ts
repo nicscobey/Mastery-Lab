@@ -8,6 +8,8 @@ import { newQuestionPath, questionBackPath, questionEditPath, skillPath } from "
 import { backParam, readBack } from "@/lib/question-types";
 import { QUESTION_PICTURES_BUCKET } from "@/lib/question-pictures-data";
 import { readRichQuestion, type RichQuestion } from "@/lib/question-rich";
+import { questionMade, type SentQuestion } from "@/lib/question-made";
+import { madeWith, sentBefore } from "@/lib/sent-before";
 import { createClient } from "@/lib/supabase/server";
 import { feedbackArgs, feedbackProblem, readChoiceFeedback } from "@/lib/choice-feedback";
 import { MAX_CHOICES, MIN_CHOICES } from "@/lib/choice-letters";
@@ -75,7 +77,9 @@ export async function saveObjective(
     const courseId = String(formData.get("course") ?? "");
     const unitId = String(formData.get("unit") ?? "") || null;
     if (!isUuid(courseId) || (unitId !== null && !isUuid(unitId))) return { error: "Choose a class." };
-    const { data, error } = await supabase.rpc("create_objective", {
+    const since = sentBefore(formData);
+    const [made] = since ? await madeWith(supabase, "learning_objectives", { course_id: courseId, unit_id: unitId, title: values.title, code: values.code || null, description: values.description || null }, since, "changed_at") : [];
+    const { data, error } = made ? { data: made, error: null } : await supabase.rpc("create_objective", {
       p_course_id: courseId,
       p_unit_id: unitId,
       p_code: values.code,
@@ -239,9 +243,12 @@ export async function saveQuestion(
   if (tooLong) return { error: tooLong };
 
   const supabase = await createClient();
+  const made = questionId === null ? await alreadyMade(supabase, formData, objectiveId, { prompt, explanation, type: isMulti ? "choices" : "choice", choices, correct: isMulti ? correctSet : [correct] }) : null;
   let id = questionId;
   if (id === null) {
-    const { data, error } = isMulti
+    const { data, error } = made
+      ? { data: made, error: null }
+      : isMulti
       ? await supabase.rpc("create_choices_question", {
           p_objective_id: objectiveId,
           p_prompt: prompt,
@@ -340,7 +347,8 @@ async function saveBlanksQuestion(
   const supabase = await createClient();
   let id = questionId;
   if (id === null) {
-    const { data, error } = await supabase.rpc("create_blanks_question", {
+    const made = await alreadyMade(supabase, formData, v.objectiveId, { prompt: v.prompt, explanation: v.explanation, type: "blanks", key: blanks });
+    const { data, error } = made ? { data: made, error: null } : await supabase.rpc("create_blanks_question", {
       p_objective_id: v.objectiveId,
       p_prompt: v.prompt,
       p_blanks: blanks,
@@ -406,7 +414,8 @@ async function saveNumberQuestion(
   const supabase = await createClient();
   let id = questionId;
   if (id === null) {
-    const { data, error } = await supabase.rpc("create_number_question", {
+    const made = await alreadyMade(supabase, formData, v.objectiveId, { prompt: v.prompt, explanation: v.explanation, type: "number", key: spec });
+    const { data, error } = made ? { data: made, error: null } : await supabase.rpc("create_number_question", {
       p_objective_id: v.objectiveId,
       p_prompt: v.prompt,
       p_number: spec,
@@ -467,7 +476,8 @@ async function saveSpecQuestion(
   const supabase = await createClient();
   let id = questionId;
   if (id === null) {
-    const { data, error } = await supabase.rpc("create_spec_question", {
+    const made = await alreadyMade(supabase, formData, v.objectiveId, { prompt: v.prompt, explanation: v.explanation, type, key: spec });
+    const { data, error } = made ? { data: made, error: null } : await supabase.rpc("create_spec_question", {
       p_objective_id: v.objectiveId,
       p_type: type,
       p_prompt: v.prompt,
@@ -540,6 +550,12 @@ async function savePictures(supabase: Awaited<ReturnType<typeof createClient>>, 
   // Best effort: a file left behind only takes up room.
   if (unused.length) await supabase.storage.from(QUESTION_PICTURES_BUCKET).remove(unused);
   return null;
+}
+
+/** The question a first try already made, when its answer got lost and this is Try again (lib/sent-before.ts). */
+async function alreadyMade(supabase: Awaited<ReturnType<typeof createClient>>, formData: FormData, objectiveId: string, sent: SentQuestion): Promise<string | null> {
+  const since = sentBefore(formData);
+  return since ? ((await questionMade(supabase, since, sent, objectiveId))[0] ?? null) : null;
 }
 
 /** A new question saved without its pictures opens in the editor saying so, so saving again doesn't make a second copy. */

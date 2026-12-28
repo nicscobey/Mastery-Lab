@@ -1,5 +1,6 @@
 "use client";
 
+import { reach } from "@/app/ui/reach";
 import Link from "next/link";
 import { useState } from "react";
 import { DismissButton } from "@/app/ui/home/dismiss";
@@ -61,7 +62,7 @@ function Reported({ q }: { q: ReportedQuestion }) {
           name={q.title}
           message="Dismissed. It comes back if another student reports it."
           action={async () => {
-            const r = await dismissReports(ids(q), true);
+            const r = await reach(dismissReports(ids(q), true));
             return r.error ? { error: r.error } : { id: q.key };
           }}
           undo={() => dismissReports(ids(q), false)}
@@ -88,7 +89,7 @@ export function DismissedReports({ rows }: { rows: ReportedQuestion[] }) {
             label="Put back"
             message="Put back."
             action={async () => {
-              const r = await dismissReports(ids(q), false);
+              const r = await reach(dismissReports(ids(q), false));
               return r.error ? { error: r.error } : { id: q.key };
             }}
             undo={() => dismissReports(ids(q), true)}

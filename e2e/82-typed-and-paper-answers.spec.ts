@@ -152,3 +152,63 @@ test("5. the student sees the score", async ({ page }) => {
   await page.goto(`/tests/${c.periodQuizId}`);
   await expect(page.getByTestId("test-score")).toContainText("6 / 10 points");
 });
+
+test("6. a comment in a second tab keeps the points given in the first; the same points in both: it asks", async ({ page }) => {
+  await signIn(page, c.teacherEmail);
+  const url = `/classes/${c.courseId}/tests/${c.quizId}/periods/${c.periodId}/grade`;
+  const second = await page.context().newPage();
+  const card = (p: Page) => seen(p, "grading-card").filter({ hasText: "Draw the particles" });
+  for (const p of [page, second]) {
+    await p.goto(url);
+    await closeTour(p);
+    await p.getByRole("button", { name: "One student at a time" }).click();
+    await expect(card(p)).toBeVisible();
+  }
+  await card(page).getByRole("button", { name: /^3 of 3 points/ }).click();
+  await expect(card(page)).toContainText("Saved");
+  await card(second).getByRole("button", { name: "Add a comment" }).click();
+  await card(second).getByTestId("answer-comment").fill("Nice drawing.");
+  await card(second).getByTestId("answer-comment").blur();
+  await expect(card(second).getByRole("button", { name: /^3 of 3 points/ })).toHaveAttribute("aria-pressed", "true");
+  await expect(card(second)).toContainText("Saved");
+  await expect(second.getByTestId("confirm")).toHaveCount(0);
+
+  await card(second).getByRole("button", { name: /^1 of 3 points/ }).click();
+  await expect(card(second)).toContainText("Saved");
+  await card(page).getByRole("button", { name: /^2 of 3 points/ }).click();
+  const ask = page.getByTestId("confirm");
+  await expect(ask).toContainText("Save over the newer score for");
+  await ask.getByRole("button", { name: "Keep the newer one" }).click();
+  await expect(card(page).getByRole("button", { name: /^1 of 3 points/ })).toHaveAttribute("aria-pressed", "true");
+  await expect(card(page).getByTestId("answer-comment")).toHaveValue("Nice drawing.");
+  await page.reload();
+  await page.getByRole("button", { name: "One student at a time" }).click();
+  await expect(card(page).getByRole("button", { name: /^1 of 3 points/ })).toHaveAttribute("aria-pressed", "true");
+  await expect(card(page).getByTestId("answer-comment")).toHaveValue("Nice drawing.");
+});
+
+test("7. points given again after an answer got lost: the newest count, with no question", async ({ page }) => {
+  await signIn(page, c.teacherEmail);
+  const card = seen(page, "grading-card").filter({ hasText: "Draw the particles" });
+  const open = async () => {
+    await page.goto(`/classes/${c.courseId}/tests/${c.quizId}/periods/${c.periodId}/grade`);
+    await closeTour(page);
+    await page.getByRole("button", { name: "One student at a time" }).click();
+    await expect(card).toBeVisible();
+  };
+  await open();
+  let lost = false;
+  await page.route("**/*", async (route) => {
+    if (lost || route.request().method() !== "POST" || !route.request().headers()["next-action"]) return route.fallback();
+    lost = true;
+    await route.fetch();
+    await route.abort();
+  });
+  await card.getByRole("button", { name: /^3 of 3 points/ }).click();
+  await expect(card).toContainText("Couldn't save. Check your connection");
+  await card.getByRole("button", { name: /^2 of 3 points/ }).click();
+  await expect(card).toContainText("Saved");
+  await expect(page.getByTestId("confirm")).toHaveCount(0);
+  await open();
+  await expect(card.getByRole("button", { name: /^2 of 3 points/ })).toHaveAttribute("aria-pressed", "true");
+});

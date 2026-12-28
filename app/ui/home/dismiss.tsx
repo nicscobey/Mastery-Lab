@@ -1,6 +1,7 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useState } from "react";
+import { useTransition } from "@/app/ui/use-transition";
 import { newsChanged } from "@/app/ui/news/use-news";
 import { useToast } from "@/app/ui/toast";
 import type { AttentionRow, Words } from "@/lib/home-items";

@@ -1,7 +1,9 @@
 "use client";
 
+import { reach } from "@/app/ui/reach";
 import Link from "next/link";
-import { useId, useState, useTransition } from "react";
+import { useId, useState } from "react";
+import { useTransition } from "@/app/ui/use-transition";
 import { ChoiceList } from "@/app/ui/choice-list";
 import { inputClass, primaryButtonClass, secondaryButtonClass } from "@/app/ui/form-styles";
 import { useInBrowser } from "@/app/ui/local-time";
@@ -105,7 +107,7 @@ export function NextYearForm({ year, terms: startTerms, start, thisYear, classes
           disabled={!ready || busy}
           onClick={() =>
             go(async () => {
-              const r = await setUpYear(year, { terms, dates, q1EndsOn: q1, q3EndsOn: q3, start: from });
+              const r = await reach(setUpYear(year, { terms, dates, q1EndsOn: q1, q3EndsOn: q3, start: from }));
               setError(r?.error ?? null);
             })
           }

@@ -8,7 +8,7 @@ import { ClassSkeleton } from "@/app/ui/class-header";
 import { PageTop } from "@/app/ui/page-top";
 import { QuestionText } from "@/app/ui/question-text";
 import { requireClassTeacher } from "@/lib/class-access";
-import { getClassContent } from "@/lib/class-content";
+import { getClassWork } from "@/lib/class-content";
 import { classPath, testPath, testResultsPath } from "@/lib/paths";
 import { getWrongAnswers } from "@/lib/test-results";
 
@@ -33,7 +33,7 @@ export default function WrongAnswersPage({ params }: PageProps<"/classes/[id]/te
 
 async function WrongAnswers({ courseId, testId, periodId, questionId }: { courseId: string; testId: string; periodId: string; questionId: string }) {
   const { teacherId } = await requireClassTeacher(courseId, "see");
-  const content = await getClassContent(teacherId, courseId);
+  const content = await getClassWork(teacherId, courseId);
   if (!content) notFound();
   const view = await getWrongAnswers(content, testId, periodId, questionId);
   if (!view) notFound();

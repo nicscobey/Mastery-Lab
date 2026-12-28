@@ -1,5 +1,6 @@
 "use client";
 
+import { reach } from "@/app/ui/reach";
 import { useId, useState } from "react";
 import { Card } from "@/app/ui/card";
 import { primaryButtonClass } from "@/app/ui/form-styles";
@@ -251,7 +252,7 @@ function AddItem({
           };
           setPending(true);
           setError(null);
-          const r = await saveStarExtraCredit(courseId, null, settings);
+          const r = await reach(saveStarExtraCredit(courseId, null, settings));
           setPending(false);
           if (!r.ok || !r.id) {
             setError(r.error ?? "It wasn't added. Check your connection and try again.");

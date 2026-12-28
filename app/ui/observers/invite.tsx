@@ -1,7 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useId, useRef, useState, useTransition } from "react";
+import { useId, useRef, useState } from "react";
+import { useTransition } from "@/app/ui/use-transition";
 import { CopyButton } from "@/app/ui/copy-button";
 import { inputClass } from "@/app/ui/form-styles";
 import { useLetters } from "@/app/ui/observers/letters";

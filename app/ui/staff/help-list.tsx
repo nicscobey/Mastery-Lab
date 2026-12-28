@@ -1,6 +1,7 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useState } from "react";
+import { useTransition } from "@/app/ui/use-transition";
 import { Card } from "@/app/ui/card";
 import { HelpKindIcon } from "@/app/ui/help/note-parts";
 import { LocalTime, useInBrowser } from "@/app/ui/local-time";

@@ -31,9 +31,11 @@ export type SaltyCue = {
 /**
  * Salty in the lab: the 3D Salty, his portrait in the dialogue panel, and
  * the check that shows that portrait only while he's out of view. `targets`
- * are where the lab's things are, by the names its script uses.
+ * are where the lab's things are, by the names its script uses. `effects`:
+ * the finishing effects are on, and draw the lab. Without them (Low, and the
+ * hologram table on every level) it's drawn here, or not at all.
  */
-export function SaltyOnStage({ cue, quality, rich, targets, stand }: { cue: SaltyCue; quality: Quality; rich: boolean; targets: Readonly<Record<string, THREE.Vector3>>; stand?: SaltyStand }) {
+export function SaltyOnStage({ cue, quality, effects, targets, stand }: { cue: SaltyCue; quality: Quality; effects: boolean; targets: Readonly<Record<string, THREE.Vector3>>; stand?: SaltyStand }) {
   const head = useRef<PortraitPose | null>(null);
   return (
     <Suspense fallback={null}>
@@ -53,7 +55,7 @@ export function SaltyOnStage({ cue, quality, rich, targets, stand }: { cue: Salt
       />
       <Portrait slot={cue.slot} head={head} />
       <SaltyWatch head={head} onVisible={cue.onVisible} />
-      {!rich && <MainRender />}
+      {!effects && <MainRender />}
     </Suspense>
   );
 }

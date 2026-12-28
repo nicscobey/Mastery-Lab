@@ -1,7 +1,7 @@
 "use client";
 
-import { useRouter } from "next/navigation";
-import { useId, useState, useTransition } from "react";
+import { useId, useState } from "react";
+import { useTransition } from "@/app/ui/use-transition";
 import { inputClass } from "@/app/ui/form-styles";
 import { ToastProvider, useToast } from "@/app/ui/toast";
 import { saveItemCategory } from "@/lib/class-grade-actions";
@@ -41,7 +41,6 @@ function Notice({ courseId, items, categories }: Props) {
 
 function Row({ item, courseId, categories }: { item: Item; courseId: string; categories: Props["categories"] }) {
   const id = useId();
-  const router = useRouter();
   const toast = useToast();
   const [value, setValue] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -62,7 +61,6 @@ function Row({ item, courseId, categories }: { item: Item; courseId: string; cat
       toast({
         message: `“${item.title}” now counts in ${categories.find((c) => c.id === categoryId)?.name}. You can change that on its own page.`,
       });
-      router.refresh();
     });
   };
   return (

@@ -1,7 +1,8 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useEffect, useMemo, useRef, useState, useTransition } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { useTransition } from "@/app/ui/use-transition";
 import { useInBrowser } from "@/app/ui/local-time";
 import { PopUp } from "@/app/ui/pop-up";
 import { FIRST_FILE_TYPES, fileTypesText, type FileType } from "@/lib/hand-in/settings";

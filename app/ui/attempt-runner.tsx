@@ -1,8 +1,10 @@
 "use client";
 
+import { ALREADY_ANSWERED } from "@/lib/db-errors";
 import { PageTop } from "@/app/ui/page-top";
 import Link from "next/link";
-import { useCallback, useEffect, useRef, useState, useTransition } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { useTransition } from "@/app/ui/use-transition";
 import { Card as Panel } from "@/app/ui/card";
 import { primaryButtonClass, secondaryButtonClass } from "@/app/ui/form-styles";
 import { QuestionHelp } from "@/app/ui/help/question-help";
@@ -63,6 +65,9 @@ type Phase =
   | "idle" // session closed after 30 minutes without activity
   | "summary" // ended
   | "closed"; // assignment not open for practice
+
+/** The connection dropped, or the server didn't answer. Nothing on the page is lost: the same button tries again. */
+const LOST = { ok: false as const, error: "Couldn't reach STEMwise. Check your connection, then try again." };
 
 function sendEvent(
   attemptId: string,
@@ -153,6 +158,8 @@ export function AttemptRunner({ attempt, showTour = false }: { attempt: AttemptV
   const swapSent = useRef<Promise<unknown> | null>(null);
   // An answer on its way counts, so leaving now swaps nothing.
   const answering = useRef(false);
+  /** The card whose answer was sent with no reply. */
+  const lost = useRef<string | null>(null);
   const fullscreenTarget = () => areaRef.current ?? document.documentElement;
 
   // Until the first action, the screen depends on the device (browser only).
@@ -184,7 +191,7 @@ export function AttemptRunner({ attempt, showTour = false }: { attempt: AttemptV
   const deal = useCallback(() => {
     setError(null);
     startTransition(async () => {
-      const r = await nextCard(attempt.attemptId);
+      const r = await nextCard(attempt.attemptId).catch(() => LOST);
       if (!r.ok) {
         setError(r.error);
         return;
@@ -413,17 +420,21 @@ export function AttemptRunner({ attempt, showTour = false }: { attempt: AttemptV
     setError(null);
     answering.current = true;
     startTransition(async () => {
-      const result = placed
-        ? await submitGivenAnswer(attempt.assignmentId, card.itemId, placed)
+      const result = await (placed
+        ? submitGivenAnswer(attempt.assignmentId, card.itemId, placed)
         : blanks
-        ? await submitBlanksAnswer(attempt.assignmentId, card.itemId, blanks)
-        : reading
-        ? await submitNumberAnswer(attempt.assignmentId, card.itemId, reading.plain, reading.unit)
-        : boxes
-          ? await submitChoicesAnswer(attempt.assignmentId, card.itemId, boxes)
-          : await submitAnswer(attempt.assignmentId, card.itemId, choice!);
+          ? submitBlanksAnswer(attempt.assignmentId, card.itemId, blanks)
+          : reading
+            ? submitNumberAnswer(attempt.assignmentId, card.itemId, reading.plain, reading.unit)
+            : boxes
+              ? submitChoicesAnswer(attempt.assignmentId, card.itemId, boxes)
+              : submitAnswer(attempt.assignmentId, card.itemId, choice!)
+      ).catch(() => LOST);
       answering.current = false;
+      if (result === LOST) lost.current = card.itemId;
       if (!result.ok) {
+        // It got through before the connection dropped, only the reply was lost: it counts, so on to the next.
+        if (lost.current === card.itemId && result.error === ALREADY_ANSWERED) return deal();
         setError(result.error);
         return;
       }
@@ -500,7 +511,7 @@ export function AttemptRunner({ attempt, showTour = false }: { attempt: AttemptV
   function endSession() {
     setError(null);
     startTransition(async () => {
-      const r = await finishAttempt(attempt.attemptId, attempt.assignmentId);
+      const r = await finishAttempt(attempt.attemptId, attempt.assignmentId).catch(() => ({ error: LOST.error, counts: undefined }));
       if (r.error) {
         setError(r.error);
         return;
@@ -510,7 +521,7 @@ export function AttemptRunner({ attempt, showTour = false }: { attempt: AttemptV
       // The run's and week's stars, fresh from the server; the page's own
       // count stands if this can't be read.
       if (starInfo) {
-        const fresh = await getMyStars(attempt.assignmentId, attempt.attemptId);
+        const fresh = await getMyStars(attempt.assignmentId, attempt.attemptId).catch(() => null);
         if (fresh) setStarInfo(fresh);
       }
       if (document.fullscreenElement) await document.exitFullscreen().catch(() => {});

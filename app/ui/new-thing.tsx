@@ -1,10 +1,13 @@
 "use client";
 
 import Link from "next/link";
-import { useActionState, useId, useRef, useState, useTransition } from "react";
+import { useId, useRef, useState } from "react";
+import { useActionState } from "@/app/ui/use-action-state";
+import { useTransition } from "@/app/ui/use-transition";
 import { AddVideoPanel } from "@/app/ui/add-video";
 import { DetailsCaret } from "@/app/ui/caret";
 import { inputClass, primaryButtonClass, secondaryButtonClass } from "@/app/ui/form-styles";
+import { LibraryIcon } from "@/app/ui/icons";
 import { KindIcon } from "@/app/ui/kind-tag";
 import { LabPicker } from "@/app/ui/lab-picker";
 import { MaterialIcon } from "@/app/ui/material-icon";
@@ -14,7 +17,7 @@ import { AddFileItem, AddLinkItem } from "@/app/ui/unit-links";
 import { addAssessment } from "@/lib/assessment-actions";
 import { addHandIn } from "@/lib/hand-in-actions";
 import type { LabInfo } from "@/lib/labs/registry";
-import { copyInPath, courseImportPath, newClassNewsPath, newPracticePath, newSkillPath, rubricsPath } from "@/lib/paths";
+import { copyInPath, courseImportPath, libraryPath, newClassNewsPath, newPracticePath, newSkillPath, rubricsPath } from "@/lib/paths";
 import { newResource } from "@/lib/resource-actions";
 import { createUnit, type UnitState } from "@/lib/unit-actions";
 import { isLesson } from "@/lib/lessons/kind";
@@ -38,6 +41,8 @@ export type NewSetup = {
   gradeCategories: { categories: { id: string; name: string }[]; labDefault: string | null };
   /** The teacher has another class with something in it: "Copy in a past class" can bring it here. */
   canCopy: boolean;
+  /** The tab this is on, for the way back from the library. */
+  tab: "units" | "materials";
 };
 
 /** What's being added on this page, and to which unit (null = No unit). The rest open on a page of their own. */
@@ -87,6 +92,7 @@ export function NewThingMenu({ setup, onAdd }: { setup: NewSetup; onAdd: (adding
           </label>
         )}
         <div role="menu" aria-label="New">
+          <LibraryMenuLink courseId={courseId} unitId={unitId} from={setup.tab} />
           <MenuLink icon={<KindIcon kind="practice" />} href={newPracticePath(courseId, unitId)} label="Practice" hint="until proficient" />
           <NewAssessmentItem courseId={courseId} unitId={unitId} label="Assessment" hint="a timed quiz or test" />
           <NewHandInItem courseId={courseId} unitId={unitId} label="Hand-in" />
@@ -238,6 +244,20 @@ export function NewResourceItem({ courseId, unitId, label, hint }: { courseId: s
         </p>
       )}
     </>
+  );
+}
+
+/** The first line of a menu that adds things: STEMwise's own, ready to use. */
+export function LibraryMenuLink({ courseId, unitId, from }: { courseId: string; unitId: string | null; from: "units" | "materials" }) {
+  return <MenuLink icon={<LibraryIcon className="size-5 shrink-0" />} href={libraryPath({ courseId, unit: unitId, from })} label="Look in the library" hint="lessons and labs from STEMwise" />;
+}
+
+/** The same, beside + New. On a phone it's only in the menu: there's no room for both. */
+export function LibraryButton({ setup }: { setup: NewSetup }) {
+  return (
+    <Link href={libraryPath({ courseId: setup.courseId, unit: setup.units.find((u) => u.current)?.id ?? null, from: setup.tab })} className={`${secondaryButtonClass} max-sm:hidden`}>
+      Look in the library
+    </Link>
   );
 }
 

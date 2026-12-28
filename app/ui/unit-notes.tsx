@@ -1,11 +1,13 @@
 "use client";
 
-import { useId, useState, useTransition } from "react";
-import { FullEditor } from "@/app/ui/editor/full-editor";
+import { useId, useState } from "react";
+import { useTransition } from "@/app/ui/use-transition";
+import { useCarefulSave } from "@/app/ui/careful-save";
+import { FullEditor } from "@/app/ui/editor/full-editor-later";
 import { inputClass, primaryButtonClass, secondaryButtonClass } from "@/app/ui/form-styles";
 import { RichContent } from "@/app/ui/rich-content";
 import { SavedCheck, useAutosave } from "@/app/ui/save-status";
-import { newUnitNote, saveHeading, saveNoteText, saveUnitOverview } from "@/lib/unit-note-actions";
+import { newUnitNote, saveHeading } from "@/lib/unit-note-actions";
 import { checkNoteDates } from "@/lib/unit-notes";
 
 // Headings, Text and the unit overview on the teacher's Units list (U2,
@@ -128,7 +130,7 @@ export function HeadingDates({
 
 /** A Text entry: its words in the list, and "Edit" opens the editor in place. */
 export function NoteText({ courseId, noteId, html, editing, onDone }: { courseId: string; noteId: string; html: string; editing: boolean; onDone: () => void }) {
-  const save = useAutosave((h: string) => saveNoteText(courseId, noteId, h), { delay: 1000 });
+  const save = useAutosave(useCarefulSave("note", courseId, noteId, html, editing), { delay: 1000 });
   if (!editing) {
     return html ? (
       <RichContent html={html} level="short" className="text-sm text-slate-700" testId="note-text" />
@@ -260,7 +262,7 @@ export function UnitOverview({
   editing: boolean;
   onDone: () => void;
 }) {
-  const save = useAutosave((h: string) => saveUnitOverview(courseId, unitId, h), { delay: 1000 });
+  const save = useAutosave(useCarefulSave("unit", courseId, unitId, html, editing), { delay: 1000 });
   if (!editing) {
     return html ? <RichContent html={html} level="full" className="border-b border-slate-100 px-[1.125rem] py-3.5 text-sm text-slate-700" testId="unit-overview" /> : null;
   }

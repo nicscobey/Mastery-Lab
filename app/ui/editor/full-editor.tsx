@@ -261,7 +261,7 @@ export function FullEditor({
   onBlanks,
 }: {
   label: string;
-  /** The starting HTML; later changes from the parent are not applied. */
+  /** The starting HTML; later changes from the parent are not applied (a new `key` starts over). */
   value: string;
   onChange: (html: string) => void;
   onBlur?: () => void;
@@ -298,6 +298,10 @@ export function FullEditor({
   const pictureInput = useRef<HTMLInputElement>(null);
   const [pictureProblemText, setPictureProblemText] = useState<string | null>(null);
   const limit = maxLength ?? RICH_LEVEL_MAX_LENGTH[level];
+  // Next.js keeps a page you left and shows it again if you come back, but the
+  // editor in it is made anew. It then starts from what was last in it, not
+  // from `value`, which is as old as the page.
+  const lastText = useRef<string | null>(null);
   const onBlanksNow = useRef(onBlanks);
   useEffect(() => {
     onBlanksNow.current = onBlanks;
@@ -341,12 +345,16 @@ export function FullEditor({
         return true;
       },
     },
+    onBeforeCreate: ({ editor: e }) => {
+      if (lastText.current !== null) e.options.content = lastText.current;
+    },
     onCreate: ({ editor: e }) => {
       if (onBlanksNow.current) onBlanksNow.current(blankKeys(e.state.doc));
     },
     onUpdate: ({ editor: e }) => {
       if (onBlanksNow.current) onBlanksNow.current(blankKeys(e.state.doc));
       const html = sanitizeRich(e.getHTML(), level);
+      lastText.current = html;
       const over = html.length > limit;
       setTooLong(over);
       if (!over) onChange(html);

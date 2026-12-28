@@ -74,6 +74,17 @@ export function flagText(flag: AttentionFlag): string {
   return `Inactive: no work in ${flag.quietDays} ${flag.quietDays === 1 ? "day" : "days"}`;
 }
 
+/** How many students are missing this assessment, or paused past its close: what getAttentionFlags has about it, without the rest of the class's work. */
+export async function countMissingTest(courseId: string, activityId: string): Promise<number> {
+  await io();
+  const supabase = await createClient();
+  const { data, error } = await allRows(() =>
+    supabase.from("student_missing_work").select("class_id, student_id").eq("course_id", courseId).eq("activity_id", activityId).eq("kind", "test").order("class_id").order("student_id"),
+  );
+  if (error) throw new Error("Could not load who needs attention.");
+  return new Set((data ?? []).map((r) => r.student_id as string)).size;
+}
+
 /** Missing and inactive flags for one teacher's classes (one class with `courseId`), or (null) every class they teach or help with. */
 export async function getAttentionFlags(teacherId: string | null, courseId?: string): Promise<AttentionFlag[]> {
   await io();

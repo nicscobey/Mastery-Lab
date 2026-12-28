@@ -1,21 +1,24 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { primaryButtonClass, secondaryButtonClass } from "@/app/ui/form-styles";
 import { Message } from "@/app/ui/message";
 import { useReportSaving, type SaveResult, type SaveState } from "@/app/ui/save-status";
 import { changedDates, confirmWords, type WorkDates } from "@/lib/confirm-dates";
+import { DATES_CHANGED } from "@/lib/keep-newer";
 
 // Dates on assigned work (docs/ux-principles.md §5): changing one doesn't
 // save it. The period keeps its dates until the teacher clicks a button that
 // says what will happen ("Move Period 2 to Mon, Jan 11"), or Cancel.
 
-/** `fromServer`: the dates as saved. `save` sends the new ones. */
-export function useWorkDates<T extends WorkDates>(fromServer: T, save: (dates: T) => Promise<SaveResult>) {
+/** `fromServer`: the dates as saved. `save` sends the new ones, and the ones the change was made on. */
+export function useWorkDates<T extends WorkDates>(fromServer: T, save: (dates: T, was: T) => Promise<SaveResult>) {
   const [saved, setSaved] = useState(fromServer);
   const [draft, setDraft] = useState<{ dates: T; at: number } | null>(null);
   const [saving, setSaving] = useState<SaveState>("idle");
   const [error, setError] = useState<string | null>(null);
+  // Sent without an answer: any of these may be the dates now.
+  const unanswered = useRef<T[]>([]);
   // Changed somewhere else (Shift all dates, Close now): those are the dates
   // now, and a change typed over the old ones is let go.
   const key = JSON.stringify(fromServer);
@@ -53,8 +56,12 @@ export function useWorkDates<T extends WorkDates>(fromServer: T, save: (dates: T
       setError(null);
       let problem: string | null = null;
       try {
-        problem = (await save(draft.dates))?.error ?? null;
+        problem = (await save(draft.dates, saved))?.error ?? null;
+        // Changed "somewhere else" by this page's own last try, whose answer got lost.
+        while (problem === DATES_CHANGED && unanswered.current.length) problem = (await save(draft.dates, unanswered.current.pop()!))?.error ?? null;
+        unanswered.current = [];
       } catch {
+        unanswered.current = [...unanswered.current.slice(-4), draft.dates];
         problem = "Couldn't reach STEMwise. Check your connection, then try again.";
       }
       if (problem) {
@@ -62,7 +69,8 @@ export function useWorkDates<T extends WorkDates>(fromServer: T, save: (dates: T
         setError(problem);
         return;
       }
-      setSaved(draft.dates);
+      // Unless the page has newer ones already: a change made elsewhere came back with the save.
+      setSaved((cur) => (cur === saved ? draft.dates : cur));
       // Typed again while it saved: that change waits for its own click.
       setDraft((cur) => (cur === draft ? null : cur));
       setSaving("saved");
@@ -87,7 +95,8 @@ export function ConfirmDates<T extends WorkDates>({
   disabled?: boolean;
   onCancel?: () => void;
 }) {
-  if (!work.waiting) return null;
+  // Changed somewhere else first: the new dates are here, and this says so.
+  if (!work.waiting) return work.error ? <Message kind="warn" testId="dates-changed">{work.error}</Message> : null;
   const words = confirmWords(label, work.saved, work.dates, { now: work.at, oneWay });
   return (
     <Message kind="warn" testId="dates-waiting" className="text-left text-sm">
@@ -120,7 +129,7 @@ export function ConfirmDates<T extends WorkDates>({
 
 /** The same box as a table row of its own, under the period's. It stays in view when a phone scrolls the table sideways. */
 export function ConfirmDatesRow<T extends WorkDates>({ columns, ...props }: { columns: number } & Parameters<typeof ConfirmDates<T>>[0]) {
-  if (!props.work.waiting) return null;
+  if (!props.work.waiting && !props.work.error) return null;
   return (
     <tr className="row-more">
       <td colSpan={columns} className="px-3 py-2">

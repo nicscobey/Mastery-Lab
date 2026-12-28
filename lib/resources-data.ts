@@ -1,5 +1,5 @@
 import { filesFor } from "@/lib/content-files-data";
-import type { ClassContent, ClassResource } from "@/lib/class-content";
+import type { ClassOutline, ClassResource, ClassWork } from "@/lib/class-content";
 import { getLab } from "@/lib/labs/registry";
 import type { FileMap } from "@/lib/rich-render";
 import { createClient } from "@/lib/supabase/server";
@@ -19,13 +19,13 @@ type Supabase = Awaited<ReturnType<typeof createClient>>;
 export type LinkableItem = { activityId: string; kind: "practice" | "test" | "lab" | "video"; lesson?: true; title: string; unitId: string | null; archived: boolean };
 
 export type TeacherResourcePage = {
-  resource: ClassResource & { html: string; updatedAt: string };
+  resource: Omit<ClassResource, "text"> & { html: string; updatedAt: string };
   files: FileMap;
   items: LinkableItem[];
 };
 
 /** Every item of the class a resource can be shown beside, in unit order. */
-export function linkableItems(content: ClassContent): LinkableItem[] {
+export function linkableItems(content: ClassWork): LinkableItem[] {
   const unitOrder = new Map(content.units.map((u, i) => [u.id, i]));
   const all: (LinkableItem & { position: number })[] = [
     ...content.activities.map((a) => ({ activityId: a.activityId, kind: "practice" as const, title: a.title, unitId: a.unitId, archived: a.archived, position: a.position })),
@@ -41,7 +41,7 @@ export function linkableItems(content: ClassContent): LinkableItem[] {
 }
 
 /** The teacher's page for one resource of this class; null if it isn't one. */
-export async function getTeacherResource(content: ClassContent, resourceId: string): Promise<TeacherResourcePage | null> {
+export async function getTeacherResource(content: ClassOutline, resourceId: string): Promise<TeacherResourcePage | null> {
   if (!isUuid(resourceId)) return null;
   const found = content.resources.find((r) => r.resourceId === resourceId);
   if (!found) return null;

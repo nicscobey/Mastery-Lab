@@ -1,6 +1,6 @@
 "use client";
 
-import { useTransition } from "react";
+import { useTransition } from "@/app/ui/use-transition";
 import { signOut } from "@/lib/auth-actions";
 
 /**

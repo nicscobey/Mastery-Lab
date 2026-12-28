@@ -19,7 +19,7 @@ import { StudentTestManage } from "@/app/ui/test-student-controls";
 import { ExcuseButton } from "@/app/ui/excuse-work";
 import { WaiveLate } from "@/app/ui/waive-late";
 import { requireClassTeacher } from "@/lib/class-access";
-import { getClassContent } from "@/lib/class-content";
+import { getClassWork } from "@/lib/class-content";
 import { ToGradeCount } from "@/app/ui/to-grade-count";
 import { classPath, studentPath, testGradePath, testPaperPath, testPath, testWrongAnswersPath } from "@/lib/paths";
 import { deductionLabel } from "@/lib/late-policy";
@@ -64,7 +64,7 @@ export default function TestResultsPage({ params }: PageProps<"/classes/[id]/tes
 
 async function Results({ courseId, testId, periodId }: { courseId: string; testId: string; periodId: string }) {
   const { teacherId } = await requireClassTeacher(courseId, "see");
-  const content = await getClassContent(teacherId, courseId);
+  const content = await getClassWork(teacherId, courseId);
   if (!content) notFound();
   const results = await getTestResults(content, testId, periodId);
   if (!results) notFound();

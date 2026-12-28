@@ -1,7 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useId, useState, useTransition } from "react";
+import { useId, useState } from "react";
+import { useTransition } from "@/app/ui/use-transition";
 import { HomePanel, RowList, rowLink } from "@/app/ui/home/panels";
 import { postedText } from "@/app/ui/home/times";
 import { MessageStudents } from "@/app/ui/message-students";

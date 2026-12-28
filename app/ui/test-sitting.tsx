@@ -7,7 +7,9 @@ import { passageBreaks } from "@/lib/passages";
 import { PickedFeedback } from "@/app/ui/picked-feedback";
 import { QuestionText } from "@/app/ui/question-text";
 import Link from "next/link";
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useTransition } from "@/app/ui/use-transition";
+import { Message } from "@/app/ui/message";
 import { inputClass, primaryButtonClass, secondaryButtonClass } from "@/app/ui/form-styles";
 import { QuestionHelp } from "@/app/ui/help/question-help";
 import { useInBrowser } from "@/app/ui/local-time";
@@ -43,7 +45,8 @@ import { countWords, isGraded, paperAsk, shortAnswers, writtenAsk } from "@/lib/
 import { checkPlaced, isPlaced, marksLine, type PlacedAsk, type PlacedGiven, type PlacedSpec } from "@/lib/placed-answers";
 import { BlanksText } from "@/app/ui/blanks-text";
 import { blanksPoints, checkBlanks, type BlankSpec } from "@/lib/blanks-answer";
-import { reachQuestion, saveTestAnswer, saveTestBlanksAnswer, saveTestChoicesAnswer, saveTestGivenAnswer, saveTestNumberAnswer, startTestAttempt, submitTestAttempt, testHeartbeat } from "@/lib/test-sitting-actions";
+import { reachQuestion, startTestAttempt, testHeartbeat } from "@/lib/test-sitting-actions";
+import { NO_ANSWER, sendAnswer, sendSubmit, worthRetrying, type SittingSave } from "@/lib/test-sitting-send";
 import { EMPTY_ANSWER, readAnswer } from "@/app/ui/number-answer-input";
 import { checkNumber, hintFor, readNumber, showNumber, shownAnswerText, type NumberSpec } from "@/lib/number-answer";
 import { CHOICE_LETTERS } from "@/lib/choice-letters";
@@ -124,6 +127,8 @@ export function TestTaker({
   const [pending, startTransition] = useTransition();
   const [result, setResult] = useState<MyResult | null>(null);
   const [byTimer, setByTimer] = useState(false);
+  // Questions whose last answer reached the server after the end.
+  const [late, setLate] = useState<string[]>([]);
   const [answers, setAnswers] = useState<Record<string, Answer>>(() => answersOf(initial));
 
   // What goes full screen: around the rules and the paper, so Start can open
@@ -176,7 +181,7 @@ export function TestTaker({
       return;
     }
     startTransition(async () => {
-      const r = await startTestAttempt(periodTestId, needsCode ? code : null);
+      const r = await startTestAttempt(periodTestId, needsCode ? code : null).catch(() => ({ ok: false as const, error: NO_ANSWER }));
       if (!r.ok) {
         // Not started: back out of full screen to read why.
         if (document.fullscreenElement) await document.exitFullscreen().catch(() => {});
@@ -257,6 +262,8 @@ export function TestTaker({
       setResult={setResult}
       byTimer={byTimer}
       setByTimer={setByTimer}
+      late={late}
+      setLate={setLate}
       exitHref={exitHref}
       back={back}
     />
@@ -311,6 +318,8 @@ function Sitting({
   setResult,
   byTimer,
   setByTimer,
+  late,
+  setLate,
   exitHref,
   back,
 }: {
@@ -330,6 +339,8 @@ function Sitting({
   setResult: (r: MyResult | null) => void;
   byTimer: boolean;
   setByTimer: (b: boolean) => void;
+  late: string[];
+  setLate: React.Dispatch<React.SetStateAction<string[]>>;
   exitHref: string;
   back: React.ReactNode;
 }) {
@@ -378,6 +389,12 @@ function Sitting({
     [state.paper],
   );
   const flushing = useRef<Promise<void> | null>(null);
+  // The last save didn't get through: closing the page would lose what waits.
+  const failing = useRef(false);
+  // Told when a save doesn't get through (Submit waits for the answers, but not forever).
+  const onFailure = useRef<((why: string) => void) | null>(null);
+  // The server refused an answer, and the student has been told: the next Submit goes without it.
+  const toldRefused = useRef(false);
   const submittedRef = useRef(false);
   const unsupportedRef = useRef(noFullscreen);
   // Events go out one at a time, in order: the database decides whether a
@@ -391,12 +408,20 @@ function Sitting({
   const [clockOffsetMs, setClockOffsetMs] = useState(offset);
   // Ended by the teacher (Submit for student) or the timer while the page was
   // open: nothing left to save; show the result.
+  // It ended with these still waiting: the last page says so.
+  const tooLate = useCallback(
+    (ids: string[]) => {
+      if (ids.length > 0) setLate((before) => [...new Set([...before, ...ids])]);
+    },
+    [setLate],
+  );
   const endElsewhere = useCallback(() => {
+    tooLate([...queue.current.keys()]);
     queue.current.clear();
     setPausedAt(null);
     setPhase("done");
     if (document.fullscreenElement) void document.exitFullscreen().catch(() => {});
-  }, [setPhase]);
+  }, [setPhase, tooLate]);
   useEffect(() => {
     unsupportedRef.current = unsupported;
   }, [unsupported]);
@@ -450,8 +475,8 @@ function Sitting({
     if (!live || phase === "done") return;
     const beat = async () => {
       const sentAt = Date.now();
-      const r = await testHeartbeat(attemptId);
-      if (!r.ok) return;
+      const r = await testHeartbeat(attemptId).catch(() => null);
+      if (!r?.ok) return;
       setClockOffsetMs(clockOffset(r.value.server_now, (sentAt + Date.now()) / 2));
       setDeadlineAt((d) => (Date.parse(r.value.deadline_at) > Date.parse(d) ? r.value.deadline_at : d));
       setPausedAt(r.value.paused_at ?? null);
@@ -495,7 +520,21 @@ function Sitting({
     return () => clearInterval(t);
   }, [phase]);
 
-  // Saving: the latest state of each changed question, one at a time, retried.
+  // Saving: the latest state of each changed question, one at a time, retried
+  // until it gets through, whatever stopped it (sendAnswer never throws).
+  const saveOf = useCallback(
+    (questionId: string, value: Answer): SittingSave => {
+      const about = { attemptId, questionId, flagged: value.flagged, at: new Date().toISOString() };
+      if (value.given !== undefined) return { ...about, do: "given", given: value.given };
+      if (value.fills) return { ...about, do: "blanks", fills: value.fills };
+      if (value.ticks) return { ...about, do: "choices", ticks: value.ticks };
+      const asked = numberQuestions.get(questionId);
+      if (asked === undefined) return { ...about, do: "choice", choice: value.choice };
+      const reading = value.typed ? readAnswer(value.typed, asked) : null;
+      return { ...about, do: "number", typed: reading?.plain ?? null, unit: reading?.unit ?? null };
+    },
+    [attemptId, numberQuestions],
+  );
   const flush = useCallback((): Promise<void> => {
     if (!live) return Promise.resolve();
     if (flushing.current) return flushing.current;
@@ -503,19 +542,10 @@ function Sitting({
       setSaving(true);
       while (queue.current.size > 0) {
         const [questionId, value] = queue.current.entries().next().value as [string, Answer];
-        const asked = numberQuestions.get(questionId);
-        const reading = value.typed ? readAnswer(value.typed, asked ?? false) : null;
-        const r = value.given !== undefined
-          ? await saveTestGivenAnswer(attemptId, questionId, value.given, value.flagged, new Date().toISOString())
-          : value.fills
-          ? await saveTestBlanksAnswer(attemptId, questionId, value.fills, value.flagged, new Date().toISOString())
-          : value.ticks
-          ? await saveTestChoicesAnswer(attemptId, questionId, value.ticks, value.flagged, new Date().toISOString())
-          : asked === undefined
-            ? await saveTestAnswer(attemptId, questionId, value.choice, value.flagged, new Date().toISOString())
-            : await saveTestNumberAnswer(attemptId, questionId, reading?.plain ?? null, reading?.unit ?? null, value.flagged, new Date().toISOString());
+        const r = await sendAnswer(saveOf(questionId, value));
         if (r.ok) {
           setFailingSince(null);
+          failing.current = false;
           if (!r.value.saved && r.value.status === "in_progress" && r.value.paused_at) {
             // Paused: keep the answer and send it after Resume.
             setPausedAt(r.value.paused_at);
@@ -523,13 +553,21 @@ function Sitting({
           }
           if (queue.current.get(questionId) === value) queue.current.delete(questionId);
           if (!r.value.saved || r.value.status !== "in_progress") {
+            tooLate([...(r.value.saved ? [] : [questionId]), ...queue.current.keys()]);
             queue.current.clear();
             break;
           }
         } else {
           setFailingSince((f) => f ?? Date.now());
+          failing.current = true;
+          onFailure.current?.(r.error);
+          // To the back of the line, so one that's refused doesn't hold up the others.
+          const newest = queue.current.get(questionId);
+          if (newest) {
+            queue.current.delete(questionId);
+            queue.current.set(questionId, newest);
+          }
           await new Promise((resolve) => setTimeout(resolve, 2000));
-          if (submittedRef.current) break;
         }
       }
       setSaving(false);
@@ -537,7 +575,7 @@ function Sitting({
     })();
     flushing.current = run;
     return run;
-  }, [live, attemptId, numberQuestions]);
+  }, [live, saveOf, tooLate]);
 
   // Resumed: send what waited.
   useEffect(() => {
@@ -598,7 +636,7 @@ function Sitting({
     setPosition(n);
     if (n <= furthest) return;
     setFurthest(n);
-    if (live) void flush().then(() => reachQuestion(attemptId, n));
+    if (live) void flush().then(() => reachQuestion(attemptId, n)).catch(() => {});
   }
 
   const finish = useCallback(
@@ -614,8 +652,31 @@ function Sitting({
         if (document.fullscreenElement) await document.exitFullscreen().catch(() => {});
         return;
       }
-      await flush();
-      const r = await submitTestAttempt(attemptId);
+      // Every answer first. If they can't get through, nothing is handed in:
+      // the student is told, and the saving goes on. When the time is up there's
+      // nothing to go back to, so it keeps trying until the server answers.
+      const failed = new Promise<string>((resolve) => (onFailure.current = resolve));
+      const why = await (timer ? flush() : Promise.race([flush(), failed]));
+      onFailure.current = null;
+      if (why) {
+        const refused = !worthRetrying(why);
+        if (!refused || !toldRefused.current) {
+          toldRefused.current = refused;
+          submittedRef.current = false;
+          setSubmitting(false);
+          setSubmitError(
+            refused
+              ? `Not submitted yet: one of your answers can’t be saved. ${why} You can change it, or submit again without it.`
+              : "Not submitted yet: your last answers haven’t saved. Check your connection. We’ll keep trying to save them; when it says Saved, submit again.",
+          );
+          return;
+        }
+      }
+      let r = await sendSubmit(attemptId);
+      while (timer && !r.ok) {
+        await new Promise((resolve) => setTimeout(resolve, 3000));
+        r = await sendSubmit(attemptId);
+      }
       if (!r.ok || r.value.status === "in_progress") {
         // In progress still: the teacher paused it just now.
         submittedRef.current = false;
@@ -645,12 +706,20 @@ function Sitting({
   useEffect(() => {
     if (phase === "done" && live && !result) {
       submittedRef.current = true;
-      void submitTestAttempt(attemptId).then((r) => {
-        if (r.ok) {
-          setResult(r.value);
-          setByTimer(r.value.status === "submitted_by_timer");
+      let gone = false;
+      void (async () => {
+        let r = await sendSubmit(attemptId);
+        while (!r.ok && !gone) {
+          await new Promise((resolve) => setTimeout(resolve, 3000));
+          r = await sendSubmit(attemptId);
         }
-      });
+        if (!r.ok) return;
+        setResult(r.value);
+        setByTimer(r.value.status === "submitted_by_timer");
+      })();
+      return () => {
+        gone = true;
+      };
     }
   }, [phase, live, result, attemptId, setResult, setByTimer]);
 
@@ -735,13 +804,22 @@ function Sitting({
         depart("fullscreen_exit");
       }
     };
-    const onPageHide = () => g.disturbed("page_left") || depart("page_left", true);
+    const onPageHide = () => {
+      // Answers still waiting (typed in the last moment, or not through yet): one more try that outlives the page.
+      if (live) for (const [id, value] of queue.current) void sendAnswer(saveOf(id, value), { keepalive: true });
+      if (!g.disturbed("page_left")) depart("page_left", true);
+    };
+    const onBeforeUnload = (e: BeforeUnloadEvent) => {
+      if (live && failing.current && queue.current.size > 0) e.preventDefault();
+    };
+    window.addEventListener("beforeunload", onBeforeUnload);
     document.addEventListener("visibilitychange", onVisibility);
     window.addEventListener("blur", onBlur);
     window.addEventListener("focus", onFocus);
     document.addEventListener("fullscreenchange", onFullscreen);
     window.addEventListener("pagehide", onPageHide);
     return () => {
+      window.removeEventListener("beforeunload", onBeforeUnload);
       document.removeEventListener("visibilitychange", onVisibility);
       window.removeEventListener("blur", onBlur);
       window.removeEventListener("focus", onFocus);
@@ -751,7 +829,7 @@ function Sitting({
       embedFocus.dispose();
       setGrace(false);
     };
-  }, [watching, event, flushReferenceClosed]);
+  }, [watching, event, flushReferenceClosed, live, saveOf]);
 
   // Possible extension activity: elements the app didn't render.
   useEffect(() => {
@@ -829,6 +907,7 @@ function Sitting({
           <Done
             title={state.title}
             byTimer={byTimer}
+            late={paper.flatMap((q, i) => (late.includes(q.question_id) ? [i + 1] : []))}
             status={result?.status ?? (state.status === "in_progress" ? null : state.status)}
             result={result}
             release={release}
@@ -1250,6 +1329,7 @@ function previewPoints(q: PaperQuestion, a: Answer | undefined, key: PreviewKey 
 function Done({
   title,
   byTimer,
+  late,
   status,
   result,
   release,
@@ -1263,6 +1343,8 @@ function Done({
 }: {
   title: string;
   byTimer: boolean;
+  /** Numbers of the questions whose last answer came too late to save. */
+  late: number[];
   status: string | null;
   result: MyResult | null;
   release: "after_close" | "on_submit" | "manual";
@@ -1305,6 +1387,11 @@ function Done({
         </h1>
         <p className="mt-1 text-sm text-slate-600">{title}</p>
       </PageTop>
+      {late.length > 0 && (
+        <Message kind="warn" testId="late-answers">
+          Your last {late.length === 1 ? "answer to question" : "answers to questions"} {new Intl.ListFormat("en-US").format(late.map(String))} may not have saved before it ended. Tell your teacher.
+        </Message>
+      )}
       {/* Once it's submitted for sure: there's a result. */}
       {photosOf && result && <PaperPhotos attemptId={photosOf} />}
       <div className="panel p-6">

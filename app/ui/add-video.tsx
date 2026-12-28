@@ -1,6 +1,7 @@
 "use client";
 
-import { useId, useState, useTransition, type FormEvent } from "react";
+import { useId, useState, type FormEvent } from "react";
+import { useTransition } from "@/app/ui/use-transition";
 import { inputClass, primaryButtonClass, secondaryButtonClass } from "@/app/ui/form-styles";
 import { VideoLinkField, type CheckedVideo } from "@/app/ui/video-link-field";
 import { addVideo } from "@/lib/video-actions";

@@ -59,6 +59,10 @@ in all 11 labs, two runs with and two without. Medium is the same. On Low the
 averages went from 5% faster to 8% slower, and two runs of the same lab often
 differ by as much.
 
+**Correction:** at the hologram table, Medium was a black screen when this was
+measured, so its Medium numbers there don't count
+(`docs/review/hologram-black-screen.md`).
+
 **High is still slow in titration and density: about 5 frames a second.**
 It isn't new. The first round's notes said 15–26, which was for a screen of
 ordinary sharpness; a Retina screen has four times the dots. Auto

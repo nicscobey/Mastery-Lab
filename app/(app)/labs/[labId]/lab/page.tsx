@@ -10,11 +10,12 @@ import { labAccess, type LabAccess } from "@/lib/labs/access";
 import { isAssigned } from "@/lib/labs/assigned";
 import { isFirstVersion } from "@/lib/labs/first-versions";
 import { isUuid } from "@/lib/classes";
+import { getLesson } from "@/lib/lessons/catalog";
 import { getLab, labPageHref } from "@/lib/labs/registry";
 
-export const metadata: Metadata = {
-  title: "Lab",
-};
+export async function generateMetadata({ params }: PageProps<"/labs/[labId]/lab">): Promise<Metadata> {
+  return { title: getLesson((await params).labId)?.name ?? "Lab" };
+}
 
 // The lab itself (full screen): titration, or the density lab
 // (while that one is Coming soon: only a teacher's Preview, or in development),
