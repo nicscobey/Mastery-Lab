@@ -20,6 +20,28 @@ scoring change.** The app can go live by itself, and going back is safe.
   gets gas laws; Add recovers when the unit was deleted; Undo ends right when its answer
   is lost; two pages adding at the same moment add it once.
 
+## Notes with each lesson
+
+**Not live.** Branch `claude/made-notes`, with notes made in STEMwise. How: `docs/library-design.md` §9.
+
+- Mole ratios has 14 slides and Balancing equations 15, with a handout and an answer key.
+- **To go live:** migration `20271214233000`, then the private file `library-notes.sql`, then the app.
+  Without the file the page says the slides couldn't be loaded, and Add says they aren't available yet.
+- **For Nic to read first:** the slides themselves. Two follow the lesson and need Nic's word: water counted as
+  H and OH, and the oxygen a fuel already has. The aluminum example starts with oxygen, though step 2 says to
+  leave it for last; its teaching note says why.
+
+Decisions to look at:
+
+1. **"Add its notes too" isn't ticked.** The lesson already teaches a student working alone.
+2. **Notes go right after the lesson**, before its practice.
+3. **Showing the notes to students ends Undo.** After that they're removed from the unit like any notes.
+4. In search, "handout" and "slides" mean notes; "worksheet" still means practice.
+
+Hand test: search `mole ratio slides` and open the notes. Read them, and open the handout. Add Balancing equations to a
+class with its notes ticked. Open them from the unit, change a slide and press Present. Add them to a second class and
+press Undo in the message.
+
 ## Practice with each lesson
 
 **Live since Dec 27, 2026** (`eb81220c`).

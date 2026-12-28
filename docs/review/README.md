@@ -28,6 +28,12 @@ Each has a recommended answer in the place named.
 10. ~~Density lab, percent error~~ **Answered Dec 25: yes, under 1 %.**
     Built on `claude/project-thread-lnge41` (below).
 
+# Notes in the library (Dec 28, 2026): not live
+
+Branch `claude/made-notes`. Mole ratios and Balancing equations each have notes: slides, a handout and an answer
+key to look over, and "Add its notes too" with the lesson. How it works: `docs/library-design.md` §9. Review and hand
+test: `docs/review/library.md`. Migration `20271214233000_mastery_lab_library_notes.sql`, then the private SQL file.
+
 # Notes made in STEMwise (Dec 28, 2026): not live
 
 Branch `claude/made-notes`, on `claude/own-notes`. "Make them here" in New notes: slides with words to fill in,

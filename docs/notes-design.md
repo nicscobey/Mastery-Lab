@@ -5,7 +5,7 @@ words filled in. Many already have all three in Google Drive, and nobody should 
 them again here. On screen the kind is always called **Notes**.
 
 This is the first part: a teacher's own files. Notes made in STEMwise are in
-`docs/made-notes-design.md`. Notes from the library come next.
+`docs/made-notes-design.md`. Notes from the library: `docs/library-design.md` §9.
 
 ## 1. What it is
 

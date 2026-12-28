@@ -3,10 +3,10 @@
 
 import type { PracticeSkill } from "./practice";
 
-export type LibraryKind = "lesson" | "lab" | "practice" | "check" | "test";
+export type LibraryKind = "lesson" | "lab" | "notes" | "practice" | "check" | "test";
 
 export type LibraryItem = {
-  /** The lab's or lesson's id (lib/labs/registry.ts), or the practice's (./practice.ts), check's (./checks.ts) or test's (./tests.ts). */
+  /** The lab's or lesson's id (lib/labs/registry.ts), or the notes' (./lesson-notes.ts), practice's (./practice.ts), check's (./checks.ts) or test's (./tests.ts). */
   id: string;
   kind: LibraryKind;
   name: string;
@@ -27,10 +27,12 @@ export type LibraryItem = {
   skip: string | null;
   /** Can be added to a class. Otherwise it's only a preview so far. */
   ready: boolean;
-  /** Opens it as a student sees it, with nothing saved. Null for practice, checks and tests: their pages say what they ask. */
+  /** Opens it as a student sees it, with nothing saved. Null for notes, practice, checks and tests: their pages show what's in them. */
   preview: string | null;
-  /** A lesson's practice, and the lesson of a practice, check or test. */
+  /** A lesson's practice, and the lesson of notes, a practice, check or test. */
   goesWith: string | null;
+  /** A lesson's notes. */
+  notes: string | null;
   /** A lesson's check. */
   check: string | null;
   /** A lesson's test. */
@@ -39,14 +41,17 @@ export type LibraryItem = {
   skills: PracticeSkill[];
   /** Checks and tests: how many. */
   questions: number | null;
+  /** Notes: how many. */
+  slides: number | null;
 };
 
 /** Goes with a lesson: a search or a list shows the lesson, unless one of these is asked for. */
-export const isExtra = (kind: LibraryKind) => kind === "practice" || kind === "check" || kind === "test";
+export const isExtra = (kind: LibraryKind) => kind === "notes" || kind === "practice" || kind === "check" || kind === "test";
 
 export const KINDS: Record<LibraryKind, { one: string; many: string; about: string }> = {
   lesson: { one: "Lesson", many: "Lessons", about: "Teaches a topic to a student working alone" },
   lab: { one: "Lab", many: "Labs", about: "Done on screen, in 3D" },
+  notes: { one: "Notes", many: "Notes", about: "Slides to teach from, with a handout and an answer key" },
   practice: { one: "Practice", many: "Practice", about: "Questions on each skill, checked right away" },
   check: { one: "Check", many: "Checks", about: "A short quiz, to see who’s ready to move on" },
   test: { one: "Test draft", many: "Tests", about: "A draft with questions picked for your class, for you to check" },

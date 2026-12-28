@@ -10,24 +10,26 @@ import { useInBrowser } from "@/app/ui/local-time";
 import type { LibraryItem } from "@/lib/library/kinds";
 import { firstTicked, guessUnit, type LibraryClass } from "@/lib/library/place";
 import { addFromLibrary, undoFromLibrary, type Added, type Bring, type Place } from "@/lib/library-actions";
-import { labActivityPath, practicePath, testPath } from "@/lib/paths";
+import { labActivityPath, notesPath, practicePath, testPath } from "@/lib/paths";
 import type { Into } from "./into";
 
 const NONE = "none";
 const NEW = "new";
 
-const seeIt = (a: Added) => (a.activityId ? labActivityPath(a.courseId, a.activityId) : a.practice ? practicePath(a.courseId, a.practice.id) : testPath(a.courseId, (a.check ?? a.test)!.id));
+const seeIt = (a: Added) => (a.activityId ? labActivityPath(a.courseId, a.activityId) : a.notes ? notesPath(a.courseId, a.notes.id) : a.practice ? practicePath(a.courseId, a.practice.id) : testPath(a.courseId, (a.check ?? a.test)!.id));
 
-/** What goes with a lesson, and what's said of it. Practice starts ticked, a check doesn't: not every class wants one. */
+/** What goes with a lesson, and what's said of it. Practice starts ticked. Notes and a check don't: not every class wants them. */
 const EXTRAS: Record<Bring, { ticked: boolean; box: string; about: string; short: string }> = {
-  practice: { ticked: true, box: "Add its practice too", about: "Questions on each skill, as your own copy to change. It goes right after the lesson.", short: "With its practice" },
+  notes: { ticked: false, box: "Add its notes too", about: "Slides to teach it yourself, with a handout and an answer key. They’re your own copy to change, and they go right after the lesson.", short: "With its notes" },
+  practice: { ticked: true, box: "Add its practice too", about: "Questions on each skill, as your own copy to change. It goes after the lesson.", short: "With its practice" },
   check: { ticked: false, box: "Add its check too", about: "A quiz of five questions, to see who’s ready to move on. It’s your own copy to change, and it goes last.", short: "With its check" },
 };
+const BRINGS = Object.keys(EXTRAS) as Bring[];
 /** What a lesson can bring to a class that may have some of it already, and which of it is ticked. */
 function useBring(item: LibraryItem, cls?: LibraryClass) {
-  const [ticked, setTicked] = useState<Record<Bring, boolean>>({ practice: EXTRAS.practice.ticked, check: EXTRAS.check.ticked });
-  const ids = { practice: item.goesWith, check: item.check };
-  const offered = item.kind === "lesson" ? (["practice", "check"] as const).filter((k) => ids[k] && !cls?.has.some((h) => h.itemId === ids[k])) : [];
+  const [ticked, setTicked] = useState<Record<Bring, boolean>>({ notes: EXTRAS.notes.ticked, practice: EXTRAS.practice.ticked, check: EXTRAS.check.ticked });
+  const ids = { notes: item.notes, practice: item.goesWith, check: item.check };
+  const offered = item.kind === "lesson" ? BRINGS.filter((k) => ids[k] && !cls?.has.some((h) => h.itemId === ids[k])) : [];
   return { offered, ticked, tick: (k: Bring, on: boolean) => setTicked((t) => ({ ...t, [k]: on })), bring: offered.filter((k) => ticked[k]) };
 }
 
@@ -44,9 +46,9 @@ function useAdd(item: LibraryItem, classes: LibraryClass[]) {
       const unit = only && (only.newUnit?.trim() ?? cls?.units.find((u) => u.id === only.unitId)?.title);
       const draft = only?.into && cls?.drafts.find((d) => d.id === only.into);
       const where = !only ? `${added.length} classes` : unit ? `${unit} in ${cls?.name}` : `Materials in ${cls?.name}`;
-      const came = (["practice", "check"] as const).filter((k) => added.some((a) => a.activityId && a[k]));
+      const came = BRINGS.filter((k) => added.some((a) => a.activityId && a[k]));
       toast({
-        message: draft ? `Put its questions in “${draft.title}” in ${cls?.name}. Students can’t see it.` : `Added “${item.name}”${came.length > 0 ? `${came.length > 1 ? ", its " : " and its "}${came.join(" and ")}` : ""} to ${where}. Students can’t see it yet.`,
+        message: draft ? `Put its questions in “${draft.title}” in ${cls?.name}. Students can’t see it.` : `Added “${item.name}”${came.length > 0 ? `${came.length > 1 ? ", its " : " and its "}${came.join(", ").replace(/, (?=[^,]*$)/, " and ")}` : ""} to ${where}. Students can’t see ${item.kind === "notes" ? "them" : "it"} yet.`,
         link: only ? { href: seeIt(added[0]), label: "See it" } : undefined,
         // Lost on the way: it may have been undone. Asking again is safe, and brings the page up to date.
         undo: async () => {
@@ -171,7 +173,7 @@ function AddBox({ item, classes, unitId, add, onClose }: { item: LibraryItem; cl
         </>
       }
     >
-      <p className="mb-2 text-sm text-slate-600">{one ? "Where does it go?" : "Which classes, and where?"} Students can’t see it until you assign it.</p>
+      <p className="mb-2 text-sm text-slate-600">{one ? "Where does it go?" : "Which classes, and where?"} {item.kind === "notes" ? "Students can’t see them until you show them." : "Students can’t see it until you assign it."}</p>
       <ul className="divide-y divide-slate-300">
         {classes.map((c) => {
           const row = rows[c.id];

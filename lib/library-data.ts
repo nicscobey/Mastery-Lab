@@ -4,6 +4,7 @@ import { getSharedClasses } from "@/lib/class-staff-data";
 import { getLibraryItem } from "@/lib/library/items";
 import type { LibraryClass } from "@/lib/library/place";
 import { readCheckContent, readPracticeContent, type PracticeContent, type PracticeQuestion } from "@/lib/library/practice-content";
+import { toSlides, type Slide, type SlideRow } from "@/lib/made-notes";
 import { pickedFor } from "@/lib/library/tests";
 import { getOwnCourses } from "@/lib/own-courses";
 import { formatSchoolYear, schoolYearFor } from "@/lib/school-year";
@@ -39,10 +40,11 @@ export async function getLibraryClasses(userId: string): Promise<LibraryClass[]>
   if (classes.length === 0) return [];
 
   const ids = classes.map((c) => c.id);
-  const [courses, units, labs, practice, checks, picked, drafts] = await Promise.all([
+  const [courses, units, labs, notes, practice, checks, picked, drafts] = await Promise.all([
     supabase.from("courses").select("id, current_unit_id").in("id", ids),
     supabase.from("units").select("id, course_id, title").in("course_id", ids).order("position"),
     supabase.from("activities").select("id, course_id, unit_id, lab_id").in("course_id", ids).eq("kind", "lab").is("archived_at", null).order("position"),
+    supabase.from("activities").select("course_id, unit_id, note_id, unit_notes!inner(library_id)").in("course_id", ids).eq("kind", "notes").is("archived_at", null).not("unit_notes.library_id", "is", null).order("position"),
     supabase.from("activities").select("course_id, unit_id, review_id, reviews!inner(library_id)").in("course_id", ids).eq("kind", "practice").is("archived_at", null).not("reviews.library_id", "is", null).is("reviews.archived_at", null).order("position"),
     supabase.from("activities").select("course_id, unit_id, assessment_id, assessments!inner(library_id)").in("course_id", ids).eq("kind", "test").is("archived_at", null).not("assessments.library_id", "is", null).is("assessments.archived_at", null).order("position"),
     // A library test is where its questions are: it can have gone into a draft of the teacher's own.
@@ -66,7 +68,7 @@ export async function getLibraryClasses(userId: string): Promise<LibraryClass[]>
       .is("assessment_assignments", null)
       .order("created_at", { ascending: false }),
   ]);
-  if (courses.error || units.error || labs.error || practice.error || checks.error || picked.error || drafts.error) throw new Error("Could not load your classes.");
+  if (courses.error || units.error || labs.error || notes.error || practice.error || checks.error || picked.error || drafts.error) throw new Error("Could not load your classes.");
   const current = new Map(courses.data.map((c) => [c.id as string, c.current_unit_id as string | null]));
   const tests = new Map<string, { courseId: string; itemId: string; activityId: string; unitId: string | null }>();
   for (const q of picked.data ?? []) {
@@ -90,6 +92,7 @@ export async function getLibraryClasses(userId: string): Promise<LibraryClass[]>
       ),
       has: [
         ...labs.data.map((l) => ({ courseId: l.course_id, itemId: l.lab_id as string, activityId: l.id as string, unitId: l.unit_id as string | null })),
+        ...notes.data.map((n) => ({ courseId: n.course_id, itemId: (n.unit_notes as unknown as { library_id: string }).library_id, activityId: n.note_id as string, unitId: n.unit_id as string | null })),
         ...practice.data.map((p) => ({ courseId: p.course_id, itemId: (p.reviews as unknown as { library_id: string }).library_id, activityId: p.review_id as string, unitId: p.unit_id as string | null })),
         ...checks.data.map((k) => ({ courseId: k.course_id, itemId: (k.assessments as unknown as { library_id: string }).library_id, activityId: k.assessment_id as string, unitId: k.unit_id as string | null })),
         ...tests.values(),
@@ -103,6 +106,15 @@ export async function getLibraryPractice(id: string): Promise<PracticeContent | 
   const { data, error } = await supabase.rpc("library_practice_content", { p_practice_id: id });
   if (error) throw new Error("Could not load the questions.");
   return readPracticeContent(data);
+}
+
+/** The slides of notes, to look over before adding them. Null: not there yet. */
+export async function getLibraryNotes(id: string): Promise<Slide[] | null> {
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("library_notes_content", { p_notes_id: id });
+  if (error) throw new Error("Could not load the slides.");
+  const slides = (data as { slides?: Omit<SlideRow, "id" | "position">[] } | null)?.slides;
+  return Array.isArray(slides) ? toSlides(slides.map((s, i) => ({ ...s, id: `slide-${i + 1}`, position: i + 1 }))) : null;
 }
 
 /** The same for a check. */

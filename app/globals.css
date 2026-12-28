@@ -396,7 +396,7 @@ main :has([data-drawing]:not(details:not([open]) *, [hidden] *)) ~ * {
 
 /* Notes made here (docs/made-notes-design.md): words to fill in, the handout, and Present. */
 .rich-text .fill-line { display: inline-block; max-width: 100%; border-bottom: 1.5px solid currentColor; }
-:is(.handout, .notes-slide-editor, .present) .fill-word { border-bottom: 2px solid #003260; font-weight: 600; }
+:is(.handout, .notes-slide-editor, .notes-inside, .present) .fill-word { border-bottom: 2px solid #003260; font-weight: 600; }
 .notes-slide-editor .fill-word { background: #e0f2fe; padding-inline: 2px; }
 .handout { border: 1px solid #cbd5e1; border-radius: 0.5rem; background: #fff; color: #0f172a; overflow: hidden; }
 .handout-top { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0.5rem 2rem; padding: 0.75rem 1rem; }

@@ -122,7 +122,7 @@ export const SPEC_PAGES = {
   '95-notes.both': ['', 'login', 'classes/*/units/**', 'classes/*/materials/**', 'classes/*/notes/**', 'notes/**', 'family/**'],
   '96-wayfinding.both': ['', 'login', 'needs-attention', 'classes/*/**', 'hand-ins/*/**', 'tests/*', 'family/**', 'profile'],
   '97-made-notes.both': ['login', 'classes/*/units/**', 'classes/*/notes/**', 'notes/**', 'present/**', 'print/notes/**', 'family/**'],
-  '97-library.both': ['', 'login', 'library/**', 'classes/*/units/**', 'classes/*/materials/**', 'labs/*'],
+  '97-library.both': ['', 'login', 'library/**', 'classes/*/units/**', 'classes/*/materials/**', 'classes/*/notes/**', 'labs/*'],
   '97-library-tests.both': ['login', 'library/**', 'classes/*/units/**', 'classes/*/tests/**', 'classes/*/skills/*/questions/**', 'classes/*/practice/*/preview', 'tests/*'],
   '99-lessons': ['', 'classes/*/units/**', 'classes/*/materials/**', 'classes/*/labs/*/**', 'classes/*/grades/**', 'labs/**'],
   '99-lessons.webkit': ['labs/*/lab/**'],

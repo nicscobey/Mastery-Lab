@@ -6,6 +6,7 @@ import { getLibraryItem, LIBRARY } from "@/lib/library/items";
 import { CHECKS } from "@/lib/library/checks";
 import { pickedFor, TESTS } from "@/lib/library/tests";
 import { isExtra } from "@/lib/library/kinds";
+import { LESSON_NOTES } from "@/lib/library/lesson-notes";
 import { GROUPS, NOTES } from "@/lib/library/notes";
 import { firstTicked, guessUnit, recommend, type LibraryClass } from "@/lib/library/place";
 import { PRACTICE, practiceSize } from "@/lib/library/practice";
@@ -134,7 +135,7 @@ test("recommended: about the unit being taught, else what's ready, else nothing"
 
   assert.equal(recommend(cls({ subject: "biology", name: "Biology" }), LIBRARY), null);
   assert.equal(recommend(cls({ name: "AP Bio" }), LIBRARY), null, "its name says another subject");
-  const has = ["titration", "unlabeled-jar", "lesson-mole-ratios", "lesson-balancing-equations", "practice-mole-ratios", "practice-balancing-equations", "check-mole-ratios", "check-balancing-equations", "test-mole-ratios", "test-balancing-equations"].map((itemId) => ({ itemId, activityId: itemId, unitId: null }));
+  const has = ["titration", "unlabeled-jar", "lesson-mole-ratios", "lesson-balancing-equations", "notes-mole-ratios", "notes-balancing-equations", "practice-mole-ratios", "practice-balancing-equations", "check-mole-ratios", "check-balancing-equations", "test-mole-ratios", "test-balancing-equations"].map((itemId) => ({ itemId, activityId: itemId, unitId: null }));
   assert.equal(recommend(cls({ units: [], has }), LIBRARY), null);
 });
 
@@ -220,12 +221,26 @@ test("practice goes with its lesson, is about the same things, and each skill ha
 
 test("a search shows practice only when it's asked for, and always counts it", () => {
   assert.ok(!ids("mole ratios").includes("practice-mole-ratios"));
-  assert.deepEqual(searchLibrary("mole ratios", LIBRARY).extras.map((f) => f.item.id), ["practice-mole-ratios", "check-mole-ratios", "test-mole-ratios"]);
+  assert.deepEqual(searchLibrary("mole ratios", LIBRARY).extras.map((f) => f.item.id), ["notes-mole-ratios", "practice-mole-ratios", "check-mole-ratios", "test-mole-ratios"]);
   for (const q of ["mole ratio practice", "stoichiometry worksheet", "bca table homework"]) assert.deepEqual(ids(q), ["practice-mole-ratios"], q);
   assert.deepEqual(readQuery("balancing practice").read, ["Practice"]);
   assert.deepEqual(ids("balancing practice"), ["practice-balancing-equations"]);
   assert.deepEqual(ids("practice").sort(), PRACTICE.map((p) => p.id).sort());
   assert.deepEqual(ids("titration practice"), ["titration"], "none on that: what else there is");
+});
+
+test("notes go with their lesson, and are found when notes, slides or a handout are asked for", () => {
+  for (const n of LESSON_NOTES) {
+    const [x, lesson] = [item(n.id), item(n.with)];
+    assert.deepEqual([lesson.kind, x.kind, x.ready, x.goesWith, lesson.notes, x.slides], ["lesson", "notes", true, lesson.id, x.id, n.slides]);
+    assert.deepEqual([x.topics, x.group, x.subject, x.preview, x.check], [lesson.topics, lesson.group, lesson.subject, null, null]);
+  }
+  assert.ok(!ids("mole ratios").includes("notes-mole-ratios"));
+  for (const q of ["mole ratio notes", "mole ratios slides", "stoichiometry powerpoint", "handout on mole ratios", "mole ratio slideshow"]) assert.deepEqual(ids(q), ["notes-mole-ratios"], q);
+  assert.deepEqual(readQuery("balancing notes").read, ["Notes"]);
+  assert.match(searchLibrary("titration notes", LIBRARY).notes[0], /no notes on that yet/);
+  const shown = (has: string[]) => recommend(cls({ units: [], has: has.map((itemId) => ({ itemId, activityId: "a", unitId: null })) }), LIBRARY)!.items.map((x) => x.id);
+  assert.ok(shown(["lesson-mole-ratios"]).includes("notes-mole-ratios") && !shown(["lesson-mole-ratios"]).includes("notes-balancing-equations"));
 });
 
 test("a check goes with its lesson, and is found when a quiz is asked for", () => {
@@ -238,7 +253,7 @@ test("a check goes with its lesson, and is found when a quiz is asked for", () =
   for (const q of ["mole ratio quiz", "mole ratios quizzes", "mole ratio exit ticket", "exit slip on mole ratios", "formative assessment mole ratios", "mole ratio check"]) assert.deepEqual(ids(q), ["check-mole-ratios"], q);
   assert.deepEqual(readQuery("balancing exit tickets").read, ["Checks"]);
   assert.deepEqual(ids("quiz").sort(), CHECKS.map((c) => c.id).sort());
-  const shown = recommend(cls({ units: [], has: [{ itemId: "lesson-mole-ratios", activityId: "a", unitId: null }] }), LIBRARY)!.items.map((x) => x.id);
+  const shown = recommend(cls({ units: [], has: [{ itemId: "lesson-mole-ratios", activityId: "a", unitId: null }, { itemId: "notes-mole-ratios", activityId: "b", unitId: null }] }), LIBRARY)!.items.map((x) => x.id);
   assert.ok(shown.includes("check-mole-ratios") && !shown.includes("check-balancing-equations"));
   assert.equal(readCheckContent(null), null);
   assert.equal(readCheckContent({ questions: [{ type: "choice", prompt: "a", choices: ["no", "yes"], correct: 2 }] })![0].choices[1].right, true);

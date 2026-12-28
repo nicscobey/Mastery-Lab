@@ -42,6 +42,11 @@ const KIND_WORDS: Record<string, LibraryKind> = {
   virtual: "lab",
   experiment: "lab",
   gizmo: "lab",
+  note: "notes",
+  slide: "notes",
+  slideshow: "notes",
+  powerpoint: "notes",
+  handout: "notes",
   practice: "practice",
   practise: "practice",
   worksheet: "practice",
@@ -150,9 +155,9 @@ const fieldsOf = (x: LibraryItem): Field[] => {
 
 export type Found = { item: LibraryItem; /** Why it's here, when its name doesn't say. */ why: string | null };
 export type Searched = Asked & {
-  /** Practice, checks and tests are in it only when they're asked for: otherwise their lesson says it comes with them. */
+  /** Notes, practice, checks and tests are in it only when they're asked for: otherwise their lesson says it comes with them. */
   found: Found[];
-  /** The practice, checks and tests that fit, asked for or not. */
+  /** The notes, practice, checks and tests that fit, asked for or not. */
   extras: Found[];
   /** Nothing had every word: these have at least half of them. */
   loose: boolean;
@@ -203,7 +208,7 @@ export function searchLibrary(query: string, items: LibraryItem[], mine: string[
     return { loose, kept: loose ? from.filter((o) => o.hits >= words.length / 2) : all };
   };
   let { loose, kept } = best(scored.filter((o) => !asked.kind || o.item.kind === asked.kind));
-  // Only some lessons have practice, a check or a test: what else there is on it is better than nothing.
+  // Only some lessons have notes, practice, a check or a test: what else there is on it is better than nothing.
   if (asked.kind && isExtra(asked.kind) && kept.length === 0) {
     const { many } = KINDS[asked.kind];
     const others = best(scored.filter((o) => !isExtra(o.item.kind)));
