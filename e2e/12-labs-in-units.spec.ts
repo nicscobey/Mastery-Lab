@@ -270,7 +270,7 @@ test.describe("student", () => {
     await expect(page.getByTestId("mode-guided")).toBeVisible();
     await expect(page.getByTestId("mode-free_play")).toHaveCount(0);
     await expect(page.getByTestId("lab-enter")).toHaveAttribute("href", /mode=guided.*assignment=|assignment=.*mode=guided/);
-    await expect(page.getByRole("link", { name: `← ${chem.name}` })).toBeVisible();
+    await expect(page.getByTestId("item-unit-link").or(page.getByTestId("way-back")).filter({ visible: true })).toHaveText("← Unit work");
     await settled(page);
     await noMasterWord(page);
     await shot(page, "26-student-assigned-lab");

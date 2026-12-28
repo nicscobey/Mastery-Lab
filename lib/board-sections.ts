@@ -5,6 +5,7 @@ import { dueSummary, periodsLabel, readiness, sharedWithLabel, unitStates, unitS
 import { getLab, labSourceLine } from "@/lib/labs/registry";
 import { handInPath, labActivityPath, newPracticePath, newSkillPath, practicePath, resourcePath, skillPath, testPath, videoPath } from "@/lib/paths";
 import { fileKindText, fileSizeText } from "@/lib/rich-render";
+import { questionsLabel } from "@/lib/test-rules";
 import { siteName, unitFilePath } from "@/lib/unit-links";
 import { lengthLabel, SOURCE_LABELS } from "@/lib/videos";
 import { HIDDEN, itemVisibility, SHOWN, unitVisibility } from "@/lib/visibility";
@@ -95,10 +96,10 @@ export function boardSections(content: ClassContent, now: Date, toGrade: Record<
       title: t.title,
       archived: t.archived,
       badge: t.archived ? "Archived" : null,
-      detail: `${t.timeLimitMinutes} min`,
+      detail: [`${t.timeLimitMinutes} min`, t.toCheck > 0 && !t.archived && `${questionsLabel(t.toCheck)} to check`].filter(Boolean).join(" · "),
       ...seen(t.assignments),
       immediate: false,
-      blocked: t.itemCount === 0 ? [{ text: "It has no questions yet.", href: testPath(course.id, t.testId), fix: "Add questions" }] : [],
+      blocked: t.itemCount === 0 ? [{ text: "It has no questions yet.", href: testPath(course.id, t.testId), fix: "Add questions" }] : t.toCheck > 0 ? [{ text: "Read the questions we picked first.", href: testPath(course.id, t.testId), fix: "Read them" }] : [],
       due: dueSummary(
         live.map((x) => x.closesAt),
         now,

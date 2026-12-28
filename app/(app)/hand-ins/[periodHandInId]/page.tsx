@@ -1,7 +1,8 @@
+import { ItemStrip } from "@/app/ui/class-strip-for";
+import { ClassStripPlace } from "@/app/ui/class-strip";
 import { isLateClosed } from "@/lib/semester-close-data";
 import { PageSkeleton } from "@/app/ui/page-top";
 import type { Metadata } from "next";
-import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { Suspense } from "react";
 import { StudentHandIn } from "@/app/ui/hand-in/student-hand-in";
@@ -21,9 +22,14 @@ export const metadata: Metadata = {
 
 export default function StudentHandInPage({ params }: PageProps<"/hand-ins/[periodHandInId]">) {
   return (
-    <main className="mx-auto max-w-5xl px-4 pb-8 sm:px-6 lg:px-10 lg:pb-10">
-      <Suspense fallback={<PageSkeleton />}>{params.then(({ periodHandInId }) => <HandIn periodHandInId={periodHandInId} />)}</Suspense>
-    </main>
+    <>
+      <Suspense fallback={<ClassStripPlace />}>{params.then(({ periodHandInId }) => (
+        <ItemStrip kind="handin" id={periodHandInId} />
+      ))}</Suspense>
+      <main className="mx-auto max-w-5xl px-4 pb-8 sm:px-6 lg:px-10 lg:pb-10">
+        <Suspense fallback={<PageSkeleton />}>{params.then(({ periodHandInId }) => <HandIn periodHandInId={periodHandInId} />)}</Suspense>
+      </main>
+    </>
   );
 }
 
@@ -42,14 +48,7 @@ async function HandIn({ periodHandInId }: { periodHandInId: string }) {
   return (
     <div className="space-y-4">
       <StudentHandIn
-        back={
-          <nav aria-label="Breadcrumb" className="flex flex-wrap gap-x-4 text-sm text-slate-600">
-            <Link href="/" className="font-medium hover:text-slate-900">
-              Home
-            </Link>
-            <UnitBackLink here={{ kind: "handin", id: periodHandInId }} />
-          </nav>
-        }
+        back={<UnitBackLink here={{ kind: "handin", id: periodHandInId }} />}
         handIn={handIn} studentId={user.id} version={version} now={new Date().getTime()} lateClosed={lateClosed || ended !== null} ended={ended} />
       <ItemSteps here={{ kind: "handin", id: periodHandInId }} />
     </div>

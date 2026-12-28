@@ -1,6 +1,6 @@
+import { WayBack } from "@/app/ui/way";
 import { EditorsOnly } from "@/app/ui/class-role";
 import type { Metadata } from "next";
-import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { AcceptAnswers } from "@/app/ui/accept-answers";
@@ -9,7 +9,7 @@ import { PageTop } from "@/app/ui/page-top";
 import { QuestionText } from "@/app/ui/question-text";
 import { requireClassTeacher } from "@/lib/class-access";
 import { getClassWork } from "@/lib/class-content";
-import { classPath, testPath, testResultsPath } from "@/lib/paths";
+import { testResultsPath } from "@/lib/paths";
 import { getWrongAnswers } from "@/lib/test-results";
 
 export const metadata: Metadata = {
@@ -41,22 +41,8 @@ async function WrongAnswers({ courseId, testId, periodId, questionId }: { course
   return (
     <>
       <PageTop>
-        <nav aria-label="Breadcrumb" className="flex flex-wrap items-center gap-1.5 text-sm text-slate-600">
-          <Link href={classPath(courseId)} className="font-medium hover:text-slate-900">
-            {content.course.name}
-          </Link>
-          <span aria-hidden>/</span>
-          <Link href={testPath(courseId, testId)} className="font-medium hover:text-slate-900">
-            {view.test.title}
-          </Link>
-          <span aria-hidden>/</span>
-          <Link href={testResultsPath(courseId, testId, periodId)} className="font-medium hover:text-slate-900">
-            {view.periodLabel}
-          </Link>
-          <span aria-hidden>/</span>
-          <span className="text-slate-900">{heading}</span>
-        </nav>
-        <h1 className="page-title mt-4">{heading}: answers marked wrong</h1>
+        <WayBack href={testResultsPath(courseId, testId, periodId)} label={<>{view.test.title}: {view.periodLabel}</>} />
+        <h1 className="page-title">{heading}: answers marked wrong</h1>
       </PageTop>
 
       <div className="mt-6 flex flex-col gap-6">

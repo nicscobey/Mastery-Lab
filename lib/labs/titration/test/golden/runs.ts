@@ -39,7 +39,7 @@ export function typicalRun(unknownM = 0.096) {
       x.record(readingOf(x.bench) + 0.3);
     },
     "titrate-3": (x) => {
-      x.titrate(6);
+      x.titrate(5);
       return true;
     },
   });

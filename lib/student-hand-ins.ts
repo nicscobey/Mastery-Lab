@@ -1,4 +1,5 @@
 import { io } from "next/cache";
+import { requireUser } from "@/lib/auth";
 import { isUuid } from "@/lib/classes";
 import { feedbackByVersion, type Feedback } from "@/lib/hand-in/feedback";
 import { cleanFileTypes, FIRST_FILE_TYPES, type FileType, type Sharpness } from "@/lib/hand-in/settings";
@@ -127,8 +128,8 @@ export async function getMyHandIn(assignmentId: string): Promise<MyHandIn | null
     .maybeSingle();
   if (error) throw new Error("Could not load this hand-in.");
   if (!row) return null;
-  const me = (await supabase.auth.getUser()).data.user?.id;
-  if (!me) return null;
+  // From the sign-in itself, as everywhere else: asking the sign-in service would say "not found" whenever it's busy.
+  const me = (await requireUser()).id;
   const [course, pages, versions, feedback, self, group] = await Promise.all([
     supabase.from("courses").select("name").eq("id", row.course_id).maybeSingle(),
     supabase

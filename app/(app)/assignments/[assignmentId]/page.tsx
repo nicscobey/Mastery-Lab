@@ -1,3 +1,5 @@
+import { ItemStrip } from "@/app/ui/class-strip-for";
+import { ClassStripPlace } from "@/app/ui/class-strip";
 import { PageSkeleton } from "@/app/ui/page-top";
 import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
@@ -19,13 +21,18 @@ export const metadata: Metadata = {
 // someone else's class still sees the student page.
 export default function AssignmentPage({ params }: PageProps<"/assignments/[assignmentId]">) {
   return (
-    <main className="mx-auto max-w-6xl px-4 pb-8 sm:px-6 lg:px-10 lg:pb-10">
-      <Suspense fallback={<PageSkeleton />}>
-        {params.then(({ assignmentId }) => (
-          <Assignment assignmentId={assignmentId} />
-        ))}
-      </Suspense>
-    </main>
+    <>
+      <Suspense fallback={<ClassStripPlace />}>{params.then(({ assignmentId }) => (
+        <ItemStrip kind="practice" id={assignmentId} />
+      ))}</Suspense>
+      <main className="mx-auto max-w-6xl px-4 pb-8 sm:px-6 lg:px-10 lg:pb-10">
+        <Suspense fallback={<PageSkeleton />}>
+          {params.then(({ assignmentId }) => (
+            <Assignment assignmentId={assignmentId} />
+          ))}
+        </Suspense>
+      </main>
+    </>
   );
 }
 

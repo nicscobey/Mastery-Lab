@@ -119,7 +119,7 @@ async function Skill({ courseId, skillId, status, undescribed }: { courseId: str
   return (
     <div className="space-y-6">
       <PageTop>
-        <ClassCrumbs content={content} unitId={unit?.id ?? null} item={{ id: skill.id, refId: skill.id, kind: "skill", title: skill.title }} archived={skill.archived} here={skill.title} />
+        <ClassCrumbs content={content} unitId={unit?.id ?? null} item={{ id: skill.id, refId: skill.id, kind: "skill", title: skill.title }} archived={skill.archived} />
 
         <header className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
           <div className="min-w-0">

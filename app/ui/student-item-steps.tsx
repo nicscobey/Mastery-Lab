@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { LockIcon } from "@/app/ui/closed-class";
 import { assignmentAction } from "@/app/ui/student-work";
+import { WayBack } from "@/app/ui/way";
 import { requireUser } from "@/lib/auth";
 import { classWorkPath, studentResourcePath } from "@/lib/paths";
 import { getItemCourse, type EndedClass, type ItemKind, type StudentCourse } from "@/lib/student-pages-data";
@@ -61,7 +62,7 @@ export async function endedClassOf(here: ItemKey): Promise<EndedClass | null> {
   return (await getItemCourse(user.id, here.kind, here.id))?.ended ?? null;
 }
 
-/** "← Unit 4: Moles": back to the class page with that unit open. */
+/** The way back; for someone who came straight here, "← Unit 4: Moles": the class page with that unit open. */
 export async function UnitBackLink({ here }: { here: ItemKey }) {
   const place = await placeOf(here);
   if (!place) return null;
@@ -69,9 +70,7 @@ export async function UnitBackLink({ here }: { here: ItemKey }) {
   const { ended } = place.course;
   return (
     <>
-      <Link href={href} className="text-sm font-medium text-slate-600 hover:text-slate-900 print:hidden" data-testid="item-unit-link">
-        &larr; {place.unit?.title ?? place.course.name}
-      </Link>
+      <WayBack href={href} label={place.unit?.title ?? "Unit work"} testId="item-unit-link" />
       {ended && (
         <span className="flex basis-full items-center gap-1.5 text-sm" data-testid="item-ended">
           <LockIcon className="size-4 shrink-0" />
@@ -89,7 +88,7 @@ export async function ItemSteps({ here }: { here: ItemKey }) {
   const place = await placeOf(here);
   if (!place || (!place.previous && !place.next)) return null;
   return (
-    <nav aria-label="Previous and next in this class" className="item-steps mt-10 grid grid-cols-2 gap-3 border-t border-slate-200 pt-5 print:hidden" data-testid="item-steps">
+    <nav aria-label="Previous and next in this class" data-way="same" className="item-steps mt-10 grid grid-cols-2 gap-3 border-t border-slate-200 pt-5 print:hidden" data-testid="item-steps">
       <div>
         {place.previous && (
           <Link href={place.previous.href} className="block rounded-lg px-3 py-2 hover:bg-slate-50" data-testid="item-previous" rel="prev">

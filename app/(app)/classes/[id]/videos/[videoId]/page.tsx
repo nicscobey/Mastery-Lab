@@ -139,7 +139,7 @@ async function Video({ courseId, videoId, tab, isNew }: { courseId: string; vide
             courseId={courseId}
             canvasDue={await getCanvasDue(courseId, "video", video.id)}
             breadcrumb={
-              <ClassCrumbs content={content} unitId={page.unitId} item={{ id: page.activityId, refId: video.id, kind: "video", title: video.title }} archived={video.archived} here="Video" />
+              <ClassCrumbs content={content} unitId={page.unitId} item={{ id: page.activityId, refId: video.id, kind: "video", title: video.title }} archived={video.archived} />
             }
             video={video}
             notice={started && !video.archived ? await OnlyTestStudent({ kind: "video", itemId: video.id, periods: content.periods }) : null}

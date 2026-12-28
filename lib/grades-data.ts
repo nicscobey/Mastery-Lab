@@ -20,6 +20,7 @@ import { cellChanged, cellGrade, classGrade, gradeText, realScore, termGrade, un
 import { applyFilters, hasStatus, oneList, readGradeFilters, sortRows, type GradeFilters } from "@/lib/grade-filters";
 import { itemGradeView, toCourseGradeView, toItemGradeView, type GradeView } from "@/lib/grade-view";
 import { getClassGradeSetup } from "@/lib/class-grade-data";
+import { readMark } from "@/lib/labs/read";
 import { getLab } from "@/lib/labs/registry";
 import { allRows, atMost, rowsByPeriod, rowsFor, type RowQuery, type Rows } from "@/lib/supabase/rows";
 import { getStarExtraCredit, getStarExtraCreditGrades } from "@/lib/star-extra-credit-data";
@@ -610,6 +611,7 @@ export async function getClassGrades(courseId: string, query: GradesQuery, { tes
     list.push({
       kind: "lab",
       ...lessonMark(columns.find((c) => c.activityId === r.activity_id)?.labId),
+      ...readMark(columns.find((c) => c.activityId === r.activity_id)?.labId),
       assignmentId: r.lab_assignment_id,
       periodId: r.class_id,
       reviewId: null,

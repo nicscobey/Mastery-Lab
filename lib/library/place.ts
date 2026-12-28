@@ -16,8 +16,10 @@ export type LibraryClass = {
   units: { id: string; title: string }[];
   /** The unit being taught now. */
   currentUnitId: string | null;
+  /** The teacher's own test drafts in it, assigned to nobody: a library test's questions can go in one. */
+  drafts: { id: string; title: string; unitId: string | null; questions: number }[];
   /** Library things already in it. */
-  has: { itemId: string; /** Its place in the class; for practice or a check, that itself (its page's address). */ activityId: string; unitId: string | null }[];
+  has: { itemId: string; /** Its place in the class; for practice, a check or a test, that itself (its page's address). */ activityId: string; unitId: string | null }[];
 };
 
 /** Words unit names use whatever they're about. */
@@ -73,7 +75,7 @@ export function recommend(c: LibraryClass, items: LibraryItem[], unitId: string 
   const named = guessSubject(c.name);
   if (named && named !== c.subject) return null;
   const inIt = (id: string | null) => c.has.some((h) => h.itemId === id);
-  // Practice and checks go with a lesson: by themselves, only for a class that has it.
+  // Practice, checks and tests go with a lesson: by themselves, only for a class that has it.
   const pool = items.filter((x) => x.subject === c.subject && !inIt(x.id) && (!isExtra(x.kind) || inIt(x.goesWith)));
   const unit = c.units.find((u) => u.id === unitId);
   if (unit) {

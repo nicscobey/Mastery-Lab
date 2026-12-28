@@ -4,17 +4,24 @@ import { ShowCurrent } from "@/app/ui/observers/remember-student";
 import { getObservedGrades } from "@/lib/class-grade-data";
 import { getFamilyStudent, getObservedWork, type LinkedStudent } from "@/lib/family";
 import { gradeDrops, initials, missingWork, studentLine } from "@/lib/observer-home";
+import { recordLooks } from "@/lib/student-record";
+import { getStudentRecord, hasRecordPage } from "@/lib/student-record-data";
 import { observedPath, type ObservedPage } from "@/lib/paths";
 
 /**
  * At the top of every page about a student, and staying there: everyone this
  * observer follows, with the one on screen in navy, "Viewing now". The others
  * say what's missing. Nothing at all with one student (docs/observers-design.md).
+ * From attendance or conduct, a student without that page opens on their Home.
  */
-export function StudentStrip({ students, current, page }: { students: LinkedStudent[]; current: string; /** The same page of another student; from a class, their Home. */ page?: ObservedPage }) {
+export async function StudentStrip({ students, current, page }: { students: LinkedStudent[]; current: string; /** The same page of another student; from a class, their Home. */ page?: ObservedPage }) {
   if (students.length < 2) return null;
+  const without = new Set<string>();
+  if (page === "attendance" || page === "conduct") {
+    await Promise.all(students.map(async (s) => (await hasRecordPage(s.id, page)) || without.add(s.id)));
+  }
   return (
-    <nav aria-label="Choose a student" className="student-strip print:hidden" data-testid="student-strip">
+    <nav aria-label="Choose a student" data-way="fresh" className="student-strip print:hidden" data-testid="student-strip">
       {/* One row however many there are, so it never takes over the screen: the rest are a swipe away. */}
       <ul className="-mx-1 flex gap-2 overflow-x-auto px-1 py-0.5">
         {students.map((s) => {
@@ -22,7 +29,7 @@ export function StudentStrip({ students, current, page }: { students: LinkedStud
           return (
             <li key={s.id} className={`shrink-0 sm:w-60 ${students.length === 2 ? "w-[calc(50%-0.25rem)] min-w-0" : "w-[43%]"}`}>
               <Link
-                href={observedPath(s.id, page)}
+                href={observedPath(s.id, without.has(s.id) ? undefined : page)}
                 aria-current={on ? "true" : undefined}
                 className={`flex h-full min-h-14 items-center gap-2.5 rounded-lg border px-2.5 py-1.5 sm:px-3 ${on ? "border-navy bg-navy text-white" : "border-box bg-white text-slate-900 hover:bg-slate-50"}`}
               >
@@ -58,8 +65,8 @@ export function StudentStrip({ students, current, page }: { students: LinkedStud
 
 /** What's really missing, dismissed or not. */
 async function Line({ studentId }: { studentId: string }) {
-  const [view, work, { grades }] = await Promise.all([getFamilyStudent(studentId), getObservedWork(studentId), getObservedGrades(studentId)]);
+  const [view, work, { grades }, record] = await Promise.all([getFamilyStudent(studentId), getObservedWork(studentId), getObservedGrades(studentId), getStudentRecord(studentId)]);
   if (!view) return null;
-  const { text, bad } = studentLine(missingWork(view.classes, work, grades).length, gradeDrops(view.classes, grades, new Date().getTime()).length);
+  const { text, bad } = studentLine(missingWork(view.classes, work, grades).length, gradeDrops(view.classes, grades, new Date().getTime()).length, recordLooks(record).filter((l) => l.type === "absent").length);
   return <span className={bad ? "font-semibold text-red-800" : "text-slate-600"}>{text}</span>;
 }

@@ -313,6 +313,8 @@ main :has([data-drawing]:not(details:not([open]) *, [hidden] *)) ~ * {
 .rich-text hr { border-color: #cbd5e1; margin: 1rem 0; }
 .rich-text table { border-collapse: collapse; width: 100%; display: block; overflow-x: auto; }
 .rich-text th, .rich-text td { border: 1px solid #cbd5e1; padding: 0.25rem 0.5rem; vertical-align: top; min-width: 3rem; }
+/* A word or formula is never cut in a narrow cell: the table scrolls instead. */
+.rich-text :is(th, td) { overflow-wrap: break-word; }
 .rich-text th { background: #f1f5f9; font-weight: 600; text-align: left; }
 .rich-text .selectedCell { background: #e0f2fe; }
 .rich-text .ta-center { text-align: center; }

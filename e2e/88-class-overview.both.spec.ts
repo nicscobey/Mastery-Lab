@@ -197,7 +197,8 @@ test("5. a linked observer sees the same class, read-only, with its syllabus and
 
   await page.getByTestId("study").getByRole("link", { name: "Open: Unit 4 study guide" }).click();
   await expect(page.getByTestId("family-reading")).toContainText("Know your molar masses.");
-  await page.getByRole("link", { name: /^← Chemistry/ }).click();
+  await page.getByTestId("way-back").filter({ visible: true }).click();
+  await expect(page.getByTestId("family-work")).toBeVisible();
   await page.getByRole("navigation", { name: "Class" }).getByRole("link", { name: "Syllabus" }).click();
   await expect(page.getByTestId("syllabus-read")).toContainText("Bring a calculator every day.");
 });

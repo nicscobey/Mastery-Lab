@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { CHECKS } from "../lib/library/checks";
 import { PRACTICE } from "../lib/library/practice";
+import { TESTS } from "../lib/library/tests";
 import { localSupabase } from "./local-supabase.mjs";
 import { seed } from "./seed-data";
 
@@ -10,7 +11,7 @@ import { seed } from "./seed-data";
 
 export type MaterialsClass = { teacherEmail: string; helperEmail: string; courseId: string; courseName: string; otherName: string; otherId: string; studentName: string; /** The same class two years ago, closed. */ closedId: string; units: string[] };
 
-/** The library's practice and checks with made-up questions: the real ones come with their answers, so they aren't in this repository. */
+/** The library's practice, checks and tests with made-up questions: the real ones come with their answers, so they aren't in this repository. */
 async function seedLibraryPractice(s: { owner: (sql: string, params: unknown[]) => Promise<unknown> }) {
   const table = '<p>2 A + B → 3 C</p><table><tbody><tr><th></th><th><p>A</p></th><th><p>C</p></th></tr><tr><th><p>Change</p></th><td><p><span data-blank="1"></span></p></td><td><p><span data-blank="2"></span></p></td></tr></tbody></table>';
   for (const p of PRACTICE) {
@@ -31,6 +32,19 @@ async function seedLibraryPractice(s: { owner: (sql: string, params: unknown[]) 
       ...Array.from({ length: c.questions - 1 }, (_, i) => ({ type: "choice", prompt: `${c.name}, question ${i + 2}`, choices: ["the right one", "a wrong one", "another"], correct: 1, note: "Because it is." })),
     ];
     await s.owner("insert into private.library_checks (id, content) values ($1, $2) on conflict (id) do nothing", [c.id, JSON.stringify({ title: c.name, minutes: c.minutes, questions })]);
+  }
+  for (const t of TESTS) {
+    const skills = t.skills.map((k) => ({
+      title: k.title,
+      draw: k.draw,
+      example: `Like ${k.title.toLowerCase()}?`,
+      questions: Array.from({ length: k.of }, (_, i) =>
+        i % 3 === 2
+          ? { key: `q${i + 1}`, type: "blanks", prompt: `${k.title}, held back ${i + 1}\n[blank 1] | [blank 2]`, prompt_html: `<p>${k.title}, held back ${i + 1}</p>${table}`, blanks: [{ kind: "typed", answers: ["−4.0"] }, { kind: "typed", answers: ["+6.0"] }], note: "Use the coefficients." }
+          : { key: `q${i + 1}`, type: "choice", prompt: `${k.title}, held back ${i + 1}`, choices: ["the right one", "a wrong one", "another"], correct: 1, note: "Because it is." },
+      ),
+    }));
+    await s.owner("insert into private.library_tests (id, content) values ($1, $2) on conflict (id) do nothing", [t.id, JSON.stringify({ title: `${t.name.replace("Test: ", "")} test`, minutes: t.minutes, skills })]);
   }
 }
 

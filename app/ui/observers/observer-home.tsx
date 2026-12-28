@@ -14,15 +14,18 @@ import { RememberStudent } from "@/app/ui/observers/remember-student";
 import { StudentStrip } from "@/app/ui/observers/student-strip";
 import { PageTop } from "@/app/ui/page-top";
 import { PastClasses } from "@/app/ui/past-classes";
+import { AttendancePanel, ConductPanel } from "@/app/ui/record/panels";
 import { ToGradeCount } from "@/app/ui/to-grade-count";
 import { ToastProvider } from "@/app/ui/toast";
 import { getObservedGrades } from "@/lib/class-grade-data";
+import { recordLooks, type AbsentLook, type ConductLook } from "@/lib/student-record";
+import { getStudentRecord } from "@/lib/student-record-data";
 import { firstNameOf, whose } from "@/lib/class-overview";
 import { getObservedWork, getScoreNotes, splitDue, type FamilyDueItem } from "@/lib/family";
 import { getHomeDismissals, stillDismissed } from "@/lib/home-dismissals";
 import { lastStudent } from "@/lib/observed-student";
 import { gradeDrops, HOME_MOST, missingWork, newScores, progressWord, within, type Look, type NewScore, type ObservedWork } from "@/lib/observer-home";
-import { familyClassPath, familyGradesPath, observedPath } from "@/lib/paths";
+import { familyClassPath, familyGradesPath, observedPath, recordPath } from "@/lib/paths";
 
 // An observer's Home (docs/observers-design.md): one student at a time, and
 // always plain whose page it is. An observer is anyone the school office
@@ -37,12 +40,12 @@ export async function ObserverHome() {
 
 export async function ObservedStudentHome({ studentId }: { studentId: string }) {
   const { view, students } = await observedStudent(studentId);
-  const [{ grades, past }, work, notes, dismissals] = await Promise.all([getObservedGrades(studentId), getObservedWork(studentId), getScoreNotes(studentId), getHomeDismissals()]);
+  const [{ grades, past }, work, notes, dismissals, record] = await Promise.all([getObservedGrades(studentId), getObservedWork(studentId), getScoreNotes(studentId), getHomeDismissals(), getStudentRecord(studentId)]);
   const now = new Date().getTime();
   const missing = missingWork(view.classes, work, grades);
-  const looks: Look[] = [...missing, ...gradeDrops(view.classes, grades, now)];
+  const looks: Look[] = [...recordLooks(record), ...missing, ...gradeDrops(view.classes, grades, now)];
   const keyOf = (l: Look) => `${studentId}:${l.key}`;
-  const dismissed = looks.filter((l) => stillDismissed(dismissals, "observed", keyOf(l), l.type === "drop" ? l.latest : l.dueAt));
+  const dismissed = looks.filter((l) => stillDismissed(dismissals, "observed", keyOf(l), latestOf(l)));
   const need = looks.filter((l) => !dismissed.includes(l));
   const scores = newScores(view.classes, grades, notes, now);
   const soon = within(splitDue(view.due).coming, 7, now);
@@ -97,7 +100,32 @@ export async function ObservedStudentHome({ studentId }: { studentId: string }) 
                   </p>
                 )}
               </HomePanel>
-              <HomePanel title="New scores" order={4} testId="new-scores">
+              {record && <AttendancePanel key={`attendance:${studentId}`} record={record} student={{ id: studentId, name: view.name }} order={3} />}
+              {record?.conduct && <ConductPanel key={`conduct:${studentId}`} record={record} student={{ id: studentId, name: view.name }} order={4} />}
+              <PastClasses
+                title={`${whose(view.name)} past years`}
+                note={`You see what ${first} sees. You can look, not change anything.`}
+                classes={view.past.map((c) => ({ id: `${c.courseId}:${c.period}`, courseId: c.courseId, name: c.course, teacher: c.teacher, period: c.period, schoolYear: c.schoolYear, href: familyGradesPath(studentId, c.courseId) }))}
+                grades={past}
+                className="order-8"
+              />
+            </>
+          }
+          side={
+            <>
+              <HomePanel title="Coming up" order={5} testId="coming-up">
+                {soon.length > 0 ? (
+                  <RowList>
+                    {soon.slice(0, HOME_MOST.coming).map((d) => (
+                      <ComingRow key={`${d.kind}:${d.id}`} d={d} work={byId} studentId={studentId} />
+                    ))}
+                  </RowList>
+                ) : (
+                  <EmptyLine>Nothing due this week.</EmptyLine>
+                )}
+                <SeeAll href={observedPath(studentId, "coming-up")}>See the next three weeks</SeeAll>
+              </HomePanel>
+              <HomePanel title="New scores" order={6} testId="new-scores">
                 {scores.length > 0 ? (
                   <RowList>
                     {scores.slice(0, HOME_MOST.scores).map((s) => (
@@ -113,29 +141,7 @@ export async function ObservedStudentHome({ studentId }: { studentId: string }) 
                   </p>
                 )}
               </HomePanel>
-              <PastClasses
-                title={`${whose(view.name)} past years`}
-                note={`You see what ${first} sees. You can look, not change anything.`}
-                classes={view.past.map((c) => ({ id: `${c.courseId}:${c.period}`, courseId: c.courseId, name: c.course, teacher: c.teacher, period: c.period, schoolYear: c.schoolYear, href: familyGradesPath(studentId, c.courseId) }))}
-                grades={past}
-              />
-            </>
-          }
-          side={
-            <>
-              <HomePanel title="Coming up" order={3} testId="coming-up">
-                {soon.length > 0 ? (
-                  <RowList>
-                    {soon.slice(0, HOME_MOST.coming).map((d) => (
-                      <ComingRow key={`${d.kind}:${d.id}`} d={d} work={byId} studentId={studentId} />
-                    ))}
-                  </RowList>
-                ) : (
-                  <EmptyLine>Nothing due this week.</EmptyLine>
-                )}
-                <SeeAll href={observedPath(studentId, "coming-up")}>See the next three weeks</SeeAll>
-              </HomePanel>
-              <ObservedNews studentId={studentId} order={5} />
+              <ObservedNews studentId={studentId} order={7} />
             </>
           }
         />
@@ -144,9 +150,48 @@ export async function ObservedStudentHome({ studentId }: { studentId: string }) 
   );
 }
 
-const nameOf = (l: Look) => (l.type === "missing" ? l.title : `${l.course} grade`);
+const nameOf = (l: Look) => (l.type === "drop" ? `${l.course} grade` : l.title);
+/** Something newer than this brings a dismissed row back. An absence or a report has its own key instead. */
+const latestOf = (l: Look) => (l.type === "drop" ? l.latest : l.type === "missing" ? l.dueAt : null);
+
+/** An unexcused absence or a conduct report. */
+function RecordRow({ l, studentId, action }: { l: AbsentLook | ConductLook; studentId: string; action: React.ReactNode }) {
+  return (
+    <li className="flex items-start justify-between gap-3 px-4 py-3" data-testid="look">
+      <div className="flex min-w-0 gap-3">
+        <span className="pt-0.5 text-navy">
+          <svg viewBox="0 0 16 16" className="size-5 shrink-0" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <path d={l.type === "absent" ? "M2.5 3.5h11v10h-11zM2.5 6.5h11M5.5 2v3M10.5 2v3" : "M2.5 3h11v8H7.5l-3 2.5V11h-2z"} />
+          </svg>
+        </span>
+        <div className="min-w-0">
+          <Link href={recordPath(studentId, l.type === "absent" ? "attendance" : "conduct", l.classId)} className={rowLink}>
+            {l.title}
+          </Link>
+          {l.type === "absent" ? (
+            <>
+              <p className="mt-0.5 text-slate-600">
+                <strong className="text-red-800">Unexcused</strong> · {l.when}
+              </p>
+              <p className="mt-0.5 text-slate-900">{l.guardian ? "If you know why, tell the school office." : "See what the class did that day."}</p>
+            </>
+          ) : (
+            <>
+              <p className="mt-0.5 text-slate-600">
+                {l.where} · {l.when}
+              </p>
+              {l.consequence && <p className="mt-0.5 text-slate-900">Consequence: {l.consequence}</p>}
+            </>
+          )}
+        </div>
+      </div>
+      {action}
+    </li>
+  );
+}
 
 function LookRow({ l, studentId, action }: { l: Look; studentId: string; action: React.ReactNode }) {
+  if (l.type === "absent" || l.type === "conduct") return <RecordRow l={l} studentId={studentId} action={action} />;
   const grades = familyGradesPath(studentId, l.courseId);
   return (
     <li className="flex items-start justify-between gap-3 px-4 py-3" data-testid="look">

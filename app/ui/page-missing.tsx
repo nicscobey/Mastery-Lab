@@ -7,7 +7,7 @@ export function PageMissing() {
   return (
     <main className="mx-auto max-w-xl px-4 pb-16 sm:px-6">
       <PageTop>
-        <h1 className="page-title">This page could not be found</h1>
+        <h1 className="page-title" data-no-name>This page could not be found</h1>
       </PageTop>
       <p className="text-slate-600">The link may be old, or it may be for a different account.</p>
       <Link href="/" className={`${primaryButtonClass} mt-6`}>

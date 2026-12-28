@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { FamilyClass } from "@/lib/family-view";
 import { DEFAULT_LETTERS } from "@/lib/letters";
-import { gradeDrops, initials, missingWork, newScores, progressWord, studentLine, within, type ObservedWork } from "@/lib/observer-home";
+import { gradeDrops, initials, missingWork, newScores, progressWord, settledWork, studentLine, within, type ObservedWork } from "@/lib/observer-home";
 import { signInProviders } from "@/lib/sign-in-with";
 import { toStudentClassGrade, type RawClassGrade, type RawItem } from "@/lib/student-class-grade";
 
@@ -40,6 +40,14 @@ test("missing: past due and not done, each once, latest due first, with whether 
   assert.equal(missingWork(classes, [work({ id: "elsewhere", courseId: "gone" })], new Map()).length, 0);
 });
 
+test("practice that counts 100% is done; part credit, a lab, or no grades at all stays as it was", () => {
+  const p = (id: string, grade_pct: number | null, status = "graded") => item({ id, kind: "practice", status, grade_pct, score_pct: grade_pct } as Partial<RawItem> & { id: string });
+  const g = grade({ items: [p("full", 100), p("half", 50), p("none", 0, "missing")], times: {} });
+  const list = [work({ id: "full", kind: "practice" }), work({ id: "half", kind: "practice" }), work({ id: "none", kind: "practice" }), work({ id: "full", kind: "lab" })];
+  assert.deepEqual(settledWork(list, g).map((w) => w.state), ["done", "past_due", "past_due", "past_due"]);
+  assert.deepEqual(settledWork(list, undefined), list);
+});
+
 test("a grade that fell 3 points or more in a week, and not a smaller fall", () => {
   const [d, ...rest] = gradeDrops(classes, new Map([["chem", grade()]]), NOW);
   assert.equal(rest.length, 0);
@@ -63,6 +71,7 @@ test("the line under a name says what's missing in words", () => {
   assert.deepEqual(studentLine(0, 0), { text: "Nothing missing", bad: false });
   assert.deepEqual(studentLine(2, 1), { text: "2 missing, 1 grade down", bad: true });
   assert.deepEqual(studentLine(0, 2), { text: "2 grades down", bad: true });
+  assert.deepEqual(studentLine(1, 0, 1), { text: "1 missing, 1 absence", bad: true });
 });
 
 test("how far along coming work is", () => {

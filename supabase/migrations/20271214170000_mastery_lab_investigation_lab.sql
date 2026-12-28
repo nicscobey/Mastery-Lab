@@ -1,0 +1,646 @@
+-- =============================================================================
+-- STEMwise: the unlabeled jar, the first investigation lab
+--   (docs/labs/investigation-lab.md; docs/review/investigation-lab.md)
+--
+--   1. The lab can be added to a unit and started.
+--   2. private.jar_secrets: which white powder is in an attempt's jar and what
+--      the bench weighs. Drawn here by start_lab_attempt. The first jar is
+--      always one that only a mass can tell apart; a redo is a new one.
+--   3. public.lab_readings: a teacher's reading of the written proof, with its
+--      points and a note. The score is stored with it, never before, so a lab
+--      handed in and not read is "score pending" in Grades, as any lab without
+--      a score already is.
+--   4. save_lab_reading: the one way to write either. The score is worked out
+--      and signed by the app's server, as for every lab; a teacher may change
+--      their reading later, and two teachers can't write over each other.
+--   5. proofs_to_read, and work_to_grade: the labs waiting to be read.
+--   6. lab_gradebook_cells and my_lab_assignments: a score that's been read
+--      keeps counting while a redo waits to be read.
+--
+-- Nothing the live app reads changes shape: until a class has this lab, every
+-- function here answers as it did.
+-- Deploy order: this migration first, then the app.
+-- =============================================================================
+
+
+-- -----------------------------------------------------------------------------
+-- 1. Which labs can be used, and which a teacher reads
+-- -----------------------------------------------------------------------------
+
+create or replace function private.lab_is_available(p_lab_id text)
+returns boolean
+language sql
+immutable
+set search_path = ''
+as $$
+  select p_lab_id in ('titration', 'unlabeled-jar', 'lesson-mole-ratios', 'lesson-balancing-equations');
+$$;
+
+-- Labs whose score waits for a teacher's reading (lib/labs/registry.ts `read`).
+create function private.lab_is_read(p_lab_id text)
+returns boolean
+language sql
+immutable
+set search_path = ''
+as $$
+  select p_lab_id in ('unlabeled-jar');
+$$;
+revoke all on function private.lab_is_read(text) from public, anon, authenticated, service_role;
+-- The Grades views below run as the person looking.
+grant execute on function private.lab_is_read(text) to authenticated;
+
+
+-- -----------------------------------------------------------------------------
+-- 2. What's in the jar
+-- -----------------------------------------------------------------------------
+
+create table private.jar_secrets (
+  attempt_id  uuid primary key,
+  student_id  uuid not null,
+  -- lib/labs/investigation/constants.ts SUBSTANCES, POWDER_G and BASE_G.
+  jar         text not null check (jar in ('NaCl', 'Na2CO3', 'NaHCO3', 'CaCO3', 'MgSO4', 'sugar')),
+  powder_g    numeric(4,2) not null check (powder_g > 0),
+  base_g      numeric(6,2) not null check (base_g > 0),
+  created_at  timestamptz not null default clock_timestamp(),
+  constraint jar_secrets_attempt_fk foreign key (attempt_id, student_id)
+    references public.lab_attempts (id, student_id) on delete restrict
+);
+create index jar_secrets_attempt_student_idx on private.jar_secrets (attempt_id, student_id);
+create index jar_secrets_student_idx on private.jar_secrets (student_id);
+
+create trigger jar_secrets_append_only before update or delete on private.jar_secrets
+  for each row execute function private.tg_append_only();
+
+-- No policies: nobody reads it through the API (the RPCs are security definer).
+alter table private.jar_secrets enable row level security;
+revoke all on private.jar_secrets from public, anon, authenticated, service_role;
+
+-- The draw, as lib/labs/investigation/saved.ts drawJar. First: sodium
+-- carbonate or sodium hydrogen carbonate, which need the mass of the gas. Then
+-- a jar this student hasn't had, while there is one (an attempt they left
+-- counts: they may have worked it out).
+create function private.jar_draw(p_student_id uuid)
+returns jsonb
+language plpgsql
+volatile
+set search_path = ''
+as $$
+declare
+  v_all  text[] := array['NaCl', 'Na2CO3', 'NaHCO3', 'CaCO3', 'MgSO4', 'sugar'];
+  v_seen text[] := array(select j.jar from private.jar_secrets j where j.student_id = p_student_id);
+  v_from text[];
+begin
+  if cardinality(v_seen) = 0 then
+    v_from := array['Na2CO3', 'NaHCO3'];
+  else
+    v_from := array(select x from unnest(v_all) x where x <> all (v_seen));
+    if cardinality(v_from) = 0 then
+      v_from := v_all;
+    end if;
+  end if;
+  return jsonb_build_object(
+    'jar', v_from[1 + floor(random() * cardinality(v_from))::integer],
+    'powder_g', (array[2, 2.4, 2.5, 3])[1 + floor(random() * 4)::integer],
+    'base_g', (array[148.37, 151.62, 146.85, 153.14])[1 + floor(random() * 4)::integer]);
+end;
+$$;
+revoke all on function private.jar_draw(uuid) from public, anon, authenticated, service_role;
+
+
+-- -----------------------------------------------------------------------------
+-- 3. The teacher's reading
+-- -----------------------------------------------------------------------------
+
+create table public.lab_readings (
+  attempt_id  uuid primary key,
+  student_id  uuid not null,
+  -- Out of 2, in halves (lib/labs/investigation/scoring.ts PROOF_CHOICES).
+  points      numeric(3,2) not null check (points between 0 and 2 and points * 2 = trunc(points * 2)),
+  note        text not null default '' check (length(note) <= 1000),
+  read_by     uuid not null references public.profiles (id) on delete restrict,
+  read_at     timestamptz not null default clock_timestamp(),
+  -- 1, 2, ...: what a teacher's page last knew, so a colleague's reading isn't written over.
+  version     integer not null default 1 check (version >= 1),
+  constraint lab_readings_attempt_fk foreign key (attempt_id, student_id)
+    references public.lab_attempts (id, student_id) on delete restrict
+);
+create index lab_readings_attempt_student_idx on public.lab_readings (attempt_id, student_id);
+create index lab_readings_read_by_idx on public.lab_readings (read_by);
+
+-- A reading, and the score stored with it, can change, by save_lab_reading
+-- only; whose they are can't. Anything else is written once, as it was.
+create function private.tg_lab_reading_change()
+returns trigger
+language plpgsql
+set search_path = ''
+as $$
+begin
+  if tg_op = 'DELETE' and private.test_student_reset_row(to_jsonb(old)) then
+    return old;
+  end if;
+  if tg_op = 'UPDATE' and coalesce(current_setting('mastery_lab.lab_reading', true), '') = old.attempt_id::text
+     and new.attempt_id = old.attempt_id and new.student_id = old.student_id then
+    return new;
+  end if;
+  raise exception 'mastery_lab: %.% is append-only (% rejected)', tg_table_schema, tg_table_name, tg_op
+    using errcode = '55000';
+end;
+$$;
+revoke all on function private.tg_lab_reading_change() from public, anon, authenticated, service_role;
+
+create trigger lab_readings_change before update or delete on public.lab_readings
+  for each row execute function private.tg_lab_reading_change();
+drop trigger lab_attempt_scores_append_only on public.lab_attempt_scores;
+create trigger lab_attempt_scores_append_only before update or delete on public.lab_attempt_scores
+  for each row execute function private.tg_lab_reading_change();
+
+alter table public.lab_readings enable row level security;
+
+create policy lab_readings_select on public.lab_readings
+  for select to authenticated
+  using (student_id = (select auth.uid()) or private.teaches_student(student_id) or private.is_lab_attempt_teacher(attempt_id));
+create policy leave_out_test_student on public.lab_readings
+  as restrictive for select to authenticated
+  using (student_id is null or student_id <> all ((select private.left_out_students())::uuid[]));
+
+revoke all on public.lab_readings from public, anon, authenticated, service_role;
+grant select on public.lab_readings to authenticated;
+
+-- p_score_text is the whole score as the app's server worked it out, signed
+-- as in record_lab_score, with the reading in it: the points and the note
+-- stored are the ones that were signed. p_version: the reading the teacher's
+-- page last knew (0: none).
+create function public.save_lab_reading(p_attempt_id uuid, p_version integer, p_scoring_version text, p_score_text text, p_key_id integer, p_signature text)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_uid     uuid := private.act_teacher('grade', jsonb_build_array(p_attempt_id));
+  v_attempt public.lab_attempts;
+  v_now     public.lab_readings;
+  v_secret  bytea;
+  v_score   jsonb;
+  v_points  numeric;
+  v_note    text;
+begin
+  select lt.* into v_attempt from public.lab_attempts lt
+    join public.lab_assignments la on la.id = lt.assignment_id and la.teacher_id = v_uid
+   where lt.id = p_attempt_id
+   for update of lt;
+  if not found then
+    perform private.deny();
+  end if;
+  if not private.lab_is_read(v_attempt.lab_id) or v_attempt.status <> 'handed_in' then
+    raise exception 'mastery_lab: only a handed-in lab with a written proof is read' using errcode = '55000';
+  end if;
+  if private.class_closed(v_attempt.class_id) then
+    raise exception 'mastery_lab: this class is closed' using errcode = '55000';
+  end if;
+
+  select k.secret into v_secret from private.lab_signing_keys k where k.id = p_key_id and k.retired_at is null;
+  if v_secret is null
+     or p_version is null or p_scoring_version is null or p_score_text is null or p_signature is null
+     or p_signature is distinct from encode(extensions.hmac(
+          convert_to(p_attempt_id::text || ':' || p_scoring_version || ':' || p_score_text, 'UTF8'),
+          v_secret, 'sha256'), 'hex') then
+    raise exception 'mastery_lab: invalid score signature' using errcode = '42501';
+  end if;
+  v_score := p_score_text::jsonb;
+  v_points := (v_score -> 'reading' ->> 'points')::numeric;
+  v_note := coalesce(v_score -> 'reading' ->> 'note', '');
+  if v_points is null then
+    raise exception 'mastery_lab: the reading needs its points' using errcode = '22023';
+  end if;
+
+  select r.* into v_now from public.lab_readings r where r.attempt_id = p_attempt_id;
+  -- The same reading again: its reply was lost, or a colleague gave the same.
+  if v_now.points = v_points and v_now.note = v_note then
+    return private.lab_attempt_payload(p_attempt_id, false, true);
+  end if;
+  if coalesce(v_now.version, 0) <> p_version then
+    raise exception 'mastery_lab: someone else read this since your page opened; reload the page' using errcode = '40001';
+  end if;
+
+  perform set_config('mastery_lab.lab_reading', p_attempt_id::text, true);
+  insert into public.lab_readings as r (attempt_id, student_id, points, note, read_by)
+  values (p_attempt_id, v_attempt.student_id, v_points, v_note, (select auth.uid()))
+  on conflict (attempt_id) do update
+     set points = excluded.points, note = excluded.note, read_by = excluded.read_by, read_at = clock_timestamp(), version = r.version + 1;
+  insert into public.lab_attempt_scores (attempt_id, student_id, scoring_version, total, areas, key_id)
+  values (p_attempt_id, v_attempt.student_id, p_scoring_version, (v_score ->> 'total')::numeric, v_score -> 'areas', p_key_id)
+  -- scored_at stays: a change isn't a new score in the grade's history.
+  on conflict (attempt_id) do update
+     set scoring_version = excluded.scoring_version, total = excluded.total, areas = excluded.areas, key_id = excluded.key_id;
+  perform set_config('mastery_lab.lab_reading', '', true);
+  return private.lab_attempt_payload(p_attempt_id, false, true);
+end;
+$$;
+revoke all on function public.save_lab_reading(uuid, integer, text, text, integer, text) from public, anon, authenticated, service_role;
+grant execute on function public.save_lab_reading(uuid, integer, text, text, integer, text) to authenticated;
+
+
+-- -----------------------------------------------------------------------------
+-- 4. An attempt with its jar and its reading; starting one; no score unread
+-- -----------------------------------------------------------------------------
+
+-- As before, with this lab's two branches. Its bench needs to know what's in
+-- the jar, as titration's needs the unknown for its color.
+CREATE OR REPLACE FUNCTION private.lab_attempt_payload(p_attempt_id uuid, p_sim boolean, p_unknown boolean)
+ RETURNS jsonb
+ LANGUAGE sql
+ STABLE
+ SET search_path TO ''
+AS $function$
+  select jsonb_build_object(
+    'attempt_id', a.id,
+    'student_id', a.student_id,
+    'lab_id', a.lab_id,
+    'lab_version', a.lab_version,
+    'mode', a.mode,
+    'status', a.status,
+    'started_at', a.started_at,
+    'last_saved_at', a.last_saved_at,
+    'ended_at', a.ended_at,
+    'revision', a.revision,
+    'last_event_seq', a.last_event_seq,
+    'trials', a.trials,
+    'answers', a.answers,
+    'resume_state', a.resume_state,
+    'events', coalesce((
+      select jsonb_agg(jsonb_build_object(
+               'seq', e.seq, 'at', e.client_at, 'received_at', e.received_at, 'type', e.type, 'detail', e.detail)
+             order by e.seq)
+      from public.lab_attempt_events e where e.attempt_id = a.id), '[]'::jsonb),
+    'sim', case when p_sim then
+      case when a.lab_id = 'unlabeled-jar' then (
+        select jsonb_build_object('jar', j.jar, 'powder_g', j.powder_g, 'base_g', j.base_g)
+        from private.jar_secrets j where j.attempt_id = a.id)
+      when a.lab_id = 'density' then (
+        select jsonb_build_object('start_water_ml', d.start_water_ml, 'samples', d.samples)
+        from private.density_secrets d where d.attempt_id = a.id)
+      else (
+        select jsonb_build_object('c', s.concentration_m) from public.lab_attempt_secrets s where s.attempt_id = a.id)
+      end end,
+    'unknown', case when p_unknown then
+      case when a.lab_id = 'unlabeled-jar' then (
+        select jsonb_build_object('jar', j.jar, 'powder_g', j.powder_g, 'base_g', j.base_g)
+        from private.jar_secrets j where j.attempt_id = a.id)
+      when a.lab_id = 'density' then (
+        select jsonb_build_object('metal', d.metal)
+        from private.density_secrets d where d.attempt_id = a.id)
+      else (
+        select jsonb_build_object('concentration_m', s.concentration_m, 'seed', s.seed)
+        from public.lab_attempt_secrets s where s.attempt_id = a.id)
+      end end,
+    'score', (
+      select jsonb_build_object('scoring_version', sc.scoring_version, 'total', sc.total, 'areas', sc.areas, 'scored_at', sc.scored_at)
+      from public.lab_attempt_scores sc where sc.attempt_id = a.id)
+  ) || case when a.lab_id like 'lesson-%' then jsonb_build_object('lesson', jsonb_build_object(
+    'draw', (
+      select count(*) from public.lab_attempts b
+       where b.student_id = a.student_id and b.lab_id = a.lab_id and (b.started_at, b.id) < (a.started_at, a.id)),
+    'answers', coalesce((
+      select jsonb_agg(jsonb_build_object('number', l.number, 'question', l.question, 'answer', l.answer, 'at', l.answered_at) order by l.number)
+        from public.lesson_answers l where l.attempt_id = a.id), '[]'::jsonb)
+  )) else '{}'::jsonb end
+  || case when private.lab_is_read(a.lab_id) then jsonb_build_object('reading', (
+    select jsonb_build_object('points', r.points, 'note', r.note, 'read_at', r.read_at, 'version', r.version)
+      from public.lab_readings r where r.attempt_id = a.id)) else '{}'::jsonb end
+  from public.lab_attempts a where a.id = p_attempt_id;
+$function$;
+
+-- As before, with the jar drawn.
+CREATE OR REPLACE FUNCTION public.start_lab_attempt(p_lab_id text, p_lab_version text, p_mode lab_mode, p_start_new boolean DEFAULT false, p_assignment_id uuid DEFAULT NULL::uuid)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+declare
+  v_uid uuid := private.require_role('student');
+  v_attempt public.lab_attempts;
+  v_class uuid;
+  v_draw jsonb;
+begin
+  if not coalesce(private.lab_is_available(p_lab_id), false) then
+    raise exception 'mastery_lab: unknown lab' using errcode = '22023';
+  end if;
+  if p_mode is null or p_lab_version is null or p_lab_version !~ '^[0-9]{1,4}\.[0-9]{1,4}\.[0-9]{1,4}$' then
+    raise exception 'mastery_lab: invalid lab attempt' using errcode = '22023';
+  end if;
+
+  if p_assignment_id is not null then
+    select la.class_id into v_class
+      from public.lab_assignments la
+      join public.classes c on c.id = la.class_id
+      join public.activities act on act.id = la.activity_id
+      join public.class_enrollments e on e.class_id = la.class_id and e.student_id = v_uid and e.status = 'active'
+     where la.id = p_assignment_id
+       and la.archived_at is null and c.archived_at is null and act.archived_at is null
+       and private.open_to(la.id, v_uid, la.opens_at);
+    if v_class is null then
+      perform private.deny();
+    end if;
+    if p_lab_id is distinct from (select la.lab_id from public.lab_assignments la where la.id = p_assignment_id) then
+      raise exception 'mastery_lab: that assignment is a different lab' using errcode = '22023';
+    end if;
+    if private.is_excused('lab', p_assignment_id, v_uid) then
+      raise exception 'mastery_lab: your teacher excused you from this, so there''s nothing to hand in' using errcode = '55000';
+    end if;
+    if p_mode <> 'guided' then
+      raise exception 'mastery_lab: an assigned lab is done in guided mode' using errcode = '22023';
+    end if;
+  end if;
+
+  -- One start at a time per student, lab, mode and assignment (two tabs
+  -- pressing Enter together).
+  perform pg_advisory_xact_lock(hashtextextended(
+    'mastery_lab:lab:' || v_uid::text || ':' || p_lab_id || ':' || p_mode::text
+      || ':' || coalesce(p_assignment_id::text, 'free'), 0));
+
+  select * into v_attempt from public.lab_attempts a
+   where a.student_id = v_uid and a.lab_id = p_lab_id and a.mode = p_mode and a.status = 'in_progress'
+     and a.assignment_id is not distinct from p_assignment_id
+   for update;
+  if found and not coalesce(p_start_new, false) then
+    return private.lab_attempt_payload(v_attempt.id, true, false);
+  end if;
+  if found then
+    update public.lab_attempts a set status = 'abandoned', ended_at = clock_timestamp() where a.id = v_attempt.id;
+  end if;
+
+  insert into public.lab_attempts (student_id, lab_id, lab_version, mode, assignment_id, class_id)
+  values (v_uid, p_lab_id, p_lab_version, p_mode, p_assignment_id, v_class)
+  returning * into v_attempt;
+  if p_lab_id = 'density' then
+    v_draw := private.density_draw();
+    insert into private.density_secrets (attempt_id, student_id, metal, samples, start_water_ml)
+    values (v_attempt.id, v_uid, v_draw ->> 'metal', v_draw -> 'samples', (v_draw ->> 'start_water_ml')::numeric);
+  elsif p_lab_id = 'unlabeled-jar' then
+    -- One draw at a time: two assignments opened together don't get the same jar.
+    perform pg_advisory_xact_lock(hashtextextended('mastery_lab:jar:' || v_uid::text, 0));
+    v_draw := private.jar_draw(v_uid);
+    insert into private.jar_secrets (attempt_id, student_id, jar, powder_g, base_g)
+    values (v_attempt.id, v_uid, v_draw ->> 'jar', (v_draw ->> 'powder_g')::numeric, (v_draw ->> 'base_g')::numeric);
+  elsif p_lab_id not like 'lesson-%' then
+    insert into public.lab_attempt_secrets (attempt_id, student_id, concentration_m, seed)
+    values (v_attempt.id, v_uid, private.titration_unknown(), floor(random() * 4294967296)::bigint);
+  end if;
+  return private.lab_attempt_payload(v_attempt.id, true, false);
+end;
+$function$;
+
+-- As before, but not for a lab a teacher reads: save_lab_reading stores its score.
+CREATE OR REPLACE FUNCTION public.record_lab_score(p_attempt_id uuid, p_scoring_version text, p_score_text text, p_key_id integer, p_signature text)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+declare
+  v_uid uuid := private.require_user();
+  v_attempt public.lab_attempts;
+  v_secret bytea;
+  v_score jsonb;
+begin
+  select * into v_attempt from public.lab_attempts a
+   where a.id = p_attempt_id
+   for update;
+  if not found or (v_attempt.student_id <> v_uid and not private.teaches_student(v_attempt.student_id)) then
+    perform private.deny();
+  end if;
+  if v_attempt.mode <> 'guided' or v_attempt.status <> 'handed_in' then
+    raise exception 'mastery_lab: only a handed-in guided lab attempt is scored' using errcode = '55000';
+  end if;
+  if private.lab_is_read(v_attempt.lab_id) then
+    raise exception 'mastery_lab: a teacher reads this lab before it has a score' using errcode = '55000';
+  end if;
+  if exists (select 1 from public.lab_attempt_scores sc where sc.attempt_id = p_attempt_id) then
+    return private.lab_attempt_payload(p_attempt_id, false, true) -> 'score';
+  end if;
+
+  select k.secret into v_secret from private.lab_signing_keys k where k.id = p_key_id and k.retired_at is null;
+  if v_secret is null
+     or p_scoring_version is null or p_score_text is null or p_signature is null
+     or p_signature is distinct from encode(extensions.hmac(
+          convert_to(p_attempt_id::text || ':' || p_scoring_version || ':' || p_score_text, 'UTF8'),
+          v_secret, 'sha256'), 'hex') then
+    raise exception 'mastery_lab: invalid score signature' using errcode = '42501';
+  end if;
+
+  v_score := p_score_text::jsonb;
+  insert into public.lab_attempt_scores (attempt_id, student_id, scoring_version, total, areas, key_id)
+  values (p_attempt_id, v_attempt.student_id, p_scoring_version, (v_score ->> 'total')::numeric, v_score -> 'areas', p_key_id);
+  return private.lab_attempt_payload(p_attempt_id, false, true) -> 'score';
+end;
+$function$;
+
+
+-- -----------------------------------------------------------------------------
+-- 5. Needs grading
+-- -----------------------------------------------------------------------------
+
+-- The proofs waiting for this teacher, in every class they teach or share:
+-- one row for each attempt. Kept in one place, so the count and the pages
+-- where they're read always agree.
+create function private.proofs_waiting(p_uid uuid)
+returns table (attempt_id uuid, student_id uuid, class_id uuid, activity_id uuid, lab_id text, late boolean, again boolean, handed_in_at timestamptz)
+language sql
+stable
+set search_path = ''
+as $$
+  select lt.id, lt.student_id, la.class_id, la.activity_id, la.lab_id,
+         la.graded and lt.ended_at > d.due_at,
+         exists (select 1 from public.lab_attempts o join public.lab_readings r on r.attempt_id = o.id
+                  where o.assignment_id = lt.assignment_id and o.student_id = lt.student_id and o.started_at < lt.started_at),
+         lt.ended_at
+    from public.lab_assignments la
+    join public.classes c on c.id = la.class_id and c.archived_at is null
+    join public.courses co on co.id = c.course_id and co.archived_at is null and co.closed_at is null
+                          and co.school_year = private.current_school_year()
+    join public.activities act on act.id = la.activity_id and act.archived_at is null
+    join public.lab_attempts lt on lt.assignment_id = la.id and lt.status = 'handed_in'
+    join public.class_enrollments e on e.class_id = la.class_id and e.student_id = lt.student_id and e.status = 'active'
+    left join public.lab_student_deadlines sd on sd.lab_assignment_id = la.id and sd.student_id = lt.student_id
+    cross join lateral (select greatest(la.due_at, coalesce(sd.due_at, la.due_at)) as due_at) d
+   where private.lab_is_read(la.lab_id)
+     and (la.teacher_id = p_uid and not coalesce(la.class_id = any (private.given_away_class_ids()), false) or la.class_id = any (private.shared_class_ids()))
+     and la.archived_at is null
+     -- Graded on completion: handing it in is the grade, so nothing waits.
+     and not la.completion
+     and not exists (select 1 from public.lab_readings r where r.attempt_id = lt.id)
+     and private.is_given(la.id, lt.student_id)
+     and not exists (select 1 from public.excused_work ew where la.graded and ew.activity_id = act.id and ew.student_id = lt.student_id)
+     and not exists (select 1 from public.test_students ts where ts.student_id = lt.student_id)
+     -- In the period while the work was open, as in lab_gradebook_cells.
+     and exists (
+       select 1 from public.class_enrollment_events ev
+        where ev.class_id = la.class_id and ev.student_id = lt.student_id
+          and ev.event in ('joined', 'restored')
+          and ev.occurred_at <= coalesce(case when la.graded then d.due_at end, 'infinity'::timestamptz)
+          and coalesce((select rm.occurred_at from public.class_enrollment_events rm
+                         where rm.class_id = ev.class_id and rm.student_id = ev.student_id
+                           and rm.event = 'removed' and rm.id > ev.id
+                         order by rm.id limit 1), 'infinity'::timestamptz) >= la.opens_at);
+$$;
+revoke all on function private.proofs_waiting(uuid) from public, anon, authenticated, service_role;
+
+-- One lab's, the one waiting longest first: "Read the proofs" and "Save and
+-- next" (app/(app)/classes/[id]/labs/[activityId]/proofs).
+create function public.proofs_to_read(p_activity_id uuid)
+returns table (attempt_id uuid, class_id uuid)
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+declare
+  v_uid uuid := private.require_role('teacher');
+begin
+  return query
+    select w.attempt_id, w.class_id from private.proofs_waiting(v_uid) w
+     where w.activity_id = p_activity_id order by w.handed_in_at, w.attempt_id;
+end;
+$$;
+revoke all on function public.proofs_to_read(uuid) from public, anon, authenticated, service_role;
+grant execute on function public.proofs_to_read(uuid) to authenticated;
+
+-- As before, with labs waiting to be read.
+CREATE OR REPLACE FUNCTION public.work_to_grade()
+ RETURNS TABLE(course_id uuid, class_id uuid, period text, course_name text, hand_in_id uuid, assessment_id uuid, activity_id uuid, title text, waiting integer, late integer, again integer, oldest_at timestamp with time zone, handed_in_at timestamp with time zone[])
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+declare
+  v_uid uuid := private.require_role('teacher');
+begin
+  return query
+    select co.id, c.id, coalesce(nullif(btrim(c.section), ''), c.name), co.name, h.id, null::uuid, act.id, h.title,
+           count(distinct coalesce(v.source_version_id, v.id))::int,
+           (count(distinct coalesce(v.source_version_id, v.id)) filter (where v.late))::int,
+           -- Graded before, then handed in again.
+           (count(distinct coalesce(v.source_version_id, v.id)) filter (where exists (
+              select 1 from public.hand_in_versions o
+                join public.hand_in_grades g on g.version_id = o.id and (g.total is not null or g.graded_at is not null)
+               where o.assignment_id = v.assignment_id and o.student_id = v.student_id and o.version < v.version)))::int,
+           min(v.handed_in_at),
+           array_agg(distinct v.handed_in_at order by v.handed_in_at desc)
+      from public.hand_in_assignments ha
+      join public.classes c on c.id = ha.class_id and c.archived_at is null
+      join public.courses co on co.id = c.course_id and co.archived_at is null and co.closed_at is null
+                            and co.school_year = private.current_school_year()
+      join public.hand_ins h on h.id = ha.hand_in_id and h.archived_at is null
+      join public.activities act on act.hand_in_id = h.id
+      join public.hand_in_versions v on v.assignment_id = ha.id
+      join public.class_enrollments e on e.class_id = ha.class_id and e.student_id = v.student_id and e.status = 'active'
+     where (ha.teacher_id = v_uid and not coalesce(ha.class_id = any ((select private.given_away_class_ids())::uuid[]), false) or ha.class_id = any (private.shared_class_ids()))
+       and ha.archived_at is null
+       -- The newest version, not graded yet, or to grade again with a new rubric.
+       and not exists (select 1 from public.hand_in_versions n
+                        where n.assignment_id = v.assignment_id and n.student_id = v.student_id and n.version > v.version)
+       and not exists (select 1 from public.hand_in_grades g where g.version_id = v.id and (g.total is not null or g.graded_at is not null) and g.regrade is null)
+       and private.is_given(ha.id, v.student_id)
+       and not exists (select 1 from public.excused_work ew where ew.activity_id = act.id and ew.student_id = v.student_id)
+       and not exists (select 1 from public.test_students ts where ts.student_id = v.student_id)
+       -- In the period while the work was open, as in hand_in_gradebook_cells (the grader lists the same students).
+       and exists (
+         select 1 from public.class_enrollment_events ev
+          where ev.class_id = ha.class_id and ev.student_id = v.student_id
+            and ev.event in ('joined', 'restored')
+            and ev.occurred_at <= coalesce(private.hand_in_due_at(ha.id, v.student_id), 'infinity'::timestamptz)
+            and coalesce((select rm.occurred_at from public.class_enrollment_events rm
+                           where rm.class_id = ev.class_id and rm.student_id = ev.student_id
+                             and rm.event = 'removed' and rm.id > ev.id
+                           order by rm.id limit 1), 'infinity'::timestamptz) >= ha.opens_at)
+     group by co.id, c.id, h.id, act.id
+    union all
+    select co.id, c.id, coalesce(nullif(btrim(c.section), ''), c.name), co.name, null::uuid, t.id, act.id, t.title,
+           count(distinct at.student_id)::int, 0, 0, min(at.submitted_at),
+           array_agg(at.submitted_at order by at.submitted_at desc)
+      from public.assessment_attempt_scores sc
+      join public.assessment_attempts at on at.id = sc.attempt_id and (at.teacher_id = v_uid and not coalesce(at.class_id = any ((select private.given_away_class_ids())::uuid[]), false) or at.class_id = any (private.shared_class_ids()))
+      join public.assessment_assignments aa on aa.id = at.assignment_id and aa.archived_at is null
+      join public.assessments t on t.id = aa.assessment_id and t.archived_at is null
+      join public.activities act on act.assessment_id = t.id
+      join public.classes c on c.id = aa.class_id and c.archived_at is null
+      join public.courses co on co.id = c.course_id and co.archived_at is null and co.closed_at is null
+                            and co.school_year = private.current_school_year()
+      join public.class_enrollments e on e.class_id = aa.class_id and e.student_id = at.student_id and e.status = 'active'
+     where sc.to_grade > 0
+       and private.attempt_to_grade(at.id)
+       and private.is_given(aa.id, at.student_id)
+       and not exists (select 1 from public.excused_work ew where ew.activity_id = act.id and ew.student_id = at.student_id)
+       and not exists (select 1 from public.test_students ts where ts.student_id = at.student_id)
+     group by co.id, c.id, t.id, act.id
+    union all
+    -- A lab whose proof a teacher reads: neither a hand-in nor an assessment.
+    select co.id, c.id, coalesce(nullif(btrim(c.section), ''), c.name), co.name, null::uuid, null::uuid, w.activity_id,
+           -- Its id: the app knows its name (lib/labs/registry.ts).
+           w.lab_id,
+           count(distinct w.student_id)::int,
+           (count(distinct w.student_id) filter (where w.late))::int,
+           -- Read before, then handed in again.
+           (count(distinct w.student_id) filter (where w.again))::int,
+           min(w.handed_in_at),
+           array_agg(w.handed_in_at order by w.handed_in_at desc)
+      from private.proofs_waiting(v_uid) w
+      join public.classes c on c.id = w.class_id
+      join public.courses co on co.id = c.course_id
+     group by co.id, c.id, w.lab_id, w.activity_id
+     order by 12, 2, 5, 6;
+end;
+$function$;
+
+
+-- -----------------------------------------------------------------------------
+-- 6. A redo waiting to be read doesn't take a read score out of the grade
+-- -----------------------------------------------------------------------------
+
+-- For a lab a teacher reads, a handed-in attempt with no score is pending only
+-- while there's no score to count: a redo can wait for days (any other lab's
+-- score is stored within seconds). It still waits in Needs grading, and the
+-- better score counts once it's read.
+-- Each view is changed where it stands, so whatever else it has learned since
+-- (co-teachers, past classes) comes along.
+do $$
+declare
+  v_view  text;
+  v_read  text;
+  v_due   text;
+  v_late  text;
+  v_def   text;
+  v_new   text;
+  v_name  text;
+  v_when  text;
+  v_line  text;
+begin
+  -- The names have to print the same way, whatever the connection's path.
+  perform set_config('search_path', '', true);
+  foreach v_view in array array['lab_gradebook_cells', 'my_lab_assignments'] loop
+    if v_view = 'lab_gradebook_cells' then
+      v_read := 'private.lab_is_read(cells.lab_id)';
+      v_due := '((cells.effective_due_at IS NULL) OR (lt.ended_at <= cells.effective_due_at))';
+      v_late := '(lt.ended_at > cells.effective_due_at)';
+    else
+      v_read := 'private.lab_is_read(mine.lab_id)';
+      v_due := '((NOT mine.graded) OR (lt.ended_at <= mine.effective_due_at))';
+      v_late := 'mine.graded AND (lt.ended_at > mine.effective_due_at)';
+    end if;
+    v_def := rtrim(pg_get_viewdef(format('public.%I', v_view)::regclass), ';');
+    foreach v_name in array array['pending_by_due', 'pending_after_due'] loop
+      v_when := case when v_name = 'pending_by_due' then v_due else v_late end;
+      v_line := format('(count(*) FILTER (WHERE ((lt.status = ''handed_in''::public.lab_attempt_status) AND (s.attempt_id IS NULL) AND %s)))::integer', v_when);
+      v_new := replace(v_def, v_line || ' AS ' || v_name, format('case when %s and max(s.total)%s is not null then 0 else %s end AS %s',
+        v_read, case when v_name = 'pending_by_due' then format(' filter (where %s)', v_due) else '' end, v_line, v_name));
+      if v_new = v_def then
+        raise exception 'the view % no longer counts % this way', v_view, v_name;
+      end if;
+      v_def := v_new;
+    end loop;
+    execute format('create or replace view public.%I with (security_invoker = true) as %s', v_view, v_def);
+  end loop;
+end;
+$$;

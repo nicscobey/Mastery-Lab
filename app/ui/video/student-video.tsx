@@ -257,7 +257,7 @@ export function StudentVideo({ video, questions, now, back, ended = false }: { /
         </button>
       )}
 
-      <div className={open ? "grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_24rem]" : undefined}>
+      <div className={open ? "grid items-start grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_24rem]" : undefined}>
         <VideoPlayer
           ref={player}
           video={video}

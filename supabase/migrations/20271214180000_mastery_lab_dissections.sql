@@ -1,11 +1,13 @@
 -- =============================================================================
 -- The dissection table's labs (docs/labs/dissection-lab.md)
 -- =============================================================================
---   1. Three labs can be added and started: the abs, the upper arm and the
---      forearm. A later region adds its id to this list.
+--   1. Five labs can be added and started: the abs, the upper arm, the forearm,
+--      the thigh and the lower leg. A later region adds its id to this list.
 --   2. A dissection has no hidden value to draw, as for lessons.
 --
 -- No table changes, and nothing about other labs' attempts or scores.
+-- Both functions here build on 20271214170000 (the investigation lab), so that
+-- migration comes first.
 -- Deploy order: this migration first, then the app.
 -- =============================================================================
 
@@ -16,12 +18,12 @@ immutable
 set search_path = ''
 as $$
   select p_lab_id in (
-    'titration', 'lesson-mole-ratios', 'lesson-balancing-equations',
+    'titration', 'unlabeled-jar', 'lesson-mole-ratios', 'lesson-balancing-equations',
     'dissection-abs', 'dissection-arm', 'dissection-forearm', 'dissection-thigh', 'dissection-leg'
   );
 $$;
 
--- As 20271210120000 (lessons), except that a dissection has no unknown to draw either.
+-- As 20271214170000 (the unlabeled jar), except that a dissection has no unknown to draw either.
 CREATE OR REPLACE FUNCTION public.start_lab_attempt(p_lab_id text, p_lab_version text, p_mode lab_mode, p_start_new boolean DEFAULT false, p_assignment_id uuid DEFAULT NULL::uuid)
  RETURNS jsonb
  LANGUAGE plpgsql
@@ -88,6 +90,12 @@ begin
     v_draw := private.density_draw();
     insert into private.density_secrets (attempt_id, student_id, metal, samples, start_water_ml)
     values (v_attempt.id, v_uid, v_draw ->> 'metal', v_draw -> 'samples', (v_draw ->> 'start_water_ml')::numeric);
+  elsif p_lab_id = 'unlabeled-jar' then
+    -- One draw at a time: two assignments opened together don't get the same jar.
+    perform pg_advisory_xact_lock(hashtextextended('mastery_lab:jar:' || v_uid::text, 0));
+    v_draw := private.jar_draw(v_uid);
+    insert into private.jar_secrets (attempt_id, student_id, jar, powder_g, base_g)
+    values (v_attempt.id, v_uid, v_draw ->> 'jar', (v_draw ->> 'powder_g')::numeric, (v_draw ->> 'base_g')::numeric);
   elsif p_lab_id not like 'lesson-%' and p_lab_id not like 'dissection-%' then
     insert into public.lab_attempt_secrets (attempt_id, student_id, concentration_m, seed)
     values (v_attempt.id, v_uid, private.titration_unknown(), floor(random() * 4294967296)::bigint);

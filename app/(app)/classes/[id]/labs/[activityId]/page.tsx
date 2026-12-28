@@ -29,7 +29,8 @@ import { getClassLab, type ClassLabDetail, type LabPeriodRow, type LabResultRow 
 import { formatScore, labCountsText, labPeriodCounts, labStatusText, scorePending } from "@/lib/lab-grades";
 import { removeLabActivity, setLabActivityArchived, setLabAssignmentArchived } from "@/lib/lab-actions";
 import { labRunHref, labSourceLine, reportHref } from "@/lib/labs/registry";
-import { labActivityPath, studentPath } from "@/lib/paths";
+import { isReadLab } from "@/lib/labs/read";
+import { labActivityPath, labProofsPath, studentPath } from "@/lib/paths";
 import { getItemGrading } from "@/lib/class-grade-data";
 import { getCourseDefaults } from "@/lib/gradebook-data";
 import { getItemSemester } from "@/lib/semester-data";
@@ -86,9 +87,8 @@ async function ClassLab({ courseId, activityId, periodId, tab: asked }: { course
   return (
     <ToastProvider>
       <PageTop>
-        <ClassCrumbs content={content} unitId={lab.unitId} item={{ id: lab.activityId, refId: lab.activityId, kind: "lab", title: name }} archived={lab.archived} here={name} />
-
-        <div className="mt-4 flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+        <ClassCrumbs content={content} unitId={lab.unitId} item={{ id: lab.activityId, refId: lab.activityId, kind: "lab", title: name }} archived={lab.archived} />
+        <div className="mt-1 flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-3">
               <KindTag kind={what} />
@@ -197,7 +197,7 @@ async function ClassLab({ courseId, activityId, periodId, tab: asked }: { course
         </Card>
         </EditorsOnly>
         <WhoProvider kind="lab" title={name} data={whoData}>
-          <Card title="Periods" description={lesson ? "Each period has its own dates." : "Each period has its own dates. Students do an assigned lab in Guided mode."}>
+          <Card title="Periods" description={lesson ? "Each period has its own dates." : isReadLab(lab.labId) ? "Each period has its own dates. You read each student’s proof before their score goes in Grades." : "Each period has its own dates. Students do an assigned lab in Guided mode."}>
             <ul className="divide-y divide-slate-100">
               {periods.map((row) => (
                 <PeriodRow key={row.period.id} courseId={courseId} detail={detail} row={row} selected={selected?.period.id === row.period.id} needsCategory={needsCategory} />
@@ -332,7 +332,17 @@ function Results({ courseId, detail, row }: { courseId: string; detail: ClassLab
   const active = detail.results.filter((r) => !r.removed);
   const counts = labPeriodCounts(active.map((r) => ({ status: r.status, inProgress: r.inProgress, bestPct: r.bestPct })));
   return (
-    <Card title={`${row.period.label} results`} description={labCountsText(counts)}>
+    <Card
+      title={`${row.period.label} results`}
+      description={labCountsText(counts)}
+      action={
+        isReadLab(detail.lab.labId) && active.some((r) => scorePending(r.status)) ? (
+          <Link href={labProofsPath(courseId, detail.lab.activityId, row.period.id)} className={secondaryButtonClass} data-testid="read-proofs">
+            Read the proofs
+          </Link>
+        ) : undefined
+      }
+    >
       {detail.results.length === 0 ? (
         <p className="px-5 py-4 text-sm text-slate-500">No students in {row.period.label} yet.</p>
       ) : (
@@ -389,7 +399,7 @@ function ResultRow({
         {r.removed && <span className="ml-2 text-xs font-normal text-slate-500">Removed</span>}
       </td>
       <td className={`px-3 py-2.5 ${r.status === "missing" ? "font-semibold text-red-800" : r.status === "late" ? "font-semibold text-amber-800" : ""}`}>
-        {labStatusText(r.status)}
+        {labStatusText(r.status, false, isReadLab(detail.lab.labId))}
         {r.status === "late" && !r.removed && (
           <EditorsOnly>
             <AcceptLateWork courseId={courseId} labAssignmentId={labAssignmentId} studentId={r.studentId} name={r.name} />
@@ -439,7 +449,7 @@ function ResultRow({
           )}
           {r.reportAttemptId && (
             <Link href={reportHref(detail.lab.labId, r.reportAttemptId)} className="font-medium whitespace-nowrap text-brand-700 hover:text-brand-900">
-              View report
+              {isReadLab(detail.lab.labId) && scorePending(r.status) ? "Read the proof" : "View report"}
             </Link>
           )}
           <EditorsOnly>

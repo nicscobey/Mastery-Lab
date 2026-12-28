@@ -135,6 +135,7 @@ test("5. it couldn't open: the page says so and stays as it was", async ({ page 
   await expect(page).toHaveURL(new RegExp(`/classes/${c.courseId}/units$`));
   await expect(page.getByTestId("student-view")).toHaveCount(0);
   await page.unroute("**/api/student-view");
+  await page.getByRole("button", { name: "OK" }).click();
   await page.getByTestId("see-as-student").click();
   await expect(bar(page)).toBeVisible();
 });

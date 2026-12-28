@@ -224,9 +224,14 @@ const RPCS = [
   'admin_set_meets', 'admin_start_list', 'admin_years', 'ask_to_change_grade',
   'class_copy_choices', 'my_class_years', 'close_school_year', 'copy_class', 'reopen_closed_class',
   'reopen_school_year', 'save_school_year', 'show_questions_after_close', 'show_test_questions_after_close',
-  'undo_class_copy', 'undo_library_practice', 'library_practice_content', 'add_library_check', 'undo_library_check', 'library_check_content', 'my_class_grades', 'observed_class_years',
+  'undo_class_copy', 'undo_library_practice', 'library_practice_content', 'add_library_check', 'undo_library_check', 'library_check_content',
+  'add_library_test', 'undo_library_test', 'library_test_content', 'draw_library_question', 'swap_library_question', 'confirm_library_questions', 'my_class_grades', 'observed_class_years',
   // Lessons: an answer to one of the six questions, or what they wrote after them.
   'answer_lesson_question',
+  // Attendance and conduct (docs/attendance-conduct-design.md).
+  'student_record', 'student_missed_days', 'invite_observers', 'set_observer_relation', 'set_invited_relation', 'office_observer_relations',
+  // A lab's written proof, read by a teacher.
+  'proofs_to_read', 'save_lab_reading',
 ].sort();
 // The daily calendar sync has no session: anon, and each refuses without the sync key.
 // The hand-in phone (H2) has no session either: each refuses without a live code.
@@ -307,6 +312,8 @@ const VIEW_HELPERS = [
   'test_attempts_allowed', 'test_attempts_used', 'test_counted_score',
   // Step 9: when a practice grade locks, and the score it locked at.
   'practice_lock_at', 'practice_pct_at_lock',
+  // Labs a teacher reads: a redo waiting to be read leaves the score in the grade.
+  'lab_is_read',
   // A practice's % over time, with work carried from another period.
   'practice_steps',
   // Hand-ins: a student's own due time and last time to hand in.
@@ -333,10 +340,10 @@ after(async () => {
   await s.close();
 });
 
-test('187 tables, all with RLS enabled', async () => {
+test('192 tables, all with RLS enabled', async () => {
   const rows = await s.query(`select c.relname, c.relrowsecurity from pg_class c
     join pg_namespace n on n.oid = c.relnamespace where n.nspname = 'public' and c.relkind = 'r'`);
-  assert.equal(rows.length, 187);
+  assert.equal(rows.length, 192);
   assert.deepEqual(rows.filter((r) => !r.relrowsecurity).map((r) => r.relname), []);
 });
 
@@ -351,10 +358,10 @@ test('RLS policies are SELECT-only and cover every table except the two wrong-co
   assert.deepEqual(uncovered.map((r) => r.relname), ['enrollment_code_attempts', 'hand_in_code_guesses', 'hand_in_score_log', 'work_who_next']);
 });
 
-test('authenticated: SELECT on 168 tables (not calendar_feeds, parent_family_codes or work_who_next) + teacher_invitations without code_hash; no other table privilege', async () => {
+test('authenticated: SELECT on 169 tables (not calendar_feeds, parent_family_codes or work_who_next) + teacher_invitations without code_hash; no other table privilege', async () => {
   const full = await s.query(`select c.relname from pg_class c join pg_namespace n on n.oid = c.relnamespace
     where n.nspname = 'public' and c.relkind = 'r' and has_table_privilege('authenticated', c.oid, 'SELECT')`);
-  assert.equal(full.length, 168);
+  assert.equal(full.length, 169);
   assert.ok(!full.some((r) => ['calendar_feeds', 'enrollment_code_attempts', 'parent_family_codes', 'teacher_invitations'].includes(r.relname)));
   const cols = await s.query(`select column_name from information_schema.column_privileges
     where grantee = 'authenticated' and table_schema = 'public' and table_name = 'teacher_invitations'
@@ -391,7 +398,7 @@ test('anon and service_role: no table, column, sequence or private-schema access
   }
 });
 
-test('authenticated can execute exactly the 572 RPCs, 70 RLS helpers and 18 view helpers; no function is executable by PUBLIC', async () => {
+test('authenticated can execute exactly the 580 RPCs, 70 RLS helpers and 19 view helpers; no function is executable by PUBLIC', async () => {
   const rows = await s.query(`select n.nspname, p.proname from pg_proc p join pg_namespace n on n.oid = p.pronamespace
     where n.nspname in ('public', 'private') and has_function_privilege('authenticated', p.oid, 'EXECUTE')
     order by 1, 2`);

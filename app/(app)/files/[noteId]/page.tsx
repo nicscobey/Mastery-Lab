@@ -1,12 +1,14 @@
+import { ItemStrip } from "@/app/ui/class-strip-for";
+import { ClassStripPlace } from "@/app/ui/class-strip";
+import { WayBack } from "@/app/ui/way";
 import { PageTop, PageSkeleton } from "@/app/ui/page-top";
 import type { Metadata } from "next";
-import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { FileView } from "@/app/ui/file-view";
 import { ItemSteps, UnitBackLink } from "@/app/ui/student-item-steps";
 import { requireUser } from "@/lib/auth";
-import { classUnitsPath, classWorkPath } from "@/lib/paths";
+import { classUnitsPath } from "@/lib/paths";
 import { fileKindText, fileSizeText } from "@/lib/rich-render";
 import { getUnitFileToOpen } from "@/lib/unit-files-data";
 
@@ -20,13 +22,18 @@ export const metadata: Metadata = {
 // whether students can see it yet.
 export default function UnitFilePage({ params }: PageProps<"/files/[noteId]">) {
   return (
-    <main className="mx-auto max-w-5xl px-4 pb-8 sm:px-6 lg:px-10 lg:pb-10">
-      <Suspense fallback={<PageSkeleton />}>
-        {params.then(({ noteId }) => (
-          <OpenFile noteId={noteId} />
-        ))}
-      </Suspense>
-    </main>
+    <>
+      <Suspense fallback={<ClassStripPlace />}>{params.then(({ noteId }) => (
+        <ItemStrip kind="file" id={noteId} />
+      ))}</Suspense>
+      <main className="mx-auto max-w-5xl px-4 pb-8 sm:px-6 lg:px-10 lg:pb-10">
+        <Suspense fallback={<PageSkeleton />}>
+          {params.then(({ noteId }) => (
+            <OpenFile noteId={noteId} />
+          ))}
+        </Suspense>
+      </main>
+    </>
   );
 }
 
@@ -34,26 +41,14 @@ async function OpenFile({ noteId }: { noteId: string }) {
   const user = await requireUser();
   const f = await getUnitFileToOpen(noteId, user);
   if (!f) notFound();
-  const back = f.isTeacher ? classUnitsPath(f.courseId) : classWorkPath(f.courseId);
 
   return (
     <article className="space-y-5" data-testid="unit-file">
       <PageTop>
         <header className="space-y-1">
           {f.isTeacher ? (
-            <nav aria-label="Breadcrumb" className="text-sm text-slate-600">
-              <Link href={back} className="font-medium hover:text-slate-900">
-                ← {f.courseName ?? "Back to the class"}
-              </Link>
-              {f.unitTitle && (
-                <>
-                  <span aria-hidden> / </span>
-                  <span>{f.unitTitle}</span>
-                </>
-              )}
-            </nav>
+            <WayBack href={classUnitsPath(f.courseId)} label={f.unitTitle ?? "Units"} />
           ) : (
-            // A student: "‹ Unit" back to the class page with this unit open (U4).
             <UnitBackLink here={{ kind: "file", id: noteId }} />
           )}
           <h1

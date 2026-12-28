@@ -1,3 +1,4 @@
+import { WayBack } from "@/app/ui/way";
 import { EditorsOnly } from "@/app/ui/class-role";
 import { OnlyTestStudent } from "@/app/ui/only-test-student";
 import { SeeAsStudent } from "@/app/ui/see-as-student";
@@ -18,14 +19,7 @@ import { SHEETS } from "@/lib/reference-sheets/registry";
 import { secondaryButtonClass } from "@/app/ui/form-styles";
 import { requireClassTeacher } from "@/lib/class-access";
 import { getClassWork } from "@/lib/class-content";
-import {
-  classPath,
-  classUnitsPath,
-  classStudentsPath,
-  practicePath,
-  practicePeriodPath,
-  practicePreviewPath,
-} from "@/lib/paths";
+import { classStudentsPath, practicePath, practicePeriodPath, practicePreviewPath } from "@/lib/paths";
 import { findClassAssignment, getAssignment, getAssignments, practiceClassOf } from "@/lib/reviews";
 import { getAssignmentStudents } from "@/lib/dashboard";
 import { getGradebook } from "@/lib/grading";
@@ -80,31 +74,15 @@ async function ClassReview({ courseId, reviewId, classId }: { courseId: string; 
   const className = a.classSection ? `${a.className} · ${a.classSection}` : a.className;
   const others = siblings.filter((s) => s.id !== a.id).sort((x, y) => x.className.localeCompare(y.className));
   if (!content) notFound();
-  const unitId = content.activities.find((x) => x.reviewId === reviewId)?.unitId ?? null;
-  const unit = content.units.find((u) => u.id === unitId);
   const period = a.classSection ?? a.className;
 
   return (
     <>
       <PageTop>
-        <nav aria-label="Breadcrumb" className="flex flex-wrap items-center gap-1.5 text-sm text-slate-600">
-          <Link href={classPath(courseId)} className="font-medium hover:text-slate-900">
-            {content.course.name}
-          </Link>
-          <span aria-hidden>/</span>
-          <Link href={classUnitsPath(courseId)} className="font-medium hover:text-slate-900">
-            {unit?.title ?? "No unit"}
-          </Link>
-          <span aria-hidden>/</span>
-          <Link href={practicePath(courseId, reviewId)} className="font-medium hover:text-slate-900">
-            {a.reviewTitle}
-          </Link>
-          <span aria-hidden>/</span>
-          <span className="text-slate-900">{period}</span>
-        </nav>
-        <div className="mt-2 flex flex-wrap items-center gap-3">
+        <WayBack href={practicePath(courseId, reviewId)} label={a.reviewTitle} />
+        <div className="flex flex-wrap items-center gap-3">
           <h1 className="page-title">
-            {a.reviewTitle} · {className}
+            {a.reviewTitle}: {period}
           </h1>
           <ModeBadge mode={a.mode} />
           {!a.live && <StatusBadge tone="slate">Closed</StatusBadge>}
@@ -119,7 +97,7 @@ async function ClassReview({ courseId, reviewId, classId }: { courseId: string; 
                 {" "}
                 · Other periods:{" "}
                 {others.map((o, i) => (
-                  <span key={o.id}>
+                  <span key={o.id} data-way="same">
                     {i > 0 && " · "}
                     <Link href={practicePeriodPath(courseId, o.reviewId, o.classId)} className="font-medium text-brand-700 hover:text-brand-800">
                       {o.classSection ?? o.className}

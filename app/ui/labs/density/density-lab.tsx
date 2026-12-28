@@ -34,7 +34,7 @@ import { picks, type PickItem } from "../shell/pick";
 import { measureChannel, channelWav } from "../shell/radio/radio";
 import { prepareSalty } from "../shell/salty/load";
 import { SaltyPanel } from "../shell/salty/salty-panel";
-import { LeaveDialog, SaveNote } from "../shell/save-note";
+import { LabSignIn, LeaveDialog, SaveNote } from "../shell/save-note";
 import { StartCard, type LabMode } from "../shell/start-card";
 import { preloadStage } from "../shell/stage/stage";
 import { StepJump } from "../shell/step-jump";
@@ -810,7 +810,7 @@ export default function DensityLab({ access }: { access: LabAccess }) {
           )}
           {view !== "overview" && <BackToBench onClick={() => goToView("overview")} next={backNext} />}
           <div className="absolute top-3 right-3 z-40 flex gap-2">
-            {started && <SaveNote note={saveNote} status={syncStatus} />}
+            {started && <SaveNote note={saveNote} status={syncStatus} onSignIn={saver.signIn.ask} />}
             {dev && (
               <button type="button" onClick={() => setPanelOpen((o) => !o)} className={secondaryButtonClass} data-testid="toggle-panel">
                 {panelOpen ? "Hide test panel" : "Test panel"}
@@ -944,7 +944,8 @@ export default function DensityLab({ access }: { access: LabAccess }) {
             </div>
           )}
           {helpOpen && <ControlsDialog controls={CONTROLS} onClose={() => setHelpOpen(false)} />}
-          {confirmLeave && <LeaveDialog note={saveNote} status={syncStatus} ended={ended !== null} onStay={() => setConfirmLeave(false)} onLeave={leaveLab} />}
+          <LabSignIn signIn={saver.signIn} />
+          {confirmLeave && <LeaveDialog note={saveNote} status={syncStatus} ended={ended !== null} onOpen={saver.beforeLeaving} onStay={() => setConfirmLeave(false)} onLeave={leaveLab} />}
           {confirmHandIn &&
             (guided ? (
               <HandInDialog busy={scoring} error={handInError} onStay={() => setConfirmHandIn(false)} onHandIn={() => void handIn()} />

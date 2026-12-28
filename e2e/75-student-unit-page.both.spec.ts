@@ -10,7 +10,7 @@ import { authFile, seed } from "./seed-data";
 //    shows its items in the teacher's order, practice that opens later as
 //    "Opens …", and each row is one big link.
 // 2. Next / Previous walk the class in order (crossing units, skipping what
-//    isn't open yet); ← Unit goes back with that unit open; an opened
+//    isn't open yet); the way back is the page they came from; an opened
 //    resource says "✓ Opened".
 // 3. At phone width Up next comes first and nothing runs off the side.
 // Lane b, after 72.
@@ -76,13 +76,13 @@ test("1. Up next shows what's due tomorrow at a glance; the unit lists its items
   await expect(page).toHaveURL(/\/assignments\/[0-9a-f-]{36}$/);
 });
 
-test("2. Next and Previous walk the class in order, across units; ← Unit goes back; an opened resource says so", async ({ page, browserName }) => {
+test("2. Next and Previous walk the class in order, across units; the way back goes to Unit work; an opened resource says so", async ({ page, browserName }) => {
   const { courseId, unitA: unitAId } = classFor(browserName);
   await page.goto(`/classes/${courseId}/work`);
   await closeTour(page);
   await unitA(page, browserName).getByRole("link", { name: name(browserName, "tomorrow") }).click();
   await expect(page).toHaveURL(/\/assignments\//);
-  await expect(unitLink(page)).toHaveText(`← ${name(browserName, "Unit A")}`);
+  await expect(unitLink(page)).toHaveText("← Unit work");
   await expect(steps(page).getByTestId("item-previous")).toHaveCount(0);
   await expect(steps(page).getByTestId("item-next")).toContainText(name(browserName, "notes"));
 
@@ -96,17 +96,17 @@ test("2. Next and Previous walk the class in order, across units; ← Unit goes 
   await expect(steps(page).getByTestId("item-previous")).toContainText(name(browserName, "notes"));
   await expect(steps(page).getByTestId("item-next")).toContainText(name(browserName, "friday"));
   await steps(page).getByTestId("item-next").click();
-  await expect(unitLink(page)).toHaveText(`← ${name(browserName, "Unit B")}`);
+  await expect(unitLink(page)).toHaveText("← Unit work");
   await expect(steps(page).getByTestId("item-next")).toHaveCount(0);
 
-  // ← Unit A from the resource: the class page, with Unit A open, and the resource marked Opened.
+  // The way back from the resource: the class page, with Unit A still open, and the resource marked Opened.
   await steps(page).getByTestId("item-previous").click();
   await expect(steps(page).getByTestId("item-next")).toContainText(name(browserName, "friday"));
   await expect(steps(page).getByTestId("item-previous")).toContainText(name(browserName, "notes"));
   await steps(page).getByTestId("item-previous").click();
   await expect(page.getByTestId("resource-read-title").filter({ visible: true })).toHaveText(name(browserName, "notes"));
   await unitLink(page).click();
-  await expect(page).toHaveURL(new RegExp(`/classes/${courseId}/work\\?unit=${unitAId}`));
+  await expect(page).toHaveURL(new RegExp(`/classes/${courseId}/work`));
   const resource = unitA(page, browserName).getByTestId("student-resource");
   await expect(resource.getByTestId("resource-opened")).toHaveText("✓ Opened");
   await expect(resource.getByRole("link", { name: "Read again →" })).toBeVisible();

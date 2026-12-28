@@ -1,6 +1,6 @@
+import { WayBack } from "@/app/ui/way";
 import { PageTop, PageSkeleton } from "@/app/ui/page-top";
 import type { Metadata } from "next";
-import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { CanvasImport } from "@/app/ui/canvas-import";
@@ -37,10 +37,8 @@ async function Importer({ courseId, skillId }: { courseId: string; skillId: stri
   return (
     <>
       <PageTop>
-        <Link href={classUnitsPath(courseId)} className="text-sm font-medium text-slate-600 hover:text-slate-900">
-          &larr; {content.course.name}
-        </Link>
-        <h1 className="mt-1 page-title">Import from Canvas</h1>
+        <WayBack href={classUnitsPath(courseId)} label="Units" />
+        <h1 className="page-title">Import from Canvas</h1>
         <p className="mt-2 text-slate-600">
           Bring in multiple-choice, true/false, all-that-apply, number and fill-in-the-blank questions, with their
           pictures, from a Canvas New Quizzes export. Other kinds of question are listed and skipped.

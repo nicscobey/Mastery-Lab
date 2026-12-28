@@ -14,12 +14,14 @@ import {
   isEmail,
   problemText,
   readList,
+  RELATIONS,
   untilText,
   type Fix,
   type LineToFix,
   type ListRow,
   type MadeInvitation,
   type OfficeStudent,
+  type Relation,
 } from "@/lib/observers";
 import type { SchoolOffice } from "@/lib/observers-data";
 
@@ -44,12 +46,14 @@ export function ImportObservers({ students, observerEmails, office }: { students
   const input = useRef<HTMLInputElement>(null);
   const [file, setFile] = useState<{ name: string; rows: ListRow[] } | null>(null);
   const [fixes, setFixes] = useState<ReadonlyMap<number, Fix>>(new Map());
+  const [said, setSaid] = useState<ReadonlyMap<number, Relation>>(new Map());
+  const [rest, setRest] = useState<Relation | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [made, setMade] = useState<{ list: MadeInvitation[]; added: number; done: boolean }>({ list: [], added: 0, done: false });
   const { print, busy: printing, letters } = useLetters(office);
   const emails = useMemo(() => new Set(observerEmails), [observerEmails]);
-  const check = useMemo(() => (file ? checkList(file.rows, students, emails, fixes) : null), [file, students, emails, fixes]);
+  const check = useMemo(() => (file ? checkList(file.rows, students, emails, fixes, said, rest) : null), [file, students, emails, fixes, said, rest]);
 
   const choose = async (f: File | undefined) => {
     if (!f) return;
@@ -59,6 +63,8 @@ export function ImportObservers({ students, observerEmails, office }: { students
     const read = readList(await f.text());
     if (read.problem !== undefined) return setError(read.problem);
     setFixes(new Map());
+    setSaid(new Map());
+    setRest(null);
     setMade({ list: [], added: 0, done: false });
     setFile({ name: f.name, rows: read.rows });
   };
@@ -192,7 +198,7 @@ export function ImportObservers({ students, observerEmails, office }: { students
         ) : (
           <RowList>
             {check.toFix.slice(0, FIX_MOST).map((l) => (
-              <FixLine key={l.line} l={l} fix={(f) => fix(l.line, f)} />
+              <FixLine key={l.line} l={l} fix={(f) => fix(l.line, f)} say={(r) => setSaid(new Map(said).set(l.line, r))} />
             ))}
           </RowList>
         )}
@@ -202,12 +208,31 @@ export function ImportObservers({ students, observerEmails, office }: { students
           </p>
         )}
       </HomePanel>
+      {(check.unsaid > 0 || rest) && (
+        <HomePanel title="Who are they to the students?" testId="import-relation">
+          <fieldset className="px-4 py-3 text-sm" disabled={busy || started}>
+            <legend className="sr-only">Who are they to the students?</legend>
+            <p className="mb-2">{check.unsaid === 0 || check.unsaid === total + check.existing.length ? "The list doesn’t say, so this counts for everyone without an answer." : `${plural(check.unsaid, "observer has", "observers have")} no answer in the list. This counts for them.`} You can change it for one person later.</p>
+            <div className="divide-y divide-slate-200 rounded-lg border border-itemline">
+              {RELATIONS.map((o) => (
+                <label key={o.value} className="flex cursor-pointer items-start gap-3 px-4 py-3">
+                  <input type="radio" name={`${id}-relation`} className="mt-0.5 size-5 shrink-0 accent-navy" checked={rest === o.value} onChange={() => setRest(o.value)} />
+                  <span>
+                    <span className="block font-semibold text-slate-900">{o.name}</span>
+                    <span className="block text-slate-600">{o.sees}</span>
+                  </span>
+                </label>
+              ))}
+            </div>
+          </fieldset>
+        </HomePanel>
+      )}
       {problem}
       <div className="flex flex-wrap items-center gap-3">
-        <button type="button" className="btn btn-main" disabled={busy || total + check.existing.length === 0 || check.toFix.length > 0} aria-busy={busy} onClick={make}>
+        <button type="button" className="btn btn-main" disabled={busy || total + check.existing.length === 0 || check.toFix.length > 0 || check.unsaid > 0} aria-busy={busy} onClick={make}>
           {busy ? "Making them…" : total > 0 ? `Make ${plural(total, "invitation", "invitations")}` : "Add the students"}
         </button>
-        <p className="text-sm text-slate-600">{check.toFix.length > 0 ? "Fix or skip each line above first." : "Nothing is sent. You choose how to send them next."}</p>
+        <p className="text-sm text-slate-600">{check.toFix.length > 0 ? "Fix or skip each line above first." : check.unsaid > 0 ? "Choose who they are first." : "Nothing is sent. You choose how to send them next."}</p>
       </div>
     </div>
   );
@@ -237,7 +262,7 @@ function Choice({ title, say, children }: { title: string; say: string; children
   );
 }
 
-function FixLine({ l, fix }: { l: LineToFix; fix: (f: Fix) => void }) {
+function FixLine({ l, fix, say }: { l: LineToFix; fix: (f: Fix) => void; say: (r: Relation) => void }) {
   const [choosing, setChoosing] = useState(false);
   // What's wrong with the observer's name or email is fixed in the spreadsheet.
   const aboutStudent = l.problem === "no_student" || l.problem === "bad_student_email" || l.problem === "no_student_email";
@@ -250,6 +275,12 @@ function FixLine({ l, fix }: { l: LineToFix; fix: (f: Fix) => void }) {
           </p>
           <p className="text-slate-600 wrap-anywhere">Observer: {l.name || l.email || "not in the list"}</p>
         </div>
+        {l.problem === "bad_relation" &&
+          RELATIONS.map((r) => (
+            <button key={r.value} type="button" className="btn btn-small btn-plain" aria-label={`Line ${l.line}: ${r.name}`} onClick={() => say(r.value)}>
+              {r.name}
+            </button>
+          ))}
         {aboutStudent && l.closest && (
           <button type="button" className="btn btn-small btn-plain" onClick={() => fix({ student: l.closest! })}>
             Use {l.closest.name}

@@ -1,8 +1,8 @@
+import { WayBack } from "@/app/ui/way";
 import type { Metadata } from "next";
-import Link from "next/link";
 import { Suspense } from "react";
 import { InviteObserver } from "@/app/ui/observers/invite";
-import { PageSkeleton, PageTop, backLinkClass } from "@/app/ui/page-top";
+import { PageSkeleton, PageTop } from "@/app/ui/page-top";
 import { requireOffice } from "@/lib/auth";
 import { isUuid } from "@/lib/classes";
 import { getOfficeStudents, getSchoolOffice } from "@/lib/observers-data";
@@ -29,9 +29,7 @@ async function Invite({ studentId }: { studentId: string | null }) {
   return (
     <>
       <PageTop className="print:hidden">
-        <Link href={OBSERVERS} className={backLinkClass}>
-          ← Observers
-        </Link>
+        <WayBack href={OBSERVERS} label="Observers" />
         <h1 className="page-title">Invite an observer</h1>
       </PageTop>
       <InviteObserver key={studentId ?? ""} office={office} start={students.filter((s) => s.id === studentId)} />

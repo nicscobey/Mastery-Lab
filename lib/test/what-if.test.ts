@@ -170,5 +170,6 @@ test("the list: groups, sorting and New", () => {
 test("words for an observer", () => {
   assert.equal(aboutStudent("Dropped for now. You can still hand it in.", "Kim"), "Dropped for now. Kim can still hand it in.");
   assert.equal(aboutStudent("Your teacher hasn’t shared this score yet", "Kim"), "The teacher hasn’t shared this score yet");
+  assert.equal(aboutStudent("You got 97.5%. Late work counts as 0 here until your teacher decides.", "Kim"), "Kim got 97.5%. Late work counts as 0 here until the teacher decides.");
   assert.equal(aboutStudent("Curved by your teacher", null), "Curved by your teacher");
 });

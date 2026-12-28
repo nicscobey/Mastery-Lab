@@ -24,11 +24,11 @@ export function GradeLines({ lines }: { lines: GradeLine[] }) {
   );
 }
 
-export function PastClasses({ title, note, classes, grades }: { title: string; note: string; classes: PastClass[]; grades: Map<string, { lines: GradeLine[] }> }) {
+export function PastClasses({ title, note, classes, grades, className = "" }: { className?: string; title: string; note: string; classes: PastClass[]; grades: Map<string, { lines: GradeLine[] }> }) {
   if (classes.length === 0) return null;
   const years = [...new Set(classes.map((c) => c.schoolYear))].sort().reverse();
   return (
-    <section className="panel overflow-hidden" aria-label={title} data-testid="past-classes">
+    <section className={`panel overflow-hidden ${className}`} aria-label={title} data-testid="past-classes">
       <h2 className="bar px-4 py-2 text-lg font-bold">{title}</h2>
       <p className="border-b border-itemline px-4 py-2.5 text-sm">{note}</p>
       {years.map((y) => (

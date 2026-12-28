@@ -1,9 +1,9 @@
-import Link from "next/link";
 import { FindBox } from "@/app/ui/find-box";
 import { UnitBox, type Movable } from "@/app/ui/unit-choice";
+import { UnderTab, WayBack } from "@/app/ui/way";
 import { getClassAccess } from "@/lib/class-access";
 import type { ClassFrame } from "@/lib/class-content";
-import { classMaterialsPath, classPath, classUnitsPath } from "@/lib/paths";
+import { classMaterialsPath, classUnitsPath } from "@/lib/paths";
 
 /**
  * The top line of a thing's own page: the way back, which unit it's in (to
@@ -16,15 +16,12 @@ export async function ClassCrumbs({
   unitId,
   item,
   archived = false,
-  here,
 }: {
   content: ClassFrame;
   unitId: string | null;
   /** Left out if it can't be moved. */
   item?: Movable;
   archived?: boolean;
-  /** "Assessment", or the thing's name. */
-  here: string;
 }) {
   const { course, units } = content;
   const access = await getClassAccess(course.id);
@@ -35,17 +32,8 @@ export async function ClassCrumbs({
   return (
     <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2">
       <div className="flex min-w-0 flex-wrap items-center gap-x-5 gap-y-2 text-sm text-slate-600">
-        <nav aria-label="Breadcrumb" className="flex flex-wrap items-center gap-1.5">
-          <Link href={classPath(course.id)} className="font-medium hover:text-slate-900">
-            {course.name}
-          </Link>
-          <span aria-hidden>/</span>
-          <Link href={listed.href} className="font-medium hover:text-slate-900">
-            {listed.name}
-          </Link>
-          <span aria-hidden>/</span>
-          <span className="text-slate-900">{here}</span>
-        </nav>
+        <WayBack href={listed.href} label={listed.name} />
+        {listed.name === "Materials" && <UnderTab tab="materials" />}
         {item && canEdit && !archived && !closed ? (
           <UnitBox courseId={course.id} item={item} unitId={unit?.id ?? null} units={units.map((u) => ({ id: u.id, title: u.title }))} />
         ) : (

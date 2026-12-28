@@ -16,7 +16,7 @@ import type { Into } from "./into";
 const NONE = "none";
 const NEW = "new";
 
-const seeIt = (a: Added) => (a.activityId ? labActivityPath(a.courseId, a.activityId) : a.practice ? practicePath(a.courseId, a.practice.id) : testPath(a.courseId, a.check!.id));
+const seeIt = (a: Added) => (a.activityId ? labActivityPath(a.courseId, a.activityId) : a.practice ? practicePath(a.courseId, a.practice.id) : testPath(a.courseId, (a.check ?? a.test)!.id));
 
 /** What goes with a lesson, and what's said of it. Practice starts ticked, a check doesn't: not every class wants one. */
 const EXTRAS: Record<Bring, { ticked: boolean; box: string; about: string; short: string }> = {
@@ -42,10 +42,11 @@ function useAdd(item: LibraryItem, classes: LibraryClass[]) {
       const only = added.length === 1 ? places.find((p) => p.courseId === added[0].courseId)! : null;
       const cls = only && classes.find((c) => c.id === only.courseId);
       const unit = only && (only.newUnit?.trim() ?? cls?.units.find((u) => u.id === only.unitId)?.title);
+      const draft = only?.into && cls?.drafts.find((d) => d.id === only.into);
       const where = !only ? `${added.length} classes` : unit ? `${unit} in ${cls?.name}` : `Materials in ${cls?.name}`;
       const came = (["practice", "check"] as const).filter((k) => added.some((a) => a.activityId && a[k]));
       toast({
-        message: `Added “${item.name}”${came.length > 0 ? `${came.length > 1 ? ", its " : " and its "}${came.join(" and ")}` : ""} to ${where}. Students can’t see it yet.`,
+        message: draft ? `Put its questions in “${draft.title}” in ${cls?.name}. Students can’t see it.` : `Added “${item.name}”${came.length > 0 ? `${came.length > 1 ? ", its " : " and its "}${came.join(" and ")}` : ""} to ${where}. Students can’t see it yet.`,
         link: only ? { href: seeIt(added[0]), label: "See it" } : undefined,
         // Lost on the way: it may have been undone. Asking again is safe, and brings the page up to date.
         undo: async () => {
@@ -74,8 +75,10 @@ export function AddButton({ item, classes, into, main = false }: { item: Library
       </button>
     );
   }
+  // From a class with a draft test, a test still asks where its questions go.
+  const asks = !into || (item.kind === "test" && into.cls.drafts.length > 0);
   const go = () => {
-    if (!into) return setOpen(true);
+    if (!into || asks) return setOpen(true);
     start(async () => {
       const r = await add([{ courseId: into.cls.id, unitId: into.unitId }], bring);
       setError(r.error ?? r.problems[into.cls.id] ?? null);
@@ -99,18 +102,18 @@ export function AddButton({ item, classes, into, main = false }: { item: Library
           {error}
         </p>
       )}
-      {open && <AddBox item={item} classes={classes} add={add} onClose={() => setOpen(false)} />}
+      {open && <AddBox item={item} classes={into ? [into.cls] : classes} unitId={into?.unitId} add={add} onClose={() => setOpen(false)} />}
     </>
   );
 }
 
-type Row = { on: boolean; unit: string; name: string };
+type Row = { on: boolean; unit: string; name: string; /** The draft a test's questions go in, or a new one. */ into: string };
 
-function AddBox({ item, classes, add, onClose }: { item: LibraryItem; classes: LibraryClass[]; add: ReturnType<typeof useAdd>; onClose: () => void }) {
+function AddBox({ item, classes, unitId, add, onClose }: { item: LibraryItem; classes: LibraryClass[]; /** Picked already, coming from a class. */ unitId?: string | null; add: ReturnType<typeof useAdd>; onClose: () => void }) {
   const id = useId();
   const [rows, setRows] = useState<Record<string, Row>>(() => {
     const ticked = firstTicked(classes, item);
-    return Object.fromEntries(classes.map((c) => [c.id, { on: ticked.includes(c.id), unit: guessUnit(c, item).unitId ?? NONE, name: "" }]));
+    return Object.fromEntries(classes.map((c) => [c.id, { on: ticked.includes(c.id), unit: (unitId === undefined ? guessUnit(c, item).unitId : unitId) ?? NONE, name: "", into: "" }]));
   });
   const { offered, ticked, tick, bring } = useBring(item);
   const [problems, setProblems] = useState<Record<string, string>>({});
@@ -126,6 +129,8 @@ function AddBox({ item, classes, add, onClose }: { item: LibraryItem; classes: L
   const inClass = (c: LibraryClass) => c.has.find((h) => h.itemId === item.id);
   const chosen = classes.filter((c) => rows[c.id]?.on && !inClass(c));
   const one = classes.length === 1;
+  /** The draft picked for a class, unless it's been assigned or removed since. */
+  const draftIn = (c: LibraryClass) => (item.kind === "test" ? c.drafts.find((d) => d.id === rows[c.id].into) : undefined);
 
   if (classes.length === 0) {
     return (
@@ -136,11 +141,11 @@ function AddBox({ item, classes, add, onClose }: { item: LibraryItem; classes: L
   }
 
   const submit = () => {
-    const unnamed = chosen.filter((c) => rows[c.id].unit === NEW && !rows[c.id].name.trim());
+    const unnamed = chosen.filter((c) => !draftIn(c) && rows[c.id].unit === NEW && !rows[c.id].name.trim());
     if (unnamed.length > 0) return setProblems(Object.fromEntries(unnamed.map((c) => [c.id, "Enter a name for the new unit."])));
     start(async () => {
       setError(null);
-      const r = await add(chosen.map((c) => ({ courseId: c.id, unitId: [NONE, NEW].includes(unitOf(c)) ? null : unitOf(c), ...(rows[c.id].unit === NEW && { newUnit: rows[c.id].name }) })), bring);
+      const r = await add(chosen.map((c) => (draftIn(c) ? { courseId: c.id, unitId: null, into: draftIn(c)!.id } : { courseId: c.id, unitId: [NONE, NEW].includes(unitOf(c)) ? null : unitOf(c), ...(rows[c.id].unit === NEW && { newUnit: rows[c.id].name }) })), bring);
       if (!r.error && Object.keys(r.problems).length === 0) return onClose();
       setError(r.error);
       setProblems(r.problems);
@@ -188,22 +193,43 @@ function AddBox({ item, classes, add, onClose }: { item: LibraryItem; classes: L
                 ) : (
                   row.on && (
                     <>
-                      <select aria-label={`Unit in ${c.name}`} value={unitOf(c)} onChange={(e) => change(c.id, { unit: e.target.value })} className="box-input mt-1 block w-full px-2">
-                        {c.units.map((u) => (
-                          <option key={u.id} value={u.id}>
-                            {u.title}
-                          </option>
-                        ))}
-                        <option value={NEW}>A new unit</option>
-                        <option value={NONE}>No unit. Keep it in Materials</option>
-                      </select>
-                      {row.unit === NEW ? (
-                        <label htmlFor={`${id}-${c.id}`} className="mt-2 block text-sm font-semibold text-slate-900">
-                          Name of the new unit
-                          <input id={`${id}-${c.id}`} value={row.name} maxLength={120} onChange={(e) => change(c.id, { name: e.target.value })} className="box-input mt-1 block w-full px-3 py-2 font-normal" />
+                      {item.kind === "test" && c.drafts.length > 0 && (
+                        <label className="mt-1 mb-2 block text-sm font-semibold text-slate-900">
+                          Put the questions in
+                          <select value={draftIn(c)?.id ?? ""} onChange={(e) => change(c.id, { into: e.target.value })} className="box-input mt-1 block w-full px-2 font-normal" data-testid="library-into-draft">
+                            <option value="">A new test draft</option>
+                            {c.drafts.map((d) => (
+                              <option key={d.id} value={d.id}>
+                                {d.title} (your draft, {d.questions === 1 ? "1 question" : `${d.questions} questions`})
+                              </option>
+                            ))}
+                          </select>
                         </label>
+                      )}
+                      {draftIn(c) ? (
+                        <p className="text-sm text-slate-600">
+                          It stays in {c.units.find((u) => u.id === draftIn(c)!.unitId)?.title ?? "Materials, in no unit"}. Your own questions don’t change.
+                        </p>
                       ) : (
-                        unitOf(c) === (guessUnit(c, item).unitId ?? NONE) && <p className="mt-1 text-sm text-slate-600">{guessUnit(c, item).why}</p>
+                        <>
+                          <select aria-label={`Unit in ${c.name}`} value={unitOf(c)} onChange={(e) => change(c.id, { unit: e.target.value })} className="box-input mt-1 block w-full px-2">
+                            {c.units.map((u) => (
+                              <option key={u.id} value={u.id}>
+                                {u.title}
+                              </option>
+                            ))}
+                            <option value={NEW}>A new unit</option>
+                            <option value={NONE}>No unit. Keep it in Materials</option>
+                          </select>
+                          {row.unit === NEW ? (
+                            <label htmlFor={`${id}-${c.id}`} className="mt-2 block text-sm font-semibold text-slate-900">
+                              Name of the new unit
+                              <input id={`${id}-${c.id}`} value={row.name} maxLength={120} onChange={(e) => change(c.id, { name: e.target.value })} className="box-input mt-1 block w-full px-3 py-2 font-normal" />
+                            </label>
+                          ) : (
+                            unitOf(c) === (guessUnit(c, item).unitId ?? NONE) && <p className="mt-1 text-sm text-slate-600">{guessUnit(c, item).why}</p>
+                          )}
+                        </>
                       )}
                     </>
                   )
@@ -218,6 +244,7 @@ function AddBox({ item, classes, add, onClose }: { item: LibraryItem; classes: L
           );
         })}
       </ul>
+      {item.kind === "test" && chosen.length > 1 && <p className="border-t border-slate-300 pt-3 text-sm text-slate-700">Each class gets different questions, as far as they go.</p>}
       {offered.map((k) => (
         <label key={k} className="mt-1 flex items-start gap-3 border-t border-slate-300 pt-3 pb-2">
           <input type="checkbox" checked={ticked[k]} onChange={(e) => tick(k, e.target.checked)} className="mt-0.5 size-5 shrink-0" />
