@@ -69,7 +69,7 @@ select private.lab_is_available('dissection-arm-bones') as open;
 
 - "Abductor longus" is wrong for the adductor longus, though it's one letter
   off: the two words mean opposite movements. Nic can change this.
-- Joined with the next release (`claude/next-release`, 4f08e528). A student who
+- Joined with the next release (`claude/next-release`, 4f08e528, then 6a6083b8). A student who
   gets signed out signs in again on the same page, as in the other labs.
 - Each region has a page in the teacher library, under Biology, Muscles. Every
   muscle's name finds its region. Biology classes now get suggestions there.
@@ -128,7 +128,16 @@ browser tests are written and not run. Facts not checked by Nic.
 
 ## Checks so far: the muscles (Dec 28, 2026)
 
-Typecheck and lint clean. Unit tests 10 of 10, database tests 5 of 5 (run as
-the student). Browser tests on this Mac: student run from start to score,
-teacher Preview by keyboard, the thigh on the female body, a model that fails to load, phone width: all
-passed. The full cloud checks have not been run yet.
+Typecheck and lint clean. Unit tests all pass, and 54 of 54 related database
+tests (run as the student). Browser tests on this Mac, on its graphics card,
+after the separate retest's fixes and with `claude/next-release` 6a6083b8
+merged in: 11 of 11 (a student's run from start to score, teacher Preview by
+keyboard, the thigh on the female body, a model that fails to load, the
+progress dots at four widths, phone width).
+
+The library's browser tests (`e2e/97`) pass in Chromium. In WebKit on this Mac
+a different one timed out from run to run, on steps this branch doesn't change;
+the separate retest passed them. One was a race in the test (Undo stays 10
+seconds), now fixed.
+
+**Not done:** the full cloud checks, and a look in the real Safari app.
