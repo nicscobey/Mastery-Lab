@@ -28,6 +28,14 @@ Each has a recommended answer in the place named.
 10. ~~Density lab, percent error~~ **Answered Dec 25: yes, under 1 %.**
     Built on `claude/project-thread-lnge41` (below).
 
+# The unlabeled jar, the first investigation lab (Dec 28, 2026): not live
+
+Branch `investigation-lab`, on `claude/library-test-drafts`. Review, hand test and what
+to fix in the graphics: `docs/review/investigation-lab.md`. One migration, `20271214170000`.
+
+- Students pick the tests, rule substances out, and write a proof. It works on a phone.
+- You read the proof (2 of the 10 points). Needs grading lists the ones waiting.
+
 # Test drafts in the library (Dec 28, 2026): not live
 
 Branch `claude/library-test-drafts`, on `claude/live-site-fixes-7`. Review and hand

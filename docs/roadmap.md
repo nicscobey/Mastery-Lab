@@ -1820,7 +1820,7 @@ predictions locked before results; grade the steps, not just the result.
 
 ### Game-like review formats
 
-- Mystery/investigation: unknown-substance case files (limited test budget, randomized unknowns), crime-scene chemistry cases
+- Mystery/investigation: unknown-substance case files (limited test budget, randomized unknowns), crime-scene chemistry cases (first one built Dec 28, 2026: docs/labs/investigation-lab.md)
 - Puzzles: digital escape rooms (answers form lock codes), daily Wordle-style chem puzzle with streaks
 - Crafting/collecting: compound crafting (combine ions into formulas/names), element trading cards earned by reaching proficiency
 - Challenges/sandboxes: open-ended goals graded by result (e.g. make 250 mL of 0.15 M NaCl), lab-budget stoichiometry challenges
