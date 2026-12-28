@@ -15,7 +15,9 @@ import { attend, backdrop, fade, flat, folded, glow, goAway, setClear, setLeg, s
 // their handle and go out of the way, one muscle can be looked at by itself with its attachments on
 // the bones, and it can be seen working. The view turns any way round it (sight.ts), and never by itself.
 
-export type Look = { view: "layers"; } | { view: "alone"; muscle: string; ends: boolean; through: boolean; names?: boolean } | { view: "places"; chosen: string[]; origin: boolean };
+export type Look = { view: "layers"; } | { view: "alone"; muscle: string; ends: boolean; through: boolean; names?: boolean } | { view: "places"; chosen: string[]; origin: boolean }
+  /** A set of bones, where they sit in the body; and one of them in the hand, with all its key parts in gold, or only the one that's `lit`. */
+  | { view: "skeleton" } | { view: "bone"; bone: string; parts: boolean; lit: string | null; names: boolean };
 export type DissectProps = {
   region: Region;
   look: Look;
@@ -84,6 +86,17 @@ export function Dissect({ model, at, region, look, zoomed, open, onOpen, work, o
   const dom = useThree((s) => s.gl.domElement);
   useEffect(() => { const stop = listen(dom); return () => { stop(); wholePicture(); }; }, [dom]);
   useEffect(() => { if (zoomed) bestView(); }, [zoomed]);
+  const set = !!region.set, held_ = look.view === "bone" ? look.bone : null, asks = look.view === "bone" && !look.parts ? look.lit : null;
+  // Picking a bone up, putting it back, or going on to a question about another part shows it whole, from its best side.
+  useEffect(() => { if (zoomed && set) bestView(); }, [zoomed, set, held_, asks]);
+  /** Where each key part's name points, on the bone itself, and which way that part faces. */
+  const spots = useMemo(() => new Map(!model || !set ? [] : region.places.map(({ id }) => {
+    const g = model.geo.get(id)!, p = g.getAttribute("position"), n = g.getAttribute("normal"), mid = model.middle.get(id)!, out = new THREE.Vector3(), at = new THREE.Vector3(), v = new THREE.Vector3();
+    let least = Infinity;
+    for (let i = 0; i < p.count; i += 1) { out.add(v.fromBufferAttribute(n, i)); const d = v.fromBufferAttribute(p, i).distanceTo(mid); if (d < least) { least = d; at.copy(v); } }
+    // A part that goes all the way round, like the head of the radius, faces nowhere in particular: from the front is fine.
+    return [id, { at, out: out.length() / p.count < 0.12 ? new THREE.Vector3(0, 0, 1) : out.normalize() }] as const;
+  })), [model, set, region]);
   const [close, setClose] = useState(flight.t > 0.02);
   const played = useRef({ seq: 0, t: 99 });
   const made = useMemo(() => {
@@ -109,7 +122,7 @@ export function Dissect({ model, at, region, look, zoomed, open, onOpen, work, o
 
   const layers = look.view === "layers";
   const top = Math.min(open, region.layers.length - 1), done = open >= region.layers.length;
-  const near = look.view === "alone" ? shapeOf(region.layers.find((l) => l.muscle === look.muscle)!) : null;
+  const near = held_ ?? (look.view === "alone" ? shapeOf(region.layers.find((l) => l.muscle === look.muscle)!) : null);
   const alone = look.view === "alone" ? region.layers.findIndex((l) => l.muscle === look.muscle) : -1;
   /** How far round the limb each layer is taken hold of (radians from the front): the side to see it from. */
   const round = useMemo(() => region.layers.map((l) => {
@@ -142,7 +155,7 @@ export function Dissect({ model, at, region, look, zoomed, open, onOpen, work, o
     for (const [id, m] of made.own) setPart(m, id.slice(id.indexOf(" ") + 1), motion);
 
     v.facing = alone >= 0 ? alone : layers ? top : 0;
-    const layer = region.layers[v.facing], ownBack = layers || alone >= 0 ? layer.turn === 180 : false;
+    const layer = region.layers[v.facing], ownBack = layers || alone >= 0 ? layer.turn === 180 : false, chosen = look.view === "bone" && look.lit ? spots.get(look.lit) : undefined;
 
     // The flight: from the whole body on the table to this region, which ends upright and close.
     const was = flight.t;
@@ -157,8 +170,15 @@ export function Dissect({ model, at, region, look, zoomed, open, onOpen, work, o
       // The best view: the layer's own side of the limb, a little toward the front. The button turns the body over too, if that's where the layer is.
       const side = round[v.facing] - (ownBack ? Math.PI : 0), yaw = (!layers && alone < 0) || (layers && done) ? 0 : THREE.MathUtils.clamp(-Math.atan2(Math.sin(side), Math.cos(side)) * 0.6, -0.8, 0.8);
       const b = near && model ? model.geo.get(near)!.boundingBox! : null;
-      sight.to.setFromEuler(euler.set(LEAN, 0, 0)).multiply(spun.setFromAxisAngle(UP, yaw));
-      wholePicture(); if (b) lens.to.size = 1 / THREE.MathUtils.clamp(0.36 / Math.max(b.max.y - b.min.y, b.max.x - b.min.x), 1, 2.2);
+      // A key part of a bone: from the side it faces, a little above or below if it faces that way.
+      if (chosen) sight.to.setFromEuler(euler.set(LEAN + Math.asin(THREE.MathUtils.clamp(chosen.out.y, -1, 1)) * 0.6, 0, 0)).multiply(spun.setFromAxisAngle(UP, -Math.atan2(chosen.out.x, chosen.out.z) - (flip ? Math.PI : 0)));
+      else sight.to.setFromEuler(euler.set(LEAN, 0, 0)).multiply(spun.setFromAxisAngle(UP, yaw));
+      wholePicture();
+      if (b && set && spin.current?.parent) {
+        // A small bone comes closer than a muscle does, and stays where the picture's middle is.
+        const size = 1 / THREE.MathUtils.clamp(0.3 / Math.max(b.max.y - b.min.y, b.max.x - b.min.x, b.max.z - b.min.z), 1, 6), p = spin.current.parent.localToWorld(aim.set(at[0] * (phone ? 0 : 1), at[1], at[2]).add(rest)).project(camera);
+        Object.assign(lens.to, { size, x: (lens.x + p.x * lens.size) * (1 - size), y: (lens.y + p.y * lens.size) * (1 - size) });
+      } else if (b) lens.to.size = 1 / THREE.MathUtils.clamp(0.36 / Math.max(b.max.y - b.min.y, b.max.x - b.min.x), 1, 2.2);
       const middle = b ? b.getCenter(new THREE.Vector3()) : new THREE.Vector3(0, 0.024, 0);
       if (was < 0.05) { sight.q.copy(sight.to); sight.pivot.copy(middle); sight.at.copy(rest); } else turnRound(middle);
       sight.ask = false; sight.home = true;
@@ -194,8 +214,9 @@ export function Dissect({ model, at, region, look, zoomed, open, onOpen, work, o
     fade(made.back, Math.min(1, z * 1.3));
       if (behind.current) behind.current.visible = z > 0.004;
       if (inside.current) inside.current.visible = z > 0.02;
-      if (z > 0.02 !== close) setClose(z > 0.02);
-      if (skin.current) skin.current.visible = pulled + bent < 0.02 || layers;
+      // Going in to a set of bones, the body stays solid until the view is on its way, then only its outline is left.
+      const from = set ? 0.4 : 0.02; if (z > from !== close) setClose(z > from);
+      if (skin.current) skin.current.visible = (pulled + bent < 0.02 || layers) && !(held_ && z > 0.5);
       f.updateMatrixWorld();
       // The table goes when it's seen edge on or from underneath.
       const eye = new THREE.Vector3().copy(camera.position).sub(spot.copy(sight.pivot).applyMatrix4(f.matrixWorld)).normalize();
@@ -215,14 +236,15 @@ export function Dissect({ model, at, region, look, zoomed, open, onOpen, work, o
     region.layers.forEach((l, i) => attend(made.layer[i], i === top || i < open ? 0 : quiet(l.id, 0.85), i < open ? 0 : on(l.id), e9));
     for (const [id, m] of made.under) attend(m, quiet(id, 0.85), on(id), e9);
     for (const id of region.bones) attend(made.own.get(`bone ${id}`)!, quiet(id, 0.55), on(id), e9);
-    for (const { id } of region.places) for (const kind of ["origin", "insertion", "place"] as const) attend(made.own.get(`${kind} ${id}`)!, 0, on(id), e9);
+    for (const { id } of region.places) for (const kind of ["origin", "insertion", "place"] as const) attend(made.own.get(`${kind} ${id}`)!, 0, look.view === "bone" && look.parts && look.lit === id ? 1 : on(id), e9);
     for (const m of [made.mats.muscle, made.mats.faint]) attend(m, 0, alone >= 0 ? on(region.layers[alone].id) : 0, e9);
 
     // Where each name's place is on the screen now.
     if (!f) return;
     const list: Mark[] = [], dom = state.gl.domElement;
     const put = (text: string, p: THREE.Vector3, out: THREE.Vector3 | null, more: Partial<Mark> = {}) => {
-      face.copy(out ?? p).setY(0).transformDirection(f.matrixWorld);
+      face.copy(out ?? p); if (!set) face.setY(0);
+      face.transformDirection(f.matrixWorld);
       const away = out !== null && face.dot(spot.copy(state.camera.position).sub(aim.copy(p).applyMatrix4(f.matrixWorld)).normalize()) < 0.05;
       spot.copy(p).applyMatrix4(f.matrixWorld).project(state.camera);
       list.push({ text, x: ((spot.x + 1) / 2) * dom.clientWidth, y: ((1 - spot.y) / 2) * dom.clientHeight, hidden: away || spot.z > 1 || Math.max(Math.abs(spot.x), Math.abs(spot.y)) > 1.02, ...more });
@@ -231,6 +253,8 @@ export function Dissect({ model, at, region, look, zoomed, open, onOpen, work, o
     if (flight.t < 0.02) for (const r of regions) put(r.name, new THREE.Vector3(...r.on.at).add(aim.set(0, 0, r.tag)).applyMatrix4(r.onArm ? reachOf(lies, rolledBy) : ONE).applyMatrix4(around.current!.matrix), null, { onClick: () => onRegion(r.id) });
     else if (labels && flight.t > 0.98 && pulled + bent < 0.02) {
       if (layers) for (const l of region.labels) { if (open < l.from || open > l.to || held.current || l.text === over) continue; const p = new THREE.Vector3(...l.at).sub(new THREE.Vector3(...region.center)).multiplyScalar(region.scale); put(l.text, p, p.clone(), { quiet: hush && l.text !== region.layers[top].name }); }
+      if (look.view === "skeleton") for (const b of region.set!) if (nameOf(region, b.id) !== over) put(b.name, model!.middle.get(b.id)!, null, { onClick: () => onPick(b.id) });
+      if (look.view === "bone" && look.names) for (const p of region.set!.find((b) => b.id === look.bone)!.parts) if ((look.parts || look.lit === p.id) && p.name !== over) { const s = spots.get(p.id)!; put(p.name, s.at, s.out, { quiet: !!look.lit && look.lit !== p.id, onClick: () => onPick(p.id) }); }
       if (look.view === "alone") {
         const m = region.muscles.find((x) => x.id === look.muscle)!;
         if (look.names !== false) put(m.name, model!.middle.get(near!)!, null);
@@ -239,12 +263,15 @@ export function Dissect({ model, at, region, look, zoomed, open, onOpen, work, o
     }
     if (over && model && !sight.holding && pulled + bent < 0.02 && !list.some((m) => m.text === over)) {
       const l = region.layers.find((x) => x.id === pointed), written = layers ? region.labels.find((x) => x.text === over && open >= x.from && open <= x.to) : undefined;
-      const p = written ? new THREE.Vector3(...written.at).sub(new THREE.Vector3(...region.center)).multiplyScalar(region.scale) : model.middle.get(l ? (layers ? l.part : shapeOf(l)) : pointed!);
+      const p = written ? new THREE.Vector3(...written.at).sub(new THREE.Vector3(...region.center)).multiplyScalar(region.scale) : spots.get(pointed!)?.at ?? model.middle.get(l ? (layers ? l.part : shapeOf(l)) : pointed!);
       if (p) put(over, p, null, { over: true });
     }
     marks.now = list; marks.pull = null;
     // Is the layer to work on, on the side that's seen? The card says so if not.
-    if (flight.t > 0.98 && Math.abs(Math.sin(v.turned)) < 0.3) {
+    if (set) {
+      const is = !!chosen && flight.t > 0.98 && face.copy(chosen.out).transformDirection(f.matrixWorld).dot(spot.copy(camera.position).sub(aim.copy(chosen.at).applyMatrix4(f.matrixWorld)).normalize()) < (far.current ? 0.12 : 0.05);
+      if (is !== far.current) { far.current = is; onFar(is); }
+    } else if (flight.t > 0.98 && Math.abs(Math.sin(v.turned)) < 0.3) {
       const g = layer.grip, c = region.center, a = layers ? Math.atan2(g[0] - c[0], g[2] - c[2]) : round[v.facing];
       const way = face.set(Math.sin(a), 0, Math.cos(a)).transformDirection(f.matrixWorld).dot(spot.copy(camera.position).sub(layers ? aim.set(g[0] - c[0], g[1] - c[1], g[2] - c[2]).multiplyScalar(region.scale).applyMatrix4(f.matrixWorld) : aim.copy(sight.pivot).applyMatrix4(f.matrixWorld)).normalize());
       const is = way < (far.current ? 0.06 : 0.02); if (is !== far.current) { far.current = is; onFar(is); }
@@ -308,7 +335,7 @@ export function Dissect({ model, at, region, look, zoomed, open, onOpen, work, o
       <group ref={fly} renderOrder={50}>
         <group ref={steel} renderOrder={50} matrixAutoUpdate={false}><group renderOrder={50} position={[0, 0, BACK]}><Steel seen={seen} /></group></group>
         <group ref={skin} renderOrder={50}>
-          <group ref={around} renderOrder={50} matrixAutoUpdate={false}><Cadaver model={body} region={region} open={close && !!model} cut={open > 0} only={layers ? "body" : "outline"} pick={close || zoomed ? null : onRegion} />
+          <group ref={around} renderOrder={50} matrixAutoUpdate={false}><Cadaver model={body} region={region} open={close && !!model} cut={open > 0} only={layers || (set && !close) ? "body" : "outline"} pick={close || zoomed ? null : (id) => onRegion(regions.some((r) => r.id === id) ? id : (regions.find((r) => r.over?.includes(id))?.id ?? id))} />
             {!close && !zoomed && regions.map((r) => <Way key={r.id} region={r} />)}</group>
         </group>
         {model && <group
@@ -317,7 +344,8 @@ export function Dissect({ model, at, region, look, zoomed, open, onOpen, work, o
           onPointerDown={(e) => { if (zoomed && e.button !== 1) { e.stopPropagation(); lookByHand(e.nativeEvent); } }}
           onPointerMove={point} onPointerOut={unpoint} onClick={click}
         >
-          {region.bones.filter((k) => !(layers && region.hidden?.includes(k))).map((k) => <mesh key={k} geometry={geo(k)} material={mat("bone", k)} userData={{ id: k }} />)}
+          {region.bones.filter((k) => !(layers && region.hidden?.includes(k))).filter((k) => !held_ || k === held_).map((k) => <mesh key={k} geometry={geo(k)} material={mat("bone", k)} userData={{ id: k, pick: look.view === "skeleton" ? k : undefined }} />)}
+          {look.view === "bone" && region.set!.find((b) => b.id === look.bone)!.parts.filter((p) => look.parts || p.id === look.lit).map(({ id }) => <mesh key={id} geometry={geo(id)} material={mat("place", id)} userData={{ id, pick: look.parts ? id : undefined }} />)}
           {layers && region.under.map((k) => <mesh key={k} geometry={geo(k)} material={made.under.get(k)} userData={{ id: k }} />)}
           {layers && region.whole.map((k) => <mesh key={k} geometry={geo(k)} material={k.startsWith("skin") ? made.mats.skin : k.startsWith("at ") ? made.mats.tendon : made.mats.muscle} raycast={through} />)}
           {layers && colors && region.layers[top].muscle && !done && (() => { const m = region.muscles.find((x) => x.id === region.layers[top].muscle)!; return [...m.origin.map((id) => [id, "origin"] as const), ...m.insertion.map((id) => [id, "insertion"] as const)].map(([id, k]) => <mesh key={`${k} ${id}`} geometry={geo(id)} material={mat(k, id)} raycast={through} />); })()}

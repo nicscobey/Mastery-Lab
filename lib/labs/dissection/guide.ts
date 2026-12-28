@@ -60,7 +60,7 @@ export function dissectionGuide(region: Region): Script<DissectionSnapshot> {
         task: {
           label: `Click ${place} to go in`,
           done: (s) => s.zoomed || s.station !== null,
-          line: { text: (s) => (s.most ? `Here’s the whole body again. Click ${place} to carry on: your layers are how you left them.` : `Click ${place} on the body, or choose it on the card.`), mood: "happy" },
+          line: { text: (s) => (s.most ? `Here’s the whole body again. Click ${place} to carry on: ${region.set ? "the bones you picked up still count" : "your layers are how you left them"}.` : `Click ${place} on the body, or choose it on the card.`), mood: "happy" },
         },
       },
       // Bones can be picked up in any order.

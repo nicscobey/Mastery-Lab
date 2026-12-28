@@ -23,7 +23,7 @@ export type LibraryNote = {
 /** A subject's groups, in the order the library lists them. */
 export const GROUPS: Record<string, string[]> = {
   chemistry: ["Measuring", "Atoms", "Bonding", "Moles", "Reactions", "Stoichiometry", "Solutions, acids and bases", "Gases"],
-  biology: ["Muscles"],
+  biology: ["Bones", "Muscles"],
 };
 
 /** One region on the dissection table (lib/labs/dissection/labs.ts). */
@@ -39,6 +39,16 @@ const muscles = (what: string, words: string[], goal: string): LibraryNote => ({
 });
 
 export const NOTES: Record<string, LibraryNote> = {
+  "dissection-arm-bones": {
+    group: "Bones",
+    topics: ["Bones of the shoulder, arm and hand", "Bone landmarks"],
+    unitWords: ["skeletal", "skeleton", "bones", "musculoskeletal", "anatomy", "joints"],
+    words: ["dissection table", "skeletal system", "bone markings", "bony landmarks", "collarbone", "shoulder blade", "funny bone", "wrist bones", "finger bones", "olecranon", "trochlea", "capitulum", "acromion", "glenoid", "coracoid", "tubercle", "tuberosity", "epicondyle", "process", "appendicular skeleton", "anatomy and physiology", "A&P", "lab practical"],
+    goals: ["Name the bones of the shoulder, arm and hand", "Find the key parts of each bone, and say what’s there", "Say how the shape of a bone fits what its joint does"],
+    mistakes: ["Mixing up the radius and the ulna", "Thinking bumps on a bone are random"],
+    use: "When you teach the skeletal system. It goes well before the muscles of the arm.",
+    skip: "You have real bones or good casts for every group.",
+  },
   "dissection-abs": muscles("abs", ["external oblique", "internal oblique", "rectus abdominis", "transversus abdominis", "core", "six pack", "stomach", "obliques", "trunk"], "Tell the layers apart by which way their fibers run"),
   "dissection-arm": muscles("upper arm", ["deltoid", "biceps brachii", "coracobrachialis", "brachialis", "triceps brachii", "elbow", "shoulder", "flexor", "extensor", "antagonist", "opposing muscles"], "Say which muscles bend the elbow and which straighten it"),
   "dissection-forearm": muscles("forearm", ["brachioradialis", "flexor carpi ulnaris", "flexor carpi radialis", "pronator teres", "flexor digitorum superficialis", "extensor carpi radialis", "extensor digitorum", "extensor carpi ulnaris", "wrist", "fingers", "hand", "grip", "flexor", "extensor"], "Tell the muscles that bend the wrist from the ones that bend it back"),

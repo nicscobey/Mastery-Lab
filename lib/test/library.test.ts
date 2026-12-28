@@ -155,6 +155,7 @@ test("recommended: about the unit being taught, else what's ready, else nothing"
 
 // What a teacher would type for each, and one that has to be among the first three.
 const TYPED: Record<string, string[]> = {
+  "dissection-arm-bones": ["arm bones", "humerus", "scapula", "clavicle", "radius and ulna", "carpals", "bone markings", "skeletal system", "collarbone"],
   "dissection-abs": ["abs", "abdominal muscles", "core muscles", "six pack", "obliques", "rectus abdominis"],
   "dissection-arm": ["biceps", "triceps", "upper arm", "elbow", "deltoid", "opposing muscles"],
   "dissection-forearm": ["forearm", "wrist", "grip", "brachioradialis"],

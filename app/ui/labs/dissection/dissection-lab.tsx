@@ -9,7 +9,7 @@ import { currentTask, openingSaid, resolve } from "@/lib/labs/core/guide";
 import { dissectionBriefing, dissectionGuide, OPENING, WELCOME_BACK, type DissectionSnapshot } from "@/lib/labs/dissection/guide";
 import { regionIdOf } from "@/lib/labs/dissection/labs";
 import { drawPractical, lower, STATIONS } from "@/lib/labs/dissection/practical";
-import { inSight, nameOf } from "@/lib/labs/dissection/region";
+import { inSight, nameOf, stepsOf } from "@/lib/labs/dissection/region";
 import { BODIES, regionOn, REGIONS_OF, type Sex } from "@/lib/labs/dissection/regions";
 import type { ResumeState } from "@/lib/labs/dissection/resume";
 import { parseRows, type LabEvent, type SavedDissection } from "@/lib/labs/dissection/saved";
@@ -44,6 +44,7 @@ import { useFullScreen } from "../shell/use-full-screen";
 import { useGraphics, useRadio } from "../shell/use-lab-settings";
 import { useBodyModel } from "./body-model";
 import { BodyCard, checkSays, LayersCard, MuscleCard, PracticalCard, PracticeCard, Show, stationLook, usePractice, type Mood } from "./cards";
+import { BoneCard, BonesCard } from "./bone-cards";
 import { CreditLine, CreditsDialog } from "./credits";
 import { DissectionReport, DissectionReportDialog } from "./dissection-report";
 import { Labels } from "./labels";
@@ -77,8 +78,16 @@ const CONTROLS: [string, string][] = [
   ["Enter", "Salty's next line (guided)"],
   ["?", "This list"],
 ];
+/** With a set of bones, these stand in for the layers and muscles. */
+const FOR_BONES: Record<string, [string, string] | null> = {
+  "Click or pull the gold handle, or N": ["Click a bone", "Pick it up"],
+  M: ["N, and M", "Pick up the next bone, and put it back"],
+  "Click a muscle": ["Click a gold part", "Choose it, and read what’s there"],
+  O: ["O", "Key parts in gold, on or off"],
+  D: null,
+};
 /** Events saved at once; others within 10 seconds. */
-const SAVE_AT_ONCE = new Set(["layer_opened", "check_answered", "practice_finished", "practical_started"]);
+const SAVE_AT_ONCE = new Set(["layer_opened", "bone_picked_up", "check_answered", "practice_finished", "practical_started"]);
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const PHONE = "(max-width: 639px)";
 const onPhone = (l: () => void) => { const q = window.matchMedia(PHONE); q.addEventListener("change", l); return () => q.removeEventListener("change", l); };
@@ -152,6 +161,9 @@ export default function DissectionLab({ labId, title, access }: { labId: string;
   const [flip, setFlip] = useState(false);
   const [far, setFar] = useState(false);
   const [pointed, setPointed] = useState<string | null>(null);
+  /** For a set of bones: the one in the hand, and the part of it that's chosen. */
+  const [bone, setBone] = useState<string | null>(null);
+  const [part, setPart] = useState<string | null>(null);
   const [practicing, setPracticing] = useState(false);
   const [work, setWork] = useState<{ muscle: string; seq: number; on?: boolean } | null>(null);
   const plays = useRef(0);
@@ -232,9 +244,30 @@ export default function DissectionLab({ labId, title, access }: { labId: string;
     },
     [inPractical, region, open, rows, guided, log, say],
   );
+  const putBack = useCallback(() => {
+    setBone(null);
+    setPart(null);
+    setPointed(null);
+  }, []);
+  const pickUp = useCallback(
+    (id: string) => {
+      const n = rows.findIndex((r) => r.layer === id);
+      if (inPractical || ended || n < 0) return;
+      setBone(id);
+      setPart(null);
+      setPointed(null);
+      setFlip(false);
+      setColors(true);
+      if (guided) setNote(null);
+      if (rows[n].opened) return;
+      setRows((w) => ({ ...w, [region.id]: rows.map((r, i) => (i === n ? { ...r, opened: true } : r)) }));
+      log("bone_picked_up", { bone: id });
+    },
+    [inPractical, ended, rows, guided, region.id, log],
+  );
   const answerCheck = useCallback(
     (layerId: string, choice: string) => {
-      const check = region.layers.find((l) => l.id === layerId)?.check, row = rows.find((r) => r.layer === layerId);
+      const check = stepsOf(region).find((l) => l.id === layerId)?.check, row = rows.find((r) => r.layer === layerId);
       if (!check || !row || ended || row.gave.length >= TRIES || row.gave.includes(check.choices[0])) return;
       const [text, mood] = checkSays(check, row.gave, choice);
       setRows((w) => ({ ...w, [region.id]: rows.map((r) => (r === row ? { ...r, gave: [...r.gave, choice] } : r)) }));
@@ -247,6 +280,7 @@ export default function DissectionLab({ labId, title, access }: { labId: string;
     setPointed(null);
     setWork(null);
     setAlone(null);
+    putBack();
     setPracticing(false);
     stopPractice();
     picks.focus(null);
@@ -304,8 +338,12 @@ export default function DissectionLab({ labId, title, access }: { labId: string;
   const at = inPractical ? stations[station] : undefined;
   const given = at && answers[at.id];
   const look = useMemo<Look>(
-    () => (at ? stationLook(region, at, given) : practicing ? (practice.look ?? { view: "layers" }) : alone ? { view: "alone", muscle: alone, ends: colors, through } : { view: "layers" }),
-    [at, given, region, practicing, practice.look, alone, colors, through],
+    () => {
+      const rest: Look = region.set ? { view: "skeleton" } : { view: "layers" };
+      if (region.set && !at && !practicing && bone) return { view: "bone", bone, parts: colors, lit: part, names: true };
+      return at ? stationLook(region, at, given) : practicing ? (practice.look ?? rest) : alone ? { view: "alone", muscle: alone, ends: colors, through } : rest;
+    },
+    [at, given, region, practicing, practice.look, alone, colors, through, bone, part],
   );
   /** Names and colors would give a question's answer away: off until it's answered, and all through the practical. */
   const quiet = inPractical || (practicing && !!practice.ask && !practice.done);
@@ -385,7 +423,7 @@ export default function DissectionLab({ labId, title, access }: { labId: string;
     clearTable();
     const count = saved.rows.filter((r) => r.opened).length, r = saved.resume, begun = saved.events.length > 0;
     // The practical is only there once every layer is open.
-    const where = r && count >= region.layers.length ? r.station : null;
+    const where = r && count >= stepsOf(region).length ? r.station : null;
     const inside = where !== null || (r?.zoomed ?? false);
     setMode("guided");
     setRegionId(own);
@@ -457,10 +495,10 @@ export default function DissectionLab({ labId, title, access }: { labId: string;
   // ---------------------------------------------------------------- jump to a step (test panel; never in a saved run)
   const stepNames = script.steps.slice(1).map((s) => (s.task ? resolve(s.task.label, { zoomed: true, most: 0, station: null }) : s.id));
   const jump = (index: number) => {
-    const count = Math.max(0, Math.min(region.layers.length, index - 1)), next = index - 1 - region.layers.length;
+    const all = stepsOf(region).length, count = Math.max(0, Math.min(all, index - 1)), next = index - 1 - all;
     settle();
     setRows({ [region.id]: rows.map((r, i) => ({ ...r, opened: i < count })) });
-    setOpen(count);
+    setOpen(region.set ? 0 : count);
     const to = next <= 0 ? null : next === 1 ? 0 : STATIONS;
     setStation(to);
     setZoomed(index > 0);
@@ -469,12 +507,14 @@ export default function DissectionLab({ labId, title, access }: { labId: string;
   };
   useEffect(() => {
     if (!dev) return;
-    Object.assign(window, { __labState: () => ({ region: region.id, sex: shown, zoomed, open, rows, station, stations, answers, events, attemptId }) });
-  }, [dev, region.id, shown, zoomed, open, rows, station, stations, answers, events, attemptId]);
+    Object.assign(window, { __labState: () => ({ region: region.id, sex: shown, zoomed, open, bone, part, rows, station, stations, answers, events, attemptId }) });
+  }, [dev, region.id, shown, zoomed, open, bone, part, rows, station, stations, answers, events, attemptId]);
 
   // ---------------------------------------------------------------- what a click or Enter does (shell/pick.tsx)
   const layersUp = !inPractical && !practicing && !alone && !ended;
   const next = region.layers[open];
+  const usable = (id: string) => (region.set ? (bone ? setPart((p) => (p === id ? null : id)) : pickUp(id)) : lookAt(region.layers.find((l) => l.id === id)!.muscle!));
+  const nextBone = region.set?.find((b) => b.id !== bone && !rows.find((r) => r.layer === b.id)?.opened);
   useEffect(() => {
     const items: Record<string, PickItem> = {};
     if (!zoomed && !ended) for (const r of offered) items[`region-${r.id}`] = { label: `Go in: ${lower(r.name)}`, activate: () => goTo(r.id) };
@@ -501,7 +541,7 @@ export default function DissectionLab({ labId, title, access }: { labId: string;
     const key = e.key.length === 1 ? e.key.toLowerCase() : e.key;
     if (key === "Tab") {
       // The things to use first, then the parts that can be seen, each with its name.
-      const used = picks.tabbable(), parts = zoomed && layersUp ? inSight(region, open) : [], list = [...used, ...parts];
+      const used = picks.tabbable(), parts = zoomed && layersUp ? inSight(region, open, bone) : [], list = [...used, ...parts];
       const focused = picks.getState().focused, was = focused ? used.indexOf(focused) : pointed ? used.length + parts.indexOf(pointed) : e.shiftKey ? list.length : -1;
       const to = list[was + (e.shiftKey ? -1 : 1)];
       if (t === labRef.current && to !== undefined) {
@@ -517,11 +557,11 @@ export default function DissectionLab({ labId, title, access }: { labId: string;
     }
     if (key === "Enter") {
       const focused = picks.getState().focused;
-      const muscle = layersUp && pointed ? region.layers.find((l) => l.id === pointed)?.muscle : undefined;
-      if (focused || muscle) {
+      const can = layersUp && pointed && (region.set || region.layers.find((l) => l.id === pointed)?.muscle);
+      if (focused || can) {
         e.preventDefault();
         if (focused) picks.activate(focused);
-        else lookAt(muscle!);
+        else usable(pointed!);
       }
       return;
     }
@@ -536,6 +576,8 @@ export default function DissectionLab({ labId, title, access }: { labId: string;
     if (key === "l") return free ? setLabels((v) => !v) : undefined;
     if (key === "o") return free ? setColors((v) => !v) : undefined;
     if (key === "d") return free && zoomed ? setDim((v) => !v) : undefined;
+    if (region.set && zoomed && layersUp && key === "n") return nextBone && !inOpening ? pickUp(nextBone.id) : undefined;
+    if (region.set && key === "m") return zoomed && layersUp && bone ? putBack() : undefined;
     if (key === "n") return zoomed && layersUp && next && !inOpening ? openTo(open + 1) : undefined;
     if (key === "m") return zoomed && layersUp && open ? openTo(open - 1) : undefined;
     if (/^[+=-]$/.test(key)) {
@@ -564,15 +606,15 @@ export default function DissectionLab({ labId, title, access }: { labId: string;
   const phone = useSyncExternalStore(onPhone, () => window.matchMedia(PHONE).matches, () => false);
   const live = started && !ended;
   const dots: TrialDot[] = [
-    ...region.layers.map((l, i): TrialDot => ({ label: String(i + 1), state: i < most ? "done" : i === most ? "current" : "todo" })),
-    { label: "P", state: station === null ? (most >= region.layers.length ? "current" : "todo") : station >= STATIONS ? "done" : "current" },
+    ...stepsOf(region).map((l, i): TrialDot => ({ label: String(i + 1), state: i < most ? "done" : i === most ? "current" : "todo" })),
+    { label: "P", state: station === null ? (most >= stepsOf(region).length ? "current" : "todo") : station >= STATIONS ? "done" : "current" },
   ];
   const focusLab = () => labRef.current?.focus({ preventScroll: true });
   const stepJump = <StepJump steps={stepNames} currentStep={guide.step ? guide.step - 1 : null} onJump={jump} />;
   const viewButtons = (
     <div className="pointer-events-auto flex gap-2" role="group" aria-label="The view">
       <button type="button" title="Press F" className={`${secondaryButtonClass} shadow-lg max-sm:px-2.5 max-sm:text-sm`} onClick={turnOver}>
-        Flip the body
+        {bone ? "Turn it over" : "Flip the body"}
       </button>
       {zoomed && (
         <button type="button" title="Press 0" className={`${secondaryButtonClass} shadow-lg max-sm:px-2.5 max-sm:text-sm`} onClick={best}>
@@ -581,6 +623,7 @@ export default function DissectionLab({ labId, title, access }: { labId: string;
       )}
     </div>
   );
+  const checks = { gave: (l: string) => rows.find((r) => r.layer === l)?.gave ?? [], answer: answerCheck };
   const pointedName = pointed && !quiet ? nameOf(region, pointed) : null;
 
   return (
@@ -592,7 +635,7 @@ export default function DissectionLab({ labId, title, access }: { labId: string;
           ref={labRef}
           className="relative h-full w-full overflow-hidden outline-none"
           role="application"
-          aria-label={`The dissection table. ${zoomed ? `Looking at ${lower(region.name)}, ${open} of ${region.layers.length} layers open.` : "The whole body is on the table."} Tab moves between the things you can use, Enter uses one; press ? for all the controls.`}
+          aria-label={`The dissection table. ${zoomed ? `Looking at ${lower(region.name)}, ${region.set ? `${most} of ${region.set.length} bones picked up` : `${open} of ${region.layers.length} layers open`}.` : "The whole body is on the table."} Tab moves between the things you can use, Enter uses one; press ? for all the controls.`}
           tabIndex={0}
           onPointerDown={(e) => {
             picks.focus(null);
@@ -642,7 +685,7 @@ export default function DissectionLab({ labId, title, access }: { labId: string;
                     onFar={setFar}
                     onPick={(id) => {
                       const m = region.layers.find((l) => l.id === id)?.muscle;
-                      if (m && !ended) lookAt(m);
+                      if ((m || region.set) && !ended && layersUp) usable(id);
                     }}
                     onPlace={at ? (id) => answerStation(at.id, id) : practice.placed}
                   />
@@ -693,7 +736,7 @@ export default function DissectionLab({ labId, title, access }: { labId: string;
             <section aria-label="What you’re doing" data-testid="live-controls" className="absolute z-30 overflow-auto rounded-2xl bg-[#0b1a28]/95 p-4 text-[#dff1f8] shadow-xl ring-1 ring-[#24516c] max-sm:inset-x-2 max-sm:bottom-2 max-sm:h-[36%] sm:top-20 sm:right-3 sm:max-h-[calc(100%-6rem)] sm:w-[340px]">
               {!guided && note && <p role="status" className="mb-3 rounded-lg bg-[#12293c] px-3 py-2 text-[15px] leading-snug" data-testid="card-note">{note}</p>}
               {inPractical ? (
-                <PracticalCard region={region} stations={stations} at={station} answers={answers} onAnswer={answerStation} onGo={goToStation} onHandIn={() => setConfirmHandIn(true)} far={far && look.view === "alone"} onShow={best} />
+                <PracticalCard region={region} stations={stations} at={station} answers={answers} onAnswer={answerStation} onGo={goToStation} onHandIn={() => setConfirmHandIn(true)} far={far && (look.view === "alone" || look.view === "bone")} onShow={best} />
               ) : !zoomed ? (
                 <BodyCard regions={offered} onRegion={goTo} sex={sex} shown={shown} onSex={chooseBody} />
               ) : !close.model ? (
@@ -701,12 +744,35 @@ export default function DissectionLab({ labId, title, access }: { labId: string;
               ) : (
                 <div className="flex flex-col">
                   {!practicing && (
-                    <Show labels={labels} onLabels={() => setLabels((v) => !v)} colors={colors} onColors={() => setColors((v) => !v)} {...(alone ? { through, onThrough: () => setThrough((v) => !v) } : { dim, onDim: () => setDim((v) => !v) })} />
+                    <Show labels={labels} onLabels={() => setLabels((v) => !v)} colors={colors} onColors={() => setColors((v) => !v)} bones={region.set && (bone ? "one" : "all")} {...(region.set ? {} : alone ? { through, onThrough: () => setThrough((v) => !v) } : { dim, onDim: () => setDim((v) => !v) })} />
                   )}
                   {practicing ? (
                     <PracticeCard region={region} p={practice} far={far && look.view !== "places"} onShow={best} onBack={() => { setPracticing(false); setWork(null); }} />
                   ) : alone ? (
                     <MuscleCard m={region.muscles.find((m) => m.id === alone)!} working={!!work} onWork={() => (work ? setWork(null) : play(alone, true))} onBack={() => { setAlone(null); setWork(null); }} />
+                  ) : region.set ? (
+                    bone ? (
+                      <BoneCard
+                        bone={region.set.find((b) => b.id === bone)!}
+                        part={part}
+                        onPart={setPart}
+                        onBack={putBack}
+                        checks={checks}
+                        far={far}
+                        onShow={best}
+                        next={nextBone ? { name: nextBone.name, go: () => pickUp(nextBone.id) } : null}
+                      />
+                    ) : (
+                      <BonesCard
+                        region={region}
+                        picked={(id) => rows.find((r) => r.layer === id)?.opened ?? false}
+                        onPick={pickUp}
+                        onPractice={() => setPracticing(true)}
+                        onBody={wholeBody}
+                        checks={checks}
+                        ready={guided && most >= region.set.length ? { onStart: startPractical } : null}
+                      />
+                    )
                   ) : (
                     <LayersCard
                       region={region}
@@ -715,7 +781,7 @@ export default function DissectionLab({ labId, title, access }: { labId: string;
                       onLook={lookAt}
                       onPractice={() => setPracticing(true)}
                       onBody={wholeBody}
-                      checks={{ gave: (l) => rows.find((r) => r.layer === l)?.gave ?? [], answer: answerCheck }}
+                      checks={checks}
                       far={far}
                       onShow={best}
                       ready={guided && most >= region.layers.length ? { onStart: startPractical } : null}
@@ -739,7 +805,7 @@ export default function DissectionLab({ labId, title, access }: { labId: string;
           )}
           <span ref={fpsRef} className="hidden" data-testid="dev-fps" />
 
-          {helpOpen && <ControlsDialog controls={CONTROLS} onClose={() => setHelpOpen(false)} />}
+          {helpOpen && <ControlsDialog controls={region.set ? CONTROLS.flatMap((c) => (c[0] in FOR_BONES ? (FOR_BONES[c[0]] ? [FOR_BONES[c[0]]!] : []) : [c])) : CONTROLS} onClose={() => setHelpOpen(false)} />}
           {credits && <CreditsDialog regions={offered} onClose={() => setCredits(false)} />}
           <LabSignIn signIn={saver.signIn} />
           {confirmLeave && <LeaveDialog note={saveNote} status={syncStatus} ended={ended !== null} onOpen={saver.beforeLeaving} onStay={() => setConfirmLeave(false)} onLeave={leaveLab} />}
@@ -748,7 +814,7 @@ export default function DissectionLab({ labId, title, access }: { labId: string;
               <HandInDialog busy={scoring} error={handInError} onStay={() => setConfirmHandIn(false)} onHandIn={() => void handIn()} />
             ) : (
               <LabDialog title="Finish free play?" onClose={() => setConfirmHandIn(false)} testId="finish-confirm" closeLabel="Keep going">
-                <p className="text-sm text-slate-700">You&apos;ll see which layers you opened. Free play isn&apos;t scored.</p>
+                <p className="text-sm text-slate-700">You&apos;ll see what you opened and picked up. Free play isn&apos;t scored.</p>
                 <div className="mt-4 flex justify-end">
                   <button type="button" onClick={() => void handIn()} className={primaryButtonClass} data-testid="finish-yes">Finish</button>
                 </div>
@@ -761,7 +827,7 @@ export default function DissectionLab({ labId, title, access }: { labId: string;
               <button type="button" className={`${secondaryButtonClass} mt-3`} onClick={cadaver.again}>Try again</button>
             </div>
           )}
-          {live && guided && !inOpening && <ObjectiveTracker stage={station !== null ? "Lab practical" : region.name} dots={dots} dotsAre="Layers, then the practical" task={task} />}
+          {live && guided && !inOpening && <ObjectiveTracker stage={station !== null ? "Lab practical" : region.name} dots={dots} dotsAre={region.set ? "Bones, then the practical" : "Layers, then the practical"} task={task} />}
           {live && phone && <div className="absolute top-30 right-3 z-30">{viewButtons}</div>}
           {live && (
             // Beside the card on a computer, above it on a phone.
@@ -816,7 +882,7 @@ export default function DissectionLab({ labId, title, access }: { labId: string;
                   <ul className="mt-2 space-y-1">
                     {REGIONS_OF[shown].map((r) => (
                       <li key={r.id}>
-                        <b>{r.name}:</b> {(work_[r.id] ?? []).filter((x) => x.opened).length} of {r.layers.length} layers opened
+                        <b>{r.name}:</b> {(work_[r.id] ?? []).filter((x) => x.opened).length} of {stepsOf(r).length} {r.set ? "bones picked up" : "layers opened"}
                       </li>
                     ))}
                   </ul>

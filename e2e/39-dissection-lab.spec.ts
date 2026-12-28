@@ -64,7 +64,7 @@ async function peelAll(page: Page, region: Region, from = 0) {
 async function answer(page: Page, region: Region, s: Station) {
   const m = region.muscles.find((x) => x.id === s.muscle)!;
   if (s.skill === "name") await page.getByTestId("station").getByRole("textbox").fill(m.name);
-  else await page.getByTestId("station").locator(`[data-answer="${s.skill === "action" ? actionsOf(region).find((x) => doesTheSame(region, x.id, m.id))!.id : m[s.skill][0]}"]`).click();
+  else await page.getByTestId("station").locator(`[data-answer="${s.skill === "action" ? actionsOf(region).find((x) => doesTheSame(region, x.id, m.id))!.id : m[s.skill === "origin" ? "origin" : "insertion"][0]}"]`).click();
 }
 
 test.describe("as a student", () => {
