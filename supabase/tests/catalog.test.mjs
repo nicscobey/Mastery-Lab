@@ -228,6 +228,8 @@ const RPCS = [
   'add_library_test', 'undo_library_test', 'library_test_content', 'draw_library_question', 'swap_library_question', 'confirm_library_questions', 'my_class_grades', 'observed_class_years',
   // Lessons: an answer to one of the six questions, or what they wrote after them.
   'answer_lesson_question',
+  // Attendance and conduct (docs/attendance-conduct-design.md).
+  'student_record', 'student_missed_days', 'invite_observers', 'set_observer_relation', 'set_invited_relation', 'office_observer_relations',
 ].sort();
 // The daily calendar sync has no session: anon, and each refuses without the sync key.
 // The hand-in phone (H2) has no session either: each refuses without a live code.
@@ -334,10 +336,10 @@ after(async () => {
   await s.close();
 });
 
-test('187 tables, all with RLS enabled', async () => {
+test('191 tables, all with RLS enabled', async () => {
   const rows = await s.query(`select c.relname, c.relrowsecurity from pg_class c
     join pg_namespace n on n.oid = c.relnamespace where n.nspname = 'public' and c.relkind = 'r'`);
-  assert.equal(rows.length, 187);
+  assert.equal(rows.length, 191);
   assert.deepEqual(rows.filter((r) => !r.relrowsecurity).map((r) => r.relname), []);
 });
 

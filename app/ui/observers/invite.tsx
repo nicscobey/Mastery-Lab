@@ -7,8 +7,9 @@ import { CopyButton } from "@/app/ui/copy-button";
 import { inputClass } from "@/app/ui/form-styles";
 import { useLetters } from "@/app/ui/observers/letters";
 import { StudentFinder } from "@/app/ui/observers/student-finder";
+import { firstNameOf } from "@/lib/class-overview";
 import { makeInvitations } from "@/lib/observers-actions";
-import { andNames, inviteMessage, joinPath, spacedCode, untilText, type AddedToAccount, type MadeInvitation, type OfficeStudent } from "@/lib/observers";
+import { andNames, inviteMessage, joinPath, RELATIONS, spacedCode, untilText, type AddedToAccount, type MadeInvitation, type OfficeStudent, type Relation } from "@/lib/observers";
 import type { SchoolOffice } from "@/lib/observers-data";
 
 /** The office invites one person, for one student or several (docs/observers-design.md). */
@@ -17,18 +18,22 @@ export function InviteObserver({ office, start }: { office: SchoolOffice; /** A 
   const [picked, setPicked] = useState(start);
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
+  const [relation, setRelation] = useState<Relation | null>(null);
   const [made, setMade] = useState<{ invitation: MadeInvitation; added?: undefined } | { invitation?: undefined; added: AddedToAccount } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [pending, go] = useTransition();
   const top = useRef<HTMLHeadingElement>(null);
   const { print, busy, letters } = useLetters(office);
 
+  const them = picked.length > 0 ? andNames(picked.map((p) => firstNameOf(p.name))) : "the student";
+
   const make = () =>
     go(async () => {
       setError(null);
       if (picked.length === 0) return setError("Choose at least one student.");
       if (!name.trim()) return setError("Enter the observer’s name.");
-      const r = await makeInvitations([{ name, email, students: picked.map((p) => p.id), waiting: [] }]).catch(() => ({ error: "That didn’t go through. Check your connection, then try again.", made: undefined, added: undefined }));
+      if (!relation) return setError(`Choose who they are to ${them}.`);
+      const r = await makeInvitations([{ name, email, students: picked.map((p) => p.id), waiting: [], relation }]).catch(() => ({ error: "That didn’t go through. Check your connection, then try again.", made: undefined, added: undefined }));
       if (r.error !== undefined) return setError(r.error);
       setMade(r.made[0] ? { invitation: r.made[0] } : { added: r.added[0] });
       requestAnimationFrame(() => top.current?.focus());
@@ -37,6 +42,7 @@ export function InviteObserver({ office, start }: { office: SchoolOffice; /** A 
     setPicked([]);
     setName("");
     setEmail("");
+    setRelation(null);
     setMade(null);
   };
 
@@ -128,6 +134,20 @@ export function InviteObserver({ office, start }: { office: SchoolOffice; /** A 
             <input id={`${id}-email`} type="email" className={inputClass} value={email} maxLength={320} autoComplete="off" onChange={(e) => setEmail(e.target.value)} />
           </div>
         </div>
+        <fieldset className="text-sm">
+          <legend className="mb-1 font-semibold text-slate-900">Who are they to {them}?</legend>
+          <div className="divide-y divide-slate-200 rounded-lg border border-itemline">
+            {RELATIONS.map((o) => (
+              <label key={o.value} className="flex cursor-pointer items-start gap-3 px-4 py-3">
+                <input type="radio" name={`${id}-relation`} className="mt-0.5 size-5 shrink-0 accent-navy" checked={relation === o.value} onChange={() => setRelation(o.value)} />
+                <span>
+                  <span className="block font-semibold text-slate-900">{o.name}</span>
+                  <span className="block text-slate-600">{o.sees}</span>
+                </span>
+              </label>
+            ))}
+          </div>
+        </fieldset>
         <p className="text-sm text-slate-600">If they already follow a student here, the new ones are added to their account and they don’t need an invitation.</p>
         {error && (
           <p role="alert" className="text-sm font-semibold text-red-800">

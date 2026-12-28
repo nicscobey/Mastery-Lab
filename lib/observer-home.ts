@@ -2,6 +2,7 @@ import { gradeText, itemGrade, type ClassGradeItem } from "@/lib/class-grade";
 import type { FamilyClass, FamilyDueItem } from "@/lib/family-view";
 import { oneDecimal } from "@/lib/letters";
 import type { StudentClassGrade } from "@/lib/student-class-grade";
+import type { AbsentLook, ConductLook } from "@/lib/student-record";
 import { groupOf, weekChange } from "@/lib/what-if";
 import { lessonMark } from "@/lib/lessons/kind";
 
@@ -27,7 +28,7 @@ export type ObservedWork = {
 
 export type MissingWork = { type: "missing"; key: string; courseId: string; course: string; kind: FamilyDueItem["kind"]; lesson?: true; title: string; dueAt: string | null; canHandIn: boolean | null; graded: boolean };
 export type GradeDrop = { type: "drop"; key: string; courseId: string; course: string; by: number; now: string; from: string | null; latest: string | null };
-export type Look = MissingWork | GradeDrop;
+export type Look = MissingWork | GradeDrop | AbsentLook | ConductLook;
 
 /**
  * An observer's copy of the work, settled as the student's own pages have it:
@@ -98,9 +99,9 @@ export function gradeDrops(classes: FamilyClass[], grades: ReadonlyMap<string, S
   return out.sort((a, b) => b.by - a.by);
 }
 
-/** Under a student's name at the top: "1 missing, 1 grade down". */
-export function studentLine(missing: number, drops: number): { text: string; bad: boolean } {
-  const parts = [missing > 0 && `${missing} missing`, drops > 0 && `${drops} ${drops === 1 ? "grade" : "grades"} down`].filter(Boolean);
+/** Under a student's name at the top: "1 missing, 1 grade down, 1 absence". Conduct is never said there. */
+export function studentLine(missing: number, drops: number, absences = 0): { text: string; bad: boolean } {
+  const parts = [missing > 0 && `${missing} missing`, drops > 0 && `${drops} ${drops === 1 ? "grade" : "grades"} down`, absences > 0 && `${absences} ${absences === 1 ? "absence" : "absences"}`].filter(Boolean);
   return parts.length > 0 ? { text: parts.join(", "), bad: true } : { text: "Nothing missing", bad: false };
 }
 

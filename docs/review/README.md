@@ -28,6 +28,14 @@ Each has a recommended answer in the place named.
 10. ~~Density lab, percent error~~ **Answered Dec 25: yes, under 1 %.**
     Built on `claude/project-thread-lnge41` (below).
 
+# Attendance and conduct for observers (Dec 28, 2026): not live
+
+Branch `claude/observer-attendance`, on `claude/library-test-drafts`. Review and hand test:
+`docs/review/observer-attendance.md`. One migration, `20271214160000`.
+
+- Two boxes on an observer's Home, with totals, each class and every date. Made-up records.
+- The office says who an observer is. Tutors see attendance without reasons, never conduct.
+
 # Test drafts in the library (Dec 28, 2026): not live
 
 Branch `claude/library-test-drafts`, with `claude/live-site-fixes-7` to `-10` merged in. Review and hand

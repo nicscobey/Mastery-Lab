@@ -4,6 +4,8 @@ import { ShowCurrent } from "@/app/ui/observers/remember-student";
 import { getObservedGrades } from "@/lib/class-grade-data";
 import { getFamilyStudent, getObservedWork, type LinkedStudent } from "@/lib/family";
 import { gradeDrops, initials, missingWork, studentLine } from "@/lib/observer-home";
+import { recordLooks } from "@/lib/student-record";
+import { getStudentRecord } from "@/lib/student-record-data";
 import { observedPath, type ObservedPage } from "@/lib/paths";
 
 /**
@@ -58,8 +60,8 @@ export function StudentStrip({ students, current, page }: { students: LinkedStud
 
 /** What's really missing, dismissed or not. */
 async function Line({ studentId }: { studentId: string }) {
-  const [view, work, { grades }] = await Promise.all([getFamilyStudent(studentId), getObservedWork(studentId), getObservedGrades(studentId)]);
+  const [view, work, { grades }, record] = await Promise.all([getFamilyStudent(studentId), getObservedWork(studentId), getObservedGrades(studentId), getStudentRecord(studentId)]);
   if (!view) return null;
-  const { text, bad } = studentLine(missingWork(view.classes, work, grades).length, gradeDrops(view.classes, grades, new Date().getTime()).length);
+  const { text, bad } = studentLine(missingWork(view.classes, work, grades).length, gradeDrops(view.classes, grades, new Date().getTime()).length, recordLooks(record).filter((l) => l.type === "absent").length);
   return <span className={bad ? "font-semibold text-red-800" : "text-slate-600"}>{text}</span>;
 }

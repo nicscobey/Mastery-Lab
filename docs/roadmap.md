@@ -137,6 +137,8 @@ stages in order.
 - [x] **Live (Dec 24, 2026): the grades view** for students and observers ("Designed as one" › 5).
 - [x] **Built Dec 24, 2026: a graph of grades over time** for students and observers, every
   class on one graph (`docs/grades-page-design.md` §4a). Live since Dec 24 (release 16).
+- [ ] **Attendance and conduct from Blackbaud:** read the school's own records in place of the
+  made-up ones (`docs/attendance-conduct-design.md` §5).
 - [ ] **Languages:** decide how other languages will work before the parent pages
   grow.
 

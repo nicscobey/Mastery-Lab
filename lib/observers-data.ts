@@ -2,7 +2,7 @@ import { cache } from "react";
 import { io } from "next/cache";
 import { phoneClient } from "@/lib/hand-in/phone-db";
 import { createClient } from "@/lib/supabase/server";
-import type { OfficeObserver, OfficeStudent } from "@/lib/observers";
+import type { OfficeObserver, OfficeStudent, Relation } from "@/lib/observers";
 
 // What the school office's pages and the sign-in pages read
 // (docs/observers-design.md). Every function checks who is asking.
@@ -34,8 +34,9 @@ type RawObserver = {
 export async function getOfficeObservers(): Promise<OfficeObserver[]> {
   await io();
   const supabase = await createClient();
-  const { data, error } = await supabase.rpc("office_observers");
-  if (error) throw new Error("Could not load the observers.");
+  const [{ data, error }, said] = await Promise.all([supabase.rpc("office_observers"), supabase.rpc("office_observer_relations")]);
+  if (error || said.error) throw new Error("Could not load the observers.");
+  const { links, lines } = said.data as { links: Record<string, Record<string, Relation>>; lines: Record<string, Relation> };
   return (data as RawObserver[]).map((o) => ({
     kind: o.kind,
     id: o.id,
@@ -45,7 +46,7 @@ export async function getOfficeObservers(): Promise<OfficeObserver[]> {
     expiresAt: o.expires_at ?? null,
     differentEmail: o.different_email === true,
     canLink: o.can_link === true,
-    students: o.students.map((s) => ({ studentId: s.id ?? null, lineId: s.line_id ?? null, name: s.name })),
+    students: o.students.map((s) => ({ studentId: s.id ?? null, lineId: s.line_id ?? null, name: s.name, relation: (s.line_id ? lines[s.line_id] : links[o.id]?.[s.id ?? ""]) ?? null })),
   }));
 }
 
