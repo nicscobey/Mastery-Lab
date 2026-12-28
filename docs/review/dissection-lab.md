@@ -122,9 +122,14 @@ Open Labs, then "Dissection: the upper arm", then Preview.
 
 ## Checks so far: the bones (Dec 28, 2026)
 
-Typecheck and lint clean. All 1,472 unit tests pass, and 54 of 54 related
-database tests. **The bones have not been opened in a browser yet.** Their
-browser tests are written and not run. Facts not checked by Nic.
+Typecheck and lint clean. All 1,472 unit tests pass, and the dissection labs'
+database tests. Browser tests on this Mac: 13 of 13, with a student's whole run
+on the bones (pick up all 8, reload, practical, score) and a teacher's Preview.
+Looked at on both bodies, at phone width, and once in WebKit. On a phone,
+Salty's bubble can cover the tip of a long bone or a name until it's folded.
+
+**Not done:** the full cloud checks, the real Safari app, and Nic's look at the
+facts.
 
 ## Checks so far: the muscles (Dec 28, 2026)
 
