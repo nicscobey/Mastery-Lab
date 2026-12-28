@@ -8,6 +8,7 @@ export function dissectionProgress(labId: string, resume: unknown): { label: str
   if (!r) return { label: "Getting started", percent: 0 };
   if (r.station !== null && r.station >= STATIONS) return { label: "Ready to hand in", percent: 100 };
   if (r.station !== null) return { label: `Practical, question ${r.station + 1} of ${STATIONS}`, percent: Math.round(60 + (r.station / STATIONS) * 40) };
-  if (r.most >= layers) return { label: "Every layer is open", percent: 60 };
-  return { label: `Layer ${r.most + 1} of ${layers}`, percent: Math.round((r.most / layers) * 60) };
+  const bones = /bones/.test(lab?.trials ?? "");
+  if (r.most >= layers) return { label: bones ? "Every bone picked up" : "Every layer is open", percent: 60 };
+  return { label: bones ? `${r.most} of ${layers} bones picked up` : `Layer ${r.most + 1} of ${layers}`, percent: Math.round((r.most / layers) * 60) };
 }

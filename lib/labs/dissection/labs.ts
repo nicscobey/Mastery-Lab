@@ -87,6 +87,25 @@ export const DISSECTIONS: LabInfo[] = [
     layers: 7,
     keywords: ["leg", "calf", "shin", "ankle", "foot", "gastrocnemius", "soleus", "tibialis", "fibularis", "tibia", "fibula", "achilles", "tendon"],
   }),
+  {
+    ...shared,
+    id: `${PREFIX}arm-bones`,
+    name: "Bones: the shoulder and arm",
+    unit: "Bones and joints",
+    summary: "Pick up the bones of the shoulder, arm and hand one at a time, and learn what their key parts are for.",
+    story: "Feel the point of your elbow, then the bump on each side of it. Those are parts of two different bones. You’ll pick up each bone of the shoulder and arm, turn it over in your hand, and find out what its bumps, knobs and notches do.",
+    teacherSummary: "Students pick up the bones of the shoulder, arm and hand from a body lying on a dissection table, male or female, and turn each one to find its key parts: 8 bones or groups of bones, and 15 parts. They answer quick checks on the way and finish with a lab practical of 10 questions: 3 bones to name, 4 parts to name, and what’s true of 3 more. Guided mode is scored out of 100: 20 for picking up the bones, 20 for the quick checks and 60 for the practical, with a plain-language reason for every point lost. Each attempt gets its own practical. Free play has every region and isn't scored.",
+    minutes: 35,
+    trials: "8 bones and a practical",
+    keywords: ["anatomy", "bone", "bones", "skeleton", "skeletal", "landmark", "joint", "clavicle", "scapula", "humerus", "radius", "ulna", "carpals", "metacarpals", "phalanges", "elbow", "shoulder", "hand", "arm", "body"],
+    steps: [
+      "Choose the bones on the body, and pick one up.",
+      "Turn it any way, find its key parts, and answer the quick checks.",
+      "Do the same for every bone of the shoulder, arm and hand.",
+      "Practice the names, and what each part is for, as much as you like.",
+      "Take the lab practical: 10 questions, with no labels and no hints.",
+    ],
+  },
 ];
 
 export const isDissection = (labId: string) => DISSECTIONS.some((l) => l.id === labId);

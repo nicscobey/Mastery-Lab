@@ -1,3 +1,5 @@
+import type { Bone } from "./bones";
+
 // What the dissection table needs to know about one region of the body. The
 // table, its cards, its practice, its practical and its score are the same for
 // all of them: a region is its layers, from the outside in, and what each
@@ -57,6 +59,10 @@ export type Region = {
   /** Some of the places are on the back. */
   back?: boolean;
   layers: Layer[]; muscles: Muscle[];
+  /** A set of bones to pick up (bones.ts): then there are no layers or muscles. */
+  set?: Bone[];
+  /** The regions whose skin lies over these bones: clicking it goes here, when they aren’t offered themselves. */
+  over?: string[];
   /** The places a muscle can attach, as clicked in practice. */
   places: { id: string; name: string }[];
   /** Said when all the layers are open. */
@@ -66,7 +72,9 @@ export type Region = {
 
 /** Where a limb lies on the table (placed.ts). */
 export const laid = (p: { at: number[]; tilt: number; pitch: number }): Region["on"] => ({ ...p, at: p.at as [number, number, number] });
+/** What there is to do in a region, each with its row in a saved attempt: its layers to peel back, or its bones to pick up. */
+export const stepsOf = (r: Region): readonly { id: string; name: string; check?: Check }[] => r.set ?? r.layers;
 /** What a part is called when it's pointed at. */
 export const nameOf = (r: Region, id: string) => r.layers.find((l) => l.id === id)?.name ?? r.places.find((p) => p.id === id)?.name ?? r.called[id] ?? null;
 /** What Tab goes through: the parts with a name in sight now. */
-export const inSight = (r: Region, open: number) => [...new Set(r.labels.filter((l) => open >= l.from && open <= l.to).flatMap((l) => [...r.layers.slice(open).map((x) => x.id), ...r.under, ...r.bones].find((id) => nameOf(r, id) === l.text) ?? []))];
+export const inSight = (r: Region, open: number, bone?: string | null) => r.set ? (bone ? r.set.find((b) => b.id === bone)!.parts.map((p) => p.id) : r.bones) : [...new Set(r.labels.filter((l) => open >= l.from && open <= l.to).flatMap((l) => [...r.layers.slice(open).map((x) => x.id), ...r.under, ...r.bones].find((id) => nameOf(r, id) === l.text) ?? []))];

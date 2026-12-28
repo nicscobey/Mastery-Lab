@@ -1,5 +1,5 @@
 import { drawPractical, MAX_ANSWER } from "./practical";
-import type { Region } from "./region";
+import { stepsOf, type Region } from "./region";
 import { parseResumeState, type ResumeState } from "./resume";
 import { TRIES, type DissectionRecord, type LayerRow } from "./scoring";
 
@@ -30,10 +30,10 @@ type Json = Record<string, unknown>;
 const isObject = (x: unknown): x is Json => typeof x === "object" && x !== null && !Array.isArray(x);
 const isCount = (x: unknown): x is number => Number.isInteger(x) && (x as number) >= 0;
 
-/** One row for each of the region's layers, in order. */
+/** One row for each of the region's layers, or bones, in order. */
 export function parseRows(x: unknown, region: Region): LayerRow[] {
   const list = Array.isArray(x) ? x.filter(isObject) : [];
-  return region.layers.map((l) => {
+  return stepsOf(region).map((l) => {
     const r = list.find((y) => y.layer === l.id);
     const gave = Array.isArray(r?.gave) ? r.gave.filter((g): g is string => typeof g === "string" && !!l.check && (l.check.choices as string[]).includes(g)) : [];
     return { layer: l.id, opened: r?.opened === true, gave: gave.slice(0, TRIES) };

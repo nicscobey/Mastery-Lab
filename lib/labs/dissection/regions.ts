@@ -3,12 +3,13 @@ import { PLACED } from "./placed";
 import type { Region } from "./region";
 import { ABS } from "./regions/abs";
 import { ARM } from "./regions/arm";
+import { ARM_BONES } from "./regions/arm-bones";
 import { FOREARM } from "./regions/forearm";
 import { LEG } from "./regions/leg";
 import { THIGH } from "./regions/thigh";
 
 /** Every region, as it is on the male body, in the order they're offered. */
-export const REGIONS: readonly Region[] = [ABS, ARM, FOREARM, THIGH, LEG];
+export const REGIONS: readonly Region[] = [ABS, ARM, FOREARM, THIGH, LEG, ARM_BONES];
 
 export type Sex = "male" | "female";
 /** The regions on each body: the same names and layers, each with its own shape and its own models. */

@@ -1,5 +1,6 @@
 import type { Briefing, Line, Script } from "../core/guide";
 import { lower, STATIONS } from "./practical";
+import { partsOf } from "./bones";
 import type { Region } from "./region";
 
 // Salty's script for the shared guide (lib/labs/core/guide.ts), written from
@@ -17,6 +18,16 @@ export type DissectionSnapshot = {
 export type Say = Line<DissectionSnapshot>;
 
 export function dissectionBriefing(region: Region): Briefing {
+  if (region.set) return {
+    goal: { text: `Pick up each bone of the shoulder, arm and hand, and learn its ${partsOf(region).length} key parts.` },
+    why: [{ text: "Bumps, notches and rough patches on a bone aren’t random. Each one is where something joins, turns or pulls. Learn to read them, and a bone tells you how its joint moves." }],
+    ideas: [
+      { term: "Process", text: "a part that sticks out." },
+      { term: "Tubercle or tuberosity", text: "a bump where a muscle pulls." },
+      { term: "Head", text: "a rounded end that fits into a joint." },
+    ],
+    plan: [{ text: `Pick up all ${region.set.length} and answer the quick checks on the way. Practice as much as you like. Then take the lab practical: ${STATIONS} questions, with no labels and no hints.` }],
+  };
   const n = region.muscles.length;
   return {
     goal: { text: `Peel back ${lower(region.name)} one layer at a time, and learn its ${n} muscles.` },
@@ -52,6 +63,12 @@ export function dissectionGuide(region: Region): Script<DissectionSnapshot> {
           line: { text: (s) => (s.most ? `Here’s the whole body again. Click ${place} to carry on: your layers are how you left them.` : `Click ${place} on the body, or choose it on the card.`), mood: "happy" },
         },
       },
+      // Bones can be picked up in any order.
+      ...(region.set ?? []).map((_, i, all) => ({
+        id: `bone-${i + 1}`,
+        say: [],
+        task: { label: `Pick up a bone (${i} of ${all.length} so far)`, done: (s: DissectionSnapshot) => s.most > i, line: { text: i === 0 ? region.hello : i === 1 ? "Good. Turn it over and find its key parts. Put it back when you’re done, and pick up the next one." : i === all.length - 1 ? "One more to go. Bones you haven’t picked up yet have no check mark on the card." : "Look at both ends of each bone. That’s where most of the key parts are.", mood: "happy" as const } },
+      })),
       ...layers.map((l, i) => ({
         id: `layer-${l.id}`,
         say: [],
@@ -60,7 +77,7 @@ export function dissectionGuide(region: Region): Script<DissectionSnapshot> {
       {
         id: "ready",
         say: [],
-        task: { label: "Look closer and practice, then start the lab practical", done: (s) => s.station !== null, line: { text: `${layers[layers.length - 1].says} Practice as much as you like, then start the lab practical.`, mood: "excited", gesture: "cheer" } },
+        task: { label: "Look closer and practice, then start the lab practical", done: (s) => s.station !== null, line: { text: `${region.set ? "That’s every bone." : layers[layers.length - 1].says} Practice as much as you like, then start the lab practical.`, mood: "excited", gesture: "cheer" } },
       },
       {
         id: "practical",
