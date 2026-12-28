@@ -18,6 +18,9 @@ Not live. Needs a "deploy".
    every layer has been peeled, and starting it closes the way back.
 7. **The score is mostly the practical** (60 of 100). See the design doc.
 
+8. **Bones are picked up, not peeled**, one at a time and in any order. There
+   is no gold handle; the gold patches on a bone are its key parts.
+
 ## Before students use it
 
 - **Nic checks the muscle facts:** each action, origin and insertion, in
@@ -47,7 +50,22 @@ select private.lab_is_available('dissection-arm') as open, private.lab_is_availa
 -- true, false
 ```
 
+`20271214190000_mastery_lab_arm_bones.sql` (the bones) adds one more lab to the
+same list. It goes after `20271214180000`, and can also go before the code:
+
+```sql
+select private.lab_is_available('dissection-arm-bones') as open;
+-- true
+```
+
 ## Decisions
+
+- **Bones:** the first set is the shoulder, arm and hand: 8 bones or groups,
+  with 15 key parts from the high school course plan. That plan hasn't been
+  reviewed, so each part's level is one word to change. 11 college parts are
+  marked in the models and not shown.
+- The wrist, palm and finger bones are three groups, not 27 single bones.
+- The bones practical is 3 bones, 4 key parts and 3 "What's true of" questions.
 
 - Joined with the next release (`claude/next-release`, 4f08e528). A student who
   gets signed out signs in again on the same page, as in the other labs.
@@ -100,7 +118,13 @@ Open Labs, then "Dissection: the upper arm", then Preview.
     gastrocnemius: does the leg move the way you'd teach it?
 11. Do steps 4 and 5 again on your phone.
 
-## Checks so far (Dec 28, 2026)
+## Checks so far: the bones (Dec 28, 2026)
+
+Typecheck and lint clean. All 1,472 unit tests pass, and 54 of 54 related
+database tests. **The bones have not been opened in a browser yet.** Their
+browser tests are written and not run. Facts not checked by Nic.
+
+## Checks so far: the muscles (Dec 28, 2026)
 
 Typecheck and lint clean. Unit tests 10 of 10, database tests 5 of 5 (run as
 the student). Browser tests on this Mac: student run from start to score,
