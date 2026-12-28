@@ -148,7 +148,7 @@ test("2. every date: by kind, by class, with what was missed", async ({ page }) 
   expect(await dates(page).count()).toBeLessThan(13);
 
   // From a class's row, that class is already picked.
-  await page.getByRole("link", { name: "← Kim Park" }).click();
+  await page.getByRole("link", { name: "← Home" }).click();
   await box(page, "attendance").getByRole("link", { name: "Algebra 2" }).click();
   await expect(page.getByRole("combobox", { name: "Class" }).filter({ visible: true }).locator("option:checked")).toHaveText("Algebra 2");
   await page.goto("/");

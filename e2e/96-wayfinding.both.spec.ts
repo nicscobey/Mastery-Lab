@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { closeTour, settled } from "./helpers";
 import { seedAfterScore } from "./after-score-seed";
+import { localSupabase } from "./local-supabase.mjs";
 import { seed } from "./seed-data";
 
 // Finding your way (docs/wayfinding-design.md): a class's tabs on every page in
@@ -26,7 +27,25 @@ const heading = (page: Page) => page.getByRole("heading", { level: 1 }).filter({
 const recent = (page: Page) => page.getByTestId("recent-page").filter({ visible: true });
 const openRecent = (page: Page) => page.getByRole("navigation", { name: "Main" }).getByRole("button", { name: "Recent" }).click();
 
+/** Lena on Needs attention again: an earlier file in this lane (08-students) presses Dismiss. */
+async function lenaNeedsAttention() {
+  process.env.DATABASE_URL = localSupabase().dbUrl;
+  const { Session } = await import("../supabase/tests/lib/db.mjs");
+  const s = await Session.open("e2e-wayfinding");
+  try {
+    // Dismissals are never deleted in the app, so its guard is lifted for this one statement.
+    await s.begin(null);
+    await s.query("alter table public.watch_dismissals disable trigger user");
+    await s.query("delete from public.watch_dismissals where student_id = $1", [seed.students.lena.id]);
+    await s.query("alter table public.watch_dismissals enable trigger user");
+    await s.commit();
+  } finally {
+    await s.close();
+  }
+}
+
 test("a teacher: the tabs, the names and the way back agree, link after link", async ({ page }) => {
+  await lenaNeedsAttention();
   await signIn(page, seed.teacher.email);
   await page.goto("/needs-attention");
   await expect(page).toHaveTitle("Needs attention · STEMwise");
