@@ -38,6 +38,14 @@ One migration, `20271214140000`. Not live: Nic reads the questions first.
 - The questions load from a file that isn't in this repository, after the migration
   and before the app.
 
+# Two small fixes from the live site (Dec 27, 2026): not live
+
+Branch `claude/live-site-fixes-6`. Review and hand test:
+`docs/review/live-site-fixes-6.md`. No migration, no scoring change.
+
+- Materials archives a practice and its skills together, in any order.
+- See as a student on work in a hidden unit says that the unit is hidden.
+
 # Practice in the library (Dec 27, 2026): live
 
 Branch `claude/library-practice`. Review and hand test: `docs/review/library.md`.

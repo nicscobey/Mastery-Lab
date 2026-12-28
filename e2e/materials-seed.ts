@@ -8,7 +8,7 @@ import { seed } from "./seed-data";
 // each kind of thing, some in no unit, hidden, not finished, scheduled or
 // archived; a helper; a second class; and an earlier year's, closed. Local database only.
 
-export type MaterialsClass = { teacherEmail: string; helperEmail: string; courseId: string; courseName: string; otherName: string; studentName: string; /** The same class two years ago, closed. */ closedId: string; units: string[] };
+export type MaterialsClass = { teacherEmail: string; helperEmail: string; courseId: string; courseName: string; otherName: string; otherId: string; studentName: string; /** The same class two years ago, closed. */ closedId: string; units: string[] };
 
 /** The library's practice and checks with made-up questions: the real ones come with their answers, so they aren't in this repository. */
 async function seedLibraryPractice(s: { owner: (sql: string, params: unknown[]) => Promise<unknown> }) {
@@ -139,7 +139,7 @@ export async function seedMaterialsClass(label: string): Promise<MaterialsClass>
     await call("add_class_teacher($1, $2, 'helper', null, null, true)", [id, helper.id]);
     // Changed at different times, so "Last changed" has an order: the quiz last.
     await s.owner("update public.activities set changed_at = now() - interval '2 days' where course_id = $1 and assessment_id is distinct from (select id from public.assessments where title = 'Unit 5 quiz: Balancing' and id in (select assessment_id from public.activities where course_id = $1))", [id]);
-    return { teacherEmail: teacher.email, helperEmail: helper.email, courseId: id, courseName, otherName, studentName: "Avery Quinn", closedId: last.courseId as string, units };
+    return { teacherEmail: teacher.email, helperEmail: helper.email, courseId: id, courseName, otherName, otherId: other.courseId as string, studentName: "Avery Quinn", closedId: last.courseId as string, units };
   } finally {
     await s.close();
   }
