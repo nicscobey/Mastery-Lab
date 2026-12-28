@@ -106,7 +106,8 @@ to the drawings and the 78 questions on Dec 27.
 - Decisions to look at: a point a question and 30 minutes; the teacher's own questions
   can be edited only after ours are read; tests are never offered when a lesson is added.
 - Tables inside questions, everywhere: on a phone, a word or formula in a narrow cell is
-  no longer cut in two. The table scrolls sideways instead.
+  no longer cut in two. The table scrolls sideways instead, also in tests, students' answers,
+  grading and videos, where a wide one used to run off the edge.
 - Checks: `supabase/tests/library-tests.test.mjs`, `lib/test/library.test.ts`, and
   `e2e/97-library-tests.both.spec.ts` in Chromium and WebKit.
 

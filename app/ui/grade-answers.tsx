@@ -130,7 +130,7 @@ export function GradeAnswers({
         </div>
       </div>
 
-      <div className="grid items-start gap-4 lg:grid-cols-[16rem_minmax(0,1fr)]">
+      <div className="grid items-start grid-cols-1 gap-4 lg:grid-cols-[16rem_minmax(0,1fr)]">
         <nav aria-label={by === "question" ? "Questions" : "Students"} className="panel overflow-hidden lg:sticky lg:top-4">
           <ul className="max-h-60 divide-y divide-slate-200 overflow-y-auto lg:max-h-[75vh]">
             {rows.map((r, i) => (

@@ -96,19 +96,25 @@ export type AssignmentLike = {
   mode: "formative" | "graded";
   dueAt: string | null;
   finalized: boolean;
+  /** Graded: 100% by the due time. That's the grade, whatever the score is now. */
+  fullCredit?: boolean;
   skillsProficient: number;
   skillsTotal: number;
   title: string;
 };
 
+/** Graded practice that reached 100% by its due time (the best score counts, so later answers can't lower it). */
+export const hasFullCredit = (mode: string, bestPctBeforeDue: number | string | null) => mode === "graded" && Number(bestPctBeforeDue ?? 0) >= 100;
+
 /**
  * Done = proficient in every skill (practice that isn't graded) or a final
  * grade (graded); past due = graded and past their own deadline, no grade yet.
+ * Full credit by the deadline is done from then on: there's nothing to redo.
  */
 export function assignmentState(a: AssignmentLike, now: Date): "open" | "done" | "past_due" {
   if (a.mode === "graded") {
     if (a.finalized) return "done";
-    if (a.dueAt && new Date(a.dueAt).getTime() < now.getTime()) return "past_due";
+    if (a.dueAt && new Date(a.dueAt).getTime() < now.getTime()) return a.fullCredit ? "done" : "past_due";
     return "open";
   }
   return a.skillsTotal > 0 && a.skillsProficient >= a.skillsTotal ? "done" : "open";

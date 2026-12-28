@@ -103,7 +103,7 @@ async function Paper({ courseId, testId, attemptId }: { courseId: string; testId
         )}
       </PageTop>
 
-      <div className="mt-8 grid gap-6 lg:grid-cols-[minmax(0,1fr)_18rem]">
+      <div className="mt-8 grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_18rem]">
         {paper.paper && paper.questions.length === 0 ? (
           <p className="panel p-5 text-sm text-slate-600" data-testid="paper-on-paper">
             This attempt was done on a printed copy, so its answers aren&rsquo;t online: only the score you typed in.
