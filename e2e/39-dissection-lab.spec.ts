@@ -1,7 +1,7 @@
 import { execFileSync } from "node:child_process";
 import path from "node:path";
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { actionsOf, doesTheSame, drawPractical, type Station } from "../lib/labs/dissection/practical";
+import { actionsOf, boneThing, doesTheSame, drawPractical, type Station } from "../lib/labs/dissection/practical";
 import type { Region } from "../lib/labs/dissection/region";
 import { regionOn } from "../lib/labs/dissection/regions";
 import { authFile, seed } from "./seed-data";
@@ -62,6 +62,11 @@ async function peelAll(page: Page, region: Region, from = 0) {
   }
 }
 async function answer(page: Page, region: Region, s: Station) {
+  if (region.set) {
+    if (s.skill === "job") await page.getByTestId("station").locator(`[data-answer="${s.muscle}"]`).click();
+    else await page.getByTestId("station").getByRole("textbox").fill(boneThing(region, s.muscle).name);
+    return;
+  }
   const m = region.muscles.find((x) => x.id === s.muscle)!;
   if (s.skill === "name") await page.getByTestId("station").getByRole("textbox").fill(m.name);
   else await page.getByTestId("station").locator(`[data-answer="${s.skill === "action" ? actionsOf(region).find((x) => doesTheSame(region, x.id, m.id))!.id : m[s.skill === "origin" ? "origin" : "insertion"][0]}"]`).click();
@@ -132,6 +137,69 @@ test.describe("as a student", () => {
   });
 });
 
+/** Pick up every bone that's left with N, answering its quick check. */
+async function pickUpAll(page: Page, region: Region, from = 0) {
+  for (const [i, b] of region.set!.entries()) {
+    if (i < from) continue;
+    await lab3d(page).focus();
+    await page.keyboard.press("n");
+    await expect(page.getByTestId("bone-card")).toHaveAttribute("data-bone", b.id);
+    await expect(lab3d(page)).toHaveAttribute("aria-label", new RegExp(`${i + 1} of ${region.set!.length} bones picked up`));
+    if (b.check) {
+      await page.getByTestId("quick-check").getByRole("button", { name: b.check.choices[0], exact: true }).click();
+      await expect(page.getByTestId("quick-check")).toContainText(`✓ ${b.check.choices[0]}`);
+    }
+  }
+}
+
+test.describe("the bones, as a student", () => {
+  test.use({ storageState: authFile("student") });
+
+  test("pick up every bone, reload, the practical, hand in, and the score", async ({ page }) => {
+    test.setTimeout(420_000);
+    const region = regionOn("male", "arm-bones");
+    const id = script("assign-lab.mjs", "dissection-arm-bones", seed.chem.periods[0].id);
+    const run = `/labs/dissection-arm-bones/lab?mode=guided&assignment=${id}`;
+    await page.goto(run);
+    await enter(page, "guided");
+    await hearSalty(page);
+    await use(page, /^Go in: the shoulder and arm bones/);
+    await expect(page.getByTestId("objective-tracker")).toContainText("Pick up a bone (0 of 8 so far)");
+    await expect(page.getByTestId("bones-card")).toBeVisible({ timeout: 60_000 });
+    await lab3d(page).focus();
+    await page.keyboard.press("n");
+    await expect(page.getByTestId("bone-card")).toHaveAttribute("data-bone", "clavicle");
+    await page.keyboard.press("m");
+    await expect(page.getByTestId("bones-card")).toContainText("picked up");
+    await expect(page.getByTestId("save-status")).toContainText("All changes saved", { timeout: 30_000 });
+
+    // A reload keeps what was picked up.
+    await page.goto(run);
+    await page.getByTestId("enter-lab").click();
+    await expect(page.getByTestId("lab-start")).toBeEnabled({ timeout: 120_000 });
+    await page.getByTestId("lab-start").click();
+    await expect(lab3d(page)).toHaveAttribute("aria-label", /1 of 8 bones picked up/, { timeout: 60_000 });
+    await pickUpAll(page, region, 1);
+    await page.getByTestId("bone-card").getByRole("button", { name: /Put it back/ }).click();
+    await page.getByTestId("practical-start").click();
+
+    const stations = drawPractical(region, script("lab-attempt-id.mjs", id));
+    for (const [i, s] of stations.entries()) {
+      await expect(page.getByTestId("station")).toHaveAttribute("data-station", String(i + 1));
+      await expect(card(page).getByRole("button", { name: /Labels|Key parts/ })).toHaveCount(0);
+      // Nothing over the picture gives a name away.
+      await expect(page.locator("[data-label]:visible")).toHaveCount(0);
+      await answer(page, region, s);
+      await page.getByTestId("station-next").click();
+    }
+    await page.getByTestId("hand-in-open").click();
+    await page.getByTestId("hand-in-yes").click();
+    await expect(page.getByTestId("report-total")).toHaveText("100 / 100", { timeout: 30_000 });
+    await expect(page.getByTestId("lab-report")).toContainText("Bones");
+    await expect(page.locator("body")).not.toContainText(/master/i);
+  });
+});
+
 test.describe("as a teacher's preview", () => {
   test.use({ storageState: authFile("teacher") });
 
@@ -189,6 +257,36 @@ test.describe("as a teacher's preview", () => {
     await peelAll(page, regionOn("female", "thigh"));
     await page.getByTestId("practical-start").click();
     await expect(page.getByTestId("station")).toHaveAttribute("data-station", "1");
+  });
+
+  test("one bone in the hand: its key parts, labels on and off, and practice", async ({ page }) => {
+    test.setTimeout(240_000);
+    await page.goto("/labs/dissection-arm-bones/lab?mode=guided&preview=1");
+    await enter(page, "guided");
+    await hearSalty(page);
+    await card(page).getByRole("button", { name: "The shoulder and arm bones" }).click();
+    await page.getByTestId("bones-card").getByRole("button", { name: /^Humerus/ }).click({ timeout: 60_000 });
+    const labels = page.locator("[data-label]:visible");
+    await expect(labels.filter({ hasText: "Trochlea" })).toBeVisible({ timeout: 30_000 });
+    await card(page).getByRole("button", { name: "Labels" }).click();
+    await expect(labels).toHaveCount(0);
+    await card(page).getByRole("button", { name: "Labels" }).click();
+    // A part that faces away: it says so, and only turns when asked.
+    await page.locator('[data-part="humerus trochlea"]').click();
+    await expect(page.locator('[data-part="humerus trochlea"]')).toHaveAttribute("aria-pressed", "true");
+    await page.getByRole("button", { name: "Turn it over" }).click();
+    await page.getByRole("button", { name: "Show me" }).click();
+    await expect(page.getByRole("button", { name: "Show me" })).toHaveCount(0);
+    await page.getByTestId("bone-card").getByRole("button", { name: /Put it back/ }).click();
+
+    await card(page).getByRole("button", { name: "Practice these bones" }).click();
+    await card(page).getByRole("button", { name: "Start: 12 questions" }).click();
+    await expect(page.getByTestId("question")).toHaveAttribute("data-skill", "bone");
+    await expect(labels).toHaveCount(0);
+    const region = regionOn("male", "arm-bones"), of = (await page.getByTestId("question").getAttribute("data-muscle"))!;
+    await page.getByTestId("question").getByRole("textbox").fill(boneThing(region, of).name);
+    await card(page).getByRole("button", { name: "Check" }).click();
+    await expect(page.getByTestId("question")).toContainText(`✓ ${boneThing(region, of).name}`);
   });
 
   test("a model that doesn't load says so, and Try again gets it", async ({ page }) => {

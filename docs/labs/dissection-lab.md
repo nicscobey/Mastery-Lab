@@ -25,6 +25,28 @@ course" (https://claude.ai/artifact/5gwWkescSG8sQXLGjAMeEg).
 Free play has every region in any order. It isn't saved or scored, and only
 teachers reach it, through Preview, as in the other labs.
 
+## Bones
+
+`dissection-arm-bones` (the shoulder, arm and hand) is the first set of bones
+(asked for by Nic, Dec 28, 2026). It has the same table, bodies, practice,
+practical, score and report. Only the middle differs:
+
+1. Going in, the body turns to an outline and the bones stay solid.
+2. Students pick up the bones one at a time, in any order. A bone in the hand
+   fills the screen and turns any way. Its key parts are gold, each with its
+   name, and the card says what's there. Labels and key parts can be off.
+3. Every bone picked up opens the practical: name 3 bones, name 4 gold parts,
+   and say what's true of 3 more. The seven parts are all different.
+
+**Levels.** Each part is marked for high school or college with one word in
+`regions/arm-bones.ts` (`level: "college"`). The lab shows the high school
+ones: 8 bones or groups, 15 parts. The models have the 11 college parts marked
+too, so changing a level needs no new model.
+
+**Adding a set:** one file in `regions/` made with `boneSet`, its marks in
+`demo/anatomy/bones.mjs`, its line in `regions.ts` and `labs.ts`, its page in
+`lib/library/notes.ts`, and a migration. Next: leg, spine, ribs, skull.
+
 ## The score (out of 100)
 
 | Area | Points | How |

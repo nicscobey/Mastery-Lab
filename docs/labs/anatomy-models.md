@@ -78,5 +78,9 @@ under it goes first. Reproductive anatomy stays off until a teacher turns it on
   the outside. The deep adductors are shown together.
 - Lower leg: the small muscles of the foot. The deep muscles are shown together.
 
+The arm bones for the bones lab are packed by `demo/anatomy/bones.mjs` from
+BodyParts3D. The small ones are smoothed, because their scans are coarse. Each
+key part is marked by hand on the scan, then moved with its bone.
+
 The muscle facts were checked against Texas Tech El Paso's anatomy tables
 (https://anatomy.ttuhscep.edu/anatomytables/muscles_alpha.html).
