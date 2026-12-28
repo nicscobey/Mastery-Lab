@@ -28,11 +28,11 @@ const rejects = (promise, code, message) => assert.rejects(promise, (e) => e.cod
 const one = async (uid, sql, params = []) => (await s.as(uid, sql, params))[0];
 
 /** Two periods with the lab assigned, open since an hour ago. `dueHours`: null for no due date. */
-async function setup({ graded = true, completion = false, dueHours = 24 } = {}) {
+async function setup({ graded = true, completion = false, dueHours = 24, lab = LAB } = {}) {
   const t = await createTeacher(s, admin);
   const c = await createCourse(s, t, 'Chemistry', ['Period 1', 'Period 2']);
   const [p1, p2] = c.periods;
-  const { id: activity } = await one(t, 'select public.add_lab_activity($1, null, $2) as id', [c.courseId, LAB]);
+  const { id: activity } = await one(t, 'select public.add_lab_activity($1, null, $2) as id', [c.courseId, lab]);
   const assign = async (p) =>
     (await one(t, `select public.create_lab_assignment($1, $2, now() - interval '1 hour', now() + $3::double precision * interval '1 hour', $4) as id`, [activity, p.id, dueHours, graded])).id;
   const a1 = await assign(p1);
@@ -43,9 +43,9 @@ async function setup({ graded = true, completion = false, dueHours = 24 } = {}) 
   const cam = await enrollStudent(s, p2.code, 'cam');
   return { t, c, p1, p2, activity, a1, a2, ana, ben, cam };
 }
-const start = async (uid, assignment, startNew = false) => (await one(uid, "select public.start_lab_attempt($1, '1.0.0', 'guided', $2, $3) as r", [LAB, startNew, assignment])).r;
-const handIn = async (uid, assignment, answers = { who: 'Na2CO3', run: 'NaHCO3', by: 'weigh', proof: 'It lost 1.04 g.' }) => {
-  const a = await start(uid, assignment, true);
+const start = async (uid, assignment, startNew = false, lab = LAB) => (await one(uid, "select public.start_lab_attempt($1, '1.0.0', 'guided', $2, $3) as r", [lab, startNew, assignment])).r;
+const handIn = async (uid, assignment, answers = { who: 'Na2CO3', run: 'NaHCO3', by: 'weigh', proof: 'It lost 1.04 g.' }, lab = LAB) => {
+  const a = await start(uid, assignment, true, lab);
   return (await one(uid, "select public.hand_in_lab_attempt($1, 0, $2, '[]'::jsonb, null, $3::jsonb) as r", [a.attempt_id, newId(), JSON.stringify(answers)])).r;
 };
 const get = async (uid, id) => (await one(uid, 'select public.get_lab_attempt($1) as r', [id])).r;
@@ -256,6 +256,27 @@ test('a redo waiting to be read leaves the read score in the grade, before and a
   assert.deepEqual([before[0], before[1], before[3]], ['late', 80, 'late']);
   await handIn(x.ben, x.a1);
   assert.deepEqual(await grade(x.ben), before);
+});
+
+test('in Grades, any lab: a co-teacher and a helper see its scores, and so does a past class', async () => {
+  for (const lab of ['titration', LAB]) {
+    const x = await setup({ lab });
+    const a = (await handIn(x.ana, x.a1, {}, lab)).attempt_id;
+    if (lab === LAB) {
+      await read(x.t, a, 0, 2);
+    } else {
+      const text = scoreText(2);
+      await s.as(x.t, "select public.record_lab_score($1, '1.0.0', $2, $3, $4)", [a, text, KEY_ID, sign(a, '1.0.0', text)]);
+    }
+    const [co, helper] = [await createTeacher(s, admin), await createTeacher(s, admin)];
+    await s.as(x.t, "select public.add_class_teacher($1, $2, 'co_teacher', null, null, true)", [x.c.courseId, co]);
+    await s.as(x.t, "select public.add_class_teacher($1, $2, 'helper', $3::uuid[], null, true)", [x.c.courseId, helper, [x.p1.id]]);
+    const sees = async (uid) => Number((await cell(uid, x.a1, x.ana))?.best_pct);
+    assert.deepEqual([await sees(x.t), await sees(co), await sees(helper)], [90, 90, 90], lab);
+    assert.equal((await s.as(helper, 'select 1 from public.lab_gradebook_cells where lab_assignment_id = $1', [x.a2])).length, 0, 'not the period they do not help in');
+    await s.owner(`update public.courses set school_year = (left(school_year, 4)::int - 1) || '-' || substr(school_year, 3, 2) where id = $1`, [x.c.courseId]);
+    assert.deepEqual([await sees(x.t), await sees(co)], [90, 90], `${lab}, a past class`);
+  }
 });
 
 test('late, on completion, not graded, and the Test student', async () => {
