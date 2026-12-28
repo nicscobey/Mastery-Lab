@@ -261,15 +261,128 @@ test('a student who hasn\'t signed in yet: what the office said is kept for when
 test('made-up records: one named student, starts over, never on top of real ones', async () => {
   const x = await school();
   const fill = (id, name) => s.owner('select private.make_up_records($1, $2)', [id, name]);
-  await rejects(fill(x.kim, 'Leo Park'), '22023');
-  await rejects(fill(x.teacher, 'Teacher'), '22023');
-  await fill(x.kim, 'Kim Park');
-  await fill(x.kim, 'Kim Park');
+  await rejects(fill(x.kim, 'Kim Park'), '22023', /only for a test student/);
+  await s.as(x.kim, "select public.update_my_profile('Kim Test')");
+  await s.as(x.leo, "select public.update_my_profile('Leo Test')");
+  await rejects(fill(x.kim, 'Leo Test'), '22023');
+  await rejects(fill(x.teacher, 'Teacher Test'), '22023');
+  await fill(x.kim, 'Kim Test');
+  await fill(x.kim, 'Kim Test');
   const r = await record(x.guardian, x.kim);
   assert.equal(r.source, 'made_up');
   assert.equal((await s.owner("select count(*)::int as n from public.attendance_records where student_id = $1 and kind = 'left'", [x.kim]))[0].n, 7);
   assert.ok(r.attendance.every((a) => a.on < r.today));
   assert.equal(await record(x.leos, x.leo), null, 'and nobody else gets any');
   await real(x.leo);
-  await rejects(fill(x.leo, 'Leo Park'), '55000', /real records/);
+  await rejects(fill(x.leo, 'Leo Test'), '55000', /real records/);
+});
+
+// The office's newest answer counts, wherever it was given, and however the
+// person came to follow the student (found by the retest, Dec 28).
+const inviteTo = async (x, row) => (await call(x.office, 'invite_observers($1)', [JSON.stringify([{ name: 'Dana', email: newEmail('d'), students: [], ...row }])]))[0];
+const accept = async (who, made) => {
+  await call(who, 'accept_observer_invitation($1)', [made.code]);
+  // They used another address; other test files look for people nobody has checked.
+  await s.owner('update public.observer_invitations set email_ok_at = now() where accepted_by = $1', [who]);
+};
+const linesOf = (made) => s.owner('select id, student_id, student_email from public.observer_invitation_students where invitation_id = $1 order by student_id nulls last', [made.id]);
+const offAndOn = async (x, who, student) => {
+  for (const on of [false, true]) await call(x.office, 'set_observer_student($1, $2, $3)', [who, student, on]);
+};
+const unproven = async () => {
+  const mia = await createUser(s, 'mia');
+  await s.owner('update auth.users set email_confirmed_at = null where id = $1', [mia]);
+  return { mia, email: await emailOf(mia), prove: () => s.owner('update auth.users set email_confirmed_at = now() where id = $1', [mia]) };
+};
+
+test('an out-of-date Observers page: the answer counts for someone who has joined by now', async () => {
+  const x = await school();
+  await real(x.kim);
+  await conduct(x.kim, x.chemClass, 1, 'Phone use');
+  const made = await inviteTo(x, { students: [x.kim], relation: 'guardian' });
+  const [{ id: line }] = await linesOf(made);
+  const dana = await createUser(s, 'dana');
+  await accept(dana, made);
+  assert.ok('conduct' in (await record(dana, x.kim)));
+  await call(x.office, "set_invited_relation($1, 'tutor')", [line]);
+  assert.ok(!('conduct' in (await record(dana, x.kim))));
+  await offAndOn(x, dana, x.kim);
+  assert.equal(await relation(dana, x.kim), 'tutor');
+
+  // The same when the student is the one who has signed in since.
+  const { mia, email, prove } = await unproven();
+  const waiting = await inviteTo(x, { waiting: [email], relation: 'guardian' });
+  const [{ id: waitingLine }] = await linesOf(waiting);
+  const ana = await createUser(s, 'ana');
+  await accept(ana, waiting);
+  await prove();
+  await s.as(mia, 'select public.join_class($1)', [x.chem.periods[0].code]);
+  assert.equal(await relation(ana, mia), 'guardian');
+  await call(x.office, "set_invited_relation($1, 'tutor')", [waitingLine]);
+  assert.equal(await relation(ana, mia), 'tutor');
+
+  // One that a newer invitation took over from: said, not "Saved".
+  const to = newEmail('rob');
+  const older = await inviteTo(x, { email: to, students: [x.kim], relation: 'guardian' });
+  const [{ id: gone }] = await linesOf(older);
+  await inviteTo(x, { email: to, students: [x.leo], relation: 'guardian' });
+  await rejects(call(x.office, "set_invited_relation($1, 'tutor')", [gone]), 'P0002');
+});
+
+test('a second invitation used by the same person: the newest answer, never the last one used', async () => {
+  const x = await school();
+  const dana = await createUser(s, 'dana');
+  await accept(dana, await inviteTo(x, { students: [x.kim], relation: 'guardian' }));
+  await accept(dana, await inviteTo(x, { students: [x.kim], relation: 'tutor' }));
+  assert.equal(await relation(dana, x.kim), 'tutor');
+  // Unsaid, then said.
+  assert.equal(await relation(x.unsaid, x.kim), null);
+  await accept(x.unsaid, await inviteTo(x, { students: [x.kim], relation: 'guardian' }));
+  assert.equal(await relation(x.unsaid, x.kim), 'guardian');
+  // An older invitation, used after the office changed its answer: also after they were taken off.
+  const rob = await createUser(s, 'rob');
+  const [first, older, oldest] = [await inviteTo(x, { students: [x.kim], relation: 'tutor' }), await inviteTo(x, { students: [x.kim], relation: 'guardian' }), await inviteTo(x, { students: [x.kim], relation: 'guardian' })];
+  await accept(rob, first);
+  await call(x.office, "set_observer_relation($1, $2, 'tutor')", [rob, x.kim]);
+  await accept(rob, older);
+  assert.equal(await relation(rob, x.kim), 'tutor');
+  await call(x.office, 'set_observer_student($1, $2, false)', [rob, x.kim]);
+  await accept(rob, oldest);
+  assert.equal(await relation(rob, x.kim), 'tutor');
+  // Another student's answer is their own.
+  await accept(rob, await inviteTo(x, { students: [x.leo], relation: 'guardian' }));
+  assert.deepEqual([await relation(rob, x.kim), await relation(rob, x.leo)], ['tutor', 'guardian']);
+});
+
+test('one student on an invitation twice, by account and by email: one answer', async () => {
+  const x = await school();
+  for (const how of ['joined', 'by account', 'by email']) {
+    const { mia, email, prove } = await unproven();
+    const made = await inviteTo(x, { students: [mia], waiting: [email], relation: 'guardian' });
+    const lines = await linesOf(made);
+    assert.equal(lines.length, 2);
+    const dana = await createUser(s, 'dana');
+    if (how !== 'joined') await call(x.office, "set_invited_relation($1, 'tutor')", [lines[how === 'by account' ? 0 : 1].id]);
+    await accept(dana, made);
+    if (how === 'joined') await call(x.office, "set_observer_relation($1, $2, 'tutor')", [dana, mia]);
+    await prove();
+    await offAndOn(x, dana, mia);
+    assert.equal(await relation(dana, mia), 'tutor', how);
+    // Their first class tidies the two lines into one.
+    await s.as(mia, 'select public.join_class($1)', [x.chem.periods[0].code]);
+    await offAndOn(x, dana, mia);
+    assert.equal(await relation(dana, mia), 'tutor', how);
+  }
+});
+
+test('two answers for one person in one call: tutor', async () => {
+  const x = await school();
+  const dana = await createUser(s, 'dana');
+  await linkObserver(s, dana, x.leo);
+  const email = await emailOf(dana);
+  for (const order of [['guardian', 'tutor'], ['tutor', 'guardian']]) {
+    await call(x.office, 'invite_observers($1)', [JSON.stringify(order.map((r) => ({ name: 'Dana', email, students: [x.kim], relation: r })))]);
+    assert.equal(await relation(dana, x.kim), 'tutor');
+    await call(x.office, "set_observer_relation($1, $2, 'guardian')", [dana, x.kim]);
+  }
 });

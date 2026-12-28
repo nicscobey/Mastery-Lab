@@ -336,10 +336,10 @@ after(async () => {
   await s.close();
 });
 
-test('190 tables, all with RLS enabled', async () => {
+test('191 tables, all with RLS enabled', async () => {
   const rows = await s.query(`select c.relname, c.relrowsecurity from pg_class c
     join pg_namespace n on n.oid = c.relnamespace where n.nspname = 'public' and c.relkind = 'r'`);
-  assert.equal(rows.length, 190);
+  assert.equal(rows.length, 191);
   assert.deepEqual(rows.filter((r) => !r.relrowsecurity).map((r) => r.relname), []);
 });
 

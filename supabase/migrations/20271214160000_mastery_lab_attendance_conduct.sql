@@ -7,7 +7,8 @@
 -- only made-up test students have any (private.make_up_records).
 --
 --   1. parent_links.relation, observer_invitation_students.relation:
---      'guardian' (a parent or guardian) or 'tutor' (a tutor or anyone else)
+--      'guardian' (a parent or guardian) or 'tutor' (a tutor or anyone else).
+--      observer_answers: the office's newest answer about someone who joined
 --   2. student_records, attendance_records, conduct_reports
 --   3. What a student and their observers may read:
 --      student_record, student_missed_days
@@ -35,12 +36,80 @@
 -- 1. Who an observer is to a student
 -- -----------------------------------------------------------------------------
 
--- Null: nobody has said, which is treated as 'tutor'.
+-- Null: nobody has said, which is treated as 'tutor'. relation_at: when the
+-- office said it. parent_links.relation is what's in force.
 alter table public.parent_links add column relation text check (relation in ('guardian', 'tutor'));
-alter table public.observer_invitation_students add column relation text check (relation in ('guardian', 'tutor'));
+alter table public.observer_invitation_students
+  add column relation text check (relation in ('guardian', 'tutor')),
+  add column relation_at timestamptz,
+  add constraint observer_invitation_students_said check ((relation is null) = (relation_at is null));
 
--- A link made from an invitation takes what the office said on it. The newest
--- invitation counts.
+-- The office's newest answer about someone who has joined. It outlives the
+-- link, so taking a student off and putting them back can't bring an older
+-- answer back.
+create table public.observer_answers (
+  parent_id   uuid not null references public.profiles (id) on delete cascade,
+  student_id  uuid not null references public.profiles (id) on delete cascade,
+  relation    text not null check (relation in ('guardian', 'tutor')),
+  said_at     timestamptz not null,
+  primary key (parent_id, student_id)
+);
+create index observer_answers_student_idx on public.observer_answers (student_id);
+alter table public.observer_answers enable row level security;
+create policy observer_answers_none on public.observer_answers for select to authenticated using (false);
+create policy leave_out_test_student on public.observer_answers as restrictive for select to authenticated
+  using (student_id is null or student_id <> all ((select private.left_out_students())::uuid[]));
+
+-- Whether a line of an invitation is about a student: by account, or by the
+-- school email on it.
+create function private.line_is_about(p_line_student uuid, p_line_email text, p_student_id uuid)
+returns boolean
+language sql
+stable
+set search_path = ''
+as $$
+  select coalesce(p_line_student = p_student_id, false)
+      or (p_line_email is not null and p_line_email = (select lower(u.email::text) from auth.users u where u.id = p_student_id));
+$$;
+
+-- What the office said last about an observer and a student, wherever it said
+-- it: about the account, or on any invitation they used. Said at the same
+-- moment, 'tutor' counts. A line taken off an invitation can't make someone a
+-- guardian. Kept in observer_answers; null when nobody has said.
+create function private.settle_relation(p_parent_id uuid, p_student_id uuid)
+returns text
+language plpgsql
+volatile
+set search_path = ''
+as $$
+declare
+  v_relation text;
+  v_at       timestamptz;
+begin
+  -- Waits for an answer being changed right now (set_invited_relation).
+  perform 1 from public.observer_invitation_students x
+     join public.observer_invitations i on i.id = x.invitation_id
+    where i.accepted_by = p_parent_id and private.line_is_about(x.student_id, x.student_email, p_student_id)
+    order by x.id for share of x;
+  select a.relation, a.said_at into v_relation, v_at from (
+    select o.relation, o.said_at from public.observer_answers o where o.parent_id = p_parent_id and o.student_id = p_student_id
+    union all
+    select x.relation, x.relation_at
+      from public.observer_invitation_students x
+      join public.observer_invitations i on i.id = x.invitation_id
+     where i.accepted_by = p_parent_id and x.relation is not null and (x.removed_at is null or x.relation = 'tutor')
+       and private.line_is_about(x.student_id, x.student_email, p_student_id)) a
+   order by a.said_at desc, a.relation desc limit 1;
+  if v_relation is not null then
+    insert into public.observer_answers (parent_id, student_id, relation, said_at) values (p_parent_id, p_student_id, v_relation, v_at)
+    on conflict (parent_id, student_id) do update set relation = excluded.relation, said_at = excluded.said_at;
+  end if;
+  return v_relation;
+end;
+$$;
+
+-- Every link that's made, or asked for again (a second invitation the same
+-- person used: "on conflict do nothing" still comes through here).
 create function private.tg_link_relation()
 returns trigger
 language plpgsql
@@ -48,13 +117,11 @@ set search_path = ''
 as $$
 begin
   if new.relation is null then
-    new.relation := (
-      select x.relation
-        from public.observer_invitation_students x
-        join public.observer_invitations i on i.id = x.invitation_id
-       where i.accepted_by = new.parent_id and x.removed_at is null
-         and (x.student_id = new.student_id or x.student_email = private.proven_email(new.student_id))
-       order by i.invited_at desc, i.id, x.id limit 1);
+    new.relation := private.settle_relation(new.parent_id, new.student_id);
+    if new.relation is not null then
+      update public.parent_links l set relation = new.relation
+       where l.parent_id = new.parent_id and l.student_id = new.student_id and l.relation is distinct from new.relation;
+    end if;
   end if;
   return new;
 end;
@@ -337,23 +404,28 @@ begin
     select coalesce(array_agg(x::uuid), '{}') into v_students from jsonb_array_elements_text(coalesce(v_row -> 'students', '[]'::jsonb)) x;
     select coalesce(array_agg(lower(btrim(x))), '{}') into v_waiting from jsonb_array_elements_text(coalesce(v_row -> 'waiting', '[]'::jsonb)) x;
     if v_made ->> 'status' = 'invited' then
-      update public.observer_invitation_students x
-         set relation = case
-               when private.is_one_of(x.student_id, x.student_email, v_students, v_waiting) then v_row ->> 'relation'
-               -- Kept from the invitation this one took over from.
-               else (select max(o.relation)
-                       from public.observer_invitation_students o join public.observer_invitations i on i.id = o.invitation_id
-                      where i.email = v_email and i.canceled_at = now() and i.id <> x.invitation_id and o.removed_at is null
-                        and (o.student_id = x.student_id or o.student_email = x.student_email)) end
-       where x.invitation_id = (v_made ->> 'id')::uuid;
+      -- Kept, with its day, from the invitation this one took over from.
+      update public.observer_invitation_students x set relation = o.relation, relation_at = o.relation_at
+        from (select distinct on (y.id) y.id, z.relation, z.relation_at
+                from public.observer_invitation_students y
+                join public.observer_invitations i on i.email = v_email and i.canceled_at = now() and i.id <> y.invitation_id
+                join public.observer_invitation_students z on z.invitation_id = i.id and z.removed_at is null and z.relation is not null
+                                                          and (z.student_id = y.student_id or z.student_email = y.student_email)
+               where y.invitation_id = (v_made ->> 'id')::uuid
+               order by y.id, z.relation_at desc, z.relation desc) o
+       where x.id = o.id;
+      update public.observer_invitation_students x set relation = v_row ->> 'relation', relation_at = now()
+       where x.invitation_id = (v_made ->> 'id')::uuid and private.is_one_of(x.student_id, x.student_email, v_students, v_waiting);
     else
-      -- They have an account already: the office's newest word counts.
+      -- They have an account already.
       v_who := private.user_of_email(v_email);
-      update public.parent_links l set relation = v_row ->> 'relation'
-       where l.parent_id = v_who and private.is_one_of(l.student_id, null, v_students, v_waiting);
-      update public.observer_invitation_students x set relation = v_row ->> 'relation'
+      perform private.lock_user(v_who);
+      update public.observer_invitation_students x set relation = v_row ->> 'relation', relation_at = now()
         from public.observer_invitations i
-       where i.id = x.invitation_id and i.accepted_by = v_who and private.is_one_of(x.student_id, x.student_email, v_students, v_waiting);
+       where i.id = x.invitation_id and i.accepted_by = v_who and private.is_one_of(x.student_id, x.student_email, v_students, v_waiting)
+         and not coalesce(x.relation = 'tutor' and x.relation_at = now(), false);
+      perform private.say_relation(v_who, l.student_id, v_row ->> 'relation')
+         from public.parent_links l where l.parent_id = v_who and private.is_one_of(l.student_id, null, v_students, v_waiting);
     end if;
   end loop;
   return v_out;
@@ -371,8 +443,26 @@ as $$
       or (p_student_id is not null and cardinality(p_waiting) > 0 and coalesce(private.proven_email(p_student_id) = any (p_waiting), false));
 $$;
 
--- For someone who has joined. Their invitation says the same from now on, so
--- taking the student off and putting them back can't bring the old answer back.
+-- The office's answer about someone who has joined, from now on. Two answers
+-- in one call: 'tutor' counts.
+create function private.say_relation(p_parent_id uuid, p_student_id uuid, p_relation text)
+returns void
+language plpgsql
+volatile
+set search_path = ''
+as $$
+declare
+  v_now text;
+begin
+  insert into public.observer_answers as a (parent_id, student_id, relation, said_at) values (p_parent_id, p_student_id, p_relation, now())
+  on conflict (parent_id, student_id) do update
+     set relation = case when a.said_at = excluded.said_at and a.relation = 'tutor' then 'tutor' else excluded.relation end, said_at = excluded.said_at
+  returning a.relation into v_now;
+  update public.parent_links l set relation = v_now where l.parent_id = p_parent_id and l.student_id = p_student_id;
+end;
+$$;
+
+-- For someone who has joined.
 create function public.set_observer_relation(p_observer_id uuid, p_student_id uuid, p_relation text)
 returns void
 language plpgsql
@@ -384,32 +474,57 @@ begin
   if p_relation is null or p_relation not in ('guardian', 'tutor') then
     raise exception 'mastery_lab: say who each observer is to the student' using errcode = '22023';
   end if;
-  update public.parent_links l set relation = p_relation where l.parent_id = p_observer_id and l.student_id = p_student_id;
-  if not found then
+  if p_observer_id is null or p_student_id is null then
     perform private.deny();
   end if;
-  update public.observer_invitation_students x set relation = p_relation
-    from public.observer_invitations i
-   where i.id = x.invitation_id and i.accepted_by = p_observer_id and x.student_id = p_student_id;
+  perform private.lock_user(p_observer_id);
+  if not exists (select 1 from public.parent_links l where l.parent_id = p_observer_id and l.student_id = p_student_id) then
+    perform private.deny();
+  end if;
+  perform private.say_relation(p_observer_id, p_student_id, p_relation);
 end;
 $$;
 
 -- For a line of an invitation: one that's waiting, or a student who hasn't
--- signed in yet.
+-- signed in yet. The page may be out of date: if the observer has joined and
+-- follows the student by now, it counts for them at once; if a newer
+-- invitation took this one's place, it says so instead of "Saved".
 create function public.set_invited_relation(p_line_id uuid, p_relation text)
 returns void
 language plpgsql
 security definer
 set search_path = ''
 as $$
+declare
+  v_line public.observer_invitation_students;
+  v_inv  public.observer_invitations;
 begin
   perform private.require_office();
   if p_relation is null or p_relation not in ('guardian', 'tutor') then
     raise exception 'mastery_lab: say who each observer is to the student' using errcode = '22023';
   end if;
-  update public.observer_invitation_students x set relation = p_relation where x.id = p_line_id;
-  if not found then
+  -- The invitation first, as joining does, so one waits for the other.
+  select i.* into v_inv from public.observer_invitations i
+   where i.id = (select x.invitation_id from public.observer_invitation_students x where x.id = p_line_id) for update;
+  if v_inv.id is null then
     perform private.deny();
+  end if;
+  if v_inv.canceled_at is not null then
+    raise exception 'mastery_lab: that invitation was used or taken off the list' using errcode = 'P0002';
+  end if;
+  update public.observer_invitation_students x set relation = p_relation, relation_at = now() where x.id = p_line_id returning x.* into v_line;
+  if v_line.id is null then
+    perform private.deny();
+  end if;
+  -- The same student on it twice, by account and by school email.
+  update public.observer_invitation_students x set relation = p_relation, relation_at = now()
+   where x.invitation_id = v_inv.id and x.id <> v_line.id
+     and case when v_line.student_id is not null then private.line_is_about(x.student_id, x.student_email, v_line.student_id)
+              else private.line_is_about(null, v_line.student_email, x.student_id) end;
+  if v_inv.accepted_by is not null then
+    perform private.say_relation(l.parent_id, l.student_id, p_relation)
+       from public.parent_links l
+      where l.parent_id = v_inv.accepted_by and private.line_is_about(v_line.student_id, v_line.student_email, l.student_id);
   end if;
 end;
 $$;
@@ -443,7 +558,8 @@ $$;
 -- Fills in about nine weeks for one made-up test student, ending yesterday;
 -- again starts over. Nobody using the app can call it: it's run by hand, on
 -- the database, with the student's id and their name exactly as it's shown,
--- so a wrong id doesn't put made-up absences on a real student.
+-- so a wrong id doesn't put made-up absences on a real student. The name must
+-- have the word "Test" in it ("Avery Test"): only made-up students are called that.
 create function private.make_up_records(p_student_id uuid, p_name text)
 returns void
 language plpgsql
@@ -455,6 +571,9 @@ declare
   v_school  date[];
   v_n       integer;
 begin
+  if p_name is null or p_name !~* '\mtest\M' then
+    raise exception 'mastery_lab: made-up records are only for a test student, with "Test" in the name' using errcode = '22023';
+  end if;
   if not private.is_followable(p_student_id)
      or not exists (select 1 from public.profiles p where p.id = p_student_id and p.display_name = p_name) then
     raise exception 'mastery_lab: no student with that id and name' using errcode = '22023';
@@ -493,9 +612,10 @@ $$;
 -- 6. Privileges
 -- -----------------------------------------------------------------------------
 
-revoke all on public.student_records, public.attendance_records, public.conduct_reports from public, anon, authenticated, service_role;
+revoke all on public.observer_answers, public.student_records, public.attendance_records, public.conduct_reports from public, anon, authenticated, service_role;
 revoke all on function
-  private.tg_link_relation(), private.record_reader(uuid), private.record_classes(uuid), private.record_days(uuid),
+  private.tg_link_relation(), private.line_is_about(uuid, text, uuid), private.settle_relation(uuid, uuid), private.say_relation(uuid, uuid, text),
+  private.record_reader(uuid), private.record_classes(uuid), private.record_days(uuid),
   private.is_one_of(uuid, text, uuid[], text[]), private.make_up_records(uuid, text),
   public.student_record(uuid), public.student_missed_days(uuid), public.invite_observers(jsonb),
   public.set_observer_relation(uuid, uuid, text), public.set_invited_relation(uuid, text), public.office_observer_relations()

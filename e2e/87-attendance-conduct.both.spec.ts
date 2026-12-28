@@ -50,7 +50,10 @@ test.beforeAll(async ({ browserName }) => {
       people[who] = made.email;
       if (who === "tutor") tutorId = made.id;
     }
-    await s.owner("select private.make_up_records($1, $2)", [f.student.id, "Kim Park"]);
+    // Only a student with "Test" in the name can have made-up records.
+    await s.owner("update public.profiles set display_name = 'Kim Test' where id = $1", [f.student.id]);
+    await s.owner("select private.make_up_records($1, 'Kim Test')", [f.student.id]);
+    await s.owner("update public.profiles set display_name = 'Kim Park' where id = $1", [f.student.id]);
   });
 });
 

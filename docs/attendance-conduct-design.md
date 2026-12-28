@@ -23,10 +23,14 @@ was missed. Attendance and conduct are two boxes. Trips out of class use made-up
 - The office says it on the invitation, in the Relationship column of a list, or later under
   the person's name on the Observers page. A word a list uses that isn't clearly one or the
   other ("Aunt") is a line to fix, never a guess.
+- **The office's newest answer counts**, wherever it was given: about the account, or on any
+  invitation that person used. `observer_answers` keeps it, so it also holds after a student is
+  taken off and put back. At a tie it's "tutor". A trigger on `parent_links` applies it however
+  a link is made.
 - Teachers, the office and admins see none of it here. They have Blackbaud.
 
 The database decides. `student_record(student)` leaves out what the caller may not have, so a
-tutor's page never receives it, and the three tables can't be read directly by anyone.
+tutor's page never receives it, and the tables can't be read directly by anyone.
 
 ## 2. The days
 
@@ -54,8 +58,8 @@ tutor's page never receives it, and the three tables can't be read directly by a
 - `attendance_records`, `conduct_reports`. There's no column for a confidential comment, so one
   can't be brought in.
 - **Made-up records:** `private.make_up_records(student id, exact name)` fills in one student,
-  on the database by hand. Nobody in the app can call it. It refuses a wrong name and a student
-  with real records. The boxes say "These are made-up records, for testing."
+  on the database by hand. Nobody in the app can call it. It refuses a wrong name, a name
+  without the word "Test", and a student with real records. The boxes say "These are made-up records, for testing."
 
 ## 5. When Blackbaud's data comes
 
