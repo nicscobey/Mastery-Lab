@@ -60,7 +60,7 @@ export function dissectionGuide(region: Region): Script<DissectionSnapshot> {
       {
         id: "ready",
         say: [],
-        task: { label: "Look closer and practice, then start the lab practical", done: (s) => s.station !== null, line: { text: `${layers[layers.length - 1].says} Practice as much as you like, then start the lab practical.`, mood: "excited", gesture: "cheer" } },
+        task: { label: "Practice, then start the lab practical", done: (s) => s.station !== null, line: { text: `${layers[layers.length - 1].says} Practice as much as you like, then start the lab practical.`, mood: "excited", gesture: "cheer" } },
       },
       {
         id: "practical",

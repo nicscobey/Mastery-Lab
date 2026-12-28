@@ -198,6 +198,20 @@ test.describe("as a teacher's preview", () => {
     }
   });
 
+  test("the thigh on a narrow phone, every layer open: the task box covers no button", async ({ page }) => {
+    test.setTimeout(240_000);
+    await page.goto("/labs/dissection-thigh/lab?mode=guided&preview=1");
+    await enter(page, "guided");
+    await hearSalty(page);
+    await card(page).getByRole("button", { name: "The thigh" }).click();
+    await expect(card(page).getByRole("button", { name: "Peel back: skin and fat" })).toBeVisible({ timeout: 60_000 });
+    await peelAll(page, regionOn("male", "thigh"));
+    await page.setViewportSize({ width: 360, height: 740 });
+    await expect(page.getByTestId("tracker-task")).toHaveText("Practice, then start the lab practical");
+    const task = (await page.getByTestId("objective-tracker").boundingBox())!;
+    for (const b of [page.getByTestId("view-back"), page.getByRole("button", { name: "Flip the body" }), page.getByRole("button", { name: "Best view" })]) expect((await b.boundingBox())!.y).toBeGreaterThanOrEqual(task.y + task.height);
+  });
+
   test("a model that doesn't load says so, and Try again gets it", async ({ page }) => {
     test.setTimeout(240_000);
     await page.route("**/labs/dissection/forearm.bin", (r) => r.abort());

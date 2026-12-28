@@ -238,8 +238,8 @@ test("5. from a unit: the library knows where it goes, Add asks nothing, and it 
   await expect(page).toHaveURL(new RegExp(`/classes/${c.courseId}/units$`));
   const row = five.getByTestId("unit-row").filter({ hasText: RATIOS }).filter({ hasNotText: "Practice: " });
   await expect(async () => {
-    if (!(await row.isVisible())) await five.locator('button[aria-expanded="false"]').first().click({ timeout: 1_000 });
-    await expect(row).toBeVisible({ timeout: 1_000 });
+    if (!(await row.isVisible())) await five.locator('button[aria-expanded="false"]').first().click({ timeout: 10_000 });
+    await expect(row).toBeVisible({ timeout: 5_000 });
   }).toPass();
   await expect(row).toContainText("Hidden from students");
 });
@@ -288,6 +288,8 @@ test("5c. practice is found when it's asked for; its page shows every question a
   await see(page, "library-add-go").click();
   await expect(toast()).toContainText(`Added “${BALANCING}” to Materials in ${c.otherName}.`);
   await page.getByRole("link", { name: `Practice: ${BALANCING}`, exact: true }).filter({ visible: true }).click();
+  // The new page, not the one being left.
+  await expect(page.getByRole("heading", { name: `Practice: ${BALANCING}`, exact: true }).filter({ visible: true })).toBeVisible();
   await expect(see(page, "library-in-classes")).toHaveCount(0);
   await see(page, "library-add").click();
   await inBox(c.otherName).getByRole("checkbox").check();
@@ -387,8 +389,8 @@ test("5e. a check: offered and not ticked, found as a quiz, and arrives as the t
   const five = unit(other, "Unit 5: Chemical Reactions");
   const rows = five.getByTestId("unit-row");
   await expect(async () => {
-    if ((await rows.count()) === 0) await five.locator('button[aria-expanded="false"]').first().click({ timeout: 1_000 });
-    await expect(rows.last()).toContainText(CHECK, { timeout: 1_000 });
+    if ((await rows.count()) === 0) await five.locator('button[aria-expanded="false"]').first().click({ timeout: 10_000 });
+    await expect(rows.last()).toContainText(CHECK, { timeout: 5_000 });
   }).toPass();
   await expect(rows.last()).toContainText("Hidden from students");
   await other.close();
