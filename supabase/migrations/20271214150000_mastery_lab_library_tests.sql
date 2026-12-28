@@ -8,9 +8,10 @@
 --   questions.library_key          which of those a question is a copy of: '<test>/<skill
 --                                  number>/<its own key>'. A copy of the question keeps it.
 --   assessments.library_unread     the library's tests whose questions wait for the teacher
---                                  here. A copied class keeps it.
+--                                  here. A copy of the class or of the test keeps it.
 --   assessment_assignments_library_unread
 --                                  nothing can be assigned while any wait.
+--   questions_library_unread       a copy of a test whose questions wait: the copy's wait too.
 --   library_test_content           what a test asks, without its questions.
 --   add_library_test               a new test, or into one the teacher has started that
 --                                  isn't assigned; null when it's in the class already.
@@ -27,10 +28,10 @@
 -- library_question_parts and library_check_state leave the new columns out, so what was
 -- saved when a practice or a check was added stays right.
 --
--- Undo: drop the six functions, the trigger and its function, private.library_place_question
--- and private.library_pick_question, questions_library_key and its function, the two
--- columns and the two tables; then put back library_question_parts and library_check_state
--- from 20271214140000.
+-- Undo: drop the six functions, the assigning trigger and its function, private.library_place_question
+-- and private.library_pick_question, questions_library_unread and questions_library_key and
+-- their functions, the two columns and the two tables; then put back
+-- library_question_parts and library_check_state from 20271214140000.
 
 create table private.library_tests (
   id       text primary key check (id ~ '^test-[a-z0-9-]{1,60}$'),
@@ -65,6 +66,32 @@ $$;
 revoke all on function private.tg_questions_library_key() from public, anon, authenticated, service_role;
 create trigger questions_library_key before insert on public.questions
   for each row when (new.copied_from_id is not null) execute function private.tg_questions_library_key();
+
+-- A test copied while its picked questions wait: the copy's wait too. Only as the
+-- question is copied, so reading the copy's settles it whatever the first one does.
+create function private.tg_questions_library_unread()
+returns trigger
+language plpgsql
+set search_path = ''
+as $$
+declare
+  v_library_id text := split_part(new.library_key, '/', 1);
+  v_test       uuid;
+begin
+  select t.id into v_test from public.assessments t
+   where t.test_only_objective_id = new.objective_id and v_library_id <> all (t.library_unread)
+     and exists (select 1 from public.assessment_items i join public.assessments src on src.id = i.assessment_id
+                  where i.question_id = new.copied_from_id and v_library_id = any (src.library_unread));
+  if v_test is not null then
+    perform private.allow_test_writes();
+    update public.assessments t set library_unread = array_append(t.library_unread, v_library_id) where t.id = v_test;
+  end if;
+  return null;
+end;
+$$;
+revoke all on function private.tg_questions_library_unread() from public, anon, authenticated, service_role;
+create trigger questions_library_unread after insert on public.questions
+  for each row when (new.copied_from_id is not null and new.library_key is not null) execute function private.tg_questions_library_unread();
 
 create or replace function private.library_question_parts(p_skills uuid[])
 returns table (part text, row_ jsonb)

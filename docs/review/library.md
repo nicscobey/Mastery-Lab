@@ -96,7 +96,7 @@ to the drawings and the 78 questions on Dec 27.
 - The teacher reads the questions before the test can be assigned.
 - One migration, `20271214150000`: two tables (`private.library_tests`,
   `private.library_tests_added`), two columns (`assessments.library_unread`,
-  `questions.library_key`), two triggers, six new functions (`library_test_content`,
+  `questions.library_key`), three triggers, six new functions (`library_test_content`,
   `add_library_test`, `draw_library_question`, `swap_library_question`,
   `confirm_library_questions`, `undo_library_test`) and private ones. **Two existing
   functions changed, `library_question_parts` and `library_check_state`**: they leave

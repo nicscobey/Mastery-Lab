@@ -128,7 +128,7 @@ same step.
   and the test can't be assigned. The database refuses it too
   (`assessment_assignments_library_unread`). `assessments.library_unread` lists the
   library tests still waiting there, and `questions.library_key` says what a question
-  was picked as; both follow a copied class. Saying yes counts only for the questions
+  was picked as; both follow a copied class or a duplicated test. Saying yes counts only for the questions
   that were on the page. After that it's an ordinary test.
 - A swap or one more never repeats a question the test has. Asked for twice because
   an answer got lost, one more adds one.

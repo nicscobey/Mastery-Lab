@@ -268,6 +268,37 @@ test('a copied class keeps which are the library\'s, and that they wait', async 
   await rejects(undo(t, id), '55000');
 });
 
+test('a copy of an unread test waits by itself; a copy of a read one doesn\'t', async () => {
+  const c = await classOf();
+  const x = await inside(await add(t, c.courseId, c.unit));
+  const copyOf = async (from) => {
+    const id = await call(t, 'duplicate_assessment($1)', [from.test]);
+    await call(t, 'publish_test($1)', [id]);
+    return inside((await s.owner('select id from public.activities where assessment_id = $1', [id]))[0].id);
+  };
+  const y = await copyOf(x);
+  assert.equal(y.unread, true);
+  assert.equal(skills(await listed(y)), '11233');
+  await rejects(assign(t, y, c.period), '55000', /read the questions/);
+  assert.ok(await swap(y, (await listed(y))[0].id));
+  await rejects(assign(t, await copyOf(y), c.period), '55000', /read the questions/);
+  // Reading the copy's leaves the first one waiting, and saving the copy again asks nothing more.
+  const ids = (await listed(y)).map((q) => q.id);
+  assert.equal(await good(t, y, ids), true);
+  await set(y, ids.slice(1));
+  assert.equal((await inside(y.activity)).unread, false);
+  assert.equal((await inside(x.activity)).unread, true);
+  assert.equal((await copyOf(y)).unread, false);
+  await assign(t, y, c.period);
+  await call(t, 'publish_test($1)', [x.test]);
+  await rejects(assign(t, x, c.period), '55000', /read the questions/);
+  // In the teacher's own test, once read.
+  const own = await ownDraft(c);
+  const both = await inside(await add(t, c.courseId, c.unit, own, OTHER));
+  assert.equal(await good(t, both, (await listed(both)).map((q) => q.id)), true);
+  assert.equal((await copyOf(both)).unread, false);
+});
+
 test('only a teacher, only in a class of their own; what it asks never holds the questions', async () => {
   const c = await classOf();
   const other = await createTeacher(s, admin);
