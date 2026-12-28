@@ -74,6 +74,15 @@ Where the drawings left a question, or something had to be different:
   people on was built ahead of time, and Next.js then sends the new address twice. It checks who's
   signed in first now, as the other old addresses do. Found by GitHub's Safari tests.
 
+## Checked when the library came in
+
+- The library offers only the classes at the school you're using. Its lessons, labs and practice are
+  STEMwise's own, the same for every school.
+- The new forms here keep their page and what was typed when the connection drops, as the rest of
+  the site does now. A class made just before the answer got lost isn't made twice.
+- When the database doesn't say which school someone is at, the page says it couldn't load. Before,
+  an admin would have been shown a page without Admin.
+
 ## Checks
 
 In the cloud, Dec 25, 2026:
@@ -97,6 +106,10 @@ In the cloud, Dec 25, 2026:
 - **With lessons merged in (Dec 26):** every database test, 1,010 pass, with a new one that lesson answers
   stay at their school. In Chrome, lessons, schools, observers, Admin › Classes, labs and Save changes:
   64 pass. The Mac-only tests and GitHub's checks have to run again on this version.
+- **With the library and releases 4 and 5 merged in (Dec 27):** every database test, 1,037 pass. In Chrome,
+  163 pass: schools, the library, Admin, Home, Help, lessons, and saving with a dropped connection.
+  Main's app on the new database: 78 pass, so the database can still go first. The Mac-only tests and GitHub's checks
+  have to run again on this version.
 - **Not tried** on a copy of the live data.
 
 ## Hand test (about 10 minutes, after it's live)
