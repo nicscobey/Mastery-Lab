@@ -1,6 +1,6 @@
 import { PLACED } from "./placed";
 import type { Fold, Region } from "./region";
-import { wholeArm, wholeLeg } from "./whole-arm";
+import { wholeArm, wholeLeg, wholeTrunk } from "./whole-arm";
 
 // The female body's own proportions. Each region was written down on the male
 // body, in millimeters; `to` takes a point there to the same place on the
@@ -70,10 +70,16 @@ export const FITS: Record<string, Fit> = {
   }),
 };
 
+/** Her spine and ribs, from her sacrum up to her neck: longer than his, measured on her skin and her collarbones. */
+export const TRUNK = fit({
+  y: [[905, 990], [1008, 1082], [1164, 1250], [1306, 1405], [1380, 1482], [1481, 1585]],
+  x: [[905, 1.05], [1100, 0.97], [1300, 0.97], [1380, 0.95]], z: [[905, 1.09], [1300, 1.05], [1390, 0.98]], cz: [[905, 0], [1000, 0], [1050, 2], [1110, -9], [1164, -14], [1300, -20], [1380, -6], [1420, 7], [1481, 10]],
+});
+
 /** A region as it is on the female body. */
 export function fitted(r: Region): Region {
   // Bones have only their models and where they lie: her own are in the file.
-  if (r.set) return { ...r, file: `${r.file}-f`, on: (r.onArm ? wholeArm : wholeLeg)(PLACED.female) };
+  if (r.set) return { ...r, file: `${r.file}-f`, on: (r.onArm ? wholeArm : r.id === "leg-bones" ? wholeLeg : wholeTrunk)(PLACED.female) };
   const f = FITS[r.id], center = f.to(r.center), limb = r.id === "abs" ? null : PLACED.female[r.id as "arm" | "forearm" | "thigh" | "leg"];
   // A limb's model is written round its own middle; the trunk's is in the body's millimeters.
   const c: V3 = limb ? [0, 0, 0] : center;

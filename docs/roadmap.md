@@ -827,8 +827,8 @@ separate Pages/Files/Outcomes areas, Blueprint courses, analytics charts.
 ## New ideas (2026-12-28): Anatomy for a whole college course
 
 - [ ] **Bones, with the key parts of each** (Nic, 2026-12-28) on the dissection table. The shoulder
-  and arm, and the hip and leg, are being built (`docs/labs/dissection-lab.md`, not live yet). Then
-  the spine, ribs and skull.
+  and arm, the hip and leg, and the spine and chest are being built (`docs/labs/dissection-lab.md`,
+  not live yet). Then the skull.
 
 - [ ] **Every major part of a college human anatomy course** (Nic, 2026-12-28) on the dissection
   table. Order, free models and gaps: https://claude.ai/artifact/5gwWkescSG8sQXLGjAMeEg

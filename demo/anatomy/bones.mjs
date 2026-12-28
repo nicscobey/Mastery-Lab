@@ -8,6 +8,7 @@ import { readFileSync } from "node:fs";
 import { gunzipSync } from "node:zlib";
 import { along, ball, bone, both, dist, dot, facing, join, mark, moved, P, sphere, step, sub, unit } from "./marks.mjs";
 import { pack, weld } from "./pack.mjs";
+import { seen } from "./sides.mjs";
 import { FITS } from "@/lib/labs/dissection/fit";
 import { PLACED } from "@/lib/labs/dissection/placed";
 import { fromLimb, toLimb, wholeArm } from "@/lib/labs/dissection/whole-arm";
@@ -98,7 +99,7 @@ for (const sex of ["male", "female"]) {
   for (const [id, l] of Object.entries(groups)) bones.push({ id, ...moved(join(l), (p) => toLimb(whole, fromLimb(lies.forearm, p))) });
   const marks = MARKS.map((m) => ({ id: m.id, ...moved(m, place(m.of)) }));
   const parts = [...bones.map((b) => ({ ...b, sys: "bone" })), ...marks.map((m) => ({ ...m, sys: "spot" }))].map((p) => ({ ...p, key: p.id, name: p.id })), K = ARM_BONES.scale;
-  pack(sex === "male" ? "arm-bones" : "arm-bones-f", parts, (x, y, z) => [x * K, y * K, z * K]);
+  pack(sex === "male" ? "arm-bones" : "arm-bones-f", parts, (x, y, z) => [x * K, y * K, z * K], seen(parts, ARM_BONES));
   console.log(parts.map((p) => `${p.id}:${p.f.length / 3}`).join(" | "));
 }
 /** 8 wrist bones, 5 in the palm, 14 in the fingers and thumb. */

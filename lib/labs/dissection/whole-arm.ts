@@ -23,3 +23,8 @@ export function wholeArm(p: (typeof PLACED)["male"]): { at: V3; tilt: number; pi
 export function wholeLeg({ thigh, leg }: (typeof PLACED)["male"]): { at: V3; tilt: number; pitch: number } {
   return { at: [(thigh.at[0] + leg.at[0]) / 2, (thigh.at[1] + 343 + leg.at[1] - 263) / 2, (thigh.at[2] + leg.at[2]) / 2], tilt: 0, pitch: 0 };
 }
+/** The same for the trunk, from the tailbone to the top of the neck: it lies flat, and is known by which body it is. */
+export function wholeTrunk(p: (typeof PLACED)["male"]): { at: V3; tilt: number; pitch: number } {
+  // The two bodies differ in length by what their legs do: the top of the thigh is 104 mm higher on hers.
+  return { at: [0, p.thigh.at[1] + 517, 80], tilt: 0, pitch: 0 };
+}

@@ -14,6 +14,7 @@ import { actionsOf, answerInWords, askedInWords, boneThing, drawPractical, gaveI
 import { dissectionProgress } from "../progress";
 import { BODIES, REGIONS, regionOn, REGIONS_OF } from "../regions";
 import { stepsOf, type Region } from "../region";
+import { sideOf, SIDES } from "../sides";
 import { parseResumeState } from "../resume";
 import { parseSavedDissection, recordOf } from "../saved";
 import { practiceOf, scoreAttempt, type DissectionRecord } from "../scoring";
@@ -130,7 +131,7 @@ test("the score: 100 for everything right, 0 for nothing, and the areas add up",
 
 const BONES = REGIONS.find((r) => r.id === "arm-bones")!, SETS = REGIONS.filter((r) => r.set);
 test("a set of bones: the high school parts, each with its own name and job", () => {
-  assert.deepEqual(SETS.map((r) => [r.id, r.set!.length, partsOf(r).length]), [["arm-bones", 8, 15], ["leg-bones", 8, 18]]);
+  assert.deepEqual(SETS.map((r) => [r.id, r.set!.length, partsOf(r).length]), [["arm-bones", 8, 15], ["leg-bones", 8, 18], ["trunk-bones", 7, 14]]);
   for (const r of SETS) {
     const set = r.set!, parts = partsOf(r);
     for (const what of [parts.map((p) => p.job), [...set, ...parts].map((x) => x.name), [...set, ...parts].map((x) => x.id)]) assert.equal(new Set(what).size, what.length);
@@ -185,6 +186,31 @@ test("the leg's bones: names that are close to others", () => {
   for (const [skill, id, yes] of [["bone", "hip", "hip bone"], ["bone", "patella", "kneecap"], ["bone", "femur", "thigh bone"], ["part", "hip ilium", "illium"], ["part", "tarsals calcaneus", "heel bone"], ["part", "femur greater", "greater trocanter"], ["part", "tibia malleolus", "medial maleolus"]] as const) assert.ok(isRight(LEGS, ask(skill, id), yes), yes);
   // The ileum is part of the gut. Tibia and fibula, inner and outer, and the wrist's bones are never close enough.
   for (const [skill, id, no] of [["part", "hip ilium", "ileum"], ["part", "hip ilium", "ischium"], ["bone", "tibia", "fibula"], ["bone", "tarsals", "carpals"], ["bone", "tarsals", "metatarsals"], ["part", "tibia malleolus", "lateral malleolus"], ["part", "femur greater", "lesser trochanter"], ["part", "hip crest", "ilium"]] as const) assert.ok(!isRight(LEGS, ask(skill, id), no), no);
+});
+
+test("bones: every key part is labeled where it's really seen, near the part itself", () => {
+  assert.equal(SIDES.length, 26);
+  assert.deepEqual(SIDES[sideOf([0.1, 0.05, 0.98])], [0, 0, 1]);
+  // Halfway between two sides, the one before stays.
+  const front = sideOf([0, 0, 1]), slant = sideOf([0.7, 0, 0.7]), d: [number, number, number] = [Math.sin(0.4), 0, Math.cos(0.4)];
+  assert.equal(sideOf(d, front), front); assert.equal(sideOf(d, slant), slant);
+  for (const sex of ["male", "female"] as const) for (const { id } of SETS) {
+    const r = regionOn(sex, id), all = gunzipSync(readFileSync(path.join(process.cwd(), "public/labs/dissection", `${r.file}.bin`))), names = all.readUInt32LE(0);
+    const info = JSON.parse(all.subarray(4, 4 + names).toString()) as { step: number; parts: { id: string; v: [number, number]; best?: number; see?: ([number, number, number] | null)[] }[] }, bin = all.subarray(4 + names);
+    for (const place of r.places) {
+      const p = info.parts.find((x) => x.id === place.id)!, lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9];
+      for (let i = 0; i < p.v[1] * 3; i += 1) { const x = bin.readInt16LE(p.v[0] * 6 + i * 2); lo[i % 3] = Math.min(lo[i % 3], x); hi[i % 3] = Math.max(hi[i % 3], x); }
+      assert.equal(p.see?.length, 26, `${r.file} ${p.id}`);
+      assert.ok(p.see![p.best!], `${r.file} ${p.id} is seen from its best side`);
+      for (const q of p.see!) if (q) for (const k of [0, 1, 2]) assert.ok(q[k] >= lo[k] - 2 && q[k] <= hi[k] + 2, `${r.file} ${p.id} points at itself`);
+    }
+  }
+});
+
+test("the spine and chest: names that are close to others", () => {
+  const TRUNK = SETS.find((r) => r.id === "trunk-bones")!, ask = (skill: "bone" | "part", muscle: string) => ({ id: `${skill}:${muscle}`, skill, muscle });
+  for (const [skill, id, yes] of [["bone", "lumbar", "lumbar"], ["bone", "coccyx", "tailbone"], ["bone", "sternum", "breast bone"], ["part", "lumbar disc", "disk"], ["part", "lumbar body", "body"], ["part", "sternum xiphoid", "xyphoid process"], ["part", "ribs floating", "floating rib"]] as const) assert.ok(isRight(TRUNK, ask(skill, id), yes), yes);
+  for (const [skill, id, no] of [["bone", "cervical", "thoracic vertebrae"], ["bone", "sacrum", "sternum"], ["part", "cervical atlas", "axis"], ["part", "lumbar spinous", "transverse process"], ["part", "ribs true", "false ribs"], ["part", "sternum body", "body of a vertebra"]] as const) assert.ok(!isRight(TRUNK, ask(skill, id), no), no);
 });
 
 test("a set of bones: picked up in any order, and it says so", () => {

@@ -6,7 +6,7 @@ import * as THREE from "three";
 // back by itself. Only what's on the table is downloaded: the body, and the
 // region that's open.
 
-export type Part = { id: string; key: string | null; name: string; sys: string; v: [number, number]; i: [number, number] };
+export type Part = { id: string; key: string | null; name: string; sys: string; v: [number, number]; i: [number, number]; /** A key part: where it's seen from each side (sides.ts), and the side that shows it best. */ see?: ([number, number, number] | null)[]; best?: number };
 export type Model = { parts: Part[]; geo: Map<string, THREE.BufferGeometry>; middle: Map<string, THREE.Vector3> };
 
 async function load(url: string): Promise<Model> {
@@ -46,6 +46,7 @@ async function load(url: string): Promise<Model> {
     geo.set(p.id, g);
     middle.set(p.id, g.boundingBox!.getCenter(new THREE.Vector3()));
   }
+  for (const p of info.parts) p.see = p.see?.map((q) => q && [q[0] * info.step, q[1] * info.step, q[2] * info.step]);
   return { parts: info.parts, geo, middle };
 }
 const loading = new Map<string, Promise<Model>>();

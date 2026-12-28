@@ -274,13 +274,13 @@ test.describe("as a teacher's preview", () => {
     await card(page).getByRole("button", { name: "The shoulder and arm bones" }).click();
     await page.getByTestId("bones-card").getByRole("button", { name: /^Humerus/ }).click({ timeout: 60_000 });
     const labels = page.locator("[data-label]:visible");
-    await expect(labels.filter({ hasText: "Trochlea" })).toBeVisible({ timeout: 30_000 });
+    for (const name of ["Head of the humerus", "Trochlea", "Capitulum"]) await expect(labels.filter({ hasText: name })).toBeVisible({ timeout: 30_000 });
     await card(page).getByRole("button", { name: "Labels" }).click();
     await expect(labels).toHaveCount(0);
     await card(page).getByRole("button", { name: "Labels" }).click();
     // A part that faces away: it says so, and only turns when asked.
-    await page.locator('[data-part="humerus trochlea"]').click();
-    await expect(page.locator('[data-part="humerus trochlea"]')).toHaveAttribute("aria-pressed", "true");
+    await page.locator('[data-part="humerus capitulum"]').click();
+    await expect(page.locator('[data-part="humerus capitulum"]')).toHaveAttribute("aria-pressed", "true");
     await page.getByRole("button", { name: "Turn it over" }).click();
     await page.getByRole("button", { name: "Show me" }).click();
     await expect(page.getByRole("button", { name: "Show me" })).toHaveCount(0);
@@ -314,6 +314,21 @@ test.describe("as a teacher's preview", () => {
     await page.getByTestId("bone-card").getByRole("button", { name: /Put it back/ }).click();
     await page.getByTestId("practical-start").click();
     await expect(page.getByTestId("station")).toHaveAttribute("data-station", "1");
+  });
+
+  test("the spine and chest: what's hidden behind another bone has no label until it's seen", async ({ page }) => {
+    test.setTimeout(240_000);
+    await page.goto("/labs/dissection-trunk-bones/lab?mode=guided&preview=1");
+    await enter(page, "guided");
+    await hearSalty(page);
+    await card(page).getByRole("button", { name: "The spine and chest bones" }).click();
+    await page.getByTestId("bones-card").getByRole("button", { name: /^Lumbar vertebrae/ }).click({ timeout: 60_000 });
+    const labels = page.locator("[data-label]:visible");
+    await expect(labels.filter({ hasText: "Body of a vertebra" })).toBeVisible({ timeout: 30_000 });
+    await expect(labels.filter({ hasText: "Spinous process" })).toHaveCount(0);
+    await page.getByRole("button", { name: "Turn it over" }).click();
+    await expect(labels.filter({ hasText: "Spinous process" })).toBeVisible();
+    await expect(labels.filter({ hasText: "Body of a vertebra" })).toHaveCount(0);
   });
 
   test("a model that doesn't load says so, and Try again gets it", async ({ page }) => {

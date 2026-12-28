@@ -89,6 +89,12 @@ his is parted by hand at the socket. Her other leg bones are the male model
 fitted to her body, and the top of the femur leans (7, 18 and 16 mm) to sit in
 her own socket.
 
+The spine and chest are packed by `demo/anatomy/trunk-bones.mjs`. Her sacrum and
+coccyx are her own; the rest is the male model, fitted from her sacrum to her neck
+(`TRUNK` in `lib/labs/dissection/fit.ts`). His sacrum and coccyx are one scan,
+parted by a cut. The cartilage of ribs 8 to 10 is missing from the scans and is
+drawn.
+
 
 The muscle facts were checked against Texas Tech El Paso's anatomy tables
 (https://anatomy.ttuhscep.edu/anatomytables/muscles_alpha.html).

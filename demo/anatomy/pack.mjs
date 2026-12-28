@@ -61,14 +61,22 @@ export function save(file, names, numbers) {
   head.writeUInt32LE(head.length - 4); words.copy(head, 4);
   writeFileSync(DEMO.includes(file) ? `${here}/models/${file}.bin` : `${here}/../../public/labs/dissection/${file}.bin`, gzipSync(Buffer.concat([head, numbers]), { level: 9 }));
 }
-export function pack(file, parts, place) {
+/** Only the points a part's triangles use: a leftover one would pull its middle, and so its label, somewhere else. */
+function used(p) {
+  if (p.e || p.a || p.g) return p;
+  const at = new Map(), v = [], f = p.f.map((i) => { if (!at.has(i)) { at.set(i, at.size); v.push(p.v[i * 3], p.v[i * 3 + 1], p.v[i * 3 + 2]); } return at.get(i); });
+  return { ...p, v, f };
+}
+/** `sides`: where each key part is seen from each side (sides.mjs), in the same millimeters. */
+export function pack(file, all, place, sides) {
+  const parts = all.map(used);
   const step = 1 / 40000, ints = [], idx = [], info = [];
   for (const p of parts) {
     const v0 = ints.length / 3, i0 = idx.length;
     if (p.v.length / 3 > 65535) throw new Error(p.name + " is too big");
     for (let i = 0; i < p.v.length; i += 3) for (const x of place(p.v[i], p.v[i + 1], p.v[i + 2])) ints.push(Math.round(x / step));
     for (const i of p.f) idx.push(i);
-    info.push({ id: p.id, key: p.key, name: p.name, sys: p.sys, v: [v0, ints.length / 3 - v0], i: [i0, idx.length - i0] });
+    info.push({ id: p.id, key: p.key, name: p.name, sys: p.sys, v: [v0, ints.length / 3 - v0], i: [i0, idx.length - i0], ...(sides?.has(p.id) && { best: sides.get(p.id).best, see: sides.get(p.id).see.map((q) => q && place(...q).map((x) => Math.round(x / step))) }) });
   }
   if (Math.max(...[0]) || ints.some((x) => Math.abs(x) > 32767)) throw new Error("out of range");
   const ends = parts.some((p) => p.e) ? parts.flatMap((p) => p.e ?? new Array(p.v.length / 3).fill(0)) : [];

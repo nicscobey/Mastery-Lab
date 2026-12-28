@@ -60,7 +60,7 @@ test("1. Library is in the menu; its first page says what fits the unit being ta
   // A class whose name says physics isn't guessed at.
   await expect(rec.getByRole("button", { name: c.otherName })).toHaveCount(0);
   await expect(button(/^Lessons/)).toContainText("2");
-  await expect(button(/^Labs/)).toContainText("19");
+  await expect(button(/^Labs/)).toContainText("20");
   await expect(button(/^Practice/)).toContainText("2");
   await expect(button(/^Checks/)).toContainText("2");
   await plainWords();

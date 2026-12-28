@@ -49,6 +49,16 @@ export const NOTES: Record<string, LibraryNote> = {
     use: "When you teach the skeletal system. It goes well before the muscles of the arm.",
     skip: "You have real bones or good casts for every group.",
   },
+  "dissection-trunk-bones": {
+    group: "Bones",
+    topics: ["The spine and rib cage", "Bone landmarks"],
+    unitWords: ["skeletal", "skeleton", "bones", "musculoskeletal", "anatomy", "joints"],
+    words: ["dissection table", "skeletal system", "bone markings", "bony landmarks", "vertebral column", "spinal column", "backbone", "vertebrae", "vertebra", "cervical", "thoracic", "lumbar", "atlas and axis", "dens", "sacrum", "tailbone", "coccyx", "breastbone", "sternum", "manubrium", "xiphoid process", "true ribs", "false ribs", "floating ribs", "rib cage", "thoracic cage", "intervertebral disc", "slipped disc", "spinous process", "axial skeleton", "anatomy and physiology", "A&P", "lab practical"],
+    goals: ["Name the parts of the spine and the rib cage", "Find the key parts of a vertebra, and say what each is for", "Say how the spine changes from the neck to the lower back, and why"],
+    mistakes: ["Thinking men and women have different numbers of ribs", "Thinking the spine is one bone, or that every vertebra is the same"],
+    use: "When you teach the skeletal system. It goes well before the lungs and the spinal cord.",
+    skip: "You have a jointed skeleton for every group.",
+  },
   "dissection-leg-bones": {
     group: "Bones",
     topics: ["Bones of the hip, leg and foot", "Bone landmarks"],

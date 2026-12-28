@@ -125,6 +125,25 @@ export const DISSECTIONS: LabInfo[] = [
       "Take the lab practical: 10 questions, with no labels and no hints.",
     ],
   },
+  {
+    ...shared,
+    id: `${PREFIX}trunk-bones`,
+    name: "Bones: the spine and chest",
+    unit: "Bones and joints",
+    summary: "Pick up the spine and the rib cage group by group, and learn what their key parts are for.",
+    story: "Run a finger down the middle of your back and you’ll feel a row of bumps. Each one is part of a different bone. You’ll pick up the spine from neck to tailbone, then the sternum and the ribs, and find out how they hold you up, let you bend, and guard your heart.",
+    teacherSummary: "Students pick up the bones of the spine and chest from a body lying on a dissection table, male or female, and turn each one to find its key parts: 7 bones or groups of bones, and 14 parts. They answer quick checks on the way and finish with a lab practical of 10 questions: 3 bones to name, 4 parts to name, and what’s true of 3 more. Guided mode is scored out of 100: 20 for picking up the bones, 20 for the quick checks and 60 for the practical, with a plain-language reason for every point lost. Each attempt gets its own practical. Free play has every region and isn't scored.",
+    minutes: 35,
+    trials: "7 bones and a practical",
+    keywords: ["anatomy", "bone", "bones", "skeleton", "skeletal", "landmark", "joint", "spine", "backbone", "vertebra", "vertebrae", "cervical", "thoracic", "lumbar", "atlas", "axis", "sacrum", "coccyx", "sternum", "ribs", "chest", "back", "neck", "body"],
+    steps: [
+      "Choose the bones on the body, and pick one up.",
+      "Turn it any way, find its key parts, and answer the quick checks.",
+      "Do the same for every bone of the spine and chest.",
+      "Practice the names, and what each part is for, as much as you like.",
+      "Take the lab practical: 10 questions, with no labels and no hints.",
+    ],
+  },
 ];
 
 export const isDissection = (labId: string) => DISSECTIONS.some((l) => l.id === labId);

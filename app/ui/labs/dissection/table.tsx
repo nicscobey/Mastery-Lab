@@ -5,6 +5,7 @@ import { follow } from "../shell/hologram/follow";
 import { usePick } from "../shell/pick";
 import { BACK, Cadaver, FRONT, layArms, placeOf, reachOf, Steel } from "./cadaver";
 import { marks, type Mark } from "./labels";
+import { SIDES, sideOf } from "@/lib/labs/dissection/sides";
 import type { Model } from "./body-model";
 import { nameOf, type Fold, type Region } from "@/lib/labs/dissection/region";
 import type { OnTable } from "@/lib/labs/dissection/regions";
@@ -89,14 +90,12 @@ export function Dissect({ model, at, region, look, zoomed, open, onOpen, work, o
   const set = !!region.set, held_ = look.view === "bone" ? look.bone : null, asks = look.view === "bone" && !look.parts ? look.lit : null;
   // Picking a bone up, putting it back, or going on to a question about another part shows it whole, from its best side.
   useEffect(() => { if (zoomed && set) bestView(); }, [zoomed, set, held_, asks]);
-  /** Where each key part's name points, on the bone itself, and which way that part faces. */
+  /** Where each key part's name points: on the part itself, where it's seen from the student's side. `out` is the side that shows it best. */
   const spots = useMemo(() => new Map(!model || !set ? [] : region.places.map(({ id }) => {
-    const g = model.geo.get(id)!, p = g.getAttribute("position"), n = g.getAttribute("normal"), mid = model.middle.get(id)!, out = new THREE.Vector3(), at = new THREE.Vector3(), v = new THREE.Vector3();
-    let least = Infinity;
-    for (let i = 0; i < p.count; i += 1) { out.add(v.fromBufferAttribute(n, i)); const d = v.fromBufferAttribute(p, i).distanceTo(mid); if (d < least) { least = d; at.copy(v); } }
-    // A part that goes all the way round, like the head of the radius, faces nowhere in particular: from the front is fine.
-    return [id, { at, out: out.length() / p.count < 0.12 ? new THREE.Vector3(0, 0, 1) : out.normalize() }] as const;
+    const p = model.parts.find((x) => x.id === id)!, see = p.see!.map((q) => q && new THREE.Vector3(...q));
+    return [id, { see, at: see[p.best!]!, out: new THREE.Vector3(...SIDES[p.best!]) }] as const;
   })), [model, set, region]);
+  const sideNow = useRef(-1);
   const [close, setClose] = useState(flight.t > 0.02);
   const played = useRef({ seq: 0, t: 99 });
   const made = useMemo(() => {
@@ -251,12 +250,14 @@ export function Dissect({ model, at, region, look, zoomed, open, onOpen, work, o
       spot.copy(p).applyMatrix4(f.matrixWorld).project(state.camera);
       list.push({ text, x: ((spot.x + 1) / 2) * dom.clientWidth, y: ((1 - spot.y) / 2) * dom.clientHeight, hidden: away || spot.z > 1 || Math.max(Math.abs(spot.x), Math.abs(spot.y)) > 1.02, ...more });
     };
+    // Which side of the bone the student sees.
+    if (set) { const d = f.worldToLocal(aim.copy(state.camera.position)).sub(model && held_ ? model.middle.get(held_)! : spot.set(0, 0, 0)).normalize(); sideNow.current = sideOf([d.x, d.y, d.z], sideNow.current); }
     const over = pointed && naming && flight.t > 0.98 ? nameOf(region, pointed) : null;
     if (flight.t < 0.02) for (const r of regions) put(r.name, new THREE.Vector3(...r.on.at).add(aim.set(0, 0, r.tag)).applyMatrix4(r.onArm ? reachOf(lies, rolledBy) : ONE).applyMatrix4(around.current!.matrix), null, { onClick: () => onRegion(r.id) });
     else if (labels && flight.t > 0.98 && pulled + bent < 0.02) {
       if (layers) for (const l of region.labels) { if (open < l.from || open > l.to || held.current || l.text === over) continue; const p = new THREE.Vector3(...l.at).sub(new THREE.Vector3(...region.center)).multiplyScalar(region.scale); put(l.text, p, p.clone(), { quiet: hush && l.text !== region.layers[top].name }); }
       if (look.view === "skeleton") for (const b of region.set!) if (nameOf(region, b.id) !== over) put(b.name, model!.middle.get(b.id)!, null, { onClick: () => onPick(b.id) });
-      if (look.view === "bone" && look.names) for (const p of region.set!.find((b) => b.id === look.bone)!.parts) if ((look.parts || look.lit === p.id) && p.name !== over) { const s = spots.get(p.id)!; put(p.name, s.at, s.out, { quiet: !!look.lit && look.lit !== p.id, onClick: () => onPick(p.id) }); }
+      if (look.view === "bone" && look.names) for (const p of region.set!.find((b) => b.id === look.bone)!.parts) if ((look.parts || look.lit === p.id) && p.name !== over) { const s = spots.get(p.id)!, seen = s.see[sideNow.current]; if (seen) put(p.name, seen, null, { quiet: !!look.lit && look.lit !== p.id, onClick: () => onPick(p.id) }); }
       if (look.view === "alone") {
         const m = region.muscles.find((x) => x.id === look.muscle)!;
         if (look.names !== false) put(m.name, model!.middle.get(near!)!, null);
@@ -265,7 +266,7 @@ export function Dissect({ model, at, region, look, zoomed, open, onOpen, work, o
     }
     if (over && model && !sight.holding && pulled + bent < 0.02 && !list.some((m) => m.text === over)) {
       const l = region.layers.find((x) => x.id === pointed), written = layers ? region.labels.find((x) => x.text === over && open >= x.from && open <= x.to) : undefined;
-      const p = written ? new THREE.Vector3(...written.at).sub(new THREE.Vector3(...region.center)).multiplyScalar(region.scale) : spots.get(pointed!)?.at ?? model.middle.get(l ? (layers ? l.part : shapeOf(l)) : pointed!);
+      const p = written ? new THREE.Vector3(...written.at).sub(new THREE.Vector3(...region.center)).multiplyScalar(region.scale) : (spots.get(pointed!)?.see[sideNow.current] ?? spots.get(pointed!)?.at) ?? model.middle.get(l ? (layers ? l.part : shapeOf(l)) : pointed!);
       if (p) put(over, p, null, { over: true });
     }
     // How far the bone in the hand reaches across the screen, so that no name lies on it.
@@ -278,7 +279,7 @@ export function Dissect({ model, at, region, look, zoomed, open, onOpen, work, o
     marks.now = list; marks.pull = null;
     // Is the layer to work on, on the side that's seen? The card says so if not.
     if (set) {
-      const is = !!chosen && flight.t > 0.98 && face.copy(chosen.out).transformDirection(f.matrixWorld).dot(spot.copy(camera.position).sub(aim.copy(chosen.at).applyMatrix4(f.matrixWorld)).normalize()) < (far.current ? 0.12 : 0.05);
+      const is = !!chosen && flight.t > 0.98 && !chosen.see[sideNow.current];
       if (is !== far.current) { far.current = is; onFar(is); }
     } else if (flight.t > 0.98 && Math.abs(Math.sin(v.turned)) < 0.3) {
       const g = layer.grip, c = region.center, a = layers ? Math.atan2(g[0] - c[0], g[2] - c[2]) : round[v.facing];

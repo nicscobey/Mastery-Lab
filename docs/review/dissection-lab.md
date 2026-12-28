@@ -60,6 +60,8 @@ select private.lab_is_available('dissection-arm-bones') as open;
 
 `20271214200000_mastery_lab_leg_bones.sql` does the same for the hip and leg, and
 goes after it (`dissection-leg-bones`, also true).
+`20271214210000_mastery_lab_trunk_bones.sql` does it for the spine and chest, last
+(`dissection-trunk-bones`, also true).
 
 ## Decisions
 
@@ -72,6 +74,10 @@ goes after it (`dissection-leg-bones`, also true).
   key parts, 13 more marked for college. The talus and the calcaneus are parts
   of the tarsals, as in the course plan. The ilium, ischium and pubis are parts
   of the hip bone.
+- **The spine and chest** are a third set: 7 bones or groups, 14 key parts. The
+  parts of a vertebra are marked on the third lumbar one. The ribs are one group,
+  with true, false and floating ribs as its parts.
+- The scan has no cartilage for ribs 8 to 10, so it's drawn. The lab says so.
 - A hole, such as the obturator foramen, is marked with a thin sheet across it,
   so it can be clicked.
 - "Ileum" (part of the gut) isn't taken as a misspelling of "ilium".

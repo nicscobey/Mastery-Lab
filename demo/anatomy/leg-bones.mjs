@@ -4,33 +4,14 @@
 // HuBMAP Human Reference Atlas, CC BY 4.0: the female body's own hip bone.
 // Marked as in bones.mjs: on each bone as it was scanned, then moved with it.
 import path from "node:path";
-import { along, ball, bone, both, dist, dot, join, mark, moved, P, sphere, step, sub, unit } from "./marks.mjs";
+import { all, along, ball, bone, both, dist, dot, hole, join, mark, moved, P, side, sphere, step, sub, unit } from "./marks.mjs";
 import { pack, readGlb, thin, weld } from "./pack.mjs";
+import { seen } from "./sides.mjs";
 import { FITS } from "@/lib/labs/dissection/fit";
 import { PLACED } from "@/lib/labs/dissection/placed";
 import { fromLimb, toLimb, wholeLeg } from "@/lib/labs/dissection/whole-arm";
 import { LEG_BONES } from "@/lib/labs/dissection/regions/leg-bones";
 
-/** Every triangle a mark hasn't taken and that passes, connected or not. It lies a little lower than the marks. */
-const all = (b, pass, taken, lift = 0.45) => { const at = new Map(), v = [], f = []; for (let i = 0; i < b.f.length; i += 3) { const t = b.f.slice(i, i + 3), [x, y, z] = t.map((j) => P(b, j)); if (t.every((j) => taken.has(j)) || !pass(x.map((q, k) => (q + y[k] + z[k]) / 3), unit(b.n[t[0]].map((q, k) => q + b.n[t[1]][k] + b.n[t[2]][k])))) continue; for (const j of t) { if (!at.has(j)) { at.set(j, v.length / 3); P(b, j).forEach((q, k) => v.push(q + b.n[j][k] * lift)); } f.push(at.get(j)); } } return { v, f }; };
-/** The side of a surface where `fn` is above 0, cut clean along the line where it is 0. */
-function side(m, fn) {
-  const v = m.v.slice(), h = Array.from({ length: m.v.length / 3 }, (_, i) => fn(P(m, i))), f = [], cuts = new Map();
-  const at = (a, b) => { const k = a < b ? `${a},${b}` : `${b},${a}`; if (!cuts.has(k)) { const t = h[a] / (h[a] - h[b]), A = P(m, a), B = P(m, b); cuts.set(k, v.length / 3); v.push(...A.map((x, q) => x + (B[q] - x) * t)); } return cuts.get(k); };
-  for (let i = 0; i < m.f.length; i += 3) { const t = m.f.slice(i, i + 3), out = []; t.forEach((a, k) => { const b = t[(k + 1) % 3]; if (h[a] > 0) out.push(a); if (h[a] > 0 !== h[b] > 0) out.push(at(a, b)); }); for (let k = 2; k < out.length; k += 1) f.push(out[0], out[k - 1], out[k]); }
-  return weld({ v, f }, 0.001);
-}
-/** A hole in a bone, filled with a thin sheet from edge to edge: seen along the line it's widest from. */
-function hole(b, c, r) {
-  const near = b.n.map((_, i) => P(b, i)).filter((p) => dist(p, c) < r), N = 72;
-  const seen = (n) => { const u = unit(Math.abs(n[1]) < 0.9 ? [n[2], 0, -n[0]] : [1, 0, 0]), w = [n[1] * u[2] - n[2] * u[1], n[2] * u[0] - n[0] * u[2], n[0] * u[1] - n[1] * u[0]], rim = Array(N).fill(null); for (const p of near) { const d = sub(p, c), x = dot(d, u), y = dot(d, w), a = Math.floor(((Math.atan2(y, x) / (2 * Math.PI) + 1) % 1) * N), q = Math.hypot(x, y); if (!rim[a] || q < rim[a].q) rim[a] = { q, h: dot(d, n) }; } return { u, w, rim, area: rim.reduce((s, x) => s + (x ? x.q ** 2 : 0), 0) }; };
-  let best = null; for (let i = 0; i < 400; i += 1) { const y = 1 - (i + 0.5) / 400, a = i * 2.39996, q = Math.sqrt(1 - y * y), n = [q * Math.cos(a), y, q * Math.sin(a)], s = seen(n); if (!best || s.area > best.area) best = { ...s, n }; }
-  const { u, w, n, rim } = best, ease = (k) => { const l = [-2, -1, 0, 1, 2].map((d) => rim[(k + d + N) % N]).filter(Boolean); return { q: Math.min(...l.map((x) => x.q)) * 0.98, h: l.reduce((s, x) => s + x.h, 0) / l.length }; }, soft = (l) => l.map((_, k) => { const o = { q: 0, h: 0 }; for (let d = -3; d < 4; d += 1) { const x = l[(k + d + N) % N]; o.q += x.q / 7; o.h += x.h / 7; } return o; }), edge = soft(rim.map((_, k) => ease(k))), mid = edge.reduce((s, x) => s + x.h, 0) / N, v = [], f = [], R = 5, put = (a, q, h) => v.push(...c.map((x, k) => x + (u[k] * Math.cos(a) + w[k] * Math.sin(a)) * q + n[k] * h));
-  put(0, 0, mid); for (let k = 1; k <= R; k += 1) edge.forEach(({ q, h }, i) => put(((i + 0.5) / N) * 2 * Math.PI, (q * k) / R, mid + (h - mid) * (k / R) ** 2));
-  for (let i = 0; i < N; i += 1) { const j = (i + 1) % N; f.push(0, 1 + i, 1 + j); for (let k = 0; k < R - 1; k += 1) { const A = 1 + k * N; f.push(A + i, A + N + i, A + N + j, A + i, A + N + j, A + j); } }
-  // Both sides, so it's seen and picked from either.
-  return { v: [...v, ...v], f: [...f, ...Array.from({ length: f.length / 3 }, (_, i) => [f[i * 3], f[i * 3 + 2], f[i * 3 + 1]].map((x) => x + v.length / 3)).flat()] };
-}
 /** The point furthest one way at each height: a ridge down a shaft. */
 const ridge = (b, from, to, way) => { const l = []; for (let y = from; y <= to; y += 14) { let best = null; for (let i = 0; i < b.n.length; i += 1) { const p = P(b, i); if (Math.abs(p[1] - y) < 7 && (!best || dot(p, way) > dot(best, way))) best = p; } l.push([best[0], y, best[2]]); } return l; };
 /** How far a point is inside the outline of a bone seen from the side (z across, y up). */
@@ -115,6 +96,6 @@ for (const sex of ["male", "female"]) {
   const bones = [{ id: "hip", ...moved(b, still) }, ...Object.entries(RAW).map(([id, m]) => ({ id, ...moved(m, place(id)) }))];
   const spots = [...Object.entries(marks).map(([id, m]) => ({ id: `hip ${id}`, ...moved(m, still) })), ...MARKS.map((m) => ({ id: m.id, ...moved(m, place(m.of)) }))];
   const parts = [...bones.map((x) => ({ ...x, sys: "bone" })), ...spots.map((x) => ({ ...x, sys: "spot" }))].map((p) => ({ ...p, key: p.id, name: p.id })), K = LEG_BONES.scale;
-  pack(sex === "male" ? "leg-bones" : "leg-bones-f", parts, (x, y, z) => [x * K, y * K, z * K]);
+  pack(sex === "male" ? "leg-bones" : "leg-bones-f", parts, (x, y, z) => [x * K, y * K, z * K], seen(parts, LEG_BONES));
   console.log(parts.map((p) => `${p.id}:${p.f.length / 3}`).join(" | "));
 }
