@@ -6,13 +6,14 @@ import { LabPicture } from "@/app/ui/labs/lab-picture";
 import { LessonInside, lessonLine } from "@/app/ui/lessons/lesson-info";
 import { BackToLibrary, GoesWith, ItemActions, LibraryFrame } from "@/app/ui/library/item-page";
 import { KindLine, PreviewOnly } from "@/app/ui/library/parts";
-import { PracticeInside } from "@/app/ui/library/practice-inside";
+import { CheckInside, PracticeInside } from "@/app/ui/library/practice-inside";
 import { PageSkeleton, PageTop } from "@/app/ui/page-top";
 import { requireTeacher } from "@/lib/auth";
 import { getLab, labRunHref } from "@/lib/labs/registry";
 import { getLesson } from "@/lib/lessons/catalog";
 import { getLibraryItem, LIBRARY } from "@/lib/library/items";
-import { getLibraryClasses, getLibraryPractice } from "@/lib/library-data";
+import { isExtra } from "@/lib/library/kinds";
+import { getLibraryCheck, getLibraryClasses, getLibraryPractice } from "@/lib/library-data";
 
 export async function generateMetadata({ params }: PageProps<"/library/[itemId]">): Promise<Metadata> {
   return { title: getLibraryItem((await params).itemId)?.name ?? "Library" };
@@ -36,12 +37,13 @@ async function Item({ itemId }: { itemId: string }) {
   const user = await requireTeacher();
   const item = getLibraryItem(itemId);
   const lab = getLab(itemId);
-  if (!item || (!lab && item.kind !== "practice")) notFound();
-  const [classes, practice] = await Promise.all([getLibraryClasses(user.id), item.kind === "practice" ? getLibraryPractice(itemId) : null]);
+  if (!item || (!lab && !isExtra(item.kind))) notFound();
+  const [classes, practice, check] = await Promise.all([getLibraryClasses(user.id), item.kind === "practice" ? getLibraryPractice(itemId) : null, item.kind === "check" ? getLibraryCheck(itemId) : null]);
   const lesson = getLesson(itemId);
-  // Its own lesson or practice first, then the same topic, then the same part of the subject.
-  const near = LIBRARY.filter((x) => x.id !== item.id && x.subject === item.subject && (x.kind !== "practice" || x.id === item.goesWith));
-  const own = near.filter((x) => x.id === item.goesWith);
+  // Its own lesson, practice and check first, then the same topic, then the same part of the subject.
+  const mine = [item.goesWith, item.check];
+  const near = LIBRARY.filter((x) => x.id !== item.id && x.subject === item.subject && (!isExtra(x.kind) || mine.includes(x.id)));
+  const own = near.filter((x) => mine.includes(x.id));
   const same = [...own, ...near.filter((x) => !own.includes(x) && x.topics.some((t) => item.topics.includes(t)))];
   const goesWith = [...same, ...near.filter((x) => !same.includes(x) && x.group === item.group)].slice(0, 4);
 
@@ -72,7 +74,7 @@ async function Item({ itemId }: { itemId: string }) {
             </p>
           )}
           <p>
-            <b className="text-slate-900">{lab ? "Time:" : "Each round:"}</b> {!lab ? "10 questions from its skills, a new mix every time" : lesson ? lessonLine(lesson) : `about ${item.minutes} min, a guess until classes have used it`}
+            <b className="text-slate-900">{item.kind === "practice" ? "Each round:" : "Time:"}</b> {item.kind === "check" ? `${item.minutes} minutes for ${item.questions} questions, unless you change it` : !lab ? "10 questions from its skills, a new mix every time" : lesson ? lessonLine(lesson) : `about ${item.minutes} min, a guess until classes have used it`}
           </p>
           {item.standards.length > 0 && (
             <p>
@@ -84,6 +86,8 @@ async function Item({ itemId }: { itemId: string }) {
       <div className="mt-5">
         {lesson ? (
           <LessonInside lesson={lesson} />
+        ) : item.kind === "check" ? (
+          <CheckInside questions={check} />
         ) : !lab ? (
           <PracticeInside skills={item.skills} content={practice} />
         ) : (

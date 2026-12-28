@@ -2,7 +2,7 @@
 
 Nic, Dec 26, 2026: "build and deploy the library." This is the first version:
 a search page, a page for each lesson and lab, adding to a class, and
-recommendations. Checks and test drafts come later (§8).
+recommendations. Practice (§6) and short checks (§7) came next; test drafts come later (§9).
 
 ## 1. What it is
 
@@ -82,20 +82,40 @@ same step.
   have it. `undo_library_practice` takes it all out again, but not once it's
   assigned or used, or anything in it is changed or added: a word in a question, an
   answer, a name, a picture, a resource. It compares all of it with how it arrived.
-  Moving it or its skills to another unit is fine.
+  Moving it or its skills to another unit is fine. If the practice stays and its
+  lesson goes, the message says so.
 - In search it isn't a result of its own ("comes with practice" is on the
   lesson) unless "practice", "worksheet" or "homework" is typed or Practice is
   picked. It's recommended only to a class that has the lesson without it.
 
-## 7. Adding a lesson or lab to it
+## 7. Short checks
+
+- Each lesson that has practice also has a check: a quiz of five questions, to see
+  who's ready to move on. What each is about is in `lib/library/checks.ts`. **The
+  questions aren't in this repository**, as for practice: they're in
+  `private.library_checks`, loaded by a SQL file kept with the project's own files.
+- **It becomes the class's own quiz**: ready to assign, 15 minutes, a point a
+  question, and hidden until it's assigned. The class's other quiz settings apply.
+  Its questions are only on it, so practice never shows them. Every student gets
+  the same five.
+- Adding a lesson has "Add its check too", **not ticked**: not every class wants
+  one. It goes last in the unit. It can also be added alone, from its own page.
+- `add_library_check` and `undo_library_check` work as practice's do: once in a
+  class, and Undo refuses after any change or once it's assigned. When some of what
+  was added goes and some stays, the message says which.
+- In search it's on its lesson ("comes with practice and a check"), and a result of
+  its own when "quiz", "check", "exit ticket", "assessment" or "formative" is typed or
+  Checks is picked. "Test" and "exam" say there are no tests here yet.
+
+## 8. Adding a lesson or lab to it
 
 One entry in `lib/library/notes.ts`: its part, topics, the words teachers use,
 and when to use it. `lib/test/library.test.ts` fails until it's there, and until it has a list of the
 ordinary words a teacher would type for it, each of which must find it.
 
-## 8. Later
+## 9. Later
 
-- Short checks, then test drafts.
+- Test drafts.
 - A level for classes. Everything is high school for now, so no class has one
   yet and nothing would show it. It comes with the first content for another level.
 - Pathways, "Save for later" (it needs a table), other subjects.

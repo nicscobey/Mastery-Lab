@@ -62,6 +62,7 @@ test("1. Library is in the menu; its first page says what fits the unit being ta
   await expect(button(/^Lessons/)).toContainText("2");
   await expect(button(/^Labs/)).toContainText("11");
   await expect(button(/^Practice/)).toContainText("2");
+  await expect(button(/^Checks/)).toContainText("2");
   await plainWords();
   await noSideways();
   await shot("library");
@@ -136,6 +137,7 @@ test("4. add to two classes: the unit whose name fits is filled in, a new unit i
   await expect(inBox(c.otherName).getByRole("alert")).toHaveText("Enter a name for the new unit.");
   await inBox(c.otherName).getByLabel("Name of the new unit").fill("Extra chemistry");
   await expect(box().getByRole("checkbox", { name: /^Add its practice too/ })).toBeChecked();
+  await expect(box().getByRole("checkbox", { name: /^Add its check too/ })).not.toBeChecked();
   await shot("library-add", page, false);
   await box().getByRole("button", { name: "Add to 2 classes" }).click();
   await expect(box()).toHaveCount(0);
@@ -258,7 +260,7 @@ test("5b. practice came with the lesson: right after it, the teacher's own, and 
 test("5c. practice is found when it's asked for; its page shows every question and answer; it can be left out or added alone", async () => {
   await page.goto("/library?q=mole+ratios");
   await expect(item(PRACTICE)).toHaveCount(0);
-  await expect(item(RATIOS)).toContainText("comes with practice");
+  await expect(item(RATIOS)).toContainText("comes with practice and a check");
   await button(/^Practice\s*1$/).click();
   await expect(items()).toHaveCount(1);
   await search().fill("bca table worksheet");
@@ -318,6 +320,91 @@ test("5c. practice is found when it's asked for; its page shows every question a
   await expect(see(page, "library-in-classes").getByRole("link").filter({ hasText: c.otherName })).toHaveCount(1);
 });
 
+test("5d. Undo after the practice was changed: the lesson goes, the practice stays, and the message says both", async () => {
+  await page.goto("/library/lesson-mole-ratios");
+  await see(page, "library-add").click();
+  await inBox(c.otherName).getByRole("checkbox").check();
+  await see(page, "library-add-go").click();
+  await expect(toast()).toContainText(`Added “${RATIOS}” and its practice to`);
+  await toast().hover(); // Keeps it there.
+  const other = await page.context().newPage();
+  await other.goto("/library/practice-mole-ratios");
+  await see(other, "library-in-classes").getByRole("link").filter({ hasText: c.otherName }).click();
+  const title = other.getByRole("textbox").and(other.locator(`[value="${PRACTICE}"]`)).filter({ visible: true });
+  await title.fill("My mole ratios");
+  await other.keyboard.press("Tab");
+  await expect(other.getByText("Saved automatically").filter({ visible: true })).toBeVisible();
+  await other.reload();
+  await expect(other.getByRole("heading", { level: 1 }).filter({ visible: true })).toContainText("My mole ratios");
+  await other.close();
+  await toast().getByRole("button", { name: "Undo" }).click();
+  await expect(toast()).toHaveText(/The lesson was taken out\. The practice stays, because it’s been changed, assigned or used since you added it\./);
+  await shot("library-undo-part", page, false);
+  await page.reload();
+  await expect(see(page, "library-in-classes")).not.toContainText(c.otherName);
+  await page.goto("/library/practice-mole-ratios");
+  await expect(see(page, "library-in-classes")).toContainText(c.otherName);
+});
+
+const CHECK = `Check: ${BALANCING}`;
+
+test("5e. a check: offered and not ticked, found as a quiz, and arrives as the teacher's own quiz that Undo takes back", async () => {
+  await page.goto("/library?q=balancing+equations");
+  await expect(item(CHECK)).toHaveCount(0);
+  await search().fill("balancing exit ticket");
+  await expect(page.getByText("We read that as: Checks")).toBeVisible();
+  await expect(items()).toHaveCount(1);
+  await expect(item(CHECK)).toContainText("Check · 5 questions");
+  await item(CHECK).getByRole("link", { name: CHECK, exact: true }).click();
+  const inside = see(page, "check-inside").getByTestId("practice-question");
+  await expect(inside).toHaveCount(5);
+  await expect(inside.first()).toContainText("Right answer: −4.0, +6.0");
+  await expect(page.getByText("15 minutes for 5 questions, unless you change it").filter({ visible: true })).toBeVisible();
+  await plainWords();
+  await noSideways();
+  await shot("library-check");
+
+  // With its lesson, in the class that has neither.
+  await page.getByRole("link", { name: BALANCING, exact: true }).filter({ visible: true }).first().click();
+  await expect(page.getByRole("heading", { level: 1 }).filter({ visible: true })).toHaveText(BALANCING);
+  await see(page, "library-add").click();
+  if (await inBox(c.courseName).getByRole("checkbox").isEnabled()) await inBox(c.courseName).getByRole("checkbox").check();
+  await box().getByRole("checkbox", { name: /^Add its check too/ }).check();
+  await shot("library-add-check", page, false);
+  await see(page, "library-add-go").click();
+  await expect(toast()).toContainText(`Added “${BALANCING}”, its practice and check to Unit 5: Chemical Reactions in ${c.courseName}.`);
+  await toast().hover();
+  const other = await page.context().newPage();
+  await other.goto("/library/check-balancing-equations");
+  await see(other, "library-in-classes").getByRole("link").click();
+  await expect(other).toHaveURL(/\/tests\//);
+  await expect(other.locator("main").filter({ visible: true })).toContainText("Check: Balancing equations, question 2");
+  await plainWords(other);
+  await shot("library-check-in-class", other);
+  await other.goto(`/classes/${c.courseId}/units`);
+  const five = unit(other, "Unit 5: Chemical Reactions");
+  const rows = five.getByTestId("unit-row");
+  await expect(async () => {
+    if ((await rows.count()) === 0) await five.locator('button[aria-expanded="false"]').first().click({ timeout: 1_000 });
+    await expect(rows.last()).toContainText(CHECK, { timeout: 1_000 });
+  }).toPass();
+  await expect(rows.last()).toContainText("Hidden from students");
+  await other.close();
+  await toast().getByRole("button", { name: "Undo" }).click();
+  await expect(toast()).toContainText("Undone.");
+  await page.goto("/library/check-balancing-equations");
+  await expect(see(page, "library-in-classes")).toHaveCount(0);
+
+  // By itself, from the class; twice is once.
+  await page.goto(`/library/check-balancing-equations?class=${c.courseId}`);
+  await see(page, "library-add").click();
+  await expect(toast()).toContainText(`Added “${CHECK}” to`);
+  await toast().getByRole("link", { name: "See it" }).click();
+  await expect(page).toHaveURL(/\/tests\//);
+  await page.goto(`/library/check-balancing-equations?class=${c.courseId}`);
+  await expect(button("In this class")).toBeDisabled();
+});
+
 test("6. the ways in: beside + New and first in it, on Materials too, and in Find after the class's own things", async () => {
   await page.goto(`/classes/${c.courseId}/materials`);
   await page.locator("summary", { hasText: "+ New" }).filter({ visible: true }).click();
@@ -340,7 +427,7 @@ test("6. the ways in: beside + New and first in it, on Materials too, and in Fin
 
 test("7. at phone width", async () => {
   await page.setViewportSize({ width: 390, height: 844 });
-  for (const address of ["/library", "/library?q=balancing", "/library/lesson-mole-ratios", "/library/practice-mole-ratios", "/library/redox", `/library?class=${c.courseId}`]) {
+  for (const address of ["/library", "/library?q=balancing", "/library/lesson-mole-ratios", "/library/practice-mole-ratios", "/library/check-mole-ratios", "/library/redox", `/library?class=${c.courseId}`]) {
     await page.goto(address);
     await expect(page.getByRole("heading", { level: 1 }).filter({ visible: true })).toBeVisible();
     await noSideways();

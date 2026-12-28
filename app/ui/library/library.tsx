@@ -6,14 +6,14 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { secondaryButtonClass, smallSecondaryButtonClass } from "@/app/ui/form-styles";
 import { KindIcon } from "@/app/ui/kind-tag";
 import { ToastProvider } from "@/app/ui/toast";
-import { KINDS, type LibraryItem, type LibraryKind } from "@/lib/library/kinds";
+import { isExtra, KINDS, type LibraryItem, type LibraryKind } from "@/lib/library/kinds";
 import { recommend, type LibraryClass, type Recommended } from "@/lib/library/place";
 import { searchLibrary } from "@/lib/library/search";
 import { libraryItemPath } from "@/lib/paths";
 import { subjectLabel } from "@/lib/school-year";
 import { AddButton } from "./add-button";
 import { changeAddress, IntoBar, useInto, type Into } from "./into";
-import { InClasses, KindLine } from "./parts";
+import { iconOf, InClasses, KindLine } from "./parts";
 
 // The library's page (docs/library-design.md §2): a search box, and under it
 // either what was found or, before anything's asked for, what's recommended
@@ -153,7 +153,7 @@ function First({ items, classes, into, onBrowse }: { items: LibraryItem[]; class
             <h2 className="mb-3 text-lg font-bold text-navy">Browse {subjectLabel(s).toLowerCase()}</h2>
             <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
               {groups.map((g) => {
-                const inIt = items.filter((x) => x.subject === s && x.group === g && x.kind !== "practice");
+                const inIt = items.filter((x) => x.subject === s && x.group === g && !isExtra(x.kind));
                 return <Tile key={g} name={g} line={[...new Set(inIt.map((x) => x.topics[0]))].join(", ")} count={inIt.length} onClick={() => onBrowse({ subject: s, part: g })} />;
               })}
             </ul>
@@ -164,7 +164,7 @@ function First({ items, classes, into, onBrowse }: { items: LibraryItem[]; class
         <h2 className="mb-3 text-lg font-bold text-navy">Browse by kind</h2>
         <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
           {(Object.keys(KINDS) as LibraryKind[]).map((k) => (
-            <Tile key={k} icon={<KindIcon kind={k} />} name={KINDS[k].many} line={KINDS[k].about} count={items.filter((x) => x.kind === k).length} onClick={() => onBrowse({ kind: k })} />
+            <Tile key={k} icon={<KindIcon kind={iconOf(k)} />} name={KINDS[k].many} line={KINDS[k].about} count={items.filter((x) => x.kind === k).length} onClick={() => onBrowse({ kind: k })} />
           ))}
         </ul>
       </section>
@@ -217,7 +217,7 @@ function Results({ items, classes, into, text, heading, kind, subject, group, sh
     ready: (x: LibraryItem) => !ready || x.ready,
   };
   /** What's left when every filter but one is on: what each choice would show. */
-  const pool = (k: string | null) => (k === "practice" && s.kind !== "practice" ? s.practice : s.found);
+  const pool = (k: string | null) => (k && isExtra(k as LibraryKind) && s.kind !== k ? s.extras : s.found);
   const without = (skip: keyof typeof tests | null, k = kind) => pool(k).filter((f) => (Object.keys(tests) as (keyof typeof tests)[]).every((k) => k === skip || tests[k](f.item)));
   const found = without(null);
   const subjects = [...new Set(items.map((x) => x.subject))];
