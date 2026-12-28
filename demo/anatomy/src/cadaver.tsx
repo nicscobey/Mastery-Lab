@@ -16,8 +16,8 @@ export const BACK = -62;
 
 /** From the body's millimeters to a region's own meters. */
 export function placeOf(region: Region) {
-  const { at, tilt } = region.on;
-  return new THREE.Matrix4().makeScale(region.scale, region.scale, region.scale).multiply(new THREE.Matrix4().makeRotationZ(-tilt)).multiply(new THREE.Matrix4().makeTranslation(-at[0], -at[1], -at[2]));
+  const { at, tilt, pitch = 0 } = region.on;
+  return new THREE.Matrix4().makeScale(region.scale, region.scale, region.scale).multiply(new THREE.Matrix4().makeRotationX(pitch)).multiply(new THREE.Matrix4().makeRotationZ(-tilt)).multiply(new THREE.Matrix4().makeTranslation(-at[0], -at[1], -at[2]));
 }
 
 export function Cadaver({ model, region, open, cut, only, pick }: {
@@ -43,16 +43,16 @@ export function Cadaver({ model, region, open, cut, only, pick }: {
     <group renderOrder={50} position={MIDDLE} scale={PACKED}>
       {model.parts.map((p) => {
         if (p.id.startsWith("cloth")) return line ? null : <mesh key={p.id} geometry={model.geo.get(p.id)} material={made.cloth} />;
-        const mine = p.key === region.id;
+        const of = p.key?.split(" ") ?? [], mine = of.includes(region.id);
         if (open && mine && !line) return null;
         const chosen = pick && p.key;
         return (
           <mesh
-            key={p.id} geometry={model.geo.get(p.id)} material={line ? made.line : pick && over === p.key && p.key ? made.lit : made.body} renderOrder={line ? 3 : 0}
+            key={p.id} geometry={model.geo.get(p.id)} material={line ? made.line : pick && over && of.includes(over) ? made.lit : made.body} renderOrder={line ? 3 : 0}
             raycast={line ? () => null : THREE.Mesh.prototype.raycast}
             {...(chosen ? {
-              onClick: (e: ThreeEvent<MouseEvent>) => { if (e.delta > 5) return; e.stopPropagation(); document.body.style.cursor = ""; setOver(null); pick(p.key!); },
-              onPointerOver: () => { setOver(p.key); document.body.style.cursor = "pointer"; },
+              onClick: (e: ThreeEvent<MouseEvent>) => { if (e.delta > 5) return; e.stopPropagation(); document.body.style.cursor = ""; setOver(null); pick(of[0]); },
+              onPointerOver: () => { setOver(of[0]); document.body.style.cursor = "pointer"; },
               onPointerOut: () => { setOver(null); document.body.style.cursor = ""; },
             } : {})}
           />

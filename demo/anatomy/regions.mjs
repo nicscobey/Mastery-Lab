@@ -86,8 +86,8 @@ const ends = (PARTS, id) => {
   };
   for (const l of region.layers) {
     if (!l.muscle) continue;
-    const m = region.muscles.find((x) => x.id === l.muscle), p = PARTS.find((x) => x.id === l.part), o = far(m.origin), i = far(m.insertion), near = m.near ?? 9;
-    p.e = Array.from({ length: p.v.length / 3 }, (_, k) => { const at = [p.v[k * 3], p.v[k * 3 + 1], p.v[k * 3 + 2]], a = o(...at), b = i(...at); return Math.round(1000 * (a <= b ? 1 - step(near, near + 4, a) : step(near, near + 4, b) - 1)); });
+    const m = region.muscles.find((x) => x.id === l.muscle), ps = PARTS.filter((x) => x.id === l.part || x.id === l.full), o = far(m.origin), i = far(m.insertion), near = m.near ?? 9;
+    for (const p of ps) p.e = Array.from({ length: p.v.length / 3 }, (_, k) => { const at = [p.v[k * 3], p.v[k * 3 + 1], p.v[k * 3 + 2]], a = o(...at), b = i(...at); return Math.round(1000 * (a <= b ? 1 - step(near, near + 4, a) : step(near, near + 4, b) - 1)); });
   }
 };
 // The body's skin, whole. Each region lifts it clear of its muscles, then cuts its own piece out of it.
@@ -106,7 +106,18 @@ const lift = (id, name, under, sides, near = () => true) => {
   WINDOWS.push({ id, name, sides });
 };
 const PIECES = {}, FINISH = [];
-const carve = () => { let rest = SKIN; for (const w of WINDOWS) { let mine = rest, left = null; for (const d of w.sides) { const [a, b] = cut(mine, d); mine = a; left = left ? joined(left, b) : b; } rest = left; PIECES[w.id] = mine; console.log("skin of", w.id, mine.f.length / 3); } return rest; };
+/** Each region's own piece, and the body cut up so that what two regions share (the elbow) is a piece by itself. */
+const carve = () => {
+  const split = (m, sides) => { let mine = m, left = null; for (const d of sides) { const [a, b] = cut(mine, d); mine = a; left = left ? joined(left, b) : b; } return [mine, left]; };
+  let all = [{ m: SKIN, of: [] }];
+  for (const w of WINDOWS) {
+    [PIECES[w.id]] = split(SKIN, w.sides);
+    const id = w.id.split(" ")[0];
+    all = all.flatMap(({ m, of }) => { const [a, b] = split(m, w.sides); return [{ m: a, of: of.includes(id) ? of : [...of, id] }, { m: b, of }].filter((p) => p.m.f.length); });
+    console.log("skin of", w.id, PIECES[w.id].f.length / 3);
+  }
+  return all;
+};
 
 // ---------------------------------------------------------------- the belly wall
 {
@@ -187,36 +198,29 @@ const carve = () => { let rest = SKIN; for (const w of WINDOWS) { let mine = res
   FINISH.push(() => { add("skin left", "Skin and fat", "skin", flap(PIECES.abs, 5)); ends(PARTS, "abs"); pack("abs", PARTS, (x, y, z) => [x * K, (y - 1000) * K, (z - 120) * K]); console.log(PARTS.map((p) => `${p.id}:${p.f.length / 3}`).join(" | ")); });
 }
 
-// ---------------------------------------------------------------- the upper arm, the body's left
-{
-  // Stood upright: the arm hangs a little outward, so it is turned to bring its bone onto the line x = 0, z = 0. Its muscles are all BodyParts3D's own.
-  const T = 0.187, MID = [192, 1165, 74], cos = Math.cos(T), sin = Math.sin(T);
-  const up = (m) => ({ ...m, v: m.v.map((_, i) => { const b = i - (i % 3), x = m.v[b] - MID[0], y = m.v[b + 1] - MID[1]; return i % 3 === 0 ? x * cos + y * sin : i % 3 === 1 ? y * cos - x * sin : m.v[i] - MID[2]; }) });
+// ---------------------------------------------------------------- a limb, stood upright
+/** Its middle in the body, how far it leans outward (T) and forward (P): turned to bring its bones onto the line x = 0, z = 0. */
+function limb(MID, T, P = 0) {
+  const cos = Math.cos(T), sin = Math.sin(T), C = Math.cos(P), S = Math.sin(P);
+  const into = (x, y, z) => { const a = x - MID[0], b = y - MID[1], c = z - MID[2], v = b * cos - a * sin; return [a * cos + b * sin, v * C - c * S, v * S + c * C]; };
+  const back = (x, y, z) => { const v = y * C + z * S; return [x * cos - v * sin + MID[0], v * cos + x * sin + MID[1], z * C - y * S + MID[2]]; };
+  const each = (m, fn) => { const v = []; for (let i = 0; i < m.v.length; i += 3) v.push(...fn(m.v[i], m.v[i + 1], m.v[i + 2])); return { ...m, v }; };
+  const up = (m) => each(m, into), local = (fn) => (x, y, z) => fn(...into(x, y, z));
   const arm = (re) => { const l = names(re); if (!l.length) throw new Error("no " + re); return join(l.map((n) => up(get(n)))); };
   const PARTS = [], add = (key, name, sys, m) => PARTS.push({ id: key, key, name, sys, ...m });
   /** Fibers along a muscle that runs up and down: round its own middle, height by height. Thin ends are tendon. */
-  const along = (m) => {
+  const along = (m, floor = -1e9) => {
     const at = new Map(), k = (y) => Math.round(y / 8);
     for (let i = 0; i < m.v.length; i += 3) { const r = at.get(k(m.v[i + 1])) ?? { x: 0, z: 0, n: 0, r: 0 }; r.x += m.v[i]; r.z += m.v[i + 2]; r.n += 1; at.set(k(m.v[i + 1]), r); }
     for (const r of at.values()) { r.x /= r.n; r.z /= r.n; }
     for (let i = 0; i < m.v.length; i += 3) { const r = at.get(k(m.v[i + 1])); r.r = Math.max(r.r, Math.hypot(m.v[i] - r.x, m.v[i + 2] - r.z)); }
-    const most = Math.max(...[...at.values()].map((r) => r.r));
-    return grain(m, (x, y, z) => { const r = at.get(k(y)); return [Math.atan2(x - r.x, z - r.z) * 14, 1 - step(0.24, 0.5, r.r / most)]; });
+    const most = Math.max(...[...at].filter(([j]) => j * 8 > floor).map(([, r]) => r.r));
+    return grain(m, (x, y, z) => { const r = at.get(k(y)); return [Math.atan2(x - r.x, z - r.z) * 14, y < floor ? 1 : 1 - step(0.24, 0.5, r.r / most)]; });
   };
   const muscle = (key, name, list) => add(key, name, "muscle", join(list.map((re) => along(arm(re)))));
-  const L = { biceps: [/^long head of left biceps brachii$/, /^short head of left biceps brachii$/], cb: [/^left coracobrachialis$/], brachialis: [/^left brachialis$/], triceps: [/^long head of left triceps brachii$/, /^lateral head of left triceps brachii$/, /^medial head of left triceps brachii$/], deltoid: [/^(acromial|clavicular|spinal) part of left deltoid$/] };
-  muscle("biceps", "Biceps brachii", L.biceps); muscle("cb", "Coracobrachialis", L.cb); muscle("brachialis", "Brachialis", L.brachialis); muscle("triceps", "Triceps brachii", L.triceps);
   /** Each triangle in four, so a small place on a plain bone has a smooth edge. */
   const finer = (m) => { const v = [...m.v], f = [], mid = new Map(), half = (a, b) => { const k = a < b ? `${a},${b}` : `${b},${a}`; if (!mid.has(k)) { mid.set(k, v.length / 3); for (let q = 0; q < 3; q += 1) v.push((m.v[a * 3 + q] + m.v[b * 3 + q]) / 2); } return mid.get(k); }; for (let i = 0; i < m.f.length; i += 3) { const [a, b, c] = m.f.slice(i, i + 3), x = half(a, b), y = half(b, c), z = half(c, a); f.push(a, x, z, x, b, y, z, y, c, x, y, z); } return { v, f }; };
-  // The deltoid's fibers fan out from where it ends on the humerus.
-  const delt = arm(L.deltoid[0]), low = Math.min(...delt.v.filter((_, i) => i % 3 === 1));
-  add("deltoid", "Deltoid", "muscle", grain(finer(delt), (x, y, z) => { const s = Math.atan2(x + 20, z) * 45 - 70; return [Math.atan2(s, y - low + 14) * 62, 1 - step(4, 22, y - low)]; }));
-
   const bone = (key, name, re, tris) => add(key, name, "bone", thin(arm(re), tris));
-  bone("humerus", "Humerus", /^left humerus$/, 4000); bone("scapula", "Scapula", /^left scapula$/, 6000); bone("clavicle", "Clavicle", /^left clavicle$/, 1200);
-  bone("radius", "Radius", /^left radius$/, 900); bone("ulna", "Ulna", /^left ulna$/, 900);
-  add("artery", "Brachial artery", "heart", thin(arm(/^left brachial artery$/), 1600)); add("vein", "Brachial vein", "heart", thin(arm(/^left medial brachial vein$/), 1400));
-
   // Where each muscle meets its bone: the bone within a few millimeters of that end of it.
   const fine = new Map(), boneOf = (re) => { if (!fine.has(re.source)) { let m = arm(re); while (m.f.length / 3 < 12000) m = finer(m); fine.set(re.source, m); } return fine.get(re.source); };
   const touch = (key, name, bones, muscles, pass, near, not = () => false, lift = 0.9) => {
@@ -224,8 +228,28 @@ const carve = () => { let rest = SKIN; for (const w of WINDOWS) { let mine = res
     add(key, name, "spot", join(bones.map((re) => patch(boneOf(re), (x, y, z) => !not(x, y, z) && pts.some((p) => (p[0] - x) ** 2 + (p[1] - y) ** 2 + (p[2] - z) ** 2 < near * near), lift, true)).filter((m) => m.f.length)));
     if (!PARTS.at(-1).f.length) throw new Error("nothing touches at " + key);
   };
-  const H = [/^left humerus$/], S = [/^left scapula$/];
   const span = (re) => { const m = arm(re).v.filter((_, i) => i % 3 === 1); return [Math.min(...m), Math.max(...m)]; };
+  /** The muscles so far, back in the body. */
+  const flesh = (pass = () => true) => PARTS.filter((p) => p.sys === "muscle").flatMap((p) => { const o = []; for (let i = 0; i < p.v.length; i += 3) if (pass(p.v[i], p.v[i + 1], p.v[i + 2])) o.push(...back(p.v[i], p.v[i + 1], p.v[i + 2])); return o; });
+  return { up, local, arm, PARTS, add, along, muscle, finer, bone, touch, span, flesh };
+}
+const angle = (x, z) => Math.atan2(x, z) * D;
+
+// ---------------------------------------------------------------- the upper arm, the body's left
+{
+  // Stood upright: the arm hangs a little outward, so it is turned to bring its bone onto the line x = 0, z = 0. Its muscles are all BodyParts3D's own.
+  const { up, local, arm, PARTS, add, muscle, finer, bone, touch, span, flesh } = limb([192, 1165, 74], 0.187);
+  const L = { biceps: [/^long head of left biceps brachii$/, /^short head of left biceps brachii$/], cb: [/^left coracobrachialis$/], brachialis: [/^left brachialis$/], triceps: [/^long head of left triceps brachii$/, /^lateral head of left triceps brachii$/, /^medial head of left triceps brachii$/], deltoid: [/^(acromial|clavicular|spinal) part of left deltoid$/] };
+  muscle("biceps", "Biceps brachii", L.biceps); muscle("cb", "Coracobrachialis", L.cb); muscle("brachialis", "Brachialis", L.brachialis); muscle("triceps", "Triceps brachii", L.triceps);
+  // The deltoid's fibers fan out from where it ends on the humerus.
+  const delt = arm(L.deltoid[0]), low = Math.min(...delt.v.filter((_, i) => i % 3 === 1));
+  add("deltoid", "Deltoid", "muscle", grain(finer(delt), (x, y, z) => { const s = Math.atan2(x + 20, z) * 45 - 70; return [Math.atan2(s, y - low + 14) * 62, 1 - step(4, 22, y - low)]; }));
+
+  bone("humerus", "Humerus", /^left humerus$/, 4000); bone("scapula", "Scapula", /^left scapula$/, 6000); bone("clavicle", "Clavicle", /^left clavicle$/, 1200);
+  bone("radius", "Radius", /^left radius$/, 900); bone("ulna", "Ulna", /^left ulna$/, 900);
+  add("artery", "Brachial artery", "heart", thin(arm(/^left brachial artery$/), 1600)); add("vein", "Brachial vein", "heart", thin(arm(/^left medial brachial vein$/), 1400));
+
+  const H = [/^left humerus$/], S = [/^left scapula$/];
   for (const [k, list] of Object.entries(L)) for (const re of list) console.log(k, re.source, span(re).map(Math.round).join(" to "));
   // The deltoid passes in front of the coracoid process without joining it.
   const tip = (() => { const m = arm(L.cb[0]); let b = 0; for (let i = 0; i < m.v.length; i += 3) if (m.v[i + 1] > m.v[b + 1]) b = i; return m.v.slice(b, b + 3); })();
@@ -243,19 +267,58 @@ const carve = () => { let rest = SKIN; for (const w of WINDOWS) { let mine = res
   touch("at back humerus", "Back of the humerus", H, [L.triceps[1], L.triceps[2]], (x, y) => y > -112, 7);
   touch("at olecranon", "Olecranon, the point of the elbow", [/^left ulna$/], L.triceps, (x, y) => y < -104, 9);
 
-  const K = 0.95 / 1000, back = (x, y, z) => [x * cos - y * sin + MID[0], y * cos + x * sin + MID[1], z + MID[2]];
-  const local = (fn) => (x, y, z) => fn((x - MID[0]) * cos + (y - MID[1]) * sin, (y - MID[1]) * cos - (x - MID[0]) * sin, z - MID[2]), angle = (x, z) => Math.atan2(x, z) * D;
-  const flesh = PARTS.filter((p) => p.sys === "muscle").flatMap((p) => { const o = []; for (let i = 0; i < p.v.length; i += 3) o.push(...back(p.v[i], p.v[i + 1], p.v[i + 2])); return o; });
+  const K = 0.95 / 1000;
   // The front and outside of the arm, over the top of the shoulder; the trunk beside it stays.
   const trunk = (x, y, z) => { const a = angle(x, z); return mix((a < -20 && a > -170 ? 54 : 96) - Math.hypot(x, z), x + 96, step(84, 112, y)); }, round_ = (x, y, z) => { const a = angle(x, z); return Math.min(a + 62, 132 - a) * (Math.hypot(x, z) / 57); };
-  lift("arm", "The upper arm", flesh, [(x, y) => y + 150, (x, y) => 214 - y, trunk, round_].map(local), local((x, y, z) => trunk(x, y, z) > -4));
+  lift("arm", "The upper arm", flesh(), [(x, y) => y + 150, (x, y) => 214 - y, trunk, round_].map(local), local((x, y, z) => trunk(x, y, z) > -4));
   // The back of the arm is a second piece, up to the armpit.
   WINDOWS.push({ id: "arm back", name: "The upper arm", sides: [(x, y) => y + 150, (x, y) => 96 - y, trunk, (x, y, z) => -round_(x, y, z)].map(local) });
   FINISH.push(() => { add("skin", "Skin and fat", "skin", flap(up(PIECES.arm), 4)); add("skin back", "Skin and fat", "skin", flap(up(PIECES["arm back"]), 4)); ends(PARTS, "arm"); pack("arm", PARTS, (x, y, z) => [x * K, y * K, z * K]); console.log(PARTS.map((p) => `${p.id}:${p.f.length / 3}`).join(" | ")); });
 }
 
+// ---------------------------------------------------------------- the forearm, the body's left
+{
+  const { up, local, arm, PARTS, add, along, bone, touch, flesh } = limb([235, 925, 92], 0.1776, 0.2154), WRIST = -117;
+  const L = {
+    br: [/^left brachioradialis$/], pt: [/^(humeral|ulnar) head of left pronator teres$/], fcr: [/^left flexor carpi radialis$/], fcu: [/^(humeral|ulnar) head of left flexor carpi ulnaris$/], fds: [/^left flexor digitorum superficialis$/],
+    ecr: [/^left extensor carpi radialis longus$/, /^left extensor carpi radialis brevis$/], ed: [/^left extensor digitorum$/], ecu: [/^left extensor carpi ulnaris$/],
+  };
+  const NAMES = { br: "Brachioradialis", pt: "Pronator teres", fcr: "Flexor carpi radialis", fcu: "Flexor carpi ulnaris", fds: "Flexor digitorum superficialis", ecr: "Extensor carpi radialis", ed: "Extensor digitorum", ecu: "Extensor carpi ulnaris" };
+  const list = (l) => l.flatMap((re) => names(re)).map((n) => along(up(get(n)), WRIST + 25));
+  /** Down to the wrist: past it, the tendons stay under the skin of the hand. */
+  const above = (m) => { const g = new Map(); for (let i = 0; i < m.v.length; i += 3) g.set(m.v.slice(i, i + 3).join(), m.g.slice((i / 3) * 2, (i / 3) * 2 + 2)); const [top] = cut({ v: m.v, f: m.f }, (x, y) => y - WRIST); return { ...top, g: Array.from({ length: top.v.length / 3 }, (_, i) => g.get(top.v.slice(i * 3, i * 3 + 3).join()) ?? [0, 1000]).flat() }; };
+  for (const [k, l] of Object.entries(L)) { const m = join(list(l)); if (k === "br" || k === "pt") add(k, NAMES[k], "muscle", m); else { add(k, NAMES[k], "muscle", above(m)); add(`${k} all`, NAMES[k], "muscle", m); } }
+  const superficial = flesh((x, y) => y > WRIST - 8 && y < 150);
+  add("deep front", "Deep flexors", "muscle", above(join(list([/^left flexor digitorum profundus$/, /^left flexor pollicis longus$/, /^left pronator quadratus$/]))));
+  add("deep back", "Deep extensors", "muscle", above(join(list([/^left supinator$/, /^left abductor pollicis longus$/, /^left extensor pollicis (brevis|longus)$/, /^left extensor indicis$/]))));
+  bone("humerus", "Humerus", /^left humerus$/, 3000); bone("radius", "Radius", /^left radius$/, 900); bone("ulna", "Ulna", /^left ulna$/, 900);
+  const CARPALS = /^left (scaphoid|lunate|triquetral|pisiform|trapezium|trapezoid|capitate|hamate)$/, METAS = /^left (first|second|third|fourth|fifth) metacarpal bone$/;
+  bone("hand", "Hand bones", /^(left (scaphoid|lunate|triquetral|pisiform|trapezium|trapezoid|capitate|hamate|(first|second|third|fourth|fifth) metacarpal bone)|(proximal|distal) phalanx of left thumb)$/, 7000);
+  bone("fingers", "Finger bones", /^proximal phalanx of left (index|middle|ring|little) finger$/, 1500); bone("tips", "Finger bones", /^(middle|distal) phalanx of left (index|middle|ring|little) finger$/, 2400);
+  add("artery", "Radial and ulnar arteries", "heart", thin(arm(/^left (radial|ulnar) artery$/), 3000));
+
+  const HUM = [/^left humerus$/], RAD = [/^left radius$/], TOP = (y0) => (x, y) => y > y0;
+  touch("at medial", "Medial epicondyle, the bump on the inner side of the elbow", HUM, [...L.fcr, ...L.fds, ...L.fcu, ...L.pt], (x, y) => x < -10 && y > 108, 9);
+  touch("at lateral", "Lateral epicondyle, the bump on the outer side of the elbow", HUM, [L.ecr[1], ...L.ed, ...L.ecu], (x, y) => y > 122, 10);
+  touch("at ridge", "Ridge above the lateral epicondyle", HUM, L.br, TOP(150), 9);
+  touch("at styloid", "Lower end of the radius, thumb side", RAD, L.br, (x, y) => y < -92, 8);
+  touch("at mid radius", "Outer side of the radius, halfway down", RAD, L.pt, (x, y) => y < 22, 6);
+  touch("at second front", "Base of the 2nd metacarpal, palm side", [METAS], L.fcr, (x, y) => y < -140, 10, (x) => x < -4 || x > 22);
+  touch("at second back", "Bases of the 2nd and 3rd metacarpals, back of the hand", [METAS], L.ecr, (x, y) => y < -142, 9, (x, y, z) => z > -2 || x > 20);
+  touch("at pisiform", "Pisiform, the small round bone of the wrist", [CARPALS], L.fcu, (x, y) => y < -112, 6, (x, y, z) => x > -17 || z < 5);
+  touch("at fifth", "Base of the 5th metacarpal, back of the hand", [METAS], L.ecu, (x, y) => y < -146, 9, (x) => x > -14);
+  touch("at finger fronts", "Middle bones of the four fingers, palm side", [/^middle phalanx of left (index|middle|ring|little) finger$/], L.fds, (x, y) => y < -225, 6);
+  touch("at finger backs", "Middle and end bones of the four fingers, back", [/^(middle|distal) phalanx of left (index|middle|ring|little) finger$/], L.ed, (x, y) => y < -225, 5);
+
+  const K = 0.95 / 1000, near = (x, y, z) => 62 - Math.hypot(x, z), low = (x, y) => y - WRIST - 1, high = (x, y) => 138 - y;
+  const front = (x, y, z) => { const a = angle(x, z); return Math.min(a + 100, 92 - a) * (Math.hypot(x, z) / 57); };
+  lift("forearm", "The forearm", superficial, [low, high, near, front].map(local), local((x, y, z) => near(x, y, z) > -4));
+  WINDOWS.push({ id: "forearm back", name: "The forearm", sides: [low, high, near, (x, y, z) => -front(x, y, z)].map(local) });
+  FINISH.push(() => { add("skin", "Skin and fat", "skin", flap(up(PIECES.forearm), 4)); add("skin back", "Skin and fat", "skin", flap(up(PIECES["forearm back"]), 4)); ends(PARTS, "forearm"); pack("forearm", PARTS, (x, y, z) => [x * K, y * K, z * K]); console.log(PARTS.map((p) => `${p.id}:${p.f.length / 3}`).join(" | ")); });
+}
+
 // ---------------------------------------------------------------- the whole body, with each region's piece of skin by itself
-const REST = carve();
+const BODY = carve();
 for (const f of FINISH) f();
 const PLACE = 0.00045;
-pack("cadaver", [{ id: "rest", key: null, name: "Skin", sys: "skin", ...REST }, ...WINDOWS.map((w) => ({ id: `over ${w.id}`, key: w.id.split(" ")[0], name: w.name, sys: "skin", ...PIECES[w.id] })), { id: "cloth", key: null, name: "Cloth", sys: "skin", ...cloth(SKIN, { wide: 190, low: 590, high: 844, table: -52 }) }, { id: "cloth back", key: null, name: "Cloth", sys: "skin", ...cloth(SKIN, { wide: 186, low: 590, high: 850, table: 0, back: true }) }], (x, y, z) => [x * PLACE, (y - 780) * PLACE, (z - 100) * PLACE]);
+pack("cadaver", [...BODY.map(({ m, of }, i) => ({ id: of.length ? `over ${of.join(" ")} ${i}` : "rest", key: of.join(" ") || null, name: of.length ? WINDOWS.find((w) => w.id === of[0]).name : "Skin", sys: "skin", ...m })), { id: "cloth", key: null, name: "Cloth", sys: "skin", ...cloth(SKIN, { wide: 190, low: 590, high: 844, table: -52 }) }, { id: "cloth back", key: null, name: "Cloth", sys: "skin", ...cloth(SKIN, { wide: 186, low: 590, high: 850, table: 0, back: true }) }], (x, y, z) => [x * PLACE, (y - 780) * PLACE, (z - 100) * PLACE]);

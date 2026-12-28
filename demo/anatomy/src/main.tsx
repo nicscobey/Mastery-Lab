@@ -86,7 +86,7 @@ function App() {
   const [region, setRegion] = useState(ABS);
   const close = useModel(region.file), cadaver = useModel("cadaver");
   const others = REGIONS.filter((r) => r !== region);
-  useModel(others[0].file);
+  useModel(others[0].file); useModel(others[1].file);
   useEffect(() => { preloadStage(quality); prepareSalty(quality, "plush"); resetTurntable(); emptyHands(); /* once */ }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   // ---- explore
@@ -144,7 +144,7 @@ function App() {
     faceFront();
     orbit.current = Object.assign(orbit.current, { yaw: 0, pitch: 0, zoom: ZOOM[m] });
     say(
-      m === "dissect" ? "This is the dissection table. Someone gave their body so that others could learn, so we work with care. Click the abs or the upper arm to go in."
+      m === "dissect" ? "This is the dissection table. In a real lab, someone gave their body so that others could learn, so we work with care. Click a part of the body to go in."
         : m === "explore" ? "This is a body in layers. Click any part to see its name and what it does. Drag the table to look from behind."
         : m === "build" ? "Someone took this body apart! Drag each organ to where it belongs. Or click its pad and tell me where it goes."
         : m === "heart" ? "Here’s a heart, opened up. Blue blood is on its way to the lungs. Red blood has been there, and goes out to the body."

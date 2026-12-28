@@ -36,6 +36,8 @@ export type DissectProps = {
 /** How far each layer is open now, for the picture and for tests. */
 export const opened = { now: [] as number[] };
 const resetOpened = (n: number) => { opened.now = new Array(n).fill(0); };
+/** All of a muscle, also what stays under the skin when it is folded away. */
+const shapeOf = (l: Region["layers"][number]) => l.full ?? l.part;
 /** Where the flight between the whole body and a region is, 0 to 1: kept when the region changes. */
 export const flight = { t: 0 };
 const aim = new THREE.Vector3(), one = new THREE.Vector3(1, 1, 1), UP = new THREE.Vector3(0, 1, 0);
@@ -70,7 +72,7 @@ export function Dissect({ model, at, region, look, zoomed, open, onOpen, work, o
 
   const layers = look.view === "layers";
   const top = Math.min(open, region.layers.length - 1), done = open >= region.layers.length;
-  const near = look.view === "alone" ? region.layers.find((l) => l.muscle === look.muscle)!.part : null;
+  const near = look.view === "alone" ? shapeOf(region.layers.find((l) => l.muscle === look.muscle)!) : null;
   const turned = (look.view === "alone" ? region.layers.find((l) => l.muscle === look.muscle)!.turn : layers ? region.layers[top].turn : 0) ?? 0;
   useFrame((state, dt) => {
     region.layers.forEach((l, i) => {
@@ -182,12 +184,12 @@ export function Dissect({ model, at, region, look, zoomed, open, onOpen, work, o
           onClick={(e) => { e.stopPropagation(); const id = e.object.userData.pick as string | undefined; if (!id || e.delta > 5) return; if (look.view === "places") { if (id.startsWith("at ")) onPlace(id); } else onPick(id); }}
         >
           {region.bones.map((k) => <mesh key={k} geometry={geo(k)} material={mat("bone", k)} />)}
-          {layers && region.under.map((k) => <mesh key={k} geometry={geo(k)} material={k === "liver" || k === "artery" || k === "vein" ? made.mats[k] : made.mats.gut} />)}
+          {layers && region.under.map((k) => <mesh key={k} geometry={geo(k)} material={k.startsWith("deep") ? made.mats.muscle : k === "liver" || k === "artery" || k === "vein" ? made.mats[k] : made.mats.gut} />)}
           {layers && region.whole.map((k) => <mesh key={k} geometry={geo(k)} material={k.startsWith("skin") ? made.mats.skin : k.startsWith("at ") ? made.mats.tendon : made.mats.muscle} raycast={through} />)}
           {layers && colors && region.layers[top].muscle && !done && (() => { const m = region.muscles.find((x) => x.id === region.layers[top].muscle)!; return [...m.origin.map((id) => [id, "origin"] as const), ...m.insertion.map((id) => [id, "insertion"] as const)].map(([id, k]) => <mesh key={`${k} ${id}`} geometry={geo(id)} material={mat(k, id)} raycast={through} />); })()}
           {/* A folded layer is drawn where it went, but a click tests where it was: so it lets clicks through. */}
           {layers && region.layers.map((l, i) => <mesh key={l.id} geometry={geo(l.part)} material={made.layer[i]} userData={{ pick: l.id }} raycast={i < open ? through : THREE.Mesh.prototype.raycast} />)}
-          {picked && <mesh geometry={geo(region.layers.find((l) => l.muscle === picked.id)!.part)} material={look.view === "alone" && look.through ? made.mats.faint : made.mats.muscle} renderOrder={2} />}
+          {picked && <mesh geometry={geo(shapeOf(region.layers.find((l) => l.muscle === picked.id)!))} material={look.view === "alone" && look.through ? made.mats.faint : made.mats.muscle} renderOrder={2} />}
           {picked && look.view === "alone" && look.ends && [...picked.origin.map((id) => [id, "origin"] as const), ...picked.insertion.map((id) => [id, "insertion"] as const)].map(([id, k]) => <mesh key={id} geometry={geo(id)} material={mat(k, id)} />)}
           {look.view === "places" && region.places.map(({ id }) => <mesh key={id} geometry={geo(id)} material={look.chosen.includes(id) ? mat(look.origin ? "origin" : "insertion", id) : mat("place", id)} userData={{ pick: id }} onPointerOver={() => { document.body.style.cursor = "pointer"; }} onPointerOut={() => { document.body.style.cursor = ""; }} />)}
         {layers && close && !done && (
