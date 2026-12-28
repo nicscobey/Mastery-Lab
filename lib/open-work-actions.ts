@@ -13,6 +13,7 @@ import {
   type Cleaned,
 } from "@/lib/clean-settings";
 import { RELOAD, saveError } from "@/lib/db-errors";
+import { slideForDatabase } from "@/lib/made-notes";
 import { keepNewer, keepNewerIds, keepNewerItems } from "@/lib/keep-newer";
 import { toAttemptCounts, toAttemptsAllowed, toAttemptWait } from "@/lib/gradebook";
 import { OPEN_WORK_KINDS, sameValue, type HeldEdit, type OpenWorkKind } from "@/lib/open-work";
@@ -67,6 +68,11 @@ function ready(kind: OpenWorkKind, { op, value }: Edit): Ready {
       return v && isId(v.id) && Number.isInteger(v.at) && (v.at as number) >= 0 ? { value: { id: v.id, at: v.at } } : outOfDate;
     case "text":
       return kind === "resource" ? cleaned(cleanResourceText(value)) : cleaned(cleanSyllabusText(v?.html));
+    case "slide": {
+      if (kind !== "notes" || !v || !isId(v.id)) return outOfDate;
+      const r = slideForDatabase(v);
+      return "error" in r ? r : { value: { id: v.id, ...r.value } };
+    }
     case "pinned":
       return typeof value === "boolean" ? { value } : outOfDate;
     case "links":

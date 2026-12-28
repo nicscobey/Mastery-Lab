@@ -11,7 +11,7 @@ import {
 import { isUuid } from "@/lib/classes";
 import { filesFor } from "@/lib/content-files-data";
 import { PARTS, toVideos, type GoogleFile, type NotesVideo, type NoteVideoRow, type PartName } from "@/lib/notes";
-import { fileLinks, type NotesPageToRead } from "@/lib/notes-data";
+import { fileLinks, getMadePage, type NotesPageToRead } from "@/lib/notes-data";
 import type { FileMap } from "@/lib/rich-render";
 import { createClient } from "@/lib/supabase/server";
 import { toSyllabus, type Syllabus } from "@/lib/syllabus";
@@ -69,14 +69,15 @@ export async function getFamilyReading(studentId: string, courseId: string, kind
   if (![studentId, courseId, itemId].every(isUuid) || !["resource", "file", "notes"].includes(kind)) return null;
   const { supabase, data } = await ask("family_reading", { p_student_id: studentId, p_course_id: courseId, p_kind: kind, p_id: itemId });
   if (!data) return null;
-  const r = data as { title: string; body_html: string; file_id: string | null; parts?: { part: PartName; provider: GoogleFile["provider"] | null; google_id: string | null; file_id: string | null }[]; videos?: NoteVideoRow[] };
+  const r = data as { title: string; body_html: string; file_id: string | null; parts?: { part: PartName; provider: GoogleFile["provider"] | "made" | null; google_id: string | null; file_id: string | null }[]; videos?: NoteVideoRow[] };
   const base = { title: r.title, html: r.body_html, files: await filesFor(supabase, r.body_html), file: null, pages: [], videos: toVideos(r.videos) };
   if (r.parts) {
     const pages = await Promise.all(
       PARTS.flatMap((p) => r.parts!.filter((x) => x.part === p.id)).map(async (p) => ({
         part: p.part,
-        google: p.provider && p.google_id ? { provider: p.provider, id: p.google_id } : null,
+        google: p.provider && p.provider !== "made" && p.google_id ? { provider: p.provider, id: p.google_id } : null,
         file: p.file_id ? await fileLinks(supabase, p.file_id) : null,
+        made: p.provider === "made" && p.part !== "slides" ? await getMadePage(itemId, p.part) : null,
       })),
     );
     return { ...base, pages };

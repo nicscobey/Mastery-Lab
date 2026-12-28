@@ -28,12 +28,19 @@ Each has a recommended answer in the place named.
 10. ~~Density lab, percent error~~ **Answered Dec 25: yes, under 1 %.**
     Built on `claude/project-thread-lnge41` (below).
 
+# Notes made in STEMwise (Dec 28, 2026): not live
+
+Branch `claude/made-notes`, on `claude/own-notes`. "Make them here" in New notes: slides with words to fill in,
+the handout and answer key they turn into, Present, printing, and typing on the handout. How it works:
+`docs/made-notes-design.md`. Review and hand test: `docs/review/made-notes.md`. Migration
+`20271214230000_mastery_lab_made_notes.sql`.
+
 # Notes from a teacher's own files (Dec 28, 2026): not live
 
 A new kind in Units, "Notes": slides, a handout and an answer key, each a Google link or an upload,
 and videos by link. Present opens the slides, then asks which periods get the answer key. How it works:
 `docs/notes-design.md`. Review and hand test: `docs/review/own-notes.md`. Migration
-`20271214190000_mastery_lab_notes.sql`.
+`20271214223000_mastery_lab_notes.sql`.
 
 # Attendance and conduct for observers (Dec 28, 2026): not live
 

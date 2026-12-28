@@ -1,5 +1,6 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import { useId, useRef, useState, type ReactNode } from "react";
 import { inputClass, primaryButtonClass, secondaryButtonClass, smallSecondaryButtonClass } from "@/app/ui/form-styles";
 import { Message, MessageIcon } from "@/app/ui/message";
@@ -7,7 +8,8 @@ import { openHere, PopUp } from "@/app/ui/pop-up";
 import { useFileUploads } from "@/app/ui/use-file-uploads";
 import { useTransition } from "@/app/ui/use-transition";
 import { editUrl, partStatus, PARTS, readGoogleLink, type GoogleFile, type NotesFile, type NotesPart, type PartName, type Sharing } from "@/lib/notes";
-import { checkGoogleLink, newNotes, saveNotesPart, type PartChoice } from "@/lib/notes-actions";
+import { checkGoogleLink, newMadeNotes, newNotes, saveNotesPart, type PartChoice } from "@/lib/notes-actions";
+import { notesPath } from "@/lib/paths";
 import { fileKindText, fileSizeText } from "@/lib/rich-render";
 import { LINK_TITLE_MAX, titleFromFileName } from "@/lib/unit-links";
 
@@ -192,6 +194,8 @@ function PartField({ part, slot, onSlot, openFirst }: { part: PartName; slot: Sl
 
 /** "+ New → Notes": your own slides, handout and answer key. */
 export function AddNotes({ courseId, unitId, unitTitle, onDone, onAdded }: { courseId: string; unitId: string | null; unitTitle: string; onDone: () => void; onAdded: (title: string) => void }) {
+  const router = useRouter();
+  const [make, setMake] = useState(false);
   const [title, setTitle] = useState("");
   const [slots, setSlots] = useState<Record<PartName, Slot>>({ slides: EMPTY, student: EMPTY, finished: EMPTY });
   const [error, setError] = useState<string | null>(null);
@@ -200,6 +204,15 @@ export function AddNotes({ courseId, unitId, unitTitle, onDone, onAdded }: { cou
   const add = () => {
     const wrong = PARTS.find((p) => !blank(slots[p.id]) && !choiceOf(slots[p.id]));
     if (!title.trim()) return setError("Give the notes a name.");
+    if (make) {
+      setError(null);
+      return start(async () => {
+        const r = await newMadeNotes(courseId, unitId, title);
+        if (r.error || !r.id) return setError(r.error ?? "Couldn’t add them. Try again.");
+        router.push(notesPath(courseId, r.id));
+        onDone();
+      });
+    }
     if (wrong) return setError(`${wrong.label}: that link can’t be used. Fix it, or leave it empty.`);
     if (PARTS.every((p) => blank(slots[p.id]))) return setError("Add at least one file.");
     setError(null);
@@ -221,19 +234,34 @@ export function AddNotes({ courseId, unitId, unitTitle, onDone, onAdded }: { cou
             Cancel
           </button>
           <button type="button" onClick={add} disabled={pending || uploading} aria-busy={pending} className={primaryButtonClass} data-testid="add-notes-save">
-            {pending ? "Adding…" : unitId ? `Add to ${/^(unit|chapter|module|topic)\s+\S+?(?=\s*[:.–-]\s)/i.exec(unitTitle)?.[0] ?? "the unit"}` : "Add notes"}
+            {pending ? "Adding…" : make ? "Start the slides" : unitId ? `Add to ${/^(unit|chapter|module|topic)\s+\S+?(?=\s*[:.–-]\s)/i.exec(unitTitle)?.[0] ?? "the unit"}` : "Add notes"}
           </button>
         </>
       }
     >
-      <p>
-        Use slides and notes pages you already have. Goes in: <b>{unitTitle}</b>
+      <fieldset className="grid gap-2 sm:grid-cols-2">
+        <legend className="sr-only">How do you want to make them?</legend>
+        {[
+          { made: false, label: "Use my own files", about: "Slides and notes pages you already have, from Google Drive or your computer." },
+          { made: true, label: "Make them here", about: "Write the slides in STEMwise. The handout and answer key make themselves." },
+        ].map((x) => (
+          <label key={x.label} className={`flex cursor-pointer items-start gap-2.5 rounded-lg border p-3 ${make === x.made ? "border-navy bg-gray" : "border-box"}`}>
+            <input type="radio" name="notes-how" className="mt-1" checked={make === x.made} onChange={() => (setError(null), setMake(x.made))} />
+            <span>
+              <b className="block text-navy">{x.label}</b>
+              <span className="text-sm">{x.about}</span>
+            </span>
+          </label>
+        ))}
+      </fieldset>
+      <p className="mt-3">
+        Goes in: <b>{unitTitle}</b>
       </p>
       <label className="mt-3 mb-4 block font-bold text-navy">
         Name
         <input value={title} maxLength={LINK_TITLE_MAX} onChange={(e) => setTitle(e.target.value)} ref={openHere} placeholder="What students will see, e.g. Parts of a cell" className={`${inputClass} font-normal`} data-testid="notes-name" />
       </label>
-      {PARTS.map((p) => (
+      {!make && PARTS.map((p) => (
         <PartField
           key={p.id}
           part={p.id}
@@ -246,7 +274,7 @@ export function AddNotes({ courseId, unitId, unitTitle, onDone, onAdded }: { cou
           }}
         />
       ))}
-      <p className="border-t border-slate-300 pt-3 text-sm text-slate-600">Only have one or two of these? Leave the rest empty. Have recordings? Add them on the notes’ own page afterwards. The notes start hidden from students.</p>
+      <p className="border-t border-slate-300 pt-3 text-sm text-slate-600">{make ? "Students get a handout with blanks to fill in, and the answer key when you give it to their period. The notes start hidden from students." : "Only have one or two of these? Leave the rest empty. Have recordings? Add them on the notes’ own page afterwards. The notes start hidden from students."}</p>
       {error && (
         <Message kind="bad" role="alert" className="mt-3">
           <p>{error}</p>

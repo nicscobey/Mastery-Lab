@@ -1,9 +1,13 @@
 import Link from "next/link";
 import { FileView } from "@/app/ui/file-view";
 import { GoogleFrame } from "@/app/ui/google-frame";
+import { Handout } from "@/app/ui/handout";
+import { WriteOnHandout } from "@/app/ui/write-on-handout";
 import { NotesVideos } from "@/app/ui/notes-videos";
 import { copyUrl, googleKind, PARTS, pdfUrl, readUrl, type NotesVideo, type PartName } from "@/lib/notes";
+import { emptyHandout, type Writing } from "@/lib/made-notes";
 import type { NotesPageToRead } from "@/lib/notes-data";
+import { printNotesPath } from "@/lib/paths";
 
 // Notes as a student or an observer reads them (docs/notes-design.md): the
 // handout, the answer key once it's been given, and their videos beside them.
@@ -11,13 +15,16 @@ import type { NotesPageToRead } from "@/lib/notes-data";
 const NAME = Object.fromEntries(PARTS.map((p) => [p.id, p.label])) as Record<PartName, string>;
 
 export function NotesReader({
+  noteId,
   title,
   pages,
   videos,
   show,
   hrefOf,
   canCopy = false,
+  mine,
 }: {
+  noteId: string;
   title: string;
   /** What this reader may open. */
   pages: NotesPageToRead[];
@@ -27,6 +34,8 @@ export function NotesReader({
   hrefOf: (part: "student" | "finished") => string;
   /** A student can type in a copy of their own. */
   canCopy?: boolean;
+  /** A student's own words on the handout, to go on with. */
+  mine?: { me: string; writing: Writing };
 }) {
   const page = pages.find((p) => p.part === (show === "finished" ? "finished" : "student")) ?? pages[0];
   if (!page && videos.length > 0) return <NotesVideos videos={videos} className="max-w-3xl" />;
@@ -48,7 +57,24 @@ export function NotesReader({
           ))}
         </nav>
       )}
-      {google ? (
+      {page.made ? (
+        emptyHandout(page.made.parts) ? (
+          <p className="empty-state px-5 py-6 text-sm">There’s nothing on this page yet. Your teacher is still making it.</p>
+        ) : (
+          <>
+            <a href={printNotesPath(noteId, page.part === "finished" ? "finished" : "student")} target="_blank" rel="noopener noreferrer" className="btn btn-main" data-testid="notes-print">
+              Print{away}
+            </a>
+            {mine && page.part === "student" ? (
+              <WriteOnHandout noteId={noteId} me={mine.me}>
+                <Handout title={title} parts={page.made.parts} files={page.made.files} answers={false} writing={mine.writing} />
+              </WriteOnHandout>
+            ) : (
+              <Handout title={title} parts={page.made.parts} files={page.made.files} answers={page.part === "finished"} />
+            )}
+          </>
+        )
+      ) : google ? (
         <>
           <div className="flex flex-wrap gap-3">
             {copy && (

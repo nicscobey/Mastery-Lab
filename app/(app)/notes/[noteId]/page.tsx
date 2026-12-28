@@ -9,7 +9,7 @@ import { PageSkeleton, PageTop } from "@/app/ui/page-top";
 import { ItemSteps, UnitBackLink } from "@/app/ui/student-item-steps";
 import { WayBack } from "@/app/ui/way";
 import { requireUser } from "@/lib/auth";
-import { getNotesToOpen, pageToRead } from "@/lib/notes-data";
+import { getMyWriting, getNotesToOpen, pageToRead } from "@/lib/notes-data";
 import { notesPath, studentNotesPath } from "@/lib/paths";
 
 export const metadata: Metadata = {
@@ -38,7 +38,9 @@ async function Read({ noteId, show }: { noteId: string; show: string | null }) {
   const user = await requireUser();
   const n = await getNotesToOpen(noteId, user);
   if (!n) notFound();
-  const pages = await Promise.all(n.parts.filter((p) => p.part !== "slides").map(pageToRead));
+  const pages = await Promise.all(n.parts.filter((p) => p.part !== "slides").map((p) => pageToRead(n.id, p)));
+  const handout = pages.find((p) => p.part === "student")?.made;
+  const mine = handout && !n.isTeacher ? { me: user.id, writing: await getMyWriting(handout) } : undefined;
   const here = { kind: "notes" as const, id: n.id };
   return (
     <article className="space-y-5" data-testid="student-notes-page">
@@ -56,7 +58,7 @@ async function Read({ noteId, show }: { noteId: string; show: string | null }) {
           </Link>
         </div>
       )}
-      <NotesReader title={n.title} pages={pages} videos={n.videos} show={show} hrefOf={(part) => studentNotesPath(n.id, part === "finished" ? "finished" : null)} canCopy />
+      <NotesReader noteId={n.id} title={n.title} pages={pages} videos={n.videos} show={show} hrefOf={(part) => studentNotesPath(n.id, part === "finished" ? "finished" : null)} canCopy mine={mine} />
       {!n.isTeacher && <ItemSteps here={here} />}
     </article>
   );

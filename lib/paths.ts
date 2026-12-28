@@ -135,6 +135,8 @@ export const studentResourcePath = (resourceId: string) => `/resources/${resourc
 export const notesPath = (courseId: string, noteId: string) => `/classes/${courseId}/notes/${noteId}`;
 /** The student's page for notes (any period of its class); `show` opens the answer key. */
 export const studentNotesPath = (noteId: string, show?: "finished" | null) => withQuery(`/notes/${noteId}`, { show });
+/** Notes made here, on paper: the handout, the answer key, or (for a teacher) the slides. */
+export const printNotesPath = (noteId: string, part: "student" | "finished" | "slides") => `/print/notes/${noteId}?part=${part}`;
 // Hand-ins (a `hand_ins` row, placed in a class as an activity: docs/hand-in-grader-calendar-design.md).
 export const handInPath = (courseId: string, handInId: string, tab?: "instructions" | "settings" | "periods" | "results") =>
   withQuery(`/classes/${courseId}/hand-ins/${handInId}`, { tab });

@@ -4,8 +4,8 @@ Teachers give notes with slides, a page students fill in, and later the same pag
 words filled in. Many already have all three in Google Drive, and nobody should have to build
 them again here. On screen the kind is always called **Notes**.
 
-This is the first part: a teacher's own files. Notes from the library and notes made in
-STEMwise come next, as more ways to start the same thing.
+This is the first part: a teacher's own files. Notes made in STEMwise are in
+`docs/made-notes-design.md`. Notes from the library come next.
 
 ## 1. What it is
 

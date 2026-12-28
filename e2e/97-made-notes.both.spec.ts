@@ -1,0 +1,316 @@
+import { mkdirSync } from "node:fs";
+import path from "node:path";
+import { expect, test, type Locator, type Page } from "@playwright/test";
+import { acceptConfirm, closeTour, unit } from "./helpers";
+import { seedNotesClass, UNIT, type NotesClass } from "./notes-seed";
+import { seed } from "./seed-data";
+
+// Notes made in STEMwise (docs/made-notes-design.md), in a class of their own
+// per browser: slides with blanks, the handout and answer key they turn into,
+// Present, paper, and what a student and an observer get, and when.
+
+test.describe.configure({ mode: "serial" });
+
+let f: NotesClass;
+test.beforeAll(async ({ browserName }) => {
+  test.setTimeout(90_000);
+  f = await seedNotesClass(`n97-${browserName}`);
+});
+
+const TITLE = "Tissues";
+let notesUrl = "";
+const idOf = () => notesUrl.split("/").pop()!;
+
+async function signIn(page: Page, email: string) {
+  await page.context().clearCookies();
+  await page.goto("/login");
+  await page.getByLabel("Email").fill(email);
+  await page.getByLabel("Password").fill(seed.password);
+  await page.locator('form button[type="submit"]').click();
+  await expect(page).not.toHaveURL(/\/login/);
+  await closeTour(page);
+}
+/** Pictures to look at by hand: NOTES_SHOTS=folder. */
+async function shot(page: Page, name: string) {
+  const dir = process.env.NOTES_SHOTS;
+  if (!dir) return;
+  mkdirSync(dir, { recursive: true });
+  await page.waitForTimeout(800);
+  await page.screenshot({ path: path.join(dir, `${test.info().project.name}-made-${name}.png`), fullPage: true });
+}
+/** Nothing runs off the side on a phone; then back to a computer. */
+async function onPhone(page: Page, name: string) {
+  await page.setViewportSize({ width: 375, height: 812 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+  await shot(page, `${name}-phone`);
+  await page.setViewportSize({ width: 1280, height: 800 });
+}
+const made = (page: Page) => page.getByTestId("made-notes");
+const words = (page: Page) => page.getByTestId("slide-words").locator(".tiptap");
+const view = (page: Page, name: string) => made(page).getByRole("group", { name: "Show" }).getByRole("button", { name }).click();
+/** Puts the cursor in a word, and makes it a blank. */
+async function blank(page: Page, word: string) {
+  const at = await words(page).evaluate((el, w) => {
+    const walk = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+    for (let n = walk.nextNode(); n; n = walk.nextNode()) {
+      const i = n.textContent!.indexOf(w);
+      if (i < 0) continue;
+      const range = document.createRange();
+      range.setStart(n, i);
+      range.setEnd(n, i + w.length);
+      const box = range.getBoundingClientRect();
+      return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+    }
+    return null;
+  }, word);
+  await page.mouse.dblclick(at!.x, at!.y);
+  await page.getByTestId("slide-words").getByRole("button", { name: "Make a blank" }).click();
+}
+const saved = (page: Page) => expect(made(page).locator('[data-testid="saved-check"][data-visible="true"]')).toHaveCount(1);
+async function openNotes(page: Page) {
+  await page.goto(notesUrl);
+  await closeTour(page);
+  await expect(words(page)).toBeVisible();
+}
+const slideButton = (page: Page, name: string): Locator => made(page).getByTestId("slide-list").getByRole("button", { name });
+
+test("1. a teacher starts notes here, writes slides, and makes blanks", async ({ page }) => {
+  await signIn(page, f.teacherEmail);
+  await page.goto(`/classes/${f.courseId}/units`);
+  await closeTour(page);
+  const here = unit(page, UNIT);
+  const toggle = here.getByRole("button", { name: UNIT, exact: true });
+  await expect(toggle).toBeVisible();
+  if ((await toggle.getAttribute("aria-expanded")) === "false") await toggle.click();
+  await here.locator("summary", { hasText: "+ Add to unit" }).click();
+  await here.getByTestId("add-notes-here").click();
+  const form = page.getByTestId("add-notes");
+  await form.getByText("Make them here").click();
+  await expect(form.getByTestId("notes-part-slides")).toHaveCount(0);
+  await form.getByTestId("add-notes-save").click();
+  await expect(form.getByRole("alert")).toHaveText("Give the notes a name.");
+  await form.getByTestId("notes-name").fill(TITLE);
+  await shot(page, "start");
+  await onPhone(page, "start");
+  await form.getByTestId("add-notes-save").click();
+  await expect(page).toHaveURL(/\/notes\/[0-9a-f-]{36}$/);
+  notesUrl = new URL(page.url()).pathname;
+  await expect(page.getByTestId("notes-visible")).toContainText("Hidden from students");
+
+  await page.getByTestId("slide-title").fill("What is a tissue?");
+  await page.getByTestId("slide-section").fill("Warm-up");
+  await page.getByTestId("slide-teaching").fill("Ask Period 2 about skin.");
+  await words(page).click();
+  await page.keyboard.type("A tissue is a group of similar cells.");
+  await blank(page, "tissue");
+  await expect(words(page).locator(".fill-word")).toHaveCount(1);
+  // Again takes it off; by keyboard it goes back on.
+  await page.getByTestId("slide-words").getByRole("button", { name: "Make a blank" }).click();
+  await expect(words(page).locator(".fill-word")).toHaveCount(0);
+  await page.keyboard.press("Control+Alt+b");
+  await expect(words(page).locator(".fill-word")).toHaveCount(1);
+  await saved(page);
+
+  await made(page).getByRole("button", { name: "Question for the class" }).click();
+  await expect(page.getByTestId("slide-heading")).toHaveText("Slide 2 of 2");
+  await page.getByTestId("slide-title").fill("Which organ is the largest?");
+  await expect(page.getByTestId("slide-section")).toHaveValue("Warm-up");
+  await page.getByTestId("slide-answer").locator(".tiptap").click();
+  await page.keyboard.type("The skin");
+  await made(page).getByRole("button", { name: "Activity", exact: true }).click();
+  await expect(page.getByTestId("slide-heading")).toHaveText("Slide 3 of 3");
+  await expect(page.getByTestId("slide-on-handout")).not.toBeChecked();
+  await page.getByTestId("slide-title").fill("Stand up and stretch");
+  await saved(page);
+
+  await openNotes(page);
+  await expect(made(page).getByTestId("slide-list").getByRole("listitem")).toHaveCount(3);
+  await expect(slideButton(page, "What is a tissue?")).toContainText("1 blank");
+  await expect(words(page).locator(".fill-word")).toHaveCount(1);
+  await shot(page, "editor");
+  await onPhone(page, "editor");
+});
+
+test("2. slides move and go; the handout and the answer key make themselves", async ({ page }) => {
+  await signIn(page, f.teacherEmail);
+  await openNotes(page);
+  await made(page).getByRole("button", { name: "Notes", exact: true }).click();
+  await expect(page.getByTestId("slide-heading")).toHaveText("Slide 2 of 4");
+  await made(page).getByRole("button", { name: "Move this slide down" }).click();
+  await expect(page.getByTestId("slide-heading")).toHaveText("Slide 3 of 4");
+  await made(page).getByRole("button", { name: "Remove this slide" }).click();
+  await acceptConfirm(page);
+  await expect(made(page).getByTestId("slide-list").getByRole("listitem")).toHaveCount(3);
+
+  await view(page, "Handout");
+  const handout = made(page).getByTestId("handout");
+  await expect(handout.getByTestId("handout-row")).toHaveCount(2);
+  await expect(handout.getByRole("heading", { name: "Warm-up" })).toHaveCount(1);
+  await expect(handout.locator(".fill-line")).toHaveCount(1);
+  await expect(handout).not.toContainText("The skin");
+  await shot(page, "handout");
+  await onPhone(page, "handout");
+  await view(page, "Answer key");
+  await expect(handout.locator(".fill-word")).toHaveText(["tissue"]);
+  await expect(handout).toContainText("The skin");
+  await expect(handout).not.toContainText("Stand up");
+});
+
+test("3. Present: Next fills in a blank, then the answer, then moves on", async ({ page }) => {
+  await signIn(page, f.teacherEmail);
+  await openNotes(page);
+  const opened = page.waitForEvent("popup");
+  await page.getByRole("link", { name: /^Present/ }).click();
+  const show = await opened;
+  const where = show.getByTestId("present-where");
+  await expect(where).toHaveText("Slide 1 of 3");
+  const word = show.locator(".fill-word");
+  await expect(word).toHaveCSS("color", "rgba(0, 0, 0, 0)");
+  await expect(show.getByTestId("present-teaching")).toHaveCount(0);
+  await shot(show, "present-covered");
+  await show.keyboard.press("ArrowRight");
+  await expect(word).toHaveClass(/open/);
+  await shot(show, "present-open");
+  await show.getByRole("button", { name: "Teaching notes" }).click();
+  await expect(show.getByTestId("present-teaching")).toContainText("Ask Period 2 about skin.");
+  await show.getByTestId("present-next").click();
+  await expect(where).toHaveText("Slide 2 of 3");
+  await expect(show.getByTestId("present-teaching")).toHaveCount(0);
+  await expect(show.getByTestId("present-answer")).toHaveCount(0);
+  await show.getByRole("button", { name: "Show all the words" }).click();
+  await expect(show.getByTestId("present-answer")).toHaveText("The skin");
+  await show.getByTestId("present-next").click();
+  await expect(where).toHaveText("Slide 3 of 3");
+  await show.keyboard.press("ArrowLeft");
+  await expect(show.getByTestId("present-answer")).toHaveText("The skin");
+  await show.keyboard.press("PageDown");
+  await show.keyboard.press("PageDown");
+  await expect(show.getByTestId("present-over")).toBeVisible();
+  await show.setViewportSize({ width: 375, height: 812 });
+  expect(await show.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+  await show.close();
+});
+
+test("4. on paper: the handout, the answer key and the slides", async ({ page }) => {
+  await signIn(page, f.teacherEmail);
+  await page.goto(`/print/notes/${idOf()}?part=student`);
+  const paper = page.getByTestId("handout");
+  await expect(paper).toContainText("Name ____");
+  await expect(paper.locator(".fill-line")).toHaveCount(1);
+  await expect(page.locator("body")).not.toContainText("The skin");
+  await page.emulateMedia({ media: "print" });
+  await shot(page, "paper");
+  await page.emulateMedia({ media: "screen" });
+  await page.goto(`/print/notes/${idOf()}?part=finished`);
+  await expect(paper).toContainText("The skin");
+  await page.goto(`/print/notes/${idOf()}?part=slides`);
+  await expect(page.getByTestId("printed-slide")).toHaveCount(3);
+});
+
+test("5. hidden: a student can't open them. Shown: the handout with its blanks, and nothing more", async ({ page }) => {
+  await signIn(page, f.student.email);
+  for (const at of [`/notes/${idOf()}`, `/print/notes/${idOf()}?part=student`]) {
+    await page.goto(at);
+    await expect(page.locator("body")).not.toContainText("What is a tissue?");
+  }
+  await signIn(page, f.teacherEmail);
+  await openNotes(page);
+  await page.getByTestId("notes-show").click();
+  await expect(page.getByTestId("notes-visible")).toContainText("Students can see them");
+
+  await signIn(page, f.student.email);
+  // The page as it was sent, not only what shows.
+  const sent = async (at: string) => (await page.request.get(at)).text();
+  await page.goto(`/notes/${idOf()}`);
+  const body = await sent(`/notes/${idOf()}`);
+  await expect(page.getByTestId("handout").getByTestId("handout-row")).toHaveCount(2);
+  await expect(page.getByTestId("handout").getByRole("textbox", { name: "Blank 1" })).toHaveCount(1);
+  for (const html of [body, await sent(`/print/notes/${idOf()}?part=student`), await sent(`/print/notes/${idOf()}?part=finished`), await sent(`/print/notes/${idOf()}?part=slides`), await sent(`/present/notes/${idOf()}`), await sent(`/notes/${idOf()}?show=finished`)]) {
+    expect(html).not.toMatch(/The skin|Ask Period 2|Stand up|>tissue</);
+  }
+  await shot(page, "student");
+  await onPhone(page, "student");
+});
+
+test("6. a student fills it in on screen: it saves, prints, and stays theirs", async ({ page }) => {
+  await signIn(page, f.student.email);
+  await page.goto(`/notes/${idOf()}`);
+  const box = page.getByTestId("handout").getByRole("textbox", { name: "Blank 1" });
+  const answer = page.getByTestId("handout").getByRole("textbox", { name: "Your answer: Which organ is the largest?" });
+  await box.fill("my <b> guess");
+  await answer.fill("Maybe the skin?");
+  await expect(page.locator('[data-testid="saved-check"][data-visible="true"]')).toHaveCount(1);
+  await shot(page, "student-writes");
+  await page.reload();
+  await expect(box).toHaveValue("my <b> guess");
+  await expect(answer).toHaveValue("Maybe the skin?");
+  await page.goto(`/print/notes/${idOf()}?part=student`);
+  await expect(page.getByTestId("handout")).toContainText("my <b> guess");
+  await expect(page.getByTestId("handout")).toContainText("Maybe the skin?");
+  // Typed, and away at once: it still saves, and coming back finds it.
+  await page.goto(`/notes/${idOf()}`);
+  await box.fill("tissue");
+  await page.getByRole("link", { name: /Unit 1: Cells/ }).first().click();
+  await expect(box).toHaveCount(0);
+  await page.goBack();
+  await expect(box).toHaveValue("tissue");
+  await signIn(page, f.leo.email);
+  await page.goto(`/notes/${idOf()}`);
+  await expect(box).toHaveValue("");
+});
+
+test("7. once shown, a change waits for Save changes", async ({ page, browser }) => {
+  await signIn(page, f.teacherEmail);
+  await openNotes(page);
+  await words(page).click();
+  await page.keyboard.press("Control+End");
+  await page.keyboard.type(" Skin has epithelium.");
+  await expect(page.getByTestId("unsaved-count")).toContainText("1 unsaved change");
+  // To another slide and back: still there.
+  await slideButton(page, "Which organ is the largest?").click();
+  await slideButton(page, "What is a tissue?").click();
+  await expect(words(page)).toContainText("epithelium");
+
+  const other = await browser.newContext();
+  const student = await other.newPage();
+  await signIn(student, f.student.email);
+  await student.goto(`/notes/${idOf()}`);
+  await expect(student.getByTestId("handout")).toBeVisible();
+  await expect(student.getByTestId("handout")).not.toContainText("Skin has");
+  await blank(page, "epithelium");
+  await expect(words(page).locator(".fill-word")).toHaveCount(2);
+  await shot(page, "waiting");
+  await page.getByTestId("save-changes").click();
+  await expect(page.getByTestId("unsaved-count")).toHaveCount(0);
+  const html = await (await student.request.get(`/notes/${idOf()}`)).text();
+  await student.reload();
+  await expect(student.getByTestId("handout")).toContainText("Skin has");
+  expect(html).not.toContain("epithelium");
+  await other.close();
+});
+
+test("8. the answer key: the period that gets it, and the observer; not the other period", async ({ page }) => {
+  await signIn(page, f.teacherEmail);
+  await openNotes(page);
+  await view(page, "Answer key");
+  await made(page).getByTestId("give-open").click();
+  const give = page.getByTestId("give-notes");
+  await give.getByRole("checkbox", { name: "Period 2" }).check();
+  await give.getByTestId("give-notes-save").click();
+  await expect(page.getByTestId("notes-given")).toHaveText("Period 2 has the answer key.");
+
+  await signIn(page, f.student.email);
+  await page.goto(`/notes/${idOf()}?show=finished`);
+  await expect(page.getByTestId("handout")).toContainText("The skin");
+  await expect(page.getByTestId("handout").locator(".fill-word").first()).toHaveText("tissue");
+  await shot(page, "student-key");
+  await signIn(page, f.leo.email);
+  await page.goto(`/notes/${idOf()}?show=finished`);
+  await expect(page.getByTestId("handout")).toBeVisible();
+  await expect(page.locator("body")).not.toContainText("The skin");
+  await signIn(page, f.parent.email);
+  await page.goto(`/family/${f.student.id}/classes/${f.courseId}/read/notes/${idOf()}?show=finished`);
+  await expect(page.getByTestId("handout")).toContainText("The skin");
+  await page.goto(`/print/notes/${idOf()}?part=student`);
+  await expect(page.getByTestId("handout")).toContainText(TITLE);
+});

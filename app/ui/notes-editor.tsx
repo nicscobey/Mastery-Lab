@@ -11,14 +11,16 @@ import { GoogleFrame } from "@/app/ui/google-frame";
 import { Message } from "@/app/ui/message";
 import { ChangePart, GOOGLE_STEPS, PartStatus, ShareHelp } from "@/app/ui/notes-files";
 import { GiveButton, GiveNotes, PresentButton } from "@/app/ui/notes-give";
+import { MadeNotes } from "@/app/ui/made-notes";
 import { VideosCard } from "@/app/ui/notes-videos-card";
 import { SavedCheck, SaveStatusProvider, useAutosave } from "@/app/ui/save-status";
 import { ToastProvider } from "@/app/ui/toast";
 import { useTransition } from "@/app/ui/use-transition";
-import { editUrl, forStudents as hasForStudents, givenWords, googleKind, hasAnswers, notesFilePath, PARTS, partStatus, presentHref, REMOVED_NOTES, type NotesPart, type NotesVideo, type PartName } from "@/lib/notes";
+import { editUrl, forStudents as hasForStudents, givenWords, googleKind, hasAnswers, notesFilePath, PARTS, partStatus, presentHref, removedNotes, type NotesPart, type NotesVideo, type PartName } from "@/lib/notes";
 import { checkNotesPart, renameNotes, saveNotesPart, type NotesResult } from "@/lib/notes-actions";
+import type { Slide } from "@/lib/made-notes";
 import { classUnitsPath, studentNotesPath } from "@/lib/paths";
-import { fileKindText, fileSizeText } from "@/lib/rich-render";
+import { fileKindText, fileSizeText, type FileMap } from "@/lib/rich-render";
 import { LINK_TITLE_MAX } from "@/lib/unit-links";
 import { removeUnitNote } from "@/lib/unit-note-actions";
 import { hideItems, showItems } from "@/lib/visibility-actions";
@@ -41,6 +43,8 @@ type Props = {
   /** False for a helper, and in a closed class. */
   canEdit: boolean;
   crumbs: ReactNode;
+  /** Notes made in STEMwise: their slides. */
+  deck?: { slides: Slide[]; files: FileMap } | null;
 };
 
 export function NotesEditor(props: Props) {
@@ -53,7 +57,7 @@ export function NotesEditor(props: Props) {
   );
 }
 
-function Inner({ courseId, noteId, activityId, title, visible, unitHidden, parts, videos, given, periods, canEdit, crumbs }: Props) {
+function Inner({ courseId, noteId, activityId, title, visible, unitHidden, parts, videos, given, periods, canEdit, crumbs, deck }: Props) {
   const router = useRouter();
   const [name, setName] = useState(title);
   const [error, setError] = useState<string | null>(null);
@@ -80,7 +84,7 @@ function Inner({ courseId, noteId, activityId, title, visible, unitHidden, parts
     });
   const toggle = () => run(async () => (visible ? hideItems(courseId, [activityId], true) : showItems(courseId, [activityId], { periodIds: [], opensAt: null, dueAt: null })));
   const remove = async () => {
-    if (!(await askConfirm({ message: `Remove the notes “${title}”? Students won’t see them any more.${REMOVED_NOTES}`, action: "Remove" }))) return;
+    if (!(await askConfirm({ message: `Remove the notes “${title}”? Students won’t see them any more.${removedNotes(Boolean(deck))}`, action: "Remove" }))) return;
     start(async () => {
       const r = await removeUnitNote(courseId, noteId);
       if (r.error) setError(r.error);
@@ -161,6 +165,9 @@ function Inner({ courseId, noteId, activityId, title, visible, unitHidden, parts
         </Message>
       )}
 
+      {deck ? (
+        <MadeNotes courseId={courseId} noteId={noteId} title={title} deck={deck} canEdit={canEdit} give={canEdit && giveButton} given={words} />
+      ) : (
       <div className="grid items-start gap-4 lg:grid-cols-3">
         {PARTS.map(({ id, label, about }) => {
           const p = of(id);
@@ -224,6 +231,7 @@ function Inner({ courseId, noteId, activityId, title, visible, unitHidden, parts
           );
         })}
       </div>
+      )}
 
       <VideosCard courseId={courseId} noteId={noteId} videos={videos} canEdit={canEdit} given={have > 0} opensNow={opensNow} last={parts.length === 0} />
 

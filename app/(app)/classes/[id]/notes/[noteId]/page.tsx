@@ -3,10 +3,13 @@ import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { ClassCrumbs } from "@/app/ui/class-crumbs";
 import { NotesEditor } from "@/app/ui/notes-editor";
+import { SaveChanges } from "@/app/ui/save-changes";
 import { PageSkeleton } from "@/app/ui/page-top";
 import { requireClassTeacher } from "@/lib/class-access";
 import { getClassOutline } from "@/lib/class-content";
-import { getNotesToOpen } from "@/lib/notes-data";
+import { madeHere } from "@/lib/notes";
+import { getNotesToOpen, getSlides } from "@/lib/notes-data";
+import { getOpenWork } from "@/lib/open-work-data";
 import { unitVisibility } from "@/lib/visibility";
 
 export const metadata: Metadata = {
@@ -28,7 +31,11 @@ async function Notes({ courseId, noteId }: { courseId: string; noteId: string })
   const [content, n] = await Promise.all([getClassOutline(teacherId, courseId), getNotesToOpen(noteId, user)]);
   if (!content || !n || n.courseId !== courseId) notFound();
   const unit = content.units.find((u) => u.id === n.unitId);
-  return (
+  const made = madeHere(n.parts);
+  const canEdit = access.canEdit && content.course.closedAt === null;
+  const unitHidden = unit ? unitVisibility(unit, new Date()) !== "shown" : false;
+  const [deck, work] = await Promise.all([made ? getSlides(n.id) : null, made && canEdit ? getOpenWork("notes", n.id) : null]);
+  const editor = (
     <NotesEditor
       key={n.id}
       courseId={courseId}
@@ -36,13 +43,20 @@ async function Notes({ courseId, noteId }: { courseId: string; noteId: string })
       activityId={n.activityId}
       title={n.title}
       visible={n.visible}
-      unitHidden={unit ? unitVisibility(unit, new Date()) !== "shown" : false}
+      unitHidden={unitHidden}
       parts={n.parts}
       videos={n.videos}
       given={n.given}
       periods={content.periods.filter((p) => !p.archived).map((p) => ({ id: p.id, label: p.label }))}
-      canEdit={access.canEdit && content.course.closedAt === null}
+      canEdit={canEdit}
+      deck={deck}
       crumbs={<ClassCrumbs content={content} unitId={n.unitId} item={{ id: n.activityId, refId: n.id, kind: "notes", title: n.title }} />}
     />
+  );
+  if (!work) return editor;
+  return (
+    <SaveChanges key={n.id} courseId={courseId} kind="notes" itemId={n.id} open={n.visible && !unitHidden} who="Students see this now." work={work}>
+      {editor}
+    </SaveChanges>
   );
 }

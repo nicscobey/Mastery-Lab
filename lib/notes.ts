@@ -35,13 +35,15 @@ export type NotesPart = {
   sharing: Sharing | null;
   /** The teacher says everyone at their school can open it. */
   school: boolean;
+  /** Made in STEMwise, from its slides (docs/made-notes-design.md). */
+  made?: true;
 };
 
 /** A part's row in the database, with its stored file. */
 export const NOTE_PARTS = "note_parts(part, provider, google_id, sharing, school, content_files(id, name, mime, bytes))";
 export type NotePartRow = {
   part: PartName;
-  provider: GoogleFile["provider"] | null;
+  provider: GoogleFile["provider"] | "made" | null;
   google_id: string | null;
   sharing: Sharing | null;
   school: boolean;
@@ -49,11 +51,13 @@ export type NotePartRow = {
 };
 export const toPart = (r: NotePartRow): NotesPart => ({
   part: r.part,
-  google: r.provider && r.google_id ? { provider: r.provider, id: r.google_id } : null,
+  google: r.provider && r.provider !== "made" && r.google_id ? { provider: r.provider, id: r.google_id } : null,
   file: r.content_files && { ...r.content_files, bytes: Number(r.content_files.bytes) },
   sharing: r.sharing,
   school: r.school,
+  ...(r.provider === "made" && { made: true as const }),
 });
+export const madeHere = (parts: Pick<NotesPart, "made">[]) => parts.some((p) => p.made);
 export const toParts = (rows: NotePartRow[] | null | undefined): NotesPart[] => PARTS.flatMap((p) => (rows ?? []).filter((r) => r.part === p.id).map(toPart));
 
 export type VideoRef = { provider: Extract<EmbedProvider, "youtube" | "vimeo" | "loom" | "drive">; id: string; start: number | null };
@@ -244,8 +248,10 @@ export const forStudents = (parts: { part: PartName }[], videos: unknown[]) => v
 export const notesFilePath = (noteId: string, part: PartName) => `/notes/${noteId}/${part}`;
 export const presentHref = (noteId: string, parts: NotesPart[]): string | null => {
   const s = parts.find((p) => p.part === "slides");
+  if (s?.made) return `/present/notes/${noteId}`;
   return s ? (s.google ? presentUrl(s.google) : s.file ? notesFilePath(noteId, "slides") : null) : null;
 };
 
-/** After "Remove the notes?": what doesn't happen to their files. */
-export const REMOVED_NOTES = " Your files stay where they are, in Google Drive or your storage.";
+/** After "Remove the notes?": what happens to what's in them. */
+export const removedNotes = (made = false) =>
+  made ? " The slides you made in them will be gone, and can’t be brought back." : " Your files stay where they are, in Google Drive or your storage.";

@@ -1,15 +1,16 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { requireTeacher } from "@/lib/auth";
+import { requireTeacher, requireUser } from "@/lib/auth";
 import { isUuid } from "@/lib/classes";
 import { PARTS, readGoogleLink, readVideoLink, VIDEO_TITLE_MAX, type GoogleFile, type NotesVideo, type PartName, type Sharing, type VideoRef } from "@/lib/notes";
+import { SECTION_MAX, slideForDatabase, SLIDE_KINDS, SLIDES_MAX, type SlideChange, type SlideKind, type Writing } from "@/lib/made-notes";
 import { checkSharing, checkVideo } from "@/lib/notes-check";
 import { createClient } from "@/lib/supabase/server";
 import { LINK_TITLE_MAX } from "@/lib/unit-links";
 
 // Notes from a teacher's own files (docs/notes-design.md). Every write is a
-// function that checks the class is theirs (migration 20271214190000); these
+// function that checks the class is theirs (migration 20271214223000); these
 // read pasted links, ask Google about sharing, and turn errors into sentences.
 
 export type NotesResult = { ok?: boolean; error?: string; retry?: boolean; id?: string };
@@ -55,6 +56,70 @@ export async function checkGoogleLink(link: string): Promise<{ google: GoogleFil
   if (typeof link !== "string") return { error: OUT_OF_DATE };
   const r = readGoogleLink(link);
   return "error" in r ? r : { google: r.google, sharing: await checkSharing(r.google) };
+}
+
+/** "+ New → Notes → Make them here": hidden, with an empty slide to start from. */
+export async function newMadeNotes(courseId: string, unitId: string | null, title: string): Promise<NotesResult> {
+  await requireTeacher();
+  if (!isUuid(courseId) || (unitId !== null && !isUuid(unitId))) return { error: OUT_OF_DATE };
+  const t = cleanTitle(title);
+  if ("error" in t) return t;
+  const { data, error } = await (await createClient()).rpc("new_made_notes", { p_course_id: courseId, p_unit_id: unitId, p_position: null, p_title: t.title });
+  if (error || typeof data !== "string") return error ? plain(error) : { error: "Couldn't add them. Try again.", retry: true };
+  refresh(courseId);
+  return { ok: true, id: data };
+}
+
+/** Changes to a slide of notes made here. Once students can open the notes they wait for Save changes instead (lib/open-work-actions.ts). */
+export async function saveSlide(courseId: string, noteId: string, id: string, change: SlideChange): Promise<NotesResult> {
+  await requireTeacher();
+  if (![courseId, noteId, id].every(isUuid)) return { error: OUT_OF_DATE, retry: false };
+  const r = slideForDatabase(change);
+  if ("error" in r) return { ...r, retry: false };
+  const { error } = await (await createClient()).rpc("save_notes_slide", { p_note_id: noteId, p_id: id, p_position: null, p_slide: r.value });
+  if (error) return plain(error);
+  refresh(courseId);
+  return { ok: true };
+}
+
+/** An empty slide at `position` (from 1), under that section. */
+export async function addSlide(courseId: string, noteId: string, kind: SlideKind, position: number, section: string): Promise<NotesResult> {
+  await requireTeacher();
+  if (!isUuid(courseId) || !isUuid(noteId) || !SLIDE_KINDS.some((k) => k.id === kind) || !Number.isInteger(position) || typeof section !== "string") return { error: OUT_OF_DATE };
+  const { data, error } = await (await createClient()).rpc("save_notes_slide", { p_note_id: noteId, p_id: null, p_position: position, p_slide: { kind, section: section.slice(0, SECTION_MAX) } });
+  if (error) return plain(error);
+  refresh(courseId);
+  return { ok: true, id: String(data) };
+}
+
+export async function removeSlide(courseId: string, noteId: string, id: string): Promise<NotesResult> {
+  await requireTeacher();
+  if (![courseId, noteId, id].every(isUuid)) return { error: OUT_OF_DATE };
+  const { error } = await (await createClient()).rpc("remove_notes_slide", { p_note_id: noteId, p_id: id });
+  if (error) return plain(error);
+  refresh(courseId);
+  return { ok: true };
+}
+
+export async function orderSlides(courseId: string, noteId: string, ids: string[]): Promise<NotesResult> {
+  await requireTeacher();
+  if (!isUuid(courseId) || !isUuid(noteId) || !Array.isArray(ids) || ids.length > SLIDES_MAX || !ids.every((id) => isUuid(id))) return { error: OUT_OF_DATE };
+  const { error } = await (await createClient()).rpc("order_notes_slides", { p_note_id: noteId, p_ids: ids });
+  if (error) return plain(error);
+  refresh(courseId);
+  return { ok: true };
+}
+
+/** What a student typed on the handout: theirs alone. */
+export async function saveMyWriting(noteId: string, slides: Writing): Promise<NotesResult> {
+  await requireUser();
+  const list = slides && typeof slides === "object" ? Object.entries(slides) : [];
+  if (!isUuid(noteId) || list.length === 0 || list.length > SLIDES_MAX || !list.every(([id, w]) => isUuid(id) && Array.isArray(w?.fills) && w.fills.length <= 200 && w.fills.every((f) => typeof f === "string") && typeof w.written === "string")) {
+    return { error: OUT_OF_DATE, retry: false };
+  }
+  const { error } = await (await createClient()).rpc("save_my_notes", { p_note_id: noteId, p_slides: list.map(([slide, w]) => ({ slide, fills: w.fills, written: w.written })) });
+  if (!error) return { ok: true };
+  return error.code === "42501" ? { error: "Your teacher has hidden these notes, so this can’t be saved now.", retry: false } : plain(error);
 }
 
 /** "+ New → Notes → Use my own files": hidden, at the end of the unit. */

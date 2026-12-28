@@ -19,7 +19,7 @@ import { EyeButton, ShowPanel, type Blocked } from "@/app/ui/show-panel";
 import { AddFileItem, AddLinkItem, EditLinkItem } from "@/app/ui/unit-links";
 import { AddNote, HeadingDates, HeadingTitle, NoteText, UnitOverview } from "@/app/ui/unit-notes";
 import { GiveNotes, PresentButton } from "@/app/ui/notes-give";
-import { REMOVED_NOTES } from "@/lib/notes";
+import { removedNotes } from "@/lib/notes";
 import { removeUnitNote } from "@/lib/unit-note-actions";
 import { leadRowLabel, WEEK_COLUMNS, weekRows, type UnitView } from "@/lib/unit-weeks";
 import { headingDates } from "@/lib/unit-notes";
@@ -80,7 +80,7 @@ export type BoardActivity = {
   /** A heading or text (U2), typed in place in the list; or a link or file (U3). */
   note?: { noteId: string; html: string; startsOn: string | null; endsOn: string | null; url?: string | null };
   /** Notes: what Present opens, and which periods have the answer key. */
-  notes?: { present: string | null; answers: boolean; given: string[] };
+  notes?: { present: string | null; made: boolean; answers: boolean; given: string[] };
 };
 
 /** What "+ Add" can put in place in the list: headings and text (U2), links and files (U3). */
@@ -855,7 +855,7 @@ function ActivityRow(
     if (!note && !item && !notes) return;
     const what =
       a.kind === "heading" ? `the heading “${a.title}”` : a.kind === "link" ? `the link “${a.title}”` : a.kind === "file" ? `the file “${a.title}”` : a.kind === "notes" ? `the notes “${a.title}”` : "this text";
-    const after = a.kind === "file" ? " The file stays in your storage until you remove it there." : a.kind === "notes" ? REMOVED_NOTES : "";
+    const after = a.kind === "file" ? " The file stays in your storage until you remove it there." : a.kind === "notes" ? removedNotes(notes?.made) : "";
     if (!(await askConfirm({ message: `Remove ${what}? Students won't see it any more.${after}`, action: "Remove" }))) return;
     startRemoving(async () => {
       const r = await removeUnitNote(props.courseId, a.refId);

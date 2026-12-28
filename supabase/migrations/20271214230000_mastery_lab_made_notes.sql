@@ -61,6 +61,26 @@ create policy note_slides_moved on public.note_slides as restrictive for select 
 revoke all on public.note_slides from public, anon, authenticated, service_role;
 grant select on public.note_slides to authenticated;
 
+-- What a student writes on the handout on screen: theirs alone. Nobody else
+-- reads it, not even their teacher, and it isn't graded.
+create table public.note_writing (
+  slide_id    uuid not null references public.note_slides (id) on delete cascade,
+  student_id  uuid not null references public.profiles (id) on delete cascade,
+  -- In the order of the slide's words to fill in.
+  fills       text[] not null default '{}' check (cardinality(fills) <= 200 and octet_length(array_to_string(fills, '', '')) <= 20000),
+  -- Under a question.
+  written     text not null default '' check (char_length(written) <= 5000),
+  updated_at  timestamptz not null default now(),
+  primary key (slide_id, student_id)
+);
+create index note_writing_student_idx on public.note_writing (student_id);
+alter table public.note_writing enable row level security;
+create policy note_writing_select on public.note_writing for select to authenticated using (student_id = (select auth.uid()));
+create policy leave_out_test_student on public.note_writing as restrictive for select to authenticated
+  using (student_id is null or student_id <> all ((select private.left_out_students())::uuid[]));
+revoke all on public.note_writing from public, anon, authenticated, service_role;
+grant select on public.note_writing to authenticated;
+
 create function private.made_here(p_note_id uuid)
 returns boolean
 language sql
@@ -147,6 +167,25 @@ select pg_temp.change('private.set_note_part(uuid, text, jsonb, uuid)',
     raise exception 'mastery_lab: these notes are made in STEMwise, so their slides, handout and answer key come from the slides' using errcode = '22023';
   end if;
   if p_source is null or jsonb_typeof(p_source) = 'null' then$n$);
+
+-- Once students can open the notes, changes to a slide wait for Save changes,
+-- so a word is never seen before it's made a blank (migration 20270411120000).
+alter table public.unsaved_edits drop constraint unsaved_edits_kind_check;
+alter table public.unsaved_edits add constraint unsaved_edits_kind_check
+  check (kind in ('test', 'practice', 'handin', 'video', 'resource', 'syllabus', 'notes'));
+create trigger unit_notes_drop_unsaved_edits after delete on public.unit_notes
+  for each row execute function private.tg_drop_unsaved_edits('notes');
+select pg_temp.change('private.assert_own_work(text, uuid, uuid)', $o$when 'syllabus' then$o$,
+  $n$when 'notes' then exists (select 1 from public.unit_notes n where n.id = p_item_id and n.kind = 'notes' and n.teacher_id = p_uid)
+       when 'syllabus' then$n$);
+select pg_temp.change('private.open_work_version(text, uuid)', $o$when 'syllabus' then$o$,
+  $n$when 'notes' then
+        (select string_agg((to_jsonb(w) - 'updated_at')::text, ',' order by w.position, w.id) from public.note_slides w where w.note_id = p_item_id)
+      when 'syllabus' then$n$);
+select pg_temp.change('private.save_open_edit(text, uuid, uuid, text, jsonb)', $o$elsif p_op = 'options' and p_kind = 'syllabus' then$o$,
+  $n$elsif p_op = 'slide' and p_kind = 'notes' then
+    perform public.save_notes_slide(p_item_id, (p_value->>'id')::uuid, null, p_value);
+  elsif p_op = 'options' and p_kind = 'syllabus' then$n$);
 
 -- ---------------------------------------------------------------------------
 -- 4. The teacher's changes
@@ -294,10 +333,40 @@ begin
        else false end) then
     return null;
   end if;
-  return (select coalesce(jsonb_agg(jsonb_build_object('id', s.id, 'kind', s.kind, 'section', s.section, 'title', s.title,
+  -- The title too: an observer can't read the notes' own row.
+  return (select jsonb_build_object('title', (select n.title from public.unit_notes n where n.id = p_note_id), 'parts',
+                                    coalesce(jsonb_agg(jsonb_build_object('id', s.id, 'kind', s.kind, 'section', s.section, 'title', s.title,
                                                        'html', case when p_part = 'finished' then s.body_html else s.blank_html end,
-                                                       'answer', case when p_part = 'finished' then s.answer_html else '' end) order by s.position), '[]')
+                                                       'answer', case when p_part = 'finished' then s.answer_html else '' end) order by s.position), '[]'))
             from public.note_slides s where s.note_id = p_note_id and s.on_handout);
+end;
+$$;
+
+-- A student's own writing: [{"slide", "fills", "written"}], each a whole slide's.
+create function public.save_my_notes(p_note_id uuid, p_slides jsonb)
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_uid uuid := private.require_role('student');
+begin
+  if private.teaches_note(p_note_id) or not private.can_read_note(p_note_id) then
+    perform private.deny();
+  end if;
+  if p_slides is null or jsonb_typeof(p_slides) <> 'array' or jsonb_array_length(p_slides) not between 1 and 100 then
+    raise exception 'mastery_lab: nothing to save' using errcode = '22023';
+  end if;
+  insert into public.note_writing (slide_id, student_id, fills, written)
+  select distinct on (s.id) s.id, v_uid, array(select left(f.v, 200) from jsonb_array_elements_text(e.v -> 'fills') with ordinality as f(v, n) order by f.n), coalesce(e.v ->> 'written', '')
+    from jsonb_array_elements(p_slides) with ordinality as e(v, n)
+    -- One taken off the handout meanwhile is left out.
+    join public.note_slides s on s.id = (e.v ->> 'slide')::uuid and s.note_id = p_note_id and s.on_handout
+   order by s.id, e.n desc
+  on conflict (slide_id, student_id) do update set fills = excluded.fills, written = excluded.written, updated_at = now();
+exception when check_violation then
+  raise exception 'mastery_lab: that''s too long to save. Shorten it' using errcode = '22023';
 end;
 $$;
 
@@ -312,6 +381,8 @@ revoke all on function public.new_made_notes(uuid, uuid, integer, text) from pub
 revoke all on function public.save_notes_slide(uuid, uuid, integer, jsonb) from public, anon, authenticated, service_role;
 revoke all on function public.remove_notes_slide(uuid, uuid) from public, anon, authenticated, service_role;
 revoke all on function public.order_notes_slides(uuid, uuid[]) from public, anon, authenticated, service_role;
+revoke all on function public.save_my_notes(uuid, jsonb) from public, anon, authenticated, service_role;
+grant execute on function public.save_my_notes(uuid, jsonb) to authenticated;
 revoke all on function public.read_made_notes(uuid, text) from public, anon, authenticated, service_role;
 grant execute on function public.new_made_notes(uuid, uuid, integer, text) to authenticated;
 grant execute on function public.save_notes_slide(uuid, uuid, integer, jsonb) to authenticated;

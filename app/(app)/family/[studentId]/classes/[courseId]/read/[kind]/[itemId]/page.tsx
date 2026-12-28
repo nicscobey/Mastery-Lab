@@ -52,7 +52,7 @@ async function Reading({ studentId, courseId, kind, itemId, show }: { studentId:
         </div>
       </PageTop>
       {kind === "notes" ? (
-        <NotesReader title={r.title} pages={r.pages} videos={r.videos} show={show} hrefOf={(part) => `${familyReadPath(studentId, courseId, "notes", itemId)}${part === "finished" ? "?show=finished" : ""}`} />
+        <NotesReader noteId={itemId} title={r.title} pages={r.pages} videos={r.videos} show={show} hrefOf={(part) => `${familyReadPath(studentId, courseId, "notes", itemId)}${part === "finished" ? "?show=finished" : ""}`} />
       ) : kind === "file" ? (
         <FileView title={r.title} file={r.file ?? { mime: "", url: null, downloadUrl: null }} />
       ) : r.html.trim() ? (

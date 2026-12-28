@@ -1,0 +1,59 @@
+"use client";
+
+import { useCallback, useLayoutEffect, useRef, type ReactNode } from "react";
+import { SavedCheck, useAutosave } from "@/app/ui/save-status";
+import type { Writing } from "@/lib/made-notes";
+import { saveMyWriting } from "@/lib/notes-actions";
+
+// A student fills in notes' handout on screen (docs/made-notes-design.md).
+// The handout comes from the server with its boxes; this only listens to
+// them, and saves a slide's as they're typed.
+
+/** Typed since this tab opened, by student and slide: going back to a page the browser kept must not bring back older words. */
+const typed = new Map<string, Writing[string]>();
+
+const boxesOf = (row: Element) => [...row.querySelectorAll<HTMLInputElement>("[data-fill-box]")];
+const answerOf = (row: Element) => row.querySelector<HTMLTextAreaElement>("[data-written]");
+
+export function WriteOnHandout({ noteId, me, children }: { noteId: string; /** Whose words: a tab can change hands. */ me: string; children: ReactNode }) {
+  const root = useRef<HTMLDivElement>(null);
+  /** Slides changed and not saved yet. */
+  const waiting = useRef<Writing>({});
+  const send = useCallback(
+    async (changed: Writing) => {
+      const r = await saveMyWriting(noteId, changed);
+      if (!r.error) for (const [id, w] of Object.entries(changed)) if (waiting.current[id] === w) delete waiting.current[id];
+      return r;
+    },
+    [noteId],
+  );
+  const save = useAutosave(send, { delay: 1_000 });
+
+  useLayoutEffect(() => {
+    for (const row of root.current?.querySelectorAll("[data-slide]") ?? []) {
+      const w = typed.get(`${me} ${row.getAttribute("data-slide")}`);
+      if (!w) continue;
+      boxesOf(row).forEach((box, i) => (box.value = w.fills[i] ?? ""));
+      const answer = answerOf(row);
+      if (answer) answer.value = w.written;
+    }
+  }, [me]);
+
+  const changed = (e: { target: EventTarget }) => {
+    const row = e.target instanceof Element ? e.target.closest("[data-slide]") : null;
+    if (!row) return;
+    const id = row.getAttribute("data-slide")!;
+    const w = { fills: boxesOf(row).map((b) => b.value), written: answerOf(row)?.value ?? "" };
+    typed.set(`${me} ${id}`, w);
+    waiting.current[id] = w;
+    save.schedule({ ...waiting.current });
+  };
+  return (
+    <div ref={root} onInput={changed} onBlur={() => save.saveNow()} className="space-y-2" data-testid="write-on-handout">
+      <p className="text-sm text-slate-600">
+        Type on the lines. It saves by itself, only you can see it, and it isn’t graded. <SavedCheck state={save.state} error={save.error} />
+      </p>
+      {children}
+    </div>
+  );
+}

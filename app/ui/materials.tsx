@@ -37,7 +37,7 @@ import {
   type Sort,
 } from "@/lib/materials";
 import { archiveMaterials, markNotFinished } from "@/lib/materials-actions";
-import { REMOVED_NOTES } from "@/lib/notes";
+import { removedNotes } from "@/lib/notes";
 import { removeUnitNote } from "@/lib/unit-note-actions";
 import { hideItems, showItems, type ShowInput } from "@/lib/visibility-actions";
 
@@ -193,7 +193,7 @@ export function Materials({ rows, setup, closed = false }: { rows: Material[]; s
     });
   const remove = async (m: Material) => {
     const what = m.kind === "text" ? "this text" : m.kind === "notes" ? `the notes “${m.title}”` : `the ${KIND_NAMES[m.kind].toLowerCase()} “${m.title}”`;
-    if (!(await askConfirm({ message: `Remove ${what}? Students won't see it any more.${m.kind === "file" ? " The file stays in your storage until you remove it there." : m.kind === "notes" ? REMOVED_NOTES : ""}`, action: "Remove" }))) return;
+    if (!(await askConfirm({ message: `Remove ${what}? Students won't see it any more.${m.kind === "file" ? " The file stays in your storage until you remove it there." : m.kind === "notes" ? removedNotes(m.made) : ""}`, action: "Remove" }))) return;
     startTransition(async () => {
       const r = await removeUnitNote(courseId, m.refId);
       setError(r.error ?? null);

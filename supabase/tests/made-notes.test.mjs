@@ -21,7 +21,7 @@ const one = async (uid, sql, params = []) => (await s.as(uid, sql, params))[0];
 const call = async (uid, sql, params = []) => (await one(uid, `select public.${sql} as r`, params)).r;
 const rejects = (promise, code, text) => assert.rejects(promise, (e) => (assert.equal(e.code, code, e.message), text ? assert.match(e.message, text) : true, true));
 const slide = (uid, note, v, id = null, at = null) => call(uid, 'save_notes_slide($1, $2, $3, $4::jsonb)', [note, id, at, JSON.stringify(v)]);
-const read = (uid, note, part) => call(uid, 'read_made_notes($1, $2)', [note, part]);
+const read = async (uid, note, part) => (await call(uid, 'read_made_notes($1, $2)', [note, part]))?.parts ?? null;
 const give = (uid, note, periods, given = true) => call(uid, 'give_finished_notes($1, $2::uuid[], $3)', [note, periods, given]);
 const show = (uid, note, on = true) => call(uid, 'set_unit_note_visible($1, $2)', [note, on]);
 
@@ -142,6 +142,47 @@ test('only the class\'s teachers change them; files and slides don\'t mix; a pas
   await s.owner('update public.courses set closed_at = now() where id = $1', [x.c.courseId]);
   await rejects(slide(x.t, x.note, { title: 'Late' }, x.first), '55000');
   await s.owner('update public.courses set closed_at = null where id = $1', [x.c.courseId]);
+});
+
+test('what a student writes is theirs alone, on slides of notes they can open', async () => {
+  const x = await setup();
+  const write = (uid, slides, note = x.note) => call(uid, 'save_my_notes($1, $2::jsonb)', [note, JSON.stringify(slides)]);
+  const mine = { slide: x.first, fills: ['tissue', ''], written: '' };
+  await rejects(write(x.ana, [mine]), '42501');
+  await show(x.t, x.note);
+  await write(x.ana, [mine]);
+  await write(x.ana, [{ ...mine, fills: ['cell'], written: 'why' }]);
+  assert.deepEqual(await s.as(x.ana, 'select fills, written from public.note_writing'), [{ fills: ['cell'], written: 'why' }]);
+  for (const who of [x.t, x.t2, x.ben, x.observer]) assert.deepEqual(await s.as(who, 'select * from public.note_writing'), []);
+  for (const who of [x.t, x.observer]) await rejects(write(who, [mine]), '42501');
+  await rejects(write(x.ana, [{ ...mine, written: 'x'.repeat(5001) }]), '22023', /too long/);
+  // A slide that's only on the screen, or another class's, isn't written on.
+  const [{ id: activity }] = await s.owner("select id from public.note_slides where note_id = $1 and kind = 'activity'", [x.note]);
+  const other = await setup();
+  await write(x.ana, [{ ...mine, slide: activity }, { ...mine, slide: other.first }]);
+  assert.equal((await s.owner('select 1 from public.note_writing where student_id = $1', [x.ana])).length, 1);
+  await call(x.t, 'remove_unit_note($1)', [x.note]);
+  assert.deepEqual(await s.owner('select 1 from public.note_writing where student_id = $1', [x.ana]), []);
+});
+
+test('once shown, changes wait and go out together; another window\'s are noticed', async () => {
+  const x = await setup();
+  await show(x.t, x.note);
+  const version = () => call(x.t, "open_work_version('notes', $1)", [x.note]);
+  const save = (uid, edits, v) => call(uid, "save_open_work('notes', $1, $2::jsonb, $3, false)", [x.note, JSON.stringify(edits), v]);
+  const v1 = await version();
+  const [, ask] = await s.as(x.t, 'select id from public.note_slides where note_id = $1 order by position', [x.note]);
+  await call(x.t, "keep_unsaved_edits('notes', $1, $2::jsonb, $3)", [x.note, '[{"key": "a", "op": "slide", "value": {}, "lines": []}]', v1]);
+  const both = [{ op: 'slide', value: { id: x.first, title: 'New one' } }, { op: 'slide', value: { id: ask.id, title: 'New two' } }];
+  assert.ok((await save(x.t, both, v1)).version);
+  assert.deepEqual((await read(x.ana, x.note, 'student')).map((r) => r.title), ['New one', 'New two']);
+  assert.deepEqual(await s.owner('select 1 from public.unsaved_edits where item_id = $1', [x.note]), []);
+  assert.deepEqual(await save(x.t, both, v1), { changed: true });
+  await rejects(save(x.t, [both[0], { op: 'slide', value: { id: crypto.randomUUID(), title: 'x' } }], await version()), '22023', /any more/);
+  for (const who of [x.ana, x.t2]) await rejects(save(who, both, v1), '42501');
+  await call(x.t, "keep_unsaved_edits('notes', $1, $2::jsonb, $3)", [x.note, '[{"key": "a", "op": "slide", "value": {}, "lines": []}]', v1]);
+  await call(x.t, 'remove_unit_note($1)', [x.note]);
+  assert.deepEqual(await s.owner('select 1 from public.unsaved_edits where item_id = $1', [x.note]), []);
 });
 
 test('a copied class has its own slides, with their pictures; changing one leaves the other', async () => {

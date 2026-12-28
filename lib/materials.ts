@@ -80,6 +80,8 @@ export type Material = {
   inside: string | null;
   /** A text's words with their formatting, to change them on the page. */
   html?: string;
+  /** Notes made in STEMwise. */
+  made?: true;
   /** What showing it to students takes; null for skills, questions, rubrics and news. */
   showing: { shownTo: string[]; visibility: ItemVisibility; immediate: boolean; flagged: boolean; blocked: { text: string; href: string; fix: string }[]; canvasDue: string | null } | null;
   canArchive: boolean;

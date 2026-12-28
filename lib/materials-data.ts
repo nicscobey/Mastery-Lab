@@ -55,6 +55,7 @@ export async function getMaterials(content: ClassContent, access: Pick<ClassAcce
         due: a.due && { at: a.due.dueAt, varies: a.due.varies, past: a.due.past, closes: a.closes === true },
         changedAt: mark?.changedAt ?? now.toISOString(),
         inside: a.kind === "resource" || a.kind === "text" || a.kind === "link" || a.kind === "file" ? (a.searchText ?? null) : null,
+        ...(a.notes?.made && { made: true as const }),
         ...(a.kind === "text" && { html: a.note?.html ?? "" }),
         showing: { shownTo: a.shownTo, visibility: a.visibility, immediate: a.immediate, flagged, blocked: a.blocked, canvasDue: a.canvasDue ?? null },
         canArchive: !flagged && access.canEdit,
