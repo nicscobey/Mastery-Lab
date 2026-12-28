@@ -95,6 +95,12 @@ coccyx are her own; the rest is the male model, fitted from her sacrum to her ne
 parted by a cut. The cartilage of ribs 8 to 10 is missing from the scans and is
 drawn.
 
+The skull is packed by `demo/anatomy/skull-bones.mjs`, with the teeth on the jaws.
+All of it is the male model; hers is fitted to her head (`HEAD` in `fit.ts`),
+in one piece so no bone changes shape beside another. The seams are where the scans
+of two bones meet. The palatine, lacrimal and vomer bones and the inferior nasal
+conchae were scanned too, and are left out for now.
+
 
 The muscle facts were checked against Texas Tech El Paso's anatomy tables
 (https://anatomy.ttuhscep.edu/anatomytables/muscles_alpha.html).

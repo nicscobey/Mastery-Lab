@@ -27,9 +27,10 @@ teachers reach it, through Preview, as in the other labs.
 
 ## Bones
 
-There are three sets of bones (asked for by Nic, Dec 28, 2026):
+There are four sets of bones (asked for by Nic, Dec 28, 2026):
 `dissection-arm-bones` (the shoulder, arm and hand), `dissection-leg-bones`
-(the hip, leg and foot) and `dissection-trunk-bones` (the spine and chest). A set has the same table, bodies, practice,
+(the hip, leg and foot), `dissection-trunk-bones` (the spine and chest) and
+`dissection-skull-bones` (the skull). A set has the same table, bodies, practice,
 practical, score and report. Only the middle differs:
 
 1. Going in, the body turns to an outline and the bones stay solid.
@@ -42,14 +43,13 @@ practical, score and report. Only the middle differs:
 **Levels.** Each part is marked for high school or college with one word in
 its file in `regions/` (`level: "college"`). The labs show the high school
 ones: 8 bones or groups and 15 parts in the arm, 8 and 18 in the leg, 7 and 14 in the
-trunk. The models have the college parts marked too (11, 13 and 2), so changing a level needs no new model.
+trunk, 10 and 13 in the skull. The models have the college parts marked too (11, 13, 2 and 2), so changing a level needs no new model.
 
 **Adding a set:** one file in `regions/` made with `boneSet`, its marks as in
-`demo/anatomy/bones.mjs`, `leg-bones.mjs` and `trunk-bones.mjs`, its line in `regions.ts` and `labs.ts`, its page in
+`demo/anatomy/bones.mjs`, `leg-bones.mjs`, `trunk-bones.mjs` and `skull-bones.mjs`, its line in `regions.ts` and `labs.ts`, its page in
 `lib/library/notes.ts`, and a migration. A label points at its part where it can
 really be seen: the packer looks at each bone from 26 sides (`demo/anatomy/sides.mjs`)
 and keeps the best spot from each. A part that's hidden from a side has no label there.
-Next: the skull.
 
 ## The score (out of 100)
 

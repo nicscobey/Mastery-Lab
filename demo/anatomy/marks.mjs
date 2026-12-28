@@ -26,6 +26,22 @@ export function bone(from, tris) {
   for (let i = 0; i < m.f.length; i += 3) { const t = m.f.slice(i, i + 3), [a, b, c] = t.map((j) => P(m, j)), u = sub(b, a), w = sub(c, a), x = [u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]]; t.forEach((j, k) => { x.forEach((q, r) => { n[j][r] += q; }); to[j].add(t[(k + 1) % 3]).add(t[(k + 2) % 3]); }); }
   return { ...m, n: n.map(unit), to };
 }
+/** The same surface in smaller triangles, no edge longer than `edge`: a mark on it gets an even outline where the scan is coarse. */
+export function fine(b, edge) {
+  const v = b.v.slice(); let f = b.f;
+  for (let round = 0; round < 6; round += 1) {
+    const mid = new Map(), out = []; let cut = false;
+    const at = (a, c) => { const k = a < c ? a * 1e6 + c : c * 1e6 + a; if (!mid.has(k)) { const d = Math.hypot(...[0, 1, 2].map((q) => v[a * 3 + q] - v[c * 3 + q])); if (d > edge) { mid.set(k, v.length / 3); v.push(...[0, 1, 2].map((q) => (v[a * 3 + q] + v[c * 3 + q]) / 2)); cut = true; } else mid.set(k, -1); } return mid.get(k); };
+    for (let i = 0; i < f.length; i += 3) {
+      const t = f.slice(i, i + 3), m = t.map((a, k) => at(a, t[(k + 1) % 3])), n = m.filter((x) => x >= 0).length;
+      if (n === 0) out.push(...t);
+      else if (n === 3) out.push(t[0], m[0], m[2], m[0], t[1], m[1], m[2], m[1], t[2], ...m);
+      else { const k = n === 1 ? m.findIndex((x) => x >= 0) : (m.findIndex((x) => x < 0) + 1) % 3, [a, c, d] = [t[k], t[(k + 1) % 3], t[(k + 2) % 3]], x = m[k], y = m[(k + 1) % 3]; if (n === 1) out.push(a, x, d, x, c, d); else out.push(x, c, y, a, x, y, a, y, d); }
+    }
+    f = out; if (!cut) break;
+  }
+  return bone({ v, f }, f.length / 3);
+}
 /** The piece of a bone round `seed` that passes, as one connected patch, lifted a little off it. */
 export function mark(b, seed, pass, taken, lift = 0.45) {
   let start = -1, d = 1e9; for (let i = 0; i < b.n.length; i += 1) { const q = P(b, i), e = dist(q, seed); if (e < d && !taken.has(i) && pass(q, b.n[i])) { d = e; start = i; } }

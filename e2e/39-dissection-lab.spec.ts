@@ -345,6 +345,22 @@ test.describe("as a teacher's preview", () => {
     for (const b of [page.getByTestId("view-back"), page.getByRole("button", { name: "Flip the body" }), page.getByRole("button", { name: "Best view" })]) expect((await b.boundingBox())!.y).toBeGreaterThanOrEqual(task.y + task.height);
   });
 
+  test("the skull on the other body: a bone with no key parts, then a seam", async ({ page }) => {
+    test.setTimeout(240_000);
+    await page.goto("/labs/dissection-skull-bones/lab?mode=guided&preview=1");
+    await enter(page, "guided");
+    await hearSalty(page);
+    await card(page).getByRole("button", { name: "Female" }).click();
+    await card(page).getByRole("button", { name: "The skull bones" }).click();
+    await page.getByTestId("bones-card").getByRole("button", { name: /^Sphenoid bone/ }).click({ timeout: 60_000 });
+    await expect(page.locator("[data-part]")).toHaveCount(0);
+    await page.getByTestId("bone-card").getByRole("button", { name: /Put it back/ }).click();
+    await page.getByTestId("bones-card").getByRole("button", { name: /^Frontal bone/ }).click();
+    await expect(page.locator("[data-part]")).toHaveCount(3);
+    await page.locator('[data-part="frontal coronal"]').click();
+    await expect(page.locator('[data-part="frontal coronal"]')).toHaveAttribute("aria-pressed", "true");
+  });
+
   test("a model that doesn't load says so, and Try again gets it", async ({ page }) => {
     test.setTimeout(240_000);
     await page.route("**/labs/dissection/forearm.bin", (r) => r.abort());

@@ -131,7 +131,7 @@ test("the score: 100 for everything right, 0 for nothing, and the areas add up",
 
 const BONES = REGIONS.find((r) => r.id === "arm-bones")!, SETS = REGIONS.filter((r) => r.set);
 test("a set of bones: the high school parts, each with its own name and job", () => {
-  assert.deepEqual(SETS.map((r) => [r.id, r.set!.length, partsOf(r).length]), [["arm-bones", 8, 15], ["leg-bones", 8, 18], ["trunk-bones", 7, 14]]);
+  assert.deepEqual(SETS.map((r) => [r.id, r.set!.length, partsOf(r).length]), [["arm-bones", 8, 15], ["leg-bones", 8, 18], ["trunk-bones", 7, 14], ["skull-bones", 10, 13]]);
   for (const r of SETS) {
     const set = r.set!, parts = partsOf(r);
     for (const what of [parts.map((p) => p.job), [...set, ...parts].map((x) => x.name), [...set, ...parts].map((x) => x.id)]) assert.equal(new Set(what).size, what.length);
@@ -211,6 +211,12 @@ test("the spine and chest: names that are close to others", () => {
   const TRUNK = SETS.find((r) => r.id === "trunk-bones")!, ask = (skill: "bone" | "part", muscle: string) => ({ id: `${skill}:${muscle}`, skill, muscle });
   for (const [skill, id, yes] of [["bone", "lumbar", "lumbar"], ["bone", "coccyx", "tailbone"], ["bone", "sternum", "breast bone"], ["part", "lumbar disc", "disk"], ["part", "lumbar body", "body"], ["part", "sternum xiphoid", "xyphoid process"], ["part", "ribs floating", "floating rib"]] as const) assert.ok(isRight(TRUNK, ask(skill, id), yes), yes);
   for (const [skill, id, no] of [["bone", "cervical", "thoracic vertebrae"], ["bone", "sacrum", "sternum"], ["part", "cervical atlas", "axis"], ["part", "lumbar spinous", "transverse process"], ["part", "ribs true", "false ribs"], ["part", "sternum body", "body of a vertebra"]] as const) assert.ok(!isRight(TRUNK, ask(skill, id), no), no);
+});
+
+test("the skull: names that are close to others", () => {
+  const SKULL = SETS.find((r) => r.id === "skull-bones")!, ask = (skill: "bone" | "part", muscle: string) => ({ id: `${skill}:${muscle}`, skill, muscle });
+  for (const [skill, id, yes] of [["bone", "frontal", "frontal"], ["bone", "zygomatic", "cheek bone"], ["bone", "mandible", "lower jaw"], ["bone", "maxilla", "maxila"], ["bone", "sphenoid", "sphenoid"], ["part", "occipital foramen", "foramen magnum"], ["part", "frontal coronal", "coronal"], ["part", "frontal socket", "orbit"], ["part", "temporal canal", "external auditory meatus"], ["part", "mandible condyle", "condyle of the mandible"]] as const) assert.ok(isRight(SKULL, ask(skill, id), yes), yes);
+  for (const [skill, id, no] of [["bone", "maxilla", "mandible"], ["bone", "maxilla", "jaw"], ["bone", "sphenoid", "ethmoid"], ["bone", "temporal", "parietal"], ["bone", "zygomatic", "zygomatic arch"], ["part", "frontal coronal", "sagittal suture"], ["part", "frontal sinus", "maxillary sinus"], ["part", "occipital condyles", "mandibular condyle"], ["part", "mandible condyle", "occipital condyle"], ["part", "temporal mastoid", "styloid process"]] as const) assert.ok(!isRight(SKULL, ask(skill, id), no), no);
 });
 
 test("a set of bones: picked up in any order, and it says so", () => {

@@ -90,6 +90,7 @@ export function Dissect({ model, at, region, look, zoomed, open, onOpen, work, o
   const set = !!region.set, held_ = look.view === "bone" ? look.bone : null, asks = look.view === "bone" && !look.parts ? look.lit : null;
   // Picking a bone up, putting it back, or going on to a question about another part shows it whole, from its best side.
   useEffect(() => { if (zoomed && set) bestView(); }, [zoomed, set, held_, asks]);
+  const showing = region.set?.find((b) => b.id === held_)?.from;
   /** Where each key part's name points: on the part itself, where it's seen from the student's side. `out` is the side that shows it best. */
   const spots = useMemo(() => new Map(!model || !set ? [] : region.places.map(({ id }) => {
     const p = model.parts.find((x) => x.id === id)!, see = p.see!.map((q) => q && new THREE.Vector3(...q));
@@ -170,7 +171,8 @@ export function Dissect({ model, at, region, look, zoomed, open, onOpen, work, o
       const side = round[v.facing] - (ownBack ? Math.PI : 0), yaw = (!layers && alone < 0) || (layers && done) ? 0 : THREE.MathUtils.clamp(-Math.atan2(Math.sin(side), Math.cos(side)) * 0.6, -0.8, 0.8);
       const b = near && model ? model.geo.get(near)!.boundingBox! : null;
       // A key part of a bone: from the side it faces, a little above or below if it faces that way.
-      if (chosen) sight.to.setFromEuler(euler.set(LEAN + Math.asin(THREE.MathUtils.clamp(chosen.out.y, -1, 1)) * 0.6, 0, 0)).multiply(spun.setFromAxisAngle(UP, -Math.atan2(chosen.out.x, chosen.out.z) - (flip ? Math.PI : 0)));
+      const from = chosen?.out ?? (showing ? aim.set(...showing).normalize() : null);
+      if (from) sight.to.setFromEuler(euler.set(LEAN + Math.asin(THREE.MathUtils.clamp(from.y, -1, 1)) * (chosen ? 0.6 : 1), 0, 0)).multiply(spun.setFromAxisAngle(UP, -Math.atan2(from.x, from.z) - (flip ? Math.PI : 0)));
       else sight.to.setFromEuler(euler.set(LEAN, 0, 0)).multiply(spun.setFromAxisAngle(UP, yaw));
       wholePicture();
       if (b && set && spin.current?.parent) {

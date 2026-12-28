@@ -10,7 +10,7 @@ export type Level = "high school" | "college";
 const TEACHES: Level = "high school";
 
 export type BonePart = { id: string; name: string; also: string[]; /** What's there, in one line: what joins, pulls or can be felt. No two are the same. */ job: string; /** High school unless given. */ level?: Level };
-export type Bone = { id: string; name: string; also: string[]; says: string; parts: BonePart[]; check?: Check; /** A group: "the carpals are", not "is". */ many?: boolean };
+export type Bone = { id: string; name: string; also: string[]; says: string; parts: BonePart[]; check?: Check; /** A group: "the carpals are", not "is". */ many?: boolean; /** Where the student is when it's picked up, in the model's own directions (left, up, front). From the front unless given. */ from?: [number, number, number] };
 
 type Given = Pick<Region, "id" | "name" | "file" | "tag" | "scale" | "on" | "onArm" | "over" | "wide" | "long" | "hello" | "bottom" | "note"> & { set: Bone[] };
 export function boneSet(given: Given, teaches: Level = TEACHES): Region {

@@ -32,9 +32,9 @@ export function Labels({ clear }: { /** What the names stay clear of. */ clear: 
       const seen = all.map((m, i) => ({ m, i })).filter(({ m }) => !m.hidden && !m.over), middle = seen.reduce((s, { m }) => s + m.x, 0) / (seen.length || 1);
       words.forEach((b, i) => { const on = !!all[i] && !all[i].hidden; b.style.display = on ? "" : "none"; lines[i].style.display = dots[i].style.display = on ? "" : "none"; });
       const wide = seen.map(({ m, i }) => { const b = words[i]; if (b.textContent !== m.text) b.textContent = m.text; const act = !!m.onClick; b.onclick = m.onClick ?? null; b.tabIndex = -1; b.style.pointerEvents = act ? "auto" : "none"; b.style.boxShadow = act ? "0 0 0 1.5px #ffc24a" : ""; b.style.opacity = lines[i].style.opacity = dots[i].style.opacity = m.quiet ? "0.6" : ""; b.style.zIndex = ""; return b.offsetWidth; });
-      // The half further left goes left, the rest right.
-      const order = seen.map((s, k) => ({ ...s, wide: wide[k] })).sort((a, b) => a.m.x - b.m.x), half = Math.ceil(order.length / 2), gap = small ? 22 : 30;
-      const sides = order.length === 1 ? [[], order] : [order.slice(0, half), order.slice(half)];
+      // The half further left goes left, the rest right. Round a bone, each goes to the side its place is on, as long as neither side gets crowded.
+      const order = seen.map((s, k) => ({ ...s, wide: wide[k] })).sort((a, b) => a.m.x - b.m.x), even = Math.ceil(order.length / 2), round = marks.keep, half = round && !small ? Math.min(Math.max(order.filter((s) => s.m.x < (round[0] + round[1]) / 2).length, even - 2), even + 2) : even, gap = small ? 22 : 30;
+      const sides = order.length === 1 && !(round && !small) ? [[], order] : [order.slice(0, half), order.slice(half)];
       sides.forEach((list, side) => {
         list.sort((a, b) => a.m.y - b.m.y);
         let y = -1e9;

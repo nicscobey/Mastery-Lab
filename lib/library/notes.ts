@@ -59,6 +59,16 @@ export const NOTES: Record<string, LibraryNote> = {
     use: "When you teach the skeletal system. It goes well before the lungs and the spinal cord.",
     skip: "You have a jointed skeleton for every group.",
   },
+  "dissection-skull-bones": {
+    group: "Bones",
+    topics: ["Bones of the skull", "Bone landmarks"],
+    unitWords: ["skeletal", "skeleton", "bones", "musculoskeletal", "anatomy", "joints"],
+    words: ["dissection table", "skeletal system", "bone markings", "bony landmarks", "cranium", "cranial bones", "facial bones", "sutures", "coronal suture", "sagittal suture", "squamous suture", "lambdoid suture", "foramen magnum", "occipital condyles", "mastoid process", "zygomatic arch", "ear canal", "eye socket", "orbit", "sinuses", "sinus", "forehead", "cheekbone", "jaw", "jawbone", "upper jaw", "lower jaw", "axial skeleton", "anatomy and physiology", "A&P", "lab practical"],
+    goals: ["Name the bones of the skull and face", "Find the main sutures, and say which bones they join", "Say what passes through, attaches to or rests on the key parts"],
+    mistakes: ["Thinking the skull is one bone", "Thinking the nose is made of bone all the way down"],
+    use: "When you teach the skeletal system. It goes well before the brain and the senses.",
+    skip: "You have a skull that comes apart for every group.",
+  },
   "dissection-leg-bones": {
     group: "Bones",
     topics: ["Bones of the hip, leg and foot", "Bone landmarks"],

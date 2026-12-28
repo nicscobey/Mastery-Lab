@@ -60,8 +60,9 @@ select private.lab_is_available('dissection-arm-bones') as open;
 
 `20271214200000_mastery_lab_leg_bones.sql` does the same for the hip and leg, and
 goes after it (`dissection-leg-bones`, also true).
-`20271214210000_mastery_lab_trunk_bones.sql` does it for the spine and chest, last
-(`dissection-trunk-bones`, also true).
+`20271214210000_mastery_lab_trunk_bones.sql` does it for the spine and chest
+(`dissection-trunk-bones`, also true), and `20271214220000_mastery_lab_skull_bones.sql`
+for the skull, last (`dissection-skull-bones`, also true).
 
 ## Decisions
 
@@ -78,6 +79,13 @@ goes after it (`dissection-leg-bones`, also true).
   parts of a vertebra are marked on the third lumbar one. The ribs are one group,
   with true, false and floating ribs as its parts.
 - The scan has no cartilage for ribs 8 to 10, so it's drawn. The lab says so.
+- **The skull** is a fourth set: 10 bones or pairs, 13 key parts, 2 more marked for
+  college (the styloid process, and the jaw's coronoid process). The sphenoid,
+  ethmoid, zygomatic and nasal bones have only their names. Each of the four main
+  seams belongs to one bone in the lab, though it lies between two.
+- The sinuses are inside the bone, so a patch on the front shows where they are.
+  The small bones inside the nose, the eye sockets and the back of the roof of the
+  mouth aren't shown. The lab says so.
 - A hole, such as the obturator foramen, is marked with a thin sheet across it,
   so it can be clicked.
 - "Ileum" (part of the gut) isn't taken as a misspelling of "ilium".

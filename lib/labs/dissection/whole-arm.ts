@@ -28,3 +28,7 @@ export function wholeTrunk(p: (typeof PLACED)["male"]): { at: V3; tilt: number; 
   // The two bodies differ in length by what their legs do: the top of the thigh is 104 mm higher on hers.
   return { at: [0, p.thigh.at[1] + 517, 80], tilt: 0, pitch: 0 };
 }
+/** And for the head, round the middle of the skull. */
+export function wholeHead(p: (typeof PLACED)["male"]): { at: V3; tilt: number; pitch: number } {
+  return { at: [0, p.thigh.at[1] + 915, p.thigh.at[1] > 660 ? 112 : 85], tilt: 0, pitch: 0 };
+}

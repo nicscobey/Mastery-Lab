@@ -157,6 +157,7 @@ test("recommended: about the unit being taught, else what's ready, else nothing"
 const TYPED: Record<string, string[]> = {
   "dissection-arm-bones": ["arm bones", "humerus", "scapula", "clavicle", "radius and ulna", "carpals", "bone markings", "skeletal system", "collarbone"],
   "dissection-trunk-bones": ["spine", "vertebrae", "rib cage", "sternum", "backbone", "atlas and axis", "sacrum", "floating ribs"],
+  "dissection-skull-bones": ["skull", "cranium", "sutures", "mandible", "jaw", "facial bones", "foramen magnum", "sinuses", "cheekbone"],
   "dissection-leg-bones": ["leg bones", "femur", "tibia and fibula", "pelvis", "patella", "tarsals", "kneecap", "hip bone", "calcaneus"],
   "dissection-abs": ["abs", "abdominal muscles", "core muscles", "six pack", "obliques", "rectus abdominis"],
   "dissection-arm": ["biceps", "triceps", "upper arm", "elbow", "deltoid", "opposing muscles"],
