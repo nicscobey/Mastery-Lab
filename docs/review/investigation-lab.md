@@ -37,7 +37,7 @@ Seen in pictures drawn without a graphics card, at the Low setting:
 2. **The fading sleeve** shows bottles through it, like a ghost.
 3. **The bubbles** look like solid white beads.
 4. **The flame** is a flat, sharp-edged shape, and its glow lands on the bench away from the burner.
-5. **The bulb's glow** is a hazy square of light, not a round one.
+5. **The bulb's glow** is too big and too yellow, and tints the box and the wall.
 6. **The bench is crowded:** the HCl and Na₂CO₃ bottles stand in front of the wires, and the bottle hides part of the wall outlet, so it looks like a letter.
 7. **From the start, the whole bench** has as much cupboard as bench in it, above and below.
 
