@@ -436,6 +436,58 @@
 .page-top .page-title {
   color: var(--color-navy);
 }
+/* A class's name and tabs, above every page inside it (app/ui/class-strip.tsx). It keeps its height while the class loads. */
+.class-strip {
+  position: relative;
+  z-index: 26; /* its list opens over the page's top */
+  min-height: 3.25rem;
+  padding-top: 0.4375rem;
+  color: var(--color-navy);
+  background: var(--color-weekgray);
+  /* Edge to edge, also from inside a page's column. */
+  border-image: linear-gradient(to top, var(--color-itemline) 1px, var(--color-weekgray) 1px) fill 0 / 0 / 0 100vw;
+}
+.class-strip[aria-hidden]:has(~ * [data-fills-screen]) {
+  display: none;
+}
+.class-strip-name {
+  flex: 0 1 auto;
+  min-width: 6rem;
+  max-width: 17rem;
+  padding: 0.5rem 0 0.625rem;
+  overflow: hidden;
+  font-size: 1.0625rem;
+  line-height: 1.5rem;
+  font-weight: 700;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+:is(.class-strip-name, .way-back):hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+@media (max-width: 1023px) {
+  .class-strip {
+    min-height: 3.625rem;
+    padding-bottom: 0.4375rem;
+  }
+  .class-strip-name {
+    max-width: none;
+    padding: 0;
+    align-self: center;
+  }
+}
+/* The way back: the same place, words and size on every page (app/ui/way.tsx). */
+.way-back {
+  display: flex;
+  align-items: center;
+  width: fit-content;
+  max-width: 100%;
+  min-height: 1.875rem;
+  color: var(--color-navy);
+  font-size: 0.9375rem;
+  font-weight: 600;
+}
 /* An observer's students, above the page's name and staying there (app/ui/observers/student-strip.tsx). */
 .student-strip {
   position: sticky;
@@ -467,8 +519,18 @@
 
 /* Phones sideways: one slim bar, with room for the menu button at its left. */
 @media (orientation: landscape) and (max-height: 500px) and (max-width: 1023px) {
-  body:not(:has([data-focus-page])) .page-top {
+  body:not(:has([data-focus-page])) .page-top,
+  .class-strip {
     padding-left: 2.25rem;
+  }
+  /* The menu button is beside the class's name instead. */
+  .class-strip {
+    min-height: 2.875rem;
+    padding-block: 1px;
+  }
+  body .class-strip ~ .page-top,
+  body .class-strip ~ * .page-top {
+    padding-left: 0;
   }
 }
 /* Trying scores on a Grades page: the bar that sticks, under the students if there are any. */
@@ -2597,7 +2659,7 @@ label:has(> input.sr-only:focus-visible) {
 
 /* ---- Full-width work (practice, an assessment): no left menu ---- */
 /* Nor Previous and Next under it: a student in a quiz has nowhere to wander off to. */
-body:has([data-focus-page]) :is(.app-nav, .item-steps) {
+body:has([data-focus-page]) :is(.app-nav, .class-strip, .item-steps) {
   display: none;
 }
 @media (min-width: 1024px) {

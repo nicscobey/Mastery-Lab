@@ -1,3 +1,4 @@
+import { WayBack } from "@/app/ui/way";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -7,7 +8,7 @@ import { requireAdmin } from "@/app/ui/admin-top";
 import { Card } from "@/app/ui/card";
 import { smallSecondaryButtonClass } from "@/app/ui/form-styles";
 import { LocalTime } from "@/app/ui/local-time";
-import { backLinkClass, PageSkeleton, PageTop } from "@/app/ui/page-top";
+import { PageSkeleton, PageTop } from "@/app/ui/page-top";
 import { ToastProvider } from "@/app/ui/toast";
 import { calledName, changeText, kindWord, periodList } from "@/lib/admin-people";
 import { getPerson } from "@/lib/admin-people-data";
@@ -44,9 +45,7 @@ async function PersonPage({ params }: Pick<PageProps<"/admin/people/[personId]">
   return (
     <>
       <PageTop>
-        <Link href="/admin" className={backLinkClass}>
-          ← People
-        </Link>
+        <WayBack href="/admin" label="People" />
         <h1 className="page-title wrap-anywhere">{person.name}</h1>
         <p className="text-sm text-slate-600">{kindWord({ kind: person.kind, admin: person.isAdmin, teaches: person.kind === "teacher" ? person.isTeacher : undefined })}</p>
       </PageTop>

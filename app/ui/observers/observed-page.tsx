@@ -1,8 +1,8 @@
-import Link from "next/link";
+import { WayBack } from "@/app/ui/way";
 import { notFound } from "next/navigation";
 import { RememberStudent } from "@/app/ui/observers/remember-student";
 import { StudentStrip } from "@/app/ui/observers/student-strip";
-import { PageTop, backLinkClass } from "@/app/ui/page-top";
+import { PageTop } from "@/app/ui/page-top";
 import { requireUser } from "@/lib/auth";
 import { isUuid } from "@/lib/classes";
 import { getFamilyStudent, getLinkedStudents, type FamilyStudentView } from "@/lib/family";
@@ -25,9 +25,7 @@ export async function ObservedSubPage({ studentId, page, title, say, children }:
       <RememberStudent id={studentId} />
       <StudentStrip students={students} current={studentId} page={page} />
       <PageTop>
-        <Link href={observedPath(studentId)} className={backLinkClass}>
-          ← {view.name}
-        </Link>
+        <WayBack href={observedPath(studentId)} label={view.name} />
         <h1 className="page-title">{title(view)}</h1>
         <p className="mt-1 text-sm text-slate-600">{say}</p>
       </PageTop>

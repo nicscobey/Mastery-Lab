@@ -1,11 +1,12 @@
+import { FamilyClassStrip } from "@/app/ui/family-class";
+import { WayBack } from "@/app/ui/way";
 import "katex/dist/katex.min.css";
 import type { Metadata } from "next";
-import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { FileView } from "@/app/ui/file-view";
 import { StudentStrip } from "@/app/ui/observers/student-strip";
-import { PageTop, PageSkeleton, backLinkClass } from "@/app/ui/page-top";
+import { PageTop, PageSkeleton } from "@/app/ui/page-top";
 import { PrintNow } from "@/app/ui/print-now";
 import { RichContent } from "@/app/ui/rich-content";
 import { requireUser } from "@/lib/auth";
@@ -37,10 +38,9 @@ async function Reading({ studentId, courseId, kind, itemId }: { studentId: strin
   return (
     <article data-testid="family-reading">
       <StudentStrip students={students} current={studentId} />
+      <FamilyClassStrip studentId={studentId} courseId={courseId} overview={overview} />
       <PageTop>
-        <Link href={familyClassPath(studentId, courseId)} className={`${backLinkClass} print:hidden`}>
-          ← {overview.name}
-        </Link>
+        <WayBack href={familyClassPath(studentId, courseId)} label="Overview" />
         <div className="flex flex-wrap items-start justify-between gap-3">
           <h1 className="page-title">{r.title}</h1>
           {kind === "resource" && (

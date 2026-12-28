@@ -77,7 +77,7 @@ test.describe("student", () => {
 
   test("Unit work: the current unit open with skill chips, other units closed", async ({ page }) => {
     await page.goto(`${cls}/work`);
-    await expect(page.getByRole("heading", { level: 1 })).toHaveText(alg.name);
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText("Unit work");
     await expect(page.getByText("Period 4 · Now: Unit 2: Functions")).toBeVisible();
     const tabs = page.getByRole("navigation", { name: "Class" });
     await expect(tabs.getByRole("link", { name: "Unit work" })).toHaveAttribute("aria-current", "page");

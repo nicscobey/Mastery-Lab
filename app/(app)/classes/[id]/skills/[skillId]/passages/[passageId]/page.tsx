@@ -1,6 +1,6 @@
+import { WayBack } from "@/app/ui/way";
 import { PageTop, PageSkeleton } from "@/app/ui/page-top";
 import type { Metadata } from "next";
-import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { Suspense } from "react";
 import { ActionButton } from "@/app/ui/action-button";
@@ -48,10 +48,8 @@ async function EditPassage({ courseId, skillId, passageId }: { courseId: string;
   return (
     <>
       <PageTop>
-        <Link href={skillPath(courseId, objective.id)} className="text-sm font-medium text-slate-600 hover:text-slate-900">
-          &larr; {objective.title}
-        </Link>
-        <h1 className="mt-1 page-title">Edit passage</h1>
+        <WayBack href={skillPath(courseId, objective.id)} label={objective.title} />
+        <h1 className="page-title">Edit passage</h1>
         <p className="mt-1 text-sm text-slate-600">
           {questions === 1 ? "1 question is about this passage." : `${questions} questions are about this passage.`}
           {passage.earlier && " This is an earlier version, kept for the answers students already gave."}

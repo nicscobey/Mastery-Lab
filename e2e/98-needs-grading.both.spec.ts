@@ -87,6 +87,7 @@ test("3. on a phone nothing runs off the side; once all is graded it says so and
     await page.goto(path);
     await expect(list(page)).toContainText("Nothing to grade right now.");
   }
+  await page.getByTestId("class-strip").filter({ visible: true }).locator("summary").click();
   await expect(gradesTab(page)).toHaveAccessibleName("Grades");
 });
 

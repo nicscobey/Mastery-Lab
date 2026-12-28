@@ -270,7 +270,7 @@ async function AssessmentBuilder({ courseId, testId, tab: tabParam, isNew }: { c
         courseId={courseId}
         testId={test.id}
         breadcrumb={
-          <ClassCrumbs content={content} unitId={placed.unitId} item={{ id: page.activityId, refId: test.id, kind: "test", title: settings.title }} archived={test.archived} here="Assessment" />
+          <ClassCrumbs content={content} unitId={placed.unitId} item={{ id: page.activityId, refId: test.id, kind: "test", title: settings.title }} archived={test.archived} />
         }
         title={settings.title}
         assigned={assignedCount}

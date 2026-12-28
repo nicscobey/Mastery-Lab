@@ -1,9 +1,9 @@
+import { WayBack } from "@/app/ui/way";
 import type { Metadata } from "next";
-import Link from "next/link";
 import { Suspense } from "react";
 import { AdminSemestersSection } from "@/app/ui/admin-semesters";
 import { requireAdmin } from "@/app/ui/admin-top";
-import { PageSkeleton, PageTop, backLinkClass } from "@/app/ui/page-top";
+import { PageSkeleton, PageTop } from "@/app/ui/page-top";
 import { getAdminGrading } from "@/lib/letters-data";
 import { formatSchoolYear, normalizeSchoolYear } from "@/lib/school-year";
 import { getYearClasses } from "@/lib/school-years-data";
@@ -29,9 +29,7 @@ async function Dates({ asked }: { asked: string | null }) {
   return (
     <>
       <PageTop>
-        <Link href="/admin/years" className={backLinkClass}>
-          ← School years
-        </Link>
+        <WayBack href="/admin/years" label="School years" />
         <h1 className="page-title">Dates for {formatSchoolYear(terms.schoolYear)}</h1>
       </PageTop>
       <div className="max-w-4xl">

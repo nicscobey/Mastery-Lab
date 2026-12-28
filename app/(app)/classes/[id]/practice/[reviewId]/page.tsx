@@ -150,7 +150,7 @@ async function Practice({ courseId, reviewId, tab: tabParam, isNew, added }: { c
         courseId={courseId}
         reviewId={review.id}
         breadcrumb={
-          <ClassCrumbs content={content} unitId={review.unitId} item={review.activityId ? { id: review.activityId, refId: review.id, kind: "practice", title: settings.title } : undefined} archived={review.archived} here="Practice" />
+          <ClassCrumbs content={content} unitId={review.unitId} item={review.activityId ? { id: review.activityId, refId: review.id, kind: "practice", title: settings.title } : undefined} archived={review.archived} />
         }
         title={settings.title}
         assigned={assignedCount}

@@ -1,10 +1,10 @@
 "use client";
 
+import { WayBack } from "@/app/ui/way";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Card } from "@/app/ui/card";
 import { primaryButtonClass, secondaryButtonClass } from "@/app/ui/form-styles";
-import { backLinkClass } from "@/app/ui/page-top";
 import { ToastProvider } from "@/app/ui/toast";
 import type { LibraryItem } from "@/lib/library/kinds";
 import type { LibraryClass } from "@/lib/library/place";
@@ -21,9 +21,7 @@ export const LibraryFrame = ({ children }: { children: React.ReactNode }) => <To
 export function BackToLibrary() {
   const query = useSearchParams().toString();
   return (
-    <Link href={query ? `/library?${query}` : "/library"} className={backLinkClass}>
-      &larr; Library
-    </Link>
+    <WayBack href={query ? `/library?${query}` : "/library"} label="Library" />
   );
 }
 

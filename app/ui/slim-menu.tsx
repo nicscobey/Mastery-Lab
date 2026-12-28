@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useId, useRef, useState } from "react";
 import { ToGradeCount, useToGrade } from "@/app/ui/to-grade-count";
+import { useClassHere } from "@/app/ui/way";
 
 // The lists that open beside the slim menu on computers (docs/ux-principles.md
 // §11): a teacher's or student's classes, and the person's own menu. They open
@@ -11,15 +12,18 @@ import { ToGradeCount, useToGrade } from "@/app/ui/to-grade-count";
 // a choice.
 
 /** A button in the slim menu and the list it opens: level with the button (or at the bottom), always wholly on the screen. */
-function SideList({
+export function SideList({
   from,
   button: { className, children: words, ...rest },
   testId,
+  onlyOpen = false,
   children,
 }: {
   from: "top" | "bottom";
   button: { className: string; children: React.ReactNode; title?: string; "aria-current"?: "true"; "data-tour": string };
   testId: string;
+  /** Its rows are in the page only while it's open. */
+  onlyOpen?: boolean;
   children: React.ReactNode;
 }) {
   const box = useRef<HTMLDivElement>(null);
@@ -87,13 +91,13 @@ function SideList({
           if ((e.target as HTMLElement).closest("a")) setOpen(false);
         }}
       >
-        {children}
+        {(open || !onlyOpen) && children}
       </div>
     </div>
   );
 }
 
-const rowClass = "flex min-h-11 items-center border-l-4 py-1.5 pr-4 pl-3.5 text-sm hover:bg-gray";
+export const rowClass = "flex min-h-11 items-center border-l-4 py-1.5 pr-4 pl-3.5 text-sm hover:bg-gray";
 
 /** My Classes: a button that opens the classes beside the menu. */
 export function ClassesButton({
@@ -114,6 +118,7 @@ export function ClassesButton({
   children: React.ReactNode;
 }) {
   const pathname = usePathname();
+  const classHere = useClassHere();
   const toGrade = useToGrade(Object.fromEntries(classes.map((c) => [c.id, c.toGrade ?? 0])));
   return (
     <SideList
@@ -125,7 +130,7 @@ export function ClassesButton({
       <ul aria-label={listLabel} className="py-1.5">
         {classes.map((c) => {
           const href = `/classes/${c.id}`;
-          const here = pathname === href || pathname.startsWith(`${href}/`);
+          const here = c.id === classHere || pathname === href || pathname.startsWith(`${href}/`);
           return (
             <li key={c.id}>
               <Link

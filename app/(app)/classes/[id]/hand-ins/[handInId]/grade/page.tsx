@@ -11,6 +11,7 @@ import { requireClassTeacher } from "@/lib/class-access";
 import { isUuid } from "@/lib/classes";
 import { entryOf, firstToGrade } from "@/lib/grader";
 import { loadGraderItem, loadGraderSetup, loadGraderSetupAll, loadGraderStudent, loadSavedComments } from "@/lib/grader-data";
+import { getOwnCourses } from "@/lib/own-courses";
 import { ALL_PERIODS, handInPath } from "@/lib/paths";
 import { createClient } from "@/lib/supabase/server";
 
@@ -33,7 +34,7 @@ export default function GradePage({ params, searchParams }: PageProps<"/classes/
     }),
   );
   return (
-    <main className="w-full">
+    <main data-fills-screen className="w-full">
       <WarmPdf
         first={work.then(
           ({ first }) => (first?.pdfUrl ? { versionId: first.version.id, url: first.pdfUrl } : null),
@@ -55,17 +56,18 @@ async function loadWork({ courseId, handInId, period, student, version }: { cour
   // Asked for while the sign-in is checked, and only used after it.
   const found = loadGraderItem(supabase, courseId, handInId);
   found.catch(() => {});
-  await requireClassTeacher(courseId, "see");
+  const { teacherId } = await requireClassTeacher(courseId, "see");
   const item = await found;
   const chosen = item?.periods.find((p) => p.periodId === period) ?? item?.periods[0];
   if (!item || !chosen) notFound();
 
-  const [setup, saved, jar, together, notes] = await Promise.all([
+  const [setup, saved, jar, together, notes, courses] = await Promise.all([
     period === ALL_PERIODS && item.periods.length > 1 ? loadGraderSetupAll(supabase, item) : loadGraderSetup(supabase, item.handIn, chosen),
     loadSavedComments(supabase),
     cookies(),
     getTogether(courseId),
     getGradingNotes(courseId),
+    getOwnCourses(teacherId),
   ]);
   const open = together && !student ? await sayGrading(item.activityId, null) : {};
   const who =
@@ -75,6 +77,7 @@ async function loadWork({ courseId, handInId, period, student, version }: { cour
   return {
     courseId,
     activityId: item.activityId,
+    className: courses.data?.find((c) => c.id === courseId)?.name ?? "",
     resultsHref: handInPath(courseId, handInId, "results"),
     setup,
     first,

@@ -1,3 +1,4 @@
+import { WayBack } from "@/app/ui/way";
 import { PageTop, PageSkeleton } from "@/app/ui/page-top";
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -8,7 +9,7 @@ import { LocalTime } from "@/app/ui/local-time";
 import { StatusBadge } from "@/app/ui/student-class-list";
 import { getActivityLog } from "@/lib/activity";
 import { requireClassTeacher } from "@/lib/class-access";
-import { classPath, practicePath, practicePeriodPath, practiceStudentPath, studentPath } from "@/lib/paths";
+import { practicePeriodPath, practiceStudentPath, studentPath } from "@/lib/paths";
 import { findClassAssignment, getAssignment, practiceClassOf } from "@/lib/reviews";
 import { createClient } from "@/lib/supabase/server";
 import { isUuid } from "@/lib/classes";
@@ -73,22 +74,12 @@ async function Activity({
   return (
     <>
       <PageTop>
-        <nav aria-label="Breadcrumb" className="flex flex-wrap items-center gap-1.5 text-sm text-slate-600">
-          <Link href={classPath(courseId)} className="font-medium hover:text-slate-900">
-            {assignment.className}
-          </Link>
-          <span aria-hidden>/</span>
-          <Link href={practicePath(courseId, reviewId)} className="font-medium hover:text-slate-900">
-            {assignment.reviewTitle}
-          </Link>
-          <span aria-hidden>/</span>
-          <Link href={practicePeriodPath(courseId, reviewId, classId)} className="font-medium hover:text-slate-900">
-            {assignment.classSection ?? assignment.className}
-          </Link>
-        </nav>
-        <h1 className="mt-1 page-title">{student.display_name}</h1>
+        <WayBack href={practicePeriodPath(courseId, reviewId, classId)} label={<>{assignment.reviewTitle} · {assignment.classSection ?? assignment.className}</>} />
+        <h1 className="page-title">
+          {student.display_name}&rsquo;s answers: {assignment.reviewTitle}
+        </h1>
         <p className="mt-1 text-slate-600">
-          Activity log for {assignment.reviewTitle} in {className} · times are from the server&rsquo;s clock, shown in your time zone
+          Every answer in {className} · times are from the server&rsquo;s clock, shown in your time zone
         </p>
         <p className="mt-1 text-sm">
           <Link href={studentPath(courseId, studentId)} className="font-medium text-brand-700 hover:text-brand-800">

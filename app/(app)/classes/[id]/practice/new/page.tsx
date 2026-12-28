@@ -1,3 +1,5 @@
+import { classUnitsPath } from "@/lib/paths";
+import { WayBack } from "@/app/ui/way";
 import { PageTop } from "@/app/ui/page-top";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
@@ -17,6 +19,11 @@ export default function NewPracticePage({ params, searchParams }: PageProps<"/cl
   return (
     <main className="mx-auto max-w-5xl px-4 pb-8 sm:px-6 lg:px-10 lg:pb-10">
       <PageTop>
+        <Suspense fallback={<div className="way-back" />}>
+          {params.then(({ id }) => (
+            <WayBack href={classUnitsPath(id)} label="Units" />
+          ))}
+        </Suspense>
         <h1 className="page-title">New practice</h1>
       </PageTop>
       <Suspense fallback={<p className="text-sm text-slate-600">Making a draft…</p>}>

@@ -28,6 +28,15 @@ Each has a recommended answer in the place named.
 10. ~~Density lab, percent error~~ **Answered Dec 25: yes, under 1 %.**
     Built on `claude/project-thread-lnge41` (below).
 
+# Finding your way (Dec 28, 2026): not live
+
+Branch `claude/wayfinding`, on `claude/library-test-drafts`. How it works:
+`docs/wayfinding-design.md`. Review and hand test: `docs/review/wayfinding.md`. No migration.
+
+- A class's tabs are on every page in it, and one link goes back to the page you came from,
+  where you were on it.
+- Headings, browser tabs and the menu agree, and the menu has a Recent list.
+
 # Test drafts in the library (Dec 28, 2026): not live
 
 Branch `claude/library-test-drafts`, on `claude/live-site-fixes-7`. Review and hand

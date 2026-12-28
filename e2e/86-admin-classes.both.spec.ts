@@ -155,7 +155,7 @@ test("3. moving a class: Undo, then for good, and everyone sees it", async ({ pa
   test.setTimeout(180_000);
   const rivera = await another(browser, f.teacherEmail);
   await rivera.goto(`/classes/${courseId}`);
-  await expect(rivera.getByRole("heading", { level: 1 }).first()).toContainText(f.courseName);
+  await expect(rivera.getByTestId("class-strip").filter({ visible: true })).toContainText(f.courseName);
 
   await signIn(page, f.admin.email);
   await findClass(page);
@@ -202,7 +202,7 @@ test("3. moving a class: Undo, then for good, and everyone sees it", async ({ pa
   await expect(panel).toHaveCount(0);
   await him.getByTestId("toast").getByRole("button", { name: "Undo" }).click();
   await panel.getByRole("link", { name: `Open ${f.courseName}` }).click();
-  await expect(him.getByRole("heading", { level: 1 }).first()).toContainText(f.courseName);
+  await expect(him.getByTestId("class-strip").filter({ visible: true })).toContainText(f.courseName);
   await him.goto(`/classes/${courseId}/grades`);
   await expect(him.getByText("Kim Park").first()).toBeVisible();
   await him.context().close();

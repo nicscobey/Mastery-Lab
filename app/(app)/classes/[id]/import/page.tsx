@@ -1,3 +1,4 @@
+import { WayBack } from "@/app/ui/way";
 import { PageTop, PageSkeleton } from "@/app/ui/page-top";
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -82,10 +83,8 @@ async function CourseImport({ courseId, report }: { courseId: string; report: st
   return (
     <>
       <PageTop tabs={!asked}>
-        <Link href={classUnitsPath(courseId)} className="text-sm font-medium text-slate-600 hover:text-slate-900">
-          &larr; {content.course.name}
-        </Link>
-        <h1 className="mt-1 page-title">
+        <WayBack href={classUnitsPath(courseId)} label="Units" />
+        <h1 className="page-title">
           {asked ? "Import report" : "Import a Canvas course"}
         </h1>
         {!asked && (

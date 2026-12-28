@@ -1,7 +1,7 @@
+import { WayBack } from "@/app/ui/way";
 import { getGradingNotes } from "@/lib/student-notes-data";
 import { getTogether } from "@/lib/grading-together-data";
 import type { Metadata } from "next";
-import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { ClassSkeleton } from "@/app/ui/class-header";
@@ -9,7 +9,7 @@ import { GradeAnswers } from "@/app/ui/grade-answers";
 import { PageTop } from "@/app/ui/page-top";
 import { requireClassTeacher } from "@/lib/class-access";
 import { getClassWork } from "@/lib/class-content";
-import { ALL_PERIODS, classPath, testPath, testResultsPath } from "@/lib/paths";
+import { ALL_PERIODS, testPath, testResultsPath } from "@/lib/paths";
 import { getGrading, getGradingAll } from "@/lib/test-grading-data";
 
 export const metadata: Metadata = {
@@ -45,26 +45,8 @@ async function Grade({ courseId, testId, periodId, student }: { courseId: string
   return (
     <>
       <PageTop>
-        <nav aria-label="Breadcrumb" className="flex flex-wrap items-center gap-1.5 text-sm text-slate-600">
-          <Link href={classPath(courseId)} className="font-medium hover:text-slate-900">
-            {content.course.name}
-          </Link>
-          <span aria-hidden>/</span>
-          <Link href={testPath(courseId, testId)} className="font-medium hover:text-slate-900">
-            {grading.test.title}
-          </Link>
-          <span aria-hidden>/</span>
-          {all ? (
-            <span>{grading.periodLabel}</span>
-          ) : (
-            <Link href={testResultsPath(courseId, testId, periodId)} className="font-medium hover:text-slate-900">
-              {grading.periodLabel}
-            </Link>
-          )}
-          <span aria-hidden>/</span>
-          <span className="text-slate-900">Grade answers</span>
-        </nav>
-        <h1 className="page-title mt-4">
+        <WayBack href={all ? testPath(courseId, testId) : testResultsPath(courseId, testId, periodId)} label={all ? grading.test.title : <>{grading.test.title}: {grading.periodLabel}</>} />
+        <h1 className="page-title">
           Grade answers: {grading.test.title}, {all ? "all periods" : grading.periodLabel}
         </h1>
       </PageTop>

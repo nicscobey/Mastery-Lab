@@ -117,11 +117,10 @@ test.describe("teacher pages", () => {
     await expect(row.getByRole("link", { name: "Moles practice" })).toHaveAttribute("href", new RegExp(`^${moles}`));
   });
 
-  test("practice page: breadcrumb, period rows, Open, Try it and Exit", async ({ page }) => {
+  test("practice page: way back, period rows, Open, Try it and Exit", async ({ page }) => {
     await page.goto(moles);
-    const crumbs = page.getByRole("navigation", { name: "Breadcrumb" });
-    await expect(crumbs.getByRole("link", { name: chem.name })).toHaveAttribute("href", cls);
-    await expect(crumbs.getByRole("link", { name: "Units" })).toHaveAttribute("href", `${cls}/units`);
+    await expect(page.getByTestId("way-back")).toHaveText("← Units");
+    await expect(page.getByTestId("way-back")).toHaveAttribute("href", `${cls}/units`);
     await expect(unitChosen(page)).toHaveText("Unit 2: Moles");
     await expect(page.getByRole("heading", { level: 1 })).toHaveText("Moles practice");
     // Assigned: Periods & progress first, then the dates by period.
@@ -142,14 +141,13 @@ test.describe("teacher pages", () => {
     await expect(page).toHaveURL(moles);
   });
 
-  test("practice in a period: breadcrumb, student log, preview returns there", async ({ page }) => {
+  test("practice in a period: way back, student log, preview returns there", async ({ page }) => {
     const period = `${moles}/periods/${p2.id}`;
     await page.goto(period);
     await settled(page);
-    const crumbs = page.getByRole("navigation", { name: "Breadcrumb" });
-    await expect(crumbs.getByRole("link", { name: "Moles practice" })).toHaveAttribute("href", moles);
-    await expect(crumbs.getByRole("link", { name: "Unit 2: Moles" })).toBeVisible();
-    await expect(crumbs).toContainText("Period 2");
+    await expect(page.getByTestId("way-back")).toHaveText("← Moles practice");
+    await expect(page.getByTestId("way-back")).toHaveAttribute("href", moles);
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText("Moles practice: Period 2");
     await expect(page.getByRole("link", { name: /Period 3/ }).filter({ visible: true }).first()).toHaveAttribute(
       "href",
       `${moles}/periods/${p3.id}`,
@@ -158,10 +156,7 @@ test.describe("teacher pages", () => {
 
     await page.getByTestId("student-progress-row").first().getByRole("link").click();
     await expect(page).toHaveURL(new RegExp(`${period}/students/[0-9a-f-]{36}$`));
-    await expect(page.getByRole("navigation", { name: "Breadcrumb" }).getByRole("link", { name: "Period 2" })).toHaveAttribute(
-      "href",
-      period,
-    );
+    await expect(page.getByTestId("way-back").filter({ visible: true })).toHaveAttribute("href", period);
 
     await page.goto(period);
     await page.getByRole("link", { name: "Preview as a student" }).click();

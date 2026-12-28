@@ -2,16 +2,16 @@ import Link from "next/link";
 import { DetailsCaret } from "@/app/ui/caret";
 import { LockIcon } from "@/app/ui/closed-class";
 import { LocalTime } from "@/app/ui/local-time";
-import { PagePicker, PageTabs } from "@/app/ui/page-tabs";
-import { PageTop, backLinkClass } from "@/app/ui/page-top";
+import { PageTop } from "@/app/ui/page-top";
 import { GradeLines } from "@/app/ui/past-classes";
 import { PrintPage } from "@/app/ui/print-page";
 import { RichContent } from "@/app/ui/rich-content";
-import { SkillChip, assignmentAction, studentSkillsPath, workLine } from "@/app/ui/student-work";
+import { SkillChip, assignmentAction, workLine } from "@/app/ui/student-work";
+import { WayBack } from "@/app/ui/way";
 import { gradeText } from "@/lib/class-grade";
 import type { LookBack } from "@/lib/class-grade-data";
 import { things } from "@/lib/class-copy";
-import { classGradesPath, classSyllabusPath, classWorkPath, studentResourcePath } from "@/lib/paths";
+import { classGradesPath, studentResourcePath } from "@/lib/paths";
 import { formatSchoolYear } from "@/lib/school-year";
 import type { EndedClass, StudentAssignment, StudentCourse } from "@/lib/student-pages-data";
 import { unitGroups, type UnitGroup } from "@/lib/student-units";
@@ -37,28 +37,21 @@ export function EndedNote({ ended, text }: { ended: EndedClass; text: string }) 
   );
 }
 
-export function EndedClassHeader({ course, ended, tab }: { course: StudentCourse; ended: EndedClass; tab: string }) {
-  const tabs = [
-    { id: "work", label: "Unit work", href: classWorkPath(course.id) },
-    ...(course.skills.length > 0 || tab === "skills" ? [{ id: "skills", label: "My skills", href: studentSkillsPath(course.id) }] : []),
-    { id: "grades", label: "Grades", href: classGradesPath(course.id) },
-    ...(course.hasSyllabus || tab === "syllabus" ? [{ id: "syllabus", label: "Syllabus", href: classSyllabusPath(course.id) }] : []),
-  ];
+export function EndedClassHeader({ course, ended, title }: { course: StudentCourse; ended: EndedClass; title: string }) {
   return (
     <>
-      <PageTop tabs>
-        <Link href="/classes" className={`${backLinkClass} sideways:hidden print:hidden`}>
-          ← Classes
-        </Link>
+      <PageTop>
+        <WayBack href="/classes" label="Classes" />
         <div className="flex items-start justify-between gap-4 sideways:min-h-11 sideways:items-center sideways:pb-1">
           <div className="flex min-w-0 flex-wrap items-baseline gap-x-4 gap-y-1">
-            <h1 className="page-title min-w-0 sideways:truncate">{course.name}</h1>
-            <p className="text-sm text-slate-600 sideways:hidden">{[formatSchoolYear(ended.schoolYear), ended.teacher, course.periodLabel].filter(Boolean).join(" · ")}</p>
+            <h1 className="page-title min-w-0 sideways:truncate">{title}</h1>
+            <p className="text-sm text-slate-600 sideways:hidden">
+              <span className="hidden print:inline">{course.name} · </span>
+              {[formatSchoolYear(ended.schoolYear), ended.teacher, course.periodLabel].filter(Boolean).join(" · ")}
+            </p>
           </div>
-          <PagePicker tabs={tabs} current={tab} label="Class" />
           <PrintPage />
         </div>
-        <PageTabs tabs={tabs} current={tab} label="Class" shared />
       </PageTop>
       <div className="mb-4">
         <EndedNote ended={ended} text="Everything you did is here to look back at. You can’t hand in or retake anything." />
