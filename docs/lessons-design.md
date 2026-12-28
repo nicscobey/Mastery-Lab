@@ -57,7 +57,8 @@ load only when a lesson opens.
 - A reload while explaining comes back to the explanation (`?attempt=`).
 - "Try six new questions" (`?new=1`) starts a new attempt at the six.
   `&from=start` does the whole lesson again. The first attempt never changes.
-- Practice from the score page isn't scored: `?attempt=&practice=<skill>`.
+- Practice from the score page isn't scored: `?attempt=&practice=<skill>`. Any `?attempt=` must be
+  the student's own at that lesson, or it goes to the lesson's page.
 - Time is the gaps between saves, leaving out any over five minutes.
 
 ## Grades

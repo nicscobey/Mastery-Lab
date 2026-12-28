@@ -188,6 +188,15 @@ test.describe("student", () => {
     await settled(page);
     await noMasterWord(page);
     await shot(page, "61-lesson-score");
+    // Practicing a missed skill opens for them, and for nobody else with the same address.
+    const link = (await page.getByTestId("lesson-practice").getAttribute("href"))!;
+    await page.getByTestId("lesson-practice").click();
+    await expect(page).toHaveURL(/practice=/);
+    await expect(s.locator("button.main").first()).toBeVisible();
+    const another = await (await page.context().browser()!.newContext({ storageState: authFile("lena") })).newPage();
+    await another.goto(new URL(link, page.url()).href);
+    await expect(another).toHaveURL(/\/labs\/lesson-mole-ratios(\?|$)/);
+    await another.context().close();
   });
 });
 

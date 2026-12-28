@@ -7,9 +7,9 @@ import { LessonPlayer, type LessonRun } from "@/app/ui/lessons/lesson-player";
 import { DensityLoader } from "@/app/ui/labs/density/density-loader";
 import { TitrationLoader } from "@/app/ui/labs/titration/titration-loader";
 import { labAccess, type LabAccess } from "@/lib/labs/access";
-import { isAssigned } from "@/lib/labs/assigned";
+import { requireUser } from "@/lib/auth";
+import { isAssigned, isOwnAttempt } from "@/lib/labs/assigned";
 import { isFirstVersion } from "@/lib/labs/first-versions";
-import { isUuid } from "@/lib/classes";
 import { getLesson } from "@/lib/lessons/catalog";
 import { getLab, labPageHref } from "@/lib/labs/registry";
 
@@ -83,7 +83,10 @@ async function lessonRun(lessonId: string, query: Record<string, string | string
   const one = (name: string) => (typeof query[name] === "string" ? query[name] : null);
   const assignment = one("assignment");
   const attempt = one("attempt");
-  if (attempt && isUuid(attempt)) {
+  if (attempt) {
+    const user = await requireUser();
+    // Theirs, at this lesson: a made-up one doesn't open it.
+    if (!(await isOwnAttempt(lessonId, attempt, user.id))) redirect(labPageHref(lessonId, null));
     const practice = one("practice");
     return practice ? { kind: "practice", skill: practice, attemptId: attempt, practiced: one("practiced") ?? "" } : { kind: "explain", attemptId: attempt };
   }

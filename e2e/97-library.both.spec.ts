@@ -486,6 +486,18 @@ test("9. students, observers and admins who don't teach can't get to it", async 
       await expect(p.getByRole("searchbox", { name: "Search the library" })).toHaveCount(0);
     }
     await expect(p.getByRole("link", { name: "Library", exact: true })).toHaveCount(0);
+    if (email !== f.admin.email) {
+      expect((await p.request.get("/api/find?q=titration")).status()).toBe(404);
+      // A lesson or lab nobody assigned them: its page says so, and it doesn't open, also with a made-up attempt.
+      const made = "00000000-0000-4000-8000-000000000000";
+      for (const more of ["", "&preview=1", `&assignment=${made}`, `&attempt=${made}`, `&attempt=${made}&practice=ratio`]) {
+        await p.goto(`/labs/lesson-mole-ratios/lab?mode=guided${more}`);
+        await expect(p, `${email} with ${more}`).toHaveURL(/\/labs\/lesson-mole-ratios(\?|$)/);
+        await expect(p.getByTestId("lab-not-assigned")).toBeVisible();
+      }
+      await p.goto("/labs/titration/lab?mode=free&preview=1");
+      await expect(p.getByTestId("lab-not-assigned")).toBeVisible();
+    }
     await p.context().close();
   }
   // The teacher as the Test student.
