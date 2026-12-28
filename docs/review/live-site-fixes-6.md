@@ -1,6 +1,6 @@
 # Two small fixes from the live site (Dec 27, 2026)
 
-**Not live.** Branch `claude/live-site-fixes-6`, on main (cc63a395). No migration, no
+**Live since Dec 27, `853e00e1`.** Branch `claude/live-site-fixes-6`, on main (cc63a395). No migration, no
 scoring change.
 
 1. **Materials: archiving a practice together with its skills.** A skill listed above the

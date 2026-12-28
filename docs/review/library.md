@@ -56,7 +56,7 @@ Hand test:
 
 ## Short checks with each lesson
 
-**Not live. It waits for Nic to read the ten questions, and then for a yes to go live.**
+**Live since Dec 27, `853e00e1`, with the ten questions Nic read.**
 
 Branch `claude/library-checks`, on `claude/library-undo-message` (`4b8f8ca4`, on main
 `cc63a395`), so it holds that fix too. How: `docs/library-design.md` §7.
