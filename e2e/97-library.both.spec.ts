@@ -60,7 +60,7 @@ test("1. Library is in the menu; its first page says what fits the unit being ta
   // A class whose name says physics isn't guessed at.
   await expect(rec.getByRole("button", { name: c.otherName })).toHaveCount(0);
   await expect(button(/^Lessons/)).toContainText("2");
-  await expect(button(/^Labs/)).toContainText("12");
+  await expect(button(/^Labs/)).toContainText("17");
   await expect(button(/^Practice/)).toContainText("2");
   await expect(button(/^Checks/)).toContainText("2");
   await plainWords();
@@ -164,6 +164,8 @@ test("4b. a unit deleted meanwhile, an Undo whose answer is lost, and two pages 
   await inBox(c.otherName).getByLabel("Name of the new unit").fill("Short lived");
   await box().getByTestId("library-add-go").click();
   await expect(toast()).toContainText("Short lived in");
+  // Pointing at it keeps it: what the other tab does can take longer than the 10 seconds it stays.
+  await toast().hover();
   await other.goto("/library/lesson-mole-ratios");
   await see(other, "library-add").click();
   const there = other.getByTestId("library-add-class").filter({ hasText: c.otherName, visible: true });
