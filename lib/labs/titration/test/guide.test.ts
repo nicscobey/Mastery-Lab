@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { TrialData } from "../attempt";
-import { BRIEFING_STEP, advance, atEndpoint, currentLine, currentTask, enqueue, observe, resolve, restartAt, startGuide, type GuideState, type LabSnapshot, type Script } from "../guide";
+import { BRIEFING_STEP, advance, atEndpoint, currentLine, currentTask, enqueue, observe, openAt, resolve, restartAt, startGuide, type GuideState, type LabSnapshot, type Script } from "../guide";
 import { indicatorColor } from "../indicators";
 import { flaskPH } from "../ph";
 import { LOOK_STEP, RECORD_STEP, SALTY_SCRIPT, STOPCOCK_NOT_YET, STOPCOCK_TRIAL_DONE, restartStep, restarted, stopcockReply } from "../salty-script";
@@ -606,4 +606,18 @@ test("salty script: the endpoint is the drop that turns the flask pink, for ever
       assert.equal(pink, drops > 0);
     }
   }
+});
+
+test("salty script: back after the pour, he doesn't ask for it again, and the final reading isn't a mistake", () => {
+  const index = SALTY_SCRIPT.steps.findIndex((st) => st.id === "titrate-1");
+  const row = { trial: 1, indicator: "phenolphthalein" as const, initialReadingML: 0.5, finalReadingML: null, rough: true };
+  const poured: LabSnapshot = { ...base, goggles: true, indicator: "phenolphthalein", landedML: 24.5, readingML: 25, trials: [row] };
+  const g = openAt(SALTY_SCRIPT, index, [], poured);
+  assert.equal(g.phase, "then");
+  assert.match(resolve(currentLine(SALTY_SCRIPT, g)!.text, poured), /There's the pink/);
+  // The reading typed while he's still on that line.
+  const read = observe(SALTY_SCRIPT, g, { ...poured, trials: [{ ...row, finalReadingML: 25 }] }, poured);
+  assert.ok(!read.fired.includes("final-too-soon-1"));
+  // Not poured yet: from the step's first line, as before.
+  assert.equal(openAt(SALTY_SCRIPT, index, [], { ...poured, landedML: 0, readingML: 0.5 }).phase, "say");
 });

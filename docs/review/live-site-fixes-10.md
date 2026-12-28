@@ -26,6 +26,11 @@ Smaller:
 7. **A lesson left partway** still said "Start the lesson" on its page until a reload.
 8. **"Clear answer" in a quiz** pushed everything below it down when it appeared. Its place is
    now kept.
+9. **Titration, back after a finished pour:** Salty asked for the pour again, and called a right
+   final reading a mistake. He now carries on from what comes after it.
+10. **Late work in a class with no late policy** showed 0% on the student's Grades page with no
+    reason. The row now says "You got 97.5%. Late work counts as 0 here until your teacher
+    decides." Observers see it too. No grade changes.
 
 Left alone: if the lab can't reach the server at the moment it's opened, it still runs unsaved,
 with a note saying so (`docs/lab-attempts-design.md`).
@@ -33,7 +38,7 @@ with a note saying so (`docs/lab-attempts-design.md`).
 ## Checked
 
 `e2e/85-lab-saves.spec.ts` (new), `lib/test/attempt-sync.test.ts` (new), and a test in
-`lib/labs/titration/test/guide.test.ts` that goes through every possible unknown.
+`lib/labs/titration/test/guide.test.ts` that goes through every possible unknown, with two for coming back after the pour and for late work.
 
 ## Hand test
 

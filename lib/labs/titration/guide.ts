@@ -20,7 +20,7 @@ import type { TrialData } from "./attempt";
 import type * as Core from "@/lib/labs/core/guide";
 export type { Mood, Gesture } from "@/lib/labs/core/guide";
 import { startGuide as startCore } from "@/lib/labs/core/guide";
-export { BRIEFING_STEP, briefingStep, currentLine, currentTask, resolve, advance, observe, enqueue, restartAt } from "@/lib/labs/core/guide";
+export { BRIEFING_STEP, briefingStep, currentLine, currentTask, resolve, advance, observe, enqueue, restartAt, openAt } from "@/lib/labs/core/guide";
 /** Things in the lab Salty can point or look at. */
 export type Target = "student" | "burette" | "flask" | "goggles" | "computer" | "indicator" | "stopcock" | "naoh" | "hcl";
 /** On-screen controls the guide can draw attention to. */

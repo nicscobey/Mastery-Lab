@@ -36,6 +36,7 @@ Branch `claude/live-site-fixes-10`. Review and hand test:
 - A lab or lesson says when work isn't saved, asks before leaving, and lets a signed-out student
   sign in on the same page. A new attempt asks before it ends the one in progress.
 - Titration waits for the pink drop; Enter and `\` work after New trial and the slider.
+- A late score that counts as 0 says why on the student's Grades page.
 
 # Signed out during a quiz, and a covered button (Dec 28, 2026): not live
 

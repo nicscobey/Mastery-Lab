@@ -505,7 +505,8 @@ for (const trial of [ROUGH, ...ACCURATE]) {
   interjections.push({
     id: `final-too-soon-${trial}`,
     during: [`fill-${trial}`, `drain-${trial}`, `fresh-${trial}`, `look-${trial}`, `initial-${trial}`, `sample-${trial}`, `indicator-${trial}`, `titrate-${trial}`],
-    when: (s) => recorded(s, trial, "finalReadingML"),
+    // Not once the flask is pink: Salty may still be saying so.
+    when: (s) => recorded(s, trial, "finalReadingML") && !atEndpoint(s),
     say: [
       {
         text: "Careful: that's the final reading's cell, and we haven't finished titrating. Record the final reading after the endpoint; recording again replaces it.",

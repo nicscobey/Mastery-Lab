@@ -16,7 +16,7 @@ import { useHandActions } from "../shell/use-actions";
 import { endAttempt, logEvent, setAnswer, startAttempt, type AnswerValue, type AttemptRecord } from "@/lib/labs/titration/attempt";
 import { formatReading } from "@/lib/labs/titration/burette";
 import { ANALYTE_VOLUME_ML, BURETTE_CAPACITY_ML, LAB_VERSION, TITRANT_CONCENTRATION_M } from "@/lib/labs/titration/constants";
-import { BRIEFING_STEP, currentLine, currentTask, resolve, startGuide, type Highlight, type LabSnapshot, type Target } from "@/lib/labs/titration/guide";
+import { openAt, BRIEFING_STEP, currentLine, currentTask, resolve, startGuide, type Highlight, type LabSnapshot, type Target } from "@/lib/labs/titration/guide";
 import { benchAtStep, snapshotOf } from "@/lib/labs/titration/jump";
 import { INDICATORS, indicatorColor, type IndicatorId } from "@/lib/labs/titration/indicators";
 import {
@@ -696,10 +696,8 @@ export default function TitrationLab({ access }: { access: LabAccess }) {
         if (index < 0) index = Math.max(0, trial ? steps.findIndex((st) => st.id.endsWith(`-${trial}`)) : 0);
       }
       const finished = r !== null && r.stepId === null;
-      const g = finished
-        ? { ...startGuide(), step: steps.length - 1, phase: "end" as const, fired: r.fired }
-        : { ...startGuide(), step: index, fired: r?.fired ?? [] };
       const s = snapshotOf(b, eq);
+      const g = finished ? { ...startGuide(), step: steps.length - 1, phase: "end" as const, fired: r.fired } : openAt(SALTY_SCRIPT, index, r?.fired ?? [], s);
       const first = currentLine(SALTY_SCRIPT, g);
       logged.current = g.fired.length;
       store.restore({ guide: g, said: first ? { seq: 0, line: first, text: resolve(first.text, s) } : null }, s);
