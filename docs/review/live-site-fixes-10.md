@@ -31,6 +31,8 @@ Smaller:
 10. **Late work in a class with no late policy** showed 0% on the student's Grades page with no
     reason. The row now says "You got 97.5%. Late work counts as 0 here until your teacher
     decides." Observers see it too. No grade changes.
+11. **Lessons in a short window:** the button that goes on could be half under the voice bar. It
+    now scrolls into view, with the answer above it when both fit.
 
 Left alone: if the lab can't reach the server at the moment it's opened, it still runs unsaved,
 with a note saying so (`docs/lab-attempts-design.md`).

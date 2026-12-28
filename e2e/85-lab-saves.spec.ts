@@ -1,3 +1,5 @@
+import { createServer, request } from "node:http";
+import type { AddressInfo } from "node:net";
 import { expect, test, type Page } from "@playwright/test";
 import { SALTY_SCRIPT } from "@/lib/labs/titration/salty-script";
 import { localSupabase } from "./local-supabase.mjs";
@@ -222,17 +224,41 @@ test("4b. signed out at a lesson's six questions: an answer asks them to sign in
   await expect(stage.locator(".next")).toBeVisible();
 });
 
-test("5. leaving a lesson partway: its page says where they are, not “Start the lesson”", async ({ page }) => {
+/**
+ * The app as Vercel serves it: a page may be kept by the browser (here the
+ * test server says "no-store"), so Back can show the copy from before.
+ */
+async function likeVercel(baseURL: string) {
+  const to = new URL(baseURL);
+  const server = createServer((req, res) => {
+    const out = request({ host: to.hostname, port: to.port, path: req.url, method: req.method, headers: req.headers }, (r) => {
+      const page = r.headers["content-type"]?.startsWith("text/html");
+      res.writeHead(r.statusCode ?? 502, { ...r.headers, ...(page ? { "cache-control": "public, max-age=0, must-revalidate" } : {}) });
+      r.pipe(res);
+    });
+    out.on("error", () => res.destroy());
+    req.pipe(out);
+  });
+  await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
+  return { url: `http://127.0.0.1:${(server.address() as AddressInfo).port}`, close: () => server.close() };
+}
+
+test("5. leaving a lesson partway: its page says where they are, not “Start the lesson”", async ({ page, baseURL }) => {
   const c = await start(page, "partway");
-  await page.goto(`/labs/lesson-mole-ratios?assignment=${c.lesson}`);
-  const panel = page.getByTestId("lesson-start-panel");
-  await page.getByTestId("lesson-start").click();
-  const leave = page.getByTestId("lesson-player").getByRole("button", { name: "Leave the lesson" });
-  await expect(leave).toBeVisible();
-  await expect.poll(() => attempts(c.lesson)).toEqual(["in_progress"]);
-  await leave.click();
-  await expect(panel).toContainText("Your work is saved.");
-  await expect(page.getByTestId("lesson-resume")).toBeVisible();
+  const site = await likeVercel(baseURL!);
+  try {
+    await page.goto(`${site.url}/labs/lesson-mole-ratios?assignment=${c.lesson}`);
+    const panel = page.getByTestId("lesson-start-panel");
+    await page.getByTestId("lesson-start").click();
+    const leave = page.getByTestId("lesson-player").getByRole("button", { name: "Leave the lesson" });
+    await expect(leave).toBeVisible();
+    await expect.poll(() => attempts(c.lesson)).toEqual(["in_progress"]);
+    await leave.click();
+    await expect(panel).toContainText("Your work is saved.");
+    await expect(page.getByTestId("lesson-resume")).toBeVisible();
+  } finally {
+    site.close();
+  }
 });
 
 test("6. answering a quiz question doesn't move what's below it", async ({ page }) => {
@@ -281,5 +307,44 @@ test.describe("titration's keys", () => {
     await expect(slider).toHaveValue("2");
     await slider.press("\\");
     await expect(slider).toHaveValue("0");
+  });
+});
+
+test.describe("a lesson in a short window", () => {
+  test.use({ storageState: authFile("teacher"), viewport: { width: 1200, height: 705 } });
+
+  test("8. the button that goes on is never half under the voice bar", async ({ page }) => {
+    await page.goto("/labs/lesson-balancing-equations/lab?mode=guided&preview=1");
+    const player = page.getByTestId("lesson-player");
+    const stage = player.locator("#stage");
+    // "Four steps", then the first practice: their questions are the tallest.
+    const seen: string[] = [];
+    for (const part of [4, 5]) {
+      await player.locator(`.steps [data-go="${part}"]`).click();
+      // Answers nearly everything wrong: a question ends after a few presses of Check.
+      for (let n = 0; n < 26; n += 1) {
+        await page.waitForTimeout(60);
+        if (await stage.locator(".next").count()) {
+          await page.waitForTimeout(400);
+          seen.push(
+            await stage.evaluate((s) => {
+              const next = s.querySelector<HTMLElement>(".next")!;
+              const under = Math.round(next.getBoundingClientRect().bottom - s.getBoundingClientRect().bottom);
+              const said = `${s.querySelector("h2")?.textContent}: ${next.textContent}${under > 0 ? `, ${under} px under the bar` : ""}`;
+              next.click();
+              return said;
+            }),
+          );
+          continue;
+        }
+        for (const input of await stage.locator("input:visible:enabled").all()) await input.fill("97", { timeout: 300 }).catch(() => {});
+        const main = stage.locator("button.main:visible:enabled");
+        const any = stage.locator("button:visible:enabled").filter({ hasNotText: /^(Hint|I know this already.*)$/ });
+        const count = await any.count();
+        if (count) await ((await main.count()) && n % 3 !== 1 ? main.first() : any.nth(n % count)).click({ timeout: 300 }).catch(() => {});
+      }
+    }
+    expect(seen.filter((x) => x.includes("under the bar"))).toEqual([]);
+    expect(seen.length).toBeGreaterThan(3);
   });
 });
