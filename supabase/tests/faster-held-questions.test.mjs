@@ -20,7 +20,7 @@ const own = (uid, given, students, opens, closes) => call(uid, "set_dates_for_st
 
 before(async () => {
   s = await Session.open('faster-held-questions');
-  await s.client.query(readFileSync(new URL('./lib/held-questions-before.sql', import.meta.url), 'utf8'));
+  await s.query(readFileSync(new URL('./lib/held-questions-before.sql', import.meta.url), 'utf8'));
   w = await world();
 });
 after(async () => {
