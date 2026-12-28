@@ -49,7 +49,8 @@ Added after the retest:
 
 ## Checked
 
-`e2e/85-lab-saves.spec.ts` (new), `lib/test/attempt-sync.test.ts` (new), and a test in
+`e2e/85-lab-saves.spec.ts` and `e2e/38-lab-saves.spec.ts` (new; the second is the
+titration lab's, on the Mac only), `lib/test/attempt-sync.test.ts` (new), and a test in
 `lib/labs/titration/test/guide.test.ts` that goes through every possible unknown, with two for coming back after the pour and for late work.
 
 ## Hand test

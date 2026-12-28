@@ -37,6 +37,7 @@ Fixed after the first build, from pictures drawn without a graphics card at the 
   rest on the rim by their bar, and the hand lets go.
 - **Bubbles** are clear with a bright rim, and **the flame** has soft edges (`soft.ts`). The bulb's glow is smaller.
 - **HCl and Na₂CO₃** stand at the back, out of the way of the arm and the wires.
+- **Sodium's flame** stayed pale orange at High on a real graphics card (the bright wall showed through). It's nearly solid yellow now, at Low and High; without sodium it stays blue.
 - **The first view** looks down more, so there's more bench and less cupboard.
 
 Still so-so: the sleeve is see-through where it fades (shared by every lab, as Nic asked); on a wide

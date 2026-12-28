@@ -49,12 +49,12 @@ export const bubbleMaterial = () =>
   gl_FragColor = vec4(uColor, uAlpha * clamp(0.1 + 0.7 * rim + 0.8 * shine, 0.0, 1.0));`,
   );
 
-/** The flame's height, before it's scaled. */
+/** The flame's height, before it's scaled. An alpha over 1 makes more of it solid, so a bright wall behind can't wash its color out. */
 const TALL = 0.09;
 export const flameMaterial = (color: string, alpha: number) =>
   soft(
     { uColor: { value: new THREE.Color(color) }, uAlpha: { value: alpha } },
     `float up = clamp(vUp / ${TALL.toFixed(2)}, 0.0, 1.0);
   float body = pow(facing, 1.7) * (1.0 - smoothstep(0.55, 1.0, up)) * smoothstep(0.0, 0.06, up);
-  gl_FragColor = vec4(mix(uColor, vec3(1.0), 0.25 * pow(facing, 6.0)), uAlpha * body);`,
+  gl_FragColor = vec4(mix(uColor, vec3(1.0), 0.25 * pow(facing, 6.0)), min(1.0, uAlpha * body));`,
   );

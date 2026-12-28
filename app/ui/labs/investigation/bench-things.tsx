@@ -583,7 +583,9 @@ export function Burner() {
     [outerMat, innerMat],
   );
   const blue = useMemo(() => new THREE.Color("#4b8dff"), []),
-    yellow = useMemo(() => new THREE.Color("#ffb400"), []);
+    yellow = useMemo(() => new THREE.Color("#ffc800"), []),
+    innerBlue = useMemo(() => new THREE.Color("#a9d3ff"), []),
+    innerYellow = useMemo(() => new THREE.Color("#ffd83a"), []);
   useFrame(({ clock }) => {
     if (!group.current || !outer.current || !inner.current) return;
     const f = levels.flame,
@@ -592,7 +594,9 @@ export function Burner() {
     group.current.scale.set(f * (1 - w), f * (1 + w) * (1 + 0.35 * levels.yellow), f * (1 - w));
     const o = (outer.current.material as THREE.ShaderMaterial).uniforms;
     o.uColor.value.copy(blue).lerp(yellow, levels.yellow);
-    o.uAlpha.value = 0.6 + 0.4 * levels.yellow;
+    // Sodium's yellow is the evidence, so it's nearly solid, and it drowns the blue inside.
+    o.uAlpha.value = 0.6 + 2.4 * levels.yellow;
+    (inner.current.material as THREE.ShaderMaterial).uniforms.uColor.value.copy(innerBlue).lerp(innerYellow, levels.yellow);
     if (light.current) {
       light.current.color.copy(o.uColor.value);
       // A blue flame lights almost nothing round it.
