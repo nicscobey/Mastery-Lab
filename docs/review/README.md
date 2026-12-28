@@ -30,8 +30,8 @@ Each has a recommended answer in the place named.
 
 # The unlabeled jar, the first investigation lab (Dec 28, 2026): not live
 
-Branch `investigation-lab`, on `claude/library-test-drafts`. Review, hand test and what
-to fix in the graphics: `docs/review/investigation-lab.md`. One migration, `20271214170000`.
+Branch `investigation-lab`, on `claude/library-test-drafts`. Review and hand test:
+`docs/review/investigation-lab.md`. One migration, `20271214170000`.
 
 - Students pick the tests, rule substances out, and write a proof. It works on a phone.
 - You read the proof (2 of the 10 points). Needs grading lists the ones waiting.

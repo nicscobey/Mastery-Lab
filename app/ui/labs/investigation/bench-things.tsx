@@ -17,6 +17,7 @@ import { labelTexture } from "../shell/stage/textures";
 import { ACID_BOTTLE } from "../stoichiometry/bench-layout";
 import { ACID_POWER, SCOOP_PINCH } from "../stoichiometry/grips";
 import { STICK, UPRIGHT, addHandle, between, didShow, ease, levels, playing, reducedMotion, scene, trip } from "./scene";
+import { bubbleMaterial, flameMaterial } from "./soft";
 
 // Everything on the investigation's bench: the jar, the beakers and what's
 // in them, and every tool for all six tests. Each one draws what scene.ts
@@ -34,11 +35,11 @@ export const AT = {
   water: V(-0.105, 0, -0.06),
   rod: V(-0.055, 0.006, 0.19),
   stand: V(0.11, 0, -0.1),
-  acid: V(0.1, 0, 0.14),
-  carbonate: V(0.162, 0, 0.14),
-  tester: V(0.262, 0, -0.06),
-  burner: V(0.385, 0, -0.03),
-  wire: V(0.265, 0.005, 0.15),
+  acid: V(0.187, 0, -0.1),
+  carbonate: V(0.236, 0, -0.1),
+  tester: V(0.318, 0, -0.06),
+  burner: V(0.435, 0, -0.03),
+  wire: V(0.255, 0.005, 0.13),
   balance: V(-0.34, 0, -0.04),
 };
 const PAN = AT.balance.clone().add(V(-0.018, BALANCE.pan.top, BALANCE.pan.z));
@@ -56,7 +57,7 @@ function useHandle(id: string, ref: React.RefObject<THREE.Group | null>, grip: F
   useEffect(() => (ref.current ? addHandle(id, { grip, thing: ref.current, at, turn }) : undefined));
 }
 
-const BUBBLES = 80;
+const BUBBLES = 150;
 const SEEDS = Array.from({ length: BUBBLES }, (_, i) => ({ a: i * 2.399, r: Math.sqrt((i * 0.7548) % 1), at: (i * 0.618) % 1, s: 0.6 + ((i * 7) % 10) / 12 }));
 /** The liquid, and (in the beaker in use) the powder, the bubbles and any new solid. */
 function Inside({ which }: { which: "main" | "caught" }) {
@@ -68,6 +69,8 @@ function Inside({ which }: { which: "main" | "caught" }) {
     cloudMat = useRef<THREE.MeshBasicMaterial>(null),
     bubbles = useRef<THREE.InstancedMesh>(null);
   const m4 = useMemo(() => new THREE.Matrix4(), []);
+  const bubbleMat = useMemo(() => bubbleMaterial(), []);
+  useEffect(() => () => bubbleMat.dispose(), [bubbleMat]);
   const clear = useMemo(() => new THREE.Color("#bcdcf0"), []),
     milky = useMemo(() => new THREE.Color("#ffffff"), []);
   useFrame(({ clock }) => {
@@ -108,7 +111,7 @@ function Inside({ which }: { which: "main" | "caught" }) {
       if (f > 0.02) {
         SEEDS.forEach((b, i) => {
           const life = calm ? b.at : (clock.elapsedTime * (0.7 + b.s * 0.6) + b.at) % 1;
-          const size = i / BUBBLES < f ? 0.0028 * b.s * Math.min(1, life * 4) : 0,
+          const size = i / BUBBLES < f ? 0.0017 * b.s * Math.min(1, life * 4) : 0,
             r = b.r * rInner * 0.9;
           const y = Math.min(top + 0.002 * b.s, BEAKER_250.floor + 0.002 + life * 1.35 * deep);
           m4.makeScale(size, size, size).setPosition(Math.cos(b.a) * r, y, Math.sin(b.a) * r);
@@ -137,8 +140,8 @@ function Inside({ which }: { which: "main" | "caught" }) {
         <meshPhysicalMaterial ref={mat} transparent opacity={0.42} roughness={0.05} depthWrite={false} />
       </mesh>
       <instancedMesh ref={bubbles} args={[undefined, undefined, BUBBLES]} frustumCulled={false} renderOrder={3} raycast={() => {}}>
-        <sphereGeometry args={[1, 10, 8]} />
-        <meshPhysicalMaterial color="#ffffff" transparent opacity={0.92} roughness={0.15} clearcoat={1} />
+        <sphereGeometry args={[1, 12, 10]} />
+        <primitive object={bubbleMat} attach="material" />
       </instancedMesh>
     </group>
   );
@@ -306,19 +309,20 @@ export function Water({ quality }: { quality: Quality }) {
 export function Rod() {
   const ref = useRef<THREE.Group>(null),
     pick = usePick("rod", ref);
-  useHandle("rod", ref, STICK, V(0, 0.03, 0), UPRIGHT);
+  useHandle("rod", ref, STICK, V(0, 0.022, 0), UPRIGHT);
   useFrame(() => {
     const g = ref.current;
     if (!g) return;
     const k = trip("rod", 0.4, 2.3, 2.8),
       spin = playing.t * 9;
-    const inIt = AT.beaker.clone().add(V(Math.cos(spin) * 0.012, 0.085, Math.sin(spin) * 0.012));
+    // Leaning on the rim toward the student's right hand, so the arm stays off the beaker.
+    const inIt = AT.beaker.clone().add(V(0.015 + Math.cos(spin) * 0.006, 0.08, Math.sin(spin) * 0.009));
     g.position.lerpVectors(AT.rod, inIt, k);
     g.position.y += Math.sin(Math.PI * k) * 0.08;
-    g.rotation.set(Math.sin(spin) * 0.12 * k, 0, THREE.MathUtils.lerp(Math.PI / 2, 0.16 + Math.cos(spin) * 0.1, k));
+    g.rotation.set(Math.sin(spin) * 0.12 * k, 0, THREE.MathUtils.lerp(-Math.PI / 2, -0.44 + Math.cos(spin) * 0.05, k));
   });
   return (
-    <group ref={ref} position={AT.rod} rotation={[0, 0, Math.PI / 2]} {...pick}>
+    <group ref={ref} position={AT.rod} rotation={[0, 0, -Math.PI / 2]} {...pick}>
       <mesh castShadow>
         <capsuleGeometry args={[0.0034, 0.15, 8, 16]} />
         <meshPhysicalMaterial color="#cfe3ee" transparent opacity={0.75} roughness={0.05} clearcoat={1} />
@@ -427,8 +431,9 @@ export function Squeeze({ id, at, color, lines, stream }: { id: "acid" | "carbon
   );
 }
 
-const PROBE_REST = AT.tester.clone().add(new THREE.Vector3(0, 0.069, 0.052));
-const PROBE_DIP = AT.beaker.clone().add(new THREE.Vector3(0, 0.077, 0));
+/** The bar across the two wires is long enough to rest on the beaker's rim, so the hand can let go. */
+const PROBE_REST = AT.tester.clone().add(new THREE.Vector3(0, 0.081, 0.054));
+const PROBE_DIP = AT.beaker.clone().add(new THREE.Vector3(0, BH + 0.0035, 0));
 export function Tester() {
   const ref = useRef<THREE.Group>(null),
     pick = usePick("tester", ref);
@@ -449,9 +454,9 @@ export function Tester() {
     c.width = c.height = 128;
     const x = c.getContext("2d")!,
       g = x.createRadialGradient(64, 64, 0, 64, 64, 64);
-    g.addColorStop(0, "rgba(255,220,90,.95)");
-    g.addColorStop(0.35, "rgba(255,205,60,.5)");
-    g.addColorStop(1, "rgba(255,200,60,0)");
+    g.addColorStop(0, "rgba(255,236,170,.6)");
+    g.addColorStop(0.35, "rgba(255,222,130,.22)");
+    g.addColorStop(1, "rgba(255,215,120,0)");
     x.fillStyle = g;
     x.fillRect(0, 0, 128, 128);
     return new THREE.CanvasTexture(c);
@@ -477,8 +482,8 @@ export function Tester() {
       });
     }
     if (bulb.current) {
-      bulb.current.emissiveIntensity = levels.bulb * 2.4;
-      bulb.current.color.set("#e9edf0").lerp(new THREE.Color("#ffd54a"), levels.bulb);
+      bulb.current.emissiveIntensity = levels.bulb * 1.3;
+      bulb.current.color.set("#e9edf0").lerp(new THREE.Color("#fff0c2"), levels.bulb);
     }
     if (halo.current) {
       halo.current.visible = levels.bulb > 0.02;
@@ -504,14 +509,14 @@ export function Tester() {
           </mesh>
           <mesh position={[0, 0.082, -0.005]}>
             <sphereGeometry args={[0.02, 28, 20]} />
-            <meshStandardMaterial ref={bulb} color="#e9edf0" emissive="#ffc21a" emissiveIntensity={0} roughness={0.15} />
+            <meshStandardMaterial ref={bulb} color="#e9edf0" emissive="#ffd672" emissiveIntensity={0} roughness={0.15} />
           </mesh>
           <mesh position={[0, 0.05, 0.02]}>
             <boxGeometry args={[0.12, 0.12, 0.12]} />
             {HIDDEN}
           </mesh>
         </group>
-        <sprite ref={halo} position={[0, 0.082, 0.02]} scale={0.17} visible={false} raycast={() => {}}>
+        <sprite ref={halo} position={[0, 0.082, 0.02]} scale={0.125} visible={false} raycast={() => {}}>
           <spriteMaterial map={glow} transparent depthWrite={false} toneMapped={false} />
         </sprite>
       </group>
@@ -519,8 +524,8 @@ export function Tester() {
       <group ref={probe} position={PROBE_REST}>
         {[-1, 1].map((side) => (
           <group key={side} position={[side * 0.013, 0, 0]}>
-            <mesh position={[0, -0.034, 0]} castShadow>
-              <cylinderGeometry args={[0.0022, 0.0022, 0.064, 12]} />
+            <mesh position={[0, -0.04, 0]} castShadow>
+              <cylinderGeometry args={[0.0022, 0.0022, 0.076, 12]} />
               <meshStandardMaterial color="#59636d" metalness={0.6} roughness={0.35} />
             </mesh>
             <mesh position={[0, -0.006, 0]}>
@@ -530,7 +535,7 @@ export function Tester() {
           </group>
         ))}
         <mesh castShadow>
-          <boxGeometry args={[0.036, 0.007, 0.009]} />
+          <boxGeometry args={[rInner * 2 + 0.014, 0.007, 0.009]} />
           <meshStandardMaterial color="#e9ecef" roughness={0.6} />
         </mesh>
         <mesh position={[0, 0.045, 0]} castShadow>
@@ -557,12 +562,25 @@ export function Burner() {
       [
         [0, 0],
         [0.0095, 0.002],
-        [0.0135, 0.018],
-        [0.012, 0.04],
-        [0.007, 0.066],
+        [0.0125, 0.01],
+        [0.0138, 0.02],
+        [0.0132, 0.032],
+        [0.0112, 0.046],
+        [0.0084, 0.06],
+        [0.005, 0.074],
+        [0.002, 0.085],
         [0, 0.09],
       ].map(([x, y]) => new THREE.Vector2(x, y)),
     [],
+  );
+  const outerMat = useMemo(() => flameMaterial("#4b8dff", 0.6), []),
+    innerMat = useMemo(() => flameMaterial("#a9d3ff", 0.9), []);
+  useEffect(
+    () => () => {
+      outerMat.dispose();
+      innerMat.dispose();
+    },
+    [outerMat, innerMat],
   );
   const blue = useMemo(() => new THREE.Color("#4b8dff"), []),
     yellow = useMemo(() => new THREE.Color("#ffb400"), []);
@@ -572,12 +590,13 @@ export function Burner() {
       w = reducedMotion() ? 0 : Math.sin(clock.elapsedTime * 17) * 0.03 + Math.sin(clock.elapsedTime * 29) * 0.02;
     group.current.visible = f > 0.02;
     group.current.scale.set(f * (1 - w), f * (1 + w) * (1 + 0.35 * levels.yellow), f * (1 - w));
-    const m = outer.current.material as THREE.MeshBasicMaterial;
-    m.color.copy(blue).lerp(yellow, levels.yellow);
-    m.opacity = 0.5 + 0.42 * levels.yellow;
+    const o = (outer.current.material as THREE.ShaderMaterial).uniforms;
+    o.uColor.value.copy(blue).lerp(yellow, levels.yellow);
+    o.uAlpha.value = 0.6 + 0.4 * levels.yellow;
     if (light.current) {
-      light.current.color.copy(m.color);
-      light.current.intensity = f * (0.02 + 0.12 * levels.yellow);
+      light.current.color.copy(o.uColor.value);
+      // A blue flame lights almost nothing round it.
+      light.current.intensity = f * 0.1 * levels.yellow;
     }
   });
   return (
@@ -603,11 +622,11 @@ export function Burner() {
       <group ref={group} position={[0, 0.089, 0]} visible={false}>
         <mesh ref={outer} renderOrder={4} raycast={() => {}}>
           <latheGeometry args={[shape, 28]} />
-          <meshBasicMaterial transparent opacity={0.5} depthWrite={false} toneMapped={false} />
+          <primitive object={outerMat} attach="material" />
         </mesh>
         <mesh ref={inner} scale={[0.5, 0.42, 0.5]} renderOrder={5} raycast={() => {}}>
           <latheGeometry args={[shape, 24]} />
-          <meshBasicMaterial color="#bfe0ff" transparent opacity={0.85} depthWrite={false} toneMapped={false} />
+          <primitive object={innerMat} attach="material" />
         </mesh>
       </group>
       <pointLight ref={light} position={[0, 0.15, 0.03]} intensity={0} distance={0.6} />
@@ -615,7 +634,7 @@ export function Burner() {
   );
 }
 
-const LIGHTER_REST = V(0.315, 0.006, 0.1);
+const LIGHTER_REST = V(0.33, 0.006, 0.09);
 /** The lighter: its flame end is its middle, the handle runs along +x. */
 export function Lighter() {
   const ref = useRef<THREE.Group>(null),

@@ -23,13 +23,13 @@ import { advance, balanceNow, playing, scene, settleLevels, type Scene } from ".
 type Shot = { at: THREE.Vector3; w: number; h: number; tilt: number };
 const at = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
 const SHOTS = {
-  all: { at: at(-0.02, 0.055, 0.03), w: 0.98, h: 0.42, tilt: 0.5 },
-  tools: { at: at(0.075, 0.06, 0.05), w: 0.56, h: 0.36, tilt: 0.5 },
-  flame: { at: at(0.135, 0.065, 0.06), w: 0.68, h: 0.36, tilt: 0.45 },
+  all: { at: at(0.02, 0.03, 0.0), w: 1.02, h: 0.42, tilt: 0.72 },
+  tools: { at: at(0.085, 0.05, 0.03), w: 0.6, h: 0.36, tilt: 0.6 },
+  flame: { at: at(0.15, 0.06, 0.03), w: 0.72, h: 0.36, tilt: 0.55 },
   balance: { at: at(-0.25, 0.08, 0), w: 0.42, h: 0.3, tilt: 0.5 },
   "close-water": { at: at(0, 0.042, 0.08), w: 0.2, h: 0.17, tilt: 0.42 },
-  "close-conduct": { at: at(0.14, 0.07, 0.02), w: 0.42, h: 0.24, tilt: 0.38 },
-  "close-flame": { at: at(0.4, 0.105, -0.02), w: 0.34, h: 0.36, tilt: 0.2 },
+  "close-conduct": { at: at(0.16, 0.06, 0.02), w: 0.48, h: 0.24, tilt: 0.45 },
+  "close-flame": { at: at(0.45, 0.105, -0.02), w: 0.34, h: 0.36, tilt: 0.2 },
   "close-weigh": { at: at(-0.325, 0.09, 0.01), w: 0.31, h: 0.27, tilt: 0.55 },
 } satisfies Record<string, Shot>;
 type ShotId = keyof typeof SHOTS;

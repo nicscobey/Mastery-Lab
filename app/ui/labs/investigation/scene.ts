@@ -46,7 +46,7 @@ export const reducedMotion = () => window.matchMedia("(prefers-reduced-motion: r
 /** The action playing, how far into it (seconds), and every action the bench has begun so far. `stopAt` is a test tool: hold it there. */
 export const playing = { t: 100, tool: null as ToolId | null, shown: [] as ToolId[], run: -1, stopAt: null as number | null };
 /** How long each action takes on the bench, the hand's way there not counted. */
-const LASTS: Record<ToolId, number> = { powder: 1.5, water: 2.2, rod: 2.8, filter: 4, acid: 2.1, carbonate: 2.1, tester: 1, burner: 1.7, wire: 2, dish: 1.3 };
+const LASTS: Record<ToolId, number> = { powder: 1.5, water: 2.2, rod: 2.8, filter: 4, acid: 2.1, carbonate: 2.1, tester: 1.2, burner: 1.7, wire: 2, dish: 1.3 };
 /** Seconds since action `n` (counting from 0) began: 0 while it's still waiting its turn. */
 export const sinceAction = (n: number) => (playing.shown.length === n + 1 ? playing.t : 0);
 export const didShow = (a: ToolId) => playing.shown.includes(a);
@@ -73,8 +73,8 @@ export function advance(dt: number): boolean {
     playing.t = 0;
   }
   const tool = playing.tool;
-  // The wires stay in the liquid and the loop in the flame, so the hand stays with them.
-  const stays = tool === "tester" || tool === "wire";
+  // The loop stays in the flame, so the hand stays with it.
+  const stays = tool === "wire";
   let there = true;
   if (tool && (playing.t < lasts() || stays)) there = tool === "filter" ? (playing.t < 2.7 ? grab("filter") : playing.t < 3.95 ? grab("catch") : true) : grab(tool);
   // A little quicker when the next one is already waiting.
