@@ -822,6 +822,14 @@ its own design doc before any code. Build in this order:
 Skipped on purpose: Canvas Inbox, Attendance, Conferences, Collaborations,
 separate Pages/Files/Outcomes areas, Blueprint courses, analytics charts.
 
+## New ideas (2026-12-27): Virtual anatomy lab
+
+- [ ] **A virtual human anatomy lab** (Nic, 2026-12-27) at the hologram table: explore a body in
+  layers, name the lit part, a beating heart, put the organs back. A demo for review is in
+  `demo/anatomy` (not part of the app). Still to choose: which activities come first, and whether
+  a credit for the free 3D models can sit in the lab's Menu. Later: breathing, muscles in pairs,
+  digestion, body detective. Needs its own design and Nic's OK before any code.
+
 ## New ideas (2026-12-24)
 
 - [x] **Two teachers with the same name.** "Add a teacher" and sharing a rubric show the email under
