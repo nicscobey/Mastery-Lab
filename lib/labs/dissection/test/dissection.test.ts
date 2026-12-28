@@ -8,7 +8,7 @@ import { dissectionGuide, OPENING } from "../guide";
 import { DISSECTIONS, isDissection, labIdOf, regionIdOf } from "../labs";
 import { near } from "../names";
 import { dissectionScoreFor, storedDissectionScore } from "../pending-score";
-import { answerInWords, drawPractical, isRight, STATIONS } from "../practical";
+import { actionsOf, answerInWords, drawPractical, isRight, STATIONS } from "../practical";
 import { dissectionProgress } from "../progress";
 import { BODIES, REGIONS, regionOn, REGIONS_OF } from "../regions";
 import type { Region } from "../region";
@@ -43,14 +43,19 @@ test("every region has a lab, and every lab a region on both bodies", () => {
     for (const file of [regionOn(sex, r.id).file, BODIES[sex].file]) assert.ok(existsSync(path.join(process.cwd(), "public/labs/dissection", `${file}.bin`)), file);
     assert.deepEqual(REGIONS_OF[sex].map((x) => x.id), REGIONS.map((x) => x.id));
   }
-  assert.equal(isDissection("dissection-leg"), false);
+  assert.equal(isDissection("dissection-heart"), false);
 });
 
 test("a region's facts fit together: ids, places, choices", () => {
   for (const r of REGIONS) {
     const places = r.places.map((p) => p.id), muscles = r.muscles.map((m) => m.id);
     assert.equal(new Set(places).size, places.length);
-    assert.equal(new Set(r.muscles.map((m) => m.action)).size, muscles.length, `${r.id}: two muscles with the same action have no right answer`);
+    // Each job is one choice, however many muscles do it, and each muscle's job is there to choose.
+    assert.equal(new Set(actionsOf(r).map((m) => m.action)).size, actionsOf(r).length);
+    for (const m of r.muscles) {
+      const s = { id: `action:${m.id}`, skill: "action" as const, muscle: m.id };
+      assert.equal(actionsOf(r).filter((x) => isRight(r, s, x.id)).length, 1, `${m.name}: one right choice`);
+    }
     assert.equal(new Set(r.places.map((p) => p.name)).size, places.length, `${r.id}: two places with one name`);
     for (const m of r.muscles) {
       assert.ok(m.origin.length && m.insertion.length, m.name);
@@ -89,6 +94,10 @@ test("answers: a small slip in spelling counts, another muscle's name never does
   assert.equal(isRight(r, origin, "at coracoid"), true);
   assert.equal(isRight(r, origin, "at above socket"), true, "either head counts");
   assert.equal(isRight(r, origin, "at radius"), false);
+  // Two muscles with the same job, word for word: either is right.
+  const thigh = REGIONS.find((x) => x.id === "thigh")!, action = { id: "action:sm", skill: "action" as const, muscle: "sm" };
+  for (const yes of ["sm", "st"]) assert.equal(isRight(thigh, action, yes), true, yes);
+  for (const no of ["bf", "nothing", "", undefined]) assert.equal(isRight(thigh, action, no), false, String(no));
 });
 
 test("the score: 100 for everything right, 0 for nothing, and the areas add up", () => {

@@ -30,7 +30,9 @@ export function scoreAttempt(record: DissectionRecord, region: Region): Score {
   const row = (id: string) => record.rows.find((r) => r.layer === id);
 
   const eachLayer = OUT_OF.dissection / region.layers.length;
-  const dissection: Lost[] = region.layers.filter((l) => !row(l.id)?.opened).map((l) => ({ why: `${l.name}: not peeled back`, points: pts(eachLayer) }));
+  const dissection: Lost[] = region.layers.filter((l) => !row(l.id)?.opened)
+    // Each line is rounded so that together they come to exactly what was lost: 11 layers of 1.8 would leave 0.2 of 20.
+    .map((l, i) => ({ why: `${l.name}: not peeled back`, points: pts(pts((i + 1) * eachLayer) - pts(i * eachLayer)) }));
 
   const asked = region.layers.filter((l) => l.check), eachCheck = OUT_OF.checks / asked.length;
   const checks: Lost[] = asked.flatMap((l) => {

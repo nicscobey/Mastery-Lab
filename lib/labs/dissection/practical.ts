@@ -47,12 +47,17 @@ export function drawPractical(region: Region, seed: string): Station[] {
 
 const muscleOf = (r: Region, s: Station) => r.muscles.find((m) => m.id === s.muscle)!;
 
+/** Two muscles can have one job, word for word: then either is the right answer, and it's one choice. */
+export const doesTheSame = (region: Region, a: string, b: string) => a === b || region.muscles.find((m) => m.id === a)?.action === region.muscles.find((m) => m.id === b)?.action;
+/** What there is to choose from when asked what a muscle does: each job once. */
+export const actionsOf = (region: Region) => region.muscles.filter((m, i, all) => all.findIndex((x) => x.action === m.action) === i).sort((a, b) => a.action.localeCompare(b.action));
+
 /** Whether an answer is right: a typed name (small slips in spelling count), a muscle's id for an action, a place's id for an end. */
 export function isRight(region: Region, s: Station, answer: string | undefined): boolean {
   if (!answer) return false;
   const m = muscleOf(region, s);
   if (s.skill === "name") return near(answer, [m.name, ...m.also], region.muscles.filter((x) => x.id !== m.id).flatMap((x) => [x.name, ...x.also])) !== "wrong";
-  if (s.skill === "action") return answer === m.id;
+  if (s.skill === "action") return doesTheSame(region, answer, m.id);
   return m[s.skill].includes(answer);
 }
 

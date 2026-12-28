@@ -1,4 +1,4 @@
-# Review: the dissection table (abs, upper arm, forearm)
+# Review: the dissection table (abs, upper arm, forearm, thigh, lower leg)
 
 Branch `claude/project-thread-6dtsej`. Design: `docs/labs/dissection-lab.md`.
 Not live. Needs a "deploy".
@@ -26,25 +26,36 @@ Not live. Needs a "deploy".
 - Students only get a region when a teacher assigns it.
 - To go live for teachers' Preview only, change `status` in
   `lib/labs/dissection/labs.ts` to `coming_soon` with `preview: true`, and
-  leave the three ids out of the migration.
+  leave the five ids out of the migration.
 
 ## Migration
 
 `20271214180000_mastery_lab_dissections.sql`:
 
-- adds the three labs to the list of labs that can be added and started;
+- adds the five labs to the list of labs that can be added and started;
 - a dissection has no hidden value to draw (as for lessons).
 
 No table, column, grant or stored score changes. **The database can go live
 before the code.** Spot check after it:
 
 ```sql
-select private.lab_is_available('dissection-arm') as open, private.lab_is_available('dissection-leg') as closed;
+select private.lab_is_available('dissection-arm') as open, private.lab_is_available('dissection-heart') as closed;
 -- true, false
 ```
 
 ## Decisions
 
+- Her leg muscles are fitted to her body like her arms, and not taken from the
+  University of Denver scans: those have no tendons, so students couldn't see
+  where the muscles end (`docs/labs/anatomy-models.md`).
+- For the thigh, the hip cloth is folded back over the left thigh only. The
+  middle, the other leg and the seat stay covered from every side.
+- Left out of the legs: the gluteal muscles, the tensor fasciae latae, and the
+  small muscles of the foot. The lab says so.
+- Two muscles with the same job (semitendinosus and semimembranosus) share one
+  choice in "What does it do?", and it's right for both.
+- Scoring: lines for layers left closed now add up exactly. With 11 layers,
+  rounding each one left 0.2 points to a student who did nothing.
 - One lab for each region, so each is assigned and scored by itself.
 - Each attempt has its own 10 practical questions. An attempt that's carried
   on has the same ones.
@@ -76,11 +87,14 @@ Open Labs, then "Dissection: the upper arm", then Preview.
 8. Start the lab practical. No names should show anywhere. Skip one question
    on purpose, then find it again on "Your answers".
 9. Hand in and read the report. Is it clear why each point was lost?
-10. Do steps 4 and 5 again on your phone.
+10. Go to the thigh, then the lower leg, on both bodies. After the front you
+    turn the body over. "Watch it work" on the biceps femoris and the
+    gastrocnemius: does the leg move the way you'd teach it?
+11. Do steps 4 and 5 again on your phone.
 
 ## Checks so far (Dec 28, 2026)
 
 Typecheck and lint clean. Unit tests 10 of 10, database tests 5 of 5 (run as
 the student). Browser tests on this Mac: student run from start to score,
-teacher Preview by keyboard, a model that fails to load, phone width: all
+teacher Preview by keyboard, the thigh on the female body, a model that fails to load, phone width: all
 passed. The full cloud checks have not been run yet.

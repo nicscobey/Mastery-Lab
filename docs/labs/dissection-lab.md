@@ -1,8 +1,9 @@
 # The dissection table
 
 One lab for each region of the body, on the shared lab shell. Built so far:
-the abs, the upper arm and the forearm (`dissection-abs`, `dissection-arm`,
-`dissection-forearm`), on a male and a female body. The plan for the rest of
+the abs, the upper arm, the forearm, the thigh and the lower leg
+(`dissection-abs`, `dissection-arm`, `dissection-forearm`, `dissection-thigh`,
+`dissection-leg`), on a male and a female body. The plan for the rest of
 a college course is in the Claude Doc "Anatomy lab: plan for a full college
 course" (https://claude.ai/artifact/5gwWkescSG8sQXLGjAMeEg).
 

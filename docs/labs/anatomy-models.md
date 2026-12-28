@@ -16,16 +16,16 @@ The dissection table is in the app (`docs/labs/dissection-lab.md`, not live yet)
 
 | Source | License | Used for |
 | --- | --- | --- |
-| BodyParts3D, © The Database Center for Life Science | CC BY 4.0 | Male body: skin, bones, organs, vessels, the external oblique, and every arm and forearm muscle |
+| BodyParts3D, © The Database Center for Life Science | CC BY 4.0 | Male body: skin, bones, organs, vessels, the external oblique, and every arm and leg muscle |
 | Human Reference Atlas 3D Reference Object Library, HuBMAP | CC BY 4.0 | Heart and lungs; the female body's skin (v1.3) and hip bones (pelvis v1.3) |
-| Visible Human Female, University of Denver (Andreassen et al., doi 10.56902/COB.vh.2022.1) | CC BY 4.0 | For the female body: hip and leg muscles and bones ("Final 3D STL Models", downloaded by Nic 2026-12-28) |
+| Visible Human Female, University of Denver (Andreassen et al., doi 10.56902/COB.vh.2022.1) | CC BY 4.0 | Nothing in the app yet: her bone lengths were checked against it. Kept for the hip region ("Final 3D STL Models", downloaded by Nic 2026-12-28) |
 | Drawn for this lab | ours | Rectus abdominis, internal oblique, transversus abdominis, the hip cloth, the muscle fibers |
 
 Credit wording BodyParts3D asks for: "BodyParts3D, © The Database Center for
 Life Science licensed under CC Attribution 4.0 International".
 
-Denver also asks (its README) to cite two papers. They go under "More" in the
-Menu: Andreassen et al., Scientific Data 2022, doi 10.1038/s41597-022-01905-2,
+Denver also asks (its README) to cite two papers. If a model of theirs goes
+into the app, they go under "More" in the Menu: Andreassen et al., Scientific Data 2022, doi 10.1038/s41597-022-01905-2,
 and Andreassen et al., arXiv 2209.06948.
 
 ## The two bodies
@@ -36,8 +36,7 @@ together:
 | Part | From |
 | --- | --- |
 | Skin, hip bones, sacrum | Human Reference Atlas, female |
-| Abs, upper arm and forearm muscles, and upper body bones | the male model, fitted to the female body |
-| Hip and leg muscles and bones (not built yet) | University of Denver, female |
+| Abs, arm and leg muscles, and every other bone | the male model, fitted to the female body |
 
 `lib/labs/dissection/fit.ts` holds the fitting: height by height, how wide, how
 deep and how far over each region sits on the female body, and how the fingers
@@ -54,8 +53,13 @@ Measured 2026-12-28: the Atlas pelvis and the Denver pelvis are the same size
 (both come from the Visible Human Female), so Denver's millimeters turn into
 the Atlas's meters by x = 0.531 - X, y = Z - 0.862, z = Y - 0.512 (X, Y, Z in
 meters), to within a few millimeters at the pelvis. Denver's toes come out
-about 50 mm below the Atlas skin's lowest point, so the legs have to be
-fitted to the skin and not just placed.
+about 50 mm below the Atlas skin's lowest point.
+
+**Why her leg muscles aren't Denver's:** the scans stop where the muscle does.
+The quadriceps end above the kneecap, there is no Achilles tendon, no tendon
+reaches the foot, and only one fibularis is there. A student has to see where a
+muscle ends, so her legs are fitted like her arms: length and joints from her
+own skin, checked against Denver's bones (femur 428 mm fitted, 417 mm scanned).
 
 The switch sits on the card for the whole body ("Male" and "Female"). Changing
 it keeps the region a student is in, and lays the layers back.
@@ -70,6 +74,9 @@ under it goes first. Reproductive anatomy stays off until a teacher turns it on
 - Upper arm: chest and back muscles that also reach the arm.
 - Forearm: palmaris longus and extensor digiti minimi. The deep muscles are
   shown together, without their own names.
+- Thigh: the gluteal muscles, and the tensor fasciae latae with its band down
+  the outside. The deep adductors are shown together.
+- Lower leg: the small muscles of the foot. The deep muscles are shown together.
 
 The muscle facts were checked against Texas Tech El Paso's anatomy tables
 (https://anatomy.ttuhscep.edu/anatomytables/muscles_alpha.html).

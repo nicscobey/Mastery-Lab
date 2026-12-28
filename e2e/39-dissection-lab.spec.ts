@@ -1,7 +1,7 @@
 import { execFileSync } from "node:child_process";
 import path from "node:path";
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { drawPractical, type Station } from "../lib/labs/dissection/practical";
+import { actionsOf, doesTheSame, drawPractical, type Station } from "../lib/labs/dissection/practical";
 import type { Region } from "../lib/labs/dissection/region";
 import { regionOn } from "../lib/labs/dissection/regions";
 import { authFile, seed } from "./seed-data";
@@ -64,7 +64,7 @@ async function peelAll(page: Page, region: Region, from = 0) {
 async function answer(page: Page, region: Region, s: Station) {
   const m = region.muscles.find((x) => x.id === s.muscle)!;
   if (s.skill === "name") await page.getByTestId("station").getByRole("textbox").fill(m.name);
-  else await page.getByTestId("station").locator(`[data-answer="${s.skill === "action" ? m.id : m[s.skill][0]}"]`).click();
+  else await page.getByTestId("station").locator(`[data-answer="${s.skill === "action" ? actionsOf(region).find((x) => doesTheSame(region, x.id, m.id))!.id : m[s.skill][0]}"]`).click();
 }
 
 test.describe("as a student", () => {
@@ -175,6 +175,20 @@ test.describe("as a teacher's preview", () => {
     await expect(page.getByTestId("leave-confirm")).toBeVisible();
     await page.getByTestId("leave-yes").click();
     await expect(page).toHaveURL(/\/labs\/dissection-arm$/);
+  });
+
+  test("the thigh: every layer, front and back, then the practical", async ({ page }) => {
+    test.setTimeout(240_000);
+    await page.goto("/labs/dissection-thigh/lab?mode=guided&preview=1");
+    await enter(page, "guided");
+    await hearSalty(page);
+    await card(page).getByRole("button", { name: "Female" }).click();
+    await card(page).getByRole("button", { name: "The thigh" }).click();
+    await expect(card(page).getByRole("button", { name: "Peel back: skin and fat" })).toBeVisible({ timeout: 60_000 });
+    await expect(page.getByTestId("practical-start")).toHaveCount(0);
+    await peelAll(page, regionOn("female", "thigh"));
+    await page.getByTestId("practical-start").click();
+    await expect(page.getByTestId("station")).toHaveAttribute("data-station", "1");
   });
 
   test("a model that doesn't load says so, and Try again gets it", async ({ page }) => {

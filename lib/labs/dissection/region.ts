@@ -38,12 +38,16 @@ export type Region = {
   /** The other side, left as it was. */
   whole: string[];
   bones: string[];
+  /** Bones in skin that isn’t peeled back: not drawn while the layers are on the table, or they’d show through it. */
+  hidden?: string[];
   /** What the parts under the layers, and the bones, are called when pointed at. */
   called: Record<string, string>;
   /** How far over its middle its name's line ends on the whole body, mm. */
   tag: number;
   /** It goes with the left arm when the body is turned over. */
   onArm?: boolean;
+  /** It’s on the left leg: that leg’s own skin is never cleared away, and for the upper part the hip cloth is folded back. */
+  leg?: "upper" | "lower";
   /** Whether other parts of the body can stand in front of it from any side, and are cleared away; if not, only from behind. */
   clear: boolean;
   /** How far round its middle the region reaches, mm: nothing else of the body is drawn in front of that. */

@@ -9,7 +9,7 @@ import type { Model } from "./body-model";
 import { nameOf, type Fold, type Region } from "@/lib/labs/dissection/region";
 import type { OnTable } from "@/lib/labs/dissection/regions";
 import { bestView, lens, listen, lookByHand, sight, wear, wholePicture } from "./sight";
-import { attend, backdrop, fade, flat, folded, glow, goAway, setClear, setCloths, setFold, setMotion, setPart, showEnds, showFat, tissue, type Kind } from "./tissue";
+import { attend, backdrop, fade, flat, folded, glow, goAway, setClear, setLeg, setCloths, setFold, setMotion, setPart, showEnds, showFat, tissue, type Kind } from "./tissue";
 
 // The body on the table, and one region of it close up: its layers fold back one at a time by
 // their handle and go out of the way, one muscle can be looked at by itself with its attachments on
@@ -203,6 +203,7 @@ export function Dissect({ model, at, region, look, zoomed, open, onOpen, work, o
       // Nothing of the rest of the body stands in front of the region. The belly only needs it from behind.
       const front = face.set(0, 0, 1).transformDirection(f.matrixWorld).dot(eye), open_ = region.clear ? 1 : s((0.2 - front) / 0.35);
       spot.set(0, 0, 0).applyMatrix4(f.matrixWorld).applyMatrix4(state.camera.matrixWorldInverse);
+      setLeg(region.leg && z > 0.3 ? (region.leg === "upper" ? 2 : 1) : 0);
       setClear(spot, face.copy(UP).transformDirection(f.matrixWorld).transformDirection(state.camera.matrixWorldInverse), z > 0.5 && layers ? region.wide * region.scale * grow * open_ : 0, region.long * region.scale * grow, !region.clear);
     }
     glow(made.mats.muscle, pulled * 0.4);
@@ -316,7 +317,7 @@ export function Dissect({ model, at, region, look, zoomed, open, onOpen, work, o
           onPointerDown={(e) => { if (zoomed && e.button !== 1) { e.stopPropagation(); lookByHand(e.nativeEvent); } }}
           onPointerMove={point} onPointerOut={unpoint} onClick={click}
         >
-          {region.bones.map((k) => <mesh key={k} geometry={geo(k)} material={mat("bone", k)} userData={{ id: k }} />)}
+          {region.bones.filter((k) => !(layers && region.hidden?.includes(k))).map((k) => <mesh key={k} geometry={geo(k)} material={mat("bone", k)} userData={{ id: k }} />)}
           {layers && region.under.map((k) => <mesh key={k} geometry={geo(k)} material={made.under.get(k)} userData={{ id: k }} />)}
           {layers && region.whole.map((k) => <mesh key={k} geometry={geo(k)} material={k.startsWith("skin") ? made.mats.skin : k.startsWith("at ") ? made.mats.tendon : made.mats.muscle} raycast={through} />)}
           {layers && colors && region.layers[top].muscle && !done && (() => { const m = region.muscles.find((x) => x.id === region.layers[top].muscle)!; return [...m.origin.map((id) => [id, "origin"] as const), ...m.insertion.map((id) => [id, "insertion"] as const)].map(([id, k]) => <mesh key={`${k} ${id}`} geometry={geo(id)} material={mat(k, id)} raycast={through} />); })()}

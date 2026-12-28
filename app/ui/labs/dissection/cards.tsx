@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { primaryButtonClass } from "@/app/ui/form-styles";
 import { near } from "@/lib/labs/dissection/names";
-import { gaveInWords, lower as low, MAX_ANSWER, type Skill, type Station } from "@/lib/labs/dissection/practical";
+import { actionsOf, doesTheSame, gaveInWords, lower as low, MAX_ANSWER, type Skill, type Station } from "@/lib/labs/dissection/practical";
 import type { Check, Muscle, Region } from "@/lib/labs/dissection/region";
 import type { Sex } from "@/lib/labs/dissection/regions";
 import { TRIES } from "@/lib/labs/dissection/scoring";
@@ -178,7 +178,7 @@ export function usePractice(region: Region, say: Say, work: (muscle: string) => 
     if (r === "spelling") return setNote("So close: check the spelling. This doesn’t count as a try.");
     wrong(m.fibers);
   };
-  const acted = (id: string) => { if (!m || done) return; if (id === m.id) right(mark()); else wrong("Think about which way its fibers run, and what they pull closer."); };
+  const acted = (id: string) => { if (!m || done) return; if (doesTheSame(region, id, m.id)) right(mark()); else wrong("Think about which way its fibers run, and what they pull closer."); };
   const placed = (id: string) => {
     if (!m || !ask || done || (ask.skill !== "origin" && ask.skill !== "insertion")) return;
     const mine = ask.skill === "origin" ? m.origin : m.insertion, other = ask.skill === "origin" ? m.insertion : m.origin;
@@ -193,7 +193,7 @@ export function usePractice(region: Region, say: Say, work: (muscle: string) => 
 
 export function PracticeCard({ region, p, onBack, far, onShow }: { far: boolean; onShow: () => void; region: Region; p: ReturnType<typeof usePractice>; onBack: () => void }) {
   const [text, setText] = useState("");
-  const actions = useMemo(() => [...region.muscles].sort((a, b) => a.action.localeCompare(b.action)), [region]);
+  const actions = useMemo(() => actionsOf(region), [region]);
   const back = <button type="button" className={`${link} -ml-3`} onClick={() => { setText(""); p.stop(); onBack(); }}>‹ Back to the layers</button>;
   if (!p.asks) return (
     <div>
@@ -266,7 +266,7 @@ export function PracticalCard({ region, stations, at, answers, onAnswer, onGo, o
   region: Region; stations: readonly Station[]; /** The question it's on; past the last one, the look over. */ at: number; answers: Readonly<Record<string, string>>;
   onAnswer: (id: string, answer: string) => void; onGo: (at: number) => void; onHandIn: () => void; far: boolean; onShow: () => void;
 }) {
-  const actions = useMemo(() => [...region.muscles].sort((a, b) => a.action.localeCompare(b.action)), [region]);
+  const actions = useMemo(() => actionsOf(region), [region]);
   const s = stations[at];
   if (!s) {
     const blank = stations.filter((x) => !answers[x.id]?.trim()).length;

@@ -17,7 +17,7 @@ set search_path = ''
 as $$
   select p_lab_id in (
     'titration', 'lesson-mole-ratios', 'lesson-balancing-equations',
-    'dissection-abs', 'dissection-arm', 'dissection-forearm'
+    'dissection-abs', 'dissection-arm', 'dissection-forearm', 'dissection-thigh', 'dissection-leg'
   );
 $$;
 

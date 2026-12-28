@@ -40,6 +40,12 @@ const spread = ([x, y, z]: V3): V3 => {
   return [x + by(1), y + by(2), z + by(3)];
 };
 
+/** Her foot points straight ahead, where his turns out, and her toes lie a little higher. */
+const straight = ([x, y, z]: V3): V3 => {
+  const t = Math.min(1, Math.max(0, (-184 - y) / 16)), a = -0.34 * t, [u, w] = [x - 4, z - 18];
+  return [4 - 2 * t + u * Math.cos(a) + w * Math.sin(a), y + 5 * t * Math.min(1, Math.max(0, (z - 70) / 50)), 18 + w * Math.cos(a) - u * Math.sin(a)];
+};
+
 export const FITS: Record<string, Fit> = {
   abs: fit({
     y: [[752, 830], [809, 912], [958, 1027], [1008, 1077], [1164, 1233], [1300, 1365]],
@@ -51,11 +57,21 @@ export const FITS: Record<string, Fit> = {
   forearm: fit({
     y: [[-117, -132], [118, 118]], x: [[-140, 0.8], [-100, 0.8], [60, 0.84], [120, 0.84]], z: [[-130, 0.85], [0, 0.93], [120, 0.93]], then: spread,
   }),
+  // Her thigh bone and shin are shorter than his, and her knees sit further out: measured on her skin and on scans of her bones.
+  thigh: fit({
+    y: [[-693, -652], [-621, -584], [-247, -227], [145, 129], [218, 201], [343, 308]],
+    x: [[-247, 0.94], [80, 0.95], [150, 1.1]], z: [[-247, 0.94], [80, 0.97], [150, 1.09]],
+    cx: [[-620, 11], [-435, 16], [-247, 12], [-115, 8], [0, 10], [145, 9.9], [340, 25]], cz: [[-600, -8], [-435, -8], [-315, 2], [-247, 8], [-115, 4], [0, 1], [150, 1.6]],
+  }),
+  leg: fit({
+    y: [[-273, -260], [-201, -192], [173, 165], [440, 407], [640, 594]], x: [[-200, 0.92], [180, 0.94]], z: [[-200, 0.95], [180, 0.94]],
+    cx: [[-200, 5], [-135, 2], [-15, -1], [105, -8], [173, -15], [440, -30]], cz: [[-200, 6], [-135, 3], [-15, 3.5], [105, 15], [173, 22], [440, 14]], then: straight,
+  }),
 };
 
 /** A region as it is on the female body. */
 export function fitted(r: Region): Region {
-  const f = FITS[r.id], center = f.to(r.center), limb = r.onArm ? PLACED.female[r.id as "arm" | "forearm"] : null;
+  const f = FITS[r.id], center = f.to(r.center), limb = r.id === "abs" ? null : PLACED.female[r.id as "arm" | "forearm" | "thigh" | "leg"];
   // A limb's model is written round its own middle; the trunk's is in the body's millimeters.
   const c: V3 = limb ? [0, 0, 0] : center;
   const height = (y: number, z = 0) => f.to([0, y, z])[1];

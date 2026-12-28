@@ -67,6 +67,26 @@ export const DISSECTIONS: LabInfo[] = [
     layers: 10,
     keywords: ["forearm", "wrist", "fingers", "hand", "flexor", "extensor", "radius", "ulna", "tendon", "pronator"],
   }),
+  lab("thigh", {
+    name: "Dissection: the thigh",
+    summary: "Peel back the quadriceps, then turn the body over for the hamstrings that work against them.",
+    story: "Your thigh has the longest muscle in your body and some of the biggest. You’ll peel them back one at a time, find out which ones straighten your knee and which ones bend it, and see why some of them move your hip too.",
+    what: "the skin and nine muscles of the thigh, front, inside and back,",
+    under: "nine muscles, front and back,",
+    minutes: 45,
+    layers: 11,
+    keywords: ["leg", "thigh", "quadriceps", "quads", "hamstrings", "sartorius", "adductor", "femur", "knee", "hip", "vastus"],
+  }),
+  lab("leg", {
+    name: "Dissection: the lower leg",
+    summary: "Peel back the shin and the calf, and find what lifts your foot and what pushes you off the ground.",
+    story: "Stand on your toes and feel your calf harden. Two muscles are doing that, through one tendon. You’ll peel back the lower leg, front and back, and follow each muscle down to the foot.",
+    what: "the skin and five muscles of the lower leg, front and back,",
+    under: "five muscles, front and back,",
+    minutes: 35,
+    layers: 7,
+    keywords: ["leg", "calf", "shin", "ankle", "foot", "gastrocnemius", "soleus", "tibialis", "fibularis", "tibia", "fibula", "achilles", "tendon"],
+  }),
 ];
 
 export const isDissection = (labId: string) => DISSECTIONS.some((l) => l.id === labId);

@@ -28,7 +28,7 @@ Each has a recommended answer in the place named.
 10. ~~Density lab, percent error~~ **Answered Dec 25: yes, under 1 %.**
     Built on `claude/project-thread-lnge41` (below).
 
-# The dissection table: abs, upper arm, forearm (Dec 28, 2026): not live
+# The dissection table: abs, arm and leg (Dec 28, 2026): not live
 
 Branch `claude/project-thread-6dtsej`. Review and hand test: `docs/review/dissection-lab.md`.
 One migration, `20271214180000`; the database can go first. The differences from titration

@@ -10,7 +10,7 @@ let s;
 let admin;
 const KEY_ID = 72;
 const KEY = crypto.randomBytes(32);
-const LABS = ['dissection-abs', 'dissection-arm', 'dissection-forearm'];
+const LABS = ['dissection-abs', 'dissection-arm', 'dissection-forearm', 'dissection-thigh', 'dissection-leg'];
 before(async () => {
   s = await Session.open('dissections');
   admin = await createAdmin(s);
@@ -48,7 +48,7 @@ test('each region can be added, assigned and started, with nothing hidden to dra
 
 test('a region that isn’t ready can’t be added or started', async () => {
   const c = await labClass();
-  for (const lab of ['dissection-leg', 'dissection-', 'dissection-arm ']) {
+  for (const lab of ['dissection-heart', 'dissection-', 'dissection-arm ']) {
     await rejects(start(c, { lab }), '22023');
     await rejects(s.as(c.teacher, 'select public.add_lab_activity($1, null, $2)', [c.courseId, lab]), '22023');
   }

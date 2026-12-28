@@ -70,16 +70,18 @@ export function setMotion(m: Motion | null, t: number, region: Region) {
 /** Where the light comes from, as the student sees it: it moves with them, so the underside is lit too. */
 const light = { uKey: { value: new THREE.Vector3(-0.45, 0.65, 0.62) }, uFill: { value: new THREE.Vector3(0.7, 0.1, 0.5) } };
 /** The region, as the camera sees it: its middle, the line it lies along, and how far round that line stays clear (0: nothing is cleared). The rest of the body isn't drawn where it would stand in front. */
-const clear = { uMid: { value: new THREE.Vector3() }, uLine: { value: new THREE.Vector3(0, 1, 0) }, uClear: { value: 0 }, uLong: { value: 1 }, uKeep: { value: 0 } };
+const clear = { uMid: { value: new THREE.Vector3() }, uLine: { value: new THREE.Vector3(0, 1, 0) }, uClear: { value: 0 }, uLong: { value: 1 }, uKeep: { value: 0 }, uLeg: { value: 0 } };
+/** For the left leg: 1 leaves its own skin alone (the foot and the belly reach far in front of it), 2 folds the hip cloth back from over the thigh as well. */
+export function setLeg(how: 0 | 1 | 2) { clear.uLeg.value = how; }
 /** `keep`: the cloth stays, whatever it covers. */
 export function setClear(mid: THREE.Vector3, line: THREE.Vector3, r: number, long: number, keep: boolean) { clear.uKeep.value = keep ? 1 : 0; clear.uLong.value = long; clear.uMid.value.copy(mid); clear.uLine.value.copy(line); clear.uClear.value = r; }
 
 /** The body's arms, turned at the shoulder when it lies face down: how far, about what. The right arm mirrors the left. */
 const arms = { uArm: { value: 0 }, uShoulder: { value: new THREE.Vector3() }, uHinge: { value: new THREE.Vector3(1, 0, 0) } };
 export function setArms(by: number, shoulder: THREE.Vector3, hinge: THREE.Vector3) { arms.uArm.value = by; arms.uShoulder.value.copy(shoulder); arms.uHinge.value.copy(hinge); }
-/** Where the cloths lie on this body, in its packed numbers: the hips' lower and upper edge and half their width; the same for the chest (none: 0). */
-const cloths = { uHips: { value: new THREE.Vector3(-0.066, 0.084, 0.083) }, uChest: { value: new THREE.Vector3() } };
-export function setCloths({ hips, chest }: { hips: readonly [number, number, number]; chest: readonly [number, number, number] }) { cloths.uHips.value.set(...hips); cloths.uChest.value.set(...chest); }
+/** Where the cloths lie on this body, in its packed numbers: the hips' lower and upper edge and half their width; the same for the chest (none: 0). And where the cloth folds back for the left thigh: the heights where the legs part, and how high it goes at the back. */
+const cloths = { uHips: { value: new THREE.Vector3(-0.066, 0.084, 0.083) }, uChest: { value: new THREE.Vector3() }, uPart: { value: new THREE.Vector3() } };
+export function setCloths({ hips, chest, part }: { hips: readonly [number, number, number]; chest: readonly [number, number, number]; part: readonly [number, number, number] }) { cloths.uHips.value.set(...hips); cloths.uChest.value.set(...chest); cloths.uPart.value.set(...part); }
 const REACH = `attribute float arm; uniform float uArm; uniform vec3 uShoulder; uniform vec3 uHinge;
   vec3 turn(vec3 p, vec3 k, float a) { return p * cos(a) + cross(k, p) * sin(a) + k * dot(k, p) * (1.0 - cos(a)); }
   void reach(inout vec3 p, inout vec3 n) {
@@ -127,22 +129,25 @@ const VERTEX = `attribute vec2 grain; attribute float ends; ${REACH}
     gl_Position.z = far.z / far.w * gl_Position.w;
   }`;
 const FRAGMENT = `varying vec3 vN; varying vec3 vV; varying vec3 vP; varying vec2 vG; varying float vE; uniform float uEnds; uniform float uInside; uniform float uFat;
-  uniform vec3 uKey; uniform vec3 uFill; uniform vec3 uMid; uniform vec3 uLine; uniform float uClear; uniform float uLong; uniform float uKeep; uniform vec3 uHips; uniform vec3 uChest; uniform float uRest; uniform float uGone; uniform float uDim; uniform float uLit;
+  uniform vec3 uKey; uniform vec3 uFill; uniform vec3 uMid; uniform vec3 uLine; uniform float uClear; uniform float uLong; uniform float uKeep; uniform vec3 uHips; uniform vec3 uChest; uniform vec3 uPart; uniform float uLeg; uniform float uRest; uniform float uGone; uniform float uDim; uniform float uLit;
   uniform vec3 uColor; uniform vec3 uTendon; uniform float uFiber; uniform float uGlow; uniform float uWet; uniform float uAlpha;
   float hash(float x) { return fract(sin(x * 127.1) * 43758.5453); }
   float noise(float x) { float i = floor(x), f = fract(x); return mix(hash(i), hash(i + 1.0), f * f * (3.0 - 2.0 * f)); }
   void main() {
     float gone = uGone, shadow = 0.0;
+    // The cloth folded back from the left thigh: the middle, the other leg and the seat stay covered.
+    if (uRest > 1.5 && uLeg > 1.5 && (vP.z > -0.007 ? vP.x > mix(0.0054, 0.0171, smoothstep(uPart.x, uPart.y, vP.y)) : vP.x > 0.0054 && vP.y < uPart.z)) discard;
+    float own = uLeg > 0.5 && vP.x > (vP.y > uPart.y + 0.03 ? -0.03 : 0.0) && vP.x < (uRest > 1.5 ? 1.0 : 0.086) ? 0.0 : 1.0;
     if (uRest > 0.5 && uClear > 0.0 && !(uRest > 1.5 && uKeep > 0.5)) {
       // Where this line of sight passes nearest to the region's own line: how near, how far along it, and how far in front of that this is.
       vec3 sight = normalize(-vV), from = -vV - uMid;
       float b = dot(sight, uLine), d = -dot(sight, uMid), e = -dot(uLine, uMid), under = max(1.0 - b * b, 0.02);
       float s = (b * e - d) / under, t = (e - b * d) / under, off = length(vec2(length(sight * s - uMid - uLine * t), max(abs(t) - uLong, 0.0)));
       // Round the hips and the chest the skin always goes before the cloth over it does, and further out.
-      float hips = uRest < 1.5 && ((vP.y > uHips.x && vP.y < uHips.y && abs(vP.x) < uHips.z) || (vP.y > uChest.x && vP.y < uChest.y && abs(vP.x) < uChest.z && vP.z > 0.0)) ? 1.0 : 0.0;
+      float hips = uRest < 1.5 && ((vP.y > uHips.x && vP.y < uHips.y && abs(vP.x) < uHips.z) || (vP.y > uChest.x && vP.y < uChest.y && abs(vP.x) < uChest.z && vP.z > 0.0)) ? (uLeg > 0.5 ? 0.15 : 1.0) : 0.0;
       // The limb itself always stays: only what's clear of its line can go.
       float away = length(cross(from, uLine));
-      gone = max(gone, smoothstep(uClear * 1.3, uClear * 1.45, s - length(vV) + hips * uClear) * smoothstep(1.05, 1.2, away / uClear + hips) * (1.0 - smoothstep(uClear * 1.15, uClear * 1.2, off - hips * uClear * 0.5)));
+      gone = max(gone, smoothstep(uClear * 1.3, uClear * 1.45, s - length(vV) + hips * uClear) * smoothstep(1.05, 1.2, away / uClear + hips) * (1.0 - smoothstep(uClear * 1.15, uClear * 1.2, off - hips * uClear * 0.5)) * own);
       // The inside of the body is in shadow, except at the region's own edges.
       if (uRest < 1.5 && !gl_FrontFacing) shadow = smoothstep(1.1, 1.6, away / uClear);
     }

@@ -208,13 +208,13 @@ const carve = () => {
 
 // ---------------------------------------------------------------- a limb, stood upright
 /** Its middle in the body, how far it leans outward (T) and forward (P): turned to bring its bones onto the line x = 0, z = 0. */
-function limb({ at: MID, tilt: T, pitch: P }) {
+function limb({ at: MID, tilt: T, pitch: P }, from = laid) {
   const cos = Math.cos(T), sin = Math.sin(T), C = Math.cos(P), S = Math.sin(P);
   const into = (x, y, z) => { const a = x - MID[0], b = y - MID[1], c = z - MID[2], v = b * cos - a * sin; return [a * cos + b * sin, v * C - c * S, v * S + c * C]; };
   const back = (x, y, z) => { const v = y * C + z * S; return [x * cos - v * sin + MID[0], v * cos + x * sin + MID[1], z * C - y * S + MID[2]]; };
   const each = (m, fn) => { const v = []; for (let i = 0; i < m.v.length; i += 3) v.push(...fn(m.v[i], m.v[i + 1], m.v[i + 2])); return { ...m, v }; };
   const up = (m) => each(m, into), local = (fn) => (x, y, z) => fn(...into(x, y, z));
-  const arm = (re) => { const l = names(re); if (!l.length) throw new Error("no " + re); return join(l.map((n) => up(laid(n)))); };
+  const arm = (re) => { const l = names(re); if (!l.length) throw new Error("no " + re); return join(l.map((n) => up(from(n)))); };
   const PARTS = [], add = (key, name, sys, m) => PARTS.push({ id: key, key, name, sys, ...m });
   /** Fibers along a muscle that runs up and down: round its own middle, height by height. Thin ends are tendon. */
   const along = (m, floor = -1e9) => {
@@ -233,7 +233,9 @@ function limb({ at: MID, tilt: T, pitch: P }) {
   const fine = new Map(), boneOf = (re) => { if (!fine.has(re.source)) { let m = arm(re); while (m.f.length / 3 < 12000) m = finer(m); fine.set(re.source, m); } return fine.get(re.source); };
   const touch = (key, name, bones, muscles, pass, near, not = () => false, lift = 0.9) => {
     const pts = []; for (const re of muscles) { const m = finer(finer(arm(re))); for (let i = 0; i < m.v.length; i += 3) if (pass(m.v[i], m.v[i + 1], m.v[i + 2])) pts.push([m.v[i], m.v[i + 1], m.v[i + 2]]); }
-    add(key, name, "spot", join(bones.map((re) => patch(boneOf(re), (x, y, z) => !not(x, y, z) && pts.some((p) => (p[0] - x) ** 2 + (p[1] - y) ** 2 + (p[2] - z) ** 2 < near * near), lift, true)).filter((m) => m.f.length)));
+    const grid = new Map(), id = (a, b, c) => ((Math.floor(a / near) + 500) * 1000 + Math.floor(b / near) + 500) * 1000 + Math.floor(c / near) + 500; for (const p of pts) { const k = id(...p); if (!grid.has(k)) grid.set(k, []); grid.get(k).push(p); }
+    const by = (x, y, z) => { for (let a = -1; a < 2; a += 1) for (let b = -1; b < 2; b += 1) for (let c = -1; c < 2; c += 1) for (const p of grid.get(id(x + a * near, y + b * near, z + c * near)) ?? []) if ((p[0] - x) ** 2 + (p[1] - y) ** 2 + (p[2] - z) ** 2 < near * near) return true; return false; };
+    add(key, name, "spot", join(bones.map((re) => patch(boneOf(re), (x, y, z) => !not(x, y, z) && by(x, y, z), lift, true)).filter((m) => m.f.length)));
     if (!PARTS.at(-1).f.length) throw new Error("nothing touches at " + key);
   };
   const span = (re) => { const m = arm(re).v.filter((_, i) => i % 3 === 1); return [Math.min(...m), Math.max(...m)]; };
@@ -327,6 +329,79 @@ const angle = (x, z) => Math.atan2(x, z) * D;
   ] });
 }
 
+// ---------------------------------------------------------------- the legs, the body's left: they lie as they were modeled
+const LEGS = { male: { thigh: { at: [97, 615, 85], tilt: -0.07, pitch: 0 }, leg: { at: [76, 195, 62], tilt: 0, pitch: 0 } }, female: { thigh: { at: [108, 719, 92], tilt: 0, pitch: 0 }, leg: { at: [133, 327, 57], tilt: 0, pitch: 0 } } };
+const FOOT = /^left (calcaneus|talus|cuboid bone|(medial|intermediate|lateral) cuneiform bone|(first|second|third|fourth|fifth) metatarsal bone)$|^navicular bone of left foot$|^proximal phalanx of left \w+ toe$|^distal phalanx of left big toe$/, TOES = /^(middle|distal) phalanx of left (second|third|fourth|little) toe$/;
+/** The thigh's parts, in its own frame. `get_`: a part of this body by its name. */
+function thigh(frame, get_ = get) {
+  const { up, local, back, PARTS, add, muscle, bone, touch, span, arm } = limb(frame, get_);
+  const L = { sartorius: [/^left sartorius$/], rf: [/^left rectus femoris$/], vl: [/^left vastus lateralis$/], vm: [/^left vastus medialis$/], al: [/^left adductor longus$/], gracilis: [/^left gracilis$/], bf: [/^long head of left biceps femoris$/, /^short head of left biceps femoris$/], st: [/^left semitendinosus$/], sm: [/^left semimembranosus$/] };
+  const NAMES = { sartorius: "Sartorius", rf: "Rectus femoris", vl: "Vastus lateralis", vm: "Vastus medialis", al: "Adductor longus", gracilis: "Gracilis", bf: "Biceps femoris", st: "Semitendinosus", sm: "Semimembranosus" };
+  for (const k of Object.keys(L)) muscle(k, NAMES[k], L[k]);
+  const showing = PARTS.map((p) => p.v);
+  muscle("deep front", "Vastus intermedius", [/^left vastus intermedius$/]); muscle("deep inside", "Deep adductors", [/^left adductor (magnus|brevis|minimus)$/, /^left pectineus$/]);
+  bone("femur", "Femur", /^left femur$/, 5000); bone("pelvis", "Hip bone", /^left hip bone$/, 6000); bone("patella", "Patella", /^left patella$/, 500);
+  bone("tibia", "Tibia", /^left tibia$/, 1600); bone("fibula", "Fibula", /^left fibula$/, 900);
+  add("artery", "Femoral artery", "heart", thin(arm(/^left femoral artery$/), 1400)); add("vein", "Femoral vein", "heart", thin(arm(/^left femoral vein$/), 1400)); showing.push(PARTS.at(-2).v, PARTS.at(-1).v);
+  const HIP = [/^left hip bone$/], FEMUR = [/^left femur$/], TIBIA = [/^left tibia$/], top = (l, d) => { const y = span(l)[1] - d; return (x, h) => h > y; }, low = (l, d) => { const y = span(l)[0] + d; return (x, h) => h < y; };
+  for (const [k, l] of Object.entries(L)) for (const re of l) console.log(k, re.source, span(re).map(Math.round).join(" to "));
+  const kneecap = arm(/^left patella$/).v.filter((_, i) => i % 3 === 1), under = Math.min(...kneecap);
+  touch("at asis", "Front corner of the hip bone", HIP, L.sartorius, top(L.sartorius[0], 14), 12);
+  touch("at aiis", "Hip bone, just above the hip joint", HIP, L.rf, top(L.rf[0], 16), 12);
+  touch("at outer femur", "Outer side of the femur", FEMUR, L.vl, (x, y) => y > -130, 7, (x) => x < 0);
+  touch("at inner femur", "Inner side of the femur", FEMUR, L.vm, (x, y) => y > -150, 8, (x, y, z) => angle(x - FEMURX(y), z) > -10);
+  touch("at patella", "Patella, the kneecap", [/^left patella$/], [...L.rf, ...L.vl, ...L.vm], () => true, 9);
+  touch("at tuberosity", "Tibial tuberosity, the bump below the kneecap", TIBIA, L.rf, (x, y) => y < under - 20, 9);
+  touch("at pubis", "Pubis", HIP, [...L.al, ...L.gracilis], (x, y) => y > 150, 9);
+  touch("at line", "Ridge down the back of the femur (linea aspera)", FEMUR, [...L.al, L.bf[1]], (x, y) => y > -160 && y < 90, 9);
+  touch("at pes", "Inner side of the top of the tibia", TIBIA, [...L.sartorius, ...L.gracilis, ...L.st], (x, y) => y < -270, 9);
+  touch("at ischium", "Ischial tuberosity, the bone you sit on", HIP, [L.bf[0], ...L.st, ...L.sm], (x, y) => y > 110, 10);
+  touch("at fibula", "Head of the fibula", [/^left fibula$/], L.bf, (x, y) => y < -240, 9);
+  touch("at back tibia", "Back of the inner side of the tibia, at the top", TIBIA, L.sm, low(L.sm[0], 26), 9, (x, y, z) => z > 2);
+  const K = 0.74 / 1000, groin = (x, y) => Math.min(292, 196 + (x + 85) * 1.12) - y, near = (x, y, z) => Math.min(112 - Math.hypot(x, z), x + 0.07 * y + 86), front = (x, y, z) => { const a = angle(x, z); return Math.min(a + 112, 100 - a) * (Math.hypot(x, z) / 57); };
+  JOBS.push({ id: "thigh", name: "The thigh", parts: PARTS, under: showing.flat(), up, local, back, near: (x, y, z) => near(x, y, z) > -4 && y < 300, place: (x, y, z) => [x * K, y * K, z * K], cuts: [
+    { id: "thigh", part: "skin", thick: 5, sides: [(x, y) => y + 268, groin, near, front] },
+    { id: "thigh back", part: "skin back", thick: 5, sides: [(x, y) => y + 268, (x, y) => 78 - y, near, (x, y, z) => -front(x, y, z)] },
+  ] });
+}
+/** The middle of the femur's shaft, across, by height. */
+const FEMURX = curve([[-250, -8], [-150, 0], [0, 6], [100, 18], [200, 10]]);
+function calf(frame, get_ = get) {
+  const { up, local, back, PARTS, add, along, bone, touch, span, arm, flesh } = limb(frame, get_), ANKLE = -198;
+  const L = { ta: [/^left tibialis anterior$/], edl: [/^left extensor digitorum longus$/], fl: [/^left fibularis longus$/], gastroc: [/^(lateral|medial) head of left gastrocnemius$/], soleus: [/^left soleus$/] }, HEEL = /^left calcaneal tendon$/;
+  const NAMES = { ta: "Tibialis anterior", edl: "Extensor digitorum longus", fl: "Fibularis longus" };
+  const list = (l) => l.flatMap((re) => names(re)).map((n) => along(up(get_(n)), ANKLE + 45));
+  const above = (m) => { const g = new Map(); for (let i = 0; i < m.v.length; i += 3) g.set(m.v.slice(i, i + 3).join(), m.g.slice((i / 3) * 2, (i / 3) * 2 + 2)); const [top] = cut({ v: m.v, f: m.f }, (x, y) => y - ANKLE); return { ...top, g: Array.from({ length: top.v.length / 3 }, (_, i) => g.get(top.v.slice(i * 3, i * 3 + 3).join()) ?? [0, 1000]).flat() }; };
+  for (const k of Object.keys(NAMES)) { const m = join(list(L[k])); add(k, NAMES[k], "muscle", above(m)); add(`${k} all`, NAMES[k], "muscle", m); }
+  // Both calf muscles end in the one tendon. It comes away with the deeper one.
+  const tendon = grain(up(get_("left calcaneal tendon")), (x) => [x * 14, 1]), gastroc = join(L.gastroc.flatMap((re) => names(re)).map((n) => along(up(get_(n))))), soleus = join(list(L.soleus));
+  add("gastroc", "Gastrocnemius", "muscle", gastroc); add("gastroc all", "Gastrocnemius", "muscle", join([gastroc, tendon]));
+  add("soleus", "Soleus", "muscle", above(join([soleus, tendon]))); add("soleus all", "Soleus", "muscle", join([soleus, tendon]));
+  const showing = flesh((x, y) => y > ANKLE - 8 && y < 215);
+  add("deep front", "Deep muscles of the front and side", "muscle", above(join(list([/^left extensor hallucis longus$/, /^left fibularis (brevis|tertius)$/]))));
+  add("deep back", "Deep muscles of the calf", "muscle", above(join(list([/^left tibialis posterior$/, /^left flexor (digitorum|hallucis) longus$/, /^left popliteus$/, /^left plantaris$/]))));
+  bone("femur", "Femur", /^left femur$/, 4200); bone("patella", "Patella", /^left patella$/, 400); bone("tibia", "Tibia", /^left tibia$/, 1692); bone("fibula", "Fibula", /^left fibula$/, 1124);
+  bone("foot", "Foot bones", FOOT, 7000); bone("toes", "Toe bones", TOES, 1800);
+  add("artery", "Tibial arteries", "heart", thin(arm(/^left (anterior|posterior) tibial artery$/), 4000));
+  const TIBIA = [/^left tibia$/], FIBULA = [/^left fibula$/], ARCH = [/^left (medial cuneiform|first metatarsal) bone$/];
+  for (const [k, l] of Object.entries(L)) for (const re of l) console.log(k, re.source, span(re).map(Math.round).join(" to "));
+  touch("at outer tibia", "Outer side of the tibia, upper half", TIBIA, L.ta, (x, y) => y > 10, 6);
+  touch("at front fibula", "Front of the fibula", FIBULA, L.edl, (x, y) => y > -90, 6, (x, y, z) => z < -3);
+  touch("at outer fibula", "Outer side of the fibula, upper half", FIBULA, L.fl, (x, y) => y > 0, 5, (x, y, z) => z > -3);
+  touch("at condyles", "Lower end of the femur, at the back", [/^left femur$/], L.gastroc, (x, y) => y > 190, 9, (x, y, z) => z > 4);
+  touch("at soleus", "Back of the fibula and tibia, at the top", [...TIBIA, ...FIBULA], L.soleus, (x, y) => y > 40, 5, (x, y, z) => z > 6);
+  touch("at arch", "Bones of the arch, on the inner side of the foot", ARCH, L.ta, (x, y) => y < -205, 9, (x, y) => y < -234);
+  touch("at sole", "The same bones of the arch, from underneath", ARCH, L.fl, (x, y) => y < -225, 14, (x, y) => y > -234);
+  touch("at toes", "Middle and end bones of the four small toes, on top", [TOES], L.edl, (x, y, z) => z > 80, 6);
+  touch("at heel", "Heel bone (calcaneus)", [/^left calcaneus$/], [HEEL], (x, y) => y < -222, 7);
+  const K = 0.8 / 1000, low = (x, y) => y - ANKLE - 1, high = (x, y) => 205 - y, near = (x, y, z) => Math.min(104 - Math.hypot(x, z), x + 68), front = (x, y, z) => { const a = angle(x, z + 6); return Math.min(a + 72, 118 - a) * (Math.hypot(x, z) / 57); };
+  JOBS.push({ id: "leg", name: "The lower leg", parts: PARTS, under: showing, up, local, back, near: (x, y, z) => near(x, y, z) > -4, place: (x, y, z) => [x * K, y * K, z * K], cuts: [
+    { id: "leg", part: "skin", thick: 4, sides: [low, high, near, front] },
+    { id: "leg back", part: "skin back", thick: 4, sides: [low, high, near, (x, y, z) => -front(x, y, z)] },
+  ] });
+}
+thigh(LEGS.male.thigh); calf(LEGS.male.leg);
+
 // ---------------------------------------------------------------- the whole body, with each region's piece of skin by itself
 const PLACE = 0.00045, pointwise = (v, fn) => { const o = new Array(v.length); for (let i = 0; i < v.length; i += 3) { const p = fn(v[i], v[i + 1], v[i + 2]); for (let k = 0; k < 3; k += 1) o[i + k] = p[k]; } return o; };
 /** One body: its skin lifted clear of every region's muscles, cut, and packed, with the cloths over it. */
@@ -363,10 +438,10 @@ bodyOf("cadaver", [["cloth", { wide: 190, low: 590, high: 844, table: -52 }], ["
   SKIN = smoothed(smoothed(thin(weld(atlas("3d-vh-f-skin.glb")[0], 0.01), 80000), (x, y, z) => Math.abs(x) < 70 && y > 770 && y < 930 && z > 20, 500), (x, y, z) => y > 1210 && y < 1330 && z > 190 && Math.abs(x) > 40, 60);
   const her = pose(SKIN, { was: { arm: { at: [219, 1286, 74], tilt: 0.2, pitch: 0.06 }, forearm: { at: [300, 1078, 98], tilt: 0.5, pitch: 0.12 } }, tilts: [0.15, 0.3], joints: { shoulder: FITS.arm.to([-22, 146, 4]), elbow: 118, wrist: -137 }, ...TABLE });
   SKIN = her.skin; ARMS = her.arm;
-  const place = (p) => ({ shoulder: p.shoulder, axis: p.axis, prone: p.prone, ...p.place });
-  writeFileSync(new URL("../../lib/labs/dissection/placed.ts", import.meta.url), `// Written by regions.mjs: where each body's left arm lies on the table (mm, radians), and how far it turns at the shoulder when the body is turned over.\nexport const PLACED = ${JSON.stringify({ male: place(POSED), female: place(her) }, (_, v) => (typeof v === "number" ? Math.round(v * 1e5) / 1e5 : v), 2)} satisfies Record<"male" | "female", Record<"arm" | "forearm", { at: number[]; tilt: number; pitch: number }> & { shoulder: number[]; axis: number[]; prone: number }>;\n`);
+  const place = (p, legs) => ({ shoulder: p.shoulder, axis: p.axis, prone: p.prone, ...p.place, ...legs });
+  writeFileSync(new URL("../../lib/labs/dissection/placed.ts", import.meta.url), `// Written by regions.mjs: where each body's left arm lies on the table (mm, radians), and how far it turns at the shoulder when the body is turned over.\nexport const PLACED = ${JSON.stringify({ male: place(POSED, LEGS.male), female: place(her, LEGS.female) }, (_, v) => (typeof v === "number" ? Math.round(v * 1e5) / 1e5 : v), 2)} satisfies Record<"male" | "female", Record<"arm" | "forearm" | "thigh" | "leg", { at: number[]; tilt: number; pitch: number }> & { shoulder: number[]; axis: number[]; prone: number }>;\n`);
   bodyOf("cadaver-f", [["cloth", { wide: 232, low: 690, high: 938, table: -48 }], ["cloth back", { wide: 228, low: 690, high: 944, table: 0, back: true }], ["cloth chest", { wide: 158, low: 1196, high: 1392, table: 40 }]], JOBS.map((j) => {
-    const f = FITS[j.id], limb_ = her.place[j.id] ? limb(her.place[j.id]) : null, up = limb_?.up ?? same, local = limb_?.local ?? same, to = (x, y, z) => f.to([x, y, z]), was = (fn) => local((x, y, z) => fn(...f.from([x, y, z])));
+    const f = FITS[j.id], lies = her.place[j.id] ?? LEGS.female[j.id], limb_ = lies ? limb(lies) : null, up = limb_?.up ?? same, local = limb_?.local ?? same, to = (x, y, z) => f.to([x, y, z]), was = (fn) => local((x, y, z) => fn(...f.from([x, y, z])));
     // The bones on the far side of the elbow follow the other half of the arm: hers bends there more than his.
     const other = { arm: "forearm", forearm: "arm" }[j.id], here = other && limb(POSED.place[j.id]), there = other && limb(POSED.place[other]), hers = other && limb(her.place[other]), into = (l, p) => l.up({ v: p, f: [] }).v;
     const past = (x, y, z) => { const p = to(x, y, z); if (!other || (j.id === "arm" ? y > -60 : y < 70)) return p; const q = into(there, here.back(x, y, z)), h = j.id === "arm" ? q[1] : y, t = j.id === "arm" ? step(153, 83, h) : step(83, 153, h); if (!t) return p; const o = into(limb_, hers.back(...FITS[other].to(q))); return p.map((v, k) => mix(v, o[k], t)); };

@@ -29,6 +29,24 @@ export const PLACED = {
       ],
       "tilt": 0.2,
       "pitch": -0.1121
+    },
+    "thigh": {
+      "at": [
+        97,
+        615,
+        85
+      ],
+      "tilt": -0.07,
+      "pitch": 0
+    },
+    "leg": {
+      "at": [
+        76,
+        195,
+        62
+      ],
+      "tilt": 0,
+      "pitch": 0
     }
   },
   "female": {
@@ -60,6 +78,24 @@ export const PLACED = {
       ],
       "tilt": 0.3,
       "pitch": -0.14487
+    },
+    "thigh": {
+      "at": [
+        108,
+        719,
+        92
+      ],
+      "tilt": 0,
+      "pitch": 0
+    },
+    "leg": {
+      "at": [
+        133,
+        327,
+        57
+      ],
+      "tilt": 0,
+      "pitch": 0
     }
   }
-} satisfies Record<"male" | "female", Record<"arm" | "forearm", { at: number[]; tilt: number; pitch: number }> & { shoulder: number[]; axis: number[]; prone: number }>;
+} satisfies Record<"male" | "female", Record<"arm" | "forearm" | "thigh" | "leg", { at: number[]; tilt: number; pitch: number }> & { shoulder: number[]; axis: number[]; prone: number }>;
