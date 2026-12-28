@@ -14,6 +14,7 @@ import {
   unitOrder,
   type Marks,
   type SkillState,
+  hasFullCredit,
 } from "@/lib/student-pages";
 import { linkedResources, type LinkedResource } from "@/lib/resources-data";
 import { allRows } from "@/lib/supabase/rows";
@@ -114,6 +115,8 @@ export type StudentAssignment = {
   skillsProficient: number;
   currentPct: number;
   finalized: boolean;
+  /** Graded practice: 100% by the due time. */
+  fullCredit?: boolean;
   gradePct: number | null;
   inProgressAttemptId: string | null;
   /** Practice only: their teacher requires full screen. */
@@ -486,6 +489,7 @@ async function loadCourses(studentId: string, only: string | null): Promise<Stud
       mode: row.mode as "formative" | "graded",
       dueAt: (row.due_at as string | null) ?? null,
       finalized: Boolean(row.finalized),
+      fullCredit: hasFullCredit(row.mode as string, row.best_pct_before_due as number | string | null),
       skillsTotal,
       skillsProficient: (skillsOf.get(id) ?? []).filter((o) => proficientIn.has(`${id}:${o}`)).length,
       title: row.review_title as string,
@@ -501,7 +505,7 @@ async function loadCourses(studentId: string, only: string | null): Promise<Stud
       className: row.class_name as string,
       currentPct,
       // With a class late policy, the grade it gives once past Due (step 6).
-      gradePct: row.policy_grade_pct != null ? num(row.policy_grade_pct) : row.effective_pct === null ? null : num(row.effective_pct),
+      gradePct: row.policy_grade_pct != null ? num(row.policy_grade_pct) : row.effective_pct !== null ? num(row.effective_pct) : base.fullCredit ? 100 : null,
       inProgressAttemptId: attemptOf.get(id) ?? null,
       fullScreen: row.full_screen === true,
       answered: (skillsOf.get(id) ?? []).some((o) => (distinctOf.get(`${id}:${o}`) ?? 0) > 0),
@@ -553,7 +557,8 @@ async function loadCourses(studentId: string, only: string | null): Promise<Stud
             ? num(row.best_pct)
             : null,
       inProgressAttemptId: null,
-      answered: status !== "not_started",
+      // Missing: nothing was handed in, so "Late" would be wrong.
+      answered: status !== "not_started" && status !== "missing",
       excused: row.excused === true,
       state: row.excused === true || status === "done" || scorePending(status) || status === "late" ? "done" : status === "missing" ? "past_due" : "open",
       unitId: (row.unit_id as string | null) ?? null,

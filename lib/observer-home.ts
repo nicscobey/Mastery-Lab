@@ -29,6 +29,18 @@ export type MissingWork = { type: "missing"; key: string; courseId: string; cour
 export type GradeDrop = { type: "drop"; key: string; courseId: string; course: string; by: number; now: string; from: string | null; latest: string | null };
 export type Look = MissingWork | GradeDrop;
 
+/**
+ * An observer's copy of the work, settled as the student's own pages have it:
+ * graded practice that already counts 100% is done, not late or missing.
+ */
+export function settledWork<T extends { id: string; kind: string; state: ObservedWork["state"] }>(work: T[], g: StudentClassGrade | undefined): T[] {
+  const items = new Map((g?.items ?? []).map((i) => [i.itemId, i]));
+  return work.map((w) => {
+    const i = w.kind === "practice" && w.state === "past_due" ? items.get(w.id) : undefined;
+    return i && groupOf(i) === "scored" && (itemGrade(i) ?? 0) >= 100 ? { ...w, state: "done" } : w;
+  });
+}
+
 const kindOf = (i: ClassGradeItem): FamilyDueItem["kind"] => (i.kind === "test" ? (i.testKind ?? "test") : i.kind);
 
 /**

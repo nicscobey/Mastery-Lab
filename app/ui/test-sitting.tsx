@@ -46,6 +46,8 @@ import { checkPlaced, isPlaced, marksLine, type PlacedAsk, type PlacedGiven, typ
 import { BlanksText } from "@/app/ui/blanks-text";
 import { blanksPoints, checkBlanks, type BlankSpec } from "@/lib/blanks-answer";
 import { reachQuestion, startTestAttempt, testHeartbeat } from "@/lib/test-sitting-actions";
+import { SignInAgain, type Who } from "@/app/ui/sign-in-again";
+import { SIGNED_OUT } from "@/lib/db-errors";
 import { NO_ANSWER, sendAnswer, sendSubmit, worthRetrying, type SittingSave } from "@/lib/test-sitting-send";
 import { EMPTY_ANSWER, readAnswer } from "@/app/ui/number-answer-input";
 import { checkNumber, hintFor, readNumber, showNumber, shownAnswerText, type NumberSpec } from "@/lib/number-answer";
@@ -367,6 +369,9 @@ function Sitting({
   const [saving, setSaving] = useState(false);
   const [failingSince, setFailingSince] = useState<number | null>(null);
   const [submitError, setSubmitError] = useState<string | null>(null);
+  // Their sign-in ended (signed out everywhere, or it ran out). "asking": the sign-in box is open; "later": they closed it.
+  const [signedOut, setSignedOut] = useState<"asking" | "later" | null>(null);
+  const [who, setWho] = useState<Who | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [unsupported, setUnsupported] = useState(noFullscreen);
   const [confirming, setConfirming] = useState(false);
@@ -425,6 +430,17 @@ function Sitting({
   useEffect(() => {
     unsupportedRef.current = unsupported;
   }, [unsupported]);
+  // Who's sitting, while the browser still knows, so signing in again asks for the password only.
+  useEffect(() => {
+    if (!live) return;
+    void createClient()
+      .auth.getSession()
+      .then(({ data }) => {
+        const u = data.session?.user;
+        if (u?.email) setWho({ email: u.email, password: ((u.app_metadata.providers as string[] | undefined) ?? ["email"]).includes("email") });
+      })
+      .catch(() => {});
+  }, [live]);
 
   const left = sittingLeftMs(deadlineAt, pausedAt, now, clockOffsetMs);
   const paused = pausedAt !== null;
@@ -545,6 +561,7 @@ function Sitting({
         const r = await sendAnswer(saveOf(questionId, value));
         if (r.ok) {
           setFailingSince(null);
+          setSignedOut(null);
           failing.current = false;
           if (!r.value.saved && r.value.status === "in_progress" && r.value.paused_at) {
             // Paused: keep the answer and send it after Resume.
@@ -560,6 +577,8 @@ function Sitting({
         } else {
           setFailingSince((f) => f ?? Date.now());
           failing.current = true;
+          if (r.error === SIGNED_OUT) setSignedOut((s) => s ?? "asking");
+          else if (r.error !== NO_ANSWER) setSignedOut(null);
           onFailure.current?.(r.error);
           // To the back of the line, so one that's refused doesn't hold up the others.
           const newest = queue.current.get(questionId);
@@ -664,6 +683,8 @@ function Sitting({
           toldRefused.current = refused;
           submittedRef.current = false;
           setSubmitting(false);
+          // The sign-in box says it all.
+          if (why === SIGNED_OUT) return setSignedOut("asking");
           setSubmitError(
             refused
               ? `Not submitted yet: one of your answers can’t be saved. ${why} You can change it, or submit again without it.`
@@ -674,6 +695,7 @@ function Sitting({
       }
       let r = await sendSubmit(attemptId);
       while (timer && !r.ok) {
+        if (r.error === SIGNED_OUT) setSignedOut((s) => s ?? "asking");
         await new Promise((resolve) => setTimeout(resolve, 3000));
         r = await sendSubmit(attemptId);
       }
@@ -681,9 +703,11 @@ function Sitting({
         // In progress still: the teacher paused it just now.
         submittedRef.current = false;
         setSubmitting(false);
+        if (!r.ok && r.error === SIGNED_OUT) return setSignedOut("asking");
         setSubmitError(r.ok ? "Your teacher paused your test. You can submit after they resume it." : r.error);
         return;
       }
+      setSignedOut(null);
       setResult(r.value);
       setByTimer(timer || r.value.status === "submitted_by_timer");
       setPhase("done");
@@ -710,10 +734,12 @@ function Sitting({
       void (async () => {
         let r = await sendSubmit(attemptId);
         while (!r.ok && !gone) {
+          if (r.error === SIGNED_OUT) setSignedOut((s) => s ?? "asking");
           await new Promise((resolve) => setTimeout(resolve, 3000));
           r = await sendSubmit(attemptId);
         }
         if (!r.ok) return;
+        setSignedOut(null);
         setResult(r.value);
         setByTimer(r.value.status === "submitted_by_timer");
       })();
@@ -994,7 +1020,15 @@ function Sitting({
                 are submitted when time runs out.
               </p>
             )}
-            {live && savesFailing(failingSince, now) && (
+            {signedOut && (
+              <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-lg bg-red-50 px-4 py-2 text-sm text-red-700" data-testid="signed-out-notice">
+                <span>You&rsquo;ve been signed out, so your last answers haven&rsquo;t saved. Don&rsquo;t close this page.</span>
+                <button type="button" onClick={() => setSignedOut("asking")} className="font-semibold underline">
+                  Sign in
+                </button>
+              </div>
+            )}
+            {live && !signedOut && savesFailing(failingSince, now) && (
               <p role="alert" className="rounded-lg bg-red-50 px-4 py-2 text-sm text-red-700" data-testid="save-failing">
                 Your last answers haven&rsquo;t saved yet. Check your connection; we&rsquo;ll keep trying. Don&rsquo;t close this
                 page.
@@ -1155,6 +1189,8 @@ function Sitting({
         )}
       </div>
 
+      {signedOut === "asking" && <SignInAgain who={who} work={kindWord} clock={phase !== "done"} onSignedIn={() => setSignedOut(null)} onClose={() => setSignedOut("later")} />}
+
       {confirming && phase === "paper" && !paused && !away && !grace && (
         <SubmitConfirm
           text={uploading.size > 0 ? "A file is still uploading. Wait until it says Saved, then submit." : submitConfirmText(counts.unanswered, counts.flagged, short)}
@@ -1258,7 +1294,8 @@ function SubmitConfirm({
     }
   }
   return (
-    <div className="fixed inset-0 z-[100] flex items-center justify-center bg-[rgb(20_26_34/0.45)]" onMouseDown={(e) => e.target === e.currentTarget && e.preventDefault()}>
+    // Above the reference sheets and the calculator (100 and up), below "You left the quiz" (110).
+    <div className="fixed inset-0 z-[109] flex items-center justify-center bg-[rgb(20_26_34/0.45)]" onMouseDown={(e) => e.target === e.currentTarget && e.preventDefault()}>
       <div
         ref={boxRef}
         role="alertdialog"

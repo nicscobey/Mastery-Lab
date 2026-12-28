@@ -10,6 +10,7 @@ import { termName, type Term } from "@/lib/semesters";
 import { PROBLEMS_AND_IDEAS, classGradesPath, classNewsPath, classPath, classUnitsPath, courseImportPath, gradeItemPath, needsAttentionPath, studentHandInPath, studentTestPath, studentVideoPath, testLivePath } from "@/lib/paths";
 import { getCalendarAttention } from "@/lib/school-calendar-data";
 import { getMyScores } from "@/lib/student-home-data";
+import { hasFullCredit } from "@/lib/student-pages";
 import { atMost } from "@/lib/supabase/rows";
 import { createClient } from "@/lib/supabase/server";
 import { getHomeGrading, getNeedsAttention } from "@/lib/teacher-home-data";
@@ -189,7 +190,7 @@ async function myWork(studentId: string, now: number): Promise<NewsWork[]> {
   // Given lately, or due lately.
   const recent = (due: string) => `opens_at.gt.${since},${due}.gt.${since}`;
   const [practice, labs, videos, handIns, tests, hidden, periods] = await Promise.all([
-    supabase.from("my_assignments").select("assignment_id, review_title, opens_at, due_at, current_pct, effective_pct, finalized, excused, class_id").or(recent("due_at")),
+    supabase.from("my_assignments").select("assignment_id, review_title, opens_at, due_at, mode, current_pct, best_pct_before_due, effective_pct, finalized, excused, class_id").or(recent("due_at")),
     supabase.from("my_lab_assignments").select("lab_assignment_id, lab_id, course_id, opens_at, effective_due_at, status, excused").or(recent("effective_due_at")),
     supabase.from("my_video_assignments").select("video_assignment_id, course_id, title, opens_at, effective_due_at, status, questions_total, finished_at, excused").or(recent("effective_due_at")),
     supabase.from("my_hand_ins").select("hand_in_assignment_id, course_id, title, opens_at, effective_due_at, status, excused").or(recent("effective_due_at")),
@@ -209,7 +210,7 @@ async function myWork(studentId: string, now: number): Promise<NewsWork[]> {
   const inClass = (r: Row) => names.get(r.course_id as string) ?? "";
   return [
     ...(practice.data ?? []).map((r) =>
-      row(r, "practice", r.assignment_id, r.review_title, names.get(courseOf.get(r.class_id) ?? "") ?? "", r.due_at, Number(r.current_pct ?? 0) >= 100 || (r.finalized && Number(r.effective_pct ?? 0) >= 100), `/assignments/${r.assignment_id}`),
+      row(r, "practice", r.assignment_id, r.review_title, names.get(courseOf.get(r.class_id) ?? "") ?? "", r.due_at, Number(r.current_pct ?? 0) >= 100 || hasFullCredit(r.mode, r.best_pct_before_due) || (r.finalized && Number(r.effective_pct ?? 0) >= 100), `/assignments/${r.assignment_id}`),
     ),
     ...(labs.data ?? []).map((r) =>
       row(r, "lab", r.lab_assignment_id, getLab(r.lab_id)?.name ?? "Lab", inClass(r), r.effective_due_at, !["not_started", "in_progress", "missing"].includes(r.status), labPageHref(r.lab_id, r.lab_assignment_id)),

@@ -1,10 +1,11 @@
-import { BUSY, TRY_AGAIN } from "@/lib/db-errors";
+import { BUSY, SIGNED_OUT, TRY_AGAIN } from "@/lib/db-errors";
 import type { MyResult } from "@/lib/student-tests";
 import type { SaveReply } from "@/lib/test-sitting-actions";
 
 // What the sitting's page sends (app/api/test-sitting). It always answers: a
 // lost connection, a server that failed, and one that never replies all come
-// back as "didn't get through", so whoever asked can try again.
+// back as "didn't get through", so whoever asked can try again. A sign-in that
+// has ended comes back as SIGNED_OUT: trying again works once they've signed in.
 
 type Save = { attemptId: string; questionId: string; flagged: boolean; at: string };
 export type SittingSave = Save &
@@ -24,7 +25,7 @@ export const GIVE_UP_MS = 20_000;
 export const NO_ANSWER = "Couldn't reach STEMwise. Check your connection, then try again.";
 
 /** It didn't get through, or the server was too busy; anything else is the server refusing it. */
-export const worthRetrying = (error: string) => [NO_ANSWER, TRY_AGAIN, BUSY].includes(error);
+export const worthRetrying = (error: string) => [NO_ANSWER, TRY_AGAIN, BUSY, SIGNED_OUT].includes(error);
 
 async function send<T>(call: SittingCall, { keepalive = false, fetcher = fetch, giveUpMs = GIVE_UP_MS }: { keepalive?: boolean; fetcher?: typeof fetch; giveUpMs?: number } = {}): Promise<Reply<T>> {
   try {
@@ -33,8 +34,11 @@ async function send<T>(call: SittingCall, { keepalive = false, fetcher = fetch, 
       headers: { "content-type": "application/json" },
       body: JSON.stringify(call),
       keepalive,
+      // Signed out, the server sends every address to the Sign in page (lib/supabase/proxy.ts).
+      redirect: "manual",
       signal: AbortSignal.timeout(giveUpMs),
     });
+    if (r.type === "opaqueredirect" || r.status === 401) return { ok: false, error: SIGNED_OUT };
     const reply = r.ok ? ((await r.json()) as Reply<T> | null) : null;
     return typeof reply?.ok === "boolean" ? reply : { ok: false, error: NO_ANSWER };
   } catch {

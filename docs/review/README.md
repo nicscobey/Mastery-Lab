@@ -38,6 +38,25 @@ test: `docs/review/library.md`. One migration, `20271214150000`.
 - The questions load from a file that isn't in this repository, after the migration
   and before the app.
 
+# Signed out during a quiz, and a covered button (Dec 28, 2026): not live
+
+Branch `claude/live-site-fixes-9`. Review and hand test:
+`docs/review/live-site-fixes-9.md`. No migration, no scoring change.
+
+- A student whose sign-in ends during a quiz is told, and signs in on the same page without
+  losing an answer.
+- "Submit now" is above a docked periodic table.
+
+# Signing out, and what counts as missing (Dec 28, 2026): not live
+
+Branch `claude/live-site-fixes-8`. Review and hand test:
+`docs/review/live-site-fixes-8.md`. No migration, no scoring change.
+
+- Sign out ends the sign-in on that computer only, and a hand-in's page opens even when the
+  sign-in service is busy.
+- Practice that reached 100% by its due time is Done, not Missing; a lab nobody handed in is
+  Missing everywhere, not Late.
+
 # A message that moved the page, and two library leftovers (Dec 27, 2026): not live
 
 Branch `claude/live-site-fixes-7`. Review and hand test:

@@ -5,7 +5,9 @@ import { FamilyOverview } from "@/app/ui/class-overview";
 import { FamilyClassHeader } from "@/app/ui/family-class";
 import { PageSkeleton } from "@/app/ui/page-top";
 import { requireUser } from "@/lib/auth";
+import { getObservedGrades } from "@/lib/class-grade-data";
 import { getLinkedStudents, getObservedYears } from "@/lib/family";
+import { settledWork } from "@/lib/observer-home";
 import { familyGradesPath } from "@/lib/paths";
 import { getFamilyOverview } from "@/lib/class-overview-data";
 
@@ -33,10 +35,14 @@ async function FamilyClass({ studentId, courseId }: { studentId: string; courseI
   if (!overview) notFound();
   // An ended class has nothing coming up: its grades are what there is to see.
   if ((await getObservedYears(studentId))[courseId]?.closed_at) redirect(familyGradesPath(studentId, courseId));
+  // Only when something looks late: the grades say whether practice already has full credit.
+  const work = overview.work.some((w) => w.kind === "practice" && w.state === "past_due")
+    ? settledWork(overview.work, (await getObservedGrades(studentId)).grades.get(courseId))
+    : overview.work;
   return (
     <div data-testid="family-class-page">
       <FamilyClassHeader studentId={studentId} courseId={courseId} overview={overview} tab="overview" students={students} />
-      <FamilyOverview studentId={studentId} courseId={courseId} overview={overview} />
+      <FamilyOverview studentId={studentId} courseId={courseId} overview={{ ...overview, work }} />
     </div>
   );
 }
