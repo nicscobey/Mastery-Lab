@@ -93,7 +93,8 @@ export function titration(mode: Mode, unknownM: number) {
       t.must({ type: "stopcock", open: 1 });
       t.wait(600, (b) => b.landedDrops * DROP_ML >= equivalenceML - 1);
       t.must({ type: "stopcock", open: 0.06 });
-      const target = Math.ceil(equivalenceML / DROP_ML - 1e-9) + extraDrops;
+      // The first drop past equivalence is the first pink one.
+      const target = Math.floor(equivalenceML / DROP_ML + 1e-9) + 1 + extraDrops;
       t.wait(600, (b) => b.landedDrops >= target);
       t.must({ type: "stopcock", open: 0 });
       if (run.state.swirling) t.must({ type: "swirl", on: false });

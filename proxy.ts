@@ -8,7 +8,8 @@ export async function proxy(request: NextRequest) {
 
 export const config = {
   matcher: [
-    // Run on all requests except static assets and image optimization.
-    "/((?!_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico|mp3)$).*)",
+    // Run on all requests except static assets and image optimization. The labs' own files too:
+    // a lab still has to load for a student whose sign-in ended, to ask them to sign in again.
+    "/((?!_next/static|_next/image|favicon.ico|labs/.*\\.(?:json|glb)$|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico|mp3)$).*)",
   ],
 };

@@ -30,13 +30,23 @@ Each has a recommended answer in the place named.
 
 # Test drafts in the library (Dec 28, 2026): not live
 
-Branch `claude/library-test-drafts`, on `claude/live-site-fixes-7`. Review and hand
+Branch `claude/library-test-drafts`, with `claude/live-site-fixes-7` to `-10` merged in. Review and hand
 test: `docs/review/library.md`. One migration, `20271214150000`.
 
 - Type `balancing test` in the library. Adding it makes a hidden 10-question draft, or
   puts the questions in a draft you've started. You read them before it can be assigned.
 - The questions load from a file that isn't in this repository, after the migration
   and before the app.
+
+# Labs that can't save, new attempts, and smaller fixes (Dec 28, 2026): not live
+
+Branch `claude/live-site-fixes-10`. Review and hand test:
+`docs/review/live-site-fixes-10.md`. No migration; the scoring rules don't change.
+
+- A lab or lesson says when work isn't saved, asks before leaving, and lets a signed-out student
+  sign in on the same page. A new attempt asks before it ends the one in progress.
+- Titration waits for the pink drop; Enter and `\` work after New trial and the slider.
+- A late score that counts as 0 says why on the student's Grades page.
 
 # Signed out during a quiz, and a covered button (Dec 28, 2026): not live
 

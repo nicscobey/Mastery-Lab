@@ -218,6 +218,16 @@ function afterTask<S, T extends string, H extends string>(script: Script<S, T, H
   return enterStep(script, g, g.step + 1, s);
 }
 
+/**
+ * A saved run opened at step `index`, with the bench `s` as it was left: from
+ * the step's first line, or, if its task was already done, from what comes
+ * after it (never asking for it again).
+ */
+export function openAt<S, T extends string, H extends string>(script: Script<S, T, H>, index: number, fired: string[], s: NoInfer<S>): GuideState<S, T, H> {
+  const g = { ...startGuide<S, T, H>(), step: index, fired };
+  return script.steps[index]?.task?.done(s) ? afterTask(script, g, s) : g;
+}
+
 /** The interjection each scripted reaction line comes from (lines from outside the script have none). */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const sources = new WeakMap<object, Map<object, any>>();
