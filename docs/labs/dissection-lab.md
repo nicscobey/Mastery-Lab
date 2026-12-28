@@ -27,8 +27,9 @@ teachers reach it, through Preview, as in the other labs.
 
 ## Bones
 
-`dissection-arm-bones` (the shoulder, arm and hand) is the first set of bones
-(asked for by Nic, Dec 28, 2026). It has the same table, bodies, practice,
+There are two sets of bones (asked for by Nic, Dec 28, 2026):
+`dissection-arm-bones` (the shoulder, arm and hand) and `dissection-leg-bones`
+(the hip, leg and foot). A set has the same table, bodies, practice,
 practical, score and report. Only the middle differs:
 
 1. Going in, the body turns to an outline and the bones stay solid.
@@ -39,13 +40,13 @@ practical, score and report. Only the middle differs:
    and say what's true of 3 more. The seven parts are all different.
 
 **Levels.** Each part is marked for high school or college with one word in
-`regions/arm-bones.ts` (`level: "college"`). The lab shows the high school
-ones: 8 bones or groups, 15 parts. The models have the 11 college parts marked
-too, so changing a level needs no new model.
+its file in `regions/` (`level: "college"`). The labs show the high school
+ones: 8 bones or groups each, with 15 parts in the arm and 18 in the leg. The
+models have the college parts marked too (11 and 13), so changing a level needs no new model.
 
-**Adding a set:** one file in `regions/` made with `boneSet`, its marks in
-`demo/anatomy/bones.mjs`, its line in `regions.ts` and `labs.ts`, its page in
-`lib/library/notes.ts`, and a migration. Next: leg, spine, ribs, skull.
+**Adding a set:** one file in `regions/` made with `boneSet`, its marks as in
+`demo/anatomy/bones.mjs` and `leg-bones.mjs`, its line in `regions.ts` and `labs.ts`, its page in
+`lib/library/notes.ts`, and a migration. Next: spine, ribs, skull.
 
 ## The score (out of 100)
 

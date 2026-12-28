@@ -29,7 +29,7 @@ Not live. Needs a "deploy".
 - Students only get a region when a teacher assigns it.
 - To go live for teachers' Preview only, change `status` in
   `lib/labs/dissection/labs.ts` to `coming_soon` with `preview: true`, and
-  leave the five ids out of the migration.
+  leave its ids out of the migrations.
 
 ## Migration
 
@@ -58,6 +58,9 @@ select private.lab_is_available('dissection-arm-bones') as open;
 -- true
 ```
 
+`20271214200000_mastery_lab_leg_bones.sql` does the same for the hip and leg, and
+goes after it (`dissection-leg-bones`, also true).
+
 ## Decisions
 
 - **Bones:** the first set is the shoulder, arm and hand: 8 bones or groups,
@@ -65,6 +68,13 @@ select private.lab_is_available('dissection-arm-bones') as open;
   reviewed, so each part's level is one word to change. 11 college parts are
   marked in the models and not shown.
 - The wrist, palm and finger bones are three groups, not 27 single bones.
+- **The hip and leg** are a second set, a lab of its own: 8 bones or groups, 18
+  key parts, 13 more marked for college. The talus and the calcaneus are parts
+  of the tarsals, as in the course plan. The ilium, ischium and pubis are parts
+  of the hip bone.
+- A hole, such as the obturator foramen, is marked with a thin sheet across it,
+  so it can be clicked.
+- "Ileum" (part of the gut) isn't taken as a misspelling of "ilium".
 - The bones practical is 3 bones, 4 key parts and 3 "What's true of" questions.
 
 - "Abductor longus" is wrong for the adductor longus, though it's one letter

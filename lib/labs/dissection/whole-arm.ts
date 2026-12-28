@@ -19,3 +19,7 @@ export function wholeArm(p: (typeof PLACED)["male"]): { at: V3; tilt: number; pi
   const top = fromLimb(p.arm, [-20, 190, 0]), low = fromLimb(p.forearm, [0, -300, 0]), d = top.map((v, i) => v - low[i]), long = Math.hypot(...d);
   return { at: top.map((v, i) => (v + low[i]) / 2) as V3, tilt: Math.atan2(-d[0], d[1]), pitch: Math.asin(-d[2] / long) };
 }
+/** The same for a whole leg, from the top of the hip bone to the sole. Both bodies' legs lie almost straight. */
+export function wholeLeg({ thigh, leg }: (typeof PLACED)["male"]): { at: V3; tilt: number; pitch: number } {
+  return { at: [(thigh.at[0] + leg.at[0]) / 2, (thigh.at[1] + 343 + leg.at[1] - 263) / 2, (thigh.at[2] + leg.at[2]) / 2], tilt: 0, pitch: 0 };
+}

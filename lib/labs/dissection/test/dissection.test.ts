@@ -128,13 +128,17 @@ test("the score: 100 for everything right, 0 for nothing, and the areas add up",
   }
 });
 
-const BONES = REGIONS.find((r) => r.id === "arm-bones")!;
+const BONES = REGIONS.find((r) => r.id === "arm-bones")!, SETS = REGIONS.filter((r) => r.set);
 test("a set of bones: the high school parts, each with its own name and job", () => {
+  assert.deepEqual(SETS.map((r) => [r.id, r.set!.length, partsOf(r).length]), [["arm-bones", 8, 15], ["leg-bones", 8, 18]]);
+  for (const r of SETS) {
+    const set = r.set!, parts = partsOf(r);
+    for (const what of [parts.map((p) => p.job), [...set, ...parts].map((x) => x.name), [...set, ...parts].map((x) => x.id)]) assert.equal(new Set(what).size, what.length);
+    for (const p of parts) { assert.doesNotMatch(p.job, /\.$/, "the card puts the period"); assert.ok(p.id.startsWith(`${boneOf(r, p.id)!.id} `)); }
+    for (const b of set) if (b.check) assert.equal(new Set(b.check.choices).size, 3);
+  }
   const set = BONES.set!, parts = partsOf(BONES);
-  assert.deepEqual([set.length, parts.length], [8, 15]);
   assert.ok(parts.every((p) => p.level !== "college"));
-  for (const what of [parts.map((p) => p.job), [...set, ...parts].map((x) => x.name), [...set, ...parts].map((x) => x.id)]) assert.equal(new Set(what).size, what.length);
-  for (const p of parts) assert.doesNotMatch(p.job, /\.$/, "the card puts the period");
   // College has them all: one word changes a part's level.
   const all = boneSet({ ...BONES, set: [{ ...set[0], parts: [{ id: "clavicle x", name: "X", also: [], job: "X", level: "college" }] }] } as never, "college");
   assert.equal(partsOf(all).length, 1);
@@ -142,8 +146,8 @@ test("a set of bones: the high school parts, each with its own name and job", ()
 });
 
 test("a set of bones: every bone and part is in both bodies' models", () => {
-  for (const sex of ["male", "female"] as const) {
-    const r = regionOn(sex, "arm-bones"), all = gunzipSync(readFileSync(path.join(process.cwd(), "public/labs/dissection", `${r.file}.bin`)));
+  for (const sex of ["male", "female"] as const) for (const { id: of } of SETS) {
+    const r = regionOn(sex, of), all = gunzipSync(readFileSync(path.join(process.cwd(), "public/labs/dissection", `${r.file}.bin`)));
     const ids = (JSON.parse(all.subarray(4, 4 + all.readUInt32LE(0)).toString()) as { parts: { id: string }[] }).parts.map((p) => p.id);
     for (const id of [...r.bones, ...r.places.map((p) => p.id)]) assert.ok(ids.includes(id), `${sex}: ${id}`);
   }
@@ -157,10 +161,13 @@ test("a set of bones: names, slips, and what's at a part", () => {
   assert.ok(isRight(BONES, ask("bone", "scapula"), "scapula") && !isRight(BONES, ask("bone", "carpals"), "metacarpals"));
   // The foot's bones aren't a misspelling of the hand's, nor the ulna's coronoid process of the scapula's coracoid.
   for (const [skill, id, no] of [["bone", "carpals", "tarsals"], ["bone", "metacarpals", "metatarsals"], ["part", "scapula coracoid", "coronoid process"], ["part", "humerus medial", "lateral epicondyle"]] as const) assert.ok(!isRight(BONES, ask(skill, id), no), no);
-  for (const b of BONES.set!) assert.ok(isRight(BONES, ask("bone", b.id), `the ${b.name} bone`), b.name);
-  // No bone's or part's own name is taken for another's.
-  const things = [...BONES.set!, ...partsOf(BONES)];
-  for (const a of things) for (const b of things) if (a !== b) assert.ok(!isRight(BONES, ask(BONES.set!.includes(b as never) ? "bone" : "part", b.id), a.name), `${a.name} / ${b.name}`);
+  for (const r of SETS) {
+    for (const b of r.set!) for (const name of [b.name, `the ${b.name} bone`, ...b.also]) assert.ok(isRight(r, ask("bone", b.id), name), name);
+    for (const p of partsOf(r)) for (const name of [p.name, ...p.also]) assert.ok(isRight(r, ask("part", p.id), name), name);
+    // No bone's or part's own name is taken for another's.
+    const things = [...r.set!, ...partsOf(r)];
+    for (const a of things) for (const b of things) if (a !== b) assert.ok(!isRight(r, ask(r.set!.includes(b as never) ? "bone" : "part", b.id), a.name), `${a.name} / ${b.name}`);
+  }
   for (const p of partsOf(BONES)) {
     const s = ask("job", p.id), four = jobsFor(BONES, p.id);
     assert.equal(four.length, 4);
@@ -171,6 +178,13 @@ test("a set of bones: names, slips, and what's at a part", () => {
     assert.match(askedInWords(BONES, ask("part", p.id)), new RegExp(boneOf(BONES, p.id)!.name.toLowerCase()));
   }
   assert.equal(gaveInWords(BONES, ask("job", "ulna olecranon"), "nonsense"), null);
+});
+
+test("the leg's bones: names that are close to others", () => {
+  const LEGS = SETS.find((r) => r.id === "leg-bones")!, ask = (skill: "bone" | "part", muscle: string) => ({ id: `${skill}:${muscle}`, skill, muscle });
+  for (const [skill, id, yes] of [["bone", "hip", "hip bone"], ["bone", "patella", "kneecap"], ["bone", "femur", "thigh bone"], ["part", "hip ilium", "illium"], ["part", "tarsals calcaneus", "heel bone"], ["part", "femur greater", "greater trocanter"], ["part", "tibia malleolus", "medial maleolus"]] as const) assert.ok(isRight(LEGS, ask(skill, id), yes), yes);
+  // The ileum is part of the gut. Tibia and fibula, inner and outer, and the wrist's bones are never close enough.
+  for (const [skill, id, no] of [["part", "hip ilium", "ileum"], ["part", "hip ilium", "ischium"], ["bone", "tibia", "fibula"], ["bone", "tarsals", "carpals"], ["bone", "tarsals", "metatarsals"], ["part", "tibia malleolus", "lateral malleolus"], ["part", "femur greater", "lesser trochanter"], ["part", "hip crest", "ilium"]] as const) assert.ok(!isRight(LEGS, ask(skill, id), no), no);
 });
 
 test("a set of bones: picked up in any order, and it says so", () => {

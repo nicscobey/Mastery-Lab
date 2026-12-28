@@ -106,6 +106,25 @@ export const DISSECTIONS: LabInfo[] = [
       "Take the lab practical: 10 questions, with no labels and no hints.",
     ],
   },
+  {
+    ...shared,
+    id: `${PREFIX}leg-bones`,
+    name: "Bones: the hip and leg",
+    unit: "Bones and joints",
+    summary: "Pick up the bones of the hip, leg and foot one at a time, and learn what their key parts are for.",
+    story: "Put your hands on your hips, then feel the bumps on both sides of your ankle. You just touched three different bones. You’ll pick up each bone of the hip, leg and foot, turn it over in your hand, and find out how its shape helps you stand and walk.",
+    teacherSummary: "Students pick up the bones of the hip, leg and foot from a body lying on a dissection table, male or female, and turn each one to find its key parts: 8 bones or groups of bones, and 18 parts. They answer quick checks on the way and finish with a lab practical of 10 questions: 3 bones to name, 4 parts to name, and what’s true of 3 more. Guided mode is scored out of 100: 20 for picking up the bones, 20 for the quick checks and 60 for the practical, with a plain-language reason for every point lost. Each attempt gets its own practical. Free play has every region and isn't scored.",
+    minutes: 40,
+    trials: "8 bones and a practical",
+    keywords: ["anatomy", "bone", "bones", "skeleton", "skeletal", "landmark", "joint", "hip", "pelvis", "ilium", "ischium", "pubis", "femur", "patella", "tibia", "fibula", "tarsals", "metatarsals", "phalanges", "knee", "ankle", "foot", "leg", "body"],
+    steps: [
+      "Choose the bones on the body, and pick one up.",
+      "Turn it any way, find its key parts, and answer the quick checks.",
+      "Do the same for every bone of the hip, leg and foot.",
+      "Practice the names, and what each part is for, as much as you like.",
+      "Take the lab practical: 10 questions, with no labels and no hints.",
+    ],
+  },
 ];
 
 export const isDissection = (labId: string) => DISSECTIONS.some((l) => l.id === labId);

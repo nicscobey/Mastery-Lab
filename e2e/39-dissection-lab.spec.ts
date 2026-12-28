@@ -296,6 +296,26 @@ test.describe("as a teacher's preview", () => {
     await expect(page.getByTestId("question")).toContainText(`✓ ${boneThing(region, of).name}`);
   });
 
+  test("the leg's bones on the other body: every bone, the hip's key parts, then the practical", async ({ page }) => {
+    test.setTimeout(300_000);
+    const region = regionOn("female", "leg-bones");
+    await page.goto("/labs/dissection-leg-bones/lab?mode=guided&preview=1");
+    await enter(page, "guided");
+    await hearSalty(page);
+    await card(page).getByRole("button", { name: "Female" }).click();
+    await card(page).getByRole("button", { name: "The hip and leg bones" }).click();
+    await page.getByTestId("bones-card").getByRole("button", { name: /^Hip bone/ }).click({ timeout: 60_000 });
+    await expect(page.locator("[data-part]")).toHaveCount(8);
+    // A hole is a part too.
+    await page.locator('[data-part="hip foramen"]').click();
+    await expect(page.locator('[data-part="hip foramen"]')).toHaveAttribute("aria-pressed", "true");
+    await page.getByTestId("bone-card").getByRole("button", { name: /Put it back/ }).click();
+    await pickUpAll(page, region, 1);
+    await page.getByTestId("bone-card").getByRole("button", { name: /Put it back/ }).click();
+    await page.getByTestId("practical-start").click();
+    await expect(page.getByTestId("station")).toHaveAttribute("data-station", "1");
+  });
+
   test("a model that doesn't load says so, and Try again gets it", async ({ page }) => {
     test.setTimeout(240_000);
     await page.route("**/labs/dissection/forearm.bin", (r) => r.abort());

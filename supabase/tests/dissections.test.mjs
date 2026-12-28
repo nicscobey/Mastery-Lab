@@ -1,4 +1,4 @@
-// The dissection table's labs (20271214180000, 20271214190000): saved, handed in and scored
+// The dissection table's labs (20271214180000, 20271214190000, 20271214200000): saved, handed in and scored
 // as any lab, with nothing hidden to draw. Run as the student.
 import test, { after, before } from 'node:test';
 import assert from 'node:assert/strict';
@@ -10,7 +10,7 @@ let s;
 let admin;
 const KEY_ID = 72;
 const KEY = crypto.randomBytes(32);
-const LABS = ['dissection-abs', 'dissection-arm', 'dissection-forearm', 'dissection-thigh', 'dissection-leg', 'dissection-arm-bones'];
+const LABS = ['dissection-abs', 'dissection-arm', 'dissection-forearm', 'dissection-thigh', 'dissection-leg', 'dissection-arm-bones', 'dissection-leg-bones'];
 before(async () => {
   s = await Session.open('dissections');
   admin = await createAdmin(s);

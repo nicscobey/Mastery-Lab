@@ -6,10 +6,11 @@ import { ARM } from "./regions/arm";
 import { ARM_BONES } from "./regions/arm-bones";
 import { FOREARM } from "./regions/forearm";
 import { LEG } from "./regions/leg";
+import { LEG_BONES } from "./regions/leg-bones";
 import { THIGH } from "./regions/thigh";
 
 /** Every region, as it is on the male body, in the order they're offered. */
-export const REGIONS: readonly Region[] = [ABS, ARM, FOREARM, THIGH, LEG, ARM_BONES];
+export const REGIONS: readonly Region[] = [ABS, ARM, FOREARM, THIGH, LEG, ARM_BONES, LEG_BONES];
 
 export type Sex = "male" | "female";
 /** The regions on each body: the same names and layers, each with its own shape and its own models. */

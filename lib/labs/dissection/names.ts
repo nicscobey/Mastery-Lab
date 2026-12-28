@@ -25,7 +25,7 @@ function slips(a: string, b: string) {
 const APART = [
   "abductor", "adductor", "flexor", "extensor", "internal", "external", "anterior", "posterior", "superior", "inferior",
   "biceps", "triceps", "quadriceps", "carpals", "tarsals", "metacarpals", "metatarsals", "coracoid", "coronoid",
-  "medial", "lateral", "medialis", "lateralis", "radialis", "ulnaris", "radial", "ulnar",
+  "ilium", "ileum", "medial", "lateral", "medialis", "lateralis", "radialis", "ulnaris", "radial", "ulnar",
 ];
 /** A word that's nearer to one of those than to anything in the name. */
 const isAnother = (word: string, mine: string[]) => {

@@ -82,5 +82,13 @@ The arm bones for the bones lab are packed by `demo/anatomy/bones.mjs` from
 BodyParts3D. The small ones are smoothed, because their scans are coarse. Each
 key part is marked by hand on the scan, then moved with its bone.
 
+The hip, leg and foot are packed by `demo/anatomy/leg-bones.mjs` the same way.
+His bones lie as scanned. Her hip bone is her own (Human Reference Atlas), marked
+by itself, with the line between ilium, ischium and pubis that its makers drew;
+his is parted by hand at the socket. Her other leg bones are the male model
+fitted to her body, and the top of the femur leans (7, 18 and 16 mm) to sit in
+her own socket.
+
+
 The muscle facts were checked against Texas Tech El Paso's anatomy tables
 (https://anatomy.ttuhscep.edu/anatomytables/muscles_alpha.html).
