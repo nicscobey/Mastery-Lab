@@ -17,13 +17,14 @@ import { SaltyPanel } from "@/app/ui/labs/shell/salty/salty-panel";
 import { preloadStage } from "@/app/ui/labs/shell/stage/stage";
 import { useGraphics, useRadio } from "@/app/ui/labs/shell/use-lab-settings";
 import { EFFORT, HINTS, INFO, PHASES, PINS, SYSTEMS, TRAYS, judge, outputOf, phaseAt, strokeOf, volumeAt, type Sys } from "./content";
-import { BodyCard, LayersCard, MuscleCard, PracticeCard, Show, usePractice } from "./dissect-card";
+import { type Sex, BodyCard, LayersCard, MuscleCard, PracticeCard, Show, usePractice } from "./dissect-card";
 import type { Look } from "./dissect";
 import { beat } from "./heart";
 import { Labels } from "./labels";
 import { useModel, type Part } from "./model";
-import { ABS, inSight, nameOf, REGIONS } from "./regions";
+import { ABS, inSight, nameOf, REGIONS, type Region } from "./regions";
 import { bestView, move as moveView, wholePicture, zoom } from "./sight";
+import { fitted } from "./fit.ts";
 import { PLACED } from "./placed.ts";
 import { AnatomyScene, type Frame, type Mode } from "./scene";
 
@@ -92,9 +93,12 @@ function App() {
   const lab = useRef<HTMLDivElement>(null);
   const body = useModel("body");
   const heart = useModel("heart");
-  const [region, setRegion] = useState(ABS);
-  const close = useModel(region.file), cadaver = useModel("cadaver");
-  const others = REGIONS.filter((r) => r !== region);
+  const [regionId, setRegionId] = useState(ABS.id);
+  // The body that's chosen, and the one on the table: it changes once the chosen one has loaded.
+  const [sex, setSex] = useState<Sex>("male"), [shown, setShown] = useState<Sex>("male");
+  const regions = REGIONS_OF[shown], region = REGION[shown][regionId], wanted = REGION[sex][regionId];
+  const close = useModel(region.file), cadaver = useModel(CADAVER[shown]), nextClose = useModel(wanted.file), nextBody = useModel(CADAVER[sex]);
+  const others = regions.filter((r) => r !== region);
   useModel(others[0].file); useModel(others[1].file);
   useEffect(() => { preloadStage(quality); prepareSalty(quality, "plush"); resetTurntable(); emptyHands(); /* once */ }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -129,6 +133,8 @@ function App() {
 
   // ---- the dissection table
   const [layers, setLayers] = useState(0);
+  if (sex !== shown && nextBody.model && nextClose.model) { setShown(sex); setLayers(0); }
+  const chooseBody = (s: Sex) => { if (s === sex) return; setSex(s); setPointed(null); say(s === "female" ? "Here’s the female body. Choose where to look." : "Here’s the male body. Choose where to look."); };
   const [alone, setAloneMuscle] = useState<string | null>(null);
   const [labels, setLabels] = useState(true), [colors, setColors] = useState(false), [through, setThrough] = useState(false);
   const [practicing, setPracticing] = useState(false);
@@ -138,7 +144,7 @@ function App() {
   const play = useCallback((muscle: string, on = false) => { plays.current += 1; setWork({ muscle, seq: plays.current, on }); }, []);
   const practice = usePractice(region, say, play);
   const openTo = useCallback((n: number) => { setWork(null); setPointed(null); setLayers((was) => { if (n > was) say(region.layers[n - 1].says, n === region.layers.length ? "excited" : "happy"); return n; }); }, [say, region]);
-  const goTo = (id: string) => { const r = REGIONS.find((x) => x.id === id)!; if (r !== region) { setRegion(r); setLayers(0); } setFlip(false); setPointed(null); bestView(); Object.assign(orbit.current, { yaw: 0, pitch: 0 }); setWork(null); setAloneMuscle(null); setPracticing(false); practice.stop(); faceFront(); setZoomed(true); say(r === region && layers ? "Back in. Your layers are how you left them." : r.hello); };
+  const goTo = (id: string) => { const r = regions.find((x) => x.id === id)!; if (r !== region) { setRegionId(id); setLayers(0); } setFlip(false); setPointed(null); bestView(); Object.assign(orbit.current, { yaw: 0, pitch: 0 }); setWork(null); setAloneMuscle(null); setPracticing(false); practice.stop(); faceFront(); setZoomed(true); say(r === region && layers ? "Back in. Your layers are how you left them." : r.hello); };
   const wholeBody = () => { wholePicture(); setPointed(null); setZoomed(false); setWork(null); setAloneMuscle(null); setPracticing(false); practice.stop(); faceFront(); say("Here’s the whole body again. Choose where to look next."); };
   const lookAt = useCallback((muscle: string) => { setWork(null); setPointed(null); setAloneMuscle(muscle); setColors(true); }, []);
   // It starts with the whole body on the table. Choosing a region goes in: the room fades out and that part fills the screen.
@@ -148,9 +154,10 @@ function App() {
   const asking_ = practicing && !!practice.ask && !practice.done;
   /** The layer, or the muscle, that's looked at now. */
   const facing = alone ? region.layers.find((l) => l.muscle === alone) : practicing ? (practice.ask && practice.ask.skill !== "origin" && practice.ask.skill !== "insertion" ? region.layers.find((l) => l.muscle === practice.ask!.muscle) : undefined) : region.layers[Math.min(layers, region.layers.length - 1)];
+  const onBack = facing?.turn === 180;
   const turnOver = useCallback(() => { setPointed(null); setFlip((v) => !v); }, []);
   /** The view moves only when asked: here, to the best side of the layer, turning the body over if it's on the back. */
-  const best = useCallback(() => { setFlip(zoomed && facing?.turn === 180); bestView(); if (!zoomed) { wholePicture(); Object.assign(orbit.current, { yaw: 0, pitch: 0, zoom: ZOOM.dissect }); } }, [zoomed, facing]);
+  const best = useCallback(() => { setFlip(zoomed && onBack); bestView(); if (!zoomed) { wholePicture(); Object.assign(orbit.current, { yaw: 0, pitch: 0, zoom: ZOOM.dissect }); } }, [zoomed, onBack, setFlip, orbit]);
   const [seen, setSeen] = useState(""), asked = `${practicing} ${practice.at}`;
   if (seen !== asked) { setSeen(asked); setPointed(null); }
 
@@ -254,7 +261,7 @@ function App() {
   }, [mode, tray]);
   const view: View = mode === "build" ? "overview" : "viewer";
   const pinned = PINS[at];
-  const failed = body.failed || close.failed || cadaver.failed || (mode === "heart" && heart.failed);
+  const failed = body.failed || close.failed || cadaver.failed || nextClose.failed || nextBody.failed || (mode === "heart" && heart.failed);
 
   return (
     <div className="isolate lab-scene lab-holo fixed inset-0 bg-slate-900" data-testid="lab-shell">
@@ -267,7 +274,7 @@ function App() {
           {body.model && (
             <AnatomyScene
               on={started} mode={mode} body={body.model} heart={heart.model} close={close.model} cadaver={cadaver.model}
-              dissect={{ flip, lies: PLACED.male, onFar: setFar, dim, pointed, onPoint: setPointed, naming: !asking_, labels: labels && !asking_, colors, regions: REGIONS, onRegion: goTo, region, look, zoomed, open: layers, onOpen: openTo, work, onPick: (id) => { const m = region.layers.find((l) => l.id === id)?.muscle; if (m) lookAt(m); }, onPlace: practice.placed }}
+              dissect={{ flip, lies: PLACED[shown], onFar: setFar, dim, pointed, onPoint: setPointed, naming: !asking_, labels: labels && !asking_, colors, regions, onRegion: goTo, region, look, zoomed, open: layers, onOpen: openTo, work, onPick: (id) => { const m = region.layers.find((l) => l.id === id)?.muscle; if (m) lookAt(m); }, onPlace: practice.placed }}
               explore={{ on, skin, picked, alone: faded, frame, pick, hover: (p) => setHovered(p ? (p.key ?? p.name) : null) }}
               build={{ placed, tray, try: attempt }}
               beat={{ inside, words: inside }}
@@ -299,7 +306,7 @@ function App() {
         <div className="absolute top-3 right-3 z-50">
           <LabMenu graphics={graphics} quality={quality} onGraphics={choose} channel={channel} onChannel={setChannel} items={(close) => (
             <p className="text-xs leading-snug text-slate-600" data-testid="credit-line">
-              3D models: BodyParts3D, © The Database Center for Life Science licensed under <a className="underline" href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noreferrer">CC Attribution 4.0 International</a>. Heart and lungs: Human Reference Atlas, HuBMAP, <a className="underline" href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noreferrer">CC BY 4.0</a>. Changed for this lab.{" "}
+              3D models: BodyParts3D, © The Database Center for Life Science licensed under <a className="underline" href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noreferrer">CC Attribution 4.0 International</a>. Heart, lungs, and the female skin and hip bones: Human Reference Atlas, HuBMAP, <a className="underline" href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noreferrer">CC BY 4.0</a>. Changed for this lab.{" "}
               <button type="button" className="underline" onClick={() => { close(); setCredits(true); }}>More</button>
             </p>
           )} onControls={() => setHelp(true)} onLeave={() => say("This is a demo, so there’s nowhere to leave to. Close the page when you’re done.")} />
@@ -308,7 +315,7 @@ function App() {
         {started && (
           <section aria-label={MODES.find((m) => m.id === mode)!.name} data-testid="live-controls" className="absolute z-30 overflow-auto rounded-2xl bg-[#0b1a28]/95 p-4 text-[#dff1f8] shadow-xl ring-1 ring-[#24516c] max-sm:inset-x-2 max-sm:bottom-2 max-sm:h-[36%] sm:top-20 sm:right-3 sm:max-h-[calc(100%-6rem)] sm:w-[340px]">
             {mode === "dissect" && (
-              !zoomed ? <BodyCard onRegion={goTo} /> : <div className="flex flex-col">
+              !zoomed ? <BodyCard onRegion={goTo} sex={sex} shown={shown} onSex={chooseBody} /> : <div className="flex flex-col">
                 {!practicing && <Show labels={labels} onLabels={() => setLabels((v) => !v)} colors={colors} onColors={() => setColors((v) => !v)} {...(alone ? { through, onThrough: () => setThrough((v) => !v) } : { dim, onDim: () => setDim((v) => !v) })} />}
                 {practicing ? <PracticeCard region={region} p={practice} far={far && look.view !== "places"} onShow={best} onBack={() => { setPracticing(false); setWork(null); }} />
                 : alone ? <MuscleCard m={region.muscles.find((m) => m.id === alone)!} working={!!work} onWork={() => (work ? setWork(null) : play(alone, true))} onBack={() => { setAloneMuscle(null); setWork(null); }} />
@@ -397,6 +404,7 @@ function App() {
             <div className="space-y-3 text-[15px] leading-normal">
               <p><b>The body:</b> BodyParts3D, © The Database Center for Life Science, licensed under CC Attribution 4.0 International. <a className="underline" href="https://dbarchive.biosciencedbc.jp/en/bodyparts3d/lic.html">Source and license</a></p>
               <p><b>The heart{LUNGS ? " and the lungs" : ""}:</b> Human Reference Atlas 3D Reference Object Library, HuBMAP, licensed under CC BY 4.0. <a className="underline" href="https://lod.humanatlas.io/ref-organ/heart-male/v1.3">Source and license</a></p>
+              <p><b>The female skin and hip bones:</b> the same library. <a className="underline" href="https://lod.humanatlas.io/ref-organ/skin-female/v1.3">Source and license</a></p>
               <p>Changed for this lab: simplified, recolored and resized. The vessels around the beating heart are drawn simply, not to scale.{LUNGS ? " The lungs come from a different body and were fitted to this one." : ""}</p>
               {REGIONS.map((r) => <p key={r.id}><b>{r.name}:</b> {r.note}</p>)}
               <p>The fibers on the dissection table’s muscles are drawn on.</p>
@@ -409,6 +417,8 @@ function App() {
   );
 }
 const LUNGS = true;
+const CADAVER = { male: "cadaver", female: "cadaver-f" }, REGIONS_OF = { male: REGIONS, female: REGIONS.map(fitted) };
+const byId = (l: readonly Region[]) => Object.fromEntries(l.map((r) => [r.id, r])), REGION = { male: byId(REGIONS), female: byId(REGIONS_OF.female) };
 
 const Dot = ({ sys }: { sys: Sys }) => <span aria-hidden className="inline-block h-3 w-3 shrink-0 rounded-full" style={{ background: SYSTEMS.find((s) => s.id === sys)?.color }} />;
 

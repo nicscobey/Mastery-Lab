@@ -104,11 +104,16 @@ function QuickCheck({ check, say }: { check: Check; say: Say }) {
 }
 
 /** The whole body on the table: where to go in. */
-export function BodyCard({ onRegion }: { onRegion: (id: string) => void }) {
+export type Sex = "male" | "female";
+export function BodyCard({ onRegion, sex, shown, onSex }: { onRegion: (id: string) => void; /** The body that's chosen, and the one on the table: another one may still be loading. */ sex: Sex; shown: Sex; onSex: (s: Sex) => void }) {
   return (
     <div>
       <h2 className="text-xl font-bold text-white">Choose where to look</h2>
       <p className="mt-1 text-[15px] leading-snug">Click a part of the body, or choose it here. You can come back to the whole body at any time.</p>
+      <div className="mt-3 flex flex-wrap items-center gap-2" role="group" aria-label="Body">
+        {(["male", "female"] as const).map((s) => <button key={s} type="button" aria-pressed={sex === s} className={sex === s ? lit : quiet} onClick={() => onSex(s)}>{s === "male" ? "Male" : "Female"}</button>)}
+        {sex !== shown && <span role="status" className="text-sm text-[#a9cddd]">Loading…</span>}
+      </div>
       <div className="mt-3 grid gap-2">{REGIONS.map((r) => <button key={r.id} type="button" className={`${quiet} text-left`} onClick={() => onRegion(r.id)}>{r.name}</button>)}</div>
     </div>
   );

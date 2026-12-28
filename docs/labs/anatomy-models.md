@@ -16,7 +16,7 @@ Review only: the lab is a demo (`demo/anatomy`), not in the app.
 | Source | License | Used for |
 | --- | --- | --- |
 | BodyParts3D, © The Database Center for Life Science | CC BY 4.0 | Male body: skin, bones, organs, vessels, the external oblique, and every arm and forearm muscle |
-| Human Reference Atlas 3D Reference Object Library, HuBMAP | CC BY 4.0 | Heart and lungs. Downloaded for the female body: skin v1.3, pelvis v1.3 |
+| Human Reference Atlas 3D Reference Object Library, HuBMAP | CC BY 4.0 | Heart and lungs; the female body's skin (v1.3) and hip bones (pelvis v1.3) |
 | Visible Human Female, University of Denver (Andreassen et al., doi 10.56902/COB.vh.2022.1) | CC BY 4.0 | For the female body: hip and leg muscles and bones ("Final 3D STL Models", downloaded by Nic 2026-12-28) |
 | Drawn for this lab | ours | Rectus abdominis, internal oblique, transversus abdominis, the hip cloth, the muscle fibers |
 
@@ -27,22 +27,27 @@ Denver also asks (its README) to cite two papers. They go under "More" in the
 Menu: Andreassen et al., Scientific Data 2022, doi 10.1038/s41597-022-01905-2,
 and Andreassen et al., arXiv 2209.06948.
 
-## The female body (planned)
+## The two bodies
 
 No free, complete female body was found (searched 2026-12-28), so it is put
 together:
 
 | Part | From |
 | --- | --- |
-| Skin, pelvis | Human Reference Atlas, female |
-| Hip and leg muscles and bones | University of Denver, female |
+| Skin, hip bones, sacrum | Human Reference Atlas, female |
 | Abs, upper arm and forearm muscles, and upper body bones | the male model, fitted to the female body |
+| Hip and leg muscles and bones (not built yet) | University of Denver, female |
 
-How the fitting should work: a region already has its own upright frame (its
-middle, and how far it leans). The female body gets its own frame for each
-region, measured on its own skin, and a length and a width scale. The muscle
-model, folds, labels, motions and practice stay the same; only the skin piece,
-the placement and the scales differ.
+`demo/anatomy/src/fit.ts` holds the fitting: height by height, how wide, how
+deep and how far over each region sits on the female body, and how the fingers
+spread. `regions.mjs` uses it for the models; the lab uses the same numbers for
+the folds, handles, names and joints, so nothing is written down twice.
+
+Both models were made standing. `demo/anatomy/pose.mjs` lays the arms down:
+each arm is turned at the shoulder, elbow and wrist until it rests on the
+table, and the hand is opened flat. When the body is turned over the arms turn
+at the shoulder, so the hands rest on the table that way up too. The numbers
+end up in `src/placed.ts`, which `regions.mjs` writes.
 
 Measured 2026-12-28: the Atlas pelvis and the Denver pelvis are the same size
 (both come from the Visible Human Female), so Denver's millimeters turn into
@@ -54,8 +59,10 @@ fitted to the skin and not just placed.
 The switch sits on the card for the whole body ("Male" and "Female"). Changing
 it keeps the region a student is in, and lays the layers back.
 
-For high school: the hips and the chest are covered with a cloth. Reproductive
-anatomy stays off until a teacher turns it on (still waiting for Nic).
+For high school: the hips are covered with a cloth on both bodies, and the
+chest on the female body. Where a cloth is cleared out of the way, the skin
+under it goes first. Reproductive anatomy stays off until a teacher turns it on
+(still waiting for Nic).
 
 ## Left out, on purpose
 

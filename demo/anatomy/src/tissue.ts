@@ -77,6 +77,9 @@ export function setClear(mid: THREE.Vector3, line: THREE.Vector3, r: number, lon
 /** The body's arms, turned at the shoulder when it lies face down: how far, about what. The right arm mirrors the left. */
 const arms = { uArm: { value: 0 }, uShoulder: { value: new THREE.Vector3() }, uHinge: { value: new THREE.Vector3(1, 0, 0) } };
 export function setArms(by: number, shoulder: THREE.Vector3, hinge: THREE.Vector3) { arms.uArm.value = by; arms.uShoulder.value.copy(shoulder); arms.uHinge.value.copy(hinge); }
+/** Where the cloths lie on this body, in its packed numbers: the hips' lower and upper edge and half their width; the same for the chest (none: 0). */
+const cloths = { uHips: { value: new THREE.Vector3(-0.066, 0.084, 0.083) }, uChest: { value: new THREE.Vector3() } };
+export function setCloths(female: boolean) { if (female) { cloths.uHips.value.set(-0.022, 0.066, 0.104); cloths.uChest.value.set(0.196, 0.268, 0.05); } else { cloths.uHips.value.set(-0.066, 0.084, 0.083); cloths.uChest.value.set(0, 0, 0); } }
 const REACH = `attribute float arm; uniform float uArm; uniform vec3 uShoulder; uniform vec3 uHinge;
   vec3 turn(vec3 p, vec3 k, float a) { return p * cos(a) + cross(k, p) * sin(a) + k * dot(k, p) * (1.0 - cos(a)); }
   void reach(inout vec3 p, inout vec3 n) {
@@ -124,7 +127,7 @@ const VERTEX = `attribute vec2 grain; attribute float ends; ${REACH}
     gl_Position.z = far.z / far.w * gl_Position.w;
   }`;
 const FRAGMENT = `varying vec3 vN; varying vec3 vV; varying vec3 vP; varying vec2 vG; varying float vE; uniform float uEnds; uniform float uInside; uniform float uFat;
-  uniform vec3 uKey; uniform vec3 uFill; uniform vec3 uMid; uniform vec3 uLine; uniform float uClear; uniform float uLong; uniform float uKeep; uniform float uRest; uniform float uGone; uniform float uDim; uniform float uLit;
+  uniform vec3 uKey; uniform vec3 uFill; uniform vec3 uMid; uniform vec3 uLine; uniform float uClear; uniform float uLong; uniform float uKeep; uniform vec3 uHips; uniform vec3 uChest; uniform float uRest; uniform float uGone; uniform float uDim; uniform float uLit;
   uniform vec3 uColor; uniform vec3 uTendon; uniform float uFiber; uniform float uGlow; uniform float uWet; uniform float uAlpha;
   float hash(float x) { return fract(sin(x * 127.1) * 43758.5453); }
   float noise(float x) { float i = floor(x), f = fract(x); return mix(hash(i), hash(i + 1.0), f * f * (3.0 - 2.0 * f)); }
@@ -135,8 +138,8 @@ const FRAGMENT = `varying vec3 vN; varying vec3 vV; varying vec3 vP; varying vec
       vec3 sight = normalize(-vV), from = -vV - uMid;
       float b = dot(sight, uLine), d = -dot(sight, uMid), e = -dot(uLine, uMid), under = max(1.0 - b * b, 0.02);
       float s = (b * e - d) / under, t = (e - b * d) / under, off = length(vec2(length(sight * s - uMid - uLine * t), max(abs(t) - uLong, 0.0)));
-      // Round the hips the skin always goes before the cloth over it does, and further out.
-      float hips = uRest < 1.5 && vP.y > -0.066 && vP.y < 0.084 && abs(vP.x) < 0.083 ? 1.0 : 0.0;
+      // Round the hips and the chest the skin always goes before the cloth over it does, and further out.
+      float hips = uRest < 1.5 && ((vP.y > uHips.x && vP.y < uHips.y && abs(vP.x) < uHips.z) || (vP.y > uChest.x && vP.y < uChest.y && abs(vP.x) < uChest.z && vP.z > 0.0)) ? 1.0 : 0.0;
       // The limb itself always stays: only what's clear of its line can go.
       float away = length(cross(from, uLine));
       gone = max(gone, smoothstep(uClear * 1.3, uClear * 1.45, s - length(vV) + hips * uClear) * smoothstep(1.05, 1.2, away / uClear + hips) * (1.0 - smoothstep(uClear * 1.15, uClear * 1.2, off - hips * uClear * 0.5)));
@@ -192,7 +195,7 @@ const LOOKS: Record<Kind, { color: string; tendon?: string; fiber?: number; glow
 export function tissue(kind: Kind, fold: FoldNow = flat()) {
   const l = LOOKS[kind], color = new THREE.Color(l.color), through = (l.alpha ?? 1) < 1, spot = ["origin", "insertion", "place", "chosen"].includes(kind);
   return new THREE.ShaderMaterial({
-    uniforms: { ...fold, ...moves, ...arms, ...light, ...clear, uRest: { value: kind === "body" ? 1 : kind === "cloth" ? 2 : 0 }, uGone: { value: 0 }, uDim: { value: 0 }, uLit: { value: 0 }, /** For each turn of a movement: 1 all of it, 0 none, -1 by height. */ uMoves: { value: new THREE.Vector2(-1, -1) }, uColor: { value: color }, uTendon: { value: new THREE.Color(l.tendon ?? l.color) }, uFiber: { value: l.fiber ?? 0 }, uGlow: { value: l.glow ?? 0 }, uEnds: { value: 0 }, uInside: { value: kind === "body" ? 1 : 0 }, uFat: { value: 1 }, uWet: { value: l.wet ?? 0 }, uAlpha: { value: l.alpha ?? 1 } },
+    uniforms: { ...fold, ...moves, ...arms, ...cloths, ...light, ...clear, uRest: { value: kind === "body" ? 1 : kind === "cloth" ? 2 : 0 }, uGone: { value: 0 }, uDim: { value: 0 }, uLit: { value: 0 }, /** For each turn of a movement: 1 all of it, 0 none, -1 by height. */ uMoves: { value: new THREE.Vector2(-1, -1) }, uColor: { value: color }, uTendon: { value: new THREE.Color(l.tendon ?? l.color) }, uFiber: { value: l.fiber ?? 0 }, uGlow: { value: l.glow ?? 0 }, uEnds: { value: 0 }, uInside: { value: kind === "body" ? 1 : 0 }, uFat: { value: 1 }, uWet: { value: l.wet ?? 0 }, uAlpha: { value: l.alpha ?? 1 } },
     vertexShader: VERTEX, fragmentShader: FRAGMENT, side: THREE.DoubleSide, toneMapped: false, transparent: true, forceSinglePass: true, depthWrite: !through,
     polygonOffset: spot, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
   });
@@ -203,13 +206,13 @@ export const showEnds = (m: THREE.ShaderMaterial, by: number) => { m.uniforms.uE
 export const showFat = (m: THREE.ShaderMaterial, by: number) => { m.uniforms.uFat.value = by; };
 export const showInside = (m: THREE.ShaderMaterial, by: number) => { m.uniforms.uInside.value = by; };
 /** Only the body's outline, faint, round a muscle looked at by itself. */
-/** `bare`: skin, which isn't drawn under the hip cloth. */
+/** `bare`: skin, which isn't drawn under a cloth. */
 export const outline = (bare: boolean) => new THREE.ShaderMaterial({
-  uniforms: { ...arms, uHow: { value: 1 }, uBare: { value: bare ? 1 : 0 } },
+  uniforms: { ...arms, ...cloths, uHow: { value: 1 }, uBare: { value: bare ? 1 : 0 } },
   vertexShader: `${REACH} varying vec3 vN; varying vec3 vV; varying vec3 vP; void main() { vP = position; vec3 p = position, n = normal; reach(p, n); vec4 mv = modelViewMatrix * vec4(p, 1.0); vN = normalMatrix * n; vV = -mv.xyz; gl_Position = projectionMatrix * mv; }`,
-  fragmentShader: `varying vec3 vN; varying vec3 vV; varying vec3 vP; uniform float uHow; uniform float uBare;
+  fragmentShader: `varying vec3 vN; varying vec3 vV; varying vec3 vP; uniform float uHow; uniform float uBare; uniform vec3 uHips; uniform vec3 uChest;
     void main() {
-      if (uBare > 0.5 && vP.y > -0.066 && vP.y < 0.075 && abs(vP.x) < 0.09) discard;
+      if (uBare > 0.5 && ((vP.y > uHips.x && vP.y < uHips.y - 0.009 && abs(vP.x) < uHips.z + 0.007) || (vP.y > uChest.x && vP.y < uChest.y && abs(vP.x) < uChest.z && vP.z > 0.0))) discard;
       float rim = pow(1.0 - abs(dot(normalize(vN), normalize(vV))), 2.6);
       gl_FragColor = vec4(vec3(0.16, 0.42, 0.52) * rim * 0.5 * uHow, 1.0);
       #include <colorspace_fragment>

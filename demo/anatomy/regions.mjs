@@ -107,9 +107,9 @@ SKIN = POSED.skin; let ARMS = POSED.arm;
 const laid = (n) => (/scapula|clavicle/.test(n) ? get(n) : POSED.inside(get(n), /humerus/.test(n) ? "humerus" : /^left (radius|ulna)$/.test(n) ? "fore" : /phalanx|metacarpal|scaphoid|lunate|triquetral|pisiform|trapezi|trapezoid|capitate|hamate/.test(n) ? "hand" : null));
 let WINDOWS = [];
 /** Cuts a region's piece of skin: inside where every one of `sides` is above 0. */
-const lift = (id, name, under, sides, near = () => true) => {
+const lift = (id, name, under, sides, near = () => true, gap = 7) => {
   const box = [1e9, 1e9, 1e9, -1e9, -1e9, -1e9]; under.forEach((x, i) => { const k = i % 3; box[k] = Math.min(box[k], x); box[k + 3] = Math.max(box[k + 3], x); });
-  SKIN = clearOf(SKIN, under, (x, y, z) => [x, y, z].every((c, k) => c > box[k] - 30 && c < box[k + 3] + 30) && near(x, y, z), 7);
+  SKIN = clearOf(SKIN, under, (x, y, z) => [x, y, z].every((c, k) => c > box[k] - 30 && c < box[k + 3] + 30) && near(x, y, z), gap);
   WINDOWS.push({ id, name, sides });
 };
 let PIECES = {};
@@ -334,7 +334,7 @@ function bodyOf(name, cloths, jobs) {
   WINDOWS = []; PIECES = {};
   for (const j of jobs) {
     const [first, ...rest] = j.cuts;
-    lift(first.id, j.name, j.under, first.sides, j.near);
+    lift(first.id, j.name, j.under, first.sides, j.near, j.gap);
     for (const c of rest) WINDOWS.push({ id: c.id, name: j.name, sides: c.sides });
   }
   const pieces = carve();
@@ -367,7 +367,10 @@ bodyOf("cadaver", [["cloth", { wide: 190, low: 590, high: 844, table: -52 }], ["
   writeFileSync(new URL("./src/placed.ts", import.meta.url), `// Written by regions.mjs: where each body's left arm lies on the table (mm, radians), and how far it turns at the shoulder when the body is turned over.\nexport const PLACED = ${JSON.stringify({ male: place(POSED), female: place(her) }, (_, v) => (typeof v === "number" ? Math.round(v * 1e5) / 1e5 : v), 2)} satisfies Record<"male" | "female", Record<"arm" | "forearm", { at: number[]; tilt: number; pitch: number }> & { shoulder: number[]; axis: number[]; prone: number }>;\n`);
   bodyOf("cadaver-f", [["cloth", { wide: 232, low: 690, high: 938, table: -48 }], ["cloth back", { wide: 228, low: 690, high: 944, table: 0, back: true }], ["cloth chest", { wide: 158, low: 1196, high: 1392, table: 40 }]], JOBS.map((j) => {
     const f = FITS[j.id], limb_ = her.place[j.id] ? limb(her.place[j.id]) : null, up = limb_?.up ?? same, local = limb_?.local ?? same, to = (x, y, z) => f.to([x, y, z]), was = (fn) => local((x, y, z) => fn(...f.from([x, y, z])));
-    let parts = j.parts.map((p) => ({ ...p, v: pointwise(p.v, to) }));
+    // The bones on the far side of the elbow follow the other half of the arm: hers bends there more than his.
+    const other = { arm: "forearm", forearm: "arm" }[j.id], here = other && limb(POSED.place[j.id]), there = other && limb(POSED.place[other]), hers = other && limb(her.place[other]), into = (l, p) => l.up({ v: p, f: [] }).v;
+    const past = (x, y, z) => { const p = to(x, y, z); if (!other || (j.id === "arm" ? y > -60 : y < 70)) return p; const q = into(there, here.back(x, y, z)), h = j.id === "arm" ? q[1] : y, t = j.id === "arm" ? step(153, 83, h) : step(83, 153, h); if (!t) return p; const o = into(limb_, hers.back(...FITS[other].to(q))); return p.map((v, k) => mix(v, o[k], t)); };
+    let parts = j.parts.map((p) => ({ ...p, v: pointwise(p.v, past) }));
     if (j.id === "abs") {
       const near = (id, most) => { const at = parts.find((p) => p.id === id).v; return (x, y, z) => { for (let i = 0; i < at.length; i += 3) if ((at[i] - x) ** 2 + (at[i + 1] - y) ** 2 + (at[i + 2] - z) ** 2 < most * most) return true; return false; }; };
       const mine = hips(/compact_bone_[LR]$/), left = hips(/compact_bone_L$/);
@@ -375,7 +378,7 @@ bodyOf("cadaver", [["cloth", { wide: 190, low: 590, high: 844, table: -52 }], ["
       parts = parts.map((p) => (own[p.id] ? { id: p.id, key: p.key, name: p.name, sys: p.sys, ...own[p.id] } : p));
     }
     const c = f.to([0, 1000, 120]), k = REGIONS.find((r) => r.id === j.id).scale;
-    return { ...j, file: `${j.id}-f`, parts, up, near: was(j.near), under: limb_ ? pointwise(pointwise(j.under, to), limb_.back) : pointwise(j.under, to), place: limb_ ? (x, y, z) => [x * k, y * k, z * k] : (x, y, z) => [(x - c[0]) * k, (y - c[1]) * k, (z - c[2]) * k],
+    return { ...j, gap: j.id === "arm" ? 10 : 7, file: `${j.id}-f`, parts, up, near: was(j.near), under: limb_ ? pointwise(pointwise(j.under, past), limb_.back) : pointwise(j.under, to), place: limb_ ? (x, y, z) => [x * k, y * k, z * k] : (x, y, z) => [(x - c[0]) * k, (y - c[1]) * k, (z - c[2]) * k],
       cuts: j.cuts.map((x) => ({ ...x, thick: x.thick + 1, sides: [...x.sides.map(was), ...(j.id === "abs" ? [(x_, y) => 1204 - y] : [])] })) };
   }));
 }

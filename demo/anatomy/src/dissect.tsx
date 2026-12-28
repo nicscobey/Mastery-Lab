@@ -7,7 +7,7 @@ import { marks, type Mark } from "./labels";
 import type { Model } from "./model";
 import { nameOf, type Fold, type Region } from "./regions";
 import { bestView, lens, listen, lookByHand, sight, wear, wholePicture } from "./sight";
-import { attend, backdrop, fade, flat, folded, glow, goAway, setClear, setFold, setMotion, setPart, showEnds, showFat, tissue, type Kind } from "./tissue";
+import { attend, backdrop, fade, flat, folded, glow, goAway, setClear, setCloths, setFold, setMotion, setPart, showEnds, showFat, tissue, type Kind } from "./tissue";
 
 // The body on the table, and one region of it close up: its layers fold back one at a time by
 // their handle and go out of the way, one muscle can be looked at by itself with its attachments on
@@ -106,13 +106,11 @@ export function Dissect({ model, at, region, look, zoomed, open, onOpen, work, o
   const top = Math.min(open, region.layers.length - 1), done = open >= region.layers.length;
   const near = look.view === "alone" ? shapeOf(region.layers.find((l) => l.muscle === look.muscle)!) : null;
   const alone = look.view === "alone" ? region.layers.findIndex((l) => l.muscle === look.muscle) : -1;
-  /** How far round the limb each layer lies (radians from the front). */
+  /** How far round the limb each layer is taken hold of (radians from the front): the side to see it from. */
   const round = useMemo(() => region.layers.map((l) => {
-    const p = model?.geo.get(l.part)?.attributes.position, mid = l.fold.kind === "round" ? l.fold : region.layers.map((x) => x.fold).find((f) => f.kind === "round"), z = ((mid?.kind === "round" ? mid.middle : 0) - region.center[2]) * region.scale;
-    const sum = new THREE.Vector2(), one = new THREE.Vector2();
-    for (let i = 0; p && i < p.count; i += 7) sum.add(one.set(p.getX(i), p.getZ(i) - z).normalize());
-    return Math.atan2(sum.x, sum.y);
-  }), [model, region]);
+    const mid = region.layers.map((x) => x.fold).find((f) => f.kind === "round");
+    return Math.atan2(l.grip[0] - region.center[0], l.grip[2] - (mid?.kind === "round" ? mid.middle : region.center[2]));
+  }), [region]);
   useFrame((state, dt) => {
     const slow = Math.min(dt, 0.05), v = near_.current, phone = window.innerWidth < 640, ease = (r: number) => (still() ? 1 : 1 - Math.exp(-slow * r));
     region.layers.forEach((l, i) => {
@@ -180,7 +178,7 @@ export function Dissect({ model, at, region, look, zoomed, open, onOpen, work, o
       // From the body's millimeters to the region's own meters, the arms as they lie now; and the body on the table, rolled over about its own long line, lifted clear on the way.
       const P = m2.copy(made.place).multiply(m1.copy(region.onArm ? reachOf(lies, rolledBy) : ONE).invert());
       const F = m3.makeTranslation(0, 0, ROUND.z + 210 * Math.sin(v.turned)).multiply(m1.makeRotationY(v.turned)).multiply(m1.makeTranslation(0, 0, -ROUND.z));
-      layArms(lies, rolledBy);
+      layArms(lies, rolledBy); setCloths(region.file.endsWith("-f"));
       around.current.matrix.copy(P); around.current.matrixWorldNeedsUpdate = true;
       steel.current.matrix.copy(P).multiply(m1.copy(F).invert()); steel.current.matrixWorldNeedsUpdate = true;
       m0.copy(lying).multiply(F).multiply(m1.copy(P).invert()).decompose(A.p, A.q, A.s);
