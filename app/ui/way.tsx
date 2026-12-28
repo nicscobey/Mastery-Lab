@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useLayoutEffect, useSyncExternalStore } from "react";
+import { parseCookies, signedInAs } from "@/lib/student-view";
 import { arrive, kindOf, nameOf, pathOf, stopName, tabTitle, withRecent, worthListing, type How, type Recent, type Stop } from "@/lib/way";
 
 // Finding your way (docs/wayfinding-design.md). One piece on every signed-in
@@ -62,11 +63,18 @@ const browser = () => window.localStorage;
 
 /** At sign-out: the next person at this computer sees nothing of this one's. */
 export function forgetWay() {
+  // Emptied here too, or the page writes it back as it goes.
+  held = EMPTY;
+  ways = {};
   clear(tab, WAY);
   clear(browser, RECENT);
 }
 
+/** Who is signed in now. Someone else can be since this page loaded, from another tab: nothing they open is kept under the first one's name. */
+const signedIn = () => signedInAs(parseCookies(document.cookie));
+
 const keepWay = () => {
+  if (!held.person || signedIn() !== held.person) return;
   const kept = Object.entries(ways).slice(-30);
   ways = Object.fromEntries(kept);
   write(tab, WAY + held.person, { way: held.way, ways });
@@ -83,6 +91,12 @@ function leaving() {
 }
 
 function arrived(person: string, path: string) {
+  const now = signedIn();
+  if (held.person !== null && now !== null && now !== person) {
+    // Someone else signed in from another tab, and this one still has the first one's menu: it starts over as theirs.
+    window.location.reload();
+    return;
+  }
   let how: How = "same";
   if (held.person !== person) {
     // The first page since this browser tab loaded one: after a reload, or a link that loads the page whole.
@@ -158,6 +172,7 @@ function watchName(path: string) {
     // The live view counts in its title.
     if (document.title !== title && !heading!.closest("[data-own-title]")) document.title = title;
     if (here.name === name && here.className === className && here.classId === classId) return;
+    if (signedIn() !== held.person) return;
     set({ way: [...held.way.slice(0, -1), { ...here, name, classId, className }] });
     ways[path] = held.way;
     keepWay();
@@ -193,7 +208,10 @@ export function WayKeeper({ person, recent }: { person: string; recent: boolean 
 
   useEffect(() => {
     // Someone else's, from before on this computer. Not in student view: the teacher's list is waiting for them.
-    if (recent) clear(browser, RECENT, RECENT + person);
+    if (recent) {
+      clear(browser, RECENT, RECENT + person);
+      clear(tab, WAY, WAY + person);
+    }
     const press = (e: MouseEvent) => {
       const link = (e.target as Element | null)?.closest?.("a[href]") as HTMLAnchorElement | null;
       if (!link || link.target === "_blank" || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;

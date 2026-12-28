@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { RecentIcon } from "@/app/ui/icons";
 import { SideList, rowClass } from "@/app/ui/slim-menu";
 import { useRecent } from "@/app/ui/way";
@@ -59,8 +59,13 @@ export function RecentButton({ className }: { className: string }) {
 
 export function RecentLinks({ className }: { className: string }) {
   const [open, setOpen] = useState(false);
+  const box = useRef<HTMLDetailsElement>(null);
+  // On a phone held sideways its pages would open below the screen.
+  useEffect(() => {
+    if (open) box.current?.scrollIntoView({ block: "nearest" });
+  }, [open]);
   return (
-    <details className="group/recent" data-testid="recent-phone" onToggle={(e) => setOpen(e.currentTarget.open)}>
+    <details ref={box} className="group/recent" data-testid="recent-phone" onToggle={(e) => setOpen(e.currentTarget.open)}>
       <summary className={`${className} cursor-pointer list-none [&::-webkit-details-marker]:hidden`}>
         <RecentIcon className="size-5 shrink-0" />
         <span className="flex-1">Recent</span>

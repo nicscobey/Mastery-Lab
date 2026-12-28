@@ -115,6 +115,40 @@ test("Recent lists the pages opened, not this one, and signing out clears it", a
   await page.getByTestId("person-menu").getByRole("button", { name: "Sign out" }).click();
   await expect(page).toHaveURL(/\/login/);
   expect(await kept()).toBe(0);
+  // Nor in this tab, once the page has gone.
+  expect(await page.evaluate(() => Object.keys(sessionStorage).filter((k) => k.startsWith("stemwise-way")).length)).toBe(0);
+});
+
+test("a student's tab left open, used by the teacher: it starts over as the teacher's, and the student never sees their pages", async ({ page, context }) => {
+  test.setTimeout(90_000);
+  const mine = (p: Page) => p.evaluate(() => [localStorage, sessionStorage].flatMap((s) => Object.keys(s).filter((k) => /^stemwise-(way|recent):/.test(k)).map((k) => k.split(":")[1])));
+  await signIn(page, seed.lena.email);
+  await page.goto(`${cls}/grades`);
+  await expect(page).toHaveTitle(`Grades · ${chem.name} · STEMwise`);
+  const [lena] = await mine(page);
+
+  // The teacher signs in in another tab, then goes on in the first one.
+  await context.clearCookies();
+  const other = await context.newPage();
+  await signIn(other, seed.teacher.email);
+  await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Home" }).click();
+  // The menu is the teacher's too.
+  await expect(page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Library" })).toBeVisible();
+  await page.goto(`${cls}/students/${seed.students.lena.id}`);
+  await expect(page).toHaveTitle(new RegExp(`^${seed.students.lena.name}`));
+  await expect.poll(async () => (await mine(page)).length).toBe(2);
+  expect(await mine(page)).not.toContain(lena);
+
+  // Closed without signing out; the student signs in again.
+  await context.clearCookies();
+  await other.close();
+  const later = await context.newPage();
+  await signIn(later, seed.lena.email);
+  await later.goto(cls);
+  await expect(heading(later)).toHaveText("Overview");
+  await openRecent(later);
+  await expect(later.getByTestId("recent-list")).toBeVisible();
+  await expect(recent(later).filter({ hasText: seed.students.lena.name })).toHaveCount(0);
 });
 
 test("on a phone, the class's tabs are behind one button", async ({ page }) => {
@@ -126,6 +160,12 @@ test("on a phone, the class's tabs are behind one button", async ({ page }) => {
   await button.click();
   await strip(page).getByRole("link", { name: "Grades" }).click();
   await expect(heading(page)).toHaveText("Grades");
+
+  // Held sideways, Recent opens into view.
+  await page.setViewportSize({ width: 667, height: 375 });
+  await page.getByRole("button", { name: /menu/i }).filter({ visible: true }).first().click();
+  await page.getByTestId("recent-phone").locator("summary").click();
+  await expect(recent(page).first()).toBeInViewport({ ratio: 1 });
 });
 
 test("a student and an observer: the same tabs, names and way back", async ({ page, browser, browserName }) => {

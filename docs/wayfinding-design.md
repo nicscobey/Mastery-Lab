@@ -46,6 +46,8 @@ helpers, students and observers alike.
   practice or lab under way.
 - **Where it's kept:** in this browser only, never on the server. It holds page names, so for a
   teacher it can hold students' names. Signing out clears it, and so does someone else signing in.
+  A tab left open while someone else signs in
+  from another tab keeps nothing of theirs, and loads whole as theirs on its next page.
   In student view it isn't kept. The way back is kept for one browser tab and cleared the same way.
 
 ## 5. For new pages

@@ -21,6 +21,8 @@ Branch `claude/wayfinding`, on `claude/library-test-drafts` (c6407c8e). How it w
 8. **Recent is kept in the browser and cleared at sign-out**, because the names of pages can be
    students' names and school computers are shared.
 9. **Recent leaves out the page you're on**, and lists eight.
+10. **A tab left open belongs to whoever is signed in now.** If someone else signs in from another tab,
+    the old tab loads whole as theirs on its next page, and keeps nothing under the first person's name.
 
 ## Hand test
 
