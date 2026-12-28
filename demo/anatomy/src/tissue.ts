@@ -194,11 +194,13 @@ export const showEnds = (m: THREE.ShaderMaterial, by: number) => { m.uniforms.uE
 export const showFat = (m: THREE.ShaderMaterial, by: number) => { m.uniforms.uFat.value = by; };
 export const showInside = (m: THREE.ShaderMaterial, by: number) => { m.uniforms.uInside.value = by; };
 /** Only the body's outline, faint, round a muscle looked at by itself. */
-export const outline = () => new THREE.ShaderMaterial({
-  uniforms: { uHow: { value: 1 } },
-  vertexShader: "varying vec3 vN; varying vec3 vV; void main() { vec4 mv = modelViewMatrix * vec4(position, 1.0); vN = normalMatrix * normal; vV = -mv.xyz; gl_Position = projectionMatrix * mv; }",
-  fragmentShader: `varying vec3 vN; varying vec3 vV; uniform float uHow;
+/** `bare`: skin, which isn't drawn under the hip cloth. */
+export const outline = (bare: boolean) => new THREE.ShaderMaterial({
+  uniforms: { uHow: { value: 1 }, uBare: { value: bare ? 1 : 0 } },
+  vertexShader: "varying vec3 vN; varying vec3 vV; varying vec3 vP; void main() { vP = position; vec4 mv = modelViewMatrix * vec4(position, 1.0); vN = normalMatrix * normal; vV = -mv.xyz; gl_Position = projectionMatrix * mv; }",
+  fragmentShader: `varying vec3 vN; varying vec3 vV; varying vec3 vP; uniform float uHow; uniform float uBare;
     void main() {
+      if (uBare > 0.5 && vP.y > -0.066 && vP.y < 0.075 && abs(vP.x) < 0.09) discard;
       float rim = pow(1.0 - abs(dot(normalize(vN), normalize(vV))), 2.6);
       gl_FragColor = vec4(vec3(0.16, 0.42, 0.52) * rim * 0.5 * uHow, 1.0);
       #include <colorspace_fragment>

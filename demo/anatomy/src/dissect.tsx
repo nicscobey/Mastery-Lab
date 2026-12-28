@@ -153,7 +153,7 @@ export function Dissect({ model, at, region, look, zoomed, open, onOpen, work, o
     const f = fly.current, st = steel.current;
     if (spin.current && f && st) {
       spin.current.position.set(at[0] * (phone ? 0 : 1), at[1], at[2]);
-      const big = (phone ? 1.12 : 1.24) * v.k;
+      const big = (phone ? 1.4 : 1.24) * v.k;
       turn.setFromEuler(euler.set(LEAN + v.pitch, 0, 0)).multiply(A.q.setFromAxisAngle(UP, v.yaw));
       setLight(A.q.copy(turn).premultiply(spun.setFromEuler(euler.set(-LEAN, 0, 0))));
       // The table, as it lies in the room and as it's seen close up. Turning the body over leaves it where it is.
@@ -161,7 +161,7 @@ export function Dissect({ model, at, region, look, zoomed, open, onOpen, work, o
       const low = (p: THREE.Vector3) => { p.add(REST_AT); if (phone) p.sub(REST_AT).multiplyScalar(0.62).add(REST_AT); };
       low(A.p); if (phone) A.s.multiplyScalar(0.62);
       const grow = Math.exp(THREE.MathUtils.lerp(Math.log(A.s.x), Math.log(big), z)), over = (1 - Math.cos(v.turned)) / 2;
-      const middle = (p: THREE.Vector3, q: THREE.Quaternion) => p.copy(v.at).multiplyScalar(-big).applyQuaternion(q).add(aim.set(phone ? 0 : -0.045, phone ? 0 : -0.055, 0));
+      const middle = (p: THREE.Vector3, q: THREE.Quaternion) => p.copy(v.at).multiplyScalar(-big).applyQuaternion(q).add(aim.set(phone ? 0 : -0.045, phone ? -0.07 : -0.055, 0));
       B.q.copy(turn).multiply(spun.setFromAxisAngle(UP, v.turned)); middle(B.p, B.q);
       // Where the region's upright line is now: the table hangs on it, not on the muscle.
       st.position.lerpVectors(A.p, B.p, z); st.quaternion.slerpQuaternions(A.q, turn, z); st.scale.setScalar(grow);

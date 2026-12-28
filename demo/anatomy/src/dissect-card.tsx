@@ -19,7 +19,7 @@ type Say = (t: string, m?: Mood) => void;
 /** What to show over the model: the same switches wherever the student is. */
 export function Show({ labels, onLabels, colors, onColors, through, onThrough, dim, onDim }: { labels: boolean; onLabels: () => void; colors: boolean; onColors: () => void; through?: boolean; onThrough?: () => void; dim?: boolean; onDim?: () => void }) {
   return (
-    <div className="mb-3 border-b border-[#24516c] pb-3">
+    <div className="mb-3 border-b border-[#24516c] pb-3 max-sm:order-last max-sm:mt-4 max-sm:mb-0 max-sm:border-t max-sm:border-b-0 max-sm:pt-3 max-sm:pb-0">
       <div className="flex flex-wrap gap-2" role="group" aria-label="Show">
         <button type="button" aria-pressed={labels} className={labels ? lit : quiet} title="Press L" onClick={onLabels}>Labels</button>
         <button type="button" aria-pressed={colors} className={colors ? lit : quiet} title="Press O" onClick={onColors}>Origin and insertion</button>
@@ -57,7 +57,7 @@ export function LayersCard({ region, open, onOpen, onLook, onPractice, onBody, s
       <button type="button" className={`${link} -ml-3`} onClick={onBody}>‹ Back to the whole body</button>
       <p className="text-sm text-[#a9cddd]">{region.name}</p>
       <h2 className="text-xl font-bold text-white">{next ? "Peel back the layers" : "Every layer is open"}</h2>
-      <p className="mt-1 text-[15px] leading-snug">{next ? "Click the gold handle, or pull it the way the arrow points. The next layer to come off is in full color." : region.bottom}</p>
+      <p className="mt-1 text-[15px] leading-snug">{next ? "Click the gold handle, or pull it along the arrow. The next layer is in full color." : region.bottom}</p>
       <div className="mt-3 flex flex-wrap gap-2">
         {next && <button type="button" title="Press N" className={primaryButtonClass} onClick={() => onOpen(open + 1)}>Peel back: {next.name.toLowerCase()}</button>}
         {open > 0 && <button type="button" title="Press B" className={quiet} onClick={() => onOpen(open - 1)}>Lay it back</button>}

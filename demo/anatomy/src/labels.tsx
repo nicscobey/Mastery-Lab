@@ -19,7 +19,7 @@ export function Labels({ clear }: { /** What the names stay clear of. */ clear: 
       id = requestAnimationFrame(draw);
       const w = host.clientWidth, h = host.clientHeight, small = w < 640, all = marks.now, pull = marks.pull;
       arrow.style.display = pull ? "" : "none";
-      if (pull) { arrow.setAttribute("transform", `translate(${pull.x.toFixed(1)} ${pull.y.toFixed(1)}) rotate(${((Math.atan2(pull.dy, pull.dx) * 180) / Math.PI).toFixed(1)})`); arrow.dataset.pull = [pull.x, pull.y, pull.dx, pull.dy].map((n) => n.toFixed(2)).join(); }
+      if (pull) { arrow.setAttribute("transform", `translate(${pull.x.toFixed(1)} ${pull.y.toFixed(1)}) rotate(${((Math.atan2(pull.dy, pull.dx) * 180) / Math.PI).toFixed(1)}) scale(${small ? 0.68 : 1})`); arrow.dataset.pull = [pull.x, pull.y, pull.dx, pull.dy].map((n) => n.toFixed(2)).join(); }
       if (tick++ % 20 === 0) { const c = document.querySelector(clear)?.getBoundingClientRect(); right = c && !small ? c.left - 10 : w - 6; }
       while (words.length < all.length) {
         const b = document.createElement("button"); b.type = "button"; b.dataset.label = "";

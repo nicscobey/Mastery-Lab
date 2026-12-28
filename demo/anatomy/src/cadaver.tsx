@@ -34,7 +34,7 @@ export function Cadaver({ model, region, open, cut, only, pick }: {
   pick: ((id: string) => void) | null;
 }) {
   const [over, setOver] = useState<string | null>(null);
-  const made = useMemo(() => ({ body: tissue("body"), lit: tissue("body"), cloth: tissue("cloth"), line: outline() }), []);
+  const made = useMemo(() => ({ body: tissue("body"), lit: tissue("body"), cloth: tissue("cloth"), line: outline(true), over: outline(false) }), []);
   useEffect(() => { glow(made.lit, 0.3); return () => { for (const m of Object.values(made)) m.dispose(); document.body.style.cursor = ""; }; }, [made]);
   useEffect(() => showInside(made.body, cut ? 1 : 0), [made, cut]);
   // The cloth and the skin stay put while a muscle moves the bones.
@@ -45,7 +45,7 @@ export function Cadaver({ model, region, open, cut, only, pick }: {
   return (
     <group renderOrder={50} position={MIDDLE} scale={PACKED}>
       {model.parts.map((p) => {
-        if (p.id.startsWith("cloth")) return line ? null : <mesh key={p.id} geometry={model.geo.get(p.id)} material={made.cloth} raycast={() => null} />;
+        if (p.id.startsWith("cloth")) return <mesh key={p.id} geometry={model.geo.get(p.id)} material={line ? made.over : made.cloth} renderOrder={line ? 3 : 0} raycast={() => null} />;
         const of = p.key?.split(" ") ?? [], mine = of.includes(region.id);
         if (open && mine && !line) return null;
         const chosen = pick && p.key;

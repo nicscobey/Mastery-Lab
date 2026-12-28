@@ -304,11 +304,11 @@ function App() {
         {started && (
           <section aria-label={MODES.find((m) => m.id === mode)!.name} data-testid="live-controls" className="absolute z-30 overflow-auto rounded-2xl bg-[#0b1a28]/95 p-4 text-[#dff1f8] shadow-xl ring-1 ring-[#24516c] max-sm:inset-x-2 max-sm:bottom-2 max-sm:h-[36%] sm:top-20 sm:right-3 sm:max-h-[calc(100%-6rem)] sm:w-[340px]">
             {mode === "dissect" && (
-              !zoomed ? <BodyCard onRegion={goTo} /> : <>
+              !zoomed ? <BodyCard onRegion={goTo} /> : <div className="flex flex-col">
                 {!practicing && <Show labels={labels} onLabels={() => setLabels((v) => !v)} colors={colors} onColors={() => setColors((v) => !v)} {...(alone ? { through, onThrough: () => setThrough((v) => !v) } : { dim, onDim: () => setDim((v) => !v) })} />}
                 {practicing ? <PracticeCard region={region} p={practice} onBack={() => { setPracticing(false); setWork(null); }} />
                 : alone ? <MuscleCard m={region.muscles.find((m) => m.id === alone)!} onWork={() => play(alone)} onBack={() => { setAloneMuscle(null); setWork(null); }} />
-                : <LayersCard region={region} open={layers} onOpen={openTo} onLook={lookAt} onPractice={() => setPracticing(true)} onBody={wholeBody} say={say} />}</>
+                : <LayersCard region={region} open={layers} onOpen={openTo} onLook={lookAt} onPractice={() => setPracticing(true)} onBody={wholeBody} say={say} />}</div>
             )}
             {mode === "explore" && (
               <>
