@@ -59,7 +59,7 @@ first. On a phone the note has a line of its own under the buttons.
   every lab's scores in Grades: an earlier version of part 6 rebuilt that view from old text and hid them.
 - Unit tests, types and lint. `lib/test/safe-fetch.test.ts` has one failure in the cloud, with or without this branch.
 - Browser, in the cloud: `89-investigation-lab` (steps 2 to 8 above, one student at phone width, no connection,
-  signed out, two tabs), `39-investigation-bench` (a test done by clicking the 3D bench), `12`, `13` and `97-library`.
+  signed out before and during the lab, two tabs), `39-investigation-bench` (a test done by clicking the 3D bench), `12`, `13` and `97-library`.
 
 ## Not checked
 Safari, a real phone, a real graphics card (speed and looks), the other 3D labs' browser tests
@@ -67,7 +67,7 @@ Safari, a real phone, a real graphics card (speed and looks), the other 3D labs'
 
 ## Before it's live
 - Full checks on GitHub and the Mac.
-- `claude/live-site-fixes-10` is merged in here: if it changes after its retest, merge it again.
+- `claude/live-site-fixes-10` (b1f84e30) is merged in here.
 - The many-schools change needs to cover `lab_readings` and `jar_secrets`, and keep what part 6 of this
   migration changes in the views `lab_gradebook_cells` and `my_lab_assignments`: change them where they stand, never from old text.
 - Migration first, then the app.

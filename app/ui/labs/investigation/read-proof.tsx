@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useId, useState } from "react";
+import { isSignedOut } from "@/app/ui/labs/shell/signed-out";
 import { NOT_REACHED } from "@/app/ui/reach";
 import { useTransition } from "@/app/ui/use-transition";
 import { saveLabReading } from "@/lib/lab-reading-actions";
@@ -19,13 +20,8 @@ const WORTH: Record<string, string> = {
   "2": "Says what the other substance would do, and what they saw instead",
 };
 
-/** A save with no answer: signed out (the server sends every address to the Sign in page), or no connection. */
-const whyNot = () =>
-  fetch("/needs-grading", { redirect: "manual", cache: "no-store" }).then(
-    (r) =>
-      r.type === "opaqueredirect" || r.status === 401 ? "You’ve been signed out, so this isn’t saved. Sign in again in another tab, then come back here and save." : NOT_REACHED,
-    () => NOT_REACHED,
-  );
+/** A save with no answer: signed out, or no connection. */
+const whyNot = async () => ((await isSignedOut()) ? "You’ve been signed out, so this isn’t saved. Sign in again in another tab, then come back here and save." : NOT_REACHED);
 
 export function ReadProof({
   attemptId,

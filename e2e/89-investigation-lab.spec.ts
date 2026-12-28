@@ -244,6 +244,24 @@ test.describe("when work can't save", () => {
     await expect(page.getByTestId("notebook")).toHaveAttribute("data-stage", "pick");
   });
 
+  test("signed out before it opens: asks over the loading card, then opens the same work", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 780 });
+    const jar = jarOf(students.avery.id);
+    await page.goto(`/labs/unlabeled-jar/lab?mode=guided&assignment=${assignment.p2}`);
+    await expect(page.getByTestId("enter-lab")).toBeVisible();
+    await page.context().clearCookies();
+    await page.getByTestId("enter-lab").click();
+    const box = page.getByTestId("sign-in-again");
+    await expect(box).toBeVisible({ timeout: 20_000 });
+    await box.getByLabel("Password").fill(seed.password);
+    await box.getByRole("button", { name: "Sign in" }).click();
+    await expect(box).toHaveCount(0);
+    await page.getByTestId("lab-start").click();
+    await expect(page.getByTestId("notebook")).toHaveAttribute("data-stage", "pick");
+    await expect(page.getByTestId("save-status")).toContainText("Saved");
+    expect(jarOf(students.avery.id)).toEqual(jar);
+  });
+
   test("another jar while one is in progress asks first", async ({ page }) => {
     const jar = jarOf(students.avery.id);
     await page.goto(`/labs/unlabeled-jar?assignment=${assignment.p2}`);
