@@ -82,7 +82,8 @@ same step.
   have it. `undo_library_practice` takes it all out again, but not once it's
   assigned or used, or anything in it is changed or added: a word in a question, an
   answer, a name, a picture, a resource. It compares all of it with how it arrived.
-  Moving it or its skills to another unit is fine.
+  Moving it or its skills to another unit is fine. If the practice stays and its
+  lesson goes, the message says so.
 - In search it isn't a result of its own ("comes with practice" is on the
   lesson) unless "practice", "worksheet" or "homework" is typed or Practice is
   picked. It's recommended only to a class that has the lesson without it.

@@ -99,6 +99,18 @@ export async function addFromLibrary(itemId: string, places: Place[], withPracti
   return result;
 }
 
+type DbError = { code?: string; message: string } | null;
+
+/** One can go and the other stay: says which. What an earlier try took out counts as gone. */
+function undoProblem(a: Added, practice: DbError, lesson: DbError): string {
+  if (practice && a.activityId && !lesson)
+    return practice.code === "55000"
+      ? "The lesson was taken out. The practice stays, because it’s been changed, assigned or used since you added it."
+      : `The lesson was taken out, but not its practice: ${explain(practice)}`;
+  if (lesson && a.practice && !practice) return `The practice was taken out, but not the lesson: ${explain(lesson)}`;
+  return explain((practice ?? lesson)!);
+}
+
 /** Undo: takes out what was just added, and a unit made for it. Not once a student has started it: the database refuses. Safe to ask twice: what's gone is done. */
 export async function undoFromLibrary(added: Added[]): Promise<{ error?: string }> {
   await requireTeacher();
@@ -111,20 +123,22 @@ export async function undoFromLibrary(added: Added[]): Promise<{ error?: string 
   const failed = there.error ?? units.error;
   if (failed) return { error: explain(failed) };
   const left = new Set([...there.data!, ...units.data!].map((r) => r.id as string));
-  let problem: string | null = null;
+  let problem: { courseId: string; error: string } | null = null;
   for (const a of added) {
     const practice = a.practice && left.has(a.practice.activityId) ? await supabase.rpc("undo_library_practice", { p_activity_id: a.practice.activityId }) : { error: null };
     const lab = a.activityId && left.has(a.activityId) ? await supabase.rpc("remove_lab_activity", { p_activity_id: a.activityId }) : { error: null };
-    const error = practice.error ?? lab.error;
-    if (error) {
-      problem ??= explain(error);
+    if (practice.error || lab.error) {
+      problem ??= { courseId: a.courseId, error: undoProblem(a, practice.error, lab.error) };
       continue;
     }
     if (!a.madeUnitId || !left.has(a.madeUnitId)) continue;
     // Anything put in the unit since then moves to No unit.
     const unit = await supabase.rpc("delete_unit_into", { p_unit_id: a.madeUnitId, p_into_unit_id: null });
-    if (unit.error) problem ??= explain(unit.error);
+    if (unit.error) problem ??= { courseId: a.courseId, error: explain(unit.error) };
   }
   refresh(added.map((a) => a.courseId));
-  return problem ? { error: problem } : {};
+  if (!problem) return {};
+  // Added to several classes at once: which one it's about.
+  const { data: course } = added.length > 1 ? await supabase.from("courses").select("name").eq("id", problem.courseId).maybeSingle() : { data: null };
+  return { error: course ? `${course.name}: ${problem.error}` : problem.error };
 }

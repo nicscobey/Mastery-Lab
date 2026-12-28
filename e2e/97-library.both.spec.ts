@@ -318,6 +318,32 @@ test("5c. practice is found when it's asked for; its page shows every question a
   await expect(see(page, "library-in-classes").getByRole("link").filter({ hasText: c.otherName })).toHaveCount(1);
 });
 
+test("5d. Undo after the practice was changed: the lesson goes, the practice stays, and the message says both", async () => {
+  await page.goto("/library/lesson-mole-ratios");
+  await see(page, "library-add").click();
+  await inBox(c.otherName).getByRole("checkbox").check();
+  await see(page, "library-add-go").click();
+  await expect(toast()).toContainText(`Added “${RATIOS}” and its practice to`);
+  await toast().hover(); // Keeps it there.
+  const other = await page.context().newPage();
+  await other.goto("/library/practice-mole-ratios");
+  await see(other, "library-in-classes").getByRole("link").filter({ hasText: c.otherName }).click();
+  const title = other.getByRole("textbox").and(other.locator(`[value="${PRACTICE}"]`)).filter({ visible: true });
+  await title.fill("My mole ratios");
+  await other.keyboard.press("Tab");
+  await expect(other.getByText("Saved automatically").filter({ visible: true })).toBeVisible();
+  await other.reload();
+  await expect(other.getByRole("heading", { level: 1 }).filter({ visible: true })).toContainText("My mole ratios");
+  await other.close();
+  await toast().getByRole("button", { name: "Undo" }).click();
+  await expect(toast()).toHaveText(/The lesson was taken out\. The practice stays, because it’s been changed, assigned or used since you added it\./);
+  await shot("library-undo-part", page, false);
+  await page.reload();
+  await expect(see(page, "library-in-classes")).not.toContainText(c.otherName);
+  await page.goto("/library/practice-mole-ratios");
+  await expect(see(page, "library-in-classes")).toContainText(c.otherName);
+});
+
 test("6. the ways in: beside + New and first in it, on Materials too, and in Find after the class's own things", async () => {
   await page.goto(`/classes/${c.courseId}/materials`);
   await page.locator("summary", { hasText: "+ New" }).filter({ visible: true }).click();
