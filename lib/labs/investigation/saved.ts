@@ -26,6 +26,7 @@ export const emptyCase = (): CaseDraft => ({ who: "", run: "", by: "", proof: ""
 
 export type SavedInvestigation = {
   attemptId: string;
+  labId: string;
   labVersion: string;
   studentId: string;
   status: "in_progress" | "handed_in" | "abandoned";
@@ -89,6 +90,7 @@ export function parseSavedInvestigation(x: unknown): SavedInvestigation {
   if (!status || typeof x.started_at !== "string" || !isInt(x.revision, 0) || !isInt(x.last_event_seq, 0)) throw new Error("Not an investigation.");
   return {
     attemptId: x.attempt_id,
+    labId: LAB_ID,
     labVersion: typeof x.lab_version === "string" ? x.lab_version : "1.0.0",
     studentId: typeof x.student_id === "string" ? x.student_id : "",
     status,

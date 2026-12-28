@@ -1,3 +1,4 @@
+import { isReadLab } from "@/lib/labs/read";
 import { getStudentNotes } from "@/lib/student-notes-data";
 import { whoSeesShared } from "@/lib/student-notes";
 import { getClassTeachers } from "@/lib/class-staff-data";
@@ -295,7 +296,7 @@ function LabWorkRow({ item, href, student }: { item: StudentWorkItem; href: stri
             ) : item.late ? (
               lateTag
             ) : (
-              labStatusText(lab.status, isLesson(lab.labId))
+              labStatusText(lab.status, isLesson(lab.labId), isReadLab(lab.labId))
             )}
             {item.dueAt && (
               <>

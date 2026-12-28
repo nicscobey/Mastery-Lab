@@ -6,7 +6,7 @@ import { Waiting } from "@/app/ui/home/times";
 import { ToGradeCount } from "@/app/ui/to-grade-count";
 import { periodNames } from "@/lib/class-overview";
 import { toGradeItems, waitingIn, type ToGradeItem, type ToGradeRow } from "@/lib/needs-grading";
-import { gradeItemPath, handInPath, testPath } from "@/lib/paths";
+import { gradeItemPath, handInPath, labActivityPath, testPath } from "@/lib/paths";
 import type { GradingRow } from "@/lib/teacher-home-data";
 
 const SHOWN = 6;
@@ -35,7 +35,7 @@ export function NeedsGrading({ rows, gradesHref, className }: { rows: ToGradeRow
         {rows === null ? (
           <p className="px-5 py-4 text-sm text-slate-700">{COULD_NOT_CHECK}</p>
         ) : items.length === 0 ? (
-          <p className="px-5 py-4 text-sm text-slate-500">Nothing to grade right now. Hand-ins, and typed or paper answers on quizzes and tests, show here.</p>
+          <p className="px-5 py-4 text-sm text-slate-500">Nothing to grade right now. Hand-ins, typed or paper answers on quizzes and tests, and proofs from investigation labs show here.</p>
         ) : (
           <>
             <GradeRows items={items.slice(0, SHOWN)} inClass />
@@ -64,10 +64,10 @@ export function GradeRows({ items, inClass = false }: { items: (ToGradeItem | Gr
         <li key={i.key} className="flex flex-wrap items-center gap-x-4 gap-y-2.5 px-4 py-3" data-testid="to-grade-item">
           <div className="flex min-w-0 flex-1 basis-64 gap-3">
             <span className="pt-0.5 text-navy">
-              <KindIcon kind={i.assessmentId ? "test" : "handin"} />
+              <KindIcon kind={i.labId ? "lab" : i.assessmentId ? "test" : "handin"} />
             </span>
             <div className="min-w-0">
-              <Link href={i.assessmentId ? testPath(i.courseId, i.assessmentId) : handInPath(i.courseId, i.handInId!, "results")} className="font-semibold text-slate-900 underline underline-offset-2 hover:text-brand-700">
+              <Link href={i.labId ? labActivityPath(i.courseId, i.key) : i.assessmentId ? testPath(i.courseId, i.assessmentId) : handInPath(i.courseId, i.handInId!, "results")} className="font-semibold text-slate-900 underline underline-offset-2 hover:text-brand-700">
                 {i.title}
               </Link>
               <p className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-slate-600">
@@ -83,8 +83,8 @@ export function GradeRows({ items, inClass = false }: { items: (ToGradeItem | Gr
             </div>
           </div>
           <div className="flex gap-2 max-sm:ml-8">
-            <Link href={gradeItemPath(i)} className="btn btn-plain btn-small" aria-label={`Grade ${i.title}, ${i.waiting} waiting`}>
-              Grade
+            <Link href={gradeItemPath(i)} className="btn btn-plain btn-small" aria-label={`${i.labId ? "Read the proofs from" : "Grade"} ${i.title}, ${i.waiting} waiting`}>
+              {i.labId ? "Read" : "Grade"}
               <ToGradeCount count={i.waiting} />
             </Link>
             {!inClass && ("dismissedId" in i && i.dismissedId ? <PutBackButton id={i.dismissedId} name={i.title} /> : <DismissItem kind="grading" id={i.key} name={i.title} />)}

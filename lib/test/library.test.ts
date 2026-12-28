@@ -134,7 +134,7 @@ test("recommended: about the unit being taught, else what's ready, else nothing"
 
   assert.equal(recommend(cls({ subject: "biology", name: "Biology" }), LIBRARY), null);
   assert.equal(recommend(cls({ name: "AP Bio" }), LIBRARY), null, "its name says another subject");
-  const has = ["titration", "lesson-mole-ratios", "lesson-balancing-equations", "practice-mole-ratios", "practice-balancing-equations", "check-mole-ratios", "check-balancing-equations", "test-mole-ratios", "test-balancing-equations"].map((itemId) => ({ itemId, activityId: itemId, unitId: null }));
+  const has = ["titration", "unlabeled-jar", "lesson-mole-ratios", "lesson-balancing-equations", "practice-mole-ratios", "practice-balancing-equations", "check-mole-ratios", "check-balancing-equations", "test-mole-ratios", "test-balancing-equations"].map((itemId) => ({ itemId, activityId: itemId, unitId: null }));
   assert.equal(recommend(cls({ units: [], has }), LIBRARY), null);
 });
 
@@ -152,6 +152,7 @@ const TYPED: Record<string, string[]> = {
   "lesson-mole-ratios": ["mole ratio", "mole ratios", "mole to mole", "intro to stoichiometry", "stoichiometry", "bca table", "ice table"],
   stoichiometry: ["limiting reactant", "limiting reagent", "percent yield", "theoretical yield", "excess reactant", "stoichiometry", "gram to gram", "mass to mass"],
   titration: ["titration", "acids and bases", "acid base", "molarity", "neutralization", "ph", "indicators", "phenolphthalein", "concentration", "buret", "equivalence point"],
+  "unlabeled-jar": ["unknown substance", "identify an unknown", "mystery powder", "white powder", "investigation", "flame test", "conductivity", "qualitative analysis", "baking soda", "claim evidence reasoning"],
   "gas-laws": ["gass laws", "gas laws", "ideal gas law", "boyles law", "Boyle's law", "charles law", "pv=nrt", "kinetic molecular theory", "pressure and volume", "combined gas law", "pressure"],
 };
 

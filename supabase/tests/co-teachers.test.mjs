@@ -153,7 +153,7 @@ test('every teacher function asks who the caller acts for with every id it is gi
       'save_course_import_files', 'save_course_import_grades', 'save_course_import_options', 'save_course_import_pictures', 'stage_course_import', 'start_course_import'],
     'Their own calendar': ['copy_last_year_calendar', 'link_school_period', 'save_school_calendar'],
     'Their own files, comments and choices': ['forget_content_file', 'my_file_cleanups', 'my_storage', 'register_content_file', 'remove_teacher_comment', 'save_teacher_comment', 'set_show_seen'],
-    'Asks inside, for each class': ['class_copy_choices', 'copy_class', 'my_class_years', 'undo_class_copy', 'student_observers', 'dismiss_question_notes', 'dismiss_student_from_home', 'save_teacher_contact', 'student_emails', 'student_parents', 'teacher_class_posts', 'teacher_dated_work',
+    'Asks inside, for each class': ['class_copy_choices', 'copy_class', 'my_class_years', 'undo_class_copy', 'student_observers', 'dismiss_question_notes', 'dismiss_student_from_home', 'proofs_to_read', 'save_teacher_contact', 'student_emails', 'student_parents', 'teacher_class_posts', 'teacher_dated_work',
       'teacher_day', 'teacher_news_events', 'teacher_question_notes', 'work_to_grade'],
     'Rubrics shared with the school': ['other_teachers', 'share_rubric', 'shared_rubrics'],
     'The library\'s questions, the same for every teacher and about no class': ['library_practice_content', 'library_check_content', 'library_test_content'],

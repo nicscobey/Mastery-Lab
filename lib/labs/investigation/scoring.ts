@@ -16,6 +16,8 @@ export type Score = { version: string; points: number; outOf: number; total: num
 
 /** Half points: a teacher's choices for the proof. */
 export const PROOF_CHOICES = [0, 0.5, 1, 1.5, 2] as const;
+/** The longest note to a student (public.lab_readings). */
+export const NOTE_MAX = 1000;
 export const isProofPoints = (x: unknown): x is number => (PROOF_CHOICES as readonly unknown[]).includes(x);
 
 const values = (o: Partial<Record<string, boolean>>) => Object.values(o).filter((v): v is boolean => v !== undefined);

@@ -35,6 +35,16 @@ export const NOTES: Record<string, LibraryNote> = {
     use: "When you teach measuring, density or significant figures.",
     skip: "You do a density lab with real metals.",
   },
+  "unlabeled-jar": {
+    group: "Reactions",
+    topics: ["Identifying a substance", "Evidence"],
+    unitWords: ["reactions", "properties", "lab skills"],
+    words: ["investigation", "unknown", "mystery", "white powder", "claim evidence reasoning", "CER", "flame test", "precipitate", "conductivity", "indicator", "CO2", "carbon dioxide", "carbonate", "bicarbonate", "baking soda", "washing soda", "table salt", "Epsom salt", "chalk", "sugar", "qualitative analysis"],
+    goals: ["Predict what a test would show before doing it", "Rule a substance out with evidence, and say which test shows it", "Use the mass of a gas to tell two compounds apart", "Write a proof that something can’t be true"],
+    mistakes: ["Thinking one test proves what a substance is", "Thinking mass is lost for good when a gas leaves"],
+    use: "Near the end of reactions and stoichiometry, once students can work out a mass of gas.",
+    skip: "Your students haven’t worked with molar mass yet.",
+  },
   "atomic-structure": {
     group: "Atoms",
     topics: ["Atoms, ions and isotopes"],
