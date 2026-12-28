@@ -291,6 +291,11 @@ function countedWords(i: ClassGradeItem): ItemWords {
   }
   if (grade !== null) {
     const off = i.lateDeduction > 0 ? `Late: ${gradeText(i.lateDeduction).replace("%", "")} points off` : null;
+    if (i.status === "late" && !off && grade === 0 && !i.policyOn) {
+      // No late policy: 0 until the teacher says otherwise. A 0 with no reason looks like a mistake.
+      const got = i.scorePct !== null && i.scorePct > 0 ? `You got ${gradeText(i.scorePct)}. ` : "";
+      return { main: gradeText(grade), note: `${got}Late work counts as 0 here until your teacher decides.`, tone: "late" };
+    }
     if (i.status === "late" || off) return { main: gradeText(grade), note: off ?? "Late", tone: "late" };
     return { main: gradeText(grade), note: null, tone: "grade" };
   }

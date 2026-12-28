@@ -46,6 +46,16 @@ test: `docs/review/library.md`. One migration, `20271214150000`.
 - The questions load from a file that isn't in this repository, after the migration
   and before the app.
 
+# Labs that can't save, new attempts, and smaller fixes (Dec 28, 2026): not live
+
+Branch `claude/live-site-fixes-10`. Review and hand test:
+`docs/review/live-site-fixes-10.md`. No migration; the scoring rules don't change.
+
+- A lab or lesson says when work isn't saved, asks before leaving, and lets a signed-out student
+  sign in on the same page. A new attempt asks before it ends the one in progress.
+- Titration waits for the pink drop; Enter and `\` work after New trial and the slider.
+- A late score that counts as 0 says why on the student's Grades page.
+
 # Signed out during a quiz, and a covered button (Dec 28, 2026): not live
 
 Branch `claude/live-site-fixes-9`. Review and hand test:

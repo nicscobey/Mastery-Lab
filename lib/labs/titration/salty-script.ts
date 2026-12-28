@@ -471,8 +471,8 @@ const interjections: Interjection[] = [
     id: "stream-near-end",
     during: ACCURATE.map((t) => `titrate-${t}`),
     once: false,
-    when: (s) => s.stopcockOpen && pastEquivalence(s) > -0.6 && pastEquivalence(s) < 0,
-    relevant: (s) => s.stopcockOpen && pastEquivalence(s) < 0,
+    when: (s) => s.stopcockOpen && pastEquivalence(s) > -0.6 && !atEndpoint(s),
+    relevant: (s) => s.stopcockOpen && !atEndpoint(s),
     say: [{ text: "You're getting close. Slow down to single drops now.", mood: "focused", at: "stopcock" }],
   },
 ];
@@ -505,7 +505,8 @@ for (const trial of [ROUGH, ...ACCURATE]) {
   interjections.push({
     id: `final-too-soon-${trial}`,
     during: [`fill-${trial}`, `drain-${trial}`, `fresh-${trial}`, `look-${trial}`, `initial-${trial}`, `sample-${trial}`, `indicator-${trial}`, `titrate-${trial}`],
-    when: (s) => recorded(s, trial, "finalReadingML"),
+    // Not once the flask is pink: Salty may still be saying so.
+    when: (s) => recorded(s, trial, "finalReadingML") && !atEndpoint(s),
     say: [
       {
         text: "Careful: that's the final reading's cell, and we haven't finished titrating. Record the final reading after the endpoint; recording again replaces it.",

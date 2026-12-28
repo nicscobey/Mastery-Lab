@@ -1,6 +1,10 @@
 "use client";
 
 import { useState, useSyncExternalStore } from "react";
+import { FreshOnReturn } from "@/app/ui/fresh-on-return";
+import { primaryButtonClass, secondaryButtonClass } from "@/app/ui/form-styles";
+import { START_NEW } from "@/app/ui/labs/shell/start-new";
+import { PopUp } from "@/app/ui/pop-up";
 import { labRunHref, MODE_NAMES, type LabMode } from "@/lib/labs/registry";
 
 // The lab page's start panel (docs/labs-dashboard-design.md): the mode, then
@@ -44,6 +48,7 @@ export function LabStartPanel({
   guidedText?: string;
 }) {
   const [mode, setMode] = useState<LabMode>(initialMode && modes.includes(initialMode) ? initialMode : modes[0]);
+  const [askNew, setAskNew] = useState(false);
   const wide = useSyncExternalStore(subscribe, () => window.matchMedia(WIDE).matches, () => true) || phone;
   const current = audience === "student" ? inProgress[mode] : undefined;
   const button =
@@ -51,6 +56,7 @@ export function LabStartPanel({
 
   return (
     <div className="space-y-4">
+      {audience === "student" && <FreshOnReturn />}
       {/* One mode is no choice: just what it is. */}
       {modes.length === 1 && phone ? (
         <p className="text-sm text-slate-700">{guidedText}</p>
@@ -92,9 +98,30 @@ export function LabStartPanel({
           <a href={labRunHref(labId, mode, { assignment })} className={button} data-testid="lab-resume">
             Resume attempt {current.number} · {current.label}
           </a>
-          <a href={labRunHref(labId, mode, { startNew: true, assignment })} className="inline-block text-sm font-medium text-brand-700 underline-offset-2 hover:underline" data-testid="lab-start-new">
+          <button type="button" onClick={() => setAskNew(true)} className="text-sm font-medium text-brand-700 underline-offset-2 hover:underline" data-testid="lab-start-new">
             Start a new attempt instead
-          </a>
+          </button>
+          {askNew && (
+            <PopUp
+              title={START_NEW.title}
+              size="question"
+              role="alertdialog"
+              testId="start-new-confirm"
+              onClose={() => setAskNew(false)}
+              strip={
+                <>
+                  <a href={labRunHref(labId, mode, { startNew: true, assignment })} className={secondaryButtonClass} data-testid="start-new-yes">
+                    {START_NEW.yes}
+                  </a>
+                  <button type="button" onClick={() => setAskNew(false)} className={primaryButtonClass}>
+                    {START_NEW.keep}
+                  </button>
+                </>
+              }
+            >
+              <p className="text-left">{START_NEW.text}</p>
+            </PopUp>
+          )}
         </div>
       ) : (
         <a href={labRunHref(labId, mode, { assignment })} className={button} data-testid="lab-enter">

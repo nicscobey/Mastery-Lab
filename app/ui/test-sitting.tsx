@@ -46,7 +46,8 @@ import { checkPlaced, isPlaced, marksLine, type PlacedAsk, type PlacedGiven, typ
 import { BlanksText } from "@/app/ui/blanks-text";
 import { blanksPoints, checkBlanks, type BlankSpec } from "@/lib/blanks-answer";
 import { reachQuestion, startTestAttempt, testHeartbeat } from "@/lib/test-sitting-actions";
-import { SignInAgain, type Who } from "@/app/ui/sign-in-again";
+import { SignInAgain } from "@/app/ui/sign-in-again";
+import { useWho } from "@/app/ui/use-who";
 import { SIGNED_OUT } from "@/lib/db-errors";
 import { NO_ANSWER, sendAnswer, sendSubmit, worthRetrying, type SittingSave } from "@/lib/test-sitting-send";
 import { EMPTY_ANSWER, readAnswer } from "@/app/ui/number-answer-input";
@@ -371,7 +372,7 @@ function Sitting({
   const [submitError, setSubmitError] = useState<string | null>(null);
   // Their sign-in ended (signed out everywhere, or it ran out). "asking": the sign-in box is open; "later": they closed it.
   const [signedOut, setSignedOut] = useState<"asking" | "later" | null>(null);
-  const [who, setWho] = useState<Who | null>(null);
+  const who = useWho(live);
   const [submitting, setSubmitting] = useState(false);
   const [unsupported, setUnsupported] = useState(noFullscreen);
   const [confirming, setConfirming] = useState(false);
@@ -430,17 +431,6 @@ function Sitting({
   useEffect(() => {
     unsupportedRef.current = unsupported;
   }, [unsupported]);
-  // Who's sitting, while the browser still knows, so signing in again asks for the password only.
-  useEffect(() => {
-    if (!live) return;
-    void createClient()
-      .auth.getSession()
-      .then(({ data }) => {
-        const u = data.session?.user;
-        if (u?.email) setWho({ email: u.email, password: ((u.app_metadata.providers as string[] | undefined) ?? ["email"]).includes("email") });
-      })
-      .catch(() => {});
-  }, [live]);
 
   const left = sittingLeftMs(deadlineAt, pausedAt, now, clockOffsetMs);
   const paused = pausedAt !== null;
