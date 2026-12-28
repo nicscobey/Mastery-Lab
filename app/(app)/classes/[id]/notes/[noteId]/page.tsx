@@ -7,6 +7,7 @@ import { PageSkeleton } from "@/app/ui/page-top";
 import { requireClassTeacher } from "@/lib/class-access";
 import { getClassOutline } from "@/lib/class-content";
 import { getNotesToOpen } from "@/lib/notes-data";
+import { unitVisibility } from "@/lib/visibility";
 
 export const metadata: Metadata = {
   title: "Notes",
@@ -26,6 +27,7 @@ async function Notes({ courseId, noteId }: { courseId: string; noteId: string })
   const { user, teacherId, access } = await requireClassTeacher(courseId, "see");
   const [content, n] = await Promise.all([getClassOutline(teacherId, courseId), getNotesToOpen(noteId, user)]);
   if (!content || !n || n.courseId !== courseId) notFound();
+  const unit = content.units.find((u) => u.id === n.unitId);
   return (
     <NotesEditor
       key={n.id}
@@ -34,6 +36,7 @@ async function Notes({ courseId, noteId }: { courseId: string; noteId: string })
       activityId={n.activityId}
       title={n.title}
       visible={n.visible}
+      unitHidden={unit ? unitVisibility(unit, new Date()) !== "shown" : false}
       parts={n.parts}
       videos={n.videos}
       given={n.given}

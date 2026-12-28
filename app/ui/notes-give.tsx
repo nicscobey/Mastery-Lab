@@ -8,6 +8,7 @@ import { useToast } from "@/app/ui/toast";
 import { useTransition } from "@/app/ui/use-transition";
 import { givenWords, periodNames } from "@/lib/notes";
 import { giveFinished } from "@/lib/notes-actions";
+import { hideItems } from "@/lib/visibility-actions";
 
 // Presenting notes and giving out the answer key (docs/notes-design.md):
 // on the notes' own page and on their row in Units.
@@ -65,19 +66,24 @@ export function PresentButton({ href, title, small = false, onBack }: { href: st
 export function GiveNotes({
   courseId,
   noteId,
+  activityId,
   title,
   periods,
   given,
   hidden,
+  unitHidden,
   onClose,
 }: {
   courseId: string;
   noteId: string;
+  activityId: string;
   title: string;
   periods: { id: string; label: string }[];
   given: string[];
   /** Students can't see the notes yet. */
   hidden: boolean;
+  /** Nor anything in their unit. */
+  unitHidden: boolean;
   onClose: () => void;
 }) {
   const toast = useToast();
@@ -94,7 +100,11 @@ export function GiveNotes({
       const after = [...given.filter((id) => !takeBack.includes(id)), ...give];
       toast({
         message: `${givenWords(after, periods) || "No period has the answer key"} for “${title}”${after.length === 0 ? " now" : ""}.`,
-        undo: () => giveFinished(courseId, noteId, { give: takeBack, takeBack: give }),
+        undo: async () => {
+          const r = await giveFinished(courseId, noteId, { give: takeBack, takeBack: give });
+          // Giving it showed hidden notes: they go back to hidden.
+          return r.error || !hidden || give.length === 0 ? r : hideItems(courseId, [activityId], true);
+        },
       });
       onClose();
     });
@@ -130,6 +140,11 @@ export function GiveNotes({
       {hidden && give.length > 0 && (
         <Message kind="info" className="mt-3" testId="give-notes-hidden">
           <p>These notes are hidden now. This also shows them to students: every period can open the handout, and any video that comes with it.</p>
+        </Message>
+      )}
+      {unitHidden && give.length > 0 && (
+        <Message kind="warn" className="mt-3" testId="give-notes-unit-hidden">
+          <p>Students can’t open it yet, because its unit is hidden from them. They can once you show the unit.</p>
         </Message>
       )}
       {error && (

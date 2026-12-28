@@ -333,7 +333,41 @@ test("6. videos: with the handout or the answer key, in order, one not shared; a
   await expect(rows).toHaveCount(2);
 });
 
-test("7. in Materials, and removed from its unit", async ({ page }) => {
+test("7. giving shows hidden notes and Undo hides them again; a hidden unit says students can't open them", async ({ page }) => {
+  await signIn(page, f.teacherEmail);
+  await page.goto(notesUrl);
+  const state = page.getByTestId("notes-visible");
+  const give = page.getByTestId("give-notes");
+  const giveToThree = async () => {
+    await page.getByTestId("give-open").click();
+    await give.getByRole("checkbox", { name: "Period 3" }).check();
+  };
+  await page.getByTestId("notes-show").click();
+  await expect(state).toContainText("Hidden from students");
+  await giveToThree();
+  await expect(give.getByTestId("give-notes-hidden")).toBeVisible();
+  await give.getByTestId("give-notes-save").click();
+  await expect(state).toContainText("Students can see them");
+  const toast = page.getByTestId("toast");
+  await expect(toast).toContainText(`Every period has the answer key for “${TITLE}”.`);
+  await toast.getByRole("button", { name: "Undo" }).click();
+  await expect(state).toContainText("Hidden from students");
+  await expect(page.getByTestId("notes-given")).toHaveText("Period 2 has the answer key.");
+  await page.getByTestId("notes-show").click();
+  await expect(state).toContainText("Students can see them");
+
+  await openUnit(page);
+  const eye = unit(page, UNIT).getByRole("button", { name: /^Unit .*Click to hide\.$/ });
+  await eye.click();
+  await expect(eye).toHaveCount(0);
+  await page.goto(notesUrl);
+  await expect(state).toContainText("Students can’t see them, because their unit is hidden");
+  await giveToThree();
+  await expect(give.getByTestId("give-notes-unit-hidden")).toContainText("because its unit is hidden");
+  await give.getByRole("button", { name: "Not now" }).click();
+});
+
+test("8. in Materials, and removed from its unit", async ({ page }) => {
   await signIn(page, f.teacherEmail);
   await page.goto(`/classes/${f.courseId}/materials`);
   await closeTour(page);

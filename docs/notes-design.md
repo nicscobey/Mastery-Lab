@@ -25,7 +25,11 @@ STEMwise come next, as more ways to start the same thing.
 
 - The eye shows the notes to every period at once, like a resource. The answer key is given a
   period at a time. Giving it also shows hidden notes, and the pop-up says so first.
-- Hiding the notes or their unit closes the answer key too.
+- Hiding the notes or their unit closes the answer key too. While the unit is hidden, the notes' page and
+  the pop-up say so.
+- Undo after giving takes it back, and hides notes that giving it had shown.
+- A link to an uploaded file that a student has already opened keeps working for up to 4 hours after
+  that. No new one is made.
 - Students never get the slides' address, in the page or anywhere else. The database decides this
   (row security on `note_parts`), not the screens.
 - Once nothing in the notes comes with the answer key, no period has it any more.

@@ -1053,7 +1053,7 @@ function ActivityRow(
           </button>
         )}
         {notes && giving && (
-          <GiveNotes courseId={props.courseId} noteId={notes.noteId} title={a.title} periods={kit.periods} given={notes.given} hidden={v.hidden} onClose={() => setGiving(false)} />
+          <GiveNotes courseId={props.courseId} noteId={notes.noteId} activityId={a.activityId} title={a.title} periods={kit.periods} given={notes.given} hidden={v.hidden} unitHidden={section.visibility !== "shown"} onClose={() => setGiving(false)} />
         )}
         {removeError && (
           <p role="alert" className="col-span-full text-sm text-red-700">

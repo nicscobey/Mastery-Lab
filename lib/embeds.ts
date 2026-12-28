@@ -234,6 +234,9 @@ export function readEmbed(input: string): EmbedReading {
 
   // Google Docs, Slides, Sheets, Forms, Drawings
   if (bare === "docs.google.com") {
+    // Someone signed in to two accounts, or through a school, has more in the address: /document/u/1/d/<id>, /a/school.org/document/d/<id>.
+    if (parts[0] === "a") parts.splice(0, 2);
+    if (parts[1] === "u" || parts[1] === "a") parts.splice(1, 2);
     const kinds: Record<string, EmbedProvider> = { document: "docs", presentation: "slides", spreadsheets: "sheets", forms: "forms", drawings: "drawings" };
     const provider = kinds[parts[0] ?? ""];
     if (!provider) return asCard();
