@@ -4,6 +4,7 @@ import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { createAttemptSync, type AttemptSync, type SyncStatus } from "@/app/ui/labs/shell/attempt-sync";
+import { isSignedOut } from "@/app/ui/labs/shell/signed-out";
 import { primaryButtonClass, secondaryButtonClass } from "@/app/ui/form-styles";
 import { PopUp } from "@/app/ui/pop-up";
 import { useWho } from "@/app/ui/use-who";
@@ -83,6 +84,8 @@ export function LessonPlayer({ lessonId, title, run }: { lessonId: string; title
   // Their sign-in ended: the sign-in box, once each time.
   const [signIn, setSignIn] = useState(false);
   const who = useWho(run.kind === "student" || run.kind === "explain");
+  // Something waiting for the sign-in box: true once they're in, false if they close it.
+  const signedIn = useRef<((yes: boolean) => void) | null>(null);
   // Leaving with work that hasn't saved: asked first.
   const [unsaved, setUnsaved] = useState(false);
   const acts = useRef<{ save: () => void; back: () => void }>({ save: () => {}, back: () => {} });
@@ -99,13 +102,22 @@ export function LessonPlayer({ lessonId, title, run }: { lessonId: string; title
     let events: LessonEvent[] = [];
     let handingIn = false;
     let going = false;
+    // Handed in, or told to leave anyway: nothing left to ask about.
+    let settled = false;
+    const atRisk = () => !settled && (sync?.status === "retrying" || sync?.status === "signed-out");
     const { run } = setup;
 
     const back = () => {
       if (window.history.length > 1) router.back();
       else router.push(labPageHref(setup.lessonId, run.kind === "student" ? run.assignment : null));
     };
-    acts.current = { save: () => void sync?.saveNow(), back };
+    acts.current = {
+      save: () => void sync?.saveNow(),
+      back: () => {
+        settled = true;
+        back();
+      },
+    };
 
     const open = async () => {
       const [loaded, start] = await Promise.all([LOAD[setup.lessonId]?.(), begin()]);
@@ -208,6 +220,7 @@ export function LessonPlayer({ lessonId, title, run }: { lessonId: string; title
           if (!r.final.next) {
             // Handed in: from here there's no place to save.
             sync?.stop();
+            settled = true;
             // Reloading now comes back to the explanation, not to a new lesson.
             window.history.replaceState(null, "", `${window.location.pathname}?mode=guided&attempt=${attemptId}`);
           }
@@ -218,8 +231,18 @@ export function LessonPlayer({ lessonId, title, run }: { lessonId: string; title
       },
       explain: async (text, help) => {
         if (run.kind === "preview") return true;
-        const r = await explainLesson(setup.lessonId, attemptId, text, help).catch(() => null);
-        return r !== null && "ok" in r;
+        const send = async () => {
+          const r = await explainLesson(setup.lessonId, attemptId, text, help).catch(() => null);
+          return Boolean(r && "ok" in r);
+        };
+        if (await send()) return true;
+        if (!(await isSignedOut()) || gone) return false;
+        // Sent again once they're in.
+        const yes = await new Promise<boolean>((done) => {
+          signedIn.current = done;
+          setSignIn(true);
+        });
+        return yes && send();
       },
       again: async () => {
         preview.draw++;
@@ -230,7 +253,7 @@ export function LessonPlayer({ lessonId, title, run }: { lessonId: string; title
         return true;
       },
       leave: () => {
-        if (!sync) return back();
+        if (!sync || settled) return back();
         if (going) return;
         going = true;
         const saving = sync;
@@ -239,7 +262,7 @@ export function LessonPlayer({ lessonId, title, run }: { lessonId: string; title
           if (gone) return;
           // Signed out: the sign-in box first, and this question if they close it.
           if (saving.status === "signed-out") setSignIn(true);
-          if (saving.status === "saving" || saving.status === "retrying" || saving.status === "signed-out") setUnsaved(true);
+          if (saving.status === "saving" || atRisk()) setUnsaved(true);
           else back();
         });
       },
@@ -258,6 +281,11 @@ export function LessonPlayer({ lessonId, title, run }: { lessonId: string; title
     const leaving = () => void sync?.saveOnLeave();
     document.addEventListener("visibilitychange", away);
     window.addEventListener("pagehide", leaving);
+    // Closed, reloaded or Back with work that hasn't saved: the browser asks first.
+    const closing = (e: BeforeUnloadEvent) => {
+      if (atRisk()) e.preventDefault();
+    };
+    window.addEventListener("beforeunload", closing);
     void open();
     return () => {
       gone = true;
@@ -265,6 +293,7 @@ export function LessonPlayer({ lessonId, title, run }: { lessonId: string; title
       lesson?.close();
       document.removeEventListener("visibilitychange", away);
       window.removeEventListener("pagehide", leaving);
+      window.removeEventListener("beforeunload", closing);
     };
   }, [setup, router, attempt]);
 
@@ -301,8 +330,14 @@ export function LessonPlayer({ lessonId, title, run }: { lessonId: string; title
             setSignIn(false);
             setUnsaved(false);
             acts.current.save();
+            signedIn.current?.(true);
+            signedIn.current = null;
           }}
-          onClose={() => setSignIn(false)}
+          onClose={() => {
+            setSignIn(false);
+            signedIn.current?.(false);
+            signedIn.current = null;
+          }}
         />
       )}
       {failed && (

@@ -277,6 +277,80 @@ test("6. answering a quiz question doesn't move what's below it", async ({ page 
   expect(await tops()).toEqual(before);
 });
 
+test("9. a lesson with work that hasn't saved: closing or reloading it, the browser asks first", async ({ page }) => {
+  const c = await start(page, "close");
+  await page.route(saveUrl, (r) => r.abort());
+  await page.goto(`/labs/lesson-mole-ratios/lab?mode=guided&assignment=${c.lesson}`);
+  const player = page.getByTestId("lesson-player");
+  await expect(player.locator("#saved")).toHaveText("Not saved yet. Trying again.");
+  // The browser asks only on a page they've used.
+  await player.locator("#words").click();
+  await player.locator("#gx").click();
+  const asked: string[] = [];
+  page.on("dialog", (d) => {
+    asked.push(d.type());
+    void d.dismiss();
+  });
+  await page.reload({ timeout: 3_000 }).catch(() => {});
+  expect(asked).toEqual(["beforeunload"]);
+  await expect(player.locator("#saved")).toHaveText("Not saved yet. Trying again.");
+  // Leave anyway has asked already: not a second time.
+  await player.getByRole("button", { name: "Leave the lesson" }).click();
+  await page.getByTestId("lesson-unsaved").getByRole("button", { name: "Leave anyway" }).click();
+  await expect(player).toHaveCount(0);
+  expect(asked).toEqual(["beforeunload"]);
+});
+
+test("10. a lesson's last explanation, signed out: it asks them to sign in, and then it's sent", async ({ page }) => {
+  const c = await start(page, "explain");
+  await page.goto(`/labs/lesson-mole-ratios/lab?mode=guided&assignment=${c.lesson}&new=1`);
+  const stage = page.getByTestId("lesson-player").locator("#stage");
+  for (let q = 1; q <= 6; q += 1) {
+    await expect(stage).toContainText(`Question ${q} of 6`);
+    for (const input of await stage.locator("input").all()) await input.fill("97");
+    await stage.locator("button.main").first().click();
+    await expect(async () => {
+      if (await stage.locator(".next").count()) await stage.locator(".next").click({ timeout: 2_000 });
+      if (q < 6) await expect(stage).toContainText(`Question ${q + 1} of 6`, { timeout: 2_000 });
+      else await expect(stage.locator("textarea")).toBeVisible({ timeout: 2_000 });
+    }).toPass({ timeout: 20_000 });
+  }
+  await stage.locator("textarea").fill("Kai divided by the number that goes with the one he wanted.");
+  await endSignIn(page, c);
+  await stage.getByRole("button", { name: "Compare my answer" }).click();
+  await expect(box(page)).toBeVisible({ timeout: 20_000 });
+  await signInAgain(page);
+  await expect(stage.getByText("One good answer")).toBeVisible({ timeout: 20_000 });
+  await expect(stage.locator(".unsent")).toHaveCount(0);
+});
+
+test("11. a lab opened after the sign-in has ended loads, and asks them to sign in", async ({ page }) => {
+  const c = await start(page, "late");
+  await page.goto(labRun(c));
+  await expect(page.getByTestId("enter-lab")).toBeVisible();
+  await endSignIn(page, c);
+  // The very first entry: nothing opened on the server yet.
+  await page.getByTestId("enter-lab").click();
+  await expect(box(page)).toBeVisible({ timeout: 60_000 });
+  await signInAgain(page);
+  await expect(page.getByTestId("lab-start")).toBeEnabled({ timeout: 120_000 });
+  await page.getByTestId("lab-start").click();
+  await expect(status(page)).toContainText("All changes saved", { timeout: 20_000 });
+  expect(await attempts(c.lab)).toEqual(["in_progress"]);
+
+  // Out with Esc, signed out, and in again.
+  await page.evaluate(() => document.exitFullscreen());
+  await expect(page.getByTestId("enter-lab")).toBeVisible();
+  await endSignIn(page, c);
+  await page.getByTestId("enter-lab").click();
+  await expect(box(page)).toBeVisible({ timeout: 60_000 });
+  await signInAgain(page);
+  await expect(page.getByTestId("lab-start")).toBeEnabled({ timeout: 120_000 });
+  await page.getByTestId("lab-start").click();
+  await expect(status(page)).toContainText("All changes saved", { timeout: 20_000 });
+  expect(await attempts(c.lab)).toEqual(["in_progress"]);
+});
+
 test.describe("titration's keys", () => {
   test.use({ storageState: authFile("teacher") });
   const jump = async (page: Page, id: string) => {
