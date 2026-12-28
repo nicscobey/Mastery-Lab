@@ -6,10 +6,10 @@
 
 /** How a layer comes away: a fold that travels along a path, then stays open `open` degrees. */
 export type Fold =
-  | { kind: "round"; /** Degrees from the front: the free edge, and where it stays joined. */ from: number; to: number; middle: number; r: number; open: number; bend: number }
+  | { kind: "round"; /** Degrees from the front: the free edge, and where it stays joined. */ from: number; to: number; /** How far forward the line it goes round is. */ middle: number; r: number; open: number; bend: number }
   | { kind: "flat"; from: [number, number, number]; to: [number, number, number]; /** From the join to the free edge, and out of the body. */ along: [number, number, number]; out: [number, number, number]; open: number; bend: number };
 /** What the body does when a muscle shortens: turns about a point (degrees), a little more at each height from `low` to `high`; and the belly drawn in. */
-export type Motion = { turns: { axis: [number, number, number]; at: [number, number, number]; low: number; high: number; by: number }[]; squeeze?: number; /** Turns the table this far meanwhile (degrees), when the movement shows best from the side. */ from?: number };
+export type Motion = { turns: { axis: [number, number, number]; at: [number, number, number]; low: number; high: number; by: number; /** Bones, and places on them, turn as one piece or not at all, whatever their height. */ whole?: string[]; none?: string[] }[]; squeeze?: number; /** Rests bent, and the muscle straightens it. */ undo?: boolean; /** Turns the table this far meanwhile (degrees), when the movement shows best from the side. */ from?: number };
 export type Muscle = {
   id: string; name: string; also: string[];
   /** One plain line: which way its fibers run, and how to remember it. */
@@ -18,15 +18,19 @@ export type Muscle = {
   origin: string[]; insertion: string[];
   motion: Motion;
 };
-export type Layer = { id: string; name: string; part: string; muscle?: string; fold: Fold; /** Where the hand takes hold, mm. */ grip: [number, number, number]; /** Said when it comes away. */ says: string };
+export type Layer = { id: string; name: string; part: string; muscle?: string; fold: Fold; /** Where the hand takes hold, mm. */ grip: [number, number, number]; /** Said when it comes away. */ says: string; /** The body is turned this far on the board to reach it (degrees). */ turn?: number };
 export type Region = {
   id: string; name: string; file: string;
+  /** Said when it is chosen. */
+  hello: string;
   scale: number; center: [number, number, number];
   /** What stays on the table under the layers. */
   under: string[];
   /** The other side, left as it was. */
   whole: string[];
   bones: string[];
+  /** Some of the places are on the back. */
+  back?: boolean;
   layers: Layer[]; muscles: Muscle[];
   /** The places a muscle can attach, as clicked in practice. */
   places: { id: string; name: string }[];
@@ -37,7 +41,9 @@ export type Region = {
 
 const WAIST: Motion["turns"][number] = { axis: [1, 0, 0], at: [0, 1000, 60], low: 930, high: 1110, by: 0 };
 export const ABS: Region = {
-  id: "abs", name: "The abs", file: "abs", scale: 0.48 / 480, center: [0, 1000, 120],
+  id: "abs", name: "The abs", file: "abs",
+  hello: "Here are the abs. Take the gold handle and peel back the skin. The other side stays whole, so you can compare.",
+  scale: 0.48 / 480, center: [0, 1000, 120],
   under: ["smallintestine", "largeintestine", "liver", "stomach"],
   whole: ["skin right", "eo right", "ta right", "at linea"],
   bones: ["ribs", "cartilage", "sternum", "spine", "disks", "pelvis", "sacrum"],
@@ -94,3 +100,81 @@ export const ABS: Region = {
   bottom: "All five layers are open. The other side is still whole, so you can compare.",
   note: "The external oblique, bones and organs come from BodyParts3D. It has no rectus abdominis, internal oblique or transversus abdominis, so those three were drawn for this demo to fit the same body.",
 };
+
+const SCAPULA = ["scapula", "clavicle", "at rim", "at coracoid", "at above socket", "at below socket"], HUMERUS = ["humerus", "at tuberosity", "at inner humerus", "at front humerus", "at back humerus"], FOREARM = ["radius", "ulna", "at radius", "at ulna", "at olecranon"];
+const ELBOW: Motion["turns"][number] = { axis: [1, 0, 0], at: [6, -134, -10], low: -112, high: -158, by: 0, whole: FOREARM, none: [...SCAPULA, ...HUMERUS] };
+const SHOULDER: Motion["turns"][number] = { axis: [0, 0, 1], at: [-22, 146, 4], low: 158, high: 112, by: 0, whole: [...HUMERUS, ...FOREARM], none: SCAPULA };
+const NONE = { ...ELBOW, by: 0 };
+export const ARM: Region = {
+  id: "arm", name: "The upper arm", file: "arm", scale: 0.95 / 1000, center: [0, 0, 0],
+  hello: "This is the left upper arm. Take the gold handle and peel back the skin.",
+  under: ["artery", "vein"], whole: [],
+  bones: ["humerus", "scapula", "clavicle", "radius", "ulna"],
+  back: true,
+  layers: [
+    { id: "skin", name: "Skin and fat", part: "skin", fold: { kind: "round", from: -62, to: 92, middle: 0, r: 46, open: 112, bend: 12 }, grip: [-30, 0, 17], says: "That’s the skin and the fat under it. The deltoid caps the shoulder, and the biceps runs down the front." },
+    { id: "deltoid", name: "Deltoid", part: "deltoid", muscle: "deltoid", fold: { kind: "flat", from: [30, 22, 10], to: [30, 128, 10], along: [0, -1, 0], out: [0.75, 0, 0.66], open: 104, bend: 30 }, grip: [22, 30, 12], says: "The deltoid folds up toward the shoulder it hangs from. Now both heads of the biceps show at the top." },
+    { id: "biceps", name: "Biceps brachii", part: "biceps", muscle: "biceps", fold: { kind: "flat", from: [24, 0, 22], to: [-16, 0, 22], along: [1, 0, 0], out: [0, 0, 1], open: 165, bend: 10 }, grip: [12, 20, 36], says: "The biceps turns over toward the body. Look what it was hiding: the brachialis, lying right on the bone." },
+    { id: "cb", name: "Coracobrachialis", part: "cb", muscle: "cb", fold: { kind: "flat", from: [4, 0, 14], to: [-28, 0, 14], along: [1, 0, 0], out: [0, 0, 1], open: 150, bend: 6 }, grip: [-20, 90, 20], says: "A small one, high on the inside of the arm. It shares its starting point with the biceps." },
+    { id: "brachialis", name: "Brachialis", part: "brachialis", muscle: "brachialis", fold: { kind: "flat", from: [-24, 0, 6], to: [22, 0, 4], along: [-1, 0, 0], out: [0, 0, 1], open: 150, bend: 9 }, grip: [0, -60, 16], says: "That’s the front of the arm done. Now the arm turns over, for the one muscle on the back." },
+    { id: "triceps", name: "Triceps brachii", part: "triceps", muscle: "triceps", turn: 180, fold: { kind: "flat", from: [-34, 0, -20], to: [22, 0, -14], along: [-1, 0, 0], out: [0, 0, -1], open: 150, bend: 11 }, grip: [-6, 0, -46], says: "Three heads, one tendon, down to the point of the elbow. That’s every muscle of the upper arm." },
+  ],
+  muscles: [
+    {
+      id: "deltoid", name: "Deltoid", also: ["deltoideus", "delt", "delts", "deltoids"],
+      fibers: "Its fibers fan out from one point on the arm to the whole rim of the shoulder.",
+      action: "Lifts the arm out to the side.",
+      originSays: "Clavicle, acromion and spine of the scapula", insertionSays: "Deltoid tuberosity of the humerus",
+      origin: ["at rim"], insertion: ["at tuberosity"],
+      motion: { turns: [{ ...SHOULDER, by: 62 }, NONE] },
+    },
+    {
+      id: "biceps", name: "Biceps brachii", also: ["biceps", "bicep", "bicep brachii"],
+      fibers: "Two heads that join into one belly. It crosses the shoulder and the elbow.",
+      action: "Bends the elbow and turns the palm up.",
+      originSays: "Coracoid process (short head), and just above the shoulder socket (long head)", insertionSays: "Radial tuberosity",
+      origin: ["at coracoid", "at above socket"], insertion: ["at radius"],
+      motion: { turns: [{ ...ELBOW, by: -88 }, NONE], from: -50 },
+    },
+    {
+      id: "cb", name: "Coracobrachialis", also: ["coraco brachialis"],
+      fibers: "A short strap on the inside of the arm, near the armpit.",
+      action: "Swings the arm forward and in toward the body.",
+      originSays: "Coracoid process", insertionSays: "Inner side of the humerus, halfway down",
+      origin: ["at coracoid"], insertion: ["at inner humerus"],
+      motion: { turns: [{ ...SHOULDER, axis: [1, 0, 0], by: -34 }, { ...SHOULDER, by: -16 }], from: -38 },
+    },
+    {
+      id: "brachialis", name: "Brachialis", also: [],
+      fibers: "Broad and flat, under the biceps. It crosses only the elbow.",
+      action: "Bends the elbow, whichever way the palm faces.",
+      originSays: "Front of the lower half of the humerus", insertionSays: "Front of the ulna, just below the elbow (coronoid process and ulnar tuberosity)",
+      origin: ["at front humerus"], insertion: ["at ulna"],
+      motion: { turns: [{ ...ELBOW, by: -88 }, NONE], from: -50 },
+    },
+    {
+      id: "triceps", name: "Triceps brachii", also: ["triceps", "tricep", "tricep brachii"],
+      fibers: "Three heads down the back of the arm that end in one flat tendon.",
+      action: "Straightens the elbow. It works against the biceps.",
+      originSays: "Just below the shoulder socket (long head), and the back of the humerus (the other two)", insertionSays: "Olecranon of the ulna, the point of the elbow",
+      origin: ["at below socket", "at back humerus"], insertion: ["at olecranon"],
+      motion: { turns: [{ ...ELBOW, by: -88 }, NONE], from: 62, undo: true },
+    },
+  ],
+  places: [
+    { id: "at rim", name: "Clavicle, acromion and spine of the scapula" },
+    { id: "at coracoid", name: "Coracoid process" },
+    { id: "at above socket", name: "Above the shoulder socket" },
+    { id: "at below socket", name: "Below the shoulder socket" },
+    { id: "at tuberosity", name: "Deltoid tuberosity" },
+    { id: "at inner humerus", name: "Inner side of the humerus" },
+    { id: "at front humerus", name: "Front of the humerus" },
+    { id: "at back humerus", name: "Back of the humerus" },
+    { id: "at radius", name: "Radial tuberosity" },
+    { id: "at ulna", name: "Front of the ulna" },
+    { id: "at olecranon", name: "Olecranon" },
+  ],
+  bottom: "Front and back are both open. The red and blue lines are the brachial artery and vein.",
+  note: "Every muscle, bone and vessel comes from BodyParts3D. The chest and back muscles that also reach the arm are left out.",
+};
+export const REGIONS = [ABS, ARM];

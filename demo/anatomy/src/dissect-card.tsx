@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { primaryButtonClass } from "@/app/ui/form-styles";
 import type { Look } from "./dissect";
-import type { Muscle, Region } from "./regions";
+import { REGIONS, type Muscle, type Region } from "./regions";
 import { near } from "./content";
 
 // The dissection table's card: peel the layers, look at one muscle, and
@@ -36,12 +36,13 @@ export function MuscleCard({ m, ends, onEnds, onWork, onBack }: { m: Muscle; end
 }
 const Dot = ({ c }: { c: string }) => <span aria-hidden className="inline-block h-3 w-3 shrink-0 rounded-full" style={{ background: c }} />;
 
-export function LayersCard({ region, open, onOpen, onLook, onPractice }: { region: Region; open: number; onOpen: (n: number) => void; onLook: (muscle: string) => void; onPractice: () => void }) {
+export function LayersCard({ region, open, onOpen, onLook, onPractice, onRegion }: { region: Region; onRegion: (id: string) => void; open: number; onOpen: (n: number) => void; onLook: (muscle: string) => void; onPractice: () => void }) {
   const next = region.layers[open];
   return (
     <div>
+      <div className="mb-3 flex gap-2" role="group" aria-label="Region">{REGIONS.map((r) => <button key={r.id} type="button" aria-pressed={r.id === region.id} className={r.id === region.id ? lit : quiet} onClick={() => onRegion(r.id)}>{r.name}</button>)}</div>
       <h2 className="text-xl font-bold text-white">{next ? "Peel back the layers" : "Every layer is open"}</h2>
-      <p className="mt-1 text-[15px] leading-snug">{next ? "Drag the gold handle out to the side, or use the button." : region.bottom}</p>
+      <p className="mt-1 text-[15px] leading-snug">{next ? "Drag the gold handle, or use the button." : region.bottom}</p>
       <div className="mt-3 flex flex-wrap gap-2">
         {next && <button type="button" className={primaryButtonClass} onClick={() => onOpen(open + 1)}>Peel back: {next.name.toLowerCase()}</button>}
         {open > 0 && <button type="button" className={quiet} onClick={() => onOpen(open - 1)}>Lay it back</button>}
@@ -78,7 +79,8 @@ export function usePractice(region: Region, say: Say, work: (muscle: string) => 
   const ask = asks?.[at] ?? null, m = ask && region.muscles.find((x) => x.id === ask.muscle)!;
   const begin = () => {
     // Each muscle in turn, starting with another one each time, and never in the order of the layers.
-    const turned = region.muscles.map((_, i) => region.muscles[(i * 3 + round) % region.muscles.length]);
+    const n = region.muscles.length, jump = n % 3 ? 3 : n % 5 ? 5 : 7;
+    const turned = region.muscles.map((_, i) => region.muscles[(i * jump + round) % n]);
     const list = turned.flatMap((x) => SKILLS.filter((s) => on.includes(s.id)).map((s) => ({ skill: s.id, muscle: x.id })));
     setRound((n) => n + 1); setAsks(list); setAt(0); setMarks([]); clear();
   };
@@ -167,7 +169,7 @@ export function PracticeCard({ region, p, onBack }: { region: Region; p: ReturnT
           {ask.skill === "action" && <div className="mt-1 grid gap-2">{actions.map((x) => <button key={x.id} type="button" data-answer={x.id} className={`${quiet} text-left`} onClick={() => p.acted(x.id)}>{x.action}</button>)}</div>}
           {(ask.skill === "origin" || ask.skill === "insertion") && (
             <>
-              <p className="text-[15px]">Click a gold place on the bones, or choose it here. If it has more than one, any of them counts.</p>
+              <p className="text-[15px]">Click a gold place on the bones, or choose it here. If it has more than one, any of them counts.{region.back ? " Drag the body to see its back." : ""}</p>
               <div className="mt-2 flex flex-wrap gap-2">{region.places.map((x) => <button key={x.id} type="button" data-answer={x.id} className={quiet} onClick={() => p.placed(x.id)}>{x.name}</button>)}</div>
             </>
           )}

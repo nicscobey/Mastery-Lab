@@ -21,7 +21,7 @@ import { LayersCard, MuscleCard, PracticeCard, usePractice } from "./dissect-car
 import type { Look } from "./dissect";
 import { beat } from "./heart";
 import { useModel, type Part } from "./model";
-import { ABS } from "./regions";
+import { ABS, REGIONS } from "./regions";
 import { AnatomyScene, type Frame, type Mode } from "./scene";
 
 // A demo for review, not part of the app: five things a virtual anatomy lab
@@ -80,7 +80,8 @@ function App() {
   const lab = useRef<HTMLDivElement>(null);
   const body = useModel("body");
   const heart = useModel("heart");
-  const close = useModel(ABS.file);
+  const [region, setRegion] = useState(ABS);
+  const close = useModel(region.file);
   useEffect(() => { preloadStage(quality); prepareSalty(quality, "plush"); resetTurntable(); emptyHands(); /* once */ }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   // ---- explore
@@ -119,8 +120,9 @@ function App() {
   const [work, setWork] = useState<{ muscle: string; seq: number } | null>(null);
   const plays = useRef(0);
   const play = useCallback((muscle: string) => { plays.current += 1; setWork({ muscle, seq: plays.current }); }, []);
-  const practice = usePractice(ABS, say, play);
-  const openTo = useCallback((n: number) => { setWork(null); setLayers((was) => { if (n > was) say(ABS.layers[n - 1].says, n === ABS.layers.length ? "excited" : "happy"); return n; }); }, [say]);
+  const practice = usePractice(region, say, play);
+  const openTo = useCallback((n: number) => { setWork(null); setLayers((was) => { if (n > was) say(region.layers[n - 1].says, n === region.layers.length ? "excited" : "happy"); return n; }); }, [say, region]);
+  const goTo = (id: string) => { const r = REGIONS.find((x) => x.id === id)!; if (r === region) return; setRegion(r); setLayers(0); setWork(null); setAloneMuscle(null); practice.stop(); faceFront(); say(r.hello); };
   const lookAt = useCallback((muscle: string) => { setWork(null); setAloneMuscle({ muscle, ends: true }); }, []);
   // It starts at the table, then goes in: the room fades out and the body fills the screen.
   const [zoomed, setZoomed] = useState(false);
@@ -134,7 +136,7 @@ function App() {
     faceFront();
     orbit.current = Object.assign(orbit.current, { yaw: 0, pitch: 0, zoom: ZOOM[m] });
     say(
-      m === "dissect" ? "This is the dissection table. Take the gold handle and peel back the skin. The other side stays whole, so you can compare."
+      m === "dissect" ? "This is the dissection table. We’ll zoom in on one part of the body. Take the gold handle and peel back the skin."
         : m === "explore" ? "This is a body in layers. Click any part to see its name and what it does. Drag the table to look from behind."
         : m === "build" ? "Someone took this body apart! Drag each organ to where it belongs. Or click its pad and tell me where it goes."
         : m === "heart" ? "Here’s a heart, opened up. Blue blood is on its way to the lungs. Red blood has been there, and goes out to the body."
@@ -221,7 +223,7 @@ function App() {
           {body.model && (
             <AnatomyScene
               on={started} mode={mode} body={body.model} heart={heart.model} close={close.model}
-              dissect={{ region: ABS, look, zoomed, open: layers, onOpen: openTo, work, onPick: (id) => { const m = ABS.layers.find((l) => l.id === id)?.muscle; if (m) lookAt(m); }, onPlace: practice.placed }}
+              dissect={{ region, look, zoomed, open: layers, onOpen: openTo, work, onPick: (id) => { const m = region.layers.find((l) => l.id === id)?.muscle; if (m) lookAt(m); }, onPlace: practice.placed }}
               explore={{ on, skin, picked, alone: faded, frame, pick, hover: (p) => setHovered(p ? (p.key ?? p.name) : null) }}
               build={{ placed, tray, try: attempt }}
               beat={{ inside, words: inside }}
@@ -231,7 +233,7 @@ function App() {
         </HologramCanvas>
         <span ref={fps} className="hidden" />
 
-        {!started && <LabLoading ready={ready && !!body.model && !!close.model} guided onStart={start} />}
+        {!started && <LabLoading ready={ready && !!body.model && (!!close.model || started)} guided onStart={start} />}
         {failed && <p role="alert" className="absolute inset-x-4 top-20 z-[60] mx-auto max-w-md rounded-xl bg-[#3a1517] p-4 text-[#ffd9d5]">The 3D model didn’t load. Check the connection, then reload the page.</p>}
 
         <nav aria-label="Activities" className="absolute top-3 left-3 sm:right-32 sm:left-auto z-40 flex gap-1 rounded-xl bg-[#071420]/90 p-1 ring-1 ring-[#24516c]">
@@ -249,9 +251,9 @@ function App() {
         {started && (
           <section aria-label={MODES.find((m) => m.id === mode)!.name} data-testid="live-controls" className="absolute z-30 overflow-auto rounded-2xl bg-[#0b1a28]/95 p-4 text-[#dff1f8] shadow-xl ring-1 ring-[#24516c] max-sm:inset-x-2 max-sm:bottom-2 max-sm:h-[36%] sm:top-20 sm:right-3 sm:max-h-[calc(100%-6rem)] sm:w-[340px]">
             {mode === "dissect" && (
-              practicing ? <PracticeCard region={ABS} p={practice} onBack={() => { setPracticing(false); setWork(null); }} />
-                : alone ? <MuscleCard m={ABS.muscles.find((m) => m.id === alone.muscle)!} ends={alone.ends} onEnds={() => setAloneMuscle((a) => a && { ...a, ends: !a.ends })} onWork={() => play(alone.muscle)} onBack={() => { setAloneMuscle(null); setWork(null); }} />
-                : <LayersCard region={ABS} open={layers} onOpen={openTo} onLook={lookAt} onPractice={() => setPracticing(true)} />
+              practicing ? <PracticeCard region={region} p={practice} onBack={() => { setPracticing(false); setWork(null); }} />
+                : alone ? <MuscleCard m={region.muscles.find((m) => m.id === alone.muscle)!} ends={alone.ends} onEnds={() => setAloneMuscle((a) => a && { ...a, ends: !a.ends })} onWork={() => play(alone.muscle)} onBack={() => { setAloneMuscle(null); setWork(null); }} />
+                : <LayersCard region={region} open={layers} onOpen={openTo} onLook={lookAt} onPractice={() => setPracticing(true)} onRegion={goTo} />
             )}
             {mode === "explore" && (
               <>
@@ -337,7 +339,8 @@ function App() {
               <p><b>The body:</b> BodyParts3D, © The Database Center for Life Science, licensed under CC Attribution 4.0 International. <a className="underline" href="https://dbarchive.biosciencedbc.jp/en/bodyparts3d/lic.html">Source and license</a></p>
               <p><b>The heart{LUNGS ? " and the lungs" : ""}:</b> Human Reference Atlas 3D Reference Object Library, HuBMAP, licensed under CC BY 4.0. <a className="underline" href="https://lod.humanatlas.io/ref-organ/heart-male/v1.3">Source and license</a></p>
               <p>Changed for this lab: simplified, recolored and resized. The vessels around the beating heart are drawn simply, not to scale.{LUNGS ? " The lungs come from a different body and were fitted to this one." : ""}</p>
-              <p><b>The abs:</b> {ABS.note} Their fibers are drawn on.</p>
+              {REGIONS.map((r) => <p key={r.id}><b>{r.name}:</b> {r.note}</p>)}
+              <p>The fibers on the dissection table’s muscles are drawn on.</p>
               <p>The heart’s numbers are typical, rounded values for a healthy teenager, not measurements of one person.</p>
             </div>
           </LabDialog>

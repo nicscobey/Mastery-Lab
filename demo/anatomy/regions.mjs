@@ -28,7 +28,7 @@ const curve = (pts) => (x) => { let i = 0; while (i < pts.length - 2 && x > pts[
 /** Two more numbers a point: millimeters across the fibers (in tenths), and how much of it is tendon (0 to 1000). */
 const grain = (m, fn) => ({ ...m, g: Array.from({ length: m.v.length / 3 }, (_, i) => fn(m.v[i * 3], m.v[i * 3 + 1], m.v[i * 3 + 2])).flatMap(([a, t]) => [Math.round(Math.max(-3200, Math.min(3200, a)) * 10), Math.round(t * 1000)]) });
 /** The triangles of a bone that pass, lifted a little off it: where a muscle attaches. */
-function patch(m, pass, lift = 0.9) {
+function patch(m, pass, lift = 0.9, maybe = false) {
   const n = new Float32Array(m.v.length), V = (i) => [m.v[i * 3], m.v[i * 3 + 1], m.v[i * 3 + 2]];
   for (let i = 0; i < m.f.length; i += 3) {
     const [a, b, c] = [V(m.f[i]), V(m.f[i + 1]), V(m.f[i + 2])], u = b.map((x, k) => x - a[k]), w = c.map((x, k) => x - a[k]);
@@ -41,44 +41,46 @@ function patch(m, pass, lift = 0.9) {
     if (!(ok[m.f[i]] && ok[m.f[i + 1]] && ok[m.f[i + 2]])) continue;
     for (let k = 0; k < 3; k += 1) { const j = m.f[i + k]; if (!to.has(j)) { to.set(j, v.length / 3); for (let q = 0; q < 3; q += 1) v.push(m.v[j * 3 + q] + n[j * 3 + q] * lift); } f.push(to.get(j)); }
   }
-  if (!f.length) throw new Error("an empty attachment");
+  if (!f.length && !maybe) throw new Error("an empty attachment");
   return { v, f };
 }
+
+const D = 180 / Math.PI, cell = { a: 1.5, y: 3 };
+/** How far out a surface reaches, by angle and height, with holes filled and bumps smoothed. */
+/** `mid`: how far forward the upright line is; `a0`, `y0`: where the grid starts. */
+const reach = (m, most, passes, { mid = 90, a0 = 0, y0 = 740, NA = 90, NY = 190 } = {}) => {
+  const r = new Float64Array(NA * NY);
+  for (let i = 0; i < m.v.length; i += 3) {
+    const [x, y, z] = [m.v[i], m.v[i + 1], m.v[i + 2]], a = Math.atan2(x, z - mid) * D, d = Math.hypot(x, z - mid);
+    const k = Math.round((a - a0) / cell.a), j = Math.round((y - y0) / cell.y);
+    if (k >= 0 && k < NA && j >= 0 && j < NY && d < most(a)) r[j * NA + k] = Math.max(r[j * NA + k], d);
+  }
+  for (let round = 0; round < 200 && r.includes(0); round += 1) { const was = r.slice(); for (let j = 0; j < NY; j += 1) for (let k = 0; k < NA; k += 1) if (!was[j * NA + k]) { let s = 0, n = 0; for (const [p, q] of [[0, 1], [0, -1], [1, 0], [-1, 0]]) { const o = was[(j + p) * NA + k + q]; if (k + q >= 0 && k + q < NA && o) { s += o; n += 1; } } if (n) r[j * NA + k] = s / n; } }
+  for (let round = 0; round < passes; round += 1) { const was = r.slice(); for (let j = 0; j < NY; j += 1) for (let k = 0; k < NA; k += 1) { const at = (p, q) => was[Math.max(0, Math.min(NY - 1, j + p)) * NA + Math.max(0, Math.min(NA - 1, k + q))]; r[j * NA + k] = (at(0, 0) * 4 + at(1, 0) + at(-1, 0) + at(0, 1) + at(0, -1)) / 8; } }
+  return (a, y) => { const u = Math.max(0, Math.min(NA - 1.001, (a - a0) / cell.a)), w = Math.max(0, Math.min(NY - 1.001, (y - y0) / cell.y)), k = Math.floor(u), j = Math.floor(w); return mix(mix(r[j * NA + k], r[j * NA + k + 1], u - k), mix(r[(j + 1) * NA + k], r[(j + 1) * NA + k + 1], u - k), w - j); };
+};
+/** A sheet with a thickness. `edge(a)`: its bottom and top. `out`: how far out, and `thick`, at a place on it. */
+const sheet = ({ from, to, edge, out, thick, na = 60, ny = 70, fiber, mid = 90 }) => {
+  const v = [], f = [], g = [];
+  for (const inner of [0, 1]) for (let j = 0; j <= ny; j += 1) for (let k = 0; k <= na; k += 1) {
+    const y0 = j / ny, lo = typeof from === "function" ? from(mix(800, 1170, y0)) : from, a = mix(lo, to, k / na), [b, t] = edge(a), y = mix(b, t, y0);
+    const rim = Math.min(1, Math.min(k, na - k, j, ny - j) / 2), T = thick(a, y), r = out(a, y) - (inner ? T * (0.6 + 0.4 * rim) : T * 0.4 * (1 - rim));
+    v.push(Math.sin(a / D) * r, y, mid + Math.cos(a / D) * r);
+    const [p, q] = fiber(a, y, inner); g.push(Math.round(p * 10), Math.round(q * 1000));
+  }
+  const W = na + 1, H = (ny + 1) * W, quad = (a, b, c, d) => f.push(a, b, c, a, c, d);
+  for (let j = 0; j < ny; j += 1) for (let k = 0; k < na; k += 1) { const i = j * W + k; quad(i, i + 1, i + W + 1, i + W); quad(H + i, H + i + W, H + i + W + 1, H + i + 1); }
+  for (let k = 0; k < na; k += 1) { quad(k, H + k, H + k + 1, k + 1); const i = ny * W + k; quad(i, i + 1, H + i + 1, H + i); }
+  for (let j = 0; j < ny; j += 1) { const i = j * W; quad(i, i + W, H + i + W, H + i); quad(i + na, H + i + na, H + i + W + na, i + W + na); }
+  return { v, f, g };
+};
 
 // ---------------------------------------------------------------- the belly wall
 {
   // Everything here goes round an upright line inside the trunk: an angle from the front (0) to the side (90), a height, and a distance out. Drawn for the body's left (+x), mirrored for the right.
-  const MID = 90, D = 180 / Math.PI;
+  const MID = 90;
   const eo = get("left external oblique"), skin = get("skin");
-  const cell = { a: 1.5, y: 3 };
-  /** How far out a surface reaches, by angle and height, with holes filled and bumps smoothed. */
-  const reach = (m, most, passes) => {
-    const NA = 90, NY = 190, r = new Float64Array(NA * NY);
-    for (let i = 0; i < m.v.length; i += 3) {
-      const [x, y, z] = [m.v[i], m.v[i + 1], m.v[i + 2]], a = Math.atan2(x, z - MID) * D, d = Math.hypot(x, z - MID);
-      const k = Math.round(a / cell.a), j = Math.round((y - 740) / cell.y);
-      if (k >= 0 && k < NA && j >= 0 && j < NY && d < most(a)) r[j * NA + k] = Math.max(r[j * NA + k], d);
-    }
-    for (let round = 0; round < 200 && r.includes(0); round += 1) { const was = r.slice(); for (let j = 0; j < NY; j += 1) for (let k = 0; k < NA; k += 1) if (!was[j * NA + k]) { let s = 0, n = 0; for (const [p, q] of [[0, 1], [0, -1], [1, 0], [-1, 0]]) { const o = was[(j + p) * NA + k + q]; if (k + q >= 0 && k + q < NA && o) { s += o; n += 1; } } if (n) r[j * NA + k] = s / n; } }
-    for (let round = 0; round < passes; round += 1) { const was = r.slice(); for (let j = 0; j < NY; j += 1) for (let k = 0; k < NA; k += 1) { const at = (p, q) => was[Math.max(0, Math.min(NY - 1, j + p)) * NA + Math.max(0, Math.min(NA - 1, k + q))]; r[j * NA + k] = (at(0, 0) * 4 + at(1, 0) + at(-1, 0) + at(0, 1) + at(0, -1)) / 8; } }
-    return (a, y) => { const u = Math.max(0, Math.min(NA - 1.001, a / cell.a)), w = Math.max(0, Math.min(NY - 1.001, (y - 740) / cell.y)), k = Math.floor(u), j = Math.floor(w); return mix(mix(r[j * NA + k], r[j * NA + k + 1], u - k), mix(r[(j + 1) * NA + k], r[(j + 1) * NA + k + 1], u - k), w - j); };
-  };
   const wall = reach(eo, () => 999, 14), skinAt = reach(skin, (a) => (a < 60 ? 172 : 164), 5), outside = (a, y) => Math.max(skinAt(a, y), wall(a, y) + 8);
-  /** A sheet with a thickness. `edge(a)`: its bottom and top. `out`: how far out, and `thick`, at a place on it. */
-  const sheet = ({ from, to, edge, out, thick, na = 60, ny = 70, fiber }) => {
-    const v = [], f = [], g = [];
-    for (const inner of [0, 1]) for (let j = 0; j <= ny; j += 1) for (let k = 0; k <= na; k += 1) {
-      const y0 = j / ny, lo = typeof from === "function" ? from(mix(800, 1170, y0)) : from, a = mix(lo, to, k / na), [b, t] = edge(a), y = mix(b, t, y0);
-      const rim = Math.min(1, Math.min(k, na - k, j, ny - j) / 2), T = thick(a, y), r = out(a, y) - (inner ? T * (0.6 + 0.4 * rim) : T * 0.4 * (1 - rim));
-      v.push(Math.sin(a / D) * r, y, MID + Math.cos(a / D) * r);
-      const [p, q] = fiber(a, y, inner); g.push(Math.round(p * 10), Math.round(q * 1000));
-    }
-    const W = na + 1, H = (ny + 1) * W, quad = (a, b, c, d) => f.push(a, b, c, a, c, d);
-    for (let j = 0; j < ny; j += 1) for (let k = 0; k < na; k += 1) { const i = j * W + k; quad(i, i + 1, i + W + 1, i + W); quad(H + i, H + i + W, H + i + W + 1, H + i + 1); }
-    for (let k = 0; k < na; k += 1) { quad(k, H + k, H + k + 1, k + 1); const i = ny * W + k; quad(i, i + 1, H + i + 1, H + i); }
-    for (let j = 0; j < ny; j += 1) { const i = j * W; quad(i, i + W, H + i + W, H + i); quad(i + na, H + i + na, H + i + W + na, i + W + na); }
-    return { v, f, g };
-  };
   const mirror = (m) => ({ v: m.v.map((x, i) => (i % 3 ? x : -x)), f: m.f.map((_, i) => m.f[i - (i % 3) + [0, 2, 1][i % 3]]), g: m.g });
   // Measured on this body: the lowest edge of the ribs, and the top of the hip bone with the groin line down to the pubis.
   const margin = curve([[0, 1168], [10, 1140], [22, 1112], [45, 1100], [60, 1075], [70, 1050], [80, 1024], [92, 1010], [125, 1014]]);
@@ -152,5 +154,71 @@ function patch(m, pass, lift = 0.9) {
 
   const K = 0.48 / 480;
   pack("abs", PARTS, (x, y, z) => [x * K, (y - 1000) * K, (z - 120) * K]);
+  console.log(PARTS.map((p) => `${p.id}:${p.f.length / 3}`).join(" | "));
+}
+
+// ---------------------------------------------------------------- the upper arm, the body's left
+{
+  // Stood upright: the arm hangs a little outward, so it is turned to bring its bone onto the line x = 0, z = 0. Its muscles are all BodyParts3D's own.
+  const T = 0.187, MID = [192, 1165, 74], cos = Math.cos(T), sin = Math.sin(T);
+  const up = (m) => ({ ...m, v: m.v.map((_, i) => { const b = i - (i % 3), x = m.v[b] - MID[0], y = m.v[b + 1] - MID[1]; return i % 3 === 0 ? x * cos + y * sin : i % 3 === 1 ? y * cos - x * sin : m.v[i] - MID[2]; }) });
+  const arm = (re) => { const l = names(re); if (!l.length) throw new Error("no " + re); return join(l.map((n) => up(get(n)))); };
+  const PARTS = [], add = (key, name, sys, m) => PARTS.push({ id: key, key, name, sys, ...m });
+  /** Fibers along a muscle that runs up and down: round its own middle, height by height. Thin ends are tendon. */
+  const along = (m) => {
+    const at = new Map(), k = (y) => Math.round(y / 8);
+    for (let i = 0; i < m.v.length; i += 3) { const r = at.get(k(m.v[i + 1])) ?? { x: 0, z: 0, n: 0, r: 0 }; r.x += m.v[i]; r.z += m.v[i + 2]; r.n += 1; at.set(k(m.v[i + 1]), r); }
+    for (const r of at.values()) { r.x /= r.n; r.z /= r.n; }
+    for (let i = 0; i < m.v.length; i += 3) { const r = at.get(k(m.v[i + 1])); r.r = Math.max(r.r, Math.hypot(m.v[i] - r.x, m.v[i + 2] - r.z)); }
+    const most = Math.max(...[...at.values()].map((r) => r.r));
+    return grain(m, (x, y, z) => { const r = at.get(k(y)); return [Math.atan2(x - r.x, z - r.z) * 14, 1 - step(0.24, 0.5, r.r / most)]; });
+  };
+  const muscle = (key, name, list) => add(key, name, "muscle", join(list.map((re) => along(arm(re)))));
+  const L = { biceps: [/^long head of left biceps brachii$/, /^short head of left biceps brachii$/], cb: [/^left coracobrachialis$/], brachialis: [/^left brachialis$/], triceps: [/^long head of left triceps brachii$/, /^lateral head of left triceps brachii$/, /^medial head of left triceps brachii$/], deltoid: [/^(acromial|clavicular|spinal) part of left deltoid$/] };
+  muscle("biceps", "Biceps brachii", L.biceps); muscle("cb", "Coracobrachialis", L.cb); muscle("brachialis", "Brachialis", L.brachialis); muscle("triceps", "Triceps brachii", L.triceps);
+  /** Each triangle in four, so a small place on a plain bone has a smooth edge. */
+  const finer = (m) => { const v = [...m.v], f = [], mid = new Map(), half = (a, b) => { const k = a < b ? `${a},${b}` : `${b},${a}`; if (!mid.has(k)) { mid.set(k, v.length / 3); for (let q = 0; q < 3; q += 1) v.push((m.v[a * 3 + q] + m.v[b * 3 + q]) / 2); } return mid.get(k); }; for (let i = 0; i < m.f.length; i += 3) { const [a, b, c] = m.f.slice(i, i + 3), x = half(a, b), y = half(b, c), z = half(c, a); f.push(a, x, z, x, b, y, z, y, c, x, y, z); } return { v, f }; };
+  // The deltoid's fibers fan out from where it ends on the humerus.
+  const delt = arm(L.deltoid[0]), low = Math.min(...delt.v.filter((_, i) => i % 3 === 1));
+  add("deltoid", "Deltoid", "muscle", grain(finer(delt), (x, y, z) => { const s = Math.atan2(x + 20, z) * 45 - 70; return [Math.atan2(s, y - low + 14) * 62, 1 - step(4, 22, y - low)]; }));
+
+  const bone = (key, name, re, tris) => add(key, name, "bone", thin(arm(re), tris));
+  bone("humerus", "Humerus", /^left humerus$/, 4000); bone("scapula", "Scapula", /^left scapula$/, 6000); bone("clavicle", "Clavicle", /^left clavicle$/, 1200);
+  bone("radius", "Radius", /^left radius$/, 900); bone("ulna", "Ulna", /^left ulna$/, 900);
+  add("artery", "Brachial artery", "heart", thin(arm(/^left brachial artery$/), 1600)); add("vein", "Brachial vein", "heart", thin(arm(/^left medial brachial vein$/), 1400));
+
+  // The skin of the front of the arm, never closer than the muscles under it.
+  const opts = { mid: 0, a0: -100, y0: -200, NA: 140, NY: 130 };
+  const skinAt = reach(up(get("skin")), (a) => (a < -20 ? 50 : 66), 26, opts), under = reach(join([L.biceps, L.brachialis, L.cb, L.deltoid, L.triceps].flat().map((re) => { const { v, f } = arm(re); return { v, f }; })), (a) => (a < -40 ? 52 : 90), 10, opts);
+  add("skin", "Skin and fat", "skin", sheet({ from: -62, to: 98, mid: 0, edge: () => [-150, 128], out: (a, y) => Math.max(skinAt(a, y), under(a, y) + 5), thick: () => 4, na: 54, ny: 80, fiber: (a, y, inner) => [0, inner] }));
+
+  // Where each muscle meets its bone: the bone within a few millimeters of that end of it.
+  const fine = new Map(), boneOf = (re) => { if (!fine.has(re.source)) { let m = arm(re); while (m.f.length / 3 < 12000) m = finer(m); fine.set(re.source, m); } return fine.get(re.source); };
+  const touch = (key, name, bones, muscles, pass, near, not = () => false, lift = 0.9) => {
+    const pts = []; for (const re of muscles) { const m = finer(finer(arm(re))); for (let i = 0; i < m.v.length; i += 3) if (pass(m.v[i], m.v[i + 1], m.v[i + 2])) pts.push([m.v[i], m.v[i + 1], m.v[i + 2]]); }
+    add(key, name, "spot", join(bones.map((re) => patch(boneOf(re), (x, y, z) => !not(x, y, z) && pts.some((p) => (p[0] - x) ** 2 + (p[1] - y) ** 2 + (p[2] - z) ** 2 < near * near), lift, true)).filter((m) => m.f.length)));
+    if (!PARTS.at(-1).f.length) throw new Error("nothing touches at " + key);
+  };
+  const H = [/^left humerus$/], S = [/^left scapula$/];
+  const ends = (re) => { const m = arm(re).v.filter((_, i) => i % 3 === 1); return [Math.min(...m), Math.max(...m)]; };
+  for (const [k, list] of Object.entries(L)) for (const re of list) console.log(k, re.source, ends(re).map(Math.round).join(" to "));
+  // The deltoid passes in front of the coracoid process without joining it.
+  const tip = (() => { const m = arm(L.cb[0]); let b = 0; for (let i = 0; i < m.v.length; i += 3) if (m.v[i + 1] > m.v[b + 1]) b = i; return m.v.slice(b, b + 3); })();
+  const nearCoracoid = (x, y, z) => Math.hypot(x - tip[0], z - tip[2]) < 26 && y < tip[1] + 9;
+  console.log("coracoid tip", tip.map(Math.round));
+  touch("at rim", "Clavicle, acromion and spine of the scapula", [/^left clavicle$/, ...S], L.deltoid, (x, y) => y > 118, 5, nearCoracoid);
+  touch("at tuberosity", "Deltoid tuberosity", H, L.deltoid, (x, y) => y < low + 38, 9);
+  touch("at coracoid", "Coracoid process", S, [L.cb[0], L.biceps[1]], (x, y) => y > ends(L.cb[0])[1] - 14, 9);
+  touch("at above socket", "Just above the shoulder socket", S, [L.biceps[0]], (x, y) => y > ends(L.biceps[0])[1] - 26, 9);
+  touch("at radius", "Radial tuberosity", [/^left radius$/], [L.biceps[0]], (x, y) => y < ends(L.biceps[0])[0] + 16, 8);
+  touch("at inner humerus", "Inner side of the humerus, halfway down", H, L.cb, (x, y) => y < ends(L.cb[0])[0] + 30, 7);
+  touch("at front humerus", "Front of the humerus, lower half", H, L.brachialis, (x, y) => y > -118, 7);
+  touch("at ulna", "Front of the ulna, just below the elbow", [/^left ulna$/], L.brachialis, (x, y) => y < ends(L.brachialis[0])[0] + 26, 9);
+  touch("at below socket", "Just below the shoulder socket", S, [L.triceps[0]], (x, y) => y > ends(L.triceps[0])[1] - 22, 9);
+  touch("at back humerus", "Back of the humerus", H, [L.triceps[1], L.triceps[2]], (x, y) => y > -112, 7);
+  touch("at olecranon", "Olecranon, the point of the elbow", [/^left ulna$/], L.triceps, (x, y) => y < -104, 9);
+
+  const K = 0.95 / 1000;
+  pack("arm", PARTS, (x, y, z) => [x * K, y * K, z * K]);
   console.log(PARTS.map((p) => `${p.id}:${p.f.length / 3}`).join(" | "));
 }

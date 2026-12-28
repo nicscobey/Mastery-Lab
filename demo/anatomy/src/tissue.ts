@@ -57,7 +57,7 @@ export function setMotion(m: Motion | null, t: number, region: Region) {
 
 const VERTEX = `attribute vec2 grain;
   uniform vec3 uH; uniform vec3 uU; uniform vec3 uN; uniform float uOpen; uniform float uBend; uniform float uBehind;
-  uniform vec3 uAt[2]; uniform vec3 uAxis[2]; uniform vec2 uBy; uniform vec2 uFrom; uniform vec2 uTo; uniform float uSqueeze;
+  uniform vec3 uAt[2]; uniform vec3 uAxis[2]; uniform vec2 uBy; uniform vec2 uFrom; uniform vec2 uTo; uniform float uSqueeze; uniform vec2 uMoves;
   varying vec3 vN; varying vec3 vV; varying vec3 vP; varying vec2 vG;
   vec3 turn(vec3 p, vec3 k, float a) { return p * cos(a) + cross(k, p) * sin(a) + k * dot(k, p) * (1.0 - cos(a)); }
   float ease(float x) { float c = clamp(x, 0.0, 1.0); return c * c * (3.0 - 2.0 * c); }
@@ -76,7 +76,7 @@ const VERTEX = `attribute vec2 grain;
     }
     float y = p.y;
     for (int i = 0; i < 2; i++) {
-      float a = uBy[i] * ease((y - uFrom[i]) / (uTo[i] - uFrom[i]));
+      float a = uBy[i] * (uMoves[i] < 0.0 ? ease((y - uFrom[i]) / (uTo[i] - uFrom[i])) : uMoves[i]);
       p = turn(p - uAt[i], uAxis[i], a) + uAt[i];
       n = turn(n, uAxis[i], a);
     }
@@ -111,7 +111,7 @@ const FRAGMENT = `varying vec3 vN; varying vec3 vV; varying vec3 vP; varying vec
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
   }`;
-export type Kind = "skin" | "muscle" | "bone" | "gut" | "liver" | "origin" | "insertion" | "place" | "chosen" | "faint" | "tendon";
+export type Kind = "skin" | "muscle" | "bone" | "gut" | "liver" | "origin" | "insertion" | "place" | "chosen" | "faint" | "tendon" | "artery" | "vein";
 const LOOKS: Record<Kind, { color: string; tendon?: string; fiber?: number; glow?: number; wet?: number; alpha?: number }> = {
   skin: { color: "#c98e6d", tendon: "#e8bf62", wet: 0.05 },
   muscle: { color: "#b23a34", tendon: "#d3c6b2", fiber: 1, wet: 0.2 },
@@ -123,6 +123,8 @@ const LOOKS: Record<Kind, { color: string; tendon?: string; fiber?: number; glow
   place: { color: "#ffc24a", glow: 0.35 },
   chosen: { color: "#6fe9ab", glow: 0.5 },
   tendon: { color: "#d3c6b2", wet: 0.1 },
+  artery: { color: "#d8232f", wet: 0.3 },
+  vein: { color: "#3d62c9", wet: 0.3 },
   faint: { color: "#a8413a", tendon: "#cfc6b8", fiber: 0.6, alpha: 0.34 },
 };
 // All of them are drawn in the later, see-through pass, though most are solid: so they come after the backdrop (dissect.tsx).
@@ -130,7 +132,7 @@ const LOOKS: Record<Kind, { color: string; tendon?: string; fiber?: number; glow
 export function tissue(kind: Kind, fold: FoldNow = flat()) {
   const l = LOOKS[kind], color = new THREE.Color(l.color), through = (l.alpha ?? 1) < 1, spot = ["origin", "insertion", "place", "chosen"].includes(kind);
   return new THREE.ShaderMaterial({
-    uniforms: { ...fold, ...moves, uColor: { value: color }, uTendon: { value: new THREE.Color(l.tendon ?? l.color) }, uFiber: { value: l.fiber ?? 0 }, uGlow: { value: l.glow ?? 0 }, uWet: { value: l.wet ?? 0 }, uAlpha: { value: l.alpha ?? 1 } },
+    uniforms: { ...fold, ...moves, /** For each turn of a movement: 1 all of it, 0 none, -1 by height. */ uMoves: { value: new THREE.Vector2(-1, -1) }, uColor: { value: color }, uTendon: { value: new THREE.Color(l.tendon ?? l.color) }, uFiber: { value: l.fiber ?? 0 }, uGlow: { value: l.glow ?? 0 }, uWet: { value: l.wet ?? 0 }, uAlpha: { value: l.alpha ?? 1 } },
     vertexShader: VERTEX, fragmentShader: FRAGMENT, side: THREE.DoubleSide, toneMapped: false, transparent: true, forceSinglePass: true, depthWrite: !through,
     polygonOffset: spot, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
   });
@@ -150,3 +152,8 @@ export const backdrop = () => new THREE.ShaderMaterial({
   transparent: true, depthFunc: THREE.AlwaysDepth, depthWrite: true, toneMapped: false,
 });
 export const fade = (m: THREE.ShaderMaterial, by: number) => { m.uniforms.uIn.value = by; };
+/** How one piece takes part in a movement. */
+export function setPart(m: THREE.ShaderMaterial, id: string, motion: Motion | null) {
+  const of = (i: number) => { const t = motion?.turns[i]; return t?.whole?.includes(id) ? 1 : t?.none?.includes(id) ? 0 : -1; };
+  (m.uniforms.uMoves.value as THREE.Vector2).set(of(0), of(1));
+}

@@ -40,7 +40,7 @@ export function AnatomyScene(p: SceneProps) {
   const { mode, body } = p;
   return (
     <HologramTable on={p.on && mode !== "dissect"} pickId="table" live={hands.live}>
-      {mode === "dissect" && p.close && <Dissect model={p.close} at={AT_TABLE} {...p.dissect} />}
+      {mode === "dissect" && p.close && <Dissect key={p.dissect.region.id} model={p.close} at={AT_TABLE} {...p.dissect} />}
       {mode === "explore" && <Explore body={body} {...p.explore} />}
       {mode === "build" && <Build body={body} {...p.build} />}
       {mode === "heart" && p.heart && <Heart model={p.heart} inside={p.beat.inside} words={p.beat.words} />}

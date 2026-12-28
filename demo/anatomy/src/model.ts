@@ -39,16 +39,16 @@ async function load(name: string): Promise<Model> {
 }
 const loading = new Map<string, Promise<Model>>();
 export function useModel(name: string, wanted = true) {
-  const [model, setModel] = useState<Model | null>(null);
+  const [got, setGot] = useState<{ name: string; model: Model } | null>(null);
   const [failed, setFailed] = useState(false);
   useEffect(() => {
     if (!wanted) return;
     let here = true;
     if (!loading.has(name)) loading.set(name, load(name));
-    loading.get(name)!.then((m) => here && setModel(m), () => { loading.delete(name); if (here) setFailed(true); });
+    loading.get(name)!.then((m) => here && setGot({ name, model: m }), () => { loading.delete(name); if (here) setFailed(true); });
     return () => { here = false; };
   }, [name, wanted]);
-  return { model, failed };
+  return { model: got?.name === name ? got.model : null, failed };
 }
 
 /** The box round some parts. */
