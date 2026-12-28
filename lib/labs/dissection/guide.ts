@@ -67,7 +67,7 @@ export function dissectionGuide(region: Region): Script<DissectionSnapshot> {
       ...(region.set ?? []).map((_, i, all) => ({
         id: `bone-${i + 1}`,
         say: [],
-        task: { label: `Pick up a bone (${i} of ${all.length} so far)`, done: (s: DissectionSnapshot) => s.most > i, line: { text: i === 0 ? region.hello : i === 1 ? "Good. Turn it over and find its key parts. Put it back when you’re done, and pick up the next one." : i === all.length - 1 ? "One more to go. Bones you haven’t picked up yet have no check mark on the card." : "Look at both ends of each bone. That’s where most of the key parts are.", mood: "happy" as const } },
+        task: { label: `Pick up a bone (${i} of ${all.length} so far)`, done: (s: DissectionSnapshot) => s.most > i, line: { text: i === 0 ? region.hello : i === 1 ? "Good. Turn it any way you like, and point at it to see names. Put it back when you’re done, and pick up the next one." : i === all.length - 1 ? "One more to go. Bones you haven’t picked up yet have no check mark on the card." : "Look at both ends of each bone. That’s where most of the key parts are.", mood: "happy" as const } },
       })),
       ...layers.map((l, i) => ({
         id: `layer-${l.id}`,

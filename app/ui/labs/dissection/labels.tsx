@@ -7,7 +7,8 @@ import { useEffect, useRef } from "react";
 
 export type Mark = { text: string; x: number; y: number; /** Turned away from the student. */ hidden: boolean; tone?: "origin" | "insertion" | "over"; /** Not what's being worked on now. */ quiet?: boolean; /** Right over its place, not in the columns: what's pointed at. */ over?: boolean; onClick?: () => void };
 /** `pull`: where the gold handle is on the screen, and which way it comes (one long). */
-export const marks = { now: [] as Mark[], pull: null as { x: number; y: number; dx: number; dy: number } | null };
+/** `keep`: from where to where across the screen the names stay clear of. */
+export const marks = { now: [] as Mark[], keep: null as [number, number] | null, pull: null as { x: number; y: number; dx: number; dy: number } | null };
 const COLOR = { origin: "#ff8b80", insertion: "#8db8ff", plain: "#bfe9fa", over: "#ffe2a6" };
 
 export function Labels({ clear }: { /** What the names stay clear of. */ clear: string }) {
@@ -37,7 +38,7 @@ export function Labels({ clear }: { /** What the names stay clear of. */ clear: 
       sides.forEach((list, side) => {
         list.sort((a, b) => a.m.y - b.m.y);
         let y = -1e9;
-        const out = small ? 30 : 74, edge = side ? Math.max(middle, ...list.map((s) => s.m.x)) + out : Math.min(middle, ...list.map((s) => s.m.x)) - out;
+        const keep = marks.keep, out = keep ? (small ? 12 : 36) : small ? 30 : 74, edge = side ? Math.max(middle, keep?.[1] ?? 0, ...list.map((s) => s.m.x)) + out : Math.min(middle, keep?.[0] ?? w, ...list.map((s) => s.m.x)) - out;
         const tall = (list.length - 1) * gap, from = list.length ? Math.min(list[0].m.y, h - tall - 40) : 0;
         list.forEach(({ m, i, wide }, k) => {
           y = Math.max(y + gap, k ? m.y : from, small ? 176 : 72);
@@ -60,7 +61,7 @@ export function Labels({ clear }: { /** What the names stay clear of. */ clear: 
       });
     };
     draw();
-    return () => { cancelAnimationFrame(id); marks.now = []; marks.pull = null; for (const b of words) b.remove(); svg.replaceChildren(); };
+    return () => { cancelAnimationFrame(id); marks.now = []; marks.pull = marks.keep = null; for (const b of words) b.remove(); svg.replaceChildren(); };
   }, [clear]);
   return <div ref={box} aria-hidden className="pointer-events-none absolute inset-0 z-10 overflow-hidden" data-testid="labels"><svg className="absolute inset-0 h-full w-full"><g />
     <g data-pull="" style={{ display: "none" }}><g className="lab-pull"><path d="M26 0H62M50 -11L63 0L50 11" fill="none" stroke="#1a1204" strokeWidth="9" strokeLinecap="round" strokeLinejoin="round" opacity="0.55" /><path d="M26 0H62M50 -11L63 0L50 11" fill="none" stroke="#ffc24a" strokeWidth="4.5" strokeLinecap="round" strokeLinejoin="round" /></g></g>

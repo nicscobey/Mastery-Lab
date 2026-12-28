@@ -614,7 +614,7 @@ export default function DissectionLab({ labId, title, access }: { labId: string;
   const viewButtons = (
     <div className="pointer-events-auto flex gap-2" role="group" aria-label="The view">
       <button type="button" title="Press F" className={`${secondaryButtonClass} shadow-lg max-sm:px-2.5 max-sm:text-sm`} onClick={turnOver}>
-        {bone ? "Turn it over" : "Flip the body"}
+        {look.view === "bone" ? "Turn it over" : "Flip the body"}
       </button>
       {zoomed && (
         <button type="button" title="Press 0" className={`${secondaryButtonClass} shadow-lg max-sm:px-2.5 max-sm:text-sm`} onClick={best}>
@@ -744,7 +744,7 @@ export default function DissectionLab({ labId, title, access }: { labId: string;
               ) : (
                 <div className="flex flex-col">
                   {!practicing && (
-                    <Show labels={labels} onLabels={() => setLabels((v) => !v)} colors={colors} onColors={() => setColors((v) => !v)} bones={region.set && (bone ? "one" : "all")} {...(region.set ? {} : alone ? { through, onThrough: () => setThrough((v) => !v) } : { dim, onDim: () => setDim((v) => !v) })} />
+                    <Show labels={labels} onLabels={() => setLabels((v) => !v)} colors={colors} onColors={() => setColors((v) => !v)} bones={region.set && (region.set.find((b) => b.id === bone)?.parts.length ? "one" : "all")} {...(region.set ? {} : alone ? { through, onThrough: () => setThrough((v) => !v) } : { dim, onDim: () => setDim((v) => !v) })} />
                   )}
                   {practicing ? (
                     <PracticeCard region={region} p={practice} far={far && look.view !== "places"} onShow={best} onBack={() => { setPracticing(false); setWork(null); }} />
@@ -827,7 +827,7 @@ export default function DissectionLab({ labId, title, access }: { labId: string;
               <button type="button" className={`${secondaryButtonClass} mt-3`} onClick={cadaver.again}>Try again</button>
             </div>
           )}
-          {live && guided && !inOpening && <ObjectiveTracker stage={station !== null ? "Lab practical" : region.name} dots={dots} dotsAre={region.set ? "Bones, then the practical" : "Layers, then the practical"} task={task} />}
+          {live && guided && !inOpening && <ObjectiveTracker stage={station !== null ? "Lab practical" : region.set ? "Bones" : region.name} dots={dots} dotsAre={region.set ? "Bones, then the practical" : "Layers, then the practical"} task={task} />}
           {live && phone && <div className="absolute top-30 right-3 z-30">{viewButtons}</div>}
           {live && (
             // Beside the card on a computer, above it on a phone.

@@ -175,9 +175,10 @@ export function Dissect({ model, at, region, look, zoomed, open, onOpen, work, o
       else sight.to.setFromEuler(euler.set(LEAN, 0, 0)).multiply(spun.setFromAxisAngle(UP, yaw));
       wholePicture();
       if (b && set && spin.current?.parent) {
-        // A small bone comes closer than a muscle does, and stays where the picture's middle is.
-        const size = 1 / THREE.MathUtils.clamp(0.3 / Math.max(b.max.y - b.min.y, b.max.x - b.min.x, b.max.z - b.min.z), 1, 6), p = spin.current.parent.localToWorld(aim.set(at[0] * (phone ? 0 : 1), at[1], at[2]).add(rest)).project(camera);
-        Object.assign(lens.to, { size, x: (lens.x + p.x * lens.size) * (1 - size), y: (lens.y + p.y * lens.size) * (1 - size) });
+        // A bone fills the free part of the picture, however small it is. On a phone that's between the buttons and Salty.
+        const size = 1 / THREE.MathUtils.clamp((phone ? 0.25 : 0.55) / Math.max(b.max.y - b.min.y, b.max.x - b.min.x, b.max.z - b.min.z), 1, 14), p = spin.current.parent.localToWorld(aim.set(at[0] * (phone ? 0 : 1), at[1], at[2]).add(rest)).project(camera);
+        const x = lens.x + p.x * lens.size, y = lens.y + p.y * lens.size;
+        Object.assign(lens.to, { size, x: x - (phone ? 0 : x) * size, y: y - (phone ? 0.36 : 0.06) * size });
       } else if (b) lens.to.size = 1 / THREE.MathUtils.clamp(0.36 / Math.max(b.max.y - b.min.y, b.max.x - b.min.x), 1, 2.2);
       const middle = b ? b.getCenter(new THREE.Vector3()) : new THREE.Vector3(0, 0.024, 0);
       if (was < 0.05) { sight.q.copy(sight.to); sight.pivot.copy(middle); sight.at.copy(rest); } else turnRound(middle);
@@ -217,6 +218,7 @@ export function Dissect({ model, at, region, look, zoomed, open, onOpen, work, o
       // Going in to a set of bones, the body stays solid until the view is on its way, then only its outline is left.
       const from = set ? 0.4 : 0.02; if (z > from !== close) setClose(z > from);
       if (skin.current) skin.current.visible = (pulled + bent < 0.02 || layers) && !(held_ && z > 0.5);
+      steel.current.visible = !(held_ && z > 0.5);
       f.updateMatrixWorld();
       // The table goes when it's seen edge on or from underneath.
       const eye = new THREE.Vector3().copy(camera.position).sub(spot.copy(sight.pivot).applyMatrix4(f.matrixWorld)).normalize();
@@ -265,6 +267,13 @@ export function Dissect({ model, at, region, look, zoomed, open, onOpen, work, o
       const l = region.layers.find((x) => x.id === pointed), written = layers ? region.labels.find((x) => x.text === over && open >= x.from && open <= x.to) : undefined;
       const p = written ? new THREE.Vector3(...written.at).sub(new THREE.Vector3(...region.center)).multiplyScalar(region.scale) : spots.get(pointed!)?.at ?? model.middle.get(l ? (layers ? l.part : shapeOf(l)) : pointed!);
       if (p) put(over, p, null, { over: true });
+    }
+    // How far the bone in the hand reaches across the screen, so that no name lies on it.
+    marks.keep = null;
+    if (held_ && model) {
+      const p = model.geo.get(held_)!.getAttribute("position"), step = Math.max(1, Math.floor(p.count / 240)); let lo = Infinity, hi = -Infinity;
+      for (let i = 0; i < p.count; i += step) { const x = spot.fromBufferAttribute(p, i).applyMatrix4(f.matrixWorld).project(state.camera).x; lo = Math.min(lo, x); hi = Math.max(hi, x); }
+      marks.keep = [((lo + 1) / 2) * dom.clientWidth, ((hi + 1) / 2) * dom.clientWidth];
     }
     marks.now = list; marks.pull = null;
     // Is the layer to work on, on the side that's seen? The card says so if not.
