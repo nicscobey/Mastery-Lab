@@ -20,7 +20,7 @@ import { linkedResources, type LinkedResource } from "@/lib/resources-data";
 import { allRows } from "@/lib/supabase/rows";
 import { getHomeDismissals, stillDismissed } from "@/lib/home-dismissals";
 import { createClient } from "@/lib/supabase/server";
-import type { PartName } from "@/lib/notes";
+import { forStudents, type PartName } from "@/lib/notes";
 import { isNoteKind, type NoteKind } from "@/lib/unit-notes";
 import { distinctClassColors } from "@/lib/student-home";
 import { lessonMark } from "@/lib/lessons/kind";
@@ -162,9 +162,10 @@ export type StudentUpcomingItem = {
 export type StudentNoteItem = {
   id: string;
   kind: NoteKind;
-  /** The finished page is there to read (their period has it), and whether there's a page to fill in. */
-  finished?: boolean;
-  toFill?: boolean;
+  /** Notes: what this student can open now (the answer key once their period has it). */
+  answerKey?: boolean;
+  handout?: boolean;
+  videos?: number;
   /** A heading's, link's, file's or notes' title ("" for text). */
   title: string;
   /** A link's web address (opens in a new tab); null otherwise. */
@@ -328,7 +329,7 @@ const COURSE = `id, name, color, current_unit_id, student_unit_view, student_uni
   units!units_course_fk(id, title, position, overview_html),
   activities(id, kind, course_id, review_id, resource_id, note_id, unit_id, position,
     resources!activities_resource_id_fkey(title, pinned_at, visible, resource_opens(resource_id)),
-    unit_notes(id, kind, title, body_html, starts_on, ends_on, url, visible, content_files(mime, bytes), note_parts(part))),
+    unit_notes(id, kind, title, body_html, starts_on, ends_on, url, visible, content_files(mime, bytes), note_parts(part), note_videos(id))),
   course_shared_skills(objective_id, unit_id),
   course_syllabi(visible)`;
 
@@ -364,6 +365,7 @@ type CourseRow = {
       visible: boolean;
       content_files: { mime: string; bytes: number } | null;
       note_parts: { part: PartName }[];
+      note_videos: { id: string }[];
     } | null;
   }[];
   course_shared_skills: { objective_id: string; unit_id: string | null }[];
@@ -714,8 +716,8 @@ async function loadCourses(studentId: string, only: string | null): Promise<Stud
   // them, the work still shows.
   const resourceActs = activities.filter((a) => a.kind === "resource" && a.resources?.visible);
   // Headings and text (U2): RLS gives students only shown ones in shown units, and only the parts of notes
-  // they may open: with none (only slides, or a finished page still to come), there's nothing to list.
-  const noteActs = activities.filter((a) => isNoteKind(a.kind) && a.unit_notes?.visible && (a.kind !== "notes" || a.unit_notes.note_parts.some((p) => p.part !== "slides")));
+  // they may open: with none (only slides, or an answer key still to come), there's nothing to list.
+  const noteActs = activities.filter((a) => isNoteKind(a.kind) && a.unit_notes?.visible && (a.kind !== "notes" || forStudents(a.unit_notes.note_parts, a.unit_notes.note_videos)));
   const linked = await linkedResources(supabase, assignments.map((a) => a.activityId ?? "").filter(Boolean));
   const upcomingAll = ((upcomingRows.data ?? []) as Record<string, unknown>[]).map((r) => ({
     courseId: r.course_id as string,
@@ -809,8 +811,9 @@ async function loadCourses(studentId: string, only: string | null): Promise<Stud
               // RLS gives a student only the files of items they can read (U3).
               file: n.content_files ? { mime: String(n.content_files.mime), bytes: Number(n.content_files.bytes) } : null,
               html: String(n.body_html ?? ""),
-              finished: n.note_parts.some((p) => p.part === "finished"),
-              toFill: n.note_parts.some((p) => p.part === "student"),
+              answerKey: n.note_parts.some((p) => p.part === "finished"),
+              handout: n.note_parts.some((p) => p.part === "student"),
+              videos: n.note_videos.length,
               startsOn: n.starts_on,
               endsOn: n.ends_on,
               unitId: a.unit_id,

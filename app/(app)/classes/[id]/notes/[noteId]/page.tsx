@@ -13,7 +13,7 @@ export const metadata: Metadata = {
 };
 
 // Notes in their class (docs/notes-design.md): present the slides, see that
-// students can open their page, and give out the finished one.
+// students can open the handout, add videos, and give out the answer key.
 export default function NotesPage({ params }: PageProps<"/classes/[id]/notes/[noteId]">) {
   return (
     <main className="mx-auto max-w-7xl px-4 pb-8 sm:px-6 lg:px-10 lg:pb-10">
@@ -35,6 +35,7 @@ async function Notes({ courseId, noteId }: { courseId: string; noteId: string })
       title={n.title}
       visible={n.visible}
       parts={n.parts}
+      videos={n.videos}
       given={n.given}
       periods={content.periods.filter((p) => !p.archived).map((p) => ({ id: p.id, label: p.label }))}
       canEdit={access.canEdit && content.course.closedAt === null}

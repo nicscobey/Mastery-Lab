@@ -5,7 +5,7 @@ import { getClassAccess, type ClassAccess } from "@/lib/class-access";
 import { getOwnCourses } from "@/lib/own-courses";
 import { isUuid } from "@/lib/classes";
 import { allRows, rowsFor, type RowQuery } from "@/lib/supabase/rows";
-import { NOTE_PARTS, toParts, type NotePartRow, type NotesPart } from "@/lib/notes";
+import { NOTE_PARTS, NOTE_VIDEOS, toParts, toVideos, type NotePartRow, type NotesPart, type NotesVideo, type NoteVideoRow } from "@/lib/notes";
 import { isNoteKind, type NoteKind } from "@/lib/unit-notes";
 import { createClient } from "@/lib/supabase/server";
 
@@ -110,8 +110,9 @@ export type ClassNote = {
   startsOn: string | null;
   endsOn: string | null;
   visible: boolean;
-  /** Notes: their files, and the periods that have the finished page. */
+  /** Notes: their files, and their videos, and the periods that have the answer key. */
   parts: NotesPart[];
+  videos: NotesVideo[];
   given: string[];
   unitId: string | null;
   position: number;
@@ -382,7 +383,7 @@ const ITEM = `id, kind, lab_id, unit_id, position, archived_at, changed_at, not_
 const RESOURCE = "id, title, visible, pinned_at, resource_links(activity_id, position)";
 const RESOURCE_NAMES = `, resources!activities_resource_id_fkey(${RESOURCE})`;
 const RESOURCE_OR_NOTE = `, resources!activities_resource_id_fkey(${RESOURCE}, body_text),
-  unit_notes(id, kind, title, body_html, body_text, starts_on, ends_on, visible, url, content_files(id, name, mime, bytes), ${NOTE_PARTS}, note_gives(class_id))`;
+  unit_notes(id, kind, title, body_html, body_text, starts_on, ends_on, visible, url, content_files(id, name, mime, bytes), ${NOTE_PARTS}, ${NOTE_VIDEOS}, note_gives(class_id))`;
 
 type Assigned = { id: string; class_id: string; opens_at: string; archived_at: string | null };
 type ItemRow = {
@@ -446,6 +447,7 @@ type ItemRow = {
     url: string | null;
     content_files: { id: string; name: string; mime: string; bytes: number | string } | null;
     note_parts: NotePartRow[];
+    note_videos: NoteVideoRow[];
     note_gives: { class_id: string }[];
   } | null;
 };
@@ -610,6 +612,7 @@ async function load(teacherId: string, courseId: string, size: Size): Promise<Cl
           endsOn: n.ends_on ?? null,
           visible: Boolean(n.visible),
           parts: toParts(n.note_parts),
+          videos: toVideos(n.note_videos),
           given: (n.note_gives ?? []).map((g) => g.class_id),
         },
       ];

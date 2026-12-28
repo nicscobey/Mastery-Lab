@@ -4,13 +4,13 @@ import type { CurrentUser } from "@/lib/auth";
 import { getClassAccess } from "@/lib/class-access";
 import { isUuid } from "@/lib/classes";
 import { CONTENT_FILES_BUCKET } from "@/lib/content-files-data";
-import { NOTE_PARTS, toParts, type NotePartRow, type NotesPart, type PartName } from "@/lib/notes";
+import { NOTE_PARTS, NOTE_VIDEOS, toParts, toVideos, type NotePartRow, type NotesPart, type NotesVideo, type NoteVideoRow, type PartName } from "@/lib/notes";
 import { createClient } from "@/lib/supabase/server";
 
 // Notes to open (docs/notes-design.md). The reader's own rights decide which
 // parts come back (row security): a teacher of the class every one, a student
-// the student page, and the finished page once their period has it. Slides
-// never reach a student.
+// the handout, and the answer key once their period has it, each with its
+// videos. Slides never reach a student.
 
 /** Long enough for a lesson. */
 const LINK_SECONDS = 4 * 60 * 60;
@@ -38,7 +38,8 @@ export type NotesToOpen = {
   unitId: string | null;
   /** Only what this reader may open. */
   parts: NotesPart[];
-  /** The periods with the finished page (empty for a student). */
+  videos: NotesVideo[];
+  /** The periods with the answer key (empty for a student). */
   given: string[];
 };
 
@@ -46,11 +47,11 @@ export const getNotesToOpen = cache(async (noteId: string, user: Pick<CurrentUse
   if (!isUuid(noteId)) return null;
   const supabase = await createClient();
   const [{ data, error }, { data: a }] = await Promise.all([
-    supabase.from("unit_notes").select(`id, kind, title, visible, ${NOTE_PARTS}, note_gives(class_id)`).eq("id", noteId).maybeSingle(),
+    supabase.from("unit_notes").select(`id, kind, title, visible, ${NOTE_PARTS}, ${NOTE_VIDEOS}, note_gives(class_id)`).eq("id", noteId).maybeSingle(),
     supabase.from("activities").select("id, course_id, unit_id").eq("note_id", noteId).maybeSingle(),
   ]);
   if (error) throw new Error("Could not load these notes.");
-  const n = data as unknown as { id: string; kind: string; title: string; visible: boolean; note_parts: NotePartRow[]; note_gives: { class_id: string }[] } | null;
+  const n = data as unknown as { id: string; kind: string; title: string; visible: boolean; note_parts: NotePartRow[]; note_videos: NoteVideoRow[]; note_gives: { class_id: string }[] } | null;
   if (!n || !a || n.kind !== "notes") return null;
   const isTeacher = user.isTeacher && (await getClassAccess(a.course_id)) !== null;
   const parts = toParts(n.note_parts);
@@ -65,6 +66,7 @@ export const getNotesToOpen = cache(async (noteId: string, user: Pick<CurrentUse
     courseId: a.course_id,
     unitId: a.unit_id,
     parts: isTeacher ? parts : parts.filter((p) => p.part !== "slides"),
+    videos: toVideos(n.note_videos),
     given: n.note_gives.map((g) => g.class_id),
   };
 });

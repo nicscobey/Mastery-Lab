@@ -9,11 +9,12 @@ import { askConfirm } from "@/app/ui/confirm";
 import { primaryButtonClass, secondaryButtonClass, smallSecondaryButtonClass } from "@/app/ui/form-styles";
 import { GoogleFrame } from "@/app/ui/google-frame";
 import { Message } from "@/app/ui/message";
-import { ChangePart, PartStatus, ShareHelp } from "@/app/ui/notes-files";
+import { ChangePart, GOOGLE_STEPS, PartStatus, ShareHelp } from "@/app/ui/notes-files";
 import { GiveButton, GiveNotes, PresentButton } from "@/app/ui/notes-give";
+import { VideosCard } from "@/app/ui/notes-videos-card";
 import { SavedCheck, SaveStatusProvider, useAutosave } from "@/app/ui/save-status";
 import { useTransition } from "@/app/ui/use-transition";
-import { editUrl, givenWords, googleKind, notesFilePath, PARTS, partStatus, presentHref, REMOVED_NOTES, type NotesPart, type PartName } from "@/lib/notes";
+import { editUrl, forStudents as hasForStudents, givenWords, googleKind, hasAnswers, notesFilePath, PARTS, partStatus, presentHref, REMOVED_NOTES, type NotesPart, type NotesVideo, type PartName } from "@/lib/notes";
 import { checkNotesPart, renameNotes, saveNotesPart, type NotesResult } from "@/lib/notes-actions";
 import { classUnitsPath, studentNotesPath } from "@/lib/paths";
 import { fileKindText, fileSizeText } from "@/lib/rich-render";
@@ -22,7 +23,7 @@ import { removeUnitNote } from "@/lib/unit-note-actions";
 import { hideItems, showItems } from "@/lib/visibility-actions";
 
 // One set of notes for its teachers (docs/notes-design.md): Present, whether
-// students can see and open them, and who has the finished page.
+// students can see and open them, their videos, and who has the answer key.
 
 type Props = {
   courseId: string;
@@ -31,6 +32,7 @@ type Props = {
   title: string;
   visible: boolean;
   parts: NotesPart[];
+  videos: NotesVideo[];
   given: string[];
   periods: { id: string; label: string }[];
   /** False for a helper, and in a closed class. */
@@ -46,7 +48,7 @@ export function NotesEditor(props: Props) {
   );
 }
 
-function Inner({ courseId, noteId, activityId, title, visible, parts, given, periods, canEdit, crumbs }: Props) {
+function Inner({ courseId, noteId, activityId, title, visible, parts, videos, given, periods, canEdit, crumbs }: Props) {
   const router = useRouter();
   const [name, setName] = useState(title);
   const [error, setError] = useState<string | null>(null);
@@ -57,10 +59,13 @@ function Inner({ courseId, noteId, activityId, title, visible, parts, given, per
 
   const of = (id: PartName) => parts.find((p) => p.part === id);
   const present = presentHref(noteId, parts);
-  const finished = of("finished") !== undefined;
+  // A file or a video that a period gets by being given the answer key.
+  const answers = hasAnswers(parts, videos);
   // Slides alone are nothing for a student to open.
-  const forStudents = finished || of("student") !== undefined;
+  const forStudents = hasForStudents(parts, videos);
   const have = periods.filter((p) => given.includes(p.id)).length;
+  const words = givenWords(given, periods);
+  const opensNow = words ? `${words}, so ${have === 1 ? "its" : "their"} students get this as soon as you save.` : "";
 
   const run = (action: () => Promise<NotesResult>) =>
     start(async () => {
@@ -82,6 +87,8 @@ function Inner({ courseId, noteId, activityId, title, visible, parts, given, per
     if (!(await askConfirm({ message: `Take the ${label.toLowerCase()} out of these notes?${after}`, action: "Take it out" }))) return;
     run(() => saveNotesPart(courseId, noteId, part, null));
   };
+
+  const giveButton = <GiveButton courseId={courseId} noteId={noteId} title={title} periods={periods} given={given} hidden={!visible} />;
 
   return (
     <div className="space-y-4" data-testid="notes-page">
@@ -125,7 +132,7 @@ function Inner({ courseId, noteId, activityId, title, visible, parts, given, per
                 {visible ? "Hide from students" : "Show to students"}
               </button>
             )}
-            {present && <PresentButton href={present} title={title} onBack={canEdit && finished && have < periods.length ? () => setGiving(true) : undefined} />}
+            {present && <PresentButton href={present} title={title} onBack={canEdit && answers && have < periods.length ? () => setGiving(true) : undefined} />}
             {canEdit && (
               <MoreMenu>
                 <button type="button" onClick={() => void remove()} className="menu-item menu-remove">
@@ -144,7 +151,7 @@ function Inner({ courseId, noteId, activityId, title, visible, parts, given, per
       )}
       {!forStudents && (
         <Message kind="info">
-          <p>Only you can see these notes. Add a student page or a finished page to show them to students.</p>
+          <p>Only you can see these notes. Add a handout, an answer key or a video to show them to students.</p>
         </Message>
       )}
 
@@ -156,6 +163,13 @@ function Inner({ courseId, noteId, activityId, title, visible, parts, given, per
               <Card key={id} title={label}>
                 <div className="p-4 text-sm" data-testid={`notes-card-${id}`}>
                   <p className="text-slate-600">{about} Not added.</p>
+                  {id === "finished" && answers && (
+                    <>
+                      <p className="mt-1.5">Your video with the answers opens when you give it to a period.</p>
+                      {words && <Given words={words} />}
+                      {canEdit && <div className="mt-3">{giveButton}</div>}
+                    </>
+                  )}
                   {canEdit && (
                     <button type="button" className={`${smallSecondaryButtonClass} mt-3`} onClick={() => setChanging(id)}>
                       Add a file<span className="sr-only"> for {label}</span>
@@ -165,7 +179,6 @@ function Inner({ courseId, noteId, activityId, title, visible, parts, given, per
               </Card>
             );
           }
-          const words = id === "finished" ? givenWords(given, periods) : "";
           const fix = partStatus(p).fix;
           return (
             <Card key={id} title={label}>
@@ -177,16 +190,12 @@ function Inner({ courseId, noteId, activityId, title, visible, parts, given, per
                 ) : null}
                 <p className="font-semibold [overflow-wrap:anywhere] text-slate-900">{p.google ? googleKind(p.google) : p.file ? `${p.file.name} · ${fileKindText(p.file.mime)} · ${fileSizeText(p.file.bytes)}` : "File"}</p>
                 <PartStatus part={p} />
-                {words && (
-                  <p className="mt-1.5 font-semibold text-navy" data-testid="notes-given">
-                    {words}.
-                  </p>
-                )}
+                {id === "finished" && words && <Given words={words} />}
                 {canEdit && fix && p.google && (
-                  <ShareHelp google={p.google} checking={pending} school={p.school} onCheck={() => run(() => checkNotesPart(courseId, noteId, id))} onSchool={(school) => run(() => checkNotesPart(courseId, noteId, id, school))} />
+                  <ShareHelp site="Google" steps={GOOGLE_STEPS} href={editUrl(p.google)} checking={pending} school={p.school} onCheck={() => run(() => checkNotesPart(courseId, noteId, id))} onSchool={(school) => run(() => checkNotesPart(courseId, noteId, id, school))} />
                 )}
                 <div className="mt-3 flex flex-wrap gap-2">
-                  {canEdit && id === "finished" && <GiveButton courseId={courseId} noteId={noteId} title={title} periods={periods} given={given} hidden={!visible} />}
+                  {canEdit && id === "finished" && giveButton}
                   {(p.google || p.file) && (
                     <a href={p.google ? editUrl(p.google) : notesFilePath(noteId, id)} target="_blank" rel="noopener noreferrer" className={smallSecondaryButtonClass}>
                       {p.google ? "Open in Google" : "Open"}
@@ -198,7 +207,7 @@ function Inner({ courseId, noteId, activityId, title, visible, parts, given, per
                       Use a different file<span className="sr-only"> for {label}</span>
                     </button>
                   )}
-                  {canEdit && parts.length > 1 && (
+                  {canEdit && parts.length + videos.length > 1 && (
                     <button type="button" className="btn btn-small btn-remove" onClick={() => void takeOut(id, label)}>
                       Take out<span className="sr-only"> the {label.toLowerCase()}</span>
                     </button>
@@ -210,6 +219,8 @@ function Inner({ courseId, noteId, activityId, title, visible, parts, given, per
         })}
       </div>
 
+      <VideosCard courseId={courseId} noteId={noteId} videos={videos} canEdit={canEdit} given={have > 0} opensNow={opensNow} last={parts.length === 0} />
+
       {parts.some((p) => p.google) && (
         <Card title="Good to know">
           <div className="grid gap-x-8 gap-y-3 px-4 py-3.5 text-sm lg:grid-cols-3">
@@ -219,7 +230,7 @@ function Inner({ courseId, noteId, activityId, title, visible, parts, given, per
             </p>
             <p>
               <b className="block text-navy">When you present</b>
-              Google Slides open full screen in a new tab. When you come back, STEMwise asks who gets the finished page.
+              Google Slides open full screen in a new tab. When you come back, STEMwise asks who gets the answer key.
             </p>
             <p>
               <b className="block text-navy">Next year</b>
@@ -229,8 +240,17 @@ function Inner({ courseId, noteId, activityId, title, visible, parts, given, per
         </Card>
       )}
 
-      {changing && <ChangePart courseId={courseId} noteId={noteId} part={changing} isNew={of(changing) === undefined} onClose={() => setChanging(null)} />}
+      {changing && <ChangePart courseId={courseId} noteId={noteId} part={changing} isNew={of(changing) === undefined} opensNow={changing === "finished" && !of("finished") ? opensNow : ""} onClose={() => setChanging(null)} />}
       {giving && <GiveNotes courseId={courseId} noteId={noteId} title={title} periods={periods} given={given} hidden={!visible} onClose={() => setGiving(false)} />}
     </div>
+  );
+}
+
+/** "Period 2 has the answer key." */
+function Given({ words }: { words: string }) {
+  return (
+    <p className="mt-1.5 font-semibold text-navy" data-testid="notes-given">
+      {words}.
+    </p>
   );
 }

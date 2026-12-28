@@ -3,8 +3,8 @@
 import { revalidatePath } from "next/cache";
 import { requireTeacher } from "@/lib/auth";
 import { isUuid } from "@/lib/classes";
-import { PARTS, readGoogleLink, type GoogleFile, type PartName, type Sharing } from "@/lib/notes";
-import { checkSharing } from "@/lib/notes-check";
+import { PARTS, readGoogleLink, readVideoLink, VIDEO_TITLE_MAX, type GoogleFile, type NotesVideo, type PartName, type Sharing, type VideoRef } from "@/lib/notes";
+import { checkSharing, checkVideo } from "@/lib/notes-check";
 import { createClient } from "@/lib/supabase/server";
 import { LINK_TITLE_MAX } from "@/lib/unit-links";
 
@@ -119,7 +119,7 @@ export async function checkNotesPart(courseId: string, noteId: string, part: Par
   return { ok: true };
 }
 
-/** Gives the finished page to some periods and takes it back from others. */
+/** Gives the answer key to some periods and takes it back from others. */
 export async function giveFinished(courseId: string, noteId: string, change: { give: string[]; takeBack: string[] }): Promise<NotesResult> {
   await requireTeacher();
   const lists = [change?.give, change?.takeBack];
@@ -130,6 +130,73 @@ export async function giveFinished(courseId: string, noteId: string, change: { g
     const { error } = await supabase.rpc("give_finished_notes", { p_note_id: noteId, p_class_ids: ids, p_given: given });
     if (error) return plain(error);
   }
+  refresh(courseId);
+  return { ok: true };
+}
+
+/** Reads a pasted video link, and asks its site whether students can watch it and what it's called. */
+export async function checkVideoLink(link: string): Promise<{ video: VideoRef; sharing: Sharing; title: string } | { error: string }> {
+  await requireTeacher();
+  if (typeof link !== "string") return { error: OUT_OF_DATE };
+  const r = readVideoLink(link);
+  return "error" in r ? r : { video: r.video, ...(await checkVideo(r.video)) };
+}
+
+/** A new video (`id` null), or changes to one: its link, its title, when students get it. */
+export async function saveNotesVideo(
+  courseId: string,
+  noteId: string,
+  id: string | null,
+  change: { link?: string; school?: boolean; title?: string; comesWith?: NotesVideo["comesWith"] },
+): Promise<NotesResult> {
+  await requireTeacher();
+  const { link, title, comesWith } = change ?? {};
+  if (!isUuid(courseId) || !isUuid(noteId) || (id !== null && !isUuid(id)) || ![link, title, comesWith].every((x) => x === undefined || typeof x === "string")) return { error: OUT_OF_DATE };
+  if (title !== undefined && !title.trim()) return { error: "Give the video a title." };
+  if (title && title.trim().length > VIDEO_TITLE_MAX) return { error: `Keep the title to ${VIDEO_TITLE_MAX} letters or fewer.` };
+  const video: Record<string, unknown> = {};
+  if (title !== undefined) video.title = title;
+  if (comesWith !== undefined) video.comes_with = comesWith;
+  if (link !== undefined) {
+    const r = readVideoLink(link);
+    if ("error" in r) return r;
+    // Asked again: what the page was told may be old.
+    Object.assign(video, { provider: r.video.provider, video_id: r.video.id, start_seconds: r.video.start, sharing: (await checkVideo(r.video)).sharing, school: change.school === true });
+  }
+  const { data, error } = await (await createClient()).rpc("save_notes_video", { p_note_id: noteId, p_id: id, p_video: video });
+  if (error) return plain(error);
+  refresh(courseId);
+  return { ok: true, id: String(data) };
+}
+
+export async function removeNotesVideo(courseId: string, noteId: string, id: string): Promise<NotesResult> {
+  await requireTeacher();
+  if (![courseId, noteId, id].every(isUuid)) return { error: OUT_OF_DATE };
+  const { error } = await (await createClient()).rpc("remove_notes_video", { p_note_id: noteId, p_id: id });
+  if (error) return plain(error);
+  refresh(courseId);
+  return { ok: true };
+}
+
+export async function orderNotesVideos(courseId: string, noteId: string, ids: string[]): Promise<NotesResult> {
+  await requireTeacher();
+  if (!isUuid(courseId) || !isUuid(noteId) || !Array.isArray(ids) || ids.length > 100 || !ids.every((id) => isUuid(id))) return { error: OUT_OF_DATE };
+  const { error } = await (await createClient()).rpc("order_notes_videos", { p_note_id: noteId, p_ids: ids });
+  if (error) return plain(error);
+  refresh(courseId);
+  return { ok: true };
+}
+
+/** "Check again", or the tick "everyone at my school can open it". */
+export async function checkNotesVideo(courseId: string, noteId: string, id: string, school?: boolean): Promise<NotesResult> {
+  await requireTeacher();
+  if (![courseId, noteId, id].every(isUuid) || (school !== undefined && typeof school !== "boolean")) return { error: OUT_OF_DATE };
+  const supabase = await createClient();
+  const { data } = await supabase.from("note_videos").select("provider, video_id").eq("id", id).eq("note_id", noteId).maybeSingle();
+  if (!data) return { error: OUT_OF_DATE };
+  const sharing = school === undefined ? (await checkVideo({ provider: data.provider as VideoRef["provider"], id: data.video_id, start: null })).sharing : null;
+  const { error } = await supabase.rpc("save_notes_video_sharing", { p_note_id: noteId, p_id: id, p_video_id: data.video_id, p_sharing: sharing, p_school: school ?? null });
+  if (error) return plain(error);
   refresh(courseId);
   return { ok: true };
 }

@@ -100,7 +100,7 @@ export function NewThingMenu({ setup, onAdd }: { setup: NewSetup; onAdd: (adding
           {here("lesson", <KindIcon kind="lesson" />, "Lesson", "teaches, practices and checks a topic")}
           {here("lab", <KindIcon kind="lab" />, "Lab", "from the STEMwise catalog")}
           {here("video", <KindIcon kind="video" />, "Video", "a YouTube, Vimeo or video link", "new-video")}
-          {here("notes", <KindIcon kind="notes" />, "Notes", "slides and a page students fill in", "new-notes")}
+          {here("notes", <KindIcon kind="notes" />, "Notes", "slides, a handout, an answer key, videos", "new-notes")}
           <NewResourceItem courseId={courseId} unitId={unitId} label="Resource" hint="a study guide, a how-to" />
           {here("file", <KindIcon kind="file" />, "File", "a PDF, slides, a picture… students open")}
           {here("link", <KindIcon kind="link" />, "Link", "a web page, opened in a new tab")}

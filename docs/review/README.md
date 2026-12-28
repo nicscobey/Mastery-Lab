@@ -30,8 +30,8 @@ Each has a recommended answer in the place named.
 
 # Notes from a teacher's own files (Dec 28, 2026): not live
 
-A new kind in Units, "Notes": slides, a student page and a finished page, each a Google link or an
-upload. Present opens the slides, then asks which periods get the finished page. How it works:
+A new kind in Units, "Notes": slides, a handout and an answer key, each a Google link or an upload,
+and videos by link. Present opens the slides, then asks which periods get the answer key. How it works:
 `docs/notes-design.md`. Review and hand test: `docs/review/own-notes.md`. Migration
 `20271214190000_mastery_lab_notes.sql`.
 

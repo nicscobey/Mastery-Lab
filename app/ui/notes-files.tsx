@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useRef, useState } from "react";
+import { useId, useRef, useState, type ReactNode } from "react";
 import { inputClass, primaryButtonClass, secondaryButtonClass, smallSecondaryButtonClass } from "@/app/ui/form-styles";
 import { Message, MessageIcon } from "@/app/ui/message";
 import { openHere, PopUp } from "@/app/ui/pop-up";
@@ -22,36 +22,66 @@ const EMPTY: Slot = { link: "", google: null, sharing: null, school: false, chec
 const choiceOf = (s: Slot): PartChoice | null => (s.file ? { fileId: s.file.id } : s.google ? { link: s.link, school: s.school } : null);
 const blank = (s: Slot) => !s.file && !s.link.trim();
 
+/** How to share a file in Google. */
+export const GOOGLE_STEPS: ReactNode[] = [
+  <>
+    Open it and press <b>Share</b>.
+  </>,
+  <>
+    Under <b>General access</b>, pick <b>Anyone with the link</b>.
+  </>,
+];
+
 /** Green or yellow, with what it means for students. */
-export function PartStatus({ part }: { part: Pick<NotesPart, "part" | "google" | "file" | "sharing" | "school"> }) {
-  const s = partStatus(part);
+export function StatusLine({ status, testId }: { status: { kind: "good" | "warn"; text: string }; testId: string }) {
   return (
-    <p className={`mt-1.5 flex items-start gap-1.5 text-sm font-semibold ${s.kind === "good" ? "text-[#00572a]" : "text-[#573a00]"}`} data-testid={`notes-status-${part.part}`}>
-      <MessageIcon kind={s.kind} className="mt-px size-4" />
-      <span>{s.text}</span>
+    <p className={`mt-1.5 flex items-start gap-1.5 text-sm font-semibold ${status.kind === "good" ? "text-[#00572a]" : "text-[#573a00]"}`} data-testid={testId}>
+      <MessageIcon kind={status.kind} className="mt-px size-4" />
+      <span>{status.text}</span>
     </p>
   );
 }
+export function PartStatus({ part }: { part: Pick<NotesPart, "part" | "google" | "file" | "sharing" | "school"> }) {
+  return <StatusLine status={partStatus(part)} testId={`notes-status-${part.part}`} />;
+}
 
-/** How to share a Google file, and the other ways round it. */
-export function ShareHelp({ google, checking, school, onCheck, onSchool, onUpload }: { google: GoogleFile; checking: boolean; school: boolean; onCheck: () => void; onSchool: (school: boolean) => void; onUpload?: () => void }) {
+/** The steps that let students open something kept on another site, and the other ways round it. */
+export function ShareHelp({
+  site,
+  steps,
+  href,
+  checking,
+  school,
+  onCheck,
+  onSchool,
+  onUpload,
+}: {
+  /** "Google", "YouTube". */
+  site: string;
+  steps: ReactNode[];
+  href: string;
+  checking: boolean;
+  school: boolean;
+  onCheck: () => void;
+  /** Left out for a site where nothing is shared with a school. */
+  onSchool?: (school: boolean) => void;
+  onUpload?: () => void;
+}) {
   return (
     <div className="mt-2.5 rounded-lg border border-box p-3.5 text-sm" data-testid="share-help">
-      <p className="font-semibold text-navy">To fix it in Google</p>
+      <p className="font-semibold text-navy">To fix it in {site}</p>
       <ol className="mt-1 list-decimal space-y-0.5 pl-5">
-        <li>
-          Open it and press <b>Share</b>.
-        </li>
-        <li>
-          Under <b>General access</b>, pick <b>Anyone with the link</b>.
-        </li>
+        {steps.map((step, i) => (
+          <li key={i}>{step}</li>
+        ))}
         <li>
           Come back here and press <b>Check again</b>.
         </li>
       </ol>
       <div className="mt-3 flex flex-wrap gap-2">
-        <a href={editUrl(google)} target="_blank" rel="noopener noreferrer" className={smallSecondaryButtonClass}>
-          Open it in Google<span className="sr-only"> (opens in a new tab)</span>
+        <a href={href} target="_blank" rel="noopener noreferrer" className={smallSecondaryButtonClass}>
+          Open it in {site}
+          <span className="sr-only"> (opens in a new tab)</span>
         </a>
         <button type="button" onClick={onCheck} disabled={checking} aria-busy={checking} className={smallSecondaryButtonClass}>
           {checking ? "Checking…" : "Check again"}
@@ -62,10 +92,12 @@ export function ShareHelp({ google, checking, school, onCheck, onSchool, onUploa
           </button>
         )}
       </div>
-      <label className="mt-3 flex min-h-11 cursor-pointer items-start gap-2 border-t border-slate-300 pt-2.5">
-        <input type="checkbox" className="mt-0.5 size-5 shrink-0" checked={school} onChange={(e) => onSchool(e.target.checked)} />
-        <span>It’s shared with everyone at my school. STEMwise can’t check that, so try it with a student.</span>
-      </label>
+      {onSchool && (
+        <label className="mt-3 flex min-h-11 cursor-pointer items-start gap-2 border-t border-slate-300 pt-2.5">
+          <input type="checkbox" className="mt-0.5 size-5 shrink-0" checked={school} onChange={(e) => onSchool(e.target.checked)} />
+          <span>It’s shared with everyone at my school. STEMwise can’t check that, so try it with a student.</span>
+        </label>
+      )}
     </div>
   );
 }
@@ -148,7 +180,7 @@ function PartField({ part, slot, onSlot, openFirst }: { part: PartName; slot: Sl
         {slot.problem && <p className="mt-1.5 text-sm font-semibold text-red-700">{slot.problem}</p>}
       </div>
       {status && slot.google && (partStatus(status).fix || slot.school) && (
-        <ShareHelp google={slot.google} checking={slot.checking} school={slot.school} onCheck={() => void check(slot.link)} onSchool={(school) => onSlot((s) => ({ ...s, school }))} onUpload={() => picker.current?.click()} />
+        <ShareHelp site="Google" steps={GOOGLE_STEPS} href={editUrl(slot.google)} checking={slot.checking} school={slot.school} onCheck={() => void check(slot.link)} onSchool={(school) => onSlot((s) => ({ ...s, school }))} onUpload={() => picker.current?.click()} />
       )}
       {part === "slides" && slot.file && !/^(application\/pdf|image\/)/.test(slot.file.mime) && (
         <p className="mt-1.5 text-sm">Present will download this file to open on your computer. A PDF opens right away.</p>
@@ -158,7 +190,7 @@ function PartField({ part, slot, onSlot, openFirst }: { part: PartName; slot: Sl
   );
 }
 
-/** "+ New → Notes": your own slides, student page and finished page. */
+/** "+ New → Notes": your own slides, handout and answer key. */
 export function AddNotes({ courseId, unitId, unitTitle, onDone, onAdded }: { courseId: string; unitId: string | null; unitTitle: string; onDone: () => void; onAdded: (title: string) => void }) {
   const [title, setTitle] = useState("");
   const [slots, setSlots] = useState<Record<PartName, Slot>>({ slides: EMPTY, student: EMPTY, finished: EMPTY });
@@ -214,7 +246,7 @@ export function AddNotes({ courseId, unitId, unitTitle, onDone, onAdded }: { cou
           }}
         />
       ))}
-      <p className="border-t border-slate-300 pt-3 text-sm text-slate-600">Only have one or two of these? Leave the rest empty. The notes start hidden from students.</p>
+      <p className="border-t border-slate-300 pt-3 text-sm text-slate-600">Only have one or two of these? Leave the rest empty. Have recordings? Add them on the notes’ own page afterwards. The notes start hidden from students.</p>
       {error && (
         <Message kind="bad" role="alert" className="mt-3">
           <p>{error}</p>
@@ -224,8 +256,8 @@ export function AddNotes({ courseId, unitId, unitTitle, onDone, onAdded }: { cou
   );
 }
 
-/** "Use a different file", or the first one for a part left empty. */
-export function ChangePart({ courseId, noteId, part, isNew, onClose }: { courseId: string; noteId: string; part: PartName; isNew: boolean; onClose: () => void }) {
+/** "Use a different file", or the first one for a part left empty. `opensNow`: who gets it as soon as it's added. */
+export function ChangePart({ courseId, noteId, part, isNew, opensNow, onClose }: { courseId: string; noteId: string; part: PartName; isNew: boolean; opensNow: string; onClose: () => void }) {
   const [slot, setSlot] = useState<Slot>(EMPTY);
   const [error, setError] = useState<string | null>(null);
   const [pending, start] = useTransition();
@@ -256,6 +288,7 @@ export function ChangePart({ courseId, noteId, part, isNew, onClose }: { courseI
       }
     >
       <PartField part={part} slot={slot} onSlot={(change) => (setError(null), setSlot(change))} openFirst />
+      {opensNow && <p className="mt-1 text-sm">{opensNow}</p>}
       {error && (
         <Message kind="bad" role="alert">
           <p>{error}</p>

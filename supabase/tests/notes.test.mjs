@@ -1,7 +1,7 @@
 // Notes from a teacher's own files (docs/notes-design.md;
-// docs/review/own-notes.md): slides, a student page and a finished page. What
-// matters most is what a student may NOT read: the slides ever, the finished
-// page before it's given to their period, and anything while the notes or
+// docs/review/own-notes.md): slides, a handout, an answer key and videos. What
+// matters most is what a student may NOT read: the slides ever, the answer
+// key before it's given to their period, and anything while the notes or
 // their unit are hidden. Every student and observer check runs as that person,
 // for Google files and stored files alike.
 import test, { after, before } from 'node:test';
@@ -87,7 +87,7 @@ test('hidden notes: no student, observer or other teacher reads a part or opens 
   }
 });
 
-test('shown: students get the student page only; the finished page once their own period has it; the slides never', async () => {
+test('shown: students get the handout only; the answer key once their own period has it; the slides never', async () => {
   const x = await setup();
   for (const id of [x.notes, x.stored]) await show(x.t, id);
   for (const who of [x.ana, x.ben]) {
@@ -111,7 +111,7 @@ test('shown: students get the student page only; the finished page once their ow
   assert.equal(await opens(x.ana, x.files.finished), false);
 });
 
-test('a given finished page closes when the notes or their unit are hidden', async () => {
+test('a given answer key closes when the notes or their unit are hidden', async () => {
   const x = await setup();
   await give(x.t, x.stored, [x.p1, x.p2]);
   assert.equal((await s.owner('select visible from public.unit_notes where id = $1', [x.stored]))[0].visible, true, 'giving it shows the notes');
@@ -123,7 +123,7 @@ test('a given finished page closes when the notes or their unit are hidden', asy
   assert.deepEqual([await parts(x.ana, x.stored), await opens(x.ana, x.files.finished), await opens(x.anaObserver, x.files.finished)], [[], false, false]);
 });
 
-test('a student who leaves the period loses the finished page', async () => {
+test('a student who leaves the period loses the answer key', async () => {
   const x = await setup();
   await give(x.t, x.stored, [x.p1]);
   await call(x.t, 'remove_student($1, $2)', [x.p1, x.ana]);
@@ -161,7 +161,7 @@ test('only checked Google ids and the teacher\'s own files are kept; notes need 
   await rejects(make({ student: { file_id: theirs.id } }), '22023', /isn't one of yours/);
 });
 
-test('changing a part: another file, none, a check\'s result; taking the finished page out takes it back from everyone', async () => {
+test('changing a part: another file, none, a check\'s result; taking the answer key out takes it back from everyone', async () => {
   const x = await setup();
   await give(x.t, x.stored, [x.p1]);
   const next = await storedFile(x.t, 'Key 2.pdf');
@@ -171,9 +171,9 @@ test('changing a part: another file, none, a check\'s result; taking the finishe
   await call(x.t, 'forget_content_file($1)', [x.files.finished.id]);
   await call(x.t, "save_notes_part($1, 'finished', null)", [x.stored]);
   await call(x.t, "save_notes_part($1, 'finished', $2::jsonb)", [x.stored, JSON.stringify(KEY)]);
-  assert.deepEqual(await parts(x.ana, x.stored), ['student'], 'a new finished page isn\'t given by itself');
+  assert.deepEqual(await parts(x.ana, x.stored), ['student'], 'a new answer key isn\'t given by itself');
   await call(x.t, "save_notes_part($1, 'finished', null)", [x.stored]);
-  await rejects(give(x.t, x.stored, [x.p1]), '22023', /finished page first/);
+  await rejects(give(x.t, x.stored, [x.p1]), '22023', /answer key first/);
   await call(x.t, "save_notes_part($1, 'slides', null)", [x.stored]);
   await rejects(call(x.t, "save_notes_part($1, 'student', null)", [x.stored]), '22023', /at least one file/);
   // A check's result is kept only for the file that was checked.
@@ -227,7 +227,7 @@ test('co-teachers: one with a period gives it there and nowhere else; a helper r
   assert.equal(await opens(x.t, file), true);
 });
 
-test('a copied class has the same files, hidden outside a unit, and nobody has the finished page yet; undo takes them back', async () => {
+test('a copied class has the same files, hidden outside a unit, and nobody has the answer key yet; undo takes them back', async () => {
   const x = await setup();
   await give(x.t, x.stored, [x.p1]);
   const now = await createCourse(s, x.t, 'Biology', ['P1'], '2027-28');
@@ -269,4 +269,98 @@ test('the Overview\'s study list has notes a student can open, never ones with n
   const [ana, ben] = [await study(x.ana), await study(x.ben)];
   assert.ok(ana.includes(x.notes) && ana.includes(onlyKey) && !ana.includes(slides));
   assert.ok(ben.includes(x.notes) && !ben.includes(onlyKey));
+});
+
+const VIDEO = { provider: 'drive', video_id: 'madeUpRecording01', start_seconds: null, sharing: 'open', school: false, title: 'Walking through the slides', comes_with: 'student' };
+const YOUTUBE = { ...VIDEO, provider: 'youtube', video_id: 'dQw4w9WgXcQ', start_seconds: 90, title: 'The answers', comes_with: 'finished' };
+const video = (uid, note, v, id = null) => call(uid, 'save_notes_video($1, $2, $3::jsonb)', [note, id, JSON.stringify(v)]);
+/** The titles of the videos someone can read, in order. */
+const videos = async (uid, id) => (await s.as(uid, 'select title from public.note_videos where note_id = $1 order by position', [id])).map((r) => r.title);
+
+test('videos: each opens with the handout or with the answer key, for students and observers alike', async () => {
+  const x = await setup();
+  await video(x.t, x.notes, VIDEO);
+  await video(x.t, x.notes, YOUTUBE);
+  for (const who of [x.ana, x.anaObserver, x.outsider, x.t2]) assert.deepEqual(await videos(who, x.notes), [], 'hidden');
+  await show(x.t, x.notes);
+  for (const who of [x.ana, x.ben]) assert.deepEqual(await videos(who, x.notes), [VIDEO.title]);
+  await give(x.t, x.notes, [x.p1]);
+  assert.deepEqual([await videos(x.ana, x.notes), await videos(x.ben, x.notes), await videos(x.outsider, x.notes), await videos(x.t2, x.notes)], [[VIDEO.title, YOUTUBE.title], [VIDEO.title], [], []]);
+  const read = async (who, student) => (await call(who, "family_reading($1, $2, 'notes', $3)", [student, x.c.courseId, x.notes])).videos.map((v) => v.title);
+  assert.deepEqual([await read(x.anaObserver, x.ana), await read(x.benObserver, x.ben)], [[VIDEO.title, YOUTUBE.title], [VIDEO.title]]);
+  await show(x.t, x.notes, false);
+  assert.deepEqual([await videos(x.ana, x.notes), await videos(x.anaObserver, x.notes)], [[], []]);
+});
+
+test('videos: added, changed, put in order, removed; only checked ids from four sites', async () => {
+  const x = await setup();
+  const a = await video(x.t, x.notes, VIDEO);
+  const b = await video(x.t, x.notes, YOUTUBE);
+  const c = await video(x.t, x.notes, { ...VIDEO, title: ' Extra ' });
+  await call(x.t, 'order_notes_videos($1, $2::uuid[])', [x.notes, [c, a]]);
+  assert.deepEqual(await videos(x.t, x.notes), ['Extra', VIDEO.title, YOUTUBE.title], 'one left out goes last');
+  await video(x.t, x.notes, { comes_with: 'finished' }, c);
+  await video(x.t, x.notes, { title: 'More', provider: 'vimeo', video_id: '76979871:abc123', start_seconds: null, sharing: 'unknown' }, c);
+  await call(x.t, 'save_notes_video_sharing($1, $2, $3, $4, true)', [x.notes, c, 'anotherVideo1', 'closed']);
+  assert.deepEqual(await s.owner('select title, provider, comes_with, sharing, school from public.note_videos where id = $1', [c]), [{ title: 'More', provider: 'vimeo', comes_with: 'finished', sharing: 'unknown', school: false }]);
+  await call(x.t, 'save_notes_video_sharing($1, $2, $3, $4, null)', [x.notes, c, '76979871:abc123', 'open']);
+  assert.equal((await s.owner('select sharing from public.note_videos where id = $1', [c]))[0].sharing, 'open');
+  for (const bad of [{ video_id: 'https://youtu.be/dQw4w9WgXcQ' }, { provider: 'docs' }, { provider: 'youtube', video_id: 'short' }, { title: ' ' }, { title: null }, { comes_with: 'slides' }]) {
+    await rejects(video(x.t, x.notes, { ...VIDEO, ...bad }), '22023', /needs a title, and a link/);
+  }
+  await rejects(video(x.t, x.stored, { title: 'Mine' }, a), '22023', /isn't in these notes/);
+  await call(x.t, 'remove_notes_video($1, $2)', [x.notes, b]);
+  assert.deepEqual(await videos(x.t, x.notes), ['More', VIDEO.title]);
+});
+
+test('videos: notes can be only videos; the answer key is given for them too, and gone from everyone once nothing comes with it', async () => {
+  const x = await setup();
+  const id = await newNotes(x.t, x.c.courseId, x.unit, { slides: SLIDES }, 'Videos only');
+  const answers = await video(x.t, id, YOUTUBE);
+  await call(x.t, "save_notes_part($1, 'slides', null)", [id]);
+  await rejects(call(x.t, 'remove_notes_video($1, $2)', [id, answers]), '22023', /at least one file or video/);
+  await give(x.t, id, [x.p1]);
+  const listed = async (who) => JSON.stringify(await call(who, 'my_class_overview($1)', [x.c.courseId])).includes(id);
+  await call(x.t, 'set_current_unit($1, $2)', [x.c.courseId, x.unit]);
+  assert.deepEqual([await listed(x.ana), await listed(x.ben)], [true, false]);
+  // Its one video now comes with the handout: everyone has it, and no period has an answer key.
+  await video(x.t, id, { comes_with: 'student' }, answers);
+  assert.deepEqual([await listed(x.ana), await listed(x.ben)], [true, true]);
+  assert.deepEqual(await s.owner('select 1 from public.note_gives where note_id = $1', [id]), []);
+  await rejects(give(x.t, id, [x.p1]), '22023', /answer key first/);
+  // Taking out the file leaves a given video given.
+  await video(x.t, x.notes, YOUTUBE);
+  await give(x.t, x.notes, [x.p1]);
+  await call(x.t, "save_notes_part($1, 'finished', null)", [x.notes]);
+  assert.deepEqual([await videos(x.ana, x.notes), await videos(x.ben, x.notes)], [[YOUTUBE.title], []]);
+});
+
+test('videos: only the class\'s teachers change them, only through the functions, never in a past class; a copy has them', async () => {
+  const x = await setup();
+  const a = await video(x.t, x.notes, VIDEO);
+  await give(x.t, x.notes, [x.p1]);
+  const co = await createTeacher(s, admin);
+  await call(x.t, "add_class_teacher($1, $2, 'co_teacher', null, null, true)", [x.c.courseId, co]);
+  const theirs = await video(co, x.notes, YOUTUBE);
+  await video(co, x.notes, { title: VIDEO.title }, a);
+  await call(co, 'order_notes_videos($1, $2::uuid[])', [x.notes, [a, theirs]]);
+  assert.deepEqual(await videos(co, x.notes), [VIDEO.title, YOUTUBE.title]);
+  assert.deepEqual(await videos(x.t, x.notes), [VIDEO.title, YOUTUBE.title]);
+  for (const who of [x.ana, x.t2]) {
+    await rejects(video(who, x.notes, VIDEO), '42501');
+    await rejects(video(who, x.notes, { title: 'Mine' }, a), '42501');
+    await rejects(call(who, 'remove_notes_video($1, $2)', [x.notes, a]), '42501');
+    await rejects(call(who, 'order_notes_videos($1, $2::uuid[])', [x.notes, [a]]), '42501');
+    await rejects(call(who, "save_notes_video_sharing($1, $2, $3, 'open', true)", [x.notes, a, VIDEO.video_id]), '42501');
+  }
+  await rejects(s.as(x.t, 'update public.note_videos set title = $2 where id = $1', [a, 'Mine']), '42501');
+  const now = await createCourse(s, x.t, 'Biology', ['P1'], '2027-28');
+  await call(x.t, 'copy_class($1, $2, null, true)', [x.c.courseId, now.courseId]);
+  const [copy] = await s.owner("select n.id from public.unit_notes n join public.activities a on a.note_id = n.id where a.course_id = $1 and n.title = 'Cells'", [now.courseId]);
+  assert.deepEqual(await s.owner('select title, video_id, start_seconds, comes_with from public.note_videos where note_id = $1 order by position', [copy.id]),
+    [VIDEO, YOUTUBE].map((v) => ({ title: v.title, video_id: v.video_id, start_seconds: v.start_seconds, comes_with: v.comes_with })));
+  await s.owner('update public.courses set closed_at = now() where id = $1', [x.c.courseId]);
+  await rejects(video(x.t, x.notes, VIDEO), '55000');
+  await rejects(call(x.t, 'remove_notes_video($1, $2)', [x.notes, a]), '55000');
+  await s.owner('update public.courses set closed_at = null where id = $1', [x.c.courseId]);
 });

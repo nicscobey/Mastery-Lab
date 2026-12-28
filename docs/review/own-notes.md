@@ -8,27 +8,36 @@ the drawings and building it on Dec 28; that isn't a yes to go live.
 
 1. **"+ New → Notes" goes straight to your own files.** The drawing's first screen offered three ways to
    start. Only one works yet, so there's nothing to choose.
-2. **The student page goes to every period at once**, with the same eye as other things to read. The
-   drawing had "Only some periods" and "On a date". Only the finished page is by period. This is the
+2. **The handout goes to every period at once**, with the same eye as other things to read. The
+   drawing had "Only some periods" and "On a date". Only the answer key is by period. This is the
    main difference from the drawings, and can be added if Nic misses it.
-3. **Giving the finished page to a period also shows hidden notes**, and the pop-up says so first.
+3. **Giving the answer key to a period also shows hidden notes**, and the pop-up says so first.
 4. **Observers see what their student sees**, without "Make my own copy".
 5. **Students get no link to the slides.** Sharing them is one more thing to decide, and nobody asked.
 6. **Notes aren't graded and have no due date.** A page to hand in is a hand-in.
 7. **The school box is the teacher's word.** We can't check a file shared only inside a school.
 8. **New resource's hint no longer says "notes"**, so there's one place to look.
 
+9. **Videos are added on the notes' own page**, not in the "New notes" pop-up, so that pop-up stays short.
+10. **A video's row has buttons** (Change title or link, Take out) where the drawing had a "⋯" menu, to
+    match the cards above it.
+11. **An answer key and the videos that come with it are given together**, not one by one.
+
 ## Hand test
 
 1. In a class, open Units, a unit, "+ Add to unit", then Notes. Paste a private Slides link. It says
    that's fine.
-2. Paste a private Doc as the student page. Follow the three steps, then press Check again.
-3. Upload a PDF as the finished page, name the notes, and add them.
+2. Paste a private Doc as the handout. Follow the three steps, then press Check again.
+3. Upload a PDF as the answer key, name the notes, and add them.
 4. Press Present on the row. The slides open full screen in Google.
-5. Close that tab. Pick one period in the pop-up and give it the finished page.
-6. As a student in that period, open the notes. Both pages are there. Make your own copy.
-7. As a student in another period, only the student page is there.
-8. On a school computer, signed in to a school Google account, open the student page and "Download to
+5. Close that tab. Pick one period in the pop-up and give it the answer key.
+6. As a student in that period, open the notes. The handout and the answer key are there. Make your own copy.
+7. As a student in another period, only the handout is there.
+8. On a school computer, signed in to a school Google account, open the handout and "Download to
    print".
 9. In Safari, do step 6 again.
-10. As the teacher, take the finished page back, then remove the notes. The files are still in Drive.
+10. As the teacher, take the answer key back, then remove the notes. The files are still in Drive.
+11. Before removing them: press "+ Add a video" and paste a link from Google Drive, then an unlisted
+    YouTube one. Each says whether students can watch it. YouTube fills in the title.
+12. Set one to "With the answer key". As a student without the answer key, only the other is listed.
+    Both play on the page.

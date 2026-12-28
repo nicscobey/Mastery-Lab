@@ -133,7 +133,7 @@ export const resourcePath = (courseId: string, resourceId: string) => `/classes/
 export const studentResourcePath = (resourceId: string) => `/resources/${resourceId}`;
 // Notes (a `unit_notes` row with its `note_parts`: docs/notes-design.md).
 export const notesPath = (courseId: string, noteId: string) => `/classes/${courseId}/notes/${noteId}`;
-/** The student's page for notes (any period of its class); `show` opens the finished page. */
+/** The student's page for notes (any period of its class); `show` opens the answer key. */
 export const studentNotesPath = (noteId: string, show?: "finished" | null) => withQuery(`/notes/${noteId}`, { show });
 // Hand-ins (a `hand_ins` row, placed in a class as an activity: docs/hand-in-grader-calendar-design.md).
 export const handInPath = (courseId: string, handInId: string, tab?: "instructions" | "settings" | "periods" | "results") =>

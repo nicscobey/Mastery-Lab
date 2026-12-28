@@ -22,7 +22,7 @@ export const metadata: Metadata = {
 /** A resource, file or notes from the class, for an observer: what their student can open, to read. */
 export default function FamilyReadingPage({ params, searchParams }: PageProps<"/family/[studentId]/classes/[courseId]/read/[kind]/[itemId]">) {
   return (
-    <main className="mx-auto max-w-5xl px-4 pb-8 sm:px-6 lg:px-10 lg:pb-10 print:max-w-none print:p-0">
+    <main className="mx-auto max-w-5xl has-data-wide:max-w-7xl px-4 pb-8 sm:px-6 lg:px-10 lg:pb-10 print:max-w-none print:p-0">
       <Suspense fallback={<PageSkeleton />}>
         {Promise.all([params, searchParams]).then(([p, { show }]) => (
           <Reading {...p} show={typeof show === "string" ? show : null} />
@@ -52,7 +52,7 @@ async function Reading({ studentId, courseId, kind, itemId, show }: { studentId:
         </div>
       </PageTop>
       {kind === "notes" ? (
-        <NotesReader title={r.title} pages={r.pages} show={show} hrefOf={(part) => `${familyReadPath(studentId, courseId, "notes", itemId)}${part === "finished" ? "?show=finished" : ""}`} />
+        <NotesReader title={r.title} pages={r.pages} videos={r.videos} show={show} hrefOf={(part) => `${familyReadPath(studentId, courseId, "notes", itemId)}${part === "finished" ? "?show=finished" : ""}`} />
       ) : kind === "file" ? (
         <FileView title={r.title} file={r.file ?? { mime: "", url: null, downloadUrl: null }} />
       ) : r.html.trim() ? (

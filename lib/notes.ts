@@ -1,20 +1,24 @@
-import { embedPageUrl, embedSrc, readEmbed, type Embed, type EmbedProvider } from "@/lib/embeds";
+import { embedPageUrl, embedSrc, PROVIDER_LABELS, readEmbed, type Embed, type EmbedProvider } from "@/lib/embeds";
 
 // Notes made of files a teacher already has (docs/notes-design.md): slides, a
-// student page and a finished page, each a Google file or one uploaded here.
+// handout and an answer key, each a Google file or one uploaded here, and
+// videos by link.
 // Pure: used by the screens and the server, and unit-tested in
 // lib/test/notes.test.ts. A Google file is kept as its checked id, and every
 // address is built here from it, never from what someone pasted.
 
+/** On screen: Slides, Handout and Answer key (Nic, Dec 28, 2026). */
 export type PartName = "slides" | "student" | "finished";
 export const PARTS: { id: PartName; label: string; about: string }[] = [
   { id: "slides", label: "Slides", about: "What you show in class." },
-  { id: "student", label: "Student page", about: "The page with blanks." },
-  { id: "finished", label: "Finished page", about: "With the words filled in." },
+  { id: "student", label: "Handout", about: "What students get, such as a page with blanks." },
+  { id: "finished", label: "Answer key", about: "The handout with the words filled in." },
 ];
-/** "Slides, student page, finished page". */
-export function partList(parts: { part: PartName }[]): string {
-  const all = PARTS.filter((p) => parts.some((x) => x.part === p.id)).map((p) => p.label.toLowerCase()).join(", ");
+/** "1 video", "3 videos". */
+export const videoCount = (n: number) => `${n} video${n === 1 ? "" : "s"}`;
+/** "Slides, handout, answer key, 2 videos". */
+export function partList(parts: { part: PartName }[], videos = 0): string {
+  const all = [...PARTS.filter((p) => parts.some((x) => x.part === p.id)).map((p) => p.label.toLowerCase()), ...(videos ? [videoCount(videos)] : [])].join(", ");
   return all.charAt(0).toUpperCase() + all.slice(1);
 }
 
@@ -52,13 +56,68 @@ export const toPart = (r: NotePartRow): NotesPart => ({
 });
 export const toParts = (rows: NotePartRow[] | null | undefined): NotesPart[] => PARTS.flatMap((p) => (rows ?? []).filter((r) => r.part === p.id).map(toPart));
 
+export type VideoRef = { provider: Extract<EmbedProvider, "youtube" | "vimeo" | "loom" | "drive">; id: string; start: number | null };
+export type NotesVideo = {
+  id: string;
+  title: string;
+  video: VideoRef;
+  /** The part it opens with: the handout at once, the answer key once a period has it. */
+  comesWith: "student" | "finished";
+  sharing: Sharing;
+  school: boolean;
+};
+export const COMES_WITH: { id: NotesVideo["comesWith"]; label: string; says: string }[] = [
+  { id: "student", label: "With the handout", says: "As soon as the notes are shown." },
+  { id: "finished", label: "With the answer key", says: "For a video that gives the answers. It opens when you give a period the answer key." },
+];
+export const VIDEO_TITLE_MAX = 200;
+
+/** The videos' rows in the database. */
+export const NOTE_VIDEOS = "note_videos(id, position, title, provider, video_id, start_seconds, comes_with, sharing, school)";
+export type NoteVideoRow = {
+  id: string;
+  position?: number;
+  title: string;
+  provider: VideoRef["provider"];
+  video_id: string;
+  start_seconds: number | null;
+  comes_with: NotesVideo["comesWith"];
+  sharing: Sharing;
+  school: boolean;
+};
+export const toVideos = (rows: NoteVideoRow[] | null | undefined): NotesVideo[] =>
+  [...(rows ?? [])]
+    .sort((a, b) => (a.position ?? 0) - (b.position ?? 0))
+    .map((r) => ({ id: r.id, title: r.title, video: { provider: r.provider, id: r.video_id, start: r.start_seconds }, comesWith: r.comes_with, sharing: r.sharing, school: r.school }));
+
+export const videoSite = (v: Pick<VideoRef, "provider">) => PROVIDER_LABELS[v.provider];
+const videoEmbed = (v: VideoRef): Embed => ({ provider: v.provider, id: v.id, title: "", aspect: "16:9", start: v.start, end: null });
+/** To play it on the page. */
+export const playUrl = (v: VideoRef) => embedSrc(videoEmbed(v));
+/** On its own site, in a new tab. */
+export const watchUrl = (v: VideoRef) => embedPageUrl(videoEmbed(v))!;
+
+const FOLDER = /\/folders\/|\/drive\/u?\/?\d*\/?(my-drive|shared-with-me)/i;
+const isVideoSite = (p: EmbedProvider): p is VideoRef["provider"] => p === "youtube" || p === "vimeo" || p === "loom" || p === "drive";
+
+/** The video a pasted link points at, or what's wrong with it in plain words. */
+export function readVideoLink(text: string): { video: VideoRef } | { error: string } {
+  const t = text.trim();
+  if (!t) return { error: "Paste a link to the video." };
+  if (FOLDER.test(t)) return { error: "That link goes to a folder. Open the video itself, and copy its link." };
+  const r = readEmbed(t);
+  if (r.kind === "embed" && isVideoSite(r.embed.provider)) return { video: { provider: r.embed.provider, id: r.embed.id, start: r.embed.start } };
+  if (r.kind === "none") return { error: r.error };
+  return { error: "That isn’t a link to a video. Use one from Google Drive, YouTube, Vimeo or Loom." };
+}
+
 const NOT_GOOGLE = "That isn’t a link to a Google Doc, Google Slides or a file in Google Drive. Upload the file instead.";
 
 /** The Google file a pasted link points at, or what's wrong with it in plain words. */
 export function readGoogleLink(text: string): { google: GoogleFile } | { error: string } {
   const t = text.trim();
   if (!t) return { error: "Paste the link from Google Drive." };
-  if (/\/folders\/|\/drive\/u?\/?\d*\/?(my-drive|shared-with-me)/i.test(t)) return { error: "That link goes to a folder. Open the file itself, and copy its link." };
+  if (FOLDER.test(t)) return { error: "That link goes to a folder. Open the file itself, and copy its link." };
   const r = readEmbed(t);
   if (r.kind !== "embed") return { error: NOT_GOOGLE };
   const { provider, id } = r.embed;
@@ -105,6 +164,16 @@ export function sharingFrom(status: number, location: string | null): Sharing {
   return "unknown";
 }
 
+/** The site that says whether anyone can watch a video, and its title. Google Drive is asked like any Google file. */
+const OEMBED = { youtube: "https://www.youtube.com/oembed?format=json&url=", vimeo: "https://vimeo.com/api/oembed.json?url=", loom: "https://www.loom.com/v1/oembed?format=json&url=" };
+export const videoCheckUrl = (v: VideoRef) => (v.provider === "drive" ? null : `${OEMBED[v.provider]}${encodeURIComponent(watchUrl({ ...v, start: null }))}`);
+/** What that site's answer says: 401 and 403 for private, or not allowed on other sites. */
+export function videoSharingFrom(status: number): Sharing {
+  if (status === 200) return "open";
+  if (status === 401 || status === 403) return "closed";
+  return status === 400 || status === 404 || status === 410 ? "missing" : "unknown";
+}
+
 /** What to say under a part. `fix`: students can't open it, and the steps that fix it help. */
 export function partStatus(p: Pick<NotesPart, "part" | "google" | "file" | "sharing" | "school">): { kind: "good" | "warn"; text: string; fix: boolean } {
   const good = (text: string) => ({ kind: "good" as const, text, fix: false });
@@ -134,13 +203,42 @@ export function periodNames(labels: string[]): string {
   return sorted.length > 1 && numbers.every(Boolean) ? `Periods ${and(numbers as string[])}` : and(sorted);
 }
 
-/** "Periods 2 and 3 have the finished page"; "" when none do. */
+/** "Periods 2 and 3 have the answer key"; "" when none do. */
 export function givenWords(given: string[], periods: { id: string; label: string }[]): string {
   const have = periods.filter((p) => given.includes(p.id));
   if (have.length === 0) return "";
-  if (have.length === periods.length && periods.length > 1) return "Every period has the finished page";
-  return `${periodNames(have.map((p) => p.label))} ${have.length === 1 ? "has" : "have"} the finished page`;
+  if (have.length === periods.length && periods.length > 1) return "Every period has the answer key";
+  return `${periodNames(have.map((p) => p.label))} ${have.length === 1 ? "has" : "have"} the answer key`;
 }
+
+/** What to say under a video, as `partStatus` does. `given`: some period has the answer key. */
+export function videoStatus(v: Pick<NotesVideo, "video" | "comesWith" | "sharing" | "school">, given = false): { kind: "good" | "warn"; text: string; fix: boolean } {
+  const drive = v.video.provider === "drive";
+  const site = videoSite(v.video);
+  if (v.sharing === "open") return { kind: "good", text: v.comesWith === "student" ? "Students can watch this." : given ? "Periods with the answer key can watch this." : "Ready. Students can’t watch it until you give them the answer key.", fix: false };
+  if (v.school && v.sharing !== "missing") return { kind: "good", text: "Shared with everyone at your school, you said. Try it with a student.", fix: false };
+  const text = {
+    missing: `${site} can’t find this video. It may be private or deleted.`,
+    closed: drive ? "Students can’t watch this yet. It isn’t shared in Google." : `Students can’t watch this yet. It’s private, or its owner doesn’t let it play on other sites.`,
+    unknown: `${site} didn’t answer, so we don’t know if students can watch this. Check again.`,
+  }[v.sharing];
+  return { kind: "warn", text, fix: true };
+}
+/** It won't play for students. */
+export const videoStuck = (v: Pick<NotesVideo, "sharing" | "school">) => v.sharing === "missing" || (v.sharing === "closed" && !v.school);
+
+/** The steps that let students watch it, on its own site. */
+export const VIDEO_STEPS: Record<VideoRef["provider"], string[]> = {
+  drive: ["Open it and press Share.", "Under General access, pick Anyone with the link."],
+  youtube: ["Open the video in YouTube Studio.", "Set Visibility to Unlisted. Only people with the link can find it.", "Under Show more, tick Allow embedding."],
+  vimeo: ["Open the video’s privacy settings.", "Let anyone with the link watch it, and let it be embedded anywhere."],
+  loom: ["Open the video and press Share.", "Let anyone with the link watch it."],
+};
+
+/** Something only periods with the answer key can open. */
+export const hasAnswers = (parts: { part: PartName }[], videos: Pick<NotesVideo, "comesWith">[]) => parts.some((p) => p.part === "finished") || videos.some((v) => v.comesWith === "finished");
+/** Something a student can open, now or once it's given. */
+export const forStudents = (parts: { part: PartName }[], videos: unknown[]) => videos.length > 0 || parts.some((p) => p.part !== "slides");
 
 /** What the slides are opened with: Google, or the uploaded file through its own address. */
 export const notesFilePath = (noteId: string, part: PartName) => `/notes/${noteId}/${part}`;

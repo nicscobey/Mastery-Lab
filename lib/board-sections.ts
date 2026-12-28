@@ -4,7 +4,7 @@ import type { ClassActivity, ClassContent, ClassHandIn, ClassLab, ClassNote, Cla
 import { dueSummary, periodsLabel, readiness, sharedWithLabel, unitStates, unitSummary } from "@/lib/class-units";
 import { getLab, labSourceLine } from "@/lib/labs/registry";
 import { handInPath, labActivityPath, newPracticePath, newSkillPath, notesPath, practicePath, resourcePath, skillPath, testPath, videoPath } from "@/lib/paths";
-import { givenWords, partList, presentHref, studentsStuck } from "@/lib/notes";
+import { forStudents, givenWords, hasAnswers, partList, presentHref, studentsStuck, videoStuck } from "@/lib/notes";
 import { fileKindText, fileSizeText } from "@/lib/rich-render";
 import { questionsLabel } from "@/lib/test-rules";
 import { siteName, unitFilePath } from "@/lib/unit-links";
@@ -162,7 +162,7 @@ export function boardSections(content: ClassContent, now: Date, toGrade: Record<
           ? `${fileKindText(n.file.mime)} · ${fileSizeText(n.file.bytes)}`
           : "The file can't be read. Remove this and add it again."
         : n.kind === "notes"
-          ? [givenWords(n.given, livePeriods) || partList(n.parts), n.parts.some(studentsStuck) && "Students can’t open a page in it yet"].filter(Boolean).join(" · ")
+          ? [givenWords(n.given, livePeriods) || partList(n.parts, n.videos.length), (n.parts.some(studentsStuck) || n.videos.some(videoStuck)) && "Students can’t open something in it yet"].filter(Boolean).join(" · ")
           : "";
   const toNote = (n: ClassNote) => ({
     activityId: n.activityId,
@@ -178,8 +178,8 @@ export function boardSections(content: ClassContent, now: Date, toGrade: Record<
     shownTo: [],
     immediate: true,
     // Slides are only for the teacher: with nothing else, students would open an empty page.
-    blocked: n.kind === "notes" && !n.parts.some((p) => p.part !== "slides") ? [{ text: "There’s no page for students in it yet.", href: notesPath(course.id, n.noteId), fix: "Add one" }] : [],
-    ...(n.kind === "notes" && { notes: { present: presentHref(n.noteId, n.parts), finished: n.parts.some((p) => p.part === "finished"), given: n.given } }),
+    blocked: n.kind === "notes" && !forStudents(n.parts, n.videos) ? [{ text: "There’s nothing for students in it yet.", href: notesPath(course.id, n.noteId), fix: "Add a handout" }] : [],
+    ...(n.kind === "notes" && { notes: { present: presentHref(n.noteId, n.parts), answers: hasAnswers(n.parts, n.videos), given: n.given } }),
     due: null,
     searchText: n.kind === "text" ? n.text : n.kind === "link" ? (n.url ?? undefined) : n.kind === "file" ? n.file?.name : undefined,
     note: { noteId: n.noteId, html: n.html, startsOn: n.startsOn, endsOn: n.endsOn, url: n.url },

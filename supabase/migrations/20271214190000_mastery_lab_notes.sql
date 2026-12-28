@@ -1,5 +1,5 @@
--- Notes: a class's slides, the page students fill in, and the finished page,
--- from files a teacher already has (docs/notes-design.md; docs/review/own-notes.md).
+-- Notes: a class's slides, handout, answer key and videos, from files and
+-- recordings a teacher already has (docs/notes-design.md; docs/review/own-notes.md).
 --
 -- One more kind of unit entry, kept with headings, text, links and files in
 -- `unit_notes` (an `activities` row of kind 'notes' in the unit's one ordered
@@ -7,14 +7,17 @@
 -- they do for a link. Its files are in `note_parts`, up to one of each:
 --
 -- - slides: what the teacher shows in class. Only the class's teachers read it.
--- - student: the page students get, once the notes and their unit are shown.
--- - finished: the page filled in. A student reads it only once it's been given
+-- - student (the handout): what students get, once the notes and their unit are shown.
+-- - finished (the answer key): the handout filled in. A student reads it only once it's been given
 --   to their period (`note_gives`), and only while the notes are shown.
 --
 -- A part is a Google file, kept as its provider and checked id (never a web
 -- address), or one of the teacher's stored files. A stored file counts as a
 -- use of its own kind for each part ('note_slides', 'note_student',
 -- 'note_finished'), so opening the file follows the same rule as the part.
+--
+-- Its videos are in `note_videos`: any number, by link only (nothing is stored
+-- here), each coming with the handout or with the answer key, and read as that is.
 --
 -- Nothing existing changes, and nothing here touches scores or attempts. The
 -- functions that already know about entries are changed where they stand, from
@@ -77,7 +80,31 @@ create table public.note_parts (
 );
 create index note_parts_file_idx on public.note_parts (file_id) where file_id is not null;
 
--- The periods that have the finished page.
+-- Recordings, in the teacher's order: a provider and its checked id, never a web address.
+create table public.note_videos (
+  id         uuid primary key default gen_random_uuid(),
+  note_id    uuid not null references public.unit_notes (id) on delete cascade,
+  teacher_id uuid not null references public.profiles (id) on delete restrict,
+  position   integer not null,
+  title      text not null check (char_length(btrim(title)) between 1 and 200),
+  provider   text not null,
+  video_id   text not null,
+  start_seconds integer check (start_seconds between 0 and 86400),
+  -- The part whose rule it follows.
+  comes_with text not null check (comes_with in ('student', 'finished')),
+  sharing    text not null check (sharing in ('open', 'closed', 'missing', 'unknown')),
+  school     boolean not null default false,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  constraint note_videos_source check (
+    (provider = 'youtube' and video_id ~ '^[A-Za-z0-9_-]{11}$')
+    or (provider = 'vimeo' and video_id ~ '^[0-9]{1,12}(:[0-9A-Za-z]{4,40})?$')
+    or (provider = 'loom' and video_id ~ '^[0-9a-f]{32}$')
+    or (provider = 'drive' and video_id ~ '^[A-Za-z0-9_-]{10,120}$'))
+);
+create index note_videos_note_idx on public.note_videos (note_id, position);
+
+-- The periods that have the answer key, and the videos that come with it.
 create table public.note_gives (
   note_id    uuid not null references public.unit_notes (id) on delete cascade,
   class_id   uuid not null references public.classes (id) on delete cascade,
@@ -103,7 +130,7 @@ as $$
                     and (n.teacher_id = (select auth.uid()) and not private.gave_away('note', n.id) or private.shares('note', n.id)));
 $$;
 
--- The finished page: its teachers; a student in a period that has it, or their observer, while the notes and their unit are shown.
+-- The answer key: its teachers; a student in a period that has it, or their observer, while the notes and their unit are shown.
 create function private.can_read_finished(p_note_id uuid)
 returns boolean
 language sql
@@ -126,6 +153,7 @@ $$;
 
 alter table public.note_parts enable row level security;
 alter table public.note_gives enable row level security;
+alter table public.note_videos enable row level security;
 
 create policy note_parts_select on public.note_parts for select to authenticated
   using (teacher_id = (select auth.uid())
@@ -137,6 +165,16 @@ create policy note_parts_shared on public.note_parts for select to authenticated
 create policy note_parts_moved on public.note_parts as restrictive for select to authenticated
   using (not (cardinality((select private.given_away_course_ids())) > 0 and private.gave_away('note', note_id)));
 
+create policy note_videos_select on public.note_videos for select to authenticated
+  using (teacher_id = (select auth.uid())
+         or (comes_with = 'student' and private.can_read_note(note_id))
+         or (comes_with = 'finished' and private.can_read_finished(note_id)));
+create policy note_videos_shared on public.note_videos for select to authenticated
+  using (teacher_id = any ((select private.shared_teacher_ids())::uuid[])
+         and exists (select 1 from public.activities x where x.note_id = note_videos.note_id and x.course_id = any ((select private.shared_course_ids())::uuid[])));
+create policy note_videos_moved on public.note_videos as restrictive for select to authenticated
+  using (not (cardinality((select private.given_away_course_ids())) > 0 and private.gave_away('note', note_id)));
+
 create policy note_gives_select on public.note_gives for select to authenticated
   using (teacher_id = (select auth.uid()));
 create policy note_gives_shared on public.note_gives for select to authenticated
@@ -144,8 +182,8 @@ create policy note_gives_shared on public.note_gives for select to authenticated
 create policy note_gives_moved on public.note_gives as restrictive for select to authenticated
   using (not (cardinality((select private.given_away_course_ids())) > 0 and private.gave_away('note', note_id)));
 
-revoke all on public.note_parts, public.note_gives from public, anon, authenticated, service_role;
-grant select on public.note_parts, public.note_gives to authenticated;
+revoke all on public.note_parts, public.note_gives, public.note_videos from public, anon, authenticated, service_role;
+grant select on public.note_parts, public.note_gives, public.note_videos to authenticated;
 
 -- A stored file is used by its part, and read as the part is.
 alter table public.content_file_uses drop constraint content_file_uses_item_kind_check;
@@ -202,14 +240,16 @@ select pg_temp.change('private.can_see_content_item(text, uuid)',
     when 'note_slides' then private.teaches_note(p_item_id)
     -- The hand-in's teacher,$n$);
 
--- A copied class's notes use the same files. Nobody has the finished page yet.
+-- A copied class's notes use the same files and videos. Nobody has the answer key yet.
 select pg_temp.change('private.copy_activity(uuid, uuid, uuid, uuid, integer)',
   $o$      from public.unit_notes x where x.id = a.note_id
     returning id into v_id;$o$,
   $n$      from public.unit_notes x where x.id = a.note_id
     returning id into v_id;
     insert into public.note_parts (note_id, part, teacher_id, provider, google_id, file_id, sharing, school)
-    select v_id, p.part, v_owner, p.provider, p.google_id, p.file_id, p.sharing, p.school from public.note_parts p where p.note_id = a.note_id;$n$);
+    select v_id, p.part, v_owner, p.provider, p.google_id, p.file_id, p.sharing, p.school from public.note_parts p where p.note_id = a.note_id;
+    insert into public.note_videos (note_id, teacher_id, position, title, provider, video_id, start_seconds, comes_with, sharing, school)
+    select v_id, v_owner, w.position, w.title, w.provider, w.video_id, w.start_seconds, w.comes_with, w.sharing, w.school from public.note_videos w where w.note_id = a.note_id;$n$);
 
 -- What students can study: notes with something in them for one of these periods.
 select pg_temp.change('private.unit_study(uuid, uuid[])',
@@ -219,9 +259,9 @@ select pg_temp.change('private.unit_study(uuid, uuid[])',
       select 'notes', n.id, n.title, null, a."position"
         from public.activities a join public.unit_notes n on n.id = a.note_id
        where a.unit_id = p_unit_id and a.kind = 'notes' and n.visible
-         and exists (select 1 from public.note_parts p
-                      where p.note_id = n.id
-                        and (p.part = 'student'
+         and exists (select 1 from (select p.part from public.note_parts p where p.note_id = n.id
+                                    union all select w.comes_with from public.note_videos w where w.note_id = n.id) p
+                      where (p.part = 'student'
                              or (p.part = 'finished' and exists (select 1 from public.note_gives g where g.note_id = n.id and g.class_id = any (p_class_ids)))))) x;$n$);
 
 -- An observer reads what their student can.
@@ -230,30 +270,64 @@ select pg_temp.change('public.family_reading(uuid, uuid, text, uuid)',
   end if;$o$,
   $n$n.visible and private.unit_shown(a.unit_id));
   elsif p_kind = 'notes' then
-    return (select jsonb_build_object('title', n.title, 'body_html', '', 'file_id', null, 'parts', x.parts)
+    return (select jsonb_build_object('title', n.title, 'body_html', '', 'file_id', null, 'parts', coalesce(x.parts, '[]'), 'videos', coalesce(v.videos, '[]'))
               from public.unit_notes n join public.activities a on a.note_id = n.id
+              cross join lateral (select exists (select 1 from public.note_gives g
+                                                  where g.note_id = n.id and g.class_id = any (private.family_periods(p_student_id, p_course_id))) as has) given
               cross join lateral (
                 select jsonb_agg(jsonb_build_object('part', p.part, 'provider', p.provider, 'google_id', p.google_id, 'file_id', p.file_id)) as parts
                   from public.note_parts p
-                 where p.note_id = n.id
-                   and (p.part = 'student'
-                        or (p.part = 'finished' and exists (select 1 from public.note_gives g
-                                                             where g.note_id = n.id and g.class_id = any (private.family_periods(p_student_id, p_course_id)))))) x
-             where n.id = p_id and n.kind = 'notes' and a.course_id = p_course_id and n.visible and private.unit_shown(a.unit_id) and x.parts is not null);
+                 where p.note_id = n.id and (p.part = 'student' or (p.part = 'finished' and given.has))) x
+              cross join lateral (
+                select jsonb_agg(jsonb_build_object('id', w.id, 'title', w.title, 'provider', w.provider, 'video_id', w.video_id, 'start_seconds', w.start_seconds,
+                                                    'comes_with', w.comes_with, 'sharing', w.sharing, 'school', w.school) order by w.position) as videos
+                  from public.note_videos w
+                 where w.note_id = n.id and (w.comes_with = 'student' or given.has)) v
+             where n.id = p_id and n.kind = 'notes' and a.course_id = p_course_id and n.visible and private.unit_shown(a.unit_id) and (x.parts is not null or v.videos is not null));
   end if;$n$);
 
 create trigger a_closed_class before insert or update or delete on public.note_parts
   for each row execute function private.tg_closed_class('note_id');
 create trigger a_closed_class before insert or update or delete on public.note_gives
   for each row execute function private.tg_closed_class('note_id');
+create trigger a_closed_class before insert or update or delete on public.note_videos
+  for each row execute function private.tg_closed_class('note_id');
 create trigger note_parts_file_use after insert or update of file_id or delete on public.note_parts
   for each row execute function private.tg_note_part_file_use();
 create trigger note_parts_immutable before update on public.note_parts
   for each row execute function private.tg_immutable_columns('note_id', 'part', 'teacher_id');
+create trigger note_videos_immutable before update on public.note_videos
+  for each row execute function private.tg_immutable_columns('id', 'note_id', 'teacher_id');
 
 -- ---------------------------------------------------------------------------
 -- 4. The teacher's changes
 -- ---------------------------------------------------------------------------
+
+create function private.has_answers(p_note_id uuid)
+returns boolean
+language sql
+stable
+set search_path = ''
+as $$
+  select exists (select 1 from public.note_parts p where p.note_id = p_note_id and p.part = 'finished')
+      or exists (select 1 from public.note_videos w where w.note_id = p_note_id and w.comes_with = 'finished');
+$$;
+
+-- Notes keep something in them; and once there's no answer key or video that comes with it, no period has it.
+create function private.check_notes_left(p_note_id uuid)
+returns void
+language plpgsql
+set search_path = ''
+as $$
+begin
+  if not exists (select 1 from public.note_parts p where p.note_id = p_note_id) and not exists (select 1 from public.note_videos w where w.note_id = p_note_id) then
+    raise exception 'mastery_lab: notes need at least one file or video. Remove the notes instead' using errcode = '22023';
+  end if;
+  if not private.has_answers(p_note_id) then
+    delete from public.note_gives g where g.note_id = p_note_id;
+  end if;
+end;
+$$;
 
 -- One part: {"provider", "google_id", "sharing", "school"} or {"file_id"}; null takes it out.
 create function private.set_note_part(p_note_id uuid, p_part text, p_source jsonb, p_uid uuid)
@@ -269,10 +343,6 @@ begin
   end if;
   if p_source is null or jsonb_typeof(p_source) = 'null' then
     delete from public.note_parts p where p.note_id = p_note_id and p.part = p_part;
-    -- A new finished page isn't given to anyone by itself.
-    if p_part = 'finished' then
-      delete from public.note_gives g where g.note_id = p_note_id;
-    end if;
     return;
   end if;
   if v_file is not null and not exists (select 1 from public.content_files f where f.id = v_file and f.teacher_id in (p_uid, (select auth.uid()))) then
@@ -361,9 +431,7 @@ declare
 begin
   perform private.lock_own_notes(p_note_id, v_uid);
   perform private.set_note_part(p_note_id, p_part, p_source, v_uid);
-  if not exists (select 1 from public.note_parts p where p.note_id = p_note_id) then
-    raise exception 'mastery_lab: notes need at least one file. Remove the notes instead' using errcode = '22023';
-  end if;
+  perform private.check_notes_left(p_note_id);
   update public.unit_notes n set updated_at = now() where n.id = p_note_id;
 end;
 $$;
@@ -385,8 +453,105 @@ begin
 end;
 $$;
 
--- Gives the finished page to these periods, or takes it back. Giving it shows
--- the notes too: a finished page students can't open hasn't been given.
+-- A new video (p_id null), or changes to one: any of {"title", "comes_with"},
+-- and its link as {"provider", "video_id", "start_seconds", "sharing", "school"}.
+create function public.save_notes_video(p_note_id uuid, p_id uuid, p_video jsonb)
+returns uuid
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_uid uuid := private.act_teacher('edit', jsonb_build_array(p_note_id, p_id, p_video));
+  v_id  uuid := p_id;
+begin
+  perform private.lock_own_notes(p_note_id, v_uid);
+  if p_id is null then
+    if (select count(*) from public.note_videos w where w.note_id = p_note_id) >= 100 then
+      raise exception 'mastery_lab: these notes have 100 videos, which is the most they can have' using errcode = '22023';
+    end if;
+    insert into public.note_videos (note_id, teacher_id, position, title, provider, video_id, start_seconds, comes_with, sharing, school)
+    values (p_note_id, v_uid, (select coalesce(max(w.position), 0) + 1 from public.note_videos w where w.note_id = p_note_id),
+            btrim(p_video ->> 'title'), p_video ->> 'provider', p_video ->> 'video_id', (p_video ->> 'start_seconds')::integer,
+            p_video ->> 'comes_with', p_video ->> 'sharing', coalesce((p_video ->> 'school')::boolean, false))
+    returning id into v_id;
+  else
+    update public.note_videos w
+       set title = coalesce(btrim(p_video ->> 'title'), w.title),
+           comes_with = coalesce(p_video ->> 'comes_with', w.comes_with),
+           provider = case when p_video ? 'video_id' then p_video ->> 'provider' else w.provider end,
+           video_id = case when p_video ? 'video_id' then p_video ->> 'video_id' else w.video_id end,
+           start_seconds = case when p_video ? 'video_id' then (p_video ->> 'start_seconds')::integer else w.start_seconds end,
+           sharing = case when p_video ? 'video_id' then p_video ->> 'sharing' else w.sharing end,
+           school = case when p_video ? 'video_id' then coalesce((p_video ->> 'school')::boolean, false) else w.school end,
+           updated_at = now()
+     where w.id = p_id and w.note_id = p_note_id;
+    if not found then
+      raise exception 'mastery_lab: that video isn''t in these notes any more. Reload the page' using errcode = '22023';
+    end if;
+  end if;
+  perform private.check_notes_left(p_note_id);
+  update public.unit_notes n set updated_at = now() where n.id = p_note_id;
+  return v_id;
+exception when check_violation or not_null_violation then
+  raise exception 'mastery_lab: a video needs a title, and a link from Google Drive, YouTube, Vimeo or Loom' using errcode = '22023';
+end;
+$$;
+
+create function public.remove_notes_video(p_note_id uuid, p_id uuid)
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_uid uuid := private.act_teacher('edit', jsonb_build_array(p_note_id, p_id));
+begin
+  perform private.lock_own_notes(p_note_id, v_uid);
+  delete from public.note_videos w where w.id = p_id and w.note_id = p_note_id;
+  perform private.check_notes_left(p_note_id);
+  update public.unit_notes n set updated_at = now() where n.id = p_note_id;
+end;
+$$;
+
+-- The videos in this order. One added meanwhile, so not in the list, goes last.
+create function public.order_notes_videos(p_note_id uuid, p_ids uuid[])
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_uid uuid := private.act_teacher('edit', jsonb_build_array(p_note_id, p_ids));
+begin
+  perform private.lock_own_notes(p_note_id, v_uid);
+  update public.note_videos w
+     set position = o.n
+    from (select x.id, row_number() over (order by array_position(p_ids, x.id) nulls last, x.position, x.created_at) as n
+            from public.note_videos x where x.note_id = p_note_id) o
+   where w.id = o.id and w.position <> o.n;
+end;
+$$;
+
+-- What a check of a video found, or the teacher's "everyone at my school can open it". Only if it's still that video.
+create function public.save_notes_video_sharing(p_note_id uuid, p_id uuid, p_video_id text, p_sharing text, p_school boolean)
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_uid uuid := private.act_teacher('edit', jsonb_build_array(p_note_id, p_id));
+begin
+  perform private.lock_own_notes(p_note_id, v_uid);
+  update public.note_videos w
+     set sharing = coalesce(p_sharing, w.sharing), school = coalesce(p_school, w.school)
+   where w.id = p_id and w.note_id = p_note_id and w.video_id = p_video_id;
+end;
+$$;
+
+-- Gives the answer key, and the videos that come with it, to these periods, or
+-- takes them back. Giving shows the notes too: what students can't open hasn't been given.
 create function public.give_finished_notes(p_note_id uuid, p_class_ids uuid[], p_given boolean)
 returns void
 language plpgsql
@@ -405,8 +570,8 @@ begin
     delete from public.note_gives g where g.note_id = p_note_id and g.class_id = any (p_class_ids);
     return;
   end if;
-  if not exists (select 1 from public.note_parts p where p.note_id = p_note_id and p.part = 'finished') then
-    raise exception 'mastery_lab: add a finished page first' using errcode = '22023';
+  if not private.has_answers(p_note_id) then
+    raise exception 'mastery_lab: add an answer key first' using errcode = '22023';
   end if;
   insert into public.note_gives (note_id, class_id, teacher_id)
   select p_note_id, x, v_uid from unnest(p_class_ids) x
@@ -421,6 +586,8 @@ $$;
 
 revoke all on function private.tg_note_part_file_use() from public, anon, authenticated, service_role;
 revoke all on function private.set_note_part(uuid, text, jsonb, uuid) from public, anon, authenticated, service_role;
+revoke all on function private.has_answers(uuid) from public, anon, authenticated, service_role;
+revoke all on function private.check_notes_left(uuid) from public, anon, authenticated, service_role;
 revoke all on function private.lock_own_notes(uuid, uuid) from public, anon, authenticated, service_role;
 revoke all on function private.teaches_note(uuid) from public, anon, authenticated, service_role;
 revoke all on function private.can_read_finished(uuid) from public, anon, authenticated, service_role;
@@ -431,8 +598,16 @@ revoke all on function public.rename_notes(uuid, text) from public, anon, authen
 revoke all on function public.save_notes_part(uuid, text, jsonb) from public, anon, authenticated, service_role;
 revoke all on function public.save_notes_sharing(uuid, text, text, text, boolean) from public, anon, authenticated, service_role;
 revoke all on function public.give_finished_notes(uuid, uuid[], boolean) from public, anon, authenticated, service_role;
+revoke all on function public.save_notes_video(uuid, uuid, jsonb) from public, anon, authenticated, service_role;
+revoke all on function public.remove_notes_video(uuid, uuid) from public, anon, authenticated, service_role;
+revoke all on function public.order_notes_videos(uuid, uuid[]) from public, anon, authenticated, service_role;
+revoke all on function public.save_notes_video_sharing(uuid, uuid, text, text, boolean) from public, anon, authenticated, service_role;
 grant execute on function public.new_notes(uuid, uuid, integer, text, jsonb) to authenticated;
 grant execute on function public.rename_notes(uuid, text) to authenticated;
 grant execute on function public.save_notes_part(uuid, text, jsonb) to authenticated;
 grant execute on function public.save_notes_sharing(uuid, text, text, text, boolean) to authenticated;
 grant execute on function public.give_finished_notes(uuid, uuid[], boolean) to authenticated;
+grant execute on function public.save_notes_video(uuid, uuid, jsonb) to authenticated;
+grant execute on function public.remove_notes_video(uuid, uuid) to authenticated;
+grant execute on function public.order_notes_videos(uuid, uuid[]) to authenticated;
+grant execute on function public.save_notes_video_sharing(uuid, uuid, text, text, boolean) to authenticated;

@@ -79,8 +79,8 @@ export type BoardActivity = {
   searchText?: string;
   /** A heading or text (U2), typed in place in the list; or a link or file (U3). */
   note?: { noteId: string; html: string; startsOn: string | null; endsOn: string | null; url?: string | null };
-  /** Notes: what Present opens, and which periods have the finished page. */
-  notes?: { present: string | null; finished: boolean; given: string[] };
+  /** Notes: what Present opens, and which periods have the answer key. */
+  notes?: { present: string | null; answers: boolean; given: string[] };
 };
 
 /** What "+ Add" can put in place in the list: headings and text (U2), links and files (U3). */
@@ -993,7 +993,7 @@ function ActivityRow(
             noteActions={
               notes
                 ? [
-                    ...(notes.finished ? [{ label: "Give the finished page…", onClick: () => setGiving(true) }] : []),
+                    ...(notes.answers ? [{ label: "Give the answer key…", onClick: () => setGiving(true) }] : []),
                     { label: "Remove notes", onClick: remove, danger: true },
                   ]
                 : item
@@ -1022,7 +1022,7 @@ function ActivityRow(
               {a.due.varies && <span className="block text-xs text-slate-500">dates vary</span>}
             </>
           ) : notes?.present ? (
-            <PresentButton href={notes.present} title={a.title} small onBack={notes.finished && notes.given.length < kit.periods.length ? () => setGiving(true) : undefined} />
+            <PresentButton href={notes.present} title={a.title} small onBack={notes.answers && notes.given.length < kit.periods.length ? () => setGiving(true) : undefined} />
           ) : null}
         </span>
         <MoveControls
@@ -1584,7 +1584,7 @@ function AddToUnit({ courseId, section, others, newPracticeHref, newSkillHref, o
         {button("heading", "Heading", "a title for part of the unit", () => onAddNote("heading"), "add-heading-here")}
         {button("text", "Text", "a short note in the list", () => onAddNote("text"), "add-text-here")}
         {group("Things to read or watch")}
-        {button("notes", "Notes here", "slides and a page students fill in", onAddNotes, "add-notes-here")}
+        {button("notes", "Notes here", "slides, a handout, an answer key, videos", onAddNotes, "add-notes-here")}
         <NewResourceItem courseId={courseId} unitId={section.id} label="New resource here" hint="a study guide, a how-to" />
         {button("file", "File", "a PDF, slides, a picture… students open", () => onAddNote("file"), "add-file-here")}
         {button("link", "Link", "a web page, opened in a new tab", () => onAddNote("link"), "add-link-here")}

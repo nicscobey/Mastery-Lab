@@ -9,12 +9,12 @@ import { useTransition } from "@/app/ui/use-transition";
 import { givenWords, periodNames } from "@/lib/notes";
 import { giveFinished } from "@/lib/notes-actions";
 
-// Presenting notes and giving out the finished page (docs/notes-design.md):
+// Presenting notes and giving out the answer key (docs/notes-design.md):
 // on the notes' own page and on their row in Units.
 
 /**
  * Opens the slides in a new tab. `onBack`: when the teacher comes back to this
- * tab, to ask who gets the finished page.
+ * tab, to ask who gets the answer key.
  */
 export function PresentButton({ href, title, small = false, onBack }: { href: string; title: string; small?: boolean; onBack?: () => void }) {
   const away = useRef(false);
@@ -61,7 +61,7 @@ export function PresentButton({ href, title, small = false, onBack }: { href: st
   );
 }
 
-/** "Give students the finished page?": a tick for each period that has it. */
+/** "Give students the answer key?": a tick for each period that has it. */
 export function GiveNotes({
   courseId,
   noteId,
@@ -93,14 +93,14 @@ export function GiveNotes({
       if (r.error) return setError(r.error);
       const after = [...given.filter((id) => !takeBack.includes(id)), ...give];
       toast({
-        message: `${givenWords(after, periods) || "No period has the finished page now"}.`,
+        message: `${givenWords(after, periods) || "No period has the answer key"} for “${title}”${after.length === 0 ? " now" : ""}.`,
         undo: () => giveFinished(courseId, noteId, { give: takeBack, takeBack: give }),
       });
       onClose();
     });
   return (
     <PopUp
-      title="Give students the finished page?"
+      title="Give students the answer key?"
       size="question"
       onClose={onClose}
       testId="give-notes"
@@ -115,7 +115,7 @@ export function GiveNotes({
         </>
       }
     >
-      <p>The periods you tick can open “{title}” with the words filled in.</p>
+      <p>The periods you tick can open the answer key for the notes “{title}”, and any video that comes with it.</p>
       <fieldset className="mt-3 divide-y divide-slate-200 rounded-lg border border-box">
         <legend className="sr-only">Periods</legend>
         {periods.map((p) => (
@@ -129,7 +129,7 @@ export function GiveNotes({
       </fieldset>
       {hidden && give.length > 0 && (
         <Message kind="info" className="mt-3" testId="give-notes-hidden">
-          <p>These notes are hidden now. This also shows them to students: every period gets the student page.</p>
+          <p>These notes are hidden now. This also shows them to students: every period can open the handout, and any video that comes with it.</p>
         </Message>
       )}
       {error && (

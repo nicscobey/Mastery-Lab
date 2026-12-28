@@ -4,6 +4,7 @@ import { WayBack } from "@/app/ui/way";
 import Link from "next/link";
 import { FullScreenNote, StartIfAble } from "@/app/ui/full-screen-need";
 import { KindTag } from "@/app/ui/kind-tag";
+import { videoCount } from "@/lib/notes";
 import { classWorkPath, studentNotesPath, studentResourcePath } from "@/lib/paths";
 import { extraCreditText } from "@/lib/star-extra-credit";
 import type { MyExtraCredit } from "@/lib/star-extra-credit-data";
@@ -420,12 +421,12 @@ function WeekCell({ t }: { t: WeekThing }) {
 /** Links, files (U3) and notes in a unit: read like resources. */
 const toOpen = (g: UnitGroup) => g.notes.filter((n) => n.kind !== "heading" && n.kind !== "text").length;
 const openPath = (n: StudentNoteItem) => (n.kind === "notes" ? studentNotesPath(n.id) : unitFilePath(n.id));
-/** "phet.colorado.edu", "PDF · 2 MB", "Student page and finished notes". */
+/** "phet.colorado.edu", "PDF · 2 MB", "Handout · Answer key · 2 videos". */
 const noteDetail = (n: StudentNoteItem) =>
   n.kind === "link"
     ? siteName(n.url ?? "")
     : n.kind === "notes"
-      ? [n.toFill && "Student page", n.finished && "Finished notes"].filter(Boolean).join(" · ")
+      ? [n.handout && "Handout", n.answerKey && "Answer key", n.videos && videoCount(n.videos)].filter(Boolean).join(" · ")
       : n.file
         ? `${fileKindText(n.file.mime)} · ${fileSizeText(n.file.bytes)}`
         : "";

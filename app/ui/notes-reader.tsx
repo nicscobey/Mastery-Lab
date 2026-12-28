@@ -1,17 +1,19 @@
 import Link from "next/link";
 import { FileView } from "@/app/ui/file-view";
 import { GoogleFrame } from "@/app/ui/google-frame";
-import { copyUrl, googleKind, pdfUrl, readUrl } from "@/lib/notes";
+import { NotesVideos } from "@/app/ui/notes-videos";
+import { copyUrl, googleKind, PARTS, pdfUrl, readUrl, type NotesVideo, type PartName } from "@/lib/notes";
 import type { NotesPageToRead } from "@/lib/notes-data";
 
 // Notes as a student or an observer reads them (docs/notes-design.md): the
-// student page, and the finished one beside it once it's been given.
+// handout, the answer key once it's been given, and their videos beside them.
 
-const NAME = { slides: "Slides", student: "Student page", finished: "Finished notes" } as const;
+const NAME = Object.fromEntries(PARTS.map((p) => [p.id, p.label])) as Record<PartName, string>;
 
 export function NotesReader({
   title,
   pages,
+  videos,
   show,
   hrefOf,
   canCopy = false,
@@ -19,6 +21,7 @@ export function NotesReader({
   title: string;
   /** What this reader may open. */
   pages: NotesPageToRead[];
+  videos: NotesVideo[];
   /** The part asked for in the address. */
   show: string | null;
   hrefOf: (part: "student" | "finished") => string;
@@ -26,14 +29,16 @@ export function NotesReader({
   canCopy?: boolean;
 }) {
   const page = pages.find((p) => p.part === (show === "finished" ? "finished" : "student")) ?? pages[0];
+  if (!page && videos.length > 0) return <NotesVideos videos={videos} className="max-w-3xl" />;
   if (!page) return <p className="empty-state px-5 py-6 text-sm">There’s nothing to open here yet. Your teacher gives this out later.</p>;
   const { google, file } = page;
   const copy = google && canCopy && page.part === "student" ? copyUrl(google) : null;
   const pdf = google && pdfUrl(google);
   const label = `${title}: ${NAME[page.part].toLowerCase()}`;
   const away = <span className="sr-only"> (opens in a new tab)</span>;
-  return (
-    <div className="space-y-4" data-testid="notes-reader" data-part={page.part}>
+  const reading = (
+    // Its own key: otherwise the one frame goes from page to page, showing the last one meanwhile and adding stops to Back.
+    <div key={page.part} className="min-w-0 space-y-4" data-testid="notes-reader" data-part={page.part}>
       {pages.length > 1 && (
         <nav aria-label="Pages" className="segments" data-way="same">
           {pages.map((p) => (
@@ -70,6 +75,14 @@ export function NotesReader({
       ) : (
         <FileView title={label} file={file ?? { mime: "", url: null, downloadUrl: null }} />
       )}
+    </div>
+  );
+  if (videos.length === 0) return reading;
+  // Beside the page on a computer, above it on a phone.
+  return (
+    <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-5 lg:grid-cols-[minmax(0,1fr)_24rem]" data-wide>
+      <NotesVideos videos={videos} answersFirst={page.part === "finished"} className="lg:order-2" />
+      {reading}
     </div>
   );
 }
