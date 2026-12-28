@@ -191,8 +191,11 @@ export const adminPersonPath = (personId: string) => `/admin/people/${personId}`
 // An observer's pages for one student (docs/class-overview-design.md §4).
 export const familyStudentPath = (studentId: string) => `/family/${studentId}`;
 /** An observer's pages about one student, beside their Home: the same page of another student is one press away. */
-export type ObservedPage = "classes" | "grades" | "skills" | "coming-up" | "news";
+export type ObservedPage = "classes" | "grades" | "skills" | "coming-up" | "news" | "attendance" | "conduct";
 export const observedPath = (studentId: string, page?: ObservedPage) => (page ? `${familyStudentPath(studentId)}/${page}` : familyStudentPath(studentId));
+/** A student's attendance or conduct, every date: an observer's page, or (without a student) their own. `classId`: that class only. */
+export const recordPath = (studentId: string | null, page: "attendance" | "conduct", classId?: string | null) =>
+  withQuery(studentId ? observedPath(studentId, page) : `/${page}`, { class: classId });
 /** The classes of the student they looked at last. */
 export const OBSERVED_CLASSES = "/family/classes";
 export const familyClassPath = (studentId: string, courseId: string) => `/family/${studentId}/classes/${courseId}`;

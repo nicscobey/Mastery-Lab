@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
-  andNames, byStudent, checkList, closestStudent, distance, filterObservers, followedNames, inviteMessage, invitationsCsv, readCode, readList, safeJoinPath, spacedCode, statusOf,
+  andNames, byStudent, checkList, closestStudent, distance, filterObservers, followedNames, inviteMessage, invitationsCsv, readCode, readList, readRelation, safeJoinPath, spacedCode, statusOf,
   type Fix, type MadeInvitation, type OfficeObserver, type OfficeStudent,
 } from "@/lib/observers";
 
 const NOW = Date.parse("2026-11-17T18:00:00Z");
-const observer = (o: Partial<OfficeObserver>): OfficeObserver => ({ kind: "joined", id: "o", name: "Dana Park", email: "dana@mail.test", at: "2026-11-03T18:00:00Z", expiresAt: null, differentEmail: false, canLink: true, students: [{ studentId: "kim", lineId: null, name: "Kim Park" }], ...o });
+const observer = (o: Partial<OfficeObserver>): OfficeObserver => ({ kind: "joined", id: "o", name: "Dana Park", email: "dana@mail.test", at: "2026-11-03T18:00:00Z", expiresAt: null, differentEmail: false, canLink: true, students: [{ studentId: "kim", lineId: null, name: "Kim Park", relation: null }], ...o });
 const made = (o: Partial<MadeInvitation>): MadeInvitation => ({ id: "i", name: "Dana Park", email: "dana@mail.test", code: "K7MP3XRT", expiresAt: "2026-12-17T20:00:00Z", students: ["Kim Park", "Leo Park"], waiting: [], ...o });
 const students: OfficeStudent[] = [
   { id: "kim", name: "Kim Park", email: "kim.park@school.test" },
@@ -23,7 +23,7 @@ test("where an invitation stands", () => {
 });
 
 test("the list: filters and search, by observer or student", () => {
-  const list = [observer({ id: "a" }), observer({ id: "b", name: "Luis Ruiz", email: null, kind: "invited", expiresAt: "2026-11-01T00:00:00Z", students: [{ studentId: null, lineId: "x", name: "ana@school.test" }] }), observer({ id: "c", name: "Mina Cho", differentEmail: true })];
+  const list = [observer({ id: "a" }), observer({ id: "b", name: "Luis Ruiz", email: null, kind: "invited", expiresAt: "2026-11-01T00:00:00Z", students: [{ studentId: null, lineId: "x", name: "ana@school.test", relation: null }] }), observer({ id: "c", name: "Mina Cho", differentEmail: true })];
   const ids = (f: Parameters<typeof filterObservers>[1], q = "") => filterObservers(list, f, q, NOW).map((o) => o.id).join("");
   assert.equal(ids("all"), "abc");
   assert.equal(ids("joined"), "a");
@@ -59,9 +59,9 @@ test("letters go by the student's last name; the list is safe to open in a sprea
 
 test("the school's list: headings in any order, or none", () => {
   const a = readList("Parent Name,Parent Email,Student Email\nDana Park, DANA@mail.test ,Kim.Park@school.test\n\n");
-  assert.deepEqual(a.rows, [{ line: 2, studentEmail: "kim.park@school.test", name: "Dana Park", email: "dana@mail.test" }]);
+  assert.deepEqual(a.rows, [{ line: 2, studentEmail: "kim.park@school.test", name: "Dana Park", email: "dana@mail.test", relationship: "" }]);
   const b = readList("kim.park@school.test,Dana Park,dana@mail.test");
-  assert.deepEqual(b.rows, [{ line: 1, studentEmail: "kim.park@school.test", name: "Dana Park", email: "dana@mail.test" }]);
+  assert.deepEqual(b.rows, [{ line: 1, studentEmail: "kim.park@school.test", name: "Dana Park", email: "dana@mail.test", relationship: "" }]);
   assert.match(readList("Color,Size\nred,3").problem!, /headings/);
   assert.match(readList("").problem!, /empty/);
   assert.match(readList("Student email,Observer name,Observer email").problem!, /no lines/);
@@ -114,7 +114,27 @@ test("the closest student: a letter or two off, and only when it's one student",
 
 test("more students than one invitation holds is a line to fix", () => {
   const many = Array.from({ length: 21 }, (_, i) => ({ id: `s${i}`, name: `S ${i}`, email: `student${String(i).padStart(4, "0")}@school.test` }));
-  const c = checkList(many.map((s, i) => ({ line: i + 2, studentEmail: s.email, name: "Dana", email: "dana@mail.test" })), many, new Set());
+  const c = checkList(many.map((s, i) => ({ line: i + 2, studentEmail: s.email, name: "Dana", email: "dana@mail.test", relationship: "" })), many, new Set());
   assert.equal(c.invitations[0].students.length, 20);
   assert.deepEqual(c.toFix.map((l) => l.problem), ["too_many"]);
+});
+
+test("who they are to the student: as the list says, or chosen; never guessed", () => {
+  assert.deepEqual(["Parent or guardian", "MOTHER", "parent/guardian", "Tutor", "other"].map(readRelation), ["guardian", "guardian", "guardian", "tutor", "tutor"]);
+  assert.deepEqual(["Aunt", "Grandmother", "", "parent's friend"].map(readRelation), [null, null, null, null]);
+  const { rows } = readList(
+    ["Student email,Relationship to student,Observer name,Observer email", "kim.park@school.test,Parent,Dana Park,dana@mail.test", "kim.park@school.test,,Rob Hall,rob@mail.test", "leo.park@school.test,Aunt,Mina Cho,mina@mail.test", "leo.park@school.test,Tutor,Dana Park,dana@mail.test"].join("\n"),
+  );
+  const c = checkList(rows!, students, new Set());
+  assert.deepEqual(c.invitations.map((i) => [i.name, i.relation]), [["Dana Park", "guardian"], ["Rob Hall", null]]);
+  assert.equal(c.unsaid, 1);
+  assert.deepEqual(c.toFix.map((l) => [l.line, l.problem]), [[4, "bad_relation"], [5, "two_relations"]]);
+  // One answer for the lines that don't say, one for the word that isn't known.
+  const d = checkList(rows!, students, new Set(), new Map([[5, "skip"]]), new Map([[4, "tutor"]]), "guardian");
+  assert.deepEqual(d.invitations.map((i) => [i.name, i.relation]), [["Dana Park", "guardian"], ["Rob Hall", "guardian"], ["Mina Cho", "tutor"]]);
+  assert.deepEqual([d.unsaid, d.toFix.length], [0, 0]);
+  // Someone's one line says and the other doesn't: ask, don't assume.
+  const two = readList("kim.park@school.test,Dana Park,dana@mail.test,Parent\nleo.park@school.test,Dana Park,dana@mail.test,").rows!;
+  assert.equal(checkList(two, students, new Set()).unsaid, 1);
+  assert.deepEqual(checkList(two, students, new Set(), new Map(), new Map(), "tutor").toFix.map((l) => l.problem), ["two_relations"]);
 });

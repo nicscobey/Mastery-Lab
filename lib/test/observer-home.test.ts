@@ -63,6 +63,7 @@ test("the line under a name says what's missing in words", () => {
   assert.deepEqual(studentLine(0, 0), { text: "Nothing missing", bad: false });
   assert.deepEqual(studentLine(2, 1), { text: "2 missing, 1 grade down", bad: true });
   assert.deepEqual(studentLine(0, 2), { text: "2 grades down", bad: true });
+  assert.deepEqual(studentLine(1, 0, 1), { text: "1 missing, 1 absence", bad: true });
 });
 
 test("how far along coming work is", () => {

@@ -18,7 +18,7 @@ export async function observedStudent(studentId: string) {
 }
 
 /** One of the pages behind an observer's Home: the strip, the way back, its name. */
-export async function ObservedSubPage({ studentId, page, title, say, children }: { studentId: string; page: Page; title: (v: FamilyStudentView) => string; say: string; children: (v: FamilyStudentView) => React.ReactNode }) {
+export async function ObservedSubPage({ studentId, page, title, say, children }: { studentId: string; page: Page; title: (v: FamilyStudentView) => string; say: React.ReactNode; children: (v: FamilyStudentView) => React.ReactNode }) {
   const { view, students } = await observedStudent(studentId);
   return (
     <div data-testid="observed-page">

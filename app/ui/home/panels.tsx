@@ -16,7 +16,7 @@ export function HomeColumns({ main, side }: { main: React.ReactNode; side: React
   );
 }
 
-const ORDER = ["", "order-1", "order-2", "order-3", "order-4", "order-5", "order-6"];
+const ORDER = ["", "order-1", "order-2", "order-3", "order-4", "order-5", "order-6", "order-7", "order-8"];
 
 export function HomePanel({
   title,

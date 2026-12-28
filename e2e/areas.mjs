@@ -98,6 +98,7 @@ export const SPEC_PAGES = {
   '85-two-graders.both': ['login', 'classes/*/hand-ins/**', 'classes/*/grades/**'],
   '85-two-windows.both': ['login', 'classes/*/settings/**', 'classes/*/syllabus/**', 'classes/*/tests/**', 'classes/*/rubrics/**'],
   '86-admin.both': ['login', 'admin'],
+  '87-attendance-conduct.both': ['', 'family/*/**', 'attendance', 'conduct', 'observers'],
   '86-observers.both': ['', 'login', 'join/**', 'joined', 'sign-in-link/**', 'new-password', 'observers/**', 'family/**', 'admin', 'profile', 'classes/*/students/*/**'],
   '87-grades-page.both': ['login', '', 'classes/*/grades/**', 'classes/*/settings/**', 'family/**'],
   '87-grades-over-time.both': ['login', '', 'grades-over-time', 'classes/*/grades/**', 'family/**'],
