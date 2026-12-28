@@ -322,8 +322,8 @@ function ItemList({ items, classes, into }: { items: { item: LibraryItem; why: s
                 {item.kind === "lesson" ? "Play it" : "Preview"}
               </a>
             ) : (
-              <Link href={libraryItemPath(item.id, query)} className={smallSecondaryButtonClass} aria-label={`See the questions: ${item.name}`}>
-                See the questions
+              <Link href={libraryItemPath(item.id, query)} className={smallSecondaryButtonClass} aria-label={`${item.kind === "test" ? "See what it asks" : "See the questions"}: ${item.name}`}>
+                {item.kind === "test" ? "See what it asks" : "See the questions"}
               </Link>
             )}
             {item.ready && <AddButton item={item} classes={classes} into={into} />}

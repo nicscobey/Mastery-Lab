@@ -172,6 +172,23 @@ export async function getQuestion(
   return { ...question, objectiveId: data.objective_id };
 }
 
+/** These of the teacher's questions, as `getQuestion` gives them. */
+export async function getQuestions(teacherId: string, questionIds: string[]): Promise<BankQuestion[]> {
+  if (questionIds.length === 0) return [];
+  await io();
+  const supabase = await createClient();
+  const { data, error } = await rowsFor(questionIds, (ids) =>
+    supabase
+      .from("questions")
+      .select("id, prompt, prompt_html, status, first_issued_at, revised_from_id, shuffle_choices, answer_type, passage_id")
+      .eq("teacher_id", teacherId)
+      .in("id", ids)
+      .order("id"),
+  );
+  if (error) throw new Error("Could not load these questions.");
+  return loadQuestions(supabase, teacherId, data ?? []);
+}
+
 type QuestionRow = {
   id: string;
   prompt: string;

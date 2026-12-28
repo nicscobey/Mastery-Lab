@@ -75,6 +75,8 @@ const SAY: [part: string, text: string][] = [
   ["only the class teacher can", "Only this class's teacher can do that."],
   ["results are finalized by the class teacher", "Only this class's teacher can finalize grades."],
   // Labs and assessments.
+  ["read the questions picked from the library", "Read the questions we picked first. Open it, and choose “The questions look good”. Then you can assign it."],
+  ["that test isn't a draft anymore", "That draft was assigned or archived since this page loaded. Reload the page, then pick where the questions go again."],
   ["an open date and graded or not are required", "Choose when it opens, and whether it's graded."],
   ["this lab assignment is archived", "This lab is archived in that period."],
   ["that assignment is a different lab", "That link is for a different lab. Open the lab from your class page."],

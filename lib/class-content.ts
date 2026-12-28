@@ -1,3 +1,4 @@
+import { waits } from "@/lib/library/tests";
 import { GRADED_TYPES } from "@/lib/graded-answers";
 import { io } from "next/cache";
 import { getClassAccess, type ClassAccess } from "@/lib/class-access";
@@ -67,6 +68,8 @@ export type ClassTest = {
   timeLimitMinutes: number;
   /** Questions and random blocks on it (none: it can't be shown yet). */
   itemCount: number;
+  /** Questions picked from the library that the teacher hasn't said yes to: it can't be assigned yet. */
+  toCheck: number;
   /** One per period it's assigned to. */
   assignments: { id: string; periodId: string; opensAt: string; closesAt: string | null; archived: boolean; graded: boolean }[];
 };
@@ -369,7 +372,7 @@ const ASSIGNED = "id, class_id, opens_at, archived_at";
 const ITEM = `id, kind, lab_id, unit_id, position, archived_at, changed_at, not_finished, grade_view,
   reviews(id, title, status, archived_at, review_objectives(objective_id), assignments(${ASSIGNED}, due_at, mode)),
   lab_assignments(${ASSIGNED}, due_at, graded, completion),
-  assessments(id, title, kind, status, time_limit_minutes, archived_at, assessment_items(id), assessment_assignments(${ASSIGNED}, closes_at, graded)),
+  assessments(id, title, kind, status, time_limit_minutes, archived_at, library_unread, assessment_items(id), assessment_assignments(${ASSIGNED}, closes_at, graded)),
   videos(id, title, source, duration_seconds, archived_at, video_questions(kind, graded), video_assignments(${ASSIGNED}, due_at)),
   hand_ins(id, title, points, archived_at, hand_in_assignments(${ASSIGNED}, due_at, closes_at))`;
 const RESOURCE = "id, title, visible, pinned_at, resource_links(activity_id, position)";
@@ -405,6 +408,7 @@ type ItemRow = {
     status: "draft" | "published";
     time_limit_minutes: number;
     archived_at: string | null;
+    library_unread: string[];
     assessment_items: { id: string }[];
     assessment_assignments: (Assigned & { closes_at: string | null; graded: boolean })[];
   } | null;
@@ -499,7 +503,8 @@ async function load(teacherId: string, courseId: string, size: Size): Promise<Cl
 
   // The Test student's work locks an item too, until it's reset.
   const everyone = await createClient({ showTestStudent: true });
-  const [sharedSkills, shares, questions, held, labAttempts] = await Promise.all([
+  const unread = items.flatMap((a) => (a.assessments?.library_unread.length ? [a.assessments] : []));
+  const [sharedSkills, shares, questions, held, labAttempts, waiting] = await Promise.all([
     rowsFor(sharedIds, (ids) =>
       supabase.from("learning_objectives").select("id, title, code, description, archived_at, course_id, changed_at").in("id", ids).order("id"),
     ),
@@ -518,10 +523,17 @@ async function load(teacherId: string, courseId: string, size: Size): Promise<Cl
       supabase.from("held_questions").select("question_id").in("objective_id", ids).order("question_id").order("assessment_id"),
     ),
     rowsFor(labAssignments.map((a) => a.id), (ids) => everyone.from("lab_attempts").select("assignment_id").in("assignment_id", ids).order("id")),
+    rowsFor(unread.map((t) => t.id), (ids) =>
+      supabase.from("assessment_items").select("assessment_id, question:questions!inner(library_key)").in("assessment_id", ids).not("question.library_key", "is", null).order("id"),
+    ),
   ]);
-  if (sharedSkills.error || shares.error || questions.error || held.error || labAttempts.error) throw new Error("Could not load this class.");
+  if (sharedSkills.error || shares.error || questions.error || held.error || labAttempts.error || waiting.error) throw new Error("Could not load this class.");
   const startedAssignments = new Set((labAttempts.data ?? []).map((a) => a.assignment_id as string));
 
+  const waitsFor = new Map(unread.map((t) => [t.id, t.library_unread]));
+  const toCheck = countBy(
+    (waiting.data ?? []).filter((w) => waits({ libraryKey: (w.question as unknown as { library_key: string }).library_key }, waitsFor.get(w.assessment_id) ?? [])).map((w) => w.assessment_id as string),
+  );
   const heldIds = new Set((held.data ?? []).map((h) => h.question_id as string));
   const activeCount = countBy((questions.data ?? []).filter((q) => !heldIds.has(q.id)).map((q) => q.objective_id));
   const heldCount = countBy((questions.data ?? []).filter((q) => heldIds.has(q.id)).map((q) => q.objective_id));
@@ -616,6 +628,7 @@ async function load(teacherId: string, courseId: string, size: Size): Promise<Cl
           archived: t.archived_at !== null,
           timeLimitMinutes: t.time_limit_minutes,
           itemCount: t.assessment_items.length,
+          toCheck: toCheck.get(t.id) ?? 0,
           assignments: t.assessment_assignments.map((x) => ({ ...assignedOf(x), closesAt: x.closes_at ?? null, graded: Boolean(x.graded) })),
         },
       ];

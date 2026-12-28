@@ -28,6 +28,16 @@ Each has a recommended answer in the place named.
 10. ~~Density lab, percent error~~ **Answered Dec 25: yes, under 1 %.**
     Built on `claude/project-thread-lnge41` (below).
 
+# Test drafts in the library (Dec 28, 2026): not live
+
+Branch `claude/library-test-drafts`, on `claude/live-site-fixes-7`. Review and hand
+test: `docs/review/library.md`. One migration, `20271214150000`.
+
+- Type `balancing test` in the library. Adding it makes a hidden 10-question draft, or
+  puts the questions in a draft you've started. You read them before it can be assigned.
+- The questions load from a file that isn't in this repository, after the migration
+  and before the app.
+
 # A message that moved the page, and two library leftovers (Dec 27, 2026): not live
 
 Branch `claude/live-site-fixes-7`. Review and hand test:
