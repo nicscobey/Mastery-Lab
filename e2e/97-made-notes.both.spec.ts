@@ -314,3 +314,126 @@ test("8. the answer key: the period that gets it, and the observer; not the othe
   await page.goto(`/print/notes/${idOf()}?part=student`);
   await expect(page.getByTestId("handout")).toContainText(TITLE);
 });
+
+/** The same notes in a second window. */
+async function twoWindows(page: Page) {
+  await signIn(page, f.teacherEmail);
+  await openNotes(page);
+  const other = await page.context().newPage();
+  await openNotes(other);
+  return other;
+}
+const setShown = async (page: Page, shown: boolean) => {
+  await page.getByTestId("notes-show").click();
+  await expect(page.getByTestId("notes-visible")).toContainText(shown ? "Students can see them" : "Hidden from students");
+};
+const endOfWords = async (page: Page, text: string) => {
+  await words(page).click();
+  await page.keyboard.press("Control+End");
+  await page.keyboard.type(text);
+};
+
+test("9. hidden, two windows on one slide: each keeps the other's change, and the same box twice asks", async ({ page }) => {
+  await signIn(page, f.teacherEmail);
+  await openNotes(page);
+  await setShown(page, false);
+  const other = await twoWindows(page);
+  await other.getByTestId("slide-title").fill("What are tissues?");
+  await endOfWords(other, " Written in the other window.");
+  await saved(other);
+  // This window never saw that. It changes something else, and gets the other's change with its answer.
+  await page.getByTestId("slide-teaching").fill("Ask Period 3 too.");
+  await saved(page);
+  await expect(page.getByTestId("slide-title")).toHaveValue("What are tissues?");
+  await expect(words(page)).toContainText("Written in the other window.");
+  await expect(page.getByTestId("slide-teaching")).toHaveValue("Ask Period 3 too.");
+
+  // The same box in both.
+  await page.getByTestId("slide-title").fill("Mine");
+  await saved(page);
+  await other.getByTestId("slide-title").fill("Theirs");
+  const clash = other.getByTestId("slide-clash");
+  await expect(clash).toContainText("This slide’s title changed somewhere else too, so yours isn’t saved yet.");
+  await expect(other.getByTestId("slide-theirs")).toHaveText("Mine");
+  await expect(slideButton(other, "Theirs")).toContainText("Not saved");
+  await shot(other, "clash");
+  await onPhone(other, "clash");
+  // Away and back, it still asks.
+  await slideButton(other, "Which organ is the largest?").click();
+  await expect(clash).toHaveCount(0);
+  await slideButton(other, "Theirs").click();
+  await clash.getByRole("button", { name: "Keep mine" }).click();
+  await expect(clash).toHaveCount(0);
+  await saved(other);
+  await page.getByTestId("slide-title").fill("What is a tissue?");
+  await page.getByTestId("slide-clash").getByRole("button", { name: "Use the other one" }).click();
+  await expect(page.getByTestId("slide-title")).toHaveValue("Theirs");
+  await page.getByTestId("slide-title").fill("What is a tissue?");
+  await saved(page);
+  await openNotes(other);
+  await expect(other.getByTestId("slide-title")).toHaveValue("What is a tissue?");
+  await expect(words(other)).toContainText("Written in the other window.");
+  await expect(other.getByTestId("slide-teaching")).toHaveValue("Ask Period 3 too.");
+});
+
+test("10. shown from another window: the next word typed waits, and students don't get it", async ({ page, browser }) => {
+  const other = await twoWindows(page);
+  await setShown(other, true);
+  await endOfWords(page, " Bone has osteocytes.");
+  await expect(page.getByTestId("unsaved-count")).toContainText("1 unsaved change");
+  await expect(page.getByTestId("notes-visible")).toContainText("Students can see them");
+  const theirs = await browser.newContext();
+  const student = await theirs.newPage();
+  await signIn(student, f.student.email);
+  const sent = async () => (await student.request.get(`/notes/${idOf()}`)).text();
+  expect(await sent()).not.toContain("osteocytes");
+  await blank(page, "osteocytes");
+  // The other window changes the title meanwhile: both stay.
+  await other.getByTestId("slide-title").fill("What is a tissue, again?");
+  await other.getByTestId("save-changes").click();
+  await expect(other.getByTestId("unsaved-count")).toHaveCount(0);
+  await page.getByTestId("save-changes").click();
+  await page.getByTestId("save-anyway").click();
+  await expect(page.getByTestId("unsaved-count")).toHaveCount(0);
+  await expect(page.getByTestId("slide-title")).toHaveValue("What is a tissue, again?");
+  const html = await sent();
+  expect(html).toContain("Bone has");
+  expect(html).toContain("What is a tissue, again?");
+  expect(html).not.toContain("osteocytes");
+  await theirs.close();
+});
+
+test("11. a slide removed in another window: its change says so, and can be let go", async ({ page }) => {
+  const other = await twoWindows(page);
+  await slideButton(page, "Stand up and stretch").click();
+  await page.getByTestId("slide-title").fill("Stand up, then sit");
+  await expect(page.getByTestId("unsaved-count")).toContainText("1 unsaved change");
+  await slideButton(other, "Stand up and stretch").click();
+  await made(other).getByRole("button", { name: "Remove this slide" }).click();
+  await acceptConfirm(other);
+  await expect(made(other).getByTestId("slide-list").getByRole("listitem")).toHaveCount(2);
+  await page.getByTestId("save-changes").click();
+  await page.getByTestId("save-anyway").click();
+  await expect(page.getByText(/removed somewhere else, so this change can’t be saved/).first()).toBeVisible();
+  await page.getByRole("button", { name: /Cancel just that one/ }).click();
+  await expect(page.getByTestId("unsaved-count")).toHaveCount(0);
+});
+
+test("12. a student types while the notes are hidden: it saves once they're back", async ({ page, browser }) => {
+  await signIn(page, f.teacherEmail);
+  await openNotes(page);
+  const theirs = await browser.newContext();
+  const student = await theirs.newPage();
+  await signIn(student, f.leo.email);
+  await student.goto(`/notes/${idOf()}`);
+  const box = student.getByTestId("handout").getByRole("textbox", { name: "Blank 1" });
+  await expect(box).toBeVisible();
+  await setShown(page, false);
+  await box.fill("tissue, I think");
+  await expect(student.getByTestId("field-error").first()).toContainText("your teacher has hidden these notes");
+  await setShown(page, true);
+  await expect(student.locator('[data-testid="saved-check"][data-visible="true"]')).toHaveCount(1, { timeout: 40_000 });
+  await student.reload();
+  await expect(box).toHaveValue("tissue, I think");
+  await theirs.close();
+});

@@ -117,6 +117,42 @@ test('slides: added in a place, changed, put in order, taken out; the last one s
   await rejects(call(x.t, 'remove_notes_slide($1, $2)', [x.note, last.id]), '22023', /at least one slide/);
 });
 
+test('two pages on one slide: each saves what it changed, and the same thing changed twice stops', async () => {
+  const x = await setup();
+  const now = async () => (await s.owner('select title, section, teaching, body_html, blank_html, on_handout from public.note_slides where id = $1', [x.first]))[0];
+  const before = await now();
+  const first = (v) => slide(x.t, x.note, v, x.first);
+  const stops = (v, detail) => assert.rejects(first(v), (e) => e.code === '55000' && e.detail === detail, detail);
+  await first({ title: 'Theirs', was: { title: before.title } });
+  await first({ teaching: 'Mine', on_handout: false, was: { teaching: before.teaching, on_handout: true } });
+  assert.deepEqual(await now(), { ...before, title: 'Theirs', teaching: 'Mine', on_handout: false });
+  await stops({ title: 'Mine', section: 'Mine', was: { title: before.title, section: before.section } }, 'clash');
+  assert.deepEqual(await now(), { ...before, title: 'Theirs', teaching: 'Mine', on_handout: false }, 'nothing of it was saved');
+  // The same change twice (an answer that got lost) isn't a clash.
+  await first({ title: 'Theirs', was: { title: before.title } });
+  await first({ title: 'Mine', was: { title: 'Theirs' } });
+  await stops({ body_html: '<p>x</p>', blank_html: '<p>x</p>', was: { body_html: '<p>older</p>' } }, 'clash');
+  assert.equal((await now()).body_html, before.body_html);
+});
+
+test('a page that thinks students can\'t see the notes can\'t save words once they can', async () => {
+  const x = await setup();
+  const SECRET = { body_html: '<p>epithelium</p>', blank_html: '<p>epithelium</p>', hidden: true };
+  const try_ = () => slide(x.t, x.note, SECRET, x.first);
+  const stops = () => assert.rejects(try_(), (e) => e.code === '55000' && e.detail === 'showing');
+  await try_();
+  await show(x.t, x.note);
+  await stops();
+  // Hidden with its unit, or not open yet: it saves. Open by the clock: it doesn't.
+  await call(x.t, 'set_unit_visibility($1, true, null)', [x.unit]);
+  await try_();
+  await call(x.t, "set_unit_visibility($1, false, now() + interval '1 second')", [x.unit]);
+  await try_();
+  await new Promise((r) => setTimeout(r, 1_300));
+  await stops();
+  assert.ok(await read(x.ana, x.note, 'student'));
+});
+
 test('only the class\'s teachers change them; files and slides don\'t mix; a past class stays as it is', async () => {
   const x = await setup();
   await show(x.t, x.note);
@@ -178,7 +214,7 @@ test('once shown, changes wait and go out together; another window\'s are notice
   assert.deepEqual((await read(x.ana, x.note, 'student')).map((r) => r.title), ['New one', 'New two']);
   assert.deepEqual(await s.owner('select 1 from public.unsaved_edits where item_id = $1', [x.note]), []);
   assert.deepEqual(await save(x.t, both, v1), { changed: true });
-  await rejects(save(x.t, [both[0], { op: 'slide', value: { id: crypto.randomUUID(), title: 'x' } }], await version()), '22023', /any more/);
+  await rejects(save(x.t, [both[0], { op: 'slide', value: { id: crypto.randomUUID(), title: 'x' } }], await version()), '22023', /was removed/);
   for (const who of [x.ana, x.t2]) await rejects(save(who, both, v1), '42501');
   await call(x.t, "keep_unsaved_edits('notes', $1, $2::jsonb, $3)", [x.note, '[{"key": "a", "op": "slide", "value": {}, "lines": []}]', v1]);
   await call(x.t, 'remove_unit_note($1)', [x.note]);

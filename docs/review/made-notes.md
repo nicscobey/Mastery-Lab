@@ -15,6 +15,7 @@ drawings and building it on Dec 28; that isn't a yes to go live.
 5. **Teaching notes show on the class's screen** when asked for, because there's only one window. It says so.
 6. **Differences from the drawings:** slides are a list of titles, not small pictures; goals and words at the
    top, and a picture to label, aren't built.
+7. **Two people in the same box:** nobody's words are replaced silently. The second one picks which to keep.
 
 ## Hand test
 
@@ -27,4 +28,8 @@ drawings and building it on Dec 28; that isn't a yes to go live.
 7. As a student in Period 2: type on the lines, leave, and come back. Print it.
 8. As a student in another period: there's no answer key.
 9. With the notes shown, change a slide. Students see it only after Save changes.
-10. Do steps 5 and 7 on an iPad or a phone.
+10. Hide the notes and open them in two windows. Change the title in one and the teaching notes in the other:
+    both stay. Change the title in both: the second window asks which to keep.
+11. With the notes hidden in one window, show them from the other. Type a word in the first: it waits for
+    Save changes.
+12. Do steps 5 and 7 on an iPad or a phone.

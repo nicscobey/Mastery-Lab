@@ -83,6 +83,39 @@ export function slideForDatabase(change: unknown): { value: Record<string, unkno
   return { value };
 }
 
+const SLIDE_PARTS = ["title", "section", "html", "answer", "onHandout", "teaching"] as const;
+export type SlidePart = (typeof SLIDE_PARTS)[number];
+const PART_WORDS: Record<SlidePart, string> = { title: "title", section: "section", html: "words", answer: "answer", onHandout: "“On the handout”", teaching: "teaching notes" };
+/** "title and teaching notes". */
+export const partWords = (parts: SlidePart[]) => parts.map((p) => PART_WORDS[p]).join(", ").replace(/, (?=[^,]*$)/, " and ");
+
+/** The same once it's saved: spaces around a title or a section aren't kept, and words are cleaned. */
+function samePart(part: SlidePart, a: Slide, b: Slide): boolean {
+  if (a[part] === b[part]) return true;
+  if (part === "title" || part === "section") return a[part].trim() === b[part].trim();
+  return (part === "html" || part === "answer") && sanitizeRich(a[part], "full") === sanitizeRich(b[part], "full");
+}
+export const changedParts = (was: Slide, now: Slide): SlidePart[] => SLIDE_PARTS.filter((p) => !samePart(p, was, now));
+export const pickParts = (slide: Slide, parts: SlidePart[]): SlideChange => Object.fromEntries(parts.map((p) => [p, slide[p]]));
+
+/**
+ * A slide changed on a page (`mine`, from `was`) and maybe somewhere else
+ * since (`now`): what the page changed, and everything else as it is now.
+ */
+export const keepNewerSlide = (was: Slide, mine: Slide, now: Slide): Slide => ({ ...now, ...pickParts(mine, changedParts(was, mine)) });
+/** What both changed, to different things. */
+export const clashingParts = (was: Slide, mine: Slide, now: Slide): SlidePart[] => changedParts(was, mine).filter((p) => !samePart(p, was, now) && !samePart(p, mine, now));
+
+/**
+ * After a save, or one that was stopped: the slide is `now`. What this page
+ * hasn't touched (`mine` is what's on it, `was` what it knew) follows. What it
+ * sent is what it knows; what it has changed since, or that clashed, stays.
+ */
+export function followSlide(was: Slide, mine: Slide, now: Slide, sent: SlideChange = {}): { known: Slide; mine: Slide } {
+  const theirs = SLIDE_PARTS.filter((p) => !(p in sent) && !samePart(p, was, now) && samePart(p, mine, was));
+  return { known: { ...was, ...pickParts(now, theirs), ...sent }, mine: { ...mine, ...pickParts(now, theirs) } };
+}
+
 /** The handout (its words to fill in taken out) or the answer key, from the slides. */
 export const handoutOf = (slides: Slide[], withAnswers: boolean): HandoutPart[] =>
   slides

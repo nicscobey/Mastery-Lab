@@ -1,6 +1,7 @@
 "use client";
 
-import { useId, useState, type ReactNode } from "react";
+import { useRouter } from "next/navigation";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { askConfirm } from "@/app/ui/confirm";
 import { FullEditor } from "@/app/ui/editor/full-editor";
 import { inputClass, smallSecondaryButtonClass } from "@/app/ui/form-styles";
@@ -8,10 +9,10 @@ import { Handout } from "@/app/ui/handout";
 import { Message } from "@/app/ui/message";
 import { useHold, useOpenWork, holdFor, type FieldSpec } from "@/app/ui/open-work";
 import { RichContent } from "@/app/ui/rich-content";
-import { SavedCheck, useAutosave } from "@/app/ui/save-status";
-import { useFileUploads, type FileUploads } from "@/app/ui/use-file-uploads";
+import { SavedCheck, useAutosave, useReportSaving, type SaveResult } from "@/app/ui/save-status";
+import { fromFileMap, useFileUploads, type FileUploads } from "@/app/ui/use-file-uploads";
 import { useTransition } from "@/app/ui/use-transition";
-import { emptyHandout, handoutOf, SECTION_MAX, slideFacts, slideLines, slideName, SLIDE_KINDS, SLIDE_MAX_LENGTH, SLIDE_TITLE_MAX, SLIDES_MAX, TEACHING_MAX, type Slide, type SlideKind } from "@/lib/made-notes";
+import { changedParts, clashingParts, emptyHandout, followSlide, handoutOf, partWords, pickParts, SECTION_MAX, slideFacts, slideLines, slideName, SLIDE_KINDS, SLIDE_MAX_LENGTH, SLIDE_TITLE_MAX, SLIDES_MAX, TEACHING_MAX, type Slide, type SlideKind, type SlidePart } from "@/lib/made-notes";
 import { addSlide, orderSlides, removeSlide, saveSlide, type NotesResult } from "@/lib/notes-actions";
 import { printNotesPath } from "@/lib/paths";
 import type { FileMap } from "@/lib/rich-render";
@@ -36,18 +37,47 @@ const specOf = (saved: Slide): FieldSpec<Slide> => ({
   send: (v) => v,
   read: (sent) => sent as Slide,
   lines: slideLines,
+  // Another page can change its title while this one changes its words.
+  parts: true,
 });
+
+/** Changed here and somewhere else, to different things: it isn't saved until the teacher picks. */
+type Clash = { parts: SlidePart[]; theirs: Slide };
 
 export function MadeNotes({ courseId, noteId, title, deck, canEdit, give, given }: { courseId: string; noteId: string; title: string; deck: { slides: Slide[]; files: FileMap }; canEdit: boolean; give: ReactNode; given: string }) {
   const work = useOpenWork();
+  const router = useRouter();
   // Every slide as it is on this page, with what's waiting to be saved.
   const [slides, setSlides] = useState<Slide[]>(() => deck.slides.map((s) => holdFor(work, specOf(s)).start));
+  /** The same, for a save that ends after more was typed. */
+  const here = useRef(slides);
+  const show = (next: Slide[]) => {
+    here.current = next;
+    setSlides(next);
+  };
+  // Each slide as this page knows it to be saved. Only what differs from that is a change made here, so nobody else's is ever put back.
+  const [atFirst] = useState<Record<string, Slide>>(() =>
+    Object.fromEntries(
+      deck.slides.map((s) => {
+        const hold = holdFor(work, specOf(s));
+        return [s.id, (hold.edit?.was as Slide | undefined) ?? hold.base];
+      }),
+    ),
+  );
+  const known = useRef(atFirst);
+  /** What of `work.since` is in there already. */
+  const seen = useRef<Record<string, Slide>>({});
+  const [clashes, setClashes] = useState<Record<string, Clash>>({});
+  /** Counts up when a slide's words come from somewhere else: its editors start over with them. */
+  const [rounds, setRounds] = useState<Record<string, number>>({});
   const [chosen, setChosen] = useState(slides[0]?.id ?? "");
   const [fresh, setFresh] = useState<string | null>(null);
   const [view, setView] = useState<View>("slides");
   const [error, setError] = useState<string | null>(null);
   const [pending, start] = useTransition();
-  const uploads = useFileUploads(deck.files);
+  const uploading = useFileUploads(deck.files);
+  // With the pictures in what others saved since.
+  const uploads = { ...uploading, files: { ...fromFileMap(deck.files), ...uploading.files } };
   const files: FileMap = Object.fromEntries(Object.entries(uploads.files).map(([id, f]) => [id, { url: f.url ?? null, downloadUrl: deck.files[id]?.downloadUrl ?? null, name: f.name, bytes: f.bytes, mime: f.mime }]));
   const at = Math.max(0, slides.findIndex((s) => s.id === chosen));
   const slide = slides[at];
@@ -60,19 +90,102 @@ export function MadeNotes({ courseId, noteId, title, deck, canEdit, give, given 
       work?.touched();
       done(r);
     });
+
+  /** Puts a slide on the page as it came from somewhere else. */
+  const take = (next: Slide) => {
+    const was = here.current.find((s) => s.id === next.id);
+    if (!was) return;
+    if (was.html !== next.html || was.answer !== next.answer) setRounds((r) => ({ ...r, [next.id]: (r[next.id] ?? 0) + 1 }));
+    show(here.current.map((s) => (s.id === next.id ? next : s)));
+  };
+  const setClash = (id: string, clash: Clash | null) =>
+    setClashes((all) => {
+      const { [id]: had, ...rest } = all;
+      return clash ? { ...rest, [id]: clash } : had ? rest : all;
+    });
+  /** Saves what was changed on a slide here, while students can't open the notes. */
+  const save = async (id: string): Promise<SaveResult> => {
+    // As it is now: something may have come from somewhere else since this save was asked for.
+    const slide = here.current.find((s) => s.id === id);
+    if (!slide) return;
+    const was = known.current[slide.id];
+    const parts = changedParts(was, slide);
+    if (parts.length === 0) return setClash(slide.id, null);
+    const change = pickParts(slide, parts);
+    const r = await saveSlide(courseId, noteId, slide.id, change, pickParts(was, parts));
+    const mine = here.current.find((s) => s.id === slide.id);
+    if (!mine) return;
+    if (r.now) {
+      const next = followSlide(was, mine, r.now, r.error ? {} : change);
+      known.current = { ...known.current, [slide.id]: next.known };
+      if (changedParts(mine, next.mine).length > 0) take(next.mine);
+    }
+    if (r.stopped === "showing" && work) {
+      // They opened while this page was up. What isn't saved waits for Save changes, like any change from now on.
+      const both = r.now ? clashingParts(was, slide, r.now) : [];
+      if (r.now && both.length > 0) setClash(slide.id, { parts: both, theirs: r.now });
+      for (const s of here.current) if (changedParts(known.current[s.id], s).length > 0) holdFor({ ...work, holding: true }, specOf(s)).put(s, known.current[s.id]);
+      router.refresh();
+      return;
+    }
+    if (r.stopped === "clash" && r.now) {
+      const both = clashingParts(was, slide, r.now);
+      if (both.length === 0) return { error: r.error, retry: true };
+      setClash(slide.id, { parts: both, theirs: r.now });
+    }
+    if (r.error) return r;
+    setClash(slide.id, null);
+    seen.current[slide.id] = known.current[slide.id];
+    work?.savedSince(`slide.${slide.id}`, known.current[slide.id]);
+  };
+  /** Both changed the same thing: the teacher picked. What's left of the change can be saved then. */
+  const settle = (id: string, mine: boolean) => {
+    const { parts, theirs } = clashes[id];
+    known.current = { ...known.current, [id]: { ...known.current[id], ...pickParts(theirs, parts) } };
+    const slide = here.current.find((s) => s.id === id)!;
+    const next = mine ? slide : { ...slide, ...pickParts(theirs, parts) };
+    take(next);
+    setClash(id, null);
+    return next;
+  };
+  // Save changes went through: the slides are as it saved them, with what others had changed.
+  const since = work?.since;
+  const edits = work?.edits;
+  const afterSave = useRef<() => void>(() => {});
+  useEffect(() => {
+    afterSave.current = () => {
+      for (const mine of here.current) {
+        const now = since?.[`slide.${mine.id}`] as Slide | undefined;
+        const was = known.current[mine.id];
+        if (!now || now === seen.current[mine.id]) continue;
+        seen.current[mine.id] = now;
+        setClash(mine.id, null);
+        known.current = { ...known.current, [mine.id]: now };
+        // Typed again while it saved: that waits, and the rest follows.
+        const next = edits?.some((e) => e.key === `slide.${mine.id}`) ? followSlide(was, mine, now).mine : now;
+        if (changedParts(mine, next).length > 0) take(next);
+      }
+    };
+  });
+  useEffect(() => afterSave.current(), [since]);
+
+  // Leaving asks first while one waits for the teacher to pick.
+  useReportSaving(slides.some((s) => clashes[s.id]) ? "waiting" : "idle");
+
   const add = (kind: SlideKind) =>
     run(
       () => addSlide(courseId, noteId, kind, at + 2, slide?.section ?? ""),
       ({ id }) => {
         const made: Slide = { id: id!, kind, section: slide?.section ?? "", title: "", html: "", answer: "", onHandout: kind !== "activity", teaching: "" };
-        setSlides((all) => all.toSpliced(at + 1, 0, made));
+        known.current = { ...known.current, [made.id]: made };
+        show(here.current.toSpliced(at + 1, 0, made));
         setChosen(made.id);
         setFresh(made.id);
       },
     );
   const move = (by: -1 | 1) => {
     const next = slides.toSpliced(at, 1).toSpliced(at + by, 0, slide);
-    run(() => orderSlides(courseId, noteId, next.map((s) => s.id)), () => setSlides(next));
+    run(() => orderSlides(courseId, noteId, next.map((s) => s.id)), () => show(next.map((s) => here.current.find((x) => x.id === s.id) ?? s)));
   };
   const remove = async () => {
     if (!(await askConfirm({ message: `Remove slide ${at + 1}, “${slideName(slide)}”? It comes off the handout and answer key too, and can’t be brought back.`, action: "Remove" }))) return;
@@ -80,8 +193,9 @@ export function MadeNotes({ courseId, noteId, title, deck, canEdit, give, given 
       () => removeSlide(courseId, noteId, slide.id),
       () => {
         work?.put(`slide.${slide.id}`, null);
-        const left = slides.filter((s) => s.id !== slide.id);
-        setSlides(left);
+        setClash(slide.id, null);
+        const left = here.current.filter((s) => s.id !== slide.id);
+        show(left);
         setChosen(left[Math.min(at, left.length - 1)].id);
       },
     );
@@ -139,7 +253,7 @@ export function MadeNotes({ courseId, noteId, title, deck, canEdit, give, given 
                     <span className="w-5 shrink-0 text-right">{i + 1}</span>
                     <span className="min-w-0">
                       <span className="block font-semibold [overflow-wrap:anywhere]">{slideName(s)}</span>
-                      <span className={`block ${s.id === slide.id ? "text-white" : "text-slate-600"}`}>{slideFacts(s)}</span>
+                      <span className={`block ${s.id === slide.id ? "text-white" : "text-slate-600"}`}>{clashes[s.id] ? "Not saved: choose which to keep" : slideFacts(s)}</span>
                     </span>
                   </button>
                 </li>
@@ -178,14 +292,22 @@ export function MadeNotes({ courseId, noteId, title, deck, canEdit, give, given 
               </div>
               <SlideEditor
                 key={slide.id}
-                courseId={courseId}
-                noteId={noteId}
                 saved={deck.slides.find((s) => s.id === slide.id) ?? slide}
                 slide={slide}
                 sections={[...new Set(slides.map((s) => s.section).filter(Boolean))]}
                 isNew={fresh === slide.id}
                 uploads={uploads}
-                onChange={(next) => setSlides((all) => all.map((s) => (s.id === next.id ? next : s)))}
+                known={() => known.current[slide.id]}
+                round={rounds[slide.id] ?? 0}
+                clash={clashes[slide.id]}
+                files={files}
+                save={(s) => save(s.id)}
+                onChange={(part) => {
+                  const next = { ...here.current.find((s) => s.id === slide.id)!, ...part };
+                  show(here.current.map((s) => (s.id === next.id ? next : s)));
+                  return next;
+                }}
+                onSettle={(mine) => settle(slide.id, mine)}
               />
             </div>
           ) : (
@@ -208,38 +330,68 @@ export function MadeNotes({ courseId, noteId, title, deck, canEdit, give, given 
 }
 
 function SlideEditor({
-  courseId,
-  noteId,
   saved,
   slide,
   sections,
   isNew,
   uploads,
+  known,
+  round,
+  clash,
+  files,
+  save: saveIt,
   onChange,
+  onSettle,
 }: {
-  courseId: string;
-  noteId: string;
   /** As the server has it. */
   saved: Slide;
   slide: Slide;
   sections: string[];
   isNew: boolean;
   uploads: FileUploads;
-  onChange: (next: Slide) => void;
+  /** The slide as this page knows it to be saved. */
+  known: () => Slide;
+  /** Its words came from somewhere else: the editors start over. */
+  round: number;
+  clash: Clash | undefined;
+  files: FileMap;
+  save: (slide: Slide) => Promise<SaveResult>;
+  /** Puts a change on the page. The slide after that. */
+  onChange: (part: Partial<Slide>) => Slide;
+  /** Keeps this page's version of what clashed, or takes the other. The slide after that. */
+  onSettle: (mine: boolean) => Slide;
 }) {
   const id = useId();
   const hold = useHold(specOf(saved));
-  const save = useAutosave((s: Slide) => saveSlide(courseId, noteId, s.id, s), { delay: 900, hold });
-  const change = (part: Partial<Slide>) => {
-    const next = { ...slide, ...part };
-    onChange(next);
-    save.schedule(next);
-  };
+  const work = useOpenWork();
+  // `saveIt` says itself what's saved: what others changed comes with it.
+  const save = useAutosave(saveIt, { delay: 900, hold: { ...hold, put: (v) => hold.put(v, known()), saved: () => {} } });
+  const pick = (mine: boolean) => save.saveNow(onSettle(mine));
+  const change = (part: Partial<Slide>) => save.schedule(onChange(part));
   const kind = SLIDE_KINDS.find((k) => k.id === slide.kind)!;
   const label = "mb-1 block text-sm font-semibold text-navy";
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-4 xl:grid-cols-[minmax(0,1fr)_17rem]" onBlur={() => save.saveNow()}>
       <div className="notes-slide-editor min-w-0 space-y-3">
+        {clash && (
+          <Message kind="warn" role="alert" testId="slide-clash">
+            <p className="font-semibold">This slide’s {partWords(clash.parts)} changed somewhere else too, so yours isn’t saved yet.</p>
+            <p className="mt-1">In another window, or by another teacher, it’s now:</p>
+            <div className="mt-2 max-h-60 space-y-2 overflow-y-auto rounded-md border border-box bg-white p-3 text-slate-900" data-testid="slide-theirs">
+              {clash.parts.map((p) =>
+                p === "html" || p === "answer" ? <RichContent key={p} html={clash.theirs[p] || "<p>Nothing</p>"} files={files} /> : <p key={p} className="whitespace-pre-line">{p === "onHandout" ? (clash.theirs.onHandout ? "On the handout" : "Not on the handout") : clash.theirs[p] || "Nothing"}</p>,
+              )}
+            </div>
+            <div className="mt-3 flex flex-wrap gap-2">
+              <button type="button" className={smallSecondaryButtonClass} onClick={() => pick(true)}>
+                Keep mine
+              </button>
+              <button type="button" className={smallSecondaryButtonClass} onClick={() => pick(false)}>
+                Use the other one
+              </button>
+            </div>
+          </Message>
+        )}
         <div>
           <label htmlFor={`${id}-title`} className={label}>
             {slide.kind === "question" ? "Question" : "Title"}
@@ -256,6 +408,7 @@ function SlideEditor({
           />
         </div>
         <FullEditor
+          key={`words-${round}`}
           level="full"
           label={slide.kind === "question" ? "More about it (if you need it)" : slide.kind === "activity" ? "What to do" : "Notes"}
           value={slide.html}
@@ -267,10 +420,10 @@ function SlideEditor({
           testId="slide-words"
         />
         {slide.kind === "question" && (
-          <FullEditor level="full" label="Answer" value={slide.answer} onChange={(answer) => change({ answer })} placeholder="Covered until you press Next. Students get it with the answer key." maxLength={20_000} files={uploads} testId="slide-answer" />
+          <FullEditor key={`answer-${round}`} level="full" label="Answer" value={slide.answer} onChange={(answer) => change({ answer })} placeholder="Covered until you press Next. Students get it with the answer key." maxLength={20_000} files={uploads} testId="slide-answer" />
         )}
         <div className="min-h-5">
-          <SavedCheck state={save.state} error={save.error} />
+          {!work?.holding && !clash && <SavedCheck state={save.state} error={save.error} />}
         </div>
       </div>
       <div className="panel space-y-4 p-4 text-sm">

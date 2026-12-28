@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { requireTeacher, requireUser } from "@/lib/auth";
 import { isUuid } from "@/lib/classes";
 import { PARTS, readGoogleLink, readVideoLink, VIDEO_TITLE_MAX, type GoogleFile, type NotesVideo, type PartName, type Sharing, type VideoRef } from "@/lib/notes";
-import { SECTION_MAX, slideForDatabase, SLIDE_KINDS, SLIDES_MAX, type SlideChange, type SlideKind, type Writing } from "@/lib/made-notes";
+import { SECTION_MAX, slideForDatabase, SLIDE_COLUMNS, SLIDE_KINDS, SLIDES_MAX, toSlides, type Slide, type SlideChange, type SlideKind, type SlideRow, type Writing } from "@/lib/made-notes";
 import { checkSharing, checkVideo } from "@/lib/notes-check";
 import { createClient } from "@/lib/supabase/server";
 import { LINK_TITLE_MAX } from "@/lib/unit-links";
@@ -70,16 +70,32 @@ export async function newMadeNotes(courseId: string, unitId: string | null, titl
   return { ok: true, id: data };
 }
 
-/** Changes to a slide of notes made here. Once students can open the notes they wait for Save changes instead (lib/open-work-actions.ts). */
-export async function saveSlide(courseId: string, noteId: string, id: string, change: SlideChange): Promise<NotesResult> {
+/**
+ * `now`: the slide as it's saved now, with what other pages changed in it.
+ * `stopped`: nothing was saved. "clash": something in `change` was changed somewhere else too (`now` has it). "showing": students can open the notes.
+ */
+export type SlideSaved = NotesResult & { now?: Slide; stopped?: "clash" | "showing" };
+
+/**
+ * What a page changed on a slide of notes made here, and what that was before.
+ * Only while students can't open the notes: after that changes wait for Save
+ * changes instead (lib/open-work-actions.ts), and the database refuses these.
+ */
+export async function saveSlide(courseId: string, noteId: string, id: string, change: SlideChange, was: SlideChange): Promise<SlideSaved> {
   await requireTeacher();
   if (![courseId, noteId, id].every(isUuid)) return { error: OUT_OF_DATE, retry: false };
-  const r = slideForDatabase(change);
+  const [r, before] = [slideForDatabase(change), slideForDatabase(was)];
   if ("error" in r) return { ...r, retry: false };
-  const { error } = await (await createClient()).rpc("save_notes_slide", { p_note_id: noteId, p_id: id, p_position: null, p_slide: r.value });
-  if (error) return plain(error);
+  if ("error" in before) return { ...before, retry: false };
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("save_notes_slide", { p_note_id: noteId, p_id: id, p_position: null, p_slide: { ...r.value, was: before.value, hidden: true } });
+  const stopped = error?.code === "55000" && (error.details === "clash" || error.details === "showing") ? error.details : undefined;
+  if (error && !stopped) return plain(error);
   refresh(courseId);
-  return { ok: true };
+  const { data } = await supabase.from("note_slides").select(SLIDE_COLUMNS).eq("id", id).maybeSingle();
+  const now = data ? toSlides([data as SlideRow])[0] : undefined;
+  if (stopped) return { error: stopped === "clash" ? "it was changed somewhere else too. Choose which to keep." : "students can see these notes now.", retry: false, stopped, now };
+  return { ok: true, now };
 }
 
 /** An empty slide at `position` (from 1), under that section. */
@@ -119,7 +135,8 @@ export async function saveMyWriting(noteId: string, slides: Writing): Promise<No
   }
   const { error } = await (await createClient()).rpc("save_my_notes", { p_note_id: noteId, p_slides: list.map(([slide, w]) => ({ slide, fills: w.fills, written: w.written })) });
   if (!error) return { ok: true };
-  return error.code === "42501" ? { error: "Your teacher has hidden these notes, so this can’t be saved now.", retry: false } : plain(error);
+  // Hidden for now: it keeps trying while the page is open, so it saves once they're shown again.
+  return error.code === "42501" ? { error: "your teacher has hidden these notes. Keep this page open, and it saves when they’re back.", retry: true } : plain(error);
 }
 
 /** "+ New → Notes → Use my own files": hidden, at the end of the unit. */

@@ -55,7 +55,7 @@ async function Notes({ courseId, noteId }: { courseId: string; noteId: string })
   );
   if (!work) return editor;
   return (
-    <SaveChanges key={n.id} courseId={courseId} kind="notes" itemId={n.id} open={n.visible && !unitHidden} who="Students see this now." work={work}>
+    <SaveChanges key={n.id} courseId={courseId} kind="notes" itemId={n.id} open={n.visible && !unitHidden} opensAt={n.visible && unit && unitVisibility(unit, new Date()) === "scheduled" ? unit.showsAt : null} who="Students see this now." work={work}>
       {editor}
     </SaveChanges>
   );

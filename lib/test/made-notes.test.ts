@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { blanksIn, emptyHandout, handoutOf, sectionsOf, slideFacts, slideForDatabase, slideLines, slideName, type Slide } from "@/lib/made-notes";
+import { blanksIn, changedParts, clashingParts, emptyHandout, followSlide, handoutOf, keepNewerSlide, partWords, sectionsOf, slideFacts, slideForDatabase, slideLines, slideName, type Slide } from "@/lib/made-notes";
 import { renderRich } from "@/lib/rich-render";
 import { emptyFills, richToPlain, sanitizeRich } from "@/lib/rich-text-levels";
 
@@ -72,4 +72,28 @@ test("what a slide is called, and what changed in it", () => {
   assert.deepEqual(slideLines(was, was), []);
   assert.deepEqual(slideLines(was, { ...was, html: "<p>A <span data-fill>cell</span></p>" }), [{ label: "Slide “T”: words to fill in", was: "0", now: "1" }]);
   assert.deepEqual(slideLines(was, { ...was, onHandout: false }), [{ label: "Slide “T”: on the handout", was: "Yes", now: "No" }]);
+});
+
+test("a slide changed in two places keeps both, and says what both changed", () => {
+  const was = slide({ title: "A", teaching: "t", html: "<p>w</p>" });
+  const mine = { ...was, title: "Mine", teaching: "x" };
+  const now = { ...was, title: "Theirs", html: "<p>new</p>" };
+  assert.deepEqual(changedParts(was, { ...was, title: " A " }), [], "spaces around it aren't a change");
+  assert.deepEqual(changedParts(was, mine), ["title", "teaching"]);
+  assert.deepEqual(keepNewerSlide(was, mine, now), { ...now, title: "Mine", teaching: "x" });
+  assert.deepEqual(clashingParts(was, mine, now), ["title"]);
+  assert.deepEqual(clashingParts(was, { ...was, title: "Theirs" }, now), [], "the same change twice");
+  assert.equal(partWords(["title", "html", "teaching"]), "title, words and teaching notes");
+});
+
+test("after a save, a page follows what others changed and keeps what's still being typed", () => {
+  const was = slide({ title: "A", section: "S", teaching: "t" });
+  // Saved the title; typing in the teaching notes since; someone else changed the section and the teaching notes.
+  const mine = { ...was, title: "Mine 2", teaching: "typing" };
+  const now = { ...was, title: "Mine", section: "Theirs", teaching: "theirs" };
+  const next = followSlide(was, mine, now, { title: "Mine" });
+  assert.deepEqual(next.known, { ...was, title: "Mine", section: "Theirs" });
+  assert.deepEqual(next.mine, { ...mine, section: "Theirs" });
+  // So the next save still knows its teaching notes were made on older ones.
+  assert.deepEqual(clashingParts(next.known, next.mine, now), ["teaching"]);
 });

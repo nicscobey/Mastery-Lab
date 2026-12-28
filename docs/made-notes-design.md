@@ -17,6 +17,11 @@ holds here too: only where the pages come from differs.
 - While students can't open the notes, a slide saves as it's typed. Once they can, changes wait for
   **Save changes** (`docs/ux-principles.md` §5), so a word is never seen before it's made a blank.
   Adding, moving and removing slides, and the notes' name, happen at once.
+- A page can be behind: the notes were shown in another window, or their unit opened at its time. The
+  database refuses a save made as if they were hidden, and that change waits for Save changes too.
+- A slide saves only what was changed on it, with what that was before. Two teachers (or two windows) keep
+  each other's changes. If both changed the same box, nothing is saved: the slide shows the other one, and
+  asks "Keep mine" or "Use the other one".
 
 ## 2. The handout and the answer key
 

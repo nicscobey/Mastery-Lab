@@ -216,6 +216,13 @@ $$;
 
 -- A new slide (p_id null) at p_position, or last; or changes to one: any of
 -- {"kind", "section", "title", "body_html" with "blank_html", "answer_html", "on_handout", "teaching"}.
+-- A slide's page is open in two windows, or by two teachers, more often than
+-- not. So p_slide has only what was changed, and can also say:
+--   was     those same things as the page had them. If one of them is
+--           something else by now, nothing is saved (detail 'clash').
+--   hidden  true: the page thinks students can't open the notes. If they can
+--           by now, nothing is saved (detail 'showing'): a word would reach
+--           them before it's made a blank.
 create function public.save_notes_slide(p_note_id uuid, p_id uuid, p_position integer, p_slide jsonb)
 returns uuid
 language plpgsql
@@ -226,6 +233,7 @@ declare
   v_uid uuid := private.act_teacher('edit', jsonb_build_array(p_note_id, p_id, p_slide));
   v_id  uuid := p_id;
   v_n   integer;
+  v_now jsonb;
 begin
   perform private.lock_own_notes(p_note_id, v_uid);
   if not private.made_here(p_note_id) then
@@ -247,6 +255,19 @@ begin
             coalesce((p_slide ->> 'on_handout')::boolean, coalesce(p_slide ->> 'kind', 'notes') <> 'activity'), coalesce(p_slide ->> 'teaching', ''))
     returning id into v_id;
   else
+    select to_jsonb(s) into v_now from public.note_slides s where s.id = p_id and s.note_id = p_note_id for update;
+    if v_now is null then
+      raise exception 'mastery_lab: this slide was removed somewhere else, so your change to it can''t be saved. Reload the page to see the slides there are now' using errcode = '22023';
+    end if;
+    if coalesce((p_slide ->> 'hidden')::boolean, false)
+       and exists (select 1 from public.unit_notes n join public.activities a on a.note_id = n.id where n.id = p_note_id and n.visible and private.unit_shown(a.unit_id)) then
+      raise exception 'mastery_lab: students can see these notes now' using errcode = '55000', detail = 'showing';
+    end if;
+    if exists (select 1 from jsonb_each_text(coalesce(p_slide -> 'was', '{}')) w
+                where w.key in ('section', 'title', 'body_html', 'answer_html', 'on_handout', 'teaching')
+                  and v_now ->> w.key is distinct from w.value and v_now ->> w.key is distinct from p_slide ->> w.key) then
+      raise exception 'mastery_lab: this slide was changed somewhere else' using errcode = '55000', detail = 'clash';
+    end if;
     update public.note_slides s
        set section = coalesce(btrim(p_slide ->> 'section'), s.section),
            title = coalesce(btrim(p_slide ->> 'title'), s.title),
@@ -257,9 +278,6 @@ begin
            teaching = coalesce(p_slide ->> 'teaching', s.teaching),
            updated_at = now()
      where s.id = p_id and s.note_id = p_note_id;
-    if not found then
-      raise exception 'mastery_lab: that slide isn''t in these notes any more. Reload the page' using errcode = '22023';
-    end if;
   end if;
   update public.unit_notes n set updated_at = now() where n.id = p_note_id;
   return v_id;
