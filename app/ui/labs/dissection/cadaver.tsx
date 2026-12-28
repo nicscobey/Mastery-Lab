@@ -1,9 +1,9 @@
 import type { ThreeEvent } from "@react-three/fiber";
 import { useEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
-import type { Model } from "./model";
-import type { PLACED } from "./placed.ts";
-import type { Region } from "./regions";
+import type { Model } from "./body-model";
+import type { PLACED } from "@/lib/labs/dissection/placed";
+import type { Region } from "@/lib/labs/dissection/region";
 import { useFrame } from "@react-three/fiber";
 import { attend, glow, outline, setArms, showInside, tissue } from "./tissue";
 

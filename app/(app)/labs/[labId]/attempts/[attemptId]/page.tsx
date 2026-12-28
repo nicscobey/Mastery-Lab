@@ -8,6 +8,11 @@ import { LocalTime } from "@/app/ui/local-time";
 import { FreePlayResults, Report } from "@/app/ui/labs/titration/lab-report";
 import { requireUser } from "@/lib/auth";
 import { DensityReport } from "@/app/ui/labs/density/density-report";
+import { DissectionReport } from "@/app/ui/labs/dissection/dissection-report";
+import { getDissection } from "@/lib/dissection-attempt-actions";
+import { isDissection, regionIdOf } from "@/lib/labs/dissection/labs";
+import { regionOn } from "@/lib/labs/dissection/regions";
+import { recordOf as dissectionRecord } from "@/lib/labs/dissection/saved";
 import { getDensityAttempt } from "@/lib/density-attempt-actions";
 import { getLabAttempt } from "@/lib/lab-attempt-actions";
 import { LessonScorePage } from "@/app/ui/lessons/lesson-score";
@@ -59,13 +64,20 @@ export default function LabReportPage({ params, searchParams }: PageProps<"/labs
 async function AttemptReport({ labId, attemptId }: { labId: string; attemptId: string }) {
   const user = await requireUser();
   const lab = getLab(labId);
-  if (!lab || (labId !== "titration" && labId !== "density")) notFound();
+  if (!lab || (labId !== "titration" && labId !== "density" && !isDissection(labId))) notFound();
   // Each lab reads its own attempts (a density attempt's metal comes from the server only once it's handed in).
-  const result = labId === "density" ? await getDensityAttempt(attemptId) : await getLabAttempt(attemptId);
+  const result = isDissection(labId) ? await getDissection(labId, attemptId) : labId === "density" ? await getDensityAttempt(attemptId) : await getLabAttempt(attemptId);
   if ("error" in result) notFound();
   const { attempt } = result;
   let body: ReactNode;
-  if (attempt.status !== "handed_in" || !attempt.unknown) {
+  if (attempt.status === "handed_in" && !("unknown" in attempt)) {
+    const score = result.score as Parameters<typeof DissectionReport>[0]["score"] | null;
+    body = score ? (
+      <DissectionReport score={score} record={dissectionRecord(attempt)} region={regionOn("male", regionIdOf(labId))} />
+    ) : (
+      <p className="text-sm text-slate-700">This attempt is still being scored. Check back in a minute.</p>
+    );
+  } else if (attempt.status !== "handed_in" || !("unknown" in attempt) || !attempt.unknown) {
     body = <p className="text-sm text-slate-700">This attempt isn&apos;t finished yet, so there&apos;s no report.</p>;
   } else if ("rows" in attempt && "metal" in attempt.unknown) {
     const score = result.score as Parameters<typeof DensityReport>[0]["score"];

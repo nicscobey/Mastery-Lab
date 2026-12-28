@@ -1,6 +1,6 @@
 import * as THREE from "three";
-import { follow, letGo } from "@/app/ui/labs/shell/hologram/follow";
-import { grab } from "@/app/ui/labs/shell/stage/grab";
+import { follow, letGo } from "../shell/hologram/follow";
+import { grab } from "../shell/stage/grab";
 
 // Where the student looks from, close up. The view turns every way round
 // whatever is in the middle of the screen, with no stops: over it, under it,

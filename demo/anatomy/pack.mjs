@@ -1,5 +1,6 @@
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
+import { gzipSync } from "node:zlib";
 import { fileURLToPath } from "node:url";
 import { MeshoptSimplifier as simplifier } from "three/examples/jsm/libs/meshopt_simplifier.module.js";
 await simplifier.ready;
@@ -53,6 +54,13 @@ export function thin(m, tris) {
   for (const i of idx) { let n = to.get(i); if (n === undefined) { n = v.length / 3; to.set(i, n); v.push(pos[i * 3], pos[i * 3 + 1], pos[i * 3 + 2]); } f.push(n); }
   return { v, f };
 }
+/** One small file: how long the names are, the names, then the numbers, all squeezed (app/ui/labs/dissection/body-model.ts opens it). */
+const DEMO = ["body", "heart"];
+export function save(file, names, numbers) {
+  const words = Buffer.from(JSON.stringify(names)), head = Buffer.alloc(4 + Math.ceil(words.length / 4) * 4, " ");
+  head.writeUInt32LE(head.length - 4); words.copy(head, 4);
+  writeFileSync(DEMO.includes(file) ? `${here}/models/${file}.bin` : `${here}/../../public/labs/dissection/${file}.bin`, gzipSync(Buffer.concat([head, numbers]), { level: 9 }));
+}
 export function pack(file, parts, place) {
   const step = 1 / 40000, ints = [], idx = [], info = [];
   for (const p of parts) {
@@ -68,7 +76,7 @@ export function pack(file, parts, place) {
   const arms = parts.some((p) => p.a) ? parts.flatMap((p) => p.a ?? new Array(p.v.length / 3).fill(0)) : [];
   if (arms.length % 2) arms.push(0);
   const grain = parts.some((p) => p.g) ? parts.flatMap((p) => p.g ?? new Array((p.v.length / 3) * 2).fill(0)) : [];
-  writeFileSync(`${here}/models/${file}.bin`, Buffer.concat([Buffer.from(new Int16Array(ints).buffer), Buffer.from(new Int16Array(grain).buffer), Buffer.from(new Int16Array(ends).buffer), Buffer.from(new Int16Array(arms).buffer), Buffer.from(new Uint16Array(idx).buffer)]));
-  writeFileSync(`${here}/models/${file}.json`, JSON.stringify({ step, grainAt: grain.length ? ints.length * 2 : undefined, endsAt: ends.length ? (ints.length + grain.length) * 2 : undefined, armAt: arms.length ? (ints.length + grain.length + ends.length) * 2 : undefined, indexAt: (ints.length + grain.length + ends.length + arms.length) * 2, parts: info }));
+  const names = { step, grainAt: grain.length ? ints.length * 2 : undefined, endsAt: ends.length ? (ints.length + grain.length) * 2 : undefined, armAt: arms.length ? (ints.length + grain.length + ends.length) * 2 : undefined, indexAt: (ints.length + grain.length + ends.length + arms.length) * 2, parts: info };
+  save(file, names, Buffer.concat([Buffer.from(new Int16Array(ints).buffer), Buffer.from(new Int16Array(grain).buffer), Buffer.from(new Int16Array(ends).buffer), Buffer.from(new Int16Array(arms).buffer), Buffer.from(new Uint16Array(idx).buffer)]));
   console.log(file, info.length, "parts", idx.length / 3, "triangles", ((ints.length + idx.length) * 2 / 1e6).toFixed(2), "MB");
 }

@@ -5,9 +5,11 @@ import { Suspense } from "react";
 import { FirstVersionLoader } from "@/app/ui/labs/first-version-loader";
 import { LessonPlayer, type LessonRun } from "@/app/ui/lessons/lesson-player";
 import { DensityLoader } from "@/app/ui/labs/density/density-loader";
+import { DissectionLoader } from "@/app/ui/labs/dissection/dissection-loader";
 import { TitrationLoader } from "@/app/ui/labs/titration/titration-loader";
 import { labAccess, type LabAccess } from "@/lib/labs/access";
 import { isAssigned } from "@/lib/labs/assigned";
+import { isDissection } from "@/lib/labs/dissection/labs";
 import { isFirstVersion } from "@/lib/labs/first-versions";
 import { isUuid } from "@/lib/classes";
 import { getLesson } from "@/lib/lessons/catalog";
@@ -17,7 +19,7 @@ export async function generateMetadata({ params }: PageProps<"/labs/[labId]/lab"
   return { title: getLesson((await params).labId)?.name ?? "Lab" };
 }
 
-// The lab itself (full screen): titration, or the density lab
+// The lab itself (full screen): titration, a region on the dissection table, or the density lab
 // (while that one is Coming soon: only a teacher's Preview, or in development),
 // or a first version (lib/labs/first-versions.ts: only a teacher's Preview).
 // The lab page (/labs/[labId]) links here with ?mode=guided|free, and
@@ -44,6 +46,16 @@ export default function LabRunPage({ params, searchParams }: PageProps<"/labs/[l
                   <h1 className="page-title">{lab.name}</h1>
                 </PageTop>
                 <DensityLoader access={access} />
+              </>
+            );
+          }
+          if (isDissection(labId) && lab) {
+            return (
+              <>
+                <PageTop className="mb-4 py-3">
+                  <h1 className="page-title">{lab.name}</h1>
+                </PageTop>
+                <DissectionLoader labId={labId} title={lab.name} access={access} />
               </>
             );
           }

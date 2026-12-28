@@ -23,7 +23,7 @@ export function Labels({ clear }: { /** What the names stay clear of. */ clear: 
       if (tick++ % 20 === 0) { const c = document.querySelector(clear)?.getBoundingClientRect(); right = c && !small ? c.left - 10 : w - 6; }
       while (words.length < all.length) {
         const b = document.createElement("button"); b.type = "button"; b.dataset.label = "";
-        b.className = "absolute top-0 left-0 whitespace-nowrap rounded-md bg-[#071420]/85 px-2 py-0.5 text-sm font-semibold max-sm:px-1.5 max-sm:text-xs";
+        b.className = "absolute top-0 left-0 whitespace-nowrap rounded-md bg-[#071760]/85 px-2 py-0.5 text-sm font-semibold max-sm:px-1.5 max-sm:text-xs";
         host.append(b); words.push(b);
         const l = document.createElementNS("http://www.w3.org/2000/svg", "line"), c = document.createElementNS("http://www.w3.org/2000/svg", "circle");
         l.setAttribute("stroke-width", "1.5"); c.setAttribute("r", "3"); svg.append(l, c); lines.push(l); dots.push(c);
@@ -40,7 +40,7 @@ export function Labels({ clear }: { /** What the names stay clear of. */ clear: 
         const out = small ? 30 : 74, edge = side ? Math.max(middle, ...list.map((s) => s.m.x)) + out : Math.min(middle, ...list.map((s) => s.m.x)) - out;
         const tall = (list.length - 1) * gap, from = list.length ? Math.min(list[0].m.y, h - tall - 40) : 0;
         list.forEach(({ m, i, wide }, k) => {
-          y = Math.max(y + gap, k ? m.y : from, small ? 142 : 72);
+          y = Math.max(y + gap, k ? m.y : from, small ? 176 : 72);
           const x = side ? Math.min(edge, right - wide) : Math.max(edge - wide, 6), tone = COLOR[m.tone ?? "plain"];
           words[i].style.transform = `translate(${x.toFixed(1)}px, ${(y - 13).toFixed(1)}px)`; words[i].style.color = tone;
           const l = lines[i]; l.setAttribute("x1", String(side ? x : x + wide)); l.setAttribute("y1", String(y)); l.setAttribute("x2", String(m.x)); l.setAttribute("y2", String(m.y)); l.setAttribute("stroke", tone);
@@ -53,7 +53,7 @@ export function Labels({ clear }: { /** What the names stay clear of. */ clear: 
         const b = words[i], l = lines[i], c = dots[i];
         if (b.textContent !== m.text) b.textContent = m.text;
         b.onclick = null; b.tabIndex = -1; b.style.pointerEvents = "none"; b.style.opacity = l.style.opacity = c.style.opacity = ""; b.style.zIndex = "2"; b.style.color = COLOR.over; b.style.boxShadow = "0 0 0 1.5px #ffc24a";
-        const y = Math.max(m.y - 52, small ? 142 : 72), x = Math.min(Math.max(m.x - b.offsetWidth / 2, 6), right - b.offsetWidth);
+        const y = Math.max(m.y - 52, small ? 176 : 72), x = Math.min(Math.max(m.x - b.offsetWidth / 2, 6), right - b.offsetWidth);
         b.style.transform = `translate(${x.toFixed(1)}px, ${(y - 13).toFixed(1)}px)`;
         l.setAttribute("x1", String(m.x)); l.setAttribute("y1", String(y + 13)); l.setAttribute("x2", String(m.x)); l.setAttribute("y2", String(m.y)); l.setAttribute("stroke", COLOR.over);
         c.setAttribute("cx", String(m.x)); c.setAttribute("cy", String(m.y)); c.setAttribute("fill", COLOR.over);

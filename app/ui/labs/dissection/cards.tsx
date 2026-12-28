@@ -1,11 +1,15 @@
 import { useMemo, useState } from "react";
 import { primaryButtonClass } from "@/app/ui/form-styles";
-import type { Look } from "./dissect";
-import { REGIONS, type Check, type Muscle, type Region } from "./regions";
-import { near } from "./content";
+import { near } from "@/lib/labs/dissection/names";
+import { gaveInWords, lower as low, MAX_ANSWER, type Skill, type Station } from "@/lib/labs/dissection/practical";
+import type { Check, Muscle, Region } from "@/lib/labs/dissection/region";
+import type { Sex } from "@/lib/labs/dissection/regions";
+import { TRIES } from "@/lib/labs/dissection/scoring";
+import { HandInButton } from "../shell/hand-in";
+import type { Look } from "./table";
 
-// The dissection table's card: peel the layers, look at one muscle, and
-// practice names, actions, origins and insertions.
+// The dissection table's card: peel the layers, look at one muscle, practice
+// names, actions, origins and insertions, and take the lab practical.
 
 const small = "min-h-11 rounded-lg border-[1.5px] px-3 py-1.5 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500";
 const quiet = `${small} border-[#4f93b3] bg-[#0b1a28] text-[#dcf0f8] hover:bg-[#153047]`;
@@ -15,7 +19,6 @@ const inputLook = "min-h-11 w-full rounded-lg border-[1.5px] border-[#4f93b3] bg
 export type Mood = "happy" | "worried" | "excited" | "thinking";
 type Say = (t: string, m?: Mood) => void;
 
-/** One muscle: what it's called, what it does, where it starts and ends. */
 /** What to show over the model: the same switches wherever the student is. */
 export function Show({ labels, onLabels, colors, onColors, through, onThrough, dim, onDim }: { labels: boolean; onLabels: () => void; colors: boolean; onColors: () => void; through?: boolean; onThrough?: () => void; dim?: boolean; onDim?: () => void }) {
   return (
@@ -31,6 +34,7 @@ export function Show({ labels, onLabels, colors, onColors, through, onThrough, d
   );
 }
 
+/** One muscle: what it's called, what it does, where it starts and ends. */
 export function MuscleCard({ m, working, onWork, onBack }: { m: Muscle; working: boolean; onWork: () => void; onBack: () => void }) {
   return (
     <div data-testid="muscle-card">
@@ -51,8 +55,12 @@ export function MuscleCard({ m, working, onWork, onBack }: { m: Muscle; working:
 }
 const Dot = ({ c }: { c: string }) => <span aria-hidden className="inline-block h-3 w-3 shrink-0 rounded-full" style={{ background: c }} />;
 
-export function LayersCard({ region, open, onOpen, onLook, onPractice, onBody, say, far, onShow }: { far: boolean; onShow: () => void; region: Region; onBody: () => void; say: Say; open: number; onOpen: (n: number) => void; onLook: (muscle: string) => void; onPractice: () => void }) {
-  const next = region.layers[open], check = open > 0 ? region.layers[open - 1].check : undefined;
+export type Checks = { /** What was chosen at each layer's quick check, in order. */ gave: (layer: string) => readonly string[]; answer: (layer: string, choice: string) => void };
+/** The practical, offered once every layer is open: what's still to do before it, and the way in. */
+export type Ready = { onStart: () => void };
+export function LayersCard({ region, open, onOpen, onLook, onPractice, onBody, checks, far, onShow, ready }: { far: boolean; onShow: () => void; region: Region; onBody: () => void; checks: Checks; open: number; onOpen: (n: number) => void; onLook: (muscle: string) => void; onPractice: () => void; ready: Ready | null }) {
+  const next = region.layers[open], last = open > 0 ? region.layers[open - 1] : undefined;
+  const missed = ready ? region.layers.filter((l) => l.check && l !== last && !isDone(l.check, checks.gave(l.id))) : [];
   return (
     <div>
       <button type="button" className={`${link} -ml-3`} onClick={onBody}>‹ Back to the whole body</button>
@@ -61,10 +69,18 @@ export function LayersCard({ region, open, onOpen, onLook, onPractice, onBody, s
       <p className="mt-1 text-[15px] leading-snug">{next ? "Click the gold handle, or pull it along the arrow. The next layer is in full color." : region.bottom}</p>
       <div className="mt-3 flex flex-wrap gap-2">
         {next && <button type="button" title="Press N" className={primaryButtonClass} onClick={() => onOpen(open + 1)}>Peel back: {next.name.toLowerCase()}</button>}
-        {open > 0 && <button type="button" title="Press B" className={quiet} onClick={() => onOpen(open - 1)}>Lay it back</button>}
+        {open > 0 && <button type="button" title="Press M" className={quiet} onClick={() => onOpen(open - 1)}>Lay it back</button>}
       </div>
       {next && far && <FarSide onShow={onShow} />}
-      {check && <QuickCheck key={`${region.id} ${open}`} check={check} say={say} />}
+      {last?.check && <QuickCheck key={last.id} check={last.check} gave={checks.gave(last.id)} onAnswer={(c) => checks.answer(last.id, c)} />}
+      {missed.map((l) => <QuickCheck key={l.id} check={l.check!} gave={checks.gave(l.id)} onAnswer={(c) => checks.answer(l.id, c)} />)}
+      {ready && (
+        <section aria-label="Lab practical" className="mt-4 rounded-xl bg-[#12293c] p-3">
+          <p className="font-semibold text-white">Lab practical</p>
+          <p className="mt-0.5 text-[15px] leading-snug">Ten questions on these muscles, with no labels and no hints. Once you start, you can’t go back to the layers.</p>
+          <button type="button" className={`${primaryButtonClass} mt-2`} onClick={ready.onStart} data-testid="practical-start">Start the lab practical</button>
+        </section>
+      )}
       <p className="mt-4 text-sm font-semibold">Layers, from the outside in</p>
       <ol className="mt-1 grid gap-1.5">
         {region.layers.map((l, i) => (
@@ -82,50 +98,50 @@ export function LayersCard({ region, open, onOpen, onLook, onPractice, onBody, s
 /** What's asked about is on the side that isn't seen now. The view only moves when the student says so. */
 const FarSide = ({ onShow }: { onShow: () => void }) => <p className="mt-3 flex flex-wrap items-center gap-x-2 rounded-lg bg-[#12293c] px-3 py-1 text-[15px]">It’s on the other side.<button type="button" className={`${link} -mx-1`} onClick={onShow}>Show me</button></p>;
 
+const isDone = (check: Check, gave: readonly string[]) => gave.includes(check.choices[0]) || gave.length >= TRIES;
 /** One quick question on the way. It never stands in the way: the next layer can be peeled without it. */
-const answered = new Set<string>();
-function QuickCheck({ check, say }: { check: Check; say: Say }) {
-  const [wrong, setWrong] = useState<string[]>([]), [done, setDone] = useState(() => answered.has(check.ask));
+function QuickCheck({ check, gave, onAnswer }: { check: Check; gave: readonly string[]; onAnswer: (choice: string) => void }) {
   const order = useMemo(() => [...check.choices].sort((a, b) => a.localeCompare(b)), [check]);
-  const right = check.choices[0];
-  const choose = (c: string) => {
-    if (c !== right && !wrong.length) { setWrong([c]); return say(`Not quite. ${check.clue}`, "worried"); }
-    answered.add(check.ask); setDone(true);
-    say(c === right ? check.right : check.right.replace("Right!", `It’s “${right.toLowerCase()}”.`), c === right ? "excited" : "thinking");
-  };
+  const right = check.choices[0], got = gave.includes(right);
   return (
     <section aria-label="Quick check" data-testid="quick-check" className="mt-4 rounded-xl bg-[#12293c] p-3">
       <p className="text-sm font-semibold text-[#ffd98a]">Quick check</p>
       <p className="mt-0.5 text-[15px] font-semibold leading-snug text-white">{check.ask}</p>
-      {done ? <p aria-live="polite" className="mt-2 font-semibold text-[#6fe9ab]">✓ {right}</p>
-        : <div className="mt-2 grid gap-2">{order.map((c) => <button key={c} type="button" disabled={wrong.includes(c)} className={`${quiet} text-left disabled:line-through disabled:opacity-60`} onClick={() => choose(c)}>{c}</button>)}</div>}
+      {isDone(check, gave) ? <p aria-live="polite" className={`mt-2 font-semibold ${got ? "text-[#6fe9ab]" : "text-[#ffb27a]"}`}>{got ? "✓ " : "The answer: "}{right}</p>
+        : (
+          <>
+            <p role="status" className="text-[15px] text-[#ffd98a]">{gave.length ? `Not quite. ${check.clue}` : ""}</p>
+            <div className="mt-2 grid gap-2">{order.map((c) => <button key={c} type="button" disabled={gave.includes(c)} className={`${quiet} text-left disabled:line-through disabled:opacity-60`} onClick={() => onAnswer(c)}>{c}</button>)}</div>
+          </>
+        )}
     </section>
   );
 }
+/** What's said about an answer to a quick check. */
+export const checkSays = (check: Check, before: readonly string[], choice: string): [string, Mood] =>
+  choice === check.choices[0] ? [check.right, "excited"] : before.length + 1 < TRIES ? [`Not quite. ${check.clue}`, "worried"] : [check.right.replace("Right!", `It’s “${low(check.choices[0])}”.`), "thinking"];
 
 /** The whole body on the table: where to go in. */
-export type Sex = "male" | "female";
-export function BodyCard({ onRegion, sex, shown, onSex }: { onRegion: (id: string) => void; /** The body that's chosen, and the one on the table: another one may still be loading. */ sex: Sex; shown: Sex; onSex: (s: Sex) => void }) {
+export function BodyCard({ regions, onRegion, sex, shown, onSex }: { /** The regions offered. */ regions: readonly Region[]; onRegion: (id: string) => void; /** The body that's chosen, and the one on the table: another one may still be loading. */ sex: Sex; shown: Sex; onSex: (s: Sex) => void }) {
   return (
     <div>
-      <h2 className="text-xl font-bold text-white">Choose where to look</h2>
-      <p className="mt-1 text-[15px] leading-snug">Click a part of the body, or choose it here. You can come back to the whole body at any time.</p>
+      <h2 className="text-xl font-bold text-white">{regions.length > 1 ? "Choose where to look" : "The whole body"}</h2>
+      <p className="mt-1 text-[15px] leading-snug">{regions.length > 1 ? "Click a part of the body, or choose it here." : `Click ${low(regions[0].name)} on the body, or choose it here.`} You can come back to the whole body at any time.</p>
       <div className="mt-3 flex flex-wrap items-center gap-2" role="group" aria-label="Body">
         {(["male", "female"] as const).map((s) => <button key={s} type="button" aria-pressed={sex === s} className={sex === s ? lit : quiet} onClick={() => onSex(s)}>{s === "male" ? "Male" : "Female"}</button>)}
         {sex !== shown && <span role="status" className="text-sm text-[#a9cddd]">Loading…</span>}
       </div>
-      <div className="mt-3 grid gap-2">{REGIONS.map((r) => <button key={r.id} type="button" className={`${quiet} text-left`} onClick={() => onRegion(r.id)}>{r.name}</button>)}</div>
+      <div className="mt-3 grid gap-2">{regions.map((r) => <button key={r.id} type="button" className={`${quiet} text-left`} onClick={() => onRegion(r.id)}>{r.name}</button>)}</div>
     </div>
   );
 }
 
-type Skill = "name" | "action" | "origin" | "insertion";
 const SKILLS: { id: Skill; name: string }[] = [{ id: "name", name: "Names" }, { id: "action", name: "Actions" }, { id: "origin", name: "Origins" }, { id: "insertion", name: "Insertions" }];
 type Ask = { skill: Skill; muscle: string };
 type Mark = "first" | "second" | "told";
 
 /** Practice, one question at a time. What's on the table follows the question. */
-export function usePractice(region: Region, say: Say, work: (muscle: string) => void) {
+export function usePractice(region: Region, say: Say, work: (muscle: string) => void, finished: (right: number, asked: number) => void) {
   const [on, setOn] = useState<Skill[]>(SKILLS.map((s) => s.id));
   const [asks, setAsks] = useState<Ask[] | null>(null);
   const [at, setAt] = useState(0);
@@ -172,9 +188,8 @@ export function usePractice(region: Region, say: Say, work: (muscle: string) => 
   const look: Look | null = !m || !ask ? null
     : ask.skill === "name" || ask.skill === "action" ? { view: "alone", muscle: m.id, ends: false, through: false, names: !!done || ask.skill !== "name" }
     : { view: "places", origin: ask.skill === "origin", chosen: done ? (ask.skill === "origin" ? m.origin : m.insertion) : [] };
-  return { on, setOn, asks, at, ask, m, marks, note, setNote, done, look, begin, typed, acted, placed, next: () => { setAt((i) => i + 1); clear(); }, stop: () => { setAsks(null); clear(); } };
+  return { on, setOn, asks, at, ask, m, marks, note, setNote, done, look, begin, typed, acted, placed, next: () => { if (asks && at + 1 === asks.length) finished(marks.filter((x) => x !== "told").length, asks.length); setAt((i) => i + 1); clear(); }, stop: () => { setAsks(null); clear(); } };
 }
-const low = (s: string) => s[0].toLowerCase() + s.slice(1);
 
 export function PracticeCard({ region, p, onBack, far, onShow }: { far: boolean; onShow: () => void; region: Region; p: ReturnType<typeof usePractice>; onBack: () => void }) {
   const [text, setText] = useState("");
@@ -235,6 +250,72 @@ export function PracticeCard({ region, p, onBack, far, onShow }: { far: boolean;
         </>
       )}
       {!p.done && <button type="button" className={`${link} -ml-3 mt-2`} onClick={() => { setText(""); p.stop(); }}>Stop practicing</button>}
+    </div>
+  );
+}
+
+/** What the lab practical shows for a question: the muscle, unnamed; or the gold places on the bones. */
+export function stationLook(region: Region, s: Station, answer: string | undefined): Look {
+  if (s.skill === "name" || s.skill === "action") return { view: "alone", muscle: s.muscle, ends: false, through: false, names: false };
+  return { view: "places", origin: s.skill === "origin", chosen: answer ? [answer] : [] };
+}
+const SHORT: Record<Skill, string> = { name: "Name the muscle", action: "What the muscle does", origin: "Origin", insertion: "Insertion" };
+
+/** The lab practical: one question at a time, no labels and no hints; then a look over the answers, and Hand in. */
+export function PracticalCard({ region, stations, at, answers, onAnswer, onGo, onHandIn, far, onShow }: {
+  region: Region; stations: readonly Station[]; /** The question it's on; past the last one, the look over. */ at: number; answers: Readonly<Record<string, string>>;
+  onAnswer: (id: string, answer: string) => void; onGo: (at: number) => void; onHandIn: () => void; far: boolean; onShow: () => void;
+}) {
+  const actions = useMemo(() => [...region.muscles].sort((a, b) => a.action.localeCompare(b.action)), [region]);
+  const s = stations[at];
+  if (!s) {
+    const blank = stations.filter((x) => !answers[x.id]?.trim()).length;
+    return (
+      <div data-testid="practical-review">
+        <h2 className="text-xl font-bold text-white">Your answers</h2>
+        <p className={`mt-1 text-[15px] leading-snug ${blank ? "text-[#ffd98a]" : ""}`}>{blank ? `${blank} ${blank === 1 ? "question isn’t" : "questions aren’t"} answered yet. ` : ""}Click a question to change your answer. After you hand in, you’ll see how you did.</p>
+        <ol className="mt-3 grid gap-1.5">
+          {stations.map((x, i) => {
+            const m = region.muscles.find((y) => y.id === x.muscle)!, gave = gaveInWords(region, x, answers[x.id]?.trim());
+            return (
+              <li key={x.id}>
+                <button type="button" className={`${quiet} w-full text-left`} onClick={() => onGo(i)}>
+                  <span className="block text-[#a9cddd]">{i + 1}. {SHORT[x.skill]}{x.skill === "origin" || x.skill === "insertion" ? ` of the ${low(m.name)}` : ""}</span>
+                  <span className={gave ? "text-white" : "text-[#ffd98a]"}>{gave ?? "Not answered yet"}</span>
+                </button>
+              </li>
+            );
+          })}
+        </ol>
+        <div className="mt-4"><HandInButton onClick={onHandIn} /></div>
+      </div>
+    );
+  }
+  const name = low(region.muscles.find((m) => m.id === s.muscle)!.name), answer = answers[s.id] ?? "";
+  const title = { name: "What is this muscle called?", action: "What does this muscle do?", origin: `Where does the ${name} start?`, insertion: `Where does the ${name} end?` }[s.skill];
+  const choice = (id: string, text: string, wide: boolean) => <button key={id} type="button" aria-pressed={answer === id} data-answer={id} className={`${answer === id ? lit : quiet} ${wide ? "text-left" : ""}`} onClick={() => onAnswer(s.id, id)}>{text}</button>;
+  return (
+    <div data-testid="station" data-station={at + 1}>
+      <p className="text-sm text-[#a9cddd]">Lab practical, question {at + 1} of {stations.length}{s.skill === "origin" ? ": origin" : s.skill === "insertion" ? ": insertion" : ""}</p>
+      <h2 className="text-xl font-bold text-white" id="ask">{title}</h2>
+      {far && <FarSide onShow={onShow} />}
+      {s.skill === "name" && (
+        <form className="mt-2" onSubmit={(e) => { e.preventDefault(); onGo(at + 1); }}>
+          <input key={s.id} aria-labelledby="ask" className={inputLook} value={answer} maxLength={MAX_ANSWER} onChange={(e) => onAnswer(s.id, e.target.value)} autoComplete="off" autoCapitalize="off" spellCheck={false} />
+          <p className="mt-1 text-sm text-[#a9cddd]">A small slip in spelling still counts.</p>
+        </form>
+      )}
+      {s.skill === "action" && <div className="mt-2 grid gap-2">{actions.map((x) => choice(x.id, x.action, true))}</div>}
+      {(s.skill === "origin" || s.skill === "insertion") && (
+        <>
+          <p className="mt-1 text-[15px]">Click a gold place on the bones, or choose it here. If it has more than one, any of them counts.{region.back ? " “Flip the body” shows its back." : ""}</p>
+          <div className="mt-2 flex flex-wrap gap-2">{region.places.map((x) => choice(x.id, x.name, false))}</div>
+        </>
+      )}
+      <div className="mt-4 flex flex-wrap gap-2">
+        {at > 0 && <button type="button" className={quiet} onClick={() => onGo(at - 1)}>Back</button>}
+        <button type="button" className={primaryButtonClass} onClick={() => onGo(at + 1)} data-testid="station-next">{at + 1 < stations.length ? (answer.trim() ? "Next question" : "Skip for now") : "Look over your answers"}</button>
+      </div>
     </div>
   );
 }

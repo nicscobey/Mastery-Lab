@@ -1,0 +1,166 @@
+import assert from "node:assert/strict";
+import { existsSync } from "node:fs";
+import path from "node:path";
+import { test } from "node:test";
+import { currentTask, resolve } from "../../core/guide";
+import { createGuideStore } from "../../../../app/ui/labs/shell/guide/guide-store";
+import { dissectionGuide, OPENING } from "../guide";
+import { DISSECTIONS, isDissection, labIdOf, regionIdOf } from "../labs";
+import { near } from "../names";
+import { dissectionScoreFor, storedDissectionScore } from "../pending-score";
+import { answerInWords, drawPractical, isRight, STATIONS } from "../practical";
+import { dissectionProgress } from "../progress";
+import { BODIES, REGIONS, regionOn, REGIONS_OF } from "../regions";
+import type { Region } from "../region";
+import { parseResumeState } from "../resume";
+import { parseSavedDissection, recordOf } from "../saved";
+import { practiceOf, scoreAttempt, type DissectionRecord } from "../scoring";
+
+// The dissection table: each region's facts fit together, the practical is
+// fair and the same every time for an attempt, the score is what the design
+// says (docs/labs/dissection-lab.md), and a saved attempt is checked.
+
+const ID = "00000000-0000-4000-8000-000000000001";
+const seeds = Array.from({ length: 200 }, (_, i) => `seed-${i}`);
+const perfect = (r: Region, attemptId = ID): DissectionRecord => ({
+  attemptId,
+  rows: r.layers.map((l) => ({ layer: l.id, opened: true, gave: l.check ? [l.check.choices[0]] : [] })),
+  answers: Object.fromEntries(drawPractical(r, attemptId).map((s) => {
+    const m = r.muscles.find((x) => x.id === s.muscle)!;
+    return [s.id, s.skill === "name" ? m.name : s.skill === "action" ? m.id : m[s.skill][0]];
+  })),
+  events: [],
+});
+const saved = (r: Region, extra: Record<string, unknown> = {}) => ({
+  attempt_id: ID, student_id: "s", lab_id: labIdOf(r.id), mode: "guided", status: "in_progress", started_at: "2026-12-28T10:00:00Z",
+  revision: 0, last_event_seq: 0, events: [], trials: [], answers: {}, resume_state: {}, sim: null, unknown: null, score: null, ...extra,
+});
+
+test("every region has a lab, and every lab a region on both bodies", () => {
+  assert.deepEqual(DISSECTIONS.map((l) => regionIdOf(l.id)).sort(), REGIONS.map((r) => r.id).sort());
+  for (const r of REGIONS) for (const sex of ["male", "female"] as const) {
+    assert.equal(regionOn(sex, r.id).id, r.id);
+    for (const file of [regionOn(sex, r.id).file, BODIES[sex].file]) assert.ok(existsSync(path.join(process.cwd(), "public/labs/dissection", `${file}.bin`)), file);
+    assert.deepEqual(REGIONS_OF[sex].map((x) => x.id), REGIONS.map((x) => x.id));
+  }
+  assert.equal(isDissection("dissection-leg"), false);
+});
+
+test("a region's facts fit together: ids, places, choices", () => {
+  for (const r of REGIONS) {
+    const places = r.places.map((p) => p.id), muscles = r.muscles.map((m) => m.id);
+    assert.equal(new Set(places).size, places.length);
+    assert.equal(new Set(r.muscles.map((m) => m.action)).size, muscles.length, `${r.id}: two muscles with the same action have no right answer`);
+    assert.equal(new Set(r.places.map((p) => p.name)).size, places.length, `${r.id}: two places with one name`);
+    for (const m of r.muscles) {
+      assert.ok(m.origin.length && m.insertion.length, m.name);
+      for (const id of [...m.origin, ...m.insertion]) assert.ok(places.includes(id), `${m.name}: ${id}`);
+      assert.ok(r.layers.some((l) => l.muscle === m.id), `${m.name} has a layer`);
+    }
+    for (const l of r.layers) if (l.muscle) assert.ok(muscles.includes(l.muscle), l.id);
+    assert.ok(r.layers.some((l) => l.check), `${r.id} has a quick check`);
+    const text = JSON.stringify(r);
+    assert.doesNotMatch(text, /master/i);
+    assert.doesNotMatch(text, /this demo|female (muscle|part)s? (is|are|was|were)|adapted/i);
+  }
+});
+
+test("the practical: 10 different questions, the same for an attempt, every muscle asked about", () => {
+  for (const r of REGIONS) {
+    for (const seed of seeds) {
+      const p = drawPractical(r, seed);
+      assert.equal(p.length, STATIONS);
+      assert.equal(new Set(p.map((s) => s.id)).size, STATIONS);
+      assert.deepEqual(p, drawPractical(r, seed));
+      assert.equal(new Set(p.map((s) => s.muscle)).size, Math.min(r.muscles.length, STATIONS));
+      for (const s of p) assert.ok(answerInWords(r, s));
+    }
+    assert.ok(new Set(seeds.map((x) => JSON.stringify(drawPractical(r, x)))).size > 20, "attempts differ");
+  }
+});
+
+test("answers: a small slip in spelling counts, another muscle's name never does", () => {
+  const r = REGIONS.find((x) => x.id === "arm")!, name = { id: "name:biceps", skill: "name" as const, muscle: "biceps" };
+  for (const yes of ["Biceps brachii", "biceps", "the bicep", "bicepts brachi"]) assert.equal(isRight(r, name, yes), true, yes);
+  for (const no of ["triceps", "brachialis", "", "muscle", undefined]) assert.equal(isRight(r, name, no), false, String(no));
+  // No muscle's own name is taken for another's.
+  for (const x of REGIONS) for (const a of x.muscles) for (const b of x.muscles) if (a !== b) assert.equal(near(a.name, [b.name, ...b.also], [a.name, ...a.also]), "wrong", `${a.name} / ${b.name}`);
+  const origin = { id: "origin:biceps", skill: "origin" as const, muscle: "biceps" };
+  assert.equal(isRight(r, origin, "at coracoid"), true);
+  assert.equal(isRight(r, origin, "at above socket"), true, "either head counts");
+  assert.equal(isRight(r, origin, "at radius"), false);
+});
+
+test("the score: 100 for everything right, 0 for nothing, and the areas add up", () => {
+  for (const r of REGIONS) {
+    assert.equal(scoreAttempt(perfect(r), r).total, 100, r.id);
+    const none = scoreAttempt({ attemptId: ID, rows: [], answers: {}, events: [] }, r);
+    assert.equal(none.total, 0, r.id);
+    for (const a of none.areas) assert.ok(a.points === 0 && a.lost.every((l) => l.why && l.points > 0), a.name);
+    const p = perfect(r), first = Object.keys(p.answers)[0];
+    assert.equal(scoreAttempt({ ...p, answers: { ...p.answers, [first]: "xyzzy" } }, r).total, 94, "a question is worth 6");
+    const check = r.layers.find((l) => l.check)!, n = r.layers.filter((l) => l.check).length;
+    const second = p.rows.map((x) => (x.layer === check.id ? { ...x, gave: [check.check!.choices[1], check.check!.choices[0]] } : x));
+    assert.ok(Math.abs(scoreAttempt({ ...p, rows: second }, r).total - (100 - 20 / n / 2)) < 0.11, "half on the second try");
+    // A third try, however it got there, isn't worth anything.
+    const third = p.rows.map((x) => (x.layer === check.id ? { ...x, gave: [check.check!.choices[1], check.check!.choices[2], check.check!.choices[0]] } : x));
+    assert.ok(Math.abs(scoreAttempt({ ...p, rows: third }, r).total - (100 - 20 / n)) < 0.11);
+  }
+});
+
+test("practice: the best round, unscored; nonsense is ignored", () => {
+  const e = (right: unknown, asked: unknown) => ({ type: "practice_finished", detail: { right, asked } });
+  assert.equal(practiceOf([]), null);
+  assert.deepEqual(practiceOf([e(2, 5), e(4, 5), e(9, 5), e("x", 5), e(-1, 3)]), { rounds: 2, right: 4, asked: 5 });
+});
+
+test("a saved attempt: what belongs to the region is kept, the rest dropped", () => {
+  const r = REGIONS.find((x) => x.id === "arm")!, check = r.layers.find((l) => l.check)!, station = drawPractical(r, ID)[0].id;
+  const a = parseSavedDissection(saved(r, {
+    trials: [{ layer: check.id, opened: true, gave: ["not a choice", ...check.check!.choices] }, { layer: "nowhere", opened: true }, 7],
+    answers: { [station]: `  ${"x".repeat(200)}`, "name:nobody": "x" },
+    resume_state: { v: 1, sex: "female", zoomed: true, open: 2, most: 2, station: null },
+  }), "dissection-arm", r);
+  assert.equal(a.rows.length, r.layers.length);
+  assert.equal(a.rows.filter((x) => x.opened).length, 1);
+  assert.deepEqual(a.rows.find((x) => x.layer === check.id)!.gave, check.check!.choices.slice(0, 2));
+  assert.deepEqual(Object.keys(a.answers), [station]);
+  assert.equal(a.answers[station].length, 80);
+  assert.equal(a.resume?.sex, "female");
+  assert.throws(() => parseSavedDissection(saved(r), "dissection-abs", r));
+  assert.throws(() => parseSavedDissection(saved(r, { mode: "race" }), "dissection-arm", r));
+  for (const bad of [null, 1, {}, { v: 2 }, { v: 1, sex: "x", zoomed: true, open: 0, most: 0, station: null }, { v: 1, sex: "male", zoomed: true, open: -1, most: 0, station: null }]) assert.equal(parseResumeState(bad), null);
+});
+
+test("scored from what was handed in, and only then", () => {
+  const r = REGIONS[0], p = perfect(r), body = { trials: p.rows, answers: p.answers };
+  const open = parseSavedDissection(saved(r, body), labIdOf(r.id), r);
+  assert.deepEqual(dissectionScoreFor(open, r), { score: null, toStore: null });
+  const done = parseSavedDissection(saved(r, { ...body, status: "handed_in" }), labIdOf(r.id), r);
+  assert.equal(dissectionScoreFor(done, r).score?.total, 100);
+  assert.equal(scoreAttempt(recordOf(done), r).total, 100);
+  const stored = parseSavedDissection(saved(r, { ...body, status: "handed_in", score: { scoring_version: "1.0.0", total: 88, areas: [] } }), labIdOf(r.id), r);
+  assert.equal(storedDissectionScore(stored.score!)?.total, 88);
+});
+
+test("the lab's page says where a student is", () => {
+  const at = (x: object) => dissectionProgress("dissection-arm", { v: 1, sex: "male", zoomed: true, open: 0, most: 0, station: null, ...x });
+  assert.match(at({ most: 3 })!.label, /4 of 7/);
+  assert.match(at({ most: 7, station: 4 })!.label, /5 of 10/);
+  assert.equal(at({ most: 7, station: 10 })!.label, "Ready to hand in");
+});
+
+test("Salty's guide: go in, every layer in order, then the practical, then hand in", () => {
+  for (const r of REGIONS) {
+    const script = dissectionGuide(r), start = { zoomed: false, most: 0, station: null as number | null };
+    const g = createGuideStore(script, start);
+    const label = (x: typeof start) => { g.observe(x); const t = currentTask(script, g.getState().guide); return t && resolve(t.label, x); };
+    for (let i = 0; i < OPENING.length; i += 1) g.next();
+    assert.match(label(start)!, /to go in$/);
+    r.layers.forEach((l, i) => assert.equal(label({ zoomed: true, most: i, station: null }), `Peel back: ${l.name[0].toLowerCase()}${l.name.slice(1)}`));
+    const all = { zoomed: true, most: r.layers.length };
+    assert.match(label({ ...all, station: null })!, /practical/);
+    assert.match(label({ ...all, station: 3 })!, /10 questions/);
+    assert.match(label({ ...all, station: STATIONS })!, /hand in/);
+  }
+});

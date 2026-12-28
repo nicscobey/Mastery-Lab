@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import type { Fold, Motion, Region } from "./regions";
+import type { Fold, Motion, Region } from "@/lib/labs/dissection/region";
 
 // Tissue that folds back and moves. A layer folds along a line that travels
 // from its free edge to where it stays joined: past the line it goes round a
@@ -79,7 +79,7 @@ const arms = { uArm: { value: 0 }, uShoulder: { value: new THREE.Vector3() }, uH
 export function setArms(by: number, shoulder: THREE.Vector3, hinge: THREE.Vector3) { arms.uArm.value = by; arms.uShoulder.value.copy(shoulder); arms.uHinge.value.copy(hinge); }
 /** Where the cloths lie on this body, in its packed numbers: the hips' lower and upper edge and half their width; the same for the chest (none: 0). */
 const cloths = { uHips: { value: new THREE.Vector3(-0.066, 0.084, 0.083) }, uChest: { value: new THREE.Vector3() } };
-export function setCloths(female: boolean) { if (female) { cloths.uHips.value.set(-0.022, 0.066, 0.104); cloths.uChest.value.set(0.196, 0.268, 0.05); } else { cloths.uHips.value.set(-0.066, 0.084, 0.083); cloths.uChest.value.set(0, 0, 0); } }
+export function setCloths({ hips, chest }: { hips: readonly [number, number, number]; chest: readonly [number, number, number] }) { cloths.uHips.value.set(...hips); cloths.uChest.value.set(...chest); }
 const REACH = `attribute float arm; uniform float uArm; uniform vec3 uShoulder; uniform vec3 uHinge;
   vec3 turn(vec3 p, vec3 k, float a) { return p * cos(a) + cross(k, p) * sin(a) + k * dot(k, p) * (1.0 - cos(a)); }
   void reach(inout vec3 p, inout vec3 n) {

@@ -8,8 +8,8 @@ import path from "node:path";
 import { pack, readGlb, readObj, thin, weld } from "./pack.mjs";
 import { pose } from "./pose.mjs";
 import { clearOf, cloth, cut, flap, joined, outside, smoothed, whole } from "./skin.mjs";
-import { FITS } from "./src/fit.ts";
-import { REGIONS } from "./src/regions.ts";
+import { FITS } from "@/lib/labs/dissection/fit";
+import { REGIONS } from "@/lib/labs/dissection/regions";
 const objs = process.argv[2];
 const wanted = new Map();
 for (const f of readdirSync(objs).filter((x) => x.endsWith(".obj"))) {
@@ -364,7 +364,7 @@ bodyOf("cadaver", [["cloth", { wide: 190, low: 590, high: 844, table: -52 }], ["
   const her = pose(SKIN, { was: { arm: { at: [219, 1286, 74], tilt: 0.2, pitch: 0.06 }, forearm: { at: [300, 1078, 98], tilt: 0.5, pitch: 0.12 } }, tilts: [0.15, 0.3], joints: { shoulder: FITS.arm.to([-22, 146, 4]), elbow: 118, wrist: -137 }, ...TABLE });
   SKIN = her.skin; ARMS = her.arm;
   const place = (p) => ({ shoulder: p.shoulder, axis: p.axis, prone: p.prone, ...p.place });
-  writeFileSync(new URL("./src/placed.ts", import.meta.url), `// Written by regions.mjs: where each body's left arm lies on the table (mm, radians), and how far it turns at the shoulder when the body is turned over.\nexport const PLACED = ${JSON.stringify({ male: place(POSED), female: place(her) }, (_, v) => (typeof v === "number" ? Math.round(v * 1e5) / 1e5 : v), 2)} satisfies Record<"male" | "female", Record<"arm" | "forearm", { at: number[]; tilt: number; pitch: number }> & { shoulder: number[]; axis: number[]; prone: number }>;\n`);
+  writeFileSync(new URL("../../lib/labs/dissection/placed.ts", import.meta.url), `// Written by regions.mjs: where each body's left arm lies on the table (mm, radians), and how far it turns at the shoulder when the body is turned over.\nexport const PLACED = ${JSON.stringify({ male: place(POSED), female: place(her) }, (_, v) => (typeof v === "number" ? Math.round(v * 1e5) / 1e5 : v), 2)} satisfies Record<"male" | "female", Record<"arm" | "forearm", { at: number[]; tilt: number; pitch: number }> & { shoulder: number[]; axis: number[]; prone: number }>;\n`);
   bodyOf("cadaver-f", [["cloth", { wide: 232, low: 690, high: 938, table: -48 }], ["cloth back", { wide: 228, low: 690, high: 944, table: 0, back: true }], ["cloth chest", { wide: 158, low: 1196, high: 1392, table: 40 }]], JOBS.map((j) => {
     const f = FITS[j.id], limb_ = her.place[j.id] ? limb(her.place[j.id]) : null, up = limb_?.up ?? same, local = limb_?.local ?? same, to = (x, y, z) => f.to([x, y, z]), was = (fn) => local((x, y, z) => fn(...f.from([x, y, z])));
     // The bones on the far side of the elbow follow the other half of the arm: hers bends there more than his.

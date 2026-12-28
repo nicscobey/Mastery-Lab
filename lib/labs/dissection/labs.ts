@@ -1,0 +1,75 @@
+import type { LabInfo } from "../registry";
+
+// The dissection table's labs, one for each region of the body: a teacher
+// assigns the region the class is on, and each has its own score. What's in a
+// region is in regions/; this is only what the catalog says, so pages that
+// list labs don't load the rest. A new region adds one entry here.
+
+const PREFIX = "dissection-";
+
+const shared = {
+  subject: "biology",
+  modes: ["guided", "free_play"],
+  status: "available",
+  standards: ["HS-LS1-2"],
+  picture: { from: "from-rose-700", to: "to-slate-700", emoji: "🫀" },
+} satisfies Partial<LabInfo>;
+
+/** `region` is the region's id in regions.ts. */
+const lab = (region: string, info: { name: string; summary: string; story: string; what: string; minutes: number; layers: number; keywords: string[]; under: string }): LabInfo => ({
+  ...shared,
+  id: PREFIX + region,
+  name: info.name,
+  unit: "Muscles",
+  summary: info.summary,
+  story: info.story,
+  teacherSummary: `Students peel back ${info.what} one layer at a time on a body lying on a dissection table, male or female, answer quick checks on the way, and finish with a lab practical of 10 questions: names, actions, origins and insertions. Guided mode is scored out of 100: 20 for the dissection, 20 for the quick checks and 60 for the practical, with a plain-language reason for every point lost. Each attempt gets its own practical. Free play has every region and isn't scored.`,
+  minutes: info.minutes,
+  trials: `${info.layers} layers and a practical`,
+  keywords: ["anatomy", "dissection", "muscle", "origin", "insertion", "action", "skeleton", "body", ...info.keywords],
+  steps: [
+    "Choose the region on the body, then peel back the skin.",
+    `Peel back ${info.under} one at a time, and answer the quick checks.`,
+    "Look closer at any muscle: what it does, and where it starts and ends.",
+    "Practice names, actions, origins and insertions as much as you like.",
+    "Take the lab practical: 10 questions, with no labels and no hints.",
+  ],
+});
+
+export const DISSECTIONS: LabInfo[] = [
+  lab("abs", {
+    name: "Dissection: the abs",
+    summary: "Peel back the wall of the belly, layer by layer, and find what each muscle does.",
+    story: "The “six-pack” is only one of four muscles in the wall of your belly. You’ll peel them back one at a time, see which way the fibers of each one run, and find out what that has to do with its job.",
+    what: "the skin and the four muscles of the abdominal wall",
+    under: "the four muscles of the belly wall",
+    minutes: 30,
+    layers: 5,
+    keywords: ["abs", "abdominal", "oblique", "rectus abdominis", "transversus", "core", "trunk"],
+  }),
+  lab("arm", {
+    name: "Dissection: the upper arm",
+    summary: "Peel back the deltoid, the biceps and what they hide, then turn the body over for the triceps.",
+    story: "Bend your elbow and feel the biceps harden. There’s another muscle right under it doing half of the work. You’ll peel back the upper arm to find it, then turn the body over to see what straightens the arm again.",
+    what: "the skin and five muscles of the shoulder and upper arm, front and back,",
+    under: "five muscles, front and back,",
+    minutes: 35,
+    layers: 7,
+    keywords: ["arm", "biceps", "triceps", "deltoid", "brachialis", "humerus", "elbow", "shoulder"],
+  }),
+  lab("forearm", {
+    name: "Dissection: the forearm",
+    summary: "Find the muscles that move your wrist and fingers, and the long tendons that do it.",
+    story: "Wiggle your fingers and watch your forearm move. Most of the muscles that work your hand aren’t in your hand. You’ll peel back the forearm, front and back, and follow their tendons out to the fingers.",
+    what: "the skin and eight muscles of the forearm, front and back,",
+    under: "eight muscles, front and back,",
+    minutes: 45,
+    layers: 10,
+    keywords: ["forearm", "wrist", "fingers", "hand", "flexor", "extensor", "radius", "ulna", "tendon", "pronator"],
+  }),
+];
+
+export const isDissection = (labId: string) => DISSECTIONS.some((l) => l.id === labId);
+/** "dissection-abs" is about the region "abs". */
+export const regionIdOf = (labId: string) => labId.slice(PREFIX.length);
+export const labIdOf = (regionId: string) => PREFIX + regionId;

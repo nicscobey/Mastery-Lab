@@ -1,5 +1,5 @@
-import { PLACED } from "./placed.ts";
-import type { Fold, Region } from "./regions";
+import { PLACED } from "./placed";
+import type { Fold, Region } from "./region";
 
 // The female body's own proportions. Each region was written down on the male
 // body, in millimeters; `to` takes a point there to the same place on the
@@ -55,7 +55,7 @@ export const FITS: Record<string, Fit> = {
 
 /** A region as it is on the female body. */
 export function fitted(r: Region): Region {
-  const f = FITS[r.id], center = f.to(r.center), limb = r.id === "arm" || r.id === "forearm" ? PLACED.female[r.id] : null;
+  const f = FITS[r.id], center = f.to(r.center), limb = r.onArm ? PLACED.female[r.id as "arm" | "forearm"] : null;
   // A limb's model is written round its own middle; the trunk's is in the body's millimeters.
   const c: V3 = limb ? [0, 0, 0] : center;
   const height = (y: number, z = 0) => f.to([0, y, z])[1];

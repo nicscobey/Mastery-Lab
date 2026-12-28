@@ -1,65 +1,12 @@
-import { useEffect, useState } from "react";
 import * as THREE from "three";
-import { colorOf, type Sys } from "./content";
 import { holoClock, beamMaterial } from "@/app/ui/labs/shell/hologram/light";
+import { useModelAt, type Model as Any, type Part as AnyPart } from "@/app/ui/labs/dissection/body-model";
+import { colorOf, type Sys } from "./content";
 
-// A model made of named parts, packed by convert.mjs: one file of numbers and
-// one of names. Every part is its own mesh, so it can be lit, faded, hidden,
-// clicked or carried by itself.
-
-export type Part = { id: string; key: string | null; name: string; sys: Sys; v: [number, number]; i: [number, number] };
-export type Model = { parts: Part[]; geo: Map<string, THREE.BufferGeometry>; middle: Map<string, THREE.Vector3> };
-
-async function load(name: string): Promise<Model> {
-  const [info, bin] = await Promise.all([
-    fetch(`./models/${name}.json`).then((r) => r.json() as Promise<{ step: number; grainAt?: number; endsAt?: number; armAt?: number; indexAt: number; parts: Part[] }>),
-    fetch(`./models/${name}.bin`).then((r) => r.arrayBuffer()),
-  ]);
-  const geo = new Map<string, THREE.BufferGeometry>();
-  const middle = new Map<string, THREE.Vector3>();
-  for (const p of info.parts) {
-    const ints = new Int16Array(bin, p.v[0] * 6, p.v[1] * 3);
-    const at = new Float32Array(ints.length);
-    for (let k = 0; k < ints.length; k += 1) at[k] = ints[k] * info.step;
-    const g = new THREE.BufferGeometry();
-    g.setAttribute("position", new THREE.BufferAttribute(at, 3));
-    if (info.grainAt) {
-      const grain = new Int16Array(bin, info.grainAt + p.v[0] * 4, p.v[1] * 2), two = new Float32Array(grain.length);
-      for (let k = 0; k < two.length; k += 1) two[k] = grain[k] / (k % 2 ? 1000 : 10);
-      g.setAttribute("grain", new THREE.BufferAttribute(two, 2));
-    }
-    if (info.endsAt) {
-      const ends = new Int16Array(bin, info.endsAt + p.v[0] * 2, p.v[1]), one = new Float32Array(ends.length);
-      for (let k = 0; k < one.length; k += 1) one[k] = ends[k] / 1000;
-      g.setAttribute("ends", new THREE.BufferAttribute(one, 1));
-    }
-    if (info.armAt) {
-      const arm = new Int16Array(bin, info.armAt + p.v[0] * 2, p.v[1]), one = new Float32Array(arm.length);
-      for (let k = 0; k < one.length; k += 1) one[k] = arm[k] / 1000;
-      g.setAttribute("arm", new THREE.BufferAttribute(one, 1));
-    }
-    g.setIndex(new THREE.BufferAttribute(new Uint16Array(bin, info.indexAt + p.i[0] * 2, p.i[1]), 1));
-    g.computeVertexNormals();
-    g.computeBoundingSphere();
-    g.computeBoundingBox();
-    geo.set(p.id, g);
-    middle.set(p.id, g.boundingBox!.getCenter(new THREE.Vector3()));
-  }
-  return { parts: info.parts, geo, middle };
-}
-const loading = new Map<string, Promise<Model>>();
-export function useModel(name: string, wanted = true) {
-  const [got, setGot] = useState<{ name: string; model: Model } | null>(null);
-  const [failed, setFailed] = useState(false);
-  useEffect(() => {
-    if (!wanted) return;
-    let here = true;
-    if (!loading.has(name)) loading.set(name, load(name));
-    loading.get(name)!.then((m) => here && setGot({ name, model: m }), () => { loading.delete(name); if (here) setFailed(true); });
-    return () => { here = false; };
-  }, [name, wanted]);
-  return { model: got?.name === name ? got.model : null, failed };
-}
+export type Part = Omit<AnyPart, "sys"> & { sys: Sys };
+export type Model = Omit<Any, "parts"> & { parts: Part[] };
+/** The demo's own two models. */
+export const useModel = (name: string) => useModelAt(`./models/${name}.bin`) as { model: Model | null; failed: boolean };
 
 /** The box round some parts. */
 export function boxOf(m: Model, ids: Iterable<string>) {

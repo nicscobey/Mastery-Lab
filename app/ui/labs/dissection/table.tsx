@@ -1,11 +1,13 @@
 import { useFrame, useThree, type ThreeEvent } from "@react-three/fiber";
 import { useEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
-import { follow } from "@/app/ui/labs/shell/hologram/follow";
-import { BACK, Cadaver, FRONT, layArms, placeOf, reachOf, Steel, type Placed } from "./cadaver";
+import { follow } from "../shell/hologram/follow";
+import { usePick } from "../shell/pick";
+import { BACK, Cadaver, FRONT, layArms, placeOf, reachOf, Steel } from "./cadaver";
 import { marks, type Mark } from "./labels";
-import type { Model } from "./model";
-import { nameOf, type Fold, type Region } from "./regions";
+import type { Model } from "./body-model";
+import { nameOf, type Fold, type Region } from "@/lib/labs/dissection/region";
+import type { OnTable } from "@/lib/labs/dissection/regions";
 import { bestView, lens, listen, lookByHand, sight, wear, wholePicture } from "./sight";
 import { attend, backdrop, fade, flat, folded, glow, goAway, setClear, setCloths, setFold, setMotion, setPart, showEnds, showFat, tissue, type Kind } from "./tissue";
 
@@ -21,7 +23,9 @@ export type DissectProps = {
   /** The names, on or off; and, over the layers, where the muscles start and end. */
   labels: boolean;
   colors: boolean;
-  onRegion: (id: string, name: string) => void;
+  /** A part of the body was chosen: any that has a region, also one that isn't offered now. */
+  onRegion: (id: string) => void;
+  /** The regions offered: their names are on the whole body. */
   regions: readonly Region[];
   /** Zoomed in: the room is gone and the region fills the screen. */
   zoomed: boolean;
@@ -34,8 +38,8 @@ export type DissectProps = {
   onPlace: (id: string) => void;
   /** The body has been turned over: its back is up. */
   flip: boolean;
-  /** Which body, and how its arms lie. */
-  lies: Placed;
+  /** Which body it is, and how it lies. */
+  person: OnTable;
   /** Whether the layer to peel next is on the far side, as it's seen now. */
   onFar: (far: boolean) => void;
   /** Everything but the layer to peel next goes quiet. */
@@ -69,7 +73,8 @@ function wayOf(fold: Fold, at: THREE.Vector3, region: Region) {
   return new THREE.Vector3(at.z - z, 0, -(at.x + region.center[0] * region.scale)).setLength(0.03 * way);
 }
 
-export function Dissect({ model, at, region, look, zoomed, open, onOpen, work, onPick, onPlace, body, labels, colors, onRegion, regions, flip, dim, pointed, onPoint, naming, lies, onFar }: { model: Model | null; at: [number, number, number] } & DissectProps) {
+export function Dissect({ model, at, region, look, zoomed, open, onOpen, work, onPick, onPlace, body, labels, colors, onRegion, regions, flip, dim, pointed, onPoint, naming, person, onFar }: { model: Model | null; at: [number, number, number] } & DissectProps) {
+  const { lies } = person;
   const spin = useRef<THREE.Group>(null), handle = useRef<THREE.Group>(null), ring = useRef<THREE.Mesh>(null);
   const held = useRef<{ layer: number; p: number } | null>(null);
   const pull = useRef(new THREE.Vector2(1, 0)), tapped = useRef<string | null>(null), shapes = useRef<(THREE.Mesh | null)[]>([]), gone = useRef<number[]>([]);
@@ -178,7 +183,7 @@ export function Dissect({ model, at, region, look, zoomed, open, onOpen, work, o
       // From the body's millimeters to the region's own meters, the arms as they lie now; and the body on the table, rolled over about its own long line, lifted clear on the way.
       const P = m2.copy(made.place).multiply(m1.copy(region.onArm ? reachOf(lies, rolledBy) : ONE).invert());
       const F = m3.makeTranslation(0, 0, ROUND.z + 210 * Math.sin(v.turned)).multiply(m1.makeRotationY(v.turned)).multiply(m1.makeTranslation(0, 0, -ROUND.z));
-      layArms(lies, rolledBy); setCloths(region.file.endsWith("-f"));
+      layArms(lies, rolledBy); setCloths(person);
       around.current.matrix.copy(P); around.current.matrixWorldNeedsUpdate = true;
       steel.current.matrix.copy(P).multiply(m1.copy(F).invert()); steel.current.matrixWorldNeedsUpdate = true;
       m0.copy(lying).multiply(F).multiply(m1.copy(P).invert()).decompose(A.p, A.q, A.s);
@@ -222,7 +227,7 @@ export function Dissect({ model, at, region, look, zoomed, open, onOpen, work, o
       list.push({ text, x: ((spot.x + 1) / 2) * dom.clientWidth, y: ((1 - spot.y) / 2) * dom.clientHeight, hidden: away || spot.z > 1 || Math.max(Math.abs(spot.x), Math.abs(spot.y)) > 1.02, ...more });
     };
     const over = pointed && naming && flight.t > 0.98 ? nameOf(region, pointed) : null;
-    if (flight.t < 0.02) for (const r of regions) put(r.name, new THREE.Vector3(...r.on.at).add(aim.set(0, 0, r.id === "abs" ? 110 : 50)).applyMatrix4(r.onArm ? reachOf(lies, rolledBy) : ONE).applyMatrix4(around.current!.matrix), null, { onClick: () => onRegion(r.id, r.name) });
+    if (flight.t < 0.02) for (const r of regions) put(r.name, new THREE.Vector3(...r.on.at).add(aim.set(0, 0, r.tag)).applyMatrix4(r.onArm ? reachOf(lies, rolledBy) : ONE).applyMatrix4(around.current!.matrix), null, { onClick: () => onRegion(r.id) });
     else if (labels && flight.t > 0.98 && pulled + bent < 0.02) {
       if (layers) for (const l of region.labels) { if (open < l.from || open > l.to || held.current || l.text === over) continue; const p = new THREE.Vector3(...l.at).sub(new THREE.Vector3(...region.center)).multiplyScalar(region.scale); put(l.text, p, p.clone(), { quiet: hush && l.text !== region.layers[top].name }); }
       if (look.view === "alone") {
@@ -302,7 +307,8 @@ export function Dissect({ model, at, region, look, zoomed, open, onOpen, work, o
       <group ref={fly} renderOrder={50}>
         <group ref={steel} renderOrder={50} matrixAutoUpdate={false}><group renderOrder={50} position={[0, 0, BACK]}><Steel seen={seen} /></group></group>
         <group ref={skin} renderOrder={50}>
-          <group ref={around} renderOrder={50} matrixAutoUpdate={false}><Cadaver model={body} region={region} open={close && !!model} cut={open > 0} only={layers ? "body" : "outline"} pick={close || zoomed ? null : (id) => onRegion(id, regions.find((r) => r.id === id)!.name)} /></group>
+          <group ref={around} renderOrder={50} matrixAutoUpdate={false}><Cadaver model={body} region={region} open={close && !!model} cut={open > 0} only={layers ? "body" : "outline"} pick={close || zoomed ? null : onRegion} />
+            {!close && !zoomed && regions.map((r) => <Way key={r.id} region={r} />)}</group>
         </group>
         {model && <group
           ref={inside}
@@ -321,6 +327,7 @@ export function Dissect({ model, at, region, look, zoomed, open, onOpen, work, o
           {look.view === "places" && region.places.map(({ id }) => <mesh key={id} geometry={geo(id)} material={look.chosen.includes(id) ? mat(look.origin ? "origin" : "insertion", id) : mat("place", id)} userData={{ id, pick: id }} />)}
         {layers && close && !done && (
           <group ref={handle} renderOrder={50} onPointerDown={take} onPointerOver={() => { document.body.style.cursor = "grab"; }} onPointerOut={() => { document.body.style.cursor = ""; }}>
+            <Peel />
             <mesh renderOrder={8}><sphereGeometry args={[0.0085, 20, 14]} /><meshBasicMaterial color="#ffc24a" depthTest={false} transparent toneMapped={false} /></mesh>
             <mesh ref={ring} renderOrder={8}><ringGeometry args={[0.0135, 0.0165, 40]} /><meshBasicMaterial color="#fff2cf" depthTest={false} transparent toneMapped={false} side={THREE.DoubleSide} /></mesh>
             {/* Room for a finger. */}
@@ -331,4 +338,16 @@ export function Dissect({ model, at, region, look, zoomed, open, onOpen, work, o
       </group>
     </group>
   );
+}
+
+/** What Tab stops at on the whole body, one for each region; and, close up, the gold handle. The page says what each does (shell/pick.tsx). */
+function Way({ region }: { region: Region }) {
+  const at = useRef<THREE.Mesh>(null);
+  usePick(`region-${region.id}`, at);
+  return <mesh ref={at} position={region.on.at} raycast={() => null}><boxGeometry args={[60, 60, 60]} /><meshBasicMaterial visible={false} /></mesh>;
+}
+function Peel() {
+  const at = useRef<THREE.Mesh>(null);
+  usePick("peel", at);
+  return <mesh ref={at} raycast={() => null}><sphereGeometry args={[0.012, 12, 8]} /><meshBasicMaterial visible={false} /></mesh>;
 }
