@@ -16,6 +16,12 @@ export const getStudentRecord = cache(async (studentId: string): Promise<Student
   return data ? toStudentRecord(data as RawStudentRecord) : null;
 });
 
+/** Whether this person has a page of every date about the student: conduct isn't there for a tutor. */
+export async function hasRecordPage(studentId: string, page: "attendance" | "conduct"): Promise<boolean> {
+  const record = await getStudentRecord(studentId);
+  return record !== null && (page === "attendance" || record.conduct !== null);
+}
+
 type RawMissed = { on: string; class_id: string; week: string | null; dates: string[]; work: { kind: string; id: string; title: string | null; lab_id: string | null; due_at: string | null }[]; unit: string | null };
 
 /** What each class did on the days this student was absent. */

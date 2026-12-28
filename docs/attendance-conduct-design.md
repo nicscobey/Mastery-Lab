@@ -42,6 +42,8 @@ tutor's page never receives it, and the tables can't be read directly by anyone.
 ## 3. Home and the pages of dates
 
 - The boxes come after the classes. The student's own Home has the same two, at the end.
+- In the strip of students, someone without the page on screen (no records, or conduct for a
+  tutor) opens on their Home, never on "not found".
 - **No records means no box**, never zeros that look like real attendance.
 - Needs a look adds unexcused absences and conduct of the last seven days. Tardies and trips
   out of class never go there. The line in the strip of students counts unexcused absences and
