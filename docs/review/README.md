@@ -28,6 +28,15 @@ Each has a recommended answer in the place named.
 10. ~~Density lab, percent error~~ **Answered Dec 25: yes, under 1 %.**
     Built on `claude/project-thread-lnge41` (below).
 
+# A message that moved the page, and two library leftovers (Dec 27, 2026): not live
+
+Branch `claude/live-site-fixes-7`. Review and hand test:
+`docs/review/live-site-fixes-7.md`. No migration, no scoring change.
+
+- When See as a student can't open, the reason is in a pop-up, so Assign… stays put.
+- The library's Add button reaches the right edge, and its list says "comes with practice,
+  and you can add a check".
+
 # Short checks in the library (Dec 27, 2026): live
 
 Branch `claude/library-checks`. Review and hand test: `docs/review/library.md`.

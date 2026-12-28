@@ -260,7 +260,7 @@ test("5b. practice came with the lesson: right after it, the teacher's own, and 
 test("5c. practice is found when it's asked for; its page shows every question and answer; it can be left out or added alone", async () => {
   await page.goto("/library?q=mole+ratios");
   await expect(item(PRACTICE)).toHaveCount(0);
-  await expect(item(RATIOS)).toContainText("comes with practice and a check");
+  await expect(item(RATIOS)).toContainText("comes with practice, and you can add a check");
   await button(/^Practice\s*1$/).click();
   await expect(items()).toHaveCount(1);
   await search().fill("bca table worksheet");
@@ -440,6 +440,29 @@ test("7. at phone width", async () => {
   await page.goto("/library");
   await expect(search()).toBeVisible();
   await shot("library-phone");
+  await page.setViewportSize({ width: 1280, height: 900 });
+});
+
+test("7b. an item's page, opened from a class: its buttons end at the right edge, whatever the width", async () => {
+  const actions = see(page, "library-actions");
+  // Add, or "In this class".
+  const last = actions.getByRole("button").last();
+  for (const address of [`/library/titration?class=${c.otherId}`, `/library/lesson-mole-ratios?class=${c.otherId}`, `/library/lesson-mole-ratios?class=${c.courseId}`, "/library/lesson-mole-ratios"]) {
+    await page.goto(address);
+    for (const width of [660, 768, 900, 1024, 1280, 1600]) {
+      await page.setViewportSize({ width, height: 900 });
+      await expect(last).toBeVisible();
+      const gap = await last.evaluate((el) => {
+        const main = el.closest("main")!;
+        return main.getBoundingClientRect().right - parseFloat(getComputedStyle(main).paddingRight) - el.getBoundingClientRect().right;
+      });
+      expect(Math.abs(gap), `${address} at ${width}`).toBeLessThanOrEqual(1);
+      await noSideways();
+    }
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expect(actions).toBeVisible();
+    await noSideways();
+  }
   await page.setViewportSize({ width: 1280, height: 900 });
 });
 

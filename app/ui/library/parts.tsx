@@ -20,7 +20,7 @@ export function KindLine({ item, place = true }: { item: LibraryItem; place?: bo
         <KindIcon kind={iconOf(item.kind)} className="size-4" />
         <span>
           {KINDS[item.kind].one} · {item.kind === "practice" ? practiceSize(item.skills) : item.kind === "check" ? `${item.questions} questions` : `about ${item.minutes} min`}
-          {item.kind === "lesson" && item.goesWith && ` · comes with practice${item.check ? " and a check" : ""}`}
+          {item.kind === "lesson" && item.goesWith && ` · comes with practice${item.check ? ", and you can add a check" : ""}`}
           {place && ` · ${subjectLabel(item.subject)}, ${item.group}`}
         </span>
       </span>

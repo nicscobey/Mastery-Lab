@@ -103,7 +103,7 @@ same step.
 - `add_library_check` and `undo_library_check` work as practice's do: once in a
   class, and Undo refuses after any change or once it's assigned. When some of what
   was added goes and some stays, the message says which.
-- In search it's on its lesson ("comes with practice and a check"), and a result of
+- In search it's on its lesson ("comes with practice, and you can add a check"), and a result of
   its own when "quiz", "check", "exit ticket", "assessment" or "formative" is typed or
   Checks is picked. "Test" and "exam" say there are no tests here yet.
 
