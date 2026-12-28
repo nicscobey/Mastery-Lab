@@ -224,7 +224,7 @@ const RPCS = [
   'admin_set_meets', 'admin_start_list', 'admin_years', 'ask_to_change_grade',
   'class_copy_choices', 'my_class_years', 'close_school_year', 'copy_class', 'reopen_closed_class',
   'reopen_school_year', 'save_school_year', 'show_questions_after_close', 'show_test_questions_after_close',
-  'undo_class_copy', 'undo_library_practice', 'library_practice_content', 'my_class_grades', 'observed_class_years',
+  'undo_class_copy', 'undo_library_practice', 'library_practice_content', 'add_library_check', 'undo_library_check', 'library_check_content', 'my_class_grades', 'observed_class_years',
   // Many schools (docs/many-schools-design.md): the school being used, and changing it.
   'my_schools', 'choose_school', 'schools_waiting', 'class_elsewhere', 'school_logo',
   // Admin › Your school: name and look, the school's calendar, and choices for classes.
@@ -403,7 +403,7 @@ test('anon and service_role: no table, column, sequence or private-schema access
   }
 });
 
-test('authenticated can execute exactly the 601 RPCs, 76 RLS helpers and 18 view helpers; no function is executable by PUBLIC', async () => {
+test('authenticated can execute exactly the 605 RPCs, 76 RLS helpers and 18 view helpers; no function is executable by PUBLIC', async () => {
   const rows = await s.query(`select n.nspname, p.proname from pg_proc p join pg_namespace n on n.oid = p.pronamespace
     where n.nspname in ('public', 'private') and has_function_privilege('authenticated', p.oid, 'EXECUTE')
     order by 1, 2`);

@@ -1,6 +1,6 @@
 # Many schools on one STEMwise (Dec 25, 2026)
 
-Branch `claude/many-schools`, with main `cc63a39` (the library, and releases 4 and 5) merged in. How it works: `docs/many-schools-design.md`.
+Branch `claude/many-schools`, with main `8ff8c11` (the library, and releases 4 to 6) merged in. How it works: `docs/many-schools-design.md`.
 
 **Built, not live.** Nic said yes to building it from the drawings (Dec 25). Going live needs
 another yes (Dec 25: "not yet"). This prepares for more schools: no school is added, invited or emailed by it.
@@ -109,6 +109,10 @@ In the cloud, Dec 25, 2026:
 - **With the library and releases 4 and 5 merged in (Dec 27):** every database test, 1,037 pass. In Chrome,
   163 pass: schools, the library, Admin, Home, Help, lessons, and saving with a dropped connection.
   Main's app on the new database: 78 pass, so the database can still go first. The Mac-only tests and GitHub's checks
+  passed on that version too.
+- **With release 6 merged in (Dec 27):** every database test, 1,076 pass, and 62 in Chrome
+  (schools, library, Materials, See as a student). Its short checks go through the same
+  "whose class is it" question, and the isolation test covers them. GitHub's checks and the Mac-only tests
   have to run again on this version.
 - **Not tried** on a copy of the live data.
 

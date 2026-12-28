@@ -4,7 +4,7 @@
 // ours. Pure: unit-tested in lib/test/library.test.ts.
 
 import { guessSubject } from "@/lib/subject-guess";
-import type { LibraryItem } from "./kinds";
+import { isExtra, type LibraryItem } from "./kinds";
 import { stem, wordsIn } from "./search";
 
 /** A class the teacher can add to. */
@@ -17,7 +17,7 @@ export type LibraryClass = {
   /** The unit being taught now. */
   currentUnitId: string | null;
   /** Library things already in it. */
-  has: { itemId: string; /** Its place in the class; for practice, the practice itself (its page's address). */ activityId: string; unitId: string | null }[];
+  has: { itemId: string; /** Its place in the class; for practice or a check, that itself (its page's address). */ activityId: string; unitId: string | null }[];
 };
 
 /** Words unit names use whatever they're about. */
@@ -73,8 +73,8 @@ export function recommend(c: LibraryClass, items: LibraryItem[], unitId: string 
   const named = guessSubject(c.name);
   if (named && named !== c.subject) return null;
   const inIt = (id: string | null) => c.has.some((h) => h.itemId === id);
-  // Practice comes with its lesson: by itself, only for a class that has the lesson.
-  const pool = items.filter((x) => x.subject === c.subject && !inIt(x.id) && (x.kind !== "practice" || inIt(x.goesWith)));
+  // Practice and checks go with a lesson: by themselves, only for a class that has it.
+  const pool = items.filter((x) => x.subject === c.subject && !inIt(x.id) && (!isExtra(x.kind) || inIt(x.goesWith)));
   const unit = c.units.find((u) => u.id === unitId);
   if (unit) {
     const scores = pool.map((x) => fits(unit.title, x));

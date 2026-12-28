@@ -22,16 +22,24 @@ export function readPracticeContent(data: unknown): PracticeContent | null {
   if (!Array.isArray(skills)) return null;
   return skills.map((s) => ({
     title: s.title,
-    questions: s.questions.map((q) => ({
-      prompt: q.prompt,
-      html: q.prompt_html ?? null,
-      choices: (q.choices ?? []).map((text, i) => ({ text, right: i + 1 === q.correct })),
-      blanks: (q.blanks ?? []).map((b) => b.answers[0]),
-      number: q.number?.answers[0].written ?? null,
-      note: q.note ?? null,
-    })),
+    questions: s.questions.map(readQuestion),
   }));
 }
+
+/** A check's questions (private.library_checks). */
+export function readCheckContent(data: unknown): PracticeQuestion[] | null {
+  const questions = (data as { questions?: Raw[] } | null)?.questions;
+  return Array.isArray(questions) ? questions.map(readQuestion) : null;
+}
+
+const readQuestion = (q: Raw): PracticeQuestion => ({
+  prompt: q.prompt,
+  html: q.prompt_html ?? null,
+  choices: (q.choices ?? []).map((text, i) => ({ text, right: i + 1 === q.correct })),
+  blanks: (q.blanks ?? []).map((b) => b.answers[0]),
+  number: q.number?.answers[0].written ?? null,
+  note: q.note ?? null,
+});
 
 /** Fill in the blanks as a teacher reads it: each blank's answer in its place, underlined. */
 export const answersInPlace = (html: string, answers: string[]) => html.replace(/<span data-blank="(\d+)"><\/span>/g, (_, n: string) => `<u>${answers[Number(n) - 1] ?? ""}</u>`);

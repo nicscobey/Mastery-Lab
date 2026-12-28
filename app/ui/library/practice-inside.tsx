@@ -45,7 +45,27 @@ export function PracticeInside({ skills, content }: { skills: PracticeSkill[]; c
   );
 }
 
-function Question({ q }: { q: PracticeQuestion }) {
+/** A check's questions, all open: there are only a few. */
+export function CheckInside({ questions }: { questions: PracticeQuestion[] | null }) {
+  return (
+    <Card title="Questions" description="In your class they’re your own copy: change them, take some out or add more.">
+      {questions ? (
+        <ol className="divide-y divide-slate-300" data-testid="check-inside">
+          {questions.map((q, i) => (
+            <li key={i} className="grid grid-cols-[2rem_minmax(0,1fr)] gap-2 px-5 py-3 text-sm" data-testid="practice-question">
+              <span className="text-slate-600 tabular-nums">{i + 1}</span>
+              <Question q={q} noteIs="Explanation" />
+            </li>
+          ))}
+        </ol>
+      ) : (
+        <p className="px-5 py-3 text-sm text-slate-700">We couldn’t load the questions. Reload the page to try again.</p>
+      )}
+    </Card>
+  );
+}
+
+function Question({ q, noteIs = "Students then see" }: { q: PracticeQuestion; /** After a quiz, students see it only if the teacher shows the answers. */ noteIs?: string }) {
   return (
     <div className="min-w-0 space-y-2 overflow-x-auto">
       <QuestionText text={q.prompt} html={q.html && answersInPlace(q.html, q.blanks)} />
@@ -65,7 +85,7 @@ function Question({ q }: { q: PracticeQuestion }) {
       {(q.number !== null || q.blanks.length > 0) && (
         <p className="font-semibold text-slate-900">Right answer: {q.number ?? q.blanks.join(", ")}</p>
       )}
-      {q.note && <p className="text-slate-600">Students then see: {q.note}</p>}
+      {q.note && <p className="text-slate-600">{noteIs}: {q.note}</p>}
     </div>
   );
 }
