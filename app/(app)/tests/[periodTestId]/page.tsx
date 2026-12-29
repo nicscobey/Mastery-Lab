@@ -10,6 +10,7 @@ import { Suspense } from "react";
 import { primaryButtonClass, secondaryButtonClass } from "@/app/ui/form-styles";
 import { ExcusedNote, LateClosedNote } from "@/app/ui/excused-note";
 import { isLateClosed } from "@/lib/semester-close-data";
+import { ScoreSoFar } from "@/app/ui/score-so-far";
 import { PaperPhotos } from "@/app/ui/answer-files";
 import { LocalTime } from "@/app/ui/local-time";
 import { AnswerList, ResultAnswers, RubricScores, TestRules, TestTaker } from "@/app/ui/test-sitting";
@@ -19,6 +20,7 @@ import { pointsWord, pts } from "@/lib/after-score";
 import { requireUser } from "@/lib/auth";
 import { getMissedWork } from "@/lib/missed-practice";
 import { getMyResult, getMyTest, getShowsAnswers, getTestStartInfo, resumeAttempt } from "@/lib/student-tests";
+import { partsText } from "@/lib/score-so-far";
 import { attemptOf, BEING_GRADED, countsSentence, nextStep, releaseSentence } from "@/lib/test-sitting";
 import { studentTestPath } from "@/lib/paths";
 
@@ -192,6 +194,7 @@ async function StudentTest({ periodTestId, wants, back }: { back: React.ReactNod
           now={now}
           sheetIds={test.sheets}
           release={test.release}
+          handGraded={start.handGraded}
           instructionsHtml={start.instructionsHtml}
           instructionsFiles={start.instructionsFiles}
           oneAtATime={start.oneAtATime ? { allowBack: start.allowBack } : null}
@@ -220,6 +223,8 @@ async function Result({ test, kindWord, now, back, ended = false }: { ended?: bo
     test.released && !test.excused && !ended ? getMissedWork(test.periodTestId) : Promise.resolve(null),
   ]);
   const next = ended ? null : nextStep(test, now);
+  // Attempts still being graded that could change the score.
+  const others = result?.othersSoFar ?? [];
   const page = studentTestPath(test.periodTestId);
   // Points earned back by practicing. With one plain score (not late, not an
   // average), it's the score shown; otherwise the grade is said under it.
@@ -228,6 +233,35 @@ async function Result({ test, kindWord, now, back, ended = false }: { ended?: bo
   const together = earnedBack > 0 && !late && test.attemptCounts !== "average" && missed?.pointsEarned != null && missed.pointsPossible != null;
   // The practice of what they missed leads; retaking the whole thing is second.
   const canPractice = Boolean(missed?.practice && missed.skills.some((s) => s.ready));
+  const steps = (
+    <>
+      <div className="mt-5 flex flex-wrap items-center gap-3 empty:hidden">
+        {next?.kind === "start" && (
+          <Link href={`${page}?attempt=next`} className={primaryButtonClass} data-testid="start-next-attempt">
+            Start {attemptOf(next.attempt, test.attemptsAllowed).toLowerCase()}
+          </Link>
+        )}
+        {next?.kind === "practice" && (
+          <Link href={`${page}?attempt=practice`} className={canPractice ? secondaryButtonClass : primaryButtonClass} data-testid="start-practice-retake">
+            Retake for practice
+          </Link>
+        )}
+        {!ended && (
+          <Link href="/" className={secondaryButtonClass}>
+            Back to Home
+          </Link>
+        )}
+      </div>
+      {next?.kind === "wait" && (
+        <p className="mt-3 text-sm text-slate-600" data-testid="test-attempt-wait">
+          You can start {attemptOf(next.attempt, test.attemptsAllowed).toLowerCase()} <LocalTime value={next.until} />.
+        </p>
+      )}
+      {next?.kind === "practice" && (
+        <p className="mt-3 text-sm text-slate-600">{missed?.open && missed.practice ? "A practice retake won’t change your grade." : "Your grade is final. A practice retake won’t change it."}</p>
+      )}
+    </>
+  );
   return (
     <div className="space-y-5" data-testid="test-result">
       <PageTop>
@@ -254,17 +288,40 @@ async function Result({ test, kindWord, now, back, ended = false }: { ended?: bo
       </PageTop>
       {test.excused && <ExcusedNote what={kindWord} />}
       {test.attemptId && !test.practice && !test.excused && <PaperPhotos attemptId={test.attemptId} />}
+      {!result?.released && result?.finished?.map((f) => (
+        <div key={f.attempt} className="panel p-6" data-testid="finished-attempt">
+          <h2 className="mb-1 text-sm font-semibold text-slate-700">Attempt {f.attempt}</h2>
+          <p className="text-2xl font-semibold tabular-nums text-slate-900">
+            {f.overridden ? `${Math.round(f.percent)}% (set by your teacher)` : `${pts(f.earned)} / ${pts(f.possible)} points · ${Math.round(f.percent)}%`}
+          </p>
+          {f.lateDeduction > 0 && (
+            <p className="mt-1 text-sm font-medium text-amber-800">Handed in late: {Math.round(f.lateDeduction * 100) / 100} points off.</p>
+          )}
+        </div>
+      ))}
       <div className="panel p-6">
+        {(result?.parts || others.length > 0) && result?.released && (
+          <h2 className="mb-1 text-sm font-semibold text-slate-700" data-testid="test-score-title">
+            {others.length === 0 ? "Your final score" : result.attemptNumber && test.attemptCounts === "highest" ? `Your score now, from attempt ${result.attemptNumber}` : "Your score now"}
+          </h2>
+        )}
         {result?.released ? (
-          <p className="text-lg font-semibold text-slate-900" data-testid="test-score">
+          <p className={`font-semibold text-slate-900 ${result.parts || others.length > 0 ? "text-2xl tabular-nums" : "text-lg"}`} data-testid="test-score">
             {result.overridden
               ? `${Math.round(result.scorePercent ?? 0)}% (set by your teacher)`
               : together
                 ? `${pts(missed!.pointsEarned!)} / ${pts(missed!.pointsPossible!)} points · ${Math.round(missed!.scorePercent ?? 0)}%`
                 : `${result.pointsEarned} / ${result.pointsPossible} points · ${Math.round(result.scorePercent ?? 0)}%`}
           </p>
+        ) : result?.soFar ? (
+          <ScoreSoFar s={result.soFar} />
         ) : (
           <p className="text-slate-700">{result?.beingGraded ? BEING_GRADED : releaseSentence(test.release === "on_submit" ? "manual" : test.release)}</p>
+        )}
+        {result?.released && result.parts && others.length === 0 && (
+          <p className="mt-2 text-sm text-slate-700" data-testid="score-parts">
+            {partsText(result.parts)}
+          </p>
         )}
         {together && (
           <p className="mt-1 text-sm text-slate-700" data-testid="points-back-line">
@@ -290,32 +347,18 @@ async function Result({ test, kindWord, now, back, ended = false }: { ended?: bo
               : `Your teacher isn’t showing the answers for this ${kindWord}.`}
           </p>
         )}
-        <div className="mt-5 flex flex-wrap items-center gap-3 empty:hidden">
-          {next?.kind === "start" && (
-            <Link href={`${page}?attempt=next`} className={primaryButtonClass} data-testid="start-next-attempt">
-              Start {attemptOf(next.attempt, test.attemptsAllowed).toLowerCase()}
-            </Link>
-          )}
-          {next?.kind === "practice" && (
-            <Link href={`${page}?attempt=practice`} className={canPractice ? secondaryButtonClass : primaryButtonClass} data-testid="start-practice-retake">
-              Retake for practice
-            </Link>
-          )}
-          {!ended && (
-            <Link href="/" className={secondaryButtonClass}>
-              Back to Home
-            </Link>
-          )}
-        </div>
-        {next?.kind === "wait" && (
-          <p className="mt-3 text-sm text-slate-600" data-testid="test-attempt-wait">
-            You can start {attemptOf(next.attempt, test.attemptsAllowed).toLowerCase()} <LocalTime value={next.until} />.
-          </p>
-        )}
-        {next?.kind === "practice" && (
-          <p className="mt-3 text-sm text-slate-600">{missed?.open && missed.practice ? "A practice retake won’t change your grade." : "Your grade is final. A practice retake won’t change it."}</p>
-        )}
+        {others.length === 0 && steps}
       </div>
+      {others.map((s, i) => (
+        <div key={s.attempt} className="panel p-6">
+          <ScoreSoFar s={s} />
+          {i === others.length - 1 && steps}
+        </div>
+      ))}
+      {/* What's below is about the finished attempt, not the one just above. */}
+      {others.length > 0 && !!result?.attemptNumber && (missed || result.answers || !!result.notes?.length) && (
+        <h2 className="text-base font-semibold text-brand-700" data-testid="about-attempt">About attempt {result.attemptNumber}</h2>
+      )}
       {result?.released && missed && (
         <MissedSkills periodTestId={test.periodTestId} work={missed} kindWord={kindWord} answersShown={Boolean(result.answers)} answersLater={showsAnswers && !result.answers} />
       )}

@@ -240,10 +240,19 @@ export function stillTakingCount(
   ).length;
 }
 
+/** Submitted papers with every answer graded, those still waiting, and whether some questions score themselves. */
+export type StillGrading = { done: number; waiting: number; soFar: boolean };
+
 /** The confirm before "Release results". With answers shown and students still able to take it, it asks about the answers. */
-export function releaseConfirmText(periodLabel: string, kindWord: string, showAnswers: boolean, stillTaking: number): string {
+export function releaseConfirmText(periodLabel: string, kindWord: string, showAnswers: boolean, stillTaking: number, grading?: StillGrading): string {
   if (showAnswers && stillTaking > 0) {
     return `${stillTaking} ${stillTaking === 1 ? "student" : "students"} can still take this ${kindWord}. Release answers anyway?`;
+  }
+  if (grading && grading.waiting > 0) {
+    const { done, waiting, soFar } = grading;
+    const now = done === 0 ? "" : `${done} ${done === 1 ? "student sees" : "students see"} their final score${showAnswers ? " and the answers" : ""} now. `;
+    const who = done === 0 ? `${waiting} ${waiting === 1 ? "student" : "students"}` : waiting;
+    return `Release results in ${periodLabel}? ${now}${who} still ${waiting === 1 ? "has" : "have"} answers for you to grade: they see ${soFar ? "a score so far, and their final score" : "their score"} as soon as you finish.`;
   }
   return `Release results in ${periodLabel}? Students who have submitted see their scores${showAnswers ? " and the answers" : ""} now.`;
 }

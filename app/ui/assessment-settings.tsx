@@ -4,6 +4,7 @@ import { reach } from "@/app/ui/reach";
 import Link from "next/link";
 import { useFileUploads } from "@/app/ui/use-file-uploads";
 import type { FileMap } from "@/lib/rich-render";
+import { settingText } from "@/lib/score-so-far";
 import { useEffect, useId, useRef, useState } from "react";
 import { useCarefulSave } from "@/app/ui/careful-save";
 import { useLiveSettings, useSetTabStatus } from "@/app/ui/assessment-shell";
@@ -70,6 +71,7 @@ export function AssessmentSettingsTab({
   testId,
   semesterRow,
   initial,
+  graded,
   paper,
   defaults,
   backEarners,
@@ -84,6 +86,8 @@ export function AssessmentSettingsTab({
   /** "Counts in", when the class has semesters. */
   semesterRow: React.ReactNode;
   initial: AssessmentSettings;
+  /** Questions the teacher grades, and the rest. */
+  graded: { hand: number; other: number };
   /** It has questions answered on paper: how the pages come in. */
   paper: { numbers: number[]; minutes: number | null } | null;
   defaults: ItemSettings;
@@ -96,6 +100,7 @@ export function AssessmentSettingsTab({
   started: boolean;
   archived: boolean;
 }) {
+  const soFar = settingText(graded.hand, graded.other);
   const work = useOpenWork();
   const hold = settingHolds(work, initial, sheets, categories);
   useSettled(Object.values(hold));
@@ -299,10 +304,22 @@ export function AssessmentSettingsTab({
             disabled={archived}
             tag={tag("release")}
             testId="show-scores"
-          />
+          >
+            {soFar && (
+              <p className="mt-3 rounded-lg bg-accent-50 px-3 py-2 text-sm text-slate-900" data-testid="so-far-setting">
+                {soFar}
+              </p>
+            )}
+          </ChoiceField>
           <SwitchField
             label="Also show which answers were right"
-            hint={values.attemptsAllowed === 1 ? undefined : "Only after a student's last attempt."}
+            hint={
+              graded.hand > 0
+                ? `Once a student’s final score is in${values.attemptsAllowed === 1 ? "." : ", and only after their last attempt."}`
+                : values.attemptsAllowed === 1
+                  ? undefined
+                  : "Only after a student's last attempt."
+            }
             value={values.showAnswers}
             save={saveKey("showAnswers")} hold={hold.showAnswers}
             onChange={(v) => set("showAnswers", v, true)}
@@ -312,7 +329,11 @@ export function AssessmentSettingsTab({
           />
           <SwitchField
             label="Practice what you missed"
-            hint="Once scores are out, each student can practice the skills that cost them points, with new questions."
+            hint={
+              graded.hand > 0
+                ? "Once a student’s final score is in, they can practice the skills that cost them points, with new questions."
+                : "Once scores are out, each student can practice the skills that cost them points, with new questions."
+            }
             value={values.practiceMissed}
             save={saveKey("practiceMissed")} hold={hold.practiceMissed}
             onChange={(v) => set("practiceMissed", v)}
@@ -985,6 +1006,7 @@ export function ChoiceField<T extends string>({
   disabled,
   tag,
   testId,
+  children,
 }: {
   legend: string;
   hint?: string;
@@ -997,6 +1019,8 @@ export function ChoiceField<T extends string>({
   disabled: boolean;
   tag: React.ReactNode;
   testId?: string;
+  /** Under the choices. */
+  children?: React.ReactNode;
 }) {
   const id = useId();
   const save = useAutosave(saveValue, { hold });
@@ -1008,6 +1032,7 @@ export function ChoiceField<T extends string>({
         </span>
         {hint && <p className="mt-0.5 text-xs text-slate-500">{hint}</p>}
       </div>
+      <div>
       <div role="radiogroup" aria-labelledby={`${id}-legend`} className="flex flex-wrap items-center gap-x-5 gap-y-2 text-sm text-slate-800" data-testid={testId}>
         {choices.map(([v, label]) => (
           <label key={v} className="flex items-center gap-2">
@@ -1028,6 +1053,8 @@ export function ChoiceField<T extends string>({
         ))}
         {tag}
         <SavedCheck state={save.state} error={save.error} />
+      </div>
+      {children}
       </div>
     </div>
   );

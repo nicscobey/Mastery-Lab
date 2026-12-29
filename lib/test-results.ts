@@ -11,6 +11,7 @@ import { createClient } from "@/lib/supabase/server";
 import { testLast, testStudentIds } from "@/lib/test-students-data";
 import { checkNumber, numberKeySummary, showNumber, type NumberSpec, type OffPart } from "@/lib/number-answer";
 import { loadNumberSpecs } from "@/lib/question-bank";
+import { toWaiting, type Waiting } from "@/lib/score-so-far";
 import { hiddenByReload } from "@/lib/test-live";
 import type { AnswerPage } from "@/lib/answer-files";
 import { answerPagesOf } from "@/lib/answer-files-data";
@@ -76,6 +77,8 @@ export type ResultRow = {
   policyOn: boolean;
   /** Points earned back by practicing, already in the score. */
   earnedBack: number;
+  /** Still being graded: the points so far, and what's left. */
+  waiting: Waiting | null;
 };
 
 export type ItemRow = {
@@ -172,7 +175,7 @@ export async function getTestResults(content: ClassWork, testId: string, periodI
   await io();
   // `supabase` leaves the Test student out (the statistics); `all` also lists it, last.
   const [supabase, all] = await Promise.all([createClient(), createClient({ showTestStudent: true })]);
-  const [testIds, aa, allCells, itemStats, skillStats, own, settings, locks, seen, everyAttempt, missedStats] = await Promise.all([
+  const [testIds, aa, allCells, itemStats, skillStats, own, settings, locks, seen, everyAttempt, missedStats, waitingRows] = await Promise.all([
     testStudentIds(supabase),
     supabase.from("assessment_assignments").select("results_release, results_released_at, results_hidden_at, closes_at, attempt_counts, show_answers").eq("id", placed.id).maybeSingle(),
     all
@@ -196,6 +199,7 @@ export async function getTestResults(content: ClassWork, testId: string, periodI
       .eq("assignment_id", placed.id)
       .order("attempt_number"),
     supabase.rpc("assessment_missed_stats", { p_assignment_id: placed.id }),
+    all.rpc("test_scores_so_far", { p_assessment_id: testId }),
   ]);
   if (aa.error || !aa.data || allCells.error || itemStats.error || skillStats.error || own.error || settings.error || locks.error || seen.error || everyAttempt.error) {
     throw new Error("Could not load the results.");
@@ -234,6 +238,7 @@ export async function getTestResults(content: ClassWork, testId: string, periodI
 
   // The results still show if this can't be read.
   const stats = missedStats.error ? null : (missedStats.data as MissedStats | null);
+  const waitingFor = new Map((waitingRows.error ? [] : toWaiting(waitingRows.data)).filter((w) => w.assignmentId === placed.id).map((w) => [w.studentId, w]));
   const statFor = new Map((stats?.skills ?? []).map((s) => [s.id, s]));
   const backFor = new Map((stats?.students ?? []).map((s) => [s.id, Number(s.back)]));
 
@@ -289,6 +294,7 @@ export async function getTestResults(content: ClassWork, testId: string, periodI
         lateWaived: Boolean(c.late_waived),
         policyOn: Boolean(c.policy_on),
         earnedBack: backFor.get(c.student_id as string) ?? 0,
+        waiting: waitingFor.get(c.student_id as string) ?? null,
       };
     })
     .sort((a, b) => testLast(a, b) || Number(a.removed) - Number(b.removed) || a.name.localeCompare(b.name));

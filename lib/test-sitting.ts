@@ -174,8 +174,14 @@ export function lateStartNote(
 /** Before every answer the teacher grades has its points. */
 export const BEING_GRADED = "Your teacher still has some of your answers to grade. You'll see your score after that.";
 
+/** How many of a paper's questions the teacher grades. */
+export type HandGraded = "none" | "some" | "all";
+export const handGradedOf = (hand: number, other: number): HandGraded => (hand === 0 ? "none" : other === 0 ? "all" : "some");
+
 /** When the student will see their score, for the start page. */
-export function releaseSentence(rule: "after_close" | "on_submit" | "manual"): string {
+export function releaseSentence(rule: "after_close" | "on_submit" | "manual", hand: HandGraded = "none"): string {
+  if (rule === "on_submit" && hand === "some") return "You'll see a score so far right after you submit, and your final score when your teacher has graded the rest.";
+  if (rule === "on_submit" && hand === "all") return "You'll see your score when your teacher has graded it.";
   if (rule === "on_submit") return "You'll see your score right after you submit.";
   if (rule === "manual") return "You'll see your score when your teacher releases it.";
   return "You'll see your score after the window closes.";

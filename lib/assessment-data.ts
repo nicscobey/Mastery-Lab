@@ -6,7 +6,7 @@ import type { FileMap } from "@/lib/rich-render";
 import type { ClassOutline } from "@/lib/class-content";
 import { toAttemptsAllowed, toAttemptWait, type CourseDefaults, type ResultsRelease } from "@/lib/gradebook";
 import { allowedSheets } from "@/lib/reference-sheets/registry";
-import { paperAsk } from "@/lib/graded-answers";
+import { isGraded, paperAsk } from "@/lib/graded-answers";
 import { plainToRichText } from "@/lib/rich-text";
 import { shortLabel, todayIn } from "@/lib/school-calendar";
 import { createClient } from "@/lib/supabase/server";
@@ -43,6 +43,8 @@ export type AssessmentPage = {
   builder: TestBuilder;
   /** Questions answered on paper: their numbers (up to the first random draw, after which numbers differ). Null: none. */
   onPaper: { numbers: number[] } | null;
+  /** Questions the teacher grades, and the rest (a random draw counts as scored by itself). */
+  graded: { hand: number; other: number };
   settings: AssessmentSettings;
   defaults: ItemSettings;
   activityId: string;
@@ -110,10 +112,15 @@ export async function getAssessmentPage(content: ClassOutline, testId: string): 
     ? { numbers: builder.items.flatMap((i, n) => (i.kind === "question" && byHand.has(i.questionId) && (firstRandom < 0 || n < firstRandom) ? [n + 1] : [])) }
     : null;
 
+  const byTeacher = new Set(builder.questions.filter((q) => isGraded(q.answerType)).map((q) => q.id));
+  const hand = builder.items.filter((i) => i.kind === "question" && byTeacher.has(i.questionId)).length;
+  const all = builder.items.reduce((n, i) => n + (i.kind === "random" ? i.count : 1), 0);
+
   return {
     builder,
     showAfterClose: (t.show_questions_after_close as boolean | null) ?? null,
     onPaper,
+    graded: { hand, other: all - hand },
     settings,
     defaults: settingsFromDefaults(course.assessment),
     activityId: t.activity.id,

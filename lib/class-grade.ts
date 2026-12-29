@@ -1,3 +1,4 @@
+import { stillGrading, type SoFar } from "@/lib/score-so-far";
 import { toDrop } from "@/lib/drop-lowest";
 import { markOf, noScore, typedScore, withChange, type ScoreChange } from "@/lib/score-changes";
 import { letterFor, oneDecimal, type Letters } from "@/lib/letters";
@@ -170,6 +171,8 @@ export type ClassGradeItem = {
   policyOn?: boolean;
   /** The student can see its score. */
   released: boolean;
+  /** Not yet, and the teacher is still grading it: the points so far. Never part of a grade. */
+  soFar?: SoFar | null;
   /** The semester it counts in, and its quarter or exam; null when the class has none. */
   term: Place | null;
   part: Place | null;
@@ -274,7 +277,7 @@ function enteredWords(i: ClassGradeItem, grade: number | null, typed: number | n
 
 function countedWords(i: ClassGradeItem): ItemWords {
   const grade = itemGrade(i);
-  if (i.status === "score_hidden") return HIDDEN;
+  if (i.status === "score_hidden") return i.soFar ? { main: "Being graded", note: stillGrading(i.soFar), tone: "waiting" } : HIDDEN;
   if (i.change) {
     const typed = typedScore(i.status, i.change);
     const mark = markOf(i.status, i.change);

@@ -479,6 +479,26 @@ the students' `SELECT` policy on the score table has the same condition.
 Answer keys stay teacher-only; correct choices reach students only through
 that RPC, after release, with "show answers" on.
 
+### 7.4 The score so far, while the teacher is grading
+
+A paper with answers its teacher grades (written, on paper, files) isn't released until every one has its
+points. Until then the student sees a **score so far**, whenever §7.3 already allows a score
+(Dec 29, 2026; `lib/score-so-far.ts`, `app/ui/score-so-far.tsx`):
+
+- Points only, out of the questions that score themselves: "36 of 40 points". Never a percent or a letter.
+  With only hand-graded questions there is none.
+- Which questions wait and what they're worth. Points already given on them, right answers and "Practice
+  what you missed" stay hidden until the paper is finished.
+- It never counts in the class grade, the trend or "What if".
+- Each attempt has its own. An earlier finished score that counts stays on top, and Home calls it "your score
+  now", not final. When the average counts, finished attempts stay in view and the average waits for the grading.
+- Home and News say part of a score, or the final score, is ready, and never the number.
+- Observers see the same in Grades, with nothing to open.
+
+`private.results_out(attempt)` is §7.3's setting alone; `private.results_released(attempt)` is that and
+nothing left to grade. Everything that needs a final score keeps asking the second one. Only
+`private.score_so_far(attempt)` asks the first.
+
 ## 8. Accommodations: extra time
 
 - **Stored as a multiplier** (decision 6): **1.5×** or **2×** (the

@@ -33,9 +33,9 @@ const READS_ENROLLMENTS = [
   'public.get_assessment_live', 'public.grading_open', 'public.join_class', 'public.late_work_closed',
   'public.let_student_try_code_again', 'public.mark_video_watched', 'public.move_student_period', 'public.my_class_grade',
   'public.my_class_grades', 'public.my_class_teachers', 'public.my_grades_page', 'public.my_groups', 'public.my_hand_in_group', 'public.my_missed_work',
-  'public.my_moved_classes', 'public.my_new_results', 'public.my_no_school_days', 'public.my_scores',
+  'public.my_moved_classes', 'public.my_new_results', 'public.my_no_school_days', 'public.my_score_news', 'public.my_scores',
   'public.my_semester_grades', 'public.my_shared_classes', 'public.my_star_extra_credit', 'public.my_stars',
-  'public.my_test_skills', 'public.my_upcoming_work', 'public.observed_class_years', 'public.observer_class_grades',
+  'public.my_test_hand_graded', 'public.my_test_skills', 'public.my_upcoming_work', 'public.observed_class_years', 'public.observer_class_grades',
   'public.observer_work', 'public.open_test_student', 'public.parent_student_view', 'public.period_race',
   'public.record_paper_score', 'public.remove_student', 'public.reset_test_students', 'public.restore_student',
   'public.save_groups', 'public.save_video_progress', 'public.semester_state', 'public.set_dates_for_students',
@@ -45,7 +45,7 @@ const READS_ENROLLMENTS = [
   'public.set_who_gets_it', 'public.set_work_excused', 'public.start_assessment_attempt', 'public.start_attempt',
   'public.start_lab_attempt', 'public.student_class_grade', 'public.student_emails', 'public.student_observers',
   'public.student_parents', 'public.student_star_weeks',
-  'public.teacher_class_posts', 'public.teacher_dated_work', 'public.teacher_day', 'public.unassign_period',
+  'public.teacher_class_posts', 'public.teacher_dated_work', 'public.teacher_day', 'public.test_scores_so_far', 'public.unassign_period',
   'public.work_to_grade',
 ].sort();
 

@@ -193,6 +193,8 @@ const RPCS = [
   'save_class_post', 'stop_class_post', 'delete_class_post', 'teacher_class_posts', 'class_post_unseen', 'my_class_news', 'see_class_posts',
   'unsee_class_post', 'family_class_news', 'read_all_news', 'open_news', 'save_news_choices', 'set_show_seen', 'dismiss_student_from_home',
   'dismiss_from_home', 'put_back_on_home', 'teacher_day', 'teacher_dated_work', 'teacher_news_events', 'my_scores',
+  // The score so far, while answers are being graded (docs/review/score-so-far.md).
+  'my_score_news', 'test_scores_so_far', 'my_test_hand_graded',
   // The Grades page: the student's, a linked observer's, and how the class did on a score.
   'mark_grades_seen', 'my_grades_page', 'my_score_comparison', 'observer_class_grades', 'observer_grades_page', 'observer_score_comparison',
   'observer_missed_skills', 'observer_missed_work',

@@ -1,5 +1,6 @@
 "use client";
 
+import { ScoreSoFar } from "@/app/ui/score-so-far";
 import { PageTop } from "@/app/ui/page-top";
 import { PassageView } from "@/app/ui/passage-view";
 import { createEmbedFocus } from "@/lib/embed-focus";
@@ -27,6 +28,7 @@ import {
   lateStartNote,
   paperCounts,
   releaseSentence,
+  type HandGraded,
   BEING_GRADED,
   savesFailing,
   sittingLeftMs,
@@ -1428,7 +1430,8 @@ function Done({
           </p>
         )}
         {live && !result && <p className="text-sm text-slate-500">Loading your result…</p>}
-        {live && result && !result.released && (
+        {live && result?.soFar && <ScoreSoFar s={result.soFar} />}
+        {live && result && !result.released && !result.soFar && (
           <p className="text-slate-700">{result.beingGraded ? BEING_GRADED : releaseSentence(release === "on_submit" ? "manual" : release)}</p>
         )}
         {live && result?.released && (
@@ -1619,6 +1622,7 @@ export function TestRules({
   now,
   sheetIds,
   release,
+  handGraded = "none",
   instructionsHtml,
   instructionsFiles,
   oneAtATime = null,
@@ -1638,6 +1642,8 @@ export function TestRules({
   now: number;
   sheetIds: string[];
   release: "after_close" | "on_submit" | "manual";
+  /** How many of its questions the teacher grades. */
+  handGraded?: HandGraded;
   /** The teacher's instructions (sanitized rich text). */
   instructionsHtml: string | null;
   /** Links to the files and pictures in the instructions (R2). */
@@ -1696,7 +1702,7 @@ export function TestRules({
           </li>
         )}
         <li>Your answers save as you go. If your computer restarts, open the {kindWord} again to pick up where you left off.</li>
-        <li>{releaseSentence(release)}</li>
+        <li>{releaseSentence(release, handGraded)}</li>
       </ul>
       </div>
     </div>
