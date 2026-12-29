@@ -33,8 +33,14 @@ Nic picked A and 2 from drawings (Dec 28).
 - `e2e/89-tabs-line.both.spec.ts`, in Chromium and WebKit, reads the pixels: the open tab is white
   down into the page at 90, 100, 110, 125, 150, 175 and 200% for a teacher, a student and an
   observer; and each of the four editors (two have four steps) closes off when scrolled, keeps its
-  height, and goes back at the top, on a computer, at 200% and on a phone.
-CHECKS
+  height, and goes back at the top, on a computer, at 200% and on a phone. 26 passed, 0 failed.
+  An everyday run tries three zooms; `TABS_ZOOMS=1` tries all seven.
+- The neighbors, on the Mac: 01, 26, 31, 42, 88-look and 96 passed, but for one test below.
+  Typecheck, lint of the changed files and the 1,505 unit tests passed.
+- **Not run: the full browser suite, the cloud checks and the database tests.**
+- **Failing before this change too:** `96-wayfinding`, "on a phone, the class's tabs are behind one
+  button", in WebKit on the Mac. It fails the same way on `00946ce9` without this branch: in the
+  open list, pressing Grades doesn't leave the page. Not fixed here.
 
 ## Hand test (about 3 minutes, on the live site)
 
