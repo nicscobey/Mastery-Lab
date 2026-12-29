@@ -64,7 +64,7 @@ import { departureReported, inMacApp, lockMac, missedDepartures, readDeparture, 
 import { SignInAgain } from "@/app/ui/sign-in-again";
 import { useWho } from "@/app/ui/use-who";
 import { SIGNED_OUT } from "@/lib/db-errors";
-import { GIVE_UP_MS, LONGEST_MS, NO_ANSWER, sendAnswer, sendBeat, sendPatiently, sendSubmit, worthRetrying, type SittingSave } from "@/lib/test-sitting-send";
+import { GIVE_UP_MS, LONGEST_MS, NO_ANSWER, sendAnswer, sendBeat, sendKept, sendPatiently, sendSubmit, worthRetrying, type SittingSave } from "@/lib/test-sitting-send";
 import { EMPTY_ANSWER, readAnswer } from "@/app/ui/number-answer-input";
 import { checkNumber, hintFor, readNumber, showNumber, shownAnswerText, type NumberSpec } from "@/lib/number-answer";
 import { CHOICE_LETTERS } from "@/lib/choice-letters";
@@ -106,6 +106,8 @@ type EventKind =
 
 /** Every 20 seconds while the paper is open, so the teacher's live view sees the student is still there. */
 const HEARTBEAT_MS = 20_000;
+/** Not handed in for time: there's some left. */
+const MORE_TIME = "more time";
 /** After the computer slept, or the page is shown again: this often, until the server answers. */
 const ASK_AGAIN_MS = 1500;
 
@@ -558,6 +560,13 @@ function Sitting({
   const graceActiveRef = useRef(false);
   const closePendingRef = useRef(false);
   const [deadlineAt, setDeadlineAt] = useState(state.deadline_at);
+  const deadlineRef = useRef(state.deadline_at);
+  /** It only ever moves later. */
+  const heardDeadline = useCallback((at: string) => {
+    if (Date.parse(at) <= Date.parse(deadlineRef.current)) return;
+    deadlineRef.current = at;
+    setDeadlineAt(at);
+  }, []);
   const [pausedAt, setPausedAt] = useState<string | null>(state.paused_at ?? null);
   // The server's time is performance.now() plus this: setting the computer's
   // clock doesn't move it. It may stand still while the computer sleeps, so
@@ -614,15 +623,19 @@ function Sitting({
   const [letInError, setLetInError] = useState<string | null>(null);
   // Ended by the teacher (Submit for student) or the timer while the page was
   // open: nothing left to save; show the result.
-  // It ended with these still waiting: the last page says so.
+  // It ended with these still waiting: the last page says so, unless the server has them after all.
+  const lateAnswers = useRef(new Map<string, Answer>());
+  const [lateChecked, setLateChecked] = useState(false);
   const tooLate = useCallback(
-    (ids: string[]) => {
-      if (ids.length > 0) setLate((before) => [...new Set([...before, ...ids])]);
+    (waiting: [string, Answer][]) => {
+      if (waiting.length === 0) return;
+      for (const [id, a] of waiting) lateAnswers.current.set(id, a);
+      setLate((before) => [...new Set([...before, ...waiting.map(([id]) => id)])]);
     },
     [setLate],
   );
   const endElsewhere = useCallback(() => {
-    tooLate([...queue.current.keys()]);
+    tooLate([...queue.current]);
     queue.current.clear();
     setPausedAt(null);
     phaseRef.current = "done";
@@ -737,6 +750,14 @@ function Sitting({
     setTimeout(flushReferenceClosed, 500);
   }
 
+  /** By the newest heard, the time isn't up: they were given more, or paused. */
+  const goesOn = useCallback(
+    () => lastNews.current.paused || sittingLeftMs(deadlineRef.current, null, performance.now(), clockRef.current.offset) > 0,
+    [],
+  );
+  // At the end, handing in waits for the last answers: this ends the wait.
+  const stopWaiting = useRef<(() => void) | null>(null);
+
   // Signs of life for the teacher's live view, and the server's clock and
   // deadline (which a teacher may extend).
   const beatsSent = useRef(0);
@@ -753,7 +774,7 @@ function Sitting({
     beatHeard.current = n;
     setClock(heardTime(clockRef.current, r.value.server_now, asked, performance.now()));
     setNow(performance.now());
-    setDeadlineAt((d) => (Date.parse(r.value.deadline_at) > Date.parse(d) ? r.value.deadline_at : d));
+    heardDeadline(r.value.deadline_at);
     if (isNews(r.value)) {
       setPausedAt(r.value.paused_at ?? null);
       heardLock(r.value.locked_at, r.value.status, asked, r.value.back_at);
@@ -761,7 +782,7 @@ function Sitting({
     }
     if (r.value.status !== "in_progress" && !submittedRef.current) endElsewhere();
     return r;
-  }, [attemptId, endElsewhere, heardLock, isNews, setClock]);
+  }, [attemptId, endElsewhere, heardDeadline, heardLock, isNews, setClock]);
   useEffect(() => {
     if (!live || phase === "done") return;
     beatNow.current = () => void beat();
@@ -787,7 +808,7 @@ function Sitting({
           const p = payload as { status: string; deadline_at: string; paused_at: string | null; locked_at?: string | null; server_at: string };
           // It may have waited while the computer slept: the server's time is never earlier than this.
           setClock({ ...clockRef.current, offset: Math.max(clockRef.current.offset, clockOffset(p.server_at, performance.now())) });
-          setDeadlineAt((d) => (Date.parse(p.deadline_at) > Date.parse(d) ? p.deadline_at : d));
+          heardDeadline(p.deadline_at);
           if (isNews({ ...p, server_now: p.server_at })) {
             setPausedAt(p.paused_at);
             heardLock(p.locked_at, p.status, performance.now());
@@ -800,7 +821,7 @@ function Sitting({
       cancelled = true;
       if (channel) void supabase.removeChannel(channel);
     };
-  }, [live, over, attemptId, endElsewhere, heardLock, isNews, setClock]);
+  }, [live, over, attemptId, endElsewhere, heardDeadline, heardLock, isNews, setClock]);
 
   // The clock.
   useEffect(() => {
@@ -893,7 +914,7 @@ function Sitting({
           }
           if (queue.current.get(questionId) === value) queue.current.delete(questionId);
           if (!r.value.saved || r.value.status !== "in_progress") {
-            tooLate([...(r.value.saved ? [] : [questionId]), ...queue.current.keys()]);
+            tooLate([...(r.value.saved ? [] : [[questionId, value] as [string, Answer]]), ...queue.current]);
             queue.current.clear();
             break;
           }
@@ -1033,8 +1054,15 @@ function Sitting({
       // after the end, so past that it hands in without the ones still waiting,
       // and keeps trying until the server answers.
       const failed = new Promise<string>((resolve) => (onFailure.current = resolve));
-      const why = await Promise.race([flush(), timer ? new Promise<void>((resolve) => setTimeout(resolve, GIVE_UP_MS)) : failed]);
+      const waitedFrom = performance.now();
+      const enough = new Promise<void>((resolve) => {
+        if (!timer) return;
+        stopWaiting.current = resolve;
+        setTimeout(resolve, GIVE_UP_MS);
+      });
+      const why = await Promise.race([flush(), timer ? enough : failed]);
       onFailure.current = null;
+      stopWaiting.current = null;
       if (why) {
         const refused = !worthRetrying(why);
         if (!refused || !toldRefused.current) {
@@ -1051,7 +1079,18 @@ function Sitting({
           return;
         }
       }
-      const patient = () => sendPatiently((o) => sendSubmit(attemptId, o));
+      // For time, only while it's up: the teacher may have added some, or paused, since the server said so.
+      let justSaid = performance.now() - waitedFrom < 1000;
+      const patient = () =>
+        sendPatiently(async (o) => {
+          if (!justSaid) {
+            const asked = goesOn() ? null : await beat("patiently");
+            if (asked && !asked.ok) return asked;
+            if (!asked || goesOn() || !serverSaysTimeUp(asked.value)) return { ok: false as const, error: MORE_TIME };
+          }
+          justSaid = false;
+          return sendSubmit(attemptId, o);
+        });
       let r: Awaited<ReturnType<typeof sendSubmit>>;
       if (timer) r = await patient();
       else {
@@ -1065,18 +1104,18 @@ function Sitting({
             endElsewhere();
           });
       }
-      while (timer && !r.ok) {
+      while (timer && !r.ok && r.error !== MORE_TIME) {
         if (r.error === SIGNED_OUT) setSignedOut((s) => s ?? "asking");
         await new Promise((resolve) => setTimeout(resolve, 3000));
         r = await patient();
       }
       // Locked out, only the clock can hand it in, and the server's may be a moment behind this one.
-      for (let n = 0; timer && phaseRef.current === "locked" && n < 10 && (!r.ok || r.value.status === "in_progress"); n++) {
+      for (let n = 0; timer && phaseRef.current === "locked" && n < 10 && (r.ok ? r.value.status === "in_progress" : r.error !== MORE_TIME); n++) {
         await new Promise((resolve) => setTimeout(resolve, 1000));
         r = await patient();
       }
       if (timer && r.ok && r.value.status !== "in_progress") {
-        tooLate([...queue.current.keys()]);
+        tooLate([...queue.current]);
         queue.current.clear();
       }
       if (!r.ok || r.value.status === "in_progress") {
@@ -1084,6 +1123,7 @@ function Sitting({
         submittedRef.current = false;
         setSubmitting(false);
         if (!r.ok && r.error === SIGNED_OUT) return setSignedOut("asking");
+        if (!r.ok && r.error === MORE_TIME) return;
         // Left as they submitted: they're locked out, and submit again once back.
         if (r.ok && phaseRef.current !== "paper") return;
         setSubmitError(r.ok ? "Your teacher paused your test. You can submit after they resume it." : r.error);
@@ -1097,7 +1137,7 @@ function Sitting({
       setSubmitting(false);
       if (document.fullscreenElement) await document.exitFullscreen().catch(() => {});
     },
-    [live, attemptId, flush, setPhase, setResult, setByTimer, tooLate, endElsewhere],
+    [live, attemptId, beat, flush, goesOn, setPhase, setResult, setByTimer, tooLate, endElsewhere],
   );
 
   // Auto-submit at 0:00 (never while paused: the clock is stopped), once the
@@ -1128,8 +1168,9 @@ function Sitting({
     })();
     return () => {
       gone = true;
+      if (goesOn()) stopWaiting.current?.();
     };
-  }, [timeUp, live, finish, beat]);
+  }, [timeUp, live, finish, beat, goesOn]);
 
   // An attempt already over (e.g. reopened after the timer closed it): show the result.
   useEffect(() => {
@@ -1154,6 +1195,26 @@ function Sitting({
       };
     }
   }, [phase, live, result, attemptId, setResult, setByTimer]);
+
+  // An answer whose reply never came may be saved all the same: the last page
+  // warns only about the ones the server doesn't have, or when it can't say.
+  const ended = phase === "done" && result !== null;
+  useEffect(() => {
+    if (!live || !ended || late.length === 0) return;
+    let gone = false;
+    const say = setTimeout(() => setLateChecked(true), 30_000);
+    const answers = late.flatMap((id) => (lateAnswers.current.has(id) ? [saveOf(id, lateAnswers.current.get(id)!)] : []));
+    void sendPatiently((o) => sendKept(attemptId, answers, o)).then((r) => {
+      if (gone) return;
+      clearTimeout(say);
+      setLateChecked(true);
+      if (r.ok && r.value.length > 0) setLate((before) => before.filter((id) => !r.value.includes(id)));
+    });
+    return () => {
+      gone = true;
+      clearTimeout(say);
+    };
+  }, [live, ended, late, attemptId, saveOf, setLate]);
 
   // Departures: leaving full screen, switching tabs or windows, closing the page.
   const watching = phase === "paper";
@@ -1715,6 +1776,7 @@ function Sitting({
             title={state.title}
             byTimer={byTimer}
             late={order.flatMap((id, i) => (late.includes(id) ? [i + 1] : []))}
+            lateChecked={lateChecked}
             status={result?.status ?? (state.status === "in_progress" ? null : state.status)}
             result={result}
             release={release}
@@ -2137,6 +2199,7 @@ function Done({
   title,
   byTimer,
   late,
+  lateChecked,
   status,
   result,
   release,
@@ -2152,6 +2215,8 @@ function Done({
   byTimer: boolean;
   /** Numbers of the questions whose last answer came too late to save. */
   late: number[];
+  /** Asked whether the server has them after all. */
+  lateChecked: boolean;
   status: string | null;
   result: MyResult | null;
   release: "after_close" | "on_submit" | "manual";
@@ -2195,7 +2260,12 @@ function Done({
         </h1>
         <p className="mt-1 text-sm text-slate-600">{title}</p>
       </PageTop>
-      {late.length > 0 && (
+      {late.length > 0 && !lateChecked && (
+        <p role="status" className="text-sm text-slate-600" data-testid="late-checking">
+          Checking that your last {late.length === 1 ? "answer" : "answers"} saved…
+        </p>
+      )}
+      {late.length > 0 && lateChecked && (
         <Message kind="warn" testId="late-answers">
           Your last {late.length === 1 ? "answer to question" : "answers to questions"} {new Intl.ListFormat("en-US").format(late.map(String))} may not have saved before it ended. Tell your teacher.
         </Message>

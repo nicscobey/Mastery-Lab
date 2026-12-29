@@ -1,5 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { saveTestAnswer, saveTestBlanksAnswer, saveTestChoicesAnswer, saveTestGivenAnswer, saveTestNumberAnswer, submitTestAttempt, testHeartbeat } from "@/lib/test-sitting-actions";
+import { keptAnswers, saveTestAnswer, saveTestBlanksAnswer, saveTestChoicesAnswer, saveTestGivenAnswer, saveTestNumberAnswer, submitTestAttempt, testHeartbeat } from "@/lib/test-sitting-actions";
 import type { SittingCall } from "@/lib/test-sitting-send";
 
 // A student's answers, signs of life and Submit, during a quiz or test. A Route Handler, not
@@ -20,6 +20,8 @@ export async function POST(request: NextRequest) {
       return NextResponse.json(await submitTestAttempt(c.attemptId));
     case "beat":
       return NextResponse.json(await testHeartbeat(c.attemptId));
+    case "kept":
+      return NextResponse.json(await keptAnswers(c.attemptId, c.answers));
     case "choice":
       return NextResponse.json(await saveTestAnswer(c.attemptId, c.questionId, c.choice, c.flagged, c.at));
     case "choices":

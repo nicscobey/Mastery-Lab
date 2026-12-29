@@ -449,6 +449,7 @@ test("5f. notes: read them first, then they're the teacher's own, hidden, and Un
   await expect(page.getByText("We read that as: Notes")).toBeVisible();
   await expect(items()).toHaveCount(1);
   await expect(item(NOTES)).toContainText("Notes · 14 slides");
+  await expect(item(NOTES).getByRole("link", { name: `See the slides: ${NOTES}` })).toHaveText("See the slides");
   await item(NOTES).getByRole("link", { name: NOTES, exact: true }).click();
   const slides = see(page, "library-slide");
   await expect(slides).toHaveCount(14);

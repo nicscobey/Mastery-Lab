@@ -130,6 +130,9 @@ stages in order.
   a newer one to the same question is saved, the older one replaces it, and the page still shows
   the newer. Very rare: the page stops waiting for an answer after 20 seconds. Keep whichever was
   given last. Needs a database change (found Dec 29, 2026, while testing release 9).
+- [ ] **Time added at 0:00 on a very slow connection** (same day): with live messages off and every
+  reply taking a minute, it may not be heard before the quiz is handed in. The server would have
+  to check, which needs a database change.
 
 ### Stage 2. Families and grades
 
