@@ -369,3 +369,5 @@ end;
 $$;
 revoke all on function public.my_test_hand_graded(uuid) from public, anon;
 grant execute on function public.my_test_hand_graded(uuid) to authenticated;
+
+drop function pg_temp.change(text, text, text);

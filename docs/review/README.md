@@ -50,7 +50,8 @@ Branch `claude/tabs-meet-the-line`, on `claude/release-after-next` (`00946ce9`).
 
 # Leaving a quiz or test locks the student out (Dec 28, 2026): not live
 
-Branch `claude/leaving-a-test`, on release 8 (`00946ce9`), for release 9. Review and hand test:
+Branch `claude/leaving-a-test`, on release 8 (`00946ce9`), for release 9: joined with the score so far in
+`claude/release-9`. Review and hand test:
 `docs/review/leaving-a-test.md`. One migration, December 14, 2027, 23:50.
 
 - The questions go until a teacher lets the student back in; one 5-second return; on by default.

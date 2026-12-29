@@ -1,5 +1,10 @@
 # Leaving a quiz or test locks the student out (Dec 28, 2026)
 
+**Joined for release 9** in `claude/release-9`, with the score so far (`score-so-far.md`). The two meet when a locked-out student has
+answers the teacher grades: `supabase/tests/leaving-and-score-so-far.test.mjs` and
+`e2e/85-leaving-and-score.both.spec.ts`. Each migration now drops its own helper at the end, so both can
+run one after the other in the same session.
+
 **Not live.** Branch `claude/leaving-a-test`, on release 8 (`00946ce9`), for release 9.
 One migration: `20271214235000_mastery_lab_leaving_a_test.sql` (December 14, 2027, 23:50: after the
 bone lists at 23:45, before many schools on December 15). The rule is in

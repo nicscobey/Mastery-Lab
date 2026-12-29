@@ -680,3 +680,5 @@ end;
 $$;
 revoke all on function public.students_waiting_to_get_in() from public, anon;
 grant execute on function public.students_waiting_to_get_in() to authenticated;
+
+drop function pg_temp.change(text, text, text, integer);
