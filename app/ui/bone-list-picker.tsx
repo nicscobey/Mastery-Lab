@@ -7,7 +7,7 @@ import { LIST_CALLED, LIST_NAMES, listSays, type BoneList, type ListName } from 
 import { idsOn, movedTo, plain, PLACES, sameList, sizeOf, sizeSays, ticked } from "@/lib/labs/dissection/choose-bones";
 
 // A class's bone list (docs/labs/dissection-lab.md, "Bone lists"): the picker,
-// and the pop-up that changes it. A check always means the name is included.
+// and the pop-up that changes it. A check always means the name is on the list: the same rule and words as "Add to class" (what-to-add.tsx).
 // It has every bone's name in it: load it only when it's opened (next/dynamic).
 
 const ABOUT: Record<ListName, string> = {
@@ -19,14 +19,16 @@ const ABOUT: Record<ListName, string> = {
 export function BoneListPicker({ value, onChange }: { value: BoneList; onChange: (list: BoneList) => void }) {
   const name = useId();
   const on = idsOn(value), size = sizeOf(value), changed = value.add.length + value.drop.length > 0;
-  const box = "flex min-h-9 items-start gap-3 py-1";
+  const box = "flex min-h-9 items-start gap-3 py-1 pr-1";
   const tick = (id: string, label: string, strong: boolean, note = "") => (
     <label className={`${box} ${strong ? "" : "text-sm"}`}>
       <input type="checkbox" className="mt-0.5 size-5 shrink-0" checked={on.has(id)} onChange={(e) => onChange(ticked(value, id, e.target.checked))} />
       <span className="min-w-0">
         <span className={on.has(id) ? `text-slate-900 ${strong ? "font-semibold" : ""}` : "text-slate-600"}>{label}</span>
         {note}
-        {!on.has(id) && <span className="text-sm text-slate-600 italic" aria-hidden> (left out)</span>}
+      </span>
+      <span className={`ml-auto shrink-0 text-sm ${on.has(id) ? "text-accent-700" : "text-slate-600"}`} aria-hidden>
+        {on.has(id) ? "On the list" : "Not on the list"}
       </span>
     </label>
   );
@@ -48,16 +50,16 @@ export function BoneListPicker({ value, onChange }: { value: BoneList; onChange:
         </div>
       </fieldset>
       <p className="mt-3 text-slate-900" role="status">
-        {size.bones === 0 ? <b>Nothing is included. Check at least one bone.</b> : <><b>{listSays(value)}:</b> {sizeSays(size)} included.</>}
+        {size.bones === 0 ? <b>Nothing is on this list. Check at least one bone.</b> : <><b>{listSays(value)}:</b> {sizeSays(size)} on this list.</>}
       </p>
       {changed && (
         <button type="button" className={`${smallSecondaryButtonClass} mt-2`} onClick={() => onChange(plain(value.list))}>
           Undo the changes to {LIST_CALLED[value.list]}
         </button>
       )}
-      <h3 className="mt-4 font-semibold text-navy">Include or leave out single names</h3>
+      <h3 className="mt-4 font-semibold text-navy">What’s on the list</h3>
       <p className="text-sm text-slate-700">
-        <b>A check means it’s included.</b> Students learn the checked names, and are never asked for the others. Leaving out a bone leaves out its parts.
+        <b>Checked names are on this list. Unchecked names are left out.</b> Students are only asked for names on the list. Leaving out a bone leaves out its parts.
       </p>
       <div className="mt-2 grid gap-2">
         {PLACES.map((p) => {
@@ -65,7 +67,7 @@ export function BoneListPicker({ value, onChange }: { value: BoneList; onChange:
           return (
             <details key={p.id} className="rounded-xl border border-slate-300">
               <summary className="cursor-pointer px-3 py-2.5 font-semibold text-slate-900">
-                {p.name} <span className="font-normal text-slate-600">({ids.filter((id) => on.has(id)).length} of {ids.length} names included)</span>
+                {p.name} <span className="font-normal text-slate-600">({ids.filter((id) => on.has(id)).length} of {ids.length} names on the list)</span>
               </summary>
               <ul className="border-t border-slate-300 px-3 py-2">
                 {p.bones.map((b) => (

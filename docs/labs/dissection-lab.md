@@ -67,6 +67,29 @@ everything in the one before it:
 - Attempts made with the labs' first version (1.0.0) have no list. They're read
   with exactly the bones, questions and choices of that version; a test holds them to it.
 
+**Picking the list.** A unit with a bone lab has one line at its top, "Bone list:
+Standard (45 bones and 56 parts)", with Change for teachers who may change the
+class's settings. The picker (`app/ui/bone-list-picker.tsx`) has the three lists,
+then every name with a check. A check always means the name is on the list, the
+same rule as "Add to class". Before a new list is saved, it says how many bone
+labs are assigned, how many students have started, and that their work keeps
+the list it was started with. No list picked yet is stored as empty, and works
+as Standard.
+
+**What follows the list.** Everything a class does with bones must read this one
+list, so nothing asks for a name the students weren't given:
+
+| What | Now |
+| --- | --- |
+| The four bone labs, their practice, practical and score | Follow it |
+| A teacher's Preview opened from the class | Follows it |
+| The unit's practice, notes, slides and test | Not made yet. Each must read the list when it's made |
+| Adding one lab by itself, or a whole unit | Not built. They use the same picker |
+
+On the server, read it with `classBones(courseId)` (`lib/labs/dissection/class-list.ts`,
+from the database's `class_bone_list`). It answers the list, whether anyone has
+picked one, and what's assigned. `idsOn(list)` (`choose-bones.ts`) gives the names.
+
 **Adding a set:** one file in `regions/` made with `boneSet`, its marks as in
 `demo/anatomy/bones.mjs`, `leg-bones.mjs`, `trunk-bones.mjs` and `skull-bones.mjs`, its line in `regions.ts` and `labs.ts`, its page in
 `lib/library/notes.ts`, and a migration. A label points at its part where it can

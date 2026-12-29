@@ -16,7 +16,7 @@ export async function saveBoneList(courseId: string, list: BoneList): Promise<{ 
   await requireTeacher();
   const clean = parseList(list);
   if (!isUuid(courseId) || !clean) return { error: RELOAD };
-  if (sizeOf(clean).bones === 0) return { error: "Nothing is included. Check at least one bone, then save." };
+  if (sizeOf(clean).bones === 0) return { error: "Nothing is on this list. Check at least one bone, then save." };
   const { error } = await (await createClient()).rpc("save_bone_list", { p_course_id: courseId, p_list: clean });
   if (error) return { error: explain(error) };
   revalidatePath(`/classes/${courseId}`, "layout");

@@ -5,6 +5,7 @@ import { STANDARD } from "../lib/labs/dissection/bones";
 import { actionsOf, boneThing, doesTheSame, drawPractical, type Station } from "../lib/labs/dissection/practical";
 import type { Region } from "../lib/labs/dissection/region";
 import { regionOn } from "../lib/labs/dissection/regions";
+import { unit } from "./helpers";
 import { authFile, seed } from "./seed-data";
 
 // The dissection table (docs/labs/dissection-lab.md), on the shared lab
@@ -252,6 +253,53 @@ test.describe("the bones, as a student", () => {
     await page.getByTestId("hand-in-open").click();
     await page.getByTestId("hand-in-yes").click();
     await expect(page.getByTestId("report-total")).toHaveText("100 / 100", { timeout: 30_000 });
+  });
+});
+
+test.describe("the class's bone list, on its unit", () => {
+  test.use({ storageState: authFile("teacher") });
+  let id: string | null = null;
+  test.afterEach(() => { if (id) script("bone-list.mjs", id); id = null; });
+
+  test("the line says the list; Change says what's assigned, and saves a new one", async ({ page }) => {
+    id = script("assign-lab.mjs", "dissection-arm-bones", seed.chem.periods[0].id, "ungraded", seed.chem.units.moles);
+    script("bone-list.mjs", id);
+    await page.goto(`/classes/${seed.chem.id}/units`);
+    const line = unit(page, "Unit 2: Moles").getByTestId("bone-list-line");
+    await expect(line).toContainText("Bone list: Standard (45 bones and 56 parts)");
+    // Only on a unit with a bone lab.
+    await expect(page.getByTestId("bone-list-line")).toHaveCount(1);
+
+    await line.getByRole("button", { name: "Change the bone list" }).click();
+    const pop = page.getByTestId("change-bone-list");
+    await expect(pop.getByTestId("bone-list-change-note")).toContainText(/bone labs? (is|are) assigned in this class/);
+    await expect(pop.getByRole("button", { name: "No changes yet" })).toBeDisabled();
+    await pop.getByRole("radio", { name: /Essentials/ }).check();
+    await expect(pop.getByTestId("bone-list-picker")).toContainText("30 bones and 22 parts on this list.");
+    await expect(pop).toContainText("Checked names are on this list. Unchecked names are left out.");
+    // One bone off, by keyboard.
+    await pop.locator("summary").first().press("Enter");
+    const first = pop.getByRole("checkbox").first();
+    await expect(first).toBeChecked();
+    await first.press("Space");
+    await expect(first).not.toBeChecked();
+    await expect(pop.getByRole("button", { name: "Undo the changes to Essentials" })).toBeVisible();
+    await expect(page.locator("body")).not.toContainText(/master/i);
+    await pop.getByRole("button", { name: "Save the new list" }).click();
+    await expect(pop).toHaveCount(0);
+    await expect(line).toContainText("✓ Saved");
+    await expect(line).toContainText(/Essentials.*29 bones/);
+
+    // Still there after a reload, and at phone width nothing hangs over the side.
+    await page.setViewportSize({ width: 375, height: 760 });
+    await page.reload();
+    await expect(line).toContainText(/Essentials.*29 bones/);
+    await line.getByRole("button", { name: "Change the bone list" }).click();
+    await pop.locator("summary").first().click();
+    await expect(pop.getByRole("checkbox").first()).not.toBeChecked();
+    expect(await pop.evaluate((el) => [el, ...el.querySelectorAll("*")].filter((e) => getComputedStyle(e).overflowX !== "visible" && e.scrollWidth > e.clientWidth + 1).length)).toBe(0);
+    await page.keyboard.press("Escape");
+    await expect(pop).toHaveCount(0);
   });
 });
 

@@ -1,7 +1,7 @@
 # Waiting for you
 
 - **Three bone lists for the bone labs** (`claude/anatomy-bone-levels`, not live):
-  look at the drawing of where a teacher picks the list, and check the new bones'
+  look at the drawing of adding one lab by itself, and check the new bones'
   facts. See `anatomy-bone-levels.md`.
 
 Each has a recommended answer in the place named.

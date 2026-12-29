@@ -6,9 +6,9 @@ Branch `claude/anatomy-bone-levels`, on top of `claude/project-thread-6dtsej`
 
 ## Needs Nic's OK
 
-1. **Where the teacher picks the list.** Only drawn so far:
-   https://claude.ai/artifact/EoievznE6bAkh9jkRBYTR9. Until it's built, every
-   class has the Standard list, and Preview shows Standard.
+1. **Adding one lab by itself.** A drawing shows which list it would use:
+   https://claude.ai/artifact/EoievznE6bAkh9jkRBYTR9. Not built. Until then a lab
+   that's added follows the class's list, which is Standard until it's changed on the unit.
 2. **The new facts**, for the five small skull and neck bones, the eight wrist bones and
    the cuneiforms: `lib/labs/dissection/regions/`.
 
@@ -18,11 +18,19 @@ Branch `claude/anatomy-bone-levels`, on top of `claude/project-thread-6dtsej`
   single names added or dropped.
 - Sixteen more bones, on both bodies: lacrimal, palatine, vomer, inferior nasal
   conchae, hyoid; the eight wrist bones; the three cuneiforms.
+- **The class's list on its unit:** a line at the top of a unit with a bone lab, and
+  Change, with the three lists and a check for every name (Nic: pick it once).
 - Learning, quick checks, practice, the practical, the score, Salty and the lab's
   page follow the list.
 
 ## Decisions
 
+- A check means "on the list", in the same words as the library's "Add to class".
+  The library's shared pieces (`what-to-add.tsx`) aren't on this branch yet; use
+  them here once both are merged.
+- Changing the list never touches work that's started. The pop-up says so, with the numbers.
+- Only teachers who may change the class's settings see Change. Others see the line.
+- With no list picked, the class has Standard, and it's stored as "none picked".
 - The wrist bones are named inside their group, as the tarsals are, not picked up one by one.
 - Extended has 55 bones to name, not the plan's 56: the three cuneiforms take the
   place of "the cuneiforms".
@@ -37,6 +45,7 @@ Branch `claude/anatomy-bone-levels`, on top of `claude/project-thread-6dtsej`
 `20271214234500_mastery_lab_bone_lists.sql`, after `20271214220000`:
 
 - `courses.bone_list` and `lab_attempts.bone_list`, both empty to start with;
+- `class_bone_list` (a teacher of the class): the list, and how many labs and students use it;
 - `save_bone_list` (a teacher who may change the class's settings) and
   `lab_bone_list` (a student, for work that's open to them);
 - an attempt's list is set by the database when it starts, and can't change;
@@ -64,6 +73,11 @@ select private.is_bone_list('{"list": "standard", "add": [], "drop": []}') as ye
 - **Not run yet:** the full suite (not pushed).
 
 ## Hand test
+
+In the app, in a class with a bone lab in a unit:
+
+- At the top of the unit, is it clear which list the class has? Press Change. Is it
+  clear what a check means, and what happens to students who have already started?
 
 In the demo (https://claude.ai/artifact/NbkgLFXmgTYqqnsnjwkqnp):
 
