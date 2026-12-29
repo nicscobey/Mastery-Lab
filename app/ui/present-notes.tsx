@@ -76,7 +76,7 @@ export function PresentNotes({ title, slides, files, back }: { title: string; sl
       {over ? (
         <div className="flex flex-1 flex-col items-center justify-center gap-4 p-8 text-center" data-testid="present-over">
           <p className="text-3xl font-bold text-navy">That’s the last slide</p>
-          <p className="text-lg">Close this tab to go back to STEMwise. It asks you which periods get the answer key.</p>
+          <p className="text-lg">Close this tab to go back to STEMwise. It asks if students get the answer key now.</p>
           <div className="flex flex-wrap justify-center gap-3">
             <button type="button" className={secondaryButtonClass} onClick={previous}>
               Back to the last slide

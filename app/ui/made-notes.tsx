@@ -244,7 +244,7 @@ export function MadeNotes({ courseId, noteId, title, deck, canEdit, give, given 
       {view !== "slides" ? (
         <>
           <p className="text-sm text-slate-600">
-            {view === "student" ? "What students get. It makes itself from your slides, with a line where you made a blank." : "The handout with the words filled in. Students get it when you give it to their period."}
+            {view === "student" ? "What students get. It makes itself from your slides, with a line where you made a blank." : "The handout with the words filled in. Students get it when you give it to them."}
           </p>
           {emptyHandout(page) ? <p className="empty-state px-5 py-6 text-sm">Nothing here yet. Write a slide, and it shows here.</p> : <Handout title={title} parts={page} files={files} answers={view === "finished"} />}
         </>

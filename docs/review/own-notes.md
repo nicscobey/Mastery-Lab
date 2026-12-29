@@ -8,10 +8,11 @@ the drawings and building it on Dec 28; that isn't a yes to go live.
 
 1. **"+ New → Notes" goes straight to your own files.** The drawing's first screen offered three ways to
    start. Only one works yet, so there's nothing to choose.
-2. **The handout goes to every period at once**, with the same eye as other things to read. The
-   drawing had "Only some periods" and "On a date". Only the answer key is by period. This is the
-   main difference from the drawings, and can be added if Nic misses it.
-3. **Giving the answer key to a period also shows hidden notes**, and the pop-up says so first.
+2. **Every period gets the handout together, and the answer key together, unless the teacher sets it by
+   period.** Nic decided this on Dec 28, 2026. My choices inside it: "Set by period…" is one button in the
+   header and one line in the row's menu, for the handout and the answer key in one table; it isn't there in a
+   class with one period; and the drawing's "On a date" still isn't built.
+3. **Giving the answer key also shows hidden notes**, and asks first.
 4. **Observers see what their student sees**, without "Make my own copy".
 5. **Students get no link to the slides.** Sharing them is one more thing to decide, and nobody asked.
 6. **Notes aren't graded and have no due date.** A page to hand in is a hand-in.
@@ -30,9 +31,9 @@ the drawings and building it on Dec 28; that isn't a yes to go live.
 2. Paste a private Doc as the handout. Follow the three steps, then press Check again.
 3. Upload a PDF as the answer key, name the notes, and add them.
 4. Press Present on the row. The slides open full screen in Google.
-5. Close that tab. Pick one period in the pop-up and give it the answer key.
+5. Close that tab. Press "Set by period…", tick the answer key for one period, and save.
 6. As a student in that period, open the notes. The handout and the answer key are there. Make your own copy.
-7. As a student in another period, only the handout is there.
+7. As a student in another period, only the handout is there. Then press "Give to every period": it's there too.
 8. On a school computer, signed in to a school Google account, open the handout and "Download to
    print".
 9. In Safari, do step 6 again.

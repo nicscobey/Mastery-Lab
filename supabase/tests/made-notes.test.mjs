@@ -22,7 +22,11 @@ const call = async (uid, sql, params = []) => (await one(uid, `select public.${s
 const rejects = (promise, code, text) => assert.rejects(promise, (e) => (assert.equal(e.code, code, e.message), text ? assert.match(e.message, text) : true, true));
 const slide = (uid, note, v, id = null, at = null) => call(uid, 'save_notes_slide($1, $2, $3, $4::jsonb)', [note, id, at, JSON.stringify(v)]);
 const read = async (uid, note, part) => (await call(uid, 'read_made_notes($1, $2)', [note, part]))?.parts ?? null;
-const give = (uid, note, periods, given = true) => call(uid, 'give_finished_notes($1, $2::uuid[], $3)', [note, periods, given]);
+/** Which of these periods have the handout, and the answer key, now. */
+const has = async (id, periods) => (await s.owner('select handout, answers from private.notes_periods($1, $2::uuid[])', [id, periods]))[0];
+const setPeriods = (uid, id, periods, handout, answers, was) => call(uid, 'set_notes_periods($1, $2::uuid[], $3::uuid[], $4::uuid[], $5::jsonb)', [id, periods, handout, answers, JSON.stringify(was)]);
+/** Gives these periods the answer key, with the handout, or takes the answer key back. */
+const give = async (uid, id, periods, given = true) => setPeriods(uid, id, periods, periods, given ? periods : [], await has(id, periods));
 const show = (uid, note, on = true) => call(uid, 'set_unit_note_visible($1, $2)', [note, on]);
 
 async function picture(uid, name) {
@@ -115,6 +119,15 @@ test('slides: added in a place, changed, put in order, taken out; the last one s
   await call(x.t, 'remove_notes_slide($1, $2)', [x.note, b.id]);
   const [last] = await s.owner('select id from public.note_slides where note_id = $1', [x.note]);
   await rejects(call(x.t, 'remove_notes_slide($1, $2)', [x.note, last.id]), '22023', /at least one slide/);
+});
+
+test('a period that waits reads no handout, types nothing, and gets no answer key', async () => {
+  const x = await setup();
+  await show(x.t, x.note);
+  const [{ class_id: period }] = await s.owner("select class_id from public.class_enrollments where student_id = $1 and status = 'active'", [x.ana]);
+  await setPeriods(x.t, x.note, [x.p1, x.p2], [x.p1, x.p2].filter((p) => p !== period), [], await has(x.note, [x.p1, x.p2]));
+  for (const part of ['student', 'finished']) assert.equal(await read(x.ana, x.note, part), null);
+  await rejects(call(x.ana, 'save_my_notes($1, $2::jsonb)', [x.note, JSON.stringify([])]), '42501');
 });
 
 test('two pages on one slide: each saves what it changed, and the same thing changed twice stops', async () => {

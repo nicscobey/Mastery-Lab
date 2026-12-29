@@ -41,19 +41,20 @@ export type NotesToOpen = {
   /** Only what this reader may open. */
   parts: NotesPart[];
   videos: NotesVideo[];
-  /** The periods with the answer key (empty for a student). */
+  /** The periods with the answer key, and the ones that wait for the notes (both empty for a student). */
   given: string[];
+  waits: string[];
 };
 
 export const getNotesToOpen = cache(async (noteId: string, user: Pick<CurrentUser, "isTeacher">): Promise<NotesToOpen | null> => {
   if (!isUuid(noteId)) return null;
   const supabase = await createClient();
   const [{ data, error }, { data: a }] = await Promise.all([
-    supabase.from("unit_notes").select(`id, kind, title, visible, ${NOTE_PARTS}, ${NOTE_VIDEOS}, note_gives(class_id)`).eq("id", noteId).maybeSingle(),
+    supabase.from("unit_notes").select(`id, kind, title, visible, ${NOTE_PARTS}, ${NOTE_VIDEOS}, note_gives(class_id), note_waits(class_id)`).eq("id", noteId).maybeSingle(),
     supabase.from("activities").select("id, course_id, unit_id").eq("note_id", noteId).maybeSingle(),
   ]);
   if (error) throw new Error("Could not load these notes.");
-  const n = data as unknown as { id: string; kind: string; title: string; visible: boolean; note_parts: NotePartRow[]; note_videos: NoteVideoRow[]; note_gives: { class_id: string }[] } | null;
+  const n = data as unknown as { id: string; kind: string; title: string; visible: boolean; note_parts: NotePartRow[]; note_videos: NoteVideoRow[]; note_gives: { class_id: string }[]; note_waits: { class_id: string }[] } | null;
   if (!n || !a || n.kind !== "notes") return null;
   const isTeacher = user.isTeacher && (await getClassAccess(a.course_id)) !== null;
   const parts = toParts(n.note_parts);
@@ -70,6 +71,7 @@ export const getNotesToOpen = cache(async (noteId: string, user: Pick<CurrentUse
     parts: isTeacher ? parts : parts.filter((p) => p.part !== "slides"),
     videos: toVideos(n.note_videos),
     given: n.note_gives.map((g) => g.class_id),
+    waits: n.note_waits.map((w) => w.class_id),
   };
 });
 

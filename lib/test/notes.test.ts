@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
-  copyUrl, editUrl, forStudents, frameUrl, givenWords, hasAnswers, partStatus, partList, pdfUrl, periodNames, playUrl, presentHref, presentUrl, readGoogleLink, readUrl, readVideoLink, sharingFrom, sharingUrl,
-  studentsStuck, toParts, toVideos, videoCheckUrl, videoSharingFrom, videoStatus, videoStuck, watchUrl,
+  copyUrl, editUrl, forStudents, frameUrl, givenWords, hasAnswers, NOBODY, partStatus, partList, pdfUrl, periodNames, playUrl, presentHref, presentUrl, readGoogleLink, readUrl, readVideoLink, sharingFrom, sharingUrl,
+  studentsStuck, toParts, toVideos, videoCheckUrl, videoSharingFrom, videoStatus, videoStuck, watchUrl, seenWords, whoIsSet, whoWords,
   type GoogleFile, type NotePartRow, type NotesPart, type NotesVideo, type VideoRef,
 } from "@/lib/notes";
 
@@ -104,6 +104,21 @@ test("periods in words", () => {
   assert.equal(givenWords(["b"], periods), "Period 2 has the answer key");
   assert.equal(givenWords(["a", "b"], periods), "Every period has the answer key");
   assert.equal(givenWords(["a"], periods.slice(0, 1)), "Period 1 has the answer key");
+});
+
+test("which periods have what, in words", () => {
+  const periods = [{ id: "a", label: "Period 1" }, { id: "b", label: "Period 2" }, { id: "c", label: "Period 3" }];
+  const all = ["a", "b", "c"];
+  assert.deepEqual(whoIsSet({ waits: [], given: [] }, periods), { handout: all, answers: [] });
+  assert.deepEqual(whoIsSet({ waits: ["b"], given: ["b", "c"] }, periods), { handout: ["a", "c"], answers: ["c"] }, "one that waits has nothing");
+  assert.equal(whoWords(NOBODY, periods), "Hidden from students");
+  assert.equal(whoWords({ handout: all, answers: [] }, periods), "Every period has the handout");
+  assert.equal(whoWords({ handout: all, answers: all }, periods), "Every period has the answer key");
+  assert.equal(whoWords({ handout: all, answers: ["b"] }, periods), "Every period has the handout, and Period 2 has the answer key");
+  assert.equal(whoWords({ handout: ["a", "b"], answers: ["b"] }, periods), "Only Periods 1 and 2 have the handout, and Period 2 has the answer key");
+  assert.equal(whoWords({ handout: ["b"], answers: ["b"] }, periods), "Only Period 2 has these notes, with the answer key");
+  assert.equal(seenWords({ handout: all, answers: [] }, periods), "Students can see them");
+  assert.equal(seenWords({ handout: ["a", "c"], answers: [] }, periods), "Only Periods 1 and 3 can see them");
 });
 
 test("the parts come in order, and Present opens the slides", () => {

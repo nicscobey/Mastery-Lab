@@ -18,8 +18,8 @@ import { PopUp } from "@/app/ui/pop-up";
 import { EyeButton, ShowPanel, type Blocked } from "@/app/ui/show-panel";
 import { AddFileItem, AddLinkItem, EditLinkItem } from "@/app/ui/unit-links";
 import { AddNote, HeadingDates, HeadingTitle, NoteText, UnitOverview } from "@/app/ui/unit-notes";
-import { GiveNotes, PresentButton } from "@/app/ui/notes-give";
-import { removedNotes } from "@/lib/notes";
+import { AnswerKeyPopUp, PeriodsPopUp, PresentButton } from "@/app/ui/notes-give";
+import { removedNotes, type WhoHas } from "@/lib/notes";
 import { removeUnitNote } from "@/lib/unit-note-actions";
 import { leadRowLabel, WEEK_COLUMNS, weekRows, type UnitView } from "@/lib/unit-weeks";
 import { headingDates } from "@/lib/unit-notes";
@@ -80,7 +80,7 @@ export type BoardActivity = {
   /** A heading or text (U2), typed in place in the list; or a link or file (U3). */
   note?: { noteId: string; html: string; startsOn: string | null; endsOn: string | null; url?: string | null };
   /** Notes: what Present opens, and which periods have the answer key. */
-  notes?: { present: string | null; made: boolean; answers: boolean; given: string[] };
+  notes?: { present: string | null; made: boolean; handout: boolean; answers: boolean; set: WhoHas };
 };
 
 /** What "+ Add" can put in place in the list: headings and text (U2), links and files (U3). */
@@ -843,7 +843,11 @@ function ActivityRow(
   const item = isLinkOrFile(a) ? a.note : undefined;
   // Notes have a page of their own; here they're presented, given and removed.
   const notes = a.notes && { ...a.notes, noteId: a.refId };
-  const [giving, setGiving] = useState(false);
+  const giveProps = (n: NonNullable<typeof notes>) => ({
+    courseId: props.courseId, noteId: n.noteId, activityId: a.activityId, title: a.title, periods: kit.periods,
+    set: n.set, hidden: a.visibility.hidden, unitHidden: section.visibility !== "shown", handout: n.handout, answers: n.answers,
+  });
+  const [giving, setGiving] = useState<"answers" | "periods" | null>(null);
   const [editingLink, setEditingLink] = useState(false);
   // A heading or text being edited in place: the row isn't a drag source while typing.
   const [editingText, setEditingText] = useState(false);
@@ -993,7 +997,8 @@ function ActivityRow(
             noteActions={
               notes
                 ? [
-                    ...(notes.answers ? [{ label: "Give the answer key…", onClick: () => setGiving(true) }] : []),
+                    ...(notes.answers ? [{ label: !v.hidden && notes.set.answers.length === kit.periods.length ? "Take back the answer key…" : "Give the answer key…", onClick: () => setGiving("answers") }] : []),
+                    ...(kit.periods.length > 1 && (notes.handout || notes.answers) ? [{ label: "Set by period…", onClick: () => setGiving("periods") }] : []),
                     { label: "Remove notes", onClick: remove, danger: true },
                   ]
                 : item
@@ -1022,7 +1027,7 @@ function ActivityRow(
               {a.due.varies && <span className="block text-xs text-slate-500">dates vary</span>}
             </>
           ) : notes?.present ? (
-            <PresentButton href={notes.present} title={a.title} small onBack={notes.answers && notes.given.length < kit.periods.length ? () => setGiving(true) : undefined} />
+            <PresentButton href={notes.present} title={a.title} small onBack={notes.answers && (v.hidden || notes.set.answers.length < kit.periods.length) ? () => setGiving("answers") : undefined} />
           ) : null}
         </span>
         <MoveControls
@@ -1052,9 +1057,8 @@ function ActivityRow(
             Edit
           </button>
         )}
-        {notes && giving && (
-          <GiveNotes courseId={props.courseId} noteId={notes.noteId} activityId={a.activityId} title={a.title} periods={kit.periods} given={notes.given} hidden={v.hidden} unitHidden={section.visibility !== "shown"} onClose={() => setGiving(false)} />
-        )}
+        {notes && giving === "answers" && <AnswerKeyPopUp {...giveProps(notes)} onByPeriod={() => setGiving("periods")} onClose={() => setGiving(null)} />}
+        {notes && giving === "periods" && <PeriodsPopUp {...giveProps(notes)} onClose={() => setGiving(null)} />}
         {removeError && (
           <p role="alert" className="col-span-full text-sm text-red-700">
             {removeError}

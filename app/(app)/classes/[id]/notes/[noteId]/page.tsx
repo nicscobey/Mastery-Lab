@@ -47,6 +47,7 @@ async function Notes({ courseId, noteId }: { courseId: string; noteId: string })
       parts={n.parts}
       videos={n.videos}
       given={n.given}
+      waits={n.waits}
       periods={content.periods.filter((p) => !p.archived).map((p) => ({ id: p.id, label: p.label }))}
       canEdit={canEdit}
       deck={deck}

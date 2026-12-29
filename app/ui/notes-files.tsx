@@ -274,7 +274,7 @@ export function AddNotes({ courseId, unitId, unitTitle, onDone, onAdded }: { cou
           }}
         />
       ))}
-      <p className="border-t border-slate-300 pt-3 text-sm text-slate-600">{make ? "Students get a handout with blanks to fill in, and the answer key when you give it to their period. The notes start hidden from students." : "Only have one or two of these? Leave the rest empty. Have recordings? Add them on the notes’ own page afterwards. The notes start hidden from students."}</p>
+      <p className="border-t border-slate-300 pt-3 text-sm text-slate-600">{make ? "Students get a handout with blanks to fill in, and the answer key when you give it to them. The notes start hidden from students." : "Only have one or two of these? Leave the rest empty. Have recordings? Add them on the notes’ own page afterwards. The notes start hidden from students."}</p>
       {error && (
         <Message kind="bad" role="alert" className="mt-3">
           <p>{error}</p>

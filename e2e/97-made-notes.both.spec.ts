@@ -294,10 +294,9 @@ test("8. the answer key: the period that gets it, and the observer; not the othe
   await signIn(page, f.teacherEmail);
   await openNotes(page);
   await view(page, "Answer key");
-  await made(page).getByTestId("give-open").click();
-  const give = page.getByTestId("give-notes");
-  await give.getByRole("checkbox", { name: "Period 2" }).check();
-  await give.getByTestId("give-notes-save").click();
+  await page.getByTestId("by-period").click();
+  await page.getByRole("checkbox", { name: "Answer key for Period 2" }).check();
+  await page.getByTestId("notes-periods-save").click();
   await expect(page.getByTestId("notes-given")).toHaveText("Period 2 has the answer key.");
 
   await signIn(page, f.student.email);

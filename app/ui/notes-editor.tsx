@@ -10,13 +10,13 @@ import { primaryButtonClass, secondaryButtonClass, smallSecondaryButtonClass } f
 import { GoogleFrame } from "@/app/ui/google-frame";
 import { Message } from "@/app/ui/message";
 import { ChangePart, GOOGLE_STEPS, PartStatus, ShareHelp } from "@/app/ui/notes-files";
-import { GiveButton, GiveNotes, PresentButton } from "@/app/ui/notes-give";
+import { AnswerKeyButtons, AnswerKeyPopUp, PeriodsButton, PeriodsPopUp, PresentButton } from "@/app/ui/notes-give";
 import { MadeNotes } from "@/app/ui/made-notes";
 import { VideosCard } from "@/app/ui/notes-videos-card";
 import { SavedCheck, SaveStatusProvider, useAutosave } from "@/app/ui/save-status";
 import { ToastProvider } from "@/app/ui/toast";
 import { useTransition } from "@/app/ui/use-transition";
-import { editUrl, forStudents as hasForStudents, givenWords, googleKind, hasAnswers, notesFilePath, PARTS, partStatus, presentHref, removedNotes, type NotesPart, type NotesVideo, type PartName } from "@/lib/notes";
+import { editUrl, forStudents as hasForStudents, givenWords, googleKind, hasAnswers, hasHandout, NOBODY, periodNames, notesFilePath, PARTS, partStatus, presentHref, removedNotes, seenWords, whoIsSet, type NotesPart, type NotesVideo, type PartName } from "@/lib/notes";
 import { checkNotesPart, renameNotes, saveNotesPart, type NotesResult } from "@/lib/notes-actions";
 import type { Slide } from "@/lib/made-notes";
 import { classUnitsPath, studentNotesPath } from "@/lib/paths";
@@ -39,6 +39,7 @@ type Props = {
   parts: NotesPart[];
   videos: NotesVideo[];
   given: string[];
+  waits: string[];
   periods: { id: string; label: string }[];
   /** False for a helper, and in a closed class. */
   canEdit: boolean;
@@ -57,12 +58,12 @@ export function NotesEditor(props: Props) {
   );
 }
 
-function Inner({ courseId, noteId, activityId, title, visible, unitHidden, parts, videos, given, periods, canEdit, crumbs, deck }: Props) {
+function Inner({ courseId, noteId, activityId, title, visible, unitHidden, parts, videos, given, waits, periods, canEdit, crumbs, deck }: Props) {
   const router = useRouter();
   const [name, setName] = useState(title);
   const [error, setError] = useState<string | null>(null);
   const [changing, setChanging] = useState<PartName | null>(null);
-  const [giving, setGiving] = useState(false);
+  const [giving, setGiving] = useState<"answers" | "periods" | null>(null);
   const [pending, start] = useTransition();
   const nameSave = useAutosave((t: string) => renameNotes(courseId, noteId, t), { delay: 600 });
 
@@ -72,9 +73,12 @@ function Inner({ courseId, noteId, activityId, title, visible, unitHidden, parts
   const answers = hasAnswers(parts, videos);
   // Slides alone are nothing for a student to open.
   const forStudents = hasForStudents(parts, videos);
-  const have = periods.filter((p) => given.includes(p.id)).length;
-  const words = givenWords(given, periods);
-  const opensNow = words ? `${words}, so ${have === 1 ? "its" : "their"} students get this as soon as you save.` : "";
+  const set = whoIsSet({ waits, given }, periods);
+  const who = visible ? set : NOBODY;
+  const have = who.answers.length;
+  // Hidden, though some periods were given it: they have it again once the notes are shown.
+  const words = givenWords(who.answers, periods) || (set.answers.length > 0 ? "Hidden with these notes. Show them again, and it opens for whoever had it" : "");
+  const opensNow = have > 0 ? `${words}, so ${have === 1 ? "its" : "their"} students get this as soon as you save.` : "";
 
   const run = (action: () => Promise<NotesResult>) =>
     start(async () => {
@@ -97,8 +101,8 @@ function Inner({ courseId, noteId, activityId, title, visible, unitHidden, parts
     run(() => saveNotesPart(courseId, noteId, part, null));
   };
 
-  const give = { courseId, noteId, activityId, title, periods, given, hidden: !visible, unitHidden };
-  const giveButton = <GiveButton {...give} />;
+  const give = { courseId, noteId, activityId, title, periods, set, hidden: !visible, unitHidden, handout: hasHandout(parts, videos), answers };
+  const giveButton = <AnswerKeyButtons {...give} />;
 
   return (
     <div className="space-y-4" data-testid="notes-page">
@@ -127,7 +131,7 @@ function Inner({ courseId, noteId, activityId, title, visible, unitHidden, parts
               <h1 className="page-title">{title}</h1>
             )}
             <span className={`rounded-md px-2 py-0.5 text-xs font-semibold ${visible && !unitHidden ? "bg-brand-50 text-brand-800" : "bg-slate-100 text-slate-700"}`} data-testid="notes-visible">
-              Notes · {!visible ? "Hidden from students" : unitHidden ? "Students can’t see them, because their unit is hidden" : "Students can see them"}
+              Notes · {!visible ? "Hidden from students" : unitHidden ? "Students can’t see them, because their unit is hidden" : seenWords(who, periods)}
             </span>
             <SavedCheck state={nameSave.state} error={nameSave.error} />
           </div>
@@ -139,10 +143,11 @@ function Inner({ courseId, noteId, activityId, title, visible, unitHidden, parts
             )}
             {canEdit && (visible || forStudents) && (
               <button type="button" onClick={toggle} disabled={pending} aria-busy={pending} className={visible || present ? secondaryButtonClass : primaryButtonClass} data-testid="notes-show">
-                {visible ? "Hide from students" : "Show to students"}
+                {visible ? "Hide from students" : set.handout.length < periods.length ? `Show to ${periodNames(periods.filter((p) => set.handout.includes(p.id)).map((p) => p.label))}` : "Show to students"}
               </button>
             )}
-            {present && <PresentButton href={present} title={title} onBack={canEdit && answers && have < periods.length ? () => setGiving(true) : undefined} />}
+            {canEdit && forStudents && <PeriodsButton {...give} />}
+            {present && <PresentButton href={present} title={title} onBack={canEdit && answers && have < periods.length ? () => setGiving("answers") : undefined} />}
             {canEdit && (
               <MoreMenu>
                 <button type="button" onClick={() => void remove()} className="menu-item menu-remove">
@@ -178,9 +183,9 @@ function Inner({ courseId, noteId, activityId, title, visible, unitHidden, parts
                   <p className="text-slate-600">{about} Not added.</p>
                   {id === "finished" && answers && (
                     <>
-                      <p className="mt-1.5">Your video with the answers opens when you give it to a period.</p>
+                      <p className="mt-1.5">Your video with the answers opens when you give students the answer key.</p>
                       {words && <Given words={words} />}
-                      {canEdit && <div className="mt-3">{giveButton}</div>}
+                      {canEdit && <div className="mt-3 flex flex-wrap gap-2">{giveButton}</div>}
                     </>
                   )}
                   {canEdit && (
@@ -244,7 +249,7 @@ function Inner({ courseId, noteId, activityId, title, visible, unitHidden, parts
             </p>
             <p>
               <b className="block text-navy">When you present</b>
-              Google Slides open full screen in a new tab. {canEdit && "When you come back, STEMwise asks who gets the answer key."}
+              Google Slides open full screen in a new tab. {canEdit && "When you come back, STEMwise asks if students get the answer key now."}
             </p>
             <p>
               <b className="block text-navy">Next year</b>
@@ -255,7 +260,8 @@ function Inner({ courseId, noteId, activityId, title, visible, unitHidden, parts
       )}
 
       {changing && <ChangePart courseId={courseId} noteId={noteId} part={changing} isNew={of(changing) === undefined} opensNow={changing === "finished" && !of("finished") ? opensNow : ""} onClose={() => setChanging(null)} />}
-      {giving && <GiveNotes {...give} onClose={() => setGiving(false)} />}
+      {giving === "answers" && <AnswerKeyPopUp {...give} onByPeriod={() => setGiving("periods")} onClose={() => setGiving(null)} />}
+      {giving === "periods" && <PeriodsPopUp {...give} onClose={() => setGiving(null)} />}
     </div>
   );
 }

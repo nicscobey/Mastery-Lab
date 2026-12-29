@@ -52,7 +52,7 @@ async function Read({ noteId, show }: { noteId: string; show: string | null }) {
       </PageTop>
       {n.isTeacher && (
         <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-200 bg-amber-50 px-4 py-2 text-sm text-amber-900" data-testid="notes-preview-note">
-          <span>Preview: students get the answer key, and any video that comes with it, only once you give it to their period.</span>
+          <span>Preview: students get the answer key, and any video that comes with it, only once you give it to them.</span>
           <Link href={notesPath(n.courseId, n.id)} className="font-medium underline">
             Back to these notes
           </Link>

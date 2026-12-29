@@ -4,7 +4,7 @@ import type { ClassActivity, ClassContent, ClassHandIn, ClassLab, ClassNote, Cla
 import { dueSummary, periodsLabel, readiness, sharedWithLabel, unitStates, unitSummary } from "@/lib/class-units";
 import { getLab, labSourceLine } from "@/lib/labs/registry";
 import { handInPath, labActivityPath, newPracticePath, newSkillPath, notesPath, practicePath, resourcePath, skillPath, testPath, videoPath } from "@/lib/paths";
-import { forStudents, givenWords, hasAnswers, madeHere, partList, presentHref, studentsStuck, videoStuck } from "@/lib/notes";
+import { forStudents, givenWords, hasAnswers, hasHandout, madeHere, partList, presentHref, studentsStuck, videoStuck, whoIsSet } from "@/lib/notes";
 import { fileKindText, fileSizeText } from "@/lib/rich-render";
 import { questionsLabel } from "@/lib/test-rules";
 import { siteName, unitFilePath } from "@/lib/unit-links";
@@ -162,8 +162,13 @@ export function boardSections(content: ClassContent, now: Date, toGrade: Record<
           ? `${fileKindText(n.file.mime)} · ${fileSizeText(n.file.bytes)}`
           : "The file can't be read. Remove this and add it again."
         : n.kind === "notes"
-          ? [givenWords(n.given, livePeriods) || partList(n.parts, n.videos.length), (n.parts.some(studentsStuck) || n.videos.some(videoStuck)) && "Students can’t open something in it yet"].filter(Boolean).join(" · ")
+          ? [(n.visible && givenWords(whoIsSet(n, livePeriods).answers, livePeriods)) || partList(n.parts, n.videos.length), (n.parts.some(studentsStuck) || n.videos.some(videoStuck)) && "Students can’t open something in it yet"].filter(Boolean).join(" · ")
           : "";
+  /** Notes can be shown to some periods only; the rest are for the whole class. */
+  const seenBy = (n: ClassNote) => {
+    if (!n.visible) return HIDDEN;
+    return n.waits.length === 0 ? SHOWN : itemVisibility(whoIsSet(n, livePeriods).handout.map((periodId) => ({ periodId, opensAt: null, archived: false })), livePeriods, now, periodsLabel);
+  };
   const toNote = (n: ClassNote) => ({
     activityId: n.activityId,
     refId: n.noteId,
@@ -174,12 +179,12 @@ export function boardSections(content: ClassContent, now: Date, toGrade: Record<
     archived: false,
     badge: null,
     detail: noteDetail(n),
-    visibility: n.visible ? SHOWN : HIDDEN,
+    visibility: seenBy(n),
     shownTo: [],
     immediate: true,
     // Slides are only for the teacher: with nothing else, students would open an empty page.
     blocked: n.kind === "notes" && !forStudents(n.parts, n.videos) ? [{ text: "There’s nothing for students in it yet.", href: notesPath(course.id, n.noteId), fix: "Add a handout" }] : [],
-    ...(n.kind === "notes" && { notes: { present: presentHref(n.noteId, n.parts), made: madeHere(n.parts), answers: hasAnswers(n.parts, n.videos), given: n.given } }),
+    ...(n.kind === "notes" && { notes: { present: presentHref(n.noteId, n.parts), made: madeHere(n.parts), handout: hasHandout(n.parts, n.videos), answers: hasAnswers(n.parts, n.videos), set: whoIsSet(n, livePeriods) } }),
     due: null,
     searchText: n.kind === "text" ? n.text : n.kind === "link" ? (n.url ?? undefined) : n.kind === "file" ? n.file?.name : undefined,
     note: { noteId: n.noteId, html: n.html, startsOn: n.startsOn, endsOn: n.endsOn, url: n.url },

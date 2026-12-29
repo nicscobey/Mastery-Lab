@@ -39,7 +39,11 @@ const KEY = google('docs', 'madeUpFinished001');
 
 const newNotes = (uid, course, unit, parts, title = 'Cells') => call(uid, 'new_notes($1, $2, null, $3, $4::jsonb)', [course, unit, title, JSON.stringify(parts)]);
 const show = (uid, id, visible = true) => call(uid, 'set_unit_note_visible($1, $2)', [id, visible]);
-const give = (uid, id, periods, given = true) => call(uid, 'give_finished_notes($1, $2::uuid[], $3)', [id, periods, given]);
+/** Which of these periods have the handout, and the answer key, now. */
+const has = async (id, periods) => (await s.owner('select handout, answers from private.notes_periods($1, $2::uuid[])', [id, periods]))[0];
+const setPeriods = (uid, id, periods, handout, answers, was) => call(uid, 'set_notes_periods($1, $2::uuid[], $3::uuid[], $4::uuid[], $5::jsonb)', [id, periods, handout, answers, JSON.stringify(was)]);
+/** Gives these periods the answer key, with the handout, or takes the answer key back. */
+const give = async (uid, id, periods, given = true) => setPeriods(uid, id, periods, periods, given ? periods : [], await has(id, periods));
 /** The parts someone can read, in order. */
 const parts = async (uid, id) => (await s.as(uid, 'select part from public.note_parts where note_id = $1 order by part', [id])).map((r) => r.part);
 const opens = async (uid, file) => {
@@ -134,6 +138,7 @@ test('an observer reads what their student can, and is never sent the slides', a
   const x = await setup();
   const read = (who, student, id) => call(who, "family_reading($1, $2, 'notes', $3)", [student, x.c.courseId, id]);
   assert.equal(await read(x.anaObserver, x.ana, x.notes), null, 'hidden');
+  await show(x.t, x.notes);
   await give(x.t, x.notes, [x.p1]);
   const r = await read(x.anaObserver, x.ana, x.notes);
   assert.equal(r.title, 'Cells');
@@ -144,6 +149,110 @@ test('an observer reads what their student can, and is never sent the slides', a
   const onlySlides = await newNotes(x.t, x.c.courseId, x.unit, { slides: SLIDES });
   await show(x.t, onlySlides);
   assert.equal(await read(x.anaObserver, x.ana, onlySlides), null);
+});
+
+/** What a student and their observer can reach of the stored notes: the row in the class, the overview, the parts, the videos, and each file. */
+async function reach(x, who, observer, student) {
+  const studying = async (r) => JSON.stringify(await r).includes(x.stored);
+  const seen = {
+    row: (await s.as(who, 'select 1 from public.activities where note_id = $1', [x.stored])).length === 1,
+    title: (await s.as(who, 'select 1 from public.unit_notes where id = $1', [x.stored])).length === 1,
+    overview: await studying(call(who, 'my_class_overview($1)', [x.c.courseId])),
+    parts: await parts(who, x.stored),
+    videos: (await s.as(who, 'select title from public.note_videos where note_id = $1 order by title', [x.stored])).map((v) => v.title),
+    files: [await opens(who, x.files.student), await opens(who, x.files.finished), await opens(who, x.files.slides)],
+  };
+  const read = await call(observer, "family_reading($1, $2, 'notes', $3)", [student, x.c.courseId, x.stored]);
+  const family = {
+    row: read !== null, title: read !== null,
+    overview: await studying(call(observer, 'family_class_overview($1, $2)', [student, x.c.courseId])),
+    parts: (read?.parts ?? []).map((p) => p.part).sort(),
+    videos: (read?.videos ?? []).map((v) => v.title).sort(),
+    files: [await opens(observer, x.files.student), await opens(observer, x.files.finished), await opens(observer, x.files.slides)],
+  };
+  assert.deepEqual(family, seen, 'an observer reaches what their student does');
+  return seen;
+}
+const NOTHING = { row: false, title: false, overview: false, parts: [], videos: [], files: [false, false, false] };
+const HANDOUT = { row: true, title: true, overview: true, parts: ['student'], videos: ['With the handout'], files: [true, false, false] };
+const BOTH = { row: true, title: true, overview: true, parts: ['finished', 'student'], videos: ['With the answers', 'With the handout'], files: [true, true, false] };
+
+test('by period: one that waits reaches nothing of the notes, and no period gets the answer key or its videos before it\'s given', async () => {
+  const x = await setup();
+  await call(x.t, 'set_current_unit($1, $2)', [x.c.courseId, x.unit]);
+  for (const [title, comes_with] of [['With the handout', 'student'], ['With the answers', 'finished']]) await video(x.t, x.stored, { ...VIDEO, title, comes_with });
+  const all = [x.p1, x.p2];
+  const is = async (ana, ben, say) => {
+    assert.deepEqual(await reach(x, x.ana, x.anaObserver, x.ana), ana, `${say}: Period 1`);
+    assert.deepEqual(await reach(x, x.ben, x.benObserver, x.ben), ben, `${say}: Period 2`);
+    assert.deepEqual(await parts(x.outsider, x.stored), []);
+  };
+  const set = async (handout, answers) => setPeriods(x.t, x.stored, all, handout, answers, await has(x.stored, all));
+  await is(NOTHING, NOTHING, 'hidden');
+  await show(x.t, x.stored);
+  await is(HANDOUT, HANDOUT, 'shown: every period has the handout, and nobody the answer key');
+  await set(all, all);
+  await is(BOTH, BOTH, 'given to every period at once');
+  await set([x.p1], []);
+  await is(HANDOUT, NOTHING, 'the answer key taken back, and Period 2 waits');
+  await set([x.p1], [x.p1]);
+  await is(BOTH, NOTHING, 'Period 1 has both');
+  await set(all, [x.p1]);
+  await is(BOTH, HANDOUT, 'Period 2 has the handout');
+  await set([x.p2], [x.p2]);
+  await is(NOTHING, BOTH, 'the other way round');
+  // The eye hides it all, and shows it again as it was set.
+  await show(x.t, x.stored, false);
+  await is(NOTHING, NOTHING, 'hidden again');
+  await show(x.t, x.stored);
+  await is(NOTHING, BOTH, 'shown again');
+  await call(x.t, 'set_unit_visibility($1, true, null)', [x.unit]);
+  assert.deepEqual([await parts(x.ben, x.stored), await opens(x.ben, x.files.finished)], [[], false], 'its unit is hidden');
+  await call(x.t, 'set_unit_visibility($1, false, null)', [x.unit]);
+  // No period at all is hidden, and showing it then is for everyone, without the answer key.
+  await set([], []);
+  await is(NOTHING, NOTHING, 'no period');
+  await show(x.t, x.stored);
+  await is(HANDOUT, HANDOUT, 'shown to everyone');
+});
+
+test('by period: a period waits even if a stray row says it has the answer key, and which periods have what stays the teacher\'s', async () => {
+  const x = await setup();
+  await setPeriods(x.t, x.stored, [x.p1, x.p2], [x.p1], [x.p1], { handout: [], answers: [] });
+  await s.owner('insert into public.note_gives (note_id, class_id, teacher_id) values ($1, $2, $3)', [x.stored, x.p2, x.t]);
+  assert.deepEqual([await parts(x.ben, x.stored), await opens(x.ben, x.files.finished), await opens(x.benObserver, x.files.finished)], [[], false, false]);
+  for (const who of [x.ana, x.ben, x.t2]) assert.deepEqual(await s.as(who, 'select 1 from public.note_waits where note_id = $1', [x.stored]), []);
+  await rejects(s.as(x.t, 'delete from public.note_waits where note_id = $1', [x.stored]), '42501');
+  for (const who of [x.ana, x.t2]) await rejects(setPeriods(who, x.stored, [x.p1], [x.p1], [x.p1], { handout: [x.p1], answers: [x.p1] }), '42501');
+});
+
+test('by period: a page behind changes nothing; the answer key needs the handout; a student who moves gets what the new period has', async () => {
+  const x = await setup();
+  const all = [x.p1, x.p2];
+  await setPeriods(x.t, x.notes, all, all, all, { handout: [], answers: [] });
+  await setPeriods(x.t, x.notes, all, all, [x.p1], { handout: all, answers: all });
+  // Another window still says both have the answer key, and gives nobody anything back.
+  await rejects(setPeriods(x.t, x.notes, all, [x.p1], [x.p1], { handout: all, answers: all }), '22023', /changed somewhere else/);
+  await rejects(setPeriods(x.t, x.notes, all, all, all, null), '22023', /changed somewhere else/);
+  assert.deepEqual(await parts(x.ben, x.notes), ['student']);
+  await rejects(setPeriods(x.t, x.notes, all, [x.p1], all, await has(x.notes, all)), '22023', /has the handout too/);
+  await rejects(setPeriods(x.t, x.notes, [x.p1], all, [], await has(x.notes, [x.p1])), '22023', /has the handout too/);
+  await setPeriods(x.t, x.notes, all, [x.p2], [], await has(x.notes, all));
+  assert.deepEqual(await parts(x.ana, x.notes), []);
+  await call(x.t, 'move_student_period($1, $2, $3)', [x.ana, x.p1, x.p2]);
+  assert.deepEqual(await parts(x.ana, x.notes), ['student'], 'in Period 2 now');
+});
+
+test('by period: a teacher with one period sets theirs; the others stay as they are, or wait', async () => {
+  const x = await setup();
+  const partner = await createTeacher(s, admin);
+  await call(x.t, "add_class_teacher($1, $2, 'co_teacher', $3::uuid[], null, true)", [x.c.courseId, partner, [x.p1]]);
+  await setPeriods(partner, x.stored, [x.p1], [x.p1], [x.p1], { handout: [], answers: [] });
+  assert.deepEqual([await parts(x.ana, x.stored), await parts(x.ben, x.stored)], [['finished', 'student'], []], 'hidden until now: Period 2 waits');
+  await setPeriods(x.t, x.stored, [x.p2], [x.p2], [x.p2], await has(x.stored, [x.p2]));
+  await setPeriods(partner, x.stored, [x.p1], [], [], await has(x.stored, [x.p1]));
+  assert.deepEqual([await parts(x.ana, x.stored), await parts(x.ben, x.stored)], [[], ['finished', 'student']], 'Period 2 keeps what it had');
+  await rejects(setPeriods(partner, x.stored, [x.p1, x.p2], [x.p1], [], { handout: [x.p2], answers: [x.p2] }), '42501');
 });
 
 test('only checked Google ids and the teacher\'s own files are kept; notes need a name and at least one file', async () => {
@@ -319,6 +428,7 @@ test('videos: notes can be only videos; the answer key is given for them too, an
   const answers = await video(x.t, id, YOUTUBE);
   await call(x.t, "save_notes_part($1, 'slides', null)", [id]);
   await rejects(call(x.t, 'remove_notes_video($1, $2)', [id, answers]), '22023', /at least one file or video/);
+  await show(x.t, id);
   await give(x.t, id, [x.p1]);
   const listed = async (who) => JSON.stringify(await call(who, 'my_class_overview($1)', [x.c.courseId])).includes(id);
   await call(x.t, 'set_current_unit($1, $2)', [x.c.courseId, x.unit]);

@@ -110,10 +110,11 @@ export type ClassNote = {
   startsOn: string | null;
   endsOn: string | null;
   visible: boolean;
-  /** Notes: their files, and their videos, and the periods that have the answer key. */
+  /** Notes: their files, their videos, the periods that have the answer key, and the ones that wait for them all. */
   parts: NotesPart[];
   videos: NotesVideo[];
   given: string[];
+  waits: string[];
   unitId: string | null;
   position: number;
 };
@@ -383,7 +384,7 @@ const ITEM = `id, kind, lab_id, unit_id, position, archived_at, changed_at, not_
 const RESOURCE = "id, title, visible, pinned_at, resource_links(activity_id, position)";
 const RESOURCE_NAMES = `, resources!activities_resource_id_fkey(${RESOURCE})`;
 const RESOURCE_OR_NOTE = `, resources!activities_resource_id_fkey(${RESOURCE}, body_text),
-  unit_notes(id, kind, title, body_html, body_text, starts_on, ends_on, visible, url, content_files(id, name, mime, bytes), ${NOTE_PARTS}, ${NOTE_VIDEOS}, note_gives(class_id))`;
+  unit_notes(id, kind, title, body_html, body_text, starts_on, ends_on, visible, url, content_files(id, name, mime, bytes), ${NOTE_PARTS}, ${NOTE_VIDEOS}, note_gives(class_id), note_waits(class_id))`;
 
 type Assigned = { id: string; class_id: string; opens_at: string; archived_at: string | null };
 type ItemRow = {
@@ -449,6 +450,7 @@ type ItemRow = {
     note_parts: NotePartRow[];
     note_videos: NoteVideoRow[];
     note_gives: { class_id: string }[];
+    note_waits: { class_id: string }[];
   } | null;
 };
 
@@ -614,6 +616,7 @@ async function load(teacherId: string, courseId: string, size: Size): Promise<Cl
           parts: toParts(n.note_parts),
           videos: toVideos(n.note_videos),
           given: (n.note_gives ?? []).map((g) => g.class_id),
+          waits: (n.note_waits ?? []).map((w) => w.class_id),
         },
       ];
     }),

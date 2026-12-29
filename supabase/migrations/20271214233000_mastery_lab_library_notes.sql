@@ -45,6 +45,7 @@ as $$
          union all select 'part', to_jsonb(x) from public.note_parts x where x.note_id = p_note_id
          union all select 'video', to_jsonb(x) from public.note_videos x where x.note_id = p_note_id
          union all select 'given', to_jsonb(x) from public.note_gives x where x.note_id = p_note_id
+         union all select 'waits', to_jsonb(x) from public.note_waits x where x.note_id = p_note_id
          union all select 'typed', to_jsonb(w.slide_id) from public.note_writing w join public.note_slides x on x.id = w.slide_id where x.note_id = p_note_id
          union all select 'resource', to_jsonb(x) from public.resource_links x where x.activity_id in (select a.id from a)
          union all select 'unsaved', to_jsonb(x) from public.unsaved_edits x where x.item_id = p_note_id or x.item_id in (select a.id from a)
