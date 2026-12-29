@@ -116,8 +116,8 @@ export const partsText = (p: ScoreParts) =>
 // ---------------------------------------------------------------------------
 // News: a score is there, never what it is
 
-/** "so_far": part of it, the rest is being graded. "final": the grading being finished is what made it ready. "now": another attempt that could change it is still being graded. */
-export type ScorePart = "so_far" | "final" | "now" | null;
+/** "so_far": part of it, the rest is being graded. "final": the grading being finished is what made it ready. "graded": the same, with another attempt they can still take, so it isn't final. "now": another attempt that could change it is still being graded. */
+export type ScorePart = "so_far" | "final" | "graded" | "now" | null;
 /** For "now": the attempt the score is from (null for an average), and the one still being graded. */
 type News = { teacher: string; hasNote: boolean; feedback: boolean; part: ScorePart; fromAttempt?: number | null; waitingAttempt?: number | null };
 
@@ -125,7 +125,7 @@ type News = { teacher: string; hasNote: boolean; feedback: boolean; part: ScoreP
 export function scoreNewsLine(s: News): string {
   if (s.feedback) return `${s.teacher} gave you feedback`;
   if (s.part === "so_far") return `Part of your score is ready. ${s.teacher} is still grading the rest.`;
-  if (s.part === "final") return `${s.teacher} finished grading${s.hasNote ? " and left you a note" : ""}. Your final score is ready.`;
+  if (s.part === "final" || s.part === "graded") return `${s.teacher} finished grading${s.hasNote ? " and left you a note" : ""}. Your ${s.part === "final" ? "final " : ""}score is ready.`;
   if (s.part === "now")
     return `Your score now${s.fromAttempt ? `, from attempt ${s.fromAttempt},` : ""} is ready${s.hasNote ? `, and ${s.teacher} left you a note` : ""}. ${s.waitingAttempt ? `Attempt ${s.waitingAttempt}` : "Another attempt"} is still being graded.`;
   return s.hasNote ? `Your score is ready, and ${s.teacher} left you a note` : "Your score is ready";

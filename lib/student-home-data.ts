@@ -200,6 +200,13 @@ export const getMyScores = cache(async (): Promise<NewScore[]> => {
   // Newest first. One line each: an earlier attempt's score gives way to the news about the latest.
   const seen = new Set<unknown>();
   const rows = ((data ?? []) as Record<string, unknown>[]).filter((r) => !seen.has(r.assignment_id) && seen.add(r.assignment_id));
+  // Not "final" while they can still take another attempt, or are in one. If this can't be read, it's just "your score".
+  const graded = rows.filter((r) => r.part === "final").map((r) => r.assignment_id as string);
+  const over = new Set<string>();
+  if (graded.length > 0) {
+    const tests = await supabase.from("my_tests").select("assessment_assignment_id, another_attempt, status, practice").in("assessment_assignment_id", graded);
+    for (const t of tests.data ?? []) if (!t.another_attempt && (t.status !== "in_progress" || t.practice)) over.add(t.assessment_assignment_id as string);
+  }
   return rows.map((r) => {
     const id = r.assignment_id as string;
     const kind = r.kind as "test" | "handin";
@@ -213,7 +220,7 @@ export const getMyScores = cache(async (): Promise<NewScore[]> => {
       at: r.at as string,
       hasNote: r.has_note === true,
       feedback: r.kind === "handin" && r.test_kind === "feedback",
-      part: r.part === "so_far" || r.part === "final" || r.part === "now" ? r.part : null,
+      part: r.part === "final" ? (over.has(id) ? "final" : "graded") : r.part === "so_far" || r.part === "now" ? r.part : null,
       fromAttempt: r.from_attempt == null ? null : Number(r.from_attempt),
       waitingAttempt: r.waiting_attempt == null ? null : Number(r.waiting_attempt),
       href: kind === "test" ? studentTestPath(id) : studentHandInPath(id),

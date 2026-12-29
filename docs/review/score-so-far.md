@@ -41,7 +41,8 @@ right stay out until the paper is finished. `my_class_grade` still counts nothin
 7. **Several attempts, one still being graded:** Home says "Your score now, from attempt 1, is ready. Attempt 2 is
    still being graded", not "final". When the average counts, the finished attempt's score stays on the test page,
    and the class grade waits for the average.
-8. **Every attempt graded:** "Your final score" is the score that counts, the same number on the quiz page, in Grades
+8. **Every attempt graded:** the page shows the score that counts ("Your score" while another attempt is still offered,
+   on Home too, then "Your final score"), the same number on the quiz page, in Grades
    and for the observer, to one decimal place. With the average, the attempts are listed under it, and grading any of
    them is news again. Right after submitting a second attempt, the page says which attempt it is and which one counts.
 9. **The start page** also says "a score so far" when scores show after closing, or when the teacher releases them.

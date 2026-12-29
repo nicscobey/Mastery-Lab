@@ -537,7 +537,8 @@ points. Until then the student sees a **score so far**, whenever §7.3 already a
 - It never counts in the class grade, the trend or "What if".
 - Each attempt has its own. An earlier finished score that counts stays on top, and Home calls it "your score
   now", not final. When the average counts, finished attempts stay in view and the average waits for the grading.
-- Once every attempt is graded, "Your final score" is the one that counts, the same in Grades. An average has the
+- Once every attempt is graded, the page's score is the one that counts, the same in Grades. It's "Your score" while
+  another attempt is still offered, and "Your final score" once none is left or the test has closed. An average has the
   attempts it's made of listed under it. The average is only ever the teacher's own choice: the highest counts unless
   they change it.
 - Home and News say part of a score, or the final score, is ready, and never the number.

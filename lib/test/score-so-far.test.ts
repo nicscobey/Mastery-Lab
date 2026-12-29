@@ -64,6 +64,9 @@ test("news says a score is there, never what it is", () => {
   assert.equal(scoreNewsLine({ ...n, hasNote: true }), "Your score is ready, and Ms. Rivera left you a note");
   assert.equal(scoreNewsLine({ ...n, part: "so_far" }), "Part of your score is ready. Ms. Rivera is still grading the rest.");
   assert.equal(scoreNewsLine({ ...n, part: "final" }), "Ms. Rivera finished grading. Your final score is ready.");
+  // Another attempt could still change it.
+  assert.equal(scoreNewsLine({ ...n, part: "graded" }), "Ms. Rivera finished grading. Your score is ready.");
+  assert.equal(scoreNewsTitle({ ...n, part: "graded" }), "Your score is ready: Unit 3 Test");
   assert.equal(scoreNewsLine({ ...n, part: "final", hasNote: true }), "Ms. Rivera finished grading and left you a note. Your final score is ready.");
   const now = { ...n, part: "now", fromAttempt: 1, waitingAttempt: 2 } as const;
   assert.equal(scoreNewsLine(now), "Your score now, from attempt 1, is ready. Attempt 2 is still being graded.");

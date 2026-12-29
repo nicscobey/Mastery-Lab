@@ -183,9 +183,16 @@ test("10. every attempt graded: the score that counts is the same on the quiz pa
   const observer = await (await browser.newContext()).newPage();
   await signIn(observer, c.parent.email);
   await signIn(page, c.student.email);
-  // Attempt 1 is 17 of 20, attempt 2 is 12 of 20.
+  // A third attempt is still offered: nothing calls it final.
+  await quizCounts(c, "average");
+  await page.goto(`/tests/${c.periodQuizId}`);
+  await expect(page.getByTestId("start-next-attempt")).toHaveText("Start attempt 3 of 3");
+  await expect(page.getByTestId("test-score-title")).toHaveText("Your score");
+  await page.goto("/");
+  await expect(page.getByTestId("new-result").filter({ hasText: "Unit 4 Quiz" })).toContainText("Ms. Rivera finished grading and left you a note. Your score is ready.");
+  // No attempts left. Attempt 1 is 17 of 20, attempt 2 is 12 of 20.
   for (const [counts, points, percent] of [["average", "14.5", "72.5%"], ["latest", "12", "60%"], ["highest", "17", "85%"]] as const) {
-    await quizCounts(c, counts);
+    await quizCounts(c, counts, 2);
     await page.goto(`/tests/${c.periodQuizId}`);
     await expect(page.getByTestId("test-score-title")).toHaveText("Your final score");
     await expect(page.getByTestId("test-score")).toHaveText(`${points} / 20 points · ${percent}`);

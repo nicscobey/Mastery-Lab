@@ -313,7 +313,7 @@ async function Result({ test, kindWord, now, back, ended = false }: { ended?: bo
       <div className="panel p-6">
         {(result?.parts || others.length > 0 || averaged) && result?.released && (
           <h2 className="mb-1 text-sm font-semibold text-slate-700" data-testid="test-score-title">
-            {others.length === 0 ? "Your final score" : result.attemptNumber && test.attemptCounts === "highest" ? `Your score now, from attempt ${result.attemptNumber}` : "Your score now"}
+            {others.length === 0 ? (next?.kind === "start" || next?.kind === "wait" ? "Your score" : "Your final score") : result.attemptNumber && test.attemptCounts === "highest" ? `Your score now, from attempt ${result.attemptNumber}` : "Your score now"}
           </h2>
         )}
         {result?.released ? (
