@@ -160,3 +160,23 @@ test('copying a class copies its list', async () => {
   await s.as(c.teacher, 'select public.copy_class($1, $2)', [c.courseId, to]);
   assert.deepEqual((await s.owner('select bone_list from public.courses where id = $1', [to]))[0].bone_list, mine);
 });
+
+const seen = async (c, uid = c.teacher) => (await s.as(uid, 'select public.class_bone_list($1) as r', [c.courseId]))[0].r;
+
+test('the class’s teachers see its list, and the work a change would touch', async () => {
+  const c = await labClass('dissection-arm-bones');
+  assert.deepEqual(await seen(c), { list: null, assigned: 1, students: 0 });
+  await save(c, STANDARD);
+  await startNow(c);
+  // The same student twice, and a lab that has no list.
+  await startNow(c, true);
+  const [{ id: other }] = await s.as(c.teacher, 'select public.add_lab_activity($1, null, $2) as id', [c.courseId, 'dissection-arm']);
+  await s.as(c.teacher, "select public.create_lab_assignment($1, $2, now() - interval '1 hour', now() + interval '1 day', true)", [other, c.classId]);
+  assert.deepEqual(await seen(c), { list: STANDARD, assigned: 1, students: 1 });
+  // Another class's work isn't counted.
+  const d = await labClass('dissection-leg-bones');
+  assert.deepEqual(await seen(d), { list: null, assigned: 1, students: 0 });
+  await s.as(c.teacher, 'select public.set_lab_assignment_archived($1, true)', [c.id]);
+  assert.deepEqual(await seen(c), { list: STANDARD, assigned: 0, students: 1 });
+  for (const uid of [c.student, d.teacher]) await rejects(seen(c, uid), '42501');
+});

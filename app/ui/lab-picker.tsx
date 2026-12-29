@@ -10,6 +10,7 @@ import { LabPicture } from "@/app/ui/labs/lab-picture";
 import { StatusBadge } from "@/app/ui/student-class-list";
 import { assignWords, type AssignRow } from "@/lib/assign-words";
 import { addLabToUnit } from "@/lib/lab-actions";
+import { usesBoneList } from "@/lib/labs/dissection/labs";
 import { labRunHref, labsForPicker, labSourceLine, type LabInfo } from "@/lib/labs/registry";
 import { subjectLabel } from "@/lib/school-year";
 import { KindIcon } from "@/app/ui/kind-tag";
@@ -183,7 +184,7 @@ export function LabPicker({
                   {previewable && (
                     <div className="mt-auto flex flex-wrap gap-2">
                       <a
-                        href={labRunHref(lab.id, "guided", { preview: true })}
+                        href={labRunHref(lab.id, "guided", { preview: true, ...(usesBoneList(lab.id) && { courseId }) })}
                         target="_blank"
                         rel="noopener"
                         className={secondaryButtonClass}

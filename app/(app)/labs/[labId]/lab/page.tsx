@@ -58,7 +58,7 @@ export default function LabRunPage({ params, searchParams }: PageProps<"/labs/[l
                 <PageTop className="mb-4 py-3">
                   <h1 className="page-title">{lab.name}</h1>
                 </PageTop>
-                <DissectionLoader labId={labId} title={lab.name} access={access} list={await bonesFor(labId, access.saves && typeof query.assignment === "string" ? query.assignment : null)} />
+                <DissectionLoader labId={labId} title={lab.name} access={access} list={await bonesFor(labId, access.saves && typeof query.assignment === "string" ? query.assignment : null, access.preview && typeof query.class === "string" ? query.class : null)} />
               </>
             );
           }

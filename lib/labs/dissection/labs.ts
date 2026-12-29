@@ -166,6 +166,8 @@ export const DISSECTIONS: LabInfo[] = [
 ];
 
 export const isDissection = (labId: string) => DISSECTIONS.some((l) => l.id === labId);
+/** The class's bone list decides what it teaches and asks. */
+export const usesBoneList = (labId: string) => isDissection(labId) && labId.endsWith("-bones");
 /** "dissection-abs" is about the region "abs". */
 export const regionIdOf = (labId: string) => labId.slice(PREFIX.length);
 export const labIdOf = (regionId: string) => PREFIX + regionId;

@@ -18,6 +18,9 @@ import { copyKey, showCopied } from "@/lib/class-copy";
 import { getCopyChoices } from "@/lib/class-copy-data";
 import { getClassContent } from "@/lib/class-content";
 import { getHomeDismissals } from "@/lib/home-dismissals";
+import { classBones } from "@/lib/labs/dissection/class-list";
+import { sizeOf, sizeSays } from "@/lib/labs/dissection/choose-bones";
+import { usesBoneList } from "@/lib/labs/dissection/labs";
 import { LABS } from "@/lib/labs/registry";
 import { KIND_GROUPS, type KindGroup } from "@/lib/materials";
 import { classMaterialsPath } from "@/lib/paths";
@@ -59,13 +62,14 @@ async function Units({ courseId, kind, view }: { courseId: string; kind: KindGro
       </div>
     );
   }
-  const [gradeCategories, toGrade, dues, { classes: sources, last }, dismissed] = await Promise.all([
+  const [gradeCategories, toGrade, dues, { classes: sources, last }, dismissed, bones] = await Promise.all([
     categories,
     getWorkToGrade(),
     getCanvasDues(courseId),
     // Copying a class in is for whoever has all of it.
     access.canChangeSettings ? getCopyChoices(courseId) : { classes: [], last: null },
     getHomeDismissals(),
+    access.canEdit && content.labs.some((l) => usesBoneList(l.labId) && !l.archived) ? classBones(courseId) : null,
   ]);
   if (!access.canEdit) {
     return (
@@ -85,6 +89,7 @@ async function Units({ courseId, kind, view }: { courseId: string; kind: KindGro
         <UnitsBoard
           sections={boardSections(content, new Date(), waitingBy(toGrade ?? [], "activityId"), dues)}
           initialView={view}
+          boneList={bones && { list: bones.list, size: sizeSays(sizeOf(bones.list)), canChange: access.canChangeSettings }}
           setup={{
             courseId,
             units: content.units.map((u) => ({ id: u.id, title: u.title, current: u.id === content.course.currentUnitId })),

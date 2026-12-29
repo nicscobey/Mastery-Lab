@@ -15,6 +15,7 @@ import { LocalTime, localInputToIso, useInBrowser } from "@/app/ui/local-time";
 import { MaterialIcon } from "@/app/ui/material-icon";
 import { AddPanel, MenuLink, NewAssessmentItem, NewHandInItem, NewResourceItem, LibraryButton, LibraryMenuLink, NewThingMenu, type Adding, type NewSetup } from "@/app/ui/new-thing";
 import { PopUp } from "@/app/ui/pop-up";
+import { BoneListLine, type ClassBones } from "@/app/ui/bone-list-line";
 import { EyeButton, ShowPanel, type Blocked } from "@/app/ui/show-panel";
 import { AddFileItem, AddLinkItem, EditLinkItem } from "@/app/ui/unit-links";
 import { AddNote, HeadingDates, HeadingTitle, NoteText, UnitOverview } from "@/app/ui/unit-notes";
@@ -49,6 +50,8 @@ export type BoardActivity = {
   kind: "practice" | "lab" | "test" | "video" | "handin" | "resource" | "heading" | "text" | "link" | "file";
   /** Kept as a lab, and called a lesson. */
   lesson?: true;
+  /** What it asks follows the class's bone list. */
+  boneList?: true;
   /** A test's type, for its tag. */
   testKind?: "quiz" | "test";
   href: string;
@@ -126,6 +129,7 @@ export function UnitsBoard({
   sections: saved,
   setup,
   initialView = "list",
+  boneList = null,
 }: {
   /** The class, and what adding things to it takes. */
   setup: NewSetup;
@@ -133,6 +137,8 @@ export function UnitsBoard({
   sections: BoardSection[];
   /** From ?view=week (U5): each unit as rows of days. */
   initialView?: UnitView;
+  /** The class's bone list, when it has a bone lab. */
+  boneList?: ClassBones | null;
 }) {
   const { courseId, periods } = setup;
   const [sections, showMove] = useOptimistic(saved, applyMove<BoardSection>);
@@ -526,6 +532,7 @@ export function UnitsBoard({
                 newSkillHref={section.newSkillHref}
                 others={sections.filter((s) => s.id !== section.id)}
                 kit={kit}
+                boneList={boneList}
               />
             );
           })}
@@ -571,6 +578,7 @@ type SectionProps = {
   newSkillHref: string;
   others: BoardSection[];
   kit: RowKit;
+  boneList: ClassBones | null;
 };
 
 /** Show / hide and Select (U1), handed to every row and unit header. */
@@ -758,6 +766,7 @@ function UnitSection(props: SectionProps) {
               onDone={() => setWritingOverview(false)}
             />
           )}
+          {props.boneList && section.activities.some((a) => a.boneList && !a.archived) && <BoneListLine courseId={props.courseId} bones={props.boneList} />}
           {shown.activities.length === 0 && shown.skills.length === 0 && !adding && (
             <p className="px-5 py-4 text-sm text-slate-500">
               Nothing here yet. Add a heading, or add work from + Add to unit. You can also{" "}

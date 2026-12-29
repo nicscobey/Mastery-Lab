@@ -10,6 +10,7 @@
 --      (1.0.0) have none, and are read as they were.
 --   3. save_bone_list: for a teacher who may change the class's settings.
 --      lab_bone_list: the list a student's lab will use, for its start card.
+--      class_bone_list: the class's list, and the work that uses it now, for its teachers.
 --
 -- Two columns that start empty; no stored attempt or score changes.
 -- Deploy order: this migration first, then the app.
@@ -199,5 +200,30 @@ begin
 end;
 $$;
 
-revoke all on function public.save_bone_list(uuid, jsonb), public.lab_bone_list(uuid) from public, anon, authenticated, service_role;
-grant execute on function public.save_bone_list(uuid, jsonb), public.lab_bone_list(uuid) to authenticated;
+-- `list` is null until someone picks one (it's Standard until then). `assigned`: bone labs assigned to a period now.
+-- `students`: how many have started or handed in one, in work a teacher assigned.
+create function public.class_bone_list(p_course_id uuid)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+begin
+  perform private.require_course_teacher(p_course_id, 'see');
+  return jsonb_build_object(
+    'list', (select co.bone_list from public.courses co where co.id = p_course_id),
+    'assigned', (select count(distinct a.id) from public.activities a
+                   join public.lab_assignments la on la.activity_id = a.id
+                   join public.classes c on c.id = la.class_id
+                  where a.course_id = p_course_id and a.lab_id like 'dissection-%-bones'
+                    and a.archived_at is null and la.archived_at is null and c.archived_at is null),
+    'students', (select count(distinct t.student_id) from public.lab_attempts t
+                   join public.lab_assignments la on la.id = t.assignment_id
+                   join public.classes c on c.id = la.class_id
+                  where c.course_id = p_course_id and t.lab_id like 'dissection-%-bones' and t.status <> 'abandoned'));
+end;
+$$;
+
+revoke all on function public.save_bone_list(uuid, jsonb), public.lab_bone_list(uuid), public.class_bone_list(uuid) from public, anon, authenticated, service_role;
+grant execute on function public.save_bone_list(uuid, jsonb), public.lab_bone_list(uuid), public.class_bone_list(uuid) to authenticated;

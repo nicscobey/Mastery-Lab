@@ -2,6 +2,7 @@ import "server-only";
 import type { BoardSection } from "@/app/ui/units-board";
 import type { ClassActivity, ClassContent, ClassHandIn, ClassLab, ClassNote, ClassResource, ClassTest, ClassVideo } from "@/lib/class-content";
 import { dueSummary, periodsLabel, readiness, sharedWithLabel, unitStates, unitSummary } from "@/lib/class-units";
+import { usesBoneList } from "@/lib/labs/dissection/labs";
 import { getLab, labSourceLine } from "@/lib/labs/registry";
 import { handInPath, labActivityPath, newPracticePath, newSkillPath, practicePath, resourcePath, skillPath, testPath, videoPath } from "@/lib/paths";
 import { fileKindText, fileSizeText } from "@/lib/rich-render";
@@ -68,6 +69,7 @@ export function boardSections(content: ClassContent, now: Date, toGrade: Record<
       refId: l.activityId,
       kind: "lab" as const,
       ...lessonMark(l.labId),
+      ...(usesBoneList(l.labId) && { boneList: true as const }),
       position: l.position,
       href: labActivityPath(course.id, l.activityId),
       title: info?.name ?? l.labId,
