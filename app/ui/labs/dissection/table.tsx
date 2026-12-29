@@ -168,8 +168,8 @@ export function Dissect({ model, at, region, look, zoomed, open, onOpen, work, o
     /** What the view turns round: another point, without anything moving on the screen. */
     const turnRound = (p: THREE.Vector3) => { sight.at.add(aim.copy(p).sub(sight.pivot).multiplyScalar(big).applyQuaternion(turn.copy(sight.q).multiply(rolled))); sight.pivot.copy(p); };
     if (sight.ask && (model || was === 0)) {
-      // The best view: the layer's own side of the limb, a little toward the front. The button turns the body over too, if that's where the layer is.
-      const side = round[v.facing] - (ownBack ? Math.PI : 0), yaw = (!layers && alone < 0) || (layers && done) ? 0 : THREE.MathUtils.clamp(-Math.atan2(Math.sin(side), Math.cos(side)) * 0.6, -0.8, 0.8);
+      // The best view: the layer's own side of the limb, a little toward the front. The button turns the body over too, if that's where the layer is. An arm with its skin on is seen from the front: from the inner side the chest and hips, still whole, would hide it.
+      const side = round[v.facing] - (ownBack ? Math.PI : 0), yaw = (!layers && alone < 0) || (layers && (done || (region.onArm && open === 0))) ? 0 : THREE.MathUtils.clamp(-Math.atan2(Math.sin(side), Math.cos(side)) * 0.6, -0.8, 0.8);
       const b = near && model ? model.geo.get(near)!.boundingBox! : null;
       // A key part of a bone: from the side it faces, a little above or below if it faces that way.
       const from = chosen?.out ?? (showing ? aim.set(...showing).normalize() : null);
@@ -231,11 +231,11 @@ export function Dissect({ model, at, region, look, zoomed, open, onOpen, work, o
       // The table goes when it's seen edge on or from underneath.
       const eye = new THREE.Vector3().copy(camera.position).sub(spot.copy(sight.pivot).applyMatrix4(f.matrixWorld)).normalize();
       seen.current = THREE.MathUtils.lerp(1, s((face.set(0, 0, 1).transformDirection(steel.current.matrixWorld).dot(eye) - 0.08) / 0.3), z);
-      // Nothing of the rest of the body stands in front of the region. The belly only needs it from behind.
+      // Once its skin is open, nothing of the rest of the body stands in front of the region. The belly only needs it from behind.
       const front = face.set(0, 0, 1).transformDirection(f.matrixWorld).dot(eye), open_ = region.clear ? 1 : s((0.2 - front) / 0.35);
       spot.set(0, 0, 0).applyMatrix4(f.matrixWorld).applyMatrix4(state.camera.matrixWorldInverse);
       setLeg(region.leg && z > 0.3 ? (region.leg === "upper" ? 2 : 1) : 0);
-      setClear(spot, face.copy(UP).transformDirection(f.matrixWorld).transformDirection(state.camera.matrixWorldInverse), z > 0.5 && layers ? region.wide * region.scale * grow * open_ : 0, region.long * region.scale * grow, !region.clear);
+      setClear(spot, face.copy(UP).transformDirection(f.matrixWorld).transformDirection(state.camera.matrixWorldInverse), z > 0.5 && layers ? region.wide * region.scale * grow * open_ : 0, region.long * region.scale * grow, !region.clear, s((opened.now[0] ?? 0) * 3));
     }
     glow(made.mats.muscle, pulled * 0.4);
     glow(made.mats.faint, pulled * 0.5);

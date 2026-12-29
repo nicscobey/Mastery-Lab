@@ -71,11 +71,11 @@ export function setMotion(m: Motion | null, t: number, region: Region) {
 /** Where the light comes from, as the student sees it: it moves with them, so the underside is lit too. */
 const light = { uKey: { value: new THREE.Vector3(-0.45, 0.65, 0.62) }, uFill: { value: new THREE.Vector3(0.7, 0.1, 0.5) } };
 /** The region, as the camera sees it: its middle, the line it lies along, and how far round that line stays clear (0: nothing is cleared). The rest of the body isn't drawn where it would stand in front. */
-const clear = { uMid: { value: new THREE.Vector3() }, uLine: { value: new THREE.Vector3(0, 1, 0) }, uClear: { value: 0 }, uLong: { value: 1 }, uKeep: { value: 0 }, uLeg: { value: 0 } };
+const clear = { uMid: { value: new THREE.Vector3() }, uLine: { value: new THREE.Vector3(0, 1, 0) }, uClear: { value: 0 }, uCut: { value: 0 }, uLong: { value: 1 }, uKeep: { value: 0 }, uLeg: { value: 0 } };
 /** For the left leg: 1 leaves its own skin alone (the foot and the belly reach far in front of it), 2 folds the hip cloth back from over the thigh as well. */
 export function setLeg(how: 0 | 1 | 2) { clear.uLeg.value = how; }
-/** `keep`: the cloth stays, whatever it covers. */
-export function setClear(mid: THREE.Vector3, line: THREE.Vector3, r: number, long: number, keep: boolean) { clear.uKeep.value = keep ? 1 : 0; clear.uLong.value = long; clear.uMid.value.copy(mid); clear.uLine.value.copy(line); clear.uClear.value = r; }
+/** `keep`: the cloth stays, whatever it covers. `cut`: how far the region's own skin is open, 0 to 1. Until it is, the body is whole from every side: clearing it would show what's inside before anything is peeled. */
+export function setClear(mid: THREE.Vector3, line: THREE.Vector3, r: number, long: number, keep: boolean, cut: number) { clear.uCut.value = cut; clear.uKeep.value = keep ? 1 : 0; clear.uLong.value = long; clear.uMid.value.copy(mid); clear.uLine.value.copy(line); clear.uClear.value = r; }
 
 /** The skin, shared by everything that has it, on both bodies: its color, and how much more soft light it gets, so that a darker skin shows its shape as well as a lighter one. The color itself is never changed by the light it needs. */
 const skin = { uColor: { value: new THREE.Color() }, uSoft: { value: 0 } };
@@ -134,7 +134,7 @@ const VERTEX = `attribute vec2 grain; attribute float ends; ${REACH}
     gl_Position.z = far.z / far.w * gl_Position.w;
   }`;
 const FRAGMENT = `varying vec3 vN; varying vec3 vV; varying vec3 vP; varying vec2 vG; varying float vE; uniform float uEnds; uniform float uInside; uniform float uFat;
-  uniform vec3 uKey; uniform vec3 uFill; uniform vec3 uMid; uniform vec3 uLine; uniform float uClear; uniform float uLong; uniform float uKeep; uniform vec3 uHips; uniform vec3 uChest; uniform vec3 uPart; uniform float uLeg; uniform float uRest; uniform float uGone; uniform float uDim; uniform float uLit;
+  uniform vec3 uKey; uniform vec3 uFill; uniform vec3 uMid; uniform vec3 uLine; uniform float uClear; uniform float uCut; uniform float uLong; uniform float uKeep; uniform vec3 uHips; uniform vec3 uChest; uniform vec3 uPart; uniform float uLeg; uniform float uRest; uniform float uGone; uniform float uDim; uniform float uLit;
   uniform vec3 uColor; uniform vec3 uTendon; uniform float uFiber; uniform float uSoft; uniform float uGlow; uniform float uWet; uniform float uAlpha;
   float hash(float x) { return fract(sin(x * 127.1) * 43758.5453); }
   float noise(float x) { float i = floor(x), f = fract(x); return mix(hash(i), hash(i + 1.0), f * f * (3.0 - 2.0 * f)); }
@@ -152,7 +152,7 @@ const FRAGMENT = `varying vec3 vN; varying vec3 vV; varying vec3 vP; varying vec
       float hips = uRest < 1.5 && ((vP.y > uHips.x && vP.y < uHips.y && abs(vP.x) < uHips.z) || (vP.y > uChest.x && vP.y < uChest.y && abs(vP.x) < uChest.z && vP.z > 0.0)) ? (uLeg > 0.5 ? 0.15 : 1.0) : 0.0;
       // The limb itself always stays: only what's clear of its line can go.
       float away = length(cross(from, uLine));
-      gone = max(gone, smoothstep(uClear * 1.3, uClear * 1.45, s - length(vV) + hips * uClear) * smoothstep(1.05, 1.2, away / uClear + hips) * (1.0 - smoothstep(uClear * 1.15, uClear * 1.2, off - hips * uClear * 0.5)) * own);
+      gone = max(gone, uCut * smoothstep(uClear * 1.3, uClear * 1.45, s - length(vV) + hips * uClear) * smoothstep(1.05, 1.2, away / uClear + hips) * (1.0 - smoothstep(uClear * 1.15, uClear * 1.2, off - hips * uClear * 0.5)) * own);
       // The inside of the body is in shadow, except at the region's own edges.
       if (uRest < 1.5 && !gl_FrontFacing) shadow = smoothstep(1.1, 1.6, away / uClear);
     }
