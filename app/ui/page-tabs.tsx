@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useRef } from "react";
+import { movedOn } from "@/app/ui/menu";
 import { ToGradeCount } from "@/app/ui/to-grade-count";
 
 export type PageTab = { id: string; label: string; href: string; toGrade?: number };
@@ -59,7 +60,7 @@ export function PagePicker({ tabs, current, label, way = "fresh", className = ""
         ref.current?.querySelector("summary")?.focus();
       }}
       onBlur={(e) => {
-        if (!e.currentTarget.contains(e.relatedTarget)) close();
+        if (movedOn(e)) close();
       }}
     >
       <summary className="btn btn-main cursor-pointer list-none [&::-webkit-details-marker]:hidden" aria-label={`${label}: ${tabs.find((t) => t.id === current)?.label}`}>

@@ -5,7 +5,7 @@ import { useEffect, useId, useOptimistic, useRef, useState } from "react";
 import { useTransition } from "@/app/ui/use-transition";
 import { Caret } from "@/app/ui/caret";
 import { inputClass, smallSecondaryButtonClass } from "@/app/ui/form-styles";
-import { onDarkPage } from "@/app/ui/menu";
+import { movedOn, onDarkPage } from "@/app/ui/menu";
 import { LocalTime, useInBrowser } from "@/app/ui/local-time";
 import { filterCount, KIND_FILTERS, NO_FILTERS, SORTS, STATUS_FILTERS, type GradeFilters } from "@/lib/grade-filters";
 import { classGradesPath } from "@/lib/paths";
@@ -151,7 +151,7 @@ function Popup({ label, count, disabled, children }: { label: string; count: num
       }}
       onBlur={(e) => {
         // Tabbing out closes it, so two are never open at once.
-        if (e.relatedTarget && !e.currentTarget.contains(e.relatedTarget)) setOpen(false);
+        if (movedOn(e)) setOpen(false);
       }}
     >
       <button
