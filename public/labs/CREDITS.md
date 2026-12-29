@@ -34,3 +34,11 @@ originals in `scripts/labs/source/room` (`scripts/labs/encode-*.mjs`).
   > DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR
   > OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE
   > USE OR OTHER DEALINGS IN THE SOFTWARE.
+- `dissection/*.bin`: made from BodyParts3D, (c) The Database Center for Life
+  Science, licensed under CC Attribution 4.0 International
+  (https://dbarchive.biosciencedbc.jp/en/bodyparts3d/lic.html), and, in the
+  `-f` files, the skin and hip bones of the Human Reference Atlas 3D
+  Reference Object Library, HuBMAP, CC BY 4.0
+  (https://lod.humanatlas.io/ref-organ/skin-female/v1.3). Changed:
+  simplified, recolored, resized and laid on a table; the muscle fibers and
+  three abdominal muscles are drawn. See `docs/labs/anatomy-models.md`.

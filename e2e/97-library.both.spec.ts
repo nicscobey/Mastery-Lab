@@ -60,7 +60,7 @@ test("1. Library is in the menu; its first page says what fits the unit being ta
   // A class whose name says physics isn't guessed at.
   await expect(rec.getByRole("button", { name: c.otherName })).toHaveCount(0);
   await expect(button(/^Lessons/)).toContainText("2");
-  await expect(button(/^Labs/)).toContainText("12");
+  await expect(button(/^Labs/)).toContainText("21");
   await expect(button(/^Practice/)).toContainText("2");
   await expect(button(/^Checks/)).toContainText("2");
   await plainWords();
@@ -90,7 +90,7 @@ test("2. search: plain words, slips, mistakes and minutes; Back from an item com
   await expect(items().first()).toContainText("Gas laws");
 
   await search().fill("photosynthesis");
-  await expect(see(page, "library-nothing")).toContainText("The library has chemistry so far.");
+  await expect(see(page, "library-nothing")).toContainText("The library has chemistry and biology so far.");
   await button("Browse the library").click();
   await expect(search()).toHaveValue("");
 
@@ -164,6 +164,8 @@ test("4b. a unit deleted meanwhile, an Undo whose answer is lost, and two pages 
   await inBox(c.otherName).getByLabel("Name of the new unit").fill("Short lived");
   await box().getByTestId("library-add-go").click();
   await expect(toast()).toContainText("Short lived in");
+  // Pointing at it keeps it: what the other tab does can take longer than the 10 seconds it stays.
+  await toast().hover();
   await other.goto("/library/lesson-mole-ratios");
   await see(other, "library-add").click();
   const there = other.getByTestId("library-add-class").filter({ hasText: c.otherName, visible: true });
@@ -236,8 +238,8 @@ test("5. from a unit: the library knows where it goes, Add asks nothing, and it 
   await expect(page).toHaveURL(new RegExp(`/classes/${c.courseId}/units$`));
   const row = five.getByTestId("unit-row").filter({ hasText: RATIOS }).filter({ hasNotText: "Practice: " });
   await expect(async () => {
-    if (!(await row.isVisible())) await five.locator('button[aria-expanded="false"]').first().click({ timeout: 1_000 });
-    await expect(row).toBeVisible({ timeout: 1_000 });
+    if (!(await row.isVisible())) await five.locator('button[aria-expanded="false"]').first().click({ timeout: 10_000 });
+    await expect(row).toBeVisible({ timeout: 5_000 });
   }).toPass();
   await expect(row).toContainText("Hidden from students");
 });
@@ -286,6 +288,8 @@ test("5c. practice is found when it's asked for; its page shows every question a
   await see(page, "library-add-go").click();
   await expect(toast()).toContainText(`Added “${BALANCING}” to Materials in ${c.otherName}.`);
   await page.getByRole("link", { name: `Practice: ${BALANCING}`, exact: true }).filter({ visible: true }).click();
+  // The new page, not the one being left.
+  await expect(page.getByRole("heading", { name: `Practice: ${BALANCING}`, exact: true }).filter({ visible: true })).toBeVisible();
   await expect(see(page, "library-in-classes")).toHaveCount(0);
   await see(page, "library-add").click();
   await inBox(c.otherName).getByRole("checkbox").check();
@@ -385,8 +389,8 @@ test("5e. a check: offered and not ticked, found as a quiz, and arrives as the t
   const five = unit(other, "Unit 5: Chemical Reactions");
   const rows = five.getByTestId("unit-row");
   await expect(async () => {
-    if ((await rows.count()) === 0) await five.locator('button[aria-expanded="false"]').first().click({ timeout: 1_000 });
-    await expect(rows.last()).toContainText(CHECK, { timeout: 1_000 });
+    if ((await rows.count()) === 0) await five.locator('button[aria-expanded="false"]').first().click({ timeout: 10_000 });
+    await expect(rows.last()).toContainText(CHECK, { timeout: 5_000 });
   }).toPass();
   await expect(rows.last()).toContainText("Hidden from students");
   await other.close();

@@ -62,8 +62,9 @@ const ORDER: LibraryKind[] = ["lesson", "practice", "check", "test", "lab"];
 export const LIBRARY: LibraryItem[] = [...WHOLE, ...practice, ...checks, ...tests].sort((a, b) => place(a) - place(b) || Number(b.ready) - Number(a.ready) || ORDER.indexOf(a.kind) - ORDER.indexOf(b.kind));
 
 function place(x: LibraryItem) {
-  const at = (GROUPS[x.subject] ?? []).indexOf(x.group);
-  return at < 0 ? 99 : at;
+  // One subject after another.
+  const subject = Object.keys(GROUPS).indexOf(x.subject), at = (GROUPS[x.subject] ?? []).indexOf(x.group);
+  return (subject < 0 ? 99 : subject) * 100 + (at < 0 ? 99 : at);
 }
 
 export const getLibraryItem = (id: string): LibraryItem | undefined => LIBRARY.find((x) => x.id === id);

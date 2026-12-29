@@ -28,6 +28,12 @@ Each has a recommended answer in the place named.
 10. ~~Density lab, percent error~~ **Answered Dec 25: yes, under 1 %.**
     Built on `claude/project-thread-lnge41` (below).
 
+# The dissection table: abs, arm and leg (Dec 28, 2026): not live
+
+Branch `claude/project-thread-6dtsej`, on `claude/next-release` (4f08e528). Review and hand test:
+`docs/review/dissection-lab.md`. One migration, `20271214180000`, after the investigation lab's. The differences from titration
+and the muscle facts need Nic's OK.
+
 # Attendance and conduct for observers (Dec 28, 2026): not live
 
 Branch `claude/observer-attendance`, on `claude/library-test-drafts`. Review and hand test:
