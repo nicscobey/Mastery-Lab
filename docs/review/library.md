@@ -38,8 +38,8 @@ button. Then open it from a unit's "Look in the library" and look at the choices
   Without the file the page says the slides couldn't be loaded, and Add says they aren't available yet.
 - **For Nic to read first:** the slides themselves. They follow Nic's decks slide by slide; a question slide and its
   answer slide are one slide here, because Next uncovers the answer. The teaching notes were added.
-- The lesson and its notes have the deck's name. The practice, check and test still say "Mole ratios": that name is
-  also in what's stored for them.
+- The lesson, its notes, practice, check and test all say "Introduction to Stoichiometry". Migration
+  `20271214234000` changes the three stored titles. A search for "mole ratios" still finds all five.
 
 Decisions to look at:
 

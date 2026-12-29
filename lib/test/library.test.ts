@@ -245,7 +245,10 @@ test("practice goes with its lesson, is about the same things, and each skill ha
 
 test("a search shows practice only when it's asked for, and always counts it", () => {
   assert.ok(!ids("mole ratios").includes("practice-mole-ratios"));
-  assert.deepEqual(searchLibrary("mole ratios", LIBRARY).extras.map((f) => f.item.id), ["practice-mole-ratios", "check-mole-ratios", "test-mole-ratios", "notes-mole-ratios"]);
+  assert.deepEqual(searchLibrary("mole ratios", LIBRARY).extras.map((f) => f.item.id), ["notes-mole-ratios", "practice-mole-ratios", "check-mole-ratios", "test-mole-ratios"]);
+  // The old name still finds each of them, and all five have the new one.
+  for (const [q, id] of [["mole ratios quiz", "check-mole-ratios"], ["mole ratios test", "test-mole-ratios"], ["mole ratio notes", "notes-mole-ratios"]]) assert.deepEqual(ids(q), [id], q);
+  for (const x of LIBRARY.filter((i) => i.id.endsWith("-mole-ratios"))) assert.match(x.name, /^(\w+: )?Introduction to Stoichiometry$/);
   assert.equal(ids("intro to stoichiometry")[0], "lesson-mole-ratios");
   assert.deepEqual(ids("introduction to stoichiometry notes"), ["notes-mole-ratios"]);
   for (const q of ["mole ratio practice", "stoichiometry worksheet", "bca table homework"]) assert.deepEqual(ids(q), ["practice-mole-ratios"], q);

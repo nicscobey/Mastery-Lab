@@ -41,6 +41,11 @@ Branch `claude/project-thread-6dtsej`, on `claude/next-release` (4f08e528). Revi
 `docs/review/dissection-lab.md`. Five migrations, `20271214180000` to `20271214220000`, after the investigation lab's. The differences from titration
 and the muscle facts need Nic's OK.
 
+# One name: Introduction to Stoichiometry (Dec 28, 2026): not live
+
+The mole ratios practice, check and test get the lesson's new name. Migration
+`20271214234000_mastery_lab_library_titles.sql` changes three stored titles, and nothing already in a class.
+
 # Notes in the library (Dec 28, 2026): not live
 
 Branch `claude/made-notes`. Mole ratios and Balancing equations each have notes: slides, a handout and an answer

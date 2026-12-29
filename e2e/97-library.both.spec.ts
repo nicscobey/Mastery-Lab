@@ -274,7 +274,7 @@ test("5. from a unit: the library knows where it goes, Add asks nothing, and it 
   await expect(row).toContainText("Hidden from students");
 });
 
-const PRACTICE = "Practice: Mole ratios";
+const PRACTICE = "Practice: Introduction to Stoichiometry";
 
 test("5b. practice came with the lesson: right after it, the teacher's own, and nobody has it until it's assigned", async () => {
   const five = unit(page, "Unit 5: Chemical Reactions");
