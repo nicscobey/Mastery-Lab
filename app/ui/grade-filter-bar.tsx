@@ -137,18 +137,24 @@ function Popup({ label, count, disabled, children }: { label: string; count: num
     const outside = (e: PointerEvent) => {
       if (!box.current?.contains(e.target as Node)) setOpen(false);
     };
+    // On the page, not the box: in Safari a tick leaves nothing with the focus.
+    const escape = (e: KeyboardEvent) => {
+      const at = document.activeElement;
+      if (e.key !== "Escape" || (at !== document.body && !box.current?.contains(at))) return;
+      setOpen(false);
+      button.current?.focus();
+    };
     document.addEventListener("pointerdown", outside);
-    return () => document.removeEventListener("pointerdown", outside);
+    document.addEventListener("keydown", escape);
+    return () => {
+      document.removeEventListener("pointerdown", outside);
+      document.removeEventListener("keydown", escape);
+    };
   }, [open]);
   return (
     <div
       ref={box}
       className="sm:relative"
-      onKeyDown={(e) => {
-        if (e.key !== "Escape" || !open) return;
-        setOpen(false);
-        button.current?.focus();
-      }}
       onBlur={(e) => {
         // Tabbing out closes it, so two are never open at once.
         if (movedOn(e)) setOpen(false);

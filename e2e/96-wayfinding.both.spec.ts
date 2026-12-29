@@ -220,7 +220,7 @@ test("on a phone, a class's menu for a teacher, a student and an observer: a pre
       await expect(grades).toBeVisible();
       await grades.focus();
       await expect(grades).toBeVisible();
-      await page.getByRole("main").locator("a, button").filter({ visible: true }).last().focus();
+      await strip(page).getByRole("link").first().focus();
       await expect(grades).toBeHidden();
 
       // A press on a page's name opens the page.
@@ -229,6 +229,19 @@ test("on a phone, a class's menu for a teacher, a student and an observer: a pre
       await expect(heading(page)).toHaveText("Grades");
       await expect(button).toContainText("Grades");
       await expect(grades).toBeHidden();
+
+      // The teacher's filters are menus too: a tick counts and keeps the list open, and Escape closes it.
+      if (who === "teacher") {
+        await settled(page);
+        await page.getByTestId("grade-filters").getByRole("button", { name: /^Status/ }).click();
+        const late = page.getByRole("checkbox", { name: "Late" });
+        await late.click();
+        await expect(late).toBeChecked();
+        await expect(page.getByTestId("filter-chip")).toHaveText(/Late/);
+        await expect(late).toBeVisible();
+        await page.keyboard.press("Escape");
+        await expect(late).toBeHidden();
+      }
       await ctx.close();
     });
   }
