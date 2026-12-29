@@ -51,6 +51,9 @@ test("Vimeo, Loom and Google Drive video", () => {
 test("Google Docs, Slides, Sheets, Forms and Drawings: shared and published", () => {
   const id = "1BxiMVs0XRA5nFMdKvBdBZjgmUUqptlbs74OgvE2upms";
   assert.equal(src(`https://docs.google.com/document/d/${id}/edit?usp=sharing`), `https://docs.google.com/document/d/${id}/preview`);
+  // Signed in to two accounts, or through a school.
+  for (const p of ["document/u/1/d", "a/school.example/document/d", "document/a/school.example/d"]) assert.equal(src(`https://docs.google.com/${p}/${id}/edit`), `https://docs.google.com/document/d/${id}/preview`, p);
+  assert.equal(src(`https://docs.google.com/presentation/u/0/d/e/2PACX-${id}/pub`), `https://docs.google.com/presentation/d/e/2PACX-${id}/embed`);
   assert.equal(src(`https://docs.google.com/document/d/e/2PACX-${id}/pub`), `https://docs.google.com/document/d/e/2PACX-${id}/pub?embedded=true`);
   assert.equal(src(`https://docs.google.com/presentation/d/${id}/edit#slide=id.p`), `https://docs.google.com/presentation/d/${id}/embed`);
   assert.equal(

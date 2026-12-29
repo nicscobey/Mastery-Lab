@@ -37,6 +37,7 @@ import {
   type Sort,
 } from "@/lib/materials";
 import { archiveMaterials, markNotFinished } from "@/lib/materials-actions";
+import { removedNotes } from "@/lib/notes";
 import { removeUnitNote } from "@/lib/unit-note-actions";
 import { hideItems, showItems, type ShowInput } from "@/lib/visibility-actions";
 
@@ -191,8 +192,8 @@ export function Materials({ rows, setup, closed = false }: { rows: Material[]; s
       setError(r.error ?? null);
     });
   const remove = async (m: Material) => {
-    const what = m.kind === "text" ? "this text" : `the ${KIND_NAMES[m.kind].toLowerCase()} “${m.title}”`;
-    if (!(await askConfirm({ message: `Remove ${what}? Students won't see it any more.${m.kind === "file" ? " The file stays in your storage until you remove it there." : ""}`, action: "Remove" }))) return;
+    const what = m.kind === "text" ? "this text" : m.kind === "notes" ? `the notes “${m.title}”` : `the ${KIND_NAMES[m.kind].toLowerCase()} “${m.title}”`;
+    if (!(await askConfirm({ message: `Remove ${what}? Students won't see it any more.${m.kind === "file" ? " The file stays in your storage until you remove it there." : m.kind === "notes" ? removedNotes(m.made) : ""}`, action: "Remove" }))) return;
     startTransition(async () => {
       const r = await removeUnitNote(courseId, m.refId);
       setError(r.error ?? null);
@@ -203,10 +204,12 @@ export function Materials({ rows, setup, closed = false }: { rows: Material[]; s
     if (closed) return m.href === null ? [] : [{ label: "Open", href: m.href, outside: m.outside }];
     const s = m.showing;
     const open = m.state !== "archived";
-    const note = m.kind === "heading" || m.kind === "text" || m.kind === "link" || m.kind === "file";
+    const note = m.kind === "heading" || m.kind === "text" || m.kind === "link" || m.kind === "file" || m.kind === "notes";
+    // Notes are changed on their own page.
+    const hasPage = m.kind === "notes";
     const entries: (MenuEntry | false)[] = [
       m.href !== null && { label: "Open", href: m.href, outside: m.outside },
-      note && { label: { heading: "Change the heading", text: "Change the text", link: "Edit link", file: "Rename file" }[m.kind as "heading" | "text" | "link" | "file"], go: () => setEditing(m) },
+      note && !hasPage && { label: { heading: "Change the heading", text: "Change the text", link: "Edit link", file: "Rename file" }[m.kind as "heading" | "text" | "link" | "file"], go: () => setEditing(m) },
       open && s !== null && s.visibility.hidden && { label: "Show to students…", go: () => askShow([m]) },
       open && s !== null && !s.visibility.hidden && { label: "Hide from students", go: () => hide([m]) },
       m.takesUnit && m.kind !== "question" && { label: m.unitId === null ? "Put in a unit…" : "Move to another unit…", go: () => setMoving([m]) },

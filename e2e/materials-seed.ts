@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { CHECKS } from "../lib/library/checks";
+import { LESSON_NOTES } from "../lib/library/lesson-notes";
 import { PRACTICE } from "../lib/library/practice";
 import { TESTS } from "../lib/library/tests";
 import { localSupabase } from "./local-supabase.mjs";
@@ -11,7 +12,7 @@ import { seed } from "./seed-data";
 
 export type MaterialsClass = { teacherEmail: string; helperEmail: string; courseId: string; courseName: string; otherName: string; otherId: string; studentName: string; /** The same class two years ago, closed. */ closedId: string; units: string[] };
 
-/** The library's practice, checks and tests with made-up questions: the real ones come with their answers, so they aren't in this repository. */
+/** The library's notes, practice, checks and tests with made-up questions: the real ones come with their answers, so they aren't in this repository. */
 async function seedLibraryPractice(s: { owner: (sql: string, params: unknown[]) => Promise<unknown> }) {
   const table = '<p>2 A + B → 3 C</p><table><tbody><tr><th></th><th><p>A</p></th><th><p>C</p></th></tr><tr><th><p>Change</p></th><td><p><span data-blank="1"></span></p></td><td><p><span data-blank="2"></span></p></td></tr></tbody></table>';
   for (const p of PRACTICE) {
@@ -25,6 +26,19 @@ async function seedLibraryPractice(s: { owner: (sql: string, params: unknown[]) 
       ),
     }));
     await s.owner("insert into private.library_practice (id, content) values ($1, $2) on conflict (id) do nothing", [p.id, JSON.stringify({ title: p.name, skills })]);
+  }
+  for (const n of LESSON_NOTES) {
+    const slides = Array.from({ length: n.slides }, (_, i) => ({
+      kind: i === 1 ? "question" : "notes",
+      section: i < 3 ? "First part" : "Second part",
+      title: `${n.name}, slide ${i + 1}`,
+      body_html: `<p>Slide ${i + 1} has a <span data-fill>hidden word</span>.</p>`,
+      blank_html: `<p>Slide ${i + 1} has a <span data-fill="11"></span>.</p>`,
+      answer_html: i === 1 ? "<p>Because it is.</p>" : "",
+      on_handout: true,
+      teaching: `Say this on slide ${i + 1}`,
+    }));
+    await s.owner("insert into private.library_notes (id, content) values ($1, $2) on conflict (id) do nothing", [n.id, JSON.stringify({ title: n.name, slides })]);
   }
   for (const c of CHECKS) {
     const questions = [

@@ -63,6 +63,7 @@ test("1. Library is in the menu; its first page says what fits the unit being ta
   await expect(button(/^Labs/)).toContainText("21");
   await expect(button(/^Practice/)).toContainText("2");
   await expect(button(/^Checks/)).toContainText("2");
+  await expect(button(/^Notes/)).toContainText("2");
   await plainWords();
   await noSideways();
   await shot("library");
@@ -262,7 +263,7 @@ test("5b. practice came with the lesson: right after it, the teacher's own, and 
 test("5c. practice is found when it's asked for; its page shows every question and answer; it can be left out or added alone", async () => {
   await page.goto("/library?q=mole+ratios");
   await expect(item(PRACTICE)).toHaveCount(0);
-  await expect(item(RATIOS)).toContainText("comes with practice, and you can add a check");
+  await expect(item(RATIOS)).toContainText("comes with practice, and you can add notes and a check");
   await button(/^Practice\s*1$/).click();
   await expect(items()).toHaveCount(1);
   await search().fill("bca table worksheet");
@@ -407,6 +408,73 @@ test("5e. a check: offered and not ticked, found as a quiz, and arrives as the t
   await expect(page).toHaveURL(/\/tests\//);
   await page.goto(`/library/check-balancing-equations?class=${c.courseId}`);
   await expect(button("In this class")).toBeDisabled();
+});
+
+const NOTES = `Notes: ${BALANCING}`;
+
+test("5f. notes: read them first, then they're the teacher's own, hidden, and Undo takes them back", async () => {
+  await page.goto("/library?q=balancing+slides");
+  await expect(page.getByText("We read that as: Notes")).toBeVisible();
+  await expect(items()).toHaveCount(1);
+  await expect(item(NOTES)).toContainText("Notes · 15 slides");
+  await item(NOTES).getByRole("link", { name: NOTES, exact: true }).click();
+  const slides = see(page, "library-slide");
+  await expect(slides).toHaveCount(15);
+  await expect(slides.nth(1)).toContainText("Question for the class");
+  await expect(slides.nth(1)).toContainText("Because it is.");
+  await expect(slides.nth(1)).toContainText("Only you see this: Say this on slide 2");
+  await page.getByText("See the handout").filter({ visible: true }).click();
+  const handout = see(page, "library-handout");
+  await expect(handout.getByTestId("handout-row")).toHaveCount(15);
+  await expect(handout).not.toContainText(/hidden word|Because|Say this/);
+  await plainWords();
+  await noSideways();
+  await shot("library-notes");
+  await page.setViewportSize({ width: 390, height: 844 });
+  await noSideways();
+  await shot("library-notes-phone");
+  await page.setViewportSize({ width: 1280, height: 900 });
+
+  await page.goto(`/library/notes-balancing-equations?class=${c.courseId}`);
+  await see(page, "library-add").click();
+  await expect(toast()).toContainText(`Added “${NOTES}” to`);
+  await expect(toast()).toContainText("Students can’t see them yet.");
+  await toast().hover();
+  const other = await page.context().newPage();
+  await other.goto("/library/notes-balancing-equations");
+  await see(other, "library-in-classes").getByRole("link").click();
+  await expect(other).toHaveURL(/\/notes\//);
+  await expect(other.getByRole("heading", { level: 1 }).filter({ visible: true })).toHaveText(NOTES);
+  await expect(other.locator("main").filter({ visible: true })).toContainText("slide 15");
+  await shot("library-notes-in-class", other);
+  await other.close();
+  await toast().getByRole("button", { name: "Undo" }).click();
+  await expect(toast()).toContainText("Undone.");
+  await page.goto("/library/notes-balancing-equations");
+  await expect(see(page, "library-in-classes")).toHaveCount(0);
+});
+
+test("5g. a lesson brings its notes when they're ticked, and what's been changed stays when it's undone", async () => {
+  await page.goto("/library/lesson-mole-ratios");
+  await see(page, "library-add").click();
+  const mine = inBox(c.otherName).getByRole("checkbox");
+  await mine.check();
+  const notes = box().getByRole("checkbox", { name: /^Add its notes too/ });
+  await expect(notes).not.toBeChecked();
+  await notes.check();
+  await shot("library-add-notes", page, false);
+  await see(page, "library-add-go").click();
+  await expect(toast()).toContainText(`Added “${RATIOS}” and its notes to`);
+  await toast().hover();
+  const other = await page.context().newPage();
+  await other.goto("/library/notes-mole-ratios");
+  await see(other, "library-in-classes").getByRole("link").first().click();
+  await expect(other).toHaveURL(/\/notes\//);
+  await other.getByRole("button", { name: /^Show/ }).filter({ visible: true }).first().click();
+  await expect(other.getByText(/Students can (see|open)|Shown/).filter({ visible: true }).first()).toBeVisible();
+  await other.close();
+  await toast().getByRole("button", { name: "Undo" }).click();
+  await expect(toast().or(page.getByRole("alert")).filter({ visible: true }).first()).toContainText("The notes stay, because they’ve been changed, assigned or used since you added them.");
 });
 
 test("6. the ways in: beside + New and first in it, on Materials too, and in Find after the class's own things", async () => {

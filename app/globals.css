@@ -393,3 +393,46 @@ main :has([data-drawing]:not(details:not([open]) *, [hidden] *)) ~ * {
 @media print {
   .rich-text .file-actions { display: none; }
 }
+
+/* Notes made here (docs/made-notes-design.md): words to fill in, the handout, and Present. */
+.rich-text .fill-line { display: inline-block; max-width: 100%; border-bottom: 1.5px solid currentColor; }
+:is(.handout, .notes-slide-editor, .notes-inside, .present) .fill-word { border-bottom: 2px solid #003260; font-weight: 600; }
+.notes-slide-editor .fill-word { background: #e0f2fe; padding-inline: 2px; }
+.handout { border: 1px solid #cbd5e1; border-radius: 0.5rem; background: #fff; color: #0f172a; overflow: hidden; }
+.handout-top { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0.5rem 2rem; padding: 0.75rem 1rem; }
+.handout-title { font-size: 1.125rem; font-weight: 700; color: #003260; }
+.handout-name { font-size: 0.875rem; }
+.handout-section { padding: 0.375rem 1rem; border-top: 1px solid #cbd5e1; background: #f1f5f9; font-weight: 700; color: #003260; }
+.handout-row { display: grid; gap: 0.25rem 1.5rem; padding: 0.75rem 1rem; border-top: 1px solid #cbd5e1; }
+.handout-ask { font-weight: 700; overflow-wrap: anywhere; }
+.handout-answer { margin-top: 0.5rem; border-left: 3px solid #003260; padding-left: 0.75rem; font-size: 0.875rem; }
+.handout-lines { margin-top: 0.25rem; }
+.handout-lines span { display: block; height: 2rem; border-bottom: 1px solid #64748b; }
+@media (min-width: 640px) { .handout-row { grid-template-columns: minmax(0, 1fr) minmax(0, 3fr); } }
+.handout-print { border: 0; border-radius: 0; }
+.handout-print .handout-top { padding-inline: 0; }
+.handout-print .handout-row { grid-template-columns: minmax(0, 1fr) minmax(0, 3fr); break-inside: avoid; border: 1px solid #475569; border-top: 0; padding: 0; gap: 0; }
+.handout-print .handout-row > * { padding: 0.5rem 0.75rem; }
+.handout-print .handout-row > * + * { border-left: 1px solid #475569; }
+.handout-print .handout-row .fill-line { height: 1.6em; vertical-align: baseline; }
+.handout-print .handout-section { border: 1px solid #475569; break-after: avoid; }
+.handout-print section { border-top: 1px solid #475569; }
+
+/* A slide on the screen: its text is as big as fits (app/ui/present-notes.tsx). */
+.present .rich-text { font-size: 1em; line-height: 1.35; color: inherit; }
+.present .rich-text h2 { font-size: 1.2em; }
+.present .rich-text h3 { font-size: 1.1em; }
+.present .rich-text .file-picture figcaption { font-size: 0.7em; }
+.present .rich-text :is(.file-picture img, img) { width: auto; max-width: 100%; max-height: 50vh; }
+.present .rich-text .embed { max-width: min(100%, 90vh); }
+.present .rich-text ul:not([data-type]) { padding-left: 1.2em; }
+.present .rich-text ol { padding-left: 1.5em; }
+.present .rich-text table { width: fit-content; max-width: 100%; }
+/* Covered until Next: the word's place shows, never the word. */
+.present .fill-word:not(.open), .present .fill-word:not(.open) * { color: transparent !important; background: none !important; text-decoration-color: transparent; }
+.present .fill-word:not(.open) { user-select: none; }
+.present .fill-word.now { background: #fef08a; }
+/* The same lines, to type in on screen. */
+.rich-text .fill-box { display: inline-block; max-width: 100%; min-height: 1.75rem; border: 0; border-bottom: 1.5px solid #475569; border-radius: 0.25rem 0.25rem 0 0; background: #f1f5f9; padding: 0 0.375rem; font: inherit; color: #003260; }
+.rich-text .fill-box:focus { outline: 2px solid #003260; outline-offset: 1px; background: #fff; }
+@media (pointer: coarse) { .rich-text .fill-box { min-height: 2.75rem; font-size: 1rem; } }

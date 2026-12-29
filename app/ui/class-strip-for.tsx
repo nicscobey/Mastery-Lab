@@ -18,6 +18,7 @@ import {
   classUnitsPath,
   classWorkPath,
 } from "@/lib/paths";
+import { getNotesToOpen } from "@/lib/notes-data";
 import { getResourceToRead } from "@/lib/resources-data";
 import { createClient } from "@/lib/supabase/server";
 import { getUnitFileToOpen } from "@/lib/unit-files-data";
@@ -49,8 +50,8 @@ export async function ItemStrip({ kind, id }: { kind: ItemKind; id: string }) {
   if (!user) return null;
   const course = await getItemCourse(user.id, kind, id);
   if (course) return <StudentStripOf course={course} />;
-  if (!user.isTeacher || (kind !== "file" && kind !== "resource")) return null;
-  const mine = kind === "file" ? await getUnitFileToOpen(id, user) : await getResourceToRead(id, user);
+  if (!user.isTeacher || (kind !== "file" && kind !== "resource" && kind !== "notes")) return null;
+  const mine = kind === "file" ? await getUnitFileToOpen(id, user) : kind === "notes" ? await getNotesToOpen(id, user) : await getResourceToRead(id, user);
   return mine?.isTeacher ? <ClassStripFor id={mine.courseId} /> : null;
 }
 

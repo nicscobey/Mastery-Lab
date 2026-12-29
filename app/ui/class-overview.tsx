@@ -22,7 +22,7 @@ import {
   type OverviewUnit,
   type StudyItem,
 } from "@/lib/class-overview";
-import { classSyllabusPath, classWorkPath, familyReadPath, familySyllabusPath, pickTeamPath, studentResourcePath } from "@/lib/paths";
+import { classSyllabusPath, classWorkPath, familyReadPath, familySyllabusPath, pickTeamPath, studentNotesPath, studentResourcePath } from "@/lib/paths";
 import type { MyGroup } from "@/lib/my-groups";
 import { nameList } from "@/lib/who";
 import { SKILL_STATE_WORDS, skillsWord } from "@/lib/student-pages";
@@ -106,7 +106,7 @@ export function StudentOverview({ course, overview, groups }: { course: StudentC
             <Study
               items={overview.study}
               description="Practice as many times as you like. It doesn’t count toward your grade."
-              hrefOf={(i) => (i.kind === "practice" ? `/assignments/${i.id}` : i.kind === "resource" ? studentResourcePath(i.id) : unitFilePath(i.id))}
+              hrefOf={(i) => (i.kind === "practice" ? `/assignments/${i.id}` : i.kind === "resource" ? studentResourcePath(i.id) : i.kind === "notes" ? studentNotesPath(i.id) : unitFilePath(i.id))}
             />
           )}
         </>
@@ -202,7 +202,7 @@ export function FamilyOverview({ studentId, courseId, overview }: { studentId: s
               <Study
                 items={overview.study}
                 description="Optional practice to repeat as often as needed. It doesn’t count toward the grade."
-                hrefOf={(i) => (i.kind === "practice" ? null : familyReadPath(studentId, courseId, i.kind === "file" ? "file" : "resource", i.id))}
+                hrefOf={(i) => (i.kind === "practice" ? null : familyReadPath(studentId, courseId, i.kind === "file" || i.kind === "notes" ? i.kind : "resource", i.id))}
               />
             </div>
           )}
@@ -489,7 +489,7 @@ function LevelIcon({ status }: { status: Objective["status"] }) {
 
 /* ---- Study and practice ---- */
 
-const STUDY_WORD: Record<StudyItem["kind"], string> = { practice: "Practice, not graded", resource: "Reading", link: "Link", file: "File" };
+const STUDY_WORD: Record<StudyItem["kind"], string> = { practice: "Practice, not graded", resource: "Reading", notes: "Notes", link: "Link", file: "File" };
 
 /** `hrefOf` null: shown, with nothing to open. */
 export function Study({

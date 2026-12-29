@@ -58,6 +58,8 @@ const allows = {
   columns: (l: Level) => l === "full",
   /** Files stored in STEMwise (R2): pictures and attachment cards. Question text uses question pictures instead. */
   files: (l: Level) => l === "full",
+  /** Words to fill in on notes' handout (docs/made-notes-design.md). */
+  fills: (l: Level) => l === "full",
   embed: (l: Level, e: Pick<Embed, "provider">) => l === "full" || (l === "question" && QUESTION_EMBEDS.includes(e.provider)),
 };
 
@@ -197,13 +199,18 @@ type Marks = Set<string>;
 
 /** The most blanks a question has (K3). */
 export const MAX_BLANKS = 20;
+/** The longest line for a word to fill in, in letters. */
+const FILL_WIDEST = 40;
 
 class Writer {
   private level: Level;
   /** Blanks are numbered in the order they come, 1 to MAX_BLANKS. */
   private blanks = 0;
-  constructor(level: Level) {
+  /** Write the words to fill in as empty lines of about their length: the handout before the answer key. */
+  private emptied: boolean;
+  constructor(level: Level, emptied = false) {
     this.level = level;
+    this.emptied = emptied;
   }
 
   /** Block content: loose inline pieces are gathered into paragraphs. */
@@ -571,6 +578,7 @@ class Writer {
       return tex ? `<span data-math="${escapeAttr(tex)}"></span>` : "";
     }
     if (isBlockMath(el) || isEmbed(el)) return "";
+    if (el.attrs.has("data-fill") && allows.fills(L)) return this.fill(el, marks);
     switch (el.tag) {
       case "br":
         return "<br>";
@@ -618,6 +626,20 @@ class Writer {
         }
         return this.inline(el.kids, marks); // unknown: dropped, its text kept
     }
+  }
+
+  /** A word to fill in; one already emptied stays a line. */
+  private fill(el: El, marks: Marks): string {
+    if (marks.has("fill")) return this.inline(el.kids, marks);
+    const inner = this.inline(el.kids, new Set(marks).add("fill"));
+    if (!inner.trim()) {
+      const width = whole(el.attrs.get("data-fill"), FILL_WIDEST);
+      return width ? `<span data-fill="${width}"></span>` : inner;
+    }
+    if (!this.emptied) return `<span data-fill>${inner}</span>`;
+    const words = decodeEntities(inner.replace(/<span data-math="([^"]*)"><\/span>/g, "$1").replace(/<[^>]+>/g, "")).trim();
+    // In steps, so its length doesn't give a word away.
+    return `<span data-fill="${Math.min(FILL_WIDEST, Math.max(8, Math.ceil(words.length / 4) * 4))}"></span>`;
   }
 
   /** Formatting pasted text gives by style ("font-weight:700" from Google Docs). */
@@ -668,7 +690,7 @@ function tidy(html: string): string {
       .replace(/ +<\/(p|h[2-4]|li|td|th|summary)>/g, "</$1>")
       .replace(/(<br>)+(<\/(p|h[2-4]|li|td|th)>)/g, "$2")
       .replace(/<(p|h[2-4]|li)((?: [^>]*)?)>(<br>)+/g, "<$1$2>")
-      .replace(/<(strong|em|u|s|sub|sup|mark|span)\b(?![^>]*data-(math|blank))[^>]*>( |&nbsp;)*<\/\1>/g, "")
+      .replace(/<(strong|em|u|s|sub|sup|mark|span)\b(?![^>]*data-(math|blank|fill="))[^>]*>( |&nbsp;)*<\/\1>/g, "")
       .replace(/<(p|h[2-4])((?: [^>]*)?)>( )*<\/\1>/g, "")
       .replace(/<li( data-checked="(true|false)")?>( )*<\/li>/g, "")
       .replace(/<(ul|ol)( data-type="taskList")?><\/\1>/g, "")
@@ -687,6 +709,11 @@ export function sanitizeRich(input: string | null | undefined, level: RichLevel)
   return tidy(new Writer(level).blocks(tree.kids));
 }
 
+/** Notes as the handout has them before the answer key: every word to fill in is gone, and a line is there. */
+export function emptyFills(input: string | null | undefined): string {
+  return input ? tidy(new Writer("full", true).blocks(parse(input.slice(0, INPUT_MAX_LENGTH)).kids)) : "";
+}
+
 /** The words only, for previews, CSV, emails and Canvas sync: formatting dropped, math as its LaTeX. */
 export function richToPlain(html: string | null | undefined, level: RichLevel = "full"): string {
   const safe = sanitizeRich(html, level);
@@ -695,6 +722,7 @@ export function richToPlain(html: string | null | undefined, level: RichLevel = 
     safe
       .replace(/<span data-math="([^"]*)"><\/span>/g, (_, t: string) => ` ${t} `)
       .replace(/<span data-blank="(\d+)"><\/span>/g, "[blank $1]")
+      .replace(/<span data-fill="\d+"><\/span>/g, "____")
       .replace(/<div data-math-block="([^"]*)"><\/div>/g, (_, t: string) => `\n${t}\n`)
       .replace(/<div data-embed="[^"]*"[^>]*data-title="([^"]*)"[^>]*><\/div>/g, "\n$1\n")
       .replace(/<div data-picture="([^"]*)"><\/div>/g, "\n[[picture:$1]]\n")

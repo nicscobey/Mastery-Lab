@@ -28,11 +28,31 @@ Each has a recommended answer in the place named.
 10. ~~Density lab, percent error~~ **Answered Dec 25: yes, under 1 %.**
     Built on `claude/project-thread-lnge41` (below).
 
-# The dissection table: abs, arm and leg (Dec 28, 2026): not live
+# The dissection table: muscles and bones (Dec 28, 2026): not live
 
 Branch `claude/project-thread-6dtsej`, on `claude/next-release` (4f08e528). Review and hand test:
-`docs/review/dissection-lab.md`. One migration, `20271214180000`, after the investigation lab's. The differences from titration
+`docs/review/dissection-lab.md`. Five migrations, `20271214180000` to `20271214220000`, after the investigation lab's. The differences from titration
 and the muscle facts need Nic's OK.
+
+# Notes in the library (Dec 28, 2026): not live
+
+Branch `claude/made-notes`. Mole ratios and Balancing equations each have notes: slides, a handout and an answer
+key to look over, and "Add its notes too" with the lesson. How it works: `docs/library-design.md` §9. Review and hand
+test: `docs/review/library.md`. Migration `20271214233000_mastery_lab_library_notes.sql`, then the private SQL file.
+
+# Notes made in STEMwise (Dec 28, 2026): not live
+
+Branch `claude/made-notes`, on `claude/own-notes`. "Make them here" in New notes: slides with words to fill in,
+the handout and answer key they turn into, Present, printing, and typing on the handout. How it works:
+`docs/made-notes-design.md`. Review and hand test: `docs/review/made-notes.md`. Migration
+`20271214230000_mastery_lab_made_notes.sql`.
+
+# Notes from a teacher's own files (Dec 28, 2026): not live
+
+A new kind in Units, "Notes": slides, a handout and an answer key, each a Google link or an upload,
+and videos by link. Present opens the slides, then asks which periods get the answer key. How it works:
+`docs/notes-design.md`. Review and hand test: `docs/review/own-notes.md`. Migration
+`20271214223000_mastery_lab_notes.sql`.
 
 # Attendance and conduct for observers (Dec 28, 2026): not live
 

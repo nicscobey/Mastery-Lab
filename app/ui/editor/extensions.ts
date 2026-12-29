@@ -2,7 +2,7 @@
 // and writes exactly the HTML the level sanitizer keeps
 // (lib/rich-text-levels.ts), so what the editor saves is what's shown.
 
-import { Extension, Mark, mergeAttributes, Node } from "@tiptap/core";
+import { Extension, Mark, mergeAttributes, Node, type Editor } from "@tiptap/core";
 import { PROVIDER_LABELS, type EmbedProvider } from "@/lib/embeds";
 import { renderMath } from "@/lib/katex-math";
 import { ALIGNS, BOX_KINDS, HIGHLIGHTS, TEXT_COLORS } from "@/lib/rich-text-levels";
@@ -61,6 +61,49 @@ export const TextColorMark = Mark.create({
     return ["span", { class: `tc-${HTMLAttributes.color}` }, 0];
   },
 });
+
+/**
+ * A word students fill in on notes' handout: <span data-fill>. Always the
+ * outermost mark, so a word that's partly bold is still one blank.
+ */
+export const FillMark = Mark.create({
+  name: "fill",
+  priority: 2000,
+  inclusive: false,
+  parseHTML() {
+    return [{ tag: "span[data-fill]", priority: 100 }];
+  },
+  renderHTML() {
+    return ["span", { "data-fill": "", class: "fill-word" }, 0];
+  },
+  addKeyboardShortcuts() {
+    return { "Mod-Alt-b": () => toggleFill(this.editor) };
+  },
+});
+
+/** "Make a blank": what's selected, or the word the cursor is in. Again: the blank it's in goes. */
+export function toggleFill(editor: Editor): boolean {
+  const { from, to, empty, $from } = editor.state.selection;
+  const chain = editor.chain().focus();
+  if (!empty && editor.isActive("fill")) return chain.unsetMark("fill").run();
+  if (empty) {
+    // One character for anything that isn't text, so places in it are places in the line.
+    const line = $from.parent.textBetween(0, $from.parent.content.size, "\n", " ");
+    const before = /[\p{L}\p{N}’'-]*$/u.exec(line.slice(0, $from.parentOffset))![0].length;
+    const after = /^[\p{L}\p{N}’'-]*/u.exec(line.slice($from.parentOffset))![0].length;
+    if (before + after === 0) return false;
+    const { fill } = editor.state.schema.marks;
+    // In a blank, or right at the end of one, as after making it.
+    const inside = [from, from - 1].find((at) => at >= from - before && at < from + after && editor.state.doc.rangeHasMark(at, at + 1, fill));
+    if (inside !== undefined) return chain.setTextSelection(inside + 1).extendMarkRange("fill").unsetMark("fill").setTextSelection(from).run();
+    return chain.setTextSelection({ from: from - before, to: from + after }).setMark("fill").setTextSelection(from + after).run();
+  }
+  // A double-click can take the space after a word too.
+  const text = editor.state.doc.textBetween(from, to, "\n", "\u0001");
+  const start = from + (text.length - text.trimStart().length);
+  const end = to - (text.length - text.trimEnd().length);
+  return start < end && chain.setTextSelection({ from: start, to: end }).setMark("fill").setTextSelection(end).run();
+}
 
 /** Highlight from the fixed palette: <mark class="hl-yellow">. */
 export const HighlightMark = Mark.create({
