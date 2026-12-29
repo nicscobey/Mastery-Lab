@@ -50,6 +50,7 @@ can't be added. `/labs/[labId]` stays: leaving a preview goes there.
   A message has "See it" and "Undo". Undo also removes a unit made for it.
 - Something already in a class isn't added twice from here, even by two pages in
   the same moment: `add_library_activity` looks for it while the class is locked.
+  When every class has it, the box's button says "Already in this class" (or "in all your classes").
   From Units ("Lab here") it can still go in again on purpose.
 - The database checks everything again. The rest uses `create_unit`,
   `remove_lab_activity` and `delete_unit_into`.
