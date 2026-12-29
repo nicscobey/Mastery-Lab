@@ -14,6 +14,12 @@ import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js
 
 /** Joined pieces are drawn after everything else solid, so what the bench hides isn't drawn first. */
 export const STATIC_ORDER = 1;
+/**
+ * And those in no part of the room (its floor, walls and ceiling) last of
+ * all: everything else stands in front of them. three.js goes by how far away
+ * a thing's middle is, and the floor's is nearer than the bench that hides it.
+ */
+export const SHELL_ORDER = 3;
 
 const SKIP = new Set(["uuid", "id", "name", "version", "userData", "type"]);
 
@@ -111,7 +117,7 @@ export function mergeStatic(root: THREE.Object3D): { meshes: THREE.Mesh[]; dispo
     const mesh = new THREE.Mesh(geometry, first.material);
     mesh.castShadow = first.castShadow;
     mesh.receiveShadow = first.receiveShadow;
-    mesh.renderOrder = first.renderOrder + STATIC_ORDER;
+    mesh.renderOrder = first.renderOrder + (regionOf(first) ? STATIC_ORDER : SHELL_ORDER);
     mesh.layers.mask = first.layers.mask;
     mesh.matrixAutoUpdate = false;
     cullByBox(mesh, itself.setFromBufferAttribute(geometry.attributes.position as THREE.BufferAttribute).clone());

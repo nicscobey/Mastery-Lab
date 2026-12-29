@@ -19,9 +19,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { on: macos-26, only: "" }
           - { on: ubuntu-latest, only: titration-medium }
           - { on: ubuntu-latest, only: density-medium }
+          - { on: ubuntu-latest, only: titration-high }
+          - { on: ubuntu-latest, only: density-high }
     env:
       NEXT_TELEMETRY_DISABLED: "1"
       NEXT_PUBLIC_SUPABASE_URL: http://127.0.0.1:54321
@@ -45,7 +46,7 @@ jobs:
           (npx next start -p 3000 > server.log 2>&1 &)
           for i in $(seq 60); do curl -sf http://localhost:3000/lab-bench > /dev/null && break; sleep 1; done
           if [ "$RUNNER_OS" = macOS ]; then node scripts/labs/cloud-speed/measure.mjs out/chromium chromium || true; fi
-          node scripts/labs/cloud-speed/explore.mjs out/explore || true
+          node scripts/labs/cloud-speed/compare.mjs out/compare || true
           if [ "$RUNNER_OS" = macOS ]; then node scripts/labs/cloud-speed/measure.mjs out/webkit webkit || true; fi
           cp server.log out/
       - uses: actions/upload-artifact@v4
