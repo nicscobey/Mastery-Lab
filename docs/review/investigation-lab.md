@@ -1,6 +1,6 @@
 # The unlabeled jar: the first investigation lab (Dec 28, 2026)
 
-**Not live.** Branch `investigation-lab`, on `claude/library-test-drafts`.
+**Live since Dec 28, `6a6083b8`.** Branch `investigation-lab`, on `claude/library-test-drafts`.
 One migration, `20271214170000` (December 14, 2027, 5 PM). How it works:
 `docs/labs/investigation-lab.md`.
 

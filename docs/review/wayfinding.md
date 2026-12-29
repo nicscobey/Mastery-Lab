@@ -2,7 +2,7 @@
 
 Branch `claude/wayfinding`, on `claude/library-test-drafts` (c6407c8e). How it works:
 `docs/wayfinding-design.md`. No migration, no scoring change, nothing new kept on the server.
-**Not live.** Nic chose options 1, 2, 3 and 5 on Dec 27; that isn't a yes to go live.
+**Live since Dec 28, `6a6083b8`.** Nic chose options 1, 2, 3 and 5 on Dec 27, and said yes to going live on Dec 28.
 
 ## Decisions I made
 

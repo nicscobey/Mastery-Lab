@@ -1,7 +1,7 @@
 # Attendance and conduct for observers (Dec 28, 2026)
 
 Branch `claude/observer-attendance`, on `claude/library-test-drafts`. How it works:
-`docs/attendance-conduct-design.md`. **Not live.** Nic approved building it from the
+`docs/attendance-conduct-design.md`. **Live since Dec 28, `6a6083b8`.** Nic approved building it from the
 drawings on Dec 27; going live is its own question.
 
 ## Migration

@@ -54,7 +54,7 @@ and videos by link. Present opens the slides, then asks which periods get the an
 `docs/notes-design.md`. Review and hand test: `docs/review/own-notes.md`. Migration
 `20271214223000_mastery_lab_notes.sql`.
 
-# Attendance and conduct for observers (Dec 28, 2026): not live
+# Attendance and conduct for observers (Dec 28, 2026): live since Dec 28, `6a6083b8`
 
 Branch `claude/observer-attendance`, on `claude/library-test-drafts`. Review and hand test:
 `docs/review/observer-attendance.md`. One migration, `20271214160000`.
@@ -62,7 +62,7 @@ Branch `claude/observer-attendance`, on `claude/library-test-drafts`. Review and
 - Two boxes on an observer's Home, with totals, each class and every date. Made-up records.
 - The office says who an observer is. Tutors see attendance without reasons, never conduct.
 
-# The unlabeled jar, the first investigation lab (Dec 28, 2026): not live
+# The unlabeled jar, the first investigation lab (Dec 28, 2026): live since Dec 28, `6a6083b8`
 
 Branch `investigation-lab`, on `claude/library-test-drafts`. Review and hand test:
 `docs/review/investigation-lab.md`. One migration, `20271214170000`.
@@ -70,7 +70,7 @@ Branch `investigation-lab`, on `claude/library-test-drafts`. Review and hand tes
 - Students pick the tests, rule substances out, and write a proof. It works on a phone.
 - You read the proof (2 of the 10 points). Needs grading lists the ones waiting.
 
-# Finding your way (Dec 28, 2026): not live
+# Finding your way (Dec 28, 2026): live since Dec 28, `6a6083b8`
 
 Branch `claude/wayfinding`, on `claude/library-test-drafts`. How it works:
 `docs/wayfinding-design.md`. Review and hand test: `docs/review/wayfinding.md`. No migration.
@@ -79,7 +79,7 @@ Branch `claude/wayfinding`, on `claude/library-test-drafts`. How it works:
   where you were on it.
 - Headings, browser tabs and the menu agree, and the menu has a Recent list.
 
-# Test drafts in the library (Dec 28, 2026): not live
+# Test drafts in the library (Dec 28, 2026): live since Dec 28, `6a6083b8`
 
 Branch `claude/library-test-drafts`, with `claude/live-site-fixes-7` to `-10` merged in. Review and hand
 test: `docs/review/library.md`. One migration, `20271214150000`.
@@ -89,7 +89,7 @@ test: `docs/review/library.md`. One migration, `20271214150000`.
 - The questions load from a file that isn't in this repository, after the migration
   and before the app.
 
-# Labs that can't save, new attempts, and smaller fixes (Dec 28, 2026): not live
+# Labs that can't save, new attempts, and smaller fixes (Dec 28, 2026): live since Dec 28, `6a6083b8`
 
 Branch `claude/live-site-fixes-10`. Review and hand test:
 `docs/review/live-site-fixes-10.md`. No migration; the scoring rules don't change.
@@ -99,7 +99,7 @@ Branch `claude/live-site-fixes-10`. Review and hand test:
 - Titration waits for the pink drop; Enter and `\` work after New trial and the slider.
 - A late score that counts as 0 says why on the student's Grades page.
 
-# Signed out during a quiz, and a covered button (Dec 28, 2026): not live
+# Signed out during a quiz, and a covered button (Dec 28, 2026): live since Dec 28, `6a6083b8`
 
 Branch `claude/live-site-fixes-9`. Review and hand test:
 `docs/review/live-site-fixes-9.md`. No migration, no scoring change.
@@ -108,7 +108,7 @@ Branch `claude/live-site-fixes-9`. Review and hand test:
   losing an answer.
 - "Submit now" is above a docked periodic table.
 
-# Signing out, and what counts as missing (Dec 28, 2026): not live
+# Signing out, and what counts as missing (Dec 28, 2026): live since Dec 28, `6a6083b8`
 
 Branch `claude/live-site-fixes-8`. Review and hand test:
 `docs/review/live-site-fixes-8.md`. No migration, no scoring change.
@@ -118,7 +118,7 @@ Branch `claude/live-site-fixes-8`. Review and hand test:
 - Practice that reached 100% by its due time is Done, not Missing; a lab nobody handed in is
   Missing everywhere, not Late.
 
-# A message that moved the page, and two library leftovers (Dec 27, 2026): not live
+# A message that moved the page, and two library leftovers (Dec 27, 2026): live since Dec 28, `6a6083b8`
 
 Branch `claude/live-site-fixes-7`. Review and hand test:
 `docs/review/live-site-fixes-7.md`. No migration, no scoring change.

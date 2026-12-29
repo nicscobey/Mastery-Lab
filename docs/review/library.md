@@ -107,7 +107,7 @@ Hand test:
 
 ## Test drafts
 
-**Not live.** It needs Nic's yes to going live.
+**Live since Dec 28, `6a6083b8`, with its 78 questions.**
 
 Branch `claude/library-test-drafts`, on `claude/live-site-fixes-7` (`daa79647`, on main
 `8ff8c112`), so it holds those fixes too. How: `docs/library-design.md` §8. Nic said yes
