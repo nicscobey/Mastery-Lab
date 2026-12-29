@@ -21,6 +21,16 @@ Not live. Needs a "deploy".
 8. **Bones are picked up, not peeled**, one at a time and in any order. There
    is no gold handle; the gold patches on a bone are its key parts.
 
+## The body's skin (added Dec 28)
+
+One of six tones, picked when the lab opens, all equally likely, the same on
+both bodies. Not saved and not mentioned on the screen. No migration, and no
+change to models, questions or scores. To look at one: open a teacher's
+Preview and add `&tone=1` (very light) to `&tone=6` (very dark) to the address.
+
+Also fixed: from the back of the thigh, the hip cloth had a gap down the
+middle.
+
 ## Before students use it
 
 - **Nic checks the muscle facts:** each action, origin and insertion, in

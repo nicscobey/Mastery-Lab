@@ -81,6 +81,21 @@ and keeps the best spot from each. A part that's hidden from a side has no label
 No screen code changes. `lib/labs/dissection/test` checks every region's
 facts fit together.
 
+## The body's skin
+
+Six tones, from very light to very dark, the same six on both bodies (Nic,
+Dec 28). Each time the lab is opened one of them is picked, all equally
+likely. It stays while the lab is open, on the other body and in every region.
+It isn't saved, none is the default, and nothing on the screen names or
+mentions it. Models, questions and scores don't depend on it.
+
+- They're in `lib/labs/dissection/skin.ts`. A darker tone gets more soft light
+  (`tissue.ts`), so its shape shows as well. If one looks flat, change its
+  light, not its color.
+- Tests and pictures ask for one with `&tone=1` to `&tone=6`, in development
+  and in a teacher's Preview. A student's own lab ignores it.
+- The student's own hands aren't drawn in this lab.
+
 ## Models and speed
 
 Each file is about 0.6 to 1.1 MB. A student downloads the body and the one
