@@ -58,6 +58,8 @@ function student(name: string, over: Partial<LiveStudent> = {}): LiveStudent {
     lostAt: null,
     pausedAt: null,
     attemptNumber: 1,
+    locked: null,
+    lockAsOf: ago(0),
     attemptsAllowed: 1,
     codeLocked: false,
     awayAsOf: 0,
@@ -85,7 +87,7 @@ test("order: who needs a look first (longest first), then everyone by name; the 
   ];
   assert.deepEqual(liveOrder(list, NOW).map((s) => s.name), ["Lena", "Maya", "Abe", "Bo", "Zed"]);
   assert.equal(needsLookCount(list, NOW), 2);
-  assert.deepEqual([0, 1, 2].map(needsLookText), ["Nobody needs a look", "1 needs a look", "2 need a look"]);
+  assert.deepEqual([0, 1, 2].map((n) => needsLookText(n)), ["Nobody needs a look", "1 needs a look", "2 need a look"]);
   assert.deepEqual(liveCounts(list, NOW), { notStarted: 0, inProgress: 4, submitted: 1, needsLook: 2 });
 });
 
@@ -227,6 +229,7 @@ test("a reload: the excused page_left \"left\" is hidden, the \"reloaded\" is gr
 function liveState(...students: LiveStudent[]): LiveState {
   return {
     serverNow: ago(0),
+    me: "teacher",
     test: { id: "t", title: "Moles check-in", kind: "quiz", timeLimitMinutes: 45 },
     periods: [],
     students,

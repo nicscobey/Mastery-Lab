@@ -35,6 +35,8 @@ async function setup({ release = 'after_close', showAnswers = false, periods = [
     await s.as(t, 'select public.create_test_question($1, null, $2, $3, 1, null, 1)', [testId, prompt, CHOICES]);
   }
   await s.as(t, 'select public.publish_test($1)', [testId]);
+  // Leaving is only reported here; the lock has its own tests (leaving-a-test.test.mjs).
+  await s.owner('update public.assessments set lock_on_leave = false where id = $1', [testId]);
   const { id: aaId } = await one(
     t,
     `select public.assign_test($1, $2, now() - interval '1 hour', ${noClose ? 'null' : "now() + interval '1 day'"}, true, '{}', $3, $4) as id`,
@@ -398,7 +400,7 @@ test('the student\'s channel: a pause, added time and the teacher\'s submit reac
   for (const m of sent) {
     assert.equal(m.event, 'attempt');
     assert.equal(m.private, true);
-    assert.deepEqual(Object.keys(m.payload).sort(), ['attempt_id', 'deadline_at', 'paused_at', 'paused_seconds', 'server_at', 'status']);
+    assert.deepEqual(Object.keys(m.payload).sort(), ['attempt_id', 'deadline_at', 'locked_at', 'paused_at', 'paused_seconds', 'server_at', 'status']);
   }
   assert.notEqual(sent[0].payload.paused_at, null);
   assert.equal(sent[1].payload.paused_at, null);

@@ -1,0 +1,107 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import { primaryButtonClass } from "@/app/ui/form-styles";
+import { unlockMac } from "@/lib/mac-app-lock";
+import { formatClock } from "@/lib/test-sitting";
+
+// What covers a quiz or test when a student leaves (docs/assessments-design.md,
+// decision 3): the one 5-second count, "You left the test" until a teacher
+// lets them back in, and the way back to the questions after that.
+
+function Cover({ title, heading, testId, children }: { title: string; heading: string; testId: string; children: React.ReactNode }) {
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    // The first button, or the message itself, so a keyboard and a screen reader start here.
+    (box.current?.querySelector<HTMLElement>("button") ?? box.current)?.focus({ preventScroll: true });
+  }, []);
+  return (
+    <div className="fixed inset-0 z-[110] flex items-center justify-center overflow-y-auto bg-navy p-4" data-testid={testId}>
+      <div ref={box} tabIndex={-1} role="alertdialog" aria-modal="true" aria-labelledby={`${testId}-heading`} aria-describedby={`${testId}-text`} className="pop-up my-auto w-full max-w-[480px] rounded-xl! border! space-y-3.5 px-5 py-6 text-center outline-none sm:p-8">
+        <p className="text-sm text-slate-700">{title}</p>
+        <h2 id={`${testId}-heading`} className="text-2xl font-semibold text-navy">
+          {heading}
+        </h2>
+        {children}
+      </div>
+    </div>
+  );
+}
+
+const Fact = ({ label, value, testId }: { label: string; value: string; testId: string }) => (
+  <div className="rounded-lg bg-slate-100 p-3">
+    <dt className="text-sm text-slate-700">{label}</dt>
+    <dd className="mt-0.5 text-xl font-semibold text-slate-900 tabular-nums" data-testid={testId}>
+      {value}
+    </dd>
+  </div>
+);
+
+export function LockedOut({ title, kindWord, answered, questions, left, onPreviewBack }: { title: string; kindWord: string; answered: number; questions: number; left: number; /** The teacher's preview: nobody is there to let them in. */ onPreviewBack?: () => void }) {
+  return (
+    <Cover title={title} heading={`You left the ${kindWord}`} testId="test-locked">
+      <p id="test-locked-text" className="text-base text-slate-900">
+        Please speak with your teacher. They need to let you back in before you can continue.
+      </p>
+      <dl className="grid grid-cols-2 gap-2.5">
+        <Fact label="Answers saved" value={`${answered} of ${questions}`} testId="locked-answers" />
+        <Fact label="Time left" value={formatClock(left)} testId="locked-time" />
+      </dl>
+      <p className="text-sm text-slate-700">The clock is still running. Stay on this page.</p>
+      {onPreviewBack && (
+        <div className="space-y-2 border-t border-itemline pt-3.5">
+          <p className="text-sm text-slate-700">This is only a preview. A student would wait here for you.</p>
+          <button type="button" onClick={onPreviewBack} className={primaryButtonClass}>
+            Go on with the preview
+          </button>
+        </div>
+      )}
+    </Cover>
+  );
+}
+
+export function LetBackInPage({ title, kindWord, left, busy, error, onContinue }: { title: string; kindWord: string; left: number; busy: boolean; error: string | null; onContinue: () => void }) {
+  return (
+    <Cover title={title} heading="Your teacher let you back in" testId="test-let-in">
+      <p id="test-let-in-text" className="text-base text-slate-900">
+        Your answers are still here. You have <strong className="tabular-nums">{formatClock(left)}</strong> left, and the clock is running.
+      </p>
+      {error && (
+        <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">
+          {error}
+        </p>
+      )}
+      <button type="button" disabled={busy} aria-busy={busy} onClick={onContinue} className={primaryButtonClass} data-testid="continue-test">
+        {busy ? "Opening…" : error ? "Try again" : `Continue the ${kindWord}`}
+      </button>
+    </Cover>
+  );
+}
+
+/** Counts down to `until` (this browser's clock). */
+export function SlipCount({ title, kindWord, until, onReturn }: { title: string; kindWord: string; until: number; onReturn: () => void }) {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const t = setInterval(() => setNow(Date.now()), 100);
+    return () => clearInterval(t);
+  }, []);
+  return (
+    <Cover title={title} heading={`Come back to the ${kindWord}`} testId="test-slip">
+      <p className="text-[56px] leading-none font-bold text-red-700 tabular-nums" role="timer" data-testid="slip-count">
+        {Math.max(0, Math.ceil((until - now) / 1000))}
+      </p>
+      <p id="test-slip-text" className="text-base text-slate-900">
+        Something else opened, or full screen closed. Come back before the count ends, or your teacher will have to let you in. This only works once.
+      </p>
+      <button type="button" onClick={onReturn} className={primaryButtonClass} data-testid="slip-return">
+        Go back to the {kindWord}
+      </button>
+    </Cover>
+  );
+}
+
+/** On a finished quiz or test, in the Mac app: the Mac is unlocked, however it ended. */
+export function UnlockMac() {
+  useEffect(() => void unlockMac(), []);
+  return null;
+}

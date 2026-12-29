@@ -28,13 +28,14 @@ type Result<T> = { ok: true; value: T } | { ok: false; error: string };
 export async function startTestAttempt(
   periodTestId: string,
   accessCode: string | null = null,
+  pageId: string | null = null,
 ): Promise<Result<AttemptState> | { ok: false; error: string; codeError: true; codeWait: boolean }> {
-  if (!isUuid(periodTestId) || (accessCode !== null && (typeof accessCode !== "string" || accessCode.length > 40))) {
+  if (!isUuid(periodTestId) || (accessCode !== null && (typeof accessCode !== "string" || accessCode.length > 40)) || (pageId !== null && !isUuid(pageId))) {
     return { ok: false, error: RELOAD };
   }
   const supabase = await createClient();
   const code = accessCode?.trim() ? accessCode.trim() : null; // the case matters: kept as typed
-  const { data, error } = await supabase.rpc("start_assessment_attempt", { p_assignment_id: periodTestId, p_access_code: code });
+  const { data, error } = await supabase.rpc("start_assessment_attempt", { p_assignment_id: periodTestId, p_access_code: code, p_page: pageId });
   if (error || !data) return { ok: false, error: error ? explain(error) : TRY_AGAIN };
   // A wrong or refused access code comes back as data (so its log row stays).
   const { code_error: codeError, code_wait: codeWait } = data as { code_error?: unknown; code_wait?: unknown };
@@ -43,6 +44,21 @@ export async function startTestAttempt(
   if ((data as { attempt_wait_until?: unknown }).attempt_wait_until) {
     return { ok: false, error: "Your next attempt can't start yet. Your result page says when." };
   }
+  const state = data as AttemptState;
+  await Promise.all([withPaperPictures(supabase, state.paper), withPaperPassages(supabase, state.paper)]);
+  return { ok: true, value: state };
+}
+
+/**
+ * Opens the attempt in progress, for one page (`pageId`, new each time a page
+ * loads). Where leaving locks, the database takes any other page for "opened
+ * again", and gives no paper until a teacher lets them back in.
+ */
+export async function openTestAttempt(attemptId: string, pageId: string): Promise<Result<AttemptState>> {
+  if (!isUuid(attemptId) || !isUuid(pageId)) return { ok: false, error: RELOAD };
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("open_assessment_attempt", { p_attempt_id: attemptId, p_page: pageId });
+  if (error || !data) return { ok: false, error: error ? explain(error) : TRY_AGAIN };
   const state = data as AttemptState;
   await Promise.all([withPaperPictures(supabase, state.paper), withPaperPassages(supabase, state.paper)]);
   return { ok: true, value: state };
@@ -57,7 +73,7 @@ export async function reachQuestion(attemptId: string, position: number): Promis
   return { ok: true, value: Number(data) };
 }
 
-export type SaveReply = { saved: boolean; status: AttemptState["status"]; deadline_at: string; server_now: string; paused_at?: string | null };
+export type SaveReply = { saved: boolean; status: AttemptState["status"]; deadline_at: string; server_now: string; paused_at?: string | null; locked_at?: string | null };
 
 /** Saves one question's answer (null clears it) and flag. */
 export async function saveTestAnswer(
@@ -208,7 +224,7 @@ export async function submitTestAttempt(attemptId: string): Promise<Result<MyRes
   return { ok: true, value: await withResultPictures(supabase, attemptId, toResult(data as Record<string, unknown>)) };
 }
 
-export type HeartbeatReply = { status: AttemptState["status"]; server_now: string; deadline_at: string; paused_at?: string | null };
+export type HeartbeatReply = { status: AttemptState["status"]; server_now: string; deadline_at: string; paused_at?: string | null; locked_at?: string | null };
 
 /** A sign of life for the teacher's live view (every 20 seconds); returns the server's clock and deadline. */
 export async function testHeartbeat(attemptId: string): Promise<Result<HeartbeatReply>> {

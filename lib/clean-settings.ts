@@ -22,7 +22,7 @@ const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 const invalid: Cleaned = { error: RELOAD, retry: false };
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v) && Object.keys(v).length > 0;
 
-const BOOLEAN_KEYS = new Set(["shuffle_questions", "shuffle_choices", "one_at_a_time", "allow_back", "show_answers", "practice_missed"]);
+const BOOLEAN_KEYS = new Set(["shuffle_questions", "shuffle_choices", "one_at_a_time", "allow_back", "lock_on_leave", "show_answers", "practice_missed"]);
 
 export function cleanAssessmentSettings(settings: unknown): Cleaned {
   if (!isObject(settings)) return invalid;

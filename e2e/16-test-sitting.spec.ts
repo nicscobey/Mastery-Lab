@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { acceptConfirm, closeTour } from "./helpers";
+import { acceptConfirm, closeTour, saveChanges } from "./helpers";
 import { authFile, seed } from "./seed-data";
 
 // Phase 8a: the student's sitting (docs/redesign-phase-8-plan.md). Runs after
@@ -26,6 +26,20 @@ async function openBuilder(page: Page) {
 
 test.describe("teacher", () => {
   test.use({ storageState: authFile("teacher") });
+
+  // This file, 18 and 21 follow the quiz where leaving only alerts; where it
+  // locks the student out (the default) is 85-leaving-a-test.
+  test("Lock students out if they leave: on by default, turned off for this quiz", async ({ page }) => {
+    await openBuilder(page);
+    await page.getByRole("tablist", { name: "Assessment" }).getByRole("tab", { name: /Settings/ }).click();
+    const lock = page.getByTestId("lock-on-leave");
+    await expect(lock).toBeChecked();
+    await expect(page.getByRole("main")).toContainText("The questions stay hidden until you let them back in.");
+    await lock.click();
+    await saveChanges(page);
+    await page.reload();
+    await expect(lock).not.toBeChecked();
+  });
 
   test("Preview as student: the rules, full screen, a working paper, nothing saved", async ({ page }) => {
     await openBuilder(page);

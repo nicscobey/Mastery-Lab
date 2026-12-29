@@ -85,6 +85,8 @@ async function setup({ periods = ['P1', 'P2'] } = {}) {
   const q1 = await newQuestion(t, testId, null, 'Only here 1', 2);
   const q2 = await newQuestion(t, testId, null, 'Only here 2', 3);
   await publish(t, testId);
+  // Leaving is only reported here; the lock has its own tests (leaving-a-test.test.mjs).
+  await s.owner('update public.assessments set lock_on_leave = false where id = $1', [testId]);
   return { t, c, p1: c.periods[0], p2: c.periods[1], students, skill, testId, q1, q2 };
 }
 

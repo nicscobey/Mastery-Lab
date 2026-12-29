@@ -1,0 +1,456 @@
+import { expect, test, type Browser, type Page } from "@playwright/test";
+import { closeTour } from "./helpers";
+import { localSupabase } from "./local-supabase.mjs";
+import { seedNumberClass, type NumberClass } from "./number-seed";
+import { seed } from "./seed-data";
+import { withTriggersOff } from "./triggers-off.mjs";
+
+// Leaving a quiz locks the student out until a teacher lets them back in
+// (docs/assessments-design.md, decision 3). Each test has a class of its own:
+// "Molarity quiz", 2 questions, taken by Nia Student. Chromium: quizzes run
+// full screen.
+
+test.setTimeout(75_000);
+
+const QUIZ = "Molarity quiz";
+const SECRET = "Which unit is molarity measured in?";
+
+async function owner<T>(work: (s: { owner: (sql: string, params?: unknown[]) => Promise<Record<string, unknown>[]>; query: (sql: string, params?: unknown[]) => Promise<unknown> }) => Promise<T>): Promise<T> {
+  process.env.DATABASE_URL = localSupabase().dbUrl;
+  const { Session } = await import("../supabase/tests/lib/db.mjs");
+  const s = await Session.open("e2e-85-leaving");
+  try {
+    return (await work(s)) as T;
+  } finally {
+    await s.close();
+  }
+}
+/** Their time ends in `seconds` (the app only moves a deadline later, so its check is off for this). */
+const endsIn = (c: NumberClass, seconds: number) =>
+  owner((s) =>
+    withTriggersOff(s, ["assessment_attempts"], () =>
+      s.query("update public.assessment_attempts set started_at = now() - interval '1 hour', deadline_at = now() + make_interval(secs => $2) where assignment_id = $1", [c.periodQuizId, seconds]),
+    ),
+  );
+const kinds = (c: NumberClass) =>
+  owner(async (s) =>
+    (await s.owner("select kind, detail ->> 'reason' as reason from public.assessment_events where assignment_id = $1 and kind in ('left', 'returned', 'locked', 'let_in', 'resumed', 'reloaded') order by id", [c.periodQuizId])).map((r) =>
+      r.reason ? `${r.kind} ${r.reason}` : String(r.kind),
+    ),
+  );
+
+async function signIn(page: Page, email: string) {
+  await page.goto("/login");
+  await page.getByLabel("Email").fill(email);
+  await page.getByLabel("Password").fill(seed.password);
+  await page.locator('form button[type="submit"]').click();
+  await expect(page).not.toHaveURL(/\/login/);
+}
+
+/** Headless Chromium never hides a tab or loses the focus by itself: this says it does, as a browser would. */
+async function acts(page: Page) {
+  await page.addInitScript(() => {
+    const w = window as unknown as { __hidden: boolean; __blurred: boolean };
+    w.__hidden = false;
+    w.__blurred = false;
+    Object.defineProperty(document, "hidden", { configurable: true, get: () => w.__hidden });
+    Object.defineProperty(document, "visibilityState", { configurable: true, get: () => (w.__hidden ? "hidden" : "visible") });
+    document.hasFocus = () => !w.__hidden && !w.__blurred;
+  });
+}
+const otherTab = (page: Page) =>
+  page.evaluate(() => {
+    const w = window as unknown as { __hidden: boolean };
+    window.dispatchEvent(new Event("blur"));
+    w.__hidden = true;
+    document.dispatchEvent(new Event("visibilitychange"));
+  });
+const thisTab = (page: Page) =>
+  page.evaluate(() => {
+    const w = window as unknown as { __hidden: boolean };
+    w.__hidden = false;
+    document.dispatchEvent(new Event("visibilitychange"));
+    window.dispatchEvent(new Event("focus"));
+  });
+const popUp = (page: Page, open: boolean) =>
+  page.evaluate((o) => {
+    (window as unknown as { __blurred: boolean }).__blurred = o;
+    window.dispatchEvent(new Event(o ? "blur" : "focus"));
+  }, open);
+
+const main = (page: Page) => page.getByRole("main");
+const paper = (page: Page) => page.getByTestId("test-question");
+const locked = (page: Page) => page.getByTestId("test-locked");
+const letIn = (page: Page) => page.getByTestId("test-let-in");
+const slip = (page: Page) => page.getByTestId("test-slip");
+const choice = (page: Page, text: string) => paper(page).filter({ hasText: SECRET }).locator("label", { hasText: text }).getByRole("radio");
+const number = (page: Page) => paper(page).filter({ hasText: "0.500 mol of NaCl" }).getByRole("textbox").first();
+const fullscreenId = (page: Page) => page.evaluate(() => document.fullscreenElement?.getAttribute("data-testid") ?? null);
+
+async function begin(page: Page, label: string) {
+  const c = await seedNumberClass(`leave85-${label}`, { quiz: true });
+  await acts(page);
+  await signIn(page, c.studentEmail);
+  await page.goto(`/tests/${c.periodQuizId}`);
+  return c;
+}
+async function start(page: Page, label: string) {
+  const c = await begin(page, label);
+  await main(page).getByTestId("start-test").click();
+  await expect(paper(page).first()).toBeVisible();
+  return c;
+}
+async function teacher(browser: Browser, c: NumberClass, path: string) {
+  const context = await browser.newContext();
+  const page = await context.newPage();
+  await signIn(page, c.teacherEmail);
+  await page.goto(path);
+  await closeTour(page);
+  return page;
+}
+const liveView = (browser: Browser, c: NumberClass) => teacher(browser, c, `/classes/${c.courseId}/tests/${c.quizId}/live`);
+/** Nothing of the paper is left on the page, not even out of sight. */
+async function noQuestions(page: Page) {
+  await expect(paper(page)).toHaveCount(0);
+  expect(await page.evaluate(() => document.body.innerHTML)).not.toContain("molarity measured");
+}
+/** Pictures for comparing with the drawings, when asked for. */
+async function look(page: Page, name: string) {
+  if (process.env.LEAVING_SHOTS) await page.screenshot({ path: `${process.env.LEAVING_SHOTS}/${name}.png` });
+}
+
+test("1. another tab: the questions go, the clock runs on, and only the teacher's live view brings them back", async ({ page, browser }) => {
+  const c = await begin(page, "tab");
+  const rules = main(page).getByTestId("test-rules");
+  await expect(rules.getByTestId("lock-rule")).toHaveText(
+    "Stay on the quiz until you submit. If you switch tabs, open something else or close the page, the questions are hidden until your teacher lets you back in.",
+  );
+  await expect(rules).toContainText("Close other apps and silence notifications first.");
+  await expect(rules).not.toContainText("reported to your teacher");
+  await look(page, "start");
+  await main(page).getByTestId("start-test").click();
+  await choice(page, "mol/L").check();
+  await expect(main(page).getByTestId("save-status")).toContainText("Saved · 1 of");
+  // Typed in the last moment: it was before they left, so it counts.
+  await number(page).fill("0.250");
+
+  const tp = await liveView(browser, c);
+  await expect(tp.getByTestId("live-connection")).toHaveText("Live");
+  await otherTab(page);
+  await noQuestions(page);
+  await expect(locked(page).getByRole("heading")).toHaveText("You left the quiz");
+  await expect(locked(page)).toContainText("Please speak with your teacher. They need to let you back in before you can continue.");
+  await expect(page.getByTestId("locked-answers")).toHaveText("2 of 2");
+  const row = tp.getByTestId("live-row").filter({ hasText: "Nia Student" });
+  await expect(row).toContainText(/Away: switched tab/);
+  // Still away: nobody to let in yet.
+  await expect(tp.getByTestId("waiting-to-get-in")).toHaveCount(0);
+
+  await thisTab(page);
+  const box = tp.getByTestId("waiting-to-get-in");
+  await expect(box.getByRole("heading")).toHaveText("1 waiting to get back in");
+  await expect(box.getByTestId("waiting-student")).toContainText(/Switched tab for 0:\d\d\. Waiting 0:\d\d\. \d+:\d\d left\./);
+  await expect(row).toContainText("Waiting for you");
+  await expect(tp.getByTestId("live-toast")).toHaveCount(1);
+  await noQuestions(page);
+  const before = await page.getByTestId("locked-time").textContent();
+  await expect.poll(() => page.getByTestId("locked-time").textContent()).not.toBe(before);
+  await look(page, "locked");
+  await look(tp, "live");
+  // A phone's width (a window in full screen can't be made smaller).
+  await page.evaluate(() => document.exitFullscreen());
+  await page.setViewportSize({ width: 375, height: 700 });
+  if (process.env.LEAVING_SHOTS) await page.waitForTimeout(400);
+  await look(page, "locked-phone");
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await tp.setViewportSize({ width: 375, height: 800 });
+  await look(tp, "live-phone");
+  await expect(box.getByRole("button", { name: "Let Nia Student back in" })).toBeInViewport({ ratio: 1 });
+  expect(await tp.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await tp.setViewportSize({ width: 1280, height: 720 });
+  await page.setViewportSize({ width: 1280, height: 720 });
+
+  await box.getByRole("button", { name: "Let Nia Student back in" }).click();
+  await expect(box).toHaveCount(0);
+  await expect(letIn(page).getByRole("heading")).toHaveText("Your teacher let you back in");
+  await noQuestions(page);
+  await look(page, "let-in");
+  await expect(page.getByTestId("continue-test")).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(choice(page, "mol/L")).toBeChecked();
+  await expect(number(page)).toHaveValue("0.250");
+  await expect.poll(() => fullscreenId(page)).toBe("test-area");
+  await expect(tp.getByTestId("live-log")).toContainText("Nia Student was let back in by you");
+  await look(tp, "live-after");
+
+  // One departure is what they let in for: the next locks again.
+  await otherTab(page);
+  await noQuestions(page);
+  await thisTab(page);
+  await expect(box).toBeVisible();
+  await expect(row.getByTestId("live-departures")).toHaveText("2");
+  await tp.context().close();
+});
+
+test("2. a pop-up: 5 seconds to come back, once; the second time locks at once", async ({ page, browser }) => {
+  const c = await start(page, "slip");
+  await choice(page, "mol/L").check();
+  await popUp(page, true);
+  await expect(slip(page).getByRole("heading")).toHaveText("Come back to the quiz");
+  await expect(page.getByTestId("slip-count")).toHaveText(/^[345]$/);
+  await look(page, "slip");
+  await popUp(page, false);
+  await expect(slip(page)).toHaveCount(0);
+  await expect(choice(page, "mol/L")).toBeChecked();
+  await expect.poll(() => kinds(c)).toEqual(["left window_blur", "returned"]);
+  // It stays let in once the server would have closed it.
+  await page.waitForTimeout(6_000);
+  await expect(paper(page).first()).toBeVisible();
+
+  await popUp(page, true);
+  await expect(locked(page)).toBeVisible();
+  await expect(slip(page)).toHaveCount(0);
+  await noQuestions(page);
+  await popUp(page, false);
+
+  // Home says so too, and lets them in from there.
+  const tp = await teacher(browser, c, "/");
+  const box = tp.getByTestId("home-waiting");
+  await expect(box.getByRole("heading")).toHaveText(`${QUIZ}: 1 waiting to get back in`);
+  await expect(box.getByRole("link", { name: `Open the live view for ${QUIZ}` })).toBeVisible();
+  await look(tp, "home");
+  await box.getByRole("button", { name: "Let Nia Student back in" }).click();
+  await expect(box).toHaveCount(0);
+  await expect(letIn(page)).toBeVisible();
+  // Gone again before going on: locked again.
+  await otherTab(page);
+  await expect(locked(page)).toBeVisible();
+  await tp.context().close();
+});
+
+test("3. full screen closed: the button brings it back in time; when the count runs out, they wait for the teacher", async ({ page }) => {
+  const c = await start(page, "esc");
+  await page.evaluate(() => document.exitFullscreen());
+  await expect(page.getByTestId("slip-return")).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(slip(page)).toHaveCount(0);
+  await expect.poll(() => fullscreenId(page)).toBe("test-area");
+  await expect(paper(page).first()).toBeVisible();
+  await page.evaluate(() => document.exitFullscreen());
+  await expect(locked(page)).toBeVisible();
+  await expect.poll(() => kinds(c)).toEqual(["left fullscreen_exit", "returned", "left fullscreen_exit", "returned"]);
+});
+
+test("4. the count runs out: locked, one departure", async ({ page, browser }) => {
+  const c = await start(page, "count");
+  await page.evaluate(() => document.exitFullscreen());
+  await expect(slip(page)).toBeVisible();
+  await expect(locked(page)).toBeVisible({ timeout: 8_000 });
+  await noQuestions(page);
+  const tp = await liveView(browser, c);
+  await expect(tp.getByTestId("waiting-student")).toContainText("Left full screen for 0:0");
+  await expect(tp.getByTestId("live-row").getByTestId("live-departures")).toHaveText("1");
+  await tp.context().close();
+});
+
+test("5. closed and opened again, or on another device: no questions come with the page; a reload isn't leaving", async ({ page, browser }) => {
+  const c = await start(page, "again");
+  await choice(page, "mol/L").check();
+  await expect(main(page).getByTestId("save-status")).toContainText("Saved · 1 of");
+  await page.reload();
+  await main(page).getByTestId("enter-fullscreen").click();
+  await expect(choice(page, "mol/L")).toBeChecked();
+  await expect.poll(() => kinds(c)).toContain("reloaded");
+
+  // Another computer, while the first is still open: neither has the questions.
+  const other = await (await browser.newContext()).newPage();
+  await signIn(other, c.studentEmail);
+  const sent: string[] = [];
+  other.on("response", (r) => void r.text().then((t) => sent.push(t), () => {}));
+  await other.goto(`/tests/${c.periodQuizId}`);
+  await expect(locked(other)).toBeVisible();
+  await expect(other.getByTestId("locked-answers")).toHaveText("1 of 2");
+  await noQuestions(other);
+  await other.waitForTimeout(500);
+  expect(sent.length).toBeGreaterThan(3);
+  expect(sent.some((t) => t.includes("molarity measured"))).toBe(false);
+  await expect(locked(page)).toBeVisible();
+  await noQuestions(page);
+  // Reloading the blocked page is no way in.
+  await other.reload();
+  await expect(locked(other)).toBeVisible();
+  await other.context().close();
+});
+
+test("6. time runs out on the blocked page: the saved answers are handed in", async ({ page }) => {
+  const c = await start(page, "time");
+  await choice(page, "mol/L").check();
+  await expect(main(page).getByTestId("save-status")).toContainText("Saved · 1 of");
+  await endsIn(c, 14);
+  await page.reload();
+  await expect(main(page).getByTestId("enter-fullscreen")).toBeVisible();
+  await otherTab(page);
+  await thisTab(page);
+  await expect(locked(page)).toBeVisible();
+  await expect(main(page).getByTestId("test-done")).toContainText("Time's up: your answers were submitted", { timeout: 40_000 });
+  await expect(main(page).getByTestId("test-done")).toContainText("1");
+  const [{ status }] = await owner((s) => s.owner("select status from public.assessment_attempts where assignment_id = $1", [c.periodQuizId]));
+  expect(status).toBe("submitted_by_timer");
+});
+
+/** The Mac app, pretended: what the page asks is kept in __asked; __refuse is what it says instead of locking. */
+async function macApp(page: Page) {
+  await page.addInitScript(() => {
+    const w = window as unknown as Record<string, unknown>;
+    w.__asked = [];
+    w.__refuse = null;
+    w.webkit = {
+      messageHandlers: {
+        stemwiseLock: {
+          postMessage: async (ask: { type: string }) => {
+            (w.__asked as string[]).push(JSON.stringify(ask));
+            if (ask.type === "status") return { version: 1, locked: 0, secure: 0, departures: [{ id: "old", reason: "other_app", at: "2020-01-01T00:00:00Z" }] };
+            if (ask.type === "lock" && w.__refuse) return { ok: 0, code: "apps_open", message: w.__refuse };
+            return { ok: 1 };
+          },
+        },
+      },
+    };
+  });
+}
+const asked = (page: Page) => page.evaluate(() => (window as unknown as { __asked: string[] }).__asked);
+const refuse = (page: Page, why: string | null) => page.evaluate((x) => void ((window as unknown as { __refuse: string | null }).__refuse = x), why);
+const appSays = (page: Page, detail: object) => page.evaluate((d) => void window.dispatchEvent(new CustomEvent("stemwise-lock", { detail: d })), detail);
+
+test("7. in the Mac app: locked before the clock and again after Let back in; its reason is the one departure; unlocked at the end", async ({ page, browser }) => {
+  await macApp(page);
+  const c = await begin(page, "mac");
+  await refuse(page, "Close Safari first.");
+  await main(page).getByTestId("start-test").click();
+  await expect(main(page).getByRole("alert")).toHaveText("Close Safari first.");
+  await refuse(page, null);
+  await main(page).getByTestId("start-test").click();
+  await expect(paper(page).first()).toBeVisible();
+  expect(await fullscreenId(page)).toBeNull();
+  // One from another day isn't this quiz's.
+  await expect.poll(() => asked(page)).toContain('{"type":"reported","ids":["old"]}');
+
+  // The page's own blur comes first; the app's word replaces it.
+  await popUp(page, true);
+  await expect(slip(page)).toBeVisible();
+  await appSays(page, { type: "left", id: "d1", reason: "other_app", at: new Date().toISOString() });
+  await expect(locked(page)).toBeVisible();
+  await noQuestions(page);
+  await popUp(page, false);
+  await appSays(page, { type: "returned", seconds: 2 });
+  await expect.poll(() => asked(page)).toContain('{"type":"reported","ids":["d1"]}');
+
+  const tp = await liveView(browser, c);
+  await expect(tp.getByTestId("live-row").getByTestId("live-departures")).toHaveText("1");
+  await look(tp, "live-mac");
+  await tp.getByTestId("live-row").getByRole("button", { name: "Let Nia Student back in" }).click();
+  await refuse(page, "Close Safari first.");
+  await page.getByTestId("continue-test").click();
+  await expect(letIn(page).getByRole("alert")).toHaveText("Close Safari first.");
+  await noQuestions(page);
+  await refuse(page, null);
+  await page.getByTestId("continue-test").click();
+  await expect(paper(page).first()).toBeVisible();
+
+  // It didn't use up the one return.
+  await popUp(page, true);
+  await expect(slip(page)).toBeVisible();
+  await popUp(page, false);
+  await expect(paper(page).first()).toBeVisible();
+
+  expect(await asked(page)).not.toContain('{"type":"unlock"}');
+  await main(page).getByTestId("submit-test").click();
+  await page.getByRole("button", { name: "Submit now" }).click();
+  await expect(main(page).getByTestId("test-done")).toBeVisible();
+  await expect.poll(() => asked(page)).toContain('{"type":"unlock"}');
+  await tp.context().close();
+});
+
+test("8. in the Mac app, time runs out while they wait: the Mac is unlocked", async ({ page }) => {
+  await macApp(page);
+  const c = await start(page, "mactime");
+  await endsIn(c, 14);
+  await page.reload();
+  await expect(main(page).getByTestId("enter-fullscreen")).toBeVisible();
+  await appSays(page, { type: "left", id: "d2", reason: "lock_ended" });
+  await expect(locked(page)).toBeVisible();
+  await expect(main(page).getByTestId("test-done")).toBeVisible({ timeout: 40_000 });
+  await expect.poll(() => asked(page)).toContain('{"type":"unlock"}');
+});
+
+test("9. a teacher's pause isn't leaving; the teacher's preview shows the blocked page and goes on", async ({ page, browser }) => {
+  const c = await start(page, "pause");
+  const tp = await liveView(browser, c);
+  const row = tp.getByTestId("live-row").filter({ hasText: "Nia Student" });
+  await row.getByTestId("live-pause").click();
+  await expect(page.getByTestId("test-paused")).toBeVisible();
+  await popUp(page, true);
+  await popUp(page, false);
+  await row.getByTestId("live-resume").click();
+  await expect(page.getByTestId("test-paused")).toHaveCount(0);
+  await expect(paper(page).first()).toBeVisible();
+  expect(await kinds(c)).toEqual([]);
+
+  await acts(tp);
+  await tp.goto(`/classes/${c.courseId}/tests/${c.quizId}/preview`);
+  await expect(main(tp).getByTestId("lock-rule")).toBeVisible();
+  await main(tp).getByTestId("start-test").click();
+  await choice(tp, "g/mL").check();
+  await otherTab(tp);
+  await thisTab(tp);
+  await expect(locked(tp)).toContainText("This is only a preview.");
+  await look(tp, "preview-locked");
+  await locked(tp).getByRole("button", { name: "Go on with the preview" }).click();
+  await tp.getByTestId("continue-test").click();
+  await expect(choice(tp, "g/mL")).toBeChecked();
+  await tp.context().close();
+});
+
+test("10. two waiting: both let in with one press, from the live view popped out", async ({ page, browser }) => {
+  const c = await start(page, "both");
+  await otherTab(page);
+  await thisTab(page);
+  // A classmate, by the database: started, switched tab, came back.
+  process.env.DATABASE_URL = localSupabase().dbUrl;
+  const { Session } = await import("../supabase/tests/lib/db.mjs");
+  const { enrollStudent } = await import("../supabase/tests/lib/fixtures.mjs");
+  const s = await Session.open("e2e-85-both");
+  try {
+    const [{ code }] = await s.owner("select code from public.class_join_codes where class_id = $1", [c.periodId]);
+    const classmate = await enrollStudent(s, code);
+    await s.owner("update public.profiles set display_name = 'Leo Park' where id = $1", [classmate]);
+    const [{ a }] = await s.as(classmate, "select public.start_assessment_attempt($1) ->> 'attempt_id' as a", [c.periodQuizId]);
+    await s.as(classmate, "select public.record_assessment_event($1, 'left', now(), '{\"reason\": \"tab_hidden\"}')", [a]);
+    await s.as(classmate, "select public.record_assessment_event($1, 'returned', now(), '{}')", [a]);
+  } finally {
+    await s.close();
+  }
+
+  const context = await browser.newContext();
+  const tp = await context.newPage();
+  // A window of its own stands in for the picture-in-picture one, which a test can't reach.
+  await tp.addInitScript(() => {
+    Object.defineProperty(window, "documentPictureInPicture", { configurable: true, value: { requestWindow: async () => window.open("about:blank", "popout", "width=360,height=460") } });
+  });
+  await signIn(tp, c.teacherEmail);
+  await tp.goto(`/classes/${c.courseId}/tests/${c.quizId}/live`);
+  await closeTour(tp);
+  const opened = context.waitForEvent("page");
+  await tp.getByTestId("live-popout").click();
+  const small = await opened;
+  const box = small.getByTestId("waiting-to-get-in");
+  await expect(box.getByRole("heading")).toHaveText("2 waiting to get back in");
+  await look(small, "popout");
+  await look(tp, "live-two");
+  await box.getByRole("button", { name: "Let both back in" }).click();
+  await expect(box).toHaveCount(0);
+  await expect(tp.getByTestId("waiting-to-get-in")).toHaveCount(0);
+  await expect(letIn(page)).toBeVisible();
+  await expect(tp.getByTestId("live-log")).toContainText("Leo Park was let back in by you");
+  await context.close();
+});

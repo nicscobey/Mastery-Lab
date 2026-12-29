@@ -8,6 +8,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 import { createPortal } from "react-dom";
 import { secondaryButtonClass } from "@/app/ui/form-styles";
 import { LetTryAgain } from "@/app/ui/let-try-again";
+import { LetBackIn, WaitingBox } from "@/app/ui/waiting-to-get-in";
 import { LocalTime } from "@/app/ui/local-time";
 import { TestAlertsSetup } from "@/app/ui/test-alerts";
 import { createClient } from "@/lib/supabase/client";
@@ -43,6 +44,8 @@ import {
   shouldNotify,
   timeLeftMs,
   toLiveState,
+  waitingLine,
+  waitingStudents,
   withMessagesSince,
   type AlertedDeparture,
   type AttemptClock,
@@ -122,7 +125,7 @@ export function LiveView({
   const offsetRef = useRef(offset);
   const popoutRef = useRef<Window | null>(null);
   const soundRef = useRef(soundEnabled);
-  const pending = useRef(new Map<number, Pending>());
+  const pending = useRef(new Map<number | string, Pending>());
   const alerted = useRef(new Set<string>());
   const lostAsked = useRef(new Set<string>());
   const toastId = useRef(0);
@@ -251,8 +254,8 @@ export function LiveView({
     for (const [eventId, p] of pending.current) {
       if (t - p.heldSince >= EXCUSE_HOLD_MS) {
         pending.current.delete(eventId);
-        setState((s) => bump(s, p.studentId));
-        raise(`left:${eventId}`, p.studentId, "left", p.reason);
+        if (typeof eventId === "number") setState((s) => bump(s, p.studentId));
+        raise(typeof eventId === "number" ? `left:${eventId}` : eventId, p.studentId, "left", p.reason);
       }
     }
     const srv = t + offsetRef.current;
@@ -277,6 +280,14 @@ export function LiveView({
         check();
         return;
       }
+      // Opened again: held like a "left", since it may turn out to be a reload.
+      if (m.kind === "lock" && m.reason === "opened_again" && m.locked_at) {
+        const key = `opened:${m.attempt_id}:${m.locked_at}`;
+        if (!alerted.current.has(key) && !pending.current.has(key)) pending.current.set(key, { studentId: m.student_id, reason: "opened_again", heldSince: Date.now() });
+      }
+      if (m.kind === "lock" && !m.locked_at) {
+        for (const key of pending.current.keys()) if (typeof key === "string" && key.startsWith(`opened:${m.attempt_id}:`)) pending.current.delete(key);
+      }
       if (m.kind === "left" && m.event_id) {
         if (m.may_be_excused) {
           pending.current.set(m.event_id, { studentId: m.student_id, reason: m.reason ?? null, heldSince: Date.now() });
@@ -289,7 +300,7 @@ export function LiveView({
       if (m.kind === "connection_lost" && m.event_id) {
         raise(`lost:${m.event_id}`, m.student_id, "connection_lost", null);
       }
-      if (["started", "resumed", "reloaded", "answered", "submitted", "time_added", "paused", "unpaused"].includes(m.kind)) refreshSoon();
+      if (["started", "resumed", "reloaded", "answered", "submitted", "time_added", "paused", "unpaused", "lock"].includes(m.kind)) refreshSoon();
       check();
     },
     [check, raise, refreshSoon],
@@ -396,6 +407,18 @@ export function LiveView({
     [refreshSoon],
   );
 
+  // Let back in: off the list at once (the next refresh says the same).
+  const onLetIn = useCallback(
+    (attemptIds: string[]) => {
+      setState((s) => ({
+        ...s,
+        students: s.students.map((x) => (x.attemptId && attemptIds.includes(x.attemptId) ? { ...x, locked: null, away: null, lockAsOf: new Date(Date.now() + offsetRef.current).toISOString() } : x)),
+      }));
+      refreshSoon();
+    },
+    [refreshSoon],
+  );
+
   async function openPopout() {
     if (!window.documentPictureInPicture) return;
     const w = await window.documentPictureInPicture.requestWindow({ width: 360, height: 460 });
@@ -411,7 +434,19 @@ export function LiveView({
   const shown = period ? state.students.filter((s) => s.periodId === period) : state.students;
   const ordered = liveOrder(shown, serverNow);
   const counts = liveCounts(shown, serverNow);
-  const look = ordered.filter((s) => !s.isTest && lookOf(s, serverNow) !== null);
+  const waiting = waitingStudents(shown, serverNow);
+  const look = ordered.filter((s) => !s.isTest && lookOf(s, serverNow) !== null && lookOf(s, serverNow) !== "waiting");
+  const waitingBox = (
+    <WaitingBox
+      people={waiting.map((s) => ({
+        attemptId: s.attemptId!,
+        name: s.name,
+        period: live.length > 1 ? (periodLabels[s.periodId] ?? null) : null,
+        line: waitingLine({ reason: s.locked!.reason, from: s.locked!.from, back: s.locked!.back!, deadlineAt: s.deadlineAt, pausedAt: s.pausedAt }, kindWord, serverNow),
+      }))}
+      onLetIn={onLetIn}
+    />
+  );
   const multiplePeriods = live.length > 1;
   const events = period ? state.events.filter((e) => shown.some((s) => s.studentId === e.studentId)) : state.events;
 
@@ -479,9 +514,12 @@ export function LiveView({
         onClosed={() => void refresh()}
       />
 
+      {/* First of all: they can't go on without their teacher. */}
+      {waitingBox}
+
       <TestAlertsSetup variant="live" />
 
-      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_20rem]">
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_20rem]">
         <div className="space-y-6">
           <section
             className={`rounded-xl border p-5 ${look.length ? "border-red-200 bg-red-50" : "border-slate-200 bg-white"}`}
@@ -489,7 +527,7 @@ export function LiveView({
             data-testid="live-needs-look"
           >
             <h2 id="needs-look" className={`text-lg font-semibold ${look.length ? "text-red-900" : "text-slate-900"}`}>
-              {needsLookText(look.length)}
+              {needsLookText(look.length, waiting.length > 0)}
             </h2>
             {look.length > 0 && (
               <ul className="mt-3 space-y-2">
@@ -499,12 +537,13 @@ export function LiveView({
                       <span className="font-semibold text-slate-900">{s.name}</span>
                       {multiplePeriods && <span className="text-slate-500"> · {periodLabels[s.periodId]}</span>}
                       <span className="text-red-800"> · {liveStatusText(s, serverNow)}</span>
-                      {s.away && (
+                      {(s.locked ?? s.away) && (
                         <span className="text-slate-500">
                           {" "}
-                          since <LocalTime value={s.away.since} />
+                          since <LocalTime value={s.locked?.from ?? s.away!.since} />
                         </span>
                       )}
+                      {lookOf(s, serverNow) === "lost" && !s.locked && <span className="text-slate-500"> · Not locked out</span>}
                     </span>
                     {s.attemptId && (
                       <Link href={paperHref(s.attemptId)} className="font-medium text-brand-700 hover:text-brand-900">
@@ -549,6 +588,7 @@ export function LiveView({
                     paperHref={paperHref}
                     kindWord={kindWord}
                     onClock={applyClock}
+                    onLetIn={onLetIn}
                   />
                 ))}
               </tbody>
@@ -567,14 +607,14 @@ export function LiveView({
               {events.map((e) => (
                 <li
                   key={e.id}
-                  className={`px-5 py-2 ${e.excused ? "text-slate-400" : e.kind === "left" || e.kind === "connection_lost" ? "text-red-800" : "text-slate-700"}`}
+                  className={`px-5 py-2 ${e.excused ? "text-slate-400" : e.kind === "left" || e.kind === "locked" || e.kind === "connection_lost" ? "text-red-800" : "text-slate-700"}`}
                   data-testid="live-log-row"
                   data-excused={e.excused || undefined}
                 >
                   <span className="block text-xs text-slate-500">
                     <LocalTime value={e.at} />
                   </span>
-                  <span className="font-medium">{stateNameOf(state, e.studentId)}</span> {logText(e, kindWord)}
+                  <span className="font-medium">{stateNameOf(state, e.studentId)}</span> {logText(e, kindWord, state.me)}
                 </li>
               ))}
             </ol>
@@ -595,6 +635,8 @@ export function LiveView({
           <Popout
             title={state.test.title}
             look={look}
+            waiting={waitingBox}
+            waitingCount={waiting.length}
             serverNow={serverNow}
             lastAlerts={lastAlerts}
             periodLabels={multiplePeriods ? periodLabels : null}
@@ -622,6 +664,7 @@ function Row({
   paperHref,
   kindWord,
   onClock,
+  onLetIn,
 }: {
   s: LiveStudent;
   highlighted: boolean;
@@ -630,6 +673,7 @@ function Row({
   paperHref: (attemptId: string) => string;
   kindWord: string;
   onClock: (studentId: string, c: AttemptClock) => void;
+  onLetIn: (attemptIds: string[]) => void;
 }) {
   const look = s.isTest ? null : lookOf(s, serverNow);
   const left = timeLeftMs(s, serverNow);
@@ -664,6 +708,7 @@ function Row({
               View timeline
             </Link>
           )}
+          {s.locked?.back && s.attemptId && s.status === "in_progress" && <LetBackIn attemptIds={[s.attemptId]} name={s.name} onLetIn={onLetIn} small />}
           {s.codeLocked && <LetTryAgain periodTestId={s.periodTestId} studentId={s.studentId} name={s.name} />}
           {s.status === "in_progress" && s.attemptId && (
             <Controls attemptId={s.attemptId} studentId={s.studentId} name={s.name} paused={s.pausedAt !== null} kindWord={kindWord} onClock={onClock} />
@@ -784,12 +829,16 @@ function Controls({
 function Popout({
   title,
   look,
+  waiting,
+  waitingCount,
   serverNow,
   lastAlerts,
   periodLabels,
 }: {
   title: string;
   look: LiveStudent[];
+  waiting: React.ReactNode;
+  waitingCount: number;
   serverNow: number;
   lastAlerts: { id: number; text: string; at: number }[];
   periodLabels: Record<string, string> | null;
@@ -797,8 +846,9 @@ function Popout({
   return (
     <div className="space-y-3 p-4 text-sm">
       <p className="truncate font-semibold text-slate-900">Live: {title}</p>
+      {waiting}
       <p className={`rounded-lg px-3 py-2 text-base font-semibold ${look.length ? "bg-red-50 text-red-800" : "bg-slate-50 text-slate-700"}`}>
-        {needsLookText(look.length)}
+        {needsLookText(look.length, waitingCount > 0)}
       </p>
       {look.length > 0 && (
         <ul className="space-y-1">

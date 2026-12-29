@@ -24,12 +24,14 @@ import {
   clockOffset,
   doneHeading,
   formatClock,
+  isSlip,
   lateStartNote,
   paperCounts,
   releaseSentence,
   BEING_GRADED,
   savesFailing,
   sittingLeftMs,
+  SLIP_MS,
   submitConfirmText,
   timeWarning,
   type AttemptState,
@@ -45,7 +47,9 @@ import { countWords, isGraded, paperAsk, shortAnswers, writtenAsk } from "@/lib/
 import { checkPlaced, isPlaced, marksLine, type PlacedAsk, type PlacedGiven, type PlacedSpec } from "@/lib/placed-answers";
 import { BlanksText } from "@/app/ui/blanks-text";
 import { blanksPoints, checkBlanks, type BlankSpec } from "@/lib/blanks-answer";
-import { reachQuestion, startTestAttempt, testHeartbeat } from "@/lib/test-sitting-actions";
+import { openTestAttempt, reachQuestion, startTestAttempt, testHeartbeat } from "@/lib/test-sitting-actions";
+import { LetBackInPage, LockedOut, SlipCount } from "@/app/ui/test-lock";
+import { departureReported, inMacApp, lockMac, missedDepartures, readDeparture, unlockMac } from "@/lib/mac-app-lock";
 import { SignInAgain } from "@/app/ui/sign-in-again";
 import { useWho } from "@/app/ui/use-who";
 import { SIGNED_OUT } from "@/lib/db-errors";
@@ -64,8 +68,11 @@ import { answersLine, partPoints, rightLetters, SELECT_ALL, tickCounts } from "@
 // once on the attempt's private channel (the heartbeat is the backup): a
 // pause covers the paper and stops the clock, added time moves the deadline,
 // and Submit for student ends the sitting.
+// Where leaving locks (docs/assessments-design.md, decision 3), a student who
+// leaves loses the questions here at once and in the database for good, until
+// a teacher lets them back in; one 5-second return an attempt is the exception.
 
-type Phase = "rules" | "gate" | "paper" | "done";
+type Phase = "rules" | "opening" | "gate" | "paper" | "locked" | "let_in" | "done";
 type PreviewKey = string | string[] | NumberSpec | BlankSpec[] | PlacedSpec;
 type Preview = { keys: Record<string, PreviewKey>; minutes: number };
 
@@ -80,7 +87,8 @@ type EventKind =
   | "reference_closed"
   | "copy_blocked"
   | "page_modified"
-  | "fullscreen_unavailable";
+  | "fullscreen_unavailable"
+  | "not_back";
 
 /** Every 20 seconds while the paper is open, so the teacher's live view sees the student is still there. */
 const HEARTBEAT_MS = 20_000;
@@ -94,11 +102,23 @@ function sendEvent(attemptId: string, kind: EventKind, detail: Record<string, un
   }).catch(() => {});
 }
 
+/** For what locks a student out, or says they're back: sent until the server has it. "signed_out": only once they sign in again. */
+async function deliverEvent(attemptId: string, kind: EventKind, detail: Record<string, unknown>, onSignedOut: () => void) {
+  const body = JSON.stringify({ attemptId, kind, clientAt: new Date().toISOString(), detail });
+  for (;;) {
+    const r = await fetch("/api/test-events", { method: "POST", headers: { "content-type": "application/json" }, body, keepalive: true, redirect: "manual", signal: AbortSignal.timeout(20_000) }).catch(() => null);
+    // Had, or refused for good (the attempt is over).
+    if (r?.ok || r?.status === 400 || r?.status === 403) return;
+    if (r?.type === "opaqueredirect" || r?.status === 401) onSignedOut();
+    await new Promise((resolve) => setTimeout(resolve, 2000));
+  }
+}
+
 const LETTERS = CHOICE_LETTERS;
 
 export function TestTaker({
   periodTestId,
-  initial,
+  resume = null,
   rules,
   release,
   preview = null,
@@ -107,8 +127,8 @@ export function TestTaker({
   back = null,
 }: {
   periodTestId: string;
-  /** An attempt in progress (resume), or null to show the rules first. */
-  initial: AttemptState | null;
+  /** An attempt in progress, which this page opens; null: the rules first. */
+  resume?: { attemptId: string; title: string; kind: "quiz" | "test" } | null;
   /** The start page's rules, shown before the clock starts. */
   rules: React.ReactNode;
   release: "after_close" | "on_submit" | "manual";
@@ -123,16 +143,18 @@ export function TestTaker({
   const inBrowser = useInBrowser();
   const [code, setCode] = useState("");
   const codeRef = useRef<HTMLInputElement>(null);
-  const [state, setState] = useState<AttemptState | null>(initial);
-  const [phase, setPhase] = useState<Phase>(initial ? "gate" : "rules");
-  const [offset, setOffset] = useState(() => (initial ? clockOffset(initial.server_now, Date.now()) : 0));
+  const [state, setState] = useState<AttemptState | null>(null);
+  const [phase, setPhase] = useState<Phase>(resume ? "opening" : "rules");
+  // This page, for the server: the same attempt opened by any other is "opened again".
+  const [pageId] = useState(() => crypto.randomUUID());
+  const [offset, setOffset] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
   const [result, setResult] = useState<MyResult | null>(null);
   const [byTimer, setByTimer] = useState(false);
   // Questions whose last answer reached the server after the end.
   const [late, setLate] = useState<string[]>([]);
-  const [answers, setAnswers] = useState<Record<string, Answer>>(() => answersOf(initial));
+  const [answers, setAnswers] = useState<Record<string, Answer>>({});
 
   // What goes full screen: around the rules and the paper, so Start can open
   // it before the clock starts, and it stays open when the paper arrives.
@@ -142,12 +164,28 @@ export function TestTaker({
   const live = preview === null;
   const attemptId = state?.attempt_id ?? "";
 
-  function begin(next: AttemptState) {
+  const begin = useCallback((next: AttemptState, reopened = false) => {
     setState(next);
     setOffset(clockOffset(next.server_now, Date.now()));
     setAnswers(answersOf(next));
     if (next.status !== "in_progress") {
       setPhase("done");
+      return;
+    }
+    // The app's window is already full screen.
+    if (inMacApp()) setNoFullscreen(true);
+    if (next.locked_at) {
+      setPhase("locked");
+      return;
+    }
+    if (inMacApp()) {
+      // Started: it has locked. Opened again: it still has to.
+      setPhase(reopened ? "gate" : "paper");
+      return;
+    }
+    // A page that has just loaded can't go full screen by itself.
+    if (reopened) {
+      setPhase("gate");
       return;
     }
     // Straight to the first question. If they left full screen while it was
@@ -156,10 +194,29 @@ export function TestTaker({
     setNoFullscreen(without);
     if (without && live) void sendEvent(next.attempt_id, "fullscreen_unavailable", { userAgent: navigator.userAgent.slice(0, 200) });
     setPhase(without || document.fullscreenElement ? "paper" : "gate");
-  }
+  }, [live]);
 
-  /** Full screen first, then the clock: a browser that refuses costs no time. */
+  const attemptToOpen = resume?.attemptId;
+  const open = useCallback(async () => {
+    setError(null);
+    const r = await openTestAttempt(attemptToOpen!, pageId).catch(() => ({ ok: false as const, error: NO_ANSWER }));
+    if (r.ok) begin(r.value, true);
+    else setError(r.error);
+  }, [attemptToOpen, pageId, begin]);
+  const opened = useRef(false);
+  useEffect(() => {
+    if (phase !== "opening" || opened.current) return;
+    opened.current = true;
+    void open();
+  }, [phase, open]);
+
+  /** Full screen first, then the clock: a browser that refuses costs no time. In the Mac app, its lock first. */
   async function openFullscreen(): Promise<boolean> {
+    if (inMacApp()) {
+      const problem = live ? await lockMac() : null;
+      if (problem) setError(problem);
+      return problem === null;
+    }
     if (!document.fullscreenEnabled || document.fullscreenElement) return true;
     try {
       await areaRef.current!.requestFullscreen();
@@ -184,10 +241,11 @@ export function TestTaker({
       return;
     }
     startTransition(async () => {
-      const r = await startTestAttempt(periodTestId, needsCode ? code : null).catch(() => ({ ok: false as const, error: NO_ANSWER }));
+      const r = await startTestAttempt(periodTestId, needsCode ? code : null, pageId).catch(() => ({ ok: false as const, error: NO_ANSWER }));
       if (!r.ok) {
         // Not started: back out of full screen to read why.
         if (document.fullscreenElement) await document.exitFullscreen().catch(() => {});
+        void unlockMac();
         setError(r.error);
         // A wrong code (or a lockout): an empty box, ready for the next try.
         // Too soon after a wrong code: the code wasn't checked, so it stays.
@@ -247,12 +305,39 @@ export function TestTaker({
         </form>
       </div>
     );
+  } else if (phase === "opening") {
+    content = (
+      <div className="space-y-6" data-testid="test-opening">
+        <PageTop>
+          {back}
+          <h1 className="mt-1 page-title">{resume?.title}</h1>
+        </PageTop>
+        <div className="panel p-6">
+          {error ? (
+            <>
+              <p role="alert" className="text-sm text-red-700">
+                {error}
+              </p>
+              <button type="button" onClick={() => void open()} className={`${primaryButtonClass} mt-4`}>
+                Try again
+              </button>
+            </>
+          ) : (
+            <p role="status" className="text-slate-700">
+              Opening your {resume?.kind}…
+            </p>
+          )}
+        </div>
+      </div>
+    );
   } else content = (
     <Sitting
       key={attemptId}
       areaRef={areaRef}
       noFullscreen={noFullscreen}
       state={state!}
+      setState={setState}
+      pageId={pageId}
       offset={offset}
       phase={phase}
       setPhase={setPhase}
@@ -309,6 +394,8 @@ function Sitting({
   areaRef,
   noFullscreen,
   state,
+  setState,
+  pageId,
   offset,
   phase,
   setPhase,
@@ -330,6 +417,8 @@ function Sitting({
   /** Started without full screen, because this browser has none. */
   noFullscreen: boolean;
   state: AttemptState;
+  setState: React.Dispatch<React.SetStateAction<AttemptState | null>>;
+  pageId: string;
   offset: number;
   phase: Phase;
   setPhase: (p: Phase) => void;
@@ -384,16 +473,17 @@ function Sitting({
   const picking = useRef<ReturnType<typeof setTimeout> | null>(null);
   const quietRef = useRef(false);
   const [quiet, setQuiet] = useState(false);
-  const departRef = useRef<(reason: string) => void>(() => {});
+  const departRef = useRef<(reason: string, keepalive?: boolean, appId?: string) => void>(() => {});
   const [uploading, setUploading] = useState<ReadonlySet<string>>(new Set());
   const copyLogged = useRef(new Set<string>());
   const queue = useRef(new Map<string, Answer>());
   const typingTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  // Number questions (and whether they ask for a unit): they save as typed numbers.
-  const numberQuestions = useMemo(
-    () => new Map((state.paper ?? []).filter((q) => q.answer_type === "number").map((q) => [q.question_id, Boolean(q.asks_unit)])),
-    [state.paper],
-  );
+  // Number questions (and whether they ask for a unit): they save as typed
+  // numbers. Kept when the paper goes, for answers still on their way.
+  const numberQuestions = useRef(new Map<string, boolean>());
+  useEffect(() => {
+    for (const q of state.paper ?? []) if (q.answer_type === "number") numberQuestions.current.set(q.question_id, Boolean(q.asks_unit));
+  }, [state.paper]);
   const flushing = useRef<Promise<void> | null>(null);
   // The last save didn't get through: closing the page would lose what waits.
   const failing = useRef(false);
@@ -412,6 +502,35 @@ function Sitting({
   const [deadlineAt, setDeadlineAt] = useState(state.deadline_at);
   const [pausedAt, setPausedAt] = useState<string | null>(state.paused_at ?? null);
   const [clockOffsetMs, setClockOffsetMs] = useState(offset);
+  // Leaving locks. Turned on while they work, the server locks and this page follows.
+  const [lockOn, setLockOn] = useState(Boolean(state.lock_on_leave) || Boolean(state.locked_at));
+  const phaseRef = useRef(phase);
+  useEffect(() => {
+    phaseRef.current = phase;
+  }, [phase]);
+  /** The one 5-second return: when it ends, while it runs. */
+  const [slip, setSlip] = useState<number | null>(null);
+  const slipRef = useRef<{ reason: string; end: ReturnType<typeof setTimeout>; tell: ReturnType<typeof setTimeout> | null } | null>(null);
+  const slipUsed = useRef(Boolean(state.slip_used));
+  // Departures the server doesn't have yet: until it does, "not locked" from it is old news.
+  const untold = useRef(0);
+  const toldAt = useRef(0);
+  const lastReason = useRef("tab_hidden");
+  const pausedRef = useRef(false);
+  const onPageRef = useRef(false);
+  // The page is closing (or reloading): it hasn't come back, whatever it still manages to say.
+  const closingRef = useRef(false);
+  const lockOnRef = useRef(lockOn);
+  useEffect(() => {
+    lockOnRef.current = lockOn;
+  }, [lockOn]);
+  // Opened again after being let in: what was asked before then is old news too.
+  const openedAt = useRef(0);
+  // The questions' order, for "question 4 didn't save" once the paper is gone.
+  const [order, setOrder] = useState<string[]>([]);
+  if (order.length === 0 && paper.length > 0) setOrder(paper.map((q) => q.question_id));
+  const [letInBusy, setLetInBusy] = useState(false);
+  const [letInError, setLetInError] = useState<string | null>(null);
   // Ended by the teacher (Submit for student) or the timer while the page was
   // open: nothing left to save; show the result.
   // It ended with these still waiting: the last page says so.
@@ -425,12 +544,51 @@ function Sitting({
     tooLate([...queue.current.keys()]);
     queue.current.clear();
     setPausedAt(null);
+    phaseRef.current = "done";
     setPhase("done");
     if (document.fullscreenElement) void document.exitFullscreen().catch(() => {});
   }, [setPhase, tooLate]);
   useEffect(() => {
     unsupportedRef.current = unsupported;
   }, [unsupported]);
+
+  /** The questions go at once, from this page too. */
+  const lockHere = useCallback(() => {
+    if (phaseRef.current === "done") return;
+    if (slipRef.current) {
+      clearTimeout(slipRef.current.end);
+      if (slipRef.current.tell) clearTimeout(slipRef.current.tell);
+    }
+    slipRef.current = null;
+    phaseRef.current = "locked";
+    setLockOn(true);
+    setSlip(null);
+    setConfirming(false);
+    setNotice(false);
+    setAway(false);
+    setGrace(false);
+    quietRef.current = false;
+    setQuiet(false);
+    setLetInError(null);
+    setState((s) => s && { ...s, questions: s.paper?.length ?? s.questions, paper: null });
+    setPhase("locked");
+  }, [setPhase, setState]);
+  /** What the server says about the lock, as of `asked` (when this page asked, or heard). */
+  const heardLock = useCallback(
+    (lockedAt: string | null | undefined, status: string, asked: number) => {
+      if (status !== "in_progress") return;
+      const at = phaseRef.current;
+      if (lockedAt) {
+        if (at === "locked" || at === "done" || asked < openedAt.current) return;
+        awayRef.current = document.hidden || !document.hasFocus();
+        lockHere();
+      } else if (at === "locked" && untold.current === 0 && asked > toldAt.current) {
+        phaseRef.current = "let_in";
+        setPhase("let_in");
+      }
+    },
+    [lockHere, setPhase],
+  );
 
   const left = sittingLeftMs(deadlineAt, pausedAt, now, clockOffsetMs);
   const paused = pausedAt !== null;
@@ -451,14 +609,28 @@ function Sitting({
       return q.answer_type === "written" && given && "text" in given ? [{ number: i + 1, words: countWords(given.text), min: writtenAsk(q.ask).min }] : [];
     }),
   );
+  const beatNow = useRef<() => void>(() => {});
   const event = useCallback(
     (kind: EventKind, detail: Record<string, unknown> = {}, keepalive = false) => {
       if (!live) return;
+      if (lockOn && !keepalive && (kind === "left" || kind === "returned" || kind === "not_back")) {
+        // The teacher can't let in someone the server doesn't know has left.
+        untold.current += 1;
+        chainRef.current = chainRef.current
+          .then(() => deliverEvent(attemptId, kind, detail, () => setSignedOut((s) => s ?? "asking")))
+          .then(() => {
+            untold.current -= 1;
+            toldAt.current = Date.now();
+            if (typeof detail.app_id === "string") departureReported(detail.app_id);
+            if (untold.current === 0 && phaseRef.current === "locked") beatNow.current();
+          });
+        return;
+      }
       // A closing page can't wait its turn.
       if (keepalive) void sendEvent(attemptId, kind, detail, true);
       else chainRef.current = chainRef.current.then(() => sendEvent(attemptId, kind, detail));
     },
-    [live, attemptId],
+    [live, attemptId, lockOn],
   );
 
   // "Reference closed" waits until a full-screen exit that started around the
@@ -486,16 +658,20 @@ function Sitting({
       setClockOffsetMs(clockOffset(r.value.server_now, (sentAt + Date.now()) / 2));
       setDeadlineAt((d) => (Date.parse(r.value.deadline_at) > Date.parse(d) ? r.value.deadline_at : d));
       setPausedAt(r.value.paused_at ?? null);
+      heardLock(r.value.locked_at, r.value.status, sentAt);
       if (r.value.status !== "in_progress" && !submittedRef.current) endElsewhere();
     };
-    const t = setInterval(() => void beat(), HEARTBEAT_MS);
+    beatNow.current = () => void beat();
+    // Waiting to be let in: sooner, in case the live message doesn't arrive.
+    const t = setInterval(() => void beat(), phase === "locked" ? HEARTBEAT_MS / 4 : HEARTBEAT_MS);
     return () => clearInterval(t);
-  }, [live, phase, attemptId, endElsewhere]);
+  }, [live, phase, attemptId, endElsewhere, heardLock]);
 
   // The teacher's controls, at once: this attempt's private channel (only
   // this student may listen). The heartbeat above catches anything missed.
+  const over = phase === "done";
   useEffect(() => {
-    if (!live || phase === "done") return;
+    if (!live || over) return;
     const supabase = createClient();
     let channel: ReturnType<typeof supabase.channel> | null = null;
     let cancelled = false;
@@ -505,10 +681,11 @@ function Sitting({
       channel = supabase
         .channel(`attempt:${attemptId}`, { config: { private: true } })
         .on("broadcast", { event: "attempt" }, ({ payload }) => {
-          const p = payload as { status: string; deadline_at: string; paused_at: string | null; server_at: string };
+          const p = payload as { status: string; deadline_at: string; paused_at: string | null; locked_at?: string | null; server_at: string };
           setClockOffsetMs(clockOffset(p.server_at, Date.now()));
           setDeadlineAt((d) => (Date.parse(p.deadline_at) > Date.parse(d) ? p.deadline_at : d));
           setPausedAt(p.paused_at);
+          heardLock(p.locked_at, p.status, Date.now());
           if (p.status !== "in_progress" && !submittedRef.current) endElsewhere();
         })
         .subscribe();
@@ -517,7 +694,7 @@ function Sitting({
       cancelled = true;
       if (channel) void supabase.removeChannel(channel);
     };
-  }, [live, phase, attemptId, endElsewhere]);
+  }, [live, over, attemptId, endElsewhere, heardLock]);
 
   // The clock.
   useEffect(() => {
@@ -534,12 +711,12 @@ function Sitting({
       if (value.given !== undefined) return { ...about, do: "given", given: value.given };
       if (value.fills) return { ...about, do: "blanks", fills: value.fills };
       if (value.ticks) return { ...about, do: "choices", ticks: value.ticks };
-      const asked = numberQuestions.get(questionId);
+      const asked = numberQuestions.current.get(questionId);
       if (asked === undefined) return { ...about, do: "choice", choice: value.choice };
       const reading = value.typed ? readAnswer(value.typed, asked) : null;
       return { ...about, do: "number", typed: reading?.plain ?? null, unit: reading?.unit ?? null };
     },
-    [attemptId, numberQuestions],
+    [attemptId],
   );
   const flush = useCallback((): Promise<void> => {
     if (!live) return Promise.resolve();
@@ -556,6 +733,11 @@ function Sitting({
           if (!r.value.saved && r.value.status === "in_progress" && r.value.paused_at) {
             // Paused: keep the answer and send it after Resume.
             setPausedAt(r.value.paused_at);
+            break;
+          }
+          if (!r.value.saved && r.value.status === "in_progress" && r.value.locked_at) {
+            // Locked out: kept, and sent once they're let back in.
+            heardLock(r.value.locked_at, r.value.status, Date.now());
             break;
           }
           if (queue.current.get(questionId) === value) queue.current.delete(questionId);
@@ -584,12 +766,12 @@ function Sitting({
     })();
     flushing.current = run;
     return run;
-  }, [live, saveOf, tooLate]);
+  }, [live, saveOf, tooLate, heardLock]);
 
   // Resumed: send what waited.
   useEffect(() => {
-    if (!paused && queue.current.size > 0) void flush();
-  }, [paused, flush]);
+    if (!paused && phase !== "locked" && phase !== "let_in" && queue.current.size > 0) void flush();
+  }, [paused, phase, flush]);
 
   /** A typed blank changed (a dropdown alone saves at once). */
   function typedChange(questionId: string, before: string[], next: string[]) {
@@ -656,6 +838,7 @@ function Sitting({
       setSubmitError(null);
       if (!live) {
         setByTimer(timer);
+        phaseRef.current = "done";
         setPhase("done");
         setSubmitting(false);
         if (document.fullscreenElement) await document.exitFullscreen().catch(() => {});
@@ -689,22 +872,31 @@ function Sitting({
         await new Promise((resolve) => setTimeout(resolve, 3000));
         r = await sendSubmit(attemptId);
       }
+      // Locked out, only the clock can hand it in, and the server's may be a moment behind this one.
+      for (let n = 0; timer && phaseRef.current === "locked" && n < 10 && (!r.ok || r.value.status === "in_progress"); n++) {
+        await new Promise((resolve) => setTimeout(resolve, 1000));
+        r = await sendSubmit(attemptId);
+      }
+      if (timer && r.ok && r.value.status !== "in_progress") tooLate([...queue.current.keys()]);
       if (!r.ok || r.value.status === "in_progress") {
         // In progress still: the teacher paused it just now.
         submittedRef.current = false;
         setSubmitting(false);
         if (!r.ok && r.error === SIGNED_OUT) return setSignedOut("asking");
+        // Left as they submitted: they're locked out, and submit again once back.
+        if (r.ok && phaseRef.current !== "paper") return;
         setSubmitError(r.ok ? "Your teacher paused your test. You can submit after they resume it." : r.error);
         return;
       }
       setSignedOut(null);
       setResult(r.value);
       setByTimer(timer || r.value.status === "submitted_by_timer");
+      phaseRef.current = "done";
       setPhase("done");
       setSubmitting(false);
       if (document.fullscreenElement) await document.exitFullscreen().catch(() => {});
     },
-    [live, attemptId, flush, setPhase, setResult, setByTimer],
+    [live, attemptId, flush, setPhase, setResult, setByTimer, tooLate],
   );
 
   // Auto-submit at 0:00 (never while paused: the clock is stopped).
@@ -742,7 +934,7 @@ function Sitting({
   // Departures: leaving full screen, switching tabs or windows, closing the page.
   const watching = phase === "paper";
   useEffect(() => {
-    if (!watching) return;
+    if (!watching || lockOn) return;
     const depart = (reason: string, keepalive = false) => {
       // The browser's own window for choosing a file: they asked for it here.
       if (picking.current && reason !== "page_left") {
@@ -845,7 +1037,268 @@ function Sitting({
       embedFocus.dispose();
       setGrace(false);
     };
-  }, [watching, event, flushReferenceClosed, live, saveOf]);
+  }, [watching, lockOn, event, flushReferenceClosed, live, saveOf]);
+
+  // The same where leaving locks: from the moment the attempt is open until
+  // it's over, so also while they wait, to know whether they're on the page.
+  useEffect(() => {
+    if (!lockOn || phase === "done" || phase === "rules" || phase === "opening") return;
+    const needsFull = () => phaseRef.current === "paper" && !unsupportedRef.current;
+    const here = () => !document.hidden && document.hasFocus() && (!needsFull() || document.fullscreenElement !== null);
+    const endSlip = () => {
+      if (!slipRef.current) return;
+      clearTimeout(slipRef.current.end);
+      if (slipRef.current.tell) clearTimeout(slipRef.current.tell);
+      slipRef.current = null;
+      setSlip(null);
+    };
+    const depart = (why: string, keepalive = false, appId?: string) => {
+      if (phaseRef.current === "done") return;
+      // Not on screen at all: that was no pop-up.
+      const reason = isSlip(why) && document.hidden ? "tab_hidden" : why;
+      const detail = { reason, ...(appId ? { app_id: appId } : {}) };
+      // The browser's own window for choosing a file: they asked for it here.
+      if (picking.current && reason !== "page_left" && !appId) {
+        if (reason === "fullscreen_exit") {
+          quietRef.current = true;
+          setQuiet(true);
+          setAway(true);
+          setConfirming(false);
+        }
+        return;
+      }
+      if (phaseRef.current === "locked") {
+        if (awayRef.current && reason !== "page_left" && !appId) return;
+        // Something the app saw while they were already back doesn't send them away again.
+        if (!appId) awayRef.current = true;
+        event("left", detail, keepalive);
+        return;
+      }
+      // Their teacher's pause covers the questions: only closing the page counts.
+      if (pausedRef.current && reason !== "page_left") return;
+      if (slipRef.current) {
+        // Full screen closing and the window losing focus are one departure.
+        if (isSlip(reason) && !appId) return;
+        const untoldSlip = slipRef.current.tell !== null;
+        endSlip();
+        // Never sent: it was this departure from the start. And the app's word for it doesn't use up the one return.
+        if (untoldSlip || appId) slipUsed.current = false;
+      } else if (isSlip(reason) && !appId && !slipUsed.current) {
+        slipUsed.current = true;
+        awayRef.current = true;
+        lastReason.current = reason;
+        setConfirming(false);
+        setSlip(Date.now() + SLIP_MS);
+        slipRef.current = {
+          reason,
+          // A tab switch loses the focus first: a moment, to see which it was.
+          tell: setTimeout(() => {
+            if (slipRef.current) slipRef.current.tell = null;
+            event("left", { reason });
+          }, 150),
+          end: setTimeout(() => {
+            event("not_back");
+            lockHere();
+          }, SLIP_MS),
+        };
+        return;
+      }
+      awayRef.current = true;
+      // A page closing with an earlier departure still unsent didn't just reload.
+      event("left", untold.current > 0 && reason === "page_left" ? { reason: lastReason.current } : detail, keepalive);
+      lastReason.current = reason;
+      if (typingTimer.current) {
+        clearTimeout(typingTimer.current);
+        typingTimer.current = null;
+      }
+      if (queue.current.size > 0) void flush();
+      lockHere();
+    };
+    const comeBack = (shown = false) => {
+      if (closingRef.current) return;
+      if (quietRef.current) {
+        if (!here()) return;
+        quietRef.current = false;
+        setQuiet(false);
+        setAway(false);
+        return;
+      }
+      // Back in this tab, the browser may keep the keyboard in its own address bar.
+      if (!awayRef.current || !(here() || (shown && phaseRef.current === "locked"))) return;
+      awayRef.current = false;
+      if (slipRef.current) {
+        const { reason, tell } = slipRef.current;
+        endSlip();
+        // Back before it was even sent: it still counts as the one return.
+        if (tell !== null) event("left", { reason });
+      }
+      event("returned");
+    };
+    const onVisibility = () => (document.hidden ? depart("tab_hidden") : comeBack(true));
+    const embedFocus = createEmbedFocus({ onLeave: () => depart("window_blur"), onBack: () => comeBack() });
+    departRef.current = depart;
+    const onFocus = () => {
+      embedFocus.focused();
+      // Chosen, or cancelled. A moment more: full screen can end just after.
+      if (picking.current) {
+        clearTimeout(picking.current);
+        picking.current = setTimeout(() => (picking.current = null), 1500);
+      }
+      comeBack();
+    };
+    const onFullscreen = () => {
+      if (document.fullscreenElement) comeBack();
+      else if (needsFull()) depart("fullscreen_exit");
+    };
+    const onPageHide = () => {
+      closingRef.current = true;
+      if (live) for (const [id, value] of queue.current) void sendAnswer(saveOf(id, value), { keepalive: true });
+      depart("page_left", true);
+    };
+    const onBeforeUnload = (e: BeforeUnloadEvent) => {
+      if (live && failing.current && queue.current.size > 0) e.preventDefault();
+    };
+    const onApp = (e: Event) => {
+      const d = (e as CustomEvent<{ type?: string }>).detail;
+      if (d?.type === "returned") return comeBack();
+      const left = d?.type === "left" ? readDeparture(d) : null;
+      if (left) depart(left.reason, false, left.id);
+    };
+    // Kept by the browser and shown again (Back): still the same page.
+    const onPageShow = (e: PageTransitionEvent) => {
+      closingRef.current = false;
+      if (e.persisted) comeBack();
+    };
+    window.addEventListener("beforeunload", onBeforeUnload);
+    document.addEventListener("visibilitychange", onVisibility);
+    window.addEventListener("blur", embedFocus.blurred);
+    window.addEventListener("focus", onFocus);
+    document.addEventListener("fullscreenchange", onFullscreen);
+    window.addEventListener("pagehide", onPageHide);
+    window.addEventListener("pageshow", onPageShow);
+    window.addEventListener("stemwise-lock", onApp);
+    // The count ended with them on the page (only full screen was missing): they're already back.
+    if (phase === "locked") comeBack();
+    return () => {
+      window.removeEventListener("beforeunload", onBeforeUnload);
+      document.removeEventListener("visibilitychange", onVisibility);
+      window.removeEventListener("blur", embedFocus.blurred);
+      window.removeEventListener("focus", onFocus);
+      document.removeEventListener("fullscreenchange", onFullscreen);
+      window.removeEventListener("pagehide", onPageHide);
+      window.removeEventListener("pageshow", onPageShow);
+      window.removeEventListener("stemwise-lock", onApp);
+      embedFocus.dispose();
+    };
+  }, [lockOn, phase, event, live, saveOf, flush, lockHere]);
+
+  // Resumed after a pause: gone from the page counts from here; out of full screen, that comes first.
+  useEffect(() => {
+    pausedRef.current = paused;
+    if (paused || !lockOn || phaseRef.current !== "paper") return;
+    if (document.hidden) departRef.current("tab_hidden");
+    else if (!unsupportedRef.current && !document.fullscreenElement && !slipRef.current && !quietRef.current) {
+      phaseRef.current = "gate";
+      setPhase("gate");
+    }
+  }, [paused, lockOn, setPhase]);
+
+  // Gone to another page of the site (Back) without the browser closing this one.
+  useEffect(() => {
+    onPageRef.current = true;
+    return () => {
+      onPageRef.current = false;
+      setTimeout(() => {
+        if (onPageRef.current) return;
+        if (slipRef.current) {
+          clearTimeout(slipRef.current.end);
+          if (slipRef.current.tell) clearTimeout(slipRef.current.tell);
+        }
+        if (live && lockOnRef.current && phaseRef.current !== "done") void sendEvent(attemptId, "left", { reason: "page_left" }, true);
+      }, 0);
+    };
+  }, [live, attemptId]);
+
+  // In the Mac app: departures from this attempt that the page missed (it
+  // reloaded, or the Mac slept), and the Mac unlocked however the attempt ends.
+  const startedAt = state.started_at;
+  useEffect(() => {
+    if (!live || !inMacApp()) return;
+    void missedDepartures().then((all) => {
+      for (const d of all) {
+        if (lockOnRef.current && phaseRef.current !== "done" && !(d.at !== null && d.at < Date.parse(startedAt))) departRef.current(d.reason, false, d.id);
+        else departureReported(d.id);
+      }
+    });
+  }, [live, startedAt]);
+  useEffect(() => {
+    if (over && live) void unlockMac();
+  }, [over, live]);
+
+  // A screen that goes dark by itself hides the page, and that locks: ask the browser to keep it on.
+  useEffect(() => {
+    if (!lockOn || over || !live || !("wakeLock" in navigator)) return;
+    let held: WakeLockSentinel | null = null;
+    let gone = false;
+    const hold = async () => {
+      if (document.hidden) return;
+      const next = await navigator.wakeLock.request("screen").catch(() => null);
+      if (gone) void next?.release().catch(() => {});
+      else held = next;
+    };
+    void hold();
+    document.addEventListener("visibilitychange", hold);
+    return () => {
+      gone = true;
+      document.removeEventListener("visibilitychange", hold);
+      void held?.release().catch(() => {});
+    };
+  }, [lockOn, over, live]);
+
+  /** Let back in: full screen (or the Mac's lock) first, then the questions. */
+  async function continueTest() {
+    setLetInError(null);
+    setLetInBusy(true);
+    const problem = await intoTest();
+    if (problem) {
+      setLetInBusy(false);
+      return setLetInError(problem);
+    }
+    const r = live ? await openTestAttempt(attemptId, pageId).catch(() => ({ ok: false as const, error: NO_ANSWER })) : ({ ok: true, value: { ...state, paper: preview!.state.paper } } as const);
+    setLetInBusy(false);
+    // Left while it opened: locked again already.
+    if (phaseRef.current !== "let_in") return;
+    if (!r.ok) return setLetInError(r.error);
+    const next = r.value;
+    if (next.status !== "in_progress") return endElsewhere();
+    if (next.locked_at) return lockHere();
+    openedAt.current = Date.now();
+    slipUsed.current = Boolean(next.slip_used);
+    const size = next.paper?.length ?? 0;
+    const reached = Math.min(Math.max(1, next.furthest_position ?? 1, live ? 1 : furthest), Math.max(1, size));
+    setFurthest(reached);
+    setPosition((p) => (canGoBack ? Math.min(Math.max(1, p > 1 || furthest > 1 ? p : reached), Math.max(1, size)) : reached));
+    setState(next);
+    // What the server has, with anything still waiting to be sent.
+    if (live) setAnswers({ ...answersOf(next), ...Object.fromEntries(queue.current) });
+    const without = !document.fullscreenEnabled;
+    if (without) setUnsupported(true);
+    const ready = without || unsupportedRef.current || document.fullscreenElement !== null;
+    phaseRef.current = ready ? "paper" : "gate";
+    setPhase(phaseRef.current);
+  }
+
+  /** Full screen, or in the Mac app its lock. Null when that's done; otherwise what to say. */
+  async function intoTest(): Promise<string | null> {
+    if (inMacApp()) return live ? lockMac() : null;
+    if (unsupportedRef.current || !document.fullscreenEnabled || document.fullscreenElement) return null;
+    try {
+      await (areaRef.current ?? document.documentElement).requestFullscreen();
+      return null;
+    } catch {
+      return "Your browser didn't allow full screen. Try again, or use a different browser.";
+    }
+  }
 
   // Possible extension activity: elements the app didn't render.
   useEffect(() => {
@@ -873,6 +1326,14 @@ function Sitting({
   }, [watching, event]);
 
   async function enterFullscreen() {
+    if (inMacApp()) {
+      const problem = await intoTest();
+      if (problem) return setSubmitError(problem);
+      setSubmitError(null);
+      setUnsupported(true);
+      if (phaseRef.current === "gate") setPhase("paper");
+      return;
+    }
     if (!document.fullscreenEnabled) {
       setUnsupported(true);
       event("fullscreen_unavailable", { userAgent: navigator.userAgent.slice(0, 200) });
@@ -888,6 +1349,8 @@ function Sitting({
       }
     }
     setSubmitError(null);
+    // Left while it opened: locked.
+    if (lockOn && phaseRef.current !== "gate") return;
     awayRef.current = false;
     quietRef.current = false;
     setQuiet(false);
@@ -909,6 +1372,51 @@ function Sitting({
 
   const kindWord = state.kind === "test" ? "test" : "quiz";
 
+  const pausedCover = paused && phase !== "done" && (
+    <div
+      role="alertdialog"
+      aria-modal="true"
+      aria-labelledby="paused-title"
+      className="fixed inset-0 z-[120] flex items-center justify-center bg-navy p-4"
+      data-testid="test-paused"
+    >
+      <div className="pop-up max-w-md p-6 text-center">
+        <h2 id="paused-title" className="text-lg font-semibold text-slate-900">
+          Your teacher paused your {kindWord}
+        </h2>
+        <p className="mt-2 text-sm text-slate-600">
+          Your time is stopped at <span className="font-semibold tabular-nums text-slate-900">{formatClock(left)}</span>, and your
+          answers so far are saved. Stay on this page: the {kindWord} continues when your teacher resumes it.
+        </p>
+      </div>
+    </div>
+  );
+  const signInBox = signedOut === "asking" && <SignInAgain who={who} work={kindWord} clock={phase !== "done"} onSignedIn={() => setSignedOut(null)} onClose={() => setSignedOut("later")} />;
+
+  if (phase === "locked" || phase === "let_in") {
+    // Nothing else is drawn, so there's nothing underneath to look at.
+    const mine = Object.values(answers);
+    return (
+      <div data-focus-page="">
+        {phase === "locked" ? (
+          <LockedOut
+            title={state.title}
+            kindWord={kindWord}
+            answered={mine.length > 0 ? mine.filter(isAnswered).length : (state.answered ?? 0)}
+            questions={state.questions ?? 0}
+            left={left}
+            onPreviewBack={live ? undefined : () => setPhase("let_in")}
+          />
+        ) : (
+          <LetBackInPage title={state.title} kindWord={kindWord} left={left} busy={letInBusy} error={letInError} onContinue={() => void continueTest()} />
+        )}
+        {phase === "let_in" && slip !== null && !paused && <SlipCount title={state.title} kindWord={kindWord} until={slip} onReturn={() => void intoTest()} />}
+        {signInBox}
+        {pausedCover}
+      </div>
+    );
+  }
+
   return (
     <div
       className="select-none"
@@ -923,7 +1431,7 @@ function Sitting({
           <Done
             title={state.title}
             byTimer={byTimer}
-            late={paper.flatMap((q, i) => (late.includes(q.question_id) ? [i + 1] : []))}
+            late={order.flatMap((id, i) => (late.includes(id) ? [i + 1] : []))}
             status={result?.status ?? (state.status === "in_progress" ? null : state.status)}
             result={result}
             release={release}
@@ -1043,8 +1551,9 @@ function Sitting({
               <div className="panel p-6 text-center">
                 <h2 className="text-lg font-semibold text-slate-900">The {kindWord} opens in full screen</h2>
                 <p className="mx-auto mt-2 max-w-md text-sm text-slate-600">
-                  You&rsquo;ve already started, so the clock is running. Stay on this screen until you submit: leaving full
-                  screen, switching tabs or opening another window is reported to your teacher.
+                  {lockOn
+                    ? "You’ve already started, so the clock is running. If you leave, the questions are hidden until your teacher lets you back in."
+                    : "You’ve already started, so the clock is running. Stay on this screen until you submit: leaving full screen, switching tabs or opening another window is reported to your teacher."}
                 </p>
                 <button type="button" onClick={() => void enterFullscreen()} className={`${primaryButtonClass} mt-5`} data-testid="enter-fullscreen">
                   Enter full screen
@@ -1179,9 +1688,9 @@ function Sitting({
         )}
       </div>
 
-      {signedOut === "asking" && <SignInAgain who={who} work={kindWord} clock={phase !== "done"} onSignedIn={() => setSignedOut(null)} onClose={() => setSignedOut("later")} />}
+      {signInBox}
 
-      {confirming && phase === "paper" && !paused && !away && !grace && (
+      {confirming && phase === "paper" && !paused && !away && !grace && slip === null && (
         <SubmitConfirm
           text={uploading.size > 0 ? "A file is still uploading. Wait until it says Saved, then submit." : submitConfirmText(counts.unanswered, counts.flagged, short)}
           submitting={submitting || uploading.size > 0}
@@ -1193,25 +1702,9 @@ function Sitting({
         />
       )}
 
-      {paused && phase !== "done" && (
-        <div
-          role="alertdialog"
-          aria-modal="true"
-          aria-labelledby="paused-title"
-          className="fixed inset-0 z-[120] flex items-center justify-center bg-navy p-4"
-          data-testid="test-paused"
-        >
-          <div className="pop-up max-w-md p-6 text-center">
-            <h2 id="paused-title" className="text-lg font-semibold text-slate-900">
-              Your teacher paused your {kindWord}
-            </h2>
-            <p className="mt-2 text-sm text-slate-600">
-              Your time is stopped at <span className="font-semibold tabular-nums text-slate-900">{formatClock(left)}</span>, and your
-              answers so far are saved. Stay on this page: the {kindWord} continues when your teacher resumes it.
-            </p>
-          </div>
-        </div>
-      )}
+      {pausedCover}
+
+      {slip !== null && phase !== "done" && !paused && <SlipCount title={state.title} kindWord={kindWord} until={slip} onReturn={() => void intoTest()} />}
 
       {(away || grace) && phase === "paper" && !unsupported && !paused && (
         <div className="fixed inset-0 z-[110] flex items-center justify-center bg-navy p-4" data-testid="test-away">
@@ -1622,6 +2115,7 @@ export function TestRules({
   instructionsHtml,
   instructionsFiles,
   oneAtATime = null,
+  lockOnLeave = false,
   back = null,
   note = null,
 }: {
@@ -1644,6 +2138,8 @@ export function TestRules({
   instructionsFiles?: FileMap;
   /** One question at a time, and whether students can go back. */
   oneAtATime?: { allowBack: boolean } | null;
+  /** Leaving locks them out until the teacher lets them back in. */
+  lockOnLeave?: boolean;
   /** "← Unit 2", above the name. */
   back?: React.ReactNode;
   /** Which attempt this is, between the name and the rules. */
@@ -1668,6 +2164,12 @@ export function TestRules({
       {note}
       <div className="panel p-6">
       {instructionsHtml && <RichContent html={instructionsHtml} files={instructionsFiles} className="mb-4 text-slate-700" testId="test-instructions" />}
+      {lockOnLeave && (
+        <p className="mb-4 rounded-lg border border-late bg-amber-50 px-4 py-3.5 text-amber-900" data-testid="lock-rule">
+          <strong>Stay on the {kindWord} until you submit.</strong> If you switch tabs, open something else or close the page, the
+          questions are hidden until your teacher lets you back in.
+        </p>
+      )}
       <ul className="list-disc space-y-1.5 pl-5 text-slate-700">
         <li data-testid="test-minutes">
           You&rsquo;ll have {minutes} {minutes === 1 ? "minute" : "minutes"}
@@ -1681,13 +2183,17 @@ export function TestRules({
         )}
         <li>
           {sheets.length > 0
-            ? `Reference sheets you can open: ${sheets.map((id) => SHEETS.find((s) => s.id === id)?.title ?? id).join(", ")}.`
+            ? `Reference sheets you can open: ${sheets.map((id) => SHEETS.find((s) => s.id === id)?.title ?? id).join(", ")}.${lockOnLeave ? (sheets.length > 1 ? " Opening them isn’t leaving." : " Opening it isn’t leaving.") : ""}`
             : "No reference sheets are allowed."}
         </li>
-        <li>
-          Start opens the {kindWord} in full screen. Leaving full screen, switching tabs or opening another window is reported to
-          your teacher.
-        </li>
+        {lockOnLeave ? (
+          <li>Start opens the {kindWord} in full screen. Close other apps and silence notifications first.</li>
+        ) : (
+          <li>
+            Start opens the {kindWord} in full screen. Leaving full screen, switching tabs or opening another window is reported to
+            your teacher.
+          </li>
+        )}
         {oneAtATime && (
           <li className={oneAtATime.allowBack ? undefined : "font-medium text-amber-800"} data-testid="one-at-a-time-rule">
             {oneAtATime.allowBack
@@ -1695,7 +2201,10 @@ export function TestRules({
               : "You see one question at a time, and you can't go back to a question once you move on."}
           </li>
         )}
-        <li>Your answers save as you go. If your computer restarts, open the {kindWord} again to pick up where you left off.</li>
+        <li>
+          Your answers save as you go. If your computer restarts, open the {kindWord} again
+          {lockOnLeave ? ", then speak with your teacher to be let back in." : " to pick up where you left off."}
+        </li>
         <li>{releaseSentence(release)}</li>
       </ul>
       </div>

@@ -175,6 +175,35 @@ device shows exactly the same paper.
 
 ### 4.5 Leaving
 
+**Since Dec 28, 2026 (decision 3 changed): leaving locks the student out until
+a teacher lets them back in.** A switch per quiz or test, "Lock students out if
+they leave", on by default, also in a class's defaults.
+
+- **Locks at once:** another tab, the page closed or left, the attempt opened
+  again on any device (a reload that's back within 5 seconds isn't leaving);
+  in the Mac app also another app, the Mac asleep, another user, its lock ended.
+- **One 5-second return per attempt:** something else takes the keyboard while
+  the test is still on screen, or full screen closes. The questions are covered
+  meanwhile, with a count. The second time locks at once.
+- **Never leaving:** reference sheets, the calculator, choosing a file or photo,
+  a lost connection by itself, and anything during a teacher's pause except
+  closing the page.
+- **Locked out** is its own state on the attempt (`locked_at`), not a pause. The
+  database gives no questions and takes no answers, except ones saved just
+  before. The page removes the questions as it locks.
+- **The clock never stops.** At the deadline the saved answers are handed in.
+  Add time (§6.5) gives time back.
+- **Let back in:** anyone who may grade in the class, one student or everyone
+  waiting, from the live view, its pop-out or Home; only once the student is
+  back on the page. It covers that one departure.
+- **One departure, one alert, one count**, however many ways it's reported.
+- The Mac app: the page asks it to lock before the clock starts and again after
+  being let in, and to unlock however the attempt ends (`lib/mac-app-lock.ts`).
+  What the app says is never proof for the server.
+- Not in practice, homework, lessons or "Retake for practice".
+
+With the switch off, and before that date, leaving is only logged and alerts:
+
 The practice detector reports `left` (with its reason: `tab_hidden`,
 `window_blur`, `fullscreen_exit`, `page_left`) and, on return, `returned`
 with the seconds away. Unlike practice, **nothing is voided**. On return the
@@ -184,7 +213,9 @@ page needs full screen again ("Return to full screen to continue") and says:
 ### 4.6 Crashes and resuming
 
 Answers are saved per click, so a crash loses at most the click in flight.
-Coming back (same or another device, any time before the deadline):
+Coming back (same or another device, any time before the deadline), where leaving locks:
+the page says to speak with the teacher, who lets them back in (§4.5).
+Otherwise:
 **Resume** → full screen → `start_assessment_attempt` returns the same
 attempt with its paper, saved answers, flags and `deadline_at`. The page logs
 `resumed`, and the teacher sees the gap as a departure ("connection lost
@@ -227,6 +258,9 @@ screen during the sitting.
   - answered (`12 / 20`);
   - departures (count, red when > 0);
   - actions: **Add time**, **View timeline**.
+  - Above everything, in red: who is **waiting to get back in** (§4.5), how
+    they left, how long they've waited and their time left, with **Let back in**
+    for one and for all. The same box is in the pop-out and on Home.
   - Default sort: **"Needs a look" first** (Away, Connection lost,
     Paused), with a count at the top ("2 need a look"), then everyone else
     by name (decision 11).
@@ -578,7 +612,7 @@ Edge, keyboard-only included.
 |---|---|---|
 | 1 | Own tables, or reuse `assignments` / `practice_attempts`? | **Own tables**: approved (§3) |
 | 2 | How alerts reach the teacher | **Realtime Broadcast from a database trigger, 20-second polling as a backstop**: approved, with private channels restricted by a `realtime.messages` policy to the class's teacher (§5.3.1) |
-| 3 | What leaving does | **Log and alert only**: approved. "Lock until readmitted" stays a possible later setting |
+| 3 | What leaving does | **Changed Dec 28, 2026: locked out until a teacher lets them back in**, with one 5-second return per attempt; a switch per quiz or test, on by default (§4.5). Before: log and alert only |
 | 4 | Does the timer stop while a student is away? | **No**: approved, plus teacher **Add time** and **Pause student** for one student, in the teacher-controls phase (§6.5) |
 | 5 | Default result release | **After the window closes, score only; "show answers" off**: approved (§7.3) |
 | 6 | Accommodations | **Changed: a time multiplier (1.5×, 2×)**, standing per student per class, overridable per assignment (§8) |
