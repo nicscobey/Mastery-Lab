@@ -1,7 +1,9 @@
 import { expect, test, type Page } from "@playwright/test";
 import { seedClassOverview, type ClassOverview } from "./class-overview-seed";
 import { closeTour, settled } from "./helpers";
+import { localSupabase } from "./local-supabase.mjs";
 import { seed } from "./seed-data";
+import { withTriggersOff } from "./triggers-off.mjs";
 
 // The class's Overview (docs/class-overview-design.md): the teacher fills in
 // their contact details and a date for each period on their Overview tab; the
@@ -209,4 +211,37 @@ test("6. someone who isn't linked can't open any of it", async ({ page }) => {
     await page.goto(`/family/${c.student.id}/classes/${c.courseId}${path}`);
     await expect(page.getByRole("heading", { name: "This page could not be found" })).toBeVisible();
   }
+});
+
+test.describe("in California", () => {
+  test.use({ timezoneId: "America/Los_Angeles" });
+
+  // 8:30 PM there is already the next day in UTC, which the server and the database keep.
+  test("7. a quiz in the evening is on its own day for the student and the observer, not the next one", async ({ page }) => {
+    const there = (at: Date, options: Intl.DateTimeFormatOptions) => at.toLocaleString("en-US", { timeZone: "America/Los_Angeles", ...options });
+    const opens = new Date(Math.ceil((Date.now() + 48 * 3_600_000) / 3_600_000) * 3_600_000 + 30 * 60_000);
+    while (there(opens, { hour: "numeric", hour12: false }) !== "20") opens.setTime(opens.getTime() + 3_600_000);
+    const day = there(opens, { month: "short", day: "numeric" });
+    expect(day).not.toBe(short(opens.toISOString().slice(0, 10)));
+    process.env.DATABASE_URL = localSupabase().dbUrl;
+    const { Session } = await import("../supabase/tests/lib/db.mjs");
+    const s = await Session.open("e2e-88-evening-quiz");
+    try {
+      await withTriggersOff(s, ["assessment_assignments"], () =>
+        s.query("update public.assessment_assignments set opens_at = $2, closes_at = $2::timestamptz + interval '50 minutes' where class_id = $1", [c.period2, opens.toISOString()]),
+      );
+    } finally {
+      await s.close();
+    }
+
+    for (const [email, path] of [[c.student.email, `/classes/${c.courseId}`], [c.parent.email, `/family/${c.student.id}/classes/${c.courseId}`]]) {
+      await page.context().clearCookies();
+      await signIn(page, email);
+      await page.goto(path);
+      const quiz = page.getByTestId("key-dates").getByTestId("date-row").filter({ hasText: "Molar mass quiz" });
+      await expect(quiz.getByTestId("date-tile")).toContainText(there(opens, { weekday: "short" }));
+      await expect(quiz.getByTestId("date-tile")).toContainText(day);
+      await expect(quiz).toContainText("8:30 PM");
+    }
+  });
 });
