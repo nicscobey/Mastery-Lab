@@ -129,6 +129,9 @@ export function BuilderShell({
   const liveValue = { live: liveState.from === statuses ? liveState.value : null, setLive: (next: LiveSettings) => setLiveState({ from: statuses, value: next }) };
   const tabRefs = useRef<(HTMLButtonElement | null)[]>([]);
   const top = useRef<HTMLDivElement>(null);
+  const strip = useRef<HTMLDivElement>(null);
+  const under = useRef<HTMLDivElement>(null);
+  useClosedOff(strip, under);
 
   const go = (next: string, focus = false) => {
     setTab(next);
@@ -208,6 +211,7 @@ export function BuilderShell({
             </header>
 
             <div
+              ref={strip}
               role="tablist"
               aria-label={{ assessment: "Assessment", practice: "Practice", video: "Video", handin: "Hand-in" }[kind]}
               className="page-top step-tabs"
@@ -247,6 +251,7 @@ export function BuilderShell({
             </div>
 
             </div>
+            <div ref={under} />
 
             <WaitingTooLong ready={ready} className="mt-4" />
             <div className="mt-4">
@@ -297,6 +302,27 @@ export function BuilderShell({
       </SaveStatusProvider>
     </ToastProvider>
   );
+}
+
+/**
+ * Marks the tabs while the page is under them, for their look then (app/look.css). `under` is where the page starts:
+ * it's right below the tabs until they stay behind. Straight on the element, so scrolling draws nothing again.
+ */
+function useClosedOff(tabs: React.RefObject<HTMLElement | null>, under: React.RefObject<HTMLElement | null>) {
+  useEffect(() => {
+    const look = () => {
+      if (!tabs.current || !under.current) return;
+      const over = tabs.current.getBoundingClientRect().bottom - under.current.getBoundingClientRect().top > 1;
+      tabs.current.toggleAttribute("data-over-page", over);
+    };
+    look();
+    window.addEventListener("scroll", look, { passive: true });
+    window.addEventListener("resize", look);
+    return () => {
+      window.removeEventListener("scroll", look);
+      window.removeEventListener("resize", look);
+    };
+  }, [tabs, under]);
 }
 
 /** The name, typed in place; saves after a pause (never empty). */
