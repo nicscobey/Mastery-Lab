@@ -1,6 +1,6 @@
 # Signed out during a quiz, and a covered button (Dec 28, 2026)
 
-**Not live.** Branch `claude/live-site-fixes-9`, on `claude/live-site-fixes-8`. No migration,
+**Live since Dec 28, `6a6083b8`.** Branch `claude/live-site-fixes-9`, on `claude/live-site-fixes-8`. No migration,
 no scoring change.
 
 1. **A sign-in that ended during a quiz or test** (signed out everywhere, or simply over) looked

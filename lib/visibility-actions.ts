@@ -6,6 +6,7 @@ import { periodByPeriod } from "@/lib/assign-words";
 import { isUuid } from "@/lib/classes";
 import { RELOAD, TRY_AGAIN, explain, type DbError } from "@/lib/db-errors";
 import { getLab } from "@/lib/labs/registry";
+import { isNoteKind } from "@/lib/unit-notes";
 import { createClient } from "@/lib/supabase/server";
 
 // Show / hide from the Units list (docs/units-page-design.md §1, U1). Nothing
@@ -40,13 +41,13 @@ const out = { error: RELOAD };
 type Supabase = Awaited<ReturnType<typeof createClient>>;
 type Item = {
   id: string;
-  kind: "practice" | "lab" | "test" | "video" | "handin" | "resource" | "heading" | "text" | "link" | "file";
+  kind: "practice" | "lab" | "test" | "video" | "handin" | "resource" | "heading" | "text" | "link" | "file" | "notes";
   reviewId: string | null;
   assessmentId: string | null;
   videoId: string | null;
   handInId: string | null;
   resourceId: string | null;
-  /** A heading or text (U2), a link or a file (U3). */
+  /** A heading or text (U2), a link or a file (U3), or notes. */
   noteId: string | null;
   /** For a message about one of several. */
   title: string | null;
@@ -54,8 +55,8 @@ type Item = {
   uncategorized: boolean;
 };
 
-/** Shown by a flag, to the whole class, at once: resources, headings, text, links and files. */
-const flagged = (kind: Item["kind"]) => kind === "resource" || kind === "heading" || kind === "text" || kind === "link" || kind === "file";
+/** Shown by a flag, to the whole class, at once: resources, headings, text, links, files and notes. */
+const flagged = (kind: Item["kind"]) => kind === "resource" || isNoteKind(kind);
 
 async function setFlag(supabase: Supabase, item: Item, visible: boolean): Promise<string | null> {
   const { error } =

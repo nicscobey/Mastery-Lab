@@ -12,6 +12,7 @@ import { KindIcon } from "@/app/ui/kind-tag";
 import { LabPicker } from "@/app/ui/lab-picker";
 import { MaterialIcon } from "@/app/ui/material-icon";
 import { MenuLine, MenuWords } from "@/app/ui/menu";
+import { AddNotes } from "@/app/ui/notes-files";
 import { useToast } from "@/app/ui/toast";
 import { AddFileItem, AddLinkItem } from "@/app/ui/unit-links";
 import { addAssessment } from "@/lib/assessment-actions";
@@ -46,7 +47,7 @@ export type NewSetup = {
 };
 
 /** What's being added on this page, and to which unit (null = No unit). The rest open on a page of their own. */
-export type Adding = { what: "lesson" | "lab" | "video" | "file" | "link" | "unit"; unitId: string | null };
+export type Adding = { what: "lesson" | "lab" | "video" | "notes" | "file" | "link" | "unit"; unitId: string | null };
 
 const NONE = "none";
 
@@ -99,7 +100,8 @@ export function NewThingMenu({ setup, onAdd }: { setup: NewSetup; onAdd: (adding
           {here("lesson", <KindIcon kind="lesson" />, "Lesson", "teaches, practices and checks a topic")}
           {here("lab", <KindIcon kind="lab" />, "Lab", "from the STEMwise catalog")}
           {here("video", <KindIcon kind="video" />, "Video", "a YouTube, Vimeo or video link", "new-video")}
-          <NewResourceItem courseId={courseId} unitId={unitId} label="Resource" hint="notes, a study guide, a how-to" />
+          {here("notes", <KindIcon kind="notes" />, "Notes", "slides, a handout, an answer key, videos", "new-notes")}
+          <NewResourceItem courseId={courseId} unitId={unitId} label="Resource" hint="a study guide, a how-to" />
           {here("file", <KindIcon kind="file" />, "File", "a PDF, slides, a picture… students open")}
           {here("link", <KindIcon kind="link" />, "Link", "a web page, opened in a new tab")}
           <MenuLink icon={<MaterialIcon kind="skill" />} href={newSkillPath(courseId, unitId)} label="Skill" hint="with its questions" />
@@ -144,6 +146,7 @@ export function AddPanel({
     return <LabPicker key={key} {...spot} lessons={what === "lesson"} unitTitle={unitTitle} catalog={setup.catalog.filter((l) => isLesson(l.id) === (what === "lesson"))} subject={setup.subject} periods={setup.periods} gradeCategories={setup.gradeCategories} onAdded={added} />;
   }
   if (what === "video") return <AddVideoPanel key={key} {...spot} unitTitle={unitTitle} items={itemsIn(unitId)} />;
+  if (what === "notes") return <AddNotes key={key} {...spot} unitTitle={unitTitle} onAdded={added} />;
   return (
     <div className="panel overflow-hidden">
       <p className="px-5 pt-3 text-sm text-slate-600">

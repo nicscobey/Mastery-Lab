@@ -11,7 +11,7 @@ import { WayBack } from "@/app/ui/way";
 import { gradeText } from "@/lib/class-grade";
 import type { LookBack } from "@/lib/class-grade-data";
 import { things } from "@/lib/class-copy";
-import { classGradesPath, studentResourcePath } from "@/lib/paths";
+import { classGradesPath, studentNotesPath, studentResourcePath } from "@/lib/paths";
 import { formatSchoolYear } from "@/lib/school-year";
 import type { EndedClass, StudentAssignment, StudentCourse } from "@/lib/student-pages-data";
 import { unitGroups, type UnitGroup } from "@/lib/student-units";
@@ -103,11 +103,11 @@ function Unit({ g, back, open, teacher }: { g: UnitGroup; back: LookBack; open: 
         ) : n.kind === "text" ? (
           <RichContent html={n.html} level="short" className="text-sm" />
         ) : (
-          <Thing href={n.kind === "link" ? (n.url ?? "#") : unitFilePath(n.id)} title={n.title} detail={n.kind === "link" ? `Link · ${siteName(n.url ?? "")}` : "File"} away={n.kind === "link"} />
+          <Thing href={n.kind === "link" ? (n.url ?? "#") : n.kind === "notes" ? studentNotesPath(n.id) : unitFilePath(n.id)} title={n.title} detail={n.kind === "link" ? `Link · ${siteName(n.url ?? "")}` : n.kind === "notes" ? "Notes" : "File"} away={n.kind === "link"} />
         ),
     })),
   ].sort((x, y) => x.position - y.position);
-  const count = g.assignments.length + g.resources.length + g.notes.filter((n) => n.kind === "link" || n.kind === "file").length;
+  const count = g.assignments.length + g.resources.length + g.notes.filter((n) => n.kind !== "heading" && n.kind !== "text").length;
   return (
     <details open={open} className="group panel overflow-hidden" id={`unit-${g.id}`} data-testid="ended-unit">
       <summary className="unit-summary flex cursor-pointer flex-wrap items-center gap-x-3 gap-y-1 px-4 py-3">

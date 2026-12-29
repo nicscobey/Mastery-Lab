@@ -15,6 +15,12 @@ export function CloseIcon({ className = "size-5" }: { className?: string }) {
   );
 }
 
+/**
+ * `ref` for the box a pop-up opens in, instead of its close button. React's own
+ * autoFocus runs before the pop-up is open, so it does nothing there.
+ */
+export const openHere = (el: HTMLElement | null) => el?.setAttribute("autofocus", "");
+
 export function PopUp({
   title,
   onClose,

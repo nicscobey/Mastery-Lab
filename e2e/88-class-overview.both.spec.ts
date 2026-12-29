@@ -1,7 +1,9 @@
 import { expect, test, type Page } from "@playwright/test";
 import { seedClassOverview, type ClassOverview } from "./class-overview-seed";
 import { closeTour, settled } from "./helpers";
+import { localSupabase } from "./local-supabase.mjs";
 import { seed } from "./seed-data";
+import { withTriggersOff } from "./triggers-off.mjs";
 
 // The class's Overview (docs/class-overview-design.md): the teacher fills in
 // their contact details and a date for each period on their Overview tab; the
@@ -22,6 +24,17 @@ async function signIn(page: Page, email: string) {
   await page.locator('form button[type="submit"]').click();
   await expect(page).not.toHaveURL(/\/login/);
   await closeTour(page);
+}
+/** Period 2's quiz, or its lab, on another day. The app refuses some of these. */
+async function moveWork(table: "assessment_assignments" | "lab_assignments", set: string, to: Date) {
+  process.env.DATABASE_URL = localSupabase().dbUrl;
+  const { Session } = await import("../supabase/tests/lib/db.mjs");
+  const s = await Session.open("e2e-88-move-work");
+  try {
+    await withTriggersOff(s, [table], () => s.query(`update public.${table} set ${set} where class_id = $1`, [c.period2, to.toISOString()]));
+  } finally {
+    await s.close();
+  }
 }
 const short = (ymd: string) => new Date(`${ymd}T00:00:00Z`).toLocaleDateString("en-US", { timeZone: "UTC", month: "short", day: "numeric" });
 const noSideways = async (page: Page) =>
@@ -209,4 +222,89 @@ test("6. someone who isn't linked can't open any of it", async ({ page }) => {
     await page.goto(`/family/${c.student.id}/classes/${c.courseId}${path}`);
     await expect(page.getByRole("heading", { name: "This page could not be found" })).toBeVisible();
   }
+});
+
+test.describe("in California", () => {
+  test.use({ timezoneId: "America/Los_Angeles" });
+
+  // 8:30 PM there is already the next day in UTC, which the server and the database keep.
+  test("7. a quiz in the evening is on its own day for the student and the observer, not the next one", async ({ page }) => {
+    const there = (at: Date, options: Intl.DateTimeFormatOptions) => at.toLocaleString("en-US", { timeZone: "America/Los_Angeles", ...options });
+    const opens = new Date(Math.ceil((Date.now() + 48 * 3_600_000) / 3_600_000) * 3_600_000 + 30 * 60_000);
+    while (there(opens, { hour: "numeric", hour12: false }) !== "20") opens.setTime(opens.getTime() + 3_600_000);
+    const day = there(opens, { month: "short", day: "numeric" });
+    expect(day).not.toBe(short(opens.toISOString().slice(0, 10)));
+    await moveWork("assessment_assignments", "opens_at = $2, closes_at = $2::timestamptz + interval '50 minutes'", opens);
+
+    for (const [email, path] of [[c.student.email, `/classes/${c.courseId}`], [c.parent.email, `/family/${c.student.id}/classes/${c.courseId}`]]) {
+      await page.context().clearCookies();
+      await signIn(page, email);
+      await page.goto(path);
+      const quiz = page.getByTestId("key-dates").getByTestId("date-row").filter({ hasText: "Molar mass quiz" });
+      await expect(quiz.getByTestId("date-tile")).toContainText(there(opens, { weekday: "short" }));
+      await expect(quiz.getByTestId("date-tile")).toContainText(day);
+      await expect(quiz).toContainText("8:30 PM");
+    }
+  });
+});
+
+test.describe("the names in Key dates", () => {
+  const LAB = "Acid–base titration";
+  const inDays = (n: number) => new Date(Date.now() + n * 86_400_000);
+  const row = (page: Page, name: string) => page.getByTestId("key-dates").getByTestId("date-row").filter({ hasText: name });
+  /** Every name opens its own page; the teacher's own date has none. */
+  async function opens(page: Page) {
+    await expect(row(page, "Hydrogen demo")).toBeVisible();
+    await expect(row(page, "Hydrogen demo").getByRole("link")).toHaveCount(0);
+    await row(page, "Molar mass quiz").getByRole("link", { name: "Molar mass quiz" }).click();
+    await expect(page).toHaveURL(/\/tests\/[^/]+$/);
+    // Weeks before it opens: when that is, and nothing of what's on it.
+    await expect(page.getByTestId("test-not-open")).toContainText("This quiz opens");
+    await expect(page.getByTestId("test-not-open").getByRole("button")).toHaveCount(0);
+    await expect(page.getByRole("heading", { level: 1 }).filter({ visible: true })).toHaveText("Molar mass quiz");
+    await page.goBack();
+    await row(page, LAB).getByRole("link", { name: LAB }).click();
+    await expect(page).toHaveURL(/\/labs\/titration\?assignment=/);
+    await expect(page.getByTestId("lab-assignment-banner")).toBeVisible();
+    await page.goBack();
+  }
+
+  test("8. a student's open each one's page, on a phone too; an observer's are plain", async ({ page }) => {
+    await moveWork("assessment_assignments", "opens_at = $2, closes_at = $2::timestamptz + interval '1 hour'", inDays(20));
+    await signIn(page, c.student.email);
+    await page.goto(`/classes/${c.courseId}`);
+    await opens(page);
+
+    await page.setViewportSize({ width: 375, height: 800 });
+    const quiz = row(page, "Molar mass quiz").getByRole("link");
+    await expect(quiz).toHaveCSS("text-decoration-line", "underline");
+    await quiz.scrollIntoViewIfNeeded();
+    // A finger just above the word still opens it.
+    const at = (await quiz.boundingBox())!;
+    await page.mouse.click(at.x + 20, at.y - 9);
+    await expect(page.getByTestId("test-not-open")).toBeVisible();
+
+    // A lab that isn't open yet has no page that would say so.
+    await moveWork("lab_assignments", "opens_at = $2", inDays(5));
+    await page.goto(`/classes/${c.courseId}`);
+    await expect(row(page, LAB)).toBeVisible();
+    await expect(row(page, LAB).getByRole("link")).toHaveCount(0);
+    await moveWork("lab_assignments", "opens_at = $2", inDays(-1));
+
+    await page.context().clearCookies();
+    await signIn(page, c.parent.email);
+    await page.goto(`/family/${c.student.id}/classes/${c.courseId}`);
+    await expect(row(page, "Molar mass quiz")).toBeVisible();
+    await expect(page.getByTestId("key-dates").getByRole("link")).toHaveCount(0);
+  });
+
+  test("9. in student view they open too", async ({ page }) => {
+    await signIn(page, c.teacherEmail);
+    await page.goto(`/classes/${c.courseId}/overview`);
+    await closeTour(page);
+    await page.getByTestId("see-as-student").click();
+    await expect(page.getByTestId("student-view-bar")).toContainText("Period 2");
+    await page.goto(`/classes/${c.courseId}`);
+    await opens(page);
+  });
 });

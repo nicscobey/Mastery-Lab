@@ -2,7 +2,7 @@
 
 Nic, Dec 26, 2026: "build and deploy the library." This is the first version:
 a search page, a page for each lesson and lab, adding to a class, and
-recommendations. Practice (§6), short checks (§7) and test drafts (§8) came next.
+recommendations. Practice (§6), short checks (§7), test drafts (§8) and notes (§9) came next.
 
 ## 1. What it is
 
@@ -50,9 +50,18 @@ can't be added. `/labs/[labId]` stays: leaving a preview goes there.
   A message has "See it" and "Undo". Undo also removes a unit made for it.
 - Something already in a class isn't added twice from here, even by two pages in
   the same moment: `add_library_activity` looks for it while the class is locked.
+  When every class has it, the box's button says "Already in this class" (or "in all your classes").
   From Units ("Lab here") it can still go in again on purpose.
 - The database checks everything again. The rest uses `create_unit`,
   `remove_lab_activity` and `delete_unit_into`.
+
+**What's added, and what isn't** (Nic, Dec 28, 2026). A check always means "will be added".
+The list is headed "What to add", with "Checked items will be added. Unchecked items are left out.",
+and a count that follows the checks ("2 of 4 items will be added"). Each row says "Will be added" or
+"Won't be added", and one left out is also plain gray text, so color is never the only sign. The button
+names the number: "Add 2 items to 3 classes". What every picked class already has can't be checked. In a
+list, from a class, there's no room to choose, so the button says "Add with its practice". Any other
+list of things to add uses the same pieces and words: `app/ui/what-to-add.tsx`.
 
 ## 5. The way in from a class
 
@@ -76,7 +85,7 @@ same step.
 - **It becomes the class's own copy**: ordinary skills, questions and practice,
   hidden and not assigned. The teacher changes, turns off or adds to them, and
   picks the points and dates. A later change to the library doesn't reach it.
-- Adding a lesson has "Add its practice too", ticked. The practice goes right
+- Adding a lesson has "Its practice", ticked. The practice goes right
   after the lesson. It can also be added alone, from its own page.
 - `add_library_practice` does it all in one step, and only if the class doesn't
   have it. `undo_library_practice` takes it all out again, but not once it's
@@ -98,15 +107,15 @@ same step.
   question, and hidden until it's assigned. The class's other quiz settings apply.
   Its questions are only on it, so practice never shows them. Every student gets
   the same five.
-- Adding a lesson has "Add its check too", **not ticked**: not every class wants
+- Adding a lesson has "Its check", **not ticked**: not every class wants
   one. It goes last in the unit. It can also be added alone, from its own page.
 - `add_library_check` and `undo_library_check` work as practice's do: once in a
   class, and Undo refuses after any change or once it's assigned. When some of what
   was added goes and some stays, the message says which.
-- In search it's on its lesson ("comes with practice, and you can add a check"), and a result of
+- In search it's on its lesson ("comes with practice, and you can add notes and a check"), and a result of
   its own when "quiz", "check", "exit ticket", "assessment" or "formative" is typed or
   Checks is picked.
-- When practice, a check or a test is asked for and there's none on the topic, the
+- When notes, practice, a check or a test is asked for and there's none on the topic, the
   search says so and shows what else fits.
 
 ## 8. Test drafts
@@ -137,13 +146,35 @@ same step.
 - In search it's a result of its own, only when "test" or "exam" is typed or Tests is
   picked. It's recommended only to a class that has the lesson.
 
-## 9. Adding a lesson or lab to it
+## 9. Notes
+
+- Each lesson that has practice also has notes: slides to teach from, with a
+  handout and an answer key that make themselves (`docs/made-notes-design.md`). What
+  each is about is in `lib/library/lesson-notes.ts`. **The slides aren't in this
+  repository**, as for practice: they're in `private.library_notes`, loaded by a SQL
+  file kept with the project's own files.
+- Its page shows every slide with its answer and teaching notes, and the handout as
+  students get it.
+- **They become the class's own notes made here**, hidden from students, with nobody
+  given the answer key. The teacher can change, move, add and take out slides.
+- Adding a lesson has "Its notes", **not ticked**: a lesson already teaches a
+  student working alone, and many teachers have notes of their own. They go right
+  after the lesson. They can also be added alone, from their own page.
+- `add_library_notes` and `undo_library_notes` work as practice's do: once in a class,
+  and Undo refuses after any change, or once they're shown to students. Then they're
+  removed from the unit like any notes.
+- `unit_notes.library_id` says which ones they are. A copied class keeps it, so the
+  library knows they're there; the copy has its own slides.
+- In search they're on their lesson, and a result of their own when "notes", "slides",
+  "slideshow", "PowerPoint" or "handout" is typed or Notes is picked.
+
+## 10. Adding a lesson or lab to it
 
 One entry in `lib/library/notes.ts`: its part, topics, the words teachers use,
 and when to use it. `lib/test/library.test.ts` fails until it's there, and until it has a list of the
 ordinary words a teacher would type for it, each of which must find it.
 
-## 10. Later
+## 11. Later
 
 - Tests on a whole unit, and make-up versions.
 - A level for classes. Everything is high school for now, so no class has one

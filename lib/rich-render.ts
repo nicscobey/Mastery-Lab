@@ -7,6 +7,7 @@
 // Pure: no server or browser APIs (unit tests: lib/test/rich-render.test.ts).
 
 import { embedPageUrl, embedSandbox, embedSrc, PROVIDER_LABELS, type Aspect, type Embed } from "@/lib/embeds";
+import { drawingSrc, isNoteDrawing, NOTE_DRAWINGS } from "@/lib/note-drawings";
 import type { PictureMap } from "@/lib/question-pictures";
 import { sanitizeRich, type RichLevel } from "@/lib/rich-text-levels";
 
@@ -124,6 +125,8 @@ export type PictureOptions = {
   files?: FileMap;
   /** How a blank (K3) is drawn, by its number; a line to write on otherwise. */
   blank?: (n: number) => string;
+  /** How a line on notes' handout is drawn, by its place from 0 and its length in letters: a box to type in, or what was typed. */
+  fill?: (n: number, width: number) => string;
 };
 
 /** A blank where nothing fills it in: a line, and a slot a page can put a box or menu in. */
@@ -156,10 +159,17 @@ function drawPicture(id: string, o: PictureOptions): string {
   return `<button type="button" class="q-picture q-picture-open" style="${box}" aria-label="${alt} (open larger)" data-picture-open="" data-testid="question-picture">${img}</button>`;
 }
 
+/** A line on the handout to type in (app/ui/write-on-handout.tsx saves it). */
+export const fillBox = (n: number, width: number, value: string) =>
+  `<input type="text" class="fill-box" data-fill-box maxlength="200" autocomplete="off" aria-label="Blank ${n + 1}" style="width: ${width + 3}ch" value="${escapeAttr(value)}">`;
+/** What a student typed there, for paper. */
+export const fillTyped = (width: number, value: string) => `<span class="fill-line" style="min-width: ${width}ch">${escapeText(value)}</span>`;
+
 /** Sanitized HTML ready for the page: embeds as frames, math drawn, question pictures from their signed links. */
 export function renderRich(html: string | null | undefined, level: RichLevel, math?: MathRenderer, pictures?: PictureOptions): string {
   const safe = sanitizeRich(html, level);
   if (!safe) return "";
+  let fills = 0;
   return safe
     .replace(/<div data-picture="([0-9a-f-]{36})"><\/div>/g, (_, id: string) => drawPicture(id, pictures ?? {}))
     // Already escaped by the sanitizer, in a fixed order.
@@ -176,5 +186,14 @@ export function renderRich(html: string | null | undefined, level: RichLevel, ma
     })
     .replace(/<div data-math-block="([^"]*)"><\/div>/g, (_, tex: string) => drawMath(unescape(tex), true, math))
     .replace(/<span data-math="([^"]*)"><\/span>/g, (_, tex: string) => drawMath(unescape(tex), false, math))
+    // Notes' drawings: the picture, then its words around it (app/globals.css puts each in its place).
+    .replace(/<div data-note-drawing="([a-z-]+)">/g, (_, name: string) =>
+      isNoteDrawing(name) ? `<div class="drawing drawing-${name}">${NOTE_DRAWINGS[name].picture === false ? "" : `<img src="${drawingSrc(name)}" alt="${escapeAttr(NOTE_DRAWINGS[name].about)}">`}` : "<div>",
+    )
+    // Notes' words to fill in: a line to write on, or the word itself.
+    .replace(/<span data-fill="(\d+)"><\/span>/g, (_, n: string) =>
+      pictures?.fill ? pictures.fill(fills++, Number(n)) : `<span class="fill-line" style="width: ${n}ch"><span class="sr-only">blank</span></span>`,
+    )
+    .replace(/<span data-fill>/g, '<span class="fill-word">')
     .replace(/<span data-blank="(\d+)"><\/span>/g, (_, n: string) => (pictures?.blank ?? blankSlot)(Number(n)));
 }

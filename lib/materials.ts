@@ -5,7 +5,7 @@
 import type { ItemVisibility, UnitVisibility } from "@/lib/visibility";
 
 export type MaterialKind =
-  | "test" | "practice" | "handin" | "lesson" | "lab" | "video" | "resource" | "link" | "file" | "heading" | "text"
+  | "test" | "practice" | "handin" | "lesson" | "lab" | "video" | "resource" | "notes" | "link" | "file" | "heading" | "text"
   | "skill" | "question" | "rubric" | "news";
 
 /** What each is called, one of them. */
@@ -17,6 +17,7 @@ export const KIND_NAMES: Record<MaterialKind, string> = {
   lab: "Lab",
   video: "Video",
   resource: "Resource",
+  notes: "Notes",
   link: "Link",
   file: "File",
   heading: "Heading",
@@ -35,6 +36,7 @@ export const KIND_GROUPS = [
   { id: "lessons", label: "Lessons", kinds: ["lesson"] },
   { id: "labs", label: "Labs", kinds: ["lab"] },
   { id: "videos", label: "Videos", kinds: ["video"] },
+  { id: "notes", label: "Notes", kinds: ["notes"] },
   { id: "resources", label: "Resources", kinds: ["resource"] },
   { id: "links", label: "Links and files", kinds: ["link", "file"] },
   { id: "text", label: "Headings and text", kinds: ["heading", "text"] },
@@ -78,6 +80,8 @@ export type Material = {
   inside: string | null;
   /** A text's words with their formatting, to change them on the page. */
   html?: string;
+  /** Notes made in STEMwise. */
+  made?: true;
   /** What showing it to students takes; null for skills, questions, rubrics and news. */
   showing: { shownTo: string[]; visibility: ItemVisibility; immediate: boolean; flagged: boolean; blocked: { text: string; href: string; fix: string }[]; canvasDue: string | null } | null;
   canArchive: boolean;

@@ -3,6 +3,7 @@
 import { useId, useState } from "react";
 import { primaryButtonClass, secondaryButtonClass, smallSecondaryButtonClass } from "@/app/ui/form-styles";
 import { PopUp } from "@/app/ui/pop-up";
+import { WhatToAddRow } from "@/app/ui/what-to-add";
 import { LIST_CALLED, LIST_NAMES, listSays, type BoneList, type ListName } from "@/lib/labs/dissection/bones";
 import { idsOn, movedTo, plain, PLACES, sameList, sizeOf, sizeSays, ticked } from "@/lib/labs/dissection/choose-bones";
 
@@ -19,19 +20,7 @@ const ABOUT: Record<ListName, string> = {
 export function BoneListPicker({ value, onChange }: { value: BoneList; onChange: (list: BoneList) => void }) {
   const name = useId();
   const on = idsOn(value), size = sizeOf(value), changed = value.add.length + value.drop.length > 0;
-  const box = "flex min-h-9 items-start gap-3 py-1 pr-1";
-  const tick = (id: string, label: string, strong: boolean, note = "") => (
-    <label className={`${box} ${strong ? "" : "text-sm"}`}>
-      <input type="checkbox" className="mt-0.5 size-5 shrink-0" checked={on.has(id)} onChange={(e) => onChange(ticked(value, id, e.target.checked))} />
-      <span className="min-w-0">
-        <span className={on.has(id) ? `text-slate-900 ${strong ? "font-semibold" : ""}` : "text-slate-600"}>{label}</span>
-        {note}
-      </span>
-      <span className={`ml-auto shrink-0 text-sm ${on.has(id) ? "text-accent-700" : "text-slate-600"}`} aria-hidden>
-        {on.has(id) ? "On the list" : "Not on the list"}
-      </span>
-    </label>
-  );
+  const tick = (id: string, label: string, note = "") => <WhatToAddRow small name={label + note} says={["On the list", "Left out"]} on={on.has(id)} onChange={(to) => onChange(ticked(value, id, to))} />;
   return (
     <div data-testid="bone-list-picker">
       <fieldset>
@@ -72,11 +61,11 @@ export function BoneListPicker({ value, onChange }: { value: BoneList; onChange:
               <ul className="border-t border-slate-300 px-3 py-2">
                 {p.bones.map((b) => (
                   <li key={b.id}>
-                    {tick(b.id, b.name, true)}
+                    {tick(b.id, b.name)}
                     {b.parts.length > 0 && (
                       <ul className="pl-8 sm:columns-2">
                         {b.parts.map((x) => (
-                          <li key={x.id} className="break-inside-avoid">{tick(x.id, x.name, false, b.parts.some((y) => y.of === x.id) ? " (all of them as one name)" : "")}</li>
+                          <li key={x.id} className="break-inside-avoid">{tick(x.id, x.name, b.parts.some((y) => y.of === x.id) ? " (all of them as one name)" : "")}</li>
                         ))}
                       </ul>
                     )}

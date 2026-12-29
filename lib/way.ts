@@ -82,7 +82,7 @@ export function menuUnder(path: string, teacher: boolean): string | null {
   if (/^\/(needs-attention|needs-grading|coming-up|my-work|class-news|grades-over-time|attendance|conduct)(\/|$)/.test(path)) return "/";
   if (/^\/labs\/[^/]+\/attempts\//.test(path)) return "/classes";
   if (/^\/labs(\/|$)/.test(path)) return teacher ? "/library" : "/classes";
-  if (/^\/(assignments|attempts|tests|hand-ins|videos|resources|files)(\/|$)/.test(path)) return "/classes";
+  if (/^\/(assignments|attempts|tests|hand-ins|videos|resources|files|notes)(\/|$)/.test(path)) return "/classes";
   return null;
 }
 
@@ -106,7 +106,10 @@ const KINDS: [RegExp, string][] = [
   [/^\/(classes\/[^/]+\/)?tests\/[^/]+$/, "Assessment"],
   [/^\/(classes\/[^/]+\/)?hand-ins\/[^/]+$/, "Hand-in"],
   [/^\/(classes\/[^/]+\/)?videos\/[^/]+$/, "Video"],
+  [/^\/labs\/lesson-[^/]+$/, "Lesson"],
+  [/^\/labs\/[^/]+$/, "Lab"],
   [/^\/(classes\/[^/]+\/)?resources\/[^/]+$/, "Resource"],
+  [/^\/(classes\/[^/]+\/)?notes\/[^/]+$/, "Notes"],
   [/^\/files\/[^/]+$/, "File"],
   [/^\/classes\/[^/]+\/skills\/[^/]+$/, "Skill"],
   [/^\/classes\/[^/]+\/rubrics\/[^/]+$/, "Rubric"],
@@ -127,6 +130,10 @@ export function worthListing(path: string): boolean {
 
 /** The list with this page first, once. */
 export const withRecent = (list: Recent[], page: Recent): Recent[] => [page, ...list.filter((r) => pathOf(r.href) !== pathOf(page.href))].slice(0, RECENTS);
+
+/** The list without pages that are gone, or anything under them (a test's results). */
+export const withoutPages = (list: Recent[], gone: string[]): Recent[] =>
+  list.filter((r) => !gone.map(pathOf).some((path) => pathOf(r.href) === path || r.href.startsWith(`${path}/`)));
 
 /** "Student, Chemistry" under the page's name. */
 export const recentLine = (r: Recent) => [r.kind, r.className].filter(Boolean).join(", ");

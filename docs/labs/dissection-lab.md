@@ -82,7 +82,9 @@ nothing to choose. A class without one picks it there, once, and it becomes the
 class's list, saved before the lab is added. If someone else picked first,
 theirs stays: nothing is added, and the step shows their list. A teacher who
 can't change the class's settings sees the list but can't pick one. The step
-takes several classes at once, for the library.
+takes several classes at once, for the library: it says which list each checked class
+uses, and one pick covers the ones with none. From a class, the library's Add opens
+this box for a bone lab, though it asks nothing for other labs.
 
 **What follows the list.** Everything a class does with bones must read this one
 list, so nothing asks for a name the students weren't given:
@@ -93,7 +95,7 @@ list, so nothing asks for a name the students weren't given:
 | A teacher's Preview opened from the class | Follows it |
 | The unit's practice, notes, slides and test | Not made yet. Each must read the list when it's made |
 | Adding one lab with "+ Add lab" (Units, Materials) | Says which list it will use, or asks once |
-| Adding one lab from the library | Next: the same step (`app/ui/bone-list-step.tsx`) |
+| Adding one lab from the library, to one class or several | The same step, under "Where it goes" |
 | Adding a whole unit | Not built. It uses the same picker |
 
 On the server, read it with `classBones(courseId)` (`lib/labs/dissection/class-list.ts`,

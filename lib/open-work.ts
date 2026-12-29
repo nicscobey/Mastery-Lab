@@ -4,7 +4,7 @@
 // it after. The page is app/ui/save-changes.tsx; the database is migration
 // 20270411120000.
 
-export const OPEN_WORK_KINDS = ["test", "practice", "handin", "video", "resource", "syllabus"] as const;
+export const OPEN_WORK_KINDS = ["test", "practice", "handin", "video", "resource", "syllabus", "notes"] as const;
 export type OpenWorkKind = (typeof OPEN_WORK_KINDS)[number];
 
 /** What the work is called in a sentence. */
@@ -15,6 +15,7 @@ export const WORK_NOUN: Record<OpenWorkKind, string> = {
   video: "video",
   resource: "resource",
   syllabus: "syllabus",
+  notes: "notes",
 };
 
 /** One line of "See changes": what it was and is now, or only `now` for something new. */

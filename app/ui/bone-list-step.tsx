@@ -1,11 +1,12 @@
 "use client";
 
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { BoneListPicker, ListChangeNote } from "@/app/ui/bone-list-picker";
 import { primaryButtonClass, secondaryButtonClass, smallSecondaryButtonClass } from "@/app/ui/form-styles";
 import { PopUp } from "@/app/ui/pop-up";
 import { reach } from "@/app/ui/reach";
 import { useTransition } from "@/app/ui/use-transition";
+import type { LibraryBones } from "@/app/ui/library/bones";
 import { boneListsOf, type ClassList } from "@/lib/bone-list-actions";
 import { listSays, STANDARD, type BoneList } from "@/lib/labs/dissection/bones";
 import { sameList, sizeOf, sizeSays } from "@/lib/labs/dissection/choose-bones";
@@ -89,6 +90,24 @@ export function BoneListStep({ labId, classes, lists, again, value, onChange }: 
 
 /** Whether the lab can be added with what's picked. */
 export const stepReady = (labId: string, lists: Record<string, ClassList> | null | undefined, value: BoneList) => Boolean(lists) && (picksNow(lists).length === 0 || sizeOf(value, regionIdOf(labId)).bones > 0);
+
+/** The step for the classes checked in the library's Add. Says up when the lab can be added, and which classes pick `list` now. */
+export function LibraryBoneStep({ labId, classes, chosen, tries, onReady }: { labId: string; /** Every class it could go in: their lists are loaded once. */ classes: { id: string; name: string }[]; /** The checked ones' ids, with spaces between. */ chosen: string; /** Counts up to load the lists again. */ tries: number; onReady: (now: LibraryBones) => void }) {
+  const { lists: all, again } = useClassLists(classes.map((c) => c.id));
+  const [draft, setDraft] = useState<BoneList>(STANDARD);
+  const seen = useRef(tries);
+  useEffect(() => {
+    if (seen.current === tries) return;
+    seen.current = tries;
+    again();
+  });
+  const lists = useMemo(() => all && Object.fromEntries(Object.entries(all).filter(([id]) => chosen.split(" ").includes(id))), [all, chosen]);
+  useEffect(() => {
+    const picks = picksNow(lists), one = chosen.includes(" ") ? null : picks.length ? draft : lists?.[chosen]?.list;
+    onReady({ ready: stepReady(labId, lists, draft), picks, list: draft, uses: one ? listSays(one).split(",")[0] : null });
+  }, [labId, lists, draft, chosen, onReady]);
+  return <BoneListStep labId={labId} classes={classes.filter((c) => chosen.split(" ").includes(c.id))} lists={lists} again={again} value={draft} onChange={setDraft} />;
+}
 
 /** The step by itself, for "+ Add lab": one lab, one class. */
 export function AddBoneLab({ labId, labName, courseId, about, onAdd, onClose }: { labId: string; labName: string; courseId: string; /** Where it goes, and whether it's assigned. */ about: ReactNode; /** With the list picked now, if there was none. Answers what went wrong. */ onAdd: (list: BoneList | null) => Promise<string | null>; onClose: () => void }) {

@@ -19,15 +19,18 @@ import { useEffect, useId, useRef, useState } from "react";
 import {
   Alignment,
   Box,
+  DrawingNode,
   Collapsible,
   CollapsibleSummary,
   Column,
   Columns,
   EmbedNode,
+  FillMark,
   HighlightMark,
   MathBlock,
   MathInline,
   TextColorMark,
+  toggleFill,
   type BoxKind,
   type HighlightColor,
   type TextColor,
@@ -127,7 +130,7 @@ function extensionsFor(level: RichLevel, placeholder: string | undefined, questi
   ];
   if (level === "question") return question;
   // Files stored in STEMwise (R2): always known at Full, so saved ones survive opening the editor.
-  return [...question, Columns, Column, Collapsible, CollapsibleSummary, FilePictureNode, FileCardNode];
+  return [...question, FillMark, DrawingNode, Columns, Column, Collapsible, CollapsibleSummary, FilePictureNode, FileCardNode];
 }
 
 const NOT_READY = {
@@ -141,6 +144,7 @@ const NOT_READY = {
   ordered: false,
   task: false,
   link: false,
+  fill: false,
   table: false,
   block: "p",
   quote: false,
@@ -259,6 +263,7 @@ export function FullEditor({
   editorRef,
   files,
   onBlanks,
+  fills = false,
 }: {
   label: string;
   /** The starting HTML; later changes from the parent are not applied (a new `key` starts over). */
@@ -285,6 +290,8 @@ export function FullEditor({
   files?: FileUploads;
   /** Question text that can hold blanks (K3): the blanks' keys, in order, as they change. */
   onBlanks?: (keys: string[]) => void;
+  /** Notes made here: "Make a blank", for words students fill in. */
+  fills?: boolean;
 }) {
   const id = useId();
   const [panel, setPanel] = useState<Panel>(null);
@@ -500,6 +507,7 @@ export function FullEditor({
             name={`${label}: formatting`}
             onPicture={choosePicture}
             onFile={chooseFile}
+            fills={fills}
           />
         </div>
         {editor && panel ? (
@@ -632,6 +640,7 @@ function Toolbar({
   name,
   onPicture,
   onFile,
+  fills = false,
 }: {
   editor: Editor | null;
   level: RichLevel;
@@ -644,6 +653,7 @@ function Toolbar({
   onPicture?: () => void;
   /** Full level with uploads (R2): "File" attaches a file. */
   onFile?: () => void;
+  fills?: boolean;
 }) {
   // Before the page wakes up the same toolbar is drawn, switched off, so
   // nothing below it moves when the editor arrives.
@@ -664,6 +674,7 @@ function Toolbar({
               ordered: e.isActive("orderedList"),
               task: e.isActive("taskList"),
               link: e.isActive("link"),
+              fill: fills && e.isActive("fill"),
               table: e.isActive("table"),
               block: e.isActive("heading", { level: 2 })
                 ? "h2"
@@ -698,6 +709,13 @@ function Toolbar({
         disabled={!maybe}
         className="flex flex-wrap items-center gap-0.5"
       >
+        {fills ? (
+          <ToolButton label="Make a blank" shortcut="Ctrl+Alt+B" active={state.fill} onClick={() => toggleFill(editor)}>
+            <span className="font-semibold">
+              <u aria-hidden="true">{"\u2002\u2002\u2002"}</u> Make a blank
+            </span>
+          </ToolButton>
+        ) : null}
         {rich ? (
           <>
             <label className="sr-only" htmlFor={`${labelId}-style`}>

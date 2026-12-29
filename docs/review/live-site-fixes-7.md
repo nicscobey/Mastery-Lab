@@ -1,6 +1,6 @@
 # A message that moved the page, and two library leftovers (Dec 27, 2026)
 
-**Not live.** Branch `claude/live-site-fixes-7`, on main (8ff8c112). No migration, no
+**Live since Dec 28, `6a6083b8`.** Branch `claude/live-site-fixes-7`, on main (8ff8c112). No migration, no
 scoring change.
 
 1. **See as a student, when it can't open.** Its reason was written beside the button, on one

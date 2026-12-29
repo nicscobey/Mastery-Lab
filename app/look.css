@@ -440,8 +440,10 @@
 .class-strip {
   position: relative;
   z-index: 26; /* its list opens over the page's top */
-  min-height: 3.25rem;
-  padding-top: 0.4375rem;
+  /* The tabs reach the line at the bottom, and the open one covers it: this is their height and the space above. */
+  --tab: 44px;
+  min-height: calc(var(--tab) + 0.625rem);
+  padding-top: 0.625rem;
   color: var(--color-navy);
   background: var(--color-weekgray);
   /* Edge to edge, also from inside a page's column. */
@@ -454,10 +456,9 @@
   flex: 0 1 auto;
   min-width: 6rem;
   max-width: 17rem;
-  padding: 0.5rem 0 0.625rem;
   overflow: hidden;
   font-size: 1.0625rem;
-  line-height: 1.5rem;
+  line-height: var(--tab);
   font-weight: 700;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -469,11 +470,12 @@
 @media (max-width: 1023px) {
   .class-strip {
     min-height: 3.625rem;
-    padding-bottom: 0.4375rem;
+    padding-block: 0.4375rem;
   }
   .class-strip-name {
     max-width: none;
     padding: 0.625rem 0;
+    line-height: 1.5rem;
     align-self: center;
   }
 }
@@ -610,6 +612,24 @@
 }
 .step-tab:is([aria-current], [aria-selected="true"]) .step-name {
   font-weight: 700;
+}
+/* In a class's strip the open tab goes two pixels past the line: at some zooms (90%) the two round apart, and a faint
+   line showed under it. The room is for those pixels, since the tabs cut off what's outside them. */
+.class-strip .page-tabs {
+  margin-bottom: -2px;
+  padding-bottom: 2px;
+}
+.class-strip .page-tab[aria-current] {
+  position: relative;
+}
+.class-strip .page-tab[aria-current]::after {
+  content: "";
+  position: absolute;
+  right: 0;
+  bottom: -3px;
+  left: 0;
+  height: 6px;
+  background: #fff;
 }
 /* A few tabs share a phone's width, so all of them show. */
 @media (max-width: 639px) {
@@ -2123,6 +2143,9 @@ p[class*="rounded"]:is([class*="bg-amber-50"], [class*="bg-red-50"]):not(.messag
 /* With a mouse: tabs, rows, buttons and boxes close together. On a touch screen they stay 44px high, to be easy
    to tap. */
 @media (min-width: 1024px) and (pointer: fine) {
+  .class-strip {
+    --tab: 38px;
+  }
   .page-tabs {
     gap: 4px;
   }
@@ -2297,7 +2320,13 @@ body:not(:has([data-focus-page])) {
 }
 @media (min-width: 1024px) and (min-height: 501px) {
   .editor-top:has(.editor-back) {
-    top: -2rem;
+    top: -3rem;
+  }
+}
+/* With a finger, the Unit box beside the way back is taller. */
+@media (min-width: 1024px) and (min-height: 501px) and (pointer: coarse) {
+  .editor-top:has(.editor-back) {
+    top: -3.75rem;
   }
 }
 @media (max-width: 1023px) {
@@ -2308,6 +2337,40 @@ body:not(:has([data-focus-page])) {
     position: sticky;
     top: 0;
     z-index: 26;
+  }
+}
+/* Once the page has gone under them (app/ui/builder-shell.tsx says when), the tabs are closed off: each a whole
+   box, then a little white, a line and a soft shadow. All of it is drawn outside their box, so nothing moves. */
+.editor-top > [data-over-page] {
+  --top-line: #fff;
+}
+.editor-top > [data-over-page]::before,
+.editor-top > [data-over-page]::after {
+  content: "";
+  position: absolute;
+  top: 100%;
+  right: -100vw;
+  left: -100vw;
+  pointer-events: none;
+}
+.editor-top > [data-over-page]::before {
+  height: 8px;
+  border-bottom: 1px solid var(--color-itemline);
+  background: #fff;
+}
+.editor-top > [data-over-page]::after {
+  margin-top: 8px;
+  height: 7px;
+  background: linear-gradient(rgb(0 50 96 / 0.16), transparent);
+}
+.editor-top > [data-over-page] > .step-tab {
+  border-bottom-color: var(--color-itemline);
+  border-radius: 8px;
+}
+@media print {
+  .editor-top > [data-over-page]::before,
+  .editor-top > [data-over-page]::after {
+    display: none;
   }
 }
 /* A menu opened from the name's row goes over the tabs. The one line is under the tabs. */

@@ -5,7 +5,8 @@ import { getClassAccess, type ClassAccess } from "@/lib/class-access";
 import { getOwnCourses } from "@/lib/own-courses";
 import { isUuid } from "@/lib/classes";
 import { allRows, rowsFor, type RowQuery } from "@/lib/supabase/rows";
-import { isNoteKind } from "@/lib/unit-notes";
+import { NOTE_PARTS, NOTE_VIDEOS, toParts, toVideos, type NotePartRow, type NotesPart, type NotesVideo, type NoteVideoRow } from "@/lib/notes";
+import { isNoteKind, type NoteKind } from "@/lib/unit-notes";
 import { createClient } from "@/lib/supabase/server";
 
 // Read-only queries for a class (a `courses` row), its units, practice and
@@ -91,12 +92,12 @@ export type ClassResource = {
   pinnedAt: string | null;
 };
 
-/** A heading, text, link or file in a unit's list (U2, U3: `activities` rows with a `unit_notes` row). */
+/** A heading, text, link, file or notes in a unit's list (U2, U3: `activities` rows with a `unit_notes` row). */
 export type ClassNote = {
   activityId: string;
   noteId: string;
-  kind: "heading" | "text" | "link" | "file";
-  /** A heading's, link's or file's title ("" for text). */
+  kind: NoteKind;
+  /** A heading's, link's, file's or notes' title ("" for text). */
   title: string;
   /** A link's web address (U3); null otherwise. */
   url: string | null;
@@ -109,6 +110,11 @@ export type ClassNote = {
   startsOn: string | null;
   endsOn: string | null;
   visible: boolean;
+  /** Notes: their files, their videos, the periods that have the answer key, and the ones that wait for them all. */
+  parts: NotesPart[];
+  videos: NotesVideo[];
+  given: string[];
+  waits: string[];
   unitId: string | null;
   position: number;
 };
@@ -378,7 +384,7 @@ const ITEM = `id, kind, lab_id, unit_id, position, archived_at, changed_at, not_
 const RESOURCE = "id, title, visible, pinned_at, resource_links(activity_id, position)";
 const RESOURCE_NAMES = `, resources!activities_resource_id_fkey(${RESOURCE})`;
 const RESOURCE_OR_NOTE = `, resources!activities_resource_id_fkey(${RESOURCE}, body_text),
-  unit_notes(id, kind, title, body_html, body_text, starts_on, ends_on, visible, url, content_files(id, name, mime, bytes))`;
+  unit_notes(id, kind, title, body_html, body_text, starts_on, ends_on, visible, url, content_files(id, name, mime, bytes), ${NOTE_PARTS}, ${NOTE_VIDEOS}, note_gives(class_id), note_waits(class_id))`;
 
 type Assigned = { id: string; class_id: string; opens_at: string; archived_at: string | null };
 type ItemRow = {
@@ -441,6 +447,10 @@ type ItemRow = {
     visible: boolean;
     url: string | null;
     content_files: { id: string; name: string; mime: string; bytes: number | string } | null;
+    note_parts: NotePartRow[];
+    note_videos: NoteVideoRow[];
+    note_gives: { class_id: string }[];
+    note_waits: { class_id: string }[];
   } | null;
 };
 
@@ -603,6 +613,10 @@ async function load(teacherId: string, courseId: string, size: Size): Promise<Cl
           startsOn: n.starts_on ?? null,
           endsOn: n.ends_on ?? null,
           visible: Boolean(n.visible),
+          parts: toParts(n.note_parts),
+          videos: toVideos(n.note_videos),
+          given: (n.note_gives ?? []).map((g) => g.class_id),
+          waits: (n.note_waits ?? []).map((w) => w.class_id),
         },
       ];
     }),

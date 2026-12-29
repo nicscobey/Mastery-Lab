@@ -1,14 +1,14 @@
 # Review: three bone lists for the bone labs
 
-Branch `claude/anatomy-bone-levels`, on top of `claude/project-thread-6dtsej`
-(release 8). For a later release. Not live. Design: `docs/labs/dissection-lab.md`,
+Branch `claude/anatomy-bone-levels`, on top of release 8
+(`claude/release-after-next`, 394838da). For release 9. Not live. Design: `docs/labs/dissection-lab.md`,
 "Bone lists".
 
 ## Needs Nic's OK
 
 1. **Adding one lab by itself** says which list it will use, or asks once if the class
-   has none. Built as in the drawing, before Nic's answer to it (the coordinator's call):
-   https://claude.ai/artifact/EoievznE6bAkh9jkRBYTR9.
+   has none, in "+ Add lab" and in the library's Add. Built as in the drawing, before Nic's
+   answer to it (the coordinator's call): https://claude.ai/artifact/EoievznE6bAkh9jkRBYTR9.
 2. **The new facts**, for the five small skull and neck bones, the eight wrist bones and
    the cuneiforms: `lib/labs/dissection/regions/`.
 
@@ -25,9 +25,11 @@ Branch `claude/anatomy-bone-levels`, on top of `claude/project-thread-6dtsej`
 
 ## Decisions
 
-- A check means "on the list", in the same words as the library's "Add to class".
-  The library's shared pieces (`what-to-add.tsx`) aren't on this branch yet; use
-  them here once both are merged.
+- The picker's rows are the library's own (`WhatToAddRow` in `what-to-add.tsx`), with
+  "On the list" and "Left out" in place of "Will be added" and "Won't be added".
+- From a class, the library adds other labs without asking. A bone lab opens the box
+  first, so the teacher sees which list it will use.
+- Undo takes the lab back out. A list picked with it stays the class's list.
 - Changing the list never touches work that's started. The pop-up says so, with the numbers.
 - Only teachers who may change the class's settings see Change. Others see the line.
 - With no list picked, the class has Standard, and it's stored as "none picked".
@@ -42,7 +44,7 @@ Branch `claude/anatomy-bone-levels`, on top of `claude/project-thread-6dtsej`
 
 ## Migration
 
-`20271214234500_mastery_lab_bone_lists.sql`, after `20271214220000`:
+`20271214234500_mastery_lab_bone_lists.sql`, after release 8's `20271214234000`:
 
 - `courses.bone_list` and `lab_attempts.bone_list`, both empty to start with;
 - `class_bone_list` (a teacher of the class): the list, and how many labs and students use it;
@@ -75,6 +77,12 @@ select private.is_bone_list('{"list": "standard", "add": [], "drop": []}') as ye
   in units pass, with new ones for a class on Essentials whose list changes halfway, the
   list on its unit (change it, reload, phone width), and adding one bone lab (no list yet,
   someone else picks first, a list already there, Cancel).
+- On release 8 (394838da), on the MacBook Pro: 113 of 113 browser tests pass, for the library
+  (Chromium and WebKit), labs in units, the first versions and the dissection table (Chromium),
+  with a new one for a bone lab added from the library to two classes. The database's dissection
+  and catalog tests and all 1,516 unit tests pass.
+- With release 9's two later migrations after this one, all apply, the bone list tests pass and
+  nothing temporary is left.
 - **Not run yet:** the full suite (not pushed).
 
 ## Hand test
@@ -83,6 +91,8 @@ In the app:
 
 - In a class with no bone list, add a bone lab from a unit. Is it clear that you're picking for
   the whole class? Add a second one: does it say which list it will use?
+- In the library, add a bone lab to two classes, one with a list and one without. Is it clear
+  which list each will use, and which one you're picking for?
 - At the top of the unit, is it clear which list the class has? Press Change. Is it
   clear what a check means, and what happens to students who have already started?
 
