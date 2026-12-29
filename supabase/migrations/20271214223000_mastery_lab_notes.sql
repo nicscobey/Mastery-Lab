@@ -8,6 +8,7 @@
 --
 -- - slides: what the teacher shows in class. Only the class's teachers read it.
 -- - student (the handout): what students get, once the notes and their unit are shown.
+--   Every period at once, less any the teacher has set to wait (`note_waits`).
 -- - finished (the answer key): the handout filled in. A student reads it only once it's been given
 --   to their period (`note_gives`), and only while the notes are shown.
 --
@@ -114,6 +115,16 @@ create table public.note_gives (
 );
 create index note_gives_class_idx on public.note_gives (class_id);
 
+-- The periods that can't open the notes yet, though others can. No rows: every period, one added later too.
+-- A period that waits never has the answer key (set_notes_periods).
+create table public.note_waits (
+  note_id    uuid not null references public.unit_notes (id) on delete cascade,
+  class_id   uuid not null references public.classes (id) on delete cascade,
+  teacher_id uuid not null references public.profiles (id) on delete restrict,
+  primary key (note_id, class_id)
+);
+create index note_waits_class_idx on public.note_waits (class_id);
+
 -- ---------------------------------------------------------------------------
 -- 2. Who can read what
 -- ---------------------------------------------------------------------------
@@ -128,6 +139,22 @@ as $$
   select exists (select 1 from public.unit_notes n
                   where n.id = p_note_id
                     and (n.teacher_id = (select auth.uid()) and not private.gave_away('note', n.id) or private.shares('note', n.id)));
+$$;
+
+-- Not every period that has this student waits for the notes. True for most notes: nobody waits.
+create function private.note_open_to(p_note_id uuid, p_student_id uuid)
+returns boolean
+language sql
+stable
+set search_path = ''
+as $$
+  select not exists (select 1 from public.note_waits w where w.note_id = p_note_id)
+      or exists (select 1
+                   from public.activities a
+                   join public.classes c on c.course_id = a.course_id
+                   join public.class_enrollments e on e.class_id = c.id and e.status = 'active'
+                  where a.note_id = p_note_id and e.student_id = p_student_id
+                    and not exists (select 1 from public.note_waits w where w.note_id = p_note_id and w.class_id = c.id));
 $$;
 
 -- The answer key: its teachers; a student in a period that has it, or their observer, while the notes and their unit are shown.
@@ -146,6 +173,7 @@ as $$
                    join public.classes c on c.id = g.class_id and c.course_id = a.course_id
                    join public.class_enrollments e on e.class_id = c.id and e.status = 'active'
                   where g.note_id = p_note_id and private.unit_shown(a.unit_id)
+                    and not exists (select 1 from public.note_waits w where w.note_id = g.note_id and w.class_id = g.class_id)
                     and (e.student_id = (select auth.uid())
                          or (c.archived_at is null and private.user_has_role((select auth.uid()), 'parent')
                              and exists (select 1 from public.parent_links l where l.student_id = e.student_id and l.parent_id = (select auth.uid())))));
@@ -153,6 +181,7 @@ $$;
 
 alter table public.note_parts enable row level security;
 alter table public.note_gives enable row level security;
+alter table public.note_waits enable row level security;
 alter table public.note_videos enable row level security;
 
 create policy note_parts_select on public.note_parts for select to authenticated
@@ -182,8 +211,15 @@ create policy note_gives_shared on public.note_gives for select to authenticated
 create policy note_gives_moved on public.note_gives as restrictive for select to authenticated
   using (not (cardinality((select private.given_away_course_ids())) > 0 and private.gave_away('note', note_id)));
 
-revoke all on public.note_parts, public.note_gives, public.note_videos from public, anon, authenticated, service_role;
-grant select on public.note_parts, public.note_gives, public.note_videos to authenticated;
+create policy note_waits_select on public.note_waits for select to authenticated
+  using (teacher_id = (select auth.uid()));
+create policy note_waits_shared on public.note_waits for select to authenticated
+  using (teacher_id = any ((select private.shared_teacher_ids())::uuid[]) and class_id = any ((select private.shared_class_ids())::uuid[]));
+create policy note_waits_moved on public.note_waits as restrictive for select to authenticated
+  using (not (cardinality((select private.given_away_course_ids())) > 0 and private.gave_away('note', note_id)));
+
+revoke all on public.note_parts, public.note_gives, public.note_waits, public.note_videos from public, anon, authenticated, service_role;
+grant select on public.note_parts, public.note_gives, public.note_waits, public.note_videos to authenticated;
 
 -- A stored file is used by its part, and read as the part is.
 alter table public.content_file_uses drop constraint content_file_uses_item_kind_check;
@@ -227,6 +263,18 @@ begin
 end;
 $$;
 
+-- A period that waits: its students don't see the notes in the class, or open them, and nor do their observers.
+select pg_temp.change('private.can_read_note(uuid)',
+  $o$n.visible and private.is_course_student(a.course_id)$o$,
+  $n$n.visible and private.is_course_student(a.course_id) and private.note_open_to(n.id, (select auth.uid()))$n$);
+select pg_temp.change('private.note_shown(uuid)',
+  $o$select n.visible from$o$,
+  $n$select n.visible and private.note_open_to(n.id, (select auth.uid())) from$n$);
+select pg_temp.change('private.family_can_read(text, uuid)',
+  $o$     where l.parent_id = $o$,
+  $n$     where not (p_kind = 'note' and exists (select 1 from public.note_waits w where w.note_id = p_item_id and w.class_id = c.id))
+       and l.parent_id = $n$);
+
 -- Closed classes: a part or a period's copy closes with its notes.
 select pg_temp.change('private.row_closed(text, jsonb)',
   $o$    when 'note' then return$o$,
@@ -259,6 +307,7 @@ select pg_temp.change('private.unit_study(uuid, uuid[])',
       select 'notes', n.id, n.title, null, a."position"
         from public.activities a join public.unit_notes n on n.id = a.note_id
        where a.unit_id = p_unit_id and a.kind = 'notes' and n.visible
+         and exists (select 1 from unnest(p_class_ids) k where not exists (select 1 from public.note_waits w where w.note_id = n.id and w.class_id = k))
          and exists (select 1 from (select p.part from public.note_parts p where p.note_id = n.id
                                     union all select w.comes_with from public.note_videos w where w.note_id = n.id) p
                       where (p.part = 'student'
@@ -283,12 +332,17 @@ select pg_temp.change('public.family_reading(uuid, uuid, text, uuid)',
                                                     'comes_with', w.comes_with, 'sharing', w.sharing, 'school', w.school) order by w.position) as videos
                   from public.note_videos w
                  where w.note_id = n.id and (w.comes_with = 'student' or given.has)) v
-             where n.id = p_id and n.kind = 'notes' and a.course_id = p_course_id and n.visible and private.unit_shown(a.unit_id) and (x.parts is not null or v.videos is not null));
+             where n.id = p_id and n.kind = 'notes' and a.course_id = p_course_id and n.visible and private.unit_shown(a.unit_id)
+               and exists (select 1 from unnest(private.family_periods(p_student_id, p_course_id)) k
+                            where not exists (select 1 from public.note_waits w where w.note_id = n.id and w.class_id = k))
+               and (x.parts is not null or v.videos is not null));
   end if;$n$);
 
 create trigger a_closed_class before insert or update or delete on public.note_parts
   for each row execute function private.tg_closed_class('note_id');
 create trigger a_closed_class before insert or update or delete on public.note_gives
+  for each row execute function private.tg_closed_class('note_id');
+create trigger a_closed_class before insert or update or delete on public.note_waits
   for each row execute function private.tg_closed_class('note_id');
 create trigger a_closed_class before insert or update or delete on public.note_videos
   for each row execute function private.tg_closed_class('note_id');
@@ -550,33 +604,76 @@ begin
 end;
 $$;
 
--- Gives the answer key, and the videos that come with it, to these periods, or
--- takes them back. Giving shows the notes too: what students can't open hasn't been given.
-create function public.give_finished_notes(p_note_id uuid, p_class_ids uuid[], p_given boolean)
+-- Of these periods, those that can open the notes (their handout) and those that have the answer key: none while the notes are hidden.
+create function private.notes_periods(p_note_id uuid, p_periods uuid[], out handout uuid[], out answers uuid[])
+language sql
+stable
+set search_path = ''
+as $$
+  select coalesce(array_agg(x.id order by x.id), '{}'),
+         coalesce(array_agg(x.id order by x.id) filter (where exists (select 1 from public.note_gives g where g.note_id = p_note_id and g.class_id = x.id)), '{}')
+    from (select distinct unnest(p_periods) as id) x
+   where exists (select 1 from public.unit_notes n where n.id = p_note_id and n.visible)
+     and not exists (select 1 from public.note_waits w where w.note_id = p_note_id and w.class_id = x.id);
+$$;
+
+-- For these periods: which can open the handout, and which have the answer key
+-- (with the videos that come with each). A teacher with only some of the
+-- class's periods sends theirs; the others stay as they are, and if the notes
+-- were hidden the others wait.
+-- p_was: what the page said it was, {"handout": [...], "answers": [...]}. If it's
+-- something else by now, nothing changes: another teacher may have taken it back.
+create function public.set_notes_periods(p_note_id uuid, p_periods uuid[], p_handout uuid[], p_answers uuid[], p_was jsonb)
 returns void
 language plpgsql
 security definer
 set search_path = ''
 as $$
 declare
-  v_uid uuid := private.act_teacher('edit', jsonb_build_array(p_note_id, p_class_ids));
+  v_uid     uuid := private.act_teacher('edit', jsonb_build_array(p_note_id, p_periods, p_handout, p_answers, p_was));
+  v_periods uuid[] := coalesce(p_periods, '{}');
+  v_handout uuid[] := coalesce(p_handout, '{}');
+  v_answers uuid[] := coalesce(p_answers, '{}');
+  v_course  uuid;
+  v_shown   boolean;
+  v_now     record;
 begin
   perform private.lock_own_notes(p_note_id, v_uid);
-  if exists (select 1 from unnest(p_class_ids) x where not exists (
-       select 1 from public.classes c join public.activities a on a.course_id = c.course_id where c.id = x and a.note_id = p_note_id)) then
+  select a.course_id, n.visible into v_course, v_shown from public.activities a join public.unit_notes n on n.id = a.note_id where n.id = p_note_id;
+  if exists (select 1 from unnest(v_periods) x where not exists (select 1 from public.classes c where c.id = x and c.course_id = v_course and c.archived_at is null)) then
     perform private.deny();
   end if;
-  if not coalesce(p_given, false) then
-    delete from public.note_gives g where g.note_id = p_note_id and g.class_id = any (p_class_ids);
-    return;
+  if not (v_handout <@ v_periods and v_answers <@ v_handout) then
+    raise exception 'mastery_lab: a period with the answer key has the handout too' using errcode = '22023';
   end if;
-  if not private.has_answers(p_note_id) then
+  if cardinality(v_answers) > 0 and not private.has_answers(p_note_id) then
     raise exception 'mastery_lab: add an answer key first' using errcode = '22023';
   end if;
+  select * into v_now from private.notes_periods(p_note_id, v_periods);
+  if v_now.handout <> (select coalesce(array_agg(x::uuid order by x::uuid), '{}') from jsonb_array_elements_text(coalesce(p_was -> 'handout', '[]')) x)
+     or v_now.answers <> (select coalesce(array_agg(x::uuid order by x::uuid), '{}') from jsonb_array_elements_text(coalesce(p_was -> 'answers', '[]')) x) then
+    raise exception 'mastery_lab: who has these notes was changed somewhere else, so nothing changed here. Reload the page to see it as it is now' using errcode = '22023';
+  end if;
+
+  -- Hidden until now: every other period starts out waiting.
+  if not v_shown then
+    v_periods := array(select c.id from public.classes c where c.course_id = v_course and c.archived_at is null);
+  end if;
+  delete from public.note_waits w where w.note_id = p_note_id and w.class_id = any (v_periods);
+  delete from public.note_gives g where g.note_id = p_note_id and g.class_id = any (v_periods) and g.class_id <> all (v_answers);
+  insert into public.note_waits (note_id, class_id, teacher_id)
+  select p_note_id, x, v_uid from (select distinct unnest(v_periods) as x) d where x <> all (v_handout);
   insert into public.note_gives (note_id, class_id, teacher_id)
-  select p_note_id, x, v_uid from unnest(p_class_ids) x
+  select p_note_id, x, v_uid from (select distinct unnest(v_answers) as x) d
   on conflict do nothing;
-  update public.unit_notes n set visible = true, updated_at = now() where n.id = p_note_id and not n.visible and cardinality(p_class_ids) > 0;
+
+  -- No period at all: that's hidden, and nobody waits.
+  v_shown := exists (select 1 from public.classes c where c.course_id = v_course and c.archived_at is null
+                                                     and not exists (select 1 from public.note_waits w where w.note_id = p_note_id and w.class_id = c.id));
+  if not v_shown then
+    delete from public.note_waits w where w.note_id = p_note_id;
+  end if;
+  update public.unit_notes n set visible = v_shown, updated_at = now() where n.id = p_note_id and n.visible <> v_shown;
 end;
 $$;
 
@@ -590,6 +687,8 @@ revoke all on function private.has_answers(uuid) from public, anon, authenticate
 revoke all on function private.check_notes_left(uuid) from public, anon, authenticated, service_role;
 revoke all on function private.lock_own_notes(uuid, uuid) from public, anon, authenticated, service_role;
 revoke all on function private.teaches_note(uuid) from public, anon, authenticated, service_role;
+revoke all on function private.note_open_to(uuid, uuid) from public, anon, authenticated, service_role;
+revoke all on function private.notes_periods(uuid, uuid[]) from public, anon, authenticated, service_role;
 revoke all on function private.can_read_finished(uuid) from public, anon, authenticated, service_role;
 grant execute on function private.can_read_finished(uuid) to authenticated;
 
@@ -597,7 +696,7 @@ revoke all on function public.new_notes(uuid, uuid, integer, text, jsonb) from p
 revoke all on function public.rename_notes(uuid, text) from public, anon, authenticated, service_role;
 revoke all on function public.save_notes_part(uuid, text, jsonb) from public, anon, authenticated, service_role;
 revoke all on function public.save_notes_sharing(uuid, text, text, text, boolean) from public, anon, authenticated, service_role;
-revoke all on function public.give_finished_notes(uuid, uuid[], boolean) from public, anon, authenticated, service_role;
+revoke all on function public.set_notes_periods(uuid, uuid[], uuid[], uuid[], jsonb) from public, anon, authenticated, service_role;
 revoke all on function public.save_notes_video(uuid, uuid, jsonb) from public, anon, authenticated, service_role;
 revoke all on function public.remove_notes_video(uuid, uuid) from public, anon, authenticated, service_role;
 revoke all on function public.order_notes_videos(uuid, uuid[]) from public, anon, authenticated, service_role;
@@ -606,7 +705,7 @@ grant execute on function public.new_notes(uuid, uuid, integer, text, jsonb) to 
 grant execute on function public.rename_notes(uuid, text) to authenticated;
 grant execute on function public.save_notes_part(uuid, text, jsonb) to authenticated;
 grant execute on function public.save_notes_sharing(uuid, text, text, text, boolean) to authenticated;
-grant execute on function public.give_finished_notes(uuid, uuid[], boolean) to authenticated;
+grant execute on function public.set_notes_periods(uuid, uuid[], uuid[], uuid[], jsonb) to authenticated;
 grant execute on function public.save_notes_video(uuid, uuid, jsonb) to authenticated;
 grant execute on function public.remove_notes_video(uuid, uuid) to authenticated;
 grant execute on function public.order_notes_videos(uuid, uuid[]) to authenticated;

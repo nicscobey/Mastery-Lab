@@ -20,14 +20,23 @@ This is the first part: a teacher's own files. Notes made in STEMwise are in
 | | Slides | Handout, and videos with it | Answer key, and videos with it |
 |---|---|---|---|
 | The class's teachers and helpers | yes | yes | yes |
-| Students | never | when the notes are shown | when also given to their period |
+| Students | never | when the notes are shown, unless their period waits | when also given to their period |
 | Observers | never | as their student | as their student |
 
-- The eye shows the notes to every period at once, like a resource. The answer key is given a
-  period at a time. Giving it also shows hidden notes, and the pop-up says so first.
+- **Every period together is the usual way** (Nic, Dec 28, 2026). Showing the notes gives every period the
+  handout. One press on "Give to every period" gives every period the answer key. It stays hidden until then.
+- **"Set by period…" is the option**, in the header of the notes' page and in the row's menu, only in a class
+  with two or more periods. It's one table with a tick for the handout and one for the answer key in each
+  period. The answer key brings the handout, and without the handout there's no answer key.
+- A period without the handout **waits**: its students and their observers get nothing of these notes, by list,
+  link, search or video. A period added to the class later has the handout, and not the answer key.
+- Hiding the notes keeps who waits, so the eye brings them back as they were. The button then says
+  "Show to Period 2".
+- Giving the answer key asks first when it would also show hidden notes, or give a waiting period the handout.
+- If someone else changed the periods meanwhile, saving is refused and says so.
 - Hiding the notes or their unit closes the answer key too. While the unit is hidden, the notes' page and
   the pop-up say so.
-- Undo after giving takes it back, and hides notes that giving it had shown.
+- Undo puts every period back as it was, and hides notes that giving the key had shown.
 - A link to an uploaded file that a student has already opened keeps working for up to 4 hours after
   that. No new one is made.
 - Students never get the slides' address, in the page or anywhere else. The database decides this
@@ -54,7 +63,8 @@ This is the first part: a teacher's own files. Notes made in STEMwise are in
 
 - Present is on the row and on the notes' page. Google Slides open full screen in a new tab; an
   uploaded PDF opens in the browser.
-- When the teacher comes back, STEMwise asks which periods get the answer key, unless all have it.
+- When the teacher comes back, STEMwise asks whether to give every period the
+  answer key, with "Set by period…" beside it, unless all have it.
 
 ## 5. Videos
 
@@ -67,7 +77,7 @@ This is the first part: a teacher's own files. Notes made in STEMwise are in
   the other three by their public "oEmbed" answers, which also give the title. A video students can't
   watch says how to share it on that site. YouTube, Vimeo and Loom's answers haven't been tried with real
   links, because the computer this was built on can't reach them.
-- Notes with an answers video and no answer key file still have "Give to a period…", in the Answer key card.
+- Notes with an answers video and no answer key file still have "Give to every period", in the Answer key card.
 - Something new that comes with the answer key opens at once to periods that already have it. The pop-up
   says which.
 - Students see the videos beside the page, above it on a phone. One plays; the rest are listed. One that
@@ -82,7 +92,7 @@ This is the first part: a teacher's own files. Notes made in STEMwise are in
 ## 7. When a class is copied
 
 The copy has the same notes with the same files and videos, shown or hidden as links and files are, and no period
-has the answer key yet. A Google file is the same file in both years, so a change shows in both;
+has the answer key or waits. A Google file is the same file in both years, so a change shows in both;
 the notes' page says so. To keep a year's notes as they were, upload a PDF.
 
 ## 8. Data
@@ -90,8 +100,8 @@ the notes' page says so. To keep a year's notes as they were, upload a PDF.
 - `unit_notes` with kind `notes`, and its row in `activities`, like a link or a file.
 - `note_parts`: a part's Google id or stored file, and what the sharing check last found.
 - `note_videos`: a video's site and checked id, its title and place, what it comes with, and its last check.
-- `note_gives`: the periods with the answer key.
+- `note_gives`: the periods with the answer key. `note_waits`: the periods without the handout.
 - In the code and database the handout is still `student` and the answer key `finished`.
 - Writes go only through `new_notes`, `rename_notes`, `save_notes_part`, `save_notes_sharing`,
-  `give_finished_notes`, `save_notes_video`, `remove_notes_video`, `order_notes_videos` and
+  `set_notes_periods`, `save_notes_video`, `remove_notes_video`, `order_notes_videos` and
   `save_notes_video_sharing`, for the class's teacher and co-teachers. A closed class takes no changes.

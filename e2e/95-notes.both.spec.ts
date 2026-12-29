@@ -67,6 +67,14 @@ async function openUnit(page: Page) {
 }
 const row = (page: Page) => unit(page, UNIT).locator('[data-testid="unit-row"][data-kind="notes"]').filter({ hasText: TITLE });
 
+/** On the notes' own page: gives one period the answer key, or takes it back. */
+async function answerKey(page: Page, period: string, on: boolean) {
+  await page.getByTestId("by-period").click();
+  await page.getByRole("checkbox", { name: `Answer key for ${period}` }).setChecked(on);
+  await page.getByTestId("notes-periods-save").click();
+  await expect(page.getByTestId("notes-periods")).toHaveCount(0);
+}
+
 test("1. notes from pasted links: a folder and a stranger's site are refused, a private page is caught", async ({ page }) => {
   await signIn(page, f.teacherEmail);
   const here = await openUnit(page);
@@ -174,7 +182,7 @@ test("3. hidden from students, then shown: the handout only, in every period", a
   await onPhone(page, "student");
 });
 
-test("4. Present, come back, and give one period the answer key", async ({ page, context }) => {
+test("4. Present, come back, and give the answer key by period", async ({ page, context }) => {
   await signIn(page, f.teacherEmail);
   await openUnit(page);
   const opened = context.waitForEvent("page");
@@ -187,16 +195,23 @@ test("4. Present, come back, and give one period the answer key", async ({ page,
   await page.evaluate(() => window.dispatchEvent(new Event("focus")));
   const give = page.getByTestId("give-notes");
   await expect(give).toBeVisible();
-  await expect(give.getByTestId("give-notes-save")).toBeDisabled();
-  // By keyboard.
-  await give.getByRole("checkbox", { name: "Period 2" }).focus();
-  await page.keyboard.press("Space");
+  await expect(give.getByTestId("give-notes-save")).toHaveText("Give to every period");
   await shot(page, "give");
   await onPhone(page, "give");
-  await expect(give.getByTestId("give-notes-save")).toHaveText("Give it to Period 2");
-  await give.getByTestId("give-notes-save").press("Enter");
+  await give.getByTestId("give-notes-by-period").click();
   await expect(give).toHaveCount(0);
-  await expect(page.getByText(`Period 2 has the answer key for “${TITLE}”.`).first()).toBeVisible();
+  const byPeriod = page.getByTestId("notes-periods");
+  await expect(byPeriod.getByTestId("notes-periods-words")).toHaveText("Now: Every period has the handout.");
+  await expect(byPeriod.getByTestId("notes-periods-save")).toBeDisabled();
+  // By keyboard.
+  await byPeriod.getByRole("checkbox", { name: "Answer key for Period 2" }).focus();
+  await page.keyboard.press("Space");
+  await expect(byPeriod.getByTestId("notes-periods-words")).toHaveText("After you save: Every period has the handout, and Period 2 has the answer key.");
+  await shot(page, "by-period");
+  await onPhone(page, "by-period");
+  await byPeriod.getByTestId("notes-periods-save").press("Enter");
+  await expect(byPeriod).toHaveCount(0);
+  await expect(page.getByTestId("toast")).toContainText(`“${TITLE}”: Every period has the handout, and Period 2 has the answer key.`);
   await page.goto(notesUrl);
   await expect(page.getByTestId("notes-given")).toHaveText("Period 2 has the answer key.");
 });
@@ -228,10 +243,7 @@ test("5. Period 2 and their observer read it; Period 3 doesn't; taken back, it's
 
   await signIn(page, f.teacherEmail);
   await page.goto(notesUrl);
-  await page.getByTestId("give-open").click();
-  await page.getByTestId("give-notes").getByRole("checkbox", { name: "Period 2" }).uncheck();
-  await expect(page.getByTestId("give-notes-save")).toHaveText("Take it back from Period 2");
-  await page.getByTestId("give-notes-save").click();
+  await answerKey(page, "Period 2", false);
   await expect(page.getByTestId("notes-given")).toHaveCount(0);
   await signIn(page, f.student.email);
   await page.goto(`/notes/${idOf()}?show=finished`);
@@ -284,9 +296,7 @@ test("6. videos: with the handout or the answer key, in order, one not shared; a
   await expect(rows.nth(1).getByTestId("share-help")).toBeVisible();
   await shot(page, "videos");
   await onPhone(page, "videos", rows.nth(1));
-  await page.getByTestId("give-open").click();
-  await page.getByTestId("give-notes").getByRole("checkbox", { name: "Period 2" }).check();
-  await page.getByTestId("give-notes-save").click();
+  await answerKey(page, "Period 2", true);
   await expect(page.getByTestId("notes-given")).toHaveText("Period 2 has the answer key.");
   await expect(rows.nth(2).getByTestId("notes-video-status")).toHaveText("Periods with the answer key can watch this.");
 
@@ -333,38 +343,102 @@ test("6. videos: with the handout or the answer key, in order, one not shared; a
   await expect(rows).toHaveCount(2);
 });
 
-test("7. giving shows hidden notes and Undo hides them again; a hidden unit says students can't open them", async ({ page }) => {
+test("7. one press gives every period the answer key; hidden notes ask first, and Undo puts it back as it was", async ({ page }) => {
   await signIn(page, f.teacherEmail);
   await page.goto(notesUrl);
   const state = page.getByTestId("notes-visible");
-  const give = page.getByTestId("give-notes");
-  const giveToThree = async () => {
-    await page.getByTestId("give-open").click();
-    await give.getByRole("checkbox", { name: "Period 3" }).check();
-  };
+  const given = page.getByTestId("notes-given");
+  const toast = page.getByTestId("toast");
+  const all = page.getByTestId("give-all");
+  await expect(given).toHaveText("Period 2 has the answer key.");
+  await all.click();
+  await expect(toast).toContainText(`“${TITLE}”: Every period has the answer key.`);
+  await expect(given).toHaveText("Every period has the answer key.");
+  await shot(page, "every-period");
+  await onPhone(page, "every-period");
+  await toast.getByRole("button", { name: "Undo" }).click();
+  await expect(given).toHaveText("Period 2 has the answer key.");
+
   await page.getByTestId("notes-show").click();
   await expect(state).toContainText("Hidden from students");
-  await giveToThree();
-  await expect(give.getByTestId("give-notes-hidden")).toBeVisible();
-  await give.getByTestId("give-notes-save").click();
+  await expect(given).toContainText("Hidden with these notes.");
+  await all.click();
+  await acceptConfirm(page, "Give every period the answer key? These notes are hidden now. This also shows them to students, with any video that comes with the handout.");
   await expect(state).toContainText("Students can see them");
-  const toast = page.getByTestId("toast");
-  await expect(toast).toContainText(`Every period has the answer key for “${TITLE}”.`);
+  await expect(given).toHaveText("Every period has the answer key.");
   await toast.getByRole("button", { name: "Undo" }).click();
   await expect(state).toContainText("Hidden from students");
-  await expect(page.getByTestId("notes-given")).toHaveText("Period 2 has the answer key.");
   await page.getByTestId("notes-show").click();
-  await expect(state).toContainText("Students can see them");
+  await expect(given).toHaveText("Period 2 has the answer key.");
 
+  // Taken back from everyone, from their row in Units.
+  await all.click();
+  await expect(given).toHaveText("Every period has the answer key.");
   await openUnit(page);
+  await row(page).getByLabel(`More for ${TITLE}`).click();
+  await page.getByRole("menuitem", { name: "Take back the answer key…" }).click();
+  await page.getByTestId("give-notes-save").click();
+  await expect(toast).toContainText(`“${TITLE}”: Every period has the handout.`);
+
   const eye = unit(page, UNIT).getByRole("button", { name: /^Unit .*Click to hide\.$/ });
   await eye.click();
   await expect(eye).toHaveCount(0);
   await page.goto(notesUrl);
   await expect(state).toContainText("Students can’t see them, because their unit is hidden");
-  await giveToThree();
-  await expect(give.getByTestId("give-notes-unit-hidden")).toContainText("because its unit is hidden");
-  await give.getByRole("button", { name: "Not now" }).click();
+  await page.getByTestId("by-period").click();
+  await expect(page.getByTestId("give-notes-unit-hidden")).toContainText("because their unit is hidden");
+  await page.getByTestId("notes-periods").getByRole("button", { name: "Cancel" }).click();
+  await openUnit(page);
+  await unit(page, UNIT).getByRole("button", { name: /^Unit .*Click to show\.$/ }).click();
+  await page.getByTestId("unit-show-panel").getByRole("button", { name: "Show unit" }).click();
+  await expect(eye).toHaveCount(1);
+});
+
+test("7b. by period: Period 3 waits for all of it, on every page, until it's given", async ({ page }) => {
+  await signIn(page, f.teacherEmail);
+  await openUnit(page);
+  await row(page).getByLabel(`More for ${TITLE}`).click();
+  await page.getByRole("menuitem", { name: "Set by period…" }).click();
+  const byPeriod = page.getByTestId("notes-periods");
+  const box = (name: string) => byPeriod.getByRole("checkbox", { name });
+  // The answer key brings the handout; without the handout there's no answer key.
+  await box("Answer key for Period 3").check();
+  await box("Handout for Period 3").uncheck();
+  await expect(box("Answer key for Period 3")).not.toBeChecked();
+  await box("Answer key for Period 2").check();
+  await expect(byPeriod.getByTestId("notes-periods-words")).toContainText("After you save: Only Period 2 has these notes, with the answer key.");
+  await byPeriod.getByTestId("notes-periods-save").click();
+  await expect(row(page).getByTestId("row-detail")).toContainText("Only P2");
+  await shot(page, "row-by-period");
+  await page.goto(notesUrl);
+  await expect(page.getByTestId("notes-visible")).toContainText("Only Period 2 can see them");
+  await shot(page, "page-by-period");
+  await onPhone(page, "page-by-period");
+
+  // Period 3: nothing of it anywhere, by link or by list.
+  await signIn(page, f.leo.email);
+  await page.goto(`/classes/${f.courseId}/work`);
+  await closeTour(page);
+  await expect(page.getByTestId("student-notes").filter({ hasText: TITLE })).toHaveCount(0);
+  for (const at of [`/classes/${f.courseId}`, `/classes/${f.courseId}/work`, `/notes/${idOf()}`, `/notes/${idOf()}?show=finished`]) expect(await (await page.request.get(at)).text(), at).not.toMatch(new RegExp(`${TITLE}|answersRecording`));
+  for (const part of ["student", "finished", "slides"]) expect((await page.request.get(`/notes/${idOf()}/${part}`, { maxRedirects: 0 })).status(), part).toBe(404);
+  await signIn(page, f.student.email);
+  await page.goto(`/notes/${idOf()}?show=finished`);
+  await expect(page.getByTestId("notes-reader")).toHaveAttribute("data-part", "finished");
+
+  // Hidden and shown again, it's still only Period 2. Then one press for everyone says what it does.
+  await signIn(page, f.teacherEmail);
+  await page.goto(notesUrl);
+  await page.getByTestId("notes-show").click();
+  await expect(page.getByTestId("notes-show")).toHaveText("Show to Period 2");
+  await page.getByTestId("notes-show").click();
+  await expect(page.getByTestId("notes-visible")).toContainText("Only Period 2 can see them");
+  await page.getByTestId("give-all").click();
+  await acceptConfirm(page, "Give every period the answer key? Period 3 can’t open the handout yet. This gives it that too.");
+  await expect(page.getByTestId("notes-visible")).toContainText("Students can see them");
+  await signIn(page, f.leo.email);
+  await page.goto(`/notes/${idOf()}?show=finished`);
+  await expect(page.getByTestId("notes-reader")).toHaveAttribute("data-part", "finished");
 });
 
 test("8. in Materials, and removed from its unit", async ({ page }) => {

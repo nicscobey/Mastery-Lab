@@ -107,6 +107,7 @@ test('undo refuses after any change to them, and the change stays', async () => 
     'their order': (x) => call('order_notes_slides($1, $2)', [x.note, x.slides.map((y) => y.id).reverse()]),
     'their name': (x) => call('rename_notes($1, $2)', [x.note, 'Mine']),
     'the answer key given': (x) => s.owner('insert into public.note_gives (note_id, class_id, teacher_id) values ($1, $2, $3)', [x.note, c.period, t]),
+    'a period set to wait': (x) => s.owner('insert into public.note_waits (note_id, class_id, teacher_id) values ($1, $2, $3)', [x.note, c.period, t]),
     'a video': (x) => s.owner("insert into public.note_videos (note_id, teacher_id, position, title, provider, video_id, comes_with, sharing) values ($1, $2, 1, 'Mine', 'youtube', 'abcdefghijk', 'student', 'open')", [x.note, t]),
     'changes waiting to be saved': (x) => s.owner("insert into public.unsaved_edits (teacher_id, kind, item_id, edits, version) values ($1, 'notes', $2, '[{}]', '1')", [t, x.note]),
   };

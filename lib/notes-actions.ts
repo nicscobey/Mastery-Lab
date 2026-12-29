@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { requireTeacher, requireUser } from "@/lib/auth";
 import { isUuid } from "@/lib/classes";
-import { PARTS, readGoogleLink, readVideoLink, VIDEO_TITLE_MAX, type GoogleFile, type NotesVideo, type PartName, type Sharing, type VideoRef } from "@/lib/notes";
+import { PARTS, readGoogleLink, readVideoLink, VIDEO_TITLE_MAX, type GoogleFile, type NotesVideo, type PartName, type Sharing, type VideoRef, type WhoHas } from "@/lib/notes";
 import { clashingParts, SECTION_MAX, slideForDatabase, SLIDE_COLUMNS, SLIDE_KINDS, SLIDES_MAX, toSlides, type Slide, type SlideChange, type SlideKind, type SlideRow, type Writing } from "@/lib/made-notes";
 import { checkSharing, checkVideo } from "@/lib/notes-check";
 import { createClient } from "@/lib/supabase/server";
@@ -213,17 +213,14 @@ export async function checkNotesPart(courseId: string, noteId: string, part: Par
   return { ok: true };
 }
 
-/** Gives the answer key to some periods and takes it back from others. */
-export async function giveFinished(courseId: string, noteId: string, change: { give: string[]; takeBack: string[] }): Promise<NotesResult> {
+/** Which of these periods have the handout, and the answer key. `was`: what the page says it is now; if it's something else, nothing changes. */
+export async function setNotesPeriods(courseId: string, noteId: string, periods: string[], next: WhoHas, was: WhoHas): Promise<NotesResult> {
   await requireTeacher();
-  const lists = [change?.give, change?.takeBack];
+  const lists = [periods, next?.handout, next?.answers, was?.handout, was?.answers];
   if (!isUuid(courseId) || !isUuid(noteId) || !lists.every((l) => Array.isArray(l) && l.length <= 100 && l.every((id) => isUuid(id)))) return { error: OUT_OF_DATE };
   const supabase = await createClient();
-  for (const [ids, given] of [[change.takeBack, false], [change.give, true]] as const) {
-    if (ids.length === 0) continue;
-    const { error } = await supabase.rpc("give_finished_notes", { p_note_id: noteId, p_class_ids: ids, p_given: given });
-    if (error) return plain(error);
-  }
+  const { error } = await supabase.rpc("set_notes_periods", { p_note_id: noteId, p_periods: periods, p_handout: next.handout, p_answers: next.answers, p_was: { handout: was.handout, answers: was.answers } });
+  if (error) return plain(error);
   refresh(courseId);
   return { ok: true };
 }

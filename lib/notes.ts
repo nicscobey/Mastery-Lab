@@ -207,6 +207,28 @@ export function periodNames(labels: string[]): string {
   return sorted.length > 1 && numbers.every(Boolean) ? `Periods ${and(numbers as string[])}` : and(sorted);
 }
 
+/** The periods that can open the notes, and of those the ones with the answer key. Either comes with its own videos. */
+export type WhoHas = { handout: string[]; answers: string[] };
+type Period = { id: string; label: string };
+/** As the notes are set, shown or not. `waits`: periods that can't open them though others can. */
+export function whoIsSet(n: { waits: string[]; given: string[] }, periods: Period[]): WhoHas {
+  const handout = periods.filter((p) => !n.waits.includes(p.id)).map((p) => p.id);
+  return { handout, answers: handout.filter((id) => n.given.includes(id)) };
+}
+export const NOBODY: WhoHas = { handout: [], answers: [] };
+const namesOf = (ids: string[], periods: Period[]) => periodNames(periods.filter((p) => ids.includes(p.id)).map((p) => p.label));
+/** "Every period has the handout, and Period 2 has the answer key". */
+export function whoWords(who: WhoHas, periods: Period[]): string {
+  if (who.handout.length === 0) return "Hidden from students";
+  const answers = givenWords(who.answers, periods);
+  // With one period, or both the same: said once.
+  if (who.answers.length === who.handout.length) return who.handout.length === periods.length ? answers : `Only ${answers.replace(" the answer key", " these notes, with the answer key")}`;
+  const have = who.handout.length === periods.length && periods.length > 1 ? "Every period has" : `${who.handout.length < periods.length ? "Only " : ""}${namesOf(who.handout, periods)} ${who.handout.length === 1 ? "has" : "have"}`;
+  return `${have} the handout${answers && `, and ${answers.replace(/^Every/, "every")}`}`;
+}
+/** "Only Period 2 can see them"; every one of them: "Students can see them". */
+export const seenWords = (who: WhoHas, periods: Period[]) => (who.handout.length < periods.length ? `Only ${namesOf(who.handout, periods)} can see them` : "Students can see them");
+
 /** "Periods 2 and 3 have the answer key"; "" when none do. */
 export function givenWords(given: string[], periods: { id: string; label: string }[]): string {
   const have = periods.filter((p) => given.includes(p.id));
@@ -241,6 +263,8 @@ export const VIDEO_STEPS: Record<VideoRef["provider"], string[]> = {
 
 /** Something only periods with the answer key can open. */
 export const hasAnswers = (parts: { part: PartName }[], videos: Pick<NotesVideo, "comesWith">[]) => parts.some((p) => p.part === "finished") || videos.some((v) => v.comesWith === "finished");
+/** Something that comes with the handout. */
+export const hasHandout = (parts: { part: PartName }[], videos: Pick<NotesVideo, "comesWith">[]) => parts.some((p) => p.part === "student") || videos.some((v) => v.comesWith === "student");
 /** Something a student can open, now or once it's given. */
 export const forStudents = (parts: { part: PartName }[], videos: unknown[]) => videos.length > 0 || parts.some((p) => p.part !== "slides");
 

@@ -50,7 +50,7 @@ the handout and answer key they turn into, Present, printing, and typing on the 
 # Notes from a teacher's own files (Dec 28, 2026): not live
 
 A new kind in Units, "Notes": slides, a handout and an answer key, each a Google link or an upload,
-and videos by link. Present opens the slides, then asks which periods get the answer key. How it works:
+and videos by link. Present opens the slides, then offers to give every period the answer key. How it works:
 `docs/notes-design.md`. Review and hand test: `docs/review/own-notes.md`. Migration
 `20271214223000_mastery_lab_notes.sql`.
 

@@ -24,7 +24,7 @@ drawings and building it on Dec 28; that isn't a yes to go live.
 3. Add a question with an answer, and an activity.
 4. Open Handout and Answer key above the slides. Print each one on paper.
 5. Press Present, on a projector if you can. Press Next to the end, then Back. Try a clicker.
-6. Close that tab, and give Period 2 the answer key.
+6. Close that tab. Press "Set by period…" and give only Period 2 the answer key.
 7. As a student in Period 2: type on the lines, leave, and come back. Print it.
 8. As a student in another period: there's no answer key.
 9. With the notes shown, change a slide. Students see it only after Save changes.
