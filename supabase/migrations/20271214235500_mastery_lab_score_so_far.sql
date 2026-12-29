@@ -173,9 +173,9 @@ as $$
 $$;
 revoke all on function private.other_scores_so_far(uuid) from public, anon, authenticated;
 
--- When the average counts and the latest attempt is still being graded, the
--- student's finished attempts, newest first: scores they've already been shown,
--- as the result itself gives them. No average yet, and nothing in the class grade.
+-- When the average counts, the student's finished attempts, newest first, as the
+-- result itself gives them: what the average is made of. While the latest one is
+-- still being graded there's no average yet, and nothing in the class grade.
 create function private.finished_attempt_scores(p_attempt_id uuid)
 returns jsonb
 language sql
@@ -189,9 +189,9 @@ as $$
     from public.assessment_attempts at
     join public.assessment_assignments aa on aa.id = at.assignment_id and aa.attempt_counts = 'average'
     join public.assessment_attempts o on o.assignment_id = at.assignment_id and o.student_id = at.student_id
-                                     and o.id <> at.id and o.status <> 'in_progress' and not o.practice
+                                     and o.status <> 'in_progress' and not o.practice
     cross join lateral private.test_attempt_score(o.id) sc
-   where at.id = p_attempt_id and not at.practice and private.attempt_to_grade(at.id) and private.results_released(o.id);
+   where at.id = p_attempt_id and not at.practice and private.results_released(o.id);
 $$;
 revoke all on function private.finished_attempt_scores(uuid) from public, anon, authenticated;
 
@@ -205,6 +205,7 @@ select pg_temp.change('public.get_assessment_result',
 $old$,
   $new$    'overridden', v_eff.overridden,
     'parts', private.score_parts(v_at.id), 'others_so_far', private.other_scores_so_far(v_at.id),
+    'finished', private.finished_attempt_scores(v_at.id), 'attempt_counts', v_aa.attempt_counts,
 $new$);
 
 -- The item keeps everything a hidden score has: no points, no percent, not in the grade.
@@ -224,7 +225,8 @@ select pg_temp.change('public.my_class_grade',
 -- said when they saw the score so far the moment they submitted. 'now' when it
 -- isn't final, because another attempt that could change it is still being
 -- graded: `waiting_attempt` is that one, and `from_attempt` the one the score is
--- from (null for an average).
+-- from (null for an average). An average is news again when any of its attempts
+-- is graded, because the score changed.
 create function public.my_score_news()
 returns table (kind text, assignment_id uuid, title text, test_kind text, course_id uuid, course_name text, teacher text, at timestamptz, has_note boolean, part text, from_attempt integer, waiting_attempt integer)
 language plpgsql
@@ -237,10 +239,11 @@ declare
 begin
   return query
   select x.* from (
-    select m.kind, m.assignment_id, m.title, m.test_kind, m.course_id, m.course_name, m.teacher, m.at, m.has_note,
+    select m.kind, m.assignment_id, m.title, m.test_kind, m.course_id, m.course_name, m.teacher, greatest(m.at, w.last_graded) as at, m.has_note,
            case when w.waiting is not null then 'now'
                 when exists (select 1 from public.assessment_answer_grades g
                               where g.attempt_id = w.counted and g.points is not null and g.graded_at = m.at)
+                  or w.last_graded >= m.at
                 then 'final' end as part,
            case when w.attempt_counts = 'highest' and w.waiting is not null then w.from_number end, w.waiting
       from public.my_scores() m
@@ -248,7 +251,11 @@ begin
         select k.id as counted, aa.attempt_counts, k.attempt_number as from_number,
                (select max(o.attempt_number) from public.assessment_attempts o
                  where aa.attempt_counts <> 'latest' and o.assignment_id = aa.id and o.student_id = v_uid and o.id <> k.id
-                   and o.status <> 'in_progress' and not o.practice and private.attempt_to_grade(o.id)) as waiting
+                   and o.status <> 'in_progress' and not o.practice and private.attempt_to_grade(o.id)) as waiting,
+               (select max(g.graded_at) from public.assessment_attempts o
+                  join public.assessment_answer_grades g on g.attempt_id = o.id and g.points is not null
+                 where aa.attempt_counts = 'average' and o.assignment_id = aa.id and o.student_id = v_uid
+                   and o.status <> 'in_progress' and not o.practice) as last_graded
           from public.assessment_assignments aa
           join public.assessment_attempts k on k.id = private.test_counted_attempt(aa.id, v_uid)
          where m.kind = 'test' and aa.id = m.assignment_id) w on true

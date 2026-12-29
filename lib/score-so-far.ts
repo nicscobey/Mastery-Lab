@@ -1,4 +1,5 @@
 import { pointsWord, pts } from "@/lib/after-score";
+import { gradeText } from "@/lib/class-grade";
 import { toAttemptCounts, type AttemptCounts } from "@/lib/gradebook";
 
 // The score so far (docs/review/score-so-far.md): while a teacher still has
@@ -84,7 +85,7 @@ export function soFarNext(s: SoFar, your = "your"): string {
   return `This isn’t ${your} final score. ${s.teacher ?? "The teacher"} is grading the rest${then}.${s.late ? " It was handed in late, so points may come off the final score." : ""}`;
 }
 
-/** A finished attempt, shown while a newer one is graded and the average of them will count. */
+/** A finished attempt, when the average counts: one part of it. */
 export type FinishedAttempt = { attempt: number; earned: number; possible: number; percent: number; overridden: boolean; lateDeduction: number };
 
 export const toFinished = (raw: unknown): FinishedAttempt[] =>
@@ -96,6 +97,9 @@ export const toFinished = (raw: unknown): FinishedAttempt[] =>
     overridden: r.overridden === true,
     lateDeduction: Number(r.late_deduction ?? 0),
   }));
+
+/** "8 / 10 points · 80%", before anything taken off for being late. */
+export const finishedText = (f: FinishedAttempt) => (f.overridden ? `${gradeText(f.percent)} (set by your teacher)` : `${pts(f.earned)} / ${pts(f.possible)} points · ${gradeText(f.percent)}`);
 
 /** The final score's two parts, once the grading is done. */
 export type ScoreParts = { earned: number; possible: number; hand: number; handEarned: number; handPossible: number; teacher: string | null };

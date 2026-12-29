@@ -79,6 +79,13 @@ const popUp = (page: Page, open: boolean) =>
     window.dispatchEvent(new Event(o ? "blur" : "focus"));
   }, open);
 
+/** The computer's clock, set back ten minutes while the page is open. */
+const clockBack = (page: Page) =>
+  page.evaluate(() => {
+    const now = Date.now.bind(Date);
+    Date.now = () => now() - 600_000;
+  });
+
 const main = (page: Page) => page.getByRole("main");
 const paper = (page: Page) => page.getByTestId("test-question");
 const locked = (page: Page) => page.getByTestId("test-locked");
@@ -199,6 +206,9 @@ test("2. a pop-up: 5 seconds to come back, once; the second time locks at once",
   await popUp(page, true);
   await expect(slip(page).getByRole("heading")).toHaveText("Come back to the quiz");
   await expect(page.getByTestId("slip-count")).toHaveText(/^[345]$/);
+  await clockBack(page);
+  await page.waitForTimeout(300);
+  await expect(page.getByTestId("slip-count")).toHaveText(/^[2345]$/);
   await look(page, "slip");
   await popUp(page, false);
   await expect(slip(page)).toHaveCount(0);
@@ -811,6 +821,10 @@ test("20. a reload in a tab behind: nothing opens until they look, and then it's
   await page.reload();
   await expect(page.getByTestId("fullscreen-limit")).toContainText("or your teacher will have to let you in.");
   await look(page, "fullscreen-limit");
+  // The count doesn't follow the computer's clock.
+  await clockBack(page);
+  await page.waitForTimeout(1000);
+  await expect(page.getByTestId("fullscreen-limit")).toHaveText(/^Press the button within ([12]\d|\d) seconds?,/);
   await expect(locked(page)).toBeVisible({ timeout: 40_000 });
   await expect.poll(async () => (await kinds(c)).slice(-2)).toEqual(["left not_full_screen", "returned"]);
 });
@@ -855,10 +869,7 @@ test("22. offline, with the computer's clock set back: an answer changed after t
   await other.goto(`/tests/${c.periodQuizId}`);
   await expect(locked(other)).toBeVisible();
   await page.waitForTimeout(11_000);
-  await page.evaluate(() => {
-    const now = Date.now.bind(Date);
-    Date.now = () => now() - 600_000;
-  });
+  await clockBack(page);
   await choice(page, "g/mL").check();
   await number(page).fill("0.250");
   await page.waitForTimeout(1000);

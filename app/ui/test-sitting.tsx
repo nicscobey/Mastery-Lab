@@ -3,6 +3,7 @@
 import { ScoreSoFar } from "@/app/ui/score-so-far";
 import { PageTop } from "@/app/ui/page-top";
 import { PassageView } from "@/app/ui/passage-view";
+import { gradeText } from "@/lib/class-grade";
 import { createEmbedFocus } from "@/lib/embed-focus";
 import { passageBreaks } from "@/lib/passages";
 import { PickedFeedback } from "@/app/ui/picked-feedback";
@@ -28,6 +29,7 @@ import {
   isSlip,
   lateStartNote,
   paperCounts,
+  countsSentence,
   releaseSentence,
   type HandGraded,
   BEING_GRADED,
@@ -512,7 +514,7 @@ function Sitting({
   const quietRef = useRef(false);
   const [quiet, setQuiet] = useState<"file" | "panel" | null>(null);
   // Esc pressed with one of our panels open: some browsers close the panel first.
-  const panelEsc = useRef(0);
+  const panelEsc = useRef(-Infinity);
   const departRef = useRef<(reason: string, keepalive?: boolean, appId?: string) => void>(() => {});
   const [uploading, setUploading] = useState<ReadonlySet<string>>(new Set());
   const copyLogged = useRef(new Set<string>());
@@ -634,7 +636,7 @@ function Sitting({
     setState((s) => s && { ...s, questions: s.paper?.length ?? s.questions, paper: null });
     setPhase("locked");
   }, [setPhase, setState]);
-  /** What the server says about the lock, as of `asked` (when this page asked, or heard). */
+  /** What the server says about the lock, as of `asked` (when this page asked, or heard: performance.now(), which changing the clock doesn't move). */
   const heardLock = useCallback(
     (lockedAt: string | null | undefined, status: string, asked: number, backAt?: string | null) => {
       if (status !== "in_progress") return;
@@ -690,7 +692,7 @@ function Sitting({
           .then(() => deliverEvent(attemptId, kind, detail, () => setSignedOut((s) => s ?? "asking")))
           .then(() => {
             untold.current -= 1;
-            toldAt.current = Date.now();
+            toldAt.current = performance.now();
             if (typeof detail.app_id === "string") departureReported(detail.app_id);
             if (untold.current === 0 && phaseRef.current === "locked") beatNow.current();
           });
@@ -723,12 +725,13 @@ function Sitting({
     if (!live || phase === "done") return;
     const beat = async () => {
       const sentAt = Date.now();
+      const asked = performance.now();
       const r = await testHeartbeat(attemptId).catch(() => null);
       if (!r?.ok) return;
       setClockOffsetMs(clockOffset(r.value.server_now, (sentAt + Date.now()) / 2));
       setDeadlineAt((d) => (Date.parse(r.value.deadline_at) > Date.parse(d) ? r.value.deadline_at : d));
       setPausedAt(r.value.paused_at ?? null);
-      heardLock(r.value.locked_at, r.value.status, sentAt, r.value.back_at);
+      heardLock(r.value.locked_at, r.value.status, asked, r.value.back_at);
       if (phaseRef.current === "locked") setHave(r.value.answered);
       if (r.value.status !== "in_progress" && !submittedRef.current) endElsewhere();
     };
@@ -756,7 +759,7 @@ function Sitting({
           setClockOffsetMs(clockOffset(p.server_at, Date.now()));
           setDeadlineAt((d) => (Date.parse(p.deadline_at) > Date.parse(d) ? p.deadline_at : d));
           setPausedAt(p.paused_at);
-          heardLock(p.locked_at, p.status, Date.now());
+          heardLock(p.locked_at, p.status, performance.now());
           if (p.status !== "in_progress" && !submittedRef.current) endElsewhere();
         })
         .subscribe();
@@ -815,7 +818,7 @@ function Sitting({
             // Given after they left (the page hadn't heard yet), or a change to a saved one that came too
             // late: kept, and sent once they're let back in. The others may still go.
             setHeld(true);
-            heardLock(r.value.locked_at, r.value.status, Date.now());
+            heardLock(r.value.locked_at, r.value.status, performance.now());
             waits.add(questionId);
             const latest = queue.current.get(questionId)!;
             queue.current.delete(questionId);
@@ -891,7 +894,7 @@ function Sitting({
   /** The file's window has closed (or they've gone elsewhere from it). */
   const chosen = useCallback(() => {
     if (choosingSince.current === null) return;
-    event("file_closed", { seconds: Math.round((Date.now() - choosingSince.current) / 1000) });
+    event("file_closed", { seconds: Math.round((performance.now() - choosingSince.current) / 1000) });
     choosingSince.current = null;
     setChoosing(false);
     // A moment more: full screen can end just after.
@@ -918,7 +921,7 @@ function Sitting({
     onPick: () => {
       if (picking.current) clearTimeout(picking.current);
       if (choosingSince.current === null) event("file_opened");
-      choosingSince.current = Date.now();
+      choosingSince.current = performance.now();
       setChoosing(true);
       setConfirming(false);
       picking.current = setTimeout(() => {
@@ -1197,7 +1200,7 @@ function Sitting({
         return;
       }
       // Esc on one of our own panels closes full screen too: they go back to it, and it's only logged.
-      if (reason === "fullscreen_exit" && !appId && !slipRef.current && document.hasFocus() && (document.querySelector(OWN_PANEL) || Date.now() - panelEsc.current < 1000)) {
+      if (reason === "fullscreen_exit" && !appId && !slipRef.current && document.hasFocus() && (document.querySelector(OWN_PANEL) || performance.now() - panelEsc.current < 1000)) {
         quietRef.current = true;
         setQuiet("panel");
         setAway(true);
@@ -1222,7 +1225,7 @@ function Sitting({
         awayRef.current = true;
         lastReason.current = reason;
         setConfirming(false);
-        setSlip(Date.now() + SLIP_MS);
+        setSlip(performance.now() + SLIP_MS);
         slipRef.current = {
           reason,
           // A tab switch loses the focus first: a moment, to see which it was.
@@ -1279,7 +1282,7 @@ function Sitting({
     };
     // Their own key or click: they're here, whatever the app last said.
     const onTouch = (e: Event) => {
-      if (e instanceof KeyboardEvent && e.key === "Escape" && document.querySelector(OWN_PANEL)) panelEsc.current = Date.now();
+      if (e instanceof KeyboardEvent && e.key === "Escape" && document.querySelector(OWN_PANEL)) panelEsc.current = performance.now();
       if (!appAway.current) return;
       appAway.current = null;
       comeBack();
@@ -1436,7 +1439,7 @@ function Sitting({
     const next = r.value;
     if (next.status !== "in_progress") return endElsewhere();
     if (next.locked_at) return lockHere();
-    openedAt.current = Date.now();
+    openedAt.current = performance.now();
     slipUsed.current = Boolean(next.slip_used);
     const size = next.paper?.length ?? 0;
     const reached = Math.min(Math.max(1, next.furthest_position ?? 1, live ? 1 : furthest), Math.max(1, size));
@@ -2101,9 +2104,15 @@ function Done({
         {live && result && !result.released && !result.soFar && (
           <p className="text-slate-700">{result.beingGraded ? BEING_GRADED : releaseSentence(release === "on_submit" ? "manual" : release)}</p>
         )}
+        {/* One of several attempts, and which one counts: it may not be this one. */}
+        {live && result?.released && (result.attemptNumber ?? 1) > 1 && result.attemptCounts && (
+          <h2 className="mb-1 text-sm font-semibold text-slate-700" data-testid="done-attempt">
+            Attempt {result.attemptNumber}. {countsSentence(result.attemptCounts)}
+          </h2>
+        )}
         {live && result?.released && (
           <p className="text-lg font-semibold text-slate-900" data-testid="test-score">
-            {result.pointsEarned} / {result.pointsPossible} points · {Math.round(result.scorePercent ?? 0)}%
+            {result.pointsEarned} / {result.pointsPossible} points · {gradeText(result.scorePercent ?? 0)}
           </p>
         )}
         <Link href={exitHref} className={`${secondaryButtonClass} mt-5`}>

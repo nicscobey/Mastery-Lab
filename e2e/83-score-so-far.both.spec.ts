@@ -177,3 +177,35 @@ test("9. finished: the news, the final score in its two parts, and it counts", a
   await expect(row(page, "Unit 3 Test").getByTestId("grade-item-score")).toHaveText("90%");
   await expect(page.locator("body")).not.toContainText(/master/i);
 });
+
+test("10. every attempt graded: the score that counts is the same on the quiz page, in Grades and for the observer", async ({ page, browser }) => {
+  await gradePaper(c, c.attempts.quiz, [2]);
+  const observer = await (await browser.newContext()).newPage();
+  await signIn(observer, c.parent.email);
+  await signIn(page, c.student.email);
+  // Attempt 1 is 17 of 20, attempt 2 is 12 of 20.
+  for (const [counts, points, percent] of [["average", "14.5", "72.5%"], ["latest", "12", "60%"], ["highest", "17", "85%"]] as const) {
+    await quizCounts(c, counts);
+    await page.goto(`/tests/${c.periodQuizId}`);
+    await expect(page.getByTestId("test-score-title")).toHaveText("Your final score");
+    await expect(page.getByTestId("test-score")).toHaveText(`${points} / 20 points · ${percent}`);
+    const made = page.getByTestId("averaged-attempts");
+    if (counts === "average") {
+      await expect(made).toContainText("The average of your 2 attempts:");
+      await expect(made.getByRole("listitem")).toHaveText(["Attempt 2: 12 / 20 points · 60%", "Attempt 1: 17 / 20 points · 85%"]);
+      // The two parts are one attempt's, not the average's.
+      await expect(page.getByTestId("score-parts")).toHaveCount(0);
+      await expect(page.getByTestId("about-attempt")).toHaveText("About attempt 2");
+      await look(page, "averaged");
+    } else await expect(made).toHaveCount(0);
+    for (const [who, path] of [[page, `/classes/${c.courseId}/grades`], [observer, `/family/${c.student.id}/classes/${c.courseId}/grades`]] as const) {
+      await who.goto(path);
+      await expect(row(who, "Unit 4 Quiz").getByTestId("grade-item-score")).toHaveText(percent);
+    }
+    await page.goto("/");
+    const news = page.getByTestId("new-result").filter({ hasText: "Unit 4 Quiz" });
+    await expect(news).toContainText("Your final score is ready.");
+    await expect(news).not.toContainText("%");
+  }
+  await observer.context().close();
+});

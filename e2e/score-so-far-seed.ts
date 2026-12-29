@@ -10,7 +10,7 @@ import { localSupabase } from "./local-supabase.mjs";
 //     first is finished (17 of 20); the second waits.
 // Local database only.
 
-export type ScoreSoFar = Family & { courseId: string; periodId: string; testId: string; periodTestId: string; quizId: string; periodQuizId: string; attempts: { kim: string; leo: string } };
+export type ScoreSoFar = Family & { courseId: string; periodId: string; testId: string; periodTestId: string; quizId: string; periodQuizId: string; attempts: { kim: string; leo: string; quiz: string } };
 
 export async function seedScoreSoFar(label: string): Promise<ScoreSoFar> {
   const family = await seedFamily(label, true);
@@ -74,8 +74,8 @@ export async function seedScoreSoFar(label: string): Promise<ScoreSoFar> {
     await s.owner("update public.assessment_assignments set attempts_allowed = 3, attempt_counts = 'highest' where id = $1", [quiz.placed]);
     const first = await sit(kim, quiz.placed, []);
     await grade(first, [2]);
-    await sit(kim, quiz.placed, ["Unit 4 Quiz question 1"]);
-    const attempts = { kim: await sit(kim, test.placed, ["Unit 3 Test question 1"]), leo: await sit(leo, test.placed, []) };
+    const second = await sit(kim, quiz.placed, ["Unit 4 Quiz question 1"]);
+    const attempts = { kim: await sit(kim, test.placed, ["Unit 3 Test question 1"]), leo: await sit(leo, test.placed, []), quiz: second };
     await grade(await sit(priya, test.placed, []), [5, 4]);
     return { ...family, courseId, periodId, testId: test.test, periodTestId: test.placed, quizId: quiz.test, periodQuizId: quiz.placed, attempts };
   } finally {
@@ -84,7 +84,7 @@ export async function seedScoreSoFar(label: string): Promise<ScoreSoFar> {
 }
 
 /** Changes which attempt of the quiz counts. */
-export async function quizCounts(c: ScoreSoFar, counts: "highest" | "average"): Promise<void> {
+export async function quizCounts(c: ScoreSoFar, counts: "highest" | "latest" | "average"): Promise<void> {
   process.env.DATABASE_URL = localSupabase().dbUrl;
   const { Session } = await import("../supabase/tests/lib/db.mjs");
   const s = await Session.open(`e2e-score-so-far-counts-${Math.random().toString(36).slice(2, 7)}`);

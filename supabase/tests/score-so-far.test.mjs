@@ -288,13 +288,50 @@ test('the average counts: a finished attempt stays in view while a newer one is 
   assert.deepEqual((await result(again)).finished, []);
   await s.as(t, 'select public.set_scores_hidden($1, $2, false)', [activity, c.periods[0].id]);
   await grade(again, q.paper, 2);
-  assert.equal((await result(again)).finished, undefined);
+  assert.deepEqual((await result(again)).finished.map((f) => f.attempt_number), [2, 1], 'all graded: what the average is made of');
 
   // Only for the average: the highest has it on top already, and with the latest it no longer matters.
   const latest = await quiz({ attempts: 2, counts: 'latest' });
   const m = await sit(latest);
   await finish(latest, m);
   assert.deepEqual((await result(await sit(latest, { kid: m.kid }))).finished, []);
+});
+
+test('all graded, in either order: every rule gives one score, the same on the quiz page, in Grades and for the observer', async () => {
+  for (const [counts, pct] of [['highest', 85.71], ['latest', 71.43], ['average', 78.57]]) {
+    for (const order of [['first', 'again'], ['again', 'first']]) {
+      const why = `${counts}, ${order[0]} graded first`;
+      const q = await quiz({ attempts: 2, counts });
+      const first = await sit(q);
+      const again = await sit(q, { kid: first.kid });
+      const p = { first, again };
+      // 12 and 10 of 14.
+      for (const o of order) await finish(q, p[o], o === 'first' ? 2 : 0);
+      const mine = await one(first.kid, 'select released, score_percent::float as pct, points_earned::float as pts, counted_attempt_id as id from public.my_tests where assessment_assignment_id = $1', [q.placed]);
+      assert.deepEqual([mine.released, mine.pct, mine.pts], [true, pct, Math.round(pct * 14) / 100 === mine.pts ? mine.pts : NaN], why);
+      const item = itemOf(await page(first.kid), q);
+      assert.deepEqual([item.released, Number(item.score_pct), Number(item.earned)], [true, mine.pct, mine.pts], why);
+      const observer = await createUser(s, 'observer');
+      await linkObserver(s, observer, first.kid);
+      const seen = itemOf((await one(observer, 'select public.observer_grades_page($1, $2) as r', [first.kid, c.courseId])).r, q);
+      assert.deepEqual([seen.released, Number(seen.score_pct), Number(seen.earned)], [true, mine.pct, mine.pts], why);
+      const r = await result(mine.id === first.attempt ? first : again);
+      assert.equal(r.attempt_counts, counts);
+      assert.deepEqual(r.others_so_far, [], why);
+      if (counts === 'average') assert.deepEqual(r.finished.map((f) => [f.attempt_number, f.points_earned]), [[2, 10], [1, 12]], why);
+      else {
+        assert.deepEqual(r.finished, [], why);
+        assert.equal(Number(r.score_percent), mine.pct, why);
+      }
+      // Home: a final score, from the last grading that could change it.
+      const [n] = await news(first.kid);
+      assert.deepEqual([n.part, n.from_attempt, n.waiting_attempt], ['final', null, null], why);
+      if (counts === 'average') {
+        const [{ at }] = await s.owner('select max(graded_at) as at from public.assessment_answer_grades where attempt_id = any($1::uuid[])', [[first.attempt, again.attempt]]);
+        assert.equal(+n.at, +at, `${why}: news when the average changed`);
+      }
+    }
+  }
 });
 
 test('ungraded, excused and late', async () => {

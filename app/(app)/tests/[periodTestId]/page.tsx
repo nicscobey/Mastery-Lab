@@ -19,9 +19,10 @@ import { MissedSkills } from "@/app/ui/missed-skills";
 import { ItemSteps, UnitBackLink, endedClassOf } from "@/app/ui/student-item-steps";
 import { pointsWord, pts } from "@/lib/after-score";
 import { requireUser } from "@/lib/auth";
+import { gradeText } from "@/lib/class-grade";
 import { getMissedWork } from "@/lib/missed-practice";
 import { getMyResult, getMyTest, getShowsAnswers, getTestStartInfo, pageAskedFor } from "@/lib/student-tests";
-import { partsText } from "@/lib/score-so-far";
+import { finishedText, partsText } from "@/lib/score-so-far";
 import { attemptOf, BEING_GRADED, countsSentence, nextStep, releaseSentence } from "@/lib/test-sitting";
 import { studentTestPath } from "@/lib/paths";
 
@@ -240,6 +241,8 @@ async function Result({ test, kindWord, now, back, ended = false }: { ended?: bo
   const together = earnedBack > 0 && !late && test.attemptCounts !== "average" && missed?.pointsEarned != null && missed.pointsPossible != null;
   // The practice of what they missed leads; retaking the whole thing is second.
   const canPractice = Boolean(missed?.practice && missed.skills.some((s) => s.ready));
+  // The average counts: it's the score, and what it's made of is listed under it.
+  const averaged = result?.released && test.attemptCounts === "average" && shownAttempt === test.countedAttemptId && test.scorePercent !== null && (result.finished?.length ?? 0) > 1 ? result.finished! : null;
   const steps = (
     <>
       <div className="mt-5 flex flex-wrap items-center gap-3 empty:hidden">
@@ -300,7 +303,7 @@ async function Result({ test, kindWord, now, back, ended = false }: { ended?: bo
         <div key={f.attempt} className="panel p-6" data-testid="finished-attempt">
           <h2 className="mb-1 text-sm font-semibold text-slate-700">Attempt {f.attempt}</h2>
           <p className="text-2xl font-semibold tabular-nums text-slate-900">
-            {f.overridden ? `${Math.round(f.percent)}% (set by your teacher)` : `${pts(f.earned)} / ${pts(f.possible)} points · ${Math.round(f.percent)}%`}
+            {finishedText(f)}
           </p>
           {f.lateDeduction > 0 && (
             <p className="mt-1 text-sm font-medium text-amber-800">Handed in late: {Math.round(f.lateDeduction * 100) / 100} points off.</p>
@@ -308,25 +311,40 @@ async function Result({ test, kindWord, now, back, ended = false }: { ended?: bo
         </div>
       ))}
       <div className="panel p-6">
-        {(result?.parts || others.length > 0) && result?.released && (
+        {(result?.parts || others.length > 0 || averaged) && result?.released && (
           <h2 className="mb-1 text-sm font-semibold text-slate-700" data-testid="test-score-title">
             {others.length === 0 ? "Your final score" : result.attemptNumber && test.attemptCounts === "highest" ? `Your score now, from attempt ${result.attemptNumber}` : "Your score now"}
           </h2>
         )}
         {result?.released ? (
-          <p className={`font-semibold text-slate-900 ${result.parts || others.length > 0 ? "text-2xl tabular-nums" : "text-lg"}`} data-testid="test-score">
-            {result.overridden
-              ? `${Math.round(result.scorePercent ?? 0)}% (set by your teacher)`
+          <p className={`font-semibold text-slate-900 ${result.parts || others.length > 0 || averaged ? "text-2xl tabular-nums" : "text-lg"}`} data-testid="test-score">
+            {averaged
+              ? `${pts(test.pointsEarned ?? 0)} / ${pts(test.pointsPossible ?? 0)} points · ${gradeText(test.scorePercent!)}`
+              : result.overridden
+              ? `${gradeText(result.scorePercent ?? 0)} (set by your teacher)`
               : together
-                ? `${pts(missed!.pointsEarned!)} / ${pts(missed!.pointsPossible!)} points · ${Math.round(missed!.scorePercent ?? 0)}%`
-                : `${result.pointsEarned} / ${result.pointsPossible} points · ${Math.round(result.scorePercent ?? 0)}%`}
+                ? `${pts(missed!.pointsEarned!)} / ${pts(missed!.pointsPossible!)} points · ${gradeText(missed!.scorePercent ?? 0)}`
+                : `${result.pointsEarned} / ${result.pointsPossible} points · ${gradeText(result.scorePercent ?? 0)}`}
           </p>
         ) : result?.soFar ? (
           <ScoreSoFar s={result.soFar} />
         ) : (
           <p className="text-slate-700">{result?.beingGraded ? BEING_GRADED : releaseSentence(test.release === "on_submit" ? "manual" : test.release)}</p>
         )}
-        {result?.released && result.parts && others.length === 0 && (
+        {averaged && (
+          <div className="mt-2 text-sm text-slate-700" data-testid="averaged-attempts">
+            <p>The average of your {averaged.length} {others.length > 0 ? "graded " : ""}attempts{earnedBack > 0 ? `, with ${pointsWord(earnedBack)} you earned back` : ""}:</p>
+            <ul className="mt-1 space-y-1">
+              {averaged.map((f) => (
+                <li key={f.attempt}>
+                  <strong>Attempt {f.attempt}:</strong> <span className="tabular-nums">{finishedText(f)}</span>
+                  {f.lateDeduction > 0 && `, minus ${Math.round(f.lateDeduction * 100) / 100} points for being late`}
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+        {result?.released && result.parts && others.length === 0 && !averaged && (
           <p className="mt-2 text-sm text-slate-700" data-testid="score-parts">
             {partsText(result.parts)}
           </p>
@@ -336,14 +354,14 @@ async function Result({ test, kindWord, now, back, ended = false }: { ended?: bo
             {pts(result!.pointsEarned ?? 0)} on the {kindWord}, and {pts(earnedBack)} earned back
           </p>
         )}
-        {result?.released && late && (
+        {result?.released && late && !averaged && (
           <p className="mt-1 text-sm font-medium text-amber-800" data-testid="test-late">
-            Handed in late: {Math.round(test.lateDeduction * 100) / 100} points off.{earnedBack > 0 ? ` You earned back ${pointsWord(earnedBack)}.` : ""} Your grade: {Math.round(test.scorePercent ?? 0)}%.
+            Handed in late: {Math.round(test.lateDeduction * 100) / 100} points off.{earnedBack > 0 ? ` You earned back ${pointsWord(earnedBack)}.` : ""} Your grade: {gradeText(test.scorePercent ?? 0)}.
           </p>
         )}
-        {earnedBack > 0 && !together && !late && (
+        {earnedBack > 0 && !together && !late && !averaged && (
           <p className="mt-1 text-sm text-slate-700" data-testid="points-back-line">
-            You earned back {pointsWord(earnedBack)}. Your grade: {Math.round(test.scorePercent ?? 0)}%.
+            You earned back {pointsWord(earnedBack)}. Your grade: {gradeText(test.scorePercent ?? 0)}.
           </p>
         )}
         {result?.released && !result.answers && (
@@ -364,7 +382,7 @@ async function Result({ test, kindWord, now, back, ended = false }: { ended?: bo
         </div>
       ))}
       {/* What's below is about the finished attempt, not the one just above. */}
-      {others.length > 0 && !!result?.attemptNumber && (missed || result.answers || !!result.notes?.length) && (
+      {(others.length > 0 || averaged) && !!result?.attemptNumber && (missed || result.answers || !!result.notes?.length) && (
         <h2 className="text-base font-semibold text-brand-700" data-testid="about-attempt">About attempt {result.attemptNumber}</h2>
       )}
       {result?.released && missed && (
@@ -390,7 +408,7 @@ async function Result({ test, kindWord, now, back, ended = false }: { ended?: bo
           <p className="mt-1 text-sm text-slate-600">It doesn&rsquo;t change your grade.</p>
           {practice.released && (
             <p className="mt-3 font-semibold text-slate-900">
-              {practice.pointsEarned} / {practice.pointsPossible} points · {Math.round(practice.scorePercent ?? 0)}%
+              {practice.pointsEarned} / {practice.pointsPossible} points · {gradeText(practice.scorePercent ?? 0)}
             </p>
           )}
         </div>

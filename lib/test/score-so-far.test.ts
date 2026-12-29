@@ -110,5 +110,8 @@ test("the start page", () => {
   assert.equal(releaseSentence("on_submit"), "You'll see your score right after you submit.");
   assert.equal(releaseSentence("on_submit", "some"), "You'll see a score so far right after you submit, and your final score when your teacher has graded the rest.");
   assert.equal(releaseSentence("on_submit", "all"), "You'll see your score when your teacher has graded it.");
-  assert.equal(releaseSentence("manual", "some"), "You'll see your score when your teacher releases it.");
+  assert.equal(releaseSentence("manual", "some"), "When your teacher releases the scores, you'll see a score so far until they have graded the rest, and then your final score.");
+  assert.equal(releaseSentence("after_close", "some"), "You'll see a score so far after the window closes, and your final score when your teacher has graded the rest.");
+  assert.equal(releaseSentence("after_close", "all"), "You'll see your score after the window closes and your teacher has graded it.");
+  assert.equal(releaseSentence("after_close"), "You'll see your score after the window closes.");
 });

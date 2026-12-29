@@ -197,6 +197,10 @@ export function releaseSentence(rule: "after_close" | "on_submit" | "manual", ha
   if (rule === "on_submit" && hand === "some") return "You'll see a score so far right after you submit, and your final score when your teacher has graded the rest.";
   if (rule === "on_submit" && hand === "all") return "You'll see your score when your teacher has graded it.";
   if (rule === "on_submit") return "You'll see your score right after you submit.";
+  // Scores that show before the grading is done are a score so far, whenever they show.
+  if (rule === "manual" && hand === "some") return "When your teacher releases the scores, you'll see a score so far until they have graded the rest, and then your final score.";
+  if (rule === "after_close" && hand === "some") return "You'll see a score so far after the window closes, and your final score when your teacher has graded the rest.";
+  if (rule === "after_close" && hand === "all") return "You'll see your score after the window closes and your teacher has graded it.";
   if (rule === "manual") return "You'll see your score when your teacher releases it.";
   return "You'll see your score after the window closes.";
 }

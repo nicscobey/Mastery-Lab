@@ -89,16 +89,17 @@ export function LetBackInPage({ title, kindWord, left, busy, error, onContinue }
 
 /** The full screen step after opening it again doesn't wait for ever. */
 export function FullscreenLimit({ seconds, onOver }: { seconds: number; onOver: () => void }) {
-  const [until] = useState(() => Date.now() + seconds * 1000);
-  const [now, setNow] = useState(() => Date.now());
+  // Not the computer's clock: it can be changed while this counts.
+  const [until] = useState(() => performance.now() + seconds * 1000);
+  const [now, setNow] = useState(() => performance.now());
   const over = useRef(onOver);
   useEffect(() => {
     over.current = onOver;
   }, [onOver]);
   useEffect(() => {
     const t = setInterval(() => {
-      setNow(Date.now());
-      if (Date.now() >= until) over.current();
+      setNow(performance.now());
+      if (performance.now() >= until) over.current();
     }, 250);
     return () => clearInterval(t);
   }, [until]);
@@ -124,11 +125,11 @@ export function ChoosingFile({ title, kindWord, onReturn }: { title: string; kin
   );
 }
 
-/** Counts down to `until` (this browser's clock). */
+/** Counts down to `until` (performance.now(), which changing the computer's clock doesn't move). */
 export function SlipCount({ title, kindWord, until, onReturn }: { title: string; kindWord: string; until: number; onReturn: () => void }) {
-  const [now, setNow] = useState(() => Date.now());
+  const [now, setNow] = useState(() => performance.now());
   useEffect(() => {
-    const t = setInterval(() => setNow(Date.now()), 100);
+    const t = setInterval(() => setNow(performance.now()), 100);
     return () => clearInterval(t);
   }, []);
   return (

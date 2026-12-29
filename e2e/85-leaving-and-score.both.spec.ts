@@ -106,6 +106,13 @@ test("1. time runs out while they're locked out: handed in, a score so far, and 
   // The rules say both things: stay on the quiz, and what they'll see after.
   await expect(main(page).getByTestId("lock-rule")).toContainText("the questions are hidden until your teacher lets you back in");
   await expect(main(page).getByTestId("test-rules")).toContainText("You'll see a score so far right after you submit, and your final score when your teacher has graded the rest.");
+  // And when scores show later, the score so far is still said.
+  const showScores = (when: string) => owner((s) => s.owner("update public.assessment_assignments set results_release = $2 where id = $1", [c.periodQuizId, when]));
+  await showScores("after_close");
+  await page.reload();
+  await expect(main(page).getByTestId("test-rules")).toContainText("You'll see a score so far after the window closes, and your final score when your teacher has graded the rest.");
+  await showScores("on_submit");
+  await page.reload();
   await main(page).getByTestId("start-test").click();
   await answers(page);
   await endsIn(c, 20);

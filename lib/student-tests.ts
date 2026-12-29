@@ -201,8 +201,10 @@ export type MyResult = {
   soFar?: SoFar | null;
   /** Their other attempts still being graded, newest first, when one could still change the score. */
   othersSoFar?: SoFar[];
-  /** The average counts and this attempt is being graded: their finished ones, newest first. */
+  /** The average counts: their finished attempts, newest first. */
   finished?: FinishedAttempt[];
+  /** Which attempt counts (with a released result). */
+  attemptCounts?: AttemptCounts | null;
   /** A final score with answers the teacher graded: its two parts. */
   parts?: ScoreParts | null;
   attemptNumber?: number | null;
@@ -298,6 +300,7 @@ export function toResult(r: Row): MyResult {
     soFar: toSoFar(r.so_far),
     othersSoFar: ((r.others_so_far as unknown[] | null | undefined) ?? []).flatMap((x) => toSoFar(x) ?? []),
     finished: toFinished(r.finished),
+    attemptCounts: r.attempt_counts ? toAttemptCounts(r.attempt_counts) : null,
     parts: toScoreParts(r.parts),
     attemptNumber: num(r.attempt_number),
     pointsEarned: num(r.points_earned),
