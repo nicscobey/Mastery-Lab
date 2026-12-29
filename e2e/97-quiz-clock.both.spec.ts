@@ -15,7 +15,7 @@ type Db = { owner: (sql: string, params?: unknown[]) => Promise<Record<string, u
 async function db<T>(work: (s: Db) => Promise<T>): Promise<T> {
   process.env.DATABASE_URL = localSupabase().dbUrl;
   const { Session } = await import("../supabase/tests/lib/db.mjs");
-  const s = await Session.open("e2e-83-quiz-clock");
+  const s = await Session.open("e2e-97-quiz-clock");
   try {
     return (await work(s)) as T;
   } finally {
@@ -54,7 +54,7 @@ const MINUTE = 60_000;
 
 /** On the paper, with `minutes` left. */
 async function start(page: Page, label: string, minutes: number) {
-  const c = await seedNumberClass(`clock85-${label}-${page.context().browser()!.browserType().name()}`, { quiz: true });
+  const c = await seedNumberClass(`clock97-${label}-${page.context().browser()!.browserType().name()}`, { quiz: true });
   await page.goto("/login");
   await page.getByLabel("Email").fill(c.studentEmail);
   await page.getByLabel("Password").fill(seed.password);
@@ -154,7 +154,8 @@ for (const seconds of [9, 25]) {
     const done = main(page).getByTestId("test-done");
     await expect(done).toContainText("Time's up: your answers were submitted", { timeout: 120_000 });
     await expect(done.getByTestId("test-score")).toHaveText("1 / 3 points · 33.3%");
-    // The last answer was saved in time, and nothing says otherwise.
+    // The last answer was saved in time, and nothing says otherwise, however late its reply was.
+    await expect(page.getByTestId("late-checking")).toHaveCount(0, { timeout: 40_000 });
     await expect(page.getByTestId("late-answers")).toHaveCount(0);
     expect(await statusOf(c)).toMatch(/^submitted/);
     await page.unrouteAll({ behavior: "ignoreErrors" });
@@ -173,12 +174,14 @@ test("6. their own Submit with a reply that takes 25 seconds: told it's slow, th
 });
 
 /** Something the teacher does to the student's attempt. */
-const teacherDoes = (c: NumberClass, what: "pause_student" | "let_students_back_in") =>
+const teacherDoes = (c: NumberClass, what: "pause_student" | "let_students_back_in" | "add_student_time") =>
   db(async (s) => {
     const [{ t }] = await s.owner("select id as t from auth.users where email = $1", [c.teacherEmail]);
     const [{ a }] = await s.owner("select id as a from public.assessment_attempts where assignment_id = $1", [c.periodQuizId]);
     const as = (s as unknown as { as: (user: unknown, sql: string, params: unknown[]) => Promise<unknown> }).as.bind(s);
-    await (what === "pause_student" ? as(t, "select public.pause_student($1)", [a]) : as(t, "select public.let_students_back_in($1::uuid[])", [[a]]));
+    if (what === "pause_student") await as(t, "select public.pause_student($1)", [a]);
+    else if (what === "add_student_time") await as(t, "select public.add_student_time($1, 5)", [a]);
+    else await as(t, "select public.let_students_back_in($1::uuid[])", [[a]]);
   });
 /** Time checks reach the server, and their replies wait until `release`. */
 async function heldChecks(page: Page) {
@@ -259,3 +262,63 @@ test("9. time checks answered 18 seconds late: the time left stays right", async
   expect(Math.abs((await secondsLeft(page)) - really)).toBeLessThan(3);
   await page.unrouteAll({ behavior: "ignoreErrors" });
 });
+
+for (const heard of ["by the live message", "only when it asks"]) {
+  test(`10. time is added while the last answer is still being saved, heard ${heard}: nothing is handed in, and it saves`, async ({ page }) => {
+    test.setTimeout(150_000);
+    if (heard === "only when it asks") await page.routeWebSocket(/realtime/, () => {});
+    const c = await start(page, heard === "only when it asks" ? "addasks" : "addlive", 0.4);
+    let online = false;
+    const asked: string[] = [];
+    await page.route("**/api/test-sitting", (route) => {
+      const what = String(route.request().postDataJSON().do);
+      asked.push(what);
+      return what === "choice" && !online ? route.abort() : route.continue();
+    });
+    await choice(page, "mol/L").check();
+    await expect(timer(page)).toHaveText("0:00", { timeout: 40_000 });
+    // The server has said so too, and it waits for the answer before handing in.
+    await expect(main(page).getByRole("button", { name: "Submitting…" }).first()).toBeVisible();
+    await page.waitForTimeout(4_000);
+    await teacherDoes(c, "add_student_time");
+    await expect.poll(() => secondsLeft(page), { timeout: 25_000 }).toBeGreaterThan(4 * 60);
+    await expect(choice(page, "g/mL")).toBeEnabled();
+    // Past the 20 seconds it would have waited.
+    await page.waitForTimeout(22_000);
+    expect(asked).not.toContain("submit");
+    expect(await statusOf(c)).toBe("in_progress");
+    online = true;
+    await expect(saved(page)).toHaveText("Saved · 1 of 2 answered", { timeout: 15_000 });
+    await page.reload();
+    await main(page).getByTestId("enter-fullscreen").click();
+    await expect(choice(page, "mol/L")).toBeChecked();
+  });
+}
+
+for (const [got, says] of [["saved, but its reply was lost", false], ["never saved: an earlier answer was", true]] as const) {
+  test(`11. the last answer was ${got}: the last page ${says ? "warns" : "doesn't warn"}`, async ({ page }) => {
+    test.setTimeout(150_000);
+    await start(page, says ? "unsaved" : "lostreply", 0.3);
+    let choices = 0;
+    let answer: ((r: unknown) => void) | null = null;
+    const asked = new Promise((resolve) => (answer = resolve));
+    await page.route("**/api/test-sitting", async (route) => {
+      const what = String(route.request().postDataJSON().do);
+      if (what === "kept") answer?.(null);
+      if (what !== "choice") return route.continue();
+      choices += 1;
+      if (!says && choices === 1) await route.fetch();
+      return route.abort();
+    });
+    // An answer was saved before (L/mol): only this one counts.
+    await choice(page, "mol/L").check();
+    const done = main(page).getByTestId("test-done");
+    await expect(done).toContainText("Time's up: your answers were submitted", { timeout: 90_000 });
+    await expect(done.getByTestId("test-score")).toHaveText(says ? "0 / 3 points · 0%" : "1 / 3 points · 33.3%");
+    await asked;
+    await expect(page.getByTestId("late-checking")).toHaveCount(0);
+    if (says) await expect(page.getByTestId("late-answers")).toContainText(/Your last answer to question \d may not have saved/);
+    else await expect(page.getByTestId("late-answers")).toHaveCount(0);
+    await page.unrouteAll({ behavior: "ignoreErrors" });
+  });
+}

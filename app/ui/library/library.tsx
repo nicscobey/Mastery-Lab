@@ -23,6 +23,9 @@ import { iconOf, InClasses, KindLine } from "./parts";
 const SHORT = 30;
 const TRY = ["balancing lab", "limiting reactants", "students flip the ratio"];
 
+/** What the button beside it opens. */
+const lookInside = (kind: LibraryKind) => (kind === "notes" ? "See the slides" : kind === "test" ? "See what it asks" : "See the questions");
+
 export function Library(props: { items: LibraryItem[]; classes: LibraryClass[] }) {
   return (
     <ToastProvider>
@@ -322,8 +325,8 @@ function ItemList({ items, classes, into }: { items: { item: LibraryItem; why: s
                 {item.kind === "lesson" ? "Play it" : "Preview"}
               </a>
             ) : (
-              <Link href={libraryItemPath(item.id, query)} className={smallSecondaryButtonClass} aria-label={`${item.kind === "test" ? "See what it asks" : "See the questions"}: ${item.name}`}>
-                {item.kind === "test" ? "See what it asks" : "See the questions"}
+              <Link href={libraryItemPath(item.id, query)} className={smallSecondaryButtonClass} aria-label={`${lookInside(item.kind)}: ${item.name}`}>
+                {lookInside(item.kind)}
               </Link>
             )}
             {item.ready && <AddButton item={item} classes={classes} into={into} />}

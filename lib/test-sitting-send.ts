@@ -16,7 +16,7 @@ export type SittingSave = Save &
     | { do: "given"; given: unknown }
     | { do: "number"; typed: string | null; unit: string | null }
   );
-export type SittingCall = SittingSave | { do: "submit" | "beat"; attemptId: string };
+export type SittingCall = SittingSave | { do: "submit" | "beat"; attemptId: string } | { do: "kept"; attemptId: string; answers: SittingSave[] };
 
 type Reply<T> = { ok: true; value: T } | { ok: false; error: string };
 
@@ -50,6 +50,9 @@ export const sendAnswer = (save: SittingSave, options?: Parameters<typeof send>[
 export const sendSubmit = (attemptId: string, options?: Parameters<typeof send>[1]) => send<MyResult>({ do: "submit", attemptId }, options);
 /** A sign of life, answered with the server's clock and deadline. Not kept waiting long unless asked to: another follows. */
 export const sendBeat = (attemptId: string, options?: Parameters<typeof send>[1]) => send<HeartbeatReply>({ do: "beat", attemptId }, { giveUpMs: 8000, ...options });
+
+/** Over by now: which of these answers the server has after all (their questions). */
+export const sendKept = (attemptId: string, answers: SittingSave[], options?: Parameters<typeof send>[1]) => send<string[]>({ do: "kept", attemptId, answers }, options);
 
 /** How long a reply may take when nothing else can get the student further. */
 export const LONGEST_MS = 240_000;
