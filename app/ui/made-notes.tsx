@@ -103,8 +103,15 @@ export function MadeNotes({ courseId, noteId, title, deck, canEdit, give, given 
       const { [id]: had, ...rest } = all;
       return clash ? { ...rest, [id]: clash } : had ? rest : all;
     });
+  /** One save at a time for a slide: away from it and back, its old editor may still be saving, and the next save counts from what that one saved. */
+  const turns = useRef<Record<string, Promise<unknown>>>({});
+  const save = (id: string): Promise<SaveResult> => {
+    const mine = (turns.current[id] ?? Promise.resolve()).then(() => saveNow(id));
+    turns.current[id] = mine.catch(() => {});
+    return mine;
+  };
   /** Saves what was changed on a slide here, while students can't open the notes. */
-  const save = async (id: string): Promise<SaveResult> => {
+  const saveNow = async (id: string): Promise<SaveResult> => {
     // As it is now: something may have come from somewhere else since this save was asked for.
     const slide = here.current.find((s) => s.id === id);
     if (!slide) return;
@@ -115,22 +122,25 @@ export function MadeNotes({ courseId, noteId, title, deck, canEdit, give, given 
     const r = await saveSlide(courseId, noteId, slide.id, change, pickParts(was, parts));
     const mine = here.current.find((s) => s.id === slide.id);
     if (!mine) return;
+    // The teacher may have picked which to keep while this was on its way.
+    const base = known.current[slide.id];
     if (r.now) {
-      const next = followSlide(was, mine, r.now, r.error ? {} : change);
+      const next = followSlide(base, mine, r.now, r.error ? {} : change);
       known.current = { ...known.current, [slide.id]: next.known };
       if (changedParts(mine, next.mine).length > 0) take(next.mine);
     }
     if (r.stopped === "showing" && work) {
       // They opened while this page was up. What isn't saved waits for Save changes, like any change from now on.
-      const both = r.now ? clashingParts(was, slide, r.now) : [];
+      const both = r.now ? clashingParts(base, mine, r.now) : [];
       if (r.now && both.length > 0) setClash(slide.id, { parts: both, theirs: r.now });
       for (const s of here.current) if (changedParts(known.current[s.id], s).length > 0) holdFor({ ...work, holding: true }, specOf(s)).put(s, known.current[s.id]);
       router.refresh();
       return;
     }
     if (r.stopped === "clash" && r.now) {
-      const both = clashingParts(was, slide, r.now);
-      if (both.length === 0) return { error: r.error, retry: true };
+      const both = clashingParts(base, mine, r.now);
+      // Picked: that asked for its own save, which is next.
+      if (both.length === 0) return base !== was ? undefined : { error: r.error, retry: true };
       setClash(slide.id, { parts: both, theirs: r.now });
     }
     if (r.error) return r;

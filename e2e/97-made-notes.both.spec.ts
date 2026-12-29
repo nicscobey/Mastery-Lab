@@ -2,6 +2,7 @@ import { mkdirSync } from "node:fs";
 import path from "node:path";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { acceptConfirm, closeTour, unit } from "./helpers";
+import { localSupabase } from "./local-supabase.mjs";
 import { seedNotesClass, UNIT, type NotesClass } from "./notes-seed";
 import { seed } from "./seed-data";
 
@@ -365,9 +366,17 @@ test("9. hidden, two windows on one slide: each keeps the other's change, and th
   await clash.getByRole("button", { name: "Keep mine" }).click();
   await expect(clash).toHaveCount(0);
   await saved(other);
+  // Slow, so leaving the box is still saving when the teacher picks.
+  await page.route("**/notes/**", async (r) => {
+    if (r.request().method() === "POST") await new Promise((done) => setTimeout(done, 700));
+    await r.continue();
+  });
   await page.getByTestId("slide-title").fill("What is a tissue?");
   await page.getByTestId("slide-clash").getByRole("button", { name: "Use the other one" }).click();
   await expect(page.getByTestId("slide-title")).toHaveValue("Theirs");
+  await page.waitForTimeout(2_500);
+  await expect(page.getByTestId("slide-clash")).toHaveCount(0);
+  await page.unroute("**/notes/**");
   await page.getByTestId("slide-title").fill("What is a tissue?");
   await saved(page);
   await openNotes(other);
@@ -436,4 +445,51 @@ test("12. a student types while the notes are hidden: it saves once they're back
   await student.reload();
   await expect(box).toHaveValue("tissue, I think");
   await theirs.close();
+});
+
+test("13. alone, away from a slide and back while it saves: nobody asks about their own words", async ({ page }) => {
+  await signIn(page, f.teacherEmail);
+  await openNotes(page);
+  await setShown(page, false);
+  // A slow connection: every save takes a while longer.
+  for (const ms of [300, 700]) {
+    await page.route("**/notes/**", async (r) => {
+      if (r.request().method() === "POST") await new Promise((done) => setTimeout(done, ms));
+      await r.continue();
+    });
+    for (const round of [`${ms}a`, `${ms}b`]) {
+      await slideButton(page, "What is a tissue, again?").click();
+      await endOfWords(page, ` First${round}`);
+      await page.waitForTimeout(1_000);
+      await page.keyboard.type(` more${round}`);
+      await slideButton(page, "Which organ is the largest?").click();
+      await slideButton(page, "What is a tissue, again?").click();
+      await endOfWords(page, ` back${round}`);
+      await slideButton(page, "Which organ is the largest?").click();
+      await page.waitForTimeout(ms * 3 + 1_500);
+      await expect(made(page).getByTestId("slide-list")).not.toContainText("Not saved");
+    }
+    await page.unroute("**/notes/**");
+  }
+  await openNotes(page);
+  for (const round of ["300a", "300b", "700a", "700b"]) await expect(words(page)).toContainText(`First${round} more${round} back${round}`);
+});
+
+test("14. words saved under older cleaning rules can still be changed", async ({ page }) => {
+  process.env.DATABASE_URL = localSupabase().dbUrl;
+  const { Session } = await import("../supabase/tests/lib/db.mjs");
+  const s = await Session.open("e2e-made-notes");
+  try {
+    await s.owner("update public.note_slides set body_html = '<p>Old <font>rules</font>.</p>', blank_html = '<p>Old rules.</p>' where note_id = $1 and position = 1", [idOf()]);
+  } finally {
+    await s.close();
+  }
+  await signIn(page, f.teacherEmail);
+  await openNotes(page);
+  await expect(words(page)).toHaveText("Old rules.");
+  await endOfWords(page, " New words.");
+  await saved(page);
+  await expect(page.getByTestId("slide-clash")).toHaveCount(0);
+  await openNotes(page);
+  await expect(words(page)).toHaveText("Old rules. New words.");
 });

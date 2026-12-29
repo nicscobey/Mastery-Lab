@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { requireTeacher, requireUser } from "@/lib/auth";
 import { isUuid } from "@/lib/classes";
 import { PARTS, readGoogleLink, readVideoLink, VIDEO_TITLE_MAX, type GoogleFile, type NotesVideo, type PartName, type Sharing, type VideoRef } from "@/lib/notes";
-import { SECTION_MAX, slideForDatabase, SLIDE_COLUMNS, SLIDE_KINDS, SLIDES_MAX, toSlides, type Slide, type SlideChange, type SlideKind, type SlideRow, type Writing } from "@/lib/made-notes";
+import { clashingParts, SECTION_MAX, slideForDatabase, SLIDE_COLUMNS, SLIDE_KINDS, SLIDES_MAX, toSlides, type Slide, type SlideChange, type SlideKind, type SlideRow, type Writing } from "@/lib/made-notes";
 import { checkSharing, checkVideo } from "@/lib/notes-check";
 import { createClient } from "@/lib/supabase/server";
 import { LINK_TITLE_MAX } from "@/lib/unit-links";
@@ -88,12 +88,24 @@ export async function saveSlide(courseId: string, noteId: string, id: string, ch
   if ("error" in r) return { ...r, retry: false };
   if ("error" in before) return { ...before, retry: false };
   const supabase = await createClient();
-  const { error } = await supabase.rpc("save_notes_slide", { p_note_id: noteId, p_id: id, p_position: null, p_slide: { ...r.value, was: before.value, hidden: true } });
+  const send = (from: Record<string, unknown>) => supabase.rpc("save_notes_slide", { p_note_id: noteId, p_id: id, p_position: null, p_slide: { ...r.value, was: from, hidden: true } });
+  const read = async () => {
+    const { data } = await supabase.from("note_slides").select(SLIDE_COLUMNS).eq("id", id).maybeSingle();
+    return data as SlideRow | null;
+  };
+  let { error } = await send(before.value);
+  if (error?.code === "55000" && error.details === "clash") {
+    // Words saved under older cleaning rules read differently once cleaned, though nobody changed them: it counts from them as they are.
+    const row = await read();
+    const [now] = row ? toSlides([row]) : [];
+    if (row && now && clashingParts({ ...now, ...was }, { ...now, ...change }, now).length === 0)
+      ({ error } = await send(Object.fromEntries(Object.keys(before.value).map((k) => [k, row[k as keyof SlideRow]]))));
+  }
   const stopped = error?.code === "55000" && (error.details === "clash" || error.details === "showing") ? error.details : undefined;
   if (error && !stopped) return plain(error);
   refresh(courseId);
-  const { data } = await supabase.from("note_slides").select(SLIDE_COLUMNS).eq("id", id).maybeSingle();
-  const now = data ? toSlides([data as SlideRow])[0] : undefined;
+  const row = await read();
+  const now = row ? toSlides([row])[0] : undefined;
   if (stopped) return { error: stopped === "clash" ? "it was changed somewhere else too. Choose which to keep." : "students can see these notes now.", retry: false, stopped, now };
   return { ok: true, now };
 }
