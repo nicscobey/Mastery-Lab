@@ -146,11 +146,11 @@ export function cellText(cell: GradeCell | null, show?: ShownAs): { main: string
 
 /**
  * With a class policy (step 6): late work shows its grade after the
- * deduction ("77%", with "Late −10" under it), Missing shows the missing
+ * deduction ("77%", with "Late −10%" under it), Missing shows the missing
  * grade when there is one ("Missing · 50%").
  */
 function policyCellText(cell: GradeCell, show?: ShownAs): { main: string; late: string | null } {
-  const off = cell.lateDeduction && cell.lateDeduction > 0 ? `Late −${num2(show?.as === "points" && show.worth > 0 ? (cell.lateDeduction * show.worth) / 100 : cell.lateDeduction)}` : null;
+  const off = cell.lateDeduction && cell.lateDeduction > 0 ? `Late −${num2(cell.lateDeduction)}%` : null;
   const lateWord = off ?? (cell.latePct !== null || cell.status === "late" ? "Late" : null);
   switch (cell.status) {
     case "missing":

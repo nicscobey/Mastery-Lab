@@ -1,6 +1,6 @@
 import { BUSY, SIGNED_OUT, TRY_AGAIN } from "@/lib/db-errors";
 import type { MyResult } from "@/lib/student-tests";
-import type { SaveReply } from "@/lib/test-sitting-actions";
+import type { HeartbeatReply, SaveReply } from "@/lib/test-sitting-actions";
 
 // What the sitting's page sends (app/api/test-sitting). It always answers: a
 // lost connection, a server that failed, and one that never replies all come
@@ -16,7 +16,7 @@ export type SittingSave = Save &
     | { do: "given"; given: unknown }
     | { do: "number"; typed: string | null; unit: string | null }
   );
-export type SittingCall = SittingSave | { do: "submit"; attemptId: string };
+export type SittingCall = SittingSave | { do: "submit" | "beat"; attemptId: string };
 
 type Reply<T> = { ok: true; value: T } | { ok: false; error: string };
 
@@ -48,3 +48,5 @@ async function send<T>(call: SittingCall, { keepalive = false, fetcher = fetch, 
 
 export const sendAnswer = (save: SittingSave, options?: Parameters<typeof send>[1]) => send<SaveReply>(save, options);
 export const sendSubmit = (attemptId: string, options?: Parameters<typeof send>[1]) => send<MyResult>({ do: "submit", attemptId }, options);
+/** A sign of life, answered with the server's clock and deadline. Not kept waiting long: another follows. */
+export const sendBeat = (attemptId: string, options?: Parameters<typeof send>[1]) => send<HeartbeatReply>({ do: "beat", attemptId }, { giveUpMs: 8000, ...options });

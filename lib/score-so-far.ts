@@ -98,8 +98,25 @@ export const toFinished = (raw: unknown): FinishedAttempt[] =>
     lateDeduction: Number(r.late_deduction ?? 0),
   }));
 
-/** "8 / 10 points · 80%", before anything taken off for being late. */
-export const finishedText = (f: FinishedAttempt) => (f.overridden ? `${gradeText(f.percent)} (set by your teacher)` : `${pts(f.earned)} / ${pts(f.possible)} points · ${gradeText(f.percent)}`);
+/** One attempt's score as the database gives it, before `lateDeduction` percent comes off for being late. */
+export type AttemptScore = Omit<FinishedAttempt, "attempt">;
+
+const scoreWords = (earned: number, possible: number, percent: number) => `${pts(earned)} / ${pts(possible)} points · ${gradeText(percent)}`;
+
+/** "7.2 / 8 points · 90%": what counts, after anything taken off for being late. The same meaning wherever a score is shown big. */
+export function finishedText(f: AttemptScore): string {
+  if (f.overridden) return `${gradeText(f.percent)} (set by your teacher)`;
+  if (!(f.lateDeduction > 0)) return scoreWords(f.earned, f.possible, f.percent);
+  const percent = f.percent - f.lateDeduction;
+  return scoreWords((f.possible * percent) / 100, f.possible, percent);
+}
+
+/** Under it: "Handed in late: 10% off. Before that, it was 8 / 8 points · 100%." Null when nothing came off. */
+export const lateLine = (f: AttemptScore) =>
+  f.lateDeduction > 0 ? `Handed in late: ${gradeText(f.lateDeduction)} off. Before that, it was ${scoreWords(f.earned, f.possible, f.percent)}.` : null;
+
+/** The same in a list: " (100% before 10% off for being late)", or nothing. */
+export const lateAside = (f: AttemptScore) => (f.lateDeduction > 0 ? ` (${gradeText(f.percent)} before ${gradeText(f.lateDeduction)} off for being late)` : "");
 
 /** The final score's two parts, once the grading is done. */
 export type ScoreParts = { earned: number; possible: number; hand: number; handEarned: number; handPossible: number; teacher: string | null };

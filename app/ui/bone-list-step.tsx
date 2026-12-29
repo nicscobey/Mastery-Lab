@@ -104,13 +104,13 @@ export function LibraryBoneStep({ labId, classes, chosen, tries, onReady }: { la
   const lists = useMemo(() => all && Object.fromEntries(Object.entries(all).filter(([id]) => chosen.split(" ").includes(id))), [all, chosen]);
   useEffect(() => {
     const picks = picksNow(lists), one = chosen.includes(" ") ? null : picks.length ? draft : lists?.[chosen]?.list;
-    onReady({ ready: stepReady(labId, lists, draft), picks, list: draft, uses: one ? listSays(one).split(",")[0] : null });
+    onReady({ ready: stepReady(labId, lists, draft), picks, list: draft, uses: one ? listSays(one).split(",")[0] : null, shown: Object.fromEntries(Object.entries(lists ?? {}).map(([id, c]) => [id, listSays(picks.includes(id) ? draft : c.list)])) });
   }, [labId, lists, draft, chosen, onReady]);
   return <BoneListStep labId={labId} classes={classes.filter((c) => chosen.split(" ").includes(c.id))} lists={lists} again={again} value={draft} onChange={setDraft} />;
 }
 
 /** The step by itself, for "+ Add lab": one lab, one class. */
-export function AddBoneLab({ labId, labName, courseId, about, onAdd, onClose }: { labId: string; labName: string; courseId: string; /** Where it goes, and whether it's assigned. */ about: ReactNode; /** With the list picked now, if there was none. Answers what went wrong. */ onAdd: (list: BoneList | null) => Promise<string | null>; onClose: () => void }) {
+export function AddBoneLab({ labId, labName, courseId, about, onAdd, onClose }: { labId: string; labName: string; courseId: string; /** Where it goes, and whether it's assigned. */ about: ReactNode; /** With the list picked now, if there was none, and what the box says it will use. Answers what went wrong. */ onAdd: (list: BoneList | null, shown: string | null) => Promise<string | null>; onClose: () => void }) {
   const { lists, again } = useClassLists([courseId]);
   const [draft, setDraft] = useState<BoneList>(STANDARD);
   const [error, setError] = useState<string | null>(null);
@@ -119,7 +119,7 @@ export function AddBoneLab({ labId, labName, courseId, about, onAdd, onClose }: 
   const add = () =>
     start(async () => {
       setError(null);
-      const problem = await onAdd(picks ? draft : null);
+      const problem = await onAdd(picks ? draft : null, uses ? listSays(uses) : null);
       setError(problem);
       // The class may have a list by now.
       if (problem) again();

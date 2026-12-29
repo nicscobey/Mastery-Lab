@@ -49,6 +49,8 @@ bone lists at 23:45, before many schools on December 15). The rule is in
 - The full screen step after a reload counts down from 30 seconds (60 in the Mac app), then locks.
 - Esc with the calculator, a sheet, Help or the Submit box open doesn't use up the 5-second return: the questions
   are covered until they're back in full screen, and it's logged.
+- The time left is counted from the server's, not from the computer's clock. After a sleep the page asks the server
+  again at once, and it hands in for time only when the server says so (`e2e/85-quiz-clock.both.spec.ts`).
 - During a teacher's pause, only closing the page counts as leaving. Whoever is in another tab when
   the teacher resumes is locked out then.
 - The box is above everything else on the live view, also above "Turn on alerts".

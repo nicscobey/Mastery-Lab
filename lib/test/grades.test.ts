@@ -69,7 +69,7 @@ test("points or percent: the same score, written either way", () => {
   assert.deepEqual([cellText(quiz).main, cellText(quiz, points).main, cellText(quiz, pct).main], ["17 / 20", "17 / 20", "85%"]);
   assert.equal(cellText({ ...quiz, overridden: true, currentPct: 90 }, points).main, "18 / 20 (set by you)");
   assert.equal(cellText(cell({ status: "graded", gradePct: 66.67 }), { as: "points", worth: 10 }).main, "6.67 / 10");
-  assert.deepEqual(cellText(cell({ policyOn: true, status: "late", gradePct: 70, latePct: 80, lateDeduction: 10 }), points), { main: "14 / 20", late: "Late −2" });
+  assert.deepEqual(cellText(cell({ policyOn: true, status: "late", gradePct: 70, latePct: 80, lateDeduction: 10 }), points), { main: "14 / 20", late: "Late −10%" });
   assert.equal(cellText(cell({ policyOn: true, status: "missing", gradePct: 50 }), points).main, "Missing · 10 / 20");
   assert.equal(cellText(cell({ status: "graded", gradePct: 80 }), { as: "points", worth: 0 }).main, "80%", "worth nothing: a percent");
   assert.equal(cellText(cell({ status: "in_progress", skillsProficient: 1, currentPct: 40 }), points).main, "8 / 20 so far", "progress in points too");
@@ -191,8 +191,8 @@ test("8c: a test score the teacher set reads as a percent, marked", () => {
 
 test("with a class late policy: late work shows its reduced grade, Missing its grade; the average uses them", () => {
   const on = { policyOn: true, mode: "graded" as const };
-  assert.deepEqual(cellText(cell({ ...on, status: "late", gradePct: 77, latePct: 87, lateDeduction: 10 })), { main: "77%", late: "Late −10" });
-  assert.deepEqual(cellText(cell({ ...on, status: "graded", gradePct: 96, latePct: 100, lateDeduction: 4 })), { main: "96%", late: "Late −4" });
+  assert.deepEqual(cellText(cell({ ...on, status: "late", gradePct: 77, latePct: 87, lateDeduction: 10 })), { main: "77%", late: "Late −10%" });
+  assert.deepEqual(cellText(cell({ ...on, status: "graded", gradePct: 96, latePct: 100, lateDeduction: 4 })), { main: "96%", late: "Late −4%" });
   assert.deepEqual(cellText(cell({ ...on, status: "graded", gradePct: 100, latePct: 100, lateDeduction: 0 })), { main: "100%", late: "Late" });
   assert.deepEqual(cellText(cell({ ...on, status: "missing", gradePct: 50 })), { main: "Missing · 50%", late: null });
   assert.deepEqual(cellText(cell({ ...on, status: "missing", gradePct: 0 })), { main: "Missing", late: null });

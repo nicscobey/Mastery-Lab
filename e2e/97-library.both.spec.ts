@@ -627,6 +627,7 @@ test("7c. a bone lab says which bone list each class will use, or asks once", as
   await go.click();
   await expect(box()).toHaveCount(0);
   await expect(toast()).toContainText(`in ${c.otherName}`);
+  await expect(toast()).toContainText("It uses the class’s bone list: Standard.");
   await plainWords();
 
   // From a class, it still says which list before it's added.
@@ -634,8 +635,11 @@ test("7c. a bone lab says which bone list each class will use, or asks once", as
   await see(page, "library-add").click();
   await expect(step.getByTestId("bone-list-has")).toContainText("This class uses Essentials");
   await expect(go).toHaveText("Add with the Essentials list");
-  await page.keyboard.press("Escape");
+  // The class's list is changed while the box is open: it goes in with the new one, and says so.
+  setList(c.courseId, "extended");
+  await go.click();
   await expect(box()).toHaveCount(0);
+  await expect(toast()).toContainText("The class’s bone list was changed while you were adding it, so it uses Extended, not Essentials.");
 });
 
 test("8. a teacher who only helps in a class is told they have none to add to", async ({ browser }) => {

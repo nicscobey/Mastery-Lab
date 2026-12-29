@@ -1,8 +1,8 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { saveTestAnswer, saveTestBlanksAnswer, saveTestChoicesAnswer, saveTestGivenAnswer, saveTestNumberAnswer, submitTestAttempt } from "@/lib/test-sitting-actions";
+import { saveTestAnswer, saveTestBlanksAnswer, saveTestChoicesAnswer, saveTestGivenAnswer, saveTestNumberAnswer, submitTestAttempt, testHeartbeat } from "@/lib/test-sitting-actions";
 import type { SittingCall } from "@/lib/test-sitting-send";
 
-// A student's answers and Submit, during a quiz or test. A Route Handler, not
+// A student's answers, signs of life and Submit, during a quiz or test. A Route Handler, not
 // Server Actions: those go one at a time, so one that never comes back would
 // hold up every answer after it, and they can't be given up on. The checks are
 // the actions' own (and the database's).
@@ -18,6 +18,8 @@ export async function POST(request: NextRequest) {
   switch (c.do) {
     case "submit":
       return NextResponse.json(await submitTestAttempt(c.attemptId));
+    case "beat":
+      return NextResponse.json(await testHeartbeat(c.attemptId));
     case "choice":
       return NextResponse.json(await saveTestAnswer(c.attemptId, c.questionId, c.choice, c.flagged, c.at));
     case "choices":

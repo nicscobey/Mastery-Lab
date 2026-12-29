@@ -373,6 +373,7 @@ test.describe("adding one bone lab: which list it will use", () => {
     await expect(box.getByTestId("bone-list-picker")).toHaveCount(0);
     await box.getByRole("button", { name: "Add with the Extended list" }).press("Enter");
     await expect(box).toHaveCount(0);
+    await expect(page.getByTestId("toast")).toContainText("It uses the class’s bone list: Extended.");
     await expect(unit(page, "Unit 2: Moles").locator("li").filter({ hasText: "Bones: the skull" }).first()).toBeVisible();
     await expect(unit(page, "Unit 2: Moles").getByTestId("bone-list-line")).toContainText("Bone list: Extended (55 bones and 81 parts)");
     await expect(page.locator("body")).not.toContainText(/master/i);

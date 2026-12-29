@@ -12,6 +12,7 @@ import { StatusBadge } from "@/app/ui/student-class-list";
 import { assignWords, type AssignRow } from "@/lib/assign-words";
 import { addLabToUnit } from "@/lib/lab-actions";
 import { usesBoneList } from "@/lib/labs/dissection/labs";
+import { usedListsSay } from "@/lib/labs/dissection/used-list";
 import { labRunHref, labsForPicker, labSourceLine, type LabInfo } from "@/lib/labs/registry";
 import { subjectLabel } from "@/lib/school-year";
 import { KindIcon } from "@/app/ui/kind-tag";
@@ -52,7 +53,8 @@ export function LabPicker({
   gradeCategories: { categories: { id: string; name: string }[]; labDefault: string | null };
   onDone: () => void;
   /** Added without assigning it (assigning says so itself). */
-  onAdded?: (name: string) => void;
+  /** `more`: what else to say, after it. */
+  onAdded?: (name: string, more?: string) => void;
 }) {
   const what = lessons ? "lesson" : "lab";
   const ofSubject = labsForPicker(subject, false, catalog);
@@ -88,20 +90,21 @@ export function LabPicker({
     });
   };
   /** Adds it, says so and closes. Answers what went wrong. */
-  const send = async (formData: FormData): Promise<string | null> => {
+  const send = async (formData: FormData, shown: string | null = null): Promise<string | null> => {
     const result = await reach(addLabToUnit(courseId, unitId, formData));
     const ids = result?.assignedIds ?? [];
-    if (ids.length) assigned(`${lessons ? "Lesson" : "Lab"} added and assigned to ${ids.length} ${ids.length === 1 ? "period" : "periods"}`, ids);
+    const list = result?.boneList ? usedListsSay([{ className: "This class", list: result.boneList, shown }]) : "";
+    if (ids.length) assigned(`${lessons ? "Lesson" : "Lab"} added and assigned to ${ids.length} ${ids.length === 1 ? "period" : "periods"}${list && `.${list}`}`, ids);
     if (result?.error) {
       // It's in the class now: only the rest went wrong, so it isn't added again.
       if (result.saved) {
         setBones(null);
-        setError(result.error);
+        setError(`${result.error}${list}`);
         return null;
       }
       return result.error;
     }
-    if (!ids.length) onAdded?.(catalog.find((l) => l.id === formData.get("labId"))?.name ?? `The ${what}`);
+    if (!ids.length) onAdded?.(catalog.find((l) => l.id === formData.get("labId"))?.name ?? `The ${what}`, list);
     onDone();
     return null;
   };
@@ -243,10 +246,10 @@ export function LabPicker({
             It goes in <b>{unitId ? unitTitle : "Materials, in no unit"}</b>. {bones.formData.get("assign") === "1" ? `It’s assigned to ${count === 1 ? "1 period" : `${count} periods`} as soon as you add it.` : "Students can’t see it until you assign it."}
           </p>
         }
-        onAdd={(list) => {
+        onAdd={(list, shown) => {
           if (list) bones.formData.set("boneList", JSON.stringify(list));
           else bones.formData.delete("boneList");
-          return send(bones.formData);
+          return send(bones.formData, shown);
         }}
         onClose={() => setBones(null)}
       />

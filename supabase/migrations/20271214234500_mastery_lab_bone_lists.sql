@@ -6,8 +6,8 @@
 --      Null is the Standard list. Copying a class copies it.
 --   2. lab_attempts.bone_list: a bone lab's attempt keeps the list it was
 --      started with, so changing the class's list never changes work that was
---      begun or scored. Attempts made with the bone labs' first version
---      (1.0.0) have none, and are read as they were.
+--      begun or scored. Attempts from before this have none, and are read as
+--      they were; every new one has a list, whatever version the page sends.
 --   3. save_bone_list: for a teacher who may change the class's settings.
 --      lab_bone_list: the list a student's lab will use, for its start card.
 --      class_bone_list: the class's list, and the work that uses it now, for its teachers.
@@ -44,7 +44,7 @@ alter table public.courses add constraint courses_bone_list_check check (bone_li
 comment on column public.courses.bone_list is 'The bones and key parts the class learns in the bone labs. Null: the Standard list.';
 
 alter table public.lab_attempts add column bone_list jsonb;
-comment on column public.lab_attempts.bone_list is 'A bone lab: the class''s bone list when the attempt was started. Null for other labs, and for the bone labs'' first version.';
+comment on column public.lab_attempts.bone_list is 'A bone lab: the class''s bone list when the attempt was started. Null for other labs, and for bone labs started before there were lists.';
 
 create function private.class_bone_list(p_class_id uuid)
 returns jsonb
@@ -65,7 +65,7 @@ set search_path = ''
 as $$
 begin
   if tg_op = 'INSERT' then
-    new.bone_list := case when new.lab_id like 'dissection-%-bones' and new.lab_version <> '1.0.0' then private.class_bone_list(new.class_id) end;
+    new.bone_list := case when new.lab_id like 'dissection-%-bones' then private.class_bone_list(new.class_id) end;
   elsif new.bone_list is distinct from old.bone_list then
     raise exception 'mastery_lab: a lab attempt keeps its bone list' using errcode = '55000';
   end if;

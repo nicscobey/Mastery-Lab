@@ -24,6 +24,9 @@ export async function bonesFor(labId: string, assignmentId: string | null, previ
   return error ? STANDARD : parseList(data) ?? null;
 }
 
+/** The list a bone lab just added uses, in words; null if it can't be read now (the lab is in the class all the same). */
+export const listNow = (courseId: string): Promise<string | null> => classBones(courseId).then((c) => listSays(c.list), () => null);
+
 /** The list picked while adding a class's first bone lab. If someone picked one first, theirs stays and this says so. */
 export async function pickFirstList(courseId: string, sent: unknown): Promise<{ error?: string }> {
   const list = parseList(sent);

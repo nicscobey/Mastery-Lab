@@ -213,6 +213,8 @@ export type MyResult = {
   scorePercent: number | null;
   /** The teacher set this score. */
   overridden: boolean;
+  /** Percent off for being late: the points and percent here are before it. */
+  lateDeduction: number;
   /** Its class has ended and the teacher keeps the questions. */
   questionsPutAway?: boolean;
   /** Then, what the teacher wrote on each answer. */
@@ -307,6 +309,7 @@ export function toResult(r: Row): MyResult {
     pointsPossible: num(r.points_possible),
     scorePercent: num(r.score_percent),
     overridden: Boolean(r.overridden),
+    lateDeduction: num(r.late_deduction) ?? 0,
     questionsPutAway: r.questions_put_away === true,
     notes: ((r.notes as Row[] | null | undefined) ?? []).map((n) => ({ position: Number(n.position), comment: String(n.comment) })),
     rubrics: ((r.rubrics as Row[] | undefined) ?? []).flatMap((x) => {

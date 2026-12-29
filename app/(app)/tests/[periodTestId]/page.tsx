@@ -22,7 +22,7 @@ import { requireUser } from "@/lib/auth";
 import { gradeText } from "@/lib/class-grade";
 import { getMissedWork } from "@/lib/missed-practice";
 import { getMyResult, getMyTest, getShowsAnswers, getTestStartInfo, pageAskedFor } from "@/lib/student-tests";
-import { finishedText, partsText } from "@/lib/score-so-far";
+import { finishedText, lateAside, lateLine, partsText } from "@/lib/score-so-far";
 import { attemptOf, BEING_GRADED, countsSentence, nextStep, releaseSentence } from "@/lib/test-sitting";
 import { studentTestPath } from "@/lib/paths";
 
@@ -234,11 +234,12 @@ async function Result({ test, kindWord, now, back, ended = false }: { ended?: bo
   // Attempts still being graded that could change the score.
   const others = result?.othersSoFar ?? [];
   const page = studentTestPath(test.periodTestId);
-  // Points earned back by practicing. With one plain score (not late, not an
-  // average), it's the score shown; otherwise the grade is said under it.
+  // Points earned back by practicing: already in the score that counts.
   const earnedBack = result?.released ? (missed?.back ?? 0) : 0;
-  const late = test.lateDeduction > 0 && shownAttempt === test.countedAttemptId;
-  const together = earnedBack > 0 && !late && test.attemptCounts !== "average" && missed?.pointsEarned != null && missed.pointsPossible != null;
+  // The big score is always the one that counts, as Grades has it: after
+  // anything taken off for being late. What it was before is said under it.
+  const counted = result?.released && shownAttempt === test.countedAttemptId && test.scorePercent !== null ? { percent: test.scorePercent, earned: test.pointsEarned ?? 0, possible: test.pointsPossible ?? 0 } : null;
+  const own = result?.released ? { earned: result.pointsEarned ?? 0, possible: result.pointsPossible ?? 0, percent: result.scorePercent ?? 0, overridden: result.overridden, lateDeduction: result.lateDeduction } : null;
   // The practice of what they missed leads; retaking the whole thing is second.
   const canPractice = Boolean(missed?.practice && missed.skills.some((s) => s.ready));
   // The average counts: it's the score, and what it's made of is listed under it.
@@ -306,7 +307,7 @@ async function Result({ test, kindWord, now, back, ended = false }: { ended?: bo
             {finishedText(f)}
           </p>
           {f.lateDeduction > 0 && (
-            <p className="mt-1 text-sm font-medium text-amber-800">Handed in late: {Math.round(f.lateDeduction * 100) / 100} points off.</p>
+            <p className="mt-1 text-sm font-medium text-amber-800">{lateLine(f)}</p>
           )}
         </div>
       ))}
@@ -316,15 +317,9 @@ async function Result({ test, kindWord, now, back, ended = false }: { ended?: bo
             {others.length === 0 ? (next?.kind === "start" || next?.kind === "wait" ? "Your score" : "Your final score") : result.attemptNumber && test.attemptCounts === "highest" ? `Your score now, from attempt ${result.attemptNumber}` : "Your score now"}
           </h2>
         )}
-        {result?.released ? (
+        {own && result ? (
           <p className={`font-semibold text-slate-900 ${result.parts || others.length > 0 || averaged ? "text-2xl tabular-nums" : "text-lg"}`} data-testid="test-score">
-            {averaged
-              ? `${pts(test.pointsEarned ?? 0)} / ${pts(test.pointsPossible ?? 0)} points · ${gradeText(test.scorePercent!)}`
-              : result.overridden
-              ? `${gradeText(result.scorePercent ?? 0)} (set by your teacher)`
-              : together
-                ? `${pts(missed!.pointsEarned!)} / ${pts(missed!.pointsPossible!)} points · ${gradeText(missed!.scorePercent ?? 0)}`
-                : `${result.pointsEarned} / ${result.pointsPossible} points · ${gradeText(result.scorePercent ?? 0)}`}
+            {!counted || (own.overridden && !averaged && earnedBack === 0) ? finishedText(own) : `${pts(counted.earned)} / ${pts(counted.possible)} points · ${gradeText(counted.percent)}`}
           </p>
         ) : result?.soFar ? (
           <ScoreSoFar s={result.soFar} />
@@ -338,30 +333,26 @@ async function Result({ test, kindWord, now, back, ended = false }: { ended?: bo
               {averaged.map((f) => (
                 <li key={f.attempt}>
                   <strong>Attempt {f.attempt}:</strong> <span className="tabular-nums">{finishedText(f)}</span>
-                  {f.lateDeduction > 0 && `, minus ${Math.round(f.lateDeduction * 100) / 100} points for being late`}
+                  {lateAside(f)}
                 </li>
               ))}
             </ul>
           </div>
+        )}
+        {own && own.lateDeduction > 0 && !averaged && (
+          <p className="mt-1 text-sm font-medium text-amber-800" data-testid="test-late">
+            {lateLine(own)}
+            {earnedBack > 0 && ` You earned back ${pointsWord(earnedBack)}.`}
+          </p>
         )}
         {result?.released && result.parts && others.length === 0 && !averaged && (
           <p className="mt-2 text-sm text-slate-700" data-testid="score-parts">
             {partsText(result.parts)}
           </p>
         )}
-        {together && (
+        {own && earnedBack > 0 && own.lateDeduction === 0 && !averaged && (
           <p className="mt-1 text-sm text-slate-700" data-testid="points-back-line">
-            {pts(result!.pointsEarned ?? 0)} on the {kindWord}, and {pts(earnedBack)} earned back
-          </p>
-        )}
-        {result?.released && late && !averaged && (
-          <p className="mt-1 text-sm font-medium text-amber-800" data-testid="test-late">
-            Handed in late: {Math.round(test.lateDeduction * 100) / 100} points off.{earnedBack > 0 ? ` You earned back ${pointsWord(earnedBack)}.` : ""} Your grade: {gradeText(test.scorePercent ?? 0)}.
-          </p>
-        )}
-        {earnedBack > 0 && !together && !late && !averaged && (
-          <p className="mt-1 text-sm text-slate-700" data-testid="points-back-line">
-            You earned back {pointsWord(earnedBack)}. Your grade: {gradeText(test.scorePercent ?? 0)}.
+            {own.overridden ? `${gradeText(own.percent)} set by your teacher` : `${pts(own.earned)} on the ${kindWord}`}, and {pts(earnedBack)} earned back
           </p>
         )}
         {result?.released && !result.answers && (

@@ -357,6 +357,18 @@ test('ungraded, excused and late', async () => {
   assert.equal((await result(late)).so_far.earned, 8, 'the points as they were earned');
   await s.as(t, 'select public.set_late_waiver($1, $2, $3, true)', ['assessment', l.placed, late.kid]);
   assert.equal((await result(late)).so_far.late, false);
+  // Graded: the score before the deduction, and the deduction, which add up to the grade.
+  await finish(l, late);
+  const of = async () => {
+    const [r, [mine]] = [await result(late), await s.as(late.kid, 'select score_percent::float as pct, points_earned::float as points from public.my_tests where assessment_assignment_id = $1', [l.placed])];
+    return [r.points_earned, r.score_percent, r.late_deduction, mine.points, mine.pct];
+  };
+  const waived = await of();
+  assert.deepEqual([waived[2], waived[3], waived[4]], [0, waived[0], waived[1]]);
+  await s.as(t, 'select public.set_late_waiver($1, $2, $3, false)', ['assessment', l.placed, late.kid]);
+  const off = await of();
+  assert.deepEqual(off.slice(0, 3), [waived[0], waived[1], 10]);
+  assert.ok(Math.abs(off[4] - (waived[1] - 10)) < 0.01 && off[3] < waived[3]);
 });
 
 test('who may ask: only the student for their own, only the class\'s teachers, and a helper only for their periods', async () => {

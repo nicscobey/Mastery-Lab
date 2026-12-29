@@ -126,14 +126,35 @@ test('an attempt keeps the list it was started with; a new one has the class’s
   await assert.rejects(s.owner(`update public.lab_attempts set bone_list = $2::jsonb where student_id = $1 and status = 'in_progress'`, [c.student, JSON.stringify(list('essentials'))]), /keeps its bone list/);
 });
 
-test('muscles, other labs and the bone labs’ first version have no list', async () => {
+test('muscles and other labs have no list; every new bone attempt has the class’s, whichever version is asked for', async () => {
   for (const lab of ['dissection-arm', 'titration']) assert.equal((await startNow(await labClass(lab))).bone_list, null);
   const c = await labClass('dissection-leg-bones');
   await save(c, list('essentials'));
-  assert.equal((await start(c)).bone_list, null);
-  // Carried on with today's lab, it's still read as the first version.
-  assert.equal((await startNow(c)).bone_list, null);
+  assert.deepEqual((await start(c)).bone_list, list('essentials'));
+  assert.deepEqual((await start(c, { fresh: true })).bone_list, list('essentials'));
+  assert.deepEqual((await s.owner('select distinct bone_list from public.lab_attempts where student_id = $1', [c.student])).map((r) => r.bone_list), [list('essentials')]);
+});
+
+test('an attempt from before there were lists still opens, saves and is handed in, without one', async () => {
+  const c = await labClass('dissection-leg-bones');
+  await save(c, list('essentials'));
+  const { attempt_id: id } = await start(c);
+  // As the database had it then: this one's trigger is off for the change.
+  await s.query('begin');
+  await s.query('alter table public.lab_attempts disable trigger lab_attempts_bone_list');
+  await s.query('update public.lab_attempts set bone_list = null where id = $1', [id]);
+  await s.query('alter table public.lab_attempts enable trigger lab_attempts_bone_list');
+  await s.query('commit');
+  // Carried on with today's lab, it's still read as it was.
+  const again = await startNow(c);
+  assert.equal(again.attempt_id, id);
+  assert.equal(again.bone_list, null);
   assert.equal(await next(c), null);
+  const [{ r: done }] = await s.as(c.student, `select public.hand_in_lab_attempt($1, 0, $2, '[]'::jsonb, '[]'::jsonb, '{}'::jsonb) as r`, [id, crypto.randomUUID()]);
+  assert.equal(done.status, 'handed_in');
+  assert.equal(done.bone_list, null);
+  // The next one follows the class.
+  assert.deepEqual((await start(c, { fresh: true })).bone_list, list('essentials'));
 });
 
 test('only the class’s teacher picks the list, and only a real one is saved', async () => {

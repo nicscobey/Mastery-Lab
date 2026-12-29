@@ -148,10 +148,10 @@ Status: built. Migration `supabase/migrations/20261224120000_mastery_lab_late_po
   have." with **Undo changes** and **Apply to N grades**. Once applied:
   "✓ Applied Dec 11 · changed N grades".
 - **Results** (assessments, labs and the practice grading table) show
-  "Late −10" under the grade, with **Waive late deduction** or **Take the
+  "Late −10%" under the grade, with **Waive late deduction** or **Take the
   late points off again**. Missing shows the missing grade.
 - **Grades tab** (with a policy): late work shows its reduced grade with
-  "Late −10" under it. Missing shows "Missing · 50%", and averages use those
+  "Late −10%" under it. Missing shows "Missing · 50%", and averages use those
   grades.
 - **Students** see the same grade:
   - practice and labs use `policy_grade_pct`;
@@ -257,7 +257,7 @@ Status: built. Migration `supabase/migrations/20261224120000_mastery_lab_late_po
 - **Browser** (`e2e/28-late-policy.spec.ts`):
   - a draft survives a reload, and Undo changes puts the form back;
   - Apply to N grades;
-  - Results shows "Late −10" and the 50% missing grade;
+  - Results shows "Late −10%" and the 50% missing grade;
   - Waive, and taking the points off again;
   - turning the policy off;
   - phone width.

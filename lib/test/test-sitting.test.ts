@@ -12,9 +12,11 @@ import {
   releaseSentence,
   remainingMs,
   savesFailing,
+  serverSaysTimeUp,
   sittingLeftMs,
   submitConfirmText,
   timeWarning,
+  woke,
 } from "../test-sitting";
 
 test("the timer follows the server's clock, whatever the browser's says", () => {
@@ -24,6 +26,27 @@ test("the timer follows the server's clock, whatever the browser's says", () => 
   assert.equal(offset, 90_000);
   assert.equal(remainingMs("2026-12-09T10:31:30Z", browserNow, offset), 30 * 60_000);
   assert.equal(remainingMs("2026-12-09T10:31:30Z", browserNow + 31 * 60_000, offset), 0);
+});
+
+test("the computer slept, or its clock was set: ask the server again", () => {
+  const before = { steady: 10_000, computer: 1_000_000 };
+  const after = (steady: number, computer: number) => woke(before, { steady: before.steady + steady, computer: before.computer + computer });
+  assert.equal(after(500, 500), false);
+  assert.equal(after(1_900, 1_900), false);
+  // Asleep for an hour: one clock stood still, or both went on.
+  assert.equal(after(500, 3_600_000), true);
+  assert.equal(after(3_600_000, 3_600_000), true);
+  // Set two hours forward, or back.
+  assert.equal(after(500, 7_200_500), true);
+  assert.equal(after(500, -7_199_500), true);
+});
+
+test("only the server says the time is up", () => {
+  const at = { status: "in_progress", server_now: "2026-12-10T10:20:00Z", deadline_at: "2026-12-10T10:30:00Z", paused_at: null };
+  assert.equal(serverSaysTimeUp(at), false);
+  assert.equal(serverSaysTimeUp({ ...at, server_now: at.deadline_at }), true);
+  assert.equal(serverSaysTimeUp({ ...at, server_now: "2026-12-10T10:31:00Z", paused_at: "2026-12-10T10:25:00Z" }), false);
+  assert.equal(serverSaysTimeUp({ ...at, status: "submitted_by_timer" }), true);
 });
 
 test("clock text and warnings at 5 and 1 minute", () => {

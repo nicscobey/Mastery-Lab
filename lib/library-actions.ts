@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { requireTeacher } from "@/lib/auth";
 import { isUuid } from "@/lib/classes";
 import { RELOAD, TRY_AGAIN, explain } from "@/lib/db-errors";
-import { pickFirstList } from "@/lib/labs/dissection/class-list";
+import { listNow, pickFirstList } from "@/lib/labs/dissection/class-list";
 import { usesBoneList } from "@/lib/labs/dissection/labs";
 import { getLibraryItem } from "@/lib/library/items";
 import { createClient } from "@/lib/supabase/server";
@@ -20,7 +20,7 @@ type Extra = { activityId: string; id: string };
 /** What a lesson can bring with it. */
 export type Bring = "notes" | "practice" | "check";
 /** What was added, for the message and Undo. */
-export type Added = { courseId: string; /** The lab or lesson. */ activityId: string | null; /** The notes, the practice, the check and the test: each one's place in the class, and itself. */ notes: Extra | null; practice: Extra | null; check: Extra | null; test: Extra | null; /** The library's test, to undo it by. */ testId: string | null; /** The unit made for it. */ madeUnitId: string | null };
+export type Added = { courseId: string; /** The lab or lesson. */ activityId: string | null; /** The notes, the practice, the check and the test: each one's place in the class, and itself. */ notes: Extra | null; practice: Extra | null; check: Extra | null; test: Extra | null; /** The library's test, to undo it by. */ testId: string | null; /** The unit made for it. */ madeUnitId: string | null; /** A bone lab: the class's bone list it uses, in words (null: it couldn't be read). */ boneList?: string | null };
 export type AddResult = { added: Added[]; /** Classes it couldn't go in, and why. */ problems: { courseId: string; error: string }[]; error?: string };
 
 const MOST = 40;
@@ -115,7 +115,7 @@ export async function addFromLibrary(itemId: string, places: Place[], bring: Bri
       extras[kind] = r.extra;
       if (r.error) problem(`The lesson was added, but not its ${kind}: ${r.error}`);
     }
-    result.added.push({ courseId: p.courseId, activityId, ...extras, testId: extras.test ? itemId : null, madeUnitId });
+    result.added.push({ courseId: p.courseId, activityId, ...extras, testId: extras.test ? itemId : null, madeUnitId, ...(usesBoneList(itemId) && { boneList: await listNow(p.courseId) }) });
   }
   refresh(places.map((p) => p.courseId));
   return result;

@@ -657,7 +657,8 @@ test("16. the blocked page counts only what's saved, says what isn't, and saves 
   const c = await start(page, "stuck");
   await choice(page, "mol/L").check();
   await expect(main(page).getByTestId("save-status")).toContainText("Saved · 1 of");
-  await page.route("**/api/test-sitting**", (r) => r.abort());
+  // Answers don't get through; the page still hears how things are.
+  await page.route("**/api/test-sitting**", (r) => (r.request().postDataJSON().do === "beat" ? r.continue() : r.abort()));
   await number(page).fill("0.250");
   // The questions come in an order of this student's own.
   const n = (await paper(page).allInnerTexts()).findIndex((t) => t.includes("0.500 mol of NaCl")) + 1;

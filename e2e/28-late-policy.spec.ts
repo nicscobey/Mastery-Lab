@@ -96,7 +96,7 @@ test("Apply to N grades; the results show the deduction, Waive takes it back; mi
   await page.goto(`/classes/${chem.id}/tests/${made.test}/periods/${p2.id}`);
   const late = page.getByTestId("test-result-row").filter({ has: page.getByTestId("late-deduction") });
   await expect(late).toHaveCount(1);
-  await expect(late.getByTestId("late-deduction")).toHaveText("Late −10");
+  await expect(late.getByTestId("late-deduction")).toHaveText("Late −10%");
   await expect(late.getByTestId("result-score")).toContainText("90%");
   // Everyone else in the period is missing: 50%.
   const missing = page.getByTestId("test-result-row").filter({ hasText: "Missing" });
@@ -107,7 +107,7 @@ test("Apply to N grades; the results show the deduction, Waive takes it back; mi
   await expect(waived).toHaveCount(1);
   await expect(waived.getByTestId("result-score")).toContainText("100%");
   await waived.getByRole("button", { name: "Take the late points off again" }).click();
-  await expect(page.getByTestId("late-deduction")).toHaveText("Late −10");
+  await expect(page.getByTestId("late-deduction")).toHaveText("Late −10%");
 });
 
 test("turning the policy off and applying goes back to today's rules (Missing waits for the close); phone width", async ({ page }) => {

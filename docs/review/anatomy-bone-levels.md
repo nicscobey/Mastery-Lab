@@ -33,6 +33,8 @@ Branch `claude/anatomy-bone-levels`, on top of release 8
 - Changing the list never touches work that's started. The pop-up says so, with the numbers.
 - Only teachers who may change the class's settings see Change. Others see the line.
 - With no list picked, the class has Standard, and it's stored as "none picked".
+- After a bone lab is added, the message says which list it uses, read then, and says so if the
+  class's list was changed while the box was open.
 - The wrist bones are named inside their group, as the tarsals are, not picked up one by one.
 - Extended has 55 bones to name, not the plan's 56: the three cuneiforms take the
   place of "the cuneiforms".
@@ -51,7 +53,8 @@ Branch `claude/anatomy-bone-levels`, on top of release 8
 - `save_bone_list` (a teacher who may change the class's settings; the list picked with a
   first lab never replaces one that's there) and
   `lab_bone_list` (a student, for work that's open to them);
-- an attempt's list is set by the database when it starts, and can't change;
+- an attempt's list is set by the database when it starts, whatever the page asks for, and can't
+  change (attempts from before there were lists have none, and still open);
 - copying a class copies its list.
 
 No stored attempt, answer or score changes. **The database can go live before the

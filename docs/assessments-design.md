@@ -131,8 +131,10 @@ device shows exactly the same paper.
   not the full limit. The start page says so ("The quiz closes at 10:50, so
   you'll have 10 minutes").
 - The page shows time remaining from `deadline_at` and the server's clock
-  (each RPC returns `server_now`; the page corrects for its own clock's
-  drift). Warnings at 5 minutes and 1 minute.
+  (each RPC returns `server_now`), counted on from there with a clock that
+  setting the computer's time doesn't move. That clock may stand still while
+  the computer sleeps, so the page asks the server again as soon as it wakes,
+  or is shown again, or is back online, until it answers. Warnings at 5 minutes and 1 minute.
 - **The timer keeps running** if the student leaves, crashes or loses their
   connection (decision 4). For a crash or any other interruption, the
   teacher can **Add time** for one student or **Pause** one student (§6.5).
@@ -242,7 +244,10 @@ enough; a "one tab wins" scheme like the lab's isn't needed.
   anyway?"), then calls `submit_assessment_attempt`, which grades in the same
   transaction (§7.1). The page leaves full screen and shows "Submitted",
   plus the score if released immediately.
-- **Time runs out:** the page submits on its own at 0:00, then shows
+- **Time runs out:** at 0:00 the page asks the server, and submits once the
+  server says the time is up too. Until it answers, the paper takes no more
+  answers and nothing is handed in; if there's time left after all, the
+  student goes on. Then it shows
   "Time's up: your answers were submitted." If the browser is closed or
   offline, the server closes it anyway (§7.2), so an attempt never stays open
   past its deadline.
@@ -467,6 +472,10 @@ the assessment (decision 9), copied to each assignment like the others:
 - **Highest** (default): the attempt with the highest score, after
   overrides.
 - **Latest:** the most recently submitted attempt, even if lower.
+- Whichever counts, the big score on the student's page means the same thing:
+  the score that counts, after anything taken off for being late, as in
+  Grades. What it was before, and the percent off, are in a line under it. An
+  average lists each attempt the same way.
 
 The results page and the student's view show which attempt counts and why
 ("Your highest score counts").

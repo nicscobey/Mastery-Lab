@@ -204,6 +204,8 @@ select pg_temp.change('public.get_assessment_result',
   $old$    'overridden', v_eff.overridden,
 $old$,
   $new$    'overridden', v_eff.overridden,
+    -- Percent off for being late, for the score they see; a practice retake loses nothing.
+    'late_deduction', case when v_at.practice then 0 else (select g.late_deduction from private.test_attempt_graded(v_at.id) g) end,
     'parts', private.score_parts(v_at.id), 'others_so_far', private.other_scores_so_far(v_at.id),
     'finished', private.finished_attempt_scores(v_at.id), 'attempt_counts', v_aa.attempt_counts,
 $new$);

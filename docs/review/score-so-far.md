@@ -45,6 +45,9 @@ right stay out until the paper is finished. `my_class_grade` still counts nothin
    on Home too, then "Your final score"), the same number on the quiz page, in Grades
    and for the observer, to one decimal place. With the average, the attempts are listed under it, and grading any of
    them is news again. Right after submitting a second attempt, the page says which attempt it is and which one counts.
+   Handed in late, the big score is after the deduction under every rule, with "Handed in late: 10% off. Before that,
+   it was 7 / 7 points · 100%." under it. Everywhere, a late deduction is said as a percent ("10% off", "Late −10%"),
+   never as points, also where Grades shows scores as points.
 9. **The start page** also says "a score so far" when scores show after closing, or when the teacher releases them.
 
 ## Checks

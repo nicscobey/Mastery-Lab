@@ -138,7 +138,7 @@ export function AddPanel({
   const { courseId } = setup;
   const { what, unitId } = adding;
   const unitTitle = setup.units.find((u) => u.id === unitId)?.title ?? "No unit";
-  const added = (name: string) => say(unitId ? `“${name}” is in ${unitTitle}, hidden from students.` : `“${name}” is in Materials, in no unit, hidden from students.`);
+  const added = (name: string, more = "") => say(`${unitId ? `“${name}” is in ${unitTitle}, hidden from students.` : `“${name}” is in Materials, in no unit, hidden from students.`}${more}`);
   const spot = { courseId, unitId, onDone };
   const key = `${what}-${unitId ?? NONE}`;
   if (what === "unit") return <NewUnitForm courseId={courseId} onDone={onDone} onAdded={(title) => say(`Added ${title} to Units.`)} />;

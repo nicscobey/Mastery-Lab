@@ -112,7 +112,7 @@ test("Missing on a score only says so: the score counts", () => {
 
 test("Late: points off with the class's policy, none without one, and never off a typed number", () => {
   const marked = enter(graded(80), status("late"), policy);
-  assert.deepEqual([cellGrade(marked), lookText(cellLook(marked, TEN))], [70, "7 / 10, Late −1"]);
+  assert.deepEqual([cellGrade(marked), lookText(cellLook(marked, TEN))], [70, "7 / 10, Late −10%"]);
   assert.equal(cellGrade(enter(graded(80), status("late"), null)), 80);
   assert.equal(cellGrade(enter(marked, { is: "late", off: false }, policy)), 80);
   const typed = enter(marked, score(75), policy);
@@ -201,7 +201,7 @@ test("the student's words", () => {
   const none = { status: "missing", gradePct: 0, scorePct: null } as const;
   assert.deepEqual(words({}, { set: 90 }), ["90%", "Entered by your teacher", "grade"]);
   assert.deepEqual(words({}, { mark: mark("missing") }), ["72%", "Marked missing by your teacher", "missing"]);
-  assert.deepEqual(words({}, { mark: mark("late", 10) }), ["62%", "Late: 10 points off", "late"]);
+  assert.deepEqual(words({}, { mark: mark("late", 10) }), ["62%", "Late: 10% off", "late"]);
   assert.deepEqual(words({}, { set: 90, mark: mark("late") }), ["90%", "Entered by your teacher. Late", "late"]);
   assert.deepEqual(words(none, { mark: mark("none", 0, false) }), ["No score yet", "Doesn’t count for or against you", "waiting"]);
   assert.deepEqual(words({ ...none, status: "not_started", gradePct: null }, { mark: mark("missing", 50, false) }), ["Missing", "Counts as 50%", "missing"]);

@@ -3,7 +3,6 @@
 import { ScoreSoFar } from "@/app/ui/score-so-far";
 import { PageTop } from "@/app/ui/page-top";
 import { PassageView } from "@/app/ui/passage-view";
-import { gradeText } from "@/lib/class-grade";
 import { createEmbedFocus } from "@/lib/embed-focus";
 import { passageBreaks } from "@/lib/passages";
 import { PickedFeedback } from "@/app/ui/picked-feedback";
@@ -34,10 +33,12 @@ import {
   type HandGraded,
   BEING_GRADED,
   savesFailing,
+  serverSaysTimeUp,
   sittingLeftMs,
   SLIP_MS,
   submitConfirmText,
   timeWarning,
+  woke,
   type AttemptState,
   type PaperQuestion,
 } from "@/lib/test-sitting";
@@ -47,18 +48,19 @@ import { PlacedAnswer } from "@/app/ui/placed-answer";
 import { GivenAnswer } from "@/app/ui/written-answer";
 import { OverrideLine, RubricResult } from "@/app/ui/rubric/view";
 import { overridden, rowPoints } from "@/lib/rubric";
+import { finishedText, lateLine } from "@/lib/score-so-far";
 import { countWords, isGraded, paperAsk, shortAnswers, writtenAsk } from "@/lib/graded-answers";
 import { checkPlaced, isPlaced, marksLine, type PlacedAsk, type PlacedGiven, type PlacedSpec } from "@/lib/placed-answers";
 import { BlanksText } from "@/app/ui/blanks-text";
 import { blanksPoints, checkBlanks, type BlankSpec } from "@/lib/blanks-answer";
-import { openTestAttempt, reachQuestion, startTestAttempt, testHeartbeat } from "@/lib/test-sitting-actions";
+import { openTestAttempt, reachQuestion, startTestAttempt } from "@/lib/test-sitting-actions";
 import { lookedAtAllAlong } from "@/app/ui/early-away";
 import { ChoosingFile, FullscreenLimit, LetBackInPage, LockedOut, SlipCount } from "@/app/ui/test-lock";
 import { departureReported, inMacApp, lockMac, missedDepartures, readDeparture, unlockMac } from "@/lib/mac-app-lock";
 import { SignInAgain } from "@/app/ui/sign-in-again";
 import { useWho } from "@/app/ui/use-who";
 import { SIGNED_OUT } from "@/lib/db-errors";
-import { NO_ANSWER, sendAnswer, sendSubmit, worthRetrying, type SittingSave } from "@/lib/test-sitting-send";
+import { NO_ANSWER, sendAnswer, sendBeat, sendSubmit, worthRetrying, type SittingSave } from "@/lib/test-sitting-send";
 import { EMPTY_ANSWER, readAnswer } from "@/app/ui/number-answer-input";
 import { checkNumber, hintFor, readNumber, showNumber, shownAnswerText, type NumberSpec } from "@/lib/number-answer";
 import { CHOICE_LETTERS } from "@/lib/choice-letters";
@@ -100,6 +102,8 @@ type EventKind =
 
 /** Every 20 seconds while the paper is open, so the teacher's live view sees the student is still there. */
 const HEARTBEAT_MS = 20_000;
+/** After the computer slept, or the page is shown again: this often, until the server answers. */
+const ASK_AGAIN_MS = 1500;
 
 function sendEvent(attemptId: string, kind: EventKind, detail: Record<string, unknown> = {}, keepalive = false) {
   return fetch("/api/test-events", {
@@ -178,7 +182,7 @@ export function TestTaker({
 
   const begin = useCallback((next: AttemptState, reopened = false) => {
     setState(next);
-    setOffset(clockOffset(next.server_now, Date.now()));
+    setOffset(clockOffset(next.server_now, performance.now()));
     setAnswers(answersOf(next));
     if (next.status !== "in_progress") {
       setPhase("done");
@@ -488,7 +492,7 @@ function Sitting({
   const [position, setPosition] = useState(furthest);
   const sheets = allowedSheets(state.reference_sheet_ids);
   const calculator = state.calculator === "basic" || state.calculator === "scientific" ? state.calculator : "off";
-  const [now, setNow] = useState(() => Date.now());
+  const [now, setNow] = useState(() => performance.now());
   const [away, setAway] = useState(false);
   const [notice, setNotice] = useState(false);
   const [grace, setGrace] = useState(false);
@@ -549,16 +553,15 @@ function Sitting({
   const closePendingRef = useRef(false);
   const [deadlineAt, setDeadlineAt] = useState(state.deadline_at);
   const [pausedAt, setPausedAt] = useState<string | null>(state.paused_at ?? null);
+  // The server's time is performance.now() plus this: setting the computer's
+  // clock doesn't move it. It may stand still while the computer sleeps, so
+  // the page asks the server again as soon as it wakes.
   const [clockOffsetMs, setClockOffset] = useState(offset);
-  // The server's time, kept by a clock that setting the computer's doesn't move.
-  const steady = useRef<{ server: number; at: number } | null>(null);
+  const offsetRef = useRef(offset);
   const setClockOffsetMs = useCallback((ms: number) => {
-    steady.current = { server: Date.now() + ms, at: performance.now() };
+    offsetRef.current = ms;
     setClockOffset(ms);
   }, []);
-  useEffect(() => {
-    steady.current ??= { server: Date.now() + offset, at: performance.now() };
-  }, [offset]);
   // Leaving locks. Turned on while they work, the server locks and this page follows.
   const [lockOn, setLockOn] = useState(Boolean(state.lock_on_leave) || Boolean(state.locked_at));
   const phaseRef = useRef(phase);
@@ -721,25 +724,33 @@ function Sitting({
 
   // Signs of life for the teacher's live view, and the server's clock and
   // deadline (which a teacher may extend).
+  const beatsSent = useRef(0);
+  const beatHeard = useRef(0);
+  /** Slept, or shown again: the time left may be wrong until this beat, or a later one, is answered. */
+  const askFrom = useRef(0);
+  const beat = useCallback(async (): Promise<Awaited<ReturnType<typeof sendBeat>>> => {
+    const n = ++beatsSent.current;
+    const asked = performance.now();
+    const r = await sendBeat(attemptId);
+    // An older one, overtaken (or held up while the computer slept), says nothing new.
+    if (!r.ok || n < Math.max(beatHeard.current, askFrom.current)) return r;
+    beatHeard.current = n;
+    setClockOffsetMs(clockOffset(r.value.server_now, (asked + performance.now()) / 2));
+    setNow(performance.now());
+    setDeadlineAt((d) => (Date.parse(r.value.deadline_at) > Date.parse(d) ? r.value.deadline_at : d));
+    setPausedAt(r.value.paused_at ?? null);
+    heardLock(r.value.locked_at, r.value.status, asked, r.value.back_at);
+    if (phaseRef.current === "locked") setHave(r.value.answered);
+    if (r.value.status !== "in_progress" && !submittedRef.current) endElsewhere();
+    return r;
+  }, [attemptId, endElsewhere, heardLock, setClockOffsetMs]);
   useEffect(() => {
     if (!live || phase === "done") return;
-    const beat = async () => {
-      const sentAt = Date.now();
-      const asked = performance.now();
-      const r = await testHeartbeat(attemptId).catch(() => null);
-      if (!r?.ok) return;
-      setClockOffsetMs(clockOffset(r.value.server_now, (sentAt + Date.now()) / 2));
-      setDeadlineAt((d) => (Date.parse(r.value.deadline_at) > Date.parse(d) ? r.value.deadline_at : d));
-      setPausedAt(r.value.paused_at ?? null);
-      heardLock(r.value.locked_at, r.value.status, asked, r.value.back_at);
-      if (phaseRef.current === "locked") setHave(r.value.answered);
-      if (r.value.status !== "in_progress" && !submittedRef.current) endElsewhere();
-    };
     beatNow.current = () => void beat();
     // Waiting to be let in: sooner, in case the live message doesn't arrive.
     const t = setInterval(() => void beat(), phase === "locked" ? HEARTBEAT_MS / 4 : HEARTBEAT_MS);
     return () => clearInterval(t);
-  }, [live, phase, attemptId, endElsewhere, heardLock, setClockOffsetMs]);
+  }, [live, phase, beat]);
 
   // The teacher's controls, at once: this attempt's private channel (only
   // this student may listen). The heartbeat above catches anything missed.
@@ -756,7 +767,8 @@ function Sitting({
         .channel(`attempt:${attemptId}`, { config: { private: true } })
         .on("broadcast", { event: "attempt" }, ({ payload }) => {
           const p = payload as { status: string; deadline_at: string; paused_at: string | null; locked_at?: string | null; server_at: string };
-          setClockOffsetMs(clockOffset(p.server_at, Date.now()));
+          // It may have waited while the computer slept: the server's time is never earlier than this.
+          setClockOffsetMs(Math.max(offsetRef.current, clockOffset(p.server_at, performance.now())));
           setDeadlineAt((d) => (Date.parse(p.deadline_at) > Date.parse(d) ? p.deadline_at : d));
           setPausedAt(p.paused_at);
           heardLock(p.locked_at, p.status, performance.now());
@@ -773,18 +785,41 @@ function Sitting({
   // The clock.
   useEffect(() => {
     if (phase === "done") return;
-    const t = setInterval(() => {
-      setNow(Date.now());
+    let last = { steady: performance.now(), computer: Date.now(), asked: 0 };
+    const tick = () => {
+      const steady = performance.now(), computer = Date.now();
+      if (woke(last, { steady, computer })) askFrom.current = beatsSent.current + 1;
+      last = { ...last, steady, computer };
+      if (live && askFrom.current > beatHeard.current && Math.abs(steady - last.asked) >= ASK_AGAIN_MS) {
+        last.asked = steady;
+        void beat();
+      }
+      setNow(steady);
       setUnsaved([...queue.current.keys()].join(","));
-    }, 500);
-    return () => clearInterval(t);
-  }, [phase]);
+    };
+    // Shown again, or brought back: the same, without waiting to notice.
+    const shown = () => {
+      if (document.hidden) return;
+      askFrom.current = beatsSent.current + 1;
+      tick();
+    };
+    const t = setInterval(tick, 500);
+    document.addEventListener("visibilitychange", shown);
+    window.addEventListener("pageshow", shown);
+    window.addEventListener("online", shown);
+    return () => {
+      clearInterval(t);
+      document.removeEventListener("visibilitychange", shown);
+      window.removeEventListener("pageshow", shown);
+      window.removeEventListener("online", shown);
+    };
+  }, [phase, live, beat]);
 
   // Saving: the latest state of each changed question, one at a time, retried
   // until it gets through, whatever stopped it (sendAnswer never throws).
   const saveOf = useCallback(
     (questionId: string, value: Answer): SittingSave => {
-      const about = { attemptId, questionId, flagged: value.flagged, at: givenAt.current.get(questionId) ?? new Date().toISOString() };
+      const about = { attemptId, questionId, flagged: value.flagged, at: givenAt.current.get(questionId) ?? new Date(performance.now() + offsetRef.current).toISOString() };
       if (value.given !== undefined) return { ...about, do: "given", given: value.given };
       if (value.fills) return { ...about, do: "blanks", fills: value.fills };
       if (value.ticks) return { ...about, do: "choices", ticks: value.ticks };
@@ -833,7 +868,7 @@ function Sitting({
             break;
           }
         } else {
-          setFailingSince((f) => f ?? Date.now());
+          setFailingSince((f) => f ?? performance.now());
           failing.current = true;
           if (r.error === SIGNED_OUT) setSignedOut((s) => s ?? "asking");
           else if (r.error !== NO_ANSWER) setSignedOut(null);
@@ -870,7 +905,7 @@ function Sitting({
     const before = answers[questionId];
     setAnswers((a) => ({ ...a, [questionId]: next }));
     queue.current.set(questionId, next);
-    givenAt.current.set(questionId, new Date(steady.current ? steady.current.server + performance.now() - steady.current.at : Date.now() + clockOffsetMs).toISOString());
+    givenAt.current.set(questionId, new Date(performance.now() + offsetRef.current).toISOString());
     // Typing saves a moment after the last key (the queue keeps the latest);
     // a choice or a flag saves at once.
     const typing =
@@ -1017,14 +1052,34 @@ function Sitting({
     [live, attemptId, flush, setPhase, setResult, setByTimer, tooLate],
   );
 
-  // Auto-submit at 0:00 (never while paused: the clock is stopped).
+  // Auto-submit at 0:00 (never while paused: the clock is stopped), once the
+  // server says the time is up too. Until it answers, nothing more is
+  // answered and nothing is handed in; if there's time after all, they go on.
+  const timeUp = phase !== "done" && left === 0 && !paused;
+  const busy = submitting || (live && timeUp);
   useEffect(() => {
-    if (phase !== "done" && left === 0 && !paused && !submittedRef.current) {
+    if (!timeUp) return;
+    if (!live) {
       const t = setTimeout(() => void finish(true), 0);
       return () => clearTimeout(t);
     }
-  }, [phase, left, paused, finish]);
-
+    let gone = false;
+    void (async () => {
+      while (!gone) {
+        // Their own Submit is on its way: that may be the end of it.
+        if (!submittedRef.current) {
+          const r = await beat();
+          if (gone) return;
+          if (r.ok && serverSaysTimeUp(r.value)) await finish(true);
+          else if (!r.ok && r.error === SIGNED_OUT) setSignedOut((s) => s ?? "asking");
+        }
+        await new Promise((resolve) => setTimeout(resolve, 1000));
+      }
+    })();
+    return () => {
+      gone = true;
+    };
+  }, [timeUp, live, finish, beat]);
 
   // An attempt already over (e.g. reopened after the timer closed it): show the result.
   useEffect(() => {
@@ -1380,13 +1435,14 @@ function Sitting({
     if (!live || !inMacApp()) return;
     void missedDepartures().then((all) => {
       for (const d of all) {
-        // Their clocks may differ, and the app gives whole seconds.
-        const earlier = d.at !== null && d.at + offset < Date.parse(startedAt) - 1000;
+        // The app goes by the Mac's own clock, which may differ, and gives whole seconds.
+        const macBehind = performance.now() + offsetRef.current - Date.now();
+        const earlier = d.at !== null && d.at + macBehind < Date.parse(startedAt) - 1000;
         if (lockOnRef.current && phaseRef.current !== "done" && !earlier) departRef.current(d.reason, false, d.id);
         else departureReported(d.id);
       }
     });
-  }, [live, startedAt, offset]);
+  }, [live, startedAt]);
   // Where leaving doesn't lock, or it's over, the app's word isn't kept for another day.
   useEffect(() => {
     if (!live) return;
@@ -1677,12 +1733,12 @@ function Sitting({
                 )}
                 <button
                   type="button"
-                  disabled={submitting || phase !== "paper" || paused}
+                  disabled={busy || phase !== "paper" || paused}
                   onClick={() => setConfirming(true)}
                   className={primaryButtonClass}
                   data-testid="submit-test"
                 >
-                  {submitting ? "Submitting…" : "Submit"}
+                  {busy ? "Submitting…" : "Submit"}
                 </button>
               </div>
             </header>
@@ -1750,7 +1806,7 @@ function Sitting({
                           question={q}
                           answer={answers[q.question_id] ?? { choice: null, typed: null, flagged: false }}
                           onChange={(next) => change(q.question_id, next)}
-                          disabled={submitting || paused}
+                          disabled={busy || paused}
                           saved={!saving}
                           files={files}
                         />
@@ -1761,7 +1817,7 @@ function Sitting({
                         <button
                           type="button"
                           onClick={() => goTo(position - 1)}
-                          disabled={position <= 1 || submitting || paused}
+                          disabled={position <= 1 || busy || paused}
                           className={secondaryButtonClass}
                         >
                           ← Previous
@@ -1773,13 +1829,13 @@ function Sitting({
                         Question {position} of {paper.length}
                       </span>
                       {position < paper.length ? (
-                        <button type="button" onClick={() => goTo(position + 1)} disabled={submitting || paused} className={primaryButtonClass}>
+                        <button type="button" onClick={() => goTo(position + 1)} disabled={busy || paused} className={primaryButtonClass}>
                           Next →
                         </button>
                       ) : (
                         <button
                           type="button"
-                          disabled={submitting || phase !== "paper" || paused}
+                          disabled={busy || phase !== "paper" || paused}
                           onClick={() => setConfirming(true)}
                           className={primaryButtonClass}
                         >
@@ -1803,7 +1859,7 @@ function Sitting({
                         question={q}
                         answer={answers[q.question_id] ?? { choice: null, typed: null, flagged: false }}
                         onChange={(next) => change(q.question_id, next)}
-                        disabled={submitting || paused}
+                        disabled={busy || paused}
                         saved={!saving}
                         files={files}
                         passageAnchor={q.passage ? `passage-at-${passageStart(breaks, i) + 1}` : undefined}
@@ -1831,7 +1887,7 @@ function Sitting({
                                 type="button"
                                 aria-label={name}
                                 aria-current={i + 1 === position ? "step" : undefined}
-                                disabled={!open || submitting || paused}
+                                disabled={!open || busy || paused}
                                 onClick={() => goTo(i + 1)}
                                 className={`${mapClass} disabled:cursor-default`}
                               >
@@ -1869,7 +1925,7 @@ function Sitting({
       {confirming && phase === "paper" && !paused && !away && !grace && slip === null && (
         <SubmitConfirm
           text={uploading.size > 0 ? "A file is still uploading. Wait until it says Saved, then submit." : submitConfirmText(counts.unanswered, counts.flagged, short)}
-          submitting={submitting || uploading.size > 0}
+          submitting={busy || uploading.size > 0}
           onCancel={() => setConfirming(false)}
           onSubmit={() => {
             setConfirming(false);
@@ -2077,6 +2133,7 @@ function Done({
       },
       { earned: 0, possible: 0 },
     );
+  const score = live && result?.released ? { earned: result.pointsEarned ?? 0, possible: result.pointsPossible ?? 0, percent: result.scorePercent ?? 0, overridden: result.overridden, lateDeduction: result.lateDeduction } : null;
   return (
     <div className="space-y-5" data-testid="test-done">
       <PageTop>
@@ -2110,9 +2167,14 @@ function Done({
             Attempt {result.attemptNumber}. {countsSentence(result.attemptCounts)}
           </h2>
         )}
-        {live && result?.released && (
+        {score && (
           <p className="text-lg font-semibold text-slate-900" data-testid="test-score">
-            {result.pointsEarned} / {result.pointsPossible} points · {gradeText(result.scorePercent ?? 0)}
+            {finishedText(score)}
+          </p>
+        )}
+        {score && score.lateDeduction > 0 && (
+          <p className="mt-1 text-sm font-medium text-amber-800" data-testid="test-late">
+            {lateLine(score)}
           </p>
         )}
         <Link href={exitHref} className={`${secondaryButtonClass} mt-5`}>

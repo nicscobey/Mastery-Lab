@@ -13,6 +13,7 @@ import { itemsText, WhatToAddChip, WhatToAddHeading, WhatToAddRow } from "@/app/
 import type { LibraryItem } from "@/lib/library/kinds";
 import { firstTicked, guessUnit, type LibraryClass } from "@/lib/library/place";
 import { usesBoneList } from "@/lib/labs/dissection/labs";
+import { usedListsSay } from "@/lib/labs/dissection/used-list";
 import { addFromLibrary, undoFromLibrary, type Added, type Bring, type Place } from "@/lib/library-actions";
 import { labActivityPath, notesPath, practicePath, testPath } from "@/lib/paths";
 import type { LibraryBones } from "./bones";
@@ -52,7 +53,7 @@ function useBring(item: LibraryItem, cls?: LibraryClass) {
 /** Adds, then says where it went, with a way there and Undo. Answers what went wrong, by class. */
 function useAdd(item: LibraryItem, classes: LibraryClass[]) {
   const toast = useToast();
-  return async (places: Place[], bring: Bring[] = []): Promise<{ error: string | null; problems: Record<string, string>; added: string[] }> => {
+  return async (places: Place[], bring: Bring[] = [], shown: Record<string, string> = {}): Promise<{ error: string | null; problems: Record<string, string>; added: string[] }> => {
     const r = await reach(addFromLibrary(item.id, places, bring));
     // Couldn't reach the server: only an error came back.
     const added = r.added ?? [];
@@ -63,8 +64,9 @@ function useAdd(item: LibraryItem, classes: LibraryClass[]) {
       const draft = only?.into && cls?.drafts.find((d) => d.id === only.into);
       const where = !only ? `${added.length} classes` : unit ? `${unit} in ${cls?.name}` : `Materials in ${cls?.name}`;
       const came = BRINGS.filter((k) => added.some((a) => a.activityId && a[k]));
+      const lists = usedListsSay(added.flatMap((a) => (a.boneList ? [{ className: classes.find((c) => c.id === a.courseId)?.name ?? "This class", list: a.boneList, shown: shown[a.courseId] }] : [])));
       toast({
-        message: draft ? `Put its questions in “${draft.title}” in ${cls?.name}. Students can’t see it.` : `Added “${item.name}”${came.length > 0 ? `${came.length > 1 ? ", its " : " and its "}${came.join(", ").replace(/, (?=[^,]*$)/, " and ")}` : ""} to ${where}. Students can’t see ${item.kind === "notes" ? "them" : "it"} yet.`,
+        message: draft ? `Put its questions in “${draft.title}” in ${cls?.name}. Students can’t see it.` : `Added “${item.name}”${came.length > 0 ? `${came.length > 1 ? ", its " : " and its "}${came.join(", ").replace(/, (?=[^,]*$)/, " and ")}` : ""} to ${where}. Students can’t see ${item.kind === "notes" ? "them" : "it"} yet.${lists}`,
         link: only ? { href: seeIt(added[0]), label: "See it" } : undefined,
         // Lost on the way: it may have been undone. Asking again is safe, and brings the page up to date.
         undo: async () => {
@@ -181,7 +183,7 @@ function AddBox({ item, classes, unitId, add, onClose }: { item: LibraryItem; cl
     if (unnamed.length > 0) return setProblems(Object.fromEntries(unnamed.map((c) => [c.id, "Enter a name for the new unit."])));
     start(async () => {
       setError(null);
-      const r = await add(chosen.map((c) => (draftIn(c) ? { courseId: c.id, unitId: null, into: draftIn(c)!.id } : { courseId: c.id, unitId: [NONE, NEW].includes(unitOf(c)) ? null : unitOf(c), ...(rows[c.id].unit === NEW && { newUnit: rows[c.id].name }), ...(bones?.picks.includes(c.id) && { boneList: bones.list }) })), bring);
+      const r = await add(chosen.map((c) => (draftIn(c) ? { courseId: c.id, unitId: null, into: draftIn(c)!.id } : { courseId: c.id, unitId: [NONE, NEW].includes(unitOf(c)) ? null : unitOf(c), ...(rows[c.id].unit === NEW && { newUnit: rows[c.id].name }), ...(bones?.picks.includes(c.id) && { boneList: bones.list }) })), bring, bones?.shown);
       if (!r.error && Object.keys(r.problems).length === 0) return onClose();
       setError(r.error);
       setProblems(r.problems);

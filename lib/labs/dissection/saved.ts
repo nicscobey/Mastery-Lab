@@ -23,7 +23,7 @@ export type SavedDissection = {
   events: LabEvent[];
   rows: LayerRow[];
   answers: Record<string, string>;
-  /** The bone list the attempt was started with, which it keeps. Null for muscles, and for the bone labs' first version. */
+  /** The bone list the attempt was started with, which it keeps. Null for muscles, and for bone labs started before there were lists. */
   list: BoneList | null;
   resume: ResumeState | null;
   score: { scoringVersion: string; total: number; areas: unknown[] } | null;

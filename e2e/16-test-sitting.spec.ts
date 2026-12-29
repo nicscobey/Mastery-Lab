@@ -222,7 +222,7 @@ test.describe("student sees the score", () => {
   test("the score and each answer once released by hand (even while classmates can still take it)", async ({ page }) => {
     await page.goto(`/tests/${periodTestId}`);
     const main = page.getByRole("main");
-    await expect(main.getByTestId("test-score")).toContainText(/ points · \d+%$/);
+    await expect(main.getByTestId("test-score")).toContainText(/ points · [\d.]+%$/);
     await expect(main.getByTestId("test-answers").getByText("Correct answer").first()).toBeVisible();
   });
 });

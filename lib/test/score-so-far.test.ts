@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { itemGrade, itemWords, type ClassGradeItem } from "../class-grade";
-import { answersToGrade, toFinished, partsText, scoreNewsLine, scoreNewsTitle, seeSoFarText, settingText, soFarLines, soFarNext, soFarPoints, soFarTitle, toScoreParts, toSoFar, toWaiting } from "../score-so-far";
+import { answersToGrade, finishedText, lateAside, lateLine, toFinished, partsText, scoreNewsLine, scoreNewsTitle, seeSoFarText, settingText, soFarLines, soFarNext, soFarPoints, soFarTitle, toScoreParts, toSoFar, toWaiting } from "../score-so-far";
 import { releaseConfirmText } from "../test-rules";
 import { handGradedOf, releaseSentence } from "../test-sitting";
 
@@ -117,4 +117,14 @@ test("the start page", () => {
   assert.equal(releaseSentence("after_close", "some"), "You'll see a score so far after the window closes, and your final score when your teacher has graded the rest.");
   assert.equal(releaseSentence("after_close", "all"), "You'll see your score after the window closes and your teacher has graded it.");
   assert.equal(releaseSentence("after_close"), "You'll see your score after the window closes.");
+});
+
+test("a score handed in late: what counts is said big, what it was before under it", () => {
+  const late = { attempt: 1, earned: 7, possible: 7, percent: 100, overridden: false, lateDeduction: 10 };
+  assert.equal(finishedText(late), "6.3 / 7 points · 90%");
+  assert.equal(lateLine(late), "Handed in late: 10% off. Before that, it was 7 / 7 points · 100%.");
+  assert.equal(lateAside(late), " (100% before 10% off for being late)");
+  const onTime = { ...late, lateDeduction: 0 };
+  assert.deepEqual([finishedText(onTime), lateLine(onTime), lateAside(onTime)], ["7 / 7 points · 100%", null, ""]);
+  assert.equal(finishedText({ ...onTime, percent: 88, overridden: true }), "88% (set by your teacher)");
 });

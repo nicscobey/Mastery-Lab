@@ -64,8 +64,9 @@ everything in the one before it:
   gold. On Extended the three cuneiforms are named one by one, instead of as a group.
 - The list belongs to the class (`courses.bone_list`), for all its periods. An
   attempt keeps the list it was started with (`lab_attempts.bone_list`).
-- Attempts made with the labs' first version (1.0.0) have no list. They're read
-  with exactly the bones, questions and choices of that version; a test holds them to it.
+- The database gives every new attempt its list, whatever version of the lab the
+  page asks for. Attempts from before there were lists have none. They're read
+  with exactly the bones, questions and choices they had; a test holds them to it.
 
 **Picking the list.** A unit with a bone lab has one line at its top, "Bone list:
 Standard (45 bones and 56 parts)", with Change for teachers who may change the
@@ -80,7 +81,9 @@ as Standard.
 use (`app/ui/bone-list-step.tsx`). A class with a list keeps it, and there's
 nothing to choose. A class without one picks it there, once, and it becomes the
 class's list, saved before the lab is added. If someone else picked first,
-theirs stays: nothing is added, and the step shows their list. A teacher who
+theirs stays: nothing is added, and the step shows their list. Once it's added,
+the message says which list the lab uses, read from the database then, and if the
+class's list was changed while the box was open, that too (`used-list.ts`). A teacher who
 can't change the class's settings sees the list but can't pick one. The step
 takes several classes at once, for the library: it says which list each checked class
 uses, and one pick covers the ones with none. From a class, the library's Add opens

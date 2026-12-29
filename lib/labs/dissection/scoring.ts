@@ -8,7 +8,7 @@ import { stepsOf, type Region } from "./region";
 // a teacher's Preview. A stored score is never worked out again, so changing
 // this changes SCORING_VERSION and only new attempts.
 
-/** The bone labs' second version follows the class's bone list. The database gives a list only to attempts made with it. */
+/** The bone labs' second version follows the class's bone list. The database gives every new attempt its list, whichever version is sent. */
 export const labVersionOf = (region: Region) => (region.set ? "1.1.0" : "1.0.0");
 export const SCORING_VERSION = "1.0.0";
 /** With a bone list, a practical can be shorter than 10 questions, and a lab can be without quick checks. */

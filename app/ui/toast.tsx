@@ -6,7 +6,7 @@ import { createContext, startTransition, useCallback, useContext, useEffect, use
 // Toasts, only for bigger actions (docs/ux-principles.md §5): "Assigned to 4
 // periods", "Category removed · Undo". Never for each small save: that's the
 // save-status pill's job. One toast at a time; a new one replaces it. With
-// Undo or a link it stays 10 seconds, otherwise 5; hovering or focusing it keeps it.
+// Undo or a link, or more than a line to read, it stays 10 seconds, otherwise 5; hovering or focusing it keeps it.
 
 type Toast = { id: number; message: string; /** Where to see what was done. */ link?: { href: string; label: string }; undo?: () => Promise<{ error?: string } | void> | void };
 
@@ -35,7 +35,7 @@ function Toasts({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     if (!toast || held || undoing) return;
-    const timer = setTimeout(() => setToast(null), toast.undo || toast.link ? 10_000 : 5_000);
+    const timer = setTimeout(() => setToast(null), toast.undo || toast.link || toast.message.length > 100 ? 10_000 : 5_000);
     return () => clearTimeout(timer);
   }, [toast, held, undoing]);
 

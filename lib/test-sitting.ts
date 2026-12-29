@@ -86,8 +86,9 @@ export const SLIP_MS = 5000;
 export const isSlip = (reason: string) => reason === "window_blur" || reason === "fullscreen_exit";
 
 /**
- * How far the browser's clock is behind the server's (ms to add to
- * Date.now()), from a server time read at `receivedAt` (browser ms).
+ * How far the browser's clock is behind the server's, from a server time read
+ * at `receivedAt`. The page counts with performance.now(), which setting the
+ * computer's clock doesn't move.
  */
 export const clockOffset = (serverNow: string, receivedAt: number) => Date.parse(serverNow) - receivedAt;
 
@@ -104,6 +105,21 @@ export function sittingLeftMs(deadlineAt: string, pausedAt: string | null, brows
   if (pausedAt) return Math.max(0, Date.parse(deadlineAt) - Date.parse(pausedAt));
   return remainingMs(deadlineAt, browserNow, offset);
 }
+
+type Clocks = { steady: number; computer: number };
+/**
+ * Between two looks half a second apart, the computer slept (one of the two
+ * clocks stands still meanwhile), the page was held up, or the computer's
+ * clock was set: ask the server for the time again.
+ */
+export const woke = (before: Clocks, now: Clocks) => {
+  const steady = now.steady - before.steady, computer = now.computer - before.computer;
+  return steady < 0 || steady > 5000 || Math.abs(computer - steady) > 2000;
+};
+
+/** Only the server says a sitting's time is up. */
+export const serverSaysTimeUp = (r: { status: string; server_now: string; deadline_at: string; paused_at?: string | null }) =>
+  r.status !== "in_progress" || (!r.paused_at && Date.parse(r.server_now) >= Date.parse(r.deadline_at));
 
 /** With more than one attempt: which one counts. */
 export const countsSentence = (counts: "highest" | "latest" | "average") =>

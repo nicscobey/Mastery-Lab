@@ -111,3 +111,19 @@ export async function gradePaper(c: ScoreSoFar, attempt: string, points: (number
     await s.close();
   }
 }
+
+/** The class takes 10% off for each day late, and this quiz was due half an hour ago: what was handed in since is late. */
+export async function dueBefore(c: { courseId: string; teacherEmail: string; periodQuizId: string }): Promise<void> {
+  process.env.DATABASE_URL = localSupabase().dbUrl;
+  const { Session } = await import("../supabase/tests/lib/db.mjs");
+  const s = await Session.open(`e2e-score-so-far-late-${Math.random().toString(36).slice(2, 7)}`);
+  try {
+    const [{ id: t }] = await s.owner("select id from auth.users where email = $1", [c.teacherEmail]);
+    const policy = { missing_on: false, missing_percent: 0, late_on: true, late_percent: 10, late_interval: "day", lowest_percent: 0 };
+    await s.as(t, "select public.save_late_policy_draft($1, $2::jsonb)", [c.courseId, JSON.stringify(policy)]);
+    await s.as(t, "select public.apply_late_policy($1)", [c.courseId]);
+    await s.owner("update public.assessment_assignments set due_at = now() - interval '30 minutes' where id = $1", [c.periodQuizId]);
+  } finally {
+    await s.close();
+  }
+}

@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { closeTour, settled } from "./helpers";
-import { gradePaper, quizCounts, seedScoreSoFar, type ScoreSoFar } from "./score-so-far-seed";
+import { seedNumberClass } from "./number-seed";
+import { dueBefore, gradePaper, quizCounts, seedScoreSoFar, type ScoreSoFar } from "./score-so-far-seed";
 import { seed } from "./seed-data";
 
 // The score so far (docs/review/score-so-far.md): while a teacher still has
@@ -215,4 +216,54 @@ test("10. every attempt graded: the score that counts is the same on the quiz pa
     await expect(news).not.toContainText("%");
   }
   await observer.context().close();
+});
+
+test("11. handed in late: the big score is after the deduction whichever attempt counts, and matches Grades; what it was before is under it", async ({ page, browser }) => {
+  await dueBefore(c);
+  const observer = await (await browser.newContext()).newPage();
+  await signIn(observer, c.parent.email);
+  await signIn(page, c.student.email);
+  // 17 of 20, then 12 of 20, each a day late.
+  for (const [counts, points, percent, before] of [["average", "12.5", "62.5%", null], ["latest", "10", "50%", "12 / 20 points · 60%"], ["highest", "15", "75%", "17 / 20 points · 85%"]] as const) {
+    await quizCounts(c, counts, 2);
+    await page.goto(`/tests/${c.periodQuizId}`);
+    const result = page.getByTestId("test-result");
+    await expect(result.getByTestId("test-score")).toHaveText(`${points} / 20 points · ${percent}`);
+    if (before) await expect(result.getByTestId("test-late")).toHaveText(`Handed in late: 10% off. Before that, it was ${before}.`);
+    else {
+      await expect(result.getByTestId("averaged-attempts").getByRole("listitem")).toHaveText([
+        "Attempt 2: 10 / 20 points · 50% (60% before 10% off for being late)",
+        "Attempt 1: 15 / 20 points · 75% (85% before 10% off for being late)",
+      ]);
+      await expect(result.getByTestId("test-late")).toHaveCount(0);
+    }
+    await expect(result).not.toContainText("points off");
+    await look(page, `late-${counts}`);
+    for (const [who, path] of [[page, `/classes/${c.courseId}/grades`], [observer, `/family/${c.student.id}/classes/${c.courseId}/grades`]] as const) {
+      await who.goto(path);
+      const item = row(who, "Unit 4 Quiz");
+      await expect(item.getByTestId("grade-item-score")).toHaveText(percent);
+      await expect(item).toContainText("Late: 10% off");
+    }
+  }
+  await observer.context().close();
+});
+
+test("12. handed in late just now: the page after Submit says the same as the quiz's own page", async ({ page }) => {
+  const n = await seedNumberClass(`late83-${page.context().browser()!.browserType().name()}`, { quiz: true });
+  await dueBefore({ courseId: n.courseId, teacherEmail: n.teacherEmail, periodQuizId: n.periodQuizId! });
+  await signIn(page, n.studentEmail);
+  await page.goto(`/tests/${n.periodQuizId}`);
+  const main = page.getByRole("main");
+  await main.getByTestId("start-test").click();
+  await main.getByTestId("test-question").filter({ hasText: "Which unit is molarity measured in?" }).locator("label", { hasText: "mol/L" }).getByRole("radio").check();
+  await expect(main.getByTestId("save-status")).toHaveText("Saved · 1 of 2 answered");
+  await main.getByRole("button", { name: "Submit", exact: true }).click();
+  await main.getByRole("button", { name: "Submit now" }).click();
+  await expect(main.getByTestId("test-done")).toBeVisible();
+  for (const again of [false, true]) {
+    if (again) await page.goto(`/tests/${n.periodQuizId}`);
+    await expect(main.getByTestId("test-score")).toHaveText("0.7 / 3 points · 23.3%");
+    await expect(main.getByTestId("test-late")).toHaveText("Handed in late: 10% off. Before that, it was 1 / 3 points · 33.3%.");
+  }
 });
