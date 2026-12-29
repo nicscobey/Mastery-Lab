@@ -23,6 +23,7 @@
 // of every level that allows its tags unchanged (lib/test/rich-text-levels.test.ts).
 
 import { cleanTitle, embedPageUrl, PROVIDER_LABELS, QUESTION_EMBEDS, validAspect, validEmbed, type Embed } from "@/lib/embeds";
+import { isNoteDrawing, NOTE_DRAWINGS } from "@/lib/note-drawings";
 import { safeImageUrl, safeLinkUrl } from "@/lib/rich-text";
 
 export type RichLevel = "short" | "question" | "full";
@@ -60,6 +61,8 @@ const allows = {
   files: (l: Level) => l === "full",
   /** Words to fill in on notes' handout (docs/made-notes-design.md). */
   fills: (l: Level) => l === "full",
+  /** Drawings with words around them, on notes' slides. */
+  drawings: (l: Level) => l === "full",
   embed: (l: Level, e: Pick<Embed, "provider">) => l === "full" || (l === "question" && QUESTION_EMBEDS.includes(e.provider)),
 };
 
@@ -344,6 +347,7 @@ class Writer {
           return inner && allows.boxes(L) ? `<div class="box box-${box}">${inner}</div>` : inner;
         }
         if (c.has("cols")) return this.columns(el, depth);
+        if (el.attrs.has("data-note-drawing")) return this.drawing(el, depth);
         return this.paragraph(el, "p", depth);
       }
       default:
@@ -384,7 +388,9 @@ class Writer {
     }
     flushLoose();
     const body = items.filter(Boolean).join("");
-    return body ? `<${tag}${task ? ' data-type="taskList"' : ""}>${body}</${tag}>` : "";
+    // A list that goes on from the slide or the text before it: "3." first.
+    const start = tag === "ol" && el.tag === "ol" ? whole(el.attrs.get("start"), 99) : null;
+    return body ? `<${tag}${task ? ' data-type="taskList"' : ""}${start && start !== "1" ? ` start="${start}"` : ""}>${body}</${tag}>` : "";
   }
 
   /** Items of a list nested too deep, as plain items (with their pictures and files). */
@@ -506,6 +512,24 @@ class Writer {
       .filter(Boolean)
       .join("");
     return out ? `<table><tbody>${out}</tbody></table>` : "";
+  }
+
+  /** A drawing and its words, always as many as it has places for. */
+  private drawing(el: El, depth: number): string {
+    const name = el.attrs.get("data-note-drawing");
+    if (!allows.drawings(this.level) || !isNoteDrawing(name)) return this.blocks(el.kids, depth + 1);
+    const lines: string[] = [];
+    const walk = (kids: Node[]) => {
+      for (const k of kids) {
+        if (typeof k === "string") continue;
+        if (k.tag === "p") lines.push(this.inline(k.kids, new Set()).trim());
+        else walk(k.kids);
+      }
+    };
+    walk(el.kids);
+    // An empty one keeps its place, so the ones after it keep theirs.
+    const words = Array.from({ length: NOTE_DRAWINGS[name].words }, (_, i) => `<p>${lines[i] || "\u00a0"}</p>`);
+    return `<div data-note-drawing="${name}">${words.join("")}</div>`;
   }
 
   private columns(el: El, depth: number): string {
@@ -693,7 +717,7 @@ function tidy(html: string): string {
       .replace(/<(strong|em|u|s|sub|sup|mark|span)\b(?![^>]*data-(math|blank|fill="))[^>]*>( |&nbsp;)*<\/\1>/g, "")
       .replace(/<(p|h[2-4])((?: [^>]*)?)>( )*<\/\1>/g, "")
       .replace(/<li( data-checked="(true|false)")?>( )*<\/li>/g, "")
-      .replace(/<(ul|ol)( data-type="taskList")?><\/\1>/g, "")
+      .replace(/<(ul|ol)( data-type="taskList"| start="\d+")?><\/\1>/g, "")
       .replace(/<blockquote><\/blockquote>/g, "")
       .replace(/<div class="box box-[a-z]+"><\/div>/g, "");
     if (s === before) break;

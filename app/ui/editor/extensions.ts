@@ -5,6 +5,7 @@
 import { Extension, Mark, mergeAttributes, Node, type Editor } from "@tiptap/core";
 import { PROVIDER_LABELS, type EmbedProvider } from "@/lib/embeds";
 import { renderMath } from "@/lib/katex-math";
+import { drawingSrc, isNoteDrawing, NOTE_DRAWINGS } from "@/lib/note-drawings";
 import { ALIGNS, BOX_KINDS, HIGHLIGHTS, TEXT_COLORS } from "@/lib/rich-text-levels";
 
 type Align = (typeof ALIGNS)[number];
@@ -133,6 +134,31 @@ export const Box = Node.create({
   },
   renderHTML({ HTMLAttributes }) {
     return ["div", { class: `box box-${HTMLAttributes.kind}` }, 0];
+  },
+});
+
+/** A drawing on notes' slides, with its words around it. The words can change; the picture and how many there are can't. */
+export const DrawingNode = Node.create({
+  name: "drawing",
+  group: "block",
+  content: "paragraph*",
+  isolating: true,
+  addAttributes() {
+    return { name: { default: "", parseHTML: (el: HTMLElement) => el.getAttribute("data-note-drawing") ?? "" } };
+  },
+  parseHTML() {
+    return [{ tag: "div[data-note-drawing]", contentElement: (el: HTMLElement) => el.querySelector<HTMLElement>(".drawing-words") ?? el }];
+  },
+  renderHTML({ node }) {
+    const name = String(node.attrs.name);
+    if (!isNoteDrawing(name)) return ["div", { "data-note-drawing": name }, ["div", { class: "drawing-words" }, 0]];
+    if (NOTE_DRAWINGS[name].picture === false) return ["div", { "data-note-drawing": name, class: `drawing drawing-${name}` }, 0];
+    return [
+      "div",
+      { "data-note-drawing": name, class: `drawing drawing-${name}` },
+      ["img", { src: drawingSrc(name), alt: NOTE_DRAWINGS[name].about, contenteditable: "false", draggable: "false" }],
+      ["div", { class: "drawing-words" }, 0],
+    ];
   },
 });
 

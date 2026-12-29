@@ -7,6 +7,7 @@
 // Pure: no server or browser APIs (unit tests: lib/test/rich-render.test.ts).
 
 import { embedPageUrl, embedSandbox, embedSrc, PROVIDER_LABELS, type Aspect, type Embed } from "@/lib/embeds";
+import { drawingSrc, isNoteDrawing, NOTE_DRAWINGS } from "@/lib/note-drawings";
 import type { PictureMap } from "@/lib/question-pictures";
 import { sanitizeRich, type RichLevel } from "@/lib/rich-text-levels";
 
@@ -185,6 +186,10 @@ export function renderRich(html: string | null | undefined, level: RichLevel, ma
     })
     .replace(/<div data-math-block="([^"]*)"><\/div>/g, (_, tex: string) => drawMath(unescape(tex), true, math))
     .replace(/<span data-math="([^"]*)"><\/span>/g, (_, tex: string) => drawMath(unescape(tex), false, math))
+    // Notes' drawings: the picture, then its words around it (app/globals.css puts each in its place).
+    .replace(/<div data-note-drawing="([a-z-]+)">/g, (_, name: string) =>
+      isNoteDrawing(name) ? `<div class="drawing drawing-${name}">${NOTE_DRAWINGS[name].picture === false ? "" : `<img src="${drawingSrc(name)}" alt="${escapeAttr(NOTE_DRAWINGS[name].about)}">`}` : "<div>",
+    )
     // Notes' words to fill in: a line to write on, or the word itself.
     .replace(/<span data-fill="(\d+)"><\/span>/g, (_, n: string) =>
       pictures?.fill ? pictures.fill(fills++, Number(n)) : `<span class="fill-line" style="width: ${n}ch"><span class="sr-only">blank</span></span>`,

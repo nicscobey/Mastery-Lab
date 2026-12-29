@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { blanksIn, changedParts, clashingParts, emptyHandout, followSlide, handoutOf, keepNewerSlide, partWords, sectionsOf, slideFacts, slideForDatabase, slideLines, slideName, type Slide } from "@/lib/made-notes";
+import { blanksIn, isTitleSlide, changedParts, clashingParts, emptyHandout, followSlide, handoutOf, keepNewerSlide, partWords, sectionsOf, slideFacts, slideForDatabase, slideLines, slideName, type Slide } from "@/lib/made-notes";
 import { renderRich } from "@/lib/rich-render";
 import { emptyFills, richToPlain, sanitizeRich } from "@/lib/rich-text-levels";
 
@@ -96,4 +96,30 @@ test("after a save, a page follows what others changed and keeps what's still be
   assert.deepEqual(next.mine, { ...mine, section: "Theirs" });
   // So the next save still knows its teaching notes were made on older ones.
   assert.deepEqual(clashingParts(next.known, next.mine, now), ["teaching"]);
+});
+
+test("a drawing keeps its words, each in its place, and they can be blanks", () => {
+  const html = '<div data-note-drawing="same-atoms"><p><span data-fill>secret</span></p><p>after</p></div>';
+  assert.equal(sanitizeRich(html, "full"), html);
+  assert.equal(emptyFills(html), '<div data-note-drawing="same-atoms"><p><span data-fill="8"></span></p><p>after</p></div>');
+  assert.match(renderRich(html, "full"), /^<div class="drawing drawing-same-atoms"><img src="\/note-drawings\/same-atoms.svg" alt="[^"]+"><p><span class="fill-word">secret/);
+  assert.equal(richToPlain(html), "secret\nafter");
+  // As the editor hands it back: the picture and the box around the words go.
+  assert.equal(sanitizeRich('<div data-note-drawing="same-atoms" class="drawing"><img src="/x.svg" alt="y"><div class="drawing-words"><p>a</p><p>b</p></div></div>', "full"), '<div data-note-drawing="same-atoms"><p>a</p><p>b</p></div>');
+  // One left empty keeps its place; one too many goes.
+  const gap = sanitizeRich('<div data-note-drawing="same-atoms"><p></p><p>b</p><p>c</p></div>', "full");
+  assert.equal(gap, '<div data-note-drawing="same-atoms"><p>\u00a0</p><p>b</p></div>');
+  assert.equal(sanitizeRich(gap, "full"), gap);
+  // Not one of ours, or not on a slide: only the words.
+  assert.equal(sanitizeRich('<div data-note-drawing="toString"><p>a</p></div>', "full"), "<p>a</p>");
+  assert.equal(sanitizeRich(html, "question"), "<p>secret</p><p>after</p>");
+});
+
+test("a title on its own, or with a drawing, is a title slide", () => {
+  assert.ok(isTitleSlide(slide({ title: "Bones" })));
+  assert.ok(isTitleSlide(slide({ title: "Bones", html: '<div data-note-drawing="balance-cover"></div>' })));
+  assert.ok(!isTitleSlide(slide({ title: "Bones", html: '<div data-note-drawing="same-atoms"><p>a</p><p>b</p></div>' })));
+  assert.ok(!isTitleSlide(slide({ title: "Bones", html: '<div data-file-picture="x"></div>' })));
+  assert.ok(!isTitleSlide(slide({ title: "Bones", kind: "question" })));
+  assert.ok(!isTitleSlide(slide({ html: "" })));
 });

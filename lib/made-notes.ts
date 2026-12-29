@@ -138,6 +138,9 @@ export function sectionsOf<T extends { section: string }>(parts: T[]): { section
 
 export const blanksIn = (html: string) => (html.match(/<span data-fill>/g) ?? []).length;
 
+/** Only a title, or a title and a drawing: Present shows it as a title slide. */
+export const isTitleSlide = (s: Pick<Slide, "kind" | "title" | "html">) => s.kind === "notes" && Boolean(s.title.trim()) && !/<(?!\/?div\b)/.test(s.html) && !/data-(?!note-drawing=)/.test(s.html);
+
 /** What a slide is called in a list: its title, or its first words. */
 export function slideName(s: Pick<Slide, "title" | "html">): string {
   const words = s.title.trim() || richToPlain(s.html).split("\n")[0].trim();

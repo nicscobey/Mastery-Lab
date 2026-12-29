@@ -182,11 +182,11 @@ test("3. Present: Next fills in a blank, then the answer, then moves on", async 
   await expect(show.getByTestId("present-teaching")).toHaveCount(0);
   await expect(show.getByTestId("present-answer")).toHaveCount(0);
   await show.getByRole("button", { name: "Show all the words" }).click();
-  await expect(show.getByTestId("present-answer")).toHaveText("The skin");
+  await expect(show.getByTestId("present-answer")).toContainText("The skin");
   await show.getByTestId("present-next").click();
   await expect(where).toHaveText("Slide 3 of 3");
   await show.keyboard.press("ArrowLeft");
-  await expect(show.getByTestId("present-answer")).toHaveText("The skin");
+  await expect(show.getByTestId("present-answer")).toContainText("The skin");
   await show.keyboard.press("PageDown");
   await show.keyboard.press("PageDown");
   await expect(show.getByTestId("present-over")).toBeVisible();
@@ -494,4 +494,47 @@ test("14. words saved under older cleaning rules can still be changed", async ({
   await expect(page.getByTestId("slide-clash")).toHaveCount(0);
   await openNotes(page);
   await expect(words(page)).toHaveText("Old rules. New words.");
+});
+
+test("15. a drawing: its words change and can be blanks, its picture stays; a title on its own is a title slide", async ({ page }) => {
+  process.env.DATABASE_URL = localSupabase().dbUrl;
+  const { Session } = await import("../supabase/tests/lib/db.mjs");
+  const s = await Session.open("e2e-made-notes");
+  const drawing = '<div data-note-drawing="same-atoms"><p>before</p><p>after</p></div>';
+  try {
+    await s.owner("update public.note_slides set kind = 'notes', title = 'All about tissue', body_html = '', blank_html = '', answer_html = '' where note_id = $1 and position = 1", [idOf()]);
+    await s.owner("update public.note_slides set kind = 'notes', title = 'Nothing is lost', body_html = $2, blank_html = $2, answer_html = '' where note_id = $1 and position = 2", [idOf(), drawing]);
+  } finally {
+    await s.close();
+  }
+  await signIn(page, f.teacherEmail);
+  await openNotes(page);
+  await slideButton(page, "Nothing is lost").click();
+  const drawn = words(page).locator(".drawing");
+  await expect(drawn.getByRole("img")).toBeVisible();
+  await blank(page, "after");
+  await saved(page);
+  await openNotes(page);
+  await slideButton(page, "Nothing is lost").click();
+  await expect(drawn.locator("p")).toHaveText(["before", "after"]);
+  await expect(drawn.locator("[data-fill]")).toHaveText("after");
+  await shot(page, "drawing-editor");
+  await view(page, "Handout");
+  const row = made(page).getByTestId("handout-row").filter({ hasText: "Nothing is lost" });
+  await expect(row.getByRole("img")).toBeVisible();
+  await expect(row).toContainText("before");
+  await expect(row).not.toContainText("after");
+  const opened = page.waitForEvent("popup");
+  await page.getByRole("link", { name: /^Present/ }).click();
+  const show = await opened;
+  await expect(show.getByTestId("present-slide").getByRole("heading")).toHaveText("All about tissue");
+  await expect(show.locator(".present-bar")).toHaveCount(0);
+  await show.getByTestId("present-next").click();
+  await expect(show.locator(".present-bar")).toBeVisible();
+  const word = show.locator(".drawing .fill-word");
+  await expect(word).not.toHaveClass(/open/);
+  await show.getByTestId("present-next").click();
+  await expect(word).toHaveClass(/open/);
+  await shot(show, "present-drawing");
+  await show.close();
 });

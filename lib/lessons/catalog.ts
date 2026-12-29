@@ -17,7 +17,7 @@ export const LESSONS: LessonEntry[] = [
     ...shared,
     id: "lesson-mole-ratios",
     subject: "chemistry",
-    name: "Mole ratios",
+    name: "Introduction to Stoichiometry",
     unit: "Stoichiometry",
     summary: "Use a balanced equation to work out how much a reaction makes, or how much it needs.",
     story: "It starts in a kitchen, with eggs and waffles. By the end you can look at a chemical equation and work out how much it makes, or how much it needs.",
