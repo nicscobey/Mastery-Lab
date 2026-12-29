@@ -5,7 +5,7 @@ import type { Model } from "./body-model";
 import type { PLACED } from "@/lib/labs/dissection/placed";
 import type { Region } from "@/lib/labs/dissection/region";
 import { useFrame } from "@react-three/fiber";
-import { attend, glow, outline, setArms, showInside, tissue } from "./tissue";
+import { attend, glow, outline, setArms, show, showInside, tissue } from "./tissue";
 
 // The whole body, lying on a steel table. It's what a student sees first, and
 // what stays round every region: only that region's own piece of skin is taken
@@ -30,6 +30,38 @@ export function layArms(body: Placed, by: number) {
   const [x, y, z] = body.shoulder; setArms(body.prone * by, new THREE.Vector3(x - MIDDLE[0], y - MIDDLE[1], z - MIDDLE[2]).divideScalar(PACKED), new THREE.Vector3(...(body.axis as [number, number, number])));
 }
 
+/** From the skin's packed numbers to the body's millimeters. */
+export const UNPACK = new THREE.Matrix4().makeTranslation(...MIDDLE).multiply(new THREE.Matrix4().makeScale(PACKED, PACKED, PACKED));
+/** Tells each point of a region's own skin how much it goes with an arm, as the body's skin there does, so that the two still meet when the arms turn at the shoulder. From the nearest few points of the body's piece. */
+export function joinSkin(body: Model, region: Region, skins: THREE.BufferGeometry[]) {
+  const at: number[] = [], arm: number[] = [];
+  for (const p of body.parts) {
+    if (!p.key?.split(" ").includes(region.id)) continue;
+    const g = body.geo.get(p.id)!, v = g.getAttribute("position").array, a = g.getAttribute("arm").array;
+    for (let i = 0; i < a.length; i += 1) { at.push(v[i * 3], v[i * 3 + 1], v[i * 3 + 2]); arm.push(a[i]); }
+  }
+  const same = arm.every((a) => a === arm[0]), to = toBody(region), q = new THREE.Vector3();
+  for (const g of skins) {
+    const v = g.getAttribute("position"), out = new Float32Array(v.count);
+    for (let i = 0; i < v.count; i += 1) {
+      if (same) { out[i] = arm[0] ?? 0; continue; }
+      q.fromBufferAttribute(v, i).applyMatrix4(to);
+      const d = [1e9, 1e9, 1e9], w = [0, 0, 0];
+      for (let k = 0; k < arm.length; k += 1) {
+        const e = (at[k * 3] - q.x) ** 2 + (at[k * 3 + 1] - q.y) ** 2 + (at[k * 3 + 2] - q.z) ** 2;
+        if (e >= d[2]) continue;
+        let j = 2; while (j > 0 && e < d[j - 1]) { d[j] = d[j - 1]; w[j] = w[j - 1]; j -= 1; }
+        d[j] = e; w[j] = arm[k];
+      }
+      let sum = 0, all = 0; for (let j = 0; j < 3; j += 1) { const s = 1 / (d[j] + 1e-10); sum += w[j] * s; all += s; }
+      out[i] = sum / all;
+    }
+    g.setAttribute("arm", new THREE.BufferAttribute(out, 1));
+  }
+}
+/** From a region's own meters to the skin's packed numbers, on the body as it lies on its back. */
+export const toBody = (region: Region) => placeOf(region).multiply(UNPACK).invert();
+
 /** From the body's millimeters to a region's own meters. */
 export type Placed = (typeof PLACED)["male"];
 
@@ -38,11 +70,13 @@ export function placeOf(region: Region) {
   return new THREE.Matrix4().makeScale(region.scale, region.scale, region.scale).multiply(new THREE.Matrix4().makeRotationX(pitch)).multiply(new THREE.Matrix4().makeRotationZ(-tilt)).multiply(new THREE.Matrix4().makeTranslation(-at[0], -at[1], -at[2]));
 }
 
-export function Cadaver({ model, region, open, cut, only, pick }: {
+export function Cadaver({ model, region, open, shut, cut, only, pick }: {
   model: Model;
   region: Region;
   /** The region's own model has taken over from its piece of skin. */
   open: boolean;
+  /** Its skin is still closed: then the body's own piece stays, just under it. */
+  shut: React.RefObject<boolean>;
   /** Its skin has been opened, so the fat inside shows. */
   cut: boolean;
   /** Just the outline, when one muscle is looked at by itself. */
@@ -51,20 +85,20 @@ export function Cadaver({ model, region, open, cut, only, pick }: {
   pick: ((id: string) => void) | null;
 }) {
   const [over, setOver] = useState<string | null>(null);
-  const made = useMemo(() => ({ body: tissue("body"), lit: tissue("body"), cloth: tissue("cloth"), line: outline(true), over: outline(false) }), []);
+  const made = useMemo(() => ({ body: tissue("body"), /** The body's own piece, just under the region's skin until that's opened: no slit shows where the two were cut. */ own: Object.assign(tissue("body"), { polygonOffset: true, polygonOffsetFactor: 2, polygonOffsetUnits: 8 }), lit: tissue("body"), cloth: tissue("cloth"), line: outline(true), over: outline(false) }), []);
   useEffect(() => { glow(made.lit, 0.3); return () => { for (const m of Object.values(made)) m.dispose(); document.body.style.cursor = ""; }; }, [made]);
   useEffect(() => showInside(made.body, cut ? 1 : 0), [made, cut]);
   // The cloth and the skin stay put while a muscle moves the bones.
-  useEffect(() => { for (const m of [made.body, made.lit, made.cloth]) (m.uniforms.uMoves.value as THREE.Vector2).set(0, 0); }, [made]);
+  useEffect(() => { for (const m of [made.body, made.own, made.lit, made.cloth]) (m.uniforms.uMoves.value as THREE.Vector2).set(0, 0); }, [made]);
   const line = only === "outline";
   // Close up, the rest of the body goes quiet.
-  useFrame((_, dt) => { for (const m of [made.body, made.cloth]) attend(m, pick ? 0 : 0.5, 0, 1 - Math.exp(-Math.min(dt, 0.05) * 3)); });
+  useFrame((_, dt) => { show(made.own, shut.current); for (const m of [made.body, made.cloth]) attend(m, pick ? 0 : 0.5, 0, 1 - Math.exp(-Math.min(dt, 0.05) * 3)); });
   return (
     <group renderOrder={50} position={MIDDLE} scale={PACKED}>
       {model.parts.map((p) => {
         if (p.id.startsWith("cloth")) return <mesh key={p.id} geometry={model.geo.get(p.id)} material={line ? made.over : made.cloth} renderOrder={line ? 3 : 0} raycast={() => null} />;
         const of = p.key?.split(" ") ?? [], mine = of.includes(region.id);
-        if (open && mine && !line) return null;
+        if (open && mine && !line) return <mesh key={p.id} geometry={model.geo.get(p.id)} material={made.own} raycast={() => null} />;
         const chosen = pick && p.key;
         return (
           <mesh

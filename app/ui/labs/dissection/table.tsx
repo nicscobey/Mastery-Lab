@@ -3,14 +3,14 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
 import { follow } from "../shell/hologram/follow";
 import { usePick } from "../shell/pick";
-import { BACK, Cadaver, FRONT, layArms, placeOf, reachOf, Steel } from "./cadaver";
+import { BACK, Cadaver, FRONT, joinSkin, layArms, placeOf, reachOf, Steel, toBody, UNPACK } from "./cadaver";
 import { marks, type Mark } from "./labels";
 import { SIDES, sideOf } from "@/lib/labs/dissection/sides";
 import type { Model } from "./body-model";
 import { nameOf, type Fold, type Region } from "@/lib/labs/dissection/region";
 import type { OnTable } from "@/lib/labs/dissection/regions";
 import { bestView, lens, listen, lookByHand, sight, wear, wholePicture } from "./sight";
-import { attend, backdrop, fade, flat, folded, glow, goAway, setClear, setLeg, setCloths, setFold, setMotion, setPart, showEnds, showFat, tissue, type Kind } from "./tissue";
+import { attend, backdrop, fade, flat, folded, glow, goAway, setClear, setLeg, setCloths, setFold, setMotion, setPart, setSettled, settle, showEnds, showFat, tissue, type Kind } from "./tissue";
 
 // The body on the table, and one region of it close up: its layers fold back one at a time by
 // their handle and go out of the way, one muscle can be looked at by itself with its attachments on
@@ -96,7 +96,7 @@ export function Dissect({ model, at, region, look, zoomed, open, onOpen, work, o
     const p = model.parts.find((x) => x.id === id)!, see = p.see!.map((q) => q && new THREE.Vector3(...q));
     return [id, { see, at: see[p.best!]!, out: new THREE.Vector3(...SIDES[p.best!]) }] as const;
   })), [model, set, region]);
-  const sideNow = useRef(-1);
+  const sideNow = useRef(-1), shut = useRef(false);
   const [close, setClose] = useState(flight.t > 0.02);
   const lastShape = useRef(""), refit = useRef(0);
   const played = useRef({ seq: 0, t: 99 });
@@ -110,9 +110,12 @@ export function Dissect({ model, at, region, look, zoomed, open, onOpen, work, o
     for (const { id } of region.places) for (const k of ["origin", "insertion", "place"] as const) own.set(`${k} ${id}`, tissue(k));
     // Places that touch each other are told apart by a lighter and a darker gold.
     region.places.forEach(({ id }, i) => { if (region.back && i % 2) glow(own.get(`place ${id}`)!, -0.02); });
-    return { folds, mats, own, under, place: placeOf(region), back: backdrop(), layer: region.layers.map((l, i) => tissue(l.muscle ? "muscle" : "skin", folds[i])) };
+    return { folds, mats, own, under, place: placeOf(region), toBody: toBody(region), back: backdrop(), layer: region.layers.map((l, i) => tissue(l.muscle ? "muscle" : "skin", folds[i])) };
   }, [region]);
   useEffect(() => { resetOpened(region.layers.length); return () => { setMotion(null, 0, region); for (const m of [made.back, ...made.layer, ...Object.values(made.mats), ...made.own.values(), ...made.under.values()]) m.dispose(); }; }, [made, region]);
+
+  // Its skin meets the skin round it, also once the body has been turned over and the arms reach forward.
+  useMemo(() => { if (model && !region.set) joinSkin(body, region, [...region.layers.filter((l) => !l.muscle).map((l) => l.part), ...region.whole.filter((k) => k.startsWith("skin"))].map((k) => model.geo.get(k)!)); }, [model, body, region]);
 
   // The room and the hologram table let the pointer through: a drag here moves the view, and doesn't turn the table underneath.
   useEffect(() => {
@@ -213,6 +216,15 @@ export function Dissect({ model, at, region, look, zoomed, open, onOpen, work, o
       const P = m2.copy(made.place).multiply(m1.copy(region.onArm ? reachOf(lies, rolledBy) : ONE).invert());
       const F = m3.makeTranslation(0, 0, ROUND.z + 210 * Math.sin(v.turned)).multiply(m1.makeRotationY(v.turned)).multiply(m1.makeTranslation(0, 0, -ROUND.z));
       layArms(lies, rolledBy); setCloths(person);
+      // An arm's skin goes along with the chest and the back until it's opened; then it's as stiff as the muscles under it, which stay hidden until then.
+      const peeled = opened.now[0] ?? 0, along = region.onArm ? 1 - s(peeled * 3) : 1;
+      shut.current = layers && !set && peeled === 0;
+      setSettled(made.toBody, m1.copy(P).multiply(UNPACK));
+      region.layers.forEach((l, i) => { if (!l.muscle) settle(made.layer[i], along); });
+      settle(made.mats.skin, along);
+      const inner = !(region.onArm && shut.current);
+      region.layers.forEach((l, i) => { if (l.muscle) made.layer[i].visible = inner; });
+      for (const m of [made.mats.muscle, made.mats.tendon, ...made.own.values(), ...made.under.values()]) m.visible = inner;
       around.current.matrix.copy(P); around.current.matrixWorldNeedsUpdate = true;
       steel.current.matrix.copy(P).multiply(m1.copy(F).invert()); steel.current.matrixWorldNeedsUpdate = true;
       m0.copy(lying).multiply(F).multiply(m1.copy(P).invert()).decompose(A.p, A.q, A.s);
@@ -354,7 +366,7 @@ export function Dissect({ model, at, region, look, zoomed, open, onOpen, work, o
       <group ref={fly} renderOrder={50}>
         <group ref={steel} renderOrder={50} matrixAutoUpdate={false}><group renderOrder={50} position={[0, 0, BACK]}><Steel seen={seen} /></group></group>
         <group ref={skin} renderOrder={50}>
-          <group ref={around} renderOrder={50} matrixAutoUpdate={false}><Cadaver model={body} region={region} open={close && !!model} cut={open > 0} only={layers || (set && !close) ? "body" : "outline"} pick={close || zoomed ? null : (id) => onRegion(regions.some((r) => r.id === id) ? id : (regions.find((r) => r.over?.includes(id))?.id ?? id))} />
+          <group ref={around} renderOrder={50} matrixAutoUpdate={false}><Cadaver model={body} region={region} open={close && !!model} shut={shut} cut={open > 0} only={layers || (set && !close) ? "body" : "outline"} pick={close || zoomed ? null : (id) => onRegion(regions.some((r) => r.id === id) ? id : (regions.find((r) => r.over?.includes(id))?.id ?? id))} />
             {!close && !zoomed && regions.map((r) => <Way key={r.id} region={r} />)}</group>
         </group>
         {model && <group

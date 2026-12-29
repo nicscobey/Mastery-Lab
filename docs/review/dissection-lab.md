@@ -36,6 +36,10 @@ Also fixed:
   side of the thigh and the upper arm, and from behind the abs. Now the body
   stays whole from every side until the skin is peeled. After that it's cut away
   as before, on purpose: it's how students see the inner thigh.
+- With the body flipped, the upper arm's skin left a hole at the chest: the arms
+  turn at the shoulder, and that piece of skin turned stiffly while the skin
+  round it stretched. Now it stretches with it until it's peeled, and the body's
+  own skin stays just under it until then, so no slit shows where they were cut.
 - The arm and forearm open from the front while their skin is on, so the chest
   and hips don't hide them.
 
