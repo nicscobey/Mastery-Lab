@@ -87,12 +87,18 @@ test("in a browser there's no app: nothing to lock, nothing missed", async () =>
   assert.equal(await lockMac(), null);
   assert.deepEqual(await missedDepartures(), []);
   await unlockMac();
+  delete (globalThis as { document?: unknown }).document;
 });
 
 test("the Mac app: locked only when it says so (true arrives as 1), its own words when it can't", async () => {
+  const page = { hidden: false, hasFocus: () => true };
+  (globalThis as { document?: unknown }).document = page;
   app(() => ({ ok: 1 }));
   assert.equal(inMacApp(), true);
   assert.equal(await lockMac(), null);
+  // Locked, but its window isn't in front: the questions wait.
+  page.hasFocus = () => false;
+  assert.match((await lockMac())!, /isn’t in front yet/);
   app(() => ({ ok: 0, code: "apps_open", message: "Close Safari first." }));
   assert.equal(await lockMac(), "Close Safari first.");
   app(() => ({ ok: 0 }));

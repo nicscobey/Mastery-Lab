@@ -1,9 +1,11 @@
 import type { Metadata } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import localFont from "next/font/local";
+import { Suspense } from "react";
 import { ConfirmHost } from "@/app/ui/confirm";
 import { EarlyTyping } from "@/app/ui/early-typing";
 import { MenuCloser } from "@/app/ui/menu";
+import { UnlockMacElsewhere } from "@/app/ui/test-lock";
 import "./globals.css";
 
 const geistSans = Geist({
@@ -53,6 +55,9 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         {children}
         <ConfirmHost />
         <MenuCloser />
+        <Suspense fallback={null}>
+          <UnlockMacElsewhere />
+        </Suspense>
       </body>
     </html>
   );

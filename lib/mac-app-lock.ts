@@ -27,14 +27,33 @@ export function readDeparture(v: unknown): AppDeparture | null {
 
 const NOT_LOCKED = "The Mac couldn’t be locked for this test. Try again, or tell your teacher.";
 
-/** Locks the Mac. Null once it's really locked (or this isn't the app); otherwise what to tell the student. */
+const NOT_IN_FRONT = "The test isn’t in front yet. Click this window, then try again.";
+
+// Locking and unlocking go out in turn, so a page that unlocks as it loads can't undo a Start pressed at once.
+let before: Promise<unknown> = Promise.resolve();
+function inTurn<T>(work: () => Promise<T>): Promise<T> {
+  const mine = before.then(work);
+  before = mine.catch(() => {});
+  return mine;
+}
+
+/** The app's window may still be going full screen as the lock comes on, and lose the focus for a moment. */
+async function inFront(): Promise<boolean> {
+  for (let n = 0; n < 15; n++) {
+    if (!document.hidden && document.hasFocus()) return true;
+    await new Promise((resolve) => setTimeout(resolve, 100));
+  }
+  return false;
+}
+
+/** Locks the Mac. Null once it's really locked and the page is in front (or this isn't the app); otherwise what to tell the student. */
 export async function lockMac(): Promise<string | null> {
   const app = handler();
   if (!app) return null;
   try {
-    const r = (await app.postMessage({ type: "lock" })) as { ok?: unknown; message?: unknown } | null;
+    const r = (await inTurn(() => app.postMessage({ type: "lock" }))) as { ok?: unknown; message?: unknown } | null;
     // True arrives as 1.
-    if (r?.ok) return null;
+    if (r?.ok) return (await inFront()) ? null : NOT_IN_FRONT;
     return typeof r?.message === "string" && r.message ? r.message : NOT_LOCKED;
   } catch {
     return NOT_LOCKED;
@@ -43,7 +62,8 @@ export async function lockMac(): Promise<string | null> {
 
 /** However a test ends, or the student stays locked in the app. Harmless when it's already off. */
 export async function unlockMac(): Promise<void> {
-  await handler()?.postMessage({ type: "unlock" }).catch(() => {});
+  const app = handler();
+  if (app) await inTurn(() => app.postMessage({ type: "unlock" })).catch(() => {});
 }
 
 /** Departures the page may have missed (the Mac slept, the page reloaded). */

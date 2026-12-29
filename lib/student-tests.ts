@@ -134,6 +134,12 @@ export async function getMyTest(periodTestId: string): Promise<MyTest | null> {
   return data ? toMyTest(data) : null;
 }
 
+/** An attempt's page is on its way to them: however slowly the rest of it loads, they're back as of now. */
+export async function pageAskedFor(attemptId: string): Promise<void> {
+  const supabase = await createClient();
+  await supabase.rpc("assessment_page_asked", { p_attempt_id: attemptId });
+}
+
 /** The test's instructions for the start page (students may read a test in their period). */
 /** What the start page says before the clock starts: the instructions, one question at a time, and whether an access code is asked. */
 export type TestStartInfo = {

@@ -3,6 +3,7 @@ import { closeTour } from "./helpers";
 import { localSupabase } from "./local-supabase.mjs";
 import { seedNumberClass, type NumberClass } from "./number-seed";
 import { seed } from "./seed-data";
+import { pdf } from "./test-files";
 import { withTriggersOff } from "./triggers-off.mjs";
 
 // Leaving a quiz locks the student out until a teacher lets them back in
@@ -363,11 +364,13 @@ test("7. in the Mac app: locked before the clock and again after Let back in; it
   await popUp(page, false);
   await expect(paper(page).first()).toBeVisible();
 
-  expect(await asked(page)).not.toContain('{"type":"unlock"}');
+  // Since the last lock, no unlock.
+  const said = await asked(page);
+  expect(said.slice(said.lastIndexOf('{"type":"lock"}'))).not.toContain('{"type":"unlock"}');
   await main(page).getByTestId("submit-test").click();
   await page.getByRole("button", { name: "Submit now" }).click();
   await expect(main(page).getByTestId("test-done")).toBeVisible();
-  await expect.poll(() => asked(page)).toContain('{"type":"unlock"}');
+  await expect.poll(async () => (await asked(page)).at(-1)).toContain('{"type":"unlock"}');
   await tp.context().close();
 });
 
@@ -453,4 +456,307 @@ test("10. two waiting: both let in with one press, from the live view popped out
   await expect(letIn(page)).toBeVisible();
   await expect(tp.getByTestId("live-log")).toContainText("Leo Park was let back in by you");
   await context.close();
+});
+
+/** What a student could press to get out of the page. */
+const waysOut = (page: Page) =>
+  page.evaluate(() => Array.from(document.querySelectorAll<HTMLElement>('a[href]:not([href^="#"]), .app-nav button')).filter((a) => a.checkVisibility() && !a.closest("[inert]")).map((a) => a.textContent));
+const letNiaIn = async (tp: Page) => tp.getByTestId("waiting-student").getByRole("button", { name: "Let Nia Student back in" }).click();
+
+test("11. in the Mac app, nothing on the page leads out, from Start until it's over", async ({ page, browser }) => {
+  await macApp(page);
+  const c = await begin(page, "macout");
+  expect((await waysOut(page)).length).toBeGreaterThan(0);
+  // Locking takes a while: the menu and links are away already.
+  await page.evaluate(() => {
+    const h = (window as unknown as { webkit: { messageHandlers: { stemwiseLock: { postMessage: (a: { type: string }) => Promise<unknown> } } } }).webkit.messageHandlers.stemwiseLock;
+    const real = h.postMessage;
+    h.postMessage = async (a) => {
+      if (a.type === "lock") await new Promise((r) => setTimeout(r, 1500));
+      return real(a);
+    };
+  });
+  await main(page).getByTestId("start-test").click();
+  await expect(main(page).getByTestId("start-test")).toHaveText("Starting…");
+  expect(await waysOut(page)).toEqual([]);
+  await expect(paper(page).first()).toBeVisible();
+  expect(await waysOut(page)).toEqual([]);
+  await look(page, "mac-paper");
+  await page.reload();
+  await expect(main(page).getByTestId("enter-fullscreen")).toBeVisible();
+  expect(await waysOut(page)).toEqual([]);
+  await main(page).getByTestId("enter-fullscreen").click();
+  await expect(paper(page).first()).toBeVisible();
+  await otherTab(page);
+  await thisTab(page);
+  await expect(locked(page)).toBeVisible();
+  expect(await waysOut(page)).toEqual([]);
+  const tp = await liveView(browser, c);
+  await letNiaIn(tp);
+  await expect(letIn(page)).toBeVisible();
+  expect(await waysOut(page)).toEqual([]);
+  await tp.context().close();
+});
+
+test("12. in the Mac app, a page with no quiz open unlocks the Mac: the start page, Home, Sign in; an open one doesn't", async ({ page }) => {
+  await macApp(page);
+  const c = await begin(page, "macfree");
+  const unlock = '{"type":"unlock"}';
+  await expect.poll(() => asked(page)).toContain(unlock);
+  // Refused: it isn't left locked.
+  await refuse(page, "Close Safari first.");
+  await page.evaluate(() => void ((window as unknown as { __asked: string[] }).__asked.length = 0));
+  await main(page).getByTestId("start-test").click();
+  await expect.poll(() => asked(page)).toEqual(['{"type":"lock"}', unlock]);
+  await page.goto("/");
+  await expect.poll(() => asked(page)).toContain(unlock);
+  await page.goto(`/tests/${c.periodQuizId}`);
+  await main(page).getByTestId("start-test").click();
+  await expect(paper(page).first()).toBeVisible();
+  await page.reload();
+  await expect(main(page).getByTestId("enter-fullscreen")).toBeVisible();
+  await page.waitForTimeout(500);
+  expect(await asked(page)).not.toContain(unlock);
+  // Their sign-in has ended: the quiz's address gives the Sign in page.
+  await page.context().clearCookies();
+  await page.goto(`/tests/${c.periodQuizId}`);
+  await expect(page).toHaveURL(/\/login/);
+  await expect.poll(() => asked(page)).toContain(unlock);
+});
+
+test("13. in the Mac app, gone again while they wait: away until the app says they're back; one departure, one alert", async ({ page, browser }) => {
+  await macApp(page);
+  const c = await start(page, "macwait");
+  const tp = await liveView(browser, c);
+  await expect(tp.getByTestId("live-connection")).toHaveText("Live");
+  const waiting = tp.getByTestId("waiting-to-get-in");
+  await appSays(page, { type: "left", id: "w1", reason: "user_switched", at: new Date().toISOString() });
+  await expect(locked(page)).toBeVisible();
+  // The page thinks it has the focus; the app hasn't said they're back.
+  await popUp(page, false);
+  await page.waitForTimeout(1_500);
+  await expect(waiting).toHaveCount(0);
+  await appSays(page, { type: "returned", seconds: 2 });
+  await expect(waiting).toBeVisible();
+
+  // The page's blur, then the app's word.
+  await popUp(page, true);
+  await appSays(page, { type: "left", id: "w2", reason: "other_app", at: new Date().toISOString() });
+  await expect(waiting).toHaveCount(0);
+  await popUp(page, false);
+  await appSays(page, { type: "returned", seconds: 1 });
+  await expect(waiting).toBeVisible();
+  // The app's word alone, and it never says they're back: their own click does.
+  await appSays(page, { type: "left", id: "w3", reason: "mac_slept", at: new Date().toISOString() });
+  await expect(waiting).toHaveCount(0);
+  await locked(page).click();
+  await expect(waiting).toBeVisible();
+  await expect(tp.getByTestId("live-row").getByTestId("live-departures")).toHaveText("1");
+  expect((await kinds(c)).filter((k) => /^(left|locked)/.test(k))).toEqual(["left user_switched"]);
+  await expect.poll(() => asked(page)).toContain('{"type":"reported","ids":["w3"]}');
+
+  // The server lost track of them being here: the page says so again.
+  await owner((s) => s.query("update public.assessment_attempts set back_at = null where assignment_id = $1", [c.periodQuizId]));
+  await expect(waiting).toHaveCount(0);
+  await expect(waiting).toBeVisible({ timeout: 25_000 });
+  await tp.context().close();
+});
+
+test("14. in the Mac app: its window going full screen on Continue, a teacher's pause, and a slow clock", async ({ page, browser }) => {
+  await macApp(page);
+  const c = await start(page, "macmore");
+  const tp = await liveView(browser, c);
+  const row = tp.getByTestId("live-row").filter({ hasText: "Nia Student" });
+  // Elsewhere during a pause, and back before it ends: not leaving, and not kept for later.
+  await row.getByTestId("live-pause").click();
+  await expect(page.getByTestId("test-paused")).toBeVisible();
+  await appSays(page, { type: "left", id: "p1", reason: "other_app", at: new Date().toISOString() });
+  await expect.poll(() => asked(page)).toContain('{"type":"reported","ids":["p1"]}');
+  await appSays(page, { type: "returned", seconds: 1 });
+  await row.getByTestId("live-resume").click();
+  await expect(page.getByTestId("test-paused")).toHaveCount(0);
+  await expect(paper(page).first()).toBeVisible();
+  // Still elsewhere when it goes on: that counts from then.
+  await row.getByTestId("live-pause").click();
+  await expect(page.getByTestId("test-paused")).toBeVisible();
+  await appSays(page, { type: "left", id: "p2", reason: "other_app", at: new Date().toISOString() });
+  await row.getByTestId("live-resume").click();
+  await expect(locked(page)).toBeVisible();
+  await appSays(page, { type: "returned", seconds: 9 });
+  await letNiaIn(tp);
+
+  // The lock ends; Continue brings it back, and the window loses the focus for a moment.
+  await page.getByTestId("continue-test").click();
+  await expect(paper(page).first()).toBeVisible();
+  await appSays(page, { type: "left", id: "p3", reason: "lock_ended", at: new Date().toISOString() });
+  await expect(locked(page)).toBeVisible();
+  await letNiaIn(tp);
+  await expect(letIn(page)).toBeVisible();
+  await page.evaluate(() => {
+    const w = window as unknown as { __blurred: boolean; webkit: { messageHandlers: { stemwiseLock: { postMessage: (a: { type: string }) => Promise<unknown> } } } };
+    const h = w.webkit.messageHandlers.stemwiseLock;
+    const real = h.postMessage;
+    h.postMessage = async (a) => {
+      if (a.type === "lock") {
+        w.__blurred = true;
+        window.dispatchEvent(new Event("blur"));
+        await new Promise((r) => setTimeout(r, 400));
+        // Back just after the app has answered.
+        setTimeout(() => {
+          w.__blurred = false;
+          window.dispatchEvent(new Event("focus"));
+        }, 400);
+      }
+      return real(a);
+    };
+  });
+  const before = (await kinds(c)).length;
+  await page.getByTestId("continue-test").click();
+  await expect(paper(page).first()).toBeVisible();
+  await expect(slip(page)).toHaveCount(0);
+  expect((await kinds(c)).length).toBe(before);
+  // The one return is still theirs.
+  await popUp(page, true);
+  await expect(slip(page)).toBeVisible();
+  await popUp(page, false);
+  await expect(paper(page).first()).toBeVisible();
+  await tp.context().close();
+});
+
+test("15. the Mac's clock is slow: what the app saw during this quiz still counts", async ({ page }) => {
+  await page.addInitScript(() => {
+    const now = Date.now.bind(Date);
+    Date.now = () => now() - 600_000;
+  });
+  await macApp(page);
+  await start(page, "macclock");
+  await page.waitForTimeout(1_500);
+  await page.addInitScript(() => {
+    const w = window as unknown as { webkit: { messageHandlers: { stemwiseLock: { postMessage: (a: { type: string }) => Promise<unknown> } } } };
+    const real = w.webkit.messageHandlers.stemwiseLock.postMessage;
+    w.webkit.messageHandlers.stemwiseLock.postMessage = async (a) => {
+      await real(a);
+      return a.type === "status" ? { departures: [{ id: "slow", reason: "mac_slept", at: new Date(Date.now()).toISOString().replace(/\.\d+/, "") }] } : { ok: 1 };
+    };
+  });
+  await page.reload();
+  await expect(locked(page)).toBeVisible();
+});
+
+test("16. the blocked page counts only what's saved, says what isn't, and saves an answer given before they left", async ({ page }) => {
+  const c = await start(page, "stuck");
+  await choice(page, "mol/L").check();
+  await expect(main(page).getByTestId("save-status")).toContainText("Saved · 1 of");
+  await page.route("**/api/test-sitting**", (r) => r.abort());
+  await number(page).fill("0.250");
+  await otherTab(page);
+  await thisTab(page);
+  await expect(page.getByTestId("locked-answers")).toHaveText("1 of 2", { timeout: 15_000 });
+  await expect(page.getByTestId("locked-unsaved")).toHaveText("Question 2 isn’t saved. We can’t reach the server. We’ll keep trying. Keep this page open.");
+  await look(page, "locked-unsaved");
+  // Past the 10 seconds an answer on its way has: this one was given before they left.
+  await page.waitForTimeout(12_000);
+  await page.unrouteAll({ behavior: "ignoreErrors" });
+  await expect(page.getByTestId("locked-answers")).toHaveText("2 of 2", { timeout: 15_000 });
+  await expect(page.getByTestId("locked-unsaved")).toHaveCount(0);
+  const [{ n }] = await owner((s) => s.owner("select count(*)::int as n from public.assessment_answers an join public.assessment_attempts at on at.id = an.attempt_id where at.assignment_id = $1 and (choice_id is not null or typed_answer is not null)", [c.periodQuizId]));
+  expect(n).toBe(2);
+});
+
+test("17. choosing a file covers the questions and is logged; another tab meanwhile locks at once", async ({ page }) => {
+  const c = await seedNumberClass("leave85-file", { quiz: true, files: true });
+  await acts(page);
+  await signIn(page, c.studentEmail);
+  await page.goto(`/tests/${c.periodQuizId}`);
+  await main(page).getByTestId("start-test").click();
+  const press = async () => {
+    const [chooser] = await Promise.all([page.waitForEvent("filechooser"), paper(page).filter({ hasText: "Hand in your graph" }).getByRole("button", { name: /Choose a file|Add another file/ }).click()]);
+    await popUp(page, true);
+    return chooser;
+  };
+  const choosing = page.getByTestId("test-choosing");
+  let chooser = await press();
+  await expect(choosing).toBeVisible();
+  await look(page, "choosing");
+  // The browser closes full screen for it; longer than the 5 seconds.
+  await page.evaluate(() => document.exitFullscreen());
+  await page.waitForTimeout(6000);
+  await expect(choosing).toBeVisible();
+  await chooser.setFiles({ name: "graph.pdf", mimeType: "application/pdf", buffer: Buffer.from(pdf("My graph")) });
+  await popUp(page, false);
+  await expect(choosing).toHaveCount(0);
+  await expect(page.getByTestId("test-away")).toContainText("It doesn't count as leaving.");
+  await page.getByTestId("test-away").getByRole("button").click();
+  await expect(page.getByTestId("test-away")).toHaveCount(0);
+  // Cancelled: the browser says so, or the button does.
+  await press();
+  await popUp(page, false);
+  await expect(choosing).toHaveCount(0);
+  await press();
+  await choosing.getByRole("button", { name: "Go back to the quiz" }).click();
+  await expect(choosing).toHaveCount(0);
+  await popUp(page, false);
+  expect(await kinds(c)).toEqual([]);
+
+  chooser = await press();
+  await otherTab(page);
+  await expect(locked(page)).toBeVisible();
+  await noQuestions(page);
+  await expect.poll(() => kinds(c)).toEqual(["left tab_hidden"]);
+  const logged = await owner((s) => s.owner("select kind from public.assessment_events where assignment_id = $1 and kind like 'file_%' order by id", [c.periodQuizId]));
+  expect(logged.map((r) => r.kind)).toEqual(["file_opened", "file_closed", "file_opened", "file_closed", "file_opened", "file_closed", "file_opened", "file_closed"]);
+});
+
+test("18. Esc with the calculator open closes full screen: back to it as often as needed, and the 5-second return is still there", async ({ page }) => {
+  const c = await begin(page, "esc");
+  await owner(async (s) => {
+    await s.owner("update public.assessments set calculator = 'scientific' where id = $1", [c.quizId]);
+    await s.owner("update public.assessment_assignments set calculator = 'scientific' where id = $1", [c.periodQuizId]);
+  });
+  await page.reload();
+  await main(page).getByTestId("start-test").click();
+  await page.getByTestId("calculator-button").click();
+  const away = page.getByTestId("test-away");
+  for (let n = 0; n < 2; n++) {
+    // What Esc does in full screen (Playwright's own Esc doesn't).
+    await page.evaluate(() => document.exitFullscreen());
+    await expect(away).toContainText("Pressing Esc closed full screen. It doesn't count as leaving.");
+    if (n === 0) await look(page, "esc");
+    await away.getByRole("button").click();
+    await expect(away).toHaveCount(0);
+  }
+  await expect.poll(() => owner(async (s) => (await s.owner("select kind from public.assessment_events where assignment_id = $1 and kind = 'panel_esc'", [c.periodQuizId])).length)).toBe(2);
+  expect(await kinds(c)).toEqual([]);
+  // Going elsewhere from there counts as it always does.
+  await page.evaluate(() => document.exitFullscreen());
+  await expect(away).toBeVisible();
+  await popUp(page, true);
+  await expect(slip(page)).toBeVisible();
+  await popUp(page, false);
+  await page.getByTestId("slip-return").click();
+  await expect(slip(page)).toHaveCount(0);
+  await expect(paper(page).first()).toBeVisible();
+  await page.evaluate(() => document.exitFullscreen());
+  await expect(away).toBeVisible();
+  await otherTab(page);
+  await expect(locked(page)).toBeVisible();
+  await expect.poll(() => kinds(c)).toEqual(["left window_blur", "returned", "left tab_hidden"]);
+});
+
+test("19. a reload whose code takes 7 seconds isn't leaving; the fourth quick return locks", async ({ page }) => {
+  const c = await start(page, "slow");
+  await page.route(/\.js(\?|$)/, async (r) => {
+    await new Promise((x) => setTimeout(x, 7000));
+    await r.continue().catch(() => {});
+  });
+  await page.reload({ waitUntil: "commit" });
+  await expect(main(page).getByTestId("enter-fullscreen")).toBeVisible({ timeout: 40_000 });
+  await page.unrouteAll({ behavior: "ignoreErrors" });
+  expect(await kinds(c)).toEqual(["left page_left", "reloaded"]);
+  for (let n = 2; n <= 3; n++) {
+    await page.reload();
+    await expect(main(page).getByTestId("enter-fullscreen")).toBeVisible();
+  }
+  await page.reload();
+  await expect(locked(page)).toBeVisible();
 });

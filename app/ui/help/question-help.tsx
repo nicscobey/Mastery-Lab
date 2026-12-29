@@ -120,6 +120,7 @@ export function QuestionHelp({
             id={id}
             aria-label="Help"
             data-testid="question-help"
+            data-own-panel=""
             className="panel paper fixed top-16 right-3 left-3 z-[105] max-h-[calc(100dvh-5rem)] overflow-y-auto shadow-xl select-text sm:left-auto sm:w-[350px] sideways:top-2 sideways:max-h-[calc(100dvh-1rem)]"
             // Their own words are theirs to copy and move, and none of it is reported.
             onCopy={(e) => e.stopPropagation()}

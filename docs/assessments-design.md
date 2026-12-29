@@ -180,17 +180,24 @@ a teacher lets them back in.** A switch per quiz or test, "Lock students out if
 they leave", on by default, also in a class's defaults.
 
 - **Locks at once:** another tab, the page closed or left, the attempt opened
-  again on any device (a reload that's back within 5 seconds isn't leaving);
+  again on any device. Back within 5 seconds (a reload) isn't leaving, 3 times an
+  attempt; a page that was on screen all along counts from when it was asked for,
+  however slowly its code loads after that (up to 30 seconds);
   in the Mac app also another app, the Mac asleep, another user, its lock ended.
 - **One 5-second return per attempt:** something else takes the keyboard while
   the test is still on screen, or full screen closes. The questions are covered
   meanwhile, with a count. The second time locks at once.
-- **Never leaving:** reference sheets, the calculator, choosing a file or photo,
-  a lost connection by itself, and anything during a teacher's pause except
+- **Never leaving:** reference sheets, the calculator, a lost connection by itself, and anything during a teacher's pause except
   closing the page.
+- **Choosing a file** covers the questions until the file's window closes, and is
+  logged. That window never hides the page on a computer, so a hidden page then is
+  another tab, and locks at once.
+- **Esc on our own panel** (calculator, sheet, Help, Submit) closes full screen as
+  well: they go back to full screen, any number of times. Logged, not counted.
 - **Locked out** is its own state on the attempt (`locked_at`), not a pause. The
-  database gives no questions and takes no answers, except ones saved just
-  before. The page removes the questions as it locks.
+  database gives no questions and takes no answers, except ones given before the
+  lock (one the connection held up may arrive later; the log says so). The page removes the questions
+  as it locks, shows the number of answers the server has, and names any it doesn't.
 - **The clock never stops.** At the deadline the saved answers are handed in.
   Add time (§6.5) gives time back.
 - **Let back in:** anyone who may grade in the class, one student or everyone
@@ -198,7 +205,9 @@ they leave", on by default, also in a class's defaults.
   back on the page. It covers that one departure.
 - **One departure, one alert, one count**, however many ways it's reported.
 - The Mac app: the page asks it to lock before the clock starts and again after
-  being let in, and to unlock however the attempt ends (`lib/mac-app-lock.ts`).
+  being let in, and to unlock however the attempt ends, and on any page with no
+  attempt open (`lib/mac-app-lock.ts`). Its menu and links are put away from Start
+  until it's over.
   What the app says is never proof for the server.
 - Not in practice, homework, lessons or "Retake for practice".
 

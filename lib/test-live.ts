@@ -222,6 +222,8 @@ export const LOGGED_KINDS = new Set([
   "code_unlocked",
   "locked",
   "let_in",
+  "file_opened",
+  "panel_esc",
 ]);
 
 /** Kinds that change whether a student is away or lost. */
@@ -472,6 +474,10 @@ export function logText(e: Pick<LiveEvent, "kind" | "reason" | "excused"> & Part
       return e.excused ? "left full screen (excused: reference sheet or calculator open)" : `left: ${reasonWords(e.reason)}${e.locked ? ". Locked out" : ""}`;
     case "locked":
       return e.reason === "fullscreen_exit" || e.reason === "window_blur" ? "wasn't back in 5 seconds. Locked out" : `left: ${reasonWords(e.reason)}. Locked out`;
+    case "file_opened":
+      return "opened the window for choosing a file";
+    case "panel_esc":
+      return "pressed Esc on the calculator or another box, which closed full screen (not counted)";
     case "let_in":
       return e.byId && e.byId === me ? "was let back in by you" : "was let back in";
     case "returned":

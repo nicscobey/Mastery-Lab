@@ -62,7 +62,8 @@ async function later(id, seconds) {
     await s.query('alter table public.assessment_events enable trigger assessment_events_append_only');
     await s.query(`update public.assessment_attempts set locked_at = locked_at - make_interval(secs => $2::double precision),
                      locked_from = locked_from - make_interval(secs => $2::double precision), back_at = back_at - make_interval(secs => $2::double precision),
-                     slip_at = slip_at - make_interval(secs => $2::double precision) where id = $1`, [id, seconds]);
+                     slip_at = slip_at - make_interval(secs => $2::double precision),
+                     page_asked_at = page_asked_at - make_interval(secs => $2::double precision) where id = $1`, [id, seconds]);
     await s.commit();
   } catch (error) {
     await s.rollback().catch(() => {});
@@ -221,6 +222,115 @@ test('opened again locks, on any device; a reload within 5 seconds doesn\'t, in 
   assert.equal((await live(y.t, y.testId, y.a)).me.departures, 0);
 });
 
+test('closed and opened again within 5 seconds: 3 times an attempt, in either order, then it locks', async () => {
+  const x = await setup();
+  const st = await start(x.a, x.aaId);
+  for (let n = 1; n <= 3; n++) {
+    await left(x.a, st.id, 'page_left');
+    assert.equal((await open(x.a, st.id, page())).paper.length, 2, `time ${n}`);
+  }
+  await left(x.a, st.id, 'page_left');
+  const last = page();
+  assert.equal((await open(x.a, st.id, last)).paper, null);
+  assert.equal((await live(x.t, x.testId, x.a)).me.departures, 1);
+  // Let back in, there are no more of them.
+  await letIn(x.t, st.id);
+  assert.equal((await open(x.a, st.id, last)).paper.length, 2);
+  await left(x.a, st.id, 'page_left');
+  assert.equal((await open(x.a, st.id, page())).paper, null);
+
+  const b = await start(x.b, x.aaId);
+  for (let n = 1; n <= 4; n++) {
+    const next = page();
+    await open(x.b, b.id, next);
+    await left(x.b, b.id, 'page_left');
+    assert.equal((await open(x.b, b.id, next)).paper?.length ?? 0, n < 4 ? 2 : 0, `the new page first, time ${n}`);
+  }
+  // Where leaving doesn't lock, there's no limit.
+  const y = await setup();
+  await s.owner('update public.assessments set lock_on_leave = false where id = $1', [y.testId]);
+  const free = await start(y.a, y.aaId);
+  for (let n = 1; n <= 5; n++) {
+    await left(y.a, free.id, 'page_left');
+    assert.equal((await open(y.a, free.id, page())).paper.length, 2);
+  }
+});
+
+test('a page that loads slowly counts from when it was asked for: once, on screen, and not for long', async () => {
+  const x = await setup();
+  const asked = (id) => call(x.a, 'assessment_page_asked($1)', [id]);
+  const slowly = (id, onScreen = true) => call(x.a, 'open_assessment_attempt($1, $2, $3)', [id, page(), onScreen]);
+  const st = await start(x.a, x.aaId);
+  await left(x.a, st.id, 'page_left');
+  await later(st.id, 1);
+  await asked(st.id);
+  await later(st.id, 9);
+  assert.equal((await slowly(st.id)).paper.length, 2, '10 seconds after it closed, asked for after 1');
+  assert.deepEqual((await kinds(st.id)).slice(-2), ['left', 'reloaded']);
+  assert.equal((await live(x.t, x.testId, x.a)).me.departures, 0);
+  // Asked for just before the closing arrived.
+  await asked(st.id);
+  await left(x.a, st.id, 'page_left');
+  await later(st.id, 8);
+  assert.equal((await slowly(st.id)).paper.length, 2);
+
+  const locks = async (ways) => {
+    const y = await setup();
+    const at = await start(y.a, y.aaId);
+    const ask = () => call(y.a, 'assessment_page_asked($1)', [at.id]);
+    await left(y.a, at.id, 'page_left');
+    await ways(at.id, ask);
+    const state = await call(y.a, 'open_assessment_attempt($1, $2, $3)', [at.id, page(), true]);
+    assert.equal(state.paper, null);
+    return { y, at };
+  };
+  await locks(async (id, ask) => { await later(id, 6); await ask(); }); // asked for too late
+  await locks(async (id, ask) => { await ask(); await later(id, 31); }); // took too long
+  await locks(async (id, ask) => { for (let n = 0; n < 9; n++) { await ask(); await later(id, 4); } }); // asked over and over
+  await locks(async (id) => { await later(id, 6); }); // never asked
+  // Something else was on screen meanwhile.
+  await left(x.a, st.id, 'page_left');
+  await asked(st.id);
+  await later(st.id, 8);
+  assert.equal((await slowly(st.id, false)).paper, null);
+  // Only their own.
+  const other = await start(x.b, x.aaId);
+  await asked(other.id);
+  assert.equal((await attempt(other.id)).page_asked_at, null);
+});
+
+test('an answer held up by the connection is saved if it was given before they left; one given after isn\'t', async () => {
+  const x = await setup();
+  const st = await start(x.a, x.aaId);
+  const [one, two] = st.paper.map((q) => q.question_id);
+  const saveAt = async (q, secondsAgo) => call(x.a, 'save_assessment_answer($1, $2, $3, false, now() - make_interval(secs => $4::double precision))', [st.id, q, await choice(q), secondsAgo]);
+  await left(x.a, st.id, 'tab_hidden');
+  await later(st.id, 60);
+  assert.equal((await saveAt(one, 30)).saved, false);
+  assert.equal((await call(x.a, 'assessment_heartbeat($1)', [st.id])).answered, 0);
+  assert.equal((await saveAt(one, 61)).saved, true);
+  assert.equal((await call(x.a, 'assessment_heartbeat($1)', [st.id])).answered, 1);
+  const [{ detail }] = await s.owner("select detail from public.assessment_events where attempt_id = $1 and kind = 'answered'", [st.id]);
+  assert.equal(detail.held_up, true);
+  // It opened nothing for the next one.
+  await rejects(s.owner('insert into public.assessment_answers (attempt_id, student_id, question_id, choice_id, flagged, saved_at) values ($1, $2, $3, $4, false, now())',
+    [st.id, x.a, two, await choice(two)]), '23514');
+});
+
+test('a file\'s window and Esc on our own panel are logged, and don\'t lock or count', async () => {
+  const x = await setup();
+  const st = await start(x.a, x.aaId);
+  await event(x.a, st.id, 'file_opened');
+  await event(x.a, st.id, 'file_closed', { seconds: 4 });
+  await event(x.a, st.id, 'panel_esc');
+  assert.deepEqual((await kinds(st.id)).slice(-3), ['file_opened', 'file_closed', 'panel_esc']);
+  const at = await attempt(st.id);
+  assert.deepEqual([at.locked_at, at.slip_used], [null, false]);
+  const seen = await live(x.t, x.testId, x.a);
+  assert.equal(seen.me.departures, 0);
+  assert.ok(seen.events.some((e) => e.kind === 'panel_esc') && seen.events.some((e) => e.kind === 'file_opened'));
+});
+
 test('a reload can\'t undo any other lock', async () => {
   const x = await setup();
   const st = await start(x.a, x.aaId);
@@ -266,6 +376,30 @@ test('the Mac app: its own word replaces the page\'s, once, and doesn\'t use up 
   await event(x.a, st.id, 'returned');
   await left(x.a, st.id, 'user_switched', { app_id: 'three' });
   assert.ok((await attempt(st.id)).back_at);
+});
+
+test('away again while waiting, by the app\'s word: nobody can let them in until they\'re back; still one departure', async () => {
+  const x = await setup();
+  const st = await start(x.a, x.aaId);
+  const back = async () => (await call(x.a, 'assessment_heartbeat($1)', [st.id])).back_at;
+  await left(x.a, st.id, 'tab_hidden');
+  assert.equal(await back(), null);
+  await event(x.a, st.id, 'returned');
+  assert.ok(await back());
+  // Something it saw earlier: they're still here.
+  await left(x.a, st.id, 'mac_slept', { app_id: 'before' });
+  assert.ok(await back());
+  // Now: the page's own word and the app's, one after the other.
+  await left(x.a, st.id, 'window_blur');
+  await left(x.a, st.id, 'other_app', { app_id: 'now', away: true });
+  assert.equal(await back(), null);
+  assert.deepEqual(await letIn(x.t, st.id), []);
+  await event(x.a, st.id, 'returned');
+  assert.ok(await back());
+  // The app's alone.
+  await left(x.a, st.id, 'user_switched', { app_id: 'later', away: true });
+  assert.equal(await back(), null);
+  assert.equal((await kinds(st.id)).filter((k) => k === 'left' || k === 'locked').length, 1);
 });
 
 test('letting back in: only someone who\'s back, one or several, by anyone who helps with the class and nobody else', async () => {

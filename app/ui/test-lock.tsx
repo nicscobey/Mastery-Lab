@@ -1,5 +1,6 @@
 "use client";
 
+import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { primaryButtonClass } from "@/app/ui/form-styles";
 import { unlockMac } from "@/lib/mac-app-lock";
@@ -37,16 +38,24 @@ const Fact = ({ label, value, testId }: { label: string; value: string; testId: 
   </div>
 );
 
-export function LockedOut({ title, kindWord, answered, questions, left, onPreviewBack }: { title: string; kindWord: string; answered: number; questions: number; left: number; /** The teacher's preview: nobody is there to let them in. */ onPreviewBack?: () => void }) {
+const listed = (n: number[]) => `Question${n.length === 1 ? "" : "s"} ${n.length < 3 ? n.join(" and ") : `${n.slice(0, -1).join(", ")} and ${n.at(-1)}`}`;
+
+export function LockedOut({ title, kindWord, answered, unsaved = [], held = false, questions, left, onPreviewBack }: { title: string; kindWord: string; /** What the server has; null until it says. */ answered: number | null; /** Numbers of the questions whose answers it doesn't have. */ unsaved?: number[]; /** They were given after leaving, so they wait to be let in. */ held?: boolean; questions: number; left: number; /** The teacher's preview: nobody is there to let them in. */ onPreviewBack?: () => void }) {
   return (
     <Cover title={title} heading={`You left the ${kindWord}`} testId="test-locked">
       <p id="test-locked-text" className="text-base text-slate-900">
         Please speak with your teacher. They need to let you back in before you can continue.
       </p>
       <dl className="grid grid-cols-2 gap-2.5">
-        <Fact label="Answers saved" value={`${answered} of ${questions}`} testId="locked-answers" />
+        <Fact label="Answers saved" value={answered === null ? "Checking…" : `${answered} of ${questions}`} testId="locked-answers" />
         <Fact label="Time left" value={formatClock(left)} testId="locked-time" />
       </dl>
+      {unsaved.length > 0 && (
+        <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700" data-testid="locked-unsaved">
+          {listed(unsaved)} {unsaved.length === 1 ? "isn’t" : "aren’t"} saved.{" "}
+          {held ? `We’ll send ${unsaved.length === 1 ? "it" : "them"} again when your teacher lets you back in.` : "We can’t reach the server. We’ll keep trying."} Keep this page open.
+        </p>
+      )}
       <p className="text-sm text-slate-700">The clock is still running. Stay on this page.</p>
       {onPreviewBack && (
         <div className="space-y-2 border-t border-itemline pt-3.5">
@@ -78,6 +87,20 @@ export function LetBackInPage({ title, kindWord, left, busy, error, onContinue }
   );
 }
 
+/** While the browser's own window for choosing a file is open. */
+export function ChoosingFile({ title, kindWord, onReturn }: { title: string; kindWord: string; onReturn: () => void }) {
+  return (
+    <Cover title={title} heading="Choose your file" testId="test-choosing">
+      <p id="test-choosing-text" className="text-base text-slate-900">
+        The questions come back when you’ve chosen a file or pressed Cancel. The clock is still running.
+      </p>
+      <button type="button" onClick={onReturn} className={primaryButtonClass}>
+        Go back to the {kindWord}
+      </button>
+    </Cover>
+  );
+}
+
 /** Counts down to `until` (this browser's clock). */
 export function SlipCount({ title, kindWord, until, onReturn }: { title: string; kindWord: string; until: number; onReturn: () => void }) {
   const [now, setNow] = useState(() => Date.now());
@@ -100,7 +123,20 @@ export function SlipCount({ title, kindWord, until, onReturn }: { title: string;
   );
 }
 
-/** On a finished quiz or test, in the Mac app: the Mac is unlocked, however it ended. */
+/**
+ * In the Mac app, anywhere on the site but a quiz's or test's own page: no
+ * attempt is open here, so the Mac isn't left locked (their sign-in ended, the
+ * app reopened on Home). On that page, the page itself knows (below).
+ */
+export function UnlockMacElsewhere() {
+  const path = usePathname();
+  useEffect(() => {
+    if (!/^\/tests\/[^/]+\/?$/.test(path)) void unlockMac();
+  }, [path]);
+  return null;
+}
+
+/** On a quiz's or test's page with no attempt open, in the Mac app: the Mac is unlocked. */
 export function UnlockMac() {
   useEffect(() => void unlockMac(), []);
   return null;

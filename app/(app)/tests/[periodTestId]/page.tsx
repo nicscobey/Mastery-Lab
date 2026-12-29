@@ -19,7 +19,7 @@ import { ItemSteps, UnitBackLink, endedClassOf } from "@/app/ui/student-item-ste
 import { pointsWord, pts } from "@/lib/after-score";
 import { requireUser } from "@/lib/auth";
 import { getMissedWork } from "@/lib/missed-practice";
-import { getMyResult, getMyTest, getShowsAnswers, getTestStartInfo } from "@/lib/student-tests";
+import { getMyResult, getMyTest, getShowsAnswers, getTestStartInfo, pageAskedFor } from "@/lib/student-tests";
 import { attemptOf, BEING_GRADED, countsSentence, nextStep, releaseSentence } from "@/lib/test-sitting";
 import { studentTestPath } from "@/lib/paths";
 
@@ -69,6 +69,7 @@ async function StudentTest({ periodTestId, wants, back }: { back: React.ReactNod
   if (ended && test.status === "submitted") return <Result test={test} kindWord={kindWord} now={now} back={back} ended />;
 
   if (test.status === "in_progress" && !ended) {
+    await pageAskedFor(test.attemptId!);
     // The page opens it, not this: drawn twice, it would look like a second device (openTestAttempt).
     // No key: drawn again while they work, it's the same page and nothing on it starts over.
     return (
@@ -92,6 +93,7 @@ async function StudentTest({ periodTestId, wants, back }: { back: React.ReactNod
   if (ended || (!practice && (await isLateClosed(periodTestId)))) {
     return (
       <div>
+        <UnlockMac />
         <PageTop>
           {back}
           <h1 className="mt-1 page-title">{test.title}</h1>
@@ -109,6 +111,7 @@ async function StudentTest({ periodTestId, wants, back }: { back: React.ReactNod
   if (test.excused && !practice) {
     return (
       <div data-testid="test-excused">
+        <UnlockMac />
         <PageTop>
           {back}
           <h1 className="mt-1 page-title">{test.title}</h1>
@@ -126,6 +129,7 @@ async function StudentTest({ periodTestId, wants, back }: { back: React.ReactNod
   if (test.status === "upcoming" || test.status === "closed") {
     return (
       <div data-testid="test-not-open">
+        <UnlockMac />
         <PageTop>
           {back}
           <h1 className="mt-1 page-title">{test.title}</h1>

@@ -48,7 +48,7 @@ import { checkPlaced, isPlaced, marksLine, type PlacedAsk, type PlacedGiven, typ
 import { BlanksText } from "@/app/ui/blanks-text";
 import { blanksPoints, checkBlanks, type BlankSpec } from "@/lib/blanks-answer";
 import { openTestAttempt, reachQuestion, startTestAttempt, testHeartbeat } from "@/lib/test-sitting-actions";
-import { LetBackInPage, LockedOut, SlipCount } from "@/app/ui/test-lock";
+import { ChoosingFile, LetBackInPage, LockedOut, SlipCount } from "@/app/ui/test-lock";
 import { departureReported, inMacApp, lockMac, missedDepartures, readDeparture, unlockMac } from "@/lib/mac-app-lock";
 import { SignInAgain } from "@/app/ui/sign-in-again";
 import { useWho } from "@/app/ui/use-who";
@@ -88,7 +88,10 @@ type EventKind =
   | "copy_blocked"
   | "page_modified"
   | "fullscreen_unavailable"
-  | "not_back";
+  | "not_back"
+  | "file_opened"
+  | "file_closed"
+  | "panel_esc";
 
 /** Every 20 seconds while the paper is open, so the teacher's live view sees the student is still there. */
 const HEARTBEAT_MS = 20_000;
@@ -115,6 +118,12 @@ async function deliverEvent(attemptId: string, kind: EventKind, detail: Record<s
 }
 
 const LETTERS = CHOICE_LETTERS;
+
+/** Our own windows and boxes that Esc closes (and full screen with them). */
+const OWN_PANEL = "[data-own-panel], dialog[open]";
+
+/** Nothing else has been on screen in this tab since the page began loading. */
+const onScreenAllAlong = () => !document.hidden && !performance.getEntriesByType("visibility-state").some((e) => e.name === "hidden");
 
 export function TestTaker({
   periodTestId,
@@ -199,11 +208,14 @@ export function TestTaker({
   const attemptToOpen = resume?.attemptId;
   const open = useCallback(async () => {
     setError(null);
-    const r = await openTestAttempt(attemptToOpen!, pageId).catch(() => ({ ok: false as const, error: NO_ANSWER }));
+    const r = await openTestAttempt(attemptToOpen!, pageId, onScreenAllAlong()).catch(() => ({ ok: false as const, error: NO_ANSWER }));
     if (r.ok) begin(r.value, true);
     else setError(r.error);
   }, [attemptToOpen, pageId, begin]);
   const opened = useRef(false);
+  // From Start until the questions: in the Mac app the site's menu and links are put away then too.
+  const [locking, setLocking] = useState(false);
+  const starting = locking || pending;
   useEffect(() => {
     if (phase !== "opening" || opened.current) return;
     opened.current = true;
@@ -214,7 +226,11 @@ export function TestTaker({
   async function openFullscreen(): Promise<boolean> {
     if (inMacApp()) {
       const problem = live ? await lockMac() : null;
-      if (problem) setError(problem);
+      if (problem) {
+        setError(problem);
+        // Nothing starts, so it isn't left locked.
+        void unlockMac();
+      }
       return problem === null;
     }
     if (!document.fullscreenEnabled || document.fullscreenElement) return true;
@@ -227,9 +243,17 @@ export function TestTaker({
     }
   }
 
+  // No attempt is open on this page yet. The Mac could still be locked from a Start that never got through.
+  useEffect(() => {
+    if (live && phase === "rules") void unlockMac();
+  }, [live, phase]);
+
   async function start() {
     setError(null);
-    if (!(await openFullscreen())) return;
+    setLocking(true);
+    const ready = await openFullscreen();
+    setLocking(false);
+    if (!ready) return;
     if (!live) {
       const now = new Date().toISOString();
       begin({
@@ -260,8 +284,8 @@ export function TestTaker({
   let content: React.ReactNode;
   if (phase === "rules") {
     content = (
-      <div className="mx-auto space-y-6 in-[:fullscreen]:max-w-4xl in-[:fullscreen]:pt-6">
-        {rules}
+      <div className="mx-auto space-y-6 in-[:fullscreen]:max-w-4xl in-[:fullscreen]:pt-6" data-focus-page={starting && inMacApp() ? "" : undefined}>
+        <div inert={starting}>{rules}</div>
         {error && (
           <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">
             {error}
@@ -299,17 +323,17 @@ export function TestTaker({
               </p>
             </div>
           )}
-          <button type="submit" disabled={pending || !inBrowser} aria-busy={pending} className={primaryButtonClass} data-testid="start-test">
-            {pending ? "Starting…" : live ? "Start" : "Start preview"}
+          <button type="submit" disabled={starting || !inBrowser} aria-busy={starting} className={primaryButtonClass} data-testid="start-test">
+            {starting ? "Starting…" : live ? "Start" : "Start preview"}
           </button>
         </form>
       </div>
     );
   } else if (phase === "opening") {
     content = (
-      <div className="space-y-6" data-testid="test-opening">
+      <div className="space-y-6" data-testid="test-opening" data-focus-page="">
         <PageTop>
-          {back}
+          {error && !inMacApp() && back}
           <h1 className="mt-1 page-title">{resume?.title}</h1>
         </PageTop>
         <div className="panel p-6">
@@ -471,12 +495,24 @@ function Sitting({
   // Choosing a file for an answer isn't leaving, for up to 2 minutes; if full
   // screen ended meanwhile, they come back to it with nothing reported.
   const picking = useRef<ReturnType<typeof setTimeout> | null>(null);
+  /** Choosing a file: the questions are covered until its window closes. */
+  const [choosing, setChoosing] = useState(false);
+  const choosingSince = useRef<number | null>(null);
+  // Full screen closed by something of ours (a file's window, or Esc on our own panel): not a departure.
   const quietRef = useRef(false);
-  const [quiet, setQuiet] = useState(false);
+  const [quiet, setQuiet] = useState<"file" | "panel" | null>(null);
+  // Esc pressed with one of our panels open: some browsers close the panel first.
+  const panelEsc = useRef(0);
   const departRef = useRef<(reason: string, keepalive?: boolean, appId?: string) => void>(() => {});
   const [uploading, setUploading] = useState<ReadonlySet<string>>(new Set());
   const copyLogged = useRef(new Set<string>());
   const queue = useRef(new Map<string, Answer>());
+  // When each was given, by the server's clock.
+  const givenAt = useRef(new Map<string, string>());
+  // For the blocked page: what the server has (null: not heard yet), and which answers it doesn't.
+  const [have, setHave] = useState<number | null>(null);
+  const [unsaved, setUnsaved] = useState("");
+  const [held, setHeld] = useState(false);
   const typingTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   // Number questions (and whether they ask for a unit): they save as typed
   // numbers. Kept when the paper goes, for answers still on their way.
@@ -518,6 +554,11 @@ function Sitting({
   const lastReason = useRef("tab_hidden");
   const pausedRef = useRef(false);
   const onPageRef = useRef(false);
+  const comeBackRef = useRef<() => void>(() => {});
+  // The Mac app says they're elsewhere: only it, or a key or click here, says they're back.
+  const appAway = useRef<{ reason: string; id: string } | null>(null);
+  // Asking the Mac for its lock: its window may go full screen and lose the focus. No questions show meanwhile.
+  const askingLock = useRef(false);
   // The page is closing (or reloading): it hasn't come back, whatever it still manages to say.
   const closingRef = useRef(false);
   const lockOnRef = useRef(lockOn);
@@ -563,24 +604,34 @@ function Sitting({
     phaseRef.current = "locked";
     setLockOn(true);
     setSlip(null);
+    setHave(null);
     setConfirming(false);
     setNotice(false);
     setAway(false);
     setGrace(false);
     quietRef.current = false;
-    setQuiet(false);
+    setQuiet(null);
     setLetInError(null);
     setState((s) => s && { ...s, questions: s.paper?.length ?? s.questions, paper: null });
     setPhase("locked");
   }, [setPhase, setState]);
   /** What the server says about the lock, as of `asked` (when this page asked, or heard). */
   const heardLock = useCallback(
-    (lockedAt: string | null | undefined, status: string, asked: number) => {
+    (lockedAt: string | null | undefined, status: string, asked: number, backAt?: string | null) => {
       if (status !== "in_progress") return;
       const at = phaseRef.current;
       if (lockedAt) {
-        if (at === "locked" || at === "done" || asked < openedAt.current) return;
-        awayRef.current = document.hidden || !document.hasFocus();
+        if (at === "done" || asked < openedAt.current) return;
+        if (at === "locked") {
+          // The server has them as away, and they may be right here: say so, or nobody can let them in.
+          if (backAt === null && untold.current === 0 && asked > toldAt.current) {
+            awayRef.current = true;
+            comeBackRef.current();
+          }
+          return;
+        }
+        // Back is said once the blocked page is up, if they're here.
+        awayRef.current = true;
         lockHere();
       } else if (at === "locked" && untold.current === 0 && asked > toldAt.current) {
         phaseRef.current = "let_in";
@@ -658,7 +709,8 @@ function Sitting({
       setClockOffsetMs(clockOffset(r.value.server_now, (sentAt + Date.now()) / 2));
       setDeadlineAt((d) => (Date.parse(r.value.deadline_at) > Date.parse(d) ? r.value.deadline_at : d));
       setPausedAt(r.value.paused_at ?? null);
-      heardLock(r.value.locked_at, r.value.status, sentAt);
+      heardLock(r.value.locked_at, r.value.status, sentAt, r.value.back_at);
+      if (phaseRef.current === "locked") setHave(r.value.answered);
       if (r.value.status !== "in_progress" && !submittedRef.current) endElsewhere();
     };
     beatNow.current = () => void beat();
@@ -699,7 +751,10 @@ function Sitting({
   // The clock.
   useEffect(() => {
     if (phase === "done") return;
-    const t = setInterval(() => setNow(Date.now()), 500);
+    const t = setInterval(() => {
+      setNow(Date.now());
+      setUnsaved([...queue.current.keys()].join(","));
+    }, 500);
     return () => clearInterval(t);
   }, [phase]);
 
@@ -707,7 +762,7 @@ function Sitting({
   // until it gets through, whatever stopped it (sendAnswer never throws).
   const saveOf = useCallback(
     (questionId: string, value: Answer): SittingSave => {
-      const about = { attemptId, questionId, flagged: value.flagged, at: new Date().toISOString() };
+      const about = { attemptId, questionId, flagged: value.flagged, at: givenAt.current.get(questionId) ?? new Date().toISOString() };
       if (value.given !== undefined) return { ...about, do: "given", given: value.given };
       if (value.fills) return { ...about, do: "blanks", fills: value.fills };
       if (value.ticks) return { ...about, do: "choices", ticks: value.ticks };
@@ -723,6 +778,7 @@ function Sitting({
     if (flushing.current) return flushing.current;
     const run = (async () => {
       setSaving(true);
+      setHeld(false);
       while (queue.current.size > 0) {
         const [questionId, value] = queue.current.entries().next().value as [string, Answer];
         const r = await sendAnswer(saveOf(questionId, value));
@@ -736,7 +792,8 @@ function Sitting({
             break;
           }
           if (!r.value.saved && r.value.status === "in_progress" && r.value.locked_at) {
-            // Locked out: kept, and sent once they're let back in.
+            // Given after they left (the page hadn't heard yet): kept, and sent once they're let back in.
+            setHeld(true);
             heardLock(r.value.locked_at, r.value.status, Date.now());
             break;
           }
@@ -763,6 +820,7 @@ function Sitting({
       }
       setSaving(false);
       flushing.current = null;
+      if (phaseRef.current === "locked") beatNow.current();
     })();
     flushing.current = run;
     return run;
@@ -770,7 +828,7 @@ function Sitting({
 
   // Resumed: send what waited.
   useEffect(() => {
-    if (!paused && phase !== "locked" && phase !== "let_in" && queue.current.size > 0) void flush();
+    if (!paused && phase !== "let_in" && queue.current.size > 0) void flush();
   }, [paused, phase, flush]);
 
   /** A typed blank changed (a dropdown alone saves at once). */
@@ -783,6 +841,7 @@ function Sitting({
     const before = answers[questionId];
     setAnswers((a) => ({ ...a, [questionId]: next }));
     queue.current.set(questionId, next);
+    givenAt.current.set(questionId, new Date(Date.now() + clockOffsetMs).toISOString());
     // Typing saves a moment after the last key (the queue keeps the latest);
     // a choice or a flag saves at once.
     const typing =
@@ -803,11 +862,41 @@ function Sitting({
     void flush();
   }
 
+  /** The file's window has closed (or they've gone elsewhere from it). */
+  const chosen = useCallback(() => {
+    if (choosingSince.current === null) return;
+    event("file_closed", { seconds: Math.round((Date.now() - choosingSince.current) / 1000) });
+    choosingSince.current = null;
+    setChoosing(false);
+    // A moment more: full screen can end just after.
+    if (picking.current) clearTimeout(picking.current);
+    picking.current = setTimeout(() => (picking.current = null), 1500);
+  }, [event]);
+  useEffect(() => {
+    if (!choosing) return;
+    // Chosen, or cancelled. (Or the cover's own button, where the browser says neither.)
+    const done = (e: Event) => {
+      if (e.target instanceof HTMLInputElement && e.target.type === "file") chosen();
+    };
+    const kinds = ["change", "cancel"];
+    for (const k of kinds) document.addEventListener(k, done, true);
+    window.addEventListener("focus", chosen);
+    return () => {
+      for (const k of kinds) document.removeEventListener(k, done, true);
+      window.removeEventListener("focus", chosen);
+    };
+  }, [choosing, chosen]);
+
   const files: SittingFiles = {
     attemptId: live ? attemptId : null,
     onPick: () => {
       if (picking.current) clearTimeout(picking.current);
+      if (choosingSince.current === null) event("file_opened");
+      choosingSince.current = Date.now();
+      setChoosing(true);
+      setConfirming(false);
       picking.current = setTimeout(() => {
+        chosen();
         picking.current = null;
         if (!document.hasFocus()) departRef.current("window_blur");
       }, 120_000);
@@ -937,17 +1026,20 @@ function Sitting({
     if (!watching || lockOn) return;
     const depart = (reason: string, keepalive = false) => {
       // The browser's own window for choosing a file: they asked for it here.
-      if (picking.current && reason !== "page_left") {
+      if (picking.current && reason !== "page_left" && reason !== "tab_hidden") {
         if (reason === "fullscreen_exit") {
           quietRef.current = true;
-          setQuiet(true);
+          setQuiet("file");
           awayRef.current = true;
           setAway(true);
           setConfirming(false);
         }
         return;
       }
-      if (awayRef.current && reason !== "page_left") return;
+      chosen();
+      if (awayRef.current && !quietRef.current && reason !== "page_left") return;
+      quietRef.current = false;
+      setQuiet(null);
       awayRef.current = true;
       setAway(true);
       setConfirming(false);
@@ -962,7 +1054,7 @@ function Sitting({
       setAway(false);
       if (quietRef.current) {
         quietRef.current = false;
-        setQuiet(false);
+        setQuiet(null);
         return;
       }
       setNotice(true);
@@ -998,11 +1090,6 @@ function Sitting({
     departRef.current = depart;
     const onFocus = () => {
       embedFocus.focused();
-      // Chosen, or cancelled. A moment more: full screen can end just after.
-      if (picking.current) {
-        clearTimeout(picking.current);
-        picking.current = setTimeout(() => (picking.current = null), 1500);
-      }
       comeBack();
     };
     const onFullscreen = () => {
@@ -1037,7 +1124,7 @@ function Sitting({
       embedFocus.dispose();
       setGrace(false);
     };
-  }, [watching, lockOn, event, flushReferenceClosed, live, saveOf]);
+  }, [watching, lockOn, event, flushReferenceClosed, live, saveOf, chosen]);
 
   // The same where leaving locks: from the moment the attempt is open until
   // it's over, so also while they wait, to know whether they're on the page.
@@ -1056,26 +1143,47 @@ function Sitting({
       if (phaseRef.current === "done") return;
       // Not on screen at all: that was no pop-up.
       const reason = isSlip(why) && document.hidden ? "tab_hidden" : why;
-      const detail = { reason, ...(appId ? { app_id: appId } : {}) };
-      // The browser's own window for choosing a file: they asked for it here.
-      if (picking.current && reason !== "page_left" && !appId) {
+      const detail: Record<string, unknown> = { reason, ...(appId ? { app_id: appId } : {}) };
+      if (askingLock.current && !appId && reason !== "page_left") return;
+      // The browser's own window for choosing a file: they asked for it here. It never hides the page.
+      if (picking.current && isSlip(reason) && !appId) {
         if (reason === "fullscreen_exit") {
           quietRef.current = true;
-          setQuiet(true);
+          setQuiet("file");
           setAway(true);
           setConfirming(false);
         }
         return;
       }
+      if (!appId || appAway.current?.id === appId) chosen();
       if (phaseRef.current === "locked") {
         if (awayRef.current && reason !== "page_left" && !appId) return;
-        // Something the app saw while they were already back doesn't send them away again.
-        if (!appId) awayRef.current = true;
-        event("left", detail, keepalive);
+        // Something the app saw earlier (not away now) doesn't send them away again.
+        const awayNow = !appId || appAway.current?.id === appId;
+        if (awayNow) awayRef.current = true;
+        event("left", appId && awayNow ? { ...detail, away: true } : detail, keepalive);
         return;
       }
       // Their teacher's pause covers the questions: only closing the page counts.
-      if (pausedRef.current && reason !== "page_left") return;
+      if (pausedRef.current && reason !== "page_left") {
+        // Said and done: it isn't kept for later, when it would count.
+        if (appId) departureReported(appId);
+        return;
+      }
+      // Esc on one of our own panels closes full screen too: they go back to it, and it's only logged.
+      if (reason === "fullscreen_exit" && !appId && !slipRef.current && document.hasFocus() && (document.querySelector(OWN_PANEL) || Date.now() - panelEsc.current < 1000)) {
+        quietRef.current = true;
+        setQuiet("panel");
+        setAway(true);
+        setConfirming(false);
+        event("panel_esc");
+        return;
+      }
+      if (quietRef.current) {
+        quietRef.current = false;
+        setQuiet(null);
+        setAway(false);
+      }
       if (slipRef.current) {
         // Full screen closing and the window losing focus are one departure.
         if (isSlip(reason) && !appId) return;
@@ -1119,10 +1227,11 @@ function Sitting({
       if (quietRef.current) {
         if (!here()) return;
         quietRef.current = false;
-        setQuiet(false);
+        setQuiet(null);
         setAway(false);
         return;
       }
+      if (appAway.current) return;
       // Back in this tab, the browser may keep the keyboard in its own address bar.
       if (!awayRef.current || !(here() || (shown && phaseRef.current === "locked"))) return;
       awayRef.current = false;
@@ -1137,13 +1246,16 @@ function Sitting({
     const onVisibility = () => (document.hidden ? depart("tab_hidden") : comeBack(true));
     const embedFocus = createEmbedFocus({ onLeave: () => depart("window_blur"), onBack: () => comeBack() });
     departRef.current = depart;
+    comeBackRef.current = comeBack;
     const onFocus = () => {
       embedFocus.focused();
-      // Chosen, or cancelled. A moment more: full screen can end just after.
-      if (picking.current) {
-        clearTimeout(picking.current);
-        picking.current = setTimeout(() => (picking.current = null), 1500);
-      }
+      comeBack();
+    };
+    // Their own key or click: they're here, whatever the app last said.
+    const onTouch = (e: Event) => {
+      if (e instanceof KeyboardEvent && e.key === "Escape" && document.querySelector(OWN_PANEL)) panelEsc.current = Date.now();
+      if (!appAway.current) return;
+      appAway.current = null;
       comeBack();
     };
     const onFullscreen = () => {
@@ -1160,9 +1272,15 @@ function Sitting({
     };
     const onApp = (e: Event) => {
       const d = (e as CustomEvent<{ type?: string }>).detail;
-      if (d?.type === "returned") return comeBack();
+      if (d?.type === "returned") {
+        appAway.current = null;
+        return comeBack();
+      }
       const left = d?.type === "left" ? readDeparture(d) : null;
-      if (left) depart(left.reason, false, left.id);
+      if (!left) return;
+      // The lock ending says nothing about where they are.
+      if (left.reason !== "lock_ended") appAway.current = { reason: left.reason, id: left.id };
+      depart(left.reason, false, left.id);
     };
     // Kept by the browser and shown again (Back): still the same page.
     const onPageShow = (e: PageTransitionEvent) => {
@@ -1177,6 +1295,8 @@ function Sitting({
     window.addEventListener("pagehide", onPageHide);
     window.addEventListener("pageshow", onPageShow);
     window.addEventListener("stemwise-lock", onApp);
+    window.addEventListener("keydown", onTouch, true);
+    window.addEventListener("pointerdown", onTouch, true);
     // The count ended with them on the page (only full screen was missing): they're already back.
     if (phase === "locked") comeBack();
     return () => {
@@ -1188,15 +1308,18 @@ function Sitting({
       window.removeEventListener("pagehide", onPageHide);
       window.removeEventListener("pageshow", onPageShow);
       window.removeEventListener("stemwise-lock", onApp);
+      window.removeEventListener("keydown", onTouch, true);
+      window.removeEventListener("pointerdown", onTouch, true);
       embedFocus.dispose();
     };
-  }, [lockOn, phase, event, live, saveOf, flush, lockHere]);
+  }, [lockOn, phase, event, live, saveOf, flush, lockHere, chosen]);
 
   // Resumed after a pause: gone from the page counts from here; out of full screen, that comes first.
   useEffect(() => {
     pausedRef.current = paused;
     if (paused || !lockOn || phaseRef.current !== "paper") return;
-    if (document.hidden) departRef.current("tab_hidden");
+    if (appAway.current) departRef.current(appAway.current.reason, false, appAway.current.id);
+    else if (document.hidden) departRef.current("tab_hidden");
     else if (!unsupportedRef.current && !document.fullscreenElement && !slipRef.current && !quietRef.current) {
       phaseRef.current = "gate";
       setPhase("gate");
@@ -1226,11 +1349,24 @@ function Sitting({
     if (!live || !inMacApp()) return;
     void missedDepartures().then((all) => {
       for (const d of all) {
-        if (lockOnRef.current && phaseRef.current !== "done" && !(d.at !== null && d.at < Date.parse(startedAt))) departRef.current(d.reason, false, d.id);
+        // Their clocks may differ, and the app gives whole seconds.
+        const earlier = d.at !== null && d.at + offset < Date.parse(startedAt) - 1000;
+        if (lockOnRef.current && phaseRef.current !== "done" && !earlier) departRef.current(d.reason, false, d.id);
         else departureReported(d.id);
       }
     });
-  }, [live, startedAt]);
+  }, [live, startedAt, offset]);
+  // Where leaving doesn't lock, or it's over, the app's word isn't kept for another day.
+  useEffect(() => {
+    if (!live) return;
+    const forget = (e: Event) => {
+      const d = (e as CustomEvent<{ type?: string }>).detail;
+      const left = d?.type === "left" ? readDeparture(d) : null;
+      if (left && (!lockOnRef.current || phaseRef.current === "done")) departureReported(left.id);
+    };
+    window.addEventListener("stemwise-lock", forget);
+    return () => window.removeEventListener("stemwise-lock", forget);
+  }, [live]);
   useEffect(() => {
     if (over && live) void unlockMac();
   }, [over, live]);
@@ -1290,7 +1426,13 @@ function Sitting({
 
   /** Full screen, or in the Mac app its lock. Null when that's done; otherwise what to say. */
   async function intoTest(): Promise<string | null> {
-    if (inMacApp()) return live ? lockMac() : null;
+    if (inMacApp()) {
+      if (!live) return null;
+      askingLock.current = true;
+      const problem = await lockMac();
+      askingLock.current = false;
+      return problem;
+    }
     if (unsupportedRef.current || !document.fullscreenEnabled || document.fullscreenElement) return null;
     try {
       await (areaRef.current ?? document.documentElement).requestFullscreen();
@@ -1353,7 +1495,7 @@ function Sitting({
     if (lockOn && phaseRef.current !== "gate") return;
     awayRef.current = false;
     quietRef.current = false;
-    setQuiet(false);
+    setQuiet(null);
     setAway(false);
     setPhase("paper");
   }
@@ -1402,7 +1544,9 @@ function Sitting({
           <LockedOut
             title={state.title}
             kindWord={kindWord}
-            answered={mine.length > 0 ? mine.filter(isAnswered).length : (state.answered ?? 0)}
+            answered={live ? (have ?? (mine.length === 0 ? (state.answered ?? 0) : null)) : mine.filter(isAnswered).length}
+            unsaved={held || failingSince !== null ? order.flatMap((id, i) => (unsaved.split(",").includes(id) ? [i + 1] : [])) : []}
+            held={held}
             questions={state.questions ?? 0}
             left={left}
             onPreviewBack={live ? undefined : () => setPhase("let_in")}
@@ -1706,13 +1850,15 @@ function Sitting({
 
       {slip !== null && phase !== "done" && !paused && <SlipCount title={state.title} kindWord={kindWord} until={slip} onReturn={() => void intoTest()} />}
 
-      {(away || grace) && phase === "paper" && !unsupported && !paused && (
+      {choosing && phase === "paper" && !paused && slip === null && <ChoosingFile title={state.title} kindWord={kindWord} onReturn={chosen} />}
+
+      {(away || grace) && !choosing && phase === "paper" && !unsupported && !paused && (
         <div className="fixed inset-0 z-[110] flex items-center justify-center bg-navy p-4" data-testid="test-away">
           <div className="pop-up max-w-md p-6 text-center">
             <h2 className="text-lg font-semibold text-slate-900">{quiet ? "Go back to full screen" : grace ? "You left full screen" : `You left the ${kindWord}`}</h2>
             <p className="mt-2 text-sm text-slate-600">
               {quiet
-                ? "Choosing a file closed full screen. That isn't reported. The clock keeps running."
+                ? `${quiet === "file" ? "Choosing a file" : "Pressing Esc"} closed full screen. It doesn't count as leaving. The clock keeps running.`
                 : grace
                 ? "Go back within 5 seconds and it isn't reported. The clock keeps running."
                 : "Your teacher has been notified. The clock keeps running; go back to full screen to continue."}
@@ -1784,6 +1930,7 @@ function SubmitConfirm({
         role="alertdialog"
         aria-modal="true"
         aria-labelledby="submit-confirm-text"
+        data-own-panel=""
         onKeyDown={onKeyDown}
         className="pop-up max-w-[480px]"
         data-testid="submit-confirm"

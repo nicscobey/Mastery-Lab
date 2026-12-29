@@ -24,13 +24,23 @@ bone lists at 23:45, before many schools on December 15). The rule is in
 - An attempt already under way when the database changes follows the new rule from then on.
 - **Signing in again with Google** in the middle of a quiz opens another tab, which counts as leaving.
   Signing in with a password happens on the page and doesn't.
-- **Choosing a photo or file isn't leaving.** For a strict test, leave out questions that take files.
+- **Choosing a photo or file isn't leaving on a computer.** The questions are covered until the file's window
+  closes, for up to 2 minutes, and it's logged. On some phones and tablets choosing a photo may hide the page,
+  which locks the student out: try it by hand (below) before giving a quiz with a file question on one.
+- **An answer held up by the connection** is still saved later if it was given before they left. The paper's
+  history marks it.
 - A web page can't stop anyone from leaving, or from looking at a second device. Only a lock on the
   computer itself could.
 - The Mac app's side was tried with a pretend app only, not with the real one.
+- A slow reload (over 5 seconds) may still raise an alert on the live view before the page is back. The student
+  isn't locked out, and it isn't counted.
 
 ## Choices made while building
 
+- Closing the page and coming back within 5 seconds works 3 times an attempt, then locks. A reload can't be
+  told apart for certain, so it's one of the 3.
+- Esc with the calculator, a sheet, Help or the Submit box open doesn't use up the 5-second return: the questions
+  are covered until they're back in full screen, and it's logged.
 - During a teacher's pause, only closing the page counts as leaving. Whoever is in another tab when
   the teacher resumes is locked out then.
 - The box is above everything else on the live view, also above "Turn on alerts".
@@ -43,9 +53,9 @@ bone lists at 23:45, before many schools on December 15). The rule is in
 
 - Database: `supabase/tests/leaving-a-test.test.mjs`, and the whole set.
 - Unit: `lib/test/leaving-a-test.test.ts`.
-- Browser (Chromium): `e2e/85-leaving-a-test.spec.ts`, 10 tests, and the other quiz and test files.
-- Not checked: Safari, a real Mac going to sleep, a real pop-up from the computer (the tests say so in
-  the browser's own words), the real Mac app.
+- Browser (Chromium): `e2e/85-leaving-a-test.spec.ts`, 19 tests, and the other quiz and test files.
+- Not checked: real Safari, a real iPad or phone, a Mac going to sleep, a real pop-up or file window (the tests
+  say so in the browser's own words), the real Mac app.
 
 ## Hand test
 
@@ -62,3 +72,16 @@ Two computers or two browsers: the teacher in one, a student in the other.
 8. Teacher: go to Home and let the student in from there.
 9. Student: close the tab, wait 10 seconds and open the quiz again: locked out.
 10. Leave the student waiting until the time runs out: the saved answers are handed in.
+
+On real devices, which no test here can stand in for. Each needs a fresh start, or "Let back in" first:
+
+11. Safari on a Mac: steps 2 to 9 again.
+12. A computer pop-up during the quiz (a calendar alert you click, or Spotlight): the count from 5, once.
+13. A quiz with a file question, on a computer: press "Choose a file". The questions are covered. Pick a file, or
+    Cancel: they're back. Press it again and open another tab instead: locked out at once.
+14. An iPad and a phone: take a quiz, switch to another app and back: locked out. Turn the device, use its
+    keyboard and pull down notifications: note what each does.
+15. The same iPad and phone, a file question: choose a file, a photo, and the camera. Note if any of them locks.
+16. Let a Mac go to sleep during the quiz (close the lid), then wake it: locked out, and one alert.
+17. Open the calculator and press Esc: "Go back to full screen", and no count.
+18. Reload the quiz 3 times: it goes on. A 4th time: locked out.

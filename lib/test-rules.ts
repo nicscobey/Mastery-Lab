@@ -339,13 +339,19 @@ export function eventText(kind: string, detail: Record<string, unknown>, excused
     case "reloaded":
       return "Reloaded the page (not counted)";
     case "answered":
-      return "Answered";
+      return detail.held_up ? "Answered before leaving (saved late: the connection held it up)" : "Answered";
     case "left":
       if (excused && detail.slip) return why ? `Away for a moment, and back within 5 seconds: ${why}` : "Away for a moment, and back within 5 seconds";
       if (excused) return "Left full screen (excused: reference sheet or calculator open)";
       return `${why ? `Left the test: ${why}` : "Left the test"}${detail.locked ? ". Locked out" : ""}`;
     case "locked":
       return detail.reason === "window_blur" || detail.reason === "fullscreen_exit" ? "Wasn't back in 5 seconds. Locked out" : `Left the test${why ? `: ${why}` : ""}. Locked out`;
+    case "file_opened":
+      return "Opened the window for choosing a file";
+    case "file_closed":
+      return "Closed the window for choosing a file";
+    case "panel_esc":
+      return "Pressed Esc on the calculator or another box, which closed full screen (not counted)";
     case "let_in":
       return "Was let back in";
     case "returned":
