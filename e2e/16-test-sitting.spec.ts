@@ -28,7 +28,7 @@ test.describe("teacher", () => {
   test.use({ storageState: authFile("teacher") });
 
   // This file, 18 and 21 follow the quiz where leaving only alerts; where it
-  // locks the student out (the default) is 85-leaving-a-test.
+  // locks the student out (the default) is 83-leaving-a-test.
   test("Lock students out if they leave: on by default, turned off for this quiz", async ({ page }) => {
     await openBuilder(page);
     await page.getByRole("tablist", { name: "Assessment" }).getByRole("tab", { name: /Settings/ }).click();

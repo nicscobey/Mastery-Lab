@@ -2,7 +2,7 @@
 
 **Joined for release 9** in `claude/release-9`, with the score so far (`score-so-far.md`). The two meet when a locked-out student has
 answers the teacher grades: `supabase/tests/leaving-and-score-so-far.test.mjs` and
-`e2e/85-leaving-and-score.both.spec.ts`. Each migration now drops its own helper at the end, so both can
+`e2e/83-leaving-and-score.both.spec.ts`. Each migration now drops its own helper at the end, so both can
 run one after the other in the same session.
 
 **Not live.** Branch `claude/leaving-a-test`, on release 8 (`00946ce9`), for release 9.
@@ -50,22 +50,24 @@ bone lists at 23:45, before many schools on December 15). The rule is in
 - Esc with the calculator, a sheet, Help or the Submit box open doesn't use up the 5-second return: the questions
   are covered until they're back in full screen, and it's logged.
 - The time left is counted from the server's, not from the computer's clock. After a sleep the page asks the server
-  again at once, and it hands in for time only when the server says so (`e2e/85-quiz-clock.both.spec.ts`).
+  again at once, and it hands in for time only when the server says so (`e2e/83-quiz-clock.both.spec.ts`).
 - During a teacher's pause, only closing the page counts as leaving. Whoever is in another tab when
   the teacher resumes is locked out then.
 - The box is above everything else on the live view, also above "Turn on alerts".
 - In the teacher's preview, leaving shows the student's page with a button to go on.
 - The live view no longer scrolls sideways on a phone.
 - The browser tests of the live view and the teacher's controls (16, 17, 18, 21) turn the switch off,
-  so they go on testing a quiz where leaving only alerts.
+  so they go on testing a quiz where leaving only alerts. So does the reference sheets' (20), which opens the
+  same quiz again in a new tab.
 
 ## Checked
 
 - Database: `supabase/tests/leaving-a-test.test.mjs`, and the whole set.
 - Unit: `lib/test/leaving-a-test.test.ts`.
-- Browser (Chromium): `e2e/85-leaving-a-test.spec.ts`, 22 tests, and the other quiz and test files.
-- The time left (`e2e/85-quiz-clock.both.spec.ts`, Chromium and WebKit): the computer's clock set 2 hours forward and
-  back, a sleep of 40 minutes, a sleep past the end, and a page that thinks the time is up when the server doesn't.
+- Browser (Chromium): `e2e/83-leaving-a-test.spec.ts`, 22 tests, and the other quiz and test files.
+- The time left (`e2e/83-quiz-clock.both.spec.ts`, Chromium and WebKit): the computer's clock set 2 hours forward and
+  back, a sleep of 40 minutes, a sleep past the end, a page that thinks the time is up when the server doesn't,
+  and replies that take 9, 18 and 25 seconds, also when the teacher has paused or let the student back in meanwhile.
   The sleep is made up in the browser; a real computer going to sleep wasn't tried.
 - Not checked: real Safari, a real iPad or phone, a Mac going to sleep, a real pop-up or file window (the tests
   say so in the browser's own words), the real Mac app.

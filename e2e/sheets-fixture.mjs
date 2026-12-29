@@ -17,8 +17,9 @@ try {
   }
   // Every sheet and the scientific calculator on the assessment itself too:
   // Preview as student follows its settings, and a new period takes its calculator.
+  // Leaving doesn't lock: each test opens the same attempt again in its own tab.
   await s.as(teacher, 'select public.save_assessment_settings($1, $2::jsonb)', [
-    testId, JSON.stringify({ reference_sheet_ids: SHEETS, calculator: 'scientific' }),
+    testId, JSON.stringify({ reference_sheet_ids: SHEETS, calculator: 'scientific', lock_on_leave: false }),
   ]);
   await s.as(teacher, 'select public.publish_test($1)', [testId]);
   const { id: periodTestId } = await one(

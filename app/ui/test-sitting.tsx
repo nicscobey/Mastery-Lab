@@ -23,6 +23,8 @@ import { allowedSheets, SHEETS } from "@/lib/reference-sheets/registry";
 import type { MyResult } from "@/lib/student-tests";
 import {
   clockOffset,
+  heardTime,
+  newerNews,
   doneHeading,
   formatClock,
   isSlip,
@@ -41,6 +43,8 @@ import {
   woke,
   type AttemptState,
   type PaperQuestion,
+  type ServerClock,
+  type SittingNews,
 } from "@/lib/test-sitting";
 import { PaperPhotos } from "@/app/ui/answer-files";
 import { filledIn, QuestionCard, type Answer, type SittingFiles } from "@/app/ui/test-question-card";
@@ -163,7 +167,7 @@ export function TestTaker({
   const [phase, setPhase] = useState<Phase>(resume ? "opening" : "rules");
   // This page, for the server: the same attempt opened by any other is "opened again".
   const [pageId] = useState(() => crypto.randomUUID());
-  const [offset, setOffset] = useState(0);
+  const [clock, setClock] = useState<ServerClock>({ offset: 0, within: 0 });
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
   const [result, setResult] = useState<MyResult | null>(null);
@@ -180,9 +184,9 @@ export function TestTaker({
   const live = preview === null;
   const attemptId = state?.attempt_id ?? "";
 
-  const begin = useCallback((next: AttemptState, reopened = false) => {
+  const begin = useCallback((next: AttemptState, asked: number, reopened = false) => {
     setState(next);
-    setOffset(clockOffset(next.server_now, performance.now()));
+    setClock(heardTime(null, next.server_now, asked, performance.now()));
     setAnswers(answersOf(next));
     if (next.status !== "in_progress") {
       setPhase("done");
@@ -217,8 +221,9 @@ export function TestTaker({
   const [askedId] = useState(resume?.askedId ?? null);
   const open = useCallback(async () => {
     setError(null);
+    const asked = performance.now();
     const r = await openTestAttempt(attemptToOpen!, pageId, lookedAtAllAlong() ? askedId : null).catch(() => ({ ok: false as const, error: NO_ANSWER }));
-    if (r.ok) begin(r.value, true);
+    if (r.ok) begin(r.value, asked, true);
     else setError(r.error);
   }, [attemptToOpen, pageId, askedId, begin]);
   const opened = useRef(false);
@@ -277,10 +282,11 @@ export function TestTaker({
         server_now: now,
         started_at: now,
         deadline_at: new Date(Date.now() + preview.minutes * 60_000).toISOString(),
-      });
+      }, performance.now());
       return;
     }
     startTransition(async () => {
+      const asked = performance.now();
       const r = await startTestAttempt(periodTestId, needsCode ? code : null, pageId).catch(() => ({ ok: false as const, error: NO_ANSWER }));
       if (!r.ok) {
         // Not started: back out of full screen to read why.
@@ -293,7 +299,7 @@ export function TestTaker({
           if (!r.codeWait) setCode("");
           codeRef.current?.focus();
         }
-      } else begin(r.value);
+      } else begin(r.value, asked);
     });
   }
 
@@ -378,7 +384,7 @@ export function TestTaker({
       state={state!}
       setState={setState}
       pageId={pageId}
-      offset={offset}
+      clock={clock}
       phase={phase}
       setPhase={setPhase}
       answers={answers}
@@ -436,7 +442,7 @@ function Sitting({
   state,
   setState,
   pageId,
-  offset,
+  clock,
   phase,
   setPhase,
   answers,
@@ -459,7 +465,7 @@ function Sitting({
   state: AttemptState;
   setState: React.Dispatch<React.SetStateAction<AttemptState | null>>;
   pageId: string;
-  offset: number;
+  clock: ServerClock;
   phase: Phase;
   setPhase: (p: Phase) => void;
   answers: Record<string, Answer>;
@@ -556,11 +562,21 @@ function Sitting({
   // The server's time is performance.now() plus this: setting the computer's
   // clock doesn't move it. It may stand still while the computer sleeps, so
   // the page asks the server again as soon as it wakes.
-  const [clockOffsetMs, setClockOffset] = useState(offset);
-  const offsetRef = useRef(offset);
-  const setClockOffsetMs = useCallback((ms: number) => {
-    offsetRef.current = ms;
-    setClockOffset(ms);
+  const [clockOffsetMs, setClockOffsetMs] = useState(clock.offset);
+  const clockRef = useRef(clock);
+  const setClock = useCallback((next: ServerClock) => {
+    clockRef.current = next;
+    setClockOffsetMs(next.offset);
+  }, []);
+  // The newest the server has said about a pause and the lock, by its own clock.
+  const lastNews = useRef<SittingNews>({ at: Date.parse(state.server_now), paused: Boolean(state.paused_at), locked: Boolean(state.locked_at) });
+  const beatNow = useRef<() => void>(() => {});
+  const isNews = useCallback((r: { server_now: string; paused_at?: string | null; locked_at?: string | null }) => {
+    const next = { at: Date.parse(r.server_now), paused: Boolean(r.paused_at), locked: Boolean(r.locked_at) };
+    const { news, ask } = newerNews(lastNews.current, next);
+    if (news) lastNews.current = next;
+    if (ask) beatNow.current();
+    return news;
   }, []);
   // Leaving locks. Turned on while they work, the server locks and this page follows.
   const [lockOn, setLockOn] = useState(Boolean(state.lock_on_leave) || Boolean(state.locked_at));
@@ -684,7 +700,6 @@ function Sitting({
       return q.answer_type === "written" && given && "text" in given ? [{ number: i + 1, words: countWords(given.text), min: writtenAsk(q.ask).min }] : [];
     }),
   );
-  const beatNow = useRef<() => void>(() => {});
   const event = useCallback(
     (kind: EventKind, detail: Record<string, unknown> = {}, keepalive = false) => {
       if (!live) return;
@@ -736,15 +751,17 @@ function Sitting({
     // An older one, overtaken (or held up while the computer slept), says nothing new.
     if (!r.ok || n < Math.max(beatHeard.current, askFrom.current)) return r;
     beatHeard.current = n;
-    setClockOffsetMs(clockOffset(r.value.server_now, (asked + performance.now()) / 2));
+    setClock(heardTime(clockRef.current, r.value.server_now, asked, performance.now()));
     setNow(performance.now());
     setDeadlineAt((d) => (Date.parse(r.value.deadline_at) > Date.parse(d) ? r.value.deadline_at : d));
-    setPausedAt(r.value.paused_at ?? null);
-    heardLock(r.value.locked_at, r.value.status, asked, r.value.back_at);
-    if (phaseRef.current === "locked") setHave(r.value.answered);
+    if (isNews(r.value)) {
+      setPausedAt(r.value.paused_at ?? null);
+      heardLock(r.value.locked_at, r.value.status, asked, r.value.back_at);
+      if (phaseRef.current === "locked") setHave(r.value.answered);
+    }
     if (r.value.status !== "in_progress" && !submittedRef.current) endElsewhere();
     return r;
-  }, [attemptId, endElsewhere, heardLock, setClockOffsetMs]);
+  }, [attemptId, endElsewhere, heardLock, isNews, setClock]);
   useEffect(() => {
     if (!live || phase === "done") return;
     beatNow.current = () => void beat();
@@ -769,10 +786,12 @@ function Sitting({
         .on("broadcast", { event: "attempt" }, ({ payload }) => {
           const p = payload as { status: string; deadline_at: string; paused_at: string | null; locked_at?: string | null; server_at: string };
           // It may have waited while the computer slept: the server's time is never earlier than this.
-          setClockOffsetMs(Math.max(offsetRef.current, clockOffset(p.server_at, performance.now())));
+          setClock({ ...clockRef.current, offset: Math.max(clockRef.current.offset, clockOffset(p.server_at, performance.now())) });
           setDeadlineAt((d) => (Date.parse(p.deadline_at) > Date.parse(d) ? p.deadline_at : d));
-          setPausedAt(p.paused_at);
-          heardLock(p.locked_at, p.status, performance.now());
+          if (isNews({ ...p, server_now: p.server_at })) {
+            setPausedAt(p.paused_at);
+            heardLock(p.locked_at, p.status, performance.now());
+          }
           if (p.status !== "in_progress" && !submittedRef.current) endElsewhere();
         })
         .subscribe();
@@ -781,7 +800,7 @@ function Sitting({
       cancelled = true;
       if (channel) void supabase.removeChannel(channel);
     };
-  }, [live, over, attemptId, endElsewhere, heardLock, setClockOffsetMs]);
+  }, [live, over, attemptId, endElsewhere, heardLock, isNews, setClock]);
 
   // The clock.
   useEffect(() => {
@@ -789,7 +808,10 @@ function Sitting({
     let last = { steady: performance.now(), computer: Date.now(), asked: 0 };
     const tick = () => {
       const steady = performance.now(), computer = Date.now();
-      if (woke(last, { steady, computer })) askFrom.current = beatsSent.current + 1;
+      if (woke(last, { steady, computer })) {
+        askFrom.current = beatsSent.current + 1;
+        clockRef.current = { ...clockRef.current, within: Infinity };
+      }
       last = { ...last, steady, computer };
       if (live && askFrom.current > beatHeard.current && Math.abs(steady - last.asked) >= ASK_AGAIN_MS) {
         last.asked = steady;
@@ -820,7 +842,7 @@ function Sitting({
   // until it gets through, whatever stopped it (sendAnswer never throws).
   const saveOf = useCallback(
     (questionId: string, value: Answer): SittingSave => {
-      const about = { attemptId, questionId, flagged: value.flagged, at: givenAt.current.get(questionId) ?? new Date(performance.now() + offsetRef.current).toISOString() };
+      const about = { attemptId, questionId, flagged: value.flagged, at: givenAt.current.get(questionId) ?? new Date(performance.now() + clockRef.current.offset).toISOString() };
       if (value.given !== undefined) return { ...about, do: "given", given: value.given };
       if (value.fills) return { ...about, do: "blanks", fills: value.fills };
       if (value.ticks) return { ...about, do: "choices", ticks: value.ticks };
@@ -849,6 +871,9 @@ function Sitting({
           setFailingSince(null);
           setSignedOut(null);
           failing.current = false;
+          // Refused for a pause or a lock that's over by now: it goes again.
+          const stopped = !r.value.saved && r.value.status === "in_progress" && (r.value.paused_at ? "paused" : r.value.locked_at ? "locked" : null);
+          if (stopped && !isNews(r.value) && !lastNews.current[stopped]) continue;
           if (!r.value.saved && r.value.status === "in_progress" && r.value.paused_at) {
             // Paused: keep the answer and send it after Resume.
             setPausedAt(r.value.paused_at);
@@ -893,7 +918,7 @@ function Sitting({
     })();
     flushing.current = run;
     return run;
-  }, [live, saveOf, tooLate, heardLock]);
+  }, [live, saveOf, tooLate, heardLock, isNews]);
 
   // Resumed: send what waited.
   useEffect(() => {
@@ -910,7 +935,7 @@ function Sitting({
     const before = answers[questionId];
     setAnswers((a) => ({ ...a, [questionId]: next }));
     queue.current.set(questionId, next);
-    givenAt.current.set(questionId, new Date(performance.now() + offsetRef.current).toISOString());
+    givenAt.current.set(questionId, new Date(performance.now() + clockRef.current.offset).toISOString());
     // Typing saves a moment after the last key (the queue keeps the latest);
     // a choice or a flag saves at once.
     const typing =
@@ -1093,7 +1118,9 @@ function Sitting({
         if (!submittedRef.current) {
           const r = await beat("patiently");
           if (gone) return;
-          if (r.ok && serverSaysTimeUp(r.value)) await finish(true);
+          // A held-up reply may be from before they were given more time, or paused.
+          const old = r.ok && r.value.status === "in_progress" && Date.parse(r.value.server_now) < lastNews.current.at;
+          if (r.ok && !old && serverSaysTimeUp(r.value)) await finish(true);
           else if (!r.ok && r.error === SIGNED_OUT) setSignedOut((s) => s ?? "asking");
         }
         await new Promise((resolve) => setTimeout(resolve, 1000));
@@ -1460,7 +1487,7 @@ function Sitting({
     void missedDepartures().then((all) => {
       for (const d of all) {
         // The app goes by the Mac's own clock, which may differ, and gives whole seconds.
-        const macBehind = performance.now() + offsetRef.current - Date.now();
+        const macBehind = performance.now() + clockRef.current.offset - Date.now();
         const earlier = d.at !== null && d.at + macBehind < Date.parse(startedAt) - 1000;
         if (lockOnRef.current && phaseRef.current !== "done" && !earlier) departRef.current(d.reason, false, d.id);
         else departureReported(d.id);
@@ -1519,6 +1546,7 @@ function Sitting({
     const next = r.value;
     if (next.status !== "in_progress") return endElsewhere();
     if (next.locked_at) return lockHere();
+    if (live && isNews(next)) setPausedAt(next.paused_at ?? null);
     openedAt.current = performance.now();
     slipUsed.current = Boolean(next.slip_used);
     const size = next.paper?.length ?? 0;

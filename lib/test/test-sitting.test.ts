@@ -6,8 +6,10 @@ import {
   countsSentence,
   doneHeading,
   formatClock,
+  heardTime,
   lateStartNote,
   myMinutes,
+  newerNews,
   paperCounts,
   releaseSentence,
   remainingMs,
@@ -26,6 +28,33 @@ test("the timer follows the server's clock, whatever the browser's says", () => 
   assert.equal(offset, 90_000);
   assert.equal(remainingMs("2026-12-09T10:31:30Z", browserNow, offset), 30 * 60_000);
   assert.equal(remainingMs("2026-12-09T10:31:30Z", browserNow + 31 * 60_000, offset), 0);
+});
+
+test("the time left comes from the quickest reply, unless the page's clock stood still", () => {
+  const server = Date.parse("2026-12-09T10:00:00Z");
+  // The server reads its time `on` ms after it's asked; this page's clock is at 0 then.
+  const heard = (was: Parameters<typeof heardTime>[0], asked: number, on: number, took: number, behind = 0) =>
+    heardTime(was, new Date(server + behind + asked + on).toISOString(), asked, asked + took);
+  const quick = heard(null, 0, 50, 100);
+  assert.equal(quick.offset, server);
+  // 18 seconds on the way back, or on the way there.
+  assert.equal(heard(quick, 20_000, 50, 18_000), quick);
+  assert.equal(heard(quick, 20_000, 17_950, 18_000), quick);
+  // A quicker one is better.
+  assert.equal(heard(heard(null, 0, 50, 18_000), 20_000, 50, 100).offset, server);
+  // Asleep for a minute, unnoticed: even a slow reply shows it.
+  assert.equal(heard(quick, 20_000, 9_000, 18_000, 60_000).offset, server + 60_000);
+});
+
+test("a held-up reply doesn't undo a pause or being let back in", () => {
+  const said = (at: number, paused = false, locked = false) => ({ at, paused, locked });
+  assert.deepEqual(newerNews(said(20_000, true), said(5_000)), { news: false, ask: false });
+  assert.deepEqual(newerNews(said(20_000), said(5_000, false, true)), { news: false, ask: false });
+  assert.deepEqual(newerNews(said(20_000, true), said(40_000)), { news: true, ask: false });
+  // They may have crossed in the server.
+  assert.deepEqual(newerNews(said(20_000, true), said(20_500)), { news: true, ask: true });
+  assert.deepEqual(newerNews(said(20_500), said(20_000, true)), { news: false, ask: true });
+  assert.deepEqual(newerNews(said(20_000, true), said(20_500, true)), { news: true, ask: false });
 });
 
 test("the computer slept, or its clock was set: ask the server again", () => {

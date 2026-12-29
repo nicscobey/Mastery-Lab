@@ -33,6 +33,7 @@ export const LANES = [
   // before the notes came (Dec 28, 2026).
   { name: 'g', prefixes: ['97'] },
   // From lane d, which took 39 of its 45 minutes before the score so far came (Dec 29, 2026).
+  // The quiz lock and clock came from lane f (85), which took 38 with them.
   { name: 'h', prefixes: ['83'] },
   { name: 'labs', prefixes: ['30', '33', '34', '35', '36', '37', '38', '39', '40'] },
 ];

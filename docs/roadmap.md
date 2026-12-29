@@ -126,6 +126,10 @@ stages in order.
   missed" when it's on. **Live (Dec 24, 2026;** `docs/after-score-design.md`**).**
 - [ ] **Try it for real:** practice and a quiz on a real iPhone, a screen reader,
   and 20 minutes each with about three students, two teachers and two parents.
+- [ ] **Quiz answers that arrive out of order:** if the connection holds up one answer until after
+  a newer one to the same question is saved, the older one replaces it, and the page still shows
+  the newer. Very rare: the page stops waiting for an answer after 20 seconds. Keep whichever was
+  given last. Needs a database change (found Dec 29, 2026, while testing release 9).
 
 ### Stage 2. Families and grades
 

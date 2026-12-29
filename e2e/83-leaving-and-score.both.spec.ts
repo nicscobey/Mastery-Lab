@@ -5,7 +5,7 @@ import { seedNumberClass, type NumberClass } from "./number-seed";
 import { seed } from "./seed-data";
 import { withTriggersOff } from "./triggers-off.mjs";
 
-// Where leaving a quiz (e2e/85-leaving-a-test) meets the score so far
+// Where leaving a quiz (e2e/83-leaving-a-test) meets the score so far
 // (e2e/83-score-so-far): a student who is locked out, on a quiz with answers
 // their teacher grades. "Molarity quiz": 1 and 2 points scored right away, 4
 // written and 3 on paper.
@@ -17,7 +17,7 @@ const SECRET = "Which unit is molarity measured in?";
 async function owner<T>(work: (s: { owner: (sql: string, params?: unknown[]) => Promise<Record<string, unknown>[]>; query: (sql: string, params?: unknown[]) => Promise<unknown> }) => Promise<T>): Promise<T> {
   process.env.DATABASE_URL = localSupabase().dbUrl;
   const { Session } = await import("../supabase/tests/lib/db.mjs");
-  const s = await Session.open("e2e-85-leaving-and-score");
+  const s = await Session.open("e2e-83-leaving-and-score");
   try {
     return (await work(s)) as T;
   } finally {

@@ -92,6 +92,31 @@ export const isSlip = (reason: string) => reason === "window_blur" || reason ===
  */
 export const clockOffset = (serverNow: string, receivedAt: number) => Date.parse(serverNow) - receivedAt;
 
+/** The server's time is performance.now() plus `offset`, to within `within` milliseconds. */
+export type ServerClock = { offset: number; within: number };
+/**
+ * A server time that was read somewhere between asking and the reply. The
+ * quickest reply says it best, so a slow one doesn't replace it, unless the
+ * two can't both be right: then this page's clock stood still meanwhile.
+ */
+export function heardTime(was: ServerClock | null, serverNow: string, asked: number, received: number): ServerClock {
+  const next = { offset: clockOffset(serverNow, (asked + received) / 2), within: (received - asked) / 2 };
+  if (!was || next.within <= was.within) return next;
+  return Math.abs(next.offset - was.offset) > next.within + was.within + 100 ? next : was;
+}
+
+/** What the server said about the sitting, and when by its own clock. */
+export type SittingNews = { at: number; paused: boolean; locked: boolean };
+/**
+ * Whether what's just been heard is newer than what was: a reply held up by
+ * the connection doesn't undo a pause, or being let back in. Two that disagree
+ * within 3 seconds may have crossed in the server: ask again.
+ */
+export function newerNews(was: SittingNews, next: SittingNews): { news: boolean; ask: boolean } {
+  const disagree = was.paused !== next.paused || was.locked !== next.locked;
+  return { news: next.at >= was.at, ask: disagree && Math.abs(next.at - was.at) < 3000 };
+}
+
 /** Milliseconds left, by the server's clock (never below 0). */
 export const remainingMs = (deadlineAt: string, browserNow: number, offset: number) =>
   Math.max(0, Date.parse(deadlineAt) - (browserNow + offset));

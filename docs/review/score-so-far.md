@@ -2,7 +2,7 @@
 
 **Joined for release 9** in `claude/release-9`, with the lock for leaving a quiz (`leaving-a-test.md`). The two meet when a locked-out student has
 answers the teacher grades: `supabase/tests/leaving-and-score-so-far.test.mjs` and
-`e2e/85-leaving-and-score.both.spec.ts`. Each migration now drops its own helper at the end, so both can
+`e2e/83-leaving-and-score.both.spec.ts`. Each migration now drops its own helper at the end, so both can
 run one after the other in the same session.
 
 Branch `claude/score-so-far`, on `claude/release-after-next` (`971534f6`). NOT live. Nic approved the

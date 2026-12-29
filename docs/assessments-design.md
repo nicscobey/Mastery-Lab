@@ -132,9 +132,11 @@ device shows exactly the same paper.
   you'll have 10 minutes").
 - The page shows time remaining from `deadline_at` and the server's clock
   (each RPC returns `server_now`), counted on from there with a clock that
-  setting the computer's time doesn't move. That clock may stand still while
-  the computer sleeps, so the page asks the server again as soon as it wakes,
-  or is shown again, or is back online, until it answers. Warnings at 5 minutes and 1 minute.
+  setting the computer's time doesn't move. The quickest reply sets it, so
+  slow ones don't put it out. It may stand still while the computer sleeps, so
+  the page asks the server again as soon as it wakes, or is shown again, or is
+  back online, until it answers. Warnings at 5 minutes and 1 minute. News of a
+  pause or the lock counts only if it's newer, by the server's time, than the last.
 - **The timer keeps running** if the student leaves, crashes or loses their
   connection (decision 4). For a crash or any other interruption, the
   teacher can **Add time** for one student or **Pause** one student (§6.5).

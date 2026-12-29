@@ -807,7 +807,10 @@ test("20. a reload in a tab behind: nothing opens until they look, and then it's
       const [{ a }] = await s.owner("select id as a from public.assessment_attempts where assignment_id = $1", [c.periodQuizId]);
       await (s as unknown as { as: (u: unknown, sql: string, params: unknown[]) => Promise<unknown> }).as(t, "select public.let_students_back_in($1::uuid[])", [[a]]);
     });
+  // The page blocks at once; a teacher can only let in someone the server has as locked out, and back.
+  const waiting = () => owner(async (s) => (await s.owner("select locked_at is not null and back_at is not null as w from public.assessment_attempts where assignment_id = $1", [c.periodQuizId]))[0].w);
   const on = async () => {
+    await expect.poll(waiting, { timeout: 15_000 }).toBe(true);
     await letNiaBack();
     await page.getByTestId("continue-test").click();
     await expect(paper(page).first()).toBeVisible();

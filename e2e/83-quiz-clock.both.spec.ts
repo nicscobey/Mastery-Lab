@@ -15,7 +15,7 @@ type Db = { owner: (sql: string, params?: unknown[]) => Promise<Record<string, u
 async function db<T>(work: (s: Db) => Promise<T>): Promise<T> {
   process.env.DATABASE_URL = localSupabase().dbUrl;
   const { Session } = await import("../supabase/tests/lib/db.mjs");
-  const s = await Session.open("e2e-85-quiz-clock");
+  const s = await Session.open("e2e-83-quiz-clock");
   try {
     return (await work(s)) as T;
   } finally {
@@ -169,5 +169,93 @@ test("6. their own Submit with a reply that takes 25 seconds: told it's slow, th
   await expect(main(page).getByText("Couldn't reach STEMwise.")).toBeVisible({ timeout: 24_000 });
   await expect(main(page).getByTestId("test-done")).toContainText("Your answers were submitted", { timeout: 40_000 });
   await expect(main(page).getByTestId("test-score")).toHaveText("0 / 3 points · 0%");
+  await page.unrouteAll({ behavior: "ignoreErrors" });
+});
+
+/** Something the teacher does to the student's attempt. */
+const teacherDoes = (c: NumberClass, what: "pause_student" | "let_students_back_in") =>
+  db(async (s) => {
+    const [{ t }] = await s.owner("select id as t from auth.users where email = $1", [c.teacherEmail]);
+    const [{ a }] = await s.owner("select id as a from public.assessment_attempts where assignment_id = $1", [c.periodQuizId]);
+    const as = (s as unknown as { as: (user: unknown, sql: string, params: unknown[]) => Promise<unknown> }).as.bind(s);
+    await (what === "pause_student" ? as(t, "select public.pause_student($1)", [a]) : as(t, "select public.let_students_back_in($1::uuid[])", [[a]]));
+  });
+/** Time checks reach the server, and their replies wait until `release`. */
+async function heldChecks(page: Page) {
+  const held: (() => Promise<void>)[] = [];
+  await page.route("**/api/test-sitting", async (route) => {
+    if (route.request().postDataJSON().do !== "beat") return route.continue();
+    const reply = await route.fetch();
+    const body = await reply.body();
+    held.push(() => route.fulfill({ response: reply, body }).catch(() => {}));
+  });
+  return {
+    count: () => held.length,
+    release: async (how: number) => {
+      for (const go of held.splice(0, how)) await go();
+      await page.waitForTimeout(1_000);
+    },
+  };
+}
+
+test("7. the teacher pauses: a time check from before it, answered late, doesn't show the questions again", async ({ page }) => {
+  const c = await start(page, "pause", 20);
+  const checks = await heldChecks(page);
+  await expect.poll(checks.count, { timeout: 30_000 }).toBe(1);
+  // Not so close that the two could have crossed in the server.
+  await page.waitForTimeout(3_500);
+  await teacherDoes(c, "pause_student");
+  await expect(page.getByTestId("test-paused")).toBeVisible();
+  await checks.release(1);
+  await expect(page.getByTestId("test-paused")).toBeVisible();
+  // The next one, from after it, says paused too.
+  await expect.poll(checks.count, { timeout: 30_000 }).toBe(1);
+  await checks.release(1);
+  await expect(page.getByTestId("test-paused")).toBeVisible();
+});
+
+test("8. let back in: a time check from before it, answered late, doesn't lock them out again", async ({ page }) => {
+  const c = await start(page, "letin", 20);
+  const hide = (hidden: boolean) =>
+    page.evaluate((h) => {
+      Object.defineProperty(document, "hidden", { configurable: true, get: () => h });
+      Object.defineProperty(document, "visibilityState", { configurable: true, get: () => (h ? "hidden" : "visible") });
+      document.hasFocus = () => !h;
+      window.dispatchEvent(new Event(h ? "blur" : "focus"));
+      document.dispatchEvent(new Event("visibilitychange"));
+    }, hidden);
+  await hide(true);
+  await hide(false);
+  await expect(page.getByTestId("test-locked")).toBeVisible();
+  const waiting = () => db(async (s) => (await s.owner("select back_at is not null as w from public.assessment_attempts where assignment_id = $1", [c.periodQuizId]))[0].w);
+  await expect.poll(waiting, { timeout: 15_000 }).toBe(true);
+  const checks = await heldChecks(page);
+  await expect.poll(checks.count, { timeout: 30_000 }).toBeGreaterThan(0);
+  await page.waitForTimeout(3_500);
+  const before = checks.count();
+  await teacherDoes(c, "let_students_back_in");
+  await expect(page.getByTestId("test-let-in")).toBeVisible();
+  await checks.release(before);
+  await expect(page.getByTestId("test-let-in")).toBeVisible();
+  await expect(page.getByTestId("test-locked")).toHaveCount(0);
+  await page.unrouteAll({ behavior: "ignoreErrors" });
+  await page.getByTestId("continue-test").click();
+  await expect(choice(page, "L/mol")).toBeChecked();
+});
+
+test("9. time checks answered 18 seconds late: the time left stays right", async ({ page }) => {
+  test.setTimeout(150_000);
+  const c = await start(page, "late", 10);
+  let answered = 0;
+  await page.route("**/api/test-sitting", async (route) => {
+    const reply = await route.fetch();
+    const body = await reply.body();
+    await new Promise((r) => setTimeout(r, 18_000));
+    await route.fulfill({ response: reply, body }).then(() => (answered += 1), () => {});
+  });
+  await expect.poll(() => answered, { timeout: 60_000 }).toBeGreaterThan(0);
+  await page.waitForTimeout(1_000);
+  const really = await db(async (s) => Number((await s.owner("select extract(epoch from deadline_at - now())::float8 as t from public.assessment_attempts where assignment_id = $1", [c.periodQuizId]))[0].t));
+  expect(Math.abs((await secondsLeft(page)) - really)).toBeLessThan(3);
   await page.unrouteAll({ behavior: "ignoreErrors" });
 });
