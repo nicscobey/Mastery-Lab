@@ -1,0 +1,74 @@
+# Review: three bone lists for the bone labs
+
+Branch `claude/anatomy-bone-levels`, on top of `claude/project-thread-6dtsej`
+(release 8). For a later release. Not live. Design: `docs/labs/dissection-lab.md`,
+"Bone lists".
+
+## Needs Nic's OK
+
+1. **Where the teacher picks the list.** Only drawn so far:
+   https://claude.ai/artifact/EoievznE6bAkh9jkRBYTR9. Until it's built, every
+   class has the Standard list, and Preview shows Standard.
+2. **The new facts**, for the five small skull and neck bones, the eight wrist bones and
+   the cuneiforms: `lib/labs/dissection/regions/`.
+
+## What's built
+
+- Essentials (30 bones, 22 key parts), Standard (45, 56) and Extended (55, 81), and
+  single names added or dropped.
+- Sixteen more bones, on both bodies: lacrimal, palatine, vomer, inferior nasal
+  conchae, hyoid; the eight wrist bones; the three cuneiforms.
+- Learning, quick checks, practice, the practical, the score, Salty and the lab's
+  page follow the list.
+
+## Decisions
+
+- The wrist bones are named inside their group, as the tarsals are, not picked up one by one.
+- Extended has 55 bones to name, not the plan's 56: the three cuneiforms take the
+  place of "the cuneiforms".
+- The practical is always as close to 10 questions as the list allows, and never
+  asks about one thing twice. On Essentials the skull has 9.
+- Six quick checks have an easier question for a list without the parts they ask about.
+- "Medial condyle" counts for the tibia's as well as the femur's: the bone is on the screen.
+- A list that leaves out a whole lab shows a plain message in that lab.
+
+## Migration
+
+`20271214230000_mastery_lab_bone_lists.sql`, after `20271214220000`:
+
+- `courses.bone_list` and `lab_attempts.bone_list`, both empty to start with;
+- `save_bone_list` (a teacher who may change the class's settings) and
+  `lab_bone_list` (a student, for work that's open to them);
+- an attempt's list is set by the database when it starts, and can't change;
+- copying a class copies its list.
+
+No stored attempt, answer or score changes. **The database can go live before the
+code.** Spot check:
+
+```sql
+select count(*) filter (where bone_list is not null) as classes_with_a_list from public.courses;
+-- 0
+select private.is_bone_list('{"list": "standard", "add": [], "drop": []}') as yes, private.is_bone_list('{"list": "all"}') as no;
+-- true, false
+```
+
+## Checks
+
+- Unit tests: all pass (the list tests go through every lab on every list, both bodies).
+- The first version's questions, choices, accepted names and scores are the same
+  as before for 60 made-up attempts at each lab.
+- Database tests for these labs, copying a class and lab attempts: all pass, run as the student and the teacher.
+- Six whole runs in the demo, one for each mix of list, lab and body tried: no errors.
+- **Not run yet:** the app's own browser tests, and the full cloud checks (not pushed).
+
+## Hand test
+
+In the demo (https://claude.ai/artifact/NbkgLFXmgTYqqnsnjwkqnp):
+
+1. Choose Essentials, then "Bones: the skull". You should see 7 bones, and no names
+   on the small ones in the eye sockets and nose.
+2. Go back, choose Standard, and open the skull again. There should be 15.
+3. Pick up the hyoid and the vomer. Are the facts right, and at the right level?
+4. Choose Extended, then "Bones: the shoulder and arm". Pick up the carpals. Can you
+   tell the eight wrist bones apart by their labels?
+5. Do the lab practical. Is anything asked that you didn't see?

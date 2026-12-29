@@ -12,6 +12,14 @@ export const the = (b: { name: string }) => `the ${low(b.name)}`;
 /** The set where it sits in the body: pick up any bone. */
 export function BonesCard({ region, picked, onPick, onPractice, onBody, checks, ready }: { region: Region; /** The bones that have been picked up. */ picked: (id: string) => boolean; onPick: (id: string) => void; onPractice: () => void; onBody: () => void; checks: Checks; ready: Ready | null }) {
   const set = region.set!, left = set.filter((b) => !picked(b.id)).length;
+  // A class's list can leave out everything here.
+  if (!set.length) return (
+    <div data-testid="bones-card">
+      <button type="button" className={`${link} -ml-3`} onClick={onBody}>‹ Back to the whole body</button>
+      <h2 className="text-xl font-bold text-white">Nothing to learn here</h2>
+      <p className="mt-1 text-[15px] leading-snug">None of {low(region.name)} are on your class’s bone list. If this lab was assigned to you, tell your teacher.</p>
+    </div>
+  );
   const missed = ready ? set.filter((b) => b.check && !isDone(b.check, checks.gave(b.id))) : [];
   return (
     <div data-testid="bones-card">

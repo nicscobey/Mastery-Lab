@@ -1,5 +1,9 @@
 # Waiting for you
 
+- **Three bone lists for the bone labs** (`claude/anatomy-bone-levels`, not live):
+  look at the drawing of where a teacher picks the list, and check the new bones'
+  facts. See `anatomy-bone-levels.md`.
+
 Each has a recommended answer in the place named.
 
 1. **Hard cards count toward Proficient, before it's switched on:**

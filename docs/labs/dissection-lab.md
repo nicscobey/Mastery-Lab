@@ -40,10 +40,32 @@ practical, score and report. Only the middle differs:
 3. Every bone picked up opens the practical: name 3 bones, name 4 gold parts,
    and say what's true of 3 more. The seven parts are all different.
 
-**Levels.** Each part is marked for high school or college with one word in
-its file in `regions/` (`level: "college"`). The labs show the high school
-ones: 8 bones or groups and 15 parts in the arm, 8 and 18 in the leg, 7 and 14 in the
-trunk, 10 and 13 in the skull. The models have the college parts marked too (11, 13, 2 and 2), so changing a level needs no new model.
+**Bone lists.** A class learns one of three lists (Nic, Dec 28, 2026). Each has
+everything in the one before it:
+
+| List | Bones named | Key parts |
+| --- | --- | --- |
+| Essentials | 30 | 22 |
+| Standard (unless the teacher picks another) | 45 | 56 |
+| Extended | 55 | 81 |
+
+- Each bone and part says which list it starts on, in its file in `regions/`
+  (`on: "standard"` or `"extended"`; Essentials if it says nothing). A class can
+  also add or drop single names. Dropping a bone drops its parts.
+- Learning, quick checks, practice, the practical and its wrong choices all use
+  the list. The other bones stay in place with no name, and can't be picked up.
+- A quick check says which names it uses (`uses`). If one isn't on the list, an
+  easier question is asked (`easier`), or none.
+- The practical asks each thing once. It has 10 questions, with more bones where
+  the list has few parts. A very short list has fewer (the skull on Essentials: 9).
+  The 60 points are shared by however many there are. If no quick check is left,
+  its 20 points go to the practical.
+- The wrist bones and the tarsals are named inside their group: the whole bone is
+  gold. On Extended the three cuneiforms are named one by one, instead of as a group.
+- The list belongs to the class (`courses.bone_list`), for all its periods. An
+  attempt keeps the list it was started with (`lab_attempts.bone_list`).
+- Attempts made with the labs' first version (1.0.0) have no list. They're read
+  with exactly the bones, questions and choices of that version; a test holds them to it.
 
 **Adding a set:** one file in `regions/` made with `boneSet`, its marks as in
 `demo/anatomy/bones.mjs`, `leg-bones.mjs`, `trunk-bones.mjs` and `skull-bones.mjs`, its line in `regions.ts` and `labs.ts`, its page in
