@@ -2,6 +2,7 @@ import { expect, test, type Browser, type Page, type Route } from "@playwright/t
 import { seedFamily } from "./family-seed";
 import { closeTour, settled, unit } from "./helpers";
 import { seedMaterialsClass, type MaterialsClass } from "./materials-seed";
+import { seedNotesClass } from "./notes-seed";
 import { seed } from "./seed-data";
 
 // The library (docs/library-design.md; docs/review/library.md): search, item
@@ -586,6 +587,40 @@ test("8. a teacher who only helps in a class is told they have none to add to", 
   await item("Acid–base titration", p).getByTestId("library-add").click();
   await expect(p.getByTestId("library-add-box")).toContainText("You don’t have a class to add it to yet.");
   await p.context().close();
+});
+
+test("8b. every class has it already: the button says so, and offers nothing to add", async ({ browser, browserName }) => {
+  const f = await seedNotesClass(`m97b-${browserName}`);
+  // With one class there's nothing to choose.
+  const p = await as(browser, f.teacherEmail);
+  await p.goto("/library/lesson-balancing-equations");
+  const [open, go] = [see(p, "library-add"), see(p, "library-add-go")];
+  await open.click();
+  await expect(go).toHaveText("Add 2 items");
+  await go.click();
+  await expect(see(p, "toast")).toContainText(`Added “${BALANCING}” and its practice`);
+  await expect(see(p, "library-in-classes")).toBeVisible();
+  await open.click();
+  await expect(go).toHaveText("Already in this class");
+  await expect(go).toBeDisabled();
+  const its = see(p, "library-add-box");
+  await expect(its).toContainText("Where it is");
+  await expect(its.getByTestId("library-add-class")).toContainText("Already in ");
+  await expect(its.getByTestId("library-what")).toHaveCount(0);
+  await shot("library-already-in", p, false);
+  await its.getByRole("button", { name: "Close", exact: true }).last().click();
+  await expect(its).toHaveCount(0);
+  await p.context().close();
+
+  await page.goto("/library/lesson-balancing-equations");
+  await see(page, "library-add").click();
+  for (const name of [c.courseName, c.otherName]) await inBox(name).getByRole("checkbox").check();
+  await see(page, "library-add-go").click();
+  await expect(toast()).toContainText("to 2 classes");
+  await expect(see(page, "library-in-classes")).toContainText(c.otherName);
+  await see(page, "library-add").click();
+  await expect(see(page, "library-add-go")).toHaveText("Already in all your classes");
+  await page.keyboard.press("Escape");
 });
 
 test("9. students, observers and admins who don't teach can't get to it", async ({ browser, browserName }) => {

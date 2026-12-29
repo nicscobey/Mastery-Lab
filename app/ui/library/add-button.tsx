@@ -146,6 +146,8 @@ function AddBox({ item, classes, unitId, add, onClose }: { item: LibraryItem; cl
   const inClass = (c: LibraryClass) => c.has.find((h) => h.itemId === item.id);
   const chosen = classes.filter((c) => rows[c.id]?.on && !inClass(c));
   const one = classes.length === 1;
+  // Every class has it: there's no class to choose, and nothing to add.
+  const full = classes.every(inClass);
   const idOf = { notes: item.notes, practice: item.goesWith, check: item.check };
   const has = (c: LibraryClass, k: Bring) => c.has.some((h) => h.itemId === idOf[k]);
   // In every class picked already, so there's nothing to add.
@@ -188,16 +190,16 @@ function AddBox({ item, classes, unitId, add, onClose }: { item: LibraryItem; cl
       strip={
         <>
           <button type="button" className={secondaryButtonClass} onClick={onClose}>
-            Cancel
+            {full ? "Close" : "Cancel"}
           </button>
           <button type="button" className={primaryButtonClass} onClick={submit} disabled={busy || chosen.length === 0} aria-busy={busy} data-testid="library-add-go">
-            {busy ? "Adding…" : chosen.length > 1 ? `Add${many} to ${chosen.length} classes` : chosen.length === 1 ? `Add${many}` : "Choose a class"}
+            {busy ? "Adding…" : chosen.length > 1 ? `Add${many} to ${chosen.length} classes` : chosen.length === 1 ? `Add${many}` : full ? (one ? "Already in this class" : "Already in all your classes") : "Choose a class"}
           </button>
         </>
       }
     >
-      <h3 className="font-bold text-navy">Where it goes</h3>
-      <p className="mb-1 text-sm text-slate-600">{!one && "Checked classes get it. "}{item.kind === "notes" ? "Students can’t see them until you show them." : "Students can’t see it until you assign it."}</p>
+      <h3 className="font-bold text-navy">{full ? "Where it is" : "Where it goes"}</h3>
+      <p className="mb-1 text-sm text-slate-600">{!one && !full && "Checked classes get it. "}{item.kind === "notes" ? "Students can’t see them until you show them." : "Students can’t see it until you assign it."}</p>
       <ul className="divide-y divide-slate-300">
         {classes.map((c) => {
           const row = rows[c.id];
@@ -277,7 +279,7 @@ function AddBox({ item, classes, unitId, add, onClose }: { item: LibraryItem; cl
         })}
       </ul>
       {item.kind === "test" && chosen.length > 1 && <p className="border-t border-slate-300 pt-3 text-sm text-slate-700">Each class gets different questions, as far as they go.</p>}
-      {offered.length > 0 && (
+      {offered.length > 0 && !full && (
         <section aria-labelledby={`${id}-what`} className="mt-1 border-t-2 border-slate-300 pt-3" data-testid="library-what">
           <WhatToAddHeading id={`${id}-what`} on={1 + bring.length} of={1 + offered.length} />
           <div className="mt-1 divide-y divide-slate-300">
