@@ -34,7 +34,7 @@ Branch `claude/anatomy-bone-levels`, on top of `claude/project-thread-6dtsej`
 
 ## Migration
 
-`20271214230000_mastery_lab_bone_lists.sql`, after `20271214220000`:
+`20271214234500_mastery_lab_bone_lists.sql`, after `20271214220000`:
 
 - `courses.bone_list` and `lab_attempts.bone_list`, both empty to start with;
 - `save_bone_list` (a teacher who may change the class's settings) and

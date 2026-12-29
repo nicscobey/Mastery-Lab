@@ -1,4 +1,4 @@
-// The dissection table's labs (20271214180000, 20271214190000, 20271214200000, 20271214210000, 20271214220000, 20271214230000): saved, handed in and scored
+// The dissection table's labs (20271214180000, 20271214190000, 20271214200000, 20271214210000, 20271214220000, 20271214234500): saved, handed in and scored
 // as any lab, with nothing hidden to draw. Run as the student.
 import test, { after, before } from 'node:test';
 import assert from 'node:assert/strict';
