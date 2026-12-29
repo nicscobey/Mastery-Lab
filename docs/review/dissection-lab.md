@@ -28,8 +28,16 @@ both bodies. Not saved and not mentioned on the screen. No migration, and no
 change to models, questions or scores. To look at one: open a teacher's
 Preview and add `&tone=1` (very light) to `&tone=6` (very dark) to the address.
 
-Also fixed: from the back of the thigh, the hip cloth had a gap down the
-middle.
+Also fixed:
+
+- From the back of the thigh, the hip cloth had a gap down the middle.
+- The rest of the body is cut away when it stands in front of the region. That
+  happened before anything was peeled, so bone and muscle showed from the inner
+  side of the thigh and the upper arm, and from behind the abs. Now the body
+  stays whole from every side until the skin is peeled. After that it's cut away
+  as before, on purpose: it's how students see the inner thigh.
+- The arm and forearm open from the front while their skin is on, so the chest
+  and hips don't hide them.
 
 ## Before students use it
 

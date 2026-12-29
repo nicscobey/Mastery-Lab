@@ -252,6 +252,49 @@ test.describe("as a teacher's preview", () => {
     await expect(page).toHaveURL(/\/labs\/dissection-arm$/);
   });
 
+  test("the body stays whole from every side until its skin is peeled", async ({ page, context }) => {
+    test.setTimeout(240_000);
+    await page.goto("/labs/dissection-thigh/lab?mode=free&preview=1&tone=3");
+    await enter(page, "free");
+    await hearSalty(page);
+    // How much of the picture is the red of a muscle, left of the card.
+    const reader = await context.newPage();
+    await reader.goto("about:blank");
+    const red = async () => {
+      const png = (await page.screenshot({ clip: { x: 0, y: 60, width: 700, height: 500 } })).toString("base64");
+      return reader.evaluate(async (data) => {
+        const img = new Image();
+        img.src = `data:image/png;base64,${data}`;
+        await img.decode();
+        const c = document.createElement("canvas"), g = c.getContext("2d")!;
+        c.width = img.width; c.height = img.height;
+        g.drawImage(img, 0, 0);
+        const d = g.getImageData(0, 0, c.width, c.height).data;
+        let n = 0;
+        for (let i = 0; i < d.length; i += 4) if (d[i] > 80 && d[i] > 2.4 * d[i + 1] && d[i] > 2.4 * d[i + 2]) n++;
+        return n / (d.length / 4);
+      }, png);
+    };
+    for (const sex of ["Male", "Female"]) {
+      await card(page).getByRole("button", { name: sex, exact: true }).click();
+      await card(page).getByRole("button", { name: "The thigh", exact: true }).click();
+      await expect(card(page).getByRole("button", { name: "Peel back: skin and fat" })).toBeVisible({ timeout: 60_000 });
+      await page.waitForTimeout(4000);
+      await lab3d(page).focus();
+      for (let i = 0; i < 6; i++) {
+        expect(await red(), `${sex}, turned ${i} times`).toBeLessThan(0.0005);
+        for (let k = 0; k < 3; k++) await page.keyboard.press("ArrowRight");
+        await page.waitForTimeout(1000);
+      }
+      await page.getByRole("button", { name: "Best view" }).click();
+      await card(page).getByRole("button", { name: "Peel back: skin and fat" }).click();
+      await expect.poll(red, { timeout: 15_000 }).toBeGreaterThan(0.001);
+      await lab3d(page).focus();
+      await page.keyboard.press("b");
+      await expect(page.getByTestId("view-back")).toHaveCount(0);
+    }
+  });
+
   test("the thigh: every layer, front and back, then the practical", async ({ page }) => {
     test.setTimeout(240_000);
     await page.goto("/labs/dissection-thigh/lab?mode=guided&preview=1");
