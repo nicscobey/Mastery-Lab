@@ -8,6 +8,7 @@ import { useToast } from "@/app/ui/toast";
 import { useTransition } from "@/app/ui/use-transition";
 import { forgetPages } from "@/app/ui/way";
 import { useInBrowser } from "@/app/ui/local-time";
+import { itemsText, WhatToAddChip, WhatToAddHeading, WhatToAddRow } from "@/app/ui/what-to-add";
 import type { LibraryItem } from "@/lib/library/kinds";
 import { firstTicked, guessUnit, type LibraryClass } from "@/lib/library/place";
 import { addFromLibrary, undoFromLibrary, type Added, type Bring, type Place } from "@/lib/library-actions";
@@ -28,10 +29,10 @@ const pagesOf = (a: Added) => [
 ];
 
 /** What goes with a lesson, and what's said of it. Practice starts ticked. Notes and a check don't: not every class wants them. */
-const EXTRAS: Record<Bring, { ticked: boolean; box: string; about: string; short: string }> = {
-  notes: { ticked: false, box: "Add its notes too", about: "Slides to teach it yourself, with a handout and an answer key. They’re your own copy to change, and they go right after the lesson.", short: "With its notes" },
-  practice: { ticked: true, box: "Add its practice too", about: "Questions on each skill, as your own copy to change. It goes after the lesson.", short: "With its practice" },
-  check: { ticked: false, box: "Add its check too", about: "A quiz of five questions, to see who’s ready to move on. It’s your own copy to change, and it goes last.", short: "With its check" },
+const EXTRAS: Record<Bring, { ticked: boolean; name: string; about: string }> = {
+  notes: { ticked: false, name: "Its notes", about: "Slides to teach it yourself, with a handout and an answer key. They’re your own copy to change, and they go right after the lesson." },
+  practice: { ticked: true, name: "Its practice", about: "Questions on each skill, as your own copy to change. It goes after the lesson." },
+  check: { ticked: false, name: "Its check", about: "A quiz of five questions, to see who’s ready to move on. It’s your own copy to change, and it goes last." },
 };
 const BRINGS = Object.keys(EXTRAS) as Bring[];
 /** What a lesson can bring to a class that may have some of it already, and which of it is ticked. */
@@ -98,19 +99,21 @@ export function AddButton({ item, classes, into, main = false }: { item: Library
       setError(r.error ?? r.problems[into.cls.id] ?? null);
     });
   };
+  // In a list there's no room to choose, so the button names what comes along.
+  const says = !into ? "Add to a class" : offered.length === 0 || asks ? "Add" : main ? `Add ${itemsText(1 + bring.length)}` : bring.length > 0 ? `Add with its ${bring.join(" and ")}` : "Add";
   return (
     <>
-      <button type="button" className={look} onClick={go} disabled={!ready || busy} aria-busy={busy} aria-label={`${into ? "Add" : "Add to a class"}: ${item.name}`} data-testid="library-add">
-        {busy ? "Adding…" : into ? "Add" : "Add to a class"}
+      <button type="button" className={look} onClick={go} disabled={!ready || busy} aria-busy={busy} aria-label={`${says}: ${item.name}`} data-testid="library-add">
+        {busy ? "Adding…" : says}
       </button>
-      {main &&
-        into &&
-        offered.map((k) => (
-          <label key={k} className="order-first flex items-center gap-2 text-sm text-slate-900">
-            <input type="checkbox" checked={ticked[k]} onChange={(e) => tick(k, e.target.checked)} className="size-5 shrink-0" />
-            {EXTRAS[k].short}
-          </label>
-        ))}
+      {main && into && offered.length > 0 && (
+        <fieldset className="order-first flex basis-full flex-wrap gap-x-6 gap-y-2 pb-1 sm:justify-end" data-testid="library-extras">
+          <legend className="mb-1.5 text-sm text-slate-900 sm:ml-auto">Checked items will be added with the lesson:</legend>
+          {offered.map((k) => (
+            <WhatToAddChip key={k} name={EXTRAS[k].name} on={ticked[k]} onChange={(on) => tick(k, on)} />
+          ))}
+        </fieldset>
+      )}
       {error && (
         <p role="alert" className="basis-full text-sm text-red-700">
           {error}
@@ -129,7 +132,7 @@ function AddBox({ item, classes, unitId, add, onClose }: { item: LibraryItem; cl
     const ticked = firstTicked(classes, item);
     return Object.fromEntries(classes.map((c) => [c.id, { on: ticked.includes(c.id), unit: (unitId === undefined ? guessUnit(c, item).unitId : unitId) ?? NONE, name: "", into: "" }]));
   });
-  const { offered, ticked, tick, bring } = useBring(item);
+  const { offered, ticked, tick, bring: wanted } = useBring(item);
   const [problems, setProblems] = useState<Record<string, string>>({});
   const [error, setError] = useState<string | null>(null);
   const [busy, start] = useTransition();
@@ -143,6 +146,14 @@ function AddBox({ item, classes, unitId, add, onClose }: { item: LibraryItem; cl
   const inClass = (c: LibraryClass) => c.has.find((h) => h.itemId === item.id);
   const chosen = classes.filter((c) => rows[c.id]?.on && !inClass(c));
   const one = classes.length === 1;
+  const idOf = { notes: item.notes, practice: item.goesWith, check: item.check };
+  const has = (c: LibraryClass, k: Bring) => c.has.some((h) => h.itemId === idOf[k]);
+  // In every class picked already, so there's nothing to add.
+  const everywhere = (k: Bring) => chosen.length > 0 && chosen.every((c) => has(c, k));
+  const bring = wanted.filter((k) => !everywhere(k));
+  /** How many go in a class: a class that has the practice gets one fewer. */
+  const counts = new Set(chosen.map((c) => 1 + bring.filter((k) => !has(c, k)).length));
+  const many = offered.length > 0 && counts.size === 1 ? ` ${itemsText([...counts][0])}` : "";
   /** The draft picked for a class, unless it's been assigned or removed since. */
   const draftIn = (c: LibraryClass) => (item.kind === "test" ? c.drafts.find((d) => d.id === rows[c.id].into) : undefined);
 
@@ -180,12 +191,13 @@ function AddBox({ item, classes, unitId, add, onClose }: { item: LibraryItem; cl
             Cancel
           </button>
           <button type="button" className={primaryButtonClass} onClick={submit} disabled={busy || chosen.length === 0} aria-busy={busy} data-testid="library-add-go">
-            {busy ? "Adding…" : chosen.length > 1 ? `Add to ${chosen.length} classes` : chosen.length === 1 ? "Add" : "Choose a class"}
+            {busy ? "Adding…" : chosen.length > 1 ? `Add${many} to ${chosen.length} classes` : chosen.length === 1 ? `Add${many}` : "Choose a class"}
           </button>
         </>
       }
     >
-      <p className="mb-2 text-sm text-slate-600">{one ? "Where does it go?" : "Which classes, and where?"} {item.kind === "notes" ? "Students can’t see them until you show them." : "Students can’t see it until you assign it."}</p>
+      <h3 className="font-bold text-navy">Where it goes</h3>
+      <p className="mb-1 text-sm text-slate-600">{!one && "Checked classes get it. "}{item.kind === "notes" ? "Students can’t see them until you show them." : "Students can’t see it until you assign it."}</p>
       <ul className="divide-y divide-slate-300">
         {classes.map((c) => {
           const row = rows[c.id];
@@ -196,9 +208,10 @@ function AddBox({ item, classes, unitId, add, onClose }: { item: LibraryItem; cl
               {one ? (
                 <p className="font-semibold text-navy">{c.name}</p>
               ) : (
-                <label className="flex min-h-9 items-center gap-3 font-semibold text-navy">
+                <label className={`flex min-h-9 items-center gap-3 ${row.on || there ? "font-semibold text-navy" : "text-slate-600"}`}>
                   <input type="checkbox" checked={row.on && !there} disabled={Boolean(there)} onChange={(e) => change(c.id, { on: e.target.checked })} className="size-5 shrink-0" />
-                  <span className="min-w-0 [overflow-wrap:anywhere]">{c.name}</span>
+                  <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">{c.name}</span>
+                  {!row.on && !there && <span className="shrink-0 text-sm">Won’t be added here</span>}
                 </label>
               )}
               <div className={one ? "" : "pl-8"}>
@@ -248,6 +261,11 @@ function AddBox({ item, classes, unitId, add, onClose }: { item: LibraryItem; cl
                     </>
                   )
                 )}
+                {row.on && !there && bring.some((k) => has(c, k)) && (
+                  <p className="mt-1 text-sm text-slate-600">
+                    {bring.filter((k) => has(c, k)).map((k) => EXTRAS[k].name).join(" and ").replace(/ and I/g, " and i")} won’t be added here again. This class has {bring.filter((k) => has(c, k)).length > 1 ? "them" : "it"}.
+                  </p>
+                )}
                 {problems[c.id] && !there && (
                   <p role="alert" className="mt-1 text-sm text-red-700">
                     {gone(c) ? "The unit you picked was deleted. Check where it goes now, then choose Add again." : problems[c.id]}
@@ -259,15 +277,17 @@ function AddBox({ item, classes, unitId, add, onClose }: { item: LibraryItem; cl
         })}
       </ul>
       {item.kind === "test" && chosen.length > 1 && <p className="border-t border-slate-300 pt-3 text-sm text-slate-700">Each class gets different questions, as far as they go.</p>}
-      {offered.map((k) => (
-        <label key={k} className="mt-1 flex items-start gap-3 border-t border-slate-300 pt-3 pb-2">
-          <input type="checkbox" checked={ticked[k]} onChange={(e) => tick(k, e.target.checked)} className="mt-0.5 size-5 shrink-0" />
-          <span>
-            <b className="text-navy">{EXTRAS[k].box}</b>
-            <span className="block text-sm text-slate-600">{EXTRAS[k].about}</span>
-          </span>
-        </label>
-      ))}
+      {offered.length > 0 && (
+        <section aria-labelledby={`${id}-what`} className="mt-1 border-t-2 border-slate-300 pt-3" data-testid="library-what">
+          <WhatToAddHeading id={`${id}-what`} on={1 + bring.length} of={1 + offered.length} />
+          <div className="mt-1 divide-y divide-slate-300">
+            <WhatToAddRow name={`The lesson, “${item.name}”`} on />
+            {offered.map((k) => (
+              <WhatToAddRow key={k} name={EXTRAS[k].name} about={EXTRAS[k].about} on={ticked[k]} onChange={(on) => tick(k, on)} already={everywhere(k) ? (chosen.length > 1 ? "Already in these classes" : "Already in this class") : undefined} />
+            ))}
+          </div>
+        </section>
+      )}
       {error && (
         <p role="alert" className="mt-2 text-sm text-red-700">
           {error}

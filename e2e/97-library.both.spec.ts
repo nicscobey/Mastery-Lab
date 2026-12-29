@@ -134,13 +134,30 @@ test("4. add to two classes: the unit whose name fits is filled in, a new unit i
   await expect(inBox(c.courseName)).toContainText("Picked because the unit’s name fits.");
   await inBox(c.otherName).getByRole("checkbox").check();
   await inBox(c.otherName).getByRole("combobox").selectOption({ label: "A new unit" });
-  await box().getByRole("button", { name: "Add to 2 classes" }).click();
+  await box().getByRole("button", { name: "Add 2 items to 2 classes" }).click();
   await expect(inBox(c.otherName).getByRole("alert")).toHaveText("Enter a name for the new unit.");
   await inBox(c.otherName).getByLabel("Name of the new unit").fill("Extra chemistry");
-  await expect(box().getByRole("checkbox", { name: /^Add its practice too/ })).toBeChecked();
-  await expect(box().getByRole("checkbox", { name: /^Add its check too/ })).not.toBeChecked();
+  await expect(box().getByRole("checkbox", { name: /^Its practice/ })).toBeChecked();
+  await expect(box().getByRole("checkbox", { name: /^Its check/ })).not.toBeChecked();
+  // A check means "will be added": in the heading, in the count, on each row and on the button.
+  const what = box().getByTestId("library-what");
+  const extra = (name: RegExp) => what.getByTestId("what-to-add-row").filter({ has: page.getByText(name) });
+  await expect(what).toContainText("Checked items will be added. Unchecked items are left out.");
+  await expect(what.getByTestId("what-to-add-count")).toHaveText("2 of 4 items will be added");
+  await expect(extra(/^The lesson,/).getByRole("checkbox")).toBeDisabled();
+  await expect(extra(/^Its practice$/)).toContainText("Will be added");
+  await expect(extra(/^Its check$/)).toContainText("Won’t be added");
+  await extra(/^Its check$/).getByRole("checkbox").check();
+  await expect(extra(/^Its check$/)).toContainText("Will be added");
+  await expect(what.getByTestId("what-to-add-count")).toHaveText("3 of 4 items will be added");
+  await expect(box().getByTestId("library-add-go")).toHaveText("Add 3 items to 2 classes");
+  await extra(/^Its check$/).getByRole("checkbox").uncheck();
+  await inBox(c.otherName).getByRole("checkbox").uncheck();
+  await expect(inBox(c.otherName)).toContainText("Won’t be added here");
+  await expect(box().getByTestId("library-add-go")).toHaveText("Add 2 items");
+  await inBox(c.otherName).getByRole("checkbox").check();
   await shot("library-add", page, false);
-  await box().getByRole("button", { name: "Add to 2 classes" }).click();
+  await box().getByRole("button", { name: "Add 2 items to 2 classes" }).click();
   await expect(box()).toHaveCount(0);
   await expect(toast()).toContainText(`Added “${BALANCING}” and its practice to 2 classes. Students can’t see it yet.`);
   await expect(see(page, "library-in-classes")).toContainText(`${c.courseName}, Unit 5: Chemical Reactions; ${c.otherName}, Extra chemistry`);
@@ -227,6 +244,18 @@ test("5. from a unit: the library knows where it goes, Add asks nothing, and it 
   await expect(into.getByRole("combobox").locator("option:checked")).toHaveText("Unit 5: Chemical Reactions");
   await expect(see(page, "library-recommended")).toContainText("Because " + c.courseName + " is on “Unit 5: Chemical Reactions”.");
   await search().fill("mole ratios lesson");
+  await expect(item(RATIOS).getByTestId("library-add")).toHaveText("Add with its practice");
+  // On its page there's room to choose.
+  await item(RATIOS).getByRole("link", { name: RATIOS, exact: true }).click();
+  const extras = see(page, "library-extras");
+  await expect(extras).toContainText("Checked items will be added with the lesson:");
+  await expect(extras.getByRole("checkbox", { name: "Its practice Will be added" })).toBeChecked();
+  await expect(see(page, "library-add")).toHaveText("Add 2 items");
+  await extras.getByRole("checkbox", { name: "Its practice" }).uncheck();
+  await expect(extras.getByRole("checkbox", { name: "Its practice Won’t be added" })).not.toBeChecked();
+  await expect(see(page, "library-add")).toHaveText("Add 1 item");
+  await shot("library-extras");
+  await page.getByRole("link", { name: "← Library" }).filter({ visible: true }).click();
   await item(RATIOS).getByTestId("library-add").click();
   await expect(toast()).toContainText(`Added “${RATIOS}” and its practice to Unit 5: Chemical Reactions in ${c.courseName}.`);
   await expect(item(RATIOS).getByRole("button", { name: "In this class" })).toBeDisabled();
@@ -285,7 +314,7 @@ test("5c. practice is found when it's asked for; its page shows every question a
   await see(page, "library-add").click();
   await inBox(c.otherName).getByRole("checkbox").check();
   await inBox(c.otherName).getByRole("combobox").selectOption({ label: "No unit. Keep it in Materials" });
-  await box().getByRole("checkbox", { name: /^Add its practice too/ }).uncheck();
+  await box().getByRole("checkbox", { name: /^Its practice/ }).uncheck();
   await see(page, "library-add-go").click();
   await expect(toast()).toContainText(`Added “${BALANCING}” to Materials in ${c.otherName}.`);
   await page.getByRole("link", { name: `Practice: ${BALANCING}`, exact: true }).filter({ visible: true }).click();
@@ -294,7 +323,7 @@ test("5c. practice is found when it's asked for; its page shows every question a
   await expect(see(page, "library-in-classes")).toHaveCount(0);
   await see(page, "library-add").click();
   await inBox(c.otherName).getByRole("checkbox").check();
-  await expect(box().getByRole("checkbox", { name: /^Add its practice too/ })).toHaveCount(0);
+  await expect(box().getByRole("checkbox", { name: /^Its practice/ })).toHaveCount(0);
   await see(page, "library-add-go").click();
   await expect(toast()).toContainText(`Added “Practice: ${BALANCING}” to`);
   await expect(see(page, "library-in-classes")).toContainText(c.otherName);
@@ -374,7 +403,7 @@ test("5e. a check: offered and not ticked, found as a quiz, and arrives as the t
   await expect(page.getByRole("heading", { level: 1 }).filter({ visible: true })).toHaveText(BALANCING);
   await see(page, "library-add").click();
   if (await inBox(c.courseName).getByRole("checkbox").isEnabled()) await inBox(c.courseName).getByRole("checkbox").check();
-  await box().getByRole("checkbox", { name: /^Add its check too/ }).check();
+  await box().getByRole("checkbox", { name: /^Its check/ }).check();
   await shot("library-add-check", page, false);
   await see(page, "library-add-go").click();
   await expect(toast()).toContainText(`Added “${BALANCING}”, its practice and check to Unit 5: Chemical Reactions in ${c.courseName}.`);
@@ -464,9 +493,15 @@ test("5g. a lesson brings its notes when they're ticked, and what's been changed
   await see(page, "library-add").click();
   const mine = inBox(c.otherName).getByRole("checkbox");
   await mine.check();
-  const notes = box().getByRole("checkbox", { name: /^Add its notes too/ });
+  const notes = box().getByRole("checkbox", { name: /^Its notes/ });
   await expect(notes).not.toBeChecked();
   await notes.check();
+  // This class kept the practice from before (5d), so it isn't added or counted again.
+  const practice = box().getByRole("checkbox", { name: "Its practice Already in this class" });
+  await expect(practice).toBeDisabled();
+  await expect(practice).not.toBeChecked();
+  await expect(box().getByTestId("what-to-add-count")).toHaveText("2 of 4 items will be added");
+  await expect(box().getByTestId("library-add-go")).toHaveText("Add 2 items");
   await shot("library-add-notes", page, false);
   await see(page, "library-add-go").click();
   await expect(toast()).toContainText(`Added “${RATIOS}” and its notes to`);

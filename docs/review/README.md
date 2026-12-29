@@ -44,7 +44,7 @@ and the muscle facts need Nic's OK.
 # Notes in the library (Dec 28, 2026): not live
 
 Branch `claude/made-notes`. Mole ratios and Balancing equations each have notes: slides, a handout and an answer
-key to look over, and "Add its notes too" with the lesson. How it works: `docs/library-design.md` §9. Review and hand
+key to look over, and "Its notes" when adding the lesson. How it works: `docs/library-design.md` §9. Review and hand
 test: `docs/review/library.md`. Migration `20271214233000_mastery_lab_library_notes.sql`, then the private SQL file.
 
 # Notes made in STEMwise (Dec 28, 2026): not live

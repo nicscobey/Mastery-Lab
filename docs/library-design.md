@@ -54,6 +54,14 @@ can't be added. `/labs/[labId]` stays: leaving a preview goes there.
 - The database checks everything again. The rest uses `create_unit`,
   `remove_lab_activity` and `delete_unit_into`.
 
+**What's added, and what isn't** (Nic, Dec 28, 2026). A check always means "will be added".
+The list is headed "What to add", with "Checked items will be added. Unchecked items are left out.",
+and a count that follows the checks ("2 of 4 items will be added"). Each row says "Will be added" or
+"Won't be added", and one left out is also plain gray text, so color is never the only sign. The button
+names the number: "Add 2 items to 3 classes". What every picked class already has can't be checked. In a
+list, from a class, there's no room to choose, so the button says "Add with its practice". Any other
+list of things to add uses the same pieces and words: `app/ui/what-to-add.tsx`.
+
 ## 5. The way in from a class
 
 "Look in the library" is beside "+ New" on Units and Materials (on a phone, only
@@ -76,7 +84,7 @@ same step.
 - **It becomes the class's own copy**: ordinary skills, questions and practice,
   hidden and not assigned. The teacher changes, turns off or adds to them, and
   picks the points and dates. A later change to the library doesn't reach it.
-- Adding a lesson has "Add its practice too", ticked. The practice goes right
+- Adding a lesson has "Its practice", ticked. The practice goes right
   after the lesson. It can also be added alone, from its own page.
 - `add_library_practice` does it all in one step, and only if the class doesn't
   have it. `undo_library_practice` takes it all out again, but not once it's
@@ -98,7 +106,7 @@ same step.
   question, and hidden until it's assigned. The class's other quiz settings apply.
   Its questions are only on it, so practice never shows them. Every student gets
   the same five.
-- Adding a lesson has "Add its check too", **not ticked**: not every class wants
+- Adding a lesson has "Its check", **not ticked**: not every class wants
   one. It goes last in the unit. It can also be added alone, from its own page.
 - `add_library_check` and `undo_library_check` work as practice's do: once in a
   class, and Undo refuses after any change or once it's assigned. When some of what
@@ -148,7 +156,7 @@ same step.
   students get it.
 - **They become the class's own notes made here**, hidden from students, with nobody
   given the answer key. The teacher can change, move, add and take out slides.
-- Adding a lesson has "Add its notes too", **not ticked**: a lesson already teaches a
+- Adding a lesson has "Its notes", **not ticked**: a lesson already teaches a
   student working alone, and many teachers have notes of their own. They go right
   after the lesson. They can also be added alone, from their own page.
 - `add_library_notes` and `undo_library_notes` work as practice's do: once in a class,

@@ -20,6 +20,15 @@ scoring change.** The app can go live by itself, and going back is safe.
   gets gas laws; Add recovers when the unit was deleted; Undo ends right when its answer
   is lost; two pages adding at the same moment add it once.
 
+## What a check means in "Add to a class"
+
+**Not live.** Nic asked that it be clear whether a checked box is in or out (Dec 28, 2026). No migration.
+How: `docs/library-design.md` §4.
+
+Hand test: open **Mole ratios** and choose **Add to a class**. Check a class. Read "What to add": can you
+tell what will be added without trying it? Check and uncheck "Its notes", and watch the count and the
+button. Then open Mole ratios from a unit's "Look in the library" and look at the choices beside Add.
+
 ## Notes with each lesson
 
 **Not live.** Branch `claude/made-notes`, with notes made in STEMwise. How: `docs/library-design.md` §9.
@@ -33,7 +42,7 @@ scoring change.** The app can go live by itself, and going back is safe.
 
 Decisions to look at:
 
-1. **"Add its notes too" isn't ticked.** The lesson already teaches a student working alone.
+1. **"Its notes" isn't ticked.** The lesson already teaches a student working alone.
 2. **Notes go right after the lesson**, before its practice.
 3. **Showing the notes to students ends Undo.** After that they're removed from the unit like any notes.
 4. In search, "handout" and "slides" mean notes; "worksheet" still means practice.
@@ -68,7 +77,7 @@ Nic said yes to the questions on Dec 27.
 Hand test:
 
 1. In the library, open **Balancing equations** and choose **Add to a class**.
-   "Add its practice too" is ticked. Add it.
+   "Its practice" is ticked. Add it.
 2. In the class's Units, the practice is right after the lesson, hidden, and its
    skills are in the unit. Open it and change a question.
 3. In the library, type `balancing practice`, open it, and read a few questions
@@ -99,8 +108,8 @@ Branch `claude/library-checks`, on `claude/library-undo-message` (`4b8f8ca4`, on
 
 Hand test:
 
-1. In the library, open **Mole ratios** and choose **Add to a class**. "Add its check
-   too" is there and not ticked. Tick it and add.
+1. In the library, open **Mole ratios** and choose **Add to a class**. "Its check"
+   is there and not ticked. Tick it and add.
 2. In the class's Units, the check is last in the unit and hidden. Open it, and choose
    **Preview as student**.
 3. In the library, type `balancing exit ticket`. The check comes up. Read its questions.
