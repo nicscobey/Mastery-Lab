@@ -143,6 +143,10 @@ In the cloud, Dec 25, 2026:
   cloud can run, 890 pass and none fail. Main's app on the new database: 120 pass, so the database can still go
   first. Unit tests: 1,461 pass, and the one that needs the internet can't run. GitHub's checks and the
   Mac-only tests have to run again on this version.
+- **With release 8 merged in (Dec 29):** every database test, 1,175 pass and 5 are skipped. **Every** Chrome test the
+  cloud can run, 902 pass and none fail. Main's app on the new database: 155 pass, so the database can still go
+  first. Unit tests: 1,511 pass, and the one that needs the internet can't run. GitHub's checks and the
+  Mac-only tests have to run again on this version.
 - **Not tried** on a copy of the live data.
 
 ## Hand test (about 10 minutes, after it's live)
