@@ -1,6 +1,6 @@
 # Labs that can't save, new attempts, and smaller lab and quiz fixes (Dec 28, 2026)
 
-**Not live.** Branch `claude/live-site-fixes-10`, on `claude/live-site-fixes-9`. No migration.
+**Live since Dec 28, `6a6083b8`.** Branch `claude/live-site-fixes-10`, on `claude/live-site-fixes-9`. No migration.
 
 Work that could be lost:
 

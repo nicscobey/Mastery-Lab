@@ -1,6 +1,6 @@
 # Signing out, and what counts as missing (Dec 28, 2026)
 
-**Not live.** Branch `claude/live-site-fixes-8`, on `claude/live-site-fixes-7`. No migration,
+**Live since Dec 28, `6a6083b8`.** Branch `claude/live-site-fixes-8`, on `claude/live-site-fixes-7`. No migration,
 no scoring change. All found by using the live site as a student.
 
 1. **Signing out signed the person out on every computer.** It now ends only the sign-in on
