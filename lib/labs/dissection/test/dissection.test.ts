@@ -5,7 +5,7 @@ import { test } from "node:test";
 import { gunzipSync } from "node:zlib";
 import { currentTask, resolve } from "../../core/guide";
 import { createGuideStore } from "../../../../app/ui/labs/shell/guide/guide-store";
-import { dissectionGuide, OPENING } from "../guide";
+import { dissectionBriefing, dissectionGuide, OPENING } from "../guide";
 import { DISSECTIONS, isDissection, labIdOf, regionIdOf } from "../labs";
 import { boneOf, boneSet, partsOf } from "../bones";
 import { near } from "../names";
@@ -284,6 +284,14 @@ test("the lab's page says where a student is", () => {
   assert.match(at({ most: 3 })!.label, /4 of 7/);
   assert.match(at({ most: 7, station: 4 })!.label, /5 of 10/);
   assert.equal(at({ most: 7, station: 10 })!.label, "Ready to hand in");
+});
+
+test("the start card of each bone lab names its own bones", () => {
+  const goal = (id: string) => { const { text } = dissectionBriefing(regionOn("male", id)).goal; return typeof text === "string" ? text : ""; };
+  assert.equal(goal("arm-bones"), "Pick up the shoulder and arm bones one at a time, and learn their 15 key parts.");
+  assert.equal(goal("leg-bones"), "Pick up the hip and leg bones one at a time, and learn their 18 key parts.");
+  assert.equal(goal("trunk-bones"), "Pick up the spine and chest bones one at a time, and learn their 14 key parts.");
+  assert.equal(goal("skull-bones"), "Pick up the skull bones one at a time, and learn their 13 key parts.");
 });
 
 test("Salty's guide: go in, every layer in order, then the practical, then hand in", () => {

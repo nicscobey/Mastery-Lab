@@ -19,7 +19,7 @@ export type Say = Line<DissectionSnapshot>;
 
 export function dissectionBriefing(region: Region): Briefing {
   if (region.set) return {
-    goal: { text: `Pick up each bone of the shoulder, arm and hand, and learn its ${partsOf(region).length} key parts.` },
+    goal: { text: `Pick up ${lower(region.name)} one at a time, and learn their ${partsOf(region).length} key parts.` },
     why: [{ text: "Bumps, notches and rough patches on a bone aren’t random. Each one is where something joins, turns or pulls. Learn to read them, and a bone tells you how its joint moves." }],
     ideas: [
       { term: "Process", text: "a part that sticks out." },
