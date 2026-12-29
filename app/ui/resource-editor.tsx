@@ -12,6 +12,7 @@ import { textChange } from "@/lib/open-work";
 import { SaveStatusPill, SaveStatusProvider, SavedCheck, useAutosave } from "@/app/ui/save-status";
 import { useFileUploads } from "@/app/ui/use-file-uploads";
 import { primaryButtonClass, secondaryButtonClass } from "@/app/ui/form-styles";
+import { OverPage } from "@/app/ui/over-page";
 import { saveResource, setResourceLinks, setResourcePinned, setResourceVisible } from "@/lib/resource-actions";
 import type { FileMap } from "@/lib/rich-render";
 import type { LinkableItem } from "@/lib/resources-data";
@@ -107,7 +108,7 @@ function Inner(props: Parameters<typeof ResourceEditor>[0]) {
 
   return (
     <div className="space-y-6">
-      <header className="page-top pt-3 pb-3 lg:sticky lg:-top-8 lg:z-[26]" data-testid="resource-header">
+      <header className="page-top pt-3 pb-3 lg:sticky lg:-top-12 lg:z-[26] lg:pointer-coarse:-top-15" data-testid="resource-header">
         {breadcrumb}
         <div className="mt-2 flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
           <div className="flex min-w-0 flex-1 flex-wrap items-center gap-3">
@@ -166,6 +167,7 @@ function Inner(props: Parameters<typeof ResourceEditor>[0]) {
             {visibleError}
           </p>
         )}
+        <OverPage />
       </header>
 
       <section aria-label="Resource text" data-testid="resource-body">

@@ -10,6 +10,7 @@ import { QuestionText } from "@/app/ui/question-text";
 import { hasPictures, plainText } from "@/lib/question-pictures";
 import { SHEET_VIEWS } from "@/app/ui/reference-sheets/sheets";
 import { RichContent } from "@/app/ui/rich-content";
+import { OverPage } from "@/app/ui/over-page";
 import { requireTeacher } from "@/lib/auth";
 import { isUuid } from "@/lib/classes";
 import { answerLetters, copyVersions, keyVersions, letter, pointsLabel, summaryGrid, totalPoints, type PrintedQuestion } from "@/lib/print";
@@ -56,6 +57,7 @@ async function PrintSetPages({ testId, setId, part }: { testId: string; setId: s
           {part === "copies" ? "Answer keys" : "Student copies"}
         </Link>
         <PrintNow label="Print or save as PDF" />
+        <OverPage />
       </div>
       <main className="mx-auto max-w-[8.5in] px-6 py-8 text-black print:max-w-none print:p-0" data-testid={`print-${part}`}>
         {part === "copies"

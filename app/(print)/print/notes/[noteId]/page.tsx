@@ -4,6 +4,7 @@ import { Suspense } from "react";
 import { Handout } from "@/app/ui/handout";
 import { PrintNow } from "@/app/ui/print-now";
 import { RichContent } from "@/app/ui/rich-content";
+import { OverPage } from "@/app/ui/over-page";
 import { requireUser } from "@/lib/auth";
 import { emptyHandout } from "@/lib/made-notes";
 import { getMadePage, getMyWriting, getNotesToOpen, getSlides } from "@/lib/notes-data";
@@ -43,6 +44,7 @@ async function Paper({ noteId, part }: { noteId: string; part: Part }) {
           <span className="font-semibold text-slate-900">{title}</span>: {NAME[part].toLowerCase()}
         </p>
         <PrintNow label="Print or save as PDF" />
+        <OverPage />
       </div>
       <main className="mx-auto max-w-[10in] px-6 py-8 text-black print:max-w-none print:p-0">
         <h1 className="sr-only">

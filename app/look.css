@@ -1341,6 +1341,21 @@ details[open] > .unit-summary:hover {
   background: var(--color-navy);
   color: #fff;
 }
+/* A soft line between two side by side that aren't chosen; the chosen one's navy is edge enough. It's drawn over
+   the first one's last pixel, so nothing moves, and where a row wraps the box cuts it off. */
+.segment {
+  position: relative;
+}
+.segment:not([aria-pressed="true"], [aria-current="page"], [aria-selected="true"], [aria-checked="true"]) + .segment:not([aria-pressed="true"], [aria-current="page"], [aria-selected="true"], [aria-checked="true"])::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: -1px;
+  width: 1px;
+  background: var(--segment-line, #c9cfd6);
+  pointer-events: none;
+}
 .icon-button {
   display: inline-flex;
   width: 36px;
@@ -2290,6 +2305,7 @@ body:not(:has([data-focus-page])) {
 
 /* A choice of views and a tick box on navy: white edges, and what's chosen is white. */
 .focus-bar .segments:not(.paper *) {
+  --segment-line: rgb(255 255 255 / 0.45);
   border-color: #fff;
   background: transparent;
 }
@@ -2339,38 +2355,73 @@ body:not(:has([data-focus-page])) {
     z-index: 26;
   }
 }
-/* Once the page has gone under them (app/ui/builder-shell.tsx says when), the tabs are closed off: each a whole
-   box, then a little white, a line and a soft shadow. All of it is drawn outside their box, so nothing moves. */
-.editor-top > [data-over-page] {
-  --top-line: #fff;
+/* ---- Bars that stay put (app/ui/over-page.tsx says when the page has gone under one) ----
+   A soft shadow under the bar's own line. It's drawn outside the bar's box, so nothing moves. */
+[data-over-page]::after {
+  content: "";
+  position: absolute;
+  top: calc(100% + var(--over-gap, 0px));
+  right: var(--over-edge, 0);
+  left: var(--over-edge, 0);
+  height: 7px;
+  background: linear-gradient(rgb(0 50 96 / 0.16), transparent);
+  pointer-events: none;
 }
-.editor-top > [data-over-page]::before,
-.editor-top > [data-over-page]::after {
+/* These are drawn from the menu to the right edge (.app-content clips them). */
+:is(.page-top, .student-strip)[data-over-page] {
+  --over-edge: -100vw;
+}
+/* Past the line that is their border. */
+:is(.bar, .border-b)[data-over-page] {
+  --over-gap: 1px;
+  border-bottom-color: var(--color-itemline);
+}
+/* A box of its own, not a bar across the page: the shadow follows its corners. */
+:is(.panel, .pretend-strip)[data-over-page] {
+  box-shadow: 0 5px 7px rgb(0 50 96 / 0.16);
+}
+:is(.panel, .pretend-strip)[data-over-page]::after {
+  content: none;
+}
+/* Grades: the headings stay at the top of the table's own box. */
+.grades-scroll[data-over-page] {
+  box-shadow: none;
+}
+.grades-scroll[data-over-page] thead th::after {
+  content: "";
+  position: absolute;
+  top: calc(100% + 3px);
+  right: 0;
+  left: 0;
+  height: 7px;
+  background: linear-gradient(rgb(0 50 96 / 0.16), transparent);
+  pointer-events: none;
+}
+/* An editor's tabs are closed off too: each a whole box, then a little white and a line before the shadow. */
+.editor-top > .step-tabs[data-over-page] {
+  --top-line: #fff;
+  --over-gap: 8px;
+}
+.editor-top > .step-tabs[data-over-page]::before {
   content: "";
   position: absolute;
   top: 100%;
   right: -100vw;
   left: -100vw;
-  pointer-events: none;
-}
-.editor-top > [data-over-page]::before {
   height: 8px;
   border-bottom: 1px solid var(--color-itemline);
   background: #fff;
+  pointer-events: none;
 }
-.editor-top > [data-over-page]::after {
-  margin-top: 8px;
-  height: 7px;
-  background: linear-gradient(rgb(0 50 96 / 0.16), transparent);
-}
-.editor-top > [data-over-page] > .step-tab {
+.editor-top > .step-tabs[data-over-page] > .step-tab {
   border-bottom-color: var(--color-itemline);
   border-radius: 8px;
 }
 @media print {
-  .editor-top > [data-over-page]::before,
-  .editor-top > [data-over-page]::after {
-    display: none;
+  [data-over-page]::before,
+  [data-over-page]::after,
+  .grades-scroll[data-over-page] thead th::after {
+    display: none !important;
   }
 }
 /* A menu opened from the name's row goes over the tabs. The one line is under the tabs. */

@@ -10,6 +10,7 @@ import { homeLink } from "@/app/ui/home/panels";
 import { PostedAt } from "@/app/ui/home/times";
 import { HelpIcon } from "@/app/ui/icons";
 import { CloseIcon } from "@/app/ui/pop-up";
+import { OverPage } from "@/app/ui/over-page";
 import { HELP_ASK, HELP_KINDS, HELP_MOST, STATUS_WORD, browserText, pageName, type HelpKind, type MyHelpNote } from "@/lib/help";
 import { sendHelp } from "@/lib/help-actions";
 import { PictureError, pictureFileProblem } from "@/lib/picture-shrink";
@@ -274,6 +275,7 @@ export function HelpButton({ person, bar = false, className }: { person: HelpPer
           <button type="button" aria-label="Close Help" className="pop-up-close" onClick={close}>
             <CloseIcon />
           </button>
+          <OverPage />
         </header>
 
         {view === "start" && (

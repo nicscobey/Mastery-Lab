@@ -3,6 +3,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { CloseIcon } from "@/app/ui/pop-up";
+import { OverPage } from "@/app/ui/over-page";
 import { HELP_MOST, QUESTION_NOTE_MOST, browserText } from "@/lib/help";
 import { questionTeacher, reportQuestion, sendHelp, type HelpWork } from "@/lib/help-actions";
 
@@ -140,6 +141,7 @@ export function QuestionHelp({
               <button type="button" aria-label="Close Help" className="pop-up-close" onClick={close}>
                 <CloseIcon />
               </button>
+              <OverPage />
             </header>
             {sent ? (
               <div className="px-4 py-4 text-sm">

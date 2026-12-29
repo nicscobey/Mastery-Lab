@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { PrintNow } from "@/app/ui/print-now";
+import { OverPage } from "@/app/ui/over-page";
 import { requireTeacher } from "@/lib/auth";
 import { getGroupsToPrint } from "@/lib/groups-data";
 
@@ -30,6 +31,7 @@ async function Paper({ setId, periodId }: { setId: string; periodId: string }) {
           <span className="font-semibold text-slate-900">{set.name}</span>, {period}
         </p>
         <PrintNow label="Print or save as PDF" />
+        <OverPage />
       </div>
       <main className="mx-auto max-w-[8in] px-6 py-8 text-black print:max-w-none print:p-0">
         <div className="flex flex-wrap items-end justify-between gap-x-6 border-b border-black pb-2">

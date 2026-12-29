@@ -3,6 +3,7 @@
 import { createContext, useContext, useEffect, useRef, useState } from "react";
 import { smallSecondaryButtonClass } from "@/app/ui/form-styles";
 import { useInBrowser } from "@/app/ui/local-time";
+import { useOverPage } from "@/app/ui/over-page";
 import { clampWidth, parseWidths, widthLimits, widthsCss, type Widths } from "@/lib/column-widths";
 
 const keyFor = (courseId: string) => `grades.column-widths.${courseId}`;
@@ -36,16 +37,21 @@ export function GradesScroll({ courseId, columns, children }: { courseId: string
   const widths = chosen ?? (ready ? readWidths(courseId) : {});
   const custom = columns.some((c) => widths[c] !== undefined);
 
+  const heading = useRef<Element | null>(null);
+  const rows = useRef<Element | null>(null);
   useEffect(() => {
     const el = box.current;
     const head = el?.querySelector("thead");
     if (!el || !head) return;
+    heading.current = head.querySelector("th");
+    rows.current = el.querySelector("tbody");
     const measure = () => el.style.setProperty("--grades-head", `${Math.floor(head.getBoundingClientRect().height)}px`);
     measure();
     const watch = new ResizeObserver(measure);
     watch.observe(head);
     return () => watch.disconnect();
   }, []);
+  useOverPage(heading, { under: rows, mark: box });
 
   const keep = (next: Widths) => {
     setChosen(next);
