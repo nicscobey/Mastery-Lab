@@ -2,6 +2,7 @@ import { classGrade, itemGrade, newestFirst, onePerActivity, type ClassGrade, ty
 import { gradeFrom, isIn, type GradeExtra, type GradeInputs } from "@/lib/grade-inputs";
 import { getLab } from "@/lib/labs/registry";
 import { toLetters } from "@/lib/letters";
+import { toSoFar } from "@/lib/score-so-far";
 import type { GradeMark, ScoreChange } from "@/lib/score-changes";
 import { semesterOf, shownTerm, termsOf, toPlace, toTerms, type Term, type Terms } from "@/lib/semesters";
 
@@ -111,6 +112,7 @@ export type RawItem = {
   mark_percent?: number | null;
   mark_over?: boolean | null;
   note?: string | null;
+  so_far?: unknown;
   released: boolean;
   term: number | null;
   part: number | null;
@@ -187,6 +189,7 @@ const toItem = (r: RawItem): ClassGradeItem => ({
   change: toChange(r),
   note: r.note ?? null,
   released: r.released,
+  soFar: toSoFar(r.so_far),
   term: toPlace(r.term),
   part: toPlace(r.part),
 });

@@ -47,6 +47,7 @@ import {
   questionCount,
   questionsLabel,
   releaseConfirmText,
+  type StillGrading,
   readItems,
   totalPoints,
 } from "@/lib/test-rules";
@@ -176,6 +177,7 @@ async function AssessmentBuilder({ courseId, testId, tab: tabParam, isNew }: { c
   const sheets = SHEETS.map((s) => ({ id: s.id, title: s.title }));
   const rows = [...page.rows].sort(byLabel);
 
+  const gradingOf = (r: (typeof rows)[number]): StillGrading => ({ done: r.counts.submitted - r.toGrade, waiting: r.toGrade, soFar: page.graded.other > 0 });
   const assigned: AssignedRowView[] = rows.map((r) => ({
     id: r.id,
     periodId: r.periodId,
@@ -193,7 +195,7 @@ async function AssessmentBuilder({ courseId, testId, tab: tabParam, isNew }: { c
     countsText: periodCountsText(r.counts),
     released: r.releasedAt !== null,
     closed: r.closesAt !== null && Date.parse(r.closesAt) <= now,
-    actions: <RowActions courseId={courseId} row={r} label={labelFor.get(r.periodId) ?? "A period"} testArchived={test.archived} now={now} />,
+    actions: <RowActions courseId={courseId} row={r} label={labelFor.get(r.periodId) ?? "A period"} testArchived={test.archived} now={now} grading={gradingOf(r)} />,
   }));
 
   // After assigning (§6): each period's stage and next step, and the header's most urgent thing.
@@ -211,6 +213,7 @@ async function AssessmentBuilder({ courseId, testId, tab: tabParam, isNew }: { c
     stillTaking: r.stillTaking,
     counts: r.counts,
     showAnswers: r.showAnswers,
+    grading: gradingOf(r),
   }));
   const live = results.filter((r) => periodStage(r, now).stage === "live").map((r) => ({ periodId: r.periodId, label: r.label }));
   const primary = headerPrimary(live, attention, !test.archived && unassigned.length > 0);
@@ -317,6 +320,7 @@ async function AssessmentBuilder({ courseId, testId, tab: tabParam, isNew }: { c
               testId={test.id}
               semesterRow={<SemesterRow courseId={courseId} activityId={page.activityId} semester={semester} disabled={test.archived} />}
               initial={settings}
+              graded={page.graded}
               paper={page.onPaper && { numbers: page.onPaper.numbers, minutes: test.paperUploadMinutes }}
               defaults={page.defaults}
               backEarners={page.backEarners}
@@ -391,12 +395,14 @@ function RowActions({
   label,
   testArchived,
   now,
+  grading,
 }: {
   courseId: string;
   row: AssignedRow;
   label: string;
   testArchived: boolean;
   now: number;
+  grading: StillGrading;
 }) {
   // "Release scores" is the period's next step once it has closed (manual); before that it can be released early here.
   const canRelease =
@@ -412,7 +418,7 @@ function RowActions({
           label="Release results"
           pendingLabel="Releasing…"
           tone="primary"
-          confirmMessage={releaseConfirmText(label, "assessment", p.showAnswers && p.release === "manual", p.stillTaking)}
+          confirmMessage={releaseConfirmText(label, "assessment", p.showAnswers && p.release === "manual", p.stillTaking, grading)}
         />
       )}
       {!testArchived && !p.archived && p.counts.inProgress + p.counts.submitted === 0 && <UnassignButton courseId={courseId} kind="test" assignmentId={p.id} label={label} />}

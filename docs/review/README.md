@@ -28,6 +28,12 @@ Each has a recommended answer in the place named.
 10. ~~Density lab, percent error~~ **Answered Dec 25: yes, under 1 %.**
     Built on `claude/project-thread-lnge41` (below).
 
+# The score so far, while a test is being graded (Dec 29, 2026): not live
+
+Branch `claude/score-so-far`, on `claude/release-after-next`. When a test has questions the teacher grades,
+students see their points on the others, outside the class grade. Review and hand test:
+`docs/review/score-so-far.md`. Migration `20271214235500_mastery_lab_score_so_far.sql`.
+
 # Test alerts that pop up, and links in Key dates (Dec 28, 2026): not live
 
 Branch `claude/key-date-links`, on `claude/evening-day-test`. Review and hand test:

@@ -8,7 +8,7 @@ import { duplicateAssessment } from "@/lib/assessment-actions";
 import { NEXT_STEP_LABELS, periodStage, STAGE_LABELS, studentsBar, type PeriodStage, type StageInput } from "@/lib/assessment-page";
 import { testLivePath, testResultsPath } from "@/lib/paths";
 import { releaseTestResults } from "@/lib/test-actions";
-import { releaseConfirmText } from "@/lib/test-rules";
+import { releaseConfirmText, type StillGrading } from "@/lib/test-rules";
 
 // The assessment page after assigning (docs/one-page-builder-design.md §6):
 // "Periods & results", one row per period with where it is, its students and
@@ -20,6 +20,7 @@ export type ResultsRow = StageInput & {
   label: string;
   dueAt: string | null;
   showAnswers: boolean;
+  grading: StillGrading;
 };
 
 const STAGE_TONE: Record<PeriodStage, string> = {
@@ -138,7 +139,7 @@ export function PeriodsResults({
                             label={NEXT_STEP_LABELS.release}
                             pendingLabel="Releasing…"
                             tone="primary"
-                            confirmMessage={releaseConfirmText(r.label, "assessment", r.showAnswers, r.stillTaking)}
+                            confirmMessage={releaseConfirmText(r.label, "assessment", r.showAnswers, r.stillTaking, r.grading)}
                           />
                         </span>
                       )}

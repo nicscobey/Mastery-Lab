@@ -4,6 +4,7 @@ import type { LinkedResource } from "@/lib/resources-data";
 import { assignmentAction, handInLine, videoLine, workLine } from "@/app/ui/student-work";
 import { myLabAction } from "@/lib/lab-grades";
 import { studentHandInPath, studentTestPath } from "@/lib/paths";
+import type { ScorePart } from "@/lib/score-so-far";
 import type { HomeHomework, HomeTest } from "@/lib/student-home";
 import { getMyTests, type StudentAssignment, type StudentCourse } from "@/lib/student-pages-data";
 import { rowsFor } from "@/lib/supabase/rows";
@@ -189,14 +190,17 @@ export async function getStudentHome(studentId: string, courses: StudentCourse[]
 }
 
 /** A score or a teacher's feedback from the last 14 days. Home says it's there, never the score. */
-export type NewScore = { key: string; kind: "test" | "handin"; id: string; title: string; courseName: string; teacher: string; at: string; hasNote: boolean; /** Feedback, without a score. */ feedback: boolean; href: string };
+export type NewScore = { key: string; kind: "test" | "handin"; id: string; title: string; courseName: string; teacher: string; at: string; hasNote: boolean; /** Feedback, without a score. */ feedback: boolean; /** Part of a score, or one the grading just finished. */ part: ScorePart; href: string };
 
 export const getMyScores = cache(async (): Promise<NewScore[]> => {
   await io();
   const supabase = await createClient();
-  const { data, error } = await supabase.rpc("my_scores");
+  const { data, error } = await supabase.rpc("my_score_news");
   if (error) throw new Error("Could not load your new scores.");
-  return ((data ?? []) as Record<string, unknown>[]).map((r) => {
+  // Newest first. One line each: an earlier attempt's score gives way to the news about the latest.
+  const seen = new Set<unknown>();
+  const rows = ((data ?? []) as Record<string, unknown>[]).filter((r) => !seen.has(r.assignment_id) && seen.add(r.assignment_id));
+  return rows.map((r) => {
     const id = r.assignment_id as string;
     const kind = r.kind as "test" | "handin";
     return {
@@ -209,6 +213,7 @@ export const getMyScores = cache(async (): Promise<NewScore[]> => {
       at: r.at as string,
       hasNote: r.has_note === true,
       feedback: r.kind === "handin" && r.test_kind === "feedback",
+      part: r.part === "so_far" || r.part === "final" ? r.part : null,
       href: kind === "test" ? studentTestPath(id) : studentHandInPath(id),
     };
   });

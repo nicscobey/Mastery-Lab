@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { ClassSkeleton } from "@/app/ui/class-header";
 import { TestRules, TestTaker } from "@/app/ui/test-sitting";
+import { handGradedOf } from "@/lib/test-sitting";
 import { requireClassTeacher } from "@/lib/class-access";
 import { getClassOutline } from "@/lib/class-content";
 import { testPath } from "@/lib/paths";
@@ -98,6 +99,7 @@ async function Preview({ courseId, testId }: { courseId: string; testId: string 
             now={now.getTime()}
             sheetIds={sheets}
             release={release}
+            handGraded={handGradedOf(page.graded.hand, page.graded.other)}
             instructionsHtml={instructionsHtml}
             instructionsFiles={instructionsFiles}
             oneAtATime={settings.oneAtATime ? { allowBack: settings.allowBack } : null}

@@ -9,6 +9,7 @@ import { NEWS_DAYS, dayIn, handedInText, helpNews, helpWaitingNews, newSince, ne
 import { termName, type Term } from "@/lib/semesters";
 import { PROBLEMS_AND_IDEAS, classGradesPath, classNewsPath, classPath, classUnitsPath, courseImportPath, gradeItemPath, needsAttentionPath, studentHandInPath, studentTestPath, studentVideoPath, testLivePath } from "@/lib/paths";
 import { getCalendarAttention } from "@/lib/school-calendar-data";
+import { scoreNewsTitle } from "@/lib/score-so-far";
 import { getMyScores } from "@/lib/student-home-data";
 import { hasFullCredit } from "@/lib/student-pages";
 import { atMost } from "@/lib/supabase/rows";
@@ -175,7 +176,7 @@ async function scores(): Promise<NewsDraft[]> {
   return (await getMyScores()).map((s) => ({
     key: `score:${s.key}:${s.at}`,
     icon: s.hasNote || s.feedback ? "note" : "score",
-    title: s.feedback ? `${s.teacher} gave you feedback on ${s.title}` : s.hasNote ? `${s.teacher} left a note on ${s.title}` : `Your score is ready: ${s.title}`,
+    title: scoreNewsTitle(s),
     detail: s.courseName,
     at: s.at,
     href: s.href,

@@ -26,6 +26,7 @@ import { studentPath, testGradePath, testPaperPath, testPath, testWrongAnswersPa
 import { deductionLabel } from "@/lib/late-policy";
 import { pts } from "@/lib/after-score";
 import { setPracticeMissed } from "@/lib/assessment-actions";
+import { answersToGrade, seeSoFarText } from "@/lib/score-so-far";
 import { releaseTestResults } from "@/lib/test-actions";
 import { getTestResults, type ResultRow, type TestResults } from "@/lib/test-results";
 import {
@@ -74,6 +75,8 @@ async function Results({ courseId, testId, periodId }: { courseId: string; testI
   // The Test student is listed, and in no count.
   const rows = everyone.filter((r) => !r.isTest);
   const scores = rows.filter((r) => r.status === "submitted" && r.scorePercent !== null && !r.removed).map((r) => r.scorePercent!);
+  const waiting = rows.filter((r) => r.status === "submitted" && r.scorePercent === null && !r.removed);
+  const seeSoFar = seeSoFarText(waiting.filter((r) => r.waiting?.shown).length);
   const avg = average(scores);
   const mid = median(scores);
   const counts = {
@@ -130,6 +133,7 @@ async function Results({ courseId, testId, periodId }: { courseId: string; testI
                     // Answers come with a release by hand ("Release results"); "After it closes" keeps them until everyone is done.
                     results.showAnswers && results.release === "manual",
                     stillTakingCount(rows),
+                    { done: scores.length, waiting: waiting.length, soFar: waiting.some((r) => r.waiting && r.waiting.scored > 0) },
                   )}
                 />
               )}
@@ -140,13 +144,18 @@ async function Results({ courseId, testId, periodId }: { courseId: string; testI
 
       <dl className="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-4" data-testid="test-summary">
         <Stat label="Submitted" value={`${counts.submitted} of ${rows.filter((r) => !r.removed && r.status !== "excused").length}`} />
-        <Stat label="Average" value={avg === null ? "—" : percentLabel(avg)} />
-        <Stat label="Median" value={mid === null ? "—" : percentLabel(mid)} />
+        <Stat label={waiting.length > 0 ? "Average of final scores" : "Average"} value={avg === null ? "—" : percentLabel(avg)} />
+        <Stat label={waiting.length > 0 ? "Median of final scores" : "Median"} value={mid === null ? "—" : percentLabel(mid)} />
         <Stat label="In progress · missing" value={`${counts.inProgress} · ${counts.missing}`} />
       </dl>
 
       <div className="mt-8 space-y-6">
         <Card title="Students">
+          {seeSoFar && (
+            <p className="border-b border-itemline px-5 py-3 text-sm text-slate-900" data-testid="see-so-far">
+              {seeSoFar}
+            </p>
+          )}
           {everyone.length === 0 ? (
             <p className="px-5 py-4 text-sm text-slate-500">No students in {results.periodLabel} yet.</p>
           ) : (
@@ -351,9 +360,16 @@ function StudentRow({
       <td className="px-3 py-2.5 tabular-nums" data-testid="result-score">
         {r.status === "submitted" && r.scorePercent === null
           ? (
-              <Link href={testGradePath(courseId, testId, periodId, r.studentId)} className="font-medium text-brand-700 hover:underline" data-testid="result-to-grade">
-                To grade
-              </Link>
+              <>
+                {r.waiting && r.waiting.scored > 0 && (
+                  <span className="block whitespace-nowrap font-medium text-slate-900" data-testid="result-so-far">
+                    {pts(r.waiting.earned)} of {pts(r.waiting.possible)} so far
+                  </span>
+                )}
+                <Link href={testGradePath(courseId, testId, periodId, r.studentId)} className="block min-w-28 font-medium text-brand-700 hover:underline" data-testid="result-to-grade">
+                  {r.waiting ? answersToGrade(r.waiting) : "To grade"}
+                </Link>
+              </>
             )
           : r.status === "submitted" && r.overridden
           ? `${percentLabel(r.scorePercent ?? 0)}`
