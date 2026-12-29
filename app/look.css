@@ -2320,7 +2320,13 @@ body:not(:has([data-focus-page])) {
 }
 @media (min-width: 1024px) and (min-height: 501px) {
   .editor-top:has(.editor-back) {
-    top: -2rem;
+    top: -3rem;
+  }
+}
+/* With a finger, the Unit box beside the way back is taller. */
+@media (min-width: 1024px) and (min-height: 501px) and (pointer: coarse) {
+  .editor-top:has(.editor-back) {
+    top: -3.75rem;
   }
 }
 @media (max-width: 1023px) {
