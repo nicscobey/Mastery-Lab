@@ -38,9 +38,22 @@ Nic picked A and 2 from drawings (Dec 28).
 - The neighbors, on the Mac: 01, 26, 31, 42, 88-look and 96 passed, but for one test below.
   Typecheck, lint of the changed files and the 1,505 unit tests passed.
 - **Not run: the full browser suite, the cloud checks and the database tests.**
-- **Failing before this change too:** `96-wayfinding`, "on a phone, the class's tabs are behind one
-  button", in WebKit on the Mac. It fails the same way on `00946ce9` without this branch: in the
-  open list, pressing Grades doesn't leave the page. Not fixed here.
+
+## Also fixed here
+
+- **A class's menu on a phone, in Safari.** Pressing a page's name closed the menu and opened nothing.
+  Safari takes the focus away before the press counts, and the menu closed when it lost the focus. Now it
+  closes only when the keyboard moves on to something outside it (`movedOn` in `app/ui/menu.tsx`). It's
+  **on the live site now**. In Safari on an iPhone 17 Pro simulator (iOS 26.1), a small copy of the old menu
+  ignored the tap and a copy of the new one took it. Not tried on a real iPhone.
+- **The Grades filters** close the same way and already allowed for this, so they use the same check now.
+  In Safari, Escape did nothing there after a tick; it closes them again. The other menus close on a
+  press or the focus landing elsewhere, which this doesn't touch.
+- **A scrolled editor's way back and Unit box** were cut in half at the top on a computer. Now they're all
+  the way off, and the name is the first thing in view.
+- Tests: `96-wayfinding` presses, Escapes and presses elsewhere in the menu as a teacher, a student and an
+  observer, and ticks a filter; `89-tabs-line` checks the row is gone. Both in Chromium and WebKit.
+  With 09, 26, 31 and 88-look: 131 passed, 0 failed. No full suite, cloud or database run.
 
 ## Hand test (about 3 minutes, on the live site)
 
@@ -52,3 +65,4 @@ Nic picked A and 2 from drawings (Dec 28).
 5. Scroll down slowly. The tabs close off, with a line and a soft shadow, and nothing jumps.
 6. Scroll back up. The open tab joins the page again.
 7. Do steps 4 to 6 on a phone, in Safari.
+8. On an iPhone, open a class, press the button with the page's name, then Grades. Grades opens.

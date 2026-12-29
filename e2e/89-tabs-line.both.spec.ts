@@ -148,6 +148,13 @@ for (const [size, width, height, zoom] of SIZES)
       await page.evaluate(() => window.scrollTo(0, Math.min(430, document.documentElement.scrollHeight)));
       await expect(tabs, `${name}: scrolled`).toHaveAttribute("data-over-page");
       expect(await look()).toEqual(["rgb(154, 164, 175)", "8px"]);
+      // The way back and the Unit box are all the way off, and the name is whole.
+      const [way, title] = [page.locator(".editor-back"), page.locator(".editor-top").getByRole("textbox").first()];
+      if (size === "computer") {
+        const row = await way.evaluate((e) => Math.max(e.getBoundingClientRect().bottom, ...[...e.querySelectorAll("*")].map((c) => c.getBoundingClientRect().bottom)));
+        expect(row, `${name}: the way back, scrolled off`).toBeLessThanOrEqual(0);
+        expect((await box(title)).y, `${name}: the name, whole`).toBeGreaterThanOrEqual(0);
+      }
       // Nothing moves when the look changes.
       expect((await box(tabs)).height).toBe(tall);
       expect(await page.evaluate(() => document.documentElement.scrollHeight)).toBe(long);

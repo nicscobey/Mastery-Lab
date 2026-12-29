@@ -40,6 +40,7 @@ Branch `claude/tabs-meet-the-line`, on `claude/release-after-next` (`00946ce9`).
 
 - No gray strip under a class's tabs. An editor's tabs get an edge and a soft shadow once the page
   is under them; at the top they look as before.
+- In Safari on a phone, a class's menu opens the page that's pressed (it ignored the press).
 
 # Three small fixes from the check of release 7 (Dec 28, 2026): not live
 

@@ -36,6 +36,16 @@ export function onDarkPage(e: { target: EventTarget | null; clientX: number; cli
   return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
 }
 
+/**
+ * True when the keyboard moved on to something outside `e.currentTarget`, so a menu there should close. Not when
+ * nothing has the focus next, or something around the menu does: in Safari a press on a link in the menu does that
+ * before the press counts, and a menu that closed then would swallow it. A press elsewhere closes a menu by itself.
+ */
+export function movedOn(e: React.FocusEvent) {
+  const next = e.relatedTarget;
+  return next !== null && !e.currentTarget.contains(next) && !next.contains(e.currentTarget);
+}
+
 /** Closes an open <details> menu on a click elsewhere, or with Escape (once, for the whole site). */
 export function MenuCloser() {
   useEffect(() => {
