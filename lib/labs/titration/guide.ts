@@ -20,7 +20,7 @@ import type { TrialData } from "./attempt";
 import type * as Core from "@/lib/labs/core/guide";
 export type { Mood, Gesture } from "@/lib/labs/core/guide";
 import { startGuide as startCore } from "@/lib/labs/core/guide";
-export { BRIEFING_STEP, briefingStep, currentLine, currentTask, resolve, advance, observe, enqueue, restartAt } from "@/lib/labs/core/guide";
+export { BRIEFING_STEP, briefingStep, currentLine, currentTask, resolve, advance, observe, enqueue, restartAt, openAt } from "@/lib/labs/core/guide";
 /** Things in the lab Salty can point or look at. */
 export type Target = "student" | "burette" | "flask" | "goggles" | "computer" | "indicator" | "stopcock" | "naoh" | "hcl";
 /** On-screen controls the guide can draw attention to. */
@@ -75,8 +75,12 @@ export const titreOf = (s: LabSnapshot, trial: number) => {
 };
 /** How far past equivalence the flask is, mL (negative: not there yet). */
 export const pastEquivalence = (s: LabSnapshot) => s.landedML - s.equivalenceML;
-/** The indicator has changed color for good: at or past equivalence, with phenolphthalein in. */
-export const atEndpoint = (s: LabSnapshot) => s.indicator !== null && pastEquivalence(s) >= -1e-9;
+/**
+ * The indicator has changed color for good: past equivalence, with phenolphthalein in.
+ * Exactly at equivalence (which always falls on a drop) the flask is neutral and still
+ * colorless; a thousandth of a mL past it is enough to turn it.
+ */
+export const atEndpoint = (s: LabSnapshot) => s.indicator !== null && pastEquivalence(s) > 0.001;
 /** A fresh sample under the burette: acid in, nothing added yet. */
 export const freshFlask = (s: LabSnapshot) => s.sampleIn && s.landedML === 0 && s.indicator === null;
 export const fmt = (mL: number) => mL.toFixed(2);

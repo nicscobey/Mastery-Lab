@@ -38,6 +38,10 @@ export type LabInfo = {
   steps: string[];
   /** The card picture: a gradient and an emoji (no image files yet). */
   picture: { from: string; to: string; emoji: string };
+  /** It works on a phone or a small window too. The others need a laptop's screen. */
+  phone?: true;
+  /** The start panel's words for guided mode, for a lab that isn't done with Salty. */
+  guidedText?: string;
   /** Set when it's a lesson, not a lab (lib/lessons/catalog.ts). */
   lesson?: LessonInfo;
 };
@@ -93,6 +97,33 @@ export const LABS: LabInfo[] = [
       "Work out each density, average them, and name the metal.",
     ],
     picture: { from: "from-amber-500", to: "to-slate-500", emoji: "⚖️" },
+  },
+  {
+    id: "unlabeled-jar",
+    subject: "chemistry",
+    name: "The unlabeled jar",
+    unit: "Reactions",
+    summary: "Six white powders, one jar with no label. Choose your tests, rule powders out, and prove which one is left.",
+    story:
+      "A jar of white powder has lost its label. It could be any of six substances. You choose which tests to do, and in what order. Before each one, say what every substance would do. Then do the test, write down what you saw, and cross out what the jar can't be, until there's one left and you can prove it.",
+    teacherSummary:
+      "An investigation: students plan their own path, and four of the six tests are enough. Each attempt gets its own jar, chosen by the server. A student's first is always sodium carbonate or sodium hydrogen carbonate, which only the mass of the gas can tell apart, and a redo is a jar they haven't had. Worth 10 points: 8 are scored for you (predictions 5, ruling out with evidence 2, naming it 1), and you read the written proof for the other 2. The score goes in Grades once you've read it.",
+    minutes: 35,
+    trials: "up to six tests, four are enough",
+    modes: ["guided"],
+    status: "available",
+    phone: true,
+    guidedText: "Plan your own tests at the bench, with a notebook beside it. Your teacher reads your proof at the end.",
+    standards: ["HS-PS1-2", "HS-PS1-7"],
+    keywords: ["investigation", "unknown", "mystery", "white powder", "evidence", "carbonate", "flame test", "precipitate", "solubility", "conductivity", "indicator", "acid", "carbon dioxide", "conservation of matter"],
+    steps: [
+      "Pick a test, and predict what each substance would do.",
+      "Do the test yourself at the bench, and write down what you saw.",
+      "Cross out every substance that doesn't fit, and say which test shows it.",
+      "Choose the next test. The first four are free; each one after that costs a point.",
+      "When one substance is left, write your proof for your teacher.",
+    ],
+    picture: { from: "from-brand-700", to: "to-slate-400", emoji: "🫙" },
   },
   ...FIRST_VERSIONS,
   {

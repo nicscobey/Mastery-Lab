@@ -3061,12 +3061,53 @@ $$;
 create policy one_school_at_a_time on public.classes as restrictive for select to authenticated
   using (id <> all ((select private.classes_aside())::uuid[]));
 
-create or replace function public.work_to_grade()
-returns TABLE(course_id uuid, class_id uuid, period text, course_name text, hand_in_id uuid, assessment_id uuid, activity_id uuid, title text, waiting integer, late integer, again integer, oldest_at timestamp with time zone, handed_in_at timestamp with time zone[])
-language plpgsql
-security definer
+create or replace function private.proofs_waiting(p_uid uuid)
+returns table (attempt_id uuid, student_id uuid, class_id uuid, activity_id uuid, lab_id text, late boolean, again boolean, handed_in_at timestamptz)
+language sql
+stable
 set search_path = ''
 as $$
+  select lt.id, lt.student_id, la.class_id, la.activity_id, la.lab_id,
+         la.graded and lt.ended_at > d.due_at,
+         exists (select 1 from public.lab_attempts o join public.lab_readings r on r.attempt_id = o.id
+                  where o.assignment_id = lt.assignment_id and o.student_id = lt.student_id and o.started_at < lt.started_at),
+         lt.ended_at
+    from public.lab_assignments la
+    join public.classes c on c.id = la.class_id and c.archived_at is null
+    join public.courses co on co.id = c.course_id and co.archived_at is null and co.closed_at is null and co.school_id <> all ((select private.schools_aside())::uuid[])
+                          and co.school_year = private.current_school_year()
+    join public.activities act on act.id = la.activity_id and act.archived_at is null
+    join public.lab_attempts lt on lt.assignment_id = la.id and lt.status = 'handed_in'
+    join public.class_enrollments e on e.class_id = la.class_id and e.student_id = lt.student_id and e.status = 'active'
+    left join public.lab_student_deadlines sd on sd.lab_assignment_id = la.id and sd.student_id = lt.student_id
+    cross join lateral (select greatest(la.due_at, coalesce(sd.due_at, la.due_at)) as due_at) d
+   where private.lab_is_read(la.lab_id)
+     and (la.teacher_id = p_uid and not coalesce(la.class_id = any (private.given_away_class_ids()), false) or la.class_id = any (private.shared_class_ids()))
+     and la.archived_at is null
+     -- Graded on completion: handing it in is the grade, so nothing waits.
+     and not la.completion
+     and not exists (select 1 from public.lab_readings r where r.attempt_id = lt.id)
+     and private.is_given(la.id, lt.student_id)
+     and not exists (select 1 from public.excused_work ew where la.graded and ew.activity_id = act.id and ew.student_id = lt.student_id)
+     and not exists (select 1 from public.test_students ts where ts.student_id = lt.student_id)
+     -- In the period while the work was open, as in lab_gradebook_cells.
+     and exists (
+       select 1 from public.class_enrollment_events ev
+        where ev.class_id = la.class_id and ev.student_id = lt.student_id
+          and ev.event in ('joined', 'restored')
+          and ev.occurred_at <= coalesce(case when la.graded then d.due_at end, 'infinity'::timestamptz)
+          and coalesce((select rm.occurred_at from public.class_enrollment_events rm
+                         where rm.class_id = ev.class_id and rm.student_id = ev.student_id
+                           and rm.event = 'removed' and rm.id > ev.id
+                         order by rm.id limit 1), 'infinity'::timestamptz) >= la.opens_at);
+$$;
+
+create or replace function public.work_to_grade()
+ RETURNS TABLE(course_id uuid, class_id uuid, period text, course_name text, hand_in_id uuid, assessment_id uuid, activity_id uuid, title text, waiting integer, late integer, again integer, oldest_at timestamp with time zone, handed_in_at timestamp with time zone[])
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $$
 declare
   v_uid uuid := private.require_role('teacher');
 begin
@@ -3128,6 +3169,21 @@ begin
        and not exists (select 1 from public.excused_work ew where ew.activity_id = act.id and ew.student_id = at.student_id)
        and not exists (select 1 from public.test_students ts where ts.student_id = at.student_id)
      group by co.id, c.id, t.id, act.id
+    union all
+    -- A lab whose proof a teacher reads: neither a hand-in nor an assessment.
+    select co.id, c.id, coalesce(nullif(btrim(c.section), ''), c.name), co.name, null::uuid, null::uuid, w.activity_id,
+           -- Its id: the app knows its name (lib/labs/registry.ts).
+           w.lab_id,
+           count(distinct w.student_id)::int,
+           (count(distinct w.student_id) filter (where w.late))::int,
+           -- Read before, then handed in again.
+           (count(distinct w.student_id) filter (where w.again))::int,
+           min(w.handed_in_at),
+           array_agg(w.handed_in_at order by w.handed_in_at desc)
+      from private.proofs_waiting(v_uid) w
+      join public.classes c on c.id = w.class_id
+      join public.courses co on co.id = c.course_id
+     group by co.id, c.id, w.lab_id, w.activity_id
      order by 12, 2, 5, 6;
 end;
 $$;

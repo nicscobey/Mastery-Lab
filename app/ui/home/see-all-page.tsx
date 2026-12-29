@@ -1,5 +1,5 @@
-import Link from "next/link";
-import { PageTop, backLinkClass } from "@/app/ui/page-top";
+import { WayBack } from "@/app/ui/way";
+import { PageTop } from "@/app/ui/page-top";
 import { ToastProvider } from "@/app/ui/toast";
 
 /** One of Home's "See all" pages: the way back, its name, then the rows. */
@@ -9,9 +9,7 @@ export function SeeAllPage({ title, action, children, back = { href: "/", label:
       <PageTop>
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div>
-            <Link href={back.href} className={backLinkClass}>
-              ← {back.label}
-            </Link>
+            <WayBack href={back.href} label={back.label} />
             <h1 className="page-title">{title}</h1>
           </div>
           {action}

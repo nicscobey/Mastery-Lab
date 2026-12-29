@@ -38,6 +38,79 @@ Branch `claude/many-schools`. Review and hand test: `docs/review/many-schools.md
 - For today's school nothing changes, except "Your school" in Admin.
 - **Needs your yes to go live** (Dec 25: "not yet"). No school is added or invited by it.
 
+# Attendance and conduct for observers (Dec 28, 2026): live since Dec 28, `6a6083b8`
+
+Branch `claude/observer-attendance`, on `claude/library-test-drafts`. Review and hand test:
+`docs/review/observer-attendance.md`. One migration, `20271214160000`.
+
+- Two boxes on an observer's Home, with totals, each class and every date. Made-up records.
+- The office says who an observer is. Tutors see attendance without reasons, never conduct.
+
+# The unlabeled jar, the first investigation lab (Dec 28, 2026): live since Dec 28, `6a6083b8`
+
+Branch `investigation-lab`, on `claude/library-test-drafts`. Review and hand test:
+`docs/review/investigation-lab.md`. One migration, `20271214170000`.
+
+- Students pick the tests, rule substances out, and write a proof. It works on a phone.
+- You read the proof (2 of the 10 points). Needs grading lists the ones waiting.
+
+# Finding your way (Dec 28, 2026): live since Dec 28, `6a6083b8`
+
+Branch `claude/wayfinding`, on `claude/library-test-drafts`. How it works:
+`docs/wayfinding-design.md`. Review and hand test: `docs/review/wayfinding.md`. No migration.
+
+- A class's tabs are on every page in it, and one link goes back to the page you came from,
+  where you were on it.
+- Headings, browser tabs and the menu agree, and the menu has a Recent list.
+
+# Test drafts in the library (Dec 28, 2026): live since Dec 28, `6a6083b8`
+
+Branch `claude/library-test-drafts`, with `claude/live-site-fixes-7` to `-10` merged in. Review and hand
+test: `docs/review/library.md`. One migration, `20271214150000`.
+
+- Type `balancing test` in the library. Adding it makes a hidden 10-question draft, or
+  puts the questions in a draft you've started. You read them before it can be assigned.
+- The questions load from a file that isn't in this repository, after the migration
+  and before the app.
+
+# Labs that can't save, new attempts, and smaller fixes (Dec 28, 2026): live since Dec 28, `6a6083b8`
+
+Branch `claude/live-site-fixes-10`. Review and hand test:
+`docs/review/live-site-fixes-10.md`. No migration; the scoring rules don't change.
+
+- A lab or lesson says when work isn't saved, asks before leaving, and lets a signed-out student
+  sign in on the same page. A new attempt asks before it ends the one in progress.
+- Titration waits for the pink drop; Enter and `\` work after New trial and the slider.
+- A late score that counts as 0 says why on the student's Grades page.
+
+# Signed out during a quiz, and a covered button (Dec 28, 2026): live since Dec 28, `6a6083b8`
+
+Branch `claude/live-site-fixes-9`. Review and hand test:
+`docs/review/live-site-fixes-9.md`. No migration, no scoring change.
+
+- A student whose sign-in ends during a quiz is told, and signs in on the same page without
+  losing an answer.
+- "Submit now" is above a docked periodic table.
+
+# Signing out, and what counts as missing (Dec 28, 2026): live since Dec 28, `6a6083b8`
+
+Branch `claude/live-site-fixes-8`. Review and hand test:
+`docs/review/live-site-fixes-8.md`. No migration, no scoring change.
+
+- Sign out ends the sign-in on that computer only, and a hand-in's page opens even when the
+  sign-in service is busy.
+- Practice that reached 100% by its due time is Done, not Missing; a lab nobody handed in is
+  Missing everywhere, not Late.
+
+# A message that moved the page, and two library leftovers (Dec 27, 2026): live since Dec 28, `6a6083b8`
+
+Branch `claude/live-site-fixes-7`. Review and hand test:
+`docs/review/live-site-fixes-7.md`. No migration, no scoring change.
+
+- When See as a student can't open, the reason is in a pop-up, so Assign… stays put.
+- The library's Add button reaches the right edge, and its list says "comes with practice,
+  and you can add a check".
+
 # Short checks in the library (Dec 27, 2026): live
 
 Branch `claude/library-checks`. Review and hand test: `docs/review/library.md`.

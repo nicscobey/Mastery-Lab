@@ -136,7 +136,7 @@ async function HandIn({ courseId, handInId, tab, isNew }: { courseId: string; ha
             key={periods.map((p) => `${p.id}:${p.archived}`).join()}
             courseId={courseId}
             breadcrumb={
-              <ClassCrumbs content={content} unitId={page.unitId} item={{ id: page.activityId, refId: handIn.id, kind: "handin", title: handIn.title }} archived={handIn.archived} here="Hand-in" />
+              <ClassCrumbs content={content} unitId={page.unitId} item={{ id: page.activityId, refId: handIn.id, kind: "handin", title: handIn.title }} archived={handIn.archived} />
             }
             handIn={handIn}
             notice={started && !handIn.archived ? await OnlyTestStudent({ kind: "handin", itemId: handIn.id, periods: content.periods }) : null}

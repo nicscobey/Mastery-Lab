@@ -34,7 +34,7 @@ test("the admin gives one class its own dates; wrong ones are refused in words",
   const teacher = await theirs.newPage();
   await signIn(teacher, made.teacher);
   await teacher.goto(`/classes/${made.courseId}/grades?unit=all`);
-  courseName = (await teacher.getByRole("heading", { level: 1 }).innerText()).trim();
+  courseName = (await teacher.locator(".class-strip-name").innerText()).trim();
   await expect(teacher.getByTestId("semester-chips")).toHaveCount(0);
   await theirs.close();
 

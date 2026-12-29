@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { isUuid } from "@/lib/classes";
+import { explain, SIGNED_OUT } from "@/lib/db-errors";
 import { createClient } from "@/lib/supabase/server";
 
 // Saves a lab attempt's progress (docs/lab-attempts-design.md §4): new
@@ -45,6 +46,8 @@ export async function POST(request: NextRequest, ctx: RouteContext<"/api/labs/at
     p_resume_state: resume,
   });
   if (error) {
+    // Their sign-in was ended (an admin can): the lab asks them to sign in again.
+    if (explain(error) === SIGNED_OUT) return NextResponse.json({ error: "signed-out" }, { status: 401 });
     // 409: open in another tab, or already handed in. The lab stops saving and says so.
     const status = error.code === "42501" ? 403 : error.code === "55000" ? 409 : 400;
     const reason = error.message?.includes("open somewhere else") ? "elsewhere" : error.code === "55000" ? "ended" : "rejected";

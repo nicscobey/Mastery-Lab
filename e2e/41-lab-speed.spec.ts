@@ -10,7 +10,7 @@ import { authFile } from "./seed-data";
 // a lab that got much slower, not to grade this computer: a busy machine
 // makes them fail (then rerun when it's quiet).
 
-const LABS = ["titration", "density", ...FIRST_VERSIONS.map((l) => l.id)];
+const LABS = ["titration", "density", "unlabeled-jar", ...FIRST_VERSIONS.map((l) => l.id)];
 /** Enter → Start ready (the test server builds pages as they're first opened, so it's slower than the real site). */
 const LOAD_LIMIT_MS = 60_000;
 const FREEZE_LIMIT_MS = 1500;

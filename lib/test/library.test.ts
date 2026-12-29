@@ -4,6 +4,7 @@ import { LABS } from "@/lib/labs/registry";
 import { LESSONS } from "@/lib/lessons/catalog";
 import { getLibraryItem, LIBRARY } from "@/lib/library/items";
 import { CHECKS } from "@/lib/library/checks";
+import { pickedFor, TESTS } from "@/lib/library/tests";
 import { isExtra } from "@/lib/library/kinds";
 import { GROUPS, NOTES } from "@/lib/library/notes";
 import { firstTicked, guessUnit, recommend, type LibraryClass } from "@/lib/library/place";
@@ -21,6 +22,7 @@ const cls = (more: Partial<LibraryClass> = {}): LibraryClass => ({
     { id: "u2", title: "Unit 2: Moles" },
     { id: "u3", title: "Unit 3: Gases" },
   ],
+  drafts: [],
   currentUnitId: "u2",
   has: [],
   ...more,
@@ -84,8 +86,11 @@ test("what's left out is said: unit numbers, grades, and kinds it doesn't have",
   assert.match(readQuery("unit 6 redox").notes[0], /numbers its units differently/);
   assert.deepEqual(readQuery("unit 6 redox").words, ["redox"]);
   assert.match(readQuery("10th grade atoms").notes[0], /high school for now/);
-  assert.match(readQuery("stoichiometry test").notes[0], /no tests yet/);
-  assert.ok(ids("stoichiometry test").length > 0);
+  const none = searchLibrary("titration test", LIBRARY);
+  assert.deepEqual([none.kind, none.read], [null, []]);
+  assert.match(none.notes[0], /no tests on that yet/);
+  assert.equal(none.found[0].item.id, "titration");
+  assert.match(searchLibrary("titration quiz", LIBRARY).notes[0], /no checks on that yet/);
 });
 
 test("nothing for it is nothing; most of the words is close", () => {
@@ -129,7 +134,7 @@ test("recommended: about the unit being taught, else what's ready, else nothing"
 
   assert.equal(recommend(cls({ subject: "biology", name: "Biology" }), LIBRARY), null);
   assert.equal(recommend(cls({ name: "AP Bio" }), LIBRARY), null, "its name says another subject");
-  const has = ["titration", "lesson-mole-ratios", "lesson-balancing-equations", "practice-mole-ratios", "practice-balancing-equations", "check-mole-ratios", "check-balancing-equations"].map((itemId) => ({ itemId, activityId: itemId, unitId: null }));
+  const has = ["titration", "unlabeled-jar", "lesson-mole-ratios", "lesson-balancing-equations", "practice-mole-ratios", "practice-balancing-equations", "check-mole-ratios", "check-balancing-equations", "test-mole-ratios", "test-balancing-equations"].map((itemId) => ({ itemId, activityId: itemId, unitId: null }));
   assert.equal(recommend(cls({ units: [], has }), LIBRARY), null);
 });
 
@@ -147,6 +152,7 @@ const TYPED: Record<string, string[]> = {
   "lesson-mole-ratios": ["mole ratio", "mole ratios", "mole to mole", "intro to stoichiometry", "stoichiometry", "bca table", "ice table"],
   stoichiometry: ["limiting reactant", "limiting reagent", "percent yield", "theoretical yield", "excess reactant", "stoichiometry", "gram to gram", "mass to mass"],
   titration: ["titration", "acids and bases", "acid base", "molarity", "neutralization", "ph", "indicators", "phenolphthalein", "concentration", "buret", "equivalence point"],
+  "unlabeled-jar": ["unknown substance", "identify an unknown", "mystery powder", "white powder", "investigation", "flame test", "conductivity", "qualitative analysis", "baking soda", "claim evidence reasoning"],
   "gas-laws": ["gass laws", "gas laws", "ideal gas law", "boyles law", "Boyle's law", "charles law", "pv=nrt", "kinetic molecular theory", "pressure and volume", "combined gas law", "pressure"],
 };
 
@@ -214,12 +220,12 @@ test("practice goes with its lesson, is about the same things, and each skill ha
 
 test("a search shows practice only when it's asked for, and always counts it", () => {
   assert.ok(!ids("mole ratios").includes("practice-mole-ratios"));
-  assert.deepEqual(searchLibrary("mole ratios", LIBRARY).extras.map((f) => f.item.id), ["practice-mole-ratios", "check-mole-ratios"]);
+  assert.deepEqual(searchLibrary("mole ratios", LIBRARY).extras.map((f) => f.item.id), ["practice-mole-ratios", "check-mole-ratios", "test-mole-ratios"]);
   for (const q of ["mole ratio practice", "stoichiometry worksheet", "bca table homework"]) assert.deepEqual(ids(q), ["practice-mole-ratios"], q);
   assert.deepEqual(readQuery("balancing practice").read, ["Practice"]);
   assert.deepEqual(ids("balancing practice"), ["practice-balancing-equations"]);
   assert.deepEqual(ids("practice").sort(), PRACTICE.map((p) => p.id).sort());
-  assert.deepEqual(ids("titration practice"), []);
+  assert.deepEqual(ids("titration practice"), ["titration"], "none on that: what else there is");
 });
 
 test("a check goes with its lesson, and is found when a quiz is asked for", () => {
@@ -236,6 +242,25 @@ test("a check goes with its lesson, and is found when a quiz is asked for", () =
   assert.ok(shown.includes("check-mole-ratios") && !shown.includes("check-balancing-equations"));
   assert.equal(readCheckContent(null), null);
   assert.equal(readCheckContent({ questions: [{ type: "choice", prompt: "a", choices: ["no", "yes"], correct: 2 }] })![0].choices[1].right, true);
+});
+
+test("a test goes with its lesson, asks about the same skills as its practice, and is found when a test is asked for", () => {
+  for (const t of TESTS) {
+    const [lesson, x] = [t.with, t.id].map((id) => LIBRARY.find((i) => i.id === id)!);
+    assert.deepEqual([lesson.kind, x.kind, x.ready, x.goesWith, lesson.test, x.questions], ["lesson", "test", true, lesson.id, x.id, 10]);
+    assert.deepEqual(t.skills.map((s) => s.title), PRACTICE.find((p) => p.with === t.with)!.skills.map((s) => s.title));
+    // Two classes get different ones, and there's always one to swap for.
+    for (const s of t.skills) assert.ok(s.of >= 2 * s.draw, s.title);
+  }
+  assert.ok(!ids("balancing").includes("test-balancing-equations"));
+  for (const q of ["balancing test", "balancing exam", "unit test on balancing equations", "tests about balancing"]) assert.deepEqual(ids(q), ["test-balancing-equations"], q);
+  const { read, words } = searchLibrary("balancing test", LIBRARY);
+  assert.deepEqual([read, words], [["Tests"], ["balancing"]]);
+});
+
+test("a question's key says which test and skill it was picked for", () => {
+  assert.deepEqual(pickedFor("test-mole-ratios/2/q7"), { testId: "test-mole-ratios", skill: 2 });
+  for (const none of [null, undefined, "", "test-mole-ratios"]) assert.equal(pickedFor(none), null);
 });
 
 test("practice is recommended by itself only to a class that has its lesson without it", () => {

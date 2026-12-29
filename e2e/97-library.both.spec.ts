@@ -60,7 +60,7 @@ test("1. Library is in the menu; its first page says what fits the unit being ta
   // A class whose name says physics isn't guessed at.
   await expect(rec.getByRole("button", { name: c.otherName })).toHaveCount(0);
   await expect(button(/^Lessons/)).toContainText("2");
-  await expect(button(/^Labs/)).toContainText("11");
+  await expect(button(/^Labs/)).toContainText("12");
   await expect(button(/^Practice/)).toContainText("2");
   await expect(button(/^Checks/)).toContainText("2");
   await plainWords();
@@ -96,9 +96,9 @@ test("2. search: plain words, slips, mistakes and minutes; Back from an item com
 
   // A part of the subject, then the browser's Back.
   await button(/^Reactions/).click();
-  await expect(see(page, "library-count")).toHaveText("5 results");
+  await expect(see(page, "library-count")).toHaveText("6 results");
   await button("Can be added now").click();
-  await expect.poll(names).toEqual([BALANCING]);
+  await expect.poll(names).toEqual([BALANCING, "The unlabeled jar"]);
   await page.goBack();
   await expect(see(page, "library-recommended")).toBeVisible();
 });
@@ -260,7 +260,7 @@ test("5b. practice came with the lesson: right after it, the teacher's own, and 
 test("5c. practice is found when it's asked for; its page shows every question and answer; it can be left out or added alone", async () => {
   await page.goto("/library?q=mole+ratios");
   await expect(item(PRACTICE)).toHaveCount(0);
-  await expect(item(RATIOS)).toContainText("comes with practice and a check");
+  await expect(item(RATIOS)).toContainText("comes with practice, and you can add a check");
   await button(/^Practice\s*1$/).click();
   await expect(items()).toHaveCount(1);
   await search().fill("bca table worksheet");
@@ -443,6 +443,29 @@ test("7. at phone width", async () => {
   await page.setViewportSize({ width: 1280, height: 900 });
 });
 
+test("7b. an item's page, opened from a class: its buttons end at the right edge, whatever the width", async () => {
+  const actions = see(page, "library-actions");
+  // Add, or "In this class".
+  const last = actions.getByRole("button").last();
+  for (const address of [`/library/titration?class=${c.otherId}`, `/library/lesson-mole-ratios?class=${c.otherId}`, `/library/lesson-mole-ratios?class=${c.courseId}`, "/library/lesson-mole-ratios"]) {
+    await page.goto(address);
+    for (const width of [660, 768, 900, 1024, 1280, 1600]) {
+      await page.setViewportSize({ width, height: 900 });
+      await expect(last).toBeVisible();
+      const gap = await last.evaluate((el) => {
+        const main = el.closest("main")!;
+        return main.getBoundingClientRect().right - parseFloat(getComputedStyle(main).paddingRight) - el.getBoundingClientRect().right;
+      });
+      expect(Math.abs(gap), `${address} at ${width}`).toBeLessThanOrEqual(1);
+      await noSideways();
+    }
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expect(actions).toBeVisible();
+    await noSideways();
+  }
+  await page.setViewportSize({ width: 1280, height: 900 });
+});
+
 test("8. a teacher who only helps in a class is told they have none to add to", async ({ browser }) => {
   const p = await as(browser, c.helperEmail);
   await p.goto("/library");
@@ -463,6 +486,18 @@ test("9. students, observers and admins who don't teach can't get to it", async 
       await expect(p.getByRole("searchbox", { name: "Search the library" })).toHaveCount(0);
     }
     await expect(p.getByRole("link", { name: "Library", exact: true })).toHaveCount(0);
+    if (email !== f.admin.email) {
+      expect((await p.request.get("/api/find?q=titration")).status()).toBe(404);
+      // A lesson or lab nobody assigned them: its page says so, and it doesn't open, also with a made-up attempt.
+      const made = "00000000-0000-4000-8000-000000000000";
+      for (const more of ["", "&preview=1", `&assignment=${made}`, `&attempt=${made}`, `&attempt=${made}&practice=ratio`]) {
+        await p.goto(`/labs/lesson-mole-ratios/lab?mode=guided${more}`);
+        await expect(p, `${email} with ${more}`).toHaveURL(/\/labs\/lesson-mole-ratios(\?|$)/);
+        await expect(p.getByTestId("lab-not-assigned")).toBeVisible();
+      }
+      await p.goto("/labs/titration/lab?mode=free&preview=1");
+      await expect(p.getByTestId("lab-not-assigned")).toBeVisible();
+    }
     await p.context().close();
   }
   // The teacher as the Test student.

@@ -128,6 +128,8 @@ export const newPracticePath = (courseId: string, unitId?: string | null) =>
 /** `period` shows that period's results. */
 export const labActivityPath = (courseId: string, activityId: string, periodId?: string | null) =>
   withQuery(`/classes/${courseId}/labs/${activityId}`, { period: periodId });
+/** Goes to the first of a lab's proofs waiting to be read. */
+export const labProofsPath = (courseId: string, activityId: string, periodId?: string | null) => withQuery(`/classes/${courseId}/labs/${activityId}/proofs`, { period: periodId });
 
 // Tests (an `assessments` row, placed in a class as an activity).
 export const testPath = (courseId: string, testId: string, tab?: "questions" | "settings" | "periods") => withQuery(`/classes/${courseId}/tests/${testId}`, { tab });
@@ -205,8 +207,11 @@ export const adminPersonPath = (personId: string) => `/admin/people/${personId}`
 // An observer's pages for one student (docs/class-overview-design.md §4).
 export const familyStudentPath = (studentId: string) => `/family/${studentId}`;
 /** An observer's pages about one student, beside their Home: the same page of another student is one press away. */
-export type ObservedPage = "classes" | "grades" | "skills" | "coming-up" | "news";
+export type ObservedPage = "classes" | "grades" | "skills" | "coming-up" | "news" | "attendance" | "conduct";
 export const observedPath = (studentId: string, page?: ObservedPage) => (page ? `${familyStudentPath(studentId)}/${page}` : familyStudentPath(studentId));
+/** A student's attendance or conduct, every date: an observer's page, or (without a student) their own. `classId`: that class only. */
+export const recordPath = (studentId: string | null, page: "attendance" | "conduct", classId?: string | null) =>
+  withQuery(studentId ? observedPath(studentId, page) : `/${page}`, { class: classId });
 /** The classes of the student they looked at last. */
 export const OBSERVED_CLASSES = "/family/classes";
 export const familyClassPath = (studentId: string, courseId: string) => `/family/${studentId}/classes/${courseId}`;
@@ -217,7 +222,8 @@ export const familyReadPath = (studentId: string, courseId: string, kind: "resou
   `${familyClassPath(studentId, courseId)}/read/${kind}/${itemId}`;
 
 /** Grading one item: every period with work waiting, at once. */
-export function gradeItemPath(i: { courseId: string; assessmentId: string | null; handInId: string | null; periods: { id: string }[] }): string {
+export function gradeItemPath(i: { key: string; courseId: string; assessmentId: string | null; handInId: string | null; labId: string | null; periods: { id: string }[] }): string {
+  if (i.labId) return labProofsPath(i.courseId, i.key);
   const period = i.periods.length > 1 ? ALL_PERIODS : i.periods[0].id;
   return i.assessmentId ? testGradePath(i.courseId, i.assessmentId, period) : graderPath(i.courseId, i.handInId!, period);
 }

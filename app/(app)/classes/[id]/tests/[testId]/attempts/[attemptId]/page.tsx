@@ -1,3 +1,4 @@
+import { WayBack } from "@/app/ui/way";
 import { PageTop } from "@/app/ui/page-top";
 import type { Metadata } from "next";
 import { QuestionText } from "@/app/ui/question-text";
@@ -16,7 +17,7 @@ import { isPlaced, marksLine } from "@/lib/placed-answers";
 import { PlacedAnswer } from "@/app/ui/placed-answer";
 import { AnswerPages } from "@/app/ui/answer-pages";
 import { GivenAnswer } from "@/app/ui/written-answer";
-import { classPath, testGradePath, testPaperPath, testPath } from "@/lib/paths";
+import { testGradePath, testPaperPath, testPath, testResultsPath } from "@/lib/paths";
 import { showNumber } from "@/lib/number-answer";
 import { getTestPaper } from "@/lib/test-results";
 import { durationLabel, eventText, percentLabel, scoreLabel } from "@/lib/test-rules";
@@ -61,19 +62,8 @@ async function Paper({ courseId, testId, attemptId }: { courseId: string; testId
   return (
     <>
       <PageTop>
-        <nav aria-label="Breadcrumb" className="flex flex-wrap items-center gap-1.5 text-sm text-slate-600">
-          <Link href={classPath(courseId)} className="font-medium hover:text-slate-900">
-            {content.course.name}
-          </Link>
-          <span aria-hidden>/</span>
-          <Link href={testPath(courseId, testId)} className="font-medium hover:text-slate-900">
-            {test.title}
-          </Link>
-          <span aria-hidden>/</span>
-          <span className="text-slate-900">{paper.studentName}</span>
-        </nav>
-
-        <h1 className="mt-1 page-title">
+        <WayBack href={periodId ? testResultsPath(courseId, testId, periodId) : testPath(courseId, testId)} label={test.title} />
+        <h1 className="page-title">
           {paper.studentName}: {test.title}
         </h1>
         <p className="mt-1 text-sm text-slate-600" data-testid="paper-summary">
@@ -103,7 +93,7 @@ async function Paper({ courseId, testId, attemptId }: { courseId: string; testId
         )}
       </PageTop>
 
-      <div className="mt-8 grid gap-6 lg:grid-cols-[minmax(0,1fr)_18rem]">
+      <div className="mt-8 grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_18rem]">
         {paper.paper && paper.questions.length === 0 ? (
           <p className="panel p-5 text-sm text-slate-600" data-testid="paper-on-paper">
             This attempt was done on a printed copy, so its answers aren&rsquo;t online: only the score you typed in.

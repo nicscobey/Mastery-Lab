@@ -38,7 +38,7 @@ test("the admin gives one class quarters, their dates, and a semester grade that
   const teacher = await theirs.newPage();
   await signIn(teacher, made.teacher);
   await teacher.goto(`/classes/${made.courseId}/grades?unit=all`);
-  courseName = (await teacher.getByRole("heading", { level: 1 }).innerText()).trim();
+  courseName = (await teacher.locator(".class-strip-name").innerText()).trim();
   await theirs.close();
 
   await signIn(page, made.admin);

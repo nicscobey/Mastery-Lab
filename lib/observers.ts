@@ -7,7 +7,22 @@ import { parseCsv } from "@/lib/rubric-csv";
 export type OfficeStudent = { id: string; name: string; email: string | null };
 
 /** Who someone follows: a student with an account, or one still to sign in (their email, and the line it's on). */
-export type FollowedStudent = { studentId: string | null; lineId: string | null; name: string };
+export type FollowedStudent = { studentId: string | null; lineId: string | null; name: string; /** Null: nobody has said. */ relation: Relation | null };
+
+/** Who an observer is to a student (docs/attendance-conduct-design.md). Until someone says, they see what a tutor sees. */
+export type Relation = "guardian" | "tutor";
+export const RELATIONS: { value: Relation; name: string; sees: string }[] = [
+  { value: "guardian", name: "Parent or guardian", sees: "Sees classes, grades, what’s due, and attendance and conduct." },
+  { value: "tutor", name: "Tutor or someone else", sees: "Sees classes, grades, what’s due and attendance, without reasons. Never conduct." },
+];
+export const isRelation = (v: unknown): v is Relation => v === "guardian" || v === "tutor";
+/** What a school's list says, as one of the two; null when it's neither for sure. */
+export function readRelation(typed: string): Relation | null {
+  const t = typed.trim().toLowerCase();
+  if (/^(tutor|someone else|tutor or someone else|other|coach|mentor)$/.test(t)) return "tutor";
+  if (/^(parent|guardian|legal guardian|parents?( or |\/| \/ )guardians?|(step|foster )?(mother|father|parent)|mom|dad)$/.test(t)) return "guardian";
+  return null;
+}
 
 export type OfficeObserver = {
   kind: "joined" | "invited";
@@ -122,20 +137,22 @@ export function invitationsCsv(list: MadeInvitation[], origin: string): string {
 
 export const exampleCsv = () =>
   lines([
-    ["Student email", "Observer name", "Observer email"],
-    ["kim.park@school.example", "Dana Park", "dana.park@mail.example"],
-    ["leo.park@school.example", "Dana Park", "dana.park@mail.example"],
+    ["Student email", "Observer name", "Observer email", "Relationship"],
+    ["kim.park@school.example", "Dana Park", "dana.park@mail.example", "Parent or guardian"],
+    ["leo.park@school.example", "Dana Park", "dana.park@mail.example", "Parent or guardian"],
+    ["kim.park@school.example", "Lee Moss", "lee.moss@mail.example", "Tutor"],
   ]);
 
 // ---------------------------------------------------------------------------
 // "Add many from a list"
 
-export type ListRow = { line: number; studentEmail: string; name: string; email: string };
-export type Problem = "no_student_email" | "bad_student_email" | "no_student" | "no_name" | "bad_email" | "own_email" | "too_many";
+export type ListRow = { line: number; studentEmail: string; name: string; email: string; /** As typed; empty when the list doesn't say. */ relationship: string };
+export type Problem = "no_student_email" | "bad_student_email" | "no_student" | "no_name" | "bad_email" | "own_email" | "too_many" | "bad_relation" | "two_relations";
 export type LineToFix = ListRow & { problem: Problem; /** The student the typed address is closest to. */ closest: OfficeStudent | null };
 /** What to do about a line: a student picked for it, "waiting" (not signed in yet), or left out. */
 export type Fix = { student: OfficeStudent } | "waiting" | "skip";
-export type NewInvitation = { name: string; email: string; students: string[]; waiting: string[] };
+/** `relation`: null until someone says. */
+export type NewInvitation = { name: string; email: string; students: string[]; waiting: string[]; relation: Relation | null };
 export type CheckedList = {
   /** One for each observer. */
   invitations: NewInvitation[];
@@ -144,6 +161,8 @@ export type CheckedList = {
   /** School emails nobody has signed in with yet. */
   notYet: string[];
   toFix: LineToFix[];
+  /** How many of them don't say who the observer is, and nobody has chosen. */
+  unsaid: number;
 };
 
 export const MAX_LINES = 5000;
@@ -152,20 +171,21 @@ export const MAX_STUDENTS = 20;
 const EMAIL = /^[^\s@<>"]+@[^\s@<>"]+\.[^\s@<>"]+$/;
 export const isEmail = (v: string) => v.length <= 320 && EMAIL.test(v);
 
-type Column = "studentEmail" | "name" | "email";
+type Column = "studentEmail" | "name" | "email" | "relationship";
 const HEADS: [Column, RegExp][] = [
+  ["relationship", /relation/i],
   ["studentEmail", /^(student|child|pupil).*(e-?mail)|^student$/i],
   ["email", /^(observer|parent|guardian|contact|family|adult).*(e-?mail)|^e-?mail/i],
   ["name", /^(observer|parent|guardian|contact|family|adult|name|full name)/i],
 ];
 
-/** The file's lines. Without a heading line, the columns are student email, observer name, observer email. */
+/** The file's lines. Without a heading line, the columns are student email, observer name, observer email, relationship. */
 export function readList(text: string): { rows: ListRow[]; problem?: undefined } | { rows?: undefined; problem: string } {
   const all = parseCsv(text);
   if (all.length === 0) return { problem: "This file is empty. Save the spreadsheet as a .csv, then choose it again." };
   const first = all[0].cells.map((c) => c.trim());
   const headed = !first.some((c) => EMAIL.test(c));
-  let at: Record<Column, number> = { studentEmail: 0, name: 1, email: 2 };
+  let at: Record<Column, number> = { studentEmail: 0, name: 1, email: 2, relationship: 3 };
   if (headed) {
     const found: Partial<Record<Column, number>> = {};
     for (const [column, looks] of HEADS) {
@@ -175,11 +195,11 @@ export function readList(text: string): { rows: ListRow[]; problem?: undefined }
     if (found.studentEmail === undefined || found.name === undefined) {
       return { problem: "The first line needs these headings: Student email, Observer name, Observer email. The example file shows how it looks." };
     }
-    at = { studentEmail: found.studentEmail, name: found.name, email: found.email ?? -1 };
+    at = { studentEmail: found.studentEmail, name: found.name, email: found.email ?? -1, relationship: found.relationship ?? -1 };
   }
   const rows = all.slice(headed ? 1 : 0).map(({ line, cells }): ListRow => {
     const get = (c: Column) => (at[c] < 0 ? "" : (cells[at[c]] ?? "").replace(/\s+/g, " ").trim());
-    return { line, studentEmail: get("studentEmail").toLowerCase(), name: get("name").slice(0, 80), email: get("email").toLowerCase() };
+    return { line, studentEmail: get("studentEmail").toLowerCase(), name: get("name").slice(0, 80), email: get("email").toLowerCase(), relationship: get("relationship").slice(0, 60) };
   });
   if (rows.length === 0) return { problem: "This file has headings but no lines under them." };
   if (rows.length > MAX_LINES) return { problem: `This file has ${rows.length.toLocaleString("en-US")} lines. Split it into files of ${MAX_LINES.toLocaleString("en-US")} or fewer.` };
@@ -220,8 +240,10 @@ const domainOf = (email: string) => email.slice(email.lastIndexOf("@") + 1);
  * invitation; a line without one stands alone. A school email with no account
  * is fine (the student hasn't signed in yet) unless it looks like a typing
  * mistake: a letter or two off someone's, or not at the school's address.
+ * `said`: who the observer is, chosen for a line whose word isn't known.
+ * `rest`: the same for every line that doesn't say.
  */
-export function checkList(rows: ListRow[], students: OfficeStudent[], observerEmails: ReadonlySet<string>, fixes: ReadonlyMap<number, Fix> = new Map()): CheckedList {
+export function checkList(rows: ListRow[], students: OfficeStudent[], observerEmails: ReadonlySet<string>, fixes: ReadonlyMap<number, Fix> = new Map(), said: ReadonlyMap<number, Relation> = new Map(), rest: Relation | null = null): CheckedList {
   const byEmail = new Map(students.flatMap((s) => (s.email ? [[s.email, s] as const] : [])));
   const domains = new Set([...byEmail.keys()].map(domainOf));
   const people = new Map<string, NewInvitation>();
@@ -260,8 +282,19 @@ export function checkList(rows: ListRow[], students: OfficeStudent[], observerEm
       bad("own_email");
       continue;
     }
+    const relation = said.get(row.line) ?? readRelation(row.relationship) ?? (row.relationship ? undefined : rest);
+    if (relation === undefined) {
+      bad("bad_relation");
+      continue;
+    }
     const key = row.email || `line ${row.line}`;
-    const person = people.get(key) ?? { name: row.name, email: row.email, students: [], waiting: [] };
+    const person = people.get(key) ?? { name: row.name, email: row.email, students: [], waiting: [], relation };
+    // One invitation has one answer; the office can change it for one student afterward.
+    if (relation && person.relation && person.relation !== relation) {
+      bad("two_relations");
+      continue;
+    }
+    if (relation === null) person.relation = null;
     if (person.students.length + person.waiting.length >= MAX_STUDENTS) {
       bad("too_many");
       continue;
@@ -280,6 +313,7 @@ export function checkList(rows: ListRow[], students: OfficeStudent[], observerEm
     existing: all.filter((p) => observerEmails.has(p.email)),
     notYet: [...notYet],
     toFix,
+    unsaid: all.filter((p) => p.relation === null).length,
   };
 }
 
@@ -297,6 +331,10 @@ export function problemText(l: LineToFix): string {
       return `the observer’s email “${l.email}” isn’t an email address`;
     case "own_email":
       return "the observer’s email is the student’s own";
+    case "bad_relation":
+      return `“${l.relationship}” could mean a parent or guardian, or someone else`;
+    case "two_relations":
+      return `${l.email} is a parent or guardian on one line and someone else on another`;
     case "too_many":
       return `${l.email} already has ${MAX_STUDENTS} students in this list, the most one invitation holds`;
   }

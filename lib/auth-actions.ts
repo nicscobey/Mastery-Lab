@@ -112,7 +112,8 @@ export async function signOut() {
   // In student view, Sign out ends that and the teacher's own sign-in too.
   await endStudentView();
   const supabase = await createTeacherClient();
-  await supabase.auth.signOut();
+  // This computer only: left out, the scope is "global", which would end their sign-in everywhere (a quiz open on another one too).
+  await supabase.auth.signOut({ scope: "local" });
 }
 
 export async function redeemInvite(

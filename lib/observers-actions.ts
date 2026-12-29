@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { isUuid } from "@/lib/classes";
 import { RELOAD, TRY_AGAIN, explain } from "@/lib/db-errors";
-import { isEmail, type AddedToAccount, type MadeInvitation, type NewInvitation, type OfficeStudent } from "@/lib/observers";
+import { isEmail, isRelation, type AddedToAccount, type MadeInvitation, type NewInvitation, type OfficeStudent, type Relation } from "@/lib/observers";
 import { createClient } from "@/lib/supabase/server";
 
 // The school office's page (docs/observers-design.md). The database checks
@@ -41,10 +41,11 @@ export async function makeInvitations(rows: NewInvitation[]): Promise<MakeResult
     rows.every((r) => typeof r?.name === "string" && typeof r.email === "string" && Array.isArray(r.students) && r.students.every(isUuid) && Array.isArray(r.waiting) && r.waiting.every((w) => typeof w === "string"));
   if (!ok) return { error: RELOAD };
   const one = rows.length === 1;
+  if (!rows.every((r) => isRelation(r.relation))) return { error: one ? "Choose who they are to the student." : "Choose who the observers are to the students." };
   if (one && !rows[0].name.trim()) return { error: "Enter the observer's name." };
   if (one && rows[0].email.trim() && !isEmail(rows[0].email.trim())) return { error: "That email address doesn't look right. Check it, or leave it empty." };
   const supabase = await createClient();
-  const { data, error } = await supabase.rpc("make_observer_invitations", { p_rows: rows.map(({ name, email, students, waiting }) => ({ name, email, students, waiting })) });
+  const { data, error } = await supabase.rpc("invite_observers", { p_rows: rows.map(({ name, email, students, waiting, relation }) => ({ name, email, students, waiting, relation })) });
   if (error) {
     if (error.message.includes("is the student's own")) return { error: "That's the student's own email. Enter the observer's." };
     return { error: explain(error) };
@@ -79,6 +80,16 @@ export async function setObserverStudent(observerId: string, studentId: string, 
 /** Takes a student off an invitation (or one who hasn't signed in yet), or puts them back. */
 export async function setInvitedStudent(lineId: string, on: boolean): Promise<Done> {
   return isUuid(lineId) ? call("set_invited_student", { p_line_id: lineId, p_on: on === true }) : { error: RELOAD };
+}
+
+/** Who someone who has joined is to a student: it decides what they see. */
+export async function setObserverRelation(observerId: string, studentId: string, relation: Relation): Promise<Done> {
+  return isUuid(observerId) && isUuid(studentId) && isRelation(relation) ? call("set_observer_relation", { p_observer_id: observerId, p_student_id: studentId, p_relation: relation }) : { error: RELOAD };
+}
+
+/** The same on an invitation, or for a student who hasn't signed in yet. */
+export async function setInvitedRelation(lineId: string, relation: Relation): Promise<Done> {
+  return isUuid(lineId) && isRelation(relation) ? call("set_invited_relation", { p_line_id: lineId, p_relation: relation }) : { error: RELOAD };
 }
 
 export async function addInvitedStudent(invitationId: string, studentId: string): Promise<Done> {

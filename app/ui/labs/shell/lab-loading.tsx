@@ -2,9 +2,12 @@
 
 import { useProgress } from "@react-three/drei";
 import { useFrame } from "@react-three/fiber";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
+import { secondaryButtonClass } from "@/app/ui/form-styles";
+import { LabDialog } from "./lab-dialog";
 import { SALTY_ITEM } from "./salty/load";
 import type { Quality } from "./stage/quality";
+import { START_NEW } from "./start-new";
 
 // The lab takes a few seconds to open: the room's lighting, textures and the
 // gloves download, then Salty is built and the shaders compile. Until it's all
@@ -95,6 +98,8 @@ export function LabLoading({
   const pct = total > 0 ? Math.round((loaded / total) * 100) : 0;
   const shown = ready ? 100 : Math.min(92, Math.max(6, pct * 0.92));
   const start = useRef<HTMLButtonElement>(null);
+  // A new attempt ends the one in progress for good: asked first.
+  const [askNew, setAskNew] = useState(false);
   useEffect(() => {
     if (ready) start.current?.focus();
   }, [ready]);
@@ -151,11 +156,29 @@ export function LabLoading({
           {ready ? (resumed ? "Carry on" : "Start the lab") : "Loading…"}
         </button>
         {ready && resumed && onStartNew && (
-          <button type="button" onClick={onStartNew} className="mt-3 text-sm font-medium text-brand-700 underline-offset-2 hover:underline" data-testid="lab-start-new">
+          <button type="button" onClick={() => setAskNew(true)} className="mt-3 text-sm font-medium text-brand-700 underline-offset-2 hover:underline" data-testid="lab-start-new">
             Start a new attempt instead
           </button>
         )}
       </div>
+      {askNew && (
+        <LabDialog title={START_NEW.title} onClose={() => setAskNew(false)} closeLabel={START_NEW.keep} testId="start-new-confirm">
+          <p className="text-sm text-slate-700">{START_NEW.text}</p>
+          <div className="mt-4 flex justify-end">
+            <button
+              type="button"
+              onClick={() => {
+                setAskNew(false);
+                onStartNew?.();
+              }}
+              className={secondaryButtonClass}
+              data-testid="start-new-yes"
+            >
+              {START_NEW.yes}
+            </button>
+          </div>
+        </LabDialog>
+      )}
     </div>
   );
 }

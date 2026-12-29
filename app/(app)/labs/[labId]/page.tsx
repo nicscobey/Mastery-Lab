@@ -1,3 +1,4 @@
+import { WayBack } from "@/app/ui/way";
 import { LateClosedNote } from "@/app/ui/excused-note";
 import { isLateClosed } from "@/lib/semester-close-data";
 import { PageTop, PageSkeleton } from "@/app/ui/page-top";
@@ -14,9 +15,9 @@ import { StatusBadge } from "@/app/ui/student-class-list";
 import { LabPicture } from "@/app/ui/labs/lab-picture";
 import { AttemptStatus, scoreText } from "@/app/ui/labs/attempt-status";
 import { LabStartPanel, type InProgress } from "@/app/ui/labs/lab-start-panel";
-import { ItemSteps, endedClassOf } from "@/app/ui/student-item-steps";
+import { ItemSteps, UnitBackLink, endedClassOf } from "@/app/ui/student-item-steps";
+import { ItemStrip } from "@/app/ui/class-strip-for";
 import { requireUser } from "@/lib/auth";
-import { classWorkPath } from "@/lib/paths";
 import { isUuid } from "@/lib/classes";
 import { formatScore } from "@/lib/lab-grades";
 import type { EndedClass } from "@/lib/student-pages-data";
@@ -25,6 +26,7 @@ import { getMyLabAttempts, type LabAttemptRow } from "@/lib/labs/attempts";
 import { LessonInside, lessonLine } from "@/app/ui/lessons/lesson-info";
 import { LessonStart, LessonTries } from "@/app/ui/lessons/lesson-start";
 import { getLesson, isLesson } from "@/lib/lessons/catalog";
+import { isReadLab } from "@/lib/labs/read";
 import { getLab, labRunHref, MODE_NAMES, reportHref } from "@/lib/labs/registry";
 
 export async function generateMetadata({ params }: PageProps<"/labs/[labId]">): Promise<Metadata> {
@@ -37,13 +39,16 @@ export async function generateMetadata({ params }: PageProps<"/labs/[labId]">): 
 // only, its own attempts. A teacher previews from here.
 export default function LabPage({ params, searchParams }: PageProps<"/labs/[labId]">) {
   return (
-    <main className="mx-auto max-w-6xl px-4 pb-8 sm:px-6 lg:px-10 lg:pb-10">
-      <Suspense fallback={<PageSkeleton />}>
-        {Promise.all([params, searchParams]).then(([{ labId }, query]) => (
-          <LabDetail labId={labId} assignmentParam={typeof query.assignment === "string" ? query.assignment : null} />
-        ))}
-      </Suspense>
-    </main>
+    <>
+      <Suspense fallback={null}>{searchParams.then(({ assignment }) => (typeof assignment === "string" ? <ItemStrip kind="lab" id={assignment} /> : null))}</Suspense>
+      <main className="mx-auto max-w-6xl px-4 pb-8 sm:px-6 lg:px-10 lg:pb-10">
+        <Suspense fallback={<PageSkeleton />}>
+          {Promise.all([params, searchParams]).then(([{ labId }, query]) => (
+            <LabDetail labId={labId} assignmentParam={typeof query.assignment === "string" ? query.assignment : null} />
+          ))}
+        </Suspense>
+      </main>
+    </>
   );
 }
 
@@ -104,7 +109,7 @@ async function assignedLab(labId: string, id: string): Promise<AssignedLab | nul
 }
 
 /** What the assignment banner tells the student (lab MVP: completion labs, and Late instead of Missing). */
-function bannerText(a: AssignedLab): string {
+function bannerText(a: AssignedLab, read: boolean): string {
   if (a.excused) return "Your teacher excused you from this lab: it won't count toward your grade, and there's nothing to hand in.";
   const late = "Your teacher will see it was late and decide how it counts.";
   if (a.ended) {
@@ -113,9 +118,11 @@ function bannerText(a: AssignedLab): string {
   }
   switch (a.status) {
     case "score_pending":
-      return "You've handed it in. Your score will show here soon.";
+      return read ? "You've handed it in. Your score will show here once your teacher has read your proof." : "You've handed it in. Your score will show here soon.";
     case "late_score_pending":
-      return `You handed it in after the due date. Your score will show here soon. ${late}`;
+      return read
+        ? `You handed it in after the due date. Your score will show here once your teacher has read your proof. ${late}`
+        : `You handed it in after the due date. Your score will show here soon. ${late}`;
     case "late":
       return `You handed it in after the due date. ${late}`;
     case "missing":
@@ -129,6 +136,11 @@ function bannerText(a: AssignedLab): string {
       : "Graded on completion: hand it in by the due date for full credit.";
   }
   if (a.bestPct !== null) return `You've handed it in. Your best score is ${formatScore(a.bestPct)}. You can try again to improve it.`;
+  if (read) {
+    return a.graded
+      ? "Solve the case and hand in your proof. Your teacher reads it, and your best score counts."
+      : "Solve the case and hand in your proof for your teacher to read. It doesn't count for a grade.";
+  }
   return a.graded
     ? "Do it in guided mode and hand in your results sheet. Your best score counts."
     : "Do it in guided mode and hand in your results sheet. It doesn't count for a grade.";
@@ -158,9 +170,7 @@ async function LabDetail({ labId, assignmentParam }: { labId: string; assignment
     return (
       <>
         <PageTop>
-          <Link href="/library" className="text-sm font-medium text-slate-600 hover:text-slate-900">
-            &larr; Library
-          </Link>
+          <WayBack href="/library" label="Library" />
           <div className="mt-1 flex flex-wrap items-center justify-between gap-3">
             <div>
               <h1 className="page-title">{lesson.name}</h1>
@@ -187,15 +197,11 @@ async function LabDetail({ labId, assignmentParam }: { labId: string; assignment
     <>
       <PageTop>
         {assignment ? (
-          <Link href={classWorkPath(assignment.courseId)} className="text-sm font-medium text-slate-600 hover:text-slate-900">
-            &larr; {assignment.className}
-          </Link>
+          <UnitBackLink here={{ kind: "lab", id: assignment.id }} />
         ) : (
-          <Link href={user.isTeacher ? "/library" : "/classes"} className="text-sm font-medium text-slate-600 hover:text-slate-900">
-            &larr; {user.isTeacher ? "Library" : "Classes"}
-          </Link>
+          <WayBack href={user.isTeacher ? "/library" : "/classes"} label={user.isTeacher ? "Library" : "Classes"} />
         )}
-        <p className="mt-2 flex items-center gap-2 text-xs font-medium text-brand-700">
+        <p className="mt-1 flex items-center gap-2 text-xs font-medium text-brand-700">
           {lab.unit}
           {lab.status === "coming_soon" && <StatusBadge tone="slate">Coming soon</StatusBadge>}
         </p>
@@ -213,7 +219,7 @@ async function LabDetail({ labId, assignmentParam }: { labId: string; assignment
               </>
             )}
           </p>
-          <p className="mt-1">{bannerText(assignment)}</p>
+          <p className="mt-1">{bannerText(assignment, isReadLab(lab.id))}</p>
           <LinkedResourceLine kind="lab" resources={assignment.resources} className="mt-1" />
         </div>
       )}
@@ -270,6 +276,8 @@ async function LabDetail({ labId, assignmentParam }: { labId: string; assignment
                 inProgress={inProgress}
                 initialMode={initialMode}
                 assignment={assignment?.id ?? null}
+                phone={lab.phone}
+                guidedText={lab.guidedText}
               />
             </Card>
           ) : (
@@ -304,10 +312,8 @@ function NotAssigned({ name, labId, closed, attempts }: { name: string; labId: s
   return (
     <>
       <PageTop>
-        <Link href="/classes" className="text-sm font-medium text-slate-600 hover:text-slate-900">
-          &larr; Classes
-        </Link>
-        <h1 className="mt-1 page-title">{name}</h1>
+        <WayBack href="/classes" label="Classes" />
+        <h1 className="page-title">{name}</h1>
       </PageTop>
       <Card className="mt-6 p-5">
         <p className="text-slate-700" data-testid="lab-not-assigned">
@@ -341,7 +347,7 @@ function YourAttempts({ labId, attempts, showAssigned }: { labId: string; attemp
               <li key={a.id} className="flex flex-wrap items-center justify-between gap-3 px-5 py-3 text-sm">
                 <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
                   <span className="font-semibold text-slate-900">Attempt {a.number}</span>
-                  <span className="text-slate-600">{MODE_NAMES[a.mode]}</span>
+                  {!isReadLab(a.labId) && <span className="text-slate-600">{MODE_NAMES[a.mode]}</span>}
                   <span className="text-slate-600">
                     <LocalTime value={a.startedAt} dateOnly />
                   </span>

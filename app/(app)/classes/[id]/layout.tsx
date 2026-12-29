@@ -1,11 +1,15 @@
+import { Suspense } from "react";
 import { ClassRole } from "@/app/ui/class-role";
+import { ClassStripPlace } from "@/app/ui/class-strip";
+import { ClassStripFor } from "@/app/ui/class-strip-for";
 import { ClosedClass, type ClosedInfo } from "@/app/ui/closed-class";
 import { getCurrentUser } from "@/lib/auth";
 import { getClassAccess } from "@/lib/class-access";
 import { isUuid } from "@/lib/classes";
 import { getOwnCourses } from "@/lib/own-courses";
 
-// Around every page of a class: what the teacher may change there, for the
+// Around every page of a class: its name and tabs
+// (docs/wayfinding-design.md §1), what the teacher may change there, for the
 // buttons inside (docs/co-teachers-design.md §4), and whether the class is
 // closed (docs/school-years-design.md §7). Neither is waited for here, so each
 // page still shows its own loading state.
@@ -13,6 +17,7 @@ export default function ClassLayout({ children, params }: LayoutProps<"/classes/
   const closed = params.then(({ id }) => closedInfo(id));
   return (
     <ClassRole rights={Promise.all([params, closed]).then(([{ id }, c]) => rightsIn(id, c !== null))}>
+      <Suspense fallback={<ClassStripPlace />}>{params.then(({ id }) => <ClassStripFor id={id} />)}</Suspense>
       <ClosedClass info={closed}>{children}</ClosedClass>
     </ClassRole>
   );

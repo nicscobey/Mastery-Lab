@@ -22,6 +22,7 @@ import { AssessmentSettingsTab } from "@/app/ui/assessment-settings";
 import { AssessmentShell } from "@/app/ui/assessment-shell";
 import { ClassSkeleton } from "@/app/ui/class-header";
 import { TestAlertsSetup } from "@/app/ui/test-alerts";
+import { PickedQuestions } from "@/app/ui/library/picked-questions";
 import { TestQuestions } from "@/app/ui/test-builder";
 import { getAssessmentPage, type AssignedRow } from "@/lib/assessment-data";
 import { duplicateAssessment } from "@/lib/assessment-actions";
@@ -35,6 +36,8 @@ import { getCanvasDue } from "@/lib/canvas-due";
 import { getClassOutline, getClassWork } from "@/lib/class-content";
 import { testGradePath, testLivePath, testPreviewPath, testResultsPath } from "@/lib/paths";
 import { SHEETS } from "@/lib/reference-sheets/registry";
+import { waits } from "@/lib/library/tests";
+import { getPickedGroups } from "@/lib/library-test-data";
 import { releaseTestResults, removeTest, setTestArchived, setTestPeriodArchived } from "@/lib/test-actions";
 import {
   kindLabel,
@@ -127,17 +130,21 @@ async function AssessmentBuilder({ courseId, testId, tab: tabParam, isNew }: { c
     ]),
   );
   const drafts = new Set(builder.questions.filter((q) => q.status === "draft").map((q) => q.id));
-  const blocker = assignBlocker(items, pools, drafts);
+  // Picked from the library, and not read yet: that comes before anything else here.
+  const unread = started || test.archived ? [] : test.libraryUnread;
+  const toCheck = builder.questions.filter((q) => picked.has(q.id) && waits(q, unread)).length;
+  const blocker = toCheck > 0 ? "Read the questions we picked first. Then you can choose periods and dates here." : assignBlocker(items, pools, drafts);
   const n = questionCount(items);
   const whenItOpens = whenOpen(page.rows, now);
   const supabase = await createClient();
-  const [printing, work, whoData, semester, { data: course }, fixed] = await Promise.all([
+  const [printing, work, whoData, semester, { data: course }, fixed, groups] = await Promise.all([
     getPrintInfo(test.id),
     getOpenWork("test", test.id),
     getWho(courseId, "test", test.id, page.rows.map((r) => r.id)),
     getItemSemester(page.activityId),
     supabase.from("courses").select("answer_feedback, show_questions_after_close").eq("id", courseId).maybeSingle(),
     getFixedChoices(courseId),
+    unread.length > 0 ? getPickedGroups(teacherId, courseId, test.id, unread, items, builder.questions) : null,
   ]);
 
   // Changes kept from a closed browser can have questions and random blocks the saved list doesn't.
@@ -153,7 +160,9 @@ async function AssessmentBuilder({ courseId, testId, tab: tabParam, isNew }: { c
   const assignedCount = builder.periods.length;
   const tab = parseTab(tabParam, assignedCount > 0);
   const statuses: Record<AssessmentTab, TabStatus> = {
-    questions: blocker
+    questions: toCheck > 0
+      ? { tone: "warn", text: `${toCheck} to check` }
+      : blocker
       ? { tone: n === 0 ? "todo" : "warn", text: n === 0 ? "No questions yet" : blocker }
       : { tone: "done", text: `${questionsLabel(n)} · ${pointsLabel(totalPoints(items))}` },
     settings: { tone: "done", text: settingsSummary(settings.timeLimitMinutes, categoryName, page.categories.length > 0, settings.attemptsAllowed) },
@@ -263,7 +272,7 @@ async function AssessmentBuilder({ courseId, testId, tab: tabParam, isNew }: { c
         courseId={courseId}
         testId={test.id}
         breadcrumb={
-          <ClassCrumbs content={content} unitId={placed.unitId} item={{ id: page.activityId, refId: test.id, kind: "test", title: settings.title }} archived={test.archived} here="Assessment" />
+          <ClassCrumbs content={content} unitId={placed.unitId} item={{ id: page.activityId, refId: test.id, kind: "test", title: settings.title }} archived={test.archived} />
         }
         title={settings.title}
         assigned={assignedCount}
@@ -282,9 +291,12 @@ async function AssessmentBuilder({ courseId, testId, tab: tabParam, isNew }: { c
           </>
         }
         primary={primary}
+        assignOff={toCheck > 0 ? "Read the questions first" : undefined}
         above={{ settings: <TestAfterClose fixed={fixed.after_close} courseId={courseId} testId={test.id} title={settings.title} own={page.showAfterClose} course={course?.show_questions_after_close === true} /> }}
         panels={{
-          questions: (
+          questions: groups ? (
+            <PickedQuestions courseId={courseId} testId={test.id} className={content.course.name} items={items} groups={groups} own={n - groups.reduce((sum, g) => sum + g.questions.length, 0)} />
+          ) : (
             <TestQuestions
               courseId={courseId}
               teacherId={user.id}

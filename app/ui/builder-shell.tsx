@@ -77,6 +77,7 @@ export function BuilderShell({
   above,
   more,
   primary,
+  assignOff,
 }: {
   /** For the tab list's name and the test ids ("assessment-name", "practice-name"). */
   kind: "assessment" | "practice" | "video" | "handin";
@@ -109,6 +110,8 @@ export function BuilderShell({
   more: React.ReactNode;
   /** Once assigned: the header's primary slot (null: nothing urgent). A draft always shows Assign…. */
   primary?: React.ReactNode;
+  /** Why a draft's Assign… is off: something else on the page comes first. */
+  assignOff?: string;
 }) {
   const ready = useInBrowser();
   const closed = useClassClosed();
@@ -194,7 +197,7 @@ export function BuilderShell({
                   )}
                   {!archived && !closed && <SeeAsStudent />}
                   {!archived && !closed && assigned === 0 && (
-                    <button type="button" className={primaryButtonClass} onClick={() => go("periods")} data-testid="header-assign">
+                    <button type="button" className={primaryButtonClass} onClick={() => go("periods")} disabled={Boolean(assignOff)} title={assignOff} data-testid="header-assign">
                       Assign…
                     </button>
                   )}

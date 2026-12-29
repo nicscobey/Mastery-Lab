@@ -5,6 +5,7 @@ import { GuidedTour } from "@/app/ui/guided-tour";
 import { DismissItem } from "@/app/ui/home/dismiss";
 import { HomeColumns, HomePanel, RowList, rowLink } from "@/app/ui/home/panels";
 import { StudentClassNews } from "@/app/ui/home/student-class-news";
+import { AttendancePanel, ConductPanel } from "@/app/ui/record/panels";
 import { JoinClassForm } from "@/app/ui/join-class-form";
 import { KindIcon } from "@/app/ui/kind-tag";
 import { LocalTime } from "@/app/ui/local-time";
@@ -21,6 +22,7 @@ import { HOME_LIMITS } from "@/lib/home-items";
 import { classColorHex } from "@/lib/student-home";
 import { getMyScores, getStudentHome, type NewScore } from "@/lib/student-home-data";
 import { getKeepPracticing, getStudentCourses, keepKey, type StudentAssignment, type StudentCourse } from "@/lib/student-pages-data";
+import { getStudentRecord } from "@/lib/student-record-data";
 import { getMyGroups } from "@/lib/my-groups-data";
 import { pickTeamPath } from "@/lib/paths";
 import { createClient } from "@/lib/supabase/server";
@@ -31,7 +33,7 @@ import { isLesson } from "@/lib/lessons/kind";
 // next, then new scores, class news and their classes. Rendered inside the
 // dashboard's <Suspense> boundary.
 export async function StudentHome({ userId, displayName, note, testStudent = false }: { testStudent?: boolean; userId: string; displayName: string; note?: React.ReactNode }) {
-  const [courses, keep, tutorials, scores, dismissals, posts, groups] = await Promise.all([
+  const [courses, keep, tutorials, scores, dismissals, posts, groups, record] = await Promise.all([
     getStudentCourses(userId),
     getKeepPracticing(userId),
     getCompletedTutorials(),
@@ -39,6 +41,7 @@ export async function StudentHome({ userId, displayName, note, testStudent = fal
     getHomeDismissals(),
     getMyClassNews(),
     getMyGroups(),
+    getStudentRecord(userId),
   ]);
   const showing = posts.find((p) => p.showing && !p.seen);
   const [home, files] = await Promise.all([getStudentHome(userId, courses), createClient().then((s) => filesFor(s, showing?.html))]);
@@ -76,6 +79,9 @@ export async function StudentHome({ userId, displayName, note, testStudent = fal
           <>
             <StudentHomeDue data={home} />
             <KeepPracticing items={keep.slice(0, HOME_LIMITS.practice)} />
+            {/* What their observers see about them, so nothing there is a surprise. */}
+            {record && <AttendancePanel record={record} student={null} order={7} />}
+            {record?.conduct && <ConductPanel record={record} student={null} order={8} />}
           </>
         }
         side={

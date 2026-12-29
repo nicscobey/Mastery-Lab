@@ -1,23 +1,26 @@
+import { WayBack } from "@/app/ui/way";
 import { PageTop, PageSkeleton } from "@/app/ui/page-top";
 import type { Metadata } from "next";
-import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense, type ReactNode } from "react";
 import { Card } from "@/app/ui/card";
 import { LocalTime } from "@/app/ui/local-time";
 import { FreePlayResults, Report } from "@/app/ui/labs/titration/lab-report";
+import { ClassStripPlace } from "@/app/ui/class-strip";
+import { ReportStrip } from "@/app/ui/class-strip-for";
 import { requireUser } from "@/lib/auth";
 import { DensityReport } from "@/app/ui/labs/density/density-report";
 import { getDensityAttempt } from "@/lib/density-attempt-actions";
+import { InvestigationAttempt } from "@/app/ui/labs/investigation/investigation-attempt";
+import { LAB_ID as JAR } from "@/lib/labs/investigation/constants";
 import { getLabAttempt } from "@/lib/lab-attempt-actions";
 import { LessonScorePage } from "@/app/ui/lessons/lesson-score";
 import { getLesson } from "@/lib/lessons/catalog";
-import { getLab, labPageHref, MODE_NAMES } from "@/lib/labs/registry";
-import { labActivityPath } from "@/lib/paths";
+import { getLab, MODE_NAMES } from "@/lib/labs/registry";
 import { LAB_VERSION } from "@/lib/labs/titration/constants";
 import { freePlayReport } from "@/lib/labs/titration/report";
 import { recordOf } from "@/lib/labs/titration/saved";
-import { createClient } from "@/lib/supabase/server";
+import { attemptPlace } from "@/lib/labs/attempt-place";
 
 export const metadata: Metadata = {
   title: "Lab report",
@@ -29,30 +32,42 @@ export const metadata: Metadata = {
 // A lesson's is its score page (app/ui/lessons/lesson-score.tsx).
 export default function LabReportPage({ params, searchParams }: PageProps<"/labs/[labId]/attempts/[attemptId]">) {
   return (
-    <Suspense
-      fallback={
-        <main className="mx-auto max-w-6xl px-4 pb-8 sm:px-6 lg:px-10 lg:pb-10">
-          <PageSkeleton />
-        </main>
-      }
-    >
-      {Promise.all([params, searchParams]).then(async ([{ labId, attemptId }, query]) => {
-        const lesson = getLesson(labId);
-        if (!lesson) {
+    <>
+      <Suspense fallback={<ClassStripPlace />}>{params.then(({ attemptId }) => (
+        <ReportStrip attemptId={attemptId} />
+      ))}</Suspense>
+      <Suspense
+        fallback={
+          <main className="mx-auto max-w-6xl px-4 pb-8 sm:px-6 lg:px-10 lg:pb-10">
+            <PageSkeleton />
+          </main>
+        }
+      >
+        {Promise.all([params, searchParams]).then(async ([{ labId, attemptId }, query]) => {
+          const lesson = getLesson(labId);
+          if (labId === JAR) {
+            return (
+              <main className="mx-auto max-w-6xl px-4 pb-8 sm:px-6 lg:px-10 lg:pb-10">
+                <InvestigationAttempt attemptId={attemptId} />
+              </main>
+            );
+          }
+          if (!lesson) {
+            return (
+              <main className="mx-auto max-w-3xl px-4 pb-8 sm:px-6 lg:px-10 lg:pb-10">
+                <AttemptReport labId={labId} attemptId={attemptId} />
+              </main>
+            );
+          }
+          const practiced = typeof query.practiced === "string" ? query.practiced.split(",").filter(Boolean) : [];
           return (
-            <main className="mx-auto max-w-3xl px-4 pb-8 sm:px-6 lg:px-10 lg:pb-10">
-              <AttemptReport labId={labId} attemptId={attemptId} />
+            <main className="mx-auto max-w-6xl px-4 pb-8 sm:px-6 lg:px-10 lg:pb-10">
+              <LessonScorePage lesson={lesson} attemptId={attemptId} practiced={practiced} user={await requireUser()} />
             </main>
           );
-        }
-        const practiced = typeof query.practiced === "string" ? query.practiced.split(",").filter(Boolean) : [];
-        return (
-          <main className="mx-auto max-w-6xl px-4 pb-8 sm:px-6 lg:px-10 lg:pb-10">
-            <LessonScorePage lesson={lesson} attemptId={attemptId} practiced={practiced} user={await requireUser()} />
-          </main>
-        );
-      })}
-    </Suspense>
+        })}
+      </Suspense>
+    </>
   );
 }
 
@@ -87,39 +102,13 @@ async function AttemptReport({ labId, attemptId }: { labId: string; attemptId: s
       );
   }
 
-  // A teacher sees whose attempt it is.
-  const supabase = await createClient({ showTestStudent: true });
-  let studentName: string | null = null;
-  if (attempt.studentId && attempt.studentId !== user.id) {
-    const { data } = await supabase.from("profiles").select("display_name").eq("id", attempt.studentId).maybeSingle();
-    studentName = data?.display_name ?? null;
-  }
-  // Back to where it was assigned: the lab's page in the class (teacher) or
-  // the assigned lab (student). Free work goes back to the lab, or My Classes.
-  const { data: link } = await supabase
-    .from("lab_attempts")
-    .select("assignment_id, lab_assignments(activity_id, class_id, classes(course_id))")
-    .eq("id", attemptId)
-    .maybeSingle();
-  type Placed = {
-    assignment_id: string | null;
-    lab_assignments: { activity_id: string; class_id: string; classes: { course_id: string } | null } | null;
-  };
-  const placed = link as unknown as Placed | null;
-  const where = placed?.lab_assignments;
-  const back = user.isTeacher
-    ? where?.classes
-      ? { href: labActivityPath(where.classes.course_id, where.activity_id, where.class_id), text: lab.name }
-      : { href: "/classes", text: "My Classes" }
-    : { href: labPageHref(lab.id, placed?.assignment_id ?? null), text: lab.name };
+  const { studentName, back } = await attemptPlace(user, lab, attemptId, attempt.studentId);
 
   return (
     <>
       <PageTop>
-        <Link href={back.href} className="text-sm font-medium text-slate-600 hover:text-slate-900" data-testid="report-back">
-          &larr; {back.text}
-        </Link>
-        <h1 className="mt-1 page-title">
+        <WayBack href={back.href} label={back.text} testId="report-back" />
+        <h1 className="page-title">
           {studentName ? `${studentName}: ` : ""}
           {lab.name}
         </h1>

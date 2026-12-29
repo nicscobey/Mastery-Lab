@@ -1,5 +1,6 @@
 "use client";
 
+import { WayBack } from "@/app/ui/way";
 import type { StudentNote } from "@/lib/student-notes";
 import { handInHistory } from "@/lib/grading-together-actions";
 import { gradingNowText, scoreHistory, type ScoreLine, type Together } from "@/lib/grading-together";
@@ -84,6 +85,7 @@ export function Grader({
   courseId,
   activityId,
   resultsHref,
+  className,
   setup,
   first,
   savedComments: initialComments,
@@ -94,6 +96,8 @@ export function Grader({
   courseId: string;
   activityId: string;
   resultsHref: string;
+  /** The class's name. */
+  className: string;
   setup: GraderSetup;
   first: GraderStudent | null;
   savedComments: SavedComment[];
@@ -583,7 +587,7 @@ export function Grader({
   if (list.length === 0 || !work) {
     return (
       <div className="space-y-4 py-10 text-center" data-testid="grader-empty">
-        <TopLinks resultsHref={resultsHref} title={handIn.title} />
+        <TopLinks resultsHref={resultsHref} title={handIn.title} courseId={courseId} className={className} />
         <p className="text-slate-700">No one in {setup.periodLabel} has handed this in yet.</p>
         <Link href={resultsHref} className={secondaryButtonClass}>
           Back to Results
@@ -599,8 +603,8 @@ export function Grader({
   return (
     <div className="flex h-[calc(100dvh-4rem)] min-h-[600px] flex-col" data-testid="grader" data-first-page-ms={timing.first ?? ""} data-switch-ms={timing.switch ?? ""}>
       {/* Top bar */}
-      <div className="bar flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-2">
-        <TopLinks resultsHref={resultsHref} title={handIn.title} />
+      <div className="bar flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-2 sideways:pl-14">
+        <TopLinks resultsHref={resultsHref} title={handIn.title} courseId={courseId} className={className} />
         <div className="flex items-center gap-1" role="group" aria-label="Student">
           <button type="button" className={iconButton} onClick={() => step(-1)} disabled={list.length < 2} aria-label="Previous student (K)" title="Previous student (K)" data-testid="grader-prev">
             ‹
@@ -1093,13 +1097,15 @@ function isTyping(target: EventTarget | null): boolean {
 
 const iconButton = "icon-button text-xl leading-none";
 
-function TopLinks({ resultsHref, title }: { resultsHref: string; title: string }) {
+/** The way back, what's being graded, and its class: this page has no tabs to say it. */
+function TopLinks({ resultsHref, title, courseId, className }: { resultsHref: string; title: string; courseId: string; className: string }) {
   return (
-    <div className="flex min-w-0 items-center gap-2">
-      <Link href={resultsHref} className="text-sm font-semibold whitespace-nowrap" data-testid="grader-back">
-        ← Results
-      </Link>
-      <h1 className="truncate text-lg font-bold">{title}</h1>
+    <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-0.5">
+      <WayBack href={resultsHref} label="Results" testId="grader-back" />
+      <h1 className="truncate text-lg font-bold">Grading {title}</h1>
+      <span className="truncate text-sm" data-testid="grader-class" data-class-id={courseId} data-class-name={className}>
+        {className}
+      </span>
     </div>
   );
 }

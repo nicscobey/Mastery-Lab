@@ -39,7 +39,7 @@ test("golden: a typical run loses exactly its listed mistakes", () => {
   assert.match(lost[0], /^technique −5: Opened the stopcock again before it was time/);
   assert.match(lost[1], /^readings −2: You wrote .* for the trial 1 initial reading/);
   assert.match(lost[2], /^results −2: Overshot the endpoint in trial 2 by 0\.30 mL/);
-  assert.match(lost[3], /^calculations −1: You wrote 0\.09600 M\. Concentration of HCl to 3 significant figures/);
+  assert.match(lost[3], /^calculations −1: You wrote 0\.09640 M\. Concentration of HCl to 3 significant figures/);
   assert.match(lost[4], /^calculations −2\.5: "If you.d overshot.*": you chose "Too low"/);
   assert.equal(score!.total, 87.5);
   assert.deepEqual(
@@ -59,7 +59,7 @@ test("golden: free play has no score, and its report has every trial", () => {
   const report = freePlayReport(record);
   assert.deepEqual(report.trials.map((r) => r.trial), [1, 2, 3]);
   assert.ok(report.trials[0].overshootML! >= 1, "the rough trial went well past");
-  assert.equal(report.trials[1].overshootML! < 0.05, true);
+  assert.equal(report.trials[1].overshootML, 0.05, "the first pink drop");
   assert.equal(report.spreadML, 0.05, "one extra drop in the second careful trial");
   assert.equal(Math.abs(report.equivalenceML - t.equivalenceML) < 1e-9, true);
 });

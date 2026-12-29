@@ -1,10 +1,10 @@
+import { WayBack } from "@/app/ui/way";
 import type { Metadata } from "next";
-import Link from "next/link";
 import { Suspense } from "react";
 import { YearMenu } from "@/app/ui/admin-meets";
 import { NewClassesTable } from "@/app/ui/admin-new-classes";
 import { requireAdmin } from "@/app/ui/admin-top";
-import { PageSkeleton, PageTop, backLinkClass } from "@/app/ui/page-top";
+import { PageSkeleton, PageTop } from "@/app/ui/page-top";
 import { normalizeSchoolYear } from "@/lib/school-year";
 import { meetsValue, yearAfter, yearLabel } from "@/lib/school-years";
 import { getPlannedClasses, getSchoolYears, getTeachers } from "@/lib/school-years-data";
@@ -32,9 +32,7 @@ async function NewClasses({ asked }: { asked: string | null }) {
   return (
     <>
       <PageTop>
-        <Link href={`/admin/classes?year=${found.year}`} className={backLinkClass}>
-          ← Classes
-        </Link>
+        <WayBack href={`/admin/classes?year=${found.year}`} label="Classes" />
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h1 className="page-title">New classes</h1>
           <YearMenu years={choices.map((y) => [y.year, yearLabel(y, current)])} year={found.year} path="/admin/classes/new" />

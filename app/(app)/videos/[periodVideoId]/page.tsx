@@ -1,6 +1,7 @@
+import { ItemStrip } from "@/app/ui/class-strip-for";
+import { ClassStripPlace } from "@/app/ui/class-strip";
 import { PageSkeleton } from "@/app/ui/page-top";
 import type { Metadata } from "next";
-import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { Suspense } from "react";
 import { LinkedResourceLine } from "@/app/ui/linked-resources";
@@ -23,9 +24,14 @@ export const metadata: Metadata = {
 
 export default function StudentVideoPage({ params }: PageProps<"/videos/[periodVideoId]">) {
   return (
-    <main className="mx-auto max-w-6xl px-4 pb-8 sm:px-6 lg:px-10 lg:pb-10">
-      <Suspense fallback={<PageSkeleton />}>{params.then(({ periodVideoId }) => <Video periodVideoId={periodVideoId} />)}</Suspense>
-    </main>
+    <>
+      <Suspense fallback={<ClassStripPlace />}>{params.then(({ periodVideoId }) => (
+        <ItemStrip kind="video" id={periodVideoId} />
+      ))}</Suspense>
+      <main className="mx-auto max-w-6xl px-4 pb-8 sm:px-6 lg:px-10 lg:pb-10">
+        <Suspense fallback={<PageSkeleton />}>{params.then(({ periodVideoId }) => <Video periodVideoId={periodVideoId} />)}</Suspense>
+      </main>
+    </>
   );
 }
 
@@ -42,14 +48,7 @@ async function Video({ periodVideoId }: { periodVideoId: string }) {
   return (
     <div className="space-y-4">
       <StudentVideo
-        back={
-          <nav aria-label="Breadcrumb" className="flex flex-wrap gap-x-4 text-sm text-slate-600">
-            <Link href="/" className="font-medium hover:text-slate-900">
-              Home
-            </Link>
-            <UnitBackLink here={{ kind: "video", id: periodVideoId }} />
-          </nav>
-        }
+        back={<UnitBackLink here={{ kind: "video", id: periodVideoId }} />}
         video={video} ended={(await endedClassOf({ kind: "video", id: periodVideoId })) !== null} questions={video.source === "drive" ? null : await getMyVideoQuestions(periodVideoId)} now={new Date().getTime()} />
       <LinkedResourceLine
         kind="video"

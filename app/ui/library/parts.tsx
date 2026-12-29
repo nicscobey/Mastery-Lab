@@ -8,9 +8,9 @@ import type { LibraryClass } from "@/lib/library/place";
 import { labActivityPath, practicePath, testPath } from "@/lib/paths";
 import { subjectLabel } from "@/lib/school-year";
 
-/** A check is a quiz once it's in a class. */
+/** A check is a quiz, and a test draft a test, once it's in a class. */
 export const iconOf = (kind: LibraryKind) => (kind === "check" ? "test" : kind);
-const pathOf = (kind: LibraryKind) => (kind === "practice" ? practicePath : kind === "check" ? (courseId: string, id: string) => testPath(courseId, id) : labActivityPath);
+const pathOf = (kind: LibraryKind) => (kind === "practice" ? practicePath : kind === "check" || kind === "test" ? (courseId: string, id: string) => testPath(courseId, id) : labActivityPath);
 
 /** "Lab · about 40 min · Chemistry, Stoichiometry", and "Preview only" when it can't be added yet. */
 export function KindLine({ item, place = true }: { item: LibraryItem; place?: boolean }) {
@@ -19,8 +19,8 @@ export function KindLine({ item, place = true }: { item: LibraryItem; place?: bo
       <span className="flex min-w-0 items-center gap-2">
         <KindIcon kind={iconOf(item.kind)} className="size-4" />
         <span>
-          {KINDS[item.kind].one} · {item.kind === "practice" ? practiceSize(item.skills) : item.kind === "check" ? `${item.questions} questions` : `about ${item.minutes} min`}
-          {item.kind === "lesson" && item.goesWith && ` · comes with practice${item.check ? " and a check" : ""}`}
+          {KINDS[item.kind].one} · {item.kind === "practice" ? practiceSize(item.skills) : item.kind === "check" || item.kind === "test" ? `${item.questions} questions` : `about ${item.minutes} min`}
+          {item.kind === "lesson" && item.goesWith && ` · comes with practice${item.check ? ", and you can add a check" : ""}`}
           {place && ` · ${subjectLabel(item.subject)}, ${item.group}`}
         </span>
       </span>

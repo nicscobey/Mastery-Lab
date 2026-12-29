@@ -45,11 +45,12 @@ export type StudentHomeData = {
   feed: { on: boolean; createdAt: string | null; lastFetchedAt: string | null };
 };
 
-/** Practice is finished when every skill is Proficient (or it closed at 100%); a lab once handed in. */
+/** Practice is finished when every skill is Proficient (or it reached 100% by its due time, or closed at 100%); a lab once handed in. */
 export function homeworkFinished(a: StudentAssignment): boolean {
   if (a.excused) return true;
   if (a.kind === "lab" || a.kind === "video" || a.kind === "handin") return a.state === "done";
   if (a.skillsTotal > 0 && a.skillsProficient >= a.skillsTotal) return true;
+  if (a.fullCredit) return true;
   return a.finalized && a.gradePct !== null && a.gradePct >= 100;
 }
 

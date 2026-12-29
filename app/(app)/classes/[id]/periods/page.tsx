@@ -1,3 +1,4 @@
+import { WayBack } from "@/app/ui/way";
 import { PageTop } from "@/app/ui/page-top";
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -13,7 +14,7 @@ import { archivePeriod, reopenPeriod } from "@/lib/class-actions";
 import { getClassYears } from "@/lib/class-copy-data";
 import { getClassFrame, type ClassPeriod } from "@/lib/class-content";
 import { askWho } from "@/lib/my-classes";
-import { classPath, classStudentsPath } from "@/lib/paths";
+import { classStudentsPath } from "@/lib/paths";
 
 export const metadata: Metadata = {
   title: "Manage periods",
@@ -40,17 +41,7 @@ async function ManagePeriods({ courseId }: { courseId: string }) {
   return (
     <div className="space-y-6">
       <PageTop>
-        <nav aria-label="Breadcrumb" className="text-sm text-slate-500">
-          <Link href={classPath(courseId)} className="font-medium text-slate-600 hover:text-slate-900">
-            {content.course.name}
-          </Link>
-          {" / "}
-          <Link href={classStudentsPath(courseId)} className="font-medium text-slate-600 hover:text-slate-900">
-            Students
-          </Link>
-          {" / "}
-          <span className="text-slate-700">Manage periods</span>
-        </nav>
+        <WayBack href={classStudentsPath(courseId)} label="Students" />
         <h1 className="page-title">Manage periods</h1>
       </PageTop>
 

@@ -19,6 +19,15 @@ import type { PaperQuestion } from "@/lib/test-sitting";
 export type Answer = { choice: string | null; typed: TypedAnswer | null; flagged: boolean; ticks?: string[] | null; fills?: string[] | null; /** A question the teacher grades, or one with things to place. */ given?: Given | PlacedGiven | null };
 export const filledIn = (a: Answer | undefined) => (a?.fills ?? []).some((b) => b.trim() !== "");
 
+/** Its place is kept while there's nothing to clear, so answering never moves what's below it. */
+function ClearAnswer({ on, disabled, onClear }: { on: boolean; disabled: boolean; onClear: () => void }) {
+  return (
+    <button type="button" disabled={disabled} onClick={onClear} className={`mt-2 block min-h-9 text-sm font-semibold text-brand-700 underline ${on ? "" : "invisible"}`}>
+      Clear answer
+    </button>
+  );
+}
+
 /** What a file answer needs from the sitting. */
 export type SittingFiles = { /** Null in a preview. */ attemptId: string | null; onPick: () => void; onBusy: (questionId: string, busy: boolean) => void };
 
@@ -82,16 +91,7 @@ export function QuestionCard({
             disabled={disabled}
             testId={`test-blanks-${number}`}
           />
-          {filledIn(answer) && (
-            <button
-              type="button"
-              disabled={disabled}
-              onClick={() => onChange({ ...answer, fills: (q.blanks ?? []).map(() => "") })}
-              className="mt-2 min-h-9 text-sm font-semibold text-brand-700 underline"
-            >
-              Clear answer
-            </button>
-          )}
+          <ClearAnswer on={filledIn(answer)} disabled={disabled} onClear={() => onChange({ ...answer, fills: (q.blanks ?? []).map(() => "") })} />
         </div>
       ) : (
       <div className="mt-2 text-lg">
@@ -123,11 +123,7 @@ export function QuestionCard({
       ) : isPlaced(q.answer_type) ? (
         <>
           <PlacedAnswer type={q.answer_type} ask={q.ask as PlacedAsk} given={(answer.given as PlacedGiven | null | undefined) ?? null} onChange={(given) => onChange({ ...answer, given })} disabled={disabled} pictures={q.pictures} />
-          {answer.given && (
-            <button type="button" disabled={disabled} onClick={() => onChange({ ...answer, given: null })} className="mt-2 min-h-9 text-sm font-semibold text-brand-700 underline">
-              Clear answer
-            </button>
-          )}
+          <ClearAnswer on={Boolean(answer.given)} disabled={disabled} onClear={() => onChange({ ...answer, given: null })} />
         </>
       ) : q.answer_type === "number" ? (
         <div className="mt-3">
@@ -137,16 +133,7 @@ export function QuestionCard({
             asksUnit={Boolean(q.asks_unit)}
             disabled={disabled}
           />
-          {answer.typed && (answer.typed.number || answer.typed.exponent || answer.typed.unit) && (
-            <button
-              type="button"
-              disabled={disabled}
-              onClick={() => onChange({ ...answer, typed: EMPTY_ANSWER })}
-              className="mt-2 min-h-9 text-sm font-semibold text-brand-700 underline"
-            >
-              Clear answer
-            </button>
-          )}
+          <ClearAnswer on={Boolean(answer.typed && (answer.typed.number || answer.typed.exponent || answer.typed.unit))} disabled={disabled} onClear={() => onChange({ ...answer, typed: EMPTY_ANSWER })} />
         </div>
       ) : (
       <>
@@ -195,16 +182,7 @@ export function QuestionCard({
           );
         })}
       </fieldset>
-      {(answer.choice || (answer.ticks?.length ?? 0) > 0) && (
-        <button
-          type="button"
-          disabled={disabled}
-          onClick={() => onChange({ ...answer, choice: null, ticks: answer.ticks ? [] : answer.ticks })}
-          className="mt-2 min-h-9 text-sm font-semibold text-brand-700 underline"
-        >
-          Clear answer
-        </button>
-      )}
+      <ClearAnswer on={Boolean(answer.choice) || (answer.ticks?.length ?? 0) > 0} disabled={disabled} onClear={() => onChange({ ...answer, choice: null, ticks: answer.ticks ? [] : answer.ticks })} />
       </>
       )}
     </li>

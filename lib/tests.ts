@@ -33,6 +33,8 @@ export type BuilderQuestion = {
   passage?: string | null;
   /** Its shared passage (K5): a random block draws a passage's questions together. */
   passageId?: string | null;
+  /** Which of the library's held-back questions it's a copy of (lib/library/tests.ts pickedFor). */
+  libraryKey?: string | null;
 };
 
 export type BuilderSkill = {
@@ -93,6 +95,8 @@ export type TestBuilder = {
     archived: boolean;
     /** The hidden skill: "Only on this assessment". */
     ownSkillId: string;
+    /** The library's tests whose questions wait here for the teacher to read them. */
+    libraryUnread: string[];
   };
   placed: ClassTest;
   items: BuilderItem[];
@@ -108,7 +112,7 @@ export type TestBuilder = {
   periods: TestPeriod[];
 };
 
-type QuestionRow = { id: string; objective_id: string; prompt: string; answer_type: string; status: string; passage_id: string | null };
+type QuestionRow = { id: string; objective_id: string; prompt: string; answer_type: string; status: string; passage_id: string | null; library_key: string | null };
 
 /** An assessment with everything kept on it, in one read: its items and their questions, its periods, access code and print sets. */
 export const readAssessment = cache(async (testId: string) => {
@@ -120,7 +124,7 @@ export const readAssessment = cache(async (testId: string) => {
     .select(
       `id, title, kind, instructions, instructions_html, status, time_limit_minutes, shuffle_questions, shuffle_choices, attempt_counts, archived_at,
        test_only_objective_id, paper_upload_minutes, one_at_a_time, allow_back, calculator, reference_sheet_ids, results_release, show_answers,
-       practice_missed, points_back, points_back_days, code_lock_after, attempts_allowed, attempt_wait, show_questions_after_close, updated_at,
+       practice_missed, points_back, points_back_days, code_lock_after, attempts_allowed, attempt_wait, show_questions_after_close, updated_at, library_unread,
        items:assessment_items(kind, question_id, objective_id, draw_count, points, question:questions(${QUESTION_COLUMNS})),
        periods:assessment_assignments(id, class_id, opens_at, closes_at, graded, reference_sheet_ids, results_release, show_answers, results_released_at,
          results_hidden_at, archived_at, due_at, grade_locks_at, after_lock, due_day, due_rule, calculator),
@@ -208,6 +212,7 @@ export async function getTestBuilder(content: ClassOutline, testId: string): Pro
       paperUploadMinutes: (test.paper_upload_minutes as number | null) ?? null,
       archived: test.archived_at !== null,
       ownSkillId,
+      libraryUnread: (test.library_unread ?? []) as string[],
     },
     placed,
     items: test.items.map((i) =>

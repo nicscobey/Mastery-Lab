@@ -44,9 +44,15 @@ teacher there.
 **The rule for new work.** A class has a school (`courses.school_id`), and everything in a
 class follows it. A new function that answers for "the school" starts from
 `private.my_school()`, never from every row. A new table that's about a school, and not about
-a class, has a `school_id`. `supabase/tests/schools.test.mjs` calls every function with the
+a class, has a `school_id`. `supabase/tests/schools-isolation*.test.mjs` calls every function with the
 ids of another school and fails if one answers, changes something, or says it exists. A new
 function is in that test by itself.
+
+Attendance and conduct: a class's records follow the class's school, and a conduct report from
+outside class says its school (`conduct_reports.school_id`; it must be given for a student at two
+schools). What comes in from Blackbaud has to fill it. An observer sees neither for a school that's
+turned off or has observers off; the student still sees theirs. Only the office of a school the student
+is at can say who an observer is to them. For a student at two schools, the newest answer counts at both.
 
 ## 4. A school's look
 

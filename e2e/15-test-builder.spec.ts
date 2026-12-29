@@ -78,7 +78,7 @@ test.describe("teacher", () => {
     await expect(page.getByTestId("save-status")).toContainText("✓ Saved automatically");
     await expect(page.getByTestId("save-status")).toContainText("Students can’t see this draft");
     await expect(page.getByTestId("assessment-status")).toHaveText("Draft");
-    await expect(page.getByTestId("assessment-header").getByText("Chemistry", { exact: false })).toBeVisible();
+    await expect(page.getByTestId("class-strip")).toContainText("Chemistry");
     await expect(unitChosen(page)).toHaveText("Unit 2: Moles");
     await expect(page.getByRole("button", { name: "Publish" })).toHaveCount(0);
     await expect(page.getByText(/^(Quiz|Test)$/)).toHaveCount(0);

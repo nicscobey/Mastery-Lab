@@ -5,12 +5,14 @@ import { Suspense } from "react";
 import { FirstVersionLoader } from "@/app/ui/labs/first-version-loader";
 import { LessonPlayer, type LessonRun } from "@/app/ui/lessons/lesson-player";
 import { DensityLoader } from "@/app/ui/labs/density/density-loader";
+import { InvestigationLoader } from "@/app/ui/labs/investigation/investigation-loader";
 import { TitrationLoader } from "@/app/ui/labs/titration/titration-loader";
 import { labAccess, type LabAccess } from "@/lib/labs/access";
-import { isAssigned } from "@/lib/labs/assigned";
+import { requireUser } from "@/lib/auth";
+import { isAssigned, isOwnAttempt } from "@/lib/labs/assigned";
 import { isFirstVersion } from "@/lib/labs/first-versions";
-import { isUuid } from "@/lib/classes";
 import { getLesson } from "@/lib/lessons/catalog";
+import { LAB_ID as JAR } from "@/lib/labs/investigation/constants";
 import { getLab, labPageHref } from "@/lib/labs/registry";
 
 export async function generateMetadata({ params }: PageProps<"/labs/[labId]/lab">): Promise<Metadata> {
@@ -44,6 +46,16 @@ export default function LabRunPage({ params, searchParams }: PageProps<"/labs/[l
                   <h1 className="page-title">{lab.name}</h1>
                 </PageTop>
                 <DensityLoader access={access} />
+              </>
+            );
+          }
+          if (labId === JAR && lab) {
+            return (
+              <>
+                <PageTop className="mb-4 py-3">
+                  <h1 className="page-title">{lab.name}</h1>
+                </PageTop>
+                <InvestigationLoader access={access} />
               </>
             );
           }
@@ -83,7 +95,10 @@ async function lessonRun(lessonId: string, query: Record<string, string | string
   const one = (name: string) => (typeof query[name] === "string" ? query[name] : null);
   const assignment = one("assignment");
   const attempt = one("attempt");
-  if (attempt && isUuid(attempt)) {
+  if (attempt) {
+    const user = await requireUser();
+    // Theirs, at this lesson: a made-up one doesn't open it.
+    if (!(await isOwnAttempt(lessonId, attempt, user.id))) redirect(labPageHref(lessonId, null));
     const practice = one("practice");
     return practice ? { kind: "practice", skill: practice, attemptId: attempt, practiced: one("practiced") ?? "" } : { kind: "explain", attemptId: attempt };
   }

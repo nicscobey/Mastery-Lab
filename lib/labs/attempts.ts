@@ -4,6 +4,8 @@ import { trialVolumeML, type TrialData } from "@/lib/labs/titration/attempt";
 import { progressOf, type Progress } from "@/lib/labs/titration/progress";
 import { parseResumeState } from "@/lib/labs/titration/saved";
 import { densityProgressOf } from "@/lib/labs/density/progress";
+import { LAB_ID as JAR } from "@/lib/labs/investigation/constants";
+import { investigationProgress } from "@/lib/labs/investigation/progress";
 import { isLesson } from "@/lib/lessons/catalog";
 import { lessonProgress } from "@/lib/lessons/progress";
 import type { LabMode } from "@/lib/labs/registry";
@@ -87,6 +89,8 @@ async function toRows(supabase: Awaited<ReturnType<typeof createClient>>, raw: R
       ? lessonProgress(r.lab_id, r.resume_state)
       : r.lab_id === "density"
         ? densityProgressOf(r.mode, r.trials)
+        : r.lab_id === JAR
+        ? investigationProgress(r.trials)
         : progressOf(r.mode, parseResumeState(r.resume_state), finishedTrials(r.trials)),
     score: scores.get(r.id) ?? null,
     assignmentId: r.assignment_id,

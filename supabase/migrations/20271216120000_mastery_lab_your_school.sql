@@ -2166,11 +2166,304 @@ begin
 end;
 $$;
 
+-- 4. Attendance, conduct, and who an observer is ----------------------------------------
+
+-- A report from outside class doesn't say whose it is, so it says its school.
+alter table public.conduct_reports add column school_id uuid references public.schools (id) on delete restrict;
+update public.conduct_reports r set school_id = coalesce(
+  (select co.school_id from public.classes c join public.courses co on co.id = c.course_id where c.id = r.class_id), (select s.id from public.schools s));
+alter table public.conduct_reports alter column school_id set not null;
+create index conduct_reports_school_idx on public.conduct_reports (school_id);
+
+create function private.tg_conduct_school()
+returns trigger
+language plpgsql
+set search_path = ''
+as $$
+begin
+  if new.class_id is not null then
+    new.school_id := (select co.school_id from public.classes c join public.courses co on co.id = c.course_id where c.id = new.class_id);
+  elsif new.school_id is null then
+    -- The student's, when they're at one.
+    new.school_id := (select case when count(*) = 1 then (array_agg(m.school_id))[1] end from public.school_members m where m.user_id = new.student_id);
+  end if;
+  return new;
+end;
+$$;
+create trigger a_fill_school before insert or update of class_id, school_id on public.conduct_reports
+  for each row execute function private.tg_conduct_school();
+
+create or replace function private.record_reader(p_student_id uuid)
+returns text
+language sql
+stable
+set search_path = ''
+as $$
+  select case
+    when p_student_id is null or (select auth.uid()) is null then null
+    when p_student_id = (select auth.uid()) then case when private.user_has_role(p_student_id, 'student') then 'student' end
+    when private.user_has_role((select auth.uid()), 'parent') then
+      (select case when l.relation = 'guardian' then 'guardian' else 'tutor' end
+         from private.open_parent_links l where l.parent_id = (select auth.uid()) and l.student_id = p_student_id)
+  end;
+$$;
+
+-- Not a school that's turned off, nor, for an observer, one with observers off.
+create or replace function private.record_classes(p_student_id uuid)
+returns table (class_id uuid, course_id uuid, course text, period text, teacher text)
+language sql
+stable
+set search_path = ''
+as $$
+  select c.id, co.id, co.name, coalesce(c.section, ''), tp.display_name
+    from public.class_enrollments ce
+    join public.classes c on c.id = ce.class_id and c.archived_at is null
+    join public.courses co on co.id = c.course_id and co.archived_at is null and co.closed_at is null
+                          and co.school_year = private.current_school_year()
+    join public.schools s on s.id = co.school_id and s.off_at is null
+                         and (s.observers_on or (select auth.uid()) is null or p_student_id = (select auth.uid()))
+    left join public.profiles tp on tp.id = private.main_teacher(c.course_id)
+   where ce.student_id = p_student_id and ce.status = 'active';
+$$;
+
+create or replace function public.student_record(p_student_id uuid)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+declare
+  v_uid     uuid := private.require_user();
+  v_reader  text := private.record_reader(p_student_id);
+  v_all     boolean := coalesce(v_reader in ('student', 'guardian'), false);
+  v_rec     public.student_records;
+  v_days    record;
+  v_through date;
+  v_out     jsonb;
+begin
+  if v_reader is null then
+    return null;
+  end if;
+  select r.* into v_rec from public.student_records r where r.student_id = p_student_id;
+  if v_rec.student_id is null then
+    return null;
+  end if;
+  select d.* into v_days from private.record_days(p_student_id) d;
+  -- Never today. Made-up records have no last day of their own.
+  v_through := case when v_rec.source = 'made_up' then v_days.today - 1 else least(v_rec.through, v_days.today - 1) end;
+
+  v_out := jsonb_build_object(
+    'reader', v_reader, 'source', v_rec.source, 'today', v_days.today,
+    'week_from', date_trunc('week', v_days.today::timestamp)::date, 'starts_on', v_days.starts_on, 'span', v_days.span,
+    'through', v_through, 'updated_at', v_rec.updated_at, 'failed', coalesce(v_rec.failed_at > v_rec.updated_at, false),
+    'classes', coalesce((select jsonb_agg(to_jsonb(c) order by c.course, c.period, c.class_id) from private.record_classes(p_student_id) c), '[]'::jsonb),
+    'attendance', coalesce((
+      select jsonb_agg(jsonb_build_object('id', a.id, 'class_id', a.class_id, 'on', a.on_date, 'kind', a.kind, 'excused', a.excused)
+                       || case when v_all then jsonb_build_object('reason', a.reason, 'place', a.place) else '{}'::jsonb end
+                       order by a.on_date desc, c.period, a.kind, a.id)
+        from public.attendance_records a
+        join private.record_classes(p_student_id) c on c.class_id = a.class_id
+       where a.student_id = p_student_id and a.on_date between v_days.starts_on and v_through), '[]'::jsonb));
+
+  if v_all then
+    v_out := v_out || jsonb_build_object('conduct', coalesce((
+      select jsonb_agg(jsonb_build_object('id', r.id, 'class_id', r.class_id, 'on', r.on_date, 'title', r.title,
+                                          'description', r.description, 'consequence', r.consequence)
+                       order by r.on_date desc, r.id)
+        from public.conduct_reports r
+       where r.student_id = p_student_id and r.home_contacted_at <= now()
+         and r.school_id in (select s.id from public.schools s where s.off_at is null and (s.observers_on or v_reader = 'student'))
+         and r.on_date between v_days.starts_on and v_days.today
+         and (r.class_id is null or r.class_id in (select c.class_id from private.record_classes(p_student_id) c))), '[]'::jsonb));
+  end if;
+  return v_out;
+end;
+$$;
+
+-- Only a school the student is at can say who an observer is to them: another
+-- one's invitation, even with that student's email on it, changes nothing.
+create or replace function private.settle_relation(p_parent_id uuid, p_student_id uuid)
+returns text
+language plpgsql
+volatile
+set search_path = ''
+as $$
+declare
+  v_relation text;
+  v_at       timestamptz;
+begin
+  -- Waits for an answer being changed right now (set_invited_relation).
+  perform 1 from public.observer_invitation_students x
+     join public.observer_invitations i on i.id = x.invitation_id
+    where i.accepted_by = p_parent_id and private.at_school(p_student_id, i.school_id) and private.line_is_about(x.student_id, x.student_email, p_student_id)
+    order by x.id for share of x;
+  select a.relation, a.said_at into v_relation, v_at from (
+    select o.relation, o.said_at from public.observer_answers o where o.parent_id = p_parent_id and o.student_id = p_student_id
+    union all
+    select x.relation, x.relation_at
+      from public.observer_invitation_students x
+      join public.observer_invitations i on i.id = x.invitation_id
+     where i.accepted_by = p_parent_id and private.at_school(p_student_id, i.school_id) and x.relation is not null and (x.removed_at is null or x.relation = 'tutor')
+       and private.line_is_about(x.student_id, x.student_email, p_student_id)) a
+   order by a.said_at desc, a.relation desc limit 1;
+  if v_relation is not null then
+    insert into public.observer_answers (parent_id, student_id, relation, said_at) values (p_parent_id, p_student_id, v_relation, v_at)
+    on conflict (parent_id, student_id) do update set relation = excluded.relation, said_at = excluded.said_at;
+  end if;
+  return v_relation;
+end;
+$$;
+
+create or replace function public.invite_observers(p_rows jsonb)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_out      jsonb;
+  v_n        integer;
+  v_row      jsonb;
+  v_made     jsonb;
+  v_students uuid[];
+  v_waiting  text[];
+  v_email    text;
+  v_who      uuid;
+begin
+  perform private.require_office();
+  if p_rows is null or jsonb_typeof(p_rows) <> 'array'
+     or exists (select 1 from jsonb_array_elements(p_rows) x where coalesce(x ->> 'relation', '') not in ('guardian', 'tutor')) then
+    raise exception 'mastery_lab: say who each observer is to the student' using errcode = '22023';
+  end if;
+  v_out := public.make_observer_invitations(p_rows);
+
+  for v_n in 0 .. jsonb_array_length(p_rows) - 1 loop
+    v_row := p_rows -> v_n;
+    v_made := v_out -> v_n;
+    v_email := nullif(lower(btrim(coalesce(v_row ->> 'email', ''))), '');
+    select coalesce(array_agg(x::uuid), '{}') into v_students from jsonb_array_elements_text(coalesce(v_row -> 'students', '[]'::jsonb)) x;
+    select coalesce(array_agg(lower(btrim(x))), '{}') into v_waiting from jsonb_array_elements_text(coalesce(v_row -> 'waiting', '[]'::jsonb)) x;
+    if v_made ->> 'status' = 'invited' then
+      -- Kept, with its day, from the invitation this one took over from.
+      update public.observer_invitation_students x set relation = o.relation, relation_at = o.relation_at
+        from (select distinct on (y.id) y.id, z.relation, z.relation_at
+                from public.observer_invitation_students y
+                join public.observer_invitations i on i.email = v_email and i.school_id = private.my_school() and i.canceled_at = now() and i.id <> y.invitation_id
+                join public.observer_invitation_students z on z.invitation_id = i.id and z.removed_at is null and z.relation is not null
+                                                          and (z.student_id = y.student_id or z.student_email = y.student_email)
+               where y.invitation_id = (v_made ->> 'id')::uuid
+               order by y.id, z.relation_at desc, z.relation desc) o
+       where x.id = o.id;
+      update public.observer_invitation_students x set relation = v_row ->> 'relation', relation_at = now()
+       where x.invitation_id = (v_made ->> 'id')::uuid and private.is_one_of(x.student_id, x.student_email, v_students, v_waiting);
+    else
+      -- They have an account already.
+      v_who := private.user_of_email(v_email);
+      perform private.lock_user(v_who);
+      update public.observer_invitation_students x set relation = v_row ->> 'relation', relation_at = now()
+        from public.observer_invitations i
+       where i.id = x.invitation_id and i.accepted_by = v_who and i.school_id = private.my_school() and private.is_one_of(x.student_id, x.student_email, v_students, v_waiting)
+         and not coalesce(x.relation = 'tutor' and x.relation_at = now(), false);
+      perform private.say_relation(v_who, l.student_id, v_row ->> 'relation')
+         from public.parent_links l where l.parent_id = v_who and private.at_school(l.student_id, private.my_school()) and private.is_one_of(l.student_id, null, v_students, v_waiting);
+    end if;
+  end loop;
+  return v_out;
+end;
+$$;
+
+create or replace function public.set_observer_relation(p_observer_id uuid, p_student_id uuid, p_relation text)
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  perform private.require_office();
+  if p_relation is null or p_relation not in ('guardian', 'tutor') then
+    raise exception 'mastery_lab: say who each observer is to the student' using errcode = '22023';
+  end if;
+  if p_observer_id is null or p_student_id is null then
+    perform private.deny();
+  end if;
+  perform private.lock_user(p_observer_id);
+  if not private.at_school(p_student_id, private.my_school())
+     or not exists (select 1 from public.parent_links l where l.parent_id = p_observer_id and l.student_id = p_student_id) then
+    perform private.deny();
+  end if;
+  perform private.say_relation(p_observer_id, p_student_id, p_relation);
+end;
+$$;
+
+create or replace function public.set_invited_relation(p_line_id uuid, p_relation text)
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_line public.observer_invitation_students;
+  v_inv  public.observer_invitations;
+begin
+  perform private.require_office();
+  if p_relation is null or p_relation not in ('guardian', 'tutor') then
+    raise exception 'mastery_lab: say who each observer is to the student' using errcode = '22023';
+  end if;
+  -- The invitation first, as joining does, so one waits for the other.
+  select i.* into v_inv from public.observer_invitations i
+   where i.school_id = private.my_school()
+     and i.id = (select x.invitation_id from public.observer_invitation_students x where x.id = p_line_id) for update;
+  if v_inv.id is null then
+    perform private.deny();
+  end if;
+  if v_inv.canceled_at is not null then
+    raise exception 'mastery_lab: that invitation was used or taken off the list' using errcode = 'P0002';
+  end if;
+  update public.observer_invitation_students x set relation = p_relation, relation_at = now() where x.id = p_line_id returning x.* into v_line;
+  if v_line.id is null then
+    perform private.deny();
+  end if;
+  -- The same student on it twice, by account and by school email.
+  update public.observer_invitation_students x set relation = p_relation, relation_at = now()
+   where x.invitation_id = v_inv.id and x.id <> v_line.id
+     and case when v_line.student_id is not null then private.line_is_about(x.student_id, x.student_email, v_line.student_id)
+              else private.line_is_about(null, v_line.student_email, x.student_id) end;
+  if v_inv.accepted_by is not null then
+    perform private.say_relation(l.parent_id, l.student_id, p_relation)
+       from public.parent_links l
+      where l.parent_id = v_inv.accepted_by and private.at_school(l.student_id, private.my_school()) and private.line_is_about(v_line.student_id, v_line.student_email, l.student_id);
+  end if;
+end;
+$$;
+
+create or replace function public.office_observer_relations()
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+begin
+  perform private.require_office();
+  return jsonb_build_object(
+    'links', coalesce((select jsonb_object_agg(p.parent_id, p.r)
+                         from (select l.parent_id, jsonb_object_agg(l.student_id, l.relation) as r
+                                 from public.parent_links l where l.relation is not null and private.at_school(l.student_id, private.my_school())
+                                  and private.at_school(l.parent_id, private.my_school()) group by l.parent_id) p), '{}'::jsonb),
+    'lines', coalesce((select jsonb_object_agg(x.id, x.relation)
+                         from public.observer_invitation_students x join public.observer_invitations i on i.id = x.invitation_id
+                        where i.school_id = private.my_school() and x.relation is not null and x.removed_at is null and i.canceled_at is null
+                          and (i.accepted_at is null or x.student_email is not null)), '{}'::jsonb));
+end;
+$$;
+
 -- Who may call what ---------------------------------------------------------------------
 
 revoke all on function
   private.school_look(uuid),
   private.observed_schools(uuid),
+  private.tg_conduct_school(),
   public.my_schools(),
   public.choose_school(uuid),
   public.schools_waiting(),

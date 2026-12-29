@@ -1,10 +1,10 @@
 import { CLOSABLE, termName, type Term } from "@/lib/semesters";
-import { PageTabs, PagePicker } from "@/app/ui/page-tabs";
 import { PageTop } from "@/app/ui/page-top";
+import { WayBack } from "@/app/ui/way";
 import Link from "next/link";
 import { FullScreenNote, StartIfAble } from "@/app/ui/full-screen-need";
 import { KindTag } from "@/app/ui/kind-tag";
-import { classGradesPath, classPath, classSyllabusPath, classWorkPath, studentResourcePath } from "@/lib/paths";
+import { classWorkPath, studentResourcePath } from "@/lib/paths";
 import { extraCreditText } from "@/lib/star-extra-credit";
 import type { MyExtraCredit } from "@/lib/star-extra-credit-data";
 import { Card } from "@/app/ui/card";
@@ -28,38 +28,34 @@ import { isLesson, labWord, shownKind } from "@/lib/lessons/kind";
 // A student's class page and its tabs ("Student — Class page" and "Student —
 // My skills", docs/redesign-phase-6-plan.md §2, §3).
 
+const NAMES = { overview: "Overview", work: "Unit work", skills: "My skills", grades: "Grades", syllabus: "Syllabus" };
+
+/** The top of a class's own pages: the page's name. The class's name and tabs are above it (class-strip.tsx). */
 export function StudentClassHeader({
   course,
   tab,
   aside,
 }: {
   course: StudentCourse;
-  tab: "overview" | "work" | "skills" | "grades" | "syllabus";
-  /** At the right of the class's name. */
+  tab: keyof typeof NAMES;
+  /** At the right of the name. */
   aside?: React.ReactNode;
 }) {
-  if (course.ended) return <EndedClassHeader course={course} ended={course.ended} tab={tab} />;
+  if (course.ended) return <EndedClassHeader course={course} ended={course.ended} title={NAMES[tab]} />;
   const current = course.units.find((u) => u.id === course.currentUnitId);
-  const tabs = [
-    { id: "overview", label: "Overview", href: classPath(course.id) },
-    { id: "work", label: "Unit work", href: classWorkPath(course.id) },
-    { id: "skills", label: "My skills", href: studentSkillsPath(course.id) },
-    { id: "grades", label: "Grades", href: classGradesPath(course.id) },
-    ...(course.hasSyllabus || tab === "syllabus" ? [{ id: "syllabus", label: "Syllabus", href: classSyllabusPath(course.id) }] : []),
-  ];
   return (
-    <PageTop tabs>
+    <PageTop>
+      <WayBack />
       <div className="flex items-start justify-between gap-4 sideways:min-h-11 sideways:items-center sideways:pb-1">
         <div className="flex min-w-0 flex-wrap items-baseline gap-x-4 gap-y-1">
-          <h1 className="page-title min-w-0 sideways:truncate">{course.name}</h1>
+          <h1 className="page-title min-w-0 sideways:truncate">{NAMES[tab]}</h1>
           <p className="text-sm text-slate-600 sideways:hidden">
+            <span className="hidden print:inline">{course.name} · </span>
             {[course.periodLabel, current && `Now: ${current.title}`].filter(Boolean).join(" · ")}
           </p>
         </div>
-        <PagePicker tabs={tabs} current={tab} label="Class" />
         {aside}
       </div>
-      <PageTabs tabs={tabs} current={tab} label="Class" shared />
     </PageTop>
   );
 }
@@ -69,10 +65,8 @@ export function StudentClassGone({ name, archived = false }: { name: string; arc
   return (
     <>
       <PageTop>
-        <Link href="/classes" className="text-sm font-medium text-slate-600 hover:text-slate-900">
-          &larr; Classes
-        </Link>
-        <div className="mt-4 flex flex-wrap items-center gap-3">
+        <WayBack href="/classes" label="Classes" />
+        <div className="flex flex-wrap items-center gap-3">
           <h1 className="page-title">{name}</h1>
           <StatusBadge tone="slate">{archived ? "Archived" : "Removed"}</StatusBadge>
         </div>

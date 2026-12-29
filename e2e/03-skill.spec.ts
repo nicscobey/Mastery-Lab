@@ -15,13 +15,12 @@ const chooseClass = async (page: Page, label: string, className: string, button:
   await page.getByRole("button", { name: button, exact: true }).filter({ visible: true }).click();
 };
 
-test("19. breadcrumb, title, Edit", async ({ page }) => {
+test("19. way back, unit, title, Edit", async ({ page }) => {
   await page.goto(moleConv);
-  const crumbs = page.getByRole("navigation", { name: "Breadcrumb" });
-  await expect(crumbs.getByRole("link", { name: chem.name })).toHaveAttribute("href", `/classes/${chem.id}`);
-  await expect(crumbs.getByRole("link", { name: "Units" })).toHaveAttribute("href", `/classes/${chem.id}/units`);
+  await expect(page.getByTestId("way-back")).toHaveText("← Units");
+  await expect(page.getByTestId("way-back")).toHaveAttribute("href", `/classes/${chem.id}/units`);
   await expect(unitChosen(page)).toHaveText("Unit 2: Moles");
-  await expect(crumbs).toContainText("Mole conversions");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Mole conversions");
   await expect(page.getByText("Skill", { exact: true })).toBeVisible();
   await page.getByRole("link", { name: "Edit", exact: true }).first().click();
   await expect(page).toHaveURL(`${moleConv}/edit`);

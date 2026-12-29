@@ -251,4 +251,4 @@ export function isNew(g: StudentClassGrade, i: ClassGradeItem): boolean {
 
 /** Words written to the student, for someone looking at their page. */
 export const aboutStudent = (text: string, name: string | null) =>
-  name === null ? text : text.replace("You can", `${name} can`).replace("Your teacher", "The teacher").replace("your teacher", "the teacher").replace("helps your", `helps ${name}’s`);
+  name === null ? text : text.replace("You can", `${name} can`).replace("You got", `${name} got`).replace("Your teacher", "The teacher").replace("your teacher", "the teacher").replace("helps your", `helps ${name}’s`);

@@ -148,6 +148,8 @@ Built, not live: `docs/many-schools-design.md`. Before a second real school star
 - [x] **Live (Dec 24, 2026): the grades view** for students and observers ("Designed as one" › 5).
 - [x] **Built Dec 24, 2026: a graph of grades over time** for students and observers, every
   class on one graph (`docs/grades-page-design.md` §4a). Live since Dec 24 (release 16).
+- [ ] **Attendance and conduct from Blackbaud:** read the school's own records in place of the
+  made-up ones (`docs/attendance-conduct-design.md` §5).
 - [ ] **Languages:** decide how other languages will work before the parent pages
   grow.
 
@@ -1831,7 +1833,7 @@ predictions locked before results; grade the steps, not just the result.
 
 ### Game-like review formats
 
-- Mystery/investigation: unknown-substance case files (limited test budget, randomized unknowns), crime-scene chemistry cases
+- Mystery/investigation: unknown-substance case files (limited test budget, randomized unknowns), crime-scene chemistry cases (first one built Dec 28, 2026: docs/labs/investigation-lab.md)
 - Puzzles: digital escape rooms (answers form lock codes), daily Wordle-style chem puzzle with streaks
 - Crafting/collecting: compound crafting (combine ions into formulas/names), element trading cards earned by reaching proficiency
 - Challenges/sandboxes: open-ended goals graded by result (e.g. make 250 mL of 0.15 M NaCl), lab-budget stoichiometry challenges

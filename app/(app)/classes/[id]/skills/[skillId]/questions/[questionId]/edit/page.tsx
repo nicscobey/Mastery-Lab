@@ -1,7 +1,7 @@
+import { WayBack } from "@/app/ui/way";
 import { PageTop, PageSkeleton } from "@/app/ui/page-top";
 import { specFromKey } from "@/lib/blanks-answer";
 import type { Metadata } from "next";
-import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { Suspense } from "react";
 import { ActionButton } from "@/app/ui/action-button";
@@ -71,9 +71,7 @@ async function EditQuestion({
   }
 
   const back = (
-    <Link href={from ? questionBackPath(courseId, from) : skillPath(courseId, skillId)} className="text-sm font-medium text-slate-600 hover:text-slate-900">
-      &larr; {backName ?? skill.title}
-    </Link>
+    <WayBack href={from ? questionBackPath(courseId, from) : skillPath(courseId, skillId)} label={backName ?? skill.title} />
   );
 
   if (question.issued || skill.archived) {

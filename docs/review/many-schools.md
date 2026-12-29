@@ -1,6 +1,6 @@
 # Many schools on one STEMwise (Dec 25, 2026)
 
-Branch `claude/many-schools`, with main `8ff8c11` (the library, and releases 4 to 6) merged in. How it works: `docs/many-schools-design.md`.
+Branch `claude/many-schools`, with main `21cb084` (the library, and releases 4 to 7) merged in. How it works: `docs/many-schools-design.md`.
 
 **Built, not live.** Nic said yes to building it from the drawings (Dec 25). Going live needs
 another yes (Dec 25: "not yet"). This prepares for more schools: no school is added, invited or emailed by it.
@@ -82,6 +82,20 @@ Where the drawings left a question, or something had to be different:
   the site does now. A class made just before the answer got lost isn't made twice.
 - When the database doesn't say which school someone is at, the page says it couldn't load. Before,
   an admin would have been shown a page without Admin.
+
+## Checked when release 7 came in
+
+Attendance and conduct, who an observer is, labs whose proof you read, test drafts, and finding your way:
+
+- **Attendance and conduct:** an observer sees nothing from a school that's turned off or has
+  observers off. A conduct report from outside class now says its school, which Blackbaud's have to give.
+- **Who an observer is** (parent or guardian, or tutor): only the office of a school the student is at can
+  say. Without this, another school's office could have put the student's email on an invitation and
+  opened their conduct reports to someone. For a student at two schools, the newest answer counts at both.
+- **Proofs to read** are counted and listed at their own school only.
+- **Test drafts** go only into your own classes, as practice and checks do. Nothing had to change.
+- The check that calls every function with another school's ids had grown close to the 3 minutes a test
+  file may take. It's three files now, `schools-isolation*.test.mjs`.
 
 ## Checks
 

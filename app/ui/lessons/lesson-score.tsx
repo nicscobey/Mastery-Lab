@@ -1,3 +1,4 @@
+import { WayBack } from "@/app/ui/way";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Card } from "@/app/ui/card";
@@ -6,7 +7,7 @@ import { ChemText } from "@/app/ui/lessons/chem-text";
 import { pointsWord } from "@/app/ui/lessons/lesson-start";
 import { LocalTime } from "@/app/ui/local-time";
 import { Message } from "@/app/ui/message";
-import { PageTop, backLinkClass } from "@/app/ui/page-top";
+import { PageTop } from "@/app/ui/page-top";
 import { ItemSteps } from "@/app/ui/student-item-steps";
 import type { CurrentUser } from "@/lib/auth";
 import { formatScore } from "@/lib/lab-grades";
@@ -62,9 +63,7 @@ async function ForStudent({
   const start = labPageHref(lesson.id, assignmentId);
   const top = (
     <PageTop>
-      <Link href={start} className="text-sm font-medium text-slate-600 hover:text-slate-900" data-testid="report-back">
-        &larr; {lesson.name}
-      </Link>
+      <WayBack href={start} label={lesson.name} testId="report-back" />
       <h1 className="mt-1 page-title">How you did</h1>
     </PageTop>
   );
@@ -248,10 +247,8 @@ async function ForTeacher({ lesson, placed, tries, studentId }: { lesson: Lesson
   return (
     <>
       <PageTop>
-        <Link href={back} className={backLinkClass} data-testid="report-back">
-          &larr; {lesson.name} results
-        </Link>
-        <h1 className="mt-1 page-title">{name}</h1>
+        <WayBack href={back} label={<>{lesson.name} results</>} testId="report-back" />
+        <h1 className="page-title">{name}</h1>
         <p className="mt-1 text-sm text-slate-600" data-testid="lesson-student-line">
           {[
             lesson.name,

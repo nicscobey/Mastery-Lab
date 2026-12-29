@@ -1,10 +1,11 @@
 "use client";
 
 import { useClassRole } from "@/app/ui/class-role";
-import { useEffect, useRef, useState } from "react";
-import { secondaryButtonClass } from "@/app/ui/form-styles";
+import { useEffect, useId, useRef, useState } from "react";
+import { primaryButtonClass, secondaryButtonClass } from "@/app/ui/form-styles";
 import { useOpenWork } from "@/app/ui/open-work";
 import { useInBrowser } from "@/app/ui/local-time";
+import { PopUp } from "@/app/ui/pop-up";
 import { askStudentView, goTo, setLeaving } from "@/app/ui/student-view-link";
 
 const NOT_OPEN = "Student view didn't open. Try again.";
@@ -20,6 +21,14 @@ export function SeeAsStudent({ off }: { off?: string }) {
   const [opening, setOpening] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const work = useOpenWork();
+  const id = useId();
+
+  // Not left to the pop-up: the button was off while student view was opening, so it had lost the focus.
+  const button = useRef<HTMLButtonElement>(null);
+  const close = () => {
+    setError(null);
+    requestAnimationFrame(() => button.current?.focus());
+  };
 
   async function open() {
     setError(null);
@@ -48,14 +57,28 @@ export function SeeAsStudent({ off }: { off?: string }) {
   if (!canEdit) return null;
   return (
     <span className="inline-flex flex-wrap items-center gap-2">
-      <button type="button" className={secondaryButtonClass} disabled={!ready || opening || Boolean(off)} onClick={() => void open()} data-testid="see-as-student">
+      <button ref={button} type="button" className={secondaryButtonClass} disabled={!ready || opening || Boolean(off)} onClick={() => void open()} data-testid="see-as-student">
         See as a student
       </button>
       {off && <span className="text-sm text-slate-600">{off}</span>}
+      {/* Over the page, not beside the button: however long it is, nothing at the top of a page moves for it. */}
       {error && (
-        <span role="alert" className="text-sm font-semibold text-slate-900" data-testid="see-as-student-error">
-          {error}
-        </span>
+        <PopUp
+          title="Student view didn’t open"
+          size="question"
+          role="alertdialog"
+          onClose={close}
+          describedBy={id}
+          strip={
+            <button type="button" className={primaryButtonClass} onClick={close}>
+              OK
+            </button>
+          }
+        >
+          <p id={id} className="[overflow-wrap:anywhere]" data-testid="see-as-student-error">
+            {error}
+          </p>
+        </PopUp>
       )}
       {opening && <Opening />}
     </span>

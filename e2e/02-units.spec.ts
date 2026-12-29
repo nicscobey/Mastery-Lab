@@ -11,7 +11,7 @@ const units = `/classes/${chem.id}/units`;
 
 test.beforeEach(async ({ page }) => {
   await page.goto(units);
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText(chem.name);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Units");
 });
 
 test("17-18. rows: periods, dates vary, hidden, skills needing questions", async ({ page }) => {

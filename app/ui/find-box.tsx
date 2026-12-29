@@ -1,5 +1,6 @@
 "use client";
 
+import { followLink } from "@/app/ui/way";
 import { reach } from "@/app/ui/reach";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -177,6 +178,7 @@ export function FindBox({ courseId = null, helper = false, className = "" }: { /
           if (!q) return;
           if (courseId && !helper && live.length + archived.length > 0) {
             close();
+            followLink();
             router.push(classMaterialsPath(courseId, { q }));
           } else box.current?.querySelector<HTMLElement>("[data-found]")?.focus();
         }}

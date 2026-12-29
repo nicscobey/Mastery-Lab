@@ -49,7 +49,8 @@ test("6. Students with one period: its class code card and only its roster", asy
 
 test("7. the Dashboard header and tabs", async ({ page }) => {
   await page.goto(overview);
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText(chem.name);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Dashboard");
+  await expect(page.getByTestId("class-strip").getByRole("link", { name: chem.name })).toBeVisible();
   await expect(page.getByText("Periods 2, 3, 5 · 10 students · Now teaching Unit 2: Moles")).toBeVisible();
   const tabs = page.getByRole("navigation", { name: "Class" });
   await expect(tabs.getByRole("link", { name: "Dashboard" })).toHaveAttribute("aria-current", "page");

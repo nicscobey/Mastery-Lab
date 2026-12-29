@@ -247,7 +247,7 @@ function VideoTabPanel({
   const wasWorth = video.fromCanvas?.quiz ? video.fromCanvas.points : null;
 
   return (
-    <div className="grid gap-6 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+    <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
       <div className="space-y-3">
         {needed ? (
           <VideoNeeded courseId={courseId} videoId={video.id} quiz={video.fromCanvas?.quiz ?? false} points={wasWorth} questions={questions.length} />

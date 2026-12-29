@@ -1,16 +1,16 @@
+import { WayBack } from "@/app/ui/way";
 import { SeeAsStudent } from "@/app/ui/see-as-student";
 import { PageTop } from "@/app/ui/page-top";
 import type { Metadata } from "next";
-import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { ClassSkeleton } from "@/app/ui/class-header";
 import { LiveView } from "@/app/ui/test-live";
 import { requireClassTeacher } from "@/lib/class-access";
 import { getClassWork } from "@/lib/class-content";
-import { classPath, testPath } from "@/lib/paths";
+import { testPath } from "@/lib/paths";
 import { getAccessCode } from "@/lib/assessment-data";
-import { getLiveState, getTestBuilder } from "@/lib/tests";
+import { getLiveState } from "@/lib/tests";
 
 export const metadata: Metadata = {
   title: "Live view",
@@ -42,19 +42,9 @@ async function Live({ courseId, testId, period }: { courseId: string; testId: st
   return (
     <>
       <PageTop>
-        <nav aria-label="Breadcrumb" className="flex flex-wrap items-center gap-1.5 text-sm text-slate-600">
-          <Link href={classPath(courseId)} className="font-medium hover:text-slate-900">
-            {content.course.name}
-          </Link>
-          <span aria-hidden>/</span>
-          <Link href={testPath(courseId, testId)} className="font-medium hover:text-slate-900">
-            {test.title}
-          </Link>
-          <span aria-hidden>/</span>
-          <span className="text-slate-900">Live view</span>
-        </nav>
+        <WayBack href={testPath(courseId, testId)} label={test.title} />
         <div className="mt-1 flex flex-wrap items-center justify-between gap-3">
-          <h1 className="page-title">Live: {test.title}</h1>
+          <h1 className="page-title" data-own-title>Live: {test.title}</h1>
           <SeeAsStudent />
         </div>
         {accessCode && (

@@ -1,10 +1,10 @@
 "use client";
 
+import { WayBack } from "@/app/ui/way";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Card } from "@/app/ui/card";
 import { primaryButtonClass, secondaryButtonClass } from "@/app/ui/form-styles";
-import { backLinkClass } from "@/app/ui/page-top";
 import { ToastProvider } from "@/app/ui/toast";
 import type { LibraryItem } from "@/lib/library/kinds";
 import type { LibraryClass } from "@/lib/library/place";
@@ -21,28 +21,29 @@ export const LibraryFrame = ({ children }: { children: React.ReactNode }) => <To
 export function BackToLibrary() {
   const query = useSearchParams().toString();
   return (
-    <Link href={query ? `/library?${query}` : "/library"} className={backLinkClass}>
-      &larr; Library
-    </Link>
+    <WayBack href={query ? `/library?${query}` : "/library"} label="Library" />
   );
 }
 
 export function ItemActions({ item, classes }: { item: LibraryItem; classes: LibraryClass[] }) {
   const into = useInto(classes);
   return (
-    <div className="flex flex-wrap items-center justify-end gap-2 max-sm:w-full max-sm:justify-start">
-      {item.preview && (
-        <a href={item.preview} className={item.ready ? secondaryButtonClass : primaryButtonClass} data-testid="library-preview">
-          {item.kind === "lesson" ? "Play it" : "Preview"}
-        </a>
-      )}
-      {item.ready && <AddButton item={item} classes={classes} into={into} main />}
+    // As wide as its widest line, so it stays beside the name when there's room, and at the right edge when there isn't.
+    <div className="flex min-w-0 flex-col gap-2 max-sm:w-full sm:ml-auto sm:items-end" data-testid="library-actions">
+      <div className="flex flex-wrap items-center gap-2 sm:justify-end">
+        {item.preview && (
+          <a href={item.preview} className={item.ready ? secondaryButtonClass : primaryButtonClass} data-testid="library-preview">
+            {item.kind === "lesson" ? "Play it" : "Preview"}
+          </a>
+        )}
+        {item.ready && <AddButton item={item} classes={classes} into={into} main />}
+      </div>
       {into && item.ready && (
-        <p className="basis-full text-right text-sm text-slate-600 max-sm:text-left">
+        <p className="text-sm text-slate-600 sm:text-right">
           Goes in {into.cls.units.find((u) => u.id === into.unitId)?.title ?? "Materials"}, {into.cls.name}
         </p>
       )}
-      <div className="basis-full text-right max-sm:text-left">
+      <div className="empty:hidden sm:text-right">
         <InClasses item={item} classes={classes} />
       </div>
     </div>

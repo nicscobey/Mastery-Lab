@@ -1,7 +1,11 @@
 import { Card } from "@/app/ui/card";
 import { QuestionText } from "@/app/ui/question-text";
+import type { LibraryItem } from "@/lib/library/kinds";
 import type { PracticeSkill } from "@/lib/library/practice";
 import { answersInPlace, type PracticeContent, type PracticeQuestion } from "@/lib/library/practice-content";
+import { TESTS, type TestSkill } from "@/lib/library/tests";
+import type { PictureMap } from "@/lib/question-pictures";
+import type { TestAsks } from "@/lib/library-data";
 
 // What's in a library practice (docs/library-design.md §6): its skills, each
 // opening to its questions with the right answers, so a teacher can read them
@@ -65,10 +69,32 @@ export function CheckInside({ questions }: { questions: PracticeQuestion[] | nul
   );
 }
 
-function Question({ q, noteIs = "Students then see" }: { q: PracticeQuestion; /** After a quiz, students see it only if the teacher shows the answers. */ noteIs?: string }) {
+/** What a test asks, skill by skill. Its questions are only shown in a class, once they're picked. */
+export function TestInside({ item, asks }: { item: LibraryItem; asks: TestAsks | null }) {
+  const skills: (TestSkill & { example?: string })[] = asks ?? TESTS.find((t) => t.id === item.id)?.skills ?? [];
+  return (
+    <Card title="What it asks" description="Each class gets its own questions, a point each. Students never see them in practice.">
+      <ul className="divide-y divide-slate-300" data-testid="test-inside">
+        {skills.map((s) => (
+          <li key={s.title} className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1 px-5 py-3">
+            <div className="min-w-0 flex-1 basis-60">
+              <h3 className="font-semibold text-navy">{s.title}</h3>
+              {s.example && <p className="text-sm text-slate-600">Like this one from practice: {s.example}</p>}
+            </div>
+            <p className="text-sm text-slate-600">
+              <b className="text-slate-900">{s.draw === 1 ? "1 question" : `${s.draw} questions`}</b>, picked from {s.of}
+            </p>
+          </li>
+        ))}
+      </ul>
+    </Card>
+  );
+}
+
+export function Question({ q, pictures, noteIs = "Students then see" }: { q: PracticeQuestion; pictures?: PictureMap; /** After a quiz, students see it only if the teacher shows the answers. */ noteIs?: string }) {
   return (
     <div className="min-w-0 space-y-2 overflow-x-auto">
-      <QuestionText text={q.prompt} html={q.html && answersInPlace(q.html, q.blanks)} />
+      <QuestionText text={q.prompt} html={q.html && answersInPlace(q.html, q.blanks)} pictures={pictures} />
       {q.choices.length > 0 && (
         <ul className="space-y-1">
           {q.choices.map((c) => (

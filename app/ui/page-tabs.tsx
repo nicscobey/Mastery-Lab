@@ -10,7 +10,22 @@ export type PageTab = { id: string; label: string; href: string; toGrade?: numbe
  * A page's parts as tabs in its top: each outlined, the open one white and joining the page. On phones they
  * scroll sideways, starting at the open one; `shared` (three or four short names) fits them all in the width.
  */
-export function PageTabs({ tabs, current, label, shared = false }: { tabs: PageTab[]; current: string; label: string; shared?: boolean }) {
+export function PageTabs({
+  tabs,
+  current,
+  label,
+  shared = false,
+  way = "fresh",
+  className = "mt-2 sideways:hidden",
+}: {
+  tabs: PageTab[];
+  current: string;
+  label: string;
+  shared?: boolean;
+  /** What a press does to the way back (app/ui/way.tsx): starts over, or keeps it. */
+  way?: "fresh" | "same";
+  className?: string;
+}) {
   const ref = useRef<HTMLElement>(null);
   useEffect(() => {
     const nav = ref.current;
@@ -18,7 +33,7 @@ export function PageTabs({ tabs, current, label, shared = false }: { tabs: PageT
     if (nav && open) nav.scrollLeft = open.offsetLeft - (nav.clientWidth - open.offsetWidth) / 2;
   }, [current]);
   return (
-    <nav ref={ref} aria-label={label} className={`page-tabs relative mt-2 sideways:hidden print:hidden ${shared ? "page-tabs-shared" : ""}`}>
+    <nav ref={ref} aria-label={label} data-way={way} className={`page-tabs relative print:hidden ${className} ${shared ? "page-tabs-shared" : ""}`}>
       {tabs.map((t) => (
         <Link key={t.id} href={t.href} aria-current={t.id === current ? "page" : undefined} className="page-tab">
           {t.label}
@@ -29,14 +44,15 @@ export function PageTabs({ tabs, current, label, shared = false }: { tabs: PageT
   );
 }
 
-/** The same pages on a phone turned sideways: one button with the open page's name, which opens the list. */
-export function PagePicker({ tabs, current, label }: { tabs: PageTab[]; current: string; label: string }) {
+/** The same pages where there's no room for tabs (phones, small tablets): one button with the open page's name, which opens the list. */
+export function PagePicker({ tabs, current, label, way = "fresh", className = "" }: { tabs: PageTab[]; current: string; label: string; way?: "fresh" | "same"; className?: string }) {
   const ref = useRef<HTMLDetailsElement>(null);
   const close = () => ref.current?.removeAttribute("open");
   return (
     <details
       ref={ref}
-      className="relative hidden shrink-0 sideways:block"
+      data-way={way}
+      className={`relative shrink-0 ${className}`}
       onKeyDown={(e) => {
         if (e.key !== "Escape") return;
         close();
@@ -52,7 +68,7 @@ export function PagePicker({ tabs, current, label }: { tabs: PageTab[]; current:
           <path d="m5 7.5 5 5 5-5" />
         </svg>
       </summary>
-      <div className="menu paper absolute top-full left-0 z-40 mt-1 max-h-[70dvh] w-52 overflow-y-auto">
+      <div className="menu paper absolute top-full right-0 z-40 mt-1 max-h-[70dvh] w-52 overflow-y-auto">
         {tabs.map((t) => (
           <Link key={t.id} href={t.href} onClick={close} aria-current={t.id === current ? "page" : undefined} className={`menu-item ${t.id === current ? "font-bold" : ""}`}>
             {t.label}
