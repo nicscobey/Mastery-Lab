@@ -399,6 +399,8 @@ main :has([data-drawing]:not(details:not([open]) *, [hidden] *)) ~ * {
 .rich-text mark[class]:has(.fill-line, .fill-box) { background: none; }
 .rich-text .fill-line { display: inline-block; max-width: 100%; border-bottom: 1.5px solid currentColor; }
 :is(.handout, .notes-slide-editor, .notes-inside, .present) .fill-word { border-bottom: 2px solid #003260; font-weight: 600; }
+/* A formula is taller than its line: its underline goes under all of it. */
+.rich-text .fill-word:has(.katex) { display: inline-block; padding-bottom: 0.2em; }
 .notes-slide-editor .fill-word { background: #e0f2fe; padding-inline: 2px; }
 .handout { border: 1px solid #cbd5e1; border-radius: 0.5rem; background: #fff; color: #0f172a; overflow: hidden; }
 .handout-top { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0.5rem 2rem; padding: 0.75rem 1rem; }
@@ -417,6 +419,10 @@ main :has([data-drawing]:not(details:not([open]) *, [hidden] *)) ~ * {
 .handout-print .handout-row > * { padding: 0.5rem 0.75rem; }
 .handout-print .handout-row > * + * { border-left: 1px solid #475569; }
 .handout-print .handout-row .fill-line { height: 1.6em; vertical-align: baseline; }
+/* Paper can't scroll: a table takes the width there is, and the lines in it fit its columns. */
+.handout-print .rich-text table { display: table; overflow: visible; }
+.handout-print .rich-text td .fill-line { min-width: 0 !important; max-width: 13ch; }
+.handout-print .rich-text table:has(tr > :nth-child(5)) td .fill-line { max-width: 9ch; }
 .handout-print .handout-section { border: 1px solid #475569; break-after: avoid; }
 .handout-print section { border-top: 1px solid #475569; }
 
@@ -434,8 +440,7 @@ main :has([data-drawing]:not(details:not([open]) *, [hidden] *)) ~ * {
 .present .fill-word:not(.open), .present .fill-word:not(.open) * { color: transparent !important; background: none !important; text-decoration-color: transparent; }
 .present .fill-word:not(.open) { user-select: none; }
 .present .fill-word.open { background: var(--color-accent-100); color: var(--color-navy); border-bottom-color: transparent; box-decoration-break: clone; -webkit-box-decoration-break: clone; }
-/* A formula is taller than its line. */
-.present .fill-word:has(.katex) { display: inline-block; padding: 0.15em 0.2em; }
+.present .fill-word:has(.katex) { padding: 0.15em 0.2em; }
 .present .rich-text mark:has(.fill-word:not(.open)) { background: none; }
 .present .fill-word.now { border-bottom-color: var(--color-accent-600); }
 /* The slides' look: a navy bar with a green line, and answers in a green box. */
@@ -523,6 +528,25 @@ main :has([data-drawing]:not(details:not([open]) *, [hidden] *)) ~ * {
 .present .rich-text .drawing-one-to-three p:nth-of-type(1) { font-size: min(1.25em, 6cqw); }
 .present .rich-text :is(.drawing-balance, .drawing-two-waters) p { font-size: min(1em, 8cqw); }
 .present .rich-text td .fill-word:not(.open) { display: inline-block; min-width: 3em; }
+/* On a phone: a title slide has its panel under the title, and drawings and tables keep to the width. */
+@media (max-width: 639px) {
+  .present-cover { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; }
+  .present-cover h2 { font-size: min(1.5em, 11vw); }
+  .present-panel { border-left: 0; border-top: 0.3em solid var(--color-accent-600); }
+  .present .rich-text :is(.drawing-balance-cover, .drawing-bca-cover) { max-width: 10rem; margin-block: 0.5rem; }
+  .present .rich-text .drawing { width: 100%; font-size: 1rem; }
+  .present .rich-text .drawing p, .present .rich-text .drawing-one-to-three p { font-size: 0.875rem; }
+  .present .rich-text .drawing-one-to-three p { white-space: normal; }
+  .present .rich-text .drawing-one-to-three p:nth-of-type(1) { font-size: 1.125rem; }
+  .present .rich-text .drawing-three-steps { gap: 1.5em; padding-inline: 0.5em; }
+  .present .rich-text .drawing-three-steps p + p::before { width: 1.7em; }
+  .present .rich-text .drawing-water-and-peroxide p { white-space: normal; }
+  .present-answer { padding-inline: 0.2em; }
+  .present .rich-text table { font-size: min(0.875rem, 3.7vw); }
+  .present .rich-text :is(th, td) { min-width: 0; padding-inline: 0.15em; }
+  .present .rich-text td .fill-word:not(.open) { min-width: 2em; }
+  .present .one-line :is(td, th), .present .one-line :is(td, th) .ta-center { white-space: normal; }
+}
 @media print { .rich-text .drawing { break-inside: avoid; print-color-adjust: exact; -webkit-print-color-adjust: exact; } }
 /* The same lines, to type in on screen. */
 .rich-text .fill-box { display: inline-block; max-width: 100%; min-height: 1.75rem; border: 0; border-bottom: 1.5px solid #475569; border-radius: 0.25rem 0.25rem 0 0; background: #f1f5f9; padding: 0 0.375rem; font: inherit; color: #003260; }

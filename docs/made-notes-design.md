@@ -34,6 +34,9 @@ holds here too: only where the pages come from differs.
   is a line; a question has lines to write on. The answer key is the same page with the words and answers.
 - A line's length goes up in steps of four letters, so it doesn't give the word away.
 - Print, on the teacher's page and the student's: handout, answer key, and for teachers the slides.
+  Paper can't scroll, so a table takes the page's width and the lines in its cells get shorter to fit.
+- A period added after the others got the answer key starts with the handout only: a key can't be taken back
+  once it's been read. The answer key's page says so: "Period 3 doesn't have it yet."
 
 ## 3. Presenting
 
