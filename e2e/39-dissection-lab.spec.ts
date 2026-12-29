@@ -1,6 +1,7 @@
 import { execFileSync } from "node:child_process";
 import path from "node:path";
 import { expect, test, type Locator, type Page } from "@playwright/test";
+import { STANDARD } from "../lib/labs/dissection/bones";
 import { actionsOf, boneThing, doesTheSame, drawPractical, type Station } from "../lib/labs/dissection/practical";
 import type { Region } from "../lib/labs/dissection/region";
 import { regionOn } from "../lib/labs/dissection/regions";
@@ -77,7 +78,7 @@ test.describe("as a student", () => {
 
   test("peel, reload, the lab practical, hand in, and the score", async ({ page }) => {
     test.setTimeout(420_000);
-    const region = regionOn("male", "abs");
+    const region = regionOn("male", "abs", STANDARD);
     const id = script("assign-lab.mjs", "dissection-abs", seed.chem.periods[0].id);
     const run = `/labs/dissection-abs/lab?mode=guided&assignment=${id}`;
     await page.goto(run);
@@ -158,7 +159,7 @@ test.describe("the bones, as a student", () => {
 
   test("pick up every bone, reload, the practical, hand in, and the score", async ({ page }) => {
     test.setTimeout(420_000);
-    const region = regionOn("male", "arm-bones");
+    const region = regionOn("male", "arm-bones", STANDARD);
     const id = script("assign-lab.mjs", "dissection-arm-bones", seed.chem.periods[0].id);
     const run = `/labs/dissection-arm-bones/lab?mode=guided&assignment=${id}`;
     await page.goto(run);
@@ -255,7 +256,7 @@ test.describe("as a teacher's preview", () => {
     await card(page).getByRole("button", { name: "The thigh" }).click();
     await expect(card(page).getByRole("button", { name: "Peel back: skin and fat" })).toBeVisible({ timeout: 60_000 });
     await expect(page.getByTestId("practical-start")).toHaveCount(0);
-    await peelAll(page, regionOn("female", "thigh"));
+    await peelAll(page, regionOn("female", "thigh", STANDARD));
     await page.getByTestId("practical-start").click();
     await expect(page.getByTestId("station")).toHaveAttribute("data-station", "1");
     // Twelve dots, and they stay in their box.
@@ -290,7 +291,7 @@ test.describe("as a teacher's preview", () => {
     await card(page).getByRole("button", { name: "Start: 12 questions" }).click();
     await expect(page.getByTestId("question")).toHaveAttribute("data-skill", "bone");
     await expect(labels).toHaveCount(0);
-    const region = regionOn("male", "arm-bones"), of = (await page.getByTestId("question").getAttribute("data-muscle"))!;
+    const region = regionOn("male", "arm-bones", STANDARD), of = (await page.getByTestId("question").getAttribute("data-muscle"))!;
     await page.getByTestId("question").getByRole("textbox").fill(boneThing(region, of).name);
     await card(page).getByRole("button", { name: "Check" }).click();
     await expect(page.getByTestId("question")).toContainText(`✓ ${boneThing(region, of).name}`);
@@ -298,7 +299,7 @@ test.describe("as a teacher's preview", () => {
 
   test("the leg's bones on the other body: every bone, the hip's key parts, then the practical", async ({ page }) => {
     test.setTimeout(300_000);
-    const region = regionOn("female", "leg-bones");
+    const region = regionOn("female", "leg-bones", STANDARD);
     await page.goto("/labs/dissection-leg-bones/lab?mode=guided&preview=1");
     await enter(page, "guided");
     await hearSalty(page);
@@ -338,7 +339,7 @@ test.describe("as a teacher's preview", () => {
     await hearSalty(page);
     await card(page).getByRole("button", { name: "The thigh" }).click();
     await expect(card(page).getByRole("button", { name: "Peel back: skin and fat" })).toBeVisible({ timeout: 60_000 });
-    await peelAll(page, regionOn("male", "thigh"));
+    await peelAll(page, regionOn("male", "thigh", STANDARD));
     await page.setViewportSize({ width: 360, height: 740 });
     await expect(page.getByTestId("tracker-task")).toHaveText("Practice, then start the lab practical");
     const task = (await page.getByTestId("objective-tracker").boundingBox())!;
@@ -347,7 +348,7 @@ test.describe("as a teacher's preview", () => {
 
   test("the arm's bones: names stay clear of the view's buttons, and on a narrow phone so does the task", async ({ page }) => {
     test.setTimeout(300_000);
-    const region = regionOn("male", "arm-bones"), boxOf = async (l: Locator) => (await l.boundingBox())!;
+    const region = regionOn("male", "arm-bones", STANDARD), boxOf = async (l: Locator) => (await l.boundingBox())!;
     await page.setViewportSize({ width: 1000, height: 700 });
     await page.goto("/labs/dissection-arm-bones/lab?mode=guided&preview=1");
     await enter(page, "guided");

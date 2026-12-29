@@ -30,6 +30,7 @@ function hip(sex, b, at, thirds) {
   put("foramen", hole(b, at.hole, 45));
   // Facing out: her scan has an inside surface too.
   put("asis", mark(b, at.asis, both(ball(at.asis, 11), (p, n) => dot(n, unit([0.3, -0.3, 0.9])) > -0.1), new Set()));
+  // The end of it: on her scan the inside surface is just behind.
   put("spine", mark(b, at.spine, both(ball(at.spine, 11), (p, n) => dot(n, unit([-0.3, 0, -0.95])) > -0.3), new Set()));
   put("symphysis", mark(b, at.symphysis, (p, n) => n[0] < -0.45 && p[0] < at.symphysis[0] + 7 && p[2] > at.symphysis[2] - 26, taken));
   put("tuberosity", mark(b, at.sit, (p, n) => p[1] < at.sit[1] + 21 && p[2] < at.sit[2] + 22 && dot(n, unit([0.25, -0.45, -0.85])) > 0.35, taken));
@@ -45,7 +46,7 @@ hip("male", bone("left hip bone", 14000), { socket: [87, 812, 79], hole: [40, 78
   const hers = readGlb(path.join(process.argv[3], "3d-vh-f-pelvis.glb")).filter((m) => /compact_bone_L$/.test(m.name)).map((m) => ({ id: /ilium|ischium|pubis/.exec(m.name)[0], ...weld(moved(m, ([x, y, z]) => [x * 1000 + 8, y * 1000 + 862, z * 1000 + 162]), 0.01) }));
   const cells = new Map(), key = (p) => p.map((x) => Math.floor(x / 6)).join(); for (const { id, ...m } of hers) for (let i = 0; i < m.f.length; i += 3) { const [q, w, e] = m.f.slice(i, i + 3).map((x) => P(m, x)), p = q.map((x, k) => (x + w[k] + e[k]) / 3), k = key(p); if (!cells.has(k)) cells.set(k, []); cells.get(k).push([p, id]); }
   const third = (p) => { let d = 1e9, is = null; for (let x = -1; x < 2; x += 1) for (let y = -1; y < 2; y += 1) for (let z = -1; z < 2; z += 1) for (const [q, id] of cells.get(key([p[0] + x * 6, p[1] + y * 6, p[2] + z * 6])) ?? []) { const e = dist(p, q); if (e < d) { d = e; is = id; } } return is; };
-  hip("female", bone(weld(thin(join(hers), 16000), 0.01), 16000), { socket: [97, 882, 100], hole: [50, 857, 103], asis: [129, 947, 158], spine: [59, 884, 48], symphysis: [1, 853, 130], sit: [62, 838, 50], crest: [110, 1025, 90] }, (rest) => Object.fromEntries(["ilium", "ischium", "pubis"].map((k) => [k, rest((p) => third(p) === k)])));
+  hip("female", bone(weld(thin(join(hers), 16000), 0.01), 16000), { socket: [97, 882, 100], hole: [50, 857, 103], asis: [129, 947, 158], spine: [56, 884, 47], symphysis: [1, 853, 130], sit: [62, 838, 50], crest: [110, 1025, 90] }, (rest) => Object.fromEntries(["ilium", "ischium", "pubis"].map((k) => [k, rest((p) => third(p) === k)])));
 }
 const RAW = {}, MARKS = [];
 const add = (id, name, tris, parts) => { const b = bone(name, tris), taken = new Set(); RAW[id] = b; for (const [part, seed, pass] of parts(b)) MARKS.push({ id: `${id} ${part}`, of: id, ...mark(b, seed, pass, taken) }); };
@@ -79,10 +80,12 @@ add("fibula", "left fibula", 12000, () => [
 ]);
 const TARSALS = { talus: ["left talus"], calcaneus: ["left calcaneus"], navicular: ["navicular bone of left foot"], cuboid: ["left cuboid bone"], cuneiforms: ["medial", "intermediate", "lateral"].map((x) => `left ${x} cuneiform bone`) };
 const small = (l, tris) => { const got = l.map((n) => bone(n, tris)); return { v: got.flatMap((b) => b.v), f: join(got).f, n: got.flatMap((b) => b.n) }; };
+const lifted = (b) => ({ v: b.v.map((x, i) => x + b.n[Math.floor(i / 3)][i % 3] * 0.35), f: b.f });
 const tarsals = Object.entries(TARSALS).map(([id, l]) => [id, small(l, id === "talus" || id === "calcaneus" ? 5000 : 2600)]);
 RAW.tarsals = join(tarsals.map(([, b]) => b));
 // One whole bone of the group is a part of it.
-for (const [id, b] of tarsals) MARKS.push({ id: `tarsals ${id}`, of: "tarsals", v: b.v.map((x, i) => x + b.n[Math.floor(i / 3)][i % 3] * 0.35), f: b.f });
+for (const [id, b] of tarsals) MARKS.push({ id: `tarsals ${id}`, of: "tarsals", ...lifted(b) });
+for (const x of ["medial", "intermediate", "lateral"]) MARKS.push({ id: `tarsals ${x}`, of: "tarsals", ...lifted(small([`left ${x} cuneiform bone`], 2600)) });
 RAW.metatarsals = small(["first", "second", "third", "fourth", "fifth"].map((x) => `left ${x} metatarsal bone`), 3000);
 RAW.toes = small([...["big", "second", "third", "fourth", "little"].flatMap((t) => ["proximal", ...(t === "big" ? [] : ["middle"]), "distal"].map((x) => `${x} phalanx of left ${t} toe`))], 1000);
 

@@ -1,4 +1,4 @@
-// The dissection table's labs (20271214180000, 20271214190000, 20271214200000, 20271214210000, 20271214220000): saved, handed in and scored
+// The dissection table's labs (20271214180000, 20271214190000, 20271214200000, 20271214210000, 20271214220000, 20271214230000): saved, handed in and scored
 // as any lab, with nothing hidden to draw. Run as the student.
 import test, { after, before } from 'node:test';
 import assert from 'node:assert/strict';
@@ -86,4 +86,77 @@ test('carrying on brings the same attempt back; handed in and scored, it’s in 
   assert.deepEqual(r.answers, answers);
   assert.deepEqual(r.trials, trials);
   await assert.rejects(s.as(await createUser(s, 'student'), 'select public.get_lab_attempt($1)', [id]));
+});
+
+const list = (name, add = [], drop = []) => ({ list: name, add, drop });
+const STANDARD = list('standard');
+const save = (c, l, uid = c.teacher) => s.as(uid, 'select public.save_bone_list($1, $2::jsonb)', [c.courseId, l && JSON.stringify(l)]);
+const startNow = async (c, fresh = false) => (await s.as(c.student, `select public.start_lab_attempt($1, '1.1.0', 'guided', $2, $3) as r`, [c.lab, fresh, c.id]))[0].r;
+const next = async (c, uid = c.student) => (await s.as(uid, 'select public.lab_bone_list($1) as l', [c.id]))[0].l;
+
+test('a bone lab uses the class’s list: Standard until the teacher picks one', async () => {
+  const c = await labClass('dissection-skull-bones');
+  assert.deepEqual(await next(c), STANDARD);
+  const mine = list('essentials', ['nasal'], ['hip crest']);
+  await save(c, mine);
+  assert.deepEqual(await next(c), mine);
+  assert.deepEqual((await startNow(c)).bone_list, mine);
+});
+
+test('an attempt keeps the list it was started with; a new one has the class’s list now', async () => {
+  const c = await labClass('dissection-arm-bones');
+  await save(c, list('essentials'));
+  const first = await startNow(c);
+  await save(c, list('extended'));
+  // Carrying on, and its start card: still the first list.
+  assert.deepEqual(await next(c), list('essentials'));
+  const again = await startNow(c);
+  assert.equal(again.attempt_id, first.attempt_id);
+  assert.deepEqual(again.bone_list, list('essentials'));
+  // Handed in, it's read with its own list, also by the teacher.
+  const [{ r: done }] = await s.as(c.student, `select public.hand_in_lab_attempt($1, 0, $2, '[]'::jsonb, '[]'::jsonb, '{}'::jsonb) as r`, [first.attempt_id, crypto.randomUUID()]);
+  assert.deepEqual(done.bone_list, list('essentials'));
+  const [{ r: seen }] = await s.as(c.teacher, 'select public.get_lab_attempt($1) as r', [first.attempt_id]);
+  assert.deepEqual(seen.bone_list, list('essentials'));
+  assert.deepEqual(await next(c), list('extended'));
+  const other = await startNow(c, true);
+  assert.deepEqual(other.bone_list, list('extended'));
+  await save(c, null);
+  assert.deepEqual((await startNow(c, true)).bone_list, STANDARD);
+  await assert.rejects(s.owner(`update public.lab_attempts set bone_list = $2::jsonb where student_id = $1 and status = 'in_progress'`, [c.student, JSON.stringify(list('essentials'))]), /keeps its bone list/);
+});
+
+test('muscles, other labs and the bone labs’ first version have no list', async () => {
+  for (const lab of ['dissection-arm', 'titration']) assert.equal((await startNow(await labClass(lab))).bone_list, null);
+  const c = await labClass('dissection-leg-bones');
+  await save(c, list('essentials'));
+  assert.equal((await start(c)).bone_list, null);
+  // Carried on with today's lab, it's still read as the first version.
+  assert.equal((await startNow(c)).bone_list, null);
+  assert.equal(await next(c), null);
+});
+
+test('only the class’s teacher picks the list, and only a real one is saved', async () => {
+  const c = await labClass('dissection-arm-bones'), stranger = await createTeacher(s, admin);
+  for (const uid of [c.student, stranger]) await rejects(save(c, list('extended'), uid), '42501');
+  for (const bad of [{}, [], 'standard', list('all'), { list: 'standard', add: [] }, { ...STANDARD, more: 1 }, list('standard', 'ulna'), list('standard', [1]), list('standard', ['Ulna!']), list('standard', ['ulna', 'ulna']), list('standard', ['ulna'], ['ulna']), list('standard', Array(201).fill('ulna'))]) {
+    await rejects(save(c, bad), '22023');
+  }
+  assert.deepEqual(await next(c), STANDARD);
+});
+
+test('a student sees the list only for work that’s open to them', async () => {
+  const c = await labClass('dissection-arm-bones');
+  for (const uid of [await createUser(s, 'student'), c.teacher]) await rejects(next(c, uid), '42501');
+  await s.owner(`update public.lab_assignments set opens_at = now() + interval '1 hour' where id = $1`, [c.id]);
+  await rejects(next(c), '42501');
+});
+
+test('copying a class copies its list', async () => {
+  const c = await labClass('dissection-arm-bones'), mine = list('extended', [], ['hyoid']);
+  await save(c, mine);
+  const { classId } = await createClass(s, c.teacher, 'Next year');
+  const [{ course_id: to }] = await s.owner('select course_id from public.classes where id = $1', [classId]);
+  await s.as(c.teacher, 'select public.copy_class($1, $2)', [c.courseId, to]);
+  assert.deepEqual((await s.owner('select bone_list from public.courses where id = $1', [to]))[0].bone_list, mine);
 });

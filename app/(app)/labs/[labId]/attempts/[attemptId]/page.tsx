@@ -88,7 +88,7 @@ async function AttemptReport({ labId, attemptId }: { labId: string; attemptId: s
   if (attempt.status === "handed_in" && !("unknown" in attempt)) {
     const score = result.score as Parameters<typeof DissectionReport>[0]["score"] | null;
     body = score ? (
-      <DissectionReport score={score} record={dissectionRecord(attempt)} region={regionOn("male", regionIdOf(labId))} />
+      <DissectionReport score={score} record={dissectionRecord(attempt)} region={regionOn("male", regionIdOf(labId), "list" in attempt ? attempt.list : null)} />
     ) : (
       <p className="text-sm text-slate-700">This attempt is still being scored. Check back in a minute.</p>
     );

@@ -8,9 +8,10 @@ import type { LabAccess } from "@/lib/labs/access";
 import { currentTask, openingSaid, resolve } from "@/lib/labs/core/guide";
 import { dissectionBriefing, dissectionGuide, OPENING, WELCOME_BACK, type DissectionSnapshot } from "@/lib/labs/dissection/guide";
 import { regionIdOf } from "@/lib/labs/dissection/labs";
-import { drawPractical, lower, STATIONS } from "@/lib/labs/dissection/practical";
+import { drawPractical, lower, stationsIn } from "@/lib/labs/dissection/practical";
+import type { BoneList } from "@/lib/labs/dissection/bones";
 import { inSight, nameOf, stepsOf } from "@/lib/labs/dissection/region";
-import { BODIES, regionOn, REGIONS_OF, type Sex } from "@/lib/labs/dissection/regions";
+import { BODIES, regionOn, regionsOn, type Sex } from "@/lib/labs/dissection/regions";
 import type { ResumeState } from "@/lib/labs/dissection/resume";
 import { parseRows, type LabEvent, type SavedDissection } from "@/lib/labs/dissection/saved";
 import { scoreAttempt, TRIES, type DissectionRecord, type LayerRow, type Score } from "@/lib/labs/dissection/scoring";
@@ -95,7 +96,7 @@ const onPhone = (l: () => void) => { const q = window.matchMedia(PHONE); q.addEv
 const startZoom = () => (window.matchMedia(PHONE).matches ? 1 : 0.74);
 const SCORE_NOTE = "That didn't go through. Check your connection and try again.";
 
-export default function DissectionLab({ labId, title, access }: { labId: string; title: string; access: LabAccess }) {
+export default function DissectionLab({ labId, title, access, list: ofClass }: { labId: string; title: string; access: LabAccess; /** The class's bone list now. An attempt keeps the one it was started with. */ list: BoneList | null }) {
   const params = useSearchParams();
   const router = useRouter();
   const dev = access.devTools && params.get("dev") === "1";
@@ -138,13 +139,14 @@ export default function DissectionLab({ labId, title, access }: { labId: string;
   const [shown, setShown] = useState<Sex>("male");
   const [zoomed, setZoomed] = useState(false);
   const [visited, setVisited] = useState(false);
-  const region = regionOn(shown, regionId);
-  const offered = guided ? [regionOn(shown, own)] : REGIONS_OF[shown];
+  const [list, setList] = useState<BoneList | null>(ofClass);
+  const region = regionOn(shown, regionId, list), asks = stationsIn(region);
+  const offered = guided ? [regionOn(shown, own, list)] : regionsOn(shown, list);
   // Only what's on the table is downloaded. Guided has one region, so it comes while the student reads the start card.
   const wantsRegion = guided || visited;
   const close = useBodyModel(wantsRegion ? region.file : null);
   const cadaver = useBodyModel(BODIES[shown].file);
-  const nextClose = useBodyModel(wantsRegion ? regionOn(sex, regionId).file : null);
+  const nextClose = useBodyModel(wantsRegion ? regionOn(sex, regionId, list).file : null);
   const nextBody = useBodyModel(BODIES[sex].file);
   const [open, setOpen] = useState(0);
   if (sex !== shown && nextBody.model && (nextClose.model || !wantsRegion)) {
@@ -194,7 +196,7 @@ export default function DissectionLab({ labId, title, access }: { labId: string;
   }, []);
 
   // ---------------------------------------------------------------- Salty (guided)
-  const script = useMemo(() => dissectionGuide(regionOn("male", own)), [own]);
+  const script = useMemo(() => dissectionGuide(regionOn("male", own, list)), [own, list]);
   const snap = useMemo<DissectionSnapshot>(() => ({ zoomed, most, station }), [zoomed, most, station]);
   const [salty] = useState(() => createGuideStore(script, snap));
   const { guide, said } = useSyncExternalStore(salty.subscribe, salty.getState, salty.getState);
@@ -301,7 +303,7 @@ export default function DissectionLab({ labId, title, access }: { labId: string;
     bestView();
     Object.assign(orbit.current, { yaw: 0, pitch: 0 });
     setZoomed(true);
-    if (!guided) setNote(same && open ? "Your layers are how you left them." : regionOn(shown, id).hello);
+    if (!guided) setNote(same && open ? "Your layers are how you left them." : regionOn(shown, id, list).hello);
   };
   const wholeBody = () => {
     if (inPractical) return;
@@ -331,7 +333,7 @@ export default function DissectionLab({ labId, title, access }: { labId: string;
   };
   const goToStation = (n: number) => {
     setPointed(null);
-    setStation(Math.max(0, Math.min(STATIONS, n)));
+    setStation(Math.max(0, Math.min(asks, n)));
   };
   const answerStation = useCallback((id: string, answer: string) => !ended && setAnswers((a) => ({ ...a, [id]: answer })), [ended]);
 
@@ -381,7 +383,7 @@ export default function DissectionLab({ labId, title, access }: { labId: string;
   const saidOpening = useRef(0);
   useEffect(() => {
     saidOpening.current = opened;
-    const resume: ResumeState = { v: 1, sex, zoomed, open: Math.min(open, most), most, station };
+    const resume: ResumeState = { v: 1, sex, zoomed, open: Math.min(open, most), most, station, of: stepsOf(region).length, asks };
     syncNow.current = { events, trials: rows, answers, resume };
   });
   useEffect(() => {
@@ -421,9 +423,10 @@ export default function DissectionLab({ labId, title, access }: { labId: string;
   /** A saved attempt from the server, as it was left. */
   const applySaved = (saved: SavedDissection) => {
     clearTable();
-    const count = saved.rows.filter((r) => r.opened).length, r = saved.resume, begun = saved.events.length > 0;
+    const count = saved.rows.filter((r) => r.opened).length, r = saved.resume, begun = saved.events.length > 0, mine = regionOn("male", own, saved.list);
+    setList(saved.list);
     // The practical is only there once every layer is open.
-    const where = r && count >= stepsOf(region).length ? r.station : null;
+    const where = r && r.station !== null && count >= stepsOf(mine).length ? Math.min(r.station, stationsIn(mine)) : null;
     const inside = where !== null || (r?.zoomed ?? false);
     setMode("guided");
     setRegionId(own);
@@ -499,7 +502,7 @@ export default function DissectionLab({ labId, title, access }: { labId: string;
     settle();
     setRows({ [region.id]: rows.map((r, i) => ({ ...r, opened: i < count })) });
     setOpen(region.set ? 0 : count);
-    const to = next <= 0 ? null : next === 1 ? 0 : STATIONS;
+    const to = next <= 0 ? null : next === 1 ? 0 : asks;
     setStation(to);
     setZoomed(index > 0);
     bestView();
@@ -609,7 +612,7 @@ export default function DissectionLab({ labId, title, access }: { labId: string;
   const live = started && !ended;
   const dots: TrialDot[] = [
     ...stepsOf(region).map((l, i): TrialDot => ({ label: String(i + 1), state: i < most ? "done" : i === most ? "current" : "todo" })),
-    { label: "P", state: station === null ? (most >= stepsOf(region).length ? "current" : "todo") : station >= STATIONS ? "done" : "current" },
+    { label: "P", state: station === null ? (most >= stepsOf(region).length ? "current" : "todo") : station >= asks ? "done" : "current" },
   ];
   const focusLab = () => labRef.current?.focus({ preventScroll: true });
   const stepJump = <StepJump steps={stepNames} currentStep={guide.step ? guide.step - 1 : null} onJump={jump} />;
@@ -631,7 +634,7 @@ export default function DissectionLab({ labId, title, access }: { labId: string;
   return (
     <div ref={shell} className={immersive ? `${fallback ? "fixed inset-0 z-[100]" : "h-full w-full"} isolate lab-scene lab-holo bg-slate-900` : "flex min-h-0 flex-1 flex-col"} data-testid="lab-shell">
       {!immersive ? (
-        <StartCard title={title} briefing={dissectionBriefing(regionOn("male", own))} onlyMode={onlyMode} freeHint="Any region, in any order" backHref={labPageHref(labId, assignmentId)} onEnter={(m) => void enterLab(m)} />
+        <StartCard title={title} briefing={dissectionBriefing(regionOn("male", own, list))} onlyMode={onlyMode} freeHint="Any region, in any order" backHref={labPageHref(labId, assignmentId)} onEnter={(m) => void enterLab(m)} />
       ) : (
         <div
           ref={labRef}
@@ -882,7 +885,7 @@ export default function DissectionLab({ labId, title, access }: { labId: string;
                 <div className="mt-3 text-sm text-slate-700" data-testid="free-results">
                   <p>Free play isn&apos;t scored.</p>
                   <ul className="mt-2 space-y-1">
-                    {REGIONS_OF[shown].map((r) => (
+                    {regionsOn(shown, list).map((r) => (
                       <li key={r.id}>
                         <b>{r.name}:</b> {(work_[r.id] ?? []).filter((x) => x.opened).length} of {stepsOf(r).length} {r.set ? "bones picked up" : "layers opened"}
                       </li>

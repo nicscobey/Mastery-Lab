@@ -6,7 +6,7 @@
 // millimeters (x: the body's left, y: up, z: forward), then moved with it.
 import { readFileSync } from "node:fs";
 import { gunzipSync } from "node:zlib";
-import { along, ball, bone, both, dist, dot, facing, join, mark, moved, P, sphere, step, sub, unit } from "./marks.mjs";
+import { along, ball, bone, both, dist, dot, facing, join, mark, moved, P, scan, sphere, step, sub, unit } from "./marks.mjs";
 import { pack, weld } from "./pack.mjs";
 import { seen } from "./sides.mjs";
 import { FITS } from "@/lib/labs/dissection/fit";
@@ -84,6 +84,19 @@ function hand(file) {
 }
 if (process.argv[3] === "hand") { for (const f of ["forearm", "forearm-f"]) console.log(f, hand(f).map((b) => `${Math.round(b.mid)}/${Math.round(b.long)}/${b.f.length / 3}`).join(" ")); process.exit(); }
 
+/** Which wrist bone each piece is: the eight lie as far from each other as the named scans do, however the hand is held. */
+const CARPALS = { scaphoid: "scaphoid", lunate: "lunate", triquetrum: "triquetral", pisiform: "pisiform", trapezium: "trapezium", trapezoid: "trapezoid", capitate: "capitate", hamate: "hamate" };
+function named(pieces) {
+  const middle = (m) => [0, 1, 2].map((k) => { let lo = Infinity, hi = -Infinity; for (let i = k; i < m.v.length; i += 3) { lo = Math.min(lo, m.v[i]); hi = Math.max(hi, m.v[i]); } return (lo + hi) / 2; });
+  const apart = (l) => { const d = l.map((a) => l.map((b) => dist(a, b))), s = d.flat().reduce((x, y) => x + y, 0) / 56; return d.map((r) => r.map((x) => x / s)); };
+  const A = apart(Object.values(CARPALS).map((n) => middle(scan(`left ${n}`)))), B = apart(pieces.map(middle)), best = [];
+  const go = (at, cost) => { if (at.length === 8) { best.push([cost, at]); return; } for (let j = 0; j < 8; j += 1) if (!at.includes(j)) go([...at, j], cost + at.reduce((s, x, i) => s + (A[i][at.length] - B[x][j]) ** 2, 0)); };
+  go([], 0); best.sort((a, b) => a[0] - b[0]);
+  console.log("wrist bones: off by", best[0][0].toFixed(3), "and the next best", best[1][0].toFixed(3));
+  if (best[0][0] * 4 > best[1][0]) throw new Error("can't tell the wrist bones apart");
+  return Object.keys(CARPALS).map((id, i) => ({ id, ...pieces[best[0][1][i]] }));
+}
+
 for (const sex of ["male", "female"]) {
   const lies = PLACED[sex], whole = wholeArm(lies), half = (id) => (/radius|ulna/.test(id) ? "forearm" : "arm");
   // His bones are only moved. Hers have her own proportions (fit.ts), and near the elbow each half follows the other, as in regions.mjs.
@@ -98,6 +111,8 @@ for (const sex of ["male", "female"]) {
   const pieces = hand(sex === "male" ? "forearm" : "forearm-f"), groups = HANDS(pieces);
   for (const [id, l] of Object.entries(groups)) bones.push({ id, ...moved(join(l), (p) => toLimb(whole, fromLimb(lies.forearm, p))) });
   const marks = MARKS.map((m) => ({ id: m.id, ...moved(m, place(m.of)) }));
+  // A wrist bone is a part of its group, whole, as the tarsals are.
+  for (const c of named(groups.carpals)) { const b = bone({ v: c.v, f: c.f }, c.f.length / 3); marks.push({ id: `carpals ${c.id}`, ...moved({ v: b.v.map((x, i) => x + b.n[Math.floor(i / 3)][i % 3] * 0.35), f: b.f }, (p) => toLimb(whole, fromLimb(lies.forearm, p))) }); }
   const parts = [...bones.map((b) => ({ ...b, sys: "bone" })), ...marks.map((m) => ({ ...m, sys: "spot" }))].map((p) => ({ ...p, key: p.id, name: p.id })), K = ARM_BONES.scale;
   pack(sex === "male" ? "arm-bones" : "arm-bones-f", parts, (x, y, z) => [x * K, y * K, z * K], seen(parts, ARM_BONES));
   console.log(parts.map((p) => `${p.id}:${p.f.length / 3}`).join(" | "));

@@ -1,8 +1,9 @@
-import { boneOf, partsOf } from "./bones";
+import { boneOf, bonesIn, partsIn, partsOf } from "./bones";
 import { near } from "./names";
 import type { Region } from "./region";
 
-// The lab practical at the end: 10 questions on this region, drawn from the
+// The lab practical at the end: 10 questions on this region (fewer only when
+// a class's bone list has fewer names here), drawn from the
 // attempt's own id, so an attempt always has the same ones, the server can
 // draw them again to score them, and a second attempt gets others. The page
 // has the answers (they're what the cards teach, and it has to draw them);
@@ -14,10 +15,10 @@ export type Skill = "name" | "action" | "origin" | "insertion" | "bone" | "part"
 export const isTyped = (s: Skill) => s === "name" || s === "bone" || s === "part";
 export type Station = { /** "origin:biceps": what the answer is kept under. */ id: string; skill: Skill; /** The muscle; or the bone or part. */ muscle: string };
 
+/** How many questions there are at most, and nearly always. */
+export const STATIONS = 10;
 /** How many of each, in the order they come. */
 const PLAN: Skill[] = ["name", "name", "name", "name", "action", "action", "origin", "origin", "insertion", "insertion"];
-const BONES: Skill[] = ["bone", "bone", "bone", "part", "part", "part", "part", "job", "job", "job"];
-export const STATIONS = PLAN.length;
 export const MAX_ANSWER = 80;
 
 /** Numbers from 0 to 1 that depend only on the seed. */
@@ -40,13 +41,22 @@ function shuffled(list: string[], next: () => number) {
   return list;
 }
 
-/** The 10 questions for an attempt: every muscle comes up before any comes up twice, and never the same question twice. */
+/** Three bones, four parts by name and what's true of three more. With few parts on the list there are more bones; nothing is asked about twice, so a very short list has fewer questions. */
+function boneMix(bones: number, parts: number): Skill[] {
+  const some = Math.min(7, parts), extra = Math.max(0, Math.min(some, Math.ceil((some * 4) / 7))), named = Math.min(STATIONS - some, bones);
+  // Not enough bones: the parts fill in.
+  const more = Math.min(parts - some, STATIONS - some - named);
+  return [...Array<Skill>(named).fill("bone"), ...Array<Skill>(extra + more).fill("part"), ...Array<Skill>(some - extra).fill("job")];
+}
+/** How many questions this region's practical has. */
+export const stationsIn = (region: Region) => (region.set ? boneMix(bonesIn(region).length, partsIn(region).length).length : STATIONS);
+
+/** The questions for an attempt: every muscle comes up before any comes up twice, and never the same question twice. */
 export function drawPractical(region: Region, seed: string): Station[] {
   const next = numbers(seed);
   if (region.set) {
-    // Three bones, and seven different parts.
-    const bones = shuffled(region.set.map((b) => b.id), next), parts = shuffled(partsOf(region).map((p) => p.id), next);
-    return BONES.map((skill, i) => { const of = skill === "bone" ? bones[i] : parts[i - 3]; return { id: `${skill}:${of}`, skill, muscle: of }; });
+    const bones = shuffled(bonesIn(region).map((b) => b.id), next), parts = shuffled(partsIn(region).map((p) => p.id), next), mix = boneMix(bones.length, parts.length), first = mix.lastIndexOf("bone") + 1;
+    return mix.map((skill, i) => { const of = skill === "bone" ? bones[i] : parts[i - first]; return { id: `${skill}:${of}`, skill, muscle: of }; });
   }
   const order = shuffled(region.muscles.map((m) => m.id), next);
   const asked = new Set<string>();
@@ -68,16 +78,19 @@ export const actionsOf = (region: Region) => region.muscles.filter((m, i, all) =
 
 /** A bone, or a part of one, by its id. */
 export const boneThing = (region: Region, id: string) => region.set!.find((b) => b.id === id) ?? partsOf(region).find((p) => p.id === id)!;
-const jobOf = (region: Region, id: string) => partsOf(region).find((p) => p.id === id)?.job;
+const jobOf = (region: Region, id: string) => [...partsOf(region), ...(region.more ?? [])].find((p) => p.id === id)?.job;
 /** Four choices for what's at a part: its own, and three others, always the same ones. */
 export function jobsFor(region: Region, partId: string) {
-  const all = partsOf(region), others = shuffled(all.map((p) => p.id).filter((id) => id !== partId), numbers(`job ${partId}`)).slice(0, 3);
+  // Too few on this list: the rest come from the class's other bones.
+  const own = partsOf(region), all = own.length < 4 ? [...own, ...(region.more ?? [])] : own;
+  const pick = (from: readonly { id: string }[]) => shuffled(from.map((p) => p.id).filter((id) => id !== partId), numbers(`job ${partId}`));
+  const others = (own.length < 4 ? [...pick(own), ...pick(region.more ?? [])] : pick(own)).slice(0, 3);
   return all.filter((p) => p.id === partId || others.includes(p.id)).sort((a, b) => a.job.localeCompare(b.job));
 }
 /** A typed bone or part, against its names: another one's name is never a slip in spelling. */
 export function nearBone(region: Region, id: string, typed: string) {
   const mine = boneThing(region, id), names = (x: { name: string; also: string[] }) => [x.name, ...x.also];
-  return near(typed, names(mine), [...region.set!, ...partsOf(region)].filter((x) => x.id !== id).flatMap(names));
+  return near(typed, names(mine), [...[...region.set!, ...partsOf(region)].filter((x) => x.id !== id), ...(region.unlisted ?? [])].flatMap(names));
 }
 
 /** Whether an answer is right: a typed name (small slips in spelling count), a muscle's id for an action, a place's id for an end. */

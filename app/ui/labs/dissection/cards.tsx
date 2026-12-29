@@ -1,8 +1,8 @@
 import { useMemo, useState } from "react";
 import { primaryButtonClass } from "@/app/ui/form-styles";
 import { near } from "@/lib/labs/dissection/names";
-import { boneOf, partsOf } from "@/lib/labs/dissection/bones";
-import { actionsOf, boneThing, doesTheSame, gaveInWords, isTyped, jobsFor, lower as low, MAX_ANSWER, nearBone, type Skill, type Station } from "@/lib/labs/dissection/practical";
+import { boneOf, bonesIn, partsOf } from "@/lib/labs/dissection/bones";
+import { actionsOf, boneThing, doesTheSame, gaveInWords, isTyped, jobsFor, lower as low, stationsIn, MAX_ANSWER, nearBone, type Skill, type Station } from "@/lib/labs/dissection/practical";
 import type { Check, Muscle, Region } from "@/lib/labs/dissection/region";
 import type { Sex } from "@/lib/labs/dissection/regions";
 import { TRIES } from "@/lib/labs/dissection/scoring";
@@ -76,7 +76,7 @@ export function LayersCard({ region, open, onOpen, onLook, onPractice, onBody, c
       {last?.check && <QuickCheck key={last.id} check={last.check} gave={checks.gave(last.id)} onAnswer={(c) => checks.answer(last.id, c)} />}
       {missed.map((l) => <QuickCheck key={l.id} check={l.check!} gave={checks.gave(l.id)} onAnswer={(c) => checks.answer(l.id, c)} />)}
       {ready && (
-        <PracticalStart ready={ready} about="these muscles" back="the layers" />
+        <PracticalStart ready={ready} asks={stationsIn(region)} about="these muscles" back="the layers" />
       )}
       <p className="mt-4 text-sm font-semibold">Layers, from the outside in</p>
       <ol className="mt-1 grid gap-1.5">
@@ -92,10 +92,10 @@ export function LayersCard({ region, open, onOpen, onLook, onPractice, onBody, c
   );
 }
 
-export const PracticalStart = ({ ready, about, back }: { ready: Ready; about: string; back: string }) => (
+export const PracticalStart = ({ ready, asks, about, back }: { ready: Ready; /** How many questions. */ asks: number; about: string; back: string }) => (
   <section aria-label="Lab practical" className="mt-4 rounded-xl bg-[#12293c] p-3">
     <p className="font-semibold text-white">Lab practical</p>
-    <p className="mt-0.5 text-[15px] leading-snug">Ten questions on {about}, with no labels and no hints. Once you start, you can’t go back to {back}.</p>
+    <p className="mt-0.5 text-[15px] leading-snug">{asks === 1 ? "One question" : `${asks === 10 ? "Ten" : asks} questions`} on {about}, with no labels and no hints. Once you start, you can’t go back to {back}.</p>
     <button type="button" className={`${primaryButtonClass} mt-2`} onClick={ready.onStart} data-testid="practical-start">Start the lab practical</button>
   </section>
 );
@@ -146,7 +146,7 @@ const BONE_SKILLS: { id: Skill; name: string }[] = [{ id: "bone", name: "Bones" 
 const skillsOf = (r: Region) => (r.set ? BONE_SKILLS : SKILLS);
 /** A round of practice on a set of bones is at most this long; the next one carries on with others. */
 const ROUND = 12;
-const thingsFor = (r: Region, s: Skill) => (s === "bone" ? r.set!.map((b) => b.id) : partsOf(r).map((p) => p.id));
+const thingsFor = (r: Region, s: Skill) => (s === "bone" ? bonesIn(r).map((b) => b.id) : partsOf(r).filter((p) => s === "job" || !p.bone).map((p) => p.id));
 /** The questions of a round: the skills in turn, and never in the order of the card. */
 function boneRound(region: Region, on: readonly Skill[], round: number): Ask[] {
   const list: Ask[] = [], most = Math.min(ROUND, roundSize(region, on));
@@ -157,7 +157,10 @@ function boneRound(region: Region, on: readonly Skill[], round: number): Ask[] {
 const roundSize = (r: Region, on: readonly Skill[]) => (r.set ? Math.min(ROUND, on.reduce((n, s) => n + thingsFor(r, s).length, 0)) : on.length * r.muscles.length);
 /** What a question asks, and its answer. */
 function titleOf(region: Region, skill: Skill, id: string, unnamed: boolean): string {
-  if (skill === "bone") return region.set!.find((b) => b.id === id)!.many ? "What are these bones called?" : "What is this bone called?";
+  // One bone of a group is in gold, with the rest of the group round it.
+  const thing = region.set && boneThing(region, id), inGroup = !!thing && !("parts" in thing) && !!thing.bone;
+  if (inGroup && skill !== "job") return thing.many ? "What are the gold bones called?" : "What is the gold bone called?";
+  if (skill === "bone") return thing!.many ? "What are these bones called?" : "What is this bone called?";
   if (skill === "part") return "What is the gold part called?";
   if (skill === "job") return `What’s true of the ${low(boneThing(region, id).name)}?`;
   const name = low(region.muscles.find((m) => m.id === id)!.name);
@@ -169,7 +172,7 @@ function answerOf(region: Region, skill: Skill, id: string): string {
   return skill === "name" ? m.name : skill === "action" ? m.action : skill === "origin" ? m.originSays : m.insertionSays;
 }
 /** A question about a bone: that bone in the hand, and the part that's asked about in gold. */
-const boneLook = (region: Region, skill: Skill, id: string, names: boolean): Look => ({ view: "bone", bone: boneOf(region, id)!.id, lit: skill === "bone" ? null : id, parts: false, names });
+const boneLook = (region: Region, skill: Skill, id: string, names: boolean): Look => ({ view: "bone", bone: boneOf(region, id)!.id, lit: region.set!.some((b) => b.id === id) ? null : id, parts: false, names });
 type Ask = { skill: Skill; muscle: string };
 type Mark = "first" | "second" | "told";
 

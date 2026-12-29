@@ -1,6 +1,6 @@
 import type { Region } from "./region";
 import { recordOf, type SavedDissection } from "./saved";
-import { SCORING_VERSION, scoreAttempt, type Score } from "./scoring";
+import { scoreAttempt, scoringVersionOf, type Score } from "./scoring";
 
 /** The score of a handed-in guided attempt, as density's: a stored one always counts; one never stored is worked out from the frozen record and handed back to be signed and stored. */
 export function dissectionScoreFor(attempt: SavedDissection, region: Region): { score: Score | null; toStore: string | null } {
@@ -13,5 +13,5 @@ export function dissectionScoreFor(attempt: SavedDissection, region: Region): { 
 
 export function storedDissectionScore(s: { total: number; areas: unknown[]; scoringVersion?: string }): Score | null {
   if (!Number.isFinite(s.total) || !Array.isArray(s.areas)) return null;
-  return { total: s.total, outOf: 100, version: s.scoringVersion ?? SCORING_VERSION, areas: s.areas as Score["areas"] };
+  return { total: s.total, outOf: 100, version: s.scoringVersion ?? scoringVersionOf(null), areas: s.areas as Score["areas"] };
 }

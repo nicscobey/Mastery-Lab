@@ -1,6 +1,7 @@
 // Where each key part of a bone is really seen, from 26 sides: a small
 // picture of the bone is drawn from each, and the point deepest inside the
 // part's own patch is kept. A part hidden behind something has none there.
+import { listed } from "@/lib/labs/dissection/bones";
 import { SIDES } from "@/lib/labs/dissection/sides";
 
 const N = 320;
@@ -47,13 +48,16 @@ function look(shapes) {
   }
   return got;
 }
-/** For a whole set: a part of the high school lab is looked at with only that lab's parts on the bone. */
+/** For a whole set: a part of the lab's first version is looked at with only that version's parts on the bone. */
 export function seen(parts, region) {
-  const here = new Set(region.places.map((p) => p.id)), all = new Map();
+  const here = new Set(listed(region, null).places.map((p) => p.id)), all = new Map();
+  // A part that's made of others isn't shown together with them: first the pieces, then the whole.
+  const listedParts = region.set.flatMap((b) => b.parts), pieces = new Set(listedParts.filter((p) => p.of).map((p) => p.id)), whole = new Set(listedParts.flatMap((p) => p.of ?? []));
   for (const bone of parts.filter((p) => p.sys === "bone")) {
     const mine = parts.filter((p) => p.sys === "spot" && p.id.startsWith(bone.id + " ")), few = mine.filter((p) => here.has(p.id));
     if (few.length) for (const [id, g] of look([bone, ...few])) all.set(id, g);
-    if (mine.length > few.length) for (const [id, g] of look([bone, ...mine])) if (!here.has(id)) all.set(id, g);
+    if (mine.length > few.length) for (const [id, g] of look([bone, ...mine.filter((p) => !whole.has(p.id))])) if (!here.has(id)) all.set(id, g);
+    if (mine.some((p) => whole.has(p.id))) for (const [id, g] of look([bone, ...mine.filter((p) => !pieces.has(p.id))])) if (whole.has(id)) all.set(id, g);
   }
   return all;
 }

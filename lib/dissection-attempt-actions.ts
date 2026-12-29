@@ -3,9 +3,9 @@
 import { getAttempt, handInAttempt, startAttempt, type AttemptLab, type AttemptResult, type HandIn } from "@/lib/labs/core/attempt-server";
 import { isDissection, regionIdOf } from "@/lib/labs/dissection/labs";
 import { dissectionScoreFor, storedDissectionScore } from "@/lib/labs/dissection/pending-score";
-import { regionOn } from "@/lib/labs/dissection/regions";
+import { REGIONS, regionOn } from "@/lib/labs/dissection/regions";
 import { parseSavedDissection, type LabEvent, type SavedDissection } from "@/lib/labs/dissection/saved";
-import { LAB_VERSION, SCORING_VERSION, type LayerRow, type Score } from "@/lib/labs/dissection/scoring";
+import { labVersionOf, SCORING_VERSION, scoringVersionOf, type LayerRow, type Score } from "@/lib/labs/dissection/scoring";
 
 // Saved dissections, through the actions every lab shares
 // (lib/labs/core/attempt-server.ts). One lab id for each region; the page says
@@ -13,13 +13,15 @@ import { LAB_VERSION, SCORING_VERSION, type LayerRow, type Score } from "@/lib/l
 
 function lab(labId: unknown): AttemptLab<SavedDissection, Score> | null {
   if (typeof labId !== "string" || !isDissection(labId)) return null;
-  const region = regionOn("male", regionIdOf(labId));
+  const id = regionIdOf(labId), whole = REGIONS.find((r) => r.id === id);
+  if (!whole) return null;
   return {
     labId,
-    labVersion: LAB_VERSION,
+    labVersion: labVersionOf(whole),
     scoringVersion: SCORING_VERSION,
-    parse: (data) => parseSavedDissection(data, labId, region),
-    scoreFor: (attempt) => dissectionScoreFor(attempt, region),
+    scoringVersionOf: (attempt) => scoringVersionOf(attempt.list),
+    parse: (data) => parseSavedDissection(data, labId, whole),
+    scoreFor: (attempt) => dissectionScoreFor(attempt, regionOn("male", id, attempt.list)),
     stored: storedDissectionScore,
   };
 }

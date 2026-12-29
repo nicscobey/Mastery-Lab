@@ -1,4 +1,4 @@
-import type { Bone } from "./bones";
+import type { Bone, BonePart } from "./bones";
 
 // What the dissection table needs to know about one region of the body. The
 // table, its cards, its practice, its practical and its score are the same for
@@ -24,7 +24,7 @@ export type Muscle = {
   /** Colored as its end when this near the bone, mm (9 unless given). */
   near?: number;
 };
-export type Check = { ask: string; choices: [string, string, string]; right: string; clue: string };
+export type Check = { /** The bones and parts it names, besides the one it belongs to: it's only asked when all of them are on the class's list. */ uses?: string[]; ask: string; choices: [string, string, string]; right: string; clue: string };
 export type Layer = { id: string; name: string; part: string; /** The whole muscle, when `part` is only what folds: long tendons stay in the hand. */ full?: string; muscle?: string; fold: Fold; /** Where the hand takes hold, mm. */ grip: [number, number, number]; /** Said when it comes away. */ says: string; /** One quick question once it is off. The first choice is the right one. */ check?: Check; /** The body is turned this far on the board to reach it (degrees). */ turn?: number };
 export type Region = {
   id: string; name: string; file: string;
@@ -61,6 +61,10 @@ export type Region = {
   layers: Layer[]; muscles: Muscle[];
   /** A set of bones to pick up (bones.ts): then there are no layers or muscles. */
   set?: Bone[];
+  /** The names that aren’t on the class’s list: they’re still another bone’s, not a slip in spelling. */
+  unlisted?: readonly { name: string; also: string[] }[];
+  /** What’s true of other key parts on the class’s list, for a set with too few of its own to choose from. */
+  more?: readonly BonePart[];
   /** The regions whose skin lies over these bones: clicking it goes here, when they aren’t offered themselves. */
   over?: string[];
   /** The places a muscle can attach, as clicked in practice. */
@@ -77,4 +81,4 @@ export const stepsOf = (r: Region): readonly { id: string; name: string; check?:
 /** What a part is called when it's pointed at. */
 export const nameOf = (r: Region, id: string) => r.layers.find((l) => l.id === id)?.name ?? r.places.find((p) => p.id === id)?.name ?? r.called[id] ?? null;
 /** What Tab goes through: the parts with a name in sight now. */
-export const inSight = (r: Region, open: number, bone?: string | null) => r.set ? (bone ? r.set.find((b) => b.id === bone)!.parts.map((p) => p.id) : r.bones) : [...new Set(r.labels.filter((l) => open >= l.from && open <= l.to).flatMap((l) => [...r.layers.slice(open).map((x) => x.id), ...r.under, ...r.bones].find((id) => nameOf(r, id) === l.text) ?? []))];
+export const inSight = (r: Region, open: number, bone?: string | null) => r.set ? (bone ? r.set.find((b) => b.id === bone)!.parts.map((p) => p.id) : r.set.map((b) => b.id)) : [...new Set(r.labels.filter((l) => open >= l.from && open <= l.to).flatMap((l) => [...r.layers.slice(open).map((x) => x.id), ...r.under, ...r.bones].find((id) => nameOf(r, id) === l.text) ?? []))];
