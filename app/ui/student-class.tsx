@@ -4,7 +4,8 @@ import { WayBack } from "@/app/ui/way";
 import Link from "next/link";
 import { FullScreenNote, StartIfAble } from "@/app/ui/full-screen-need";
 import { KindTag } from "@/app/ui/kind-tag";
-import { classWorkPath, studentResourcePath } from "@/lib/paths";
+import { videoCount } from "@/lib/notes";
+import { classWorkPath, studentNotesPath, studentResourcePath } from "@/lib/paths";
 import { extraCreditText } from "@/lib/star-extra-credit";
 import type { MyExtraCredit } from "@/lib/star-extra-credit-data";
 import { Card } from "@/app/ui/card";
@@ -365,12 +366,12 @@ function WeekCell({ t }: { t: WeekThing }) {
             <span className="sr-only"> (opens in a new tab)</span>
           </a>
         ) : (
-          <Link href={unitFilePath(n.id)} className={ROW_LINK}>
+          <Link href={openPath(n)} className={ROW_LINK}>
             {n.title}
           </Link>
         )}
         <span className="block text-xs text-slate-500">
-          {n.kind === "link" ? `Link · ${siteName(n.url ?? "")}` : n.file ? `${fileKindText(n.file.mime)} · ${fileSizeText(n.file.bytes)}` : "File"}
+          {n.kind === "file" ? noteDetail(n) || "File" : `${n.kind === "link" ? "Link" : "Notes"} · ${noteDetail(n)}`}
         </span>
       </li>
     );
@@ -417,19 +418,29 @@ function WeekCell({ t }: { t: WeekThing }) {
   );
 }
 
-/** Links and files in a unit (U3): read like resources. */
-const toOpen = (g: UnitGroup) => g.notes.filter((n) => n.kind === "link" || n.kind === "file").length;
+/** Links, files (U3) and notes in a unit: read like resources. */
+const toOpen = (g: UnitGroup) => g.notes.filter((n) => n.kind !== "heading" && n.kind !== "text").length;
+const openPath = (n: StudentNoteItem) => (n.kind === "notes" ? studentNotesPath(n.id) : unitFilePath(n.id));
+/** "phet.colorado.edu", "PDF · 2 MB", "Handout · Answer key · 2 videos". */
+const noteDetail = (n: StudentNoteItem) =>
+  n.kind === "link"
+    ? siteName(n.url ?? "")
+    : n.kind === "notes"
+      ? [n.handout && "Handout", n.answerKey && "Answer key", n.videos && videoCount(n.videos)].filter(Boolean).join(" · ")
+      : n.file
+        ? `${fileKindText(n.file.mime)} · ${fileSizeText(n.file.bytes)}`
+        : "";
 
-/** A heading (with its dates) or a short note (U2), a link or a file (U3), in the unit's list. */
+/** A heading (with its dates) or a short note (U2), a link, a file (U3) or notes, in the unit's list. */
 function NoteRow({ n }: { n: StudentNoteItem }) {
-  if (n.kind === "link" || n.kind === "file") {
+  if (n.kind !== "heading" && n.kind !== "text") {
     // Like a resource's row (R3): a word tag, the title, and one action.
-    const detail = n.kind === "link" ? siteName(n.url ?? "") : n.file ? `${fileKindText(n.file.mime)} · ${fileSizeText(n.file.bytes)}` : "";
+    const detail = noteDetail(n);
     const tag = <KindTag kind={n.kind} tile />;
     const titleClass = ROW_LINK;
     const actionClass = "relative z-10 w-24 text-right text-sm font-semibold text-brand-700 hover:text-brand-800";
     return (
-      <li className="relative flex flex-wrap items-center gap-x-4 gap-y-2 px-5 py-3.5 hover:bg-slate-50" data-testid={n.kind === "link" ? "student-link" : "student-file"}>
+      <li className="relative flex flex-wrap items-center gap-x-4 gap-y-2 px-5 py-3.5 hover:bg-slate-50" data-testid={`student-${n.kind}`}>
         {tag}
         <div className="min-w-0 flex-1 basis-48">
           {n.kind === "link" ? (
@@ -438,7 +449,7 @@ function NoteRow({ n }: { n: StudentNoteItem }) {
               <span className="sr-only"> (opens in a new tab)</span>
             </a>
           ) : (
-            <Link href={unitFilePath(n.id)} className={titleClass}>
+            <Link href={openPath(n)} className={titleClass}>
               {n.title}
             </Link>
           )}
@@ -449,7 +460,7 @@ function NoteRow({ n }: { n: StudentNoteItem }) {
             Open ↗
           </a>
         ) : (
-          <Link href={unitFilePath(n.id)} className={actionClass} aria-hidden tabIndex={-1}>
+          <Link href={openPath(n)} className={actionClass} aria-hidden tabIndex={-1}>
             Open &rarr;
           </Link>
         )}

@@ -1,6 +1,6 @@
 # Many schools on one STEMwise (Dec 25, 2026)
 
-Branch `claude/many-schools`, with main `21cb084` (the library, and releases 4 to 7) merged in. How it works: `docs/many-schools-design.md`.
+Branch `claude/many-schools`, with main `394838d` (the library, and releases 4 to 8) merged in. How it works: `docs/many-schools-design.md`.
 
 **Built, not live.** Nic said yes to building it from the drawings (Dec 25). Going live needs
 another yes (Dec 25: "not yet"). This prepares for more schools: no school is added, invited or emailed by it.
@@ -96,6 +96,17 @@ Attendance and conduct, who an observer is, labs whose proof you read, test draf
 - **Test drafts** go only into your own classes, as practice and checks do. Nothing had to change.
 - The check that calls every function with another school's ids had grown close to the 3 minutes a test
   file may take. It's three files now, `schools-isolation*.test.mjs`.
+
+## Checked when release 8 came in
+
+Notes made here or from files, their answer keys, notes in the library, and the anatomy labs:
+
+- **Notes and answer keys** belong to a class, so they follow its school. What a student types on a handout
+  is still theirs alone.
+- **Observers:** the new code would have shown an answer key and its videos to an observer whose school has
+  observers off. It doesn't now. A period that waits for its notes also keeps waiting, for observers too.
+- **Color:** handouts, slides and drawings take the school's color, as the rest of the site does.
+- **Library notes and anatomy** are STEMwise's own, the same for every school. Nothing had to change.
 
 ## Checks
 

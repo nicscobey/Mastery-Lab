@@ -1,6 +1,6 @@
 import "katex/dist/katex.min.css";
 import { renderMath } from "@/lib/katex-math";
-import { renderRich, type FileMap } from "@/lib/rich-render";
+import { renderRich, type FileMap, type PictureOptions } from "@/lib/rich-render";
 import type { RichLevel } from "@/lib/rich-text-levels";
 
 // Showing Question- and Full-level rich text (docs/resources-design.md §1):
@@ -14,6 +14,7 @@ export function RichContent({
   testId,
   files,
   print = false,
+  fill,
 }: {
   html: string | null | undefined;
   level?: RichLevel;
@@ -22,8 +23,10 @@ export function RichContent({
   /** Links to the stored files and pictures in it (lib/content-files-data.ts). */
   files?: FileMap;
   print?: boolean;
+  /** Notes' lines to fill in, drawn another way. */
+  fill?: PictureOptions["fill"];
 }) {
-  const out = renderRich(html, level, renderMath, { files, print });
+  const out = renderRich(html, level, renderMath, { files, print, fill });
   if (!out) return null;
   return <div className={`rich-text ${className}`} data-testid={testId} dangerouslySetInnerHTML={{ __html: out }} />;
 }

@@ -21,6 +21,6 @@ export function headingDates(startsOn: string | null, endsOn: string | null): st
   return "";
 }
 
-/** The kinds kept in `unit_notes`: headings and text (U2), links and files (U3). */
-export const isNoteKind = (kind: string): kind is "heading" | "text" | "link" | "file" =>
-  kind === "heading" || kind === "text" || kind === "link" || kind === "file";
+/** The kinds kept in `unit_notes`: headings and text (U2), links and files (U3), and notes (docs/notes-design.md). */
+export type NoteKind = "heading" | "text" | "link" | "file" | "notes";
+export const isNoteKind = (kind: string): kind is NoteKind => ["heading", "text", "link", "file", "notes"].includes(kind);

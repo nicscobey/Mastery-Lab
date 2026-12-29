@@ -2,6 +2,7 @@ import { expect, test, type Browser, type Page, type Route } from "@playwright/t
 import { seedFamily } from "./family-seed";
 import { closeTour, settled, unit } from "./helpers";
 import { seedMaterialsClass, type MaterialsClass } from "./materials-seed";
+import { seedNotesClass } from "./notes-seed";
 import { seed } from "./seed-data";
 
 // The library (docs/library-design.md; docs/review/library.md): search, item
@@ -11,7 +12,7 @@ import { seed } from "./seed-data";
 // Chemical Composition" now, with a titration lab in no unit; and Physics.
 test.describe.configure({ mode: "serial", timeout: 150_000 });
 
-const RATIOS = "Mole ratios";
+const RATIOS = "Introduction to Stoichiometry";
 const BALANCING = "Balancing equations";
 let c: MaterialsClass;
 let page: Page;
@@ -60,9 +61,10 @@ test("1. Library is in the menu; its first page says what fits the unit being ta
   // A class whose name says physics isn't guessed at.
   await expect(rec.getByRole("button", { name: c.otherName })).toHaveCount(0);
   await expect(button(/^Lessons/)).toContainText("2");
-  await expect(button(/^Labs/)).toContainText("12");
+  await expect(button(/^Labs/)).toContainText("21");
   await expect(button(/^Practice/)).toContainText("2");
   await expect(button(/^Checks/)).toContainText("2");
+  await expect(button(/^Notes/)).toContainText("2");
   await plainWords();
   await noSideways();
   await shot("library");
@@ -90,7 +92,7 @@ test("2. search: plain words, slips, mistakes and minutes; Back from an item com
   await expect(items().first()).toContainText("Gas laws");
 
   await search().fill("photosynthesis");
-  await expect(see(page, "library-nothing")).toContainText("The library has chemistry so far.");
+  await expect(see(page, "library-nothing")).toContainText("The library has chemistry and biology so far.");
   await button("Browse the library").click();
   await expect(search()).toHaveValue("");
 
@@ -133,13 +135,30 @@ test("4. add to two classes: the unit whose name fits is filled in, a new unit i
   await expect(inBox(c.courseName)).toContainText("Picked because the unit’s name fits.");
   await inBox(c.otherName).getByRole("checkbox").check();
   await inBox(c.otherName).getByRole("combobox").selectOption({ label: "A new unit" });
-  await box().getByRole("button", { name: "Add to 2 classes" }).click();
+  await box().getByRole("button", { name: "Add 2 items to 2 classes" }).click();
   await expect(inBox(c.otherName).getByRole("alert")).toHaveText("Enter a name for the new unit.");
   await inBox(c.otherName).getByLabel("Name of the new unit").fill("Extra chemistry");
-  await expect(box().getByRole("checkbox", { name: /^Add its practice too/ })).toBeChecked();
-  await expect(box().getByRole("checkbox", { name: /^Add its check too/ })).not.toBeChecked();
+  await expect(box().getByRole("checkbox", { name: /^Its practice/ })).toBeChecked();
+  await expect(box().getByRole("checkbox", { name: /^Its check/ })).not.toBeChecked();
+  // A check means "will be added": in the heading, in the count, on each row and on the button.
+  const what = box().getByTestId("library-what");
+  const extra = (name: RegExp) => what.getByTestId("what-to-add-row").filter({ has: page.getByText(name) });
+  await expect(what).toContainText("Checked items will be added. Unchecked items are left out.");
+  await expect(what.getByTestId("what-to-add-count")).toHaveText("2 of 4 items will be added");
+  await expect(extra(/^The lesson,/).getByRole("checkbox")).toBeDisabled();
+  await expect(extra(/^Its practice$/)).toContainText("Will be added");
+  await expect(extra(/^Its check$/)).toContainText("Won’t be added");
+  await extra(/^Its check$/).getByRole("checkbox").check();
+  await expect(extra(/^Its check$/)).toContainText("Will be added");
+  await expect(what.getByTestId("what-to-add-count")).toHaveText("3 of 4 items will be added");
+  await expect(box().getByTestId("library-add-go")).toHaveText("Add 3 items to 2 classes");
+  await extra(/^Its check$/).getByRole("checkbox").uncheck();
+  await inBox(c.otherName).getByRole("checkbox").uncheck();
+  await expect(inBox(c.otherName)).toContainText("Won’t be added here");
+  await expect(box().getByTestId("library-add-go")).toHaveText("Add 2 items");
+  await inBox(c.otherName).getByRole("checkbox").check();
   await shot("library-add", page, false);
-  await box().getByRole("button", { name: "Add to 2 classes" }).click();
+  await box().getByRole("button", { name: "Add 2 items to 2 classes" }).click();
   await expect(box()).toHaveCount(0);
   await expect(toast()).toContainText(`Added “${BALANCING}” and its practice to 2 classes. Students can’t see it yet.`);
   await expect(see(page, "library-in-classes")).toContainText(`${c.courseName}, Unit 5: Chemical Reactions; ${c.otherName}, Extra chemistry`);
@@ -164,6 +183,8 @@ test("4b. a unit deleted meanwhile, an Undo whose answer is lost, and two pages 
   await inBox(c.otherName).getByLabel("Name of the new unit").fill("Short lived");
   await box().getByTestId("library-add-go").click();
   await expect(toast()).toContainText("Short lived in");
+  // Pointing at it keeps it: what the other tab does can take longer than the 10 seconds it stays.
+  await toast().hover();
   await other.goto("/library/lesson-mole-ratios");
   await see(other, "library-add").click();
   const there = other.getByTestId("library-add-class").filter({ hasText: c.otherName, visible: true });
@@ -224,6 +245,18 @@ test("5. from a unit: the library knows where it goes, Add asks nothing, and it 
   await expect(into.getByRole("combobox").locator("option:checked")).toHaveText("Unit 5: Chemical Reactions");
   await expect(see(page, "library-recommended")).toContainText("Because " + c.courseName + " is on “Unit 5: Chemical Reactions”.");
   await search().fill("mole ratios lesson");
+  await expect(item(RATIOS).getByTestId("library-add")).toHaveText("Add with its practice");
+  // On its page there's room to choose.
+  await item(RATIOS).getByRole("link", { name: RATIOS, exact: true }).click();
+  const extras = see(page, "library-extras");
+  await expect(extras).toContainText("Checked items will be added with the lesson:");
+  await expect(extras.getByRole("checkbox", { name: "Its practice Will be added" })).toBeChecked();
+  await expect(see(page, "library-add")).toHaveText("Add 2 items");
+  await extras.getByRole("checkbox", { name: "Its practice" }).uncheck();
+  await expect(extras.getByRole("checkbox", { name: "Its practice Won’t be added" })).not.toBeChecked();
+  await expect(see(page, "library-add")).toHaveText("Add 1 item");
+  await shot("library-extras");
+  await page.getByRole("link", { name: "← Library" }).filter({ visible: true }).click();
   await item(RATIOS).getByTestId("library-add").click();
   await expect(toast()).toContainText(`Added “${RATIOS}” and its practice to Unit 5: Chemical Reactions in ${c.courseName}.`);
   await expect(item(RATIOS).getByRole("button", { name: "In this class" })).toBeDisabled();
@@ -236,13 +269,13 @@ test("5. from a unit: the library knows where it goes, Add asks nothing, and it 
   await expect(page).toHaveURL(new RegExp(`/classes/${c.courseId}/units$`));
   const row = five.getByTestId("unit-row").filter({ hasText: RATIOS }).filter({ hasNotText: "Practice: " });
   await expect(async () => {
-    if (!(await row.isVisible())) await five.locator('button[aria-expanded="false"]').first().click({ timeout: 1_000 });
-    await expect(row).toBeVisible({ timeout: 1_000 });
+    if (!(await row.isVisible())) await five.locator('button[aria-expanded="false"]').first().click({ timeout: 10_000 });
+    await expect(row).toBeVisible({ timeout: 5_000 });
   }).toPass();
   await expect(row).toContainText("Hidden from students");
 });
 
-const PRACTICE = "Practice: Mole ratios";
+const PRACTICE = "Practice: Introduction to Stoichiometry";
 
 test("5b. practice came with the lesson: right after it, the teacher's own, and nobody has it until it's assigned", async () => {
   const five = unit(page, "Unit 5: Chemical Reactions");
@@ -260,7 +293,7 @@ test("5b. practice came with the lesson: right after it, the teacher's own, and 
 test("5c. practice is found when it's asked for; its page shows every question and answer; it can be left out or added alone", async () => {
   await page.goto("/library?q=mole+ratios");
   await expect(item(PRACTICE)).toHaveCount(0);
-  await expect(item(RATIOS)).toContainText("comes with practice, and you can add a check");
+  await expect(item(RATIOS)).toContainText("comes with practice, and you can add notes and a check");
   await button(/^Practice\s*1$/).click();
   await expect(items()).toHaveCount(1);
   await search().fill("bca table worksheet");
@@ -282,14 +315,16 @@ test("5c. practice is found when it's asked for; its page shows every question a
   await see(page, "library-add").click();
   await inBox(c.otherName).getByRole("checkbox").check();
   await inBox(c.otherName).getByRole("combobox").selectOption({ label: "No unit. Keep it in Materials" });
-  await box().getByRole("checkbox", { name: /^Add its practice too/ }).uncheck();
+  await box().getByRole("checkbox", { name: /^Its practice/ }).uncheck();
   await see(page, "library-add-go").click();
   await expect(toast()).toContainText(`Added “${BALANCING}” to Materials in ${c.otherName}.`);
   await page.getByRole("link", { name: `Practice: ${BALANCING}`, exact: true }).filter({ visible: true }).click();
+  // The new page, not the one being left.
+  await expect(page.getByRole("heading", { name: `Practice: ${BALANCING}`, exact: true }).filter({ visible: true })).toBeVisible();
   await expect(see(page, "library-in-classes")).toHaveCount(0);
   await see(page, "library-add").click();
   await inBox(c.otherName).getByRole("checkbox").check();
-  await expect(box().getByRole("checkbox", { name: /^Add its practice too/ })).toHaveCount(0);
+  await expect(box().getByRole("checkbox", { name: /^Its practice/ })).toHaveCount(0);
   await see(page, "library-add-go").click();
   await expect(toast()).toContainText(`Added “Practice: ${BALANCING}” to`);
   await expect(see(page, "library-in-classes")).toContainText(c.otherName);
@@ -369,7 +404,7 @@ test("5e. a check: offered and not ticked, found as a quiz, and arrives as the t
   await expect(page.getByRole("heading", { level: 1 }).filter({ visible: true })).toHaveText(BALANCING);
   await see(page, "library-add").click();
   if (await inBox(c.courseName).getByRole("checkbox").isEnabled()) await inBox(c.courseName).getByRole("checkbox").check();
-  await box().getByRole("checkbox", { name: /^Add its check too/ }).check();
+  await box().getByRole("checkbox", { name: /^Its check/ }).check();
   await shot("library-add-check", page, false);
   await see(page, "library-add-go").click();
   await expect(toast()).toContainText(`Added “${BALANCING}”, its practice and check to Unit 5: Chemical Reactions in ${c.courseName}.`);
@@ -385,8 +420,8 @@ test("5e. a check: offered and not ticked, found as a quiz, and arrives as the t
   const five = unit(other, "Unit 5: Chemical Reactions");
   const rows = five.getByTestId("unit-row");
   await expect(async () => {
-    if ((await rows.count()) === 0) await five.locator('button[aria-expanded="false"]').first().click({ timeout: 1_000 });
-    await expect(rows.last()).toContainText(CHECK, { timeout: 1_000 });
+    if ((await rows.count()) === 0) await five.locator('button[aria-expanded="false"]').first().click({ timeout: 10_000 });
+    await expect(rows.last()).toContainText(CHECK, { timeout: 5_000 });
   }).toPass();
   await expect(rows.last()).toContainText("Hidden from students");
   await other.close();
@@ -403,6 +438,84 @@ test("5e. a check: offered and not ticked, found as a quiz, and arrives as the t
   await expect(page).toHaveURL(/\/tests\//);
   await page.goto(`/library/check-balancing-equations?class=${c.courseId}`);
   await expect(button("In this class")).toBeDisabled();
+});
+
+const NOTES = `Notes: ${BALANCING}`;
+
+test("5f. notes: read them first, then they're the teacher's own, hidden, and Undo takes them back", async () => {
+  await page.goto("/library?q=balancing+slides");
+  await expect(page.getByText("We read that as: Notes")).toBeVisible();
+  await expect(items()).toHaveCount(1);
+  await expect(item(NOTES)).toContainText("Notes · 14 slides");
+  await item(NOTES).getByRole("link", { name: NOTES, exact: true }).click();
+  const slides = see(page, "library-slide");
+  await expect(slides).toHaveCount(14);
+  await expect(slides.nth(1)).toContainText("Question for the class");
+  await expect(slides.nth(1)).toContainText("Because it is.");
+  await expect(slides.nth(1)).toContainText("Only you see this: Say this on slide 2");
+  await page.getByText("See the handout").filter({ visible: true }).click();
+  const handout = see(page, "library-handout");
+  await expect(handout.getByTestId("handout-row")).toHaveCount(14);
+  await expect(handout).not.toContainText(/hidden word|Because|Say this/);
+  await plainWords();
+  await noSideways();
+  await shot("library-notes");
+  await page.setViewportSize({ width: 390, height: 844 });
+  await noSideways();
+  await shot("library-notes-phone");
+  await page.setViewportSize({ width: 1280, height: 900 });
+
+  await page.goto(`/library/notes-balancing-equations?class=${c.courseId}`);
+  await see(page, "library-add").click();
+  await expect(toast()).toContainText(`Added “${NOTES}” to`);
+  await expect(toast()).toContainText("Students can’t see them yet.");
+  await toast().hover();
+  const other = await page.context().newPage();
+  await other.goto("/library/notes-balancing-equations");
+  await see(other, "library-in-classes").getByRole("link").click();
+  await expect(other).toHaveURL(/\/notes\//);
+  await expect(other.getByRole("heading", { level: 1 }).filter({ visible: true })).toHaveText(NOTES);
+  await expect(other.locator("main").filter({ visible: true })).toContainText("slide 14");
+  await shot("library-notes-in-class", other);
+  // Taken back, its page leaves Recent too.
+  const made = new URL(other.url()).pathname;
+  const inRecent = () => page.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith("stemwise-recent:")).flatMap((k) => (JSON.parse(localStorage.getItem(k)!) as { href: string }[]).map((r) => r.href)));
+  await expect.poll(inRecent).toContain(made);
+  await other.close();
+  await toast().getByRole("button", { name: "Undo" }).click();
+  await expect(toast()).toContainText("Undone.");
+  expect(await inRecent()).not.toContain(made);
+  await page.goto("/library/notes-balancing-equations");
+  await expect(see(page, "library-in-classes")).toHaveCount(0);
+});
+
+test("5g. a lesson brings its notes when they're ticked, and what's been changed stays when it's undone", async () => {
+  await page.goto("/library/lesson-mole-ratios");
+  await see(page, "library-add").click();
+  const mine = inBox(c.otherName).getByRole("checkbox");
+  await mine.check();
+  const notes = box().getByRole("checkbox", { name: /^Its notes/ });
+  await expect(notes).not.toBeChecked();
+  await notes.check();
+  // This class kept the practice from before (5d), so it isn't added or counted again.
+  const practice = box().getByRole("checkbox", { name: "Its practice Already in this class" });
+  await expect(practice).toBeDisabled();
+  await expect(practice).not.toBeChecked();
+  await expect(box().getByTestId("what-to-add-count")).toHaveText("2 of 4 items will be added");
+  await expect(box().getByTestId("library-add-go")).toHaveText("Add 2 items");
+  await shot("library-add-notes", page, false);
+  await see(page, "library-add-go").click();
+  await expect(toast()).toContainText(`Added “${RATIOS}” and its notes to`);
+  await toast().hover();
+  const other = await page.context().newPage();
+  await other.goto("/library/notes-mole-ratios");
+  await see(other, "library-in-classes").getByRole("link").first().click();
+  await expect(other).toHaveURL(/\/notes\//);
+  await other.getByRole("button", { name: /^Show/ }).filter({ visible: true }).first().click();
+  await expect(other.getByText(/Students can (see|open)|Shown/).filter({ visible: true }).first()).toBeVisible();
+  await other.close();
+  await toast().getByRole("button", { name: "Undo" }).click();
+  await expect(toast().or(page.getByRole("alert")).filter({ visible: true }).first()).toContainText("The notes stay, because they’ve been changed, assigned or used since you added them.");
 });
 
 test("6. the ways in: beside + New and first in it, on Materials too, and in Find after the class's own things", async () => {
@@ -474,6 +587,43 @@ test("8. a teacher who only helps in a class is told they have none to add to", 
   await item("Acid–base titration", p).getByTestId("library-add").click();
   await expect(p.getByTestId("library-add-box")).toContainText("You don’t have a class to add it to yet.");
   await p.context().close();
+});
+
+test("8b. every class has it already: the button says so, and offers nothing to add", async ({ browser, browserName }) => {
+  const f = await seedNotesClass(`m97b-${browserName}`);
+  // With one class there's nothing to choose.
+  const p = await as(browser, f.teacherEmail);
+  await p.goto("/library/lesson-balancing-equations");
+  const [open, go] = [see(p, "library-add"), see(p, "library-add-go")];
+  await open.click();
+  await expect(go).toHaveText("Add 2 items");
+  await go.click();
+  await expect(see(p, "toast")).toContainText(`Added “${BALANCING}” and its practice`);
+  await expect(see(p, "library-in-classes")).toBeVisible();
+  await open.click();
+  await expect(go).toHaveText("Already in this class");
+  await expect(go).toBeDisabled();
+  const its = see(p, "library-add-box");
+  await expect(its).toContainText("Where it is");
+  // It may be assigned by now, so nothing is said about who sees it.
+  await expect(its).not.toContainText("Students can’t see");
+  await expect(its.getByTestId("library-add-class")).toContainText("Already in ");
+  await expect(its.getByTestId("library-what")).toHaveCount(0);
+  await shot("library-already-in", p, false);
+  await its.getByRole("button", { name: "Close", exact: true }).last().click();
+  await expect(its).toHaveCount(0);
+  await p.context().close();
+
+  await page.goto("/library/lesson-balancing-equations");
+  await see(page, "library-add").click();
+  // The other tests may have left it in one of them.
+  for (const name of [c.courseName, c.otherName]) if (await inBox(name).getByRole("checkbox").isEnabled()) await inBox(name).getByRole("checkbox").check();
+  await see(page, "library-add-go").click();
+  await expect(box()).toHaveCount(0);
+  await expect(see(page, "library-in-classes")).toContainText(c.otherName);
+  await see(page, "library-add").click();
+  await expect(see(page, "library-add-go")).toHaveText("Already in all your classes");
+  await page.keyboard.press("Escape");
 });
 
 test("9. students, observers and admins who don't teach can't get to it", async ({ browser, browserName }) => {

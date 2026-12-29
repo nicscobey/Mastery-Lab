@@ -73,6 +73,35 @@ async function teachesAtBoth() {
   return id;
 }
 
+test('notes, their answer keys and what a student writes on them stay at their school', async () => {
+  const read = (uid, x, part) => call(uid, 'read_made_notes($1, $2)', [x.notes, part]);
+  const tables = async (uid) => JSON.stringify(await Promise.all(['note_parts', 'note_slides', 'note_videos', 'note_gives', 'note_waits', 'note_writing', 'unit_notes'].map((t) => s.as(uid, `select * from public.${t}`))));
+  for (const [me, other] of [[A, B], [B, A]]) {
+    for (const uid of [me.teacher, me.student, me.observer]) assert.equal((await read(uid, me, 'finished')).parts[0].html, `<p>Key ${me.word}</p>`);
+    for (const uid of [me.admin, me.teacher, me.both, me.student, me.observer]) {
+      for (const part of ['student', 'finished']) assert.equal(await read(uid, other, part), null);
+      const seen = await tables(uid);
+      for (const secret of [other.word, other.notes, other.slide]) assert.ok(!seen.includes(secret), secret);
+    }
+    assert.ok((await tables(me.student)).includes(`Mine ${me.word}`));
+    for (const uid of [me.teacher, me.observer, me.admin]) assert.ok(!(await tables(uid)).includes(`Mine ${me.word}`), 'what a student wrote is theirs alone');
+    await rejects(call(me.student, 'save_my_notes($1, $2::jsonb)', [other.notes, JSON.stringify([{ slide: other.slide, fills: [], written: 'x' }])]), '42501');
+    await rejects(call(me.teacher, 'rename_notes($1, $2)', [other.notes, 'x']), '42501');
+  }
+  // Observers off: neither the handout nor the answer key, nor its video. The student keeps both.
+  const videos = async (uid) => (await s.as(uid, 'select title from public.note_videos where note_id = $1', [B.notes])).length;
+  assert.equal(await videos(B.observer), 1);
+  await call(B.admin, 'save_school_choices($1::jsonb)', [JSON.stringify({ ...CHOICES, observers_on: false })]);
+  for (const part of ['student', 'finished']) {
+    assert.equal(await read(B.observer, B, part), null);
+    assert.notEqual(await read(B.student, B, part), null);
+  }
+  assert.equal(await videos(B.observer), 0);
+  assert.notEqual(await read(A.observer, A, 'finished'), null);
+  await call(B.admin, 'undo_school_choices()');
+  assert.notEqual(await read(B.observer, B, 'finished'), null);
+});
+
 test('a teacher at two schools works in one at a time, and changes between them', async () => {
   const osei = await teachesAtBoth();
   const at = async () => (await call(osei, 'my_schools()')).school.id;

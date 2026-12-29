@@ -445,6 +445,13 @@ export function alertsBrowser(userAgent: string): AlertsBrowser {
   return "other";
 }
 
+/** Whose settings can hold an alert back: a Mac's or a Windows computer's. Null when it can't be told, and then both are shown. An iPad calls itself a Mac, but has a touch screen. */
+export type AlertsComputer = "mac" | "windows" | null;
+export function alertsComputer(userAgent: string, touchPoints: number): AlertsComputer {
+  if (/Windows NT/.test(userAgent)) return "windows";
+  return /Macintosh/.test(userAgent) && touchPoints <= 1 ? "mac" : null;
+}
+
 /**
  * What a click on "Turn on test alerts" ended in.
  * - Safari (WebKit) with "Allow websites to ask for permission to send

@@ -3,7 +3,8 @@ import type { BoardSection } from "@/app/ui/units-board";
 import type { ClassActivity, ClassContent, ClassHandIn, ClassLab, ClassNote, ClassResource, ClassTest, ClassVideo } from "@/lib/class-content";
 import { dueSummary, periodsLabel, readiness, sharedWithLabel, unitStates, unitSummary } from "@/lib/class-units";
 import { getLab, labSourceLine } from "@/lib/labs/registry";
-import { handInPath, labActivityPath, newPracticePath, newSkillPath, practicePath, resourcePath, skillPath, testPath, videoPath } from "@/lib/paths";
+import { handInPath, labActivityPath, newPracticePath, newSkillPath, notesPath, practicePath, resourcePath, skillPath, testPath, videoPath } from "@/lib/paths";
+import { forStudents, givenWords, hasAnswers, hasHandout, madeHere, partList, presentHref, studentsStuck, videoStuck, whoIsSet } from "@/lib/notes";
 import { fileKindText, fileSizeText } from "@/lib/rich-render";
 import { questionsLabel } from "@/lib/test-rules";
 import { siteName, unitFilePath } from "@/lib/unit-links";
@@ -152,7 +153,7 @@ export function boardSections(content: ClassContent, now: Date, toGrade: Record<
     searchText: r.text,
   });
 
-  // Headings, text (U2), links and files (U3): shown by their own flag, to the whole class, at once.
+  // Headings, text (U2), links, files (U3) and notes: shown by their own flag, to the whole class, at once.
   const noteDetail = (n: ClassNote) =>
     n.kind === "link"
       ? siteName(n.url ?? "")
@@ -160,21 +161,30 @@ export function boardSections(content: ClassContent, now: Date, toGrade: Record<
         ? n.file
           ? `${fileKindText(n.file.mime)} · ${fileSizeText(n.file.bytes)}`
           : "The file can't be read. Remove this and add it again."
-        : "";
+        : n.kind === "notes"
+          ? [(n.visible && givenWords(whoIsSet(n, livePeriods).answers, livePeriods)) || partList(n.parts, n.videos.length), (n.parts.some(studentsStuck) || n.videos.some(videoStuck)) && "Students can’t open something in it yet"].filter(Boolean).join(" · ")
+          : "";
+  /** Notes can be shown to some periods only; the rest are for the whole class. */
+  const seenBy = (n: ClassNote) => {
+    if (!n.visible) return HIDDEN;
+    return n.waits.length === 0 ? SHOWN : itemVisibility(whoIsSet(n, livePeriods).handout.map((periodId) => ({ periodId, opensAt: null, archived: false })), livePeriods, now, periodsLabel);
+  };
   const toNote = (n: ClassNote) => ({
     activityId: n.activityId,
     refId: n.noteId,
     kind: n.kind,
     position: n.position,
-    href: n.kind === "link" ? (n.url ?? "") : n.kind === "file" ? unitFilePath(n.noteId) : "",
+    href: n.kind === "link" ? (n.url ?? "") : n.kind === "file" ? unitFilePath(n.noteId) : n.kind === "notes" ? notesPath(course.id, n.noteId) : "",
     title: n.kind === "text" ? n.text.slice(0, 80) || "Text" : n.title,
     archived: false,
     badge: null,
     detail: noteDetail(n),
-    visibility: n.visible ? SHOWN : HIDDEN,
+    visibility: seenBy(n),
     shownTo: [],
     immediate: true,
-    blocked: [],
+    // Slides are only for the teacher: with nothing else, students would open an empty page.
+    blocked: n.kind === "notes" && !forStudents(n.parts, n.videos) ? [{ text: "There’s nothing for students in it yet.", href: notesPath(course.id, n.noteId), fix: "Add a handout" }] : [],
+    ...(n.kind === "notes" && { notes: { present: presentHref(n.noteId, n.parts), made: madeHere(n.parts), handout: hasHandout(n.parts, n.videos), answers: hasAnswers(n.parts, n.videos), set: whoIsSet(n, livePeriods) } }),
     due: null,
     searchText: n.kind === "text" ? n.text : n.kind === "link" ? (n.url ?? undefined) : n.kind === "file" ? n.file?.name : undefined,
     note: { noteId: n.noteId, html: n.html, startsOn: n.startsOn, endsOn: n.endsOn, url: n.url },

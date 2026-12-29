@@ -136,6 +136,8 @@ test('every kind of thing with an id is known, so nothing can be named that isn\
     office_staff: 'the office\'s', observer_invitations: 'the office\'s', observer_invitation_students: 'the office\'s', observer_sign_in_links: 'the office\'s',
     observer_events: 'the office\'s', attendance_records: 'never given to a function', conduct_reports: 'never given to a function',
     class_copies: 'undo_class_copy asks for the class it was copied into', planned_classes: 'the office\'s',
+    note_slides: 'its functions look for it only in the notes they are given',
+    note_videos: 'its functions look for it only in the notes they are given',
     help_notes: 'the sender\'s own, and the office\'s', question_notes: 'its functions ask for each one\'s class', schools: 'its functions ask who is there', school_logos: 'a school\'s logo isn\'t private',
   };
   const tables = await s.owner(`select c.table_name as name from information_schema.columns c join information_schema.tables t using (table_schema, table_name)
@@ -157,7 +159,7 @@ test('every teacher function asks who the caller acts for with every id it is gi
     'Asks inside, for each class': ['class_copy_choices', 'copy_class', 'my_class_years', 'undo_class_copy', 'student_observers', 'dismiss_question_notes', 'dismiss_student_from_home', 'proofs_to_read', 'save_teacher_contact', 'student_emails', 'student_parents', 'teacher_class_posts', 'teacher_dated_work',
       'teacher_day', 'teacher_news_events', 'teacher_question_notes', 'work_to_grade'],
     'Rubrics shared with the school': ['other_teachers', 'share_rubric', 'shared_rubrics'],
-    'The library\'s questions, the same for every teacher and about no class': ['library_practice_content', 'library_check_content', 'library_test_content'],
+    'The library\'s questions, the same for every teacher and about no class': ['library_practice_content', 'library_check_content', 'library_notes_content', 'library_test_content'],
     'When a class meets, for an admin who owns it': ['set_course_runs'],
     'Classes the office moved to them': ['my_moved_classes', 'set_moves_seen'],
     'Who teaches a class, and notes': ['class_access', 'delete_student_note', 'dismiss_class_notice', 'leave_class', 'my_shared_classes', 'set_class_work_on_home', 'show_note_while_grading'],

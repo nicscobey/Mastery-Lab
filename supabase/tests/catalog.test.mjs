@@ -197,6 +197,10 @@ const RPCS = [
   'mark_grades_seen', 'my_grades_page', 'my_score_comparison', 'observer_class_grades', 'observer_grades_page', 'observer_score_comparison',
   'observer_missed_skills', 'observer_missed_work',
   'set_hide_comparisons', 'set_score_comparison',
+  // Notes: slides, the handout, the answer key and videos (docs/notes-design.md).
+  'new_notes', 'rename_notes', 'save_notes_part', 'save_notes_sharing', 'set_notes_periods',
+  'new_made_notes', 'save_notes_slide', 'remove_notes_slide', 'order_notes_slides', 'read_made_notes', 'save_my_notes',
+  'save_notes_video', 'remove_notes_video', 'order_notes_videos', 'save_notes_video_sharing',
   // Rubrics (docs/review/rubrics.md).
   'create_rubric', 'save_rubric', 'copy_rubric', 'share_rubric', 'set_rubric_archived', 'delete_rubric', 'shared_rubrics', 'other_teachers',
   'rubric_uses', 'update_rubric_uses', 'grade_hand_in', 'regrade_hand_in', 'my_hand_in_self_score', 'send_hand_in_self_score',
@@ -224,7 +228,7 @@ const RPCS = [
   'admin_set_meets', 'admin_start_list', 'admin_years', 'ask_to_change_grade',
   'class_copy_choices', 'my_class_years', 'close_school_year', 'copy_class', 'reopen_closed_class',
   'reopen_school_year', 'save_school_year', 'show_questions_after_close', 'show_test_questions_after_close',
-  'undo_class_copy', 'undo_library_practice', 'library_practice_content', 'add_library_check', 'undo_library_check', 'library_check_content',
+  'undo_class_copy', 'undo_library_practice', 'library_practice_content', 'add_library_check', 'undo_library_check', 'library_check_content', 'add_library_notes', 'undo_library_notes', 'library_notes_content',
   'add_library_test', 'undo_library_test', 'library_test_content', 'draw_library_question', 'swap_library_question', 'confirm_library_questions', 'my_class_grades', 'observed_class_years',
   // Many schools (docs/many-schools-design.md): the school being used, and changing it.
   'my_schools', 'choose_school', 'schools_waiting', 'class_elsewhere', 'school_logo',
@@ -294,7 +298,7 @@ const RLS_HELPERS = [
   // U1: a unit shown to students (hidden, or not yet at its date: nothing in it is read).
   'practice_unit_shown', 'unit_shown',
   // U2: a heading or text is read by its teacher, and by its class's students once shown (in a shown unit).
-  'can_read_note',
+  'can_read_finished', 'can_read_note',
   // Dec 20 answer: a hidden heading or text has no placement row for students.
   'note_shown',
   // K5: who can read a passage (its teacher, or a student given one of its questions).
@@ -351,10 +355,10 @@ after(async () => {
   await s.close();
 });
 
-test('200 tables, all with RLS enabled', async () => {
+test('206 tables, all with RLS enabled', async () => {
   const rows = await s.query(`select c.relname, c.relrowsecurity from pg_class c
     join pg_namespace n on n.oid = c.relnamespace where n.nspname = 'public' and c.relkind = 'r'`);
-  assert.equal(rows.length, 200);
+  assert.equal(rows.length, 206);
   assert.deepEqual(rows.filter((r) => !r.relrowsecurity).map((r) => r.relname), []);
 });
 
@@ -370,10 +374,10 @@ test('RLS policies are SELECT-only and cover every table except the two wrong-co
     'school_papers', 'schools', 'staff_record', 'stemwise_staff', 'work_who_next']);
 });
 
-test('authenticated: SELECT on 169 tables (not calendar_feeds, parent_family_codes or work_who_next) + teacher_invitations without code_hash; no other table privilege', async () => {
+test('authenticated: SELECT on 175 tables (not calendar_feeds, parent_family_codes or work_who_next) + teacher_invitations without code_hash; no other table privilege', async () => {
   const full = await s.query(`select c.relname from pg_class c join pg_namespace n on n.oid = c.relnamespace
     where n.nspname = 'public' and c.relkind = 'r' and has_table_privilege('authenticated', c.oid, 'SELECT')`);
-  assert.equal(full.length, 169);
+  assert.equal(full.length, 175);
   assert.ok(!full.some((r) => ['calendar_feeds', 'enrollment_code_attempts', 'parent_family_codes', 'teacher_invitations'].includes(r.relname)));
   const cols = await s.query(`select column_name from information_schema.column_privileges
     where grantee = 'authenticated' and table_schema = 'public' and table_name = 'teacher_invitations'
@@ -410,7 +414,7 @@ test('anon and service_role: no table, column, sequence or private-schema access
   }
 });
 
-test('authenticated can execute exactly the 619 RPCs, 76 RLS helpers and 19 view helpers; no function is executable by PUBLIC', async () => {
+test('authenticated can execute exactly the 637 RPCs, 77 RLS helpers and 19 view helpers; no function is executable by PUBLIC', async () => {
   const rows = await s.query(`select n.nspname, p.proname from pg_proc p join pg_namespace n on n.oid = p.pronamespace
     where n.nspname in ('public', 'private') and has_function_privilege('authenticated', p.oid, 'EXECUTE')
     order by 1, 2`);

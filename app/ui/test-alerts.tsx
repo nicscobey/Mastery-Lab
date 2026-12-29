@@ -1,9 +1,10 @@
 "use client";
 
-import { useState, useSyncExternalStore } from "react";
+import Link from "next/link";
+import { useRef, useState, useSyncExternalStore } from "react";
 import { useInBrowser } from "@/app/ui/local-time";
 import { primaryButtonClass, secondaryButtonClass } from "@/app/ui/form-styles";
-import { alertsBrowser, alertsOutcome, alertsState, type AlertsBrowser, type AlertsOutcome, type AlertsState } from "@/lib/test-live";
+import { alertsBrowser, alertsComputer, alertsOutcome, alertsState, type AlertsBrowser, type AlertsComputer, type AlertsOutcome, type AlertsState } from "@/lib/test-live";
 
 // Turning on test alerts (docs/redesign-phase-8-plan.md §8b, decision 15).
 // The browser's permission prompt only ever opens from a click on "Turn on
@@ -45,13 +46,24 @@ export function useAlertsState(): AlertsState {
 
 const OFFERED_KEY = "stemwise.testAlertsOffered";
 
-/** Sends the sample notification; clicking it brings this page to the front. */
-export function sendTestAlert() {
+let last: Notification | null = null;
+
+/** Sends the sample notification; clicking it brings this page to the front. False if this browser can't. */
+export function sendTestAlert(onProblem?: () => void) {
   if (readPermission() !== "granted") return false;
-  const n = new Notification("STEMwise test alert", {
-    body: "This is how an alert looks when a student leaves a test or loses connection.",
-    tag: "stemwise-test-alert",
-  });
+  // The one before goes first, and this has no tag: with the same tag, sending it again
+  // would replace the first without popping up.
+  last?.close();
+  let n: Notification;
+  try {
+    n = new Notification("STEMwise test alert", { body: "This is how an alert looks when a student leaves a test or loses connection." });
+  } catch {
+    // A phone's browser can allow notifications and still not let a page show one.
+    return false;
+  }
+  last = n;
+  // The browser took it, but the computer wouldn't show it.
+  n.onerror = () => onProblem?.();
   n.onclick = () => {
     window.focus();
     n.close();
@@ -78,6 +90,7 @@ function askPermission(): Promise<AlertsOutcome> {
 /**
  * Where alerts are offered:
  * - "settings" (Profile): always shown, with "Send a test alert" once on.
+ *   The others show that too when alerts come on after a problem there.
  * - "live" (top of the live view): only while alerts aren't on.
  * - "assigned" (after a first assign): only while never asked, and until "Not now";
  *   once clicked it stays until the result has been shown.
@@ -89,6 +102,11 @@ export function TestAlertsSetup({ variant }: { variant: "settings" | "live" | "a
   const [busy, setBusy] = useState(false);
   const [outcome, setOutcome] = useState<AlertsOutcome | null>(null);
   const [acted, setActed] = useState(false);
+  /** Test alerts sent since they turned them on or pressed Send. */
+  const [sent, setSent] = useState(0);
+  /** Pressed Try again and got the same answer. */
+  const [again, setAgain] = useState(false);
+  const question = useRef<HTMLParagraphElement>(null);
   const dismissed = useSyncExternalStore(
     () => () => {},
     () => window.localStorage.getItem(OFFERED_KEY) === "1",
@@ -98,6 +116,11 @@ export function TestAlertsSetup({ variant }: { variant: "settings" | "live" | "a
     () => () => {},
     () => alertsBrowser(navigator.userAgent),
     () => "other" as AlertsBrowser,
+  );
+  const computer = useSyncExternalStore(
+    () => () => {},
+    () => alertsComputer(navigator.userAgent, navigator.maxTouchPoints),
+    () => null,
   );
   const [hidden, setHidden] = useState(false);
   // The server can't know the browser's permission, so this card can change size (or go) once it does.
@@ -120,8 +143,7 @@ export function TestAlertsSetup({ variant }: { variant: "settings" | "live" | "a
     setBusy(true);
     request.then(
       (next) => {
-        if (next === "on") sendTestAlert();
-        finish(next);
+        finish(next === "on" && !sendTestAlert(() => setHelp(true)) ? "unsupported" : next);
       },
       () => finish("error"),
     );
@@ -131,16 +153,36 @@ export function TestAlertsSetup({ variant }: { variant: "settings" | "live" | "a
     setActed(true);
     setBusy(false);
     window.localStorage.setItem(OFFERED_KEY, "1");
+    setAgain(next === outcome);
     setOutcome(next);
     setHelp(false);
+    setSent(1);
     setChecking(next === "on");
   }
 
   function onSendTest() {
-    if (sendTestAlert()) {
-      setChecking(true);
-      setHelp(false);
+    if (!sendTestAlert(() => setHelp(true))) {
+      // Turned off since the page opened: it says so by itself.
+      if (readPermission() === "granted") finish("unsupported");
+      else {
+        setChecking(false);
+        listeners.forEach((l) => l());
+      }
+      return;
     }
+    setActed(true);
+    setSent((n) => (checking ? n + 1 : 1));
+    setChecking(true);
+    setHelp(false);
+    // The button they pressed is gone: the keyboard and a screen reader go on from the question.
+    question.current?.focus();
+  }
+
+  /** Done with the question. In the settings, Send a test alert is there again. */
+  function onDone() {
+    setChecking(false);
+    setHelp(false);
+    setActed(false);
   }
 
   // What to show: a click's own result first, then the browser's current permission.
@@ -214,17 +256,17 @@ export function TestAlertsSetup({ variant }: { variant: "settings" | "live" | "a
           <div className="space-y-2" data-testid="alerts-problem">
             <p className="font-semibold text-red-800">
               {shown === "blocked"
-                ? "Alerts are blocked for this site."
+                ? `Alerts are ${again ? "still " : ""}blocked for this site.`
                 : shown === "not_asked"
-                  ? "Your browser answered without asking you, so alerts are still off."
-                  : "Your browser couldn’t turn on alerts."}
+                  ? `Your browser ${again ? "again " : ""}answered without asking you, so alerts are still off.`
+                  : `Your browser ${again ? "still " : ""}couldn’t turn on alerts.`}
             </p>
-            <BrowserSteps browser={browser} blocked={shown === "blocked"} />
+            <BrowserSteps browser={browser} computer={computer} blocked={shown === "blocked"} after={variant === "assigned" ? "profile" : "here"} />
             <div>{turnOnButton("Try again")}</div>
           </div>
         )}
 
-        {shown === "on" && !checking && variant === "settings" && (
+        {shown === "on" && !checking && (
           <div className="flex flex-wrap items-center gap-3">
             <p className="text-slate-700">Test alerts are on in this browser.</p>
             <button type="button" onClick={onSendTest} className={secondaryButtonClass}>
@@ -235,23 +277,37 @@ export function TestAlertsSetup({ variant }: { variant: "settings" | "live" | "a
 
         {shown === "on" && checking && (
           <div className="space-y-3" data-testid="alerts-did-you-see">
-            <p className="font-semibold text-slate-900">We sent a test alert. Did you see it?</p>
+            <p ref={question} tabIndex={-1} className="font-semibold text-slate-900 outline-none">
+              {sent > 1 ? "We sent another test alert. Did you see it?" : "We sent a test alert. Did you see it?"}
+            </p>
             <div className="flex flex-wrap gap-2">
               <button
                 type="button"
-                onClick={() => {
-                  setChecking(false);
-                  setActed(false);
-                }}
-                className={primaryButtonClass}
+                onClick={onDone}
+                className={help ? secondaryButtonClass : primaryButtonClass}
               >
                 Yes
               </button>
-              <button type="button" onClick={() => setHelp(true)} className={secondaryButtonClass}>
+              <button type="button" onClick={() => setHelp(true)} aria-expanded={help} className={secondaryButtonClass}>
                 No
               </button>
             </div>
-            {help && <SystemHelp browser={browser} />}
+            {help && (
+              <>
+                <SystemHelp browser={browser} computer={computer} />
+                <div className="flex flex-wrap gap-2">
+                  <button type="button" onClick={onSendTest} className={primaryButtonClass}>
+                    Send a test alert again
+                  </button>
+                  <button type="button" onClick={onDone} className={secondaryButtonClass}>
+                    Not now
+                  </button>
+                </div>
+                <p className="text-slate-700">
+                  Still nothing? The live view shows who needs a look without alerts, and its tab title counts them.
+                </p>
+              </>
+            )}
           </div>
         )}
       </div>
@@ -284,9 +340,24 @@ const PRIVATE_NOTE: Record<AlertsBrowser, string | null> = {
   other: null,
 };
 
-function BrowserSteps({ browser, blocked }: { browser: AlertsBrowser; blocked: boolean }) {
+/** `after`: where they turn alerts on once the steps are done. The offer after a first assign shows only once. */
+function BrowserSteps({ browser, computer, blocked, after }: { browser: AlertsBrowser; computer: AlertsComputer; blocked: boolean; after: "here" | "profile" }) {
   // Safari's private windows answer without asking, so its note goes with that message (not "blocked").
   const privateNote = browser === "safari" && blocked ? null : PRIVATE_NOTE[browser];
+  const reload =
+    after === "profile" ? (
+      <>
+        Reload this page, then open{" "}
+        <Link href="/profile" className="font-medium text-brand-700 underline underline-offset-2">
+          your Profile page
+        </Link>{" "}
+        to turn on or try test alerts.
+      </>
+    ) : blocked ? (
+      <>Reload this page. If this message is gone, alerts are allowed. If not, press Try again.</>
+    ) : (
+      <>Reload this page, then press Turn on test alerts.</>
+    );
   return (
     <div className="space-y-2 rounded-lg bg-white px-4 py-3 text-slate-700" data-testid="alerts-steps" data-browser={browser}>
       {privateNote && (
@@ -307,7 +378,7 @@ function BrowserSteps({ browser, blocked }: { browser: AlertsBrowser; blocked: b
           <li>
             If this site is in the list, set it to <span className="font-medium">Allow</span>.
           </li>
-          <li>Reload this page and click Try again.</li>
+          <li>{reload}</li>
         </ol>
       ) : browser === "chrome" || browser === "edge" ? (
         <ol className="list-decimal space-y-1 pl-5">
@@ -328,7 +399,7 @@ function BrowserSteps({ browser, blocked }: { browser: AlertsBrowser; blocked: b
               → Notifications → let sites ask to send notifications.
             </li>
           )}
-          <li>Reload this page and click Try again.</li>
+          <li>{reload}</li>
         </ol>
       ) : browser === "firefox" ? (
         <ol className="list-decimal space-y-1 pl-5">
@@ -339,35 +410,58 @@ function BrowserSteps({ browser, blocked }: { browser: AlertsBrowser; blocked: b
             If sites can&rsquo;t ask at all: Settings → Privacy &amp; Security → Permissions → Notifications → Settings…,
             and untick <span className="font-medium">Block new requests asking to allow notifications</span>.
           </li>
-          <li>Reload this page and click Try again.</li>
+          <li>{reload}</li>
         </ol>
       ) : (
-        <p>Open this site&rsquo;s settings in your browser, set Notifications to Allow, then reload and try again.</p>
+        <p>Open this site&rsquo;s settings in your browser and set Notifications to Allow. {reload}</p>
       )}
       <p className="text-xs text-slate-500">
-        Your computer can also hold alerts back: on a Mac, System Settings → Notifications → {BROWSER_NAME[browser]} →
-        Allow notifications; on Windows, Settings → System → Notifications.
+        Your computer can also hold alerts back: {computer !== "windows" && <>{computer === null && "on a Mac, "}System Settings → Notifications → {BROWSER_NAME[browser]} → Allow notifications</>}
+        {computer === null && "; on Windows, "}
+        {computer !== "mac" && <>Settings → System → Notifications</>}.
       </p>
     </div>
   );
 }
 
-function SystemHelp({ browser }: { browser: AlertsBrowser }) {
-  const name = browser === "other" ? "your browser" : BROWSER_NAME[browser];
+const Name = ({ children }: { children: string }) => <span className="font-medium">{children}</span>;
+
+/** The steps for their own computer, or for both when it can't be told. */
+function SystemHelp({ browser, computer }: { browser: AlertsBrowser; computer: AlertsComputer }) {
+  const name = BROWSER_NAME[browser];
   return (
-    <div className="space-y-2 rounded-lg bg-white px-4 py-3 text-slate-700" data-testid="alerts-help">
-      <p>Your browser allowed it, so your computer may be holding alerts back:</p>
-      <ul className="list-disc space-y-1 pl-5">
-        <li>
-          <span className="font-medium">Mac:</span> System Settings → Notifications → {name}: turn on Allow
-          notifications. Also turn off Focus (Control Center → Focus).
-        </li>
-        <li>
-          <span className="font-medium">Windows:</span> Settings → System → Notifications: turn on notifications and{" "}
-          {name}. Also turn off Do not disturb.
-        </li>
-      </ul>
-      <p>Then press Send a test alert again.</p>
+    <div className="space-y-2 rounded-lg bg-white px-4 py-3 text-slate-700" data-testid="alerts-help" data-computer={computer ?? "any"}>
+      <p>Your browser allowed it, so your computer may be holding alerts back.</p>
+      {computer !== "windows" && (
+        <>
+          {computer === null && <p className="font-medium text-slate-900">On a Mac</p>}
+          <ol className="list-decimal space-y-1 pl-5">
+            <li>
+              Open <Name>System Settings → Notifications</Name>, choose {name}, and turn on <Name>Allow notifications</Name>. Its alert style can&rsquo;t be None.
+              {browser === "chrome" && <> If Google Chrome Helper (Alerts) is in the list, turn it on too.</>}
+            </li>
+            <li>
+              Turn off Focus: click <Name>Control Center</Name> at the top right of the screen, then <Name>Focus</Name>.
+            </li>
+            <li>
+              Using a projector or sharing your screen? In <Name>System Settings → Notifications</Name>, allow notifications when mirroring or sharing the display.
+            </li>
+          </ol>
+        </>
+      )}
+      {computer !== "mac" && (
+        <>
+          {computer === null && <p className="font-medium text-slate-900">On Windows</p>}
+          <ol className="list-decimal space-y-1 pl-5">
+            <li>
+              Open <Name>Settings → System → Notifications</Name>, and turn on notifications and {name}.
+            </li>
+            <li>
+              On the same page, turn off <Name>Do not disturb</Name>.
+            </li>
+          </ol>
+        </>
+      )}
     </div>
   );
 }

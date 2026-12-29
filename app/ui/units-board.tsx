@@ -18,6 +18,8 @@ import { PopUp } from "@/app/ui/pop-up";
 import { EyeButton, ShowPanel, type Blocked } from "@/app/ui/show-panel";
 import { AddFileItem, AddLinkItem, EditLinkItem } from "@/app/ui/unit-links";
 import { AddNote, HeadingDates, HeadingTitle, NoteText, UnitOverview } from "@/app/ui/unit-notes";
+import { canSetByPeriod, AnswerKeyPopUp, PeriodsPopUp, PresentButton } from "@/app/ui/notes-give";
+import { removedNotes, type WhoHas } from "@/lib/notes";
 import { removeUnitNote } from "@/lib/unit-note-actions";
 import { leadRowLabel, WEEK_COLUMNS, weekRows, type UnitView } from "@/lib/unit-weeks";
 import { headingDates } from "@/lib/unit-notes";
@@ -46,7 +48,7 @@ export type BoardActivity = {
   activityId: string;
   /** Its own row: a practice's, assessment's, video's, hand-in's, resource's or note's id; a lab's is its activity. */
   refId: string;
-  kind: "practice" | "lab" | "test" | "video" | "handin" | "resource" | "heading" | "text" | "link" | "file";
+  kind: "practice" | "lab" | "test" | "video" | "handin" | "resource" | "heading" | "text" | "link" | "file" | "notes";
   /** Kept as a lab, and called a lesson. */
   lesson?: true;
   /** A test's type, for its tag. */
@@ -77,6 +79,8 @@ export type BoardActivity = {
   searchText?: string;
   /** A heading or text (U2), typed in place in the list; or a link or file (U3). */
   note?: { noteId: string; html: string; startsOn: string | null; endsOn: string | null; url?: string | null };
+  /** Notes: what Present opens, and which periods have the answer key. */
+  notes?: { present: string | null; made: boolean; handout: boolean; answers: boolean; set: WhoHas };
 };
 
 /** What "+ Add" can put in place in the list: headings and text (U2), links and files (U3). */
@@ -86,8 +90,8 @@ type AddKind = "heading" | "text" | "link" | "file";
 const isNote = (a: { kind: BoardActivity["kind"] }) => a.kind === "heading" || a.kind === "text";
 /** Links and files (U3): a row that opens something, kept with the notes. */
 const isLinkOrFile = (a: { kind: BoardActivity["kind"] }) => a.kind === "link" || a.kind === "file";
-/** Shown by a flag, to the whole class, at once: resources, headings, text, links and files. */
-const isFlagged = (a: { kind: BoardActivity["kind"] }) => a.kind === "resource" || isNote(a) || isLinkOrFile(a);
+/** Shown by a flag, to the whole class, at once: resources, headings, text, links, files and notes. */
+const isFlagged = (a: { kind: BoardActivity["kind"] }) => a.kind === "resource" || isNote(a) || isLinkOrFile(a) || a.kind === "notes";
 
 export type BoardSkill = {
   id: string;
@@ -359,6 +363,7 @@ export function UnitsBoard({
     />
   );
   const kit: RowKit = {
+    periods,
     selecting,
     selected,
     busy: pending,
@@ -522,6 +527,7 @@ export function UnitsBoard({
                   setAdding({ what: "video", unitId: section.id });
                   window.scrollTo({ top: 0, behavior: "smooth" });
                 }}
+                onAddNotes={() => setAdding({ what: "notes", unitId: section.id })}
                 newPracticeHref={section.newPracticeHref}
                 newSkillHref={section.newSkillHref}
                 others={sections.filter((s) => s.id !== section.id)}
@@ -567,6 +573,7 @@ type SectionProps = {
   onAddLab: () => void;
   onAddLesson: () => void;
   onAddVideo: () => void;
+  onAddNotes: () => void;
   newPracticeHref: string;
   newSkillHref: string;
   others: BoardSection[];
@@ -575,6 +582,7 @@ type SectionProps = {
 
 /** Show / hide and Select (U1), handed to every row and unit header. */
 type RowKit = {
+  periods: { id: string; label: string }[];
   selecting: boolean;
   selected: string[];
   busy: boolean;
@@ -833,6 +841,13 @@ function ActivityRow(
   const note = isNote(a) ? a.note : undefined;
   // A link or file (U3): its own Edit, and Remove.
   const item = isLinkOrFile(a) ? a.note : undefined;
+  // Notes have a page of their own; here they're presented, given and removed.
+  const notes = a.notes && { ...a.notes, noteId: a.refId };
+  const giveProps = (n: NonNullable<typeof notes>) => ({
+    courseId: props.courseId, noteId: n.noteId, title: a.title, periods: kit.periods,
+    set: n.set, hidden: a.visibility.hidden, unitHidden: section.visibility !== "shown", handout: n.handout, answers: n.answers,
+  });
+  const [giving, setGiving] = useState<"answers" | "periods" | null>(null);
   const [editingLink, setEditingLink] = useState(false);
   // A heading or text being edited in place: the row isn't a drag source while typing.
   const [editingText, setEditingText] = useState(false);
@@ -841,14 +856,13 @@ function ActivityRow(
   const [removing, startRemoving] = useTransition();
   const [removeError, setRemoveError] = useState<string | null>(null);
   const remove = async () => {
-    const entry = note ?? item;
-    if (!entry) return;
+    if (!note && !item && !notes) return;
     const what =
-      a.kind === "heading" ? `the heading “${a.title}”` : a.kind === "link" ? `the link “${a.title}”` : a.kind === "file" ? `the file “${a.title}”` : "this text";
-    const after = a.kind === "file" ? " The file stays in your storage until you remove it there." : "";
+      a.kind === "heading" ? `the heading “${a.title}”` : a.kind === "link" ? `the link “${a.title}”` : a.kind === "file" ? `the file “${a.title}”` : a.kind === "notes" ? `the notes “${a.title}”` : "this text";
+    const after = a.kind === "file" ? " The file stays in your storage until you remove it there." : a.kind === "notes" ? removedNotes(notes?.made) : "";
     if (!(await askConfirm({ message: `Remove ${what}? Students won't see it any more.${after}`, action: "Remove" }))) return;
     startRemoving(async () => {
-      const r = await removeUnitNote(props.courseId, entry.noteId);
+      const r = await removeUnitNote(props.courseId, a.refId);
       setRemoveError(r.error ?? null);
     });
   };
@@ -973,7 +987,8 @@ function ActivityRow(
             <EyeButton
               state={state}
               label={eyeLabel(v, when)}
-              onClick={() => kit.onEye(a)}
+              // Notes that every period still here waits for: showing them starts with who for.
+              onClick={() => (notes && v.hidden && kit.periods.length > 0 && notes.set.handout.length === 0 ? setGiving("periods") : kit.onEye(a))}
               disabled={kit.busy}
             />
           )}
@@ -981,7 +996,13 @@ function ActivityRow(
             activity={a}
             kit={kit}
             noteActions={
-              item
+              notes
+                ? [
+                    ...(notes.answers ? [{ label: !v.hidden && notes.set.answers.length === kit.periods.length ? "Take back the answer key…" : "Give the answer key…", onClick: () => setGiving("answers") }] : []),
+                    ...(canSetByPeriod(kit.periods, notes.set) && (notes.handout || notes.answers) ? [{ label: "Set by period…", onClick: () => setGiving("periods") }] : []),
+                    { label: "Remove notes", onClick: remove, danger: true },
+                  ]
+                : item
                 ? [
                     { label: a.kind === "link" ? "Edit link" : "Rename file", onClick: () => setEditingLink(true) },
                     { label: a.kind === "link" ? "Remove link" : "Remove file", onClick: remove, danger: true },
@@ -1006,6 +1027,8 @@ function ActivityRow(
               <LocalTime value={a.due.dueAt} dateOnly />
               {a.due.varies && <span className="block text-xs text-slate-500">dates vary</span>}
             </>
+          ) : notes?.present ? (
+            <PresentButton href={notes.present} title={a.title} small onBack={notes.answers && (v.hidden || notes.set.answers.length < kit.periods.length) ? () => setGiving("answers") : undefined} />
           ) : null}
         </span>
         <MoveControls
@@ -1035,6 +1058,8 @@ function ActivityRow(
             Edit
           </button>
         )}
+        {notes && giving === "answers" && <AnswerKeyPopUp {...giveProps(notes)} onByPeriod={() => setGiving("periods")} onClose={() => setGiving(null)} />}
+        {notes && giving === "periods" && <PeriodsPopUp {...giveProps(notes)} onClose={() => setGiving(null)} />}
         {removeError && (
           <p role="alert" className="col-span-full text-sm text-red-700">
             {removeError}
@@ -1525,7 +1550,7 @@ function MoveControls({
 // ---------------------------------------------------------------------------
 
 /** "+ Add to unit": new practice, a lab or a skill here, or move something here from elsewhere in the class. */
-function AddToUnit({ courseId, section, others, newPracticeHref, newSkillHref, onMove, onAddLab, onAddLesson, onAddVideo, onAddNote }: SectionProps & { onAddNote: (kind: AddKind) => void }) {
+function AddToUnit({ courseId, section, others, newPracticeHref, newSkillHref, onMove, onAddLab, onAddLesson, onAddVideo, onAddNotes, onAddNote }: SectionProps & { onAddNote: (kind: AddKind) => void }) {
   const ref = useRef<HTMLDetailsElement>(null);
   // Every item in the class is listed here, in every unit's menu, so the list
   // is only made while the menu is open (a big imported class froze otherwise).
@@ -1534,7 +1559,7 @@ function AddToUnit({ courseId, section, others, newPracticeHref, newSkillHref, o
   const elsewhere = !open ? [] : others.flatMap((o) => [
     ...o.activities.map((a) => ({
       value: `activity:${a.activityId}`,
-      label: `${{ lab: "Lab", test: "Assessment", practice: "Practice", video: "Video", handin: "Hand-in", resource: "Resource", heading: "Heading", text: "Text", link: "Link", file: "File", lesson: "Lesson" }[shownKind(a)]} · ${a.title} (${o.title})`,
+      label: `${{ lab: "Lab", test: "Assessment", practice: "Practice", video: "Video", handin: "Hand-in", resource: "Resource", heading: "Heading", text: "Text", link: "Link", file: "File", notes: "Notes", lesson: "Lesson" }[shownKind(a)]} · ${a.title} (${o.title})`,
     })),
     ...o.skills.map((k) => ({ value: `skill:${k.id}`, label: `Skill · ${k.title} (${o.title})` })),
   ]);
@@ -1564,7 +1589,8 @@ function AddToUnit({ courseId, section, others, newPracticeHref, newSkillHref, o
         {button("heading", "Heading", "a title for part of the unit", () => onAddNote("heading"), "add-heading-here")}
         {button("text", "Text", "a short note in the list", () => onAddNote("text"), "add-text-here")}
         {group("Things to read or watch")}
-        <NewResourceItem courseId={courseId} unitId={section.id} label="New resource here" hint="notes, a study guide, a how-to" />
+        {button("notes", "Notes here", "slides, a handout, an answer key, videos", onAddNotes, "add-notes-here")}
+        <NewResourceItem courseId={courseId} unitId={section.id} label="New resource here" hint="a study guide, a how-to" />
         {button("file", "File", "a PDF, slides, a picture… students open", () => onAddNote("file"), "add-file-here")}
         {button("link", "Link", "a web page, opened in a new tab", () => onAddNote("link"), "add-link-here")}
         {button("video", "Video here", "a YouTube, Vimeo or video link", onAddVideo)}

@@ -18,7 +18,7 @@ export const PRACTICE: PracticeNote[] = [
   {
     id: "practice-mole-ratios",
     with: "lesson-mole-ratios",
-    name: "Practice: Mole ratios",
+    name: "Practice: Introduction to Stoichiometry",
     summary: "Questions on reading an equation, writing mole ratios, going from moles to moles, and BCA tables.",
     use: "After the lesson, or to review before stoichiometry.",
     skills: [

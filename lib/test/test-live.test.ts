@@ -8,6 +8,7 @@ import {
   summaryText,
   type AlertedDeparture,
   alertsBrowser,
+  alertsComputer,
   alertsOutcome,
   alertText,
   alertsState,
@@ -328,4 +329,12 @@ test("the Test student is last in the live view and in none of its counts", () =
   assert.deepEqual(liveOrder([testStudent, real], NOW).map((s) => s.name), ["Zed", "Test student"]);
   assert.equal(needsLookCount([testStudent], NOW), 0);
   assert.deepEqual(liveCounts([testStudent, real], NOW), liveCounts([real], NOW));
+});
+
+test("whose computer it is, for the settings that hold alerts back", () => {
+  const mac = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36";
+  assert.equal(alertsComputer(mac, 0), "mac");
+  assert.equal(alertsComputer(mac, 5), null, "an iPad says it's a Mac");
+  assert.equal(alertsComputer("Mozilla/5.0 (Windows NT 10.0; Win64; x64) Edg/143.0", 10), "windows", "with a touch screen");
+  assert.equal(alertsComputer("Mozilla/5.0 (X11; CrOS x86_64 14541.0.0) Chrome/143.0", 0), null);
 });

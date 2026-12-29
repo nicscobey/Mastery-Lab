@@ -54,6 +54,17 @@ async function fill(school, admin, word) {
   const jarGiven = (await s.as(x.teacher, "select public.create_lab_assignment($1, $2, now() - interval '1 hour', now() + interval '1 day', true) as id", [x.jar, x.course.periods[0].id]))[0].id;
   x.proof = (await call(x.student, "start_lab_attempt('unlabeled-jar', '1.0.0', 'guided', false, $1)", [jarGiven])).attempt_id;
   await call(x.student, "hand_in_lab_attempt($1, 0, $2, '[]'::jsonb, null, $3::jsonb)", [x.proof, crypto.randomUUID(), JSON.stringify({ who: 'NaCl', proof: `A proof ${word}` })]);
+  // Notes made here, shown, with the answer key given to one period, a video, and what a student wrote on them.
+  const unit = await call(x.teacher, 'create_unit($1, $2)', [x.course.courseId, `Unit ${word}`]);
+  x.notes = await call(x.teacher, 'new_made_notes($1, $2, null, $3)', [x.course.courseId, unit, `Notes ${word}`]);
+  x.slide = (await s.owner('select id from public.note_slides where note_id = $1', [x.notes]))[0].id;
+  await call(x.teacher, 'save_notes_slide($1, $2, null, $3::jsonb)', [x.notes, x.slide, JSON.stringify({ title: `Slide ${word}`, body_html: `<p>Key ${word}</p>`, blank_html: '<p>Key</p>' })]);
+  x.video = await call(x.teacher, 'save_notes_video($1, null, $2::jsonb)', [x.notes, JSON.stringify({ title: `Video ${word}`, provider: 'youtube', video_id: 'dQw4w9WgXcQ', comes_with: 'finished', sharing: 'open' })]);
+  await call(x.teacher, 'set_unit_note_visible($1, true)', [x.notes]);
+  const [p1, p2] = x.course.periods.map((p) => p.id);
+  const both = JSON.stringify({ handout: [p1, p2].sort(), answers: [] });
+  await call(x.teacher, 'set_notes_periods($1, $2::uuid[], $2::uuid[], $3::uuid[], $4::jsonb)', [x.notes, [p1, p2], [p1], both]);
+  await call(x.student, 'save_my_notes($1, $2::jsonb)', [x.notes, JSON.stringify([{ slide: x.slide, fills: [], written: `Mine ${word}` }])]);
   // Attendance and conduct, one report from outside class.
   await s.owner("insert into public.student_records (student_id, source, through) values ($1, 'made_up', current_date)", [x.student]);
   x.away = (await s.owner("insert into public.attendance_records (student_id, class_id, on_date, kind, excused, reason) values ($1, $2, current_date - 2, 'absent', true, $3) returning id", [x.student, x.course.periods[0].id, `Ill ${word}`]))[0].id;
@@ -118,7 +129,8 @@ async function idsOf(x) {
   for (const r of await s.owner('select distinct on (kind) kind, id::text as id from private.refs where teacher_id = $1 order by kind, id', [x.teacher])) ids.set(`ref ${r.kind}`, r.id);
   ids.set('course', x.course.courseId).set('old course', x.old.courseId).set('period', x.course.periods[0].id).set('teacher', x.teacher).set('student', x.student)
     .set('lesson', x.lesson).set('lesson attempt', x.attempt).set('observer', x.observer).set('admin', x.admin).set('review', x.review).set('assignment', x.assignment).set('school', x.school)
-    .set('jar', x.jar).set('proof', x.proof).set('absence', x.away).set('report', x.conduct).set('invited line', x.line);
+    .set('jar', x.jar).set('proof', x.proof).set('absence', x.away).set('report', x.conduct).set('invited line', x.line)
+    .set('notes', x.notes).set('slide', x.slide).set('notes video', x.video);
   return ids;
 }
 

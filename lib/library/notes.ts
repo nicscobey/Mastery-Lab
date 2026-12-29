@@ -23,9 +23,67 @@ export type LibraryNote = {
 /** A subject's groups, in the order the library lists them. */
 export const GROUPS: Record<string, string[]> = {
   chemistry: ["Measuring", "Atoms", "Bonding", "Moles", "Reactions", "Stoichiometry", "Solutions, acids and bases", "Gases"],
+  biology: ["Bones", "Muscles"],
 };
 
+/** One region on the dissection table (lib/labs/dissection/labs.ts). */
+const muscles = (what: string, words: string[], goal: string): LibraryNote => ({
+  group: "Muscles",
+  topics: [`Muscles of the ${what}`, "Origins and insertions"],
+  unitWords: ["muscular", "muscles", "musculoskeletal", "anatomy"],
+  words: ["dissection", "cadaver", "virtual dissection", "peel", "layers", "tendon", "contraction", "movement", "anatomy and physiology", "A&P", "lab practical", ...words],
+  goals: [`Name the muscles of the ${what}, and say how they lie over each other`, "Say what each muscle does", "Find each muscle’s origin and insertion", goal],
+  mistakes: ["Thinking a muscle can push", "Mixing up origin and insertion"],
+  use: "When you teach the muscular system. It works as practice before or after a real dissection.",
+  skip: "Your course doesn’t ask for origins and insertions.",
+});
+
 export const NOTES: Record<string, LibraryNote> = {
+  "dissection-arm-bones": {
+    group: "Bones",
+    topics: ["Bones of the shoulder, arm and hand", "Bone landmarks"],
+    unitWords: ["skeletal", "skeleton", "bones", "musculoskeletal", "anatomy", "joints"],
+    words: ["dissection table", "skeletal system", "bone markings", "bony landmarks", "collarbone", "shoulder blade", "funny bone", "wrist bones", "finger bones", "olecranon", "trochlea", "capitulum", "acromion", "glenoid", "coracoid", "tubercle", "tuberosity", "epicondyle", "process", "appendicular skeleton", "anatomy and physiology", "A&P", "lab practical"],
+    goals: ["Name the bones of the shoulder, arm and hand", "Find the key parts of each bone, and say what’s there", "Say how the shape of a bone fits what its joint does"],
+    mistakes: ["Mixing up the radius and the ulna", "Thinking bumps on a bone are random"],
+    use: "When you teach the skeletal system. It goes well before the muscles of the arm.",
+    skip: "You have real bones or good casts for every group.",
+  },
+  "dissection-trunk-bones": {
+    group: "Bones",
+    topics: ["The spine and rib cage", "Bone landmarks"],
+    unitWords: ["skeletal", "skeleton", "bones", "musculoskeletal", "anatomy", "joints"],
+    words: ["dissection table", "skeletal system", "bone markings", "bony landmarks", "vertebral column", "spinal column", "backbone", "vertebrae", "vertebra", "cervical", "thoracic", "lumbar", "atlas and axis", "dens", "sacrum", "tailbone", "coccyx", "breastbone", "sternum", "manubrium", "xiphoid process", "true ribs", "false ribs", "floating ribs", "rib cage", "thoracic cage", "intervertebral disc", "slipped disc", "spinous process", "axial skeleton", "anatomy and physiology", "A&P", "lab practical"],
+    goals: ["Name the parts of the spine and the rib cage", "Find the key parts of a vertebra, and say what each is for", "Say how the spine changes from the neck to the lower back, and why"],
+    mistakes: ["Thinking men and women have different numbers of ribs", "Thinking the spine is one bone, or that every vertebra is the same"],
+    use: "When you teach the skeletal system. It goes well before the lungs and the spinal cord.",
+    skip: "You have a jointed skeleton for every group.",
+  },
+  "dissection-skull-bones": {
+    group: "Bones",
+    topics: ["Bones of the skull", "Bone landmarks"],
+    unitWords: ["skeletal", "skeleton", "bones", "musculoskeletal", "anatomy", "joints"],
+    words: ["dissection table", "skeletal system", "bone markings", "bony landmarks", "cranium", "cranial bones", "facial bones", "sutures", "coronal suture", "sagittal suture", "squamous suture", "lambdoid suture", "foramen magnum", "occipital condyles", "mastoid process", "zygomatic arch", "ear canal", "eye socket", "orbit", "sinuses", "sinus", "forehead", "cheekbone", "jaw", "jawbone", "upper jaw", "lower jaw", "axial skeleton", "anatomy and physiology", "A&P", "lab practical"],
+    goals: ["Name the bones of the skull and face", "Find the main sutures, and say which bones they join", "Say what passes through, attaches to or rests on the key parts"],
+    mistakes: ["Thinking the skull is one bone", "Thinking the nose is made of bone all the way down"],
+    use: "When you teach the skeletal system. It goes well before the brain and the senses.",
+    skip: "You have a skull that comes apart for every group.",
+  },
+  "dissection-leg-bones": {
+    group: "Bones",
+    topics: ["Bones of the hip, leg and foot", "Bone landmarks"],
+    unitWords: ["skeletal", "skeleton", "bones", "musculoskeletal", "anatomy", "joints"],
+    words: ["dissection table", "skeletal system", "bone markings", "bony landmarks", "thigh bone", "kneecap", "shin bone", "heel bone", "ankle bones", "toe bones", "hip bone", "pelvis", "pelvic girdle", "ilium", "ischium", "pubis", "iliac crest", "acetabulum", "obturator foramen", "trochanter", "condyle", "malleolus", "talus", "calcaneus", "process", "appendicular skeleton", "anatomy and physiology", "A&P", "lab practical"],
+    goals: ["Name the bones of the hip, leg and foot", "Find the key parts of each bone, and say what’s there", "Say how the hip, leg and foot are built to carry weight"],
+    mistakes: ["Mixing up the tibia and the fibula", "Thinking the hip is one simple bone"],
+    use: "When you teach the skeletal system. It goes well before the muscles of the leg.",
+    skip: "You have real bones or good casts for every group.",
+  },
+  "dissection-abs": muscles("abs", ["external oblique", "internal oblique", "rectus abdominis", "transversus abdominis", "core", "six pack", "stomach", "obliques", "trunk"], "Tell the layers apart by which way their fibers run"),
+  "dissection-arm": muscles("upper arm", ["deltoid", "biceps brachii", "coracobrachialis", "brachialis", "triceps brachii", "elbow", "shoulder", "flexor", "extensor", "antagonist", "opposing muscles"], "Say which muscles bend the elbow and which straighten it"),
+  "dissection-forearm": muscles("forearm", ["brachioradialis", "flexor carpi ulnaris", "flexor carpi radialis", "pronator teres", "flexor digitorum superficialis", "extensor carpi radialis", "extensor digitorum", "extensor carpi ulnaris", "wrist", "fingers", "hand", "grip", "flexor", "extensor"], "Tell the muscles that bend the wrist from the ones that bend it back"),
+  "dissection-thigh": muscles("thigh", ["sartorius", "rectus femoris", "vastus lateralis", "vastus medialis", "adductor longus", "gracilis", "biceps femoris", "semitendinosus", "semimembranosus", "quads", "quadriceps", "hamstrings", "knee", "hip", "leg", "adductors"], "Say which muscles straighten the knee and which bend it"),
+  "dissection-leg": muscles("lower leg", ["tibialis anterior", "extensor digitorum longus", "fibularis longus", "peroneus longus", "gastrocnemius", "soleus", "calf", "shin", "ankle", "foot", "Achilles tendon"], "Say which muscles point the foot and which lift it"),
   density: {
     group: "Measuring",
     topics: ["Density", "Measuring"],

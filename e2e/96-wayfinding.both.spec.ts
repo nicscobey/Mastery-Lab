@@ -187,6 +187,66 @@ test("on a phone, the class's tabs are behind one button", async ({ page }) => {
   await expect(recent(page).first()).toBeInViewport({ ratio: 1 });
 });
 
+test("on a phone, a class's menu for a teacher, a student and an observer: a press, the keys, a press elsewhere", async ({ browser, browserName }) => {
+  test.setTimeout(120_000);
+  const f = await seedAfterScore(`m96-${browserName}`);
+  for (const [who, email, url] of [
+    ["teacher", f.teacherEmail, `/classes/${f.courseId}/overview`],
+    ["student", f.student.email, `/classes/${f.courseId}`],
+    ["observer", f.parent.email, `/family/${f.student.id}/classes/${f.courseId}`],
+  ]) {
+    await test.step(who, async () => {
+      const ctx = await browser.newContext({ viewport: { width: 390, height: 844 } });
+      const page = await ctx.newPage();
+      await signIn(page, email);
+      await page.goto(url);
+      const button = strip(page).locator("summary");
+      const grades = strip(page).getByRole("link", { name: "Grades" });
+      await expect(button).toBeVisible();
+
+      // Escape closes it and gives the button the focus back; Enter opens it.
+      await button.click();
+      await expect(grades).toBeVisible();
+      await page.keyboard.press("Escape");
+      await expect(grades).toBeHidden();
+      await expect(button).toBeFocused();
+      await page.keyboard.press("Enter");
+      await expect(grades).toBeVisible();
+
+      // A press elsewhere closes it, and so does the keyboard moving on.
+      await heading(page).click();
+      await expect(grades).toBeHidden();
+      await button.click();
+      await expect(grades).toBeVisible();
+      await grades.focus();
+      await expect(grades).toBeVisible();
+      await strip(page).getByRole("link").first().focus();
+      await expect(grades).toBeHidden();
+
+      // A press on a page's name opens the page.
+      await button.click();
+      await grades.click();
+      await expect(heading(page)).toHaveText("Grades");
+      await expect(button).toContainText("Grades");
+      await expect(grades).toBeHidden();
+
+      // The teacher's filters are menus too: a tick counts and keeps the list open, and Escape closes it.
+      if (who === "teacher") {
+        await settled(page);
+        await page.getByTestId("grade-filters").getByRole("button", { name: /^Status/ }).click();
+        const late = page.getByRole("checkbox", { name: "Late" });
+        await late.click();
+        await expect(late).toBeChecked();
+        await expect(page.getByTestId("filter-chip")).toHaveText(/Late/);
+        await expect(late).toBeVisible();
+        await page.keyboard.press("Escape");
+        await expect(late).toBeHidden();
+      }
+      await ctx.close();
+    });
+  }
+});
+
 test("a student and an observer: the same tabs, names and way back", async ({ page, browser, browserName }) => {
   test.setTimeout(90_000);
   const f = await seedAfterScore(`w96-${browserName}`);

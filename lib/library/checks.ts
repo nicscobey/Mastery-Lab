@@ -19,7 +19,7 @@ export const CHECKS: CheckNote[] = [
   {
     id: "check-mole-ratios",
     with: "lesson-mole-ratios",
-    name: "Check: Mole ratios",
+    name: "Check: Introduction to Stoichiometry",
     summary: "Five questions on writing a mole ratio, going from moles to moles, and a BCA table, to see who’s ready to move on.",
     use: "After the lesson and its practice, or before stoichiometry to see who needs the lesson.",
     goals: ["Write a mole ratio from an equation.", "Go from moles of one substance to moles of another.", "Fill in the Change row of a BCA table.", "Find the mistake in someone’s work."],

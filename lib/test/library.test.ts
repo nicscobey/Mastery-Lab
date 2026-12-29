@@ -1,11 +1,13 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { REGIONS } from "@/lib/labs/dissection/regions";
 import { LABS } from "@/lib/labs/registry";
 import { LESSONS } from "@/lib/lessons/catalog";
 import { getLibraryItem, LIBRARY } from "@/lib/library/items";
 import { CHECKS } from "@/lib/library/checks";
 import { pickedFor, TESTS } from "@/lib/library/tests";
 import { isExtra } from "@/lib/library/kinds";
+import { LESSON_NOTES } from "@/lib/library/lesson-notes";
 import { GROUPS, NOTES } from "@/lib/library/notes";
 import { firstTicked, guessUnit, recommend, type LibraryClass } from "@/lib/library/place";
 import { PRACTICE, practiceSize } from "@/lib/library/practice";
@@ -53,6 +55,18 @@ test("plain words find things, best first", () => {
   assert.equal(ids("balancing lab")[0], "balancing-equations");
 });
 
+test("the dissection table is found by its muscles, and by biology", () => {
+  assert.equal(ids("hamstrings")[0], "dissection-thigh");
+  assert.equal(ids("calf")[0], "dissection-leg");
+  assert.equal(ids("forearm")[0], "dissection-forearm");
+  const bio = searchLibrary("biology", LIBRARY).found;
+  assert.ok(bio.length >= 5 && bio.every((f) => f.item.subject === "biology"));
+});
+
+test("every muscle on the dissection table is found by its name", () => {
+  for (const r of REGIONS) for (const m of r.muscles) assert.ok(ids(m.name).slice(0, 3).includes(`dissection-${r.id}`), m.name);
+});
+
 test("a slip in spelling, half a word, and words teachers use", () => {
   assert.equal(ids("titation")[0], "titration");
   assert.ok(ids("stoich").includes("lesson-mole-ratios"));
@@ -95,7 +109,7 @@ test("what's left out is said: unit numbers, grades, and kinds it doesn't have",
 
 test("nothing for it is nothing; most of the words is close", () => {
   assert.deepEqual(ids("photosynthesis"), []);
-  assert.deepEqual(ids("biology"), []);
+  assert.deepEqual(ids("physics"), []);
   const close = searchLibrary("titration burette volcano", LIBRARY);
   assert.ok(close.loose);
   assert.equal(close.found[0].item.id, "titration");
@@ -132,14 +146,25 @@ test("recommended: about the unit being taught, else what's ready, else nothing"
   assert.equal(vague.unit, null);
   assert.ok(vague.items.every((x) => x.ready));
 
-  assert.equal(recommend(cls({ subject: "biology", name: "Biology" }), LIBRARY), null);
+  assert.equal(recommend(cls({ subject: "physics", name: "Physics" }), LIBRARY), null);
+  const muscles = recommend(cls({ subject: "biology", name: "Anatomy", units: [{ id: "u", title: "The Muscular System" }], currentUnitId: "u" }), LIBRARY)!;
+  assert.ok(muscles.unit && muscles.items.every((x) => x.subject === "biology"));
   assert.equal(recommend(cls({ name: "AP Bio" }), LIBRARY), null, "its name says another subject");
-  const has = ["titration", "unlabeled-jar", "lesson-mole-ratios", "lesson-balancing-equations", "practice-mole-ratios", "practice-balancing-equations", "check-mole-ratios", "check-balancing-equations", "test-mole-ratios", "test-balancing-equations"].map((itemId) => ({ itemId, activityId: itemId, unitId: null }));
+  const has = ["titration", "unlabeled-jar", "lesson-mole-ratios", "lesson-balancing-equations", "notes-mole-ratios", "notes-balancing-equations", "practice-mole-ratios", "practice-balancing-equations", "check-mole-ratios", "check-balancing-equations", "test-mole-ratios", "test-balancing-equations"].map((itemId) => ({ itemId, activityId: itemId, unitId: null }));
   assert.equal(recommend(cls({ units: [], has }), LIBRARY), null);
 });
 
-// What a chemistry teacher would type for each, and one that has to be among the first three.
+// What a teacher would type for each, and one that has to be among the first three.
 const TYPED: Record<string, string[]> = {
+  "dissection-arm-bones": ["arm bones", "humerus", "scapula", "clavicle", "radius and ulna", "carpals", "bone markings", "skeletal system", "collarbone"],
+  "dissection-trunk-bones": ["spine", "vertebrae", "rib cage", "sternum", "backbone", "atlas and axis", "sacrum", "floating ribs"],
+  "dissection-skull-bones": ["skull", "cranium", "sutures", "mandible", "jaw", "facial bones", "foramen magnum", "sinuses", "cheekbone"],
+  "dissection-leg-bones": ["leg bones", "femur", "tibia and fibula", "pelvis", "patella", "tarsals", "kneecap", "hip bone", "calcaneus"],
+  "dissection-abs": ["abs", "abdominal muscles", "core muscles", "six pack", "obliques", "rectus abdominis"],
+  "dissection-arm": ["biceps", "triceps", "upper arm", "elbow", "deltoid", "opposing muscles"],
+  "dissection-forearm": ["forearm", "wrist", "grip", "brachioradialis"],
+  "dissection-thigh": ["thigh", "hamstrings", "quads", "quadriceps", "knee"],
+  "dissection-leg": ["calf", "shin", "achilles tendon", "ankle", "lower leg", "gastrocnemius"],
   density: ["density", "sig figs", "significant figures", "measurement", "measuring volume", "water displacement", "graduated cylinder", "mass and volume", "percent error", "accuracy and precision"],
   "atomic-structure": ["atoms", "isotopes", "ions", "atomic structure", "protons neutrons electrons", "valence electrons", "average atomic mass", "subatomic particles", "periodic table", "bohr model", "electron configuration", "atomic number"],
   "molecular-polarity": ["molecular geometry", "electron geometry", "lewis dots", "lewis structures", "polarity", "vsepr", "hydrogen bonding", "covalent bonds", "intermolecular forces", "london dispersion", "electronegativity", "molecule shapes", "bond angles", "polar or nonpolar"],
@@ -220,12 +245,31 @@ test("practice goes with its lesson, is about the same things, and each skill ha
 
 test("a search shows practice only when it's asked for, and always counts it", () => {
   assert.ok(!ids("mole ratios").includes("practice-mole-ratios"));
-  assert.deepEqual(searchLibrary("mole ratios", LIBRARY).extras.map((f) => f.item.id), ["practice-mole-ratios", "check-mole-ratios", "test-mole-ratios"]);
+  assert.deepEqual(searchLibrary("mole ratios", LIBRARY).extras.map((f) => f.item.id), ["notes-mole-ratios", "practice-mole-ratios", "check-mole-ratios", "test-mole-ratios"]);
+  // The old name still finds each of them, and all five have the new one.
+  for (const [q, id] of [["mole ratios quiz", "check-mole-ratios"], ["mole ratios test", "test-mole-ratios"], ["mole ratio notes", "notes-mole-ratios"]]) assert.deepEqual(ids(q), [id], q);
+  for (const x of LIBRARY.filter((i) => i.id.endsWith("-mole-ratios"))) assert.match(x.name, /^(\w+: )?Introduction to Stoichiometry$/);
+  assert.equal(ids("intro to stoichiometry")[0], "lesson-mole-ratios");
+  assert.deepEqual(ids("introduction to stoichiometry notes"), ["notes-mole-ratios"]);
   for (const q of ["mole ratio practice", "stoichiometry worksheet", "bca table homework"]) assert.deepEqual(ids(q), ["practice-mole-ratios"], q);
   assert.deepEqual(readQuery("balancing practice").read, ["Practice"]);
   assert.deepEqual(ids("balancing practice"), ["practice-balancing-equations"]);
   assert.deepEqual(ids("practice").sort(), PRACTICE.map((p) => p.id).sort());
   assert.deepEqual(ids("titration practice"), ["titration"], "none on that: what else there is");
+});
+
+test("notes go with their lesson, and are found when notes, slides or a handout are asked for", () => {
+  for (const n of LESSON_NOTES) {
+    const [x, lesson] = [item(n.id), item(n.with)];
+    assert.deepEqual([lesson.kind, x.kind, x.ready, x.goesWith, lesson.notes, x.slides], ["lesson", "notes", true, lesson.id, x.id, n.slides]);
+    assert.deepEqual([x.topics, x.group, x.subject, x.preview, x.check], [lesson.topics, lesson.group, lesson.subject, null, null]);
+  }
+  assert.ok(!ids("mole ratios").includes("notes-mole-ratios"));
+  for (const q of ["mole ratio notes", "mole ratios slides", "stoichiometry powerpoint", "handout on mole ratios", "mole ratio slideshow"]) assert.deepEqual(ids(q), ["notes-mole-ratios"], q);
+  assert.deepEqual(readQuery("balancing notes").read, ["Notes"]);
+  assert.match(searchLibrary("titration notes", LIBRARY).notes[0], /no notes on that yet/);
+  const shown = (has: string[]) => recommend(cls({ units: [], has: has.map((itemId) => ({ itemId, activityId: "a", unitId: null })) }), LIBRARY)!.items.map((x) => x.id);
+  assert.ok(shown(["lesson-mole-ratios"]).includes("notes-mole-ratios") && !shown(["lesson-mole-ratios"]).includes("notes-balancing-equations"));
 });
 
 test("a check goes with its lesson, and is found when a quiz is asked for", () => {
@@ -238,7 +282,7 @@ test("a check goes with its lesson, and is found when a quiz is asked for", () =
   for (const q of ["mole ratio quiz", "mole ratios quizzes", "mole ratio exit ticket", "exit slip on mole ratios", "formative assessment mole ratios", "mole ratio check"]) assert.deepEqual(ids(q), ["check-mole-ratios"], q);
   assert.deepEqual(readQuery("balancing exit tickets").read, ["Checks"]);
   assert.deepEqual(ids("quiz").sort(), CHECKS.map((c) => c.id).sort());
-  const shown = recommend(cls({ units: [], has: [{ itemId: "lesson-mole-ratios", activityId: "a", unitId: null }] }), LIBRARY)!.items.map((x) => x.id);
+  const shown = recommend(cls({ units: [], has: [{ itemId: "lesson-mole-ratios", activityId: "a", unitId: null }, { itemId: "notes-mole-ratios", activityId: "b", unitId: null }] }), LIBRARY)!.items.map((x) => x.id);
   assert.ok(shown.includes("check-mole-ratios") && !shown.includes("check-balancing-equations"));
   assert.equal(readCheckContent(null), null);
   assert.equal(readCheckContent({ questions: [{ type: "choice", prompt: "a", choices: ["no", "yes"], correct: 2 }] })![0].choices[1].right, true);

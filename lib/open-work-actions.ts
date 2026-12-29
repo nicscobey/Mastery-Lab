@@ -13,6 +13,7 @@ import {
   type Cleaned,
 } from "@/lib/clean-settings";
 import { RELOAD, saveError } from "@/lib/db-errors";
+import { keepNewerSlide, slideForDatabase, SLIDE_COLUMNS, toSlides, type Slide, type SlideRow } from "@/lib/made-notes";
 import { keepNewer, keepNewerIds, keepNewerItems } from "@/lib/keep-newer";
 import { toAttemptCounts, toAttemptsAllowed, toAttemptWait } from "@/lib/gradebook";
 import { OPEN_WORK_KINDS, sameValue, type HeldEdit, type OpenWorkKind } from "@/lib/open-work";
@@ -67,6 +68,11 @@ function ready(kind: OpenWorkKind, { op, value }: Edit): Ready {
       return v && isId(v.id) && Number.isInteger(v.at) && (v.at as number) >= 0 ? { value: { id: v.id, at: v.at } } : outOfDate;
     case "text":
       return kind === "resource" ? cleaned(cleanResourceText(value)) : cleaned(cleanSyllabusText(v?.html));
+    case "slide": {
+      if (kind !== "notes" || !v || !isId(v.id)) return outOfDate;
+      const r = slideForDatabase(v);
+      return "error" in r ? r : { value: { id: v.id, ...r.value } };
+    }
     case "pinned":
       return typeof value === "boolean" ? { value } : outOfDate;
     case "links":
@@ -115,6 +121,14 @@ async function withNewer(supabase: Client, kind: OpenWorkKind, itemId: string, {
     if (!isIds(was, 200)) return outOfDate;
     const { data, error } = await supabase.from("resource_links").select("activity_id").eq("resource_id", itemId).order("position").order("activity_id");
     return error ? saveError(error) : { value: keepNewerIds(was, value as string[], data.map((x) => x.activity_id as string)) };
+  }
+  if (op === "slide" && kind === "notes") {
+    const [mine, before] = [value as Slide, was as Slide];
+    const { data, error } = await supabase.from("note_slides").select(SLIDE_COLUMNS).eq("note_id", itemId).eq("id", mine.id).maybeSingle();
+    if (error) return saveError(error);
+    if (!data) return { error: "It was removed somewhere else, so this change can’t be saved. Choose “Cancel just that one”, then reload the page." };
+    // Both changed the same one: this page's replaces it, as the page says.
+    return { value: keepNewerSlide(before, mine, toSlides([data as SlideRow])[0]) };
   }
   if (op === "attempts" && kind === "test") {
     const { data, error } = await supabase.from("assessments").select("attempts_allowed, attempt_wait").eq("id", itemId).single();

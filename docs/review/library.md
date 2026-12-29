@@ -20,6 +20,38 @@ scoring change.** The app can go live by itself, and going back is safe.
   gets gas laws; Add recovers when the unit was deleted; Undo ends right when its answer
   is lost; two pages adding at the same moment add it once.
 
+## What a check means in "Add to a class"
+
+**Not live.** Nic asked that it be clear whether a checked box is in or out (Dec 28, 2026). No migration.
+How: `docs/library-design.md` §4.
+
+Hand test: open **Introduction to Stoichiometry** and choose **Add to a class**. Check a class. Read "What to add": can you
+tell what will be added without trying it? Check and uncheck "Its notes", and watch the count and the
+button. Then open it from a unit's "Look in the library" and look at the choices beside Add.
+
+## Notes with each lesson
+
+**Not live.** Branch `claude/made-notes`, with notes made in STEMwise. How: `docs/library-design.md` §9.
+
+- Introduction to Stoichiometry has 17 slides and Balancing equations 14, following Nic's own decks, with a handout and an answer key.
+- **To go live:** migration `20271214233000`, then the private file `library-notes.sql`, then the app.
+  Without the file the page says the slides couldn't be loaded, and Add says they aren't available yet.
+- **For Nic to read first:** the slides themselves. They follow Nic's decks slide by slide; a question slide and its
+  answer slide are one slide here, because Next uncovers the answer. The teaching notes were added.
+- The lesson, its notes, practice, check and test all say "Introduction to Stoichiometry". Migration
+  `20271214234000` changes the three stored titles. A search for "mole ratios" still finds all five.
+
+Decisions to look at:
+
+1. **"Its notes" isn't ticked.** The lesson already teaches a student working alone.
+2. **Notes go right after the lesson**, before its practice.
+3. **Showing the notes to students ends Undo.** After that they're removed from the unit like any notes.
+4. In search, "handout" and "slides" mean notes; "worksheet" still means practice.
+
+Hand test: search `mole ratio slides` and open the notes. Read them, and open the handout. Add Balancing equations to a
+class with its notes ticked. Open them from the unit, change a slide and press Present. Add them to a second class and
+press Undo in the message.
+
 ## Practice with each lesson
 
 **Live since Dec 27, 2026** (`eb81220c`).
@@ -27,7 +59,7 @@ scoring change.** The app can go live by itself, and going back is safe.
 Branch `claude/library-practice`, on `main` (`ee40a96b`). How: `docs/library-design.md` §6.
 Nic said yes to the questions on Dec 27.
 
-- Mole ratios and Balancing equations each come with practice: 4 skills and 58
+- Introduction to Stoichiometry (once called Mole ratios) and Balancing equations each come with practice: 4 skills and 58
   questions, and 5 skills and 115. Ticked when the lesson is added.
 - One migration, `20271214130000`: two tables (`private.library_practice`,
   `private.library_practice_added`), a column
@@ -46,12 +78,12 @@ Nic said yes to the questions on Dec 27.
 Hand test:
 
 1. In the library, open **Balancing equations** and choose **Add to a class**.
-   "Add its practice too" is ticked. Add it.
+   "Its practice" is ticked. Add it.
 2. In the class's Units, the practice is right after the lesson, hidden, and its
    skills are in the unit. Open it and change a question.
 3. In the library, type `balancing practice`, open it, and read a few questions
    and answers.
-4. Add **Mole ratios** with the practice unticked. Only the lesson arrives.
+4. Add **Introduction to Stoichiometry** with the practice unticked. Only the lesson arrives.
 5. Choose **Try it as a student** on the practice and do a round.
 
 ## Short checks with each lesson
@@ -61,7 +93,7 @@ Hand test:
 Branch `claude/library-checks`, on `claude/library-undo-message` (`4b8f8ca4`, on main
 `cc63a395`), so it holds that fix too. How: `docs/library-design.md` §7.
 
-- Mole ratios and Balancing equations each have a check: a quiz of five questions,
+- Introduction to Stoichiometry (once called Mole ratios) and Balancing equations each have a check: a quiz of five questions,
   offered and not ticked when the lesson is added.
 - One migration, `20271214140000`: two tables (`private.library_checks`,
   `private.library_checks_added`), a column (`assessments.library_id`), three new
@@ -77,8 +109,8 @@ Branch `claude/library-checks`, on `claude/library-undo-message` (`4b8f8ca4`, on
 
 Hand test:
 
-1. In the library, open **Mole ratios** and choose **Add to a class**. "Add its check
-   too" is there and not ticked. Tick it and add.
+1. In the library, open **Introduction to Stoichiometry** and choose **Add to a class**. "Its check"
+   is there and not ticked. Tick it and add.
 2. In the class's Units, the check is last in the unit and hidden. Open it, and choose
    **Preview as student**.
 3. In the library, type `balancing exit ticket`. The check comes up. Read its questions.
@@ -91,7 +123,7 @@ Branch `claude/library-test-drafts`, on `claude/live-site-fixes-7` (`daa79647`, 
 `8ff8c112`), so it holds those fixes too. How: `docs/library-design.md` §8. Nic said yes
 to the drawings and the 78 questions on Dec 27.
 
-- Mole ratios and Balancing equations each have a test in the library. Adding it makes
+- Introduction to Stoichiometry (once called Mole ratios) and Balancing equations each have a test in the library. Adding it makes
   a hidden 10-question draft, or puts the questions in a draft the teacher has started.
 - The teacher reads the questions before the test can be assigned.
 - One migration, `20271214150000`: two tables (`private.library_tests`,
@@ -118,7 +150,7 @@ Hand test:
 2. Add it to a class. In Units, it's hidden and says "10 questions to check".
 3. Open it. Read the questions, swap one, and use − and + on a skill. **Assign** is off.
 4. Choose **The questions look good**. Now **Assign** works, and it's an ordinary test.
-5. Start a test of your own with one question. Add the **Mole ratios** test and pick your
+5. Start a test of your own with one question. Add the **Introduction to Stoichiometry** test and pick your
    draft under "Put the questions in". Yours is still there, first.
 
 ## Added once, even from two pages (live since Dec 27, `66317962`)
@@ -165,7 +197,7 @@ Branch `claude/library-add-once`, on `claude/live-site-release-4` (`210d25a3`).
 2. Type `balancing`, then a word with a slip, like `titation`. Both find something.
 3. Type `students flip the ratio`. Mole ratios comes up and says why.
 4. Open a lab marked **Preview only**. It has Preview, and no Add.
-5. Open **Mole ratios** and choose **Add to a class**. Is the unit it picked right?
+5. Open **Introduction to Stoichiometry** and choose **Add to a class**. Is the unit it picked right?
 6. Add it, then choose **Undo** in the message. It's gone from the class.
 7. In a class's Units, open **+ Add to unit**, then **Look in the library**. The bar names
    the class and unit. Add something, then **Done, back to the class**: it's

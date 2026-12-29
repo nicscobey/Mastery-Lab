@@ -9,7 +9,7 @@ import { authFile, screenshotDir, seed } from "./seed-data";
 const { chem, students } = seed;
 const [p2] = chem.periods;
 const cls = `/classes/${chem.id}`;
-const LESSON = "Mole ratios";
+const LESSON = "Introduction to Stoichiometry";
 const shot = (page: Page, name: string) => page.screenshot({ path: path.join(screenshotDir, `${name}.png`), fullPage: true });
 const noMasterWord = (page: Page) => expect(page.locator("body")).not.toContainText(/master/i);
 

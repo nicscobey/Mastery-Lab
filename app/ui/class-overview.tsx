@@ -3,6 +3,7 @@ import Link from "next/link";
 import { Card } from "@/app/ui/card";
 import { FullScreenNote, StartIfAble } from "@/app/ui/full-screen-need";
 import { ClockTime, DateTile, NoDateTile, OpensText } from "@/app/ui/key-date";
+import { rowLink } from "@/app/ui/home/panels";
 import { KindIcon } from "@/app/ui/kind-tag";
 import { LocalTime } from "@/app/ui/local-time";
 import { RichContent } from "@/app/ui/rich-content";
@@ -22,7 +23,7 @@ import {
   type OverviewUnit,
   type StudyItem,
 } from "@/lib/class-overview";
-import { classSyllabusPath, classWorkPath, familyReadPath, familySyllabusPath, pickTeamPath, studentResourcePath } from "@/lib/paths";
+import { classSyllabusPath, classWorkPath, familyReadPath, familySyllabusPath, pickTeamPath, studentNotesPath, studentResourcePath, studentTestPath } from "@/lib/paths";
 import type { MyGroup } from "@/lib/my-groups";
 import { nameList } from "@/lib/who";
 import { SKILL_STATE_WORDS, skillsWord } from "@/lib/student-pages";
@@ -59,6 +60,13 @@ export function StudentOverview({ course, overview, groups }: { course: StudentC
     course.assignments.filter((a) => a.test?.status !== "upcoming"),
     { behind: 3, next: 3 },
   );
+  // A quiz or test has a page from the day it's assigned, which says when it opens. A lab has one
+  // once it's open to them; before that its page would only say to ask the teacher.
+  const pageOf = (d: KeyDate) => {
+    if (d.kind === "quiz" || d.kind === "test") return studentTestPath(d.id);
+    const lab = d.kind === "lab" ? course.assignments.find((a) => a.kind === "lab" && a.id === d.id) : undefined;
+    return lab && assignmentAction(lab).page;
+  };
   const byWeek = course.canSwitchUnitView === true || course.unitView === "week";
   return (
     <OverviewColumns
@@ -78,7 +86,7 @@ export function StudentOverview({ course, overview, groups }: { course: StudentC
               </Link>
             </NoUnit>
           )}
-          <KeyDates dates={overview.dates} inUnit={unit !== null}>
+          <KeyDates dates={overview.dates} inUnit={unit !== null} hrefOf={pageOf}>
             {unit && byWeek && (
               <p className="border-t border-slate-200 px-5 py-2.5 text-sm">
                 <Link href={classWorkPath(course.id, { unit: unit.id, view: "week" })} className={linkClass}>
@@ -106,7 +114,7 @@ export function StudentOverview({ course, overview, groups }: { course: StudentC
             <Study
               items={overview.study}
               description="Practice as many times as you like. It doesn’t count toward your grade."
-              hrefOf={(i) => (i.kind === "practice" ? `/assignments/${i.id}` : i.kind === "resource" ? studentResourcePath(i.id) : unitFilePath(i.id))}
+              hrefOf={(i) => (i.kind === "practice" ? `/assignments/${i.id}` : i.kind === "resource" ? studentResourcePath(i.id) : i.kind === "notes" ? studentNotesPath(i.id) : unitFilePath(i.id))}
             />
           )}
         </>
@@ -202,7 +210,7 @@ export function FamilyOverview({ studentId, courseId, overview }: { studentId: s
               <Study
                 items={overview.study}
                 description="Optional practice to repeat as often as needed. It doesn’t count toward the grade."
-                hrefOf={(i) => (i.kind === "practice" ? null : familyReadPath(studentId, courseId, i.kind === "file" ? "file" : "resource", i.id))}
+                hrefOf={(i) => (i.kind === "practice" ? null : familyReadPath(studentId, courseId, i.kind === "file" || i.kind === "notes" ? i.kind : "resource", i.id))}
               />
             </div>
           )}
@@ -286,7 +294,8 @@ function NoUnit({ children }: { children?: React.ReactNode }) {
 
 const DATE_WORD: Record<KeyDate["kind"] | "lesson", string> = { lesson: "Lesson", quiz: "Quiz", test: "Test", lab: "Lab", added: "Class date" };
 
-function KeyDates({ dates, inUnit, children }: { dates: KeyDate[]; inUnit: boolean; children?: React.ReactNode }) {
+/** `hrefOf`: each one's own page. Observers have none: they can't open a student's quiz or lab. */
+function KeyDates({ dates, inUnit, hrefOf, children }: { dates: KeyDate[]; inUnit: boolean; hrefOf?: (d: KeyDate) => string | undefined; children?: React.ReactNode }) {
   return (
     <Card title="Key dates">
       {dates.length === 0 ? (
@@ -294,7 +303,7 @@ function KeyDates({ dates, inUnit, children }: { dates: KeyDate[]; inUnit: boole
       ) : (
         <ul className="divide-y divide-slate-200" data-testid="key-dates">
           {dates.map((d) => (
-            <DateRow key={`${d.kind}:${d.id}`} tile={<DateTile at={d.at} on={d.on} strong={d.kind === "quiz" || d.kind === "test"} />} title={d.title} kind={shownKind(d)} word={DATE_WORD[shownKind(d)]}>
+            <DateRow key={`${d.kind}:${d.id}`} tile={<DateTile at={d.at} on={d.on} strong={d.kind === "quiz" || d.kind === "test"} />} title={d.title} href={hrefOf?.(d)} kind={shownKind(d)} word={DATE_WORD[shownKind(d)]}>
               {d.excused ? "Excused" : d.kind === "added" ? d.note : <DateDetail d={d} />}
             </DateRow>
           ))}
@@ -349,7 +358,8 @@ export function DateRow({
       <div className="min-w-0 flex-1 basis-44 text-sm sm:basis-0">
         <p className="font-semibold text-slate-900 [overflow-wrap:anywhere]">
           {href ? (
-            <Link href={href} className="hover:underline">
+            // Its finger room reaches past the words: 44px tall on one line.
+            <Link href={href} className={`relative inline-block after:absolute after:-inset-x-2 after:-inset-y-3 ${rowLink}`}>
               {title}
             </Link>
           ) : (
@@ -489,7 +499,7 @@ function LevelIcon({ status }: { status: Objective["status"] }) {
 
 /* ---- Study and practice ---- */
 
-const STUDY_WORD: Record<StudyItem["kind"], string> = { practice: "Practice, not graded", resource: "Reading", link: "Link", file: "File" };
+const STUDY_WORD: Record<StudyItem["kind"], string> = { practice: "Practice, not graded", resource: "Reading", notes: "Notes", link: "Link", file: "File" };
 
 /** `hrefOf` null: shown, with nothing to open. */
 export function Study({

@@ -25,7 +25,7 @@ export const TESTS: TestNote[] = [
   {
     id: "test-mole-ratios",
     with: "lesson-mole-ratios",
-    name: "Test: Mole ratios",
+    name: "Test: Introduction to Stoichiometry",
     summary: "Reading an equation, writing mole ratios, going from moles to moles, and BCA tables. It arrives as a draft for you to check.",
     use: "At the end of a unit, by itself or inside a longer test you’ve started.",
     minutes: 30,

@@ -19,6 +19,7 @@ const KIND_WORD: Record<Kind, string> = {
   handin: "Hand-in",
   video: "Video",
   resource: "Resource",
+  notes: "Notes",
   link: "Link",
   file: "File",
   heading: "Heading",
@@ -32,6 +33,7 @@ const PILL: Record<Kind, string> = {
   test: "bg-amber-50 text-amber-800",
   handin: "bg-fuchsia-50 text-fuchsia-800",
   video: "bg-sky-50 text-sky-800",
+  notes: "bg-violet-50 text-violet-800",
   resource: "bg-violet-50 text-violet-800",
   link: "bg-violet-50 text-violet-800",
   file: "bg-violet-50 text-violet-800",
@@ -65,6 +67,8 @@ const KIND_ICON: Record<Kind, React.ReactNode> = {
   ),
   // An open book.
   resource: <path d="M8 4.5C6.5 3.3 4.5 3 2.5 3v9.5c2 0 4 .3 5.5 1.5 1.5-1.2 3.5-1.5 5.5-1.5V3c-2 0-4 .3-5.5 1.5zM8 4.5V14" />,
+  // A page with lines and a blank to fill in.
+  notes: <path d="M3.5 2h9a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1h-9a1 1 0 0 1-1-1V3a1 1 0 0 1 1-1zM5 5h6M5 8h2.500M9.500 8H11M5 11h6" />,
   // A chain link.
   link: <path d="M7 9a2.5 2.5 0 0 0 3.5 0l2-2A2.5 2.5 0 0 0 9 3.5l-.6.6M9 7a2.5 2.5 0 0 0-3.5 0l-2 2A2.5 2.5 0 0 0 7 12.5l.6-.6" />,
   // A page with a folded corner.

@@ -1883,7 +1883,30 @@ as $$
       join public.classes c on c.course_id = i.course_id and c.archived_at is null
       join public.class_enrollments ce on ce.class_id = c.id and ce.status = 'active'
       join private.open_parent_links l on l.student_id = ce.student_id
-     where l.parent_id = (select auth.uid()) and private.user_has_role((select auth.uid()), 'parent'));
+     where not (p_kind = 'note' and exists (select 1 from public.note_waits w where w.note_id = p_item_id and w.class_id = c.id))
+       and l.parent_id = (select auth.uid()) and private.user_has_role((select auth.uid()), 'parent'));
+$$;
+
+-- The answer key of notes, too.
+create or replace function private.can_read_finished(p_note_id uuid)
+returns boolean
+language sql
+stable security definer
+cost 5000
+set search_path = ''
+as $$
+  select private.teaches_note(p_note_id)
+      or exists (select 1
+                   from public.note_gives g
+                   join public.unit_notes n on n.id = g.note_id and n.visible
+                   join public.activities a on a.note_id = n.id
+                   join public.classes c on c.id = g.class_id and c.course_id = a.course_id
+                   join public.class_enrollments e on e.class_id = c.id and e.status = 'active'
+                  where g.note_id = p_note_id and private.unit_shown(a.unit_id)
+                    and not exists (select 1 from public.note_waits w where w.note_id = g.note_id and w.class_id = g.class_id)
+                    and (e.student_id = (select auth.uid())
+                         or (c.archived_at is null and private.user_has_role((select auth.uid()), 'parent')
+                             and exists (select 1 from private.open_parent_links l where l.student_id = e.student_id and l.parent_id = (select auth.uid())))));
 $$;
 
 create or replace function private.family_periods(p_student_id uuid, p_course_id uuid)

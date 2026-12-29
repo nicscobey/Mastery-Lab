@@ -8,7 +8,7 @@ labs) and two small fixes merged in, neither with a migration:
 `docs/review/canceled-changes.md` and `docs/review/admin-search-click.md`.
 
 A new kind of assignment that teaches, practices and then checks. The first two
-are **Mole ratios** and **Balancing equations**. How it's built:
+are **Introduction to Stoichiometry** and **Balancing equations**. How it's built:
 `docs/lessons-design.md`.
 
 - **Teachers** add one with "+ New", then Lesson, or "Lesson here" in a unit.
@@ -104,10 +104,10 @@ About 25 minutes, with a made-up class. Use one window as the teacher and a
 private window as a student.
 
 1. **Add one.** In Units, open "+ Add to unit" and pick "Lesson here". Press
-   "Play it" on Mole ratios and look at the first few steps. Nothing is saved.
+   "Play it" on Introduction to Stoichiometry and look at the first few steps. Nothing is saved.
 2. Go back, tick "Assign now", pick a period and a due date, and add it.
    "Completion" should already be chosen.
-3. **As the student,** open Mole ratios from Home and press Start. Do the first
+3. **As the student,** open Introduction to Stoichiometry from Home and press Start. Do the first
    two parts, with the sound on.
 4. Close the window halfway through. Open it again: the button says "Pick up
    where you left off", it welcomes you back, and it goes on from the same step.

@@ -8,6 +8,7 @@
 import type { SubjectId } from "@/lib/school-year";
 import { LESSONS } from "@/lib/lessons/catalog";
 import type { LessonInfo } from "@/lib/lessons/types";
+import { DISSECTIONS } from "./dissection/labs";
 import { FIRST_VERSIONS } from "./first-versions";
 
 export type LabStatus = "available" | "coming_soon";
@@ -98,6 +99,7 @@ export const LABS: LabInfo[] = [
     ],
     picture: { from: "from-amber-500", to: "to-slate-500", emoji: "⚖️" },
   },
+  ...DISSECTIONS,
   {
     id: "unlabeled-jar",
     subject: "chemistry",

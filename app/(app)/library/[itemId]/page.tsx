@@ -6,6 +6,7 @@ import { LabPicture } from "@/app/ui/labs/lab-picture";
 import { LessonInside, lessonLine } from "@/app/ui/lessons/lesson-info";
 import { BackToLibrary, GoesWith, ItemActions, LibraryFrame } from "@/app/ui/library/item-page";
 import { KindLine, PreviewOnly } from "@/app/ui/library/parts";
+import { NotesInside } from "@/app/ui/library/notes-inside";
 import { CheckInside, PracticeInside, TestInside } from "@/app/ui/library/practice-inside";
 import { PageSkeleton, PageTop } from "@/app/ui/page-top";
 import { requireTeacher } from "@/lib/auth";
@@ -13,7 +14,7 @@ import { getLab, labRunHref } from "@/lib/labs/registry";
 import { getLesson } from "@/lib/lessons/catalog";
 import { getLibraryItem, LIBRARY } from "@/lib/library/items";
 import { isExtra } from "@/lib/library/kinds";
-import { getLibraryCheck, getLibraryClasses, getLibraryPractice, getLibraryTest } from "@/lib/library-data";
+import { getLibraryCheck, getLibraryClasses, getLibraryNotes, getLibraryPractice, getLibraryTest } from "@/lib/library-data";
 
 export async function generateMetadata({ params }: PageProps<"/library/[itemId]">): Promise<Metadata> {
   return { title: getLibraryItem((await params).itemId)?.name ?? "Library" };
@@ -38,10 +39,10 @@ async function Item({ itemId }: { itemId: string }) {
   const item = getLibraryItem(itemId);
   const lab = getLab(itemId);
   if (!item || (!lab && !isExtra(item.kind))) notFound();
-  const [classes, practice, check, asks] = await Promise.all([getLibraryClasses(user.id), item.kind === "practice" ? getLibraryPractice(itemId) : null, item.kind === "check" ? getLibraryCheck(itemId) : null, item.kind === "test" ? getLibraryTest(itemId) : null]);
+  const [classes, slides, practice, check, asks] = await Promise.all([getLibraryClasses(user.id), item.kind === "notes" ? getLibraryNotes(itemId) : null, item.kind === "practice" ? getLibraryPractice(itemId) : null, item.kind === "check" ? getLibraryCheck(itemId) : null, item.kind === "test" ? getLibraryTest(itemId) : null]);
   const lesson = getLesson(itemId);
-  // Its own lesson, practice, check and test first, then the same topic, then the same part of the subject.
-  const mine = [item.goesWith, item.check, item.test];
+  // Its own lesson, notes, practice, check and test first, then the same topic, then the same part of the subject.
+  const mine = [item.goesWith, item.notes, item.check, item.test];
   const near = LIBRARY.filter((x) => x.id !== item.id && x.subject === item.subject && (!isExtra(x.kind) || mine.includes(x.id)));
   const own = near.filter((x) => mine.includes(x.id));
   const same = [...own, ...near.filter((x) => !own.includes(x) && x.topics.some((t) => item.topics.includes(t)))];
@@ -74,7 +75,7 @@ async function Item({ itemId }: { itemId: string }) {
             </p>
           )}
           <p>
-            <b className="text-slate-900">{item.kind === "practice" ? "Each round:" : "Time:"}</b> {item.kind === "test" ? `${item.minutes} minutes, unless you change it` : item.kind === "check" ? `${item.minutes} minutes for ${item.questions} questions, unless you change it` : !lab ? "10 questions from its skills, a new mix every time" : lesson ? lessonLine(lesson) : `about ${item.minutes} min, a guess until classes have used it`}
+            <b className="text-slate-900">{item.kind === "practice" ? "Each round:" : "Time:"}</b> {item.kind === "test" ? `${item.minutes} minutes, unless you change it` : item.kind === "check" ? `${item.minutes} minutes for ${item.questions} questions, unless you change it` : item.kind === "notes" ? `about ${item.minutes} minutes in class, a guess until classes have used it` : !lab ? "10 questions from its skills, a new mix every time" : lesson ? lessonLine(lesson) : `about ${item.minutes} min, a guess until classes have used it`}
           </p>
           {item.kind === "test" && (
             <p>
@@ -91,6 +92,8 @@ async function Item({ itemId }: { itemId: string }) {
       <div className="mt-5">
         {lesson ? (
           <LessonInside lesson={lesson} />
+        ) : item.kind === "notes" ? (
+          <NotesInside item={item} slides={slides} />
         ) : item.kind === "check" ? (
           <CheckInside questions={check} />
         ) : item.kind === "test" ? (

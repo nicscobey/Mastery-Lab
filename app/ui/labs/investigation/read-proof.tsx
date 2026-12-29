@@ -5,6 +5,7 @@ import { useEffect, useId, useState } from "react";
 import { isSignedOut } from "@/app/ui/labs/shell/signed-out";
 import { NOT_REACHED } from "@/app/ui/reach";
 import { useTransition } from "@/app/ui/use-transition";
+import { useGoBack } from "@/app/ui/way";
 import { saveLabReading } from "@/lib/lab-reading-actions";
 import { MAX_POINTS, POINTS } from "@/lib/labs/investigation/constants";
 import { NOTE_MAX, PROOF_CHOICES, pointsText, type Reading } from "@/lib/labs/investigation/scoring";
@@ -35,7 +36,7 @@ export function ReadProof({
 }: {
   attemptId: string;
   activityId: string;
-  backHref: string;
+  /** For someone who came straight here; anyone else goes back the way they came. */ backHref: string;
   first: string;
   saved: Reading | null;
   soFar: number;
@@ -48,6 +49,7 @@ export function ReadProof({
   const [message, setMessage] = useState<{ kind: "right" | "wrong"; text: string } | null>(null);
   const [pending, start] = useTransition();
   const router = useRouter();
+  const goBack = useGoBack(backHref);
   const id = useId();
   const changed = points !== (base?.points ?? null) || note.trim() !== (base?.note ?? "");
 
@@ -67,7 +69,7 @@ export function ReadProof({
       setBase({ points: r.points, note: r.note, version: r.version, readAt: "" });
       setNote(r.note);
       if (andNext && r.next) return router.push(r.next);
-      if (andNext) return router.push(backHref);
+      if (andNext) return goBack();
       setMessage({ kind: "right", text: `Saved. ${first} can see it now.` });
     });
   };

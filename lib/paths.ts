@@ -145,6 +145,12 @@ export const studentVideoPath = (periodVideoId: string) => `/videos/${periodVide
 export const resourcePath = (courseId: string, resourceId: string) => `/classes/${courseId}/resources/${resourceId}`;
 /** The student's page for a resource (any period of its class). */
 export const studentResourcePath = (resourceId: string) => `/resources/${resourceId}`;
+// Notes (a `unit_notes` row with its `note_parts`: docs/notes-design.md).
+export const notesPath = (courseId: string, noteId: string) => `/classes/${courseId}/notes/${noteId}`;
+/** The student's page for notes (any period of its class); `show` opens the answer key. */
+export const studentNotesPath = (noteId: string, show?: "finished" | null) => withQuery(`/notes/${noteId}`, { show });
+/** Notes made here, on paper: the handout, the answer key, or (for a teacher) the slides. */
+export const printNotesPath = (noteId: string, part: "student" | "finished" | "slides") => `/print/notes/${noteId}?part=${part}`;
 // Hand-ins (a `hand_ins` row, placed in a class as an activity: docs/hand-in-grader-calendar-design.md).
 export const handInPath = (courseId: string, handInId: string, tab?: "instructions" | "settings" | "periods" | "results") =>
   withQuery(`/classes/${courseId}/hand-ins/${handInId}`, { tab });
@@ -218,7 +224,7 @@ export const familyClassPath = (studentId: string, courseId: string) => `/family
 export const familyGradesPath = (studentId: string, courseId: string, semester?: number | null) =>
   withQuery(`${familyClassPath(studentId, courseId)}/grades`, { semester: semester ? String(semester) : null });
 export const familySyllabusPath = (studentId: string, courseId: string) => `${familyClassPath(studentId, courseId)}/syllabus`;
-export const familyReadPath = (studentId: string, courseId: string, kind: "resource" | "file", itemId: string) =>
+export const familyReadPath = (studentId: string, courseId: string, kind: "resource" | "file" | "notes", itemId: string) =>
   `${familyClassPath(studentId, courseId)}/read/${kind}/${itemId}`;
 
 /** Grading one item: every period with work waiting, at once. */

@@ -9,7 +9,7 @@ import { wordsOf } from "@/lib/find";
 import { getLab } from "@/lib/labs/registry";
 import { plainText, questionText, shortUnit, type Material, type MaterialKind } from "@/lib/materials";
 import { getClassQuestions, getMaterials } from "@/lib/materials-data";
-import { editClassNewsPath, handInPath, labActivityPath, practicePath, questionEditPath, resourcePath, rubricPath, skillPath, testPath, videoPath } from "@/lib/paths";
+import { editClassNewsPath, handInPath, labActivityPath, notesPath, practicePath, questionEditPath, resourcePath, rubricPath, skillPath, testPath, videoPath } from "@/lib/paths";
 import { getTeacherPosts } from "@/lib/class-news-data";
 import { readRubric } from "@/lib/rubric";
 import { formatSchoolYear, schoolYearFor } from "@/lib/school-year";
@@ -134,7 +134,7 @@ async function namesIn(classes: Class[]): Promise<FindRow[]> {
     unit: x.unitId ? (unitName.get(x.unitId) ?? null) : null,
   });
   type One = { id: string; title: string; archived_at?: string | null; body_text?: string | null; url?: string | null };
-  const paths: Partial<Record<MaterialKind, (course: string, id: string) => string>> = { practice: practicePath, test: testPath, video: videoPath, handin: handInPath, resource: resourcePath };
+  const paths: Partial<Record<MaterialKind, (course: string, id: string) => string>> = { practice: practicePath, test: testPath, video: videoPath, handin: handInPath, resource: resourcePath, notes: notesPath };
   return [
     ...activities.data.flatMap((a) => {
       const kind = a.kind as MaterialKind;
