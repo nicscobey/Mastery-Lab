@@ -301,6 +301,7 @@ test("8. the answer key: the period that gets it, and the observer; not the othe
   await page.getByRole("checkbox", { name: "Answer key for Period 2" }).check();
   await page.getByTestId("notes-periods-save").click();
   await expect(page.getByTestId("notes-given")).toHaveText("Period 2 has the answer key.");
+  await expect(page.getByTestId("notes-not-yet")).toHaveText("Period 3 doesn’t have it yet.");
 
   await signIn(page, f.student.email);
   await page.goto(`/notes/${idOf()}?show=finished`);
@@ -536,5 +537,52 @@ test("15. a drawing: its words change and can be blanks, its picture stays; a ti
   await show.getByTestId("present-next").click();
   await expect(word).toHaveClass(/open/);
   await shot(show, "present-drawing");
+  await show.close();
+});
+
+test("16. on paper a wide table keeps every column, and a formula's underline is below it; a phone shows both whole", async ({ page }) => {
+  process.env.DATABASE_URL = localSupabase().dbUrl;
+  const { Session } = await import("../supabase/tests/lib/db.mjs");
+  const s = await Session.open("e2e-made-notes");
+  const long = '<span data-fill>about as many words as fit in one box</span>';
+  const formula = '<p>Rate is <span data-fill><span data-math="\\dfrac{\\text{all of the distance}}{\\text{all of the time}}"></span></span>.</p>';
+  const table = `<table><tbody><tr><th><p>Row</p></th>${"<td><p>Head</p></td>".repeat(3)}</tr><tr><th><p>One</p></th>${`<td><p>${long}</p></td>`.repeat(3)}</tr></tbody></table>`;
+  const without = (html: string) => html.replace(/<span data-fill>.*?(<\/span><\/span>|<\/span>)/g, '<span data-fill="40"></span>');
+  try {
+    await s.owner("update public.note_slides set kind = 'notes', title = 'Wide', body_html = $2, blank_html = $3, answer_html = '' where note_id = $1 and position = 2", [idOf(), table + formula, without(table + formula)]);
+  } finally {
+    await s.close();
+  }
+  await signIn(page, f.teacherEmail);
+  for (const part of ["student", "finished"]) {
+    await page.goto(`/print/notes/${idOf()}?part=${part}`);
+    const wide = page.locator("table").filter({ hasText: "Head" });
+    await expect(wide).toBeVisible();
+    await page.emulateMedia({ media: "print" });
+    // Letter paper, inside its margins.
+    await page.setViewportSize({ width: 720, height: 960 });
+    await expect(wide.locator("td").last()).toBeInViewport({ ratio: 1 });
+    expect(await wide.evaluate((t) => t.scrollWidth - t.clientWidth)).toBeLessThanOrEqual(1);
+    if (part === "finished") {
+      const word = page.locator(".fill-word:has(.katex)");
+      expect(await word.evaluate((w) => w.getBoundingClientRect().bottom - w.querySelector(".katex-html")!.getBoundingClientRect().bottom)).toBeGreaterThanOrEqual(0);
+      expect(await word.evaluate((w) => w.getBoundingClientRect().height)).toBeGreaterThan(30);
+    }
+    await shot(page, `paper-wide-${part}`);
+    await page.emulateMedia({ media: null });
+    await page.setViewportSize({ width: 1280, height: 800 });
+  }
+  await openNotes(page);
+  const opened = page.waitForEvent("popup");
+  await page.getByRole("link", { name: /^Present/ }).click();
+  const show = await opened;
+  await show.setViewportSize({ width: 375, height: 700 });
+  const inside = (el: Element) => el.scrollWidth <= el.clientWidth + 1 && el.getBoundingClientRect().right <= innerWidth;
+  await expect(show.getByTestId("present-slide").getByRole("heading")).toHaveText("All about tissue");
+  expect(await show.getByTestId("present-slide").getByRole("heading").evaluate(inside)).toBe(true);
+  await show.getByTestId("present-next").click();
+  await expect(show.locator("table")).toBeVisible();
+  await expect.poll(() => show.locator("table").evaluate(inside)).toBe(true);
+  await shot(show, "present-wide-phone");
   await show.close();
 });

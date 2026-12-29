@@ -237,6 +237,12 @@ export function givenWords(given: string[], periods: { id: string; label: string
   return `${periodNames(have.map((p) => p.label))} ${have.length === 1 ? "has" : "have"} the answer key`;
 }
 
+/** Beside `givenWords`: "Period 3 doesn’t have it yet", as for one added after the others got it. "" when none do, or all. */
+export function notYetWords(given: string[], periods: { id: string; label: string }[]): string {
+  const not = periods.filter((p) => !given.includes(p.id));
+  return not.length === 0 || not.length === periods.length ? "" : `${periodNames(not.map((p) => p.label))} ${not.length === 1 ? "doesn’t" : "don’t"} have it yet`;
+}
+
 /** What to say under a video, as `partStatus` does. `given`: some period has the answer key. */
 export function videoStatus(v: Pick<NotesVideo, "video" | "comesWith" | "sharing" | "school">, given = false): { kind: "good" | "warn"; text: string; fix: boolean } {
   const drive = v.video.provider === "drive";

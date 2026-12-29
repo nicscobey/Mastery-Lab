@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
   copyUrl, editUrl, forStudents, frameUrl, givenWords, hasAnswers, NOBODY, partStatus, partList, pdfUrl, periodNames, playUrl, presentHref, presentUrl, readGoogleLink, readUrl, readVideoLink, sharingFrom, sharingUrl,
-  studentsStuck, toParts, toVideos, videoCheckUrl, videoSharingFrom, videoStatus, videoStuck, watchUrl, seenWords, whoIsSet, whoWords,
+  studentsStuck, toParts, toVideos, videoCheckUrl, videoSharingFrom, videoStatus, videoStuck, watchUrl, notYetWords, seenWords, whoIsSet, whoWords,
   type GoogleFile, type NotePartRow, type NotesPart, type NotesVideo, type VideoRef,
 } from "@/lib/notes";
 
@@ -104,6 +104,10 @@ test("periods in words", () => {
   assert.equal(givenWords(["b"], periods), "Period 2 has the answer key");
   assert.equal(givenWords(["a", "b"], periods), "Every period has the answer key");
   assert.equal(givenWords(["a"], periods.slice(0, 1)), "Period 1 has the answer key");
+  assert.equal(notYetWords([], periods), "", "nobody has it: nothing to compare");
+  assert.equal(notYetWords(["a", "b"], periods), "");
+  assert.equal(notYetWords(["b"], periods), "Period 1 doesn’t have it yet");
+  assert.equal(notYetWords(["b"], [...periods, { id: "c", label: "Period 3" }]), "Periods 1 and 3 don’t have it yet");
 });
 
 test("which periods have what, in words", () => {

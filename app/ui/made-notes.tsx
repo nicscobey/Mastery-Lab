@@ -44,7 +44,7 @@ const specOf = (saved: Slide): FieldSpec<Slide> => ({
 /** Changed here and somewhere else, to different things: it isn't saved until the teacher picks. */
 type Clash = { parts: SlidePart[]; theirs: Slide };
 
-export function MadeNotes({ courseId, noteId, title, deck, canEdit, give, given }: { courseId: string; noteId: string; title: string; deck: { slides: Slide[]; files: FileMap }; canEdit: boolean; give: ReactNode; given: string }) {
+export function MadeNotes({ courseId, noteId, title, deck, canEdit, give, given, notYet }: { courseId: string; noteId: string; title: string; deck: { slides: Slide[]; files: FileMap }; canEdit: boolean; give: ReactNode; given: string; notYet: string }) {
   const work = useOpenWork();
   const router = useRouter();
   // Every slide as it is on this page, with what's waiting to be saved.
@@ -233,6 +233,11 @@ export function MadeNotes({ courseId, noteId, title, deck, canEdit, give, given 
         {given && view === "finished" && (
           <span className="text-sm font-semibold text-navy" data-testid="notes-given">
             {given}.
+          </span>
+        )}
+        {notYet && view === "finished" && (
+          <span className="text-sm text-slate-700" data-testid="notes-not-yet">
+            {notYet}.
           </span>
         )}
       </div>

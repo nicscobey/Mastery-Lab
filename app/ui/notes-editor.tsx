@@ -16,7 +16,7 @@ import { VideosCard } from "@/app/ui/notes-videos-card";
 import { SavedCheck, SaveStatusProvider, useAutosave } from "@/app/ui/save-status";
 import { ToastProvider } from "@/app/ui/toast";
 import { useTransition } from "@/app/ui/use-transition";
-import { editUrl, forStudents as hasForStudents, givenWords, googleKind, hasAnswers, hasHandout, NOBODY, periodNames, notesFilePath, PARTS, partStatus, presentHref, removedNotes, seenWords, whoIsSet, type NotesPart, type NotesVideo, type PartName } from "@/lib/notes";
+import { editUrl, forStudents as hasForStudents, givenWords, googleKind, hasAnswers, hasHandout, NOBODY, notYetWords, periodNames, notesFilePath, PARTS, partStatus, presentHref, removedNotes, seenWords, whoIsSet, type NotesPart, type NotesVideo, type PartName } from "@/lib/notes";
 import { checkNotesPart, renameNotes, saveNotesPart, type NotesResult } from "@/lib/notes-actions";
 import type { Slide } from "@/lib/made-notes";
 import { classUnitsPath, studentNotesPath } from "@/lib/paths";
@@ -78,6 +78,7 @@ function Inner({ courseId, noteId, activityId, title, visible, unitHidden, parts
   const have = who.answers.length;
   // Hidden, though some periods were given it: they have it again once the notes are shown.
   const words = givenWords(who.answers, periods) || (set.answers.length > 0 ? "Hidden with these notes. Show them again, and it opens for whoever had it" : "");
+  const notYet = notYetWords(who.answers, periods);
   const opensNow = have > 0 ? `${words}, so ${have === 1 ? "its" : "their"} students get this as soon as you save.` : "";
 
   const run = (action: () => Promise<NotesResult>) =>
@@ -173,7 +174,7 @@ function Inner({ courseId, noteId, activityId, title, visible, unitHidden, parts
       )}
 
       {deck ? (
-        <MadeNotes courseId={courseId} noteId={noteId} title={title} deck={deck} canEdit={canEdit} give={canEdit && giveButton} given={words} />
+        <MadeNotes courseId={courseId} noteId={noteId} title={title} deck={deck} canEdit={canEdit} give={canEdit && giveButton} given={words} notYet={notYet} />
       ) : (
       <div className="grid items-start gap-4 lg:grid-cols-3">
         {PARTS.map(({ id, label, about }) => {
@@ -186,7 +187,7 @@ function Inner({ courseId, noteId, activityId, title, visible, unitHidden, parts
                   {id === "finished" && answers && (
                     <>
                       <p className="mt-1.5">Your video with the answers opens when you give students the answer key.</p>
-                      {words && <Given words={words} />}
+                      {words && <Given words={words} notYet={notYet} />}
                       {canEdit && <div className="mt-3 flex flex-wrap gap-2">{giveButton}</div>}
                     </>
                   )}
@@ -210,7 +211,7 @@ function Inner({ courseId, noteId, activityId, title, visible, unitHidden, parts
                 ) : null}
                 <p className="font-semibold [overflow-wrap:anywhere] text-slate-900">{p.google ? googleKind(p.google) : p.file ? `${p.file.name} · ${fileKindText(p.file.mime)} · ${fileSizeText(p.file.bytes)}` : "File"}</p>
                 <PartStatus part={p} />
-                {id === "finished" && words && <Given words={words} />}
+                {id === "finished" && words && <Given words={words} notYet={notYet} />}
                 {canEdit && fix && p.google && (
                   <ShareHelp site="Google" steps={GOOGLE_STEPS} href={editUrl(p.google)} checking={pending} school={p.school} onCheck={() => run(() => checkNotesPart(courseId, noteId, id))} onSchool={(school) => run(() => checkNotesPart(courseId, noteId, id, school))} />
                 )}
@@ -268,11 +269,14 @@ function Inner({ courseId, noteId, activityId, title, visible, unitHidden, parts
   );
 }
 
-/** "Period 2 has the answer key." */
-function Given({ words }: { words: string }) {
+/** "Period 2 has the answer key." "Period 3 doesn’t have it yet." */
+function Given({ words, notYet }: { words: string; notYet: string }) {
   return (
-    <p className="mt-1.5 font-semibold text-navy" data-testid="notes-given">
-      {words}.
-    </p>
+    <>
+      <p className="mt-1.5 font-semibold text-navy" data-testid="notes-given">
+        {words}.
+      </p>
+      {notYet && <p data-testid="notes-not-yet">{notYet}.</p>}
+    </>
   );
 }

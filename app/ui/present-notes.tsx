@@ -182,7 +182,7 @@ function SlideOnScreen({ slide: s, step, files, notes }: { slide: Slide; step: n
   return (
     <div className="flex min-h-0 flex-1 flex-col" role="group" aria-label={slideName(s)} data-testid="present-slide">
       {!cover && <p className="present-bar">{s.section || notes}</p>}
-      <div ref={box} className={`min-h-0 flex-1 overflow-y-auto ${cover ? "present-cover" : "px-[5vw] py-[3vh]"}`}>
+      <div ref={box} className={`min-h-0 flex-1 overflow-y-auto ${cover ? "present-cover" : "px-[3vw] py-[3vh] sm:px-[5vw]"}`}>
         {s.title && <h2 className={cover ? "" : "present-title"}>{s.title}</h2>}
         {cover ? (
           <div className="present-panel">
