@@ -3,7 +3,7 @@
 import { createContext, useContext, useEffect, useRef, useState } from "react";
 import { smallSecondaryButtonClass } from "@/app/ui/form-styles";
 import { useInBrowser } from "@/app/ui/local-time";
-import { useOverPage } from "@/app/ui/over-page";
+import { useOverPage, whenItScrolls } from "@/app/ui/over-page";
 import { clampWidth, parseWidths, widthLimits, widthsCss, type Widths } from "@/lib/column-widths";
 
 const keyFor = (courseId: string) => `grades.column-widths.${courseId}`;
@@ -52,6 +52,18 @@ export function GradesScroll({ courseId, columns, children }: { courseId: string
     return () => watch.disconnect();
   }, []);
   useOverPage(heading, { under: rows, mark: box });
+  // A period's bar stays under the headings, so the rows go under it instead.
+  useEffect(
+    () =>
+      whenItScrolls(() => {
+        for (const bar of box.current?.querySelectorAll("tbody > .grades-bar") ?? []) {
+          const next = bar.nextElementSibling;
+          const shown = bar.firstElementChild;
+          bar.toggleAttribute("data-over-page", next !== null && shown !== null && shown.getBoundingClientRect().bottom - next.getBoundingClientRect().top > 1);
+        }
+      }),
+    [],
+  );
 
   const keep = (next: Widths) => {
     setChosen(next);

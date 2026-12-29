@@ -2387,10 +2387,18 @@ body:not(:has([data-focus-page])) {
 .grades-scroll[data-over-page] {
   box-shadow: none;
 }
-.grades-scroll[data-over-page] thead th::after {
+/* A period's bar stays under them, and then the shadow is under it. */
+.grades-bar[data-over-page]::after {
+  content: none;
+}
+.grades-bar[data-over-page] > * {
+  --under-grades: 0px;
+}
+.grades-scroll[data-over-page] thead th::after,
+.grades-bar[data-over-page] > *::after {
   content: "";
   position: absolute;
-  top: calc(100% + 3px);
+  top: calc(100% + var(--under-grades, 3px));
   right: 0;
   left: 0;
   height: 7px;
@@ -2420,7 +2428,8 @@ body:not(:has([data-focus-page])) {
 @media print {
   [data-over-page]::before,
   [data-over-page]::after,
-  .grades-scroll[data-over-page] thead th::after {
+  .grades-scroll[data-over-page] thead th::after,
+  .grades-bar[data-over-page] > *::after {
     display: none !important;
   }
 }

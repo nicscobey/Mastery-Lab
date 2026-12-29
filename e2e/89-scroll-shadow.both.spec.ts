@@ -14,12 +14,13 @@ import { authFile, seed } from "./seed-data";
 
 const earth = seed.earth;
 let f: ObserverSchool;
-let quiz: NumberClass;
+/** One for each size: closing a quiz counts as leaving it. */
+let quiz: Record<"computer" | "phone", NumberClass>;
 let [resource, notes] = ["", ""];
 test.beforeAll(async ({ browserName }) => {
   test.setTimeout(120_000);
   f = await seedObserverSchool(`s89-${browserName}`);
-  quiz = await seedNumberClass(`s89-${browserName}`, { quiz: true });
+  quiz = { computer: await seedNumberClass(`s89-${browserName}`, { quiz: true }), phone: await seedNumberClass(`s89p-${browserName}`, { quiz: true }) };
   process.env.DATABASE_URL = localSupabase().dbUrl;
   const { Session } = await import("../supabase/tests/lib/db.mjs");
   const { linkObserver } = await import("../supabase/tests/lib/fixtures.mjs");
@@ -60,7 +61,7 @@ async function shot(page: Page, name: string) {
   mkdirSync(dir, { recursive: true });
   const to = (when: string) => path.join(dir, `${test.info().project.name}-${name}-${when}.png`);
   await page.screenshot({ path: to("after") });
-  const old = await page.addStyleTag({ content: "[data-over-page]:not(.step-tabs)::after, .grades-scroll[data-over-page] thead th::after, .segment::before { display: none !important } :is(.panel, .pretend-strip)[data-over-page] { box-shadow: none !important }" });
+  const old = await page.addStyleTag({ content: "[data-over-page]:not(.step-tabs)::after, .grades-scroll[data-over-page] thead th::after, .grades-bar[data-over-page] > *::after, .segment::before { display: none !important } :is(.panel, .pretend-strip)[data-over-page] { box-shadow: none !important }" });
   await page.screenshot({ path: to("before") });
   await old.evaluate((e) => (e as Element).remove());
 }
@@ -106,7 +107,7 @@ test("a teacher's pages: a resource, notes to print and Help", async ({ browser 
   await page.goto(`/classes/${f.courseId}`);
   await page.setViewportSize({ width: 1280, height: 260 });
   await page.getByRole("button", { name: "Help", exact: true }).click();
-  const help = page.getByTestId("help-panel");
+  const help = page.getByTestId("help-panel").filter({ visible: true });
   await expect(help).toBeVisible();
   await help.evaluate((e) => e.scrollTo(0, 40));
   await expect(help.locator("header")).toHaveAttribute("data-over-page");
@@ -123,9 +124,17 @@ for (const [size, width, height] of [["computer", 1280, 560], ["phone", 390, 700
     const table = page.locator(".grades-scroll");
     await expect(table).toBeVisible();
     await closeTour(page);
+    // This class is small: a shorter box makes it scroll, as a full one does.
+    await page.addStyleTag({ content: ".grades-scroll { max-height: 280px !important }" });
     await table.scrollIntoViewIfNeeded();
     const heading = table.locator("thead th").first();
     await closesOff(page, `grades-${size}`, table, { box: table, stays: heading, drawn: heading, by: 90 });
+    // The rows go under the period's bar, which stays under the headings.
+    const bar = table.locator("tbody > .grades-bar").first();
+    await expect(bar).not.toHaveAttribute("data-over-page");
+    await table.evaluate((e) => e.scrollTo(0, 90));
+    await expect(bar).toHaveAttribute("data-over-page");
+    expect(await shadow(bar.locator("> *").first())).toBe("7px true");
     await ctx.close();
   });
 
@@ -140,8 +149,8 @@ for (const [size, width, height] of [["computer", 1280, 420], ["phone", 390, 700
   });
 
   test(`a quiz's bar: ${size}`, async ({ browser }) => {
-    const page = await open(browser, quiz.studentEmail, width, height);
-    await page.goto(`/tests/${quiz.periodQuizId}`);
+    const page = await open(browser, quiz[size].studentEmail, width, height);
+    await page.goto(`/tests/${quiz[size].periodQuizId}`);
     await page.getByRole("main").getByTestId("start-test").click();
     const top = page.getByTestId("test-top");
     await expect(top).toBeVisible();

@@ -15,6 +15,17 @@ function after(bar: Element): Element | null {
   return null;
 }
 
+/** Looks now, and again whenever the page, a panel or a table scrolls (those two don't reach the window by themselves). */
+export function whenItScrolls(look: () => void) {
+  look();
+  window.addEventListener("scroll", look, { passive: true, capture: true });
+  window.addEventListener("resize", look);
+  return () => {
+    window.removeEventListener("scroll", look, { capture: true });
+    window.removeEventListener("resize", look);
+  };
+}
+
 /** `under`: what goes under it, if that isn't what comes next. `mark`: what gets the shadow, if not the bar. */
 export function useOverPage(bar: RefObject<Element | null>, { under, mark }: { under?: RefObject<Element | null>; mark?: RefObject<Element | null> } = {}) {
   useEffect(() => {
@@ -25,14 +36,7 @@ export function useOverPage(bar: RefObject<Element | null>, { under, mark }: { u
       const over = next !== null && b.getClientRects().length > 0 && b.getBoundingClientRect().bottom - next.getBoundingClientRect().top > 1;
       (mark?.current ?? b).toggleAttribute("data-over-page", over);
     };
-    look();
-    // Also a panel's or a table's own scrolling, which doesn't reach the window by itself.
-    window.addEventListener("scroll", look, { passive: true, capture: true });
-    window.addEventListener("resize", look);
-    return () => {
-      window.removeEventListener("scroll", look, { capture: true });
-      window.removeEventListener("resize", look);
-    };
+    return whenItScrolls(look);
   }, [bar, under, mark]);
 }
 
