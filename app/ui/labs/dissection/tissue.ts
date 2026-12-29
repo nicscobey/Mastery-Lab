@@ -84,6 +84,11 @@ export function setSkin(tone: number) { const t = SKIN_TONES[tone]; skin.uColor.
 /** The body's arms, turned at the shoulder when it lies face down: how far, about what. The right arm mirrors the left. */
 const arms = { uArm: { value: 0 }, uShoulder: { value: new THREE.Vector3() }, uHinge: { value: new THREE.Vector3(1, 0, 0) } };
 export function setArms(by: number, shoulder: THREE.Vector3, hinge: THREE.Vector3) { arms.uArm.value = by; arms.uShoulder.value.copy(shoulder); arms.uHinge.value.copy(hinge); }
+/** A region's own skin while it's closed: from the region's meters to the body's packed numbers, and back to where the body lies now. */
+const settled = { uToBody: { value: new THREE.Matrix4() }, uFromBody: { value: new THREE.Matrix4() } };
+export function setSettled(to: THREE.Matrix4, from: THREE.Matrix4) { settled.uToBody.value.copy(to); settled.uFromBody.value.copy(from); }
+/** How far this skin goes along with the skin round it when the arms turn, 0 to 1; 0 is stiff, as the muscles under it are. */
+export const settle = (m: THREE.ShaderMaterial, by: number) => { m.uniforms.uSettle.value = by; };
 /** Where the cloths lie on this body, in its packed numbers: the hips' lower and upper edge and half their width; the same for the chest (none: 0). And where the cloth folds back for the left thigh: the heights where the legs part, and how high it goes at the back. */
 const cloths = { uHips: { value: new THREE.Vector3(-0.066, 0.084, 0.083) }, uChest: { value: new THREE.Vector3() }, uPart: { value: new THREE.Vector3() } };
 export function setCloths({ hips, chest, part }: { hips: readonly [number, number, number]; chest: readonly [number, number, number]; part: readonly [number, number, number] }) { cloths.uHips.value.set(...hips); cloths.uChest.value.set(...chest); cloths.uPart.value.set(...part); }
@@ -95,13 +100,18 @@ const REACH = `attribute float arm; uniform float uArm; uniform vec3 uShoulder; 
     p = turn(p - at, k, a) + at; n = turn(n, k, a);
   }`;
 const VERTEX = `attribute vec2 grain; attribute float ends; ${REACH}
-  uniform vec3 uH; uniform vec3 uU; uniform vec3 uN; uniform float uOpen; uniform float uBend; uniform float uBehind; uniform vec4 uRound; uniform float uWay;
+  uniform vec3 uH; uniform vec3 uU; uniform vec3 uN; uniform float uOpen; uniform float uBend; uniform float uBehind; uniform vec4 uRound; uniform float uWay; uniform mat4 uToBody; uniform mat4 uFromBody; uniform float uSettle;
   uniform vec3 uAt[2]; uniform vec3 uAxis[2]; uniform vec2 uBy; uniform vec2 uFrom; uniform vec2 uTo; uniform float uSqueeze; uniform vec2 uMoves;
   varying vec3 vN; varying vec3 vV; varying vec3 vP; varying vec2 vG; varying float vE;
   float ease(float x) { float c = clamp(x, 0.0, 1.0); return c * c * (3.0 - 2.0 * c); }
   void main() {
     vec3 p = position, n = normal;
-    vP = position; vG = grain; vE = ends; reach(p, n);
+    vP = position; vG = grain; vE = ends;
+    if (uSettle > 0.0) {
+      vec3 q = (uToBody * vec4(p, 1.0)).xyz, m = normalize(mat3(uToBody) * n);
+      reach(q, m);
+      p = mix(p, (uFromBody * vec4(q, 1.0)).xyz, uSettle); n = normalize(mix(n, normalize(mat3(uFromBody) * m), uSettle));
+    } else if (uSettle < 0.0) reach(p, n);
     vec3 rel = p - uH;
     float d = dot(rel, uU), h = dot(rel, uN);
     float back = 0.0, more = 0.0;
@@ -208,7 +218,7 @@ const LOOKS: Record<Kind, { color: string; tendon?: string; fiber?: number; glow
 export function tissue(kind: Kind, fold: FoldNow = flat()) {
   const l = LOOKS[kind], color = new THREE.Color(l.color), through = (l.alpha ?? 1) < 1, spot = ["origin", "insertion", "place", "chosen"].includes(kind);
   return new THREE.ShaderMaterial({
-    uniforms: { ...fold, ...moves, ...arms, ...cloths, ...light, ...clear, uRest: { value: kind === "body" ? 1 : kind === "cloth" ? 2 : 0 }, uGone: { value: 0 }, uDim: { value: 0 }, uLit: { value: 0 }, /** For each turn of a movement: 1 all of it, 0 none, -1 by height. */ uMoves: { value: new THREE.Vector2(-1, -1) }, uColor: { value: color }, uTendon: { value: new THREE.Color(l.tendon ?? l.color) }, uFiber: { value: l.fiber ?? 0 }, uSoft: { value: 0 }, uGlow: { value: l.glow ?? 0 }, uEnds: { value: 0 }, uInside: { value: kind === "body" ? 1 : 0 }, uFat: { value: 1 }, uWet: { value: l.wet ?? 0 }, uAlpha: { value: l.alpha ?? 1 }, ...((kind === "skin" || kind === "body") && skin) },
+    uniforms: { ...fold, ...moves, ...arms, ...settled, /** Below 0: the body's own skin. */ uSettle: { value: -1 }, ...cloths, ...light, ...clear, uRest: { value: kind === "body" ? 1 : kind === "cloth" ? 2 : 0 }, uGone: { value: 0 }, uDim: { value: 0 }, uLit: { value: 0 }, /** For each turn of a movement: 1 all of it, 0 none, -1 by height. */ uMoves: { value: new THREE.Vector2(-1, -1) }, uColor: { value: color }, uTendon: { value: new THREE.Color(l.tendon ?? l.color) }, uFiber: { value: l.fiber ?? 0 }, uSoft: { value: 0 }, uGlow: { value: l.glow ?? 0 }, uEnds: { value: 0 }, uInside: { value: kind === "body" ? 1 : 0 }, uFat: { value: 1 }, uWet: { value: l.wet ?? 0 }, uAlpha: { value: l.alpha ?? 1 }, ...((kind === "skin" || kind === "body") && skin) },
     vertexShader: VERTEX, fragmentShader: FRAGMENT, side: THREE.DoubleSide, toneMapped: false, transparent: true, forceSinglePass: true, depthWrite: !through,
     polygonOffset: spot, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
   });
@@ -217,6 +227,8 @@ export function tissue(kind: Kind, fold: FoldNow = flat()) {
 export const showEnds = (m: THREE.ShaderMaterial, by: number) => { m.uniforms.uEnds.value = by; };
 /** The fat under the skin shows once the skin is opened: closed, its thin edge is skin. */
 export const showFat = (m: THREE.ShaderMaterial, by: number) => { m.uniforms.uFat.value = by; };
+/** Drawn, or not at all. */
+export const show = (m: THREE.ShaderMaterial, on: boolean) => { m.visible = on; };
 export const showInside = (m: THREE.ShaderMaterial, by: number) => { m.uniforms.uInside.value = by; };
 /** Only the body's outline, faint, round a muscle looked at by itself. */
 /** `bare`: skin, which isn't drawn under a cloth. */
