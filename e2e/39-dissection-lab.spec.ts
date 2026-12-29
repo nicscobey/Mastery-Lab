@@ -209,6 +209,10 @@ test.describe("as a teacher's preview", () => {
     await page.goto("/labs/dissection-arm/lab?mode=free&preview=1");
     await enter(page, "free");
     await expect(page.getByTestId("save-note")).toHaveText("Preview: nothing is saved.");
+    // One of six skins, kept while the lab is open.
+    const skin = () => page.evaluate(() => (window as { __labSkin?: number }).__labSkin);
+    const first = await skin();
+    expect([1, 2, 3, 4, 5, 6]).toContain(first);
     // The other body.
     await card(page).getByRole("button", { name: "Female" }).click();
     await expect(card(page).getByRole("button", { name: "Female" })).toHaveAttribute("aria-pressed", "true");
@@ -227,6 +231,8 @@ test.describe("as a teacher's preview", () => {
     await page.getByTestId("controls-help-close").click();
     await page.keyboard.press("b");
     await expect(page.getByTestId("view-back")).toHaveCount(0);
+    // The same skin after the other body, another region and coming back.
+    expect(await skin()).toBe(first);
 
     await page.getByTestId("menu").click();
     await expect(page.getByTestId("credit-line")).toContainText("BodyParts3D");

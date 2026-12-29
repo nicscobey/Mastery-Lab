@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import type { Fold, Motion, Region } from "@/lib/labs/dissection/region";
+import { SKIN_TONES } from "@/lib/labs/dissection/skin";
 
 // Tissue that folds back and moves. A layer folds along a line that travels
 // from its free edge to where it stays joined: past the line it goes round a
@@ -76,6 +77,10 @@ export function setLeg(how: 0 | 1 | 2) { clear.uLeg.value = how; }
 /** `keep`: the cloth stays, whatever it covers. */
 export function setClear(mid: THREE.Vector3, line: THREE.Vector3, r: number, long: number, keep: boolean) { clear.uKeep.value = keep ? 1 : 0; clear.uLong.value = long; clear.uMid.value.copy(mid); clear.uLine.value.copy(line); clear.uClear.value = r; }
 
+/** The skin, shared by everything that has it, on both bodies: its color, and how much more soft light it gets, so that a darker skin shows its shape as well as a lighter one. The color itself is never changed by the light it needs. */
+const skin = { uColor: { value: new THREE.Color() }, uSoft: { value: 0 } };
+export function setSkin(tone: number) { const t = SKIN_TONES[tone]; skin.uColor.value.set(t.color); skin.uSoft.value = t.soft; }
+
 /** The body's arms, turned at the shoulder when it lies face down: how far, about what. The right arm mirrors the left. */
 const arms = { uArm: { value: 0 }, uShoulder: { value: new THREE.Vector3() }, uHinge: { value: new THREE.Vector3(1, 0, 0) } };
 export function setArms(by: number, shoulder: THREE.Vector3, hinge: THREE.Vector3) { arms.uArm.value = by; arms.uShoulder.value.copy(shoulder); arms.uHinge.value.copy(hinge); }
@@ -130,7 +135,7 @@ const VERTEX = `attribute vec2 grain; attribute float ends; ${REACH}
   }`;
 const FRAGMENT = `varying vec3 vN; varying vec3 vV; varying vec3 vP; varying vec2 vG; varying float vE; uniform float uEnds; uniform float uInside; uniform float uFat;
   uniform vec3 uKey; uniform vec3 uFill; uniform vec3 uMid; uniform vec3 uLine; uniform float uClear; uniform float uLong; uniform float uKeep; uniform vec3 uHips; uniform vec3 uChest; uniform vec3 uPart; uniform float uLeg; uniform float uRest; uniform float uGone; uniform float uDim; uniform float uLit;
-  uniform vec3 uColor; uniform vec3 uTendon; uniform float uFiber; uniform float uGlow; uniform float uWet; uniform float uAlpha;
+  uniform vec3 uColor; uniform vec3 uTendon; uniform float uFiber; uniform float uSoft; uniform float uGlow; uniform float uWet; uniform float uAlpha;
   float hash(float x) { return fract(sin(x * 127.1) * 43758.5453); }
   float noise(float x) { float i = floor(x), f = fract(x); return mix(hash(i), hash(i + 1.0), f * f * (3.0 - 2.0 * f)); }
   void main() {
@@ -170,7 +175,9 @@ const FRAGMENT = `varying vec3 vN; varying vec3 vV; varying vec3 vP; varying vec
     vec3 half_ = normalize(normalize(uKey) + v);
     c += vec3(1.0, 0.94, 0.9) * uWet * (1.0 - 0.7 * uDim) * pow(clamp(dot(n, half_), 0.0, 1.0), 38.0) * (0.75 + streak * uFiber);
     c += vec3(0.05, 0.2, 0.28) * pow(1.0 - facing, 3.0);
-    c += uColor * uGlow + base * 0.22 * uEnds * min(1.0, abs(vE));
+    // More soft light for a darker skin: from the front and over the shoulder, on the skin and not on the fat.
+    c += uSoft * (1.0 - 0.5 * uDim) * (1.0 - clamp(vG.y, 0.0, 1.0) * uFat) * (gl_FrontFacing ? 1.0 : 0.0) * (base * (0.35 + 0.5 * fill) + vec3(0.085, 0.075, 0.068) * (pow(clamp(dot(n, half_), 0.0, 1.0), 9.0) + 0.5 * pow(1.0 - facing, 2.0)));
+    c += max(uColor, vec3(0.3, 0.16, 0.1) * uSoft) * uGlow + base * 0.22 * uEnds * min(1.0, abs(vE));
     c = mix(c, vec3(0.035, 0.022, 0.018), shadow);
     c = c * (1.0 + 0.45 * uLit) + vec3(1.0, 0.78, 0.36) * uLit * (0.07 + 0.75 * pow(1.0 - facing, 1.8));
     gl_FragColor = vec4(c, uAlpha);
@@ -179,7 +186,8 @@ const FRAGMENT = `varying vec3 vN; varying vec3 vV; varying vec3 vP; varying vec
   }`;
 export type Kind = "skin" | "muscle" | "bone" | "gut" | "liver" | "origin" | "insertion" | "place" | "chosen" | "faint" | "tendon" | "artery" | "vein" | "body" | "cloth";
 const LOOKS: Record<Kind, { color: string; tendon?: string; fiber?: number; glow?: number; wet?: number; alpha?: number }> = {
-  skin: { color: "#c98e6d", tendon: "#e8bf62", wet: 0.05 },
+  // Skin's color is set by `setSkin`: this lab has no default one.
+  skin: { color: "#000000", tendon: "#e8bf62", wet: 0.05 },
   muscle: { color: "#b23a34", tendon: "#d3c6b2", fiber: 1, wet: 0.2 },
   bone: { color: "#e6dabd", wet: 0.06 },
   gut: { color: "#d99a86", wet: 0.32 },
@@ -191,7 +199,7 @@ const LOOKS: Record<Kind, { color: string; tendon?: string; fiber?: number; glow
   tendon: { color: "#d3c6b2", wet: 0.1 },
   artery: { color: "#d8232f", wet: 0.3 },
   vein: { color: "#3d62c9", wet: 0.3 },
-  body: { color: "#c98e6d", tendon: "#e8bf62", wet: 0.05 },
+  body: { color: "#000000", tendon: "#e8bf62", wet: 0.05 },
   cloth: { color: "#9fc3cc", wet: 0 },
   faint: { color: "#a8413a", tendon: "#cfc6b8", fiber: 0.6, alpha: 0.34 },
 };
@@ -200,7 +208,7 @@ const LOOKS: Record<Kind, { color: string; tendon?: string; fiber?: number; glow
 export function tissue(kind: Kind, fold: FoldNow = flat()) {
   const l = LOOKS[kind], color = new THREE.Color(l.color), through = (l.alpha ?? 1) < 1, spot = ["origin", "insertion", "place", "chosen"].includes(kind);
   return new THREE.ShaderMaterial({
-    uniforms: { ...fold, ...moves, ...arms, ...cloths, ...light, ...clear, uRest: { value: kind === "body" ? 1 : kind === "cloth" ? 2 : 0 }, uGone: { value: 0 }, uDim: { value: 0 }, uLit: { value: 0 }, /** For each turn of a movement: 1 all of it, 0 none, -1 by height. */ uMoves: { value: new THREE.Vector2(-1, -1) }, uColor: { value: color }, uTendon: { value: new THREE.Color(l.tendon ?? l.color) }, uFiber: { value: l.fiber ?? 0 }, uGlow: { value: l.glow ?? 0 }, uEnds: { value: 0 }, uInside: { value: kind === "body" ? 1 : 0 }, uFat: { value: 1 }, uWet: { value: l.wet ?? 0 }, uAlpha: { value: l.alpha ?? 1 } },
+    uniforms: { ...fold, ...moves, ...arms, ...cloths, ...light, ...clear, uRest: { value: kind === "body" ? 1 : kind === "cloth" ? 2 : 0 }, uGone: { value: 0 }, uDim: { value: 0 }, uLit: { value: 0 }, /** For each turn of a movement: 1 all of it, 0 none, -1 by height. */ uMoves: { value: new THREE.Vector2(-1, -1) }, uColor: { value: color }, uTendon: { value: new THREE.Color(l.tendon ?? l.color) }, uFiber: { value: l.fiber ?? 0 }, uSoft: { value: 0 }, uGlow: { value: l.glow ?? 0 }, uEnds: { value: 0 }, uInside: { value: kind === "body" ? 1 : 0 }, uFat: { value: 1 }, uWet: { value: l.wet ?? 0 }, uAlpha: { value: l.alpha ?? 1 }, ...((kind === "skin" || kind === "body") && skin) },
     vertexShader: VERTEX, fragmentShader: FRAGMENT, side: THREE.DoubleSide, toneMapped: false, transparent: true, forceSinglePass: true, depthWrite: !through,
     polygonOffset: spot, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
   });
