@@ -128,6 +128,10 @@ In the cloud, Dec 25, 2026:
   (schools, library, Materials, See as a student). Its short checks go through the same
   "whose class is it" question, and the isolation test covers them. GitHub's checks and the Mac-only tests
   have to run again on this version.
+- **With release 7 merged in (Dec 28):** every database test, 1,123 pass and 4 are skipped. **Every** Chrome test the
+  cloud can run, 890 pass and none fail. Main's app on the new database: 120 pass, so the database can still go
+  first. Unit tests: 1,461 pass, and the one that needs the internet can't run. GitHub's checks and the
+  Mac-only tests have to run again on this version.
 - **Not tried** on a copy of the live data.
 
 ## Hand test (about 10 minutes, after it's live)
