@@ -64,6 +64,9 @@ bone lists at 23:45, before many schools on December 15). The rule is in
 - Database: `supabase/tests/leaving-a-test.test.mjs`, and the whole set.
 - Unit: `lib/test/leaving-a-test.test.ts`.
 - Browser (Chromium): `e2e/85-leaving-a-test.spec.ts`, 22 tests, and the other quiz and test files.
+- The time left (`e2e/85-quiz-clock.both.spec.ts`, Chromium and WebKit): the computer's clock set 2 hours forward and
+  back, a sleep of 40 minutes, a sleep past the end, and a page that thinks the time is up when the server doesn't.
+  The sleep is made up in the browser; a real computer going to sleep wasn't tried.
 - Not checked: real Safari, a real iPad or phone, a Mac going to sleep, a real pop-up or file window (the tests
   say so in the browser's own words), the real Mac app.
 
