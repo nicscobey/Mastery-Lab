@@ -201,7 +201,7 @@ end;
 $$;
 
 -- `list` is null until someone picks one (it's Standard until then). `assigned`: bone labs assigned to a period now.
--- `students`: how many have started or handed in one, in work a teacher assigned.
+-- `students`: how many have started or handed in one, in work a teacher assigned (never a Test student).
 create function public.class_bone_list(p_course_id uuid)
 returns jsonb
 language plpgsql
@@ -221,7 +221,8 @@ begin
     'students', (select count(distinct t.student_id) from public.lab_attempts t
                    join public.lab_assignments la on la.id = t.assignment_id
                    join public.classes c on c.id = la.class_id
-                  where c.course_id = p_course_id and t.lab_id like 'dissection-%-bones' and t.status <> 'abandoned'));
+                  where c.course_id = p_course_id and t.lab_id like 'dissection-%-bones' and t.status <> 'abandoned'
+                    and not exists (select 1 from public.test_students ts where ts.student_id = t.student_id)));
 end;
 $$;
 

@@ -66,10 +66,13 @@ select private.is_bone_list('{"list": "standard", "add": [], "drop": []}') as ye
 - Unit tests: all pass (the list tests go through every lab on every list, both bodies).
 - The first version's questions, choices, accepted names and scores are the same
   as before for 60 made-up attempts at each lab.
-- Database tests for these labs, copying a class and lab attempts: all pass, run as the student and the teacher.
+- The whole database suite: every test about this change passes. One test in it
+  ("a student's page: the current unit...") fails late in the evening, on release 8 too: its
+  dates mix the computer's day and UTC's.
 - Six whole runs in the demo, one for each mix of list, lab and body tried: no errors.
-- Browser tests on the MacBook Pro (Chromium): all 46 tests of the lab files (spec 39) pass,
-  with a new one for a class on Essentials whose list changes halfway.
+- Browser tests on the MacBook Pro (Chromium): all 20 anatomy tests pass, with new
+  ones for a class on Essentials whose list changes halfway, and for the list on its unit
+  (change it, reload, phone width).
 - **Not run yet:** the full suite (not pushed).
 
 ## Hand test

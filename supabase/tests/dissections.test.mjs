@@ -173,6 +173,11 @@ test('the class’s teachers see its list, and the work a change would touch', a
   const [{ id: other }] = await s.as(c.teacher, 'select public.add_lab_activity($1, null, $2) as id', [c.courseId, 'dissection-arm']);
   await s.as(c.teacher, "select public.create_lab_assignment($1, $2, now() - interval '1 hour', now() + interval '1 day', true)", [other, c.classId]);
   assert.deepEqual(await seen(c), { list: STANDARD, assigned: 1, students: 1 });
+  // The teacher's Test student gets the class's list, and is never counted.
+  const [{ r: tester }] = await s.as(c.teacher, 'select public.open_test_student($1) as r', [c.classId]);
+  assert.deepEqual(await next(c, tester.student_id), STANDARD);
+  await s.as(tester.student_id, "select public.start_lab_attempt($1, '1.1.0', 'guided', false, $2)", [c.lab, c.id]);
+  assert.equal((await seen(c)).students, 1);
   // Another class's work isn't counted.
   const d = await labClass('dissection-leg-bones');
   assert.deepEqual(await seen(d), { list: null, assigned: 1, students: 0 });
