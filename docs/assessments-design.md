@@ -490,7 +490,8 @@ points. Until then the student sees a **score so far**, whenever §7.3 already a
 - Which questions wait and what they're worth. Points already given on them, right answers and "Practice
   what you missed" stay hidden until the paper is finished.
 - It never counts in the class grade, the trend or "What if".
-- Each attempt has its own. An earlier finished score that counts stays on top.
+- Each attempt has its own. An earlier finished score that counts stays on top, and Home calls it "your score
+  now", not final. When the average counts, finished attempts stay in view and the average waits for the grading.
 - Home and News say part of a score, or the final score, is ready, and never the number.
 - Observers see the same in Grades, with nothing to open.
 

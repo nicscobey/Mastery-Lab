@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { itemGrade, itemWords, type ClassGradeItem } from "../class-grade";
-import { answersToGrade, partsText, scoreNewsLine, scoreNewsTitle, seeSoFarText, settingText, soFarLines, soFarNext, soFarPoints, soFarTitle, toScoreParts, toSoFar, toWaiting } from "../score-so-far";
+import { answersToGrade, toFinished, partsText, scoreNewsLine, scoreNewsTitle, seeSoFarText, settingText, soFarLines, soFarNext, soFarPoints, soFarTitle, toScoreParts, toSoFar, toWaiting } from "../score-so-far";
 import { releaseConfirmText } from "../test-rules";
 import { handGradedOf, releaseSentence } from "../test-sitting";
 
@@ -65,11 +65,23 @@ test("news says a score is there, never what it is", () => {
   assert.equal(scoreNewsLine({ ...n, part: "so_far" }), "Part of your score is ready. Ms. Rivera is still grading the rest.");
   assert.equal(scoreNewsLine({ ...n, part: "final" }), "Ms. Rivera finished grading. Your final score is ready.");
   assert.equal(scoreNewsLine({ ...n, part: "final", hasNote: true }), "Ms. Rivera finished grading and left you a note. Your final score is ready.");
+  const now = { ...n, part: "now", fromAttempt: 1, waitingAttempt: 2 } as const;
+  assert.equal(scoreNewsLine(now), "Your score now, from attempt 1, is ready. Attempt 2 is still being graded.");
+  assert.equal(scoreNewsLine({ ...now, hasNote: true }), "Your score now, from attempt 1, is ready, and Ms. Rivera left you a note. Attempt 2 is still being graded.");
+  assert.equal(scoreNewsLine({ ...now, fromAttempt: null, waitingAttempt: 1 }), "Your score now is ready. Attempt 1 is still being graded.");
+  assert.equal(scoreNewsTitle(now), "Your score now is ready: Unit 3 Test");
   assert.equal(scoreNewsLine({ ...n, feedback: true }), "Ms. Rivera gave you feedback");
   assert.deepEqual(
     [n, { ...n, part: "so_far" as const }, { ...n, part: "final" as const }, { ...n, part: "final" as const, hasNote: true }, { ...n, feedback: true }].map(scoreNewsTitle),
     ["Your score is ready: Unit 3 Test", "Part of your score is ready: Unit 3 Test", "Your final score is ready: Unit 3 Test", "Ms. Rivera left a note on Unit 3 Test", "Ms. Rivera gave you feedback on Unit 3 Test"],
   );
+});
+
+test("finished attempts, while the average waits for a newer one", () => {
+  assert.deepEqual(toFinished(undefined), []);
+  assert.deepEqual(toFinished([{ attempt_number: 1, points_earned: "17", points_possible: "20", score_percent: "85.00", overridden: false, late_deduction: null }]), [
+    { attempt: 1, earned: 17, possible: 20, percent: 85, overridden: false, lateDeduction: 0 },
+  ]);
 });
 
 test("the teacher's words", () => {

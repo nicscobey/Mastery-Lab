@@ -84,6 +84,19 @@ export function soFarNext(s: SoFar, your = "your"): string {
   return `This isn’t ${your} final score. ${s.teacher ?? "The teacher"} is grading the rest${then}.${s.late ? " It was handed in late, so points may come off the final score." : ""}`;
 }
 
+/** A finished attempt, shown while a newer one is graded and the average of them will count. */
+export type FinishedAttempt = { attempt: number; earned: number; possible: number; percent: number; overridden: boolean; lateDeduction: number };
+
+export const toFinished = (raw: unknown): FinishedAttempt[] =>
+  ((raw as Row[] | null | undefined) ?? []).map((r) => ({
+    attempt: Number(r.attempt_number),
+    earned: Number(r.points_earned),
+    possible: Number(r.points_possible),
+    percent: Number(r.score_percent),
+    overridden: r.overridden === true,
+    lateDeduction: Number(r.late_deduction ?? 0),
+  }));
+
 /** The final score's two parts, once the grading is done. */
 export type ScoreParts = { earned: number; possible: number; hand: number; handEarned: number; handPossible: number; teacher: string | null };
 
@@ -99,15 +112,18 @@ export const partsText = (p: ScoreParts) =>
 // ---------------------------------------------------------------------------
 // News: a score is there, never what it is
 
-/** "so_far": part of it, the rest is being graded. "final": the grading being finished is what made it ready. */
-export type ScorePart = "so_far" | "final" | null;
-type News = { teacher: string; hasNote: boolean; feedback: boolean; part: ScorePart };
+/** "so_far": part of it, the rest is being graded. "final": the grading being finished is what made it ready. "now": another attempt that could change it is still being graded. */
+export type ScorePart = "so_far" | "final" | "now" | null;
+/** For "now": the attempt the score is from (null for an average), and the one still being graded. */
+type News = { teacher: string; hasNote: boolean; feedback: boolean; part: ScorePart; fromAttempt?: number | null; waitingAttempt?: number | null };
 
 /** Under the title on Home. */
 export function scoreNewsLine(s: News): string {
   if (s.feedback) return `${s.teacher} gave you feedback`;
   if (s.part === "so_far") return `Part of your score is ready. ${s.teacher} is still grading the rest.`;
   if (s.part === "final") return `${s.teacher} finished grading${s.hasNote ? " and left you a note" : ""}. Your final score is ready.`;
+  if (s.part === "now")
+    return `Your score now${s.fromAttempt ? `, from attempt ${s.fromAttempt},` : ""} is ready${s.hasNote ? `, and ${s.teacher} left you a note` : ""}. ${s.waitingAttempt ? `Attempt ${s.waitingAttempt}` : "Another attempt"} is still being graded.`;
   return s.hasNote ? `Your score is ready, and ${s.teacher} left you a note` : "Your score is ready";
 }
 
@@ -116,6 +132,7 @@ export function scoreNewsTitle(s: News & { title: string }): string {
   if (s.feedback) return `${s.teacher} gave you feedback on ${s.title}`;
   if (s.part === "so_far") return `Part of your score is ready: ${s.title}`;
   if (s.hasNote) return `${s.teacher} left a note on ${s.title}`;
+  if (s.part === "now") return `Your score now is ready: ${s.title}`;
   return s.part === "final" ? `Your final score is ready: ${s.title}` : `Your score is ready: ${s.title}`;
 }
 

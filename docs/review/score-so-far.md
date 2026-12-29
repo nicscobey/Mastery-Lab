@@ -33,12 +33,15 @@ right stay out until the paper is finished. `my_class_grade` still counts nothin
 4. **Observers' Home** still lists only final scores. They see the score so far in Grades.
 5. **No Home news** about a part score that was already on the screen right after submitting.
 6. **"About attempt 1"** heads what's below when a newer attempt is still being graded.
+7. **Several attempts, one still being graded:** Home says "Your score now, from attempt 1, is ready. Attempt 2 is
+   still being graded", not "final". When the average counts, the finished attempt's score stays on the test page,
+   and the class grade waits for the average.
 
 ## Checks
 
 Run in the cloud: typecheck, lint and production build; 1,514 unit tests (new: `score-so-far.test.ts`; one in
 `safe-fetch.test.ts`, untouched here, can't finish there); the database suite (new: `score-so-far.test.mjs`,
-12 tests, asking as the student, a classmate, an observer and teachers): 1,156 passed and 5 are skipped there.
+now 14 tests, asking as the student, a classmate, an observer and teachers): 1,156 passed and 5 are skipped there.
 Two didn't pass in that one run, and both pass in a run of their own: `faster-big-class` ran out of time on the
 busy computer (36 of 36 alone), and one new test was being changed while it ran. The definitions with and without
 the migration were compared: only the three functions above differ.
@@ -47,6 +50,10 @@ In the browser: 156 tests in Chromium (`15` to `17`, `22`, `29`, `82` to `87` ne
 WebKit (`83-score-so-far.both`, `83-after-score`, `87-class-grade`, `87-grades-page`, `98-home-news`), none failing.
 The pictures at computer and phone width were compared with the approved drawings. Not run: the whole browser
 suite, and GitHub's checks.
+
+**After the separate retest** (which passed on `8bf069e7`), decision 7 was added. Run again: the unit tests, the 14
+database files that read a result (two new tests), this work's browser file in both engines (9 tests each), and 24
+tests of Home, News and the page after a score in Chromium. None failing.
 
 ## Hand test (about 5 minutes)
 

@@ -190,7 +190,7 @@ export async function getStudentHome(studentId: string, courses: StudentCourse[]
 }
 
 /** A score or a teacher's feedback from the last 14 days. Home says it's there, never the score. */
-export type NewScore = { key: string; kind: "test" | "handin"; id: string; title: string; courseName: string; teacher: string; at: string; hasNote: boolean; /** Feedback, without a score. */ feedback: boolean; /** Part of a score, or one the grading just finished. */ part: ScorePart; href: string };
+export type NewScore = { key: string; kind: "test" | "handin"; id: string; title: string; courseName: string; teacher: string; at: string; hasNote: boolean; /** Feedback, without a score. */ feedback: boolean; /** Part of a score, or one the grading just finished. */ part: ScorePart; fromAttempt: number | null; waitingAttempt: number | null; href: string };
 
 export const getMyScores = cache(async (): Promise<NewScore[]> => {
   await io();
@@ -213,7 +213,9 @@ export const getMyScores = cache(async (): Promise<NewScore[]> => {
       at: r.at as string,
       hasNote: r.has_note === true,
       feedback: r.kind === "handin" && r.test_kind === "feedback",
-      part: r.part === "so_far" || r.part === "final" ? r.part : null,
+      part: r.part === "so_far" || r.part === "final" || r.part === "now" ? r.part : null,
+      fromAttempt: r.from_attempt == null ? null : Number(r.from_attempt),
+      waitingAttempt: r.waiting_attempt == null ? null : Number(r.waiting_attempt),
       href: kind === "test" ? studentTestPath(id) : studentHandInPath(id),
     };
   });

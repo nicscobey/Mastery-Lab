@@ -11,7 +11,7 @@ import { allowedSheets, type SheetId } from "@/lib/reference-sheets/registry";
 import { plainToRichText } from "@/lib/rich-text";
 import { toAttemptCounts, type AttemptCounts } from "@/lib/gradebook";
 import { readRubric, type Rubric } from "@/lib/rubric";
-import { toScoreParts, toSoFar, type ScoreParts, type SoFar } from "@/lib/score-so-far";
+import { toFinished, toScoreParts, toSoFar, type FinishedAttempt, type ScoreParts, type SoFar } from "@/lib/score-so-far";
 import type { HandGraded } from "@/lib/test-sitting";
 import { createClient } from "@/lib/supabase/server";
 import { filesFor } from "@/lib/content-files-data";
@@ -203,6 +203,8 @@ export type MyResult = {
   soFar?: SoFar | null;
   /** Their other attempts still being graded, newest first, when one could still change the score. */
   othersSoFar?: SoFar[];
+  /** The average counts and this attempt is being graded: their finished ones, newest first. */
+  finished?: FinishedAttempt[];
   /** A final score with answers the teacher graded: its two parts. */
   parts?: ScoreParts | null;
   attemptNumber?: number | null;
@@ -297,6 +299,7 @@ export function toResult(r: Row): MyResult {
     beingGraded: r.being_graded === true,
     soFar: toSoFar(r.so_far),
     othersSoFar: ((r.others_so_far as unknown[] | null | undefined) ?? []).flatMap((x) => toSoFar(x) ?? []),
+    finished: toFinished(r.finished),
     parts: toScoreParts(r.parts),
     attemptNumber: num(r.attempt_number),
     pointsEarned: num(r.points_earned),

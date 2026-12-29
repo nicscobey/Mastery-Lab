@@ -83,6 +83,18 @@ export async function seedScoreSoFar(label: string): Promise<ScoreSoFar> {
   }
 }
 
+/** Changes which attempt of the quiz counts. */
+export async function quizCounts(c: ScoreSoFar, counts: "highest" | "average"): Promise<void> {
+  process.env.DATABASE_URL = localSupabase().dbUrl;
+  const { Session } = await import("../supabase/tests/lib/db.mjs");
+  const s = await Session.open(`e2e-score-so-far-counts-${Math.random().toString(36).slice(2, 7)}`);
+  try {
+    await s.owner("update public.assessment_assignments set attempt_counts = $2 where id = $1", [c.periodQuizId, counts]);
+  } finally {
+    await s.close();
+  }
+}
+
 /** The teacher gives the hand-graded answers of one paper these points, in order (null leaves one waiting). */
 export async function gradePaper(c: ScoreSoFar, attempt: string, points: (number | null)[]): Promise<void> {
   process.env.DATABASE_URL = localSupabase().dbUrl;

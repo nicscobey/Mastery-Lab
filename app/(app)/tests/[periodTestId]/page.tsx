@@ -288,6 +288,17 @@ async function Result({ test, kindWord, now, back, ended = false }: { ended?: bo
       </PageTop>
       {test.excused && <ExcusedNote what={kindWord} />}
       {test.attemptId && !test.practice && !test.excused && <PaperPhotos attemptId={test.attemptId} />}
+      {!result?.released && result?.finished?.map((f) => (
+        <div key={f.attempt} className="panel p-6" data-testid="finished-attempt">
+          <h2 className="mb-1 text-sm font-semibold text-slate-700">Attempt {f.attempt}</h2>
+          <p className="text-2xl font-semibold tabular-nums text-slate-900">
+            {f.overridden ? `${Math.round(f.percent)}% (set by your teacher)` : `${pts(f.earned)} / ${pts(f.possible)} points · ${Math.round(f.percent)}%`}
+          </p>
+          {f.lateDeduction > 0 && (
+            <p className="mt-1 text-sm font-medium text-amber-800">Handed in late: {Math.round(f.lateDeduction * 100) / 100} points off.</p>
+          )}
+        </div>
+      ))}
       <div className="panel p-6">
         {(result?.parts || others.length > 0) && result?.released && (
           <h2 className="mb-1 text-sm font-semibold text-slate-700" data-testid="test-score-title">

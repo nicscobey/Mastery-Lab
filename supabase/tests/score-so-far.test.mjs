@@ -60,7 +60,7 @@ const finish = async (q, p, points = 4) => {
 const result = async (p) => (await one(p.kid, 'select public.get_assessment_result($1) as r', [p.attempt])).r;
 const page = async (kid, course = c) => (await one(kid, 'select public.my_grades_page($1) as r', [course.courseId])).r;
 const itemOf = (g, q) => g.items.find((i) => i.item_id === q.placed);
-const news = (kid) => s.as(kid, 'select assignment_id, part, has_note, at from public.my_score_news()');
+const news = (kid) => s.as(kid, 'select assignment_id, part, has_note, from_attempt, waiting_attempt, at from public.my_score_news()');
 const forTeacher = async (uid, q) =>
   (await s.as(uid, 'select student_id, earned::float, possible::float, scored, waiting, waiting_points::float, shown, in_class from public.test_scores_so_far($1)', [q.testId]));
 
@@ -75,7 +75,7 @@ test('right after submitting: points on the questions scored right away, how man
     attempt_number: 1, attempt_counts: 'highest', attempts: 1, kind: 'quiz', teacher: teacherName, counts: true, late: false,
   });
   // Nothing about the paper itself: only these keys are ever sent.
-  assert.deepEqual(Object.keys(r).sort(), ['being_graded', 'closes_at', 'others_so_far', 'released', 'results_release', 'so_far', 'status', 'submitted_at']);
+  assert.deepEqual(Object.keys(r).sort(), ['being_graded', 'closes_at', 'finished', 'others_so_far', 'released', 'results_release', 'so_far', 'status', 'submitted_at']);
   assert.deepEqual(await s.as(p.kid, 'select * from public.assessment_attempt_scores where attempt_id = $1', [p.attempt]), [], 'the stored score, with each question\'s points, stays closed');
   assert.deepEqual(await s.as(p.kid, 'select * from public.assessment_answer_grades'), []);
   const [mine] = await s.as(p.kid, 'select released, points_earned, points_possible, score_percent, counted_attempt_id from public.my_tests where assessment_assignment_id = $1', [q.placed]);
@@ -239,6 +239,64 @@ test('several attempts, the highest counts: the finished score stays, and the ne
   assert.equal((await result(n)).so_far.earned, 8);
 });
 
+test('news with several attempts: never "final" while another one could change it', async () => {
+  const last = async (kid) => (await news(kid)).map((n) => [n.part, n.from_attempt, n.waiting_attempt]);
+  for (const [counts, before, during] of [
+    ['highest', ['final', null, null], [['now', 1, 2]]],
+    // The latest one leads, and it has no score yet: on_submit already showed its part.
+    ['average', ['final', null, null], []],
+    ['latest', ['final', null, null], []],
+  ]) {
+    const q = await quiz({ attempts: 2, counts });
+    const first = await sit(q);
+    await finish(q, first);
+    assert.deepEqual(await last(first.kid), [before], counts);
+    const again = await sit(q, { kid: first.kid, a: false });
+    assert.deepEqual(await last(first.kid), during, counts);
+    await finish(q, again);
+    assert.deepEqual(await last(first.kid), [before], `${counts}, all graded`);
+  }
+  // The average, with the later attempt finished first.
+  const q = await quiz({ attempts: 2, counts: 'average' });
+  const first = await sit(q);
+  const again = await sit(q, { kid: first.kid });
+  await finish(q, again);
+  assert.deepEqual(await last(first.kid), [['now', null, 1]]);
+});
+
+test('the average counts: a finished attempt stays in view while a newer one is graded, and no average or grade yet', async () => {
+  const q = await quiz({ attempts: 3, counts: 'average' });
+  const first = await sit(q, { a: false });
+  assert.deepEqual((await result(first)).finished, []);
+  await finish(q, first);
+  const again = await sit(q, { kid: first.kid });
+  const r = await result(again);
+  assert.equal(r.released, false);
+  assert.deepEqual(r.finished, [{ attempt_number: 1, points_earned: 11, points_possible: 14, score_percent: 78.57, overridden: false, late_deduction: 0 }]);
+  assert.equal(r.so_far.attempt_number, 2);
+  const i = itemOf(await page(first.kid), q);
+  assert.deepEqual([i.released, i.score_pct, i.earned], [false, null, null], 'the class grade waits for both');
+  // Points on one answer of the new attempt don't change it; an earlier attempt back in grading isn't finished.
+  await grade(again, q.written, 3);
+  assert.deepEqual((await result(again)).finished, r.finished);
+  await grade(first, q.paper, null);
+  assert.deepEqual((await result(again)).finished, []);
+  await grade(first, q.paper, 2);
+  // Hidden scores hide it too.
+  const [{ id: activity }] = await s.owner('select id from public.activities where assessment_id = $1', [q.testId]);
+  await s.as(t, 'select public.set_scores_hidden($1, $2, true)', [activity, c.periods[0].id]);
+  assert.deepEqual((await result(again)).finished, []);
+  await s.as(t, 'select public.set_scores_hidden($1, $2, false)', [activity, c.periods[0].id]);
+  await grade(again, q.paper, 2);
+  assert.equal((await result(again)).finished, undefined);
+
+  // Only for the average: the highest has it on top already, and with the latest it no longer matters.
+  const latest = await quiz({ attempts: 2, counts: 'latest' });
+  const m = await sit(latest);
+  await finish(latest, m);
+  assert.deepEqual((await result(await sit(latest, { kid: m.kid }))).finished, []);
+});
+
 test('ungraded, excused and late', async () => {
   const free = await quiz({ graded: false });
   assert.equal((await result(await sit(free))).so_far.counts, false);
@@ -272,7 +330,7 @@ test('who may ask: only the student for their own, only the class\'s teachers, a
   await rejects(s.as(other, 'select public.get_assessment_result($1)', [p.attempt]), '42501');
   assert.deepEqual(await news(other), []);
   for (const uid of [p.kid, other, outside]) await rejects(forTeacher(uid, q), '42501');
-  for (const f of ['private.score_so_far', 'private.score_parts', 'private.other_scores_so_far', 'private.results_out'])
+  for (const f of ['private.score_so_far', 'private.score_parts', 'private.other_scores_so_far', 'private.finished_attempt_scores', 'private.results_out'])
     for (const uid of [p.kid, t]) await rejects(s.as(uid, `select ${f}($1)`, [p.attempt]), '42501');
 
   const [one1, one2] = [await createTeacher(s, await createAdmin(s)), await createTeacher(s, await createAdmin(s))];

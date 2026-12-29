@@ -173,10 +173,33 @@ as $$
 $$;
 revoke all on function private.other_scores_so_far(uuid) from public, anon, authenticated;
 
+-- When the average counts and the latest attempt is still being graded, the
+-- student's finished attempts, newest first: scores they've already been shown,
+-- as the result itself gives them. No average yet, and nothing in the class grade.
+create function private.finished_attempt_scores(p_attempt_id uuid)
+returns jsonb
+language sql
+stable
+set search_path = ''
+as $$
+  select coalesce(jsonb_agg(jsonb_build_object(
+           'attempt_number', o.attempt_number, 'points_earned', sc.points_earned, 'points_possible', sc.points_possible,
+           'score_percent', sc.score_percent, 'overridden', sc.overridden,
+           'late_deduction', (select g.late_deduction from private.test_attempt_graded(o.id) g)) order by o.attempt_number desc), '[]'::jsonb)
+    from public.assessment_attempts at
+    join public.assessment_assignments aa on aa.id = at.assignment_id and aa.attempt_counts = 'average'
+    join public.assessment_attempts o on o.assignment_id = at.assignment_id and o.student_id = at.student_id
+                                     and o.id <> at.id and o.status <> 'in_progress' and not o.practice
+    cross join lateral private.test_attempt_score(o.id) sc
+   where at.id = p_attempt_id and not at.practice and private.attempt_to_grade(at.id) and private.results_released(o.id);
+$$;
+revoke all on function private.finished_attempt_scores(uuid) from public, anon, authenticated;
+
 select pg_temp.change('public.get_assessment_result',
   $old$'being_graded', private.attempt_to_grade(v_at.id), 'results_release'$old$,
   $new$'being_graded', private.attempt_to_grade(v_at.id),
-                              'so_far', private.score_so_far(v_at.id), 'others_so_far', private.other_scores_so_far(v_at.id), 'results_release'$new$);
+                              'so_far', private.score_so_far(v_at.id), 'others_so_far', private.other_scores_so_far(v_at.id),
+                              'finished', private.finished_attempt_scores(v_at.id), 'results_release'$new$);
 select pg_temp.change('public.get_assessment_result',
   $old$    'overridden', v_eff.overridden,
 $old$,
@@ -198,9 +221,12 @@ select pg_temp.change('public.my_class_grade',
 
 -- `part`: 'so_far' when the rest is still being graded; 'final' when the
 -- grading being finished is what made it ready; null for any other score. Not
--- said when they saw the score so far the moment they submitted.
+-- said when they saw the score so far the moment they submitted. 'now' when it
+-- isn't final, because another attempt that could change it is still being
+-- graded: `waiting_attempt` is that one, and `from_attempt` the one the score is
+-- from (null for an average).
 create function public.my_score_news()
-returns table (kind text, assignment_id uuid, title text, test_kind text, course_id uuid, course_name text, teacher text, at timestamptz, has_note boolean, part text)
+returns table (kind text, assignment_id uuid, title text, test_kind text, course_id uuid, course_name text, teacher text, at timestamptz, has_note boolean, part text, from_attempt integer, waiting_attempt integer)
 language plpgsql
 stable
 security definer
@@ -212,13 +238,22 @@ begin
   return query
   select x.* from (
     select m.kind, m.assignment_id, m.title, m.test_kind, m.course_id, m.course_name, m.teacher, m.at, m.has_note,
-           case when m.kind = 'test' and exists (
-                  select 1 from public.assessment_answer_grades g
-                   where g.attempt_id = private.test_counted_attempt(m.assignment_id, v_uid) and g.points is not null and g.graded_at = m.at)
-                then 'final' end as part
+           case when w.waiting is not null then 'now'
+                when exists (select 1 from public.assessment_answer_grades g
+                              where g.attempt_id = w.counted and g.points is not null and g.graded_at = m.at)
+                then 'final' end as part,
+           case when w.attempt_counts = 'highest' and w.waiting is not null then w.from_number end, w.waiting
       from public.my_scores() m
+      left join lateral (
+        select k.id as counted, aa.attempt_counts, k.attempt_number as from_number,
+               (select max(o.attempt_number) from public.assessment_attempts o
+                 where aa.attempt_counts <> 'latest' and o.assignment_id = aa.id and o.student_id = v_uid and o.id <> k.id
+                   and o.status <> 'in_progress' and not o.practice and private.attempt_to_grade(o.id)) as waiting
+          from public.assessment_assignments aa
+          join public.assessment_attempts k on k.id = private.test_counted_attempt(aa.id, v_uid)
+         where m.kind = 'test' and aa.id = m.assignment_id) w on true
     union all
-    select 'test', aa.id, t.title, t.kind::text, co.id, co.name, tp.display_name, w.at, false, 'so_far'
+    select 'test', aa.id, t.title, t.kind::text, co.id, co.name, tp.display_name, w.at, false, 'so_far', null::integer, null::integer
       from public.class_enrollments ce
       join public.classes c on c.id = ce.class_id and c.archived_at is null
       join public.courses co on co.id = c.course_id

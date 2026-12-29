@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { closeTour, settled } from "./helpers";
-import { gradePaper, seedScoreSoFar, type ScoreSoFar } from "./score-so-far-seed";
+import { gradePaper, quizCounts, seedScoreSoFar, type ScoreSoFar } from "./score-so-far-seed";
 import { seed } from "./seed-data";
 
 // The score so far (docs/review/score-so-far.md): while a teacher still has
@@ -72,6 +72,10 @@ test("3. the student: Home says part of it is ready, never the score; the test s
   const news = page.getByTestId("new-result").filter({ hasText: "Unit 3 Test" });
   await expect(news).toContainText("Part of your score is ready. Ms. Rivera is still grading the rest.");
   await expect(news).not.toContainText("36");
+  // Not "final" while the second attempt could still change it.
+  const quiz = page.getByTestId("new-result").filter({ hasText: "Unit 4 Quiz" });
+  await expect(quiz).toContainText("Your score now, from attempt 1, is ready. Attempt 2 is still being graded.");
+  await expect(quiz).not.toContainText("final");
   await look(page, "home");
   await news.getByRole("link", { name: "Unit 3 Test" }).click();
   const soFar = page.getByTestId("score-so-far");
@@ -144,7 +148,20 @@ test("7. several attempts: the finished score stays on top, and the new one has 
   await look(page, "attempts");
 });
 
-test("8. finished: the news, the final score in its two parts, and it counts", async ({ page }) => {
+test("8. when the average counts, the finished attempt stays in view while the new one is graded", async ({ page }) => {
+  await quizCounts(c, "average");
+  await signIn(page, c.student.email);
+  await page.goto(`/tests/${c.periodQuizId}`);
+  await expect(page.getByTestId("finished-attempt")).toHaveText("Attempt 117 / 20 points · 85%");
+  const soFar = page.getByTestId("score-so-far");
+  await expect(soFar.getByRole("heading")).toHaveText("Attempt 2 so far");
+  await expect(soFar).toContainText("Ms. Rivera is grading the rest, and then the average of your attempts counts.");
+  await expect(page.getByTestId("start-next-attempt")).toHaveText("Start attempt 3 of 3");
+  await look(page, "average");
+  await quizCounts(c, "highest");
+});
+
+test("9. finished: the news, the final score in its two parts, and it counts", async ({ page }) => {
   await gradePaper(c, c.attempts.kim, [null, 4]);
   await signIn(page, c.student.email);
   const news = page.getByTestId("new-result").filter({ hasText: "Unit 3 Test" });
