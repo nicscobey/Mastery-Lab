@@ -1,6 +1,6 @@
 import { execFileSync } from "node:child_process";
 import path from "node:path";
-import { expect, test, type Locator, type Page } from "@playwright/test";
+import { expect, test, type BrowserContext, type Locator, type Page } from "@playwright/test";
 import { actionsOf, boneThing, doesTheSame, drawPractical, type Station } from "../lib/labs/dissection/practical";
 import type { Region } from "../lib/labs/dissection/region";
 import { regionOn } from "../lib/labs/dissection/regions";
@@ -70,6 +70,31 @@ async function answer(page: Page, region: Region, s: Station) {
   const m = region.muscles.find((x) => x.id === s.muscle)!;
   if (s.skill === "name") await page.getByTestId("station").getByRole("textbox").fill(m.name);
   else await page.getByTestId("station").locator(`[data-answer="${s.skill === "action" ? actionsOf(region).find((x) => doesTheSame(region, x.id, m.id))!.id : m[s.skill === "origin" ? "origin" : "insertion"][0]}"]`).click();
+}
+
+/** How much of the picture, left of the card, is the red of a muscle; and how much is the dark inside of the body. */
+async function looker(page: Page, context: BrowserContext) {
+  const reader = await context.newPage();
+  await reader.goto("about:blank");
+  const look = async () => {
+    const png = (await page.screenshot({ clip: { x: 0, y: 60, width: 700, height: 500 } })).toString("base64");
+    return reader.evaluate(async (data) => {
+      const img = new Image();
+      img.src = `data:image/png;base64,${data}`;
+      await img.decode();
+      const c = document.createElement("canvas"), g = c.getContext("2d")!;
+      c.width = img.width; c.height = img.height;
+      g.drawImage(img, 0, 0);
+      const d = g.getImageData(0, 0, c.width, c.height).data;
+      let red = 0, dark = 0;
+      for (let i = 0; i < d.length; i += 4) {
+        if (d[i] > 80 && d[i] > 2.4 * d[i + 1] && d[i] > 2.4 * d[i + 2]) red++;
+        if (d[i] > 30 && d[i] < 80 && d[i] > d[i + 2] + 6) dark++;
+      }
+      return { red: red / (d.length / 4), dark: dark / (d.length / 4) };
+    }, png);
+  };
+  return { look, red: async () => (await look()).red };
 }
 
 test.describe("as a student", () => {
@@ -257,24 +282,7 @@ test.describe("as a teacher's preview", () => {
     await page.goto("/labs/dissection-thigh/lab?mode=free&preview=1&tone=3");
     await enter(page, "free");
     await hearSalty(page);
-    // How much of the picture is the red of a muscle, left of the card.
-    const reader = await context.newPage();
-    await reader.goto("about:blank");
-    const red = async () => {
-      const png = (await page.screenshot({ clip: { x: 0, y: 60, width: 700, height: 500 } })).toString("base64");
-      return reader.evaluate(async (data) => {
-        const img = new Image();
-        img.src = `data:image/png;base64,${data}`;
-        await img.decode();
-        const c = document.createElement("canvas"), g = c.getContext("2d")!;
-        c.width = img.width; c.height = img.height;
-        g.drawImage(img, 0, 0);
-        const d = g.getImageData(0, 0, c.width, c.height).data;
-        let n = 0;
-        for (let i = 0; i < d.length; i += 4) if (d[i] > 80 && d[i] > 2.4 * d[i + 1] && d[i] > 2.4 * d[i + 2]) n++;
-        return n / (d.length / 4);
-      }, png);
-    };
+    const { red } = await looker(page, context);
     for (const sex of ["Male", "Female"]) {
       await card(page).getByRole("button", { name: sex, exact: true }).click();
       await card(page).getByRole("button", { name: "The thigh", exact: true }).click();
@@ -290,6 +298,33 @@ test.describe("as a teacher's preview", () => {
       await card(page).getByRole("button", { name: "Peel back: skin and fat" }).click();
       await expect.poll(red, { timeout: 15_000 }).toBeGreaterThan(0.001);
       await lab3d(page).focus();
+      await page.keyboard.press("b");
+      await expect(page.getByTestId("view-back")).toHaveCount(0);
+    }
+  });
+
+  test("turned over, the arm's skin still meets the chest: no hole at the shoulder", async ({ page, context }) => {
+    test.setTimeout(240_000);
+    await page.goto("/labs/dissection-arm/lab?mode=free&preview=1&tone=3");
+    await enter(page, "free");
+    await hearSalty(page);
+    const { look } = await looker(page, context);
+    for (const sex of ["Male", "Female"]) {
+      await card(page).getByRole("button", { name: sex, exact: true }).click();
+      await card(page).getByRole("button", { name: "The upper arm", exact: true }).click();
+      await expect(card(page).getByRole("button", { name: "Peel back: skin and fat" })).toBeVisible({ timeout: 60_000 });
+      await page.waitForTimeout(4000);
+      await page.getByRole("button", { name: "Flip the body" }).click();
+      await page.waitForTimeout(3000);
+      await lab3d(page).focus();
+      // Round to the chest, which is where the hole was.
+      for (const turns of [12, 3, 3, 6]) {
+        for (let k = 0; k < turns; k++) await page.keyboard.press("ArrowRight");
+        await page.waitForTimeout(1200);
+        const seen = await look();
+        expect(seen.red, `${sex}, ${turns} more turns: muscle`).toBeLessThan(0.0002);
+        expect(seen.dark, `${sex}, ${turns} more turns: the inside`).toBeLessThan(0.001);
+      }
       await page.keyboard.press("b");
       await expect(page.getByTestId("view-back")).toHaveCount(0);
     }
