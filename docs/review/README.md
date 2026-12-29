@@ -33,6 +33,14 @@ Each has a recommended answer in the place named.
 Branch `claude/key-date-links`, on `claude/evening-day-test`. Review and hand test:
 `docs/review/key-date-links.md`. No migration.
 
+# Tabs that meet the line, and close off when the page scrolls (Dec 28, 2026): not live
+
+Branch `claude/tabs-meet-the-line`, on `claude/release-after-next` (`00946ce9`). Review and hand test:
+`docs/review/tabs-meet-the-line.md`. No migration.
+
+- No gray strip under a class's tabs. An editor's tabs get an edge and a soft shadow once the page
+  is under them; at the top they look as before.
+
 # Three small fixes from the check of release 7 (Dec 28, 2026): not live
 
 Branch `claude/live-site-fixes-11`, on main `21cb0848`. Review and hand test:
