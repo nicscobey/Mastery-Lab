@@ -116,11 +116,14 @@ create table public.note_gives (
 create index note_gives_class_idx on public.note_gives (class_id);
 
 -- The periods that can't open the notes yet, though others can. No rows: every period, one added later too.
+-- Once there's a row, a period added later waits as well (tg_new_period_waits).
 -- A period that waits never has the answer key (set_notes_periods).
 create table public.note_waits (
   note_id    uuid not null references public.unit_notes (id) on delete cascade,
   class_id   uuid not null references public.classes (id) on delete cascade,
   teacher_id uuid not null references public.profiles (id) on delete restrict,
+  -- Nobody chose it: another period was given the notes first.
+  by_default boolean not null default false,
   primary key (note_id, class_id)
 );
 create index note_waits_class_idx on public.note_waits (class_id);
@@ -344,6 +347,34 @@ create trigger a_closed_class before insert or update or delete on public.note_g
   for each row execute function private.tg_closed_class('note_id');
 create trigger a_closed_class before insert or update or delete on public.note_waits
   for each row execute function private.tg_closed_class('note_id');
+
+-- Once some periods wait, one added to the class waits too, until the teacher gives it the notes.
+create function private.tg_new_period_waits()
+returns trigger
+language plpgsql
+set search_path = ''
+as $f$
+begin
+  insert into public.note_waits (note_id, class_id, teacher_id)
+  select a.note_id, new.id, n.teacher_id from public.activities a join public.unit_notes n on n.id = a.note_id
+   where a.course_id = new.course_id and exists (select 1 from public.note_waits w where w.note_id = a.note_id)
+  on conflict do nothing;
+  return new;
+end;
+$f$;
+revoke all on function private.tg_new_period_waits() from public, anon, authenticated, service_role;
+create trigger new_period_waits after insert on public.classes for each row execute function private.tg_new_period_waits();
+-- The same when two classes become one: each one's periods are new to the other's notes.
+select pg_temp.change('public.merge_courses(uuid, uuid)',
+  $o$  update public.classes c
+     set course_id = v_into.id,$o$,
+  $n$  insert into public.note_waits (note_id, class_id, teacher_id)
+  select a.note_id, c.id, v_uid from public.activities a join public.classes c on c.course_id in (v_from.id, v_into.id) and c.course_id <> a.course_id
+   where a.course_id in (v_from.id, v_into.id) and exists (select 1 from public.note_waits w where w.note_id = a.note_id)
+  on conflict do nothing;
+  update public.classes c
+     set course_id = v_into.id,$n$);
+
 create trigger a_closed_class before insert or update or delete on public.note_videos
   for each row execute function private.tg_closed_class('note_id');
 create trigger note_parts_file_use after insert or update of file_id or delete on public.note_parts
@@ -623,7 +654,9 @@ $$;
 -- were hidden the others wait.
 -- p_was: what the page said it was, {"handout": [...], "answers": [...]}. If it's
 -- something else by now, nothing changes: another teacher may have taken it back.
-create function public.set_notes_periods(p_note_id uuid, p_periods uuid[], p_handout uuid[], p_answers uuid[], p_was jsonb)
+-- p_hide: Undo, where this same teacher's change had shown them. They're set, and
+-- hidden, and the periods that change made wait by itself don't any more.
+create function public.set_notes_periods(p_note_id uuid, p_periods uuid[], p_handout uuid[], p_answers uuid[], p_was jsonb, p_hide boolean default false)
 returns void
 language plpgsql
 security definer
@@ -636,6 +669,9 @@ declare
   v_answers uuid[] := coalesce(p_answers, '{}');
   v_course  uuid;
   v_shown   boolean;
+  v_before  uuid[];
+  v_waited  boolean;
+  v_wait    boolean;
   v_now     record;
 begin
   perform private.lock_own_notes(p_note_id, v_uid);
@@ -655,23 +691,46 @@ begin
     raise exception 'mastery_lab: who has these notes was changed somewhere else, so nothing changed here. Reload the page to see it as it is now' using errcode = '22023';
   end if;
 
-  -- Hidden until now: every other period starts out waiting.
-  if not v_shown then
-    v_periods := array(select c.id from public.classes c where c.course_id = v_course and c.archived_at is null);
-  end if;
-  delete from public.note_waits w where w.note_id = p_note_id and w.class_id = any (v_periods);
+  v_before := array(select w.class_id from public.note_waits w where w.note_id = p_note_id);
+  v_waited := exists (select 1 from public.classes c where c.id = any (v_before) and c.course_id = v_course and c.archived_at is null);
+  delete from public.note_waits w where w.note_id = p_note_id and w.class_id = any (v_handout);
   delete from public.note_gives g where g.note_id = p_note_id and g.class_id = any (v_periods) and g.class_id <> all (v_answers);
   insert into public.note_waits (note_id, class_id, teacher_id)
-  select p_note_id, x, v_uid from (select distinct unnest(v_periods) as x) d where x <> all (v_handout);
+  select p_note_id, x, v_uid from (select distinct unnest(v_periods) as x) d where x <> all (v_handout)
+  on conflict (note_id, class_id) do update set by_default = false;
   insert into public.note_gives (note_id, class_id, teacher_id)
   select p_note_id, x, v_uid from (select distinct unnest(v_answers) as x) d
   on conflict do nothing;
 
-  -- No period at all: that's hidden, and nobody waits.
+  if p_hide then
+    delete from public.note_waits w where w.note_id = p_note_id and w.by_default and w.teacher_id = v_uid;
+    update public.unit_notes n set visible = false, updated_at = now() where n.id = p_note_id and n.visible;
+    return;
+  end if;
+
+  -- Hidden until now: the periods this teacher didn't choose for start out waiting.
+  if not v_shown then
+    insert into public.note_waits (note_id, class_id, teacher_id, by_default)
+    select p_note_id, c.id, v_uid, true from public.classes c where c.course_id = v_course and c.archived_at is null and c.id <> all (v_periods)
+    on conflict do nothing;
+  end if;
+  -- Once a period waits, one that's put away does too, so bringing it back gives it nothing by itself.
+  -- When the last one stops waiting, it's every period again.
+  v_wait := exists (select 1 from public.classes c join public.note_waits w on w.class_id = c.id and w.note_id = p_note_id
+                     where c.course_id = v_course and c.archived_at is null);
+  if v_wait and not (v_shown and v_waited) then
+    insert into public.note_waits (note_id, class_id, teacher_id, by_default)
+    select p_note_id, c.id, v_uid, true from public.classes c where c.course_id = v_course and c.archived_at is not null
+    on conflict do nothing;
+  elsif v_waited and not v_wait then
+    delete from public.note_waits w where w.note_id = p_note_id and w.by_default;
+  end if;
+
+  -- No period at all: that's hidden, and who waited before still does.
   v_shown := exists (select 1 from public.classes c where c.course_id = v_course and c.archived_at is null
                                                      and not exists (select 1 from public.note_waits w where w.note_id = p_note_id and w.class_id = c.id));
   if not v_shown then
-    delete from public.note_waits w where w.note_id = p_note_id;
+    delete from public.note_waits w where w.note_id = p_note_id and w.class_id <> all (v_before);
   end if;
   update public.unit_notes n set visible = v_shown, updated_at = now() where n.id = p_note_id and n.visible <> v_shown;
 end;
@@ -696,7 +755,7 @@ revoke all on function public.new_notes(uuid, uuid, integer, text, jsonb) from p
 revoke all on function public.rename_notes(uuid, text) from public, anon, authenticated, service_role;
 revoke all on function public.save_notes_part(uuid, text, jsonb) from public, anon, authenticated, service_role;
 revoke all on function public.save_notes_sharing(uuid, text, text, text, boolean) from public, anon, authenticated, service_role;
-revoke all on function public.set_notes_periods(uuid, uuid[], uuid[], uuid[], jsonb) from public, anon, authenticated, service_role;
+revoke all on function public.set_notes_periods(uuid, uuid[], uuid[], uuid[], jsonb, boolean) from public, anon, authenticated, service_role;
 revoke all on function public.save_notes_video(uuid, uuid, jsonb) from public, anon, authenticated, service_role;
 revoke all on function public.remove_notes_video(uuid, uuid) from public, anon, authenticated, service_role;
 revoke all on function public.order_notes_videos(uuid, uuid[]) from public, anon, authenticated, service_role;
@@ -705,7 +764,7 @@ grant execute on function public.new_notes(uuid, uuid, integer, text, jsonb) to 
 grant execute on function public.rename_notes(uuid, text) to authenticated;
 grant execute on function public.save_notes_part(uuid, text, jsonb) to authenticated;
 grant execute on function public.save_notes_sharing(uuid, text, text, text, boolean) to authenticated;
-grant execute on function public.set_notes_periods(uuid, uuid[], uuid[], uuid[], jsonb) to authenticated;
+grant execute on function public.set_notes_periods(uuid, uuid[], uuid[], uuid[], jsonb, boolean) to authenticated;
 grant execute on function public.save_notes_video(uuid, uuid, jsonb) to authenticated;
 grant execute on function public.remove_notes_video(uuid, uuid) to authenticated;
 grant execute on function public.order_notes_videos(uuid, uuid[]) to authenticated;

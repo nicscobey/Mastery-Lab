@@ -119,6 +119,7 @@ test("which periods have what, in words", () => {
   assert.equal(whoWords({ handout: ["b"], answers: ["b"] }, periods), "Only Period 2 has these notes, with the answer key");
   assert.equal(seenWords({ handout: all, answers: [] }, periods), "Students can see them");
   assert.equal(seenWords({ handout: ["a", "c"], answers: [] }, periods), "Only Periods 1 and 3 can see them");
+  assert.equal(seenWords(NOBODY, periods), "No period can see them yet");
 });
 
 test("the parts come in order, and Present opens the slides", () => {

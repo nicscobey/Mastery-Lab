@@ -11,7 +11,8 @@ the drawings and building it on Dec 28; that isn't a yes to go live.
 2. **Every period gets the handout together, and the answer key together, unless the teacher sets it by
    period.** Nic decided this on Dec 28, 2026. My choices inside it: "Set by period…" is one button in the
    header and one line in the row's menu, for the handout and the answer key in one table; it isn't there in a
-   class with one period; and the drawing's "On a date" still isn't built.
+   class with one period; the drawing's "On a date" still isn't built; and once
+   any period waits, a period added or brought back later waits too.
 3. **Giving the answer key also shows hidden notes**, and asks first.
 4. **Observers see what their student sees**, without "Make my own copy".
 5. **Students get no link to the slides.** Sharing them is one more thing to decide, and nobody asked.

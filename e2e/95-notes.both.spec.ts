@@ -2,7 +2,7 @@ import { mkdirSync } from "node:fs";
 import path from "node:path";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { acceptConfirm, closeTour, unit } from "./helpers";
-import { seedNotesClass, UNIT, type NotesClass } from "./notes-seed";
+import { putAway, seedNotesClass, UNIT, type NotesClass } from "./notes-seed";
 import { seed } from "./seed-data";
 
 // Notes made of a teacher's own files (docs/notes-design.md), in a class of
@@ -433,12 +433,46 @@ test("7b. by period: Period 3 waits for all of it, on every page, until it's giv
   await expect(page.getByTestId("notes-show")).toHaveText("Show to Period 2");
   await page.getByTestId("notes-show").click();
   await expect(page.getByTestId("notes-visible")).toContainText("Only Period 2 can see them");
+  // The last one unticked hides them, and Period 3 still waits.
+  await page.getByTestId("by-period").click();
+  await box("Handout for Period 2").uncheck();
+  await byPeriod.getByTestId("notes-periods-save").click();
+  await expect(page.getByTestId("notes-visible")).toContainText("Hidden from students");
+  await expect(page.getByTestId("notes-show")).toHaveText("Show to Period 2");
+  await page.getByTestId("notes-show").click();
+  await expect(page.getByTestId("notes-visible")).toContainText("Only Period 2 can see them");
   await page.getByTestId("give-all").click();
   await acceptConfirm(page, "Give every period the answer key? Period 3 can’t open the handout yet. This gives it that too.");
   await expect(page.getByTestId("notes-visible")).toContainText("Students can see them");
   await signIn(page, f.leo.email);
   await page.goto(`/notes/${idOf()}?show=finished`);
   await expect(page.getByTestId("notes-reader")).toHaveAttribute("data-part", "finished");
+});
+
+test("7c. the only period that has them is put away: nobody can see them, and showing them asks who for", async ({ page }) => {
+  const byPeriod = page.getByTestId("notes-periods");
+  const box = (name: string) => byPeriod.getByRole("checkbox", { name });
+  await signIn(page, f.teacherEmail);
+  await page.goto(notesUrl);
+  await page.getByTestId("by-period").click();
+  await box("Handout for Period 2").uncheck();
+  await byPeriod.getByTestId("notes-periods-save").click();
+  await expect(page.getByTestId("notes-visible")).toContainText("Only Period 3 can see them");
+  await putAway(f.courseId, "Period 3", true);
+  await page.reload();
+  await expect(page.getByTestId("notes-visible")).toContainText("No period can see them yet");
+  await page.getByTestId("notes-show").click();
+  await expect(page.getByTestId("notes-show")).toHaveText("Show to…");
+  await page.getByTestId("notes-show").click();
+  await expect(box("Handout for Period 2")).not.toBeChecked();
+  await shot(page, "nobody-left");
+  await byPeriod.getByRole("button", { name: "Cancel" }).click();
+  await openUnit(page);
+  await row(page).getByRole("button", { name: /Click to show/ }).click();
+  await box("Handout for Period 2").check();
+  await byPeriod.getByTestId("notes-periods-save").click();
+  await expect(row(page).getByRole("button", { name: /Click to hide/ })).toBeVisible();
+  await putAway(f.courseId, "Period 3", false);
 });
 
 test("8. in Materials, and removed from its unit", async ({ page }) => {

@@ -35,3 +35,16 @@ export async function seedNotesClass(label: string): Promise<NotesClass> {
     await s.close();
   }
 }
+
+/** A period of the class put away, or brought back. */
+export async function putAway(courseId: string, period: string, away: boolean) {
+  process.env.DATABASE_URL = localSupabase().dbUrl;
+  const { Session } = await import("../supabase/tests/lib/db.mjs");
+  const s = await Session.open(`e2e-away-${randomUUID().slice(0, 8)}`);
+  try {
+    if (away) await s.owner("update public.class_join_codes set enabled = false where class_id = (select id from public.classes where course_id = $1 and section = $2)", [courseId, period]);
+    await s.owner("update public.classes set archived_at = case when $3 then now() end where course_id = $1 and section = $2", [courseId, period, away]);
+  } finally {
+    await s.close();
+  }
+}

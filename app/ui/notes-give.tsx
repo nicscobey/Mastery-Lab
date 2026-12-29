@@ -9,7 +9,6 @@ import { useToast } from "@/app/ui/toast";
 import { useTransition } from "@/app/ui/use-transition";
 import { NOBODY, periodNames, whoWords, type WhoHas } from "@/lib/notes";
 import { setNotesPeriods } from "@/lib/notes-actions";
-import { hideItems } from "@/lib/visibility-actions";
 
 // Presenting notes, and which periods have the handout and the answer key
 // (docs/notes-design.md): on the notes' own page and on their row in Units.
@@ -67,7 +66,6 @@ export function PresentButton({ href, title, small = false, onBack }: { href: st
 export type PeriodsProps = {
   courseId: string;
   noteId: string;
-  activityId: string;
   title: string;
   periods: { id: string; label: string }[];
   /** How the notes are set, for when they're shown. */
@@ -82,7 +80,7 @@ export type PeriodsProps = {
 };
 
 /** Changes which periods have what, says so, and offers Undo. */
-function usePeriods({ courseId, noteId, activityId, title, periods, set, hidden }: PeriodsProps, onDone?: () => void) {
+function usePeriods({ courseId, noteId, title, periods, set, hidden }: PeriodsProps, onDone?: () => void) {
   const toast = useToast();
   const [error, setError] = useState<string | null>(null);
   const [pending, start] = useTransition();
@@ -96,11 +94,8 @@ function usePeriods({ courseId, noteId, activityId, title, periods, set, hidden 
       if (r.error) return setError(r.error);
       toast({
         message: `“${title}”: ${whoWords(next, periods)}.`,
-        undo: async () => {
-          // Hidden before: as they were set, and hidden.
-          const back = await setNotesPeriods(courseId, noteId, ids, set, next);
-          return back.error || !hidden ? back : hideItems(courseId, [activityId], true);
-        },
+        // Hidden before: as they were set, and hidden.
+        undo: () => setNotesPeriods(courseId, noteId, ids, set, next, hidden),
       });
       onDone?.();
     });
@@ -153,10 +148,13 @@ export function AnswerKeyButtons(props: PeriodsProps) {
   );
 }
 
-/** "Set by period…" with its pop-up; nothing in a class with one period. */
+/** Not in a class with one period, unless that one waits. */
+export const canSetByPeriod = (periods: unknown[], set: WhoHas) => periods.length > 1 || set.handout.length < periods.length;
+
+/** "Set by period…" with its pop-up. */
 export function PeriodsButton(props: PeriodsProps) {
   const [open, setOpen] = useState(false);
-  if (props.periods.length < 2) return null;
+  if (!canSetByPeriod(props.periods, props.set)) return null;
   return (
     <>
       <button type="button" className={secondaryButtonClass} onClick={() => setOpen(true)} data-testid="by-period">
