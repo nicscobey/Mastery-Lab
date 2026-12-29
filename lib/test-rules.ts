@@ -330,7 +330,9 @@ export function eventText(kind: string, detail: Record<string, unknown>, excused
                   ? "switched to another account on the Mac"
                   : reason === "lock_ended"
                     ? "turned off the lock"
-                    : null;
+                    : reason === "not_full_screen"
+                      ? "didn't go to full screen in time"
+                      : null;
   switch (kind) {
     case "started":
       return "Started";
@@ -339,7 +341,7 @@ export function eventText(kind: string, detail: Record<string, unknown>, excused
     case "reloaded":
       return "Reloaded the page (not counted)";
     case "answered":
-      return detail.held_up ? "Answered before leaving (saved late: the connection held it up)" : "Answered";
+      return "Answered";
     case "left":
       if (excused && detail.slip) return why ? `Away for a moment, and back within 5 seconds: ${why}` : "Away for a moment, and back within 5 seconds";
       if (excused) return "Left full screen (excused: reference sheet or calculator open)";

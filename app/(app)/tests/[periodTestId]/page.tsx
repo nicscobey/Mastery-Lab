@@ -69,13 +69,13 @@ async function StudentTest({ periodTestId, wants, back }: { back: React.ReactNod
   if (ended && test.status === "submitted") return <Result test={test} kindWord={kindWord} now={now} back={back} ended />;
 
   if (test.status === "in_progress" && !ended) {
-    await pageAskedFor(test.attemptId!);
+    const askedId = await pageAskedFor(test.attemptId!);
     // The page opens it, not this: drawn twice, it would look like a second device (openTestAttempt).
     // No key: drawn again while they work, it's the same page and nothing on it starts over.
     return (
       <TestTaker
         periodTestId={periodTestId}
-        resume={{ attemptId: test.attemptId!, title: test.title, kind: test.kind }}
+        resume={{ attemptId: test.attemptId!, title: test.title, kind: test.kind, askedId }}
         rules={null}
         release={test.release}
         exitHref="/"

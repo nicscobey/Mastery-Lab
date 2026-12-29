@@ -87,6 +87,29 @@ export function LetBackInPage({ title, kindWord, left, busy, error, onContinue }
   );
 }
 
+/** The full screen step after opening it again doesn't wait for ever. */
+export function FullscreenLimit({ seconds, onOver }: { seconds: number; onOver: () => void }) {
+  const [until] = useState(() => Date.now() + seconds * 1000);
+  const [now, setNow] = useState(() => Date.now());
+  const over = useRef(onOver);
+  useEffect(() => {
+    over.current = onOver;
+  }, [onOver]);
+  useEffect(() => {
+    const t = setInterval(() => {
+      setNow(Date.now());
+      if (Date.now() >= until) over.current();
+    }, 250);
+    return () => clearInterval(t);
+  }, [until]);
+  const left = Math.max(0, Math.ceil((until - now) / 1000));
+  return (
+    <p className="mx-auto mt-3 max-w-md text-sm font-medium text-red-700" data-testid="fullscreen-limit">
+      Press the button within <span className="tabular-nums">{left}</span> {left === 1 ? "second" : "seconds"}, or your teacher will have to let you in.
+    </p>
+  );
+}
+
 /** While the browser's own window for choosing a file is open. */
 export function ChoosingFile({ title, kindWord, onReturn }: { title: string; kindWord: string; onReturn: () => void }) {
   return (

@@ -643,24 +643,34 @@ test("15. the Mac's clock is slow: what the app saw during this quiz still count
   await expect(locked(page)).toBeVisible();
 });
 
-test("16. the blocked page counts only what's saved, says what isn't, and saves an answer given before they left", async ({ page }) => {
+test("16. the blocked page counts only what's saved, says what isn't, and saves an answer given before they left", async ({ page, browser }) => {
   const c = await start(page, "stuck");
   await choice(page, "mol/L").check();
   await expect(main(page).getByTestId("save-status")).toContainText("Saved · 1 of");
   await page.route("**/api/test-sitting**", (r) => r.abort());
   await number(page).fill("0.250");
+  // The questions come in an order of this student's own.
+  const n = (await paper(page).allInnerTexts()).findIndex((t) => t.includes("0.500 mol of NaCl")) + 1;
   await otherTab(page);
   await thisTab(page);
   await expect(page.getByTestId("locked-answers")).toHaveText("1 of 2", { timeout: 15_000 });
-  await expect(page.getByTestId("locked-unsaved")).toHaveText("Question 2 isn’t saved. We can’t reach the server. We’ll keep trying. Keep this page open.");
+  await expect(page.getByTestId("locked-unsaved")).toHaveText(`Question ${n} isn’t saved. We can’t reach the server. We’ll keep trying. Keep this page open.`);
   await look(page, "locked-unsaved");
   // Past the 10 seconds an answer on its way has: this one was given before they left.
   await page.waitForTimeout(12_000);
   await page.unrouteAll({ behavior: "ignoreErrors" });
   await expect(page.getByTestId("locked-answers")).toHaveText("2 of 2", { timeout: 15_000 });
   await expect(page.getByTestId("locked-unsaved")).toHaveCount(0);
-  const [{ n }] = await owner((s) => s.owner("select count(*)::int as n from public.assessment_answers an join public.assessment_attempts at on at.id = an.attempt_id where at.assignment_id = $1 and (choice_id is not null or typed_answer is not null)", [c.periodQuizId]));
-  expect(n).toBe(2);
+  const [{ saved }] = await owner((s) => s.owner("select count(*)::int as saved from public.assessment_answers an join public.assessment_attempts at on at.id = an.attempt_id where at.assignment_id = $1 and (choice_id is not null or typed_answer is not null)", [c.periodQuizId]));
+  expect(saved).toBe(2);
+  // The teacher sees which one came in late, beside it.
+  const tp = await liveView(browser, c);
+  const [{ id }] = await owner((s) => s.owner("select id from public.assessment_attempts where assignment_id = $1", [c.periodQuizId]));
+  await tp.goto(`/classes/${c.courseId}/tests/${c.quizId}/attempts/${id}`);
+  await expect(tp.getByTestId("late-answer")).toBeVisible();
+  await expect(tp.getByTestId("late-answer")).toHaveText("Came in late, after they left");
+  await look(tp, "late-answer");
+  await tp.context().close();
 });
 
 test("17. choosing a file covers the questions and is logged; another tab meanwhile locks at once", async ({ page }) => {
@@ -759,4 +769,102 @@ test("19. a reload whose code takes 7 seconds isn't leaving; the fourth quick re
   }
   await page.reload();
   await expect(locked(page)).toBeVisible();
+});
+
+/** The next pages load in a tab behind another. */
+const behind = (page: Page, on: boolean) => page.evaluate((o) => (o ? sessionStorage.setItem("behind", "1") : sessionStorage.removeItem("behind")), on);
+
+test("20. a reload in a tab behind: nothing opens until they look, and then it's too late; at the full screen step, another tab or 30 seconds locks", async ({ page }) => {
+  test.setTimeout(120_000);
+  const c = await start(page, "behind");
+  await page.addInitScript(() => {
+    if (sessionStorage.getItem("behind")) (window as unknown as { __hidden: boolean }).__hidden = true;
+  });
+  await behind(page, true);
+  await page.reload();
+  await page.waitForTimeout(7000);
+  await noQuestions(page);
+  await expect(main(page).getByTestId("enter-fullscreen")).toHaveCount(0);
+  await expect.poll(() => kinds(c)).toEqual(["left page_left"]);
+  await behind(page, false);
+  await thisTab(page);
+  await expect(locked(page)).toBeVisible();
+
+  const letNiaBack = () =>
+    owner(async (s) => {
+      const [{ t }] = await s.owner("select id as t from auth.users where email = $1", [c.teacherEmail]);
+      const [{ a }] = await s.owner("select id as a from public.assessment_attempts where assignment_id = $1", [c.periodQuizId]);
+      await (s as unknown as { as: (u: unknown, sql: string, params: unknown[]) => Promise<unknown> }).as(t, "select public.let_students_back_in($1::uuid[])", [[a]]);
+    });
+  const on = async () => {
+    await letNiaBack();
+    await page.getByTestId("continue-test").click();
+    await expect(paper(page).first()).toBeVisible();
+  };
+  await on();
+  await page.reload();
+  await expect(main(page).getByTestId("enter-fullscreen")).toBeVisible();
+  await otherTab(page);
+  await expect(locked(page)).toBeVisible();
+  await thisTab(page);
+  await on();
+  await page.reload();
+  await expect(page.getByTestId("fullscreen-limit")).toContainText("or your teacher will have to let you in.");
+  await look(page, "fullscreen-limit");
+  await expect(locked(page)).toBeVisible({ timeout: 40_000 });
+  await expect.poll(async () => (await kinds(c)).slice(-2)).toEqual(["left not_full_screen", "returned"]);
+});
+
+test("21. the page's code stopped and loaded again, or another window in front while it loads: no longer than 5 seconds", async ({ page, browser }) => {
+  await start(page, "stopped");
+  await page.route(/\.js(\?|$)/, async (r) => {
+    await new Promise((x) => setTimeout(x, 8000));
+    await r.continue().catch(() => {});
+  });
+  await page.reload({ waitUntil: "commit" });
+  await page.waitForTimeout(7000);
+  await page.unrouteAll({ behavior: "ignoreErrors" });
+  await page.reload();
+  await expect(locked(page)).toBeVisible();
+
+  const p = await (await browser.newContext()).newPage();
+  const d = await start(p, "infront");
+  await p.route(/\.js(\?|$)/, async (r) => {
+    await new Promise((x) => setTimeout(x, 7000));
+    await r.continue().catch(() => {});
+  });
+  await p.reload({ waitUntil: "commit" });
+  await p.waitForTimeout(1500);
+  await popUp(p, true);
+  await p.waitForTimeout(500);
+  await popUp(p, false);
+  await expect(locked(p)).toBeVisible({ timeout: 40_000 });
+  expect((await kinds(d))[0]).toBe("left page_left");
+  await p.context().close();
+});
+
+test("22. offline, with the computer's clock set back: an answer changed after the lock doesn't replace the saved one", async ({ page, browser }) => {
+  test.setTimeout(120_000);
+  const c = await start(page, "clock");
+  await choice(page, "mol/L").check();
+  await expect(main(page).getByTestId("save-status")).toContainText("Saved · 1 of");
+  await page.context().setOffline(true);
+  const other = await (await browser.newContext()).newPage();
+  await signIn(other, c.studentEmail);
+  await other.waitForTimeout(5500);
+  await other.goto(`/tests/${c.periodQuizId}`);
+  await expect(locked(other)).toBeVisible();
+  await page.waitForTimeout(11_000);
+  await page.evaluate(() => {
+    const now = Date.now.bind(Date);
+    Date.now = () => now() - 600_000;
+  });
+  await choice(page, "g/mL").check();
+  await number(page).fill("0.250");
+  await page.waitForTimeout(1000);
+  await page.context().setOffline(false);
+  await expect(locked(page)).toBeVisible({ timeout: 40_000 });
+  await expect(page.getByTestId("locked-unsaved")).toHaveText("Questions 1 and 2 aren’t saved. We’ll send them again when your teacher lets you back in. Keep this page open.");
+  await expect(page.getByTestId("locked-answers")).toHaveText("1 of 2");
+  await other.context().close();
 });

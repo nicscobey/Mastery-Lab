@@ -134,10 +134,11 @@ export async function getMyTest(periodTestId: string): Promise<MyTest | null> {
   return data ? toMyTest(data) : null;
 }
 
-/** An attempt's page is on its way to them: however slowly the rest of it loads, they're back as of now. */
-export async function pageAskedFor(attemptId: string): Promise<void> {
+/** An attempt's page is on its way to them. The id lets this page, and no other, take a little longer to load. */
+export async function pageAskedFor(attemptId: string): Promise<string | null> {
   const supabase = await createClient();
-  await supabase.rpc("assessment_page_asked", { p_attempt_id: attemptId });
+  const { data } = await supabase.rpc("assessment_page_asked", { p_attempt_id: attemptId });
+  return typeof data === "string" ? data : null;
 }
 
 /** The test's instructions for the start page (students may read a test in their period). */

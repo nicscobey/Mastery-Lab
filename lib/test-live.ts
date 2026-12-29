@@ -414,6 +414,8 @@ export function reasonWords(reason: string | null): string {
       return "switched to another account on the Mac";
     case "lock_ended":
       return "turned off the lock";
+    case "not_full_screen":
+      return "didn't go to full screen in time";
     default:
       return "left the page";
   }

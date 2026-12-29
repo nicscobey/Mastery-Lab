@@ -256,43 +256,45 @@ test('closed and opened again within 5 seconds: 3 times an attempt, in either or
   }
 });
 
-test('a page that loads slowly counts from when it was asked for: once, on screen, and not for long', async () => {
+test('a page that loads slowly counts from when it was asked for: only that page, and not for long', async () => {
   const x = await setup();
   const asked = (id) => call(x.a, 'assessment_page_asked($1)', [id]);
-  const slowly = (id, onScreen = true) => call(x.a, 'open_assessment_attempt($1, $2, $3)', [id, page(), onScreen]);
+  const slowly = (id, askedId) => call(x.a, 'open_assessment_attempt($1, $2, $3)', [id, page(), askedId]);
   const st = await start(x.a, x.aaId);
   await left(x.a, st.id, 'page_left');
   await later(st.id, 1);
-  await asked(st.id);
+  let mine = await asked(st.id);
+  assert.equal(await asked(st.id), null, 'only the first');
   await later(st.id, 9);
-  assert.equal((await slowly(st.id)).paper.length, 2, '10 seconds after it closed, asked for after 1');
+  assert.equal((await slowly(st.id, mine)).paper.length, 2, '10 seconds after it closed, asked for after 1');
   assert.deepEqual((await kinds(st.id)).slice(-2), ['left', 'reloaded']);
   assert.equal((await live(x.t, x.testId, x.a)).me.departures, 0);
   // Asked for just before the closing arrived.
-  await asked(st.id);
+  mine = await asked(st.id);
   await left(x.a, st.id, 'page_left');
   await later(st.id, 8);
-  assert.equal((await slowly(st.id)).paper.length, 2);
+  assert.equal((await slowly(st.id, mine)).paper.length, 2);
 
   const locks = async (ways) => {
     const y = await setup();
     const at = await start(y.a, y.aaId);
     const ask = () => call(y.a, 'assessment_page_asked($1)', [at.id]);
     await left(y.a, at.id, 'page_left');
-    await ways(at.id, ask);
-    const state = await call(y.a, 'open_assessment_attempt($1, $2, $3)', [at.id, page(), true]);
+    const id = await ways(at.id, ask);
+    const state = await call(y.a, 'open_assessment_attempt($1, $2, $3)', [at.id, page(), id ?? null]);
     assert.equal(state.paper, null);
-    return { y, at };
   };
-  await locks(async (id, ask) => { await later(id, 6); await ask(); }); // asked for too late
-  await locks(async (id, ask) => { await ask(); await later(id, 31); }); // took too long
-  await locks(async (id, ask) => { for (let n = 0; n < 9; n++) { await ask(); await later(id, 4); } }); // asked over and over
+  await locks(async (id, ask) => { await later(id, 6); return ask(); }); // asked for too late
+  await locks(async (id, ask) => { const mine = await ask(); await later(id, 16); return mine; }); // took too long
+  await locks(async (id, ask) => { const mine = await ask(); for (let n = 0; n < 5; n++) { await later(id, 4); await ask(); } return mine; }); // asked over and over
+  await locks(async (id, ask) => { await ask(); await later(id, 8); return ask(); }); // stopped, then loaded again: another page
+  await locks(async (id, ask) => { await ask(); await later(id, 8); return page(); }); // made up
   await locks(async (id) => { await later(id, 6); }); // never asked
-  // Something else was on screen meanwhile.
+  // It doesn't say it was asked for (something else was in front meanwhile).
   await left(x.a, st.id, 'page_left');
   await asked(st.id);
   await later(st.id, 8);
-  assert.equal((await slowly(st.id, false)).paper, null);
+  assert.equal((await slowly(st.id, null)).paper, null);
   // Only their own.
   const other = await start(x.b, x.aaId);
   await asked(other.id);
@@ -303,6 +305,11 @@ test('an answer held up by the connection is saved if it was given before they l
   const x = await setup();
   const st = await start(x.a, x.aaId);
   const [one, two] = st.paper.map((q) => q.question_id);
+  await s.begin();
+  await s.query('alter table public.assessment_attempts disable trigger assessment_attempts_update');
+  await s.query("update public.assessment_attempts set started_at = now() - interval '5 minutes' where id = $1", [st.id]);
+  await s.query('alter table public.assessment_attempts enable trigger assessment_attempts_update');
+  await s.commit();
   const saveAt = async (q, secondsAgo) => call(x.a, 'save_assessment_answer($1, $2, $3, false, now() - make_interval(secs => $4::double precision))', [st.id, q, await choice(q), secondsAgo]);
   await left(x.a, st.id, 'tab_hidden');
   await later(st.id, 60);
@@ -312,6 +319,13 @@ test('an answer held up by the connection is saved if it was given before they l
   assert.equal((await call(x.a, 'assessment_heartbeat($1)', [st.id])).answered, 1);
   const [{ detail }] = await s.owner("select detail from public.assessment_events where attempt_id = $1 and kind = 'answered'", [st.id]);
   assert.equal(detail.held_up, true);
+  // It fills an empty question; it never replaces what's saved, whatever time it says.
+  const other = (await s.owner('select id from public.question_choices where question_id = $1 and id <> $2', [one, await choice(one)]))[0].id;
+  const changed = await call(x.a, 'save_assessment_answer($1, $2, $3, false, now() - interval \'70 seconds\')', [st.id, one, other]);
+  assert.equal(changed.saved, false);
+  assert.equal((await s.owner('select choice_id from public.assessment_answers where attempt_id = $1 and question_id = $2', [st.id, one]))[0].choice_id, await choice(one));
+  // Nor from before it began.
+  assert.equal((await saveAt(two, 86400)).saved, false);
   // It opened nothing for the next one.
   await rejects(s.owner('insert into public.assessment_answers (attempt_id, student_id, question_id, choice_id, flagged, saved_at) values ($1, $2, $3, $4, false, now())',
     [st.id, x.a, two, await choice(two)]), '23514');

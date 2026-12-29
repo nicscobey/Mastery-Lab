@@ -181,8 +181,9 @@ they leave", on by default, also in a class's defaults.
 
 - **Locks at once:** another tab, the page closed or left, the attempt opened
   again on any device. Back within 5 seconds (a reload) isn't leaving, 3 times an
-  attempt; a page that was on screen all along counts from when it was asked for,
-  however slowly its code loads after that (up to 30 seconds);
+  attempt. A page kept in front while it loads may take up to 15 seconds more;
+  one hidden as it loads opens nothing until they look at it. The full screen step
+  after opening it again waits 30 seconds (60 in the Mac app), then locks;
   in the Mac app also another app, the Mac asleep, another user, its lock ended.
 - **One 5-second return per attempt:** something else takes the keyboard while
   the test is still on screen, or full screen closes. The questions are covered
@@ -196,7 +197,8 @@ they leave", on by default, also in a class's defaults.
   well: they go back to full screen, any number of times. Logged, not counted.
 - **Locked out** is its own state on the attempt (`locked_at`), not a pause. The
   database gives no questions and takes no answers, except ones given before the
-  lock (one the connection held up may arrive later; the log says so). The page removes the questions
+  lock. One the connection held up may still fill a question with no saved answer,
+  never replace one; the teacher sees "Came in late" beside it. The page removes the questions
   as it locks, shows the number of answers the server has, and names any it doesn't.
 - **The clock never stops.** At the deadline the saved answers are handed in.
   Add time (§6.5) gives time back.

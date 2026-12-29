@@ -48,6 +48,7 @@ alter table public.assessment_attempts
   add column app_left_ids  text[] not null default '{}',
   add column quick_returns smallint not null default 0,
   add column page_asked_at timestamptz,
+  add column page_asked_id uuid,
   add constraint assessment_attempts_locked check (
     (locked_at is null) = (locked_from is null) and (locked_at is null) = (locked_reason is null)
     and (locked_at is null or status = 'in_progress')
@@ -66,6 +67,7 @@ comment on column public.assessment_attempts.app_left_ids is 'Departures the Mac
 
 comment on column public.assessment_attempts.quick_returns is 'Times it was closed and opened again within 5 seconds, or reloaded (3 an attempt).';
 comment on column public.assessment_attempts.page_asked_at is 'When a page showing this attempt was first asked for since the last one closed.';
+comment on column public.assessment_attempts.page_asked_id is 'Goes with that page: only it may take longer to load.';
 
 create index assessment_attempts_locked_idx on public.assessment_attempts (assignment_id) where locked_at is not null;
 
@@ -290,11 +292,11 @@ $$;
 
 /*
  * Whether the page opening the attempt now is the one that just closed it,
- * back within 5 seconds: the last thing that happened is the closing. A page
- * on screen since it began loading (p_on_screen) counts from when it was asked
- * for, however slowly its code loads after that (up to 30 seconds).
+ * back within 5 seconds: the last thing that happened is the closing. The page
+ * that was asked for first after that (p_asked: what assessment_page_asked gave
+ * it) counts from then, while its code loads (up to 15 seconds).
  */
-create function private.back_at_once(p_at public.assessment_attempts, p_on_screen boolean)
+create function private.back_at_once(p_at public.assessment_attempts, p_asked uuid)
 returns boolean
 language sql
 stable
@@ -303,9 +305,9 @@ as $$
   select coalesce((
     select l.kind = 'left' and l.detail ->> 'reason' = 'page_left'
            and (l.occurred_at >= now() - interval '5 seconds'
-                or (p_on_screen
+                or (p_asked = p_at.page_asked_id
                     and p_at.page_asked_at between l.occurred_at - interval '2 seconds' and l.occurred_at + interval '5 seconds'
-                    and p_at.page_asked_at >= now() - interval '30 seconds'))
+                    and p_at.page_asked_at >= now() - interval '15 seconds'))
       from public.assessment_events l
      where l.attempt_id = p_at.id and l.kind in ('left', 'returned', 'resumed', 'reloaded')
      order by l.id desc limit 1), false);
@@ -317,7 +319,7 @@ $$;
  * page has opened it again, which locks it, unless it's back within 5 seconds
  * (a reload; 3 times an attempt) or the teacher has just let them back in.
  */
-create function private.open_attempt(p_attempt_id uuid, p_page uuid, p_on_screen boolean default false)
+create function private.open_attempt(p_attempt_id uuid, p_page uuid, p_asked uuid default null)
 returns jsonb
 language plpgsql
 set search_path = ''
@@ -341,7 +343,7 @@ begin
 
   perform private.settle_slip(v_at.id, true);
   select * into v_at from public.assessment_attempts at where at.id = p_attempt_id;
-  v_reload := private.back_at_once(v_at, p_on_screen) and (v_at.quick_returns < 3 or not private.locks_on_leave(v_at.id));
+  v_reload := private.back_at_once(v_at, p_asked) and (v_at.quick_returns < 3 or not private.locks_on_leave(v_at.id));
   if v_reload and (v_at.locked_at is null or v_at.locked_reason = 'page_left') then
     update public.assessment_attempts at
        set locked_at = null, locked_from = null, locked_reason = null, back_at = null, may_open = false, open_page = p_page,
@@ -374,12 +376,12 @@ $$;
 
 revoke all on function private.locks_on_leave(uuid), private.question_locked_out(uuid),
   private.log_leaving(public.assessment_attempts, text, timestamptz, jsonb), private.lock_out(uuid, text, timestamptz, boolean),
-  private.settle_slip(uuid, boolean), private.record_leaving(uuid, text, timestamptz, jsonb), private.open_attempt(uuid, uuid, boolean),
-  private.back_at_once(public.assessment_attempts, boolean)
+  private.settle_slip(uuid, boolean), private.record_leaving(uuid, text, timestamptz, jsonb), private.open_attempt(uuid, uuid, uuid),
+  private.back_at_once(public.assessment_attempts, uuid)
   from public, anon, authenticated;
 
 /* The student's page opens their attempt in progress. It never starts one. */
-create function public.open_assessment_attempt(p_attempt_id uuid, p_page uuid, p_on_screen boolean default false)
+create function public.open_assessment_attempt(p_attempt_id uuid, p_page uuid, p_asked uuid default null)
 returns jsonb
 language plpgsql
 security definer
@@ -395,34 +397,38 @@ begin
   end if;
   perform pg_advisory_xact_lock(hashtextextended('assessment_attempt:' || v_at.assignment_id || ':' || v_uid, 0));
   perform private.close_expired_assessment_attempts(v_at.assignment_id);
-  return private.open_attempt(v_at.id, p_page, coalesce(p_on_screen, false));
+  return private.open_attempt(v_at.id, p_page, p_asked);
 end;
 $$;
-revoke all on function public.open_assessment_attempt(uuid, uuid, boolean) from public, anon;
-grant execute on function public.open_assessment_attempt(uuid, uuid, boolean) to authenticated;
+revoke all on function public.open_assessment_attempt(uuid, uuid, uuid) from public, anon;
+grant execute on function public.open_assessment_attempt(uuid, uuid, uuid) to authenticated;
 
 /*
  * The student's page has been asked for (its code may still take a while to
  * load, on a slow connection). Only the first since the last page closed
- * counts, so asking over and over holds nothing open.
+ * counts, so asking over and over holds nothing open. Gives that page its id;
+ * null for any later one.
  */
 create function public.assessment_page_asked(p_attempt_id uuid)
-returns void
+returns uuid
 language plpgsql
 security definer
 set search_path = ''
 as $$
 declare
   v_uid uuid := private.require_role('student');
+  v_id  uuid;
 begin
   update public.assessment_attempts at
-     set page_asked_at = now()
+     set page_asked_at = now(), page_asked_id = gen_random_uuid()
    where at.id = p_attempt_id and at.student_id = v_uid and at.status = 'in_progress'
      and not exists (select 1 from public.assessment_events l
                       where l.id = (select max(x.id) from public.assessment_events x
                                      where x.attempt_id = at.id and x.kind in ('left', 'returned', 'resumed', 'reloaded', 'let_in'))
                         and l.kind = 'left' and l.detail ->> 'reason' = 'page_left'
-                        and at.page_asked_at >= l.occurred_at - interval '2 seconds');
+                        and at.page_asked_at >= l.occurred_at - interval '2 seconds')
+  returning at.page_asked_id into v_id;
+  return v_id;
 end;
 $$;
 revoke all on function public.assessment_page_asked(uuid) from public, anon;
@@ -507,10 +513,14 @@ select pg_temp.change('private.can_read_question_passage', 'and not private.ques
                       'and not private.questions_put_away(at.assignment_id) and not private.question_locked_out(p_question_id)');
 
 -- An answer given just before leaving may still be on its way: 10 seconds, as at the deadline.
--- One held up for longer is still saved if it was given before the lock, and the log says it came late.
+-- One held up for longer may only fill a question with no answer saved, never replace one. It's marked
+-- as late in the log, and the teacher sees that beside the answer.
 select pg_temp.change('private.save_assessment_row', '  if v_at.status = ''in_progress'' and now() > v_at.deadline_at',
 '  if v_at.status = ''in_progress'' and v_at.locked_at < now() - interval ''10 seconds'' and now() <= v_at.deadline_at + interval ''10 seconds''
-     and (p_client_at is null or p_client_at > v_at.locked_at) then
+     and (p_client_at is null or p_client_at > v_at.locked_at or p_client_at < v_at.started_at
+          or exists (select 1 from public.assessment_answers an where an.attempt_id = v_at.id and an.question_id = p_question_id
+                      and (an.choice_id is not null or an.typed_answer is not null or an.choice_ids is not null
+                           or an.blank_answers is not null or an.given is not null))) then
     return jsonb_build_object(''saved'', false, ''server_now'', now(), ''deadline_at'', v_at.deadline_at, ''status'', v_at.status,
                               ''locked_at'', v_at.locked_at);
   end if;

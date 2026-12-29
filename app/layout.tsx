@@ -3,6 +3,7 @@ import { Geist, Geist_Mono } from "next/font/google";
 import localFont from "next/font/local";
 import { Suspense } from "react";
 import { ConfirmHost } from "@/app/ui/confirm";
+import { EarlyAway } from "@/app/ui/early-away";
 import { EarlyTyping } from "@/app/ui/early-typing";
 import { MenuCloser } from "@/app/ui/menu";
 import { UnlockMacElsewhere } from "@/app/ui/test-lock";
@@ -52,6 +53,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       <body className="min-h-full bg-white font-sans text-slate-900">
         <ShowsSooner />
         <EarlyTyping />
+        <EarlyAway />
         {children}
         <ConfirmHost />
         <MenuCloser />
