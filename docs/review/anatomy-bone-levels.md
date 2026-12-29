@@ -59,7 +59,9 @@ select private.is_bone_list('{"list": "standard", "add": [], "drop": []}') as ye
   as before for 60 made-up attempts at each lab.
 - Database tests for these labs, copying a class and lab attempts: all pass, run as the student and the teacher.
 - Six whole runs in the demo, one for each mix of list, lab and body tried: no errors.
-- **Not run yet:** the app's own browser tests, and the full cloud checks (not pushed).
+- Browser tests on the MacBook Pro (Chromium): all 46 tests of the lab files (spec 39) pass,
+  with a new one for a class on Essentials whose list changes halfway.
+- **Not run yet:** the full suite (not pushed).
 
 ## Hand test
 

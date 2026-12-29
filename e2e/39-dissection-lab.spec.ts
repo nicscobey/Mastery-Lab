@@ -200,6 +200,59 @@ test.describe("the bones, as a student", () => {
     await expect(page.getByTestId("lab-report")).toContainText("Bones");
     await expect(page.locator("body")).not.toContainText(/master/i);
   });
+
+  // The other tests here use the list a class starts with.
+  let changed: string | null = null;
+  test.afterEach(() => {
+    if (changed) script("bone-list.mjs", changed);
+    changed = null;
+  });
+  test("a class on Essentials: only its bones, even when the class's list changes halfway", async ({ page }) => {
+    test.setTimeout(420_000);
+    const region = regionOn("male", "skull-bones", { ...STANDARD, list: "essentials" });
+    const id = script("assign-lab.mjs", "dissection-skull-bones", seed.chem.periods[0].id);
+    const run = `/labs/dissection-skull-bones/lab?mode=guided&assignment=${id}`;
+    changed = id;
+    script("bone-list.mjs", id, "essentials");
+    await page.goto(run);
+    await enter(page, "guided");
+    await hearSalty(page);
+    await use(page, /^Go in: the skull/);
+    await expect(page.getByTestId("objective-tracker")).toContainText("Pick up a bone (0 of 7 so far)");
+    await expect(page.getByTestId("bones-card")).toBeVisible({ timeout: 60_000 });
+    // The vomer is on Extended, and the sphenoid on Standard.
+    await expect(page.getByTestId("bones-card")).not.toContainText(/Vomer|Sphenoid/);
+    await lab3d(page).focus();
+    await page.keyboard.press("n");
+    await expect(page.getByTestId("bone-card")).toHaveAttribute("data-bone", region.set![0].id);
+    const first = region.set![0].check!.choices[0];
+    await page.getByTestId("quick-check").getByRole("button", { name: first, exact: true }).click();
+    await expect(page.getByTestId("quick-check")).toContainText(`✓ ${first}`);
+    await lab3d(page).focus();
+    await page.keyboard.press("m");
+    await expect(page.getByTestId("save-status")).toContainText("All changes saved", { timeout: 30_000 });
+
+    // The class moves to Extended: work that's started keeps its own list.
+    script("bone-list.mjs", id, "extended");
+    await page.goto(run);
+    await page.getByTestId("enter-lab").click();
+    await expect(page.getByTestId("lab-start")).toBeEnabled({ timeout: 120_000 });
+    await page.getByTestId("lab-start").click();
+    await expect(lab3d(page)).toHaveAttribute("aria-label", /1 of 7 bones picked up/, { timeout: 60_000 });
+    await pickUpAll(page, region, 1);
+    await page.getByTestId("bone-card").getByRole("button", { name: /Put it back/ }).click();
+    await page.getByTestId("practical-start").click();
+    const stations = drawPractical(region, script("lab-attempt-id.mjs", id));
+    expect(stations).toHaveLength(9);
+    for (const [i, s] of stations.entries()) {
+      await expect(page.getByTestId("station")).toHaveAttribute("data-station", String(i + 1));
+      await answer(page, region, s);
+      await page.getByTestId("station-next").click();
+    }
+    await page.getByTestId("hand-in-open").click();
+    await page.getByTestId("hand-in-yes").click();
+    await expect(page.getByTestId("report-total")).toHaveText("100 / 100", { timeout: 30_000 });
+  });
 });
 
 test.describe("as a teacher's preview", () => {
