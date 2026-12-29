@@ -395,6 +395,7 @@ test("7. one press gives every period the answer key; hidden notes ask first, an
 });
 
 test("7b. by period: Period 3 waits for all of it, on every page, until it's given", async ({ page }) => {
+  test.setTimeout(90_000); // five people sign in
   await signIn(page, f.teacherEmail);
   await openUnit(page);
   await row(page).getByLabel(`More for ${TITLE}`).click();
