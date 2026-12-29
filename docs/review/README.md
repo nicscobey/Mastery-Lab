@@ -28,6 +28,13 @@ Each has a recommended answer in the place named.
 10. ~~Density lab, percent error~~ **Answered Dec 25: yes, under 1 %.**
     Built on `claude/project-thread-lnge41` (below).
 
+# Three small fixes from the check of release 7 (Dec 28, 2026): not live
+
+Branch `claude/live-site-fixes-11`, on main `21cb0848`. Review and hand test:
+`docs/review/live-site-fixes-11.md`. No migration.
+
+- Labs and lessons show in Recent; "Save and go back" after a proof goes back; Undo clears Recent.
+
 # The dissection table: muscles and bones (Dec 28, 2026): not live
 
 Branch `claude/project-thread-6dtsej`, on `claude/next-release` (4f08e528). Review and hand test:

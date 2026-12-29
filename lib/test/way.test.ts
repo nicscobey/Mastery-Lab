@@ -2,7 +2,7 @@
 // menu item, browser tab names and Recent.
 import assert from "node:assert/strict";
 import test from "node:test";
-import { arrive, isFullScreen, kindOf, menuUnder, nameOf, recentLine, stopName, tabTitle, tabUnder, withRecent, worthListing, type Recent, type Stop } from "../way";
+import { arrive, isFullScreen, kindOf, menuUnder, nameOf, recentLine, stopName, tabTitle, tabUnder, withoutPages, withRecent, worthListing, type Recent, type Stop } from "../way";
 
 const hrefs = (way: Stop[]) => way.map((s) => s.href);
 const go = (...steps: [string, Parameters<typeof arrive>[2]][]) => steps.reduce<Stop[]>((way, [href, how]) => arrive(way, href, how), []);
@@ -95,11 +95,16 @@ test("the menu item a page belongs under", () => {
 test("Recent", () => {
   assert.equal(kindOf("/classes/c/students/s"), "Student");
   assert.equal(kindOf("/classes/c/grades"), null);
-  for (const path of ["/classes/c/students/s", "/classes/c/grades", "/tests/t", "/library/gas-laws", "/family/s/classes/c"]) assert.ok(worthListing(path), path);
-  for (const path of ["/", "/classes", "/classes/c", "/library", "/profile", "/needs-attention", "/classes/c/practice/new", "/classes/c/skills/k/edit", "/attempts/a", "/tests/t/practice", "/family/s", "/family/s/classes"])
+  assert.equal(kindOf("/labs/titration"), "Lab");
+  assert.equal(kindOf("/labs/lesson-mole-ratios"), "Lesson");
+  assert.equal(kindOf("/labs/titration/attempts/a"), "Report");
+  for (const path of ["/classes/c/students/s", "/classes/c/grades", "/tests/t", "/labs/titration", "/labs/lesson-mole-ratios", "/library/gas-laws", "/family/s/classes/c"]) assert.ok(worthListing(path), path);
+  for (const path of ["/", "/classes", "/classes/c", "/library", "/profile", "/needs-attention", "/classes/c/practice/new", "/classes/c/skills/k/edit", "/attempts/a", "/tests/t/practice", "/labs", "/labs/titration/lab", "/family/s", "/family/s/classes"])
     assert.ok(!worthListing(path), path);
   const page = (href: string): Recent => ({ href, name: href, kind: null, className: null });
   const list = ["/1", "/2", "/3", "/2?unit=u", "/4", "/5", "/6", "/7", "/8", "/9", "/10"].reduce<Recent[]>((l, h) => withRecent(l, page(h)), []);
   assert.deepEqual(list.map((r) => r.href), ["/10", "/9", "/8", "/7", "/6", "/5", "/4", "/2?unit=u", "/3"]);
+  const left = withoutPages(["/classes/c/tests/t?tab=questions", "/classes/c/tests/t/periods/p", "/classes/c/tests/t2", "/classes/c/units"].map(page), ["/classes/c/tests/t"]);
+  assert.deepEqual(left.map((r) => r.href), ["/classes/c/tests/t2", "/classes/c/units"]);
   assert.equal(recentLine({ href: "/x", name: "Lena Ortiz", kind: "Student", className: "Chemistry" }), "Student, Chemistry");
 });

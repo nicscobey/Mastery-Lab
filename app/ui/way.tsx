@@ -1,10 +1,10 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
-import { useEffect, useLayoutEffect, useSyncExternalStore } from "react";
+import { usePathname, useRouter } from "next/navigation";
+import { useCallback, useEffect, useLayoutEffect, useSyncExternalStore } from "react";
 import { parseCookies, signedInAs } from "@/lib/student-view";
-import { arrive, kindOf, nameOf, pathOf, stopName, tabTitle, withRecent, worthListing, type How, type Recent, type Stop } from "@/lib/way";
+import { arrive, kindOf, nameOf, pathOf, stopName, tabTitle, withRecent, withoutPages, worthListing, type How, type Recent, type Stop } from "@/lib/way";
 
 // Finding your way (docs/wayfinding-design.md). One piece on every signed-in
 // page notes how someone got there and what the page calls itself, so the way
@@ -259,6 +259,14 @@ export function followLink() {
   pressed = { how: "link", path: null, at: Date.now() };
 }
 
+/** Work just taken back (Undo) leaves Recent, in every browser tab. */
+export function forgetPages(gone: string[]) {
+  if (!keepsRecent || !held.person || signedIn() !== held.person) return;
+  const recent = withoutPages(read<Recent[]>(browser, RECENT + held.person) ?? held.recent, gone);
+  set({ recent });
+  write(browser, RECENT + held.person, recent);
+}
+
 /** The page someone came from, once it has said its name. */
 function useCameFrom(): (Stop & { say: string }) | null {
   const { way } = useHeld();
@@ -294,6 +302,18 @@ export function WayBack({ href, label, className = "", testId }: { href?: string
       <span className="truncate">← {from ? from.say : label}</span>
     </Link>
   );
+}
+
+/** For a button that finishes and goes back: where `WayBack` goes, or else `href`. */
+export function useGoBack(href: string): () => void {
+  const router = useRouter();
+  const from = useCameFrom();
+  const to = from?.href ?? href;
+  const y = from?.y ?? 0;
+  return useCallback(() => {
+    goTo = { path: pathOf(to), y };
+    router.push(to, { scroll: y === 0 });
+  }, [router, to, y]);
 }
 
 /** From a page that isn't under the tab its address says: work in no unit is on Materials. */

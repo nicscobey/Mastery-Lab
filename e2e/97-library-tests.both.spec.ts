@@ -78,8 +78,16 @@ test("2. added as a draft: hidden, its unit says there are questions to check, a
   if (!(await row.getByRole("checkbox").isChecked())) await row.getByRole("checkbox").check();
   await see("library-add-go").click();
   await expect(see("toast")).toContainText(`Added “${TEST}” to Unit 5: Chemical Reactions in ${c.courseName}. Students can’t see it yet.`);
+  // Opened in another tab, then taken back: it leaves Recent there too.
+  const inRecent = () => page.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith("stemwise-recent:")).flatMap((k) => (JSON.parse(localStorage.getItem(k)!) as { href: string }[]).map((r) => r.href)));
+  const made = (await see("toast").getByRole("link", { name: "See it" }).getAttribute("href"))!;
+  const other = await page.context().newPage();
+  await other.goto(made);
+  await expect.poll(inRecent).toContain(made);
   await see("toast").getByRole("button", { name: "Undo" }).click();
   await expect(see("toast")).toContainText("Undone.");
+  expect(await inRecent()).not.toContain(made);
+  await other.close();
   await see("library-add").click();
   if (!(await row.getByRole("checkbox").isChecked())) await row.getByRole("checkbox").check();
   await see("library-add-go").click();

@@ -6,6 +6,7 @@ import { PopUp } from "@/app/ui/pop-up";
 import { NOT_REACHED, reach } from "@/app/ui/reach";
 import { useToast } from "@/app/ui/toast";
 import { useTransition } from "@/app/ui/use-transition";
+import { forgetPages } from "@/app/ui/way";
 import { useInBrowser } from "@/app/ui/local-time";
 import type { LibraryItem } from "@/lib/library/kinds";
 import { firstTicked, guessUnit, type LibraryClass } from "@/lib/library/place";
@@ -17,6 +18,14 @@ const NONE = "none";
 const NEW = "new";
 
 const seeIt = (a: Added) => (a.activityId ? labActivityPath(a.courseId, a.activityId) : a.notes ? notesPath(a.courseId, a.notes.id) : a.practice ? practicePath(a.courseId, a.practice.id) : testPath(a.courseId, (a.check ?? a.test)!.id));
+
+/** Every page it made. */
+const pagesOf = (a: Added) => [
+  ...(a.activityId ? [labActivityPath(a.courseId, a.activityId)] : []),
+  ...(a.notes ? [notesPath(a.courseId, a.notes.id)] : []),
+  ...(a.practice ? [practicePath(a.courseId, a.practice.id)] : []),
+  ...[a.check, a.test].flatMap((t) => (t ? [testPath(a.courseId, t.id)] : [])),
+];
 
 /** What goes with a lesson, and what's said of it. Practice starts ticked. Notes and a check don't: not every class wants them. */
 const EXTRAS: Record<Bring, { ticked: boolean; box: string; about: string; short: string }> = {
@@ -52,8 +61,11 @@ function useAdd(item: LibraryItem, classes: LibraryClass[]) {
         link: only ? { href: seeIt(added[0]), label: "See it" } : undefined,
         // Lost on the way: it may have been undone. Asking again is safe, and brings the page up to date.
         undo: async () => {
-          const r = await reach(undoFromLibrary(added));
-          return r.error === NOT_REACHED ? reach(undoFromLibrary(added)) : r;
+          let r = await reach(undoFromLibrary(added));
+          if (r.error === NOT_REACHED) r = await reach(undoFromLibrary(added));
+          // A draft that was there already stays.
+          if (!r.error) forgetPages(added.filter((a) => !places.some((p) => p.courseId === a.courseId && p.into)).flatMap(pagesOf));
+          return r;
         },
       });
     }

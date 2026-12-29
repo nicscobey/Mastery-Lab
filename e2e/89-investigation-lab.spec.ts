@@ -85,6 +85,13 @@ test.describe("the student", () => {
 
     await page.goto("/my-work");
     await expect(labRow(page).getByRole("link", { name: `Resume: ${LAB}` })).toBeVisible();
+    // Its own page is in Recent; the lab under way isn't.
+    await closeTour(page);
+    await page.getByRole("navigation", { name: "Main" }).getByRole("button", { name: "Recent" }).click();
+    const recent = page.getByTestId("recent-page").filter({ visible: true, hasText: LAB });
+    await expect(recent).toHaveText([/^The unlabeled jar\s*Lab, /]);
+    await recent.click();
+    await expect(page.getByTestId("lab-assignment-banner")).toBeVisible();
   });
 
   test("finishes, hands it in, and it waits for the teacher", async ({ page }) => {
@@ -135,7 +142,9 @@ test.describe("the teacher", () => {
     await closeTour(page);
     const item = page.getByTestId("to-grade-item").filter({ hasText: LAB }).first();
     await expect(item).toBeVisible();
-    await item.getByRole("link", { name: /^Read/ }).click();
+    const read = item.getByRole("link", { name: /^Read/ });
+    labPage = `${(await read.getAttribute("href"))!.split("/proofs")[0]}?period=${p3.id}`;
+    await read.click();
 
     // The page before stays in the background after moving on, so only what shows counts.
     const show = (id: string) => page.getByTestId(id).filter({ visible: true });
@@ -155,8 +164,13 @@ test.describe("the teacher", () => {
     await expect(reading.getByTestId("points-2")).not.toBeChecked();
     await reading.getByText("2", { exact: true }).first().click();
     await show("save-next").click();
-    await expect(page).toHaveURL(/\/classes\/[^/]+\/labs\//);
-    labPage = page.url();
+    // Back the way they came, not on to the lab's page.
+    await expect(page).toHaveURL(/\/needs-grading$/);
+    await expect(page.getByRole("heading", { level: 1 }).filter({ visible: true })).toHaveText("Needs grading");
+    await expect(show("way-back")).toHaveText("← Home");
+    await expect(show("to-grade-item").filter({ hasText: LAB })).toHaveCount(0);
+
+    await page.goto(labPage);
     await expect(show("lab-result-row").filter({ hasText: students.lena.name })).toContainText("100%");
 
     await page.goto(`/classes/${chem.id}/grades?period=${p3.id}&unit=all`);

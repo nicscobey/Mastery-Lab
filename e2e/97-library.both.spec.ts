@@ -447,9 +447,14 @@ test("5f. notes: read them first, then they're the teacher's own, hidden, and Un
   await expect(other.getByRole("heading", { level: 1 }).filter({ visible: true })).toHaveText(NOTES);
   await expect(other.locator("main").filter({ visible: true })).toContainText("slide 15");
   await shot("library-notes-in-class", other);
+  // Taken back, its page leaves Recent too.
+  const made = new URL(other.url()).pathname;
+  const inRecent = () => page.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith("stemwise-recent:")).flatMap((k) => (JSON.parse(localStorage.getItem(k)!) as { href: string }[]).map((r) => r.href)));
+  await expect.poll(inRecent).toContain(made);
   await other.close();
   await toast().getByRole("button", { name: "Undo" }).click();
   await expect(toast()).toContainText("Undone.");
+  expect(await inRecent()).not.toContain(made);
   await page.goto("/library/notes-balancing-equations");
   await expect(see(page, "library-in-classes")).toHaveCount(0);
 });
