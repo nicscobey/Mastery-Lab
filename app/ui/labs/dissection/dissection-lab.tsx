@@ -23,6 +23,8 @@ import { clampOrbit, type Orbit } from "../shell/camera-rig";
 import { createGuideStore } from "../shell/guide/guide-store";
 import { HandInDialog } from "../shell/hand-in";
 import { emptyHands, hands } from "../shell/hologram/hands";
+import { setSkin } from "./tissue";
+import { askedTone, drawTone } from "@/lib/labs/dissection/skin";
 import { PROJECTOR } from "../shell/hologram/places";
 import { HOLO_CSS } from "../shell/hologram/screen";
 import { HologramTable } from "../shell/hologram/table";
@@ -133,6 +135,14 @@ export default function DissectionLab({ labId, title, access, list: ofClass }: {
   const [reportOpen, setReportOpen] = useState(false);
 
   // ---------------------------------------------------------------- what's on the table
+  // One of six skins, each as likely, for as long as the lab is open: also on the other body and in every region.
+  // Drawn each time the lab is shown, not kept in state, which can outlive a visit. Only tests and a Preview can ask for one, and see which it is.
+  const askedSkin = access.devTools ? askedTone(params.get("tone")) : null;
+  useLayoutEffect(() => {
+    const tone = askedSkin ?? drawTone();
+    setSkin(tone);
+    if (access.devTools) (window as { __labSkin?: number }).__labSkin = tone + 1;
+  }, [askedSkin, access.devTools]);
   const [regionId, setRegionId] = useState(own);
   // The body that's chosen, and the one on the table: it changes once the chosen one has loaded.
   const [sex, setSex] = useState<Sex>("male");
