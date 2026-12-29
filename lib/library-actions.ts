@@ -4,6 +4,8 @@ import { revalidatePath } from "next/cache";
 import { requireTeacher } from "@/lib/auth";
 import { isUuid } from "@/lib/classes";
 import { RELOAD, TRY_AGAIN, explain } from "@/lib/db-errors";
+import { pickFirstList } from "@/lib/labs/dissection/class-list";
+import { usesBoneList } from "@/lib/labs/dissection/labs";
 import { getLibraryItem } from "@/lib/library/items";
 import { createClient } from "@/lib/supabase/server";
 
@@ -13,7 +15,7 @@ import { createClient } from "@/lib/supabase/server";
 // that's in it) is the database's; these check the input's shape and turn
 // errors into sentences.
 
-export type Place = { courseId: string; /** Null: No unit. */ unitId: string | null; /** Makes this unit first, and puts it there. */ newUnit?: string; /** A library test's questions go in this draft of the teacher's own. */ into?: string };
+export type Place = { courseId: string; /** Null: No unit. */ unitId: string | null; /** Makes this unit first, and puts it there. */ newUnit?: string; /** A library test's questions go in this draft of the teacher's own. */ into?: string; /** A bone lab in a class with no bone list yet: this becomes the class's (lib/labs/dissection/bones.ts). */ boneList?: unknown };
 type Extra = { activityId: string; id: string };
 /** What a lesson can bring with it. */
 export type Bring = "notes" | "practice" | "check";
@@ -65,6 +67,14 @@ export async function addFromLibrary(itemId: string, places: Place[], bring: Bri
       continue;
     }
     has.add(p.courseId);
+    // Saved before the lab is there, so nobody starts it with another list.
+    if (p.boneList !== undefined && usesBoneList(itemId)) {
+      const picked = await pickFirstList(p.courseId, p.boneList);
+      if (picked.error) {
+        problem(picked.error);
+        continue;
+      }
+    }
     let unitId = p.unitId;
     let madeUnitId: string | null = null;
     if (p.newUnit !== undefined) {

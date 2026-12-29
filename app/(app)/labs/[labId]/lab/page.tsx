@@ -11,6 +11,7 @@ import { TitrationLoader } from "@/app/ui/labs/titration/titration-loader";
 import { labAccess, type LabAccess } from "@/lib/labs/access";
 import { requireUser } from "@/lib/auth";
 import { isAssigned, isOwnAttempt } from "@/lib/labs/assigned";
+import { bonesFor } from "@/lib/labs/dissection/class-list";
 import { isDissection } from "@/lib/labs/dissection/labs";
 import { isFirstVersion } from "@/lib/labs/first-versions";
 import { getLesson } from "@/lib/lessons/catalog";
@@ -57,7 +58,7 @@ export default function LabRunPage({ params, searchParams }: PageProps<"/labs/[l
                 <PageTop className="mb-4 py-3">
                   <h1 className="page-title">{lab.name}</h1>
                 </PageTop>
-                <DissectionLoader labId={labId} title={lab.name} access={access} />
+                <DissectionLoader labId={labId} title={lab.name} access={access} list={await bonesFor(labId, access.saves && typeof query.assignment === "string" ? query.assignment : null, access.preview && typeof query.class === "string" ? query.class : null)} />
               </>
             );
           }

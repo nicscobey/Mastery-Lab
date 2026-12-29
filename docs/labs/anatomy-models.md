@@ -80,7 +80,8 @@ under it goes first. Reproductive anatomy stays off until a teacher turns it on
 
 The arm bones for the bones lab are packed by `demo/anatomy/bones.mjs` from
 BodyParts3D. The small ones are smoothed, because their scans are coarse. Each
-key part is marked by hand on the scan, then moved with its bone.
+key part is marked by hand on the scan, then moved with its bone. The wrist bones
+get their names by comparing how far apart they lie with the named scans.
 
 The hip, leg and foot are packed by `demo/anatomy/leg-bones.mjs` the same way.
 His bones lie as scanned. Her hip bone is her own (Human Reference Atlas), marked
@@ -98,8 +99,8 @@ drawn.
 The skull is packed by `demo/anatomy/skull-bones.mjs`, with the teeth on the jaws.
 All of it is the male model; hers is fitted to her head (`HEAD` in `fit.ts`),
 in one piece so no bone changes shape beside another. The seams are where the scans
-of two bones meet. The palatine, lacrimal and vomer bones and the inferior nasal
-conchae were scanned too, and are left out for now.
+of two bones meet. The palatine, lacrimal and vomer bones, the inferior nasal
+conchae and the hyoid come from the same scans.
 
 
 The muscle facts were checked against Texas Tech El Paso's anatomy tables

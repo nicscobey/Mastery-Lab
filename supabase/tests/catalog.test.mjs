@@ -216,6 +216,8 @@ const RPCS = [
   'make_observer_invitations', 'make_observer_sign_in_link', 'observer_invitation_info', 'observer_new_scores', 'observer_sign_in_link_name', 'observer_work',
   'office_observers', 'office_staff_list', 'office_students', 'prove_my_email', 'remake_observer_invitation', 'remove_office_staff',
   'save_school_office', 'school_office_contact', 'set_invited_student', 'set_observer_student', 'student_observers', 'use_observer_sign_in_link',
+  // A class's bone list for the bone labs (docs/labs/dissection-lab.md).
+  'class_bone_list', 'lab_bone_list', 'save_bone_list',
   // Admin › People (docs/admin-pages-design.md). check_sign_in runs before every request.
   'admin_people', 'admin_person', 'admin_set_sign_in', 'admin_sign_out_everywhere', 'admin_rename_person', 'admin_change_email', 'admin_set_admin',
   'check_sign_in',
@@ -404,7 +406,7 @@ test('anon and service_role: no table, column, sequence or private-schema access
   }
 });
 
-test('authenticated can execute exactly the 605 RPCs, 71 RLS helpers and 19 view helpers; no function is executable by PUBLIC', async () => {
+test('authenticated can execute exactly the 608 RPCs, 71 RLS helpers and 19 view helpers; no function is executable by PUBLIC', async () => {
   const rows = await s.query(`select n.nspname, p.proname from pg_proc p join pg_namespace n on n.oid = p.pronamespace
     where n.nspname in ('public', 'private') and has_function_privilege('authenticated', p.oid, 'EXECUTE')
     order by 1, 2`);

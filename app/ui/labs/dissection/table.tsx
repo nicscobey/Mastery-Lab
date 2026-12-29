@@ -375,7 +375,7 @@ export function Dissect({ model, at, region, look, zoomed, open, onOpen, work, o
           onPointerDown={(e) => { if (zoomed && e.button !== 1) { e.stopPropagation(); lookByHand(e.nativeEvent); } }}
           onPointerMove={point} onPointerOut={unpoint} onClick={click}
         >
-          {region.bones.filter((k) => !(layers && region.hidden?.includes(k))).filter((k) => !held_ || k === held_).map((k) => <mesh key={k} geometry={geo(k)} material={mat("bone", k)} userData={{ id: k, pick: look.view === "skeleton" ? k : undefined }} />)}
+          {region.bones.filter((k) => !(layers && region.hidden?.includes(k))).filter((k) => !held_ || k === held_).map((k) => <mesh key={k} geometry={geo(k)} material={mat("bone", k)} userData={{ id: k, pick: look.view === "skeleton" && region.set!.some((b) => b.id === k) ? k : undefined }} />)}
           {look.view === "bone" && region.set!.find((b) => b.id === look.bone)!.parts.filter((p) => look.parts || p.id === look.lit).map(({ id }) => <mesh key={id} geometry={geo(id)} material={mat("place", id)} userData={{ id, pick: look.parts ? id : undefined }} />)}
           {layers && region.under.map((k) => <mesh key={k} geometry={geo(k)} material={made.under.get(k)} userData={{ id: k }} />)}
           {layers && region.whole.map((k) => <mesh key={k} geometry={geo(k)} material={k.startsWith("skin") ? made.mats.skin : k.startsWith("at ") ? made.mats.tendon : made.mats.muscle} raycast={through} />)}

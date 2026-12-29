@@ -1,9 +1,11 @@
 import { execFileSync } from "node:child_process";
 import path from "node:path";
+import { STANDARD } from "../lib/labs/dissection/bones";
 import { expect, test, type BrowserContext, type Locator, type Page } from "@playwright/test";
 import { actionsOf, boneThing, doesTheSame, drawPractical, type Station } from "../lib/labs/dissection/practical";
 import type { Region } from "../lib/labs/dissection/region";
 import { regionOn } from "../lib/labs/dissection/regions";
+import { closeTour, unit } from "./helpers";
 import { authFile, seed } from "./seed-data";
 
 // The dissection table (docs/labs/dissection-lab.md), on the shared lab
@@ -102,7 +104,7 @@ test.describe("as a student", () => {
 
   test("peel, reload, the lab practical, hand in, and the score", async ({ page }) => {
     test.setTimeout(420_000);
-    const region = regionOn("male", "abs");
+    const region = regionOn("male", "abs", STANDARD);
     const id = script("assign-lab.mjs", "dissection-abs", seed.chem.periods[0].id);
     const run = `/labs/dissection-abs/lab?mode=guided&assignment=${id}`;
     await page.goto(run);
@@ -183,7 +185,7 @@ test.describe("the bones, as a student", () => {
 
   test("pick up every bone, reload, the practical, hand in, and the score", async ({ page }) => {
     test.setTimeout(420_000);
-    const region = regionOn("male", "arm-bones");
+    const region = regionOn("male", "arm-bones", STANDARD);
     const id = script("assign-lab.mjs", "dissection-arm-bones", seed.chem.periods[0].id);
     const run = `/labs/dissection-arm-bones/lab?mode=guided&assignment=${id}`;
     await page.goto(run);
@@ -223,6 +225,173 @@ test.describe("the bones, as a student", () => {
     await expect(page.getByTestId("report-total")).toHaveText("100 / 100", { timeout: 30_000 });
     await expect(page.getByTestId("lab-report")).toContainText("Bones");
     await expect(page.locator("body")).not.toContainText(/master/i);
+  });
+
+  // The other tests here use the list a class starts with.
+  let changed: string | null = null;
+  test.afterEach(() => {
+    if (changed) script("bone-list.mjs", changed);
+    changed = null;
+  });
+  test("a class on Essentials: only its bones, even when the class's list changes halfway", async ({ page }) => {
+    test.setTimeout(420_000);
+    const region = regionOn("male", "skull-bones", { ...STANDARD, list: "essentials" });
+    const id = script("assign-lab.mjs", "dissection-skull-bones", seed.chem.periods[0].id);
+    const run = `/labs/dissection-skull-bones/lab?mode=guided&assignment=${id}`;
+    changed = id;
+    script("bone-list.mjs", id, "essentials");
+    await page.goto(run);
+    await enter(page, "guided");
+    await hearSalty(page);
+    await use(page, /^Go in: the skull/);
+    await expect(page.getByTestId("objective-tracker")).toContainText("Pick up a bone (0 of 7 so far)");
+    await expect(page.getByTestId("bones-card")).toBeVisible({ timeout: 60_000 });
+    // The vomer is on Extended, and the sphenoid on Standard.
+    await expect(page.getByTestId("bones-card")).not.toContainText(/Vomer|Sphenoid/);
+    await lab3d(page).focus();
+    await page.keyboard.press("n");
+    await expect(page.getByTestId("bone-card")).toHaveAttribute("data-bone", region.set![0].id);
+    const first = region.set![0].check!.choices[0];
+    await page.getByTestId("quick-check").getByRole("button", { name: first, exact: true }).click();
+    await expect(page.getByTestId("quick-check")).toContainText(`✓ ${first}`);
+    await lab3d(page).focus();
+    await page.keyboard.press("m");
+    await expect(page.getByTestId("save-status")).toContainText("All changes saved", { timeout: 30_000 });
+
+    // The class moves to Extended: work that's started keeps its own list.
+    script("bone-list.mjs", id, "extended");
+    await page.goto(run);
+    await page.getByTestId("enter-lab").click();
+    await expect(page.getByTestId("lab-start")).toBeEnabled({ timeout: 120_000 });
+    await page.getByTestId("lab-start").click();
+    await expect(lab3d(page)).toHaveAttribute("aria-label", /1 of 7 bones picked up/, { timeout: 60_000 });
+    await pickUpAll(page, region, 1);
+    await page.getByTestId("bone-card").getByRole("button", { name: /Put it back/ }).click();
+    await page.getByTestId("practical-start").click();
+    const stations = drawPractical(region, script("lab-attempt-id.mjs", id));
+    expect(stations).toHaveLength(9);
+    for (const [i, s] of stations.entries()) {
+      await expect(page.getByTestId("station")).toHaveAttribute("data-station", String(i + 1));
+      await answer(page, region, s);
+      await page.getByTestId("station-next").click();
+    }
+    await page.getByTestId("hand-in-open").click();
+    await page.getByTestId("hand-in-yes").click();
+    await expect(page.getByTestId("report-total")).toHaveText("100 / 100", { timeout: 30_000 });
+  });
+});
+
+test.describe("the class's bone list, on its unit", () => {
+  test.use({ storageState: authFile("teacher") });
+  let id: string | null = null;
+  test.afterEach(() => { if (id) script("bone-list.mjs", id); id = null; });
+
+  test("the line says the list; Change says what's assigned, and saves a new one", async ({ page }) => {
+    id = script("assign-lab.mjs", "dissection-arm-bones", seed.chem.periods[0].id, "ungraded", seed.chem.units.moles);
+    script("bone-list.mjs", id);
+    await page.goto(`/classes/${seed.chem.id}/units`);
+    const line = unit(page, "Unit 2: Moles").getByTestId("bone-list-line");
+    await expect(line).toContainText("Bone list: Standard (45 bones and 56 parts)");
+    // Only on a unit with a bone lab.
+    await expect(page.getByTestId("bone-list-line")).toHaveCount(1);
+
+    await line.getByRole("button", { name: "Change the bone list" }).click();
+    const pop = page.getByTestId("change-bone-list");
+    await expect(pop.getByTestId("bone-list-change-note")).toContainText(/bone labs? (is|are) assigned in this class/);
+    await expect(pop.getByRole("button", { name: "No changes yet" })).toBeDisabled();
+    await pop.getByRole("radio", { name: /Essentials/ }).check();
+    await expect(pop.getByTestId("bone-list-picker")).toContainText("30 bones and 22 parts on this list.");
+    await expect(pop).toContainText("Checked names are on this list. Unchecked names are left out.");
+    // One bone off, by keyboard.
+    await pop.locator("summary").first().press("Enter");
+    const first = pop.getByRole("checkbox").first();
+    await expect(first).toBeChecked();
+    await first.press("Space");
+    await expect(first).not.toBeChecked();
+    await expect(pop.getByRole("button", { name: "Undo the changes to Essentials" })).toBeVisible();
+    await expect(page.locator("body")).not.toContainText(/master/i);
+    await pop.getByRole("button", { name: "Save the new list" }).click();
+    await expect(pop).toHaveCount(0);
+    await expect(line).toContainText("✓ Saved");
+    await expect(line).toContainText(/Essentials.*29 bones/);
+
+    // Still there after a reload, and at phone width nothing hangs over the side.
+    await page.setViewportSize({ width: 375, height: 760 });
+    await page.reload();
+    await expect(line).toContainText(/Essentials.*29 bones/);
+    await line.getByRole("button", { name: "Change the bone list" }).click();
+    await pop.locator("summary").first().click();
+    await expect(pop.getByRole("checkbox").first()).not.toBeChecked();
+    expect(await pop.evaluate((el) => [el, ...el.querySelectorAll("*")].filter((e) => getComputedStyle(e).overflowX !== "visible" && e.scrollWidth > e.clientWidth + 1).length)).toBe(0);
+    await page.keyboard.press("Escape");
+    await expect(pop).toHaveCount(0);
+  });
+});
+
+test.describe("adding one bone lab: which list it will use", () => {
+  test.use({ storageState: authFile("teacher") });
+  const units = `/classes/${seed.chem.id}/units`;
+  const pick = async (page: Page, lab: string) => {
+    await page.goto(units);
+    await closeTour(page);
+    await unit(page, "Unit 2: Moles").getByText("+ Add to unit").click();
+    await page.getByRole("button", { name: /^Lab here/ }).click();
+    const picker = page.getByTestId("lab-picker");
+    await picker.getByTestId("lab-picker-show-all").check();
+    await picker.getByTestId("lab-picker-card").filter({ hasText: lab }).getByTestId("lab-picker-add").click();
+    return page.getByTestId("add-bone-lab");
+  };
+  test.beforeEach(() => { script("bone-list.mjs", seed.chem.id); });
+  test.afterEach(() => { script("bone-list.mjs", seed.chem.id); });
+
+  test("no list yet: it's picked once, and someone else's pick isn't replaced", async ({ page, context }) => {
+    test.setTimeout(120_000);
+    script("assign-lab.mjs", "dissection-arm-bones", seed.chem.periods[0].id, "ungraded", seed.chem.units.moles);
+    await page.setViewportSize({ width: 375, height: 760 });
+    const box = await pick(page, "Bones: the skull");
+    await expect(box).toContainText("It goes in Unit 2: Moles.");
+    await expect(box).toContainText("This class has no bone list yet. Pick it once, here.");
+    await expect(box).toContainText("In this lab, Standard is 15 bones and 13 parts.");
+    // Bone labs already assigned have used Standard: moving off it says what happens to them.
+    await expect(box.getByTestId("bone-list-change-note")).toHaveCount(0);
+    await box.getByRole("radio", { name: /Essentials/ }).check();
+    await expect(box.getByTestId("bone-list-change-note")).toContainText(/assigned in this class/);
+    await expect(box).toContainText("In this lab, Essentials is 7 bones");
+    expect(await box.evaluate((el) => [el, ...el.querySelectorAll("*")].filter((e) => getComputedStyle(e).overflowX !== "visible" && e.scrollWidth > e.clientWidth + 1).length)).toBe(0);
+
+    // Meanwhile, in another window, the class gets Extended.
+    const other = await context.newPage(), theirs = await pick(other, "Bones: the spine and chest");
+    await theirs.getByRole("radio", { name: /Extended/ }).check();
+    await theirs.getByRole("button", { name: "Add with the Extended list" }).click();
+    await expect(theirs).toHaveCount(0);
+    await expect(other.getByTestId("bone-list-line")).toContainText("Bone list: Extended");
+    await other.close();
+
+    await box.getByRole("button", { name: "Add with the Essentials list" }).click();
+    await expect(box.getByRole("alert")).toContainText("Someone just picked Extended for this class");
+    await expect(box.getByTestId("bone-list-has")).toContainText("This class uses Extended, so this lab will too.");
+    await expect(box.getByTestId("bone-list-picker")).toHaveCount(0);
+    await box.getByRole("button", { name: "Add with the Extended list" }).press("Enter");
+    await expect(box).toHaveCount(0);
+    await expect(unit(page, "Unit 2: Moles").locator("li").filter({ hasText: "Bones: the skull" }).first()).toBeVisible();
+    await expect(unit(page, "Unit 2: Moles").getByTestId("bone-list-line")).toContainText("Bone list: Extended (55 bones and 81 parts)");
+    await expect(page.locator("body")).not.toContainText(/master/i);
+  });
+
+  test("the class has a list: it's said, nothing is asked; a muscle lab has no step; Cancel adds nothing", async ({ page }) => {
+    script("bone-list.mjs", seed.chem.id, "essentials");
+    const box = await pick(page, "Bones: the hip and leg");
+    await expect(box.getByTestId("bone-list-has")).toContainText("This class uses Essentials, so this lab will too.");
+    await expect(box.getByRole("radio")).toHaveCount(0);
+    await page.keyboard.press("Escape");
+    await expect(box).toHaveCount(0);
+    await expect(page.getByTestId("lab-picker")).toBeVisible();
+    const thigh = page.getByTestId("lab-picker-card").filter({ hasText: "Dissection: the thigh" });
+    await thigh.getByTestId("lab-picker-add").click();
+    await expect(page.getByTestId("lab-picker")).toHaveCount(0);
+    await expect(box).toHaveCount(0);
+    await page.reload();
+    await expect(unit(page, "Unit 2: Moles").locator("li").filter({ hasText: "Bones: the hip and leg" })).toHaveCount(0);
   });
 });
 
@@ -339,7 +508,7 @@ test.describe("as a teacher's preview", () => {
     await card(page).getByRole("button", { name: "The thigh" }).click();
     await expect(card(page).getByRole("button", { name: "Peel back: skin and fat" })).toBeVisible({ timeout: 60_000 });
     await expect(page.getByTestId("practical-start")).toHaveCount(0);
-    await peelAll(page, regionOn("female", "thigh"));
+    await peelAll(page, regionOn("female", "thigh", STANDARD));
     await page.getByTestId("practical-start").click();
     await expect(page.getByTestId("station")).toHaveAttribute("data-station", "1");
     // Twelve dots, and they stay in their box.
@@ -374,7 +543,7 @@ test.describe("as a teacher's preview", () => {
     await card(page).getByRole("button", { name: "Start: 12 questions" }).click();
     await expect(page.getByTestId("question")).toHaveAttribute("data-skill", "bone");
     await expect(labels).toHaveCount(0);
-    const region = regionOn("male", "arm-bones"), of = (await page.getByTestId("question").getAttribute("data-muscle"))!;
+    const region = regionOn("male", "arm-bones", STANDARD), of = (await page.getByTestId("question").getAttribute("data-muscle"))!;
     await page.getByTestId("question").getByRole("textbox").fill(boneThing(region, of).name);
     await card(page).getByRole("button", { name: "Check" }).click();
     await expect(page.getByTestId("question")).toContainText(`✓ ${boneThing(region, of).name}`);
@@ -382,7 +551,7 @@ test.describe("as a teacher's preview", () => {
 
   test("the leg's bones on the other body: every bone, the hip's key parts, then the practical", async ({ page }) => {
     test.setTimeout(300_000);
-    const region = regionOn("female", "leg-bones");
+    const region = regionOn("female", "leg-bones", STANDARD);
     await page.goto("/labs/dissection-leg-bones/lab?mode=guided&preview=1");
     await enter(page, "guided");
     await hearSalty(page);
@@ -422,7 +591,7 @@ test.describe("as a teacher's preview", () => {
     await hearSalty(page);
     await card(page).getByRole("button", { name: "The thigh" }).click();
     await expect(card(page).getByRole("button", { name: "Peel back: skin and fat" })).toBeVisible({ timeout: 60_000 });
-    await peelAll(page, regionOn("male", "thigh"));
+    await peelAll(page, regionOn("male", "thigh", STANDARD));
     await page.setViewportSize({ width: 360, height: 740 });
     await expect(page.getByTestId("tracker-task")).toHaveText("Practice, then start the lab practical");
     const task = (await page.getByTestId("objective-tracker").boundingBox())!;
@@ -431,7 +600,7 @@ test.describe("as a teacher's preview", () => {
 
   test("the arm's bones: names stay clear of the view's buttons, and on a narrow phone so does the task", async ({ page }) => {
     test.setTimeout(300_000);
-    const region = regionOn("male", "arm-bones"), boxOf = async (l: Locator) => (await l.boundingBox())!;
+    const region = regionOn("male", "arm-bones", STANDARD), boxOf = async (l: Locator) => (await l.boundingBox())!;
     await page.setViewportSize({ width: 1000, height: 700 });
     await page.goto("/labs/dissection-arm-bones/lab?mode=guided&preview=1");
     await enter(page, "guided");

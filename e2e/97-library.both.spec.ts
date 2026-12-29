@@ -1,3 +1,5 @@
+import { execFileSync } from "node:child_process";
+import path from "node:path";
 import { expect, test, type Browser, type Page, type Route } from "@playwright/test";
 import { seedFamily } from "./family-seed";
 import { closeTour, settled, unit } from "./helpers";
@@ -577,6 +579,63 @@ test("7b. an item's page, opened from a class: its buttons end at the right edge
     await noSideways();
   }
   await page.setViewportSize({ width: 1280, height: 900 });
+});
+
+test("7c. a bone lab says which bone list each class will use, or asks once", async () => {
+  const setList = (id: string, list = "") => execFileSync("node", [path.join(__dirname, "bone-list.mjs"), id, ...(list ? [list] : [])]);
+  setList(c.courseId, "essentials");
+  setList(c.otherId);
+  await page.goto("/library/dissection-skull-bones");
+  await see(page, "library-add").click();
+  const go = box().getByTestId("library-add-go"), step = box().getByTestId("bone-list-step");
+  for (const name of [c.courseName, c.otherName]) await inBox(name).getByRole("checkbox").uncheck();
+  await expect(go).toHaveText("Choose a class");
+  await expect(step).toHaveCount(0);
+
+  // A class with a list: it's said, and nothing is asked.
+  await inBox(c.courseName).getByRole("checkbox").check();
+  await expect(step.getByTestId("bone-list-has")).toContainText("This class uses Essentials, so this lab will too.");
+  await expect(step.getByRole("radio")).toHaveCount(0);
+  await expect(go).toHaveText("Add with the Essentials list");
+
+  // And one without: it's picked here, for that class only.
+  await inBox(c.otherName).getByRole("checkbox").check();
+  await expect(step.getByTestId("bone-list-has")).toContainText(`${c.courseName} uses Essentials`);
+  await expect(step).toContainText(`No bone list yet: ${c.otherName}. Pick it once, here.`);
+  await step.getByRole("radio", { name: /Extended/ }).check();
+  await expect(step).toContainText("In this lab, Extended is ");
+  await expect(step.getByText("Checked names are on this list. Unchecked names are left out.")).toBeVisible();
+  await step.locator("summary").first().click();
+  await expect(step.getByTestId("what-to-add-row").first()).toContainText("On the list");
+  await step.getByTestId("what-to-add-row").first().getByRole("checkbox").uncheck();
+  await expect(step.getByTestId("what-to-add-row").first()).toContainText("Left out");
+  await step.getByRole("button", { name: "Undo the changes to Extended" }).click();
+  await expect(go).toHaveText("Add to 2 classes");
+  await shot("library-bone-list", page, false);
+  await page.setViewportSize({ width: 375, height: 760 });
+  expect(await box().evaluate((el) => [el, ...el.querySelectorAll("*")].filter((e) => getComputedStyle(e).overflowX !== "visible" && e.scrollWidth > e.clientWidth + 1).length)).toBe(0);
+  await shot("library-bone-list-phone", page, false);
+  await page.setViewportSize({ width: 1280, height: 900 });
+
+  // Meanwhile someone picks one for it: theirs stays, the lab waits, and the other class has it already.
+  setList(c.otherId, "standard");
+  await go.click();
+  await expect(inBox(c.otherName).getByRole("alert")).toContainText("Someone just picked Standard for this class");
+  await expect(inBox(c.courseName)).toContainText("Already in ");
+  await inBox(c.otherName).getByRole("checkbox").check();
+  await expect(step.getByTestId("bone-list-has")).toContainText("This class uses Standard");
+  await go.click();
+  await expect(box()).toHaveCount(0);
+  await expect(toast()).toContainText(`in ${c.otherName}`);
+  await plainWords();
+
+  // From a class, it still says which list before it's added.
+  await page.goto(`/library/dissection-arm-bones?class=${c.courseId}`);
+  await see(page, "library-add").click();
+  await expect(step.getByTestId("bone-list-has")).toContainText("This class uses Essentials");
+  await expect(go).toHaveText("Add with the Essentials list");
+  await page.keyboard.press("Escape");
+  await expect(box()).toHaveCount(0);
 });
 
 test("8. a teacher who only helps in a class is told they have none to add to", async ({ browser }) => {
