@@ -824,6 +824,16 @@ its own design doc before any code. Build in this order:
 Skipped on purpose: Canvas Inbox, Attendance, Conferences, Collaborations,
 separate Pages/Files/Outcomes areas, Blueprint courses, analytics charts.
 
+## New ideas (2026-12-29): STEMwise on phones
+
+Nic wants a phone app here for eventually. In this order:
+
+- [ ] **Before real students: an icon and notifications, from the website.** A person can add
+  STEMwise to their phone's home screen, and choose to be told there about things like a score or
+  something due tomorrow. It uses the one list and the one page of choices in "Designed as one" › 2.
+- [ ] **Later: an iPhone and Android app,** if families or students still want one after that. It has
+  to be approved by the app stores and kept up to date for both, and Apple's developer account costs money.
+
 ## New ideas (2026-12-28): Anatomy for a whole college course
 
 - [ ] **Bones, with the key parts of each** (Nic, 2026-12-28) on the dissection table. The shoulder
