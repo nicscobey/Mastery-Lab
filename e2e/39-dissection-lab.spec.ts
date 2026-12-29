@@ -5,7 +5,7 @@ import { STANDARD } from "../lib/labs/dissection/bones";
 import { actionsOf, boneThing, doesTheSame, drawPractical, type Station } from "../lib/labs/dissection/practical";
 import type { Region } from "../lib/labs/dissection/region";
 import { regionOn } from "../lib/labs/dissection/regions";
-import { unit } from "./helpers";
+import { closeTour, unit } from "./helpers";
 import { authFile, seed } from "./seed-data";
 
 // The dissection table (docs/labs/dissection-lab.md), on the shared lab
@@ -300,6 +300,73 @@ test.describe("the class's bone list, on its unit", () => {
     expect(await pop.evaluate((el) => [el, ...el.querySelectorAll("*")].filter((e) => getComputedStyle(e).overflowX !== "visible" && e.scrollWidth > e.clientWidth + 1).length)).toBe(0);
     await page.keyboard.press("Escape");
     await expect(pop).toHaveCount(0);
+  });
+});
+
+test.describe("adding one bone lab: which list it will use", () => {
+  test.use({ storageState: authFile("teacher") });
+  const units = `/classes/${seed.chem.id}/units`;
+  const pick = async (page: Page, lab: string) => {
+    await page.goto(units);
+    await closeTour(page);
+    await unit(page, "Unit 2: Moles").getByText("+ Add to unit").click();
+    await page.getByRole("button", { name: /^Lab here/ }).click();
+    const picker = page.getByTestId("lab-picker");
+    await picker.getByTestId("lab-picker-show-all").check();
+    await picker.getByTestId("lab-picker-card").filter({ hasText: lab }).getByTestId("lab-picker-add").click();
+    return page.getByTestId("add-bone-lab");
+  };
+  test.beforeEach(() => { script("bone-list.mjs", seed.chem.id); });
+  test.afterEach(() => { script("bone-list.mjs", seed.chem.id); });
+
+  test("no list yet: it's picked once, and someone else's pick isn't replaced", async ({ page, context }) => {
+    test.setTimeout(120_000);
+    script("assign-lab.mjs", "dissection-arm-bones", seed.chem.periods[0].id, "ungraded", seed.chem.units.moles);
+    await page.setViewportSize({ width: 375, height: 760 });
+    const box = await pick(page, "Bones: the skull");
+    await expect(box).toContainText("It goes in Unit 2: Moles.");
+    await expect(box).toContainText("This class has no bone list yet. Pick it once, here.");
+    await expect(box).toContainText("In this lab, Standard is 15 bones and 13 parts.");
+    // Bone labs already assigned have used Standard: moving off it says what happens to them.
+    await expect(box.getByTestId("bone-list-change-note")).toHaveCount(0);
+    await box.getByRole("radio", { name: /Essentials/ }).check();
+    await expect(box.getByTestId("bone-list-change-note")).toContainText(/assigned in this class/);
+    await expect(box).toContainText("In this lab, Essentials is 7 bones");
+    expect(await box.evaluate((el) => [el, ...el.querySelectorAll("*")].filter((e) => getComputedStyle(e).overflowX !== "visible" && e.scrollWidth > e.clientWidth + 1).length)).toBe(0);
+
+    // Meanwhile, in another window, the class gets Extended.
+    const other = await context.newPage(), theirs = await pick(other, "Bones: the spine and chest");
+    await theirs.getByRole("radio", { name: /Extended/ }).check();
+    await theirs.getByRole("button", { name: "Add with the Extended list" }).click();
+    await expect(theirs).toHaveCount(0);
+    await expect(other.getByTestId("bone-list-line")).toContainText("Bone list: Extended");
+    await other.close();
+
+    await box.getByRole("button", { name: "Add with the Essentials list" }).click();
+    await expect(box.getByRole("alert")).toContainText("Someone just picked Extended for this class");
+    await expect(box.getByTestId("bone-list-has")).toContainText("This class uses Extended, so this lab will too.");
+    await expect(box.getByTestId("bone-list-picker")).toHaveCount(0);
+    await box.getByRole("button", { name: "Add with the Extended list" }).press("Enter");
+    await expect(box).toHaveCount(0);
+    await expect(unit(page, "Unit 2: Moles").locator("li").filter({ hasText: "Bones: the skull" }).first()).toBeVisible();
+    await expect(unit(page, "Unit 2: Moles").getByTestId("bone-list-line")).toContainText("Bone list: Extended (55 bones and 81 parts)");
+    await expect(page.locator("body")).not.toContainText(/master/i);
+  });
+
+  test("the class has a list: it's said, nothing is asked; a muscle lab has no step; Cancel adds nothing", async ({ page }) => {
+    script("bone-list.mjs", seed.chem.id, "essentials");
+    const box = await pick(page, "Bones: the hip and leg");
+    await expect(box.getByTestId("bone-list-has")).toContainText("This class uses Essentials, so this lab will too.");
+    await expect(box.getByRole("radio")).toHaveCount(0);
+    await page.keyboard.press("Escape");
+    await expect(box).toHaveCount(0);
+    await expect(page.getByTestId("lab-picker")).toBeVisible();
+    const thigh = page.getByTestId("lab-picker-card").filter({ hasText: "Dissection: the thigh" });
+    await thigh.getByTestId("lab-picker-add").click();
+    await expect(page.getByTestId("lab-picker")).toHaveCount(0);
+    await expect(box).toHaveCount(0);
+    await page.reload();
+    await expect(unit(page, "Unit 2: Moles").locator("li").filter({ hasText: "Bones: the hip and leg" })).toHaveCount(0);
   });
 });
 

@@ -76,6 +76,14 @@ labs are assigned, how many students have started, and that their work keeps
 the list it was started with. No list picked yet is stored as empty, and works
 as Standard.
 
+**Adding one lab.** Before a bone lab is added, a step says which list it will
+use (`app/ui/bone-list-step.tsx`). A class with a list keeps it, and there's
+nothing to choose. A class without one picks it there, once, and it becomes the
+class's list, saved before the lab is added. If someone else picked first,
+theirs stays: nothing is added, and the step shows their list. A teacher who
+can't change the class's settings sees the list but can't pick one. The step
+takes several classes at once, for the library.
+
 **What follows the list.** Everything a class does with bones must read this one
 list, so nothing asks for a name the students weren't given:
 
@@ -84,7 +92,9 @@ list, so nothing asks for a name the students weren't given:
 | The four bone labs, their practice, practical and score | Follow it |
 | A teacher's Preview opened from the class | Follows it |
 | The unit's practice, notes, slides and test | Not made yet. Each must read the list when it's made |
-| Adding one lab by itself, or a whole unit | Not built. They use the same picker |
+| Adding one lab with "+ Add lab" (Units, Materials) | Says which list it will use, or asks once |
+| Adding one lab from the library | Next: the same step (`app/ui/bone-list-step.tsx`) |
+| Adding a whole unit | Not built. It uses the same picker |
 
 On the server, read it with `classBones(courseId)` (`lib/labs/dissection/class-list.ts`,
 from the database's `class_bone_list`). It answers the list, whether anyone has

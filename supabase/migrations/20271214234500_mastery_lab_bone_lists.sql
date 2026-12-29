@@ -158,8 +158,9 @@ as $$
 $$;
 
 -- The class's list, for every period. Null goes back to Standard.
-create function public.save_bone_list(p_course_id uuid, p_list jsonb)
-returns void
+-- `p_first`: only if nobody has picked one yet (adding the class's first bone lab). Answers the class's list as it is now.
+create function public.save_bone_list(p_course_id uuid, p_list jsonb, p_first boolean default false)
+returns jsonb
 language plpgsql
 security definer
 set search_path = ''
@@ -169,7 +170,8 @@ begin
   if p_list is not null and not private.is_bone_list(p_list) then
     raise exception 'mastery_lab: that isn''t a bone list' using errcode = '22023';
   end if;
-  update public.courses co set bone_list = p_list where co.id = p_course_id;
+  update public.courses co set bone_list = p_list where co.id = p_course_id and (not coalesce(p_first, false) or co.bone_list is null);
+  return (select co.bone_list from public.courses co where co.id = p_course_id);
 end;
 $$;
 
@@ -226,5 +228,5 @@ begin
 end;
 $$;
 
-revoke all on function public.save_bone_list(uuid, jsonb), public.lab_bone_list(uuid), public.class_bone_list(uuid) from public, anon, authenticated, service_role;
-grant execute on function public.save_bone_list(uuid, jsonb), public.lab_bone_list(uuid), public.class_bone_list(uuid) to authenticated;
+revoke all on function public.save_bone_list(uuid, jsonb, boolean), public.lab_bone_list(uuid), public.class_bone_list(uuid) from public, anon, authenticated, service_role;
+grant execute on function public.save_bone_list(uuid, jsonb, boolean), public.lab_bone_list(uuid), public.class_bone_list(uuid) to authenticated;

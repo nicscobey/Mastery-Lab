@@ -6,9 +6,9 @@ Branch `claude/anatomy-bone-levels`, on top of `claude/project-thread-6dtsej`
 
 ## Needs Nic's OK
 
-1. **Adding one lab by itself.** A drawing shows which list it would use:
-   https://claude.ai/artifact/EoievznE6bAkh9jkRBYTR9. Not built. Until then a lab
-   that's added follows the class's list, which is Standard until it's changed on the unit.
+1. **Adding one lab by itself** says which list it will use, or asks once if the class
+   has none. Built as in the drawing, before Nic's answer to it (the coordinator's call):
+   https://claude.ai/artifact/EoievznE6bAkh9jkRBYTR9.
 2. **The new facts**, for the five small skull and neck bones, the eight wrist bones and
    the cuneiforms: `lib/labs/dissection/regions/`.
 
@@ -46,7 +46,8 @@ Branch `claude/anatomy-bone-levels`, on top of `claude/project-thread-6dtsej`
 
 - `courses.bone_list` and `lab_attempts.bone_list`, both empty to start with;
 - `class_bone_list` (a teacher of the class): the list, and how many labs and students use it;
-- `save_bone_list` (a teacher who may change the class's settings) and
+- `save_bone_list` (a teacher who may change the class's settings; the list picked with a
+  first lab never replaces one that's there) and
   `lab_bone_list` (a student, for work that's open to them);
 - an attempt's list is set by the database when it starts, and can't change;
 - copying a class copies its list.

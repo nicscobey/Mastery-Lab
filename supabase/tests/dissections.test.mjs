@@ -145,6 +145,19 @@ test('only the class’s teacher picks the list, and only a real one is saved', 
   assert.deepEqual(await next(c), STANDARD);
 });
 
+test('the list picked with a class’s first bone lab never replaces one that’s there', async () => {
+  const c = await labClass('dissection-arm-bones'), stranger = await createTeacher(s, admin);
+  const first = async (l, uid = c.teacher) => (await s.as(uid, 'select public.save_bone_list($1, $2::jsonb, true) as r', [c.courseId, JSON.stringify(l)]))[0].r;
+  for (const uid of [c.student, stranger]) await rejects(first(list('extended'), uid), '42501');
+  assert.deepEqual(await first(list('essentials')), list('essentials'));
+  // A second teacher, a moment later: told what the class has.
+  assert.deepEqual(await first(list('extended')), list('essentials'));
+  assert.deepEqual(await next(c), list('essentials'));
+  // Change still changes it.
+  await save(c, list('extended'));
+  assert.deepEqual(await next(c), list('extended'));
+});
+
 test('a student sees the list only for work that’s open to them', async () => {
   const c = await labClass('dissection-arm-bones');
   for (const uid of [await createUser(s, 'student'), c.teacher]) await rejects(next(c, uid), '42501');
