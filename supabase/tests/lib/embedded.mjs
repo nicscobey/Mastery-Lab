@@ -42,6 +42,10 @@ export async function startEmbedded({ until, skip = [] } = {}) {
     const bootstrap = new pg.Client({ ...base, user: 'supabase_admin', password: 'supabase_admin', database: 'postgres' });
     await bootstrap.connect();
     await bootstrap.query(`create database ${DB}`);
+    // UTC, like the hosted and local Supabase databases. Otherwise it takes the
+    // computer's own time zone, and a time comes back as the day before it is
+    // in UTC: on a Mac in California, tests that compare days fail every evening.
+    await bootstrap.query(`alter database ${DB} set timezone to 'UTC'`);
     await bootstrap.end();
 
     const admin = new pg.Client({ ...base, user: 'supabase_admin', password: 'supabase_admin', database: DB });
