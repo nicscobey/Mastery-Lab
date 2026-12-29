@@ -14,6 +14,7 @@ const results = {};
 for (const lab of ["titration", "density"])
   for (const quality of ["high", "medium"]) {
     const name = `${lab}-${quality}`;
+    if (process.env.ONLY && process.env.ONLY !== name) continue;
     const context = await browser.newContext({ viewport: { width: 1280, height: 800 }, deviceScaleFactor: software ? 1 : 2 });
     const page = await context.newPage();
     page.on("pageerror", (e) => console.log(name, "page error:", e.message));
@@ -22,7 +23,7 @@ for (const lab of ["titration", "density"])
       const t0 = Date.now();
       await page.goto(`http://localhost:3000/lab-bench?lab=${lab}&mode=guided&dev=1&quality=${quality}`);
       await page.getByTestId("enter-lab").click({ timeout: 90_000 });
-      await page.locator('[data-testid="lab-start"]:enabled').click({ timeout: 300_000 });
+      await page.locator('[data-testid="lab-start"]:enabled').click({ timeout: 600_000 });
       const opened = Date.now() - t0;
       await page.waitForTimeout(software ? 15_000 : 6000);
       const fps = await page.evaluate(() => window.__labFps);
