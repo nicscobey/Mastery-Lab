@@ -38,6 +38,10 @@ export type LiveStudent = {
   attemptsAllowed: number;
   /** Locked out by wrong access codes until the teacher lets them try again. */
   codeLocked: boolean;
+  /** Left, and locked out until a teacher lets them back in. `back`: they're on the page, waiting, since then; null: still away. */
+  locked: { at: string; from: string; reason: string | null; back: string | null } | null;
+  /** The server's time of the lock above: a live message from before it is stale. */
+  lockAsOf: string;
   /** Student view's Test student: listed last, in no count, never alerted. */
   isTest?: boolean;
   /**
@@ -63,6 +67,15 @@ export type LiveEvent = {
   by: string | null;
   /** Minutes added (time_added). */
   minutes: number | null;
+  /** Leaving locked them out, or opening it again did. */
+  locked?: boolean;
+  /** Back on the page, but locked out. */
+  waiting?: boolean;
+  /** The one 5-second return: how many seconds they were gone, when they made it. */
+  slip?: boolean;
+  backAfter?: number | null;
+  /** Who did it (let_in). */
+  byId?: string | null;
 };
 
 /** What a teacher's control returns: the attempt's clock now. */
@@ -79,6 +92,8 @@ export type LivePeriod = { id: string; periodId: string; opensAt: string; closes
 
 export type LiveState = {
   serverNow: string;
+  /** The teacher looking. */
+  me: string | null;
   test: { id: string; title: string; kind: "quiz" | "test"; timeLimitMinutes: number };
   periods: LivePeriod[];
   students: LiveStudent[];
@@ -87,6 +102,9 @@ export type LiveState = {
 
 type Raw = Record<string, unknown>;
 const str = (v: unknown) => (v === null || v === undefined ? null : String(v));
+
+const toLock = (r: Raw): LiveStudent["locked"] =>
+  r.locked_at ? { at: String(r.locked_at), from: String(r.locked_from ?? r.locked_at), reason: str(r.locked_reason), back: str(r.back_at) } : null;
 
 /** get_assessment_live's JSON, typed. */
 export function toLiveState(raw: Raw): LiveState {
@@ -98,8 +116,10 @@ export function toLiveState(raw: Raw): LiveState {
     const who = String(e.student_id);
     if (id > (newest.get(who) ?? 0)) newest.set(who, id);
   }
+  const slips = new Set(((raw.events as Raw[]) ?? []).filter((e) => e.slip === true).map((e) => Number(e.id)));
   return {
     serverNow: String(raw.server_now),
+    me: str(raw.me),
     test: {
       id: String(test.id),
       title: String(test.title),
@@ -135,11 +155,13 @@ export function toLiveState(raw: Raw): LiveState {
         attemptNumber: s.attempt_number === null || s.attempt_number === undefined ? null : Number(s.attempt_number),
         attemptsAllowed: Number(s.attempts_allowed ?? 1),
         codeLocked: Boolean(s.code_locked),
+        locked: toLock(s),
+        lockAsOf: String(raw.server_now),
         isTest: s.is_test === true,
         awayAsOf: newest.get(String(s.student_id)) ?? 0,
       };
     }),
-    events: ((raw.events as Raw[]) ?? []).filter((e) => !hiddenByReload(e)).map((e) => ({
+    events: ((raw.events as Raw[]) ?? []).filter((e) => !hiddenByReload(e) && !(e.kind === "returned" && slips.has(Number(e.excuses_event_id)))).map((e) => ({
       id: Number(e.id),
       attemptId: str(e.attempt_id),
       studentId: String(e.student_id),
@@ -150,6 +172,11 @@ export function toLiveState(raw: Raw): LiveState {
       at: String(e.at),
       by: str(e.by),
       minutes: e.minutes === null || e.minutes === undefined ? null : Number(e.minutes),
+      locked: e.locked === true,
+      waiting: e.waiting === true,
+      slip: e.slip === true,
+      backAfter: e.back_after === null || e.back_after === undefined ? null : Number(e.back_after),
+      byId: str(e.by_id),
     })),
   };
 }
@@ -164,6 +191,14 @@ export type LiveMessage = {
   may_be_excused?: boolean;
   excuses_event_id?: number | null;
   by?: string | null;
+  by_id?: string | null;
+  locked?: boolean;
+  waiting?: boolean;
+  slip?: boolean;
+  /** kind "lock": the attempt's lock as it is now (locked_at null: let back in, or it was a reload). */
+  locked_at?: string | null;
+  locked_from?: string | null;
+  back_at?: string | null;
   at: string;
 };
 
@@ -185,10 +220,14 @@ export const LOGGED_KINDS = new Set([
   "unpaused",
   "code_wrong",
   "code_unlocked",
+  "locked",
+  "let_in",
+  "file_opened",
+  "panel_esc",
 ]);
 
 /** Kinds that change whether a student is away or lost. */
-const AWAY_KINDS = new Set(["left", "returned", "reloaded", "connection_lost"]);
+const AWAY_KINDS = new Set(["left", "returned", "reloaded", "connection_lost", "let_in"]);
 
 function patchStudent(s: LiveState, studentId: string, changes: Partial<LiveStudent>): LiveState {
   return { ...s, students: s.students.map((x) => (x.studentId === studentId ? { ...x, ...changes } : x)) };
@@ -203,8 +242,12 @@ function patchStudent(s: LiveState, studentId: string, changes: Partial<LiveStud
 export function applyMessage(s: LiveState, m: LiveMessage): LiveState {
   if (m.kind === "seen") return patchStudent(s, m.student_id, { lastSeenAt: m.at, lostAt: null });
   const before = s.students.find((x) => x.studentId === m.student_id);
+  if (m.kind === "lock") {
+    if (!before || Date.parse(m.at) < Date.parse(before.lockAsOf)) return s;
+    return patchStudent(s, m.student_id, { locked: toLock({ ...m, locked_reason: m.reason }), lockAsOf: m.at });
+  }
   const stale = AWAY_KINDS.has(m.kind) && !!m.event_id && !!before && m.event_id <= before.awayAsOf;
-  let next = patchStudent(s, m.student_id, m.kind === "connection_lost" || m.kind === "code_wrong" || m.kind === "code_unlocked" ? {} : { lastSeenAt: m.at });
+  let next = patchStudent(s, m.student_id, m.kind === "connection_lost" || m.kind === "code_wrong" || m.kind === "code_unlocked" || m.kind === "let_in" ? {} : { lastSeenAt: m.at });
   if (m.event_id && LOGGED_KINDS.has(m.kind)) {
     const e: LiveEvent = {
       id: m.event_id,
@@ -217,12 +260,24 @@ export function applyMessage(s: LiveState, m: LiveMessage): LiveState {
       at: m.at,
       by: m.by ?? null,
       minutes: null,
+      locked: m.locked === true,
+      waiting: m.waiting === true,
+      slip: m.slip === true,
+      backAfter: null,
+      byId: m.by_id ?? null,
     };
     // Kept newest first, whatever order the messages came in.
     next = { ...next, events: [e, ...next.events.filter((x) => x.id !== e.id)].sort((a, b) => b.id - a.id).slice(0, 200) };
   }
   if (m.kind === "returned" && m.excuses_event_id) {
-    next = { ...next, events: next.events.map((x) => (x.id === m.excuses_event_id ? { ...x, excused: true } : x)) };
+    const slip = next.events.find((x) => x.id === m.excuses_event_id)?.slip;
+    next = {
+      ...next,
+      events: next.events
+        // The line for a 5-second return says that they came back.
+        .filter((x) => !(slip && x.id === m.event_id))
+        .map((x) => (x.id === m.excuses_event_id ? { ...x, excused: true, backAfter: Math.max(0, (Date.parse(m.at) - Date.parse(x.at)) / 1000) } : x)),
+    };
   }
   // A reload: the "left" it excuses leaves the log (the "reloaded" stands for it).
   if (m.kind === "reloaded" && m.excuses_event_id) next = { ...next, events: next.events.filter((x) => x.id !== m.excuses_event_id) };
@@ -246,7 +301,7 @@ export function withMessagesSince(snapshot: LiveState, messages: LiveMessage[]):
 
 /** Someone on screen is away right now: refresh often until they're back. */
 export function anyoneAway(students: LiveStudent[]): boolean {
-  return students.some((s) => s.status === "in_progress" && !s.pausedAt && s.away !== null);
+  return students.some((s) => s.status === "in_progress" && !s.pausedAt && (s.locked ? s.locked.back === null : s.away !== null));
 }
 
 /**
@@ -257,10 +312,11 @@ export function hiddenByReload(e: { kind?: unknown; reason?: unknown; excused?: 
   return e.kind === "left" && e.reason === "page_left" && Boolean(e.excused);
 }
 
-export type Look = "away" | "lost" | null;
+export type Look = "away" | "lost" | "waiting" | null;
 
-/** Why a student needs a look now: away (left and not back) or lost (no sign of life for 45 seconds). */
+/** Why a student needs a look now: waiting (locked out, and back on the page), away (left and not back) or lost (no sign of life for 45 seconds). */
 export function lookOf(s: LiveStudent, serverNow: number): Look {
+  if (s.status === "in_progress" && s.locked) return s.locked.back ? "waiting" : "away";
   // Paused: the teacher knows where they are (and their page stays quiet).
   if (s.status !== "in_progress" || s.pausedAt) return null;
   if (s.away) return "away";
@@ -272,7 +328,7 @@ export function lookOf(s: LiveStudent, serverNow: number): Look {
 
 /** Since when they've needed a look (for the order: longest first). */
 function lookSince(s: LiveStudent): string {
-  return s.away?.since ?? s.lostAt ?? s.lastSeenAt ?? s.startedAt ?? "";
+  return s.locked?.back ?? s.locked?.from ?? s.away?.since ?? s.lostAt ?? s.lastSeenAt ?? s.startedAt ?? "";
 }
 
 /** "Needs a look" first (longest first), then everyone else by name; the Test student last. */
@@ -282,6 +338,8 @@ export function liveOrder(students: LiveStudent[], serverNow: number): LiveStude
     const la = lookOf(a, serverNow) ? 0 : 1;
     const lb = lookOf(b, serverNow) ? 0 : 1;
     if (la !== lb) return la - lb;
+    const wait = Number(lookOf(b, serverNow) === "waiting") - Number(lookOf(a, serverNow) === "waiting");
+    if (wait !== 0) return wait;
     if (la === 0) return lookSince(a).localeCompare(lookSince(b)) || a.name.localeCompare(b.name);
     return a.name.localeCompare(b.name);
   });
@@ -290,8 +348,38 @@ export function liveOrder(students: LiveStudent[], serverNow: number): LiveStude
 export const needsLookCount = (students: LiveStudent[], serverNow: number) =>
   students.filter((s) => !s.isTest && lookOf(s, serverNow) !== null).length;
 
-/** "2 need a look", "1 needs a look", "Nobody needs a look". */
-export function needsLookText(n: number): string {
+/** Locked out and back on the page: only a teacher can let them in. Longest first; never the Test student. */
+export const waitingStudents = (students: LiveStudent[], serverNow: number) =>
+  students
+    .filter((s) => !s.isTest && lookOf(s, serverNow) === "waiting")
+    .sort((a, b) => a.locked!.back!.localeCompare(b.locked!.back!) || a.name.localeCompare(b.name));
+
+/** "2 waiting to get back in". */
+export const waitingText = (n: number) => `${n} waiting to get back in`;
+/** "Let both back in"; for one, there's the button beside their name. */
+export const letAllText = (n: number) => (n === 2 ? "Let both back in" : `Let all ${n} back in`);
+
+/** "Switched tab for 1:12. Waiting 2:05. 26:35 left." */
+export function waitingLine(w: { reason: string | null; from: string; back: string; deadlineAt: string | null; pausedAt?: string | null }, kindWord: string, serverNow: number): string {
+  const what = lockWords(w.reason, kindWord);
+  const gone = Date.parse(w.back) - Date.parse(w.from);
+  const left = w.deadlineAt ? Math.max(0, Date.parse(w.deadlineAt) - (w.pausedAt ? Date.parse(w.pausedAt) : serverNow)) : null;
+  return [
+    `${what[0].toUpperCase()}${what.slice(1)}${w.reason === "opened_again" ? "" : ` for ${clock(gone)}`}.`,
+    `Waiting ${clock(serverNow - Date.parse(w.back))}.`,
+    ...(left === null ? [] : [`${clock(left)} left.`]),
+  ].join(" ");
+}
+const clock = (ms: number) => {
+  const t = Math.max(0, Math.round(ms / 1000));
+  const two = (n: number) => String(n).padStart(2, "0");
+  return t >= 3600 ? `${Math.floor(t / 3600)}:${two(Math.floor((t % 3600) / 60))}:${two(t % 60)}` : `${Math.floor(t / 60)}:${two(t % 60)}`;
+};
+const lockWords = (reason: string | null, kindWord: string) => (reason === "opened_again" ? `opened the ${kindWord} again` : reasonWords(reason));
+
+/** "2 need a look", "1 needs a look", "Nobody needs a look"; under those waiting, "2 more need a look". */
+export function needsLookText(n: number, more = false): string {
+  if (more && n > 0) return n === 1 ? "1 more needs a look" : `${n} more need a look`;
   if (n === 0) return "Nobody needs a look";
   return n === 1 ? "1 needs a look" : `${n} need a look`;
 }
@@ -318,6 +406,16 @@ export function reasonWords(reason: string | null): string {
       return "switched to another window";
     case "page_left":
       return "closed the page";
+    case "other_app":
+      return "opened another app";
+    case "mac_slept":
+      return "the Mac went to sleep";
+    case "user_switched":
+      return "switched to another account on the Mac";
+    case "lock_ended":
+      return "turned off the lock";
+    case "not_full_screen":
+      return "didn't go to full screen in time";
     default:
       return "left the page";
   }
@@ -326,7 +424,8 @@ export function reasonWords(reason: string | null): string {
 /** A row's status in words. */
 export function liveStatusText(s: LiveStudent, serverNow: number): string {
   const look = lookOf(s, serverNow);
-  if (look === "away") return `Away: ${reasonWords(s.away?.reason ?? null)}`;
+  if (look === "waiting") return "Waiting for you";
+  if (look === "away") return `Away: ${s.locked ? lockWords(s.locked.reason, "test") : reasonWords(s.away?.reason ?? null)}`;
   if (look === "lost") return "Lost connection";
   if (s.status === "in_progress") return s.pausedAt ? "Paused" : "Working";
   if (s.status === "submitted") return "Submitted";
@@ -356,22 +455,35 @@ export const minutesText = (n: number) => `${n} ${n === 1 ? "minute" : "minutes"
 
 /** The alert: "Maya Chen left the quiz: switched tab", "Maya Chen lost connection". */
 export function alertText(name: string, kindWord: string, kind: "left" | "connection_lost", reason: string | null): string {
+  if (reason === "opened_again") return `${name} opened the ${kindWord} again and is waiting for you`;
   return kind === "connection_lost" ? `${name} lost connection` : `${name} left the ${kindWord}: ${reasonWords(reason)}`;
 }
 
 /** One line of "What's happened". */
-export function logText(e: Pick<LiveEvent, "kind" | "reason" | "excused"> & Partial<Pick<LiveEvent, "by" | "minutes">>, kindWord: string): string {
+export function logText(e: Pick<LiveEvent, "kind" | "reason" | "excused"> & Partial<Pick<LiveEvent, "by" | "minutes" | "locked" | "waiting" | "slip" | "backAfter" | "byId">>, kindWord: string, me: string | null = null): string {
   switch (e.kind) {
     case "started":
       return `started the ${kindWord}`;
     case "resumed":
-      return `opened the ${kindWord} again`;
+      return `opened the ${kindWord} again${e.locked ? ". Waiting for you" : ""}`;
     case "reloaded":
       return "reloaded the page (not counted)";
     case "left":
-      return e.excused ? "left full screen (excused: reference sheet or calculator open)" : `left: ${reasonWords(e.reason)}`;
+      if (e.excused && e.slip) {
+        const n = Math.max(1, Math.round(e.backAfter ?? 1));
+        return `${e.reason === "fullscreen_exit" ? "lost full screen" : "had something open over the page"} for ${n} ${n === 1 ? "second" : "seconds"} and came back. Not locked out`;
+      }
+      return e.excused ? "left full screen (excused: reference sheet or calculator open)" : `left: ${reasonWords(e.reason)}${e.locked ? ". Locked out" : ""}`;
+    case "locked":
+      return e.reason === "fullscreen_exit" || e.reason === "window_blur" ? "wasn't back in 5 seconds. Locked out" : `left: ${reasonWords(e.reason)}. Locked out`;
+    case "file_opened":
+      return "opened the window for choosing a file";
+    case "panel_esc":
+      return "pressed Esc on the calculator or another box, which closed full screen (not counted)";
+    case "let_in":
+      return e.byId && e.byId === me ? "was let back in by you" : "was let back in";
     case "returned":
-      return "came back";
+      return e.waiting ? "came back. Waiting for you" : "came back";
     case "connection_lost":
       return "lost connection";
     case "submitted":

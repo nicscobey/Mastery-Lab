@@ -45,7 +45,7 @@ const READS_ENROLLMENTS = [
   'public.set_who_gets_it', 'public.set_work_excused', 'public.start_assessment_attempt', 'public.start_attempt',
   'public.start_lab_attempt', 'public.student_class_grade', 'public.student_emails', 'public.student_observers',
   'public.student_parents', 'public.student_star_weeks',
-  'public.teacher_class_posts', 'public.teacher_dated_work', 'public.teacher_day', 'public.test_scores_so_far', 'public.unassign_period',
+  'public.students_waiting_to_get_in', 'public.teacher_class_posts', 'public.teacher_dated_work', 'public.teacher_day', 'public.test_scores_so_far', 'public.unassign_period',
   'public.work_to_grade',
 ].sort();
 

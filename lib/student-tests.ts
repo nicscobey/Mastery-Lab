@@ -1,11 +1,11 @@
 import { isGraded } from "@/lib/graded-answers";
 import { isPlaced, type PlacedMarks } from "@/lib/placed-answers";
 import { toAnswerType, type AnswerType } from "@/lib/question-types";
-import { resultPassages, withPaperPassages, type ShownPassage } from "@/lib/passages";
+import { resultPassages, type ShownPassage } from "@/lib/passages";
 import { io } from "next/cache";
 import type { BlankLayout } from "@/lib/blanks-answer";
 import type { PictureMap } from "@/lib/question-pictures";
-import { resultPictures, withPaperPictures } from "@/lib/question-pictures-data";
+import { resultPictures } from "@/lib/question-pictures-data";
 import { isUuid } from "@/lib/classes";
 import { allowedSheets, type SheetId } from "@/lib/reference-sheets/registry";
 import { plainToRichText } from "@/lib/rich-text";
@@ -19,7 +19,6 @@ import { resourcesBeside, type LinkedResource } from "@/lib/resources-data";
 import type { FileMap } from "@/lib/rich-render";
 import type { ReleaseRule, TestKind } from "@/lib/test-rules";
 import type { OffPart, ShownAnswer } from "@/lib/number-answer";
-import type { AttemptState } from "@/lib/test-sitting";
 
 // The signed-in student's tests (docs/redesign-phase-8-plan.md, 8a), from the
 // my_tests view (their active periods only; scores only once released). Call
@@ -137,6 +136,13 @@ export async function getMyTest(periodTestId: string): Promise<MyTest | null> {
   return data ? toMyTest(data) : null;
 }
 
+/** An attempt's page is on its way to them. The id lets this page, and no other, take a little longer to load. */
+export async function pageAskedFor(attemptId: string): Promise<string | null> {
+  const supabase = await createClient();
+  const { data } = await supabase.rpc("assessment_page_asked", { p_attempt_id: attemptId });
+  return typeof data === "string" ? data : null;
+}
+
 /** The test's instructions for the start page (students may read a test in their period). */
 /** What the start page says before the clock starts: the instructions, one question at a time, and whether an access code is asked. */
 export type TestStartInfo = {
@@ -147,6 +153,8 @@ export type TestStartInfo = {
   needsCode: boolean;
   /** Whether the teacher grades none, some or all of its questions. */
   handGraded: HandGraded;
+  /** Leaving locks them out until the teacher lets them back in. */
+  lockOnLeave: boolean;
   /** Visible resources shown with it (R3): "Study first: …". */
   resources: LinkedResource[];
 };
@@ -155,7 +163,7 @@ export async function getTestStartInfo(testId: string, periodTestId: string): Pr
   await io();
   const supabase = await createClient();
   const [{ data }, code, hand, resources] = await Promise.all([
-    supabase.from("assessments").select("instructions, instructions_html, one_at_a_time, allow_back").eq("id", testId).maybeSingle(),
+    supabase.from("assessments").select("instructions, instructions_html, one_at_a_time, allow_back, lock_on_leave").eq("id", testId).maybeSingle(),
     supabase.rpc("assessment_needs_code", { p_assignment_id: periodTestId }),
     supabase.rpc("my_test_hand_graded", { p_assignment_id: periodTestId }),
     resourcesBeside(supabase, "assessment_id", testId),
@@ -169,6 +177,7 @@ export async function getTestStartInfo(testId: string, periodTestId: string): Pr
     allowBack: data?.allow_back !== false,
     needsCode: code.data === true,
     handGraded: hand.data === "some" || hand.data === "all" ? hand.data : "none",
+    lockOnLeave: data?.lock_on_leave !== false,
     resources,
   };
 }
@@ -180,17 +189,6 @@ export async function getShowsAnswers(periodTestId: string): Promise<boolean> {
   const supabase = await createClient();
   const { data } = await supabase.from("assessment_assignments").select("show_answers").eq("id", periodTestId).maybeSingle();
   return Boolean(data?.show_answers);
-}
-
-/** Resumes the student's attempt in progress (start_assessment_attempt resumes; it never starts a second one). */
-export async function resumeAttempt(periodTestId: string): Promise<AttemptState | null> {
-  await io();
-  const supabase = await createClient();
-  const { data, error } = await supabase.rpc("start_assessment_attempt", { p_assignment_id: periodTestId });
-  if (error) return null;
-  const state = data as AttemptState;
-  await Promise.all([withPaperPictures(supabase, state?.paper), withPaperPassages(supabase, state?.paper)]);
-  return state;
 }
 
 export type MyResult = {

@@ -331,21 +331,42 @@ export function eventText(kind: string, detail: Record<string, unknown>, excused
           ? "switched windows"
           : reason === "page_left"
             ? "closed or left the page"
-            : null;
+            : reason === "other_app"
+              ? "opened another app"
+              : reason === "mac_slept"
+                ? "the Mac went to sleep"
+                : reason === "user_switched"
+                  ? "switched to another account on the Mac"
+                  : reason === "lock_ended"
+                    ? "turned off the lock"
+                    : reason === "not_full_screen"
+                      ? "didn't go to full screen in time"
+                      : null;
   switch (kind) {
     case "started":
       return "Started";
     case "resumed":
-      return "Opened it again (resumed)";
+      return detail.locked ? "Opened it again. Locked out until let back in" : "Opened it again (resumed)";
     case "reloaded":
       return "Reloaded the page (not counted)";
     case "answered":
       return "Answered";
     case "left":
+      if (excused && detail.slip) return why ? `Away for a moment, and back within 5 seconds: ${why}` : "Away for a moment, and back within 5 seconds";
       if (excused) return "Left full screen (excused: reference sheet or calculator open)";
-      return why ? `Left the test: ${why}` : "Left the test";
+      return `${why ? `Left the test: ${why}` : "Left the test"}${detail.locked ? ". Locked out" : ""}`;
+    case "locked":
+      return detail.reason === "window_blur" || detail.reason === "fullscreen_exit" ? "Wasn't back in 5 seconds. Locked out" : `Left the test${why ? `: ${why}` : ""}. Locked out`;
+    case "file_opened":
+      return "Opened the window for choosing a file";
+    case "file_closed":
+      return "Closed the window for choosing a file";
+    case "panel_esc":
+      return "Pressed Esc on the calculator or another box, which closed full screen (not counted)";
+    case "let_in":
+      return "Was let back in";
     case "returned":
-      return "Came back";
+      return detail.waiting ? "Came back. Waiting to be let in" : "Came back";
     case "reference_opened":
       return "Opened a reference sheet or the calculator";
     case "reference_closed":

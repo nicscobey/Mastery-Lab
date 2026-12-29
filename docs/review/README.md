@@ -48,6 +48,13 @@ Branch `claude/tabs-meet-the-line`, on `claude/release-after-next` (`00946ce9`).
   is under them; at the top they look as before.
 - In Safari on a phone, a class's menu opens the page that's pressed (it ignored the press).
 
+# Leaving a quiz or test locks the student out (Dec 28, 2026): not live
+
+Branch `claude/leaving-a-test`, on release 8 (`00946ce9`), for release 9. Review and hand test:
+`docs/review/leaving-a-test.md`. One migration, December 14, 2027, 23:50.
+
+- The questions go until a teacher lets the student back in; one 5-second return; on by default.
+
 # Three small fixes from the check of release 7 (Dec 28, 2026): not live
 
 Branch `claude/live-site-fixes-11`, on main `21cb0848`. Review and hand test:

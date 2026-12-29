@@ -69,7 +69,21 @@ export type AttemptState = {
   paused_seconds?: number;
   attempt_number?: number;
   attempts_allowed?: number;
+  /** Leaving locks them out until a teacher lets them back in (never a practice retake). */
+  lock_on_leave?: boolean;
+  /** Locked out since then: there's no paper, and nothing saves. */
+  locked_at?: string | null;
+  /** The one 5-second return is used up. */
+  slip_used?: boolean;
+  /** How many questions there are and how many are answered, for the page that has no paper. */
+  questions?: number;
+  answered?: number;
 };
+
+/** The one time an attempt may come back by itself: from a pop-up, or full screen closing. */
+export const SLIP_MS = 5000;
+/** Leaving that may only be a slip: the page is still on screen. */
+export const isSlip = (reason: string) => reason === "window_blur" || reason === "fullscreen_exit";
 
 /**
  * How far the browser's clock is behind the server's (ms to add to

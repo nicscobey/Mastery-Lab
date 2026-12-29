@@ -165,6 +165,11 @@ async function Paper({ courseId, testId, attemptId }: { courseId: string; testId
                     </span>
                   )}
                   {q.flagged && <span className="ml-2 text-amber-700">Flagged</span>}
+                  {q.late && (
+                    <span className="ml-2 text-amber-700" data-testid="late-answer">
+                      Came in late, after they left
+                    </span>
+                  )}
                 </p>
                 {blanks ? (
                   <div className="mt-2 space-y-2 text-sm" data-testid="paper-blanks">

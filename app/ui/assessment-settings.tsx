@@ -110,6 +110,7 @@ export function AssessmentSettingsTab({
     shuffleChoices: hold.shuffleChoices.start,
     oneAtATime: hold.oneAtATime.start,
     allowBack: hold.allowBack.start,
+    lockOnLeave: hold.lockOnLeave.start,
     calculator: hold.calculator.start,
     sheets: hold.sheets.start,
     release: hold.release.start,
@@ -175,6 +176,7 @@ export function AssessmentSettingsTab({
     hold.pointsBack.put(defaults.pointsBack);
     hold.pointsBackDays.put(defaults.pointsBackDays);
     hold.codeLockAfter.put(defaults.codeLockAfter);
+    hold.lockOnLeave.put(defaults.lockOnLeave);
     hold.attemptCounts.put(defaults.attemptCounts);
     hold.attempts.put({ allowed: defaults.attemptsAllowed, wait: defaults.attemptWait }, attemptsShown);
     hold.categoryId.put(defaults.categoryId);
@@ -258,6 +260,16 @@ export function AssessmentSettingsTab({
           {started && (
             <p className="py-3 text-sm text-slate-500">Students have started, so the time limit, shuffles and one-at-a-time can&rsquo;t change.</p>
           )}
+          <SwitchField
+            label="Lock students out if they leave"
+            hint="The questions stay hidden until you let them back in. Turn this off for a quiz they take at home, when nobody can let them in. You still get alerts."
+            value={values.lockOnLeave}
+            save={saveKey("lockOnLeave")} hold={hold.lockOnLeave}
+            onChange={(v) => set("lockOnLeave", v)}
+            disabled={archived}
+            tag={tag("lockOnLeave")}
+            testId="lock-on-leave"
+          />
           <ChoiceField
             legend="Calculator"
             hint="Students open it from the top of the page, in its own window."
@@ -577,6 +589,7 @@ function settingHolds(work: ReturnType<typeof useOpenWork>, saved: ItemSettings,
     shuffleChoices: one("shuffleChoices", "Shuffle answer choices", onOff),
     oneAtATime: one("oneAtATime", "Show one question at a time", onOff),
     allowBack: one("allowBack", "Students can go back to earlier questions", onOff),
+    lockOnLeave: one("lockOnLeave", "Lock students out if they leave", onOff),
     calculator: one("calculator", "Calculator", (v) => labelOf(CALCULATOR_CHOICES, v)),
     sheets: one("sheets", "Reference sheets", (v) => sheetNames(sheets, v)),
     release: one("release", "Show scores", (v) => labelOf(RESULTS_RELEASE_LABELS, v)),

@@ -14,12 +14,13 @@ import { ScoreSoFar } from "@/app/ui/score-so-far";
 import { PaperPhotos } from "@/app/ui/answer-files";
 import { LocalTime } from "@/app/ui/local-time";
 import { AnswerList, ResultAnswers, RubricScores, TestRules, TestTaker } from "@/app/ui/test-sitting";
+import { UnlockMac } from "@/app/ui/test-lock";
 import { MissedSkills } from "@/app/ui/missed-skills";
 import { ItemSteps, UnitBackLink, endedClassOf } from "@/app/ui/student-item-steps";
 import { pointsWord, pts } from "@/lib/after-score";
 import { requireUser } from "@/lib/auth";
 import { getMissedWork } from "@/lib/missed-practice";
-import { getMyResult, getMyTest, getShowsAnswers, getTestStartInfo, resumeAttempt } from "@/lib/student-tests";
+import { getMyResult, getMyTest, getShowsAnswers, getTestStartInfo, pageAskedFor } from "@/lib/student-tests";
 import { partsText } from "@/lib/score-so-far";
 import { attemptOf, BEING_GRADED, countsSentence, nextStep, releaseSentence } from "@/lib/test-sitting";
 import { studentTestPath } from "@/lib/paths";
@@ -70,16 +71,19 @@ async function StudentTest({ periodTestId, wants, back }: { back: React.ReactNod
   if (ended && test.status === "submitted") return <Result test={test} kindWord={kindWord} now={now} back={back} ended />;
 
   if (test.status === "in_progress" && !ended) {
-    const state = await resumeAttempt(periodTestId);
-    if (state && state.status === "in_progress") {
-      return (
-        <TestTaker key={state.attempt_id} periodTestId={periodTestId} initial={state} rules={null} release={test.release} exitHref="/" back={back} />
-      );
-    }
-    // The timer closed it in the meantime: fall through to the result.
-    const again = await getMyTest(periodTestId);
-    if (again) return <Result test={again} kindWord={kindWord} now={now} back={back} />;
-    notFound();
+    const askedId = await pageAskedFor(test.attemptId!);
+    // The page opens it, not this: drawn twice, it would look like a second device (openTestAttempt).
+    // No key: drawn again while they work, it's the same page and nothing on it starts over.
+    return (
+      <TestTaker
+        periodTestId={periodTestId}
+        resume={{ attemptId: test.attemptId!, title: test.title, kind: test.kind, askedId }}
+        rules={null}
+        release={test.release}
+        exitHref="/"
+        back={back}
+      />
+    );
   }
 
   const next = nextStep(test, now);
@@ -91,6 +95,7 @@ async function StudentTest({ periodTestId, wants, back }: { back: React.ReactNod
   if (ended || (!practice && (await isLateClosed(periodTestId)))) {
     return (
       <div>
+        <UnlockMac />
         <PageTop>
           {back}
           <h1 className="mt-1 page-title">{test.title}</h1>
@@ -108,6 +113,7 @@ async function StudentTest({ periodTestId, wants, back }: { back: React.ReactNod
   if (test.excused && !practice) {
     return (
       <div data-testid="test-excused">
+        <UnlockMac />
         <PageTop>
           {back}
           <h1 className="mt-1 page-title">{test.title}</h1>
@@ -125,6 +131,7 @@ async function StudentTest({ periodTestId, wants, back }: { back: React.ReactNod
   if (test.status === "upcoming" || test.status === "closed") {
     return (
       <div data-testid="test-not-open">
+        <UnlockMac />
         <PageTop>
           {back}
           <h1 className="mt-1 page-title">{test.title}</h1>
@@ -160,7 +167,6 @@ async function StudentTest({ periodTestId, wants, back }: { back: React.ReactNod
   return (
     <TestTaker
       periodTestId={periodTestId}
-      initial={null}
       release={test.release}
       // A practice retake needs no access code.
       needsCode={start.needsCode && !practice}
@@ -198,6 +204,7 @@ async function StudentTest({ periodTestId, wants, back }: { back: React.ReactNod
           instructionsHtml={start.instructionsHtml}
           instructionsFiles={start.instructionsFiles}
           oneAtATime={start.oneAtATime ? { allowBack: start.allowBack } : null}
+          lockOnLeave={start.lockOnLeave && !practice}
         />
         <LinkedResourceLine
           kind="test"
@@ -264,6 +271,7 @@ async function Result({ test, kindWord, now, back, ended = false }: { ended?: bo
   );
   return (
     <div className="space-y-5" data-testid="test-result">
+      <UnlockMac />
       <PageTop>
         {back}
         <h1 className="mt-1 page-title">{test.title}</h1>

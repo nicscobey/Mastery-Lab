@@ -125,7 +125,7 @@ export const readAssessment = cache(async (testId: string) => {
     .from("assessments")
     .select(
       `id, title, kind, instructions, instructions_html, status, time_limit_minutes, shuffle_questions, shuffle_choices, attempt_counts, archived_at,
-       test_only_objective_id, paper_upload_minutes, one_at_a_time, allow_back, calculator, reference_sheet_ids, results_release, show_answers,
+       test_only_objective_id, paper_upload_minutes, one_at_a_time, allow_back, lock_on_leave, calculator, reference_sheet_ids, results_release, show_answers,
        practice_missed, points_back, points_back_days, code_lock_after, attempts_allowed, attempt_wait, show_questions_after_close, updated_at, library_unread,
        items:assessment_items(kind, question_id, objective_id, draw_count, points, question:questions(${QUESTION_COLUMNS})),
        periods:assessment_assignments(id, class_id, opens_at, closes_at, graded, reference_sheet_ids, results_release, show_answers, results_released_at,

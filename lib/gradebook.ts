@@ -74,6 +74,8 @@ export type AssessmentDefaults = {
   practice_missed?: boolean;
   points_back?: number;
   points_back_days?: number | null;
+  /** "Lock students out if they leave": on unless the teacher turned it off. */
+  lock_on_leave?: boolean;
   /** "Lock after N wrong codes": null = off. */
   code_lock_after: number | null;
   attempt_counts: AttemptCounts;

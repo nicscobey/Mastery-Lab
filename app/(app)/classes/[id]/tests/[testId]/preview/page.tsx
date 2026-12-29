@@ -55,7 +55,6 @@ async function Preview({ courseId, testId }: { courseId: string; testId: string 
     <div className="space-y-4">
       <TestTaker
         periodTestId=""
-        initial={null}
         release={release}
         exitHref={back}
         preview={{
@@ -77,6 +76,7 @@ async function Preview({ courseId, testId }: { courseId: string; testId: string 
             calculator: settings.calculator,
             one_at_a_time: settings.oneAtATime,
             allow_back: settings.allowBack,
+            lock_on_leave: settings.lockOnLeave,
             furthest_position: 1,
             paper,
           },
@@ -103,6 +103,7 @@ async function Preview({ courseId, testId }: { courseId: string; testId: string 
             instructionsHtml={instructionsHtml}
             instructionsFiles={instructionsFiles}
             oneAtATime={settings.oneAtATime ? { allowBack: settings.allowBack } : null}
+            lockOnLeave={settings.lockOnLeave}
           />
         }
       />

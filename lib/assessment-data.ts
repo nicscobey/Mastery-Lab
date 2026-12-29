@@ -89,6 +89,7 @@ export async function getAssessmentPage(content: ClassOutline, testId: string): 
     shuffleChoices: builder.test.shuffleChoices,
     oneAtATime: Boolean(t.one_at_a_time),
     allowBack: Boolean(t.allow_back),
+    lockOnLeave: t.lock_on_leave !== false,
     calculator: isCalculator(t.calculator) ? t.calculator : "off",
     sheets: allowedSheets(t.reference_sheet_ids),
     release: t.results_release as ResultsRelease,

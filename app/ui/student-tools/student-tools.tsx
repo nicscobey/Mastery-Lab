@@ -401,6 +401,7 @@ function SheetMenu({
       style={{ position: "fixed", top: at.top, right: at.right }}
       className="z-[130] paper menu w-60 p-1"
       data-testid="reference-menu"
+      data-own-panel=""
       onKeyDown={(e) => {
         const items = [...(ref.current?.querySelectorAll<HTMLElement>("[role=menuitemcheckbox]") ?? [])];
         const at = items.indexOf(document.activeElement as HTMLElement);
@@ -525,6 +526,7 @@ function ToolWindow({
         floating ? "" : minimized ? "shrink-0" : "min-h-0 flex-1"
       }`}
       data-tool-window={id}
+      data-own-panel=""
       data-testid={isCalc ? "calculator-window" : "reference-panel"}
       data-sheet={isCalc ? undefined : id}
       onPointerDownCapture={onFront}

@@ -156,7 +156,7 @@ test('every teacher function asks who the caller acts for with every id it is gi
     'Their own calendar': ['copy_last_year_calendar', 'link_school_period', 'save_school_calendar'],
     'Their own files, comments and choices': ['forget_content_file', 'my_file_cleanups', 'my_storage', 'register_content_file', 'remove_teacher_comment', 'save_teacher_comment', 'set_show_seen'],
     'Asks inside, for each class': ['class_copy_choices', 'copy_class', 'my_class_years', 'undo_class_copy', 'student_observers', 'dismiss_question_notes', 'dismiss_student_from_home', 'proofs_to_read', 'save_teacher_contact', 'student_emails', 'student_parents', 'teacher_class_posts', 'teacher_dated_work',
-      'teacher_day', 'teacher_news_events', 'teacher_question_notes', 'work_to_grade'],
+      'students_waiting_to_get_in', 'teacher_day', 'teacher_news_events', 'teacher_question_notes', 'work_to_grade'],
     'Rubrics shared with the school': ['other_teachers', 'share_rubric', 'shared_rubrics'],
     'The library\'s questions, the same for every teacher and about no class': ['library_practice_content', 'library_check_content', 'library_notes_content', 'library_test_content'],
     'When a class meets, for an admin who owns it': ['set_course_runs'],

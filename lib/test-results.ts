@@ -457,6 +457,8 @@ export type PaperView = {
     choiceId: string | null;
     correctChoiceId: string | null;
     flagged: boolean;
+    /** This answer arrived after they were locked out, held up by the connection. */
+    late: boolean;
     /** A number question: what was typed, the grade's verdict and the part that was off (once graded), and its key. */
     answerType: AnswerType;
     /** A question the teacher grades: what it asked, what they gave, whether it waits, and the comment. */
@@ -592,6 +594,13 @@ export async function getTestPaper(content: ClassWork, testId: string, attemptId
   const promptHtml = new Map((prompts.data ?? []).map((q) => [q.id as string, (q.prompt_html as string | null) ?? null]));
   const choiceHtml = new Map((choices.data ?? []).map((c) => [c.id as string, (c.body_html as string | null) ?? null]));
   const key = new Map((keys.data ?? []).map((k) => [k.question_id as string, k.correct_choice_id as string]));
+  // The last word on each answer: did it come in after the lock?
+  const lateAnswers = new Map(
+    (events.data ?? []).filter((e) => e.kind === "answered").map((e) => {
+      const d = (e.detail ?? {}) as { question_id?: string; held_up?: boolean };
+      return [d.question_id, d.held_up === true] as const;
+    }),
+  );
   const answer = new Map((answers.data ?? []).map((a) => [a.question_id as string, a]));
   const pictured = (items.data ?? [])
     .filter((i) => hasPictures(prompt.get(i.question_id as string)) || typeOf.get(i.question_id as string) === "click" || (i.choice_order as string[]).some((id) => hasPictures(choice.get(id))))
@@ -651,6 +660,7 @@ export async function getTestPaper(content: ClassWork, testId: string, attemptId
         choiceId: (a?.choice_id as string | null | undefined) ?? null,
         correctChoiceId: key.get(i.question_id as string) ?? null,
         flagged: Boolean(a?.flagged),
+        late: lateAnswers.get(i.question_id as string) ?? false,
         questionId: i.question_id as string,
         answerType: typeOf.get(i.question_id as string) ?? "choice",
         ...(isGraded(typeOf.get(i.question_id as string))

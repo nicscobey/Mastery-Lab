@@ -242,6 +242,8 @@ test('tests: part points per blank; every blank right is correct; the key stays 
 test('tests: a crafted call scores what the page would; empty clears; the review shows each blank once answers are shown', async () => {
   const { kids, blankQ, aa, testId, t } = await testSetup(1);
   const [kid] = kids;
+  // Opening it again locks them out where leaving does (leaving-a-test.test.mjs).
+  await s.owner('update public.assessments set lock_on_leave = false where id = $1', [testId]);
   const r = await start(kid, aa);
   // Wrong kind of call, the wrong number of blanks: refused.
   await rejects(s.as(kid, "select public.save_assessment_number_answer($1, $2, '2', null, false)", [r.attempt_id, blankQ]), '22023');

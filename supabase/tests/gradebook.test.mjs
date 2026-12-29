@@ -63,6 +63,7 @@ test('a new class starts with no categories, weighted on, and the built-in defau
     results_release: 'on_submit',
     show_answers: false,
     code_lock_after: null,
+    lock_on_leave: true,
     attempt_counts: 'highest',
     attempts_allowed: 1,
     attempt_wait: 'none',

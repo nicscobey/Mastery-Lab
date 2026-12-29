@@ -123,7 +123,7 @@ export async function resetToDefaults(courseId: string, testId: string, started:
   const { data: defaults, error } = await supabase.rpc("course_defaults_of", { p_course_id: courseId });
   if (error || !defaults) return error ? saveError(error) : invalid;
   const a = (defaults as { assessment: Record<string, unknown> }).assessment;
-  const keys = ["calculator", "reference_sheet_ids", "results_release", "show_answers", "code_lock_after", "practice_missed", "points_back", "points_back_days"];
+  const keys = ["calculator", "reference_sheet_ids", "results_release", "show_answers", "code_lock_after", "lock_on_leave", "practice_missed", "points_back", "points_back_days"];
   if (!started) keys.push("time_limit_minutes", "shuffle_questions", "shuffle_choices", "one_at_a_time", "allow_back");
   const saved = await supabase.rpc("save_assessment_settings", {
     p_assessment_id: testId,

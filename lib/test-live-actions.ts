@@ -103,6 +103,15 @@ export async function submitForStudent(attemptId: string): Promise<Result<Attemp
   return control("submit_for_student", { p_attempt_id: attemptId });
 }
 
+/** "Let back in": students who left and are waiting on the page. Gives back who was let in (someone who left again wasn't). */
+export async function letStudentsBackIn(attemptIds: string[]): Promise<Result<string[]>> {
+  if (!Array.isArray(attemptIds) || attemptIds.length < 1 || attemptIds.length > 500 || !attemptIds.every((id) => isUuid(id))) return { ok: false, error: RELOAD };
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("let_students_back_in", { p_attempt_ids: attemptIds });
+  if (error) return { ok: false, error: explain(error) };
+  return { ok: true, value: (data as string[] | null) ?? [] };
+}
+
 /** "Let them try again": a student locked out by wrong access codes may try again (live view and Results). */
 export async function letStudentTryAgain(periodTestId: string, studentId: string): Promise<Result<true>> {
   if (!isUuid(periodTestId) || !isUuid(studentId)) return { ok: false, error: RELOAD };
