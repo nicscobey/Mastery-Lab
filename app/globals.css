@@ -395,6 +395,8 @@ main :has([data-drawing]:not(details:not([open]) *, [hidden] *)) ~ * {
 }
 
 /* Notes made here (docs/made-notes-design.md): words to fill in, the handout, and Present. */
+/* A highlight would say which word to look for. */
+.rich-text mark[class]:has(.fill-line, .fill-box) { background: none; }
 .rich-text .fill-line { display: inline-block; max-width: 100%; border-bottom: 1.5px solid currentColor; }
 :is(.handout, .notes-slide-editor, .notes-inside, .present) .fill-word { border-bottom: 2px solid #003260; font-weight: 600; }
 .notes-slide-editor .fill-word { background: #e0f2fe; padding-inline: 2px; }
@@ -431,7 +433,97 @@ main :has([data-drawing]:not(details:not([open]) *, [hidden] *)) ~ * {
 /* Covered until Next: the word's place shows, never the word. */
 .present .fill-word:not(.open), .present .fill-word:not(.open) * { color: transparent !important; background: none !important; text-decoration-color: transparent; }
 .present .fill-word:not(.open) { user-select: none; }
-.present .fill-word.now { background: #fef08a; }
+.present .fill-word.open { background: var(--color-accent-100); color: var(--color-navy); border-bottom-color: transparent; box-decoration-break: clone; -webkit-box-decoration-break: clone; }
+/* A formula is taller than its line. */
+.present .fill-word:has(.katex) { display: inline-block; padding: 0.15em 0.2em; }
+.present .rich-text mark:has(.fill-word:not(.open)) { background: none; }
+.present .fill-word.now { border-bottom-color: var(--color-accent-600); }
+/* The slides' look: a navy bar with a green line, and answers in a green box. */
+.present-bar { background: var(--color-navy); border-bottom: 0.18em solid var(--color-accent-600); color: #fff; padding: 0.45em 5vw; font-size: clamp(1.125rem, 2.6vw, 2.5rem); line-height: 1.2; font-weight: 700; }
+.present-title { margin-bottom: 0.6em; border-bottom: 1px solid #cbd5e1; padding-bottom: 0.25em; font-size: 0.85em; line-height: 1.25; font-weight: 700; color: var(--color-navy); }
+.present-answer { position: relative; margin-top: 2.1em; border-left: 0.3em solid var(--color-accent-600); background: #f0f7f3; padding: 0.75em 1em; color: #0f3d23; }
+.present-answer-tab { position: absolute; bottom: 100%; left: -0.4em; background: var(--color-accent-700); color: #fff; padding: 0.2em 0.9em; font-size: 0.6em; font-weight: 700; text-transform: uppercase; }
+.present .rich-text mark { background: var(--color-accent-100); color: var(--color-accent-800); font-weight: 700; }
+.present .rich-text :is(th, td) { border: 0; border-bottom: 1px solid #cbd5e1; background: none; padding: 0.15em 1.2em; text-align: center; }
+.present .rich-text table { margin-inline: auto; }
+.present .rich-text tr:first-child th:not(:has(+ td)) { border-bottom: 2px solid var(--color-navy); color: var(--color-navy); font-size: 0.85em; }
+.present .rich-text > ol { list-style: none; padding-left: 0; }
+.present .rich-text > ol > li { position: relative; margin-bottom: 0.5em; padding-left: 1.9em; }
+.present .rich-text > ol > li::before { content: counter(list-item); position: absolute; left: 0; top: 0.1em; width: 1.65em; border-radius: 999px; background: var(--color-navy); color: #fff; font-size: 0.75em; line-height: 1.65em; font-weight: 700; text-align: center; }
+.present .rich-text .cols { gap: 1.5em; align-items: center; }
+@media (min-width: 640px) { .present .rich-text .cols { grid-template-columns: 1.5fr 1fr; } }
+.present .rich-text blockquote { margin: 0.75em 0; border: 0; border-radius: 0.4em; background: #e6eef7; padding: 0.6em 1em; font-style: normal; color: inherit; }
+/* A row's name, such as B, C or A, in a navy block, with lines around what's in the row. */
+.present .rich-text tr > th:has(+ td) { width: 2.2em; min-width: 0; border-bottom: 2px solid #fff; background: var(--color-navy); padding-inline: 0.7em; color: #fff; vertical-align: middle; }
+.present .rich-text tr > th:has(+ td) ~ td { border: 1px solid var(--color-navy); vertical-align: middle; }
+/* A title slide: the title at the left, and a navy panel. */
+.present-cover { display: grid; align-items: center; grid-template-columns: minmax(0, 7fr) minmax(0, 3fr); }
+/* An equation stays on one line where it can (app/ui/present-notes.tsx). */
+.present .one-line .ta-center { white-space: nowrap; }
+.present-cover h2 { padding: 0 6vw; font-size: 1.5em; line-height: 1.2; font-weight: 700; color: var(--color-navy); }
+.present-cover h2::after { content: ""; display: block; width: 2.6em; height: 0.16em; margin-top: 0.9em; background: var(--color-accent-600); }
+.present-panel { display: grid; align-items: center; align-self: stretch; border-left: 0.3em solid var(--color-accent-600); background: var(--color-navy); padding: 1rem 1.5vw; }
+
+/* A drawing on a slide (lib/note-drawings.ts), and its words above and below it. */
+.rich-text .drawing { position: relative; width: 100%; max-width: 30rem; margin: 0.75rem auto; padding-block: 1.9em; container-type: inline-size; color: #003260; font-weight: 600; line-height: 1.3; }
+.rich-text .drawing img { display: block; width: 100%; max-width: none; height: auto; max-height: none; border-radius: 0; }
+.rich-text .drawing p { position: absolute; bottom: 0; left: var(--at, 50%); width: 32%; margin: 0; transform: translateX(-50%); text-align: center; }
+.rich-text .drawing-equation-parts p:nth-of-type(-n + 2), .rich-text .drawing-balance p:nth-of-type(-n + 2), .rich-text .drawing-same-atoms p { top: 0; bottom: auto; }
+.rich-text .drawing-equation-parts { max-width: 36rem; }
+.rich-text .drawing-equation-parts p:nth-of-type(1) { --at: 19.8%; }
+.rich-text .drawing-equation-parts p:nth-of-type(2) { --at: 61.5%; }
+.rich-text .drawing-equation-parts p:nth-of-type(3) { --at: 13.5%; width: 26%; }
+.rich-text .drawing-equation-parts p:nth-of-type(4) { --at: 57%; }
+.rich-text .drawing-equation-parts p:nth-of-type(5) { --at: 87%; width: 26%; }
+.rich-text .drawing-balance p:nth-of-type(1) { --at: 15.3%; }
+.rich-text .drawing-balance p:nth-of-type(2) { --at: 84.7%; }
+.rich-text .drawing-balance p:nth-of-type(3), .rich-text .drawing-two-waters p { width: 100%; }
+.rich-text .drawing-same-atoms { border-radius: 0.5rem; background: #e6eef7; padding: 2.2em 0 0.5em; }
+.rich-text .drawing-same-atoms p { top: 0.4em; }
+.rich-text .drawing-same-atoms p:nth-of-type(1) { --at: 23%; }
+.rich-text .drawing-same-atoms p:nth-of-type(2) { --at: 77%; }
+.rich-text .drawing-balance { max-width: 18rem; }
+.rich-text .drawing-two-waters { max-width: 14rem; }
+.rich-text .drawing-same-atoms { max-width: 24rem; }
+.rich-text .drawing-water-and-peroxide p { width: 46%; }
+.rich-text .drawing-water-and-peroxide p:nth-of-type(1) { --at: 22%; }
+.rich-text .drawing-water-and-peroxide p:nth-of-type(2) { --at: 77.5%; }
+.rich-text :is(.drawing-balance-cover, .drawing-bca-cover) { max-width: 12rem; padding: 1rem; border-radius: 0.5rem; background: #003260; }
+.present .rich-text .drawing { width: min(100%, 17em); max-width: none; font-size: 0.9em; }
+.present .rich-text .drawing img { width: 100%; max-width: none; max-height: none; }
+.present .rich-text .drawing p { font-size: min(1em, 6cqw); white-space: nowrap; }
+.present .rich-text .drawing-equation-parts { width: min(100%, 25em); }
+.present .rich-text .drawing-water-and-peroxide p { font-size: min(1em, 3.4cqw); }
+.present .rich-text .drawing-water-and-peroxide { width: min(100%, 25em); }
+.present .rich-text .drawing-same-atoms { width: min(100%, 18em); }
+.present .rich-text .drawing-two-waters { width: min(100%, 11em); }
+.present .rich-text :is(.drawing-balance-cover, .drawing-bca-cover) { width: 100%; padding: 0; }
+.rich-text .drawing-hydrogen-and-oxygen { max-width: 32rem; border-radius: 0.5rem; background: #e6eef7; padding: 0.75em 0 2.1em; }
+.rich-text .drawing-hydrogen-and-oxygen p { bottom: 0.4em; width: 25%; }
+.rich-text .drawing-hydrogen-and-oxygen p:nth-of-type(1) { --at: 14.5%; }
+.rich-text .drawing-hydrogen-and-oxygen p:nth-of-type(2) { --at: 45.8%; }
+.rich-text .drawing-hydrogen-and-oxygen p:nth-of-type(3) { --at: 85%; }
+.present .rich-text .drawing-hydrogen-and-oxygen { width: min(100%, 20em); }
+/* Words in boxes, with arrows between them. */
+.rich-text :is(.drawing-three-steps, .drawing-there-by, .drawing-one-to-three) { display: flex; align-items: stretch; justify-content: center; gap: 2em; max-width: 32rem; border-radius: 0.5rem; background: #e6eef7; padding: 1em; }
+.rich-text :is(.drawing-three-steps, .drawing-there-by, .drawing-one-to-three) p { position: relative; display: block; flex: 1; align-content: center; left: auto; bottom: auto; width: auto; min-width: 0; transform: none; background: #003260; padding: 0.4em; color: #fff; white-space: normal; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+.rich-text .drawing-three-steps p + p::before { content: "→"; position: absolute; right: 100%; top: 50%; width: 2em; transform: translateY(-50%); color: #003260; }
+.rich-text .drawing-three-steps p:nth-of-type(2) { background: #007535; }
+.rich-text .drawing-there-by { gap: 0; }
+.rich-text .drawing-there-by p:nth-of-type(2) { flex: 1.2; background: none; color: #007535; }
+.rich-text .drawing-there-by p:nth-of-type(2)::after { content: ""; display: block; width: calc(100% - 0.6em); height: 0.6em; margin: 0.15em auto 0; background: #009041; clip-path: polygon(0 40%, calc(100% - 0.7em) 40%, calc(100% - 0.7em) 0, 100% 50%, calc(100% - 0.7em) 100%, calc(100% - 0.7em) 60%, 0 60%); print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+.rich-text .drawing-one-to-three { flex-wrap: wrap; gap: 1.6em 0.5em; }
+.rich-text .drawing-one-to-three p { border: 2px solid #009041; background: #fff; color: #003260; }
+.rich-text .drawing-one-to-three p:nth-of-type(1) { flex: 1 0 100%; border: 0; background: none; padding: 0; font-size: 1.25em; }
+.rich-text .drawing-one-to-three p + p::before { content: "↓"; position: absolute; bottom: 100%; left: 0; width: 100%; color: #009041; }
+.present .rich-text :is(.drawing-three-steps, .drawing-there-by, .drawing-one-to-three) { width: min(100%, 24em); font-size: 0.85em; }
+.present .rich-text :is(.drawing-three-steps, .drawing-there-by, .drawing-one-to-three) p { font-size: min(1em, 4.5cqw); white-space: normal; }
+.present .rich-text .drawing-one-to-three { width: 100%; }
+.present .rich-text .drawing-one-to-three p { font-size: min(1em, 3cqw); white-space: nowrap; }
+.present .rich-text .drawing-one-to-three p:nth-of-type(1) { font-size: min(1.25em, 6cqw); }
+.present .rich-text :is(.drawing-balance, .drawing-two-waters) p { font-size: min(1em, 8cqw); }
+.present .rich-text td .fill-word:not(.open) { display: inline-block; min-width: 3em; }
+@media print { .rich-text .drawing { break-inside: avoid; print-color-adjust: exact; -webkit-print-color-adjust: exact; } }
 /* The same lines, to type in on screen. */
 .rich-text .fill-box { display: inline-block; max-width: 100%; min-height: 1.75rem; border: 0; border-bottom: 1.5px solid #475569; border-radius: 0.25rem 0.25rem 0 0; background: #f1f5f9; padding: 0 0.375rem; font: inherit; color: #003260; }
 .rich-text .fill-box:focus { outline: 2px solid #003260; outline-offset: 1px; background: #fff; }

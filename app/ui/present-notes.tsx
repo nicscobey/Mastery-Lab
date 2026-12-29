@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { secondaryButtonClass } from "@/app/ui/form-styles";
 import { RichContent } from "@/app/ui/rich-content";
-import { blanksIn, slideName, type Slide } from "@/lib/made-notes";
+import { blanksIn, isTitleSlide, slideName, type Slide } from "@/lib/made-notes";
 import type { FileMap } from "@/lib/rich-render";
 
 // Notes made here, on the class's screen (docs/made-notes-design.md). Next
@@ -14,6 +14,8 @@ import type { FileMap } from "@/lib/rich-render";
 
 const BIGGEST = 44;
 const SMALLEST = 18;
+/** The smallest that keeps a centered line, such as an equation, on one line. Smaller than this, it wraps. */
+const ONE_LINE = 28;
 
 /** Everything Next goes through on a slide: its blanks, then a question's answer. */
 const stepsOf = (s: Slide) => blanksIn(s.html) + (s.kind === "question" && s.answer ? blanksIn(s.answer) + 1 : 0);
@@ -87,7 +89,7 @@ export function PresentNotes({ title, slides, files, back }: { title: string; sl
           </div>
         </div>
       ) : (
-        <SlideOnScreen key={s.id} slide={s} step={step} files={files} />
+        <SlideOnScreen key={s.id} slide={s} step={step} files={files} notes={title} />
       )}
       {mine && !over && (
         <aside aria-label="Teaching notes" className="max-h-[30vh] overflow-y-auto border-t-2 border-amber-300 bg-amber-50 px-6 py-3 text-base text-amber-950" data-testid="present-teaching">
@@ -124,8 +126,9 @@ export function PresentNotes({ title, slides, files, back }: { title: string; sl
   );
 }
 
-function SlideOnScreen({ slide: s, step, files }: { slide: Slide; step: number; files: FileMap }) {
+function SlideOnScreen({ slide: s, step, files, notes }: { slide: Slide; step: number; files: FileMap; notes: string }) {
   const box = useRef<HTMLDivElement>(null);
+  const cover = isTitleSlide(s);
   const blanks = blanksIn(s.html);
   const answer = s.kind === "question" && s.answer && step > blanks;
 
@@ -146,17 +149,27 @@ function SlideOnScreen({ slide: s, step, files }: { slide: Slide; step: number; 
     const el = box.current;
     if (!el) return;
     const fit = () => {
-      let low = SMALLEST;
+      const fits = (size: number) => {
+        el.style.fontSize = `${size}px`;
+        const wide = el.classList.contains("one-line") ? ".ta-center, table" : "table";
+        const across = [...el.querySelectorAll(wide)].every((line) => line.scrollWidth <= line.clientWidth + 1);
+        return across && el.scrollHeight <= el.clientHeight + 1;
+      };
+      el.classList.add("one-line");
+      const oneLine = fits(ONE_LINE);
+      if (!oneLine) el.classList.remove("one-line");
+      let low = oneLine ? ONE_LINE : SMALLEST;
       let high = BIGGEST;
       while (low < high) {
         const mid = Math.ceil((low + high) / 2);
-        el.style.fontSize = `${mid}px`;
-        if (el.scrollHeight <= el.clientHeight + 1) low = mid;
+        if (fits(mid)) low = mid;
         else high = mid - 1;
       }
       el.style.fontSize = `${low}px`;
     };
     fit();
+    // Math has letters of its own, which can come a moment later.
+    void document.fonts?.ready.then(() => el.isConnected && fit());
     const seen = new ResizeObserver(fit);
     seen.observe(el);
     el.addEventListener("load", fit, true);
@@ -167,15 +180,26 @@ function SlideOnScreen({ slide: s, step, files }: { slide: Slide; step: number; 
   }, [s, answer]);
 
   return (
-    <div ref={box} className="min-h-0 flex-1 overflow-y-auto px-[6vw] py-[4vh]" role="group" aria-label={slideName(s)} data-testid="present-slide">
-      {s.section && <p className="mb-[0.3em] text-[0.55em] font-semibold text-slate-600">{s.section}</p>}
-      {s.title && <h2 className="mb-[0.5em] text-[1.35em] leading-tight font-bold text-navy">{s.title}</h2>}
-      <RichContent html={s.html} files={files} />
-      {answer && (
-        <div className="mt-[0.75em] border-l-[0.2em] border-navy pl-[0.6em]" data-testid="present-answer">
-          <RichContent html={s.answer} files={files} />
-        </div>
-      )}
+    <div className="flex min-h-0 flex-1 flex-col" role="group" aria-label={slideName(s)} data-testid="present-slide">
+      {!cover && <p className="present-bar">{s.section || notes}</p>}
+      <div ref={box} className={`min-h-0 flex-1 overflow-y-auto ${cover ? "present-cover" : "px-[5vw] py-[3vh]"}`}>
+        {s.title && <h2 className={cover ? "" : "present-title"}>{s.title}</h2>}
+        {cover ? (
+          <div className="present-panel">
+            <RichContent html={s.html} files={files} />
+          </div>
+        ) : (
+          <RichContent html={s.html} files={files} />
+        )}
+        {answer && (
+          <div className="present-answer" data-testid="present-answer">
+            <p className="present-answer-tab">
+              <span aria-hidden="true">✓ </span>Answer
+            </p>
+            <RichContent html={s.answer} files={files} />
+          </div>
+        )}
+      </div>
     </div>
   );
 }

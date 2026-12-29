@@ -11,7 +11,7 @@ import { seed } from "./seed-data";
 // Chemical Composition" now, with a titration lab in no unit; and Physics.
 test.describe.configure({ mode: "serial", timeout: 150_000 });
 
-const RATIOS = "Mole ratios";
+const RATIOS = "Introduction to Stoichiometry";
 const BALANCING = "Balancing equations";
 let c: MaterialsClass;
 let page: Page;
@@ -445,16 +445,16 @@ test("5f. notes: read them first, then they're the teacher's own, hidden, and Un
   await page.goto("/library?q=balancing+slides");
   await expect(page.getByText("We read that as: Notes")).toBeVisible();
   await expect(items()).toHaveCount(1);
-  await expect(item(NOTES)).toContainText("Notes · 15 slides");
+  await expect(item(NOTES)).toContainText("Notes · 14 slides");
   await item(NOTES).getByRole("link", { name: NOTES, exact: true }).click();
   const slides = see(page, "library-slide");
-  await expect(slides).toHaveCount(15);
+  await expect(slides).toHaveCount(14);
   await expect(slides.nth(1)).toContainText("Question for the class");
   await expect(slides.nth(1)).toContainText("Because it is.");
   await expect(slides.nth(1)).toContainText("Only you see this: Say this on slide 2");
   await page.getByText("See the handout").filter({ visible: true }).click();
   const handout = see(page, "library-handout");
-  await expect(handout.getByTestId("handout-row")).toHaveCount(15);
+  await expect(handout.getByTestId("handout-row")).toHaveCount(14);
   await expect(handout).not.toContainText(/hidden word|Because|Say this/);
   await plainWords();
   await noSideways();
@@ -474,7 +474,7 @@ test("5f. notes: read them first, then they're the teacher's own, hidden, and Un
   await see(other, "library-in-classes").getByRole("link").click();
   await expect(other).toHaveURL(/\/notes\//);
   await expect(other.getByRole("heading", { level: 1 }).filter({ visible: true })).toHaveText(NOTES);
-  await expect(other.locator("main").filter({ visible: true })).toContainText("slide 15");
+  await expect(other.locator("main").filter({ visible: true })).toContainText("slide 14");
   await shot("library-notes-in-class", other);
   // Taken back, its page leaves Recent too.
   const made = new URL(other.url()).pathname;

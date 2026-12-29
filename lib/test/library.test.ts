@@ -245,7 +245,9 @@ test("practice goes with its lesson, is about the same things, and each skill ha
 
 test("a search shows practice only when it's asked for, and always counts it", () => {
   assert.ok(!ids("mole ratios").includes("practice-mole-ratios"));
-  assert.deepEqual(searchLibrary("mole ratios", LIBRARY).extras.map((f) => f.item.id), ["notes-mole-ratios", "practice-mole-ratios", "check-mole-ratios", "test-mole-ratios"]);
+  assert.deepEqual(searchLibrary("mole ratios", LIBRARY).extras.map((f) => f.item.id), ["practice-mole-ratios", "check-mole-ratios", "test-mole-ratios", "notes-mole-ratios"]);
+  assert.equal(ids("intro to stoichiometry")[0], "lesson-mole-ratios");
+  assert.deepEqual(ids("introduction to stoichiometry notes"), ["notes-mole-ratios"]);
   for (const q of ["mole ratio practice", "stoichiometry worksheet", "bca table homework"]) assert.deepEqual(ids(q), ["practice-mole-ratios"], q);
   assert.deepEqual(readQuery("balancing practice").read, ["Practice"]);
   assert.deepEqual(ids("balancing practice"), ["practice-balancing-equations"]);

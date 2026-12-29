@@ -23,6 +23,11 @@ holds here too: only where the pages come from differs.
   each other's changes. If both changed the same box, nothing is saved: the slide shows the other one, and
   asks "Keep mine" or "Use the other one".
 
+- **A drawing** (`lib/note-drawings.ts`, pictures in `public/note-drawings/`) has words around it, in fixed
+  places. The words are the slide's own, so they can change and be blanks; on the handout a blank is a line
+  there. Only the library's slides have them for now: there's no button to add one.
+- A numbered list can go on from the slide before (`start`), so step 3 says 3.
+
 ## 2. The handout and the answer key
 
 - One page: a slide's title at the left, its notes at the right, under their section's heading. A blank
@@ -34,7 +39,10 @@ holds here too: only where the pages come from differs.
 
 - Present opens the slides in a new tab. Next (or →, space, a clicker) fills in one blank at a time,
   then a question's answer, then goes on. Back undoes it. "Show all the words" does a slide at once.
-- The text is as big as fits. F or the button is full screen.
+- The look is the one of Nic's own decks: the section (or the notes' name) in a navy bar with a green line,
+  the title under it, opened words in green, an answer in a green box, steps with their numbers in navy
+  circles, and a row's name (B, C, A) in a navy block. A slide with only a title, or a title and a drawing, is a title slide.
+- The text is as big as fits. A centered line, such as an equation, stays on one line unless that makes everything small. F or the button is full screen.
 - Teaching notes stay off until asked for, and say that the class can read them too.
 - After the last slide, closing the tab brings up who gets the answer key, as for Google slides.
 

@@ -19,6 +19,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import {
   Alignment,
   Box,
+  DrawingNode,
   Collapsible,
   CollapsibleSummary,
   Column,
@@ -129,7 +130,7 @@ function extensionsFor(level: RichLevel, placeholder: string | undefined, questi
   ];
   if (level === "question") return question;
   // Files stored in STEMwise (R2): always known at Full, so saved ones survive opening the editor.
-  return [...question, FillMark, Columns, Column, Collapsible, CollapsibleSummary, FilePictureNode, FileCardNode];
+  return [...question, FillMark, DrawingNode, Columns, Column, Collapsible, CollapsibleSummary, FilePictureNode, FileCardNode];
 }
 
 const NOT_READY = {
