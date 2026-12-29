@@ -142,7 +142,7 @@ const FRAGMENT = `varying vec3 vN; varying vec3 vV; varying vec3 vP; varying vec
     float gone = uGone, shadow = 0.0;
     // The cloth folded back from the left thigh: the middle, the other leg and the seat stay covered.
     if (uRest > 1.5 && uLeg > 1.5 && (vP.z > -0.007 ? vP.x > mix(0.0054, 0.0171, smoothstep(uPart.x, uPart.y, vP.y)) : vP.x > 0.0054 && vP.y < uPart.z)) discard;
-    float own = uLeg > 0.5 && vP.x > (vP.y > uPart.y + 0.03 ? -0.03 : 0.0) && vP.x < (uRest > 1.5 ? 1.0 : 0.086) ? 0.0 : 1.0;
+    float own = uLeg > 0.5 && vP.x > (vP.y > (vP.z < 0.0 ? min(uPart.z, uPart.y + 0.03) : uPart.y + 0.03) ? -0.03 : 0.0) && vP.x < (uRest > 1.5 ? 1.0 : 0.086) ? 0.0 : 1.0;
     if (uRest > 0.5 && uClear > 0.0 && !(uRest > 1.5 && uKeep > 0.5)) {
       // Where this line of sight passes nearest to the region's own line: how near, how far along it, and how far in front of that this is.
       vec3 sight = normalize(-vV), from = -vV - uMid;

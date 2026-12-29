@@ -28,6 +28,9 @@ both bodies. Not saved and not mentioned on the screen. No migration, and no
 change to models, questions or scores. To look at one: open a teacher's
 Preview and add `&tone=1` (very light) to `&tone=6` (very dark) to the address.
 
+Also fixed: from the back of the thigh, the hip cloth had a gap down the
+middle.
+
 ## Before students use it
 
 - **Nic checks the muscle facts:** each action, origin and insertion, in
