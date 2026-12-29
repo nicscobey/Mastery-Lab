@@ -288,7 +288,7 @@ test("Profile: Test alerts with Send a test alert and Did you see it?", async ({
   await expect(box.getByTestId("alerts-did-you-see")).toBeVisible();
   expect(await notes(page)).toHaveLength(1);
   await box.getByRole("button", { name: "No" }).click();
-  await expect(box.getByTestId("alerts-help")).toContainText("System Settings");
+  await expect(box.getByTestId("alerts-help")).toContainText("may be holding alerts back");
 });
 
 test("Home: Happening now links to the live view", async ({ page }) => {

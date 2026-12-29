@@ -27,7 +27,7 @@ test("Safari answers without asking: the click ends in Safari's steps, and Try a
   expect(await page.evaluate(() => Notification.permission)).toBe("default");
 
   await box.getByRole("button", { name: "Try again" }).click();
-  await expect(problem).toContainText("answered without asking you");
+  await expect(problem).toContainText("again answered without asking you");
 });
 
 test("allowed (Safari's prompt answered Allow, faked: WebKit ignores granted permissions): the test alert, then Safari's Mac settings", async ({ page }) => {
@@ -60,5 +60,5 @@ test("allowed (Safari's prompt answered Allow, faked: WebKit ignores granted per
   await expect(box.getByTestId("alerts-did-you-see")).toBeVisible();
   expect(await page.evaluate(() => (window as unknown as { __sent: string[] }).__sent)).toEqual(["STEMwise test alert"]);
   await box.getByRole("button", { name: "No" }).click();
-  await expect(box.getByTestId("alerts-help")).toContainText("System Settings → Notifications → Safari");
+  await expect(box.getByTestId("alerts-help")).toContainText("Open System Settings → Notifications, choose Safari");
 });

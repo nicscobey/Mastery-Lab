@@ -10,7 +10,7 @@ teacher's own first tab is renamed **Dashboard**.
 | Panel | Where it comes from |
 |---|---|
 | The current unit, with its description and days | Units (the days are its week headings) |
-| Key dates: quizzes, tests, labs | The student's own period, by themselves |
+| Key dates: quizzes, tests, labs | The student's own period, by themselves. A student's names are links to each one's page (a lab's once it's open); an observer's are plain |
 | Key dates: anything else ("Field trip") | The teacher adds a date for each period |
 | Up next (a parent: "Kim's work") | The student's work: missing first, then what's due |
 | Learning objectives | The unit's skills, with the student's own level |

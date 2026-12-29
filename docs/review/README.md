@@ -28,6 +28,11 @@ Each has a recommended answer in the place named.
 10. ~~Density lab, percent error~~ **Answered Dec 25: yes, under 1 %.**
     Built on `claude/project-thread-lnge41` (below).
 
+# Test alerts that pop up, and links in Key dates (Dec 28, 2026): not live
+
+Branch `claude/key-date-links`, on `claude/evening-day-test`. Review and hand test:
+`docs/review/key-date-links.md`. No migration.
+
 # Three small fixes from the check of release 7 (Dec 28, 2026): not live
 
 Branch `claude/live-site-fixes-11`, on main `21cb0848`. Review and hand test:
