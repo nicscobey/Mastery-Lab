@@ -71,15 +71,18 @@ select private.is_bone_list('{"list": "standard", "add": [], "drop": []}') as ye
   ("a student's page: the current unit...") fails late in the evening, on release 8 too: its
   dates mix the computer's day and UTC's.
 - Six whole runs in the demo, one for each mix of list, lab and body tried: no errors.
-- Browser tests on the MacBook Pro (Chromium): all 20 anatomy tests pass, with new
-  ones for a class on Essentials whose list changes halfway, and for the list on its unit
-  (change it, reload, phone width).
+- Browser tests on the MacBook Pro (Chromium): all 49 tests of the anatomy labs and of labs
+  in units pass, with new ones for a class on Essentials whose list changes halfway, the
+  list on its unit (change it, reload, phone width), and adding one bone lab (no list yet,
+  someone else picks first, a list already there, Cancel).
 - **Not run yet:** the full suite (not pushed).
 
 ## Hand test
 
-In the app, in a class with a bone lab in a unit:
+In the app:
 
+- In a class with no bone list, add a bone lab from a unit. Is it clear that you're picking for
+  the whole class? Add a second one: does it say which list it will use?
 - At the top of the unit, is it clear which list the class has? Press Change. Is it
   clear what a check means, and what happens to students who have already started?
 
