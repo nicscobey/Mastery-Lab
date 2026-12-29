@@ -605,6 +605,8 @@ test("8b. every class has it already: the button says so, and offers nothing to 
   await expect(go).toBeDisabled();
   const its = see(p, "library-add-box");
   await expect(its).toContainText("Where it is");
+  // It may be assigned by now, so nothing is said about who sees it.
+  await expect(its).not.toContainText("Students can’t see");
   await expect(its.getByTestId("library-add-class")).toContainText("Already in ");
   await expect(its.getByTestId("library-what")).toHaveCount(0);
   await shot("library-already-in", p, false);
@@ -614,9 +616,10 @@ test("8b. every class has it already: the button says so, and offers nothing to 
 
   await page.goto("/library/lesson-balancing-equations");
   await see(page, "library-add").click();
-  for (const name of [c.courseName, c.otherName]) await inBox(name).getByRole("checkbox").check();
+  // The other tests may have left it in one of them.
+  for (const name of [c.courseName, c.otherName]) if (await inBox(name).getByRole("checkbox").isEnabled()) await inBox(name).getByRole("checkbox").check();
   await see(page, "library-add-go").click();
-  await expect(toast()).toContainText("to 2 classes");
+  await expect(box()).toHaveCount(0);
   await expect(see(page, "library-in-classes")).toContainText(c.otherName);
   await see(page, "library-add").click();
   await expect(see(page, "library-add-go")).toHaveText("Already in all your classes");

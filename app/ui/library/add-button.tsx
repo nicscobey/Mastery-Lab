@@ -199,7 +199,7 @@ function AddBox({ item, classes, unitId, add, onClose }: { item: LibraryItem; cl
       }
     >
       <h3 className="font-bold text-navy">{full ? "Where it is" : "Where it goes"}</h3>
-      <p className="mb-1 text-sm text-slate-600">{!one && !full && "Checked classes get it. "}{item.kind === "notes" ? "Students can’t see them until you show them." : "Students can’t see it until you assign it."}</p>
+      {!full && <p className="mb-1 text-sm text-slate-600">{!one && "Checked classes get it. "}{item.kind === "notes" ? "Students can’t see them until you show them." : "Students can’t see it until you assign it."}</p>}
       <ul className="divide-y divide-slate-300">
         {classes.map((c) => {
           const row = rows[c.id];
