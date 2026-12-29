@@ -29,14 +29,18 @@ This is the first part: a teacher's own files. Notes made in STEMwise are in
   with two or more periods. It's one table with a tick for the handout and one for the answer key in each
   period. The answer key brings the handout, and without the handout there's no answer key.
 - A period without the handout **waits**: its students and their observers get nothing of these notes, by list,
-  link, search or video. A period added to the class later has the handout, and not the answer key.
+  link, search or video.
+- A period added to the class later has the handout, and not the answer key. **Once any period waits, a new one
+  waits too**, and so does one that was put away before that and is brought back. The same goes for two classes
+  made into one. The notes' page and their row say which periods can see them.
 - Hiding the notes keeps who waits, so the eye brings them back as they were. The button then says
-  "Show to Period 2".
+  "Show to Period 2". Unticking the last period hides them the same way: whoever waited before still does.
 - Giving the answer key asks first when it would also show hidden notes, or give a waiting period the handout.
 - If someone else changed the periods meanwhile, saving is refused and says so.
 - Hiding the notes or their unit closes the answer key too. While the unit is hidden, the notes' page and
   the pop-up say so.
-- Undo puts every period back as it was, and hides notes that giving the key had shown.
+- Undo puts every period back as it was, and hides notes that giving the key had shown. For a co-teacher with
+  only some periods, the others go back too, unless their own teacher had them wait.
 - A link to an uploaded file that a student has already opened keeps working for up to 4 hours after
   that. No new one is made.
 - Students never get the slides' address, in the page or anywhere else. The database decides this

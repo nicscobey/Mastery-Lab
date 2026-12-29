@@ -7,7 +7,7 @@
 import test, { after, before } from 'node:test';
 import assert from 'node:assert/strict';
 import { Session } from './lib/db.mjs';
-import { createAdmin, createCourse, createTeacher, createUser, enrollStudent, linkObserver } from './lib/fixtures.mjs';
+import { asClassMaker, createAdmin, createCourse, createTeacher, createUser, enrollStudent, linkObserver } from './lib/fixtures.mjs';
 
 let s;
 let admin;
@@ -209,11 +209,15 @@ test('by period: one that waits reaches nothing of the notes, and no period gets
   await call(x.t, 'set_unit_visibility($1, true, null)', [x.unit]);
   assert.deepEqual([await parts(x.ben, x.stored), await opens(x.ben, x.files.finished)], [[], false], 'its unit is hidden');
   await call(x.t, 'set_unit_visibility($1, false, null)', [x.unit]);
-  // No period at all is hidden, and showing it then is for everyone, without the answer key.
+  // No period at all is hidden, and who waited before still does. The answer key was taken back.
   await set([], []);
   await is(NOTHING, NOTHING, 'no period');
   await show(x.t, x.stored);
-  await is(HANDOUT, HANDOUT, 'shown to everyone');
+  await is(NOTHING, HANDOUT, 'Period 1 waited, and still does');
+  await set(all, []);
+  await set([], []);
+  await show(x.t, x.stored);
+  await is(HANDOUT, HANDOUT, 'nobody waited: shown to everyone');
 });
 
 test('by period: a period waits even if a stray row says it has the answer key, and which periods have what stays the teacher\'s', async () => {
@@ -241,6 +245,79 @@ test('by period: a page behind changes nothing; the answer key needs the handout
   assert.deepEqual(await parts(x.ana, x.notes), []);
   await call(x.t, 'move_student_period($1, $2, $3)', [x.ana, x.p1, x.p2]);
   assert.deepEqual(await parts(x.ana, x.notes), ['student'], 'in Period 2 now');
+});
+
+/** A period added to the class now, with a student in it. */
+async function laterPeriod(x, section) {
+  const [{ id }] = await asClassMaker(s, x.t, "select public.create_class('Biology', $1, '2026-27') as id", [section]);
+  const [{ code, same }] = await s.owner(`select j.code, c.course_id = $2 as same from public.classes c join public.class_join_codes j on j.class_id = c.id where c.id = $1`, [id, x.c.courseId]);
+  assert.equal(same, true, 'in the same class');
+  return { id, student: await enrollStudent(s, code, 'later') };
+}
+
+test('by period: one added later waits once any does, and otherwise has the handout at once', async () => {
+  const x = await setup();
+  const all = [x.p1, x.p2];
+  await show(x.t, x.stored);
+  await setPeriods(x.t, x.notes, all, [x.p1], [x.p1], { handout: [], answers: [] });
+  const third = await laterPeriod(x, 'Period 3');
+  assert.deepEqual([await parts(third.student, x.stored), await parts(third.student, x.notes)], [['student'], []]);
+  assert.deepEqual(await has(x.notes, [...all, third.id]), { handout: [x.p1], answers: [x.p1] }, 'and the teacher sees that it waits');
+  // Given to every period again: the next one has it at once.
+  const every = [...all, third.id];
+  await setPeriods(x.t, x.notes, every, every, [], await has(x.notes, every));
+  assert.deepEqual(await parts(third.student, x.notes), ['student']);
+  assert.deepEqual(await parts((await laterPeriod(x, 'Period 4')).student, x.notes), ['student']);
+});
+
+test('by period: one that was put away waits with the others, and still does when it is brought back', async () => {
+  const x = await setup();
+  const third = await laterPeriod(x, 'Period 3');
+  await call(x.t, 'archive_class($1)', [x.p2]);
+  const open = [x.p1, third.id];
+  await setPeriods(x.t, x.stored, open, [x.p1], [x.p1], { handout: [], answers: [] });
+  assert.deepEqual(await parts(x.ben, x.stored), [], 'put away');
+  await call(x.t, 'unarchive_class($1)', [x.p2]);
+  assert.deepEqual([await parts(x.ben, x.stored), await parts(x.ana, x.stored)], [[], ['finished', 'student']], 'brought back');
+  assert.deepEqual((await has(x.stored, [x.p1, x.p2, third.id])).handout, [x.p1]);
+  // One the teacher chose to wait, then put away: another change doesn't give it anything.
+  await setPeriods(x.t, x.stored, [x.p1, x.p2, third.id], open, [], await has(x.stored, [x.p1, x.p2, third.id]));
+  await call(x.t, 'archive_class($1)', [x.p2]);
+  await setPeriods(x.t, x.stored, open, open, open, await has(x.stored, open));
+  assert.deepEqual(await parts(x.ben, x.stored), []);
+});
+
+test('by period: when two classes become one, each one\'s periods wait for what the other gave to some only', async () => {
+  const x = await setup();
+  const other = await createCourse(s, x.t, 'Biology B', ['Period 8']);
+  const eve = await enrollStudent(s, other.periods[0].code, 'eve');
+  await show(x.t, x.stored);
+  await setPeriods(x.t, x.notes, [x.p1, x.p2], [x.p1], [], { handout: [], answers: [] });
+  await call(x.t, 'merge_courses($1, $2)', [x.c.courseId, other.courseId]);
+  assert.deepEqual([await parts(eve, x.stored), await parts(eve, x.notes), await parts(x.ana, x.notes)], [['student'], [], ['student']]);
+});
+
+test('by period: Undo by a teacher with one period hides the notes and leaves the others as they were', async () => {
+  const x = await setup();
+  const partner = await createTeacher(s, admin);
+  await call(x.t, "add_class_teacher($1, $2, 'co_teacher', $3::uuid[], null, true)", [x.c.courseId, partner, [x.p1]]);
+  const undo = (id, handout) => call(partner, 'set_notes_periods($1, $2::uuid[], $3::uuid[], $4::uuid[], $5::jsonb, true)', [id, [x.p1], handout, [], JSON.stringify({ handout: [x.p1], answers: [x.p1] })]);
+  await setPeriods(partner, x.stored, [x.p1], [x.p1], [x.p1], { handout: [], answers: [] });
+  await undo(x.stored, [x.p1]);
+  assert.deepEqual([await parts(x.ana, x.stored), await parts(x.ben, x.stored)], [[], []], 'hidden again');
+  await show(x.t, x.stored);
+  assert.deepEqual([await parts(x.ana, x.stored), await parts(x.ben, x.stored)], [['student'], ['student']], 'nobody waits');
+  // Period 2 waits because its own teacher chose that: Undo leaves it.
+  await setPeriods(x.t, x.stored, [x.p1, x.p2], [x.p1], [], await has(x.stored, [x.p1, x.p2]));
+  await show(x.t, x.stored, false);
+  await setPeriods(partner, x.stored, [x.p1], [x.p1], [x.p1], { handout: [], answers: [] });
+  await undo(x.stored, [x.p1]);
+  await show(x.t, x.stored);
+  assert.deepEqual([await parts(x.ana, x.stored), await parts(x.ben, x.stored)], [['student'], []]);
+  // Unticking the last period by the one who has it gives the other nothing.
+  await setPeriods(partner, x.stored, [x.p1], [], [], { handout: [x.p1], answers: [] });
+  await show(partner, x.stored);
+  assert.deepEqual([await parts(x.ana, x.stored), await parts(x.ben, x.stored)], [['student'], []]);
 });
 
 test('by period: a teacher with one period sets theirs; the others stay as they are, or wait', async () => {

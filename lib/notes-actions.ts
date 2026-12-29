@@ -214,12 +214,12 @@ export async function checkNotesPart(courseId: string, noteId: string, part: Par
 }
 
 /** Which of these periods have the handout, and the answer key. `was`: what the page says it is now; if it's something else, nothing changes. */
-export async function setNotesPeriods(courseId: string, noteId: string, periods: string[], next: WhoHas, was: WhoHas): Promise<NotesResult> {
+export async function setNotesPeriods(courseId: string, noteId: string, periods: string[], next: WhoHas, was: WhoHas, hide = false): Promise<NotesResult> {
   await requireTeacher();
   const lists = [periods, next?.handout, next?.answers, was?.handout, was?.answers];
   if (!isUuid(courseId) || !isUuid(noteId) || !lists.every((l) => Array.isArray(l) && l.length <= 100 && l.every((id) => isUuid(id)))) return { error: OUT_OF_DATE };
   const supabase = await createClient();
-  const { error } = await supabase.rpc("set_notes_periods", { p_note_id: noteId, p_periods: periods, p_handout: next.handout, p_answers: next.answers, p_was: { handout: was.handout, answers: was.answers } });
+  const { error } = await supabase.rpc("set_notes_periods", { p_note_id: noteId, p_periods: periods, p_handout: next.handout, p_answers: next.answers, p_was: { handout: was.handout, answers: was.answers }, p_hide: hide === true });
   if (error) return plain(error);
   refresh(courseId);
   return { ok: true };

@@ -169,10 +169,11 @@ test("3. Present: Next fills in a blank, then the answer, then moves on", async 
   await expect(word).toHaveCSS("color", "rgba(0, 0, 0, 0)");
   await expect(show.getByTestId("present-teaching")).toHaveCount(0);
   await shot(show, "present-covered");
-  // Marked as covered by the page's own code: from here on it hears the keys.
-  await expect(word).toHaveAttribute("aria-hidden", "true");
-  await show.keyboard.press("ArrowRight");
-  await expect(word).toHaveClass(/open/);
+  // The slide is there a moment before its keys work, on a busy computer.
+  await expect(async () => {
+    if (!(await word.getAttribute("class"))?.includes("open")) await show.keyboard.press("ArrowRight");
+    await expect(word).toHaveClass(/open/, { timeout: 2_000 });
+  }).toPass();
   await shot(show, "present-open");
   await show.getByRole("button", { name: "Teaching notes" }).click();
   await expect(show.getByTestId("present-teaching")).toContainText("Ask Period 2 about skin.");

@@ -227,7 +227,7 @@ export function whoWords(who: WhoHas, periods: Period[]): string {
   return `${have} the handout${answers && `, and ${answers.replace(/^Every/, "every")}`}`;
 }
 /** "Only Period 2 can see them"; every one of them: "Students can see them". */
-export const seenWords = (who: WhoHas, periods: Period[]) => (who.handout.length < periods.length ? `Only ${namesOf(who.handout, periods)} can see them` : "Students can see them");
+export const seenWords = (who: WhoHas, periods: Period[]) => (who.handout.length === 0 && periods.length > 0 ? "No period can see them yet" : who.handout.length < periods.length ? `Only ${namesOf(who.handout, periods)} can see them` : "Students can see them");
 
 /** "Periods 2 and 3 have the answer key"; "" when none do. */
 export function givenWords(given: string[], periods: { id: string; label: string }[]): string {

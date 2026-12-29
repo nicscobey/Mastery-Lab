@@ -86,7 +86,9 @@ function Inner({ courseId, noteId, activityId, title, visible, unitHidden, parts
       const r = await action();
       if (r.error) setError(r.error);
     });
-  const toggle = () => run(async () => (visible ? hideItems(courseId, [activityId], true) : showItems(courseId, [activityId], { periodIds: [], opensAt: null, dueAt: null })));
+  // Every period still here waits: showing them starts with who for.
+  const nobody = periods.length > 0 && set.handout.length === 0;
+  const toggle = () => !visible && nobody ? setGiving("periods") : run(async () => (visible ? hideItems(courseId, [activityId], true) : showItems(courseId, [activityId], { periodIds: [], opensAt: null, dueAt: null })));
   const remove = async () => {
     if (!(await askConfirm({ message: `Remove the notes “${title}”? Students won’t see them any more.${removedNotes(Boolean(deck))}`, action: "Remove" }))) return;
     start(async () => {
@@ -101,7 +103,7 @@ function Inner({ courseId, noteId, activityId, title, visible, unitHidden, parts
     run(() => saveNotesPart(courseId, noteId, part, null));
   };
 
-  const give = { courseId, noteId, activityId, title, periods, set, hidden: !visible, unitHidden, handout: hasHandout(parts, videos), answers };
+  const give = { courseId, noteId, title, periods, set, hidden: !visible, unitHidden, handout: hasHandout(parts, videos), answers };
   const giveButton = <AnswerKeyButtons {...give} />;
 
   return (
@@ -143,7 +145,7 @@ function Inner({ courseId, noteId, activityId, title, visible, unitHidden, parts
             )}
             {canEdit && (visible || forStudents) && (
               <button type="button" onClick={toggle} disabled={pending} aria-busy={pending} className={visible || present ? secondaryButtonClass : primaryButtonClass} data-testid="notes-show">
-                {visible ? "Hide from students" : set.handout.length < periods.length ? `Show to ${periodNames(periods.filter((p) => set.handout.includes(p.id)).map((p) => p.label))}` : "Show to students"}
+                {visible ? "Hide from students" : nobody ? "Show to…" : set.handout.length < periods.length ? `Show to ${periodNames(periods.filter((p) => set.handout.includes(p.id)).map((p) => p.label))}` : "Show to students"}
               </button>
             )}
             {canEdit && forStudents && <PeriodsButton {...give} />}
