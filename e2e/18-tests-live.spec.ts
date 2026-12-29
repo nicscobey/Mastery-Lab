@@ -296,6 +296,6 @@ test("Home: Happening now links to the live view", async ({ page }) => {
   await closeTour(page);
   const live = page.getByTestId("dashboard-live");
   await expect(live).toContainText(QUIZ);
-  await live.getByRole("link", { name: /^Open live view/ }).first().click();
+  await live.getByRole("link", { name: new RegExp(`^Open live view: ${QUIZ}`) }).first().click();
   await expect(page.getByRole("heading", { level: 1, name: `Live: ${QUIZ}` })).toBeVisible();
 });

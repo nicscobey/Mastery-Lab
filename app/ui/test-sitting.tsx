@@ -60,7 +60,7 @@ import { departureReported, inMacApp, lockMac, missedDepartures, readDeparture, 
 import { SignInAgain } from "@/app/ui/sign-in-again";
 import { useWho } from "@/app/ui/use-who";
 import { SIGNED_OUT } from "@/lib/db-errors";
-import { NO_ANSWER, sendAnswer, sendBeat, sendSubmit, worthRetrying, type SittingSave } from "@/lib/test-sitting-send";
+import { GIVE_UP_MS, LONGEST_MS, NO_ANSWER, sendAnswer, sendBeat, sendPatiently, sendSubmit, worthRetrying, type SittingSave } from "@/lib/test-sitting-send";
 import { EMPTY_ANSWER, readAnswer } from "@/app/ui/number-answer-input";
 import { checkNumber, hintFor, readNumber, showNumber, shownAnswerText, type NumberSpec } from "@/lib/number-answer";
 import { CHOICE_LETTERS } from "@/lib/choice-letters";
@@ -728,10 +728,11 @@ function Sitting({
   const beatHeard = useRef(0);
   /** Slept, or shown again: the time left may be wrong until this beat, or a later one, is answered. */
   const askFrom = useRef(0);
-  const beat = useCallback(async (): Promise<Awaited<ReturnType<typeof sendBeat>>> => {
+  /** `wait`: how long for the reply; "patiently": as long as it takes, when only the server can say what's next. */
+  const beat = useCallback(async (wait?: number | "patiently"): Promise<Awaited<ReturnType<typeof sendBeat>>> => {
     const n = ++beatsSent.current;
     const asked = performance.now();
-    const r = await sendBeat(attemptId);
+    const r = await (wait === "patiently" ? sendPatiently((o) => sendBeat(attemptId, o)) : sendBeat(attemptId, wait ? { giveUpMs: wait } : undefined));
     // An older one, overtaken (or held up while the computer slept), says nothing new.
     if (!r.ok || n < Math.max(beatHeard.current, askFrom.current)) return r;
     beatHeard.current = n;
@@ -748,7 +749,7 @@ function Sitting({
     if (!live || phase === "done") return;
     beatNow.current = () => void beat();
     // Waiting to be let in: sooner, in case the live message doesn't arrive.
-    const t = setInterval(() => void beat(), phase === "locked" ? HEARTBEAT_MS / 4 : HEARTBEAT_MS);
+    const t = setInterval(() => void beat(GIVE_UP_MS), phase === "locked" ? HEARTBEAT_MS / 4 : HEARTBEAT_MS);
     return () => clearInterval(t);
   }, [live, phase, beat]);
 
@@ -837,9 +838,13 @@ function Sitting({
       setSaving(true);
       setHeld(false);
       const waits = new Set<string>();
+      // A reply that took too long: the next try waits longer for its own.
+      let giveUpMs = GIVE_UP_MS;
       while (queue.current.size > 0) {
         const [questionId, value] = queue.current.entries().next().value as [string, Answer];
-        const r = await sendAnswer(saveOf(questionId, value));
+        const sentAt = performance.now();
+        const r = await sendAnswer(saveOf(questionId, value), { giveUpMs });
+        if (!r.ok && r.error === NO_ANSWER && performance.now() - sentAt >= giveUpMs) giveUpMs = Math.min(2 * giveUpMs, LONGEST_MS);
         if (r.ok) {
           setFailingSince(null);
           setSignedOut(null);
@@ -999,9 +1004,11 @@ function Sitting({
       }
       // Every answer first. If they can't get through, nothing is handed in:
       // the student is told, and the saving goes on. When the time is up there's
-      // nothing to go back to, so it keeps trying until the server answers.
+      // nothing to go back to: the server takes no answer more than 10 seconds
+      // after the end, so past that it hands in without the ones still waiting,
+      // and keeps trying until the server answers.
       const failed = new Promise<string>((resolve) => (onFailure.current = resolve));
-      const why = await (timer ? flush() : Promise.race([flush(), failed]));
+      const why = await Promise.race([flush(), timer ? new Promise<void>((resolve) => setTimeout(resolve, GIVE_UP_MS)) : failed]);
       onFailure.current = null;
       if (why) {
         const refused = !worthRetrying(why);
@@ -1019,18 +1026,34 @@ function Sitting({
           return;
         }
       }
-      let r = await sendSubmit(attemptId);
+      const patient = () => sendPatiently((o) => sendSubmit(attemptId, o));
+      let r: Awaited<ReturnType<typeof sendSubmit>>;
+      if (timer) r = await patient();
+      else {
+        // They're told when it takes too long, and a later reply still brings them to their result.
+        const sent = sendSubmit(attemptId, { giveUpMs: LONGEST_MS });
+        r = await Promise.race([sent, new Promise<typeof r>((resolve) => setTimeout(() => resolve({ ok: false, error: NO_ANSWER }), GIVE_UP_MS))]);
+        if (!r.ok && r.error === NO_ANSWER)
+          void sent.then((later) => {
+            if (!later.ok || later.value.status === "in_progress" || phaseRef.current === "done") return;
+            setResult(later.value);
+            endElsewhere();
+          });
+      }
       while (timer && !r.ok) {
         if (r.error === SIGNED_OUT) setSignedOut((s) => s ?? "asking");
         await new Promise((resolve) => setTimeout(resolve, 3000));
-        r = await sendSubmit(attemptId);
+        r = await patient();
       }
       // Locked out, only the clock can hand it in, and the server's may be a moment behind this one.
       for (let n = 0; timer && phaseRef.current === "locked" && n < 10 && (!r.ok || r.value.status === "in_progress"); n++) {
         await new Promise((resolve) => setTimeout(resolve, 1000));
-        r = await sendSubmit(attemptId);
+        r = await patient();
       }
-      if (timer && r.ok && r.value.status !== "in_progress") tooLate([...queue.current.keys()]);
+      if (timer && r.ok && r.value.status !== "in_progress") {
+        tooLate([...queue.current.keys()]);
+        queue.current.clear();
+      }
       if (!r.ok || r.value.status === "in_progress") {
         // In progress still: the teacher paused it just now.
         submittedRef.current = false;
@@ -1049,7 +1072,7 @@ function Sitting({
       setSubmitting(false);
       if (document.fullscreenElement) await document.exitFullscreen().catch(() => {});
     },
-    [live, attemptId, flush, setPhase, setResult, setByTimer, tooLate],
+    [live, attemptId, flush, setPhase, setResult, setByTimer, tooLate, endElsewhere],
   );
 
   // Auto-submit at 0:00 (never while paused: the clock is stopped), once the
@@ -1068,7 +1091,7 @@ function Sitting({
       while (!gone) {
         // Their own Submit is on its way: that may be the end of it.
         if (!submittedRef.current) {
-          const r = await beat();
+          const r = await beat("patiently");
           if (gone) return;
           if (r.ok && serverSaysTimeUp(r.value)) await finish(true);
           else if (!r.ok && r.error === SIGNED_OUT) setSignedOut((s) => s ?? "asking");
@@ -1087,11 +1110,12 @@ function Sitting({
       submittedRef.current = true;
       let gone = false;
       void (async () => {
-        let r = await sendSubmit(attemptId);
+        const ask = () => sendPatiently((o) => sendSubmit(attemptId, o));
+        let r = await ask();
         while (!r.ok && !gone) {
           if (r.error === SIGNED_OUT) setSignedOut((s) => s ?? "asking");
           await new Promise((resolve) => setTimeout(resolve, 3000));
-          r = await sendSubmit(attemptId);
+          r = await ask();
         }
         if (!r.ok) return;
         setSignedOut(null);

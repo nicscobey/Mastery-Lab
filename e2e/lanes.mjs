@@ -5,6 +5,8 @@
 // A lane is a list of file-name prefixes. Files that build on each other
 // stay together (CHAINS below), so their order is kept:
 //   - 16 releases results and 18 hands in the quiz that 21 uses;
+//   - 18 reads "Happening now" on the seeded teacher's Home, so no other file
+//     that leaves a quiz open there (26, 27, 28, 29) belongs before it in its lane;
 //   - 23 writes the school calendar that 26 and 31 use (31 checks it's there).
 // Every spec file falls in exactly one lane (run.mjs checks, and stops if a
 // new file fits none: add its prefix to a lane). The lanes are balanced by how

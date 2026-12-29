@@ -7,7 +7,8 @@ import { authFile, seed } from "./seed-data";
 // The class late and missing policy (docs/one-page-builder-design.md §8, step
 // 6 of §16): the form saves a draft that changes no grade, "Undo changes",
 // "Apply to N grades", then the results show the deduction with Waive. The
-// policy is turned off again at the end (and by a reset if a test fails).
+// policy is turned off again at the end (and by a reset if a test fails), and
+// the quiz is put away.
 const { chem } = seed;
 const [p2] = chem.periods;
 const settings = `/classes/${chem.id}/settings`;
@@ -36,6 +37,8 @@ test.beforeAll(() => {
 
 test.afterAll(() => {
   execFileSync("node", [path.join(__dirname, "late-policy-reset.mjs"), chem.id]);
+  // Its quiz stays open until tomorrow: it would be in "Happening now" on Home for the files after.
+  if (made) execFileSync("node", [path.join(__dirname, "assessment-close.mjs"), made.test]);
 });
 
 const card = (page: Page) => page.getByTestId("late-policy");

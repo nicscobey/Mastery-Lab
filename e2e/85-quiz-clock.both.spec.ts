@@ -133,3 +133,41 @@ test("4. the page thinks time is up and the server doesn't: nothing is handed in
   expect(asked).not.toContain("submit");
   expect(await statusOf(c)).toBe("in_progress");
 });
+
+/** Every reply comes this much later than the server gave it. */
+const slowReplies = (page: Page, ms: number) =>
+  page.route("**/api/test-sitting", async (route) => {
+    const reply = await route.fetch();
+    const body = await reply.body();
+    await new Promise((r) => setTimeout(r, ms));
+    // The page may have stopped waiting for it.
+    await route.fulfill({ response: reply, body }).catch(() => {});
+  });
+
+for (const seconds of [9, 25]) {
+  test(`5. time runs out with replies that take ${seconds} seconds: handed in, and on to the result`, async ({ page }) => {
+    test.setTimeout(200_000);
+    const c = await start(page, `slow${seconds}`, 0.4);
+    await slowReplies(page, seconds * 1000);
+    await choice(page, "mol/L").check();
+    await expect(timer(page)).toHaveText("0:00", { timeout: 30_000 });
+    const done = main(page).getByTestId("test-done");
+    await expect(done).toContainText("Time's up: your answers were submitted", { timeout: 120_000 });
+    await expect(done.getByTestId("test-score")).toHaveText("1 / 3 points · 33.3%");
+    // The last answer was saved in time, and nothing says otherwise.
+    await expect(page.getByTestId("late-answers")).toHaveCount(0);
+    expect(await statusOf(c)).toMatch(/^submitted/);
+    await page.unrouteAll({ behavior: "ignoreErrors" });
+  });
+}
+
+test("6. their own Submit with a reply that takes 25 seconds: told it's slow, then on to the result", async ({ page }) => {
+  await start(page, "own", 20);
+  await slowReplies(page, 25_000);
+  await main(page).getByRole("button", { name: "Submit", exact: true }).click();
+  await main(page).getByRole("button", { name: "Submit now" }).click();
+  await expect(main(page).getByText("Couldn't reach STEMwise.")).toBeVisible({ timeout: 24_000 });
+  await expect(main(page).getByTestId("test-done")).toContainText("Your answers were submitted", { timeout: 40_000 });
+  await expect(main(page).getByTestId("test-score")).toHaveText("0 / 3 points · 0%");
+  await page.unrouteAll({ behavior: "ignoreErrors" });
+});
