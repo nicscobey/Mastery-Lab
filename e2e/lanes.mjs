@@ -20,9 +20,10 @@
 // docs/review/faster-checks.md.
 const range = (from, to) => Array.from({ length: to - from + 1 }, (_, i) => String(from + i).padStart(2, '0'));
 export const LANES = [
-  { name: 'a', prefixes: [...range(0, 14), '32', '62', '67', '74', '78', '79', '84', '96', '97', '98', '99'] },
+  { name: 'a', prefixes: [...range(0, 14), '32', '62', '67', '74', '78', '79', '84', '96', '98', '99'] },
   { name: 'b', prefixes: [...range(15, 22), '52', '53', '54', '56', '65', '66', '70', '72', '73', '75', '77', '80', '86', '94'] },
-  { name: 'c', prefixes: [...range(23, 29), '31', '44', '45', '46', '47', '48', '49', '50', '51', '57', '58', '59', '60', '61', '63', '64', '68', '69', '71', '76', '82'] },
+  // 97 (the library and notes made here) came from lane a, which took 37 of its 45 minutes (Dec 28, 2026).
+  { name: 'c', prefixes: [...range(23, 29), '31', '44', '45', '46', '47', '48', '49', '50', '51', '57', '58', '59', '60', '61', '63', '64', '68', '69', '71', '76', '82', '97'] },
   { name: 'd', prefixes: ['81', '83', '90', '91', '92', '93', '95'] },
   { name: 'e', prefixes: ['87', '88', '89'] },
   // 17 of lane b's 42 minutes in the cloud (Dec 26, 2026).
