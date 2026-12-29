@@ -106,6 +106,8 @@ const KINDS: [RegExp, string][] = [
   [/^\/(classes\/[^/]+\/)?tests\/[^/]+$/, "Assessment"],
   [/^\/(classes\/[^/]+\/)?hand-ins\/[^/]+$/, "Hand-in"],
   [/^\/(classes\/[^/]+\/)?videos\/[^/]+$/, "Video"],
+  [/^\/labs\/lesson-[^/]+$/, "Lesson"],
+  [/^\/labs\/[^/]+$/, "Lab"],
   [/^\/(classes\/[^/]+\/)?resources\/[^/]+$/, "Resource"],
   [/^\/files\/[^/]+$/, "File"],
   [/^\/classes\/[^/]+\/skills\/[^/]+$/, "Skill"],
@@ -127,6 +129,10 @@ export function worthListing(path: string): boolean {
 
 /** The list with this page first, once. */
 export const withRecent = (list: Recent[], page: Recent): Recent[] => [page, ...list.filter((r) => pathOf(r.href) !== pathOf(page.href))].slice(0, RECENTS);
+
+/** The list without pages that are gone, or anything under them (a test's results). */
+export const withoutPages = (list: Recent[], gone: string[]): Recent[] =>
+  list.filter((r) => !gone.map(pathOf).some((path) => pathOf(r.href) === path || r.href.startsWith(`${path}/`)));
 
 /** "Student, Chemistry" under the page's name. */
 export const recentLine = (r: Recent) => [r.kind, r.className].filter(Boolean).join(", ");
