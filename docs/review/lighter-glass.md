@@ -47,7 +47,7 @@ Safari's rounds were noisier. This is about one or two more frames a second, not
 - All 1,545 unit tests pass. New: `lean-see-through.test.ts` draws with n8ao's own code and with the leaner
   one, and expects the same things in the same pictures.
 - Types are clean in the app's code; lint is clean on the changed folders.
-- **Still to run:** the full cloud checks, and the Mac-only lab tests.
+- **On `109469a1`, Dec 29:** GitHub's full checks passed (1,384), and the Mac-only set passed (171).
 
 ## Hand test
 
