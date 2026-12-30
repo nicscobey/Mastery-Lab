@@ -5,7 +5,7 @@ answers the teacher grades: `supabase/tests/leaving-and-score-so-far.test.mjs` a
 `e2e/83-leaving-and-score.both.spec.ts`. Each migration now drops its own helper at the end, so both can
 run one after the other in the same session.
 
-**Not live.** Branch `claude/leaving-a-test`, on release 8 (`00946ce9`), for release 9.
+**Live since Dec 29, 2026, evening** (release 9, `9eccdc85`). Branch `claude/leaving-a-test`, on release 8 (`00946ce9`), for release 9.
 One migration: `20271214235000_mastery_lab_leaving_a_test.sql` (December 14, 2027, 23:50: after the
 bone lists at 23:45, before many schools on December 15). The rule is in
 `docs/assessments-design.md`, §4.5.

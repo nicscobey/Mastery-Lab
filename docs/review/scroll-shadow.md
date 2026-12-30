@@ -1,6 +1,6 @@
 # One shadow for bars that stay put, and a soft line in switches (Dec 29, 2026)
 
-**Not live.** Branch `claude/scroll-shadow`, on release 9. No migration; nothing saved or scored
+**Live since Dec 29, 2026, evening** (release 9, `9eccdc85`). Branch `claude/scroll-shadow`, on release 9. No migration; nothing saved or scored
 changes. The app can go live by itself, in a release after 9.
 
 Nic asked for both (Dec 29), after liking how the editors' tabs close off when the page scrolls.
@@ -56,7 +56,7 @@ page is being redrawn separately.
   passed, 0 failed. Typecheck, lint of the changed files and the 1,541 unit tests passed.
 - **Looked at by no test of its own:** the News panel, help on a question, the "pretend" strip, bringing in a
   course, and printing tests, rubrics and groups. They use the same piece.
-- Full checks: on GitHub, for this branch. The Mac-only set hasn't been run on it.
+- Full checks on `9eccdc85`: GitHub 1,384 passed, 0 failed; the Mac-only set 171 passed, 0 failed.
 
 ## Hand test (about 3 minutes)
 
