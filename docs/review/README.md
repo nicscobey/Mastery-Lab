@@ -32,6 +32,11 @@ Each has a recommended answer in the place named.
 10. ~~Density lab, percent error~~ **Answered Dec 25: yes, under 1 %.**
     Built on `claude/project-thread-lnge41` (below).
 
+# Does Find lose what you type? (Dec 29, 2026): tests only
+
+Branch `claude/find-keeps-words`, on `claude/scroll-shadow`. No: one test was steadied and one added; the app is
+the same. `docs/review/find-keeps-words.md`.
+
 # One shadow for bars that stay put, and a soft line in switches (Dec 29, 2026): not live
 
 Branch `claude/scroll-shadow`, on release 9. The editors' scroll shadow, now under every bar that stays
