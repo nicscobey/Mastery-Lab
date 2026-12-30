@@ -328,7 +328,7 @@ export default function TitrationLab({ access }: { access: LabAccess }) {
   // go and comes back where they left it. A teacher's Preview, the test panel,
   // or a server that can't be reached run the lab unsaved, with a note saying so.
   // The save loop, hiding and closing the page, and handing in are the shell's (shell/use-attempt.ts).
-  const saver = useAttempt({ saves: access.saves && !dev && !access.preview, events: attempt.events, atOnce: SAVE_AT_ONCE });
+  const saver = useAttempt({ me: access.me, saves: access.saves && !dev && !access.preview, events: attempt.events, atOnce: SAVE_AT_ONCE });
   const { saving, syncRef, note: saveNote, status: syncStatus, connecting, scoring, handInError, setHandInError } = saver;
   useEffect(() => {
     onExit.current = () => {
@@ -358,7 +358,7 @@ export default function TitrationLab({ access }: { access: LabAccess }) {
   };
   /** The student's attempt in this mode from the server: resumed, or a new one (`startNew` abandons the old one). */
   const begin = (chosen: Mode, startNew: boolean) =>
-    saver.begin(() => startLabAttempt(chosen, startNew, chosen === "guided" ? assignmentId : null, access.me), applySaved, () => startLocal(chosen));
+    saver.begin((me) => startLabAttempt(chosen, startNew, chosen === "guided" ? assignmentId : null, me), applySaved, () => startLocal(chosen));
   const enterLab = async (chosen: Mode) => {
     const fresh = chosen !== mode || attempt.events.length === 0 || attempt.header.endedAt !== null;
     // Full screen first: the browser allows it only straight after the click.

@@ -1,7 +1,7 @@
 import { mkdirSync } from "node:fs";
 import path from "node:path";
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { acceptConfirm, closeTour, slowly, unit } from "./helpers";
+import { acceptConfirm, closeTour, renewalDue, slowly, unit } from "./helpers";
 import { localSupabase } from "./local-supabase.mjs";
 import { seedNotesClass, UNIT, type NotesClass } from "./notes-seed";
 import { seed } from "./seed-data";
@@ -503,6 +503,34 @@ test("6f. Back: the long answer box is as the server has it", async ({ page }) =
   await expect(page).toHaveURL(new RegExp(`/notes/${idOf()}`));
   await expect(mine.box).toHaveValue("still not leo's");
   await expect(mine.answer).toHaveValue("");
+});
+
+test("6g. a handout, once refused, is checked in the same way until you're back, and keeps its words", async ({ page, context }) => {
+  await signIn(page, f.student.email);
+  await page.goto(`/notes/${idOf()}`);
+  const mine = handoutBoxes(page);
+  await expect(mine.box).toBeVisible();
+  const beside = await context.newPage();
+  await signIn(beside, f.leo.email);
+  await page.bringToFront();
+  await renewalDue(context);
+  for (const words of ["first", "second", "third"]) {
+    await mine.box.fill(words);
+    await mine.box.blur();
+    await page.waitForTimeout(2_000);
+    await expect(mine.someoneElse).toBeVisible();
+    await expect(mine.box).toHaveValue(words);
+  }
+  await beside.goto(`/notes/${idOf()}`);
+  const leos = handoutBoxes(beside);
+  await expect(leos.box).toHaveValue("leo's own");
+  await signIn(beside, f.student.email);
+  await page.bringToFront();
+  await page.getByRole("button", { name: "Try again" }).click();
+  await expect(mine.someoneElse).toHaveCount(0);
+  await expect(mine.box).toHaveValue("third");
+  await beside.goto(`/notes/${idOf()}`);
+  await expect(leos.box).toHaveValue("third");
 });
 
 test("7. once shown, a change waits for Save changes", async ({ page, browser }) => {

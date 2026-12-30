@@ -60,8 +60,8 @@ export type MissedFeedback = {
 
 const strings = (v: unknown, max: number): v is string[] => Array.isArray(v) && v.length > 0 && v.length <= 20 && v.every((s) => typeof s === "string" && s.length <= max);
 
-/** Checks and records an answer. The database refuses one that isn't whole or doesn't fit the question. */
-export async function answerMissedCard(cardId: string, answer: MissedAnswer): Promise<ActionResult<MissedFeedback>> {
+/** Checks and records an answer. The database refuses one that isn't whole or doesn't fit the question. `me`: whose page this is, as above. */
+export async function answerMissedCard(cardId: string, answer: MissedAnswer, me: string): Promise<ActionResult<MissedFeedback>> {
   const bad = { ok: false as const, error: RELOAD };
   if (!isUuid(cardId) || typeof answer !== "object" || answer === null) return bad;
   const args: Record<string, unknown> = { p_card_id: cardId };
@@ -85,6 +85,7 @@ export async function answerMissedCard(cardId: string, answer: MissedAnswer): Pr
   } else {
     return bad;
   }
+  if (await isSomeoneElses(me)) return { ok: false, error: SOMEONE_ELSE, someoneElse: true };
   const supabase = await createClient();
   const { data, error } = await supabase.rpc("answer_missed_card", args);
   if (error || !data) return { ok: false, error: error ? explain(error) : TRY_AGAIN };

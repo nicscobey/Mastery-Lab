@@ -32,6 +32,11 @@ Each has a recommended answer in the place named.
 10. ~~Density lab, percent error~~ **Answered Dec 25: yes, under 1 %.**
     Built on `claude/project-thread-lnge41` (below).
 
+# A refused page is checked in the same way until you're back (Dec 30, 2026): not live
+
+Branch `claude/refused-start`, on `claude/shared-browser-start-2`. Also a clearer line for a teacher or observer on a
+student's own link to a lab. No migration. Review: `docs/review/refused-start.md`.
+
 # Esc in a box, on a slow Mac (Dec 30, 2026): not live
 
 On `claude/shared-browser-start-2`. In a locked quiz, full screen has 3 seconds to close after Esc in one of our boxes, not 1.

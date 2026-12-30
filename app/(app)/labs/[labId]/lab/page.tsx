@@ -39,7 +39,9 @@ export default function LabRunPage({ params, searchParams }: PageProps<"/labs/[l
           const lab = getLab(labId);
           // The page checks who is signed in before it opens (?for=).
           if (lab && typeof query.for === "string" && query.for !== access.me) {
-            return <NotYourRun what={lab.lesson ? "lesson" : "lab"} own={labPageHref(labId, typeof query.assignment === "string" ? query.assignment : null)} />;
+            const user = await requireUser();
+            const who = user.isTeacher || user.isAdmin ? "staff" : user.isParent ? "observer" : "student";
+            return <NotYourRun what={lab.lesson ? "lesson" : "lab"} who={who} own={labPageHref(labId, who === "student" && typeof query.assignment === "string" ? query.assignment : null)} />;
           }
           if (lab?.lesson) return <LessonPlayer key={JSON.stringify(query)} lessonId={labId} title={lab.name} run={await lessonRun(labId, query, access)} />;
           // A student needs an assignment open to them, whatever address they typed.

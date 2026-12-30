@@ -1,5 +1,6 @@
 "use client";
 
+import { KeptPage } from "@/app/ui/kept-page";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { smallSecondaryButtonClass } from "@/app/ui/form-styles";
@@ -35,9 +36,11 @@ type Props = { noteId: string; /** Whose words: a tab can change hands. */ me: s
 /** Reloading or closing the page asks first while something typed isn't saved. Each student's page has its own boxes. */
 export function WriteOnHandout(props: Props) {
   return (
-    <SaveStatusProvider key={props.me}>
-      <Boxes {...props} />
-    </SaveStatusProvider>
+    <KeptPage me={props.me}>
+      <SaveStatusProvider>
+        <Boxes {...props} />
+      </SaveStatusProvider>
+    </KeptPage>
   );
 }
 

@@ -1,3 +1,4 @@
+import { KeptPage } from "@/app/ui/kept-page";
 import { ItemStrip } from "@/app/ui/class-strip-for";
 import { ClassStripPlace } from "@/app/ui/class-strip";
 import { isLateClosed } from "@/lib/semester-close-data";
@@ -47,9 +48,11 @@ async function HandIn({ periodHandInId }: { periodHandInId: string }) {
   const [lateClosed, ended] = await Promise.all([isLateClosed(periodHandInId), endedClassOf({ kind: "handin", id: periodHandInId })]);
   return (
     <div className="space-y-4">
-      <StudentHandIn
-        back={<UnitBackLink here={{ kind: "handin", id: periodHandInId }} />}
-        handIn={handIn} studentId={user.id} version={version} now={new Date().getTime()} lateClosed={lateClosed || ended !== null} ended={ended} />
+      <KeptPage me={user.id}>
+        <StudentHandIn
+          back={<UnitBackLink here={{ kind: "handin", id: periodHandInId }} />}
+          handIn={handIn} studentId={user.id} version={version} now={new Date().getTime()} lateClosed={lateClosed || ended !== null} ended={ended} />
+      </KeptPage>
       <ItemSteps here={{ kind: "handin", id: periodHandInId }} />
     </div>
   );

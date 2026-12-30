@@ -1,3 +1,4 @@
+import { KeptPage } from "@/app/ui/kept-page";
 import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
 import { Suspense } from "react";
@@ -35,5 +36,9 @@ async function Practice({ periodTestId, skill }: { periodTestId: string; skill: 
   if (!test) notFound();
   // Nothing to practice (yet, or any more): the result page says why.
   if (!work?.practice || work.busy || readySkills(work.skills).length === 0) redirect(studentTestPath(periodTestId));
-  return <MissedPractice key={user.id} me={user.id} periodTestId={periodTestId} title={test.title} work={work} startWith={skill} salty={look.salty} calculator={look.calculator} sheetIds={test.sheets} />;
+  return (
+    <KeptPage me={user.id}>
+      <MissedPractice me={user.id} periodTestId={periodTestId} title={test.title} work={work} startWith={skill} salty={look.salty} calculator={look.calculator} sheetIds={test.sheets} />
+    </KeptPage>
+  );
 }

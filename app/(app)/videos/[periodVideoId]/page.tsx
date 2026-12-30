@@ -1,3 +1,4 @@
+import { KeptPage } from "@/app/ui/kept-page";
 import { ItemStrip } from "@/app/ui/class-strip-for";
 import { ClassStripPlace } from "@/app/ui/class-strip";
 import { PageSkeleton } from "@/app/ui/page-top";
@@ -47,11 +48,12 @@ async function Video({ periodVideoId }: { periodVideoId: string }) {
   }
   return (
     <div className="space-y-4">
-      <StudentVideo
-        key={user.id}
-        me={user.id}
-        back={<UnitBackLink here={{ kind: "video", id: periodVideoId }} />}
-        video={video} ended={(await endedClassOf({ kind: "video", id: periodVideoId })) !== null} questions={video.source === "drive" ? null : await getMyVideoQuestions(periodVideoId)} now={new Date().getTime()} />
+      <KeptPage me={user.id}>
+        <StudentVideo
+          me={user.id}
+          back={<UnitBackLink here={{ kind: "video", id: periodVideoId }} />}
+          video={video} ended={(await endedClassOf({ kind: "video", id: periodVideoId })) !== null} questions={video.source === "drive" ? null : await getMyVideoQuestions(periodVideoId)} now={new Date().getTime()} />
+      </KeptPage>
       <LinkedResourceLine
         kind="video"
         resources={await resourcesBeside(await createClient(), "id", video.activityId)}

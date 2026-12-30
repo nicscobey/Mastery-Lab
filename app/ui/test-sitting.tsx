@@ -1,5 +1,6 @@
 "use client";
 
+import { useWhosePage } from "@/app/ui/kept-page";
 import { ScoreSoFar } from "@/app/ui/score-so-far";
 import { PageTop } from "@/app/ui/page-top";
 import { PassageView } from "@/app/ui/passage-view";
@@ -170,6 +171,8 @@ export function TestTaker({
   back?: React.ReactNode;
 }) {
   const inBrowser = useInBrowser();
+  // Never by a key on this page: it would start over in the middle of a quiz.
+  const whose = useWhosePage(me?.id ?? null);
   const [code, setCode] = useState("");
   const codeRef = useRef<HTMLInputElement>(null);
   const [state, setState] = useState<AttemptState | null>(null);
@@ -299,7 +302,7 @@ export function TestTaker({
     }
     startTransition(async () => {
       const asked = performance.now();
-      const r = await startTestAttempt(periodTestId, needsCode ? code : null, pageId, me?.id ?? null).catch(() => ({ ok: false as const, error: NO_ANSWER }));
+      const r = await startTestAttempt(periodTestId, needsCode ? code : null, pageId, whose).catch(() => ({ ok: false as const, error: NO_ANSWER }));
       if (!r.ok) {
         // Not started: back out of full screen to read why.
         if (document.fullscreenElement) await document.exitFullscreen().catch(() => {});
