@@ -51,6 +51,14 @@ const words = (page: Page) => page.getByTestId("slide-words").locator(".tiptap")
 const view = (page: Page, name: string) => made(page).getByRole("group", { name: "Show" }).getByRole("button", { name }).click();
 /** Puts the cursor in a word, and makes it a blank. */
 async function blank(page: Page, word: string) {
+  // The slide may still be gliding to its place under the bar.
+  let last = -1;
+  await expect.poll(async () => {
+    const y = (await words(page).boundingBox())!.y;
+    const still = y === last;
+    last = y;
+    return still;
+  }, { intervals: [150] }).toBe(true);
   const at = await words(page).evaluate((el, w) => {
     const walk = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
     for (let n = walk.nextNode(); n; n = walk.nextNode()) {
@@ -414,6 +422,7 @@ const endOfWords = async (page: Page, text: string) => {
 };
 
 test("9. hidden, two windows on one slide: each keeps the other's change, and the same box twice asks", async ({ page }) => {
+  test.setTimeout(90_000); // two windows, and saves made slow on purpose
   await signIn(page, f.teacherEmail);
   await openNotes(page);
   await setShown(page, false);
@@ -671,6 +680,8 @@ test("16. on paper a wide table keeps every column, and a formula's underline is
 
 test("17. paper: black and white unless color was used last, the answer key's words bold in a box, and two slides on a page", async ({ page }) => {
   await signIn(page, f.teacherEmail);
+  await openNotes(page);
+  await setShown(page, true);
   await page.goto(`/print/notes/${idOf()}?part=finished`);
   const paper = page.getByTestId("paper");
   const word = paper.locator(".fill-word").first();

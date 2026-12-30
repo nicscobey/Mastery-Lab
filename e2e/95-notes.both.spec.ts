@@ -265,6 +265,7 @@ test("5. Period 2 and their observer read it; Period 3 doesn't; taken back, it's
 });
 
 test("6. videos: with the handout or the answer key, in order, one not shared; a period has only its own", async ({ page }) => {
+  test.setTimeout(90_000); // four people sign in
   await signIn(page, f.teacherEmail);
   await page.goto(notesUrl);
   await look(page, "Videos");
