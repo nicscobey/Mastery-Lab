@@ -63,6 +63,7 @@ test("only the picture behind the glass is limited, and undoing it puts everythi
   for (const t of [behind, behind, other, null]) gl.setRenderTarget(t);
   assert.deepEqual(asked, [behind, behind, other, null]);
   assert.ok(behind.scissorTest && !other.scissorTest);
+  assert.deepEqual([behind.samples, other.samples], [2, 4], "lighter, and only that one");
   const a = glassArea(scene, cam)!;
   const { x, y, z: w, w: h } = behind.scissor;
   assert.ok(x <= a.x0 * 800 && y <= a.y0 * 500 && x + w >= a.x1 * 800 && y + h >= a.y1 * 500 && w * h < 800 * 500);

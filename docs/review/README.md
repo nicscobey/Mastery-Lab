@@ -49,6 +49,11 @@ while a student is on it; a line under Today leads to the ones still open. Revie
 Branch `claude/bone-preview-list`. It showed the Standard list whatever the class had picked.
 `docs/review/bone-preview-list.md`.
 
+# Labs with real glass: a little faster, same graphics (Dec 29, 2026): not live
+
+Branch `claude/project-thread-l0fwt2`, on `main` (release 9). Titration takes 5 to 11% less time for
+each frame, density up to about 4%. No migration. Review and hand test: `docs/review/lighter-glass.md`.
+
 # Does Find lose what you type? (Dec 29, 2026): tests only
 
 Branch `claude/find-keeps-words`, on `claude/scroll-shadow`. No: one test was steadied and one added; the app is
