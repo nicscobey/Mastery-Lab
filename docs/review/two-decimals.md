@@ -1,6 +1,6 @@
 # Scores like 1.1 were refused (`claude/two-decimals`)
 
-On `claude/points-stay-2` (3236ac2d). No database change. Not live.
+On `claude/points-stay-2` (3236ac2d). No database change. Live since Dec 30, 2026 (releases 10 and 11, `c038dda5`).
 
 Typing 1.1 for an answer said "Use at most 2 decimals" and didn't save. So did
 135 of the 1,001 scores from 0 to 10: 2.2, 2.3, 4.1, 8.2. The check compared

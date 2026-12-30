@@ -1,7 +1,7 @@
 # Tests on Home only on their days (Dec 29, 2026)
 
-Branch `claude/tests-on-their-days`, on `claude/release-9` (`6cf1aa30`). NOT live. Nic approved the
-drawings and the build on Dec 29, 2026; going live needs a separate yes. The rules are in
+Branch `claude/tests-on-their-days`, on `claude/release-9` (`6cf1aa30`). **Live since Dec 30, 2026 (releases 10 and 11, `c038dda5`).** Nic approved the
+drawings and the build on Dec 29, 2026. The rules are in
 `docs/home-news-design.md` §2.
 
 - **Happening now** has a quiz or test from the day it opens through the day it's due, in the teacher's own

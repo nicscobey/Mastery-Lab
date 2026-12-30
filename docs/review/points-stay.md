@@ -1,6 +1,6 @@
 # Points on "Grade answers" stay as given (`claude/points-stay`)
 
-On main 9eccdc85. No database change. Not live.
+On main 9eccdc85. No database change. Live since Dec 30, 2026 (releases 10 and 11, `c038dda5`).
 
 `82-typed-and-paper-answers` test 7 failed once: it gave 2 points, opened the
 page again, and saw 3. That was the test, but looking into it found two real

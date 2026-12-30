@@ -1,6 +1,6 @@
 # Points on "Grade answers", the rarer cases (`claude/points-stay-2`)
 
-On `claude/points-stay` (c6012818). No database change. Not live. From the
+On `claude/points-stay` (c6012818). No database change. Live since Dec 30, 2026 (releases 10 and 11, `c038dda5`). From the
 retest of that branch.
 
 ## What was wrong, and what it does now

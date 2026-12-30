@@ -1,6 +1,6 @@
 # Labs with real glass: a little faster, same graphics (Dec 29, 2026)
 
-**Not live.** Branch `claude/project-thread-l0fwt2`, on `main` with release 9.
+**Live since Dec 30, 2026 (releases 10 and 11, `c038dda5`).** Branch `claude/project-thread-l0fwt2`, on `main` with release 9.
 No migration; nothing saved or scored changes. The app can go live by itself.
 
 ## What's built

@@ -147,7 +147,7 @@ stages in order.
   - [ ] A make-up whose due day has passed, but whose grade locks later, isn't on Home or in the ones
     still open until they begin.
   - [ ] Signed out in another tab, Close now says "Check your connection". It should say to sign in.
-- [x] **Notes and the editor: small leftovers** (built Dec 30, 2026, `claude/notes-small-fixes`, not live): Undo lit too
+- [x] **Notes and the editor: small leftovers** (built Dec 30, 2026, `claude/notes-small-fixes`, live since Dec 30): Undo lit too
   soon, a student told that the handout was swapped, the print page on the narrowest phones, jumps past long slides, the
   cursor on a long slide, and long slides on several sheets (`docs/review/notes-small-fixes.md`).
 

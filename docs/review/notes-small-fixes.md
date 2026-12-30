@@ -1,6 +1,6 @@
 # Small fixes to Notes (`claude/notes-small-fixes`)
 
-On release 10 (`claude/release-10-notes`, 8b8998d8), for the release after it. No database change. Not live.
+On release 10 (`claude/release-10-notes`, 8b8998d8), for the release after it. No database change. Live since Dec 30, 2026 (releases 10 and 11, `c038dda5`).
 
 ## What changed
 
