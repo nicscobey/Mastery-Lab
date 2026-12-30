@@ -32,6 +32,12 @@ Each has a recommended answer in the place named.
 10. ~~Density lab, percent error~~ **Answered Dec 25: yes, under 1 %.**
     Built on `claude/project-thread-lnge41` (below).
 
+# Points on "Grade answers", the rarer cases (Dec 30, 2026): not live
+
+Branch `claude/points-stay-2`, on `claude/points-stay`. Points changed in another tab, points still saving after a few
+other pages, a reload with something still in its box, and who graded last. No migration. Review and hand test:
+`docs/review/points-stay-2.md`.
+
 # Points on "Grade answers" stay as given (Dec 29, 2026): not live
 
 Branch `claude/points-stay`, on main 9eccdc85. Reloading while points save asks first, and older points can't come
