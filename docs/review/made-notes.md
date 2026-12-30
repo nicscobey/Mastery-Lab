@@ -1,7 +1,7 @@
 # Notes made in STEMwise: review (Dec 28, 2026)
 
 Branch `claude/made-notes`, on `claude/own-notes`. How it works: `docs/made-notes-design.md`. Migration
-`20271214230000_mastery_lab_made_notes.sql` (December 14, 2027, 23:00). **Not live.** Nic approved the
+`20271214230000_mastery_lab_made_notes.sql` (December 14, 2027, 23:00). **Live since Dec 29, 2026** (release 8, `394838da`). Nic approved the
 drawings and building it on Dec 28; that isn't a yes to go live.
 
 ## Decisions I made

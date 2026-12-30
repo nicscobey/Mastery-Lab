@@ -845,7 +845,7 @@ Nic wants a phone app here for eventually. In this order:
 
 - [ ] **Bones, with the key parts of each** (Nic, 2026-12-28) on the dissection table. The shoulder
   and arm, the hip and leg, the spine and chest, and the skull are built (`docs/labs/dissection-lab.md`,
-  not live yet).
+  live since 2026-12-29).
 
 - [ ] **Every major part of a college human anatomy course** (Nic, 2026-12-28) on the dissection
   table. Order, free models and gaps: https://claude.ai/artifact/5gwWkescSG8sQXLGjAMeEg
@@ -860,7 +860,7 @@ Nic wants a phone app here for eventually. In this order:
   Nic's direction (2026-12-27): it should feel like a dissection table. Zoom in on one region
   (abs, upper arm, forearm, legs), peel its muscles back layer by layer, and practice each one's
   name, action, origin and insertion. The demo now does this for the abs.
-  **Built 2026-12-28, not live yet:** the dissection table with the abs, upper arm, forearm,
+  **Built 2026-12-28, live since 2026-12-29:** the dissection table with the abs, upper arm, forearm,
   thigh and lower leg (`docs/labs/dissection-lab.md`).
 
 ## New ideas (2026-12-24)

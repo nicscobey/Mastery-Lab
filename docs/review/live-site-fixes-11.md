@@ -1,6 +1,6 @@
 # Three small fixes from the check of release 7 (Dec 28, 2026)
 
-**Not live.** Branch `claude/live-site-fixes-11`, on main `21cb0848`. No migration.
+**Live since Dec 29, 2026** (release 8, `394838da`). Branch `claude/live-site-fixes-11`, on main `21cb0848`. No migration.
 
 1. **Labs and lessons weren't in Recent.** A lab's own page now is, as "Lab" or "Lesson", for
    students and for a teacher trying it. The lab under way still isn't.
