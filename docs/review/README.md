@@ -34,7 +34,7 @@ Each has a recommended answer in the place named.
 
 # Tests on Home only on their days (Dec 29, 2026): not live
 
-Branch `claude/tests-on-their-days`, on `claude/scroll-shadow` (release 9). "Happening now" shows a quiz or test only on its days or
+Branch `claude/tests-on-their-days`, on main (release 9). "Happening now" shows a quiz or test only on its days or
 while a student is on it; a line under Today leads to the ones still open. Review and hand test:
 `docs/review/tests-on-their-days.md`. Migration `20271214235600_mastery_lab_tests_on_their_days.sql`, database first.
 
