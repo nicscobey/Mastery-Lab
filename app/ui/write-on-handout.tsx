@@ -4,7 +4,7 @@ import { useRouter } from "next/navigation";
 import { useCallback, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { smallSecondaryButtonClass } from "@/app/ui/form-styles";
 import { Message } from "@/app/ui/message";
-import { SavedCheck, useAutosave } from "@/app/ui/save-status";
+import { SavedCheck, SaveStatusProvider, useAutosave } from "@/app/ui/save-status";
 import type { Writing } from "@/lib/made-notes";
 import { saveMyWriting } from "@/lib/notes-actions";
 
@@ -18,7 +18,18 @@ const typed = new Map<string, Writing[string]>();
 const boxesOf = (row: Element) => [...row.querySelectorAll<HTMLInputElement>("[data-fill-box]")];
 const answerOf = (row: Element) => row.querySelector<HTMLTextAreaElement>("[data-written]");
 
-export function WriteOnHandout({ noteId, me, children }: { noteId: string; /** Whose words: a tab can change hands. */ me: string; children: ReactNode }) {
+type Props = { noteId: string; /** Whose words: a tab can change hands. */ me: string; children: ReactNode };
+
+/** Reloading or closing the page asks first while something typed isn't saved. */
+export function WriteOnHandout(props: Props) {
+  return (
+    <SaveStatusProvider>
+      <Boxes {...props} />
+    </SaveStatusProvider>
+  );
+}
+
+function Boxes({ noteId, me, children }: Props) {
   const root = useRef<HTMLDivElement>(null);
   /** Slides changed and not saved yet. */
   const waiting = useRef<Writing>({});

@@ -17,6 +17,8 @@ On release 10 (`claude/release-10-notes`, 8b8998d8), for the release after it. N
 7. **Hundreds of lines are quick.** One rule in `app/globals.css` (what's below a late section waits for it) looked at
    every line before each line. Written words are left out of it now, on every page. Printing a slide of 1,000 lines went
    from 72 seconds to 1.5 on the test computer.
+8. **A student who reloads or closes the page** before their last words on a handout are saved is asked first. Links
+   inside STEMwise already saved them.
 
 ## By hand, with made-up notes
 
@@ -26,6 +28,7 @@ On release 10 (`claude/release-10-notes`, 8b8998d8), for the release after it. N
    The same with a 60-row table, and with 44 lines and then the "same atoms" drawing.
 4. A slide ending in a table: "Change this slide". Undo is gray until you type.
 5. Open the handout as a student. As the teacher, use your own handout. Type as the student: the yellow note shows.
+6. As a student, type on a handout and reload within a second. The browser asks; after "✓ Saved" it doesn't.
 
-Tests: `e2e/97-made-notes.both.spec.ts` 18 to 24, `e2e/42-page-jumps.both.spec.ts`, `lib/test/paper.test.ts`.
+Tests: `e2e/97-made-notes.both.spec.ts` 6b and 18 to 24, `e2e/42-page-jumps.both.spec.ts`, `lib/test/paper.test.ts`.
 Not tested: a real printer, real Safari.

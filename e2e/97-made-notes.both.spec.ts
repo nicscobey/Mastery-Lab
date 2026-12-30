@@ -348,6 +348,34 @@ test("6. a student fills it in on screen: it saves, prints, and stays theirs", a
   await expect(box).toHaveValue("");
 });
 
+test("6b. reloading before the last words are saved asks first; staying saves them, and then it doesn't ask", async ({ page }) => {
+  await signIn(page, f.leo.email);
+  await page.goto(`/notes/${idOf()}`);
+  const box = page.getByTestId("handout").getByRole("textbox", { name: "Blank 1" });
+  // The save can't get through until it's let go.
+  let letGo = () => {};
+  const held = new Promise<void>((go) => (letGo = go));
+  await page.route(/\/notes\//, async (route) => {
+    if (route.request().method() === "POST") await held;
+    await route.continue();
+  });
+  const asked: string[] = [];
+  page.on("dialog", (d) => {
+    asked.push(d.type());
+    void d.dismiss();
+  });
+  await box.click();
+  await page.keyboard.type("last words");
+  await page.evaluate(() => setTimeout(() => location.reload()));
+  await expect.poll(() => asked).toEqual(["beforeunload"]);
+  await expect(box).toHaveValue("last words");
+  letGo();
+  await expect(page.locator('[data-testid="saved-check"][data-visible="true"]')).toHaveCount(1);
+  await page.reload();
+  await expect(box).toHaveValue("last words");
+  expect(asked).toEqual(["beforeunload"]);
+});
+
 test("7. once shown, a change waits for Save changes", async ({ page, browser }) => {
   await signIn(page, f.teacherEmail);
   await openNotes(page);
