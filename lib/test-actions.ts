@@ -409,7 +409,7 @@ export async function overrideTestScore(courseId: string, attemptId: string, _pr
 // Grading typed and paper answers
 
 /** `now`: someone else changed it since `was`, so nothing is saved, and this is the score as it is. */
-export type GradeReply = { error?: string; toGrade?: number; now?: Grade };
+export type GradeReply = { error?: string; /** The server's clock, once it was saved. */ at?: number; toGrade?: number; now?: Grade };
 
 const isGrade = (g: Grade) => typeof g === "object" && g !== null && typeof g.comment === "string" && Array.isArray(g.rows) && Array.isArray(g.rowComments);
 
@@ -444,7 +444,7 @@ export async function gradeTestAnswerRubric(attemptId: string, questionId: strin
   const { data, error } = await rpc("grade_test_answer_rubric", { p_attempt_id: attemptId, p_question_id: questionId, p_rubric_points: rows, p_row_comments: rowComments, p_comment: comment, p_own_points: own });
   if (error) return { error };
   const r = data as { to_grade?: number; points?: number | string | null } | null;
-  return { toGrade: Number(r?.to_grade ?? 0), points: r?.points === null || r?.points === undefined ? null : Number(r.points) };
+  return { at: Date.now(), toGrade: Number(r?.to_grade ?? 0), points: r?.points === null || r?.points === undefined ? null : Number(r.points) };
 }
 
 /** One answer's points and comment (points null: back to "to grade"). */
@@ -458,5 +458,5 @@ export async function gradeTestAnswer(attemptId: string, questionId: string, poi
   // Nothing is refreshed: the page keeps its own points, and every other page reads them when it opens.
   const { data, error } = await rpc("grade_test_answer", { p_attempt_id: attemptId, p_question_id: questionId, p_points: points, p_comment: comment });
   if (error) return { error };
-  return { toGrade: Number((data as { to_grade?: number } | null)?.to_grade ?? 0) };
+  return { at: Date.now(), toGrade: Number((data as { to_grade?: number } | null)?.to_grade ?? 0) };
 }

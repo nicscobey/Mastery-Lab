@@ -54,6 +54,11 @@ Branch `claude/bone-preview-list`. It showed the Standard list whatever the clas
 Branch `claude/project-thread-l0fwt2`, on `main` (release 9). Titration takes 5 to 11% less time for
 each frame, density up to about 4%. No migration. Review and hand test: `docs/review/lighter-glass.md`.
 
+# Points on "Grade answers" stay as given (Dec 29, 2026): not live
+
+Branch `claude/points-stay`, on main 9eccdc85. Reloading while points save asks first, and older points can't come
+back on the screen. No migration. Review and hand test: `docs/review/points-stay.md`.
+
 # Does Find lose what you type? (Dec 29, 2026): tests only
 
 Branch `claude/find-keeps-words`, on `claude/scroll-shadow`. No: one test was steadied and one added; the app is

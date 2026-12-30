@@ -117,6 +117,7 @@ export const SPEC_PAGES = {
   '87-some-students.both': ['login', '', 'classes/*', 'classes/*/overview/**', 'classes/*/work/**', 'classes/*/students', 'classes/*/teams/**', 'classes/*/grades/**', 'classes/*/tests/**', 'classes/*/practice/**', 'classes/*/labs/*', 'classes/*/videos/**', 'classes/*/hand-ins/**', 'hand-ins/*/**', 'print/groups/**'],
   '87-class-grade.both': ['login', 'classes/*', 'classes/*/grades/**', 'classes/*/students/*/**'],
   '83-rubrics.both': ['login', 'classes/*/rubrics/**', 'classes/*/hand-ins/**', 'hand-ins/*/**', 'print/**', 'classes/*/grades/**', 'family/**'],
+  '82-points-stay': ['login', 'classes/*/tests/**', 'tests/*/**'],
   '83-rubric-answers': ['login', 'classes/*/tests/**', 'classes/*/rubrics/**', 'tests/*/**'],
   '83-score-so-far.both': ['', 'login', 'tests/*/**', 'classes/*/tests/**', 'classes/*/grades/**', 'family/**', 'api/news'],
   '83-after-score.both': ['login', 'tests/*/**', 'classes/*/tests/**', 'classes/*/settings/**', 'classes/*/grades/**', 'family/**'],

@@ -89,17 +89,22 @@ test("3. the teacher scores it row by row, by click and by key, scaled to the qu
   const rows = card.getByTestId("score-row");
   await rows.nth(0).getByRole("button", { name: "Partial, 1 point" }).click();
   await expect(card.getByTestId("rows-left")).toHaveText("1 row left");
-  await expect(card).toContainText("Saved");
+  // On the card all along, see-through until the save is done.
+  const saved = (on = card) => expect(on.getByTestId("saved-check")).toHaveAttribute("data-visible", "true");
+  /** What's typed is sent a moment later. */
+  const sent = () => page.waitForResponse((r) => r.request().method() === "POST" && !!r.request().headers()["next-action"]);
+  await saved();
   await expect(page.getByTestId("left-to-grade")).toContainText("to grade");
   await page.screenshot({ path: "test-results/rubric-grading-answers.png", fullPage: true });
   await page.locator("body").press("1");
   await expect(card.getByTestId("answer-rows-total")).toHaveText("7 of 8");
   await expect(card).toContainText("Counts as 3.5 of 4.");
+  await saved();
   await rows.nth(1).getByRole("button", { name: "Comment on Reasoning" }).click();
+  const comment = sent();
   await rows.nth(1).getByRole("textbox", { name: "Comment on Reasoning" }).fill("Now add the moles.");
-  await expect(card).toContainText("Saved");
-  await page.waitForTimeout(800);
-  await expect(card).toContainText("Saved");
+  await comment;
+  await saved();
   await page.reload();
   // Graded now: it's under the answers already graded, as it was left.
   await page.getByRole("button", { name: "One student at a time" }).click();
@@ -111,15 +116,17 @@ test("3. the teacher scores it row by row, by click and by key, scaled to the qu
   const own = again.getByTestId("own-score");
   await own.getByRole("textbox").fill("4.5");
   await expect(own.getByRole("alert")).toHaveText("Type a score from 0 to 4.");
+  const four = sent();
   await own.getByRole("textbox").fill("4");
   await expect(own).toContainText("The rubric gives 3.5 of 4.");
   await expect(again).toContainText("Counts as 4 of 4.");
-  await page.waitForTimeout(800);
-  await expect(again).toContainText("Saved");
+  await four;
+  await saved(again);
   await page.screenshot({ path: "test-results/override-answers.png", fullPage: true });
   // The score comes out once the paper one is graded too.
   await card.filter({ hasText: "Draw the particles" }).getByRole("button", { name: /^2 of 3 points/ }).click();
   await expect(page.getByTestId("left-to-grade")).toHaveText("All graded");
+  await saved(card.filter({ hasText: "Draw the particles" }));
 });
 
 test("4. the student sees each row with the score", async ({ page }) => {

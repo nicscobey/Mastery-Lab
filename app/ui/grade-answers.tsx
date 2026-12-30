@@ -21,13 +21,18 @@ import { KIND_LABEL } from "@/lib/question-types";
 import { num, parseScore, pointChoices } from "@/lib/grader";
 import { plainText } from "@/lib/question-pictures";
 import { gradeKey, gradingCards, isEmpty, leftOverall, leftText, questionName, sameGrade, type Grade, type Grades, type GradingCard, type GradingPaper, type GradingQuestion } from "@/lib/test-grading";
+import { latestGrade, rememberSaved, warnWhileSaving } from "@/lib/latest-grade";
 import { gradeTestAnswer, gradeTestAnswerRubric } from "@/lib/test-actions";
 
 // "Grade answers" (docs/review/question-types.md, part 5): every answer to one
 // question, or everything by one student; points save as they're clicked.
 
+/** A page read just before a save, and here only after it, has older points than the ones saved. */
+const latest = (grades: Grades, readAt: number): Grades => Object.fromEntries(Object.entries(grades).map(([k, g]) => [k, latestGrade(k, g, readAt)]));
+
 type By = "question" | "student";
 
+/** As the page has them. */
 const gradesOf = (papers: GradingPaper[]): Grades =>
   Object.fromEntries(papers.flatMap((p) => p.answers.map((a) => [gradeKey(p.attemptId, a.questionId), { points: a.points, comment: a.comment, rows: a.rows, rowComments: a.rowComments, own: a.own }])));
 
@@ -36,6 +41,7 @@ export function GradeAnswers({
   activityId,
   questions,
   papers,
+  readAt,
   student = null,
   together,
   notes,
@@ -44,6 +50,8 @@ export function GradeAnswers({
   activityId: string;
   questions: GradingQuestion[];
   papers: GradingPaper[];
+  /** The server's clock, just before it read them. */
+  readAt: number;
   /** Opens on this student. */
   student?: string | null;
   /** More than one person grades this class. */
@@ -51,14 +59,15 @@ export function GradeAnswers({
   /** My notes to see while I grade, by student. */
   notes: Record<string, StudentNote[]>;
 }) {
-  const [grades, setGrades] = useState<Grades>(() => gradesOf(papers));
+  const [grades, setGrades] = useState<Grades>(() => latest(gradesOf(papers), readAt));
   // Cards with a save on its way.
   const [saving, setSaving] = useState<Record<string, boolean>>({});
   // Back on this page after a score changed somewhere else: that card starts over from the new one.
   const [starts, setStarts] = useState<Record<string, number>>({});
   useFollow(
     gradesOf(papers),
-    (now) => {
+    (page) => {
+      const now = latest(page, readAt);
       const changed = Object.keys(now).filter((k) => !saving[k] && !(k in grades && sameGrade(grades[k], now[k])));
       if (!changed.length) return;
       setGrades((all) => ({ ...all, ...Object.fromEntries(changed.map((k) => [k, now[k]])) }));
@@ -174,6 +183,7 @@ export function GradeAnswers({
                 onSaving={(on) => {
                   const key = gradeKey(c.paper.attemptId, c.question.id);
                   setSaving((all) => ({ ...all, [key]: on }));
+                  warnWhileSaving(key, on);
                 }}
                 card={c}
                 head={question ? nameOf(c.paper) : titleOf(c.question)}
@@ -299,6 +309,7 @@ function Card({
       next.current = null;
       let problem: string | undefined;
       let elsewhere: Grade | undefined;
+      let at: number | undefined;
       let points: number | null = now.points;
       try {
         const r = rubric
@@ -306,6 +317,7 @@ function Card({
           : await gradeTestAnswer(paper.attemptId, question.id, now.points, now.comment, seen.current);
         problem = r.error;
         elsewhere = r.now;
+        at = r.at;
         if ("points" in r) points = (r.points as number | null | undefined) ?? null;
       } catch {
         problem = "Couldn't save. Check your connection and try again.";
@@ -315,6 +327,7 @@ function Card({
       else if (!problem) {
         kept.current = now;
         seen.current = { ...now, points };
+        if (at !== undefined) rememberSaved(gradeKey(paper.attemptId, question.id), seen.current, at);
         unanswered.current = [];
       }
       else if (!next.current) {

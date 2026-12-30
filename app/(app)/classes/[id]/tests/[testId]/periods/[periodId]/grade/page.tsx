@@ -53,7 +53,7 @@ async function Grade({ courseId, testId, periodId, student }: { courseId: string
       {grading.papers.length === 0 ? (
         <p className="panel mt-6 p-6 text-slate-700">Nothing to grade yet. Typed and paper answers show here once students submit.</p>
       ) : (
-        <GradeAnswers courseId={courseId} activityId={grading.test.activityId} together={together} notes={notes} questions={grading.questions} papers={grading.papers} student={student} />
+        <GradeAnswers courseId={courseId} activityId={grading.test.activityId} together={together} notes={notes} questions={grading.questions} papers={grading.papers} readAt={grading.readAt} student={student} />
       )}
     </>
   );
