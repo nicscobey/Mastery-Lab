@@ -24,6 +24,8 @@ async function signIn(page: Page, email: string) {
   await expect(page).not.toHaveURL(/\/login/);
 }
 
+// "✓ Saved" is on a card all along, see-through until its save is done: a test waits for its data-visible, or
+// opening the page again stops the save.
 const seen = (page: Page, id: string) => page.getByTestId(id).filter({ visible: true });
 
 test("1. the teacher writes a typed answer question, and one on paper", async ({ page }) => {
@@ -131,7 +133,7 @@ test("4. the teacher finds it to grade, by question and by student, and the scor
   await card.getByRole("button", { name: "Add a comment" }).click();
   await card.getByTestId("answer-comment").fill("Say what stays the same.");
   await card.getByTestId("answer-comment").blur();
-  await expect(card).toContainText("Saved");
+  await expect(card.getByTestId("saved-check")).toHaveAttribute("data-visible", "true");
   await expect(page.getByTestId("left-to-grade")).toHaveText("1 answer left to grade");
 
   await page.getByRole("button", { name: "One student at a time" }).click();
@@ -139,7 +141,7 @@ test("4. the teacher finds it to grade, by question and by student, and the scor
   const paper = card.filter({ hasText: "Draw the particles" });
   await paper.getByRole("button", { name: /^2 of 3 points/ }).click();
   await expect(page.getByTestId("left-to-grade")).toHaveText("All graded");
-  await expect(paper).toContainText("Saved");
+  await expect(paper.getByTestId("saved-check")).toHaveAttribute("data-visible", "true");
   await page.screenshot({ path: "test-results/grade-by-student.png", fullPage: true });
 
   // 1 + 0 + 3 + 2 of 10.
@@ -178,16 +180,16 @@ test("6. a comment in a second tab keeps the points given in the first; the same
     await expect(card(p)).toBeVisible();
   }
   await card(page).getByRole("button", { name: /^3 of 3 points/ }).click();
-  await expect(card(page)).toContainText("Saved");
+  await expect(card(page).getByTestId("saved-check")).toHaveAttribute("data-visible", "true");
   await card(second).getByRole("button", { name: "Add a comment" }).click();
   await card(second).getByTestId("answer-comment").fill("Nice drawing.");
   await card(second).getByTestId("answer-comment").blur();
   await expect(card(second).getByRole("button", { name: /^3 of 3 points/ })).toHaveAttribute("aria-pressed", "true");
-  await expect(card(second)).toContainText("Saved");
+  await expect(card(second).getByTestId("saved-check")).toHaveAttribute("data-visible", "true");
   await expect(second.getByTestId("confirm")).toHaveCount(0);
 
   await card(second).getByRole("button", { name: /^1 of 3 points/ }).click();
-  await expect(card(second)).toContainText("Saved");
+  await expect(card(second).getByTestId("saved-check")).toHaveAttribute("data-visible", "true");
   await card(page).getByRole("button", { name: /^2 of 3 points/ }).click();
   const ask = page.getByTestId("confirm");
   await expect(ask).toContainText("Save over the newer score for");
@@ -220,7 +222,7 @@ test("7. points given again after an answer got lost: the newest count, with no 
   await card.getByRole("button", { name: /^3 of 3 points/ }).click();
   await expect(card).toContainText("Couldn't save. Check your connection");
   await card.getByRole("button", { name: /^2 of 3 points/ }).click();
-  await expect(card).toContainText("Saved");
+  await expect(card.getByTestId("saved-check")).toHaveAttribute("data-visible", "true");
   await expect(page.getByTestId("confirm")).toHaveCount(0);
   await open();
   await expect(card.getByRole("button", { name: /^2 of 3 points/ })).toHaveAttribute("aria-pressed", "true");

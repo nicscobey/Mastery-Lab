@@ -11,7 +11,7 @@ import { rowsFor } from "@/lib/supabase/rows";
 import { createClient } from "@/lib/supabase/server";
 import type { GradingPaper, GradingQuestion } from "@/lib/test-grading";
 
-export type Grading = { test: ClassTest; periodLabel: string; questions: GradingQuestion[]; papers: GradingPaper[] };
+export type Grading = { test: ClassTest; periodLabel: string; questions: GradingQuestion[]; papers: GradingPaper[]; /** The server's clock before the points were read: ones saved after it may not be in them. */ readAt: number };
 
 /**
  * One assessment's typed and paper answers in one period, for the teacher
@@ -21,6 +21,7 @@ export type Grading = { test: ClassTest; periodLabel: string; questions: Grading
  */
 export async function getGrading(content: ClassWork, testId: string, periodId: string): Promise<Grading | null> {
   if (!isUuid(testId) || !isUuid(periodId)) return null;
+  const readAt = Date.now();
   const test = content.tests.find((t) => t.testId === testId);
   const placed = test?.assignments.find((a) => a.periodId === periodId);
   const period = content.periods.find((p) => p.id === periodId);
@@ -130,7 +131,7 @@ export async function getGrading(content: ClassWork, testId: string, periodId: s
     }))
     .filter((p) => p.answers.length > 0)
     .sort((a, b) => a.name.localeCompare(b.name));
-  return { test, periodLabel: period.label, questions, papers };
+  return { test, periodLabel: period.label, questions, papers, readAt };
 }
 
 /**
@@ -152,5 +153,6 @@ export async function getGradingAll(content: ClassWork, testId: string): Promise
     periodLabel: "All periods",
     questions: [...questions.values()].sort((a, b) => (a.number ?? 1e6) - (b.number ?? 1e6)),
     papers: each.flatMap((g) => g.papers.map((p) => ({ ...p, period: g.periodLabel }))),
+    readAt: Math.min(...each.map((g) => g.readAt)),
   };
 }
