@@ -143,6 +143,14 @@ stages in order.
   - [ ] A make-up whose due day has passed, but whose grade locks later, isn't on Home or in the ones
     still open until they begin.
   - [ ] Signed out in another tab, Close now says "Check your connection". It should say to sign in.
+- [ ] **Notes and the editor: three small leftovers** (found Dec 29, 2026, in release 10's retest).
+  - [ ] An editor whose words end in a table or an embed opens with Undo lit, though nothing was typed.
+    Pressing it changes nothing saved, but on a slide the cursor jumps to the table's first cell. Leave
+    the empty line the editor adds out of its undo history.
+  - [ ] A student with the handout open when the teacher puts their own page in can keep typing on the
+    old one, and it saves without a word. Nothing is lost: it comes back with STEMwise's page.
+    Say that the page changed.
+  - [ ] The print page is a little too wide on a screen 320 across. 375 and up are fine.
 
 ### Stage 2. Families and grades
 

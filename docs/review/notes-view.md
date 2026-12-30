@@ -21,6 +21,8 @@ If the app goes first, only "Use my own page instead" fails, and says so.
 
 ## Good to know
 
+- A slide with more on it than a screen holds (about 19 full lines) shows and prints all of it. Its letters are the
+  size they are in Present, where it scrolls, and a line under it says so.
 - Videos moved from below the slides to their own place in the switch.
 - Giving the answer key to every period is under Answer key. "Set by period…" is still at the top.
 - Not tried: school Google accounts, and a real printer.

@@ -109,7 +109,8 @@ function Inner({ courseId, noteId, activityId, title, visible, unitHidden, parts
 
   /** The page STEMwise makes from the slides, in place of the teacher's own. */
   const backToMade = async (part: PartName, label: string) => {
-    if (!(await askConfirm({ message: `Use the ${label.toLowerCase()} STEMwise makes from your slides? Your own page comes out of these notes. The file itself stays where it is.`, action: "Use STEMwise’s" }))) return;
+    const now = part === "finished" && have > 0 ? ` ${words}, so ${have === 1 ? "its" : "their"} students get STEMwise’s at once.` : "";
+    if (!(await askConfirm({ message: `Use the ${label.toLowerCase()} STEMwise makes from your slides? Your own page comes out of these notes. The file itself stays where it is.${now}`, action: "Use STEMwise’s" }))) return;
     run(() => saveNotesPart(courseId, noteId, part, "made"));
   };
 
@@ -247,7 +248,7 @@ function Inner({ courseId, noteId, activityId, title, visible, unitHidden, parts
         </Card>
       )}
 
-      {changing && <ChangePart courseId={courseId} noteId={noteId} part={changing} isNew={!of(changing) || of(changing)?.made === true} opensNow={changing === "finished" && !of("finished") ? opensNow : ""} onClose={() => setChanging(null)} />}
+      {changing && <ChangePart courseId={courseId} noteId={noteId} part={changing} isNew={!of(changing) || of(changing)?.made === true} opensNow={changing === "finished" ? opensNow : ""} onClose={() => setChanging(null)} />}
       {giving === "answers" && <AnswerKeyPopUp {...give} onByPeriod={() => setGiving("periods")} onClose={() => setGiving(null)} />}
       {giving === "periods" && <PeriodsPopUp {...give} onClose={() => setGiving(null)} />}
     </div>

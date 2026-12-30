@@ -443,14 +443,14 @@ main :has([data-drawing]:not(details:not([open]) *, [hidden] *)) ~ * {
   .sheets-in > .sheet { display: none; }
   .sheets-flow { padding: 0; }
   .handout-print [data-keep] { margin-top: -1px !important; }
-  .printed-pair { break-after: page; margin: 0 !important; }
-  .printed-pair:last-child { break-after: auto; }
+  .printed-slide + .printed-slide { margin-top: 24px !important; }
 }
 
-/* A slide as a picture (app/ui/slide-view.tsx): always 1280 by 727, drawn to the size there is. */
-.slide-picture { position: relative; overflow: hidden; aspect-ratio: 1280 / 727; background: #fff; color: #0f172a; }
+/* A slide as a picture (app/ui/slide-view.tsx): 1280 by 727, or longer if it scrolls in Present, drawn to the size there is. */
+.slide-picture { position: relative; overflow: hidden; aspect-ratio: 1280 / var(--tall, 727); background: #fff; color: #0f172a; }
 .slide-picture > .present { position: absolute; top: 0; left: 0; display: flex; width: 1280px; height: 727px; transform-origin: 0 0; }
 .slide-picture .present-page { overflow: hidden; }
+.slide-long { border-top: 1px dashed var(--color-box); padding: 0.375rem 0.75rem; font-size: 0.875rem; font-weight: 600; color: var(--color-navy); }
 
 /* Black and white: nothing is told apart by its color, and little ink goes on the paper. Answers are bold, in a box. */
 .ink-bw :is(.handout, .present), .ink-bw :is(.handout, .present) *, .ink-bw :is(.handout, .present) *::before { color: #000 !important; }
@@ -652,8 +652,9 @@ main :has([data-drawing]:not(details:not([open]) *, [hidden] *)) ~ * {
 @media (hover: none) { .handout-go > span { opacity: 1; background: rgb(0 50 96 / 0.85); } }
 @media print { .notes-bar, .notes-strip, .handout-go { display: none !important; } }
 
-/* Two slides on a sheet, each as wide as the paper between its margins. */
-.printed-pair { display: grid; gap: 24px; }
-.printed-pair + .printed-pair { margin-top: 24px; }
+/* Two slides on a sheet, each as wide as the paper between its margins. A long one takes the room it needs, and is
+   drawn smaller only if it's longer than the sheet. */
 .printed-slide { width: 720px; break-inside: avoid; }
-.printed-slide > .slide-picture { border: 1px solid #475569; }
+.printed-slide + .printed-slide { margin-top: 24px; }
+.printed-slide > .slide-picture { width: min(100%, 920px * 1280 / var(--tall, 727)); margin-inline: auto; border: 1px solid #475569; }
+.printed-slide > .slide-long { display: none; }

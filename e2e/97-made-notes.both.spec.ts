@@ -42,7 +42,8 @@ async function shot(page: Page, name: string) {
 /** Nothing runs off the side on a phone; then back to a computer. */
 async function onPhone(page: Page, name: string) {
   await page.setViewportSize({ width: 375, height: 812 });
-  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+  // Sheets of paper are drawn again a moment after the window changes.
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
   await shot(page, `${name}-phone`);
   await page.setViewportSize({ width: 1280, height: 800 });
 }
@@ -734,6 +735,11 @@ test("18. the teacher's own handout in place of the one made here, and back", as
   // The answer key is still the one made here, and there's no handout of ours to print.
   await view(page, "Answer key");
   await expect(made(page).getByTestId("handout")).toBeVisible();
+  // A period has this one already: the box says its students get the new one at once.
+  await expect(page.getByTestId("notes-given")).toContainText("has the answer key");
+  await page.getByTestId("use-own").click();
+  await expect(change).toContainText(/has the answer key, so its students get this as soon as you save\./);
+  await change.getByRole("button", { name: "Cancel" }).click();
   await page.goto(`/print/notes/${idOf()}?part=finished`);
   await expect(page.getByRole("navigation", { name: "What to print" }).getByRole("link")).toHaveText(["Answer key", "Slides, 2 a page"]);
 
@@ -752,4 +758,51 @@ test("18. the teacher's own handout in place of the one made here, and back", as
   await student.reload();
   await expect(student.getByTestId("handout")).toBeVisible();
   await theirs.close();
+});
+
+test("19. a slide with more than a screen holds: all of it shows and prints, in Present's letters", async ({ page }) => {
+  process.env.DATABASE_URL = localSupabase().dbUrl;
+  const { Session } = await import("../supabase/tests/lib/db.mjs");
+  const lines = (n: number) => Array.from({ length: n }, (_, i) => `<p>Line ${i + 1} of the long slide.</p>`).join("");
+  const s = await Session.open("e2e-made-notes");
+  try {
+    for (const [at, n] of [[1, 34], [2, 90]])
+      await s.owner("update public.note_slides set kind = 'notes', title = 'A long one', body_html = $2, blank_html = $2, answer_html = '' where note_id = $1 and position = $3", [idOf(), lines(n), at]);
+  } finally {
+    await s.close();
+  }
+  await signIn(page, f.teacherEmail);
+  await openNotes(page);
+  /** The last line is inside the picture of its slide, with nothing cut off. */
+  const whole = async (slide: Locator, n: number) => {
+    await slide.scrollIntoViewIfNeeded();
+    const last = slide.getByText(`Line ${n} of the long slide.`);
+    await expect(last).toBeAttached();
+    await expect
+      .poll(async () => {
+        const [line, picture] = [await last.boundingBox(), await slide.locator(".slide-picture").boundingBox()];
+        return picture!.y + picture!.height - line!.y - line!.height;
+      })
+      .toBeGreaterThan(0);
+  };
+  const letters = (l: Locator) => l.locator(".present-page").evaluate((e) => getComputedStyle(e).fontSize);
+  await whole(block(page, 1), 34);
+  await whole(block(page, 2), 90);
+  await expect(block(page, 1).getByTestId("slide-long")).toBeVisible();
+  await expect(block(page, 3).getByTestId("slide-long")).toHaveCount(0);
+  const here = await letters(block(page, 1));
+  await shot(page, "long-slide");
+
+  await page.goto(`/print/notes/${idOf()}?part=slides`);
+  await whole(page.getByTestId("printed-slide").nth(0), 34);
+  await whole(page.getByTestId("printed-slide").nth(1), 90);
+  await expect(page.getByTestId("print-pages")).toHaveText("3 pages");
+  // Longer than a sheet: drawn smaller, to fit one.
+  expect((await page.getByTestId("printed-slide").nth(1).boundingBox())!.height).toBeLessThanOrEqual(960);
+  await shot(page, "print-long");
+  if (test.info().project.name === "chromium") expect((await page.pdf({ path: process.env.NOTES_SHOTS && `${process.env.NOTES_SHOTS}/long.pdf`, preferCSSPageSize: false, format: "Letter" })).toString("latin1").match(/\/Type\s*\/Page\b/g)!.length).toBe(3);
+
+  await page.setViewportSize({ width: 1280, height: 776 });
+  await page.goto(`/present/notes/${idOf()}`);
+  await expect.poll(() => letters(page.getByTestId("present"))).toBe(here);
 });

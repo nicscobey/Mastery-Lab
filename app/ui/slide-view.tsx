@@ -1,6 +1,6 @@
 "use client";
 
-import { memo, useEffect, useLayoutEffect, useRef, type RefObject } from "react";
+import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type RefObject } from "react";
 import { RichContent } from "@/app/ui/rich-content";
 import { blanksIn, isTitleSlide, slideName, type Slide } from "@/lib/made-notes";
 import type { FileMap } from "@/lib/rich-render";
@@ -12,6 +12,8 @@ import type { FileMap } from "@/lib/rich-render";
 
 /** The slide a picture is of, in pixels: a computer's screen under Present's buttons. */
 export const SLIDE_WIDTH = 1280;
+/** And how much of it there is before Present scrolls. */
+const SLIDE_HEIGHT = 727;
 
 const BIGGEST = 44;
 const SMALLEST = 18;
@@ -67,8 +69,12 @@ export function keepFitted(el: HTMLElement, fit: () => void) {
   };
 }
 
-/** `step`: how much of it is open. `picture`: it's drawn 1280 across, whatever the screen. */
-export function SlideOnScreen({ slide: s, step, files, notes, picture = false }: { slide: Slide; step: number; files: FileMap; notes: string; picture?: boolean }) {
+/**
+ * `step`: how much of it is open. `picture`: it's drawn 1280 across, whatever
+ * the screen. `onTall`: the picture shows all of a slide with more on it than a
+ * screen holds, which scrolls in Present, and this hears how tall that is.
+ */
+export function SlideOnScreen({ slide: s, step, files, notes, picture = false, onTall }: { slide: Slide; step: number; files: FileMap; notes: string; picture?: boolean; onTall?: (height: number) => void }) {
   const box = useRef<HTMLDivElement>(null);
   const cover = isTitleSlide(s);
   const blanks = blanksIn(s.html);
@@ -91,8 +97,20 @@ export function SlideOnScreen({ slide: s, step, files, notes, picture = false }:
   // A bigger screen gets bigger letters, so the slide looks the same on it.
   useLayoutEffect(() => {
     const el = box.current;
-    if (el) return keepFitted(el, () => fitSlide(el, picture ? 1 : Math.max(1, el.clientWidth / SLIDE_WIDTH)));
-  }, [s, answer, picture]);
+    if (!el) return;
+    return keepFitted(el, () => {
+      // Its letters are the size they are on the screen. Only then does it get longer.
+      el.style.flex = el.style.height = "";
+      fitSlide(el, picture ? 1 : Math.max(1, el.clientWidth / SLIDE_WIDTH));
+      if (!onTall) return;
+      const more = el.scrollHeight - el.clientHeight;
+      if (more > 1) {
+        el.style.height = `${el.scrollHeight}px`;
+        el.style.flex = "none";
+      }
+      onTall(SLIDE_HEIGHT + (more > 1 ? more : 0));
+    });
+  }, [s, answer, picture, onTall]);
 
   const words = (html: string) => <RichContent html={html} files={files} open={picture && all} />;
   return (
@@ -136,16 +154,25 @@ export function useDrawnTo(outer: RefObject<HTMLElement | null>, inner: RefObjec
   }, [outer, inner, width]);
 }
 
-/** A picture of a slide as the class sees it. `empty`: before anything is filled in. `still`: a small one, with nothing to press in it. */
+/** A picture of a slide as the class sees it, with everything on it, however long. `empty`: before anything is filled in. `still`: a small one, of its first screen, with nothing to press in it. */
 export const SlidePicture = memo(function SlidePicture({ slide, files, notes, empty = false, still = false }: { slide: Slide; files: FileMap; notes: string; empty?: boolean; still?: boolean }) {
   const outer = useRef<HTMLDivElement>(null);
   const inner = useRef<HTMLDivElement>(null);
+  const [tall, setTall] = useState(SLIDE_HEIGHT);
+  const onTall = useCallback((height: number) => setTall(height), []);
   useDrawnTo(outer, inner, SLIDE_WIDTH);
   return (
-    <div ref={outer} className="slide-picture" inert={still} aria-hidden={still || undefined}>
-      <div ref={inner} className="present">
-        <SlideOnScreen slide={slide} step={empty ? 0 : stepsOf(slide)} files={files} notes={notes} picture />
+    <>
+      <div ref={outer} className="slide-picture" style={tall > SLIDE_HEIGHT ? ({ "--tall": tall } as CSSProperties) : undefined} inert={still} aria-hidden={still || undefined}>
+        <div ref={inner} className="present">
+          <SlideOnScreen slide={slide} step={empty ? 0 : stepsOf(slide)} files={files} notes={notes} picture onTall={still ? undefined : onTall} />
+        </div>
       </div>
-    </div>
+      {tall > SLIDE_HEIGHT && (
+        <p className="slide-long" data-testid="slide-long">
+          Longer than the screen. In Present, scroll down for the rest.
+        </p>
+      )}
+    </>
   );
 });

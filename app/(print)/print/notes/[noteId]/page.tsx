@@ -5,7 +5,7 @@ import { Handout } from "@/app/ui/handout";
 import { PrintNotes } from "@/app/ui/print-notes";
 import { SlidePicture } from "@/app/ui/slide-view";
 import { requireUser } from "@/lib/auth";
-import { emptyHandout, type Slide } from "@/lib/made-notes";
+import { emptyHandout } from "@/lib/made-notes";
 import { getMadePage, getMyWriting, getNotesToOpen, getSlides } from "@/lib/notes-data";
 import { printNotesPath } from "@/lib/paths";
 
@@ -47,20 +47,14 @@ async function Paper({ noteId, part }: { noteId: string; part: Part }) {
     <PrintNotes title={title} choices={choices.map((p) => ({ label: p.label, href: printNotesPath(noteId, p.id), here: p.id === part }))} look={deck ? "" : undefined}>
       {page && (emptyHandout(page.parts) ? <p>There’s nothing on this page yet.</p> : <Handout title={title} parts={page.parts} files={page.files} answers={part === "finished"} writing={writing} print />)}
       {deck &&
-        pairs(deck.slides).map((two, i) => (
-          <div key={i} className="printed-pair" data-keep="row">
-            {two.map((s, j) => (
-              <div key={s.id} className="printed-slide" data-testid="printed-slide">
-                <SlidePicture slide={s} files={deck.files} notes={title} />
-                <p className="mt-1 text-right text-sm">
-                  {i * 2 + j + 1} of {deck.slides.length}
-                </p>
-              </div>
-            ))}
+        deck.slides.map((s, i) => (
+          <div key={s.id} className="printed-slide" data-keep="row" data-testid="printed-slide">
+            <SlidePicture slide={s} files={deck.files} notes={title} />
+            <p className="mt-1 text-right text-sm">
+              {i + 1} of {deck.slides.length}
+            </p>
           </div>
         ))}
     </PrintNotes>
   );
 }
-
-const pairs = (slides: Slide[]) => slides.flatMap((s, i) => (i % 2 ? [] : [slides.slice(i, i + 2)]));

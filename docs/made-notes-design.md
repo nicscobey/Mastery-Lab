@@ -38,6 +38,8 @@ holds here too: only where the pages come from differs.
 - **Change this slide**, or a double-click, puts the cursor on the slide itself, with the formatting in the
   bar. The arrow keys then move the cursor. Done, Esc or another slide finishes. On a phone it's a form.
 - Under each slide: On the handout, Add after, Move, Remove, and its teaching notes.
+- A slide with more on it than a screen holds shows all of it, longer, in the letters Present uses. A line under it
+  says it scrolls in Present. On paper it takes the room it needs, and is drawn smaller only if it's longer than a sheet.
 - The handout and the answer key show as the letter pages they print on (`lib/paper.ts` works out where
   each ends). A row goes to its slide.
 - The library shows the same view, with nothing to change (`app/ui/notes-view.tsx` is all of them).
