@@ -86,7 +86,8 @@ test("a video's place: the page checks who is signed in before it saves", async 
   await signIn(other, w.kim);
   await tryAgain(page).click();
   await expect(notMine(page)).toHaveCount(0);
-  expect(await count("video_progress", w.kim, w.video, "and furthest_seconds >= 1")).toBe(1);
+  // The message goes as the save starts, so wait for the save.
+  await expect.poll(() => count("video_progress", w.kim, w.video, "and furthest_seconds >= 1")).toBe(1);
   expect(await count("video_progress", w.leo, w.video)).toBe(0);
 });
 

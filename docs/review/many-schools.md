@@ -1,6 +1,6 @@
 # Many schools on one STEMwise (Dec 25, 2026)
 
-Branch `claude/many-schools`, with main `c038dda` (the library, and releases 4 to 11) merged in. How it works: `docs/many-schools-design.md`.
+Branch `claude/many-schools`, with main `07e1f1f` (the library, and releases 4 to 11) merged in. How it works: `docs/many-schools-design.md`.
 
 **Built, not live.** Nic said yes to building it from the drawings (Dec 25). Going live needs
 another yes (Dec 25: "not yet"). This prepares for more schools: no school is added, invited or emailed by it.
@@ -126,6 +126,9 @@ Tests on Home only on their days, the new notes view, and small fixes:
 - **A teacher's own handout or answer key** follows its class's school, and an observer whose school has observers
   off can't open it.
 - **Color:** the notes view takes the school's color.
+- **Who is signed in:** the check a page makes before a student saves or starts compares the person, never their
+  school. A student at two schools starts work at both, and a student of one is refused on another's page
+  (`e2e/86-two-schools-one-browser`).
 
 ## Checks
 
@@ -171,11 +174,16 @@ In the cloud, Dec 25, 2026:
   failed once and then passed 10 of 10 repeats; its cause wasn't found, and that page's code is the same on main.
   Main's app on the new database: 221 pass, so the database can still go first. Unit tests: 1,547 pass, and the
   one that needs the internet can't run. GitHub's checks and the Mac-only tests have to run again on this version.
-- **With releases 10 and 11 merged in (Dec 30):** every database test, 1,226 pass and 5 are skipped. **Every** Chrome
+- **With release 10 and the small fixes after it merged in (Dec 30):** every database test, 1,226 pass and 5 are skipped. **Every** Chrome
   test the cloud can run, 994 pass and none fail (the points test above too: it hadn't waited for its
   save, and main fixed that: `docs/review/points-stay.md`).
   Main's app on the new database: 249 pass, so the database can still go first. Unit tests: 1,567 pass, and the one
   that needs the internet can't run. GitHub's checks and the Mac-only tests have to run again on this version.
+- **Then the last of release 11 (a page checks who is signed in):** no database change, so the database tests stand.
+  Unit tests: 1,568 pass. The 74 Chrome files it touches: 598 pass, and the new test, after a slip in it was fixed.
+  Main's app on the new database, the pages this release changed: 114 pass and 1 failed. That one,
+  `85-shared-browser`, a video's place, failed 6 of 10 on main's own database too: it looked before the save had landed.
+  It now waits, and passes 10 of 10. The place was always saved.
 - **Not tried** on a copy of the live data.
 
 ## Hand test (about 10 minutes, after it's live)

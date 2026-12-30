@@ -72,7 +72,7 @@ test("a student at two schools starts work at both, with a page of each open", a
   await expect(other).toHaveURL(/\/attempts\//);
   for (const tab of [page, other]) await expect(notMine(tab)).toHaveCount(0);
   expect(await count("assessment_attempts", w.kim, w.here.quiz)).toBe(1);
-  expect(await count("attempts", w.kim, w.there.practice)).toBe(1);
+  expect(await count("practice_attempts", w.kim, w.there.practice)).toBe(1);
 });
 
 test("a student of one school can't start on a page of someone at two", async ({ page, context }) => {
