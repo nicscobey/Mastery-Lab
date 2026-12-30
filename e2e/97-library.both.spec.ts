@@ -518,7 +518,7 @@ test("5g. a lesson brings its notes when they're ticked, and what's been changed
   await expect(other.getByText(/Students can (see|open)|Shown/).filter({ visible: true }).first()).toBeVisible();
   await other.close();
   await toast().getByRole("button", { name: "Undo" }).click();
-  await expect(toast().or(page.getByRole("alert")).filter({ visible: true }).first()).toContainText("The notes stay, because they’ve been changed, assigned or used since you added them.");
+  await expect(toast().or(page.getByRole("main").getByRole("alert")).filter({ visible: true }).first()).toContainText("The notes stay, because they’ve been changed, assigned or used since you added them.");
 });
 
 test("6. the ways in: beside + New and first in it, on Materials too, and in Find after the class's own things", async () => {
