@@ -410,7 +410,7 @@ function RowActions({
   return (
     <>
       {!testArchived && canCloseNow(p.opensAt, p.closesAt, p.archived, now) && (
-        <CloseNowButton courseId={courseId} assignmentId={p.id} label={label} inProgress={p.counts.inProgress} />
+        <CloseNowButton courseId={courseId} assignmentId={p.id} label={label} />
       )}
       {canRelease && (
         <ActionButton

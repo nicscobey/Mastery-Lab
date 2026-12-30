@@ -30,7 +30,8 @@ sender (roadmap, stage 1).
   doesn't keep it there. While a student is taking it or waiting to be let back in, it's
   there whatever the day (make-ups too). Each period follows its own days.
 - **Still open from earlier days** (`/still-open`, from a line under Today) lists the rest:
-  tests students can still take, with Open live view and Close now. Helpers don't get
+  tests someone hasn't finished, with Open live view and Close now. A make-up (a student's own
+  dates) is in Happening now on its own days, before they begin too. Helpers don't get
   Close now. None of this changes when students can take a test.
 - **Needs grading** has one Grade button for the item. The grader opens with every period
   that has something waiting.

@@ -194,6 +194,7 @@ test("Close now: offered once open and until closed; the confirm says who is tak
   assert.deepEqual(two.points, ["Avery Test: until 12-30 (taking it now)", "Blake Test: until 12-30"]);
   assert.doesNotMatch(ask(1, [{ ...avery, taking: true }]).message, /answers are submitted now/);
   assert.equal(ask(0, Array(9).fill(avery)).points?.at(-1), "and 3 more");
+  assert.equal(closeNowAsk("Period 2", "quiz", 0, [], String, "Why bond? Quiz 1").message, "Close “Why bond? Quiz 1” in Period 2 now? Nobody can start it after this.");
   // They couldn't be read: it doesn't promise that nobody can.
   assert.match(ask(0, null).message, /unless you gave them a later date of their own\.$/);
   assert.equal(eventText("submitted", { by: "timer", reason: "closed" }), "Submitted when you closed the test");

@@ -108,6 +108,7 @@ test("Home has only today's quiz; a line leads to the ones still open, and Close
   await page.goto("/still-open");
 
   await old.getByRole("button", { name: /^Close now: Old quiz/ }).click();
+  await expect(page.getByTestId("confirm")).toContainText("Close “Old quiz” in Period 2 now?");
   await page.getByTestId("confirm-cancel").click();
   await expect(rows(page)).toHaveCount(2);
   await old.getByRole("button", { name: /^Close now: Old quiz/ }).click();
@@ -138,7 +139,28 @@ test("a student on an old one brings it back, a make-up after it closed and one 
   );
   await page.goto("/");
   await expect(liveNow(page)).toHaveCount(1);
-  await expect(line(page)).toContainText("1 quiz or test");
+  // Kim, the only one in the class, has finished "Locks later" too: nothing is left open.
+  await expect(line(page)).toHaveCount(0);
+});
+
+test("a make-up shows on its own day: before Kim begins, and while paused", async ({ page }) => {
+  const [quiz, kim] = [placed["Closed quiz"], f.student.id];
+  await db(async (s) => {
+    await withTriggersOff(s as never, ["assessment_attempts"], () => s.owner("delete from public.assessment_attempts where student_id = $1", [kim]));
+    await s.as(teacher, "select public.set_dates_for_students('test', $1, $2, now() - interval '1 minute', now() + interval '2 hours', null)", [quiz, [kim]]);
+  });
+  await signIn(page, f.teacherEmail);
+  const row = liveNow(page).filter({ hasText: "Closed quiz" });
+  await expect(row).toContainText("1 not started");
+  await expect(row).toContainText(/closed .* · make-up closes/);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await fits(page);
+  await db(async (s) => {
+    await s.as(kim, "select public.start_assessment_attempt($1, null, null)", [quiz]);
+    await s.as(teacher, "select public.pause_student(id) from public.assessment_attempts where student_id = $1", [kim]);
+  });
+  await page.goto("/");
+  await expect(row).toContainText("1 working");
 });
 
 test("a helper sees what's still open, without Close now; a student can't open the page", async ({ page }) => {
@@ -159,5 +181,33 @@ test("a helper sees what's still open, without Close now; a student can't open t
   await signIn(page, f.student.email);
   await page.goto("/still-open");
   await expect(page).not.toHaveURL(/still-open/);
-  await expect(page.getByText("Locks later").filter({ visible: true })).toHaveCount(0);
+  await expect(page.getByRole("heading", { level: 1 }).filter({ visible: true })).not.toHaveText("Still open from earlier days");
+  await expect(page.getByRole("link", { name: /^Open live view/ })).toHaveCount(0);
+});
+
+test("Close now says who is taking it at that moment, and asks again if someone begins meanwhile", async ({ page }) => {
+  await signIn(page, f.teacherEmail);
+  await page.goto("/still-open");
+  const locks = rows(page).filter({ hasText: "Locks later" });
+  await expect(locks).toContainText("0 working");
+  const close = locks.getByRole("button", { name: /^Close now/ });
+  const box = page.getByTestId("confirm");
+  await close.click();
+  await expect(box).toContainText(/Close “Locks later” in Period 2 now\?\s*Nobody can start it after this\./);
+  await expect(box).not.toContainText("taking it");
+  await db((s) => s.as(f.student.id, "select public.start_assessment_attempt($1, null, null)", [placed["Locks later"]]));
+  await box.getByRole("button", { name: "Close now" }).click();
+  await expect(box).toContainText("1 student is taking it: their answers are submitted now");
+  await page.getByTestId("confirm-cancel").click();
+  const [{ status }] = await db((s) => s.owner("select status from public.assessment_attempts where student_id = $1", [f.student.id]));
+  expect(status).toBe("in_progress");
+  // The page still says 0; the question doesn't.
+  await close.click();
+  await expect(box).toContainText("1 student is taking it");
+  await page.getByTestId("confirm-cancel").click();
+  // It can't be read: nothing closes.
+  await page.context().setOffline(true);
+  await close.click();
+  await expect(page.getByRole("alert").filter({ hasText: "Couldn't check who's taking it" })).toBeVisible();
+  await page.context().setOffline(false);
 });

@@ -309,7 +309,23 @@ test("a test's own due time, and one still being taken after its period closed",
   await triggersOff(['assessment_attempts'], () => s.owner("update public.assessment_attempts set deadline_at = now() - interval '1 minute' where id = $1", [attempt.id]));
   assert.equal((await list()).some((r) => r[0] === 'Closed'), false, 'its time is up');
   await triggersOff(['assessment_attempts'], () => s.owner("update public.assessment_attempts set deadline_at = now() + interval '1 hour', paused_at = now() where id = $1", [attempt.id]));
-  assert.equal((await list()).some((r) => r[0] === 'Closed'), false, 'paused: Needs attention has it');
-  // The quiz has no questions: leave nothing for the next file's timer to score.
+  assert.equal((await list()).some((r) => r[0] === 'Closed'), false, 'paused with no dates of its own: Needs attention has it');
+
+  // Their own dates, given the way a teacher does it: there before they begin, and while paused.
+  const own = async () => {
+    const r = (await s.as(x.t, 'select title, working, own_dates from public.teacher_dated_work()')).find((r) => r.title === 'Closed');
+    return r && [r.working, r.own_dates?.length ?? 0];
+  };
+  const give = (from, to) => s.as(x.t, "select public.set_dates_for_students('test', $1, $2, $3, $4, null)", [past, [x.ana], from, to]);
+  await give(at(-0.01), at(0.2));
+  assert.deepEqual(await own(), [1, 1], 'paused, on their own day');
+  await triggersOff(['assessment_attempts'], () => s.owner("update public.assessment_attempts set status = 'submitted', submitted_at = now(), paused_at = null where id = $1", [attempt.id]));
+  assert.deepEqual(await own(), [0, 0], 'handed in: no try left');
   await triggersOff(['assessment_attempts'], () => s.owner('delete from public.assessment_attempts where id = $1', [attempt.id]));
+  assert.deepEqual(await own(), [0, 1], 'not begun');
+  await give(at(3), at(4));
+  assert.equal(await own(), undefined, "days away: not yet");
+  await give(at(-0.01), at(0.2));
+  await s.as(x.t, 'select public.remove_student($1, $2)', [x.p1.id, x.ana]);
+  assert.deepEqual(await own(), [0, 0], 'no longer in the class');
 });

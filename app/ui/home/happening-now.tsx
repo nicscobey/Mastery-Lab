@@ -7,7 +7,7 @@ import { Closes, MinutesAgo } from "@/app/ui/home/times";
 import { KindIcon } from "@/app/ui/kind-tag";
 import { useToast } from "@/app/ui/toast";
 import { useNow } from "@/app/ui/use-now";
-import { HOME_LIMITS, happeningNow, stillOpen, type DatedWork } from "@/lib/home-items";
+import { HOME_LIMITS, happeningNow, makeUpUntil, periodOpen, stillOpen, type DatedWork } from "@/lib/home-items";
 import { testLivePath } from "@/lib/paths";
 
 /**
@@ -42,12 +42,29 @@ function LiveRows({ work, drawing }: { work: DatedWork[]; drawing?: boolean }) {
           key={w.assignmentId}
           w={w}
           testId="live-now"
-          when={<Closes at={w.dueAt} />}
+          when={<LiveWhen w={w} />}
         >
           <LiveLink w={w} className="btn-main" />
         </TestRow>
       ))}
     </RowList>
+  );
+}
+
+/** When it closes; for a period that has closed, when the make-up does too. */
+function LiveWhen({ w }: { w: DatedWork }) {
+  const now = useNow();
+  const until = now && !periodOpen(w, now.getTime()) ? makeUpUntil(w, now) : null;
+  return (
+    <>
+      <Closes at={w.dueAt} />
+      {until && (
+        <>
+          {" "}
+          · make-up <Closes at={until} />
+        </>
+      )}
+    </>
   );
 }
 
@@ -112,8 +129,7 @@ export function StillOpenRows({ work, cannotClose }: { work: DatedWork[]; /** Cl
               courseId={w.courseId}
               assignmentId={w.assignmentId}
               label={w.period}
-              inProgress={w.working}
-              name={`${w.title}, ${w.period}`}
+              title={w.title}
               className="max-sm:w-full"
               onClosed={() => toast({ message: `Closed ${w.title} for ${w.period}` })}
             />
