@@ -1,6 +1,6 @@
 import { expect, test, type Dialog, type Page, type Route } from "@playwright/test";
 import { closeTour } from "./helpers";
-import { seedNumberClass, type NumberClass } from "./number-seed";
+import { addDraftQuestion, seedNumberClass, type NumberClass } from "./number-seed";
 import { seed } from "./seed-data";
 
 // "Grade answers" on a slow connection (docs/review/points-stay.md): points
@@ -263,4 +263,29 @@ test("6. a comment or points still in their box: reloading asks first, and not o
   // Back to what it was: nothing to lose.
   await box.fill("3");
   expect(await reloadAsks()).toBe(false);
+});
+
+test("7. ordinary decimals like 1.1 save, as points for an answer and as what a question is worth", async () => {
+  await openAt(3);
+  const box = card().getByRole("textbox", { name: /points/i }).first();
+  await box.fill("1.234");
+  await box.press("Tab");
+  await expect(card().getByText("Use at most 2 decimals.")).toBeVisible();
+  await box.fill("1.1");
+  await box.press("Tab");
+  await saved();
+  await open();
+  await expect(box).toHaveValue("1.1");
+
+  await addDraftQuestion(c, "Which is a metal?");
+  await page.goto(`/classes/${c.courseId}/tests/${c.draftQuizId}`);
+  const worth = page.getByRole("main").getByRole("spinbutton").filter({ visible: true }).and(page.locator('[max="100"]')).first();
+  await worth.fill("2.2");
+  await worth.press("Tab");
+  await expect(worth).toHaveValue("2.2");
+  // Saved: it's there on the page opened again.
+  await expect(async () => {
+    await page.reload();
+    await expect(worth).toHaveValue("2.2", { timeout: 2000 });
+  }).toPass({ timeout: 15_000 });
 });

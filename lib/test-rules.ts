@@ -4,6 +4,7 @@
 // the page say what's wrong before saving.
 
 import { canDraw, nearestDrawable, poolSize, type DrawPool } from "./passage-draw";
+import { atMostTwoDecimals } from "@/lib/two-decimals";
 
 export const MIN_TIME_LIMIT = 1;
 export const MAX_TIME_LIMIT = 300;
@@ -45,7 +46,7 @@ export const questionsLabel = (n: number) => `${n} ${n === 1 ? "question" : "que
 export function pointsProblem(points: number): string | null {
   if (!Number.isFinite(points) || points <= 0) return "Points must be more than 0.";
   if (points > MAX_POINTS) return `Points can be at most ${MAX_POINTS}.`;
-  if (Math.round(points * 100) !== points * 100) return "Use at most two decimal places for points.";
+  if (!atMostTwoDecimals(points)) return "Use at most two decimal places for points.";
   return null;
 }
 

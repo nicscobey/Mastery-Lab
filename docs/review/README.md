@@ -32,6 +32,11 @@ Each has a recommended answer in the place named.
 10. ~~Density lab, percent error~~ **Answered Dec 25: yes, under 1 %.**
     Built on `claude/project-thread-lnge41` (below).
 
+# Scores like 1.1 were refused (Dec 30, 2026): not live
+
+Branch `claude/two-decimals`, on `claude/points-stay-2`. Some ordinary decimals got "Use at most 2 decimals", for scores
+and for what work is worth. No migration. Review and hand test: `docs/review/two-decimals.md`.
+
 # Points on "Grade answers", the rarer cases (Dec 30, 2026): not live
 
 Branch `claude/points-stay-2`, on `claude/points-stay`. Points changed in another tab, points still saving after a few

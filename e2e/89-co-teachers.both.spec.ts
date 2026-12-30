@@ -207,14 +207,15 @@ test("4. two people grade at once: who has which student, who gave each score, a
     await page.keyboard.press("Tab");
     await expect(seen(page, "grader-save")).toHaveAttribute("data-state", "saved", { timeout: 15_000 });
   };
-  await score(osei, "7");
+  // 8.2 times 100 isn't quite 820 to a computer: once refused as more than 2 decimals.
+  await score(osei, "8.2");
   await osei.goto(url());
   await helper.goto(grader(1));
   await expect(seen(helper, "grader-page").first()).toHaveAttribute("data-drawn", "true", { timeout: 15_000 });
   await expect(seen(helper, "grading-now")).toHaveCount(0);
   await score(helper, "8");
   await helper.getByText("Every change, and who made it").click();
-  await expect(seen(helper, "score-history").getByRole("listitem")).toContainText([/You changed 7 to 8/, /Mr. Osei gave 7 of 10/, /handed it in/]);
+  await expect(seen(helper, "score-history").getByRole("listitem")).toContainText([/You changed 8.2 to 8/, /Mr. Osei gave 8.2 of 10/, /handed it in/]);
   await shot(helper, "co-history");
   await osei.goto(url(`/hand-ins/${c.handInId}?tab=results`));
   await expect(seen(osei, "hand-in-result-row").filter({ hasText: c.students[1].name })).toContainText("8 / 10 · Ms. Lindqvist");
