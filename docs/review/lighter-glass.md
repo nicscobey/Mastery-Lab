@@ -1,6 +1,6 @@
 # Labs with real glass: a little faster, same graphics (Dec 29, 2026)
 
-**Not live.** Branch `claude/project-thread-l0fwt2`, on `claude/scroll-shadow` (which has release 9).
+**Not live.** Branch `claude/project-thread-l0fwt2`, on `main` with release 9.
 No migration; nothing saved or scored changes. The app can go live by itself.
 
 ## What's built
@@ -32,8 +32,8 @@ Safari's rounds were noisier. This is about one or two more frames a second, not
 - **See-through things:** the same, dot for dot, in 26 views on GitHub's computers: five steps of each lab
   on Medium and High, and titration with pink, blue and yellow or orange liquid.
 - **Glass:** on the Mac, under 0.04% of the dots change by more than 2 steps out of 255. GitHub's computers
-  can't show this one, so it was checked in two views of each lab, one with pink liquid. The blue and
-  yellow or orange liquids weren't checked for it.
+  can't show this one. Checked on Medium and High, in Chrome and Safari's engine: two views of density, and
+  titration with clear, pink, blue, yellow and red liquid.
 
 ## Tried, and left out
 

@@ -533,8 +533,12 @@ test("6. the ways in: beside + New and first in it, on Materials too, and in Fin
 
   const find = see(page, "find").getByRole("combobox");
   await find.click();
-  await find.fill("gas laws");
   const panel = see(page, "find-panel");
+  // Its first list is there before the words go in. Once, on GitHub in WebKit, `fill` put them in as the list
+  // arrived and the box never got them (docs/review/find-keeps-words.md). Typing just then is in 85-early-typing.
+  await expect(panel.getByRole("heading", { name: "What was changed last" })).toBeVisible();
+  await find.fill("gas laws");
+  await expect(find).toHaveValue("gas laws");
   await expect(panel.getByRole("heading", { name: "In the library" })).toBeVisible();
   await panel.getByRole("link", { name: /Gas laws/ }).click();
   await expect(page).toHaveURL(/\/library\/gas-laws\?/);

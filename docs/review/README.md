@@ -34,8 +34,13 @@ Each has a recommended answer in the place named.
 
 # Labs with real glass: a little faster, same graphics (Dec 29, 2026): not live
 
-Branch `claude/project-thread-l0fwt2`, on `claude/scroll-shadow`. Titration takes 5 to 11% less time for
+Branch `claude/project-thread-l0fwt2`, on `main` (release 9). Titration takes 5 to 11% less time for
 each frame, density up to about 4%. No migration. Review and hand test: `docs/review/lighter-glass.md`.
+
+# Does Find lose what you type? (Dec 29, 2026): tests only
+
+Branch `claude/find-keeps-words`, on `claude/scroll-shadow`. No: one test was steadied and one added; the app is
+the same. `docs/review/find-keeps-words.md`.
 
 # One shadow for bars that stay put, and a soft line in switches (Dec 29, 2026): not live
 
