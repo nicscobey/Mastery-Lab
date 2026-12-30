@@ -509,7 +509,8 @@ function UpcomingRow({ u }: { u: StudentUpcomingItem }) {
  * tomorrow?" takes a glance.
  */
 function UpNext({ course }: { course: StudentCourse }) {
-  const items = upNext(course.assignments, new Date());
+  // An attempt that opens later isn't something to do yet.
+  const items = upNext(course.assignments.filter((a) => !a.test?.toTake?.opensAt), new Date());
   return (
     <section aria-labelledby="up-next-title" className="panel overflow-hidden" data-testid="up-next">
       <h2 id="up-next-title" className="bar px-5 py-3 text-lg font-semibold">

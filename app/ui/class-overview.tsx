@@ -56,8 +56,8 @@ export function StudentOverview({ course, overview, groups }: { course: StudentC
   const { unit } = overview;
   const inUnit = unit ? course.assignments.filter((a) => a.unitId === unit.id) : [];
   const next = behindThenNext(
-    // A quiz that hasn't opened is in Key dates.
-    course.assignments.filter((a) => a.test?.status !== "upcoming"),
+    // A quiz that hasn't opened is in Key dates. An attempt that opens later isn't something to do yet.
+    course.assignments.filter((a) => a.test?.status !== "upcoming" && !a.test?.toTake?.opensAt),
     { behind: 3, next: 3 },
   );
   // A quiz or test has a page from the day it's assigned, which says when it opens. A lab has one

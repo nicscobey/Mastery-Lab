@@ -361,7 +361,11 @@ function TestRow({
         </Link>
       ) : t.status === "submitted" ? (
         <Link href={action.page} className="relative z-10 min-w-24 text-right text-sm font-medium text-accent-700 hover:text-accent-800">
-          {t.released && t.scorePercent !== null
+          {t.toTake?.opensAt ? (
+            <>
+              Attempt {t.toTake.attempt} opens <LocalTime value={t.toTake.opensAt} />
+            </>
+          ) : t.released && t.scorePercent !== null
             ? `Submitted · ${Math.round(t.scorePercent)}%${t.lateDeduction > 0 ? " (late)" : ""}`
             : "Submitted"}
         </Link>

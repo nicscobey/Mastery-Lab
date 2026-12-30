@@ -1,3 +1,4 @@
+import { takeAgain } from "@/lib/student-home";
 import { io } from "next/cache";
 import { unitView, type UnitView } from "@/lib/unit-weeks";
 import { cache } from "react";
@@ -58,6 +59,8 @@ export type StudentTest = {
   pointsPossible: number | null;
   /** The teacher allowed another attempt and the student's window is open: "Start attempt 2". */
   anotherAttempt: boolean;
+  /** An attempt their teacher gave them alone, still to take, as on Home (`takeAgain`): the work isn't done yet. `opensAt`: when it does, if it's later. */
+  toTake: { attempt: number; opensAt: string | null } | null;
   /** Attempts so far. */
   attemptsUsed: number;
   /** Points the class's late policy took off (once released). */
@@ -406,6 +409,21 @@ const testsOf = cache(async (courses: string) => {
 /** Their assessments in these classes: worked out one by one in the database, so read once for the class pages and Home's calendar. */
 export const getMyTests = (courseIds: string[]) => testsOf([...courseIds].sort().join(","));
 
+/** What a teacher set for this student alone in a quiz or test: attempts allowed, and when it opens. By its id. */
+export const getMyTestSettings = cache(async (studentId: string) => {
+  const supabase = await createClient();
+  const { data, error } = await supabase.from("assessment_student_settings").select("assignment_id, attempts_allowed, opens_at").eq("student_id", studentId);
+  if (error) throw new Error("Could not load your classes.");
+  return new Map(data.map((s) => [s.assignment_id as string, { attemptsAllowed: Number(s.attempts_allowed), opensAt: (s.opens_at as string | null) ?? null }]));
+});
+
+type MyTestRow = Awaited<ReturnType<typeof getMyTests>>[number];
+/** Another attempt their teacher gave them, for a quiz or test they've handed in. The same on Home and in the class. */
+export const attemptToTake = (r: MyTestRow, own: { attemptsAllowed: number; opensAt: string | null } | null, now: number) =>
+  r.status === "submitted"
+    ? takeAgain({ excused: r.excused === true, attemptsUsed: Number(r.attempts_used ?? 0), own, opensAt: r.opens_at as string, closesAt: (r.my_close_at as string | null) ?? null, nextAttemptAt: (r.next_attempt_at as string | null) ?? null }, now)
+    : null;
+
 /** This year's classes, or the one class asked for. */
 async function loadCourses(studentId: string, only: string | null): Promise<StudentCourse[]> {
   await io();
@@ -415,7 +433,7 @@ async function loadCourses(studentId: string, only: string | null): Promise<Stud
   if (courseIds.length === 0) return [];
   const periodIds = periods.map((p) => p.periodId);
 
-  const [courses, mine, links, inProgress, statuses, progress, recent, myLabs, labAttempts, myTests, myVideos, myHandIns, upcomingRows] = await Promise.all([
+  const [courses, mine, links, inProgress, statuses, progress, recent, myLabs, labAttempts, myTests, myOwn, myVideos, myHandIns, upcomingRows] = await Promise.all([
     supabase.from("courses").select(COURSE).in("id", courseIds).order("position", { referencedTable: "units" }),
     supabase.from("my_assignments").select("*").in("class_id", periodIds),
     allRows(() =>
@@ -443,6 +461,7 @@ async function loadCourses(studentId: string, only: string | null): Promise<Stud
     supabase.from("my_lab_assignments").select("*").in("class_id", periodIds),
     getMyLabAttempts(studentId),
     getMyTests(courseIds),
+    getMyTestSettings(studentId),
     supabase
       .from("my_video_assignments")
       .select("video_assignment_id, activity_id, class_id, course_id, unit_id, activity_position, title, duration_seconds, start_seconds, end_seconds, effective_due_at, position_seconds, status, questions_total, questions_done, points_earned, points_possible, finished_at, graded, excused")
@@ -672,6 +691,7 @@ async function loadCourses(studentId: string, only: string | null): Promise<Stud
     if (!inPeriods.has(row.class_id as string)) continue;
     const status = row.status as StudentTest["status"];
     if (status === "upcoming" && Date.parse(row.opens_at as string) > weekAhead) continue;
+    const again = attemptToTake(row, myOwn.get(row.assessment_assignment_id as string) ?? null, now.getTime());
     const released = Boolean(row.released);
     const score = row.score_percent === null ? null : num(row.score_percent);
     const period = coursePeriod.get(row.class_id as string);
@@ -689,6 +709,7 @@ async function loadCourses(studentId: string, only: string | null): Promise<Stud
         pointsEarned: row.points_earned === null ? null : num(row.points_earned),
         pointsPossible: row.points_possible === null ? null : num(row.points_possible),
         anotherAttempt: Boolean(row.another_attempt),
+        toTake: again && { attempt: again.attempt, opensAt: again.status === "upcoming" ? again.opensAt : null },
         attemptsUsed: Number(row.attempts_used ?? 0),
         lateDeduction: Number(row.late_deduction ?? 0),
       },
@@ -707,7 +728,7 @@ async function loadCourses(studentId: string, only: string | null): Promise<Stud
       inProgressAttemptId: null,
       answered: status === "in_progress" || status === "submitted",
       excused: row.excused === true,
-      state: status === "submitted" || row.excused === true ? "done" : status === "closed" ? "past_due" : "open",
+      state: again ? "open" : status === "submitted" || row.excused === true ? "done" : status === "closed" ? "past_due" : "open",
       unitId: (row.unit_id as string | null) ?? null,
       position: (row.activity_position as number | null) ?? Number.MAX_SAFE_INTEGER,
       activityId: (row.activity_id as string | null) ?? null,

@@ -22,3 +22,14 @@ so this lab opens only for them", with a button to the lab's page, or to Home fo
 1. As a made-up student, open a lab from its page and copy the address.
 2. As a teacher, open that address. It says the link is a student's own, and the button opens the lab's page.
 3. As a student: start a quiz and practice, type on a handout, and hand in a photo. Each works as usual.
+
+## Two small fixes from the live check of Dec 30
+
+- **Results of a quiz or test whose questions a teacher grades, all of them:** By question and By skill said "Nobody has
+  submitted yet" for good. Once someone has submitted, they say there are no numbers because a teacher grades every
+  question, and that each student's points are on their paper.
+- **Another attempt a teacher gave one student** counts as work to do on the class page too, by Home's rule: the unit no
+  longer says "All done", and it's in Up next once it's open. Before that, its row says when attempt 2 opens.
+
+To see them: give a made-up class a quiz with only a typed question and hand one in, then open its results. Give a
+student another attempt at a quiz, and open the class as that student.
