@@ -32,6 +32,8 @@ async function look(page: Page, name: string) {
     await page.screenshot({ path: `test-results/so-far-${name}-${size}-${page.context().browser()!.browserType().name()}.png`, fullPage: true });
   }
 }
+/** The points, not a clock at 36 minutes past. */
+const POINTS = /(?<![:\d])36(?!\d)/;
 const seen = (page: Page, id: string) => page.getByTestId(id).filter({ visible: true });
 const row = (page: Page, title: string) => page.getByTestId("grade-item").filter({ hasText: title });
 
@@ -40,7 +42,7 @@ test("1. before the scores are released: no score so far", async ({ page }) => {
   await page.goto(`/tests/${c.periodTestId}`);
   await expect(page.getByTestId("test-result")).toContainText("Your teacher still has some of your answers to grade.");
   await expect(page.getByTestId("score-so-far")).toHaveCount(0);
-  await expect(page.getByTestId("test-result")).not.toContainText("36");
+  await expect(page.getByTestId("test-result")).not.toContainText(POINTS);
 });
 
 test("2. the teacher: the setting, the results, and releasing before the grading is done", async ({ page }) => {
@@ -72,7 +74,7 @@ test("3. the student: Home says part of it is ready, never the score; the test s
   await signIn(page, c.student.email);
   const news = page.getByTestId("new-result").filter({ hasText: "Unit 3 Test" });
   await expect(news).toContainText("Part of your score is ready. Ms. Rivera is still grading the rest.");
-  await expect(news).not.toContainText("36");
+  await expect(news).not.toContainText(POINTS);
   // Not "final" while the second attempt could still change it.
   const quiz = page.getByTestId("new-result").filter({ hasText: "Unit 4 Quiz" });
   await expect(quiz).toContainText("Your score now, from attempt 1, is ready. Attempt 2 is still being graded.");

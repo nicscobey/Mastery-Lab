@@ -22,10 +22,19 @@ export async function recordConnectionLost(attemptId: string): Promise<Result<bo
   return { ok: true, value: Boolean(data) };
 }
 
-/** Who can still take it after "Close now": students with a later date of their own. */
-export async function ownLaterDates(assignmentId: string): Promise<OwnDate[] | null> {
+/** Before "Close now": the students taking it this moment, and who can still take it afterwards. Null: couldn't be read. */
+export async function whoCloseNowEnds(assignmentId: string): Promise<{ taking: string[]; own: OwnDate[] | null } | null> {
   if (!isUuid(assignmentId)) return null;
   const supabase = await createClient();
+  // A paused student stays paused: closing doesn't hand their answers in.
+  const { data, error } = await supabase.from("assessment_attempts").select("student_id").eq("assignment_id", assignmentId).eq("status", "in_progress").eq("practice", false).is("paused_at", null);
+  if (error) return null;
+  const taking = [...new Set((data ?? []).map((a) => a.student_id as string))];
+  return { taking, own: await ownLaterDates(supabase, assignmentId, taking) };
+}
+
+/** Students with a later date of their own, who keep it. */
+async function ownLaterDates(supabase: Awaited<ReturnType<typeof createClient>>, assignmentId: string, taking: string[]): Promise<OwnDate[] | null> {
   const { data: own, error } = await supabase
     .from("assessment_student_settings")
     .select("student_id")
@@ -56,7 +65,7 @@ export async function ownLaterDates(assignmentId: string): Promise<OwnDate[] | n
         },
       ]),
     )
-    .map((c) => ({ name: nameOf.get(c.student_id as string) ?? "A student", until: c.effective_close_at as string, taking: c.status === "in_progress" }))
+    .map((c) => ({ name: nameOf.get(c.student_id as string) ?? "A student", until: c.effective_close_at as string, taking: taking.includes(c.student_id as string) }))
     .sort((a, b) => a.name.localeCompare(b.name));
 }
 

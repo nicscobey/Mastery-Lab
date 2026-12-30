@@ -12,7 +12,7 @@ import { LetBackIn, WaitingBox } from "@/app/ui/waiting-to-get-in";
 import { LocalTime } from "@/app/ui/local-time";
 import { TestAlertsSetup } from "@/app/ui/test-alerts";
 import { createClient } from "@/lib/supabase/client";
-import { askCloseNow } from "@/app/ui/close-now";
+import { COULDNT_ASK, askCloseNow } from "@/app/ui/close-now";
 import { closeTestPeriodNow } from "@/lib/test-actions";
 import { canCloseNow } from "@/lib/test-rules";
 import {
@@ -510,7 +510,6 @@ export function LiveView({
         kindWord={state.test.kind}
         periods={live.filter((p) => canCloseNow(p.opensAt, p.closesAt, false, serverNow) && (period === null || p.periodId === period))}
         periodLabels={periodLabels}
-        inProgress={(id) => state.students.filter((x) => x.periodTestId === id && x.status === "in_progress" && !x.isTest).length}
         onClosed={() => void refresh()}
       />
 
@@ -945,14 +944,12 @@ function CloseNowBar({
   kindWord,
   periods,
   periodLabels,
-  inProgress,
   onClosed,
 }: {
   courseId: string;
   kindWord: string;
   periods: LivePeriod[];
   periodLabels: Record<string, string>;
-  inProgress: (periodTestId: string) => number;
   onClosed: () => void;
 }) {
   const { canEdit } = useClassRole();
@@ -962,7 +959,9 @@ function CloseNowBar({
   async function close(p: LivePeriod) {
     const label = periodLabels[p.periodId] ?? "this period";
     setError(null);
-    if (!(await askCloseNow(p.id, label, kindWord, inProgress(p.id)))) return;
+    const yes = await askCloseNow(p.id, label, kindWord).catch(() => null);
+    if (yes === null) setError(COULDNT_ASK);
+    if (!yes) return;
     setBusy(p.id);
     const r = await reach(closeTestPeriodNow(courseId, p.id));
     setBusy(null);

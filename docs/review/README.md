@@ -38,6 +38,12 @@ Branch `claude/notes-view`, on `claude/scroll-shadow`. Every slide as the class 
 key as the pages they print on, black and white printing, and a teacher's own page in place of STEMwise's. One
 migration, December 14, 2027, 23:58. `docs/review/notes-view.md`.
 
+# Tests on Home only on their days (Dec 29, 2026): not live
+
+Branch `claude/tests-on-their-days`, on main (release 9). "Happening now" shows a quiz or test only on its days or
+while a student is on it; a line under Today leads to the ones still open. Review and hand test:
+`docs/review/tests-on-their-days.md`. Migration `20271214235600_mastery_lab_tests_on_their_days.sql`, database first.
+
 # Does Find lose what you type? (Dec 29, 2026): tests only
 
 Branch `claude/find-keeps-words`, on `claude/scroll-shadow`. No: one test was steadied and one added; the app is

@@ -41,6 +41,7 @@ const teacherPages: [string, string][] = [
   ["needs-attention", "/needs-attention"],
   ["needs-grading", "/needs-grading"],
   ["coming-up", "/coming-up"],
+  ["still-open", "/still-open"],
   ["class-news", "/class-news"],
   ["new-class-news", "/class-news/new"],
   ["news-settings", "/profile/news"],

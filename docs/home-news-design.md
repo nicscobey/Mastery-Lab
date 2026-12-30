@@ -18,13 +18,21 @@ sender (roadmap, stage 1).
 
 | Group | Shows | "See all" |
 | --- | --- | --- |
-| Happening now | quizzes and tests with students working (3) | the live view |
-| Today | the day's periods, with bell times when the calendar has them | |
+| Happening now | quizzes and tests on their days, or with a student on them (3) | the live view |
+| Today | the day's periods, with bell times when the calendar has them | `/still-open` |
 | Needs grading | hand-ins, answers, labs and videos waiting (4) | `/needs-grading` |
 | Needs attention | students who may need help (3), work to check (2) | `/needs-attention` |
 | Coming up | everything with a date, with how many are done (4) | `/coming-up` |
 | Class news | the newest post, and "Post class news" | `/class-news` |
 
+- **Happening now** has a test from the day it opens through the day it's due, in the
+  teacher's own time zone. Without a due time, only the day it opens. A later grade lock
+  doesn't keep it there. While a student is taking it or waiting to be let back in, it's
+  there whatever the day (make-ups too). Each period follows its own days.
+- **Still open from earlier days** (`/still-open`, from a line under Today) lists the rest:
+  tests someone hasn't finished, with Open live view and Close now. A make-up (a student's own
+  dates) is in Happening now on its own days, before they begin too. Helpers don't get
+  Close now. None of this changes when students can take a test.
 - **Needs grading** has one Grade button for the item. The grader opens with every period
   that has something waiting.
 - **Needs attention** keeps "May need help" (missing work, no work in 7 days, struggling)
