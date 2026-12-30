@@ -1,7 +1,7 @@
 # Review: three bone lists for the bone labs
 
 Branch `claude/anatomy-bone-levels`, on top of release 8
-(`claude/release-after-next`, 394838da). For release 9. Not live. Design: `docs/labs/dissection-lab.md`,
+(`claude/release-after-next`, 394838da). Live since Dec 29, 2026, evening (release 9, `9eccdc85`). Design: `docs/labs/dissection-lab.md`,
 "Bone lists".
 
 ## Needs Nic's OK

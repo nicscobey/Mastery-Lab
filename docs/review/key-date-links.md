@@ -1,6 +1,6 @@
 # Test alerts that pop up, and links in Key dates (Dec 28, 2026)
 
-**Not live.** Branch `claude/key-date-links`, on `claude/evening-day-test`. No migration.
+**Live since Dec 29, 2026** (release 8, `394838da`). Branch `claude/key-date-links`, on `claude/evening-day-test`. No migration.
 
 **Test alerts** (Profile, the live view, and after a first assign):
 

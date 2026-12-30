@@ -5,8 +5,8 @@ answers the teacher grades: `supabase/tests/leaving-and-score-so-far.test.mjs` a
 `e2e/83-leaving-and-score.both.spec.ts`. Each migration now drops its own helper at the end, so both can
 run one after the other in the same session.
 
-Branch `claude/score-so-far`, on `claude/release-after-next` (`971534f6`). NOT live. Nic approved the
-drawings and the build on Dec 28, 2026; going live needs a separate yes. The rules are in
+Branch `claude/score-so-far`, on `claude/release-after-next` (`971534f6`). **Live since Dec 29, 2026, evening** (release 9, `9eccdc85`). Nic approved the
+drawings and the build on Dec 28, 2026. The rules are in
 `docs/assessments-design.md` §7.4.
 
 - **Students:** when a quiz or test has questions their teacher grades, they see their points on the

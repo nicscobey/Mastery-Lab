@@ -1,7 +1,7 @@
 # Review: the dissection table (abs, upper arm, forearm, thigh, lower leg)
 
 Branch `claude/project-thread-6dtsej`. Design: `docs/labs/dissection-lab.md`.
-Not live. Needs a "deploy".
+**Live since Dec 29, 2026** (release 8, `394838da`).
 
 ## Different from titration (needs Nic's OK)
 
