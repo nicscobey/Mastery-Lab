@@ -163,8 +163,9 @@ for (const lab of ["titration", "density"])
         save();
       };
       const panel = async (work) => {
-        await page.getByTestId("toggle-panel").click();
-        await page.getByTestId("jump-select").waitFor();
+        // It's open when the lab starts.
+        if ((await page.getByTestId("jump-select").count()) === 0) await page.getByTestId("toggle-panel").click();
+        await page.getByTestId("jump-select").waitFor({ timeout: 60_000 });
         await work();
         await page.getByTestId("toggle-panel").click();
       };
