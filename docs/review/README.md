@@ -44,6 +44,11 @@ Branch `claude/tests-on-their-days`, on main (release 9). "Happening now" shows 
 while a student is on it; a line under Today leads to the ones still open. Review and hand test:
 `docs/review/tests-on-their-days.md`. Migration `20271214235600_mastery_lab_tests_on_their_days.sql`, database first.
 
+# Preview on a bone lab's page uses the class's list (Dec 29, 2026): not live
+
+Branch `claude/bone-preview-list`. It showed the Standard list whatever the class had picked.
+`docs/review/bone-preview-list.md`.
+
 # Does Find lose what you type? (Dec 29, 2026): tests only
 
 Branch `claude/find-keeps-words`, on `claude/scroll-shadow`. No: one test was steadied and one added; the app is

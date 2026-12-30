@@ -1,6 +1,6 @@
 import { execFileSync } from "node:child_process";
 import path from "node:path";
-import { STANDARD } from "../lib/labs/dissection/bones";
+import { countOf, STANDARD, type BoneList } from "../lib/labs/dissection/bones";
 import { expect, test, type BrowserContext, type Locator, type Page } from "@playwright/test";
 import { actionsOf, boneThing, doesTheSame, drawPractical, type Station } from "../lib/labs/dissection/practical";
 import type { Region } from "../lib/labs/dissection/region";
@@ -37,6 +37,16 @@ async function hearSalty(page: Page) {
     if (!(await card(page).count())) await page.keyboard.press("Enter");
     await expect(card(page)).toBeVisible({ timeout: 500 });
   }).toPass({ timeout: 20_000 });
+}
+/** A class's own list: Essentials, with a bone and a part added and a bone left out. */
+const OWN: BoneList = { list: "essentials", add: ["vomer", "mandible condyle"], drop: ["zygomatic"] };
+const giveOwn = (id: string) => script("bone-list.mjs", id, OWN.list, OWN.add.join(","), OWN.drop.join(","));
+/** Gone in to the skull: exactly that list's bones, each with that list's number of parts. */
+async function hasOwnList(page: Page) {
+  const says = (l: BoneList) => regionOn("male", "skull-bones", l).set!.map((b) => `${b.name}${b.parts.length ? `, ${countOf(b.parts)}` : ""}`);
+  expect(says(OWN)).not.toEqual(says({ ...OWN, add: [], drop: [] }));
+  await expect(page.getByTestId("bones-card")).toBeVisible({ timeout: 60_000 });
+  await expect(page.getByTestId("bones-card").getByRole("list", { name: "Bones" }).getByRole("listitem")).toHaveText(says(OWN));
 }
 /** Tab until the label over the body says it, then Enter. */
 async function use(page: Page, label: RegExp) {
@@ -279,6 +289,20 @@ test.describe("the bones, as a student", () => {
     await page.getByTestId("hand-in-yes").click();
     await expect(page.getByTestId("report-total")).toHaveText("100 / 100", { timeout: 30_000 });
   });
+
+  test("a class's own list, with single names added and left out, is what its student gets", async ({ page }) => {
+    test.setTimeout(180_000);
+    const id = script("assign-lab.mjs", "dissection-skull-bones", seed.chem.periods[0].id);
+    changed = id;
+    giveOwn(id);
+    // From the lab's page, as a student gets there.
+    await page.goto(`/labs/dissection-skull-bones?assignment=${id}`);
+    await page.getByTestId("lab-enter").click();
+    await enter(page, "guided");
+    await hearSalty(page);
+    await use(page, /^Go in: the skull/);
+    await hasOwnList(page);
+  });
 });
 
 test.describe("the class's bone list, on its unit", () => {
@@ -398,6 +422,22 @@ test.describe("adding one bone lab: which list it will use", () => {
 
 test.describe("as a teacher's preview", () => {
   test.use({ storageState: authFile("teacher") });
+  test.afterEach(() => { script("bone-list.mjs", seed.chem.id); });
+
+  test("Preview on a bone lab's page in a class has that class's own list", async ({ page }) => {
+    test.setTimeout(180_000);
+    script("assign-lab.mjs", "dissection-skull-bones", seed.chem.periods[0].id, "ungraded", seed.chem.units.moles);
+    giveOwn(seed.chem.id);
+    await page.goto(`/classes/${seed.chem.id}/units`);
+    await closeTour(page);
+    await unit(page, "Unit 2: Moles").getByRole("link", { name: /Bones: the skull/ }).first().click();
+    await page.getByTestId("lab-preview").click();
+    await enter(page, "guided");
+    await hearSalty(page);
+    await use(page, /^Go in: the skull/);
+    await hasOwnList(page);
+    await expect(page.getByTestId("save-note")).toHaveText("Preview: nothing is saved.");
+  });
 
   test("free play by keyboard: every region, the bodies, the credits, finishing and leaving ask first", async ({ page }) => {
     test.setTimeout(300_000);
