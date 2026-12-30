@@ -54,6 +54,9 @@ export function fitSlide(el: HTMLElement, scale: number) {
   setSize(low);
 }
 
+/** How a slide's page came out: its letters and its length. */
+export type Fitted = { css: string; oneLine: boolean };
+
 /** Fits it now, and again when a picture or math's own letters arrive, or the slide's size changes. */
 export function keepFitted(el: HTMLElement, fit: () => void) {
   fit();
@@ -73,9 +76,10 @@ export function keepFitted(el: HTMLElement, fit: () => void) {
  * `step`: how much of it is open. `picture`: it's drawn 1280 across, whatever
  * the screen. `onTall`: the picture shows all of a slide with more on it than a
  * screen holds, which scrolls in Present, and this hears how tall that is.
- * `up`: how far up it starts, for one sheet's part of a long slide.
+ * `up`: how far up it starts, for one sheet's part of a long slide. `like`: the
+ * same slide, fitted already.
  */
-export function SlideOnScreen({ slide: s, step, files, notes, picture = false, onTall, up = 0 }: { slide: Slide; step: number; files: FileMap; notes: string; picture?: boolean; onTall?: (height: number, page: HTMLElement) => void; up?: number }) {
+export function SlideOnScreen({ slide: s, step, files, notes, picture = false, onTall, up = 0, like }: { slide: Slide; step: number; files: FileMap; notes: string; picture?: boolean; onTall?: (height: number, page: HTMLElement) => void; up?: number; like?: Fitted }) {
   const box = useRef<HTMLDivElement>(null);
   const cover = isTitleSlide(s);
   const blanks = blanksIn(s.html);
@@ -99,6 +103,11 @@ export function SlideOnScreen({ slide: s, step, files, notes, picture = false, o
   useLayoutEffect(() => {
     const el = box.current;
     if (!el) return;
+    if (like) {
+      el.style.cssText = like.css;
+      el.classList.toggle("one-line", like.oneLine);
+      return;
+    }
     return keepFitted(el, () => {
       // Its letters are the size they are on the screen. Only then does it get longer.
       el.style.flex = el.style.height = "";
@@ -111,7 +120,7 @@ export function SlideOnScreen({ slide: s, step, files, notes, picture = false, o
       }
       onTall(SLIDE_HEIGHT + (more > 1 ? more : 0), el);
     });
-  }, [s, answer, picture, onTall]);
+  }, [s, answer, picture, onTall, like]);
 
   const words = (html: string) => <RichContent html={html} files={files} open={picture && all} />;
   return (

@@ -219,6 +219,8 @@ test("2b. through the slides by scrolling, keys, arrows and pictures; while typi
   await slideButton(page, "What is a tissue?").click();
   await atTop(1);
   await expect(slideButton(page, "What is a tissue?")).toHaveAttribute("aria-current", "true");
+  // Still gliding the last bit, the page can miss a turn of the wheel.
+  await page.waitForTimeout(500);
   await page.mouse.move(700, 500);
   await page.mouse.wheel(0, 900);
   await expect(where).toHaveText("Slide 2 of 3");
@@ -921,4 +923,53 @@ test("23. a slide that ends in a table: nothing to undo until something is typed
   await expect(undo).toBeDisabled();
   await page.keyboard.type("More");
   await expect(undo).toBeEnabled();
+});
+
+test("24. on paper, a long table is cut between its rows, a drawing stays whole, and a very long slide isn't slow", async ({ page }) => {
+  process.env.DATABASE_URL = localSupabase().dbUrl;
+  const { Session } = await import("../supabase/tests/lib/db.mjs");
+  const lines = (n: number) => Array.from({ length: n }, (_, i) => `<p>Line ${i + 1} of the long slide.</p>`).join("");
+  const table = `<table><tbody>${Array.from({ length: 60 }, (_, i) => `<tr><td><p>Row ${i + 1}</p></td><td><p>Its words</p></td></tr>`).join("")}</tbody></table>`;
+  const drawing = '<div data-note-drawing="same-atoms"><p>One</p><p>Two</p><p>Three</p></div>';
+  const s = await Session.open("e2e-made-notes");
+  try {
+    await s.owner("delete from public.note_slides where note_id = $1 and position > 3", [idOf()]);
+    for (const [at, html] of [[1, table], [2, lines(44) + drawing], [3, lines(600)]] as const)
+      await s.owner("update public.note_slides set kind = 'notes', title = 'A long one', body_html = $2, blank_html = $2, answer_html = '' where note_id = $1 and position = $3", [idOf(), html, at]);
+  } finally {
+    await s.close();
+  }
+  await signIn(page, f.teacherEmail);
+  const start = Date.now();
+  await page.goto(`/print/notes/${idOf()}?part=slides`);
+  await expect(page.locator(".printed-slide", { hasText: "3 of 3, page 13 of 13" })).toHaveCount(1);
+  const took = Date.now() - start;
+  console.log(`600 lines and the rest: ${took} ms`);
+  expect(took).toBeLessThan(15_000);
+  /** How many sheets each of these is whole on, and how many it's cut on, by the slide it's on. */
+  const onSheets = (what: string, slide: number) =>
+    page.locator(".printed-slide", { hasText: `${slide} of 3` }).evaluateAll((all, what) => {
+      const whole = new Map<number, number>();
+      let cut = 0;
+      for (const piece of all) {
+        const w = piece.querySelector(".slide-picture")!.getBoundingClientRect();
+        [...piece.querySelectorAll(what)].forEach((el, i) => {
+          const b = el.getBoundingClientRect();
+          if (b.bottom < w.top + 2 || b.top > w.bottom - 2) return;
+          if (b.top > w.top - 2 && b.bottom < w.bottom + 2) whole.set(i, (whole.get(i) ?? 0) + 1);
+          else cut++;
+        });
+      }
+      return { whole: [...whole.values()].filter((n) => n === 1).length, cut };
+    }, what);
+  expect(await onSheets(".present-page tr", 1)).toEqual({ whole: 60, cut: 0 });
+  expect(await onSheets(".present-page .drawing", 2)).toEqual({ whole: 1, cut: 0 });
+  expect(await onSheets(".present-page p:not(.drawing p)", 2)).toEqual({ whole: 44, cut: 0 });
+  expect(await onSheets(".present-page p", 3)).toEqual({ whole: 600, cut: 0 });
+  // The first sheet of the table has rows, not just its title.
+  expect((await page.locator(".printed-slide").first().boundingBox())!.height).toBeGreaterThan(800);
+  if (test.info().project.name === "chromium") {
+    const pdf = await page.pdf({ path: process.env.NOTES_SHOTS && `${process.env.NOTES_SHOTS}/table.pdf`, format: "Letter" });
+    expect(pdf.toString("latin1").match(/\/Type\s*\/Page\b/g)!.length).toBe(await page.locator(".sheet").count());
+  }
 });

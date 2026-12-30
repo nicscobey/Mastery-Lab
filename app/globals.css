@@ -261,14 +261,16 @@ select:not([multiple]):not([size]) {
    after it would move, perhaps out from under a click, so it stays hidden
    until then and appears once, in its final place. Placeholders nobody can
    see (a closed "Edit dates", a hidden tab) don't count. If the page never
-   wakes up, everything shows after 6 seconds anyway. */
+   wakes up, everything shows after 6 seconds anyway. Written words never hold
+   such a section, and asking it of each of their lines, about every line
+   before it, made hundreds of lines very slow. */
 @keyframes show-anyway {
   to {
     visibility: visible;
   }
 }
-main [data-drawing]:not(details:not([open]) *, [hidden] *) ~ *,
-main :has([data-drawing]:not(details:not([open]) *, [hidden] *)) ~ * {
+main [data-drawing]:not(details:not([open]) *, [hidden] *) ~ :not(.rich-text *),
+main :has([data-drawing]:not(details:not([open]) *, [hidden] *)) ~ :not(.rich-text *) {
   visibility: hidden;
   animation: show-anyway 0s linear 6s forwards;
 }
@@ -656,4 +658,5 @@ main :has([data-drawing]:not(details:not([open]) *, [hidden] *)) ~ * {
    one longer than a sheet goes on several (app/ui/printed-slide.tsx). */
 .printed-slide { width: 720px; break-inside: avoid; }
 .printed-slide + .printed-slide { margin-top: 24px; }
-.printed-slide > .slide-picture { border: 1px solid #475569; }
+.printed-slide > .slide-picture { contain: strict; border: 1px solid #475569; }
+.printed-slide > .slide-picture > .present { transform: scale(calc(718 / 1280)); }

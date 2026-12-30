@@ -45,11 +45,12 @@ export function paginate(pieces: Piece[], bottom: number, gap: number): { pushes
 /**
  * A slide longer than a sheet, as the parts that go on one sheet each: `most`
  * tall at the most, and cut between its lines. Only something taller than a
- * sheet, such as a picture, is cut through.
+ * sheet is cut through: a picture, or a table's row, between the lines in it.
  */
 export function cutSlide(lines: Line[], tall: number, most: number): { top: number; height: number }[] {
   const parts: { top: number; height: number }[] = [];
-  const cut = (at: number) => lines.some((l) => l.top < at - 0.5 && l.bottom > at + 0.5);
+  const whole = lines.filter((l) => l.bottom - l.top <= most);
+  const cut = (at: number) => whole.some((l) => l.top < at - 0.5 && l.bottom > at + 0.5);
   // The first place under a line that nothing beside it crosses.
   const ends = lines.map((l) => l.bottom).filter((end) => !cut(end)).sort((a, b) => a - b);
   let top = 0;

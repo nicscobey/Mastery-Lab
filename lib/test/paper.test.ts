@@ -63,3 +63,12 @@ test("two columns: cut where neither one's line is crossed; a picture taller tha
   assert.deepEqual(cutSlide([{ top: 0, bottom: 250 }], 250, 100).map((p) => p.height), [100, 100, 50]);
   assert.deepEqual(cutSlide([], 727, 1000), [{ top: 0, height: 727 }]);
 });
+
+test("a table's rows touch: cut between them, and in a row taller than a sheet between its lines", () => {
+  const rows = Array.from({ length: 60 }, (_, i) => ({ top: 80 + i * 33.4, bottom: 80 + (i + 1) * 33.4 }));
+  const parts = cutSlide([{ top: 10, bottom: 50 }, ...rows], 80 + 60 * 33.4 + 40, 1000);
+  assert.equal(parts.length, 3);
+  for (const p of parts.slice(1)) assert.ok(rows.some((r) => Math.abs(r.top - p.top) < 0.01));
+  const inRow = Array.from({ length: 10 }, (_, i) => ({ top: 5 + i * 30, bottom: 30 + i * 30 }));
+  assert.deepEqual(cutSlide([{ top: 0, bottom: 305 }, ...inRow], 305, 100).map((p) => p.top), [0, 90, 180, 270]);
+});
