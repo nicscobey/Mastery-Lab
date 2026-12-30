@@ -14,6 +14,7 @@ import { inputClass, primaryButtonClass, secondaryButtonClass } from "@/app/ui/f
 import { useInBrowser } from "@/app/ui/local-time";
 import { SaveStatusPill, SaveStatusProvider, SavedCheck, useAutosave } from "@/app/ui/save-status";
 import { ToastProvider, useToast } from "@/app/ui/toast";
+import { OverPage } from "@/app/ui/over-page";
 import {
   canCome,
   countOf,
@@ -260,6 +261,7 @@ function Review({ courseId, importId, courseTitle, initial, contents, units, ski
         {grades.state === "failed" && <SavedCheck state={grades.state} error={grades.error} className="mt-2 block" />}
         {gradesProblem && <p className="mt-2 text-sm font-medium text-red-700">{gradesProblem}</p>}
         {options.state === "failed" && <SavedCheck state={options.state} error={options.error} className="mt-2 block" />}
+        <OverPage />
       </div>
 
       <p className="text-sm text-slate-600">

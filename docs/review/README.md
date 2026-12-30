@@ -32,6 +32,11 @@ Each has a recommended answer in the place named.
 10. ~~Density lab, percent error~~ **Answered Dec 25: yes, under 1 %.**
     Built on `claude/project-thread-lnge41` (below).
 
+# One shadow for bars that stay put, and a soft line in switches (Dec 29, 2026): not live
+
+Branch `claude/scroll-shadow`, on release 9. The editors' scroll shadow, now under every bar that stays
+at the top. No migration. Review and hand test: `docs/review/scroll-shadow.md`.
+
 # The score so far, while a test is being graded (Dec 29, 2026): not live
 
 Branch `claude/score-so-far`, on `claude/release-after-next`. When a test has questions the teacher grades,

@@ -3,12 +3,14 @@
 import { withPaperPassages } from "@/lib/passages";
 import { withPaperPictures } from "@/lib/question-pictures-data";
 import { readGiven } from "@/lib/graded-answers";
+import { wasKept, type KeptRow } from "@/lib/kept-answers";
 import { readAnyPlaced } from "@/lib/placed-answers";
 import { isUuid } from "@/lib/classes";
 import { RELOAD, TRY_AGAIN, explain } from "@/lib/db-errors";
 import { toResult, withResultPictures, type MyResult } from "@/lib/student-tests";
 import { createClient } from "@/lib/supabase/server";
 import type { AttemptState } from "@/lib/test-sitting";
+import type { SittingSave } from "@/lib/test-sitting-send";
 
 // The student's sitting (docs/redesign-phase-8-plan.md, 8a): starting,
 // saving each answer, submitting, and the result. The database decides
@@ -223,6 +225,23 @@ export async function submitTestAttempt(attemptId: string): Promise<Result<MyRes
   const { data, error: readError } = await supabase.rpc("get_assessment_result", { p_attempt_id: attemptId });
   if (readError || !data) return { ok: false, error: readError ? explain(readError) : TRY_AGAIN };
   return { ok: true, value: await withResultPictures(supabase, attemptId, toResult(data as Record<string, unknown>)) };
+}
+
+/** Of these answers, the questions whose saved answer is the same. The database shows a student only their own. */
+export async function keptAnswers(attemptId: string, answers: SittingSave[]): Promise<Result<string[]>> {
+  if (!isUuid(attemptId) || !Array.isArray(answers) || answers.length > 500 || !answers.every((a) => a && isUuid(a.questionId))) return { ok: false, error: RELOAD };
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("assessment_answers")
+    .select("question_id, choice_id, choice_ids, typed_answer, typed_unit, blank_answers, given")
+    .eq("attempt_id", attemptId);
+  if (error || !data) return { ok: false, error: error ? explain(error) : TRY_AGAIN };
+  const rows = new Map((data as KeptRow[]).map((r) => [r.question_id, r]));
+  try {
+    return { ok: true, value: answers.filter((a) => wasKept(a, rows.get(a.questionId))).map((a) => a.questionId) };
+  } catch {
+    return { ok: false, error: RELOAD };
+  }
 }
 
 export type HeartbeatReply = { status: AttemptState["status"]; server_now: string; deadline_at: string; paused_at?: string | null; locked_at?: string | null; back_at?: string | null; /** Questions with an answer saved. */ answered: number };

@@ -249,7 +249,8 @@ enough; a "one tab wins" scheme like the lab's isn't needed.
 - **Time runs out:** at 0:00 the page asks the server, and submits once the
   server says the time is up too. Until it answers, the paper takes no more
   answers and nothing is handed in; if there's time left after all, the
-  student goes on. On a very slow connection a late reply still counts, so the
+  student goes on. If the last answers take a while to save, it asks again before
+  handing in, in case the teacher has added time meanwhile. On a very slow connection a late reply still counts, so the
   student always gets to their result. Then it shows
   "Time's up: your answers were submitted." If the browser is closed or
   offline, the server closes it anyway (§7.2), so an attempt never stays open

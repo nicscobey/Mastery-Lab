@@ -10,6 +10,7 @@ import { BellIcon } from "@/app/ui/icons";
 import { CloseIcon } from "@/app/ui/pop-up";
 import { newsChanged, openNews, readAllNews, useNews } from "@/app/ui/news/use-news";
 import { useNow } from "@/app/ui/use-now";
+import { OverPage } from "@/app/ui/over-page";
 import { minutesAgo } from "@/lib/home-items";
 import { HELP_ICONS, isHelpKind } from "@/lib/help";
 import { OPENS_HELP, type NewsIcon, type NewsItem } from "@/lib/news";
@@ -100,13 +101,14 @@ export function NewsButton({ bar = false, className }: { bar?: boolean; classNam
         data-testid="news-list"
         className={`panel fixed z-40 overflow-y-auto shadow-xl ${bar ? "inset-x-0 top-14 max-h-[calc(100dvh-3.5rem-var(--student-bar,0px))] rounded-none" : "top-3 left-[88px] max-h-[calc(100dvh-1.5rem-var(--student-bar,0px))] w-[400px]"}`}
       >
-        <header className="bar sticky top-0 flex items-center justify-between gap-3 py-1 pr-2 pl-4">
+        <header className="bar sticky top-0 z-10 flex items-center justify-between gap-3 py-1 pr-2 pl-4">
           <h2 ref={title} tabIndex={-1} className="text-lg font-bold outline-none">
             News
           </h2>
           <button type="button" aria-label="Close news" className="pop-up-close" onClick={close}>
             <CloseIcon />
           </button>
+          <OverPage />
         </header>
         {!news ? (
           <p role="status" className="px-4 py-3 text-sm text-slate-700">

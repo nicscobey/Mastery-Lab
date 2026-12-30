@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { Suspense } from "react";
 import { ShowCurrent } from "@/app/ui/observers/remember-student";
+import { OverPage } from "@/app/ui/over-page";
 import { getObservedGrades } from "@/lib/class-grade-data";
 import { getFamilyStudent, getObservedWork, type LinkedStudent } from "@/lib/family";
 import { gradeDrops, initials, missingWork, studentLine } from "@/lib/observer-home";
@@ -59,6 +60,7 @@ export async function StudentStrip({ students, current, page }: { students: Link
         })}
       </ul>
       {students.length > 2 && <ShowCurrent id={current} />}
+      <OverPage />
     </nav>
   );
 }

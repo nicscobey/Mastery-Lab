@@ -8,6 +8,7 @@ import { GradeWhatIf } from "@/app/ui/grade-what-if";
 import { LetterScale } from "@/app/ui/letter-scale";
 import { MyScores } from "@/app/ui/my-scores";
 import { SemesterChips } from "@/app/ui/semester-chips";
+import { OverPage } from "@/app/ui/over-page";
 import type { MissedLeft } from "@/lib/after-score";
 import { gradeText } from "@/lib/class-grade";
 import { dropLines } from "@/lib/drop-lowest";
@@ -188,6 +189,7 @@ function PretendStrip({ g, w, pretend, clear, stop }: { g: StudentClassGrade; w:
           Done
         </button>
       </div>
+      <OverPage />
     </div>
   );
 }
